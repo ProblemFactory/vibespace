@@ -186,11 +186,37 @@ function rewriteJob(m, fs) {
 /** ONE job. A whole-file write: temp, every byte, fsync (B-9275), close (its error is the write's), rename — NOTHING is renamed
  *  over the store unless every byte was written, synced and the temp closed without error. An APPEND (the acts journal): every byte,
  *  fsync, close — a failure truncates back to the size before it (no torn line is left for a promise that resolved). */
+/** B-574d (lane bl-jobs' unit 2, 主开发 r9666) — FEATURE ONE: A STORE's FOLDER MADE EXACTLY ITS MODE. Only for a store that asks
+ *  (`m.dirMode`): its own folder, and each missing parent, is made ONE LEVEL AT A TIME and set to that mode at once (mkdir's mode is the
+ *  umask's: a parent made 0500 under the umask 0277 would take no child), then its own folder is set to EXACTLY that mode — a folder that
+ *  stood keeps no mode of its own (a parent that stood is never touched); a refused set fails THIS write by name (EFOLDERMODE, the system's
+ *  code in its words). A store that asks nothing never reaches it */
+function setFolderMode(d, mode, fs) {
+  try { fs.chmodSync(d, mode); }
+  catch (e) { throw Object.assign(new Error(`its folder could not be set to mode ${mode.toString(8).padStart(4, '0')} (${(e && e.code) || 'an error'})`), { code: 'EFOLDERMODE', cause: (e && e.code) || null }); }
+}
+function makeFolderLevels(d, mode, fs, again = false) {
+  try { fs.mkdirSync(d, { mode }); }
+  catch (e) {
+    if (e && e.code === 'EEXIST') return;
+    if (again || !e || e.code !== 'ENOENT' || path.dirname(d) === d) throw e;
+    makeFolderLevels(path.dirname(d), mode, fs);
+    return makeFolderLevels(d, mode, fs, true);   // its parent stands now: one more try, never a loop
+  }
+  setFolderMode(d, mode, fs);   // made here: its mode at once, before a child is made in it
+}
+function folderMode(m, fs) {
+  if (m.dirMode == null) return;
+  const dir = path.dirname(m.file), mode = Number(m.dirMode);
+  makeFolderLevels(dir, mode, fs);
+  setFolderMode(dir, mode, fs);
+}
 function writeJob(m, fs = FS) {
   // its round wp3niroz5 (3): A REWRITE NEVER RUNS UNDER THE OWN-FILE LAW — it copies its file by name, so a job that asks both is refused by
   // name (no channels family asks one: the OTel stash's trim is the one rewrite; this line makes that a law)
   if (m.rewrite && (m.ownOnly || m.exclusive)) throw Object.assign(new Error(`${m.file}: a rewrite is never run for a store under the own-file law (exclusive / own-only)`), { code: 'EREWRITEOWN' });
   if (m.rewrite) return rewriteJob(m, fs);
+  folderMode(m, fs);   // B-574d FEATURE ONE: only a store that asks
   let res;
   if (m.append) {
     sweepTemps(fs, m.file, m.tmp);   // row B-360d: a rewrite killed mid-copy left its temp beside an APPEND store — the first append of the file in this process removes another process's, and (主开发 r1939 (2)) this road's OWN temp left by an earlier life of the thread: the sweep runs once a file, so an append first must not leave it for the whole write's
@@ -371,7 +397,7 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
     let err = null;
     let res = null;
     const was = m.ownOnly && m.file ? OWN.get(m.file) : undefined;   // the thread's entry before the job (r2593 (1))
-    if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch (e) { if (!e || e.code !== 'ENOENT') err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; } }
+    if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch (e) { if (!e || e.code !== 'ENOENT' || m.removal) err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; } }   // B-574d FEATURE TWO: a removal says ABSENT (ENOENT); a forgotten store's unlink keeps ignoring it
     else { try { res = writeJob(m, fs); } catch (e) { err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; if (!m.append) { try { fs.unlinkSync(m.tmp); } catch { } } } }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     const own = m.ev === 'unlink' ? null : ownNow(m, res && res.own, was);

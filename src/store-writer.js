@@ -452,7 +452,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, urgent = false, exclusive, ownOnly, keyOf, memory, answers = false } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, urgent = false, exclusive, ownOnly, keyOf, memory, answers = false, dirMode } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -479,6 +479,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (Number.isFinite(debounceMs)) s.debounceMs = debounceMs;
     if (mode !== undefined) s.mode = mode;
     if (makeDir) s.makeDir = true;
+    if (dirMode !== undefined) s.dirMode = dirMode == null ? null : Number(dirMode);   // B-574d FEATURE ONE (bl-jobs' unit 2): its folder made exactly this mode at each write
     if (Number.isFinite(rotateAt) && rotateAt > 0) s.rotateAt = rotateAt;   // B-48a4: an append store that is a RING — the thread moves the live file to `.1` past this size, before the append
     if (s.rotateAt) s.appends = true;   // a ring is an append store: the append lane's from its first write
     if (typeof onWritten === 'function') s.onWritten = onWritten;
@@ -501,8 +502,64 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // bytes) AND every store not known yet (a first append never waits behind another file's whole write; a first WHOLE write
   // made there waits for W, made — one at a time: never a pile of whole writes made early behind a busy W)
   const dueRows = (l) => [...stores.values()].filter((s) => s.dirty && !s.later && s.produce && s.file && !holder(s.file) && !folderHeld(s) && (l === LS ? !!s.onS : !s.onS && (l === LA ? (!!s.appends || (!s.lane && !LW.parked.length)) : s.lane !== 'A'))).map(rowOf);
+  // ── B-574d (lane bl-jobs' unit 2, 主开发 r9666) — FEATURE TWO: A FILE REMOVED ON THE WRITER's THREAD AFTER OTHER STORES LAND ──
+  // removeAfter(file, { after, answer }) → Promise<{ removed, why }>: the unlink is handed to the whole-writes lane's thread once every
+  // owed state of the stores named in `after` has landed (none dirty, none in flight, none parked) — NEVER on the loop; with no `after`
+  // at once. ONE file, never a link followed, never a folder (an unlink). `answer(res)` is durable()'s synchronous road: called ONCE inside
+  // the writer's own settle (the unlink's landing, its failure, the exit's pass), the promise resolving with the same. At the exit's last
+  // pass it runs after that pass lands its stores, or not at all. A writer with no thread answers «no writer thread» (never the loop)
+  const removals = [];
+  function settleRemoval(r, res) {
+    if (r.done) return; r.done = true;
+    const i = removals.indexOf(r); if (i >= 0) removals.splice(i, 1);
+    if (r.answer) { try { r.answer(res); } catch (e) { answerThrew(path.basename(r.file), e); } }
+    try { r.resolve(res); } catch { /* a promise resolves once */ }
+  }
+  const removalOf = (err) => (err ? (err.code === 'ENOENT' ? { removed: false, why: 'absent' } : { removed: false, why: String(err.code || err.message || 'an error').slice(0, 80) }) : { removed: true, why: null });
+  function removeAfter(file, { after = [], answer = null } = {}) {
+    const r = { file: path.resolve(String(file || '')), after: [...new Set([].concat(after || []).map((x) => path.resolve(String(x))))], answer: typeof answer === 'function' ? answer : null, posted: false, done: false };
+    const out = new Promise((resolve) => { r.resolve = resolve; });
+    if (exitAnswered || exited || stopped) { settleRemoval(r, { removed: false, why: 'its stores did not land at the exit' }); return out; }
+    removals.push(r); runRemovals();
+    return out;
+  }
+  function runRemovals() {
+    if (stopped || exiting) return;
+    for (const r of removals.slice()) {
+      if (r.posted || r.done || r.after.some((f) => pending(f))) continue;
+      const l = LW;
+      if (l.mainOnly || !startWorker(l) || !l.worker) { settleRemoval(r, { removed: false, why: 'no writer thread' }); continue; }
+      if (l.inflight || l.parked.length) return;   // the lane's own job first; its landing calls this again (schedule)
+      postRemoval(l, r);
+      return;   // one job a lane at a time
+    }
+  }
+  function postRemoval(l, r) {
+    const id = ++seq;
+    r.posted = true;
+    l.inflight = { id, name: r.file, since: null, startedAt: now(), size: 0, unlink: true, removal: r };
+    l.posted++;
+    try { l.worker.postMessage({ ev: 'unlink', id, file: r.file, removal: true }); }
+    catch (e) { l.inflight = null; l.posted--; settleRemoval(r, { removed: false, why: String((e && (e.code || e.message)) || e).slice(0, 80) }); }
+  }
+  /** at the exit, in its own synchronous run: a removal handed to the thread is settled through the lane's shared cells (bounded) */
+  function exitRemoval(r) {
+    const l = LW;
+    if (!r.posted) {
+      if (l.mainOnly || !l.worker) { settleRemoval(r, { removed: false, why: 'no writer thread' }); return; }
+      if (l.inflight) { settleRemoval(r, { removed: false, why: 'its lane was still held at the exit' }); return; }
+      postRemoval(l, r);
+      if (r.done) return;
+    }
+    const S = l.S, deadline = now() + syncBound;
+    while (S && Atomics.load(S, 1) < l.posted) { const rest = deadline - now(); if (rest <= 0) break; Atomics.wait(S, 1, Atomics.load(S, 1), Math.min(rest, 50)); }
+    if (!S || Atomics.load(S, 1) < l.posted) { settleRemoval(r, { removed: false, why: 'its removal was still held by the storage at the exit' }); return; }
+    if (l.inflight && l.inflight.removal === r) l.inflight = null;
+    settleRemoval(r, Atomics.load(S, 2) === 2 ? removalOf({ code: jobErrorCode(l) }) : { removed: true, why: null });
+  }
   function schedule() {
     if (stopped || exiting) return;
+    if (removals.length) runRemovals();   // B-574d FEATURE TWO: a removal whose stores have landed goes when its lane is free
     const free = LANES.filter((l) => !l.inflight);
     if (free.some((l) => l.parked.length)) { if (timer) clearTimeout(timer); timerAt = now(); timer = setTimeout(tick, 0); timer.unref?.(); return; }   // a job made and waiting for a lane now free
     const rows = free.flatMap((l) => dueRows(l));
@@ -572,7 +629,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     l.inflight = { id, name: s.file, since, startedAt: now(), size: p.size, append: p.append || !!p.rewrite, rewrite: !!p.rewrite, as: p.as || null, land: p.landKey };   // r6005: the key this job carried   // line 42: a rewrite keeps the store an append store (its pace, never unlinked as a forgotten whole file)
     l.posted++;
     LC.inc('writes');   // loop-day-report M5: a write handed to the writer thread
-    const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null, folder: folderMsg(s) };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
+    const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null, folder: folderMsg(s) };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
     if (p.pieces) { feedPieces(l, s, msg, p, since); return; }
     try { l.worker.postMessage({ ...msg, parts: p.parts }, p.transfer); }
     catch (e) { l.inflight = null; l.posted--; fail(s, since, e); }
@@ -635,7 +692,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);
     if (m && m.ev === 'folder' && m.file) { folderReply(path.dirname(m.file), m.dev || null, m.found || null); return; }   // B-574d: the same folder mounted again — its new device noted (the thread's own line before its answer)   // r5010: also a write the shared cells settled
     if (!m || !l.inflight || m.id !== l.inflight.id) return;
-    if (m.ev === 'unlinked') { const f = l.inflight; l.inflight = null; const s0 = stores.get(f.name); if (s0 && s0.forgotten) stores.delete(f.name); schedule(); return; }
+    if (m.ev === 'unlinked') { const f = l.inflight; l.inflight = null; if (f.removal) { settleRemoval(f.removal, removalOf(m.err)); schedule(); return; } const s0 = stores.get(f.name); if (s0 && s0.forgotten) stores.delete(f.name); schedule(); return; }
     if (m.ev !== 'written') return;
     const f = l.inflight; l.inflight = null;
     const s = stores.get(f.name);
@@ -798,7 +855,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function fail(s, since, err) {
     if (err && err.code === 'EFOLDER') { folderRefused(s, since, err); return; }   // B-574d: ANOTHER folder at the path — the folder refused, never retried by the clock (its look lifts it)
     if (err && err.code === 'EEXIST' && (s.exclusive || s.ownOnly || err.familyHeld)) { appearedHere(s, err); return; }   // B-f276 1c: or not its own file; its round wp3niroz5 (1): or a producer refusing for its family held «appeared» — FINAL, never retried
-    s.failures++; s.failedAt = now(); s.notDurable = { why: 'failed', code: (err && (err.code || err.message)) || null };
+    s.failures++; s.failedAt = now(); s.notDurable = { why: 'failed', code: (err && (err.code || err.message)) || null, ...(err && err.code === 'EFOLDERMODE' ? { detail: String(err.message || '') } : {}) };   // B-574d FEATURE ONE: a refused folder mode named in its words
     if (!s.dirty) { s.dirty = true; s.dirtySince = since != null ? since : now(); } else if (since != null && since < s.dirtySince) s.dirtySince = since;
     // the waiters hear it NOW (false — the change stays owed and the writer retries; the caller says so) — AFTER the store is
     // owed again (the U4/U5 cure's own read: an answer that asks durable() again finds it dirty, so urgent)
@@ -829,7 +886,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (p.rewrite) { fail(s, since, Object.assign(new Error('a rewrite is never written on the main thread (it copies the file)'), { code: 'EREWRITEMAIN' })); return false; }   // its store keeps the file whole and goes on
     const t0 = now(), tmp = `${s.file}.tmp-${process.pid}`;
     try {
-      const job = { file: s.file, tmp, parts: p.parts, mode: s.mode, makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, folder: folderMsg(s) };
+      const job = { file: s.file, tmp, parts: p.parts, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, folder: folderMsg(s) };
       const r = W().writeJob(job, fs);
       if (job.folderDev || job.folderFound) folderReply(s.dir, job.folderDev || null, job.folderFound || null);   // r5999 (d) / (f): handed back, as the thread's — one table read, never one a write
       if (r && r.own) s.own = r.own;   // B-f276 1c: the numbers of the file this own-only store made
@@ -870,7 +927,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     waitSaidOf(f0, now() - w0, waitedBy, true, asked);
     const f = l.inflight; l.inflight = null;
     const s = stores.get(f.name);
-    if (f.unlink) { if (s && s.forgotten) stores.delete(f.name); return true; }
+    if (f.unlink) { if (f.removal) settleRemoval(f.removal, Atomics.load(S, 2) === 2 ? removalOf({ code: jobErrorCode(l) }) : { removed: true, why: null }); if (s && s.forgotten) stores.delete(f.name); return true; }   // B-574d FEATURE TWO: a removal settled by a synchronous flush is answered HERE, from its own cells
     if (s) { const o = jobOwn(l); if (o) s.own = o; }   // the file its store made, known BEFORE the job's answer is read: the next write of it (the other lane, in this call) is not refused as not its own
     if (s && Atomics.load(S, 2) !== 2 && Atomics.load(S, 3) > 0) noSyncSeen(s, jobErrorCode(l));   // r5010: a LANDED job's no-sync code rides the same cells
     if (s) finish(s, Atomics.load(S, 2) === 2 ? { code: jobErrorCode(l) } : null, now() - f.startedAt, f.size, f.since, false, f.append, waitedBy, f.as, f.land);
@@ -1083,6 +1140,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       // THE ANSWERS GO OUT BEFORE THE PROCESS LEAVES (lane lg-store-writes, the U4/U5 cure): the caller ends the process in
       // this same synchronous run — every waiter still here is answered NOW on durable()'s synchronous road: true when its
       // version reached the disk, false when it did not (its write failed, or it changed again past the last pass)
+      // B-574d FEATURE TWO at the exit: AFTER this last pass — a removal whose stores landed runs on the thread now (settled through the
+      // cells, in this same synchronous run); one whose stores did not land never runs, its answer says so
+      for (const r of removals.slice()) { if (r.done) continue; if (!r.posted && r.after.some((f) => pending(f))) { settleRemoval(r, { removed: false, why: 'its stores did not land at the exit' }); continue; } exitRemoval(r); }
       exitAnswered = true;
       for (const s of stores.values()) if (s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(w.version <= s.writtenVersion); } catch { } } }
       // the steps riding a landing (afterLanding): a version on disk ran its step inside settle; one still owed NEVER runs — its
@@ -1152,7 +1212,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  on at its bound: a caller that would wait on it again asks first and refuses at once (its next try after the job settles) */
   // laneHeld is LANE-WIDE (r5209, a should): another store's job held on the same lane refuses this file's landing at once too
   const laneHeld = (file) => { const s = stores.get(file); const l = s && s.onS ? LS : s && s.lane === 'A' ? LA : LW; return !!(l && l.inflight && l.heldBy && l.heldBy === l.inflight); };   // round 6's amend: waits that ended by their poll, not the write's end
-  return { LATER, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, durable, whenDurable, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
+  return { LATER, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, removeAfter, durable, whenDurable, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
 }
 
 /** THE process's writer (one thread, one queue for every store) */
