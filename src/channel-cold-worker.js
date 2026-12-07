@@ -282,8 +282,9 @@ parentPort.on('message', (msg) => {
   if (m.op === 'forget') {
     forgotAt.set(m.dir, m.id);
     for (const k of [...RUNS.keys()]) if (k.startsWith(`${m.dir}|`)) { runBytes -= RUNS.get(k).bytes; RUNS.delete(k); }   // C5's follow (r9483): a forgotten account's run orders leave with it
+    const building = [...BUILDING.keys()].filter((k) => k.startsWith(`${m.dir}|`)).length;   // r9765 (e): builds this forget overtakes, said
     const set = inflight.get(m.dir);
-    Promise.allSettled(set ? [...set] : []).then(() => answer(m.id, { forgotten: true, open: openNow, closeFailed }));
+    Promise.allSettled(set ? [...set] : []).then(() => answer(m.id, { forgotten: true, open: openNow, closeFailed, buildsInFlight: building }));
     return;
   }
   if (!OPS[m.op]) { answer(m.id, { error: `no op ${m.op}`, code: 'EOP' }); return; }

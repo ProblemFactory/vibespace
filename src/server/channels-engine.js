@@ -4027,7 +4027,8 @@ function create(deps = {}) {
     return st.state === 'ready' ? { state: 'ready' } : { state: 'pending' };
   }
   /** C5 unit C (主开发 r9321): THE FIRST SCREEN's LOOK — an archive's state as coldListState answers it, but KICKING NOTHING: an archive
-   *  nobody asked for stays «unread» (the panel draws no note for it) until a page or a door asks; the start never builds every archive */
+   *  nobody asked for stays «unread» (its card says so and is never whole: its end asks a page — r9765) until a page or a door asks;
+   *  the start never builds every archive */
   function coldSeenState(cd, rec) {
     const st = cd.coldState(rec);
     if (st.state === 'unread') return { state: 'unread' };

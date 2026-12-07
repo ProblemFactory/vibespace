@@ -2425,6 +2425,13 @@ function create(engineCtx) {
     const hot = listFor(ctx, cur ? { all, afterAt: cur, order: 'page' } : { all, order: 'page' });
     if (!hot || !hot.ok) return hot;
     { const liveNow = store.index.live(); for (const L of [vis, req]) { let w = 0; for (const c of L) if (!hasOwnKey(liveNow, c.en.key)) L[w++] = c; L.length = w; } }   // C5 unit C: a thread made hot while a slice gave the turn back — its hot row (the page just taken) stands, its older line leaves
+    // C5 unit C's follow (主开发 r9765 (g)): THE GRANT WINDOW the slices open — every older row going on this page judged ONCE MORE after the
+    // last slice (a page is small): its account still listed and on, its reach again; one hidden now leaves and is never counted
+    {
+      const reach2 = reachWalkOf(ctx), recs = new Map(adapterRecords().adapters.filter((r) => r.enabled !== false).map((r) => [r.id, r])), v2 = [], q2 = [];
+      for (const c of [...vis, ...req]) { const rec = recs.get(c.rec.id); if (!rec) continue; const reach = reach2(rec, c.en); if (ACL.canSee(reach.level)) v2.push({ ...c, rec, reach }); else if (reach.level !== 'hidden' || (all && directoryLists(rec, c.en))) q2.push({ ...c, rec, reach }); }
+      vis.length = 0; vis.push(...v2); req.length = 0; req.push(...q2);
+    }
     if (!tried.length && cut === -Infinity && !kcuts.length && !unread) return { ...hot, archive: { listed: true } };   // nothing older after this cursor
     // THE MERGE in pageOrder; every row at or below the cut leaves the page (counted when the agent may see or request it)
     const t0 = now(), keyOfX = (x) => (x.row ? String(x.row.key) : String(x.c.en.key));
@@ -2477,7 +2484,9 @@ function create(engineCtx) {
   /** C5 unit C (主开发 r9321): the asker's own conversation keys BY ACCOUNT, built once an ask (each account then reads its own only) */
   function ownKeysGrouped() {
     const by = new Map();
-    for (const key of CG.ownConversationKeys()) { if (typeof key !== 'string') continue; const i = key.indexOf('/'); if (i <= 0) continue; const acct = key.slice(0, i); const l = by.get(acct); if (l) l.push(key); else by.set(acct, [key]); }
+    // r9765 (b): grouped by an ACCOUNT's own id as the prefix (as every other reader), never by the first slash
+    const ids = new Set(adapterRecords().adapters.map((r) => String(r.id)));
+    for (const key of CG.ownConversationKeys()) { if (typeof key !== 'string') continue; let i = key.indexOf('/'); while (i > 0 && !ids.has(key.slice(0, i))) i = key.indexOf('/', i + 1); if (i <= 0) continue; const acct = key.slice(0, i); const l = by.get(acct); if (l) l.push(key); else by.set(acct, [key]); }
     return by;
   }
   function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true, ownOf = null } = {}) {
