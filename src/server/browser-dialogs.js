@@ -3198,8 +3198,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // key is a USE of the passkeys' key (the vault's writer: purpose + receipt, never the bytes).
   /** B-23e3 unit (a) (主开发 r9690 / r9705): THE WATCH's OWN «ARMED» ANSWER for one tab, read where the keeper's door waits between its
    *  empty tab's bind and its navigation. A profile with no watch, or a watch that hooks nothing there (a kernel answering passkeys itself),
-   *  answers at once — the caller says it, never waits for nothing. Else the tab's own entry is looked at every 10 ms until it is armed or
-   *  the bound runs out. Read only: nothing of the arm changes. → Promise<{ armed: true, ms } | { armed: false, why, ms }> */
+   *  answers at once — the caller says it, never waits for nothing. Else the tab's own entry is looked at every 10 ms until ITS ARM HAS
+   *  ENDED or the bound runs out. r9787 (the design read's MUST): «armed» is a flag set BEFORE the reach, the authenticator's pairing and
+   *  the pending list (armHook); a tab sent at the flag lets its first script ask while the tab has no authenticator. So the answer is the
+   *  arm's END: the flag set AND the arm no longer out (e.pk.arming cleared when armHook returns), with whether it paired one. Read only:
+   *  nothing of the arm changes. → Promise<{ armed: true, paired, ms } | { armed: false, why, ms }> */
   function whenArmed(profileId, targetId, { ms = 3000 } = {}) {
     const t0 = now(), pid = String(profileId || ''), tid = String(targetId || '').toUpperCase(), bound = Math.max(0, Number(ms) || 0);
     return new Promise((resolve) => {
@@ -3210,8 +3213,8 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (pkSinks(w) && w.mode !== 'person') return done({ armed: false, why: 'no hook here (its browser answers passkeys itself)' });
         let e = w.targets.get(tid) || null;
         if (!e) for (const x of w.targets.values()) if (String(x.targetId || '').toUpperCase() === tid) { e = x; break; }
-        if (e && e.pk && e.pk.armed) return done({ armed: true });
-        if (now() - t0 >= bound) return done({ armed: false, why: e ? 'the bound (attached, not armed)' : 'the bound (never attached)' });
+        if (e && e.pk && e.pk.armed && !e.pk.arming) return done({ armed: true, paired: !!e.pk.auth });   // r9787: the arm's END, never the flag alone
+        if (now() - t0 >= bound) return done({ armed: false, why: e && e.pk && e.pk.armed ? 'the bound (armed, its arm not ended: the pairing or the pending list still out)' : e ? 'the bound (attached, not armed)' : 'the bound (never attached)' });
         const t = setTimeout(look, 10); if (t.unref) t.unref();
       };
       look();
