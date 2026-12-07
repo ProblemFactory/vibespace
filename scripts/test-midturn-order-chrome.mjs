@@ -36,7 +36,14 @@
 //      by the leg's file: STAND_IN_HELPER_HOLD), Stop, then the helper ends ⇒ the turn the CLI began by itself for it is stopped on
 //      its init, and the page says so ONCE beside its row (none before the helper ended — the plant's witness), the same after a
 //      reload; the person's next message runs and is answered, and nothing more is said
-// Shots: $VS_MIDTURN_SHOTS (a dir) — the window after ①, ④, ⑤, ⑦, ⑨ and the four phone faces.
+// B-f3d9 U1 (主开发 r9904): ⑩ AN ANTIGRAVITY CONVERSATION (the fixture agy behind the REAL agy-wrapper — the hub's stand-in road for
+//      that harness, as test-agy-attach-chrome runs it): a turn starts a subagent and works on (the fixture's `slow`); a message
+//      sent meanwhile is held by the wrapper ⇒ BEFORE the landing it is drawn below the subagent's card with its «Queued» chip,
+//      whose title names the stop (and its press asks once — Cancel sends nothing); the turn ends ⇒ AFTER the landing it
+//      stands at the head of its own turn, right below the first turn's answer; a reload draws the same (RED on 278f98778: the
+//      bubble by its send time, above the subagent's card and the first answer; the chip's «injects it now», a press unasked)
+// Shots: $VS_MIDTURN_SHOTS (a dir) — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, and ⑩'s three
+//      (agy-before-landing, agy-chip-asks, agy-after-landing).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -277,12 +284,16 @@ execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format
 const launcher = path.join(scratchDir('mto-bin'), 'claude');
 const HELPER_HOLD = path.join(scratchDir('mto-helper-hold'), 'helper-done');   // ⑨: the background helper works until the leg writes it
 fs.writeFileSync(launcher, `#!/bin/sh\ncase "$1" in --version) echo "2.1.312 (Claude Code) stand-in"; exit 0;; --help) echo "Usage: claude [options]"; exit 0;; esac\ncase "$PWD" in *ridemiss*) export STAND_IN_RIDE_MISS=1 STAND_IN_POST_MS=4000;; *stophold*) export STAND_IN_HELPER_HOLD=${S(HELPER_HOLD)};; esac\nSTAND_IN_LONG_MS=6000 exec ${S(process.execPath)} ${S(STAND_IN)} "$@"\n`, { mode: 0o755 });
+// ⑩ (B-f3d9 U1): the agy the hub spawns — the fixture, its `slow` turn held long enough for the scene's looks (env set here:
+// the hub's own env never reaches an agent process whole)
+const agyLauncher = path.join(scratchDir('mto-agy-bin'), 'agy');
+fs.writeFileSync(agyLauncher, `#!${process.execPath}\nprocess.env.AGY_STUB_SLOW_MS = '25000';\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
 const [PORT, CDP_PORT] = await freePorts(2);
 let journal = '';
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...envNoBus } = process.env;   // a scratch hub never reaches the desktop bus
 let srv = null;
 const startServer = () => {
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'], env: { ...envNoBus, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: launcher, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'], env: { ...envNoBus, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: launcher, ANTIGRAVITY_CMD: agyLauncher, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
   procs.add(srv);
   srv.stdout.on('data', (d) => { journal = (journal + d).slice(-8000); }); srv.stderr.on('data', (d) => { journal = (journal + d).slice(-8000); });
 };
@@ -335,7 +346,7 @@ const open = () => ev(`(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let v = null;
   for (let i = 0; i < 20 && !v; i++) { v = [...window.app.sessions.values()].find((x) => x && x._chatInput && !x._disposed && x.sessionId === ${S(OPEN.sid)}) || null; if (!v) await sleep(250); }
-  if (!v) { const winId = window.app.attachSession(${S(OPEN.sid)}, ${S(OPEN.name)}, ${S(OPEN.cwd)}, { mode: 'chat', backend: 'claude' }).id; for (let i = 0; i < 150; i++) { v = window.app.sessions.get(winId); if (v && v._chatInput && !v._readOnly) break; await sleep(200); } }
+  if (!v) { const winId = window.app.attachSession(${S(OPEN.sid)}, ${S(OPEN.name)}, ${S(OPEN.cwd)}, { mode: 'chat', backend: ${S(OPEN.backend || 'claude')} }).id; for (let i = 0; i < 150; i++) { v = window.app.sessions.get(winId); if (v && v._chatInput && !v._readOnly) break; await sleep(200); } }
   for (let i = 0; i < 150 && v && !(v._messages || []).length; i++) await sleep(200);
   for (const el of document.querySelectorAll('[data-mto="1"]')) delete el.dataset.mto;
   if (v) { window.__mto = v; v._container.dataset.mto = '1'; }
@@ -571,6 +582,59 @@ else {
   ok(verdictOf(await until(async () => labels(await order()).some((x) => /^said:reply: N3 the p/.test(x)) && !(await streaming()), 20000)), '⑨ the person\'s next message runs and is answered (the hold ended with it)', labels(await order()));
   const last = await ev(HELD);
   ok(S(last) === S(l9), '⑨ …and its turn is said nothing of the hold', last);
+}
+
+// ── ⑩ B-f3d9 U1 (主开发 r9904): AN ANTIGRAVITY CONVERSATION — the order the agent lived ──
+console.log('⑩ (B-f3d9 U1) Antigravity: a message sent while a turn with a subagent runs waits below the turn\'s cards and lands at the head of its own turn');
+await load('en');
+const cwd4 = scratchDir('mto-cwd-agy');
+ctl2.send(S({ type: 'create', backend: 'antigravity', mode: 'chat', cwd: cwd4, reqId: 'c4', name: 'midturn agy', cols: 80, rows: 24 }));
+await until(() => frames.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === 'c4'), 20000);
+const created4 = frames.find((m) => m.type === 'created' && m.reqId === 'c4') || null;
+if (!ok(!!created4, '⑩ an Antigravity chat (the fixture agy behind the REAL agy-wrapper)', S(frames.filter((m) => m.reqId === 'c4')).slice(0, 400))) { /* the legs below say why */ }
+else {
+  OPEN = { sid: created4.sessionId, name: 'midturn agy', cwd: cwd4, backend: 'antigravity' };
+  ok(verdictOf((await open()).ok), '⑩ its window opened live');
+  // THE ROWS of this window, top to bottom: the person's two messages by their tag, the subagent's row (the invoke_subagent card,
+  // or its Agent card), each answer by the message it echoes; the chip's state, words and title
+  const AGY_ROWS = `(() => { const v = window.__mto; const byId = new Map((v._messages || []).map((m) => [m.id, m]));
+    return [...v._messageList.children].filter((el) => el.dataset && el.dataset.msgId && byId.has(el.dataset.msgId)).map((el) => { const m = byId.get(el.dataset.msgId);
+      // an answer echoes the turn's text after the wrapper's context block — the block is not the person's words
+      const t = (m.content || []).map((b) => (b.type === 'text' ? b.text : '')).join(' ').replace(/<vibespace-context>[\\s\\S]*?<\\/vibespace-context>/g, '');
+      const chip = el.querySelector('[data-queue-state]');
+      const label = m.role === 'user' ? (/\\bAG[1M]\\b/.exec(t) || ['user'])[0]
+        : m.role === 'tool' ? ((m.backendMeta && m.backendMeta.title === 'invoke_subagent') || (m.taskInfo && m.taskInfo.subId) ? 'spawn' : 'tool')
+          : m.role === 'assistant' ? (/\\bAGM\\b/.test(t) ? 'said:AGM' : /\\bAG1\\b/.test(t) ? 'said:AG1' : 'said') : null;
+      return label && { label, chip: chip ? chip.dataset.queueState : null, chipText: chip ? chip.textContent.trim() : null, chipTitle: chip ? chip.title : null };
+    }).filter(Boolean); })()`;
+  const agyRows = () => ev(AGY_ROWS);
+  const at = (o, l) => (o || []).findIndex((r) => r.label === l);
+  const lastAt = (o, l) => (o || []).map((r) => r.label).lastIndexOf(l);
+  const tags = (o) => (o || []).map((r) => r.label + (r.chip ? `[${r.chip}]` : ''));
+  await typeSend('AG1 subagent slow start a reviewer');
+  ok(verdictOf(await until(async () => at(await agyRows(), 'AG1') >= 0, 10000)), '⑩ the first message is drawn (its turn starts a subagent, then works on: the fixture\'s `slow`)', tags(await agyRows()));
+  // sent at once: the wrapper is busy with the first (its prompt is open from the moment it took it) — it QUEUES this one
+  await typeSend('AGM a message sent while that turn runs');
+  ok(verdictOf(await until(async () => { const o = await agyRows(); const r = o[at(o, 'AGM')]; return at(o, 'spawn') >= 0 && !!r && r.chip === 'queued'; }, 20000)), '⑩ the wrapper holds the second message («Queued») while the turn drew its subagent\'s row', tags(await agyRows()));
+  await sleep(400);
+  const before = await agyRows();
+  console.log(`  BEFORE: ${tags(before).join(' · ')}`);
+  const m10 = before[at(before, 'AGM')] || {};
+  ok(at(before, 'AGM') === before.length - 1 && at(before, 'AGM') > lastAt(before, 'spawn') && at(before, 'AG1') < at(before, 'spawn') && at(before, 'said:AG1') < 0, '⑩ BEFORE THE LANDING: the message the agent has not been handed is drawn BELOW the subagent\'s row the turn made after it was sent — the last row (RED: today it is drawn by its send time, above that row)', tags(before));
+  ok(m10.chipText === 'Queued', '⑩ …its chip says «Queued»', m10);
+  await shot('agy-before-landing');
+  // the turn ends (the fixture's hold), the drain un-lists the message right before its prompt_start, its own turn answers it
+  ok(verdictOf(await until(async () => at(await agyRows(), 'said:AGM') >= 0 && !(await streaming()), 60000)), '⑩ the first turn ended and the message ran as the next turn', tags(await agyRows()));
+  await sleep(400);
+  const after10 = await agyRows();
+  console.log(`  AFTER: ${tags(after10).join(' · ')}`);
+  const g = at(after10, 'AGM');
+  ok(g >= 0 && g === at(after10, 'said:AG1') + 1 && at(after10, 'said:AGM') > g && g > lastAt(after10, 'spawn') && !after10[g].chip, '⑩ AFTER THE LANDING: the message stands at the HEAD of its own turn — right below the first turn\'s answer, above its own answer, no chip (RED: today it stays between the first message and the subagent\'s row, far above its answer)', tags(after10));
+  await shot('agy-after-landing');
+  const live10 = S(tags(after10));
+  await load('en');
+  ok(verdictOf((await open()).ok), '⑩ the window after a reload');
+  ok(verdictOf(await until(async () => S(tags(await agyRows())) === live10, 15000)), '⑩ …a reload draws the same order', { reload: tags(await agyRows()), live: JSON.parse(live10) });
 }
 
 ok(pageErrors.length === 0, 'no page exceptions', pageErrors.slice(0, 3));
