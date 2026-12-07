@@ -1877,7 +1877,7 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
   padding: var(--taskbar-item-pad, 3px) 8px; background: rgba(255,255,255,0.04);
   border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary);
   cursor: pointer; max-width: 200px; min-width: 90px; overflow: hidden; /* 90 = taskbar-fit.js TILE_MIN_PX: an icon + a readable word (lane desktop-small P2-2 — 60 px left one or two characters) */
-  flex-shrink: 1; transition: all var(--transition);
+  flex: 1 1 0; transition: all var(--transition); /* B-eece (主开发 r10085): ONE width for every tile — an equal share of the strip, at most the cap, never under the floor */
   display: flex; align-items: center; gap: 6px;
 }
 .taskbar-item:hover { background: var(--bg-hover); color: var(--text); }
@@ -1895,6 +1895,12 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
 .taskbar-subtitle {
   font-size: calc(var(--taskbar-sub-size, 9px) * var(--ui-font-scale, 1)); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* B-eece (主开发 r10085): a PATH's second line keeps its END — src/lib/taskbar.js pathSpans draws its head and its last folder; the head
+   gives way first (its own end cut: the «…» right before the last folder, a machine's label at the start kept longest), the last folder
+   never shrinks and is cut at its end only when it alone is wider than the tile. Laid out, never measured by script. */
+.taskbar-subtitle.tb-path { display: flex; }
+.tb-path > .tb-path-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-path > .tb-path-tail { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Tab-group stacked taskbar item (Windows-style) */
 .taskbar-group { overflow: visible; } /* let the count badge poke out */
 .taskbar-icon-stack {
