@@ -22,6 +22,48 @@ const { mk } = require('./lazy.js');
 const grantMemberIds = (tasks, a, reader) => (typeof tasks.isHeldUnread === 'function' && tasks.isHeldUnread() ? tasks.groupIdsForGrant(a, reader) : tasks.memberIds(a));
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
 
+/** 主开发 r9806 / r9809 (B-1279): THE HUB's ONE BROWSER SOCKET BASE. Where a driver socket root would pass the driver's 103 bytes the
+ *  keeper falls back to `<base>/vs-ab-<uid>`, and the attach road keeps every config's sockets at `<base>/vs-ab-<uid>/<profile>` —
+ *  production's base is the literal /tmp, the machine's SHARED short socket folder (its own hub's live browsers listen there). A hub a
+ *  suite starts is handed ONE name at its boot, read here and handed to the keeper as BOTH places (socketDirBase, attachSocketBase).
+ *  Honoured only when it is absolute and shell-safe (src/browser-profiles.js socketDirBaseOf keeps it as it is), a real folder of this
+ *  user with mode 0700 read through no link (src/socket-dir.js ownedSocketDir — the socket folder module's own judge, called as it is:
+ *  a link or another user's folder is refused; an absent one is made 0700 only where its parent stands), and short enough for the keeper's names under it (a named session's socket in its short folder and an attach
+ *  config's, each within the driver's bound); otherwise NOTHING is handed — exactly today's place — and the reason is said once in the
+ *  journal. Production sets nothing, so nothing changes there. The name never reaches an agent's or a job's environment: the one
+ *  sanitizer (src/agent-env.js) drops every VIBESPACE_ name it does not keep. → { base, why } (base null = today's place; why null =
+ *  the name unset) */
+const BROWSER_SOCKET_BASE_ENV = 'VIBESPACE_BROWSER_SOCKET_BASE';
+function browserSocketBaseOf(env = process.env, { uid = (typeof process.getuid === 'function' ? process.getuid() : null) } = {}) {
+  const raw = env && typeof env[BROWSER_SOCKET_BASE_ENV] === 'string' ? env[BROWSER_SOCKET_BASE_ENV] : '';
+  if (!raw) return { base: null, why: null };
+  const B = require('../browser-profiles.js'), AT = require('../browser-attach.js');
+  const v = raw.replace(/\/+$/, '');
+  if (!path.isAbsolute(v) || B.socketDirBaseOf(v) !== v) return { base: null, why: `${JSON.stringify(raw)} is not an absolute, shell-safe path` };
+  const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid, base: v });
+  const a = AT.attachSocketDir({ base: v, uid, profileId: B.KEEPER_SOCKET_NAMES.ns.replace(/^vs-/, '') });
+  if (!d.fits || !a.fits) return { base: null, why: `${JSON.stringify(v)} is too long for the keeper's names under it (${Math.max(d.dirBytes, a.bytes)} bytes; the driver allows ${B.SOCKET_PATH_MAX})` };
+  const own = require('../socket-dir.js').ownedSocketDir(v, { recursive: false, uid });
+  if (!own.ok) return { base: null, why: `${JSON.stringify(v)}: ${own.why}` };
+  return { base: v, why: null };
+}
+
+/** 主开发 r9827 (B-1279): THE HUB's ONE JUDGEMENT of the name, at its boot — every reader of it reads this one answer: the keeper's TWO places
+ *  (socketDirBase, attachSocketBase) and the conversations' browser environment (browser-env's socketDirBase: here, the pin route's
+ *  re-point; src/ws-create.js, every conversation's own browser). The reason is said ONCE. → { base, why } */
+let hubSocketBaseMemo;
+function hubSocketBase() {
+  if (hubSocketBaseMemo === undefined) {
+    hubSocketBaseMemo = browserSocketBaseOf(process.env);
+    if (hubSocketBaseMemo.why) console.warn(`[browser] ${BROWSER_SOCKET_BASE_ENV} is not used — ${hubSocketBaseMemo.why}: the browser sockets keep the machine's place (${require('../browser-profiles.js').SOCKET_DIR_BASE})`);
+  }
+  return hubSocketBaseMemo;
+}
+
+/** 主开发 r9828 (B-1279): THE CONVERSATIONS' BROWSER ENVIRONMENT's PLACE, READ from the boot judgement — never a second judge, never a
+ *  read of an environment: { socketDirBase } where the hub was handed a judged base, else {} (unset: the create is handed nothing and the
+ *  release's place stands, byte for byte). src/ws-create.js reads it at a conversation's first browser use. */
+function browserEnvSocketPlace() { const j = hubSocketBaseMemo; return j && j.base ? { socketDirBase: j.base } : {}; }
 function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES,
   auth, wss, WS_OPEN, bcastAll, serverSetting, mountTokens, persistenceRouter, instanceUrl,
   hosts, agentdDials, agentdDialDevices = null, agentdHostToken, agentdMintDialPair, deviceForDial, lockOutDialHolder = () => false,
@@ -53,6 +95,7 @@ function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, POR
   getAccounts = () => null, getChannels = () => null,
   // lane agent-feedback: server.js's SyncStore table — the `feedback` mirror registers here (live to every client)
   syncStores = null }) {
+  hubSocketBase();   // 主开发 r9828 (1): the name JUDGED ONCE, at the hub's boot — every reader after reads this answer
   const portForwards = mk(getPortForwards);
 // ── Mounts (rclone S3 mounts + share minting — collaboration P1) ──
 // ── Plugins (2.140.0, B-2d44): host-level capabilities with persistent state ──
@@ -1372,8 +1415,11 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     catch (e) { browserKept = null; console.warn('[browser] kept browsers unavailable — a conversation\'s browser loses its logins and tabs when it stops: ' + (e && e.message)); }
     // lane grants-unify: the bindings reader the keeper maps a conversation ⇄ its browser key through (read per ask)
     let grantBindings = null; try { grantBindings = require('./browser-bindings').create({ dataDir: path.join(rootDir, 'data') }); } catch (e) { console.warn('[browser] the conversation ⇄ key reader is unavailable — a stopped conversation is judged by its key alone: ' + (e && e.message)); }
+    // 主开发 r9809 / r9827 (B-1279): the ONE browser socket base a hub may be handed at its boot (a suite's run folder) — production sets none
+    const sockBase = hubSocketBase();
     browserKeeper = require('./browser-keeper').create({
       dataDir: path.join(rootDir, 'data'), env: () => agentEnv(), broadcast: (m) => bcastAll(m),
+      ...(sockBase.base ? { socketDirBase: sockBase.base, attachSocketBase: sockBase.base } : {}),   // 主开发 r9809: BOTH places, or none (today's)
       ...(testEgressMap.size ? { egressResolve: (h) => testEgressMap.get(String(h || '').toLowerCase()) || h } : {}),
       // lane chrome-builds-download: the same HEAVY-GATE aid for the build download's own fetch — a RESERVED `.test` name only
       // (a real host is never in the map), its url fetched over plain http on loopback at the url's own port
@@ -1510,7 +1556,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // instance reads the same objects); B-f7ab's late key composes through it too
     const browserEnvFn = () => {
       if (browserEnvMemo !== undefined) return browserEnvMemo;
-      try { browserEnvMemo = require('./browser-env').create({ dataDir: path.join(rootDir, 'data'), serverSetting, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null), serverNotice: null, telemetry: null, keptKeys: () => (browserKept ? browserKept.keyVerdict() : undefined), keptNoted: () => (browserKept ? browserKept.notedKeys() : undefined), keptReady: () => (browserKept ? browserKept.reconciled() : Promise.resolve({ done: true, code: null })) }); }   // r3786 (LAW 4): the kept store's own verdict
+      try { browserEnvMemo = require('./browser-env').create({ ...(hubSocketBase().base ? { socketDirBase: hubSocketBase().base } : {}), dataDir: path.join(rootDir, 'data'), serverSetting, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null), serverNotice: null, telemetry: null, keptKeys: () => (browserKept ? browserKept.keyVerdict() : undefined), keptNoted: () => (browserKept ? browserKept.notedKeys() : undefined), keptReady: () => (browserKept ? browserKept.reconciled() : Promise.resolve({ done: true, code: null })) }); }   // r3786 (LAW 4): the kept store's own verdict
       catch (e) { console.warn('[browser] pin re-point unavailable — ' + (e && e.message)); browserEnvMemo = null; }
       return browserEnvMemo;
     };
@@ -1966,4 +2012,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create };
+module.exports = { create, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV };
