@@ -1587,7 +1587,7 @@ console.log('\n§8l the placed reds: L1 its own counted red · L2 never milder t
   ok(d0.came.length === 1 && d0.went.length === 0 && d0.moved.length === 1 && d0.moved[0].was === V && C.placedTableDelta([base], []).went.length === 1
     && /^\[ci\] placed reds over a\.\.b: 1 came, 0 went, 1 moved its since — 2 entries at the tip · CAME /.test(C.placedDeltaSaid('a..b', d0, 2)) && / · MOVED .* since 2\.369\.10 → 2\.369\.11/.test(C.placedDeltaSaid('a..b', d0, 2))
     && dSame.came.length + dSame.went.length + dSame.moved.length === 0 && /0 came, 0 went, 0 moved its since — 1 entry at the tip$/.test(C.placedDeltaSaid('a..b', dSame, 1))
-    && /if \(arg\('placed-delta'\)\) return exitFlushed\(placedDeltaVerb\(str\('range'\)\)\);/.test(CI) && /'placed-delta', 'range',/.test(CI),
+    && /if \(arg\('placed-delta'\)\) return exitFlushed\(placedDeltaVerb\(str\('range'\)\)\);/.test(CI) && /const CI_FLAGS = Object\.freeze\(\[[^\]]*'placed-delta',[^\]]*'range',/.test(CI),
     'the take\'s line (`ci.mjs --placed-delta --range=<base>..<tip>`, a verb of the CLI): the entries that came, went, or MOVED their since (a since moved forward is said); CONTROL: an unchanged table says 0, 0, 0');
 }
 
