@@ -1563,6 +1563,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** a record this hub may act on by its identity: stamped with this hub (a record set aside never) */
   const ownRec = (rec) => !!rec && !rec.held && !rec.foreign && (!hub.id || !rec.hub || rec.hub === hub.id);   // a record never judged (made after the load) is the hub's own, as the release had it
+  // law 4 (r9829) as 主开发 r10002 / r10005 hold it: a bare launch mark — and the pre-mark shape — is the keeper's own ONLY beside a
+  // recorded IDENTITY this hub proved: a record of this hub that LAUNCHED (its process, or a launch host, recorded). The failed record a
+  // refused start leaves recorded none: read as proof it made a refused holder this hub's own at the next start (a copied hub's two steps)
+  const launchedHere = (rec) => ownRec(rec) && (Number.isInteger(rec.pid) || !!(rec.browser && Number.isInteger(rec.browser.pid)) || B.launchHostsOf(rec).length > 0);
+  // 主开发 r10045: a record that launched before the mark stands ONLY AS IDENTITY — its recorded process and start ARE the holder (the
+  // verdict's own compare, src/browser-profiles.js profileLockVerdictCore `identity`, handed `recorded` below) — NEVER AS SHAPE: an
+  // unmarked CLI-shaped Chrome on a minted folder proves nothing (two hubs of one user can each have launched on that folder)
+  const PRE_MARK_SHAPE = false;
   // 主开发 r10002 (1): THE PERSON's WAY ON at a refused lock — a holder alive and NOT proven this hub's (no mark of a record it proved,
   // no pre-mark fallback: law 4) is KEPT, pid + start of the same lock read, per profile, in memory only; the row shows it set aside
   // (whose 'holder', never its number to an agent) and the person's End ends exactly that process; any lock read judges it anew
@@ -4227,7 +4235,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // row B-456e U1 (law 4): the identity door and the launch mark's door are handed THIS hub's own record only — a copied or unproven
     // record names no browser, and a bare mark is ours only beside a record this hub proved
     const recorded = prev && prev.browser && ownRec(prev) ? prev.browser : null;
-    const markHere = ownRec(prev) ? markOf(p) : null;
+    const markHere = launchedHere(prev) ? markOf(p) : null;
     // verify r3: the holder is the keeper's own when it is the browser recorded (re-captured) for it OR the directory is
     // one the keeper minted (never "its environment names our namespace": the real binary scrubs its Chrome's env)
     // r4 MAJOR 2: …and a holder on a minted directory is the keeper's own only when it carries THIS record's launch mark (or
@@ -4239,7 +4247,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // lets the clock decide against a live holder of this folder
     const ps0 = podStartMs();
     const holder0 = ps0 != null && facts.holder && facts.holder.alive && facts.holder.cmdline != null ? { ...facts.holder, namesDir: (facts.holder.dirs || []).some((d) => B.sameDir(d, p.dir) || !String(d).startsWith('/') || F.sameRealDir(d, p.dir) !== false) } : facts.holder;
-    const v = B.profileLockVerdict({ podStartMs: ps0, lock: facts.lock, holder: holder0, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markHere, preMarkAllowed: ownRec(prev) && !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
+    const v = B.profileLockVerdict({ podStartMs: ps0, lock: facts.lock, holder: holder0, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markHere, preMarkAllowed: PRE_MARK_SHAPE, launchHosts: launchHostsFor(prev, p.dir) });
     if (v.kind === 'free') return { ok: true, verdict: v };
     if (v.kind === 'stale-previous-start') { const t = clearPreviousStartLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, removed: t.removed }; }   // B-079b N5b: files only, no signal
     if (v.kind === 'stale-previous-host') { const t = takeOverStaleLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, tookOver: v.host, removed: t.removed }; } // verify r1 (F5): a lock still there is a refusal, never a launch
@@ -4315,8 +4323,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // row B-456e U1 (law 4): the identity door and the launch mark's door are handed THIS hub's own record only — a copied or unproven
     // record names no browser, and a bare mark is ours only beside a record this hub proved
     const recorded = prev && prev.browser && ownRec(prev) ? prev.browser : null;
-    const markHere = ownRec(prev) ? markOf(p) : null;
-    const a = B.lockVerdict({ phase: 'after-launch', lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markHere, preMarkAllowed: ownRec(prev) && !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
+    const markHere = launchedHere(prev) ? markOf(p) : null;
+    const a = B.lockVerdict({ phase: 'after-launch', lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markHere, preMarkAllowed: PRE_MARK_SHAPE, launchHosts: launchHostsFor(prev, p.dir) });
     if (a.kind === 'refuse') return B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: a.verdict });
     if (a.kind === 'take-over') {
       const t = takeOverStaleLock(p, p.dir, a.verdict);
