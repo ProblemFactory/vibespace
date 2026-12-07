@@ -890,12 +890,12 @@ const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bo
 const cardsBytes = (cards) => { let n = 0; for (const m of cards || []) n += CARD_BYTES + 2 * HW_WEIGHT(m); return n; };
 const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
 const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
-function passTrim(keep) {
+function passTrim(keep, personAsk = false) {
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
     if (all <= passBudget) break;
     if (e === keep || (!e.atEnd && Date.now() - e.at < PASS_HELD_MS)) continue;   // a pass short of its file's end, asked in its minute, stays
-    if (keep && !keep.person && e.person) continue;   // r9835 (e): a walk nobody waits on never pushes out a pass a person asked
+    if (!personAsk && e.person && Date.now() - e.person < PASS_HELD_MS) continue;   // r9990 MUST B: judged by the ASK that trims — any ask but a person's (a range, a seed) never pushes out a pass a person asked in its last minute; an older mark is no mark (the bound holds)
     all -= passBytes(e); PASSES.delete(k);
   }
   // THE SECOND STEP (the ten lines §6: «past it the oldest checkpoints go first»; the probe: one pass of 1 GiB counted 106.8 MiB, 82.3 of
@@ -922,21 +922,22 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
   const key = `${fp}\n${prefix}\n${threadId || ''}`;   // (r9089 (2)) ONE WALK a file, prefix and thread: a live window and a history view of one file never restart each other's, and a send never starts a walk again
   const over = OVER.get(key);
-  if (over) { if (over.dev === st.dev && over.ino === st.ino) return { overBudget: true }; OVER.delete(key); }   // the same file: at once, nothing walked; a replaced one walks again
+  if (over) { if (over.dev === st.dev && over.ino === st.ino) return { overBudget: true }; if (kind !== 'status') OVER.delete(key); }   // the same file: at once, nothing walked; a replaced one walks again
   let e = PASSES.get(key);
   const fd0 = fs.openSync(fp, 'r');
   try {
     const head = headOf(fd0, Math.min(4096, st.size));
-    if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { PASSES.delete(key); e = null; }
+    if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }   // r9990: a status of a replaced file drops nothing
     else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
-    if (!e && kind === 'status') return { held: false, at: 0 };   // 主开发 r9835 MUST TWO: a status creates nothing — what is held, or nothing
-    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(key, e); }
+    if (!e && kind === 'status') return { held: false, at: 0, byte: 0 };   // 主开发 r9835 MUST TWO: a status creates nothing — what is held, or nothing
+    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, byte: 0, at: Date.now() }; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
   if (kind !== 'status') e.at = Date.now();   // a status is no use of the pass (r9835)
-  e.size = Math.max(e.size, st.size);
-  if (kind === 'status') return { held: true, at: e.pos, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
-  if (kind === 'range' || kind === 'seed') e.person = Date.now();   // r9835 (e): a person's ask (an older page, a shown open's seed) marks its pass
+  if (kind !== 'status') e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
+  if (kind === 'status') return { held: true, at: e.pos, byte: e.byte || 0, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
+  const personAsk = kind === 'range' || kind === 'seed';   // r9835 (e), r9990 MUST B: a person's ask (an older page, a shown open's seed) — ITS OWN nature judges the trim it makes
+  if (personAsk) e.person = Date.now();   // its pass is a person's for the minute after (PASS_HELD_MS: the person paging it now), never for good
   const ent = _folds.index(fp);   // the folds' line index (paged: «more» while it is built)
   const bytesCap = page && page.bytes > 0 ? page.bytes : Infinity, msCap = page && page.ms > 0 ? page.ms : Infinity, t0 = Date.now();
   const fd = fs.openSync(fp, 'r');
@@ -958,13 +959,14 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   try {
     let spent = 0;
     while (e.pos < target) {
-      if (spent >= bytesCap || Date.now() - t0 >= msCap) { passTrim(e); if (e.over) return { overBudget: true }; throw FOLDS.more(ent.offsets[e.pos], ent.size); }   // the budget checked at each page's end (the ten lines §7)
+      if (spent >= bytesCap || Date.now() - t0 >= msCap) { passTrim(e, personAsk); if (e.over) return { overBudget: true }; throw FOLDS.more(ent.offsets[e.pos], ent.size); }   // the budget checked at each page's end (the ten lines §7)
       const batch = []; let k = e.pos;
       while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
       e.pass.feed(batch); e.pos = k;   // never a line twice: the pass's position is the next line to feed
+      e.byte = k < ent.totalLines ? ent.offsets[k] : ent.size;   // r9990 MUST A: the same place in BYTES (the next line's start) — the unit reach is judged in
     }
     e.atEnd = e.pos >= whole;
-    passTrim(e);
+    passTrim(e, personAsk);
     if (e.over) return { overBudget: true };
     if (kind === 'range') {
       let a = Math.max(0, Math.min(whole, Number(q.a) || 0)), b = Math.max(a, Math.min(whole, Number(q.b) || 0));

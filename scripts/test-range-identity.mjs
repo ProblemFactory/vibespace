@@ -1221,8 +1221,9 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
   const fpCopy = (tag) => { const f = path.join(HOME, `walk-${tag}.jsonl`); fs.writeFileSync(f, A.L.join('\n') + '\n'); return f; };
   const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // a lane of stand-ins: every convert ask recorded (its kind; whether its first page is asked as a page), each answered when the leg says
-  const stubLane = () => { const calls = []; CX.transcriptConvertAsync = (fp, backend, q, opts) => { let res; const pr = new Promise((r) => { res = r; }); calls.push({ fp, kind: q && q.kind, page0: !!(opts && typeof opts.pageOf === 'function' ? opts.pageOf(0) : opts && opts.page), opts, res }); return pr; }; return calls; };
+  // a lane of stand-ins: every convert ask recorded (its kind; whether its first page is asked as a page), each answered when the leg says;
+  // its worker holds nothing: a status is answered at once, «not held» (r9990: the seed asks it when a walk in flight has not paged yet)
+  const stubLane = () => { const calls = []; CX.transcriptConvertAsync = (fp, backend, q, opts) => { if (q && q.kind === 'status') return Promise.resolve({ held: false, at: 0, byte: 0 }); let res; const pr = new Promise((r) => { res = r; }); calls.push({ fp, kind: q && q.kind, page0: !!(opts && typeof opts.pageOf === 'function' ? opts.pageOf(0) : opts && opts.page), opts, res }); return pr; }; return calls; };
   const ENa = entriesOf(A.L), La = runStarts(A.L).filter((k) => k > 0)[4], stampOf = (fp) => ({ byte: ENa[La].start, ino: fs.statSync(fp).ino, dev: fs.statSync(fp).dev, skipped: La, runCut: null });
   const svcOf = (T) => T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), hosts: null });
   try {
@@ -1320,12 +1321,151 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       const r = await T.attachSeed({ conv: 'd-drop', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) });
       return { why: r.why, seed: !!r.seed, asks: asks.filter((k) => k !== 'status'), status: asks.filter((k) => k === 'status').length };
     };
-    const dd = await dropped(TSM), ddRed = await dropped(copyOf([['  const walked = w ? Math.min(size, w.pos || 0) : Math.min(size, await heldAt(fp, backend, prefix, conv));\n', '  const walked = size;   // the old credit: an ended driver read as walked to the end\n']]));
+    const dd = await dropped(TSM), ddRed = await dropped(copyOf([['    walked = Math.min(size, await heldAt(fp, backend, prefix, conv, Math.min(STATUS_MS, left)));\n', '    walked = size;   // the old credit: an ended driver read as walked to the end\n']]));
     CX.transcriptConvertAsync = real;
     const CXs = read('src/adapters/codex.js');
     ok(dd.why === 'beyond-reach' && dd.asks.length === 0 && dd.status === 1 && !dd.seed && ddRed.why === 'late' && ddRed.asks.includes('seed')
-      && CXs.includes("if (!e && kind === 'status') return { held: false, at: 0 };") && CXs.includes("if (kind !== 'status') e.at = Date.now();") && !/WALKED\.(get|set)/.test(read('src/transcript-service.js')),
+      && CXs.includes("if (!e && kind === 'status') return { held: false, at: 0, byte: 0 };") && CXs.includes("if (kind !== 'status') e.at = Date.now();") && !/WALKED\.(get|set)/.test(read('src/transcript-service.js')),
       `MUST TWO (主开发 r9835): REACH IS JUDGED FROM WHAT IS HELD NOW — a page driver ended, the worker dropped its pass: a shown attach of the file (past reach) asks the walk nothing (${J(dd.asks)}; the worker's status once: ${dd.status}) and is answered at once («${dd.why}»); a status creates no pass and is no use of one; no map of what was walked — RED (an ended driver credited as walked to the end): it asks ${J(ddRed.asks)} and sits out the bound («${ddRed.why}»)`, { dd, ddRed });
+
+    // 主开发 r9990 MUST A: ONE UNIT FOR ONE JUDGEMENT — the worker's status answers its pass's place in BYTES (the next line's start), the
+    // unit of the file's size it is held against. (i) THE REAL LANE: a pass walked to its file's end answers the file's size (its line
+    // place is a line count); RED: a copy whose status answers the line place. (ii) A LONG FILE WHOSE PASS THE WORKER HOLDS AT ITS END: a
+    // shown attach of it is asked and seeded; RED: a copy of the reach reading the line place (`at`) — «beyond-reach», unseeded
+    const LINEPLACE = copyOfSrc('src/adapters/codex.js', anchored(read('src/adapters/codex.js'), 'byte: e.byte || 0, ', 'byte: e.pos, ', "§26 MUST A: the status's line place"));
+    const statusAtEnd = (M, tag) => {
+      const P = M._passesForTest(null); P.clear(); M._overForTest().clear();
+      const f = fpCopy(`ma-${tag}`), q = { prefix: PREFIX, threadId: 'ma' };
+      for (let g = 0; g < 400; g++) { const x = M.transcriptConvert(f, 'claude', { ...q, kind: 'pass' }); if (!(x && x.__foldMore)) break; }
+      const st = M.transcriptConvert(f, 'claude', { ...q, kind: 'status' }); P.clear();
+      return { held: st && st.held, byte: st && st.byte, at: st && st.at, size: fs.statSync(f).size };
+    };
+    const heldLong = async (T) => {
+      T._walksForTest.reset(); const asks = [], size = fs.statSync(LONG).size;
+      CX.transcriptConvertAsync = (fp, b, q) => { asks.push(q && q.kind); return Promise.resolve(q && q.kind === 'status' ? { held: true, at: 300000, byte: size } : q && q.kind === 'seed' ? { seed: { turnIndex: 1 } } : { ok: true }); };
+      const r = await T.attachSeed({ conv: 'ma-held', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) });
+      CX.transcriptConvertAsync = real;
+      return { why: r.why, seeded: !!r.seed, toWalk: r.toWalk, asks };
+    };
+    const maS = statusAtEnd(CX, 'n'), maSRed = statusAtEnd(LINEPLACE, 'r');
+    const ma = await heldLong(TSM), maRed = await heldLong(copyOf([['  return r && r.held === true && Number.isFinite(r.byte) ? r.byte : 0;', '  return r && r.held === true && Number.isFinite(r.at) ? r.at : 0;']]));
+    ok(maS.held === true && maS.byte === maS.size && maS.at < maS.size && maSRed.byte !== maSRed.size
+      && ma.why === 'seeded' && ma.seeded && ma.toWalk === 0 && J(ma.asks) === J(['status', 'seed']) && maRed.why === 'beyond-reach' && !maRed.seeded && !maRed.asks.includes('seed'),
+      `MUST A (主开发 r9990): ONE UNIT FOR ONE JUDGEMENT — the real lane's status of a pass at its file's end answers byte ${maS.byte} of the file's ${maS.size} (its line place ${maS.at}); a 200 MiB file whose pass the worker holds at its end: the shown attach asks ${J(ma.asks)} and is «${ma.why}» (${ma.toWalk} bytes to walk) — RED (the line place): the status answers ${maSRed.byte}; the reach reading it answers «${maRed.why}», asking ${J(maRed.asks)}`, { maS, maSRed, ma, maRed });
+
+    // 主开发 r9990 MUST B: LAW (e) IS JUDGED BY THE ASK THAT TRIMS, never by a mark for good — (i) a person pages B now (its range asked:
+    // B at its end) while a walk nobody waits on of A, whose person mark is an hour old, passes the budget: B stays; RED (the lasting mark:
+    // the asking pass's own old mark switches the rule off) B is pushed out. (ii) THE BOUND HOLDS after many paged conversations: six
+    // passes paged an hour ago, then a walk nobody waits on of a seventh past the budget — the counted bytes come back under it; RED: the
+    // lasting mark keeps every pass ever paged
+    const STICKY = copyOfSrc('src/adapters/codex.js', anchored(read('src/adapters/codex.js'), '    if (!personAsk && e.person && Date.now() - e.person < PASS_HELD_MS) continue;', '    if (keep && !keep.person && e.person) continue;', '§26 MUST B: the lasting mark'));
+    const trims = (M) => {
+      const P = M._passesForTest(null); P.clear(); M._overForTest().clear();
+      const ask = (f, kind, extra = {}) => { let x = null; for (let g = 0; g < 400; g++) { x = M.transcriptConvert(f, 'claude', { prefix: PREFIX, threadId: path.basename(f), kind, ...extra }); if (!(x && x.__foldMore)) break; } return x; };
+      const entry = (f) => { for (const [k, e] of P) if (k.startsWith(f + '\n')) return e; return null; };
+      const fA = fpCopy('mb-a'), fB = fpCopy('mb-b');
+      ask(fA, 'range', { a: 0, b: 4 }); entry(fA).person -= 3600e3;   // A: paged an hour ago
+      ask(fB, 'range', { a: 0, b: 4 });                               // B: a person pages it now (at its end)
+      const one = M.transcriptConvert(fB, 'claude', { prefix: PREFIX, threadId: path.basename(fB), kind: 'status' }).bytes;
+      M._passesForTest(one + Math.floor(one / 2));                   // the budget holds one pass, not two
+      ask(fA, 'pass');                                                 // a walk nobody waits on of A
+      const bStays = !!entry(fB), aStays = !!entry(fA);
+      P.clear(); M._passesForTest(null);
+      const many = [0, 1, 2, 3, 4, 5].map((i) => fpCopy(`mb-p${i}`));
+      for (const f of many) { ask(f, 'range', { a: 0, b: 4 }); const e = entry(f); e.person -= 3600e3; e.at -= 3600e3; }
+      const budget = 2 * one + Math.floor(one / 2); M._passesForTest(budget);
+      ask(fpCopy('mb-p6'), 'pass');                                    // a walk nobody waits on of a seventh
+      const counted = M.convertCounted(), left = P.size;
+      P.clear(); M._passesForTest(null); M._overForTest().clear();
+      return { bStays, aStays, one, budget, bytes: counted ? counted.bytes : 0, left };
+    };
+    const mb = trims(CX), mbRed = trims(STICKY);
+    ok(mb.bStays && mb.aStays && mb.bytes <= mb.budget && mb.left < 7 && !mbRed.bStays && mbRed.bytes > mbRed.budget && mbRed.left === 7,
+      `MUST B (主开发 r9990): LAW (e) BY THE ASK THAT TRIMS — a walk nobody waits on of a pass paged an hour ago, past a budget of one pass (${mb.one} bytes a pass): the pass a person pages now stays (${mb.bStays}); after six passes paged an hour ago a seventh's walk brings the counted bytes back under the bound (${mb.bytes} of ${mb.budget}; ${mb.left} passes left) — RED (the lasting mark): the person's pass pushed out (stays: ${mbRed.bStays}), the bound passed for good (${mbRed.bytes} of ${mbRed.budget}; ${mbRed.left} passes)`, { mb, mbRed });
+
+    // r9990: A STATUS TOUCHES NOTHING — after a pass walked its file to the end: an append, then a status: the pass's size is not grown;
+    // the file replaced under its name, then a status: «not held», and the pass is not dropped (a walking ask's to drop) — RED: a copy
+    // whose status grows the size and drops a replaced file's pass
+    const UNTOUCH = copyOfSrc('src/adapters/codex.js', anchored(anchored(read('src/adapters/codex.js'), "  if (kind !== 'status') e.size = Math.max(e.size, st.size);", '  e.size = Math.max(e.size, st.size);', '§26 a status grows the size'),
+      "{ if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }", '{ PASSES.delete(key); e = null; }', "§26 a status drops a replaced file's pass"));
+    const touches = (M, tag) => {
+      const P = M._passesForTest(null); P.clear(); M._overForTest().clear();
+      const f = fpCopy(`st-${tag}`), q = { prefix: PREFIX, threadId: 'st' };
+      for (let g = 0; g < 400; g++) { const x = M.transcriptConvert(f, 'claude', { ...q, kind: 'pass' }); if (!(x && x.__foldMore)) break; }
+      const key = [...P.keys()][0], size0 = P.get(key).size;
+      fs.appendFileSync(f, A.L[1] + '\n'); M.transcriptConvert(f, 'claude', { ...q, kind: 'status' }); const grown = P.get(key).size !== size0;
+      fs.writeFileSync(f + '.new', C.L.join('\n') + '\n'); fs.renameSync(f + '.new', f);   // replaced under its name: another file
+      const st = M.transcriptConvert(f, 'claude', { ...q, kind: 'status' }), kept = P.has(key);
+      P.clear(); return { grown, held: !!(st && st.held), kept };
+    };
+    const tn = touches(CX, 'n'), tnRed = touches(UNTOUCH, 'r');
+    ok(!tn.grown && !tn.held && tn.kept && tnRed.grown && !tnRed.kept,
+      `A STATUS TOUCHES NOTHING (r9990): after an append the status grows no size (${tn.grown ? 'grown' : 'kept'}); the file replaced, its status says «not held» and drops nothing (the pass kept: ${tn.kept}) — RED (a status that grows and drops): grown ${tnRed.grown}, the pass kept ${tnRed.kept}`, { tn, tnRed });
+
+    // r9990 (c): A LATE JOIN COUNTS NO WAITER — a person's join that comes at or past its deadline is answered «late» at once and raises no
+    // wait (its walk keeps no person's priority with nobody waiting); RED: a copy counting the waiter before the deadline's check
+    const lateJoin = async (T) => {
+      T._walksForTest.reset(); const WK = T._walksForTest, key = WK.walkKey(fpCopy('c-late'), PREFIX, 'c-late'); let rel = null;
+      const t1 = await WK.walkTurn(key, 'attach', () => new Promise((r) => { rel = r; })); await tick();
+      const t2 = await WK.walkTurn(key, 'seed', () => Promise.resolve(null), { attended: true, deadline: Date.now() - 1 });
+      const w = WK.WALKING.get(key), waiting = w ? w.waiting : null; if (rel) rel({ done: true }); await t1.done; await tick();
+      return { late: !!(t2 && t2.late), waiting };
+    };
+    const lj = await lateJoin(TSM), ljRed = await lateJoin(copyOf([['    WALK_COUNT.joined++;\n    const left = deadline - Date.now(); if (!(left > 0)) return { joined: true, late: true };\n    if (attended) w.waiting++;', '    WALK_COUNT.joined++; if (attended) w.waiting++;\n    const left = deadline - Date.now(); if (!(left > 0)) return { joined: true, late: true };\n    if (false) w.waiting++;']]));
+    ok(lj.late && lj.waiting === 0 && ljRed.late && ljRed.waiting === 1,
+      `(c) A LATE JOIN COUNTS NO WAITER (r9990): a person's join past its deadline is «late» at once and the walk counts ${lj.waiting} waiting — RED (counted before the check): ${ljRed.waiting}`, { lj, ljRed });
+
+    // r9990 (a): THE ATTACH's PLACE, never a find on the loop and every harness its own — a claude conversation in its folder: that path;
+    // one that moved (no file there, never found): none, the store's find never asked, its attach walks nothing; a codex thread: its
+    // store's own locator, never the claude folder's path — RED (the follow's hint, the session store's guess for every harness): the
+    // codex thread handed a claude path
+    const HR = require(path.join(REPO, 'src/harnesses/index.js')), hC = HR.get('claude'), hX = HR.get('codex');
+    const keepLocate = hC.store.locate, keepX = hX.store.locateAsync; let finds = 0;
+    const ownDir = path.join(HOME, 'proj-own'), ownConv = 'a-place-own', ownFp = SS.transcriptPathOf(ownConv, ownDir), movedDir = path.join(HOME, 'proj-moved');
+    fs.mkdirSync(path.dirname(ownFp), { recursive: true }); fs.writeFileSync(ownFp, A.L.join('\n') + '\n');
+    const placeOf = async (T) => {
+      T._walksForTest.reset(); const calls = stubLane();
+      const out = { own: await T.attachPlace('claude', ownConv, ownDir), moved: await T.attachPlace('claude', 'a-place-moved', movedDir), codex: await T.attachPlace('codex', 'th-place', ownDir) };
+      out.movedWalk = await T.attachWalk({ conv: 'a-place-moved', cwd: movedDir, prefix: PREFIX, seen: true, rangeOn: true });
+      out.asks = calls.length; return out;
+    };
+    let pl = null, plRed = null, plFinds = null;
+    try {
+      hC.store.locate = (...x) => { finds++; return keepLocate(...x); }; hX.store.locateAsync = async (id) => `/rollouts/${id}.jsonl`;
+      pl = await placeOf(TSM); plFinds = finds;
+      plRed = await placeOf(copyOf([["    const S = harnessOf(backend || 'claude').store || {};\n    if (typeof S.placeAsync === 'function')", "    return require('./session-store').knownPathOf(conv, cwd);   // the follow's hint, for every harness\n    const S = {};\n    if (typeof S.placeAsync === 'function')"]]));
+    } finally { hC.store.locate = keepLocate; hX.store.locateAsync = keepX; CX.transcriptConvertAsync = real; }
+    ok(pl.own === ownFp && pl.moved === null && pl.codex === '/rollouts/th-place.jsonl' && plFinds === 0 && pl.movedWalk.walk === false && pl.movedWalk.why === 'no-file' && pl.asks === 0
+      && plRed.codex === SS.transcriptPathOf('th-place', ownDir) && !/knownPathOf\(/.test(read('src/ws-handler.js')),
+      `(a) THE ATTACH's PLACE (r9990): a conversation in its folder → its path; one that moved → ${J(pl.moved)} (the store's find asked ${plFinds} times; its attach walks nothing: «${pl.movedWalk.why}», ${pl.asks} asks); a codex thread → its store's own («${pl.codex}»); no call site hands the session store's guess — RED (that guess for every harness): the codex thread handed «${plRed.codex}»`, { pl, plRed });
+
+    // r9990 (f) AT THE ROUTE, BY BEHAVIOUR: a first turn's walk ask (walk=1) with the switch OFF, or for a paired machine's conversation,
+    // is answered «no walk» before any read — the gap facts never asked; CONTROL: the switch on, the facts read; RED: a copy of the route
+    // without the refusal reads them with the switch off
+    const RT_SRC = read('src/routes/sessions.js');
+    const routeWalk = async (R) => {
+      const realCTS = TSM.createTranscriptService; let facts = 0, sw = false;
+      TSM.createTranscriptService = Object.assign((o) => { const sv = realCTS(o); return new Proxy(sv, { get: (t, k) => (k === 'gapInfo' ? async () => { facts++; return { gap: null, fp: null }; } : t[k]) }); }, realCTS);
+      try { R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: HOME, PERMISSION_MODES: [], hosts: null, serverSetting: (k) => (k === 'history.rangeCards' ? sw : undefined) }); }
+      finally { TSM.createTranscriptService = realCTS; }
+      const handle = R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
+      const call = async (query, on) => {
+        sw = on; const f0 = facts; let out = null; const res = { status() { return res; }, json(x) { out = x; return res; }, set() { return res; }, setHeader() { }, end() { } };
+        try { await handle({ query: { backend: 'claude', backendSessionId: 'f-route', cwd: HOME, walk: '1', ...query }, headers: {}, on() { } }, res); } catch { }
+        return { out, facts: facts - f0 };
+      };
+      return { off: await call({}, false), host: await call({ host: 'm1' }, true), on: await call({}, true) };
+    };
+    const rw = await routeWalk(require(path.join(REPO, 'src/routes/sessions.js'))), rwRed = await routeWalk(loadCopy('src/routes/sessions.js', swap(RT_SRC, '    if (req.query.walk && (req.query.host || !createTranscriptService.rangeCardsOn(serverSetting))) return res.json({ walk: false });\n', '')));
+    ok(rw.off.facts === 0 && J(rw.off.out) === J({ walk: false }) && rw.host.facts === 0 && J(rw.host.out) === J({ walk: false }) && rw.on.facts === 1 && rwRed.off.facts === 1,
+      `(f) AT THE ROUTE (r9990): walk=1 with the switch off is answered ${J(rw.off.out)} reading no gap facts (${rw.off.facts}), a paired machine's too (${rw.host.facts}); CONTROL — the switch on: the facts read (${rw.on.facts}) — RED (a route without the refusal): the switch off reads them (${rwRed.off.facts})`, { rw, rwRed });
+
+    // r9990 (b): THE RE-CHECK AFTER A SEED's WAIT, pinned on both roads — the live attach reads its socket and its session again; a VIEW
+    // reads its socket (a window closed meanwhile converts nothing); with the switch off nothing was asked and no step is added
+    const WSb = read('src/ws-handler.js');
+    ok(/if \(attachSeedAsk && attachSeedAsk\.why !== 'not-asked'\) \{[^\n]*\n {20}if \(ws\.readyState !== WS_OPEN\) break;\n {20}if \(session !== activeSessions\.get\(data\.sessionId\)\)/.test(WSb)
+      && /const viewSeedAsk = [^\n]*\n[^\n]*\n {12}if \(viewSeedAsk && viewSeedAsk\.why !== 'not-asked' && ws\.readyState !== WS_OPEN\) break;/.test(WSb),
+      '(b) THE RE-CHECK AFTER A SEED\'s WAIT (r9990): the live attach reads its socket and its session again, a view its socket — each only when a seed was asked');
 
     // 主开发 r9835 MUST ONE: ONE NAME FOR A VIEW's WALK — a view's attach walk (the ws view branch's prefix: history-seam VIEW_PREFIX), its
     // first turn and its first older page (both asked under the route's view seam) are ONE drive: the first turn and the page join it,
