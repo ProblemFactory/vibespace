@@ -1032,6 +1032,9 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         _clearResumeRetail: methodOf(src.CVS, '  _clearResumeRetail() {', '  /** A POSITIONING act'), _readerActs: methodOf(src.CVS, '  _readerActs(', '  /** Is an atBottom→false transition'),
         _navigatedSince: methodOf(src.CVS, '  _navigatedSince(since) {', '  /** …or did a jump'), _positionedSince: methodOf(src.CVS, '  _positionedSince(since) {', '  /** THE READER'),
         _seekTeleport: methodOf(src.SEEKS, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {'),
+        // E7 step one (record 3328) put the stamp's sid and the road's word on the teleport's ask: the REAL view's three one-line methods,
+        // by their names (chat-view.js), so a stand-in that runs the real _seekTeleport has what the real view has (主开发 r9648)
+        _gapSidQ: methodOf(src.CVS, '  _gapSidQ() {', '\n'), _historyAtOn: methodOf(src.CVS, '  _historyAtOn() {', '\n'), _atQ: methodOf(src.CVS, '  _atQ() {', '\n'),
         // r9: where a press LEFT the view decides its side of THE RULE — the chat's own pin predicate (PINNED ⇔ AT THE LIVE
         // TAIL); the chain's cancel (the run bar and a card's open run it first); the needs cards' class (a mutant's own bundle)
         _atLiveTail: methodOf(src.CVS, '  _atLiveTail(scrollTop, scrollHeight, clientHeight) {', '  /** THE PIN CHANGES IN ONE PLACE'), _cancelForcedScroll: methodOf(src.CVS, '  _cancelForcedScroll(via) {', '  // Render a message into elements'),
@@ -1179,7 +1182,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         };
         const boom = async () => { throw new Error('the page could not be read'); };
         await retried('the Retry on «Couldn\'t jump there» (a failed teleport: a minimap time jump, a full-file hit)', "chat-view-seek.js _seekTeleport's failure notice: retry → _noteUserNav('teleportRetry'), then _seekTeleport (r8 — it called _seekTeleport bare: no stamp on any tree)",
-          (v) => v._seekTeleport(4000), { _seekTeleport: R._seekTeleport, _gapQueryBase: () => 'q=1', _gapFetch: async () => ({ ok: false }) });
+          (v) => v._seekTeleport(4000), { _seekTeleport: R._seekTeleport, _gapSidQ: R._gapSidQ, _historyAtOn: R._historyAtOn, _atQ: R._atQ, _gapQueryBase: () => 'q=1', _gapFetch: async () => ({ ok: false }) });
         await retried('the Retry on «Couldn\'t load that part of the conversation» (jumpToIndex)', "chat-view.js jumpToIndex's failure notice: retry → jumpToIndex's first line", (v) => v.jumpToIndex(200), { _fetchMessages: boom });
         await retried('the Retry on «Couldn\'t load the latest messages» (the tail road)', "chat-view.js jumpToBottom's failure notice: retry → jumpToBottom's first line ('jumpToBottom' — its page is the road to the tail)", (v) => v.jumpToBottom(), { _fetchMessagePage: boom });
         // the needs cards' two doors (the bundled module — r9: a mutant's own bundle, R.NC), on the REAL stamps and the REAL repair
@@ -1246,7 +1249,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const gate = deferred(); let calls = 0, gapCalls = 0, retry = null;
       Object.assign(v, { _scrollElStable: REAL5._scrollElStable, _navigatedSince: REAL5._navigatedSince, _lastJumpAt: 0, _scrollToBottom() { v.log.push('scrollToBottom'); },
         _cancelForcedScroll() { }, _clearWheelCarry() { }, _endResumeSettle() { }, _reportVisibleTsRange() { },
-        _seekTeleport: SEEKT, _resetGapAfterJump: RESET, _gapQueryBase: () => 'q=1', _setStableHeights() { }, _installSeekSentinel: () => ({}), _scheduleAxSync() { }, _scrollBtn: { classList: { add() { }, remove() { } } }, _gapElForLine: () => null,
+        _seekTeleport: SEEKT, _resetGapAfterJump: RESET, _gapQueryBase: () => 'q=1', _gapSidQ: R7._gapSidQ, _historyAtOn: R7._historyAtOn, _atQ: R7._atQ, _setStableHeights() { }, _installSeekSentinel: () => ({}), _scheduleAxSync() { }, _scrollBtn: { classList: { add() { }, remove() { } } }, _gapElForLine: () => null,   // r9648: the teleport's ask reads the real view's _gapSidQ / _historyAtOn / _atQ (E7 step one) — the stand-in has them by their names
         _gapFetch: async () => { gapCalls++; v.log.push(`gap#${gapCalls}`); return gapCalls === 1 ? { ok: false } : { ok: true, data: { messages: [{ id: 's3700' }, { id: 's3701' }], fromLine: 3700, toLine: 4300 } }; },
         _renderGapMsg: (msg) => { const el = new El(); el.classList.add('chat-msg'); el.dataset.msgId = msg.id; return el; },
         _showHistoryStatus(msg, o) { v.log.push(`status:${msg}`); if (o && o.retry) retry = o.retry; }, _hideHistoryStatus() { } });
