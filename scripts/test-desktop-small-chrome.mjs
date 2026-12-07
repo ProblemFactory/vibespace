@@ -106,7 +106,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { loadPage } from './cdp-page-load.mjs';
@@ -132,7 +132,7 @@ const fakeHome = scratchHome('desk-small-home', fs);
 // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
 // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
 const RUN_TMP = path.join(fakeHome, 'tmp'), RUN_XDG = path.join(fakeHome, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, fakeHome, chromeDir], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
+const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, fakeHome, chromeDir], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
 const chromeDir = scratch('desk-small-chrome');
 const stubDir = scratch('desk-small-stub');
 const MUT = scratch('desk-small-mut');
@@ -377,7 +377,8 @@ const shot = async (name) => { try { const r = await frontShot(FS, 'main', front
 const startChrome = async (font) => {
   const n = chromeStarts++; CDP_PORT = CDP_PORTS[n];
   // B-1279 (主开发 r9490): the Chrome THROUGH THE ONE SCRUB, its HOME under the run's own folder (the DejaVu leg's scratch fontconfig on top)
-  const chromeEnvNow = { ...oneScrub(path.join(chromeDir, 'home')), ...(font === 'dejavu' ? { FONTCONFIG_FILE: DEJAVU_CONF } : {}) };
+  const chromeEnvNow = { ...oneScrub(path.join(fakeHome, 'chrome-home')),   // under fakeHome, which stands from the start: driverEnv refuses a home whose standing part is not under a root (chromeDir is made by Chrome itself, later)
+    ...(font === 'dejavu' ? { FONTCONFIG_FILE: DEJAVU_CONF } : {}) };
   chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
     '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--disable-background-timer-throttling', `--user-data-dir=${path.join(chromeDir, `${font}-${n}`)}`, 'about:blank'],
   { stdio: 'ignore', env: chromeEnvNow });
