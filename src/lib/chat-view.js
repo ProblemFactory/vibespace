@@ -3285,8 +3285,12 @@ class ChatView {
   // message list — an in-flow row would be picked up by _withViewportAnchor /
   // _trimTop / the ':scope > .chat-msg' insert reference and would shift the
   // very scroll position those paths exist to preserve.
-  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0 } = {}) {   // E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
+  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0, final = false } = {}) {   // E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
     if (this._disposed || !this._container) return;
+    // E7 step two's follow (主开发 r9822 (d)): a row that STOPS the road for good (a cause final for this file, a file that moved) is never
+    // replaced by a passing status while the road stays stopped — only another error, its own press or a jump (_resetGapAfterJump) ends it
+    if (this._historyFinal && kind !== 'error' && this._historyStatus && this._historyStatus.isConnected) return;
+    this._historyFinal = !!final;
     let el = this._historyStatus;
     if (!el || !el.isConnected) {
       el = document.createElement('div');
@@ -3315,6 +3319,9 @@ class ChatView {
       link.textContent = retryLabel || t('Retry');
       link.style.cssText = 'cursor:pointer;text-decoration:underline;white-space:nowrap;flex:none;';   // 主开发 r8097 (L2): the word stays whole (zh «重试» broke in two at 390)
       link.onclick = () => { this._hideHistoryStatus(); retry(); };
+      // r9822 (a): the press is reached WITHOUT A MOUSE — a tab stop, the button's role, Enter and Space (the one way on from its row)
+      link.tabIndex = 0; link.setAttribute('role', 'button');
+      link.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); link.onclick(); } };
       pill.appendChild(link);
     }
     el.appendChild(pill);
@@ -3324,6 +3331,7 @@ class ChatView {
   }
 
   _hideHistoryStatus() {
+    this._historyFinal = false;
     clearTimeout(this._historyStatusTimer);
     this._historyStatusTimer = null;
     if (this._historyStatus) { this._historyStatus.remove(); this._historyStatus = null; }
@@ -4291,7 +4299,7 @@ class ChatView {
     // the RESET's road (_fullViewReset): every row it drew goes — a record drawn as a system row too (a peer message, a hook note, a
     // compaction notice) — and the page's own lines are said again after the slab (the «not loaded» one by the caller)
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
-    this._resetGapAfterJump(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;
+    this._resetGapAfterJump(); this._forgetResident?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;
     this.loadHistory(ms, msg.totalCount, false, { chatStatus: msg.chatStatus });
     if (this._rescueNoteSaid) this._renderers.appendSystem(t('The session is no longer running — showing saved history.'));
   }
@@ -4309,7 +4317,7 @@ class ChatView {
   // Fetch the full-file user-turn map (TIME coordinates) and switch the
   // minimap to full-extent mode so the scrollbar reflects the entire session,
   // not just the loaded head+tail window.
-  async _initGapMinimap({ press = false } = {}) {   // r8097 (1): `press` — a person's Retry: the hub asks the machine (never its throttle)
+  async _initGapMinimap({ press = false, mapOnly = false } = {}) {   // r9822: `mapOnly` — the map asked again (a jump refused on a moved file): the window's start is not this probe's to move   // r8097 (1): `press` — a person's Retry: the hub asks the machine (never its throttle)
     // NEVER for subagent viewers (2.233.2, real report "agent日志前面有好多
     // 父会话历史"): _getSessionIds() resolves a sub- viewer to its PARENT
     // session, so the gap probe hits the parent's huge transcript, installs
@@ -4334,7 +4342,7 @@ class ChatView {
       // those lines drawn «not known», never an absent map (an answer with neither returns as before)
       if (this._disposed || !(data?.fullTurns?.length || data?.unjudged?.lines?.length)) return;
       this._gapMinimapActive = true;
-      this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines };
+      if (!mapOnly) { this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines }; this._gapStartFile = data.file || null; }   // r9822 MUST ONE: the road's mark is seeded from the file its start came from
       this._gapMapFile = data.file || null;   // E7 step two (主开发 r9479 (4)): the map's lines are lines of THIS file — a jump carries its mark back
       this._convoLastTs = data.lastTs; // newest real turn ts — anything past it in a
                                        // seek-loaded slab is a Date.now() fallback
@@ -7994,6 +8002,7 @@ class ChatView {
     this._resetOverflow = false;
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
     this._resetGapAfterJump();
+    this._forgetResident?.();   // E7 step two's follow (主开发 r9822 MUST TWO): a start belongs to the window it was learned for
     this._elements.clear();
     this._renderedMsgIds.clear();
     this._messages = [];

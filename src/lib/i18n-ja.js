@@ -3767,6 +3767,7 @@ export default {
   "Couldn't load earlier messages here: this conversation is too long to draw them above the messages shown — jump to them from the minimap": "ここでは以前のメッセージを読み込めません：この会話は長すぎて、表示中のメッセージの上に描画できません。ミニマップからジャンプしてください",
   "Couldn't load more of this conversation: its saved history moved (forked or replaced) — open it again to read it as it is now": "この会話の続きを読み込めません：保存された履歴が移動しました（フォークまたは置き換え）。もう一度開くと現在の内容で読めます",
   "Couldn't jump there: this conversation's saved history moved — the minimap is drawn again": "そこへジャンプできません：この会話の保存された履歴が移動しました。ミニマップを描き直しました",
+  "Couldn't jump there: this conversation's saved history moved, and the minimap could not be drawn again": "そこへジャンプできません：この会話の保存された履歴が移動し、ミニマップも描き直せませんでした",
   "Open again": "もう一度開く",
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "検索を完了できませんでした：このハブはこの会話の履歴のコピーを保存できませんでした —— Enter キーでもう一度試せます",
   "This hub could not save its copy of this conversation's history — try again in a moment.": "このハブはこの会話の履歴のコピーを保存できませんでした。少し後でもう一度お試しください。",

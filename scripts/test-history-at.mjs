@@ -197,6 +197,19 @@ try {
     fs.appendFileSync(fpR, JSON.stringify({ type: 'user', uuid: uid(), timestamp: ts(), message: { role: 'user', content: 'appended' } }) + '\n');
     const r2 = SIZEMARK.withMark(CX.jsonlGapInfo(fpR, null, { always: true }), SID, true);
     ok(r1.file !== r2.file, `RED CONTROL (a mark over the file's size, not its identity): an append changes it (${r1.file} → ${r2.file}) — every older page of a growing conversation would be refused`);
+    // 主开发 r9822 (e): THE PAIRED ROAD's STRIP — a paired machine's gap answer carries that machine's own device and inode (`fid`, its
+    // worker's stat); they never pass on: no `fid`, and no mark (its road is closed, the hub cannot name a file it did not read). The machine
+    // is a stand-in (its handle answers the gap op as an agent naming 'gap-snap' does). RED: the line without the strip — the raw numbers
+    // ride to the page
+    const DEV_GAP = { hasFile: true, gap: { tailStartLine: 0, totalLines: 4, whole: true, fid: { dev: 4242, ino: 9191 } } };
+    const hostsDev = { deviceBounded: async () => ({ transcriptOp: async (m) => (m === 'gapInfo' ? JSON.parse(JSON.stringify(DEV_GAP)) : null), connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap'] } }) }) };
+    const devRef = { backend: 'claude', sessionId: SID, cwd: '/made/up', host: 'machine-b' };
+    const dev = await TSM.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: hostsDev }).gapInfo(devRef, { mark: true });
+    const STRIPLESS = MC.load('src/transcript-service.js', anchored(TSX, 'return { gap: withMark(viaDev.gap, null, false), fp: DEVICE_HANDLE + r.host', 'return { gap: viaDev.gap, fp: DEVICE_HANDLE + r.host'));
+    const devRed = await STRIPLESS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: hostsDev }).gapInfo(devRef, { mark: true });
+    ok(!!dev && !!dev.gap && dev.gap.totalLines === 4 && typeof dev.fp === 'string' && dev.fp.includes('machine-b') && !('fid' in dev.gap) && !('file' in dev.gap) && !JSON.stringify(dev.gap).includes('9191'),
+      `the paired road's answer passes on WITHOUT the machine's raw numbers (${JSON.stringify(dev && dev.gap)}) and with no mark — its road is closed (r9822 (e))`, dev);
+    ok(!!devRed && !!devRed.gap && !!devRed.gap.fid && devRed.gap.fid.ino === 9191, `RED CONTROL (the strip left out): the machine's device and inode ride to the page (${JSON.stringify(devRed && devRed.gap && devRed.gap.fid)})`, devRed);
     const RTm = read('src/routes/sessions.js');
     ok(/if \(fileQ && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', at: at \|\| undefined, file: gap\.file, tailStartLine: gap\.tailStartLine, totalLines: gap\.totalLines \}\);/.test(RTm)
        && /mark: \(at && !atWhy\) \|\| !!fileQ/.test(RTm) && /\.\.\.\(gap\.file \? \{ file: gap\.file \} : \{\}\) \}\);\n    \}/.test(RTm),

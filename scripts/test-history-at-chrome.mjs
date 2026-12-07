@@ -20,6 +20,14 @@
 //       Retry; RED: the promise), R a jump during the info ask (nothing scheduled; RED: no check), K1 / K2 the road holding another
 //       file's mark (PLANTED) refused by the hub: on by id, or the row with its press «Open again» (pressed: the window's own reload),
 //       J the hub's marks (append same, adoption / replaced other) and a REAL adoption the stand-in drives. Pictures: the two rows.
+//   THE FOLLOW (主开发 r9822): M1 the road's first page with NO planted mark — the probe seeds the mark from the file its start came from,
+//       the stand-in drives a REAL adoption under a new id whose file holds other ids, the first scroll up is refused by the hub and said
+//       with its press (RED M1r: today's line, nothing seeded: no mark asked, nothing said); M2a / M2b a redraw (the press «Open again»
+//       pressed by the keyboard; a re-attach with no move) forgets the start and learns it again before a line is asked by it (REDS: the
+//       forget planted away, the old start asked); T a jump on a map of another file lands nowhere, the map asked again, the sentence said
+//       after its probe (RED TR: the landing by time); D the jumped view's newer page on a moved file: the final row, kept over a passing
+//       status (in-place red); RI the release's own first info await crossed by a jump (RED RIr); N an info answer with no start: nothing
+//       said, the road asks again by itself after its 5 s. K2's press pressed by the keyboard, its window read from the drawn page.
 //   Every scene of the road says history.rangeCards ON by name (its default is OFF in the release .436).
 // EVERY WAIT IS ON THE FACT IT JUDGES (主开发 r4340 law 1): its bound is generous and its expiry is a named harness line.
 // Run: node scripts/test-history-at-chrome.mjs
@@ -56,10 +64,14 @@ const NOW = Date.now(), DAY = 86400e3;
 const { fixtureLitter } = require(path.join(repo, 'src/fixture-guard.js'));
 const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
-const SIDS = { e: fixtureSid('e7e001'), f: fixtureSid('e7f002'), g: fixtureSid('e7c003'), h1: fixtureSid('e7d001'), h2: fixtureSid('e7b002'), h3: fixtureSid('e7a003'), h3r: fixtureSid('e7d004'), h4: fixtureSid('e7d005'), h4r: fixtureSid('e7d006'), h5: fixtureSid('e7d007'), h5r: fixtureSid('e7d008'), r: fixtureSid('e7d009'), rr: fixtureSid('e7d00a'), k1: fixtureSid('e7d00b'), k2: fixtureSid('e7d00c'), jo: fixtureSid('e7d00d'), jr: fixtureSid('e7d00e') };
+const SIDS = { e: fixtureSid('e7e001'), f: fixtureSid('e7f002'), g: fixtureSid('e7c003'), h1: fixtureSid('e7d001'), h2: fixtureSid('e7b002'), h3: fixtureSid('e7a003'), h3r: fixtureSid('e7d004'), h4: fixtureSid('e7d005'), h4r: fixtureSid('e7d006'), h5: fixtureSid('e7d007'), h5r: fixtureSid('e7d008'), r: fixtureSid('e7d009'), rr: fixtureSid('e7d00a'), k1: fixtureSid('e7d00b'), k2: fixtureSid('e7d00c'), jo: fixtureSid('e7d00d'), jr: fixtureSid('e7d00e'), ma: fixtureSid('e7d010'), mb: fixtureSid('e7d011'), mc: fixtureSid('e7d012'), md: fixtureSid('e7d013'), me: fixtureSid('e7d014'), mf: fixtureSid('e7d015'), mt: fixtureSid('e7d016'), mu: fixtureSid('e7d017'), mi: fixtureSid('e7d018'), mj: fixtureSid('e7d019'), mn: fixtureSid('e7d01a'), mv: fixtureSid('e7d01d') };
+// r9822 MUST ONE: «ma» / «mb» are adopted by the stand-in under NEW ids whose files hold OTHER ids (the first page by id finds none there)
+const ADOPT_DIR = path.join(fakeHome, 'adopt'); fs.mkdirSync(ADOPT_DIR, { recursive: true });
+const M_NEW = { ma: fixtureSid('e7d01b'), mb: fixtureSid('e7d01c') };
+for (const k of Object.keys(M_NEW)) fs.writeFileSync(path.join(ADOPT_DIR, SIDS[k] + '.to'), M_NEW[k]);
 const J_NEW = fixtureSid('e7d00f');   // the id the stand-in's resume of «jo» says first — the hub's own implicit-fork adoption (claude-stream-json.js)
 const ADOPT_TRIGGER = path.join(fakeHome, 'adopt.trigger');
-const TITLES = { e: 'Echo long plan', f: 'Foxtrot with the road closed', g: 'Golf with an unknown anchor', h1: 'Hotel sent back, by line', h2: 'Hotel sent back, today\'s page', h3: 'Hotel sent back, its start asked', h3r: 'Hotel sent back, its start not asked', h4: 'Hotel sent back, the hub\'s start', h4r: 'Hotel sent back, a stale start', h5: 'Hotel sent back twice, said plainly', h5r: 'Hotel sent back twice, a promise', r: 'Romeo, a jump during the ask', rr: 'Romeo, the ask that crossed a jump', k1: 'Kilo, its file moved, its id kept', k2: 'Kilo, its file moved, its id gone', jo: 'Juliet adopted under a new id', jr: 'Juliet replaced' };
+const TITLES = { e: 'Echo long plan', f: 'Foxtrot with the road closed', g: 'Golf with an unknown anchor', h1: 'Hotel sent back, by line', h2: 'Hotel sent back, today\'s page', h3: 'Hotel sent back, its start asked', h3r: 'Hotel sent back, its start not asked', h4: 'Hotel sent back, the hub\'s start', h4r: 'Hotel sent back, a stale start', h5: 'Hotel sent back twice, said plainly', h5r: 'Hotel sent back twice, a promise', r: 'Romeo, a jump during the ask', rr: 'Romeo, the ask that crossed a jump', k1: 'Kilo, its file moved, its id kept', k2: 'Kilo, its file moved, its id gone', jo: 'Juliet adopted under a new id', jr: 'Juliet replaced', ma: 'Mike adopted, its ids gone', mb: 'Mike adopted, today\'s first page', mc: 'Mike redrawn, nothing moved', md: 'Mike redrawn, the old start kept', me: 'Mike opened again', mf: 'Mike opened again, the old start kept', mt: 'Mike jumps on a moved map', mu: 'Mike jumped, its newer page moved', mi: 'Mike asks the release\'s first info', mj: 'Mike asks it, no check', mn: 'Mike learns no start', mv: 'Mike jumps on a moved map, no check' };
 const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'history-at') : null;
 
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
@@ -73,7 +85,7 @@ const FAKE_CLAUDE = path.join(FAKE_BIN, 'claude');
 fs.writeFileSync(FAKE_CLAUDE, `#!/bin/sh
 sid=""; prev=""
 for a in "$@"; do [ "$prev" = "--resume" ] && sid="$a"; prev="$a"; done
-out="$sid"; if [ "$sid" = "${SIDS.jo}" ]; then while [ ! -f ${JSON.stringify(ADOPT_TRIGGER)} ]; do sleep 0.2; done; out="${J_NEW}"; fi
+out="$sid"; if [ "$sid" = "${SIDS.jo}" ]; then while [ ! -f ${JSON.stringify(ADOPT_TRIGGER)} ]; do sleep 0.2; done; out="${J_NEW}"; elif [ -f "${ADOPT_DIR}/$sid.to" ]; then while [ ! -f "${ADOPT_DIR}/$sid.go" ]; do sleep 0.2; done; out=$(cat "${ADOPT_DIR}/$sid.to"); fi
 case " $* " in *" --output-format "*) sleep 1; printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","model":"claude-fable-5","apiKeySource":"none","tools":[],"mcp_servers":[]}\\n' "$out" "$PWD";; esac
 n=0
 while IFS= read -r line; do
@@ -89,7 +101,7 @@ exec sleep 900
 // THE HISTORIES: E long (2600 records), F and G shorter (240): every record with a REAL uuid (the id column reads «"uuid":"<36>"»)
 const CWD = path.join(fakeHome, 'work', 'planning'); fs.mkdirSync(CWD, { recursive: true });
 const projDir = path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-')); fs.mkdirSync(projDir, { recursive: true });
-const HEX = { e: 'e', f: 'f', g: 'c', h1: 'd', h2: 'b', h3: 'a', h3r: '1', h4: '2', h4r: '3', h5: '4', h5r: '5', r: '6', rr: '7', k1: '8', k2: '9', jo: '0', jr: '0' };   // each conversation's uuids in its own hex block
+const HEX = { e: 'e', f: 'f', g: 'c', h1: 'd', h2: 'b', h3: 'a', h3r: '1', h4: '2', h4r: '3', h5: '4', h5r: '5', r: '6', rr: '7', k1: '8', k2: '9', jo: '0', jr: '0', ma: '1', mb: '1', mc: '2', md: '2', me: '3', mf: '3', mt: '4', mu: '4', mi: '5', mj: '5', mn: '6', mv: '4', na: '9', nb: '9' };   // each conversation's uuids in its own hex block
 const uuidOf = (tag, i) => `e7${HEX[tag]}00000-0000-4000-8000-${String(i).padStart(12, '0')}`;
 const rec = (sid, tag, i, role, text) => (role === 'user'
   ? { type: 'user', uuid: uuidOf(tag, i), timestamp: new Date(NOW - DAY + i * 60000).toISOString(), sessionId: sid, cwd: CWD, message: { role: 'user', content: [{ type: 'text', text }] } }
@@ -97,8 +109,12 @@ const rec = (sid, tag, i, role, text) => (role === 'user'
 const PARA = 'The outline keeps its sections in the order the team reads them, each with its owner, its open questions and the date it is due. ';
 const many = (sid, tag, n, paras) => Array.from({ length: n }, (_, k) => { const i = k + 1; return rec(sid, tag, i, i % 2 ? 'user' : 'assistant', `${i % 2 ? 'Question' : 'Answer'} ${i} of ${tag}: ${PARA.repeat(paras)}`); });
 // E past the page's 2000 lines an older page asks (its first page by the anchor's id, the next by line); F and G short
-// H1–H5r: 40 records — the whole of each in its window (the window at the hub's first card)
-const RECS = { e: many(SIDS.e, 'e', 2600, 2), f: many(SIDS.f, 'f', 240, 8), g: many(SIDS.g, 'g', 240, 8), ...Object.fromEntries(['h1', 'h2', 'h3', 'h3r', 'h4', 'h4r', 'h5', 'h5r', 'r', 'rr', 'k1', 'k2', 'jo', 'jr'].map((k) => [k, many(SIDS[k], k, 40, 8)])) };
+// H1–H5r: 40 records — the whole of each in its window (the window at the hub's first card); «mt» / «mv» / «mu» 700 short ones (a jump to
+// line 5 lands past the window, the jumped slab 0–599 has a newer page)
+const RECS = { e: many(SIDS.e, 'e', 2600, 2), f: many(SIDS.f, 'f', 240, 8), g: many(SIDS.g, 'g', 240, 8), ...Object.fromEntries(['h1', 'h2', 'h3', 'h3r', 'h4', 'h4r', 'h5', 'h5r', 'r', 'rr', 'k1', 'k2', 'jo', 'jr', 'ma', 'mb', 'mc', 'md', 'me', 'mf', 'mi', 'mj', 'mn'].map((k) => [k, many(SIDS[k], k, 40, 8)])), ...Object.fromEntries(['mt', 'mv', 'mu'].map((k) => [k, many(SIDS[k], k, 700, 1)])) };
+// the files the two adopted ids write: their own records, with OTHER ids than the parents' (the hex block «9»)
+fs.writeFileSync(path.join(projDir, M_NEW.ma + '.jsonl'), many(M_NEW.ma, 'na', 40, 8).map((r) => JSON.stringify(r)).join('\n') + '\n');
+fs.writeFileSync(path.join(projDir, M_NEW.mb + '.jsonl'), many(M_NEW.mb, 'nb', 40, 8).map((r) => JSON.stringify(r)).join('\n') + '\n');
 // «jo»'s fork: the same records under the new id (the fork's own file — whether the CLI keeps the parent's ids is NOT VERIFIED; this one does)
 fs.writeFileSync(path.join(projDir, J_NEW + '.jsonl'), RECS.jo.map((r) => JSON.stringify(r)).join('\n') + '\n');
 for (const k of Object.keys(RECS)) fs.writeFileSync(path.join(projDir, SIDS[k] + '.jsonl'), RECS[k].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -264,26 +280,33 @@ try {
   // `answer` (page source): the hub's answer PLANTED for an ask (null = the hub answers); `{ __delay, __data }` answers late. `onInfo`
   // (page source) runs once, when the first info ask has gone out, and the wheels stop there. Every real answer refused `file-moved` is
   // counted (the hub's own)
-  const sentBack = async (key, plant, answer = REFUSE_ID, { onInfo = null } = {}) => {
+  // `before` (node, given the scene): run after the plant and before the first wheel — an adoption, a redraw, a press (r9822)
+  // `stopOn` (node: (S0, t) → a page expression): the wheels stop when it holds (r9822's scenes: a row, the road's end, an ask)
+  const sentBack = async (key, plant, answer = REFUSE_ID, { onInfo = null, before = null, stopOn = null } = {}) => {
     const H = await open(key, { whole: true });
     if (!H.S0 || !H.drawn) return { H, back: 0 };
     // the seek row at the window's top stands again as the probe left it (an earlier automatic read may have ended it at line 0)
-    await P.ev(`(() => { const v = ${VIEW(H.S0)}; v._atStart = false; const s = v._installSeekSentinel(); if (s) { s._gapCursor = null; s._gapLoading = false; s._gapRetryAt = 0; } ${plant}; const real = v._gapFetch.bind(v); window.__sentBack = 0; window.__info = 0; window.__moved = 0; window.__once = 0; const ans = (${answer}); v._gapFetch = (u) => { const a = ans(u); if (!a) return real(u).then((r) => { if (r && r.data && r.data.refused === 'file-moved') window.__moved++; return r; }); if (/[?&]before=/.test(u)) window.__sentBack++; if (/[?&]info=1/.test(u)) window.__info++; window.__fetches.push({ url: u, at: Date.now(), stub: 1 }); const out = { ok: true, data: a.__data || a }; return a.__delay ? new Promise((res) => setTimeout(() => res(out), a.__delay)) : Promise.resolve(out); }; return true; })()`);
+    await P.ev(`(() => { const v = ${VIEW(H.S0)}; v._atStart = false; const s = v._installSeekSentinel(); if (s) { s._gapCursor = null; s._gapLoading = false; s._gapRetryAt = 0; } ${plant}; const real = v._gapFetch.bind(v); window.__sentBack = 0; window.__info = 0; window.__moved = 0; window.__once = 0; const ans = (${answer}); v._gapFetch = (u) => { const a = ans(u); if (!a) return real(u).then((r) => { if (r && r.data && r.data.refused === 'file-moved') window.__moved++; return r; }); if (/[?&]before=/.test(u)) window.__sentBack++; if (/[?&]info=1/.test(u)) window.__info++; window.__fetches.push({ url: u, at: Date.now(), stub: 1 }); const out = { ok: true, data: a.__data || a }; return a.__delay ? new Promise((res) => setTimeout(() => { if (/[?&]info=1/.test(u)) window.__infoDone = (window.__infoDone || 0) + 1; res(out); }, a.__delay)) : Promise.resolve(out); }; window.__infoDone = 0; return true; })()`);
+    if (before) await before(H);
     const t = await P.ev('Date.now()'); const ptH = await listPoint(H.S0);
     const wheel = async () => { for (let n = 0; n < 6; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: ptH.x, y: ptH.y, deltaX: 0, deltaY: -1200 }); await sleep(400); };
     const rowOf = `(() => { const v = ${VIEW(H.S0)}; const el = v._historyStatus; return el && el.isConnected && el.dataset.kind !== 'loading' ? el.dataset.kind + ': ' + el.textContent.trim() : null; })()`;
     let r = 0, fired = false;
     for (; r < 30; r++) {
+      if (stopOn && await P.ev(stopOn(H.S0, t))) break;
       const st = await P.ev(`(() => ({ back: window.__sentBack, info: window.__info, row: ${rowOf} }))()`);
       if (onInfo && !fired && st && st.info >= 1) { fired = true; await P.ev(`(() => { const v = ${VIEW(H.S0)}; ${onInfo}; return true; })()`); break; }   // the jump landed: no more wheels (a new press would rightly ask again)
       const asks = (await asksOf(t)) || [];
       if (st && st.back > 0 && (st.row || asks.some((x) => /[?&]at=1&endLine=\d+/.test(x)) || r >= 12)) break;
       await wheel();
     }
-    await sleep(1500);
+    // r9822 (e): a scene whose ask answers LATE waits on that fact (its late answer delivered, then a turn for what it would schedule), never
+    // on a sleep equal to the planted delay
+    if (onInfo) { await waitFor('the late info answer delivered', () => P.ev('window.__infoDone >= 1 ? true : null'), 10000, 50); await sleep(400); } else await sleep(1500);
     const asks = (await asksOf(t)) || [];
-    const st = await P.ev(`(() => { const v = ${VIEW(H.S0)}; return { back: window.__sentBack, info: window.__info, moved: window.__moved, ws: v._windowStart, row: ${rowOf} }; })()`);
+    const st = await P.ev(`(() => { const v = ${VIEW(H.S0)}; const sn = v._seekSentinel; return { back: window.__sentBack, info: window.__info, moved: window.__moved, ws: v._windowStart, retryIn: sn && Number.isFinite(sn._gapRetryAt) && sn._gapRetryAt > 0 ? sn._gapRetryAt - Date.now() : null, row: ${rowOf}, press: (() => { const el = v._historyStatus; const b = el && el.isConnected && el.querySelector('[role="button"]'); return b ? b.textContent : null; })() }; })()`);
     const lines = asks.map((x) => (/[?&]at=1&endLine=(\d+)/.exec(x) || [])[1]).filter(Boolean).map(Number);
+    const anyLines = asks.map((x) => (/[?&]endLine=(\d+)/.exec(x) || [])[1]).filter(Boolean).map(Number);   // the release's line asks too (no at=1)
     const realIds = await P.ev(`window.__fetches.filter((x) => x.at >= ${t} && !x.stub && /[?&]before=/.test(x.url)).length`);
     // r9479 (6): a road that drew nothing must have READ TO THE TRUE END — the page's own state (the road reached the file's first line:
     // `_hasEarlier()` false), never only its «No earlier messages» row, which says itself once and hides after 2.5 s; wheels at the top until
@@ -294,7 +317,7 @@ try {
       if (!end || end.gapCards > 0 || end.hasEarlier === false) break;
       await wheel();
     }
-    return { H, back: st && st.back, info: st && st.info, moved: st && st.moved, ws: st && st.ws, row: st && st.row, lines, line: lines.includes(20) ? 'at=1&endLine=20' : null, realIds, gapCards: end && end.gapCards, atStart: end && end.atStart, hasEarlier: end && end.hasEarlier, endRow: end && end.endRow, index: asks.filter((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)).length, rounds: r };
+    return { H, t, asks, retryIn: st && st.retryIn, back: st && st.back, info: st && st.info, moved: st && st.moved, ws: st && st.ws, row: st && st.row, press: st && st.press, lines, anyLines, line: lines.includes(20) ? 'at=1&endLine=20' : null, realIds, gapCards: end && end.gapCards, atStart: end && end.atStart, hasEarlier: end && end.hasEarlier, endRow: end && end.endRow, index: asks.filter((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)).length, rounds: r };
   };
   // a road that read: cards above the window, or the true end reached — the line road read to the file's first line, so the page holds
   // nothing earlier (_hasEarlier() false: its cursor at line 0); a road that drew nothing and stopped short keeps a cursor past 0 (red)
@@ -325,7 +348,7 @@ try {
   // that works (the jump), and offers NO Retry; RED: the earlier words, a promise («try again in a moment») that cannot come true
   const BAND_REFUSED = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true, tailStartLine: 12 } : /[?&]at=1&endLine=/.test(u) ? { refused: 'range-not-ready', why: 'over-budget', at: true, tailStartLine: 12 } : null)`;
   const H5 = await sentBack('h5', TAIL20, BAND_REFUSED);
-  const h5Press = H5.H.S0 ? await P.ev(`(() => { const v = ${VIEW(H5.H.S0)}; const el = v._historyStatus; return el ? el.querySelectorAll('span').length : null; })()`) : null;
+  const h5Press = H5.H.S0 ? await P.ev(`(() => { const v = ${VIEW(H5.H.S0)}; const el = v._historyStatus; return el ? el.querySelectorAll('[role="button"]').length : null; })()`) : null;
   check(`H5 (r9479 (2) (3)): the band's range refused over-budget — the row SAYS so, names the cause and the jump («${H5.row}»), with no Retry (${h5Press} press)`, H5.back >= 1 && H5.lines.includes(20) && typeof H5.row === 'string' && /^error: .*too long to draw them.*minimap$/.test(H5.row) && h5Press === 0, { ...H5, h5Press });
   if (H5.H.S0) await shotOf(P, 'history-at-over-budget-row.en.png', H5.H.S0);
   const H5r = await sentBack('h5r', `${TAIL20}; v._atRowCode = (c) => c`, BAND_REFUSED);
@@ -348,17 +371,18 @@ try {
   check(`K1 (law 1): the line asked with another file's mark is refused BY THE HUB (${K1.moved} file-moved) — the road goes on BY ID in the present file (${K1.realIds} ask by id after it) and reads: ${K1.gapCards} cards or the true end (${K1.hasEarlier === false ? 'read to the file\'s first line' : 'NOT reached'}); no error row`, K1.moved >= 1 && K1.realIds >= 1 && readOrEnd(K1) && !(K1.row && /^error:/.test(K1.row)), K1);
   const UNKNOWN = `const m = (v._messages || []).find((x) => x && typeof x.uuid === 'string' && !/-0{11,}1?$/.test(x.uuid)); if (m) m.uuid = 'e7fff000-0000-4000-8000-000000000998'`;
   const K2 = await sentBack('k2', `${TAIL20}; ${STALE}; ${UNKNOWN}`, ONCE_ID);
-  const k2Row = K2.H.S0 ? await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; const el = v._historyStatus; const link = el && el.querySelector('span'); return { press: link ? link.textContent : null, first: (v._messages || [])[0] && v._messages[0].id }; })()`) : null;
+  const k2Row = K2.H.S0 ? await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; const el = v._historyStatus; const link = el && el.querySelector('[role="button"]'); const f = v._messageList.querySelector('.chat-msg'); if (f) f.__k2 = 1; return { press: link ? link.textContent : null, first: !!f, tab: link ? link.tabIndex : null }; })()`) : null;
   check(`K2 (law 1 + r9479 (3)): the id is not in the present file — the row says the history moved («${K2.row}») and carries the press «${k2Row && k2Row.press}»`, K2.moved >= 1 && typeof K2.row === 'string' && /^error: Couldn't load more of this conversation: its saved history moved/.test(K2.row) && k2Row && k2Row.press === 'Open again', { ...K2, k2Row });
   if (K2.H.S0) await shotOf(P, 'history-at-file-moved-row.en.png', K2.H.S0);
   if (K2.H.S0 && k2Row && k2Row.press) {
     await sleep(1000);
-    const still = await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; return (v._messages || [])[0] && v._messages[0].id; })()`);
+    const still = await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; const f = v._messageList.querySelector('.chat-msg'); return !!(f && f.__k2); })()`);   // the very element drawn before
     const tP = await P.ev('Date.now()');
-    await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; const link = v._historyStatus && v._historyStatus.querySelector('span'); if (link) link.click(); return true; })()`);
+    const focused = await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; const link = v._historyStatus && v._historyStatus.querySelector('[role="button"]'); if (!link) return false; link.focus(); return document.activeElement === link; })()`);
+    for (const type of ['keyDown', 'keyUp']) await P.S('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });   // r9822 (a): the keyboard, no mouse
     const reopened = await waitFor('the press\'s own reload (an attach answer)', () => P.ev(`window.__attached.filter((x) => x.sid === ${JSON.stringify(K2.H.S0)} && x.at >= ${tP}).length || null`), 20000, 100);
     const rowAfter = await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; const el = v._historyStatus; return el && el.isConnected ? el.textContent.trim() : null; })()`);
-    check(`K2: nothing was drawn over the window until the press (its first card the same: ${still === k2Row.first}); the press opens it again — the window's own reload (${reopened || 0} attach answer), the row gone (${rowAfter ? '«' + rowAfter + '»' : 'none'})`, still === k2Row.first && !!reopened && !(rowAfter && /saved history moved/.test(rowAfter)), { still, first: k2Row.first, reopened, rowAfter });
+    check(`K2: nothing was drawn over the window until the press (its first DRAWN card the very element: ${still}); the press — focused (tab stop ${k2Row.tab}, ${focused ? 'focused' : 'NOT focused'}) and pressed by Enter, no mouse (r9822 (a)) — opens it again — the window's own reload (${reopened || 0} attach answer), the row gone (${rowAfter ? '«' + rowAfter + '»' : 'none'})`, still === true && focused === true && !!reopened && !(rowAfter && /saved history moved/.test(rowAfter)), { still, first: k2Row.first, reopened, rowAfter });
   }
   // 主开发 r9479 (1) + (7) (ii): THE MARK ON THE REAL HUB, AND A REAL ADOPTION. The hub's own info answers (the road's word): the same mark
   // after an append, another for the adopted id's file and for a replaced file; then the stand-in's resume of «jo» speaks first under a NEW
@@ -376,6 +400,148 @@ try {
   const askMark = adopted ? await P.ev(`fetch('/api/session-history-gap?' + ${VIEW(JO.S0)}._gapQueryBase() + '&info=1&at=1').then((r) => r.json()).then((j) => (j && j.gap && j.gap.file) || null).catch(() => null)`) : null;
   check(`J (r9479 (7) (ii)): the stand-in DROVE a real adoption — its resume spoke first under a new id and the hub adopted it (the page's ids name ${adopted ? 'the new id' : 'the OLD id still'}); the page's own ask now reads the new file (its mark ${askMark === mNew ? 'is the fork’s' : 'is ' + askMark})`, adopted === J_NEW && askMark === mNew, { adopted, askMark, mNew });
 
+  // ── THE FOLLOW (主开发 r9822) ──
+  const NONE = '() => null';   // every ask goes to the hub
+  const startOf = (bsid) => P.ev(`fetch('/api/session-history-gap?backend=claude&backendSessionId=${bsid}&cwd=' + encodeURIComponent(${JSON.stringify(CWD)}) + '&info=1&at=1').then((r) => r.json()).then((j) => (j && j.gap && Number.isInteger(j.gap.tailStartLine) ? j.gap.tailStartLine : null)).catch(() => null)`);
+  const ERR_OR_END = (S0) => `(() => { const v = ${VIEW(S0)}; const el = v._historyStatus; return !!(el && el.isConnected && el.dataset.kind === 'error') || v._atStart === true; })()`;
+  // MUST ONE — THE ROAD's FIRST PAGE, NO PLANTED MARK: the probe seeds the road's mark from the file its start came from; the stand-in's
+  // resume of «ma» then speaks under a NEW id (the hub's own adoption road) whose file holds OTHER ids; the first scroll up asks by id WITH
+  // the probe's mark and the hub refuses it by name — the road goes on by id in the present file, which does not hold the id: the row with
+  // its press. RED (M1r, «mb»): today's line planted — the road's mark only its own answers' (nothing seeded from the probe): the first ask
+  // carries no mark, the hub refuses nothing, and the move is said by nothing
+  const adoptBefore = (key) => async (H) => {
+    const seeded = await P.ev(`${VIEW(H.S0)}._gapStartFile || null`), hubMark = await markOf(SIDS[key]);
+    fs.writeFileSync(path.join(ADOPT_DIR, SIDS[key] + '.go'), '1');
+    const adopted = await waitFor(`the hub's adoption of ${key}'s new id`, () => P.ev(`(() => { const v = ${VIEW(H.S0)}; const ids = v && v._getSessionIds(); return ids && ids.backendSessionId === ${JSON.stringify(M_NEW[key])} ? ids.backendSessionId : null; })()`), 30000, 200);
+    H.m = { seeded, hubMark, adopted, atWheel: await P.ev(`${VIEW(H.S0)}._gapStartFile || null`) };
+  };
+  const firstById = (X) => (X.asks || []).find((u) => /[?&]before=/.test(u)) || null;
+  const newFileDrawn = (X) => (X.H.S0 ? P.ev(`${VIEW(X.H.S0)}._messageList.textContent.includes(' of na:') || ${VIEW(X.H.S0)}._messageList.textContent.includes(' of nb:')`) : null);
+  const M1 = await sentBack('ma', 'window.__forgot = 0', NONE, { before: adoptBefore('ma'), stopOn: ERR_OR_END });
+  const mm1 = M1.H.m || {}, m1First = firstById(M1), m1New = await newFileDrawn(M1);
+  check(`M1 (r9822 MUST ONE, NO PLANTED MARK): the probe SEEDED the road's mark from the file its start came from (${mm1.seeded && mm1.seeded === mm1.hubMark ? 'the hub\'s own mark of that file' : 'NOT the hub\'s'}); the stand-in's resume spoke under a new id and the hub adopted it (${mm1.adopted === M_NEW.ma ? 'the page names the new id' : 'NOT adopted'}); the first scroll up asked by id WITH that mark (${m1First && mm1.seeded && m1First.includes('file=' + encodeURIComponent(mm1.seeded)) ? 'carried' : 'NOT carried'}) and the hub refused it by name (${M1.moved} file-moved); the present file does not hold the id — the row says the history moved («${M1.row}») with its press «${M1.press}»; no card of the new file drawn (${m1New ? 'DRAWN' : 'none'})`,
+    typeof mm1.seeded === 'string' && mm1.seeded.length === 16 && mm1.seeded === mm1.hubMark && mm1.adopted === M_NEW.ma && !!m1First && m1First.includes('file=' + encodeURIComponent(mm1.seeded)) && M1.moved >= 1 && typeof M1.row === 'string' && /^error: Couldn't load more of this conversation: its saved history moved/.test(M1.row) && M1.press === 'Open again' && m1New === false,
+    { m: mm1, m1First, moved: M1.moved, row: M1.row, press: M1.press, asks: (M1.asks || []).slice(0, 6) });
+  if (M1.H.S0) await shotOf(P, 'history-at-adopted-row.en.png', M1.H.S0);
+  const M1r = await sentBack('mb', 'window.__forgot = 0; v._atHeldFile = (m) => (m && m._gapFile) || null', NONE, { before: adoptBefore('mb'), stopOn: ERR_OR_END });
+  const mmr = M1r.H.m || {}, m1rFirst = firstById(M1r);
+  check(`M1r — RED CONTROL (today's line planted: the road's mark only its own answers', nothing seeded from the probe): after the same adoption (${mmr.adopted === M_NEW.mb ? 'adopted' : 'NOT adopted'}) the first ask by id carries NO mark (${m1rFirst && /[?&]file=/.test(m1rFirst) ? 'a mark' : 'none'}), the hub refuses nothing (${M1r.moved} file-moved), and the move is said by nothing (row ${M1r.row ? '«' + M1r.row + '»' : 'none'}, press ${M1r.press})`,
+    mmr.adopted === M_NEW.mb && !!m1rFirst && !/[?&]file=/.test(m1rFirst) && M1r.moved === 0 && M1r.press !== 'Open again', { m: mmr, m1rFirst, moved: M1r.moved, row: M1r.row, press: M1r.press });
+  // MUST TWO — A START BELONGS TO THE WINDOW IT WAS LEARNED FOR. PLANTED: the start the page held for the window BEFORE a redraw (line 20 —
+  // the resident's start of a file since changed); the redraw, then the first scroll up sent back by name (range-not-ready, every ask by id).
+  // The redraw forgot the start and learned it again (the map's probe asked anew) before a line was asked by it: no line asked by 20, and
+  // the start at the end is the hub's own. M2a: the press «Open again» (the moved row, pressed by the keyboard); M2b: a redraw with no
+  // move (a re-attach the page heals by a full reset). RED (M2ar / M2br): the forget planted away — the line road asks from 20
+  const FORGET_COUNTED = 'window.__forgot = 0; { const f0 = v._forgetResident.bind(v); v._forgetResident = () => { window.__forgot++; f0(); }; }';
+  const FORGET_NONE = 'window.__forgot = 0; v._forgetResident = () => { window.__forgot++; }';
+  const LINE_OR_END = (S0, t) => `(() => { const v = ${VIEW(S0)}; return window.__sentBack >= 1 && (v._atStart === true || window.__fetches.some((x) => x.at >= ${t} && /[?&]endLine=/.test(x.url))); })()`;
+  const redrawBefore = (how) => async (H) => {
+    const tP = await P.ev('Date.now()');
+    let focused = null;
+    if (how === 'press') {
+      await P.ev(`(${VIEW(H.S0)}._atMovedRow(), true)`);
+      focused = await P.ev(`(() => { const v = ${VIEW(H.S0)}; const link = v._historyStatus && v._historyStatus.querySelector('[role="button"]'); if (!link) return false; link.focus(); return document.activeElement === link; })()`);
+      for (const type of ['keyDown', 'keyUp']) await P.S('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+    } else await P.ev(`(() => { const v = ${VIEW(H.S0)}; v._seqPoisoned = true; v._reattach(); return true; })()`);
+    const redrawn = await waitFor(`the ${how === 'press' ? 'press\'s' : 're-attach\'s'} redraw of ${H.S0}, its map up`, () => P.ev(`(() => { const v = ${VIEW(H.S0)}; return window.__forgot >= 1 && v._gapMinimapActive && window.__attached.some((x) => x.sid === ${JSON.stringify(H.S0)} && x.at >= ${tP}) ? true : null; })()`), 20000, 100);
+    H.p = { tP, focused, redrawn: !!redrawn };
+  };
+  const redrawJudge = async (X, key) => {
+    const p = X.H.p || {}, after = p.tP ? ((await asksOf(p.tP)) || []) : [];
+    const firstLine = after.findIndex((u) => /[?&]endLine=/.test(u)), learn = after.findIndex((u) => /[?&](fullturnmap|info)=1/.test(u));
+    const pageStart = X.H.S0 ? await P.ev(`(() => { const b = ${VIEW(X.H.S0)}._gapBounds; return b && Number.isInteger(b.tailStartLine) ? b.tailStartLine : null; })()`) : null;
+    return { p, forgot: X.H.S0 ? await P.ev('window.__forgot') : null, learnedFirst: learn >= 0 && (firstLine < 0 || learn < firstLine), pageStart, hubStart: await startOf(SIDS[key]) };
+  };
+  for (const [key, how, red] of [['me', 'press', false], ['mf', 'press', true], ['mc', 'reattach', false], ['md', 'reattach', true]]) {
+    const X = await sentBack(key, `${TAIL20}; ${red ? FORGET_NONE : FORGET_COUNTED}`, REFUSE_ID, { before: redrawBefore(how), stopOn: LINE_OR_END });
+    const j = await redrawJudge(X, key);
+    const name = `${how === 'press' ? 'M2a' : 'M2b'}${red ? 'r' : ''}`;
+    if (!red) check(`${name} (r9822 MUST TWO — ${how === 'press' ? 'the press «Open again», pressed by the keyboard (' + (j.p.focused ? 'focused' : 'NOT focused') + '), then the first scroll up' : 'a redraw with no move (a re-attach healed by a full reset), then the first scroll up'}): the redraw ran (${j.p.redrawn ? 'its attach answer taken' : 'NOT taken'}) and forgot the start the page held (${j.forgot} forget), learned it again before a line was asked by it (${j.learnedFirst ? 'the probe asked first' : 'NOT asked first'}); no line asked by the old start 20 (asked: ${JSON.stringify(X.anyLines)}); its start now the hub's own (${j.pageStart} = ${j.hubStart})`,
+      X.back >= 1 && j.p.redrawn === true && (how !== 'press' || j.p.focused === true) && j.forgot >= 1 && j.learnedFirst && !X.anyLines.includes(20) && Number.isInteger(j.hubStart) && j.pageStart === j.hubStart, { ...j, anyLines: X.anyLines, back: X.back, row: X.row });
+    else check(`${name} — RED CONTROL (the forget planted away): the redraw ran (${j.forgot} forget asked, nothing forgotten) and the line road asks from the start of the window before it (asked: ${JSON.stringify(X.anyLines)})`,
+      X.back >= 1 && j.p.redrawn === true && j.forgot >= 1 && X.anyLines.includes(20), { ...j, anyLines: X.anyLines, back: X.back, row: X.row });
+  }
+  // r9822 (b) (c) (e): THE MINIMAP's REFUSAL ON A MOVED FILE — PLANTED: the map holds another file's mark (the map drawn before its file
+  // moved); the map's own jump (the minimap's time callback) to line 5, past the window: the teleport is refused by the hub (file-moved),
+  // the jump LANDS NOWHERE (the reader's place unchanged, the view not teleported), the map is asked again (its mark now the hub's), and
+  // the sentence is said after that probe answered. RED (TR, «mv»): the check after the await planted away — the release's landing on
+  // the nearest card by time, though the hub refused the jump
+  const mapJump = async (key, plant) => {
+    const X = await open(key);
+    if (!X.S0 || !X.drawn) return { X };
+    const ts5 = Date.parse(RECS[key][5].timestamp);   // the record on line 5
+    const before = await P.ev(`(() => { const v = ${VIEW(X.S0)}; window.__said = []; window.__mapDone = 0; window.__tMoved = 0;
+      const real = v._gapFetch.bind(v); v._gapFetch = (u) => real(u).then((r) => { if (/[?&]fullturnmap=1/.test(u)) window.__mapDone = Date.now(); if (/[?&]startLine=/.test(u) && r && r.data && r.data.refused === 'file-moved') window.__tMoved++; return r; });
+      const s0 = v._showHistoryStatus.bind(v); v._showHistoryStatus = (text, o) => { window.__said.push({ text, kind: (o && o.kind) || 'info', at: Date.now() }); return s0(text, o); };
+      v._gapMapFile = 'x0x0x0x0x0x0x0x0'; ${plant};
+      return { st: Math.round(v._messageList.scrollTop), ws: v._windowStart, first: (v._messages || [])[0] && v._messages[0].id }; })()`);
+    const tJ = await P.ev('Date.now()');
+    const landed = await P.ev(`(async () => { const v = ${VIEW(X.S0)}; const r = await v._chatMinimap._jumpToTime(${ts5}, 5); return !!r; })()`);
+    const after = await P.ev(`(() => { const v = ${VIEW(X.S0)}; return { st: Math.round(v._messageList.scrollTop), ws: v._windowStart, first: (v._messages || [])[0] && v._messages[0].id, tele: !!v._teleported, refused: v._lastTeleportRefused === true, map: v._gapMapFile || null, active: !!v._gapMinimapActive, said: window.__said.slice(), mapDone: window.__mapDone, moved: window.__tMoved }; })()`);
+    const asks = (await asksOf(tJ)) || [];
+    return { X, landed, before, after, teleAsk: asks.find((u) => /[?&]startLine=/.test(u)) || null, mapAsk: asks.find((u) => /[?&]fullturnmap=1/.test(u)) || null, hubMark: await markOf(SIDS[key]) };
+  };
+  const JUMP_SAID = 'Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again';
+  const T = await mapJump('mt', '');
+  const tSaid = T.after ? T.after.said.find((x) => x.text === JUMP_SAID) : null;
+  check(`T (r9822 (b) (c)): a jump on a map of another file — the hub refused the teleport (${T.after && T.after.moved} file-moved, its ask carrying the map's mark: ${T.teleAsk && T.teleAsk.includes('file=x0x0x0x0x0x0x0x0') ? 'yes' : 'NO'}); the jump LANDS NOWHERE (${T.landed ? 'LANDED' : 'nothing landed'}, the reader's place ${T.before && T.after && Math.abs(T.after.st - T.before.st) <= 2 && T.after.first === T.before.first ? 'unchanged' : 'MOVED'}, ${T.after && T.after.tele ? 'TELEPORTED' : 'not teleported'}); the map asked again (${T.mapAsk ? 'asked' : 'NOT asked'}; its mark the hub's: ${T.after && T.after.map === T.hubMark ? 'yes' : 'NO'}); the sentence said after that probe answered (${tSaid && T.after.mapDone > 0 && tSaid.at >= T.after.mapDone ? 'after' : 'NOT after'})`,
+    !!T.after && T.landed === false && T.after.refused === true && T.after.moved >= 1 && !!T.teleAsk && T.teleAsk.includes('file=x0x0x0x0x0x0x0x0') && !T.after.tele && Math.abs(T.after.st - T.before.st) <= 2 && T.after.first === T.before.first && !!T.mapAsk && typeof T.hubMark === 'string' && T.after.map === T.hubMark && T.after.active === true && !!tSaid && tSaid.kind === 'error' && T.after.mapDone > 0 && tSaid.at >= T.after.mapDone,
+    { before: T.before, after: T.after, teleAsk: T.teleAsk, mapAsk: T.mapAsk, hubMark: T.hubMark });
+  if (T.X && T.X.S0) await shotOf(P, 'history-at-jump-refused.en.png', T.X.S0);
+  const TR = await mapJump('mv', 'Object.defineProperty(v, \'_lastTeleportRefused\', { get: () => false, set: () => { }, configurable: true })');
+  check(`TR — RED CONTROL (the check after the teleport's await planted away): the hub refused the jump (${TR.after && TR.after.moved} file-moved) and the jump LANDED anyway (${TR.landed ? 'on the nearest card by time' : 'nowhere'}; the reader's place ${TR.before && TR.after && Math.abs(TR.after.st - TR.before.st) > 2 ? 'moved' : 'unchanged'})`,
+    !!TR.after && TR.after.moved >= 1 && TR.landed === true, { before: TR.before, after: TR.after });
+  // r9822 (d) (e): THE JUMPED VIEW's NEWER PAGE ON A MOVED FILE — a real jump (the map's own, to line 5: the slab 0–599, its mark the hub's),
+  // then PLANTED: the jumped view's mark another file's; real wheels down at the slab's bottom ask the newer page, the hub refuses it: the
+  // row says the history moved, with its press «Open again» (final: the down road stops). (d): a passing status said after it («No earlier
+  // messages», the loading pill) does not replace it; IN-PLACE RED: the final mark planted away — the same passing status replaces it
+  const D = await open('mu');
+  if (D.S0 && D.drawn) {
+    const ts5 = Date.parse(RECS.mu[5].timestamp);
+    await P.ev(`(async () => { const v = ${VIEW(D.S0)}; await v._chatMinimap._jumpToTime(${ts5}, 5); return true; })()`);
+    const jumped = await waitFor('the jump of mu (a teleported view with its file\'s mark)', () => P.ev(`(() => { const v = ${VIEW(D.S0)}; return v._teleported && v._gapTeleFile && Number.isFinite(v._gapCursorDown) ? v._gapTeleFile : null; })()`), 20000, 100);
+    const dMark = await markOf(SIDS.mu);
+    await P.ev(`(() => { const v = ${VIEW(D.S0)}; window.__dMoved = 0; const real = v._gapFetch.bind(v); v._gapFetch = (u) => real(u).then((r) => { if (/[?&]startLine=/.test(u) && r && r.data && r.data.refused === 'file-moved') window.__dMoved++; return r; }); v._gapTeleFile = 'x0x0x0x0x0x0x0x0'; return true; })()`);
+    const tD = await P.ev('Date.now()'), ptD = await listPoint(D.S0);
+    const dRow = `(() => { const v = ${VIEW(D.S0)}; const el = v._historyStatus; return el && el.isConnected && el.dataset.kind === 'error' ? el.dataset.kind + ': ' + el.textContent.trim() : null; })()`;
+    for (let k = 0; k < 20; k++) {
+      if (await P.ev(dRow)) break;
+      await P.ev(`(() => { const l = ${VIEW(D.S0)}._messageList; l.scrollTop = l.scrollHeight; return 1; })()`);
+      for (let n = 0; n < 4; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: ptD.x, y: ptD.y, deltaX: 0, deltaY: 1200 });
+      await sleep(300);
+    }
+    const row = await waitFor('the moved row of the jumped view\'s newer page', () => P.ev(dRow), 10000, 100);
+    const st = await P.ev(`(() => { const v = ${VIEW(D.S0)}; const el = v._historyStatus; const b = el && el.querySelector('[role="button"]'); return { moved: window.__dMoved, press: b ? b.textContent : null, stopped: v._gapDownIdleUntil === Infinity, final: v._historyFinal === true }; })()`);
+    const newer = ((await asksOf(tD)) || []).find((u) => /[?&]startLine=/.test(u)) || null;
+    check(`D (r9822 (e)): the jumped view (its mark the hub's: ${jumped && jumped === dMark ? 'yes' : 'NO'}) asks its newer page with the mark it holds (${newer && newer.includes('file=x0x0x0x0x0x0x0x0') ? 'carried' : 'NOT carried'}) and the hub refuses it (${st.moved} file-moved): the row says the history moved («${row}») with its press «${st.press}»; the down road stops (${st.stopped ? 'stopped' : 'NOT stopped'})`,
+      !!jumped && jumped === dMark && !!newer && newer.includes('file=x0x0x0x0x0x0x0x0') && st.moved >= 1 && typeof row === 'string' && /^error: Couldn't load more of this conversation: its saved history moved/.test(row) && st.press === 'Open again' && st.stopped && st.final, { jumped, dMark, newer, st, row });
+    if (row) await shotOf(P, 'history-at-jumped-moved-row.en.png', D.S0);
+    // (d): the passing statuses the page says — «No earlier messages» (its own producer) and the loading pill (_beginHistoryLoad's call)
+    const kept = await P.ev(`(() => { const v = ${VIEW(D.S0)}; v._noEarlierSaid = false; v._noEarlier(true); v._showHistoryStatus('Loading earlier messages…', { spinner: true, kind: 'loading' }); const el = v._historyStatus; return el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; })()`);
+    const replaced = await P.ev(`(() => { const v = ${VIEW(D.S0)}; v._historyFinal = false; v._noEarlierSaid = false; v._noEarlier(true); const el = v._historyStatus; return el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; })()`);
+    check(`D (r9822 (d)): a final row is not replaced by a passing status — after «No earlier messages» and the loading pill it still says «${kept}»; IN-PLACE RED (the final mark planted away): the same status replaces it («${replaced}»)`,
+      typeof kept === 'string' && kept === row && typeof replaced === 'string' && /^info: No earlier messages/.test(replaced), { row, kept, replaced });
+  } else check('D: the long conversation «mu» opened past its first message', false, D);
+  // r9822 (e): THE RELEASE's OWN FIRST INFO AWAIT — the road closed in this view (the release's tail road: no at=1), its start not known: its
+  // info ask answers late (PLANTED: 1.5 s, line 20) and a jump lands meanwhile: the continuation schedules nothing; RED (RIr): no check
+  // after the await — the stale start is asked by the release's road across the jump
+  const REL_LATE = `(u) => (/[?&]info=1/.test(u) ? { __delay: 1500, __data: { gap: { tailStartLine: 20, totalLines: 40 } } } : null)`;
+  const RI = await sentBack('mi', 'v._historyAt = false; v._gapBounds = null', REL_LATE, { onInfo: 'v._resetGapAfterJump()' });
+  check(`RI (r9822 (e)): the release's own first info await crossed by a jump — the late answer schedules nothing (${RI.info} info ask; lines asked after it: ${JSON.stringify(RI.anyLines)})`, RI.info >= 1 && RI.anyLines.length === 0, { info: RI.info, anyLines: RI.anyLines, asks: (RI.asks || []).slice(0, 4) });
+  const RIr = await sentBack('mj', 'v._historyAt = false; v._gapBounds = null; v._atStill = () => true', REL_LATE, { onInfo: 'v._resetGapAfterJump()' });
+  check(`RIr — RED CONTROL (no check after the release's await): the stale start asked by the release's road across the jump (${JSON.stringify(RIr.anyLines)})`, RIr.info >= 1 && RIr.anyLines.includes(20), { info: RIr.info, anyLines: RIr.anyLines });
+  // r9822 (e) (g): AN INFO ANSWER WITH NO START (PLANTED: the hub's info answer `gap: null` — no transcript, its copy not taken yet): the road
+  // asks once, says nothing, asks no line, and waits 5 s (the sentinel's own retry time); a wheel after the wait asks again by itself
+  const NO_START = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]info=1/.test(u) ? { gap: null } : null)`;
+  const N = await sentBack('mn', 'v._gapBounds = null', NO_START, { stopOn: () => 'window.__info >= 1' });
+  check(`N (r9822 (e) (g)): an info answer with no start — asked once (${N.info} info ask), nothing said (${N.row ? '«' + N.row + '»' : 'no row'}), no line asked (${JSON.stringify(N.anyLines)}), and the road waits its 5 s (${N.retryIn} ms left when read, 1.5 s after the answer)`,
+    N.info === 1 && !N.row && N.anyLines.length === 0 && Number.isFinite(N.retryIn) && N.retryIn > 1500 && N.retryIn <= 5000, { info: N.info, row: N.row, anyLines: N.anyLines, retryIn: N.retryIn });
+  if (N.H.S0) {
+    const ptN = await listPoint(N.H.S0);
+    const again = await waitFor('the second info ask of mn (a wheel after the wait)', async () => { const n = await P.ev('window.__info'); if (n >= 2) return n; for (let k = 0; k < 4; k++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: ptN.x, y: ptN.y, deltaX: 0, deltaY: -1200 }); return null; }, 15000, 500);
+    const times = await P.ev(`window.__fetches.filter((x) => x.stub && x.at >= ${N.t} && /[?&]info=1/.test(x.url)).map((x) => x.at)`);
+    check(`N (r9822 (g)): the sentinel asks again BY ITSELF once its wait is over (at the person's wheel: ${again || 0} info asks; ${times && times.length >= 2 ? (times[1] - times[0]) + ' ms after the first' : 'no second'})`, (again || 0) >= 2 && Array.isArray(times) && times.length >= 2 && times[1] - times[0] >= 4900, { again, times });
+  }
 
   // ── F: the ONE rollback — history.rangeCards OFF: the attach says no road, the older page is an index ask (the witness's CONTROL) ──
   const off = await P.ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': false }) }).then((r) => r.ok)`);

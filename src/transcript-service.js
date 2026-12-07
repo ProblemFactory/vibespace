@@ -71,7 +71,7 @@ const HAT = require('./history-at.js');   // PURE (E7 step one, 主开发 r9141)
 const deviceRefusal = () => Object.assign(new Error('the paired machine did not answer this read'), { code: 'device-unreachable' });
 /** E1: a local read of the transcript that failed is a cause too (a slab is never answered empty in its place); its words → the journal. */
 /** E7 STEP TWO (主开发 r9479 (1), law 1 — A POSITION NAMES ITS FILE): THE MARK of the file a gap answer read — ONE opaque value the page
- *  only compares for equality and hands back: a short hash over the conversation id the hub resolved and the file's device and inode
+ *  only compares for equality and hands back: a short hash over the conversation id the PAGE NAMED (the route's ref) and the file's device and inode
  *  numbers; never a path, never the raw numbers. An append keeps it; an adoption (another conversation id) or a replaced file (another
  *  inode) changes it. */
 const fileMark = (conv, dev, ino) => require('crypto').createHash('sha256').update(`${conv}\u0000${dev}\u0000${ino}`).digest('base64url').slice(0, 16);
