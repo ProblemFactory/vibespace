@@ -664,7 +664,7 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
   } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
   const R = read('src/routes/sessions.js');
   const TSs = read('src/transcript-service.js');
-  ok(/const rangeOn = createTranscriptService\.rangeCardsOn\(serverSetting\);/.test(R) && /function rangeCardsOn\(serverSetting\) \{ return typeof serverSetting === 'function' && HAT\.rangeCardsOn\(serverSetting\('history\.rangeCards'\)\); \}/.test(TSs) && /const unseeded = !!\(seam\.stamp && !seam\.stamp\.seeded\);/.test(R) && /\.\.\.\(rangeOn && !unseeded \? \{ ranges: true, seeded: !!\(seam\.stamp && seam\.stamp\.seeded\), ceilLine: gap\.tailStartLine \} : \{\}\)/.test(R) && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : rangeOn && unseeded \? \{ cards: 'unseeded' \} : \{\}\) \}\);/.test(R),
+  ok(/const rangeOn = createTranscriptService\.rangeCardsOn\(serverSetting\);/.test(R) && /function rangeCardsOn\(serverSetting\) \{ return typeof serverSetting === 'function' && HAT\.rangeCardsOn\(serverSetting\('history\.rangeCards'\)\); \}/.test(TSs) && /const road = createTranscriptService\.rangeRoad\(\{ rangeOn, stamp: seam\.stamp, ceilLine: gap\.tailStartLine \}\);/.test(R) && R.includes('...road.opts') && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : road\.cards \? \{ cards: road\.cards \} : \{\}\) \}\);/.test(R),
     'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is ON — off by default in the release .436 (主开发 r9345), an unset value off (one reading of the switch, src/transcript-service.js rangeCardsOn, which asks src/history-at.js) AND the resident is seeded — E4 line 8 (主开发 r9600): an unseeded resident takes E1 for every older page of its load, said «unseeded»; its word said, OFF none');
 }
 
@@ -692,8 +692,8 @@ console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and a seed rides
   const WSs = read('src/ws-handler.js'), closeBlock = WSs.slice(WSs.indexOf("ws.on('close', () => {"), WSs.indexOf("ws.on('close', () => {") + 1200);
   ok(calls.length >= 3 && seededCall.length === 1 && seededCall[0] === 'src/ws-handler.js' && /\.\.\.\(attachSeedAsk && attachSeedAsk\.seed \? \{ seed: attachSeedAsk\.seed \} : \{\}\)/.test(calls.find(([, c]) => /\bseed\b/.test(c))[1]) && callsOf('function rebuildHistory(a, { seed = null } = {}) { } x.rebuildHistory(s, id, r, { seed })').length === 1 && !fs.existsSync(path.join(REPO, 'src/server/history-reseed.js')) && !/reseed|rebuildHistory/i.test(closeBlock) && !/residentSeed/.test(read('src/transcript-service.js'))
     && /const viewSeedAsk = data\.seen === true \? await require\('\.\/transcript-service'\)\.attachSeed\(\{[^\n]*stamp: require\('\.\/session-store'\)\.residentStartOf\(sm\.raw\(\)\) \}\)\.catch\(\(\) => null\) : null;/.test(WSs)
-    && WSs.includes("const viewSeeded = !!(viewSeed && viewStart && typeof mm.applySeed === 'function' && Number(viewSeed.byte) === viewStart.byte && String(viewSeed.ino) === String(viewStart.ino));") && (WSs.match(/\.applySeed\(/g) || []).length === 1 && WSs.includes('if (viewSeeded) mm.applySeed(viewSeed);'),
-    `ONE road hands a rebuild a seed — the shown attach's, its seed asked within the bound; and a VIEW's conversion takes one the same way (its seed asked only for a shown view, taken only for its own stamp's byte and file, the one applySeed of src/ws-handler.js) (${calls.length} calls read: ${seededCall.join(', ') || 'none'} with one; the reader finds a planted one), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
+    && WSs.includes("const viewStamp = require('./transcript-service').seedView(mm, viewSeedAsk && viewSeedAsk.seed, sm._residentStart || null);") && !/\.applySeed\(/.test(WSs) && WSs.includes('noteViewStamp(data.sessionId, backendSessionId, viewStamp)'),
+    `ONE road hands a rebuild a seed — the shown attach's, its seed asked within the bound; and a VIEW's conversion takes one the same way (its seed asked only for a shown view, taken only for its own stamp's byte and file: transcript-service seedView, driven in §26) (${calls.length} calls read: ${seededCall.join(', ') || 'none'} with one; the reader finds a planted one), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
 }
 
 
@@ -1274,15 +1274,15 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
         for (let k = 0; k < 400 && !L.stats().inflight; k++) await sleep(5);
         const WK = T._walksForTest, walks = [];   // the walks' first pages queue behind the held worker before the person's page is asked
         for (const i of [1, 2, 3]) { const f = fpCopy(`c-w${i}-${tag}`); await T.attachWalk({ conv: `c-w${i}-${tag}`, fp: f, prefix: PREFIX, seen: true, rangeOn: true }); const w = WK.WALKING.get(WK.walkKey(f, PREFIX, `c-w${i}-${tag}`)); walks.push(w ? w.done.then(() => order.push(`walk ${i}`)) : Promise.resolve(order.push(`walk ${i} not started`))); }
-        await sleep(20);
+        for (let k = 0; k < 400 && L._waiting.length < 3; k++) await sleep(5);   // r9835 (g): a MARKER, never a sleep — the three walks' first pages queued
         const page = svc.gapSlabAt(refP, P, 0, 4, { prefix: PREFIX, ranges: true, rangeWaitMs: 60000 }).then((x) => { order.push('page'); return x; });
-        await sleep(20);
+        for (let k = 0; k < 400 && L._waiting.length < 4; k++) await sleep(5);   // the person's page queued beside them
         Atomics.store(new Int32Array(sab), 0, 1); Atomics.notify(new Int32Array(sab), 0); await held;
         const pg = await page; await Promise.all(walks);
         return { order, cards: pg && pg.cards };
       } finally { CX._setPageForTest(null); CX._setTranscriptPoolForTest(null); try { pool.close(); } catch { } }
     };
-    const c = await personFirst(TSM, 'g'), cRed = await personFirst(copyOf([['    pageOf: () => !w.attended,\n', '    pageOf: (n) => n > 0,\n']]), 'r');
+    const c = await personFirst(TSM, 'g'), cRed = await personFirst(copyOf([['    pageOf: () => !(w.waiting > 0),\n', '    pageOf: (n) => n > 0,\n']]), 'r');
     const WSAFE = read('src/safe-fs.js');
     ok(c.order[0] === 'page' && c.cards === 'range' && cRed.order.indexOf('page') === 3 && WSAFE.includes('const at = job.page ? -1 : this._waiting.findIndex((j) => j.page);'),
       `(c) A PERSON's PAGE GOES FIRST: three attach walks queued behind the lane's held worker, then a person's older page in another conversation — answered first (${c.order.join(' → ')}; «${c.cards}»): a walk nobody waits on asks even its first page as a page, and the pool serves any other job before a page — RED (a copy whose walk asks its first page as a person's): ${cRed.order.join(' → ')}`, { c, cRed });
@@ -1290,7 +1290,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     // (d) NO WAIT THAT CANNOT BE WON: judged before the wait — a file whose walk could not reach the stamp inside the bound asks nothing
     // and waits nothing (answered at once, unseeded); a near one is seeded through the lane and the rebuild takes it
     const LONG = path.join(HOME, 'walk-long.jsonl'); fs.writeFileSync(LONG, A.L.join('\n') + '\n'); fs.truncateSync(LONG, 200 * 1024 * 1024);   // sparse: its size, never read
-    const farSeed = async (T) => { T._walksForTest.reset(); const calls = stubLane(); const r = await T.attachSeed({ conv: 'd-long', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) }); return { why: r.why, seed: r.seed, asks: calls.length, toWalk: r.toWalk, C: { ...T._walksForTest.WALK_COUNT.seed } }; };
+    const farSeed = async (T) => { T._walksForTest.reset(); const calls = stubLane(); const r = await T.attachSeed({ conv: 'd-long', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) }); return { why: r.why, seed: r.seed, asks: calls.filter((x) => x.kind !== 'status').length, toWalk: r.toWalk, C: { ...T._walksForTest.WALK_COUNT.seed } }; };
     const d = await farSeed(TSM), dRed = await farSeed(copyOf([['  if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: \'beyond-reach\', toWalk }; }\n', '']]));
     CX.transcriptConvertAsync = real; TSM._walksForTest.reset();
     const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } } });
@@ -1308,6 +1308,86 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       && !!near && !!near.seed && near.why === 'seeded' && !!rebuilt && rebuilt.seeded && rebuilt.d.length === 0,
       `(d) NO WAIT THAT CANNOT BE WON: a 200 MiB file (${d.toWalk} bytes to walk, past the ${TSM.REACH_BYTES} a walk covers inside ${TSM.SEED_BOUND_MS} ms) asks the lane nothing (${d.asks}) and is answered at once, unseeded («${d.why}»); a near stamp is seeded by the lane and the rebuild takes it (seeded ${rebuilt && rebuilt.seeded}, ${rebuilt ? rebuilt.d.length : '?'} differences from the whole) — RED (a copy without the judgement): the far file asked (${dRed.asks}) and sat out the bound, back unseeded («${dRed.why}»)`, { d, dRed, near: near && near.why, rebuilt: rebuilt && { seeded: rebuilt.seeded, d: rebuilt.d.slice(0, 2) } });
 
+    // 主开发 r9835 MUST TWO: REACH IS JUDGED FROM WHAT IS HELD NOW — a page driver walked this long file to its end and ended; the worker
+    // has since dropped its pass (its status: not held). A shown attach of the file, now past reach, asks nothing but the worker's status
+    // and is answered at once («beyond-reach»). RED (today's road: an ended driver credited as walked to the end): it asks the seed and
+    // sits out the bound («late»)
+    const dropped = async (T) => {
+      T._walksForTest.reset(); const asks = [];
+      CX.transcriptConvertAsync = (fp, b, q) => { asks.push(q && q.kind); return q && q.kind === 'status' ? Promise.resolve({ held: false, at: 0 }) : q && q.kind === 'seed' ? new Promise(() => { }) : Promise.resolve({ ok: true }); };
+      const t = await T._walksForTest.walkTurn(T._walksForTest.walkKey(LONG, PREFIX, 'd-drop'), 'page', () => Promise.resolve({ ok: true }), { attended: true });
+      await t.done; await tick();
+      const r = await T.attachSeed({ conv: 'd-drop', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) });
+      return { why: r.why, seed: !!r.seed, asks: asks.filter((k) => k !== 'status'), status: asks.filter((k) => k === 'status').length };
+    };
+    const dd = await dropped(TSM), ddRed = await dropped(copyOf([['  const walked = w ? Math.min(size, w.pos || 0) : Math.min(size, await heldAt(fp, backend, prefix, conv));\n', '  const walked = size;   // the old credit: an ended driver read as walked to the end\n']]));
+    CX.transcriptConvertAsync = real;
+    const CXs = read('src/adapters/codex.js');
+    ok(dd.why === 'beyond-reach' && dd.asks.length === 0 && dd.status === 1 && !dd.seed && ddRed.why === 'late' && ddRed.asks.includes('seed')
+      && CXs.includes("if (!e && kind === 'status') return { held: false, at: 0 };") && CXs.includes("if (kind !== 'status') e.at = Date.now();") && !/WALKED\.(get|set)/.test(read('src/transcript-service.js')),
+      `MUST TWO (主开发 r9835): REACH IS JUDGED FROM WHAT IS HELD NOW — a page driver ended, the worker dropped its pass: a shown attach of the file (past reach) asks the walk nothing (${J(dd.asks)}; the worker's status once: ${dd.status}) and is answered at once («${dd.why}»); a status creates no pass and is no use of one; no map of what was walked — RED (an ended driver credited as walked to the end): it asks ${J(ddRed.asks)} and sits out the bound («${ddRed.why}»)`, { dd, ddRed });
+
+    // 主开发 r9835 MUST ONE: ONE NAME FOR A VIEW's WALK — a view's attach walk (the ws view branch's prefix: history-seam VIEW_PREFIX), its
+    // first turn and its first older page (both asked under the route's view seam) are ONE drive: the first turn and the page join it,
+    // never a second walk. RED: the attach under the view's own id (0250c2e09's prefix) — the first turn walks the file again
+    const SEAMm = require(path.join(REPO, 'src/history-seam.js'));
+    const viewOne = async (T, attachPrefix, withPage) => {
+      T._walksForTest.reset(); const calls = stubLane();
+      const f = fpCopy(`b-view-${withPage ? 'p' : 'r'}`), conv = 'b-view-conv', vid = 'view-b-view-conv';
+      const seam = SEAMm.seamOfAsk({ sid: vid, host: '', conv, active: null, view: { conv, stamp: null } });
+      await T.attachWalk({ conv, fp: f, prefix: attachPrefix, seen: true, rangeOn: true });
+      const ft = await T.firstTurnWalk({ fp: f, prefix: seam.prefix, threadId: conv, rangeOn: true });
+      const pg = withPage ? svcOf(T).gapSlabAt({ backend: 'claude', sessionId: conv, cwd: HOME }, f, 0, 4, { prefix: seam.prefix, ranges: true, rangeWaitMs: 1000 }) : null;
+      if (pg) await tick();
+      const WK = T._walksForTest, out = { walking: WK.WALKING.size, passAsks: calls.filter((x) => x.kind === 'pass').length, rangeAsks: calls.filter((x) => x.kind === 'range').length, joined: WK.WALK_COUNT.joined, ft, seamPrefix: seam.prefix };
+      for (const c of calls) c.res({ at: 1, lines: 1, done: true });
+      if (pg) { await pg.catch(() => null); }
+      await tick(); for (const c of calls) c.res({ at: 1, lines: 1, done: true });
+      return out;
+    };
+    const vb = await viewOne(TSM, SEAMm.VIEW_PREFIX, true), vbRed = await viewOne(TSM, 'view-b-view-conv', false);
+    const WSv = read('src/ws-handler.js');
+    ok(vb.walking === 1 && vb.passAsks === 1 && vb.rangeAsks === 0 && vb.ft.joined === true && vb.joined >= 2 && vb.seamPrefix === SEAMm.VIEW_PREFIX
+      && vbRed.walking === 2 && vbRed.passAsks === 2 && vbRed.ft.joined === false
+      && (WSv.match(/prefix: require\('\.\/history-seam'\)\.VIEW_PREFIX, seen: data\.seen/g) || []).length === 2 && !/prefix: data\.sessionId \|\| 'view'/.test(WSv),
+      `MUST ONE (主开发 r9835): ONE NAME FOR A VIEW's WALK — its attach walk, its first turn and its first older page are one drive (walks in flight ${vb.walking}, pass asks ${vb.passAsks}, the first turn joined: ${vb.ft.joined}, the page waiting on it: ${vb.rangeAsks === 0}); the view branch's walk and seed take history-seam VIEW_PREFIX («${vb.seamPrefix}», the route's view seam) — RED (the attach under the view's own id): ${vbRed.walking} walks of one file at once, the first turn joined ${vbRed.ft.joined}`, { vb, vbRed });
+
+    // 主开发 r9835 (g): THE FIRST TURN's GUARD — with the switch off a first turn asks the lane nothing; RED: a copy without the guard asks
+    // once. AN UNSET SWITCH reads OFF: the train's one reading (src/history-at.js rangeCardsOn, record 3299), on only when set on.
+    // THE ROUTE refuses a first turn's walk ask before any read when the switch is off or the conversation is a paired machine's (f)
+    const ftOff = async (T) => { T._walksForTest.reset(); const calls = stubLane(); const r = await T.firstTurnWalk({ fp: fpCopy('e-ft'), prefix: PREFIX, threadId: 'e-ft', rangeOn: T.rangeCardsOn(() => false) }); const n = calls.length; for (const c of calls) c.res({ at: 1, lines: 1, done: true }); await tick(); return { walk: r.walk, asks: n }; };
+    const fo = await ftOff(TSM), foRed = await ftOff(copyOf([['  if (rangeOn !== true || !fp ||', '  if (!fp ||']]));
+    const RTf = read('src/routes/sessions.js');
+    ok(fo.walk === false && fo.asks === 0 && foRed.asks === 1 && TSM.rangeCardsOn(() => undefined) === false && TSM.rangeCardsOn(() => false) === false && TSM.rangeCardsOn(() => true) === true
+      && /if \(req\.query\.walk && \(req\.query\.host \|\| !createTranscriptService\.rangeCardsOn\(serverSetting\)\)\) return res\.json\(\{ walk: false \}\);\n    const seam = seamOf\(\);/.test(RTf)
+      && RTf.indexOf('return res.json({ walk: false });') < RTf.indexOf('await transcripts.gapInfo(ref,'),
+      `THE FIRST TURN's GUARD (r9835 (g)): with the switch off a first turn asks the lane nothing (${fo.asks}) — RED (no guard): ${foRed.asks}; an UNSET switch reads ${TSM.rangeCardsOn(() => undefined)} (the train's one reading: on only when set on); the route refuses walk=1 before any read with the switch off or for a paired machine's conversation (r9835 (f))`, { fo, foRed });
+
+    // 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's one decision (rangeRoad), driven: seeded → the range; unseeded → E1, said
+    // «unseeded»; no stamp (a tail from the file's start) → the range; the switch off → neither. RED: a copy blind to the stamp
+    const roads = (T) => [{ seeded: true, ino: 1, byte: 5 }, { ino: 1, byte: 5 }, null].map((stamp) => T.rangeRoad({ rangeOn: true, stamp, ceilLine: 9 })).concat([T.rangeRoad({ rangeOn: false, stamp: { ino: 1, byte: 5 }, ceilLine: 9 })]);
+    const r8 = roads(TSM), r8Red = roads(copyOf([['  const unseeded = !!(stamp && !stamp.seeded);\n', '  const unseeded = false;\n']]));
+    ok(r8[0].opts.ranges === true && r8[0].opts.seeded === true && r8[0].opts.ceilLine === 9 && r8[0].cards === null && r8[1].opts.ranges === undefined && r8[1].cards === 'unseeded'
+      && r8[2].opts.ranges === true && r8[3].opts.ranges === undefined && r8[3].cards === null && r8Red[1].opts.ranges === true,
+      `LINE 8 BY BEHAVIOUR (r9835 (g)): seeded → the range (${J(r8[0])}); UNSEEDED → E1's slab, said (${J(r8[1])}); no stamp → the range; the switch off → neither (${J(r8[3])}) — RED (blind to the stamp): an unseeded resident given the range (${J(r8Red[1])})`);
+
+    // the VIEW's SEED BY BEHAVIOUR (seedView, 0250c2e09): the seed of its own stamp numbers the view's resident as the whole and the stamp
+    // says «seeded»; a seed of another byte, or of another file, is not applied (the stamp as it was) — §12's rebuild leg as the template
+    {
+      const PV = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(ENa.filter(Boolean)), nA = A.L.length;
+      const st = { ino: 77, dev: 1, byte: ENa[La].start, skipped: La, runCut: null };
+      const sv = { ...PASS.seedAt(PV, (k) => ENa[k] || null, La, nA), byte: ENa[La].start, ino: 77 };
+      const viewWith = (sd) => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); const stamp = TSM.seedView(mm, sd, st); mm.convertHistory(A.L.slice(La).map((l) => JSON.parse(l)).filter((x) => !isSubagentMessage(x))); return { seeded: !!(stamp && stamp.seeded), d: compare(wholeIn(A.W, La, nA), mm.messages.filter((m) => !HUB_ONLY.test(m.id))).length }; };
+      const vg = viewWith(sv), vo = viewWith({ ...sv, byte: sv.byte + 1 }), vf = viewWith({ ...sv, ino: 78 }), vn = viewWith(null);
+      ok(vg.seeded && vg.d === 0 && !vo.seeded && vo.d > 0 && !vf.seeded && vf.d > 0 && !vn.seeded,
+        `THE VIEW's SEED BY BEHAVIOUR (r9835 (g)): its own stamp's seed numbers the resident as the whole (${vg.d} differences) and says «seeded»; another byte's (${vo.d}) or another file's (${vf.d}) is not applied, nor is none`, { vg, vo, vf, vn });
+    }
+
+    // r9835 (g): THE PAGE's FIRST TURN, pinned (its scroll call within two viewports, once a load, reset at each attach)
+    const CVw = read('src/lib/chat-view.js');
+    ok(CVw.includes('if (scrollTop < 2 * clientHeight) this._askWalkOnce();') && CVw.includes('if (this._walkAsked || !this._hasEarlier()) return;') && CVw.includes('this._walkAsked = false;   // E4 line 6: a new load asks its first turn\'s walk again'),
+      'THE PAGE\'s FIRST TURN (r9835 (g)): a wheel within two viewports of the first card with older history above asks the walk once a load (the call, its once, its reset at each attach)');
+
     // (e) THE HUB's START IS COUNTED: fifty attaches, three of them saying `seen` — three walks, forty-seven none; the switch OFF — none
     const start = async (T, on) => {
       T._walksForTest.reset(); const calls = stubLane(); const rangeOn = T.rangeCardsOn((k) => (k === 'history.rangeCards' ? on : undefined));
@@ -1321,7 +1401,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
   } finally { CX.transcriptConvertAsync = real; TSM._walksForTest.reset(); }
   // LINE 8 by the route's own lines (§11 reads them too) and LINE 7 by the attach's: the seed asked before the join, handed to the rebuild
   const RSs = read('src/routes/sessions.js'), WSs2 = read('src/ws-handler.js');
-  ok(/const unseeded = !!\(seam\.stamp && !seam\.stamp\.seeded\);/.test(RSs) && /if \(req\.query\.walk\) \{ const w = await createTranscriptService\.firstTurnWalk\(/.test(RSs)
+  ok(/const road = createTranscriptService\.rangeRoad\(\{ rangeOn, stamp: seam\.stamp, ceilLine: gap\.tailStartLine \}\);/.test(RSs) && /if \(req\.query\.walk\) \{ const w = await createTranscriptService\.firstTurnWalk\(/.test(RSs)
     && WSs2.indexOf('const attachSeedAsk = data.seen === true') > 0 && WSs2.indexOf('const attachSeedAsk = data.seen === true') < WSs2.indexOf('// STAGE B, THE LAW (r7927 (2)): a SHOWN attach is never answered by a RING rebuild'),
     'LINES 7 AND 8 by their own lines: the route answers an unseeded resident by E1 for every older page («unseeded») and walks on a first turn (walk=1); the shown attach asks its seed before the rebuild\'s join and hands it to the rebuild');
 }
