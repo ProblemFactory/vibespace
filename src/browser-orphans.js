@@ -172,14 +172,18 @@ function reownVerdict({ daemonAnswered = false, active = false, ask = null, reco
  *  read for its pid; a table pid (`tablePid`, never signalled) names one that did not answer. PROVEN = it answered, runs, its socket
  *  folder IS this record's namespace folder (`runDir`), and its start is read and at or after the record's (born under this record);
  *  anything else is LEFT, with its why → { prove: [{session, pid, starttime}], leave: [{session, pid|null, why}] } */
-function namespaceVerdict(answers = [], { runDir = '', recStart = null } = {}) {
+function namespaceVerdict(answers = [], { runDir = '', recStart = null, tableRead = true } = {}) {
   const prove = [], leave = [];
   const st0 = recStart == null || String(recStart) === '' ? null : Number(recStart);
   for (const a of Array.isArray(answers) ? answers : []) {
     if (!a || typeof a !== 'object') continue;
     const session = String(a.session || '?').slice(0, 80), pid = Number.isInteger(a.pid) && a.pid > 1 ? a.pid : null;
-    if (!a.answered) {   // r9551 (F1): A STALE SOCKET FILE IS NOT A DAEMON — no process of that session in the table: nothing stands
-      if (Number.isInteger(a.tablePid) && a.tablePid > 1) leave.push({ session, pid: a.tablePid, why: a.timedOut === false ? 'it refused its session info: not proven, left' : 'it did not answer its session info within its bound (a page\'s own dialog may hold it): not proven, left' });
+    if (!a.answered) {   // r9551 (F1): A STALE SOCKET FILE IS NOT A DAEMON — no process of that session in a table THAT WAS READ: nothing stands
+      // r9766 (b): the words by what the ask saw — its bound ran out (timedOut), a refusal of its own, or not known; NOT READ IS NEVER
+      // EMPTY: a table that could not be read keeps the session LEFT and named (no pid), never «nothing stands»
+      const asked = a.timedOut === true ? 'it did not answer its session info within its bound (a page\'s own dialog may hold it)' : a.timedOut === false ? 'it refused its session info' : 'it did not answer its session info';
+      if (Number.isInteger(a.tablePid) && a.tablePid > 1) leave.push({ session, pid: a.tablePid, why: `${asked}: not proven, left` });
+      else if (tableRead === false) leave.push({ session, pid: null, why: `${asked}, and the process table could not be read: not proven, left` });
       continue;
     }
     if (!a.active || !pid) continue;   // nothing runs under that session: nothing to end
