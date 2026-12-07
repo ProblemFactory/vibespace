@@ -10,6 +10,7 @@
 // SHIPPED TWIN parity pin, the REAL keeper's stop over a stub child (true birth / wrong birth / legacy meta + rerecord),
 // the serve record's birth through stop({killRecorded}), and mutant copies (compare nothing / signal an unprovable record).
 import './scratch.mjs';
+import { DRIVER as DOOR_NAMES } from './scratch.mjs';   // 主开发 r10069: the driver's door names, under a binding of this suite's own — it runs no driver, so it is no driver-door file (scripts/chrome-store-census.mjs DOOR_FILE)
 import { SOCKET_BASE_PREFIX } from './scratch-run.mjs';   // the run socket folder's ONE prefix (never a /tmp literal here: test-ci-gate-tiers §6)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -809,7 +810,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     ok(kindOf(dx.pid) === 'desktop x' && kindOf(vx.pid) === 'Xvnc' && kindOf(wr.pid) === 'session wrapper' && kindOf(ch.pid) === 'session child' && kindOf(keep.pid) === 'session keeper' && !hd.ids.has(oldKeep.pid) && !hd.ids.has(n(37)) && !hd.ids.has(n(38)),
       'r8222 (1) + r8285 (d): the desktop keeper\'s record, the VNC keeper\'s (its display and port the run\'s own) and a conversation\'s meta are HELD — and THE SESSION\'s KEEPER as a kind of its own: the parent read from the wrapper\'s own stat while it stands, born since the run');
     const L = hd.left.map((x) => x.why).join(' | ');
-    ok(/own app folder .* is not under/.test(L) && /another machine's \(dev-a\)/.test(L) && /its x has no start/.test(L) && /not this run's own \(:4998, 45998\)/.test(L) && /older than this run/.test(L) && /cw-0000000a03\.json: its wrapper's start "p12345" is of an older form or unread/.test(L) && /cw-0000000a04\.json: its wrapper's start "" is of an older form or unread/.test(L) && /cw-0000000a05\.json: written on another boot/.test(L),
+    ok(/own app folder .* is gone/.test(L) && /another machine's \(dev-a\)/.test(L) && /its x has no start/.test(L) && /not this run's own \(:4998, 45998\)/.test(L) && /older than this run/.test(L) && /cw-0000000a03\.json: its wrapper's start "p12345" is of an older form or unread/.test(L) && /cw-0000000a04\.json: its wrapper's start "" is of an older form or unread/.test(L) && /cw-0000000a05\.json: written on another boot/.test(L),
       'r8285 (c): EVERY refusal of the three readers is said — no app folder of its own, another machine, a part with no start, another display, a parent older than the run, a start of an older form, an unread start, another boot');
     if (pKeep) {
       const KK = await import(pathToFileURL(pKeep).href);
@@ -1110,7 +1111,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const askOk = (e) => !!e && K.tiedUnder(String(e.HOME), KR) && !('VIBESPACE_API' in e) && !('AGENT_BROWSER_CONFIG' in e) && e.AGENT_BROWSER_SOCKET_DIR === path.join(SOCK, 'a') && e.AGENT_BROWSER_NAMESPACE === 'ns-a' && e.AGENT_BROWSER_SESSION === 's-a' && e.PATH === '/stand-in/bin' && e.AGENT_BROWSER_JSON === '1';
     const ownHome = path.join(KR, 'own-home'); fs.mkdirSync(ownHome, { recursive: true });   // a caller's own home under the run (it exists, as a real one does)
     const askHere = askEnvOf(K, ASK_IN), askOwn = askEnvOf(K, { ...ASK_IN, HOME: ownHome });
-    const pAsk = plant('ask-env', "  const askEnv = { ...driverEnv(base, { roots: rs, home: homeOwn ? null : path.join(rs[0], 'driver-ask-home') }), AGENT_BROWSER_JSON: '1' };", "  const askEnv = { ...driverEnv(env, { roots: rs }), AGENT_BROWSER_JSON: '1' };");
+    const pAsk = plant('ask-env', "  const askEnv = { ...driverEnv(base, { roots: rs, home: homeOwn ? null : path.join(rs[0], 'driver-ask-home'), ask: true }), AGENT_BROWSER_JSON: '1' };", "  const askEnv = { ...driverEnv(env, { roots: rs }), AGENT_BROWSER_JSON: '1' };");
     const askPlanted = askEnvOf(await import(pathToFileURL(pAsk).href), ASK_IN);
     ok(askOk(askHere) && askHere.HOME === path.join(KR, 'driver-ask-home') && askOk(askOwn) && askOwn.HOME === ownHome && !askOk(askPlanted),
       'r8939 (3): the end\'s ask runs with a HOME under the run\'s roots (the caller\'s when it is one), none of the runner\'s VIBESPACE_* names, of its AGENT_BROWSER_* names only the ask\'s own three; RED (a planted copy with the ask as it was: the runner\'s home and names)', { askHere, askOwn, askPlanted });
@@ -1330,6 +1331,22 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const KHB = await import(pathToFileURL(plant('handback', "  const rs = all.filter((r) => r !== rbR);\n", "  const rs = all;\n")).href);
     let rrH = null; try { rrH = KHB.runRoots(rr1, { ...q, runBase: RBO }); } catch (e) { rrH = (e && e.code) || String(e); }
     fs.rmSync(RBO, { recursive: true, force: true });
+    // 主开发 r10087: THE END SAYS WHAT IT FOUND — a record's socket folder under the run's root by its TEXT but not there is «gone … nothing
+    // stands there to judge», and so is one under one of THIS run's own scratch folders by its name (a root the suite no longer hands); the
+    // verdict still looks at each daemon again (standing ⇒ counted); «not under» only for a folder outside every root. RED: a copy whose
+    // walk calls a missing part outside says «not under» for both
+    const GONE_IN = path.join(KR, 'gone-sock', 'run'), GONE_SCR = path.join(path.dirname(KR), path.basename(KR).replace('keeper-tab', 'gone-scr'), 'run');
+    const DGO = path.join(KR, 'go-data'); fs.mkdirSync(DGO, { recursive: true });
+    const dGA = put(n(120), 112000), dGB = put(n(121), 112100);   // stand-in numbers no other leg takes
+    reg({ 'bp-0000a0e1': rec(dGA.pid, dGA.starttime, GONE_IN), 'bp-0000a0e2': rec(dGB.pid, dGB.starttime, GONE_SCR) }, DGO);
+    const hGO = held(); K.holdBrowserRecords(hGO, KR, [DGO], { ...q, runBase: null }); const vGO = K.verdict(hGO);
+    const KGN = await import(pathToFileURL(plant('gone-outside', "return e && e.code === 'ENOENT' ? 'gone' : 'outside';", "return 'outside';")).href);
+    const hGN = KGN.createHeld(q); KGN.holdBrowserRecords(hGN, KR, [DGO], { ...q, runBase: null });
+    const goneW = /is gone — under the run's own folders by its text: nothing stands there to judge/;
+    ok(!fs.existsSync(path.dirname(GONE_SCR)) && goneW.test(whyOf(hGO, dGA.pid)) && goneW.test(whyOf(hGO, dGB.pid)) && !/not under/.test(whyOf(hGO, dGA.pid) + whyOf(hGO, dGB.pid))
+      && vGO.left === 2 && K.placeOf(os.tmpdir(), [KR], q) === 'outside' && /is not under/.test(whyOf(hGN, dGA.pid)) && /is not under/.test(whyOf(hGN, dGB.pid)),
+      "主开发 r10087: the end says what it found — a socket folder under the run's root by its text, or under one of the run's own scratch folders by its name, that is not there is «gone: nothing stands there to judge» (its standing daemon still counted by the verdict), «not under» only outside every root; RED: a copy whose walk calls a missing part outside says «not under»",
+      { a: whyOf(hGO, dGA.pid), b: whyOf(hGO, dGB.pid), left: vGO.left, red: whyOf(hGN, dGA.pid) });
     ok(hRBin.ids.has(dRB.pid) && !hRBout.ids.has(dRB.pid) && /is not under/.test(whyOf(hRBout, dRB.pid)),
       "主开发 r9983 (b): the run's OWN socket folder is a root of the end — a daemon whose record puts its socket there is held and ended by identity; RED: without it (runBase: null) the same record is LEFT",
       { in: [...hRBin.ids.keys()], out: whyOf(hRBout, dRB.pid) });
@@ -1348,6 +1365,23 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     ok(xg0.status === 0 && xg0d === 'null' && xg1left,
       "主开发 r9983 (c): the run's own socket folder is never made during the process's exit — a first ask inside the exit gets nothing, nothing left; RED: a copy without the guard makes it there and it is never removed",
       { xg0d, xg1d, xg1left, err: String(xg0.stderr || xg1.stderr || '').slice(0, 300) });
+    // 主开发 r10069 (1): A SUITE HANDED THE REAL DRIVER NEVER STARTS WITHOUT THE RUN's OWN SOCKET FOLDER — a copy whose folder's make fails:
+    // with the driver named, socketPlaces and driverEnv REFUSE BY NAME (no-run-socket-folder) before anything starts, the end's own question
+    // (ask) is not refused; with none named, the road it had (nothing handed). RED: the same copy without the refusal hands nothing with
+    // the driver named — a start beside the machine's shared folder
+    const NOMK = JSON.stringify(path.join(KR, 'no-such-folder', 'vs-sk-'));
+    const KUM = await import(pathToFileURL(plant('unmakeable', '    const d = fs.mkdtempSync(SOCKET_BASE_PREFIX);', `    const d = fs.mkdtempSync(${NOMK});`)).href);
+    const KUN = await import(pathToFileURL(plant('unmakeable-unrefused', '    const d = fs.mkdtempSync(SOCKET_BASE_PREFIX);', `    const d = fs.mkdtempSync(${NOMK});`, '  throw Object.assign(new Error(`keeper-record-ends: REFUSED (主开发 r10069)', '  return d; throw Object.assign(new Error(`keeper-record-ends: REFUSED (主开发 r10069)')).href);
+    const refusedBy10069 = (fn) => { try { fn(); return null; } catch (e) { return (e && e.code) || String(e); } };
+    const savedDrv = process.env[K.DRIVER_HANDED_ENV];
+    process.env[K.DRIVER_HANDED_ENV] = '/stand-in/agent-browser';
+    const uP = refusedBy10069(() => KUM.socketPlaces()), uE = refusedBy10069(() => KUM.driverEnv({}, { roots: [KR] })), uA = refusedBy10069(() => KUM.driverEnv({}, { roots: [KR], ask: true })), uRed = KUN.socketPlaces();
+    delete process.env[K.DRIVER_HANDED_ENV];
+    const nP = KUM.socketPlaces(), nE = KUM.driverEnv({}, { roots: [KR] });
+    if (savedDrv === undefined) delete process.env[K.DRIVER_HANDED_ENV]; else process.env[K.DRIVER_HANDED_ENV] = savedDrv;
+    ok(K.DRIVER_HANDED_ENV === DOOR_NAMES.env && uP === 'no-run-socket-folder' && uE === 'no-run-socket-folder' && uA === null && JSON.stringify(nP) === '{}' && !(K.SOCKET_BASE_ENV in nE) && JSON.stringify(uRed) === '{}',
+      "主开发 r10069 (1): a suite handed the real driver (scratch.mjs's driver door) whose run folder cannot be made is REFUSED BY NAME at the keeper's places and the one scrub (no-run-socket-folder), nothing started; the end's own question is not refused; with no driver named the road it had; RED: a copy without the refusal hands nothing with the driver named",
+      { uP, uE, uA, nP, nE: K.SOCKET_BASE_ENV in nE, uRed });
     // 主开发 r9818 (5) / r9983 (f): THE SOCKET BASE's DEBT ROWS IN THE TREE (scripts/fixtures/socket-base-debt.json) — every hub start outside
     // the one scrub and the shared starter, one row a file, read against the scrub debt table's hub column: a start with NO row, or above its
     // row, is red; a row above the scrub's count stands, printed, until lowered; the ratchet [rows, starts] only falls and ends at the rows
