@@ -169,6 +169,10 @@ export function productMarkedRow(p, has, rows = PRODUCT_TMP_NAMES) {
   const row = rows.find((r) => r.mark && new RegExp(`^(?:${r.name.source})$`).test(base));
   return row && has(path.posix.join(s, row.mark)) ? row : null;
 }
+// 主开发 r9818 (3) (B-1279): THE GATE's OWN SHORT SOCKET FOLDER's prefix — the run's own folder every hub and in-process keeper it starts
+// is handed for its browser sockets (scripts/lib/keeper-record-ends.mjs runSocketBase). The reaper's scratch shape (/tmp/vs-<name>,
+// SCRATCH_ROOT_RE below), and NO product row's (PRODUCT_TMP_NAMES above: the product never makes a folder of this name — test-ci-gate-reaper)
+export const SOCKET_BASE_PREFIX = '/tmp/vs-sk-';
 export const SCRATCH_ROOT_RE = /^\/tmp\/vs-[A-Za-z0-9._-]+/;   // the built-in shape /tmp/vs-<name> (ci.mjs's reaper essay: candidacy is evidence)
 // B-f397 (lane bl-scratch, 2026-11-17): SCRATCH ROOTS OUTSIDE /tmp/vs-*, BY CONFIGURATION. An acceptance run on a lanes box boots
 // its scratch hubs and Chromes inside its own worktree (`…/wt-accept-<lane>/.rev-shell/`, `…/.chrome-<n>/`), never under /tmp/vs-*:

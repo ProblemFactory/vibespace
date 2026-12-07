@@ -51,6 +51,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { endId, idOf, graceOnRoad, signalRoad } from './ends-by-identity.mjs';
+import { stampScratchRun, SOCKET_BASE_PREFIX } from '../scratch-run.mjs';   // 主开发 r9818: the run's socket folder is the run's own (its record), its prefix the gate's
 
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../../src/fixture-guard.js');
@@ -470,6 +471,56 @@ export function withoutSession(env = {}) { const o = { ...env }; for (const k of
  *  guard blind, and green). driverEnv hands each of these back FROM THIS PROCESS whenever the harness set it, unless the caller names
  *  its own value: after runnerNames: false, after a base filtered of the prefix before it came here — no start through the scrub
  *  escapes it, and no suite file needs a line for it. test-start-scrub-debt holds the list to scratch.mjs's own name. */
+// 主开发 r9806 / r9809 / r9818 (B-1279): THE RUN's OWN SHORT SOCKET FOLDER — the one place every hub and in-process keeper this suite starts is
+// handed for its browser sockets, never the machine's shared one: a hub reads it as VIBESPACE_BROWSER_SOCKET_BASE (src/server/mounts-
+// plugins-wiring.js browserSocketBaseOf), a keeper takes it as socketDirBase and attachSocketBase (socketPlaces). (1) MADE BY THE RUN,
+// NEVER FOUND: an exclusive make (mkdtemp — a random part in its name: a fresh folder or none; a stale or planted one of a name that comes
+// round again is never taken), 0700, looked at through no link and owned by this user before it is handed; stamped with this run's
+// record (the reaper's attribution). (2) LAZILY: made at the first start that asks for it — the scrub's hand-back (driverEnv), the shared
+// starter (hub-boot startHub), a keeper's places — never at import: a suite that starts nothing makes nothing. (3) Its prefix is the
+// gate's own (scratch-run.mjs SOCKET_BASE_PREFIX). (4) REMOVED ONLY BY THE RUN THAT MADE IT, at this process's exit — after its end's
+// verdict — and only when no socket of the run still stands under it: one standing there is the end verdict's cross (verdict, below), and
+// the folder is then LEFT and named. A make that fails is said once and nothing is handed (the hub keeps the machine's place, the judge
+// of the shared folder reads what it does).
+export const SOCKET_BASE_ENV = 'VIBESPACE_BROWSER_SOCKET_BASE';
+let runSocketBaseDir = null, runSocketBaseSaid = false;
+/** the sockets standing under `dir` — lstat only, no link followed, one device, a bounded walk → [path] */
+export function socketsUnder(dir, { lstat = fs.lstatSync, readdir = fs.readdirSync, depth = 8, max = 200 } = {}) {
+  const out = []; let dev = null;
+  try { const s = lstat(dir); if (!s.isDirectory()) return out; dev = s.dev; } catch { return out; }
+  const walk = (d, n) => {
+    if (n > depth || out.length >= max) return;
+    let names = []; try { names = readdir(d); } catch { return; }
+    for (const x of names) { const p = path.join(d, String(x)); let s; try { s = lstat(p); } catch { continue; } if (s.isSocket()) out.push(p); else if (s.isDirectory() && s.dev === dev) walk(p, n + 1); if (out.length >= max) return; }
+  };
+  walk(dir, 0);
+  return out;
+}
+/** THE RUN's socket folder, made at the first ask (null when it could not be made — said once) */
+export function runSocketBase() {
+  if (runSocketBaseDir) return runSocketBaseDir;
+  try {
+    const d = fs.mkdtempSync(SOCKET_BASE_PREFIX);
+    const st = fs.lstatSync(d), uid = typeof process.getuid === 'function' ? process.getuid() : null;
+    if (st.isSymbolicLink() || !st.isDirectory() || (uid != null && st.uid !== uid)) throw new Error('not a real folder of this user');
+    if ((st.mode & 0o777) !== 0o700) fs.chmodSync(d, 0o700);
+    stampScratchRun(d);
+    runSocketBaseDir = d;
+    process.on('exit', () => {
+      const left = socketsUnder(d);
+      if (left.length) { try { process.stderr.write(`keeper-record-ends: the run's own socket folder ${d} is LEFT — ${left.length} socket(s) of the run still stand under it: ${left.slice(0, 5).join(', ')}\n`); } catch { } return; }
+      try { fs.rmSync(d, { recursive: true, force: true }); } catch { }
+    });
+    return d;
+  } catch (e) {
+    if (!runSocketBaseSaid) { runSocketBaseSaid = true; try { process.stderr.write(`keeper-record-ends: the run's own socket folder could not be made under ${SOCKET_BASE_PREFIX} (${(e && (e.code || e.message)) || e}): no hub or keeper is handed one\n`); } catch { } }
+    return null;
+  }
+}
+/** the run's folder ONLY if this process made it (never made by a look) → path | null */
+export const runSocketBaseMade = () => runSocketBaseDir;
+/** A KEEPER's two places (r9818 (5): the one export every in-process keeper of a heavy suite spreads into its create) */
+export function socketPlaces() { const d = runSocketBase(); return d ? { socketDirBase: d, attachSocketBase: d } : {}; }
 export const HARNESS_OWN = Object.freeze(['VIBESPACE_CSP_REPORTS_FILE']);
 export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null, home = null, runnerNames = true } = {}) {
   const o = { ...env };
@@ -477,6 +528,7 @@ export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null, home =
   for (const k of SESSION_NAMES) if (!((k === 'TMPDIR' || k === 'XDG_RUNTIME_DIR') && own(o[k]))) delete o[k];
   if (!runnerNames) for (const k of Object.keys(o)) if (k.startsWith('VIBESPACE_') || k.startsWith('AGENT_BROWSER_')) delete o[k];
   for (const k of HARNESS_OWN) if (process.env[k] && o[k] == null) o[k] = process.env[k];   // r9676: the suite's own, handed back
+  if (o[SOCKET_BASE_ENV] == null) { const sb = runSocketBase(); if (sb) o[SOCKET_BASE_ENV] = sb; }   // r9818: the run's own socket folder, made at this first ask
   if (tmp) o.TMPDIR = tmp;
   if (xdg) o.XDG_RUNTIME_DIR = xdg;
   if (home) {
@@ -582,7 +634,7 @@ export function armSignalEnd(endAll, { exitCode = 130, say = (m) => { try { proc
  *  ran is red too (a hold that failed is no green); one that ran no driver says it. → { judged, pass, text } */
 export function verdictJudged(v, { ranDriver = false } = {}) {
   const sh = Number(v.shared) || 0;   // 主开发 r9806 (2): an entry the run made under the machine's shared short socket folder is a CROSS
-  if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222${v.left > 0 ? ' / r9727: a daemon it named and LEFT still stands' : ''}${sh > 0 ? ' / r9806: the run made an entry under the machine\'s shared short socket folder' : ''}): ${v.line}` };
+  if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222${v.left > 0 ? ' / r9727: a daemon it named and LEFT still stands' : ''}${sh > 0 ? ' / r9806 / r9818: the run made an entry under the machine\'s shared short socket folder, or a socket of it still stands under its own' : ''}): ${v.line}` };
   if (ranDriver) return { judged: true, pass: false, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537): ${v.line} — it named NOTHING while a real driver ran` };
   return { judged: false, pass: true, text: 'the end: the run named no process (no real driver ran), so its verdict is said and not counted' };
 }
@@ -644,11 +696,14 @@ export function verdict(held) {
   // 主开发 r9806 (2): THE SHARED SHORT SOCKET FOLDER, judged by the run's OWN profile ids (r9809 (3)) — each entry of theirs there is a CROSS
   const ownIds = new Set([...(held.own || []), ...(held.left || []).map((x) => x && x.profileId).filter(Boolean)]);
   const sh = held.shared ? sharedSocketEntries({ ...held.shared, own: ownIds }) : null;
+  // 主开发 r9818 (4): a socket of the run still standing under the run's OWN socket folder is a cross (the folder is then left, named)
+  const rb = held.shared ? (held.shared.runBase !== undefined ? held.shared.runBase : runSocketBaseMade()) : null, rbs = rb ? socketsUnder(rb) : [];
   // r9806 (2): it NAMES what it counts — a run with nothing of its own there leaves its line as it was (only a folder it could not read is said)
   const sharedWords = !sh || (!sh.own.length && (sh.read === 'read' || sh.read === 'absent')) ? '' : sh.own.length ? `; MADE UNDER THE MACHINE's SHARED SHORT SOCKET FOLDER ${sh.dir} (主开发 r9806: a start of the run fell back to it): ${sh.own.length} — ${sh.own.join(', ')}`
     : `; the machine's shared short socket folder ${sh.dir}: none of the run's ${sh.ids} profile id(s) there${sh.read === 'read' ? '' : ` (${sh.read})`}`;
+  const baseWords = !rb ? '' : rbs.length ? `; STILL LISTENING UNDER THE RUN's OWN SOCKET FOLDER ${rb} (主开发 r9818: it is left): ${rbs.length} — ${rbs.slice(0, 5).map((x) => path.relative(rb, x)).join(', ')}` : '';
   const leftWords = leftNow.length ? `; named and LEFT by the end (its socket folder outside the run's roots): ${leftNow.length} — gone since: ${leftGone.length}; STILL STANDING: ${leftStanding.length}${leftStanding.length ? ' — ' + leftStanding.map((x) => String(x.pid)).join(', ') : ''}` : '';
-  return { named: held.ids.size, standing: st, outside: outside.length, left: leftStanding.length, leftGone: leftGone.length, shared: sh ? sh.own.length : 0, sharedDir: sh ? sh.dir : null, line: `the run named ${held.ids.size}; standing after its end: ${st.length}${st.length ? ' — ' + st.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}${road}${leftWords}${sharedWords}` };
+  return { named: held.ids.size, standing: st, outside: outside.length, left: leftStanding.length, leftGone: leftGone.length, shared: (sh ? sh.own.length : 0) + rbs.length, sharedDir: sh ? sh.dir : null, runBase: rb, runBaseSockets: rbs.length, line: `the run named ${held.ids.size}; standing after its end: ${st.length}${st.length ? ' — ' + st.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}${road}${leftWords}${sharedWords}${baseWords}` };
 }
 
 /** the first reader alone, ended: what the suite's own browser keeper recorded under `roots` → { signalled, hard, left } */

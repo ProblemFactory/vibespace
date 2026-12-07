@@ -78,6 +78,7 @@ import { fileURLToPath } from 'node:url';
 import { stampScratchRun } from './scratch-run.mjs';
 import { withoutVendorKeys, daemonNamed, insideRoot as insideRootOf, cwdTarget, birthRecordsUnder } from './scratch.mjs';   // r8010: the ONE tie rule lives in scratch.mjs, beside daemonNamed; r8020 (1): the agent's birth records, read by the same rule
 import { driverEnv, SESSION_NAMES } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9627 / r9629, lane bl-ci): THE ONE SCRUB at the shared starter
+import { runSocketBase, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // 主开发 r9818: the run's own short socket folder
 import { signalRoad, graceOnRoad } from './lib/ends-by-identity.mjs';   // r7620 (5): ONE deadline on a signal's road, shared by every graced end
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../src/fixture-guard.js');
@@ -545,6 +546,11 @@ async function portLetGo(port, host, ms) {
   }
 }
 
+/** 主开发 r9806 / r9818 (B-1279): every hub this starter starts is handed the run's OWN short socket folder (made at this first ask) as
+ *  VIBESPACE_BROWSER_SOCKET_BASE — its keeper's sockets never fall back to the machine's shared folder; a start that names its own keeps it.
+ *  A VALUE, handed as a plain property of the hub's env (test-architecture §113 resolves a literal's spreads, never a spread of a call);
+ *  undefined where the folder could not be made (said once) — Node's spawn drops an undefined value, so no name is handed */
+export const hubSocketBase = (env = {}) => (env && env[SOCKET_BASE_ENV]) || runSocketBase() || undefined;
 export function startHub({ root, tree, port, env = process.env, nodeArgs = [], args = [], log = 'hub', keepLog = null, startLine = null, takenTries = TAKEN_TRIES, takenWaitMs = TAKEN_WAIT_MS } = {}) {
   if (!root) throw new Error('hub-boot: a minted root is required (mintRoot)');
   const r = ownRoot(root);
@@ -580,7 +586,7 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
   const spawnChild = () => {   // one start of the hub; a re-boot after «address in use» starts it again the same way, on the same port
     const fd = fs.openSync(logFile, 'a');
     childFrom = fs.fstatSync(fd).size; if (from == null) from = childFrom;
-    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...hubEnv, HOST: hubEnv.HOST || HUB_HOST, PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
+    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...hubEnv, HOST: hubEnv.HOST || HUB_HOST, PORT: String(port), VIBESPACE_BROWSER_SOCKET_BASE: hubSocketBase(hubEnv), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
     finally { fs.closeSync(fd); }
     if (piped && child.stdio[3]) { const line = String(startLine); child.stdio[3].on('error', () => { }); child.stdio[3].write(line.endsWith('\n') ? line : line + '\n'); }
   };

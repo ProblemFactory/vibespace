@@ -529,7 +529,7 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
       const EBI = pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href, FG = path.join(REPO, 'src', 'fixture-guard.js');
       const plant = (name, from, to) => {   // its edit through anchored(): an anchor gone or doubled FAILS BY NAME (ANCHOR GONE «the planted … copy»)
         const f = path.join(KR, `planted-${name}.mjs`);
-        fs.writeFileSync(f, anchored(SRC, from, to, `the planted ${name} copy`).split("from './ends-by-identity.mjs'").join(`from ${JSON.stringify(EBI)}`).split("require('../../src/fixture-guard.js')").join(`require(${JSON.stringify(FG)})`));
+        fs.writeFileSync(f, anchored(SRC, from, to, `the planted ${name} copy`).split("from './ends-by-identity.mjs'").join(`from ${JSON.stringify(EBI)}`).split("from '../scratch-run.mjs'").join(`from ${JSON.stringify(path.join(REPO, 'scripts', 'scratch-run.mjs'))}`).split("require('../../src/fixture-guard.js')").join(`require(${JSON.stringify(FG)})`));
         return f;
       };
       const pNo = plant('nostart', 'st = rec[R.start];\n      if (!(Number.isInteger(n) && n > 1)) continue;   // no daemon recorded', 'st = rec[R.start] == null ? (idOf(Number(rec[R.pid])) || {}).starttime : rec[R.start];   // PLANTED: a missing start filled from the process seen now\n      if (!(Number.isInteger(n) && n > 1)) continue;   // no daemon recorded');
