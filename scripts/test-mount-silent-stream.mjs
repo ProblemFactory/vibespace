@@ -51,7 +51,12 @@
 // did; the first connection's end; the client's frames on it after the start) and the refused cells (the stand-in's record, what the
 // reader got, the daemon's log lines) — then every frame of every cell; printed, and written to the path the row hands in
 // VS_SILENT_STREAM_TABLE (not handed ⇒ red by name). Measures are said, not judged; a premise that does not form is NOT FORMED (red).
-// WORST TIME by its own arithmetic: fifteen cells × (300 s cap + 20 s readiness + 30 s warm listing) ≈ 88 min, set-up aside.
+// THE CELLS TO RUN (主开发 r10065): the row hands their list in VS_SILENT_STREAM_CELLS (ids, comma or space between), judged BEFORE
+// anything starts — an unknown id refused by name, nothing started; not handed ⇒ all fifteen. They run in the order above, whatever
+// the handed order. The first row runs seven: C0 D1 D2 D3 L1 R1 R2 (the W and S cells answered a wait the coordinator withdrew; they
+// run only on a later word).
+// WORST TIME by its own arithmetic: each cell run × (300 s cap + 20 s readiness + 30 s warm listing) — all fifteen ≈ 88 min; the first
+// row's seven ≈ 41 min; set-up aside. The run prints its own figure for the cells it was handed.
 // Run: node scripts/test-mount-silent-stream.mjs   (the box row the coordinator orders; the lane that wrote it ran none)
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -82,16 +87,26 @@ const cleanup = () => { for (const h of [...held]) endHeld(h); if (ROOT) { try {
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 
+// THE CELLS TO RUN, judged first (主开发 r10065): before the program is looked at, before any directory, certificate or listen
+const CELL_IDS = Object.freeze(['C0', 'D1', 'D2', 'D3', 'L1', 'W1', 'W2', 'W3', 'S1', 'S2', 'S3', 'S4', 'S5', 'R1', 'R2']);
+const CELL_S = CAP_S + READY_MS / 1000 + WARM_MS / 1000;   // one cell's worst: its cap, its readiness, its warm listing
+const ASKED = String(process.env.VS_SILENT_STREAM_CELLS || '').split(/[\s,]+/).filter(Boolean);
+const UNKNOWN = ASKED.filter((x) => !CELL_IDS.includes(x));
+if (UNKNOWN.length) { ok(false, `VS_SILENT_STREAM_CELLS names ${UNKNOWN.length} cell(s) this suite does not have (${UNKNOWN.join(', ')}; it has ${CELL_IDS.join(' ')}) — refused by name, nothing started`); report(); }
+const RUN = new Set(ASKED.length ? ASKED : CELL_IDS);
+const RUN_IDS = CELL_IDS.filter((x) => RUN.has(x));
+console.log(`  (the cells to run: ${RUN_IDS.join(' ')}${ASKED.length ? ' — handed by VS_SILENT_STREAM_CELLS' : ' — all, none handed'}; worst ${RUN_IDS.length} × ${CELL_S} s ≈ ${Math.round(RUN_IDS.length * CELL_S / 60)} min by its own arithmetic)`);
+
 // THE PROGRAM, by one environment name only (主开发 r10014 (5))
 const HANDED = process.env.VS_STEP0_RCLONE || '';
-if (!HANDED) { console.log('SKIP: the program is handed only through VS_STEP0_RCLONE (the coordinator\'s word) — 15 cells not run (a counted skip, never a pass)'); report(); }
+if (!HANDED) { console.log(`SKIP: the program is handed only through VS_STEP0_RCLONE (the coordinator's word) — ${RUN_IDS.length} cell(s) not run (a counted skip, never a pass)`); report(); }
 let handedIs = 'a file';
 try { if (!fs.statSync(HANDED).isFile()) handedIs = 'something that is not a file'; } catch { handedIs = 'nothing there'; }
 if (handedIs !== 'a file') { ok(false, `VS_STEP0_RCLONE is handed but names ${handedIs} (its value not printed) — refused by name`); report(); }
 const OUT = process.env.VS_SILENT_STREAM_TABLE || '';
 if (!OUT) { ok(false, 'VS_SILENT_STREAM_TABLE is not handed — the row hands the table\'s path (the result is a table in a file); nothing run'); report(); }
 const OPENSSL = (spawnSync('sh', ['-c', 'command -v openssl'], { encoding: 'utf8' }).stdout || '').trim();
-if (!OPENSSL) { console.log('SKIP: no openssl here to make the stand-in\'s certificate pair at run time — 15 cells not run (a counted skip, never a pass)'); report(); }
+if (!OPENSSL) { console.log(`SKIP: no openssl here to make the stand-in's certificate pair at run time — ${RUN_IDS.length} cell(s) not run (a counted skip, never a pass)`); report(); }
 
 ROOT = scratchDir('mount-silent-stream');
 const HOME = path.join(ROOT, 'home'), CONF = path.join(ROOT, 'rclone.conf'), TLSD = path.join(ROOT, 'tls'), LOGS = path.join(ROOT, 'logs');
@@ -349,7 +364,10 @@ const LISTING = [
 const rows = [], frameText = [];
 const rel = (S, t) => (t === null || t === undefined ? null : Math.round((t - S.armedAt) * 10) / 10);
 const sayEnd = (c) => (c.r1.capped ? `NOT ENDED AT THE CAP (${CAP_S} s)` : c.r1.ok ? `returned at +${c.r1.s} s` : `ended at +${c.r1.s} s: ${(() => { try { return JSON.parse(c.r1.out).error; } catch { return c.r1.error || c.r1.out || 'no answer'; } })()}`);
+// the suite's own cells are the list it judged the handed ids against
+ok(JSON.stringify([...LISTING.map(([x]) => x), ...['R1', 'R2']]) === JSON.stringify(CELL_IDS), `the cells defined are the ${CELL_IDS.length} the handed list is judged against (${CELL_IDS.join(' ')})`);
 for (const [id, what, o, policy] of LISTING) {
+  if (!RUN.has(id)) continue;
   console.log(`${id} ${what} — capped at ${CAP_S} s`);
   const c = await listingCell(id, { ...o, policy });
   const S = c.S, tries = S.rec.filter(isM), feeds = S.rec.filter((r) => S.armed && r.at >= S.armedAt && !isM(r)), c1 = S.conns[0] || null;
@@ -389,6 +407,7 @@ const REFUSED = [
 ];
 const refusedRows = [];
 for (const [id, what, o] of REFUSED) {
+  if (!RUN.has(id)) continue;
   console.log(`${id} ${what} — capped at ${CAP_S} s`);
   const c = await servedCell(id, o);
   const S = c.S;
@@ -410,6 +429,7 @@ const rhead = `| cell | the stand-in's record | what the reader got | the progra
 const rline = (r) => `| ${r.id} ${esc(r.what)} | ${esc(r.rec)} | ${esc(r.got)} | ${esc(r.far)} | ${r.log.map((l) => `«${esc(l.slice(0, 300))}»`).join('<br>') || '(nothing logged)'}${r.more ? `<br>… ${r.more} more` : ''} |`;
 const table = [
   `# test-mount-silent-stream — rclone ${VER} built with ${GOVER} (${ON_PIN ? 'the product\'s pin' : `NOT the pin ${PIN}: PARTIAL`}), the hub's flags ${TIMEOUTS.join(' ')}${VFS.length ? `, its VFS ${VFS.join(' ')}` : ''}, each cell capped at ${CAP_S} s`, '',
+  `cells run: ${RUN_IDS.join(' ')}${RUN_IDS.length < CELL_IDS.length ? ` · not run (not handed): ${CELL_IDS.filter((x) => !RUN.has(x)).join(' ')}` : ''}`, '',
   '## the listing cells (times from the measured listing\'s start)', '', head, `|${'---|'.repeat(10)}`, ...rows.map(line), '',
   '## the refused cells', '', rhead, `|${'---|'.repeat(5)}`, ...refusedRows.map(rline), '',
   '## every frame the client sent and the server sent, cell by cell (the stand-in\'s clock; a deaf connection\'s server frames dropped, never parsed)', '', ...frameText,
