@@ -557,6 +557,9 @@ class JobManager {
       } });
     h.start(a);
   }
+  /** 主开发 r10007 (R4): a door refused while this engine is read-only — BY NAME: the lock's hold (not read, or not on disk yet) with its
+   *  cause, else a live engine of another process holds the lock */
+  _roWords() { return this.lockHeldWords() || 'registry is read-only in this process'; }
   /** the lock's hold BY NAME — what a door answers while this engine waits for its lock (null: not held) */
   lockHeldWords() { return this._lockHold ? this._lockHold.words() : this._lockLanding ? this._lockLanding.words : null; }
   /** r5680: WHY this engine has no job records in memory now (its lock could not be read, or its records could not be read), or
@@ -1335,7 +1338,7 @@ class JobManager {
    * Returns {cleared: [ids], already: [ids], unknown: [ids], refused: [{id, code, why, status}]} | {error}.
    */
   clearJobs(ids, { by = 'owner', at = now(), allow = null } = {}) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     const out = { cleared: [], already: [], unknown: [], refused: [] };
     if (this._unread.archive) out.archiveUnread = this._unread.archive.owed ? `Background Work: archived records could not be reached, so their words were not cleared — a write of ${path.basename(this.archiveFile)} this process made has not landed yet; it is read again by itself the moment it lands, then clear them again` : this.unreadWords('archived records could not be reached, so their words were not cleared — clear them again once it reads', 'archive');   // cure r2; r2255 (2): an OWED write's hold says its own words (no For-you item, no read every few minutes)
     const want = new Set((Array.isArray(ids) ? ids : [ids]).map(String));
@@ -1727,7 +1730,7 @@ class JobManager {
    *  (the routes') at the landing: {ok} then its log dir goes and the pages are told; {error, notDurable} past the writer's bound
    *  or refused (the row still there). → at once {error} for a refusal by name, else {ok, pending} (the answer comes) */
   rmArchived(id, answer = null) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     if (this.jobs.has(id)) return { error: 'that job is live — not an archived row', code: 'live' };   // a stale archived copy of a live record is never the ✕'s
     const arch = this._archiveNext();
     const i = arch.findIndex((r) => r.id === id);
@@ -2364,7 +2367,7 @@ class JobManager {
    *  (2.345.0). View access is the route's responsibility; dedupe by
    *  conversation lineage; cap 10 per job. */
   subscribe(job, caller, { filter } = {}) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     if (!caller.conversationId) return { error: 'this session has no conversation id yet — send one message first, then subscribe' };
     const vf = M.validateFilter(filter);
     if (!vf.ok) return { error: vf.error };
@@ -2384,7 +2387,7 @@ class JobManager {
   /** the caller IS the owner conversation — its subscription's filter shapes the owner auto-notify too (lane job-notice-dedupe) */
   _ownsJob(job, caller) { return !!(caller && caller.conversationId && job.owner && job.owner.conversation && job.owner.conversation.id === caller.conversationId); }
   unsubscribe(job, caller) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     const before = (job.subscribers || []).length;
     job.subscribers = (job.subscribers || []).filter((s) => s.conversationId !== caller.conversationId);
     this._touch(job); this._save();
@@ -2396,7 +2399,7 @@ class JobManager {
    *  FOUND something). Explicit call ⇒ event ring + owner/subscriber message,
    *  rate-floored like any other notification. */
   announce(job, text) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     const t = String(text || '').trim().slice(0, 500);
     if (!t) return { error: 'text required: vibespace-job announce "what happened"' };
     this._touch(job, { what: `announced: ${t}`, verb: 'poll' });
@@ -3998,6 +4001,7 @@ class JobManager {
     // unapproved ⇒ it WAITS (no run, no counted failure; an unlock or an approval starts it — vaultChanged); an entry gone ⇒ refused
     const vj = VJ.refsOf(job).length ? this._vaultGate(job, trigger) : null;
     if (vj === false) return;
+    { const prev = job.runs && job.runs[job.runs.length - 1]; if (prev && prev.diskWait && !prev._spawned && !prev.endedAt) this._waitedNotStarted(job, prev, 'a newer start replaced it while it waited for the disk'); }   // 主开发 r10007 (m2): never a run left with no end
     const runTs = now();
     const ctl = this._ctlDir(job, runTs);   // 主开发 r9665 (B-574d unit 2, line 1a): the run's folder is made by the store writer's thread with its spec — EXACTLY 0700 (feature one, dirMode), never on the loop
     const stateBefore = job.state;   // the U4/U5 cure: what a refused start (its run not on disk) gives back
@@ -4260,10 +4264,11 @@ class JobManager {
   /** a start that waited for the disk, its spec refused for good by the writer after the bound — the run ends a FAILED START, said; it
    *  never runs later (r9665's law) */
   _specRefusedLater(job, run, specPath, err) {
+    const live = this._specLive(job, run, true);   // 主开发 r10007 (R3): read BEFORE the cancel (a cancelled run is never live: the failed start went unsaid, its run never ended)
     run.cancelled = true; delete run.diskWait;
     try { this._writer().forget(specPath); } catch { }
     const why = err && err.code === 'EEXIST' ? 'a file of its name was already there — not ours to write over' : (err && err.message) || (err && err.code) || 'refused';
-    if (this._specLive(job, run, true)) this._failedStart(job, run, run.trigger || 'its start', `its spec could not be written (${why}) — it waited for the disk and is NOT started`);
+    if (live) this._failedStart(job, run, run.trigger || 'its start', `its spec could not be written (${why}) — it waited for the disk and is NOT started`);
   }
   /** a start that waited past the bound and is no longer wanted (a stop, the hub's stop, its job removed): its spec forgotten — never
    *  written, or removed on the writer's thread when it landed */
@@ -4537,7 +4542,7 @@ class JobManager {
   /** B-74f5 follow-up: a check superseded (a later pair, the web address back, a teardown) — its timer goes with it. */
   _endUrlCheck(job) { const c = job._urlCheck; job._urlCheck = null; if (c && c.t) { clearTimeout(c.t); if (this._urlTimers) this._urlTimers.delete(c.t); } }
   /** The start of the job's current run (ms) — a service's own restart opens the same grace a hub restart does (B-74f5 r2). */
-  _runStartOf(job) { const r = (job.runs || [])[(job.runs || []).length - 1]; return (r && Number(r.startedAt)) || 0; }
+  _runStartOf(job) { const r = (job.runs || [])[(job.runs || []).length - 1]; return (r && (spawnOf(r) || Number(r.startedAt))) || 0; }   // 主开发 r10007: the address check's grace from the spawn
   /** B-74f5: the looks at both addresses after the restart's grace — the hub's start, the job's own run start, or the vault unlock's
    *  re-publish (`relayChanged`), + URL_GRACE_MS; JN.urlChangeVerdict says whether the change is proven, JN.urlChangeWords whether
    *  it is said (a proven change the recovery already named is a journal line). A proven look is CONFIRMED by a second look at the
@@ -5079,7 +5084,9 @@ class JobManager {
   _budgetVerdict(job, mem, caller = null) {
     const lim = this._instanceLimit();
     const ask = M.budgetAskOf(mem, M.budgetMbOf(lim && lim.mb));   // r924: a job that named no memory is judged at most at HALF the budget
-    const running = [...this.jobs.values()].filter((j) => j !== job && j.id !== job.id && this._holdsBudget(j)).map((j) => ({ id: j.id, name: this.labelOf(j), use: j._use || null, own: caller ? M.canView(j, caller) : false }));
+    // 主开发 r10007 (m3): a start WAITING FOR THE DISK holds what it asked from its ask (it lands with the others) — its use is that ask
+    const waitUse = (j) => { const r = j.runs && j.runs[j.runs.length - 1]; if (!r || !r.diskWait || r._spawned || r.endedAt) return null; return { mb: M.budgetAskOf(M.memoryMbOf(j, this._memoryCtx({ hub: true })), M.budgetMbOf(lim && lim.mb)).mb, at: now() }; };
+    const running = [...this.jobs.values()].filter((j) => j !== job && j.id !== job.id && this._holdsBudget(j)).map((j) => ({ id: j.id, name: this.labelOf(j), use: j._use || waitUse(j), own: caller ? M.canView(j, caller) : false }));
     const v = M.budgetVerdict({ limitMb: lim && lim.mb, running, askedMb: ask.mb, nowMs: now() });
     if (v.judged) Object.assign(v, { halved: ask.halved, boundMb: ask.boundMb, ...(ask.unbounded ? { unbounded: true } : {}) });   // the words say what it was judged with
     if (v.holders) { const own = new Map(running.map((r) => [r.id, r.own])); v.holders = v.holders.map((h) => ({ ...h, own: !!own.get(h.id) })); }
@@ -6206,6 +6213,7 @@ class JobManager {
       }
     } else { job.nextFireAt = M.nextFire(job.schedule, now(), undefined, null); this._touch(job); } // a fresh schedule: no fire to remember (lane int361)
     this._save();
+    { const rw = job.runs && job.runs[job.runs.length - 1]; if (rw && rw.diskWait && !rw._spawned && !rw.endedAt) return { job: this.snapshot(job, { author: true }), renamed, pending: true, code: 'waiting-disk', words: rw._waitWords }; }   // 主开发 r10007 (MUST TWO): created, NOT started — every door tells the wait
     const vaultWait = this._cronVaultWait(job); // lane vault-job-road r2: its fires would wait — said at once, beside «scheduled»
     if (vaultWait) return { job: this.snapshot(job, { author: true }), renamed, vaultWait };
     return { job: this.snapshot(job, { author: true }), renamed };   // the creator IS the author (r4: the record's own name — r7: belted at create)
@@ -6213,8 +6221,11 @@ class JobManager {
   /** B-cac2: STOP, WAIT, START — ONE answer. A live run is stopped and the start is remembered (_finalizeRun does it when the stop
    *  ends); nothing running, or nothing the stop could reach, starts now */
   restart(job, { caller = null } = {}) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     const run = job.runs && job.runs[job.runs.length - 1];
+    // 主开发 r10007 (MUST ONE): a start WAITING FOR THE DISK has nothing to stop — the start this restart asks for is the one already on
+    // its way: answered as start answers it («waiting for the disk», once), never «it starts again when the stop ends» over nothing
+    if (run && run.diskWait && !run._spawned && !run.endedAt) return this.start(job, { caller });
     if (!this._runLive(job, run)) return this.start(job, { caller });
     const s = this.stop(job);
     if (s && s.error) return s;
@@ -6224,7 +6235,7 @@ class JobManager {
     return { ok: true, pending: true, words: 'stopping — it starts again when the stop ends (a VibeSpace restart before then forgets it: start it again)' };   // 主开发 21:46Z (b): the runtime-only ask SAID where the person is told
   }
   stop(job, { force } = {}) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     { const r0 = job.runs && job.runs[job.runs.length - 1]; if (r0 && r0._stopIntent && r0._stopIntent.landed !== null) delete r0._stopIntent; }   // 主开发 r9488: a NEW press never carries an earlier stop's words
     // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the job's main process IS this hub — refused by name before anything changes (the job is
     // not said stopping, its service not marked down); the press and the agent's stop are answered with the words
@@ -6270,7 +6281,7 @@ class JobManager {
     return { ok: true, hadProc };
   }
   start(job, { caller = null } = {}) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     // B-cac2 (fb-f4a0c70a84): a START while a STOP's grace runs is no «already running» (the service then ended down and a second
     // start was needed) — it is REMEMBERED and done when the stop ends (_finalizeRun), said with the grace left
     const run0 = job.runs && job.runs[job.runs.length - 1];
@@ -6305,7 +6316,7 @@ class JobManager {
     // a refusal names the job by ID (lane-redact verify r7): the panel toasts it and the device's toast history (the For-you
     // Notifications tab) keeps every toast — `<name> is already running` outlived the job's "Clear content…" there
     // 主开发 r9737 (b): a start WAITING FOR THE DISK is told so again — never «already running» (no process exists), never a second run
-    if (run0 && run0.diskWait && !run0._spawned && !run0.endedAt) return { ok: true, pending: true, words: run0._waitWords || 'waiting for the disk — it starts once, when the storage answers' };
+    if (run0 && run0.diskWait && !run0._spawned && !run0.endedAt) return { ok: true, pending: true, code: 'waiting-disk', words: run0._waitWords || 'waiting for the disk — it starts once, when the storage answers' };
     if (['up', 'starting'].includes(job.state)) {   // a live process is never re-judged into 'failed'
       // the stamp unit (r5291's should, word (b)): a live run whose process record is unknown — the refusal names the way out too.
       // r5305's should: this is ONE small synchronous read of pid.json on a person's refused Start of a live job (any live job, healthy too)
@@ -6360,7 +6371,7 @@ class JobManager {
     delete job._press;
     this._save();
     const runW = job.runs && job.runs[job.runs.length - 1];
-    if (runW && runW.diskWait && !runW._spawned) return { ok: true, pending: true, words: runW._waitWords };   // 主开发 r9737 (b): «waiting for the disk», the truth (the CLI's «not started yet: …»)
+    if (runW && runW.diskWait && !runW._spawned) return { ok: true, pending: true, code: 'waiting-disk', words: runW._waitWords };   // 主开发 r9737 (b): «waiting for the disk», the truth (the CLI's «not started yet: …»)
     return job.state === 'waiting' ? this._waitAnswer(job) : { ok: true }; // lane vault-job-road r2: a wait is said as one
   }
   /** THE BOUND, CHANGED (lane jobs-memory-bound) — from the job's properties (the owner) or `vibespace-job memory` (its owner
@@ -6462,7 +6473,7 @@ class JobManager {
     return g && g[DW.GRANT_FIELD] === true && !(waiting && waiting.on) ? { granted: true, by: g.wakeGrantBy || null } : { granted: false, by: null };   // (a SET still waiting for its landing is not yet made — the door's window)
   }
   setMemory(job, raw, { byUser = false } = {}) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     let mb = null;
     if (raw !== null && raw !== undefined && raw !== '' && raw !== 'inherit') {
       const v = M.memoryValueVerdict(raw, { byUser });
@@ -6505,7 +6516,7 @@ class JobManager {
     return job.kind === 'service' && !!job.publish && ['up', 'starting'].includes(job.state) && Number((job.ports || [])[0]) === Number(port);
   }
   rm(job, { stop, orphan } = {}) {
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     // r3287 (round wbbbpdgvd, line ten): a SERVICE's removal while port-forwards.json is held is REFUSED by name — its public address could
     // not be taken down, and an unknown row is kept (never read as removed); the stop is not refused
     // r3327: only a service that can own a row (it asks to publish, or holds one); a remove-with-stop STOPS it and refuses only the removal
@@ -6524,7 +6535,11 @@ class JobManager {
     if (alive && orphan) this.d.log(`[jobs] ${job.id} ORPHANED by request — live pid abandoned`);
     const addressKept = !!(alive && orphan && this._mayOwnForward(job));   // r3327: its forward and public address stay (its process runs on): said
     const last = job.runs && job.runs[job.runs.length - 1];
-    if (job.kind === 'cron') for (const k of this.jobs.values()) if (k.cronParent === job.id) this._settleWait(k, 'its schedule was removed'); // lane vault-job-road: a removed cron's waiting run never starts
+    if (job.kind === 'cron') for (const k of this.jobs.values()) if (k.cronParent === job.id) {
+      this._settleWait(k, 'its schedule was removed'); // lane vault-job-road: a removed cron's waiting run never starts
+      const kr = k.runs && k.runs[k.runs.length - 1];   // 主开发 r10007 (m1): …nor a child's start that waits for the disk (a turn nobody keeps)
+      if (kr && kr.diskWait && !kr._spawned && !kr.endedAt) this._waitedNotStarted(k, kr, 'its schedule was removed while it waited for the disk');
+    }
     this.jobs.delete(job.id); this._dirty = true; this._save();
     try { this.d.onRunEnded?.(job, null); } catch { }   // round wxzvih2as's MUST (1): A PERSON's REMOVAL BEATS THE COPIES: the person's removal releases the job's browser handle BY ID (a kept copy never keeps it)
     // B-0248 step 3: a stale archived copy of this live record (a crash between an archive's landing and jobs.json's) goes with it
@@ -6580,7 +6595,7 @@ class JobManager {
   /** B-8bd5: the job that FILED a panel may WITHDRAW it once its cause is gone (a monitor's alarm that cleared) — the panel closed,
    *  its For-you item resolved, a waiting `answers --wait` woken, said in its events; no panel open: answered, nothing changed */
   withdrawAsk(job, { self = false } = {}) {   // `self`: the job withdrew its own question (its jbt_) — it knows; nothing echoes on its stdin
-    if (this.readOnly) return { error: 'registry is read-only in this process' };
+    if (this.readOnly) return { error: this._roWords() };
     const p = job.interaction && job.interaction.pending;
     if (!p) return { ok: true, already: 'no panel of this job is open' };
     if (p._answering) return { ok: true, already: p._answering.withdrawn ? 'its withdraw is being saved — the panel closes when it lands' : 'its answer is being saved — the panel closes when it lands' };   // r9287 (g): the person's answer came first (r9404: or a withdraw — said by what is landing)
@@ -6715,7 +6730,7 @@ class JobManager {
       parkedFor: (job.supervise && job.supervise.parkedAt && job.supervise.parkedFor) || null,
       // r1263: what the card says of a hub-main job — a service not restarted by itself, and (4c) a hub that runs under this job's bound
       hubMainDown: !!job.hubMainDown, runsHub: !!(run && !run.endedAt && this._hubMainOf(run, null)),
-      run: run ? { startedAt: run.startedAt, endedAt: run.endedAt || null, exit: run.exit ?? null, cause: run.cause || null, trigger: run.trigger, lastLine: run.lastLine || '', ...(run.tornRecord && !run.endedAt ? { tornRecord: { at: run.tornRecord.at || null, aside: String(run.tornRecord.aside || '') } } : {}), ...(run.left ? { left: { n: run.left.n, kept: !!run.left.kept, force: !!run.left.force, cleared: run.left.cleared || 0, gone: run.left.gone || 0, escaped: run.left.escaped || 0, outside: run.left.outside || 0, short: run.left.short || 0 } } : {}), ...(run.reach ? { reach: { unseen: run.reach.unseen || 0, walkCut: !!run.reach.walkCut, lookCut: !!run.reach.lookCut } } : {}), ...(M.runEndWords(run) ? { endWords: M.runEndWords(run) } : {}) } : null, // round 5: what it left running / the kill we made
+      run: run ? { startedAt: run.startedAt, ...(run.spawnedAt ? { spawnedAt: run.spawnedAt } : {}), ...(run.diskWait && !run.endedAt ? { diskWait: true } : {}), endedAt: run.endedAt || null, exit: run.exit ?? null, cause: run.cause || null, trigger: run.trigger, lastLine: run.lastLine || '', ...(run.tornRecord && !run.endedAt ? { tornRecord: { at: run.tornRecord.at || null, aside: String(run.tornRecord.aside || '') } } : {}), ...(run.left ? { left: { n: run.left.n, kept: !!run.left.kept, force: !!run.left.force, cleared: run.left.cleared || 0, gone: run.left.gone || 0, escaped: run.left.escaped || 0, outside: run.left.outside || 0, short: run.left.short || 0 } } : {}), ...(run.reach ? { reach: { unseen: run.reach.unseen || 0, walkCut: !!run.reach.walkCut, lookCut: !!run.reach.lookCut } } : {}), ...(M.runEndWords(run) ? { endWords: M.runEndWords(run) } : {}) } : null, // round 5: what it left running / the kill we made
       runsCount: (job.runs || []).length,
       // triage (§13): the server computes the acknowledgement over the FULL
       // record (the journal above is truncated to 8) — clients read, never derive

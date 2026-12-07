@@ -139,7 +139,8 @@ export function focusJobsPanel(app, jobId) {
 function stateLine(j) {
   const run = j.run || {};
   const bits = [valueWord('job-state', j.state, t)];
-  if (run.startedAt && !run.endedAt) bits.push(durationMark(Date.now() - run.startedAt));
+  if (run.diskWait && !run.endedAt) bits.push(t('waiting for the disk'));   // 主开发 r10007: no running time before the spawn
+  else if (run.startedAt && !run.endedAt) bits.push(durationMark(Date.now() - (run.spawnedAt || run.startedAt)));
   else if (run.endedAt) bits.push(markAgo(run.endedAt));
   if (run.exit !== null && run.exit !== undefined) bits.push(t('exit code {n}', { n: run.exit }));
   if (j.nextFireAt) bits.push(t('next') + ' ~' + durationMark(j.nextFireAt - Date.now()));
@@ -174,6 +175,7 @@ async function jobAction(app, j, act, refresh) {
     refresh?.();
     return;
   }
+  if (!r?.error && r?.code === 'waiting-disk') showToast(t('Not started yet: waiting for the disk — it starts once, when the storage answers.'));   // 主开发 r10007: the wait told, never a silent «starting»
   if (r?.error) showToast(r.error, { type: 'error' });
   refresh?.();
 }
@@ -584,7 +586,7 @@ async function expandDetail(app, el, j, refresh) {
   for (const run of (job.runs || []).slice(-6).reverse()) {
     const rr = document.createElement('div'); rr.className = 'jobs-run';
     const left = [runLeftWords(run, t, (ms) => stampAt(ms)), runReachWords(run, t)].filter(Boolean).join(' · '); // round 5: what it left running; B-1217: what its stop could not look at
-    rr.textContent = `${stampAt(run.startedAt)} · ${run.endedAt ? durationMark(run.endedAt - run.startedAt) : t('running')} · ${run.exit != null ? t('exit code {n}', { n: run.exit }) : '—'}${run.cause ? ' ' + valueWord('job-cause', run.cause, t) : ''} (${valueWord('job-trigger', run.trigger, t)})${left ? ' · ' + left : ''}`;
+    rr.textContent = `${stampAt(run.startedAt)} · ${run.endedAt ? durationMark(run.endedAt - (run.spawnedAt || run.startedAt)) : run.diskWait ? t('waiting for the disk') : t('running')} · ${run.exit != null ? t('exit code {n}', { n: run.exit }) : '—'}${run.cause ? ' ' + valueWord('job-cause', run.cause, t) : ''} (${valueWord('job-trigger', run.trigger, t)})${left ? ' · ' + left : ''}`;
     d.appendChild(rr);
   }
   if (job.logTail) { const lt = document.createElement('pre'); lt.className = 'jobs-log'; lt.textContent = job.logTail; d.appendChild(lt); }
@@ -627,6 +629,7 @@ function openCreateDialog(app, onDone) {
     if (r?.error && r.code === 'memory-budget' && r.budget) r.error = budgetRefusalPersonWords(r.budget, t, { create: true });   // B-b14a: nothing was created
     if (r?.error && r.code === 'storage_down' && r.storage) return showToast(storageRefusalText(r.storage, t), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(r.storage.name) } });   // 主开发 r8170 (4), its read: nothing was created
     if (r?.error) return showToast(r.error, { type: 'error' });
+    if (r?.code === 'waiting-disk') showToast(t('Not started yet: waiting for the disk — it starts once, when the storage answers.'));   // 主开发 r10007 (MUST TWO): created, NOT started
     close(); onDone?.();
   };
 }

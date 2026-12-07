@@ -179,7 +179,8 @@ const briefHead = (p, n = 60) => {
 };
 function printJob(j, tailLines) {
   const run = j.run || {};
-  const dur_ = run.startedAt ? (run.endedAt ? ` ran ${hum(run.endedAt - run.startedAt)}` : ` up ${hum(Date.now() - run.startedAt)}`) : '';
+  const t0 = run.spawnedAt || run.startedAt;   // 主开发 r10007: a run's time from its SPAWN; a wait for the disk is no running time
+  const dur_ = run.diskWait && !run.endedAt ? ' waiting for the disk' : t0 ? (run.endedAt ? ` ran ${hum(run.endedAt - t0)}` : ` up ${hum(Date.now() - t0)}`) : '';
   console.log(`${j.id} ${j.name} [${j.kind}] state=${j.state}${run.exit !== null && run.exit !== undefined ? ' exit=' + run.exit : ''}${run.cause ? ' cause=' + run.cause : ''}${dur_}${j.nextFireAt ? ' next=' + hum(j.nextFireAt - Date.now()) : ''}${j.mine === false ? NOT_MINE : ''}${j.progress ? '\nprogress: ' + j.progress : ''}`);
   if (j.context && j.context.payload) console.log('context: ' + j.context.payload);
   if (vaultLine(j)) console.log(vaultLine(j));
@@ -335,6 +336,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
       const renamed = r.renamed ? ' — name was taken, auto-suffixed' : '';
       if (j.state === 'waiting') console.log(`waiting: ${j.id} (${j.kind} ${j.name}) was created and is NOT started${renamed} — ${j.waitWords || 'poll it for what it waits on'}`);
       else if (r.vaultWait && r.vaultWait.words) console.log(`scheduled: ${j.id} (${j.kind} ${j.name})${renamed} — but each fire's run WAITS and is NOT started: ${r.vaultWait.words}`);
+      else if (r.code === 'waiting-disk') console.log(`created ${j.id} (${j.kind} ${j.name})${renamed} — not started yet: ${r.words}`);   // 主开发 r10007 (MUST TWO): never «started» over no child
       else console.log(`started ${j.id} (${j.kind} ${j.name})${renamed}`);
       if (r.where) console.log(`where: ${r.where}`);   // B-70f9: a job runs on the hub's machine — said with the path
       // lane job-notify-user r8: the name as STORED, said at once when part of it was hidden (a secret goes in the vault, never a name)
@@ -443,7 +445,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
     }
     case 'restart': {   // B-cac2: stop, wait, start — ONE answer (the hub starts it again when the stop ends)
       const r = await call('POST', `/api/agent/jobs/${encodeURIComponent(pos[1] || JOBID)}/restart`, {});
-      console.log(r.pending ? `restarting: ${r.words || 'it starts again when the stop ends'}` : r.state === 'waiting' ? `waiting: NOT started — ${r.after || 'poll it for what it waits on'}` : 'restarted');
+      console.log(r.code === 'waiting-disk' ? `not started yet: ${r.words}` : r.pending ? `restarting: ${r.words || 'it starts again when the stop ends'}` : r.state === 'waiting' ? `waiting: NOT started — ${r.after || 'poll it for what it waits on'}` : 'restarted');
       break;
     }
     case 'rm': {
