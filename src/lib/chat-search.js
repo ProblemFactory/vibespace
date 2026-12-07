@@ -546,6 +546,13 @@ class ChatSearch {
     // r9687 (a): A LANDING IS JUDGED BY ITS PRESS, never by its search alone — each landing takes its own token; a jump that comes back
     // after a newer press has landed writes nothing (no «could not be shown» beside a hit that IS shown, no reveal of the older hit)
     const press = (this._landPress = (this._landPress || 0) + 1);
+    // r9914 (ii): A STALE PRESS MOVES NOTHING — THE NEWER LANDING IS MADE AGAIN (the lane's choice). A jump still out when a newer press
+    // lands can move the view as it comes back (a teleport replaces the view with its slab; _jumpToIndex moves the window), and the jump
+    // is never told its press: jumpToFileMatch(match) and _seekTeleport(line) keep their signatures, the first lines three suites anchor.
+    // So the presses whose jump is out are kept here, and a landing that comes back stale makes the NEWEST landing again when that press
+    // is no longer out — the view a stale jump swapped is put back by the newer landing; a newest press still out lands after, by itself
+    const out = this._landsOut || (this._landsOut = new Set());
+    const again = () => (press !== this._landPress && !out.has(this._landPress) ? this._jumpToSearchResult(this._searchResultIdx) : null);
 
     // E5 (主开发 r9267 (9)): THE LANDING. A hit names its card's id: the card already DRAWN whose id equals it (its record part — never
     // a time neighbour) is revealed at once. Else a hit the hub's own list holds (`index`: the window's own index space) pages that index
@@ -562,7 +569,10 @@ class ChatSearch {
       // MUST 2 (主开发 r9484): A HIT THAT CANNOT BE SHOWN IS SAID — one sentence in the bar, its cause when known (landMissWords) — and
       // NOTHING is revealed in its place: never a neighbour shown as the hit (a hit with no line to go to; a jump that drew no card)
       if (!this._jumpToFileMatch || !Number.isFinite(hit.line)) { this._sayLandMiss('place'); return; }
-      const el = await this._jumpToFileMatch(hit);
+      out.add(press);   // r9914 (ii): this press's jump is out until it comes back
+      let el;
+      try { el = await this._jumpToFileMatch(hit); } finally { out.delete(press); }
+      await again();   // r9914 (ii): back stale, the newest press no longer out — the newest landing made again
       if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out — its words stand
       if (!el) { if (results === this._serverSearchResults) this._sayLandMiss((typeof this._jumpMissOf === 'function' && this._jumpMissOf()) || 'none'); return; }   // its search still the bar's
       // Expand the anchor and its neighbours so a match in an adjacent
@@ -586,7 +596,10 @@ class ChatSearch {
 
     // Jump window if target is outside (E5: or the view shows a jump read's page, not the window: no window card is drawn)
     if (msgIndex < windowStart || msgIndex >= windowEnd || !this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)').length) {
-      await this._jumpToIndex(msgIndex);
+      out.add(press);   // r9914 (ii): this press's jump is out until it comes back
+      try { await this._jumpToIndex(msgIndex); } finally { out.delete(press); }
+      await again();   // r9914 (ii): back stale, the newest press no longer out — the newest landing made again
+      if (press !== this._landPress) return;   // r9914 (i): the index road judged by its press too — a window jump back after a newer press reveals nothing
     }
 
     // Expand collapsed content in target, then refresh highlight layer.
