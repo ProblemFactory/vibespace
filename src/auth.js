@@ -36,6 +36,7 @@ const { LOGIN_WORDS, loginWords } = require('./login-words.js'); // lane ui-lang
 const { landingLang } = require('./landing-lang.js'); // the browser's asked language (the landing pages' one rule)
 const appCsp = require('./app-csp.js'); // PURE: the sign-in page's report-only policy (lane app-page-csp)
 const { crossSiteVerdict, ownOriginOf } = require('./write-origin.js');
+const loginSockets = require('./login-sockets.js');   // B-2c22 U1 (主开发 r9862 L1): every page road's live socket, kept by the login it rode in on
 const { doorClassOf } = require('./door.js');   // THE DOOR CLASS: one pure function, the middleware judges every request through it
 /** the classes the gate lets through WITHOUT a cookie — named, so the gate FAILS CLOSED: a class nobody named here (a sixth one
  *  added to the door class later, a typo) is refused by name, never let in by default (B3a's round wtyy237tl) */
@@ -91,6 +92,7 @@ class Auth {
     this._startNewUsed = false; this._netStartNewOwed = false;   // r2869 (2) + r2926 (1): the person's start-new act at this start
     this._state = null; // { passwordHash, salt, tokens: { token: {createdAt, ua} } }
     this._attempts = new Map(); // ip -> { fails, lockUntil }
+    this.sockets = loginSockets.create();   // B-2c22 U1 (L1): the raw upgrade sockets of the page roads, by login digest — every revoke below ends its own
     this._clerk = clerk; // optional ClerkAuth (src/clerk-auth.js)
     this._load();
     this._afterLoad();
@@ -587,19 +589,25 @@ class Auth {
     const off = this._declared().turnOff; if (off) throw Object.assign(new Error(off.why), { code: off.code });   // the declaration's cell
     this._state = { userSet: true, tokens: {} };
     this._save();
+    // B-2c22 U1 (L2 / L4): under single sign-on the sign-in stays ON and every login was just wiped — their sockets end; sign-in turned
+    // OFF ends nothing (everyone is admitted now: a close would only drop every page for nothing) — they are no login's any more
+    if (this.enabled) this.sockets.revokeAll(); else this.sockets.forgetAll();
     this._syncWitness();   // B-dc3f (1): the sign-in turned off — the witness removed
     this._netWitness();   // H1: the network home's copy, off the loop
   }
 
   /** Revoke every login token except (optionally) one — in-app password change kicks all other devices; a vault LOCK
    *  revokes them all (lane vault-e2e-password-fix-r2 — the hub's wiring). → how many logins ended. */
-  revokeAllTokens(exceptToken = null) {
+  revokeAllTokens(exceptToken = null, { keepSocketsOf = null } = {}) {
     if (!this._state || this.shut) return 0;   // held under single sign-on: its in-memory logins are revoked (a vault lock still signs everyone out)
     const d = exceptToken ? tokenDigest(exceptToken) : null;
     const keep = d && this._state.tokens ? this._state.tokens[d] : null;
     const n = Object.keys(this._state.tokens || {}).length - (keep ? 1 : 0);
     this._state.tokens = keep ? { [d]: keep } : {};
     this._save();
+    // B-2c22 U1 (L2): every login that ended takes its live sockets with it, on every road — but the excepted login's, or the one
+    // `keepSocketsOf` names (a changed word: the changer's own page, re-keyed to its fresh login by the caller in this same turn, L3)
+    this.sockets.revokeAll(d || (keepSocketsOf ? tokenDigest(keepSocketsOf) : null));
     return n;
   }
 
@@ -615,6 +623,7 @@ class Auth {
     if (!rec?.passwordHash || !rec?.salt) throw new Error('invalid password record');
     this._state = { passwordHash: String(rec.passwordHash), salt: String(rec.salt), userSet: true, tokens: {} };
     this._save();
+    this.sockets.revokeAll();   // B-2c22 U1 (L2): an imported sign-in ends every login — and every login's live sockets
     this._syncWitness();   // B-dc3f (1): an imported record is THIS folder's sign-in now (its own id — the export never carries one)
     this._netWitness();   // H1: the network home's copy, off the loop
   }
@@ -703,6 +712,7 @@ class Auth {
     if (this.shut) return;
     const d = token ? tokenDigest(token) : null;
     if (d && this._state?.tokens?.[d]) { delete this._state.tokens[d]; this._save(); }
+    if (d) this.sockets.revokeOne(d);   // B-2c22 U1 (L2): a sign-out ends that login's live sockets on every road (the other tabs of it too)
   }
 
   // ── Rate limiting ──
@@ -731,6 +741,17 @@ class Auth {
     if (++w.n > 5) { w.muted++; return; }
     const route = String(req.path || req.url || '').split('?')[0].split('/').slice(0, 4).join('/') || '/'; // first 3 segments — paths can carry user data
     console.warn(`[auth] refused a cross-site ${req.headers && req.headers.upgrade ? 'WebSocket' : String(req.method)} ${route} — ${v.why}, origin ${JSON.stringify(String(v.origin || '-').slice(0, 120))} (own ${v.own || '-'})`);
+  }
+
+  /** B-2c22 U1 (主开发 r9862 L1): a page road's RAW upgrade socket, kept under the login ITS OWN COOKIE names — called by the upgrade
+   *  dispatcher (server.js) and by path-mounts' private judge, in the same turn as the road's judge: no second read of the login (a
+   *  socket that judge refuses is destroyed by it, and its close drops it here). Never kept (L5): sign-in off, a head that carries a
+   *  bearer (an agent's, a job's, a link's), a head with no sign-in cookie. → kept or not */
+  holdSocket(req, socket) {
+    if (!this.enabled || this.shut || !req || !socket) return false;
+    if (/^Bearer\s/i.test(String((req.headers && req.headers.authorization) || ''))) return false;
+    const t = Auth.cookieToken(req);
+    return t ? this.sockets.add(socket, tokenDigest(t)) : false;
   }
 
   /** true when this request carries a valid token (or auth is disabled) — and, a write or a WebSocket handshake, came
@@ -876,8 +897,12 @@ class Auth {
       const pw = String(newPassword ?? '');
       if (pw.length < 4) return res.status(400).json({ error: 'Password must be at least 4 characters' });
       this.setPassword(pw, { userSet: true });
-      this.revokeAllTokens();
+      // B-2c22 U1 (L3): every other login ends with its sockets; THE CHANGER's OWN PAGE STAYS — its sockets (every tab of this browser: one
+      // cookie jar) are spared by the revoke and re-keyed to its fresh login in this same turn, so a later sign-out of that login ends them
+      const was = Auth.cookieToken(req);
+      this.revokeAllTokens(null, { keepSocketsOf: was });
       const token = this.issueToken(req.headers['user-agent']);
+      if (was) this.sockets.rebind(tokenDigest(was), tokenDigest(token));
       res.setHeader('Set-Cookie', loginCookie(token, Math.floor(TOKEN_IDLE_MS / 1000), req.headers)); // Secure behind an https ingress only — the hub's own https shares the host with http (above)
       res.json({ success: true, enabled: true });
     });
