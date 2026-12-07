@@ -2204,26 +2204,16 @@ class MountManager {
     if (w && w.attr && w.attr.state === 'hung' && ownHold && ownHold === this._blockedPaths?.get(mp) && (!this._state.mounts.some((x) => x.id === m.id) || this._mountGen?.get(m.id) !== w.gen0)) this.unblockPath(mp);
     if (!this._state.mounts.some((x) => x.id === m.id) || (w && 'gen0' in w && this._mountGen?.get(m.id) !== w.gen0)) return { ...v, verdict: 'moved', teardown: false, park: false, dropped: true };   // B-e783: removed, or moved while its witnesses were gathered — dropped whole (no strikes, no words, no teardown; its callers see no verdict to act on)
     this._liveness.set(m.id, { state: v.state, verdict: v.verdict, strikes: v.strikes.n, door: (w && w.door) || null, lastMs: Math.round((w.list && w.list.state !== 'skipped' ? w.list.ms : w.attr?.ms) || 0), at: Date.now(), seq: (this._livenessSeq = (this._livenessSeq || 0) + 1) });   // `seq`: B-5ce7's Reconnect reads only a verdict of THIS connect (a counter, never the clock: two verdicts in one millisecond are told apart)
-    // B-edbe (主开发 r7243 (a)): THE WEDGE's EVIDENCE, strike one — the listing hung once while the provider answered: the daemon is asked
-    // to log at DEBUG through its own control socket (rclone rc options/set, as rclone's rc documentation names it); the chain
-    // broken (an alive verdict), it is set back to NOTICE (the hub's level) — the level is the daemon's own and ends with it
-    // the cure (主开发 r7301 M2 / S3): the raised mark is the DAEMON's (`<id>:<generation>`, as the stats mark) and is KEPT ON THE RECORD
-    // (m.wedgeDebug — a restart adopts the daemon and never its level): the first alive verdict after it, in this hub's life or the
-    // next, asks NOTICE; while it is raised the daemon's own log is bounded (_wedgeDebugBound: EVIDENCE.debugLogBytes since the raise)
-    const dkey = `${m.id}:${this._mountGen?.get(m.id) ?? 0}`;
-    // r7383 (a): a daemon is raised AT MOST ONCE — after its bound set NOTICE back it is never raised again (`_wedgeBounded`, its key);
-    // (d): the log's size is read BEFORE the mark, and the record is looked at again after that wait (an Unmount or a removal inside it
-    // leaves no mark on a record that is gone or unwanted)
-    if (v.verdict === 'slow' && v.state && v.state.wedged === 1 && !(this._wedgeDebug = this._wedgeDebug || new Set()).has(dkey) && !this._wedgeBounded?.has(dkey)) {
-      const size0 = await this._mountLogSize(m.id);
-      if (this._state.mounts.includes(m) && m.desired !== 'unmounted' && `${m.id}:${this._mountGen?.get(m.id) ?? 0}` === dkey) { this._wedgeDebug.add(dkey); m.wedgeDebug = { at: this._nowMs(), size0 }; this._save(); await this._wedgeStrikeOne(m, v, w.stacks).catch(() => false); }
-    }
-    // r7383 (the must, M2's own law): the mark is cleared ONLY when the daemon REPLIED to NOTICE — a failed ask leaves it (the record's
-    // and the one in memory), and the next alive verdict asks again: one ask a sweep, never a tight loop
-    if (v.verdict === 'alive' && (this._wedgeDebug?.has(dkey) || m.wedgeDebug)) { if (await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false)) this._wedgeDebugDrop(m, dkey, { stats: false }); }
-    // 主开发 r9718 M4: the HUNG ROOT's road waits on no pool thread — the DEBUG mark's log bound (a stat of the log) waits for a sweep whose
-    // root check answers; readers that went into the mount before its block may hold every pool thread
-    else if (v.verdict !== 'alive' && m.wedgeDebug && !(w && w.attr && w.attr.state === 'hung')) await this._wedgeDebugBound(m, dkey);
+    // 主开发 r10014 (A): THE PRODUCT NEVER RAISES A DAEMON's LOG LEVEL BY ITSELF. The coordinator's capture (12-07 17:49Z) read an attr of
+    // the root waiting INSIDE the trace call for the directory's read lock — at DEBUG the trace formats the directory — while a listing held
+    // its write lock across the vendor's re-read: the DEBUG raise B-edbe made at strike one MADE the root check hang. Strike one keeps its
+    // goroutine profile (its stacks section: the evidence that told it) and asks nothing else of the daemon; once a chain (its count 0 → 1)
+    const dkey = `${m.id}:${this._mountGen?.get(m.id) ?? 0}`;   // the daemon: its record and its generation (its «stats asked» mark)
+    if (v.verdict === 'slow' && v.state && v.state.wedged === 1 && !(prev && prev.state && prev.state.wedged === 1) && this._state.mounts.includes(m) && m.desired !== 'unmounted') await this._wedgeStrikeOne(m, v, w.stacks).catch(() => false);
+    // r10014 (A), the update: a mark an OLDER release left on the record (its daemon raised to DEBUG, still standing across the update) is
+    // asked back to the hub's level ONCE, at this first sweep, and cleared whatever the reply — beside the road, never awaited (r9718 M4:
+    // the hung root's road waits on no pool thread): a daemon left raised for good by an update is the fault this removes
+    if (m.wedgeDebug) { delete m.wedgeDebug; this._save(); if (!v.teardown) Promise.resolve().then(() => this._levelBack(m)).catch(() => false); }   // after this verdict is said (its socket's stat is a pool call); a daemon this verdict ends (died, torn down) is asked nothing
     if (v.verdict === 'alive') {
       // B-edbe: a parked mount's TRY counts back at the sweep's first alive verdict (the root check AND a listing answered) — the
       // park ends (path unblocked, item resolved), its ladder kept for the probation; a probation of PARK_RETRY.probationMs of alive
@@ -2252,7 +2242,7 @@ class MountManager {
     if (w && w.door === 'answered' && w.stacks && w.stacks.ok && (v.teardown || !prev?.state || prev.door !== 'answered')) this._rootEvidence(m, v, w);
     const words = this._sayCoded(m.id, LIVENESS.wordsFor(v.words.key, 'en', v.words.vars), MW.LIVE + v.words.key, v.words.vars);   // B-af94: the page words the verdict from the same table
     if (this._errors.get(m.id) !== words) { this._errors.set(m.id, words); if (!v.teardown) this._notify(); }
-    if (v.teardown && v.verdict === 'died') this._wedgeDebugDrop(m, dkey);   // r7383 (b): a died daemon's marks leave with it (it meets no teardown below)
+    if (v.teardown && v.verdict === 'died') this._statsAsked?.delete(dkey);   // r7383 (b): a died daemon's mark leaves with it (it meets no teardown below)
     if (v.teardown && v.verdict !== 'died') {
       // desired stays 'mounted' → the sweep's dead-mount branch reconnects with backoff; only a user Unmount ends supervision —
       // B-5ce7: unless the verdict PARKS (a wedge: the reconnect re-wedges — the flap loop): kept disconnected, said, a For-you
@@ -2260,7 +2250,7 @@ class MountManager {
       // B-edbe (主开发 r7243 (b)): THE WEDGE's EVIDENCE, strike two — BEFORE the teardown, the daemon's own account of itself through its
       // control socket, into ONE file beside its log (its path in the park's item); bounded children, never on the loop
       const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v, w.stacks).catch(() => null) : null;
-      this._wedgeDebugDrop(m, dkey);   // the daemon it ends: its raised mark, kept or in memory, and its stats mark (r7301 S3 / S6)
+      this._statsAsked?.delete(dkey);   // the daemon it ends: its stats mark (r7301 S3 / S6)
       await this.unmount(m.id, { internal: true });
       await this._killMountDaemon(mp);
       this._forgetHeldProbes(mp);   // r1 #11: a stuck `ls` of the OLD daemon must not read «hung (still)» on the next mount
@@ -2765,27 +2755,16 @@ class MountManager {
   // the stats are asked `statsPerDaemon` (1) time a daemon, at strike two of a wedge, right before its teardown ends it — never at
   // strike one, never on a timer, never by a row's status. The other caller at the release (_mountInner: a STALE daemon's vfs/queue)
   // asks once, right before that daemon is killed. test-mount-park-tries pins every caller of the socket.
-  static EVIDENCE = Object.freeze({ keep: 3, rootKeep: 2, answerBytes: 32 * 1024, stacksBytes: 128 * 1024, askMs: 3000, statsPerDaemon: 1, capBytes: 1536 * 1024, debugLogBytes: 8 * 1024 * 1024 });
+  static EVIDENCE = Object.freeze({ keep: 3, rootKeep: 2, answerBytes: 32 * 1024, stacksBytes: 128 * 1024, askMs: 3000, statsPerDaemon: 1, capBytes: 1536 * 1024 });
   _evidenceFile(id) { return path.join(this._logDir, `${id}.evidence`); }
-  /** The cure (r7301 M2): the daemon's own log's size (data/mount-logs/<id>.log — the data folder, never the mount point), async. */
-  async _mountLogSize(id) { try { return (await fs.promises.stat(path.join(this._logDir, `${id}.log`))).size; } catch { return 0; } }
-  /** The cure (r7301 M2): while a daemon logs at DEBUG its log is BOUNDED — past EVIDENCE.debugLogBytes since the raise, NOTICE is
-   *  asked and said once (the journal and the evidence file). → whether it was set back */
-  async _wedgeDebugBound(m, key) {
-    const mark = m.wedgeDebug, E = MountManager.EVIDENCE;
-    if (!mark || (await this._mountLogSize(m.id)) - (Number(mark.size0) || 0) <= E.debugLogBytes) return false;
-    // r7383: the mark leaves ONLY on the daemon's reply (else the bound's next look asks again); the daemon is never raised again (a
-    // flapping daemon would cycle raise, 8 MiB, NOTICE); its «stats asked» mark stays while it lives
-    if (!(await this._wedgeLogLevel(m, 'NOTICE', `its log at DEBUG grew past ${Math.round(E.debugLogBytes / 1048576)} MiB`).catch(() => false))) return false;
-    this._wedgeDebugDrop(m, key, { stats: false });
-    (this._wedgeBounded = this._wedgeBounded || new Set()).add(key);
-    console.warn(`[mounts] ${m.id}: its log at DEBUG grew past ${Math.round(E.debugLogBytes / 1048576)} MiB — set back to NOTICE`);
-    return true;
-  }
-  /** The cure (r7301 S3 / S6): a daemon's marks dropped — its raised mark (in memory and on the record) and its stats mark. */
-  _wedgeDebugDrop(m, key, { stats = true } = {}) {   // `stats`: the daemon ENDS (its stats mark and its «bounded» mark leave too)
-    this._wedgeDebug?.delete(key); if (stats) { this._statsAsked?.delete(key); this._wedgeBounded?.delete(key); }
-    if (m && m.wedgeDebug) { delete m.wedgeDebug; this._save(); }
+  /** 主开发 r10014 (A), the update's ONE ask: a daemon an older release left at DEBUG (its mark read back from the record) is asked back to
+   *  the hub's level (src/mount-argv.js LOG_LEVEL) — rc options/set through its own socket, a child bounded at askMs, said in the journal;
+   *  never asked again whatever the reply. → its promise (true on the daemon's answer) */
+  _levelBack(m) {
+    const level = require('./mount-argv.js').LOG_LEVEL;
+    return this._rcAsk(m, 'options/set', ['--json', JSON.stringify({ main: { LogLevel: level } })])
+      .then((r) => { console.warn(`[mounts] ${m.id}: an older release left its daemon at DEBUG — asked back to ${level} once: ${r.ok ? `answered in ${r.ms} ms` : `not answered (${r.error})`}`); return r.ok; })
+      .catch(() => false);
   }
   /** B-edbe: ONE rc question to the mount's own daemon over its own control socket — a child bounded at `timeoutMs`, never on the
    *  loop. → {ok, out, ms} | {ok: false, error, ms}: a socket that does not answer is said by its words, never «nothing». */
@@ -2814,19 +2793,13 @@ class MountManager {
     return rate;
   }
   /** B-edbe (主开发 r7268, measured by the coordinator on real data: the control socket ANSWERED through the owner's hang):
-   *  STRIKE ONE takes the runtime's stacks FIRST — the one moment sure to precede the teardown, and they cost the daemon nothing —
-   *  then asks DEBUG logging (r7243 (a)). A socket that does not answer is said (evidence too), but it is not the expected case.
+   *  STRIKE ONE takes the runtime's stacks — the one moment sure to precede the teardown, and they cost the daemon nothing — and asks
+   *  NOTHING more (主开发 r10014 (A): its DEBUG ask made the root check hang). A socket that does not answer is said (evidence too).
    *  `read`: the stacks this sweep already read when its listing hung (B-edbe «limited»: one read a sweep). */
   async _wedgeStrikeOne(m, v, read) {
     const E = MountManager.EVIDENCE, why = `strike 1/${v.strikes.N}: the listing hung while the provider answered`, stacks = read || await this._rcStacks(m);
     await this._evidenceWrite(m, `=== ${new Date().toISOString()} ${why} — its goroutine stacks through its control socket (/debug/pprof/goroutine?debug=1: ${stacks.ok ? 'answered' : 'no answer'} in ${stacks.ms} ms${stacks.cut ? `; cut at ${E.stacksBytes} bytes` : ''})\n${stacks.ok ? stacks.out.replace(/\n?$/, '') : `NOT answered (${stacks.error})`}\n`);
-    return this._wedgeLogLevel(m, 'DEBUG', why);
-  }
-  /** B-edbe (r7243 (a)): the daemon's log level through its socket (rc options/set {"main": {"LogLevel": …}}), said in the file. */
-  async _wedgeLogLevel(m, level, why) {
-    const r = await this._rcAsk(m, 'options/set', ['--json', JSON.stringify({ main: { LogLevel: level } })]);
-    await this._evidenceWrite(m, `=== ${new Date().toISOString()} ${why} — the daemon asked to log at ${level} through its control socket: ${r.ok ? `answered in ${r.ms} ms` : `NOT answered (${r.error})`}\n`);
-    return r.ok;
+    return true;   // r10014 (A): no level asked
   }
   /** B-edbe (主开发 r7251 (2)): THE RUNTIME's OWN STACKS — the profile path the control socket serves (rclone's rc documentation at
    *  v1.69.3: «If you use the `--rc` flag this will also enable the use of the go profiling tools on the same port.»; «See all active
@@ -3254,7 +3227,7 @@ class MountManager {
   unmountNotOnDisk(id) { return !!(this._unmountNotOnDisk && this._unmountNotOnDisk.has(id)); }
 
   _unmountRoad(id, opts = {}) {
-    { const um = this._state.mounts.find((x) => x.id === id); if (um) this._wedgeDebugDrop(um, `${id}:${this._mountGen?.get(id) ?? 0}`); }   // the cure (r7301 S3): the daemon ends, its marks with it
+    { const um = this._state.mounts.find((x) => x.id === id); this._statsAsked?.delete(`${id}:${this._mountGen?.get(id) ?? 0}`); if (um && um.wedgeDebug) { delete um.wedgeDebug; this._save(); } }   // the cure (r7301 S3): the daemon ends, its marks with it (r10014: an older release's too)
     const m = this._get(id);
     if (!(opts && opts.internal)) { this._bumpGen(id); this._cantTell?.delete(this.pathOf(m)); }   // B-e783: the person's Unmount — a sweep that walked meanwhile drops its verdict; a «can't tell» wait ends
     const mp = this.pathOf(m);

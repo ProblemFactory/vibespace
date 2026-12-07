@@ -16,7 +16,7 @@
 //   ONE send carries the parked mark; (s3) the REAL page says the door's own sentence where the person started, with the row's door
 //   «limited» (主开发 r7275 / r7276): (L0) the two frames by name; (L1) a throttle is no strike, no teardown, no park, said once;
 //   (L2) one frame alone is today's; (L3) the 30-min bound; (L4) no backend check, no new listing while limited; (L5) the episode's
-//   end (DEBUG back to NOTICE); (L6) an unknown profile is today's
+//   end (no level asked: r10014 (A)); (L6) an unknown profile is today's
 //   «paced» (主开发 r9278): (P0) the calls waiting by the frames' names, their order and each stack's count; (P1) a call waiting in the
 //   daemon's OWN rate limit while the provider answers is no strike, said on the row with the rate read through the socket; (P2) no
 //   reply to the fresh ask is today's; (P3) no call waiting is today's; (P4) limited's 30-min bound, on its clock; (P5) the rate unread
@@ -265,7 +265,7 @@ console.log('(s1)–(s3) the start road: a conversation is never started in the 
   ok(tr && !/reconnecting by itself/.test(tr.m) && /not mounted right now/.test(tr.m), `RED (the page without the parked words, in a copy): «${tr && tr.m}»`);
 }
 
-console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, BEFORE the teardown, the daemon\'s own account in ONE 0600 file');
+console.log('the wedge\'s evidence (r7243; r10014 (A): strike one keeps its stacks and asks no level): strike two, BEFORE the teardown, the daemon\'s own account in ONE 0600 file');
 {
   const http = require('node:http');
   // the daemon's control socket as the runtime serves it: /debug/pprof/goroutine?debug=1 (its stacks); `rc.answer === 'silent'` never answers
@@ -289,18 +289,23 @@ console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, B
   const ACC = ['core/stats', 'vfs/queue', 'core/memstats'];
   const L = await scene(MM, 'ev');
   const td = L.order.indexOf('teardown');
-  const sx = L.order.indexOf('stacks', 2);   // strike two's stacks (strike one's are the first thing asked)
-  ok(L.order[0] === 'stacks' && L.order[1] === 'options/set {"main":{"LogLevel":"DEBUG"}}' && sx > 1 && ACC.every((c) => L.order.indexOf(c) > sx && L.order.indexOf(c) < td) && td > 0,
-    `(ev1) the order: ${L.order.join(' → ')} — strike one: the STACKS first (主开发 r7268), then DEBUG; strike two: the stacks first, then the stats, all BEFORE the teardown`);
-  ok(L.kids.length === 4 && L.kids.every((k) => k.timeoutMs === 3000 && k.args[1] === '--unix-socket'), `(ev2) each question a child with its deadline, through the daemon's own socket (${L.kids.map((k) => `${k.args[3]} ${k.timeoutMs} ms`).join(' · ')})`);
+  const sx = L.order.indexOf('stacks', 1);   // strike two's stacks (strike one's are the first thing asked, and its only ask)
+  ok(L.order[0] === 'stacks' && !L.order.some((x) => x.startsWith('options/set')) && sx === 1 && ACC.every((c) => L.order.indexOf(c) > sx && L.order.indexOf(c) < td) && td > 0,
+    `(ev1) the order: ${L.order.join(' → ')} — strike one: its STACKS (主开发 r7268) and no level ask (r10014 (A)); strike two: the stacks first, then the stats, all BEFORE the teardown`);
+  // r10014 (A): THE PRODUCT NEVER RAISES A DAEMON's LOG LEVEL — at a strike one no level ask leaves the hub (the stand-in starter counts
+  // every rc question). RED (today's strike one, a copy: its DEBUG ask): the raise that made the root check hang
+  const RAISED = copyMM(anchored(EVSRC, '    return true;   // r10014 (A): no level asked', "    return this._rcAsk(m, 'options/set', ['--json', JSON.stringify({ main: { LogLevel: 'DEBUG' } })]).then((r) => r.ok);", 'strike one asks no level'), 'ev-raised');
+  const LR = await scene(RAISED, 'ev-raised');
+  ok(LR.order.includes('options/set {"main":{"LogLevel":"DEBUG"}}'), `(ev1) RED (today's strike one, a copy: its DEBUG ask): ${LR.order.join(' → ')}`);
+  ok(L.kids.length === 3 && L.kids.every((k) => k.timeoutMs === 3000 && k.args[1] === '--unix-socket'), `(ev2) each question a child with its deadline, through the daemon's own socket (${L.kids.map((k) => `${k.args[3]} ${k.timeoutMs} ms`).join(' · ')})`);
   ok(L.mode === 0o600 && L.file.endsWith(path.join('mount-logs', 'od.evidence')) && ACC.every((c) => L.text.includes(`--- ${c} (answered in `)) && L.text.indexOf('--- its goroutine stacks (/debug/pprof/goroutine?debug=1: answered') >= 0 && L.text.indexOf('--- its goroutine stacks') < L.text.indexOf('--- core/stats') && /runtime\.gopark/.test(L.text) && L.info && L.info.evidence === L.file,
     `(ev3) ONE file beside the mount's log (${path.basename(L.file)}, mode ${L.mode.toString(8)}): the stacks FIRST, then each stats answer; the park's item names its path`);
   const S2 = await scene(MM, 'ev-silent', { answer: 'silent' });
   ok(ACC.every((c) => S2.text.includes(`--- ${c} (no answer in `)) && /--- its goroutine stacks \(\/debug\/pprof\/goroutine\?debug=1: no answer in \d+ ms\)\nNOT answered \(no answer in 3000 ms\)/.test(S2.text) && S2.order.indexOf('teardown') > 0,
     '(ev4) a socket that does not answer is itself evidence: «NOT answered (no answer in 3000 ms)» under each question, and the teardown goes on');
   const H = await scene(MM, 'ev-heal', { heal: true });
-  ok(JSON.stringify(H.order) === JSON.stringify(['stacks', 'options/set {"main":{"LogLevel":"DEBUG"}}', 'options/set {"main":{"LogLevel":"NOTICE"}}']) && !H.info && /strike 1\/2: the listing hung while the provider answered — its goroutine stacks/.test(H.text),
-    `(ev5) the chain broken at strike one (the listing answered): its stacks, DEBUG, then NOTICE again — no stats asked (${H.order.join(' → ')})`);
+  ok(JSON.stringify(H.order) === JSON.stringify(['stacks']) && !H.info && /strike 1\/2: the listing hung while the provider answered — its goroutine stacks/.test(H.text),
+    `(ev5) the chain broken at strike one (the listing answered): its stacks only — no level asked, no stats (${H.order.join(' → ')})`);
   // (ev6) BOUNDED: five wedges' accounts, a 100 KiB answer among them ⇒ the last three kept, the big answer cut
   const B = await quiet(async () => {
     const R = rig(MM, 'ev-bound'), sock = path.join(R.D, 'od.sock'), srv = stackServer(); await new Promise((r) => srv.listen(sock, r));
@@ -327,16 +332,16 @@ console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, B
     const count = (re) => (src.match(re) || []).length;
     const stale = /rcQueue = \(await this\._rcStats\(m\)\)\.queue[^\n]*\n[^\n]*\n\s*await this\._killMountDaemon\(mp\);/.test(src);
     const before = /const evidence = v\.verdict === 'wedged' \? await this\._wedgeEvidence\(m, v, w\.stacks\)[^\n]*\n[^\n]*\n\s*await this\.unmount\(m\.id, \{ internal: true \}\);/.test(src);
-    return { socketArgs: count(/'--unix-socket'/g), socketPath: count(/socketPath: /g), rcStats: count(/this\._rcStats\(/g), evidence: count(/this\._wedgeEvidence\(/g), strikeOne: count(/this\._wedgeStrikeOne\(/g), rcAsk: count(/this\._rcAsk\(/g), stacks: count(/this\._rcStacks\(/g), level: count(/this\._wedgeLogLevel\(/g), witness: count(/LIVENESS\.pacerWitness\(/g), rule: count(/LIVENESS\.limitedNow\(/g), rate: count(/this\._pacedRate\(/g), pacedWitness: count(/LIVENESS\.pacedWitness\(/g), pacedRule: count(/LIVENESS\.pacedNow\(/g), stale, before };
+    return { socketArgs: count(/'--unix-socket'/g), socketPath: count(/socketPath: /g), rcStats: count(/this\._rcStats\(/g), evidence: count(/this\._wedgeEvidence\(/g), strikeOne: count(/this\._wedgeStrikeOne\(/g), rcAsk: count(/this\._rcAsk\(/g), stacks: count(/this\._rcStacks\(/g), levelBack: count(/this\._levelBack\(/g), witness: count(/LIVENESS\.pacerWitness\(/g), rule: count(/LIVENESS\.limitedNow\(/g), rate: count(/this\._pacedRate\(/g), pacedWitness: count(/LIVENESS\.pacedWitness\(/g), pacedRule: count(/LIVENESS\.pacedNow\(/g), stale, before };
   };
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.m?js$/.test(e.name) ? [path.join(d, e.name)] : []));
   const others = walk(path.join(REPO, 'src')).filter((f) => !f.endsWith(path.join('src', 'mounts.js')) && /\['rc', '--unix-socket'|rcloneBin\(\), \['rc'/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
-  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 3, stacks: 3, level: 3, witness: 1, rule: 1, rate: 1, pacedWitness: 1, pacedRule: 1, stale: true, before: true };
+  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 3, stacks: 3, levelBack: 1, witness: 1, rule: 1, rate: 1, pacedWitness: 1, pacedRule: 1, stale: true, before: true };
   const planted = census(anchored(EVSRC, "  _evidenceFile(id) {", "  _rowStatus(m) { return this._rcStats(m); }\n  _evidenceFile(id) {", 'a status that asks the stats'));
   ok(JSON.stringify(C) === JSON.stringify(want) && others.length === 0 && planted.rcStats === 2,
     `(ev8) the callers of the control socket: ${JSON.stringify(C)}; no other src file asks rclone's rc (${others.join(', ') || 'none'}); RED (a status that asks the stats, planted): rcStats ${planted.rcStats}`);
-  const LATE = anchored(EVSRC, "      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v, w.stacks).catch(() => null) : null;\n      this._wedgeDebugDrop(m, dkey);",
-    "      await this.unmount(m.id, { internal: true });\n      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v, w.stacks).catch(() => null) : null;\n      this._wedgeDebugDrop(m, dkey); // late", 'the account before the teardown');
+  const LATE = anchored(EVSRC, "      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v, w.stacks).catch(() => null) : null;\n      this._statsAsked?.delete(dkey);   // the daemon it ends: its stats mark (r7301 S3 / S6)",
+    "      await this.unmount(m.id, { internal: true });\n      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v, w.stacks).catch(() => null) : null;\n      this._statsAsked?.delete(dkey);   // the daemon it ends: its stats mark (r7301 S3 / S6) — late", 'the account before the teardown');
   const RL = await scene(copyMM(LATE, 'ev-late'), 'ev-late');
   ok(RL.order.indexOf('teardown') < RL.order.indexOf('core/stats'), `RED (the account taken after the teardown, in a copy): ${RL.order.join(' → ')}`);
   const OPEN = anchored(anchored(EVSRC, "    const fh = await fs.promises.open(tmp, 'w', 0o600);\n", "    const fh = await fs.promises.open(tmp, 'w', 0o644);\n", 'the file made 0600'), "    await fs.promises.chmod(tmp, 0o600);\n", "    await fs.promises.chmod(tmp, 0o644);\n", 'the file kept 0600');
@@ -350,7 +355,7 @@ console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, B
     `(ev9) no ask of the evidence needs a folder's lock: never vfs/stats (asked: ${L.order.filter((x) => x !== 'stacks').join(' · ')}); RED (the ask planted back, in a copy): ${RF.order.includes('vfs/stats') ? 'vfs/stats asked' : 'not asked'}`);
 }
 
-console.log('THE CURE (主开发 r7301): the item\'s times are instants; DEBUG set back after a restart and bounded; an alive parked record is back; the shoulds');
+console.log('THE CURE (主开发 r7301): the item\'s times are instants; an older release\'s DEBUG mark asked back once (r10014 (A)); an alive parked record is back; the shoulds');
 {
   const http = require('node:http');
   const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
@@ -362,32 +367,29 @@ console.log('THE CURE (主开发 r7301): the item\'s times are instants; DEBUG s
   const since = (it.i18n.detail.find((l) => l.params && 'since' in l.params) || {}).params;
   ok(JSON.stringify(it.i18n.text.params.at) === JSON.stringify({ at: Date.UTC(2026, 11, 1, 6, 5) }) && since && JSON.stringify(since.since) === JSON.stringify({ at: Date.UTC(2026, 11, 1, 1, 0) }) && !/object Object/.test(it.text + it.detail) && it.text.includes(LIVENESS.clockOf(Date.UTC(2026, 11, 1, 6, 5), 'en')),
     `(M1) the item stores INSTANTS (at ${JSON.stringify(it.i18n.text.params.at)}, since ${JSON.stringify(since && since.since)}), the English fill renders them: «${it.text.slice(0, 110)}…»`);
-  // (M2) DEBUG IS SET BACK AFTER A RESTART: strike one raises it; a NEW manager over the same state; the first alive asks NOTICE
-  const restart = async (M, tag) => quiet(async () => {
-    const R = rig(M, tag), srv = await sockOf(R); rc.order = []; rc.answer = 'json';
-    try { await R.sweep(); const raised = !!R.rec().wedgeDebug;   // strike one: DEBUG, the mark kept on the record
-      // the record's landing is the store writer's, off the loop: the restart comes once the mark is ON DISK (a fact, its ceiling 3 s)
-      const onDisk = () => { try { return fs.readFileSync(path.join(R.D, 'mounts.json'), 'utf8').includes('"wedgeDebug"'); } catch { return false; } };
-      for (let i = 0; i < 300 && !onDisk(); i++) await tick(10);
-      const R2 = rig(M, tag + '-2', { D: R.D }), srv2 = await sockOf(R2, 'od-2.sock'); R2.st.hung = false;   // the restarted hub's own socket file (the first still listens); its listing answers
-      const loaded = !!(R2.rec() && R2.rec().wedgeDebug);
-      try { await R2.sweep(); } finally { srv2.close(); }
-      return { raised, loaded, levels: asked(), kept: !!(R2.rec() && R2.rec().wedgeDebug), verdict: R2.mm._liveness && R2.mm._liveness.get('od') && R2.mm._liveness.get('od').verdict };
-    } finally { srv.close(); rc.answer = 'none'; }
+  // (M2) r10014 (A): THE PRODUCT NEVER RAISES A DAEMON's LEVEL — and an instance that UPDATES while a daemon stands raised by an older
+  // release (the mark kept on the record across the restart) asks it back ONCE, at its first sweep, and clears the mark whatever the reply
+  // (here a door that does not answer the ask). RED (today's form, a copy: asked back only at an alive verdict, the mark cleared only on
+  // a reply): asked at every alive sweep, the mark kept — a daemon left raised for good by the update
+  const update = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), srv = await sockOf(R); rc.order = []; rc.answer = 'silent';
+    R.rec().wedgeDebug = { at: R.clock.t, size0: 0 }; R.mm._save();   // as an older release left it on the record
+    // the record's landing is the store writer's, off the loop: the update comes once the mark is ON DISK (a fact, its ceiling 3 s)
+    const onDisk = () => { try { return fs.readFileSync(path.join(R.D, 'mounts.json'), 'utf8').includes('"wedgeDebug"'); } catch { return false; } };
+    for (let i = 0; i < 300 && !onDisk(); i++) await tick(10);
+    const R2 = rig(M, tag + '-2', { D: R.D }), srv2 = await sockOf(R2, 'od-2.sock'); R2.st.hung = false;   // the updated hub over the same state; its listing answers
+    const loaded = !!(R2.rec() && R2.rec().wedgeDebug), asks = [], lb = R2.mm._levelBack.bind(R2.mm);
+    R2.mm._levelBack = (m) => { const q = lb(m); asks.push(q); return q; };   // the ask beside the road, held so the scene reads it landed
+    try {
+      await R2.sweep(); await Promise.all(asks); const after1 = !!(R2.rec() && R2.rec().wedgeDebug);
+      R2.at(1); await R2.sweep(); await Promise.all(asks);
+      return { loaded, after1, kept: !!(R2.rec() && R2.rec().wedgeDebug), levels: asked(), verdict: R2.mm._liveness?.get('od')?.verdict };
+    } finally { srv2.close(); srv.close(); rc.answer = 'none'; }
   });
-  const MEMONLY = copyMM(anchored(MOUNTS_SRC, "if (v.verdict === 'alive' && (this._wedgeDebug?.has(dkey) || m.wedgeDebug)) {", "if (v.verdict === 'alive' && this._wedgeDebug?.has(dkey)) {", 'the mark kept on the record'), 'cure-memonly');
-  const A = await restart(MM, 'cure-restart'), RA = await restart(MEMONLY, 'cure-memonly');
-  ok(A.raised && A.loaded && A.verdict === 'alive' && A.levels.join() === 'DEBUG,NOTICE' && !A.kept && RA.levels.join() === 'DEBUG', `(M2) strike one, then a NEW manager over the same state (its mark read back: ${A.loaded}), then ${A.verdict}: ${A.levels.join(' → ')}, the mark cleared (${!A.kept}); RED (the memory-only mark, in a copy): ${RA.levels.join(' → ')} — left at DEBUG`);
-  // (M2) …AND BOUNDED: while raised, the daemon's log past EVIDENCE.debugLogBytes since the raise sets it back, said once
-  const bound = async (M, tag) => quiet(async () => {
-    const R = rig(M, tag), srv = await sockOf(R), log = path.join(R.D, 'mount-logs', 'od.log'); fs.mkdirSync(path.dirname(log), { recursive: true }); fs.writeFileSync(log, 'started\n');
-    rc.order = []; rc.answer = 'json';
-    try { await R.sweep(); R.mm._probeBackendAccess = async () => 'unknown'; fs.truncateSync(log, 9 * 1024 * 1024); R.at(1); await R.sweep(); R.at(1); await R.sweep(); return { levels: asked(), kept: !!R.rec().wedgeDebug }; }
-    finally { srv.close(); rc.answer = 'none'; }
-  });
-  const NOBOUND = copyMM(anchored(MOUNTS_SRC, "    else if (v.verdict !== 'alive' && m.wedgeDebug && !(w && w.attr && w.attr.state === 'hung')) await this._wedgeDebugBound(m, dkey);\n", '', 'the bound while raised'), 'cure-nobound');
-  const B = await bound(MM, 'cure-bound'), RB = await bound(NOBOUND, 'cure-nobound');
-  ok(B.levels.join() === 'DEBUG,NOTICE' && !B.kept && MM.EVIDENCE.debugLogBytes === 8 * 1024 * 1024 && RB.levels.join() === 'DEBUG', `(M2) the log grew 9 MiB at DEBUG (the bound ${MM.EVIDENCE.debugLogBytes / 1048576} MiB): ${B.levels.join(' → ')}, ONCE across two sweeps; RED (no bound, in a copy): ${RB.levels.join(' → ')}`);
+  const TODAY = copyMM(anchored(MOUNTS_SRC, "    if (m.wedgeDebug) { delete m.wedgeDebug; this._save(); if (!v.teardown) Promise.resolve().then(() => this._levelBack(m)).catch(() => false); }   // after this verdict is said (its socket's stat is a pool call); a daemon this verdict ends (died, torn down) is asked nothing", "    if (v.verdict === 'alive' && m.wedgeDebug) { if (await this._levelBack(m)) { delete m.wedgeDebug; this._save(); } }", 'the one ask back of an older mark'), 'cure-update-rel');
+  const A = await update(MM, 'cure-update'), RA = await update(TODAY, 'cure-update-rel');
+  ok(A.loaded && !A.after1 && !A.kept && A.levels.join() === 'NOTICE' && A.verdict === 'alive' && RA.levels.join() === 'NOTICE,NOTICE' && RA.kept,
+    `(M2) r10014 (A): an older release's mark read back (${A.loaded}), its daemon not answering: ONE ask back (${A.levels.join(' → ')}), the mark cleared at the first sweep; RED (today's form, a copy): ${RA.levels.join(' → ')}, the mark ${RA.kept ? 'kept' : 'gone'}`);
   // (M3) AN ALIVE VERDICT ON A PARKED RECORD IS THE BACK, whatever «trying» says (a restart mid-try: the daemon came up after it)
   const back = async (M, tag) => quiet(async () => { const R = rig(M, tag); await R.sweep(); await R.sweep(); R.rec().parked.trying = false; R.st.mounted = true; R.st.hung = false; await R.sweep(); return { parked: !!R.rec().parked, unparks: R.st.unparks.slice() }; });
   const OLDBACK = copyMM(anchored(MOUNTS_SRC, '      if (m.parked) this._parkBack(m);', '      if (m.parked && m.parked.trying) this._parkBack(m);', 'the back at alive'), 'cure-oldback');   // stale-pins: kept — the RED restores the line before the cure
@@ -440,39 +442,13 @@ console.log('THE CURE (主开发 r7301): the item\'s times are instants; DEBUG s
     `(S7) the tries stopped by a refusal: the item «${refusedItem.slice(0, 100)}…», the door «${String(refusedDoor).slice(0, 100)}…»`);
 }
 
-console.log('THE SHORT ROUND (主开发 r7383): NOTICE asked again until the daemon replies; a daemon raised at most once; the died daemon\'s marks; a restart never re-opens a dismissed item; the record looked at after strike one\'s wait; the page words the detail\'s instant');
+console.log('THE SHORT ROUND (主开发 r7383; its level legs left with the raise, r10014 (A)): a restart never re-opens a dismissed item; the record looked at after strike one\'s wait; the page words the detail\'s instant');
 {
   const http = require('node:http');
   const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
   const MP = require(path.join(REPO, 'src/server/mount-for-you.js'));
   const sockOf = async (R) => { const sock = path.join(R.D, 'od.sock'), srv = http.createServer((q, s) => { s.writeHead(200); s.end('goroutine profile: total 1\n'); }); await new Promise((r) => srv.listen(sock, r)); R.mm._rcSocketPick = () => ({ path: sock }); return srv; };
   const asked = () => rc.order.filter((x) => x.startsWith('options/set')).map((x) => x.replace(/.*"LogLevel":"(\w+)".*/, '$1'));
-  // (MUST) a NOTICE ask that gets no reply leaves the mark: the next alive verdict asks again and clears it on the reply
-  const again = async (M, tag) => quiet(async () => {
-    const R = rig(M, tag), srv = await sockOf(R); rc.order = []; rc.answer = 'json';
-    try { await R.sweep(); R.st.hung = false; rc.answer = 'silent'; R.at(1); await R.sweep(); const kept = !!R.rec().wedgeDebug; rc.answer = 'json'; R.at(1); await R.sweep(); return { levels: asked(), kept, cleared: !R.rec().wedgeDebug }; }
-    finally { srv.close(); rc.answer = 'none'; }
-  });
-  const FIRST = copyMM(anchored(MOUNTS_SRC, "    if (v.verdict === 'alive' && (this._wedgeDebug?.has(dkey) || m.wedgeDebug)) { if (await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false)) this._wedgeDebugDrop(m, dkey, { stats: false }); }\n",
-    "    if (v.verdict === 'alive' && (this._wedgeDebug?.delete(dkey) || m.wedgeDebug)) { if (m.wedgeDebug) { delete m.wedgeDebug; this._save(); } await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false); }\n", 'the mark cleared on the reply only'), 'short-first');   // stale-pins: kept — the RED restores the cure's delete-first order
-  const G = await again(MM, 'short-again'), RG = await again(FIRST, 'short-first');
-  ok(G.levels.join() === 'DEBUG,NOTICE,NOTICE' && G.kept && G.cleared && RG.levels.join() === 'DEBUG,NOTICE',
-    `(must) the NOTICE ask unanswered: the mark KEPT (${G.kept}), the next alive verdict asks again and clears it: ${G.levels.join(' → ')}; RED (the delete-first order, in a copy): ${RG.levels.join(' → ')} — left at DEBUG with no mark`);
-  // (a) a daemon raised AT MOST ONCE: after its bound set NOTICE back, a later strike one of the SAME daemon raises nothing
-  const once = async (M, tag) => quiet(async () => {
-    const R = rig(M, tag), srv = await sockOf(R), log = path.join(R.D, 'mount-logs', 'od.log'); fs.mkdirSync(path.dirname(log), { recursive: true }); fs.writeFileSync(log, 'started\n');
-    rc.order = []; rc.answer = 'json';
-    try { await R.sweep(); R.mm._probeBackendAccess = async () => 'unknown'; fs.truncateSync(log, 9 * 1024 * 1024); R.at(1); await R.sweep(); R.mm._probeBackendAccess = async () => 'ok'; R.at(1); await R.sweep(); return asked(); }
-    finally { srv.close(); rc.answer = 'none'; }
-  });
-  const RAISE2 = copyMM(anchored(MOUNTS_SRC, ' && !this._wedgeBounded?.has(dkey)) {', ') {', 'raised at most once'), 'short-raise2');
-  const A = await once(MM, 'short-once'), RA = await once(RAISE2, 'short-raise2');
-  ok(A.join() === 'DEBUG,NOTICE' && RA.join() === 'DEBUG,NOTICE,DEBUG', `(a) raised, bounded back to NOTICE, then a later strike one of the same daemon: ${A.join(' → ')}; RED (no «bounded» mark, in a copy): ${RA.join(' → ')} — 8 MiB a raise`);
-  // (b) the DIED daemon's marks leave with it
-  const died = async (M, tag) => quiet(async () => { const R = rig(M, tag); R.rec().wedgeDebug = { at: R.clock.t, size0: 0 }; await R.mm._livenessApply(R.rec(), R.mm.pathOf(R.rec()), { daemonAlive: false, now: R.clock.t }); return !!R.rec().wedgeDebug; });
-  const NODIED = copyMM(anchored(MOUNTS_SRC, "    if (v.teardown && v.verdict === 'died') this._wedgeDebugDrop(m, dkey);", '    // (cut)', 'the died daemon\'s marks'), 'short-nodied');
-  const B = await died(MM, 'short-died'), RB = await died(NODIED, 'short-nodied');
-  ok(B === false && RB === true, `(b) a died daemon's mark dropped where it is forgotten (${B ? 'kept' : 'gone'}); RED (no drop at «died», in a copy): ${RB ? 'kept' : 'gone'}`);
   // (c) a person's dismissal outlives a hub start: the restore files the park's item as an UPDATE
   const boot = async (M, tag) => quiet(async () => {
     const D = fs.mkdtempSync(path.join(ROOT, 'short-fy-' + tag + '-')), u = new UserTodoManager({ dataDir: D, onChange: () => {}, expirySweepMs: 0 }), fy = MP.create({ getUserTodos: () => u });
@@ -486,15 +462,6 @@ console.log('THE SHORT ROUND (主开发 r7383): NOTICE asked again until the dae
   const REFILE = copyMM(anchored(MOUNTS_SRC, "        try { this.onPark?.(m, { ...this._parkInfo(m), update: true }); } catch { }", "        try { this.onPark?.(m, this._parkInfo(m)); } catch { }", 'the restore\'s update'), 'short-refile');   // stale-pins: kept — the RED restores the release's re-file
   const C = await boot(MM, 'live'), RC = await boot(REFILE, 'red');
   ok(C === 0 && RC === 1, `(c) the park's item dismissed by the person, then a hub start: ${C} re-opened; RED (the restore re-files, in a copy): ${RC}`);
-  // (d) strike one reads the log's size BEFORE the mark and looks at the record again: an Unmount inside that wait leaves no mark
-  const wait = async (M, tag) => quiet(async () => {
-    const R = rig(M, tag), srv = await sockOf(R); rc.order = []; rc.answer = 'json';
-    R.mm._mountLogSize = async () => { await R.mm.unmount('od'); return 0; };
-    try { await R.sweep(); return { mark: !!R.rec().wedgeDebug, levels: asked() }; } finally { srv.close(); rc.answer = 'none'; }
-  });
-  const NOLOOK = copyMM(anchored(MOUNTS_SRC, "      if (this._state.mounts.includes(m) && m.desired !== 'unmounted' && `${m.id}:${this._mountGen?.get(m.id) ?? 0}` === dkey) {", '      {', 'the look after the wait'), 'short-nolook');
-  const Dd = await wait(MM, 'short-wait'), RD = await wait(NOLOOK, 'short-nolook');
-  ok(!Dd.mark && Dd.levels.length === 0 && RD.mark && RD.levels.join() === 'DEBUG', `(d) an Unmount inside strike one's wait: no mark, nothing asked (${Dd.levels.join(' → ') || 'nothing'}); RED (no look after the wait, in a copy): marked, ${RD.levels.join(' → ')} on a record the person unmounted`);
   // (f) THE PAGE words an instant inside the item's DETAIL lines as in its text: the real renderer's line function over the «since» line
   const { saidLine } = await import(pathToFileURL(path.join(REPO, 'src/lib/user-todos-layout.js')).href);
   const { stampAt } = await import(pathToFileURL(path.join(REPO, 'src/lib/page-time.js')).href);
@@ -615,11 +582,11 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const RC = await scene(copyMM(anchored(MOUNTS_SRC, "if ((!rootHung || door === 'answered') && !LIVENESS.limitedNow(this._liveness?.get(m.id)?.state, { attr, list, pacer, now: this._nowMs() })) {", 'if (true) {', 'the back-off'), 'lim-rc'), 'lim-rc', FOUR);
   ok(RC.n.lsf === 4 && V(RC).startsWith('limited'), `RED (the back-off cut, in a copy): the backend asked ${RC.n.lsf} times in ${RC.seen.length} limited sweeps — against the very limit`);
 
-  // (L5) THE EPISODE's END: strike one (an unreadable profile: DEBUG), then limited (the chain HELD at 1), then the held listing answers
+  // (L5) THE EPISODE's END: strike one (an unreadable profile: its stacks kept, no level asked), then limited (the chain HELD at 1), then the held listing answers
   const L5 = await scene(MM, 'lim-end', [{ text: 'not a profile' }, { text: BOTH, at: 1 }, { at: 1 }, { heal: true, at: 1 }]);
-  const dbg = L5.order.indexOf('options/set {"main":{"LogLevel":"DEBUG"}}'), notice = L5.order.indexOf('options/set {"main":{"LogLevel":"NOTICE"}}');
-  ok(V(L5) === 'slow · limited · limited · alive' && L5.seen[1].strikes === 1 && L5.seen[2].strikes === 1 && dbg >= 0 && notice > dbg && L5.seen[3].code === null && !L5.seen[3].blocked && L5.said.length === 1,
-    `(L5) ${V(L5)}: the chain held at 1 while limited (never advanced, never reset); at the first alive the words cleared, the path unblocked, DEBUG set back to NOTICE (${L5.order.filter((x) => x.startsWith('options/set')).map((x) => x.replace(/.*"LogLevel":"(\w+)".*/, '$1')).join(' → ')})`);
+  const levels5 = L5.order.filter((x) => x.startsWith('options/set'));
+  ok(V(L5) === 'slow · limited · limited · alive' && L5.seen[1].strikes === 1 && L5.seen[2].strikes === 1 && levels5.length === 0 && L5.seen[3].code === null && !L5.seen[3].blocked && L5.said.length === 1,
+    `(L5) ${V(L5)}: the chain held at 1 while limited (never advanced, never reset); at the first alive the words cleared, the path unblocked; no level asked at any sweep (${levels5.length}, r10014 (A))`);
 
   // (L6) UNKNOWN STAYS TODAY's (r7276 (6)): a profile refused, cut off, or no profile at all — never «limited» (not answered in its
   // bound: (ev4)'s silent socket, the strikes and the teardown as today)
@@ -1033,8 +1000,9 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
     `(R11) the hold's block reaches ${late(R11)} s ahead (no late sweep outruns it); the alive verdict lifts it (blocked ${R11.seen[2].blocked}); RED (the release's 65 s, a copy): ${late(R11r)} s — a sweep 70 s late finds it open`);
 
   // (R12) r9718 M4 — THE HUNG ROOT's ROAD WAITS ON NO POOL THREAD: readers inside the mount hold every pool thread (here: every file read
-  // and stat never answers) and a wedge's DEBUG mark stands — the sweep still gives its verdict and its block. REDs (copies): the kept
-  // stacks awaited by the road; the DEBUG mark's log bound read on the hung road — the sweep never ends
+  // and stat never answers) and an OLDER release's DEBUG mark stands on the record (r10014 (A): its one ask back goes beside the road,
+  // after the verdict) — the sweep still gives its verdict and its block. REDs (copies): the kept stacks awaited by the road; the older
+  // mark's ask back awaited on the road — the sweep never ends
   const turns = (k) => new Promise((r) => { const step = (j) => (j ? setImmediate(() => step(j - 1)) : r()); step(k); });
   // r9782 (f): judged on a MARKER, never a count of loop turns — at the FIRST pool call, has the sweep already given its verdict (its
   // words on the row)? A road that awaits the pool gives it only after; the stalled calls are then let go so every copy ends
@@ -1062,10 +1030,10 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   });
   const S12 = await stalled(MM, 'root-pool');
   const AWAITED = copyMM(anchored(MOUNTS_SRC, ') this._rootEvidence(m, v, w);', ') await this._rootEvidence(m, v, w);', 'the kept stacks beside the road'), 'r9711-awaited');
-  const BOUNDED = copyMM(anchored(MOUNTS_SRC, "m.wedgeDebug && !(w && w.attr && w.attr.state === 'hung')) await this._wedgeDebugBound(m, dkey);", 'm.wedgeDebug) await this._wedgeDebugBound(m, dkey);', 'the DEBUG bound off the hung road'), 'r9711-bounded');   // stale-pins: kept — the red rebuilds the release's line
+  const BOUNDED = copyMM(anchored(MOUNTS_SRC, 'Promise.resolve().then(() => this._levelBack(m)).catch(() => false); }', 'await this._levelBack(m); }', 'the older mark\'s ask back beside the road'), 'r10014-levelawait');
   const S12a = await stalled(AWAITED, 'root-pool-awaited'), S12b = await stalled(BOUNDED, 'root-pool-bounded');
   ok(S12.r === 'done' && S12.verdict === 'unanswered' && S12.blocked && S12.calls >= 1 && S12a.r === 'stuck' && S12b.r === 'stuck',
-    `(R12) every file read and stat stalled (${S12.calls} asked, none answered), a DEBUG mark standing: the sweep ${S12.r} — «${S12.verdict}», the path blocked; REDs (copies): the stacks awaited ⇒ ${S12a.r}; the DEBUG bound on the hung road ⇒ ${S12b.r}`);
+    `(R12) every file read and stat stalled (${S12.calls} asked, none answered), an older release's DEBUG mark standing: the sweep ${S12.r} — «${S12.verdict}», the path blocked; REDs (copies): the stacks awaited ⇒ ${S12a.r}; the older mark's ask back awaited on the road ⇒ ${S12b.r}`);
 
   // (R13) the evidence file's OWN KEEP for hung-root sections (r9718): routine runs never push a wedge's account out — five root sections
   // written after one wedge's account: the account stands, at most EVIDENCE.rootKeep root sections stay
