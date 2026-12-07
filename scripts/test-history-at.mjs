@@ -64,11 +64,13 @@ console.log('§1 PURE (src/history-at.js)');
   ok(RL.laterDeep === 'say' && RL.laterAbove === 'line' && RL.laterAt === 'say' && RL.laterBelow === 'say' && W2.late === 'range-not-ready' && W2.over === null && W2.slab === null && W2.none === null && W2.unplaced === 'anchor-unplaced' && W2.read === 'transcript-unreadable',
     `a LATER page sent back (r9421 (a)): never by index; the line road only from below where it stands; «try again in a moment» only for a range still being drawn (late) — a range the hub will not draw (over-budget) gets the plain sentence (${J({ ...RL, ...W2 })}); the page's scenes and their reds are test-history-at-chrome's H`);
   // THE ONE READING of history.rangeCards: the road's (rangeCardsOn) is the route's own E4 rangeOn, value for value
+  // (the attach walk, E4 (c) lines 6-10: the route reads the switch through transcript-service's rangeCardsOn, which asks this road's)
   const RT0 = read('src/routes/sessions.js');
-  const m = /const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) (!==|===) (true|false);/.exec(RT0);
-  const routeOn = (v) => (m ? (m[1] === '===' ? v === (m[2] === 'true') : v !== (m[2] === 'true')) : null);
+  const m = /const rangeOn = createTranscriptService\.rangeCardsOn\(serverSetting\);/.exec(RT0);
+  const TSV = require(path.join(REPO, 'src/transcript-service.js'));
+  const routeOn = (v) => TSV.rangeCardsOn((k) => (k === 'history.rangeCards' ? v : undefined));
   const same = [true, false, undefined].every((v) => routeOn(v) === HAT.rangeCardsOn(v));
-  ok(!!m && same, `the road stands behind the SAME setting as the route's ranges: history.rangeCards read alike for on, off and unset (the route: «${m ? m[1] + ' ' + m[2] : 'not found'}»; unset ⇒ ${HAT.rangeCardsOn(undefined)})`);
+  ok(!!m && same, `the road stands behind the SAME setting as the route's ranges: history.rangeCards read alike for on, off and unset (the route: «${m ? 'rangeCardsOn' : 'not found'}» → ${J([true, false, undefined].map(routeOn))}; unset ⇒ ${HAT.rangeCardsOn(undefined)})`);
   const L = { first: HAT.olderLines({ anchorLine: 41, count: 2000 }), small: HAT.olderLines({ anchorLine: 41, count: 10 }), next: HAT.olderLines({ endLine: 31, count: 10 }), zero: HAT.olderLines({ endLine: 0 }), cap: HAT.olderLines({ endLine: 100000, count: 99999 }) };
   ok(J(L.first) === '{"fromLine":0,"toLine":42}' && J(L.small) === '{"fromLine":32,"toLine":42}' && J(L.next) === '{"fromLine":21,"toLine":31}' && J(L.zero) === '{"fromLine":0,"toLine":0}' && L.cap.toLine - L.cap.fromLine === 8000,
     `an older page's lines: the first ends AFTER its anchor's line (included), a later one where the last began; ${L.small.toLine - L.small.fromLine} lines at most when asked so, 8000 at most ever, never below line 0 (${J(L)})`);
