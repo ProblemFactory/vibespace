@@ -4719,7 +4719,7 @@ function terminalPayingItem(poolId, t, s) {
   try {
     const member = servedMemberOf(s && s._webuiId === t.serverId ? s : { ...s, _webuiId: t.serverId });
     if (!member || !memberPaysOverage(member)) return null;
-    _terminalWanted.set(t.serverId, { poolId, to: t.to || null, cross: typeof t.go === 'function', at: Date.now() });   // B-ca30 unit 2: what the press judges again
+    _terminalWanted.set(t.serverId, { poolId, to: t.to || null, cross: typeof t.go === 'function' || t.cross === true, at: Date.now() });   // B-ca30 unit 2: what the press judges again (r9719 (b): a carried cross wish too)
     const todos = getUserTodos(); if (!todos || typeof todos.add !== 'function' || typeof todos.itemsWithKeyPrefix !== 'function') return null;
     if (typeof todos.isHeldUnread === 'function' && todos.isHeldUnread()) return null;   // a held list answers from nothing: no episode can be read, none filed (the wait's own words stand)
     const key = terminalItemKeyOf(s, t.serverId), kind = terminalKindOf(poolId, t.serverId);
@@ -4782,7 +4782,7 @@ function closeTerminalPayingItems() {
       console.log(`[pool] ${i.sessionKey}: the terminal-paying notice's episode ended — ${why}${i.status === 'open' ? '' : ' (the person had closed it; their word kept)'}`);
     } catch (e) { console.warn(`[pool] ${i.sessionKey}: the terminal-paying notice could not be closed — ${e.message}; asked again at the next pass`); }
     // r9539 (3) A KIND THAT FLIPS while it still pays in a terminal: the other kind is filed once (the chip's own change asks no restart)
-    if (s && sid && s.mode !== 'chat' && poolId && member && kind && terminalKindOf(poolId, sid) !== kind && s._accountId === poolId) { const w0 = _terminalWanted.get(sid); try { terminalPayingItem(poolId, { serverId: sid, to: (w0 && w0.poolId === poolId && w0.to) || null }, s); } catch { } }
+    if (s && sid && s.mode !== 'chat' && poolId && member && kind && terminalKindOf(poolId, sid) !== kind && s._accountId === poolId) { const w0 = _terminalWanted.get(sid); try { terminalPayingItem(poolId, { serverId: sid, to: (w0 && w0.poolId === poolId && w0.to) || null, cross: !!(w0 && w0.poolId === poolId && w0.cross) }, s); } catch { } }
   }
   return closed;
 }
@@ -4798,7 +4798,7 @@ function hubRoadWhyNot(road, s, host) {
  *  the pass closes it once the conversation moved. A terminal shows the hub no turn (account-pool-auto conversationInTurn), so the plan
  *  says turnSeen false and the confirm says that whatever runs is stopped.
  *  terminalMovePlan(key) is READ-ONLY (what the confirm says; key = the item sessionKey) -> { ok, code?, status?, poolId, sid, title, member, to,
- *  toBillsOverage, counted } */
+ *  toPays, toBillsOverage, counted } — toPays is the pin's one money answer (pinAllPaysOf) for the target */
 function terminalMovePlan(key, now = Date.now()) {
   let sid = null, s = null; if (typeof key === 'string' && key) for (const [k, s2] of activeSessions) if (terminalItemKeyOf(s2, k) === key) { sid = k; s = s2; break; }
   if (!s) return { ok: false, code: 'ended', status: 404 };
@@ -4808,6 +4808,7 @@ function terminalMovePlan(key, now = Date.now()) {
   const member = servedMemberOf(s._webuiId === sid ? s : { ...s, _webuiId: sid });
   const base = { poolId, poolName: pool.name || poolId, sid, title: convName(s, sid), member: member || null, memberName: member ? nameOf(member) : null, turnSeen: false };
   if (!member) return { ok: false, code: 'nobody', status: 409, ...base };   // nobody is never anybody
+  if (!(s.claudeSessionId || s.backendSessionId)) return { ok: false, code: 'no-id', status: 409, ...base };   // r9719 (c): no resume id, nothing a restart could resume
   if (!memberPaysOverage(member)) return { ok: false, code: 'not-paying', status: 409, ...base };
   const w = _terminalWanted.get(sid);
   if (w && w.poolId === poolId && w.cross) return { ok: false, code: 'cross-move', status: 409, ...base };   // a provider change: its own ask carries it
@@ -4815,8 +4816,11 @@ function terminalMovePlan(key, now = Date.now()) {
   if (!to || to === member) return { ok: false, code: 'no-target', status: 409, ...base };
   const tgt = { to, toName: nameOf(to) };
   if (!memberCanServe(poolId, to, s, sid, now)) return { ok: false, code: 'cannot-serve', status: 409, ...base, ...tgt };
-  if (restartInFlight(s, now)) return { ok: false, code: 'in-flight', status: 409, ...base, ...tgt };
-  return { ok: true, ...base, ...tgt, toBillsOverage: memberPaysOverage(to), counted: !(SPEND_REASONS[TERMINAL_PRESS_ROW] || {}).attended };   // counted: the confirm says so only while the row is counted
+  if (restartInFlight(s, now)) return { ok: false, code: 'in-flight', status: 409, ...base, ...tgt, until: (Number(s._heldRestartAskedAt) || 0) + HELD_RESTART_GAP_MS };   // r9719 (d): when a press comes back
+  // r9719 MUST 1 — THE TARGET's MONEY BY THE ONE LAW (the pin's: ignorance is never «bills nothing»): 'overage' | 'credits' | 'unknown' | null
+  const toPays = pinAllPaysOf(to);
+  if (toPays === 'overage' && serverSetting('spend.allowOverageTurns') !== true) return { ok: false, code: 'overage-in-use', status: 409, ...base, ...tgt, toPays };   // r9719 (c): the guard would refuse it; said first, by name
+  return { ok: true, ...base, ...tgt, toPays, toBillsOverage: toPays === 'overage', counted: !(SPEND_REASONS[TERMINAL_PRESS_ROW] || {}).attended };   // counted: the confirm says so only while the row is counted
 }
 /** pressTerminalMove(key, { expectTo }) — the press: the plan again (expectTo = the target the confirm SHOWED; another one now is refused
  *  by name, nothing ended), then the page road with the pressing page as its page -> { ok, restart } (the message the page runs) |
@@ -4827,7 +4831,7 @@ function pressTerminalMove(key, { expectTo = null } = {}, now = Date.now()) {
   if (expectTo !== p.to) return { ...p, ok: false, code: 'target-changed', status: 409 };
   const sid = p.sid, s = activeSessions.get(sid);
   let msg = null;
-  const t = { serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, to: p.to, byPerson: true, toPage: (m) => { msg = m; } };
+  const t = { serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, to: p.to, mode: s.mode || null, byPerson: true, toPage: (m) => { msg = m; } };   // r9719 (a): the mode rides with what the hub sends back
   let out = null;
   try { out = sendColdRestart(p.poolId, [t], now); } catch (e) { return { ...p, ok: false, code: 'failed', status: 500, error: e.message }; }
   if (out && out.page.length === 1 && typeof msg === 'string') {
