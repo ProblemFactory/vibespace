@@ -294,6 +294,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // record names that key (it is never attached without its link's facts); `live(browserKey, facts)` = its link stands, its record
   // stands and it was used within the idle bound (the lease's liveness: no session of this VibeSpace carries it). Default: none
   peerHolders: peerHoldersIn = null,
+  // row B-98ea unit 2d C3: the picture's ONE taker (src/server/browser-picture-take.js createTaker) — a suite's stand-in; default: made at the first picture
+  pictureTaker: pictureTakerIn = null,
   cliFileFact = null, cliActMs = 5 * 1000, cliEveryMs = 10 * 1000,
   serverNotice = null, getTelemetry = () => null, liveKeys: sessionLiveKeys = () => new Set(), remoteKeys = () => new Set(), userTodos = null,
   oomEventsPath = null, // B-346d's recorder (d): the hub unit's cgroup memory.events (default: read off /proc/self/cgroup; a stand-in file in the fast gate)
@@ -6239,6 +6241,38 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!o) return { ok: false, code: 'browser_no_cdp', stdout: '', stderr: '', json: null, error: 'the browser answered no CDP url' };
     return rt.exec(nsOf(String(profileId)), Array.isArray(argv) ? argv.map(String) : [], { ...o, timeout });
   }
+  /** row B-98ea unit 2d, C3 (主开发 r9191 (3), (6), (7)): ONE PICTURE of a linked holder's current tab, on its lease's SCOPED road only —
+   *  the grant's url (leaseUrlFor), never the browser's own endpoint (rawCdpOf is the whole tab set: a url equal to it is refused); the
+   *  tab its own session marks current (currentTabOf, through the same grant; asked only once the lease has a tab of its own — a
+   *  never-used session's list binds a new one); the input state read AFTER the capture (a takeover since `since` ⇒
+   *  browser_interrupted). ONE taker (src/server/browser-picture-take.js): one picture at a time hub-wide (picture_busy), the road
+   *  resolved inside its hold. → the taker's answer: {ok, png, width, height, ratio, painted} | {ok:false, code, why?} */
+  let pictureTaker = null;
+  async function pictureForLease(profileId, browserKey, { since = 0 } = {}) {
+    ensureLoaded();
+    const pid = String(profileId || ''), bk = String(browserKey || '');
+    const rd0 = peerRoadOf(pid, bk);
+    if (!rd0.ok) return { ok: false, code: rd0.code, why: rd0.why };
+    const t0 = Number(since) > 0 ? Number(since) : now();
+    if (!pictureTaker) pictureTaker = pictureTakerIn || require('./browser-picture-take.js').createTaker({ log });
+    return pictureTaker.take({
+      road: async () => {
+        const p = profile(pid);
+        if (!p || !leasesFor(bk).some((l) => l && l.profileId === pid)) return { ok: false, code: 'not_attached' };   // the holder's OWN lease, by the conversation reader (the HOLDER census)
+        if (!holderTabs(pid, bk).length) { log.warn?.(`[browser] ${bk} on ${pid}: no picture — the lease has no tab of its own yet`); return { ok: false, code: 'picture_unreadable', why: 'read_failed' }; }
+        const raw = await leaseCdpUrl(pid);
+        const url = raw ? await leaseUrlFor(p, bk, raw) : null;
+        if (!url || url === raw) return { ok: false, code: 'browser_no_cdp' };   // the scoped url, or no picture: never the browser's own
+        const cur = await currentTabOf({ profileId: pid, browserKey: bk });
+        if (!cur.ok) { log.warn?.(`[browser] ${bk} on ${pid}: no picture — ${cur.error}`); return { ok: false, code: 'picture_unreadable', why: 'read_failed' }; }
+        return { ok: true, url, targetId: cur.targetId };
+      },
+      interrupted: async () => {
+        await awaitInterruptionSettled({ browserKey: bk, profileId: pid });
+        return !!interruptionFor({ browserKey: bk, profileId: pid, since: t0, verb: 'screenshot' }) || inputStateFor(bk, pid).input === 'user';
+      },
+    });
+  }
   const leaseRoadOf = (p, browserKey) => {
     const bk = String(browserKey || ''), rec = p ? reg.browsers[p.id] : null;
     return M.leaseRoadVerdict({ mediated: isMediated(p), proxy: !!(mediator && mediationOn() && typeof mediator.grantFor === 'function'), ephemeral: !p || isEph(p), ...roadFactsOf(p, rec), remoteSession: !!bk && isRemoteKey(bk), agent: (B.isBrowserKey(bk) || B.isChildKey(bk)) && !HM.isHumanKey(bk) });
@@ -10579,6 +10613,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     noteStreamClosed, // VERIFY r1 H2: the bridge's upstream closed on an ephemeral relay — judge the process now
     setPeerHolders: (ph) => { peerHolders = ph && typeof ph === 'object' ? ph : null; },   // row B-98ea lane A: the link engine's witness, handed once it exists (server.js)
     peerRoadOf, execForLease,   // row B-98ea lane A: the linked holder's road verdict and its one driver call (src/server/browser-peer-door.js)
+    pictureForLease,   // row B-98ea unit 2d C3: one picture of a linked holder's current tab, on its scoped road (src/server/browser-picture-take.js)
     leaseCliOpts, // naive study 2: the ONE way a CLI call under a lease's session reaches the keeper's browser (CDP, never the directory)
     agentTabAct, tabOwnersFor, userTabAct, agentTabFollow /* row B-1202 */, agentTabFollowable: ({ target } = {}) => { const r = followRoadOf(target); return r.ok ? { ok: true } : { ok: false, code: r.code }; } /* row B-1202 M2 */, bootstrapTabRoot, currentTabOf, // lane browser-resume C (§3.9, ruling 3): the agent's own tab verbs, whose tab it is (the bridge's row), the user's ✕ / switch
     ephemeralPairsFor: (browserKey) => { ensureLoaded(); const p = reg.profiles.find((x) => isEph(x) && x.owner.id === String(browserKey || '')); return p ? (pairsOf(p.id) || null) : null; }, // naive study 2 (finding 4): a sub-agent browser's OWN pairs — the recorder's tap on it
