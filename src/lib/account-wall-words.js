@@ -6,7 +6,7 @@
 // and the door that ends it (`door`: 'unlock' = the vault's Unlock…, 'relogin' = Manage agents' re-login, 'oat-shape' = the
 // guided door of a token with no subscription type yet (lane oat-add-door), null = nothing
 // to press — it ends by itself, and the sentence says when). The reset claim's words live here too.
-import { durationMark, clockOf, span } from './page-time.js'; // THE ONE MARK (lane ui-language, 主开发's ruling 2026-11-14): m / h / d in every language
+import { durationMark, clockOf, span, stampAt } from './page-time.js'; // THE ONE MARK (lane ui-language, 主开发's ruling 2026-11-14): m / h / d in every language
 const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m));
 const id = (s, p) => fill(s, p);
 /** THE MARK'S t (hotfix 2.369.401 — the owner 2026-11-13 under a picture of the roster: «不如还是继续用 h/d»): a MARK — a ring's age
@@ -372,9 +372,12 @@ export function poolMarkRefusalWords(r, { t = id } = {}) {
 /** B-4373 unit C (主开发 r7362): THE LINE AFTER A CREATE on a member-bound pool — which account was picked, on what reading and how old —
  *  one sentence by the pick's basis (read / unread / tightest / lifted-unread / all-at-limit); the toast and Session Properties › Billing ›
  *  This run say the same. `pick` = created.billing.pick (or the billing identity's); `member` / `pool` = names; `now` for the age. */
-export function boundPickWords(pick, { t = id, when = clockOf, member = '', pool = '', now = Date.now() } = {}) {
+export function boundPickWords(pick, { t = id, when = null, member = '', pool = '', now = Date.now() } = {}) {
   if (!pick || typeof pick !== 'object') return '';
-  const m = String(member || '').slice(0, 80), p = String(pool || '').slice(0, 80), group = pick.group ? String(pick.group).slice(0, 60) : '';
+  // 主开发 r10031: R2 the lift's instant says its DAY when it is not today (the page's near-date words: «at 9:15 AM» three days
+  // ahead read as today); R4 a missing pool name says the pool's id, never a bare gap («Every account of  is at its limit»)
+  const whenOf = typeof when === 'function' ? when : (ms) => stampAt(ms, { words: true, now });
+  const m = String(member || '').slice(0, 80), p = String(pool || pick.pool || '').slice(0, 80), group = pick.group ? String(pick.group).slice(0, 60) : '';
   // 主开发 r9926: the line NEVER claims room it did not read — every reading it rests on says how old it is (a page-time span, in
   // words), and a reading whose hour is not known, or a limit whose lift is not known, is said so (never «read  ago», never «at .»)
   const pct = Math.max(0, Math.round(Number(pick.pct) || 0)), age = Number(pick.readAt) > 0 ? span(Math.max(0, now - Number(pick.readAt))) : '';
@@ -382,11 +385,11 @@ export function boundPickWords(pick, { t = id, when = clockOf, member = '', pool
     case 'read':
       if (!age) return group ? t('Started on {member}: {pct} % left for {group} (when it was read is not known).', { member: m, pct, group }) : t('Started on {member}: {pct} % left (when it was read is not known).', { member: m, pct });
       return group ? t('Started on {member}: {pct} % left for {group} (read {age} ago).', { member: m, pct, group, age }) : t('Started on {member}: {pct} % left (read {age} ago).', { member: m, pct, age });
-    case 'unread': return t('Started on {member}: no usage reading for it yet.', { member: m });
+    case 'unread': return t('Started on {member}: no reading of its limit for this model yet.', { member: m });   // r10031 R6: a member whose reading does not know THIS model's limit is unread too — never «no usage reading»
     case 'tightest': return age ? t('Started on {member}: {pct} % left by its tightest limit (read {age} ago).', { member: m, pct, age }) : t('Started on {member}: {pct} % left by its tightest limit (when it was read is not known).', { member: m, pct });
     case 'lifted-unread': return age ? t('Started on {member}: its limit has lifted since its last reading, {age} ago (not read since).', { member: m, age }) : t('Started on {member}: its limit has lifted since its last reading (not read since).', { member: m });
     case 'all-at-limit': {
-      const at = Number(pick.liftsAt) > 0 ? when(Number(pick.liftsAt) * (Number(pick.liftsAt) < 1e12 ? 1000 : 1)) : '';
+      const at = Number(pick.liftsAt) > 0 ? whenOf(Number(pick.liftsAt) * (Number(pick.liftsAt) < 1e12 ? 1000 : 1)) : '';
       if (!at) return group ? t('Every account of {pool} is at its limit for {group}. Started on {member}: when its limit lifts is not known.', { pool: p, group, member: m }) : t('Every account of {pool} is at its limit. Started on {member}: when its limit lifts is not known.', { pool: p, member: m });
       return group ? t('Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.', { pool: p, group, member: m, time: at })
         : t('Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.', { pool: p, member: m, time: at });

@@ -441,13 +441,16 @@ export function boundPoolLine(backend) {
 export function boundPoolRowHtml(a, { isDef = false, usageOf = () => '', login = '' } = {}) {
   const { POOL, STAR_F, STAR_O, DOTS } = ROSTER_ICONS;
   const members = Array.isArray(a && a.memberOptions) ? a.memberOptions : [];
-  const what = members.length ? escHtml(t('starts each conversation on the account with the most room'))
-    : `<span class="ob-warn">${escHtml(t('no account of the pool is signed in — it can start no conversation'))}</span>`;
-  const uses = members.map((m) => `<span class="acct-pool-mem-use"><span class="acct-pool-mem-name">${escHtml(m.name || m.id)}</span><span class="acct-usage-cell" data-usage-src="home" data-usage-key="${escHtml(m.id)}">${usageOf(m.id)}</span></span>`).join('');
+  const said = members.length ? t('starts each conversation on the account with the most room') : t('no account of the pool is signed in — it can start no conversation');
+  const what = members.length ? escHtml(said) : `<span class="ob-warn">${escHtml(said)}</span>`;
+  // 主开发 r10031 (the round's must): the members' readings go on THEIR OWN LINES under the name line (as an account's row puts its
+  // usage under its name), never on the row's line beside its actions — there a long member name and a wide red reading pushed the
+  // row's ⋯ (the only door to Members & placement…, Rename and Remove) out of the drawer. A member's name shrinks with an ellipsis
+  // and keeps its title; the pool's sentence keeps its title too (r10031 R8)
+  const uses = members.map((m) => `<span class="acct-pool-mem-use"><span class="acct-pool-mem-name" title="${escHtml(m.name || m.id)}">${escHtml(m.name || m.id)}</span><span class="acct-usage-cell" data-usage-src="home" data-usage-key="${escHtml(m.id)}">${usageOf(m.id)}</span></span>`).join('');
   return `<div class="acct-key-row${isDef ? ' is-default' : ''}" data-id="${escHtml(a.id)}" data-pooled="1">
         <span class="acct-type-icon" title="${escHtml(t('Pooled account — each conversation starts on one of your {login} accounts and stays there', { login }))}">${POOL}</span>
-        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${what}</span></span></span>
-        <span class="acct-usage-cell acct-pool-usage">${uses}</span>
+        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail" title="${escHtml(said)}">${what}</span></span>${uses ? `<span class="acct-key-extra acct-pool-members">${uses}</span>` : ''}</span>
         <span class="acct-key-actions">
           <button class="acct-icon acct-def ${isDef ? 'on' : ''}" title="${isDef ? t('Default for new sessions — click to clear') : t('Set as default for new sessions')}">${isDef ? STAR_F : STAR_O}</button>
           <button class="acct-icon acct-menu" title="${t('More actions')}">${DOTS}</button>
