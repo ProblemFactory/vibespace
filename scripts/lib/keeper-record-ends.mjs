@@ -441,11 +441,19 @@ export function withoutSession(env = {}) { const o = { ...env }; for (const k of
  *  主开发 r8939 (2)/(3), ONE HOME: `home` — a folder under one of the `roots`, made if missing — is the HOME every program started
  *  with this environment gets (a home outside the run's own roots is refused by name: not-own-home); `runnerNames: false` drops the
  *  runner's own VIBESPACE_* and AGENT_BROWSER_* names (a probe, a browser: none of them is the run's to hand) */
+/** THE SUITE's OWN NAMES SURVIVE THE SCRUB (主开发 r9676, lane bl-ci — this file granted for this ONE change): the scrub drops the
+ *  runner's names and the session's; it KEEPS what the suite's own harness set for its hubs at import — today one name, the file its
+ *  hubs post their content-policy reports to (scripts/scratch.mjs CSP_REPORTS_ENV; a hub without it tells the suite nothing: the policy
+ *  guard blind, and green). driverEnv hands each of these back FROM THIS PROCESS whenever the harness set it, unless the caller names
+ *  its own value: after runnerNames: false, after a base filtered of the prefix before it came here — no start through the scrub
+ *  escapes it, and no suite file needs a line for it. test-start-scrub-debt holds the list to scratch.mjs's own name. */
+export const HARNESS_OWN = Object.freeze(['VIBESPACE_CSP_REPORTS_FILE']);
 export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null, home = null, runnerNames = true } = {}) {
   const o = { ...env };
   const own = (v) => !!v && [].concat(roots || []).some((r) => { try { return path.resolve(String(v)) === path.resolve(String(r)) || tiedUnder(String(v), String(r)); } catch { return false; } });
   for (const k of SESSION_NAMES) if (!((k === 'TMPDIR' || k === 'XDG_RUNTIME_DIR') && own(o[k]))) delete o[k];
   if (!runnerNames) for (const k of Object.keys(o)) if (k.startsWith('VIBESPACE_') || k.startsWith('AGENT_BROWSER_')) delete o[k];
+  for (const k of HARNESS_OWN) if (process.env[k] && o[k] == null) o[k] = process.env[k];   // r9676: the suite's own, handed back
   if (tmp) o.TMPDIR = tmp;
   if (xdg) o.XDG_RUNTIME_DIR = xdg;
   if (home) {

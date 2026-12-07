@@ -27,8 +27,12 @@
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (§113)
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { checker } from './lib/check.mjs';
+import { scratchDir, CSP_REPORTS_ENV } from './scratch.mjs';
+import { HARNESS_OWN } from './lib/keeper-record-ends.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 
 const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,10 +59,10 @@ const SCRUB_TEMP_RATCHET = Object.freeze({
     [0, 0],   // 2026-12-07, lane bl-ci, 主开发 r9623: the lane's first entry — every start of its suites names its own folder (S1's follow; test-boot-keeps-version and test-update-road cured with the census)
   ]),
   'bl-tests-a': Object.freeze([
-    [12, 64],   // 2026-12-07, set by lane bl-ci for lane bl-tests-a, 主开发 r9623: the lane's first entry (the census's own judge at this tree and at the train's tip 517a52bd7 alike)
+    [14, 64],   // 2026-12-07, set by lane bl-ci for lane bl-tests-a, 主开发 r9623: the lane's first entry — RESTATED by the corrected judge (主开发 r9680: a place, never a word), was [12, 64]: +2 Chrome starts the word-judge passed (test-browser-bind-stall, test-browser-paired-scope: «TMPDIR» stood only in an exclusion list), −2 driver starts of test-browser-live whose TMPDIR is a constant under the root the scrub is handed (followed to its one declaration)
   ]),
 });
-const TEMP_OUT = 'the way out: the start names a temp folder of its run\'s own — driverEnv\'s tmp:, a TMPDIR set after the scrub, or a runtime\'s tmpDir: (a folder under the run\'s root, 0700, removed with the suite)';
+const TEMP_OUT = 'the way out: the start names a temp folder of its run\'s own — driverEnv\'s tmp:, a TMPDIR set after the scrub, or a runtime\'s tmpDir: (a folder under the scratch root — the suite\'s own minted folder — 0700, removed with the suite)';
 const WAYS_OUT = 'two ways out: a START goes through the one scrub (driverEnv), a PLANT is built at run time from pieces so the file\'s text holds no start';
 
 // ── THE JUDGE (test-pid-identity's, ported as it stands) ──
@@ -123,20 +127,44 @@ const stmtsOf = (s, nm) => [...s.matchAll(new RegExp(`\\b(?:const|let|var)\\s+${
   for (; k < s.length; k++) { const c = s[k]; if (q) { if (c === '\\') k++; else if (c === q) q = null; continue; } if (c === "'" || c === '"' || c === '`') q = c; else if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; else if (d <= 0 && (c === ';' || c === '\n')) break; }
   return s.slice(a, k);
 });
-const TEMP = /\btmp\s*:|\bTMPDIR\b/;
-/** does an env text name a temp folder of its own — directly, through a local wrapper's body (called or spread), or through a named
- *  base EVERY declaration of which names one */
-const tempText = (s, e, seen = new Set()) => {
-  if (TEMP.test(e)) return true;
-  for (const w of e.matchAll(/(?:^\s*|\.\.\.\s*)([A-Za-z_$][\w$]*)\(/g)) {
-    for (const m of s.matchAll(new RegExp(`\\b(?:const|let)\\s+${w[1].replace(/\$/g, '\\$')}\\s*=\\s*(?:async\\s*)?(?:\\([^()]*\\)|[A-Za-z_$][\\w$]*)\\s*=>\\s*`, 'g'))) if (TEMP.test(s.slice(m.index + m[0].length).split('\n')[0])) return true;
+/** top-level comma split of an argument list (strings and brackets kept whole) */
+const splitTop = (x) => { const out = []; let d = 0, q = null, cur = ''; for (let i = 0; i < x.length; i++) { const c = x[i]; if (q) { cur += c; if (c === '\\') { cur += x[++i] || ''; continue; } if (c === q) q = null; continue; } if (c === "'" || c === '"' || c === '`') { q = c; cur += c; continue; } if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; if (c === ',' && d === 0) { out.push(cur); cur = ''; continue; } cur += c; } if (cur.trim()) out.push(cur); return out; };
+const TMP_SET = /\bTMPDIR\s*:/;
+/** the TMPDIR values a text sets — directly, or through a named base EVERY declaration of which sets one */
+const tmpValues = (s, text, seen = new Set()) => {
+  const out = [...text.matchAll(/\b(?:TMPDIR|tmp)\s*:\s*([^,}\n]+)/g)].map((m) => m[1].trim());   // a nested driverEnv's own tmp: sets TMPDIR too
+  for (const nm of new Set([...text.matchAll(/(?:\.\.\.\s*|^\s*)([A-Za-z_$][\w$]*)\b(?!\s*[.(:])/g)].map((m) => m[1]))) {
+    if (nm === 'process' || seen.has(nm)) continue;
+    for (const d of stmtsOf(s, nm)) out.push(...tmpValues(s, d, new Set([...seen, nm])));
   }
-  const names = new Set([...e.matchAll(/(?:\.\.\.\s*|driverEnv\(\s*)([A-Za-z_$][\w$]*)\b(?!\s*[.(])/g)].map((m) => m[1]));
+  return out;
+};
+/** does an env text hand its start a temp folder of its own THAT SURVIVES THE SCRUB (主开发 r9680: a place, never a word) — the scrub's
+ *  own tmp option; a TMPDIR inside the scrubbed argument only when it lies under a root the scrub is handed; a TMPDIR set AFTER the
+ *  scrub; a local wrapper's body (called or spread) by the same rule; a named base left after the scrub — EVERY declaration */
+const survives = (s, e, seen = new Set()) => {
+  let rest = e; const spans = [];
+  for (let i = e.indexOf('driverEnv('); i >= 0; i = e.indexOf('driverEnv(', i + 1)) {
+    if (spans.some(([a0, a1]) => a0 <= i && i < a1)) continue;   // a scrub nested in another's argument: the outer one drops its tmp: — read only as a value under the outer roots
+    const c = callText(e, i), [input = '', opts = ''] = splitTop(c.slice(c.indexOf('(') + 1, -1));
+    spans.push([i, i + c.length]);
+    if (/\btmp\s*:/.test(opts)) return true;
+    const roots = [...opts.matchAll(/\broots\s*:\s*\[([^\]]*)\]/g)].flatMap((m) => splitTop(m[1]).map((x) => x.trim())).filter(Boolean);
+    const vals = (v, n = 0) => { const ds = n < 3 && /^[A-Za-z_$][\w$]*$/.test(v) ? stmtsOf(s, v) : []; return ds.length === 1 ? [v, ...vals(ds[0].trim(), n + 1)] : [v]; };   // a constant followed to its one declaration
+    if (roots.length && tmpValues(s, input).flatMap((v) => vals(v)).some((v) => roots.some((r) => v === r || [`path.join(${r}`, `path.resolve(${r}`].some((h) => v === h || v.startsWith(`${h},`))))) return true;
+    rest = rest.replace(c, ' ');   // the scrubbed argument is never read as «after the scrub»
+  }
+  if (TMP_SET.test(rest)) return true;
+  for (const w of rest.matchAll(/(?:^\s*|\.\.\.\s*)([A-Za-z_$][\w$]*)\(/g)) {
+    if (seen.has(w[1])) continue;   // a wrapper that calls itself is read once
+    for (const m of s.matchAll(new RegExp(`\\b(?:const|let)\\s+${w[1].replace(/\$/g, '\\$')}\\s*=\\s*(?:async\\s*)?(?:\\([^()]*\\)|[A-Za-z_$][\\w$]*)\\s*=>\\s*`, 'g'))) if (survives(s, s.slice(m.index + m[0].length).split('\n')[0], new Set([...seen, w[1]]))) return true;
+  }
+  const names = new Set([...rest.matchAll(/\.\.\.\s*([A-Za-z_$][\w$]*)\b(?!\s*[.(])/g)].map((m) => m[1]));
   if (/^\s*[A-Za-z_$][\w$]*\s*$/.test(e)) names.add(e.trim());
   for (const nm of names) {
     if (nm === 'process' || seen.has(nm)) continue;
     const ds = stmtsOf(s, nm);
-    if (ds.length && ds.every((d) => tempText(s, d, new Set([...seen, nm])))) return true;
+    if (ds.length && ds.every((d) => survives(s, d, new Set([...seen, nm])))) return true;
   }
   return false;
 };
@@ -157,7 +185,7 @@ const startsNoTemp = (s) => {
     const wrap = /^\s*(\w+)\(/.exec(e) || /^\{\s*\.\.\.\s*(\w+)\(/.exec(e);
     const viaWrapper = !!wrap && new RegExp(`\\b(?:const|let)\\s+${wrap[1]}\\s*=\\s*(?:\\([^()]*\\)|\\w+)\\s*=>\\s*driverEnv\\(`).test(s);   // the first law's own wrapper form, word for word: a start is never counted by both laws
     if (!viaWrapper && !okEnv(s, e)) continue;   // not through the scrub: the first law's to count
-    if (/\btmpDir\s*:/.test(t) || tempText(s, e)) continue;
+    if (/\btmpDir\s*:/.test(t) || survives(s, e)) continue;
     const line = s.slice(0, m.index).split('\n').length;
     out.n++; out.at.push(`${hub ? 'hub' : chrome ? 'chrome' : 'driver'}:${line}`);
   }
@@ -254,6 +282,11 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     halfDeclared: nt(`{ const E3 = { ...driverEnv(process.env), TMPDIR: T }; }\n{ const E3 = driverEnv(process.env);\n  ${SP2}(process.execPath, ['${SV2}'], { env: E3 }); }\n`),
     param: nt(`const go = (e) => ${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(e, { roots: [R] }) });\n`),
     runtimeNone: nt(`const rt = F.${RT2}({ env: driverEnv(process.env, { roots: [R] }) });\n`),
+    wordInside: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: T }) });\n`),   // r9680: the word inside the scrubbed argument, no root — dropped
+    baseInside: nt(`const B5 = { ...process.env, TMPDIR: T };\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(B5) });\n`),
+    wrapperNone: nt(`const oneScrub = (h = null) => driverEnv(process.env, { roots: [R] });\nconst E6 = { ...oneScrub(), PORT: '1' };\n${SP2}(process.execPath, ['${SV2}'], { env: E6 });\n`),
+    nestedNone: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(driverEnv(process.env, { tmp: T })) });\n`),   // the inner scrub's own folder, dropped by the outer one (no root)
+    selfWrapper: nt(`const selfWrap = (h = null) => ({ ...selfWrap(h), PORT: '1' });\n${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), ...selfWrap() } });\n`),   // read once, never followed for ever
   };
   const green = {
     tmpOption: nt(`${SP2}(${CR2}, ['about:blank'], { env: driverEnv(process.env, { runnerNames: false, tmp: T }) });\n`),
@@ -261,10 +294,12 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     declared: nt(`const E4 = { ...driverEnv({ ...process.env, HOME: H }), TMPDIR: T };\n${SP2}(process.execPath, ['${SV2}'], { env: E4 });\n`),
     wrapper: nt(`const oneScrub = (h = null) => driverEnv(process.env, { roots: [R], tmp: T });\nconst E5 = { ...oneScrub(), PORT: '1' };\n${SP2}(process.execPath, ['${SV2}'], { env: E5 });\n`),
     runtimeTmp: nt(`const rt = F.${RT2}({ env: driverEnv(process.env, { roots: [R] }), tmpDir: T });\n`),
+    rootedInside: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: T }, { roots: [T] }) });\n`),   // the TMPDIR IS a root it is handed: it survives
+    nestedRooted: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(driverEnv(process.env, { tmp: T }), { roots: [T] }) });\n`),   // the inner folder IS a root the outer scrub is handed
     outside: nt(`${SP2}(process.execPath, ['${SV2}'], { env: { ...process.env } });\n`),   // outside the scrub: the FIRST law's to count, never the second's
   };
-  ok(Object.values(red).every((n) => n === 1), 'RED (planted, the second law): a hub through driverEnv naming no temp folder, a browser with runnerNames only, a name declared twice — once with a TMPDIR after the scrub, once without (EVERY declaration must name one), a parameter handed to driverEnv (it names none), a runtime handed a scrubbed env and no tmpDir', red);
-  ok(Object.values(green).every((n) => n === 0), 'GREEN (planted, the second law): driverEnv\'s tmp:, a TMPDIR set after the scrub, a declaration that names one, a local wrapper whose body names one (spread), a runtime handed tmpDir:; and a start OUTSIDE the scrub is left to the first law', green);
+  ok(Object.values(red).every((n) => n === 1), 'RED (planted, the second law): a hub through driverEnv naming no temp folder, a browser with runnerNames only, a name declared twice — once with a TMPDIR after the scrub, once without (EVERY declaration must name one), a parameter handed to driverEnv (it names none), a runtime handed a scrubbed env and no tmpDir; r9680 — A PLACE, NEVER A WORD: a TMPDIR inside the scrubbed argument with no root (the scrub drops it), a base carrying a TMPDIR handed INTO the scrub, a local wrapper whose body names none; a scrub nested in the argument of another (the outer one drops its tmp:), and a wrapper calling itself (read once, never for ever)', red);
+  ok(Object.values(green).every((n) => n === 0), 'GREEN (planted, the second law): driverEnv\'s tmp:, a TMPDIR set after the scrub, a declaration that names one, a local wrapper whose body names one (spread), a runtime handed tmpDir:, a TMPDIR inside the scrubbed argument that IS a root it is handed, a nested scrub whose tmp: IS a root the outer one is handed; and a start OUTSIDE the scrub is left to the first law', green);
   const B = { 'bl-ci': {}, 'bl-tests-a': { 'scripts/test-b.mjs': { n: 2 } } }, C = { 'scripts/test-b.mjs': { n: 2, at: ['driver:4', 'chrome:9'] } }, R1 = { 'bl-ci': [[0, 0]], 'bl-tests-a': [[1, 2]] };
   const t0 = findingsTemp(C, B, () => true, R1), tNew = findingsTemp({ ...C, 'scripts/test-c.mjs': { n: 1, at: ['hub:3'] } }, B, () => true, R1);
   const tUp = findingsTemp({ 'scripts/test-b.mjs': { n: 3, at: ['driver:4', 'chrome:9', 'hub:12'] } }, B, () => true, R1);
@@ -317,4 +352,52 @@ ok(!g0.above.length && !g0.below.length && !g0.lanes.length && !g0.ratchetBad.le
 ok(gNew.above.length === 1 && gNew.above[0].includes('PLANT is built at run time from pieces') && gUp.above.length === 1 && gUp.above[0].includes('START goes through the one scrub') && gCured.below.length === 1 && gGone.below.length === 1
   && gLane.lanes.length === 1 && gTwice.lanes.length === 1 && gRise.ratchetBad.length === 1 && gStale.ratchetBad.length === 1 && gNoRatchet.ratchetBad.length === 1,
   'RED (planted): a new file with a start and no row, a file above its row (each red naming the two ways out), a cured file whose row stands, a row whose file is gone, a block of another lane, a file in two blocks, a lane\'s ratchet that rises, one whose last entry is not its block\'s totals, a lane with a block and no ratchet — each a finding', { gNew, gUp, gCured, gGone, gLane, gTwice, gRise, gStale, gNoRatchet });
+// ── THE SUITE's OWN NAMES THROUGH THE SCRUB (主开发 r9676, lane bl-ci): a hub started through the one scrub posts its content-policy
+// reports to its SUITE's file (scripts/scratch.mjs sets it at import), exactly as a hub started the old way did — whatever the start
+// filtered first. A «suite» child sets the file as the harness does, starts a stand-in HUB through the scrub in the two forms the
+// tree uses (runnerNames: false; a base filtered of the prefix before driverEnv), and the hub — the product's own report writer
+// (src/server/csp-reports.js, handed the file by its env exactly as server.js does) — records ONE breach; the suite's file holds it.
+// RED: the scrub as it stood at the release (driverEnv without the hand-back), on a copy — the file holds nothing. ──
+{
+  ok(HARNESS_OWN.includes(CSP_REPORTS_ENV), `driverEnv's harness names (${HARNESS_OWN.join(', ')}) hold the file scripts/scratch.mjs sets for its hubs (${CSP_REPORTS_ENV}) — the two cannot drift`);
+  const D = scratchDir('scrub-csp'), DATA = path.join(D, 'data'); fs.mkdirSync(DATA, { recursive: true });
+  const HUB = path.join(D, 'hub.cjs'), SUITE = path.join(D, 'suite.mjs');
+  fs.writeFileSync(HUB, [
+    "'use strict';",
+    "const path = require('path'), R = process.env.LEG_REPO;",
+    "const C = require(path.join(R, 'src', 'app-csp.js')), S = require(path.join(R, 'src', 'server', 'csp-reports.js'));",
+    "const quiet = { log() {}, info() {}, warn() {}, error() {} };",
+    `const sink = S.create({ dataDir: process.env.LEG_DATA, file: process.env.${CSP_REPORTS_ENV} || null, log: quiet });`,
+    "const got = C.reportsOf(JSON.stringify({ 'csp-report': { 'document-uri': 'http://127.0.0.1:1/', 'violated-directive': 'script-src-elem', 'effective-directive': 'script-src-elem', 'blocked-uri': 'inline', 'source-file': 'http://127.0.0.1:1/app.js', 'line-number': 1, disposition: 'report' } }), { sample: true });",
+    "sink.record(got);",
+    `process.stdout.write(JSON.stringify({ handed: process.env.${CSP_REPORTS_ENV} || null, reports: got.length }));`,
+  ].join('\n') + '\n');
+  const SP3 = ['spawn', 'Sync'].join('');   // the child program's own start, built from pieces like every text this file holds
+  fs.writeFileSync(SUITE, [
+    "const [KEEPER, FILE, HUBF, FORM] = process.argv.slice(2);",
+    `process.env.${CSP_REPORTS_ENV} = FILE;   // as scripts/scratch.mjs does at import`,
+    "const { driverEnv } = await import(KEEPER);",
+    "const env = FORM === 'filtered' ? driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VIBESPACE_'))), { roots: [] }) : driverEnv({ ...process.env }, { runnerNames: false });",
+    `const { ${SP3} } = await import('node:child_process');`,
+    `const r = ${SP3}(process.execPath, [HUBF], { env, encoding: 'utf8', timeout: 20000 });`,
+    "process.stdout.write(r.stdout || JSON.stringify({ err: String(r.stderr || '').slice(-300) }));",
+  ].join('\n') + '\n');
+  const lines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+  const trial = (keeper, form, tag) => {
+    const file = path.join(D, `${tag}-${form}.jsonl`);
+    const r = spawnSync(process.execPath, [SUITE, pathToFileURL(keeper).href, file, HUB, form], { encoding: 'utf8', timeout: 30000, env: { ...process.env, LEG_REPO: REPO, LEG_DATA: path.join(DATA, `${tag}-${form}`) } });
+    let o = null; try { o = JSON.parse(r.stdout); } catch { o = null; }
+    return { o, held: lines(file), err: String(r.stderr || '').slice(-300) };
+  };
+  const KEEPER_NOW = path.join(REPO, 'scripts', 'lib', 'keeper-record-ends.mjs');
+  const now = { off: trial(KEEPER_NOW, 'off', 'now'), filtered: trial(KEEPER_NOW, 'filtered', 'now') };
+  console.log(`  · the suite's report file through the scrub: runnerNames: false → the hub handed ${JSON.stringify(now.off.o && now.off.o.handed ? 'the file' : null)}, ${now.off.held} line(s) held; a base filtered of the prefix → ${JSON.stringify(now.filtered.o && now.filtered.o.handed ? 'the file' : null)}, ${now.filtered.held} line(s)`);
+  ok(now.off.held === 1 && now.filtered.held === 1 && !!now.off.o && now.off.o.reports === 1,
+    'a hub started through the scrub — after runnerNames: false, and after a base filtered of the prefix — records its ONE breach in the SUITE\'s file (the policy guard sees it)', now);
+  const SRC = fs.readFileSync(KEEPER_NOW, 'utf8'), CURE = SRC.split('\n').find((l) => l.includes('for (const k of HARNESS_OWN)')) || '';
+  const RELEASE = CURE ? mutantCopies('scrub-csp', REPO).write('scripts/lib/keeper-record-ends.mjs', SRC.replace(CURE + '\n', ''), 'release-scrub', { esm: true }) : null;
+  const red = RELEASE ? { off: trial(RELEASE, 'off', 'red'), filtered: trial(RELEASE, 'filtered', 'red') } : null;
+  ok(!!red && red.off.held === 0 && red.filtered.held === 0, `RED CONTROL (the scrub as it stood at the release, on a copy): the suite's file holds ${red ? red.off.held + red.filtered.held : '—'} line(s) — the hub was handed no file, the guard blind; the leg above goes red on it`, red);
+}
+
 report();
