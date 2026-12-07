@@ -125,7 +125,7 @@ const CH_TEXT_SPEC = {
   unreact: { n: 3, what: 'the emoji key', remedy: 'escape the inner quotes of --why (its text is ONE argument)', valued: ['--why'], optional: [], bare: [] },
   withdraw: { n: 1, what: 'the proposal id', remedy: 'escape the inner quotes of --why (its text is ONE argument)', valued: ['--why'], optional: [], bare: [] },
   recall: { n: 2, what: 'the message id', remedy: 'escape the inner quotes of --why (its text is ONE argument)', valued: ['--why'], optional: [], bare: [] },
-  search: { n: 1, what: 'the search', remedy: 'quote the words as ONE argument ("two words"), or escape the inner quotes', valued: ['--account', '--limit'], optional: [], bare: ['--full'] },
+  search: { n: 1, what: 'the search', remedy: 'quote the words as ONE argument ("two words"), or escape the inner quotes', valued: ['--account', '--limit', '--from'], optional: [], bare: ['--full'] },
 };
 const CH_SPEC = CH_TEXT_SPEC[verb] || null;
 const DOORS = TX && CH_SPEC && CH_SPEC.doors ? TX.takeDoors(args.slice(1), ['text']) : null;
@@ -336,7 +336,7 @@ const USAGE = `vibespace-channels — read connected channels, PROPOSE replies (
                                                      direct); refused by name: not-yours (only the user's own), window-passed
                                                      (the channel's recall window), unsupported (a channel without recall),
                                                      not-visible (a conversation outside your reach — the user grants reach)
-  vibespace-channels search "words (all must appear)" [--account <id>] [--limit N] [--full]
+  vibespace-channels search "words (all must appear)" [--account <id>] [--limit N] [--full] [--from <next>]
                                                    ← what is STORED (free): every word, each anywhere in a message, its sender or its
                                                      conversation's title; --full = those first, then what ONE page of the account's own
                                                      search over its whole history ADDS (your share, one per account per 20 s)
@@ -915,10 +915,11 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   }
   if (verb === 'search') {
     const q = chText(1);   // lane cli-one-text-arg: the words are ONE argument — a stray word ⇒ exit 2 (never a narrower search)
-    if (!q || q.startsWith('--')) { console.error('usage: vibespace-channels search "words (all must appear)" [--account <id>] [--limit N] [--full]'); process.exit(1); }
+    if (!q || q.startsWith('--')) { console.error('usage: vibespace-channels search "words (all must appear)" [--account <id>] [--limit N] [--full] [--from <next>]'); process.exit(1); }
     const qs = new URLSearchParams({ q });
     if (flag('--account')) qs.set('account', flag('--account'));
     if (flag('--limit')) qs.set('limit', flag('--limit'));
+    if (flag('--from')) qs.set('from', flag('--from'));   // B-5ab4 step 4: go on from the previous answer's place (its «more remains» line)
     // design 010: --full = the account's OWN search (one page, the agents' share, a floor) — hits outside what you can see are absent
     const full = args.includes('--full');
     // lane channels-search-says-hidden (a field miss 2026-10-21: `--full` printed only what the vendor ADDED and «found
@@ -949,7 +950,10 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
         if (o.state === 'done' && !(Array.isArray(o.notSearched) && o.notSearched.length)) console.log('(older mail was searched by title)');
       }
     }
-    said(r, rows.length ? null : `nothing you can see matches "${q}".`);
+    // B-5ab4 step 4 (lane lg-providers, 主开发 r9495 / r9583): ONE SLICE an ask — «nothing matches» only when nothing more remains
+    said(r, rows.length || r.next ? null : `nothing you can see matches "${q}".`);
+    if (r.slice && Number(r.slice.unread) > 0) console.log(`(${Number(r.slice.unread)} conversation(s) could not be read now — the rest was searched)`);
+    if (r.next) console.log(`(more remains: ask again with --from ${shellWord(r.next)})`);
     console.log(`(searched what is stored: ${Number(r.covered) || 0} conversation(s) you can see${r.match === 'every-word' ? ' · every word must appear, each anywhere in a message, its sender or its conversation\'s title' : ''}${r.fullOffered && !full ? '; --full asks the account\'s own search' : ''})`);
     if (!full) return;
     qs.set('full', '1');

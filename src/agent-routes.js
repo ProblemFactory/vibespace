@@ -2610,11 +2610,12 @@ app.get('/api/agent/channels/search', async (req, res) => {
   try {
     // design 010: `full=1` = ONE page of the account's OWN search (the agents' share, a 20 s floor, reach after the answer)
     // lane channels-search-says-hidden: `saved` = the saved hits the CLI printed first (its own plain search) — `--full`'s words name them
-    const r = await eng.searchFor(channelPrincipal(s, id), String(req.query.q || ''), { adapterId: req.query.account ? String(req.query.account) : null, limit: Number(req.query.limit) || 50, full: req.query.full === '1' || req.query.full === 'true', saved: /^\d{1,4}$/.test(String(req.query.saved || '')) ? Number(req.query.saved) : null });
+    const r = await eng.searchFor(channelPrincipal(s, id), String(req.query.q || ''), { adapterId: req.query.account ? String(req.query.account) : null, limit: Number(req.query.limit) || 50, full: req.query.full === '1' || req.query.full === 'true', saved: /^\d{1,4}$/.test(String(req.query.saved || '')) ? Number(req.query.saved) : null, from: req.query.from ? String(req.query.from).slice(0, 2048) : null });   // B-5ab4 step 4: the previous slice's next
     // lane search-card-open (.233): a --full search's memo scope rides its touches (the row's dialog reads that memo
     // first) — the card's key, never the agent's answer
     const memo = r && r.memoScope;
     if (r) delete r.memoScope;
+    if (r && r.code === 'search-busy') { res.setHeader('Retry-After', String(r.retryAfterSec || 2)); return res.status(429).json({ ...r, error: r.error || 'busy', code: r.code }); }   // B-5ab4 step 4: the agents' search lane full — ask again
     if (r && r.ok) touchChannel(id, searchTouches(r.results, { query: String(req.query.q || ''), memo }));   // one touch per conversation hit (the most hits first, bounded) — .212: + what was searched and ≤ 50 hit refs each
     chanAnswer(res, r);
   }

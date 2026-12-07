@@ -760,11 +760,26 @@ function create(engineCtx) {
    * leaks too) in an account the caller reads or may request something of; an account it has no reach in at all stays
    * total (§8: hidden is not searchable). `saidKind` = the answer's KEY (PURE `SR.searchSaidKind`; the CLI words it with the caller's own `q`, never the server); `match` = how several words match.
    */
-  async function searchFor(ctx, q, { adapterId = null, limit = 50, full = false, saved = null } = {}) {
+  async function searchFor(ctx, q, { adapterId = null, limit = 50, full = false, saved = null, from = null } = {}) {
     const query = String(q || '').trim();
     if (query.length < 2) return { ok: false, code: 'bad-request', error: 'a search needs at least 2 characters' };
     const n = Math.min(200, Math.max(1, Number(limit) || 50));
     if (full) return searchFullFor(ctx, query, { adapterId, limit: n, saved });
+    // B-5ab4 STEP 4 (lane lg-providers, 主开发 r9495 / r9583): ONE SLICE AN ASK — the logs it may read, newest conversation first, at
+    // most the slice's bytes or time across the accounts in their order, from `from` (the previous answer's opaque `next`); inside the
+    // AGENTS' LANE (one slice hub-wide; an ask waited past its bound answers busy, by name — never hangs, never jumps the line); the
+    // answer hands on `next` (null at the end). An engine with no lane (a harness of this module alone): the release's one capped pass.
+    const SLN = (() => { try { return engineCtx.searchLane || null; } catch { return null; } })();
+    const c = SLN && from ? SLN.cursorOf(String(from)) : null;
+    if (SLN && from && (!c || !c.acct)) return { ok: false, code: 'bad-request', error: 'that search cursor is not one this hub handed on — search again without --from' };
+    // the agents' lane is taken at the slice's FIRST store read (the reach walk before it runs as the release's, in its own turns)
+    let release = null;
+    const BUSY = { ok: false, code: 'search-busy', retryAfterSec: 2, error: "the search is busy — another agent's search is reading now; ask again in a moment" };
+    const lane = async () => { if (SLN && !release) release = await SLN.agentSlot(); return !SLN || !!release; };
+    try {
+    const sliced = !!SLN;
+    const budget = { bytes: sliced ? SLN.SLICE_BYTES : 0, until: sliced ? Date.now() + SLN.SLICE_MS : 0 };
+    let nextOut = null, unreadN = 0, begun = !c;
     let covered = 0, accounts = 0;
     const results = [];
     const blind = [], dead = [];
@@ -778,6 +793,9 @@ function create(engineCtx) {
     let ownByAcct = null;
     for (const rec of adapterRecords().adapters) {
       if (rec.enabled === false || (adapterId && rec.id !== adapterId)) continue;
+      if (sliced && !begun) { if (rec.id !== c.acct) continue; begun = true; }   // step 4: the accounts before the cursor's were read
+      const curHere = sliced && c && rec.id === c.acct ? c.cur : null;
+      if (sliced && !curHere && (budget.bytes <= 0 || Date.now() >= budget.until)) { nextOut = SLN.nextOf(null, rec.id); break; }   // the slice spent: this account from its first log, next ask
       if (view && searchKnowsNothing(ctx, rec, view, reachOf, () => ownByAcct || (ownByAcct = ownKeysByAccount()))) continue;
       // kept (checked again in THIS run, after the await) ⇒ the account's kept keys, a SNAPSHOT of keys, each row read as the walk
       // reaches it (主开发 r4520: rowsOf copied every row of the account out of the index in one turn — 15–17 ms of the search's longest
@@ -802,7 +820,11 @@ function create(engineCtx) {
         if (rec.namesReadable && rec.namesReadable.ok === false) blind.push(rec.label || rec.id);   // lane channel-names-readable
         if (signinDead(rec)) dead.push(rec.label || rec.id);   // lane channel-reauth-visible
         // only the VISIBLE conversations' logs are read for what it is shown
-        const r = await store.search(rec.id, query, { limit: 200, convIds: [...visible.keys()] });
+        if (!(await lane())) return BUSY;
+        const r = sliced
+          ? await store.searchSlice(rec.id, query, { limit: 200, maxBytes: Math.max(1, budget.bytes), sliceMs: Math.max(1, budget.until - Date.now()), convIds: [...visible.keys()], from: curHere })
+          : await store.search(rec.id, query, { limit: 200, convIds: [...visible.keys()] });
+        if (sliced) { budget.bytes -= r.scannedBytes || 0; unreadN += r.unread || 0; if (r.next) nextOut = SLN.nextOf(r.next, rec.id); r.coverage = { scanned: r.files }; }
         truncated = truncated || !!r.truncated;
         covered += (r.coverage && r.coverage.scanned) || 0;   // design 010: what was searched — of what it can see only
         // verify r2 (IDENTITY): the search was an await — a conversation whose reach was removed meanwhile gives nothing.
@@ -820,18 +842,24 @@ function create(engineCtx) {
           if (results.length >= n) break;
         }
       }
-      // the conversations it may NOT read: searched for EXISTENCE only — nothing of a record is kept or counted
-      if (kept.size && !hidden.match) {
+      // the conversations it may NOT read: searched for EXISTENCE only — nothing of a record is kept or counted (step 4: once a scan,
+      // where the account's slices begin — the release's one capped pass)
+      if (kept.size && !hidden.match && !curHere) {
+        if (!(await lane())) return BUSY;
         const h = await store.search(rec.id, query, { limit: 1, convIds: [...kept.keys()] });
         hidden.capped = hidden.capped || !!(h.coverage && h.coverage.capped);
         // reach AGAIN after the await: a conversation the user shared meanwhile is no hidden match (it reads it now)
         hidden.match = h.results.some((x) => kept.has(String(x.convId)) && !stillSees(ctx, rec.id, String(x.convId)));
       }
       if (results.length >= n) { truncated = true; break; }
+      if (nextOut) break;   // step 4: the slice ended inside this account
     }
+    // step 4, r9583 (c): AT THE HITS' BOUND THE SCAN ENDS — nothing further is read, the answer says more exist (narrow the words)
+    if (sliced && truncated) nextOut = null;
+    if (release) release();   // step 4: the agents' lane is the MESSAGE scan's — given back before C4d's older search (its own share of its own line)
     // B-f37d C4d (主开发 r9216 line 6, r9231): OLDER MAIL — the agents' title search over the archive, after the stored messages; none
     // known to this agent (or no archive at all): no key, the release's answer byte for byte
-    const older = results.length < n ? await olderSearchFor(ctx, query, { adapterId, n: n - results.length, view, reachOf, ownBy: () => ownByAcct || (ownByAcct = ownKeysByAccount()) }) : null;
+    const older = results.length < n && !c ? await olderSearchFor(ctx, query, { adapterId, n: n - results.length, view, reachOf, ownBy: () => ownByAcct || (ownByAcct = ownKeysByAccount()) }) : null;
     if (older) {
       // C4d's follow (r9321 F1): REACH ANEW FOR THE HOT HITS TOO — the older wait can last tens of seconds; every hot hit is judged again
       // (once a conversation) and one withheld meanwhile gives nothing, as the release's gone-set does after its own await
@@ -855,8 +883,10 @@ function create(engineCtx) {
     results.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
     const fullOffered = adapterRecords().adapters.some((r) => r.enabled !== false && (!adapterId || r.id === adapterId) && searchRowOf(registry.capsOf(r.kind)));
     const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hidden.match, capped: hidden.capped && !hidden.match, accounts });   // lane search-no-group-log: a KEY, never the caller's query
-    if (older) return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), older: olderWords(older) };   // C4d: the release's reply + the older search's words
-    return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead) };
+    const sl = sliced ? { next: nextOut, slice: { read: covered, unread: unreadN } } : {};   // step 4: the place to go on from (opaque), what this slice read
+    if (older) return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), ...sl, older: olderWords(older) };   // C4d: the release's reply + the older search's words
+    return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), ...sl };
+    } finally { if (release) release(); }   // step 4: the agents' lane given back on every road out
   }
   /** B-f37d C4d (主开发 r9216 line 6, r9231 (1) (2) (3)): THE AGENTS' SEARCH OVER OLDER MAIL — by title (an older thread carries no
    *  stored message), over the archived accounts this agent may know (knowsOlder: never decided from the hot rows alone; an account it

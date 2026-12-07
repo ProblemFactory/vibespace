@@ -3633,6 +3633,100 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (hits.length > limit) truncated = true;
     return { results: hits.slice(0, limit), scannedBytes: scanned, truncated, files, matched, coverage: { scanned: files, total: names.length, capped, oldestAt } };
   }
+  /** B-5ab4 STEP 4 (lane lg-providers, 主开发 r9495 / r9583): THE SEARCH's CAP SLICED — ONE SLICE of an account's message scan, in
+   *  search's own order (the logs newest conversation first), from `from` — the cursor the slice before handed on: the sort key of the
+   *  log it stopped in or after, the byte it stopped at inside it (`end`), the instant that slice began (`t`) — up to `maxBytes` read
+   *  or `sliceMs` passed, the first reached, judged between two windows (a slice may stop INSIDE a log: the next goes on from that
+   *  byte, never half a line). A log changed since the slice before (its lastAt past `t`, so now sorted ahead of the cursor) is read
+   *  again whole: its older lines may not have been read — never lost; a hit seen twice is the caller's to drop by its key. A log
+   *  that cannot be read — gone, not opened, cut short or rewritten under the walk — is COUNTED (`unread`), never passed over in
+   *  silence and never read as empty. `stop()` ends the slice between two windows (Stop, a newer ask, a closed dialog).
+   *  → {results (≤ limit, newest first), matched, truncated (more hits in this slice than kept), files (logs read whole in this slice,
+   *  a log read again not counted twice), unread, scannedBytes, total (the account's logs), next (null after the last log), nextAt
+   *  (the lastAt of the first log not read yet — null when unknown: the caller's bound rule never ends on it), stopped, oldestAt} */
+  async function searchSlice(adapterId, q, { limit = 100, maxBytes = 64 * 1024 * 1024, sliceMs = 2000, convIds = null, from = null, stop = null } = {}) {
+    const sNeedle = String(q || '').trim().toLowerCase();
+    const sWords = [...new Set(sNeedle.split(/\s+/).filter(Boolean))];
+    const t1 = Date.now();
+    const empty = { results: [], matched: 0, truncated: false, files: 0, unread: 0, scannedBytes: 0, total: 0, next: null, nextAt: null, stopped: false, oldestAt: null };
+    if (!sNeedle) return empty;
+    const sDir = path.join(msgsDir, safeSeg(adapterId));
+    let sNames = [];
+    try { sNames = await fs.promises.readdir(sDir); } catch { return empty; }
+    const sLogs = await logFilesOf(adapterId, sNames, convIds);
+    sNames = sLogs.names;
+    const { lastAtOf: sLastAt, titleOf: sTitles } = sLogs;
+    const keyOf = (n) => ({ has: sLastAt.has(n) ? 1 : 0, at: sLastAt.get(n) || 0, n });
+    const cmpKey = (a, b) => (b.has - a.has) || (b.at - a.at) || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0);
+    sNames.sort((a, b) => cmpKey(keyOf(a), keyOf(b)));
+    const cur = from && typeof from === 'object' && typeof from.n === 'string' ? { has: from.has ? 1 : 0, at: Number(from.at) || 0, n: from.n, end: Math.max(0, Math.floor(Number(from.end) || 0)), t: Number(from.t) || 0 } : null;
+    // THIS SLICE's ORDER: the log the slice before stopped inside (from its byte), the logs changed since (again, whole), then every log
+    // after the cursor
+    const plan = [];
+    if (cur) {
+      if (cur.end > 0 && sNames.includes(cur.n)) plan.push({ n: cur.n, endAt: cur.end });
+      for (const n of sNames) { if (n !== cur.n) { const k = keyOf(n); if (cmpKey(k, cur) < 0 && k.at > cur.t) plan.push({ n, again: true }); } }
+      for (const n of sNames) { if (n !== cur.n && cmpKey(keyOf(n), cur) > 0) plan.push({ n }); }
+    } else for (const n of sNames) plan.push({ n });
+    let read = 0, files = 0, unread = 0, matched = 0, stopped = false, oldestAt = null, next = null, nextAt = null;
+    let lastDone = cur ? { has: cur.has, at: cur.at, n: cur.n } : null;
+    const found = [];
+    const over = () => read >= maxBytes || Date.now() - t1 >= sliceMs;
+    const atOf = (n) => (sLastAt.has(n) ? sLastAt.get(n) || 0 : null);
+    let idx = 0;
+    for (; idx < plan.length; idx++) {
+      const { n, endAt = 0, again = false } = plan[idx];
+      if (stop && stop()) { stopped = true; break; }
+      if (idx > 0 && !again && over()) break;   // the budget spent between two logs: the next slice begins at this one
+      const logPath0 = path.join(sDir, n);
+      let stat0; try { stat0 = await fs.promises.stat(logPath0); } catch { unread++; if (!again) lastDone = keyOf(n); continue; }
+      if (endAt > stat0.size) { unread++; continue; }   // rewritten shorter since the slice before: what is left is not what was there (the cursor keeps its key)
+      let handle; try { handle = await fs.promises.open(logPath0, 'r'); } catch { unread++; if (!again) lastDone = keyOf(n); continue; }
+      const ttl = sTitles.get(n) || '';
+      const wanted = sWords.filter((w) => !ttl.includes(w));
+      const judgeLine = (ln) => {
+        if (!ln) return;
+        if (wanted.length && !((lower) => wanted.every((w) => lower.includes(w)))(ln.toLowerCase())) return;
+        let row; try { row = JSON.parse(ln); } catch { return; }
+        const haystack = `${row.text || ''}\n${(row.author && (row.author.name || '')) || ''}\n${(row.attachments || []).map((a) => (isFileRow(a) ? a.name : '')).join(' ')}`.toLowerCase();
+        if (wanted.every((w) => haystack.includes(w))) { matched++; found.push(row.convId ? patchedOne(adapterId, String(row.convId), row) : row); }
+      };
+      let paused = 0, changed = false;
+      try {
+        let wEnd = endAt > 0 ? endAt : stat0.size, wCarry = Buffer.alloc(0);
+        while (wEnd > 0) {
+          const wStart = Math.max(0, wEnd - TAIL_BYTES);
+          const wBuf = Buffer.allocUnsafe(wEnd - wStart);
+          { if (await readExact(handle, wBuf, 0, wBuf.length, wStart) !== wBuf.length) throw logChanged(); }
+          read += wBuf.length;
+          let wChunk = wCarry.length ? Buffer.concat([wBuf, wCarry]) : wBuf;
+          if (wStart > 0) { const cut = wChunk.indexOf(0x0a); wCarry = cut < 0 ? wChunk : wChunk.subarray(0, cut); wChunk = cut < 0 ? Buffer.alloc(0) : wChunk.subarray(cut + 1); } else wCarry = Buffer.alloc(0);
+          const wText = wChunk.toString('utf-8');
+          if (wStart === 0) { const cut = wText.indexOf('\n'); try { const row0 = JSON.parse(cut < 0 ? wText : wText.slice(0, cut)); const at0 = Number(row0 && row0.at); if (at0 > 0 && (oldestAt === null || at0 < oldestAt)) oldestAt = at0; } catch { } }
+          for (const ln of wText.split('\n')) judgeLine(ln);
+          wEnd = wStart;
+          if (wEnd > 0) {
+            // between two windows: Stop, or the budget spent — the lines before `wEnd + wCarry` are not read yet (they wEnd before a
+            // newline: never half a ln), the next slice goes on from there
+            if ((stop && stop()) || (!again && over())) { paused = wEnd + wCarry.length; if (stop && stop()) stopped = true; break; }
+            await nextTurn();
+          }
+        }
+      } catch { changed = true; } finally { try { await handle.close(); } catch (e) { sayHandleClose(`${adapterId} (a search slice)`, e); } }
+      // the log the slice before stopped inside keeps the CURSOR's key (its lastAt may have moved since: never a jump in the order)
+      const ownKey = endAt > 0 ? { has: cur.has, at: cur.at, n } : keyOf(n);
+      if (changed) { unread++; if (!again && !endAt) lastDone = ownKey; }
+      else if (paused > 0) { next = { ...ownKey, end: paused, t: t1 }; nextAt = ownKey.has ? ownKey.at : null; idx = plan.length + 1; }
+      else if (!again) { files++; if (!endAt) lastDone = ownKey; }
+      if (found.length > limit * 4) { found.sort((a, b) => cmpRecord(b, a)); found.length = limit * 2; }
+      if (idx > plan.length || stopped) break;
+    }
+    if (!next && !stopped && idx < plan.length) { next = lastDone ? { ...lastDone, end: 0, t: t1 } : null; nextAt = atOf(plan[idx].n); }
+    if (stopped && !next && idx < plan.length) next = lastDone ? { ...lastDone, end: 0, t: t1 } : null;
+    found.sort((a, b) => cmpRecord(b, a));
+    const truncated = found.length > limit;
+    return { results: found.slice(0, limit), matched, truncated, files, unread, scannedBytes: read, total: sNames.length, next, nextAt, stopped, oldestAt };
+  }
 
   // ── ATTACHMENTS, fetched on demand, LRU per ACCOUNT (2026-09-26) ─────────
   const attRoot = path.join(dir, OWN_FOLDERS.attachments);
@@ -4996,7 +5090,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
-    prependRecords, oldestRecord, oldestRecordAsync, search, attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
+    prependRecords, oldestRecord, oldestRecordAsync, search, searchSlice, attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush

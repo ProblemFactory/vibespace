@@ -3918,6 +3918,8 @@ test-channels-slack-send ⑩.
 
 ### Communication panel — SLACK'S OWN SEARCH (lane slack-search, 2.369.259 — the owner, 2026-10-12: 「话说slack不支持搜索吗？」)
 
+**The saved-copy search reads in slices (B-5ab4 step 4, lane lg-providers, 主开发 r9495 / r9583).** The dialog asks each account's FIRST slice (its newest 64 MiB of logs, or 2 s) and shows the hits at once, newest first, then asks the next slices by itself — no button — each adding its hits in place, the line saying only what was read: «Searching… N of M conversations read». At the end the release's «Searched the N conversations saved here»; «No message matches.» only then. Stop (its button while it runs; closing the dialog; new words) ends the scan between two windows. At the newest hundred (once no unread log can hold a newer hit) nothing further is read and the line says more exist — narrow the words. A log that cannot be read is COUNTED («K conversations could not be read now — the rest was searched»), never skipped in silence. An agent's search reads ONE slice an ask and hands on `next` — the CLI's «more remains: ask again with --from <next>» — in the agents' lane (one slice hub-wide, first come first served; an ask waited past 5 s is told the search is busy, ask again); a person's search never waits in that line. Nothing is indexed (r9495).
+
 The Channels search box searches a Slack account's whole workspace too, as it does Lark and Gmail (design 010's third
 reading row, now declared on src/channels/slack.js). A press asks Slack's `search.messages` with the person's words as
 typed (Slack's own `in:#channel` / `from:@person` / `before:` work; nothing is added) — 2 pages of 20 a press, ≤ 10 pages

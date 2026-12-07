@@ -133,6 +133,9 @@ function purgeLeftLine(p) {
   return purgeNote;
 }
 import { enterSubmits } from './chat-enter-keys.js';
+// B-5ab4 step 4 (lane lg-providers): THIS PAGE's OWN ID for the message search — one scan a requester and an account (two devices,
+// two scans; a newer ask of this page supersedes only its own)
+const searchWho = (() => { try { return crypto.randomUUID().replace(/-/g, '').slice(0, 16); } catch { return Math.random().toString(36).slice(2, 14); } })();
 
 /** A short, honest freshness chip. The server sends `{kind, state, seconds}`
  *  and `freshnessText` turns it into words: a claim whose `state` we do not
@@ -623,7 +626,12 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
   input.type = 'search'; input.className = 'chan-opt-input'; input.placeholder = t('Words to find in this account\'s messages');
   input.spellcheck = false;
   const go = btn(t('Search'), null, 'mounts-btn-primary');
-  row.append(input, go);
+  // B-5ab4 step 4: STOP while the slices run (hidden otherwise); this page's own id, one scan a requester (`who`)
+  let stopNow = () => {};
+  const stopBtn = btn(t('Stop'), () => stopNow());
+  stopBtn.classList.add('chan-search-stop'); stopBtn.hidden = true;
+  const postStop = () => { fetch('/api/channels/search/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who: searchWho }) }).catch(() => {}); };
+  row.append(input, go, stopBtn);
   if (scope) {
     const all = btn(t('Search all conversations'), () => { scope = null; all.remove(); const h = dialog.querySelector('h3'); if (h) h.textContent = titleText(); run(); });
     all.classList.add('chan-search-all');
@@ -705,26 +713,43 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
     go.disabled = true; status.textContent = t('Searching…');
     list.textContent = '';
     const s1 = section('chan-search-saved', t('Saved messages'));
-    const answers = await Promise.all(accounts.map((acc) => fetchJson(`/api/channels/search?adapter=${encodeURIComponent(acc.id)}&q=${encodeURIComponent(q)}${sc ? `&conv=${encodeURIComponent(sc.convId)}` : ''}`).then((x) => ({ acc, x }))));
+    // B-5ab4 STEP 4 (lane lg-providers, 主开发 r9495 / r9583): THE CAP SLICED — every account's FIRST slice at once (its hits shown at
+    // once, newest first), then the NEXT slices asked by themselves (no button), each adding its hits in their place and moving the
+    // line («Searching… N of M conversations read») until every account's last log — «No message matches.» ONLY then. Stop (its own
+    // button while it runs; the dialog closed; new words — the engine supersedes this requester's scan) ends it between two windows.
+    // At the hits' bound (the newest hundred: the hundredth's instant at or after every account's next log) nothing further is read.
+    const sliceUrl = (acc, from) => `/api/channels/search?adapter=${encodeURIComponent(acc.id)}&q=${encodeURIComponent(q)}${sc ? `&conv=${encodeURIComponent(sc.convId)}` : ''}&slice=1&who=${encodeURIComponent(searchWho)}${from ? `&from=${encodeURIComponent(from)}` : ''}`;
+    const answers = await Promise.all(accounts.map((acc) => fetchJson(sliceUrl(acc, null)).then((x) => ({ acc, x }))));
     if (my !== gen) return;
     go.disabled = false;
     const bad = answers.find(({ x }) => !x || x.error);
     if (bad && answers.every(({ x }) => !x || x.error)) { status.textContent = routeErrorText(bad.x); return; }
-    const r = { truncated: answers.some(({ x }) => x && x.truncated), results: [] };
-    const cov = { scanned: 0, total: 0, capped: false };
-    for (const { acc, x } of answers) {
-      for (const hit of (x && x.results) || []) r.results.push({ ...hit, adapterId: acc.id });
-      const c = SR.coverageOf(x && x.coverage);
-      cov.scanned += c.scanned; cov.total += c.total; cov.capped = cov.capped || c.capped;
-    }
-    r.results.sort((m, n) => (Number(n.record && n.record.at) || 0) - (Number(m.record && m.record.at) || 0));
+    const LIMIT = 100;
+    const hits = [], seen = new Set(), per = new Map(), savedKeys = new Set();   // savedKeys: section one's hits in section two's key (V6), every slice's
+    const atOf = (h) => Number(h.record && h.record.at) || 0;
+    const take = (acc, x) => {
+      const p = per.get(acc.id) || { read: 0, total: 0, unread: 0, next: null, nextAt: null };
+      per.set(acc.id, p);
+      if (!x || x.error) { p.next = null; return; }
+      const c0 = x.files === undefined && x.coverage ? SR.coverageOf(x.coverage) : null;   // an answer of the release's shape (one whole pass, its own coverage)
+      p.read += c0 ? c0.scanned : Number(x.files) || 0; p.total = Math.max(p.total, c0 ? c0.total : Number(x.total) || 0); p.unread += Number(x.unread) || 0;
+      if (c0 && c0.capped) p.capped = true;
+      p.next = x.next || null; p.nextAt = x.nextAt == null ? null : Number(x.nextAt);
+      // a log changed under the scan is read again whole: a hit seen twice is dropped by its key
+      for (const hit of x.results || []) { const k = `${acc.id}\u0000${hit.convId}\u0000${(hit.record && hit.record.vendorId) || ''}\u0000${atOf(hit)}`; if (!seen.has(k)) { seen.add(k); hits.push({ ...hit, adapterId: acc.id }); savedKeys.add(`${acc.id}\u0000${hit.convId}\u0000${hit.record && hit.record.vendorId}`); } }
+    };
+    for (const { acc, x } of answers) take(acc, x);
+    let ended = null;   // 'stop' | 'bound'
+    const boundReached = () => {
+      if (hits.length < LIMIT) return false;
+      hits.sort((m, n) => atOf(n) - atOf(m));
+      const edge = atOf(hits[LIMIT - 1]);
+      for (const p of per.values()) if (p.next && (p.nextAt == null || p.nextAt > edge)) return false;
+      return true;
+    };
     // lane ui-plain-words (channels-accounts-1): «No message matches.» only when NOTHING more is coming — an account that also
     // searches its own vendor fills section two below; then the empty SAVED section says it in its own note, never the top line
     const vendorAsked = answers.some(({ x }) => x && !x.error && x.vendorSearch);
-    status.textContent = r.results.length ? (r.truncated ? t('{n} results — more exist; narrow the words', { n: r.results.length }) : t('{n} results', { n: r.results.length })) : vendorAsked ? '' : t('No message matches.');
-    // lane channel-names-readable: nothing matched words with letters on an account whose people's names cannot be read
-    const blind = !r.results.length && /\p{L}/u.test(q) ? accounts.find((acc) => acc && acc.namesReadable && acc.namesReadable.ok === false) : null;
-    if (blind) status.textContent = chanCaps.namesSearchText(blind.namesReadable, { t });
     // .212: the agent's hits the saved copy no longer holds (a search older than its window); lane search-card-open
     // (.233; the owner: 「既然 agent 进行了搜索说明 vibespace 已经获取到了相关 data，为啥我点不开？」): no longer a count at the
     // top — section two's head says it and SHOWS them from the memo (the agent's own answer read first, then 'all',
@@ -732,35 +757,65 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
     const fromAgent = q === initial && ((Array.isArray(agentHits) && agentHits.length > 0) || !!agentMemo);
     let gone = 0;
     if (sc && fromAgent) {
-      const have = new Set(r.results.map((h) => String((h.record && h.record.vendorId) || '')));
+      const have = new Set(hits.map((h) => String((h.record && h.record.vendorId) || '')));
       gone = agentHits.filter((h) => h && !have.has(String(h.msgId))).length;
     }
-    s1.note.textContent = SR.coverageText(cov, { t });
-    if (!r.results.length && vendorAsked) s1.note.textContent = [t('No saved message matches'), s1.note.textContent].filter(Boolean).join(' · ');
     const grouped = group && !sc;
     const ck = (h) => `${h.adapterId}\u0000${h.convId}`;
-    let ordered = r.results;
-    if (grouped) { const first = new Map(); r.results.forEach((h, i) => { if (!first.has(ck(h))) first.set(ck(h), i); }); ordered = r.results.map((h, i) => [first.get(ck(h)), i, h]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map((x) => x[2]); }
-    let lastKey = null;
-    for (const hit of ordered) {
-      const name = hit.title || chanCaps.untitledText(null, { t });
-      if (grouped && ck(hit) !== lastKey) { const gh = document.createElement('div'); gh.className = 'chan-search-group'; gh.textContent = name; s1.rows.appendChild(gh); }
-      lastKey = ck(hit);
-      // lane gmail-draft-not-a-message: a hit on the account's unsent draft says so where an author would stand (it went to nobody)
-      const by = hit.record.kind === 'draft' ? t('Draft · not sent') : (hit.record.author && (hit.record.author.name || hit.record.author.id)) || '';
-      const it = hitRow(null, sc || grouped ? '' : name, `${by} · ${rowTime(hit.record.at)}`, String(hit.record.text || '').slice(0, 300));
-      it.dataset.vid = String(hit.record.vendorId || '');
-      // .212: a hit opens its conversation AT that message (the window's own jump)
-      it.onclick = () => { close(); app.openChannel(hit.adapterId, hit.convId, { jump: { vid: hit.record.vendorId, at: hit.record.at } }); };
-      s1.rows.appendChild(it);
-    }
+    const draw = (running) => {
+      hits.sort((m, n) => atOf(n) - atOf(m));
+      const shown = hits.slice(0, LIMIT);
+      const more = hits.length > LIMIT || ended === 'bound';
+      const cov = { read: 0, total: 0, unread: 0 };
+      for (const p of per.values()) { cov.read += p.read; cov.total += p.total; cov.unread += p.unread; }
+      status.textContent = shown.length ? (more ? t('{n} results — more exist; narrow the words', { n: shown.length }) : t('{n} results', { n: shown.length })) : running ? t('Searching…') : vendorAsked ? '' : t('No message matches.');
+      // lane channel-names-readable: nothing matched words with letters on an account whose people's names cannot be read
+      const blind = !running && !shown.length && /\p{L}/u.test(q) ? accounts.find((acc) => acc && acc.namesReadable && acc.namesReadable.ok === false) : null;
+      if (blind) status.textContent = chanCaps.namesSearchText(blind.namesReadable, { t });
+      s1.note.textContent = SR.sliceText({ ...cov, running, bounded: ended !== null || [...per.values()].some((p) => p.capped) }, { t });
+      if (!running && !shown.length && vendorAsked) s1.note.textContent = [t('No saved message matches'), s1.note.textContent].filter(Boolean).join(' · ');
+      stopBtn.hidden = !running;
+      s1.rows.textContent = '';
+      let ordered = shown;
+      if (grouped) { const first = new Map(); shown.forEach((h, i) => { if (!first.has(ck(h))) first.set(ck(h), i); }); ordered = shown.map((h, i) => [first.get(ck(h)), i, h]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map((x) => x[2]); }
+      let lastKey = null;
+      for (const hit of ordered) {
+        const name = hit.title || chanCaps.untitledText(null, { t });
+        if (grouped && ck(hit) !== lastKey) { const gh = document.createElement('div'); gh.className = 'chan-search-group'; gh.textContent = name; s1.rows.appendChild(gh); }
+        lastKey = ck(hit);
+        // lane gmail-draft-not-a-message: a hit on the account's unsent draft says so where an author would stand (it went to nobody)
+        const by = hit.record.kind === 'draft' ? t('Draft · not sent') : (hit.record.author && (hit.record.author.name || hit.record.author.id)) || '';
+        const it = hitRow(null, sc || grouped ? '' : name, `${by} · ${rowTime(hit.record.at)}`, String(hit.record.text || '').slice(0, 300));
+        it.dataset.vid = String(hit.record.vendorId || '');
+        // .212: a hit opens its conversation AT that message (the window's own jump)
+        it.onclick = () => { close(); app.openChannel(hit.adapterId, hit.convId, { jump: { vid: hit.record.vendorId, at: hit.record.at } }); };
+        s1.rows.appendChild(it);
+      }
+    };
+    const going = () => [...per.values()].some((p) => p.next);
+    stopNow = () => { if (!ended) { ended = 'stop'; postStop(); draw(false); } };
+    draw(going() && !boundReached());
+    // THE NEXT SLICES, by themselves — this press's own loop (a newer press, Stop or the dialog closed ends it at the next slice)
+    (async () => {
+      while (my === gen && !ended && going()) {
+        if (boundReached()) { ended = 'bound'; break; }
+        if (!dialog.isConnected) { ended = 'stop'; postStop(); return; }
+        const todo = accounts.filter((acc) => { const p = per.get(acc.id); return p && p.next; });
+        const got = await Promise.all(todo.map((acc) => fetchJson(sliceUrl(acc, per.get(acc.id).next)).then((x) => ({ acc, x }))));
+        if (my !== gen || ended === 'stop') return;
+        if (!dialog.isConnected) { ended = 'stop'; postStop(); return; }
+        for (const { acc, x } of got) take(acc, x);
+        draw(true);
+      }
+      if (my === gen && dialog.isConnected) draw(false);
+    })();
     // SECTION TWO — every searched account's own search, on this press
     const asked = answers.filter(({ x }) => x && !x.error);
     if (!asked.length) return;
     const names = [...new Set(asked.filter(({ x }) => x.vendorSearch).map(({ acc }) => vendorOf(acc)))];
     const s2 = section('chan-search-vendor', SR.sectionHead(asked.filter(({ x }) => x.vendorSearch).map(({ x }) => x.vendorSearch.adds), { t, vendor: names.join(' · ') || vendorOf(asked[0].acc) }));
     if (gone) { const g = document.createElement('span'); g.className = 'chan-search-agenthits'; g.textContent = ` · ${t('{n} of the agent’s hits are not in the saved copy', { n: gone })}`; s2.h.appendChild(g); }
-    const shown = new Set(r.results.map((h) => `${h.adapterId}\u0000${h.convId}\u0000${h.record && h.record.vendorId}`));
+    const shown = new Set();   // B-5ab4 step 4: the vendor rows this section drew; section one's own keys live in savedKeys (they grow with every slice)
     const skel = document.createElement('div'); skel.className = 'chan-search-skel'; skel.hidden = true;
     const sentinel = document.createElement('div'); sentinel.className = 'chan-search-sentinel';
     s2.sec.append(skel, sentinel);
@@ -811,7 +866,7 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
       for (const h of x.hits || []) {
         if (sc && String(h.convId) !== sc.convId) continue;   // .212: scoped to one conversation
         const key = `${st.acc.id}\u0000${h.convId}\u0000${h.vendorId}`;
-        if (shown.has(key)) continue;   // a hit section one already holds appears once (V6)
+        if (shown.has(key) || savedKeys.has(key)) continue;   // a hit section one already holds appears once (V6)
         shown.add(key);
         const chip = document.createElement('span'); chip.className = 'chan-search-chip'; chip.textContent = t('Not saved here');
         const it = hitRow(st.acc, h.known ? `${h.title || chanCaps.untitledText(null, { t })}${h.known === 'archived' ? ` · ${t('older mail')}` : ''}` : t('A conversation not yet synced'), `${h.author && h.author.name ? `${h.author.name} · ` : ''}${rowTime(h.at)}`, String(h.snippet || ''), chip);   // B-f37d C4b: a hit in an older thread says so

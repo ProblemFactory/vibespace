@@ -10246,11 +10246,85 @@ function create(deps = {}) {
   }
 
   /** SEARCH one account's local logs (design §6.5) — async, byte-capped. */
-  async function search(adapterId, q, { limit = 100, convId = null } = {}) {
+  // ── B-5ab4 STEP 4 (lane lg-providers, 主开发 r9495 / r9583): THE SEARCH's CAP SLICED — TWO LANES ─────────────────────────────────────
+  // ONE SLICE is at most SLICE_BYTES of an account's logs read or SLICE_MS passed, the first reached (store.searchSlice). THE PERSON's
+  // LANE: one scan a requester (the page's own id, `who`) and an account — a newer ask of other words supersedes it (its slice stops
+  // between two windows), a retry of the same slice joins it, Stop ends every scan of that requester; at most PERSON_SCANS_MAX kept,
+  // an ended slice's answer ENDED_KEEP_MS for a retry. THE AGENTS' LANE: AGENT_SLICES_MAX slices hub-wide, first come first served; an
+  // ask that has waited past AGENT_WAIT_MS answers by name that the search is busy, ask again — it never hangs and never jumps the line
+  // (r9583 (b)). A person's ask never waits in the agents' line. The cursor handed on is OPAQUE (`next`: the place to go on from, no
+  // words in it — the account, a log's sort key, a byte).
+  const SLICE_BYTES = Number(deps.searchSliceBytes) > 0 ? Math.floor(Number(deps.searchSliceBytes)) : 64 * 1024 * 1024, SLICE_MS = 2000, AGENT_SLICES_MAX = 1,   // searchSliceBytes: a suite's seam (a small slice over a small account)
+   AGENT_WAIT_MS = 5000, PERSON_SCANS_MAX = 64, ENDED_KEEP_MS = 30e3;
+  const personScans = new Map();   // `${who}\u0000${adapterId}` → { words, fk, stopped, p, answer, endedAt }
+  const agentLine = [];
+  let agentRunning = 0;
+  /** the cursor → the opaque `next` (base64url of its numbers and the log's own file name — never a word of the query) */
+  function nextOf(cur, acct = null) {
+    if (!cur || typeof cur !== 'object') return acct ? Buffer.from(JSON.stringify({ v: 1, a: String(acct), n: '' }), 'utf8').toString('base64url') : null;   // an account from its first log
+    return Buffer.from(JSON.stringify({ v: 1, ...(acct ? { a: String(acct) } : {}), h: cur.has ? 1 : 0, t: Number(cur.at) || 0, n: String(cur.n || ''), e: Math.max(0, Math.floor(Number(cur.end) || 0)), s: Number(cur.t) || 0 }), 'utf8').toString('base64url');
+  }
+  /** the opaque `next` → {acct, cur} | null (a cursor this release did not write is no cursor: the caller refuses it by name) */
+  function cursorOf(s) {
+    if (typeof s !== 'string' || !s || s.length > 2048) return null;
+    let o = null; try { o = JSON.parse(Buffer.from(s, 'base64url').toString('utf8')); } catch { return null; }
+    if (o && o.v === 1 && o.n === '' && typeof o.a === 'string' && o.a) return { acct: o.a, cur: null };
+    if (!o || o.v !== 1 || typeof o.n !== 'string' || !o.n || o.n.length > 512) return null;
+    return { acct: typeof o.a === 'string' ? o.a : null, cur: { has: o.h ? 1 : 0, at: Number(o.t) || 0, n: o.n, end: Math.max(0, Math.floor(Number(o.e) || 0)), t: Number(o.s) || 0 } };
+  }
+  function agentRelease() { agentRunning = Math.max(0, agentRunning - 1); const nx = agentLine.shift(); if (nx) nx.go(); }
+  /** THE AGENTS' LANE: a slot when the lane is free → its release (once) | null (waited past AGENT_WAIT_MS — out of the line, nothing read) */
+  async function agentSlot() {
+    const got = (agentRunning < AGENT_SLICES_MAX && !agentLine.length) ? (agentRunning++, true) : await new Promise((z) => {
+      const w = { go: () => { clearTimeout(w.timer); agentRunning++; z(true); } };
+      w.timer = setTimeout(() => { const i = agentLine.indexOf(w); if (i >= 0) agentLine.splice(i, 1); z(false); }, AGENT_WAIT_MS);
+      if (w.timer.unref) w.timer.unref();
+      agentLine.push(w);
+    });
+    if (!got) return null;
+    let given = false;
+    return () => { if (!given) { given = true; agentRelease(); } };
+  }
+  /** THE PERSON's LANE: one slice of one account's scan for one requester (`from` = the previous answer's `next`) */
+  function personSlice(rec, query, { limit, from, who, convId }) {
+    const c = from ? cursorOf(from) : null;
+    if (from && (!c || (c.acct && c.acct !== rec.id))) return Promise.resolve({ ok: false, code: 'bad-request', error: 'that search cursor is not one this hub handed on — search again' });
+    const k = `${who || ''}\u0000${rec.id}`, fk = from || '';
+    const was = personScans.get(k);
+    if (was && was.words === query && was.fk === fk) {
+      if (was.p) return was.p;   // a retry joins the slice in flight
+      if (was.answer && Date.now() - was.endedAt < ENDED_KEEP_MS) return Promise.resolve(was.answer);
+    }
+    if (was) was.stopped = true;   // a newer ask of this requester on this account supersedes it
+    const S = { words: query, fk, stopped: false, p: null, answer: null, endedAt: 0 };
+    personScans.delete(k); personScans.set(k, S);
+    while (personScans.size > PERSON_SCANS_MAX) { const [k0, s0] = personScans.entries().next().value; s0.stopped = true; personScans.delete(k0); }
+    S.p = (async () => {
+      const r = await store.searchSlice(rec.id, query, { limit: Math.min(200, Math.max(1, Number(limit) || 100)), maxBytes: SLICE_BYTES, sliceMs: SLICE_MS, from: c ? c.cur : null, stop: () => S.stopped, ...(convId ? { convIds: [convId] } : {}) });
+      const liveIx = store.index.live();
+      const sc = registry.capsOf(rec.kind);
+      const results = r.results.map((x) => ({ key: `${rec.id}/${x.convId}`, convId: x.convId, title: titleOf(sc, (liveIx[`${rec.id}/${x.convId}`] || {}).title) || null, record: withoutBody(viewOf(rec, x)) }));
+      const sd = searchRowOf(sc);
+      const ans = { ok: true, results, truncated: r.truncated, scannedBytes: r.scannedBytes, files: r.files, unread: r.unread, total: r.total, next: r.next ? nextOf(r.next) : null, nextAt: r.nextAt, stopped: r.stopped,
+        slice: { read: r.files, total: r.total, unread: r.unread, oldestAt: r.oldestAt }, vendorSearch: !from && sd ? { match: sd.match, adds: sd.adds, context: sd.context || null } : null };
+      S.answer = ans; S.endedAt = Date.now(); S.p = null;
+      return ans;
+    })();
+    return S.p;
+  }
+  /** Stop (the dialog's button, its close): every scan of that requester ends between two windows */
+  function stopSearches(who) {
+    let n = 0;
+    const pre = `${String(who || '')}\u0000`;
+    for (const [k, S] of personScans) if (k.startsWith(pre) && !S.stopped) { S.stopped = true; n++; }
+    return { ok: true, stopped: n };
+  }
+  async function search(adapterId, q, { limit = 100, convId = null, from = null, who = null, slice = false } = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec) return { ok: false, code: 'not-found', error: `no such account '${adapterId}'` };
     const query = String(q || '').trim();
     if (query.length < 2) return { ok: false, code: 'bad-request', error: 'a search needs at least 2 characters' };
+    if (slice) return personSlice(rec, query, { limit, from, who, convId });   // B-5ab4 step 4: the dialog's slice
     const r = await store.search(adapterId, query, { limit: Math.min(200, Math.max(1, Number(limit) || 100)), ...(convId ? { convIds: [convId] } : {}) });   // .212: scoped to ONE conversation (the agent's search row)
     const liveIx = store.index.live();
     const sc = registry.capsOf(rec.kind);
@@ -12548,6 +12622,7 @@ function create(deps = {}) {
     get stopped() { return stopped; },
     get timer() { return timer; },
     get coldDoors() { return coldDoorsLate; },   // B-f37d C3 (§79): a family (auth) reads the promote doors through a getter of the root
+    get searchLane() { return { agentSlot, nextOf, cursorOf, SLICE_BYTES, SLICE_MS }; },   // B-5ab4 step 4: the agents' lane and the opaque cursor (searchFor)
     get coldAgent() { return { coldEntryOf, searchColdAgent, PERSON_MS: ChannelsColdDoors.PERSON_MS, pageOrder: FO.pageOrder, afterCursor: FO.afterCursor, meter: coldAgentMeter }; },   // B-f37d C4d: the agents' list and search over older mail read the one entry maker and the agents' scan through the root
   };
   const {
@@ -13168,6 +13243,7 @@ function create(deps = {}) {
     keptStates: ['allow', 'async', 'B-5ab4 unit 1: the attachments of a page with the finds of their kept files — the kept records only (fs.promises), never a vendor or a held file; it answers the records it was handed'],
     attachment: ['refused', 'async', 'cache miss falls back to vendor e.adapter.fetchAttachment + the store’s attachmentPut channels-engine.js:5241'],
     search: ['refused', 'async', 'refused while paused (no allow row): local the store’s search, no vendor channels-engine.js:7025; NOTE store readdirs every log on disk channel-store.js:1753: held ⇒ hits from the logs with null title'],
+    stopSearches: ['allow', 'sync', 'B-5ab4 step 4 (lane lg-providers): marks the search slices of one requester stopped — no store read, no vendor call'],
     searchVendor: ['refused', 'async', 'vendorSearch has NO index gate channels-engine.js:7236: a real vendor search runs while held today'],
     aroundOwner: ['refused', 'async', 'aroundFor calls e.adapter.around, only a rec check channels-engine.js:7254, 7267: a vendor call while held today'],
     readAroundFor: ['refused', 'async', 'convFor peek then a vendor around read channels-access.js:756, 774'],
@@ -13417,7 +13493,7 @@ function create(deps = {}) {
     retryConvCaps,   // lane gmail-reply-known: the owner's Retry on a refused send row
     // 2026-09-26: the aggregated IM — the reader surface, the scheduler's
     // override, the agent refresh, the three assignment grains, the migration
-    conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, keptStates,
+    conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, stopSearches, keptStates,
     walkStart, walkStop,   // B-5ab4 step 3A: the person's two doors of the earlier-messages walk
     apiStreamBound, apiKeep, apiFileOf, apiFileDrop,   // B-3774 (b): the api door's streamed read (its engine part)
     apiAccountKnown: (id) => adapterRecords().adapters.some((r) => r && r.id === String(id)),   // B-3774 (b): the RECORD exists (enabled or not) — «removed with its account» only when it does not
