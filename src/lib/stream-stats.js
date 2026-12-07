@@ -16,6 +16,7 @@
 // updated each second until the stream ends, the window closes or its ×; one pinned panel a window. The series is fed by the
 // page's own per-second read and the agent's push the page already has — nothing new is asked of the agent.
 import { t } from './i18n.js';
+import { relayDropsText } from './stream-drops-words.js'; // B-2c87: the relay's drops in words (handed this page's t)
 import { copyText, showToast, createPopover, uiScale } from './utils.js';
 import { streamNumbersOf } from '../stream-model.js';
 import { createSeries, detailRows, readoutAt, cornerMemory, rememberCorner, CHART_KINDS } from '../stream-series.js';
@@ -29,19 +30,6 @@ export function streamNumbersText(n) {
   return t('RTT {rtt} ms · jitter {jitter} ms · {fps} fps · decode {decode} ms · {kbps} kbps', { rtt: ms(n.rtt), jitter: ms(n.jitter), fps: ms(n.fps), decode: ms(n.decode), kbps: ms(n.kbps) })
     + (n.via === 'udp' ? ' · ' + t('via the hub · UDP') : n.via === 'link' ? ' · ' + t('via the device link') : n.via === 'relay' ? ' · ' + t('via the hub') : '') // lane stream-relay-udp: which relay path
     + (n.encoder ? ' · ' + (n.encodeMs != null ? t('{encoder} · encode {ms} ms', { encoder: n.encoder, ms: n.encodeMs }) : n.encoder) : ''); // lane stream-p1b-screen: the machine's encoder
-}
-
-/** B-2c87 (主开发 r9541 — no silent drop on the relay road; r9650 (2): each part its own sentence): src/stream-model.js relayDropsOf's
- *  parts → the chip title's lines ('' when nothing was dropped or counted): the machine's packets toward this viewer, the viewer's
- *  packets the machine could not hand to its stream, and the viewer's packets the hub dropped (which can hold its key-frame requests).
- *  A count, never a cause. */
-export function relayDropsText(d) {
-  if (!d) return '';
-  return [
-    ...(d.toViewer ? [t('On the relay the machine dropped {n} of its packets to this viewer ({full} because the device link was full)', { n: d.toViewer.n, full: d.toViewer.full })] : []),
-    ...(d.fromViewer ? [t('On the relay the machine dropped {n} of this viewer’s packets before they reached its stream', { n: d.fromViewer.n })] : []),
-    ...(d.hub ? [t('On the relay the hub dropped {n} of this viewer’s packets to the machine, which can include its key-frame requests ({k} times the device link was full)', { n: d.hub.stalled, k: d.hub.stalls })] : []),
-  ].join('\n');
 }
 
 // THE PIN'S MEMORY: { [hostId]: 'tl' | 'tr' | 'bl' | 'br' } — where this browser pins a machine's details (src/stream-series.js, ≤ 32)
@@ -204,6 +192,6 @@ export function createStreamStats({ machine = '', hostId = '', summary = null, f
   /** The stream ended (the VNC picture took over, 停止串流): the details close, the series starts over. */
   function ended() { close(); unpin(); series.clear(); facts = { page: null, agent: null, via: null, source: null }; lastAgent = null; if (summary) delete summary.dataset.chart; }
   // B-2c87: the relay's drops, worded for the caller's title — `stream` = the view (its drops(): src/stream-model.js relayDropsOf)
-  const dropsText = (stream) => relayDropsText(stream && typeof stream.drops === 'function' ? stream.drops() : null);
+  const dropsText = (stream) => relayDropsText(stream && typeof stream.drops === 'function' ? stream.drops() : null, t);
   return { firewall, draw, dropsText, open, close, toggle: (anchor) => (pop && pop.isConnected ? close() : open(anchor)), pin, unpin, ended, dispose: ended, get pinned() { return panel; } };
 }
