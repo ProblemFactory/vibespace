@@ -9,7 +9,7 @@
   "src/hosts.js": 4,
   "src/ledger-slot-backfill.js": 2,
   "src/lib/chat-view.js": 4,
-  "src/lib/manage-agents.js": 9,
+  "src/lib/manage-agents.js": 7,
   "src/lib/session-card.js": 1,
   "src/lib/session-lifecycle.js": 0,
   "src/login-state.js": 1,
