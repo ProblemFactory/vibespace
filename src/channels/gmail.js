@@ -250,7 +250,8 @@ const THREAD_MEMO_MS = 60 * 1000;
 const META_PER_LIST = 10;
 /** lane gmail-quota-share: THE NAMING READ's price — ONE `messages.get?format=metadata` (20 units) of the thread's
  *  first message, whose id IS the thread's id in Gmail; `threads.list` answers only {id, snippet, historyId}
- *  (the recorded fixture), and a `threads.get` costs 40 whatever its `fields`. A 404 there falls back to the thread. */
+ *  (the recorded fixture), and a `threads.get` costs 40 whatever its `fields` (at format=metadata; 120 at full — r9715). A 404
+ *  there falls back to the thread. */
 const NAME_READ_UNITS = unitsFor('/messages/m?format=metadata');   // r9715: from the one table — a metadata read, 20
 const META_TTL_MS = 6 * 60 * 60 * 1000;
 /** Past this many changed threads the memory says "everything changed". */
@@ -363,9 +364,9 @@ const caps = Object.freeze({
   // 取速度"): the vendor refused whole passes that stayed under the minute's
   // budget but spent ~2 000–2 800 units in ~20 s (100–200 units/s) — it meters
   // finer than a minute. PACED PER SECOND (drain rule 18): 40 units/s = one
-  // thread read a second (Google's per-user cap is 6 000/min = 100/s), every
+  // FULL thread read every 3 s — r9715: a full read is 120 (Google's per-user cap is 6 000/min = 100/s), every
   // request awaited on the account's bucket before it is sent. `cost` = what
-  // the drain expects one action to charge: a thread read (threads.get 40), a
+  // the drain expects one action to charge: a thread read (threads.get format=full, 120), a
   // discovery page (threads.list 10 + up to META_PER_LIST metadata reads).
   // lane gmail-quota-share: a discovery page = threads.list + up to META_PER_LIST naming reads at 20 (messages.get), was 40 each
   pace: { ...paceOf(MANIFEST.settings), cost: { fetch: unitsFor('/threads/t?format=full'), discover: unitsFor('/threads') + NAME_READ_UNITS * META_PER_LIST, scanHost: 1 } },   // r9715: a fetch is the ingest's FULL thread read (120 at the vendor's table), from the one table
@@ -382,11 +383,12 @@ const caps = Object.freeze({
   // person's press only; per hit the person will be SHOWN (not held here, inside the caller's reach) ONE
   // `messages.get format=metadata` for its instant, sender and Gmail's snippet; a hit read in context = its THREAD, read
   // once (`around`, one threads.get), never stored. Gmail's search matches WORDS (its query language), so `tokens`: the
-  // words say "may be related". `cost` = the page's worst case in quota units (the list + SEARCH_PAGE reads), so the
+  // words say "may be related". `cost` = the page's worst case in quota units (the list + SEARCH_PAGE reads, each priced by the
+  // format it SENDS — a metadata read, 20: 主开发 r9869, a format-less spelling priced it full, 605 a page), so the
   // budget verdict never sends a page the minute cannot pay; 2 pages a press, 6 a sliding minute (≤ 1 230 of 3 000).
   // A hit ADDS mail the copy here never saved (outside the synced scope, or a reply newer than its stored thread) —
   // `adds: 'unsaved'`: the words say "not saved here", never "older" (verify r1 F2).
-  search: Object.freeze({ via: 'query', scope: null, pageSize: SEARCH_PAGE, pagesPerPress: 2, perMin: 6, cost: unitsFor('/messages') + SEARCH_PAGE * unitsFor('/messages/id'), snippet: true, context: 'thread', match: 'tokens', adds: 'unsaved' }),
+  search: Object.freeze({ via: 'query', scope: null, pageSize: SEARCH_PAGE, pagesPerPress: 2, perMin: 6, cost: unitsFor('/messages') + SEARCH_PAGE * unitsFor('/messages/id?format=metadata'), snippet: true, context: 'thread', match: 'tokens', adds: 'unsaved' }),
 });
 
 /** THE QUOTA COST of one Gmail API call (units, the vendor's published table — developers.google.com/workspace/gmail/api/
@@ -399,20 +401,22 @@ function unitsFor(pathq, method = 'GET') {
   const m = String(method || 'GET').toUpperCase();
   const s = String(pathq || ''), qi = s.indexOf('?');
   const pth = qi < 0 ? s : s.slice(0, qi);
-  let fmt = 'full';
-  if (qi >= 0) { let f = null; try { f = new URLSearchParams(s.slice(qi + 1)).get('format'); } catch { f = null; } if (f) fmt = String(f).toLowerCase(); }
-  const wholeMessage = fmt === 'full' || fmt === 'raw' || fmt === 'html';   // messages.get / drafts.get: 60 for these, 20 for metadata or minimal
+  // 主开发 r9869 (a should): the CHEAP price only when EVERY format the query names is metadata or minimal — a format named twice
+  // is priced by its dearest value, an unknown one as the vendor's default (full): never under what the vendor charges
+  let named = [];
+  if (qi >= 0) { try { named = new URLSearchParams(s.slice(qi + 1)).getAll('format'); } catch { named = []; } }
+  const cheap = named.length > 0 && named.every((f) => { const v = String(f).toLowerCase(); return v === 'metadata' || v === 'minimal'; });
   if (pth === '/profile') return 1;
   if (pth === '/history') return 2;
   if (pth === '/threads') return 10;
-  if (pth.startsWith('/threads/')) return fmt === 'full' ? 120 : 40;   // threads.get: 120 when its format is full (the default)
+  if (pth.startsWith('/threads/')) return cheap ? 40 : 120;   // threads.get: 120 when its format is full (the default)
   if (pth === '/messages/send') return 100;   // R4 (B-6acc): a composed NEW message (messages.send)
   if (/^\/messages\/[^/]+\/attachments\//.test(pth)) return 20;
-  if (pth.startsWith('/messages/')) return wholeMessage ? 60 : 20;   // messages.get: 60 when full (the default), raw or html
+  if (pth.startsWith('/messages/')) return cheap ? 20 : 60;   // messages.get: 60 when full (the default), raw or html
   if (pth === '/messages') return 5;
   if (pth === '/drafts/send') return 100;
   if (pth === '/drafts') return m === 'POST' ? 10 : 5;
-  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : wholeMessage ? 60 : 20;   // drafts.get priced as messages.get
+  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : cheap ? 20 : 60;   // drafts.get priced as messages.get
   if (pth === '/watch') return 100;
   if (pth === '/stop') return 50;
   if (pth.startsWith('/labels')) return 1;
@@ -1215,7 +1219,7 @@ function create(record = {}, deps = {}) {
   // the threads it named but nobody fetched yet are persisted in the
   // account's `state` (plain JSON, the engine's serialized door). A restored
   // cursor means a thread with an anchor is NOT re-walked unless history.list
-  // names it — the old in-memory cursor re-read every thread (40 units each)
+  // names it — the old in-memory cursor re-read every thread (a full read each, 120 units at the vendor's table)
   // on every restart. A reseed (no cursor, or a 404) walks everything once.
   const stateStore = deps.state && typeof deps.state.read === 'function' ? deps.state : null;
   try {
@@ -1558,7 +1562,7 @@ function create(record = {}, deps = {}) {
     return out;
   }
   /** lane gmail-quota-share: DISCOVERY's naming read — the thread's FIRST message (its id is the thread's) as metadata:
-   *  20 units where the thread read is 40. Subject = the thread's, From = who started it, the instant a lower bound the
+   *  20 units where the thread's metadata read is 40. Subject = the thread's, From = who started it, the instant a lower bound the
    *  engine only ever raises; a first message that is gone (404) falls back to the thread read. */
   async function nameFor(convId) {
     let m;
@@ -2082,7 +2086,7 @@ function create(record = {}, deps = {}) {
 
     /**
      * A HIT IN CONTEXT (design 010 S6, `context: 'thread'`): the mail's THREAD, read once (`threads.get format=full`,
-     * the history's own read, 40 units) — no memo, no title cache, no formatted body held: the caller shows the records
+     * the history's own read, 120 units at format=full — r9715) — no memo, no title cache, no formatted body held: the caller shows the records
      * for the dialog's life and stores nothing (F8). Ordered by (internalDate, id), ≤ SR.AROUND_MAX centred on the hit
      * (by its id, else the first message at or after its instant).
      */

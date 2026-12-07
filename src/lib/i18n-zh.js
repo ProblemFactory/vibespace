@@ -6773,7 +6773,7 @@ export default {
   "Read by the Channels engine · {vendor}": "由频道引擎读取 · {vendor}",
   "Lark allows 1000 requests a minute per API for the whole app across every instance and user that shares it. When an account reaches this budget its refreshes wait for the next minute, and the account card says so.": "飞书对整个应用（所有共用它的实例和用户合计）每个接口每分钟允许 1000 次请求。账号达到这个额度时，它的刷新会等到下一分钟，账号卡片上会说明。",
   "Gmail: quota units per minute per account": "Gmail：每个账号每分钟配额单位",
-  "Gmail allows 6000 quota units a minute per user (a thread read costs 40, a change check 2). When an account reaches this budget its refreshes wait for the next minute, and the account card says so.": "Gmail 每个用户每分钟允许 6000 个配额单位（读一个邮件会话 40，检查一次变化 2）。账号达到这个额度时，它的刷新会等到下一分钟，账号卡片上会说明。",
+  "Gmail allows 6000 quota units a minute per user (a full conversation read costs 120, a message read 60, a change check 2). When an account reaches this budget its refreshes wait for the next minute, and the account card says so.": "Gmail 每个用户每分钟允许 6000 个配额单位（完整读一个邮件会话 120，读一封邮件 60，检查一次变化 2）。账号达到这个额度时，它的刷新会等到下一分钟，账号卡片上会说明。",
   "{age} ago": "{age}前",
   "Vendor budget reached — {n} {unit}/min for this account, {a} of them by agent refreshes; {k} conversations waiting, next refresh in {s} s": "已到平台请求额度 —— 这个账号每分钟 {n} {unit}，其中 {a} 来自 agent 主动刷新；{k} 个会话在排队，{s} 秒后继续刷新",
   "{code} — retrying in {s} s": "{code} —— {s} 秒后重试",
@@ -7131,7 +7131,7 @@ export default {
   "Control handed back to the agent — it was told to re-run: {verbs}": "已把控制交还给 agent — 它已被告知重新运行: {verbs}",
   // lane R5 (2026-09-26): the per-second pace, the vendor's rate refusal, the first read
   "Gmail: quota units per second per account": "Gmail：每个账号每秒配额单位",
-  "Reads are spread evenly: at most this many quota units a second (a thread read costs 40, so 40 = one thread a second), and never faster than the per-minute budget above allows. Google refuses bursts well inside its 6000-a-minute cap; when it does, the account waits a few seconds and the card says so.": "读取均匀摊开：每秒最多这么多配额单位（读一个邮件会话花 40，所以 40 = 每秒一个会话），也绝不快于上面的每分钟额度。Google 会拒绝远低于其每分钟 6000 上限的突发读取；被拒时账号只等几秒，卡片上会说明。",
+  "Reads are spread evenly: at most this many quota units a second (a full conversation read costs 120, so at 40 one conversation is read every 3 s), and never faster than the per-minute budget above allows. Google refuses bursts well inside its 6000-a-minute cap; when it does, the account waits a few seconds and the card says so.": "读取均匀摊开：每秒最多这么多配额单位（完整读一个邮件会话花 120，所以设为 40 时每 3 秒读一个会话），也绝不快于上面的每分钟额度。Google 会拒绝远低于其每分钟 6000 上限的突发读取；被拒时账号只等几秒，卡片上会说明。",
   "Lark: requests per second per account": "飞书：每个账号每秒请求数",
   "Requests are spread evenly: at most this many a second, and never faster than the per-minute budget above allows. Lark allows 50 a second per API for the whole app across every instance and user that shares it.": "请求均匀摊开：每秒最多这么多次，也绝不快于上面的每分钟额度。飞书对整个应用（所有共用它的实例和用户合计）每个接口每秒允许 50 次。",
   "Google": "Google",
