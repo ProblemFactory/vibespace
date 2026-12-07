@@ -135,7 +135,7 @@ function snapshotsOf({ home, asks = [], now = Date.now() } = {}) {
     try {
       const pp = AS.storePaths(a.parentId), sig = `${pp ? read.listing(pp.subagents) : ''}#${(a.subId && String(a.subId)) || ''}`;
       if (a.notFoundOn != null && a.notFoundOn === sig) return { toolCallId: a.toolCallId, snap: null, sig, skipped: true };
-      const snap = AS.snapshotOf(read, { parentId: a.parentId, toolCallId: a.toolCallId, step: a.step, now, subId: a.subId || null });
+      const snap = AS.snapshotOf(read, { parentId: a.parentId, toolCallId: a.toolCallId, step: a.step, now, subId: a.subId || null, prompt: typeof a.prompt === 'string' ? a.prompt : null });   // B-2063's follow of 3437: the start's own prompt
       return { toolCallId: a.toolCallId, snap: snap || null, sig, clean: failed === 0 };
     } catch (e) { return { toolCallId: a.toolCallId, snap: null, sig: null, clean: false, error: String((e && e.message) || e).slice(0, 200) }; }
   });

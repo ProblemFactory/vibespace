@@ -101,7 +101,7 @@ function refresh(session, spawns) {
 async function askCards(session, chunk, { home, now, log, pool }) {
   let got = [];
   try {
-    got = await pool().call('agySnapshots', { home, now, asks: chunk.map((sp) => { const was = cardOf(session, sp.toolCallId); return { parentId: sp.parentId, toolCallId: sp.toolCallId, step: sp.step, subId: createdSub(sp.parentId, sp.step), notFoundOn: was && !was.card && was.neg && now - was.neg.at < NOT_FOUND_MS ? was.neg.sig : null }; }) }, { timeoutMs: CARDS_RUN_MS, waitMs: CARDS_QUEUE_MS });
+    got = await pool().call('agySnapshots', { home, now, asks: chunk.map((sp) => { const was = cardOf(session, sp.toolCallId); return { parentId: sp.parentId, toolCallId: sp.toolCallId, step: sp.step, subId: createdSub(sp.parentId, sp.step), ...(typeof sp.prompt === 'string' ? { prompt: sp.prompt } : {}), notFoundOn: was && !was.card && was.neg && now - was.neg.at < NOT_FOUND_MS ? was.neg.sig : null }; }) }, { timeoutMs: CARDS_RUN_MS, waitMs: CARDS_QUEUE_MS });
   } catch (e) { try { (typeof log === 'function' ? log : console.warn)(`[agy] the subagent cards could not be read from the store: ${(e && e.message) || e}`); } catch { } return false; }
   const by = new Map((Array.isArray(got) ? got : []).map((g) => [g && g.toolCallId, g]));
   for (const sp of chunk) {
@@ -194,7 +194,8 @@ function keptSpawns(e, conv) {
     if (st.type !== 'GENERIC') continue;
     const c = s.pending.shift() || { name: st.verb || 'tool' };
     if (c.name === 'invoke_subagent') s.list.push({ toolCallId: `${conv}:${st.idx}`, parentId: conv, step: st.idx, ts: st.at ? new Date(st.at).toISOString() : null,
-      typeName: String((c.args && c.args.TypeName) || ''), role: String((c.args && c.args.Role) || '') });   // B-2063: what the release's line names
+      typeName: String((c.args && c.args.TypeName) || ''), role: String((c.args && c.args.Role) || ''),   // B-2063: what the release's line names
+      ...(c.args && typeof c.args.Prompt === 'string' ? { prompt: c.args.Prompt } : {}) });   // its follow of 3437 (r9982): the start's own prompt, handed in the card's ask
   }
   return s.list;
 }
