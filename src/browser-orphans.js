@@ -183,7 +183,7 @@ function namespaceVerdict(answers = [], { runDir = '', recStart = null, tableRea
       // EMPTY: a table that could not be read keeps the session LEFT and named (no pid), never «nothing stands»
       const asked = a.timedOut === true ? 'it did not answer its session info within its bound (a page\'s own dialog may hold it)' : a.timedOut === false ? 'it refused its session info' : 'it did not answer its session info';
       if (Number.isInteger(a.tablePid) && a.tablePid > 1) leave.push({ session, pid: a.tablePid, why: `${asked}: not proven, left` });
-      else if (tableRead === false) leave.push({ session, pid: null, why: `${asked}, and the process table could not be read: not proven, left` });
+      else if (tableRead === false) leave.push({ session, pid: null, why: `${asked}, and the process table could not be read${runDir ? ` (its socket file ${runDir}/${session}.sock)` : ''}: not proven, left` });   // r9923 (the round's should): the file named — the person's way out on a hub with no /proc
       continue;
     }
     if (!a.active || !pid) continue;   // nothing runs under that session: nothing to end

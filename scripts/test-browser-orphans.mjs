@@ -539,7 +539,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const goneBy = async (pid, ms = 1000) => { const t0 = Date.now(); while (F.pidAlive(pid) && Date.now() - t0 < ms) await pause(10); };
 /** one profile, its record and its namespace folder; `kind`: 'ready-dead' (the keeper's daemon ended alone, the record still ready),
  *  'stopped' (the record not live), 'mediated', 'ephemeral'; `foreign`: the lease answers from another namespace's folder */
-async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 'user', stale = false, step = 0, table = null, staleRefusal = 'silent', again = null, lease = true } = {}) {
+async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 'user', stale = false, step = 0, table = null, staleRefusal = 'silent', again = null, lease = true, lockRun = false } = {}) {
   const base = path.join(ROOT, 'stop-' + tag), dataDir = path.join(base, 'data'), run = path.join(base, 'ns', 'run');
   fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true }); fs.mkdirSync(run, { recursive: true });
   const eph = kind === 'ephemeral', pid0 = eph ? 'bp-e0000091' : 'bp-00000091', ns = `vs-${pid0}`, KEY = 'bk-000000b1', LEASE = `vs-${KEY}`;
@@ -559,10 +559,13 @@ async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 
   const lines = [], log = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
   let clk = Date.now(); const nowFn = step ? () => (clk += step) : () => Date.now();   // a stepping clock (the ladder's grace passes in a few real turns)
   const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([KEY]), install: false, log, tickMs: 3600e3, runtime, daemonTable: table ? table({ ldPid: ld.pid, ns, LEASE, STALE }) : async () => [], ...(step ? { now: nowFn } : {}) });
+  let formed = true;   // r9923 (iv): the namespace folder refused at its read (mode 000) — a user that still reads it (root) forms no scene
+  if (lockRun) { fs.chmodSync(run, 0o000); try { fs.readdirSync(run); formed = false; } catch { formed = true; } }
   let ans = null, err = null; try { ans = await kk.stop(pid0, { why }); } catch (e) { err = String(e && e.message); }
+  if (lockRun) fs.chmodSync(run, 0o755);
   let ans2 = null;   // r9766 (c): the daemon a first press left standing is gone now — a second press reads the row again
   if (again === 'gone') { try { kd.kill('SIGKILL'); } catch { } await goneBy(kd.pid); phase2 = true; try { ans2 = await kk.stop(pid0, { why }); } catch (e) { err = err || String(e && e.message); } }
-  const r = { state2: ans2 && ans2.state, lastError2: (ans2 && ans2.lastError) || '', kdStands: F.pidAlive(kd.pid) && F.sameProcess(kd.pid, kst), leaseStands: F.pidAlive(ld.pid) && F.sameProcess(ld.pid, F.procStart(ld.pid)), leasePid: ld.pid, state: ans && ans.state, lastError: (ans && ans.lastError) || '', note: (ans && ans.note) || '', err, asked: asked.slice(), lines: lines.filter((l) => /namespace|NOT stopped|still stands/.test(l)) };
+  const r = { formed, state2: ans2 && ans2.state, lastError2: (ans2 && ans2.lastError) || '', kdStands: F.pidAlive(kd.pid) && F.sameProcess(kd.pid, kst), leaseStands: F.pidAlive(ld.pid) && F.sameProcess(ld.pid, F.procStart(ld.pid)), leasePid: ld.pid, state: ans && ans.state, lastError: (ans && ans.lastError) || '', note: (ans && ans.note) || '', err, asked: asked.slice(), lines: lines.filter((l) => /namespace|NOT stopped|still stands/.test(l)) };
   kk.shutdown();
   for (const c of [kd, ld]) { try { c.kill('SIGKILL'); } catch { } }
   return r;
@@ -637,7 +640,7 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
 
 
 /** (h) an EPHEMERAL start whose recorded daemon is silent (its session info runs out) while that daemon is still the recorded process */
-async function ephStart(Kmod, tag, { gone = false, refusal = 'silent', twice = false, seq = null, askMs = 0, press = false } = {}) {
+async function ephStart(Kmod, tag, { gone = false, refusal = 'silent', twice = false, seq = null, askMs = 0, press = false, table = null } = {}) {
   const B = require('../src/browser-profiles.js');
   const base = path.join(ROOT, 'eph9-' + tag), dataDir = path.join(base, 'data'); fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true });
   const KEY = 'bk-000000c9', pairs = B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: 600000 });
@@ -653,7 +656,7 @@ async function ephStart(Kmod, tag, { gone = false, refusal = 'silent', twice = f
     info: async () => { const kind = seq ? seq[Math.min(calls++, seq.length - 1)] : refusal; if (askMs) clk += askMs; return kind === 'cli' ? { ok: false, active: false, pid: null, raw: { code: 'browser_cli_unconfirmed', error: 'browser_cli_unconfirmed: a stand-in' } } : { ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } }; },   // r9766: a refusal a call (seq); an ask that spends its bound on a clock that moves only there (askMs)
     launch: async (...a) => { launches.push(a[0]); return { ok: false, code: 1, stdout: '', stderr: 'a stand-in launch', error: 'a stand-in launch' }; } });
   const lines = [], log = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
-  const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([KEY]), install: false, log, tickMs: 3600e3, runtime, daemonTable: async () => [], ...(askMs ? { now: () => clk } : {}) });
+  const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([KEY]), install: false, log, tickMs: 3600e3, runtime, daemonTable: table ? table({ dPid: d.pid }) : async () => [], ...(askMs ? { now: () => clk } : {}) });
   let code = null, msg = '', msg2 = ''; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-c9', envPairs: pairs, sessionName: 'c9' }); } catch (e) { code = (e && e.code) || String(e && e.message); msg = String((e && e.message) || ''); }
   if (twice) { try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-c9', envPairs: pairs, sessionName: 'c9' }); } catch (e) { msg2 = String((e && e.message) || ''); } }
   // r9766: THE PRESS IS REAL — the panel's row as the keeper builds it, a person's press on it (the route's own call), the row after
@@ -750,69 +753,132 @@ function orphansCopy(name, from, to) {
 }
 
 {
-  // B-346d's SECOND FOLLOW (主开发 r9766, the round wf_08fd6f5a-e40) — each leg with its red; ONE red copy holds the first follow's form of
-  // every item (47cbaf068: the row without the silent fact, the wait from the refusal on every refusal, the sweep's ask with no timeout
-  // fact, a table that threw read as empty, the session-only match, the survivor clause kept, every -auth-matched Xvfb): a scene that
-  // judges two items carries two INDEPENDENT ones (each patch reaches only its own item's road in that scene)
+  // B-346d's SECOND and THIRD FOLLOWS (主开发 r9766; r9923) — each leg with its red. ONE red copy holds the form before each item (the first
+  // follow's for the second's items, the second's for the third's): every scene judges its own item(s), and each patch reaches only its own
+  // item's road in a scene. The scenes run SIDE BY SIDE (each its own folder, keeper and stand-ins): the suite stays inside its row's time
   const TV = await import(new URL('../src/lib/browser-trace-view.js', import.meta.url).href);
-  const KF1 = keeperCopy('follow-one', [
+  const KF = keeperCopy('follow-reds', [
+    // the second follow's items, as the first follow had them
     ['        silent: b && !B.isLiveBrowser(b) && b.silentSince ? { since: Number(b.silentSince) || 0, tries: Number(b.silentTries) || 0 } : null };', '        silent: null };'],
     ['        if (silent) { if (first) prev.silentSince = askedAt; prev.silentTries = (Number(prev.silentTries) || 0) + 1; }', '        if (first) prev.silentSince = now();\n        prev.silentTries = (Number(prev.silentTries) || 0) + 1;'],
     [', timedOut: i && i.raw ? !!i.raw.killed : null };', ' };'],
     ['catch { ds = []; tableRead = false; }', 'catch { ds = []; tableRead = true; }'],
     [' && (x.env.AGENT_BROWSER_NAMESPACE == null || x.env.AGENT_BROWSER_NAMESPACE === rec.ns)); if (d) a.tablePid = d.pid; }', '); if (d) a.tablePid = d.pid; }'],
-    ['        if (rec.standingText && ownGone) {', '        if (false) {'],
-    ['...((row && row.xvfb) || []).filter(ownX)]', '...((row && row.xvfb) || [])]']]);
-  ok(!!KF1, '⑩ THE SECOND FOLLOW\'s RED COPY formed (every anchor found once)');
-  // MUST 1 — THE PRESS IS REAL (+ (d) the wait from the first ASK: each ask spends its 15 s bound on a clock that moves only there)
-  const pr = await ephStart(K, 'press', { twice: true, press: true, askMs: 15000 });
+    ["      if (left && why === 'user') { rec.standing = true; rec.standingText = left; if (leftOf) rec.standingOf = leftOf; else delete rec.standingOf; }", '      if (false) { }'],
+    ['...((row && row.xvfb) || []).filter(ownX)]', '...((row && row.xvfb) || [])]'],
+    // the third follow's items, as the second follow had them
+    ['        const standGone = rec.standingOf ? subjectGone(rec.standingOf) : ownGone;', '        const standGone = ownGone;'],
+    ["        const ownGone = own0 ? (own0.result === 'ended' || own0.result === 'gone') : (!isLocalRec(rec) || daemonGone(rec));", "        const ownGone = own0 ? (own0.result === 'ended' || own0.result === 'gone') : !(isLocalRec(rec) && Number.isInteger(rec.pid) && rec.pid > 1 && F.pidAlive(rec.pid));"],
+    ["      if (!e || e.code !== 'ENOENT') { out.left.push(", "      if (false) { out.left.push("],
+    ['for (const x of xs0) if (x.starttime != null) await endProcess(', 'for (const x of []) if (x.starttime != null) await endProcess(']]);
+  ok(!!KF, '⑩ THE FOLLOWS\' RED COPY formed (every anchor found once)');
+  const unreadable = () => async () => { throw new Error('the process table could not be read (a stand-in)'); };
+  const staleRow = (c, nsv) => ({ pid: 4000001, ppid: 1, starttime: 99, argv: ['agent-browser-linux-x64'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_SESSION: c.STALE, AGENT_BROWSER_NAMESPACE: nsv || c.ns } });
+  /** (e) + (a): the proven lease daemon's own child Xvfb, an -auth-matched one, and a silent session named only under another namespace */
+  const xOut = async (Kmod, tag) => {
+    const xs = {};
+    const table = (c) => { xs.near = sleeper(); xs.shared = sleeper(); return async () => [
+      { pid: c.ldPid, ppid: 1, starttime: F.procStart(c.ldPid), argv: ['agent-browser-linux-x64'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_SESSION: c.LEASE, AGENT_BROWSER_NAMESPACE: c.ns, XAUTHORITY: path.join(ROOT, 'a-person', '.Xauthority') } },
+      { pid: xs.near.pid, ppid: c.ldPid, starttime: F.procStart(xs.near.pid), argv: ['Xvfb', ':91', '-auth', path.join(ROOT, 'its-own-auth')] },
+      { pid: xs.shared.pid, ppid: 1, starttime: F.procStart(xs.shared.pid), argv: ['Xvfb', ':0', '-auth', path.join(ROOT, 'a-person', '.Xauthority')] },
+      staleRow(c, 'vs-bp-0000ffff')]; };
+    const r = await stopLeg(Kmod, tag, { kind: 'stopped', stale: true, table }); await goneBy(xs.near.pid);
+    const o = { state: r.state, lastError: r.lastError, leaseStands: r.leaseStands, nearStands: F.pidAlive(xs.near.pid), sharedStands: F.pidAlive(xs.shared.pid) };
+    for (const c of [xs.near, xs.shared]) { try { c.kill('SIGKILL'); } catch { } }
+    return o;
+  };
+  /** (i) the record a live press leaves when its daemon ended and its BROWSER outlived the end (a Chrome in D-state: a stand-in cannot
+   *  outlive SIGKILL, so the record is planted as that press writes it — the clause, and the process it names by number and start) */
+  const clauseScene = async (Kmod, tag) => {
+    const base = path.join(ROOT, 'clause-' + tag), dataDir = path.join(base, 'data'), run = path.join(base, 'ns', 'run'), prof = path.join(base, 'prof');
+    for (const d0 of [path.join(dataDir, 'browser-env'), run, prof]) fs.mkdirSync(d0, { recursive: true });
+    const kd = sleeper(), br = sleeper(); await pause(20);
+    const kst = F.procStart(kd.pid), bst = F.procStart(br.pid);
+    try { kd.kill('SIGKILL'); } catch { } await goneBy(kd.pid);
+    const pid0 = 'bp-000000c1', clause = `its browser pid ${br.pid} survived SIGKILL`;
+    (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: pid0, label: 'Clause ' + tag, dir: prof, createdAt: NOW - 9 * H }], leases: [],
+      browsers: { [pid0]: { profileId: pid0, ns: `vs-${pid0}`, pid: kd.pid, starttime: kst, socketDir: run, hostId: null, external: false, state: 'failed', endedAt: Date.now() - MIN, stoppedBy: 'user', lastError: clause, standing: true, standingText: clause, standingOf: { kind: 'browser', pid: br.pid, starttime: bst }, browser: { pid: br.pid, starttime: bst, dir: prof } } } }));
+    const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
+    const runtime = Object.assign(Object.create(rt0), { info: async () => ({ ok: true, active: false, pid: null, raw: { code: 0 } }), closeAll: async () => ({ ok: true, code: 0, stdout: '', stderr: '' }) });
+    const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set(), install: false, log: { log() { }, warn() { }, error() { } }, tickMs: 3600e3, runtime, daemonTable: async () => [] });
+    let ans = null; try { ans = await kk.stop(pid0, { why: 'user' }); } catch { }
+    const r = { state: ans && ans.state, lastError: (ans && ans.lastError) || '', browserStands: F.pidAlive(br.pid) && F.sameProcess(br.pid, bst) };
+    kk.shutdown(); try { br.kill('SIGKILL'); } catch { }
+    return r;
+  };
+  /** (iii) a not-live record whose recorded number came round again (alive, ANOTHER start) and that still carries the silent mark */
+  const markScene = async (Kmod, tag) => {
+    const B = require('../src/browser-profiles.js');
+    const base = path.join(ROOT, 'mark-' + tag), dataDir = path.join(base, 'data'); fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true });
+    const KEY = 'bk-000000c3', pairs = B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: 600000 });
+    const d = sleeper(); await pause(20); const dst = F.procStart(d.pid);
+    const pid0 = 'bp-000000c3';
+    (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1,
+      profiles: [{ id: pid0, label: 'Mark ' + tag, ephemeral: true, owner: { kind: 'conversation', id: KEY }, dir: null, createdAt: NOW - H }], leases: [],
+      browsers: { [pid0]: { profileId: pid0, ns: `vs-${pid0}`, pid: d.pid, starttime: Number(dst) - 1, state: 'stopped', endedAt: Date.now() - MIN, ephemeral: true, envPairs: pairs, hostId: null, external: false, silentSince: Date.now() - 60000, silentTries: 2 } } }));
+    const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
+    const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([KEY]), install: false, log: { log() { }, warn() { }, error() { } }, tickMs: 3600e3, runtime: Object.create(rt0), daemonTable: async () => [] });
+    const before = kk.ephemerals().find((x) => x.profileId === pid0) || null;
+    try { await kk.stop(pid0, { why: 'user' }); } catch { }
+    const after = kk.ephemerals().find((x) => x.profileId === pid0) || null;
+    const mark = (kk._reg().browsers[pid0] || {}).silentSince;
+    const r = { before: !!(before && before.silent), after: !!(after && after.silent), afterMark: mark != null, signalled: !(F.pidAlive(d.pid) && F.sameProcess(d.pid, dst)) };
+    kk.shutdown(); try { d.kill('SIGKILL'); } catch { }
+    return r;
+  };
+  /** the round's should: a not-live ephemeral's own daemon ended by a person's press — its own Xvfb (its child in the table) after it */
+  const xvfbScene = async (Kmod, tag) => {
+    const xs = {};
+    const table = (c) => { xs.x = sleeper(); return async () => [{ pid: xs.x.pid, ppid: c.dPid, starttime: F.procStart(xs.x.pid), argv: ['Xvfb', ':93', '-auth', path.join(ROOT, 'its-own-auth-' + tag)] }]; };
+    const r = await ephStart(Kmod, tag, { press: true, table });
+    await goneBy(xs.x.pid);
+    const out = { daemonEnded: r.standsAfter === false, xvfbStands: F.pidAlive(xs.x.pid) };
+    try { xs.x.kill('SIGKILL'); } catch { }
+    return out;
+  };
+  const [pr, prr, sq, sqr, n1, n1r, b1, b1r, c1, c1r, e1, e1r, c3, c3r, mk, mkr, fr, frr, x6, x6r, u] = await Promise.all([
+    ephStart(K, 'press', { twice: true, press: true, askMs: 15000 }), KF ? ephStart(KF, 'press-red', { twice: true, press: 'row', askMs: 15000 }) : null,
+    ephStart(K, 'seq', { seq: ['cli', 'silent'], twice: true }), KF ? ephStart(KF, 'seq-red', { seq: ['cli', 'silent'], twice: true }) : null,
+    stopLeg(K, 'n1', { kind: 'stopped', lease: false, stale: true, table: unreadable }), KF ? stopLeg(KF, 'n1-red', { kind: 'stopped', lease: false, stale: true, table: unreadable }) : null,
+    stopLeg(K, 'b1', { kind: 'stopped', lease: false, stale: true, staleRefusal: 'cli', table: (c) => async () => [staleRow(c, null)] }), KF ? stopLeg(KF, 'b1-red', { kind: 'stopped', lease: false, stale: true, staleRefusal: 'cli', table: (c) => async () => [staleRow(c, null)] }) : null,
+    stopLeg(K, 'c1', { kind: 'ready-other', step: 5000, again: 'gone', lease: false }), KF ? stopLeg(KF, 'c1-red', { kind: 'ready-other', step: 5000, again: 'gone', lease: false }) : null,
+    xOut(K, 'e1'), KF ? xOut(KF, 'e1-red') : null,
+    clauseScene(K, 'c3'), KF ? clauseScene(KF, 'c3-red') : null,
+    markScene(K, 'mk'), KF ? markScene(KF, 'mk-red') : null,
+    stopLeg(K, 'fr', { kind: 'stopped', lease: false, lockRun: true }), KF ? stopLeg(KF, 'fr-red', { kind: 'stopped', lease: false, lockRun: true }) : null,
+    xvfbScene(K, 'x6'), KF ? xvfbScene(KF, 'x6-red') : null,
+    F.daemonRows({ procRoot: path.join(ROOT, 'no-proc-here') })]);
   const s1 = TV.ephemeralStopOf(pr.row1), s2 = TV.ephemeralStopOf(pr.row2);
   ok(/press Stop on this browser in the Browser panel/.test(pr.msg2) && !!pr.row1 && pr.row1.live === false && s1.enabled === true && /not answering — Stop ends it/.test(s1.title) && pr.standsAfter === false && s2.enabled === false,
     '⑩ MUST 1 THE PRESS IS REAL: the words name Stop in the Browser panel — and the row of that browser (not live) OFFERS it, with its own words («not answering — Stop ends it»); a person\'s press ends its own daemon, and the row offers it no more', { s1, s2, standsAfter: pr.standsAfter });
   ok(/has not answered for 30 s \(2 tries\)/.test(pr.msg2), '⑩ (d) the wait counted from the first ASK: two asks of 15 s each say 30 s', pr.msg2);
-  const prr = KF1 ? await ephStart(KF1, 'press-red', { twice: true, press: 'row', askMs: 15000 }) : null;
   ok(gateOf(prr) && TV.ephemeralStopOf(prr.row1).enabled === false, '⑩ MUST 1 RED CONTROL (today\'s row): the words name a Stop the row greys out («Not running»)', prr && TV.ephemeralStopOf(prr.row1));
   ok(gateOf(prr) && /has not answered for 15 s \(2 tries\)/.test(prr.msg2), '⑩ (d) RED CONTROL (from the first refusal): the same two asks say 15 s', prr && prr.msg2);
-  // only SILENCE starts and counts the wait: a refusal of its own first, silence second — the FIRST silence's words
-  const sq = await ephStart(K, 'seq', { seq: ['cli', 'silent'], twice: true });
   ok(/refused its session info \(browser_cli_unconfirmed\)/.test(sq.msg) && /the next command finds it/.test(sq.msg2), '⑩ (r9766, the wait) a refusal that is not silence starts no wait: the first SILENCE after it says the next command finds it', sq);
-  const sqr = KF1 ? await ephStart(KF1, 'seq-red', { seq: ['cli', 'silent'], twice: true }) : null;
   ok(gateOf(sqr) && /has not answered for \d+ s \(2 tries\)/.test(sqr.msg2), '⑩ (the wait) RED CONTROL (every refusal counted): the first silence is told it has waited two tries', sqr && sqr.msg2);
-  // MUST 2 — NOT READ IS NEVER EMPTY: a table that cannot be read keeps the session that did not answer LEFT (named, no pid)
-  const unreadable = () => async () => { throw new Error('the process table could not be read (a stand-in)'); };
-  const n1 = await stopLeg(K, 'n1', { kind: 'stopped', lease: false, stale: true, table: unreadable });
-  ok(n1.state === 'failed' && /NOT stopped — a daemon of this profile still stands: a daemon \(vs-bk-000000b9: [\s\S]*?, and the process table could not be read: not proven, left\)/.test(n1.lastError), '⑩ MUST 2 NOT READ IS NEVER EMPTY: a table that threw keeps the session that did not answer LEFT and named («the process table could not be read») — a person\'s Stop reads failed, never stopped', n1.lastError);
-  const n1r = KF1 ? await stopLeg(KF1, 'n1-red', { kind: 'stopped', lease: false, stale: true, table: unreadable }) : null;
+  ok(n1.state === 'failed' && /NOT stopped — a daemon of this profile still stands: a daemon \(vs-bk-000000b9: [\s\S]*?, and the process table could not be read \(its socket file [^)]*\/vs-bk-000000b9\.sock\): not proven, left\)/.test(n1.lastError), '⑩ MUST 2 NOT READ IS NEVER EMPTY: a table that threw keeps the session that did not answer LEFT and named («the process table could not be read») — a person\'s Stop reads failed, never stopped', n1.lastError);
   ok(gateOf(n1r) && n1r.state === 'stopped', '⑩ MUST 2 RED CONTROL (a table that threw read as empty): the row says stopped while that session may stand', n1r && n1r.state);
-  const u = await F.daemonRows({ procRoot: path.join(ROOT, 'no-proc-here') });
   ok(Array.isArray(u) && u.length === 0 && u.unread === true, '⑩ MUST 2 the facts\' table: a /proc that cannot be read answers no rows MARKED unread (never a plain «none»)', { n: u.length, unread: u.unread });
-  // (b) the sweep says what its ask saw + the lens's leg gap: a session that REFUSED, with a process of THIS namespace in the table, is
-  // named with that pid as «refused» (never «a page's own dialog») and the row reads failed
-  const staleRow = (c, nsv) => ({ pid: 4000001, ppid: 1, starttime: 99, argv: ['agent-browser-linux-x64'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_SESSION: c.STALE, AGENT_BROWSER_NAMESPACE: nsv || c.ns } });
-  const b1 = await stopLeg(K, 'b1', { kind: 'stopped', lease: false, stale: true, staleRefusal: 'cli', table: (c) => async () => [staleRow(c, null)] });
   ok(b1.state === 'failed' && /pid 4000001 \(vs-bk-000000b9: it refused its session info: not proven, left\)/.test(b1.lastError) && !/dialog/.test(b1.lastError), '⑩ (b) + the leg gap: a session that REFUSED its info and has a process of this namespace in the table is named with that pid, «refused» — never «a page\'s own dialog» — and the row reads failed', b1.lastError);
-  const b1r = KF1 ? await stopLeg(KF1, 'b1-red', { kind: 'stopped', lease: false, stale: true, staleRefusal: 'cli', table: (c) => async () => [staleRow(c, null)] }) : null;
   ok(gateOf(b1r) && /pid 4000001/.test(b1r.lastError) && !/refused its session info/.test(b1r.lastError), '⑩ (b) RED CONTROL (the ask\'s fact not carried): the refusal is not told as one', b1r && b1r.lastError);
-  // (c) failed names only what stands: a live press left a survivor clause; that daemon is gone; the next press reads stopped
-  const c1 = await stopLeg(K, 'c1', { kind: 'ready-other', step: 5000, again: 'gone', lease: false });
   ok(c1.state === 'failed' && /not provably ours/.test(c1.lastError) && c1.state2 === 'stopped' && !/not provably ours/.test(c1.lastError2), '⑩ (c) a row a live Stop left failed with a survivor clause reads STOPPED at the next press once that daemon is gone — the clause goes with it', { s1: c1.state, s2: c1.state2, e2: c1.lastError2 });
-  const c1r = KF1 ? await stopLeg(KF1, 'c1-red', { kind: 'ready-other', step: 5000, again: 'gone', lease: false }) : null;
   ok(gateOf(c1r) && c1r.state2 === 'failed' && /not provably ours/.test(c1r.lastError2), '⑩ (c) RED CONTROL (the clause kept): the row stays failed naming a daemon that is gone', c1r && c1r.lastError2);
-  // (e) the sweep ends a proven daemon's Xvfb only by the keeper's mark (its own child) — never one matched by an equal -auth path alone;
-  // (a) in the same scene: a silent session whose name is in the table only under ANOTHER profile's namespace (a lease repeats it)
-  const xs = {};
-  const xTable = (c) => { xs.near = sleeper(); xs.shared = sleeper(); return async () => [
-    { pid: c.ldPid, ppid: 1, starttime: F.procStart(c.ldPid), argv: ['agent-browser-linux-x64'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_SESSION: c.LEASE, AGENT_BROWSER_NAMESPACE: c.ns, XAUTHORITY: path.join(ROOT, 'a-person', '.Xauthority') } },
-    { pid: xs.near.pid, ppid: c.ldPid, starttime: F.procStart(xs.near.pid), argv: ['Xvfb', ':91', '-auth', path.join(ROOT, 'its-own-auth')] },
-    { pid: xs.shared.pid, ppid: 1, starttime: F.procStart(xs.shared.pid), argv: ['Xvfb', ':0', '-auth', path.join(ROOT, 'a-person', '.Xauthority')] },
-    staleRow(c, 'vs-bp-0000ffff')]; };
-  const xOut = async (Kmod, tag) => { const r = await stopLeg(Kmod, tag, { kind: 'stopped', stale: true, table: xTable }); await goneBy(xs.near.pid); const o = { state: r.state, lastError: r.lastError, leaseStands: r.leaseStands, nearStands: F.pidAlive(xs.near.pid), sharedStands: F.pidAlive(xs.shared.pid) }; for (const c of [xs.near, xs.shared]) { try { c.kill('SIGKILL'); } catch { } } return o; };
-  const e1 = await xOut(K, 'e1');
   ok(e1.leaseStands === false && e1.nearStands === false && e1.sharedStands === true, '⑩ (e) a proven daemon ended by the Stop: its OWN Xvfb (its child) ended after it; an Xvfb matched only by an equal -auth path (a display the person\'s desktop may share) STANDS', e1);
   ok(e1.state === 'stopped' && !/4000001/.test(e1.lastError), '⑩ (a) the same session name in ANOTHER profile\'s namespace (a lease repeats it) is not this profile\'s: nothing named, stopped', e1);
-  const e1r = KF1 ? await xOut(KF1, 'e1-red') : null;
   ok(gateOf(e1r) && e1r.sharedStands === false, '⑩ (e) RED CONTROL (every -auth-matched Xvfb): the shared display is ended', e1r);
   ok(gateOf(e1r) && e1r.state === 'failed' && /4000001/.test(e1r.lastError), '⑩ (a) RED CONTROL (the session name alone): another profile\'s live daemon is named as standing here', e1r && e1r.lastError);
+  ok(c3.state === 'failed' && /its browser pid \d+ survived SIGKILL/.test(c3.lastError) && c3.browserStands, '⑩ (i) THE CLAUSE FOLLOWS ITS OWN SUBJECT: a live press left «its browser pid N survived SIGKILL» (its daemon ended); a second press while that BROWSER still stands (by its number and start) reads failed, the clause kept', c3);
+  ok(gateOf(c3r) && c3r.state === 'stopped' && !/survived SIGKILL/.test(c3r.lastError) && c3r.browserStands, '⑩ (i) RED CONTROL (today\'s form: the clause judged by the record\'s daemon): the row reads stopped while the browser it named still stands', c3r);
+  const toFailed = TV.stopToastOf({ browser: { state: c3.state, lastError: c3.lastError } }, 'Clause c3'), toStopped = TV.stopToastOf({ browser: { state: 'stopped' } }, 'Clause c3');
+  ok(toFailed.type === 'error' && /Clause c3 is NOT stopped — something it named still stands/.test(toFailed.text) && !/^Stopped /.test(toFailed.text) && toStopped.text === 'Stopped Clause c3', '⑩ (ii) THE TOAST SAYS WHAT THE KEEPER REPLIED: a reply that reads failed is told «NOT stopped» (an error toast), never «Stopped»; a reply that reads stopped is told «Stopped» (its control beside it)', { toFailed, toStopped });
+  ok(mk.before === true && mk.after === false && mk.afterMark === false && mk.signalled === false, '⑩ (iii) a recorded number that came round again (alive, another start) is not the recorded process: a person\'s press clears the silent mark — the row offers no Stop that does nothing — and that other process is never signalled', mk);
+  ok(gateOf(mkr) && mkr.afterMark === true, '⑩ (iii) RED CONTROL (the number alone): the mark stays — the row keeps offering a Stop that does nothing', mkr);
+  if (fr.formed) {
+    ok(fr.state === 'failed' && /its namespace folder [^ ]+ could not be read \(EACCES\): what runs in it is not known, not proven, left/.test(fr.lastError), '⑩ (iv) a namespace folder that REFUSES its read (EACCES) is not «nothing stands»: the profile stays named, the row reads failed', fr.lastError);
+    ok(gateOf(frr) && frr.state === 'stopped', '⑩ (iv) RED CONTROL (every failed read taken as an empty folder): the row reads stopped', frr && frr.state);
+  } else console.log('  · ⑩ (iv) not formed here: this user still reads a folder of mode 000 (root) — judged nothing');
+  ok(x6.daemonEnded && x6.xvfbStands === false, '⑩ (the round\'s should) a person\'s press on a not-live ephemeral ends its own daemon AND that daemon\'s own Xvfb (its child, read from the table before its end)', x6);
+  ok(gateOf(x6r) && x6r.xvfbStands === true, '⑩ (the round\'s should) RED CONTROL (the own daemon alone): its Xvfb is left running', x6r);
 }
 
 console.log(`\n${fail ? '✗' : '✓'} test-browser-orphans: ${pass} passed, ${fail} failed`);
