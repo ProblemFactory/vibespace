@@ -625,7 +625,8 @@ try {
       const sr2 = storeAt('c3-slice').start();
       for (let k = 0; k < 5003; k++) sr2.shadow(ACCT, k === 5002 ? 'c1' : `hot-${k}`);
       await sr2.ready(ACCT, KNOWN);
-      const sliced = /for \(const pr of \[\.\.\.A\.hot\]\) \{ X\.shadow\(A\.gen, pr\); if \(\+\+k % SLICE === 0\) \{ await turn\(\);/.test(STORE_SRC);
+      // C5 unit C: the hot set iterated (a print added meanwhile is shadowed too), each shadow's own answer moving the kept counts
+      const sliced = /for \(const pr of A\.hot\) \{ const m = X\.shadow\(A\.gen, pr\); A\.kept\.live -= m; A\.kept\.shadowed \+= m; if \(\+\+k % SLICE === 0\) \{ await turn\(\);/.test(STORE_SRC);
       ok(sliced && sr2.probe(ACCT, 'c1').live === false && sr2.counts(ACCT).live === 2, 'THE SLICED REPLAY: 5 003 hot prints set again in slices of 5 000 with a turn between (the text holds it), the last one past the slice shadowed');
       // the memory forget: nothing held, the disk untouched
       const f = await s.forgetMemory(ACCT);
