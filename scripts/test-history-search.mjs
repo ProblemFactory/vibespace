@@ -66,7 +66,8 @@
 //   ㉑ THE SEAM — a live card whose record is not a whole line on disk yet is found once, from memory, with its index — RED: today's
 //      joinResident
 //   ㉒ THE POSITION PILL — a jump's landing hides the window's «a–b / n»; the open search bar counts in what floats over the list —
-//      REDS: no update at the landing, the release's height
+//      REDS: no update at the landing, the release's height; the pick form (主开发 r9687 (d)): the bar measures itself, so a status
+//      that wraps moves the chip and the pill below it (the real wiring and the real _keptHeight) — RED: the class watcher only
 //   ㉓ THE LEGS FOUND MISSING — 1 the page cap, 2 closing stops the paging, 3 the asker hanging up ends the walk, 4 a file replaced
 //      mid-ask says changed, 5 the retired asks' 400, 6 a hub conversation with no file takes the card list — each with its RED
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
@@ -1230,6 +1231,37 @@ SECT.push(['㉒', Date.now()]);
      && /\.chat-pos-indicator \{\n  position: absolute; top: calc\(8px \+ var\(--chat-kept-h, 0px\)\)/.test(CSSX),
     'the chat\'s search bar, while OPEN, counts in what floats over the list (its 37 px; closed, nothing) — measured at each open and close (the bar\'s class watcher), so the pill sits below the box, never over the typed words');
   ok(khWith(KHR, true) === '0px', 'RED (the release): the open bar not counted — the pill sits on the search box');
+  // r9687 (d): THE BAR's OWN HEIGHT — the wiring the view runs once its bar exists (chat-view.js: the microtask with the bar's class
+  // watcher), read out of the tree and run over a bar stand-in. A status that wraps grows the bar with NO class change; the REAL
+  // _keptHeight follows through the bar's own size watcher (the browser's observers stood in: each calls back what watches the bar)
+  const WIRE = '    queueMicrotask(() => {\n';
+  const wireOf = (SRC) => {
+    const a = SRC.indexOf(WIRE + '      if (this._disposed || !this._search?._bar) return;\n'), b = a < 0 ? -1 : SRC.indexOf('\n    });\n', a);
+    if (a < 0 || b < 0) return null;
+    try { return new Function(`return (function () {\n${SRC.slice(a + WIRE.length, b)}\n});`)(); } catch { return null; }
+  };
+  const grows = (wire) => {
+    const props = {}, watched = [];
+    let open = false;
+    const bar = { isConnected: true, offsetHeight: 0, classList: { contains: (c) => c === 'hidden' && !open } };
+    const g0 = { MutationObserver: globalThis.MutationObserver, ResizeObserver: globalThis.ResizeObserver };
+    globalThis.MutationObserver = class { constructor(cb) { this.cb = cb; } observe(el) { watched.push({ kind: 'class', el, cb: this.cb }); } disconnect() { } };
+    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; } observe(el) { watched.push({ kind: 'size', el, cb: this.cb }); } disconnect() { } };
+    try {
+      const v = { _disposed: false, _search: { _bar: bar, element: bar }, _updateRuns() { }, _keptHeight: kh(CVS), _container: { style: { setProperty: (k, x) => { props[k] = x; } } }, _keptStrip: null, _headNoteEl: null };
+      if (typeof wire === 'function') wire.call(v);
+      const fire = (kind) => { for (const w of watched) if (w.kind === kind && w.el === bar) w.cb([]); };
+      open = true; bar.offsetHeight = 37; fire('class');   // the person opens the bar: its class changes
+      const one = props['--chat-kept-h'];
+      bar.offsetHeight = 58; fire('size');                // a long status wraps to a second line: the bar grows, its class unchanged
+      return { one, two: props['--chat-kept-h'], watchers: watched.map((w) => w.kind) };
+    } finally { for (const k of Object.keys(g0)) { if (g0[k] === undefined) delete globalThis[k]; else globalThis[k] = g0[k]; } }
+  };
+  const CLASSONLY = anchored(CVS, "      if (typeof ResizeObserver === 'function') { try { this._searchBarRo = new ResizeObserver(() => this._keptHeight?.()); this._searchBarRo.observe(this._search._bar); } catch { } }\n", '', 'the class watcher only');
+  const d1 = grows(wireOf(CVS)), d1r = grows(wireOf(CLASSONLY));
+  ok(typeof wireOf(CVS) === 'function' && d1.one === '37px' && d1.two === '58px' && J(d1.watchers) === J(['class', 'size']),
+    `(d) the bar measured itself: opened, the kept height is ${d1.one} (the class watcher's call, kept); its status wrapped to a second line, the kept height follows to ${d1.two} — the chip and the pill sit below it`, d1);
+  ok(d1r.one === '37px' && d1r.two === '37px', `RED (the class watcher only): the bar grew with no class change and the kept height stayed ${d1r.two} — the chip and the pill cover the second line`, d1r);
 }
 
 console.log('§㉓ THE LEGS THE THIRD READER FOUND MISSING (主开发 r9484): the page cap, closing stops the paging, the asker hanging up, a file replaced mid-ask, the retired asks, a conversation with no file');
