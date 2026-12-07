@@ -47,6 +47,8 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 200) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 const SHAPE = (v) => isObj(v) && (v.links === undefined || Array.isArray(v.links));
 const refused = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
+/** row B-98ea unit 2d C5: a link's status is read again at most once in this span (r9191 (9)) */
+const STATUS_REREAD_MS = 10 * 60 * 1000;
 /** row B-98ea unit 2d C4b: THE OWNING SIDE's PICTURE judged here before anything reaches the agent — image/png, its line read from ONE
  *  header (exactly its fields), the PNG's own header matching that line, within the covered picture's bounds; a cut answer is too large.
  *  → {ok:true, picture, width, height, at} | {ok:false, code, error} */
@@ -127,7 +129,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   });
   function fromDisk(r) {
     if (!isObj(r) || !GM.PEER_LINK_RE.test(String(r.id || '')) || typeof r.address !== 'string' || typeof r.entry !== 'string' || !r.entry.startsWith(ENTRY_PREFIX)) return null;
-    return { id: r.id, name: str(r.name, PL.NAME_MAX), address: str(r.address, PL.URL_MAX), asks: PL.lineList(r.asks).filter((a) => PL.ASKS.includes(a)), verbs: PL.lineList(r.verbs), limits: PL.lineLimits(r.limits),   /* 主开发 r9098 (2), (3): the pair's own bounds */ addedAt: Number(r.addedAt) || 0, entry: r.entry, last: isObj(r.last) ? r.last : null };
+    return { id: r.id, name: str(r.name, PL.NAME_MAX), address: str(r.address, PL.URL_MAX), asks: PL.lineList(r.asks).filter((a) => PL.ASKS.includes(a)), verbs: PL.lineList(r.verbs), forms: PL.lineList(r.forms) /* row B-98ea 2d C5: the picture forms stated */, limits: PL.lineLimits(r.limits),   /* 主开发 r9098 (2), (3): the pair's own bounds */ addedAt: Number(r.addedAt) || 0, entry: r.entry, last: isObj(r.last) ? r.last : null };
   }
   const pub = (r) => ({ id: r.id, name: r.name, address: r.address, host: (() => { try { return new URL(r.address).host; } catch { return ''; } })(), asks: [...r.asks], verbs: [...r.verbs], addedAt: r.addedAt, last: r.last });
   function load(doc) {
@@ -226,7 +228,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     // 主开发 r9071 (3): the pair line read by its ONE reader (src/peer-link.js readPairLine — beside the route's maker pairLine)
     const pl = PL.readPairLine(j);
     if (pl.v !== PL.V || !GM.PEER_LINK_RE.test(pl.link) || rows.has(pl.link)) { drop(); return refused('v_unknown', PL.wordsOf('v_unknown').key); }
-    const row = { id: pl.link, name: str(pl.name, PL.NAME_MAX) || d.m, address: d.u, asks: pl.asks, verbs: pl.verbs, limits: pl.limits, addedAt: now(), entry, last: null };
+    const row = { id: pl.link, name: str(pl.name, PL.NAME_MAX) || d.m, address: d.u, asks: pl.asks, verbs: pl.verbs, forms: pl.forms, limits: pl.limits, addedAt: now(), entry, last: null };
     rows.set(row.id, row); sync.set(row.id, pub(row));
     const landed = await land();
     return landed ? { ok: true, link: pub(row) } : { ok: false, code: 'not_written', link: pub(row), error: 'kept, but not yet on disk: VibeSpace writes it again by itself' };
@@ -245,6 +247,24 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     return { ok: true, removed: r.id, written: landed, note: landed ? `${r.name} keeps its row until its owner ends it` : `removed here; its file is written again by itself — ${r.name} keeps its row until its owner ends it` };
   }
 
+  /** row B-98ea unit 2d C5: the stored line states the picture — its verb and the form this side asks (the viewport) */
+  const statesPicture = (r) => r.verbs.includes('screenshot') && (Array.isArray(r.forms) ? r.forms : []).includes('viewport');
+  const statusReadAt = new Map();   // link id → the instant this side last read its status (memory only: a restart may read once more)
+  /** 主开发 r9077 (2) / r9191 (9): A STATUS RE-READ IS AN ASK's STEP, NEVER A TIMER's — only inside an agent's own picture ask whose verb or
+   *  form the stored line lacks, at most once a link in ten minutes; the line read by readStatusLine (its one caller) and kept with the row
+   *  (asks, verbs, forms, limits as the other side states them now), written by the row's own writer. → true when the row was read again */
+  async function rereadStatus(r, bearer, conversation) {
+    if (now() - (statusReadAt.get(r.id) || 0) < STATUS_REREAD_MS) return false;
+    statusReadAt.set(r.id, now());
+    const body = JSON.stringify({ v: PL.V, ask: 'status', conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) } });
+    let a = null; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, bounds: 'reply', allowPrivate: privateMode() }); } catch { a = null; }
+    let j = null; try { j = a && a.ok && a.body ? JSON.parse(a.body) : null; } catch { j = null; }
+    if (!isObj(j) || j.ok !== true || rows.get(r.id) !== r) return false;
+    const st = PL.readStatusLine(j);
+    r.asks = st.asks; r.verbs = st.verbs; r.forms = st.forms; r.limits = st.limits;
+    sync.set(r.id, pub(r)); land();
+    return true;
+  }
   /** ONE ASK of the linked VibeSpace (judged here first; nothing is sent on a local refusal). Its answer goes to an agent: a refusal's
    *  words name the other side by ITS name, so the whole sentence passes the belt here */
   async function ask(id, what, opts = {}) {
@@ -259,7 +279,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
       const pv = PV.peerVerdict(argv);
       if (!pv || !pv.ok) return refused('peer_verb_refused', (pv && (pv.error || pv.why)) || 'that command is not one a linked VibeSpace runs');
       const verb = String(pv.verb || '');   // the verb is the command's first word (commit 1's table: no flag before it)
-      if (!r.verbs.includes(verb)) return refused('peer_verb_refused', `${r.name} did not state that it runs «${verb}»: nothing was asked`);
+      if (!r.verbs.includes(verb) && verb !== 'screenshot') return refused('peer_verb_refused', `${r.name} did not state that it runs «${verb}»: nothing was asked`);   // a picture: its line may be re-read below (C5)
     }
     const v = V();
     if (!v) return lockedRefusal();
@@ -268,6 +288,9 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (!g.value) return refused('no_link_secret', 'this side\'s link secret is gone: Remove the link and add it again');
     const bearer = Buffer.from(g.value).toString('utf8'); try { g.value.fill(0); } catch { }
     const pictured = what === 'browser.run' && Array.isArray(argv) && argv[0] === 'screenshot';   // row B-98ea unit 2d C4b: its own bound set, its bytes
+    // row B-98ea unit 2d C5 (主开发 r9077 (2), r9191 (9)): a picture is asked only of a side whose line states the verb AND its form; a line
+    // that lacks them is read again HERE, inside this agent's own ask (at most once a link in ten minutes) — never from the links list or a clock
+    if (pictured && !statesPicture(r)) { await rereadStatus(r, bearer, conversation); if (!statesPicture(r)) return refused('peer_verb_refused', `${r.name} did not state that it takes a picture of its viewport: nothing was asked`); }
     const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}) });
     let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, ...(pictured ? { bounds: 'picture', as: 'bytes' } : { bounds: what === 'browser.run' ? 'command' : 'reply' }), allowPrivate: privateMode() }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
     // row B-98ea unit 2d C4b: A PICTURE's ANSWER — its bytes and one header, judged before anything reaches the agent; a refusal is JSON text
@@ -304,4 +327,4 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   };
 }
 
-module.exports = { pictureAnswer, create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, handedBackLine, HANDED_BACK_WORDS, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };
+module.exports = { STATUS_REREAD_MS, pictureAnswer, create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, handedBackLine, HANDED_BACK_WORDS, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };
