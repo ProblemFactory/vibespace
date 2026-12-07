@@ -79,6 +79,9 @@ fs.mkdirSync(path.join(store, 'brain', P0, SG, 'subagents'), { recursive: true }
 for (const [id, role] of Object.entries(ROLES0)) {
   fs.writeFileSync(path.join(store, 'brain', P0, SG, 'subagents', `${id}.json`), JSON.stringify({ conversationId: id, subagentDescriptor: { typeName: 'self', role }, state: 'SUBAGENT_STATE_ALIVE', spawnStepIndex: id === S1 ? 2 : 3, workspaceUris: ['file:///work/probe'] }));
   fs.cpSync(path.join(store, 'brain', S), path.join(store, 'brain', id), { recursive: true });
+  // its own files name ITS id and the measured parent (the fixture's name the older sub and parent)
+  const walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, n.name); if (n.isDirectory()) walk(f); else if (/\.jsonl?$/.test(n.name)) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split(S).join(id).split(P).join(P0)); } };
+  walk(path.join(store, 'brain', id));
 }
 {
   const at = (k) => `2026-12-07T06:00:0${k}.000Z`, made = (id) => `Created the following subagent: {\n  "conversationId": "${id}"\n}`;

@@ -611,6 +611,16 @@ console.log('— ⑪c B-2063 (主开发 r9720 law 3, r9724): a 1.5.25 start the 
     '  const byLine = rowless.length ? AS.noticeSpawnsOf(records, rowless) : { anchors: new Map(), folded: new Set() };\n', '  const byLine = { anchors: new Map(), folded: new Set() };\n', 'src/agy-backfill.js'),
     '      for (const sp of AS.noticeSpawnsOf(lines, rowless).anchors.values()) out.set(sp.toolCallId, sp);\n', '', 'src/agy-backfill.js'), 'b2063-release-reader');
   const was = await read(rel);
+  // a sub whose store holds NO task from this parent (its message names another): its card is still read — the history's road no longer throws
+  const { storeReader } = require(path.join(REPO, 'src/agy-store-fs.js'));
+  const sTask = path.join(store, 'brain', S2, SG, 'messages', 'c0000000-0000-4000-8000-0000000000c2.json');
+  const keep = fs.readFileSync(sTask, 'utf8'); fs.writeFileSync(sTask, keep.split(P).join('dead0000-0000-4000-8000-00000000beef'));
+  let noTask = null, relThrew = null;
+  try { noTask = AS.snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); } catch (err) { noTask = { threw: String(err && err.message) }; }
+  try { MUTH.load('src/agy-store.js', editAnchor(editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), "(task && task.title) || ''", "task.title || ''", 'src/agy-store.js'), 'startedAt: task ? task.at : null,', 'startedAt: task.at,', 'src/agy-store.js'), 'b2063-no-task').snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); relThrew = false; } catch (err) { relThrew = String(err && err.message); }
+  fs.writeFileSync(sTask, keep);
+  ok(!!noTask && noTask.subId === S2 && noTask.card && noTask.card.role === 'Second reviewer' && !noTask.threw, 'a sub whose store holds NO task from this parent still gets its CARD (its role, no task) — as the wrapper\'s adopt road always allowed', noTask && (noTask.card || noTask));
+  ok(typeof relThrew === 'string' && /title/.test(relThrew), 'RED CONTROL — the release\'s snapshotOf: the same store throws on the missing task, so the history drew no card', relThrew);
   ok(was.cards.length === 0 && was.lines === 4, 'RED CONTROL — the release\'s reader over the same journal and store: NO card, the line FOUR times (twice a start)', was);
 }
 

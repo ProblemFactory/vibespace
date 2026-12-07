@@ -498,7 +498,9 @@ function snapshotOf(read, { parentId, toolCallId, step, now = 0, max = 4000, max
   if (!row) return null;
   const sp = storePaths(row.id), lines = read.allLines(sp.transcript);
   const steps = lines ? lines.map(transcriptStepOf) : (read.dbRows ? read.dbRows(sp.db, -1).map(dbStepOf) : []);
-  const named = /^Message from (.{1,60})$/.exec(task.title || '');
+  // B-2063 (the K7 read): a sub whose store holds NO task from this parent (its messages name another, or none) still gets its card —
+  // as the wrapper's own adopt road always allowed (task null); before, `task.title` threw and the history drew no card at all
+  const named = /^Message from (.{1,60})$/.exec((task && task.title) || '');
   const st = { pending: [] }, subs = [], files = [];
   let last = null, n = 0;
   for (const s of steps.slice(0, maxSteps)) {
@@ -511,7 +513,7 @@ function snapshotOf(read, { parentId, toolCallId, step, now = 0, max = 4000, max
   const terminated = !row.alive && /KILL|CANCEL|STOP|ABORT|FAIL|ERROR/i.test(String(row.state || '')); // lane agy-card-details gap 5: killed / stopped-with-parent / failed only — NOT an answered sub (agy leaves it ALIVE)
   if (terminated) for (const rec of closePendingRecords(st)) subs.push({ subId: row.id, toolCallId, rec }); // lane agy-card-details gap 5: an ended sub never leaves a tool card «运行中»
   const answers = final ? answersOf(read.rows(pp.messages, messageRowOf), { parentId, subId: row.id }) : [];
-  const card = cardOf({ toolCallId, row, task, answer: answers[answers.length - 1] || null, lastStep: last, startedAt: task.at, steps: n, files, now });
+  const card = cardOf({ toolCallId, row, task, answer: answers[answers.length - 1] || null, lastStep: last, startedAt: task ? task.at : null, steps: n, files, now });
   return { subId: row.id, card, subs, final };
 }
 
