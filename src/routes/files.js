@@ -1802,7 +1802,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
   const AT = Math.max(1, Math.floor(Number(at) || 0)), PC = Math.max(1, Math.floor(Number(size) || 0)), H = Math.max(0, Math.min(5, Number(holdS) || 0));
   const RW = replace ? `'${String(replace).replace(/'/g, `'\\''`)}'` : '';   // a Replace's words for a folder at the name, one sh word
   // the folder's file pass (find -exec … {} +, any name): the mark read before each file, every later batch ended by it; a landed file a dot
-  const FILES = `S=$1; M=$2; H=$3; shift 3; [ ! -e "$M" ] || exit 1; for p; do [ ! -e "$M" ] || exit 1; cp -RP -- "$p" "$S/\${p#./}" || exit 1; ${move ? `[ -L "$p" ] || touch -r "$p" -- "$S/\${p#./}" 2>/dev/null || :; ` : ''} printf . >> "$S.n"; printf . || exit 1; if [ -n "$VS_STD" ] && [ "$VS_ST" = bytes ] && [ ! -e "$VS_STD/at" ]; then : > "$VS_STD/at"; while [ ! -e "$VS_STD/go" ]; do sleep 0.02; done; fi; [ "$H" = 0 ] || sleep "$H"; done`;   // -R: a pipe, a socket, a device made again as what it is, never opened
+  const FILES = `S=$1; M=$2; H=$3; shift 3; [ ! -e "$M" ] || exit 1; for p; do [ ! -e "$M" ] || exit 1; cp -RP -- "$p" "$S/\${p#./}" || exit 1; ${move ? `[ -L "$p" ] || touch -r "$p" -- "$S/\${p#./}" 2>/dev/null || :; ` : ''} printf . >> "$S.n"; printf . || exit 1; if [ -n "$VS_STD" ] && [ ! -e "$VS_STD/at-bytes" ]; then case ",$VS_ST," in *,bytes,*) : > "$VS_STD/at-bytes"; while [ ! -e "$VS_STD/go-bytes" ]; do sleep 0.02; done ;; esac; fi; [ "$H" = 0 ] || sleep "$H"; done`;   // -R: a pipe, a socket, a device made again as what it is, never opened
   const DIRS = `S=$1; shift; for p; do [ "$p" = . ] || mkdir -m 700 -- "$S/\${p#./}" || exit 1; done`;   // 主开发 r9453 MUST 2: every folder made PRIVATE first
   // MUST 2 + (a): A COPY NEVER WIDENS WHAT IT COPIES — every folder and file of the stage given its source's EXACT mode, deepest first, before the name
   const MODES = `S=$1; shift; for p; do chmod "$(stat -c %a -- "$p" 2>/dev/null || stat -f %Lp -- "$p")" -- "$S/\${p#./}" 2>/dev/null || : > "$S.m"; done`;   // (6) a refusal marked, said once
@@ -1816,7 +1816,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     // 主开发 r9578: a suite's STALL at one step's edge (the routes never hand it): the script marks it and waits, so the walk of cut points can read
     // the far disk there, press Cancel or lose the link; with none it is one empty test
     `VS_ST=${stall ? shqp(String(stall.label || '')) : "''"}; VS_STD=${stall ? shqp(String(stall.dir || '')) : "''"}; export VS_ST VS_STD`,
-    'stall() { [ -n "$VS_STD" ] && [ "$VS_ST" = "$1" ] || return 0; : > "$VS_STD/at"; while [ ! -e "$VS_STD/go" ]; do sleep 0.02; done; }',
+    'stall() { [ -n "$VS_STD" ] || return 0; case ",$VS_ST," in *",$1,"*) ;; *) return 0 ;; esac; : > "$VS_STD/at-$1"; while [ ! -e "$VS_STD/go-$1" ]; do sleep 0.02; done; }',   // a list of labels, each its own mark
     'said() { printf "%s\\n" "$*" >&2; }; say() { printf "%s\\n" "$*"; }',
     'gone() { [ -z "$own" ] || { [ -L "$S" ] || chmod -R u+rwx -- "$S" 2>/dev/null || :; rm -rf -- "$S" "$S.n" "$S.m" 2>/dev/null; own=; }; rm -f -- "$M" 2>/dev/null; }',   // (5): never a chmod given a link; once (a PIPE then the EXIT trap runs it once)
     `trap 'gone' EXIT; trap 'gone; exit 7' HUP INT TERM; trap 'gone; exit 1' PIPE`,
@@ -1839,7 +1839,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     replace ? `  if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi` : '  if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
     replace ? '  { [ ! -L "$T" ] || [ ! -d "$T" ] || rm -f -- "$T"; }; mv -f -- "$S" "$T" || exit 1; b=${S##*/}' : '  mv -- "$S" "$T" || exit 1; b=${S##*/}',
     '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
-    '  own=; say VS-NAME-TAKEN; fin',
+    '  own=; stall taken; say VS-NAME-TAKEN; fin',
     'fi',
     ]),
     'if [ -d "$F" ] && [ ! -L "$F" ]; then',
@@ -1857,7 +1857,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     '  if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
     '  mv -- "$S" "$T" || exit 1; b=${S##*/}',
     '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then chmod u+w -- "$T/$b" 2>/dev/null; mv -- "$T/$b" "$S" 2>/dev/null || rm -rf -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // a folder made there in the last instant took the stage INSIDE it: taken back out
-    '  rm -f -- "$S.n"; own=; say VS-NAME-TAKEN; stall named; stall syncing; sync_tree "$P" || :; fin',   // 主开发 r9578 MUST 2: the name taken, said at once
+    '  rm -f -- "$S.n"; own=; stall taken; say VS-NAME-TAKEN; stall named; stall syncing; sync_tree "$P" || :; fin',   // 主开发 r9578 MUST 2: the name taken, said at once
     'fi',
     '[ -f "$F" ] || { said "$F is not a regular file (a pipe, a socket or a device): it was not copied"; exit 1; }',   // (d): never opened, never a hang
     '( umask 077; set -C; : > "$S" ) || exit 1; own=1',   // 主开发 r9578 MUST 1: the stage PRIVATE from its first byte — its source's exact mode only once it is whole
@@ -1877,7 +1877,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     `if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi`,   // a Replace's LAST look: a folder at the name is never replaced
     '{ [ ! -L "$T" ] || [ ! -d "$T" ] || rm -f -- "$T"; }; b=${S##*/}; mv -f -- "$S" "$T" || exit 1',
     'if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // a folder made there in the last instant: taken back out
-    'own=; say VS-NAME-TAKEN; stall named; fin',
+    'own=; stall taken; say VS-NAME-TAKEN; stall named; fin',
     ] : []),
     'if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // the LAST look before the name: a folder made at it meanwhile would take the stage INSIDE it (ln and mv put a file into a folder)
     'b=${S##*/}; if ln -- "$S" "$T" 2>/dev/null; then',
@@ -1887,6 +1887,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     '  mv -- "$S" "$T" || exit 1',
     '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi; own=',
     'fi',
+    'stall taken',
     'say VS-NAME-TAKEN',
     'stall named',
     'fin',

@@ -858,8 +858,8 @@ try {
     // stage's own mode read at the stall; the source is 0600 / 0700); (4) the row's words are what the disk shows. A device's own copy and move: its op
     // held at a stall, a Cancel and a lost link. Every cut point's breach is named; the walk holds when none is left
     const { PassThrough } = require('node:stream'), { EventEmitter } = require('node:events'), crypto = require('node:crypto');
-    const farLink = (cmd) => {   // the hub's ssh child stood in: the far sh runs here; the hub's kill ends ITS end (the far sh runs on until its next write); a cut is the link lost (255)
-      const real = spawn('sh', ['-c', cmd], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const farLink = (cmd, env = null) => {   // the hub's ssh child stood in: the far sh runs here; the hub's kill ends ITS end (the far sh runs on until its next write); a cut is the link lost (255)
+      const real = spawn('sh', ['-c', cmd], { stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env } : {}) });
       const fake = new EventEmitter(); fake.stdout = new PassThrough(); fake.stderr = new PassThrough(); fake.pid = real.pid; fake.exitCode = null; fake.signalCode = null;
       let gone = false;
       const end = (code, sig) => { if (gone) return; gone = true; try { real.stdout.destroy(); } catch { } fake.exitCode = code; fake.signalCode = sig; fake.stdout.end(); fake.stderr.end(); fake.emit('close', code, sig); };
@@ -884,7 +884,7 @@ try {
       const op = running(to), id = `tf-walk-${++walkSeq}`; op.farSeam = { stall: label, dir: stallDir, xdev: verb === 'move', endMs: 300, ...(kind === 'pieces' ? { at: 1024, size: 512 } : {}) };
       R.__transferOps.set(id, op);
       const pr = (verb === 'move' ? R.__doMove : R.__doCopy)({ body: { src: from, dest: to, host: 'm1', ...(verb === 'replace' ? { overwrite: true } : {}) }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op }, R.__opSink(op, id));
-      let reached = false; for (let i = 0; i < 400 && !reached; i++) { if (fs.existsSync(path.join(stallDir, 'at'))) reached = true; else await sleep(10); }
+      let reached = false; for (let i = 0; i < 400 && !reached; i++) { if (fs.existsSync(path.join(stallDir, `at-${label}`))) reached = true; else await sleep(10); }
       if (!reached) v.push(`${tag}: the stall was never reached`);
       else {
         for (const w of widerEntries(d, 'dest')) v.push(`${tag}: LAW 3 at the stall — ${w} is readable more widely than its source`);
@@ -893,7 +893,7 @@ try {
         if (act === 'cancel') ask(R, 'delete', id); else if (link) link.cut();
         await sleep(act === 'cancel' ? 380 : 40);   // a Cancel's end (300 ms in this seam) has its moment
       }
-      fs.writeFileSync(path.join(stallDir, 'go'), '');
+      fs.writeFileSync(path.join(stallDir, `go-${label}`), '');
       await pr; if (link) await link.done; await sleep(80);
       const st = ask(R, 'get', id).body, words = String(st.error || '');
       const nameWhole = wholeAt(to, sum), nameAbsent = !fs.existsSync(to), oldStands = verb === 'replace' && wholeAt(to, oldSum), srcWhole = wholeAt(from, sum), srcGone = !fs.existsSync(from);
@@ -974,6 +974,105 @@ try {
     const nm = await noModes(LIVE, '1'), nmr = await noModes(routes(anchored(FILES, "2>/dev/null || : > \"$S.m\"; done`;", "|| exit 1; done`;", 'the modes said, not failed'), 'nomodecut'), '2');
     ok(nm.rt.code === 0 && nm.tree && /VS-COPY-NOMODES/.test(nm.rt.out) && nm.rf.code === 0 && nm.file && /VS-COPY-NOMODES/.test(nm.rf.out) && nmr.rt.code !== 0 && !nmr.tree,
       `(y) a disk that keeps no modes: the folder and the file land and say so — RED (the tip's modes pass, in a copy): the folder copy fails (exit ${nmr.rt.code})`, JSON.stringify({ rt: [nm.rt.code, nm.rt.err.slice(-120)], rf: [nm.rf.code, nm.rf.err.slice(-120)] }));
+    // (z) 主开发 r9689: TWO ORACLES beside the walk, built before the cure and red at 2a43458e5 where it was wrong.
+    // (z1) WHAT THE PERSON IS TOLD — the ROUTE's own answer (its status, notes, words), never the script's output: a disk that keeps no modes for
+    // a folder, a small file and a file in pieces (MUST ONE); a Cancel pressed before the name and the folder landing by itself (true words per kind,
+    // (c)); a source file gone between its copy and its mode (not «no permissions», (d)); a marker inside a file's name (e); an end between the take
+    // and its line (a); a second press before the name, then the move's source removal (one press, one timer, (b))
+    let zSeq = 0;
+    const routeRun = async (R, { verb = 'copy', kind = 'file', seam = null, env = null, prep = null, during = null } = {}) => {
+      const d = scene(), from = path.join(d, kind === 'folder' ? 'srcdir' : 'src.bin'), to = path.join(d, 'dest'), stallDir = path.join(d, 'stall'); fs.mkdirSync(stallDir);
+      if (kind === 'folder') { fs.mkdirSync(path.join(from, 'sub'), { recursive: true }); fs.writeFileSync(path.join(from, 'a.txt'), 'a\n'); fs.writeFileSync(path.join(from, 'sub', 'b.txt'), 'b\n'); } else big(from, kind === 'pieces' ? 4096 : 1500);
+      if (verb === 'replace') fs.writeFileSync(to, 'old\n');
+      if (prep) prep({ d, from, to });
+      const m = farMachine(path.join(d, 'gate')); fs.writeFileSync(path.join(d, 'gate'), '');
+      let link = null; m._spawn = (id, cmd) => { link = farLink(cmd, env); return link.fake; };
+      const op = running(to), id = `tf-z-${++zSeq}`; if (seam) op.farSeam = { dir: stallDir, endMs: 300, ...seam }; R.__transferOps.set(id, op);
+      const pr = (verb === 'move' ? R.__doMove : R.__doCopy)({ body: { src: from, dest: to, host: 'm1', ...(verb === 'replace' ? { overwrite: true } : {}) }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op }, R.__opSink(op, id));
+      const at = async (l) => { for (let i = 0; i < 400 && !fs.existsSync(path.join(stallDir, `at-${l}`)); i++) await sleep(10); return fs.existsSync(path.join(stallDir, `at-${l}`)); };
+      if (during) await during({ d, from, to, press: () => ask(R, 'delete', id), at, go: (l) => fs.writeFileSync(path.join(stallDir, `go-${l}`), '') });
+      await pr; if (link) await link.done; await sleep(60);
+      return { st: ask(R, 'get', id).body, d, from, to };
+    };
+    const notesOf = (st) => (Array.isArray(st.notes) ? st.notes.map((n) => n.code) : []);
+    const nmEnv = { ...process.env, PATH: `${noModeShim}:${process.env.PATH || '/usr/bin:/bin'}` };
+    const goShim = path.join(ROOT, 'gone-shim'), realStat = ['/usr/bin/stat', '/bin/stat'].find((x) => fs.existsSync(x)) || 'stat'; fs.mkdirSync(goShim, { recursive: true });
+    fs.writeFileSync(path.join(goShim, 'stat'), `#!/bin/sh\ncase "$*" in *gone-*) echo "stat: cannot stat: No such file or directory" >&2; exit 1;; esac\nexec ${realStat} "$@"\n`, { mode: 0o755 });
+    const goEnv = { ...process.env, PATH: `${goShim}:${process.env.PATH || '/usr/bin:/bin'}` };
+    const toldAll = async (R) => {
+      const out = {};
+      out.nmFolder = notesOf((await routeRun(R, { kind: 'folder', env: nmEnv })).st);
+      out.nmFile = notesOf((await routeRun(R, { kind: 'file', env: nmEnv })).st);
+      out.nmPieces = notesOf((await routeRun(R, { kind: 'pieces', env: nmEnv, seam: { at: 1024, size: 512 } })).st);
+      const early = await routeRun(R, { kind: 'folder', seam: { stall: 'modes', endMs: 60000 }, during: async (h) => { await h.at('modes'); h.press(); await sleep(30); h.go('modes'); } });
+      out.earlyWords = speak('en', () => P.en.cancelEndWords(P.en.cancelEndOf({ ok: true, pressed: true, uncarried: !!early.st.cancelUncarried, road: early.st.cancelRoad }), 'srcdir'));
+      out.earlyStatus = early.st.status;
+      // (d) a source gone between its copy and the read of its mode: a single file removed at its bytes' edge; a folder's file whose stat fails in
+      // the modes pass (a stat stand-in on PATH answers «No such file» for one name, as for a file removed after find listed it)
+      const goneFile = await routeRun(R, { kind: 'file', seam: { stall: 'bytes' }, during: async (h) => { await h.at('bytes'); fs.rmSync(h.from); h.go('bytes'); } });
+      const goneDir = await routeRun(R, { kind: 'folder', env: goEnv, prep: ({ from }) => fs.writeFileSync(path.join(from, 'gone-c.txt'), 'c\n') });
+      out.goneNotes = [...notesOf(goneFile.st), ...notesOf(goneDir.st)]; out.goneStatus = [goneFile.st.status, goneDir.st.status];
+      const inj = await routeRun(R, { kind: 'file', prep: ({ d }) => fs.writeFileSync(path.join(d, 'dest.vs-partial-x\nVS-NAME-TAKEN'), ''), seam: { stall: 'staged' }, during: async (h) => { await h.at('staged'); h.press(); await sleep(380); h.go('staged'); } });
+      out.inj = { status: inj.st.status, named: fs.existsSync(inj.to), road: inj.st.cancelRoad || null };
+      const tk = await routeRun(R, { kind: 'file', seam: { stall: 'taken' }, during: async (h) => { await h.at('taken'); h.press(); await sleep(380); h.go('taken'); } });
+      out.taken = { status: tk.st.status, code: tk.st.code || null, words: String(tk.st.error || ''), named: fs.existsSync(tk.to) };
+      const two = await routeRun(R, { verb: 'move', kind: 'file', seam: { stall: 'modes,removing', xdev: true }, during: async (h) => { await h.at('modes'); h.press(); h.press(); h.go('modes'); await h.at('removing'); await sleep(450); h.go('removing'); } });
+      out.two = { status: two.st.status, code: two.st.code || null, srcGone: !fs.existsSync(two.from), named: fs.existsSync(two.to) };
+      return out;
+    };
+    const told = await toldAll(LIVE), tb = [];
+    if (!told.nmFolder.includes('modes_not_kept')) tb.push('MUST ONE: a folder on a disk that keeps no modes — no note, a plain «done»');
+    if (!told.nmFile.includes('modes_not_kept')) tb.push('a small file on a disk that keeps no modes — no note');
+    if (!told.nmPieces.includes('modes_not_kept')) tb.push('MUST ONE: a file in pieces on a disk that keeps no modes — no note, a plain «done»');
+    if (told.earlyStatus !== 'done' || /one piece/.test(told.earlyWords)) tb.push(`(c) a folder that landed after an early press is said «${told.earlyWords}»`);
+    if (told.goneNotes.includes('modes_not_kept')) tb.push(`(d) a source file gone mid-copy is said as «the disk keeps no permissions» (${told.goneStatus.join(', ')})`);
+    if (!(told.inj.status === 'cancelled' && !told.inj.named)) tb.push(`(e) a marker inside a file's name: an early press ignored, the copy ${told.inj.named ? 'landed' : 'did not land'} (${told.inj.status}, road ${told.inj.road})`);
+    if (told.taken.named && (told.taken.status === 'cancelled' || /nothing stands at its name/.test(told.taken.words))) tb.push(`(a) an end between the take and its line said «${told.taken.words}» while the name stands`);
+    if (!(told.two.status === 'done' && told.two.srcGone && told.two.named)) tb.push(`(b) a second press before the name: its first timer ended the link after the name (${told.two.status} ${told.two.code}, the source ${told.two.srcGone ? 'gone' : 'still there'})`);
+    ok(tb.length === 0, `(z1) what the person is told, read from the route's own answer — ${tb.length ? `${tb.length} UNTRUE: ${tb.join(' · ')}` : 'true at every ending read'}`, JSON.stringify(told).slice(0, 900));
+    // (z2) THE ROADS TABLE, the release its oracle: every road (this machine; one ssh machine, and across its disks for a move; a paired machine with POSIX
+    // paths; a paired machine with drive-letter paths) by every verb (copy, move, Replace; a file, a folder), ONE plain run with no Cancel, on this tip
+    // and on a copy holding the release's far roads (its copy cp -rn, its move mv -n / mv -f, its Replace of a file cp -p and mv -f): the answer's
+    // kind and what stands (names, kinds, modes, owners, bytes) equal for every road this unit did not mean to change; each meant change one named row.
+    // TWO MACHINES is not formed here: its relay spawns ssh to two far machines through the hub's own host table; this unit changes no line of
+    // crossHostTransfer (its diff names none), so that row stands by the code
+    const RELEASE_ROADS = routes(anchored(anchored(anchored(anchored(FILES, "      const sc = await sameHostStagedCopy(R, { from, to, op, rnd });\n      return res.status(sc.status).json(sc.body);\n", '      return res.json(await R.fs.copy(R.host, from, to));\n', 'the release\'s ssh copy to a new name'), "    return sameHostStagedCopy(R, { from, to, op, rnd: stageRnd, replace: move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`, move });\n", "    const part = `${to}${PARTIAL_SUFFIX}-${require('crypto').randomBytes(6).toString('hex')}`, folderThere = `if [ -d ${sqpm(to)} ] && [ ! -L ${sqpm(to)} ]; then echo ${sqm(move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`)} >&2; exit 3; fi`;   // fresh read 3 (S3): a move's refusal in this machine's words\n    const linkDir = `{ [ ! -L ${sqpm(to)} ] || [ ! -d ${sqpm(to)} ] || rm -f -- ${sqpm(to)}; }`;   // fresh read 3 (S3): only a link naming a FOLDER removed first (mv would move INTO it); a link to a file is replaced by the rename itself\n    const cmd = move ? `${folderThere}\\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`\n      : `${SYNC_FILE}\\n${folderThere}\\n{ cp -p -- ${sqpm(from)} ${sqpm(part)} && sync_file ${sqpm(part)} && ${linkDir} && mv -f -- ${sqpm(part)} ${sqpm(to)}; } || { rm -f -- ${sqpm(part)}; exit 1; }`;\n    try { await R.fs._run(R.host, `sh -c ${sqm(cmd)}`, { timeoutMs: 120000 }); return { status: 200, body: { success: true, dest: to } }; }\n    catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || String(e) } }; }   // verify-r2: the code rides along\n", 'the release\'s Replace of one file there'), "      { const no = sameHostDoor(remotePath(req.body.src), to, true); if (no) return res.status(no.status).json(no.body); }   // 主开发 r9578 (3): a move into itself refused by name before anything is built\n", '', 'the door this unit added'), "      if (!(await deviceRoad(R))) { const stageRnd = require('crypto').randomBytes(6).toString('hex'); const sm = await sameHostStagedCopy(R, { from: remotePath(req.body.src), to, op, rnd: stageRnd, move: true }); return res.status(sm.status).json(sm.body); }\n", '', 'the release\'s ssh move (mv -n)'), 'release-roads');   // stale-pins: kept — the release's far roads, the table's oracle
+    const MEANT = { 'ssh/copy-file': 'r9453 (a): a copy keeps its source\'s EXACT mode (the release\'s cp -rn gave it less that machine\'s mask)', 'ssh/copy-folder': 'r9453 (a) and MUST 2: every folder and file its source\'s exact mode (the release\'s cp -rn: less the mask)' };
+    const snap = (root) => { const out = []; const walk = (x, rel) => { for (const n of fs.readdirSync(x).sort()) { if (/^\.vs-|\.vs-partial|^(gate|stall)$/.test(n)) continue; const q = path.join(x, n), st = fs.lstatSync(q), r = rel ? `${rel}/${n}` : n; if (st.isSymbolicLink()) out.push(`${r} l ${fs.readlinkSync(q)}`); else if (st.isDirectory()) { out.push(`${r} d ${(st.mode & 0o7777).toString(8)} ${st.uid}`); walk(q, r); } else out.push(`${r} f ${(st.mode & 0o7777).toString(8)} ${st.uid} ${crypto.createHash('sha1').update(fs.readFileSync(q)).digest('hex').slice(0, 10)}`); } }; walk(root, ''); return out.join('\n'); };
+    const roadRun = async (R, road, verb) => {
+      const d = scene(), kind = verb.endsWith('folder') ? 'folder' : 'file', v = verb.split('-')[0], drive = road === 'dev-drive', X = (q) => (drive ? q.replace(d, 'C:/w') : q), L = (q) => String(q).replace(/^C:\/w/, d);
+      const from = path.join(d, kind === 'folder' ? 'srcdir' : 'src.bin'), to = path.join(d, 'dest');
+      if (kind === 'folder') { fs.mkdirSync(path.join(from, 'sub'), { recursive: true }); fs.writeFileSync(path.join(from, 'a.txt'), 'a\n'); fs.writeFileSync(path.join(from, 'sub', 'b.txt'), 'b\n'); for (const q of [path.join(from, 'a.txt'), path.join(from, 'sub', 'b.txt')]) fs.chmodSync(q, 0o664); fs.chmodSync(path.join(from, 'sub'), 0o775); fs.chmodSync(from, 0o775); }
+      else { fs.writeFileSync(from, 'the source\n'); fs.chmodSync(from, 0o664); }
+      if (v === 'replace') { if (kind === 'folder') { fs.mkdirSync(to); fs.writeFileSync(path.join(to, 'a.txt'), 'old a\n'); fs.writeFileSync(path.join(to, 'keep.txt'), 'kept\n'); } else { fs.writeFileSync(to, 'old\n'); fs.chmodSync(to, 0o600); } }
+      let rfs = null;
+      if (road === 'ssh' || road === 'ssh-xdev') { rfs = farMachine(path.join(d, 'gate')); fs.writeFileSync(path.join(d, 'gate'), ''); }
+      else if (road.startsWith('dev')) rfs = { as() { return this; }, _win: async () => ({}), _run: async () => '0', standsAt: async (h, q) => fs.existsSync(L(q)),
+        copy: async (h, a, b) => { fs.cpSync(L(a), L(b), { recursive: true, errorOnExist: false, force: false }); return { success: true }; }, move: async (h, a, b) => { fs.renameSync(L(a), L(b)); return { success: true }; } };
+      const op = running(to); if (road === 'ssh-xdev') op.farSeam = { xdev: true };
+      const res = answer(), body = { src: X(from), dest: X(to), ...(rfs ? { host: 'm1' } : {}), ...(v === 'replace' ? { overwrite: true } : {}) };
+      await (v === 'move' ? R.__doMove : R.__doCopy)({ body, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: pool(W_LIVE) } }, _transferOp: op }, res);
+      await sleep(40);
+      return { answer: `${res.code} ${res.body && res.body.success ? 'ok' : (res.body && (res.body.code || 'error')) || '-'}`, disk: snap(d) };
+    };
+    const ROADS = ['here', 'ssh', 'ssh-xdev', 'dev-posix', 'dev-drive'], VERBS = ['copy-file', 'copy-folder', 'move-file', 'move-folder', 'replace-file', 'replace-folder'];
+    const table = (await Promise.all(ROADS.map(async (road) => { const rows = []; for (const verb of VERBS) { if (road === 'ssh-xdev' && !verb.startsWith('move')) continue; const tip = await roadRun(LIVE, road, verb), rel = await roadRun(RELEASE_ROADS, road, verb); rows.push({ row: `${road}/${verb}`, same: tip.answer === rel.answer && tip.disk === rel.disk, tip, rel }); } return rows; }))).flat();
+    for (const r of table) console.log(`    ${r.same ? 'same as the release' : MEANT[r.row.replace('ssh-xdev', 'ssh')] ? `MEANT — ${MEANT[r.row]}` : 'DIFFERS'}: ${r.row} (${r.tip.answer}${r.same ? '' : ` / the release ${r.rel.answer}`})`);
+    const unmeant = table.filter((r) => !r.same && !MEANT[r.row]);
+    ok(table.length === 26 && unmeant.length === 0,
+      `(z2) the roads table: ${table.length} rows (5 roads × their verbs; two machines named, not formed) — ${unmeant.length ? `${unmeant.length} DIFFER from the release unmeant: ${unmeant.map((r) => `${r.row} (${r.tip.answer} / the release ${r.rel.answer})`).join(' · ')}` : 'every unmeant road equals the release'}`, JSON.stringify(unmeant.map((r) => ({ row: r.row, tip: r.tip.disk.slice(0, 300), rel: r.rel.disk.slice(0, 300) }))).slice(0, 900));
+    // (z3) MUST THREE (r9689): a Replace or a move across disks KEEPS THE OWNER as the release's cp -p / mv did (only an administrator's login can give
+    // another owner: a chown stand-in on PATH logs what is asked) — a copy to a new name asks none (the release's cp -rn gave the login's own)
+    const chownLog = path.join(ROOT, 'chown.log'), coShim = path.join(ROOT, 'chown-shim'), realChown = ['/bin/chown', '/usr/bin/chown'].find((x) => fs.existsSync(x)) || 'chown';
+    fs.mkdirSync(coShim, { recursive: true }); fs.writeFileSync(path.join(coShim, 'chown'), `#!/bin/sh\necho "$*" >> ${Q(chownLog)}\nexec ${realChown} "$@"\n`, { mode: 0o755 });
+    const ownerAsked = async (R, how) => { const d = scene(), from = path.join(d, how.folder ? 'srcdir' : 'src.bin'), to = path.join(d, 'dest'); try { fs.unlinkSync(chownLog); } catch { }
+      if (how.folder) filesOf(from, 2); else fs.writeFileSync(from, 'x\n'); if (how.replace) fs.writeFileSync(to, 'old\n');
+      const st = fs.statSync(from), r = await runFar(R.__scs({ from, to, rnd: 'ab12', shqp: Q, ...(how.replace ? { replace: 'a folder stands there' } : {}), ...(how.move ? { move: true, xdev: true } : {}) }), { env: { ...process.env, PATH: `${coShim}:${process.env.PATH || '/usr/bin:/bin'}` } });
+      const log = fs.existsSync(chownLog) ? fs.readFileSync(chownLog, 'utf8') : '';
+      return { code: r.code, asked: log.includes(`${st.uid}:${st.gid}`) }; };
+    const oR = await ownerAsked(LIVE, { replace: true }), oM = await ownerAsked(LIVE, { move: true }), oMF = await ownerAsked(LIVE, { move: true, folder: true }), oC = await ownerAsked(LIVE, {});
+    ok(oR.code === 0 && oR.asked && oM.code === 0 && oM.asked && oMF.code === 0 && oMF.asked && oC.code === 0 && !oC.asked,
+      `(z3) the owner kept: a Replace ${oR.asked ? 'asks' : 'DOES NOT ask'} it, a move across disks ${oM.asked ? 'asks' : 'DOES NOT ask'} it (a folder ${oMF.asked ? 'too' : 'NOT'}); a copy to a new name ${oC.asked ? 'ASKS it' : 'asks none'}`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
