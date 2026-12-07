@@ -814,7 +814,7 @@ async function cdpPage(w, re) {
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   let id = 0; const wait = new Map();
   ws.onmessage = (m) => { const d = JSON.parse(String(m.data)); if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } };
-  return { send: (method, params = {}) => new Promise((r) => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), close: () => ws.close() };
+  return { id: t.id, send: (method, params = {}) => new Promise((r) => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), close: () => ws.close() };   // id: its target (r10036: the kept line is matched to it)
 }
 // B-1279 (主开发 r9011): a session of the leg's OWN on a NEW browser socket, the tab attached flat — the form of the press guard's short
 // session (row B-8b15) and of the vault fill's (both open their own browser socket and attach the tab flat). Every ask bounded. → null | session
@@ -1236,20 +1236,25 @@ try {
         {
           const t0 = Date.now(), k0 = w.keptLog.length;
           await pop.send('Runtime.evaluate', { expression: `window.open('/late?ms=go&tag=judged', '_blank'), 'opened'`, userGesture: true });
-          const evidence = await until(() => (w.keptLog.length > k0 ? w.keptLog[w.keptLog.length - 1] : null), 10000);
-          const jp = evidence ? await cdpPage(w, /\/late\?ms=go&tag=judged/) : null;
-          if (jp) await jp.send('Runtime.evaluate', { expression: 'window.__vsGo = 1, true' });
-          const end = jp ? await until(() => last('judged', 'pk', t0), 8000) : null;
+          // 主开发 r10036 (2): the evidence is the watch's kept line FOR THE JUDGED POPUP's OWN TAB (its target, first 12); a step that does
+          // not come is said by name, NOT FORMED, never read as the product's red
+          let jp = null; for (let i = 0; i < 50 && !jp; i++) { jp = await cdpPage(w, /\/late\?ms=go&tag=judged/); if (!jp) await sleep(200); }
+          const tabMark = jp ? `(tab ${String(jp.id).slice(0, 12)})` : null;
+          const evidence = jp ? await until(() => w.keptLog.slice(k0).find((x) => x.m.includes(tabMark)) || null, 10000) : null;
+          const notFormed = !jp ? 'no judged popup page (/late?ms=go) within 10 s' : !evidence ? `no kept-window line for its tab ${tabMark} within 10 s` : null;
+          if (notFormed) say(`SHAPE A judged: NOT FORMED — ${notFormed}`);
+          if (jp && evidence) await jp.send('Runtime.evaluate', { expression: 'window.__vsGo = 1, true' });
+          const end = jp && evidence ? await until(() => last('judged', 'pk', t0), 8000) : null;
           const asked = last('judged', 'asked', t0);
           const st = starts(t0).filter((x) => x.rpId === 'localhost' && (!end || x.at <= end.at + 50));
-          judged = { evidence: evidence ? evidence.m : null, go: !!jp, asked: !!asked, starts: st.length, end: end ? end.v : null };
+          judged = { notFormed, evidence: evidence ? evidence.m : null, go: !!(jp && evidence), asked: !!asked, starts: st.length, end: end ? end.v : null };
           if (jp) jp.close();
           await sleep(300);   // the popup closes itself after its end
         }
         pop.close();
       }
       say(`SHAPE A (r9955): a same-origin popup's ask, by its moment after the popup's first script — ${moments.map((m) => `${m.ms === 0 ? 'in its first script' : m.ms + ' ms'}: ${m.seen ? `SEEN (${m.starts} start${m.starts === 1 ? '' : 's'})` : 'NOT seen'}${m.asked ? '' : ' (the page never asked)'}`).join('; ')}`);
-      ok(!!judged && !!judged.evidence && judged.go && judged.asked && judged.starts === 1, `SHAPE A (r9945 / r10006 R3): a same-origin popup's ask made AFTER the watch's own line says the reporter stands on its current document IS seen, with ONE start (judged by order; the six timed moments above are said only)`, { judged, moments });
+      ok(!!judged && !judged.notFormed && !!judged.evidence && judged.go && judged.asked && judged.starts === 1, !judged ? 'SHAPE A (r10036): NOT FORMED — no /popper page to open the judged popup from (a harness miss, not the product\'s red)' : judged.notFormed ? `SHAPE A (r10036): NOT FORMED — ${judged.notFormed} (a harness miss, not the product's red)` : `SHAPE A (r9945 / r10006 R3): a same-origin popup's ask made AFTER the watch's own line for ITS OWN TAB says the reporter stands on its current document IS seen, with ONE start (judged by order; the six timed moments above are said only)`, { judged, moments });
     }
     await w.close();
   }
