@@ -131,12 +131,32 @@ export function childrenOf(pid) {
 }
 const RUN_START = (() => { const me = idOf(process.pid); return me ? Number(me.starttime) : null; })();
 const bornIn = (P, id) => { const rs = P.runStart(); return !!id && rs != null && Number(id.starttime) >= Number(rs); };
+// 主开发 r9806 / r9809 (B-1279): THE MACHINE's SHARED SHORT SOCKET FOLDER — `${SHARED_SOCKET_BASE}/vs-ab-<uid>`, where the product puts a
+// driver socket whose own root would pass the driver's 103 bytes and where the attach road keeps every config's sockets (src/browser-
+// profiles.js socketDirDecision, src/browser-attach.js attachSocketDir; SOCKET_DIR_BASE is the literal /tmp — test-pid-identity pins the
+// spelling). The machine's own hub keeps its live browsers there. A hub or a keeper a suite starts never falls back to it: each start is
+// handed a short place of the run's own. The end's verdict READS it — the folder's names, and only the run's own entries looked at;
+// nothing removed, nothing signalled — and counts as a CROSS every entry named by a profile id THE RUN made (the records the end read,
+// the daemons it left): never by time alone, since the owner may start a browser of theirs while a row runs.
+export const SHARED_SOCKET_BASE = '/tmp';
+export const sharedSocketDir = (uid = (typeof process.getuid === 'function' ? process.getuid() : null)) => `${SHARED_SOCKET_BASE}/vs-ab-${Number.isInteger(uid) && uid >= 0 ? uid : 'u'}`;
+/** the run's own entries in the shared folder: its children and its `namespaces/` children (the driver road's), each THE RUN's when its
+ *  name is a profile id the run made, or that id's namespace (`vs-<id>`) → { dir, read, own: [name], ids } */
+export function sharedSocketEntries({ dir = sharedSocketDir(), own = new Set(), lstat = fs.lstatSync, readdir = fs.readdirSync } = {}) {
+  const ids = new Set([...own].map(String).filter(Boolean)), mine = (n) => ids.has(n) || (n.startsWith('vs-') && ids.has(n.slice(3)));
+  const out = { dir, read: 'read', own: [], ids: ids.size };
+  try { lstat(dir); } catch (e) { out.read = e && e.code === 'ENOENT' ? 'absent' : `not read (${(e && e.code) || 'unreadable'})`; return out; }
+  const look = (d, prefix) => { let names = []; try { names = readdir(d).map(String); } catch { return; } for (const n of names) if (mine(n)) out.own.push(prefix + n); };
+  look(dir, ''); look(path.join(dir, 'namespaces'), 'namespaces/');
+  return out;
+}
 const tokenStart = (t) => (typeof t === 'string' && /^l\d+$/.test(t) ? t.slice(1) : null);
 const BOOT_ID = (() => { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { return null; } })();
 
 /** THE HELD SET: every process the run names by a fact, with its pid and start; children held while their parents live */
-export function createHeld({ say = sayDefault, proc = REAL_PROC } = {}) {
-  const ids = new Map(), left = [];
+export function createHeld({ say = sayDefault, proc = REAL_PROC, shared } = {}) {
+  const ids = new Map(), left = [], own = new Set();
+  const ownName = (n) => { if (n != null && String(n)) own.add(String(n)); };   // 主开发 r9809 (3): a profile id the run made
   const leave = (why, more = {}) => { left.push({ why, ...more }); say(`keeper-record-ends: left${more.pid ? ` pid ${more.pid}` : ''} — ${why}`); };
   const add = (id, kind, from, { group = false } = {}) => {
     if (!id || !(Number(id.pid) > 1) || id.starttime == null || Number(id.pid) === Number(proc.self())) return false;
@@ -150,7 +170,9 @@ export function createHeld({ say = sayDefault, proc = REAL_PROC } = {}) {
     while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); for (const c of proc.children(x)) { const id = proc.idOf(c); if (id && add(id, `${kind}'s child`, from)) n++; q.push(c); } }
     return n;
   };
-  return { ids, left, leave, add, addTree, proc, named: () => ids.size, standing: () => [...ids.values()].filter((id) => sameIn(proc, id)) };
+  // 主开发 r9806 (2): the shared folder is read for the REAL process table (the machine's own folder); a stand-in table reads only a
+  // folder its leg hands in (`shared: { dir, … }`), never the machine's
+  return { ids, left, leave, add, addTree, proc, own, ownName, shared: shared !== undefined ? shared : (proc === REAL_PROC ? {} : null), named: () => ids.size, standing: () => [...ids.values()].filter((id) => sameIn(proc, id)) };
 }
 
 const readJson = (file, read) => { try { return { ok: true, v: JSON.parse(read(file)) }; } catch (e) { return { ok: false, code: (e && e.code) || 'unreadable' }; } };
@@ -180,6 +202,7 @@ export function holdBrowserRecords(held, roots, dataDirs, opts = {}) {
     if (!throughNoLink(held, path.join(dir, R.file), rs, o, 'the browser store')) continue;
     const map = mapOf(held, readJson(path.join(dir, R.file), o.read), R.file, dir, R.key); if (!map) continue;
     for (const [profileId, rec] of Object.entries(map)) {
+      if (typeof held.ownName === 'function') held.ownName(profileId);   // 主开发 r9809 (3): every profile the run's records name is the run's
       if (!rec || typeof rec !== 'object') continue;
       const n = Number(rec[R.pid]), st = rec[R.start];
       if (!(Number.isInteger(n) && n > 1)) continue;   // no daemon recorded (a profile never started, or its end recorded)
@@ -558,7 +581,8 @@ export function armSignalEnd(endAll, { exitCode = 130, say = (m) => { try { proc
 /** THE VERDICT's COUNT (主开发 r8537): what the run named is judged (M above nought red); a run that named NOTHING while a real driver
  *  ran is red too (a hold that failed is no green); one that ran no driver says it. → { judged, pass, text } */
 export function verdictJudged(v, { ranDriver = false } = {}) {
-  if (v.named > 0 || v.left > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0), text: `THE END's OWN VERDICT (B-1279, 主开发 r8222${v.left > 0 ? ' / r9727: a daemon it named and LEFT still stands' : ''}): ${v.line}` };
+  const sh = Number(v.shared) || 0;   // 主开发 r9806 (2): an entry the run made under the machine's shared short socket folder is a CROSS
+  if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222${v.left > 0 ? ' / r9727: a daemon it named and LEFT still stands' : ''}${sh > 0 ? ' / r9806: the run made an entry under the machine\'s shared short socket folder' : ''}): ${v.line}` };
   if (ranDriver) return { judged: true, pass: false, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537): ${v.line} — it named NOTHING while a real driver ran` };
   return { judged: false, pass: true, text: 'the end: the run named no process (no real driver ran), so its verdict is said and not counted' };
 }
@@ -617,8 +641,14 @@ export function verdict(held) {
   const leftNow = outside.map((x) => ({ ...x, stands: leftStands(P, x) }));
   const leftStanding = leftNow.filter((x) => x.stands), leftGone = leftNow.filter((x) => !x.stands);
   const road = held.road ? `; the product road named at start: ${held.road.name} (run ${held.road.runs} time(s))` : '';
+  // 主开发 r9806 (2): THE SHARED SHORT SOCKET FOLDER, judged by the run's OWN profile ids (r9809 (3)) — each entry of theirs there is a CROSS
+  const ownIds = new Set([...(held.own || []), ...(held.left || []).map((x) => x && x.profileId).filter(Boolean)]);
+  const sh = held.shared ? sharedSocketEntries({ ...held.shared, own: ownIds }) : null;
+  // r9806 (2): it NAMES what it counts — a run with nothing of its own there leaves its line as it was (only a folder it could not read is said)
+  const sharedWords = !sh || (!sh.own.length && (sh.read === 'read' || sh.read === 'absent')) ? '' : sh.own.length ? `; MADE UNDER THE MACHINE's SHARED SHORT SOCKET FOLDER ${sh.dir} (主开发 r9806: a start of the run fell back to it): ${sh.own.length} — ${sh.own.join(', ')}`
+    : `; the machine's shared short socket folder ${sh.dir}: none of the run's ${sh.ids} profile id(s) there${sh.read === 'read' ? '' : ` (${sh.read})`}`;
   const leftWords = leftNow.length ? `; named and LEFT by the end (its socket folder outside the run's roots): ${leftNow.length} — gone since: ${leftGone.length}; STILL STANDING: ${leftStanding.length}${leftStanding.length ? ' — ' + leftStanding.map((x) => String(x.pid)).join(', ') : ''}` : '';
-  return { named: held.ids.size, standing: st, outside: outside.length, left: leftStanding.length, leftGone: leftGone.length, line: `the run named ${held.ids.size}; standing after its end: ${st.length}${st.length ? ' — ' + st.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}${road}${leftWords}` };
+  return { named: held.ids.size, standing: st, outside: outside.length, left: leftStanding.length, leftGone: leftGone.length, shared: sh ? sh.own.length : 0, sharedDir: sh ? sh.dir : null, line: `the run named ${held.ids.size}; standing after its end: ${st.length}${st.length ? ' — ' + st.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}${road}${leftWords}${sharedWords}` };
 }
 
 /** the first reader alone, ended: what the suite's own browser keeper recorded under `roots` → { signalled, hard, left } */

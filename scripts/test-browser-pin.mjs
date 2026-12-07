@@ -1103,6 +1103,54 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
   } finally { try { fs.rmSync(SB, { recursive: true, force: true }); } catch { } }
 }
 
+// ⑧ 主开发 r9806 / r9809 (B-1279): THE HUB's ONE BROWSER SOCKET BASE (src/server/mounts-plugins-wiring.js browserSocketBaseOf) — read at the
+// hub's boot from ONE env name and handed to its keeper as BOTH places (the driver road's short folder base, the attach road's config
+// root); honoured only when absolute and shell-safe, short enough for the keeper's names under it, and a real folder of this user, 0700,
+// through no link (the socket folder module's own judge, called as it is); otherwise NOTHING is handed — today's place — with the reason.
+// PRODUCTION SETS NOTHING: the oracle is the release — with the name unset the keeper is handed no place, and the release's own deciders
+// (src/browser-profiles.js socketDirDecision, src/browser-attach.js attachSocketDir — unchanged by this unit) put both roads at
+// /tmp/vs-ab-<uid>, exactly as before. The name never reaches an agent's or a job's environment (src/agent-env.js, the one sanitizer).
+{
+  const W8 = require('../src/server/mounts-plugins-wiring.js'), AT8 = require('../src/browser-attach.js'), AE8 = require('../src/agent-env.js');
+  const N8 = W8.BROWSER_SOCKET_BASE_ENV, UID8 = process.getuid(), SB8 = scratch('pin-sb');
+  try {
+    fs.mkdirSync(SB8, { recursive: true, mode: 0o700 }); fs.chmodSync(SB8, 0o700);
+    const own8 = W8.browserSocketBaseOf({ [N8]: SB8 + '/' }), unset8 = W8.browserSocketBaseOf({});
+    const rel8 = W8.browserSocketBaseOf({ [N8]: 'rel/x' }), odd8 = W8.browserSocketBaseOf({ [N8]: `${SB8}/$(x)` });
+    const LINK8 = path.join(SB8, 'ln'); fs.symlinkSync(SB8, LINK8); const link8 = W8.browserSocketBaseOf({ [N8]: LINK8 });
+    const LONG8 = path.join(SB8, 'l'.repeat(60)); const long8 = W8.browserSocketBaseOf({ [N8]: LONG8 });
+    const ORPH8 = path.join(SB8, 'no', 'parent'); const orph8 = W8.browserSocketBaseOf({ [N8]: ORPH8 });
+    const relDrv8 = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid: UID8 }).dir, relAtt8 = AT8.attachSocketDir({ uid: UID8, profileId: 'bp-0000a0c8' }).parent;
+    const wSrc8 = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+    const both8 = wSrc8.includes('    const sockBase = hubSocketBase();\n') && wSrc8.includes('      ...(sockBase.base ? { socketDirBase: sockBase.base, attachSocketBase: sockBase.base } : {}),')
+      && wSrc8.includes("browserEnvMemo = require('./browser-env').create({ ...(hubSocketBase().base ? { socketDirBase: hubSocketBase().base } : {}), ")   // r9827: the third, the conversations' environment
+      && W8.hubSocketBase === W8.hubSocketBase && typeof W8.hubSocketBase === 'function';
+    const agent8 = AE8.agentEnv({ [N8]: SB8, PATH: '/usr/bin' });
+    // r9828: the THIRD door, the conversations' browser environment — before any judgement and UNSET it is handed nothing, so its place is
+    // the release's own (browser-env's default, unchanged by this unit); judged with a base at the boot, it is handed that base; ws-create
+    // reads it in ONE line (a read, never a judge — no environment read there; a read that throws keeps today's place, said once)
+    const BE8 = require('../src/server/browser-env.js'), beOpts8 = (d) => ({ dataDir: path.join(SB8, d), homeDir: path.join(SB8, 'h8'), serverSetting: () => undefined, log: { log() {}, warn() {}, error() {} }, env: {} });
+    const place0 = W8.browserEnvSocketPlace(), be0 = BE8.create({ ...beOpts8('be0'), ...place0 });
+    const saved8 = process.env[N8]; process.env[N8] = SB8; const judged8 = W8.hubSocketBase(); if (saved8 === undefined) delete process.env[N8]; else process.env[N8] = saved8;
+    const place1 = W8.browserEnvSocketPlace(), be1 = BE8.create({ ...beOpts8('be1'), ...place1 });
+    const wc8 = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+    const door8 = wc8.split('\n').filter((l) => l.includes('browserEnvSocketPlace')), wcEnv8 = /process\.env\.VIBESPACE_BROWSER_SOCKET_BASE|browserSocketBaseOf|hubSocketBase\(/.test(wc8);
+    ok(own8.base === SB8 && own8.why === null && unset8.base === null && unset8.why === null
+      && rel8.base === null && /absolute, shell-safe/.test(rel8.why) && odd8.base === null
+      && link8.base === null && /SYMLINK/.test(link8.why) && long8.base === null && /too long .* bytes/.test(long8.why) && !fs.existsSync(LONG8)
+      && orph8.base === null && !fs.existsSync(path.dirname(ORPH8))
+      && relDrv8 === `/tmp/vs-ab-${UID8}` && relAtt8 === `/tmp/vs-ab-${UID8}` && both8 && !(N8 in agent8) && agent8.PATH === '/usr/bin'
+      && JSON.stringify(place0) === '{}' && be0.socketDirBase === B.SOCKET_DIR_BASE && judged8.base === SB8 && place1.socketDirBase === SB8 && be1.socketDirBase === SB8
+      && door8.length === 1 && /try \{ return require\('\.\/server\/mounts-plugins-wiring\.js'\)\.browserEnvSocketPlace\(\); \} catch/.test(door8[0]) && !wcEnv8,
+      `⑧ 主开发 r9806 / r9809 (B-1279): the hub's ONE browser socket base (${N8}) — honoured for a short real folder of this user (0700); refused with its reason for a relative or shell-unsafe path, a link, a folder too long for the keeper's names (never made), one whose parent is absent (never made); handed to the keeper as BOTH places and to the conversations' browser environment (r9827: all three, one judgement at boot); UNSET — production — nothing is handed and both roads keep the release's place (/tmp/vs-ab-<uid>); the name never reaches an agent's environment (the one sanitizer)`);
+    // its RED: a copy that hands the keeper the name UNJUDGED (any value, no folder check) honours a link and a too-long folder
+    const MK8 = mutantCopies('browser-pin-sockbase', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'));
+    const R8 = MK8.load('src/server/mounts-plugins-wiring.js', anchored(wSrc8, "  const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid, base: v });", "  return { base: v, why: null };\n  const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid, base: v });", 'the planted unjudged wiring'), 'unjudged');
+    ok(R8.browserSocketBaseOf({ [N8]: LINK8 }).base === LINK8 && R8.browserSocketBaseOf({ [N8]: LONG8 }).base === LONG8,
+      '⑧ RED (a copy that hands the name unjudged) — a link and a folder too long for the keeper\'s names are honoured; the leg above is red on it');
+  } finally { try { fs.rmSync(SB8, { recursive: true, force: true }); } catch { } }
+}
+
 reapAll();
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

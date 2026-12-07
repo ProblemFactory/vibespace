@@ -221,6 +221,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
     if (_browserEnv !== undefined) return _browserEnv;
     try {
       _browserEnv = require('./server/browser-env.js').create({
+        ...(() => { try { return require('./server/mounts-plugins-wiring.js').browserEnvSocketPlace(); } catch (e) { console.warn(`[browser] the hub's judged browser socket base could not be read (${(e && e.message) || e}): this conversation's browser keeps today's place`); return {}; } })(),   // 主开发 r9828: the hub's ONE judged socket base, READ (unset: nothing — today's place)
         // `<root>/data`, derived from BUFFERS_DIR (`<root>/data/session-buffers`)
         // rather than added to the ws ctx contract, for the same ratchet reason.
         dataDir: require('path').dirname(BUFFERS_DIR),
