@@ -378,3 +378,26 @@ terraform init
 terraform plan
 terraform login
 terraform apply -auto-approve
+# r9618 (5): ordinary lines that NAME a store's path without reading it (they pass the quick test and reach a tokenizer)
+ls ~/.aws
+ls -la ~/.ssh
+chmod 700 ~/.ssh
+chmod 600 ~/.kube/config
+test -f ~/.aws/credentials && echo present
+mkdir -p ~/.kube
+kubectl config get-contexts --kubeconfig ~/.kube/config
+kubectl --kubeconfig ~/.kube/config get pods -A
+docker --config ~/.docker ps
+podman login --authfile ~/.config/containers/auth.json quay.io
+export KUBECONFIG=~/.kube/config:~/.kube/staging
+AWS_CONFIG_FILE=~/.aws/config aws s3 ls
+cat ~/.aws/config
+cd ~/.kube && kubectl config view
+ssh -i ~/.ssh/id_ed25519 deploy@build-box uptime
+ssh-add ~/.ssh/id_ed25519
+git -c core.sshCommand='ssh -i ~/.ssh/id_ed25519' fetch
+rg 'aws_access_key_id' docs/
+grep -rn '~/.kube/config' docs/
+PS: Test-Path $HOME\.aws\credentials
+PS: Get-ChildItem $env:USERPROFILE\.ssh
+PS: $env:KUBECONFIG = "$HOME\.kube\config"
