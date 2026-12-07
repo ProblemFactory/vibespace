@@ -45,7 +45,7 @@ import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { createHeld, endHeld, verdict, verdictJudged, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
+import { createHeld, endHeld, verdict, verdictJudged, REAL_PROC , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop names for the server this suite boots (test-architecture §57)
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
@@ -680,7 +680,7 @@ await (async () => {
   // account's own XDG_RUNTIME_DIR (the live instance's agent-browser tree) on every heavy run
   const XDG_R = path.join(ROOT, 'real-xdg'); fs.mkdirSync(XDG_R, { recursive: true, mode: 0o700 });
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), HOME: HOME_R, XDG_RUNTIME_DIR: XDG_R, PATH: `${path.dirname(real.path)}:${path.dirname(process.execPath)}:/usr/bin:/bin` };
-  const k = K.create({ dataDir: D, homeDir: HOME_R, env: () => env, serverSetting: (x) => ({ 'browser.headed': 'no', 'browser.noDisplayMode': 'headless' })[x], liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const k = K.create({ ...socketPlaces(), dataDir: D, homeDir: HOME_R, env: () => env, serverSetting: (x) => ({ 'browser.headed': 'no', 'browser.noDisplayMode': 'headless' })[x], liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   const p = k.createProfile({ label: 'Real pinned', browser: { kind: 'build', version: older.version } });
   let started = null, err = null;
   try { started = await k.start(p.id, { why: 'real-binary leg' }); } catch (e) { err = e; }
@@ -732,7 +732,7 @@ await (async () => {
   const KEY = 'bk-0000a1b1', KEY2 = 'bk-0000a1b2';
   const pairs = (k2) => [`AGENT_BROWSER_SESSION=vs-${k2}`, `AGENT_BROWSER_NAMESPACE=vs-${k2}`, 'AGENT_BROWSER_IDLE_TIMEOUT_MS=0'];
   const K = require('../src/server/browser-keeper.js');
-  const k = K.create({ dataDir: D, homeDir: H, env: () => env, serverSetting: (x) => st[x], liveKeys: () => new Set([KEY, KEY2]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const k = K.create({ ...socketPlaces(), dataDir: D, homeDir: H, env: () => env, serverSetting: (x) => st[x], liveKeys: () => new Set([KEY, KEY2]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   const express = require('express'); const R = require('../src/routes/browser.js');
   const TOK = 'vsst_' + 'r'.repeat(24), TOK2 = 'vsst_' + 's'.repeat(24);
   const app = express(); app.use(express.json());
@@ -810,7 +810,7 @@ await (async () => {
   const lines = [], todos = [], told = [];
   const K = require('../src/server/browser-keeper.js');
   const KEY = 'bk-0000a7b5';
-  const k = K.create({ dataDir: path.join(ROOT, 'b5-data'), homeDir: H, env: () => env, serverSetting: (x) => ({ 'browser.headed': 'no', 'browser.noDisplayMode': 'headless' })[x], liveKeys: () => new Set([KEY]), install: false, tickMs: 1000, log: { log: (...a) => lines.push(a.join(' ')), warn: (...a) => lines.push(a.join(' ')), error() { } }, hostKnown: () => false, userTodos: { add: (w, item) => { todos.push(item.text); return { id: 'u' + todos.length }; } } });
+  const k = K.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'b5-data'), homeDir: H, env: () => env, serverSetting: (x) => ({ 'browser.headed': 'no', 'browser.noDisplayMode': 'headless' })[x], liveKeys: () => new Set([KEY]), install: false, tickMs: 1000, log: { log: (...a) => lines.push(a.join(' ')), warn: (...a) => lines.push(a.join(' ')), error() { } }, hostKnown: () => false, userTodos: { add: (w, item) => { todos.push(item.text); return { id: 'u' + todos.length }; } } });
   let p = null;
   try {
     p = k.createProfile({ label: 'Settling' });

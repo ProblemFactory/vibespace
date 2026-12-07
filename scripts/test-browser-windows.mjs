@@ -25,6 +25,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { scratch, freePort, deadPort } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
@@ -678,7 +679,7 @@ console.log('— ④ verify r2 T1: the opener rule\'s own table — the real kee
     },
   };
   const DATA = path.join(O, 'data');
-  const mk = (Kmod = K, extra = {}) => Kmod.create({ dataDir: DATA, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => live, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: jlog, install: false, now: () => Date.now(), conversationFacts: () => ({ turn: 'idle' }), ...fns, ...extra });
+  const mk = (Kmod = K, extra = {}) => Kmod.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => live, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: jlog, install: false, now: () => Date.now(), conversationFacts: () => ({ turn: 'idle' }), ...fns, ...extra });
   const ownOf = (k, p, bk) => { const l = B.findLease(k._reg().leases, p.id, bk); const owners = TBS.tabOwners({ targets: liveTargets().map(([id, t]) => ({ targetId: id, type: 'page', openerId: t.openerId || undefined })), holders: [{ key: bk, roots: l ? l.tabRoots : [] }] }); return [...TBS.ownSetOf(owners, bk)]; };
   const censusOf = (k, p, bk) => { const l = B.findLease(k._reg().leases, p.id, bk); const lw = l ? W.windowIdOf(l.windowId) : null; const rows = ownOf(k, p, bk).map((tid) => { const t = model.targets.get(tid); return { holder: bk, windowId: t.windowId, popup: !!t.openerId && lw != null && t.windowId !== lw && t.holder === 'popup', stray: !t.openerId && lw != null && t.windowId !== lw && t.holder === 'keeper' }; }); return W.windowCensus(rows); };
   const roots = (k, p, bk) => { const l = B.findLease(k._reg().leases, p.id, bk); return l ? [...l.tabRoots] : []; };

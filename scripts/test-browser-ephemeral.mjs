@@ -64,6 +64,7 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, deadPorts } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endId } from './lib/ends-by-identity.mjs';
@@ -209,7 +210,7 @@ const settings = { 'browser.idleTimeoutMs': 600000, 'browser.noDisplayMode': 'he
 const notices = [];
 let desktopApps = [];
 const live = new Set([KEY_A, KEY_F, KEY_P]);
-const mkKeeper = (extra = {}) => K.create({ dataDir: DATA, homeDir: fakeHome, env: () => rtEnv, broadcast: null, serverSetting: (k) => settings[k], serverNotice: (key, text) => notices.push({ key, text }), getTelemetry: () => null,
+const mkKeeper = (extra = {}) => K.create({ ...socketPlaces(), dataDir: DATA, homeDir: fakeHome, env: () => rtEnv, broadcast: null, serverSetting: (k) => settings[k], serverNotice: (key, text) => notices.push({ key, text }), getTelemetry: () => null,
   liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false, otherHolders: () => desktopApps, ...extra });
 const k = mkKeeper();
 let beCalls = 0;
@@ -266,7 +267,7 @@ const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').tri
   // ─ the live view's port: the SAME as the legacy ephemeral path
   const target = S.streamTargetFor({ browserKey: KEY_A, set: k.setFor(KEY_A), envPairs: sessA._browserEnv, profiles: k.list().profiles });
   const legacy = await F.createBrowserRuntime({ env: rtEnv }).streamPort(null, { extraEnv: S.pairsToEnv(sessA._browserEnv) });
-  const fresh = K.create({ dataDir: path.join(ROOT, 'data-legacy'), homeDir: fakeHome, env: () => rtEnv, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { } }, install: false });
+  const fresh = K.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-legacy'), homeDir: fakeHome, env: () => rtEnv, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { } }, install: false });
   const managedPort = await k.streamPortFor(target), legacyPort = await fresh.streamPortFor(target);
   ok(gateOf(target.ok) && target.kind === 'ephemeral' && gateOf(managedPort.ok) && managedPort.port === legacy.port && legacyPort.port === managedPort.port, `PARITY: the live view of the managed ephemeral browser bridges the same port as the legacy ephemeral path (${managedPort.port})`, { target, managedPort, legacy });
   // ─ the takeover pauses its verbs (the `<bk>|ephemeral` key, unchanged)
@@ -414,7 +415,7 @@ const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').tri
       const { createRequire: crl } = await import('node:module');
       const lreq = crl(path.join(REPO, 'src/server/browser-keeper.js'));
       const lm = { exports: {} }; new Function('module', 'exports', 'require', '__dirname', '__filename', lpre)(lm, lm.exports, lreq, path.join(REPO, 'src/server'), path.join(REPO, 'src/server/browser-keeper.js'));
-      const kc = lm.exports.create({ dataDir: path.join(ROOT, 'data-link-pre'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
+      const kc = lm.exports.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-link-pre'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
       const c1 = kc.machineConfigFile('machine');
       swap(c1);
       const c2 = kc.machineConfigFile('machine');
@@ -431,7 +432,7 @@ const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').tri
     const kreq = cr(path.join(REPO, 'src/server/browser-keeper.js'));
     const km = { exports: {} }; new Function('module', 'exports', 'require', '__dirname', '__filename', kpre)(km, km.exports, kreq, path.join(REPO, 'src/server'), path.join(REPO, 'src/server/browser-keeper.js'));
     const KEY_Z = 'bk-000000b3'; live.add(KEY_Z);
-    const kz = km.exports.create({ dataDir: path.join(ROOT, 'data-pre'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
+    const kz = km.exports.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-pre'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
     await kz.ensureEphemeral({ browserKey: KEY_Z, sessionId: 'sess-z', envPairs: B.browserEnvFor({ browserKey: KEY_Z, variant: B.VARIANTS.N, idleMs: 600000 }), sessionName: 'z', variant: 'N' });
     const lz = launches().filter((l) => l.ns === 'vs-' + KEY_Z);
     ok(kpre !== ksrc && lz.length === 1 && lz[0].config === null, 'r3 NEGATIVE CONTROL: the pre-r3 keeper (patched copy) launches a rung-N browser with NO config — the binary would search this process\'s directory and the user file', lz);
@@ -504,7 +505,7 @@ console.log('— ③ an over-threshold sample is reported (never a stop); a rest
 {
   const D3 = path.join(ROOT, 'data3'); fs.mkdirSync(D3, { recursive: true });
   const live3 = new Set(['bk-000000e1', 'bk-000000e2', 'bk-000000e3']);
-  const mk3 = (extra = {}) => K.create({ dataDir: D3, homeDir: fakeHome, env: () => rtEnv, serverSetting: (k2) => settings[k2], serverNotice: (key, text) => notices.push({ key, text }), liveKeys: () => live3, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false, guardSampleMs: 1, ...extra });
+  const mk3 = (extra = {}) => K.create({ ...socketPlaces(), dataDir: D3, homeDir: fakeHome, env: () => rtEnv, serverSetting: (k2) => settings[k2], serverNotice: (key, text) => notices.push({ key, text }), liveKeys: () => live3, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false, guardSampleMs: 1, ...extra });
   const k3 = mk3();
   const e1 = await k3.ensureEphemeral({ browserKey: 'bk-000000e1', sessionId: 's1', envPairs: pairsFor('bk-000000e1'), sessionName: 'runner' });
   ok(gateOf(e1.created) && e1.browser.state === 'ready', 'an ephemeral browser started through ensureEphemeral');
@@ -638,7 +639,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   if (kmutH2 !== ksrcH2) {
     const KH = MK2.load('src/server/browser-keeper.js', kmutH2, 'record-only');
     const KEY_Q = 'bk-0000a12a'; live.add(KEY_Q);
-    const kq = KH.create({ dataDir: path.join(ROOT, 'data-h2'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
+    const kq = KH.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-h2'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
     await kq.ensureEphemeral({ browserKey: KEY_Q, sessionId: 'sess-q', envPairs: pairsFor(KEY_Q), sessionName: 'q' });
     const pq = kq.browserOf(kq.ephemeralFor(KEY_Q).profileId).pid;
     process.kill(pq, 'SIGKILL'); for (let i = 0; i < 40 && alive(pq); i++) await sleep(25);
@@ -768,7 +769,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   const ARMW = 1000;
   const l1Leg = async (TRCmod, KEY, tag, { third = true } = {}) => {
     live.add(KEY);
-    const kl = K.create({ dataDir: path.join(ROOT, 'data-l1-' + tag), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false, armWaitMs: ARMW });
+    const kl = K.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-l1-' + tag), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false, armWaitMs: ARMW });
     let clock = Date.now(), mode = 'stuck';
     const calls = { stuck: 0, failing: 0 };
     const br = { _relays: new Map(), broadcastTo: () => 0, tap: () => { calls[mode]++; return mode === 'stuck' ? new Promise(() => { }) : sleep(400).then(() => ({ ok: false, code: 'refused', error: 'fake: no stream server' })); } };
@@ -893,7 +894,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   const kmutL2 = editAnchor(ksrcL2, "emitLease({ kind: 'detach', browserKey, profileId: id, sessionId: d.lease ? d.lease.sessionId || null : null, ...evFields });", "emitLease({ kind: 'detach', browserKey, profileId: id, sessionId: d.lease ? d.lease.sessionId || null : null });", "src/server/browser-keeper.js");
   if (kmutL2 !== ksrcL2) {
     const KD = MD.load('src/server/browser-keeper.js', kmutL2, 'detach-bare');
-    const kd = KD.create({ dataDir: path.join(ROOT, 'data-l2m'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
+    const kd = KD.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-l2m'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
     const l2c = await l2Leg(kd, 'bk-0000a12d', 'sess-dm', { viaCli: false });
     ok(gateOf(l2c.tappedBefore) && gateOf(l2c.detEv) && !l2c.detEv.ephemeral && verdictOf(l2c.tappedAfter), '④ L2 CONTROL: a keeper copy whose detach event carries no ephemeral fields (pre-fix) leaves the recorder\'s `<sess>|ephemeral` tap standing — the leg above can go red', { detEv: l2c.detEv, tappedAfter: l2c.tappedAfter });
     kd.shutdown();
@@ -906,7 +907,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   const KM = M.load('src/server/browser-keeper.js', kmut, 'no-eph-holder');
   const KEY_M = 'bk-0000a11d'; live.add(KEY_M);
   mkSession('sess-m', KEY_M, 'w', { name: 'mutant' });
-  const km = KM.create({ dataDir: path.join(ROOT, 'data-mut'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
+  const km = KM.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-mut'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
   const tM = tapped.length;
   const trcM = armedBy(km);
   const em = await km.ensureEphemeral({ browserKey: KEY_M, sessionId: 'sess-m', envPairs: pairsFor(KEY_M), sessionName: 'mutant' });
@@ -976,7 +977,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   const runAs = (pairs, args) => new Promise((resolve) => execFile(path.join(BIN5, 'agent-browser'), args, { env: { ...env5, ...S.pairsToEnv(pairs) }, encoding: 'utf8', timeout: 15000 }, (err, stdout) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(stdout || '') })));
   const KX = 'bk-00005a01', KY = 'bk-00005a02';
   const live5 = new Set([KX, KY]);
-  const mk5 = (Kmod, tag) => Kmod.create({ dataDir: path.join(R5, 'data-' + tag), homeDir: HOME5, env: () => env5, serverSetting: (x) => settings[x], liveKeys: () => live5, runtime: F.createBrowserRuntime({ env: env5 }), facts: F.createBrowserFacts({ env: env5 }), log: { log() { }, warn() { }, error() { } }, install: false });
+  const mk5 = (Kmod, tag) => Kmod.create({ ...socketPlaces(), dataDir: path.join(R5, 'data-' + tag), homeDir: HOME5, env: () => env5, serverSetting: (x) => settings[x], liveKeys: () => live5, runtime: F.createBrowserRuntime({ env: env5 }), facts: F.createBrowserFacts({ env: env5 }), log: { log() { }, warn() { }, error() { } }, install: false });
   const legOf = async (Kmod, tag) => {
     for (const n of ['launches.log', 'connects.log', 'refused.log', 'cmds.log', 'stream.log', 'restarts.log']) { try { fs.unlinkSync(path.join(ST5, n)); } catch { } }
     const kk = mk5(Kmod, tag);
@@ -1143,7 +1144,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   process.prependListener('exit', killAll6);
   const waitGone = async (pid, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms && alive(pid)) await sleep(25); return !alive(pid); };
   const logs6 = [];
-  const mk6 = (Kmod, tag, live6, home = HOME6, extra = {}, opts = {}) => { const e = { ...env6, HOME: home, ...extra }; return Kmod.create({ dataDir: path.join(R6, 'data-' + tag), homeDir: home, env: () => e, serverSetting: (x) => settings[x], liveKeys: () => live6, runtime: F.createBrowserRuntime({ env: e }), facts: F.createBrowserFacts({ env: e }), log: { log: (m) => logs6.push(String(m)), warn: (m) => logs6.push(String(m)), error() { } }, install: false, ...opts }); };
+  const mk6 = (Kmod, tag, live6, home = HOME6, extra = {}, opts = {}) => { const e = { ...env6, HOME: home, ...extra }; return Kmod.create({ ...socketPlaces(), dataDir: path.join(R6, 'data-' + tag), homeDir: home, env: () => e, serverSetting: (x) => settings[x], liveKeys: () => live6, runtime: F.createBrowserRuntime({ env: e }), facts: F.createBrowserFacts({ env: e }), log: { log: (m) => logs6.push(String(m)), warn: (m) => logs6.push(String(m)), error() { } }, install: false, ...opts }); };
   const readLock = (d) => { try { const t = fs.readlinkSync(path.join(d, 'SingletonLock')); return Number((/-(\d+)$/.exec(t) || [])[1]) || null; } catch { return null; } };
   const devtools = (d) => { try { return fs.readFileSync(path.join(d, 'DevToolsActivePort'), 'utf8'); } catch { return null; } };
   const envKeysOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter((kv) => kv.startsWith('AGENT_BROWSER_')).map((kv) => kv.split('=')[0]); } catch { return null; } };
@@ -2365,7 +2366,7 @@ console.log('— ⑧ MULTIVIEW: the real keeper — the per-conversation cap (he
     const calls2 = []; let daemonUp = false;
     const stubRt = new Proxy({}, { get: (_t, name) => (name === 'then' ? undefined : async () => { calls2.push(String(name)); if (name === 'info') return { ok: true, active: daemonUp, pid: daemonUp ? 4242 : null, socketDir: null }; if (name === 'streamPort') return { ok: true, port: 24242, error: null }; return { ok: false }; }) });
     const DATA2 = path.join(ROOT, 'data-noview'); fs.mkdirSync(DATA2, { recursive: true });
-    const k6 = K.create({ dataDir: DATA2, homeDir: fakeHome, env: () => rtEnv, runtime: stubRt, facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { } }, install: false, tickMs: 3600e3 });
+    const k6 = K.create({ ...socketPlaces(), dataDir: DATA2, homeDir: fakeHome, env: () => rtEnv, runtime: stubRt, facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { } }, install: false, tickMs: 3600e3 });
     const KEY_N = 'bk-000000a4', pN = pairsFor(KEY_N);
     const streamCalls = () => calls2.filter((c) => /^stream/.test(c)).length;
     const vn = await k6.streamPortFor({ ok: true, kind: 'ephemeral', sessionName: 'vs-' + KEY_N, envPairs: pN });
@@ -2386,7 +2387,7 @@ console.log('— ⑧ MULTIVIEW: the real keeper — the per-conversation cap (he
     const G2 = "        if (!info || !info.active) return { ok: false, port: null, code: 'no-browser', state: 'not-started', error: 'this conversation has not opened its browser yet — its next command starts it' };\n";
     const G3 = 'taskGroup: groupCapOf(bk), setting:';
     ok(gateOf(ksrc.includes(G1)) && gateOf(ksrc.includes(G2)) && verdictOf(ksrc.includes(G3)), 'NEGATIVE CONTROL setup: the three guards are found in src/server/browser-keeper.js');
-    const mk = (src, tag, extra) => MK.load('src/server/browser-keeper.js', src, tag).create({ homeDir: fakeHome, env: () => rtEnv, broadcast: null, serverSetting: (x) => settings[x], getTelemetry: () => null, liveKeys: () => live, facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...extra });
+    const mk = (src, tag, extra) => MK.load('src/server/browser-keeper.js', src, tag).create({ ...socketPlaces(), homeDir: fakeHome, env: () => rtEnv, broadcast: null, serverSetting: (x) => settings[x], getTelemetry: () => null, liveKeys: () => live, facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...extra });
     if (ksrc.includes(G1)) {
       const D1 = path.join(ROOT, 'data-ctl-1'); fs.mkdirSync(D1, { recursive: true });
       const kc1 = mk(ksrc.replace(G1, ''), 'view-starts-attachment', { dataDir: D1, runtime: F.createBrowserRuntime({ env: rtEnv }) });

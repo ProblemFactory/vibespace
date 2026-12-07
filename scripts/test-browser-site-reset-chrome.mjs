@@ -25,7 +25,7 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9381): the end holds what the run's keepers start
+import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9381): the end holds what the run's keepers start
 // 2.369.200 integration (lane hooks-create H5 × this suite): with no desktop and Xvfb on the keeper's PATH an UNSET window
 // preference launches the hidden-window rung once H5's switch is on (OFF in 2.369.200 and 2.369.202 — red on that rung at the 2.369.202 integration; a headed Chrome); this suite's subject is the dialog / loop watch on the
 // rung it was measured on, so it pins headless — the hidden-window rung's own legs are test-browser-display-chrome's (and
@@ -114,7 +114,7 @@ async function world(tag, { Dmod = D, ephemeral = true, second = false, noIdlePa
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
   const KEY = { eph: 'bk-00005ea1', ctl: 'bk-00005ec1', shared: 'bk-00005ed1', nidl: 'bk-00005e1d' }[tag] || 'bk-00005ef1';
   const live = new Set([KEY]);
-  const kk = Kk.create({ dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, conversationFacts: () => ({ turn: 'idle' }) }); // verify r2: a conversation's turn is over once its command returns — the other may drive the shared browser at once (the ruling's one-driver rule, not this suite's subject)
+  const kk = Kk.create({ ...socketPlaces(), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, conversationFacts: () => ({ turn: 'idle' }) }); // verify r2: a conversation's turn is over once its command returns — the other may drive the shared browser at once (the ruling's one-driver rule, not this suite's subject)
   const Bp = require('../src/browser-profiles.js');
   const prof = ephemeral ? null : kk.createProfile({ label: 'Bank ' + tag }, { owner: { kind: 'instance', id: null } });
   const TOKEN = 'vsst_sreset_' + tag;
@@ -132,7 +132,7 @@ async function world(tag, { Dmod = D, ephemeral = true, second = false, noIdlePa
   if (second) { sessions.set('sess-' + tag + '-b', { agentToken: TOKEN_B, _browserKey: KEY_B, _browserVariant: 'D', _browserEnv: null, name: 'Chat ' + tag + ' B', cwd: W }); live.add(KEY_B); }
   const events = [];
   const R = require('../src/routes/browser.js');
-  const mkKeeper = () => Kk.create({ daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, conversationFacts: () => ({ turn: 'idle' }) });
+  const mkKeeper = () => Kk.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, conversationFacts: () => ({ turn: 'idle' }) });
   // verify r4 #2: the PRODUCTION wiring's holdersOf (src/server/mounts-plugins-wiring.js — the lease rows + the user's own row); r3's
   // `() => []` stub made every tab an orphan (no holder named any), so the orphan rule read every loop as nobody's
   const holdersOfK = (k) => (profileId) => { try { const out = (k.list().leases || []).filter((l) => l && l.profileId === profileId && l.browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null, ephemeral: !!l.ephemeral })); const h = typeof k.humanOf === 'function' ? k.humanOf(profileId) : null; if (h && h.browserKey) out.push({ browserKey: h.browserKey, sessionId: null, ephemeral: false, human: true, input: h.input === 'user' ? 'user' : 'agent' }); return out; } catch { return []; } };

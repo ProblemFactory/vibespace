@@ -131,6 +131,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -579,7 +580,7 @@ const slowNext = () => { const slow = { ms: 0, at: 0 }; return { slow, io: { ren
 function keeperOver(L, KM = KM0) {
   const d = `${L.R}-keeper`; fs.mkdirSync(d, { recursive: true });
   const engines = { rows: () => [{ id: EID, label: 'Fixture Browser Engine', family: 'chromium', version: '0.1.3' }], probe: async (id) => ({ ok: true, fact: { id, label: 'Fixture Browser Engine', installed: true, executable: true, version: null, protocol: 1, features: [] } }) };
-  return KM.create({ dataDir: d, homeDir: d, env: () => ({ PATH: process.env.PATH, HOME: d }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() {}, warn() {}, error() {} }, hostKnown: () => false, userTodos: { add: () => 'u' }, engines, engineDistribution: L.ED, fleetFacts: () => null });
+  return KM.create({ ...socketPlaces(), dataDir: d, homeDir: d, env: () => ({ PATH: process.env.PATH, HOME: d }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() {}, warn() {}, error() {} }, hostKnown: () => false, userTodos: { add: () => 'u' }, engines, engineDistribution: L.ED, fleetFacts: () => null });
 }
 const viewRow = async (K) => ((await K.engineRowsView()) || []).find((e) => e.id === EID) || null;
 async function landingScene(KM = KM0) {

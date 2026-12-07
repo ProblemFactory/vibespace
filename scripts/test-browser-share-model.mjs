@@ -34,6 +34,7 @@ import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, deadPort } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
@@ -147,7 +148,7 @@ const taskDeps = {
 };
 // identity verify r2 (2026-09-28): the wiring's rule verbatim — the keys carried by live sessions on ANOTHER machine
 const remoteKeys = () => new Set([...active.values()].filter((x) => x && x._browserKey && (x.hostId || x.host || x._browserVariant === 'H')).map((x) => x._browserKey));
-const mkKeeper = (Kmod, extra = {}) => Kmod.create({ ...taskDeps, dataDir: DATA, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => live, remoteKeys, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: { log() { }, warn() { }, error() { } }, install: false, now: () => clock, conversationFacts: (bk) => facts[bk] || { turn: null, name: null }, ...extra });
+const mkKeeper = (Kmod, extra = {}) => Kmod.create({ ...socketPlaces(), ...taskDeps, dataDir: DATA, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => live, remoteKeys, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: { log() { }, warn() { }, error() { } }, install: false, now: () => clock, conversationFacts: (bk) => facts[bk] || { turn: null, name: null }, ...extra });
 const lim = { ...require('../src/keeper-limits.js') }; // mutable: the ceiling leg lowers the machine ceiling for one assert
 // lane browser-windows: this keeper's browser has no CDP to open windows over (the fake binary) — every lease here stays in
 // the browser's shared window (the legacy shape: a takeover still takes the others in it WITH it); the per-window legs
@@ -155,7 +156,7 @@ const lim = { ...require('../src/keeper-limits.js') }; // mutable: the ceiling l
 const NO_WINDOW = async () => ({ ok: false, error: 'fake: no CDP endpoint' });
 const k = mkKeeper(K, { limits: lim, openWindow: NO_WINDOW });
 const M = mutantCopies('browser-share-model', REPO);
-const be = BE.create({ dataDir: DATA, homeDir: HOME, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
+const be = BE.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
 const tok = (c) => 'vsst_' + String(c).repeat(24);
 const mkSession = (id, bk, name, { rungD = false } = {}) => {
   const s = { agentToken: tok(id.slice(-1)), _browserKey: bk, _browserVariant: null, name, webuiName: name, mode: 'chat', createdAt: clock };
@@ -702,7 +703,7 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
   const rNo = await j('GET', '/api/browser/session/sess-noid');
   ok(rRm.status === 409 && rRm.json.why === 'remote' && gateOf(/^restart this session \(Terminate → Resume\) to get a browser key: it runs on another machine/.test(rRm.json.error)) && rNo.status === 409 && rNo.json.why === 'conversation_unknown' && !sRm._browserKey && !sNo._browserKey
     && eng.keylessFactOf(sRm) === null && eng.keylessFactOf(sNo) === null, '③b a remote session is refused `remote` (its rung is decided on its host at spawn — restart), a session whose conversation is not known yet `conversation_unknown` — and neither publishes "no browser yet"', { rRm: rRm.json, rNo: rNo.json });
-  const beOff = BE.create({ dataDir: DATA, homeDir: HOME, serverSetting: (key) => (key === 'browser.isolateSessions' ? false : undefined), log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
+  const beOff = BE.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, serverSetting: (key) => (key === 'browser.isolateSessions' ? false : undefined), log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
   const sOff = keyless('sess-off', 'Off chat', { conv: 'c0f7ab00-off0-4000-8000-000000000006' });
   const vOff = BK.create({ browserEnv: () => beOff, keeper: () => k, activeSessions: active, readMeta: (s) => metas.get(s.sockName), persistMeta: persist, log: cap }).ensureBrowserKey(sOff, { sessionId: 'sess-off' });
   const vInt = BK.create({ browserEnv: () => be, keeper: () => k, activeSessions: active, integrationEnabled: () => false, readMeta: (s) => metas.get(s.sockName), persistMeta: persist, log: cap }).ensureBrowserKey(sOff, { sessionId: 'sess-off' });
@@ -784,7 +785,7 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
     const keeperOpts2 = { dataDir: DATA2, homeDir: HOME2, env: () => env2, serverSetting: set2, liveKeys: () => new Set([...active2.values()].map((x) => x && x._browserKey).filter(Boolean)), runtime: F.createBrowserRuntime({ env: env2 }), facts: F.createBrowserFacts({ env: env2 }), log: { log() { }, warn() { }, error() { } }, install: false, now: () => clock, conversationFacts: () => ({ turn: 'idle', name: null }),
       taskGroupDefault: (f) => { const g = groupsFor2(f).find((x) => x.browserProfileId); return g ? g.browserProfileId : ''; }, taskGroupCap: (f) => { const g = groupsFor2(f).find((x) => Number.isInteger(x.browserCap)); return g ? g.browserCap : null; } };
     const k2 = K.create(keeperOpts2);
-    const be2 = BE.create({ dataDir: DATA2, homeDir: HOME2, serverSetting: set2, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
+    const be2 = BE.create({ ...socketPlaces(), dataDir: DATA2, homeDir: HOME2, serverSetting: set2, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
     const metas2 = new Map();
     const store2 = BB.create({ dataDir: DATA2, log: { warn() { } } });
     const persist2 = (session, patch) => { const meta = { ...(metas2.get(session.sockName) || {}), ...patch }; metas2.set(session.sockName, meta); if (meta && meta.browserKey) { const sid = store2.bindableIdOf(meta); if (sid) store2.record(sid, meta.browserKey); else store2.noteUnbound(meta, session.sockName); } };
@@ -1063,7 +1064,7 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   // a scratch keeper world seeded straight into its registry (no browser needed: the re-judge and the write are registry acts)
   const seedKeeper = (Kmod, tag, keys = [KA, KB, KC]) => {
     const dd = path.join(ROOT, 'data-ctl-' + tag); fs.mkdirSync(dd, { recursive: true });
-    const kk = Kmod.create({ ...taskDeps, dataDir: dd, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => new Set([KA, KB, KC]), log: { log() { }, warn() { }, error() { } }, install: false, now: () => clock });
+    const kk = Kmod.create({ ...socketPlaces(), ...taskDeps, dataDir: dd, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => new Set([KA, KB, KC]), log: { log() { }, warn() { }, error() { } }, install: false, now: () => clock });
     kk.reshapeStore((doc) => {
       doc.profiles.push(B.newProfileRecord({ id: 'bp-0000c0d1', label: 'Ctl', dir: path.join(dd, 'p'), now: 1 }));
       for (const bk of keys) doc.leases.push({ profileId: 'bp-0000c0d1', browserKey: bk, sessionId: null, targetId: null, since: 1, input: 'agent', viewers: 0, carrierLostAt: null });
@@ -1129,7 +1130,7 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   const countedKeeper = (Kmod, tag) => {
     const dd = path.join(ROOT, 'data-ctl-' + tag); fs.mkdirSync(dd, { recursive: true });
     const counts = { broadcasts: 0, writes: 0 };
-    const kk = Kmod.create({ ...taskDeps, dataDir: dd, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => new Set(MANY), broadcast: () => { counts.broadcasts++; }, log: { log() { }, warn() { }, error() { } }, install: false, now: () => clock });
+    const kk = Kmod.create({ ...socketPlaces(), ...taskDeps, dataDir: dd, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => new Set(MANY), broadcast: () => { counts.broadcasts++; }, log: { log() { }, warn() { }, error() { } }, install: false, now: () => clock });
     kk.reshapeStore((doc) => {
       doc.profiles.push(B.newProfileRecord({ id: 'bp-0000c0d1', label: 'Ctl', dir: path.join(dd, 'p'), now: 1 }));
       for (const bk of MANY) doc.leases.push({ profileId: 'bp-0000c0d1', browserKey: bk, sessionId: null, targetId: null, since: 1, input: 'agent', viewers: 0, carrierLostAt: null });
@@ -1959,7 +1960,7 @@ console.log('— ④g verify r3: the ONE ordered lock verdict (+ the swap contro
   if (!isRoot) {
     const DATA_E = path.join(ROOT, 'data-g-eph'); fs.mkdirSync(DATA_E, { recursive: true });
     const settings = { 'browser.idleTimeoutMs': 600000 }; const quiet = { log() { }, warn() { }, error() { } };
-    const beE = BE.create({ dataDir: DATA_E, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-g'), env: { XDG_RUNTIME_DIR: XDG } });
+    const beE = BE.create({ ...socketPlaces(), dataDir: DATA_E, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-g'), env: { XDG_RUNTIME_DIR: XDG } });
     let kE = null; const keptE = KS.create({ dataDir: DATA_E, keeper: () => kE, liveKeys: () => live, serverSetting: (x) => settings[x], log: quiet, sweepEveryMs: 0 });
     kE = mkKeeper(K, { dataDir: DATA_E, kept: keptE, serverSetting: (x) => settings[x], log: klogG });
     const envE = beE.envFor({ browserKey: KG, cwd: HOME });
@@ -1996,7 +1997,7 @@ console.log('— ④g verify r3: the ONE ordered lock verdict (+ the swap contro
         ? editAnchor(editAnchor(ksrcG, MARK_CARRY, '      /* CONTROL: a refused ephemeral start carries nothing */\n', "src/server/browser-keeper.js"), LINEAGE_CARRY, '', "src/server/browser-keeper.js") : ksrcG;
       ok(noCarry !== ksrcG, '④g F5 control setup: the carry onto the new record is where the control cuts');
       const DATA_C5 = path.join(ROOT, 'data-g-eph-ctl'); fs.mkdirSync(DATA_C5, { recursive: true });
-      const beC = BE.create({ dataDir: DATA_C5, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-g-ctl'), env: { XDG_RUNTIME_DIR: XDG } }); const envC = beC.envFor({ browserKey: KG, cwd: HOME });
+      const beC = BE.create({ ...socketPlaces(), dataDir: DATA_C5, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-g-ctl'), env: { XDG_RUNTIME_DIR: XDG } }); const envC = beC.envFor({ browserKey: KG, cwd: HOME });
       let kC = null; const keptC = KS.create({ dataDir: DATA_C5, keeper: () => kC, liveKeys: () => live, serverSetting: (x) => settings[x], log: quiet, sweepEveryMs: 0 });
       kC = mkKeeper(M.load('src/server/browser-keeper.js', noCarry, 'eph-refusal-carries-nothing'), { dataDir: DATA_C5, kept: keptC, serverSetting: (x) => settings[x], log: klogG });
       await kC.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: envC.pairs, sessionName: 'Eph', variant: envC.variant }); const eC = kC.ephemeralFor(KG);
@@ -2108,7 +2109,7 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
   const runEph = async (Kmod, tag) => {
     const DATA_H = path.join(ROOT, 'data-h-eph-' + tag); fs.mkdirSync(DATA_H, { recursive: true });
     const settings = { 'browser.idleTimeoutMs': 600000 }; const quiet = { log() { }, warn() { }, error() { } };
-    const beH = BE.create({ dataDir: DATA_H, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-h-' + tag), env: { XDG_RUNTIME_DIR: XDG } });
+    const beH = BE.create({ ...socketPlaces(), dataDir: DATA_H, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-h-' + tag), env: { XDG_RUNTIME_DIR: XDG } });
     const envH = beH.envFor({ browserKey: KG, cwd: HOME }); const liveH = new Set([KG]);
     const mk = () => { let kp = null; const kept = KS.create({ dataDir: DATA_H, keeper: () => kp, liveKeys: () => liveH, serverSetting: (x) => settings[x], log: quiet, sweepEveryMs: 0 }); kp = mkKeeper(Kmod, { dataDir: DATA_H, kept, serverSetting: (x) => settings[x], liveKeys: () => liveH, log: klogH }); kp.__kept = kept; return kp; };
     const ensure = (kk) => () => kk.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: envH.pairs, sessionName: 'D-Payments', variant: envH.variant });

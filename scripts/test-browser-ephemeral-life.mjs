@@ -32,7 +32,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, ownEnvOf } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, ownEnvOf , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const K = require('../src/server/browser-keeper.js'), BE = require('../src/server/browser-env.js');
@@ -144,7 +144,7 @@ function tapRuntime(rt, calls) {
   return proxy;
 }
 const tmpOnce = (w) => () => { if (!w.tmp) w.tmp = Ff.makeBrowserTmpDir({ dataDir: w.dataDir, log: w.log }); return w.tmp; };
-const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT] }), pinned: Ff.cliPinReader(w.dataDir) }) });
+const composer = (w) => BE.create({ ...socketPlaces(), dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT] }), pinned: Ff.cliPinReader(w.dataDir) }) });
 const pick = (env, names) => Object.fromEntries(names.filter((k) => env && env[k] !== undefined).map((k) => [k, env[k]]));
 
 /** law / ctl: the keeper's road, as production runs it. */
@@ -154,7 +154,7 @@ async function keeperArm(w) {
     const be = composer(w);
     const res = be.envFor({ browserKey: w.key, cwd: w.D });
     r.variant = res.variant; r.pairs = res.pairs.slice(); r.fallbacks = res.fallbacks || [];
-    const kk = K.create({ dataDir: w.dataDir, homeDir: w.KH, env: () => w.env, serverSetting: w.setting, liveKeys: () => LIVE, log: w.log, install: false,
+    const kk = K.create({ ...socketPlaces(), dataDir: w.dataDir, homeDir: w.KH, env: () => w.env, serverSetting: w.setting, liveKeys: () => LIVE, log: w.log, install: false,
       runtime: tapRuntime(Ff.createBrowserRuntime({ env: driverEnv(w.env, { roots: [ROOT] }), log: w.log, pinned: () => null, tmpDir: tmpOnce(w) }), w.calls),
       daemonTable: async () => (await census([w])).get(w.tag) || [] });
     w.kk = kk;

@@ -33,6 +33,7 @@ import { execFileSync } from 'node:child_process'; // lane engine-args-string r2
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch, deadPort, anchored } from './scratch.mjs';   // r3834 (THE ORDER, r1857): scratch.mjs is the first import after node's own
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, keeperWithInstalls } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -87,7 +88,7 @@ const todoDone = [];   // B-cf42 cure: the stand-in store's resolutions {id, st,
 const relaunches = [];
 function mkKeeper(dataDir, extra = {}, Kmod = K) {
   fs.mkdirSync(dataDir, { recursive: true });
-  return Kmod.create({ dataDir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3,
+  return Kmod.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3,
     log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, userTodos: { add: (k, item) => { todos.push(item); return { id: 'u' + todos.length }; }, get: (id) => ({ id, status: todoDone.some((x) => x.id === id) ? 'done' : 'open' }), setStatus: (id, st, by) => { todoDone.push({ id, st, by }); } }, ...extra });
 }
 const B151 = path.join(BROWSERS, 'chrome-151.0.7922.34', 'chrome'), B146 = path.join(BROWSERS, 'chrome-146.0.7680.153', 'chrome');
@@ -218,7 +219,7 @@ async function fallBackLeg(KK, { failBack = false, aged = false } = {}) {
   const dd = path.join(ROOT, 'data-b5-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(dd, { recursive: true });
   mkBuild('156.0.1.1'); mkBuild('157.0.1.1'); // newer than every build an earlier leg left the shared CDP answer naming (no downgrade refusal)
   const todos5 = []; let clock = Date.now();
-  const k5 = KK.create({ dataDir: dd, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: st, FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, now: () => clock, userTodos: { add: (w, item) => { todos5.push(item); return { id: 'u' + todos5.length }; } } });
+  const k5 = KK.create({ ...socketPlaces(), dataDir: dd, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: st, FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, now: () => clock, userTodos: { add: (w, item) => { todos5.push(item); return { id: 'u' + todos5.length }; } } });
   const p5 = k5.createProfile({ label: 'Settling', browser: { kind: 'build', version: '156.0.1.1' } });
   await k5.start(p5.id, { why: 'test' });
   await k5.attach({ profileId: p5.id, browserKey: KEY_A, sessionId: 'sess-a', by: 'user' });
@@ -255,7 +256,7 @@ async function relaunchOutcomeLeg(KK) {
   for (const name of ['restored', 'down']) {
     const st = path.join(ROOT, 'ab-f9-' + name + '-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(st, { recursive: true });
     const dd = path.join(ROOT, 'data-f9-' + name + '-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(dd, { recursive: true });
-    const k9 = KK.create({ dataDir: dd, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: st, FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+    const k9 = KK.create({ ...socketPlaces(), dataDir: dd, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: st, FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
     const p9 = k9.createProfile({ label: 'Work' });
     await k9.start(p9.id, { why: 'test' });
     await k9.attach({ profileId: p9.id, browserKey: KEY_A, sessionId: 'sess-a', by: 'user' });
@@ -327,7 +328,7 @@ console.log('— ⑤ controls: patched copies the gates above must turn red');
   const fallback = editAnchor(ks, "    noteBuildMissing(p, c, v);\n    throw namedError(", "    noteBuildMissing(p, c, v);\n    return {};\n    throw namedError(", "src/server/browser-keeper.js");
   ok(fallback !== ks, 'control (b): the patch (a keeper that falls back to the default build when the chosen one vanished) applies');
   const Kb = MUT.load('src/server/browser-keeper.js', fallback, 'fallback');
-  const kb = Kb.create({ dataDir: path.join(ROOT, 'data-cb'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const kb = Kb.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-cb'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   fs.mkdirSync(path.join(ROOT, 'data-cb'), { recursive: true });
   const pb = kb.createProfile({ label: 'Fallback', browser: { kind: 'build', version: '152.0.1.2' } });
   fs.renameSync(path.join(BROWSERS, 'chrome-152.0.1.2'), path.join(BROWSERS, 'chrome-152.0.1.2.away'));
@@ -340,7 +341,7 @@ console.log('— ⑤ controls: patched copies the gates above must turn red');
   ok(forget !== ks, 'control (c): the patch (the build on the launch only, forgotten on the later calls) applies');
   const Kc = MUT.load('src/server/browser-keeper.js', forget, 'forget');
   fs.mkdirSync(path.join(ROOT, 'data-cc'), { recursive: true });
-  const kc = Kc.create({ dataDir: path.join(ROOT, 'data-cc'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const kc = Kc.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-cc'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   const pc = kc.createProfile({ label: 'Forgets', browser: { kind: 'build', version: '152.0.1.2' } });
   const c0 = fake.calls().length;
   await kc.start(pc.id, { why: 'control' });
@@ -352,7 +353,7 @@ console.log('— ⑤ controls: patched copies the gates above must turn red');
   ok(blind !== kbk, 'control (d): the patch (a Change build… blind to a takeover) applies');
   const Kd = keeperWithInstalls(MUT, REPO, { [CBK]: blind }, 'blind');
   fs.mkdirSync(path.join(ROOT, 'data-cd'), { recursive: true });
-  const kd = Kd.create({ dataDir: path.join(ROOT, 'data-cd'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const kd = Kd.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-cd'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   const pd = kd.createProfile({ label: 'Blind', browser: { kind: 'build', version: '152.0.1.2' } });
   await kd.start(pd.id, { why: 'control' });
   await kd.attach({ profileId: pd.id, browserKey: KEY_A, sessionId: 'sess-a', by: 'user' });
@@ -366,7 +367,7 @@ console.log('— ⑤ controls: patched copies the gates above must turn red');
   ok(noRestartGate !== ks, 'control (h): the patch (a takeover blind to a restart in progress) applies');
   const Kh = MUT.load('src/server/browser-keeper.js', noRestartGate, 'no-restart-gate');
   fs.mkdirSync(path.join(ROOT, 'data-ch'), { recursive: true });
-  const kh = Kh.create({ dataDir: path.join(ROOT, 'data-ch'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const kh = Kh.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-ch'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   const ph = kh.createProfile({ label: 'Race', browser: { kind: 'build', version: '152.0.1.2' } });
   await kh.start(ph.id, { why: 'control' });
   await kh.attach({ profileId: ph.id, browserKey: KEY_A, sessionId: 'sess-a', by: 'user' });
@@ -377,7 +378,7 @@ console.log('— ⑤ controls: patched copies the gates above must turn red');
   ok(noBrowseGate !== kbk, 'control (i): the patch (Change build… blind to a Browse yourself in flight) applies');
   const Ki = keeperWithInstalls(MUT, REPO, { [CBK]: noBrowseGate }, 'no-browse-gate');
   fs.mkdirSync(path.join(ROOT, 'data-ci'), { recursive: true });
-  const ki = Ki.create({ dataDir: path.join(ROOT, 'data-ci'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const ki = Ki.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-ci'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   const pi = ki.createProfile({ label: 'Opening', browser: { kind: 'build', version: '152.0.1.2' } });
   await ki.start(pi.id, { why: 'control' });
   const bwi = ki.browse(pi.id).catch((e) => ({ code: e.code }));
@@ -408,7 +409,7 @@ console.log('— ⑤ controls: patched copies the gates above must turn red');
   ok(envLeak !== ks, 'control (f): the patch (a status that hands the agent the browser\'s launch view) applies');
   const Kf = MUT.load('src/server/browser-keeper.js', envLeak, 'env-leak');
   fs.mkdirSync(path.join(ROOT, 'data-cf'), { recursive: true });
-  const kf = Kf.create({ dataDir: path.join(ROOT, 'data-cf'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const kf = Kf.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-cf'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   const pf = kf.createProfile({ label: 'Leak', browser: { kind: 'build', version: '152.0.1.2' } });
   await kf.start(pf.id, { why: 'control' });
   await kf.attach({ profileId: pf.id, browserKey: KEY_A, sessionId: 'sess-a', by: 'user' });
@@ -1577,7 +1578,7 @@ const ENGRU = require('../src/server/browser-engines.js').create({ loader: LDRU,
   ok(gateOf(ks.includes(anchor)) && fb !== ks, 'control (e): the patch (a keeper that starts Chrome when the engine\'s kernel vanished) applies');
   const Ke = MUT.load('src/server/browser-keeper.js', fb, 'engine-fallback');
   fs.mkdirSync(path.join(ROOT, 'data-ce'), { recursive: true });
-  const kx = Ke.create({ dataDir: path.join(ROOT, 'data-ce'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, engines: ENGR });
+  const kx = Ke.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-ce'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, engines: ENGR });
   const px = kx.createProfile({ label: 'Falls back', browser: { kind: 'plugin', id: EID } }, { engine: await kx.engineFactOf(EID) });
   fs.renameSync(KP, KP + '.away');
   const n0 = fake.launches().length;
@@ -1603,7 +1604,7 @@ const ENGRU = require('../src/server/browser-engines.js').create({ loader: LDRU,
   fs.mkdirSync(path.join(ROOT, 'data-cw'), { recursive: true });
   LDRG.setEnabled(GID, true);
   const tw = Date.now(); while (!ENGRG.rows().length && Date.now() - tw < 8000) await new Promise((r) => setTimeout(r, 25));
-  const kw = Kw.create({ dataDir: path.join(ROOT, 'data-cw'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, engines: ENGRG });
+  const kw = Kw.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-cw'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, engines: ENGRG });
   const pw = kw.createProfile({ label: 'Unwrapped', browser: { kind: 'plugin', id: GID } }, { engine: await kw.engineFactOf(GID) });
   await kw.start(pw.id, { why: 'control' });
   const lw = String(fake.launches().at(-1).args || '');
@@ -2853,7 +2854,7 @@ console.log('— ⑧ lane engine-distribution: kernel.json, the download over a 
   const K14 = M8.load('src/server/browser-keeper.js', editAnchor(KS, unrecAnchor, '!engine.measuredVersion', "src/server/browser-keeper.js"), 'no-reprobe');
   fs.mkdirSync(path.join(ROOT, 'data-eng13'), { recursive: true });
   const d14 = atR(); await d14.ready;
-  const ke14 = K14.create({ dataDir: path.join(ROOT, 'data-eng13'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3,
+  const ke14 = K14.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-eng13'), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3,
     log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, engines: ENGR, engineDistribution: d14, fleetFacts: () => null });
   const p14 = ke14.createProfile({ label: 'Not healed', browser: { kind: 'plugin', id: EID } }, { engine: await ke14.engineFactOf(EID) });
   const s14 = await thrK(ke14.start(p14.id, { why: 'control' }));
@@ -3233,7 +3234,7 @@ console.log('— ⑧ lane engine-distribution: kernel.json, the download over a 
     const med = { available: () => false, repoint() { }, revoke() { }, admitTarget() { }, adopt: async () => { }, onTold: () => () => { }, onFolder: (fn) => { cb = fn; return () => { }; } };   // mediation off; only the folder signal
     const uT = { add: (k, it) => { items.push(it); return { id: 'f' + items.length }; }, setStatus: (id, st, by) => statuses.push({ id, st, by }), get: (id) => ({ id, status: statuses.some((x) => x.id === id) ? 'done' : 'open' }) };
     fs.mkdirSync(path.join(ROOT, 'data-folder-' + (Kmod === K ? 'real' : 'mut')), { recursive: true });
-    const kf = Kmod.create({ dataDir: path.join(ROOT, 'data-folder-' + (Kmod === K ? 'real' : 'mut')), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3,
+    const kf = Kmod.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-folder-' + (Kmod === K ? 'real' : 'mut')), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3,
       log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, userTodos: uT, mediator: med });
     const pf = kf.createProfile({ label: 'Folder lent' });
     const lost = () => cb && cb({ kind: 'lost', profileId: pf.id, browserKey: KEY_A });
@@ -3270,7 +3271,7 @@ console.log('— ⑧ lane engine-distribution: kernel.json, the download over a 
       get: (id) => items.find((i) => i.id === id) || null, openItems: () => items.filter((i) => i.status === 'open').map((i) => ({ ...i })) };
     const dd = path.join(ROOT, 'data-folder-restart-' + tag);
     fs.mkdirSync(dd, { recursive: true });
-    const mk = (cbBox) => Kmod.create({ dataDir: dd, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3,
+    const mk = (cbBox) => Kmod.create({ ...socketPlaces(), dataDir: dd, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3,
       log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, userTodos: uT,
       mediator: { available: () => false, repoint() { }, revoke() { }, admitTarget() { }, adopt: async () => { }, onTold: () => () => { }, onFolder: (fn) => { cbBox.cb = fn; return () => { }; } } });
     const b1 = {}, k1 = mk(b1);

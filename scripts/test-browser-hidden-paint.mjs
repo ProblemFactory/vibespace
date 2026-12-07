@@ -39,7 +39,7 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { anchored } from './scratch.mjs';   // leg i's red: a keeper copy on an anchor found once
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop, sameProcess } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9433): the end holds what the run's keepers start
+import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop, sameProcess , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9433): the end holds what the run's keepers start
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -225,7 +225,7 @@ const journal = []; const jl = (m) => journal.push({ at: Date.now(), m: String(m
 const quiet = { log() { }, warn() { }, error() { }, info() { } };
 const KA = 'bk-0000a1a1', KB = 'bk-0000b2b2', TA = 'vsst_hpaint_a', TB = 'vsst_hpaint_b';
 const live = new Set([KA, KB]);
-const kk = K.create({ daemonTable: heldTable(held), dataDir: path.join(ROOT, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log: jl, warn: jl, error: jl, info: jl }, install: false });
+const kk = K.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(ROOT, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log: jl, warn: jl, error: jl, info: jl }, install: false });
 const prof = kk.createProfile({ label: 'Dash' }, { owner: { kind: 'instance', id: null } });
 const sessions = new Map([['sess-a', { agentToken: TA, _browserKey: KA, _browserVariant: 'D', _browserEnv: null, name: 'Chat A', cwd: CWD }], ['sess-b', { agentToken: TB, _browserKey: KB, _browserVariant: 'D', _browserEnv: null, name: 'Chat B', cwd: CWD }]]);
 const opens = [];
@@ -693,7 +693,7 @@ try {
     const rt0 = Ff.createBrowserRuntime({ env: kenv });
     const rt = new Proxy(rt0, { get(t, k) { if (k === 'exec') return (ns, argv, o) => { sent.push({ ns, argv: Array.isArray(argv) ? [...argv] : [] }); return t.exec(ns, argv, o); }; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
     const KI1 = 'bk-0000c3c3', KI2 = 'bk-0000d4d4';
-    const kr = Kmod.create({ dataDir: path.join(ROOT, 'data-i-' + tag), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => new Set([KI1, KI2]), runtime: rt, facts: Ff.createBrowserFacts({ env: kenv }), log: jI, install: false, daemonTable: heldTable(held),
+    const kr = Kmod.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-i-' + tag), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => new Set([KI1, KI2]), runtime: rt, facts: Ff.createBrowserFacts({ env: kenv }), log: jI, install: false, daemonTable: heldTable(held),
       openWindow: async () => ({ ok: false, error: 'leg i: no window can be made now' }) });
     const pr = kr.createProfile({ label: 'Rebind ' + tag }, { owner: { kind: 'instance', id: null } });
     const out = { tag };

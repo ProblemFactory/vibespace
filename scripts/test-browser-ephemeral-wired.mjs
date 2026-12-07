@@ -32,7 +32,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, ownEnvOf } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, ownEnvOf , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -150,7 +150,7 @@ function tapRuntime(rt, calls) {
   return proxy;
 }
 const tmpOnce = (w) => () => { if (!w.tmp) w.tmp = Ff.makeBrowserTmpDir({ dataDir: w.dataDir, log: w.log }); return w.tmp; };
-const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT] }), pinned: Ff.cliPinReader(w.dataDir) }) });
+const composer = (w) => BE.create({ ...socketPlaces(), dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT] }), pinned: Ff.cliPinReader(w.dataDir) }) });
 const pick = (env, names) => Object.fromEntries(names.filter((k) => env && env[k] !== undefined).map((k) => [k, env[k]]));
 
 /** bare: the same composer's pairs and the same no-desktop window, no keeper — the CLI starts its own daemon. */
@@ -255,7 +255,7 @@ const wired = (tag, SET, viewAt, leaveAt) => ({ tag, key: KEYS[tag], sid: 'sess-
   journal: hubJournal, calls: hubCalls, r: { tag }, T0: null, tStart: null, daemon: null, chrome: null, xvfb: null, gone: {}, newDaemons: new Map(), viewer: null });
 const W = { view: wired('view', { 'browser.headed': 'yes' }, VIEW_AT, LEAVE_AT), tap: wired('tap', { 'browser.headed': 'yes' }, null, null), ctl: wired('ctl', { 'browser.headed': 'yes', 'browser.idleTimeoutMs': CTL_IDLE_MS }, VIEW_AT, null), bare: world('bare', {}) };
 const KARMS = [W.view, W.tap, W.ctl], ARMS = Object.values(W);
-const kk = K.create({ dataDir: DATA, homeDir: KH, env: () => kenv, serverSetting: (k) => HUB_SET[k], liveKeys: () => LIVE, log: logOf('keeper'), install: false,
+const kk = K.create({ ...socketPlaces(), dataDir: DATA, homeDir: KH, env: () => kenv, serverSetting: (k) => HUB_SET[k], liveKeys: () => LIVE, log: logOf('keeper'), install: false,
   runtime: tapRuntime(Ff.createBrowserRuntime({ env: kenv, log: logOf('runtime'), pinned: () => null, tmpDir: () => { if (!hubTmp.tmp) hubTmp.tmp = Ff.makeBrowserTmpDir({ dataDir: DATA, log: logOf('runtime') }); return hubTmp.tmp; } }), hubCalls),
   daemonTable: async () => { const m = await census(KARMS); return [...new Map([...m.values()].flat().map((x) => [x.pid, x])).values()]; } }); // the keeper's own census sees this root's daemons only
 for (const w of KARMS) w.kk = kk;
@@ -288,7 +288,7 @@ const cli = (token, args, extra = {}, timeoutMs = 90000) => new Promise((resolve
 async function wiredArm(w) {
   const r = w.r;
   try {
-    const be = BE.create({ dataDir: DATA, serverSetting: (k) => w.SET[k], homeDir: KH, env: kenv, log: logOf('compose'), socketDirBase: path.join(HUB, 's'), facts: Ff.createBrowserFacts({ env: kenv, pinned: Ff.cliPinReader(DATA) }) });
+    const be = BE.create({ ...socketPlaces(), dataDir: DATA, serverSetting: (k) => w.SET[k], homeDir: KH, env: kenv, log: logOf('compose'), socketDirBase: path.join(HUB, 's'), facts: Ff.createBrowserFacts({ env: kenv, pinned: Ff.cliPinReader(DATA) }) });
     const res = be.envFor({ browserKey: w.key, cwd: CWD });
     r.variant = res.variant; r.pairs = res.pairs.slice();
     sessions.set(w.sid, { agentToken: w.token, _browserKey: w.key, _browserVariant: res.variant, _browserEnv: res.pairs, name: 'Chat ' + w.tag, cwd: CWD });
