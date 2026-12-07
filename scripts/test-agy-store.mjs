@@ -563,6 +563,15 @@ console.log('— ⑪c B-2063 (主开发 r9720 law 3, r9724): a 1.5.25 start the 
   const sp = (k, role) => ({ toolCallId: k, typeName: 'self', role });
   const pr = AS.noticeSpawnsOf([n('a'), n('a'), n('b'), { kind: 'notice', noticeKind: 'subagents', text: 'Antigravity started 2 subagents: self (c), self (d)' }, n('b'), n('a', { once: true }), n('a'), n('a')], [sp('x:2', 'a'), sp('x:3', 'b'), sp('x:9', 'a')]);
   ok(same([...pr.anchors].map(([i, v]) => [i, v.toolCallId]), [[0, 'x:2'], [2, 'x:3'], [6, 'x:9']]) && same([...pr.folded], [1, 4, 7]), 'noticeSpawnsOf (PURE): each start\'s FIRST line anchors the next start of its type and role, its SECOND is folded; a «once» line and a several-subagents line are neither', { anchors: [...pr.anchors].map(([i, v]) => [i, v.toolCallId]), folded: [...pr.folded] });
+  // r9901 (6): ONE line for a start — its turn stopped before its DONE (the release said its line at the first update only): the turn's END
+  // closes the pairing, so the next turn's start of the same type and role is anchored by its own first line, and each card opens its own sub
+  const PE = { kind: 'prompt_end', promptId: 'p1', stopReason: 'cancelled' };
+  const pairs = (r) => ({ anchors: [...r.anchors].map(([i, v]) => [i, v.toolCallId]), folded: [...r.folded] });
+  const oneLine = (NS) => ({ one: pairs(NS.noticeSpawnsOf([n('a'), PE, n('a'), n('a')], [sp('x:2', 'a'), sp('x:7', 'a')])), both: pairs(NS.noticeSpawnsOf([n('a'), PE, n('a'), PE], [sp('x:2', 'a'), sp('x:7', 'a')])) });
+  const ol = oneLine(AS);
+  ok(same(ol.one, { anchors: [[0, 'x:2'], [2, 'x:7']], folded: [3] }) && same(ol.both, { anchors: [[0, 'x:2'], [2, 'x:7']], folded: [] }), 'noticeSpawnsOf: a start with ONE line (its turn stopped before its DONE) — the turn\'s end closes it: the next start of its type and role is anchored by its OWN first line (its card right after it, opening its own sub); two such one-line starts each keep their line and card', ol);
+  const olR = oneLine(MUTH.load('src/agy-store.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), "    if (r && r.kind === 'prompt_end') { open.clear(); return; }\n", '', 'src/agy-store.js'), 'b2063-no-turn-end'));
+  ok(same(olR.one, { anchors: [[0, 'x:2'], [3, 'x:7']], folded: [2] }) && same(olR.both, { anchors: [[0, 'x:2']], folded: [2] }), 'RED CONTROL — the pairing with no turn end (af70317f7): the next start\'s FIRST line is folded (its card lands after its DONE line), and of two one-line starts the second has neither line nor card', olR);
   const BF = require(path.join(REPO, 'src/agy-backfill.js'));
   const { AcpMessageManager } = require(path.join(REPO, 'src/acp-message-manager.js'));
   const ACCT = 'agy-0000000000c3', DATA = path.join(ROOT, 'data11c'), BUFS = path.join(DATA, 'session-buffers');
@@ -618,10 +627,27 @@ console.log('— ⑪c B-2063 (主开发 r9720 law 3, r9724): a 1.5.25 start the 
   let noTask = null, relThrew = null;
   try { noTask = AS.snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); } catch (err) { noTask = { threw: String(err && err.message) }; }
   try { MUTH.load('src/agy-store.js', editAnchor(editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), "(task && task.title) || ''", "task.title || ''", 'src/agy-store.js'), 'startedAt: task ? task.at : null,', 'startedAt: task.at,', 'src/agy-store.js'), 'b2063-no-task').snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); relThrew = false; } catch (err) { relThrew = String(err && err.message); }
+  let noPrompt = null;
+  try { noPrompt = MUTH.load('src/agy-store.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), "prompt: task ? '' : spawnPromptOf(read, parentId, Number(step)),", "prompt: '',", 'src/agy-store.js'), 'b2063-no-prompt').snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); } catch (err) { noPrompt = { threw: String(err && err.message) }; }
   fs.writeFileSync(sTask, keep);
-  ok(!!noTask && noTask.subId === S2 && noTask.card && noTask.card.role === 'Second reviewer' && !noTask.threw, 'a sub whose store holds NO task from this parent still gets its CARD (its role, no task) — as the wrapper\'s adopt road always allowed', noTask && (noTask.card || noTask));
+  ok(!!noTask && noTask.subId === S2 && noTask.card && noTask.card.role === 'Second reviewer' && !noTask.threw, 'a sub whose store holds NO task from this parent still gets its CARD (its role) — as the wrapper\'s adopt road always allowed', noTask && (noTask.card || noTask));
   ok(typeof relThrew === 'string' && /title/.test(relThrew), 'RED CONTROL — the release\'s snapshotOf: the same store throws on the missing task, so the history drew no card', relThrew);
   ok(was.cards.length === 0 && was.lines === 4, 'RED CONTROL — the release\'s reader over the same journal and store: NO card, the line FOUR times (twice a start)', was);
+  // r9901 (6): a red that isolates the warm's KEPT-STARTS road alone (spawnsOf's ring addition): the fold stands, no card is read
+  const keptOff = await read(MUTH.load('src/agy-backfill.js', editAnchor(src, '      for (const sp of AS.noticeSpawnsOf(lines, rowless).anchors.values()) out.set(sp.toolCallId, sp);\n', '', 'src/agy-backfill.js'), 'b2063-no-kept-warm'));
+  ok(keptOff.cards.length === 0 && keptOff.lines === 2, 'RED CONTROL — the warm\'s kept-starts road alone taken out (spawnsOf): the lines still fold to one a start, but NO card was read', keptOff);
+  // r9901 (4): a sub whose store holds no task — its card's TASK is what its parent asked (the planner's call, paired with step 3)
+  ok(!!noTask && !!noTask.card && noTask.card.task === 'review it again', '…and that card\'s TASK is the Prompt the parent\'s planner gave its call (the transcript\'s own pairing: the second call → GENERIC step 3)', noTask && noTask.card && noTask.card.task);
+  ok(!!noPrompt && !!noPrompt.card && noPrompt.card.task === '', 'RED CONTROL — the card read from the store alone (af70317f7): the same sub\'s card has NO task', noPrompt && (noPrompt.card ? noPrompt.card.task : noPrompt));
+  // r9901 (5): THE CARD's WORDS (src/lib/subagent-card.js, the one sentence) — never «no answer» where the answer's place is not known
+  const cardSrc = fs.readFileSync(path.join(REPO, 'src/lib/subagent-card.js'), 'utf8');
+  const cardOfCopy = async (text, name) => { const f = path.join(ROOT, `${name}.mjs`); fs.writeFileSync(f, text); return import(`file://${f}`); };
+  const subMsg = (ti) => ({ role: 'tool', status: 'complete', toolStatus: 'ok', content: [{ type: 'tool_result', toolCallId: `${P}:3`, toolName: 'Agent', input: { description: 'Second reviewer', subagent_type: 'self', prompt: 'review it again' }, output: '', status: 'ok' }], taskInfo: { id: S2, subId: S2, type: 'agent', agentRole: 'Second reviewer', typeName: 'self', status: 'completed', summary: '', lastText: '', steps: 3, files: [], ...ti } });
+  const SCN = await cardOfCopy(cardSrc, 'subagent-card-now');
+  const w15 = SCN.subagentCardHtml(subMsg({ state: 'SUBAGENT_STATE_ALIVE', taskTitle: '' })), w14 = SCN.subagentCardHtml(subMsg({ state: 'SUBAGENT_STATE_ALIVE', taskTitle: 'Message from Parent Agent' })), wCl = SCN.subagentCardHtml(subMsg({}));
+  ok(/Its reply is not shown here/.test(w15) && !/It sent no answer/.test(w15) && /It sent no answer/.test(w14) && /It sent no answer/.test(wCl), 'THE CARD\'s WORDS: an Antigravity sub whose store held no task (1.5.25 keeps no messages) — «Its reply is not shown here», never «It sent no answer»; a sub whose task the messages held, and a Claude card, as before', { w15: w15.slice(-200), w14: w14.slice(-120), wCl: wCl.slice(-120) });
+  const SCW = await cardOfCopy(editAnchor(cardSrc, "/^SUBAGENT_STATE_/.test(String(ti.state || '')) && !title ? t('Its reply is not shown here') : t('It sent no answer')", "t('It sent no answer')", 'src/lib/subagent-card.js'), 'subagent-card-was');
+  ok(/It sent no answer/.test(SCW.subagentCardHtml(subMsg({ state: 'SUBAGENT_STATE_ALIVE', taskTitle: '' }))), 'RED CONTROL — the release\'s sentence: the same 1.5.25 card says «It sent no answer» about a sub that did answer');
 }
 
 console.log('— ⑫ card details (the arg normalizer, link-by-id, a killed sub closed)');

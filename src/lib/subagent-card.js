@@ -77,7 +77,10 @@ export function subagentCardHtml(msg, h = {}) {
   if (running) outHtml = `<div class="chat-tool-output-pending"><span class="chat-spinner" aria-hidden="true"></span> ${esc(t('working…'))}</div>`;
   else if (result) outHtml = `<details class="chat-diff"><summary class="chat-diff-summary">${ti.status === 'completed' ? '✓ ' : ''}${esc(first.slice(0, 160))}</summary><div class="chat-text">${h.renderMarkdown ? h.renderMarkdown(result) : esc(result)}</div></details>`;
   else if (stopped) outHtml = `<div class="chat-sub-noanswer">${esc(endWord)}</div>${lastHtml}`;
-  else outHtml = `<div class="chat-sub-noanswer">${esc(t('It sent no answer'))}</div>`;
+  // B-2063 (r9901 (5)): «It sent no answer» only where the answer's place is known — an Antigravity sub (its SUBAGENT_STATE_ row) whose
+  // task the store's messages held (its title) answers there too. One with no such task (1.5.25 keeps no messages folder; where its reply
+  // lives is not measured) is said as not shown here, never as none sent. Claude's and Codex's cards are as before
+  else outHtml = `<div class="chat-sub-noanswer">${esc(/^SUBAGENT_STATE_/.test(String(ti.state || '')) && !title ? t('Its reply is not shown here') : t('It sent no answer'))}</div>`;
   const files = (Array.isArray(ti.files) ? ti.files : []).filter((f) => typeof f === 'string' && f);
   const filesHtml = files.length ? `<div class="chat-sub-files">${esc(t('Files it wrote'))}: ${files.map((f) => (h.clickablePath ? h.clickablePath(f) : esc(f))).join(' · ')}</div>` : '';
   return `<div class="chat-tool-use chat-sub-card"${id ? ` data-sub-id="${id}"` : ''}><span class="chat-tool-label">${h.icon || ''} ${esc(t('Subagent'))}: ${esc(role || t('Subagent'))}${typeHtml}${h.statusChip || ''}${elapsedHtml}${btn}</span>${taskHtml}${outHtml}${filesHtml}</div>`;

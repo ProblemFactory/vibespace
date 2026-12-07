@@ -356,6 +356,10 @@ function historySplice(records, steps, convId) {
 // anchors the first such start of its type and role not yet placed (its card goes right after it), its SECOND line is folded —
 // never drawn; the journal keeps both. A line marked `once` (B-2063's wrapper: said only where no card can be made) is never
 // folded nor anchored; a line naming several subagents is not measured: kept as it is. PURE.
+// r9901 (6): a turn's END (prompt_end) closes every open start — one stopped before its DONE said its line ONCE, and the next turn's
+// start of the same type and role is then anchored by its own first line. The limit, said: inside ONE turn a start whose DONE never
+// came (not measured: the measured starts run one after another) shifts the pairing — each card still opens its own sub, but it may
+// land after its start's second line.
 const STARTED_ONE_RE = /^Antigravity started 1 subagent: (.+?)(?: \((.*)\))?$/;
 /** A journal record → {typeName, role} when it is the release's line of ONE start, else null. */
 function startedNoticeOf(r) {
@@ -368,6 +372,7 @@ function startedNoticeOf(r) {
 function noticeSpawnsOf(records, spawns) {
   const anchors = new Map(), folded = new Set(), open = new Set(), used = new Set();
   (Array.isArray(records) ? records : []).forEach((r, i) => {
+    if (r && r.kind === 'prompt_end') { open.clear(); return; }
     const n = startedNoticeOf(r);
     if (!n) return;
     const k = `${n.typeName}\u0000${n.role}`;
@@ -435,7 +440,7 @@ function lastProgressOf(lastStep) {
   return '';
 }
 /** THE CARD the parent conversation shows for one subagent (the journal's `subagent` record). */
-function cardOf({ toolCallId, row, task, answer, lastStep, startedAt = null, steps = 0, files = [], now = 0, ended = false } = {}) {
+function cardOf({ toolCallId, row, task, prompt = '', answer, lastStep, startedAt = null, steps = 0, files = [], now = 0, ended = false } = {}) {
   const st = row ? row.state : 'SUBAGENT_STATE_UNSPECIFIED';
   const phase = subPhaseOf(lastStep);
   let status = 'running';
@@ -447,7 +452,7 @@ function cardOf({ toolCallId, row, task, answer, lastStep, startedAt = null, ste
     toolCallId: toolCallId || null, subId: row ? row.id : null,
     role: row ? clip(row.role, 200) : '', typeName: row ? clip(row.typeName, 80) : '', state: st,
     spawnStep: task && task.step != null ? task.step : (row ? row.spawnStep : null),
-    task: task ? clip(task.content, 6000) : '', taskTitle: task ? clip(task.title, 200) : '',
+    task: task ? clip(task.content, 6000) : clip(str(prompt), 6000), taskTitle: task ? clip(task.title, 200) : '',   // r9901 (4): no task in the store (1.5.25) ⇒ the prompt the start was given
     status, startedAt: start, endedAt: end, elapsedMs: start && end ? Math.max(0, end - start) : null,
     result: answer ? clip(answer.content, 20000) : '', lastText: answer ? '' : lastProgressOf(lastStep), steps, files: (files || []).slice(-20),
   };
@@ -513,8 +518,25 @@ function snapshotOf(read, { parentId, toolCallId, step, now = 0, max = 4000, max
   const terminated = !row.alive && /KILL|CANCEL|STOP|ABORT|FAIL|ERROR/i.test(String(row.state || '')); // lane agy-card-details gap 5: killed / stopped-with-parent / failed only — NOT an answered sub (agy leaves it ALIVE)
   if (terminated) for (const rec of closePendingRecords(st)) subs.push({ subId: row.id, toolCallId, rec }); // lane agy-card-details gap 5: an ended sub never leaves a tool card «运行中»
   const answers = final ? answersOf(read.rows(pp.messages, messageRowOf), { parentId, subId: row.id }) : [];
-  const card = cardOf({ toolCallId, row, task, answer: answers[answers.length - 1] || null, lastStep: last, startedAt: task ? task.at : null, steps: n, files, now });
+  const card = cardOf({ toolCallId, row, task, prompt: task ? '' : spawnPromptOf(read, parentId, Number(step)), answer: answers[answers.length - 1] || null, lastStep: last, startedAt: task ? task.at : null, steps: n, files, now });
   return { subId: row.id, card, subs, final };
+}
+/** B-2063 (r9901 (4)): the Prompt the parent's planner gave the invoke_subagent call whose GENERIC step is `step` — the transcript's own
+ *  pairing (each call → the next GENERIC, in the calls' order: 1.5.25's measured shape, as agy-backfill keptSpawns pairs them); '' when none
+ *  (another shape, a call named otherwise, no transcript). Read only for a sub whose store holds no task. */
+function spawnPromptOf(read, parentId, step) {
+  const pp = read && storePaths(parentId);
+  if (!pp || !Number.isFinite(step)) return '';
+  const pending = [];
+  for (const line of read.allLines(pp.transcript) || []) {
+    const s = transcriptStepOf(line);
+    if (!s) continue;
+    if (s.type === 'PLANNER_RESPONSE') { pending.push(...s.toolCalls); continue; }
+    if (s.type !== 'GENERIC') continue;
+    const c = pending.shift();
+    if (s.idx === step) return c && c.name === 'invoke_subagent' && typeof c.args.Prompt === 'string' ? c.args.Prompt : '';
+  }
+  return '';
 }
 
 module.exports = { startedNoticeOf, noticeSpawnsOf,
