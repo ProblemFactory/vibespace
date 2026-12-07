@@ -31,6 +31,9 @@ import { statusTag, pageOrder, pageCursor, afterCursor, textMatches, PAGE_ROWS, 
 export const PAGE_ALL = PAGE_ROWS;
 export const PAGE_ACCOUNT = PAGE_MAX;
 export const accountList = (id) => `account:${id}`;
+/** An account card's count as drawn: B-f37d C5 unit C's follow (主开发 r9765 (1)) — while its archive is NOT READ the count is never
+ *  drawn as the whole (`{n}+`: the hot rows here, older mail not read yet). */
+export const cardCount = (total, archive) => (archive && archive.state === 'unread' ? `${total}+` : String(total));
 
 export function createRowStore() {
   return { byKey: new Map(), lists: new Map(), focus: new Set(), meta: null, cut: 0, gen: 0, rowGen: new Map() };
@@ -104,6 +107,10 @@ export function applyFirst(store, d, now = Date.now()) {
       l.keys = new Set(head);
       const last = head.length ? store.byKey.get(head[head.length - 1]) : null;
       l.next = last && head.length < (Number(l.total) || 0) ? pageCursor(last) : null;
+      // B-f37d C5 unit C's follow (主开发 r9765 (1)(2)): AN UNREAD ARCHIVE IS NEVER A WHOLE CARD — its end asks the next page (after the
+      // last head row, or from the top when the card holds none), and that ask reads THAT one account's older mail (its note stands)
+      const ad = adapters.get(id);
+      if (!l.next && ad && ad.archive && ad.archive.state === 'unread') l.next = last ? pageCursor(last) : { lastAt: Number.MAX_SAFE_INTEGER, key: '' };
     }
     l.loaded = true;
     l.stale = paged;

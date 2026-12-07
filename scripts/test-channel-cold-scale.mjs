@@ -21,11 +21,17 @@
 //   C1 (unit C (iii), 主开发 r9321) THE MAIN THREAD NEVER WALKS A GENERATION: a landing's swap at 500 and at 5 000 threads walks no
 //      ord of the generation on the main thread (its counts and its segments' times come with it from the reader; the counts kept equal a
 //      full count). RED: today's swap (the generation counted on the main thread) — n ords.
+//   C1d (r9765 (d)) THE KEPT COUNTS AFTER A PAGE TEAR: a plain segment, then one holding shadowed lines — each equal to a full count.
+//      RED the tear's move without its shadowed term, in a copy.
 //   C2 (unit C (iv)) THE AGENTS JUDGE IN SLICES: the agents' list over two archived accounts gives the loop back every 400 lines judged
 //      (the count is bounded by the known accounts × 200; the slice holds at any count). RED: today's judge — every line in one turn.
 //   C2b (unit C (iv)) A THREAD MADE HOT WHILE A SLICE GIVES THE TURN BACK: born hot inside the judge's turn, its hot row stands and its
 //      older line leaves — once on the page (a correctness leg for the slices' own window). RED: the slices without the older line's
 //      second look (a copy) — the thread twice.
+//   C2g (r9765 (g)) THE GRANT WINDOW: a grant taken away inside the judge's given-back turn — the page's rows judged once more after
+//      the last slice: none of that account listed, none counted in «more». RED the follow's base (no second judging), in a copy.
+//   C2o (r9765 (f)) THE OWN KEYS GROUPED ONCE AN ASK: the agent's own keys counted through the grants module's seam (its create) — one
+//      more archived account walks no more of them. RED today's walk (every own key for each account), in a copy.
 //   C4 (unit C, r9321) THE START's KICK: the first screen over two archived accounts kicks no read; a page of one account kicks that one.
 //      RED: today's first screen — every archive kicked before anybody asked.
 // Run: node scripts/test-channel-cold-scale.mjs
@@ -219,16 +225,54 @@ try {
     ok(rb.visits >= 9 * ra.visits && ra.visits >= 500, `RED (today's swap, in a copy): ${ra.visits} ords walked at 500 threads and ${rb.visits} at 5 000`, { ra: ra.visits, rb: rb.visits });
   }
 
+  console.log('C1d THE KEPT COUNTS AFTER A PAGE TEAR (r9765 (d)): a segment a page finds torn — one holding shadowed lines too — moves the counts as a full count says');
+  {
+    const F = require(path.join(REPO, 'src/channel-cold-format.js'));
+    const th = (i) => ({ id: `d${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000 });
+    const leg = async (tag, mod = CS) => {
+      const dir = path.join(ROOT, tag);
+      fs.mkdirSync(dir, { recursive: true });
+      const s = mod.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg }).start();
+      stores.push(s);
+      await s.ready(ACCT, KNOWN);
+      for (let b = 0; b < 3; b++) { await s.land(ACCT, Array.from({ length: 100 }, (_, k) => th(b * 100 + k))); await s.settled(ACCT); }   // three segments of 100
+      for (let i = 100; i < 110; i++) s.shadow(ACCT, `d${i}`);   // ten lines of the second segment shadowed (their threads hot)
+      // a page reads one live line of the segment holding thread `id`, its file gone: the page's own tear (linesAt → tearAt)
+      const pageTear = async (id) => {
+        const g = s.genOf(ACCT), pr = F.printOf(ACCT, id);
+        let o = -1; for (let i = 0; i < g.n; i++) if (g.H[i] === pr) { o = i; break; }
+        const t = o < 0 ? null : g.table.find((x) => o >= x.first && o < x.first + x.rows);
+        if (!t) throw new Error(`no line of ${id}`);
+        const f = fs.readdirSync(dir, { recursive: true }).map(String).find((x) => path.basename(x) === `seg-${String(t.seg).padStart(6, '0')}.vsc`);
+        fs.rmSync(path.join(dir, f));
+        const r = await s.linesAt(ACCT, g, [o]);
+        return { unread: r.unread, kept: s.counts(ACCT), truth: X.counts(s.genOf(ACCT)) };
+      };
+      const plain = await pageTear('d250');   // a segment with no shadowed line
+      const shadowed = await pageTear('d150');   // the segment holding the ten shadowed lines
+      return { plain, shadowed };
+    };
+    const same = (x) => JSON.stringify(x.kept) === JSON.stringify(x.truth);
+    const g = await leg('tear-counts');
+    ok(g.plain.unread === 1 && same(g.plain) && g.shadowed.unread === 1 && same(g.shadowed) && g.shadowed.kept.shadowed === 0 && g.shadowed.kept.live === 100,
+      `a page's tear of a plain segment: kept ${JSON.stringify(g.plain.kept)} = a full count; then of the segment holding 10 shadowed lines: kept ${JSON.stringify(g.shadowed.kept)} = a full count ${JSON.stringify(g.shadowed.truth)}`, g);
+    const STORE_SRC = fs.readFileSync(path.join(REPO, STORE_REL), 'utf8');
+    const NOSH = MC.load(STORE_REL, anchored(STORE_SRC, '  const moveDead = (kept, d) => { if (!kept || !d) return; kept.live -= d.live; kept.shadowed -= d.shadowed; kept.dead += d.live + d.shadowed; };\n',
+      '  const moveDead = (kept, d) => { if (!kept || !d) return; kept.live -= d.live; kept.dead += d.live; };\n', 'the shadowed term'), 'no-shadowed-term');
+    const r = await leg('tear-counts-red', NOSH);
+    ok(same(r.plain) && !same(r.shadowed) && r.shadowed.kept.shadowed === 10,
+      `RED (the tear's move without its shadowed term, in a copy): the plain tear still equal, the shadowed one kept ${JSON.stringify(r.shadowed.kept)} where a full count says ${JSON.stringify(r.shadowed.truth)}`, r);
+  }
+
   /** an engine over its own folder, both fake accounts archived (landed by the store's own land(), the record says so) — nobody has asked */
   const ENG_REL = 'src/server/channels-engine.js', ENG_SRC = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
   const CD = require(path.join(REPO, 'src/server/channels-cold-doors.js'));
   const quietE = { log() {}, warn() {}, error() {}, info() {} };
-  async function engineWorld(tag, per = 300, eng = null) {
+  async function engineWorld(tag, per = 300, eng = null, ids = ['fake-poll', 'fake-push']) {
     const E = eng || require(path.join(REPO, ENG_REL));
     const e = E.create({ dataDir: path.join(ROOT, tag), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => T0, log: quietE, censusTimer: () => ({ cancel() {} }), liveSessions: () => [] });
     stores.push({ stop: async () => { try { await e.stop?.(); } catch { } try { await e.store.cold.stop(); } catch { } } });
     e.store.cold.start();
-    const ids = ['fake-poll', 'fake-push'];
     for (const id of ids) {
       const rec = () => e.adapterRecords().adapters.find((r) => r.id === id);
       await e.store.adapters.update(() => { const r = rec(); r.identity = { email: `${id}@example.invalid` }; r.linkedAt = T0; });
@@ -284,6 +328,77 @@ try {
     const NOREFILTER = MC.write('src/server/channels-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8'), "    { const liveNow = store.index.live(); for (const L of [vis, req]) { let w = 0; for (const c of L) if (!hasOwnKey(liveNow, c.en.key)) L[w++] = c; L.length = w; } }   // C5 unit C: a thread made hot while a slice gave the turn back — its hot row (the page just taken) stands, its older line leaves\n", '', "the slices without the older line's second look"), 'no-refilter');
     const r = await leg('judge-hot-red', MC.load(ENG_REL, anchored(ENG_SRC, "const ChannelsAccess = require('./channels-access.js');", `const ChannelsAccess = require(${JSON.stringify(NOREFILTER)});`, 'the access copy'), 'no-refilter-eng'));
     ok(r.born && r.mine.length === 2, `RED (the slices without the second look, in a copy): the thread on the page ${r.mine.length} times (${r.mine.join(', ')})`, r);
+  }
+
+  console.log('C2g THE GRANT WINDOW (r9765 (g)): a grant taken away while the judge gives the turn back — the page judged once more; a hidden row never listed, never counted');
+  {
+    const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' }, SPEC = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+    const B = 'fake-push';
+    const leg = async (tag, eng) => {
+      const w = await engineWorld(tag, 300, eng);
+      for (const id of w.ids) {
+        await w.e.setAgentDirectory(id, { groups: false, singles: false });   // no directory: a thread with no grant is HIDDEN from the agent
+        await w.e.setGrain(id, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] }); await w.e.coldDoors.coldReady(w.rec(id));
+      }
+      const m = w.e.coldAgentMeter;
+      let turns = m.judgeTurns, revoked = null;
+      // the slice's own turn: the second account's grant taken away by its product door (setGrain) — inside the turn the judge gives back,
+      // after that account's older lines were judged visible
+      Object.defineProperty(m, 'judgeTurns', { configurable: true, enumerable: true, get: () => turns, set: (v) => {
+        turns = v;
+        if (!revoked) revoked = w.e.setGrain(B, { kind: 'account' }, { access: [] });
+      } });
+      const r = await w.e.listColdFor(AG, {});
+      const rv = await revoked;
+      const rows = r.conversations || [];
+      return { ok: r.ok, revoked: !!(rv && rv.ok), rows: rows.length, mine: rows.filter((x) => x.adapterId === B).length, requestable: rows.filter((x) => x.level === 'requestable').length, more: Number(r.more) || 0 };
+    };
+    const g = await leg('grant-window');
+    ok(g.ok && g.revoked && g.mine === 0 && g.requestable === 0 && g.rows > 0 && g.rows + g.more <= 300,
+      `a grant taken away inside the judge's given-back turn: ${g.mine} rows of that account on the page (${g.rows} of the other), none requestable; «more» ${g.more} counts only what the agent may still see`, g);
+    const ACC_TXT = fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8');
+    const START = "    // C5 unit C's follow (主开发 r9765 (g)): THE GRANT WINDOW the slices open", END = '      vis.length = 0; vis.push(...v2); req.length = 0; req.push(...q2);\n    }\n';
+    const BLOCK = ACC_TXT.slice(ACC_TXT.indexOf(START), ACC_TXT.indexOf(END) + END.length);
+    const NOREJUDGE = MC.write('src/server/channels-access.js', anchored(ACC_TXT, BLOCK, '', 'the second judging after the last slice'), 'no-rejudge');
+    const r = await leg('grant-window-red', MC.load(ENG_REL, anchored(ENG_SRC, "const ChannelsAccess = require('./channels-access.js');", `const ChannelsAccess = require(${JSON.stringify(NOREJUDGE)});`, 'the access copy'), 'no-rejudge-eng'));
+    ok(r.revoked && r.mine > 0, `RED (the follow's base: no second judging after the last slice, in a copy): ${r.mine} rows of the account whose grant was taken away still on the agent's page`, r);
+  }
+
+  console.log('C2o THE OWN KEYS GROUPED ONCE AN ASK (r9765 (f)): one more archived account walks no more of the agent\'s own keys — counted through the grants module');
+  {
+    const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' }, SPEC = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+    const OWN = 20, S3 = 'fake-scan';
+    // THE SEAM: the engine makes its grants rows through the module's own create (ChannelsGrants.create, read at the engine's create) —
+    // its own-keys set handed back through a view that counts every key a walk takes from it
+    const CGm = require(path.join(REPO, 'src/server/channels-grants.js'));
+    let walked = 0;
+    const counting = (set) => new Proxy(set, { get(t, k) {
+      if (k === Symbol.iterator) return function* () { for (const x of t) { walked++; yield x; } };
+      const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v;
+    } });
+    const leg = async (tag, eng, ids) => {
+      const realCreate = CGm.create;
+      CGm.create = (...a) => { const cg = realCreate(...a); const own = cg.ownConversationKeys; cg.ownConversationKeys = () => counting(own()); return cg; };
+      let w;
+      try { w = await engineWorld(tag, 50, eng, ids); } finally { CGm.create = realCreate; }
+      for (const id of ids) await w.e.setAgentDirectory(id, { groups: false, singles: false });   // the archived accounts tell the agent nothing: knowsOlder walks its own keys
+      // the agent's own rows: OWN conversations of a third account (hot, by the index's door), each granted by its product door
+      await w.e.store.index.update(() => { for (let i = 0; i < OWN; i++) Object.assign(w.e.store.index.entry(S3, `own-${i}`), { title: `Made-up own thread ${i}`, named: true, listedAt: T0 - 1, lastAt: T0 - 5000 - i }); });
+      for (let i = 0; i < OWN; i++) { const g = await w.e.setGrain(S3, { kind: 'conversation', convId: `own-${i}` }, { access: [{ principal: SPEC, authority: 'draft' }] }); if (!g || !g.ok) throw new Error(`own grant ${i}: ${JSON.stringify(g)}`); }
+      for (const id of ids) await w.e.coldDoors.coldReady(w.rec(id));
+      const w0 = walked;
+      const r = await w.e.listColdFor(AG, {});
+      return { ok: r.ok, walked: walked - w0 };
+    };
+    const g1 = await leg('own-1', null, ['fake-poll']), g2 = await leg('own-2', null, ['fake-poll', 'fake-push']);
+    ok(g1.ok && g2.ok && g2.walked === g1.walked && g1.walked > 0,
+      `the agent's ${OWN} own keys walked ${g1.walked} times over one archived account, ${g2.walked} over two — the grouping walks them once an ask, whatever the number of accounts`, { g1, g2 });
+    const ACC_TXT = fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8');
+    const ONEACCT = MC.write('src/server/channels-access.js', anchored(ACC_TXT, '      if (!knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all, ownOf })) continue;   // r9231 (2): never read, never named\n',
+      '      if (!knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all })) continue;   // today\'s: every own key walked for each account\n', "today's own keys, walked for each account"), 'own-ungrouped');
+    const EN1 = MC.load(ENG_REL, anchored(ENG_SRC, "const ChannelsAccess = require('./channels-access.js');", `const ChannelsAccess = require(${JSON.stringify(ONEACCT)});`, 'the access copy'), 'own-ungrouped-eng');
+    const r1 = await leg('own-1-red', EN1, ['fake-poll']), r2 = await leg('own-2-red', EN1, ['fake-poll', 'fake-push']);
+    ok(r2.walked - r1.walked >= OWN, `RED (today's own keys, every one walked for each archived account, in a copy): ${r1.walked} over one account, ${r2.walked} over two — ${r2.walked - r1.walked} more keys for the second`, { r1, r2 });
   }
 
   console.log('C4 THE START\'s KICK (unit C, r9321): the first screen builds no archive; a page builds only the account it asks for');

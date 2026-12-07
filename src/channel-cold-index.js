@@ -123,6 +123,29 @@ function nextLive(ix, i) {
   for (k -= 1; k >= 0; k--) { if (m) m.hops++; p = (p << 5) + ctz(L[k][p]); }
   return p < n ? p : n;
 }
+/** C5 unit C's follow (主开发 r9765 (a)): the LAST live place at or before p (a climb and a descent of the bitmap, backward), -1 none */
+function prevLive(ix, p) {
+  const L = ix.L;
+  if (!L || !L.length) { while (p >= 0 && !live(ix, ix.T[p])) p--; return p; }
+  if (p < 0) return -1;
+  let k = 0;
+  for (; k < L.length; k++) {
+    const w = p >>> 5, b = p & 31, word = L[k][w] & (b === 31 ? ~0 : ((1 << (b + 1)) - 1));
+    if (word) { p = (w << 5) + (31 - Math.clz32(word)); break; }
+    if (w === 0) return -1;
+    p = w - 1;
+  }
+  if (k === L.length) return -1;
+  for (k -= 1; k >= 0; k--) p = (p << 5) + (31 - Math.clz32(L[k][p]));
+  return p;
+}
+/** the last LIVE place of the run at time `at` (a stale bit cleared on the way), -1 when none is left */
+function lastLiveAt(ix, at) {
+  const lo = seek(ix, at);
+  let p = prevLive(ix, seekBelow(ix, at) - 1);
+  while (p >= lo && !live(ix, ix.T[p])) { clearPlace(ix, p); p = prevLive(ix, p - 1); }
+  return p >= lo ? p : -1;
+}
 /** C5 unit B: an ord's own place in T — a BINARY search on T's order (lastAt descending, a tie by ord ascending) → its place | -1 */
 function posOf(ix, ord) {
   const { A, T } = ix, a = A[ord];
@@ -240,4 +263,4 @@ function segmentOf(parsed, printOf) {
 const empty = (alloc) => fromSegments([], alloc);
 
 module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, bytesFor, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, seek, pageCandidates, floorCount, merge, lookupWithTail, dropTail,
-  liveBytes, nextLive, posOf, dead, seekBelow };   // + C5 unit B's (the live bitmap; the long run)
+  liveBytes, nextLive, posOf, dead, seekBelow, prevLive, lastLiveAt };   // + C5 unit B's (the live bitmap; the long run)

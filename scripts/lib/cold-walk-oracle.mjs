@@ -49,9 +49,14 @@ export function coldWalkOracle({ REPO, ROOT, require, stores, T0, MC, ok, anchor
   const PERSON0 = CDo.PERSON_MS;
   const ENG_REL = 'src/server/channels-engine.js', ACC_REL = 'src/server/channels-access.js';
   const ENG_TXT = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8'), ACC_TXT = fs.readFileSync(path.join(REPO, ACC_REL), 'utf8');
-  let engHopEnd = null, engLateBack = null;
+  let engHopEnd = null, engLateBack = null, engStill = null;
   const ENG_HOPEND = () => engHopEnd || (engHopEnd = MC.load(ENG_REL, anchored(ENG_TXT, "const ChannelsAccess = require('./channels-access.js');", `const ChannelsAccess = require(${JSON.stringify(MC.write(ACC_REL, anchored(ACC_TXT, '        if (hop >= 4) { x.hopCap = x.c.run.at; break; }   // r9640 (2): the bound reached — the page carries a place at this run, never an end\n', '        if (hop >= 4) break;\n', 'the hop bound an end'), 'hop-end'))});`, 'the access copy'), 'hop-end-eng'));
   const ENG_LATEBACK = () => engLateBack || (engLateBack = MC.load(ENG_REL, anchored(ENG_TXT, '    if (!last && next && b0 && FO.pageOrder(next, b0) < 0) next = { lastAt: Number(b0.lastAt), key: String(b0.key) };\n', '', 'the late page sent back'), 'late-back'));
+  // r9765 (c): THE STAND-STILL's OWN RED — rowsMerged's empty page hands back the ask's own cursor (the clamp made the rule)
+  const ENG_STILL = () => engStill || (engStill = MC.load(ENG_REL, anchored(ENG_TXT,
+    "      // only keeps a cursor a later change would have moved back; the page that stands still for a read that did not answer is stuckPage's\n"
+    + '      if (next && before && FO.pageOrder(next, before) < 0) next = { lastAt: Number(before.lastAt), key: String(before.key) };\n',
+    '      if (before) next = { lastAt: Number(before.lastAt), key: String(before.key) };   // the red: the ask\'s own cursor back\n', 'the empty page standing still'), 'stand-still'));
   /** one more landing (a new segment, merged: a new generation) */
   const landMore = async (W, id, xs) => {
     const m = W.accts[id];
@@ -132,7 +137,8 @@ export function coldWalkOracle({ REPO, ROOT, require, stores, T0, MC, ok, anchor
   }
   const ALL = ['person', 'agent', 'search'];
   /** each layout and list its own line, said as it ends (a walk that throws is its own red, never the suite's end); a layout's red: the
-   *  same walk over today's code in a copy, which must NOT hold */
+   *  same walk over today's code in a copy, which must NOT hold — and FORMED only by the failure its `words` name (r9765 (c): a copy
+   *  that threw, or that failed some other way, proves nothing about the fault it stands for) */
   async function runLayouts(LAYOUTS) {
     const say = (L, kind, r) => {
       const needU = (L.need || []).includes(kind);
@@ -159,11 +165,12 @@ export function coldWalkOracle({ REPO, ROOT, require, stores, T0, MC, ok, anchor
       // the layout's red: the same walk over today's code in a copy — it must NOT hold
       if (L.red) for (const kind of L.red.lists) {
         let rr;
-        try { const W = await world(`${li}-${kind}-red`, { ...L, eng: L.red.eng }); rr = await walk(W, kind, { between: L.between || null, only: L.only || null, allowStill: L.allowStill || 0 }); } catch (e) { rr = { fail: `it threw: ${e && e.message}` }; }
+        try { const W = await world(`${li}-${kind}-red`, { ...L, eng: L.red.eng }); rr = await walk(W, kind, { between: L.between || null, only: L.only || null, allowStill: L.allowStill || 0 }); } catch (e) { rr = { fail: `it threw: ${e && e.message}`, threw: true }; }
         CDo.PERSON_MS = PERSON0;
-        ok(!rr.ok, `RED (${L.red.name}, in a copy) — ${L.name.split(' (')[0]}: ${rr.ok ? 'the walk held — the red did not form' : rr.fail}`);
+        const words = String(L.red.words || ''), formed = !rr.ok && !rr.threw && !!words && String(rr.fail).includes(words) && !/ threw: /.test(String(rr.fail));
+        ok(formed, `RED (${L.red.name}, in a copy) — ${L.name.split(' (')[0]}: ${rr.ok ? 'the walk held — the red did not form' : !formed ? `NOT FORMED — its words «${words}» are not the failure: ${rr.fail}` : rr.fail}`);
       }
     }
   }
-  return { ENGo, CDo, PA, PB, TA, at, th, run, span, chunk, ALL, B_DEFAULT, born, segFileOf, tear, block, spoil, landMore, world, setOf, pageOf, walk, PERSON0, ENG_HOPEND, ENG_LATEBACK, runLayouts };
+  return { ENGo, CDo, PA, PB, TA, at, th, run, span, chunk, ALL, B_DEFAULT, born, segFileOf, tear, block, spoil, landMore, world, setOf, pageOf, walk, PERSON0, ENG_HOPEND, ENG_LATEBACK, ENG_STILL, runLayouts };
 }

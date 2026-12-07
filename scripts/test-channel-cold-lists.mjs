@@ -16,9 +16,11 @@
 //      is its code, never the miss (RED: the not-read branch cut — the miss)
 //   ⑤ keys=: the release's rows and ONE honest field: an asked key that is older says so
 //   ⑥ A PROMOTE BETWEEN THE TWO STEPS: the thread stands on the page ONCE, as its hot row. RED: the hot page taken before the read
-//   ⑦ THE WHOLE PUSH AND THE COUNTS: once the archive reads, ONE whole broadcast (after the shadow pass); the pure client store's card
-//      that ended at its hot rows pages on; the account's count is hot + live cold in ONE sum, its row says «archive» (pending: no
-//      number), unread and the badge stay hot. RED: a counts-only push — the card ends at its hot rows under the larger total
+//   ⑦ AN UNREAD ARCHIVE, THEN THE WHOLE PUSH (C5 unit C's follow, 主开发 r9765 law 4): before anybody asked, the account says «unread»,
+//      its card is NOT whole (a cursor after its hot rows) and its count is drawn «2+»; the page its end asks reads exactly THAT
+//      account (a second archived account stays «unread»). RED: today's client in a copy — the card whole at its hot rows, so its end
+//      never asks and the archive is never read. Once read, ONE whole broadcast (after the shadow pass): the count hot + live cold in
+//      ONE sum, unread and the badge stay hot, the card pages on. RED: a counts-only push — the card ends under the larger total
 //   ⑧ THE FIRST SCREEN's HEADS: an archived account's newest older threads KEPT (64 or 64 KB, a census row) and merged — the heads
 //      equal the same threads all hot; a kept head promoted stands once, as its hot row. RED: the release's heads (none kept)
 //   ⑨ THE AGENTS' LIST STAYS HOT and says the archive apart: no reach — byte for byte the list with no archive; a rule only — a
@@ -235,21 +237,45 @@ try {
     ok(g.pr && g.n === 1 && g.older === false && g.total === 7, `promoted during the read: on the page once, as its hot row (older ${g.older}; total ${g.total})`);
     ok(r.pr && r.n === 0, 'RED (the hot page taken before the read, in a copy): the thread is on neither half — missing from the page');
   }
-  console.log('⑦ THE WHOLE PUSH AND THE COUNTS: once the archive reads, ONE whole broadcast — a card that ended at its hot rows pages on');
+  console.log('⑦ AN UNREAD ARCHIVE (r9765 law 4): a card that is not whole, its end reads exactly that account — then ONE whole broadcast');
   {
     const R = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-rows.js')).href);
     const sent = [];
     const w = await world('push', { archive: Array.from({ length: 50 }, (_, i) => arch(i)), hot: [hotT(0, T0 - 1000), hotT(1, T0 - 2000)], broadcast: (m) => sent.push(m) });   // more than a head of 30: the card pages
     const cold = w.e.store.cold, real = cold.ready;
+    // a SECOND archived account, nobody's page: the end of A's card may read A only (r9765 law 2: «that ONE account's read»)
+    const B = 'fake-push', recB = () => w.e.adapterRecords().adapters.find((r) => r.id === B);
+    await w.e.store.adapters.update(() => { const r = recB(); r.identity = { email: 'userw@example.invalid' }; r.linkedAt = T0; });
+    await cold.ready(B, { owner: CD.ownerOf(recB()), linkedAt: T0 });
+    await cold.land(B, Array.from({ length: 9 }, (_, i) => ({ id: `b_${i}`, title: `Made-up archived thread b${i}`, participants: 'userL, userW', lastAt: T0 - DAY - i * 1000 })));
+    await cold.settled(B);
+    await w.e.store.adapters.update(() => { recB().archive = { next: 2, rows: 9 }; });
     let release = null; const gate = new Promise((z) => { release = z; });
-    cold.ready = async (...x) => { await gate; return real(...x); };
-    await cold.forgetMemory(A);
+    const asked = [];
+    cold.ready = async (id, ...x) => { asked.push(id); await gate; return real(id, ...x); };
+    await cold.forgetMemory(A); await cold.forgetMemory(B);
     const d0 = w.e.digest({ scope: 'first' });   // the first screen while nobody had asked: C5 unit C (主开发 r9321) — it reads the state and kicks NOTHING
     const kickedByScreen = cold.stats ? w.e.coldDoors.coldState(w.rec()).state : null;   // still «unread»: the first screen built no archive
     const a0 = d0.adapters.find((a) => a.id === A);
     const store0 = R.createRowStore(); R.applyFirst(store0, d0);
     const l0 = store0.lists.get(R.accountList(A));
     const s0 = { next: l0.next, total: l0.total, n: l0.keys.size };   // the card AS IT WAS (the list is one object: the push below changes it in place)
+    const b0 = d0.adapters.find((a) => a.id === B);
+    // its end asks as the panel's end does (pull → readList → pageQueryOf), through the real router
+    const call = await serve(w.e);
+    const qA = R.pageQueryOf(store0, R.accountList(A));
+    const pg = await call(`/api/channels/rows?${new URLSearchParams(qA)}`);
+    const after = { A: w.e.coldDoors.coldState(w.rec()).state, B: w.e.coldDoors.coldState(recB()).state };
+    const pgA = pg.body && pg.body.archive ? (pg.body.archive.accounts || []).find((x) => x.id === A) : null;
+    if (pg.body) R.applyPage(store0, R.accountList(A), pg.body);   // the panel lands the page its end asked
+    const d0p = w.e.digest({ scope: 'first' });   // the first screen again while A is read: its card whole at its hot rows, «being read»
+    // RED: today's client (the card whole at its hot rows) in a copy — its end is no sentinel, nothing asks, the archive is never read
+    const RSRC = fs.readFileSync(path.join(REPO, 'src/lib/channel-rows.js'), 'utf8');
+    const WHOLE = anchored(anchored(RSRC, "      if (!l.next && ad && ad.archive && ad.archive.state === 'unread') l.next = last ? pageCursor(last) : { lastAt: Number.MAX_SAFE_INTEGER, key: '' };\n", '', 'the unread card'),
+      "export const cardCount = (total, archive) => (archive && archive.state === 'unread' ? `${total}+` : String(total));\n", 'export const cardCount = (total) => String(total);\n', 'the whole count');
+    const RR = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', WHOLE, 'whole-card')).href);
+    const storeR = RR.createRowStore(); RR.applyFirst(storeR, d0);
+    const lR = storeR.lists.get(RR.accountList(A));
     sent.length = 0;
     cold.ready = real; release();
     await w.e.coldDoors.coldReady(w.rec());
@@ -258,12 +284,18 @@ try {
     const d1 = whole.length ? whole[0].digest : null, a1 = d1 ? d1.adapters.find((a) => a.id === A) : null;
     R.applyBroadcast(store0, d1);
     const l1 = store0.lists.get(R.accountList(A));
-    ok(JSON.stringify(a0.archive) === JSON.stringify({ state: 'unread' }) && kickedByScreen === 'unread' && d0.counts.byAdapter[A] === 2 && !s0.next && s0.total === 2 && s0.n === 2,
-      `before any page asks (C5 unit C: the first screen kicks nothing): the account says ${JSON.stringify(a0.archive)} (no number, its state ${kickedByScreen}), its count ${d0.counts.byAdapter[A]} (hot), its card whole at its ${s0.n} hot rows (cursor ${JSON.stringify(s0.next)}, total ${s0.total})`);
+    ok(JSON.stringify(a0.archive) === JSON.stringify({ state: 'unread' }) && kickedByScreen === 'unread' && d0.counts.byAdapter[A] === 2 && R.cardCount(d0.counts.byAdapter[A], a0.archive) === '2+'
+      && !!s0.next && s0.next.key === `${A}/hot_1` && s0.total === 2 && s0.n === 2,
+      `before any page asks (the first screen kicks nothing): the account says ${JSON.stringify(a0.archive)} (its state ${kickedByScreen}), its count drawn «${R.cardCount(d0.counts.byAdapter[A], a0.archive)}» — never as the whole; its card NOT whole at its ${s0.n} hot rows (its end a cursor ${JSON.stringify(s0.next)})`);
+    ok(pg.status === 200 && after.A === 'pending' && after.B === 'unread' && pgA && pgA.state === 'pending' && JSON.stringify(b0.archive) === JSON.stringify({ state: 'unread' }),
+      `the card's end asks its page (${new URLSearchParams(qA)}): it reads exactly that account — A «${after.A}» (the page says ${JSON.stringify(pgA)}), the other archived account still «${after.B}»`);
+    ok(lR && lR.next === null && lR.keys.size === 2 && RR.cardCount(2, a0.archive) === '2',
+      `RED (today's client, in a copy): the card is whole at its ${lR && lR.keys.size} hot rows (cursor ${JSON.stringify(lR && lR.next)}) — its end is no sentinel, nothing asks, the older mail is never read; its count drawn «${RR.cardCount(2, a0.archive)}», as if whole`);
+    ok(JSON.stringify(asked) === JSON.stringify([A]), `over the whole leg the store was asked ${asked.length} read(s): ${JSON.stringify(asked)} — the page's own account, once (the kick and the later wait share it)`);
     ok(whole.length === 1 && JSON.stringify(a1.archive) === JSON.stringify({ state: 'ready', archived: 50 }) && d1.counts.byAdapter[A] === 52 && d1.counts.all === 52 && d1.unreadTotal === d0.unreadTotal && d1.needsMe === d0.needsMe && l1.total === 52 && !!l1.next,
       `once read: ONE whole broadcast (${whole.length}); the account says ${JSON.stringify(a1 && a1.archive)}, its count ${d1 && d1.counts.byAdapter[A]} in ONE sum (unread ${d1 && d1.unreadTotal} and the badge unmoved); the card re-armed by its total — it pages on`);
     // RED: a counts-only push (a partial broadcast carrying the new counts) leaves the card at its hot end under the larger total
-    const store1 = R.createRowStore(); R.applyFirst(store1, d0);
+    const store1 = R.createRowStore(); R.applyFirst(store1, d0p);
     R.applyBroadcast(store1, w.e.digest({ keys: [] }));
     const l2 = store1.lists.get(R.accountList(A));
     ok(l2.total === 52 && l2.next === null, `RED (a counts-only push): the card's total says ${l2.total} over its 2 hot rows and no cursor — it never pages on until a reconnect`);
@@ -313,7 +345,8 @@ try {
     const R = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-rows.js')).href);
     const dict = (f) => { const t = fs.readFileSync(path.join(REPO, f), 'utf8').replace(/\\'/g, "'"); const out = {}; for (const m of t.matchAll(/^\s+"((?:[^"\\]|\\.)*)": "((?:[^"\\]|\\.)*)",/gm)) out[JSON.parse(`"${m[1]}"`)] = JSON.parse(`"${m[2]}"`); return out; };
     const zh = dict('src/lib/i18n-zh.js'), ja = dict('src/lib/i18n-ja.js');
-    const KEYS = ['older mail', 'older mail — checked for new mail once it is opened', 'Older mail is being read…', 'The older mail of this account cannot be read now', 'Searching older mail…', '{n} older threads could not be read now'];   // C4b: «not searched here yet» left with its road
+    const KEYS = ['older mail', 'older mail — checked for new mail once it is opened', 'Older mail is being read…', 'The older mail of this account cannot be read now', 'Searching older mail…', '{n} older threads could not be read now',
+      'Older mail is not read yet — it is read when this list reaches its end', '{n} conversations here · older mail not read yet'];   // C4b: «not searched here yet» left with its road; r9765 (1): not read yet
     const short = caps.freshnessText({ state: 'older' }, { short: true }), long = caps.freshnessText({ state: 'older' });
     ok(short === 'older mail' && long === 'older mail — checked for new mail once it is opened' && KEYS.every((k) => zh[k] && ja[k]), `the pill «${short}» (its tooltip «${long}»); every new sentence has its zh and ja rows (${KEYS.filter((k) => zh[k] && ja[k]).length} of ${KEYS.length})`);
     const CSRC = fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8');
