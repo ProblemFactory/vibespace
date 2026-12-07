@@ -64,6 +64,10 @@ import { gitEnvFrom } from './git-env.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+// B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
+// /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-human-cli'); fs.chmodSync(SCRUB_TMP, 0o700);
 armWatchdog();
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -117,7 +121,7 @@ fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
 const OWN_NAME = `sessions.${crypto.createHash('sha256').update(fs.realpathSync(wt)).digest('hex').slice(0, 12)}.json`;
 const bootHub = async (env) => {
   srvOut = '';
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), ...VNC_ENV, PORT: String(PORT), CLAUDE_CMD: SHIM, SHELL: '/bin/bash', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), CLAUDE_CMD: SHIM, SHELL: '/bin/bash', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   srv.stdout.on('data', (d) => { srvOut += d; }); srv.stderr.on('data', (d) => { srvOut += d; });
   return until(async () => { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { return false; } }, 60000, 250);
 };

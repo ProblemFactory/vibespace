@@ -26,6 +26,10 @@ import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROM
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+// B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
+// /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-boot-reload-ready'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
@@ -44,12 +48,12 @@ for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 let srv = null;
 const srvLog = fs.openSync(path.join(SHOTS, 'server.log'), 'a');
-const startServer = (holdMs) => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIXTURE, VIBESPACE_TEST_BOOT_HOLD_MS: String(holdMs) }, stdio: ['ignore', srvLog, srvLog] }); };
+const startServer = (holdMs) => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIXTURE, VIBESPACE_TEST_BOOT_HOLD_MS: String(holdMs) }, stdio: ['ignore', srvLog, srvLog] }); };
 const stopServer = async () => { const p = srv; srv = null; if (!p) return; p.kill('SIGKILL'); await new Promise((r) => { if (p.exitCode !== null || p.signalCode) r(); else p.once('exit', r); }); };
 const boot = async () => { try { const r = await fetch(`http://127.0.0.1:${PORT}/api/boot`); return r.ok ? await r.json() : null; } catch { return null; } };
 const untilBoot = async (pred, ms = 30000) => { const t0 = Date.now(); for (;;) { const b = await boot(); if (b && pred(b)) return b; if (Date.now() - t0 > ms) return b; await sleep(100); } };
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
-  '--window-size=1280,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false }) });
+  '--window-size=1280,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch { }
   try { srv && srv.kill('SIGKILL'); } catch { }

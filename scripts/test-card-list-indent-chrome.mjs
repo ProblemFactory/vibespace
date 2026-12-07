@@ -24,6 +24,10 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedPro
 import { launchChrome, waitPageTarget } from './cdp-page-target.mjs'; import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+// B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
+// /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-card-list-indent-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -76,7 +80,7 @@ fs.writeFileSync(path.join(pdir, SID + '.jsonl'), [
 
 const srvLog = path.join(ROOT, 'server.log'), srvFd = fs.openSync(srvLog, 'a');
 srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', srvFd, srvFd],
-  env: { ...driverEnv(process.env), ...VNC_ENV, PORT: String(port), HOME: home, PATH: `${BIN}:${path.join(wt, 'data/bin')}:${process.env.PATH}`, CLAUDE_CMD: path.join(BIN, 'claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
+  env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(port), HOME: home, PATH: `${BIN}:${path.join(wt, 'data/bin')}:${process.env.PATH}`, CLAUDE_CMD: path.join(BIN, 'claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
 const origin = `http://127.0.0.1:${port}`;
 let up = false;
 for (let i = 0; i < 160 && !up; i++) { try { await fetch(`${origin}/api/home`); up = true; } catch { await sleep(250); } }
@@ -86,7 +90,7 @@ if (!up) process.exit(1);
 // bare Chrome under a 4 GiB data limit (its own — the hub's workers need more address space than that)
 chrome = launchChrome('/bin/sh', ['-c', 'ulimit -d 4194304 && exec "$0" "$@"', CHROME, ...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars',
   '--password-store=basic', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'],
-{ stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false }), HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: '' } }); await waitPageTarget(CDP_PORT, { child: chrome, polls: 120 });
+{ stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: '' } }); await waitPageTarget(CDP_PORT, { child: chrome, polls: 120 });
 const WebSocket = require('ws');
 let target = null;
 for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'); } catch { } if (!target) await sleep(250); }
