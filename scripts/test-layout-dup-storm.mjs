@@ -2523,7 +2523,7 @@ await section('§6 PR MUTANTS (lane phone-resume-keeps-layout) — each fix remo
   // B-ca30 unit 2 (page): the press's restart judged — RED copies of manage-agents _poolColdRestart: the conversation's own mode
   // ignored (a terminal comes back as a chat), and a message sent into the resumed conversation ⇒ (tm) ① RED, ② untouched
   for (const [tag, a, b, why, legNo = '①'] of [
-    ['ca30-press-chat', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = 'chat';", 'a cold restart that ignores the conversation\'s own mode: a terminal comes back as a chat'],
+    ['ca30-press-chat', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = 'chat';", 'a cold restart that ignores the conversation\'s own mode: a terminal comes back as a chat', '①③'],
     ['ca30-press-listmode', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = live?.webuiMode || 'chat';", 'the release: the mode from the page list alone (a list not drawn yet resumes a terminal as chat)'],
     ['ca30-press-nolist', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = sess.mode || 'chat';", 'the list fallback dropped: a restart with no mode (the pool\'s pass) resumes a terminal as chat', '③'],
     ['ca30-press-says', 'excludeWebuiId: sess.serverId, unattended: true, ', "excludeWebuiId: sess.serverId, unattended: true, initialMessage: 'go on', ", 'a cold restart that sends a message into the resumed conversation'],
@@ -2532,7 +2532,8 @@ await section('§6 PR MUTANTS (lane phone-resume-keeps-layout) — each fix remo
     const MAS = read('src/lib/manage-agents.js');
     if (ok(verdictOf(MAS.includes(a)), `mutant ${tag}: the patched line exists in manage-agents.js`)) {
       const f = await pr4Legs({ install: installPR, MA: MAS.replace(a, b), quiet: true, legs: ['tm'] });
-      ok(f.length === 1 && verdictOf(new RegExp('^B-ca30 unit 2 \\(page\\) ' + legNo + ' ').test(f[0])), `mutant ${tag} (${why}): (tm) ${legNo} RED (${f.length})`, f);
+      const wantLegs = [...legNo];   /* r9776: a mutant may red more than one leg (the chat mode reds the press's ① and the pass's ③) */
+      ok(f.length === wantLegs.length && verdictOf(wantLegs.every((n) => f.some((x) => new RegExp('^B-ca30 unit 2 \\(page\\) ' + n + ' ').test(x)))), `mutant ${tag} (${why}): (tm) ${legNo} RED (${f.length})`, f);
     }
   }
   {
