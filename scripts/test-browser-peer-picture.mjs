@@ -144,12 +144,18 @@ console.log('⑨ r9750: frames of every kind by the browser\'s own word; the sec
   const doc = { nodeName: '#document', children: [
     { nodeName: 'DIV', children: [{ nodeName: 'IFRAME', frameId: 'C1' }] },
     { nodeName: 'OBJECT', contentDocument: { nodeName: '#document', children: [{ nodeName: 'X-IN', shadowRoots: [{ shadowRootType: 'closed', children: [] }] }] } },
-    { nodeName: 'EMBED' }, { nodeName: 'FENCEDFRAME' }, { nodeName: 'X-VIEWER', frameId: 'C2' },
+    { nodeName: 'EMBED' }, { nodeName: 'FENCEDFRAME' }, { nodeName: 'X-VIEWER', contentDocument: { nodeName: '#document', children: [] } },
     { nodeName: 'INPUT', shadowRoots: [{ shadowRootType: 'user-agent', children: [] }] },
   ] };
   const pf = P.pierceFacts(doc);
-  ok(pf.owners === 5 && pf.closed === 1 && JSON.stringify(P.pierceFacts(null)) === '{"closed":0,"owners":0}' && P.FRAME_OWNER_NAMES.includes('OBJECT') && P.FRAME_OWNER_NAMES.includes('EMBED') && P.FRAME_OWNER_NAMES.includes('FENCEDFRAME') && P.FRAME_OWNER_NAMES.includes('PORTAL'),
-    'the pierced document\'s FRAME OWNERS — an iframe the browser names, an object holding a document, an embed, a fenced frame, any node with a frame id — and a closed root inside the object\'s document', pf);
+  ok(pf.owners === 5 && pf.closed === 1 && [...pf.named].sort().join() === ['EMBED', 'FENCEDFRAME', 'IFRAME', 'OBJECT', 'X-VIEWER'].join() && JSON.stringify(P.pierceFacts(null)) === '{"closed":0,"owners":0,"named":[]}' && P.FRAME_OWNER_NAMES.includes('OBJECT') && P.FRAME_OWNER_NAMES.includes('EMBED') && P.FRAME_OWNER_NAMES.includes('FENCEDFRAME') && P.FRAME_OWNER_NAMES.includes('PORTAL'),
+    'the pierced document\'s FRAME OWNERS — an iframe, an object holding a document, an embed, a fenced frame, any element holding a document — and a closed root inside the object\'s document', pf);
+  // 主开发 r9834 — ITS OPPOSITE: A PAGE WITH NO FRAME IS NEVER REFUSED AS ONE. The real browser puts its frame's id on every document's own
+  // root (a real Chrome refused every page as a frame while a frame id alone counted)
+  const REAL = { nodeName: '#document', frameId: 'F1', children: [{ nodeName: 'HTML', frameId: 'F1', children: [{ nodeName: 'HEAD', children: [] }, { nodeName: 'BODY', children: [{ nodeName: 'INPUT', shadowRoots: [{ shadowRootType: 'user-agent', children: [] }] }] }] }] };
+  const RED_ID = MC.load('src/browser-peer-picture.js', anchored(PSRC, "    if (FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) {", "    if (x.frameId || FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) {", 'frame id counts'), 'frame-id-counts');
+  ok(P.pierceFacts(REAL).owners === 0 && P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], ...P.pierceFacts(REAL) }).ok === true && RED_ID.pierceFacts(REAL).owners > 0,
+    'r9834: a page whose document and root element carry its OWN frame\'s id (the real shape) holds NO frame owner — the picture is not refused; RED: a copy counting a frame id alone refuses every real page', { real: P.pierceFacts(REAL), red: RED_ID.pierceFacts(REAL) });
   const vp = { viewport: { w: 100, h: 60, scale: 1 }, dpr: 1, fields: [] };
   ok(P.readVerdict({ ...vp, childFrames: 1 }).why === 'frame' && P.readVerdict({ ...vp, owners: 1 }).why === 'frame' && P.readVerdict(vp).ok,
     'a child in the frame tree, or a frame owner in the pierced document: NOT TAKEN (frame) — whatever the read\'s elements named');

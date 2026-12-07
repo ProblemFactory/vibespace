@@ -152,22 +152,25 @@ function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
   return { ok: true };
 }
 
-/** 主开发 r9750: ONE WALK of a pierced document → { closed, owners }: its CLOSED shadow roots and its FRAME OWNERS (a node the browser
- *  names a frame for — frameId — or that holds a document, or of a frame element's name), counted through every shadow root and frame */
+/** 主开发 r9750 / r9834: ONE WALK of a pierced document → { closed, owners, named }: its CLOSED shadow roots and its FRAME OWNERS — an
+ *  element of a frame element's name, or one that holds a document — counted through every shadow root and frame. A frame id ALONE is
+ *  no owner: the real browser puts its frame's id on every document's own root element (r9834: on a real Chrome every page was refused
+ *  as a frame) — A PAGE WITH NO FRAME IS NEVER REFUSED AS ONE. `named`: the owners' names (≤ 8), said on the owning side only */
 const FRAME_OWNER_NAMES = Object.freeze(['IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'FENCEDFRAME', 'PORTAL']);
 function pierceFacts(root) {
-  let closed = 0, owners = 0;
+  let closed = 0, owners = 0; const named = [];
   const st = root && typeof root === 'object' ? [root] : [];
   while (st.length) {
     const x = st.pop();
     if (!x || typeof x !== 'object') continue;
-    if (x.frameId || x.contentDocument || FRAME_OWNER_NAMES.includes(String(x.nodeName || '').toUpperCase())) owners++;
+    const nm = String(x.nodeName || '').toUpperCase();
+    if (FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) { owners++; if (named.length < 8) named.push(nm); }
     for (const c of (Array.isArray(x.children) ? x.children : [])) st.push(c);
     for (const sr of (Array.isArray(x.shadowRoots) ? x.shadowRoots : [])) { if (sr && sr.shadowRootType === 'closed') closed++; st.push(sr); }
     if (x.contentDocument) st.push(x.contentDocument);
     if (x.templateContent) st.push(x.templateContent);
   }
-  return { closed, owners };
+  return { closed, owners, named };
 }
 /** C3: the CLOSED shadow roots of a document read with pierce (CDP DOM.getDocument depth -1) — the page world cannot see one; the
  *  user agent's own (a field's insides) are not counted. Walked with a stack (no depth limit of the call's own) */
