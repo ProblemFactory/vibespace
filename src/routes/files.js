@@ -1796,12 +1796,12 @@ const tailOf = (t) => { const w = String(t || '').split('\n').map((l) => l.trim(
  *  ON ONE DISK one rename, as the release's move (nothing to stop); ACROSS DISKS the staged copy (the source's times kept), the name taken at
  *  its end, and THE SOURCE REMOVED ONLY AFTER THE NAME STANDS — a removal that fails leaves both standing, said (exit 6, «VS-MOVE-SOURCE-LEFT»),
  *  never «moved»; at a Cancel the source is untouched. `xdev` is a suite's seam for «across disks» (the routes never hand it). */
-function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 1024 * 1024, holdS = 0, shqp = sqpm, replace = '', move = false, xdev = false }) {
+function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 1024 * 1024, holdS = 0, shqp = sqpm, replace = '', move = false, xdev = false, stall = null }) {
   const F = shqp(from), T = shqp(to), P = shqp(path.posix.dirname(to)), R = String(rnd || '').replace(/[^0-9a-f]/g, '').slice(0, 24) || '0';
   const AT = Math.max(1, Math.floor(Number(at) || 0)), PC = Math.max(1, Math.floor(Number(size) || 0)), H = Math.max(0, Math.min(5, Number(holdS) || 0));
   const RW = replace ? `'${String(replace).replace(/'/g, `'\\''`)}'` : '';   // a Replace's words for a folder at the name, one sh word
   // the folder's file pass (find -exec … {} +, any name): the mark read before each file, every later batch ended by it; a landed file a dot
-  const FILES = `S=$1; M=$2; H=$3; shift 3; [ ! -e "$M" ] || exit 1; for p; do [ ! -e "$M" ] || exit 1; cp -RP${move ? 'p' : ''} -- "$p" "$S/\${p#./}" || exit 1; printf . >> "$S.n"; printf . || exit 1; [ "$H" = 0 ] || sleep "$H"; done`;   // -R: a pipe, a socket, a device made again as what it is, never opened
+  const FILES = `S=$1; M=$2; H=$3; shift 3; [ ! -e "$M" ] || exit 1; for p; do [ ! -e "$M" ] || exit 1; cp -RP${move ? 'p' : ''} -- "$p" "$S/\${p#./}" || exit 1; printf . >> "$S.n"; printf . || exit 1; if [ -n "$VS_STD" ] && [ "$VS_ST" = bytes ] && [ ! -e "$VS_STD/at" ]; then : > "$VS_STD/at"; while [ ! -e "$VS_STD/go" ]; do sleep 0.02; done; fi; [ "$H" = 0 ] || sleep "$H"; done`;   // -R: a pipe, a socket, a device made again as what it is, never opened
   const DIRS = `S=$1; shift; for p; do [ "$p" = . ] || mkdir -m 700 -- "$S/\${p#./}" || exit 1; done`;   // 主开发 r9453 MUST 2: every folder made PRIVATE first
   // MUST 2 + (a): A COPY NEVER WIDENS WHAT IT COPIES — every folder and file of the stage given its source's EXACT mode, deepest first, before the name
   const MODES = `S=$1; shift; for p; do chmod "$(stat -c %a -- "$p" 2>/dev/null || stat -f %Lp -- "$p")" -- "$S/\${p#./}" || exit 1; done`;
@@ -1811,11 +1811,15 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     // any cd — the folder's copy runs from inside its source and then from /, where a relative stage, mark or source names another place
     'case "$F" in /*) ;; *) F="$PWD/$F" ;; esac; case "$T" in /*) ;; *) T="$PWD/$T"; S="$PWD/$S" ;; esac; case "$P" in /*) ;; *) P="$PWD/$P"; M="$PWD/$M" ;; esac',   // rooted before any cd
     `MV=${move ? 1 : ''}; XD=${xdev ? 1 : ''}`,
+    // 主开发 r9578: a suite's STALL at one step's edge (the routes never hand it): the script marks it and waits, so the walk of cut points can read
+    // the far disk there, press Cancel or lose the link; with none it is one empty test
+    `VS_ST=${stall ? shqp(String(stall.label || '')) : "''"}; VS_STD=${stall ? shqp(String(stall.dir || '')) : "''"}; export VS_ST VS_STD`,
+    'stall() { [ -n "$VS_STD" ] && [ "$VS_ST" = "$1" ] || return 0; : > "$VS_STD/at"; while [ ! -e "$VS_STD/go" ]; do sleep 0.02; done; }',
     'said() { printf "%s\\n" "$*" >&2; }; say() { printf "%s\\n" "$*"; }',
     'gone() { [ -z "$own" ] || { chmod -R u+rwx -- "$S" 2>/dev/null || :; rm -rf -- "$S" "$S.n" 2>/dev/null; }; rm -f -- "$M" 2>/dev/null; }',
     `trap 'gone' EXIT; trap 'gone; exit 7' HUP INT TERM; trap 'gone; exit 1' PIPE`,
     // the END once the name stands: a move removes its source only now; a removal that fails leaves both standing, said by name (never «moved»)
-    'fin() { say VS-COPY-DONE; [ -n "$MV" ] || exit 0; rm -rf -- "$F" 2>/dev/null; if [ -e "$F" ] || [ -L "$F" ]; then say VS-MOVE-SOURCE-LEFT; exit 6; fi; say VS-MOVE-SOURCE-GONE; exit 0; }',
+    'fin() { say VS-COPY-DONE; [ -n "$MV" ] || exit 0; stall removing; rm -rf -- "$F" 2>/dev/null; if [ -e "$F" ] || [ -L "$F" ]; then say VS-MOVE-SOURCE-LEFT; exit 6; fi; say VS-MOVE-SOURCE-GONE; exit 0; }',
     'for x in "$T".vs-partial-*; do { [ -e "$x" ] || [ -L "$x" ]; } || continue; say "VS-COPY-LEFT ${x##*/}"; done',
     replace ? `if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi` : 'if [ -e "$T" ] || [ -L "$T" ]; then said "exists"; exit 3; fi',
     ...(move ? [   // a move ON ONE DISK: one rename, as the release's (nothing to stop)
@@ -1838,6 +1842,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     ]),
     'if [ -d "$F" ] && [ ! -L "$F" ]; then',
     '  mkdir -m 700 -- "$S" || exit 1; own=1; : > "$S.n"',
+    '  stall staged',
     '  cd -- "$F" || exit 1',
     `  t=$(find . ! -type d -exec sh -c 'for p; do printf .; done' sh {} + | wc -c | tr -d ' ')`,
     `  find . -type d -exec sh -c '${DIRS}' sh "$S" {} + || exit 1`,
@@ -1845,30 +1850,32 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     '  n=$(wc -c < "$S.n" | tr -d \' \')',
     '  if [ -e "$M" ]; then say "VS-COPY-STOP ${n:-0} ${t:-0} 0 0"; exit 4; fi',
     '  [ "${n:-0}" = "${t:-0}" ] || { said "the copy of $F stopped after ${n:-0} of ${t:-0} files"; exit 1; }',
-    `  find . -depth ! -type l -exec sh -c '${MODES}' sh "$S" {} + || exit 1`,   // the modes, deepest first (a read-only folder still holds its files)
+    `  find . -depth ! -type l -exec sh -c '${MODES}' sh "$S" {} + || exit 1; stall modes`,   // the modes, deepest first (a read-only folder still holds its files)
     '  cd / || exit 1; sync_tree "$S" || exit 1; printf . || exit 1',
     '  if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
     '  mv -- "$S" "$T" || exit 1; b=${S##*/}',
     '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -rf -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // a folder made there in the last instant took the stage INSIDE it: taken back out
-    '  rm -f -- "$S.n"; own=; sync_tree "$P" || :; fin',
+    '  stall named; rm -f -- "$S.n"; own=; stall syncing; sync_tree "$P" || :; fin',
     'fi',
     '[ -f "$F" ] || { said "$F is not a regular file (a pipe, a socket or a device): it was not copied"; exit 1; }',   // (d): never opened, never a hang
     '( set -C; : > "$S" ) || exit 1; own=1',
+    'stall staged',
     `z=$(wc -c < "$F" | tr -d ' ') || exit 1`,
-    `if [ "$z" -le ${AT} ]; then ${replace || move ? 'cp -p' : 'cp'} -- "$F" "$S" || exit 1; else`,
+    `if [ "$z" -le ${AT} ]; then ${replace || move ? 'cp -p' : 'cp'} -- "$F" "$S" || exit 1; stall bytes; else`,
     `  say VS-COPY-PIECES; i=0; n=$(( (z + ${PC} - 1) / ${PC} ))`,
-    `  while [ "$i" -lt "$n" ]; do [ ! -e "$M" ] || { say "VS-COPY-STOP 0 1 $((i * ${PC})) $z"; exit 4; }; dd if="$F" of="$S" bs=${PC} skip=$i seek=$i count=1 conv=notrunc 2>/dev/null || exit 1; i=$((i + 1)); printf . || exit 1; [ ${H} = 0 ] || sleep ${H}; done`,
+    `  while [ "$i" -lt "$n" ]; do [ "$i" != 1 ] || stall bytes; [ ! -e "$M" ] || { say "VS-COPY-STOP 0 1 $((i * ${PC})) $z"; exit 4; }; dd if="$F" of="$S" bs=${PC} skip=$i seek=$i count=1 conv=notrunc 2>/dev/null || exit 1; i=$((i + 1)); printf . || exit 1; [ ${H} = 0 ] || sleep ${H}; done`,
     `  [ "$(wc -c < "$S" | tr -d ' ')" = "$z" ] || { said "the copy of $F was not whole"; exit 1; }`,
     'fi',
     `chmod "$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp -- "$F")" -- "$S" 2>/dev/null || :`,
     ...(replace || move ? ['touch -r "$F" -- "$S" 2>/dev/null || :'] : []),   // a Replace keeps the source's times, as its cp -p did (a move too)
+    'stall modes',
     'sync_file "$S" || exit 1',
     'printf . || exit 1',   // the hub's link asked once more before the name is taken: a link gone raises PIPE here (or fails the write), the trap removes the stage
     ...(replace ? [
     `if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi`,   // a Replace's LAST look: a folder at the name is never replaced
     '{ [ ! -L "$T" ] || [ ! -d "$T" ] || rm -f -- "$T"; }; b=${S##*/}; mv -f -- "$S" "$T" || exit 1',
     'if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // a folder made there in the last instant: taken back out
-    'own=; fin',
+    'stall named; own=; fin',
     ] : []),
     'if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // the LAST look before the name: a folder made at it meanwhile would take the stage INSIDE it (ln and mv put a file into a folder)
     'b=${S##*/}; if ln -- "$S" "$T" 2>/dev/null; then',
@@ -1878,13 +1885,15 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     '  mv -- "$S" "$T" || exit 1',
     '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi; own=',
     'fi',
+    'stall named',
     'fin',
   ].join('\n');
 }
 /** the hub's side of stagedCopyScript: its child (no bound: the held Cancel is the stop), the Cancel written as the stop mark over the
  *  link and the child ended by its handle CANCEL_END_MS later (its trap removes the stage at the hang-up), the answer from its lines */
 async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = false }) {
-  const script = `${SYNC_FILE}\n${SYNC_TREE}\n${stagedCopyScript({ from, to, rnd, replace, move })}`;
+  const seam = (op && op.farSeam) || null;   // 主开发 r9578: the walk of cut points' seam (a stall, across disks, small pieces, a short end) — a suite's only
+  const script = `${SYNC_FILE}\n${SYNC_TREE}\n${stagedCopyScript({ from, to, rnd, replace, move, ...(seam ? { stall: seam.stall ? { label: seam.stall, dir: seam.dir } : null, xdev: !!seam.xdev, ...(seam.at ? { at: seam.at, size: seam.size } : {}) } : {}) })}`;
   const kept = (replace ? 'the file standing at its name stays as it was' : 'nothing stands at its name') + (move ? ' — the source stands as it was' : ''), rp = { ...(replace ? { replace: true } : {}), ...(move ? { move: true } : {}) };
   { const p = pressedBefore(op, move ? 'moved' : 'copied'); if (p) return p; }
   const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`);
@@ -1899,7 +1908,7 @@ async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = f
   child.once('close', () => { closed = true; if (markSent) markSent.finally(() => R.fs._run(R.host, `rm -f -- ${sqpm(mark)}`).catch(() => { })); });
   let ended = false;
   const endChild = () => { if (child.pid > 0 && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) { ended = true; try { child.kill('SIGTERM'); } catch { } } };
-  if (op) { op.holdsCancel = true; op.cancel = () => { if (closed) return; markSent = R.fs._run(R.host, `: > ${sqpm(mark)}`).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; if (op.cancelAsked) op.cancel(); }
+  if (op) { op.holdsCancel = true; op.cancel = () => { if (closed) return; markSent = R.fs._run(R.host, `: > ${sqpm(mark)}`).catch(endChild); const t = setTimeout(endChild, (seam && seam.endMs) || CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; if (op.cancelAsked) op.cancel(); }
   const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
   const left = [...head.matchAll(/^VS-COPY-LEFT (.+)$/gm)].map((m) => ({ code: 'stage_left', name: m[1], dest: path.posix.dirname(to) }));   // the folder it stands in
   if (op && /^VS-COPY-PIECES$/m.test(head)) op.cancelRoad = 'pieces';   // (b): a Cancel that still lands came after its last look, never «in one piece»
