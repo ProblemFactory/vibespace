@@ -47,7 +47,7 @@ export function archiveNoteState(l, acct = null) {
 }
 
 export function createRowStore() {
-  return { byKey: new Map(), lists: new Map(), focus: new Set(), meta: null, cut: 0, gen: 0, rowGen: new Map() };
+  return { byKey: new Map(), lists: new Map(), focus: new Set(), meta: null, cut: 0, gen: 0, wholeGen: 0, rowGen: new Map() };
 }
 
 const listSpec = (name) => (name.startsWith('account:') ? { view: 'all', adapter: name.slice(8) } : { view: 'all', adapter: null });
@@ -92,6 +92,7 @@ function prune(store, now) {
 export function applyFirst(store, d, now = Date.now()) {
   if (!d) return [];
   store.gen++;
+  store.wholeGen = store.gen;   // r10017 (R1): the generation of the last WHOLE digest — a page asked before it never writes over it
   store.meta = metaOf(d);
   store.cut = (d.attention && Number(d.attention.cut)) || 0;
   const adapters = adaptersOf(store.meta);
@@ -125,8 +126,9 @@ export function applyFirst(store, d, now = Date.now()) {
       l.next = last && head.length < (Number(l.total) || 0) ? pageCursor(last) : null;
       // B-f37d C5 unit C's follow (主开发 r9765 (1)(2)): AN UNREAD ARCHIVE IS NEVER A WHOLE CARD — its end asks the next page (after the
       // last head row, or from the top when the card holds none), and that ask reads THAT one account's older mail (its note stands).
-      // r9879 (2): a FAILED archive the same — its end asks again; the doors read it again no sooner than their retry time
-      if (!l.next && ad && ad.archive && (ad.archive.state === 'unread' || ad.archive.state === 'failed')) l.next = last ? pageCursor(last) : { lastAt: Number.MAX_SAFE_INTEGER, key: '' };
+      // r9879 (2): a FAILED archive the same — its end asks again; the doors read it again no sooner than their retry time. r10017: a
+      // card told PENDING keeps its end too (a read that fails again is pushed; a held one is drawn whole — no new read helps)
+      if (!l.next && ad && ad.archive && (ad.archive.state === 'unread' || ad.archive.state === 'failed' || ad.archive.state === 'pending')) l.next = last ? pageCursor(last) : { lastAt: Number.MAX_SAFE_INTEGER, key: '' };
     }
     l.loaded = true;
     l.stale = paged;
@@ -149,12 +151,17 @@ export function applyPage(store, name, page, { replace = false, gen = Infinity, 
     l.keys.add(r.key);
   }
   // B-f37d C5 unit C's second follow (r9879 (2)): an account's page that says its archive FAILED keeps the cursor it asked with — the card
-  // stays not whole and its end asks again (the doors read again no sooner than their retry time); any other page ends where it says
-  const failedHere = !page.next && !!l.adapter && !!page.archive && Array.isArray(page.archive.accounts) && page.archive.accounts.some((x) => x && x.id === l.adapter && x.state === 'failed');
-  l.next = page.next || (failedHere ? l.next : null);
-  l.total = page.total != null ? Number(page.total) : l.total;
+  // stays not whole and its end asks again (the doors read again no sooner than their retry time); any other page ends where it says.
+  // r10017: a page that says PENDING keeps it as well (a card told pending keeps its end)
+  const keepHere = !page.next && !!l.adapter && !!page.archive && Array.isArray(page.archive.accounts) && page.archive.accounts.some((x) => x && x.id === l.adapter && (x.state === 'failed' || x.state === 'pending'));
+  // r10017 (R1): a page asked BEFORE the last whole digest (its generation older) never writes over that digest's state of the list — its
+  // cursor, its total, its archive words; its rows still join, each by its own generation (as the first-apply's rows are)
+  if (!(Number.isFinite(gen) && gen < (store.wholeGen || 0))) {
+    l.next = page.next || (keepHere ? l.next : null);
+    l.total = page.total != null ? Number(page.total) : l.total;
+    l.archive = page.archive && typeof page.archive === 'object' ? page.archive : null; l.coldCode = null;   // B-f37d C4a: what the older mail behind this page is doing
+  }
   l.loaded = true; l.stale = false; l.had = 0;
-  l.archive = page.archive && typeof page.archive === 'object' ? page.archive : null; l.coldCode = null;   // B-f37d C4a: what the older mail behind this page is doing
   return l;
 }
 

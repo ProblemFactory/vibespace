@@ -4480,7 +4480,7 @@ function create(deps = {}) {
     const hotKeys = new Set(hot.rows.map((r) => r.key)), olderKeys = {}, states = new Map();
     for (const k of new Set(args.keys)) {
       if (typeof k !== 'string' || hotKeys.has(k) || store.index.has(k)) continue;
-      const i = k.indexOf('/'), rec = i > 0 ? byId.get(k.slice(0, i)) : null;
+      const acct = ChannelsAccess.accountOfKey(k, byId), rec = acct ? byId.get(acct) : null;   // r10017 (R4): the one split (the longest known id)
       if (!rec || !cd.has(rec)) continue;
       if (!states.has(rec.id)) states.set(rec.id, coldListState(cd, rec));
       const st = states.get(rec.id);

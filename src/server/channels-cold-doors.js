@@ -126,7 +126,7 @@ function create(ctx) {
       } catch (e) {
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
         mine.state = 'failed'; mine.code = (e && e.code) || 'archive-unreadable'; mine.at = clock();
-        if (!prev || prev.state !== 'failed') pushWhole();   // C4a: a change of state (failed again is none)
+        if (!prev || prev.state !== 'failed' || mine.told) pushWhole();   // C4a: a change of state; r10017: or a read some client was told is pending
         sayOnce(`failed:${rec.id}:${mine.code}`, `[channels] ${rec.id}: its older mail could not be read (${mine.code}) — the account runs as before it had an archive until it can (C3)`);
         return { state: 'failed', code: mine.code };
       }
@@ -141,6 +141,10 @@ function create(ctx) {
     if (!has(rec)) return { state: 'none' };
     const st = stateOf(rec), a = acc.get(rec.id);
     if (!st) return { state: 'unread' };
+    // B-f37d C5 unit C's third follow (主开发 r10017): this read was SAID to be pending (a list, a door or a digest read it so) — its
+    // failure is pushed even when the record before it had failed already (one push a read at most; the list doors start a read no
+    // sooner than RETRY_MS, so no storm)
+    if (st === 'pending' && a) a.told = true;
     return st === 'failed' ? { state: 'failed', code: a.code } : st === 'ready' ? { state: 'ready', verdict: a.verdict ? { ...a.verdict } : null } : { state: st };
   }
 
