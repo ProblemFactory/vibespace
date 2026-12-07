@@ -231,9 +231,11 @@ function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plu
   for (const s of sealed) if (typeof s.forget === 'function') vault.onLock(() => s.forget());   // verify r2 low: no decrypted copy outlives a lock
   vault.onLock((why) => {
     if (auth && auth.enabled) {
+      // B-2c22 U1 (主开发 r9862 L2): the lock's own /ws release FIRST, as the release has it (every page socket closed with its code),
+      // then every login revoked — which ends every live socket the logins held, on every road (src/login-sockets.js)
+      if (wss) for (const c of wss.clients) { try { c.close(SIGNED_OUT_CODE, 'signed out: the vault was locked'); } catch { } }
       const n = auth.revokeAllTokens();
       log.log?.(`[vault] locked (${why}) — ${n} login(s) signed out`);
-      if (wss) for (const c of wss.clients) { try { c.close(SIGNED_OUT_CODE, 'signed out: the vault was locked'); } catch { } }
     }
     rederive();
     if (plugins && typeof plugins.vaultChanged === 'function') plugins.vaultChanged();

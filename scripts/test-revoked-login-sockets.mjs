@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // test-revoked-login-sockets — B-2c22 U1's FIRST COMMIT, THE HARM MEASURED (主开发 r9862 PART FOUR; the design read wf_ad24ca5f-265):
 // on today's tree A REVOKED LOGIN STILL HOLDS LIVE CONNECTIONS. Every leg states the LAW (U1: «a revoked login holds no live
-// connection») and is RED TODAY by a PLACED order, never by load; U1's cure turns each green. This commit changes nothing of the product.
+// connection») by a PLACED order, never by load. It was RED on the tree before U1's cure (the kit's read r9905 at 047735a36: all four
+// harms, both tries); the cure (src/login-sockets.js, kept by the dispatcher and ended by every revoke, test-login-sockets) turns each green.
 //   ① A SIGN-OUT WITH A SECOND TAB (a real hub with a sign-in): one login, two page sockets; the first tab signs out (POST /api/logout:
 //      src/auth.js revokeToken, no socket closed). LAW: the second tab's main /ws ends with the login. TODAY: it stays open, and an act
 //      sent on it (a draft written: state-set) is still TAKEN — a second, valid login's own socket hears it as a state-sync.
@@ -13,7 +14,9 @@
 //   ④ THE FORWARDED DESKTOP TARGET (the real src/server/desktop-stream.js over the real src/auth.js, in this process): a viewer of a
 //      target on another machine, judged at its upgrade, then parked on the forward a stand-in HOLDS; the login signs out while the
 //      forward is held, then the forward answers. LAW: a viewer whose login was revoked before its join never joins. TODAY: it JOINS.
-// The suite therefore FAILS on today's tree, by design, each ✗ naming its harm in plain words.
+//   ② also reads L3 on the real hub: THE CHANGER's OWN PAGE STAYS (its socket still acts after the change, heard on its fresh login).
+// A red leg names its harm in plain words. ③ and ④ keep their sockets as the hub's dispatcher does (path-mounts' own callback; the
+// dispatcher's line before the desktop bridge — test-login-sockets' census pins the hub's own lines).
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -56,7 +59,7 @@ const alive = (s) => s.opened && !s.ended && s.ws.readyState === WebSocket.OPEN;
   const echo = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   echo.on('connection', (c) => c.on('message', (d) => { try { c.send('echo:' + String(d)); } catch { } }));
   await new Promise((r) => echo.once('listening', r));
-  const PM = require(path.join(repo, 'src/server/path-mounts.js')).create({ getPortForwards: () => ({ pathMountTarget: (n) => (n === 'priv' ? { rec: { pathPublic: false }, localPort: echo.address().port } : null) }), requestAuthed: (req) => auth.requestAuthed(req) });
+  const PM = require(path.join(repo, 'src/server/path-mounts.js')).create({ getPortForwards: () => ({ pathMountTarget: (n) => (n === 'priv' ? { rec: { pathPublic: false }, localPort: echo.address().port } : null) }), holdSocket: (req, socket) => auth.holdSocket(req, socket), requestAuthed: (req) => auth.requestAuthed(req) });
   const srvM = http.createServer((q, r) => { r.statusCode = 404; r.end(); });
   srvM.on('upgrade', (req, socket, head) => { if ((req.url || '').startsWith('/svc/')) PM.handleUpgrade(req, socket, head); else socket.destroy(); });
   await new Promise((r) => srvM.listen(0, '127.0.0.1', r));
@@ -70,7 +73,7 @@ const alive = (s) => s.opened && !s.ended && s.ws.readyState === WebSocket.OPEN;
   await sleep(200);   // a placed settle: the revoke has ended whatever it ends by now (it runs in the same turn as the sign-out today)
   const n1 = m.heard.length; if (alive(m)) m.ws.send('after'); await until(() => m.heard.length > n1, 3000);
   const afterEcho = m.heard.includes('echo:after');
-  check(`③ A PRIVATE MOUNT's TAB (LAW: its socket ends with its login) — before the sign-out the socket carried bytes (${beforeOk}); the login is then signed out (the table now says ${judgedAfter}); after it the socket is ${alive(m) ? 'STILL OPEN' : 'ended'} and ${afterEcho ? 'STILL CARRIES bytes both ways' : 'carries nothing'} — RED TODAY: a page open on a private service keeps using it after its sign-out`,
+  check(`③ A PRIVATE MOUNT's TAB (LAW: its socket ends with its login) — before the sign-out the socket carried bytes (${beforeOk}); the login is then signed out (the table now says ${judgedAfter}); after it the socket is ${alive(m) ? 'STILL OPEN' : 'ended'} and ${afterEcho ? 'STILL CARRIES bytes both ways' : 'carries nothing'} — THE HARM WHEN RED: a page open on a private service keeps using it after its sign-out`,
     beforeOk === true && judgedAfter === false && !alive(m) && !afterEcho, { opened: m.opened, refused: m.refused, ended: m.ended, endCode: m.endCode, heard: m.heard.slice(0, 6) });
   try { m.ws.terminate(); } catch { }
   // ④ THE FORWARDED DESKTOP TARGET: the forward is a stand-in that HOLDS until the leg lets it go; the upstream speaks the RFB banner
@@ -80,7 +83,7 @@ const alive = (s) => s.opened && !s.ended && s.ws.readyState === WebSocket.OPEN;
   const forwardPort = () => { asked++; return new Promise((r) => { letGo = () => r({ localPort: rfb.address().port, close() { } }); }); };
   const DS = require(path.join(repo, 'src/server/desktop-stream.js')).create({ auth, resolveTarget: (id) => (id === 'da-fwd' ? { kind: 'rfb', port: 5999, hostId: 'm-stand-in' } : null), forwardPort, log: { log() { }, warn() { }, error() { } } });
   const srvD = http.createServer((q, r) => { r.statusCode = 404; r.end(); });
-  srvD.on('upgrade', (req, socket, head) => { const p = (req.url || '').split('?')[0]; const id = DS.upgradeId(p); if (id) DS.handleUpgrade(req, socket, head, id); else socket.destroy(); });
+  srvD.on('upgrade', (req, socket, head) => { const p = (req.url || '').split('?')[0]; const id = DS.upgradeId(p); if (id) { auth.holdSocket(req, socket); DS.handleUpgrade(req, socket, head, id); } else socket.destroy(); });
   await new Promise((r) => srvD.listen(0, '127.0.0.1', r));
   const tokD = auth.issueToken('the desktop viewer');
   const d = pageSocket(`ws://127.0.0.1:${srvD.address().port}${DS.streamPath ? DS.streamPath('da-fwd') : '/api/desktop/da-fwd/stream'}`, `vs_token=${tokD}`);
@@ -89,7 +92,7 @@ const alive = (s) => s.opened && !s.ended && s.ws.readyState === WebSocket.OPEN;
   const judgedD = auth.checkToken(tokD);
   if (letGo) letGo();       // the forward answers after the revoke
   await settled(d, 5000); await sleep(200);
-  check(`④ THE FORWARDED DESKTOP TARGET (LAW: a viewer whose login was revoked before its join never joins) — the viewer was judged and parked on the held forward (${!!parked}); the login was signed out meanwhile (the table now says ${judgedD}); when the forward answered the viewer ${d.opened ? 'JOINED (101, a live desktop socket)' : d.refused != null ? `was refused ${d.refused}` : 'did not join'} — RED TODAY: keyboard and mouse on a whole desktop for a login already signed out`,
+  check(`④ THE FORWARDED DESKTOP TARGET (LAW: a viewer whose login was revoked before its join never joins) — the viewer was judged and parked on the held forward (${!!parked}); the login was signed out meanwhile (the table now says ${judgedD}); when the forward answered the viewer ${d.opened ? 'JOINED (101, a live desktop socket)' : d.refused != null ? `was refused ${d.refused}` : 'did not join'} — THE HARM WHEN RED: keyboard and mouse on a whole desktop for a login already signed out`,
     parked === true && judgedD === false && d.opened === false, { opened: d.opened, refused: d.refused, ended: d.ended, endCode: d.endCode });
   try { d.ws.terminate(); } catch { }
   for (const s of [srvM, srvD, rfb]) { try { s.close(); } catch { } }
@@ -131,7 +134,7 @@ const draftAct = async (from, witness, key) => { if (!alive(from)) return false;
   const homeAfter = (await req('GET', '/api/home', { cookie: c })).status;   // the table's word on that login now
   await sleep(200);   // a placed settle after the sign-out's own answer
   const tab2Open = alive(tab2), taken = await draftAct(tab2, wit, 'u1-harm-signout-' + PORT);
-  check(`① A SIGN-OUT WITH A SECOND TAB (LAW: the second tab's connection ends with the login) — two tabs of one login and a second, valid login, all open (${opened}); the first tab signed out (${out.status}; the home route now answers that login ${homeAfter}); the second tab's connection is ${tab2Open ? 'STILL OPEN' : 'ended'} and a draft it wrote was ${taken ? 'TAKEN (the valid login heard it)' : 'not taken'} — RED TODAY: after «Sign out» another tab of that sign-in keeps typing into terminals, feeding conversations and answering permission asks`,
+  check(`① A SIGN-OUT WITH A SECOND TAB (LAW: the second tab's connection ends with the login) — two tabs of one login and a second, valid login, all open (${opened}); the first tab signed out (${out.status}; the home route now answers that login ${homeAfter}); the second tab's connection is ${tab2Open ? 'STILL OPEN' : 'ended'} and a draft it wrote was ${taken ? 'TAKEN (the valid login heard it)' : 'not taken'} — THE HARM WHEN RED: after «Sign out» another tab of that sign-in keeps typing into terminals, feeding conversations and answering permission asks`,
     opened === true && out.status === 200 && homeAfter === 401 && !tab2Open && !taken, { tab2: { ended: tab2.ended, endCode: tab2.endCode }, out: out.status, homeAfter });
   for (const s of [tab1, tab2, wit]) { try { s.ws.terminate(); } catch { } }
 }
@@ -147,8 +150,12 @@ const draftAct = async (from, witness, key) => { if (!alive(from)) return false;
   const wit = fresh ? pageSocket(WSU, fresh) : null; if (wit) await settled(wit);
   await sleep(200);
   const soOpen = alive(so), taken = wit ? await draftAct(so, wit, 'u1-harm-word-' + PORT) : false;
-  check(`② A CHANGED SIGN-IN WORD WITH A SECOND LOGIN (LAW: the other login's connection ends) — two logins open (${opened}); the first changed the word (${ch.status}, a fresh login for it: ${!!fresh}); the home route now answers the other login ${otherHome}; the other login's connection is ${soOpen ? 'STILL OPEN' : 'ended'} and a draft it wrote was ${taken ? 'TAKEN (the changer heard it)' : 'not taken'} — RED TODAY: the device the change was meant to throw out keeps working`,
+  check(`② A CHANGED SIGN-IN WORD WITH A SECOND LOGIN (LAW: the other login's connection ends) — two logins open (${opened}); the first changed the word (${ch.status}, a fresh login for it: ${!!fresh}); the home route now answers the other login ${otherHome}; the other login's connection is ${soOpen ? 'STILL OPEN' : 'ended'} and a draft it wrote was ${taken ? 'TAKEN (the changer heard it)' : 'not taken'} — THE HARM WHEN RED: the device the change was meant to throw out keeps working`,
     opened === true && ch.status === 200 && !!fresh && otherHome === 401 && !soOpen && !taken, { so: { ended: so.ended, endCode: so.endCode }, ch: ch.status, otherHome, witOpen: wit ? alive(wit) : null });
+  // L3 on the real hub (主开发 r9862): THE CHANGER's OWN PAGE STAYS — its socket still acts after the change, heard on its fresh login
+  const scOpen = alive(sc), scActs = wit ? await draftAct(sc, wit, 'u1-changer-' + PORT) : false;
+  check(`② L3 THE CHANGER's OWN PAGE STAYS (LAW: the person who changed the word is not thrown out by it) — the changer's socket is ${scOpen ? 'still open' : 'ENDED'} and a draft it wrote after the change was ${scActs ? 'TAKEN (heard on its fresh login)' : 'not taken'} — THE HARM WHEN RED: the change signs out the person who made it`,
+    scOpen === true && scActs === true, { sc: { ended: sc.ended, endCode: sc.endCode }, witOpen: wit ? alive(wit) : null });
   for (const s of [sc, so, wit].filter(Boolean)) { try { s.ws.terminate(); } catch { } }
 }
 console.log(failed ? `\n${failed} FAILED (${passed} passed)` : `\nALL PASS (${passed})`);

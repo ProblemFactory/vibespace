@@ -21,7 +21,7 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 // (auth.js) so that per-mount `pathPublic` can work — which makes the checks
 // HERE the only gate for private mounts. requestAuthed is injected; both the
 // HTTP handler and the ws upgrade enforce it, pinned by test-path-mounts.
-function create({ getPortForwards, requestAuthed = () => true }) {
+function create({ getPortForwards, requestAuthed = () => true, holdSocket = () => false }) {   // holdSocket: B-2c22 U1 (L5) — a PRIVATE mount's socket only
   /** parse /svc/<name>[/rest] → {name, rest} or null */
   function parse(url) {
     const m = /^\/svc\/([^/?#]+)(\/[^?#]*)?([?#].*)?$/.exec(url || '');
@@ -73,6 +73,7 @@ function create({ getPortForwards, requestAuthed = () => true }) {
     const t = p && resolve(p.name);
     if (!t) { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); socket.destroy(); return; }
     if (!t.rec?.pathPublic && !requestAuthed(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+    if (!t.rec?.pathPublic) holdSocket(req, socket);   // B-2c22 U1 (L1 / L5): a PRIVATE mount's socket is kept under its login, in its judge's turn; a public one never
     if (!t.localPort) { socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n'); socket.destroy(); return; }
     const up = net.connect(t.localPort, '127.0.0.1', () => {
       const lines = [`GET ${p.rest} HTTP/1.1`];
