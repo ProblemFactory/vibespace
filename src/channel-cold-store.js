@@ -651,6 +651,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const o = g.T[p], t = g.table.find((x) => o >= x.first && o < x.first + x.rows);
     return t ? { seg: t.seg, line: o - t.first, lastAt: g.A[o] } : null;
   }
+  /** C5's second follow (r9640 (2)): no live place is left at a long run's time (every one dead or shadowed) — two climbs of the bitmap */
+  function runGone(acct, at) { const A = accts.get(acct), g = A && !A.gone ? A.gen : null; return !!g && X.nextLive(g, X.seek(g, Number(at))) >= X.seekBelow(g, Number(at)); }
   function runAt(acct, at) { const A = accts.get(acct), g = A && !A.gone ? A.gen : null; return !!g && X.seekBelow(g, Number(at)) - X.seek(g, Number(at)) > RUN_CAP; }
   async function newest(acct) { const A = await readyOf(acct); if (!A.gen) return null; const r = await call('newest', { dir: A.folder, acct, owner: A.manifest.owner, segs: listed(A) }); if (A.gone || r.forgotten) throw goneErr(); return r.at; }
   async function scan(acct, query) {
@@ -803,7 +805,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   /** the account's live generation, READ ONLY (its suite's look at the arrays: who writes them, their buffers) */
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
 
-  const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, tornSeg, runKeyOf, runAt, runTailPlace, forgetAccount, verdictOf, cacheCensus, stats, genOf,
+  const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, tornSeg, runKeyOf, runAt, runGone, runTailPlace, forgetAccount, verdictOf, cacheCensus, stats, genOf,
     holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
     candidates, linesAt, onChange, fillHeads, heads,   // + C4a's (the lists)
     runPage,   // + C5 unit B's (a long run's page, its order the reader's)
