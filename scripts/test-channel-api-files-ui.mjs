@@ -63,6 +63,7 @@ const fakeHome = path.join(root, 'home'); for (const d of ['.claude/projects', '
 const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });   // the suite's browser carries a HOME in the root
 const chromeDir = path.join(root, 'chrome');
 const STUB = path.join(root, 'stub'); fs.mkdirSync(STUB, { recursive: true });
+const hubTmp = path.join(root, 'tmp'); fs.mkdirSync(hubTmp, { recursive: true, mode: 0o700 });   // B-1279's temp folders (主开发 r9625 / r9628, lane bl-ci's census): the hub's OWN temp folder, in the run's root — private, removed with it
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin', 'scripts/fixtures']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
@@ -70,7 +71,7 @@ fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_
 const build = () => buildClientBundle({ repo, root: wt, outFile: path.join(wt, 'public/bundle.js') });   // the tree's src (or the control's patched copy of it)
 build();
 const PORT = await freePort(), CDP_PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
-const ENV = { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NODE_OPTIONS: `--require ${path.join(wt, 'scripts/fixtures/channels-vendor-stub.cjs')}`, VS_VENDOR_STUB_DIR: STUB };
+const ENV = { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, TMPDIR: hubTmp, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NODE_OPTIONS: `--require ${path.join(wt, 'scripts/fixtures/channels-vendor-stub.cjs')}`, VS_VENDOR_STUB_DIR: STUB };
 const post = async (p, b) => { const r = await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ownerPageHeaders(BASE) }, body: JSON.stringify(b) }); let json = null; try { json = await r.json(); } catch { /* no body */ } return { status: r.status, json }; };
 const getJson = async (p) => { try { const r = await fetch(BASE + p); return r.ok ? await r.json() : null; } catch { return null; } };
 const until = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true; } catch { /* not yet */ } await sleep(200); } return false; };
