@@ -481,8 +481,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // current `browser.cli` when they differ; a caller that names one (`o.cli`) keeps it
     // (`session info` never restarts a daemon of another version — measured — so a browser whose CLI is gone is still ASKED
     // with the current one: its liveness / adoption reads keep working; every other call is refused by name)
+    // 主开发 r9757 (2): A BROWSER KEEPS THE ROOT IT STARTED UNDER — a call of a browser whose start recorded its root (`socketRoot`: the
+    // short folder, or null for the release's root) carries THAT root, whatever a later look decided; its own pairs' root still wins, the
+    // attach road keeps its own, and a record from before (no field) keeps the keeper's live root
+    const ownRoot = (ns, opts) => {
+      if (!opts || opts.attach) return opts;
+      const ex = opts.extraEnv && typeof opts.extraEnv === 'object' ? opts.extraEnv : {};
+      if (Object.prototype.hasOwnProperty.call(ex, 'AGENT_BROWSER_SOCKET_DIR')) return opts;
+      const rr = browserRecordForCall(ns, ex);
+      if (!rr || rr.socketRoot === undefined) return opts;
+      return { ...opts, extraEnv: { ...ex, AGENT_BROWSER_SOCKET_DIR: typeof rr.socketRoot === 'string' && rr.socketRoot ? rr.socketRoot : null } };
+    };
     const add = async (ns, o, m) => {
-      const opts = attachOpts(ns, o) || withConfig(ns, o, m);
+      const opts = ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m));
       if (opts.cli) return opts;
       // verify r3 (Y1): a binary never asked its version is ASKED before the call is judged (cliOptReady) — a same-version
       // re-install at the same path used to be refused once, "no longer installed"
@@ -1132,9 +1143,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    * measured precedence: SOCKET_DIR > $XDG_RUNTIME_DIR/agent-browser > $HOME/.agent-browser).
    */
   function socketRootOf(pairs = null) {
-    const own = pairsEnv(pairs).AGENT_BROWSER_SOCKET_DIR;
+    const pe = pairsEnv(pairs), own = pe.AGENT_BROWSER_SOCKET_DIR;
+    const rr = !(typeof own === 'string' && own) && pe.AGENT_BROWSER_NAMESPACE ? browserRecordForCall(pe.AGENT_BROWSER_NAMESPACE, pe) : null;
+    const kept = rr && rr.socketRoot !== undefined ? (typeof rr.socketRoot === 'string' && rr.socketRoot ? rr.socketRoot : null) : undefined;   // 主开发 r9757 (2): that browser's own root
     const runtimeDir = typeof rtEnv.XDG_RUNTIME_DIR === 'string' && rtEnv.XDG_RUNTIME_DIR ? rtEnv.XDG_RUNTIME_DIR : null;
-    const r = B.socketRootFor({ home: rtEnv.HOME || homeDir, xdgRuntimeDir: runtimeDir, socketDir: typeof own === 'string' && own ? own : (keeperSocket.use || null) });   // B-ae3c: the keeper's own root, decided once (the CLI meets the daemon the keeper started)
+    const r = B.socketRootFor({ home: rtEnv.HOME || homeDir, xdgRuntimeDir: runtimeDir, socketDir: typeof own === 'string' && own ? own : (kept !== undefined ? kept : (keeperSocket.use || null)) });   // B-ae3c: the keeper's own root, decided once (the CLI meets the daemon the keeper started)
     return { socketDir: r.root, runtimeDir, via: r.via };
   }
   function browserView(rec) {
@@ -4313,6 +4326,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // 主开发 r9636 (3): the keeper's root — every call of this start falls back to it under the pairs — looked at again off the main
       // loop FIRST, before the start's first ask (a person may have put the folder right; the pairs' own root, when they name one, wins)
       if (keeperSocket.needed) keeperSocket = await lookKeeperSocket();
+      const startRootE = keeperSocket.needed ? (keeperSocket.use || null) : null;   // 主开发 r9757 (2): this start's own look's answer
       // lane engine-plugin: a conversation's browser whose record names an ENGINE (browser.defaultEngine, written at its first
       // start) — judged here, inside the in-flight start and before any record: refused by name (MARKED + ONE For-you item),
       // never Chrome in its place; its program + arguments ride the config every call of this browser names (rec.engineView)
@@ -4336,6 +4350,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       rec.egress = engineLaunch && engineLaunch.egress ? egressRecordOf(profileId) : null; // lane engine-spi-egress r2: the port the launch view names
       if (engineLaunch) { const ew = engineProgramOf(p, engineLaunch); rec.engineView = { executablePath: ew.program, args: ew.args, ...(engineLaunch.egress ? { wrapped: true } : {}) }; rec.browserChoice = recordedChoice(p, engineLaunch); if (engineLaunch.environment) rec.environment = engineLaunch.environment; } // B-9584 U2a: what this start says of the profile's environment · lane engine-args-string r2: the program = the keeper's wrapper (the engine's switches ride it whole); lane engine-spi-egress r2: a WRAPPED launch's proxy switches ride it too, last — `wrapped` = its config keeps no proxy switch of the base file
       reg.browsers[profileId] = rec;
+      rec.socketRoot = startRootE;   // r9757 (2): its calls carry the root this start's look decided (its pairs' own root still wins)
       commit();
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } } // r2 M1: a dead daemon's browser is ended first
       let info = null;
@@ -4396,7 +4411,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const r = await rt.launch(null, { idleMs: launchIdle, headed: null, extraEnv: { ...env0, ...rec.display.env } });
         if (!r.ok) {
           const text = (r.stderr || r.error || r.stdout || '').trim().slice(0, 300);
-          const said = B.driverFailText(r);   // 主开发 r9227: the OWNER's row reads the driver's own words first (its JSON reply on stdout); every reply keeps `text`
+          const said = B.driverFailText(r);   // 主开发 r9227 / r9767: the record's lastError reads the driver's own words first (its JSON reply on stdout; the owner's row AND an agent's status read that field, as in the release); the THROWN reply keeps `text`
           const lr = lockRefusalAfterLaunch(p, prev); // verify r2 (F1): its kept directory taken meanwhile ⇒ said by name
           const fatal = lr ? null : B.launchFatalOf(said.all, { lineOf: ownConfigLine });
           const told = lr ? lr.error : ((fatal || {}).error || `the browser did not start: ${text}`);
@@ -5820,6 +5835,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         keeperSocket = await lookKeeperSocket();
         if (keeperSocket.needed && !keeperSocket.use) throw namedError('socket_dir_unavailable', B.socketRootRefusal(keeperSocket, keeperSocket.refused));
       }
+      // 主开发 r9757 (2): THIS start's own look's answer — its record keeps it, and every call of this browser carries it, whatever a later look
+      const startRoot = !p.host && prow.starts ? (keeperSocket.needed ? (keeperSocket.use || null) : null) : undefined;
       // lane engine-plugin: an ENGINE choice is judged HERE — its probe + launch options are I/O, asked inside the in-flight
       // start (a second start of this profile waits on this one) and before any record exists (a refusal leaves none). Its
       // program — the keeper's wrapper over the kernel — rides the build pin's own road (AGENT_BROWSER_EXECUTABLE_PATH), the
@@ -5860,8 +5877,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       { const lh = launchHostsFor(prevRec, p.dir || null); if (lh.length) { rec.hosts = lh; rec.host = prevRec && prevRec.host ? prevRec.host : lh[lh.length - 1]; } }
       rec.egress = !p.host && (buildEnv.egress || rec.proxyRoad) ? egressRecordOf(profileId) : null;   // B-8b87: + a profile proxy's forwarder (the boot re-binds THAT port) // lane engine-spi-egress r2: the port this launch view names (a wrapped engine's)
       reg.browsers[profileId] = rec;
+      if (startRoot !== undefined) rec.socketRoot = startRoot;   // r9757 (2)
       commit();
-      const failed = (code, msg) => { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = msg; commit(); return namedError(code, msg); };
+      const failed = (code, msg, row = null) => { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = row || msg; commit(); return namedError(code, msg); };   // 主开发 r9767: `row` = the record's words when they differ from the thrown reply's (written ONCE)
       if (rec.external) {
         // `cdp` (§7.1): reached, never launched — the loopback port (on the
         // paired machine, tunnelled; else here) becomes a hub-side url, and
@@ -5893,7 +5911,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           const bl = await buildsFor(p.host);
           if (!bl || bl.ok === false) throw failed((bl && bl.code) || 'builds_unsupported', `${p.host}: ${(bl && bl.error) || 'its Chrome builds could not be listed'}`);
         }
-        try { r = await acc().call(p.host, 'start', { profileId, idleMs: 0, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}) }); } catch (e) { const fe = Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`), e && e.step ? { step: { ...e.step, machine: p.host } } : {}); if (e && typeof e.said === 'string' && e.said) { rec.lastError = `${p.host}: the browser did not start: ${e.said}`; commit(); } throw fe; }   /* 主开发 r9527 (WAY A): the machine's driver words on the OWNER's row only; the reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
+        try { r = await acc().call(p.host, 'start', { profileId, idleMs: 0, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}) }); } catch (e) { const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${e.said}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), e && e.step ? { step: { ...e.step, machine: p.host } } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
         if (!r.cdpPort) throw failed('launch_failed', `${p.host} started the browser but reported no CDP url — the hub cannot reach it`);
         let fwd;
         try { fwd = await acc().forwardCdp(p.host, r.cdpPort, { remoteUrl: r.cdpUrl }); } catch (e) { throw failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`); }
@@ -5960,7 +5978,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const r = await rt.launch(ns, { dir: p.dir, idleMs: 0, headed: headed0, extraEnv: { ...vendorEnv, ...providerEnv, ...(stockEnv ? stockEnv.env : {}), ...rec.display.env }, argvPrefix });   // the .197 integration: the provider pair + the display fact's env (last: DISPLAY / XAUTHORITY are the machine's)
       if (!r.ok) {
         const text = (r.stderr || r.error || r.stdout || '').trim().slice(0, 300);
-        const said = B.driverFailText(r);   // 主开发 r9227: the OWNER's row reads the driver's own words first (its JSON reply on stdout); every reply keeps `text`
+        const said = B.driverFailText(r);   // 主开发 r9227 / r9767: the record's lastError reads the driver's own words first (its JSON reply on stdout; the owner's row AND an agent's status read that field, as in the release); the THROWN reply keeps `text`
         // verify r2 (F1): the directory may have been taken between the verdict and this launch — the holder said by name
         const lr = lockRefusalAfterLaunch(p, prevRec);
         if (lr) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lr.error; commit(); log.warn?.(`[browser] ${profileId} "${p.label}": NOT started — ${lr.tookOver ? `a lock of this machine's previous name ${lr.tookOver} reached the launch (taken over now)` : 'the directory was taken while launching'}: ${lr.error}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }

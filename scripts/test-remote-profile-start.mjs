@@ -597,9 +597,15 @@ console.log('— ⑦ r9527: a paired machine\'s failed start — the driver\'s o
   ok(rowOk(H7), '⑦ r9527: on the HUB, the person\'s row says the machine\'s driver words (as a start on the hub says its own), while the reply an agent reads keeps today\'s words', H7);
   const AR7 = M7.load('src/server/browser-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), ", r && typeof r.said === 'string' && r.said ? { said: r.said.slice(0, 300) } : {});", ");   /* RED: the words dropped */", 'the access layer carries the words'), 'access');
   const HA7 = await hubStart(K, AR7, 'red-access');
-  const KR7 = M7.load('src/server/browser-keeper.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), " if (e && typeof e.said === 'string' && e.said) { rec.lastError = `${p.host}: the browser did not start: ${e.said}`; commit(); } throw fe; }", " throw fe; }   /* RED: today's words on the row */", 'the remote catch\'s row'), 'keeper');
+  const kSrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const KR7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${e.said}` : null;", "const row = null;   /* RED: today's words on the row */", 'the remote catch\'s row'), 'keeper');
   const HK7 = await hubStart(KR7, A, 'red-keeper');
-  ok(!rowOk(HA7) && !rowOk(HK7) && !!HA7.thrown && !!HK7.thrown, 'RED (an access layer that drops the words; a keeper whose remote catch writes today\'s words on the row) — the hub leg above is red on each', { access: HA7, keeper: HK7 });
+  ok(!rowOk(HA7) && !!HA7.thrown && HA7.lastError !== `dev-say: the browser did not start: ${WORDS}`, 'RED (an access layer that drops the words): the row says today\'s words — the hub leg above is red on it', HA7);
+  ok(!rowOk(HK7) && !!HK7.thrown && HK7.lastError !== `dev-say: the browser did not start: ${WORDS}`, 'RED (a keeper whose remote catch writes today\'s words on the row): the hub leg above is red on it', HK7);
+  // 主开发 r9767: a NAMED control for WAY B — a keeper that puts the driver's words into the THROWN reply (the reply must keep today's words)
+  const KB7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row)", "failed(e.code || 'launch_failed', row || `${p.host}: ${e.message}`, row)   /* RED: WAY B */", 'the thrown reply\'s words'), 'wayb');
+  const HB7 = await hubStart(KB7, A, 'red-wayb');
+  ok(!rowOk(HB7) && !!HB7.thrown && HB7.thrown.message.includes(WORDS), 'RED (WAY B: the driver\'s words in the thrown reply) — the reply an agent reads would carry them; the hub leg above is red on it', HB7);
 }
 
 console.log(`\ntest-remote-profile-start: ${pass} passed, ${fail} failed`);
