@@ -9,7 +9,9 @@ import { anchored, deadUrl } from './scratch.mjs';   // FIRST (§113): the scrat
 //   ② THE PINCH (F1): a visual viewport at scale 2, panned — a field's box lands where the picture shows it (the real cover, pixels read).
 //   ③ THE BRACKET: a page that moved between the reads is taken once more; moved twice ⇒ NOT TAKEN (moved), no picture covered.
 //   ④ NOT TAKEN BEFORE ANY CAPTURE: an open list, a focused field marked invalid, a frame (C6 reads them), a closed shadow root — no
-//      capture is made at all; a read past its bound (the suite's clock) ⇒ slow; a picture whose pixels miss the scale ⇒ ratio.
+//      capture is made at all; a read past its bound (the suite's clock) ⇒ slow; a picture whose pixels miss the scale ⇒ ratio;
+//      r9999: the layout metrics' scale against the READ's own (a pinch the two saw apart) ⇒ ratio, both scales said. RED: a taker
+//      handing the metrics' own scale as the read's.
 //   ⑤ A TAKEOVER INSIDE THE BRACKET (the input state read AFTER the capture) ⇒ browser_interrupted, nothing covered. RED: a copy
 //      without that read hands the picture over.
 //   ⑥ ONE AT A TIME HUB-WIDE: a second ask while one stands ⇒ picture_busy; the hold is let go after. RED: a copy without the hold.
@@ -165,6 +167,13 @@ console.log('④ NOT TAKEN before any capture; a read past its bound; a picture 
   ok(!rs.ok && rs.why === 'slow' && s.seen.covers.length === 0, 'a read that passed its bound on the bracket\'s clock: NOT TAKEN (slow)', rs);
   const cr = chrome({ png: picture(100, 90) }); const rr = await taker(cr).t.take({ road: road() });
   ok(!rr.ok && rr.why === 'ratio' && !!rr.detail && rr.detail.imageH === 90 && rr.detail.viewportH === 60 && rr.detail.dpr === 1 && rr.detail.scale === 1, 'a picture 90 px high of a viewport 60 CSS px at scale 1: NOT TAKEN (ratio) — its numbers said on the owning side (r9854)', rr);
+  // 主开发 r9999: THE SCALE THAT PLACES THE COVER — the window holds the picture (100 × 60 at ratio 1), the metrics say scale 2, the read 1
+  const apartRead = READ({ viewport: { w: 100, h: 60, scale: 1, x: 0, y: 0, iw: 100, ih: 60 } });
+  const ca = chrome({ reads: [apartRead], scale: 2 }); const sa = taker(ca); const ra = await sa.t.take({ road: road() });
+  ok(!ra.ok && ra.why === 'ratio' && !!ra.detail && ra.detail.scale === 2 && ra.detail.readScale === 1 && sa.seen.covers.length === 0, 'the layout metrics\' scale (2) is not the read\'s own (1): NOT TAKEN (ratio), both scales said on the owning side — never mapped', ra);
+  const SAMESCALE = MC.load('src/server/browser-picture-take.js', anchored(TSRC, 'readScale: av.scale, dpr: a.read.dpr', 'readScale: vv.scale, dpr: a.read.dpr', 'the metrics as the read'), 'metrics-as-read');
+  const ca2 = chrome({ reads: [apartRead], scale: 2 }); const ra2 = await taker(ca2, { Mod: SAMESCALE }).t.take({ road: road() });
+  ok(ra2.ok === true, 'RED (a taker handing the metrics\' own scale as the read\'s): the two scales never disagree and the boxes are mapped at scale 2 — ④ reads it', { ok: ra2.ok, why: ra2.why });
 }
 
 console.log('⑤ a takeover inside the bracket ⇒ browser_interrupted (the input state read AFTER the capture)');

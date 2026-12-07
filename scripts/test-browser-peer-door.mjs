@@ -14,7 +14,8 @@
 //     (not_owner ⇒ not_granted, browser_paused / browser_restarting by name).
 //   ⑰ (row B-98ea unit 2d C4a) THE PICTURE: the run's gates, then NO standing fact (a dialog, a blind watch, a loop, a busy page,
 //     Chrome's own window; a vault secret standing ⇒ picture_unreadable), the keeper's capture, its bytes; the lease read again; the
-//     closed codes; THE NOTE NEVER RIDES A PICTURE (r9077 (1)); the real route answers the bytes and ONE ASCII header. REDS: a picture
+//     closed codes (r9999: a ratio refusal's numbers on this side's own warn line, numbers only — never on the answer); THE NOTE NEVER
+//     RIDES A PICTURE (r9077 (1)); the real route answers the bytes and ONE ASCII header. REDS: a picture
 //     passing a loop; a door taking the note for a picture.
 // Run: node scripts/test-browser-peer-door.mjs
 import fs from 'node:fs';
@@ -605,6 +606,14 @@ await (async () => {
   for (const c of ['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'scope_unavailable', 'grant_ended', 'browser_no_cdp', 'not_attached']) { const wc = world({ picture: { ok: false, code: c, why: 'moved' } }); const rc = await shot(wc); codes.push([c, rc.code, rc.why || null]); }
   ok(codes.every(([c, got, why]) => got === (PD.PICTURE_ANSWERS.includes(c) ? c : 'picture_unreadable') && why === null) && PD.PICTURE_ANSWERS.length === 7,
     `the keeper's refusal crosses by its closed code (${PD.PICTURE_ANSWERS.join(', ')}); any other is picture_unreadable — the why never crosses`, codes);
+  // 主开发 r9999 (3): A RATIO REFUSAL's NUMBERS reach this side's own warn line — numbers only, each by its name; a word the detail
+  // carries (never numbers) is not said; the answer keeps only the code
+  const warns = [];
+  const wq = world({ picture: { ok: false, code: 'picture_unreadable', why: 'ratio', detail: { scale: 2, readScale: 1, dpr: 1.5, innerH: 900, imageH: 1350, page: 'typed words' } } });
+  const rq = await PD.create({ keeper: wq.keeper, dialogs: wq.dialogs, engine: wq.engine, bracket: wq.bracket || { dialogAnswerFor: 1 }, now, log: { log() { }, error() { }, warn: (l) => warns.push(String(l)) } }).run({ link: LINK, conversation: CONV, profile: PID, argv: SHOT });
+  const wl1 = warns.find((l) => l.includes('a picture NOT TAKEN')) || '';
+  ok(!rq.ok && rq.code === 'picture_unreadable' && !rq.why && !('detail' in rq) && wl1.includes('(ratio)') && wl1.includes('scale 2, readScale 1, dpr 1.5, innerH 900, imageH 1350') && !wl1.includes('typed words'),
+    'a ratio refusal\'s numbers (the two scales, the device ratio, the window, the image) are said on the owning side\'s own warn line, each by its name — never a word, never on the answer', { warn: wl1, rq });
   // r9077 (1): THE NOTE NEVER RIDES A PICTURE — a note waiting, a picture asked, the note still there, then told ONCE with the next answer with words
   const N = { at: clock - 60000, heldMs: 120000, text: 'the blue one, please' };
   const wn = world({ picture: TAKEN, note: { ...N } }); const dn = doorOf(wn);

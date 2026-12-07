@@ -13,7 +13,9 @@
  *     the focused field, an open list or picker (`:open`), a focused field the page marks invalid (its bubble paints inside the picture
  *     and no read sees it — measure F2/F2b), the frames of EVERY kind (iframe, frame, object, embed, fencedframe, portal).
  *   · ratioVerdict / bracketVerdict / sizeVerdict / readVerdict — the numbers a picture must hold before and after its capture.
- *   · closedShadowRoots / pierceFacts — the pierced document's closed shadow roots and FRAME OWNERS (the browser's own word, r9750).
+ *   · closedShadowRoots / pierceFacts — the pierced document's closed shadow roots and FRAME OWNERS (the browser's own word, r9750);
+ *     a TEMPLATE's content is inert (never drawn, in no frame tree): nothing inside it counts (r9999). EVERY object and embed element
+ *     is a frame by its name, whatever it holds (a picture, a plugin, nothing), until C6 tells a document from a picture.
  *   · PICTURE_BOUNDS.workerHeapMb — the two workers' memory bound, in ONE place (the take's socket, the cover).
  * No I/O here: the capture, the cover on the bytes and the road are the keeper's and the door's (units C2–C4).
  */
@@ -69,7 +71,7 @@ const PICTURE_BOUNDS = Object.freeze({
 const PICTURE_CODES = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable']);
 /** why a picture was NOT TAKEN (picture_unreadable's closed reasons: logged and counted on the owning side, never page text) */
 const UNREADABLE_WHYS = Object.freeze({
-  ratio: 'the picture\'s pixels do not match the page\'s own window at its device ratio (a scroll bar is inside the window: a page that scrolls sideways is taken)',
+  ratio: 'the picture\'s pixels do not match the page\'s own window at its device ratio (a scroll bar is inside the window: a page that scrolls sideways is taken), or the scale that places the cover is not the page\'s own (the layout metrics and the read saw two scales)',
   moved: 'the page changed between the reads around the capture',
   slow: 'a read or the bracket passed its bound',
   open_field: 'a list or picker is open — it may paint outside its own box',
@@ -87,11 +89,16 @@ const UNREADABLE_WHYS = Object.freeze({
  *  INSIDE it) times its device ratio, on BOTH axes, ±0.5 %; a true mismatch (another session's emulation, a picture of something else) is
  *  refused. A read with no inner size judges the visual viewport × its scale (the measured pinch: 346.5 × 2 = the window's 693). Each
  *  box is mapped by the scale × the device ratio (`ratio`). The visual viewport alone left a horizontal scroll bar out of the window
- *  and refused every page that scrolls sideways (the fourth real read: 798 against 813) */
-function ratioVerdict({ scale, dpr, viewportH, imageH, innerH, innerW, imageW } = {}) {
+ *  and refused every page that scrolls sideways (the fourth real read: 798 against 813).
+ *  主开发 r9999: THE SCALE THAT PLACES THE COVER IS CHECKED — the window holds the picture whatever the scale, so the layout metrics'
+ *  scale (`scale`, the one that maps every box) must be the read's own visual viewport scale (`readScale`), ±0.5 %, whenever the
+ *  window judges or the read's scale is handed: a pinch the two readers saw apart is refused (ratio), never mapped */
+function ratioVerdict({ scale, dpr, viewportH, imageH, innerH, innerW, imageW, readScale } = {}) {
   const s = Number(scale), d = Number(dpr), ih = Number(imageH);
   const winH = Number(innerH) > 0 ? Number(innerH) : Number(viewportH) * s;
   if (!(s > 0) || !(d > 0) || !(winH > 0) || !(ih > 0)) return { ok: false, why: 'ratio', error: 'a number of the capture was not read' };
+  const rs = Number(readScale), scaleOff = rs > 0 ? Math.abs(s - rs) / rs : Infinity;
+  if ((Number(innerH) > 0 || readScale !== undefined) && !(scaleOff <= PICTURE_BOUNDS.ratioTolerance)) return { ok: false, why: 'ratio', error: 'the scale that places the cover is not the read\'s own', scale: s, readScale: rs > 0 ? rs : null };
   const offH = Math.abs(ih / winH - d) / d;
   const winW = Number(innerW), iw = Number(imageW);
   const offW = winW > 0 && iw > 0 ? Math.abs(iw / winW - d) / d : 0;
@@ -162,7 +169,9 @@ function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
 /** 主开发 r9750 / r9834: ONE WALK of a pierced document → { closed, owners, named }: its CLOSED shadow roots and its FRAME OWNERS — an
  *  element of a frame element's name, or one that holds a document — counted through every shadow root and frame. A frame id ALONE is
  *  no owner: the real browser puts its frame's id on every document's own root element (r9834: on a real Chrome every page was refused
- *  as a frame) — A PAGE WITH NO FRAME IS NEVER REFUSED AS ONE. `named`: the owners' names (≤ 8), said on the owning side only */
+ *  as a frame) — A PAGE WITH NO FRAME IS NEVER REFUSED AS ONE. 主开发 r9999: a TEMPLATE's content is inert — never drawn, in no frame
+ *  tree, nothing typed shows from it — so it is never walked: an iframe kept in a template until a click (a shop's video, a consent
+ *  embed) is no frame owner. `named`: the owners' names (≤ 8), said on the owning side only */
 const FRAME_OWNER_NAMES = Object.freeze(['IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'FENCEDFRAME', 'PORTAL']);
 function pierceFacts(root) {
   let closed = 0, owners = 0; const named = [];
@@ -175,12 +184,11 @@ function pierceFacts(root) {
     for (const c of (Array.isArray(x.children) ? x.children : [])) st.push(c);
     for (const sr of (Array.isArray(x.shadowRoots) ? x.shadowRoots : [])) { if (sr && sr.shadowRootType === 'closed') closed++; st.push(sr); }
     if (x.contentDocument) st.push(x.contentDocument);
-    if (x.templateContent) st.push(x.templateContent);
   }
   return { closed, owners, named };
 }
 /** C3: the CLOSED shadow roots of a document read with pierce (CDP DOM.getDocument depth -1) — the page world cannot see one; the
- *  user agent's own (a field's insides) are not counted. Walked with a stack (no depth limit of the call's own) */
+ *  user agent's own (a field's insides) are not counted, nor one inside a template's inert content. Walked with a stack (no depth limit of the call's own) */
 function closedShadowRoots(root) {
   let n = 0;
   const st = root && typeof root === 'object' ? [root] : [];
@@ -189,8 +197,7 @@ function closedShadowRoots(root) {
     if (!x || typeof x !== 'object') continue;
     for (const c of (Array.isArray(x.children) ? x.children : [])) st.push(c);
     for (const sr of (Array.isArray(x.shadowRoots) ? x.shadowRoots : [])) { if (sr && sr.shadowRootType === 'closed') n++; st.push(sr); }
-    if (x.contentDocument) st.push(x.contentDocument);
-    if (x.templateContent) st.push(x.templateContent);
+    if (x.contentDocument) st.push(x.contentDocument);   // a template's content: inert, never walked (r9999)
   }
   return n;
 }

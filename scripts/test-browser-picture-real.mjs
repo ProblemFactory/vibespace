@@ -13,8 +13,15 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 //      covered (the ratio verdict judges the WINDOW on both axes; the visual viewport alone refused every such page).
 //   ⑤ (r9896) A RIGHT-TO-LEFT page with a vertical scroll bar at ratio 1 and 2: where the bar stands (said, by the picture's own
 //      pixels) and every field's box covered there — a box mapped from the wrong edge by a bar's width would leave a strip bare.
+//   ⑥ (r9999) A PAGE THAT KEEPS A FRAME INSIDE A TEMPLATE until a click (a shop's video, a consent embed — an iframe in the light
+//      tree's template, an embed in an open shadow root's): TAKEN, its fields covered; what the real browser returns for a template at
+//      depth -1 with pierce, said (the measure of that fact), and what the walk that entered a template's content would have counted.
+//   EVERY TAKEN SCENE (①, ③, ⑤, ⑥) is also judged BY THE SUITE ITSELF (r9999 (1)): the fields' loud text colour counted over the WHOLE
+//      picture reads nought, and the product's ratio equals the page's own device ratio × its scale — a cover shifted by a bar's width
+//      would move the box-by-box check with it and stay green.
 //   ④ THE LOOP (r9750 (d)): a large page (20 000 elements) asked while the hub's own loop is watched (perf_hooks' delay monitor): the
-//      figure said — the take's time, taken or NOT TAKEN by its read's bound, and the loop's worst delay — the loop never held past 250 ms.
+//      figure said — the take's time, and the loop's worst delay — the loop never held past 250 ms; the picture taken, or (r9999 (2))
+//      NOT TAKEN by its read's bound: the size leg a skip said by name, never a green leg.
 // Run: node scripts/test-browser-picture-real.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -44,7 +51,8 @@ const FIELDS = `<input type="text" value="Typed Name"><input type="password" val
 <input type="range" value="70"><input type="file"><textarea>typed lines of text</textarea><select><option>chosen option</option></select>
 <div contenteditable="true" style="display:inline-block;width:160px;height:24px">an editable region</div>
 <input type="checkbox" checked><input type="radio" checked><input type="button" value="A button">`;
-const STYLE = `<style>body{margin:8px;font:16px sans-serif;background:#fff;color:#222}input,textarea,select,[contenteditable]{margin:6px;color:#e00;background:#ffe}</style>`;
+// the fields' text in a LOUD colour (#e00) found nowhere else on a page: the shown inputs (a checkbox, a radio, a button) are not loud (r9999 (1))
+const STYLE = `<style>body{margin:8px;font:16px sans-serif;background:#fff;color:#222}input,textarea,select,[contenteditable]{margin:6px;color:#e00;background:#ffe}input[type=checkbox],input[type=radio],input[type=button]{color:#222;accent-color:#06c}</style>`;
 const page = (body) => `<!doctype html><meta name="viewport" content="width=device-width">${STYLE}<body>${body}</body>`;
 const PAGES = {
   '/fields': page(`<p id="words">The page's own words</p>${FIELDS}<div id="host"></div><script>
@@ -63,6 +71,9 @@ const srv = http.createServer((req, res) => { const u = new URL(req.url, 'http:/
 const PORT = await freePort();
 await new Promise((r) => srv.listen(PORT, '127.0.0.1', r));
 PAGES['/iframe-other'] = page(`<p>a frame of another site</p><iframe src="http://localhost:${PORT}/form" width="300" height="80"></iframe>`);
+// r9999: frames kept inside TEMPLATEs until a click — a video of another site in the light tree's, an embed in an open shadow root's
+PAGES['/template'] = page(`<p id="words">The page's own words</p><input type="text" value="typed beside a template"><textarea>typed lines beside it</textarea><template id="later"><iframe src="http://localhost:${PORT}/form" width="300" height="80"></iframe></template><div id="host"></div><script>
+const r = document.getElementById('host').attachShadow({ mode: 'open' }); r.innerHTML = ${JSON.stringify(STYLE + '<input type="email" value="shadow@example.test"><template><embed src="/form" type="text/html" width="300" height="80"></template>')};</script>`);
 // r9854: A REAL DEVICE RATIO, as a holder's page has it — one Chrome a ratio (its window 600 × 900, its device scale its own: the
 // browser's switch, never a session's emulation — the taker captures on a session of ITS own, where another session's emulation does
 // not govern the capture: the first reading refused every page by the ratio)
@@ -109,6 +120,17 @@ function uncovered(img, box, ratio) {
 }
 const BOXES = `(() => { const out = []; const visit = (root) => { for (const el of root.querySelectorAll('input, textarea, select, [contenteditable]')) { const t = el.nodeName === 'INPUT' ? el.type : el.nodeName.toLowerCase(); const r = el.getBoundingClientRect(); out.push({ t, x: r.left, y: r.top, w: r.width, h: r.height }); } for (const el of root.querySelectorAll('*')) if (el.shadowRoot) visit(el.shadowRoot); }; visit(document); const w = document.getElementById('words'); const wr = w ? w.getBoundingClientRect() : null; return { boxes: out, words: wr ? { x: wr.left, y: wr.top, w: wr.width, h: wr.height } : null }; })()`;
 const SHOWN = ['checkbox', 'radio', 'button'];
+const PIC = require(path.join(repo, 'src/browser-peer-picture.js'));
+/** r9999 (1): the fields' LOUD text colour (#e00, its core pixels) anywhere in the WHOLE picture — no box and no ratio of the product's */
+function loudPixels(img) { let n = 0; for (let i = 0; i < img.width * img.height; i++) { const o = i * img.channels; if (img.pixels[o] >= 180 && img.pixels[o + 1] <= 70 && img.pixels[o + 2] <= 70) n++; } return n; }
+/** r9999 (1): THE SUITE's OWN JUDGE of a taken picture — no loud pixel in the whole picture, and the product's ratio the page's own
+ *  device ratio × its scale (read on this suite's own session) */
+async function ownJudge(t, r, img, label) {
+  const own = await t.ev('devicePixelRatio * (window.visualViewport ? visualViewport.scale : 1)');
+  const n = img ? loudPixels(img) : -1;
+  console.log(`  · ${label} BY THE SUITE ITSELF: ${n} pixels of the fields' loud colour in the whole picture; the ratio ${r.ratio}, the page's own device ratio × scale ${own}`);
+  ok(!!img && n === 0 && Math.abs(Number(r.ratio) - Number(own)) < 1e-9, `${label}: by the suite's own judge — no pixel of the fields' loud text colour anywhere in the picture, and the ratio (${r.ratio}) the page's own device ratio × scale (${own})`, { n, ratio: r.ratio, own });
+}
 
 // r9834: THE REAL BROWSER's OWN SHAPE, said — which nodes of a page with no frame carry a frame id or a document, and the frame tree's children
 {
@@ -140,6 +162,7 @@ for (const b of [B2, B15]) {
     const wordsGrey = img && b.words ? uncovered(img, b.words, r.ratio) : -1;
     const wordsPx = b.words ? Math.floor(b.words.w * r.ratio) * Math.floor(b.words.h * r.ratio) : 0;
     ok(wordsGrey > wordsPx / 2, `device ratio ${dpr}: the page's own words beside them are NOT covered (${wordsGrey} of ~${wordsPx} pixels not grey)`, { wordsGrey, wordsPx });
+    await ownJudge(t, r, img, `① device ratio ${dpr}`);
   } finally { t.close(); }
 }
 
@@ -160,6 +183,7 @@ for (const B of [B1, B2, B15]) {
     const bad = img ? (b.boxes || []).filter((x) => !SHOWN.includes(x.t)).map((x) => uncovered(img, x, r.ratio)).reduce((a, n) => a + n, 0) : 0;
     console.log(`  · ③ MEASURE at device ratio ${B.dpr}: the page ${vv.sw} CSS px wide in a viewport of ${vv.cw}; the visual viewport ${vv.h} px high, innerHeight ${vv.ih}, the layout's client height ${vv.ch} — ${r.ok ? `TAKEN, ${r.width}×${r.height}, ratio ${r.ratio}, ${bad} field pixels uncovered` : said(r)}`);
     ok(r.ok === true && !!img && bad === 0 && (b.boxes || []).filter((x) => !SHOWN.includes(x.t)).length >= 1, `device ratio ${B.dpr}: a page that scrolls sideways (its scroll bar inside the window) is TAKEN, every field covered`, { r: r.ok ? 'taken' : r, bad });
+    await ownJudge(t, r, img, `③ device ratio ${B.dpr}`);
   } finally { t.close(); }
 }
 
@@ -179,6 +203,31 @@ for (const B of [B1, B2]) {
     const side = !img ? 'not read' : left > right ? 'the LEFT' : right > left ? 'the RIGHT' : 'neither edge (no bar painted)';
     console.log(`  · ⑤ MEASURE at device ratio ${B.dpr}: direction ${geo.dir}; the bar ${geo.bar} CSS px (innerWidth ${geo.iw}, clientWidth ${geo.cw}), the root's left ${geo.htmlLeft}; by the picture's pixels the bar stands on ${side} (not-white pixels, left strip ${left}, right strip ${right}) — ${said(r)}; fields (kind, left CSS px, uncovered pixels): ${JSON.stringify(rows)}`);
     ok(r.ok === true && rows.length === 3 && rows.every(([, , n]) => n === 0), `device ratio ${B.dpr}: a right-to-left page with its vertical scroll bar on ${side} is TAKEN and every field's box is covered there (no strip of a field bare)`, { r: r.ok ? 'taken' : r, rows });
+    await ownJudge(t, r, img, `⑤ device ratio ${B.dpr}`);
+  } finally { t.close(); }
+}
+
+console.log('⑥ a page that keeps a frame inside a TEMPLATE until a click (r9999) — TAKEN; what the real browser returns for a template, said');
+{
+  const t = await tab('/template', B2);
+  try {
+    const d = await t.cdp('DOM.getDocument', { depth: -1, pierce: true }), ft = await t.cdp('Page.getFrameTree');
+    const root = d.result && d.result.root;
+    const kids = (x) => [...(x.children || []), ...(x.shadowRoots || []), ...(x.contentDocument ? [x.contentDocument] : [])];
+    const tpls = []; for (const st = [root].filter(Boolean); st.length;) { const x = st.pop(); if (x.nodeName === 'TEMPLATE') tpls.push(x); for (const c of kids(x)) st.push(c); }
+    const inside = (tc) => { const names = []; for (const st = [...kids(tc)]; st.length;) { const y = st.pop(); names.push(y.nodeName); for (const c of kids(y)) st.push(c); } return names; };
+    const shape = tpls.map((x) => (x.templateContent ? `a template with its content ${x.templateContent.nodeName} (childNodeCount ${x.templateContent.childNodeCount}; nodes returned inside: ${inside(x.templateContent).join(', ') || 'none'})` : `a template WITHOUT its content (childNodeCount ${x.childNodeCount})`));
+    // the walk the follow had — a template's content entered — on this real page
+    let entered = 0; for (const st = [root].filter(Boolean); st.length;) { const x = st.pop(); const nm = String(x.nodeName || '').toUpperCase(); if (PIC.FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) entered++; for (const c of [...kids(x), ...(x.templateContent ? [x.templateContent] : [])]) st.push(c); }
+    const pf = PIC.pierceFacts(root);
+    console.log(`  · ⑥ MEASURE (r9999): DOM.getDocument (depth -1, pierce) on this Chrome returned ${tpls.length} template node(s): ${shape.join(' · ') || 'none'}; the frame tree's children ${((ft.result && ft.result.frameTree && ft.result.frameTree.childFrames) || []).length}; the walk entering a template's content would count ${entered} frame owner(s); pierceFacts ${JSON.stringify(pf)}`);
+    const b = await t.ev(BOXES);
+    const r = await take(t);
+    const img = r.ok ? PNG.decode(r.png) : null;
+    const covered = (b.boxes || []).filter((x) => !SHOWN.includes(x.t));
+    const bad = img ? covered.map((x) => uncovered(img, x, r.ratio)).reduce((a, n) => a + n, 0) : -1;
+    ok(tpls.length === 2 && pf.owners === 0 && r.ok === true && !!img && covered.length === 3 && bad === 0, `a page holding an iframe and an embed only inside TEMPLATEs (the light tree's, an open shadow root's) is TAKEN at device ratio 2 (${said(r)}), its ${covered.length} fields covered — a page with no frame is never refused as one`, { templates: tpls.length, owners: pf.owners, r: r.ok ? 'taken' : r, bad });
+    await ownJudge(t, r, img, '⑥ the template page');
   } finally { t.close(); }
 }
 
@@ -194,7 +243,8 @@ console.log('④ the loop — a large page taken while the hub\'s loop is watche
     h.disable();
     const worst = h.max / 1e6;
     console.log(`  · ④ MEASURE: ${n} elements; the take ${ms.toFixed(0)} ms (${said(r)}); the hub's loop's worst delay meanwhile ${worst.toFixed(1)} ms (the socket's work, every pierced document and the capture's base64, in the take's worker)`);
-    ok(n >= 20000 && (r.ok === true || r.why === 'slow'), `a large page (${n} elements) on the hub's road: ${r.ok ? 'taken' : 'NOT TAKEN by its read\'s bound (slow) — said, never a picture'}`, r.ok ? { width: r.width } : r);
+    if (n >= 20000 && !r.ok && r.why === 'slow') console.log(`  · ④ SKIP: the large page's size leg — NOT TAKEN by its read's bound (slow) on this machine, never a picture; it judged nothing (the loop's leg below is judged either way)`);
+    else ok(n >= 20000 && r.ok === true, `a large page (${n} elements) on the hub's road: taken`, r.ok ? { width: r.width } : r);
     ok(worst < 250, `the hub's loop held at most ${worst.toFixed(1)} ms while it was taken — under the loop's own law (250 ms)`, { worst });
   } finally { t.close(); }
 }
