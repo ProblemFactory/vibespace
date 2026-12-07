@@ -38,6 +38,15 @@ const KINDS = Object.freeze({
   kube: Object.freeze({ store: 'Kubernetes', what: 'a Kubernetes credential', tool: 'kubectl', use: "KUBECONFIG='$VAULT_FILE{CRED}' kubectl …", recipe: 'kubectl config view' }),
   registry: Object.freeze({ store: 'Docker or Podman', what: 'a container registry credential', tool: null, use: "REGISTRY_AUTH_FILE='$VAULT_FILE{CRED}' podman …" }),
   gh: Object.freeze({ store: 'GitHub CLI', what: 'a GitHub CLI token', tool: 'gh', use: null, token: 'gh auth token' }),
+  // U3b (主开发 r9458): the rest of the table. `use`: the tool's own option or variable that names its file (its page); `self`: a store
+  // whose own program uses the credential without it being read (no file of its own to hand over) — the words teach running it
+  netrc: Object.freeze({ store: '.netrc', what: 'a .netrc login', tool: 'curl', use: "curl --netrc-file '$VAULT_FILE{CRED}' …" }),
+  git: Object.freeze({ store: 'Git', what: 'a Git credential', tool: 'git', use: "git -c credential.helper='store --file=$VAULT_FILE{CRED}' …" }),
+  npm: Object.freeze({ store: 'npm', what: 'an npm token', tool: 'npm', use: "npm --userconfig '$VAULT_FILE{CRED}' …" }),
+  pypi: Object.freeze({ store: 'PyPI', what: 'a PyPI password', tool: 'twine', use: "twine upload --config-file '$VAULT_FILE{CRED}' …" }),
+  gpg: Object.freeze({ store: 'GnuPG', what: 'a GnuPG secret key', tool: 'gpg', use: null, self: 'gpg --sign, gpg --decrypt' }),
+  cargo: Object.freeze({ store: 'Cargo', what: 'a Cargo registry token', tool: 'cargo', use: null, self: 'cargo publish' }),
+  terraform: Object.freeze({ store: 'Terraform', what: 'a Terraform API token', tool: 'terraform', use: null, self: 'terraform plan, terraform apply' }),
 });
 /** r9522: a kind by an OWN property only — never Object.prototype's (a body naming «constructor» or «__proto__» is no kind) */
 const kindOf = (kind) => (typeof kind === 'string' && Object.prototype.hasOwnProperty.call(KINDS, kind) ? KINDS[kind] : null);
@@ -84,6 +93,7 @@ function storeWords({ file, noticeId, saidNo, act, machine, K, shell = '' }) {
   if (K.recipe) return `${head} Do not read the whole file: to read the cluster settings without the credential, run ${K.recipe} (without --raw).${wait}`;
   if (act === 'print') return `${head} Do not print it: to hand it to a command, capture it in the same line — ${capture(file)} — so it never lands in the conversation.${wait}`;
   if (!K.use && K.token) return `${head} Do not read it: to hand its token to a command, capture it in the same line — ${capture(K.token)} — so it never lands in the conversation.${wait}`;   // r9522: Azure, GitHub CLI
+  if (!K.use && K.self) return `${head} Do not read it: ${K.tool} uses it itself without it being read — run ${K.tool} for the step that needs it (${K.self}).${wait}`;   // U3b: GnuPG, Cargo, Terraform
   if (machine || !K.use) return `${head} Do not read it.${machine ? ` VibeSpace's vault does not reach ${machine} yet.` : ''}${wait}`;
   return `${head} Do not read it. To USE it without seeing it: ask for it once into the vault — vibespace-vault request "<what>" --purpose "<why>" --kind file — then run with it: vibespace-vault run --file CRED=vault://… -- ${K.use}${wait}`;
 }
@@ -107,7 +117,9 @@ const SEEN_PAIRED = 'Seen: {tool}. The step did not run. The vault does not reac
 const SEEN_STORE = 'Seen: {tool}. The step did not run. The agent was told to use the vault instead (a credential stored there is used for a command without being read).';
 const SEEN_KUBE = 'Seen: {tool}. The step did not run. The agent was told to read the cluster settings with kubectl config view (without --raw), which leaves the credential out.';
 const SEEN_PRINT = 'Seen: {tool}. The step did not run. The agent was told to capture what the command prints in the same line, so it never lands in the conversation.';
-const seenOf = (kind, act, paired) => (kind === 'ssh' || !kindOf(kind) ? (paired ? SEEN_PAIRED : SEEN) : kindOf(kind).recipe ? SEEN_KUBE : act === 'print' ? SEEN_PRINT : paired ? SEEN_PAIRED : SEEN_STORE);
+// U3b: a store whose own program uses the credential (GnuPG, Cargo, Terraform)
+const SEEN_SELF = 'Seen: {tool}. The step did not run. The agent was told to run the store\'s own program for that step instead, which uses the credential without reading it out.';
+const seenOf = (kind, act, paired) => (kind === 'ssh' || !kindOf(kind) ? (paired ? SEEN_PAIRED : SEEN) : kindOf(kind).recipe ? SEEN_KUBE : act === 'print' ? SEEN_PRINT : kindOf(kind).self ? SEEN_SELF : paired ? SEEN_PAIRED : SEEN_STORE);
 const PAIRED_ANY = 'a paired machine';   // a paired conversation whose machine has no name this hub can say (never its address)
 /** a hosts row → the machine's NAME the card and the words may say, or null (unit 2a's follow, r9243 (6)): never its address — an ssh
  *  row with no name given takes its host as its name (src/hosts.js add: `name || host`), a dial row its device id; such a name is no
@@ -309,4 +321,4 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
   return { verdict, answer, revoke, ACTION_TYPE, DOOR, _open: () => [...open.values()].map((r) => ({ ...r })) };
 }
 
-module.exports = { create, denyWords, cardText, cardTextOf, fileFits, kindOf, STORE_CARD, SEEN_STORE, SEEN_KUBE, SEEN_PRINT, landedOf, thereOf, localsOf, registerBounded, machineNameOf, INTEGRATION_OFF_WHY, REGISTER_BOUND_MS, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };
+module.exports = { create, denyWords, cardText, cardTextOf, fileFits, kindOf, STORE_CARD, SEEN_STORE, SEEN_KUBE, SEEN_PRINT, SEEN_SELF, landedOf, thereOf, localsOf, registerBounded, machineNameOf, INTEGRATION_OFF_WHY, REGISTER_BOUND_MS, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };
