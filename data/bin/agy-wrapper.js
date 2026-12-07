@@ -352,7 +352,11 @@ function startChild() {
     const afterError = !!turnErrorEnd && (!cur || !cur.heard) && !shuttingDown && !authFailed && !signal && code != null && code !== 0 && code !== 2;
     const said = afterError ? String(turnErrorEnd.error || 'an error').slice(0, 300) : null;
     if (cur) endPrompt(cur, 'error', { message: `Antigravity exited (${signal || code})` }, cur.opts || {});
-    if (cur && !cur.dispatched) { leave(cur, 'exit-while-sending', { promptId: cur.id }); peerBack(cur, `Antigravity exited (${signal || code}) before it was delivered`); } // its handler never answers now
+    if (cur && !cur.dispatched) {   // its handler never answers now
+      if (cur.cancelled === 'stop') leave(cur, 'stop', { promptId: cur.id });   // Stop's own put-back already holds a person's words
+      else { leave(cur, 'exit-while-sending', { promptId: cur.id }); const back = requeuePerson(cur); if (back) back.left = 'exit-while-sending'; }   // r9985 (2): a person's line joins the exit's put-back below (finalizeExit), said once
+      cur.handed = true; peerBack(cur, `Antigravity exited (${signal || code}) before it was delivered`);
+    }
     if (afterError) {
       meta.endedAfterError = { error: said, code, at: Date.now() };
       notice('error', `Antigravity stopped after the vendor's error («${said}»). Resume it to continue.`, 'agent-exited-after-error', { afterError: { error: said, code } });
@@ -939,12 +943,13 @@ function contextCarried(d) {
   fetch(api + '/api/agent/prompt-context/carried', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ delivery: d }), signal: AbortSignal.timeout(10000) })
     .catch((e) => log(`prompt-context confirm not sent: ${e.message} — the hub composes it again next turn`));
 }
+const CTX_WAIT_MS = Number(process.env.AGY_WEBUI_CTX_WAIT_MS) > 0 ? Number(process.env.AGY_WEBUI_CTX_WAIT_MS) : 3000;   // the context fetch's bound (the env: a suite's seam)
 async function fetchContextPrefix() {
   const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN;
   ctxDelivery = null;
   if (!api || !token) return '';
   try {
-    const res = await fetch(api + '/api/agent/prompt-context', { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Confirm': '1' }, signal: AbortSignal.timeout(3000) });
+    const res = await fetch(api + '/api/agent/prompt-context', { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Confirm': '1' }, signal: AbortSignal.timeout(CTX_WAIT_MS) });
     if (!res.ok) return '';
     const d = await res.json();
     ctxDelivery = d && typeof d.delivery === 'string' && d.context ? d.delivery : null;
@@ -1002,6 +1007,21 @@ function leave(entry, why, { promptId = null } = {}) {
   entry.left = why;
   record('not_written', { queueId: (promptId ? entry.opts?.qid : entry.id) || null, msgId: entry.opts?.msgId || null, promptId, why });
 }
+/** W1's follow (主开发 r9985 (2)): THE LAW FOR A PERSON's LINE that leaves unwritten. «removed»: the person took it out — nothing owed.
+ *  «stop»: Stop's own put-back (queue_dropped, the input box), as before. «exit»: the exit's own put-back (queue_dropped by 'exit'), as
+ *  before. Every other why — ended-before-written, steered-over, not-signed-in, not-running, exit-while-sending — puts the line BACK
+ *  INTO THE QUEUE UNDER ITS OWN ID, at the head (a steer's: behind the steering message, the active one by then); its leaving record is
+ *  said once, its «written» when it is written. At an exit the queue goes back by the exit's put-back. One message, one delivery; a
+ *  person's typed words are never lost in silence. A peer's / a nudge's / a retry's words keep their own roads (peerBack, the ladder). */
+function requeuePerson(mine, { drain = false } = {}) {
+  const o = mine && mine.opts;
+  if (!o || o.peer || o.nudge || o.retry || o.silentQueue || typeof mine.text !== 'string' || !mine.text) return null;
+  const entry = { id: o.qid || `q${++queueSeq}-${process.pid}`, ts: Date.now(), text: mine.text, opts: { ...o } };
+  promptQueue.unshift(entry);
+  publishQueue();
+  if (drain) drainPromptQueue();
+  return entry;
+}
 function publishQueue() {
   const items = promptQueue.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', preview: preview(q.text), ...(!q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && q.text && q.text.length <= 20000 ? { text: q.text } : {}), ts: q.ts || null, kind: q.opts?.peer ? 'peer' : (q.opts?.nudge || q.opts?.retry) ? 'system' : 'user', from: q.opts?.peerFrom || null }));
   meta.queue = items; scheduleMeta();
@@ -1011,7 +1031,9 @@ function drainPromptQueue() {
   if (activePrompt || !promptQueue.length || restarting || !child) return;
   const next = promptQueue.shift();
   publishQueue();
-  runPrompt(next.text, Object.assign(next.opts || {}, { qid: next.id }))   // W1: the prompt carries the id the listing held.then((ran) => { if (!ran.mode) peerBack(next, ran.reason); }).catch((e) => { log('queued prompt failed: ' + e.message); peerBack(next, e.message); });
+  // W1: the prompt carries the id the listing held, on a FRESH options object (the entry's own is left as it was). r9985 (1): a drained
+  // entry that is not written hands a peer's words back ONCE (never again when its exit already did), and a rejection is caught
+  runPrompt(next.text, { ...(next.opts || {}), qid: next.id }).then((ran) => { if (!ran.mode && !ran.handed) peerBack(next, ran.reason); }).catch((e) => { log('queued prompt failed: ' + e.message); peerBack(next, e.message); });
 }
 /** A PEER message this wrapper took and will NOT deliver goes back to the delivery ladder with its words (lane
  *  agy-peer-wake: never a silent drop) — `peer_result {ok:false, text}` and NO mode: it is about an EARLIER frame, which
@@ -1077,20 +1099,37 @@ async function runPrompt(text, opts = {}) {
   if (!opts.nudge && !opts.peer) { const ctx = await fetchContextPrefix(); carriedId = ctxDelivery; ctxDelivery = null; if (ctx) body = '<vibespace-context>\n' + ctx + '\n</vibespace-context>\n' + body; }
   const stopped = { mode: null, reason: 'stopped before it reached Antigravity' };
   // W1: after EACH wait the prompt checks it is still THE active one — a result (or an exit) may have ended it meanwhile: then it
-  // writes nothing (today's road wrote it after its own prompt_end, with no turn open)
-  const gone = () => { if (mine.left) return { mode: null, reason: `not written: ${mine.left}` }; if (activePrompt !== mine) { leave(mine, 'ended-before-written', { promptId }); return { mode: null, reason: 'ended before it was written' }; } return null; };
-  const cancelWhy = () => (mine.cancelled === 'steer' ? 'steered-over' : 'stop');
-  if (mine.cancelled) { endPrompt(mine, 'cancelled', null, opts); leave(mine, cancelWhy(), { promptId }); return stopped; }
+  // writes nothing (today's road wrote it after its own prompt_end, with no turn open). r9985 (3): that check comes BEFORE the cancel
+  // check, so a prompt already ended is never ended a second time (a second prompt_end could clear a LIVE turn's state)
+  const gone = () => {
+    if (mine.left) return { mode: null, reason: `not written: ${mine.left}`, left: mine.left, handed: !!mine.handed };
+    if (activePrompt === mine) return null;
+    if (mine.cancelled === 'stop') { leave(mine, 'stop', { promptId }); return { ...stopped, left: 'stop' }; }   // Stop's own put-back holds its words
+    const why = mine.cancelled === 'steer' ? 'steered-over' : 'ended-before-written';
+    leave(mine, why, { promptId });
+    requeuePerson(mine, { drain: true });
+    return { mode: null, reason: why === 'steered-over' ? 'steered over before it was written' : 'ended before it was written', left: why };
+  };
+  const cancelled = () => {   // a Stop or a steer landed in the wait and the prompt is still the active one
+    endPrompt(mine, 'cancelled', null, opts);
+    const why = mine.cancelled === 'steer' ? 'steered-over' : 'stop';
+    leave(mine, why, { promptId });
+    if (why === 'steered-over') requeuePerson(mine);   // behind the steering message: endPrompt's drain made it the active one
+    return { ...stopped, left: why };
+  };
   { const g = gone(); if (g) return g; }
-  if (!(await authGate()) || mine.cancelled) {
-    if (!mine.cancelled) { const g = gone(); if (g) return g; }
-    const why = authFailed ? 'Antigravity is not signed in' : 'Antigravity is not running';
-    endPrompt(mine, mine.cancelled ? 'cancelled' : 'error', mine.cancelled ? null : { message: why }, opts);
-    leave(mine, mine.cancelled ? cancelWhy() : authFailed ? 'not-signed-in' : 'not-running', { promptId });
-    return mine.cancelled ? stopped : { mode: null, reason: why };
+  if (mine.cancelled) return cancelled();
+  const authed = await authGate();
+  { const g = gone(); if (g) return g; }
+  if (mine.cancelled) return cancelled();
+  if (!authed || !child?.stdin?.writable) {
+    const why = !authed && authFailed ? 'not-signed-in' : 'not-running';
+    const words = why === 'not-signed-in' ? 'Antigravity is not signed in' : 'Antigravity is not running';
+    endPrompt(mine, 'error', { message: words }, opts);
+    leave(mine, why, { promptId });
+    requeuePerson(mine);   // it waits under its own id: the next process drains it, or the exit's own put-back takes it back
+    return { mode: null, reason: words, left: why };
   }
-  { const g = gone(); if (g) return g; }
-  if (!child?.stdin?.writable) { endPrompt(mine, 'error', { message: 'Antigravity is not running' }, opts); leave(mine, 'not-running', { promptId }); return { mode: null, reason: 'Antigravity is not running' }; }
   const ids = { queueId: opts.qid || null, msgId: opts.msgId || null, promptId };
   record('prompt_start', { promptId, blocks: 1, queueId: ids.queueId, msgId: ids.msgId });
   mine.dispatched = true;
