@@ -902,8 +902,8 @@ console.log('\n§2g an install may be retried (scripts/ci-npm.sh), a suite never
   const files = fs.readdirSync(WF_DIR).filter((f) => /\.ya?ml$/.test(f)).sort().map((f) => [f, fs.readFileSync(path.join(WF_DIR, f), 'utf-8')]);
   const v = verdictOf(files);
   ok(files.length >= 3 && files.reduce((n, [, t]) => n + jobsOf(t).length, 0) >= 4, `the walk reads every workflow (${files.map(([f]) => f).join(', ')}) and every job's steps`);
-  okd(!v.bad.length && v.doorSteps === 5 && v.suiteSteps === 2,
-    `every npm install goes through scripts/ci-npm.sh (${v.doorSteps} steps: the pinned claude CLI + npm ci in fast and heavy, and the look-ahead's newest — B-28b1) and both scripts/ci.mjs steps are one plain line, once per job, after the door's npm ci (${v.suiteSteps})`, v.bad.join('\n'));
+  okd(!v.bad.length && v.doorSteps === 7 && v.suiteSteps === 3,
+    `every npm install goes through scripts/ci-npm.sh (${v.doorSteps} steps: the pinned claude CLI + npm ci in fast, heavy and the hand-started probe (probe.yml, r9859), and the look-ahead's newest — B-28b1) and the three scripts/ci.mjs steps are one plain line, once per job, after the door's npm ci (${v.suiteSteps})`, v.bad.join('\n'));
   // the controls: mutant copies of ci.yml, each RED for its own reason
   const ci = files.find(([f]) => f === 'ci.yml')[1];
   const FAST_RUN = '      - run: node scripts/ci.mjs --fast-part=${{ matrix.part }}/2 --keep-going\n', HEAVY_RUN = /( {6}- run: )(node scripts\/ci\.mjs --heavy [^\n]*)/;
