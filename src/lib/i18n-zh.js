@@ -6435,6 +6435,7 @@ export default {
   "Its browser is not answering — Stop ends it, and the conversation's next command starts a new one": "它的浏览器没有响应 —— 按停止会结束它，这个对话的下一条命令会启动一个新的",
   "Could not stop the browser": "无法停止浏览器",
   "Stopped {label}": "已停止 {label}",
+  "{label} is NOT stopped — something it named still stands; its row says what": "{label} 没有停下 —— 它点名的还在运行；它那一行写着是什么",
   "Stop this browser now — the conversation's next command starts it again (a login in it is gone)": "立即停止这个浏览器 — 该对话的下一条命令会重新启动它（其中的登录会丢失）",
   "Ephemeral browsers": "临时浏览器",
   "None — no conversation has browsed without a profile since its start.": "没有 — 自启动以来没有对话在不使用 profile 的情况下浏览。",

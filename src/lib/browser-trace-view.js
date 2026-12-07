@@ -85,6 +85,14 @@ export function ephemeralStopOf(e) {
   // lane browser-resume (§3.9): what a stop keeps is said from the kept fact (its logins + tabs, tabs only, or nothing)
   return { enabled: true, title: e.kept && e.kept.kind === 'checking' ? t('Stop this browser now — the conversation\'s next command starts it again (what it keeps is still being checked)') /* B-7a30: its folder not checked yet — never a claim either way */ : (e.kept && e.kept.kind === 'full' ? t('Stop this browser now — its logins and tabs are kept; the conversation\'s next command starts it again') : (e.kept ? t('Stop this browser now — its tabs are kept, a login in it is not; the conversation\'s next command starts it again') : t('Stop this browser now — the conversation\'s next command starts it again (a login in it is gone)'))) };
 }
+/** B-346d (主开发 r9923 (ii)): THE TOAST SAYS WHAT THE KEEPER REPLIED — a Stop's reply ({ browser }) whose state reads failed (something it
+ *  named still stands) is never told «Stopped» → { type, text } */
+export function stopToastOf(reply, label) {
+  const b = reply && reply.browser;
+  if (b && b.state === 'failed') return { type: 'error', text: t('{label} is NOT stopped — something it named still stands; its row says what', { label: String(label || '') }) };
+  return { type: null, text: t('Stopped {label}', { label: String(label || '') }) };
+}
+const sayStop = (reply, label) => { const st = stopToastOf(reply, label); showToast(st.text, st.type ? { type: st.type, duration: 9000 } : { duration: 4000 }); };
 export function ephemeralStateText(e) {
   if (!e) return '';
   if (e.state === 'ready') return e.adopted ? t('running (adopted)') : t('running');
@@ -1157,7 +1165,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     },
     // lane H verify r5: a live NAMED profile's browser can be stopped here — the remedy the "keeps closing" notice names
     // (a Stop ends the record and its restart count); its logins stay in the profile, the next command starts it again
-    stop: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (res) showToast(t('Stopped {label}', { label: String(r.label || r.id) }), { duration: 4000 }); load(); },
+    stop: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (res) sayStop(res, String(r.label || r.id)); load(); },   // r9923 (ii): what the keeper replied
     // lane browser-stuck: a page that does not respond — the user's Restart (never automatic)
     restart: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/restart`, jsonInit('POST'), t('Could not restart the browser'), restartWordsOf(r)); if (res) showToast(t('Restarted {label}', { label: String(r.label || r.id) }), { duration: 4000 }); load(); },
     // verify r2 (the builder's open question 2): a browser launched before the lane still accepts leave-page dialogs
@@ -1215,7 +1223,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     const so = ephemeralStopOf(e);   // B-346d r9766: offered while it runs, and while its own silent daemon still stands (never greyed under a hint)
     stop.disabled = !so.enabled;
     stop.title = so.title;
-    stop.onclick = async () => { stop.disabled = true; const r = await act(`/api/browser/profiles/${encodeURIComponent(String(e.profileId || ''))}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (r) showToast(t('Stopped {label}', { label: String(e.label || '') }), { duration: 4000 }); load(); };
+    stop.onclick = async () => { stop.disabled = true; const r = await act(`/api/browser/profiles/${encodeURIComponent(String(e.profileId || ''))}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (r) sayStop(r, String(e.label || '')); load(); };   // r9923 (ii): what the keeper replied
     row.appendChild(stop);
     return row;
   }

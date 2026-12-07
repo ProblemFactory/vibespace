@@ -6434,6 +6434,7 @@ export default {
   "Its browser is not answering — Stop ends it, and the conversation's next command starts a new one": "このブラウザーは応答していません —— 停止すると終了し、会話の次のコマンドで新しく起動します",
   "Could not stop the browser": "ブラウザを停止できませんでした",
   "Stopped {label}": "{label} を停止しました",
+  "{label} is NOT stopped — something it named still stands; its row says what": "{label} は停止していません —— 名前の挙がったものがまだ動いています。その行に書かれています",
   "Stop this browser now — the conversation's next command starts it again (a login in it is gone)": "このブラウザを今すぐ停止します — 会話の次のコマンドで再び起動します（中のログインは失われます）",
   "Ephemeral browsers": "一時ブラウザ",
   "None — no conversation has browsed without a profile since its start.": "なし — 起動以来、プロファイルなしで閲覧した会話はありません。",
