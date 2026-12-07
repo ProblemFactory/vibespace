@@ -4829,6 +4829,8 @@ function pressTerminalMove(key, { expectTo = null, expectPays } = {}, now = Date
   const p = terminalMovePlan(key, now);
   if (!p.ok) return p;
   if (expectTo !== p.to) return { ...p, ok: false, code: 'target-changed', status: 409 };
+  // r9868 (b): a press that carries NO money word (expectPays undefined) is judged as before, under the confirm's old sentence. No released
+  // page sends that: the dialog and the word ship together. The one case is a page loaded from a commit between the two (b1b88162d)
   if (expectPays !== undefined && expectPays !== p.toPays) return { ...p, ok: false, code: 'pays-changed', status: 409 };   // r9776 (1): the money a person read is the money at the press (nothing counted)
   const sid = p.sid, s = activeSessions.get(sid);
   let msg = null;
