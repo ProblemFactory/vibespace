@@ -77,11 +77,12 @@ export function oldWayWords(road) {
 }
 /** THE STATUS LINE of one search (PURE): the count says what it covered, and a part not read is said beside it — never «No results»
  *  alone for a part not read. `q` = the page's OWN copy of the words (never the hub's: the answer carries none) */
-export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSearched = [], oldRoad = null, failed = null, stalled = false, miss = null } = {}) {
+export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSearched = [], oldRoad = null, failed = null, stalled = false, miss = null, searched = true } = {}) {
   const old = oldRoad ? oldWayWords(oldRoad) : '', ns = notSearchedWords(notSearched);
   const end = [stalled ? t('Press Enter to search again') : '', miss ? landMissWords(miss) : ''];   // r9484: past AGAIN_MAX (Enter searches again); a hit not shown on its own card
   if (going) return [idx ? t('{idx}/{n} for «{q}» — searching older…', { idx, n, q }) : t('{n} found for «{q}» — searching older…', { n, q }), old, ns, ...end].filter(Boolean).join(' · ');
   if (!n && failed) return [searchFailedWords(failed), old, ns, ...end].filter(Boolean).join(' · ');
+  if (!n && !searched) return [t('Nothing searched yet'), old, ns, ...end].filter(Boolean).join(' · ');   // r9687 (c): not one line walked (every answer «ask again»): never «No results in what was searched»
   if (!n) return [ns ? t('No results in what was searched') : t('No results'), old, ns, ...end].filter(Boolean).join(' · ');
   return [`${idx}/${n}`, old, ns, failed ? searchFailedWords(failed) : '', ...end].filter(Boolean).join(' · ');
 }
@@ -253,7 +254,7 @@ class ChatSearch {
     base.set('page', '1');
     base.set('asker', this._asker || (this._asker = askerToken()));   // r9484 (b): this bar's own token, made once
     const S = (this._pages = { going: true, notSearched: [], oldRoad: null, failed: null });
-    Object.assign(S, { pending: [], again: 0, stalled: false });   // r9484 MUST 1: the spans of a page asked again (said meanwhile), its asks in a row, stopped past AGAIN_MAX
+    Object.assign(S, { pending: [], again: 0, stalled: false, walked: false });   // r9484 MUST 1: the spans of a page asked again (said meanwhile), its asks in a row, stopped past AGAIN_MAX
     const seen = new Set();
     let before = null, landed = false;
     const land = (i) => { landed = true; this._searchResultIdx = i; this._jumpToSearchResult(i); };
@@ -298,7 +299,7 @@ class ChatSearch {
         const spans = Array.isArray(data && data.notSearched) ? data.notSearched : [];
         if (again) S.pending = spans.length ? spans.slice() : [{ from: 0, to: null, why: 'deadline' }];   // a hub that named no span: the whole file, not searched yet
         else if (still) S.pending = spans.length ? spans.slice() : [{ from: 0, to: before, why: 'deadline' }];   // r9687 (b): the lines below the last page walked, not searched yet
-        else { S.pending = []; S.again = 0; for (const x of spans) S.notSearched.push(x); }
+        else { S.pending = []; S.again = 0; S.walked = true; for (const x of spans) S.notSearched.push(x); }   // r9687 (c): a page that walked
         if (data && data.oldWay) S.oldRoad = data.oldRoad === 'file' ? 'file' : 'list';
         const more = !!(data && data.more) && Number.isFinite(data.before);
         if (again || still) { if (S.again < AGAIN_MAX) S.again++; else { for (const x of S.pending) S.notSearched.push(x); S.pending = []; S.stalled = true; S.going = false; } }
@@ -324,7 +325,7 @@ class ChatSearch {
     const S = this._pages || {};
     // E5: «N found for «words» — searching older…» while older pages are asked; then what it covered, what it could not read, the old way
     const ns = Array.isArray(S.pending) && S.pending.length ? (S.notSearched || []).concat(S.pending) : S.notSearched;   // r9484 MUST 1: a page asked again says its spans meanwhile
-    this._searchStatus.textContent = searchStatusWords({ n, idx, q: this._searchWords || this._searchQuery || '', going: !!(this._searching && S.going), notSearched: ns, oldRoad: S.oldRoad, failed: S.failed, stalled: !!S.stalled && !S.going, miss: this._landMiss || null });
+    this._searchStatus.textContent = searchStatusWords({ n, idx, q: this._searchWords || this._searchQuery || '', going: !!(this._searching && S.going), notSearched: ns, oldRoad: S.oldRoad, failed: S.failed, stalled: !!S.stalled && !S.going, miss: this._landMiss || null, searched: S.walked !== false });
   }
 
   /** Expand collapsed content inside an element so highlights can paint */
