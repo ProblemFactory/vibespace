@@ -64,6 +64,10 @@ M.SUPERVISE.backoffBaseMs = 10; M.SUPERVISE.backoffMaxMs = 40;   // ③'s six cr
 const written = [];
 const realWrite = fs.writeFileSync;
 fs.writeFileSync = function (f, data, ...rest) { try { written.push(Buffer.isBuffer(data) ? data.toString('latin1') : String(data)); } catch { } return realWrite.call(this, f, data, ...rest); };
+// B-574d unit 2 (主开发 r9665): a start's SPEC is a store of the store writer — its bytes are written on the writer's thread, so they are
+// caught where they are handed (the process writer's dirty, the spec's own store), as the fs writes above are
+{ const W0 = require('../src/store-writer.js').storeWriter(), dirty0 = W0.dirty;
+  W0.dirty = function (file, o = {}) { if (o && o.name === 'jobs-spec.write' && typeof o.produce === 'function') { const p0 = o.produce; o = { ...o, produce: (...a) => { const b = p0(...a); try { if (b != null) written.push(Buffer.isBuffer(b) ? b.toString('latin1') : String(b)); } catch { } return b; } }; } return dirty0.call(this, file, o); }; }
 
 const PROG = `const fs = require('fs'), path = require('path');
 const out = process.argv[2], fd = Number(process.env.TOK_FD);

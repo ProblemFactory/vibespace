@@ -15,8 +15,8 @@
  {
   "key": "jobs · src/jobs.js · JobManager.shutdown · _save()",
   "verdict": "rides",
-  "why": "The one irreversible step after the exit save, removing the engine lock, runs only on jobs.json's landing (_unlockWhenLanded, cleared in _storeWritten); outside an exit both files are _onDisk-waited first.",
-  "at": "src/jobs.js:if (this._unlockWhenLanded) { this._unlockWhenLanded = false; this._unlockNow(); }",
+  "why": "The one irreversible step after the exit save, removing the engine lock, runs on the store writer's thread only after jobs.json and its notifications land (removeAfter, after both); outside an exit both files are _onDisk-waited first.",
+  "at": "src/jobs.js:W.removeAfter(this.lockFile, { after: [this.file, this.notifsFile] })",
   "crash": "the lock stays held; the next engine waits it out",
   "readers": "none: the hub is ending"
  },
@@ -270,11 +270,15 @@
  {
   "key": "jobs · src/jobs.js · JobManager._spawn · _save()",
   "verdict": "sync",
-  "why": "The run's intent (2238) is waited by _onDisk before any child exists — not landed => no child, refused by name; 2275 records that refusal and throws (an error answered, nothing spawned).",
-  "branch": "if (!intent.ok) {",
-  "stops": "the run's child: never started over an intent the disk lacks"
+  "why": "The run's record, then its spec, are waited by ONE bounded landing (_onDisk under one deadline) before any child exists — both landed => the child now; the hub stopping or the spec refused => refused by name (throws); past the bound => waiting for the disk, the child RIDES the spec's landing (_ride), once.",
+  "branch": "if (intent.ok && specOn.ok) {",
+  "stops": "the child: spawned only over its record and spec on disk"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager._spawnLanded · _dirty = true",
+  "verdict": "none",
+  "why": "its stamp rides the next save"
+ }, {
   "key": "jobs · src/jobs.js · JobManager._startAnswered · _dirty = true",
   "verdict": "none",
   "why": "the next paced save carries it"

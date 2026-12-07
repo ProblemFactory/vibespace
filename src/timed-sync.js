@@ -46,6 +46,8 @@ const STORES = Object.freeze({
   'jobs.write': row('write', 'jobs', 'src/jobs.js', ['_save']),
   'jobs-archive.write': row('write', 'jobs-archive', 'src/jobs.js', ['_writeArchive']),   // through the store writer (lane bl-loop-b, B-0248 step 3: the archive — an act, the records released at its landing)
   'jobs-notifs.write': row('write', 'job-notifications', 'src/jobs.js', ['_save', '_saveNotifs']),
+  'jobs-spec.write': row('write', 'job-logs/<job>/<run>', 'src/jobs.js', ['_specStore']),   // 主开发 r9665 (B-574d unit 2, lane bl-jobs): a start's spec — ONE store a start (exclusive 0600 in its run folder made exactly 0700), on the answer lane
+  'jobs-lock.write': row('write', 'jobs.lock', 'src/jobs.js', ['_takeLock']),   // 主开发 r9665 (B-574d unit 2, lane bl-jobs): the engine lock, handed at the boot (one bounded wait; past it the engine holds)
   'msg-stash.write': row('write', 'msg-stash', 'src/server/conversation-deliver.js', ['handStash']),   // B-574d U3b (lane lg-store-writes, 主开发 r7856 / r7888): the messages waiting for a conversation's next turn, through the store writer on every road (its answer lane)
   'msg-retry.write': row('write', 'msg-retry', 'src/server/conversation-deliver.js', ['handRetry']),   // B-574d U4 (lane lg-store-writes, 主开发 r8948): the retry park, through the store writer on every road (its answer lane: a park, a paced wake, a stamp and a clear wait for their own small write; every other move is handed)
   'jobs.read': row('read', 'jobs', 'src/jobs.js'),
