@@ -16,6 +16,8 @@
 //   §7 THE CORNERS: the nearest corner of a drop; the memory per machine (≤ 32, the newest last, junk ignored)
 //   §8 THE PILL: shown 3 s after a move, held by hover / drag / a popup / a notice; a mouse move wakes it, a touch only in
 //      its corner's third (swallowed while it was away)
+//   §10 B-2c87 (主开发 r9650 (3)): the relay's drops in the chip's title — each part its own line, none when nothing was dropped;
+//       both chips carry it — RED CONTROLS: a part folded under another's sentence, the line taken out of either chip
 //   §9 THE ONE COMPONENT: both windows mount src/lib/stream-stats.js with their chip as the summary and their picture box as
 //      the pin's frame; the numbers element left the strip (the chip's title carries the sentence); the details are a
 //      createPopover; the drags go through the ONE drag feed; the pill decides by class; no chart library
@@ -166,6 +168,24 @@ console.log('§9 THE ONE COMPONENT');
   ok(gateOf(/const pill = createStreamPill\(\{ host: c, bar: strip, fullBtn, hostId: m\.hostId, menu:/.test(md)) && gateOf(/pill\.sync\(\)/.test(md)) && gateOf(/\.desktop-strip\.is-pill > :not\(/.test(css)) && verdictOf(/\.desktop-machine-content:fullscreen > \.desktop-strip-compare \{ display: none; \}/.test(css)), 'TRUE full screen: the strip itself becomes the pill (which children show is CSS by class — every door\'s child stays put), the compare row never squeezes the picture');
   ok(!/from '(chart\.js|d3|uplot|echarts)/i.test(st + ch) && gateOf(/from '\.\.\/stream-series\.js'/.test(ch)) && verdictOf(/getPropertyValue\(name\)/.test(ch)), 'no chart library: the canvas draws the PURE model in the theme\'s tokens');
   ok(gateOf(/localStorage\.getItem\(PIN_KEY\)/.test(st)) && gateOf(/const PIN_KEY = 'vibespace\.streamStatsPin';/.test(st)) && verdictOf(/const PILL_KEY = 'vibespace\.streamPill';/.test(pl)), 'the two memories: the pinned details\' corner (vibespace.streamStatsPin) and the pill\'s (vibespace.streamPill), per machine');
+}
+
+console.log('§10 B-2c87 THE RELAY\'S DROPS IN THE CHIP\'S TITLE (主开发 r9650 (3))');
+{
+  // the parts (src/stream-model.js relayDropsOf, PURE): nothing dropped ⇒ no part ⇒ no line; each part its own direction
+  const parts = (a, h) => { const d = SM.relayDropsOf(a, h); return d ? ['toViewer', 'fromViewer', 'hub'].filter((k) => d[k]) : []; };
+  ok(same(parts(null, null), []) && same(parts({ drops: { full: 0, noForward: 0, oversize: 0, noShim: 0 } }, { stalled: 0, stalls: 0 }), []), 'nothing dropped (or nothing counted) ⇒ no part, so the title has no drops line');
+  ok(same(parts({ drops: { full: 3 } }, null), ['toViewer']) && same(parts({ drops: { noShim: 2 } }, null), ['fromViewer']) && same(parts(null, { stalled: 4, stalls: 1 }), ['hub']) && same(parts({ drops: { full: 1, noShim: 1 } }, { stalled: 1, stalls: 1 }), ['toViewer', 'fromViewer', 'hub']), 'each half its own part: the machine\'s packets toward the viewer, the viewer\'s it could not hand on, the hub\'s gate — in that order');
+  // the words (src/lib/stream-stats.js relayDropsText): each part worded by its OWN sentence, keyed on its own part; nothing ⇒ ''
+  const st = read('src/lib/stream-stats.js');
+  const words = (txt) => /if \(!d\) return '';/.test(txt) && /\.\.\.\(d\.toViewer \? \[t\('On the relay the machine dropped \{n\} of its packets to this viewer/.test(txt) && /\.\.\.\(d\.fromViewer \? \[t\('On the relay the machine dropped \{n\} of this viewer’s packets before they reached its stream'/.test(txt) && /\.\.\.\(d\.hub \? \[t\('On the relay the hub dropped \{n\} of this viewer’s packets to the machine/.test(txt);
+  ok(gateOf(words(st)) && !words(editAnchor(st, "    ...(d.fromViewer ? [t(", "    ...(d.toViewer ? [t(", 'src/lib/stream-stats.js')), 'relayDropsText: nothing ⇒ \'\'; each part under its own sentence — RED CONTROL: the viewer\'s part folded under the machine\'s sentence is caught');
+  // both chips carry the line in their titles, only when relayDropsText said something
+  const md = read('src/lib/machine-desktop.js'), ma = read('src/lib/machine-app.js');
+  const chip = (txt, v) => txt.includes(`    const drops = stats.dropsText(${v}); // B-2c87`) && txt.includes("kbps: ms(a && a.kbps) }), ...(drops ? [drops] : []),");
+  ok(gateOf(chip(md, 'stream')) && gateOf(chip(ma, 'view')) && gateOf(/const dropsText = \(stream\) => relayDropsText\(/.test(st)), 'both chips (the whole screen\'s, a window\'s) put the drops line in their titles from stats.dropsText, and only when it is not empty');
+  const cut = (txt, f) => editAnchor(txt, ' ...(drops ? [drops] : []),', '', f);
+  ok(!chip(cut(md, 'src/lib/machine-desktop.js'), 'stream') && !chip(cut(ma, 'src/lib/machine-app.js'), 'view'), 'RED CONTROL: the drops line taken out of either chip\'s title is caught');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

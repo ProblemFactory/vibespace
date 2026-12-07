@@ -37,7 +37,8 @@
  *                                    and a window's stream, src/lib/stream-stats.js): the page's numbers + the relay path + the
  *                                    machine's encoder (its encode ms) and, for a window, its rate (kbps over its floor)
  *   relayFrame / relayUnframe        a datagram + its peer address over the device link's byte stream (the hub's UDP relay)
- *   relayDropsOf(agentRelay, hubRelay)  B-2c87: what the relay's two halves DROPPED, by their own counts → null | { machine, hub }
+ *   relayDropsOf(agentRelay, hubRelay)  B-2c87: what the relay DROPPED, by its own counts, each part its own direction → null |
+ *                                    { toViewer, fromViewer, hub }
  *   relayCandidates(ips, port)       the hub relay's ICE candidate lines (typ relay — the lowest priority: a direct pair wins)
  *   LEG / legControl / legData / legParse / legPingVerdict   THE UDP LEG (lane stream-relay-udp): the daemon's OWN datagrams to
  *                                    the hub relay's port (TURN-shaped — a firewall that blocks every inbound UDP to the agent
@@ -435,16 +436,20 @@ function relayUnframe(buf) {
 /** B-2c87 (主开发 r9541 — no silent drop on the relay road): the drops the relay's two halves COUNTED, from the agent's stats
  *  (`relay.drops`: full | noForward | oversize | noShim — src/agentd/stream-host.js) and the hub's relay facts (`stalled`: the
  *  browser's datagrams the upstream gate dropped, `stalls`: how often it closed — src/server/desktop-webrtc.js). An agent or a hub too
- *  old to count says nothing (never a zero it did not count). → null (nothing dropped, or nothing counted) | { machine: { full,
- *  noForward, oversize, noShim, total } | null, hub: { stalled, stalls } | null } */
+ *  old to count says nothing (never a zero it did not count). EACH PART IS ITS OWN DIRECTION (主开发 r9650 (2)): `toViewer` = the
+ *  machine's own datagrams toward the viewer it could not send on (full + noForward + oversize — the picture's, its RTCP and STUN);
+ *  `fromViewer` = the VIEWER's datagrams the machine could not hand to its stream (noShim); `hub` = the viewer's datagrams the hub's
+ *  gate dropped. → null (nothing dropped, or nothing counted) | { toViewer: { n, full, noForward, oversize } | null, fromViewer:
+ *  { n } | null, hub: { stalled, stalls } | null } */
 function relayDropsOf(agentRelay, hubRelay) {
   const n = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
   const d = agentRelay && agentRelay.drops && typeof agentRelay.drops === 'object' ? agentRelay.drops : null;
-  const m = d ? { full: n(d.full), noForward: n(d.noForward), oversize: n(d.oversize), noShim: n(d.noShim) } : null;
-  if (m) m.total = m.full + m.noForward + m.oversize + m.noShim;
+  const full = d ? n(d.full) : 0, noForward = d ? n(d.noForward) : 0, oversize = d ? n(d.oversize) : 0, noShim = d ? n(d.noShim) : 0;
+  const toViewer = full + noForward + oversize ? { n: full + noForward + oversize, full, noForward, oversize } : null;
+  const fromViewer = noShim ? { n: noShim } : null;
   const h = hubRelay && typeof hubRelay.stalled === 'number' ? { stalled: n(hubRelay.stalled), stalls: n(hubRelay.stalls) } : null;
-  const machine = m && m.total ? m : null, hub = h && h.stalled ? h : null;
-  return machine || hub ? { machine, hub } : null;
+  const hub = h && h.stalled ? h : null;
+  return toViewer || fromViewer || hub ? { toViewer, fromViewer, hub } : null;
 }
 /** The hub relay's ICE candidates (one per hub IPv4), typ relay with the lowest type preference — a direct host pair
  *  that works always wins; the relay is what is left when none does. → candidate strings (no `a=` prefix). */

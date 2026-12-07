@@ -58,8 +58,8 @@
 //      the device link alone, the 8 Mbps fixture, at RTT 1 ms, 30 ms and the 400 ms CONTROL (the window's ceiling: 256 KiB a
 //      round trip ≈ 5.2 Mbps < 8). Each run PRINTS the stand-in's fps / whole frames / kbps / RTP gaps / lag, the agent's sent fps
 //      and kbps, the hub relay's up / down / dropped / stalled and the machine's own drops; at every RTT every RTP gap the stand-in
-//      saw is a datagram the road COUNTED; the control shows the ceiling (and its drops counted) — RED by the release's rule: the
-//      same numbers without the counts say nothing of the datagrams the stand-in never got
+//      saw is a datagram the road COUNTED (a loose bound: gaps in the window, counts over the session); the control shows the ceiling
+//      and its drops counted — the CONTROL is the red (a release agent has no drops row, and its full count could not be > 0)
 //   §11 THE LEG THAT CARRIES NOTHING, end to end (lane stream-udp-leg-fallback — the owner's Mac 2026-10-26: «leg up» at the
 //      offer, 45 s black, `connect_timeout`): §10's dialled daemon, its leg pointed at a MIDDLEBOX (the hub's `legSpec` seam);
 //      only the 34-byte control datagrams cross ⇒ the hub never takes the leg (its probe never came back — r2: the largest leg
@@ -912,10 +912,10 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
   const MEASURE = {};
   for (const [rtt, secs] of [[1, 10], [30, 10], [400, 20]]) { LINK_RTT = rtt; MEASURE[rtt] = await relayedRun({ udpLeg: false }, { secs }); }
   LINK_RTT = 0; await sleep(1000); // the chunks still held land (in order) before the cap's runs go on
-  const counted = (m) => { const d = SM.relayDropsOf(m.agent && m.agent.relay, m.relay); return { machine: d && d.machine ? d.machine.total : 0, full: d && d.machine ? d.machine.full : 0, hub: d && d.hub ? d.hub.stalled : 0, rows: !!(m.agent && m.agent.relay && m.agent.relay.drops) && typeof m.relay.stalled === 'number' }; };
+  const counted = (m) => { const d = SM.relayDropsOf(m.agent && m.agent.relay, m.relay); return { machine: d && d.toViewer ? d.toViewer.n : 0, full: d && d.toViewer ? d.toViewer.full : 0, fromViewer: d && d.fromViewer ? d.fromViewer.n : 0, hub: d && d.hub ? d.hub.stalled : 0, rows: !!(m.agent && m.agent.relay && m.agent.relay.drops) && typeof m.relay.stalled === 'number' }; };
   for (const rtt of [1, 30, 400]) {
     const m = MEASURE[rtt], d = counted(m), ag = m.agent || {};
-    console.log(`  MEASURE · placed RTT ${rtt} ms (the window allows ${WIN_KBPS(rtt)} kbps) · the device link alone · the 8 Mbps fixture: the stand-in got ${m.fps} fps (${m.whole} whole) at ${m.kbps} kbps, ${m.gaps} RTP gaps, its lag +${m.lag} ms · the agent sent ${ag.fps} fps at ${ag.kbps} kbps · the hub relay up ${m.relay.up} down ${m.relay.down} dropped ${m.relay.dropped} (stalled ${m.relay.stalled}, ${m.relay.stalls} stalls) · the machine dropped ${d.machine} (full ${d.full})`);
+    console.log(`  MEASURE · placed RTT ${rtt} ms (the window allows ${WIN_KBPS(rtt)} kbps) · the device link alone · the 8 Mbps fixture: the stand-in got ${m.fps} fps (${m.whole} whole) at ${m.kbps} kbps, ${m.gaps} RTP gaps, its lag ${m.lag > 0 ? '+' : ''}${m.lag} ms · the agent sent ${ag.fps} fps at ${ag.kbps} kbps · the hub relay up ${m.relay.up} down ${m.relay.down} dropped ${m.relay.dropped} (stalled ${m.relay.stalled}, ${m.relay.stalls} stalls) · the machine dropped ${d.machine} of its packets to the viewer (full ${d.full}) and ${d.fromViewer} of the viewer\'s`);
   }
   for (const rtt of [1, 30]) {
     const m = MEASURE[rtt], d = counted(m);
@@ -923,10 +923,6 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
   }
   const M4 = MEASURE[400], d4 = counted(M4);
   ok(M4.relay.via === 'link' && gateOf(d4.rows) && M4.kbps < 0.8 * 8000 && M4.kbps <= WIN_KBPS(400) * 1.1 && d4.full > 0 && M4.gaps > 0 && M4.gaps <= d4.machine, `THE CONTROL at a placed RTT of 400 ms: the window's ceiling shows — the stand-in got ${M4.kbps} kbps of the 8000 sent (the window allows ${WIN_KBPS(400)}), ${M4.gaps} RTP gaps, every one a datagram the machine counted (${d4.machine}, ${d4.full} at its full backlog)`, { kbps: M4.kbps, fps: M4.fps, whole: M4.whole, gaps: M4.gaps, lag: M4.lag, counted: d4, agent: M4.agent && M4.agent.relay, relay: M4.relay });
-  { // RED by the release's rule (its agent has no drops row, its hub no stalled count): the same control's numbers say nothing of what the stand-in never got
-    const relAgent = { ...(M4.agent && M4.agent.relay) }; delete relAgent.drops; const relHub = { ...M4.relay }; delete relHub.stalled; delete relHub.stalls;
-    ok(M4.gaps > 0 && SM.relayDropsOf(relAgent, relHub) === null, `RED (the release's road, judged by its rule over the control's own numbers): ${M4.gaps} datagrams the stand-in never got, and nothing counted to say so`);
-  }
   // RUN C: a hub that never answers the leg ⇒ the device link from the first picture; answered ⇒ UP; silenced mid-run ⇒ the link again
   let mute = true;
   const C = await relayedRun({ legMute: () => mute }, { src: FIXTURE, secs: 0 });
