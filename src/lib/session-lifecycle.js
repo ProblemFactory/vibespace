@@ -27,7 +27,7 @@ import { lateFocus, openStart, PAGE_START, unattendedOpen } from './late-focus.j
 // B-c87d (r364 MUST 1): «nobody on this page started it» is a FACT of the page (late-focus.js unattendedOpen), never an id an open reuses
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
 import { carriedGeometry } from './stage-rules.js'; // the geometry a replaced window carries: a borrowed hero's HOME, never the Stage's slot (verify r1 of inc-munl8jkl-gaih)
-import { attachSlab } from './view-visibility.js'; // perf r1: the slab an attach asks for (floor | text)
+import { attachSlab, pageSeen } from './view-visibility.js'; // perf r1: the slab an attach asks for (floor | text)
 import { memberState, poolSubmenuModel, submenuNoteWords, pinRowWords } from './pool-priority-model.js';
 import { pinPaysOf } from '../spend-authorizer.js'; // r5623: THE MONEY OF A PIN — the one law of both pins (PURE) // THE CONVERSATION'S POOL PIN (2026-09-28): the pool row's submenu, as a PURE model
 import { deviceLocale } from './i18n.js';
@@ -1068,7 +1068,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // perf r1: the slab this attach asks for — a window just created is
     // displayed, so only the burst rule applies (a page reload / a cold open of
     // many windows shares a few text windows; the rest take the floor).
-    this.ws.request({ type: 'attach', sessionId: serverId, slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}) }, (msg) => {   // STAGE B: a window the restore holds off-screen gets no transcript byte until it is shown
+    this.ws.request(Object.assign({ type: 'attach', sessionId: serverId, slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}) }, pageSeen(shown === false, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): `seen` only when a person can see it now   // STAGE B: a window the restore holds off-screen gets no transcript byte until it is shown
       // PROOF OF LIFE (2.234.1's ack, consumed here too): the server answers
       // this synchronously at the top of every attach, so a long wait after it
       // is the transcript pull / history rebuild working — not a dead

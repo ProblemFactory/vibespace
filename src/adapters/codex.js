@@ -1099,11 +1099,13 @@ async function foldedCall(pool, op, payload, opts) {
     if (n >= FOLD_ASKS_MAX) throw readerRefusedAs(`the transcript could not be read to its end within ${FOLD_ASKS_MAX} pages — try again in a moment`, 'busy', 'fold-pages-bound');
     let r;
     try {
-      r = await pool.call(op, { ...payload, page, call, ...(put ? { put } : {}) }, n ? { ...(opts || {}), page: true } : opts);
+      const asPage = opts && typeof opts.pageOf === 'function' ? !!opts.pageOf(n) : n > 0;   // E4 law (c), 主开发 r9600: a walk nobody waits on asks even its first page as a page, until a person joins it
+      r = await pool.call(op, { ...payload, page, call, ...(put ? { put } : {}) }, asPage ? { ...(opts || {}), page: true } : opts);
       put = null;
       if (r && Array.isArray(r.__turns)) { const t = r.__turns; t.unjudged = r.unjudged; return t; }   // the map's code word rides the list, in-process
       const more = r && r.__foldMore;
       if (!more) return r;
+      if (opts && typeof opts.onPage === 'function') { try { opts.onPage(more); } catch { } }   // E4 law (d): the walk's place (its byte, the file's size), read by the attach's seed judgement
       if (opts && opts.signal && opts.signal.aborted) throw Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });
       // r7410 (3): the long lines are judged INSIDE the driver — a short read there is asked once more like any other fold call's
       if (Array.isArray(more.long) && more.long.length) put = await judgeLongLines(pool, payload, more.long);

@@ -650,6 +650,7 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
     CX.transcriptConvertAsync = () => new Promise(() => { });
     const late = await slab(A.fp, 10, 20, { rangeWaitMs: 40 });
     ok(late.cards === 'late' && Array.isArray(late.messages), `a pass that does not answer within its wait is not waited for: E1's slab, said «${late.cards}» (the pass goes on)`, { cards: late.cards });
+    require(path.join(REPO, 'src/transcript-service.js'))._walksForTest.reset();   // the stand-in lane above never answers: its driver is forgotten before the next leg
     CX.transcriptConvertAsync = async () => { throw Object.assign(new Error('EACCES: permission denied, open'), { code: 'EACCES' }); };
     let caught = null; try { await slab(A.fp, 10, 20); } catch (e) { caught = e; }
     CX.transcriptConvertAsync = async () => { throw Object.assign(new Error('the transcript reader is restarting'), { code: 'transcript_reader_restarting' }); };
@@ -662,11 +663,12 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
     ok(!('cards' in off) && asks.length === n1 && Array.isArray(off.messages), 'without `ranges` (history.rangeCards OFF): no lane ask and no word added — E1\'s answer as it stood');
   } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
   const R = read('src/routes/sessions.js');
-  ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) === true;/.test(R) && /\.\.\.\(rangeOn \? \{ ranges: true, seeded: !!\(seam\.stamp && seam\.stamp\.seeded\), ceilLine: gap\.tailStartLine \} : \{\}\)/.test(R) && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : \{\}\) \}\);/.test(R),
-    'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is ON — off by default in the release .436 (主开发 r9345), an unset value off; its word said, OFF none');
+  const TSs = read('src/transcript-service.js');
+  ok(/const rangeOn = createTranscriptService\.rangeCardsOn\(serverSetting\);/.test(R) && /function rangeCardsOn\(serverSetting\) \{ return typeof serverSetting === 'function' && HAT\.rangeCardsOn\(serverSetting\('history\.rangeCards'\)\); \}/.test(TSs) && /const unseeded = !!\(seam\.stamp && !seam\.stamp\.seeded\);/.test(R) && /\.\.\.\(rangeOn && !unseeded \? \{ ranges: true, seeded: !!\(seam\.stamp && seam\.stamp\.seeded\), ceilLine: gap\.tailStartLine \} : \{\}\)/.test(R) && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : rangeOn && unseeded \? \{ cards: 'unseeded' \} : \{\}\) \}\);/.test(R),
+    'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is ON — off by default in the release .436 (主开发 r9345), an unset value off (one reading of the switch, src/transcript-service.js rangeCardsOn, which asks src/history-at.js) AND the resident is seeded — E4 line 8 (主开发 r9600): an unseeded resident takes E1 for every older page of its load, said «unseeded»; its word said, OFF none');
 }
 
-console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and no road passes one in this stage (主开发 r9089: no act of its own ever seeds a resident)');
+console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and ONE road passes one: the shown attach\'s, asked within its bound (主开发 r9600 line 7; r9089: no act of its own ever seeds a resident)');
 {
   const NZ = require(path.join(REPO, 'src/normalizers.js')), SS = require(path.join(REPO, 'src/session-store.js'));
   // THE REBUILD: a seed taken for its stamp numbers the resident as the whole does; a seed of another stamp is not taken
@@ -688,8 +690,8 @@ console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and no road pass
   const calls = srcs.flatMap(([f, t]) => callsOf(t).map((c) => [f, c]));
   const seededCall = calls.filter(([, c]) => /\bseed\b/.test(c)).map(([f]) => f);
   const WSs = read('src/ws-handler.js'), closeBlock = WSs.slice(WSs.indexOf("ws.on('close', () => {"), WSs.indexOf("ws.on('close', () => {") + 1200);
-  ok(calls.length >= 3 && seededCall.length === 0 && callsOf('function rebuildHistory(a, { seed = null } = {}) { } x.rebuildHistory(s, id, r, { seed })').length === 1 && !fs.existsSync(path.join(REPO, 'src/server/history-reseed.js')) && !/reseed|rebuildHistory/i.test(closeBlock) && !/residentSeed/.test(read('src/transcript-service.js')),
-    `no road hands a rebuild a seed (${calls.length} calls read: ${seededCall.join(', ') || 'none'} with one; the reader finds a planted one), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
+  ok(calls.length >= 3 && seededCall.length === 1 && seededCall[0] === 'src/ws-handler.js' && /\.\.\.\(attachSeedAsk && attachSeedAsk\.seed \? \{ seed: attachSeedAsk\.seed \} : \{\}\)/.test(calls.find(([, c]) => /\bseed\b/.test(c))[1]) && callsOf('function rebuildHistory(a, { seed = null } = {}) { } x.rebuildHistory(s, id, r, { seed })').length === 1 && !fs.existsSync(path.join(REPO, 'src/server/history-reseed.js')) && !/reseed|rebuildHistory/i.test(closeBlock) && !/residentSeed/.test(read('src/transcript-service.js')),
+    `ONE road hands a rebuild a seed — the shown attach's, its seed asked within the bound (${calls.length} calls read: ${seededCall.join(', ') || 'none'} with one; the reader finds a planted one), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
 }
 
 
@@ -883,10 +885,10 @@ console.log('§19 THE WALK GOES ON AFTER A LATE PAGE (主开发 r9089 (8)): the 
   const TS_SRC = read('src/transcript-service.js');
   const swap = (src, a, b) => { if (src.split(a).length !== 2) throw new Error(`§19 red copy: the anchor is not there once: ${a.slice(0, 80)}`); return src.replace(a, b); };
   // the red: the door hands the walk a signal it pulls when its wait ends (the walk stops at its next page — nobody waits for it)
-  let RED_SRC = swap(TS_SRC, "    const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', q);\n",
-    "    const stopAtLate = new AbortController(); const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', q, { signal: stopAtLate.signal });\n");
-  RED_SRC = swap(RED_SRC, "    const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), waitMs); });\n",
-    "    const late = new Promise((res) => { timer = setTimeout(() => { stopAtLate.abort(); res(RANGE_LATE); }, waitMs); });\n");
+  let RED_SRC = swap(TS_SRC, "    const turn = await walkTurn(key, 'page', () => convertAsk(key, fp, r.backend || 'claude', q), { attended: true, deadline: t0 + waitMs });\n",
+    "    const stopAtLate = new AbortController(); const turn = await walkTurn(key, 'page', () => convertAsk(key, fp, r.backend || 'claude', q, { signal: stopAtLate.signal }), { attended: true, deadline: t0 + waitMs });\n");
+  RED_SRC = swap(RED_SRC, "    const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), Math.max(0, waitMs - (Date.now() - t0))); });\n",
+    "    const late = new Promise((res) => { timer = setTimeout(() => { stopAtLate.abort(); res(RANGE_LATE); }, Math.max(0, waitMs - (Date.now() - t0))); });\n");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const realAsync = CX.transcriptConvertAsync;
   const lateRun = async (TSmod, tag) => {
@@ -1203,6 +1205,121 @@ console.log('§25 STAGE 2b (主开发 r9480): A RETRACTION FAR BACK — the tomb
   ok(!!sNow && !!sOld && sNow.bytes - sOld.bytes === P.marks.exactBytes && P.marks.exactBytes > 0, `the pass's counted bytes grow by the marks' exact ids: ${sNow && sNow.bytes} against ${sOld && sOld.bytes} without the term — ${sNow && sOld ? sNow.bytes - sOld.bytes : '?'} B, the marks' ${P.marks.exactBytes} B`);
   // record 3326's law with rows in play: a pass is never a view «not proven whole» — its manager never takes the strike before the view
   ok(P.mm.recordsFromStart !== false && Number.isFinite(P.marks.exactBytes) && P.marks.exactBytes > 0, `the pass's manager never takes the tail strike (recordsFromStart ${J(P.mm.recordsFromStart)}); the row's exact ids counted in the pass's bytes (${P.marks.exactBytes} B)`);
+}
+
+console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) lines 6–10): five laws, each with its red');
+{
+  const Module = require('module');
+  const loadCopy = (rel, src) => { const file = path.join(REPO, rel); const m = new Module(file, null); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file)); m._compile(src, file); return m.exports; };
+  const swap = (src, a, b) => { if (src.split(a).length !== 2) throw new Error(`§26 red copy: the anchor is not there once: ${a.slice(0, 80)}`); return src.replace(a, b); };
+  const TSM = require(path.join(REPO, 'src/transcript-service.js')), CX = require(path.join(REPO, 'src/adapters/codex.js')), SS = require(path.join(REPO, 'src/session-store.js')), NZ = require(path.join(REPO, 'src/normalizers.js'));
+  const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js'));
+  const TS_SRC = read('src/transcript-service.js'), real = CX.transcriptConvertAsync;
+  const copyOf = (pairs) => { let src = TS_SRC; for (const [x, y] of pairs) src = swap(src, x, y); return loadCopy('src/transcript-service.js', src); };
+  const fpCopy = (tag) => { const f = path.join(HOME, `walk-${tag}.jsonl`); fs.writeFileSync(f, A.L.join('\n') + '\n'); return f; };
+  const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a lane of stand-ins: every convert ask recorded (its kind; whether its first page is asked as a page), each answered when the leg says
+  const stubLane = () => { const calls = []; CX.transcriptConvertAsync = (fp, backend, q, opts) => { let res; const pr = new Promise((r) => { res = r; }); calls.push({ fp, kind: q && q.kind, page0: !!(opts && typeof opts.pageOf === 'function' ? opts.pageOf(0) : opts && opts.page), opts, res }); return pr; }; return calls; };
+  const ENa = entriesOf(A.L), La = runStarts(A.L).filter((k) => k > 0)[4], stampOf = (fp) => ({ byte: ENa[La].start, ino: fs.statSync(fp).ino, dev: fs.statSync(fp).dev, skipped: La, runCut: null });
+  const svcOf = (T) => T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), hosts: null });
+  try {
+    // (a) SHOWN IS THE PAGE's OWN WORD: the hub walks only for an attach whose page said `seen: true`; it never infers it
+    const words = async (T) => {
+      T._walksForTest.reset(); const calls = stubLane(), out = {};
+      for (const [k, seen] of [['nothing', undefined], ['notShown', false], ['aString', 'true'], ['seen', true]]) { const n0 = calls.length; await T.attachWalk({ conv: `a-${k}`, fp: fpCopy(`a-${k}`), prefix: PREFIX, seen, rangeOn: true }); out[k] = calls.length - n0; }
+      for (const c of calls) c.res({ at: 1, lines: 1, done: true });
+      await tick(); return out;
+    };
+    const a = await words(TSM), aRed = await words(copyOf([['return seen === true && rangeOn === true', 'return seen !== false && rangeOn === true']]));
+    const VV = require(path.join(REPO, 'src/lib/view-visibility.js')), CVs = read('src/lib/chat-view.js'), SLs = read('src/lib/session-lifecycle.js'), WSs = read('src/ws-handler.js');
+    ok(a.nothing === 0 && a.notShown === 0 && a.aString === 0 && a.seen === 1 && aRed.nothing === 1
+      && VV.pageSeen(false, 'visible') === true && VV.pageSeen(true, 'visible') === false && VV.pageSeen(false, 'hidden') === false && VV.pageSeen(false, null) === false
+      && CVs.includes("if (pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null)) attachFrame.seen = true;")
+      && SLs.includes("}, pageSeen(shown === false, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
+      && /attachWalk\(\{[^\n]*seen: data\.seen, rangeOn: require\('\.\/transcript-service'\)\.rangeCardsOn\(serverSetting\)/.test(WSs),
+      `(a) SHOWN IS THE PAGE's OWN WORD: an attach that states nothing walks ${a.nothing}, «not shown» ${a.notShown}, a word that is not «true» ${a.aString}, «seen» ${a.seen}; both attach frames say it only when a person can see the window (the page in front, the window not held off-screen) and the hub reads data.seen alone — RED (a copy reading «not false» as shown): an attach that stated nothing walks ${aRed.nothing}`, { a, aRed });
+
+    // (b) ONE WALK A CONVERSATION: an attach's walk in flight; the page, the seed and a first turn of that conversation join it
+    const oneWalk = async (T) => {
+      T._walksForTest.reset(); const calls = stubLane(), X = fpCopy('b'), svc = svcOf(T), ref = { backend: 'claude', sessionId: SID, cwd: HOME };
+      await T.attachWalk({ conv: SID, fp: X, prefix: PREFIX, seen: true, rangeOn: true });
+      const pageP = svc.gapSlabAt(ref, X, 0, 4, { prefix: PREFIX, ranges: true, rangeWaitMs: 60000 });
+      const seedP = T.attachSeed({ conv: SID, fp: X, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(X), boundMs: 60000 });
+      const turnP = T.firstTurnWalk({ fp: X, backend: 'claude', prefix: PREFIX, threadId: SID, rangeOn: true });
+      await sleep(50); const whileWalking = calls.length, joinedWhile = T._walksForTest.WALK_COUNT.joined;
+      let settled = false; Promise.all([pageP, seedP, turnP].map((x) => Promise.resolve(x).catch(() => null))).then(() => { settled = true; });
+      for (let i = 0; i < 400 && !settled; i++) { const c = calls.find((x) => !x.done); if (c) { c.done = true; c.res(c.kind === 'range' ? { messages: [], from: 0, to: 4 } : c.kind === 'seed' ? { seed: { turnIndex: 1 } } : { at: 1, lines: 1, done: true }); } await sleep(5); }
+      const C = T._walksForTest.WALK_COUNT; return { whileWalking, joinedWhile, settled, kinds: calls.map((c) => c.kind), twoAtOnce: C.twoAtOnce };
+    };
+    const b = await oneWalk(TSM), bRed = await oneWalk(copyOf([["    const turn = await walkTurn(key, 'page', () => convertAsk(key, fp, r.backend || 'claude', q), { attended: true, deadline: t0 + waitMs });\n    if (!turn.done) return { notHere: 'late' };   // the walk in flight goes on; E1's slab answers this page\n    const ask = turn.done;\n", "    const ask = convertAsk(key, fp, r.backend || 'claude', q);\n"]]));
+    ok(b.settled && b.whileWalking === 1 && b.twoAtOnce === 0 && b.joinedWhile >= 3 && J(b.kinds) === J(['pass', 'range', 'seed']) && bRed.twoAtOnce >= 1,
+      `(b) ONE WALK A CONVERSATION: while an attach's walk is in flight the older page, the seed and a first turn of that conversation ask nothing of the lane (${b.whileWalking} ask in flight) — they join it (${b.joinedWhile} joins), then ask one after the other (${b.kinds.join(', ')}), never two at once (${b.twoAtOnce}) — RED (a copy whose page asks without joining): ${bRed.twoAtOnce} asks of one file at once`, { b, bRed });
+
+    // (c) A PERSON's PAGE GOES FIRST — the real lane: three attach walks queued behind its held worker, then a person's older page in
+    // another conversation; the page is answered before the walks (a walk nobody waits on asks every page as a page)
+    const personFirst = async (T, tag) => {
+      T._walksForTest.reset(); CX.transcriptConvertAsync = real;
+      const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } } });
+      CX._setTranscriptPoolForTest(pool); CX._setPageForTest({ bytes: 1 << 30, ms: 60000 });
+      const order = [];
+      try {
+        const P = fpCopy(`c-person-${tag}`), refP = { backend: 'claude', sessionId: `c-person-${tag}`, cwd: HOME }, svc = svcOf(T);
+        await svc.gapSlabAt(refP, P, 0, 4, { prefix: PREFIX, ranges: true, rangeWaitMs: 60000 });   // the person's conversation, walked before
+        const L = pool.lane('convert'), sab = new SharedArrayBuffer(4), held = L.call('__hold', { sab, ms: 20000 }).catch(() => null);
+        for (let k = 0; k < 400 && !L.stats().inflight; k++) await sleep(5);
+        const WK = T._walksForTest, walks = [];   // the walks' first pages queue behind the held worker before the person's page is asked
+        for (const i of [1, 2, 3]) { const f = fpCopy(`c-w${i}-${tag}`); await T.attachWalk({ conv: `c-w${i}-${tag}`, fp: f, prefix: PREFIX, seen: true, rangeOn: true }); const w = WK.WALKING.get(WK.walkKey(f, PREFIX, `c-w${i}-${tag}`)); walks.push(w ? w.done.then(() => order.push(`walk ${i}`)) : Promise.resolve(order.push(`walk ${i} not started`))); }
+        await sleep(20);
+        const page = svc.gapSlabAt(refP, P, 0, 4, { prefix: PREFIX, ranges: true, rangeWaitMs: 60000 }).then((x) => { order.push('page'); return x; });
+        await sleep(20);
+        Atomics.store(new Int32Array(sab), 0, 1); Atomics.notify(new Int32Array(sab), 0); await held;
+        const pg = await page; await Promise.all(walks);
+        return { order, cards: pg && pg.cards };
+      } finally { CX._setPageForTest(null); CX._setTranscriptPoolForTest(null); try { pool.close(); } catch { } }
+    };
+    const c = await personFirst(TSM, 'g'), cRed = await personFirst(copyOf([['    pageOf: () => !w.attended,\n', '    pageOf: (n) => n > 0,\n']]), 'r');
+    const WSAFE = read('src/safe-fs.js');
+    ok(c.order[0] === 'page' && c.cards === 'range' && cRed.order.indexOf('page') === 3 && WSAFE.includes('const at = job.page ? -1 : this._waiting.findIndex((j) => j.page);'),
+      `(c) A PERSON's PAGE GOES FIRST: three attach walks queued behind the lane's held worker, then a person's older page in another conversation — answered first (${c.order.join(' → ')}; «${c.cards}»): a walk nobody waits on asks even its first page as a page, and the pool serves any other job before a page — RED (a copy whose walk asks its first page as a person's): ${cRed.order.join(' → ')}`, { c, cRed });
+
+    // (d) NO WAIT THAT CANNOT BE WON: judged before the wait — a file whose walk could not reach the stamp inside the bound asks nothing
+    // and waits nothing (answered at once, unseeded); a near one is seeded through the lane and the rebuild takes it
+    const LONG = path.join(HOME, 'walk-long.jsonl'); fs.writeFileSync(LONG, A.L.join('\n') + '\n'); fs.truncateSync(LONG, 200 * 1024 * 1024);   // sparse: its size, never read
+    const farSeed = async (T) => { T._walksForTest.reset(); const calls = stubLane(); const r = await T.attachSeed({ conv: 'd-long', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) }); return { why: r.why, seed: r.seed, asks: calls.length, toWalk: r.toWalk, C: { ...T._walksForTest.WALK_COUNT.seed } }; };
+    const d = await farSeed(TSM), dRed = await farSeed(copyOf([['  if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: \'beyond-reach\', toWalk }; }\n', '']]));
+    CX.transcriptConvertAsync = real; TSM._walksForTest.reset();
+    const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } } });
+    let near = null, rebuilt = null;
+    try {
+      CX._setTranscriptPoolForTest(pool);
+      const N = fpCopy('d-near'), st = stampOf(N);
+      near = await TSM.attachSeed({ conv: SID, fp: N, prefix: PREFIX, seen: true, rangeOn: true, stamp: st, boundMs: 60000 });   // the judgement, then the lane's own seed (a wide bound: the seed's truth is judged here, its time by (d) above)
+      const sm = Object.create(SS.SessionMessages.prototype); sm._all = A.L.slice(La).map((l) => JSON.parse(l)).filter((x) => !isSubagentMessage(x)); sm._display = sm._all.slice(); sm._ensureParsed = () => { }; sm._residentStart = st;
+      const session = { backend: 'claude', claudeSessionId: SID, cwd: HOME, buffer: '', mode: 'chat' };
+      await NZ.rebuildHistory(session, PREFIX, sm.raw(), near && near.seed ? { seed: near.seed } : {});
+      rebuilt = { seeded: !!(session._residentStart && session._residentStart.seeded), d: compare(wholeIn(A.W, La, A.L.length), session._normalizer.messages.filter((m) => !HUB_ONLY.test(m.id))) };
+    } finally { CX._setTranscriptPoolForTest(null); try { pool.close(); } catch { } }
+    ok(d.why === 'beyond-reach' && d.asks === 0 && !d.seed && d.toWalk > TSM.REACH_BYTES && dRed.asks === 1 && dRed.why === 'late' && !dRed.seed
+      && !!near && !!near.seed && near.why === 'seeded' && !!rebuilt && rebuilt.seeded && rebuilt.d.length === 0,
+      `(d) NO WAIT THAT CANNOT BE WON: a 200 MiB file (${d.toWalk} bytes to walk, past the ${TSM.REACH_BYTES} a walk covers inside ${TSM.SEED_BOUND_MS} ms) asks the lane nothing (${d.asks}) and is answered at once, unseeded («${d.why}»); a near stamp is seeded by the lane and the rebuild takes it (seeded ${rebuilt && rebuilt.seeded}, ${rebuilt ? rebuilt.d.length : '?'} differences from the whole) — RED (a copy without the judgement): the far file asked (${dRed.asks}) and sat out the bound, back unseeded («${dRed.why}»)`, { d, dRed, near: near && near.why, rebuilt: rebuilt && { seeded: rebuilt.seeded, d: rebuilt.d.slice(0, 2) } });
+
+    // (e) THE HUB's START IS COUNTED: fifty attaches, three of them saying `seen` — three walks, forty-seven none; the switch OFF — none
+    const start = async (T, on) => {
+      T._walksForTest.reset(); const calls = stubLane(); const rangeOn = T.rangeCardsOn((k) => (k === 'history.rangeCards' ? on : undefined));
+      for (let i = 0; i < 50; i++) await T.attachWalk({ conv: `e-${i}`, fp: fpCopy(`e-${i}`), prefix: `${PREFIX.slice(0, -2)}${String(i).padStart(2, '0')}`, seen: i % 17 === 3 ? true : i % 2 ? false : undefined, rangeOn });
+      const kinds = calls.map((x) => x.kind), pages = calls.every((x) => x.page0 === true); for (const x of calls) x.res({ at: 1, lines: 1, done: true }); await tick();
+      return { walks: kinds.length, pass: kinds.filter((k) => k === 'pass').length, pages, rangeOn };
+    };
+    const eOn = await start(TSM, true), eOff = await start(TSM, false), eRed = await start(copyOf([['return seen === true && rangeOn === true', 'return seen === true']]), false);
+    ok(eOn.walks === 3 && eOn.pass === 3 && eOn.pages && eOff.walks === 0 && !eOff.rangeOn && eRed.walks === 3 && /if \(session\.mode === 'chat'\) require\('\.\/transcript-service'\)\.attachWalk\(/.test(WSs),
+      `(e) THE HUB's START IS COUNTED: fifty attaches, three saying «seen» — ${eOn.walks} walks (each page asked as a page: ${eOn.pages}), forty-seven none; the same start with history.rangeCards OFF — ${eOff.walks}; every chat attach goes through this one call (src/ws-handler.js) — RED (a copy blind to the switch): ${eRed.walks} walks with it off`, { eOn, eOff, eRed });
+  } finally { CX.transcriptConvertAsync = real; TSM._walksForTest.reset(); }
+  // LINE 8 by the route's own lines (§11 reads them too) and LINE 7 by the attach's: the seed asked before the join, handed to the rebuild
+  const RSs = read('src/routes/sessions.js'), WSs2 = read('src/ws-handler.js');
+  ok(/const unseeded = !!\(seam\.stamp && !seam\.stamp\.seeded\);/.test(RSs) && /if \(req\.query\.walk\) \{ const w = await createTranscriptService\.firstTurnWalk\(/.test(RSs)
+    && WSs2.indexOf('const attachSeedAsk = data.seen === true') > 0 && WSs2.indexOf('const attachSeedAsk = data.seen === true') < WSs2.indexOf('// STAGE B, THE LAW (r7927 (2)): a SHOWN attach is never answered by a RING rebuild'),
+    'LINES 7 AND 8 by their own lines: the route answers an unseeded resident by E1 for every older page («unseeded») and walks on a first turn (walk=1); the shown attach asks its seed before the rebuild\'s join and hands it to the rebuild');
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
