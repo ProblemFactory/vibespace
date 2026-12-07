@@ -121,7 +121,7 @@ console.log('④c 主开发 r9071: THE LINES BOTH SIDES READ — one maker for e
   const pair = PL.pairLine({ link: 'pl-1a2b3c4d', name: 'Desk A', limits: { outBytes: 1 } }), status = PL.statusLine({ limits: { outBytes: 1 } });
   const rp = PL.readPairLine({ ...pair, extra: 'a field nobody wrote' }), rs = PL.readStatusLine({ ...status, extra: 1 });
   const want = (f) => [...PL.LINE_FIELDS[f]].sort().join();
-  const NEVER_WORDS = ['eval', 'cookies', 'storage', 'screenshot', 'upload', 'download', 'pdf', 'batch', 'set', 'network', 'clipboard', 'state'];
+  const NEVER_WORDS = ['eval', 'cookies', 'storage', 'upload', 'download', 'pdf', 'batch', 'set', 'network', 'clipboard', 'state'];
   ok(keys(pair) === want('pair') && keys(status) === want('status') && keys(rp) === want('pair') && keys(rs) === want('status'),
     'ONE FIELD LIST each: the pair line\'s maker writes exactly its fields and its reader reads exactly them (a field the other side never wrote is not read); the status line the same', { pair: keys(pair), rp: keys(rp), status: keys(status), rs: keys(rs) });
   ok(pair.verbs.length > 10 && ['get', 'click', 'open', 'read'].every((v) => pair.verbs.includes(v)) && NEVER_WORDS.every((v) => !pair.verbs.includes(v)) && pair.verbs.join() === status.verbs.join() && pair.verbs.join() === PV.offeredVerbs().join() && rp.verbs.join() === pair.verbs.join(),

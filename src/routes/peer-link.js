@@ -138,6 +138,9 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     const told = a && door.TOLD ? a[door.TOLD] : null;
     if (told && (res.destroyed || (req.socket && req.socket.destroyed))) { try { engine.noteHandback(told.browserKey, told.note); } catch { /* its own write said it */ } }
     else if (told) { const sock = req.socket; let finished = false; res.on('finish', () => { finished = true; }); res.on('close', () => { if (!finished || (sock && sock.errored)) { try { engine.noteUnknown(told.browserKey, told.note); } catch { /* said in the log */ } } }); }   // 主开发 r9276: Node 22 says 'finish' for an answer whose socket broke mid-write (the write's callback runs before the stream errs out) — the socket's own error says it was not finished, on every Node
+    // row B-98ea unit 2d C4a (主开发 r9191 (10)): A PICTURE's ANSWER — its PNG as the body, its small line in ONE ASCII header (no note
+    // rides it: the door never takes one for a picture)
+    if (a && a.ok && Buffer.isBuffer(a.picture)) { res.status(200).set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store', [PL.PICTURE_HEADER]: PL.pictureHeader(a.line) }); return res.end(a.picture); }
     res.status(a.ok ? 200 : 409).json(a);
   });
   // the doors' own parse refusals (over the bound, or no JSON): charged at the stranger gate, said by a code — never the hub's error page

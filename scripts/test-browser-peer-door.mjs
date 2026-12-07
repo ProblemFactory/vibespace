@@ -12,6 +12,10 @@
 //   ⑤ one command a holder (busy); ⑥ 120 asks a minute a link (peer_rate); ⑦ a scrub refused ⇒ no output; ⑧ a person's prompt standing
 //     ⇒ peer_needs_owner, nothing run; ⑨ no bracket in this tree ⇒ peer_unavailable; ⑩ a refused attach answers its code
 //     (not_owner ⇒ not_granted, browser_paused / browser_restarting by name).
+//   ⑰ (row B-98ea unit 2d C4a) THE PICTURE: the run's gates, then NO standing fact (a dialog, a blind watch, a loop, a busy page,
+//     Chrome's own window; a vault secret standing ⇒ picture_unreadable), the keeper's capture, its bytes; the lease read again; the
+//     closed codes; THE NOTE NEVER RIDES A PICTURE (r9077 (1)); the real route answers the bytes and ONE ASCII header. REDS: a picture
+//     passing a loop; a door taking the note for a picture.
 // Run: node scripts/test-browser-peer-door.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,11 +49,11 @@ function dialogFact({ prompt = false, passkey = 'none', facts = {} } = {}) {
   // 主开发 r7853 (4): THE FRAME IN FULL — every field the real dialog answer always carries (src/routes/browser.js dialogAnswerFor,
   // pinned both ways by ⑮), and the standing facts a leg plants on it (a dialog open, a loop, a page that answers nothing, Chrome's own window)
   return { watched: true, profileId: PID, passkey: PK.passkeyBlock(pk), prompt: prompt ? ST.promptBlock({ id: 'pr-0001', type: 'http-auth', openedAt: clock, origin: 'https://shop.example', realm: 'shop', scheme: 'basic' }, { now: clock }) : null,
-    open: facts.open || null, text: '', notes: [], stuck: null, blind: false, unattributed: false, loading: null, loop: facts.loop || null, loopShared: false,
+    open: facts.open || null, text: '', notes: [], stuck: null, blind: !!facts.blind, unattributed: !!facts.unattributed, loading: null, loop: facts.loop || null, loopShared: !!facts.loopShared,
     ...(facts.pageBusy ? { pageBusy: facts.pageBusy } : {}), ...(facts.native ? { native: facts.native } : {}) };
 }
-function world({ linkId = LINK.id, execFailed = false, note = undefined, road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, unread = false, fillRefused = false, endAtFill = false, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
-  const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [], answered: [], fill: [] };
+function world({ picture = null, pictureLeaseGone = false, linkId = LINK.id, execFailed = false, note = undefined, road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, unread = false, fillRefused = false, endAtFill = false, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
+  const asked = { picture: [], holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [], answered: [], fill: [] };
   const leases = new Map();
   // the facts a leg awaits (never a sleep): the attach and the driver call ENTERED
   const fact = () => { let r = null; const p = new Promise((x) => { r = x; }); return { p, r }; };
@@ -67,6 +71,7 @@ function world({ linkId = LINK.id, execFailed = false, note = undefined, road = 
     execForLease: async (pid, bk, argv, o) => { asked.exec.push({ pid, bk, argv, o }); entered.exec.r(); if (execThrows) throw new Error('the runtime threw'); if (slowRun) await slowRun; if (leaseGoneAfterRun) leases.delete(bk); return { ok: !execFailed, code: execFailed ? 1 : 0, stdout: out + '\n', stderr: 'a stderr line that never crosses', json: null, error: null }; },
     auditPeer: (o) => { asked.audit.push(o); }, noteLeaseUrl: () => { }, awaitInterruptionSettled: async () => { }, interruptionFor: () => null,
     leasesFor: (bk) => leases.get(bk) || [],
+    pictureForLease: async (pid, bk, o) => { asked.picture.push({ pid, bk, o }); if (pictureLeaseGone) leases.delete(bk); return picture; },   // row B-98ea 2d C4a: the keeper's capture (an export: test-browser-peer-holder ⑧)
   };
   // 主开发 r7996: the watch's answer to a page dialog, the live fill's verdict and the re-check after a lift (each pinned both ways in ⑮)
   const dialogs = { answer: async (t, o) => { asked.answered.push(o); if (!facts.open) return { ok: false, code: 'no_dialog', error: 'No page dialog is open' }; return { ok: true, dialog: { type: 'confirm', message: 'Delete the draft?' }, text: o.accept ? 'the page dialog was accepted' : 'the page dialog was dismissed' }; },
@@ -75,12 +80,14 @@ function world({ linkId = LINK.id, execFailed = false, note = undefined, road = 
     scrubOutput: async (t, o) => { entered.scrub.r(); if (scrubGate) await scrubGate; return scrubTooLarge ? { refused: 'over the scrub bound', tooLarge: true, cap: 4, sizes: {} } : scrubRefused ? { refused: 'worker down', sizes: {} } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }; } };
   const engine = { ...(note !== undefined ? { takeNote: () => { const n = note; note = null; return n; } } : {}), holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key, name: CONV.name, at: clock, lastUsedAt: clock } : null) };
   const br = bracket ? {
-    dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm && !unread ? { ...(facts.checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: dialogFact({ prompt, passkey, facts }) } : {}; },   // r7996: `unread` — the real answer when no watch, no target or a throw
+    dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm && !unread ? { ...(facts.checkActiveTabFence ? { checkActiveTabFence: true } : {}), ...(facts.scrubOutput ? { scrubOutput: true } : {}), dialog: dialogFact({ prompt, passkey, facts }) } : {}; },   // r7996: `unread` — the real answer when no watch, no target or a throw
     dialogTargetFor: () => ({ ok: true, profileId: PID, ephemeral: false, sessionId: null, browserKey: 'bk-5eed0001' }), endVerb: () => { asked.ended++; },
     foreignOf: () => ({ ids: new Set(['sess-local-9']), pids: new Set() }),
   } : null;
   return { keeper, dialogs, engine, bracket: br, asked, leases, entered, end: () => { standing = false; } };
 }
+/** row B-98ea 2d C4a: a copy of the door with ONE named edit */
+const MC4 = (src, at, to, tag) => M.load('src/server/browser-peer-door.js', anchored(src, at, to, tag), tag);
 const doorOf = (w, mod = PD) => mod.create({ keeper: w.keeper, dialogs: w.dialogs, engine: w.engine, bracket: w.bracket || { dialogAnswerFor: 1 }, now, log: quiet });
 const ARGV = ['get', 'title'];
 // the keeper's road refused, in the real answer's shape (src/server/browser-keeper.js peerRoadOf: ok, code, why, error)
@@ -548,5 +555,86 @@ await (async () => {
   const r = await meet(M.load('src/routes/peer-link.js', anchored(RSRC, "    res.json(PL.pairLine({ link: r.link, name: r.name, limits: LIMITS }));   // 主开发 r9071: the line both sides read, by its ONE maker (its verbs stated)\n", RELEASE_PAIR, 'the pair line without verbs'), 'pair-no-verbs'), 'red');
   ok(!r.run && r.firstRun && r.firstRun.code === 'peer_verb_refused' && r.asks <= 2, `RED (the pair line without verbs, as it stood): the first command is refused on the asking side before it is sent (${r.firstRun && r.firstRun.code}; the ask door met ${r.asks} time(s) — the status and the profiles only)`, { code: r.firstRun && r.firstRun.code, asks: r.asks });
 })().catch((e) => ok(false, '⑯ the meeting threw', e && (e.stack || e.message)));
+
+console.log('⑰ row B-98ea unit 2d C4a: THE PICTURE — the run\'s gates, no standing fact, the keeper\'s capture, its bytes and one header; the note never rides it');
+await (async () => {
+  const DSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const PLm = require('../src/peer-link.js'), PVm = require('../src/browser-peer-verbs.js'), PPm = require('../src/browser-peer-picture.js');
+  const PNG8 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const SHOT = ['screenshot'];
+  const TAKEN = { ok: true, png: PNG8, width: 100, height: 60, ratio: 1, painted: 3 };
+  const shot = (w, mod = PD) => doorOf(w, mod).run({ link: LINK, conversation: CONV, profile: PID, argv: SHOT });
+  const w = world({ picture: TAKEN });
+  const a = await shot(w);
+  ok(a.ok && Buffer.isBuffer(a.picture) && a.picture.equals(PNG8) && a.line.width === 100 && a.line.height === 60 && a.line.at === clock && a.line.lease === 'new' && !('out' in a),
+    'the picture answers its covered bytes and a small line (its size, the lease, this side\'s clock) — no text', { line: a.line });
+  ok(w.asked.exec.length === 0 && w.asked.picture.length === 1 && w.asked.picture[0].pid === PID && w.asked.picture[0].bk === 'bk-5eed0001' && w.asked.picture[0].o.since === clock && w.asked.attach.length === 1,
+    'taken by the keeper\'s capture on the holder\'s road (pictureForLease, since the ask began) — never the driver\'s own screenshot (no driver call)', { picture: w.asked.picture, exec: w.asked.exec.length });
+  ok(w.asked.audit.length === 1 && w.asked.audit[0].ok === true && w.asked.audit[0].peer === LINK.id && w.asked.dialog.some((o) => o.ended === true), 'its audit line names the link; the dialog watch armed for it is ended', { audit: w.asked.audit, dialog: w.asked.dialog });
+  // A PICTURE PASSES NO STANDING FACT — each by its why, the capture never asked
+  const SCENES = [['a page dialog open', { open: { id: 'dl-1', type: 'confirm' } }, 'dialog_open'], ['a tab the watch cannot see into', { blind: true }, 'watch_blind'], ['a dialog the watch cannot place', { unattributed: true }, 'watch_blind'],
+    ['a navigation loop (a loop\'s way out for the person\'s own command line, never for a linked asker)', { loop: { urls: ['https://shop.example/a', 'https://shop.example/b'], readable: false } }, 'page_loop'], ['a loop on a shared browser', { loopShared: true }, 'page_loop'],
+    ['a page that answers nothing', { pageBusy: { code: 'page_busy', text: 'the page answers nothing', silent: [], popups: [], boundMs: 3000 } }, 'page_busy'], ['Chrome\'s own window', { native: { kind: 'beforeunload', text: 'Leave site?' } }, 'native_dialog']];
+  for (const [label, facts, why] of SCENES) {
+    const ws = world({ picture: TAKEN, facts });
+    const r = await shot(ws);
+    ok(!r.ok && r.code === 'peer_needs_owner' && r.why === why && ws.asked.picture.length === 0, `${label}: peer_needs_owner (${why}) — no picture taken`, r);
+  }
+  const wsec = world({ picture: TAKEN, facts: { scrubOutput: true } }); const rsec = await shot(wsec);
+  ok(!rsec.ok && rsec.code === 'picture_unreadable' && !rsec.why && wsec.asked.picture.length === 0 && Object.prototype.hasOwnProperty.call(PPm.UNREADABLE_WHYS, PD.pictureFence({ dialog: {}, scrubOutput: true }).why),
+    'a profile whose vault secrets the text road scrubs: picture_unreadable (its why, secret_on_page, said on this side only) — a filled name may be painted where no box covers it', rsec);
+  const wun = world({ picture: TAKEN, unread: true }); const run = await shot(wun);
+  const wfill = world({ picture: TAKEN, fillRefused: true }); const rfill = await shot(wfill);
+  ok(run.code === 'peer_needs_owner' && run.why === 'not_read' && rfill.code === 'peer_needs_owner' && rfill.why === 'fill_fence' && wun.asked.picture.length === 0 && wfill.asked.picture.length === 0,
+    'a dialog answer not read (a picture is no reading verb) and a vault fill standing: peer_needs_owner — no picture taken', { run, rfill });
+  const LOOPRED = MC4(DSRC, "  if (d.loop || d.loopShared) return { code: 'peer_needs_owner', why: 'page_loop' };\n", '', 'c4a-loop');
+  const wl = world({ picture: TAKEN, facts: SCENES[3][1] }); const rl = await shot(wl, LOOPRED);
+  ok(rl.ok === true && wl.asked.picture.length === 1, 'RED (a door whose picture passes a loop as the person\'s own command line does): a page in a loop is pictured — ⑰ reads it', { ok: rl.ok });
+  // the lease read again after the capture; the keeper's refusals cross by the closed codes
+  const wg = world({ picture: TAKEN, pictureLeaseGone: true }); const rg = await shot(wg);
+  ok(!rg.ok && rg.code === 'grant_ended' && !rg.picture, 'the lease gone while the capture ran (untick, End link): grant_ended and NO bytes', rg);
+  const AFTERRED = MC4(DSRC, '        if (after) return after;\n', '', 'c4a-no-after');
+  const wgr = world({ picture: TAKEN, pictureLeaseGone: true }); const rgr = await shot(wgr, AFTERRED);
+  ok(rgr.ok === true && Buffer.isBuffer(rgr.picture), 'RED (a door that does not read the lease again after the capture): the bytes of a page whose lease was taken away leave — ⑰ reads it', { ok: rgr.ok });
+  const codes = [];
+  for (const c of ['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'browser_no_cdp', 'not_attached']) { const wc = world({ picture: { ok: false, code: c, why: 'moved' } }); const rc = await shot(wc); codes.push([c, rc.code, rc.why || null]); }
+  ok(codes.every(([c, got, why]) => got === (PD.PICTURE_ANSWERS.includes(c) ? c : 'picture_unreadable') && why === null) && PD.PICTURE_ANSWERS.length === 5,
+    `the keeper's refusal crosses by its closed code (${PD.PICTURE_ANSWERS.join(', ')}); any other is picture_unreadable — the why never crosses`, codes);
+  // r9077 (1): THE NOTE NEVER RIDES A PICTURE — a note waiting, a picture asked, the note still there, then told ONCE with the next answer with words
+  const N = { at: clock - 60000, heldMs: 120000, text: 'the blue one, please' };
+  const wn = world({ picture: TAKEN, note: { ...N } }); const dn = doorOf(wn);
+  const p1 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: SHOT }), t1 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }), t2 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(p1.ok && !p1.handedBack && t1.ok && t1.handedBack && t1.handedBack.text === N.text && t2.ok && !t2.handedBack, 'a note waiting, a picture asked: the picture carries no note; the next answer with words tells it, once', { p1: !!p1.handedBack, t1: t1.handedBack, t2: !!t2.handedBack });
+  const NOTERED = MC4(DSRC, "    if (told.picture) return ans;   // row B-98ea 2d C4a (r9077 (1)): a picture carries no person's words — the note waits for an answer with words\n", '', 'c4a-note');
+  const wnr = world({ picture: TAKEN, note: { ...N } }); const dr = doorOf(wnr, NOTERED);
+  const q1 = await dr.run({ link: LINK, conversation: CONV, profile: PID, argv: SHOT }), u1 = await dr.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(q1.ok && !!q1.handedBack && !u1.handedBack, 'RED (a door that takes the note for a picture): the owner\'s words ride a picture (whose line never says them) and the next answer with words has none — ⑰ reads it', { q1: q1.handedBack, u1: !!u1.handedBack });
+  // THE ROUTE (real) over a stand-in door: the picture's answer is its bytes and ONE ASCII header the reader reads back exactly
+  const express = require('express'); const http = require('node:http');
+  const RT = require('../src/routes/peer-link.js');
+  const SECRET = 'vslk_' + 'p'.repeat(43);
+  const viaRoute = async (doorAnswer) => {
+    const engine = { held: () => false, linkOf: (sx) => (sx === SECRET ? { link: { id: LINK.id, name: LINK.name } } : null), noteHandback: () => true, noteUnknown: () => true };
+    const door = { TOLD: PD.TOLD, rate: () => null, profiles: () => ({ ok: true, v: 1, profiles: [] }), run: async () => doorAnswer };
+    const app = express(); app.use(RT.create({ engine, door, keeper: () => null, authEnabled: () => true, address: () => null, now, log: quiet }).router);
+    const srv = http.createServer(app); await new Promise((res) => srv.listen(0, '127.0.0.1', res));
+    try {
+      const body = JSON.stringify({ v: 1, ask: 'browser.run', conversation: CONV, profile: PID, argv: SHOT });
+      const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/peer-link/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SECRET}` }, body });
+      return { status: r.status, type: r.headers.get('content-type'), header: r.headers.get(PLm.PICTURE_HEADER), store: r.headers.get('cache-control'), bytes: Buffer.from(await r.arrayBuffer()) };
+    } finally { srv.closeAllConnections?.(); await new Promise((res) => srv.close(() => res())); }
+  };
+  const ra = await viaRoute(a);
+  const line = PLm.readPictureHeader(ra.header);
+  ok(ra.status === 200 && /^image\/png/.test(String(ra.type)) && ra.store === 'no-store' && ra.bytes.equals(PNG8) && /^[A-Za-z0-9_-]+$/.test(String(ra.header)) && ra.header.length <= PLm.PICTURE_HEADER_MAX,
+    'THE ROUTE: 200, image/png, the covered bytes as the body, its line in ONE ASCII header (base64url, bounded)', { status: ra.status, type: ra.type, header: ra.header });
+  ok(!!line && Object.keys(line).sort().join() === [...PLm.PICTURE_LINE_FIELDS].sort().join() && line.width === 100 && line.height === 60 && line.lease === 'new' && line.at === clock && line.v === PLm.V,
+    'the header read back is exactly the line\'s fields (its size, the lease, this side\'s clock) — no person\'s words', line);
+  const rr = await viaRoute({ ok: false, v: 1, code: 'picture_busy' });
+  ok(rr.status === 409 && /json/.test(String(rr.type)) && rr.header === null && JSON.parse(rr.bytes.toString('utf8')).code === 'picture_busy', 'a refused picture answers 409 JSON by its code, no picture header', { status: rr.status, type: rr.type });
+  ok(PLm.readPictureHeader('x'.repeat(PLm.PICTURE_HEADER_MAX + 1)) === null && PLm.readPictureHeader('not base64url!') === null && PLm.readPictureHeader(Buffer.from('[1]').toString('base64url')) === null,
+    'the header\'s reader refuses one past its bound, one not base64url, one not an object');
+  ok(PVm.peerReply(SHOT, 'a text').ok === false && PVm.peerReply(SHOT, 'a text').why === PVm.PICTURE_TEXT_WHY, 'the verb table\'s rule: a picture\'s reply never crosses as text');
+})().catch((e) => ok(false, '⑰ the picture threw', e && (e.stack || e.message)));
 
 report();

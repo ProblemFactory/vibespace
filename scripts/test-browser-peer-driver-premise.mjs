@@ -97,9 +97,11 @@ try {
   // filled-field measure (READ_ROWS): a row added to the table later is red HERE, not at the next box row
   const tableRows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((s) => `${verb} ${s}`) : [verb]));
   const runNames = new Set(ROWS4.map(([, argv]) => { const v = PV.peerVerdict(argv); return v.ok ? (v.sub ? `${v.verb} ${v.sub}` : v.verb) : ''; }));
-  const byName = { 'dialog accept': "ab(['dialog', 'accept'])", 'dialog dismiss': "ab(['dialog', 'dismiss'])" };
+  // row B-98ea unit 2d C4a: «screenshot» is never the DRIVER's verb for a linked asker (the owning door takes the picture on the holder's
+  // scoped road) — the heavy suite names it so in its own case census
+  const byName = { 'dialog accept': "ab(['dialog', 'accept'])", 'dialog dismiss': "ab(['dialog', 'dismiss'])", screenshot: "&& x !== 'screenshot');" };
   const unmeasured = tableRows.filter((r) => !runNames.has(r) && !(byName[r] && heavy.includes(byName[r])));
-  ok(tableRows.length >= 32 && unmeasured.length === 0, `every verb and sub the table admits (${tableRows.length}) has its case on the real driver (RUN_ROWS, or the dialog cases by name)`, unmeasured);
+  ok(tableRows.length >= 32 && unmeasured.length === 0, `every verb and sub the table admits (${tableRows.length}) has its case on the real driver (RUN_ROWS, or the dialog cases and the picture row by name)`, unmeasured);
   const tableFlags = Object.entries(PV.ROWS).flatMap(([verb, row]) => [row, ...Object.values(row.sub || {})].flatMap((r) => Object.keys(r.flags || {}).map((f) => `${verb} ${f}`)));
   const flagNames = new Set(FLAG_ROWS.map(([, argv]) => `${argv[0]} ${argv[1]}`));
   const undriven = tableFlags.filter((f) => !flagNames.has(f));

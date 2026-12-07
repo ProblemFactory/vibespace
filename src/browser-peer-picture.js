@@ -71,6 +71,7 @@ const UNREADABLE_WHYS = Object.freeze({
   read_failed: 'the page could not be read before the capture',
   frame: 'a frame of the page could not be read',
   shadow: 'a closed part of the page (a closed shadow root) holds what no read can see',
+  secret_on_page: 'a secret the vault filled stands on this profile — the page may paint it where no field\'s box covers it',
 });
 
 /** the ratio of one capture (F1): the layout metrics' scale × the device ratio must equal the image's height over the visual viewport's */
