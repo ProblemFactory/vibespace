@@ -50,6 +50,7 @@ export const stillSavingWords = (name) => t('{name}: still saving…', { name })
 /** B-e0df (r6076 (1)(b)(c)): what a folder merge SAID, in the reader's language — another copy's stage in the folder (running, or left
  *  by one that stopped: never removed by its look), one inside the copy, not copied, and a move that therefore kept its source */
 export function fsNoteText(n) {
+  if (n && n.code === 'modes_not_kept') return t("{name} landed, but the disk at «{dest}» keeps no permissions: it stands with that disk's own", { dest: n.dest || '', name: n.name || '' });   // 主开发 r9578 (6)
   if (n && n.code === 'stage_left') return t('another copy\'s unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)', { dest: n.dest || '', name: n.name || '' });
   if (n && n.code === 'stage_skipped') return t('not copied: {name} — an earlier copy\'s unfinished stage inside the copied folder', { name: n.name || '' });
   if (n && n.code === 'source_kept') return t('the move kept its source «{name}»: it holds what was not copied', { name: n.name || '' });
@@ -161,6 +162,7 @@ export function cancelEndOf({ ok, pressed, uncarried = false, road = null, reply
   if (!ok || !pressed) return null;
   if (uncarried && road === 'device') return 'uncarried-device';   // row B-420a (c): a device's own copy, said by name
   if (uncarried && road === 'device-move') return 'uncarried-device-move';   // and its own move
+  if (uncarried && road === 'landed') return 'uncarried-landed';   // 主开发 r9578: the press came after the name was taken
   if (uncarried && road === 'pieces') return 'uncarried-pieces';   // 主开发 r9453 (b): a file written in pieces landed after its last look — never «in one piece»
   if (uncarried) return 'uncarried';
   return reply && reply.ended ? 'ended' : 'unknown';
@@ -174,6 +176,7 @@ export function cancelEndWords(how, name) {
   if (how === 'ended') return t('{name} had already finished when Cancel was pressed', { name });
   if (how === 'uncarried') return t('the Cancel came while {name} was being written in one piece and could not stop it — it has landed', { name });
   if (how === 'uncarried-device') return t("{name} was copied by that machine's own agent, which a Cancel cannot stop from here — it ran to its end", { name });
+  if (how === 'uncarried-landed') return t("the Cancel came after {name} had taken its name — it has landed whole", { name });
   if (how === 'uncarried-pieces') return t("the Cancel came after {name}'s last piece had been read — it has landed whole", { name });
   if (how === 'uncarried-device-move') return t("{name} was moved by that machine's own agent, which a Cancel cannot stop from here — it ran to its end", { name });
   if (how === 'unknown') return t('{name} landed whole — the Cancel did not stop it', { name });
