@@ -536,7 +536,18 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     // option --output» (that file: written, not printed)
     // r9751 (2): the singular form tutorials write (--export-secret-key) and every unambiguous short form of the two; -o / --output
     // (its short forms from --ou) name the file it is written to
-    if ((name === 'gpg' || name === 'gpg2') && !args.some((x) => /^-o/.test(x) || /^--ou(?:t(?:p(?:u(?:t)?)?)?)?(?:=|$)/.test(x))) {
+    // r9867 (i): where the export goes is --output's VALUE — «-» is standard output (a print, held); a file is written, not printed;
+    // the short form may sit in a cluster (-ao key.asc) or carry its value glued (-okey.asc)
+    const gpgOut = () => {
+      for (let k = 0; k < args.length; k++) {
+        const x = args[k]; let m;
+        if ((m = /^--ou(?:t(?:p(?:u(?:t)?)?)?)?(?:=([\s\S]*))?$/.exec(x))) return m[1] !== undefined ? m[1] : (k + 1 < args.length ? args[k + 1] : null);
+        if (!x.startsWith('--') && (m = /^-[a-zA-Z]*?o([\s\S]*)$/.exec(x))) return m[1] ? m[1] : (k + 1 < args.length ? args[k + 1] : null);
+      }
+      return null;
+    };
+    const gout = (name === 'gpg' || name === 'gpg2') ? gpgOut() : null;
+    if ((name === 'gpg' || name === 'gpg2') && (gout === null || gout === '-')) {
       const e = args.map((x) => (x.startsWith('--export-secret-k') && '--export-secret-keys'.startsWith(x) ? '--export-secret-keys' : x.startsWith('--export-secret-s') && '--export-secret-subkeys'.startsWith(x) ? '--export-secret-subkeys' : null)).find(Boolean);
       if (e) return { kind: 'gpg', file: 'gpg ' + e };
     }
@@ -547,11 +558,11 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   // r9751 (1): each store tool's GLOBAL options that take a separate value, from its page (kubernetes.io kubectl; AWS CLI «Global
   // Options»; docker's base command; podman(1) GLOBAL OPTIONS; az «Global Parameters») — their value is no word of the command
   const OPT_VALUED = {
-    kubectl: /^(?:--(?:as|as-group|azure-container-registry-config|cache-dir|certificate-authority|client-certificate|client-key|cloud-provider-gce-l7lb-src-cidrs|cloud-provider-gce-lb-src-cidrs|cluster|context|default-not-ready-toleration-seconds|default-unreachable-toleration-seconds|kubeconfig|log-backtrace-at|log-dir|log-file|log-file-max-size|log-flush-frequency|namespace|password|profile|profile-output|request-timeout|server|stderrthreshold|tls-server-name|token|user|username|v|vmodule)|-[nsv])$/,
+    kubectl: /^(?:--(?:as|as-group|azure-container-registry-config|cache-dir|certificate-authority|client-certificate|client-key|cloud-provider-gce-l7lb-src-cidrs|cloud-provider-gce-lb-src-cidrs|cluster|context|default-not-ready-toleration-seconds|default-unreachable-toleration-seconds|kubeconfig|log-backtrace-at|log-dir|log-file|log-file-max-size|log-flush-frequency|namespace|password|profile|profile-output|request-timeout|server|stderrthreshold|tls-server-name|token|user|username|v|vmodule|as-uid|kuberc|as-user-extra|proxy-url|storage-driver-buffer-duration|storage-driver-db|storage-driver-host|storage-driver-password|storage-driver-table|storage-driver-user)|-[nsv])$/,   // r9867 (iii): + «kubectl options»' as-uid, kuberc and the rest with a value
     aws: /^--(?:endpoint-url|output|query|profile|region|color|ca-bundle|cli-read-timeout|cli-connect-timeout|cli-binary-format|cli-error-format)$/,
     docker: /^(?:--(?:config|context|host|log-level|tlscacert|tlscert|tlskey)|-[cHl])$/,
     podman: /^(?:--(?:cdi-spec-dir|cgroup-manager|connection|events-backend|hooks-dir|identity|imagestore|log-level|module|network-config-dir|out|root|runroot|runtime|runtime-flag|ssh|storage-driver|storage-opt|tls-ca|tls-cert|tls-details|tls-key|tmpdir|url|volumepath)|-c)$/,
-    az: /^(?:--(?:output|query)|-o)$/,
+    az: /^(?:--(?:output|query|subscription)|-o)$/,   // r9867 (iii): + --subscription («Name or ID of subscription», on each az command's page)
   };
   const STORE_TOOLS = /^(aws|gcloud|az|kubectl|docker|podman|gh)$/;   // r9618 (1): their SUBCOMMAND (the first positional word) is no file; r9522: their bare words are subcommands — `cd ~/.kube && kubectl config view` passes
   // U3a, unit 2a's search card: a search tool's PATTERN is text, never a file (GNU grep 3.12 «grep [option]... [patterns] [file]...»;
