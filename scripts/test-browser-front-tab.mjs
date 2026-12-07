@@ -936,7 +936,7 @@ async function doorWaitLeg(Kmod, tag, { armMs = 40, placeMs = 70 } = {}) {
   ok(D.b.ok && D.b.openAt >= 0 && D.b.armAsk !== null && D.b.said.length === 1, 'B-23e3 unit (a): the watch answers «not armed» (its bound) — the tab is sent all the same and the journal SAYS it (never left unsent, never silently unwatched)', D.b);
   // RED: the keeper as lined (the door's wait cut out) — the address goes before the watch or the hold is asked
   let ksD = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const i0 = ksD.indexOf('          // B-23e3 unit (a) (主开发 r9690 / r9705): THE TAB IS SENT TO ITS ADDRESS ONLY AFTER'), i1 = i0 < 0 ? -1 : ksD.indexOf('          // lane site-reset-windows: the url is NAVIGATED, never waited for', i0);
+  const i0 = ksD.indexOf('          // B-23e3 unit (a) (主开发 r9690 / r9705'), i1 = i0 < 0 ? -1 : ksD.indexOf('          // lane site-reset-windows: the url is NAVIGATED, never waited for', i0);
   if (i0 < 0 || i1 < 0) ok(false, 'CONTROL setup: the door\'s wait is in the keeper (B-23e3 unit (a))', { i0, i1 });
   else {
     ksD = anchored(ksD, ksD.slice(i0, i1), '', 'B-23e3 unit (a) RED: the door as lined (no wait)');
