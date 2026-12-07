@@ -576,6 +576,19 @@ try {
   if (redGo.plant !== 1 || !ansGoR || ansGoR.ok !== true) { skipped++; console.log('  ⊘ SKIP §P2b red — the copy\'s line never ran at a press the hub accepted (witness ' + J({ redGo, ok: ansGoR && ansGoR.ok, code: ansGoR && ansGoR.code }) + '): no red judged'); }
   else ok(redGo.cold === 0, 'RED (witness: the copy\'s line ran at a press the hub accepted): the copy restarts nothing — the leg above reads the page\'s own restart, never the hub\'s answer alone', { redGo, restart: ansGoR.restart });
 
+  console.log('§P2c AN ANSWER THAT NEVER CAME (主开发 r9868 (c)) — the press\'s POST held by the page\'s own fetch, then dropped: the dialog says the no-answer sentence and promises no restart');
+  const hNa = { ...thits };
+  await openT('en');
+  await ev(`(() => { const f0 = window.fetch; window.__naFetch = 0; window.fetch = (u, o) => (String(u).includes('/api/accounts/pool-terminal/move') ? (window.__naFetch++, new Promise((_, rej) => setTimeout(() => rej(new TypeError('Failed to fetch')), 200))) : f0(u, o)); return true; })()`);
+  const sawNa = await pressMove('#user-todos-popup', 'Move now… (an answer that never came)');
+  await clickEl(`document.querySelector('#pool-terminal-move-dialog .pool-terminal-move-confirm')`, 'Move now (an answer that never came)');
+  const toastNa = await waitToast('No answer came from the hub');
+  const goneNa = await waitFor(`!document.getElementById('pool-terminal-move-dialog')`);
+  const settledNa = await waitFor('window.__presses.length === 1');   // the positive marker first: its door answered
+  const pageNa = await ev(`({ fetched: window.__naFetch, cold: window.__cold.length })`);
+  ok(sawNa && typeof toastNa === 'string' && /nothing restarts from here: the conversation stays where it is/.test(toastNa) && !/restarts on this page/.test(toastNa) && goneNa && settledNa && pageNa.fetched === 1 && pageNa.cold === 0 && thits.press === hNa.press,
+    '§P2c an answer that never came (the POST held, then dropped): the dialog says «No answer came from the hub … nothing restarts from here …» and promises no restart; the page ran none, and no press reached the hub', { toastNa, pageNa });
+
   console.log('§P3 AT THE CAP — Member Q\'s hour of restarts filled: «Move now» refused by name; the item stays, nothing restarted');
   const hourOf = (key) => { const v = engT.spendGuard.authorize({ reason: 'pool-restart', session: null, identity: { key, name: key }, hold: false }); return v && v.counts ? v.counts.hour : -1; };
   for (let i = 0; i < 400 && hourOf(Q) < 30; i++) engT.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key: Q, name: 'Member Q' }, hold: null });   // test-pool-never-bill-engine fillCap: through the ceiling's own note
