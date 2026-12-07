@@ -1372,7 +1372,7 @@ scripts/test-engine-fleet-live.mjs — lane fleet-plugin-catalog heavy: a REAL s
 src/browser-clone.js — PURE New profile… "Copy logins from" (B-9669): the runtime/lock + cache tables a copy leaves behind (cloneSkip), cloneVerdict, sourceRows, cloneInput; the measured decrypt answer ⇒ kb-features.md
 src/browser-facts.js — SHARED what the browser CLI is on this machine: the version probe (10-min TTL, negative cached, never throws; a miss is a STATE `lastProbe` + the owner's bounded retry ladder, B-0b8c), the daemon runtime; the bare name resolves through resolveRealBinary ⇒ kb-file-structure.md
 src/browser-serve.js — SHARED (fs/os/path + the PURE model + browser-facts; the daemon bundles it) THE `browser-serve` OP TABLE + RUNNER (P4, §3.6/§7.3): version/status/start/stop/cdp-url of a PROFILE browser WHERE IT RUNS (in-process for device #0, inside the agentd for a paired machine) ⇒ kb-file-structure.md
-src/socket-dir.js — SHARED (fs) THE short socket folder's ONE check (row B-ae3c): <base>/vs-ab-<uid> verified (lstat first, never a symlink, this uid's, 0700); browser-env, the attach launch, the keeper and browser-serve ask it.
+src/socket-dir.js — SHARED (fs) the short socket folder's ONE check (row B-ae3c: lstat first, no symlink, this uid's, 0700), the ONE root decision and its look at each start, off the loop; browser-env, the attach launch, the keeper, browser-serve.
 src/server/browser-access.js — ORCH (P4) ONE way to reach a profile browser on ANY machine (the opencode-access shape): `call(hostId, op, params)` = local in-process / the `browser-serve` agentd op (an ssh host: its daemon installed over ssh) / an agent predating the op REFUSED `host_needs_daemon` (never a silent local fallback) ⇒ kb-file-structure.md
 src/server/egress-proxy.js — ORCH (§7.2.1 enforced) the allowlisting CONNECT/http proxy on loopback: admits ONLY what the PURE `egressVerdict` says (re-read per request; loopback never); lane-cloak: a cloak browser + the pinned download each run through one; refusals named ⇒ kb-file-structure.md
 src/server/browser-propose.js + src/lib/browser-proposal-card.js — a tier-2 `blocked` claim = ONE proposal (a chat card patched in place + a For-you item); Approve runs exactly its frozen fields (install, ONLY the host, switch / new CloakBrowser profile, agent told free) ⇒ kb-file-structure.md
@@ -5813,14 +5813,22 @@ Constructed in `src/ws-create.js`'s factory (not server.js: that file is AT its
   from its own HOME / XDG_RUNTIME_DIR and uid; the platform a parameter; `socketDirBase` injected for a suite), hands it to its
   runtime (`createBrowserRuntime({socketDir})`, a reader read at each call: set under every call's own extras, after the
   `AGENT_BROWSER_*` scrub — a call's pairs still name their own root), and answers it to the agent's CLI (`socketRootOf`,
-  /resolve). A decision that found a FOLDER stays decided; one that was a REFUSAL is made again at the next named start
-  (主开发 r9530 (1): the person may have put the folder right, and a hub's restart locks the vault). ONLY WHERE NEEDED: a runtime
+  /resolve). THE LOOK (主开发 r9635): the decision stays the one made at creation, and its FOLDER is looked at again at every
+  start, OFF the main loop (`lookSocketRoot` over `ownedSocketDirAsync`, fs.promises): a folder that is gone is made again under
+  the same checks; one that is no longer ours is refused by name; a refusal is never kept (a person may put the folder right, a
+  temp cleaner may empty it under a hub that runs for weeks, and a hub's restart locks the vault). The named start looks first;
+  an ephemeral start looks too, first in its in-flight block (the keeper's root is every call's fallback under its pairs; the
+  pairs' own root, when they name one, wins). socketRootOf needs no look of its own: no browser of the keeper runs under a root
+  no start's look decided, and it answers the last look's. ONLY WHERE NEEDED: a runtime
   folder or a short home hands the driver EXACTLY the release's environment (test-browser-pin ⑦ pins it, with its red). A
-  folder that cannot be used (planted, foreign) is said in the journal and a named start refuses BY NAME before the road, the
-  display probe or any spawn (`socket_dir_unavailable`, `B.socketRootRefusal`: the bytes, the cause, the way out — put the
-  folder right and the next start tries again, with no restart; or a runtime folder, or a shorter home; a short folder that
-  itself does not fit names only the last two). src/browser-serve.js decides by the same function at `install`
-  (`machineSocketRoot`, `bs.decideSocket`) and its `start` refuses the same, a refusal decided again at its next start.
+  folder that cannot be used is said in the journal at each refused look, and a named start refuses BY NAME at the top of its
+  in-flight start, before the proxy, the engine, the tailnet door, the road and the display probe — nothing is probed, opened
+  or spawned before it, so no listener is left to close — and with no record, as the proxy's refusal (`socket_dir_unavailable`,
+  `B.socketRootRefusal`: the bytes, the cause, the way out each cause has — r9636 (2): a planted or foreign folder, «put it
+  right, the next start tries again, with no restart»; a folder that could not be MADE (`refusedKind` 'unwritable': the base
+  not writable, the disk full), the temp folder's free space or permission; and always a runtime folder or a shorter home; a
+  short folder that itself does not fit names only those last two). src/browser-serve.js decides by the same function at
+  `install` (`machineSocketRoot`) and its `start` looks again (`lookSocketRoot`) and refuses the same.
   A SUITE that makes a keeper or browser-serve on a scratch home of 39 bytes or more with no runtime folder and no
   `socketDirBase` makes the machine's shared short folder (never removed, by law): hand the run's scratch as the base, or a
   runtime folder under the run (the one scrub's `xdg`: driverEnv drops any runtime folder that is not the run's own).

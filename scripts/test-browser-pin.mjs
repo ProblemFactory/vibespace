@@ -106,7 +106,8 @@ if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (process.env.FAKE_SOCKET_BOUND === '1') {
   const E = process.env, root = E.AGENT_BROWSER_SOCKET_DIR || (E.XDG_RUNTIME_DIR ? E.XDG_RUNTIME_DIR + '/agent-browser' : (E.HOME || '') + '/.agent-browser');
   const sess = E.AGENT_BROWSER_SESSION || ns, sock = root + '/namespaces/' + ns + '/run/' + sess + '.sock', nb = Buffer.byteLength(sock);
-  fs.appendFileSync(path.join(st, 'socket.log'), JSON.stringify({ verb: a, ns, sess, socketDir: E.AGENT_BROWSER_SOCKET_DIR || null, keys: Object.keys(E).filter((k) => k.startsWith('AGENT_BROWSER_')).sort(), bytes: nb }) + '\\n');
+  const dirOk = E.AGENT_BROWSER_SOCKET_DIR ? (() => { try { const ls = fs.lstatSync(E.AGENT_BROWSER_SOCKET_DIR); return ls.isDirectory() && !ls.isSymbolicLink() && (ls.mode & 0o777) === 0o700 && ls.uid === process.getuid(); } catch { return false; } })() : null;   // r9635: the folder as it stands at this call
+  fs.appendFileSync(path.join(st, 'socket.log'), JSON.stringify({ verb: a, ns, sess, socketDir: E.AGENT_BROWSER_SOCKET_DIR || null, dirOk, keys: Object.keys(E).filter((k) => k.startsWith('AGENT_BROWSER_')).sort(), bytes: nb }) + '\\n');
   if (nb > 103) { out({ success: false, error: "✗ Session name '" + sess + "' is too long. Socket path would be " + nb + " bytes (max 103). Use a shorter session name or set AGENT_BROWSER_SOCKET_DIR to a shorter path." }); process.exit(1); }
 }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
@@ -907,10 +908,10 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
   const HOME_L = path.join(SB, 'home-long-' + 'h'.repeat(30)), HOME_S = path.join(SB, 'h'), XDG = path.join(SB, 'x');
   for (const d of [HOME_L, HOME_S, XDG]) fs.mkdirSync(path.join(d, '.agent-browser'), { recursive: true });
   const sockLog = () => { try { return fs.readFileSync(path.join(AB_STATE, 'socket.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-  const mk7 = (Kmod, tag, { home = HOME_L, xdg = null, base = SB } = {}) => {
+  const mk7 = (Kmod, tag, { home = HOME_L, xdg = null, base = SB, keys = [] } = {}) => {
     const D7 = path.join(ROOT, 'data-b-ae3c-' + tag); fs.mkdirSync(D7, { recursive: true });
     return Kmod.create({ dataDir: D7, homeDir: home, env: () => { const e = { ...keeperEnv(), HOME: home, FAKE_SOCKET_BOUND: '1' }; delete e.XDG_RUNTIME_DIR; if (xdg) e.XDG_RUNTIME_DIR = xdg; return e; }, socketDirBase: base,
-      broadcast: () => { }, serverSetting: (k) => settings[k], serverNotice: () => true, getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set([KEY_A]), limits: { ...LIMITS, CONCURRENT_CAP: 2 }, log, now, tickMs: 3600e3, install: false });
+      broadcast: () => { }, serverSetting: (k) => settings[k], serverNotice: () => true, getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set([KEY_A, ...keys]), limits: { ...LIMITS, CONCURRENT_CAP: 2 }, log, now, tickMs: 3600e3, install: false });
   };
   const start7 = async (k7, p7) => { try { return { st: await k7.start(p7.id), thrown: null }; } catch (e) { return { st: null, thrown: { code: (e && e.code) || null, message: String((e && e.message) || e) } }; } };
   const leg7 = async (Kmod, tag, opts = {}) => {
@@ -951,7 +952,7 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
       return { first: first.thrown, second: { state: second.st && second.st.state, thrown: second.thrown }, root: k7.socketRootOf(null), calls: calls.map((x) => x.socketDir), shortA };
     } finally { try { k7.shutdown(); } catch { } SW7.storeWriter().flushSync(); for (const d of [SBA, elsewhereA]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
   };
-  const kSrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const kSrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), sdSrc7 = fs.readFileSync(path.join(REPO, 'src/socket-dir.js'), 'utf8');
   const M7 = mutantCopies('browser-pin-b-ae3c', REPO);
   const DECIDE7 = "  const decideKeeperSocket = () => require('../socket-dir.js').decideSocketRoot(";
   try {
@@ -996,6 +997,62 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const A7 = await again7(K, 'k');
     ok(!!A7.first && A7.first.code === 'socket_dir_unavailable' && A7.second.state === 'ready' && A7.root.socketDir === A7.shortA && A7.calls.length > 0 && A7.calls.every((x) => x === A7.shortA),
       '⑦ B-ae3c (r9530 (1)): A REFUSAL IS NOT KEPT FOR THE HUB\'s LIFE — the planted folder refused the start; put right, the SAME keeper\'s next start runs under it and the agent\'s CLI is answered it, with no restart', A7);
+    // 主开发 r9635: THE LOOK at each named start. (i) The decided folder REMOVED while the keeper runs: the next start makes it again
+    // (a real folder of this user's, 0700) before its first call of the driver. (ii) REPLACED by a planted link: refused by name before
+    // any call; put right, the next start runs (the refusal is not kept)
+    const look7 = async (Kmod, tag) => {
+      const SBL = path.join(SB, 'k' + tag), elsewhereL = path.join(SB, 'q' + tag); for (const d of [SBL, elsewhereL]) fs.mkdirSync(d, { recursive: true });
+      const shortL = path.join(SBL, `vs-ab-${uid7}`), out = { shortL };
+      const k7 = mk7(Kmod, 'look-' + tag, { home: HOME_L, base: SBL });
+      try {
+        await k7._facts.probeVersion();
+        const p7 = k7.createProfile({ label: 'B-ae3c look ' + tag }, { owner: { kind: 'instance', id: null } });
+        const ns7 = B.sessionNameFor(p7.id);
+        const run = async () => { const s0 = sockLog().length; const r = await start7(k7, p7); const calls = sockLog().slice(s0).filter((x) => x.ns === ns7); try { if (r.st && r.st.state === 'ready') await k7.stop(p7.id); } catch { } return { state: (r.st && r.st.state) || null, thrown: r.thrown, calls: calls.map((x) => ({ verb: x.verb, socketDir: x.socketDir, dirOk: x.dirOk })) }; };
+        out.first = await run();
+        fs.rmSync(shortL, { recursive: true, force: true });
+        out.gone = await run();
+        fs.rmSync(shortL, { recursive: true, force: true }); fs.symlinkSync(elsewhereL, shortL);
+        out.planted = await run();
+        fs.unlinkSync(shortL);
+        out.right = await run();
+      } finally { try { k7.shutdown(); } catch { } SW7.storeWriter().flushSync(); for (const d of [SBL, elsewhereL]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
+      return out;
+    };
+    const ranUnder = (r, dir) => !!r && r.state === 'ready' && r.calls.length > 0 && r.calls.every((x) => x.socketDir === dir && x.dirOk === true);
+    const lookedOk = (o) => ranUnder(o.gone, o.shortL);
+    const plantRefused = (o) => o.planted.state !== 'ready' && !!o.planted.thrown && o.planted.thrown.code === 'socket_dir_unavailable' && /SYMLINK/.test(o.planted.thrown.message) && /Putting that folder right/.test(o.planted.thrown.message) && o.planted.calls.length === 0 && ranUnder(o.right, o.shortL);
+    const LK7 = await look7(K, 'k');
+    ok(ranUnder(LK7.first, LK7.shortL) && lookedOk(LK7), '⑦ B-ae3c (r9635): the decided folder REMOVED while the keeper runs — the next named start makes it again (a real folder of this user\'s, 0700) before its first call of the driver, and runs under it', { first: LK7.first, gone: LK7.gone });
+    ok(plantRefused(LK7), '⑦ B-ae3c (r9635): the decided folder REPLACED by a planted link — the next named start is refused by name before any call of the driver; put right, the next start runs under it (the refusal is not kept)', { planted: LK7.planted, right: LK7.right });
+    // r9636 (3): AN EPHEMERAL START LOOKS TOO. The conversation's spawn met the planted folder (its pairs name no root) and the keeper's
+    // own root was refused at creation; put right, the next ephemeral start runs under the short folder — the keeper's root, its
+    // fallback under the pairs — and the agent's CLI is answered that root
+    const BE7 = require('../src/server/browser-env.js');
+    const eph7 = async (Kmod, tag, key) => {
+      const SBE = path.join(SB, 'e' + tag), elsewhereE = path.join(SB, 'f' + tag); for (const d of [SBE, elsewhereE]) fs.mkdirSync(d, { recursive: true });
+      const shortE = path.join(SBE, `vs-ab-${uid7}`); fs.symlinkSync(elsewhereE, shortE);
+      const DE = path.join(ROOT, 'data-b-ae3c-eph-' + tag); fs.mkdirSync(DE, { recursive: true });
+      const be = BE7.create({ dataDir: DE, homeDir: HOME_L, serverSetting: (k) => settings[k], log, socketDirBase: SBE });
+      const env = be.envFor({ browserKey: key, cwd: HOME_L });
+      const k7 = mk7(Kmod, 'eph-' + tag, { home: HOME_L, base: SBE, keys: [key] });
+      const out = { shortE };
+      try {
+        await k7._facts.probeVersion();
+        out.pairsNameRoot = (env.pairs || []).some((x) => String(x).startsWith('AGENT_BROWSER_SOCKET_DIR='));
+        fs.unlinkSync(shortE);
+        const s0 = sockLog().length;
+        try { await k7.ensureEphemeral({ browserKey: key, sessionId: 'sess-b-ae3c-' + tag, envPairs: env.pairs, sessionName: 'B-ae3c ' + tag, variant: env.variant }); out.ready = true; } catch (e) { out.ready = false; out.thrown = { code: (e && e.code) || null, message: String((e && e.message) || e).slice(0, 300) }; }
+        const nsE = B.sessionNameFor(key);
+        out.calls = sockLog().slice(s0).filter((x) => x.ns === nsE).map((x) => ({ verb: x.verb, socketDir: x.socketDir, dirOk: x.dirOk, bytes: x.bytes }));
+        out.root = k7.socketRootOf(env.pairs).socketDir;
+        try { for (const id of Object.keys(k7._reg().browsers || {})) await k7.stop(id); } catch { }
+      } finally { try { k7.shutdown(); } catch { } SW7.storeWriter().flushSync(); for (const d of [SBE, elsewhereE]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
+      return out;
+    };
+    const ephOk = (o) => o.pairsNameRoot === false && o.ready === true && o.calls.some((x) => x.verb === 'open') && o.calls.every((x) => x.socketDir === o.shortE && x.dirOk === true) && o.root === o.shortE;
+    const EP7 = await eph7(K, 'k', 'bk-0000ae3e');
+    ok(ephOk(EP7), '⑦ B-ae3c (r9636 (3)): an EPHEMERAL start looks too — its pairs named no root (the spawn met the planted folder) and the keeper\'s root was refused at creation; put right, the next ephemeral start runs under the short folder and the agent\'s CLI is answered it', EP7);
     // THE PURE DECISIONS (主开发 r9530 (3)): the one function the keeper and a paired machine both ask, its platform a parameter
     const SD7 = require('../src/socket-dir.js'), Sv7 = require('../src/browser-serve.js');
     const PB = path.join(SB, 'pure'), longBase = path.join(SB, 'b'.repeat(60));
@@ -1008,25 +1065,41 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
       '⑦ B-ae3c: macOS — a long home with no runtime folder takes the short per-uid folder (checked, made 0700), one with a runtime folder none; the paired machine decides the same', { mac: mac7.use, macX: macX7.needed });
     ok(nf7.needed === true && nf7.fits === false && !nf7.use && /that folder itself would make a socket path of \d+ bytes/.test(String(nf7.refused)) && !fs.existsSync(nf7.dir || longBase) && /runtime folder \(XDG_RUNTIME_DIR\) or a shorter home path/.test(nfWords) && !/no restart/.test(nfWords),
       '⑦ B-ae3c: A SHORT FOLDER THAT ITSELF DOES NOT FIT — refused with its own byte count, nothing made; its words name only the ways that can work (a runtime folder, a shorter home)', { refused: nf7.refused, words: nfWords.slice(0, 200) });
+    const fileBase = path.join(SB, 'afile'); fs.writeFileSync(fileBase, 'x');
+    const uw7 = SD7.decideSocketRoot({ env: { HOME: HOME_L }, platform: 'linux', base: path.join(fileBase, 'b') }), uwWords = B.socketRootRefusal(uw7, uw7.refused);
+    const plWords = B.socketRootRefusal({ ...uw7, refusedKind: 'planted' }, 'it is a SYMLINK, not a directory');
+    ok(uw7.needed === true && uw7.fits === true && !uw7.use && uw7.refusedKind === 'unwritable' && /could not be written/.test(uwWords) && !/Putting that folder right/.test(uwWords) && /Putting that folder right/.test(plWords),
+      '⑦ B-ae3c (r9636 (2)): A FOLDER THAT CANNOT BE MADE (its base not writable) — its words name the temp folder and its free space or permission, never «putting that folder right», which only a planted or foreign folder\'s words say', { kind: uw7.refusedKind, words: uwWords.slice(0, 240) });
+    const dLoop = SD7.decideSocketRoot({ env: { HOME: HOME_L }, platform: 'linux', base: PB }), shortP = path.join(PB, `vs-ab-${uid7}`);
+    const turnedOf = async (Smod) => { fs.rmSync(shortP, { recursive: true, force: true }); let turned = false; setImmediate(() => { turned = true; }); const r = await Smod.lookSocketRoot(dLoop); return { turned, use: r.use || null, made: fs.existsSync(shortP) }; };
+    const TL7 = await turnedOf(SD7);
+    ok(TL7.turned && TL7.use === shortP && TL7.made, '⑦ B-ae3c (r9635 / r9636 (4)): THE LOOK RUNS OFF THE MAIN LOOP — the loop turns while it looks, and the folder that was gone is made again', TL7);
     // THE REDS on copies of the keeper
     const R7 = await leg7(relK, 'red-release');
     ok(!R7.ready && !!R7.thrown && R7.calls.some((x) => x.bytes > 103 && x.socketDir === null),
       'RED (the release: no decision) — on the long home the driver refuses the 104-byte socket and the named profile does not start; the first ⑦ leg is red on it', { thrown: R7.thrown, bytes: R7.calls.map((x) => x.bytes) });
-    const sdSrc7 = fs.readFileSync(path.join(REPO, 'src/socket-dir.js'), 'utf8');
     const sdAlways = M7.write('src/socket-dir.js', anchored(sdSrc7, "  if (!d.needed) return d;\n  if (!d.fits)", "  if (!d.fits)", 'the short folder only when needed'), 'always');
     const alwaysK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, DECIDE7, `  const decideKeeperSocket = () => require(${JSON.stringify(sdAlways)}).decideSocketRoot(`, 'the keeper asks the one decision'), 'always');
     const AL7 = await leg7(alwaysK, 'red-always', { home: HOME_S });
     ok(!ordinary(AL7, path.join(HOME_S, '.agent-browser')) && AL7.calls.some((x) => x.socketDir === SHORT),
       'RED (a copy that sets the short folder always) — the ordinary state is no longer the release\'s environment; the ordinary-state leg is red on it', { root: AL7.root, socketDirs: AL7.calls.map((x) => x.socketDir) });
-    const keptK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "      if (keeperSocket.needed && !keeperSocket.use) keeperSocket = decideKeeperSocket();", "      /* RED: a refusal kept for the hub's life */", 'a refusal decided again'), 'kept');
+    const keptK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "        keeperSocket = await lookKeeperSocket();\n        if (keeperSocket.needed && !keeperSocket.use) throw namedError(", "        if (keeperSocket.needed && !keeperSocket.use) throw namedError(   /* RED: the decision at creation kept, never looked at again */", 'the look at each named start'), 'kept');
     const AK7 = await again7(keptK, 'kept');
     ok(AK7.second.state !== 'ready' && !!AK7.second.thrown && AK7.second.thrown.code === 'socket_dir_unavailable',
-      'RED (a copy that keeps the refusal for the hub\'s life) — the folder put right, its next start is still refused; the r9530 (1) leg is red on it', AK7.second);
+      'RED (a copy that never looks again) — the folder put right, its next start is still refused; the r9530 (1) leg is red on it', AK7.second);
+    const LKR7 = await look7(keptK, 'kept');
+    ok(!lookedOk(LKR7) && !plantRefused(LKR7), 'RED (the same copy) — the removed folder is not made again before the driver is handed it, and the planted link is handed to the driver: both look legs are red on it', { gone: LKR7.gone, planted: LKR7.planted });
+    const ephK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "      if (keeperSocket.needed) keeperSocket = await lookKeeperSocket();\n", "      /* RED: the ephemeral start does not look */\n", 'the ephemeral start\'s look'), 'eph');
+    const EPR7 = await eph7(ephK, 'r', 'bk-0000ae3f');
+    ok(!ephOk(EPR7) && EPR7.calls.some((x) => x.bytes > 103 && x.socketDir === null), 'RED (a copy whose ephemeral start does not look) — the refused root stands, the driver refuses the long socket; the ephemeral leg is red on it', EPR7);
+    const sdSync = M7.load('src/socket-dir.js', anchored(sdSrc7, "  const r = await ownedSocketDirAsync(d.dir, { recursive: true, uid });", "  const r = ownedSocketDir(d.dir, { recursive: true, uid });   /* RED: the look on the loop */", 'the look off the loop'), 'loop');
+    const TLR7 = await turnedOf(sdSync);
+    ok(!TLR7.turned && TLR7.made, 'RED (a copy whose look runs on the loop) — the loop does not turn while it looks; the off-the-loop leg is red on it', TLR7);
     // the ORDER, read in the source (r9530 (2)): the refusal stands before the road and the display probe of the named start
-    const REFUSE7 = "      if (keeperSocket.needed && !keeperSocket.use) throw failed('socket_dir_unavailable',";
-    const orderOf = (t) => { const ref = t.indexOf(REFUSE7), road = t.indexOf('      const road = AT.launchRoad('), disp = t.indexOf("      rec.display = await displays.factFor({ baseFile: machineConfigFile('machine', p.id)"); return { ref, road, disp, ok: ref > 0 && road > ref && disp > ref }; };
-    const lateText = anchored(anchored(kSrc7, REFUSE7, "      if (false) throw failed('socket_dir_unavailable',", 'the refusal before the road'), "      const lk = await clearProfileLock(p, ns, prevRec);", REFUSE7 + " B.socketRootRefusal(keeperSocket, keeperSocket.refused));   /* RED: after the probes */\n      const lk = await clearProfileLock(p, ns, prevRec);", 'the lock');
-    ok(orderOf(kSrc7).ok && !orderOf(lateText).ok, '⑦ B-ae3c (r9530 (2)): the named start\'s refusal stands BEFORE the road and the display probe — nothing is probed or spawned before it says its door; RED (a copy refusing where it did, after them) read', { tip: orderOf(kSrc7), late: orderOf(lateText) });
+    const REFUSE7 = "        if (keeperSocket.needed && !keeperSocket.use) throw namedError('socket_dir_unavailable',";
+    const orderOf = (t) => { const ref = t.indexOf(REFUSE7), at = (x) => t.indexOf(x), steps = { proxy: at('      const pproxy = await profileProxyFor(p,'), engine: at('        buildEnv = await launchEngineOf(p, buildEnv.engineChoice);'), tailnet: at('      const tn = await tailnetFor(p,'), road: at('      const road = AT.launchRoad('), disp: at("      rec.display = await displays.factFor({ baseFile: machineConfigFile('machine', p.id)") }; return { ref, ...steps, ok: ref > 0 && Object.values(steps).every((x) => x > ref) }; };
+    const lateText = anchored(anchored(kSrc7, REFUSE7, "        if (false) throw namedError('socket_dir_unavailable',", 'the refusal before the road'), "      const lk = await clearProfileLock(p, ns, prevRec);", REFUSE7 + " B.socketRootRefusal(keeperSocket, keeperSocket.refused));   /* RED: after the probes */\n      const lk = await clearProfileLock(p, ns, prevRec);", 'the lock');
+    ok(orderOf(kSrc7).ok && !orderOf(lateText).ok, '⑦ B-ae3c (r9530 (2), r9636 (1)): the named start\'s refusal stands BEFORE the proxy, the engine, the tailnet door, the road and the display probe — nothing is probed, opened or spawned before it says its door; RED (a copy refusing after them) read', { tip: orderOf(kSrc7), late: orderOf(lateText) });
   } finally { try { fs.rmSync(SB, { recursive: true, force: true }); } catch { } }
 }
 

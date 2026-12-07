@@ -267,7 +267,7 @@ export const ROWS = [
   ['src/sessions-assemble.js', 'user-path', 1, 'DOOR\\.blocked\\(', 'B-891e: a session cwd realpath (sync — in the sessions sweep worker; on the main thread only in its inline fallback): null, not cached'],
   ['src/slot-transitions.js', 'own-tree', 8, null, `${DATA}; B-f276 slot-ledger-gap +3: the held ledger reads itself again OFF the loop (the archive folder\'s list, each shard and the live file, fs.promises)`],   // B-574d «usage-readings» (主开发 r5072) +1: the trim's archive shard opened for its synced append
   ['src/sock-path.js', 'own-tree', 4, null, DATA],
-  ['src/socket-dir.js', 'own-tree', 2, null, 'the short socket folder <base>/vs-ab-<uid>[/<profileId>] of our own under B.SOCKET_DIR_BASE (lstat before any mkdir) — B-ae3c, the one check of browser-env, the attach launch, the keeper and browser-serve'],
+  ['src/socket-dir.js', 'own-tree', 4, null, 'the short socket folder <base>/vs-ab-<uid>[/<profileId>] of our own under B.SOCKET_DIR_BASE (lstat before any mkdir) — B-ae3c, the one check of browser-env, the attach launch, the keeper and browser-serve The look (主开发 r9635) +2: the same folder\'s lstat before and after its make, with fs.promises off the loop at each start.'],
   ['src/ssh-key.js', 'own-tree', 1, null, DATA],
   ['src/sync-store.js', 'own-tree', 2, null, DATA],
   ['src/input-inject.js', 'exempt', 2, null, 'lane stream-p1a-transport: the Linux input stub\'s own record (VIBESPACE_INPUT_STUB_FILE — the suites\' witness, unset = no file), read back only to trim it; never a hub path'],

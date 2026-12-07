@@ -51,7 +51,7 @@ const ENV = driverEnv({ ...BASE_ENV }, { roots: [ROOT], tmp: TMP, home: HOME_L }
 const fitsHere = Buffer.byteLength(SHORT) + B.socketTailFor(B.KEEPER_SOCKET_NAMES) <= B.SOCKET_PATH_MAX;
 console.log(`agent-browser: ${REAL_AB} (${ver}) · home ${Buffer.byteLength(HOME_L)} bytes, no runtime folder · the short folder ${SHORT} (${fitsHere ? 'fits' : 'does NOT fit'})`);
 const KEY = 'bk-0000ae3c', LIVE = new Set([KEY]);
-const holdAll = () => { try { holdBrowserRecords(held, ROOT, [DATA, path.join(ROOT, 'data-red')]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } };
+const holdAll = () => { try { holdBrowserRecords(held, ROOT, [DATA, path.join(ROOT, 'data-red')].filter((d) => fs.existsSync(d)))   /* r9646: only the data folders that exist — the red scene's start is refused before it writes one */; } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } };
 process.on('exit', () => { try { holdAll(); holdSocketDaemons(held, { bin: REAL_AB, env: ENV, roots: [ROOT] }); endHeld(held); } catch { } try { endRootedProcesses(ROOT); } catch { } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
 const ab = (args, extra = {}, ms = 20000) => new Promise((res) => execFile(REAL_AB, args, { env: { ...ENV, ...extra }, timeout: ms, encoding: 'utf8' }, (err, stdout, stderr) => res({ code: err ? (err.code || 1) : 0, out: String(stdout || ''), err: String(stderr || '') })));
