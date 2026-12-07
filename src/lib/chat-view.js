@@ -4305,9 +4305,11 @@ class ChatView {
    *  loaded» again over the same total, or the tail it holds already (where a person paged or jumped to stays as it is) */
   _reloadViewSlab(msg) {
     const ms = msg.messages, cur = this._messages || [], off = cur.length - ms.length, total = msg.totalCount || ms.length;
-    const force = this._reopenForce === true; this._reopenForce = false;   // 主开发 r10016 R5: the row's press redraws even the slab drawn
-    if (!force && msg.historyNotLoaded && this._total === total) return;
-    if (!force && off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return;
+    const force = this._reopenForce === true; this._reopenForce = false;
+    if (!force) {   // 主开发 r10016 R5: the row's press redraws even the slab drawn
+    if (msg.historyNotLoaded && this._total === total) return;
+    if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return;
+    }
     // the RESET's road (_fullViewReset): every row it drew goes — a record drawn as a system row too (a peer message, a hook note, a
     // compaction notice) — and the page's own lines are said again after the slab (the «not loaded» one by the caller)
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
