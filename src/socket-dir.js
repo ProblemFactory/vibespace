@@ -12,23 +12,41 @@
  *
  * `decideSocketRoot` (主开发 r9530 (3)): THE ONE DECISION of a driver socket root, the keeper's and a paired machine's — none on
  * Windows; else socketDirDecision by the names a caller runs, from ITS OWN home / XDG_RUNTIME_DIR, and only where that root would
- * pass the bound the short folder, checked here. The platform is a parameter, so every arm is a pure leg.
+ * pass the bound the short folder, checked here. The platform is a parameter, so every arm is a pure leg. `lookSocketRoot`
+ * (主开发 r9635): the decision's folder looked at again at each start, off the main loop (`ownedSocketDirAsync`).
  */
 const fs = require('fs');
 
 const DIR_MODE = 0o700;
 function ownedSocketDir(dir, { recursive = true, uid = (typeof process.getuid === 'function' ? process.getuid() : null) } = {}) {
   let st = null;
-  try { st = fs.lstatSync(dir); } catch (e) { if (e.code !== 'ENOENT') return { ok: false, why: `cannot stat it: ${e.message}` }; }
+  try { st = fs.lstatSync(dir); } catch (e) { if (e.code !== 'ENOENT') return { ok: false, kind: 'unwritable', why: `cannot stat it: ${e.message}` }; }
   if (!st) {
-    try { fs.mkdirSync(dir, { recursive: !!recursive, mode: DIR_MODE }); } catch (e) { if (e.code !== 'EEXIST') return { ok: false, why: `mkdir failed: ${e.message}` }; }
-    try { st = fs.lstatSync(dir); } catch (e) { return { ok: false, why: `vanished after mkdir: ${e.message}` }; }
+    try { fs.mkdirSync(dir, { recursive: !!recursive, mode: DIR_MODE }); } catch (e) { if (e.code !== 'EEXIST') return { ok: false, kind: 'unwritable', why: `mkdir failed: ${e.message}` }; }
+    try { st = fs.lstatSync(dir); } catch (e) { return { ok: false, kind: 'unwritable', why: `vanished after mkdir: ${e.message}` }; }
   }
-  if (st.isSymbolicLink()) return { ok: false, why: 'it is a SYMLINK, not a directory — something else planted that name in the shared tmp root' };
-  if (!st.isDirectory()) return { ok: false, why: 'it exists and is not a directory' };
-  if (uid !== null && uid !== undefined && st.uid !== uid) return { ok: false, why: `it is owned by uid ${st.uid}, not this user (${uid}) — a socket must never live in somebody else's directory` };
-  if ((st.mode & 0o777) !== DIR_MODE) { try { fs.chmodSync(dir, DIR_MODE); } catch (e) { return { ok: false, why: `cannot make it 0700: ${e.message}` }; } }
+  return judgeDir(dir, st, uid, () => { try { fs.chmodSync(dir, DIR_MODE); return { ok: true }; } catch (e) { return { ok: false, kind: 'unwritable', why: `cannot make it 0700: ${e.message}` }; } });
+}
+/** 主开发 r9636 (2): what a person can put right (`planted` — a symlink or not a directory; `foreign` — another user's) and what
+ *  they cannot by touching that name (`unwritable` — the base not writable, the disk full) are told apart by `kind`. */
+function judgeDir(dir, st, uid, chmod) {
+  if (st.isSymbolicLink()) return { ok: false, kind: 'planted', why: 'it is a SYMLINK, not a directory — something else planted that name in the shared tmp root' };
+  if (!st.isDirectory()) return { ok: false, kind: 'planted', why: 'it exists and is not a directory' };
+  if (uid !== null && uid !== undefined && st.uid !== uid) return { ok: false, kind: 'foreign', why: `it is owned by uid ${st.uid}, not this user (${uid}) — a socket must never live in somebody else's directory` };
+  if ((st.mode & 0o777) !== DIR_MODE) { const r = chmod(); if (r && r.ok === false) return r; }
   return { ok: true };
+}
+/** The same check OFF the main loop (主开发 r9635): fs.promises only, so a look at each start never holds the loop. */
+async function ownedSocketDirAsync(dir, { recursive = true, uid = (typeof process.getuid === 'function' ? process.getuid() : null) } = {}) {
+  let st = null;
+  try { st = await fs.promises.lstat(dir); } catch (e) { if (e.code !== 'ENOENT') return { ok: false, kind: 'unwritable', why: `cannot stat it: ${e.message}` }; }
+  if (!st) {
+    try { await fs.promises.mkdir(dir, { recursive: !!recursive, mode: DIR_MODE }); } catch (e) { if (e.code !== 'EEXIST') return { ok: false, kind: 'unwritable', why: `mkdir failed: ${e.message}` }; }
+    try { st = await fs.promises.lstat(dir); } catch (e) { return { ok: false, kind: 'unwritable', why: `vanished after mkdir: ${e.message}` }; }
+  }
+  const v = judgeDir(dir, st, uid, () => ({ ok: true }));
+  if (v.ok && (st.mode & 0o777) !== DIR_MODE) { try { await fs.promises.chmod(dir, DIR_MODE); } catch (e) { return { ok: false, kind: 'unwritable', why: `cannot make it 0700: ${e.message}` }; } }
+  return v;
 }
 
 /** → `{needed: false}` | socketDirDecision's answer + `use` (the folder, checked) | + `refused` (why it cannot be used: a start
@@ -41,8 +59,20 @@ function decideSocketRoot({ names = null, env = null, homeDir = null, platform =
   if (!d.needed) return d;
   if (!d.fits) return { ...d, refused: `that folder itself would make a socket path of ${d.dirBytes} bytes` };
   const r = ownedSocketDir(d.dir, { recursive: true, uid });
-  if (!r.ok) { if (typeof warn === 'function') { try { warn(B.socketRootRefusal(d, r.why)); } catch { /* a journal line only */ } } return { ...d, refused: r.why }; }
+  if (!r.ok) { const out = { ...d, refused: r.why, refusedKind: r.kind || 'unwritable' }; if (typeof warn === 'function') { try { warn(B.socketRootRefusal(out, r.why)); } catch { /* a journal line only */ } } return out; }
   return { ...d, use: d.dir };
 }
+/** 主开发 r9635: THE LOOK at each start, off the main loop. The decision stays the one made at creation (its root, its folder);
+ *  only the folder is looked at again, under the same checks: a folder that is gone is made again, one that is no longer ours
+ *  is refused by name, and a refusal is never kept (the next look tries again). Nothing to look at: the decision as it is. */
+async function lookSocketRoot(d, { uid = (typeof process.getuid === 'function' ? process.getuid() : null), warn = null } = {}) {
+  if (!d || !d.needed || d.fits === false || !d.dir) return d;
+  const r = await ownedSocketDirAsync(d.dir, { recursive: true, uid });
+  const base = { ...d }; delete base.use; delete base.refused; delete base.refusedKind;   // the folder's last answer is not carried: this look answers for it
+  if (r.ok) return { ...base, use: d.dir };
+  const out = { ...base, refused: r.why, refusedKind: r.kind || 'unwritable' };
+  if (typeof warn === 'function') { try { warn(require('./browser-profiles.js').socketRootRefusal(out, r.why)); } catch { /* a journal line only */ } }
+  return out;
+}
 
-module.exports = { ownedSocketDir, decideSocketRoot, DIR_MODE };
+module.exports = { ownedSocketDir, ownedSocketDirAsync, decideSocketRoot, lookSocketRoot, DIR_MODE };

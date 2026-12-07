@@ -521,27 +521,35 @@ console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime fol
     const SBP6 = path.join(SB6, 'p'), elsewhere6 = path.join(SB6, 'elsewhere'); for (const d of [SBP6, elsewhere6]) fs.mkdirSync(d, { recursive: true });
     try {
       fs.symlinkSync(elsewhere6, path.join(SBP6, `vs-ab-${uid6}`));
-      // r9530 (1): decided at install, a REFUSAL decided again at the next start — the folder put right, the start goes on
-      const plantedStarts = async (Smod, tag) => {
-        const m6 = machine('b-ae3c-' + tag), decide6 = () => Smod.machineSocketRoot({ env: { HOME: HOME6 }, homeDir: HOME6, base: SBP6, platform: 'linux' });
-        try { fs.symlinkSync(elsewhere6, path.join(SBP6, `vs-ab-${uid6}`)); } catch { /* planted already */ }
-        const bsP = { ...m6.bs, socket: decide6(), decideSocket: decide6 };
-        const first = await Smod.runBrowserServeOp(bsP, 'start', { profileId: 'bp-0000000e' });
-        const launchedFirst = m6.st.launches.length;
-        fs.unlinkSync(path.join(SBP6, `vs-ab-${uid6}`));
-        const second = await Smod.runBrowserServeOp(bsP, 'start', { profileId: 'bp-0000000e' });
-        try { fs.rmSync(path.join(SBP6, `vs-ab-${uid6}`), { recursive: true, force: true }); } catch { }
-        return { first, launchedFirst, second: { ok: second.ok, code: second.code || null }, launched: m6.st.launches.length, use: bsP.socket.use || null };
+      // r9530 (1) / r9635: decided at install, its folder LOOKED AT AGAIN at each start, through install's own runtime (one object
+      // holds the decision and the reader every op reads) — judged by the ROOT each call CARRIED and the folder as it stood then
+      const serveStarts = async (Smod, tag, { base, plant }) => {
+        const m6 = machine('b-ae3c-' + tag), carried = [], short6 = path.join(base, `vs-ab-${uid6}`);
+        const dirOk6 = (d) => { try { const ls = fs.lstatSync(d); return ls.isDirectory() && !ls.isSymbolicLink() && (ls.mode & 0o777) === 0o700; } catch { return false; } };
+        const stub6 = (bin, args, opts, cb) => { const sd = (opts && opts.env && opts.env.AGENT_BROWSER_SOCKET_DIR) || null; carried.push({ verb: args.slice(0, 2).join(' '), sd, dirOk: sd ? dirOk6(sd) : null }); cb(null, JSON.stringify({ success: true, data: { active: false } }) + '\n', ''); };
+        if (plant) { try { fs.symlinkSync(elsewhere6, short6); } catch { /* planted already */ } }
+        const bsI = Smod.install({ env: { HOME: HOME6, PATH: PATH_ENV }, homeDir: HOME6, execFileImpl: stub6, socketDirBase: base, platform: 'linux', displayProbe: m6.bs.displayProbe });
+        bsI.facts = m6.bs.facts;   // the fake machine's CLI facts: no real binary is asked
+        const startOnce = async () => { const n0 = carried.length; const r = await Smod.runBrowserServeOp(bsI, 'start', { profileId: 'bp-0000000e' }); return { ok: !!r.ok, code: r.code || null, error: String(r.error || ''), calls: carried.slice(n0) }; };   // the refusal's WHOLE words: its cause and its way out stand past any cut
+        const first = await startOnce();
+        if (plant) fs.unlinkSync(short6); else fs.rmSync(short6, { recursive: true, force: true });   // put right / the folder gone
+        const second = await startOnce();
+        try { fs.rmSync(short6, { recursive: true, force: true }); } catch { }
+        return { first, second, short6 };
       };
-      const P6 = await plantedStarts(S, 'planted');
-      ok(!P6.first.ok && P6.first.code === 'socket_dir_unavailable' && /SYMLINK/.test(String(P6.first.error)) && /no restart/.test(String(P6.first.error)) && /XDG_RUNTIME_DIR/.test(String(P6.first.error)) && P6.launchedFirst === 0,
-        '⑥ B-ae3c: a PLANTED short folder on the paired machine — its start refused BY NAME with the cause and the way out, nothing launched', P6.first);
-      ok(P6.second.code !== 'socket_dir_unavailable' && P6.launched === 1 && P6.use === path.join(SBP6, `vs-ab-${uid6}`),
-        '⑥ B-ae3c (r9530 (1)): the paired machine keeps no refusal for its process\'s life — the folder put right, its next start decides again and launches under it', P6);
+      const underShort = (r, d) => r.code !== 'socket_dir_unavailable' && r.calls.some((x) => x.verb.startsWith('open')) && r.calls.every((x) => x.sd === d && x.dirOk === true);
+      const P6 = await serveStarts(S, 'planted', { base: SBP6, plant: true });
+      ok(!P6.first.ok && P6.first.code === 'socket_dir_unavailable' && /SYMLINK/.test(P6.first.error) && /no restart/.test(P6.first.error) && /XDG_RUNTIME_DIR/.test(P6.first.error) && P6.first.calls.length === 0,
+        '⑥ B-ae3c: a PLANTED short folder on the paired machine — its start refused BY NAME with the cause and the way out, nothing asked of the driver', P6.first);
+      ok(underShort(P6.second, P6.short6), '⑥ B-ae3c (r9530 (1), r9636 (5)): put right, the paired machine\'s next start looks again and EVERY call it makes carries the short folder, a real folder of ours at that call (no restart)', P6.second);
+      const SBG6 = path.join(SB6, 'g'); fs.mkdirSync(SBG6, { recursive: true });
+      const G6 = await serveStarts(S, 'gone', { base: SBG6, plant: false });
+      ok(underShort(G6.first, G6.short6) && underShort(G6.second, G6.short6), '⑥ B-ae3c (r9635): the decided folder REMOVED while the machine runs — its next start makes it again before any call of the driver, and every call carries it', { first: G6.first.calls, second: G6.second.calls });
       const sSrcK6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
-      const KeptS = mutantCopies('rps-b-ae3c-kept', REPO).load('src/browser-serve.js', anchored(sSrcK6, "    if (bs.socket && bs.socket.needed && !bs.socket.use && typeof bs.decideSocket === 'function') bs.socket = bs.decideSocket();", "    /* RED: a refusal kept for the process's life */", 'a refusal decided again'), 'kept');
-      const PK6 = await plantedStarts(KeptS, 'kept');
-      ok(PK6.second.code === 'socket_dir_unavailable' && PK6.launched === 0, 'RED (a copy that keeps the refusal) — the folder put right, its start is still refused; the r9530 (1) leg is red on it', PK6.second);
+      const KeptS = mutantCopies('rps-b-ae3c-kept', REPO).load('src/browser-serve.js', anchored(sSrcK6, "    if (bs.socket && bs.socket.needed) bs.socket = await require('./socket-dir.js').lookSocketRoot(bs.socket,", "    if (false) bs.socket = await require('./socket-dir.js').lookSocketRoot(bs.socket,   /* RED: never looked at again */", 'the look at each start'), 'kept');
+      const PK6 = await serveStarts(KeptS, 'kept', { base: SBP6, plant: true });
+      const GK6 = await serveStarts(KeptS, 'kept-gone', { base: SBG6, plant: false });
+      ok(PK6.second.code === 'socket_dir_unavailable' && !underShort(GK6.second, GK6.short6), 'RED (a copy that never looks again) — the folder put right, its start is still refused; the folder gone, it is handed to the driver missing: both legs above are red on it', { planted: PK6.second, gone: GK6.second.calls });
     } finally { for (const d of [SBP6, elsewhere6]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
     // RED: the release's install (no decision) — the long home's ops carry no short folder
     const sSrc6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');

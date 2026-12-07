@@ -439,6 +439,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // person may have put the folder right, and a restart of the hub locks the vault) — the one decision, src/socket-dir.js
   const decideKeeperSocket = () => require('../socket-dir.js').decideSocketRoot({ names: B.KEEPER_SOCKET_NAMES, env: rtEnv, homeDir, platform: process.platform, base: socketDirBase || B.SOCKET_DIR_BASE, warn: (t) => log.warn?.(`[browser] ${t}`) });
   let keeperSocket = decideKeeperSocket();
+  // 主开发 r9635: THE LOOK at each start — the decision's folder looked at again OFF the main loop (gone: made again under the same
+  // checks; no longer ours: refused by name; a refusal never kept). socketRootOf needs none: no browser of the keeper runs under a
+  // root no start's look decided, and each start looks first
+  const lookKeeperSocket = () => require('../socket-dir.js').lookSocketRoot(keeperSocket, { warn: (t) => log.warn?.(`[browser] ${t}`) });
   // lane browser-admin 2b: the browser CLI VibeSpace drives — the PINNED install first when `browser.cli` asks for it (the
   // keeper's in-memory answer, `cliPinPath`; never an fs read per call), else PATH; `bfPath` = the PATH binary alone (the
   // panel's "on PATH" fact)
@@ -4306,6 +4310,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const cap = ceilingNow({ ephemeral: true, browserKey: p.owner.id });
     if (cap) throw namedError(cap.code, cap.error, { holders: cap.holders, remedy: cap.remedy, scope: cap.scope, others: cap.others });
     const p0 = (async () => {
+      // 主开发 r9636 (3): the keeper's root — every call of this start falls back to it under the pairs — looked at again off the main
+      // loop FIRST, before the start's first ask (a person may have put the folder right; the pairs' own root, when they name one, wins)
+      if (keeperSocket.needed) keeperSocket = await lookKeeperSocket();
       // lane engine-plugin: a conversation's browser whose record names an ENGINE (browser.defaultEngine, written at its first
       // start) — judged here, inside the in-flight start and before any record: refused by name (MARKED + ONE For-you item),
       // never Chrome in its place; its program + arguments ride the config every call of this browser names (rec.engineView)
@@ -5792,6 +5799,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const quietLog = !p.host && !!prow.starts && !argvPrefix.length;
     if (quietLog && providerEnv.AGENT_BROWSER_ARGS) providerEnv = { ...providerEnv, AGENT_BROWSER_ARGS: B.launchTail(String(providerEnv.AGENT_BROWSER_ARGS), null) }; // B-1789 cure: the launch tail (no mark: an env list of the provider's own)
     const p0 = (async () => {
+      // B-ae3c (主开发 r9530 (2), r9635, r9636 (1)): THE SOCKET ROOT FIRST — on the local driver road, before the proxy, the engine,
+      // the tailnet door, the road and the display probe: nothing is probed, opened or spawned before it. Its folder is looked at
+      // again off the main loop; a root that cannot hold the socket refuses by name and leaves no record (as the proxy's refusal)
+      if (!p.host && prow.starts) {
+        keeperSocket = await lookKeeperSocket();
+        if (keeperSocket.needed && !keeperSocket.use) throw namedError('socket_dir_unavailable', B.socketRootRefusal(keeperSocket, keeperSocket.refused));
+      }
       // lane engine-plugin: an ENGINE choice is judged HERE — its probe + launch options are I/O, asked inside the in-flight
       // start (a second start of this profile waits on this one) and before any record exists (a refusal leaves none). Its
       // program — the keeper's wrapper over the kernel — rides the build pin's own road (AGENT_BROWSER_EXECUTABLE_PATH), the
@@ -5888,8 +5902,6 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // timeout, headed) RESTARTS the daemon and RELAUNCHES Chrome — the keeper's own `get cdp-url` without the idle 0
       // killed the pid it had just recorded and started a second Chrome. Every call of the keeper's own session
       // carries this view (`rec.launchEnv`, no secret in it; the vendor's key names ride alongside, never recorded).
-      if (keeperSocket.needed && !keeperSocket.use) keeperSocket = decideKeeperSocket();   // 主开发 r9530 (1): a refusal is decided again at each named start (a folder stays decided)
-      if (keeperSocket.needed && !keeperSocket.use) throw failed('socket_dir_unavailable', B.socketRootRefusal(keeperSocket, keeperSocket.refused));   // B-ae3c (r9530 (2)): no root fits — said by name BEFORE the road, the display probe or any spawn
       let headed0 = headedSetting();
       // lane one-browser-b1 (design q-026 §2.1 B1): THE ROAD — xpra here ⇒ the keeper spawns Chrome on a display session of
       // its own and agent-browser ATTACHES (attachStart); anything else is today's driver launch below — the why on the record
