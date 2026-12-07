@@ -409,8 +409,8 @@ await (async () => {
     'the hub\'s agent door hands a picture to its CLI as its bytes, outside markOut (never res.json: no text, no tab id to mark), before any text answer');
   const V = require(path.join(REPO, 'src/browser-verbs.js'));
   const slots = (w) => V.pathSlots(w).filter((x) => x.kind === 'write' && !x.prefix).map((x) => x.i);
-  ok(J(slots(['screenshot', 'shot.png'])) === '[1]' && J(slots(['screenshot'])) === '[]' && J(slots(['screenshot', '@e3'])) === '[]' && CLI.includes('peerArgv.splice(shot[0].i, 1);') && CLI.includes("fs.writeFileSync(out, Buffer.from(pr.picture, 'base64'))") && CLI.indexOf('peerArgv.splice(shot[0].i, 1);') < CLI.indexOf("call('POST', '/api/agent/browser/peer-run', { handle, argv: peerArgv }"),
-    'the CLI strips the path word it judged (the write frame) BEFORE the ask — `screenshot shot.png` asks `screenshot`; a ref stays and is refused by the table — and writes the bytes at that path');
+  ok(J(slots(['screenshot', 'shot.png'])) === '[1]' && J(slots(['screenshot'])) === '[]' && J(slots(['screenshot', '@e3'])) === '[]' && CLI.includes('peerArgv.splice(shot[0].i, 1);') && CLI.includes("fs.writeFileSync(out, Buffer.from(pr.picture, 'base64'))") && CLI.includes("if (shot && shot.length === 0) refuseLocally({ code: 'peer_picture_path'") && !/vs-peer-shot/.test(CLI) && CLI.indexOf('peerArgv.splice(shot[0].i, 1);') < CLI.indexOf("call('POST', '/api/agent/browser/peer-run', { handle, argv: peerArgv }"),
+    'the CLI strips the path word it judged (the write frame) BEFORE the ask — `screenshot shot.png` asks `screenshot`; a ref stays and is refused by the table — and writes the bytes at that path; no path given is refused here by name (peer_picture_path), no folder made under the temp folder');
 })().catch((e) => ok(false, '⑨ the picture threw', e && (e.stack || e.message)));
 
 console.log('⑨b row B-98ea unit 2d C5 (主开发 r9077 (2), r9191 (9)): A STATUS RE-READ IS AN ASK\'s STEP — inside a picture ask whose line lacks it, at most once a link in ten minutes');
