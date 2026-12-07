@@ -101,9 +101,10 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
         else if (m.method === 'Page.addScriptToEvaluateOnNewDocument') { if (!m.params.worldName) slotOf = (String(m.params.source).match(/#(vs[0-9a-f]{32})\b/) || [])[1] || null; result = { identifier: '1' }; }
         else if (m.method === 'Runtime.evaluate' && m.params.expression === 'CredentialsContainer.prototype') result = { result: { type: 'object', objectId: 'P-' + m.params.contextId } };
         else if (m.method === 'Runtime.evaluate' && world.docSlots && /#(vs[0-9a-f]{32})\b/.test(String(m.params.expression))) { world.docSlots.push(String(m.params.expression).match(/#(vs[0-9a-f]{32})\b/)[1]); world.installs = (world.installs || 0) + 1; result = { result: { type: 'boolean', value: true } }; } // ⑨r3: a hook evaluated into the LIVE document (none of ours found there)
+        else if (m.method === 'Runtime.evaluate' && m.params.expression === 'String(document.URL)' && world.urlOf) result = { result: { type: 'string', value: world.urlOf(m.params.contextId) } };   // B-23e3 shape A: the context's own address
         else if (m.method === 'Runtime.evaluate') result = { result: { type: 'string', value: 'released' } };
         else if (m.method === 'Runtime.getProperties') result = { result: [], privateProperties: (world.docSlots || (slotOf ? [slotOf] : [])).map((s, i) => ({ name: '#' + s, value: { type: 'function', objectId: 'CTL-' + (i + 1) } })) };
-        else if (m.method === 'Runtime.callFunctionOn' && world.hook && m.params.functionDeclaration === PK.CTL_FN) { const v = world.hook(m.params.arguments.map((a) => a.value)); result = { result: { type: typeof v === 'number' ? 'number' : 'object', value: v } }; } // ⑨r3: the watch's verbs reach a REAL hook
+        else if (m.method === 'Runtime.callFunctionOn' && world.hook && m.params.functionDeclaration === PK.CTL_FN) { const v = world.hook(m.params.arguments.map((a) => a.value), m.params.objectId); result = { result: { type: typeof v === 'number' ? 'number' : 'object', value: v } }; } // ⑨r3: the watch's verbs reach a REAL hook
         else if (m.method === 'Runtime.callFunctionOn') result = { result: verbOf(m) === 'pending' ? { type: 'object', value: world.pending } : m.params.functionDeclaration === PK.REARM_FN ? { type: 'object', value: { displaced: [], kept: [] } } : { type: 'number', value: 1 } };
         else if (m.method === 'Page.createIsolatedWorld') result = { executionContextId: 70 };
         else if (world.chrome && m.method === 'WebAuthn.enable') world.chrome.env = true; // ⑨r6 Chromium: enable makes the environment (a no-op when there is one)
@@ -1458,6 +1459,66 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const ltR = await lateLeg(asLined);
     ok(ltR.failed.order[0] === 'the clock moved' && ltR.gone.order[0] === 'the clock moved',
       'B-23e3 unit (a)\'s small follow RED «unit (a) as lined»: the failed arm and the closed tab are each answered only at the bound, after the world\'s clock moved — a wait that cannot be won', ltR);
+  }
+  // B-23e3 SHAPE A (主开发 r9945), AT THE HOOK (pure): A WINDOW KEPT THROUGH A NAVIGATION holds one wrapper of the arm per empty document it
+  // had (rows 2789, 2814: two stamps), and the document they captured is replaced (row 2821: dead as a channel). The watch's verbs:
+  // «stale» (its document is not the window's now), «outer» (its wrapper is the one standing), «doc» (re-point it), «quiet» (an inner
+  // wrapper says nothing). ONE ASK → ONE start on the CURRENT document. REDs: no «doc» (nothing reaches the current document); «doc» to
+  // both with no «quiet» (two starts for one ask)
+  {
+    const tickA = () => new Promise((r) => setTimeout(r, 5));
+    const keptRealm = async ({ tellDoc = 'outer', quietInner = true } = {}) => {
+      const r = fakeRealm(), e1 = {}, e2 = {}, K = r.cfg.key;
+      PK.installHook(r.G, { ...r.cfg, expose: (c) => { e1.ctl = c; } });   // the first empty document's install
+      PK.installHook(r.G, { ...r.cfg, expose: (c) => { e2.ctl = c; } });   // the second's: the wrapper now standing
+      const doc2 = new EventTarget(); r.G.document = doc2;   // the kept window moves on: a new document, the same realm
+      const heard = []; PK.installReporter({ document: doc2, EventTarget, [r.binding]: (x) => heard.push(JSON.parse(x)) }, { binding: r.binding, chan: r.chan });   // the reporter on the current document
+      const ans = { stale: [e1.ctl(K, 'stale'), e2.ctl(K, 'stale')], outer: [e1.ctl(K, 'outer'), e2.ctl(K, 'outer')] };
+      if (tellDoc === 'outer') e2.ctl(K, 'doc'); else if (tellDoc === 'both') { e1.ctl(K, 'doc'); e2.ctl(K, 'doc'); }
+      if (quietInner) e1.ctl(K, 'quiet');
+      r.nav.get({ publicKey: { challenge: 1 } }); await tickA();
+      return { ...ans, starts: heard.filter((x) => x && x.ev === 'start').length };
+    };
+    const ka = await keptRealm();
+    ok(JSON.stringify(ka.stale) === '[1,1]' && JSON.stringify(ka.outer) === '[0,1]' && ka.starts === 1, 'B-23e3 SHAPE A (r9945) at the hook: a kept window with TWO wrappers of the arm — both say «stale», the second is «outer»; told «doc» (the outer) and «quiet» (the inner), ONE ask makes ONE start on the CURRENT document', ka);
+    const kNoDoc = await keptRealm({ tellDoc: 'none', quietInner: true });
+    ok(kNoDoc.starts === 0, 'B-23e3 SHAPE A RED «no doc» (the reach without the telling): the standing wrapper speaks to the dead document — the current one hears NOTHING', kNoDoc);
+    const kBoth = await keptRealm({ tellDoc: 'both', quietInner: false });
+    ok(kBoth.starts === 2, 'B-23e3 SHAPE A RED «doc to both, no quiet»: the outer wrapper calls the inner one and BOTH say it — TWO starts for one ask', kBoth);
+  }
+  // B-23e3 SHAPE A, THE WATCH (the fake world): at a main-frame commit whose context reads the new address and whose wrappers say «stale»,
+  // the reach asks every stamp «stale» and «outer», tells the outer «doc» and the inner «quiet», adds the binding again with the world's
+  // name and puts the reporter in the live world — and evaluates NO new hook (no new stamp). A commit whose wrappers are NOT stale (a new
+  // window, armed by itself) gets nothing more than the asks: no binding again, no second reporter. REDs: the reach without the telling;
+  // the reach that wraps again
+  {
+    const keptLeg = async (modPath, { stale = true } = {}) => {
+      const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
+      const e = X.w().targets.get('T1'), slot = X.w().pkSlot, verbs = [];
+      X.world.docSlots = [slot, slot];   // two stamps of this arm: CTL-1, CTL-2 (the outer)
+      X.world.hook = (args, id) => { const [k, v] = args; verbs.push({ id, v }); if (k !== e.pk.key) return -2; if (v === 'stale') return stale ? 1 : 0; if (v === 'outer') return id === 'CTL-2' ? 1 : 0; return 1; };
+      X.world.urlOf = () => 'https://site.example/page';
+      const b0 = X.calls('Runtime.addBinding').length, w0 = X.calls('Page.createIsolatedWorld').length, i0 = X.world.installs || 0;
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
+      await until2(() => (stale ? X.calls('Page.createIsolatedWorld').length > w0 : verbs.filter((x) => x.v === 'stale').length >= 2), 1000); await sleep2(20);
+      const out = { verbs, binding: X.calls('Runtime.addBinding').length - b0, worlds: X.calls('Page.createIsolatedWorld').length - w0, newHooks: (X.world.installs || 0) - i0, ctl: e.pk.ctl.get(7) || null };
+      X.D.shutdown();
+      return out;
+    };
+    const told = (o) => o.verbs.filter((x) => x.v === 'doc' || x.v === 'quiet').map((x) => `${x.id}:${x.v}`).sort().join(',');
+    const kg = await keptLeg(null);
+    ok(told(kg) === 'CTL-1:quiet,CTL-2:doc' && kg.binding === 1 && kg.worlds === 1 && kg.newHooks === 0 && kg.ctl === 'CTL-2', 'B-23e3 SHAPE A (r9945), the watch: a commit that KEPT the window — every stamp asked «stale» and «outer»; the outer told «doc», the inner «quiet»; the binding added again with the world\'s name; the reporter put in the live world; NO new hook (no new stamp)', kg);
+    const kn = await keptLeg(null, { stale: false });
+    ok(told(kn) === '' && kn.binding === 0 && kn.worlds === 0 && kn.newHooks === 0, 'B-23e3 SHAPE A: a commit whose wrappers are NOT stale (a new window, armed by itself) gets nothing more than the asks — no binding again, no second reporter', kn);
+    const dsK = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    const MK = mutantCopies('browser-passkey-kept-window', REPO);
+    const noTell = MK.write('src/server/browser-dialogs.js', anchored(dsK, "      await ask(id, isOuter ? 'doc' : 'quiet');", '', 'kept: the reach without the telling'), 'kept-no-tell');
+    const kr1 = await keptLeg(noTell);
+    ok(told(kr1) === '', 'B-23e3 SHAPE A RED «the reach without the telling»: no «doc», no «quiet» — the standing wrapper still speaks to the dead document (the pure leg: nothing reaches the current one)', kr1);
+    const wrapsAgain = MK.write('src/server/browser-dialogs.js', anchored(dsK, "      await ask(id, isOuter ? 'doc' : 'quiet');", "      if (isOuter) await call(w, 'Runtime.evaluate', { expression: pkSource(w, e), contextId: Number(ctx), returnByValue: true }, sid);", 'kept: the reach that wraps again'), 'kept-wraps-again');
+    const kr2 = await keptLeg(wrapsAgain);
+    ok(kr2.newHooks >= 1 && told(kr2) === '', 'B-23e3 SHAPE A RED «the reach that wraps again»: a new hook evaluated into the kept window — a third stamp, and the two standing wrappers still each say it (two reports for one ask)', kr2);
   }
 }
 
