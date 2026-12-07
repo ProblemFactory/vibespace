@@ -6486,10 +6486,26 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  record's start) is ended by its pid and start — read again at each signal (endProcess) — its door noted FIRST; what is not
    *  proven is LEFT and said with its pid (a table pid for one that did not answer: named, never signalled). Never a mediated or an
    *  ephemeral profile's, never while a start runs → { asked, ended: [{session, pid, result}], left: [{session, pid, why}] } */
+  /** r9923 (v) + the round's should: a daemon's OWN Xvfb, by the keeper's mark only — a process that daemon started (its child or
+   *  grandchild in the table, read before its end); never one matched by an equal -auth path (a daemon's XAUTHORITY is the hub's inherited
+   *  one, and the short temp root is shared by every hub of one user) → [{pid, starttime}] */
+  function ownXvfbOf(rows, pid) {
+    const all = Array.isArray(rows) ? rows : [], kidsOf = (q) => all.filter((x) => x && x.ppid === q).map((x) => x.pid);
+    const near = new Set([...kidsOf(pid), ...kidsOf(pid).flatMap(kidsOf)]);
+    return all.filter((x) => x && near.has(x.pid) && /^Xvfb$/.test(path.basename(String((x.argv || [])[0] || '')))).map((x) => ({ pid: x.pid, starttime: x.starttime }));
+  }
+  /** r9923 (i): the thing a survivor clause names is gone — by ITS identity (number AND start), never by the record's daemon alone; a start
+   *  that cannot be read on a live number is no proof of gone (not read is never empty) */
+  const subjectGone = (s0) => !s0 || !Number.isInteger(s0.pid) || s0.pid <= 1 || !F.pidAlive(s0.pid) || (s0.starttime != null && F.procStart(s0.pid) != null && !F.sameProcess(s0.pid, s0.starttime));
   async function sweepNamespace(rec, p, why) {
     const out = { asked: 0, ended: [], left: [] };
     if (!rec || !isLocalRec(rec) || !rec.socketDir || !rec.ns || !p || isEph(p) || isMediated(p) || starting.has(rec.profileId)) return out;
-    let names = []; try { names = (await fs.promises.readdir(rec.socketDir)).filter((n) => n.endsWith('.sock')).map((n) => n.slice(0, -5)).filter(Boolean).slice(0, 64); } catch { names = []; }
+    let names = [];
+    try { names = (await fs.promises.readdir(rec.socketDir)).filter((n) => n.endsWith('.sock')).map((n) => n.slice(0, -5)).filter(Boolean).slice(0, 64); }
+    catch (e) {   // r9923 (iv): NOT READ IS NEVER EMPTY, one step earlier — only «no such folder» is a true empty; a refused or failed read leaves the profile named
+      if (!e || e.code !== 'ENOENT') { out.left.push({ session: rec.ns, pid: null, why: `its namespace folder ${rec.socketDir} could not be read (${(e && e.code) || 'an error'}): what runs in it is not known, not proven, left` }); return out; }
+      names = [];
+    }
     if (!names.length) return out;
     out.asked = names.length;
     const answers = await Promise.all(names.map(async (session) => {
@@ -6512,8 +6528,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // r9766 (e): its Xvfb only by the KEEPER's mark — a process that daemon started (its child or grandchild), or an auth file under the
       // keeper's own temp folder (the daemon's TMPDIR). Never by an equal -auth path alone: a daemon's XAUTHORITY is the hub's inherited
       // one (agentEnv keeps it), so that path can be a display the person's desktop shares
-      const kidsOf = (pid) => rows0.filter((x) => x && x.ppid === pid).map((x) => x.pid), near = new Set([...kidsOf(d.pid), ...kidsOf(d.pid).flatMap(kidsOf)]);
-      const ownX = (x) => near.has(x.pid) || (!!x.auth && !!daemonTmpMade && (String(x.auth) === daemonTmpMade || String(x.auth).startsWith(daemonTmpMade + path.sep)));
+      const mine = new Set(ownXvfbOf(rows0, d.pid).map((x) => x.pid)), ownX = (x) => mine.has(x.pid);   // r9923 (v): the child mark only
       const r = await endProcess(d.pid, d.starttime, { termMs: 1500, site: 'the keeper: its stop (its namespace)' });
       if (r === 'ended' || r === 'gone') for (const x of [...((row && row.chrome) || []), ...((row && row.xvfb) || []).filter(ownX)]) if (x && x.starttime != null) await endProcess(x.pid, x.starttime, { termMs: 1500, site: 'the keeper: its stop (its namespace)' });   // its own Chrome and display, by identity
       if (r === 'ended' || r === 'gone') out.ended.push({ session: d.session, pid: d.pid, result: r });
@@ -6554,13 +6569,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         let own0 = null;
         if (why === 'user' && isLocalRec(rec) && Number.isInteger(rec.pid) && rec.pid > 1 && pidVerdictOf(rec) === 'ours') {
           noteDoor(profileId, 'the stop (user) of its recorded daemon, the record not live', rec.pid); // B-346d U1: named BEFORE it acts
+          let xs0 = []; try { xs0 = ownXvfbOf(await (daemonTable || F.daemonRows)(), rec.pid); } catch { xs0 = []; }   // r9923 (the round's should): its own display, read before its end
           const r0 = await endProcess(rec.pid, rec.starttime, { termMs: 1500, site: 'the keeper: its stop (a record not live)' });
-          if (r0 === 'ended' || r0 === 'gone') { try { await reapOrphan(rec, 'the stop'); } catch { /* its own log */ } }
+          if (r0 === 'ended' || r0 === 'gone') { try { await reapOrphan(rec, 'the stop'); } catch { /* its own log */ } for (const x of xs0) if (x.starttime != null) await endProcess(x.pid, x.starttime, { termMs: 1500, site: 'the keeper: its stop (a record not live)' }); }
           own0 = { pid: rec.pid, result: r0 };
         }
         // r9766 (c): a survivor clause a live Stop left names a daemon that is gone now (ended here, or found gone): the clause goes with it
-        const ownGone = own0 ? (own0.result === 'ended' || own0.result === 'gone') : !(isLocalRec(rec) && Number.isInteger(rec.pid) && rec.pid > 1 && F.pidAlive(rec.pid));
-        if (rec.standingText && ownGone) { if (rec.lastError) rec.lastError = String(rec.lastError).split('; ').filter((x) => x !== rec.standingText).join('; ') || null; delete rec.standingText; }
+        // r9923 (iii): the recorded process judged by its IDENTITY — dead, its number another process now, or a start it never recorded
+        // (a number that came round again keeps no Stop on offer that does nothing); a start that cannot be read keeps it (not read is never empty)
+        const ownGone = own0 ? (own0.result === 'ended' || own0.result === 'gone') : (!isLocalRec(rec) || daemonGone(rec));
+        // r9923 (i): THE CLAUSE FOLLOWS ITS OWN SUBJECT — removed only when the process IT names (a daemon, or a browser that outlived its end)
+        // is gone by its number and start; a clause from before this cure (no subject kept) goes with the record's own daemon, as it did
+        const standGone = rec.standingOf ? subjectGone(rec.standingOf) : ownGone;
+        if (rec.standingText && standGone) { if (rec.lastError) rec.lastError = String(rec.lastError).split('; ').filter((x) => x !== rec.standingText).join('; ') || null; delete rec.standingText; delete rec.standingOf; }
         const sw = await sweepNamespace(rec, p0, why);
         if (own0 && !(own0.result === 'ended' || own0.result === 'gone')) sw.left.unshift({ session: rec.ns, pid: own0.pid, why: own0.result === 'survived' ? 'it survived SIGKILL' : 'it was not the same process at the signal: never signalled' });
         const endedPids = [...(own0 && (own0.result === 'ended' || own0.result === 'gone') ? [own0.pid] : []), ...sw.ended.map((d) => d.pid)];
@@ -6635,7 +6656,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // lane one-browser-b1: on the ATTACH road the record's process IS Chrome (this keeper spawned it; a CDP session's close
       // never ends an attached browser — measured) — ended by its identity now, then its display session goes with it
       if (rec.launch === 'attach') { await endProcess(rec.pid, rec.starttime, { termMs: STOP_GRACE_MS, site: 'the keeper: its stop' }); await endDisplay(rec, `its browser stopped (${why})`); }
-      let left = null;
+      let left = null, leftOf = null;   // r9923 (i): the clause, and the process it names (its number and start)
       const until = now() + STOP_GRACE_MS;
       while (now() < until && rec.pid && F.pidAlive(rec.pid)) await sleep(100);
       if (rec.pid && F.pidAlive(rec.pid)) {
@@ -6646,8 +6667,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           const t2 = now() + 1500;
           while (now() < t2 && F.pidAlive(rec.pid)) await sleep(100);
           if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) { try { process.kill(rec.pid, 'SIGKILL'); SL.noteSignal(rec.pid, 'the keeper: its stop', 'SIGKILL', now(), rec.starttime); } catch { /* gone */ } await sleep(200); }
-          if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) left = `daemon pid ${rec.pid} survived SIGKILL`;
-        } else left = `daemon pid ${rec.pid} is still alive but not provably ours (${v}) — left alone, never signalled`;
+          if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) { left = `daemon pid ${rec.pid} survived SIGKILL`; leftOf = { kind: 'daemon', pid: rec.pid, starttime: rec.starttime }; }
+        } else { left = `daemon pid ${rec.pid} is still alive but not provably ours (${v}) — left alone, never signalled`; leftOf = { kind: 'daemon', pid: rec.pid, starttime: F.procStart(rec.pid) }; }   // the process at that number NOW
       }
       // VERIFY r2 M1: the daemon is gone (its own close, or the SIGKILL above) — its browser must be too: a moment to
       // exit by itself, then the recorded identity is ended (a SIGKILLed daemon leaves its Chrome holding the lock)
@@ -6656,7 +6677,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const holderAlive = () => (rec.browser && F.pidAlive(rec.browser.pid)) || [rec.browser && rec.browser.dir, p && p.dir].filter(Boolean).some((d) => { const l = F.readSingletonLock(d); return !!(l && l.host === os.hostname() && F.pidAlive(l.pid)); });
         for (let i = 0; i < 15 && holderAlive(); i++) await sleep(100);
         const rr = await reapOrphan(rec, 'the stop');
-        if (rr === 'survived') left = `its browser pid ${rec.browser ? rec.browser.pid : '?'} survived SIGKILL`;
+        if (rr === 'survived') { left = `its browser pid ${rec.browser ? rec.browser.pid : '?'} survived SIGKILL`; leftOf = rec.browser ? { kind: 'browser', pid: rec.browser.pid, starttime: rec.browser.starttime } : null; }
       }
       // B-346d (主开发 r8989 / r9284): what its namespace still runs (a conversation's session daemon, a daemon restarted under the record)
       // is ended by identity, or left and said with its pid
@@ -6670,7 +6691,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (left) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}${left}`;
       if (left && why === 'user') rec.state = 'failed';   // r9284: a person's Stop never says «stopped» while its daemon still stands
       saySweep(rec, sw, why, { keepFailed: !!left });
-      if (left && why === 'user') { rec.standing = true; rec.standingText = left; }   // r9766 (c): its own survivor clause — the next press that finds it gone says stopped again
+      if (left && why === 'user') { rec.standing = true; rec.standingText = left; if (leftOf) rec.standingOf = leftOf; else delete rec.standingOf; }   // r9766 (c) + r9923 (i): its own survivor clause AND the process it names — the next press that finds THAT gone says stopped again
       delete rec.silentAt; delete rec.silentSince; delete rec.silentTries;
       guard.delete(profileId); live.delete(profileId);
       if (mediator) mediator.repoint(profileId, null); // P6
