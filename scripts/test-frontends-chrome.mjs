@@ -111,6 +111,20 @@ const homeNote = (m) => {
   if (m.method === 'Network.responseReceived') { h.status = p.response && p.response.status; h.answeredAt = Date.now(); }
   else if (m.method === 'Network.loadingFailed') { h.failed = String(p.errorText || 'failed').slice(0, 60); h.answeredAt = Date.now(); }
 };
+// 主开发 r9861: the page's own HOLDS on a navigation, heard on this suite's socket with no change to the page (Page is enabled below):
+// a dialog opening (its kind and words, cut to 80) and each navigation asked, scheduled, cleared, started or committed on a frame
+const pageHolds = [];
+const holdNote = (m) => {
+  const p = m.params || {}, at = Date.now();
+  if (pageHolds.length >= 2000) return;
+  if (m.method === 'Page.javascriptDialogOpening') pageHolds.push({ at, ev: 'dialog', kind: p.type, said: String(p.message || '').slice(0, 80) });
+  else if (m.method === 'Page.frameRequestedNavigation') pageHolds.push({ at, ev: 'navigation asked', frame: String(p.frameId || '').slice(0, 8), reason: p.reason, url: String(p.url || '').slice(-60) });
+  else if (m.method === 'Page.frameScheduledNavigation') pageHolds.push({ at, ev: 'navigation scheduled', frame: String(p.frameId || '').slice(0, 8), reason: p.reason, delay: p.delay, url: String(p.url || '').slice(-60) });
+  else if (m.method === 'Page.frameClearedScheduledNavigation') pageHolds.push({ at, ev: 'scheduled navigation cleared', frame: String(p.frameId || '').slice(0, 8) });
+  else if (m.method === 'Page.frameStartedNavigating') pageHolds.push({ at, ev: 'navigation started', frame: String(p.frameId || '').slice(0, 8), kind: p.navigationType, url: String(p.url || '').slice(-60) });
+  else if (m.method === 'Page.frameNavigated' && p.frame && !p.frame.parentId) pageHolds.push({ at, ev: 'committed', url: String(p.frame.url || '').slice(-60) });
+};
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.method && m.method.startsWith('Page.')) holdNote(m); });   // r9861
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.method && m.method.startsWith('Network.webSocket')) sockNote(m); if (m.method === 'Network.requestWillBeSent' || m.method === 'Network.responseReceived' || m.method === 'Network.loadingFailed') homeNote(m); });   // r9855
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && m.method.startsWith('Network.requestWillBeSent')) { if (m.method === 'Network.requestWillBeSent' && m.params && m.params.type === 'Document') docs.push(m); if (events.length < 5000) events.push(m); } });
 // every ask BOUNDED (U3 follow: a CDP socket that closed under an ask left the suite waiting 300 s, gate 67dcfe3e9) — an answer, or
@@ -529,6 +543,8 @@ try {
     const after = socks.filter((x) => x.at >= pressedAt).map((x) => ({ ev: x.ev, sock: openAtPress.includes(x.id) ? 'open at the press' : 'made after it', ms: x.at - pressedAt, ...(x.status != null ? { status: x.status } : {}), ...(x.said ? { said: x.said } : {}) }));
     const reads = [...homes.values()].filter((h) => h.at >= pressedAt).map((h) => ({ asked: h.at - pressedAt, answered: h.answeredAt != null ? h.answeredAt - pressedAt : null, ...(h.status != null ? { status: h.status } : {}), ...(h.failed ? { failed: h.failed } : {}) }));
     const own = pageWs.map((r) => ({ seen: r.seen - pressedAt, stateThen: r.state, ...(r.closed ? { closed: r.closed - pressedAt, code: r.code, clean: r.clean, reason: r.reason } : { closed: false }) }));
+    const holds = pageHolds.filter((x) => x.at >= pressedAt).map(({ at, ...x }) => ({ ...x, ms: at - pressedAt }));
+    console.log(`  · ⑭b THE PRINT (主开发 r9861): the page's dialogs and navigations asked, scheduled, cleared, started or committed after the press (ms) ${JSON.stringify(holds.slice(0, 40))}${holds.length > 40 ? ` (+${holds.length - 40})` : ''}`);
     console.log(`  · ⑭b THE PRINT (主开发 r9855 / r9857): THE PAGE's OWN SOCKETS, from their close events (ms after the press; seen = when the listener went on) ${JSON.stringify(own)}; the browser's /ws events (connections open at the press ${openAtPress.length}) ${JSON.stringify(after.slice(0, 40))}${after.length > 40 ? ` (+${after.length - 40})` : ''}; every read of the home route after the press (ms) ${JSON.stringify(reads.slice(0, 40))}${reads.length > 40 ? ` (+${reads.length - 40})` : ''}`);
   }
   await shot('frontends-lock-signin-landed-en.png');
