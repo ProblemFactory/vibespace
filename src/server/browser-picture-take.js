@@ -121,7 +121,7 @@ async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, 
   if (!sv.ok) return sv.code === 'picture_too_large' ? no('picture_too_large') : unreadable(sv.why || 'read_failed');
   const vv = (m.result && (m.result.cssVisualViewport || m.result.visualViewport)) || {};
   const rv = P.ratioVerdict({ scale: vv.scale, dpr: a.read.dpr, viewportH: a.read.viewport && a.read.viewport.h, imageH: h.height });
-  if (!rv.ok) return unreadable('ratio');
+  if (!rv.ok) return { ...unreadable('ratio'), detail: { scale: Number(vv.scale) || null, dpr: Number(a.read.dpr) || null, viewportH: Number(a.read.viewport && a.read.viewport.h) || null, imageW: h.width, imageH: h.height } };   // r9854: its numbers, said on the owning side only (the door answers the code)
   const b = await readPage(cdp, sid, contextId, clock);
   if (!b.ok) return unreadable(b.why);
   const vb = P.readVerdict(b.read);   // r9750 (a): THE SECOND READ JUDGED — a list that opened, a field turned invalid, a frame, design mode
