@@ -4325,7 +4325,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const p0 = (async () => {
       // 主开发 r9636 (3): the keeper's root — every call of this start falls back to it under the pairs — looked at again off the main
       // loop FIRST, before the start's first ask (a person may have put the folder right; the pairs' own root, when they name one, wins)
-      if (keeperSocket.needed) keeperSocket = await lookKeeperSocket();
+      // 主开发 r9966 (ii) + its should: a look the temp folder did not ANSWER never replaces the held root (a running browser's, a record
+      // from before its own root); this ephemeral start is refused by name
+      if (keeperSocket.needed) { const looked = await lookKeeperSocket(); if (looked.refusedKind === 'unanswered') throw namedError('socket_dir_unavailable', B.socketRootRefusal(looked, looked.refused)); keeperSocket = looked; }
       const startRootE = keeperSocket.needed ? (keeperSocket.use || null) : null;   // 主开发 r9757 (2): this start's own look's answer
       // lane engine-plugin: a conversation's browser whose record names an ENGINE (browser.defaultEngine, written at its first
       // start) — judged here, inside the in-flight start and before any record: refused by name (MARKED + ONE For-you item),
@@ -5832,7 +5834,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // the tailnet door, the road and the display probe: nothing is probed, opened or spawned before it. Its folder is looked at
       // again off the main loop; a root that cannot hold the socket refuses by name and leaves no record (as the proxy's refusal)
       if (!p.host && prow.starts) {
-        keeperSocket = await lookKeeperSocket();
+        { const looked = await lookKeeperSocket(); if (looked.refusedKind === 'unanswered') throw namedError('socket_dir_unavailable', B.socketRootRefusal(looked, looked.refused)); keeperSocket = looked; }   // 主开发 r9966 (ii): an unanswered look never replaces the held root
         if (keeperSocket.needed && !keeperSocket.use) throw namedError('socket_dir_unavailable', B.socketRootRefusal(keeperSocket, keeperSocket.refused));
       }
       // 主开发 r9757 (2): THIS start's own look's answer — its record keeps it, and every call of this browser carries it, whatever a later look
@@ -5911,7 +5913,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           const bl = await buildsFor(p.host);
           if (!bl || bl.ok === false) throw failed((bl && bl.code) || 'builds_unsupported', `${p.host}: ${(bl && bl.error) || 'its Chrome builds could not be listed'}`);
         }
-        try { r = await acc().call(p.host, 'start', { profileId, idleMs: 0, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}) }); } catch (e) { const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${e.said}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), e && e.step ? { step: { ...e.step, machine: p.host } } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
+        try { r = await acc().call(p.host, 'start', { profileId, idleMs: 0, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}) }); } catch (e) { const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${B.maskSignIns(e.said)}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), e && e.step ? { step: { ...e.step, machine: p.host } } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
         if (!r.cdpPort) throw failed('launch_failed', `${p.host} started the browser but reported no CDP url — the hub cannot reach it`);
         let fwd;
         try { fwd = await acc().forwardCdp(p.host, r.cdpPort, { remoteUrl: r.cdpUrl }); } catch (e) { throw failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`); }
@@ -5986,7 +5988,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // named refusal (§7.4, round 8 #3) — under a cluster default it says
         // the seats are shared fleet-wide and offers the one click out
         const cls = r.code === 'browser_cli_unconfirmed' ? { code: r.code, error: String(r.error || r.code) } /* B-7a30: the door's refusal keeps its name */ : intId ? SW.classifyLaunchFailure({ provider: p.provider, text, source: key ? key.source : 'none', integrationId: intId }) : { code: 'launch_failed', error: (B.launchFatalOf(said.all, { lineOf: ownConfigLine }) || {}).error || `the browser did not start: ${text}`, action: null };
-        rec.state = 'failed'; rec.endedAt = now(); rec.lastError = cls.code === 'launch_failed' && !intId && cls.error === `the browser did not start: ${text}` ? `the browser did not start: ${said.text}` : cls.error;
+        rec.state = 'failed'; rec.endedAt = now(); rec.lastError = cls.code === 'launch_failed' && !intId && cls.error === `the browser did not start: ${text}` ? `the browser did not start: ${said.text}` : B.maskSignIns(cls.error);   // r9966 (iii): the provider road's words masked too (an agent's status reads lastError)
         commit();
         throw namedError(cls.code, cls.error, { provider: p.provider, action: cls.action || null });
       }

@@ -5826,6 +5826,12 @@ Constructed in `src/ws-create.js`'s factory (not server.js: that file is AT its
   an ephemeral start looks too, first in its in-flight block (the keeper's root is every call's fallback under its pairs; the
   pairs' own root, when they name one, wins). 主开发 r9757: THE LOOK IS BOUNDED (`LOOK_MS`, 5 s: a temp folder that does not answer
   is a refusal by name, kind 'unanswered', nothing kept — the bound frees the start, not the stalled filesystem call's thread).
+  主开发 r9966: AN UNANSWERED LOOK NEVER REPLACES THE HELD ROOT — on the hub (the named start and the ephemeral) and on the paired
+  machine (browser-serve's start) the start that met it is refused by name and the root held stands, so a running browser's
+  calls keep their folder; the other refusal kinds (no longer ours, unwritable) do replace it, since that folder is gone or not
+  ours and no call may use it. A look of a folder whose check is still pending JOINS it (`PENDING`, one check in flight a folder,
+  each look its own bound): a /tmp that stays hung holds one threadpool slot, never one more a start. A driver's sign-in is
+  masked up to the LAST '@' (`maskSignIns`) and masked again where the hub writes the paired machine's words.
   A BROWSER KEEPS THE ROOT IT STARTED UNDER: each start records its own look's answer (`rec.socketRoot`: the short folder, or
   null for the release's root) and every call of that browser carries it (`configured`'s `ownRoot`; the runtime drops a key a
   call names as null), and socketRootOf answers it — so a later refused look never takes a running browser's root, and a person
