@@ -4138,6 +4138,8 @@ export default {
   "{name} was copied by that machine's own agent, which a Cancel cannot stop from here — it ran to its end": "{name} 由那台机器自己的代理复制，这里的取消无法停止它——它已执行到底",
   "{name} was moved by that machine's own agent, which a Cancel cannot stop from here — it ran to its end": "{name} 由那台机器自己的代理移动，这里的取消无法停止它——它已执行到底",
   "the Cancel came after {name}'s last piece had been read — it has landed whole": "取消到达时 {name} 的最后一块已经读完——它已完整落地",
+  "the Cancel came after {name} had taken its name — it has landed whole": "取消到达时 {name} 已经占用了它的名字——它已完整落地",
+  "{name} landed, but the disk at «{dest}» keeps no permissions: it stands with that disk's own": "{name} 已落地，但「{dest}」所在的磁盘不保存权限：它带着那块磁盘自己的权限",
   "the link to that machine was lost: the copy of {name} there may still finish or be removed by itself": "与那台机器的连接断了：{name} 在那边的复制可能仍会完成，也可能自行删除",
   "{name} was copied to its new place, but its source could not be removed whole: both stand — what is left of it stays at {from}": "{name} 已复制到新位置，但源无法完整删除：两处都在——源剩下的部分仍在 {from}",
   "the move of {name} on that machine did not finish: the file standing at its name stays as it was": "{name} 在那台机器上的移动没有完成：该名字下原有的文件保持原样",

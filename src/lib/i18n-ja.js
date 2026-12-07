@@ -4138,6 +4138,8 @@ export default {
   "{name} was copied by that machine's own agent, which a Cancel cannot stop from here — it ran to its end": "{name} はそのマシン自身のエージェントがコピーしており、ここからのキャンセルでは止められません — 最後まで実行されました",
   "{name} was moved by that machine's own agent, which a Cancel cannot stop from here — it ran to its end": "{name} はそのマシン自身のエージェントが移動しており、ここからのキャンセルでは止められません — 最後まで実行されました",
   "the Cancel came after {name}'s last piece had been read — it has landed whole": "キャンセルが届いたのは {name} の最後のブロックを読み終えた後でした — 完全に配置されました",
+  "the Cancel came after {name} had taken its name — it has landed whole": "キャンセルが届いたのは {name} が名前を取った後でした — 完全に配置されました",
+  "{name} landed, but the disk at «{dest}» keeps no permissions: it stands with that disk's own": "{name} は配置されましたが、「{dest}」のディスクは権限を保持しません。そのディスク自身の権限になっています",
   "the link to that machine was lost: the copy of {name} there may still finish or be removed by itself": "そのマシンとの接続が切れました。{name} のコピーはそちらでまだ完了するか、自ら削除される可能性があります",
   "{name} was copied to its new place, but its source could not be removed whole: both stand — what is left of it stays at {from}": "{name} は新しい場所にコピーされましたが、元を完全には削除できませんでした。両方が残っています — 残った元は {from} にあります",
   "the move of {name} on that machine did not finish: the file standing at its name stays as it was": "そのマシンでの {name} の移動は完了しませんでした。その名前にあったファイルはそのままです",
