@@ -1021,25 +1021,43 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
     const STEP = 300, PER = (8 * STEP) / 1000;   // 0.3 of a refill a step: the reader spends what the bucket refilled (at most 6 + 2.4 < 9: never idle)
     let steps = 0;
+    // 主开发 r9657: THE ENGINE's OWN COUNT START, SEEN — before the first file and after each landing, the first step at which the engine
+    // says it waits on the pace (autoView: waiting «pace»; it is set by the same ask that starts the file's count, and cleared by the
+    // fetch that lands). Read BEFORE the step moves the clock, so it is the pace clock of the step in which the engine asked. Each turn
+    // is measured from there; a landing's TAIL (its call to the next count) is the engine's real time and is printed, never bounded
+    const seen = [], seenMs = [], callMs = [];
     STAGE.now = `busy ${tag}: the reader's steps`;
     for (; steps < maxSteps && R.W.calls.length < 3; steps++) {
+      const n = R.W.calls.length;
+      while (callMs.length < n) callMs.push(performance.now());
+      if (seen.length === n && (R.eng.autoView('pics').waiting || {}).code === 'pace') { seen.push(pc.t); seenMs.push(performance.now()); }
       pc.t += STEP; clock.skew += STEP;   // the pace's clock and the engine's move together
       await R.W.deps.pace(PER); R.W.deps.meter(PER);
       R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // a kick: the same files handed again (a queued one once; a kept one judged «kept»)
       await new Promise((r) => setTimeout(r, 4));
     }
+    while (callMs.length < R.W.calls.length) callMs.push(performance.now());
     const at = (R.W.callsAt || []).slice();   // the pace's clock at each vendor call (the same turn as its meter)
-    const out = { at, steps, calls: R.W.calls.slice(), finds: 0 };
+    const out = { at, seen, steps, calls: R.W.calls.slice(), finds: 0, turns: at.map((x, i) => (seen[i] == null || seen[i] > x ? null : x - seen[i])), tails: [], tailsMs: [] };
+    for (let i = 0; i < at.length; i++) if (seen[i + 1] != null) { out.tails.push((seen[i + 1] - at[i]) / STEP); out.tailsMs.push(Math.round(seenMs[i + 1] - callMs[i])); }
     const recsF = await Promise.all(bfiles.map((_, i) => R.eng.store.files.recordOf({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })));
     out.finds = recsF.filter((x) => x && x.over).length;
     stop(R);
     return out;
   };
   const REFILL = 1000;   // the burst over the rate (8 / 8 a second)
-  const bz = await bounded('busyScene own', busyScene(ENG, 'own', 120));
-  const gaps = bz.at.map((x, i) => x - (i ? bz.at[i - 1] : 0));
-  ok(!bz.timedOut && bz.at.length === 3 && gaps.every((g) => g >= 8 * REFILL && g <= 10 * REFILL) && bz.finds === 0,
-    `r8000 (1): a READER STANDING IN THE PACE the whole time (the bucket never full) — the three files queued are fetched by themselves WHILE it stands, each within its turn: 8 refills after the pace was found in use (at most 2 refills late: the leg's steps), never after the reader; no find`, { at: bz.at, gaps, steps: bz.steps });
+  // 主开发 r9657: each TURN from the engine's own count start, SEEN (never from the previous call: the landing's tail between is the
+  // engine's real time, which a slow runner stretches with the product right — the hosted run of 517a52bd7, tails of 8 and 13 steps);
+  // at least 8 refills, at most 2 of the leg's steps late. The scene's step cap (200) only ends a run that would never finish
+  const STEP_MS = 300, turnOk = (o) => o.at.length === 3 && o.turns.length === 3 && o.turns.every((x) => x != null && x >= 8 * REFILL && x <= 8 * REFILL + 2 * STEP_MS);
+  const bz = await bounded('busyScene own', busyScene(ENG, 'own', 200));
+  console.log(`  · r8000 (1) THE LANDINGS' TAILS, read every run (主开发 r9657): ${bz.tails.map((x, i) => `landing ${i + 1} → its next count ${x} steps (${bz.tailsMs[i]} ms)`).join(' · ') || 'none measured'} — the turns ${JSON.stringify(bz.turns)} pace-ms`);
+  ok(!bz.timedOut && turnOk(bz) && bz.finds === 0,
+    `r8000 (1): a READER STANDING IN THE PACE the whole time (the bucket never full) — the three files queued are fetched by themselves WHILE it stands, each within its turn: 8 refills from the step the engine is SEEN waiting on the pace (its own count, begun after the previous landing), at most 2 steps late; never after the reader; no find`, { at: bz.at, seen: bz.seen, turns: bz.turns, tails: bz.tails, tailsMs: bz.tailsMs, steps: bz.steps });
+  const bzN = await bounded('busyScene red-at-once', busyScene(copyOf([["    if (by === 'auto') e.autoPaceFrom = null;", "    if (by === 'auto') e.autoPaceFrom = -1e15;   /* RED: the next file at once after a landing */"]], 'eight refills after a landing'), 'red-at-once', 200));
+  ok(!bzN.timedOut && bzN.at.length >= 2 && !turnOk(bzN), 'RED (a pace that fetches at once after a landing, no eight refills): the r8000 (1) leg is red on it', { at: bzN.at, seen: bzN.seen, turns: bzN.turns });
+  const bzL = await bounded('busyScene red-late', busyScene(copyOf([["    if (e.autoPaceFrom === null || e.autoPaceFrom === undefined) e.autoPaceFrom = t;", "    if (e.autoPaceFrom === null || e.autoPaceFrom === undefined) e.autoPaceFrom = t + 1200;   /* RED: the count starts four steps late */"]], 'the count starts when the pace is found in use'), 'red-late', 200));
+  ok(!bzL.timedOut && !turnOk(bzL) && bzL.turns.some((x) => x != null && x > 8 * REFILL + 2 * STEP_MS), 'RED (a pace that waits past the bound: its count starts four steps late): the r8000 (1) leg is red on it', { at: bzL.at, seen: bzL.seen, turns: bzL.turns });
   const bzR = await bounded('busyScene red', busyScene(copyOf([['    const turn = t >= turnAt;', '    const turn = false;']], 'idle only, no turn'), 'red', 70));
   ok(!bzR.timedOut && bzR.at.length === 0, `RED (the idle time only, no turn): with the reader standing in the pace for ${bzR.steps} steps (${(bzR.steps * 300) / REFILL} refills) NOTHING is fetched by itself — held back for as long as the pace is busy`, bzR);
   // r8058 (2): THE CASE THAT WAS WRONG — A DRAIN THAT SATURATES THE PACE: a reader through the adapter's own door that spends each unit
