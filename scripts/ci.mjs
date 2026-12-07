@@ -6823,6 +6823,13 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
           // its answer here is discarded anyway: this run writes no verdict.
           abandonedWhy = abandoned();
           if (abandonedWhy) { console.log(`\n[ci:heavy] stopping: ${abandonedWhy}`); break; }
+          // RETRY ONCE. This tier's verdict BLOCKS the next push, and many of
+          // these suites hard-code a port or a /tmp path — on a machine that
+          // hosts several checkouts, one of them squatting :3987 is not a
+          // regression in the code being pushed. A suite that fails and then
+          // passes is recorded as FLAKY, not red: it does not block, and both
+          // outcomes are in the log and in the marker, so the flakiness is
+          // visible instead of being laundered into a green.
           const room = deadlineSays(dl, Date.now(), Math.max(r.ms, shardTimeOf(s, runnerTimes) || 0));
           if (!room.again) {   // THE SHARD LAW (r9742 (10)): no second try the job's bound cannot hold — a red, by name, never a cut
             console.log(`  ✗ ${s.name}: no room for its second try (a try takes ${Math.round(Math.max(r.ms, shardTimeOf(s, runnerTimes) || 0) / 1000)} s on the runner; ${Math.max(0, Math.round(room.leftMs / 1000))} s left before the job's bound less the upload's room)`);
@@ -6832,13 +6839,6 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
             if (par) { parInFlight--; overlapCheck(); }
             continue;
           }
-          // RETRY ONCE. This tier's verdict BLOCKS the next push, and many of
-          // these suites hard-code a port or a /tmp path — on a machine that
-          // hosts several checkouts, one of them squatting :3987 is not a
-          // regression in the code being pushed. A suite that fails and then
-          // passes is recorded as FLAKY, not red: it does not block, and both
-          // outcomes are in the log and in the marker, so the flakiness is
-          // visible instead of being laundered into a green.
           console.log(`  … ${s.name} failed — retrying once before calling it red`);
           const first = r;
           const heldNow = first.held ? await heldBefore(first.held) : null;   // r7531: what its first try left unjudged, read again (bounded)
