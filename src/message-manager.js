@@ -548,7 +548,8 @@ class MessageManager extends MessageWindow {
     if (Array.isArray(mg._codeChangeCards)) this._codeChangeCards = new Map(mg._codeChangeCards.filter((e) => Array.isArray(e) && typeof e[0] === 'string'));
     const hk = mg._lastHookCard, ss = mg._openSafetyStop;
     if (hk && typeof hk === 'object' && typeof hk.name === 'string' && Number.isFinite(hk.ts)) this._lastHookCard = { name: hk.name, ts: hk.ts, msgId: typeof hk.msgId === 'string' ? hk.msgId : null, ...(typeof hk.outHead === 'string' ? { outHead: hk.outHead } : {}) };
-    if (ss && typeof ss === 'object' && typeof ss.id === 'string' && Number.isFinite(ss.turn)) this._openSafetyStop = { id: ss.id, turn: ss.turn, held: { notice: !!ss.notice, nudge: !!ss.nudge } };
+    if (ss && typeof ss === 'object' && typeof ss.id === 'string' && Number.isFinite(ss.turn) && (ss.half === 'notice' || ss.half === 'nudge')) this._openSafetyStop = { id: ss.id, turn: ss.turn, half: ss.half };
+    if (Array.isArray(mg._notifKeys)) this._notifKeys = new Map(mg._notifKeys.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && Number.isFinite(e[1])));
     if (Array.isArray(mg._shapeDrift)) this._shapeDrift = new Map(mg._shapeDrift.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && e[1]).map(([k, e]) => [k, { msgId: e.msgId, fields: new Set(e.fields || []), enums: new Set(e.enums || []) }]));
     return this;
   }
@@ -1811,15 +1812,17 @@ class MessageManager extends MessageWindow {
     if (b && (half.notice ? !b.notice : !b.nudge)) {
       Object.assign(b, half);
       this._openSafetyStop = null;
+      this._noteFold?.(open);   // E4 (主开发 r9612): a pass keeps this line for the page that draws the card
       if (emit) this._emit({ op: 'edit', id: open.id, fields: { content: open.content } });
       return;
     }
-    // E4 seed unit (主开发 r9555): a stop SEEDED from a stamp between its two records — its card lies above the stamp, not held here:
-    // the other half merges into that card (its older page draws the whole's card), never a second card at the seam
+    // E4 seed unit (主开发 r9555 / r9612): an open stop whose card is NOT HELD here (a resident seeded from a stamp between its two records,
+    // a page restored from a checkpoint below the card): the other half is drawn by the page that holds the card (it takes this record:
+    // history-pass rangeIn, pass.folds) — here nothing, so the seam neither loses the words nor draws them twice
     const sd = this._openSafetyStop;
-    if (!open && sd && sd.held && sd.turn === this.turnIndex && (half.notice ? !sd.held.notice : !sd.held.nudge)) { this._openSafetyStop = null; return; }
+    if (!open && sd && (sd.half === 'notice' || sd.half === 'nudge') && sd.turn === this.turnIndex && sd.half !== (half.notice ? 'notice' : 'nudge')) { this._openSafetyStop = null; return; }
     const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'safety-stop', content: [{ type: 'safety_stop', notice: null, model: null, noticeRow: null, nudge: null, nudgeRow: null, ...half }] });
-    this._openSafetyStop = { id: msg.id, turn: this.turnIndex };
+    this._openSafetyStop = { id: msg.id, turn: this.turnIndex, half: half.notice ? 'notice' : 'nudge' };   // the half its card holds (r9612)
     if (emit) this._emit({ op: 'create', message: msg });
   }
 
@@ -2049,6 +2052,7 @@ class MessageManager extends MessageWindow {
       const prior = this._lastHookCard;
       const sameContent = prior && prior.outHead && output && output.slice(0, 200) === prior.outHead;
       if (prior && (prior.name === name || sameContent) && Math.abs(this._currentTs - prior.ts) < 5000) {
+        if (prior.msgId != null) this._noteFold?.(this.messageIndex.get(prior.msgId));   // E4 (主开发 r9612): the page that draws the card takes this line
         if (output && prior.msgId != null) {
           const ex = this.messageIndex.get(prior.msgId);
           const exOut = ex?.content?.[0]?.hookData?.output || '';

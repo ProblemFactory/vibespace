@@ -464,7 +464,7 @@ console.log('§10 THE RESIDENT SEEDED at its stamp (the ten lines §1, finds 7 /
   ok(!!got && J(got.seed) === J(want) && want.turnIndex > 0 && !!inside && inside.notALine === true, `the lane's seed at byte ${at} (line ${L0}) equals the pass's: turn ${want.turnIndex}, ${want.counts.length} keys counted; a byte inside a line: no seed (notALine)`, { got, want, inside });
 }
 
-console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555): a later record of a card drawn above the stamp merges into it — the resident from a seeded stamp equals the whole; every carried map has its word');
+console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555 / r9612): the resident from a seeded stamp equals the whole; at every stamp the page above and the resident draw what the whole draws, no word lost, none twice; the law reads the converter');
 {
   // the stand-in M: thirty turns; the CLI's own pr-link record every five (one card by its url, the later ones merged into it), a
   // record shape that grew every seven (a notice carrying a field its kind does not declare: one drift card a conversation), a hook's
@@ -477,6 +477,8 @@ console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555): a later re
     if (i % 5 === 2) c.raw({ type: 'pr-link', sessionId: SID, prNumber: 7, prUrl: 'https://example.invalid/pr/7', prRepository: 'example/merge', timestamp: iso(6000 + i) });
     if (i % 7 === 3) c.raw({ type: 'system', subtype: 'informational', level: 'info', content: `a notice ${i}`, uuid: U(6100 + i), timestamp: iso(6100 + i) });
     if (i % 6 === 1) for (const k of [0, 1]) c.raw({ type: 'attachment', attachment: { type: 'hook_success', hookName: 'PostToolUse:Bash', hookEvent: 'PostToolUse', content: `merge hook ${i} said ${k ? 'it again, longer' : 'it'}` }, uuid: U(6400 + 2 * i + k), timestamp: iso(8000 + 10 * i + 2 * k), sessionId: SID });
+    if (i === 26) c.raw({ type: 'system', subtype: 'informational', level: 'info', content: 'a notice that grew again', grownAgain: 1, uuid: U(6126), timestamp: iso(6126) });   // the drift card's later fold: a new field
+    if (i === 27) c.raw({ type: 'system', subtype: 'code_change_published', url: 'https://example.invalid/pr/7', action: 'merged', provider: 'github', repo: 'example/merge', identifier: '7', uuid: U(6227), timestamp: iso(6227) });   // the code-change card's later fold: a new action
     if (i % 6 === 4) {
       c.raw({ type: 'system', subtype: 'informational', level: 'info', content: `Opus 5.5${SS_NOTICE}`, uuid: U(6500 + i), timestamp: iso(6500 + i) });
       c.raw({ type: 'user', isMeta: true, message: { role: 'user', content: SS_NUDGE }, uuid: U(6600 + i), timestamp: iso(6600 + i), sessionId: SID });
@@ -502,15 +504,49 @@ console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555): a later re
   }
   ok(bad.length === 0 && stamps >= 40 && red.length >= stamps / 2 && ['code-change-published', 'unknown-fields', 'hook', 'safety-stop'].every((k) => redBy[k] > 0),
     `a resident from each of ${stamps} seeded stamps of M equals the whole from that line on — RED (today's seed, no merge maps): ${red.length} stamps draw a second card at the seam, by kind ${J(redBy)}`, bad.slice(0, 2));
+  // 主开发 r9612 (must two): A SEAM LOSES NO WORDS AND DRAWS NOTHING TWICE — at every stamp the page above (its ceiling at the stamp, the
+  // resident below it seeded) and the seeded resident from the stamp together draw what the whole draws, each of the four kinds — RED:
+  // this unit's first form (7b14b99bf: no page took a fold past its end — the nudge, the longer output, the merged action, the new field lost)
+  const seamOf = (HPm) => {
+    const out = { stamps: 0, bad: 0, by: {} };
+    for (const L of runStarts(M.L).filter((k) => k > 0)) {
+      out.stamps++;
+      const above = HPm.rangeAt(P, (k) => En[k] || null, 0, L, { ceil: L, seededBelow: true }).messages, below = resident(PASS.seedAt(P, (k) => En[k] || null, L, n));
+      const union = [...above, ...below], d = compare(wholeIn(M.W, 0, n), union);
+      if (!d.length) continue;
+      out.bad++; const byId = new Map([...M.W.cards, ...union].map((m) => [m.id, m]));
+      for (const x of d) { const kk = x.id ? kindOf(byId.get(x.id)) : x.kind; out.by[kk] = (out.by[kk] || 0) + 1; }
+      if (!out.first) out.first = d.slice(0, 4).map((x) => ({ L, kind: x.kind, card: x.id ? kindOf(byId.get(x.id)) : null, id: x.id ? String(x.id).slice(-24) : null, field: x.field || null, whole: x.whole !== undefined ? J(x.whole).slice(0, 240) : undefined, range: x.range !== undefined ? J(x.range).slice(0, 240) : undefined }));
+    }
+    return out;
+  };
+  const ModuleS = require('module'), loadHP = (src) => { const file = path.join(REPO, 'src/history-pass.js'); const m = new ModuleS(file, null); m.filename = file; m.paths = ModuleS._nodeModulePaths(path.dirname(file)); m._compile(src, file); return m.exports; };
+  const swap1 = (src, a, b) => { if (src.split(a).length !== 2) throw new Error(`§10b red copy: the anchor is not there once: ${a.slice(0, 80)}`); return src.replace(a, b); };
+  const HPs0 = read('src/history-pass.js'), seamG = seamOf(PASS), seamR = seamOf(loadHP(swap1(HPs0, '  const folding = !useCeil || seededBelow === true;\n', '  const folding = false;\n')));
+  // the red loses words in every kind the tree's own pages do not already draw whole (on the release all four; beside stage 2a's live
+  // copies, which draw the carried cards' final state, the drift card alone — it is found by its shape, never by its id)
+  ok(seamG.bad === 0 && seamG.stamps >= 40 && seamR.bad > 0 && (seamR.by['unknown-fields'] || 0) > 0 && P.foldBytes() > 0,
+    `A SEAM LOSES NO WORDS AND DRAWS NOTHING TWICE: at each of ${seamG.stamps} stamps of M the page above and the seeded resident draw what the whole draws (${seamG.bad} stamps differ) — the hook's and the stop's later record taken past the page's end (the pass keeps their lines: ${P.foldBytes()} B, counted in its bound), the code-change and drift cards drawn as the whole leaves them — RED (the first form, no fold past a page): ${seamR.bad} stamps lose words, by kind ${J(seamR.by)}`, { seamG, seamR });
   // THE LAW: every map the converter carries is in the table, each with its word and its reason; namedIds reads the table and nothing else
   const HPs = read('src/history-pass.js'), named = HPs.slice(HPs.indexOf('function namedIds(mm) {'), HPs.indexOf('\n}\n', HPs.indexOf('function namedIds(mm) {')));
   const words = PASS.CARRIED.map((x) => x.word), seedRows = PASS.CARRIED.filter((x) => x.word === 'seed').map((x) => x.name);
   const seed0 = PASS.seedAt(P, (k) => En[k] || null, runStarts(M.L).filter((k) => k > 0).pop(), n);
-  ok(PASS.CARRIED.length >= 15 && words.every((w) => w === 'seed' || w === 'window') && PASS.CARRIED.every((x) => typeof x.why === 'string' && x.why.length >= 40) && J(Object.keys(seed0.merge).sort()) === J(seedRows.slice().sort()) && !/mm\./.test(named),
-    `THE LAW: the ${PASS.CARRIED.length} maps the converter carries each have a word («in the seed»: ${seedRows.join(', ')}; the rest «window only, by design», each with its reason); the seed carries exactly the «seed» rows; namedIds reads the table and nothing else`);
+  // 主开发 r9612 (must one): THE LEG READS THE CONVERTER — every map or set its three files carry («this.X = new Map|Set(», and the lazy
+  // «(this.X || (this.X = new Map|Set(») is a row of CARRIED, of NOT_A_MERGE, or of the pass's WIRING / LET_GO / GLOBAL, each with its
+  // reason; one planted map is red
+  const convNames = (src) => { const o = new Set(); for (const m of src.matchAll(/this\.([A-Za-z_]\w*)\s*=\s*new (?:Map|Set)\(/g)) o.add(m[1]); for (const m of src.matchAll(/\(this\.([A-Za-z_]\w*)\s*\|\|\s*\(this\.\1\s*=\s*new (?:Map|Set)\(/g)) o.add(m[1]); return [...o]; };
+  const rowed = new Set([...PASS.CARRIED.map((x) => x.name), ...PASS.NOT_A_MERGE.map((x) => x.name), ...PASS.WIRING, ...PASS.LET_GO, ...PASS.GLOBAL]);
+  const convSrcs = ['src/message-manager.js', 'src/message-window.js', 'src/codex-message-manager.js'].map((f) => [f, read(f)]);
+  const censusOf = (srcs) => srcs.flatMap(([f, t]) => convNames(t).filter((nm) => !rowed.has(nm)).map((nm) => `${f}: ${nm}`));
+  const unrowed = censusOf(convSrcs), planted = censusOf(convSrcs.map(([f, t], q) => [f, q === 0 ? t + '\nclass Planted { at() { this._plantCards = new Map(); } }\n' : t]));
+  const counted = convSrcs.reduce((x, [, t]) => x + convNames(t).length, 0), both = PASS.CARRIED.filter((x) => PASS.NOT_A_MERGE.some((y) => y.name === x.name)).map((x) => x.name);
+  ok(unrowed.length === 0 && planted.length === 1 && /_plantCards/.test(planted[0]) && both.length === 0 && PASS.CARRIED.length >= 16 && words.every((w) => w === 'seed' || w === 'window')
+    && [...PASS.CARRIED, ...PASS.NOT_A_MERGE].every((x) => typeof x.why === 'string' && x.why.length >= 40) && J(Object.keys(seed0.merge).sort()) === J(seedRows.slice().sort()) && !/mm\./.test(named),
+    `THE LAW READS THE CONVERTER: ${counted} maps and sets in its three files, each a row — CARRIED ${PASS.CARRIED.length} («in the seed»: ${seedRows.join(', ')}; the rest «window», each with its reason), NOT_A_MERGE ${PASS.NOT_A_MERGE.length} (each with why it is no merge), the pass's own WIRING, LET_GO, GLOBAL; the seed carries exactly the «seed» rows; namedIds reads the table — RED: one planted map found (${planted.join(', ') || 'none'})`, unrowed);
   // the seed's added bytes: what the answer grows by (the maps already live in the pass's checkpoint blobs, counted there)
   const grown = J(seed0).length - J((({ merge, ...t }) => t)(seed0)).length;
-  ok(grown > 0 && grown < 4096, `the seed's added bytes: ${grown} B on M's last stamp (the merge maps' keys); the pass holds nothing new — the maps live in its checkpoint blobs, already counted`);
+  const capped = PASS.CARRIED.find((x) => x.name === '_codeChangeCards').take({ _codeChangeCards: new Map(Array.from({ length: 300 }, (_, q) => [`https://example.invalid/pr/${q}`, `c${q}`])) });
+  ok(grown > 0 && grown < 4096 && capped.length === PASS.CODE_CHANGE_SEED_MAX && capped[capped.length - 1][0].endsWith('/299'), `the seed's added bytes, measured on this one stand-in: ${grown} B on M's last stamp (its merge maps' keys); the seed's answer is counted in no bound — it is handed once, at a shown attach; the code-change keys it carries are capped at the last ${PASS.CODE_CHANGE_SEED_MAX} (300 planted: ${capped.length} carried, the newest kept)`);
 }
 
 console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTable; a 4-bit hash — 16 buckets for ~35 keys a stand-in, so collisions are certain by count): what it costs');

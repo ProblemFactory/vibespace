@@ -889,7 +889,7 @@ const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bo
 // leaves (src/history-weight.js recordWeight), two bytes a character, plus CARD_BYTES for its frame — never a flat figure a card
 const cardsBytes = (cards) => { let n = 0; for (const m of cards || []) n += CARD_BYTES + 2 * HW_WEIGHT(m); return n; };
 const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
-const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0);   // stage 2a: the marks by ord, about 48 bytes an entry
+const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
 function passTrim(keep) {
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
@@ -972,7 +972,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
       // is still paired (the resident draws no card for a result whose call it never saw)
       const ceil = Number.isFinite(Number(q.ceil)) && Number(q.ceil) > 0 ? Math.min(whole, Number(q.ceil)) : null;
       if (q.down) { while (b - a > 1 && endOf(b) - endOf(a) > lim) b--; } else { while (b - a > 1 && endOf(b) - endOf(a) > lim) a++; }
-      const r = HP.rangeAt(e.pass, lineAt, a, b, ceil != null ? { ceil } : undefined);
+      const r = HP.rangeAt(e.pass, lineAt, a, b, ceil != null ? { ceil, seededBelow: q.seeded === true } : undefined);   // r9612: a seeded resident below: this page takes its cards' folds
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
     }
     if (kind === 'seed') {   // the resident's numbers at its stamp (q.byte: the stamp's byte, at a line's start; q.ino: the stamp's file)
