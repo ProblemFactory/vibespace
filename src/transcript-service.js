@@ -505,7 +505,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, waitMs = RANGE_WAIT_MS, ceil = null } = {}) {
     if (isDeviceHandle(fp)) return { notHere: 'device' };
     const r = norm(ref);
-    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
+    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(seeded ? { seeded: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
     const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', q);
     ask.catch(() => { });   // an answer no longer waited for: its failure is the next ask's own
     let timer = null;
