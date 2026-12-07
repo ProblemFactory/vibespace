@@ -2030,7 +2030,7 @@ try {
         // ITS RED: the release's road — the ref resolve tells no door AND the sign-in judges by the id (row 2588's reading): no completion
         const bdSix = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
         const noDoor = editAnchor(bdSix, "        await tabLetGo(w.profileId, e.targetId, 'a ref\\'s resolution', { hard: !!(await rEnd.wait()).hard });", '        await rEnd.wait();', 'src/server/browser-dialogs.js');
-        const releaseRoad = editAnchor(noDoor, "      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", '      if (false) await pkReviveNow(w, e, \'at a sign-in\');', 'src/server/browser-dialogs.js');
+        const releaseRoad = editAnchor(noDoor, "      if (!person && e.pk.auth && !personTab(w, e) && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", '      if (false) await pkReviveNow(w, e, \'at a sign-in\');', 'src/server/browser-dialogs.js');
         const R = await scene6(MUT.load('src/server/browser-dialogs.js', releaseRoad, 'r9246-release-road'), { full: false, tag: 'red' });
         if (!(R.planted && R.tab.paired && R.s2 && R.s2.target)) skip('⑥ r9246 RED: its scene did not form');
         else ok(!R.s3.completed, `⑥ r9246 (3) RED «the release's road» (the ref resolve tells no door; the sign-in judges by the id): the ceremony after the ref fill does NOT complete (${R.s3.outcome})`, R.s3);
