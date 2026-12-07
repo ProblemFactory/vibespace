@@ -613,11 +613,17 @@ const PAGE = (tag) => `<!doctype html><title>PK ${tag}</title><button id=go oncl
 function pk(){rep('pk','started');${CALL}.then(function(){rep('pk','ok');},function(e){rep('pk',(e&&e.name)||'Error');});}
 function pw(){navigator.credentials.get({password:true}).then(function(c){rep('pw','ok:'+(c===null?'null':typeof c));},function(e){rep('pw',(e&&e.name)||'Error');});}</script>`;
 const EARLY = (tag) => `<!doctype html><title>PK ${tag}</title><script>${CALL}.then(function(){fetch('/r?t=${tag}&k=pk&v=ok');},function(e){fetch('/r?t=${tag}&k=pk&v='+((e&&e.name)||'Error'));});</script><div id=out>${tag}</div>`;
+// B-23e3 SHAPE A (主开发 r9955): a same-origin popup that asks at a PLACED moment after its first script (0 = in it), aborts its own ask
+// 1.5 s later (Chrome's own bound is minutes) and closes itself; the opener is a page of the same origin
+const POPPER = '<!doctype html><title>PK popper</title><div id=out>popper</div>';
+const LATE = (tag, ms) => `<!doctype html><title>PK ${tag}</title><script>var ac=new AbortController();setTimeout(function(){ac.abort();},${ms}+1500);function ask(){fetch('/r?t=${tag}&k=asked&v='+Date.now());navigator.credentials.get({publicKey:{challenge:new Uint8Array(32),rpId:'localhost',timeout:60000,userVerification:'preferred'},signal:ac.signal}).then(function(){fetch('/r?t=${tag}&k=pk&v=ok');},function(e){fetch('/r?t=${tag}&k=pk&v='+((e&&e.name)||'Error'));}).then(function(){setTimeout(function(){window.close();},50);});}${ms === 0 ? 'ask();' : `setTimeout(ask,${ms});`}</script><div id=out>${tag}</div>`;
 const pages = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (u.pathname === '/r') { LOG.push({ at: Date.now(), t: u.searchParams.get('t'), k: u.searchParams.get('k'), v: u.searchParams.get('v') }); res.writeHead(204); return res.end(); }
   res.setHeader('content-type', 'text/html; charset=utf-8');
   if (u.pathname.startsWith('/early')) return res.end(EARLY(u.pathname.slice(1)));
+  if (u.pathname === '/popper') return res.end(POPPER);   // B-23e3 shape A
+  if (u.pathname === '/late') { const ms = Math.max(0, Math.min(2000, Number(u.searchParams.get('ms')) || 0)); return res.end(LATE(String(u.searchParams.get('tag') || 'late').replace(/[^\w-]/g, ''), ms)); }
   return res.end(PAGE(u.pathname.slice(1) || 'pk'));
 });
 const PORT = await freePort(); await new Promise((r) => pages.listen(PORT, '127.0.0.1', r));
@@ -1202,6 +1208,32 @@ try {
     }
     if (PKW) { say(`(c) the stored passkey's sign count after CONTROL 1 and its red: ${PKW.storedCount()}`); await PKW.done(); }
     if (cdp) cdp.close();
+    // B-23e3 SHAPE A (主开发 r9945 / r9955): FROM WHICH MOMENT A SAME-ORIGIN POPUP's ASK IS SEEN, on this build. The agent's page opens a
+    // same-origin popup (its window KEPT from its empty document to its page) that asks at a placed moment: in its first script, then 25,
+    // 50, 100, 200 and 300 ms after it; each: SEEN (a start heard by the watch, with its count) or NOT, printed — the kb's words for the
+    // measured build come from this one reading. JUDGED: the 300 ms ask (r9705's positive) IS seen, with ONE start; the earlier ones are
+    // said, never judged (before the commit is heard an ask is under road (ii)'s words). Last of this world's legs: popups end its turn
+    {
+      r = await w.cli(['open', U('/popper')]);
+      const pop = await cdpPage(w, /\/popper$/);
+      const moments = [];
+      if (!pop) say(`SHAPE A's moments: no /popper page target — open exit ${r.code}; nothing read`);
+      else {
+        for (const ms of [0, 25, 50, 100, 200, 300]) {
+          const tag = 'late' + ms, t0 = Date.now();
+          await pop.send('Runtime.evaluate', { expression: `window.open('/late?ms=${ms}&tag=${tag}', '_blank'), 'opened'`, userGesture: true });
+          const end = await until(() => last(tag, 'pk', t0), ms + 6000);
+          const asked = last(tag, 'asked', t0);
+          const st = starts(t0).filter((x) => x.rpId === 'localhost' && (!end || x.at <= end.at + 50));
+          moments.push({ ms, asked: !!asked, seen: st.length > 0, starts: st.length, end: end ? end.v : null });
+          await sleep(300);   // the popup closes itself after its end
+        }
+        pop.close();
+      }
+      say(`SHAPE A (r9955): a same-origin popup's ask, by its moment after the popup's first script — ${moments.map((m) => `${m.ms === 0 ? 'in its first script' : m.ms + ' ms'}: ${m.seen ? `SEEN (${m.starts} start${m.starts === 1 ? '' : 's'})` : 'NOT seen'}${m.asked ? '' : ' (the page never asked)'}`).join('; ')}`);
+      const m300 = moments.find((m) => m.ms === 300);
+      ok(!!m300 && m300.asked && m300.starts === 1, `SHAPE A (r9945): a same-origin popup's ask 300 ms after its first script IS seen, with ONE start (the window kept: the standing wrapper told its document, the reporter on it)`, moments);
+    }
     await w.close();
   }
   // (d) CONTROL 2: the hook never armed
