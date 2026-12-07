@@ -12853,6 +12853,7 @@ export default {
   "Open timeline": "打开时间线",
   "working…": "工作中…",
   "It sent no answer": "它没有发回答复",
+  "Its reply is not shown here": "它的回复不在这里显示",
   "Terminated with the subagent": "随子代理一同终止",
   "Terminated by the parent": "被父代理终止",
   "It failed before it answered": "它在答复前失败了",

@@ -1472,12 +1472,20 @@ console.log('— ㉒ B-2063 (主开发 r9720 / r9724): agy 1.5.25 starts a subag
   // started two subagents, ids and paths made up): the fake agy speaks its lines VERBATIM on «measured1525» (its init excepted)
   const P0 = '00000001-0000-4000-8000-000000000001', S1 = '00000002-0000-4000-8000-000000000002', S2 = '00000003-0000-4000-8000-000000000003';
   const ROLES = { [S1]: 'Probe part00', [S2]: 'Probe part01' }, SG = '.system_generated';
-  const plant = (name, { rows = true } = {}) => {   // a HOME whose agy store holds the parent's subagents rows (the measured shape)
-    const home = path.join(ROOT, name), dir = path.join(home, '.gemini', 'antigravity-cli', 'brain', P0, SG, 'subagents');
-    fs.mkdirSync(dir, { recursive: true });
-    if (rows) for (const [id, role] of Object.entries(ROLES)) fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ conversationId: id, subagentDescriptor: { typeName: 'self', role }, state: 'SUBAGENT_STATE_ALIVE', spawnStepIndex: id === S1 ? 2 : 3, workspaceUris: ['file:///work/probe'] }));
+  const rowsAt = (home) => {   // the parent's two subagents rows (the measured shape) written into a HOME's agy store — NOW
+    const dir = path.join(home, '.gemini', 'antigravity-cli', 'brain', P0, SG, 'subagents');
+    for (const [id, role] of Object.entries(ROLES)) fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ conversationId: id, subagentDescriptor: { typeName: 'self', role }, state: 'SUBAGENT_STATE_ALIVE', spawnStepIndex: id === S1 ? 2 : 3, workspaceUris: ['file:///work/probe'] }));
+  };
+  const plant = (name, { rows = true } = {}) => {   // a HOME whose agy store holds the parent's subagents rows (rows false: none YET)
+    const home = path.join(ROOT, name);
+    fs.mkdirSync(path.join(home, '.gemini', 'antigravity-cli', 'brain', P0, SG, 'subagents'), { recursive: true });
+    if (rows) rowsAt(home);
     return home;
   };
+  // r9901 (4): what the stream itself names at each start (its initial_prompt), read from the measured lines
+  const PROMPT = Object.fromEntries(fs.readFileSync(path.join(REPO, 'scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    .filter((o) => o.step_update?.state === 'DONE' && o.step_update.tool_name === 'invoke_subagent').map((o) => [o.step_update.subagent_info.subagents[0].conversation_id, o.step_update.subagent_info.subagents[0].initial_prompt]));
+  const onPage = (w) => w.records.filter((r) => r.type === 'acp' && /not drawn|checkpoint/i.test(JSON.stringify(r))).map((r) => r.kind);   // a record of the journal naming the unseen type
   const wlog = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
   const env = (home, more = {}) => ({ HOME: home, AGY_WEBUI_RESUME_ID: P0, AGY_WEBUI_SUB_TAIL_MS: '200', AGY_WEBUI_SUB_LOOK_MS: '3000', ...more });
   const lines = (w) => w.all('notice', (r) => r.noticeKind === 'subagents');
@@ -1498,22 +1506,66 @@ console.log('— ㉒ B-2063 (主开发 r9720 / r9724): agy 1.5.25 starts a subag
   const UNSEEN = "      log(`agy step type not drawn: ";
   const QUIET = path.join(MUTBIN, 'agy-wrapper-b2063-quiet.js');   // the release: a step type it does not name says nothing anywhere
   fs.writeFileSync(QUIET, anchored(src, UNSEEN, "      if (false) log(`agy step type not drawn: ", 'B-2063 quiet'));
-  const [A, B, R, D, DQ] = await Promise.all([
+  // r9901 (6): the follow's reds — each a copy of THIS wrapper with one road taken out
+  const mut = (name, anchor, to) => { const f = path.join(MUTBIN, `agy-wrapper-b2063-${name}.js`); fs.writeFileSync(f, anchored(src, anchor, to, `B-2063 ${name}`)); return f; };
+  const NO_PROMPT = mut('noprompt', "prompt: (sp && sp.prompt) || '', answer: null,", "prompt: '', answer: null,");   // af70317f7: a card's task from the store alone
+  const NO_LATE = mut('nolate', '  for (const [key, s] of open) { if (!s.subId && s.named && !subs.has(s.named)) adoptSub(key, s.named); }', '  void 0;');   // the id DONE named is never tried again
+  const EXIT_LINE_FIRST = mut('exitlinefirst', '  try { for (const [key, sp] of spawns) if (sp.said && !sp.subId && !sp.lineSaid) {', '  if (false) try { for (const [key, sp] of spawns) if (sp.said && !sp.subId && !sp.lineSaid) {');   // af70317f7: the owed line with no last link
+  const EXIT_SILENT = mut('exitsilent', "  for (const sp of spawns.values()) if (sp.said && !sp.subId && !sp.lineSaid) { sp.lineSaid = true; notice('info', sp.said, 'subagents', { once: true }); }\n  if (!subs.size) return;\n", '  if (!subs.size) return;\n');   // the owed line lost at exit
+  const PAGE_NOTICE = mut('pagenotice', UNSEEN, "      notice('info', `agy step type not drawn: ");   // the unseen type said ON THE PAGE
+  const lateRun = async (name, wrapper) => {   // the store's rows land AFTER the steps' DONE named their ids, inside the look (5 s)
+    const home = plant(name, { rows: false }), w = startWrapper({ env: env(home, { AGY_WEBUI_SUB_LOOK_MS: '5000' }), wrapper });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'measured1525', msgId: 'm1525' });
+      await w.until(() => rowOf(w, `${P0}:2`).closed && rowOf(w, `${P0}:3`).closed, 8000, 'both starts DONE (their ids named)');
+      rowsAt(home);
+      await w.until(() => new Set(w.all('subagent').map((r) => r.toolCallId)).size >= 2 || lines(w).length >= 2, 12000, 'a card or the line for each start');
+      return { cards: new Set(w.all('subagent').map((r) => r.toolCallId)).size, lines: lines(w).length };
+    } finally { await w.stop(); }
+  };
+  const exitRun = async (name, wrapper, { land }) => {   // agy exits INSIDE a long look; the tail's one first tick ran at the first start (its next: 600 s away)
+    const home = plant(name, { rows: false }), w = startWrapper({ env: env(home, { AGY_WEBUI_SUB_LOOK_MS: '600000', AGY_WEBUI_SUB_TAIL_MS: '600000' }), wrapper });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'measured1525', msgId: 'm1525' });
+      await w.until(() => w.find('prompt_end'), 8000, 'the measured turn');
+      if (land) rowsAt(home);   // the rows land after the last tick
+      w.child.kill('SIGTERM');   // the wrapper closes agy's input: agy exits by its EOF
+      await w.until(() => w.closed, 8000, 'the wrapper ended (its records whole)');
+      return { cards: new Set(w.all('subagent').map((r) => r.toolCallId)).size, lines: lines(w).map((r) => [r.text, r.once === true]) };
+    } finally { await w.stop(); }
+  };
+  const [A, B, R, D, DQ, TR, DP] = await Promise.all([
     (async () => { const w = startWrapper({ env: env(plant('b2063-a')) }); try { await run(w, { cards: 2 }); return { rows: [rowOf(w, `${P0}:2`), rowOf(w, `${P0}:3`)], cards: [...new Map(w.all('subagent').map((r) => [r.toolCallId, [r.toolCallId, r.subId, r.role]])).values()],   // a card re-sent when it changes is one card
- lines: lines(w).map((r) => r.text), log: wlog(w) }; } finally { await w.stop(); } })(),
+ lines: lines(w).map((r) => r.text), log: wlog(w), tasks: Object.fromEntries(w.all('subagent').map((r) => [r.subId, r.task])) }; } finally { await w.stop(); } })(),
     (async () => { const w = startWrapper({ env: env(plant('b2063-b', { rows: false }), { AGY_WEBUI_SUB_LOOK_MS: '1000' }) }); try { await run(w, { lineN: 2 }); await sleep(1200); return { rows: [rowOf(w, `${P0}:2`), rowOf(w, `${P0}:3`)], cards: w.all('subagent').length, lines: lines(w).map((r) => [r.text, r.once === true]) }; } finally { await w.stop(); } })(),
     (async () => { const w = startWrapper({ env: env(plant('b2063-r')), wrapper: RELEASE }); try { await run(w, { lineN: 4 }); return { rows: w.all('update', (r) => r.update?.sessionUpdate === 'tool_call' && r.update.title === 'invoke_subagent').length, cards: w.all('subagent').length, lines: lines(w).map((r) => r.text) }; } finally { await w.stop(); } })(),
-    (async () => { const w = startWrapper({ env: env(plant('b2063-d', { rows: false })) }); try { await w.until(() => w.find('session'), 8000, 'session'); for (const m of ['d1', 'd2']) { const n = w.all('prompt_end').length; w.send({ type: 'chat-input', text: 'hello there', msgId: m }); await w.until(() => w.all('prompt_end').length > n, 8000, 'a plain turn'); } return { log: wlog(w), kinds: [...new Set(w.records.filter((r) => r.type === 'acp').map((r) => r.kind))] }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-d', { rows: false })) }); try { await w.until(() => w.find('session'), 8000, 'session'); for (const m of ['d1', 'd2']) { const n = w.all('prompt_end').length; w.send({ type: 'chat-input', text: 'hello there', msgId: m }); await w.until(() => w.all('prompt_end').length > n, 8000, 'a plain turn'); } return { log: wlog(w), page: onPage(w) }; } finally { await w.stop(); } })(),
     (async () => { const w = startWrapper({ env: env(plant('b2063-dq', { rows: false })), wrapper: QUIET }); try { await w.until(() => w.find('session'), 8000, 'session'); w.send({ type: 'chat-input', text: 'hello there', msgId: 'q1' }); await w.until(() => w.find('prompt_end'), 8000, 'a plain turn'); return { log: wlog(w) }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-t')), wrapper: NO_PROMPT }); try { await run(w, { cards: 2 }); return { tasks: Object.fromEntries(w.all('subagent').map((r) => [r.subId, r.task])) }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-dp', { rows: false })), wrapper: PAGE_NOTICE }); try { await w.until(() => w.find('session'), 8000, 'session'); w.send({ type: 'chat-input', text: 'hello there', msgId: 'p1' }); await w.until(() => w.find('prompt_end'), 8000, 'a plain turn'); return { page: onPage(w) }; } finally { await w.stop(); } })(),
   ]);
+  const [L, LR, X, XR, XB, XBR] = await Promise.all([lateRun('b2063-l', WRAPPER), lateRun('b2063-lr', NO_LATE), exitRun('b2063-x', WRAPPER, { land: true }), exitRun('b2063-xr', EXIT_LINE_FIRST, { land: true }), exitRun('b2063-xb', WRAPPER, { land: false }), exitRun('b2063-xbr', EXIT_SILENT, { land: false })]);
   ok('the measured 1.5.25 turn: each «subagent» step that names invoke_subagent IS a row — opened at its first update, closed at its DONE (two steps, two rows)', A.rows.every((r) => r.open && r.closed), A.rows);
   ok('…each row\'s CARD, linked to its sub by the id the stream itself names at DONE (the store holds the two rows): step 2 → part00\'s sub, step 3 → part01\'s', A.cards.length === 2 && A.cards.some(([k, id, role]) => k === `${P0}:2` && id === S1 && role === 'Probe part00') && A.cards.some(([k, id, role]) => k === `${P0}:3` && id === S2 && role === 'Probe part01'), A.cards);
   ok('…and NO «Antigravity started» line: both starts carry their card (the release said it twice a start)', A.lines.length === 0, A.lines);
   ok('the three step types the handler draws nothing for, MEASURED (user_input, system_message, error_message), stay silent — not even this log names them', !/not drawn: (user_input|system_message|error_message)/.test(A.log), A.log.split('\n').filter((l) => /not drawn/.test(l)));
   ok('a start whose store holds NO row for its sub: no card can be made — the row still opens and closes, and its line is said ONCE, after the look, marked once', B.cards === 0 && B.rows.every((r) => r.open && r.closed) && B.lines.length === 2 && B.lines.every(([, once]) => once) && B.lines.some(([t]) => t === 'Antigravity started 1 subagent: self (Probe part00)') && B.lines.some(([t]) => t === 'Antigravity started 1 subagent: self (Probe part01)'), B);
   ok('RED CONTROL — the release\'s branch over the same lines and the same store: no row, no card, and the line TWICE a start (the owner\'s twenty grey lines)', R.rows === 0 && R.cards === 0 && R.lines.length === 4 && R.lines.filter((t) => /Probe part00/.test(t)).length === 2 && R.lines.filter((t) => /Probe part01/.test(t)).length === 2, R);
-  ok('a step type the handler does not name (the fake agy\'s «checkpoint», twice over two turns): ONE line in the wrapper\'s log a process, nothing on the page', (D.log.match(/agy step type not drawn: checkpoint /g) || []).length === 1 && !D.kinds.includes('step'), { lines: D.log.split('\n').filter((l) => /not drawn/.test(l)), kinds: D.kinds });
+  ok('a step type the handler does not name (the fake agy\'s «checkpoint», twice over two turns): ONE line in the wrapper\'s log a process, nothing on the page (no record of the journal names it)', (D.log.match(/agy step type not drawn: checkpoint /g) || []).length === 1 && D.page.length === 0, { lines: D.log.split('\n').filter((l) => /not drawn/.test(l)), page: D.page });
   ok('RED CONTROL — a copy that says nothing of it (the release): the same turn leaves no line anywhere', !/not drawn/.test(DQ.log), DQ.log.split('\n').filter((l) => /not drawn/.test(l)));
+  ok('RED CONTROL — the page half: a copy that says the unseen type ON THE PAGE is seen in the journal', DP.page.length >= 1, DP.page);
+  // r9901 (4): the card's task — 1.5.25's store holds no task for a sub (no messages folder); the stream named it at the start
+  ok('each card\'s TASK is what the stream named at its start (initial_prompt) — the store holds none', A.tasks[S1] === PROMPT[S1] && A.tasks[S2] === PROMPT[S2] && !!PROMPT[S1] && PROMPT[S1] !== PROMPT[S2], A.tasks);
+  ok('RED CONTROL — the card\'s task from the store alone (af70317f7): the same turn\'s cards carry NO task', TR.tasks[S1] === '' && TR.tasks[S2] === '', TR.tasks);
+  // r9901 (6): THE LATE ADOPT and THE EXIT — each placed by an order the leg holds (the DONE records seen, the turn ended, the wrapper closed)
+  ok('THE LATE ADOPT: the store\'s rows land AFTER the steps\' DONE (inside the look) — the id each DONE named links its card; no line', L.cards === 2 && L.lines === 0, L);
+  ok('RED CONTROL — a copy without the named road (the id kept, never tried again): no card, the line once a start after the look', LR.cards === 0 && LR.lines === 2, LR);
+  ok('AT THE AGENT\'s EXIT inside the look, the rows landed after the last tick: each start is linked one last time FIRST — its card, no line', X.cards === 2 && X.lines.length === 0, X);
+  ok('RED CONTROL — the line before the last try (af70317f7): the same exit says each start\'s line and makes no card', XR.cards === 0 && XR.lines.length === 2, XR);
+  ok('AT THE AGENT\'s EXIT inside the look, no row ever: the owed line ONCE a start, marked once', XB.cards === 0 && XB.lines.length === 2 && XB.lines.every(([, once]) => once) && XB.lines.some(([t]) => /Probe part00/.test(t)) && XB.lines.some(([t]) => /Probe part01/.test(t)), XB);
+  ok('RED CONTROL — a copy that loses the owed line at exit: no card and no line — a start nobody sees', XBR.cards === 0 && XBR.lines.length === 0, XBR);
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');

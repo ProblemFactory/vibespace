@@ -75,6 +75,9 @@ fs.writeFileSync(subJson, fs.readFileSync(subJson, 'utf8').replace('"role": "示
 // planner step, then one GENERIC step a start — int359/board/agy-subagent-cards/agy-1.5.25-store-shape.txt, values made up)
 const P0 = '00000001-0000-4000-8000-000000000001', S1 = '00000002-0000-4000-8000-000000000002', S2 = '00000003-0000-4000-8000-000000000003';
 const ROLES0 = { [S1]: 'Probe part00', [S2]: 'Probe part01' };
+// r9901 (4): the prompts the measured stream names at each start — the parent's planner gave the same (its transcript below)
+const PROMPT0 = Object.fromEntries(fs.readFileSync(path.join(repo, 'scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  .filter((o) => o.step_update?.state === 'DONE' && o.step_update.tool_name === 'invoke_subagent').map((o) => [o.step_update.subagent_info.subagents[0].conversation_id, o.step_update.subagent_info.subagents[0].initial_prompt]));
 fs.mkdirSync(path.join(store, 'brain', P0, SG, 'subagents'), { recursive: true }); fs.mkdirSync(path.join(store, 'brain', P0, SG, 'logs'), { recursive: true });
 for (const [id, role] of Object.entries(ROLES0)) {
   fs.writeFileSync(path.join(store, 'brain', P0, SG, 'subagents', `${id}.json`), JSON.stringify({ conversationId: id, subagentDescriptor: { typeName: 'self', role }, state: 'SUBAGENT_STATE_ALIVE', spawnStepIndex: id === S1 ? 2 : 3, workspaceUris: ['file:///work/probe'] }));
@@ -82,12 +85,14 @@ for (const [id, role] of Object.entries(ROLES0)) {
   // its own files name ITS id and the measured parent (the fixture's name the older sub and parent)
   const walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, n.name); if (n.isDirectory()) walk(f); else if (/\.jsonl?$/.test(n.name)) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split(S).join(id).split(P).join(P0)); } };
   walk(path.join(store, 'brain', id));
+  // r9901 (5): 1.5.25's store keeps NO messages folder for a sub (the measured layout) — the copy's goes: no task, no answer read there
+  fs.rmSync(path.join(store, 'brain', id, SG, 'messages'), { recursive: true, force: true });
 }
 {
   const at = (k) => `2026-12-07T06:00:0${k}.000Z`, made = (id) => `Created the following subagent: {\n  "conversationId": "${id}"\n}`;
   fs.writeFileSync(path.join(store, 'brain', P0, SG, 'logs', 'transcript.jsonl'), [
     { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: at(0), content: 'measured1525' },
-    { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(1), tool_calls: [{ name: 'invoke_subagent', args: { Prompt: 'part00', Role: 'Probe part00', TypeName: 'self', Workspace: '/work/probe' } }, { name: 'invoke_subagent', args: { Prompt: 'part01', Role: 'Probe part01', TypeName: 'self', Workspace: '/work/probe' } }] },
+    { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(1), tool_calls: [{ name: 'invoke_subagent', args: { Prompt: PROMPT0[S1], Role: 'Probe part00', TypeName: 'self', Workspace: '/work/probe' } }, { name: 'invoke_subagent', args: { Prompt: PROMPT0[S2], Role: 'Probe part01', TypeName: 'self', Workspace: '/work/probe' } }] },
     { step_index: 2, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: at(2), content: made(S1) },
     { step_index: 3, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: at(3), content: made(S2) },
   ].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -276,7 +281,10 @@ try {
   fs.mkdirSync(SHOTS, { recursive: true });
   const shot = async (name) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); };
   const CARDOF = (s0, id) => `(${LIST(s0)})?.querySelector('.chat-sub-card[data-sub-id="${id}"]')`;
-  const linesIn = (s0) => evalJs(`(((${LIST(s0)})?.innerText || '').match(/Antigravity started 1 subagent/g) || []).length`);
+  const linesIn = (s0) => evalJs(`(((${LIST(s0)})?.textContent || '').match(/Antigravity started 1 subagent/g) || []).length`);   // r9901 (6): textContent — a folded run's member counts too
+  // r9901 (4)(5): each 1.5.25 card's Task (the stream's prompt / the planner's) and its words where no answer is read
+  const CARDSAY = (s0) => `[${JSON.stringify(S1)}, ${JSON.stringify(S2)}].map((id) => { const c = (${LIST(s0)})?.querySelector('.chat-sub-card[data-sub-id="' + id + '"]'); return c ? { task: c.querySelector('details pre')?.textContent || '', words: c.querySelector('.chat-sub-noanswer')?.textContent || '' } : null; })`;
+  const SAYS_TRUE = (s0) => `(${CARDSAY(s0)}).every((c, i) => c && c.task === ${JSON.stringify([PROMPT0[S1], PROMPT0[S2]])}[i] && c.words === 'Its reply is not shown here')`;
   const openRuns = async (s0) => { for (let i = 0; i < 3; i++) { const h = await evalJs(`[...((${LIST(s0)})?.querySelectorAll('.chat-run-header') || [])].filter((x) => x.nextElementSibling && x.nextElementSibling.classList.contains('chat-run-collapsed')).length`); if (!h) return; await realClickEl(`[...(${LIST(s0)}).querySelectorAll('.chat-run-header')].find((x) => x.nextElementSibling && x.nextElementSibling.classList.contains('chat-run-collapsed'))`); await sleep(300); } };
 
   console.log('K6 B-2063: agy 1.5.25 starts a subagent in a step of its own — the measured turn draws CARDS, no line');
@@ -286,8 +294,9 @@ try {
   liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid6, text: 'measured1525' }));
   check('the measured turn draws TWO cards — one a start, linked to its sub by the id the stream names', verdictOf(await waitFor(`!!(${CARDOF(sid6, S1)}) && !!(${CARDOF(sid6, S2)})`, 25000)), await evalJs(`(${LIST(sid6)})?.innerText?.slice(-600)`));
   await sleep(800);
+  await openRuns(sid6);   // r9901 (6): counted with every run unfolded
   check('…and NO «Antigravity started» line (the release said it twice a start)', (await linesIn(sid6)) === 0, await linesIn(sid6));
-  await openRuns(sid6);
+  check('each card\'s Task is what the stream named at its start, and it says «Its reply is not shown here» — never «It sent no answer» (1.5.25 keeps no messages)', verdictOf(await waitFor(SAYS_TRUE(sid6), 15000)), await evalJs(CARDSAY(sid6)));
   await evalJs(`(() => { const c = ${CARDOF(sid6, S1)}; c && c.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(300);
   await shot('agy-1525-cards.png');
   const SUBWIN1 = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.virtualId === 'sub-${S1}')`;
@@ -318,8 +327,9 @@ try {
   await openWs();
   check('the chat re-attaches on the updated server (its running wrapper is still the release\'s)', verdictOf(await attach(sid7, 'agy 1.5.25 old')));
   check('after the update the rebuilt history draws the TWO cards where the lines were', verdictOf(await waitFor(`!!(${CARDOF(sid7, S1)}) && !!(${CARDOF(sid7, S2)})`, 25000)), await evalJs(`(${LIST(sid7)})?.innerText?.slice(-600)`));
+  await openRuns(sid7);   // r9901 (6): counted with every run unfolded
   check('…and ONE line a start (the second, the release\'s DONE line, is folded in the reading — the journal keeps it)', (await linesIn(sid7)) === 2, await linesIn(sid7));
-  await openRuns(sid7);
+  check('…each history card\'s Task is what the parent\'s planner gave its call (its transcript), and it says «Its reply is not shown here»', verdictOf(await waitFor(SAYS_TRUE(sid7), 15000)), await evalJs(CARDSAY(sid7)));
   await evalJs(`(() => { const c = ${CARDOF(sid7, S1)}; c && c.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(300);
   await shot('agy-1525-history-cards.png');
   try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid7 })); } catch {}

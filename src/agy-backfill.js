@@ -177,7 +177,7 @@ function spawnsOf(session) {
     // B-2063 (r9720 law 3): a 1.5.25 start the RING drew (at or past the cut) under a wrapper older than B-2063 has NO row there — only
     // the release's doubled line; its card is read too, and the history places it after that line (withCards)
     if (buf.includes('"noticeKind":"subagents"')) {
-      const lines = parseAcpBufferRecords(buf.split('\n').filter((l) => l.includes('"noticeKind":"subagents"')).join('\n'));
+      const lines = parseAcpBufferRecords(buf.split('\n').filter((l) => l.includes('"noticeKind":"subagents"') || l.includes('"kind":"prompt_end"')).join('\n'));   // r9901 (6): a turn's end closes the pairing
       const rowless = kept.filter((sp) => sp.step >= cut && !out.has(sp.toolCallId) && !carded.has(sp.toolCallId) && !buf.includes(`"toolCallId":"${sp.toolCallId}"`));
       for (const sp of AS.noticeSpawnsOf(lines, rowless).anchors.values()) out.set(sp.toolCallId, sp);
     }

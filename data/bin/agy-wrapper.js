@@ -430,10 +430,11 @@ const SPAWN_LOOK_MS = Math.max(1000, Number(process.env.AGY_WEBUI_SUB_LOOK_MS) |
 // store may get it after the tick that first saw the sub over (the order a real agy writes them is not measured)
 const SUB_ANSWER_WAIT_MS = Math.max(200, Number(process.env.AGY_WEBUI_SUB_ANSWER_WAIT_MS) || 30000);
 const SUB_MAX = 4000;          // a timeline text's clip in the journal (the full text stays in the store)
-const subs = new Map();        // subId → {toolCallId, row, task, answer, startedAt, offset, lastIdx, st, steps, last, files, done, card}
-const spawns = new Map();      // the invoke_subagent row's toolCallId → {step, at, subId, named?, said?, lineSaid?}
+const subs = new Map();        // subId → {toolCallId, row, task, prompt, answer, startedAt, offset, lastIdx, st, steps, last, files, done, card}
+const spawns = new Map();      // the invoke_subagent row's toolCallId → {step, at, subId, info?, named?, said?, lineSaid?, prompt?}
 /** B-2063: the line of a start no card carries — the subagents a subagent_info names, by type and role (the release's words). */
-const startedLine = (started) => `Antigravity started ${started.length} subagent${started.length === 1 ? '' : 's'}: ${started.map((x) => `${(x && x.type_name) || 'agent'}${x && x.role ? ' (' + x.role + ')' : ''}`).join(', ').slice(0, 400)}`;
+// r9901 (3): a start whose step names NO subagent (no subagent_info: not measured) still gets its line where no card can be made
+const startedLine = (started) => !started.length ? 'Antigravity started a subagent (the stream gave no name)' : `Antigravity started ${started.length} subagent${started.length === 1 ? '' : 's'}: ${started.map((x) => `${(x && x.type_name) || 'agent'}${x && x.role ? ' (' + x.role + ')' : ''}`).join(', ').slice(0, 400)}`;
 // B-2063 (r9724 (6)): THE STEP TYPES the handler draws nothing for, MEASURED (1.5.25, the fixture above): user_input (the person's
 // own line echoed, no text), system_message (a sub's completion reaching the parent: the card says it), error_message (it carried
 // no text) — silent. Any OTHER type the handler does not name is said ONCE a process in this log (its type, its step), never on the page
@@ -467,7 +468,7 @@ function storeDbRows(rel, afterIdx) {
   finally { try { db?.close(); } catch { } }
 }
 function emitCard(sub, now = Date.now()) {
-  const card = AS.cardOf({ toolCallId: sub.toolCallId, row: sub.row, task: sub.task, answer: sub.answer, lastStep: sub.last, startedAt: sub.startedAt, steps: sub.steps, files: sub.files, now, ended: sub.ended });
+  const card = AS.cardOf({ toolCallId: sub.toolCallId, row: sub.row, task: sub.task, prompt: sub.prompt, answer: sub.answer, lastStep: sub.last, startedAt: sub.startedAt, steps: sub.steps, files: sub.files, now, ended: sub.ended });
   const key = JSON.stringify({ ...card, steps: null, elapsedMs: null, endedAt: null }); // a step alone never re-sends the card (its task / answer are the journal's largest texts)
   if (key === sub.cardKey) return card;
   sub.cardKey = key; sub.card = card;
@@ -489,7 +490,8 @@ function adoptSub(toolCallId, subId) {
   const sp = spawns.get(toolCallId);
   const task = AS.taskOf(storeRows(AS.storePaths(subId).messages, AS.messageRowOf), { parentId: parent, subId });
   if (sp) sp.subId = subId;
-  const sub = { toolCallId, row, task, answer: null, startedAt: (task && task.at) || (sp && sp.at) || Date.now(), offset: 0, lastIdx: -1, st: { pending: [] }, steps: 0, last: null, files: [], done: false, ended: false, cardKey: null, card: null };
+  // r9901 (4): the prompt the stream named at the start rides the sub — its card's task when the store holds none (1.5.25 keeps no messages)
+  const sub = { toolCallId, row, task, prompt: (sp && sp.prompt) || '', answer: null, startedAt: (task && task.at) || (sp && sp.at) || Date.now(), offset: 0, lastIdx: -1, st: { pending: [] }, steps: 0, last: null, files: [], done: false, ended: false, cardKey: null, card: null };
   subs.set(subId, sub);
   log(`subagent ${subId} ← ${toolCallId} (${row.typeName || '?'})`);
   emitCard(sub);
@@ -558,6 +560,9 @@ function stopSubTail() { if (subTimer) { clearInterval(subTimer); subTimer = nul
 /** agy ended (not a restart): one last read; a sub still working is said as stopped with its conversation's process. */
 function subsAtExit() {
   stopSubTail();
+  // B-2063 (r9901 (2)): a start still owing its line is LINKED first, one last time — the id its DONE named (its store row may have landed
+  // after the last tick), else the transcript's own GENERIC step — and its line below is said only when that made no card
+  try { for (const [key, sp] of spawns) if (sp.said && !sp.subId && !sp.lineSaid) { const id = (sp.named && !subs.has(sp.named) && sp.named) || AS.subIdForStep(store(), meta.sessionId, sp.step); if (id && !subs.has(id)) adoptSub(key, id); } } catch (e) { log(`subagent link at exit: ${e.message}`); }
   // B-2063: a 1.5.25 start agy left with no sub linked carries no card — its line, once, before the process is gone
   for (const sp of spawns.values()) if (sp.said && !sp.subId && !sp.lineSaid) { sp.lineSaid = true; notice('info', sp.said, 'subagents', { once: true }); }
   if (!subs.size) return;
@@ -666,17 +671,19 @@ function handleEvent(line, from = null) {
         if (lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, !failed);
         record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: failed ? 'failed' : 'completed', ...(out ? { content: [{ type: 'content', content: { type: 'text', text: clip(out, 20000) } }] } : {}) } });
       }
-    } else if (Array.isArray(s.subagent_info?.subagents) || Array.isArray(s.subagent_info)) {
-      const started = asArray(s.subagent_info?.subagents || s.subagent_info);
+    } else if (Array.isArray(s.subagent_info?.subagents) || Array.isArray(s.subagent_info) || (s.tool_name === 'invoke_subagent' && s.step_type !== 'tool')) {
+      // r9901 (3): a step naming invoke_subagent with NO subagent_info (not measured) is a start too — its row, and its line where no card
+      // can be made (law 2), never only a log line
+      const started = s.subagent_info ? asArray(s.subagent_info?.subagents || s.subagent_info) : [];
       // B-2063 (r9720 (1)): a step that NAMES invoke_subagent (1.5.25: step_type «subagent», no «tool» step) IS the spawn row — one a
-      // step (several entries in one step: not measured; its first named id links it), opened here, closed at DONE below
+      // step (several entries in one step: not measured — its FIRST named id alone is linked, below), opened here, closed at DONE below
       if (s.tool_name === 'invoke_subagent' && !spawns.has(key)) {
         const first = started[0] || {};
         if (!stoppedChild(from) && lastTurn && !lastTurn.tools.has(key)) lastTurn.tools.set(key, false);
         toolSeen.set(key, true);
-        record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call', toolCallId: key, title: 'invoke_subagent', kind: kindOfTool('invoke_subagent'), status: 'in_progress', rawInput: AS.normalizeAgyToolArgs({ TypeName: first.type_name || '', Role: first.role || '' }) } });
+        record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call', toolCallId: key, title: 'invoke_subagent', kind: kindOfTool('invoke_subagent'), status: 'in_progress', rawInput: AS.normalizeAgyToolArgs({ TypeName: first.type_name || '', Role: first.role || '', ...(typeof first.initial_prompt === 'string' && first.initial_prompt ? { Prompt: first.initial_prompt } : {}) }) } });
         noteSpawn(key, s.step_index, null);
-        spawns.get(key).said = startedLine(started);   // said ONCE if its look ends with no sub linked (subTick)
+        Object.assign(spawns.get(key), { info: true, said: startedLine(started), prompt: typeof first.initial_prompt === 'string' ? first.initial_prompt.slice(0, 6000) : '' });   // the line said ONCE if its look ends with no sub linked (subTick)
       }
       // r9720 (2): THE LINE only where no row will carry a card, ONCE a start — at its first update (the release said it again at DONE)
       if (!toolSeen.has(key)) {
@@ -687,7 +694,10 @@ function handleEvent(line, from = null) {
       // the owner's journal had no tool_call_update for either row — they spun for ever); the card says the rest
       if (s.state === 'DONE' && lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, true);
       if (s.state === 'DONE' && spawns.has(key) && !spawns.get(key).closed) { spawns.get(key).closed = true; record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: 'completed' } }); }
-      for (const subId of AS.subagentInfoIds(s.subagent_info)) {
+      // r9724 (2) / r9901 (1): ONE row a step — a 1.5.25 step naming several subagents (not measured) links its FIRST named id only; the
+      // others named in it get no card on this row and no line of their own. A start of the «tool» shape is linked as before (the release's road)
+      const ids = AS.subagentInfoIds(s.subagent_info);
+      for (const subId of spawns.has(key) && spawns.get(key).info ? ids.slice(0, 1) : ids) {
         const k = spawns.has(key) ? key : [...spawns.keys()].reverse().find((x) => !spawns.get(x).subId);
         if (!k) continue;
         if (!adoptSub(k, subId) && !spawns.get(k).subId && !spawns.get(k).named) spawns.get(k).named = subId;   // B-2063: its store row may land after this update — the tail adopts it by this id

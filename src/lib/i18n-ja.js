@@ -12852,6 +12852,7 @@ export default {
   "Open timeline": "タイムラインを開く",
   "working…": "作業中…",
   "It sent no answer": "回答は送られませんでした",
+  "Its reply is not shown here": "返信はここには表示されません",
   "Terminated with the subagent": "サブエージェントと共に終了",
   "Terminated by the parent": "親エージェントにより終了",
   "It failed before it answered": "回答前に失敗しました",
