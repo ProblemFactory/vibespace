@@ -177,6 +177,34 @@ console.log('O4 a park entry falls while the list is HELD — the park keeps its
   redIf((PLANTS.get('O4') || 0) > 0, `the copy's fall ran ${PLANTS.get('O4') || 0} time(s)`, o4x.held && o4x.park === 0 && o4x.list === 0, 'O4 RED CONTROL (the release\'s fall while the list is held): the park\'s copy leaves at once — in NEITHER file until the lift (a kill then: lost)', o4x);
 }
 
+console.log('O5 a hub ended inside the park\'s one write after the list landed (the copy in both files) — the next start holds it ONCE');
+{
+  // 主开发 r9915: the stall PLACED by the stand-in's own hold file on the park's write (never a signal), the hub ended there (its writer
+  // stopped: nothing it owes lands after), the next start over the same folder
+  const run = async (D, tag) => {
+    const dir = dirOf(tag), C = cidOf(10); plantPark(dir, C);
+    const r1 = rig(dir, { D });
+    await r1.deliver.whenRetryOnDisk({ timeoutMs: 5000 });   // the start's own park write landed first
+    STAND.clearApplied(PARK); STAND.hold(PARK, 60000);   // PLACED: the park's NEXT write held by its storage
+    let inWindow = null;
+    try {
+      const s1 = r1.goLive(C); await r1.deliver.noteTurnEnd(s1);
+      await r1.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // the list landed
+      for (let k = 0; k < 1000 && !STAND.applied(PARK).includes('hold'); k++) await sleep(5);   // the park's leave reached its storage and is held
+      inWindow = { held: STAND.applied(PARK).includes('hold'), list: onDisk(dir, STASH, C, NEEDLE_P), park: onDisk(dir, PARK, C, NEEDLE_P) };
+      kill(r1);   // THE HUB ENDED inside the window
+    } finally { STAND.unhold(PARK); }
+    const r2 = rig(dir, { D }); await sweep(r2, C);
+    await r2.deliver.whenStashOnDisk({ timeoutMs: 5000 }); await new Promise((res) => setImmediate(res)); await r2.deliver.whenRetryOnDisk({ timeoutMs: 5000 });
+    const out = { ...inWindow, next: inList(r2, C, NEEDLE_P), nextDisk: onDisk(dir, STASH, C, NEEDLE_P), parkAfter: onDisk(dir, PARK, C, NEEDLE_P) };
+    kill(r2); return out;
+  };
+  const o5 = await run(DELIVER, 'o5');
+  ok(o5.held && o5.list === 1 && o5.park === 1 && o5.next === 1 && o5.nextDisk === 1 && o5.parkAfter === 0, `O5 ONE MESSAGE, ONE DELIVERY: ended inside the park's write (held: ${o5.held}) with the copy in BOTH files (list ${o5.list}, park ${o5.park}), the next start holds it ONCE (${o5.next} in the list, ${o5.nextDisk} on disk) and the park lets it go (${o5.parkAfter})`, o5);
+  const o5x = await run(copyOf(DP, [['ts: e.firstAt, parkId: e.id, held:', 'ts: e.firstAt, held:']], 'the fall without the park id'), 'o5x');
+  ok(o5x.held && o5x.list === 1 && o5x.park === 1 && o5x.next === 2, `O5 RED CONTROL (today's fall: a fresh id in the list): the next start holds it TWICE (${o5x.next}) — delivered twice`, o5x);
+}
+
 /** a hand-over of three on a live conversation, then its frame handed back (a Stop dropped it): the restore of its originals */
 const handOverAndEcho = async (r, cid, { failStash = false, keepFail = false } = {}) => {
   for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up original ${i}` });

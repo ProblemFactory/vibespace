@@ -388,7 +388,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const entry = { source: envelope.source || 'agent', ...(kind ? { kind } : {}), ...(envelope.ref ? { ref: String(envelope.ref).slice(0, 200) } : {}), ...(about ? { about } : {}), ...(envelope.held && typeof envelope.held === 'object' && envelope.held.kind ? { held: { ...envelope.held } } : {}), fromName: envelope.fromName || null, text: kind ? String(envelope.text || '') : belt.maskForSink(String(envelope.text || ''), { dataDir, message: true }), ts: Number(envelope.ts) > 0 ? Number(envelope.ts) : Date.now() };   // `held` (lane notify-retry): why the producer could not deliver it — the hand-over's words read it
     // "Clear content…" (verify r4): the stores judge the entry BEFORE it is written — a frame handed back after the clear
     // (see judgeEntry) is held as the sentence, never as the words the clear already took
+    // ONE MESSAGE, ONE DELIVERY (主开发 r9915): a copy that falls from the park keeps the PARK entry's own id as its acceptance id, so a hub
+    // ended inside the park's one write after the list landed (the copy in both files) adds it at the next start's fall ONCE — the list
+    // already holds that id; the copy counts as taken (the park lets it go at the list's landing). A hub of the release .436 reads `p-…` as an id
+    const parkSid = envelope.parkId != null && String(envelope.parkId) ? `p-${String(envelope.parkId).slice(0, 80)}` : null;   // the journal names this id only, never the envelope
+    if (parkSid) entry.sid = parkSid;
     sidOf(entry);   // r3326: the id it is given at acceptance (the merge never adds it twice)
+    if (parkSid && q.some((x) => x && x !== entry && x.sid === parkSid)) {
+      log(`[deliver] ${cid}: ${parkSid} is in the list already (handed by the previous run before its park's leave landed) — not added twice`);
+      return !stashHold.held() && !landingOwed && !SW().pending(stashFile) ? { stored: true, why: null } : { stored: false, why: notOnDiskWhy() };
+    }
     if (judgeEntry(entry)) log(`[deliver] ${cid}: a held entry named a cleared record — stored as the cleared sentence`);
     const before = q.slice();   // the take-back below restores the queue EXACTLY (the cap may drop from anywhere between claimed entries)
     q.push(entry);
@@ -1783,7 +1792,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const riders = [];
     let taken = emitRetry('fell', e.cid, e, extra, riders);
     if (isOwed(e) && sayOwedFall(e, extra)) taken = true;
-    if (!taken) { let st = null; try { st = stashFor(e.cid, { source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: LIVE_FALLS.includes(kind) ? 'not-reachable' : kind, ...detail } }); } catch (err) { log('[deliver] the fallen entry could not be stashed:', err && err.message); } fellAnswer.set(e, st ? { stored: st.stored === true, why: st.why || null } : { stored: false, why: notOnDiskWhy() }); if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands
+    if (!taken) { let st = null; try { st = stashFor(e.cid, { source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, parkId: e.id, held: { kind: LIVE_FALLS.includes(kind) ? 'not-reachable' : kind, ...detail } }); } catch (err) { log('[deliver] the fallen entry could not be stashed:', err && err.message); } fellAnswer.set(e, st ? { stored: st.stored === true, why: st.why || null } : { stored: false, why: notOnDiskWhy() }); if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands
     leaveParkWhenLanded([e], riders);
     stashChanged(e.cid);
   }
