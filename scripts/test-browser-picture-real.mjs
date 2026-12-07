@@ -83,7 +83,7 @@ async function tab(pathname, { w = 600, h = 900, dpr = 2 } = {}) {
   const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result && r.result.result ? r.result.result.value : undefined; };
   for (let i = 0; i < 100 && (await ev('document.readyState')) !== 'complete'; i++) await sleep(50);
   await sleep(300);
-  return { id: tg.id, ev, close: () => { try { ws.close(); } catch {} fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${tg.id}`).catch(() => {}); } };
+  return { id: tg.id, ev, cdp, close: () => { try { ws.close(); } catch {} fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${tg.id}`).catch(() => {}); } };
 }
 /** THE PRODUCT's taker on its hub road (the worker, a real socket, the real cover worker) */
 const take = (targetId) => PT.createTaker({ log: { warn() {}, log() {} }, noteCapture: () => () => {} }).take({ road: async () => ({ ok: true, url: BROWSER_WS, targetId }) });
@@ -96,6 +96,21 @@ function uncovered(img, box, ratio) {
 }
 const BOXES = `(() => { const out = []; const visit = (root) => { for (const el of root.querySelectorAll('input, textarea, select, [contenteditable]')) { const t = el.nodeName === 'INPUT' ? el.type : el.nodeName.toLowerCase(); const r = el.getBoundingClientRect(); out.push({ t, x: r.left, y: r.top, w: r.width, h: r.height }); } for (const el of root.querySelectorAll('*')) if (el.shadowRoot) visit(el.shadowRoot); }; visit(document); const w = document.getElementById('words'); const wr = w ? w.getBoundingClientRect() : null; return { boxes: out, words: wr ? { x: wr.left, y: wr.top, w: wr.width, h: wr.height } : null }; })()`;
 const SHOWN = ['checkbox', 'radio', 'button'];
+
+// r9834: THE REAL BROWSER's OWN SHAPE, said — which nodes of a page with no frame carry a frame id or a document, and the frame tree's children
+{
+  const t = await tab('/fields', { dpr: 1 });
+  try {
+    const d = await t.cdp('DOM.getDocument', { depth: -1, pierce: true }), ft = await t.cdp('Page.getFrameTree');
+    const withId = [], withDoc = [];
+    const st = [d.result && d.result.root].filter(Boolean);
+    while (st.length) { const x = st.pop(); if (x.frameId) withId.push(x.nodeName); if (x.contentDocument) withDoc.push(x.nodeName); for (const c of [...(x.children || []), ...(x.shadowRoots || []), ...(x.contentDocument ? [x.contentDocument] : [])]) st.push(c); }
+    const P = require(path.join(repo, 'src/browser-peer-picture.js'));
+    const pf = P.pierceFacts(d.result && d.result.root);
+    console.log(`  · MEASURE (r9834): on this Chrome a page with no frame — nodes carrying a frame id: ${withId.join(', ') || 'none'}; holding a document: ${withDoc.join(', ') || 'none'}; the frame tree's children: ${((ft.result && ft.result.frameTree && ft.result.frameTree.childFrames) || []).length}; pierceFacts: ${JSON.stringify(pf)}`);
+    ok(pf.owners === 0, 'r9834: on a REAL Chrome a page with no frame has no frame owner by pierceFacts — a page with no frame is never refused as one', pf);
+  } finally { t.close(); }
+}
 
 console.log('① one of every field kind, in the light tree and an open shadow root — every pixel of each field\'s box is the cover\'s');
 for (const dpr of [2, 1.5]) {

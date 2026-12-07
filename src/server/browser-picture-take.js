@@ -35,7 +35,10 @@ const MAX_PAYLOAD = Math.ceil((P.PICTURE_BOUNDS.maxPngBytes * 4) / 3) + 1048576;
 const ATTEMPTS = 2;      // a bracket that moved, or a frame the browser said came or went: once more, then NOT TAKEN
 /** the browser's own word that a frame came, went or navigated (r9750): its frame events and its target events on the taker's session */
 const FRAME_EVENTS = Object.freeze(['Page.frameAttached', 'Page.frameDetached', 'Target.attachedToTarget', 'Target.detachedFromTarget']);
-const frameEventOf = (m) => FRAME_EVENTS.includes(m.method) || (m.method === 'Page.frameNavigated' && !!(m.params && m.params.frame && m.params.frame.parentId));
+/** a frame's event, never a worker's: the auto-attach also attaches a page's workers (dedicated, shared, service) and its worklets —
+ *  those are no frames (r9834: a page with no frame is never refused as one) */
+const notWorker = (m) => !/worker|worklet/i.test(String((m.params && m.params.targetInfo && m.params.targetInfo.type) || ''));
+const frameEventOf = (m) => (FRAME_EVENTS.includes(m.method) && (m.method !== 'Target.attachedToTarget' || notWorker(m))) || (m.method === 'Page.frameNavigated' && !!(m.params && m.params.frame && m.params.frame.parentId));
 
 const no = (code, why = null) => (why ? { ok: false, code, why } : { ok: false, code });
 const unreadable = (why) => no('picture_unreadable', why);
@@ -133,10 +136,17 @@ async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, 
  *  process (a suite's stand-in socket). → {ok:true, png, ratio, cover} | {ok:false, code, why?} */
 async function bracketRun({ url, targetId, WebSocketImpl, clock = () => Date.now(), noteCapture = () => () => {} } = {}) {
   let cdp = null, sid = null;
-  const events = [];
+  const events = [], frameSessions = new Set();   // a target's detach counts only when its attach did (a worker's detach carries no kind)
+  const onEvent = (m) => {
+    if (!sid || m.sessionId !== sid) return;
+    if (m.method === 'Target.detachedFromTarget') { if (frameSessions.has(m.params && m.params.sessionId)) events.push(m.method); return; }
+    if (!frameEventOf(m)) return;
+    if (m.method === 'Target.attachedToTarget' && m.params && m.params.sessionId) frameSessions.add(m.params.sessionId);
+    events.push(m.method);
+  };
   try {
     if (!url || !targetId) return unreadable('read_failed');
-    const o = await openCdp(url, { WebSocketImpl, onEvent: (m) => { if (sid && m.sessionId === sid && frameEventOf(m)) events.push(m.method); } });
+    const o = await openCdp(url, { WebSocketImpl, onEvent });
     if (!o.ok) return unreadable(o.why === 'slow' ? 'slow' : 'read_failed');
     cdp = o;
     const at = await cdp.call('Target.attachToTarget', { targetId: String(targetId), flatten: true }, null, SETUP_MS);

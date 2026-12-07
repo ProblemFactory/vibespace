@@ -222,7 +222,7 @@ console.log('⑨ r9750 THE MUST: frames of every kind; a frame the browser said 
   const none = (r, seen, c) => !r.ok && r.code === 'picture_unreadable' && r.why === 'frame' && seen.covers.length === 0 && !c.methods().includes('Page.captureScreenshot');
   const cT = chrome({ childFrames: [{ frame: { id: 'C1', parentId: 'F1' } }] }); const tT = taker(cT); const rT = await tT.t.take({ road: road() });
   ok(none(rT, tT.seen, cT), 'the frame tree holds a child (a frame the read\'s elements did not name): NOT TAKEN (frame), no capture made', rT);
-  for (const [label, kid] of [['an EMBED owner in the pierced document', { nodeName: 'EMBED' }], ['an OBJECT holding a document', { nodeName: 'OBJECT', contentDocument: { nodeName: '#document', children: [{ nodeName: 'INPUT' }] } }], ['a node the browser names a frame for', { nodeName: 'X-VIEWER', frameId: 'C2' }]]) {
+  for (const [label, kid] of [['an EMBED owner in the pierced document', { nodeName: 'EMBED' }], ['an OBJECT holding a document', { nodeName: 'OBJECT', contentDocument: { nodeName: '#document', children: [{ nodeName: 'INPUT' }] } }], ['an element holding a document', { nodeName: 'X-VIEWER', contentDocument: { nodeName: '#document', children: [] } }]]) {
     const c = chrome({ doc: { nodeName: '#document', children: [kid] } }); const t = taker(c); const r = await t.t.take({ road: road() });
     ok(none(r, t.seen, c), `${label}: NOT TAKEN (frame) by the browser's own word, no capture made`, r);
   }
@@ -238,6 +238,12 @@ console.log('⑨ r9750 THE MUST: frames of every kind; a frame the browser said 
   ok(rO.ok && cO.methods().filter((x) => x === 'Page.captureScreenshot').length === 2, 'a frame of another site (the browser\'s target event for it) is a move as well: taken again', { ok: rO.ok });
   const cX = chrome({ on: { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: [{ method: 'Page.frameAttached', params: { frameId: 'Z', parentFrameId: 'Q' }, sessionId: 'S-OTHER' }] }) } }); const rX = await taker(cX).t.take({ road: road() });
   ok(rX.ok && cX.methods().filter((x) => x === 'Page.captureScreenshot').length === 1, 'an event of another session is not this tab\'s: the picture stands', { ok: rX.ok });
+  // r9834 — ITS OPPOSITE: a page with no frame is never refused as one — the real shape (the document's root carries its own frame's
+  // id) taken; a page's WORKER attached and let go inside the bracket is no frame's event
+  const cR = chrome({ doc: { nodeName: '#document', frameId: 'F1', children: [{ nodeName: 'HTML', frameId: 'F1', children: [{ nodeName: 'BODY', children: [{ nodeName: 'INPUT' }] }] }] } }); const rR = await taker(cR).t.take({ road: road() });
+  ok(rR.ok === true, 'r9834: the real shape — the document and its root carrying the page\'s OWN frame id — is no frame: the picture taken', rR.ok ? null : rR);
+  const cW = chrome({ on: { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: [{ method: 'Target.attachedToTarget', params: { sessionId: 'SW', targetInfo: { type: 'worker', targetId: 'W1' } }, sessionId: 'S1' }, { method: 'Target.detachedFromTarget', params: { sessionId: 'SW' }, sessionId: 'S1' }] }) } }); const rW = await taker(cW).t.take({ road: road() });
+  ok(rW.ok === true && cW.methods().filter((x) => x === 'Page.captureScreenshot').length === 1, 'a page\'s worker attached and let go inside the bracket is no frame: the picture stands (r9834)', { ok: rW.ok });
   const cN = chrome({ on: { 'Target.setAutoAttach': () => ({ error: 'not allowed' }) } }); const tN = taker(cN); const rN = await tN.t.take({ road: road() });
   ok(!rN.ok && rN.why === 'read_failed' && !cN.methods().includes('Page.captureScreenshot'), 'no events to be had (the auto-attach refused): no frame can be witnessed — NOT TAKEN, nothing captured', rN);
   const red = (at, to, tag) => MC.load('src/server/browser-picture-take.js', anchored(TSRC, at, to, tag), tag);
