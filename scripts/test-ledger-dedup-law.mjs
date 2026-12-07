@@ -87,13 +87,16 @@ const newUh = (dataDir) => new UsageHistory({ dataDir, homeDir: path.join(dataDi
   console.log(`THE FIXTURE'S CLOCK: T0 ${new Date(T0).toISOString()} (the run's now ${new Date(NOW).toISOString()} less ${((NOW - T0) / FIXTURE_DAY_MS).toFixed(2)} days), its span to ${new Date(T0 + FIXTURE_SPAN_MS).toISOString()} in one UTC month (${MONTH})`);
   ok(lastMonth === MONTH && T0 + FIXTURE_SPAN_MS < NOW, `the fixture's span lies in ONE UTC month (${MONTH} … ${lastMonth}) and wholly in the past — one shard, the held month's words true`);
   const daysInside = (t0, w) => (t0 - (NOW - w.ms)) / FIXTURE_DAY_MS;   // the oldest row is T0 itself
+  // THE GUARD'S OWN NUMBERS, named (主开发 r9595): DAYS inside a window, never a clock's bound — the days a fixture must keep inside
+  // each window, the red control's distance from the window's edge, and the control's rounding room
+  const GUARD = Object.freeze({ keepDays: 7, controlEdgeDays: 5, toleranceDays: 0.01 });
   for (const w of WINDOWS) {
     const left = daysInside(T0, w);
     console.log(`  · the fixture stands ${left.toFixed(2)} days inside ${w.name}`);
-    ok(left >= 7, `the fixture stands ${left.toFixed(2)} days inside ${w.name} — seven or more (主开发 r9570: under seven it is about to leave the window; move the fixture's time, never a date)`, { T0, NOW, windowMs: w.ms });
+    ok(left >= GUARD.keepDays, `the fixture stands ${left.toFixed(2)} days inside ${w.name} — seven or more (主开发 r9570: under seven it is about to leave the window; move the fixture's time, never a date)`, { T0, NOW, windowMs: w.ms });
     // RED CONTROLS of the guard itself: the release's constant date, and a fixture five days from the window's edge — each reads under seven
-    const was = daysInside(Date.UTC(2026, 9, 22, 23, 0, 0, 195), w), edge = daysInside(NOW - w.ms + 5 * FIXTURE_DAY_MS, w);
-    ok(was < 7 && edge < 7 && edge > 4.99, `CONTROL — the guard goes red on the release's constant (2026-10-22 23:00 UTC stands ${was.toFixed(2)} days inside ${w.name}) and on a fixture five days from its edge (${edge.toFixed(2)})`, { was, edge });
+    const was = daysInside(Date.UTC(2026, 9, 22, 23, 0, 0, 195), w), edge = daysInside(NOW - w.ms + GUARD.controlEdgeDays * FIXTURE_DAY_MS, w);
+    ok(was < GUARD.keepDays && edge < GUARD.keepDays && edge > GUARD.controlEdgeDays - GUARD.toleranceDays, `CONTROL — the guard goes red on the release's constant (2026-10-22 23:00 UTC stands ${was.toFixed(2)} days inside ${w.name}) and on a fixture five days from its edge (${edge.toFixed(2)})`, { was, edge });
   }
 }
 
