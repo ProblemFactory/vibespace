@@ -9,6 +9,7 @@
 //     the stop — stopped, OUT OF TIME (never «terminated from outside», ABORTED, exit 4); no job start — no deadline at all;
 //   · `--shard-timings <logs> --dry-run`: two readings below a suite's time lower it, said with both; one reading is kept; nothing written.
 // The one real wait: the suite in flight is stopped about 4 s after its run starts (the clock cannot be moved under a running child).
+import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
