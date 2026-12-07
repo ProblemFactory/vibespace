@@ -39,6 +39,9 @@
 //      RED: today's store (no line) in a copy — a presence red.
 //   D2 (unit D) THE CENSUS ROWS of the ten lines' line 7: the reader's segment, the tail, the kept searches, an agent's pages — each with
 //      its bound (the format's maxima) and an enforcer its file defines; the hub's memory census asks the engine's coldCensus.
+//   A1 (unit A1, r9321) THE READER's SORTS IN SLICES: the build and a merge give the turn back every slice — the most moves between two
+//      turns under one bound at 10 000 and 100 000 threads, the generations equal to the one-step ones (RED: one step in a copy — ten
+//      times as many); a keyed read posted while a merge sorts is answered before the merge ends (RED: today's merge in one step).
 // Run: node scripts/test-channel-cold-scale.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -473,6 +476,52 @@ try {
     const wired = /ch\.coldCensus\(\)/.test(SRC('server.js'));
     ok(!bad.length && seg.bytes === Math.max(...files) && seg.count === files.length && tail.count === 0 && seg.ceiling > Math.max(...files) && erows.some((x) => x.name === 'channel cold arrays') && wired,
       `D2 the reader's segment ${seg && seg.bytes} bytes of ${seg && seg.ceiling} (the largest of ${files.length}), the tail ${tail && tail.count} (all merged), the kept searches ${kept && kept.count}, an agent's pages bound ${ag && ag.ceiling} — each enforced by a function its file defines; the hub's census asks the engine (server.js)`, { bad: bad.map((x) => x && x.name), wired });
+  }
+  console.log('A1 THE READER\'s SORTS IN SLICES (unit A1, 主开发 r9321): the most moves between two turns under one bound at 10 000 and 100 000 threads, the generation equal to the one-step one; a keyed read posted during a merge answered before it ends');
+  {
+    const turnOf = () => new Promise((z) => setImmediate(z));
+    // made-up columns out of the ords' order (prints scrambled, some twice: the dead rule; times scrambled, three threads a time: ties)
+    const segsOf = (n) => { const segs = []; for (let s = 0, i = 0; i < n; s++) { const rows = Math.min(2048, n - i), prints = [], lastAts = [], ends = [0]; for (let k = 0; k < rows; k++, i++) { prints.push(1000 + ((i * 7919) % (n + 13))); lastAts.push(T0 - ((i * 104729) % Math.max(1, Math.floor(n / 3))) * 1000); ends.push((k + 1) * 100); } segs.push({ seg: s + 1, rows, prints, lastAts, ends }); } return segs; };
+    const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    const sameGen = (x, y) => eq(x.K, y.K) && eq(x.T, y.T) && eq(x.F, y.F) && JSON.stringify(x.kept0) === JSON.stringify(y.kept0) && JSON.stringify(x.segT) === JSON.stringify(y.segT) && x.L.length === y.L.length && x.L.every((w, k) => eq(w, y.L[k]));
+    const leg = async (Xm, n) => {
+      const segs = segsOf(n), last = segs.pop();   // the last segment merged in after the build
+      const mb = { maxStep: 0, turns: 0 }, mm = { maxStep: 0, turns: 0 };
+      const sync = X.fromSegments(segs), as = await Xm.fromSegmentsAsync(segs, undefined, turnOf, mb);
+      const syncM = X.merge(sync, last), asM = await Xm.mergeAsync(as, last, undefined, turnOf, mm);
+      return { build: mb.maxStep, buildTurns: mb.turns, merge: mm.maxStep, mergeTurns: mm.turns, same: sameGen(sync, as), mergeSame: sameGen(syncM, asM) };
+    };
+    const CAP = X.SORT_SLICE + X.RUN0, a = await leg(X, 10000), b = await leg(X, 100000);
+    ok(a.same && b.same && a.mergeSame && b.mergeSame && a.build <= CAP && b.build <= CAP && a.merge <= CAP && b.merge <= CAP,
+      `A1a the build and a merge in slices: the most moves between two turns ${a.build} / ${a.merge} at 10 000 threads and ${b.build} / ${b.merge} at 100 000 (the bound ${CAP}: one slice and one native run); the generations equal the one-step ones at both`, { a, b });
+    const XR = MC.load(IX_REL, anchored(IX_SRC, 'const SORT_SLICE = 16384, RUN0 = 1024;', 'const SORT_SLICE = Infinity, RUN0 = 1024;', "today's one step"), 'one-step');
+    const ra = await leg(XR, 10000), rb = await leg(XR, 100000);
+    // (a merge's moves grow with the old generation; the new segment's own part stays: about nine and a half times at ten times the threads)
+    ok(rb.build >= 10 * ra.build && rb.merge >= 8 * ra.merge, `RED (one step, as today's derive, in a copy): the build ${ra.build} moves at 10 000 threads and ${rb.build} at 100 000 without a turn; a merge ${ra.merge} and ${rb.merge}`, { ra, rb });
+    // A1b THE ORDER OF ANSWERS: a keyed read posted when the merge says its sorting began is answered BEFORE the merge ends (each slice's
+    // turn held 30 ms by the store's test option: the window certain; the ORDER judged, never a clock); RED a reader that merges in one step
+    const th = (i) => ({ id: `m${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000 });
+    const WK_TXT = fs.readFileSync(path.join(REPO, 'src/channel-cold-worker.js'), 'utf8');
+    const order = async (tag, workerPath = null) => {
+      const dir = path.join(ROOT, tag); fs.mkdirSync(dir, { recursive: true });
+      const seen = [];
+      let armed = false, readP = null, s = null;
+      s = CS.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg, sliceMs: 30, ...(workerPath ? { workerPath } : {}),
+        onStep: (name) => { if (name === 'merge-sorting' && armed && !readP) readP = s.lookup(ACCT, 'm5').then(() => seen.push('read'), () => seen.push('read refused')); } }).start();
+      stores.push(s);
+      await s.ready(ACCT, KNOWN);
+      for (let i = 0; i < 20000; i += 2048) { await s.land(ACCT, Array.from({ length: Math.min(2048, 20000 - i) }, (_, k) => th(i + k))); await s.settled(ACCT); }
+      armed = true;
+      await s.land(ACCT, Array.from({ length: 2048 }, (_, k) => th(20000 + k))); await s.settled(ACCT);
+      seen.push('merge');
+      if (readP) await readP;
+      return seen;
+    };
+    const g = await order('a1-order');
+    ok(JSON.stringify(g) === '["read","merge"]', `A1b a keyed read posted while a merge of 20 000 threads sorts: answered first (${g.join(', then ')})`, g);
+    const ONE = MC.write('src/channel-cold-worker.js', anchored(WK_TXT, '    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n', '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', "today's merge in one step"), 'merge-one-step');
+    const rg = await order('a1-order-red', ONE);
+    ok(JSON.stringify(rg) === '["merge","read"]', `RED (today's merge in one step, in a copy): ${rg.join(', then ')}`, rg);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
