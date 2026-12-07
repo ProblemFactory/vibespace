@@ -828,6 +828,20 @@ console.log('§5d THE OTHER STORES at the hub (U3a, r9458): one card, the same w
     'the store words\' vault verbs and flags are in data/bin/vibespace-vault\'s USAGE; a print\'s and a paired machine\'s words name no vault verb');
   const GMOD = require(path.join(REPO, 'src/grant-model.js'));
   ok(Object.keys(EN.KINDS).every((k) => GMOD.RESOURCE_SHAPES['sign-in-place'].test(k)) && !GMOD.RESOURCE_SHAPES['sign-in-place'].test('nope'), 'every kind the engine knows is a resource the grant model lets the sign-in door write (an «Always» for each store can be saved); no other');
+  // U3b: the rest of the table at the hub — each store named on its card; a file store's words teach the vault through its tool's own
+  // option or variable (its page); GnuPG, Cargo and Terraform teach running their own program; git's and GnuPG's printers fit their store
+  const U3B = [['netrc', '~/.netrc', "curl --netrc-file '$VAULT_FILE{CRED}'"], ['git', '~/.git-credentials', "git -c credential.helper='store --file=$VAULT_FILE{CRED}'"], ['npm', '~/.npmrc', "npm --userconfig '$VAULT_FILE{CRED}'"],
+    ['pypi', '~/.pypirc', "twine upload --config-file '$VAULT_FILE{CRED}'"], ['gpg', '~/.gnupg/secring.gpg', 'gpg uses it itself'], ['cargo', '~/.cargo/credentials.toml', 'cargo uses it itself'], ['terraform', '~/.terraformrc', 'terraform uses it itself']];
+  const u3b = U3B.map(([kind, file, teach], i) => {
+    const c = who(`conv-u3b-${i}`, `w-u3b-${i}`, `agent ${kind}`), v = e.verdict(c, { tool: 'Bash', kind, file, act: 'name' });
+    const it = [...T.items.values()].find((x) => x.status === 'open' && x.key === c.sessionKey && x.action.kind === kind) || {};
+    const seen = it.i18n && it.i18n.detail && it.i18n.detail[0] ? it.i18n.detail[0].key : null;
+    return { kind, v, text: it.text, seen, ok: v.decision === 'deny' && v.reason.includes(teach) && it.text === `agent ${kind} ran a command that names a credential of ${EN.KINDS[kind].store} — ${file}` && seen === (EN.KINDS[kind].self ? EN.SEEN_SELF : EN.SEEN_STORE) };
+  });
+  ok(u3b.length === 7 && u3b.every((x) => x.ok), 'U3b\'s seven stores at the hub: one card each with its store named (.netrc, Git, npm, PyPI, GnuPG, Cargo, Terraform); a file store\'s words teach the vault through its tool\'s own option (curl --netrc-file, git\'s store --file, npm --userconfig, twine --config-file); GnuPG, Cargo and Terraform teach running their own program, and their Seen line says so', u3b.filter((x) => !x.ok));
+  ok(EN.fileFits('git', 'git credential fill', 'print') && EN.fileFits('gpg', 'gpg --export-secret-keys', 'print') && !EN.fileFits('gpg', 'git credential fill', 'print') && !EN.fileFits('gpg', 'cat ~/.bashrc', 'print'), 'git credential fill and gpg --export-secret-keys fit their own store\'s print card; another store\'s program does not');
+  const NOSELF = M.load(ENGINE_REL, anchored(read(ENGINE_REL), '  if (!K.use && K.self) return', '  if (false) return /* the plant: no own-program recipe */', 'no-self'), 'no-self');
+  ok(!NOSELF.denyWords({ kind: 'gpg', file: '~/.gnupg/secring.gpg', noticeId: 'n', act: 'name' }).includes('uses it itself'), 'RED (the own-program recipe cut): GnuPG\'s words refuse and teach nothing');
   // r9522 (1): the recipe is said in the shell that ran; Azure and GitHub CLI teach capturing their own token; a kind is an OWN property
   const wPS = EN.denyWords({ kind: 'gcloud', file: 'gcloud auth print-access-token', noticeId: 'n', act: 'print', tool: 'PowerShell' }), wB = EN.denyWords({ kind: 'gcloud', file: 'gcloud auth print-access-token', noticeId: 'n', act: 'print', tool: 'Bash' });
   const wAz = EN.denyWords({ kind: 'azure', file: '~/.azure/msal_token_cache.json', noticeId: 'n', act: 'name', tool: 'Bash' });

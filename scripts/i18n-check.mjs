@@ -56,7 +56,7 @@ export const noticeKeyTables = () => {
     { name: 'src/settings-file-words.js PROVIDER_BILLING_WORDS', keys: Object.values(req('../src/settings-file-words.js').PROVIDER_BILLING_WORDS) },   // lane lg-providers: a provider start's two billing kinds
     { name: 'src/managed-claude-settings.js MANAGED_HELPER_WORDS', keys: Object.values(req('../src/managed-claude-settings.js').MANAGED_HELPER_WORDS) },   // lane lg-providers: a provider start refused under a managed key helper
     // B-1bdf (unit 1, 2a, U3a; r9522): the sign-in notice's card and Seen sentences — the ssh kind's, the other stores', each worded by t() on the page
-    { name: 'src/server/sign-in-notice.js cardText / STORE_CARD / SEEN*', keys: (() => { const S = req('../src/server/sign-in-notice.js'); return [S.cardText('read'), S.cardText('name'), S.cardText('read', true), S.cardText('name', true), ...Object.values(S.STORE_CARD), S.SEEN, S.SEEN_PAIRED, S.SEEN_STORE, S.SEEN_KUBE, S.SEEN_PRINT]; })() },
+    { name: 'src/server/sign-in-notice.js cardText / STORE_CARD / SEEN*', keys: (() => { const S = req('../src/server/sign-in-notice.js'); return [S.cardText('read'), S.cardText('name'), S.cardText('read', true), S.cardText('name', true), ...Object.values(S.STORE_CARD), S.SEEN, S.SEEN_PAIRED, S.SEEN_STORE, S.SEEN_KUBE, S.SEEN_PRINT, S.SEEN_SELF]; })() },
     // B-6c55: a locked conversation's resume that cannot keep its 1M ask — the hub's notice, worded by t() on the page
     { name: 'src/lock-context.js NO_LONG_CONTEXT', keys: [req('../src/lock-context.js').NO_LONG_CONTEXT] },
     // B-c9ed: THE picture rule's refusal words — a table of keys, worded by t() at the picture door (src/lib/image-attach.js)
