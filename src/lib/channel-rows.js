@@ -31,9 +31,20 @@ import { statusTag, pageOrder, pageCursor, afterCursor, textMatches, PAGE_ROWS, 
 export const PAGE_ALL = PAGE_ROWS;
 export const PAGE_ACCOUNT = PAGE_MAX;
 export const accountList = (id) => `account:${id}`;
-/** An account card's count as drawn: B-f37d C5 unit C's follow (主开发 r9765 (1)) — while its archive is NOT READ the count is never
- *  drawn as the whole (`{n}+`: the hot rows here, older mail not read yet). */
-export const cardCount = (total, archive) => (archive && archive.state === 'unread' ? `${total}+` : String(total));
+/** An account card's count as drawn: B-f37d C5 unit C's follows (主开发 r9765 (1), r9879 (1)) — A PARTIAL TOTAL IS NEVER DRAWN AS THE
+ *  WHOLE: while the account has an archive that is not ready (unread, pending, failed, held) the count is `{n}+` (the hot rows here). */
+export const archiveNotReady = (archive) => !!(archive && archive.state && archive.state !== 'ready');
+export const cardCount = (total, archive) => (archiveNotReady(archive) ? `${total}+` : String(total));
+/** B-f37d C5 unit C's second follow (主开发 r9879 M): what a list's end row says of the older mail — 'reading' | 'cannot' | 'unread' |
+ *  null — from the list's own page state (`l.archive`, `l.coldCode`) and the account card's own archive state (`acct`, not ready) */
+export function archiveNoteState(l, acct = null) {
+  const a = l && l.archive && typeof l.archive === 'object' ? l.archive : null;
+  const states = [...(a && Array.isArray(a.accounts) ? a.accounts : []), ...(acct && acct.state ? [acct] : [])].map((x) => x && x.state);
+  const code = l ? l.coldCode : null;
+  if (code === 'archive-not-ready' || code === 'cold-not-ready' || states.includes('pending')) return 'reading';
+  if (code || states.includes('failed') || states.includes('held')) return 'cannot';
+  return states.includes('unread') ? 'unread' : null;
+}
 
 export function createRowStore() {
   return { byKey: new Map(), lists: new Map(), focus: new Set(), meta: null, cut: 0, gen: 0, rowGen: new Map() };
@@ -97,6 +108,11 @@ export function applyFirst(store, d, now = Date.now()) {
     const l = ensureList(store, accountList(id));
     const head = (heads[id] || []).filter((k) => store.byKey.has(k));
     const paged = l.loaded && l.keys.size > head.length;
+    const ad = adapters.get(id);
+    // B-f37d C5 unit C's second follow (主开发 r9879 M): A CARD's ARCHIVE WORDS FOLLOW THE ACCOUNT's STATE OF NOW — a whole digest that
+    // names the account's archive drops what an older page said (its refusal code, its accounts' states); a paged card keeps only the
+    // count of lines its own pages could not read (those rows stand)
+    if (ad && ad.archive) { l.coldCode = null; if (l.archive) l.archive = paged && Number(l.archive.unread) > 0 ? { unread: Number(l.archive.unread) } : null; }
     l.had = paged ? l.keys.size : 0;
     l.total = totalOf(store, l);
     if (paged) {
@@ -108,9 +124,9 @@ export function applyFirst(store, d, now = Date.now()) {
       const last = head.length ? store.byKey.get(head[head.length - 1]) : null;
       l.next = last && head.length < (Number(l.total) || 0) ? pageCursor(last) : null;
       // B-f37d C5 unit C's follow (主开发 r9765 (1)(2)): AN UNREAD ARCHIVE IS NEVER A WHOLE CARD — its end asks the next page (after the
-      // last head row, or from the top when the card holds none), and that ask reads THAT one account's older mail (its note stands)
-      const ad = adapters.get(id);
-      if (!l.next && ad && ad.archive && ad.archive.state === 'unread') l.next = last ? pageCursor(last) : { lastAt: Number.MAX_SAFE_INTEGER, key: '' };
+      // last head row, or from the top when the card holds none), and that ask reads THAT one account's older mail (its note stands).
+      // r9879 (2): a FAILED archive the same — its end asks again; the doors read it again no sooner than their retry time
+      if (!l.next && ad && ad.archive && (ad.archive.state === 'unread' || ad.archive.state === 'failed')) l.next = last ? pageCursor(last) : { lastAt: Number.MAX_SAFE_INTEGER, key: '' };
     }
     l.loaded = true;
     l.stale = paged;
@@ -132,7 +148,10 @@ export function applyPage(store, name, page, { replace = false, gen = Infinity, 
     if (!((store.rowGen.get(r.key) || 0) > gen)) store.byKey.set(r.key, r);
     l.keys.add(r.key);
   }
-  l.next = page.next || null;
+  // B-f37d C5 unit C's second follow (r9879 (2)): an account's page that says its archive FAILED keeps the cursor it asked with — the card
+  // stays not whole and its end asks again (the doors read again no sooner than their retry time); any other page ends where it says
+  const failedHere = !page.next && !!l.adapter && !!page.archive && Array.isArray(page.archive.accounts) && page.archive.accounts.some((x) => x && x.id === l.adapter && x.state === 'failed');
+  l.next = page.next || (failedHere ? l.next : null);
   l.total = page.total != null ? Number(page.total) : l.total;
   l.loaded = true; l.stale = false; l.had = 0;
   l.archive = page.archive && typeof page.archive === 'object' ? page.archive : null; l.coldCode = null;   // B-f37d C4a: what the older mail behind this page is doing

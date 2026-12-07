@@ -72,7 +72,7 @@ import { routeErrorText, groupErrorText, statusTagParts, viewSwitchText } from '
 import { groupListRows, foldsFrom, GROUP_ADAPTER_ID, firstScreen, statusTag, filterRows, internalBlock, isInternal } from './channel-groups-view.js';
 import { accountFold, accountFoldDefault, accountFoldKey, accountMatches, foldsToWrite, needsYou } from './channel-groups-view.js';   // lane channels-fold-default
 // design 008 (B-3cf8): the rows this panel HOLDS — the first read + every page read, keyed (PURE)
-import { createRowStore, applyFirst, applyPage, applyBroadcast, listRows, focusRowsOf, ensureList, pageQueryOf, accountList, cardCount } from './channel-rows.js';
+import { createRowStore, applyFirst, applyPage, applyBroadcast, listRows, focusRowsOf, ensureList, pageQueryOf, accountList, cardCount, archiveNotReady, archiveNoteState } from './channel-rows.js';
 import { afterCursor, PAGE_MAX, listRowModel, attentionPolicy, ATTENTION_RULES, firstScreenSplit } from '../channel-focus.js';
 // lane attention-predicate-shared (design q-044 decision 7): the first screen's 「需要我」 is the attention list's (PURE: the
 // bands, the cap, the folds by band, the owner's switches — the For-you tray's own functions)
@@ -1646,11 +1646,10 @@ export function renderChannelsPanel(app, c) {
   function coldNoteEl(name, acct = null) {
     const l = store.lists.get(name);
     const a = l && l.archive && typeof l.archive === 'object' ? l.archive : null;
-    const states = [...(a && Array.isArray(a.accounts) ? a.accounts : []), ...(acct && acct.state ? [acct] : [])].map((x) => x && x.state);
-    const code = l ? l.coldCode : null, words = [];
-    if (code === 'archive-not-ready' || code === 'cold-not-ready' || states.includes('pending')) words.push(t('Older mail is being read…'));
-    else if (code || states.includes('failed') || states.includes('held')) words.push(t('The older mail of this account cannot be read now'));
-    else if (states.includes('unread')) words.push(t('Older mail is not read yet — it is read when this list reaches its end'));   // B-f37d C5 unit C's follow (主开发 r9765 (1)): not read is never empty
+    const words = [], st0 = archiveNoteState(l, acct);   // r9879 M: the list's state and the card's own, read by the client store's one rule
+    if (st0 === 'reading') words.push(t('Older mail is being read…'));
+    else if (st0 === 'cannot') words.push(t('The older mail of this account cannot be read now'));
+    else if (st0 === 'unread') words.push(t('Older mail is not read yet — it is read when this list reaches its end'));   // B-f37d C5 unit C's follow (主开发 r9765 (1)): not read is never empty
     // B-f37d C4b (主开发 r8892 lines 1 and 8): THE SEARCH's STATE in words — searching, a part not searched (counted, never «empty»),
     //  further down as one scrolls, many searches running; «No conversation matches» is drawn only at «done»
     const ss = a && typeof a.state === 'string' ? a.state : null;
@@ -2253,7 +2252,7 @@ export function renderChannelsPanel(app, c) {
     // design 008: the account's numbers are the kept facts (its rows are the head + the pages read)
     const total = accountCount(a, listed.length);
     const unreadN = a.scheduler && Number.isFinite(a.scheduler.unread) ? a.scheduler.unread : listed.reduce((n, x) => n + (Number(x.unread) || 0), 0);
-    const archiveUnread = !!(a.archive && a.archive.state === 'unread');   // B-f37d C5 unit C's follow (r9765 (1)): never drawn as the whole
+    const archiveUnread = archiveNotReady(a.archive);   // B-f37d C5 unit C's follows (r9765 (1), r9879 (1)): a partial total never drawn as the whole
     const cntText = cardCount(total, a.archive);
     if (cnt.textContent !== cntText) cnt.textContent = cntText;
     const cntTitle = archiveUnread ? t('{n} conversations here · older mail not read yet', { n: total }) : unreadN ? t('{n} conversations · {k} unread', { n: total, k: unreadN }) : t('{n} conversations', { n: total });
@@ -2282,7 +2281,7 @@ export function renderChannelsPanel(app, c) {
     // a filter opened this section (it is folded otherwise): its MATCHES, not its whole list
     for (const conv of fo.virtual ? fo.matchRows : listed) rows.appendChild(row(conv, { child: true }));
     if (!fo.virtual) moreRows(a, rows);
-    if (!listed.length && !pausedNow && a.enabled !== false && (a.auth || {}).state === 'connected') rows.appendChild(chanLine('empty-hint empty-hint-inline chan-sec-empty', t('No conversations yet — the first pass lists them.')));
+    if (!listed.length && !pausedNow && a.enabled !== false && (a.auth || {}).state === 'connected' && !archiveNotReady(a.archive)) rows.appendChild(chanLine('empty-hint empty-hint-inline chan-sec-empty', t('No conversations yet — the first pass lists them.')));
     reconcile(rowsEl, rowKids);
     sec.appendChild(rowsEl);
     reconcile(secEl, secKids);
@@ -2383,7 +2382,7 @@ export function renderChannelsPanel(app, c) {
     const cnt = document.createElement('span');
     cnt.className = 'chan-sec-count';
     const total = accountCount(a, mine.length);
-    cnt.textContent = String(total);
+    cnt.textContent = cardCount(total, a.archive);   // r9879 (1): a partial total is never drawn as the whole, a source's too
     cnt.title = t('{n} conversations', { n: total });
     h.appendChild(cnt);
     if (fo) { const fb = foldBitsEl(); foldBits(fb, mine.reduce((n, x) => n + (x.unlisted ? 0 : Number(x.unread) || 0), 0), fo.needN); h.appendChild(fb); }

@@ -8,7 +8,9 @@
 // and zh, desk (1100 px) and phone (390 px): the words, the one switch where a walk can run, none where it cannot, no
 // percentage, nothing wider than the screen, a 36 px target on the phone; ② the switch presses the walk's own route (start on
 // the never-started card, stop on the fetching one) and nothing else; ③ CONTROL (the bundle rebuilt without the walk's
-// lines): ① is red. VS_UI_SHOTS_DIR=<dir> (the kit's --shots) writes, in its test-channel-walk-card-ui folder, desk-en.png, desk-zh.png, phone-en.png and phone-zh.png (the pictures of the line,
+// lines): ① is red. ④ B-f37d C5 unit C's second follow (主开发 r9879 (5), (3)): three accounts with an older-mail archive — not read, a
+// read that failed, all mail in the archive: the card's words, its «N+» count, no «No conversations yet» over an archive; two
+// CONTROLS (the bundle without the not-read words; the old hint unguarded). VS_UI_SHOTS_DIR=<dir> (the kit's --shots) writes, in its test-channel-walk-card-ui folder, desk-en.png, desk-zh.png, phone-en.png and phone-zh.png (the pictures of the line,
 // 主开发 r7403 (1)).
 import fs from 'node:fs';
 import http from 'node:http';
@@ -44,6 +46,10 @@ await bundle('nowalk.js', { from: '    const wl = chanCaps.walkLines(a, {', to: 
 // r7958: the cure's first form — the walk drawn on a CONNECTED card only (the three held cards would say nothing and have no Stop)
 await bundle('connonly.js', { from: '  const walkOn = !!(a.walk && a.walk.on);', to: '  const walkOn = false;' }).catch((e) => ok(false, 'CONTROL bundle (connected only)', e.message));
 
+// B-f37d C5 unit C's second follow (主开发 r9879 (5), (3)): ④'s controls — the card without its not-read words; the old empty hint unguarded
+await bundle('nonote.js', { from: "    else if (st0 === 'unread') words.push(", to: "    else if (false) words.push(" }).catch((e) => ok(false, 'CONTROL bundle (no not-read words)', e.message));
+await bundle('hint.js', { from: ' && !archiveNotReady(a.archive)) rows.appendChild(', to: ') rows.appendChild(' }).catch((e) => ok(false, 'CONTROL bundle (the empty hint unguarded)', e.message));
+
 // ── the stub server (synthesized — never anyone's data)
 const NOW = Date.now(), H = 3600e3, DAY = 86400e3, MB = 1048576;
 const OLDEST = NOW - 400 * DAY;
@@ -69,12 +75,13 @@ const SCENES = [
   acct('agents:a', 'agents', 'Agents', { walkKind: null, walkWhy: 'made-here' }),
   acct('gmail:a', 'gmail', 'Gmail', { walkKind: null, walkWhy: 'all-mail-later' }),
 ];
-const adapters = SCENES;
+let adapters = SCENES;
 const rowsOf = (id, n) => Array.from({ length: n }, (_, i) => ({ key: `${id}/c${i}`, adapterId: id, id: 'c' + i, title: `Room ${i + 1}`, kind: 'group', lastAt: NOW - (i + 1) * 0.7 * H, lastText: `note ${i + 1}`, unread: 0, freshness: { state: 'live', seconds: 30 } }));
-const convs = adapters.flatMap((a) => rowsOf(a.id, 2));
+let convs = adapters.flatMap((a) => rowsOf(a.id, 2));
 const digestNow = () => ({ adapters, kinds: [], counts: { all: convs.length, byAdapter: Object.fromEntries(adapters.map((a) => [a.id, 2])) }, heads: Object.fromEntries(adapters.map((a) => [a.id, convs.filter((c) => c.adapterId === a.id).map((c) => c.key)])), conversations: convs });
 const files = { '/style.css': [path.join(repo, 'public/style.css'), 'text/css'] };
 const posts = [];   // every write the page made: [method, path]
+const HELD_ROWS = new Set(['mail:unread', 'mail:allold']), heldRes = [];   // ④: the not-read cards' pages, answered only at the leg's end
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o, st = 200) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -82,6 +89,8 @@ const srv = http.createServer((req, res) => {
   if (/^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(dir, u.pathname.slice(1)))) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(dir, u.pathname.slice(1)))); return; }
   if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
   if (u.pathname === '/api/channels') return json(digestNow());
+  if (u.pathname === '/api/channels/rows' && HELD_ROWS.has(u.searchParams.get('adapter') || '')) { heldRes.push(res); return; }   // ④: the page asked, held — the card read before any answer
+  if (u.pathname === '/api/channels/rows' && (u.searchParams.get('adapter') || '') === 'mail:failed') return json({ ok: false, code: 'archive-unreadable', error: 'The older mail of this account cannot be read now' }, 503);
   if (u.pathname === '/api/channels/rows') { const ad = u.searchParams.get('adapter') || u.searchParams.get('adapterId') || ''; const rows = convs.filter((c) => !ad || c.adapterId === ad); return json({ rows, next: null, total: rows.length }); }
   if (u.pathname === '/api/channel-groups') return json({ groups: [] });
   if (u.pathname === '/api/user-state') { if (req.method === 'GET') return json({}); req.on('data', () => {}); req.on('end', () => json({ ok: true })); return; }
@@ -234,5 +243,40 @@ if (fs.existsSync(path.join(dir, 'connonly.js'))) {
   const silent = ['slack:signin', 'slack:vault', 'slack:off'].filter((id) => X.cards[id] && X.cards[id].lines.length === 0 && !X.cards[id].verb);
   ok(silent.length === 3 && X.cards['slack:run'].verb === 'stop', `CONTROL (r7958): the cure's first form — the walk on a connected card only — leaves the three held walks unsaid and without a Stop (${silent.length} of 3 silent) — leg ① would be red`, JSON.stringify(silent));
   c.close();
+}
+
+console.log('§4 B-f37d C5 unit C\'s second follow (主开发 r9879 (5), (3)): the older mail\'s words ON THE CARD — not read yet, cannot be read now; the count «N+»; no «no conversations yet» over an archive');
+{
+  // three accounts with an older-mail archive (the digest's own shapes): one not read (2 hot rows), one whose read failed (2 hot rows),
+  // one whose mail is ALL in its archive (no hot row). The not-read cards' pages are HELD by the stub (the card is read before any
+  // answer: by order, never a race); the failed card's page is refused by its own code, as the hub refuses it
+  const ARCH = [
+    acct('mail:unread', 'gmail', 'Mail not read', { walkKind: null, walkWhy: 'all-mail-later', archive: { state: 'unread' } }),
+    acct('mail:failed', 'gmail', 'Mail failed', { walkKind: null, walkWhy: 'all-mail-later', archive: { state: 'failed', code: 'archive-unreadable' } }),
+    acct('mail:allold', 'gmail', 'Mail all older', { walkKind: null, walkWhy: 'all-mail-later', archive: { state: 'unread' } }),
+  ];
+  const ARCH_READ = `(() => { const out = {}; for (const s of document.querySelectorAll('.chan-account[data-adapter]')) { const c = s.querySelector('.chan-sec-count'), n = s.querySelector('.chan-list-note'); out[s.dataset.adapter] = { count: c ? c.textContent.trim() : null, note: n ? n.textContent.trim() : null, hint: !!s.querySelector('.chan-sec-empty') }; } return out; })()`;
+  const scene = async (b) => {
+    adapters = ARCH; convs = [...rowsOf('mail:unread', 2), ...rowsOf('mail:failed', 2)];
+    const p = await page(1100, 900, `b=${b}&lang=en`);
+    // the page's own facts: the failed card says its refusal (its end asked), the not-read ones asked their held pages
+    let X = null;
+    for (let i = 0; i < 40; i++) { X = await p.ev(ARCH_READ); if (X['mail:failed'] && /cannot be read now/.test(X['mail:failed'].note || '') && heldRes.length >= 2) break; await sleep(150); }
+    if (b === 'after.js') await p.shot('desk-en-older-mail.png');
+    p.close();
+    for (const r of heldRes.splice(0)) { try { r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify({ rows: [], next: null, total: 0 })); } catch {} }
+    adapters = SCENES; convs = SCENES.flatMap((a) => rowsOf(a.id, 2));
+    return X;
+  };
+  const X = await scene('after.js');
+  const u = X['mail:unread'] || {}, f = X['mail:failed'] || {}, o = X['mail:allold'] || {};
+  ok(u.count === '2+' && /^Older mail is not read yet — it is read when this list reaches its end$/.test(u.note || '') && !u.hint,
+    `④ an archive not read: the card says «${u.note}», its count «${u.count}» — never the whole`, u);
+  ok(f.count === '2+' && /^The older mail of this account cannot be read now$/.test(f.note || '') && !f.hint,
+    `④ a read that failed: the card says «${f.note}», its count «${f.count}»`, f);
+  ok(o.count === '0+' && /^Older mail is not read yet/.test(o.note || '') && !o.hint,
+    `④ an account whose mail is all in its archive: its count «${o.count}», the not-read words «${o.note}», and no «No conversations yet» (${o.hint})`, o);
+  if (fs.existsSync(path.join(dir, 'nonote.js'))) { const Y = await scene('nonote.js'); ok(!(Y['mail:unread'] || {}).note, `CONTROL (the card without its not-read words): the not-read card says nothing of its older mail («${(Y['mail:unread'] || {}).note}») — ④ would be red`, Y['mail:unread']); }
+  if (fs.existsSync(path.join(dir, 'hint.js'))) { const Y = await scene('hint.js'); ok((Y['mail:allold'] || {}).hint === true, `CONTROL (the old hint unguarded): the all-older card says «No conversations yet» over its archive — ④ would be red`, Y['mail:allold']); }
 }
 report();

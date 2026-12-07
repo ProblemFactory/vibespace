@@ -57,6 +57,7 @@ const AGENT_BEARER = /^Bearer\s+(vsst_|jbt_)/i;
 
 function create(ctx) {
   const { store, adapterRecords, log = console, notify } = ctx;
+  const clock = typeof ctx.now === 'function' ? ctx.now : Date.now;   // B-f37d C5 unit C's second follow (r9879 (2)): the retry time's clock
   const cold = store && store.cold;
   const inflight = new Map();   // key → its promote's promise; left only once store.index.landed(key)
   // r8434 THE LAW: AN ID A BACKGROUND ROAD HOLDS IS NEVER LOST — every hold kept HERE, per account (bounded), with the road that
@@ -106,9 +107,9 @@ function create(ctx) {
     let a = acc.get(rec.id);
     const same = a && a.owner === owner && a.linkedAt === linkedAt;
     if (a && same && (a.state === 'pending' || a.state === 'ready')) return a.p;
-    if (a && same && a.state === 'failed' && !retry && Date.now() - a.at < RETRY_MS) return a.p;
+    if (a && same && a.state === 'failed' && !retry && clock() - a.at < RETRY_MS) return a.p;
     const prev = a;
-    a = { state: 'pending', p: null, owner, linkedAt, verdict: null, code: null, at: Date.now(), passed: false, bornWhileNotRead: prev ? prev.bornWhileNotRead : 0 };
+    a = { state: 'pending', p: null, owner, linkedAt, verdict: null, code: null, at: clock(), passed: false, bornWhileNotRead: prev ? prev.bornWhileNotRead : 0 };
     acc.set(rec.id, a);
     const mine = a;
     a.p = (async () => {
@@ -124,7 +125,7 @@ function create(ctx) {
         return { state: 'ready', verdict: mine.verdict };
       } catch (e) {
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
-        mine.state = 'failed'; mine.code = (e && e.code) || 'archive-unreadable'; mine.at = Date.now();
+        mine.state = 'failed'; mine.code = (e && e.code) || 'archive-unreadable'; mine.at = clock();
         if (!prev || prev.state !== 'failed') pushWhole();   // C4a: a change of state (failed again is none)
         sayOnce(`failed:${rec.id}:${mine.code}`, `[channels] ${rec.id}: its older mail could not be read (${mine.code}) — the account runs as before it had an archive until it can (C3)`);
         return { state: 'failed', code: mine.code };
