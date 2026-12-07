@@ -628,7 +628,24 @@ console.log('— ⑪c B-2063 (主开发 r9720 law 3, r9724): a 1.5.25 start the 
   try { noTask = AS.snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); } catch (err) { noTask = { threw: String(err && err.message) }; }
   try { MUTH.load('src/agy-store.js', editAnchor(editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), "(task && task.title) || ''", "task.title || ''", 'src/agy-store.js'), 'startedAt: task ? task.at : null,', 'startedAt: task.at,', 'src/agy-store.js'), 'b2063-no-task').snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); relThrew = false; } catch (err) { relThrew = String(err && err.message); }
   let noPrompt = null;
-  try { noPrompt = MUTH.load('src/agy-store.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), "prompt: task ? '' : spawnPromptOf(read, parentId, Number(step)),", "prompt: '',", 'src/agy-store.js'), 'b2063-no-prompt').snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); } catch (err) { noPrompt = { threw: String(err && err.message) }; }
+  try { noPrompt = MUTH.load('src/agy-store.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), "prompt: task ? '' : typeof prompt === 'string' ? prompt : spawnPromptOf(read, parentId, Number(step)),", "prompt: '',", 'src/agy-store.js'), 'b2063-no-prompt').snapshotOf(storeReader(path.join(DATA, 'agy-subs', ACCT)), { parentId: P, toolCallId: `${P}:3`, step: 3 }); } catch (err) { noPrompt = { threw: String(err && err.message) }; }
+  // the follow of 3437 (主开发 r9982 (2)): the start's own record names the prompt ⇒ the card's task, the parent transcript NOT read; no
+  // such record ⇒ the read stops at the step. A reader that counts the parent transcript's reads (the sub's id given: subIdForStep reads none)
+  const counting = (r) => { const n = { lines: 0, whole: 0 }, tx = AS.storePaths(P).transcript; return { n, r: { ...r, lines: (rel, off) => { if (rel === tx) n.lines++; return r.lines(rel, off); }, allLines: (rel, mb) => { if (rel === tx) n.whole++; return r.allLines(rel, mb); } } }; };
+  const cA = counting(storeReader(path.join(DATA, 'agy-subs', ACCT)));
+  const fromRecord = AS.snapshotOf(cA.r, { parentId: P, toolCallId: `${P}:3`, step: 3, subId: S2, prompt: 'asked on its own record' });
+  const OLD_SNAP = editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), "prompt: task ? '' : typeof prompt === 'string' ? prompt : spawnPromptOf(read, parentId, Number(step)),", "prompt: task ? '' : spawnPromptOf(read, parentId, Number(step)),", 'src/agy-store.js');
+  const cAR = counting(storeReader(path.join(DATA, 'agy-subs', ACCT)));
+  const fromRecordR = MUTH.load('src/agy-store.js', OLD_SNAP, 'f3437-old-snap').snapshotOf(cAR.r, { parentId: P, toolCallId: `${P}:3`, step: 3, subId: S2, prompt: 'asked on its own record' });
+  // a parent transcript past one 512 KB read, the step in its first: the read stops there
+  const txPath = path.join(store, 'brain', P, SG, 'logs', 'transcript.jsonl'), txKeep = fs.readFileSync(txPath, 'utf8');
+  fs.appendFileSync(txPath, Array.from({ length: 400 }, (_, k) => JSON.stringify({ step_index: 10 + k, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(5), content: 'x'.repeat(2000) })).join('\n') + '\n');
+  const cB = counting(storeReader(path.join(DATA, 'agy-subs', ACCT)));
+  const stops = AS.snapshotOf(cB.r, { parentId: P, toolCallId: `${P}:3`, step: 3, subId: S2 });
+  const OLD_READ = editAnchor(fs.readFileSync(path.join(REPO, 'src/agy-store.js'), 'utf8'), /  let off = 0;\n  for \(let k = 0; k < 16; k\+\+\) \{\n    const t = read\.lines\(pp\.transcript, off\);\n    if \(!t \|\| !t\.lines\.length \|\| t\.next <= off\) return '';\n    for \(const line of t\.lines\) \{/, "  let off = 0;\n  { const t = { lines: read.allLines(pp.transcript) || [], next: 0 };\n    for (const line of t.lines) {", 'src/agy-store.js');
+  const cBR = counting(storeReader(path.join(DATA, 'agy-subs', ACCT)));
+  let stopsR = null; try { stopsR = MUTH.load('src/agy-store.js', OLD_READ, 'f3437-old-read').snapshotOf(cBR.r, { parentId: P, toolCallId: `${P}:3`, step: 3, subId: S2 }); } catch (err) { stopsR = { threw: String(err && err.message) }; }
+  fs.writeFileSync(txPath, txKeep);
   fs.writeFileSync(sTask, keep);
   ok(!!noTask && noTask.subId === S2 && noTask.card && noTask.card.role === 'Second reviewer' && !noTask.threw, 'a sub whose store holds NO task from this parent still gets its CARD (its role) — as the wrapper\'s adopt road always allowed', noTask && (noTask.card || noTask));
   ok(typeof relThrew === 'string' && /title/.test(relThrew), 'RED CONTROL — the release\'s snapshotOf: the same store throws on the missing task, so the history drew no card', relThrew);
@@ -639,6 +656,19 @@ console.log('— ⑪c B-2063 (主开发 r9720 law 3, r9724): a 1.5.25 start the 
   // r9901 (4): a sub whose store holds no task — its card's TASK is what its parent asked (the planner's call, paired with step 3)
   ok(!!noTask && !!noTask.card && noTask.card.task === 'review it again', '…and that card\'s TASK is the Prompt the parent\'s planner gave its call (the transcript\'s own pairing: the second call → GENERIC step 3)', noTask && noTask.card && noTask.card.task);
   ok(!!noPrompt && !!noPrompt.card && noPrompt.card.task === '', 'RED CONTROL — the card read from the store alone (af70317f7): the same sub\'s card has NO task', noPrompt && (noPrompt.card ? noPrompt.card.task : noPrompt));
+  ok(!!fromRecord && fromRecord.card.task === 'asked on its own record' && cA.n.lines === 0 && cA.n.whole === 0, 'the follow of 3437: the START\'s OWN RECORD names the prompt (the card\'s ask) ⇒ that is the card\'s task, and the parent\'s transcript is NOT read', { task: fromRecord && fromRecord.card.task, reads: cA.n });
+  ok(!!fromRecordR && fromRecordR.card.task === 'review it again' && cAR.n.lines + cAR.n.whole >= 1, 'RED CONTROL — 6a80d68c9\'s snapshotOf (the ask\'s prompt not taken): it reads the parent\'s transcript for it and takes the planner\'s words instead', { task: fromRecordR && fromRecordR.card.task, reads: cAR.n });
+  ok(!!stops && stops.card.task === 'review it again' && cB.n.lines === 1 && cB.n.whole === 0, 'no such record ⇒ the parent\'s transcript is read only up to the step: ONE 512 KB read of a file past 512 KB, the step in it', { task: stops && stops.card.task, reads: cB.n, size: fs.statSync(txPath).size });
+  ok(!!stopsR && !stopsR.threw && stopsR.card.task === 'review it again' && cBR.n.whole === 1, 'RED CONTROL — the whole read (6a80d68c9): the same history reads the parent\'s transcript WHOLE', { reads: cBR.n, threw: stopsR && stopsR.threw });
+  // the warm's road end to end: each start's record (the release's kept planner call) hands its prompt in the card's ask
+  const asks = [];
+  const spy = (B) => async () => { const s1 = { backend: 'antigravity', buffer: JOURNAL, _accountId: ACCT, backendSessionId: P }; await B.warmHistory(P, { session: s1, dataDir: DATA }); await B.warmCards(s1, { dataDir: DATA, pool: () => ({ call: async (op, x) => { asks.push(...x.asks.map((a) => [a.toolCallId, a.prompt])); return require(path.join(REPO, 'src/agy-store-fs.js')).snapshotsOf(x); } }) }); };
+  BF._cardCache.clear();   // the cards read above are cached: this warm must ask again
+  await spy(BF)();
+  const askNow = asks.splice(0);
+  await spy(MUTH.load('src/agy-backfill.js', editAnchor(src, "...(typeof sp.prompt === 'string' ? { prompt: sp.prompt } : {}), ", '', 'src/agy-backfill.js'), 'f3437-no-ask'))();
+  ok(askNow.some(([k, p]) => k === `${P}:2` && p === 'review it') && askNow.some(([k, p]) => k === `${P}:3` && p === 'review it again'), 'the warm\'s road end to end: each kept start\'s own record (its planner call) hands its prompt in the card\'s ask', askNow);
+  ok(asks.length > 0 && asks.every(([, p]) => p === undefined), 'RED CONTROL — 6a80d68c9\'s ask (no prompt): the cards\' asks carry none, so a store with no task sends each card to the parent\'s transcript', asks);
   // r9901 (5): THE CARD's WORDS (src/lib/subagent-card.js, the one sentence) — never «no answer» where the answer's place is not known
   const cardSrc = fs.readFileSync(path.join(REPO, 'src/lib/subagent-card.js'), 'utf8');
   const cardOfCopy = async (text, name) => { const f = path.join(ROOT, `${name}.mjs`); fs.writeFileSync(f, text); return import(`file://${f}`); };
