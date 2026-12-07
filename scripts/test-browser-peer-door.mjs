@@ -532,6 +532,7 @@ await (async () => {
         const st = await c.ask(linkId, 'status', { conversation: CONV });
         const pf = await c.ask(linkId, 'browser.profiles', { conversation: CONV });
         const run = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
+        const asksAtRun = state.asks;   // the asks before the first command (the red's own count — later asks, the picture's included, are not its)
         const refusedThere = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: OTHER, argv: ARGV });
         state.w = world({ linkId, execFailed: true });
         const failed = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
@@ -545,7 +546,7 @@ await (async () => {
         const told = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
         const after = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
         return { picture: !!(pic && pic.ok && Buffer.isBuffer(pic.picture) && pic.picture.equals(PNG4) && pic.width === 4 && pic.height === 3), pair: !!(pr && pr.ok), verbs: pr && pr.link ? pr.link.verbs.length : 0, status: st.ok, profiles: pf.ok && JSON.stringify(pf.profiles || []).includes(PID), run: run.ok && run.code === 0 && /Orders/.test(String(run.out)), refused: refusedThere.code,
-          exit: failed.ok ? failed.code : `refused ${failed.code}`, paused: { code: paused.code, said: /has been driving this browser for 2 min/.test(String(paused.error)) }, told: /took this browser over and handed it back 3 min ago, after 4 min — read the page before acting; the owner's note: «the cart is ready»/.test(String(told.out)), once: !/handed it back/.test(String(after.out)), asks: state.asks, firstRun: run };
+          exit: failed.ok ? failed.code : `refused ${failed.code}`, paused: { code: paused.code, said: /has been driving this browser for 2 min/.test(String(paused.error)) }, told: /took this browser over and handed it back 3 min ago, after 4 min — read the page before acting; the owner's note: «the cart is ready»/.test(String(told.out)), once: !/handed it back/.test(String(after.out)), asks: asksAtRun, firstRun: run };
       } finally { await new Promise((r) => srv.close(() => r())); }
     } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* */ } }
   };
