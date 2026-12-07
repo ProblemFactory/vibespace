@@ -493,7 +493,7 @@ const FLING_UNTIL = `(() => { const R = window.__ral; if (!R) return false; R.ar
     const st = list.scrollTop, ch = list.clientHeight, c = v._gapSettle && v._gapSettle.card ? v._gapSettle.card() : null; let t = null;
     for (const el of list.children) { if (el.classList.contains('chat-run-header') || el.classList.contains('chat-run-footer')) continue; if (el.offsetTop + el.offsetHeight <= st) continue; t = el; break; }
     R.travelled = Math.round(R.st0 - st); R.cardBelow = c && c.isConnected ? Math.round(c.offsetTop - st - ch) : null; R.alive = !!v._gapSettleRO;
-    if (!t || !c || R.cardBelow == null || R.cardBelow <= 0) { R.step = -1; return true; }   // no scene (named by the leg): the card is not out of view
+    if (!t || !c || R.cardBelow == null || R.cardBelow <= 0) { R.step = -1; R.skip = 1; R.why = !c ? 'the watch had no card after the burst' : !t ? 'no element at the top of the view after the burst' : 'the burst left the card in view: ' + R.cardBelow + ' px below the bottom of the view, the view travelled ' + R.travelled + ' px in ' + (R.scrolls || 0) + ' scroll events'; return true; }   // no scene: the card is not out of view (r9735: said, never a cross)
     const h = document.createElement('div'); h.className = 'chat-run-header'; h.style.flex = 'none'; h.style.height = '27px'; h.style.minHeight = '27px'; t.after(h);
     R.t = t; R.c = c; R.step = 2; R.at = now; return false; }
   if (R.step === 2) { if (now - R.at < 120) return false;
@@ -1274,18 +1274,28 @@ const searchScene = async (tail) => {
     spScene(spc) && spc.after.same === false, JSON.stringify(spc.after));
   // LINE 960's MUST (r4273): a continuous scroll (one burst) carries the view a viewport and a half away from the watch's card; a runs
   // rebuild then keeps what the person looks at (the topmost element in view), never the off-screen card
-  const FL = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, travelled: R.travelled ?? null, cardBelow: R.cardBelow ?? null, scrolls: R.scrolls || 0, topMoved: R.topMoved ?? null, alive: !!R.alive, read: R.read ?? null, anchorIs: R.anchorIs ?? null } : null; })()';
+  const FL = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, travelled: R.travelled ?? null, cardBelow: R.cardBelow ?? null, scrolls: R.scrolls || 0, topMoved: R.topMoved ?? null, alive: !!R.alive, read: R.read ?? null, anchorIs: R.anchorIs ?? null, skip: !!R.skip, why: R.why ?? null } : null; })()';
   const flingHold = async (label, control) => {
-    globalThis.__firstNotchUntil = FLING_UNTIL;
-    try { return await firstHold(label, control ? 'fling placed, control' : 'fling placed', { after: FL, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; }
+    // r9735: held up to 8 s (the drag starts 1.5 s after the slab lands, then 30 steps, 150 ms of quiet and two 120 ms steps: the 4 s
+    // default left a slow runner's late landing no room — the hosted run 47773300761's first try read «null px»), as the owed scenes are
+    globalThis.__firstNotchUntil = FLING_UNTIL; globalThis.__firstNotchUntilMs = 8000;
+    try { return await firstHold(label, control ? 'fling placed, control' : 'fling placed', { after: FL, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; globalThis.__firstNotchUntilMs = null; }
   };
   const fl = await flingHold('a continuous scroll away from the card, then a runs rebuild', false), flc = await flingHold('a continuous scroll away from the card, then a runs rebuild, control', true);
   // the scene: the card OUT OF VIEW (below the view's bottom: more than a viewport from its top) when the rebuild runs — measured on
   // the kit, the drag travels ~520 px of its 1200 (the settle's own writes answer part of it), and the card sits ~460 px below the view
   const flScene = (h) => !!h.after && h.after.landed === 1 && h.after.step === 3 && h.after.alive && h.after.cardBelow > 0;
-  check(`§4h A CONTINUOUS SCROLL AWAY FROM THE WATCH's CARD, THEN A RUNS REBUILD (line 960's must, r4273): ${flScene(fl) ? '' : 'PRECONDITION NOT MET (inside the watch, one burst of ' + (fl.after?.scrolls ?? '?') + ' scroll events left the card out of view: ' + (fl.after?.cardBelow ?? '?') + ' px below it) — '}what the person looks at keeps its place: the topmost element moved ${fl.after?.topMoved} px (the view travelled ${fl.after?.travelled} px in ${fl.after?.scrolls} scroll events, the card ${fl.after?.cardBelow} px below the view; ± ${NOTCH_TOL_PX})`,
+  // r9735 (the hosted run 47773300761's first try: the control read «null px» — its scene did not form, and it was counted a cross):
+  // a scene the runner's timing kept from forming — the burst left the card in view, the watch had no card, or the held notch's bound
+  // ended after the slab landed — is a COUNTED named skip, as §4h's other scenes say it (never a cross, never a silent green); a slab
+  // that never landed inside the bound stays red (the product's)
+  const flNotFormed = (h) => (flScene(h) ? null : h.after?.skip ? h.after.why : h.after && h.after.landed === 1 && h.after.step >= 0 && h.after.step < 3 ? `the held first notch's bound (8 s) ended at step ${h.after.step} of 3, after the slab landed` : null);
+  const flWhy = flNotFormed(fl), flcWhy = flNotFormed(flc);
+  if (flWhy) console.log(`  ⊘ SKIP §4h A CONTINUOUS SCROLL AWAY FROM THE WATCH's CARD: the scene did not form (${flWhy}) — the leg LINE 960's MUST is PARTIAL in this run`);
+  else check(`§4h A CONTINUOUS SCROLL AWAY FROM THE WATCH's CARD, THEN A RUNS REBUILD (line 960's must, r4273): ${flScene(fl) ? '' : 'PRECONDITION NOT MET (inside the watch, one burst of ' + (fl.after?.scrolls ?? '?') + ' scroll events left the card out of view: ' + (fl.after?.cardBelow ?? '?') + ' px below it) — '}what the person looks at keeps its place: the topmost element moved ${fl.after?.topMoved} px (the view travelled ${fl.after?.travelled} px in ${fl.after?.scrolls} scroll events, the card ${fl.after?.cardBelow} px below the view; ± ${NOTCH_TOL_PX})`,
     flScene(fl) && Math.abs(fl.after.topMoved) <= NOTCH_TOL_PX && fl.after.read === false, JSON.stringify(fl.after));   // r4397 (5): the release's rule ran (the topmost element)
-  check(`§4h CONTROL: the in-view test blinded (line 960 as taken: the off-screen card kept) ⇒ what the person looks at moves by what the rebuild took away (${flc.after?.topMoved} px; more than ${NOTCH_TOL_PX}) — the leg can go red`,
+  if (flcWhy) console.log(`  ⊘ SKIP §4h CONTROL (the in-view test blinded): the scene did not form (${flcWhy}) — the leg LINE 960's MUST is PARTIAL in this run`);
+  else check(`§4h CONTROL: the in-view test blinded (line 960 as taken: the off-screen card kept) ⇒ what the person looks at moves by what the rebuild took away (${flc.after?.topMoved} px; more than ${NOTCH_TOL_PX}) — the leg can go red`,
     flScene(flc) && Math.abs(flc.after.topMoved) > NOTCH_TOL_PX && flc.after.read === true, JSON.stringify(flc.after));
   // THE SECOND MOVER (主开发 r3898): a row between the viewport's top and the card being read grows inside the held first notch, before
   // any scroll — the watch answers it (its line is the landing reader card's until the first scroll); at the default size and at a
