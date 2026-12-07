@@ -797,7 +797,8 @@ setInterval(() => { }, 1000);
     // the cmdline rows — the wrapper's own /proc/self, as the front script read it — are RED: a server of this tree never
     // WRITES one
     const m1 = await measure('m1-argv', {
-      jobsJs: MC.write('src/jobs.js', swap(JS, "[wrapper, ctl, specPath, '--proto=' + WRAPPER_PROTO]", "[wrapper, ctl, Buffer.from(JSON.stringify(spec)).toString('base64')]"), 'argv'),
+      // B-574d unit 2: the spec is the writer's store, on disk before the spawn — the copy reads ITS bytes back onto argv (the .330 call's shape)
+      jobsJs: MC.write('src/jobs.js', swap(JS, "[wrapper, ctl, specPath, '--proto=' + WRAPPER_PROTO]", "[wrapper, ctl, fs.readFileSync(specPath).toString('base64')]"), 'argv'),
     });
     const m1r = reds(judgeRun(m1));
     if (m1.cmdline) { const a = argsOf(m1.cmdline)[3] || ''; console.log(`    wrapper cmdline (M1): node <wrapper> <ctl> <${a.length} base64 chars> — decodes to a spec carrying ${['PROBE_SECRET', 'VIBESPACE_JOB_TOKEN'].filter((k) => Buffer.from(a, 'base64').toString('utf8').includes(k)).join(' + ')}; rows red: ${m1r.join(' ')}`); }
@@ -812,9 +813,10 @@ setInterval(() => { }, 1000);
     const m3 = direct('m3-fallback', swap(swap(WRAP, "if (!refusal && !(spec.env && typeof spec.env === 'object')) refusal = 'the spec carries no env (a job never runs on the wrapper\\'s own)';", ''), '  env: spec.env,', '  env: spec.env || process.env,'), {});
     const m3r = reds(judgeNoEnv(m3));
     ok(gateOf(['nz', 'line', 'noplant'].every((k) => m3r.includes(k))) && !!(m3.child && Object.keys(PLANT).every((k) => k in m3.child.env)), 'NEGATIVE CONTROL M3: the fallback restored ⇒ a spec without env RUNS, and the job sees both planted tokens', m3r.join(' '));
-    // M4 — the spec opened with a plain 'w' (no O_EXCL): the planted link is followed and the job's token lands in its target
-    const m4 = await exclLeg(MC.load('src/jobs.js', swap(JS, 'fs.openSync(specPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600)', "fs.openSync(specPath, 'w', 0o600)"), 'no-excl').JobManager, 'm4');
-    ok(!m4.error && verdictOf(m4.bait.includes('jbt_')), 'NEGATIVE CONTROL M4: no O_EXCL ⇒ the start goes through the planted link and writes the job token into its target', JSON.stringify({ error: m4.error, bait: m4.bait.slice(0, 20) }));
+    // M4 — 主开发 r9665 (B-574d unit 2): the spec is a store of the writer — its EXCLUSIVE create taken away (a whole write: its temp
+    // and a rename): the start goes through, and the planted name is written OVER (the link replaced by the spec) — never kept
+    const m4 = await exclLeg(MC.load('src/jobs.js', swap(JS, "W.dirty(specPath, { name: 'jobs-spec.write', produce, onWritten, mode: 0o600, dirMode: 0o700, exclusive: true,", "W.dirty(specPath, { name: 'jobs-spec.write', produce, onWritten, mode: 0o600, dirMode: 0o700, exclusive: false,"), 'no-excl').JobManager, 'm4');
+    ok(!m4.error && verdictOf(!m4.link), 'NEGATIVE CONTROL M4: no exclusive create ⇒ the start goes through and the planted name is written over (the link replaced by the spec)', JSON.stringify({ error: m4.error, link: m4.link, bait: m4.bait.slice(0, 20) }));
   }
   // 13. lane job-wrapper-update-window (fb-7f7be1e24e): AN UPDATE'S WINDOW IS NOT A FAILURE. The REAL engine over scratch
   //     dataDirs whose bin/job-wrapper.js speaks ANOTHER protocol (a copy, PROTO + 1). Written after the engine booted (an

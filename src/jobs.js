@@ -174,6 +174,13 @@ const WRAPPER_PROTO = 3;
 const JOB_START_ANSWER_MS = 15000;
 const boundWords = (ms) => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);   // a bound in a person's words (a suite's placed one is under a second)
 const START_LOOK_MS = 60000;
+const SPEC_REFUSED = new Set(['EEXIST', 'EFOLDER', 'EFOLDERMODE']);   // 主开发 r9665: a spec's write the store writer refuses FOR GOOD — the start refused by name
+/** 主开发 r9665 (B-574d unit 2, line 5): A RUN's CLOCK IS ITS SPAWN — the moment its wrapper is asked to start (the starter's ask, a
+ *  vault job's own spawn), stamped `run.spawnedAt`; never its stamp `startedAt` (the run's NAME: its folder, its mark). A child spawned at
+ *  its spec's landing starts after that stamp — a landing's wait never comes off a task's time limit, never reads as a start that wrote
+ *  nothing, never counts as a service's uptime. A run not spawned yet (its spec waiting for the disk) has no clock: null. A run an older
+ *  release recorded (no spawnedAt) keeps its stamp */
+const spawnOf = (run) => (!run ? null : run.spawnedAt != null ? Number(run.spawnedAt) || null : run.diskWait ? null : Number(run.startedAt) || null);
 const LATE_LOOK_MS = 10 * 60000;
 const JOB_CPU_WEIGHT = 33;   // B-f494: a lowered job's scope CPUWeight — nice +5's share of nice 0's (335 / 1024 × systemd's default 100)
 // how long after the wrapper changed on disk a mismatch is still the update's window (its restart is on the way: 45 s
@@ -361,6 +368,7 @@ class JobManager {
     try {
       fs.mkdirSync(this.logsDir, { recursive: true });
       const lock = this._takeLock(lockRead);
+      if (lock && lock.state === 'landing') { this._holdForLockLanding(lock); return; }   // 主开发 r9737 (d): its write past the bound — HELD read-only, loaded at its landing
       if (lock && typeof lock === 'object') { this._holdForLock(lock); return; }   // B-f276 (s1126): HELD — nothing loaded, nothing written
       if (!lock) {
         this.readOnly = true;
@@ -401,42 +409,26 @@ class JobManager {
     }
   }
   shutdown() { for (const t of this._urlTimers || []) clearTimeout(t); this._urlTimers = new Set(); /* B-74f5 r3: the URL checks end with the engine */ this._archiveDisarmed = true; /* B-0248 step 3: an ended engine's archive steps do nothing (the next one reads the files) */ if (this._notifsUnread && this.pendingNotifs.size) this.d.log(`[jobs] job-notifications.json is still held at the engine's end — ${[...this.pendingNotifs.values()].reduce((k, l) => k + l.length, 0)} notice(s) that arrived meanwhile are NOT written (the file is kept as it is)`);   // its read r1 (M2): said
-    if (this._lockHold) { this._lockHold.stop(); this._lockHold = null; } if (this._exitHolds) { for (const e of this._exitHolds.values()) e.hold.stop(); this._exitHolds.clear(); } if (this._stampHolds) { for (const e of this._stampHolds.values()) e.hold.stop(); this._stampHolds.clear(); }   // B-f276 (s1126): the holds end with the engine
+    this._waitingStartsEnd();   // 主开发 r9737 (B-574d unit 2, line 7): a start still WAITING FOR THE DISK is taken back BEFORE the exit's flush
+    if (this._lockHold) { this._lockHold.stop(); this._lockHold = null; } this._lockLanding = null; if (this._exitHolds) { for (const e of this._exitHolds.values()) e.hold.stop(); this._exitHolds.clear(); } if (this._stampHolds) { for (const e of this._stampHolds.values()) e.hold.stop(); this._stampHolds.clear(); }   // B-f276 (s1126): the holds end with the engine
     if (this._keepOutOff) { this._keepOutOff(); this._keepOutOff = null; } this._unreadStopped = true; for (const w of ['store', 'archive']) { if (this._unreadT[w]) clearTimeout(this._unreadT[w]); this._unreadT[w] = null; } if (this._notifsT) { clearTimeout(this._notifsT); this._notifsT = null; } this._logsNoteAtExit(); try { if (this._dirty) this._save({ paced: true }); } catch { } this._unlockAfterStore(); this._logsStop(); }
-  /** THE LOCK GOES AFTER THE STORE LANDS (lane lg-store-writes U4): the exit's store bytes are the writer's (its exit flush, after
-   *  this) — the lock file is removed once jobs.json holds them, never before (an engine taking the lock in between would read
-   *  the older store). A store with nothing owed releases now. AT THE HUB'S EXIT a write that FAILS keeps the lock — the next
-   *  engine sees its pid dead and takes it (_takeLock's liveness). OUTSIDE an exit (an engine shut down in a process that lives
-   *  on: a suite's) the landings are asked and a failed one is said (_onDisk), then the lock goes: this process's own pid stays
-   *  alive, so a kept lock would only make its next engine read-only. */
+  /** THE LOCK GOES AFTER THE STORE LANDS (lane lg-store-writes U4; 主开发 r9665, B-574d unit 2: on the writer's thread): the exit's store
+   *  bytes are the writer's (its exit flush, after this) — the lock is removed by the writer (removeAfter) once jobs.json and its
+   *  notifications hold them, never before (an engine taking the lock in between would read the older store). AT THE HUB'S EXIT a store
+   *  that does not land keeps the lock — the next engine sees its pid dead and takes it (_takeLock's liveness). OUTSIDE an exit (an
+   *  engine shut down in a process that lives on: a suite's) the landings are asked first and a failed one is said (_onDisk) */
   _unlockAfterStore() {
     if (this.readOnly) return;
-    let W = null, owed = false, exiting = false;
-    try { W = this._writer(); owed = W.pending(this.file) || W.pending(this.notifsFile); exiting = typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { }
-    if (exiting) { if (W.pending(this.file)) { this._unlockWhenLanded = true; return; } }   // the hub's exit: its flush (after this) writes jobs.json, then the lock goes (the notifications land in the same flush; the lock guards the store)
-    else if (owed) { this._onDisk(this.file, 'the store at shutdown'); this._onDisk(this.notifsFile, 'the notifications at shutdown'); }   // a shutdown outside the hub's exit (a suite's engine): they land now
-    this._unlockNow();
+    // 主开发 r9665 (B-574d unit 2, line 6): THE LOCK's REMOVAL ON THE WRITER's THREAD, AFTER jobs.json and its notifications LAND (feature
+    // two: removeAfter) — at the hub's exit after the exit's last pass lands them, or not at all (the lock then stays: the next engine
+    // sees its pid dead and takes it); never on the loop. A writer with no such door (a suite's stand-in) removes it off the loop
+    let W = null, exiting = false; try { W = this._writer(); exiting = typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { }
+    if (W && !exiting && (W.pending(this.file) || W.pending(this.notifsFile))) { this._onDisk(this.file, 'the store at shutdown'); this._onDisk(this.notifsFile, 'the notifications at shutdown'); }   // a shutdown outside the hub's exit (a suite's engine): they land now, as the release landed them
+    if (W && typeof W.removeAfter === 'function') { W.removeAfter(this.lockFile, { after: [this.file, this.notifsFile] }).then((r) => { if (r && !r.removed && r.why !== 'absent') this.d.log(`[jobs] the engine lock stays (${r.why}) — the next start sees its pid dead and takes it`); }, () => { }); return; }
+    fs.promises.unlink(this.lockFile).catch(() => { });
   }
-  /** A REFUSED START COMES BACK BY ITSELF where the release's would have (lane lg-store-writes, the U4/U5 cure 2 — 主开发): a
-   *  start refused only because its run could not be recorded on disk — a restart policy's, the boot's replay, a vault
-   *  unlock's, an update's rerun — is made again once jobs.json lands (_storeWritten), judged as its own door judges it (a
-   *  service still down and wanted, a wait still live, an interrupted task's rerun); refused again it is recorded again (at
-   *  most 3 times in a row, then «start it again», said). Never during the exit. */
-  _retryRefused() {
-    let W = null; try { W = this._writer(); } catch { }
-    if (this.readOnly || !this._refusedForDisk || !this._refusedForDisk.size || (W && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null)) return;
-    const owed = [...this._refusedForDisk]; this._refusedForDisk.clear();
-    for (const [id, trigger] of owed) {
-      const job = this.jobs.get(id); if (!job) continue;
-      try {
-        if (job.state === 'waiting') { if (this._waitLive(job)) this._startAfter(job, trigger, () => this._waitLive(job)); }
-        else if (job.kind === 'service' && job.state === 'down' && job.desiredUp) this._startAfter(job, trigger, () => job.desiredUp && job.state === 'down');
-        else if (job.kind === 'task' && job.state === 'interrupted' && trigger === 'update-rerun') this._spawn(job, 'update-rerun');
-      } catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] ${trigger} start of ${job.id} made again (its store on disk) refused:`, e.message); }   // B-b14a round wh9e7xe8i: a budget refusal here is a failed start on the ladder too
-    }
-  }
-  /** the engine lock's ONE removal (test-job-logs-sweep counts jobs.js's removal calls by name) */
-  _unlockNow() { try { fs.unlinkSync(this.lockFile); } catch { } }
+  // 主开发 r9737 (B-574d unit 2): the U4/U5 cure 2's road (a start refused at the bound made again when the store lands) is GONE — a
+  // start at the bound is no longer refused: it WAITS for the disk, told so, and its child is spawned once at the landing (_spawn)
   /** the process's store writer (src/store-writer.js) — or a suite's (deps.writer) */
   _writer() { return this.d.writer || require('./store-writer.js').storeWriter(); }
   /** a write that must be ON DISK before what follows (the run's intent before its child exists; the boot's recovered
@@ -444,9 +436,9 @@ class JobManager {
    *  test-store-write-census WAITS — behind the writer's write in flight, if any, which lands first). → {ok, why}: a write
    *  that did not land inside the writer's bound, failed, or was DEFERRED to the exit's flush (a flush asked between the
    *  hub's beginExit and its exitFlush) is SAID — the caller decides: the run's intent refuses its child (_spawn) */
-  _onDisk(file, what) {
+  _onDisk(file, what, deadline = null) {
     try {
-      const r = this._writer().flushSync([file]);
+      const r = this._writer().flushSync([file], deadline != null ? { deadline } : undefined);   // 主开发 r9737 (a): a start's record and spec share ONE deadline
       if (r && r.deferred) { const why = 'the hub is stopping — its exit flush writes it next'; this.d.log(`[jobs] ${what}: ${path.basename(file)} deferred to the exit's flush (${why})`); return { ok: false, why }; }
       const miss = r.left.find((x) => x.file === file);
       if (miss) { this.d.log(`[jobs] ${what}: ${path.basename(file)} not on disk yet (${miss.why}) — kept in memory, the store writer retries`); return { ok: false, why: miss.why }; }
@@ -494,11 +486,8 @@ class JobManager {
   _storeWritten(ok, e) {
     if (!ok) { if (!this._storeOwedSaid) { this._storeOwedSaid = true; this.d.log(`[jobs] save failed: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } return; }
     this._intentHeld = null;   // the U4/U5 cure: a start refused for a held store may wait for its write again
-    // the U4/U5 cure 2: the starts refused only because their run was not on disk come back now — off this callback (the
-    // writer's own settle), never during the exit
-    if (this._refusedForDisk && this._refusedForDisk.size && !this._retryArmed) { this._retryArmed = true; setImmediate(() => { this._retryArmed = false; this._retryRefused(); }); }
     if (this._storeOwedSaid) { this._storeOwedSaid = false; this.d.log('[jobs] the store is on disk again'); }
-    if (this._unlockWhenLanded) { this._unlockWhenLanded = false; this._unlockNow(); }   // armed only at the hub's exit (no other engine in this process)
+
   }
 
   /** → true (taken: this engine owns the store) · false (a live engine of another process holds it: read-only) · the read's answer when
@@ -510,8 +499,42 @@ class JobManager {
     const lockA = SR.storeAnswer(read, { valid: LOCK_SHAPE });
     if (lockA.state === 'unreadable' || lockA.state === 'corrupt') return lockA;
     if (lockA.state === 'data') { const cur = lockA.value; if (cur.pid && readStarttime(cur.pid) === cur.starttime && cur.starttime) return cur.pid === process.pid; }   // live foreign engine
-    writeJsonAtomic(this.lockFile, { pid: process.pid, starttime: readStarttime(process.pid), at: now() });
-    return true;
+    // 主开发 r9665 / r9737 (d) (B-574d unit 2, line 6): THE LOCK ON THE STORE WRITER — its whole write handed (its temp and rename on the
+    // writer's thread, never the loop's), ONE bounded wait for its landing (the writer's synchronous flush: the bound the engine waits for
+    // its records): landed ⇒ taken, the boot goes on; past the bound ⇒ the engine HOLDS read-only, every door by name, and loads at the
+    // lock's landing (_holdForLockLanding)
+    const mine = { pid: process.pid, starttime: readStarttime(process.pid), at: now() };
+    this._writer().dirty(this.lockFile, { name: 'jobs-lock.write', produce: () => storeBytes(mine), urgent: true });
+    const on = this._lockOnDisk();
+    return on.ok ? true : { state: 'landing', why: on.why, mine };
+  }
+  /** the engine lock's ONE bounded wait — its own road beside the records' (_onDisk): the writer's synchronous flush of jobs.lock alone →
+   *  {ok, why}; not landed is said (its words the writer's) */
+  _lockOnDisk() {
+    try {
+      const r = this._writer().flushSync([this.lockFile]);
+      const miss = r && r.deferred ? { why: 'the hub is stopping — its exit flush writes it next' } : ((r && r.left) || []).find((x) => x.file === this.lockFile);
+      if (miss) { this.d.log(`[jobs] the engine lock: jobs.lock not on disk yet (${miss.why})`); return { ok: false, why: miss.why }; }
+      return { ok: true, why: null };
+    } catch (e) { this.d.log(`[jobs] the engine lock: ${e.message}`); return { ok: false, why: e.message }; }
+  }
+  /** 主开发 r9737 (d) (B-574d unit 2): THE LOCK's WRITE NOT ON DISK AT ITS BOUND — the hold's own road: read-only, NOTHING loaded,
+   *  adopted, replayed or written, every door answering BY NAME (lockHeldWords); at the lock's landing (the writer retries it) the
+   *  engine starts exactly as a boot starts it — its own lock read back as taken */
+  _holdForLockLanding(l) {
+    this.readOnly = true;
+    const words = `Background Work's lock (jobs.lock in VibeSpace's data folder) is not on disk yet (${l.why || 'not answered'}) — this VibeSpace starts no job and changes no record until it lands; it lands by itself when the storage answers`;
+    this._lockLanding = { words };
+    this.d.log(`[jobs] ${words}`);
+    this._ride(this.lockFile, 'the engine lock', () => setImmediate(() => {
+      if (!this._lockLanding || this._unreadStopped) return;
+      this._lockLanding = null;
+      this.readOnly = false;
+      this.d.log('[jobs] the engine lock is on disk — the records load now');
+      this.init({ lockRead: { text: JSON.stringify(l.mine) } });
+      this._flushAfterRead();
+      try { const door = this._vaultJob || this.d.vaultJob || null; if (this.ready && !this.readOnly && door && typeof door.afterLift === 'function') door.afterLift(); } catch (e) { this.d.log('[jobs] the stops owed at the lock\'s landing failed:', e && e.message); }
+    }));
   }
   /** B-f276 (lane bl-proposals s1126): THE LOCK HELD — its read failed, or its bytes are torn. This engine neither takes it nor runs on a
    *  guess: NOTHING is loaded, adopted, replayed or written (read-only meanwhile: a save writes nothing), and every door answers the hold
@@ -535,10 +558,10 @@ class JobManager {
     h.start(a);
   }
   /** the lock's hold BY NAME — what a door answers while this engine waits for its lock (null: not held) */
-  lockHeldWords() { return this._lockHold ? this._lockHold.words() : null; }
+  lockHeldWords() { return this._lockHold ? this._lockHold.words() : this._lockLanding ? this._lockLanding.words : null; }
   /** r5680: WHY this engine has no job records in memory now (its lock could not be read, or its records could not be read), or
    *  null once they are read. A caller that names a job by its id says this, never «a job this VibeSpace does not hold» */
-  heldReason() { return this._lockHold ? 'its lock could not be read' : this._unread && this._unread.store ? 'its records could not be read' : null; }
+  heldReason() { return this._lockHold ? 'its lock could not be read' : this._lockLanding ? 'its lock is not on disk yet' : this._unread && this._unread.store ? 'its records could not be read' : null; }
   /** r5680: `fn` once this engine's records are read: now when they are, else at the lift of what holds them (the lock's, the
    *  records'), once; never in an engine that ended */
   afterRead(fn) {
@@ -3976,9 +3999,7 @@ class JobManager {
     const vj = VJ.refsOf(job).length ? this._vaultGate(job, trigger) : null;
     if (vj === false) return;
     const runTs = now();
-    const ctl = this._ctlDir(job, runTs);
-    fs.mkdirSync(ctl, { recursive: true, mode: 0o700 });
-    fs.chmodSync(ctl, 0o700); // the run's dir holds its spec file and its log — the owner's alone (mkdir's mode is umask-masked)
+    const ctl = this._ctlDir(job, runTs);   // 主开发 r9665 (B-574d unit 2, line 1a): the run's folder is made by the store writer's thread with its spec — EXACTLY 0700 (feature one, dirMode), never on the loop
     const stateBefore = job.state;   // the U4/U5 cure: what a refused start (its run not on disk) gives back
     job.state = 'starting';
     delete job._startAfterStop;   // B-cac2 (its read r2): a start asked during a stop is the next run's — any new run ends the ask (never a later run's end)   [lane lg-store-writes, the moved2 cure 3: back where the checkpoint had it — BEFORE the not-on-disk check: a start ATTEMPT ends the ask, refused or not]
@@ -3992,52 +4013,6 @@ class JobManager {
     // carries (every road: a press, a create, a supervised restart, an update's re-run, a schedule's child, a boot's replay)
     job.runs.push({ startedAt: runTs, trigger, ask: vj ? 'direct' : 'asked', log: path.join(ctl, 'current.log'), memoryMb: mem.mb, memoryAskedMb: mem.askedMb !== undefined ? mem.askedMb : mem.mb, ...(mem.cap ? { memoryCap: mem.cap } : {}) }); // round 3: both numbers (asked, effective), and the instance's cap when it lowered the bound
     this._save();
-    // A CHILD THE DISK DOES NOT HOLD IS NEVER STARTED (lane lg-store-writes, the U4/U5 cure — 主开发's as-if-must): the run's
-    // intent waits for jobs.json ALONE (the notifications follow on the writer); a write that did not land inside the
-    // writer's bound (a stalled mount), failed, or was deferred to the exit's flush ⇒ NO child — a kill before the store
-    // landed would leave a child no record knows (and a schedule could fire it twice). The run is REFUSED BY NAME: its entry
-    // taken back, the record failed with the reason (said to its owner), the start answers the error; a schedule fires
-    // again at its next time
-    // While a refused intent's store is STILL owed (the storage holds its write), the next start is refused AT ONCE — never a
-    // second wait of the writer's bound on the main thread for the same held write (the cure's own adversarial read); a
-    // landed store clears it (_storeWritten)
-    // the U4/U5 cure 2 (its verdict's should): refused AT ONCE only while the SAME write is still held — the store the writer
-    // had in flight at the last refusal, still in flight with no write of it landed since (a new wait would wait on it again);
-    // any other case waits its own bound
-    let W0 = null; try { W0 = this._writer(); } catch { }
-    const flying = () => { try { const x = (W0 && typeof W0.stats === 'function' ? W0.stats() : []).find((r) => r.inflight); return x ? { file: x.file, writes: x.writes } : null; } catch { return null; } };   // the store by its FILE (test-record-clear-census follows a `.name` into a sentence)
-    const held = this._intentHeld ? (() => { const f = flying(); return f && f.file === this._intentHeld.file && f.writes === this._intentHeld.writes ? f : null; })() : null;
-    const intent = held
-      ? { ok: false, why: `the storage still holds ${path.basename(held.file)}'s write (${Math.round((now() - this._intentHeld.at) / 1000)} s since a start was refused behind it)` }
-      : this._onDisk(this.file, 'the run\'s intent');
-    if (!intent.ok) {
-      if (!held && !/deferred|stopping/.test(intent.why || '')) { const f = flying(); this._intentHeld = f ? { ...f, at: now() } : null; }
-      job.runs.pop();
-      // a person's start, or a record that had no state before this start, is FAILED; a restart, a replay, a rerun or a
-      // schedule's existing child keeps what it was (a service stays 'down', an interrupted task 'interrupted', a vault wait
-      // 'waiting') — said, with an alarm, either way. A START THAT COMES BACK BY ITSELF (the U4/U5 cure 2 — 主开发): one the
-      // release would have made again (a restart policy's, the boot's replay, a vault unlock's, an update's rerun) is started
-      // again once the store lands (_retryRefused — at most 3 times in a row); a person's start answered its error; a schedule's
-      // child fires at its next time
-      job.state = trigger === 'manual' || !stateBefore || stateBefore === 'starting' ? 'failed' : stateBefore;
-      const comesBack = trigger !== 'manual' && !job.cronParent && job.state !== 'failed' && (job._diskRetries || 0) < 3;
-      if (comesBack) { job._diskRetries = (job._diskRetries || 0) + 1; (this._refusedForDisk || (this._refusedForDisk = new Map())).set(job.id, trigger); }
-      const parent = job.cronParent ? this.jobs.get(job.cronParent) : null;
-      const door = comesBack ? 'it starts again by itself once the store is on disk'
-        : parent ? (parent.schedule && parent.schedule.at ? 'a one-time schedule does not come back by itself: schedule it again (vibespace-job run … --at "+5m", or a new time) if it still matters' : 'its schedule runs it again at its next time')
-          : 'start it again once the storage answers';
-      const what = `not started (${trigger}): its run could not be recorded on disk first (${intent.why}) — no process was started; ${door}`;
-      this._touch(job, { what, alarm: true });
-      this._save();
-      throw Object.assign(new Error(what), { code: 'EVSNOTONDISK' });
-    }
-    delete job._diskRetries;
-    if (job.runs.length > 20) job.runs.splice(0, job.runs.length - 20);   // after the check: a refused start never costs the oldest run its entry
-    // the run-arming clears come AFTER the check (the U4/U5 cure 2): a refused start leaves the record as it was
-    delete job.ack; // a NEW run is a new claim on the user's attention (triage §13)
-    delete job._stopRequested; delete job._termAt; delete job._stopForce; delete job._forced; // round 5: a stop said to an ENDED run never stops the next
-    for (const t of job._killSteps || []) clearTimeout(t); // round 6: …nor does its kill timer — a new run disarms every timer of the last
-    delete job._killSteps;
     // accept-fixes-jobs F6: the job's OWN directory (its cmd.cwd — never the server's cwd fallback) is exported as
     // VIBESPACE_JOB_CWD: vibespace-browser's write fence lets a job save a screenshot / download there
     const spec = {
@@ -4062,14 +4037,101 @@ class JobManager {
     // B-460d: WHAT A JOB STARTS NEVER OUTRANKS THE HUB — the start's priority, read ONCE here, BEFORE the spec's file is opened (the
     // wiring's spawnPriority: the setting read at THIS start; a verdict that throws = not lowered, never a start lost or an fd left open)
     let pri = null; try { pri = typeof this.d.spawnPriority === 'function' ? this.d.spawnPriority() : null; } catch { pri = null; }
-    const fd = fs.openSync(specPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600); // EEXIST ⇒ no start (that name is not ours to remove)
+    // B-f494: a job started LOWERED also carries that step's share for its cgroup — the wrapper's systemd-run --scope is a cgroup
+    // BESIDE the hub's service, where only cpu weights compete (nice +5 weighs 335 of nice 0's 1024 ⇒ 33 of 100)
+    if (pri && pri.priority) spec.cpuWeight = JOB_CPU_WEIGHT;
+    // 主开发 r9665 / r9737 (B-574d unit 2, line 4): THE SPEC ON THE STORE WRITER — ONE store a start (exclusive 0600 in its run folder
+    // made EXACTLY 0700 by the writer's thread: feature one; on the answer lane), its bytes (the job's call token among them) handed
+    // AFTER the run's record lands: a spec is never on disk before the record that names its run (the next boot judges every spec by it)
+    let specBytes = JSON.stringify(spec);
+    const run = job.runs[job.runs.length - 1];
+    run._stateBefore = stateBefore;   // what a start taken back at the hub's stop gives back (runtime-only)
+    // THE ONE WAIT (主开发 r9737 (a)): ONE bound — the store writer's synchronous flush's own (syncBoundMs, the bound the engine waits
+    // for its records today) — shared by the record and the spec under ONE deadline (flushDeadline): the record first, then the spec;
+    // never a second wait. A wait that reaches the bound is said by the writer as the loop's wait (its waits' own line)
+    let W0 = null; try { W0 = this._writer(); } catch { }
+    const flying = () => { try { const x = (W0 && typeof W0.stats === 'function' ? W0.stats() : []).find((r) => r.inflight); return x ? { file: x.file, writes: x.writes } : null; } catch { return null; } };   // the store by its FILE (test-record-clear-census follows a `.name` into a sentence)
+    const held = this._intentHeld ? (() => { const f = flying(); return f && f.file === this._intentHeld.file && f.writes === this._intentHeld.writes ? f : null; })() : null;
+    const dl = W0 && typeof W0.flushDeadline === 'function' ? W0.flushDeadline() : null;
+    const intent = held
+      ? { ok: false, why: `the storage still holds ${path.basename(held.file)}'s write (${Math.round((now() - this._intentHeld.at) / 1000)} s since a start waited behind it)` }
+      : this._onDisk(this.file, 'the run\'s intent', dl);
+    let specOn = null;
+    if (intent.ok) { this._specStore(job, run, specPath, specBytes); specOn = this._onDisk(specPath, 'its spec', dl); }
+    const stopping = /deferred|stopping/.test(`${intent.why || ''} ${(specOn && specOn.why) || ''}`);
+    const refused = specOn && !specOn.ok ? this._specRefusal(specPath, specOn) : null;
+    if (stopping || refused) {
+      // REFUSED BY NAME (r9665's law: a start told refused never runs by itself later) — the hub is stopping (its exit's flush writes
+      // the store next: nothing of this start reaches the disk), or the writer refused the spec for good (a name already there, a folder
+      // not its own or not settable to 0700). Its run taken back, the record as it was before (a person's start: failed), said
+      if (specOn) this._forgetSpec(run, specPath);
+      job.runs.pop();
+      job.state = trigger === 'manual' || !stateBefore || stateBefore === 'starting' ? 'failed' : stateBefore;
+      const parent = job.cronParent ? this.jobs.get(job.cronParent) : null;
+      const door = parent ? (parent.schedule && parent.schedule.at ? 'a one-time schedule does not come back by itself: schedule it again (vibespace-job run … --at "+5m", or a new time) if it still matters' : 'its schedule runs it again at its next time')
+        : 'start it again once the storage answers';
+      const what = refused ? `not started (${trigger}): its spec could not be written (${refused}) — no process was started; ${door}`
+        : `not started (${trigger}): its run could not be recorded on disk first (${(specOn && specOn.why) || intent.why}) — no process was started; ${door}`;
+      this._touch(job, { what, alarm: true });
+      this._save();
+      throw Object.assign(new Error(what), { code: 'EVSNOTONDISK' });
+    }
+    if (job.runs.length > 20) job.runs.splice(0, job.runs.length - 20);   // after the check: a refused start never costs the oldest run its entry
+    // the run-arming clears come AFTER the check (the U4/U5 cure 2): a refused start leaves the record as it was
+    delete job.ack; // a NEW run is a new claim on the user's attention (triage §13)
+    delete job._stopRequested; delete job._termAt; delete job._stopForce; delete job._forced; // round 5: a stop said to an ENDED run never stops the next
+    for (const t of job._killSteps || []) clearTimeout(t); // round 6: …nor does its kill timer — a new run disarms every timer of the last
+    delete job._killSteps;
+    const go = () => this._spawnRun(job, run, { trigger, ctl, specPath, vj, pri });
+    if (intent.ok && specOn.ok) { specBytes = null; go(); return; }   // inside the bound: the child now
+    // AT THE BOUND (主开发 r9737 (b)): THE START IS TOLD THE TRUTH — «waiting for the disk» — and its child is spawned ONCE at the spec's
+    // durable answer (the record's landing first, when the record is what waits); while the storage holds that same write, a start
+    // waits no bound at all (said at once). The record marks it (diskWait): the next boot judges a stop in between by it (r9737 (c))
+    if (!held) { const f = flying(); this._intentHeld = f ? { ...f, at: now() } : null; }
+    run.diskWait = true;
+    const words = run._waitWords = `waiting for the disk: ${intent.ok ? 'its spec' : 'its run'} is not on disk yet (${(intent.ok ? specOn.why : intent.why) || 'not answered'}) — it starts once, when the storage answers`;
+    this._touch(job, { what: words });
+    this.d.log(`[jobs] ${job.id}: ${words}`);
+    job._startAnswerAt = now(); job._startAnswer = Promise.resolve({ ok: true, waiting: 'disk', words });
+    const landed = () => { if (!run.cancelled) this._spawnLanded(job, run, go, trigger); };
+    if (intent.ok) { specBytes = null; this._ride(specPath, 'its spec', landed); }
+    else this._ride(this.file, 'the run\'s intent', () => { if (run.cancelled || !this._specLive(job, run)) return; this._specStore(job, run, specPath, specBytes); specBytes = null; this._ride(specPath, 'its spec', landed); });
+    this._save();
+  }
+  /** 主开发 r9737 (B-574d unit 2): a start that WAITED FOR THE DISK ends NOT STARTED — a Stop, the hub's stop, its job removed: the run
+   *  ends (no process of it ever existed), its spec forgotten or removed, the job back to its state before the start, said */
+  _waitedNotStarted(job, run, why) {
+    this._forgetSpec(run, path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`));
+    delete run.diskWait; run.endedAt = now(); run.cause = 'not-started'; run.startFailed = why;
+    job.state = run._stateBefore && run._stateBefore !== 'starting' ? run._stateBefore : job.kind === 'task' ? 'interrupted' : 'down';
+    delete job.proc;
+    this._touch(job, { what: `not started: ${why} — no process was started` });
+  }
+  /** 主开发 r9737 (B-574d unit 2, line 7 / (c)): AT THE ENGINE's END (the hub's stop: before the exit's flush) a start still WAITING FOR
+   *  THE DISK is REFUSED — its run taken back from the record (the exit's flush writes the record without it), its spec forgotten (never
+   *  written; removed on the writer's thread when it landed), said with its door. A hard kill instead leaves the record's mark (diskWait):
+   *  the next boot judges that start by it — said not started, its spec removed (_bootJudge), never started twice */
+  _waitingStartsEnd() {
+    if (this.readOnly) return;
+    for (const job of this.jobs.values()) {
+      const run = (job.runs || [])[(job.runs || []).length - 1];
+      if (!run || !run.diskWait || run._spawned || run.endedAt) continue;
+      this._forgetSpec(run, path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`));
+      job.runs.pop();
+      job.state = run._stateBefore && run._stateBefore !== 'starting' ? run._stateBefore : job.kind === 'task' ? 'failed' : 'down';
+      delete job.proc;
+      this._touch(job, { what: `not started (${run.trigger}): the hub stopped while its start waited for the disk — no process was started; start it again`, alarm: true });
+    }
+  }
+  /** THE ONE SPAWN OF A RUN (主开发 r9737 (b)): now, when its record and its spec landed inside the one wait; else at the spec's durable
+   *  answer — ONCE (run._spawned). A run taken back, stopped, ended or no longer its job's last is never spawned: its spec removed */
+  _spawnRun(job, run, { trigger, ctl, specPath, vj, pri }) {
+    if (run._spawned) return;
+    if (!this._specLive(job, run)) { this._removeSpec(specPath); return; }
+    run._spawned = true;
     const wrapper = path.join(this.d.dataDir, 'bin', 'job-wrapper.js');
     let child, frame = null;
     try {
-      // B-f494: a job started LOWERED also carries that step's share for its cgroup — the wrapper's systemd-run --scope is a cgroup
-      // BESIDE the hub's service, where only cpu weights compete (nice +5 weighs 335 of nice 0's 1024 ⇒ 33 of 100)
-      if (pri && pri.priority) spec.cpuWeight = JOB_CPU_WEIGHT;
-      try { fs.writeFileSync(fd, JSON.stringify(spec)); } finally { fs.closeSync(fd); }
       // lane vault-job-road: the values' frame is built LAST — nothing that can throw stands between it and its hand-off but the spawn
       if (vj) { const p = vj.door.payload(vj); if (!p.ok) throw new Error(p.words || 'the vault values could not be read'); frame = p.frame; }
       // B-460d: its wrapper is born at `nice -n 5` (the priority read above); the wrapper's systemd-run --scope runs in its own process,
@@ -4077,11 +4139,12 @@ class JobManager {
       // it as a whole: test-vault-job, test-jobs-engine).
       const argv = [...priorityArgv(pri && pri.priority), process.execPath, ...[wrapper, ctl, specPath, '--proto=' + WRAPPER_PROTO]];
       if (!vj) { this._askStart(job, argv, specPath, trigger); return; }   // B-91aa's remainder: THE STARTER starts it (below) — a VAULT job alone keeps this road (its values ride fd 3: r4591 (A))
+      { const r0 = job.runs[job.runs.length - 1]; r0.spawnedAt = now(); delete r0.diskWait; }   // 主开发 r9665 (line 5): a vault job's clock starts at its own spawn
       child = spawn(argv[0], argv.slice(1), { detached: true, stdio: vj ? ['ignore', 'ignore', 'ignore', 'pipe'] : 'ignore', env: wrapperEnv(job.id) });
       // an exec that fails late (the nice program gone since the one look) is an 'error' event: never the hub's crash —
       // the run's wrapper never appears, and the engine's supervision judges a start that wrote no pid
       child.once('error', (e) => { try { this.d.log && this.d.log(`[jobs] ${job.id}: its wrapper did not start (${argv[0]}): ${e && e.message}`); } catch { } });
-    } catch (e) { try { fs.unlinkSync(specPath); } catch { } if (frame) frame.fill(0); throw e; } // a failed write or spawn leaves no spec behind (nor a frame)
+    } catch (e) { this._removeSpec(specPath); if (frame) frame.fill(0); throw e; } // a failed spawn leaves no spec behind (its removal on the writer's thread — feature two), nor a frame
     child.unref();
     if (vj) this._handValues(child, job, vj, frame, job.runs[job.runs.length - 1]);
     try { this._starter().noteDirect(); } catch { }   // B-91aa's remainder (r4591 (A)): a vault job's start on the hub's own road — COUNTED (the hourly line's vault-direct-starts)
@@ -4104,6 +4167,7 @@ class JobManager {
   _askStart(job, argv, specPath, trigger) {
     const run = job.runs[job.runs.length - 1];
     run.ask = 'asked';   // set at the run's push already (r4767: on disk with the intent) — said again for the road's reader
+    run.spawnedAt = now(); delete run.diskWait;   // 主开发 r9665 (line 5): the run's clock starts at its spawn (the starter's ask)
     let p;
     try { p = this._starter().run(argv[0], argv.slice(1), { detach: { job: true, quiet: true }, wholeEnv: true, env: wrapperEnv(job.id), timeoutMs: this.d.startAnswerMs || JOB_START_ANSWER_MS }); }
     catch (e) { p = Promise.resolve({ started: false, error: (e && e.message) || String(e) }); }
@@ -4163,7 +4227,58 @@ class JobManager {
   }
   /** a start's spec removed — OFF the loop (no store's write): a wrapper that starts after this finds none and never runs the job; one that
    *  read it first is stopped by its own stamp (the late look). ONE removal site: a failed answer's, and a boot's over a start never answered */
-  _dropSpec(specPath) { fs.promises.unlink(specPath).catch(() => { }); }
+  _dropSpec(specPath) { this._removeSpec(specPath); }
+  /** 主开发 r9665 (B-574d unit 2, lines 4 and 7): A SPEC's REMOVAL — on the store writer's thread (feature two, removeAfter with no
+   *  «after»: never on the loop); an ABSENT spec is no failure (the wrapper reads it once and removes it). A writer with no such door (a
+   *  suite's stand-in) removes it off the loop */
+  _removeSpec(specPath) {
+    let W = null; try { W = this._writer(); } catch { }
+    if (W && typeof W.removeAfter === 'function') { W.removeAfter(specPath).then((r) => { if (r && !r.removed && r.why !== 'absent') this.d.log(`[jobs] ${path.basename(specPath)} was not removed (${r.why}) — it holds a call token: it goes with its run's folder`); }, () => { }); return; }
+    fs.promises.unlink(specPath).catch(() => { });
+  }
+  /** 主开发 r9665 (B-574d unit 2, line 4): A START's SPEC — ONE store of the writer: an EXCLUSIVE create 0600 in its run folder made
+   *  EXACTLY 0700 by the writer's thread (feature one, dirMode), on the answer lane. Its bytes (the job's call token among them) are
+   *  held only until they land, then dropped (the store forgotten off the writer's settle); a write the writer REFUSES for good — the
+   *  name already there (EEXIST), a folder not its own (EFOLDER) or not settable to 0700 (EFOLDERMODE) — refuses a start that waits for
+   *  it, by name: it never runs later */
+  _specStore(job, run, specPath, bytes) {
+    const W = this._writer(), st = { bytes };
+    const produce = () => st.bytes;
+    const onWritten = (ok, err) => {
+      if (ok) { st.bytes = null; run._specLanded = true; setImmediate(() => { try { if (!W.pending || !W.pending(specPath)) W.forget(specPath); } catch { } }); return; }
+      const code = err && err.code;
+      if (SPEC_REFUSED.has(code) && run.diskWait && !run.cancelled && !run.endedAt) this._specRefusedLater(job, run, specPath, err);
+    };
+    W.dirty(specPath, { name: 'jobs-spec.write', produce, onWritten, mode: 0o600, dirMode: 0o700, exclusive: true, answers: true, urgent: true });
+  }
+  /** the one wait's spec not on disk: a refusal FOR GOOD → its words (refused by name); a write held or not reached yet → null (it waits) */
+  _specRefusal(specPath, on) {
+    let w = null; try { w = this._writer().whyNotDurable(specPath); } catch { }
+    if (w && SPEC_REFUSED.has(w.code)) return `${w.code}: ${w.code === 'EEXIST' ? 'a file of its name was already there — not ours to write over' : w.code === 'EFOLDERMODE' ? (w.detail || 'its folder could not be set to mode 0700') : 'its folder is not the one its job holds'}`;
+    return /EEXIST|EFOLDER/.test((on && on.why) || '') ? on.why : null;
+  }
+  /** a start that waited for the disk, its spec refused for good by the writer after the bound — the run ends a FAILED START, said; it
+   *  never runs later (r9665's law) */
+  _specRefusedLater(job, run, specPath, err) {
+    run.cancelled = true; delete run.diskWait;
+    try { this._writer().forget(specPath); } catch { }
+    const why = err && err.code === 'EEXIST' ? 'a file of its name was already there — not ours to write over' : (err && err.message) || (err && err.code) || 'refused';
+    if (this._specLive(job, run, true)) this._failedStart(job, run, run.trigger || 'its start', `its spec could not be written (${why}) — it waited for the disk and is NOT started`);
+  }
+  /** a start that waited past the bound and is no longer wanted (a stop, the hub's stop, its job removed): its spec forgotten — never
+   *  written, or removed on the writer's thread when it landed */
+  _forgetSpec(run, specPath) {
+    run.cancelled = true;
+    if (run._specLanded) { this._removeSpec(specPath); return; }
+    try { this._writer().forget(specPath); } catch { }
+  }
+  /** is this run still its job's start to make (not cancelled, not ended, its job's last run, the job still starting)? */
+  _specLive(job, run, anyState = false) { return !run.cancelled && !run.endedAt && this.jobs.get(job.id) === job && (job.runs || [])[job.runs.length - 1] === run && (anyState || job.state === 'starting'); }
+  /** the spec LANDED for a start that waited: its child spawned once — a spawn that throws at the landing is a failed start, said */
+  _spawnLanded(job, run, go, trigger) {
+    try { go(); this._dirty = true; }   // its spawn's stamp (spawnedAt, the mark gone) rides the next paced save
+    catch (e) { if (!run.endedAt && this._specLive(job, run, true)) this._failedStart(job, run, trigger, `its start at the disk's landing failed (${(e && e.message) || e})`); }
+  }
   /** r4683 (c): the late look's read of a failed start's pid record — OFF the loop (it runs on the hub's tick for up to LATE_LOOK_MS a
    *  failed start; data/ may sit on a network mount) */
   async _lateStamp(l) { try { return JSON.parse(await fs.promises.readFile(path.join(this._ctlDir(l.job, l.run.startedAt), 'pid.json'), 'utf-8')); } catch { return null; } }
@@ -4647,7 +4762,7 @@ class JobManager {
    *  records) — every door that looks a jbt_ token up asks this when the lookup finds nothing: the hold's words by name (503), never
    *  «unknown job token» to a job that may be running. → { status, code, error } | null */
   tokenHeldAnswer(raw) {
-    if (this._lockHold && raw && String(raw).startsWith('jbt_')) return { status: 503, code: 'jobs_lock_unread', error: `${this.lockHeldWords()} — a job's token cannot be checked meanwhile` };   // B-f276 (s1126, r4994): the lock held — never «unknown job token»
+    if ((this._lockHold || this._lockLanding) && raw && String(raw).startsWith('jbt_')) return { status: 503, code: 'jobs_lock_unread', error: `${this.lockHeldWords()} — a job's token cannot be checked meanwhile` };   // B-f276 (s1126, r4994): the lock held — never «unknown job token»
     if (!(this._unread && this._unread.store) || !raw || !String(raw).startsWith('jbt_')) return null;
     return { status: 503, code: 'records-unread', error: this.unreadWords('a job\'s token cannot be checked while the job records cannot be read') };
   }
@@ -4711,7 +4826,11 @@ class JobManager {
     // r4683 (d): a start ASKED and never stamped (the hub ended between its ask and the answer) — its spec's removal is asked BEFORE the
     // run is judged (off the loop), and the run is looked at late: a wrapper that read the spec before the removal landed is stopped by
     // its own stamp; none starts from it after this boot's read
-    if (run && run.ask === 'asked' && !stamp && !this.readOnly) { this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`)); run.startFailed = 'the hub restarted before its start was answered'; this._lateLook(job, run); }
+    if (run && run.diskWait && stamp) { delete run.diskWait; if (run.spawnedAt == null) run.spawnedAt = Number(stamp.startedAt) || Number(run.startedAt) || now(); }   // r9737 (c): STARTED ONCE — its own stamp; its clock from the stamp's own start (the hub died before it kept its spawn)
+    // 主开发 r9737 (B-574d unit 2, (c)): a start that WAITED FOR THE DISK when the hub stopped (its record's mark) — judged by the facts on
+    // disk: its own stamp means it started (adopted above, once); none ⇒ said NOT STARTED, its spec removed, never started twice
+    if (run && (run.ask === 'asked' || run.diskWait) && !stamp && !this.readOnly) { this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`)); run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — it was not started' : 'the hub restarted before its start was answered'; delete run.diskWait; this._lateLook(job, run); }
+    else if (run && run.ask === 'direct' && !stamp && !run.endedAt && !this.readOnly) this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`));   // line 7: a vault start's spec beside a run with no stamp goes too (its token)
     if (exit) { this._finalizeRun(job, run, exit, 'boot'); return; }
     if (stamp && !stamp.bootId) { job.state = 'unverified'; this._touch(job, { what: 'unverified after restart — resolve in the panel' }); return; }
     // no live process, no exit record ⇒ died with the environment
@@ -4858,7 +4977,7 @@ class JobManager {
     else if (stamp && !stamp.bootId) { job.state = 'unverified'; this._touch(job, { what: 'unverified after restart — resolve in the panel' }); }
     else this._bootNoExit(job, run, this._bootEndOf(job, run));
     try { this._bootReplayOne(job); }   // r4994: and the boot's REPLAY of it, once (a wanted service up again, an update window's task run) — its words true
-    catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the late replay of ${job.id} (its exit record read at last) refused:`, e.message); }   // r5017 (lens two): as _retryRefused — never out of the sweep's pass
+    catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the late replay of ${job.id} (its exit record read at last) refused:`, e.message); }   // r5017 (lens two): a refused replay said — never out of the sweep's pass
   }
   /** THE LADDER's inputs (lane jobs-memory-bound): the owner's setting `jobs.memoryMb` (undefined while never set) and the
    *  cluster's default (the chart's env) — read live, per run */
@@ -5169,7 +5288,7 @@ class JobManager {
     } else if (job.kind === 'service' && memPark && memPark.park) {
       this._parkForMemory(job, run);
     } else if (job.kind === 'service') {
-      const dec = M.onServiceExit(job, { uptimeMs: run.endedAt - run.startedAt, now: now() });
+      const dec = M.onServiceExit(job, { uptimeMs: run.endedAt - (spawnOf(run) || run.startedAt), now: now() });   // 主开发 r9665 (line 5): its uptime from its spawn
       job.supervise = { ...(dec.supervise || job.supervise), ...(job.supervise && job.supervise.oomEnds ? { oomEnds: job.supervise.oomEnds } : {}) };
       if (memCause && !dec.park) this._touch(job, { what: `${M.memoryEndWhat(run)} — ${M.MEMORY.parkAfter - memPark.count} more out-of-memory end parks it` });
       if (dec.park) {
@@ -5200,8 +5319,8 @@ class JobManager {
       const routineCronOk = job.cronParent && job.state === 'done' && !job.notifyOk;
       const evText = windowEnd ? `interrupted (update_window: it started while VibeSpace was updating itself and never ran — ${job.cronParent ? 'its next fire runs it' : 'the restarted server runs it again'})`
         : run.cause === 'wrapper-mismatch' ? `failed: it never started — data/bin/job-wrapper.js speaks another protocol than this server (restart VibeSpace to finish its update)`
-          : memCause ? `${job.state}: ${M.memoryEndWhat(run)} (${Math.round((run.endedAt - run.startedAt) / 60000)}m)`
-            : `${job.state} exit=${run.exit ?? '—'} ${run.cause} (${Math.round((run.endedAt - run.startedAt) / 60000)}m)${endWords ? ` — ${endWords}` : ''}`;
+          : memCause ? `${job.state}: ${M.memoryEndWhat(run)} (${Math.round((run.endedAt - (spawnOf(run) || run.startedAt)) / 60000)}m)`
+            : `${job.state} exit=${run.exit ?? '—'} ${run.cause} (${Math.round((run.endedAt - (spawnOf(run) || run.startedAt)) / 60000)}m)${endWords ? ` — ${endWords}` : ''}`;
       this._touch(job, routineCronOk ? null : { what: evText, alarm: job.state === 'failed' });
       // the moved2 census (its jobs pass — a gap the save sites did not show): the run's END is recorded, then its For-you item and the
       // owner's message RIDE that record's landing — a kill first re-judges the end at boot from exit.json and says it once, never twice
@@ -5277,7 +5396,7 @@ class JobManager {
       // B-91aa's remainder — THE BOUNDED LOOK (r4591 (3)): a run whose wrapper wrote NO pid record within START_LOOK_MS of its start (an
       // exec that failed late, a wrapper that died before its first act) is a FAILED START, said — the release left it «up» with no
       // process until the next restart. A start still waiting for the starter's answer is that answer's (its own bound)
-      if (!stamp && run && !run.endedAt && !run._stamped && run.ask && run.ask !== 'asked' && Number(run.startedAt) > 0 && now() - Number(run.startedAt) > (this.d.startLookMs || START_LOOK_MS) && this._noPidFile(job, run) && !this._hubIsMain(job, run)) {
+      if (!stamp && run && !run.endedAt && !run._stamped && run.ask && run.ask !== 'asked' && spawnOf(run) > 0 && now() - spawnOf(run) > (this.d.startLookMs || START_LOOK_MS) && this._noPidFile(job, run) && !this._hubIsMain(job, run)) {
         this._failedStart(job, run, run.trigger || 'its start', `its wrapper wrote no pid record within ${boundWords(this.d.startLookMs || START_LOOK_MS)} of its start — no process of it is held`);
         this._lateLook(job, run);
         continue;
@@ -5313,7 +5432,7 @@ class JobManager {
       }
       if (stamp) this._listenRead(job, stamp); // lane artifacts-services: the port it serves (async, ≤ 1 read / job / 30 s)
       // timeout — its SIGTERM and its words once per run (round 6: the kill step bound to it)
-      if (job.kind === 'task' && job.timeoutMs && run && !run.endedAt && !job._timedOut && !run._limitRefused && now() - run.startedAt > job.timeoutMs) {
+      if (job.kind === 'task' && job.timeoutMs && run && !run.endedAt && !job._timedOut && !run._limitRefused && spawnOf(run) > 0 && now() - spawnOf(run) > job.timeoutMs) {   // 主开发 r9665 (line 5): from its SPAWN
         // B-2c5c: THE MAIN DOOR — no grace, no kill step; its readers' should: a REFUSED limit marks the RUN (asked once), never the
         // job's «timed out» (its end would read «timeout» for a limit that never acted)
         if (this._hubIsMain(job, run)) { run._limitRefused = true; this._hubMainRefusal(job, run, 'its time limit'); }
@@ -6118,6 +6237,9 @@ class JobManager {
     job._stopRequested = true;
     if (job.kind === 'service') this._teardownPublish(job);
     const run = job.runs && job.runs[job.runs.length - 1];
+    // 主开发 r9737 (B-574d unit 2): a start WAITING FOR THE DISK has no process — its Stop ends it NOT STARTED, its spec forgotten
+    // (never written, or removed when it landed): it never runs at the landing
+    if (run && run.diskWait && !run._spawned && !run.endedAt) { this._waitedNotStarted(job, run, 'stopped while it waited for the disk'); this._touch(job); this._save(); return { ok: true, hadProc: false }; }
     // B-f276, the stamp unit (主开发 r5015 (b)/(d)): its run NOT ended and its PROCESS RECORD UNKNOWN — a person's Stop is the WAY OUT:
     // the run is ended ON PURPOSE (nothing is signalled from that record), then the doubt's own stop (round 8) stops what can be named
     // r5238 LAW 6: this is the unit's ONE read of the record on a Stop's road — the signal below takes its answer (no second read before it)
@@ -6182,6 +6304,8 @@ class JobManager {
       return { ok: true, ...(vaultWait ? { vaultWait } : {}) }; }
     // a refusal names the job by ID (lane-redact verify r7): the panel toasts it and the device's toast history (the For-you
     // Notifications tab) keeps every toast — `<name> is already running` outlived the job's "Clear content…" there
+    // 主开发 r9737 (b): a start WAITING FOR THE DISK is told so again — never «already running» (no process exists), never a second run
+    if (run0 && run0.diskWait && !run0._spawned && !run0.endedAt) return { ok: true, pending: true, words: run0._waitWords || 'waiting for the disk — it starts once, when the storage answers' };
     if (['up', 'starting'].includes(job.state)) {   // a live process is never re-judged into 'failed'
       // the stamp unit (r5291's should, word (b)): a live run whose process record is unknown — the refusal names the way out too.
       // r5305's should: this is ONE small synchronous read of pid.json on a person's refused Start of a live job (any live job, healthy too)
@@ -6235,6 +6359,8 @@ class JobManager {
     try { this._spawn(job, 'manual', { caller }); } catch (e) { if (e && (e.code === 'memory-budget' || e.code === 'storage_down')) this._undoRefusedPress(job); else delete job._press; return { error: e.message, ...(e && e.code ? { code: e.code } : {}), ...(e && e.budget ? { budget: e.budget } : {}), ...(e && e.storage ? { storage: e.storage } : {}) }; } // B-f8c7: the run-time vet's refusal is an answer · B-b14a: the budget's too
     delete job._press;
     this._save();
+    const runW = job.runs && job.runs[job.runs.length - 1];
+    if (runW && runW.diskWait && !runW._spawned) return { ok: true, pending: true, words: runW._waitWords };   // 主开发 r9737 (b): «waiting for the disk», the truth (the CLI's «not started yet: …»)
     return job.state === 'waiting' ? this._waitAnswer(job) : { ok: true }; // lane vault-job-road r2: a wait is said as one
   }
   /** THE BOUND, CHANGED (lane jobs-memory-bound) — from the job's properties (the owner) or `vibespace-job memory` (its owner
@@ -6675,11 +6801,11 @@ class JobManager {
   _ageHint(j) {
     const run = j.runs && j.runs[j.runs.length - 1];
     if (j.kind === 'cron' && j.nextFireAt) return 'next~' + this._hum(j.nextFireAt - now());
-    if (run && !run.endedAt) return this._hum(now() - run.startedAt);
+    if (run && !run.endedAt) return this._hum(now() - (spawnOf(run) || run.startedAt));   // 主开发 r9665 (line 5): «up for» from its spawn
     if (run && run.endedAt) return this._hum(now() - run.endedAt) + ' ago';
     return '';
   }
   _hum(ms) { const m = Math.round(Math.abs(ms) / 60000); return m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; }
 }
 
-module.exports = { JobManager, ARCHIVE_CAP, ARCHIVE_SWEEP_MS, GC_FILES_MS, GC_SAY_AGAIN_MS, jobEnv, jobRunEnv, wrapperEnv, WRAPPER_ENV_KEEP, WRAPPER_PROTO, UPDATE_WINDOW_MS };
+module.exports = { JobManager, ARCHIVE_CAP, ARCHIVE_SWEEP_MS, GC_FILES_MS, GC_SAY_AGAIN_MS, jobEnv, jobRunEnv, wrapperEnv, WRAPPER_ENV_KEEP, WRAPPER_PROTO, UPDATE_WINDOW_MS, spawnOf };   // spawnOf: PURE (主开发 r9665 line 5) — a run's clock, read by a suite's leg

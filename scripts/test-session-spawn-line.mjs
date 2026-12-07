@@ -236,7 +236,7 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
     'the jobs road (the real JobManager): its wrapper starts as `nice -n 5 node job-wrapper.js …`; the setting off = `node job-wrapper.js …`, the same words after it', { on: JON && (JON.argv || JON.err), off: JOFF && (JOFF.argv || JOFF.err) });
   // B-f494: A LOWERED JOB'S SCOPE WEIGHS LESS — the spec carries cpuWeight 33 when the start is lowered, none when it is not; RED CONTROL
   // (in memory): the engine without that line writes no weight under the same priority
-  const CW = '      if (pri && pri.priority) spec.cpuWeight = JOB_CPU_WEIGHT;\n';
+  const CW = '    if (pri && pri.priority) spec.cpuWeight = JOB_CPU_WEIGHT;\n';   // B-574d unit 2: in the spec's bytes, before the one wait
   let jobsNoW = null, noW = null;   // both edits through scratch.mjs anchored() (test-suite-files-parse §3): a moved line fails by name
   try { jobsNoW = M.load('src/jobs.js', anchored(anchored(JSRC, SP0, "const { execFile } = require('child_process'); const spawn = (...a) => globalThis.__vsJobSpawn(...a);", 'B-f494 the jobs spawn seam'), CW, '', 'B-f494 the engine without the job\'s cpu weight'), 'jobs-no-cpu-weight'); } catch (e) { noW = String((e && e.message) || e).slice(0, 200); }
   if (!jobsNoW) ok(false, `the control «the engine without the job's cpu weight» built nothing — ${noW}`);
