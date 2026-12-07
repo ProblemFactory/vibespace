@@ -246,7 +246,7 @@ export const MARK_SINKS = [
   ['src/lib/jobs-panel.js', "if (j.nextFireAt) bits.push(t('next') + ' ~' + durationMark(", 'a job row: when it fires next'],
   ['src/lib/jobs-panel.js', 'sage.textContent = sess.latestAt ? markAgo(', 'a conversation group\'s age'],
   ['src/lib/jobs-panel.js', 'age.textContent = g.latestAt ? markAgo(', 'a family group\'s age'],
-  ['src/lib/jobs-panel.js', '${run.endedAt ? durationMark(run.endedAt - run.startedAt)', 'a run row\'s duration'],
+  ['src/lib/jobs-panel.js', '${run.endedAt ? durationMark(run.endedAt - (run.spawnedAt || run.startedAt))', 'a run row\'s duration (from its spawn — 主开发 r10007)'],
   ['src/lib/usage-meter.js', 'const fmtDur = (sec) => durationMark(', 'the usage meter\'s reset countdown («2d23h59m»)'],
   ['src/lib/utils.js', "label = age ? t('as of {when}', { when: markAgo(age) })", 'a host chip\'s age'],
   ['src/lib/account-wall-words.js', 'if (t === markT) return durationMark(', 'a ring\'s stale-lane mark (the roster, the usage meter — hotfix 2.369.401)'],

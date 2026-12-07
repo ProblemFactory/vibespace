@@ -6698,6 +6698,8 @@ export default {
   "How many browsers a new conversation of this group may run at once (each conversation can change its own; one already running keeps the limit it started with)": "このグループの新しい会話が同時に動かせるブラウザ数の既定値（会話ごとに変更できます。すでに動いている会話は開始時の上限のままです）",
   "Released — used again only when no profile is attached": "解放済み — プロファイルが一つも接続されていないときだけ再び使われます",
   "Not started yet — the next command starts it": "まだ起動していません — 次のコマンドで起動します",
+  "Not started yet: waiting for the disk — it starts once, when the storage answers.": "まだ起動していません：ディスク待ちです — ストレージが応答したとき一度だけ起動します。",
+  "waiting for the disk": "ディスク待ち",
   "You are driving in both windows — hand one back before folding them together": "両方のウィンドウで操作中です — どちらか一方を返してからまとめてください",
   "Could not hand your control to the other window — this window stays open": "操作をもう一方のウィンドウに渡せませんでした — このウィンドウは開いたままにします",
   "Folded back — you are still driving this browser": "戻しました — このブラウザは引き続きあなたが操作しています",

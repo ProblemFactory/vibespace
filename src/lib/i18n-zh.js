@@ -6699,6 +6699,8 @@ export default {
   "How many browsers a new conversation of this group may run at once (each conversation can change its own; one already running keeps the limit it started with)": "本组新会话默认可同时运行多少个浏览器（每个会话都可以改自己的；已在运行的会话保留它开始时的上限）",
   "Released — used again only when no profile is attached": "已释放 — 只有在没有附着任何配置档时才会再用",
   "Not started yet — the next command starts it": "还没启动 — 下一条命令会启动它",
+  "Not started yet: waiting for the disk — it starts once, when the storage answers.": "还没启动：正在等磁盘 — 存储有回应时它会启动一次。",
+  "waiting for the disk": "正在等磁盘",
   "You are driving in both windows — hand one back before folding them together": "你在两个窗口里都在操作 — 先交还其中一个，再把它们并到一起",
   "Could not hand your control to the other window — this window stays open": "没能把你的操作权交给另一个窗口 — 这个窗口先保留",
   "Folded back — you are still driving this browser": "已并回 — 你仍在操作这个浏览器",
