@@ -929,7 +929,8 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     ok(JSON.stringify(KEnv.ownEnvOf(eid, { ...eo, what: 'the planted measure', prefix: 'AGENT_BROWSER_' })).includes('not-for-the-leg'), 'RED (planted copy, the prefix rule taken out): the whole environment leaves the reader — the rule is what keeps it to the named parts');
     // r8537 / r8647 / r8655: THE CENSUS of B-1279's thirteen box suites, read off each suite's own text — three numbers
     const BOX = ['scripts/test-browser-ephemeral-life.mjs', 'scripts/test-browser-ephemeral-wired.mjs', 'scripts/test-browser-bind-stall.mjs', 'scripts/test-browser-share.mjs', 'scripts/test-browser-dialog-chrome.mjs', 'scripts/test-tailnet-reach-chrome.mjs', 'scripts/test-browser-live-fit.mjs', 'scripts/test-browser-paired-scope.mjs', 'scripts/test-browser-x-picture.mjs', 'scripts/test-browser-human-ui.mjs', 'scripts/test-browser-live.mjs', 'scripts/test-browser-mediation-chrome.mjs', 'scripts/test-browser-live-input.mjs',
-      'scripts/test-browser-long-home.mjs'];   // row B-ae3c (主开发 r9521 (a)): the box row of a keeper on a long home — its keepers census the run's own table
+      'scripts/test-browser-long-home.mjs',   // row B-ae3c (主开发 r9521 (a)): the box row of a keeper on a long home — its keepers census the run's own table
+      'scripts/test-browser-failed-launch.mjs'];   // row B-d62d (主开发 r9685): the box row of a start that fails — its first leg, the fact
     // THE RULED single-identity reads, by the name each call gives (主开发 r8647: live 4b and mediation's leg 4; r8655: live 9 the third)
     const SINGLE = Object.freeze({
       'scripts/test-browser-live.mjs': ['⑨: the display the keeper handed its own attach Chrome', '④b: the idle the launch handed to the one daemon the driver names'],
