@@ -12,9 +12,12 @@ function moveLines(p) {
   const target = nameOf(p, 'to', 'toName'), member = nameOf(p, 'member', 'memberName');
   const lines = [{ key: i18nKey('Move "{title}" from {member} onto {target} now? It ends the conversation and resumes it there, in the same terminal window: nothing is sent into it, so the move bills no turn.'), params: { title: String((p && p.title) || ''), member, target } }];
   lines.push({ key: i18nKey('VibeSpace cannot see whether it is working right now: whatever runs in its terminal is stopped, and anything typed there and not sent is lost.'), params: {} });
-  lines.push(p && p.toBillsOverage
-    ? { key: i18nKey('{target} bills paid overage too: its turns go on billing paid overage there.'), params: { target } }
-    : { key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });
+  // r9719 MUST 1: the target's money by the pin's one answer; «stops billing» only when it bills nothing (a plan without it is «unknown»)
+  const pays = p && Object.prototype.hasOwnProperty.call(p, 'toPays') ? p.toPays : 'unknown';
+  if (pays === 'overage') lines.push({ key: i18nKey('{target} bills paid overage too: its turns go on billing paid overage there.'), params: { target } });
+  else if (pays === 'credits') lines.push({ key: i18nKey('{member} can bill usage credits past its quota — this conversation will be billed there once its quota is spent.'), params: { member: target } });
+  else if (pays === null) lines.push({ key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });
+  else lines.push({ key: i18nKey('It is not known yet whether {member} bills past its quota — this conversation may be billed there.'), params: { member: target } });
   if (p && p.counted) lines.push({ key: i18nKey('The spending ceiling counts the restart once, as a turn nobody typed (nothing is sent).'), params: {} });
   return lines;
 }
@@ -44,7 +47,12 @@ function refusalLine(code, p = {}, { fmtTime = (ms) => new Date(ms).toISOString(
     case 'cross-move': return { key: i18nKey('Its move changes provider: the pool asks that on its own item, so nothing is moved here.'), params: {} };
     case 'no-target': return { key: i18nKey('The pool has no other account for it now. To move it, end it and resume it: its account chip choice applies then.'), params: {} };
     case 'cannot-serve': return { key: i18nKey('{target} cannot take a turn now, so nothing is moved. The pool asks again on its next pass.'), params: { target } };
-    case 'in-flight': return { key: i18nKey('A restart of it is already on its way: nothing more is asked.'), params: {} };
+    case 'in-flight': return Number(p && p.until) > 0
+      ? { key: i18nKey('A restart of it was asked a moment ago: nothing more is asked until {when}. If it has not restarted by then, press again.'), params: { when: fmtTime(Number(p.until)) } }
+      : { key: i18nKey('A restart of it is already on its way: nothing more is asked.'), params: {} };
+    case 'no-id': return { key: i18nKey('It has no conversation id to resume it by, so nothing can move it: end it and start it again on the account you want.'), params: {} };
+    case 'overage-in-use': return { key: i18nKey('{target} bills paid overage, and «Allow unattended turns while an account bills paid overage» is off: nothing is moved.'), params: { target } };
+    case 'no-answer': return { key: i18nKey('No answer came from the hub, so it is not known whether the move was asked. If it was, the conversation restarts on this page; if it does not, a press again may be refused for up to ten minutes as on its way.'), params: {} };
     case 'target-changed': return { key: i18nKey('The pool chose another account since this was shown: nothing was moved. Open it again to see where it goes now.'), params: {} };
     case 'human_only': case 'cross_site': return { key: i18nKey('Only a person on this VibeSpace page can move it.'), params: {} };
     default: return { key: i18nKey('Not moved: the hub refused it ({code}). The item stays.'), params: { code: String(code || '?') } };

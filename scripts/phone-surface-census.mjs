@@ -308,7 +308,7 @@ export const EXCUSE_BY_FILE = {
 };
 /** Keys whose words are their own (more precise than their file's). */
 export const EXCUSES = {
-  'dialog:pool-terminal-move-dialog': 'needs a pool whose terminal conversation keeps billing paid overage and its For-you notice — opened by «Move now…» on that item (B-ca30 unit 2); test-pool-terminal-move-chrome draws it, on a phone too',
+  'dialog:pool-terminal-move-dialog': 'needs a pool whose terminal conversation keeps billing paid overage and its For-you notice — opened by «Move now…» on that item (B-ca30 unit 2); test-pool-pin-all-chrome draws it (§P2–§P4), on a phone too',
   'dialog:connection-sign-in': 'needs a declared connection and its live sign-in (row B-2565 U2) — the seeded hub declares none (its switch is off by default); opened by the For-you card\'s door',
   'dialog:browser-env-dialog': 'needs an agent-browser profile record — the seeded hub has none (the keeper is never started)',   // B-9584 U3: «Environment…»
   'dialog:static:dialog-fork': 'needs a conversation to fork (the page\'s own fork dialog)',

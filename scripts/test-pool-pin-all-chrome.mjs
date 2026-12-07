@@ -33,6 +33,19 @@
 //       bills paid overage too (the real confirm, the control, says Q bills too) — judged only on its plant's witness (the copy's line
 //       ran at the confirm); without the witness it is named and not judged, never a red
 //   PNGs: ca30-notice-row, ca30-confirm-en, ca30-confirm-zh, ca30-cap-refusal, ca30-confirm-phone.
+//   B-ca30 unit 2's FOLLOW (主开发 r9719, the round wf_3c3ae8fc-743): Q's own reading STATES its overage refused (the one positive «bills
+//       nothing» — a reading silent on overage is «not known», never «stops billing»), so §P2 / §P4 still read the stopping sentence
+//   §P2b THE CONFIRM's SUCCESS BRANCH, driven: «Move now» pressed in the REAL confirm — ONE press answered ok, its restart naming t1 on
+//       Team T (its mode terminal); the page runs exactly that ONE restart; the toast «Moving "Nightly build" onto Member Q…»; the dialog
+//       gone. Its RED COPY of src/lib/pool-terminal-move-dialog.js (ONE anchored edit: the restart read as r.affected) restarts nothing —
+//       judged only on its plant's witness (the copy's line ran at a press the hub accepted)
+//   §P2 / §P3 read their absences only after a positive marker (the dialog gone AND its door settled); §P5 runs with the owner's overage
+//       setting ON for its leg only (with it off the plan refuses a paying target by name, Close only); its red copy hands moveLines
+//       «bills nothing» whatever the target pays
+//   §P6 THE DOORS: the plan's GET and the press's POST asked with an agent's, a job's and an automation key's sign-in (a Bearer; a token
+//       in the query or the body) are refused human_only, from another site cross_site — none reaching the engine; the page's own read
+//       answers and its own POST is refused only by its arguments
+//   PNG: ca30-moved.
 // The Chrome's own version is printed first and in the closing lines. PNGs only into $PIN_ALL_PNG_DIR (none kept without it).
 import { freePort, ONBOARDED_SOURCE, CHROME_QUIET, CHROME_STORE, anchored, stillPresser } from './scratch.mjs';
 import fs from 'node:fs';
@@ -129,7 +142,7 @@ const PT = amT.createPool({ name: 'Team T', members: [D, Q] }).id;
 amT.setPoolTarget(PT, D); amT.updatePool(PT, { auto: true, hot: true }); amT.updatePool(PT, { hot: false });   // a COLD pool (test-pool-never-bill-engine cold()): a move is a restart
 fs.mkdirSync(cacheT, { recursive: true }); fs.mkdirSync(todosDirT, { recursive: true });
 const readingT = (paying) => J({ fetchedAt: Date.now() - 60000, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: nowS + 7200 }, sevenDay: { utilization: 0.4, resetsAt: nowS + 4 * 86400 }, scopedWeekly: [],
-  ...(paying ? { overage: { inUse: true, asOf: Date.now() - 60000, status: 'allowed' } } : {}) });   // paying = the producer's stated paid overage IN USE (test-pool-never-bill-engine PAYING / LIVE)
+  ...(paying ? { overage: { inUse: true, asOf: Date.now() - 60000, status: 'allowed' } } : { overage: { inUse: false, asOf: Date.now() - 60000, status: 'rejected', disabledReason: 'org_level_disabled' } }) });   // paying = the producer's stated paid overage IN USE (test-pool-never-bill-engine PAYING / LIVE); else the vendor's stated REFUSAL of overage (主开发 r9719 (1)): the one positive «bills nothing» (spend-authorizer pinPaysOf null) — a reading silent on overage is «not known», never «stops billing»
 fs.writeFileSync(path.join(cacheT, D + '.json'), readingT(true));
 fs.writeFileSync(path.join(cacheT, Q + '.json'), readingT(false));
 const sessionsT = new Map(), noticesT = [], wroteT = [];
@@ -139,9 +152,10 @@ roadT.line = { submit: (e) => { roadT.submitted.push((e && e.target) || '?'); re
 roadT.end = async (t) => { roadT.ended.push((t && t.sessionId) || '?'); return { ok: false }; };
 roadT.reopen = async (item) => { roadT.reopened.push((item && item.sessionKey) || '?'); return { ok: false }; };
 const appT = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
+let overageTurnsT = false;   // the owner's «Allow unattended turns while an account bills paid overage» (spend.allowOverageTurns) in this world: OFF, as the tree ships it; §P5 turns it ON for its leg only (主开发 r9719 (c): with it off the plan refuses a paying target by name)
 const engT = engMod.create({
   app: appT, rootDir: rootT, USAGE_CACHE_DIR: cacheT, activeSessions: sessionsT,
-  wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => noticesT.push({ key: k, text: String(t) }), serverSetting: () => undefined, getAccounts: () => amT,
+  wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => noticesT.push({ key: k, text: String(t) }), serverSetting: (k) => (k === 'spend.allowOverageTurns' ? overageTurnsT : undefined), getAccounts: () => amT,
   getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
   getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
   getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
@@ -211,9 +225,15 @@ fs.writeFileSync(path.join(dir, 'www/red-mark.html'), page('door-red-mark.js'));
 // and its ONE press door: src/lib/user-todos-actions.js runAction → the declared button's door → src/lib/pool-terminal-move-dialog.js),
 // one bundle; its red copy of src/pool-terminal-move.js (ONE anchored edit: «It stops billing» said whatever the target bills) in its own ──
 const PTM_FILE = path.join(REPO, 'src/pool-terminal-move.js');
-const RED_PTM_SRC = anchored(fs.readFileSync(PTM_FILE, 'utf8'), "  lines.push(p && p.toBillsOverage\n    ? { key: i18nKey('{target} bills paid overage too: its turns go on billing paid overage there.'), params: { target } }\n    : { key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });\n",
-  "  globalThis.__plantStopsBilling = (globalThis.__plantStopsBilling || 0) + 1;   // RED COPY: «stops billing» said whatever the target bills\n  lines.push({ key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });\n", 'stops billing whatever the target bills');
+const RED_PTM_SRC = anchored(fs.readFileSync(PTM_FILE, 'utf8'), "function moveLines(p) {\n",   // 主开发 r9719: the money branch is chosen by p.toPays — the copy's ONE edit at the function's head, so it holds whatever that branch's spelling
+  "function moveLines(p) {\n  globalThis.__plantStopsBilling = (globalThis.__plantStopsBilling || 0) + 1; p = p && typeof p === 'object' ? { ...p, toPays: null, toBillsOverage: false } : p;   // RED COPY: the money branch told «bills nothing» whatever the target pays — «It stops billing» said for every toPays (the release's old rule)\n", 'stops billing whatever the target pays');
 const redPtm = { name: 'red-pool-terminal-move', setup(b) { b.onLoad({ filter: /src[\\/]pool-terminal-move\.js$/ }, () => ({ contents: RED_PTM_SRC, loader: 'js', resolveDir: path.join(REPO, 'src') })); } };
+// B-ca30 unit 2's follow (主开发 r9719 MUST 2): the RED COPY of the confirm (src/lib/pool-terminal-move-dialog.js, ONE anchored edit: the
+// hub's restart read as r.affected, the wrong field) in its own bundle — a press the hub accepts then restarts nothing
+const PTMD_FILE = path.join(REPO, 'src/lib/pool-terminal-move-dialog.js');
+const RED_PTMD_SRC = anchored(fs.readFileSync(PTMD_FILE, 'utf8'), "          for (const sess of r.restart.affected) { try { app._poolColdRestart(sess, r.restart.poolId); } catch { } }\n",
+  "          window.__plantAffected = (window.__plantAffected || 0) + 1; for (const sess of (r.affected || [])) { try { app._poolColdRestart(sess, r.restart.poolId); } catch { } }   // RED COPY: the hub's restart read as r.affected (the wrong field)\n", 'restart read as r.affected');
+const redPtmd = { name: 'red-pool-terminal-move-dialog', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]pool-terminal-move-dialog\.js$/ }, () => ({ contents: RED_PTMD_SRC, loader: 'js', resolveDir: path.join(REPO, 'src/lib') })); } };
 const entryT = `import { renderRow } from './user-todos-row.js';
 import { inboxModel } from './user-todos-actions.js';
 import { stampAt } from './page-time.js';
@@ -222,7 +242,7 @@ const app = new App();
 app.ws = { onGlobal() { return () => { }; }, onStateChange() { } };
 app.sidebar = { _allSessions: [] };
 window.__cold = []; window.__presses = [];
-app._poolColdRestart = (sess, poolId) => { window.__cold.push({ sid: sess && sess.serverId, poolId }); };   // the page road's restart of a moved conversation: counted, never run here
+app._poolColdRestart = (sess, poolId) => { window.__cold.push({ sid: sess && sess.serverId, poolId, mode: (sess && sess.mode) || null }); };   // the page road's restart of a moved conversation: counted with the mode it was handed (the hub's restart carries the conversation's own, r9719 (a)), never run here
 const model = inboxModel(app);   // THE For-you model: the row context every surface passes, and its ONE press door (runAction)
 const pop = document.createElement('div'); pop.id = 'user-todos-popup'; pop.className = 'usage-popup ut-popup'; Object.assign(pop.style, { top: '16px', left: '16px', right: 'auto', bottom: 'auto' });
 const flat = document.createElement('div'); flat.id = 'ut-flat'; flat.style.padding = '8px';
@@ -241,12 +261,14 @@ window.drawNotice = async (where) => {
 };
 window.whenOf = (ms) => stampAt(new Date(Number(ms)), { full: true });   // the confirm's own clock words (pool-terminal-move-dialog fmtTime)
 window.ready = true;`;
-for (const [out, plugins] of [['ca30.js', [stub]], ['ca30-red.js', [stub, redPtm]]]) {
+for (const [out, plugins] of [['ca30.js', [stub]], ['ca30-red.js', [stub, redPtm]], ['ca30-red-go.js', [stub, redPtmd]]]) {
   await esbuild.build({ stdin: { contents: entryT, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'ca30-entry.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'www', out), logLevel: 'silent', loader: { '.css': 'text' }, plugins });
 }
 ok(fs.readFileSync(path.join(dir, 'www/ca30-red.js'), 'utf8').includes('__plantStopsBilling') && !fs.readFileSync(path.join(dir, 'www/ca30.js'), 'utf8').includes('__plantStopsBilling'), '§P the red copy of pool-terminal-move.js is in its own bundle only');
 fs.writeFileSync(path.join(dir, 'www/ca30.html'), page('ca30.js'));
 fs.writeFileSync(path.join(dir, 'www/ca30-red.html'), page('ca30-red.js'));
+ok(fs.readFileSync(path.join(dir, 'www/ca30-red-go.js'), 'utf8').includes('__plantAffected') && !fs.readFileSync(path.join(dir, 'www/ca30.js'), 'utf8').includes('__plantAffected'), '§P the red copy of pool-terminal-move-dialog.js is in its own bundle only');
+fs.writeFileSync(path.join(dir, 'www/ca30-red-go.html'), page('ca30-red-go.js'));
 app.use(express.static(path.join(dir, 'www')));
 
 let chrome = null, srv = null, sock = null, sock2 = null, version = '(not read)', skipped = 0;
@@ -500,15 +522,15 @@ try {
   const sawEn = await pressMove('#user-todos-popup', 'Move now… on the notice');
   const cEn = await confirmT();
   await shot('ca30-confirm-en.png');
-  ok(sawEn && !!cEn && cEn.shown === true && planT.ok === true && planT.to === Q && planT.toBillsOverage === false && thits.plan === hEn.plan + 1
+  ok(sawEn && !!cEn && cEn.shown === true && planT.ok === true && planT.to === Q && planT.toBillsOverage === false && planT.toPays === null && thits.plan === hEn.plan + 1
     && cEn.title === 'Move this conversation now' && J(cEn.lines) === J(wantEn) && cEn.go === 'Move now' && cEn.cancel === 'Cancel' && cEn.refusal.length === 0
     && cEn.lines.some((x) => x.includes(' onto Member Q now? It ends the conversation and resumes it there') && x.endsWith('nothing is sent into it, so the move bills no turn.'))
     && cEn.lines.some((x) => x.includes('whatever runs in its terminal is stopped')) && cEn.lines.includes('It stops billing paid overage on Member D.'),
-    '§P2 «Move now…» opens the REAL confirm on the hub\'s plan (ONE read reached the engine): the target named (Member Q); it ends the conversation and resumes it there; nothing is sent into it, so the move bills no turn; whatever runs in its terminal is stopped; and — the target billing none — «It stops billing paid overage on Member D.»', { cEn, plan: planT, hits: thits });
+    '§P2 «Move now…» opens the REAL confirm on the hub\'s plan (ONE read reached the engine): the target named (Member Q); it ends the conversation and resumes it there; nothing is sent into it, so the move bills no turn; whatever runs in its terminal is stopped; and — the target billing none (its reading states overage refused: the plan\'s toPays null, the one positive «bills nothing») — «It stops billing paid overage on Member D.»', { cEn, plan: planT, hits: thits });
   const goneEn = await cancelT('Cancel (the confirm)');
-  await sleep(300);
+  const settledEn = await waitFor('window.__presses.length === 1');   // (g, 主开发 r9719) a POSITIVE marker first — the dialog gone AND its door settled (runAction answered) — only then the absences are read
   const pressedEn = await ev('window.__presses'), coldEn = await ev('window.__cold.length');
-  ok(goneEn && J(pressedEn) === J([false]) && thits.press === hEn.press && coldEn === 0 && !!itemT() && sessionsT.has(SIDT) && J(quietT()) === J(qEn),
+  ok(goneEn && settledEn && J(pressedEn) === J([false]) && thits.press === hEn.press && coldEn === 0 && !!itemT() && sessionsT.has(SIDT) && J(quietT()) === J(qEn),
     '§P2 Cancel: the confirm closes and its door answers «not moved»; no press reached the hub, nothing restarted (the page ran no restart, the hub\'s road was asked nothing, nothing written to the terminal, no restart stamped), the notice stays open', { pressedEn, coldEn, hits: thits, quiet: quietT() });
   const zhKeysT = [...(planT && planT.ok ? PTM.moveLines(planT).map((l) => l.key) : ['(no plan)']), 'Move this conversation now', 'Move now', 'Move now…'];
   const zhOkT = zhKeysT.every((k) => typeof ZH[k] === 'string' && ZH[k] !== k);
@@ -522,6 +544,37 @@ try {
     && cZhT.lines.some((x) => x.includes('Member Q')) && cZhT.lines.includes(fill(ZH['It stops billing paid overage on {member}.'] || '?', { member: 'Member D' })),
     '§P2 zh: the row\'s button, the confirm\'s title, its lines and its «Move now» are the zh dictionary\'s own rows (the target and the member by name)', { btnZh, cZhT });
   await cancelT('Cancel (zh)');
+
+  console.log('§P2b THE CONFIRM\'s SUCCESS BRANCH (主开发 r9719 MUST 2) — «Move now» pressed in the REAL confirm: the hub\'s ONE restart handed to this page, and run by it');
+  const hGo = { ...thits };
+  await openT('en');
+  const sawGo = await pressMove('#user-todos-popup', 'Move now… (the success branch)');
+  await clickEl(`document.querySelector('#pool-terminal-move-dialog .pool-terminal-move-confirm')`, 'Move now (the confirm, the success branch)');
+  const toastGo = await waitToast('Moving "Nightly build" onto Member Q');
+  await shot('ca30-moved.png');
+  const goneGo = await waitFor(`!document.getElementById('pool-terminal-move-dialog')`);
+  const settledGo = await waitFor('window.__presses.length === 1');   // its door answered (runAction settled)
+  const pageGo = await ev(`({ cold: window.__cold, presses: window.__presses })`);
+  const ansGo = thits.press > hGo.press ? thits.last : null;
+  const affGo = ansGo && ansGo.restart && Array.isArray(ansGo.restart.affected) ? ansGo.restart.affected : [];
+  const stampGo = Number(sessT._heldRestartAskedAt) || 0;
+  ok(sawGo && thits.plan === hGo.plan + 1 && thits.press === hGo.press + 1 && !!ansGo && ansGo.ok === true && ansGo.restart.poolId === PT && affGo.length === 1 && affGo[0].serverId === SIDT && affGo[0].to === Q && affGo[0].mode === 'terminal'
+    && J(pageGo.cold) === J([{ sid: SIDT, poolId: PT, mode: 'terminal' }]) && typeof toastGo === 'string' && toastGo.startsWith('Moving "Nightly build" onto Member Q') && goneGo && settledGo && J(pageGo.presses) === J([true])
+    && stampGo > 0 && !!itemT() && sessionsT.has(SIDT),
+    '§P2b «Move now» in the REAL confirm: ONE press reached the hub and was answered ok, its restart naming t1 on Team T onto Member Q (its mode terminal); the page ran exactly that ONE restart (t1, the pool, terminal); the toast says «Moving "Nightly build" onto Member Q…»; the dialog is gone and its door answered «moved»; the hub stamped it in flight and the notice stays (the pool\'s pass closes it once it moved)', { ansGo, pageGo, toastGo, stampGo });
+  sessT._heldRestartAskedAt = 0;   // the world for what follows: this accepted press's in-flight stamp lifted (no pass runs here; its one count stays in Q's hour, which §P3 fills anyway)
+  console.log('§P2b RED COPY of pool-terminal-move-dialog.js — the hub\'s restart read as r.affected: a press the hub accepts restarts nothing');
+  const hGoR = { ...thits };
+  await openT('en', 'ca30-red-go');
+  await pressMove('#user-todos-popup', 'Move now… (red copy of the confirm)');
+  await clickEl(`document.querySelector('#pool-terminal-move-dialog .pool-terminal-move-confirm')`, 'Move now (red copy of the confirm)');
+  await waitFor(`!document.getElementById('pool-terminal-move-dialog')`);
+  await waitFor('window.__presses.length === 1');   // the positive marker first: its door answered
+  const redGo = await ev(`({ plant: window.__plantAffected || 0, cold: window.__cold.length, presses: window.__presses })`);
+  const ansGoR = thits.press > hGoR.press ? thits.last : null;
+  sessT._heldRestartAskedAt = 0;   // the same for §P3: this accepted press's in-flight stamp lifted
+  if (redGo.plant !== 1 || !ansGoR || ansGoR.ok !== true) { skipped++; console.log('  ⊘ SKIP §P2b red — the copy\'s line never ran at a press the hub accepted (witness ' + J({ redGo, ok: ansGoR && ansGoR.ok, code: ansGoR && ansGoR.code }) + '): no red judged'); }
+  else ok(redGo.cold === 0, 'RED (witness: the copy\'s line ran at a press the hub accepted): the copy restarts nothing — the leg above reads the page\'s own restart, never the hub\'s answer alone', { redGo, restart: ansGoR.restart });
 
   console.log('§P3 AT THE CAP — Member Q\'s hour of restarts filled: «Move now» refused by name; the item stays, nothing restarted');
   const hourOf = (key) => { const v = engT.spendGuard.authorize({ reason: 'pool-restart', session: null, identity: { key, name: key }, hold: false }); return v && v.counts ? v.counts.hour : -1; };
@@ -541,9 +594,9 @@ try {
   ok(sawCap && hourOf(Q) >= 30 && !!capAns && capAns.ok === false && capAns.code === 'hour-cap' && Number(capAns.limits && capAns.limits.perIdentityHour) > 0 && Number(capAns.retryAfter) > Date.now()
     && typeof whenCap === 'string' && whenCap.length > 0 && toastCap === wantCap && goneCap,
     '§P3 at the cap «Move now» is refused BY NAME: the toast names the bound (its turns nobody typed this hour) and when it frees, in the page\'s own clock words; the confirm closes', { capAns, toastCap, wantCap });
-  await sleep(300);
-  const coldCap = await ev('window.__cold.length');
-  ok(thits.press === hCap.press + 1 && !!itemT() && coldCap === 0 && sessionsT.has(SIDT) && J(quietT()) === J(qCap),
+  const settledCap = await waitFor('window.__presses.length === 1');   // (g, 主开发 r9719) a POSITIVE marker first — the press recorded at the hub (above), the dialog gone and its door settled (runAction answered «not moved») — only then the absences
+  const pressedCap = await ev('window.__presses'), coldCap = await ev('window.__cold.length');
+  ok(settledCap && goneCap && J(pressedCap) === J([false]) && thits.press === hCap.press + 1 && !!itemT() && coldCap === 0 && sessionsT.has(SIDT) && J(quietT()) === J(qCap),
     '§P3 …ONE press reached the hub; the notice stays open and nothing restarted (the page ran no restart, the hub\'s road was asked nothing, nothing written to the terminal, no restart stamped on the conversation)', { hits: thits.press, coldCap, quiet: quietT() });
 
   console.log('§P4 a PHONE (382×580, touch) — the confirm on a phone page');
@@ -571,22 +624,48 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
 
   console.log('§P5 RED COPY of pool-terminal-move.js — «It stops billing» said whatever the target bills; on a target that bills paid overage too');
+  overageTurnsT = true;   // 主开发 r9719 (c): the owner's overage setting ON for this leg only — with it off the plan refuses a paying target by name (overage-in-use, Close only) and neither the control nor its red copy draws a money line
   fs.writeFileSync(path.join(cacheT, Q + '.json'), readingT(true));   // Q bills paid overage too now (its raw reading: overage IN USE)
   const planBoth = engT.terminalMovePlan(KEYT);
   await openT('en');
   await pressMove('#user-todos-popup', 'Move now… (Q bills too)');
   const cBoth = await confirmT();
   await cancelT('Cancel (Q bills too)');
-  ok(!!planBoth && planBoth.ok === true && planBoth.toBillsOverage === true && !!cBoth && !cBoth.lines.some((x) => /stops billing/.test(x)) && cBoth.lines.includes('Member Q bills paid overage too: its turns go on billing paid overage there.'),
+  ok(!!planBoth && planBoth.ok === true && planBoth.toPays === 'overage' && planBoth.toBillsOverage === true && !!cBoth && cBoth.go === 'Move now' && !cBoth.lines.some((x) => /stops billing/.test(x)) && cBoth.lines.includes('Member Q bills paid overage too: its turns go on billing paid overage there.'),
     '§P5 the control: on a target that bills paid overage too the REAL confirm never says «stops billing» — it says Member Q bills paid overage too', { planBoth, cBoth });
   await openT('en', 'ca30-red');
   await pressMove('#user-todos-popup', 'Move now… (red copy)');
   const redT = await ev(`({ plant: globalThis.__plantStopsBilling || 0, lines: [...document.querySelectorAll('#pool-terminal-move-dialog .pool-terminal-move-line')].map((e) => e.textContent) })`);
   await cancelT('Cancel (red copy)');
   fs.writeFileSync(path.join(cacheT, Q + '.json'), readingT(false));   // Q as it was
+  overageTurnsT = false;   // the setting as it was
   if (redT.plant !== 1) { skipped++; console.log('  ⊘ SKIP §P5 — the copy\'s line never ran at the confirm (witness ' + J(redT) + '): no red judged'); }
   else ok(redT.lines.includes('It stops billing paid overage on Member D.') && !redT.lines.some((x) => /bills paid overage too/.test(x)), 'RED (witness: the copy\'s line ran at the confirm): on a target that bills paid overage too the copy says «It stops billing paid overage on Member D.» — the legs above read the plan\'s own words, never a fixed sentence', redT);
-  console.log(`    (§P1–§P5 took ${Date.now() - tP} ms)`);
+  console.log('§P6 THE DOORS (主开发 r9719 (e)) — the plan\'s GET and the press\'s POST: a caller that is not a person, and another site, refused by name; none reaches the engine');
+  const h6T = { ...thits };
+  const SIGNINS = { agent: ['vs', 'st_'].join('') + 'z'.repeat(24), job: ['jb', 't_'].join('') + 'z'.repeat(24), automation: ['vs', 'ak_'].join('') + 'z'.repeat(43) };   // the three kinds that are not a person (routes/vault.js isAnyBearer), built at run time
+  const PLAN_AT = '/api/accounts/pool-terminal/plan?key=' + encodeURIComponent(KEYT), MOVE_AT = '/api/accounts/pool-terminal/move';
+  const doorAsks = await ev(`(async () => { const S = ${J(SIGNINS)}, plan = ${J(PLAN_AT)}, move = ${J(MOVE_AT)}, body = ${J({ key: KEYT, expectTo: Q })};
+    const one = async (at, init) => { const r = await fetch(at, init); let b = null; try { b = await r.json(); } catch { } return { status: r.status, code: (b && b.code) || null }; };
+    const post = (h, extra) => one(move, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify({ ...body, ...(extra || {}) }) });
+    const out = {};
+    for (const k of Object.keys(S)) { out['get-' + k] = await one(plan, { headers: { Authorization: 'Bearer ' + S[k] } }); out['post-' + k] = await post({ Authorization: 'Bearer ' + S[k] }); }
+    out['get-query-token'] = await one(plan + '&token=' + S.agent, {}); out['post-body-token'] = await post({}, { token: S.agent });
+    return out; })()`);
+  const fromElsewhere = (method, at, body) => race(new Promise((res) => {   // ANOTHER SITE: a browser that says the request comes from elsewhere (its Origin and Sec-Fetch-Site), no sign-in carried
+    const rq = http.request(ORIGIN + at, { method, headers: { Origin: 'https://elsewhere.example', 'Sec-Fetch-Site': 'cross-site', ...(body ? { 'Content-Type': 'application/json' } : {}) } }, (r) => { let d = ''; r.setEncoding('utf8'); r.on('data', (c) => { d += c; }); r.on('end', () => { let b = null; try { b = JSON.parse(d); } catch { } res({ status: r.statusCode, code: (b && b.code) || null }); }); });
+    rq.on('error', (e) => res({ status: 0, code: 'request failed: ' + e.message })); rq.end(body ? J(body) : undefined); }), 10000, 'a request from another site');
+  const elsewhere = { get: await fromElsewhere('GET', PLAN_AT), post: await fromElsewhere('POST', MOVE_AT, { key: KEYT, expectTo: Q }) };
+  const h6R = { ...thits };
+  const refusedAs = (a, code) => !!a && a.status === 403 && a.code === code;
+  ok(Object.keys(SIGNINS).every((k) => refusedAs(doorAsks['get-' + k], 'human_only') && refusedAs(doorAsks['post-' + k], 'human_only')) && refusedAs(doorAsks['get-query-token'], 'human_only') && refusedAs(doorAsks['post-body-token'], 'human_only')
+    && refusedAs(elsewhere.get, 'cross_site') && refusedAs(elsewhere.post, 'cross_site') && h6R.plan === h6T.plan && h6R.press === h6T.press,
+    '§P6 the plan\'s GET and the press\'s POST, asked with an agent\'s, a job\'s and an automation key\'s sign-in (a Bearer; a token in the query or the body too), are each refused human_only; asked from another site, cross_site — none reached the engine (no plan read, no press)', { doorAsks, elsewhere, hits: thits });
+  const ownAsks = await ev(`(async () => { const one = async (at, init) => { const r = await fetch(at, init); let b = null; try { b = await r.json(); } catch { } return { status: r.status, code: (b && b.code) || null }; };
+    return { get: await one(${J(PLAN_AT)}, {}), postNoTarget: await one(${J(MOVE_AT)}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(${J({ key: KEYT })}) }) }; })()`);
+  ok(ownAsks.get.status === 200 && ownAsks.postNoTarget.status === 400 && ownAsks.postNoTarget.code === 'bad_args' && thits.plan === h6R.plan + 1 && thits.press === h6R.press,
+    '§P6 the control: the page\'s own read reaches the engine (one plan read); the page\'s own POST passes the person verdict and is refused only by its arguments (bad_args: no target named) — the refusals above are the person verdict\'s, not a door that answers nobody', { ownAsks, hits: thits });
+  console.log(`    (§P1–§P6 took ${Date.now() - tP} ms)`);
   ok(errors.length === 0, 'no page exceptions', errors);
 } catch (e) { ok(false, 'the run: ' + String((e && e.stack) || e).slice(0, 600)); }
 finally {

@@ -1821,11 +1821,11 @@ async function pr4Legs({ DM = RealDM, LM = RealLM, install = null, WSH = null, C
       const P = prPage(H, install, { DM, LM, phone: false }), Q = prPage(H, install, { DM, LM, phone: true });
       for (const X of [P, Q]) for (const [d, v] of Object.entries(H.layouts().desktops)) X.dm.noteStamp(d, v.autoSave.updatedAt);
       const term = { webuiId: 'dead-1', webuiMode: 'terminal', backend: 'claude', backendSessionId: PRC(1), cwd: '/srv/p1', name: 'Conv 1', status: 'stopped' };
-      for (const X of [P, Q]) { X.app.sidebar._allSessions = [term]; const w0 = X.wins.get('v-r1'); if (w0) Object.assign(w0, { type: 'terminal', _openSpec: { ...w0._openSpec, mode: 'terminal' } }); }
+      for (const X of [P, Q]) { X.app.sidebar._allSessions = X === P ? [] : [term]; /* r9719 (a): the PRESSING page's list has not drawn it yet: the restart's own mode carries it */ const w0 = X.wins.get('v-r1'); if (w0) Object.assign(w0, { type: 'terminal', _openSpec: { ...w0._openSpec, mode: 'terminal' } }); }
       P.app.killSession = () => {};
       const asked = [], cs = P.app.createSession; P.app.createSession = function (a) { asked.push(a); return cs.call(this, a); };   // the resume's own create, as it was asked
       const ids0 = new Set(P.wins.keys()), from = P.sent.length;
-      const answer = { type: 'pool-auto-switched', poolId: 'pool-1', affected: [{ serverId: 'dead-1', backend: 'claude', backendSessionId: PRC(1), cwd: '/srv/p1', name: 'Conv 1', host: null, to: 'acct-q', byPerson: true }] };
+      const answer = { type: 'pool-auto-switched', poolId: 'pool-1', affected: [{ serverId: 'dead-1', backend: 'claude', backendSessionId: PRC(1), cwd: '/srv/p1', name: 'Conv 1', host: null, to: 'acct-q', mode: 'terminal', byPerson: true }] };
       for (const sess of answer.affected) PCR(MA).call(P.app, sess, answer.poolId);   // what the confirm runs on the press's answer
       for (const h of [...P.handlers]) h({ type: 'exited', sessionId: 'dead-1' });
       await tick(20);
@@ -2517,7 +2517,8 @@ await section('§6 PR MUTANTS (lane phone-resume-keeps-layout) — each fix remo
   // B-ca30 unit 2 (page): the press's restart judged — RED copies of manage-agents _poolColdRestart: the conversation's own mode
   // ignored (a terminal comes back as a chat), and a message sent into the resumed conversation ⇒ (tm) ① RED, ② untouched
   for (const [tag, a, b, why] of [
-    ['ca30-press-chat', "    const mode = live?.webuiMode || 'chat';", "    const mode = 'chat';", 'a cold restart that ignores the conversation\'s own mode: a terminal comes back as a chat'],
+    ['ca30-press-chat', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = 'chat';", 'a cold restart that ignores the conversation\'s own mode: a terminal comes back as a chat'],
+    ['ca30-press-listmode', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = live?.webuiMode || 'chat';", 'the release: the mode from the page list alone (a list not drawn yet resumes a terminal as chat)'],
     ['ca30-press-says', 'excludeWebuiId: sess.serverId, unattended: true, ', "excludeWebuiId: sess.serverId, unattended: true, initialMessage: 'go on', ", 'a cold restart that sends a message into the resumed conversation'],
   ]) {
     lap(`  · mutant ${tag}`);
