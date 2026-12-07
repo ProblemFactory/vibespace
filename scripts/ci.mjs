@@ -4045,6 +4045,94 @@ export function shardCensus(suites, shards, serial = []) {
   return problems;
 }
 
+// ── THE SHARD LAW (主开发 r9739 / r9742, lane bl-ci, 2026-12-07) ────────────────────────────────────────────────────────────
+// Hosted run 47773300761 (the train at e9bfeb438): heavy 4/7 and 7/7 were CUT by the runner at the job's 60-min bound — a cut job
+// leaves no verdict, no log, nothing to place. By the runner's OWN first tries (runs 47738701217 + 47773300761) four of the seven
+// shards could not hold their setup + their suites + one more try of their longest inside 60 min (61.1 to 63.0 min), while the
+// checked-in times of 11-30 said 47.9 to 55.2: the file read 1.10 to 1.33 times short. THE LAW: a hosted shard's NEED — the job's
+// setup, its parallel suites over the lanes, its serial group, and its LONGEST suite once more (a red's second try) — fits inside
+// the job's own bound (ci.yml heavy-shards `timeout-minutes`, workflowHeavyBoundAt). A suite's time on the runner is the LARGER of
+// the file's runner time and its row's STATEMENT («· N s» — never statedMsOf's fallback to a why's first number: «1080 s» on a
+// suite that runs 20 s would read eight shards at 61.2 min); a suite with neither is a finding, never 0. The hosted shards are
+// PACKED by that same need (heavyShardPlan) and test-ci-gate-shards judges it (shardLawFindings), the bound stated in its own text.
+export const HEAVY_SHARD_SETUP_MS = 7 * 60000;   // the job's start to its first suite: 5.1 to 6.7 min in the eight shard logs of the two runs (the build 4.4 to 5.9 of it), the upload after under 0.1 min
+export const HEAVY_SHARD_LANES = 2;              // the hosted runner's lanes (laneCount on its 4 cpus)
+export const HEAVY_LONG_SUITE_MS = 600000;       // a hosted suite whose runner time passes 10 min is PRINTED as a split candidate (r9742 (9): never red by that)
+export const HEAVY_DEADLINE_ROOM_MS = 3 * 60000; // the suite step stops this long before the job's bound: the upload after it (under 0.1 min measured, bounded at 5) and the post steps
+/** PURE: a row's STATEMENT — its «· N ms | s | min» — in ms, or null (statedMsOf without its fallback to the why's first number). */
+export const statementMsOf = (row) => { const m = /·\s*(\d+(?:\.\d+)?)\s*(ms|s|min)\b/.exec((row && row.why) || ''); return m ? Math.round(Number(m[1]) * (m[2] === 'ms' ? 1 : m[2] === 's' ? 1000 : 60000)) : null; };
+/** PURE: a suite's time on the hosted runner — the larger of the checked-in runner time and its row's statement; null with neither. */
+export const shardTimeOf = (row, timings) => {
+  const a = timings && typeof timings[row.name] === 'number' ? timings[row.name] : null, b = statementMsOf(row);
+  return a === null && b === null ? null : Math.max(a ?? 0, b ?? 0);
+};
+/** PURE: one shard's NEED — { ms, parMs, serMs, longest: { name, ms } }: setup + parallel / lanes + serial + the longest once more. */
+export function shardNeedOf(list, { serial = [], timeOf, setupMs = HEAVY_SHARD_SETUP_MS, lanes = HEAVY_SHARD_LANES } = {}) {
+  const ser = new Set(serial); let parMs = 0, serMs = 0, longest = { name: null, ms: 0 };
+  for (const s of list) { const t = timeOf(s) || 0; if (ser.has(s.name)) serMs += t; else parMs += t; if (t > longest.ms) longest = { name: s.name, ms: t }; }
+  return { ms: Math.round(setupMs + parMs / lanes + serMs + longest.ms), parMs, serMs, longest };
+}
+/** PURE: the HOSTED heavy shards packed by the law's own need — the serial group whole in shard 1; every suite with a time, longest
+ *  first (equal times by name), onto the shard whose need stays the smallest (ties → the lower shard); a suite with no time keeps its
+ *  name-hash slot (and is the census's finding). A function of the names, the rows, the checked-in times and n alone: every matrix
+ *  job computes the same split. → { shards, serial, needs, untimed, timeOf } */
+export function heavyShardPlan(suites, n, { serial = SERIAL, fixtures = machineGlobalFixtures, sourceOf = () => '', timings = null, setupMs = HEAVY_SHARD_SETUP_MS, lanes = HEAVY_SHARD_LANES } = {}) {
+  const serialNames = scheduleLanes(suites, { serial, fixtures, sourceOf, keepOrder: true }).serial.map((s) => s.name), isSer = new Set(serialNames);
+  const times = new Map(suites.map((s) => [s.name, shardTimeOf(s, timings)])), timeOf = (s) => times.get(s.name);
+  const shards = Array.from({ length: n }, () => []), acc = Array.from({ length: n }, () => ({ par: 0, ser: 0, long: 0 }));
+  const needWith = (k, t) => setupMs + (acc[k].par + t) / lanes + acc[k].ser + Math.max(acc[k].long, t);
+  const put = (k, s) => { const a = acc[k], t = timeOf(s) || 0; shards[k].push(s); if (isSer.has(s.name)) a.ser += t; else a.par += t; a.long = Math.max(a.long, t); };
+  for (const s of suites) if (isSer.has(s.name)) put(0, s);
+  const byTime = (a, b) => (timeOf(b) - timeOf(a)) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  for (const s of suites.filter((x) => !isSer.has(x.name) && timeOf(x) !== null).sort(byTime)) {
+    let k = 0; for (let j = 1; j < n; j++) if (needWith(j, timeOf(s)) < needWith(k, timeOf(s))) k = j;
+    put(k, s);
+  }
+  const untimed = suites.filter((s) => !isSer.has(s.name) && timeOf(s) === null);
+  for (const s of untimed) put(shardHash(s.name) % n, s);
+  return { shards, serial: serialNames, needs: shards.map((list) => shardNeedOf(list, { serial: serialNames, timeOf, setupMs, lanes })), untimed: untimed.map((s) => s.name), timeOf };
+}
+/** PURE: THE SHARD LAW's findings over a heavyShardPlan against the job's bound (ms) → { bad, table, long }: a shard whose need passes
+ *  the bound (named, with its need and the ways out), a suite with no time; every shard's need in `table`; the split candidates in
+ *  `long` (printed, never red). */
+export function shardLawFindings(plan, boundMs, { longMs = HEAVY_LONG_SUITE_MS } = {}) {
+  const bad = [], n = plan.shards.length, min = (ms) => (ms / 60000).toFixed(1);
+  const table = plan.needs.map((nd, k) => `heavy ${k + 1}/${n}: need ${min(nd.ms)} of ${min(boundMs)} min — the setup, ${min(nd.parMs)} min of suites over the lanes, the serial group ${min(nd.serMs)}, its longest ${nd.longest.name || 'none'} (${Math.round(nd.longest.ms / 1000)} s) once more`);
+  plan.needs.forEach((nd, k) => { if (nd.ms > boundMs) bad.push(`${table[k]} — OVER by ${min(nd.ms - boundMs)} min; the ways out: refresh scripts/fixtures/ci-shard-timings.json from the last hosted run (ci.mjs --shard-timings), move a row off the hosted runner, or one more shard (ci.yml's matrix) — never a longer bound in silence`); });
+  for (const name of plan.untimed) bad.push(`${name}: no runner time in scripts/fixtures/ci-shard-timings.json and no «· N s» statement on its row — it would count 0 s; state one`);
+  const long = plan.shards.flat().map((s) => ({ name: s.name, ms: plan.timeOf(s) || 0 })).filter((x) => x.ms > longMs).sort((a, b) => b.ms - a.ms).map((x) => `${x.name} ${Math.round(x.ms / 1000)} s`);
+  return { bad, table, long };
+}
+/** The heavy-shards job's own bound a ci.yml TEXT states — its `timeout-minutes` at the job's indent, between its key and `steps:` —
+ *  in minutes, or null. */
+export function workflowHeavyBoundAt(text) {
+  const job = /\n  heavy-shards:\n([\s\S]*?)\n    steps:/.exec(String(text || ''));
+  const b = job && /(?:^|\n)    timeout-minutes:\s*(\d+)[ \t]*(?:\n|$)/.exec(job[1]);
+  return b ? Number(b[1]) : null;
+}
+/** PURE: a hosted job's deadline for its suite step — { t0Ms, boundMs, roomMs, stopAtMs } from the job's start (VS_CI_JOB_T0, epoch
+ *  seconds, written by the workflow's first step) and the job's bound in minutes; null when either is missing (a run off the runner). */
+export function jobDeadlineOf({ t0, boundMin, roomMs = HEAVY_DEADLINE_ROOM_MS } = {}) {
+  const t = Number(t0), b = Number(boundMin);
+  if (!(t > 0) || !(b > 0)) return null;
+  return { t0Ms: t * 1000, boundMs: b * 60000, roomMs, stopAtMs: t * 1000 + b * 60000 - roomMs };
+}
+/** PURE: at `nowMs`, may the step START a suite (any room left before the stop), and try AGAIN a red whose try took `againMs` (room
+ *  for all of it)? No deadline: always. */
+export const deadlineSays = (dl, nowMs, againMs = 0) => {
+  if (!dl) return { start: true, again: true, leftMs: Infinity };
+  const leftMs = dl.stopAtMs - nowMs;
+  return { start: leftMs > 0, again: leftMs > againMs, leftMs };
+};
+/** PURE: a shard job's RUNNING READING in one line — what ran (each suite's seconds, «×2» for a second try, «✗» for a red), what
+ *  runs and since when, what has not started. */
+export function shardReadingLine({ job, nowMs, t0Ms, total, done = [], running = [] }) {
+  const s = (ms) => `${Math.round(ms / 1000)} s`, reds = done.filter((d) => !d.ok);
+  const ran = done.map((d) => `${d.name} ${s(d.ms)}${d.tries > 1 ? '×' + d.tries : ''}${d.ok ? '' : ' ✗'}`).join(', ');
+  const run = running.map((r) => `${r.name} since ${s(nowMs - r.at)}`).join(', ');
+  return `${job} at ${Math.round((nowMs - t0Ms) / 60000)} min of its job: ${done.length} of ${total} read${reds.length ? ` (${reds.length} red)` : ''}; running ${run || 'none'}; not started ${Math.max(0, total - done.length - running.length)} — ${ran || 'nothing read yet'}`;
+}
+
 // ── HOSTS (lane ci-aidev-desktop-batch, design q-038 step ①, 2026-10-14) ─────────
 // The heavy tier runs on TWO runners and the hub runs none of it by day: the Actions mirror's hosted jobs run what a
 // hosted runner CAN run (`hosted`), and the self-hosted DESKTOP batch box (AIDev — scripts/ci-provision-aidev.sh;
@@ -6605,10 +6693,44 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
       // serial group is read off them, as scheduleLanes reads it below) — LPT
       // over the checked-in runner times when the tree carries them
       const srcAt = (name) => { try { return fs.readFileSync(path.join(runRoot, 'scripts', name + '.mjs'), 'utf-8'); } catch { return ''; } };
-      const cut = shardPlan(tier, shard.n, { sourceOf: srcAt, timings: shardTimings(runRoot) });
+      const cut = host === 'hosted' ? heavyShardPlan(tier, shard.n, { sourceOf: srcAt, timings: shardTimings(runRoot) }) : shardPlan(tier, shard.n, { sourceOf: srcAt, timings: shardTimings(runRoot) });   // THE SHARD LAW (r9742): the hosted matrix packed by need
       heavy = cut.shards[shard.i - 1];
-      console.log(`[ci:heavy] shard ${shard.i}/${shard.n}: ${heavy.length} of ${tier.length} heavy suites${cut.loads ? ` (LPT by the checked-in runner times: ${Math.round(cut.loads[shard.i - 1] / 1000)} s of suites here)` : ''}${cut.serial.length ? ` — the serial group (${cut.serial.join(', ')}) is shard 1's` : ''}`);
+      const need = cut.needs ? cut.needs[shard.i - 1] : null;
+      console.log(`[ci:heavy] shard ${shard.i}/${shard.n}: ${heavy.length} of ${tier.length} heavy suites${need ? ` (packed by the shard law: need ${(need.ms / 60000).toFixed(1)} min — the setup, ${Math.round(need.parMs / 1000)} s of suites over the lanes, the serial group ${Math.round(need.serMs / 1000)} s, its longest ${need.longest.name} ${Math.round(need.longest.ms / 1000)} s once more)` : cut.loads ? ` (LPT by the checked-in runner times: ${Math.round(cut.loads[shard.i - 1] / 1000)} s of suites here)` : ''}${cut.serial.length ? ` — the serial group (${cut.serial.join(', ')}) is shard 1's` : ''}`);
       if (!heavy.length) { console.error(`✗ shard ${shard.i}/${shard.n} holds no suite — an empty slice judges nothing`); return 2; }
+    }
+    // THE JOB's DEADLINE (主开发 r9739 / r9742 (10), lane bl-ci): on the hosted runner the workflow's first step writes the job's start
+    // (VS_CI_JOB_T0, epoch seconds) and the tree's ci.yml states the job's bound, so this step knows when the runner would CUT it and
+    // ends first, by its own word. At the bound less the upload's room it starts no new suite; a red with less room left than its own
+    // try is not tried again («no room for its second try», a red by name); what still runs is stopped; the step closes OUT OF TIME —
+    // a RED, never a green: the job is red by it, the summary job and the run's conclusion with it, and a suite it did not reach has
+    // NO reading. Its RUNNING READING (each suite's time and try, what runs since when) is written after every suite where the job's
+    // upload takes it (fail-logs/<sha8>.shard-reading.log) and said in a notice at half and three quarters of the bound and at the stop.
+    let wfText = ''; try { wfText = fs.readFileSync(path.join(runRoot, '.github', 'workflows', 'ci.yml'), 'utf-8'); } catch { }
+    const dl = jobDeadlineOf({ t0: process.env.VS_CI_JOB_T0, boundMin: workflowHeavyBoundAt(wfText) });
+    const jobName = shard ? `heavy ${shard.i}/${shard.n}` : 'heavy';
+    const reading = { done: [], running: new Map() }, outOfTime = { at: null, stopped: [], notReached: [], noRoom: [] }, dlTimers = [];
+    const runnerTimes = dl ? (shardTimings(runRoot) || {}) : {};   // a red's second try takes its RUNNER time (a try that failed fast says nothing of it)
+    const readingWrite = (why) => {
+      if (!dl) return null;
+      const l = shardReadingLine({ job: jobName, nowMs: Date.now(), t0Ms: dl.t0Ms, total: heavy.length, done: reading.done, running: [...reading.running.values()] });
+      try { const f = path.join(d, 'fail-logs', `${shortSha(sha)}.shard-reading.log`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${new Date().toISOString()} ${why}: ${l}\n`); } catch { }
+      return l;
+    };
+    const readingSay = (why) => { const l = readingWrite(why); if (l && process.env.GITHUB_ACTIONS) console.log(`::notice title=ci-heavy-reading::${l}`); };
+    const outOfTimeNow = () => {
+      if (outOfTime.at) return;
+      outOfTime.at = Date.now();
+      console.log(`\n[ci:heavy] OUT OF TIME: the job's bound less the upload's room is reached — no new suite starts; stopping what runs (${[...reading.running.values()].map((x) => x.name).join(', ') || 'nothing'})`);
+      readingSay('the stop');
+      for (const c of inflight) { try { c.kill('SIGTERM'); } catch { } }
+    };
+    if (dl) {
+      console.log(`[ci:heavy] the job's deadline: its bound of ${dl.boundMs / 60000} min from its start (VS_CI_JOB_T0) — this step stops at ${new Date(dl.stopAtMs).toISOString()}, ${dl.roomMs / 60000} min before it (the upload's room), ${Math.round((dl.stopAtMs - Date.now()) / 60000)} min from now`);
+      for (const f of [0.5, 0.75]) { const at = dl.t0Ms + dl.boundMs * f - Date.now(); if (at > 0) dlTimers.push(setTimeout(() => readingSay(`${f * 100} % of the bound`), at)); }
+      dlTimers.push(setTimeout(outOfTimeNow, Math.max(0, dl.stopAtMs - Date.now())));
+      for (const tm of dlTimers) tm.unref();
+      if (!deadlineSays(dl, Date.now()).start) outOfTimeNow();   // already past the stop: no build, no suite
     }
     // Ask BEFORE the build too: a signal that landed during `git worktree add`
     // is only noticed here, and a build for a run that is already over is
@@ -6619,7 +6741,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     // first, so the handler runs and the question sees it: no build for a run that is over, and `finally` removes the checkout at once.
     await loopTurn();
     let abandonedWhy = abandoned();
-    const build = abandonedWhy ? { ok: false } : noteChildResult(await runBuildAsync({ cwd: runRoot, reuse: !isolate, inflight }));   // r7553: an async child held in `inflight` (a signal ends it; the 30 s bound can fire) · a built IN-PLACE tree is not rebuilt (THE BUILD STAMP); an --isolate checkout is fresh: no stamp asked, nothing hashed
+    const build = abandonedWhy || outOfTime.at ? { ok: false } : noteChildResult(await runBuildAsync({ cwd: runRoot, reuse: !isolate, inflight }));   // r7553: an async child held in `inflight` (a signal ends it; the 30 s bound can fire) · a built IN-PLACE tree is not rebuilt (THE BUILD STAMP); an --isolate checkout is fresh: no stamp asked, nothing hashed
     const failed = [], flaky = [], timings = [], absent = [], selfSkipped = [], skippedLegs = []; // skippedLegs: B-4829, the greens that skipped a leg (selfSkipped: B-479e, the ones that ran nothing)
     let laneN = 0, serialNames = [];
     const dirPace = dirSweepPacer();
@@ -6661,11 +6783,15 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
       for (;;) {
         abandonedWhy = abandonedWhy || abandoned();
         if (abandonedWhy) { stop(abandonedWhy); break; }
+        if (dl && !outOfTime.at && !deadlineSays(dl, Date.now()).start) outOfTimeNow();
+        if (outOfTime.at) { outOfTime.notReached.push(...queue.splice(0).map((x) => x.name)); break; }   // the job's deadline: no new suite
         const s = queue.shift();
         if (!s) break;
         const par = queue === parQueue;
         if (par) { parInFlight++; overlapCheck(); }
+        reading.running.set(lane, { name: s.name, at: Date.now() });
         let r = noteChildResult(await runSuiteAsync(s, { root: runRoot, absentIsSkip: !!isolate, sha, lane, inflight, hang: { dir: path.join(d, 'fail-logs'), attempt: 1 } }));
+        reading.running.delete(lane);
         console.log(r.lines.join('\n'));
         keepFailLog(s, r, 1);
         let tried = 1; // the try whose green stands (B-4829: its skip log is named by it)
@@ -6674,6 +6800,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
         try { await reapScratchOrphansAsync({}); } catch (e) { console.log(`  · scratch reaper skipped: ${e && e.message}`); }
         dirPace.afterRow(r); // …nor its scratch dir, once nothing holds it (B-60d2) — on the tier's pace (B-9ec9)
         sweepUsageIndexDirs(); // …nor a usage index of a data/ it removed (design 011 lane 3)
+        if (outOfTime.at && !r.ok && !r.absent) { outOfTime.stopped.push(s.name); console.log(`  ⊘ ${s.name} stopped at the job's deadline — no reading`); if (par) { parInFlight--; overlapCheck(); } continue; }
         // Absent at the commit being gated (round 6): not run, not judged, and
         // not counted in `timings` — a marker that named 97 suites when 42 of
         // them do not exist at that sha is a claim nobody made.
@@ -6695,6 +6822,15 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
           // its answer here is discarded anyway: this run writes no verdict.
           abandonedWhy = abandoned();
           if (abandonedWhy) { console.log(`\n[ci:heavy] stopping: ${abandonedWhy}`); break; }
+          const room = deadlineSays(dl, Date.now(), Math.max(r.ms, shardTimeOf(s, runnerTimes) || 0));
+          if (!room.again) {   // THE SHARD LAW (r9742 (10)): no second try the job's bound cannot hold — a red, by name, never a cut
+            console.log(`  ✗ ${s.name}: no room for its second try (a try takes ${Math.round(Math.max(r.ms, shardTimeOf(s, runnerTimes) || 0) / 1000)} s on the runner; ${Math.max(0, Math.round(room.leftMs / 1000))} s left before the job's bound less the upload's room)`);
+            failed.push(s.name); outOfTime.noRoom.push(s.name);
+            timings.push({ name: s.name, ms: r.ms, ok: false, lane: String(lane), load: r.load });
+            reading.done.push({ name: s.name, ms: r.ms, tries: 1, ok: false }); readingWrite(`${s.name} ended`);
+            if (par) { parInFlight--; overlapCheck(); }
+            continue;
+          }
           // RETRY ONCE. This tier's verdict BLOCKS the next push, and many of
           // these suites hard-code a port or a /tmp path — on a machine that
           // hosts several checkouts, one of them squatting :3987 is not a
@@ -6707,10 +6843,13 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
           const heldNow = first.held ? await heldBefore(first.held) : null;   // r7531: what its first try left unjudged, read again (bounded)
           for (const l of heldSaid(s.name, heldNow)) console.log(l);
           if (heldNow && heldNow.waitedMs) { abandonedWhy = abandoned(); if (abandonedWhy) { console.log(`\n[ci:heavy] stopping: ${abandonedWhy}`); break; } }   // the wait is a window: asked again
+          reading.running.set(lane, { name: s.name, at: Date.now() });
           const again = noteChildResult(await runSuiteAsync(s, { root: runRoot, sha, lane, inflight, hang: { dir: path.join(d, 'fail-logs'), attempt: 2 } }));
+          reading.running.delete(lane);
           console.log(again.lines.join('\n'));
           keepFailLog(s, again, 2);
           if (again.ok) { flaky.push(s.name); r = again; tried = 2; } else { failed.push(s.name); }
+          if (outOfTime.at && !again.ok) outOfTime.noRoom.push(s.name);   // its second try stopped at the job's deadline: red by its first
           // THE RERUN LEDGER (q-038 ④): one rerun, ONE line per rerun in <markers>/reruns.jsonl — the suite, both
           // outcomes, both loads, the first run's last lines — so a flake is counted across runs, never laundered
           const line = rerunRecord({ sha, suite: s.name, lane, first, again, held: heldNow });
@@ -6719,11 +6858,12 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
         }
         if (r.ok && r.skips) skippedLegs.push({ name: s.name, n: r.skips.n, first: r.skips.first, file: keepSkipLog(s, r, tried) });
         timings.push({ name: s.name, ms: r.ms, ok: r.ok, lane: String(lane), load: r.load, ...(r.placed ? { placed: r.placed } : {}) });
+        reading.done.push({ name: s.name, ms: r.ms, tries: tried, ok: r.ok }); readingWrite(`${s.name} ended`);
         if (r.ok && r.selfSkip) selfSkipped.push(s.name); // B-479e (1): green by its exit code, but it ran nothing
         if (par) { parInFlight--; overlapCheck(); }
       }
     };
-    if (!build.ok && !abandonedWhy) failed.push('npm run build');
+    if (!build.ok && !abandonedWhy) { if (!outOfTime.at) failed.push('npm run build'); }   // a build stopped at the job's deadline is no red of its own: the step closes OUT OF TIME
     else if (!abandonedWhy) {
       laneN = laneCount();
       const sourceOf = (name) => { try { return fs.readFileSync(path.join(runRoot, 'scripts', name + '.mjs'), 'utf-8'); } catch { return ''; } };
@@ -6766,8 +6906,12 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
       { const a = placedAnnotation(shard ? `heavy ${shard.i}/${shard.n}` : 'heavy', placedLegs, { always: placedTable.entries.length > 0 }); if (a && process.env.GITHUB_ACTIONS) console.log(a); }   // U2 L4: the hosted job says its placed lines
       if (process.env.GITHUB_ACTIONS && build.ok) { const job = shard ? `heavy ${shard.i}/${shard.n}` : 'heavy'; console.log(firstTryAnnotation(job, flaky)); const e = heavyRedAnnotation(job, failed); if (e) console.log(e); }   // r5670 (2): the shard's first-try reds (its FLAKY list, «(0):» too) and its reds, from its own ledger — a BUILD red says neither: no suite ran, the reading says NOT READ
     }
+    for (const tm of dlTimers) clearTimeout(tm);
+    if (outOfTime.at) { const read = new Set([...timings.map((x) => x.name), ...outOfTime.stopped, ...absent]); outOfTime.notReached = heavy.map((x) => x.name).filter((x) => !read.has(x)); }   // every suite with no reading and not stopped
+    const outOfTimeSaid = outOfTime.at ? `the job's bound less the upload's room was reached: ${timings.length} of ${heavy.length} suites read; NO READING for ${outOfTime.stopped.length + outOfTime.notReached.length} — stopped: ${outOfTime.stopped.join(', ') || 'none'}; not reached: ${outOfTime.notReached.join(', ') || 'none'}${outOfTime.noRoom.length ? `; no room for a second try: ${outOfTime.noRoom.join(', ')}` : ''}` : null;
+    if (outOfTimeSaid && process.env.GITHUB_ACTIONS) console.log(`::error title=ci-heavy-out-of-time::${jobName} ${outOfTimeSaid}`);
     const rec = {
-      sha, result: failed.length ? 'red' : 'green', failed,
+      sha, result: failed.length || outOfTime.at ? 'red' : 'green', failed,
       flaky: flaky.length ? flaky : undefined,
       skippedLegs: skippedLegs.length ? skippedLegs.map(({ name, n, first }) => ({ name, n, first })) : undefined, // B-4829: the greens that skipped a leg
       placed: placedLegs.length ? placedLegs.map(({ name, n, lines }) => ({ name, n, lines })) : undefined, // U2 L4: the suites that PASSED WITH PLACED LINES — a kind of its own, no green of them
@@ -6780,6 +6924,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
       absent: absent.length ? absent : undefined,
       partial: only ? only.slice() : ((shard || host) ? heavy.map((s) => s.name) : undefined),
       shard: shard ? `${shard.i}/${shard.n}` : undefined,
+      outOfTime: outOfTime.at ? { stopped: outOfTime.stopped, notReached: outOfTime.notReached, noRoom: outOfTime.noRoom } : undefined,   // the job's deadline (r9742 (10)): the suites with NO reading
       hosts: host || undefined,
       unlocked: held.ok ? undefined : true,
       // 2026-09-15: the scope ('full' | 'affected'), what selected it, the lane
@@ -6817,6 +6962,8 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     // dishonesty this round is about, one word smaller.
     const verdict = abandonedWhy
       ? `HEAVY TIER ABORTED for ${shortSha(sha)} after ${Math.round(rec.ms / 1000)}s (${timings.length} of ${heavy.length} suites ran)`
+      : outOfTimeSaid
+        ? `HEAVY TIER OUT OF TIME for ${shortSha(sha)} after ${Math.round(rec.ms / 1000)}s — ${outOfTimeSaid}${failed.length ? ` — failed: ${failed.join(', ')}` : ''}`
       : failed.length
         ? `HEAVY ${noVerdict ? 'TIER' : 'GATE'} RED for ${shortSha(sha)} in ${Math.round(rec.ms / 1000)}s — failed: ${failed.join(', ')}${skipCount(skippedLegs)}`
         : `HEAVY ${noVerdict ? 'TIER' : 'GATE'} GREEN for ${shortSha(sha)} in ${Math.round(rec.ms / 1000)}s (${heavy.length - absent.length} of ${heavy.length} suites${absent.length ? ` ran; ${absent.length} not present at that commit` : ''})${skipCount(skippedLegs)}`;
@@ -6837,7 +6984,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     if (abandonedWhy) return 4;
     // a GREEN tier whose marker could not be written did not do what it ran for (the run exists to write the verdict): non-zero
     if (writeFailed) return 1;
-    return failed.length ? 1 : 0;
+    return failed.length || outOfTime.at ? 1 : 0;   // OUT OF TIME is red (r9742 (10)): never the success code
   } finally {
     cleanup();
   }
@@ -7150,9 +7297,10 @@ function shardDryRun({ i, n }, { host = null } = {}) {
   const sourceOf = (name) => { try { return fs.readFileSync(path.join(repo, 'scripts', name + '.mjs'), 'utf-8'); } catch { return ''; } };
   const heavyAll = SUITES.filter((s) => s.tier === 'heavy');
   const all = host ? hostFilter(heavyAll, host, { sourceOf }) : heavyAll;
-  const { shards, serial, loads } = shardPlan(all, n, { sourceOf, timings: shardTimings(repo) });
+  const plan = host === 'hosted' ? heavyShardPlan(all, n, { sourceOf, timings: shardTimings(repo) }) : shardPlan(all, n, { sourceOf, timings: shardTimings(repo) });
+  const { shards, serial, loads } = plan, need = plan.needs ? plan.needs[i - 1] : null;
   const problems = shardCensus(all, shards, serial);
-  console.log(`heavy shard ${i}/${n}: ${shards[i - 1].length} of ${all.length} heavy suites${host ? ` (--host=${host})` : ''}${loads ? ` — LPT: ${Math.round(loads[i - 1] / 1000)} s of suites` : ''}${serial.length ? ` — the serial group (${serial.join(', ')}) is shard 1's` : ''}`);
+  console.log(`heavy shard ${i}/${n}: ${shards[i - 1].length} of ${all.length} heavy suites${host ? ` (--host=${host})` : ''}${need ? ` — the shard law: need ${(need.ms / 60000).toFixed(1)} min (its longest ${need.longest.name} ${Math.round(need.longest.ms / 1000)} s)` : loads ? ` — LPT: ${Math.round(loads[i - 1] / 1000)} s of suites` : ''}${serial.length ? ` — the serial group (${serial.join(', ')}) is shard 1's` : ''}`);
   for (const s of shards[i - 1]) console.log('  ' + s.name);
   for (const p of problems) console.error('  ✗ ' + p);
   return problems.length ? 1 : 0;
@@ -7220,20 +7368,61 @@ function hostsReport() {
   for (const p of hp.problems) console.error('  ✗ ' + p);
   return plan.problems.length || hp.problems.length ? 1 : 0;
 }
-// `--shard-timings <log>…`: rewrite scripts/fixtures/ci-shard-timings.json from Actions heavy-shard logs (`gh run view
-// <id> --log`): every `✓ / ✗ <suite> (<n>ms)` line, the newest log first per suite. The split is a function of this file.
-function writeShardTimings(logs) {
-  const ms = {}, sources = [];
-  for (const f of logs) {
-    const txt = fs.readFileSync(f, 'utf-8'); sources.push(path.basename(f));
-    for (const m of txt.matchAll(/[✓✗] (test-[\w.-]+)(?: FAILED)? \((\d+)ms/g)) if (!(m[1] in ms)) ms[m[1]] = Number(m[2]);
+// `--shard-timings <log>…` (THE SHARD LAW's refresh, 主开发 r9742 (7), lane bl-ci): scripts/fixtures/ci-shard-timings.json refreshed
+// from Actions heavy-shard logs (`gh run view <id> --log`, or one job's log each): every `✓ / ✗ <suite> (<n>ms)` line, each log's
+// FIRST try of a suite one reading. MERGED, never rewritten: a suite no log read keeps its time. A time RISES on one reading; it is
+// LOWERED only on two, both below it — a refresh never makes a red green by itself — and each lowering is said with its two readings.
+// It then says THE RUN's END READING: every suite read above 1.15 times its file time (a refresh owed before the next push), each
+// hosted shard's need under the refreshed times against the job's bound, and the split candidates. `--dry-run` says it and writes
+// nothing (exit 1 when a refresh is owed or a shard breaks the law).
+export const SHARD_REFRESH_OWED = 1.15;
+/** PURE: the refreshed runner times — `old` (name → ms) merged with `readings` (name → [ms…], one per log) → { ms, raised, lowered:
+ *  [{ name, from, to, readings }], kept: [{ name, at, readings }], added }. */
+export function refreshShardTimes(old, readings) {
+  const ms = { ...(old || {}) }, raised = [], lowered = [], kept = [], added = [];
+  for (const [name, rs] of Object.entries(readings || {})) {
+    const top = Math.max(...rs), was = typeof ms[name] === 'number' ? ms[name] : null;
+    if (was === null) { ms[name] = top; added.push(name); }
+    else if (top > was) { ms[name] = top; raised.push(name); }
+    else if (top < was && rs.length >= 2) { ms[name] = top; lowered.push({ name, from: was, to: top, readings: rs.slice() }); }
+    else if (top < was) kept.push({ name, at: was, readings: rs.slice() });
   }
-  const heavy = new Set(SUITES.filter((s) => s.tier === 'heavy').map((s) => s.name));
-  const kept = Object.fromEntries(Object.keys(ms).filter((n) => heavy.has(n)).sort().map((n) => [n, ms[n]]));
+  return { ms, raised, lowered, kept, added };
+}
+function writeShardTimings(logs, { dry = false } = {}) {
+  const readings = {}, sources = [];
+  for (const f of logs) {
+    const txt = fs.readFileSync(f, 'utf-8'), first = {}; sources.push(path.basename(f));
+    for (const m of txt.matchAll(/[✓✗] (test-[\w.-]+)(?: FAILED)? \((\d+)ms/g)) if (!(m[1] in first)) first[m[1]] = Number(m[2]);
+    for (const [name, v] of Object.entries(first)) (readings[name] = readings[name] || []).push(v);
+  }
+  const heavyRows = SUITES.filter((s) => s.tier === 'heavy'), heavy = new Set(heavyRows.map((s) => s.name));
   const out = path.join(repo, 'scripts', 'fixtures', 'ci-shard-timings.json');
-  let desktop; try { desktop = JSON.parse(fs.readFileSync(out, 'utf-8')).desktop; } catch {} // the batch's hub-measured block is not a runner log's: kept
-  fs.writeFileSync(out, JSON.stringify({ about: 'per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the LPT split of `ci.mjs --heavy --shard i/n` reads ONLY this file (shardPlan); refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…`', sources, ms: kept, ...(desktop ? { desktop } : {}) }, null, 1) + '\n');
-  console.log(`${out}: ${Object.keys(kept).length} heavy suites timed from ${sources.join(', ')}`);
+  let was = {}; try { was = JSON.parse(fs.readFileSync(out, 'utf-8')) || {}; } catch { }
+  const old = was.ms || {}, read = Object.fromEntries(Object.entries(readings).filter(([name]) => heavy.has(name)));
+  const r = refreshShardTimes(old, read), sec = (x) => `${Math.round(x / 1000)} s`;
+  console.log(`--shard-timings: ${Object.keys(read).length} heavy suites read in ${sources.length} log(s) — ${r.raised.length} raised, ${r.lowered.length} lowered (on two readings), ${r.kept.length} kept (one reading lower), ${r.added.length} added`);
+  for (const x of r.lowered) console.log(`  lowered ${x.name}: ${sec(x.from)} → ${sec(x.to)} on the readings ${x.readings.map(sec).join(', ')}`);
+  for (const x of r.kept) console.log(`  kept ${x.name} at ${sec(x.at)}: ${x.readings.length} reading lower (${x.readings.map(sec).join(', ')}) — a lowering rests on two`);
+  const owed = Object.entries(read).filter(([name, rs]) => typeof old[name] === 'number' && Math.max(...rs) > old[name] * SHARD_REFRESH_OWED).map(([name, rs]) => `${name} read ${sec(Math.max(...rs))}, the file ${sec(old[name])}`);
+  console.log(`read above ${SHARD_REFRESH_OWED} times the file's time — a refresh owed before the next push: ${owed.length}`);
+  for (const l of owed) console.log('  ' + l);
+  const sourceOf = (name) => { try { return fs.readFileSync(path.join(repo, 'scripts', name + '.mjs'), 'utf-8'); } catch { return ''; } };
+  let wf = ''; try { wf = fs.readFileSync(path.join(repo, '.github', 'workflows', 'ci.yml'), 'utf-8'); } catch { }
+  const sh = workflowShardsAt(wf), bound = workflowHeavyBoundAt(wf);
+  let law = null;
+  if (sh && bound) {
+    law = shardLawFindings(heavyShardPlan(hostFilter(heavyRows, 'hosted', { sourceOf }), sh.n, { sourceOf, timings: r.ms }), bound * 60000);
+    console.log(`the hosted shards under these times (the tree's own plan, ${sh.n} shards, the job's bound ${bound} min):`);
+    for (const l of law.table) console.log('  ' + l);
+    for (const l of law.bad) console.log('  ✗ ' + l);
+    if (law.long.length) console.log(`  split candidates (over ${HEAVY_LONG_SUITE_MS / 60000} min on the runner, never red by that): ${law.long.join(', ')}`);
+  } else console.log('the hosted shards: the tree\'s ci.yml states no readable heavy matrix or bound — no need said');
+  if (dry) return owed.length || (law && law.bad.length) ? 1 : 0;
+  const ms = Object.fromEntries(Object.keys(r.ms).sort().map((name) => [name, r.ms[name]]));
+  const said = `refreshed by --shard-timings (the two-readings law, r9742): ${sources.join(', ')}`;
+  fs.writeFileSync(out, JSON.stringify({ about: 'per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite\'s time is the larger of this file\'s and its row\'s «· N s»), and test-ci-gate-shards judges each shard\'s need against the job\'s bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)', sources: [said, ...(Array.isArray(was.sources) ? was.sources : [])], ms, ...(was.desktop ? { desktop: was.desktop } : {}) }, null, 1) + '\n');
+  console.log(`${out}: ${Object.keys(ms).length} heavy suites timed`);
   return 0;
 }
 
@@ -7354,7 +7543,7 @@ function main(argv) {
   if (arg('placed-delta')) return exitFlushed(placedDeltaVerb(str('range')));   // U2: what <base>..<tip> did to the placed-reds table (read at every take)
   if (arg('census')) return exitFlushed(census());
   if (arg('hosts')) return exitFlushed(hostsReport());
-  if (arg('shard-timings') !== undefined) return exitFlushed(writeShardTimings(argv.filter((a) => !a.startsWith('--'))));
+  if (arg('shard-timings') !== undefined) return exitFlushed(writeShardTimings(argv.filter((a) => !a.startsWith('--')), { dry: argv.includes('--dry-run') }));
   if (arg('self-hosted')) {   // r5714: the range's self-hosted rows, each with its host and its stated time — the push twin's third list
     if (!rangeArg) { console.error('✗ --self-hosted wants --range=<base>..<tip> — nothing listed'); return exitFlushed(2); }
     const byHost = {};

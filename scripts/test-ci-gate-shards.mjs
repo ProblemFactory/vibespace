@@ -76,10 +76,10 @@ console.log('\n§8b shards — every heavy suite in exactly one slice, the seria
 // The hosted Actions shards run what a hosted runner can; the self-hosted DESKTOP batch (AIDev, ci-remote.mjs --batch
 // desktop) runs the suites that drive xpra / Xvfb / x11vnc / LibreOffice or a real binary the hosted image lacks. The
 // split is DERIVED from each suite's code (ci.mjs hostOf) — this section holds it to a partition, every self-hosted
-// suite to the program that put it there, the provision script to a row per program, the 7 hosted shards to an LPT
-// balance over the checked-in runner times, the hub to its LOAD RULE (4 lanes; no full tier by day), the lanes to their
+// suite to the program that put it there, the provision script to a row per program, the hosted shards to THE SHARD
+// LAW (packed by need, each need inside the job's bound — r9742), the hub to its LOAD RULE (4 lanes; no full tier by day), the lanes to their
 // private env; and PRINTS the derivation against the design's census with a computed reason per differing name.
-console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shards partition the tier; the hub\'s LOAD RULE');
+console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards partition the tier, each shard inside its bound; the hub\'s LOAD RULE');
 {
   const C = await import('./ci.mjs');
   const heavy = SUITES.filter((s) => s.tier === 'heavy');
@@ -203,21 +203,49 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
     let oldWords = null; try { OLD && OLD.hostFilter(rows, 'handed:driver'); } catch (e) { oldWords = String(e.message); }
     ok(!!OLD && /--host wants/.test(oldWords || ''), `RED (a copy of ci.mjs without the handed branch): handed:driver is refused as no runner («${(oldWords || '').slice(0, 90)}») — the leg above goes red on it`);
   }
-  // the hosted half: 7 shards (since 2026-11-12, int397 — six could not hold the 45-min limit), LPT over the checked-in runner times
+  // the hosted half: THE SHARD LAW (主开发 r9739 / r9742, lane bl-ci, 2026-12-07 — hosted run 47773300761 lost heavy 4/7 and 7/7 to
+  // the runner's 60-min cut, no verdict, no log): the hosted shards are PACKED by each one's NEED — the job's setup, its suites over
+  // the lanes, its serial group, its longest suite once more (a red's second try) — and EVERY need fits inside the job's own bound,
+  // read from ci.yml and STATED HERE: 60 min. A suite's time is the larger of the checked-in runner time (scripts/fixtures/
+  // ci-shard-timings.json, refreshed from each hosted run's first tries) and its row's «· N s»; a suite with neither is red, never 0.
   const tm = C.shardTimings(REPO);
   const hosted = plan.hosted;
-  ok(tm && hosted.filter((s) => s.name in tm).length >= hosted.length * 0.9, `scripts/fixtures/ci-shard-timings.json times the hosted set (${tm ? hosted.filter((s) => s.name in tm).length : 0} of ${hosted.length})`);
-  const lp = C.shardPlan(hosted, 7, { sourceOf: srcOf, timings: tm || {} });
-  const fnv = C.shardPlan(hosted, 7, { sourceOf: srcOf });
-  const loadOf = (sh) => sh.reduce((a, s) => a + (tm && tm[s.name] || 0), 0);
+  const WF = readR('.github/workflows/ci.yml'), BOUND = C.workflowHeavyBoundAt(WF), N = (C.workflowShardsAt(WF) || {}).n || 0;
+  ok(BOUND === 60, `the heavy-shards job's own bound, read from ci.yml, is the 60 min this census states (read ${BOUND}) — a bound moved there is red here until this statement moves with it, never in silence`);
+  ok(C.workflowHeavyBoundAt(WF.replace(/(\n  heavy-shards:\n[\s\S]*?\n    timeout-minutes: )60\n/, '$175\n')) === 75 && C.workflowHeavyBoundAt('jobs:\n  fast:\n    timeout-minutes: 25\n    steps:\n') === null,
+    'CONTROL: the reader reads a raised bound (75), so the statement above goes red on it; a workflow with no heavy-shards job states none');
+  ok(!!tm && hosted.every((s) => C.shardTimeOf(s, tm) !== null), `every hosted suite has a time on the runner — the file's, or its row's «· N s» (${tm ? hosted.filter((s) => s.name in tm).length : 0} of ${hosted.length} in the file)`);
+  const lp = C.heavyShardPlan(hosted, N, { sourceOf: srcOf, timings: tm || {} });
+  const law = C.shardLawFindings(lp, BOUND * 60000);
+  for (const l of law.table) console.log('    ' + l);
+  if (law.long.length) console.log(`    split candidates (over ${C.HEAVY_LONG_SUITE_MS / 60000} min on the runner — printed, never red): ${law.long.join(', ')}`);
+  const needMax = (p) => Math.max(...p.needs.map((x) => x.ms)), minOf = (ms) => (ms / 60000).toFixed(1);
+  ok(N > 0 && !law.bad.length, `THE SHARD LAW: each of the ${N} hosted shards needs at most ${BOUND} min — the setup ${C.HEAVY_SHARD_SETUP_MS / 60000} min + its suites over ${C.HEAVY_SHARD_LANES} lanes + its serial group + its longest once more: the worst ${N ? minOf(needMax(lp)) : '?'} min${law.bad.length ? ' — ' + law.bad.join(' | ') : ''}`);
   ok(!C.shardCensus(hosted, lp.shards, lp.serial).length && lp.serial.every((n) => lp.shards[0].some((s) => s.name === n)) && lp.shards.every((x) => x.length),
-    `7 hosted shards (LPT): ${lp.shards.map((x) => x.length).join(' + ')} = ${hosted.length}, each once, the serial group (${lp.serial.join(', ')}) whole in shard 1`);
-  ok(Math.max(...lp.loads) / Math.min(...lp.loads) < 1.1, `LPT balances them: ${lp.loads.map((x) => Math.round(x / 1000)).join(' / ')} s of suites (max/min < 1.1)`);
-  ok(Math.max(...fnv.shards.map(loadOf)) > Math.max(...lp.loads), `CONTROL: the name-hash split of the same set is worse (max ${Math.round(Math.max(...fnv.shards.map(loadOf)) / 1000)} s vs ${Math.round(Math.max(...lp.loads) / 1000)} s)`);
+    `${N} hosted shards (packed by need): ${lp.shards.map((x) => x.length).join(' + ')} = ${hosted.length}, each once, the serial group (${lp.serial.join(', ')}) whole in shard 1`);
+  ok(needMax(lp) / Math.min(...lp.needs.map((x) => x.ms)) < 1.1, `the packing balances the needs: ${lp.needs.map((x) => minOf(x.ms)).join(' / ')} min (max/min < 1.1)`);
+  const judged = (p) => ({ ...p, needs: p.shards.map((list) => C.shardNeedOf(list, { serial: p.serial, timeOf: lp.timeOf })), untimed: [], timeOf: lp.timeOf });
+  // RED (r9742's leg): TONIGHT's PLAN — the packing as it ran (LPT by the file's sums, seven shards), under the times as refreshed
+  const tonight = judged(C.shardPlan(hosted, 7, { sourceOf: srcOf, timings: tm || {} })), tonightBad = C.shardLawFindings(tonight, BOUND * 60000).bad;
+  ok(tonightBad.length >= 1, `RED: tonight's plan (LPT by the file's sums, 7 shards) under the refreshed times breaks the law — ${tonightBad.length} shard(s) over ${BOUND} min, the worst ${minOf(needMax(tonight))} min`);
+  const eight = C.heavyShardPlan(hosted, 8, { sourceOf: srcOf, timings: tm || {} });
+  ok(!C.shardLawFindings(eight, BOUND * 60000).bad.length, `GREEN: eight shards packed by need hold it — the worst ${minOf(needMax(eight))} min`);
+  const fnv = judged(C.shardPlan(hosted, N, { sourceOf: srcOf }));
+  ok(needMax(fnv) > needMax(lp), `CONTROL: the name-hash split of the same set needs more (the worst ${minOf(needMax(fnv))} min vs ${minOf(needMax(lp))})`);
   const sp = (p) => p.shards.map((x) => x.map((y) => y.name).sort().join()).join('|');
-  ok(sp(C.shardPlan([...hosted].reverse(), 7, { sourceOf: srcOf, timings: tm || {} })) === sp(lp), 'the SAME table and times give the SAME split (every matrix job agrees) — not a function of the table order');
-  const grown = C.shardPlan([...hosted, { name: 'test-zz-added-suite', tier: 'heavy' }], 7, { sourceOf: srcOf, timings: tm || {} });
-  ok(grown.shards.every((x, k) => lp.shards[k].every((y) => x.some((z) => z.name === y.name))), 'an UNMEASURED new suite takes its name-hash slot and moves no measured one');
+  ok(sp(C.heavyShardPlan([...hosted].reverse(), N, { sourceOf: srcOf, timings: tm || {} })) === sp(lp), 'the SAME table and times give the SAME split (every matrix job agrees) — not a function of the table order');
+  const grown = C.heavyShardPlan([...hosted, { name: 'test-zz-added-suite', tier: 'heavy' }], N, { sourceOf: srcOf, timings: tm || {} });
+  ok(grown.shards.every((x, k) => lp.shards[k].every((y) => x.some((z) => z.name === y.name))), 'a suite with NO time takes its name-hash slot and moves no timed one…');
+  ok(C.shardLawFindings(grown, BOUND * 60000).bad.some((x) => x.startsWith('test-zz-added-suite: no runner time')), '…and is RED by name: no runner time and no «· N s», it would count 0 s (never nought)');
+  // a suite's time: the file's, or its row's STATEMENT when larger — never statedMsOf's fallback to a why's first number
+  const W = { name: 'test-zz-w', why: 'chrome — a leg that once ran 1080 s before its split' };
+  ok(C.statementMsOf(W) === null && C.statedMsOf(W) === 1080000 && C.shardTimeOf(W, { 'test-zz-w': 20000 }) === 20000
+    && C.shardTimeOf({ name: 'test-zz-s', why: 'chrome · 90 s' }, { 'test-zz-s': 20000 }) === 90000 && C.shardTimeOf({ name: 'test-zz-n', why: 'none' }, {}) === null,
+    'a suite\'s runner time: the larger of the file\'s and its row\'s «· N s»; a why\'s first number that is no statement («ran 1080 s») is not read; neither ⇒ null');
+  // THE REFRESH (r9742 (7)): a time rises on ONE reading; it is lowered only on TWO, both below it — a refresh never makes a red green by itself
+  const RF = C.refreshShardTimes({ a: 100, b: 100, c: 100, d: 100 }, { a: [150], b: [60], c: [60, 70], e: [5] });
+  ok(RF.ms.a === 150 && RF.ms.b === 100 && RF.ms.c === 70 && RF.ms.d === 100 && RF.ms.e === 5 && RF.lowered.length === 1 && RF.lowered[0].readings.join() === '60,70' && RF.kept.length === 1 && RF.kept[0].name === 'b' && RF.added.join() === 'e',
+    'the refresh: raised on one reading (a 100 → 150); ONE reading lower is kept (b stays 100); TWO readings lower it to the larger (c 100 → 70, said with 60 and 70); an unread suite keeps its time (d); a new one is added (e)');
   // B-9ab7 THE IN-SHARD ORDER ON A FRESH RUNNER: no markers there, so the order is the checked-in times (markers win per suite), else
   // the time the row states — never the table position for a suite that has a time anywhere
   { const has = typeof C.orderTimings === 'function' && typeof C.statedMsOf === 'function';
@@ -243,7 +271,7 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
       'WIRING: the heavy gate orders its lanes by the markers, else the tree\'s checked-in runner times, else the rows\' stated times'); }
   // the two runners together: the hosted shards + the self-hosted batch = the tier, each suite once
   const together = [...lp.shards.flat().map((s) => s.name), ...names(plan.self)];
-  ok(together.length === heavy.length && new Set(together).size === heavy.length, `the 7 hosted shards + the desktop batch run ${together.length} = the ${heavy.length} heavy suites, each exactly once`);
+  ok(together.length === heavy.length && new Set(together).size === heavy.length, `the ${N} hosted shards + the desktop batch run ${together.length} = the ${heavy.length} heavy suites, each exactly once`);
   const wf = readR('.github/workflows/ci.yml');
   const hostedRun = /node scripts\/ci\.mjs --heavy --dirty-ok --host=hosted --shard \$\{\{ matrix\.shard \}\}\/7/;
   ok(hostedRun.test(wf) && /shard:\s*\[1, 2, 3, 4, 5, 6, 7\]/.test(wf) && /branches: \[master, 'ci\/\*\*'\]/.test(wf), 'ci.yml runs the HOSTED half as 7 shards (and a ci/** push gets the same mirror)');
@@ -282,10 +310,59 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
     '`ci.mjs --hosts` prints the partition, the design diff and the doors with their roads (exit 0)');
   ok(cli(['--heavy', '--host=laptop', '--shard', '1/6', '--dry-run']).status === 2, '--host=laptop is a loud exit 2');
   // ONE slice through the CLI is enough to hold it to the in-process split above (the partition is asserted there)
-  const d4 = cli(['--heavy', '--host=hosted', '--shard', '4/7', '--dry-run']);
+  const d4 = cli(['--heavy', '--host=hosted', '--shard', `4/${N}`, '--dry-run']);
   const listed4 = d4.status === 0 ? d4.stdout.split('\n').filter((l) => /^  test-/.test(l)).map((l) => l.trim()) : [];
-  ok(listed4.length > 20 && listed4.slice().sort().join() === names(lp.shards[3]).sort().join() && /\(--host=hosted\) — LPT: \d+ s of suites/.test(d4.stdout),
-    `--heavy --host=hosted --shard 4/7 --dry-run lists exactly LPT slice 4 (${listed4.length} suites) — the matrix job and this gate cut the same split`);
+  ok(listed4.length > 20 && listed4.slice().sort().join() === names(lp.shards[3]).sort().join() && /\(--host=hosted\) — the shard law: need \d+\.\d min/.test(d4.stdout),
+    `--heavy --host=hosted --shard 4/${N} --dry-run lists exactly slice 4 of the need-packing (${listed4.length} suites), its need said — the matrix job and this gate cut the same split`);
+  { // THE REFRESH's CLI (--dry-run reads the tree's file and writes nothing): two readings below a suite's time lower it, said with both; one is kept
+    const tmd = mktmp('shard-refresh'), pick = hosted.map((s) => s.name).find((n) => tm && tm[n] >= 60000);
+    const lg = (k, ms) => { const f = path.join(tmd, `run${k}.log`); fs.writeFileSync(f, `2026-12-07T08:00:00.0000000Z   ✓ ${pick} (${ms}ms) [lane 1] — ALL PASS (3)\n`); return f; };
+    const before = readR('scripts/fixtures/ci-shard-timings.json'), half = Math.round(tm[pick] / 2);
+    const two = cli(['--shard-timings', lg(1, half), lg(2, half + 1000), '--dry-run']), one = cli(['--shard-timings', lg(3, half), '--dry-run']);
+    ok(new RegExp(`lowered ${pick}: \\d+ s → \\d+ s on the readings \\d+ s, \\d+ s`).test(two.stdout) && new RegExp(`kept ${pick} at \\d+ s: 1 reading lower`).test(one.stdout)
+      && /the hosted shards under these times/.test(two.stdout) && readR('scripts/fixtures/ci-shard-timings.json') === before,
+      `--shard-timings <logs> --dry-run: two readings below ${pick}'s time lower it, said with both; one is kept; each shard's need said; the file is not written`, { two: two.stdout.slice(0, 600), one: one.stdout.slice(0, 600) });
+  }
+}
+
+// ── §8e THE JOB's DEADLINE (主开发 r9739 / r9742 (10), lane bl-ci, 2026-12-07): a hosted shard ends INSIDE its bound, by its own word ──
+console.log('\n§8e the job\'s deadline — the step stops before the runner cuts it: no new suite past the stop, no second try without room, OUT OF TIME is red');
+{
+  const C = await import('./ci.mjs');
+  // PURE, the clock handed in (never a real wait)
+  const dl = C.jobDeadlineOf({ t0: 1000, boundMin: 60 }), at = (min) => 1000e3 + min * 60000;
+  ok(!!dl && dl.stopAtMs === at(60) - C.HEAVY_DEADLINE_ROOM_MS && C.jobDeadlineOf({ t0: '', boundMin: 60 }) === null && C.jobDeadlineOf({ t0: 1000, boundMin: null }) === null,
+    `the deadline: the job's start (VS_CI_JOB_T0) + its bound − ${C.HEAVY_DEADLINE_ROOM_MS / 60000} min for the upload; no start or no bound ⇒ none (a run off the runner)`);
+  const a = C.deadlineSays(dl, at(30), 10 * 60000), b = C.deadlineSays(dl, at(50), 10 * 60000), c = C.deadlineSays(dl, at(57));
+  ok(a.start && a.again && b.start && !b.again && !c.start && C.deadlineSays(null, at(99), 1e9).again,
+    'at 30 min a red of 10 min is tried again; at 50 min it is not (7 min left); at 57 min no suite starts; with no deadline, always');
+  const line = C.shardReadingLine({ job: 'heavy 4/8', nowMs: at(41), t0Ms: 1000e3, total: 69, done: [{ name: 'test-a', ms: 12000, tries: 1, ok: true }, { name: 'test-c', ms: 850000, tries: 2, ok: false }], running: [{ name: 'test-b', at: at(39) }] });
+  ok(line === 'heavy 4/8 at 41 min of its job: 2 of 69 read (1 red); running test-b since 120 s; not started 66 — test-a 12 s, test-c 850 s×2 ✗',
+    'the running reading: what ran (each suite\'s seconds, its try, a red), what runs since when, what has not started', line);
+  // THE STEP, end to end on a stub repository (the real ci.mjs, a `node -e 0` build): a ci.yml stating the bound, a PLACED slow suite
+  // (its runner time in the stub's own timings file) and the job's start handed in — never a real wait
+  const stubRun = (tag, { t0Ago = null, red = false, place = null } = {}) => {
+    const stub = stubGateRepo('deadline-' + tag);
+    fs.mkdirSync(path.join(stub.root, '.github', 'workflows'), { recursive: true });
+    fs.writeFileSync(path.join(stub.root, '.github', 'workflows', 'ci.yml'), 'jobs:\n  heavy-shards:\n    timeout-minutes: 60\n    steps:\n      - run: true\n');
+    if (place) { fs.mkdirSync(path.join(stub.root, 'scripts', 'fixtures'), { recursive: true }); fs.writeFileSync(path.join(stub.root, 'scripts', 'fixtures', 'ci-shard-timings.json'), JSON.stringify({ ms: { [STUB_SLICE]: place } }) + '\n'); }
+    if (red) fs.writeFileSync(path.join(stub.root, 'scripts', STUB_SLICE + '.mjs'), "console.log('  ✗ a planted red'); process.exit(1);\n");
+    git(stub.root, ['add', '-A']); git(stub.root, ['commit', '-q', '-m', 'the deadline stub']);
+    const mdir = mktmp('deadline-' + tag + '-m');
+    const r = spawnSync(process.execPath, [path.join(stub.root, 'scripts', 'ci.mjs'), '--heavy', '--dirty-ok', '--markers=' + mdir, '--only=' + STUB_SLICE, '--lock=' + path.join(mdir, 'lock')],
+      { cwd: stub.root, encoding: 'utf-8', env: { ...GIT_ENV, VS_CI_JOB_T0: t0Ago === null ? '' : String(Math.floor(Date.now() / 1000) - t0Ago * 60) } });
+    return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
+  };
+  const late = stubRun('late', { t0Ago: 58 });
+  ok(late.status === 1 && /HEAVY TIER OUT OF TIME/.test(late.out) && new RegExp(`not reached: ${STUB_SLICE}`).test(late.out) && !/npm run build/.test(late.out) && !new RegExp(`[✓✗] ${STUB_SLICE} `).test(late.out) && !/HEAVY (GATE|TIER) GREEN/.test(late.out),
+    'past the stop (the job 58 min old, 3 min of room): no build, no suite — OUT OF TIME, exit 1 (red, never green), the suite named «not reached»', late.out.slice(-1500));
+  const tight = stubRun('tight', { t0Ago: 10, red: true, place: 3600000 });
+  ok(tight.status === 1 && new RegExp(`✗ ${STUB_SLICE}: no room for its second try`).test(tight.out) && !/retrying once/.test(tight.out) && new RegExp(`HEAVY (GATE|TIER) RED for \\w+ in \\d+s — failed: ${STUB_SLICE}`).test(tight.out),
+    'a red whose runner time (placed: 60 min) passes the room left (47 min) is NOT tried again — red by name «no room for its second try»', tight.out.slice(-1500));
+  const roomy = stubRun('roomy', { t0Ago: 10, red: true, place: 1000 });
+  ok(/retrying once before calling it red/.test(roomy.out) && !/no room for its second try/.test(roomy.out), 'CONTROL: the same red with room (placed: 1 s) is tried again, as before', roomy.out.slice(-1500));
+  const off = stubRun('off');
+  ok(off.status === 0 && /HEAVY (GATE|TIER) GREEN/.test(off.out) && !/OUT OF TIME|the job's deadline/.test(off.out), 'CONTROL: a run with no job start handed in (off the runner) has no deadline and runs as before', off.out.slice(-1500));
 }
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
