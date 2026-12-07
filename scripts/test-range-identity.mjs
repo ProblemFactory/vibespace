@@ -531,18 +531,46 @@ console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555 / r9612): th
   const HPs = read('src/history-pass.js'), named = HPs.slice(HPs.indexOf('function namedIds(mm) {'), HPs.indexOf('\n}\n', HPs.indexOf('function namedIds(mm) {')));
   const words = PASS.CARRIED.map((x) => x.word), seedRows = PASS.CARRIED.filter((x) => x.word === 'seed').map((x) => x.name);
   const seed0 = PASS.seedAt(P, (k) => En[k] || null, runStarts(M.L).filter((k) => k > 0).pop(), n);
-  // 主开发 r9612 (must one): THE LEG READS THE CONVERTER — every map or set its three files carry («this.X = new Map|Set(», and the lazy
-  // «(this.X || (this.X = new Map|Set(») is a row of CARRIED, of NOT_A_MERGE, or of the pass's WIRING / LET_GO / GLOBAL, each with its
-  // reason; one planted map is red
-  const convNames = (src) => { const o = new Set(); for (const m of src.matchAll(/this\.([A-Za-z_]\w*)\s*=\s*new (?:Map|Set)\(/g)) o.add(m[1]); for (const m of src.matchAll(/\(this\.([A-Za-z_]\w*)\s*\|\|\s*\(this\.\1\s*=\s*new (?:Map|Set)\(/g)) o.add(m[1]); return [...o]; };
-  const rowed = new Set([...PASS.CARRIED.map((x) => x.name), ...PASS.NOT_A_MERGE.map((x) => x.name), ...PASS.WIRING, ...PASS.LET_GO, ...PASS.GLOBAL]);
+  // 主开发 r9612 / r9668 (the must): THE CENSUS ANCHORS ON WHAT CANNOT BE SPELLED ANOTHER WAY — (a) THE MAKING: every «new Map(» and
+  // «new Set(» in the converter's three files, whatever the statement around it, is attributed by the name its statement gives it (the
+  // last assignment target before it: this.X — a row; a local, a constant, a class's static — CONVERTER_LOCALS; an entry's own field, a
+  // spread or iterated temporary — CONVERTER_LOCALS); a site it cannot attribute is red, so a new spelling can only add a name or a red;
+  // (b) THE RUN: after the stand-in is converted, every table the manager holds (a Map, a Set, an Array, a plain object) is a row, or
+  // RUN_STATE's — this catches a table made by no «new Map|Set» and one never touched by a spelling. Controls: one planted table per
+  // spelling the tree uses (this.X = new Map(); the lazy (this.X || (this.X = new Set())); the self-or this.X = this.X || new Map(); a
+  // local not named), and one made only at run time — each red
+  const ROWS = new Set([...PASS.CARRIED.map((x) => x.name), ...PASS.NOT_A_MERGE.map((x) => x.name), ...PASS.WIRING, ...PASS.LET_GO, ...PASS.GLOBAL]);
+  const LOCALS = new Set(PASS.CONVERTER_LOCALS.map((x) => x.name)), RUNSTATE = new Set(PASS.RUN_STATE.map((x) => x.name));
+  const TARGET = /(this\.\w+|[A-Z]\w*\.\w+|\b[a-zA-Z_]\w*)\s*(?:\|\||&&|\?\?)?=(?![=>])/g;
+  const attribute = (t, at) => {
+    const pre = t.slice(Math.max(0, at - 600), at), cut = Math.max(pre.lastIndexOf(';'), pre.lastIndexOf('{\n'), pre.lastIndexOf('}\n'), pre.lastIndexOf('\n\n'));
+    const stmt = cut >= 0 ? pre.slice(cut + 1) : pre;
+    if (/\.\.\.\s*$/.test(stmt) || /\bof\s*$/.test(stmt)) return { kind: 'local', name: '(a temporary)' };
+    const key = /(\w+)\s*:\s*$/.exec(stmt); if (key) return { kind: 'local', name: key[1] };
+    let tg = null; for (const m of stmt.matchAll(TARGET)) tg = m[1];
+    if (!tg) return { kind: 'unattributed', name: stmt.slice(-60).replace(/\s+/g, ' ') };
+    return tg.startsWith('this.') ? { kind: 'this', name: tg.slice(5) } : { kind: 'local', name: tg };
+  };
+  const makingRed = (srcs) => { const out = []; let sites = 0; for (const [f, t] of srcs) for (const m of t.matchAll(/new (?:Map|Set)\(/g)) { sites++; const a = attribute(t, m.index); if (a.kind === 'unattributed' || (a.kind === 'this' ? !ROWS.has(a.name) : !LOCALS.has(a.name))) out.push(`${f}: ${a.kind} ${a.name}`); } return { out, sites }; };
   const convSrcs = ['src/message-manager.js', 'src/message-window.js', 'src/codex-message-manager.js'].map((f) => [f, read(f)]);
-  const censusOf = (srcs) => srcs.flatMap(([f, t]) => convNames(t).filter((nm) => !rowed.has(nm)).map((nm) => `${f}: ${nm}`));
-  const unrowed = censusOf(convSrcs), planted = censusOf(convSrcs.map(([f, t], q) => [f, q === 0 ? t + '\nclass Planted { at() { this._plantCards = new Map(); } }\n' : t]));
-  const counted = convSrcs.reduce((x, [, t]) => x + convNames(t).length, 0), both = PASS.CARRIED.filter((x) => PASS.NOT_A_MERGE.some((y) => y.name === x.name)).map((x) => x.name);
-  ok(unrowed.length === 0 && planted.length === 1 && /_plantCards/.test(planted[0]) && both.length === 0 && PASS.CARRIED.length >= 16 && words.every((w) => w === 'seed' || w === 'window')
-    && [...PASS.CARRIED, ...PASS.NOT_A_MERGE].every((x) => typeof x.why === 'string' && x.why.length >= 40) && J(Object.keys(seed0.merge).sort()) === J(seedRows.slice().sort()) && !/mm\./.test(named),
-    `THE LAW READS THE CONVERTER: ${counted} maps and sets in its three files, each a row — CARRIED ${PASS.CARRIED.length} («in the seed»: ${seedRows.join(', ')}; the rest «window», each with its reason), NOT_A_MERGE ${PASS.NOT_A_MERGE.length} (each with why it is no merge), the pass's own WIRING, LET_GO, GLOBAL; the seed carries exactly the «seed» rows; namedIds reads the table — RED: one planted map found (${planted.join(', ') || 'none'})`, unrowed);
+  const making = makingRed(convSrcs);
+  const PLANTS = { 'this.X = new Map()': '\nclass P1 { a() { this._plantA = new Map(); } }\n', 'the lazy (this.X || (this.X = new Set()))': '\nclass P2 { a() { (this._plantB || (this._plantB = new Set())).add(1); } }\n',
+    'the self-or this.X = this.X || new Map()': '\nclass P3 { a() { this._plantC = this._plantC || new Map(); } }\n', 'a local not named': '\nfunction p4() { const plantD = new Map(); return plantD; }\n' };
+  const plantRed = Object.fromEntries(Object.entries(PLANTS).map(([k, txt]) => [k, makingRed(convSrcs.map(([f, t], q) => [f, q === 0 ? t + txt : t])).out.filter((x) => /plant/.test(x))]));
+  // (b) THE RUN: the stand-in converted whole, every table the manager holds
+  const isTable = (v) => v instanceof Map || v instanceof Set || Array.isArray(v) || (!!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype);
+  const runOf = (patch) => {
+    const proto = require(path.join(REPO, 'src/message-manager.js')).MessageManager.prototype, orig = proto._processMessage;
+    if (patch) proto._processMessage = function (...a) { this['_plant' + 'Run'] = this['_plant' + 'Run'] || {}; return orig.apply(this, a); };
+    try { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); mm.convertHistory(M.L.map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r))); return Object.keys(mm).filter((k) => isTable(mm[k]) && !ROWS.has(k) && !RUNSTATE.has(k)); }
+    finally { proto._processMessage = orig; }
+  };
+  const runRed = runOf(false), runPlant = runOf(true);
+  const both = PASS.CARRIED.filter((x) => PASS.NOT_A_MERGE.some((y) => y.name === x.name)).map((x) => x.name);
+  ok(making.out.length === 0 && runRed.length === 0 && Object.values(plantRed).every((x) => x.length === 1) && runPlant.length === 1 && runPlant[0] === '_plantRun' && both.length === 0
+    && PASS.CARRIED.length >= 16 && words.every((w) => w === 'seed' || w === 'window') && [...PASS.CARRIED, ...PASS.NOT_A_MERGE, ...PASS.CONVERTER_LOCALS, ...PASS.RUN_STATE].every((x) => typeof x.why === 'string' && x.why.length >= 40)
+    && J(Object.keys(seed0.merge).sort()) === J(seedRows.slice().sort()) && !/mm\./.test(named),
+    `THE CENSUS ANCHORS ON THE MAKING AND THE RUN: (a) all ${making.sites} sites where the converter's three files make a Map or a Set are attributed by their statements' names (rows: CARRIED ${PASS.CARRIED.length}, NOT_A_MERGE ${PASS.NOT_A_MERGE.length}, the pass's own; named locals ${PASS.CONVERTER_LOCALS.length}) — unattributed or unrowed: ${making.out.length}; (b) the stand-in converted, every table the manager holds is a row or RUN_STATE's (${PASS.RUN_STATE.length}) — unrowed: ${J(runRed)}; RED, one planted table per spelling: ${J(plantRed)}; one made only at run time: ${J(runPlant)}`, { making: making.out, runRed });
   // the seed's added bytes: what the answer grows by (the maps already live in the pass's checkpoint blobs, counted there)
   const grown = J(seed0).length - J((({ merge, ...t }) => t)(seed0)).length;
   const capped = PASS.CARRIED.find((x) => x.name === '_codeChangeCards').take({ _codeChangeCards: new Map(Array.from({ length: 300 }, (_, q) => [`https://example.invalid/pr/${q}`, `c${q}`])) });

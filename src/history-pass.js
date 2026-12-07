@@ -221,11 +221,30 @@ const NOT_A_MERGE = [
   { name: '_cliPlaced', why: 'the hub\'s own send ids its CLI record placed: read only for the hub\'s live copies, which a transcript never holds' },
   { name: '_writesLostSeen', why: 'the hub\'s replay of a lost-writes notice against its live twin: one record seen twice at a rebuild, never a fold across records' },
   { name: '_fedUuids', why: 'the records a view not proven whole was fed while it converts (record 3326, on the train): read by a cut\'s anchor test, cleared at the conversion\'s end — never a fold' },
+  { name: '_harnessTasks', why: 'the harness task list (TaskCreate / TaskUpdate rows): a side record the live stream emits as the todos meta, and only when it emits — a conversion draws no card from it' },
+  { name: '_pendingTaskCreates', why: 'a TaskCreate call\'s subject until its result names the task\'s id: it feeds the harness task list above, never a card' },
   { name: '_addedKinds', why: 'the status bar\'s quiet chip of record kinds added: a count, never a card' },
   { name: '_floatFacts', why: 'an afloat message\'s placement facts: the afloat row\'s own (window, above), never a key a later record folds by' },
   { name: '_floatSeq', why: 'the order afloat messages went afloat: the afloat row\'s own (window, above), never a fold' },
   { name: '_landedFloats', why: 'the afloat messages that took their place: the afloat row\'s own (window, above), never a fold' },
   ...['_agentMsgSeen', '_collabByCall', '_collabSeen', '_lastRidKeys', 'pendingApprovals', 'streamingAgentMessages', 'streamingReasoningMessages', 'toolCallMessageIds'].map((name) => ({ name, why: 'the codex converter\'s: its harness has no pass (passable), so no seed and no stamp ever meet its maps' })),
+];
+/** 主开发 r9668 (the must): THE NAMED LOCALS — every other site in the converter's three files where a Map or a Set is MADE, by the name
+ *  its statement gives it (a module's constant table, a function's local, an entry's own field sets, a class's process-wide set, an
+ *  expression's temporary); test-range-identity §10b attributes every making site to a row or to this list, and a site it cannot
+ *  attribute is red. RUN_STATE: the tables a converted manager holds that are no merge and no making site above (filled by the run) */
+const CONVERTER_LOCALS = [
+  ...['HANDLED_SYSTEM_SUBTYPES', 'KNOWN_IGNORED_RECORD_TYPES', 'KNOWN_IGNORED_SYSTEM_SUBTYPES', 'TERMINAL_TASK_STATUS', 'ITEM_COMPLETED_SKIPPED_TYPES', 'SKIPPED_EVENT_TYPES', 'SKIPPED_RECORD_TYPES', 'SKIPPED_RESPONSE_ITEM_TYPES'].map((name) => ({ name, why: 'a module\'s constant table of record kinds, filled once at load: never written by a record, never a card' })),
+  { name: 'DRIFT_LEDGER', why: 'the process-wide drift ledger, a row a conversation and shape (its rows: «rows»): the System window\'s count, never a card' },
+  { name: 'rows', why: 'one conversation\'s rows of the drift ledger above (DRIFT_LEDGER.get(conv) || new Map()), never a card' },
+  ...['ks', 'live', 'named', 'out', 'said', '_kindsCounted'].map((name) => ({ name, why: 'a function\'s own local, made and dropped in one call: never state the converter keeps between records' })),
+  ...['fields', 'enums', 'keys'].map((name) => ({ name, why: 'a drift entry\'s own field sets, inside a row of _shapeDrift or of the drift ledger: part of that row, not a table of its own' })),
+  ...['MessageManager._seenShapeDrift', 'MessageManager._seenUnknownSubtypes', 'CodexMessageManager._seenShapeDrift', 'CodexMessageManager._seenUnknownRecords'].map((name) => ({ name, why: 'a class\'s process-wide set for telemetry said once a process: never a conversation\'s, never a card' })),
+  { name: '(a temporary)', why: 'a set spread or iterated in the same expression ([...new Set(x)], for (… of new Set(x))): it lives for that expression only' },
+];
+const RUN_STATE = [
+  { name: 'messages', why: 'the cards themselves, in their order: the window\'s own list (messageIndex is its index), never a key a later record folds by' },
+  { name: '_queue', why: 'the wrapper\'s prompt queue as last published (the hub\'s live queue, replaced whole at each publish): never a transcript\'s fold, never a card' },
 ];
 /** the ids the carried fields name (their cards stay FULL in the window, whatever their age) — exactly the table's */
 function namedIds(mm) {
@@ -408,7 +427,10 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {})
   // complete it, as the whole does: a hook's and a safety stop's — the lines that folded into it in the pass (pass.folds), fed once
   // (they only fold); a code-change card's and a drift card's — the pass's own copy (this page's card with its content as the whole
   // leaves it: those maps name it, so the pass keeps it whole). The page directly above a resident takes them only when that resident
-  // is SEEDED (it then draws nothing for them); an older page always (the page below it, a checkpoint's, draws nothing for them)
+  // is SEEDED (it then draws nothing for them); an older page always, and the page below it (a checkpoint's) draws nothing for them —
+  // beside an UNSEEDED resident the page directly above takes none and the resident draws the record again: the attach unit's rule
+  // (line 8: an unseeded resident reads no range page at all) leaves no such seam; until it stands that scene is open. At most
+  // FOLD_LINES_MAX lines a card: a sixty-fifth completing line is not drawn (a named limit)
   const folding = !useCeil || seededBelow === true;
   if (folding && pass.folds) {
     const fl = [...new Set(minted.flatMap((m) => pass.folds.get(m.id) || []).filter((l) => l >= k && !far.includes(l)))].sort((x, y) => x - y);
@@ -481,4 +503,4 @@ function passable(backend) {
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
