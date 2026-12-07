@@ -297,6 +297,37 @@ export function holdSessionMetas(held, roots, dataDirs, opts = {}) {
  *  the AGENT_BROWSER_SOCKET_DIR it is handed, so an ask handed the record's folder looks one level too deep and answers active:false
  *  (it named no daemon). → the folder above namespaces; a folder that is no <x>/namespaces/<ns>/run (a root already: an attach
  *  record's) as handed, resolved; null for none */
+/** r9693 (主开发, the held ends' follow): THE DEVICE AGENT's ROOT by the agent's own rule (src/agentd/agentd.js; its twin
+ *  src/agentd/lock-holder.js rootOfEnviron, pinned equal by test-pid-identity): VIBESPACE_DEVICE_ROOT, else VIBESPACE_AGENTD_ROOT, else
+ *  <HOME>/.vibespace/agentd — from an environment object. → the root, or null (no name and no home) */
+export function agentRootOf(env = {}) {
+  const e = env && typeof env === 'object' ? env : {};
+  if (e.VIBESPACE_DEVICE_ROOT) return String(e.VIBESPACE_DEVICE_ROOT);
+  if (e.VIBESPACE_AGENTD_ROOT) return String(e.VIBESPACE_AGENTD_ROOT);
+  return e.HOME ? path.join(String(e.HOME), '.vibespace', 'agentd') : null;
+}
+/** r9693: A HUB's DEVICE AGENT by its OWN birth record (`<root>/state/agentd.birth`: {pid, start, boot}, written by the agent at its
+ *  start), the root by the agent's own rule over the environment the hub ran with (agentRootOf). Held ONLY when that root lies under
+ *  one of the run's own roots by its own path (tiedUnder: through no link) — a name in that environment that sends the root elsewhere
+ *  names ANOTHER agent: nothing of it is read or held, said. Its start a Linux birth token (`l<starttime>`) and no earlier than the
+ *  run's; the agent's children read now. → the identity held, or null */
+export function holdAgentBirth(held, { env = {}, roots, what = 'the hub\'s device agent', ...opts } = {}) {
+  const o = optsOf(opts), rs = runRoots(roots, o);
+  const root = agentRootOf(env);
+  if (!root) { held.leave(`${what}: its environment names no root and no home — nothing read`); return null; }
+  if (!rs.some((r) => tiedUnder(root, r, { lstat: o.lstat }))) { held.leave(`${what}: its root ${JSON.stringify(root)} is not under ${rs.join(' or ')} by its own path — another agent's: nothing of it is read or held`); return null; }
+  const bf = path.join(root, 'state', 'agentd.birth');
+  if (throughNoLink(held, bf, rs, o, `${what}'s birth record`) !== true) return null;   // absent (never started), or a link: nothing held
+  const j = readJson(bf, o.read);
+  if (!j.ok) { held.leave(`${what}: its birth record ${bf} was not read (${j.code}) — nothing held`); return null; }
+  const b = j.v && typeof j.v === 'object' ? j.v : {}, t = String(b.start || '');
+  const id = Number(b.pid) > 1 && t[0] === 'l' && /^\d+$/.test(t.slice(1)) ? { pid: Number(b.pid), starttime: t.slice(1) } : null;
+  if (!id) { held.leave(`${what}: its birth record names no Linux birth — nothing held`); return null; }
+  if (!bornIn(o.proc, id)) { held.leave(`${what}: the pid its birth names was not born since this run: not judged`, { pid: id.pid }); return null; }
+  if (held.add(id, what, 'its birth record')) held.addTree(id, what, 'its birth record');
+  return id;
+}
+
 export function driverSocketRoot(socketDir, ns) {
   if (!socketDir) return null;
   const p = path.resolve(String(socketDir)), tail = path.sep + path.join('namespaces', String(ns || ''), 'run');
