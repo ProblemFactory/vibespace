@@ -863,14 +863,6 @@ function warmSessionJsonlAsync(claudeSessionId, cwd, opts = null) {
 }
 /** the session's transcript path as memory knows it — the last find's, else its folder's (pure) — for the storage's guard */
 const knownPathOf = (id, cwd) => _fpOf.get(id) || (cwd ? transcriptPathOf(id, cwd) : null);
-/** r9990 (a), the E4 attach's PLACE with no find on the loop (src/harnesses/claude.js store.placeAsync): the path a find answered,
- *  else the conversation's folder's own path when a file is there (ONE asynchronous stat), else null — one that moved, never found yet */
-async function placeOfAsync(id, cwd) {
-  const found = _fpOf.get(id); if (found) return found;
-  const own = id && cwd ? transcriptPathOf(id, cwd) : null;
-  const st = own ? await fs.promises.stat(own).catch(() => null) : null;
-  return st && st.isFile() ? own : null;
-}
 async function warmOnce(claudeSessionId, cwd, opts = null) {
   const bulk = !!(opts && opts.bulk === true);   // r935: a bulk resume's first attach (ws-handler `_bulkRead`); every other ask is a person's
   const known = knownPathOf(claudeSessionId, cwd);
@@ -2325,7 +2317,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { knownPathOf, placeOfAsync, residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, stuckSaid,
+module.exports = { knownPathOf, residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, stuckSaid,
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,
   extractSessionMeta,
