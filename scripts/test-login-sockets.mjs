@@ -45,7 +45,7 @@ function cut(rel, from, to, tag) {
   const fake = () => { const s = new EventEmitter(); s.destroyed = false; s.destroy = () => { if (s.destroyed) return; s.destroyed = true; s.emit('close'); }; return s; };
   const R = LS.create();
   const a1 = fake(), a2 = fake(), b1 = fake(), c1 = fake();
-  for (const [s, d] of [[a1, 'A'], [a2, 'A'], [b1, 'B'], [c1, 'C']]) R.add(s, d);
+  for (const [s, d] of [[a1, 'A'], [a2, 'A'], [b1, 'B'], [c1, 'C']]) R.keep(s, d);
   const one = R.revokeOne('A');
   ok(one === 2 && a1.destroyed && a2.destroyed && !b1.destroyed && !c1.destroyed && R.count() === 2 && R.count('A') === 0, 'the module: revokeOne ends every socket of that login (both of its tabs), and only those', { one, count: R.count() });
   const moved = R.rebind('B', 'B2'), ended = R.revokeAll('B2');
@@ -53,8 +53,8 @@ function cut(rel, from, to, tag) {
   b1.destroy();
   ok(R.count() === 0, 'the module: a socket\'s own close drops it from the keep (after a rebind too)', R.count());
   const dead = fake(); dead.destroyed = true;
-  ok(R.add(dead, 'D') === false && R.add(fake(), '') === false && R.count() === 0, 'the module: a destroyed socket, or one with no login, is never kept');
-  const e1 = fake(); R.add(e1, 'E');
+  ok(R.keep(dead, 'D') === false && R.keep(fake(), '') === false && R.count() === 0, 'the module: a destroyed socket, or one with no login, is never kept');
+  const e1 = fake(); R.keep(e1, 'E');
   ok(R.forgetAll() === 1 && !e1.destroyed && R.count() === 0 && R.revokeAll() === 0, 'the module: forgetAll stops keeping and ends nothing');
 }
 
@@ -241,7 +241,7 @@ function dispatcherCensus(serverText, authText, pmText) {
   const c = dispatcherCensus(S, A, P);
   ok(c.found && Object.values(c.roads).every(Boolean) && c.dialNever && c.svcWired && c.pmOnce && c.noSecondRead, 'CENSUS (L1 / L5): server.js\'s dispatcher keeps /ws, /proxy/, the desktop and the browser streams before each handler, in the judge\'s turn; a private /svc mount through path-mounts\' one callback after its judge; never a device\'s dial; the keep reads no login a second time', c);
   const r1 = dispatcherCensus(S.replace("    auth.holdSocket(req, socket);\n    desktopStream.handleUpgrade(", '    desktopStream.handleUpgrade('), A, P);
-  const r2 = dispatcherCensus(S.replace("      const { deviceId } = gate;", "      const { deviceId } = gate; auth.holdSocket(req, socket);"), A, P);
+  const r2 = dispatcherCensus(S.replace("    const { deviceId } = gate;", "    const { deviceId } = gate; auth.holdSocket(req, socket);"), A, P);
   ok(r1.roads.desktop === false && r2.dialNever === false, 'CENSUS RED: a dispatcher whose desktop road keeps nothing, and one that keeps a device\'s dial, are each named', { desktop: r1.roads.desktop, dialNever: r2.dialNever });
 }
 
