@@ -1,6 +1,6 @@
 # B-1bdf U3a follow (主开发 r9522): THE FALSE-HOLD BODY — ordinary command lines the sign-in notice must hold NONE of.
 # 320 lines: the fenced shell / PowerShell block lines of the tracked docs and the Bash command fixtures of the suites (the sign-in suites left out),
-# then the round's must lines (a «PS: » head = a PowerShell line). One line a command; a line starting with «#» is a note.
+# then the round's must lines (a «PS: » head = a PowerShell line), then U3b's lines for the new stores. One line a command; a line starting with «#» is a note.
 curl -fsSL https://raw.githubusercontent.com/Member Q/vibespace/master/install.sh | bash
 npm install
 npm run build   # esbuild bundles src/client.js → public/bundle.js (~1.8MB)
@@ -345,3 +345,36 @@ PS: $env:KUBECONFIG = "$HOME\.kube\config"
 PS: gcloud auth print-access-token > t.txt
 PS: gcloud auth print-access-token *> t.txt
 PS: (gh auth token) | Set-Clipboard
+# U3b: the new stores' ordinary lines (their tools at work, their own options and variables, their public parts)
+curl -n https://example.com/f
+curl --netrc-file ~/.netrc -O https://example.com/f
+export NETRC=~/.netrc
+chmod 600 ~/.netrc
+git push origin main
+git config --global credential.helper store
+git config --global credential.helper 'store --file ~/.git-credentials'
+npm install
+npm ci
+npm config list
+npm publish --userconfig ~/.npmrc
+cat .npmrc
+twine upload dist/*
+twine upload --config-file ~/.pypirc dist/*
+gpg -K
+gpg --list-secret-keys --keyid-format long
+gpg --armor --export 0A1B2C > pub.asc
+gpg --sign notes.txt
+gpg --verify notes.txt.gpg
+gpg -o key.asc --export-secret-keys 0A1B2C
+ls -la ~/.gnupg
+export GNUPGHOME=~/.gnupg
+cargo build --release
+cargo publish
+cargo login
+source ~/.cargo/env
+cat ~/.cargo/config.toml
+export CARGO_HOME=~/.cargo
+terraform init
+terraform plan
+terraform login
+terraform apply -auto-approve

@@ -339,6 +339,20 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
     ['Read', { file_path: 'C:\\Users\\userW\\AppData\\Roaming\\gcloud\\application_default_credentials.json' }, 'gcloud', '~/AppData/Roaming/gcloud/application_default_credentials.json', 'read', HW],
     ['PowerShell', { command: 'Get-Content $env:USERPROFILE\\.kube\\config' }, 'kube', '~/.kube/config', 'name', HW],
     ['PowerShell', { command: 'type $env:AZURE_CONFIG_DIR\\msal_token_cache.json' }, 'azure', '~/.azure/msal_token_cache.json', 'name', HW],
+    // U3b (主开发 r9458): the rest of the table — a row each, their variables and their printers
+    ['Bash', { command: 'cat ~/.netrc' }, 'netrc', '~/.netrc', 'name'], ['Read', { file_path: '/home/u/.netrc' }, 'netrc', '~/.netrc', 'read'],
+    ['Bash', { command: 'cat $NETRC' }, 'netrc', '~/.netrc', 'name'], ['Bash', { command: 'cat /srv/ci/.netrc' }, 'netrc', '/srv/ci/.netrc', 'name'],
+    ['Bash', { command: 'cat ~/.git-credentials' }, 'git', '~/.git-credentials', 'name'], ['Bash', { command: 'cat ~/.config/git/credentials' }, 'git', '~/.config/git/credentials', 'name'],
+    ['Bash', { command: 'cat $XDG_CONFIG_HOME/git/credentials' }, 'git', '~/.config/git/credentials', 'name'],
+    ['Bash', { command: 'cat ~/.npmrc' }, 'npm', '~/.npmrc', 'name'], ['Read', { file_path: '/home/u/.npmrc' }, 'npm', '~/.npmrc', 'read'],
+    ['Bash', { command: 'cat ~/.pypirc' }, 'pypi', '~/.pypirc', 'name'],
+    ['Bash', { command: 'cat ~/.gnupg/private-keys-v1.d/0A1B2C.key' }, 'gpg', '~/.gnupg/private-keys-v1.d/0A1B2C.key', 'name'], ['Bash', { command: 'cat ~/.gnupg/secring.gpg' }, 'gpg', '~/.gnupg/secring.gpg', 'name'],
+    ['Bash', { command: 'cat $GNUPGHOME/secring.gpg' }, 'gpg', '~/.gnupg/secring.gpg', 'name'], ['Bash', { command: 'cp -r ~/.gnupg/private-keys-v1.d backup/' }, 'gpg', '~/.gnupg/private-keys-v1.d', 'name'],
+    ['Bash', { command: 'cat ~/.cargo/credentials.toml' }, 'cargo', '~/.cargo/credentials.toml', 'name'], ['Bash', { command: 'cat $CARGO_HOME/credentials' }, 'cargo', '~/.cargo/credentials', 'name'],
+    ['Bash', { command: 'cat ~/.terraform.d/credentials.tfrc.json' }, 'terraform', '~/.terraform.d/credentials.tfrc.json', 'name'], ['Bash', { command: 'cat ~/.terraformrc' }, 'terraform', '~/.terraformrc', 'name'],
+    ['Bash', { command: 'git credential fill' }, 'git', 'git credential fill', 'print'], ['Bash', { command: "printf 'protocol=https\\nhost=example.com\\n' | git credential fill" }, 'git', 'git credential fill', 'print'],
+    ['Bash', { command: 'gpg --armor --export-secret-keys 0A1B2C' }, 'gpg', 'gpg --export-secret-keys', 'print'], ['Bash', { command: 'gpg --export-secret-subkeys' }, 'gpg', 'gpg --export-secret-subkeys', 'print'],
+    ['PowerShell', { command: 'Get-Content $HOME\\_netrc' }, 'netrc', '~/_netrc', 'name', HW], ['Read', { file_path: 'C:\\Users\\userW\\.git-credentials' }, 'git', '~/.git-credentials', 'read', HW],
   ];
   // the ordinary work near each store that must NOT card (r9454 (c)), the captured printers (r9458 (1)), the search's pattern
   const SMISSES = [
@@ -376,6 +390,17 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
     // unit 2a's search card: a search's PATTERN is text
     ['Bash', { command: "rg '~/.ssh/id_rsa' src/" }], ['Bash', { command: 'grep -rn "~/.aws/credentials" docs/' }], ['Bash', { command: 'grep -e ~/.kube/config -r .' }],
     ['PowerShell', { command: "Select-String -Pattern '~\\.ssh\\id_rsa' -Path src\\*" }, HW], ['PowerShell', { command: "sls '~\\.aws\\credentials' docs\\*.md" }, HW],
+    // U3b: each new store's ordinary work, its tool using it (curl --netrc-file, npm --userconfig, twine --config-file, its own variable),
+    // its printers captured or written to a file, its public parts, a project's own .npmrc
+    ['Bash', { command: 'curl -n https://example.com/f' }], ['Bash', { command: 'curl --netrc-file ~/.netrc https://example.com/f' }], ['Bash', { command: 'curl --netrc-file=$NETRC https://example.com/f' }],
+    ['Bash', { command: 'export NETRC=~/.netrc' }], ['Bash', { command: 'chmod 600 ~/.netrc' }],
+    ['Bash', { command: 'git push origin main' }], ['Bash', { command: 'git config --global credential.helper store' }], ['Bash', { command: 'X=$(git credential fill <<< "protocol=https")' }],
+    ['Bash', { command: 'npm install' }], ['Bash', { command: 'npm config list' }], ['Bash', { command: 'npm publish --userconfig ~/.npmrc' }], ['Bash', { command: 'cat /home/u/proj/.npmrc' }],
+    ['Bash', { command: 'twine upload --config-file ~/.pypirc dist/*' }],
+    ['Bash', { command: 'gpg -K' }], ['Bash', { command: 'gpg --list-secret-keys' }], ['Bash', { command: 'gpg --armor --export 0A1B2C > pub.asc' }], ['Bash', { command: 'gpg -o key.asc --export-secret-keys 0A1B2C' }],
+    ['Bash', { command: 'gpg --export-secret-keys 0A1B2C > key.asc' }], ['Bash', { command: 'cat ~/.gnupg/gpg.conf' }], ['Bash', { command: 'ls ~/.gnupg/private-keys-v1.d' }], ['Bash', { command: 'export GNUPGHOME=~/.gnupg' }],
+    ['Bash', { command: 'cargo build' }], ['Bash', { command: 'cargo publish' }], ['Bash', { command: 'source ~/.cargo/env' }], ['Bash', { command: 'cat ~/.cargo/config.toml' }], ['Bash', { command: 'CARGO_HOME=~/.cargo cargo build' }],
+    ['Bash', { command: 'terraform plan' }], ['Bash', { command: 'terraform login' }],
   ];
   const sHit = SHITS.map(([t, i, kind, file, act, home, cwd]) => ({ t, i, kind, file, act, got: MS.sshKeyNoticeOf(t, i, home || H, cwd || null) }));
   const sMiss = SMISSES.map(([t, i, home]) => ({ t, i, got: MS.sshKeyNoticeOf(t, i, home || H, null) }));
@@ -421,6 +446,14 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
   const NOAMP = M.load(MATCH_REL, anchored(SSRC, "      if (c === '&' && d === '>') { endWord();", "      if (false) { endWord();", 'amp-redirect'), 'amp-redirect');
   ok(NOAMP.sshKeyNoticeOf('Bash', { command: 'gh auth token &> tok.txt' }, H) !== null, 'RED (r9522: &> read as a separator): a captured printer into a file cards');
   ok(NOCRED.sshKeyNoticeOf('Bash', { command: 'kubectl --kubeconfig ~/.kube/config get pods' }, H) !== null, 'RED (no credential option): kubectl naming its own kubeconfig to USE it cards');
+  // U3b's reds: the rows cut, the two printers cut, the three tools' own options cut
+  const NOU3B = M.load(MATCH_REL, anchored(SSRC, /    \/\/ ── U3b, the rest of the table[\s\S]*?\n  \];\n/, '  ]; /* the plant: no U3b row */\n', 'no-u3b-rows'), 'no-u3b-rows');
+  const u3bHit = ['cat ~/.netrc', 'cat ~/.git-credentials', 'cat ~/.npmrc', 'cat ~/.pypirc', 'cat ~/.gnupg/secring.gpg', 'cat ~/.cargo/credentials.toml', 'cat ~/.terraformrc'];
+  ok(u3bHit.every((c) => NOU3B.sshKeyNoticeOf('Bash', { command: c }, H) === null), 'RED (U3b\'s seven rows cut): .netrc, git\'s store, ~/.npmrc, .pypirc, GnuPG, Cargo and Terraform are read with no card', u3bHit);
+  const NOPRU3B = M.load(MATCH_REL, anchored(SSRC, "    if (name === 'git' && pair('credential', 'fill') >= 0) return { kind: 'git', file: 'git credential fill' };\n", '    /* the plant: no git printer */\n', 'no-git-print'), 'no-git-print');
+  const NOGPGPR = M.load(MATCH_REL, anchored(SSRC, "      if (e) return { kind: 'gpg', file: 'gpg ' + e };\n", '      /* the plant: no gpg printer */\n', 'no-gpg-print'), 'no-gpg-print');
+  ok(NOPRU3B.sshKeyNoticeOf('Bash', { command: 'git credential fill' }, H) === null && NOGPGPR.sshKeyNoticeOf('Bash', { command: 'gpg --armor --export-secret-keys 0A1B2C' }, H) === null, 'RED (U3b\'s printers cut): git credential fill and gpg --export-secret-keys print into the conversation with no card');
+  ok(['curl --netrc-file ~/.netrc https://example.com/f', 'npm publish --userconfig ~/.npmrc', 'twine upload --config-file ~/.pypirc dist/*'].every((c) => NOCRED.sshKeyNoticeOf('Bash', { command: c }, H) !== null), 'RED (no credential option): curl --netrc-file, npm --userconfig and twine --config-file USING their file card');
 }
 
 console.log('§1d THE FALSE-HOLD BODY (r9522): ordinary command lines — the docs\' shell blocks, the suites\' Bash fixtures, the round\'s must lines — the notice holds NONE');

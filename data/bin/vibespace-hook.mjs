@@ -78,10 +78,15 @@ const __sshNotice = (() => { const module = { exports: {} }; const exports = mod
 //   gh auth token / auth status --show-token) are held, act 'print', ONLY when their output IS the call's output: captured by the words
 //   (a substitution, an assignment, a pipe, a redirect to a file) they pass (r9458 (1): the law is where the output goes). A search's
 //   PATTERN is text, never a file (grep / rg / Select-String): its FILE operands stay judged.
+// B-1bdf U3b (主开发 r9458, the rest of the table): ~/.netrc (_netrc too on Windows; NETRC), git's credential store (~/.git-credentials,
+//   ~/.config/git/credentials), the user's ~/.npmrc (config and token in one file: its whole read), ~/.pypirc, GnuPG's private keys
+//   (~/.gnupg/private-keys-v1.d, secring.gpg; GNUPGHOME), Cargo's credentials ($CARGO_HOME/credentials.toml, credentials), Terraform's
+//   credentials.tfrc.json and its CLI configuration file (.terraformrc, terraform.rc). Their tools' own options pass as use (curl
+//   --netrc-file, npm --userconfig, twine --config-file); git credential fill and gpg --export-secret-keys / -subkeys PRINT (the same law).
 // r9522 (e): THE TRIGGERS — the only words the matcher can hold on (its quick tests are built from them); the descriptor's gate lists
 // exactly these (src/harnesses/claude.js prefilter — a leg holds the two equal)
-const PATH_TRIGGERS = Object.freeze(['.ssh', '.aws', 'AWS_SHARED_CREDENTIALS_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'application_default_credentials', 'CLOUDSDK_CONFIG', '.azure', 'msal_token_cache', 'AZURE_CONFIG_DIR', '.kube', 'KUBECONFIG', '.docker', 'DOCKER_CONFIG', 'auth.json', 'REGISTRY_AUTH_FILE']);
-const PRINT_TRIGGERS = Object.freeze(['print-access-token', 'get-access-token', 'export-credentials', 'aws_secret_access_key', 'aws_access_key_id', 'aws_session_token', '--raw', 'auth token', '--show-token']);
+const PATH_TRIGGERS = Object.freeze(['.ssh', '.aws', 'AWS_SHARED_CREDENTIALS_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'application_default_credentials', 'CLOUDSDK_CONFIG', '.azure', 'msal_token_cache', 'AZURE_CONFIG_DIR', '.kube', 'KUBECONFIG', '.docker', 'DOCKER_CONFIG', 'auth.json', 'REGISTRY_AUTH_FILE', '.netrc', '_netrc', 'NETRC', 'credentials', '.npmrc', '.pypirc', '.gnupg', 'GNUPGHOME', '.cargo', 'CARGO_HOME', '.terraformrc', 'terraform.rc']);
+const PRINT_TRIGGERS = Object.freeze(['print-access-token', 'get-access-token', 'export-credentials', 'aws_secret_access_key', 'aws_access_key_id', 'aws_session_token', '--raw', 'auth token', '--show-token', 'credential fill', '--export-secret']);
 function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const WIN = typeof home === 'string' && /^[A-Za-z]:[\\/]/.test(home);   // unit 2b: a Windows home (a drive letter)
   const tool = String(toolName || '');
@@ -97,11 +102,11 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   // U3a: each store's own variable → its default place under the home (AWS CLI, Google Cloud CLI, Azure CLI, kubectl, Docker, podman)
   // r9522 (3): a store's own variable SET (NAME=… before a command, export NAME=…, PowerShell $env:NAME = …) is its tool USING its
   // file — never a read; GOOGLE_APPLICATION_CREDENTIALS is Google Cloud's («provide the location of a credential JSON file»)
-  const STORE_VARS = new Set(['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'CLOUDSDK_CONFIG', 'AZURE_CONFIG_DIR', 'KUBECONFIG', 'DOCKER_CONFIG', 'REGISTRY_AUTH_FILE', 'GOOGLE_APPLICATION_CREDENTIALS']);
-  const VARS = { AWS_SHARED_CREDENTIALS_FILE: '.aws/credentials', AWS_CONFIG_FILE: '.aws/config', AWS_LOGIN_CACHE_DIRECTORY: '.aws/login/cache', CLOUDSDK_CONFIG: '.config/gcloud', AZURE_CONFIG_DIR: '.azure', KUBECONFIG: '.kube/config', DOCKER_CONFIG: '.docker', REGISTRY_AUTH_FILE: '.config/containers/auth.json', XDG_CONFIG_HOME: '.config' };
+  const STORE_VARS = new Set(['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'CLOUDSDK_CONFIG', 'AZURE_CONFIG_DIR', 'KUBECONFIG', 'DOCKER_CONFIG', 'REGISTRY_AUTH_FILE', 'GOOGLE_APPLICATION_CREDENTIALS', 'NETRC', 'GNUPGHOME', 'CARGO_HOME']);   // U3b: curl's, GnuPG's, Cargo's
+  const VARS = { AWS_SHARED_CREDENTIALS_FILE: '.aws/credentials', AWS_CONFIG_FILE: '.aws/config', AWS_LOGIN_CACHE_DIRECTORY: '.aws/login/cache', CLOUDSDK_CONFIG: '.config/gcloud', AZURE_CONFIG_DIR: '.azure', KUBECONFIG: '.kube/config', DOCKER_CONFIG: '.docker', REGISTRY_AUTH_FILE: '.config/containers/auth.json', XDG_CONFIG_HOME: '.config', NETRC: '.netrc', GNUPGHOME: '.gnupg', CARGO_HOME: '.cargo' };
   // ── U3a (主开发 r9454 / r9458): THE STORES — a row a store, each rule read from its tool's own page (kb «THE STORES»).
   //    dirs: folders under the home, their part judged by `priv`; names: a file's own name, judged wherever it lies (a variable moves
-  //    its folder); tail: the end of a path, wherever it lies ──
+  //    its folder); tail: the end of a path, wherever it lies; files (U3b): a file at that place under the home ──
   const STORES = [
     { kind: 'ssh', dirs: ['.ssh'], priv: (rel, name) => !PUBLIC(name) },
     // AWS CLI: «credentials» holds the keys; «config» the «less sensitive» settings; the sso / cli / login caches hold tokens
@@ -114,10 +119,30 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     { kind: 'kube', dirs: ['.kube'], priv: (rel) => rel === 'config' },
     // registries: Docker's config.json («auths» unless a credential store keeps them); the containers auth.json (podman)
     { kind: 'registry', dirs: ['.docker', '.config/containers'], priv: (rel, name, dir) => (dir === '.docker' ? rel === 'config.json' : rel === 'auth.json'), tail: ['containers/auth.json'] },
+    // ── U3b, the rest of the table (主开发 r9458), each from its tool's page ──
+    // curl 8.24.0: «the .netrc file in the user's home directory» for «login name and password»; «On Windows two filenames in the home
+    // directory are checked: .netrc and _netrc»; NETRC names the file. A .netrc is a credential wherever it lies
+    { kind: 'netrc', names: WIN ? ['.netrc', '_netrc'] : ['.netrc'] },
+    // git's credential store 2.43.0: «store your passwords unencrypted on disk» — «~/.git-credentials» then «$XDG_CONFIG_HOME/git/credentials»
+    { kind: 'git', names: ['.git-credentials'], files: ['.config/git/credentials'] },
+    // npm 11.21.3: the per-user «$HOME/.npmrc» holds a registry's «_authToken» — config and token in one file, its whole read held; a
+    // project's own .npmrc is not the user's
+    { kind: 'npm', files: ['.npmrc'] },
+    // twine 7.0.0 / packaging.python.org: «$HOME/.pypirc» — «this stores your password in plain text»
+    { kind: 'pypi', names: ['.pypirc'] },
+    // GnuPG 2.5.23: «private-keys-v1.d: This is the directory where gpg-agent stores the private keys»; «secring.gpg: The legacy secret
+    // keyring»; the rest of ~/.gnupg (public keys, trust, options) passes
+    { kind: 'gpg', dirs: ['.gnupg'], priv: (rel) => /^private-keys-v1\.d(?:\/.|$)/.test(rel) || rel === 'secring.gpg' },
+    // Cargo: «$CARGO_HOME/credentials.toml»; «Cargo also reads and writes credential files without the .toml extension, such as
+    // .cargo/credentials»; config.toml passes
+    { kind: 'cargo', dirs: ['.cargo'], priv: (rel) => rel === 'credentials.toml' || rel === 'credentials' },
+    // Terraform v1.17: the token «in plain text in a local CLI configuration file called credentials.tfrc.json» (its folder is not on the
+    // page: by name); its CLI configuration file (.terraformrc, Windows terraform.rc): «Each credentials block contains a token argument»
+    { kind: 'terraform', names: ['credentials.tfrc.json', '.terraformrc', 'terraform.rc'] },
   ];
   // a store's quick test: one of its folders, file names or variables in the word (no case: a cheap gate before the exact one)
   const MARK = new RegExp(PATH_TRIGGERS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');   // r9522 (e): built from the triggers
-  const MARKP = /\.ssh[\\/]|\.aws[\\/]|\.azure[\\/]|\.kube[\\/]|\.docker[\\/]|containers[\\/]|application_default_credentials|msal_token_cache/i;   // where a path starts inside a word
+  const MARKP = /\.ssh[\\/]|\.aws[\\/]|\.azure[\\/]|\.kube[\\/]|\.docker[\\/]|containers[\\/]|application_default_credentials|msal_token_cache|\.netrc|_netrc|\.git-credentials|git[\\/]credentials|\.npmrc|\.pypirc|\.gnupg[\\/]|\.cargo[\\/]|credentials\.tfrc|\.terraformrc|terraform\.rc/i;   // where a path starts inside a word
   const storeAt = (n) => {   // an absolute path (compared with no case on Windows) → { s, d, rel } | null
     const ln = lc(n);
     for (const s of STORES) for (const d of s.dirs || []) {
@@ -125,6 +150,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       if (ln === root) return { s, d, rel: '' };
       if (ln.startsWith(root + '/')) return { s, d, rel: n.slice(root.length + 1) };
     }
+    for (const s of STORES) for (const f of s.files || []) if (ln === lc(H + '/' + f)) return { s, d: null, rel: f };   // U3b: a file at its place
     return nameAt(n);
   };
   const nameAt = (n) => {   // a path, placed or not → the store its file's own name or its end names, or null
@@ -517,10 +543,18 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       if (pair('auth', 'token') >= 0) return { kind: 'gh', file: 'gh auth token' };
       if (pair('auth', 'status') >= 0 && args.includes('--show-token')) return { kind: 'gh', file: 'gh auth status --show-token' };
     }
+    // U3b: git-credential 2.46.0, fill — «The username and password attributes of the credential description are then printed to stdout»
+    if (name === 'git' && pair('credential', 'fill') >= 0) return { kind: 'git', file: 'git credential fill' };
+    // U3b: GnuPG, --export-secret-keys / --export-secret-subkeys — «The exported keys are written to STDOUT or to the file given with
+    // option --output» (that file: written, not printed)
+    if ((name === 'gpg' || name === 'gpg2') && !args.some((x) => /^(?:-o|--output)(?:=|$)/.test(x))) {
+      const e = args.find((x) => /^--export-secret-(?:sub)?keys$/.test(x));
+      if (e) return { kind: 'gpg', file: 'gpg ' + e };
+    }
     return null;
   };
   // a store tool's own option that names its credential file — its USE, never a read (kubectl --kubeconfig, docker --config, podman --authfile)
-  const CRED_OPT = { kubectl: '--kubeconfig', docker: '--config', podman: '--authfile' };
+  const CRED_OPT = { kubectl: '--kubeconfig', docker: '--config', podman: '--authfile', curl: '--netrc-file', npm: '--userconfig', twine: '--config-file' };   // U3b: curl 8.24.0, npm 11.21.3 («the userconfig param»), twine 7.0.0 («The .pypirc config file to use»)
   const STORE_TOOLS = /^(aws|gcloud|az|kubectl|docker|podman|gh)$/;   // r9522: their bare words are subcommands — `cd ~/.kube && kubectl config view` passes
   // U3a, unit 2a's search card: a search tool's PATTERN is text, never a file (GNU grep 3.12 «grep [option]... [patterns] [file]...»;
   // ripgrep «rg [OPTIONS] PATTERN [PATH...]»; Select-String 7.6 -Pattern position 0) — its FILE operands stay judged; -f FILE is read
