@@ -233,7 +233,9 @@ try {
       `the search «archived»: the ${r.s.results.length} threads by title, the 240 withheld ones a hidden yes and nothing more — no title, no key, no count (r9231 (1)); older mail «${r.s.older && r.s.older.state}»`, st.slice(0, 300));
     const rh = await leg('rule-older-red-hot', accessCopy('from-hot', [FROM_HOT]));
     ok(rh.walk.keys.length === 0 && !rh.s.results.length, `RED (a copy deciding from the hot rows): ${rh.walk.keys.length} of the 10 listed, ${rh.s.results.length} found`);
-    const rs = await leg('rule-older-red-reach', accessCopy('no-reach', [['        if (ACL.canSee(reach.level)) vis.push({ rec: x.rec, en, reach });\n', '        if (true) vis.push({ rec: x.rec, en, reach });\n', 'a reach check skipped']]));
+    // C5 unit C's follow (r9765 (g)): the reach is judged twice — in the slices, and once more after the last one — the copy skips both
+    const rs = await leg('rule-older-red-reach', accessCopy('no-reach', [['        if (ACL.canSee(reach.level)) vis.push({ rec: x.rec, en, reach });\n', '        if (true) vis.push({ rec: x.rec, en, reach });\n', 'a reach check skipped'],
+      ['if (ACL.canSee(reach.level)) v2.push({ ...c, rec, reach });', 'if (true) v2.push({ ...c, rec, reach });', 'the second judging\'s reach check skipped']]));
     const leaked = rs.walk.pages.flatMap((p) => p.conversations).filter((c) => /arch_/.test(c.key));   // listed in any row (a hidden reach builds a directory row)
     ok(leaked.length > 0, `RED (a reach check skipped): ${leaked.length} withheld threads listed`);
     const re = await leg('rule-older-red-end', accessCopy('stretch-ends', [['    else if (!lastVis && moreOlder) {\n', '    else if (false) {\n', 'a withheld stretch that ends the list']]));
