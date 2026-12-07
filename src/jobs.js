@@ -1524,16 +1524,31 @@ class JobManager {
    *  and the same clear (rec) — so «written when the storage answers» holds on this road too */
   _spillRelist(dir, gone, rec, code, touched) {
     if (!this._spillListSaid) { this._spillListSaid = true; this.d.log(`[jobs] the drained histories' folder could not be listed for a clear (${code}) — listed again every ${(this.d.spillRereadMs ?? SPILL_REREAD_MS) / 1000} s until it answers (or clear the job again)`); }
+    // 主开发 r9994: ONE pending listing a FOLDER — every clear refused on it joins it (its ids, its count, the stores it took); one timer, one
+    // listing a period, each joined clear then takes the files it had not taken
+    const all = this._spillRelists || (this._spillRelists = new Map());
+    const p = all.get(dir), clear = { gone, rec, touched };
+    if (p) { p.clears.push(clear); return; }
+    const q = { clears: [clear] };
+    all.set(dir, q);
     const t = setTimeout(() => {
+      all.delete(dir);
       if (this._unreadStopped) return;
       this._spillList(dir).then((names) => {
         this._spillListSaid = false;
-        const files = names.filter((x) => x.endsWith('.md')).map((x) => path.join(dir, x)).filter((f) => !touched.has(f));   // the stores the clear took at its call are stepping already
-        this.d.log(`[jobs] the drained histories' folder listed again — ${files.length} more file${files.length === 1 ? '' : 's'} taken for the clear`);
-        for (const f of files) touched.set(f, this._spillStore(f));
-        if (rec) rec.want = touched.size;
-        for (const f of files) this._spillStep(f, touched.get(f), 'clear', gone, rec);
-      }, (e) => { if (e && e.code === 'ENOENT') { if (rec) rec.want = touched.size; return; } this._spillRelist(dir, gone, rec, (e && e.code) || e, touched); });
+        const md = names.filter((x) => x.endsWith('.md')).map((x) => path.join(dir, x));
+        let n = 0;
+        for (const c of q.clears) {
+          const files = md.filter((f) => !c.touched.has(f));   // the stores this clear took at its call are stepping already
+          for (const f of files) c.touched.set(f, this._spillStore(f));
+          if (c.rec) c.rec.want = c.touched.size;
+          for (const f of files) { n++; this._spillStep(f, c.touched.get(f), 'clear', c.gone, c.rec); }
+        }
+        this.d.log(`[jobs] the drained histories' folder listed again — ${n} more file step${n === 1 ? '' : 's'} taken for ${q.clears.length} clear${q.clears.length === 1 ? '' : 's'}`);
+      }, (e) => {
+        if (e && e.code === 'ENOENT') { for (const c of q.clears) if (c.rec) c.rec.want = c.touched.size; return; }
+        for (const c of q.clears) this._spillRelist(dir, c.gone, c.rec, (e && e.code) || e, c.touched);
+      });
     }, this.d.spillRereadMs ?? SPILL_REREAD_MS);
     t.unref?.();
   }
