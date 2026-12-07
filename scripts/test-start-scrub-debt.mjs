@@ -377,8 +377,8 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
   const scrubbedStarter = (body) => !!body && /const hubEnv = \{[^\n]*\bdriverEnv\(env, \{ roots: \[r\], tmp: hubTmp, xdg: hubXr \}\)/.test(body) && /\benv: \{ \.\.\.hubEnv, HOST: hubEnv\.HOST \|\| HUB_HOST,/.test(body) && !/\benv: \{ \.\.\.env, HOST:/.test(body);   // stale-pins: kept — a deliberate absence check: the release's spawn form must not stand
   const HB_TEXT = fs.readFileSync(path.join(REPO, 'scripts', 'hub-boot.mjs'), 'utf8'), body = starterOf(HB_TEXT);
   ok(scrubbedStarter(body), 'the shared starter (scripts/hub-boot.mjs startHub) hands its hub the scrubbed env — driverEnv over the caller\'s env with <root>/tmp and <root>/xr — never the caller\'s env as it is', body ? body.slice(0, 200) : 'startHub not found');
-  const HE = ['hub', 'Env'].join(''), OLD = ['env: { ...', 'env, HOST: ', 'env.HOST || HUB_HOST,'].join('');   // built here: this file's text names no start form
-  const planted = body ? body.replace(`env: { ...${HE}, HOST: ${HE}.HOST || HUB_HOST,`, OLD) : '';
+  const HUB_ENV = ['hub', 'Env'].join(''), OLD = ['env: { ...', 'env, HOST: ', 'env.HOST || HUB_HOST,'].join('');   // built here: this file's text names no start form
+  const planted = body ? body.replace(`env: { ...${HUB_ENV}, HOST: ${HUB_ENV}.HOST || HUB_HOST,`, OLD) : '';
   ok(!!body && planted !== body && !scrubbedStarter(planted), 'RED (planted): the release\'s starter — its spawn handed the caller\'s env as it is — is read as a fall back');
 }
 
