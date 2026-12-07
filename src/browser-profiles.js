@@ -441,16 +441,20 @@ function launchFatalOf(text, { lineOf = null } = {}) {
  *  createBrowserRuntime) runs every call in the driver's JSON mode, so the driver answers on STDOUT: its parsed reply's `error`,
  *  else its last stdout line when that is no JSON; then stderr; then the runtime's own message («Command failed: <the driver> …»,
  *  never empty on a failure — read FIRST before, so the driver's own sentence never was). → `{ text, all }`: `text` the shown form
- *  (control characters out, bounded); `all` every source in that order, lines kept, for launchFatalOf. Text of a program: the
- *  OWNER's own row only (a record's lastError) — no reply to an agent or a linked asker gains it. */
+ *  (control characters out, bounded); `all` every source in that order, lines kept, for launchFatalOf. Text of a program, kept in a
+ *  record's lastError: the OWNER's row AND an agent's status read it (the two agent views copy that field), as in the release; the
+ *  THROWN reply keeps today's words (主开发 r9767). So the sign-in part of ANY address in it is masked before it is kept (a proxy
+ *  address with a name and a secret before its host → «scheme://***@host»): no agent is answered a stored value. */
+const SIGNIN_IN_URL_RE = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]+@/gi, SIGNIN_BARE_RE = /(^|[\s=("'])[^\s/?#@:=("']+:[^\s/?#@]+@(?=[a-z0-9])/gi;
+function maskSignIns(s) { return String(s || '').replace(SIGNIN_IN_URL_RE, '$1***@').replace(SIGNIN_BARE_RE, '$1***@'); }
 function driverFailText(r, { max = 300 } = {}) {
   const j = r && r.json && typeof r.json === 'object' ? r.json : null;
   const jerr = j ? (typeof j.error === 'string' ? j.error : j.error && typeof j.error.message === 'string' ? j.error.message : '') : '';
   const out = String((r && r.stdout) || '').trim(), lastOut = out.split('\n').filter((x) => x.trim()).pop() || '';
   const own = jerr.trim() || (j ? '' : lastOut.trim());
   const err = String((r && r.stderr) || '').trim(), msg = String((r && r.error) || '').trim();
-  const text = (own || err || msg || out).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, max);
-  return { text, all: [own, err, msg, out].filter(Boolean).join('\n') };
+  const text = maskSignIns(own || err || msg || out).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, max);
+  return { text, all: maskSignIns([own, err, msg, out].filter(Boolean).join('\n')) };
 }
 /** Bytes, not characters: the kernel's `sun_path` counts bytes. */
 function utf8Bytes(s) {
@@ -487,7 +491,7 @@ const KEEPER_SOCKET_NAMES = Object.freeze({ ns: sessionNameFor('bp-00000000'), s
  *  out (主开发 r9426: line 6's words). `d` = socketDirDecision's answer, `why` = why the short folder could not be used. */
 function socketRootRefusal(d, why) {
   const dd = d || {};
-  return `the browser could not start: this machine's browser socket folder ${dd.root || '?'} would make a socket path of ${dd.bytes || '?'} bytes (the browser driver allows ${dd.max || SOCKET_PATH_MAX}), and the short folder ${dd.dir || '?'} could not be used: ${String(why || 'unknown').slice(0, 200)}. ${dd.fits === false ? 'Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it.' : dd.refusedKind === 'unwritable' ? `The temp folder ${String(dd.dir || '').replace(/\/[^/]*$/, '') || 'that holds it'} could not be written (its free space, or this user's permission to write in it): making it writable fixes it, and the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it too.` : `Putting that folder right fixes it (nothing at ${dd.dir || 'that path'}, or a real folder of this user's own): the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it too.`}`;   // 主开发 r9530 (1) / r9636 (2): the way out each cause has, without a restart
+  return `the browser could not start: this machine's browser socket folder ${dd.root || '?'} would make a socket path of ${dd.bytes || '?'} bytes (the browser driver allows ${dd.max || SOCKET_PATH_MAX}), and the short folder ${dd.dir || '?'} could not be used: ${String(why || 'unknown').slice(0, 200)}. ${dd.fits === false ? 'Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it.' : dd.refusedKind === 'unanswered' ? `The temp folder ${String(dd.dir || '').replace(/\/[^/]*$/, '') || 'that holds it'} did not answer in time: the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path avoids the short folder.` : dd.refusedKind === 'unwritable' ? `The temp folder ${String(dd.dir || '').replace(/\/[^/]*$/, '') || 'that holds it'} could not be written (its free space, or this user's permission to write in it): making it writable fixes it, and the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it too.` : `Putting that folder right fixes it (nothing at ${dd.dir || 'that path'}, or a real folder of this user's own): the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it too.`}`;   // 主开发 r9530 (1) / r9636 (2): the way out each cause has, without a restart
 }
 /** A shell-safe base for the short directory: our own literal, or a scratch
  *  base a suite hands in. Anything a shell could read as syntax falls back to

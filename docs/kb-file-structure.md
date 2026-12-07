@@ -5824,8 +5824,16 @@ Constructed in `src/ws-create.js`'s factory (not server.js: that file is AT its
   the same checks; one that is no longer ours is refused by name; a refusal is never kept (a person may put the folder right, a
   temp cleaner may empty it under a hub that runs for weeks, and a hub's restart locks the vault). The named start looks first;
   an ephemeral start looks too, first in its in-flight block (the keeper's root is every call's fallback under its pairs; the
-  pairs' own root, when they name one, wins). socketRootOf needs no look of its own: no browser of the keeper runs under a root
-  no start's look decided, and it answers the last look's. ONLY WHERE NEEDED: a runtime
+  pairs' own root, when they name one, wins). 主开发 r9757: THE LOOK IS BOUNDED (`LOOK_MS`, 5 s: a temp folder that does not answer
+  is a refusal by name, kind 'unanswered', nothing kept — the bound frees the start, not the stalled filesystem call's thread).
+  A BROWSER KEEPS THE ROOT IT STARTED UNDER: each start records its own look's answer (`rec.socketRoot`: the short folder, or
+  null for the release's root) and every call of that browser carries it (`configured`'s `ownRoot`; the runtime drops a key a
+  call names as null), and socketRootOf answers it — so a later refused look never takes a running browser's root, and a person
+  can always end their own browser; a record from before this keeps the live root. A REFUSED NAMED START LEAVES NO FAILED
+  RECORD: its words ride the press's answer (the routes' `fail`: the person's route whole, the agent's through `agentSafeText`),
+  a heal's refusal is said in the journal. «Off the loop» is THE LOOK's only: two synchronous checks of the same folder still
+  stand on a start's road from the base — the attach road's `ensureSocketDir` (src/server/browser-attach-launch.js) and a
+  conversation's spawn in src/server/browser-env.js (both on the local /tmp base, never a mount). ONLY WHERE NEEDED: a runtime
   folder or a short home hands the driver EXACTLY the release's environment (test-browser-pin ⑦ pins it, with its red). A
   folder that cannot be used is said in the journal at each refused look, and a named start refuses BY NAME at the top of its
   in-flight start, before the proxy, the engine, the tailnet door, the road and the display probe — nothing is probed, opened
@@ -5847,9 +5855,11 @@ Constructed in `src/ws-create.js`'s factory (not server.js: that file is AT its
   3281's law, on the paired road too. src/browser-serve.js's `start` answers a failed launch with TODAY's words as its `error`
   (what every reply carries) and `said` beside it: the driver's own words in record 3281's order (`B.driverFailText`, its JSON
   reply first). src/server/browser-access.js carries `said` on its thrown refusal, and the keeper's remote start's catch (one
-  line, r9527) puts `<machine>: the browser did not start: <said>` on the record's lastError ONLY. The thrown reply keeps today's
-  words, so a paired machine never tells an agent more than the hub does. An older agent sends no `said`: its row keeps today's
-  words. Legs: test-remote-profile-start ⑦ (the machine's answer; the hub's row and reply; REDS: the release's machine, an
+  line, r9527; written ONCE, r9767) puts `<machine>: the browser did not start: <said>` in the record's lastError. THE LAW AS RESTATED
+  (主开发 r9767): the THROWN reply keeps today's words; the record's lastError carries the driver's words and is read by the owner's
+  row AND by an agent's status (the two agent views copy that field), as in the release; so the one helper masks the sign-in part
+  of any address in those words before they are kept (no agent is answered a stored value). A paired machine tells an agent
+  exactly what the hub does. An older agent sends no `said`: its row keeps today's words. Legs: test-remote-profile-start ⑦ (the machine's answer; the hub's row and reply; REDS: the release's machine, an
   access layer that drops the words, a keeper that writes today's words on the row).
 * **Every file it writes is 0600 and every directory 0700** (`FILE_MODE`,
   `DIR_MODE`, `mkdirPrivate` — which also chmods a pre-existing directory, since
