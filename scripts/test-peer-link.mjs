@@ -133,7 +133,7 @@ console.log('④c 主开发 r9071: THE LINES BOTH SIDES READ — one maker for e
   const many = Array.from({ length: 50 }, (_, i) => 'verb' + i);
   const kept = PL.readPairLine({ ...pair, verbs: [...many, 'x'.repeat(PL.LINE_WORD_MAX + 1)] }).verbs;
   ok(PL.LINE_LIST_MAX === 40 && kept.length === PL.LINE_LIST_MAX && kept.join() === many.slice(0, 40).join() && PL.lineList(many).join() === kept.join() && pair.verbs.length <= PL.LINE_LIST_MAX
-    && CS.includes('verbs: PL.lineList(r.verbs), limits: PL.lineLimits(r.limits)') && !/LIST_MAX = |const listOf = /.test(CS),
+    && CS.includes('verbs: PL.lineList(r.verbs), forms: PL.lineList(r.forms)') && !/LIST_MAX = |const listOf = /.test(CS),
     `ONE BOUND (r9098 (2)): a list of 50 is kept as its first ${PL.LINE_LIST_MAX} at the pair, and the client's store reloads a row by the same lineList (a list kept at the pair is never cut at the next load); every stated verb fits`, { kept: kept.length });
   // 主开发 r9098 (3): THE LIMITS are their named numbers only — at the maker, the reader and the reload
   const RS = PS.match(/const LIMITS = Object\.freeze\(\{([^}]*)\}\)/), routeNames = RS ? [...RS[1].matchAll(/(\w+):/g)].map((m) => m[1]) : [];
@@ -147,8 +147,14 @@ console.log('④c 主开发 r9071: THE LINES BOTH SIDES READ — one maker for e
   const M4 = mutantCopies('peer-link-lines', REPO);
   try {
     const PLS = src('src/peer-link.js');
-    const makerRed = M4.load('src/peer-link.js', anchored(PLS, "asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits) };\n}\n/** the owning side's answer to a status ask */", "asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits), signedBy: 'a field added on one side alone' };\n}\n/** the owning side's answer to a status ask */", 'r9098-maker'), 'r9098-maker');
-    const readerRed = M4.load('src/peer-link.js', anchored(PLS, "verbs: lineList(o.verbs), limits: lineLimits(o.limits) };\n}\n/** the asking side's read of a status line", "verbs: lineList(o.verbs), limits: lineLimits(o.limits), exitCode: o.exitCode };\n}\n/** the asking side's read of a status line", 'r9098-reader'), 'r9098-reader');
+    const makerRed = M4.load('src/peer-link.js', anchored(PLS, "asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...PICTURE_FORMS], limits: lineLimits(limits) };\n}\n/** the owning side's answer to a status ask */", "asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...PICTURE_FORMS], limits: lineLimits(limits), signedBy: 'a field added on one side alone' };\n}\n/** the owning side's answer to a status ask */", 'r9098-maker'), 'r9098-maker');
+    const readerRed = M4.load('src/peer-link.js', anchored(PLS, "verbs: lineList(o.verbs), forms: lineList(o.forms), limits: lineLimits(o.limits) };\n}\n/** the asking side's read of a status line", "verbs: lineList(o.verbs), forms: lineList(o.forms), limits: lineLimits(o.limits), exitCode: o.exitCode };\n}\n/** the asking side's read of a status line", 'r9098-reader'), 'r9098-reader');
+    // row B-98ea unit 2d C5 (主开发 r9191 (9)): THE FORMS on both lines at once — the status maker without them is red by the same census
+    const formsRed = M4.load('src/peer-link.js', anchored(PLS, "  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...PICTURE_FORMS], limits: lineLimits(limits) };", "  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits) };", 'c5-status-no-forms'), 'c5-status-no-forms');   // stale-pins: kept (the red's replacement — the status line as it stood without forms)
+    const pf = PL.pairLine({ link: 'pl-1a2b3c4d', name: 'Desk A' }), sf = PL.statusLine({});
+    const kf = PL.readStatusLine({ ...sf, forms: [...Array.from({ length: 45 }, (_, i) => 'form' + i), 'y'.repeat(PL.LINE_WORD_MAX + 1)] }).forms;
+    ok(JSON.stringify(pf.forms) === JSON.stringify(PL.PICTURE_FORMS) && JSON.stringify(sf.forms) === JSON.stringify(PL.PICTURE_FORMS) && JSON.stringify(PL.PICTURE_FORMS) === JSON.stringify(['viewport']) && JSON.stringify(PL.readPairLine(pf).forms) === JSON.stringify(['viewport']) && kf.length === PL.LINE_LIST_MAX && JSON.stringify(PL.readStatusLine({ ...sf, forms: undefined }).forms) === '[]' && !census(formsRed),
+      'row B-98ea unit 2d C5: THE FORMS stated on BOTH lines (the viewport); the readers keep them by the one list bound; a line without them reads as none (an older side is never asked a picture); RED: the status maker without them breaks the one field list', { pair: pf.forms, status: sf.forms, census: census(formsRed) });
     ok(census(PL) && !census(makerRed) && !census(readerRed), 'RED (r9098 (4), the module changed, not a planted object): the pair line\'s maker with a field its reader does not read, and its reader with a field no maker writes — each turns the census red', { real: census(PL), maker: census(makerRed), reader: census(readerRed) });
   } finally { try { fs.rmSync(M4.dir, { recursive: true, force: true }); } catch { } }
 }
