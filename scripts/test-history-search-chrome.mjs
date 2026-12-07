@@ -33,7 +33,8 @@
 // history-search-not-searched-en.png, history-search-found-zh.png (1280×900).
 // Requires google-chrome (SKIP without). Run: node scripts/test-history-search-chrome.mjs [--shots <dir>]
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, fixtureSid, realClicker } from './scratch.mjs';
-import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: a suite's client is built as the product builds its own
+import { buildClientBundle } from './client-bundle.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (test-start-scrub-debt's two laws): the browser starts through THE ONE SCRUB, with a temp folder of its own   // 主开发 r1291: a suite's client is built as the product builds its own
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -70,6 +71,8 @@ const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ch
 const [PORT, CDP_PORT] = await freePorts(2);
 const root = mintRoot('history-search-chrome'), wt = path.join(root, 't');
 const chromeHome = path.join(root, 'chrome-home'), profile = path.join(root, 'chrome-profile'), fakeHome = path.join(root, 'home'), CWD = path.join(root, 'work');
+const chromeTmp = path.join(root, 'chrome-tmp');   // the browser's own temp folder (B-1279's second law), 0700, removed with the run
+fs.mkdirSync(chromeTmp, { recursive: true, mode: 0o700 });
 for (const d of [chromeHome, profile, CWD, ...['.claude/projects', '.claude/sessions', '.config', '.vibespace'].map((x) => path.join(fakeHome, x))]) fs.mkdirSync(d, { recursive: true });
 const SID = fixtureSid('e5c3');
 // THE REAL HOME (test-fixture-isolation's per-suite census; the rule: test-chat-paging §5): read before the plant, judged at the end
@@ -130,7 +133,7 @@ let shots = [];
 try {
   // the browser first, before any leg is judged (the door's law: a browser that never came up on a run that judged nothing is its whole-run word)
   ({ child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
-    '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${profile}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-history-search-chrome' }));
+    '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${profile}`, 'about:blank'], { env: driverEnv(process.env, { roots: [root], home: chromeHome, tmp: chromeTmp, runnerNames: false }), suite: 'test-history-search-chrome' }));
   if (!target) throw new Error('chrome never exposed a CDP page target');
   check('the throwaway hub answered (hub.ready)', await hub.ready({ ms: BOOT_MS }), hub.log().slice(-600));
   const WebSocket = require('ws');
@@ -272,7 +275,7 @@ try {
     if (!(await Promise.race([gone, sleep(EXIT_MS).then(() => false)]))) console.log(`  · chrome (pid ${chrome.pid}) had not exited ${EXIT_MS / 1000} s after its kill — hub-boot's end at exit reads it again`);
   }
   try { const st = hub.stop(); if (st && st.left && st.left.length) console.log(`  · the hub's stop left ${st.left.length}: ${J(st.left).slice(0, 300)}`); } catch (e) { console.log(`  · the hub's stop: ${(e && e.message) || e}`); }
-  for (const d of [fakeHome, profile, chromeHome, CWD]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
+  for (const d of [fakeHome, profile, chromeHome, chromeTmp, CWD]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
   cleaned = true;
 }
 {   // THE REAL HOME IS UNTOUCHED: the hub ran under its own scratch HOME, so the real ~/.claude/projects gained no fixture entry
