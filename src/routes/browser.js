@@ -206,6 +206,8 @@ function refuseHost(req, res) {
 const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   // B-8b87 cure: a profile proxy's refusals by name (a person's page words them by code — never a 500 for a refusal)
   store_unread: 503,   // the B-f276 remainder: the profile registry is held (unread)
+  store_in_use: 503,   // row B-456e U1: this data folder is in use by another VibeSpace process (the registry held, by name)
+  browser_held: 409,   // row B-456e U1: a browser set aside (not this VibeSpace's, or not proven) — the person decides on its row
   plugin_registry_unread: 503,   // B-f276 (r3305): the plugin registry is held — an engine profile's start, create or Change build refused by its name
   passkeys_unread: 503,   // r3261: the passkey store is held (unread) — a profile's removal waits for it
   takeovers_unread: 503,   // r3261: the takeover requests are held (unread) — the queue, an ask, a Done and a page verb wait for them
@@ -571,6 +573,26 @@ router.post('/api/browser/floor/check', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   if (typeof k.checkFloorNow !== 'function') return res.status(503).json({ error: 'this keeper cannot read the browser version', code: 'unavailable' });
   try { res.json(await k.checkFloorNow()); } catch (e) { fail(res, e); }
+});
+// row B-456e U1 (主开发 r9826 / r9829 (5), (6)): THE PERSON's WORD on this data folder and on a browser set aside — the owner's
+// cookie door only (an agent's bearer is refused; the hub's own same-origin rule stands on every cookie POST). Neither answers a
+// process number: the held field's numbers stay in the keeper (r9829 (5)).
+const HUB_MARK_IS_USERS = 'only the person decides whose this VibeSpace\'s browsers are — an agent cannot answer it';
+router.post('/api/browser/hub-doubt', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  if (refuseAgentBearer(req, res, HUB_MARK_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (typeof k.answerHubDoubt !== 'function') return res.status(503).json({ error: 'this keeper takes no answer about its data folder', code: 'unavailable' });
+  const answer = req.body && typeof req.body.answer === 'string' ? req.body.answer : '';
+  try { const r = await k.answerHubDoubt(answer); res.status(r.ok ? 200 : r.code === 'bad_answer' ? 400 : 409).json({ ok: !!r.ok, kind: r.kind || null, ...(r.ok ? {} : { error: r.error, code: r.code }), ...(r.released != null ? { released: r.released } : {}) }); } catch (e) { fail(res, e); }
+});
+router.post('/api/browser/profiles/:id/end-held', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  if (refuseAgentBearer(req, res, HUB_MARK_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
+  if (typeof k.endHeld !== 'function') return res.status(503).json({ error: 'this keeper cannot end a browser set aside', code: 'unavailable' });
+  try { const r = await k.endHeld(req.params.id); res.status(r.ok ? 200 : 409).json(r.ok ? { ok: true, ended: (r.ended || []).map((x) => ({ result: x.result })) } : { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
 });
 router.get('/api/browser/profiles', (req, res) => {
   if (refuseHost(req, res)) return;

@@ -1,0 +1,192 @@
+'use strict';
+/**
+ * ROW B-456e U1 — THE HUB's OWN MARK, A STORED ID MADE TRUE BY A CLAIM (主开发 r9826 / r9829; the design read wf_33796400-7b0).
+ *
+ * THE FACT (lane bl-vault's read, r9810): the browser keeper's per-USER places (the short socket folder, the attach road's folder,
+ * the home's driver root, every profile's Chrome folder, the launch mark) are told apart between two hubs of one user only by the
+ * random profile ids and browser keys — and a hub started from a COPY of another's data folder shares every id and every record:
+ * its boot re-owned, closed and ended the first hub's live browsers by the copied records' pids.
+ *
+ * THE MARK: an id minted ONCE into the data folder (`<data>/browser-env/hub-id.json`, with the real path it last ran at) — it moves
+ * with the folder — made TRUE by a CLAIM in the home the keeper is HANDED (`<home>/.vibespace/hubs/<id>.json`: the claimant's real
+ * path and its pid + start), never a home read inside the keeper (a suite's keeper never writes under a real home). ONE verdict at
+ * the keeper's load, before any record is used:
+ *   mine     no claim, or its holder gone and its path is MINE (a restart; the first start after the update)
+ *   twice    its holder ALIVE at MY path: one data folder started twice — the second keeper holds its registry unread, by name
+ *   copy     its holder ALIVE at ANOTHER path: a copy beside a live hub — this folder takes a NEW id before any record is read
+ *   away     its holder gone (or the id file names another path) at ANOTHER path — the old place is read once, OFF the loop:
+ *              no data folder there names this id ⇒ a MOVE (the claim retaken, the id kept)
+ *              one does                        ⇒ THE DOUBT (nothing held is touched; the person answers: a move, or a copy)
+ *              not read                        ⇒ held, read again
+ * NO CLAIM IS NEVER A REFUSAL TO START A BROWSER: a keeper handed no home, or whose home cannot be written, works as the release did
+ * (the reason said once) — only `twice` holds the registry, and only a holder PROVEN alive at this very path makes it.
+ *
+ * PURE but for the small reads/writes below (each a seam a suite hands in: `io`).
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const ID_FILE = 'hub-id.json';                          // under <data>/browser-env (the keeper's CONFIG_DIR)
+const CLAIM_REL = path.join('.vibespace', 'hubs');      // under the HANDED home
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+/** «h» + 10 base32 (50 bits): no profile id (bp-), browser key (bk-), human key (hu-) or child key has this shape. */
+const HUB_ID_RE = /^h[a-z2-7]{10}$/;
+const SMALL_MAX = 4096;                                 // an id file or a claim larger than this is not ours
+const OLD_PLACE_MS = 5000;                              // the old place's read, off the loop, bounded (a dead mount answers nothing)
+
+function isHubId(v) { return typeof v === 'string' && HUB_ID_RE.test(v); }
+/** A new id from 7 random bytes (56 bits read, 50 kept). */
+function mintHubId(bytes = crypto.randomBytes(7)) {
+  let val = 0n, out = '';
+  for (const b of bytes) val = (val << 8n) | BigInt(b);
+  for (let i = 0; i < 10; i++) out += B32[Number((val >> BigInt(5 * (9 - i) + 6)) & 31n)];
+  return 'h' + out;
+}
+const idFileOf = (configDir) => path.join(String(configDir), ID_FILE);
+const claimFileOf = (home, id) => path.join(String(home), CLAIM_REL, `${id}.json`);
+
+/** One small JSON file, synchronously (the keeper's load is synchronous today: the registry read beside it) — the census row names
+ *  why: two small local files at the load, at most 4 KB each. → {state: 'data', value} | {state: 'missing'} | {state: 'unreadable', why} */
+function readSmallSync(file) {
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size > SMALL_MAX) return { state: 'unreadable', why: `not a small file (${st.size} bytes)` };
+    return { state: 'data', value: JSON.parse(fs.readFileSync(file, 'utf8')) };
+  } catch (e) { return e && e.code === 'ENOENT' ? { state: 'missing' } : { state: 'unreadable', why: String((e && e.message) || e).slice(0, 200) }; }
+}
+/** THE MARK's FILE written (the keeper's load, once a data folder's life; a copy and a proven move write it again): its folder, then
+ *  the tree's ONE synced write (src/fd-close.js renameSynced: the temp written and synced, then renamed) — on disk before any record
+ *  is stamped */
+function writeIdFile(configDir, doc) {
+  fs.mkdirSync(String(configDir), { recursive: true, mode: 0o700 });
+  const f = idFileOf(configDir);
+  require('./fd-close.js').renameSynced(`${f}.tmp-${crypto.randomBytes(4).toString('hex')}`, f, Buffer.from(JSON.stringify(doc)), { mode: 0o600, where: 'the hub mark' });
+  return f;
+}
+/** THE CLAIM written in the HANDED home: made exclusively (two starts at once, one claim); retaken through the same synced write when
+ *  its holder is gone (or it is this process) — made again at every start from this process's own facts. → the claim's file */
+function writeClaim(home, id, doc) {
+  const f = claimFileOf(home, id);
+  fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+  try { fs.writeFileSync(f, JSON.stringify(doc), { flag: 'wx', mode: 0o600 }); return f; } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
+  require('./fd-close.js').renameSynced(`${f}.tmp-${crypto.randomBytes(4).toString('hex')}`, f, Buffer.from(JSON.stringify(doc)), { mode: 0o600, where: 'the hub\'s claim' });
+  return f;
+}
+/** The id file's answer: `{id, path}` when it is ours, else null (with the read's state). */
+function idDocOf(read) {
+  const v = read && read.state === 'data' ? read.value : null;
+  return v && typeof v === 'object' && isHubId(v.id) && typeof v.path === 'string' && v.path ? { id: v.id, path: v.path } : null;
+}
+/** The claim's answer: `{path, pid, start}` when it is a claim, else null. */
+function claimDocOf(read) {
+  const v = read && read.state === 'data' ? read.value : null;
+  return v && typeof v === 'object' && typeof v.path === 'string' && v.path && Number.isInteger(v.pid) && v.pid > 0 ? { path: v.path, pid: v.pid, start: v.start == null ? null : v.start } : null;
+}
+
+/**
+ * THE VERDICT (PURE). `here` = this data folder's real path · `idDoc` = the id file's answer (null: none yet) · `claim` = the claim's
+ * answer (null: none; `false`: no home handed, or the claim could not be read — no claim is ever a refusal) · `holder` = is the
+ * claim's holder alive: true (proven: that very process) | false (gone) | null (cannot be told: no process facts) · `self` = the
+ * holder IS this process (a load again in the same process).
+ * → {kind: 'new'|'mine'|'twice'|'copy'|'away', id, oldPath?, why}
+ */
+function hubVerdict({ here, idDoc = null, claim = null, holder = null, self = false } = {}) {
+  if (!idDoc) return { kind: 'new', id: null, why: 'the first start of this data folder under the hub mark: a new id is minted' };
+  const id = idDoc.id;
+  if (claim && claim.path === here) {
+    if (holder === true && !self) return { kind: 'twice', id, why: `this data folder is in use by VibeSpace pid ${claim.pid}` };
+    return { kind: 'mine', id, why: self ? 'this process holds the claim' : holder === null ? 'its holder cannot be told alive at this very path (no process facts): never a refusal' : 'its holder is gone: a restart' };
+  }
+  if (claim && claim.path !== here) {
+    if (holder === true) return { kind: 'copy', id, oldPath: claim.path, why: `the VibeSpace at ${claim.path} (pid ${claim.pid}) holds this id and runs` };
+    return { kind: 'away', id, oldPath: claim.path, why: holder === null ? `the id was last claimed at ${claim.path}, by a process that cannot be told alive` : `the id was last claimed at ${claim.path}, by a process that is gone` };
+  }
+  // no claim answered (none yet, no home handed, or unread): the id file's own path is the witness
+  if (idDoc.path !== here) return { kind: 'away', id, oldPath: idDoc.path, why: `this data folder last ran at ${idDoc.path}` };
+  return { kind: 'mine', id, why: claim === false ? 'no claim (no home handed, or its claim unread): this data folder last ran here' : 'no claim yet: this data folder last ran here' };
+}
+
+/**
+ * The OLD PLACE, read once, OFF the loop, bounded (`OLD_PLACE_MS`): does a data folder there still name this id?
+ * → 'gone' (no id file there, or another id: the folder MOVED) | 'holds' (it names this id: a COPY or a leftover — the doubt) |
+ *   'unread' (an error other than «not there», or no answer in the bound: held, read again)
+ */
+async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_PLACE_MS, fsp = fs.promises } = {}) {
+  const file = path.join(String(oldPath), configRel, ID_FILE);
+  let timer = null;
+  const late = new Promise((res) => { timer = setTimeout(() => res({ answer: 'unread', why: `the old place did not answer within ${Math.round(boundMs / 1000)} s` }), boundMs); if (timer && timer.unref) timer.unref(); });
+  const read = (async () => {
+    try {
+      const st = await fsp.stat(file);
+      if (!st.isFile() || st.size > SMALL_MAX) return { answer: 'unread', why: 'its id file is not a small file' };
+      const doc = idDocOf({ state: 'data', value: JSON.parse(await fsp.readFile(file, 'utf8')) });
+      return doc && doc.id === id ? { answer: 'holds', why: `the data folder at ${oldPath} still names this id` } : { answer: 'gone', why: `the data folder at ${oldPath} names another id` };
+    } catch (e) {
+      if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return { answer: 'gone', why: `no data folder at ${oldPath} names this id` };
+      return { answer: 'unread', why: `the old place could not be read: ${String((e && e.message) || e).slice(0, 160)}` };
+    }
+  })();
+  try { return await Promise.race([read, late]); } finally { clearTimeout(timer); }
+}
+
+/**
+ * THE PROOF OF ONE RECORD (law (1) and (2), PURE over the facts handed in): is this local record THIS hub's?
+ *   rec     the record (its stamp `hub`, its `launch`, its pid + starttime, its Chrome `browser`)
+ *   myId    this hub's id after the verdict · `kind` the verdict's kind (a copy / the doubt adopt nothing unstamped)
+ *   facts   { procless: true when this machine has no process facts at all;
+ *             alive(pid, start) → true | false | null;  configOf(pid) → AGENT_BROWSER_CONFIG | null (null: not read);
+ *             outputOf(pid) → the path its stdout names | null;  ownConfig(cfgPath) → bool;  ownOutput(file) → bool }
+ * → {own: true, stamp: bool, why} | {own: false, whose: 'another'|'unproven', lineage?: {config?|output?}, why}
+ * A record whose processes are all gone carries nothing to prove: it is this hub's (stamped), as the release kept it.
+ */
+function recordProof(rec, { myId, kind, facts }) {
+  const r = rec || {};
+  const hasPid = Number.isInteger(r.pid) && r.pid > 0, hasBrowser = !!(r.browser && Number.isInteger(r.browser.pid));
+  const pidLive = hasPid ? facts.alive(r.pid, r.starttime) : false;
+  const browserLive = hasBrowser ? facts.alive(r.browser.pid, r.browser.starttime) : false;
+  const settled = kind === 'mine' || kind === 'new';
+  // NOTHING ALIVE TO PROVE: the record stays as it was read — never set aside (nothing of it runs), its stamp as it is; an unstamped one is
+  // STAMPED only under «mine» (under a copy or an unsure old place a stamp would hand the launch mark's door a record this hub never
+  // proved), and one stamped by another VibeSpace keeps that stamp, so no door acts on it by identity (ownRec)
+  if (pidLive === false && browserLive === false) return { own: true, stamp: settled && !isHubId(r.hub), foreign: (isHubId(r.hub) && r.hub !== myId) || (!settled && !isHubId(r.hub)) ? kind : null, why: 'its processes are gone: nothing to prove' };
+  if (isHubId(r.hub) && r.hub !== myId) return { own: false, whose: 'another', why: `stamped with another VibeSpace (${r.hub})` };
+  if (isHubId(r.hub) && kind !== 'away') return { own: true, stamp: false, why: 'stamped with this hub' };
+  if (!settled) return kind === 'copy' ? { own: false, whose: 'unproven', why: 'a copy beside a live VibeSpace adopts nothing unstamped' } : { own: false, whose: 'pending', why: 'held while the old place is unsure (nothing is adopted until a move is proven or the person answers)' };
+  if (facts.procless) return { own: true, stamp: true, why: 'no process facts on this machine: adopted as the release adopts it, once, and stamped (a limit, in the kb)' };
+  if (pidLive === true || pidLive === null) {   // alive, or its identity unreadable (no start recorded): the process's own fact decides
+    if (r.launch === 'attach') {
+      const out = facts.outputOf(r.pid);
+      if (out == null) return { own: false, whose: 'unproven', why: 'its output could not be read: not read is never proven' };
+      return facts.ownOutput(out) ? { own: true, stamp: true, why: 'its Chrome writes into this data folder' } : { own: false, whose: 'another', lineage: { output: out }, why: `its Chrome writes into ${out}` };
+    }
+    const cfg = facts.configOf(r.pid);
+    if (cfg == null) return { own: false, whose: 'unproven', why: 'its daemon\'s environment could not be read: not read is never proven' };
+    if (!cfg) return { own: false, whose: 'unproven', why: 'its daemon names no launch config: no fact names its VibeSpace' };
+    return facts.ownConfig(cfg) ? { own: true, stamp: true, why: 'its daemon names this data folder\'s config' } : { own: false, whose: 'another', lineage: { config: cfg }, why: `its daemon names ${cfg}` };
+  }
+  // its daemon gone (or unknown) and its Chrome alive: a driver-road Chrome carries no fact of its hub (the driver scrubs its env)
+  return { own: false, whose: 'unproven', why: pidLive === null || browserLive === null ? 'its process cannot be told: unproven' : 'its Chrome runs with its daemon gone: no fact names its VibeSpace' };
+}
+
+/** The other data folder a lineage names: `<data>/browser-env/…` ⇒ `<data>`; else null. */
+function dataFolderOfLineage(lineage) {
+  const p = lineage && (lineage.config || lineage.output);
+  if (typeof p !== 'string' || !p.startsWith('/')) return null;
+  const i = p.lastIndexOf(`${path.sep}browser-env${path.sep}`);
+  return i > 0 ? p.slice(0, i) : null;
+}
+
+/** The identity a held record keeps aside (no door reads it: the words and the person's End only) and the fields it takes. */
+const HELD_FIELDS = Object.freeze(['pid', 'starttime', 'browser', 'cdpUrl', 'cdpBrowser', 'cdpPort', 'forward', 'egress', 'endAtBoot', 'displaySession', 'socketDir', 'envPairs']);
+/** Set a record aside (PURE on the object): its identity moves to `held`, it reads stopped. → the record */
+function holdRecord(rec, { why, whose, other = null, at = Date.now() } = {}) {
+  const held = { why: String(why || ''), whose: whose || 'unproven', other: other || null, at, state: rec.state, endedAt: rec.endedAt };
+  for (const k of HELD_FIELDS) if (rec[k] !== undefined) { held[k] = rec[k]; delete rec[k]; }
+  rec.held = held;
+  if (rec.state !== 'stopped' && rec.state !== 'failed') rec.state = 'stopped';
+  rec.endedAt = rec.endedAt || at;
+  return rec;
+}
+
+module.exports = { ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };

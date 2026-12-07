@@ -134,6 +134,7 @@ console.log('THE CENSUS — every socket path the tree builds');
 // which rule bounds what it builds (or that it only reads).
 const TABLE = {
   'src/sock-path.js': 'THE rule (the rung ladder, the ownership verdict, the witness reader)',
+  'src/hub-mark.js': 'row B-456e U1: a browser record SET ASIDE keeps its `socketDir` (the run folder its daemon listens in) inside `held`, where no door reads it — it builds and reads no socket path',
   'src/agentd/agentd.js': 'daemon listen socket — daemonSocketPath + the witness; the --stdio bridge reads witnessOrRule',
   'src/agentd/client.js': 'hub local device #0 transport — witnessOrRule (the same function)',
   'src/hosts.js': 'ssh ControlPath masters — os.tmpdir()/vs-cm-<uid>, short by construction (existing)',

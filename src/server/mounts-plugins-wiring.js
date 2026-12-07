@@ -1425,6 +1425,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     browserKeeper = require('./browser-keeper').create({
       dataDir: path.join(rootDir, 'data'), env: () => agentEnv(), broadcast: (m) => bcastAll(m),
       ...(sockBase.base ? { socketDirBase: sockBase.base, attachSocketBase: sockBase.base } : {}),   // 主开发 r9809: BOTH places, or none (today's)
+      homeDir: require('os').homedir(),   // row B-456e U1 (主开发 r9829 (1)): the home HANDED to the keeper — its claim's place (the keeper never reads one)
       ...(testEgressMap.size ? { egressResolve: (h) => testEgressMap.get(String(h || '').toLowerCase()) || h } : {}),
       // lane chrome-builds-download: the same HEAVY-GATE aid for the build download's own fetch — a RESERVED `.test` name only
       // (a real host is never in the map), its url fetched over plain http on loopback at the url's own port

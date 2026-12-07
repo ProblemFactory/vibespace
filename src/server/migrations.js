@@ -424,7 +424,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), channels = null
         // A keeper built HERE only touches the registry file (no broadcast, no
         // timer, not installed as the process's keeper — that one is wired
         // later with real deps and reads what this wrote).
-        const k = K.create({ dataDir, homeDir, install: false, log: { log() { }, warn() { } } });
+        const k = K.create({ dataDir, homeDir, install: false, hubClaim: false /* row B-456e U1: a private keeper is not a hub — no claim under any home */, log: { log() { }, warn() { } } });
         const r = k.adoptDirectory({ label: 'Shared (legacy)', dir, legacy: true, owner: { kind: 'instance', id: null } });
         // lane lg-store-writes U5b: the registry is the store writer's — on disk before this migration is recorded (only when the
         // writer owes it); one that did not land throws EVSNOTONDISK and the runner HOLDS the migrations after it to the next boot

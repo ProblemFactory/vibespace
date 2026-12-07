@@ -490,6 +490,22 @@ function socketTailFor({ ns, session } = {}) {
 const KEEPER_SOCKET_NAMES = Object.freeze({ ns: sessionNameFor('bp-00000000'), session: sessionNameFor('bk-00000000') });
 /** B-ae3c: what the PERSON reads when a named browser cannot start because no socket root fits — the bytes, the cause, the way
  *  out (主开发 r9426: line 6's words). `d` = socketDirDecision's answer, `why` = why the short folder could not be used. */
+/** ROW B-456e U1 (主开发 r9826 / r9829): THE WORDS OF A BROWSER SET ASIDE — a record this VibeSpace did not start, or could not prove
+ *  its own (src/hub-mark.js). The refusal of a start names no process and no other folder (an agent reads it too: the unknown form,
+ *  with where the person decides); the person's row carries the rest (whose, and the End). */
+const HELD_AGENT_WORDS = 'set aside: VibeSpace found this browser running but could not prove this VibeSpace started it — the person decides on it in the Browser panel';
+function heldRefusalText(label) {
+  const who = label ? `"${String(label).slice(0, 80)}"` : 'This browser';
+  return `${who} was not started: a browser of it is running that this VibeSpace did not start, or could not prove its own (a copy of this data folder, another VibeSpace of this user, or a move not yet answered). It is never adopted, signalled or closed from here. The person decides on its row in the Browser panel: stop it in the VibeSpace that started it, or End it there when that VibeSpace no longer exists.`;
+}
+/** THE DOUBT's ONE item in For you (r9826 U1; its buttons: src/foryou-actions.js browser-hub-doubt). Its words, and their keys. */
+const HUB_DOUBT_TEXT = 'Did VibeSpace move here from {old}, or is this a copy?';
+const HUB_DOUBT_DETAIL = 'A data folder with the same mark is still at {old}. Until you answer, the browsers running when this VibeSpace started are set aside: nothing adopts, signals or closes them; new browsers work. «It moved here»: {old} is a move\'s leftover; this VibeSpace takes its browsers back. «It is a copy»: this VibeSpace takes its own mark; those browsers stay the other VibeSpace\'s.';
+function hubDoubtItem({ oldPath = '', here = '' } = {}) {
+  const old = String(oldPath || '?').slice(0, 200);
+  const fill = (s) => s.replace(/\{old\}/g, old);
+  return { text: fill(HUB_DOUBT_TEXT), detail: fill(HUB_DOUBT_DETAIL), i18n: { text: { key: HUB_DOUBT_TEXT, params: { old } }, detail: [{ key: HUB_DOUBT_DETAIL, params: { old } }] }, here: String(here || '') };
+}
 function socketRootRefusal(d, why) {
   const dd = d || {};
   return `the browser could not start: this machine's browser socket folder ${dd.root || '?'} would make a socket path of ${dd.bytes || '?'} bytes (the browser driver allows ${dd.max || SOCKET_PATH_MAX}), and the short folder ${dd.dir || '?'} could not be used: ${String(why || 'unknown').slice(0, 200)}. ${dd.fits === false ? 'Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it.' : dd.refusedKind === 'unanswered' ? `The temp folder ${String(dd.dir || '').replace(/\/[^/]*$/, '') || 'that holds it'} did not answer in time: the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path avoids the short folder.` : dd.refusedKind === 'unwritable' ? `The temp folder ${String(dd.dir || '').replace(/\/[^/]*$/, '') || 'that holds it'} could not be written (its free space, or this user's permission to write in it): making it writable fixes it, and the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it too.` : `Putting that folder right fixes it (nothing at ${dd.dir || 'that path'}, or a real folder of this user's own): the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it too.`}`;   // 主开发 r9530 (1) / r9636 (2): the way out each cause has, without a restart
@@ -3829,6 +3845,7 @@ function floorNoticeDetail(v, { retryMs = [], timeoutMs = 0 } = {}) {
 
 module.exports = {
   maskSignIns,   // r9966 (iii): the hub masks a device's words again with it
+  HELD_AGENT_WORDS, heldRefusalText, HUB_DOUBT_TEXT, HUB_DOUBT_DETAIL, hubDoubtItem,   // row B-456e U1
   sessionCloseKey, attachWaitVerdict, // lane jobs-browser-f11-race: a holder's session close, then its next attach — one sequence
   desktopAppNewVerdict, DESKTOP_APP_DOOR, NOT_YET_FLAGS, // lane e2a (§E2): the desktop-app rung's door
   sessionNameFor, mintBrowserKey, isBrowserKey, BROWSER_KEY_RE,

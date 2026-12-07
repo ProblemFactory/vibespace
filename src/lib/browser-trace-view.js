@@ -1041,6 +1041,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   /** lane browser-admin 2a: the build a profile's browser REPORTS (the digest's browser record — the fact, not the choice). */
   /** 主开发 r9685 (3): a failed start's clause — read only while its record is still failed (a later Stop or start leaves it) */
   function openLeftOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return openLeftLineOf(b) ? b.openLeft : null; }   // r10204: the one reader decides (its words need only t; rowSig reads it)
+  /** row B-456e U1: the record's set-aside words (its view carries no process number) */
+  function heldOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return b && b.held && typeof b.held === 'object' ? b.held : null; }
   function runningBuildOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return b && typeof b.runningBuild === 'string' ? b.runningBuild : null; }
   /** lane browser-stuck: the digest's `pageStuck` row fact (a dialog holds its page / it does not respond). */
   // ── lane passkey-ui (design-passkey-store §2.5): a profile's Passkeys table (src/lib/browser-passkeys-view.js) — desk: a
@@ -1080,7 +1082,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     const buildLine = cardBuildLine({ buildChoice: r.buildChoice, choice: r.browser, running: runningBuildOf(r.id), missing: r.buildMissing, live: !!r.live, kernelLive: r.kernelLive || null }, t); // B-cf42: + its running kernel's answer
     // lane browser-unresponsive: the keeper's verdict, in the viewer's clock ("Not answering since 16:34")
     const uw = r.unresponsive && Number.isFinite(r.unresponsive.since) ? unresponsiveWords({ since: r.unresponsive.since, cause: r.unresponsive.cause || null, label: String(r.label || r.id), clock: clockOf(r.unresponsive.since) }, t) : null;
-    const x = { openLeft: openLeftOf(r.id), unresponsive: uw, w: WORDS, chip: app.browserChipFor ? app.browserChipFor(r.id) : null, mine: app._browserProfiles && app._browserProfiles.machine ? String(app._browserProfiles.machine.host || '') : '', stuck: psw, autoDialogs: !!autoText, autoText, buildLine, limits: v?.limits || null, now: Date.now() };
+    const x = { openLeft: openLeftOf(r.id), held: heldOf(r.id), unresponsive: uw, w: WORDS, chip: app.browserChipFor ? app.browserChipFor(r.id) : null, mine: app._browserProfiles && app._browserProfiles.machine ? String(app._browserProfiles.machine.host || '') : '', stuck: psw, autoDialogs: !!autoText, autoText, buildLine, limits: v?.limits || null, now: Date.now() };
     const L = rowLine(r, x);
     const isOpen = openFolds.has(r.id);
     // ① the profile: the chevron + the name (cut, never wrapped — whole in its title and the fold), then its chips
@@ -1133,7 +1135,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   }
   /** The ⋯ menu (showContextMenu): the model's items in order — the record switches as check rows, Delete… last in the
    *  warn colour; each row carries its act's class (`bprof-replay`, `bprof-stop`, `bprof-restart`, `bprof-forget`, …). */
-  const ACT_CLASS = { passkeys: 'bprof-passkeys', record: 'bprof-record', 'record-mine': 'bprof-record-mine', replay: 'bprof-replay', build: 'bprof-build-btn', rename: 'bprof-rename', stop: 'bprof-stop', restart: 'bprof-restart', 'restart-hold': 'bprof-restart-hold', delete: 'bprof-forget' };
+  const ACT_CLASS = { 'end-held': 'bprof-end-held', passkeys: 'bprof-passkeys', record: 'bprof-record', 'record-mine': 'bprof-record-mine', replay: 'bprof-replay', build: 'bprof-build-btn', rename: 'bprof-rename', stop: 'bprof-stop', restart: 'bprof-restart', 'restart-hold': 'bprof-restart-hold', delete: 'bprof-forget' };
   function openRowMenu(r, x0, anchor) {
     const x = { ...x0, passkeys: pkCountOf(r.id) }; // lane passkey-ui: the menu's "Passkeys (n)…" reads the digest's count now
     const items = rowMenu(r, x).map((m) => {
@@ -1185,6 +1187,16 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     restart: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/restart`, jsonInit('POST'), t('Could not restart the browser'), restartWordsOf(r)); if (res) showToast(t('Restarted {label}', { label: String(r.label || r.id) }), { duration: 4000 }); load(); },
     // verify r2 (the builder's open question 2): a browser launched before the lane still accepts leave-page dialogs
     // itself until its next start — ONE click starts that next start (the same human Restart; its tabs close, logins stay)
+    // row B-456e U1 (r9826 (4)): THE PERSON's END of a browser set aside — ONE confirm that says whose it may be, then the owner's door
+    'end-held': async (r) => {
+      const h = heldOf(r.id) || {};
+      const whose = h.whose === 'another' && h.other ? t('It may belong to the VibeSpace at {folder}.', { folder: String(h.other) }) : h.whose === 'pending' ? t('It may belong to the VibeSpace this data folder was copied from, or be this one\'s from before a move.') : t('VibeSpace could not prove which VibeSpace started it.');
+      const yes = await showConfirmDialog({ title: t('End the browser of {label}?', { label: String(r.label || r.id) }), message: [whose, t('Its processes are ended by their identity; its tabs close, the logins in its folder stay. Nothing else is touched.')].join(' '), confirmText: t('End it') });
+      if (!yes) return;
+      const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/end-held`, jsonInit('POST'), t('Could not end the browser'));
+      if (res) showToast(t('Ended the browser of {label}', { label: String(r.label || r.id) }), { duration: 4000 });
+      load();
+    },
     'restart-hold': async (r) => {
       const yes = await showConfirmDialog({ title: t('Restart {label}?', { label: String(r.label || r.id) }), message: t('Its open tabs close (logins in the profile stay). From its next start VibeSpace holds leave-page dialogs for a decision, so nothing typed on a page is lost without a word.'), confirmText: t('Restart') });
       if (!yes) return;
@@ -1299,9 +1311,19 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     } else row.appendChild(el('span', 'bprof-cell bprof-kept-live chat-status-dim', t('stop it to forget it')));
     return row;
   }
+  /** row B-456e U1 (r9829 (8)): an orphan folder's kind in words — held by a live process, another VibeSpace's (its lineage marker),
+   *  no marker (older than the marker), or this VibeSpace's own leftover (null: the row as before) */
+  function orphanKindWords(kind) {
+    if (kind === 'held') return { chip: t('in use'), title: t('A running browser holds this folder — it is never set aside while it runs'), confirm: t('A running browser holds this folder now: VibeSpace refuses to set it aside until that browser stops.') };
+    if (kind === 'another') return { chip: t('another VibeSpace\'s'), title: t('Its marker names another VibeSpace of this user — not an orphan of this one'), confirm: t('This folder belongs to another VibeSpace of this user (its marker says so). Set it aside only if that VibeSpace no longer exists.') };
+    if (kind === 'unmarked') return { chip: t('owner unknown'), title: t('Older than VibeSpace\'s folder marker: which VibeSpace made it cannot be told'), confirm: t('Which VibeSpace made this folder cannot be told (it is older than the folder marker). Set it aside only if no VibeSpace of yours uses it.') };
+    return null;
+  }
   function orphanRow(o) {
     const row = el('div', 'bprof-row bprof-orphan');
     const ident = el('div', 'bprof-ident'); ident.appendChild(el('span', 'bprof-label bprof-mono', String(o.name || ''))); ident.title = String(o.dir || ''); row.appendChild(ident);
+    // row B-456e U1 (r9829 (8)): its KIND, in words — never every folder called an orphan
+    { const kw = orphanKindWords(o.kind); if (kw) { const c = el('span', 'bprof-chip' + (o.kind === 'held' || o.kind === 'another' ? ' bprof-chip-warn' : ''), kw.chip); c.title = kw.title; ident.appendChild(c); } }
     cell(row, 'bprof-size', o.bytes === null || o.bytes === undefined ? t('not measured') : bytesText(o.bytes));
     cell(row, 'bprof-age', o.ageMs === null || o.ageMs === undefined ? '' : t('last used {ago}', { ago: agoText(o.ageMs) }));
     const adopt = el('button', 'file-tool-btn bprof-btn', t('Adopt…')); adopt.title = t('Give this directory a name and keep it as a profile, in place');
@@ -1314,7 +1336,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     };
     const aside = el('button', 'file-tool-btn bprof-btn bprof-forget', t('Set aside')); aside.title = t('Move it beside itself and list it below — nothing is deleted until you click Delete permanently');
     aside.onclick = async () => {
-      const yes = await showConfirmDialog({ title: t('Set aside {name}?', { name: String(o.name || '') }), message: t('The directory is moved beside itself (…forgotten-<time>) and listed under “Deleted profiles (kept aside)” below. Nothing is deleted until you click Delete permanently.'), confirmText: t('Set aside') });
+      const kw = orphanKindWords(o.kind);   // row B-456e U1: whose it may be, said first
+      const yes = await showConfirmDialog({ title: t('Set aside {name}?', { name: String(o.name || '') }), message: [kw && kw.confirm ? kw.confirm : '', t('The directory is moved beside itself (…forgotten-<time>) and listed under “Deleted profiles (kept aside)” below. Nothing is deleted until you click Delete permanently.')].filter(Boolean).join(' '), confirmText: t('Set aside') });
       if (!yes) return;
       const res = await act('/api/browser/orphans/forget', jsonInit('POST', { dir: o.dir }), t('Could not set aside'));
       if (res) showToast(t('Set aside: {from} → {to}', { from: String(res.from || ''), to: String(res.to || '') }), { duration: 7000 });

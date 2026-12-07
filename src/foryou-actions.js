@@ -241,6 +241,14 @@ const ROWS = Object.freeze([
   { type: 'connection-sign-in', identity: 'connection', producer: 'src/server/connection-engine.js', endWords: Object.freeze({ 'signed-in': i18nKey('signed in'), gone: i18nKey('the connection was removed') }), waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', door: Object.freeze({ opens: 'connection', verb: i18nKey('Sign in…'), title: i18nKey('Open this connection’s sign-in: the approval page, the code, what the tool said, and its stop') }) },   // row B-2565 «Connections» U2 (lane bl-tests-chrome): ONE item a connection, its words the hub's; its live presses live in the sign-in dialog the door opens (a row's own buttons are fixed — the approval page's exists only once its address passed)
   { type: 'oat-token-check', identity: 'accountId', producer: 'src/server/oat-identity.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', door: Object.freeze({ opens: 'oat', verb: i18nKey('Long-lived token…'), title: i18nKey('Open this account’s long-lived token') }) },
   { type: 'mount-reauth', identity: null, producer: 'src/server/mount-for-you.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', door: Object.freeze({ opens: 'storage', verb: i18nKey('Re-authorize…'), title: i18nKey('Open the first mount\'s Re-authorize — sign in again under the preset\'s new client') }) },
+  // row B-456e U1 (主开发 r9826 / r9829 (6)): THE DOUBT — this data folder still exists at its old place with the same mark: did it
+  // move here, or is it a copy? Its TWO buttons are the person's word (src/server/browser-keeper.js answerHubDoubt, through the owner's
+  // cookie door POST /api/browser/hub-doubt); filed once (its key), it stands across restarts until answered
+  { type: 'browser-hub-doubt', identity: null, producer: 'src/server/browser-keeper.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'check', scope: 'group',
+    buttons: Object.freeze([
+      Object.freeze({ answer: 'move', label: i18nKey('It moved here'), title: i18nKey('The other folder is a leftover of a move: this VibeSpace takes its browsers back'), door: 'hub-mark' }),
+      Object.freeze({ answer: 'copy', label: i18nKey('It is a copy'), title: i18nKey('This VibeSpace takes its own mark; those browsers stay the other VibeSpace\'s'), door: 'hub-mark' }),
+    ]) },
   { type: 'browser-restart', identity: null, producer: 'src/server/browser-keeper.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group' },
   // the base's two browser cards (int358: lanes browser-surfaces + browser-login, after this registry's own base — int360 seam (e)):
   // filed under the browser's group key, drawn on the row by proposalAskHtml, answered by their own Approve / Reject; merged by

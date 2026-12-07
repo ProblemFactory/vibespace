@@ -1325,5 +1325,30 @@
   "key": "msg-stash · src/server/conversation-deliver.js · create > fileOwedNotice · handStash()",
   "verdict": "none",
   "why": "an owed notice's words; handed"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > answerHubDoubt · commit()",
+  "verdict": "none",
+  "why": "the next start judges again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > endHeld · dirty = true",
+  "verdict": "none",
+  "why": "the next start judges again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > endHeld · commit()",
+  "verdict": "none",
+  "why": "the next start judges again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > releasePending · dirty = true",
+  "verdict": "none",
+  "why": "the next start judges again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > becomeCopy · dirty = true",
+  "verdict": "none",
+  "why": "the next start judges again"
  }
 ]

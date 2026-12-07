@@ -57,6 +57,10 @@ const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const K = require('../src/server/browser-keeper.js');
 const F = require('../src/browser-facts.js');
+// row B-456e U1 (主开发 r9826 / r9829): THE PROCESSES THIS SUITE PLANTS stand for this hub's own daemons — `sleep`s spawned before
+// their data folder exists, carrying no launch config — so its keepers are handed that one fact (src/hub-mark.js recordProof's seam);
+// every liveness is still read by pid + start, and a pid that names no process is still gone
+const PLANTED = { procless: false, alive: (pid, st) => { const v = require('../src/proc-identity.js').aliveIdentity({ pid, starttime: st }); return v === true ? true : v === false ? false : null; }, configOf: () => 'this hub\'s', outputOf: () => null, ownConfig: () => true, ownOutput: () => false };
 const B = require('../src/browser-profiles.js');
 let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 600) : '')); } };
@@ -128,7 +132,7 @@ async function sweep(Km, dataDir, { how = 'reconcile', onRemoved = null, onWrite
   const unhook = onRegistryHandOff(storeFile, () => { const reg = kref ? kref._reg() : null, bytes = reg ? JSON.stringify(reg, null, 2) : null; writes.push({ turn, left: eph(bytes), bytes }); if (onWrite) onWrite(writes.length, writes[writes.length - 1]); });   // memory at the hand-off (r6004)
   const closes = [];
   const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(args.join(' ')); if (closeHook) closeHook(opts); } const c = typeof opts === 'function' ? opts : cb; setImmediate(() => c(null, '{"success":true,"data":{}}', '')); return { on() { }, kill() { } }; };
-  const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), install: false, log: { log: line, warn: line, error: line, info: line }, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') bcasts.push(turn); }, tickMs: 3600e3 });
+  const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), install: false, log: { log: line, warn: line, error: line, info: line }, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') bcasts.push(turn); }, tickMs: 3600e3 });
   kref = k;
   let maxLate = 0, last = performance.now(), walkMs = 0;
   const iv = setInterval(() => { const t = performance.now(); maxLate = Math.max(maxLate, t - last - 5); last = t; }, 5);
@@ -245,7 +249,7 @@ const f2 = async (Km) => {
   let proc = null;   // the browser the resumed conversation starts (below); the CLI's own close ends its daemon, as the real one does
   const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(args.join(' ')); try { if (proc) process.kill(proc.pid, 'SIGTERM'); } catch { /* gone */ } } const c = typeof opts === 'function' ? opts : cb; setTimeout(() => c(null, '{"success":true,"data":{}}', ''), 30); return { on() { }, kill() { } }; };
   const quiet = { log() { }, warn() { }, error() { }, info() { } };
-  const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), install: false, log: quiet, tickMs: 3600e3 });
+  const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), install: false, log: quiet, tickMs: 3600e3 });
   proc = spawn('sleep', ['30'], { stdio: 'ignore' });
   try {
     const r = k.reconcile({ graceMs: 0 });
@@ -291,7 +295,7 @@ console.log('— ⑦ F4: the whole turn in which a conversation ends — its lea
   const line = (m) => { const x = String(m); if (/\] dropped the lease of /.test(x) || /\] reaped child handle /.test(x)) { const t = performance.now(); if (!span.first) span.first = t; span.last = t; } if (/\] dropped the lease of /.test(x)) bump(turn, 'lease'); else if (/\] reaped child handle /.test(x)) bump(turn, 'handle'); else if (/ephemeral browser record \S+ .* removed with its conversation/.test(x)) { const t = performance.now(); if (!walk.first) walk.first = t; walk.last = t; bump(turn, 'record'); } };
   const unhook = onRegistryHandOff(file, () => bump(turn, 'write'));   // lane lg-store-writes U5b: a registry write = a hand-off to the store writer
   const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') bump(turn, 'start'); const cbk = typeof opts === 'function' ? opts : cb; setImmediate(() => cbk(null, '{"success":true,"data":{}}', '')); return { on() { }, kill() { } }; };
-  const k = K.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => live, now: () => clock, install: false, log: { log: line, warn: line, error: line, info: line }, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') bump(turn, 'broadcast'); }, tickMs: 3600e3 });
+  const k = K.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => live, now: () => clock, install: false, log: { log: line, warn: line, error: line, info: line }, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') bump(turn, 'broadcast'); }, tickMs: 3600e3 });
   let maxLate = 0, last = performance.now();
   const iv = setInterval(() => { const t = performance.now(); maxLate = Math.max(maxLate, t - last - 5); last = t; }, 5);
   try {
@@ -373,7 +377,7 @@ const carriedRetire = async (Km, detachFirst) => {
     children: {}, told: {}, pins: {} }));
   const closes = [];
   const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(1); try { process.kill(daemon.pid, 'SIGTERM'); } catch { /* gone */ } } const cbk = typeof opts === 'function' ? opts : cb; setTimeout(() => cbk(null, '{"success":true,"data":{}}', ''), 20); return { on() { }, kill() { } }; };
-  const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set([KEY]), install: false, log: { log() { }, warn() { }, error() { }, info() { } }, tickMs: 3600e3 });
+  const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set([KEY]), install: false, log: { log() { }, warn() { }, error() { }, info() { } }, tickMs: 3600e3 });
   try {
     if (detachFirst) { try { k.detach({ profileId: id, browserKey: KEY, by: 'user' }); } catch { /* none */ } }
     let answer; try { answer = await k.retireEphemeral(id, 'test'); } catch (e) { answer = { threw: String(e && e.message) }; }
@@ -392,7 +396,7 @@ console.log('— ④ L3: the lifecycle of a child record, as the code has it');
 {
   const dataDir = path.join(ROOT, 'life'); fs.mkdirSync(dataDir, { recursive: true });
   let live = new Set([PARENT]);
-  const k = K.create({ dataDir, homeDir: ROOT, env: () => kenv, liveKeys: () => live, install: false, log: { log() { }, warn() { }, error() { }, info() { } }, tickMs: 3600e3 });
+  const k = K.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, liveKeys: () => live, install: false, log: { log() { }, warn() { }, error() { }, info() { } }, tickMs: 3600e3 });
   const kids = [k.newChild({ browserKey: PARENT }), k.newChild({ browserKey: PARENT })].map((c) => c.handle);
   let r = k.reconcile({ graceMs: 0 }); await r.retired;
   ok(verdictOf(kids.every((h) => k._reg().children[h])), 'a sub-agent\'s child handle stays while its parent conversation is carried (newChild: «reaped with the parent»), however long ago it was minted', Object.keys(k._reg().children));
@@ -424,7 +428,7 @@ console.log('— ⑪ B-346d law 2: a daemon gone BEFORE its idle timeout is neve
     const dataDir = path.join(ROOT, 'law2-' + (++dirN)); fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: E.map((x) => x.profile), leases: E.map((x) => x.lease),
       browsers: Object.fromEntries(E.map((x) => [x.profile.id, x.browser])), children: {}, told: {}, pins: {} }));
-    const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set(KEYS), now: () => CLOCK, install: false, log: mute, tickMs: 3600e3 });
+    const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set(KEYS), now: () => CLOCK, install: false, log: mute, tickMs: 3600e3 });
     try {
       await k.tick();
       const rows = k.ephemerals();
@@ -483,12 +487,17 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
     const profile2 = second ? B.newProfileRecord({ id: id2, label: '(ephemeral) another', dir: null, ephemeral: true, owner: { kind: 'conversation', id: key2 }, now: CLK0 - 60e3 }) : null;
     const browser = { profileId: id, state: 'ready', pid: daemon.pid, starttime: F.procStart(daemon.pid), cdpUrl: null, ns: 'vs-' + key, startedAt: CLK0 - 60e3, idleMs: IDLE,
       ...(chrome ? { browser: { pid: chrome.pid, starttime: F.procStart(chrome.pid), dir: chromeDir } } : {}) };
+    // row B-456e U1: the record is THIS data folder's own, written after the hub mark — its id file and the record's stamp (a daemon
+    // that ends before the keeper's first read leaves a Chrome no process fact names: the stamp is what proves it), one id a scene
+    const hubId = 'hswp' + String(path.basename(dataDir).replace(/\D/g, '')).padStart(7, '0').split('').map((d) => 'abcdefghij'[Number(d)]).join('');   // the scene's OWN number (its folder's): the four scenes run at once
+    fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true }); fs.writeFileSync(path.join(dataDir, 'browser-env', 'hub-id.json'), JSON.stringify({ id: hubId, path: fs.realpathSync(dataDir) }));
+    browser.hub = hubId;
     fs.writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [profile, ...(profile2 ? [profile2] : [])], browsers: { [id]: browser }, children: {}, told: {}, pins: {},
       leases: [{ profileId: id, browserKey: key, sessionId: 'sess-rec', targetId: null, since: CLK0 - 60e3, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' },
         ...(profile2 ? [{ profileId: id2, browserKey: key2, sessionId: 'sess-rec2', targetId: null, since: CLK0 - 60e3, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' }] : [])] }));
     const lines = [];
     const log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
-    const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set(second ? [key, key2] : [key]), now: () => clk, install: false, log, tickMs: 3600e3, oomEventsPath: events });
+    const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set(second ? [key, key2] : [key]), now: () => clk, install: false, log, tickMs: 3600e3, oomEventsPath: events });
     let threw = null;
     try {
       const dStart = F.procStart(daemon.pid);
@@ -581,7 +590,7 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
     fs.writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [profile], children: {}, told: {}, pins: {},
       browsers: { [id]: { profileId: id, state: 'ready', pid: daemon.pid, starttime: F.procStart(daemon.pid), cdpUrl: null, ns: 'vs-' + key, startedAt: CLK0 - 60e3, idleMs: IDLE } },
       leases: [{ profileId: id, browserKey: key, sessionId: 'sess-held', targetId: null, since: CLK0 - 60e3, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' }] }));
-    const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set([key]), now: () => CLK0, install: false, log: { log() { }, warn() { }, error() { }, info() { } }, tickMs: 3600e3, oomEventsPath: fifo });
+    const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set([key]), now: () => CLK0, install: false, log: { log() { }, warn() { }, error() { }, info() { } }, tickMs: 3600e3, oomEventsPath: fifo });
     let done = false;
     const t1 = k.tick().then(() => { done = true; }, () => { done = true; });
     await pause(300);   // the read is held for good: the tick is judged by whether it has ended, never by a clock
