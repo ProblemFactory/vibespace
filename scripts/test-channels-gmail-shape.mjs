@@ -690,12 +690,14 @@ let flowState = null;
 
 // ── ⑥b lane R5: the quota table, the PER-SECOND pace, Google's rate words ──
 {
-  // the vendor's published per-call costs (developers.google.com/gmail/api/reference/quota, "Last updated 2026-09-10")
-  const TABLE = [['/profile', 'GET', 1], ['/history?startHistoryId=1', 'GET', 2], ['/threads?q=x', 'GET', 10], ['/threads/t1?format=full', 'GET', 40], ['/threads/t1?format=metadata', 'GET', 40], ['/messages/m1', 'GET', 20], ['/messages/m1/attachments/a1', 'GET', 20], ['/messages?q=x', 'GET', 5], ['/drafts', 'POST', 10], ['/drafts', 'GET', 5], ['/drafts/d1', 'GET', 20], ['/drafts/d1', 'DELETE', 10], ['/drafts/send', 'POST', 100], ['/watch', 'POST', 100], ['/stop', 'POST', 50], ['/labels', 'GET', 1], ['/somethingNew', 'GET', 10]];
+  // the vendor's published per-call costs (developers.google.com/workspace/gmail/api/reference/quota, read again 2026-12-07 — 主开发 r9715:
+  // the FORMAT is priced: threads.get «40 (120 when format is full)», messages.get and drafts.get «20 (60 when format is full, raw, or
+  // html)»; a read naming no format is priced as the vendor's default, full)
+  const TABLE = [['/profile', 'GET', 1], ['/history?startHistoryId=1', 'GET', 2], ['/threads?q=x', 'GET', 10], ['/threads/t1?format=full', 'GET', 120], ['/threads/t1?format=metadata', 'GET', 40], ['/threads/t1?format=minimal', 'GET', 40], ['/threads/t1', 'GET', 120], ['/messages/m1', 'GET', 60], ['/messages/m1?format=full', 'GET', 60], ['/messages/m1?format=raw', 'GET', 60], ['/messages/m1?format=html', 'GET', 60], ['/messages/m1?format=metadata&metadataHeaders=From', 'GET', 20], ['/messages/m1?format=minimal', 'GET', 20], ['/drafts/d1?format=minimal', 'GET', 20], ['/drafts/d1', 'GET', 60], ['/messages/m1/attachments/a1', 'GET', 20], ['/messages?q=x', 'GET', 5], ['/drafts', 'POST', 10], ['/drafts', 'GET', 5], ['/drafts/d1', 'DELETE', 10], ['/drafts/send', 'POST', 100], ['/watch', 'POST', 100], ['/stop', 'POST', 50], ['/labels', 'GET', 1], ['/somethingNew', 'GET', 10]];
   const off = TABLE.filter(([p, m, u]) => gmail.unitsFor(p, m) !== u).map(([p, m, u]) => `${m} ${p}: ${gmail.unitsFor(p, m)} ≠ ${u}`);
   ok(off.length === 0, `unitsFor matches the vendor's published table on every row (${TABLE.length} rows; an unknown path is priced 10)`, off.join('; '));
-  ok(gateOf(gmail.caps.pace) && gmail.caps.pace.unitsPerSec === 40 && gmail.caps.pace.settingKey === 'channels.gmailUnitsPerSec' && gmail.caps.pace.cost.fetch === gmail.unitsFor('/threads/x') && gmail.caps.pace.cost.discover === gmail.unitsFor('/threads') + gmail.META_PER_LIST * gmail.unitsFor('/messages/x') && gmail.NAME_READ_UNITS === gmail.unitsFor('/messages/x') && gmail.caps.vendorName === 'Google' && CH.validateCaps('gmail', gmail.caps) === true,
-    'caps.pace: 40 quota units a second (one thread read), a fetch priced as a threads.get and a discovery page as threads.list + its metadata reads, the vendor named Google — and it validates');
+  ok(gateOf(gmail.caps.pace) && gmail.caps.pace.unitsPerSec === 40 && gmail.caps.pace.settingKey === 'channels.gmailUnitsPerSec' && gmail.caps.pace.cost.fetch === gmail.unitsFor('/threads/x?format=full') && gmail.caps.pace.cost.fetch === 120 && gmail.caps.pace.cost.discover === gmail.unitsFor('/threads') + gmail.META_PER_LIST * gmail.unitsFor('/messages/x?format=metadata') && gmail.NAME_READ_UNITS === gmail.unitsFor('/messages/x?format=metadata') && gmail.NAME_READ_UNITS === 20 && gmail.caps.vendorName === 'Google' && CH.validateCaps('gmail', gmail.caps) === true,
+    'caps.pace: 40 quota units a second, a fetch priced as the ingest\'s FULL threads.get (120 — r9715: three seconds of the pace a thread) and a discovery page as threads.list + its metadata reads (20 each), the vendor named Google — and it validates');
   // the PRODUCTION refusal (2026-09-26 journal, verbatim shape): a 403 in the usageLimits domain naming the per-minute metric
   const prod = { error: { code: 403, message: "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user' of service 'gmail.googleapis.com' for consumer 'project_number:0'.", errors: [{ message: "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'", domain: 'usageLimits', reason: 'rateLimitExceeded' }], status: 'PERMISSION_DENIED' } };
   const t1 = gmail.typedFailure(403, prod, 'gmail thread');
@@ -726,6 +728,60 @@ let flowState = null;
   v6.state.throwNet = true; try { await a.history('thr_ops_0001', { limit: 5 }); } catch {} v6.state.throwNet = false;
   const tailO = order.slice(b0); const pairs = tailO.filter((x) => x.startsWith('pace ')).length;
   ok(pairs >= 4 && verdictOf(tailO.every((x, i) => !x.startsWith('pace ') || tailO[i + 1] === 'meter ' + x.slice(5))), `under a 403, a 500, a 401 and a socket error every pace n is still immediately followed by meter n (${pairs} pairs)`, JSON.stringify(tailO));
+}
+
+// ── ⑥b2 主开发 r9715 (lane lg-providers): THE FORMAT IS PRICED — what a FIRST SYNC and an ORDINARY PASS cost in the hub's minute, ──
+// priced over the adapter's REAL requests (a stand-in mailbox), with the tree's table and with the release's (a copy: the format cut off)
+{
+  const N = 250;
+  const ids = Array.from({ length: N }, (_, i) => `m${String(i).padStart(4, '0')}`);
+  const named = new Set();
+  let hist = { threads: [] };
+  const calls = [];
+  const fetchFn = async (url, init = {}) => {
+    const u = new URL(String(url));
+    if (u.hostname === 'oauth2.googleapis.com') return jsonRes({ access_token: 'ya', expires_in: 3600 });
+    const p = u.pathname.replace(/^\/gmail\/v1\/users\/me/, '');
+    calls.push({ pq: p + u.search, method: init.method || 'GET' });
+    if (p === '/profile') return jsonRes({ historyId: '5000', emailAddress: 'me@example.com' });
+    if (p === '/history') return jsonRes({ historyId: '5100', history: hist.threads.map((t, i) => ({ id: String(5050 + i), messagesAdded: [{ message: { id: `${t}-new`, threadId: t } }] })) });
+    if (p === '/threads') { const from = Number(u.searchParams.get('pageToken') || 0); const page = ids.slice(from, from + 100); return jsonRes({ threads: page.map((id) => ({ id, snippet: `about ${id}`, historyId: '4000' })), ...(from + 100 < ids.length ? { nextPageToken: String(from + 100) } : {}) }); }
+    let m;
+    if ((m = /^\/threads\/([^/]+)$/.exec(p))) return jsonRes({ id: m[1], historyId: '4000', messages: [{ id: `${m[1]}-a`, threadId: m[1], internalDate: String(T0 - 3600e3), labelIds: ['INBOX'], payload: { mimeType: 'text/plain', headers: [{ name: 'Subject', value: `S ${m[1]}` }, { name: 'From', value: 'Ada <ada@example.com>' }, { name: 'Date', value: 'Tue, 14 Nov 2023 22:13:20 +0000' }], body: { data: Buffer.from('a made-up line').toString('base64url') } } }] });
+    if ((m = /^\/messages\/([^/]+)$/.exec(p))) return jsonRes({ id: m[1], threadId: m[1], internalDate: String(T0), payload: { headers: [{ name: 'Subject', value: `S ${m[1]}` }, { name: 'From', value: 'Ada <ada@example.com>' }] } });
+    return jsonRes({ error: { code: 404, message: 'unrouted ' + p } }, 404);
+  };
+  let st = { gmailHistoryId: '1000', gmailChanged: [] };
+  const tok = { token: { access_token: 'ya', expiresAt: T0 + 3600e3, refresh_token: 'r', scopes: [gmail.SCOPE], email: 'me@example.com' } };
+  const a = gmail.create({ id: 'gmail-meter', options: {} }, { now, fetch: fetchFn, named: (id) => named.has(id), state: { read: () => st, write: async (x) => { st = { ...st, ...x }; } },
+    tokens: { read: () => ({ token: tok.token, why: null }), async write(t) { tok.token = t; }, async clear() {} }, resolveIntegration: () => ({ values: { clientId: 'c', clientSecret: 's' }, why: null }), log: { warn() {}, log() {} } });
+  // THE FIRST SYNC: the listing, page after page, then each listed conversation's first read
+  let cursor = null, listed = [];
+  for (let i = 0; i < 10; i++) { const r = await a.listConversations({ cursor, limit: 100 }); listed.push(...(r.conversations || []).map((c) => c.id)); cursor = r.nextCursor || r.cursor || null; if (!cursor) break; }
+  for (const id of listed) { named.add(id); await a.history(id, { anchor: null }); }
+  const first = calls.splice(0, calls.length);
+  // AN ORDINARY PASS: one history page naming 3 threads, then those 3 read
+  hist = { threads: [ids[3], ids[40], ids[200]] };
+  clock += 60e3;
+  const ch = await a.changes();
+  for (const id of ch.changed || []) await a.history(id, { anchor: `${id}-a` });
+  const pass = calls.splice(0, calls.length);
+  // the release's table: a copy of the adapter whose three priced rows are the release's (the format cut off)
+  const GSRC_M = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf8');
+  let old = GSRC_M;
+  for (const [x, y] of [["  if (pth.startsWith('/threads/')) return fmt === 'full' ? 120 : 40;", "  if (pth.startsWith('/threads/')) return 40;"], ["  if (pth.startsWith('/messages/')) return wholeMessage ? 60 : 20;", "  if (pth.startsWith('/messages/')) return 20;"], ["  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : wholeMessage ? 60 : 20;", "  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : 20;"]]) old = editAnchor(old, x, y, 'src/channels/gmail.js');
+  const MRM = mutantCopies('chan-gmail-meter', REPO);
+  const gOld = MRM.load('src/channels/gmail.js', old, 'meter-release');
+  const sum = (list, g) => list.reduce((t, c) => t + g.unitsFor(c.pq, c.method), 0);
+  const fullThreads = (list) => list.filter((c) => /^\/threads\/[^/?]+\?/.test(c.pq) && /[?&]format=full(&|$)/.test(c.pq)).length;
+  const f = { calls: first.length, after: sum(first, gmail), before: sum(first, gOld), fullThreads: fullThreads(first), listed: listed.length };
+  const q = { calls: pass.length, after: sum(pass, gmail), before: sum(pass, gOld), fullThreads: fullThreads(pass) };
+  const perMin = (units, n) => Math.floor(3000 / (units / n)), share = (units, n) => Math.floor(750 / (units / n));
+  console.log(`    THE MEASURE (r9715): a first sync of ${f.listed} conversations: ${f.calls} calls — the release's table ${f.before} units, the vendor's ${f.after} (${(f.after / f.listed).toFixed(1)} a conversation: ${perMin(f.before, f.listed)} → ${perMin(f.after, f.listed)} conversations a minute at the default 3 000; ${share(f.before, f.listed)} → ${share(f.after, f.listed)} in the background's 25 %, 750)`);
+  console.log(`    an ordinary pass naming 3 changed conversations: ${q.calls} calls — the release's table ${q.before} units, the vendor's ${q.after}`);
+  ok(f.listed === N && f.fullThreads === N && f.after - f.before === 80 * f.fullThreads && q.fullThreads === 3 && q.after - q.before === 80 * 3,
+    `the format is priced on the adapter's real roads: each of the ${N} first reads is threads.get format=full — 120, not 40 (${f.before} → ${f.after} units for the first sync); the pass's 3 thread reads likewise (${q.before} → ${q.after}); the listing and the history read unchanged`, { f, q });
+  ok(gOld.unitsFor('/threads/t1?format=full') === 40 && gmail.unitsFor('/threads/t1?format=full') === 120, 'RED (the release\'s table, the format cut off): a full thread read priced 40 where the vendor charges 120 — the leg above would go red');
 }
 
 // ── ⑥c lane R5 verify r4: THE GATE CENSUS — one gate for every vendor call, the rest a closed list ──

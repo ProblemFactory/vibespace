@@ -251,7 +251,7 @@ const META_PER_LIST = 10;
 /** lane gmail-quota-share: THE NAMING READ's price — ONE `messages.get?format=metadata` (20 units) of the thread's
  *  first message, whose id IS the thread's id in Gmail; `threads.list` answers only {id, snippet, historyId}
  *  (the recorded fixture), and a `threads.get` costs 40 whatever its `fields`. A 404 there falls back to the thread. */
-const NAME_READ_UNITS = 20;
+const NAME_READ_UNITS = unitsFor('/messages/m?format=metadata');   // r9715: from the one table — a metadata read, 20
 const META_TTL_MS = 6 * 60 * 60 * 1000;
 /** Past this many changed threads the memory says "everything changed". */
 const CHANGED_CAP = 5000;
@@ -368,7 +368,7 @@ const caps = Object.freeze({
   // the drain expects one action to charge: a thread read (threads.get 40), a
   // discovery page (threads.list 10 + up to META_PER_LIST metadata reads).
   // lane gmail-quota-share: a discovery page = threads.list + up to META_PER_LIST naming reads at 20 (messages.get), was 40 each
-  pace: { ...paceOf(MANIFEST.settings), cost: { fetch: 40, discover: 10 + NAME_READ_UNITS * META_PER_LIST, scanHost: 1 } },
+  pace: { ...paceOf(MANIFEST.settings), cost: { fetch: unitsFor('/threads/t?format=full'), discover: unitsFor('/threads') + NAME_READ_UNITS * META_PER_LIST, scanHost: 1 } },   // r9715: a fetch is the ingest's FULL thread read (120 at the vendor's table), from the one table
   vendorName: i18nKey('Google'),
   // lane channel-threads (2026-09-28): the mail THREAD is the conversation (threadKey === convId — kind
   // `conversation`, the window draws nothing new) and mail has no reactions — declared, so no control appears
@@ -389,25 +389,30 @@ const caps = Object.freeze({
   search: Object.freeze({ via: 'query', scope: null, pageSize: SEARCH_PAGE, pagesPerPress: 2, perMin: 6, cost: unitsFor('/messages') + SEARCH_PAGE * unitsFor('/messages/id'), snippet: true, context: 'thread', match: 'tokens', adds: 'unsaved' }),
 });
 
-/** THE QUOTA COST of one Gmail API call (units, the vendor's published table
- *  as read 2026-09-26: getProfile 1, history.list 2, threads.list 10,
- *  threads.get 40, messages.get 20, messages.list 5, attachments.get 20,
- *  drafts.create 10, drafts.send 100, messages.send 100 (R4 compose), drafts.get 20, drafts.list 5,
- *  drafts.delete 10, watch 100, labels.list 1). PURE. */
+/** THE QUOTA COST of one Gmail API call (units, the vendor's published table — developers.google.com/workspace/gmail/api/
+ *  reference/quota, read again 2026-12-07: getProfile 1, history.list 2, threads.list 10, threads.get «40 (120 when format is
+ *  full)», messages.get «20 (60 when format is full, raw, or html)», drafts.get the same as messages.get, messages.list 5,
+ *  messages.attachments.get 20, drafts.create 10, drafts.send 100, messages.send 100 (R4 compose), drafts.list 5, drafts.delete 10,
+ *  watch 100, stop 50, labels.list 1). 主开发 r9715 (lane lg-providers): THE FORMAT IS PRICED — the query is read, never cut off
+ *  first; a read naming no format is priced as the vendor's default format, full. One call has one price, whoever asks. PURE. */
 function unitsFor(pathq, method = 'GET') {
   const m = String(method || 'GET').toUpperCase();
-  const pth = String(pathq || '').split('?')[0];
+  const s = String(pathq || ''), qi = s.indexOf('?');
+  const pth = qi < 0 ? s : s.slice(0, qi);
+  let fmt = 'full';
+  if (qi >= 0) { let f = null; try { f = new URLSearchParams(s.slice(qi + 1)).get('format'); } catch { f = null; } if (f) fmt = String(f).toLowerCase(); }
+  const wholeMessage = fmt === 'full' || fmt === 'raw' || fmt === 'html';   // messages.get / drafts.get: 60 for these, 20 for metadata or minimal
   if (pth === '/profile') return 1;
   if (pth === '/history') return 2;
   if (pth === '/threads') return 10;
-  if (pth.startsWith('/threads/')) return 40;
+  if (pth.startsWith('/threads/')) return fmt === 'full' ? 120 : 40;   // threads.get: 120 when its format is full (the default)
   if (pth === '/messages/send') return 100;   // R4 (B-6acc): a composed NEW message (messages.send)
   if (/^\/messages\/[^/]+\/attachments\//.test(pth)) return 20;
-  if (pth.startsWith('/messages/')) return 20;
+  if (pth.startsWith('/messages/')) return wholeMessage ? 60 : 20;   // messages.get: 60 when full (the default), raw or html
   if (pth === '/messages') return 5;
   if (pth === '/drafts/send') return 100;
   if (pth === '/drafts') return m === 'POST' ? 10 : 5;
-  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : 20;
+  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : wholeMessage ? 60 : 20;   // drafts.get priced as messages.get
   if (pth === '/watch') return 100;
   if (pth === '/stop') return 50;
   if (pth.startsWith('/labels')) return 1;
