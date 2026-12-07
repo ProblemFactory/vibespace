@@ -99,6 +99,8 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
         else if (m.method === 'Browser.getVersion') result = { userAgent: 'Mozilla/5.0 Chrome/154.0.0.0' };
         else if (m.method === 'Runtime.addBinding' && sid === 'S-T3') error = { message: 'no binding here' };
         else if (m.method === 'Page.addScriptToEvaluateOnNewDocument') { if (!m.params.worldName) slotOf = (String(m.params.source).match(/#(vs[0-9a-f]{32})\b/) || [])[1] || null; result = { identifier: '1' }; }
+        else if (m.method === 'Runtime.evaluate' && /function installReporter\(/.test(String(m.params.expression))) result = { result: { type: 'boolean', value: !world.reporterFails } };   // 主开发 r10081: the reporter's own answer (true: it stands)
+        else if (m.method === 'Page.getFrameTree') result = { frameTree: { frame: { id: sid.slice(2), loaderId: 'L-' + sid.slice(2) } } };   // r10081: the document the browser names when no commit was heard
         else if (m.method === 'Runtime.evaluate' && m.params.expression === 'CredentialsContainer.prototype') result = { result: { type: 'object', objectId: 'P-' + m.params.contextId } };
         else if (m.method === 'Runtime.evaluate' && world.docSlots && /#(vs[0-9a-f]{32})\b/.test(String(m.params.expression))) { world.docSlots.push(String(m.params.expression).match(/#(vs[0-9a-f]{32})\b/)[1]); world.installs = (world.installs || 0) + 1; result = { result: { type: 'boolean', value: true } }; } // ⑨r3: a hook evaluated into the LIVE document (none of ours found there)
         else if (m.method === 'Runtime.evaluate' && m.params.expression === 'String(document.URL)' && world.urlOf) result = { result: { type: 'string', value: world.urlOf(m.params.contextId) } };   // B-23e3 shape A: the context's own address
@@ -1624,6 +1626,39 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const noMark = MK.write(DS_FILE, anchored(dsK, '    if (mark && at.get(String(fid)) === mark) return;\n', '', 'kept: no mark at the put'), 'kept-no-mark');
     const trR = await twoRoads(noMark), roR = await sameDocAgain(noMark);
     ok(trR.reporters === 2 && roR.reporters === 2, 'B-23e3 SHAPE A RED «no mark at the put» (r10036 (2)): each order puts a SECOND reporter on the same document — two records, two prompts for one ask', { trR, roR });
+    // 主开发 r10081 (e): THE REPORTER-STANDS STATE on the stand-ins (the hub's own read, X.D._reporterOn): set ONCE, only when the
+    // reporter's evaluate has succeeded; per DOCUMENT; «no» after a navigation until a reporter stands on the new document; «no» when the
+    // reporter's evaluate failed. REDs: a setter before the evaluate (it says «yes» over a reporter that never stood); a flag that
+    // outlives a navigation (it says «yes» over the document before)
+    const stateLeg = async (modPath) => {
+      const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
+      const e = X.w().targets.get('T1'), on = () => X.D._reporterOn(PID, 'T1') === true;
+      await until2(() => (on() ? true : null), 1000);   // the arm's own reach put the reporter on the document the browser names
+      const afterArm = on();
+      X.world.docSlots = [X.w().pkSlot];
+      X.world.hook = (args) => { const [k, v] = args; if (k !== e.pk.key) return -2; return v === 'pending' ? [] : 1; };   // the one stamp: outer, stale
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
+      await until2(() => (e.pk.loaderOf && e.pk.loaderOf.get('T1') === 'L2' ? true : null), 1000);
+      const afterNav = on();   // the commit heard: what stood, stood on the document before
+      await until2(() => !!e.pk.keptRun, 1000); const r1 = e.pk.keptRun; await r1;
+      const afterRoad = on();
+      X.world.reporterFails = true;   // the next reporter's own evaluate answers «false»: it does not stand
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page#3', loaderId: 'L3' } } });
+      await until2(() => e.pk.keptRun !== r1, 1000); await e.pk.keptRun;
+      const afterFailed = on();
+      X.D.shutdown();
+      return { afterArm, afterNav, afterRoad, afterFailed };
+    };
+    const sg = await stateLeg(null);
+    ok(sg.afterArm && !sg.afterNav && sg.afterRoad && !sg.afterFailed, 'B-23e3 SHAPE A (r10081 (e)) THE REPORTER-STANDS STATE: «yes» once the arm\'s reporter stood (its evaluate succeeded) on the document the browser names; «no» at a commit to a new document; «yes» once the road\'s reporter stood there; «no» when the next reporter\'s evaluate failed', sg);
+    const SET_LINE = "    if (stood && mark) (e.pk.reporterStands || (e.pk.reporterStands = new Map())).set(String(fid), mark);\n", PUT_LINE = "    const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid);\n";
+    const setEarly = MK.write(DS_FILE, anchored(anchored(dsK, SET_LINE, '', 'state: no setter after'), PUT_LINE, "    if (mark) (e.pk.reporterStands || (e.pk.reporterStands = new Map())).set(String(fid), mark);\n" + PUT_LINE, 'state: the setter before the evaluate'), 'state-set-early');
+    const sgE = await stateLeg(setEarly);
+    ok(sgE.afterFailed === true, 'B-23e3 SHAPE A RED «the setter before the evaluate» (r10081 (e)): the state says «yes» over a reporter whose evaluate failed', sgE);
+    const outlives = MK.write(DS_FILE, anchored(dsK, "    return !!doc && !!e.pk.reporterStands && e.pk.reporterStands.get(fid) === doc + '|' + e.pk.binding;", '    return !!e.pk.reporterStands && !!e.pk.reporterStands.get(fid);', 'state: a flag per tab'), 'state-outlives');
+    const sgO = await stateLeg(outlives);
+    ok(sgO.afterNav === true, 'B-23e3 SHAPE A RED «a flag that outlives a navigation» (r10081 (e)): the state says «yes» over the document before', sgO);
   }
 }
 
