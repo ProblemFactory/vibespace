@@ -696,13 +696,19 @@ function plainWithPictures(plain, read) {
  *  marks a record raw.textForm 2 when its text is readHtml's (or it has no formatted part) — and that has a formatted part (a body
  *  row). r9873 U0: a mail whose formatted part the vendor served by attachment id is marked 1 (its text the snippet) or not at all
  *  (its text the plain part): owed too. PURE. */
+/** r9873 U1 (M1): THE OLD KIND WITH NO BODY ROW — a record stored before the body rows (before 2.369.197), or one whose mail has no
+ *  formatted part: not marked 2, no body row, a vendor id. A formatted part the older mails' run kept for it sits in the cache under
+ *  the engine's reserved name with the plain-or-html fact beside it; without one, its read is today's (nothing said). PURE. */
+function keptTextMaybe(rec) {
+  return !!rec && !!rec.vendorId && !(rec.raw && rec.raw.textForm === 2) && !(Array.isArray(rec.attachments) && rec.attachments.some((a) => a && a.role === 'body'));
+}
 function keptTextNeeded(rec) {
   return !!rec && !(rec.raw && rec.raw.textForm === 2) && Array.isArray(rec.attachments) && rec.attachments.some((a) => a && a.role === 'body');
 }
 /** THE KEPT BODY's TEXT for such a record (PURE): its text as this release's ingest writes it, derived from the kept formatted part,
  *  with the picture rows it derives (role inline). A record whose stored text was the stripped HTML (it equals the old walk's) gets
  *  readHtml's; one whose text was its plain part keeps it and gains the pictures' block. Its own Content-ID rows name its parts. */
-function textFromBody(html, rec) {
+function textFromBody(html, rec, fact = null) {
   const stored = String((rec && rec.text) || '');
   const atts = Array.isArray(rec && rec.attachments) ? rec.attachments : [];
   const cids = new Map();
@@ -710,7 +716,10 @@ function textFromBody(html, rec) {
   const read = readHtml(html, { cids, room: Math.max(0, MAX_ATTACHMENTS - atts.length), max: MAX_TEXT });
   const old = readHtml(html, { bare: true, max: MAX_TEXT }).text;
   const wasHtml = (rec && rec.raw && rec.raw.textForm === 1) || stored === old || (stored.length > 0 && old.startsWith(stored));   // r9873 U0: the snippet that stood in for it is replaced
-  const text = wasHtml ? read.text : (read.pictures.length || read.picturesOver ? plainWithPictures(stored, read) : stored);
+  // r9873 U1 (L1): the plain-or-html fact written beside a kept part decides, never a compare — the old ingest's own choice re-made
+  // on the vendor's parts (a non-empty plain part carried inline: the text WAS it; else the formatted part's words or the snippet)
+  const fromHtml = fact === 'html' ? true : fact === 'plain' ? false : wasHtml;
+  const text = fromHtml ? read.text : (read.pictures.length || read.picturesOver ? plainWithPictures(stored, read) : stored);
   return { text, rows: read.inline.map((x) => ({ id: x.id, name: x.name, bytes: x.bytes, mime: x.mime, role: 'inline' })) };
 }
 /** The words of an HTML-only mail (readHtml's text). */
@@ -2121,7 +2130,7 @@ function create(record = {}, deps = {}) {
     /** D2 (lane channel-rich): the formatted body this adapter READ at ingest, TAKEN once by the engine
      *  (`persistHeldBodies`, or the route's first ask) — zero vendor units. */
     // B-dbe2 THE KEPT BODY (r9003): the engine derives an old record's text, and decodes a picture carried inside, from the kept body
-    keptTextNeeded, textFromBody, inlinePicture,
+    keptTextNeeded, keptTextMaybe, textFromBody, inlinePicture,
     heldAttachment(messageId, attachmentId) {
       const k = `${messageId}|${attachmentId}`;
       const h = held.get(k);
@@ -2191,7 +2200,7 @@ async function integrationTest({ resolved } = {}) {
 module.exports = {
   kind: KIND, caps, create, manifest: MANIFEST, api: API_ROW, API_ROW, consent: CONSENT, label: LABEL, integration: INTEGRATION, integrationTest, OPTIONS, UNGATED, RATE_OK, clientTypeOf,
   EGRESS, SCOPE, SCOPE_SEND, SCOPE_COMPOSE, SCOPE_MODIFY, SCOPE_MAIL, sendVerbsOf, PROPOSAL_HEADER, PUBSUB_SCOPE, TOKEN_URL, AUTH_URL, API, MAILBOX_MEMO_MS, THREAD_MEMO_MS, META_PER_LIST, NAME_READ_UNITS, unitsFor, queryOf, scopeOf, effectiveOptions,
-  toRecord, walkParts, parseAddress, addressList, stripHtml, readHtml, inlinePicture, textFromBody, keptTextNeeded, typedFailure, buildMime, replyHeaders, encodeHeader, encodeAddressHeader,
+  toRecord, walkParts, parseAddress, addressList, stripHtml, readHtml, inlinePicture, textFromBody, keptTextNeeded, keptTextMaybe, typedFailure, buildMime, replyHeaders, encodeHeader, encodeAddressHeader,
   rawRequest, JSON_RAW_MAX, UPLOAD_API,   // design 005 §2.B: the upload form past the JSON body's cap
   blocksOf, sendCapsOf,
   rawFacts, unavailableWords: UNAVAILABLE_WORDS,   // lane dc-channels-blocks
