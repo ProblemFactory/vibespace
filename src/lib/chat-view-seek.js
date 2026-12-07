@@ -411,10 +411,10 @@ export function installChatSeek(ChatView) {
 
     _resetGapAfterJump() {
     this._gapJumps = (this._gapJumps || 0) + 1;   // E7 step two (主开发 r9479 (5)): an await that a jump crossed schedules nothing (_atStill)
-    if (this._historyFinal) this._hideHistoryStatus?.();   // r9822 (d): a jump starts the road anew — the row that stopped it goes
     this._stopGapSettle?.('gapReset');   // (2) ends with the slab
     this._trace?.('gapReset', { wasTeleported: this._teleported ? 1 : 0 });
     this._clearWheelCarry?.('gapReset');   // a carried notch is stale after a full-window jump (verifier r1)
+    if (this._historyFinal) this._hideHistoryStatus?.();   // r9822 (d): a jump starts the road anew — the row that stopped it goes
     this._teleported = false;   // a full-window jump exits teleport mode
     this._gapCursorDown = null;
     this._atStart = false;   // E7: the window moved — the road asks again from its first card
