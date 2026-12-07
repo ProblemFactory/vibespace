@@ -164,7 +164,7 @@ console.log('④ NOT TAKEN before any capture; a read past its bound; a picture 
   const s = taker(cs); const rs = await s.t.take({ road: road() });
   ok(!rs.ok && rs.why === 'slow' && s.seen.covers.length === 0, 'a read that passed its bound on the bracket\'s clock: NOT TAKEN (slow)', rs);
   const cr = chrome({ png: picture(100, 90) }); const rr = await taker(cr).t.take({ road: road() });
-  ok(!rr.ok && rr.why === 'ratio', 'a picture 90 px high of a viewport 60 CSS px at scale 1: NOT TAKEN (ratio)', rr);
+  ok(!rr.ok && rr.why === 'ratio' && !!rr.detail && rr.detail.imageH === 90 && rr.detail.viewportH === 60 && rr.detail.dpr === 1 && rr.detail.scale === 1, 'a picture 90 px high of a viewport 60 CSS px at scale 1: NOT TAKEN (ratio) — its numbers said on the owning side (r9854)', rr);
 }
 
 console.log('⑤ a takeover inside the bracket ⇒ browser_interrupted (the input state read AFTER the capture)');
