@@ -445,7 +445,8 @@ function launchFatalOf(text, { lineOf = null } = {}) {
  *  record's lastError: the OWNER's row AND an agent's status read it (the two agent views copy that field), as in the release; the
  *  THROWN reply keeps today's words (主开发 r9767). So the sign-in part of ANY address in it is masked before it is kept (a proxy
  *  address with a name and a secret before its host → «scheme://***@host»): no agent is answered a stored value. */
-const SIGNIN_IN_URL_RE = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]+@/gi, SIGNIN_BARE_RE = /(^|[\s=("'])[^\s/?#@:=("']+:[^\s/?#@]+@(?=[a-z0-9])/gi;
+// 主开发 r9966 (iii): masked up to the LAST at-sign before the host — an unencoded at-sign inside a secret (u:p@ss@host) leaves nothing of it
+const SIGNIN_IN_URL_RE = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#]*@/gi, SIGNIN_BARE_RE = /(^|[\s=("'])[^\s/?#@:=("']+:[^\s/?#]*@(?=[a-z0-9])/gi;
 function maskSignIns(s) { return String(s || '').replace(SIGNIN_IN_URL_RE, '$1***@').replace(SIGNIN_BARE_RE, '$1***@'); }
 function driverFailText(r, { max = 300 } = {}) {
   const j = r && r.json && typeof r.json === 'object' ? r.json : null;
@@ -3827,6 +3828,7 @@ function floorNoticeDetail(v, { retryMs = [], timeoutMs = 0 } = {}) {
 }
 
 module.exports = {
+  maskSignIns,   // r9966 (iii): the hub masks a device's words again with it
   sessionCloseKey, attachWaitVerdict, // lane jobs-browser-f11-race: a holder's session close, then its next attach — one sequence
   desktopAppNewVerdict, DESKTOP_APP_DOOR, NOT_YET_FLAGS, // lane e2a (§E2): the desktop-app rung's door
   sessionNameFor, mintBrowserKey, isBrowserKey, BROWSER_KEY_RE,

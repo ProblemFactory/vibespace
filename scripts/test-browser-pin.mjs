@@ -899,6 +899,14 @@ console.log('— ⑥ r9227: a failed start says the driver\'s own words on the o
   const m6 = B.driverFailText(said6);
   ok(!m6.text.includes(SECRET6) && !m6.text.includes(NAME6 + ':') && m6.text.includes('http://***@proxy.example:8080') && m6.text.includes('***@10.0.0.9:3128') && m6.text.includes('proxy refused the tunnel') && !m6.all.includes(SECRET6),
     '⑥ r9767: the ONE helper masks the sign-in of any address in the driver\'s words (a proxy address with a name and a secret, with or without its scheme) before they are kept; the rest of the words stand', m6.text);
+  // 主开发 r9966 (iii): up to the LAST at-sign before the host — an unencoded at-sign inside a secret leaves nothing of it (built at run time)
+  const S6b = ['p', AT6, 'ss'].join('');
+  const m6b = B.driverFailText({ json: { error: `tunnel refused: http://${NAME6}:${S6b}${AT6}proxy.example:8080 — also ${NAME6}:${S6b}${AT6}10.0.0.9:3128` }, stdout: '', stderr: '', error: 'Command failed' });
+  const lastOk = (t) => !t.includes('ss' + AT6) && t.includes('http://***' + AT6 + 'proxy.example:8080') && t.includes('***' + AT6 + '10.0.0.9:3128');
+  ok(lastOk(m6b.text), '⑥ r9966 (iii): a secret holding an at-sign is masked whole — up to the LAST at-sign before the host, with its scheme and without it', m6b.text);
+  { const bpSrc6 = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8');
+    const firstAt = mutantCopies('browser-pin-r9966', REPO).load('src/browser-profiles.js', anchored(anchored(bpSrc6, ':\\/\\/)[^\\s/?#]*@/gi', ':\\/\\/)[^\\s/?#@]+@/gi', 'the scheme form'), ":[^\\s/?#]*@(?=[a-z0-9])/gi", ":[^\\s/?#@]+@(?=[a-z0-9])/gi", 'the bare form'), 'first-at');
+    ok(!lastOk(firstAt.driverFailText({ json: { error: `tunnel refused: http://${NAME6}:${S6b}${AT6}proxy.example:8080 — also ${NAME6}:${S6b}${AT6}10.0.0.9:3128` }, stdout: '', stderr: '', error: 'Command failed' }).text), 'RED (masked to the FIRST at-sign) — the part of the secret after it stays in the words; the leg above is red on it'); }
   const pSrc6 = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8');
   const RelB6 = mutantCopies('browser-pin-r9767', REPO).load('src/browser-profiles.js', anchored(pSrc6, "function maskSignIns(s) { return String(s || '').replace(SIGNIN_IN_URL_RE, '$1***@').replace(SIGNIN_BARE_RE, '$1***@'); }", "function maskSignIns(s) { return String(s || ''); }   /* RED: unmasked */", 'the sign-in mask'), 'unmasked');
   ok(RelB6.driverFailText(said6).text.includes(SECRET6), 'RED (a helper that does not mask): the secret stands in the words an agent\'s status would read; the leg above is red on it');
@@ -1060,10 +1068,10 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     ok(keptRoot(KR7), '⑦ B-ae3c (r9757 (2)): A BROWSER KEEPS THE ROOT IT STARTED UNDER — after another start\'s look was refused (a planted folder), browser A\'s Stop still carries A\'s own short folder and reaches its daemon, and the agent\'s CLI is still answered A\'s root', KR7);
     // 主开发 r9757 (3): THE REFUSAL REACHES THE PERSON — the panel's press (the restart route; a refused named start writes no record) answers the
     // refusal's own words by name
-    const route7 = async () => {
-      const SBQ = path.join(SB, 'q7'), elsewhereQ = path.join(SB, 'w7'); for (const d of [SBQ, elsewhereQ]) fs.mkdirSync(d, { recursive: true });
+    const route7 = async (Kmod = K, tag = 'route') => {
+      const SBQ = path.join(SB, 'q7' + tag), elsewhereQ = path.join(SB, 'w7' + tag); for (const d of [SBQ, elsewhereQ]) fs.mkdirSync(d, { recursive: true });
       const shortQ = path.join(SBQ, `vs-ab-${uid7}`);
-      const k7 = mk7(K, 'route', { home: HOME_L, base: SBQ });
+      const k7 = mk7(Kmod, tag, { home: HOME_L, base: SBQ });
       const R7 = require('../src/routes/browser.js'), express7 = require('express');
       let srv7 = null;
       try {
@@ -1082,6 +1090,9 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const RT7 = await route7();
     ok(RT7.status >= 400 && !!RT7.json && RT7.json.code === 'socket_dir_unavailable' && /SYMLINK/.test(String(RT7.json.error)) && /Putting that folder right/.test(String(RT7.json.error)),
       '⑦ B-ae3c (r9757 (3)): THE PANEL\'s PRESS answers the refusal\'s own words by name (a refused named start writes no record: the words ride the answer)', RT7);
+    const swallowK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "throw namedError('socket_dir_unavailable', B.socketRootRefusal(keeperSocket, keeperSocket.refused))", "throw namedError('launch_failed', 'the browser did not start')   /* RED: the refusal swallowed */", 'the named start\'s refusal'), 'swallow');
+    const RTR7 = await route7(swallowK, 'swallow');
+    ok(!(RTR7.json && RTR7.json.code === 'socket_dir_unavailable' && /SYMLINK/.test(String(RTR7.json.error))), 'RED (r9966 (iii): a keeper that swallows the refusal into a generic error) — the press answers no cause; the press leg is red on it', RTR7);
     // r9636 (3): AN EPHEMERAL START LOOKS TOO. The conversation's spawn met the planted folder (its pairs name no root) and the keeper's
     // own root was refused at creation; put right, the next ephemeral start runs under the short folder — the keeper's root, its
     // fallback under the pairs — and the agent's CLI is answered that root
@@ -1136,7 +1147,7 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const HG7 = await hungOf(SD7);
     ok(HG7 !== 'hung' && HG7.refusedKind === 'unanswered' && !HG7.use && /did not answer in time/.test(B.socketRootRefusal(HG7, HG7.refused)),
       '⑦ B-ae3c (r9757 (1)): NO WAIT THAT CANNOT BE WON — a look the temp folder never answers is refused by name at its bound (the temp folder did not answer), nothing kept', HG7 === 'hung' ? 'hung' : { kind: HG7.refusedKind, refused: HG7.refused });
-    const DECIDE_CALL = 'decideKeeperSocket()', LOOK_CALL = '        keeperSocket = await lookKeeperSocket();\n';
+    const DECIDE_CALL = 'decideKeeperSocket()', LOOK_CALL = '        { const looked = await lookKeeperSocket();';   // r9966 (ii): the named start's look, guarded
     const syncPin = (t) => t.split(DECIDE_CALL).length - 1 === 1 && t.indexOf(DECIDE_CALL) < t.indexOf('  function configured(r) {') && t.includes(LOOK_CALL) && t.indexOf(LOOK_CALL) < t.indexOf('      const pproxy = await profileProxyFor(p,');
     ok(syncPin(kSrc7), '⑦ B-ae3c (r9757 (4)): THE KEEPER\'s ROAD — the synchronous decision is called ONCE, at the keeper\'s creation; the named start awaits the look before its proxy', { decides: kSrc7.split(DECIDE_CALL).length - 1 });
     // THE REDS on copies of the keeper
@@ -1148,21 +1159,68 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const AL7 = await leg7(alwaysK, 'red-always', { home: HOME_S });
     ok(!ordinary(AL7, path.join(HOME_S, '.agent-browser')) && AL7.calls.some((x) => x.socketDir === SHORT),
       'RED (a copy that sets the short folder always) — the ordinary state is no longer the release\'s environment; the ordinary-state leg is red on it', { root: AL7.root, socketDirs: AL7.calls.map((x) => x.socketDir) });
-    const keptK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "        keeperSocket = await lookKeeperSocket();\n        if (keeperSocket.needed && !keeperSocket.use) throw namedError(", "        if (keeperSocket.needed && !keeperSocket.use) throw namedError(   /* RED: the decision at creation kept, never looked at again */", 'the look at each named start'), 'kept');
+    const keptK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "        { const looked = await lookKeeperSocket(); if (looked.refusedKind === 'unanswered') throw namedError('socket_dir_unavailable', B.socketRootRefusal(looked, looked.refused)); keeperSocket = looked; }   // 主开发 r9966 (ii): an unanswered look never replaces the held root\n        if (keeperSocket.needed && !keeperSocket.use) throw namedError(", "        if (keeperSocket.needed && !keeperSocket.use) throw namedError(   /* RED: the decision at creation kept, never looked at again */", 'the look at each named start'), 'kept');
     const AK7 = await again7(keptK, 'kept');
     ok(AK7.second.state !== 'ready' && !!AK7.second.thrown && AK7.second.thrown.code === 'socket_dir_unavailable',
       'RED (a copy that never looks again) — the folder put right, its next start is still refused; the r9530 (1) leg is red on it', AK7.second);
     const LKR7 = await look7(keptK, 'kept');
     ok(!lookedOk(LKR7) && !plantRefused(LKR7), 'RED (the same copy) — the removed folder is not made again before the driver is handed it, and the planted link is handed to the driver: both look legs are red on it', { gone: LKR7.gone, planted: LKR7.planted });
-    const ephK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "      if (keeperSocket.needed) keeperSocket = await lookKeeperSocket();\n", "      /* RED: the ephemeral start does not look */\n", 'the ephemeral start\'s look'), 'eph');
+    const ephK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "      if (keeperSocket.needed) { const looked = await lookKeeperSocket(); if (looked.refusedKind === 'unanswered') throw namedError('socket_dir_unavailable', B.socketRootRefusal(looked, looked.refused)); keeperSocket = looked; }\n", "      /* RED: the ephemeral start does not look */\n", 'the ephemeral start\'s look'), 'eph');
     const EPR7 = await eph7(ephK, 'r', 'bk-0000ae3f');
     ok(!ephOk(EPR7) && EPR7.calls.some((x) => x.bytes > 103 && x.socketDir === null), 'RED (a copy whose ephemeral start does not look) — the refused root stands, the driver refuses the long socket; the ephemeral leg is red on it', EPR7);
     const sdSync = M7.load('src/socket-dir.js', anchored(sdSrc7, "check = ownedSocketDirAsync, boundMs = LOOK_MS } = {}) {", "check = (dir, o) => ownedSocketDir(dir, o), boundMs = LOOK_MS } = {}) {   /* RED: the look on the loop */", 'the look off the loop'), 'loop');
     const TLR7 = await turnedOf(sdSync);
     ok(!TLR7.turned && TLR7.made, 'RED (a copy whose look runs on the loop) — the loop does not turn while it looks; the off-the-loop leg is red on it', TLR7);
-    const sdNoBound = M7.load('src/socket-dir.js', anchored(sdSrc7, "Promise.race([Promise.resolve().then(() => check(d.dir, { recursive: true, uid })), late])", "Promise.resolve().then(() => check(d.dir, { recursive: true, uid }))   /* RED: no bound */", 'the look\'s bound'), 'nobound');
+    const sdNoBound = M7.load('src/socket-dir.js', anchored(sdSrc7, "Promise.race([inflight.p, late])", "inflight.p   /* RED: no bound */", 'the look\'s bound'), 'nobound');
     const HGR7 = await hungOf(sdNoBound);
     ok(HGR7 === 'hung', 'RED (a look with no bound) — it waits on the silent folder for as long as it stays silent; the bounded-look leg is red on it', HGR7 === 'hung' ? 'hung' : HGR7);
+    // 主开发 r9966 (iii): ONE CHECK IN FLIGHT A FOLDER — two looks of one folder while its check pends JOIN it (one threadpool slot)
+    const PJn = path.join(SB, 'join'), dJoin = SD7.decideSocketRoot({ env: { HOME: HOME_L }, platform: 'linux', base: PJn });
+    const joinOf = async (Smod) => { let n = 0; const hang = () => { n++; return new Promise(() => { }); }; const rs = await Promise.all([Smod.lookSocketRoot(dJoin, { check: hang, boundMs: 150 }), Smod.lookSocketRoot(dJoin, { check: hang, boundMs: 150 })]); return { n, kinds: rs.map((x) => x.refusedKind) }; };
+    // the look's bound is an UNREF'd timer and a hung check holds nothing: the leg holds the loop itself while it waits
+    const held7 = async (pr) => { const keep = setInterval(() => { }, 1000); try { return await pr; } finally { clearInterval(keep); } };
+    const JN7 = await held7(joinOf(SD7));
+    ok(JN7.n === 1 && JN7.kinds.every((k) => k === 'unanswered'), '⑦ B-ae3c (r9966 (iii)): ONE CHECK IN FLIGHT A FOLDER — a second look of a folder whose check still pends joins it (a hung temp folder holds one threadpool slot, never one more a start); each look is still refused at its own bound', JN7);
+    const sdNoJoin = M7.load('src/socket-dir.js', anchored(sdSrc7, '  let inflight = PENDING.get(d.dir);', '  let inflight = null;   /* RED: every look its own check */', 'the joined look'), 'nojoin');
+    const JNR7 = await held7(joinOf(sdNoJoin));
+    ok(JNR7.n === 2, 'RED (every look its own check) — two starts against a hung folder hold two threads; the join leg is red on it', JNR7);
+    ok(sdSrc7.includes("if (timer && typeof timer.unref === 'function') timer.unref();"), '⑦ B-ae3c (r9966 (iii)): the bound\'s timer is UNREF\'d — it never holds the hub open by itself (its line pinned)');
+    ok(kSrc7.includes('`${p.host}: the browser did not start: ${B.maskSignIns(e.said)}`'), '⑦ (r9966 (iii)): the hub masks a device\'s words AGAIN where it keeps them (an older device\'s said is not masked at its end)');
+    // 主开发 r9966 (ii): ON THE HUB TOO, an unanswered look never replaces the held root — a browser running under it, its record from
+    // before its own root (no socketRoot), keeps it: its Stop reaches it; the start that met the stall is refused by name
+    const sdHangFile = M7.write('src/socket-dir.js', anchored(anchored(sdSrc7, 'const LOOK_MS = 5000;', 'const LOOK_MS = 300;', 'the bound'), 'check = ownedSocketDirAsync, boundMs = LOOK_MS } = {}) {', 'check = (dir, o) => (globalThis.__VS_LOOK_HANG ? new Promise(() => { }) : ownedSocketDirAsync(dir, o)), boundMs = LOOK_MS } = {}) {', 'the switchable stall'), 'hang');
+    const hangK = (src, tag) => M7.load('src/server/browser-keeper.js', anchored(src, "require('../socket-dir.js').lookSocketRoot(keeperSocket,", `require(${JSON.stringify(sdHangFile)}).lookSocketRoot(keeperSocket,`, 'the keeper\'s look'), 'hangk-' + tag);
+    const guard7 = async (Kmod, tag) => {
+      const SBH = path.join(SB, 'h' + tag), shortH = path.join(SBH, `vs-ab-${uid7}`); fs.mkdirSync(SBH, { recursive: true });
+      const keyG = 'bk-0000ae4a', DG = path.join(ROOT, 'data-b-ae3c-guard-' + tag); fs.mkdirSync(DG, { recursive: true });
+      const envG = BE7.create({ dataDir: DG, homeDir: HOME_L, serverSetting: (k) => settings[k], log, socketDirBase: SBH }).envFor({ browserKey: keyG, cwd: HOME_L });
+      const k7 = mk7(Kmod, 'guard-' + tag, { home: HOME_L, base: SBH, keys: [keyG] }), out = { shortH };
+      try {
+        await k7._facts.probeVersion();
+        const pa = k7.createProfile({ label: 'B-ae3c guard A ' + tag }, { owner: { kind: 'instance', id: null } }), pb = k7.createProfile({ label: 'B-ae3c guard B ' + tag }, { owner: { kind: 'instance', id: null } });
+        out.a = await start7(k7, pa);
+        delete k7._reg().browsers[pa.id].socketRoot;   // a record from before its own root: its calls read the keeper's held root
+        globalThis.__VS_LOOK_HANG = true;
+        try {
+          out.b = await start7(k7, pb);
+          // the should: an EPHEMERAL start that meets the stall is refused by name too, and leaves the held root standing
+          try { await k7.ensureEphemeral({ browserKey: keyG, sessionId: 'sess-b-ae3c-guard-' + tag, envPairs: envG.pairs, sessionName: 'B-ae3c guard ' + tag, variant: envG.variant }); out.e = { ready: true }; } catch (e) { out.e = { ready: false, thrown: { code: (e && e.code) || null, message: String((e && e.message) || e).slice(0, 400) } }; }
+        } finally { globalThis.__VS_LOOK_HANG = false; }
+        const s0 = sockLog().length;
+        try { await k7.stop(pa.id); } catch (e) { out.stopErr = String(e && (e.code || e.message)); }
+        out.stopCalls = sockLog().slice(s0).filter((x) => x.ns === B.sessionNameFor(pa.id)).map((x) => ({ verb: x.verb, socketDir: x.socketDir }));
+      } finally { try { k7.shutdown(); } catch { } SW7.storeWriter().flushSync(); try { fs.rmSync(SBH, { recursive: true, force: true }); } catch { } }
+      return out;
+    };
+    const guardOk = (o) => !!o.a && !!o.a.st && o.a.st.state === 'ready' && !!o.b && !!o.b.thrown && o.b.thrown.code === 'socket_dir_unavailable' && /did not answer in time/.test(o.b.thrown.message) && !!o.e && !!o.e.thrown && o.e.thrown.code === 'socket_dir_unavailable' && /did not answer in time/.test(o.e.thrown.message) && Array.isArray(o.stopCalls) && o.stopCalls.length > 0 && o.stopCalls.every((x) => x.socketDir === o.shortH);
+    const GD7 = await held7(guard7(hangK(kSrc7, 'k'), 'k'));
+    ok(guardOk(GD7), '⑦ B-ae3c (r9966 (ii) + its should): ON THE HUB, a look the temp folder did not answer never replaces the held root — the named start and the ephemeral start that met it are refused by name, and a running browser whose record predates its own root still has its Stop carry the short folder', GD7);
+    const noGuardSrc = anchored(kSrc7, "        { const looked = await lookKeeperSocket(); if (looked.refusedKind === 'unanswered') throw namedError('socket_dir_unavailable', B.socketRootRefusal(looked, looked.refused)); keeperSocket = looked; }", "        keeperSocket = await lookKeeperSocket();   /* RED: the unanswered look written over the held root */", 'the named start\'s guard');
+    const GDR7 = await held7(guard7(hangK(noGuardSrc, 'r'), 'r'));
+    ok(!guardOk(GDR7) && Array.isArray(GDR7.stopCalls) && GDR7.stopCalls.some((x) => x.socketDir !== GDR7.shortH), 'RED (the unanswered look written over the held root) — A\'s Stop falls to the long root; the guard leg is red on it', GDR7);
+    const noEphGuardSrc = anchored(kSrc7, "      if (keeperSocket.needed) { const looked = await lookKeeperSocket(); if (looked.refusedKind === 'unanswered') throw namedError('socket_dir_unavailable', B.socketRootRefusal(looked, looked.refused)); keeperSocket = looked; }\n", "      if (keeperSocket.needed) keeperSocket = await lookKeeperSocket();   /* RED: the ephemeral's unanswered look written over the held root */\n", 'the ephemeral start\'s guard');
+    const GER7 = await held7(guard7(hangK(noEphGuardSrc, 'e'), 'e'));
+    ok(!guardOk(GER7) && Array.isArray(GER7.stopCalls) && GER7.stopCalls.some((x) => x.socketDir !== GER7.shortH), 'RED (the ephemeral start\'s unanswered look written over the held root) — A\'s Stop falls to the long root; the guard leg is red on it', GER7);
     ok(!syncPin(anchored(kSrc7, LOOK_CALL, '        keeperSocket = decideKeeperSocket();   /* RED: the decision on the loop at the start */\n', 'the named start\'s look')), 'RED (a keeper that decides again, synchronously, at its named start) — the keeper-road pin is red on it');
     const noKeepK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "      if (!rr || rr.socketRoot === undefined) return opts;\n", "      return opts;   /* RED: the live root for every call */\n", 'a browser\'s own root'), 'nokeep');
     const KRR7 = await keep7(noKeepK, 'red');

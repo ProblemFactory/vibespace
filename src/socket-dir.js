@@ -68,11 +68,21 @@ function decideSocketRoot({ names = null, env = null, homeDir = null, platform =
 /** 主开发 r9757 (1): NO WAIT THAT CANNOT BE WON — a look the temp folder does not answer within LOOK_MS is a refusal by name (kind
  *  'unanswered'), nothing kept: the start that asked is refused at once, and the next start looks again. `check` is the leg's seam. */
 const LOOK_MS = 5000;
+/** 主开发 r9966 (iii): ONE CHECK IN FLIGHT A FOLDER — a look of a folder whose check is still pending JOINS it (each look keeps its own
+ *  bound): a /tmp that stays hung holds one threadpool slot, never one more a start. Keyed by the folder and the check. */
+const PENDING = new Map();
 async function lookSocketRoot(d, { uid = (typeof process.getuid === 'function' ? process.getuid() : null), warn = null, check = ownedSocketDirAsync, boundMs = LOOK_MS } = {}) {
   if (!d || !d.needed || d.fits === false || !d.dir) return d;
   let timer = null;
   const late = new Promise((res) => { timer = setTimeout(() => res({ ok: false, kind: 'unanswered', why: `the temp folder did not answer within ${Math.round(boundMs / 1000)} s` }), boundMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
-  const r = await Promise.race([Promise.resolve().then(() => check(d.dir, { recursive: true, uid })), late]).finally(() => clearTimeout(timer));
+  let inflight = PENDING.get(d.dir);
+  if (!inflight || inflight.check !== check) {
+    const p = Promise.resolve().then(() => check(d.dir, { recursive: true, uid }));
+    inflight = { check, p };
+    PENDING.set(d.dir, inflight);
+    const mine = inflight; p.then(() => { if (PENDING.get(d.dir) === mine) PENDING.delete(d.dir); }, () => { if (PENDING.get(d.dir) === mine) PENDING.delete(d.dir); });
+  }
+  const r = await Promise.race([inflight.p, late]).finally(() => clearTimeout(timer));
   const base = { ...d }; delete base.use; delete base.refused; delete base.refusedKind;   // the folder's last answer is not carried: this look answers for it
   if (r.ok) return { ...base, use: d.dir };
   const out = { ...base, refused: r.why, refusedKind: r.kind || 'unwritable' };
