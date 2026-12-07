@@ -1077,5 +1077,32 @@ console.log('⑭ r9818: the starter hands every hub the run\'s own short socket 
   ok(gateOf(r14.ready) && !!r14.got && r14.got.base === null && W14.browserSocketBaseOf({}).base === null,
     "⑭ RED (a copy of the starter that hands no name) — the hub is handed none, and its judge hands its keeper nothing: the machine's shared folder", r14.got);
 }
+// ── ⑮ 主开发 r10069 (2) (B-1279): A HUB THAT REFUSES ITS SOCKET FOLDER IS NOT READY — a red of the start, read from the hub's own line ─
+// The stand-in judges the name by the PRODUCT's own code at its boot (src/server/mounts-plugins-wiring.js hubSocketBase: its judgement and
+// its journal line, before the listening line, as a hub does); the caller names a folder of its own at mode 0755, which that judge
+// refuses. RED: a copy of the starter without the check is ready.
+console.log('⑮ r10069: a hub that refuses the socket folder it was handed is not ready');
+{
+  const WIRING15 = path.join(REPO, 'src/server/mounts-plugins-wiring.js');
+  const SKR = "'use strict';\nconst http = require('http'), fs = require('fs');\n"
+    + `require(${JSON.stringify(WIRING15)}).hubSocketBase();\n`
+    + "setInterval(() => { if (!fs.existsSync(process.env.HB_ROOT)) process.exit(0); }, 200);\n"
+    + "http.createServer((q, s) => s.end('{}')).listen(Number(process.env.PORT), '127.0.0.1', () => console.log('  VibeSpace vstand-in running at http://localhost:' + process.env.PORT));\n";
+  const M755 = path.join(OUT, 'sb755'); fs.mkdirSync(M755, { recursive: true, mode: 0o755 }); fs.chmodSync(M755, 0o755);
+  const rf = async (H, tag) => {
+    const root = H.mintRoot('hb-' + tag); for (const d of ['t', 'home']) fs.mkdirSync(path.join(root, d), { recursive: true });
+    fs.writeFileSync(path.join(root, 't', 'server.js'), SKR);
+    const hub = H.startHub({ root, tree: path.join(root, 't'), port: await freePortOf(), env: { ...envFor(root, tag), VIBESPACE_BROWSER_SOCKET_BASE: M755 } });
+    const ready = await hub.ready({ ms: 30000 }), line = HB.socketBaseRefusedLine(hub.log());
+    hub.stop(); return { ready, notReady: hub.notReady, line };
+  };
+  const g15 = await rf(HB, 'sbref');
+  ok(g15.ready === false && !!g15.line && /is not used — .*mode 755, not 0700/.test(g15.line) && /HARNESS \(主开发 r10069\): the hub REFUSED the socket folder it was handed/.test(String(g15.notReady)),
+    "⑮ r10069 (2): a hub that refuses the socket folder it was handed (its own line, by the product's own judge) is NOT READY — notReady names the line: a red of the start", g15);
+  const noChk15 = anchored(HB_SRC, "        if (refusedLine) { if (!hub.notReady)", "        if (false) { if (!hub.notReady)", 'the planted starter that never reads the refusal');
+  const r15 = await rf(await mutant('no-refusal-check', noChk15), 'sbrefno');
+  ok(gateOf(r15.ready === true) && !!r15.line,
+    "⑮ RED (a copy of the starter that never reads the hub's refusal) — the same hub, its line printed, is READY: a start beside the machine's shared folder", r15);
+}
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

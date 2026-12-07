@@ -571,7 +571,7 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
       K.holdSessionMetas(hd, KR, [path.join(KR, 'meta')], quiet);
       const kinds = [...hd.ids.values()].map((x) => `${x.pid}:${x.kind}`);
       ok(hd.ids.has(d3.pid) && hd.ids.has(s3.pid) && hd.ids.has(s4.pid) && !hd.ids.has(s2.pid) && !hd.ids.has(NEVER + 7), 'r8222 (1): the desktop keeper\'s record (its own app folder under the root), the VNC keeper\'s (its display and port the run\'s own) and a conversation\'s meta (its wrapper by its start token) are HELD; a desktop record whose app folder is absent, another machine\'s, and a made-up child are not', kinds);
-      ok(hd.left.some((x) => /own app folder .* is not under/.test(x.why)) && hd.left.some((x) => /another machine's \(dev-a\)/.test(x.why)) && hd.left.some((x) => /not this run's own \(:4998, 45998\)/.test(x.why)), 'r8222 (1): each refusal of the three new readers is SAID (no app folder of its own under the root; another machine\'s record; a display and port not the run\'s own)', hd.left);
+      ok(hd.left.some((x) => /own app folder .* is gone/.test(x.why)) && hd.left.some((x) => /another machine's \(dev-a\)/.test(x.why)) && hd.left.some((x) => /not this run's own \(:4998, 45998\)/.test(x.why)), 'r8222 (1): each refusal of the three new readers is SAID (no app folder of its own under the root; another machine\'s record; a display and port not the run\'s own)', hd.left);
       const rd = K.endHeld(hd, quiet);
       await settle();
       ok(!lives(d3) && !lives(s3) && !lives(s4) && rd.hard.some((x) => x.pid === d3.pid), 'r8222: what the three readers held is ENDED by identity (the desktop part that ignores the soft signal by the hard one)', rd);

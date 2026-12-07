@@ -192,6 +192,29 @@ const mapOf = (held, j, file, dir, key) => {
   return m;
 };
 const optsOf = (o = {}) => ({ runBase: o.runBase, read: o.read || ((f) => fs.readFileSync(f, 'utf8')), readdir: o.readdir || ((d) => fs.readdirSync(d)), lstat: o.lstat || fs.lstatSync, pid: o.pid == null ? process.pid : o.pid, tmp: o.tmp || TMP_ROOTS[0], proc: o.proc || REAL_PROC });
+/** 主开发 r10087: WHERE A RECORD's FOLDER STANDS, said truly — 'under' (a root's, by its own path through no link: tiedUnder), 'gone'
+ *  (under a root, or under one of THIS run's own scratch folders by its name, by its TEXT — and a part of it is not there, no link on the
+ *  way: nothing stands there to judge), or 'outside' (under none by its text, or reached through a link: «not under») */
+export function placeOf(p, rs, { lstat = fs.lstatSync, pid = process.pid, tmp = TMP_ROOTS[0] } = {}) {
+  if (typeof p !== 'string' || !p) return 'outside';
+  const walk = (root) => {   // → 'under' | 'gone' | 'outside', or null when p is not under it by its text
+    const r = path.resolve(String(root)), rel = path.relative(r, path.resolve(p));
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+    let cur = r;
+    for (const seg of rel.split(path.sep)) {
+      cur = path.join(cur, seg);
+      let st = null; try { st = lstat(cur); } catch (e) { return e && e.code === 'ENOENT' ? 'gone' : 'outside'; }
+      if (st.isSymbolicLink()) return 'outside';
+    }
+    return 'under';
+  };
+  const seen = [].concat(rs || []).map(walk);
+  if (seen.includes('under')) return 'under';
+  if (seen.includes('gone')) return 'gone';
+  if (ownScratchRoot(p, { pid, tmp }) && walk(tmp) === 'gone') return 'gone';   // a root of the run the suite no longer hands: it is gone
+  return 'outside';
+}
+
 /** a file or folder a reader is about to read, LOOKED AT (r8285 (b)): absent → 'absent'; under a root by its own path through no link →
  *  true; else (a link, or reached through one) refused by name and said → false */
 const throughNoLink = (held, p, rs, o, what) => {
@@ -216,7 +239,9 @@ export function holdBrowserRecords(held, roots, dataDirs, opts = {}) {
       if (!(Number.isInteger(n) && n > 1)) continue;   // no daemon recorded (a profile never started, or its end recorded)
       if (rec[R.host]) { held.leave(`another machine's (${rec[R.host]}): not judged`, { pid: n, profileId }); continue; }
       if (st == null || String(st) === '') { held.leave('its record has no start: never signalled', { pid: n, profileId }); continue; }
-      if (!under(rec[R.socket])) { held.leave(`its socket folder ${JSON.stringify(rec[R.socket] == null ? null : String(rec[R.socket]))} is not under ${rs.join(' or ')} by its own path`, { pid: n, starttime: String(st), profileId }); continue; }   // r9727: its record's start, read again at the verdict
+      const sPlace = placeOf(rec[R.socket], rs, o);   // 主开发 r10087: what the end found, said
+      if (sPlace === 'gone') { held.leave(`its socket folder ${JSON.stringify(String(rec[R.socket]))} is gone — under the run's own folders by its text: nothing stands there to judge`, { pid: n, starttime: String(st), profileId }); continue; }
+      if (sPlace !== 'under') { held.leave(`its socket folder ${JSON.stringify(rec[R.socket] == null ? null : String(rec[R.socket]))} is not under ${rs.join(' or ')} by its own path`, { pid: n, starttime: String(st), profileId }); continue; }   // r9727: its record's start, read again at the verdict
       const id = { pid: n, starttime: String(st) };
       if (!sameIn(o.proc, id)) { held.leave('not held: its pid is no longer the recorded process (gone, or another start)', { pid: n, profileId }); continue; }
       if (!bornIn(o.proc, id)) { held.leave(`its recorded process was born before this run (start ${st}): not judged`, { pid: n, profileId }); continue; }   // round wf_192948de-8d7 (line 3): a root of the same name and pid an earlier run left
@@ -245,7 +270,9 @@ export function holdDesktopRecords(held, roots, dataDirs, opts = {}) {
       if (!rec || typeof rec !== 'object' || !rec[R.pids] || typeof rec[R.pids] !== 'object') continue;
       if (rec[R.host] && rec[R.host] !== R.local) { held.leave(`another machine's (${rec[R.host]}): not judged`, { record: id }); continue; }
       const appDir = path.join(dir, R.logDir, id);
-      if (!rs.some((r) => tiedUnder(appDir, r, { lstat: o.lstat }))) { held.leave(`its own app folder ${appDir} is not under ${rs.join(' or ')} by its own path`, { record: id }); continue; }
+      const aPlace = placeOf(appDir, rs, o);   // 主开发 r10087
+      if (aPlace === 'gone') { held.leave(`its own app folder ${appDir} is gone — under the run's own folders by its text: nothing stands there to judge`, { record: id }); continue; }
+      if (aPlace !== 'under') { held.leave(`its own app folder ${appDir} is not under ${rs.join(' or ')} by its own path`, { record: id }); continue; }
       for (const part of Object.keys(rec[R.pids])) {
         const n = Number(rec[R.pids][part]), st = rec[R.starts] && rec[R.starts][part];
         if (!(Number.isInteger(n) && n > 1)) continue;
@@ -379,14 +406,15 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
   const ASK_OWN = ['AGENT_BROWSER_SOCKET_DIR', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_SESSION'];
   const base = Object.fromEntries(Object.entries(env || {}).filter(([k]) => !k.startsWith('VIBESPACE_') && (!k.startsWith('AGENT_BROWSER_') || ASK_OWN.includes(k))));
   const homeOwn = !!base.HOME && rs.some((x) => { try { return path.resolve(String(base.HOME)) === x || tiedUnder(String(base.HOME), x, { lstat: o.lstat }); } catch { return false; } });
-  const askEnv = { ...driverEnv(base, { roots: rs, home: homeOwn ? null : path.join(rs[0], 'driver-ask-home') }), AGENT_BROWSER_JSON: '1' };
+  const askEnv = { ...driverEnv(base, { roots: rs, home: homeOwn ? null : path.join(rs[0], 'driver-ask-home'), ask: true }), AGENT_BROWSER_JSON: '1' };   // r10069: a question, never refused
   const r = run(bin, ['session', 'info', '--json'], { env: askEnv, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'] });   // 主开发 r8722: the one scrub
   let d = null; try { d = JSON.parse(String(r.stdout || '').trim().split('\n').pop()).data; } catch { d = null; }
   if (saw && typeof saw === 'object') Object.assign(saw, { exit: r.status == null ? null : r.status, signal: r.signal || null, error: r.error ? String(r.error.code || r.error.message) : null, active: !!(d && typeof d === 'object' && d.active), pid: d && Number(d.pid) > 1 ? Number(d.pid) : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, words: String(r.stdout || '').trim().slice(-240) });
   if (r.error || !d || typeof d !== 'object') { held.leave(`${what}: the driver did not answer (${(r.error && (r.error.code || r.error.message)) || `exit ${r.status}`}) — its daemon, if any, is left`); return null; }
   if (!d.active || !(Number(d.pid) > 1)) return null;   // no daemon: the ask started none
   const sd = String(d.socketDir || '');
-  if (!rs.some((x) => tiedUnder(sd, x, { lstat: o.lstat }))) { const id0 = o.proc.idOf(Number(d.pid)); held.leave(`${what}: its daemon's socket folder ${JSON.stringify(sd)} is not under ${rs.join(' or ')}: not judged`, { pid: Number(d.pid), starttime: id0 ? String(id0.starttime) : null }); return null; }   // r9727: its start read now, read again at the verdict
+  const sdPlace = placeOf(sd, rs, o);   // 主开发 r10087
+  if (sdPlace !== 'under') { const id0 = o.proc.idOf(Number(d.pid)); held.leave(`${what}: its daemon's socket folder ${JSON.stringify(sd)} ${sdPlace === 'gone' ? "is gone — under the run's own folders by its text" : `is not under ${rs.join(' or ')}`}: not judged`, { pid: Number(d.pid), starttime: id0 ? String(id0.starttime) : null }); return null; }   // r9727: its start read now, read again at the verdict
   const id = o.proc.idOf(Number(d.pid));
   if (!bornIn(o.proc, id)) { held.leave(`${what}: the pid the driver named was not born since this run: not judged`, { pid: Number(d.pid) }); return null; }
   held.add(id, 'driver daemon (asked)', what, { group: true }); held.addTree(id, 'driver daemon (asked)', what);
@@ -494,6 +522,18 @@ let runSocketBaseDir = null, runSocketBaseSaid = false, runExiting = false;
 // 主开发 r9983 (c): a folder first made DURING the process's exit would never be removed (a listener added inside the 'exit' emit is not
 // called): it is NEVER made then — a first ask inside the exit gets nothing (the end's own ask by socket needs no base)
 process.on('exit', () => { runExiting = true; });
+// 主开发 r10069 (B-1279): A SUITE HANDED THE REAL DRIVER never starts without the run's own socket folder. The driver's door is the name
+// scripts/scratch.mjs DRIVER.env (test-pid-identity holds the two equal). Where the folder could not be made, every place that hands it —
+// socketPlaces, driverEnv, the shared starter's hubSocketBase — REFUSES BY NAME before anything starts (code no-run-socket-folder: the
+// suite ends red, nothing spawned), never a start beside a person's live browsers. A suite handed no driver keeps its road (the
+// machine's place, said once); the end's own question to a daemon (driverEnv's `ask`) starts nothing and is never refused; nor the exit.
+export const DRIVER_HANDED_ENV = 'VS_AGENT_BROWSER_BIN';
+let runSocketBaseWhy = null;
+export function runSocketBaseOrRefuse(where, { env = process.env } = {}) {
+  const d = runSocketBase();
+  if (d || !(env && env[DRIVER_HANDED_ENV]) || runExiting || process._exiting === true) return d;
+  throw Object.assign(new Error(`keeper-record-ends: REFUSED (主开发 r10069) — ${where}: this suite is handed the real driver (${DRIVER_HANDED_ENV} names one) and the run's own socket folder could not be made${runSocketBaseWhy ? ` (${runSocketBaseWhy})` : ''} — nothing is started beside the machine's shared socket folder`), { code: 'no-run-socket-folder' });
+}
 /** the sockets standing under `dir` — lstat only, no link followed, one device, a bounded walk → [path] */
 export function socketsUnder(dir, { lstat = fs.lstatSync, readdir = fs.readdirSync, depth = 8, max = 200 } = {}) {
   const out = []; let dev = null;
@@ -524,6 +564,7 @@ export function runSocketBase() {
     });
     return d;
   } catch (e) {
+    runSocketBaseWhy = String((e && (e.code || e.message)) || e);   // r10069: the refusal names it
     if (!runSocketBaseSaid) { runSocketBaseSaid = true; try { process.stderr.write(`keeper-record-ends: the run's own socket folder could not be made under ${SOCKET_BASE_PREFIX} (${(e && (e.code || e.message)) || e}): no hub or keeper is handed one\n`); } catch { } }
     return null;
   }
@@ -531,15 +572,15 @@ export function runSocketBase() {
 /** the run's folder ONLY if this process made it (never made by a look) → path | null */
 export const runSocketBaseMade = () => runSocketBaseDir;
 /** A KEEPER's two places (r9818 (5): the one export every in-process keeper of a heavy suite spreads into its create) */
-export function socketPlaces() { const d = runSocketBase(); return d ? { socketDirBase: d, attachSocketBase: d } : {}; }
+export function socketPlaces() { const d = runSocketBaseOrRefuse("a keeper's places (socketPlaces)"); return d ? { socketDirBase: d, attachSocketBase: d } : {}; }
 export const HARNESS_OWN = Object.freeze(['VIBESPACE_CSP_REPORTS_FILE']);
-export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null, home = null, runnerNames = true } = {}) {
+export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null, home = null, runnerNames = true, ask = false } = {}) {
   const o = { ...env };
   const own = (v) => !!v && [].concat(roots || []).some((r) => { try { return path.resolve(String(v)) === path.resolve(String(r)) || tiedUnder(String(v), String(r)); } catch { return false; } });
   for (const k of SESSION_NAMES) if (!((k === 'TMPDIR' || k === 'XDG_RUNTIME_DIR') && own(o[k]))) delete o[k];
   if (!runnerNames) for (const k of Object.keys(o)) if (k.startsWith('VIBESPACE_') || k.startsWith('AGENT_BROWSER_')) delete o[k];
   for (const k of HARNESS_OWN) if (process.env[k] && o[k] == null) o[k] = process.env[k];   // r9676: the suite's own, handed back
-  if (o[SOCKET_BASE_ENV] == null) { const sb = runSocketBase(); if (sb) o[SOCKET_BASE_ENV] = sb; }   // r9818: the run's own socket folder, made at this first ask
+  if (o[SOCKET_BASE_ENV] == null) { const sb = ask ? runSocketBase() : runSocketBaseOrRefuse('a start through the one scrub (driverEnv)'); if (sb) o[SOCKET_BASE_ENV] = sb; }   // r9818: the run's own socket folder, made at this first ask
   if (tmp) o.TMPDIR = tmp;
   if (xdg) o.XDG_RUNTIME_DIR = xdg;
   if (home) {
@@ -700,7 +741,7 @@ export function verdict(held) {
   // the run's roots) is looked at again here: STILL STANDING ⇒ counted, and the verdict is red by its name — also where the product's road
   // ran (the road did not end it: a stop that says stopped while a daemon stands is the row's find); GONE ⇒ said as ended (by the road or
   // by itself), not counted. Two counts in the line; only the second makes it red. (r8789's road stays the end's law of who SIGNALS.)
-  const outside = (held.left || []).filter((x) => /socket folder .* is not under /.test(String(x.why || '')));
+  const outside = (held.left || []).filter((x) => /socket folder .* (?:is not under |is gone )/.test(String(x.why || '')));   // r10087: a gone folder's daemon is looked at again too
   const leftNow = outside.map((x) => ({ ...x, stands: leftStands(P, x) }));
   const leftStanding = leftNow.filter((x) => x.stands), leftGone = leftNow.filter((x) => !x.stands);
   const road = held.road ? `; the product road named at start: ${held.road.name} (run ${held.road.runs} time(s))` : '';
