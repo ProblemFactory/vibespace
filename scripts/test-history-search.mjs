@@ -70,6 +70,10 @@
 //      that wraps moves the chip and the pill below it (the real wiring and the real _keptHeight) — RED: the class watcher only
 //   ㉓ THE LEGS FOUND MISSING — 1 the page cap, 2 closing stops the paging, 3 the asker hanging up ends the walk, 4 a file replaced
 //      mid-ask says changed, 5 the retired asks' 400, 6 a hub conversation with no file takes the card list — each with its RED
+// THE PICK FORM (主开发 r9687): (a) in ⑱, (b) (c) in ⑰, (d) in ㉒, and
+//   ㉔ ONE NUMBER — the hub loop's longest turn at a first-page ask over a live list of about 2000 cards (a tenth of them tool cards
+//      with a 512 KiB result, made up): the seam's text pass, the release's card-list search beside it, one pass each; PRINTED in a
+//      NOTE line, judged nothing by the clock — only that both ran and their hits agree in count
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1335,6 +1339,47 @@ SECT.push(['㉓', Date.now()]);
     `6. a conversation of the hub's with no file here: its card list, the old way (${n6.hits.length} hits, each with its index)`, n6.hits.map((h) => h.index));
   ok(!n6r.oldWay, `6. RED (the search op asked for it): ${n6r.threw ? 'it threw — ' + n6r.threw.slice(0, 80) : 'no card list (' + J(n6r).slice(0, 120) + ')'}`);
   try { if (typeof esbuild.stop === 'function') await esbuild.stop(); } catch { }   // the bundler's own process ends here (⑬–⑮'s and the follow's bundles), not at the suite's exit
+}
+
+console.log('§㉔ ONE NUMBER (主开发 r9687 (e)): the hub loop\'s longest turn at a first-page ask over a large live list — the seam\'s text pass, the release\'s card-list search beside it');
+SECT.push(['㉔', Date.now()]);
+{
+  // A LIVE LIST of about 2000 cards (made up), a tenth of them tool cards whose result is 512 KiB: the resident list of a large live
+  // conversation. The REAL first-page ask (searchPage: the op over a one-line file that holds no hit, then joinResident — the seam reads
+  // the text of every card the walk cannot see, a live card carrying no line) and, beside it, the release's road over the same list
+  // (searchIndexed → mm.search), each ONCE; the loop's longest turn read by perf_hooks' delay histogram (1 ms resolution). The numbers
+  // are PRINTED and judged nothing (no clock bound in a fast suite): only that both ran and their hits agree in count.
+  const { monitorEventLoopDelay } = require('node:perf_hooks');
+  const CSID6 = 'e5e50000-0000-4000-8000-0000000a0006', SIDKEY6 = 'e5e50000-0000-4000-8000-0000000b0006', WORD = 'cormorant';
+  const OUT = 'a made-up line of a tool\'s output, nothing to find in it\n'.repeat(Math.ceil(512 * 1024 / 56)).slice(0, 512 * 1024);   // ONE string, every result holds it
+  const L = maker();
+  for (let g = 0; g < 200; g++) {   // ten cards a round: four questions and answers (the first answer holds the word), a question, a tool card
+    for (let k = 0; k < 4; k++) { L.person(`note ${g}.${k}`); L.said(`msg_e59${(g * 8 + k).toString(16).padStart(7, '0')}`, text(k === 0 ? `Noted ${g}: a ${WORD} on the pier.` : `Noted ${g}.${k}.`)); }
+    L.person(`run ${g}`);
+    const tid = `toolu_e59${g.toString(16).padStart(7, '0')}`;
+    L.said(`msg_e59${(g * 8 + 7).toString(16).padStart(7, '0')}`, call(tid, `cat made-up-${g}.log`));
+    L.result(tid, OUT);
+  }
+  const LMM = HP.withInputs({ sent: [], hideEmptyHooks: true }, () => { const mm = createMessageManager('claude', SIDKEY6, { threadId: CSID6 }); mm.convertHistory(L.recs); return mm; });
+  const fp6 = path.join(HOME, PROJ_REL, CSID6 + '.jsonl');
+  fs.writeFileSync(fp6, JSON.stringify(L.recs[0]) + '\n');   // the walk's first page: one line, no hit on disk
+  ACTIVE.set(SIDKEY6, { backend: 'claude', claudeSessionId: CSID6, backendSessionId: CSID6, host: null, cwd: CWD, _normalizer: LMM, _historyLoaded: true });
+  /** the loop's longest turn while `fn` runs: the delay histogram's max, read after one more turn of the loop (its sample lands there) */
+  const longest = async (fn) => {
+    const h = monitorEventLoopDelay({ resolution: 1 });
+    h.enable();
+    try { const r = await fn(); await sleep(2); return { r, ms: Math.round(h.max / 1e6) }; } finally { h.disable(); }
+  };
+  try {
+    const ref6 = () => ({ backend: 'claude', sessionId: CSID6, cwd: CWD, memo: {} });
+    const svc = svcWith(require(path.join(REPO, SVC_REL)));
+    const seam = await longest(() => svc.searchPage(ref6(), fp6, WORD, { prefix: SIDKEY6 }));
+    const rel = await longest(() => svc.searchIndexed(ref6(), WORD));
+    const hits = Array.isArray(seam.r && seam.r.hits) ? seam.r.hits : [], matches = Array.isArray(rel.r && rel.r.matches) ? rel.r.matches : [];
+    console.log(`  NOTE ⏱ the seam's text pass on a first page: the loop's longest turn ${seam.ms} ms over ${LMM.messages.length} cards (the release's card-list search: ${rel.ms} ms)`);
+    ok(hits.length > 0 && hits.length === matches.length,
+      `(e) both ran over the same live list (${LMM.messages.length} cards): the first page's seam found ${hits.length} from memory, the release's card-list search ${matches.length} — the same count`, { hits: hits.length, matches: matches.length, covered: seam.r && seam.r.covered });
+  } finally { ACTIVE.delete(SIDKEY6); fs.rmSync(fp6, { force: true }); }
 }
 
 SECT.push(['end', Date.now()]);
