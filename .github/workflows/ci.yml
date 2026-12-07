@@ -264,6 +264,7 @@ jobs:
     # THE SHARD LAW (r9742, 2026-12-07): every shard's need (setup + its suites over the lanes + its serial group + its longest once
     # more) fits inside this bound; test-ci-gate-shards STATES the 60 in its own text, so a moved bound is a moved census line, never a
     # silent one. The suite step reads this bound and the job's start (the first step) and ends itself 3 min before it (OUT OF TIME, red).
+    # The need is a packing ESTIMATE, not an upper bound (a red retried at once, a try run to its hang budget, three reds): that stop is its backstop.
     timeout-minutes: 60
     # every setup step bounded — the fast job's rule and numbers
     steps:

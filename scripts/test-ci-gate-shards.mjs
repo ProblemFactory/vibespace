@@ -209,7 +209,9 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   // the runner's 60-min cut, no verdict, no log): the hosted shards are PACKED by each one's NEED — the job's setup, its suites over
   // the lanes, its serial group, its longest suite once more (a red's second try) — and EVERY need fits inside the job's own bound,
   // read from ci.yml and STATED HERE: 60 min. A suite's time is the larger of the checked-in runner time (scripts/fixtures/
-  // ci-shard-timings.json, refreshed from each hosted run's first tries) and its row's «· N s»; a suite with neither is red, never 0.
+  // ci-shard-timings.json, refreshed from each hosted run's first GREEN tries) and its row's «· N s»; a suite with neither is red, never 0.
+  // The need is a packing ESTIMATE, not an upper bound: a red retried at once in its lane, a try run to its hang budget, three reds or a
+  // suite slower than its file can pass it — the job's deadline (ci.mjs, test-ci-shard-deadline) ends such a shard OUT OF TIME, red.
   const tm = C.shardTimings(REPO);
   const hosted = plan.hosted;
   const WF = readR('.github/workflows/ci.yml'), BOUND = C.workflowHeavyBoundAt(WF), N = (C.workflowShardsAt(WF) || {}).n || 0;

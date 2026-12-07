@@ -5,10 +5,15 @@
 //   · the job's deadline, pure, the clock handed in: start / second try / stop, and the running reading's one line;
 //   · on stub repositories (the real ci.mjs, a `node -e 0` build, a ci.yml stating the bound, the job's start handed in as VS_CI_JOB_T0):
 //     past the stop — no build, no suite, OUT OF TIME (exit 1, red, never green); a PLACED slow suite (its runner time in the stub's own
-//     timings file) red with less room than that — not tried again, red by name; the same red with room — tried again; a suite RUNNING at
-//     the stop — stopped, OUT OF TIME (never «terminated from outside», ABORTED, exit 4); no job start — no deadline at all;
-//   · `--shard-timings <logs> --dry-run`: two readings below a suite's time lower it, said with both; one reading is kept; nothing written.
-// The one real wait: the suite in flight is stopped about 4 s after its run starts (the clock cannot be moved under a running child).
+//     timings file) red with less room than that — not tried again, red by name; the same red with room — tried again, and its suite is
+//     handed no job start (the step alone reads it); a suite RUNNING at the stop — stopped, OUT OF TIME (never «terminated from outside»,
+//     ABORTED, exit 4; RED: a copy of ci.mjs without the guard reads ABORTED); one that exits 0 on the stop — no reading, never a green; a
+//     build in flight at the stop — stopped, no red of its own; no job start — no deadline at all;
+//   · `--shard-timings <logs> --dry-run`: two readings below a suite's time lower it, said with both; one reading is kept; a red try is
+//     no reading; one try read in two logs counts once; nothing written. THE WRITER itself, on a stub repository: its sources first,
+//     the older ones kept, the desktop block kept, the names sorted, a name that is no heavy row dropped (said), a lowering and a rise.
+// The real waits: what runs at the stop is stopped about 4 s after its run starts (the clock cannot be moved under a running child). A
+// leg whose child had not started by then (a loaded machine) is run once more with 15 s; not started twice is RED, never a pass.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,8 +45,10 @@ try {
     ch.on('close', (code) => { clearTimeout(bound); res({ status: code, out }); });   // the pipes' close is the last effect (B-2d49)
   });
   // THE STEP on a stub repository: a ci.yml stating the bound, the stub suite (green / red / running), a PLACED runner time
-  const stubRun = (tag, { t0 = '', body = null, place = null } = {}) => {
+  const stubRun = (tag, { t0 = '', body = null, place = null, mutate = null, build = null } = {}) => {
     const stub = stubGateRepo('deadline-' + tag);
+    if (mutate) { const f = path.join(stub.root, 'scripts', 'ci.mjs'); fs.writeFileSync(f, mutate(fs.readFileSync(f, 'utf-8'))); }
+    if (build) fs.writeFileSync(path.join(stub.root, 'package.json'), JSON.stringify({ name: 'x', version: '0.0.0', private: true, scripts: { build } }) + '\n');
     fs.mkdirSync(path.join(stub.root, '.github', 'workflows'), { recursive: true });
     fs.writeFileSync(path.join(stub.root, '.github', 'workflows', 'ci.yml'), 'jobs:\n  heavy-shards:\n    timeout-minutes: 60\n    steps:\n      - run: true\n');
     if (place) { fs.mkdirSync(path.join(stub.root, 'scripts', 'fixtures'), { recursive: true }); fs.writeFileSync(path.join(stub.root, 'scripts', 'fixtures', 'ci-shard-timings.json'), JSON.stringify({ ms: { [STUB_SLICE]: place } }) + '\n'); }
@@ -53,34 +60,73 @@ try {
   };
   const ago = (s) => () => String(Math.floor(Date.now() / 1000) - s);   // the job's start, handed in: that many seconds ago
   const RED = "console.log('  ✗ a planted red'); process.exit(1);\n";
+  const RED_T0 = "import fs from 'node:fs';\nfs.writeFileSync(new URL('../.t0', import.meta.url), String(process.env.VS_CI_JOB_T0 ?? 'absent'));\n" + RED;   // what job start its suite was handed
   const RUNNING = "import fs from 'node:fs';\nfs.writeFileSync(new URL('../.started', import.meta.url), String(process.pid));\nsetTimeout(() => {}, 45000);\n";
+  const GREEN_ON_STOP = "import fs from 'node:fs';\nfs.writeFileSync(new URL('../.started', import.meta.url), String(process.pid));\nprocess.on('SIGTERM', () => { console.log('ALL PASS (1)'); process.exit(0); });\nsetTimeout(() => {}, 45000);\n";
+  const SLOW_BUILD = 'node -e "require(\'fs\').writeFileSync(\'.started\', \'1\'); setTimeout(() => {}, 20000)"';   // a build still running at the stop
+  const GUARD = '&& !signalled && !deadlineStopAt) signalled =', NO_GUARD = (t) => t.replace(GUARD, '&& !signalled) signalled =');   // RED: the stop's own SIGTERM read as an outside kill
   // the refresh's CLI on two made-up logs of a real hosted suite (its time halved): --dry-run reads the tree's file and writes nothing
   const tm = C.shardTimings(REPO) || {}, pick = Object.keys(tm).sort().find((n) => tm[n] >= 60000 && C.SUITES.some((s) => s.name === n && s.tier === 'heavy'));
   const tmd = mktmp('shard-refresh'), lg = (k, ms) => { const f = path.join(tmd, `run${k}.log`); fs.writeFileSync(f, `2026-12-07T08:00:00.0000000Z   ✓ ${pick} (${ms}ms) [lane 1] — ALL PASS (3)\n`); return f; };
   const half = Math.round((tm[pick] || 0) / 2), fileBefore = fs.readFileSync(path.join(REPO, 'scripts', 'fixtures', 'ci-shard-timings.json'), 'utf-8');
   const cli = (args) => run([path.join(REPO, 'scripts', 'ci.mjs'), ...args], { cwd: REPO, env: { ...process.env, ...GIT_ENV } });
-  const [late, tight, roomy, inflight, off, two, one] = await Promise.all([
+  const lgRed = (k, ms) => { const f = path.join(tmd, `red${k}.log`); fs.writeFileSync(f, `2026-12-07T08:00:00.0000000Z   ✗ ${pick} FAILED (${ms}ms) [lane 1]\n`); return f; };
+  const pick2 = C.SUITES.filter((s) => s.tier === 'heavy' && s.name !== pick).map((s) => s.name).sort()[0];
+  const lg2 = (k, ms) => { const f = path.join(tmd, `run${k}.log`); fs.writeFileSync(f, `2026-12-07T08:00:00.0000000Z   ✓ ${pick2} (${ms}ms) [lane 2] — ALL PASS (1)\n`); return f; };
+  const writer = stubGateRepo('refresh-writer'), WFILE = path.join(writer.root, 'scripts', 'fixtures', 'ci-shard-timings.json');
+  fs.mkdirSync(path.dirname(WFILE), { recursive: true });
+  fs.writeFileSync(WFILE, JSON.stringify({ about: 'x', sources: ['an older source'], ms: { [pick]: tm[pick], [pick2]: 1000, 'test-zz-no-such-row': 5000 }, desktop: { 'test-zz-desk': 7 } }, null, 1) + '\n');
+  const inflightWave = (k, margin) => Promise.all([
+    stubRun(`inflight${k}`, { t0: ago(57 * 60 - margin), body: RUNNING }),                       // the stop `margin` s after the start, the suite still running
+    stubRun(`noguard${k}`, { t0: ago(57 * 60 - margin), body: RUNNING, mutate: NO_GUARD }),      // RED: the same, on a ci.mjs without the guard
+    stubRun(`greenstop${k}`, { t0: ago(57 * 60 - margin), body: GREEN_ON_STOP }),                // a suite that exits 0 on the stop
+    stubRun(`buildstop${k}`, { t0: ago(57 * 60 - margin), build: SLOW_BUILD }),                  // a build still running at the stop
+  ]);
+  const [late, tight, roomy, wave1, off, two, one, reds, twice, wrote] = await Promise.all([
     stubRun('late', { t0: ago(58 * 60) }),                                       // past the stop (3 min of room before the 60)
     stubRun('tight', { t0: ago(10 * 60), body: RED, place: 3600000 }),           // a red placed at 60 min, 47 min left
-    stubRun('roomy', { t0: ago(10 * 60), body: RED, place: 1000 }),              // the same red placed at 1 s
-    stubRun('inflight', { t0: ago(57 * 60 - 4), body: RUNNING }),               // the stop about 4 s after the start, the suite still running
+    stubRun('roomy', { t0: ago(10 * 60), body: RED_T0, place: 1000 }),           // the same red placed at 1 s
+    inflightWave(1, 4),
     stubRun('off', {}),                                                          // no job start handed in
     cli(['--shard-timings', lg(1, half), lg(2, half + 1000), '--dry-run']),
     cli(['--shard-timings', lg(3, half), '--dry-run']),
+    cli(['--shard-timings', lgRed(1, half), lgRed(2, half + 1000), '--dry-run']),   // two RED tries below its time: no reading
+    cli(['--shard-timings', lg(4, half), lg(4, half), '--dry-run']),               // ONE try handed in twice: one reading
+    run([path.join(writer.root, 'scripts', 'ci.mjs'), '--shard-timings', lg(5, half), lg(6, half + 1000), lg2(7, 2000)], { cwd: writer.root, env: { ...process.env, ...GIT_ENV } }),
   ]);
+  // what runs at the stop: a leg whose child had not started at the stop is run once more with 15 s — not started twice is RED
+  const startedIn = (x) => fs.existsSync(path.join(x.root, '.started'));
+  let wave = wave1, tries = 1;
+  if (!wave.every(startedIn)) { console.log(`  · the stop came before ${wave.filter((x) => !startedIn(x)).length} child(ren) of 4 had started (a loaded machine): run once more with 15 s`); wave = await inflightWave(2, 15); tries = 2; }
+  okd(wave.every(startedIn), `every child running at the stop had started before it (${tries === 1 ? 'at the first wave, 4 s' : 'at the second wave, 15 s'}) — never read as «not reached» in place of the stop`, wave.map((x) => `${x.root}: ${startedIn(x)}`));
+  const [inflight, noguard, greenstop, buildstop] = wave;
   okd(late.status === 1 && /HEAVY TIER OUT OF TIME/.test(late.out) && new RegExp(`not reached: ${STUB_SLICE}`).test(late.out) && !/npm run build/.test(late.out) && !new RegExp(`[✓✗] ${STUB_SLICE} `).test(late.out) && !/HEAVY (GATE|TIER) GREEN|ABORTED/.test(late.out),
     'past the stop (the job 58 min old, 3 min of room): no build, no suite — OUT OF TIME, exit 1 (red, never green), the suite named «not reached»', late.out.slice(-1500));
   okd(tight.status === 1 && new RegExp(`✗ ${STUB_SLICE}: no room for its second try`).test(tight.out) && !/retrying once/.test(tight.out) && new RegExp(`HEAVY (GATE|TIER) RED for \\w+ in \\d+s — failed: ${STUB_SLICE}`).test(tight.out),
     'a red whose runner time (placed: 60 min) passes the room left (47 min) is NOT tried again — red by name «no room for its second try»', tight.out.slice(-1500));
   okd(/retrying once before calling it red/.test(roomy.out) && !/no room for its second try/.test(roomy.out), 'CONTROL: the same red with room (placed: 1 s) is tried again, as before', roomy.out.slice(-1500));
-  const started = fs.existsSync(path.join(inflight.root, '.started'));
+  const t0Seen = (() => { try { return fs.readFileSync(path.join(roomy.root, '.t0'), 'utf-8'); } catch { return null; } })();
+  okd(t0Seen === 'absent' && /the job's deadline: its bound of 60 min/.test(roomy.out), 'the job\'s start is read by the step alone: the step said its deadline, and its suite was handed no VS_CI_JOB_T0 (a nested ci.mjs would take this job\'s deadline)', { t0Seen });
   okd(inflight.status === 1 && /HEAVY TIER OUT OF TIME/.test(inflight.out) && !/ABORTED|terminated from outside/.test(inflight.out)
-    && (started ? new RegExp(`⊘ ${STUB_SLICE} stopped at the job's deadline — no reading`).test(inflight.out) && new RegExp(`stopped: ${STUB_SLICE}`).test(inflight.out) : new RegExp(`not reached: ${STUB_SLICE}`).test(inflight.out)),
-    `a suite RUNNING at the stop (it ${started ? 'had started' : 'had not started yet on this machine — read as not reached'}): stopped, no reading — the run closes OUT OF TIME, exit 1, never ABORTED (exit 4) nor «terminated from outside»`, inflight.out.slice(-1500));
+    && new RegExp(`⊘ ${STUB_SLICE} stopped at the job's deadline — no reading`).test(inflight.out) && new RegExp(`stopped: ${STUB_SLICE}`).test(inflight.out),
+    'a suite RUNNING at the stop: stopped, no reading — the run closes OUT OF TIME, exit 1, never ABORTED (exit 4) nor «terminated from outside»', inflight.out.slice(-1500));
+  okd(noguard.status === 4 || /ABORTED|terminated from outside/.test(noguard.out), 'RED (a copy of ci.mjs without the !deadlineStopAt guard): the stop\'s own SIGTERM is read as an outside kill — ABORTED', noguard.out.slice(-800));
+  okd(greenstop.status === 1 && new RegExp(`⊘ ${STUB_SLICE} stopped at the job's deadline — no reading \\(it exited green on the stop: no green it earned\\)`).test(greenstop.out) && /HEAVY TIER OUT OF TIME/.test(greenstop.out),
+    'a suite that exits 0 on the stop is no green: stopped, no reading, OUT OF TIME', greenstop.out.slice(-1500));
+  okd(buildstop.status === 1 && /HEAVY TIER OUT OF TIME/.test(buildstop.out) && !/failed: [^\n]*npm run build/.test(buildstop.out) && new RegExp(`not reached: ${STUB_SLICE}`).test(buildstop.out) && !/ABORTED|terminated from outside/.test(buildstop.out),
+    'a build RUNNING at the stop: stopped, no red of its own — OUT OF TIME, its suite not reached', buildstop.out.slice(-1500));
   okd(off.status === 0 && /HEAVY (GATE|TIER) GREEN/.test(off.out) && !/OUT OF TIME|the job's deadline/.test(off.out), 'CONTROL: a run with no job start handed in (off the runner) has no deadline and runs as before', off.out.slice(-1500));
   okd(!!pick && new RegExp(`lowered ${pick}: \\d+ s → \\d+ s on the readings \\d+ s, \\d+ s`).test(two.out) && new RegExp(`kept ${pick} at \\d+ s: 1 reading lower`).test(one.out)
     && /the hosted shards under these times/.test(two.out) && fs.readFileSync(path.join(REPO, 'scripts', 'fixtures', 'ci-shard-timings.json'), 'utf-8') === fileBefore,
     `--shard-timings <logs> --dry-run: two readings below ${pick}'s time lower it, said with both; one is kept; each shard's need said; the file is not written`, { two: two.out.slice(0, 600), one: one.out.slice(0, 600) });
+  okd(/--shard-timings: 0 heavy suites read in 2 log\(s\)/.test(reds.out) && !new RegExp(`lowered ${pick}`).test(reds.out) && new RegExp(`kept ${pick} at \\d+ s: 1 reading lower`).test(twice.out) && !new RegExp(`lowered ${pick}`).test(twice.out),
+    `a RED try is no reading (two red tries below ${pick}'s time lower nothing); ONE try handed in twice is one reading (kept, never lowered)`, { reds: reds.out.slice(0, 400), twice: twice.out.slice(0, 400) });
+  const W = (() => { try { return JSON.parse(fs.readFileSync(WFILE, 'utf-8')); } catch { return null; } })();
+  const wk = W && W.ms ? Object.keys(W.ms) : [];
+  okd(wrote.status === 0 && !!W && W.sources[0] === 'refreshed by --shard-timings (the two-readings law, r9742): run5.log, run6.log, run7.log' && W.sources[1] === 'an older source'
+    && JSON.stringify(wk) === JSON.stringify([pick, pick2].sort()) && W.ms[pick] === half + 1000 && W.ms[pick2] === 2000 && JSON.stringify(W.desktop) === '{"test-zz-desk":7}'
+    && /dropped 1 name\(s\) that are no heavy row of this tree: test-zz-no-such-row/.test(wrote.out),
+    `THE WRITER (no --dry-run, on a stub repository): its sources first and the older kept; ${pick} lowered on two readings, ${pick2} raised on one; the names sorted; a name that is no heavy row dropped and said; the desktop block kept`, { out: wrote.out.slice(0, 800), W });
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 }
