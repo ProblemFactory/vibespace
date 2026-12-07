@@ -2513,6 +2513,8 @@ function registerWsHandler(wss, ctx) {
             // View-only: load JSONL history without an active session
             const backendSessionId = data.backendSessionId || data.claudeSessionId;
             try { require('./session-store').noteJsonlView(ws, backendSessionId, data.sessionId || backendSessionId); } catch { } // B-360d (A): a window open on its history HOLDS the tail — under the cache's own key, by window (r1374)
+            // E4 line 6 (主开发 r9600): a SHOWN view walks its conversation's pass as a shown live attach does (law a: data.seen alone) — after the window's hold on the tail (test-cache-bounds)
+            require('./transcript-service').attachWalk({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: data.sessionId || 'view', seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) }).catch(() => { });
             // Remote session: pull the transcript over ssh into the local
             // cache first (findSessionJsonlPath scans it) — history then
             // loads through the normal path. Stale cache beats no history.
@@ -2550,10 +2552,17 @@ function registerWsHandler(wss, ctx) {
             await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN });   // lane resume-all-paced (L2/L3): codex's records off the loop — in the hub's line, a person's read; a closed socket's read is dropped before it starts
             if (ws.readyState !== WS_OPEN) break;   // …and its view goes no further: nothing to send, and no read of the reader on the loop for it
             if (typeof sm.prepare === 'function') { try { await sm.prepare(); } catch (e) { console.warn(`[view] ${data.backend || 'claude'} reader prepare failed for ${backendSessionId}: ${e.message}`); } }
+            // E4 line 7 for a VIEW (主开发 r9600; line 8: a view's resident not seeded takes E1 for every older page, so a view is seeded as a
+            // shown live attach is): its seed asked of the walk within the bound, only where the walk can reach the stamp; taken only for
+            // ITS stamp's byte and file, before the conversion's first record; its stamp then says «seeded»
+            const viewSeedAsk = data.seen === true ? await require('./transcript-service').attachSeed({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: data.sessionId || 'view', seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting), stamp: require('./session-store').residentStartOf(sm.raw()) }).catch(() => null) : null;
             const mm = createMessageManager(data.backend || 'claude', data.sessionId || 'view', { threadId: backendSessionId }); // the rendered conversation's id (codex ledger key)
+            const viewSeed = viewSeedAsk && viewSeedAsk.seed, viewStart = sm._residentStart || null;
+            const viewSeeded = !!(viewSeed && viewStart && typeof mm.applySeed === 'function' && Number(viewSeed.byte) === viewStart.byte && String(viewSeed.ino) === String(viewStart.ino));
+            if (viewSeeded) mm.applySeed(viewSeed);
             await require('./transcript-service.js').gatedRead({ host: data.host || null, conv: backendSessionId }, () => convertWithCards(mm, sm.raw(), browserCardsFor({ conversationId: backendSessionId }), { artifacts: artifactDeriveOpts({ backend: data.backend || 'claude', cwd: data.cwd || '' }) })); // lane artifacts-model: its deliverable cards, derived at the read // view-only replay of a dead session — same loop-friendly slicing (boot replay opens N of these at once); its browser-session cards by time (2026-09-27)
             try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // B-9ff2's remainder (r1296 (2)): a STOPPED conversation's waiting late Allows — the agent never said
-            if (!data.host) { try { require('./session-store').noteViewStamp(data.sessionId, backendSessionId, sm._residentStart || null); } catch { } }   // r8097: this window's own stamp — its older reads end at ITS resident's start
+            if (!data.host) { try { require('./session-store').noteViewStamp(data.sessionId, backendSessionId, viewSeeded ? { ...viewStart, seeded: true } : (sm._residentStart || null)); } catch { } }   // r8097: this window's own stamp — its older reads end at ITS resident's start
             if (sm.notLoaded) _viewWaiters.note(SSH.getHistorySessionId({ backendSessionId, claudeSessionId: data.claudeSessionId || backendSessionId }), ws, data.sessionId);   // r1461 (2): this view waits on it — told at its readable
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',
               messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false }) : null }));   // row B-422c // the slab asked for, as the live attach (perf r1)

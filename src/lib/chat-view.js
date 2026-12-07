@@ -4166,7 +4166,7 @@ class ChatView {
     if (!spec || !this.ws?.request) return;
     const sid = spec.sessionId, code = () => this._reask?.code;
     try { this._historyReloadCancel?.(); } catch { }
-    this._historyReloadCancel = this.ws.request(spec, (msg) => {
+    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
       if (msg.sessionId !== sid) return;   // its OWN answer only (one socket, every window)
       if (msg.type === 'error') { this._reaskEvent({ type: 'not-loaded', code: code(), info: null }); return true; }
       if (this._disposed) return true;

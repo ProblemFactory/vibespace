@@ -534,7 +534,7 @@ console.log('§13 the route\'s decision on every arm; a history window\'s own st
   SS.noteViewStamp('view-conv-1', 'conv-1', st);
   const RT = read('src/routes/sessions.js'), WS = read('src/ws-handler.js');
   ok(SS.viewStampOf('view-conv-1').stamp === st && /require\('\.\.\/history-seam'\)\.seamOfAsk\(\{ sid, host: req\.query\.host \|\| '', conv: resolvedSessionId, active, view \}\)/.test(RT) && /const view = sid && !active \? require\('\.\.\/session-store'\)\.viewStampOf\(sid\) : null;/.test(RT)
-    && /if \(!data\.host\) \{ try \{ require\('\.\/session-store'\)\.noteViewStamp\(data\.sessionId, backendSessionId, sm\._residentStart \|\| null\); \} catch \{ \} \}/.test(WS),
+    && /if \(!data\.host\) \{ try \{ require\('\.\/session-store'\)\.noteViewStamp\(data\.sessionId, backendSessionId, viewSeeded \? \{ \.\.\.viewStart, seeded: true \} : \(sm\._residentStart \|\| null\)\); \} catch \{ \} \}/.test(WS),
     'the route asks THIS decision with the session, the host and the history window\'s stamp the hub kept at that window\'s attach');
   // THE REBUILD's ONE LINE: a real rebuild carries the resident's stamp to the session (deleted → every session falls back to «current»)
   const NZ = read('src/normalizers.js'), LINE = "  session._residentStart = require('./session-store').residentStartOf(records);   // E1 (主开发 r7081 (1), ONE line): the load's stamp, re-taken at every rebuild\n";

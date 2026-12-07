@@ -2340,7 +2340,9 @@ export function installSessionLifecycle(App, ctx = {}) {
       name,
     };
     chatView._viewAttachSpec = viewSpec;   // row B-422c (r1243 item 2): the view's own request, re-sent by itself while its history is not loaded
-    this.ws.request(viewSpec, (msg) => {
+    // E4 line 6 (主开发 r9600, law a): a VIEW's attach states `seen` as the live attach's frame does — only when a person can see it now; the
+    // kept spec carries no word, so a re-send says the page's word at its own time
+    this.ws.request(Object.assign({}, viewSpec, pageSeen(!!chatView._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {
       if (msg.type === 'error' && msg.sessionId === viewId) {
         loadingEl?.remove();
         chatView._renderers.appendSystem(msg.message || t('Session not found.'));
