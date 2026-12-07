@@ -9,8 +9,9 @@
 //   · a hand-over frame that came back: its originals RESTORED to the list (src/server/stash-handover.js restoreHandedOver): the record
 //     keeps them, owed (msgOwed, on disk), until the list lands; a start puts back what a record still owes (putBackMsgOwed), and the
 //     list never takes one twice (restoreStash skips an entry whose id it holds).
-// THE TWO LAWS (r6888): a message is never lost for a write handed and not yet landed (a kill re-delivers: a duplicate at worst); what a
-// producer is told stays true. FAST, in-process: the REAL modules over scratch folders; a placed refusal of a file's rename stands for a
+// THE TWO LAWS (r6888): a message is never lost for a write handed and not yet landed; what a producer is told stays true. (A fallen park
+// copy's duplicate at a kill inside the park's write is closed since r9915 / r10072 — O5, O5b; what is left: a copy the list already DRAINED
+// inside that window comes back once at every start while the park's write keeps failing — named in the kb, not built.) FAST, in-process: the REAL modules over scratch folders; a placed refusal of a file's rename stands for a
 // write that fails; a KILL is a new process's modules over the same folder; every red copy carries its witness (主开发 r5135 law 1).
 //   O1 a park entry falls while the list's write fails: the park's FILE keeps it; killed then, the next start delivers it once.
 //      RED: the release's fall (the park's copy leaves at once): in neither file, lost
@@ -18,6 +19,11 @@
 //   O3 the list lands at once: the fall as at the release (in the list, out of the park)
 //   O4 (r6893) a fall while the list is HELD (its file unreadable): the park keeps its copy until the LIFT, whose write lands it.
 //      RED (r6934): the release's fall in the held case — in neither file until the lift
+//   O5 (r9915) ONE MESSAGE, ONE DELIVERY: a hub ENDED inside the park's write after the list landed (the copy in both files): the next
+//      start's fall again holds it ONCE (the list entry keeps the park's id, p-<id>). RED: the fall without the park id — twice
+//   O5b (r10072) …and an entry that fell for an ordinary reason (its conversation not running): the next start, live, posts it NOT AT ALL
+//      (the attempt's look at the list takes it). RED: the attempt without its look — posted once and the list's copy too
+//   O5c two DIFFERENT park ids of one conversation both fall: both added (an exact id). RED: a match by prefix drops one
 //   H1 a frame's originals restored while the list's write fails: the record keeps them, owed, on disk; killed then, the next start
 //      puts them back once. RED: the release's restore (the record emptied at once): lost
 //   H2 the other landing order: the list lands, the record's release write fails, a kill: the start's put-back finds each original
@@ -34,8 +40,8 @@
 //   D4 a step waiting on the list's landing (U1's law 4) runs at the landing of the state owed AT ITS CALL — never at an older write
 //      still in flight. RED: the next landing, whatever it holds (a copy let go there is in neither file at a kill)
 //   D5 (r8169 (4)) a ref'd entry whose write is still IN FLIGHT at its door's bound is KEPT, said «not on disk yet». RED: taken back
-// SAID, NOT A LEG: a fallen park entry gets a NEW id in the list, so the list landed + the park's leave not yet + a kill = twice (the
-// release's own window); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
+// SAID, NOT A LEG: a copy the list already DRAINED inside the park's window comes back once at every start while the park's write keeps
+// failing (r10072, named in the kb); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -203,6 +209,54 @@ console.log('O5 a hub ended inside the park\'s one write after the list landed (
   ok(o5.held && o5.list === 1 && o5.park === 1 && o5.next === 1 && o5.nextDisk === 1 && o5.parkAfter === 0, `O5 ONE MESSAGE, ONE DELIVERY: ended inside the park's write (held: ${o5.held}) with the copy in BOTH files (list ${o5.list}, park ${o5.park}), the next start holds it ONCE (${o5.next} in the list, ${o5.nextDisk} on disk) and the park lets it go (${o5.parkAfter})`, o5);
   const o5x = await run(copyOf(DP, [['ts: e.firstAt, parkId: e.id, held:', 'ts: e.firstAt, held:']], 'the fall without the park id'), 'o5x');
   ok(o5x.held && o5x.list === 1 && o5x.park === 1 && o5x.next === 2, `O5 RED CONTROL (today's fall: a fresh id in the list): the next start holds it TWICE (${o5x.next}) — delivered twice`, o5x);
+}
+
+console.log('O5b an entry that fell for an ordinary reason (its conversation not running), the hub ended inside the park\'s write — the next start, the conversation live, posts it NOT AT ALL');
+{
+  // 主开发 r10072 (2): not in flight (no may-have-landed mark): the next start would have POSTED it, its list copy riding the next turn
+  const NEEDLE_B = 'a made-up notice that fell while its conversation was not running';
+  const plantWaiting = (dir, cid) => fs.writeFileSync(path.join(dir, PARK), JSON.stringify({ [cid]: [{ id: 'rt-order-5b', cid, text: NEEDLE_B, fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', producer: 'test', firstAt: T0, attempts: [], nextAt: T0, retries: 0 }] }));
+  const run = async (D, tag) => {
+    const dir = dirOf(tag), C = cidOf(11); plantWaiting(dir, C);
+    const r1 = rig(dir, { D });
+    await r1.deliver.whenRetryOnDisk({ timeoutMs: 5000 });
+    STAND.clearApplied(PARK); STAND.hold(PARK, 60000);   // PLACED: the park's NEXT write held by its storage
+    let inWindow = null;
+    try {
+      await r1.deliver.noteTurnEnd({ claudeSessionId: C, backendSessionId: C, mode: 'chat', backend: 'claude', name: 'gone', _isStreaming: false });   // no live inbox: it falls «not running»
+      await r1.deliver.whenStashOnDisk({ timeoutMs: 5000 });
+      for (let k = 0; k < 1000 && !STAND.applied(PARK).includes('hold'); k++) await sleep(5);
+      inWindow = { held: STAND.applied(PARK).includes('hold'), list: onDisk(dir, STASH, C, NEEDLE_B), park: onDisk(dir, PARK, C, NEEDLE_B) };
+      kill(r1);   // THE HUB ENDED inside the window
+    } finally { STAND.unhold(PARK); }
+    const r2 = rig(dir, { D }); await sweep(r2, C);   // the conversation LIVE and reachable: its turn end attempts the park
+    await r2.deliver.whenStashOnDisk({ timeoutMs: 5000 }); await new Promise((res) => setImmediate(res)); await r2.deliver.whenRetryOnDisk({ timeoutMs: 5000 });
+    const out = { ...inWindow, posted: r2.posts.filter((p) => p.cid === C && String(p.text || '').includes(NEEDLE_B)).length, next: inList(r2, C, NEEDLE_B), parkAfter: onDisk(dir, PARK, C, NEEDLE_B) };
+    kill(r2); return out;
+  };
+  const o5b = await run(DELIVER, 'o5b');
+  ok(o5b.held && o5b.list === 1 && o5b.park === 1 && o5b.posted === 0 && o5b.next === 1 && o5b.parkAfter === 0, `O5b ONE MESSAGE, ONE DELIVERY ON THE ATTEMPT's ROAD: it fell «not running», the hub ended inside the park's write with the copy in BOTH files (list ${o5b.list}, park ${o5b.park}); the next start with the conversation live posts it ${o5b.posted} times, the list holds it ${o5b.next}, the park lets it go (${o5b.parkAfter})`, o5b);
+  const o5bx = await run(copyOf(DP, [['    const tk = takenByList(cid);', '    const tk = 0;']], 'the attempt without its look'), 'o5bx');
+  ok(o5bx.held && o5bx.posted === 1 && o5bx.next === 1, `O5b RED CONTROL (the attempt without its look at the list): POSTED ${o5bx.posted} and the list holds ${o5bx.next} — delivered twice`, o5bx);
+}
+
+console.log('O5c THE OPPOSITE FAULT: two DIFFERENT park ids of one conversation both fall — both are added');
+{
+  const NA = 'a made-up notice A that may have landed', NB = 'a made-up notice B that may have landed';
+  const plantTwo = (dir, cid) => fs.writeFileSync(path.join(dir, PARK), JSON.stringify({ [cid]: [
+    { id: 'rt-order-5c-a', cid, text: NA, fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', producer: 'test', inflight: true, firstAt: T0, attempts: [{ at: T0, reason: 'posted' }], nextAt: T0, retries: 0 },
+    { id: 'rt-order-5c-b', cid, text: NB, fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', producer: 'test', inflight: true, firstAt: T0, attempts: [{ at: T0, reason: 'posted' }], nextAt: T0, retries: 0 }] }));
+  const run = async (D, tag) => {
+    const dir = dirOf(tag), C = cidOf(12); plantTwo(dir, C);
+    const r = rig(dir, { D }); await sweep(r, C);
+    await r.deliver.whenStashOnDisk({ timeoutMs: 5000 }); await new Promise((res) => setImmediate(res)); await r.deliver.whenRetryOnDisk({ timeoutMs: 5000 });
+    const out = { a: inList(r, C, NA), b: inList(r, C, NB), sids: r.deliver.stashEntries(C).map((e) => e && e.sid).filter((x) => /^p-/.test(String(x))).sort() };
+    kill(r); return out;
+  };
+  const o5c = await run(DELIVER, 'o5c');
+  ok(o5c.a === 1 && o5c.b === 1 && o5c.sids.join() === 'p-rt-order-5c-a,p-rt-order-5c-b', `O5c two park ids of one conversation both fall: BOTH added (${o5c.a} + ${o5c.b}; ids ${o5c.sids.join(' ')}) — an exact id, never a prefix`, o5c);
+  const o5cx = await run(copyOf(DP, [['    if (parkSid && q.some((x) => x && x.sid === parkSid)) {', '    if (parkSid && q.some((x) => x && String(x.sid || \'\').startsWith(\'p-\'))) {']], 'a match by prefix'), 'o5cx');
+  ok(o5cx.a + o5cx.b === 1, `O5c RED CONTROL (a match by prefix): the second park id is dropped (${o5cx.a} + ${o5cx.b})`, o5cx);
 }
 
 /** a hand-over of three on a live conversation, then its frame handed back (a Stop dropped it): the restore of its originals */

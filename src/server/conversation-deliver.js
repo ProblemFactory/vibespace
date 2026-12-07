@@ -394,7 +394,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const parkSid = envelope.parkId != null && String(envelope.parkId) ? `p-${String(envelope.parkId).slice(0, 80)}` : null;   // the journal names this id only, never the envelope
     if (parkSid) entry.sid = parkSid;
     sidOf(entry);   // r3326: the id it is given at acceptance (the merge never adds it twice)
-    if (parkSid && q.some((x) => x && x !== entry && x.sid === parkSid)) {
+    // (r10072 (5): `entry` is not in the list yet — the one comparison is with what the list holds.) An owed wake merged into the same park id
+    // in a later start (parkOwedWake / foldOwedTwins) that falls again is the SAME message: its words ride the list's copy (sayOwedFall takes
+    // an owed fall first)
+    if (parkSid && q.some((x) => x && x.sid === parkSid)) {
       log(`[deliver] ${cid}: ${parkSid} is in the list already (handed by the previous run before its park's leave landed) — not added twice`);
       return !stashHold.held() && !landingOwed && !SW().pending(stashFile) ? { stored: true, why: null } : { stored: false, why: notOnDiskWhy() };
     }
@@ -983,7 +986,31 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // (closeRetries / settleRetries, the hand-over's shape).
   /** THE BOOT's ADOPTION of a parked file's entries (the stamps of a process that stopped) — at the start, and at a HELD file's
    *  read again (B-f276's remainder): the same judgments either way. → {notes, waitedOut} */
+  /** ONE MESSAGE, ONE DELIVERY — THE ATTEMPT's OWN LOOK AT THE LIST (主开发 r10072 (1)). A park entry a PREVIOUS run left (adopted here)
+   *  whose copy the list already holds (`p-<its id>`: that run handed it to the list for any reason — the cap, a conversation not running,
+   *  its attempts used up, a spend gate — and ended before its park's leave landed) is never posted and never falls: it leaves the park as
+   *  TAKEN BY THE LIST, one journal line naming the id only, its leave on the list's landing where the list is not on disk. Judged at the
+   *  attempt, before any fall or frame: the list is in memory by then — read synchronously at create, before the park is adopted and before
+   *  any attempt — or lifted. While the list is HELD (unread) nothing is judged and those PLAIN entries are not posted (NOT READ IS NEVER
+   *  EMPTY: an unread list may hold the copy): the floor again, judged at the next attempt. An OWED wake is not held here: its words are read
+   *  from its producer's own store at the attempt, and that hook already knows an unread list (the stash-wake's «unknown»). An entry parked in THIS run is never looked at (its own
+   *  fall left the park in memory) → the number taken, or null while the list is held */
+  const listUnchecked = new WeakSet();
+  function takenByList(cid) {
+    const q = retry[cid];
+    const mine = Array.isArray(q) ? q.filter((e) => e && listUnchecked.has(e)) : [];
+    if (!mine.length) return 0;
+    if (stashHold.held()) return null;
+    const sids = new Set((Array.isArray(stash[cid]) ? stash[cid] : []).map((x) => x && x.sid).filter(Boolean));
+    for (const e of mine) listUnchecked.delete(e);
+    const hit = mine.filter((e) => !e.inflight && !e.ho && e.id != null && sids.has(`p-${String(e.id).slice(0, 80)}`));
+    if (!hit.length) return 0;
+    for (const e of hit) { removeRetry(e); handing.add(e); log(`[deliver] ${cid}: p-${String(e.id).slice(0, 80)} is in the list already (a previous run handed it there before its park's leave landed) — taken by the list: not posted, not fallen`); }
+    leaveParkWhenLanded(hit, !landingOwed && !SW().pending(stashFile) ? [] : [(step) => { whenStashLanded(() => step()); }]);
+    return hit.length;
+  }
   function adoptRetryDoc(doc) {
+    for (const q of Object.values(doc || {})) if (Array.isArray(q)) for (const e of q) if (e && typeof e === 'object') listUnchecked.add(e);   // r10072 (1): looked at once against the list
     const notes = [];
     let waitedOut = 0;
     for (const [cid, q] of Object.entries(doc)) {
@@ -1853,6 +1880,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     asideHeld(cid);   // B-f276 1a: THE DOOR, before any road — a held wake is set aside (every road below passes over it)
     judgeRetries(cid);   // lane jobs-addressed-push r4: the turn end's and the timer's attempt ask each entry's producer first
     attemptEnded(cid);   // piece 7: a wake owed to an ENDED conversation goes to the resume line (or leaves: it runs again)
+    const tk = takenByList(cid);   // r10072 (1): a previous run's entry whose copy the list holds leaves as taken — before any fall or frame
     // a producer that never came up in a whole hour of this process: nothing here can send it — said, like every owed entry's end (D4)
     for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && unready(x) && clock.now() - boundStart(x) > RETRY_MAX_MS)) fellRetry(e, 'not-reachable', `nothing on this server can send it (its producer «${e.producer}» never came up)`, { expired: true });
     for (const e of (retry[cid] || []).filter((x) => x && x.maybeDelivered && !x.inflight && !x.ho && !aside(x) && !unready(x))) fellRetry(e, 'not-reachable', 'it was being posted when the previous server stopped — its frame may have landed, so it is not posted again', { maybeDelivered: true });
@@ -1865,6 +1893,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && !isOwed(x) && x.attempts.length >= RETRY_MAX_ATTEMPTS)) fellRetry(e, 'not-reachable', `the agent did not accept the message in ${e.attempts.length} attempts (the schedule's ${RETRY_MAX_ATTEMPTS}-attempt bound) over ${Math.round((clock.now() - Number(e.firstAt || 0)) / 60000)} min`, { expired: true });
     foldOwedTwins(cid);
     let all = (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.ho && !aside(e) && !unready(e));
+    if (tk === null) {   // the list HELD: a previous run's entry is not posted before the list is read against it (the floor again)
+      const wait = all.filter((e) => listUnchecked.has(e) && !isOwed(e));   // a plain entry only (an owed wake's producer reads its own store)
+      if (wait.length) { rescheduleMany(wait, clock.now() + RETRY_FLOOR_MS, 'floor'); all = all.filter((e) => !listUnchecked.has(e)); }
+    }
     if (!all.length) return;
     const now = clock.now();
     const peer = peerMsg.findPeer(cid);
