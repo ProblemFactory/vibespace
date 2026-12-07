@@ -1467,7 +1467,7 @@ export const SUITES = [
   { name: 'test-ci-gate-tiers-deep', tier: 'heavy', rides: 'every-gate', why: 'slow for the fast tier — in-process (the real table, its suites\' sources and the import graph walked; RIDES EVERY LANE GATE — 主开发 r6898) · 12.1 s (alone on the test machine, box zone: 12 107 ms, run a19fbac03-20261121090902-box — the tip\'s bytes with this row dropped, as `--one` runs no heavy row; B-e381 r6, lane bl-release 2026-11-21, 主开发 r1063: each gate row stands ALONE under 10 s, its deepest legs going to a heavy twin as the consent-road suite did): test-ci-gate-tiers WHOLE with CI_GATE_TIERS_DEEP=1 — §6\'s fixed-port / /tmp-path scan of every gated suite, §8\'s four real-table selections and its census of every heavy row\'s product input, beside every leg of the fast row', reads: ['scripts/', 'src/'] },
   { name: 'test-ci-gate-shards', tier: 'fast', why: 'LAW architecture · 9.0 s (RESTATED 2026-12-07, lane bl-ci, 主开发 r9742: THE SHARD LAW\'s census — read ALONE on machine 1, both zones 9041 / 8783 ms, run 705a00243-20261207132910-both; was 7.4 s; its plans read each hosted source once) (B-a2c9 remainder, restated 2026-11-18 RAW: alone on the test machine, both zones, the median of four — 7460 / 7376 / 7371 / 7330 ms; was 5.5 s) (B-a2c9, restated 2026-11-18 in the box\'s scale: 6.51 s alone on the test machine × 0.843, the median stated/read ratio of 20 untouched reference rows read in the same gate (quartiles ×0.70–×0.99 ⇒ 4.6–6.4 s); was 4.2 s) — the gate\'s own gate, part 4/9: §8b every heavy suite in exactly one shard, §8c the self-hosted batch + the hosted shards partition the tier' },
   { name: 'test-ci-shard-deadline', tier: 'fast', why: 'in-process · 4.1 s (read ALONE on machine 1, both zones 4140 / 4014 ms, run 49508815e-20261207191654-both, the first wave enough — lane bl-ci, 主开发 r9742 / r9924 (1), 2026-12-07) — THE SHARD LAW\'s moving parts end to end: the job\'s deadline pure (the clock handed in), nine stub-repository runs of the real ci.mjs (one a copy without the stop guard), three --shard-timings --dry-run CLI runs and the writer on a stub, all at once; the stop of what runs (four children) waits about 4 s, once more at 15 s when a child had not started' },
-  { name: 'test-ci-probe', tier: 'fast', why: 'in-process · 3.6 s (read ALONE on machine 1, both zones 3632 / 3635 ms, run 4dc1495a5-20261207183850-both; its legs unchanged since but one stale pattern — lane bl-ci, 主开发 r9859 (5), 2026-12-07) — THE HAND-STARTED HOSTED PROBE: ci.mjs probeRefusals, probeCountOk and probeRuns pure, ten CLI children of ci.mjs at once (each refused or a dry run, each heavy child handed a lock the suite holds), and .github/workflows/probe.yml read by its text with eleven red copies' },
+  { name: 'test-ci-probe', tier: 'fast', why: 'in-process · 3.6 s (read ALONE on machine 1, both zones 3632 / 3635 ms, run 4dc1495a5-20261207183850-both; its legs unchanged since but one stale pattern — lane bl-ci, 主开发 r9859 (5), 2026-12-07) — THE HAND-STARTED HOSTED PROBE: ci.mjs probeRefusals, probeCountOk and probeRuns pure, ten CLI children of ci.mjs at once (each refused or a dry run, each heavy child handed a lock the suite holds), and .github/workflows/probe.yml read by its text with twelve red copies' },
   { name: 'test-stale-pins', tier: 'fast', why: 'in-process · 0.8 s (read 772 / 739 ms, the box zone / UTC, in its first gate 76207d4ff-20261202120923-both, 12 lanes; lane bl-ci, 主开发 r7353 / r7630: the stale-pin scan in the tree, scripts/stale-pins.mjs — git only, over a scratch repository the suite builds itself)' },
   { name: 'test-ci-gate-reaper', tier: 'fast', why: 'LAW architecture · 1.7 s (restated 2026-11-16 on 2.369.404, lane cli-update-needs-nothing: five runs 1647–1799 ms at load 6.4–6.6, median 1720 — was 1.5 s; B2 r2\'s §9b\' legs load a copy of ci.mjs) — the gate\'s own gate, part 5/9: §9 the scratch-orphan reaper, §9b the singleton Desktop\'s X server, §9c a scratch root off the arguments, §9d the directory sweep, §10 the launcher once for real (a stub repository)' },
   { name: 'test-ci-gate-hang', tier: 'fast', why: 'LAW architecture · 5.2 s — the gate\'s own gate, part 6/9: §11 a hang leaves a report (five planted suites under a 3 s budget, at once)' },
@@ -4328,6 +4328,28 @@ export const PROBE_REAL_TURN = 'test-chat-e2e';
 export const probeStops = (code) => code === 2 || code === 3 || code === 4;
 /** PURE: a probe count as given — digits only, 1 to PROBE_MAX_COUNT («0x3», «1e0», «3.0», «+3», «03» are refused, never read as a number). */
 export const probeCountOk = (s) => /^[1-9][0-9]*$/.test(String(s)) && Number(s) <= PROBE_MAX_COUNT;
+/** The flags a probe may stand beside: the bare heavy run's own (r10057 (iii)). Any other flag of this file beside --repeat or
+ *  --probe-args — another mode (--heavy-launch, --status, --check-heavy …) or a flag the probe's runs never read — is refused by name. */
+export const PROBE_WITH = Object.freeze(['heavy', 'repeat', 'probe-args', 'only', 'dry-run', 'dirty-ok', 'host', 'markers', 'lock', 'lock-wait-ms', 'sha', 'isolate', 'why', 'serial-overlap']);
+/** PURE over argv: null, or the refusal of a probe flag — bare (no «=»), without --heavy, or beside a flag outside PROBE_WITH. */
+export function probeFlagRefusal(argv) {
+  const named = (k) => argv.some((a) => a === '--' + k || a.startsWith('--' + k + '='));
+  if (!named('repeat') && !named('probe-args')) return null;
+  if (argv.some((a) => a === '--repeat' || a === '--probe-args')) return '--repeat=<n> and --probe-args=<file> take their value after «=»';
+  if (!named('heavy')) return '--repeat=<n> and --probe-args=<file> go with --heavy';
+  const other = argv.filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')[0]).filter((k) => !PROBE_WITH.includes(k));
+  return other.length ? `--repeat=<n> and --probe-args=<file> go with the bare heavy run only — not beside --${[...new Set(other)].join(', --')}` : null;
+}
+/** PURE: the probe's args file → { names, count } or { refusal }. EXACTLY two lines, LF or CRLF ends: the names (comma-joined), the
+ *  count; a line break inside the names never makes a count of its own, and a missing count line is refused by its count. */
+export function probeArgsOf(txt) {
+  const lines = String(txt).replace(/\r?\n$/, '').split(/\r?\n/);
+  if (lines.length !== 2) return { refusal: `the file holds two lines, the names then the count; it holds ${lines.length}` };
+  return { names: lines[0].split(',').map((x) => x.trim()).filter(Boolean), count: lines[1].trim() };
+}
+/** PURE: run k's own pictures folder under the shots folder the step names (r10057 (ii)) — a later green run never writes over a red
+ *  run's pictures; null when the step names none. */
+export const probeShotsDir = (base, k) => (base ? path.join(base, `probe-${k}`) : null);
 /** The probe's n runs, one after another: `runOne(k)` → that run's exit code. A red (1) runs on; a code probeStops names ends the probe and
  *  run k + 1 is never started (`say` tells which run and why). → { codes, code }: code = the first non-zero, else 0. */
 export async function probeRuns(n, runOne, say = () => { }) {
@@ -7609,7 +7631,7 @@ function main(argv) {
   if (fastOnly.refusal) { console.error(`✗ --fast-only: ${fastOnly.refusal} — nothing started (a named set never falls back to the whole tier)`); return exitFlushed(2); }
   // the probe's two flags (r9859 (5)) take their value after «=» and go with --heavy only: never dropped in silence (a bare «--repeat 3»
   // would run the named suites once, a bare «--probe-args file» the whole heavy tier)
-  if ((arg('repeat') !== undefined || arg('probe-args') !== undefined) && (arg('repeat') === true || arg('probe-args') === true || !arg('heavy'))) { console.error('✗ --repeat=<n> and --probe-args=<file> go with --heavy, their value after «=» — nothing started'); return exitFlushed(2); }
+  { const pf = probeFlagRefusal(argv); if (pf) { console.error(`✗ ${pf} — nothing started`); return exitFlushed(2); } }
   // The machine lock is real infrastructure, so a TEST must be able to drive
   // its own instead of contending with (or waiting 40 minutes for) the box's
   // actual heavy run — scripts/test-ci-heavy-launch.mjs passes both.
@@ -7687,9 +7709,9 @@ function main(argv) {
     if (str('probe-args') !== null) {
       let txt = null; try { txt = fs.readFileSync(path.resolve(str('probe-args')), 'utf-8'); } catch { txt = null; }
       if (txt === null || only || probeCount !== null) { console.error(`✗ --probe-args=<file> holds the names and the count; ${txt === null ? `the file ${str('probe-args')} cannot be read` : 'it does not combine with --only or --repeat'}`); return exitFlushed(2); }
-      const lines = txt.replace(/\r?\n$/, '').split(/\r?\n/);   // EXACTLY two lines: a line break inside the names never makes a count of its own
-      if (lines.length !== 2) { console.error(`✗ --probe-args=<file> holds two lines, the names then the count; ${str('probe-args')} holds ${lines.length} — the probe started nothing`); return exitFlushed(2); }
-      probeOnly = lines[0].split(',').map((x) => x.trim()).filter(Boolean); probeCount = lines[1].trim();
+      const pa = probeArgsOf(txt);   // EXACTLY two lines, LF or CRLF: a line break inside the names never makes a count of its own
+      if (pa.refusal) { console.error(`✗ --probe-args=<file> ${str('probe-args')}: ${pa.refusal} — the probe started nothing`); return exitFlushed(2); }
+      probeOnly = pa.names; probeCount = pa.count;
     }
     if (probeCount !== null) {
       const names = [...new Set(probeOnly || [])];   // a name given twice runs once a try: the count is the count
@@ -7700,8 +7722,11 @@ function main(argv) {
       if (arg('dry-run')) { console.log(`[ci:probe] ${only.join(', ')} × ${n}: every name is a hosted heavy row — nothing run (--dry-run)`); return exitFlushed(0); }
       const base = dir || path.join(repo, 'data', 'ci-heavy');
       (async () => {
+        const shotsBase = GIT_ENV.VS_UI_SHOTS_DIR || '';
         const { codes, code } = await probeRuns(n, (k) => {
-          console.log(`\n[ci:probe] run ${k} of ${n}: ${only.join(', ')} (markers ${path.join(base, `probe-${k}`)})`);
+          const shots = probeShotsDir(shotsBase, k);   // run k's own pictures folder: a later green run never writes over a red run's
+          if (shots) { try { fs.mkdirSync(shots, { recursive: true }); } catch { } GIT_ENV.VS_UI_SHOTS_DIR = shots; }
+          console.log(`\n[ci:probe] run ${k} of ${n}: ${only.join(', ')} (markers ${path.join(base, `probe-${k}`)}${shots ? `, pictures ${shots}` : ''})`);
           return heavyGate({ sha: str('sha'), isolate: !!arg('isolate'), dir: path.join(base, `probe-${k}`), only, dirtyOk: !!arg('dirty-ok'), lock, lockWaitMs, why: !!arg('why'), host, serialOverlap });
         }, (line) => console.log(`[ci:probe] ${line}`));   // a red runs on; a refusal, no machine or an abort stops the probe
         console.log(`\n[ci:probe] ${codes.length} of ${n} run(s) of ${only.join(', ')}: ${codes.map((c, k) => `run ${k + 1} ${c === 0 ? 'green' : `exit ${c}`}`).join(' · ')} — ${codes.length === n && codes.every((c) => c === 0) ? 'GREEN' : 'RED'}`);
