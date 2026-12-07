@@ -43,7 +43,7 @@
   "scripts/test-browser-live-input.mjs": 11,
   "scripts/test-browser-live.mjs": 27,
   "scripts/test-browser-passkey-chrome.mjs": 23,
-  "scripts/test-browser-passkey.mjs": 73,
+  "scripts/test-browser-passkey.mjs": 56,
   "scripts/test-browser-picture.mjs": 1,
   "scripts/test-browser-recipes.mjs": 1,
   "scripts/test-browser-resume-ui.mjs": 6,
