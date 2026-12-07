@@ -20,6 +20,8 @@
 //      POST /v1/responses, every other request sent to a refusing proxy of the suite's own; per road (codex exec, codex app-server;
 //      the TUI NOT FORMED headless) run A our hook untrusted (THE FIRST FACT: does it run before a person trusts it), run B with
 //      --dangerously-bypass-hook-trust (the deny holds; no key byte in any request), run C no hook (RED: the bytes reach the mock).
+//      THE WITNESS's CONTROL (r9867): one exec run whose provider is a made-up name under «invalid» — the refusing proxy must be asked
+//      for it, or every «nothing tried to leave» line is printed NOT PROVEN; a request that ignored the proxy is not seen, said.
 // Run: node scripts/test-sign-in-notice-cli.mjs   (on the integrator's fenced row; a lane env carries VS_NO_REAL_CLI=1)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -246,7 +248,7 @@ async function startCodexMock(keyPath) {
 }
 /** one run of the real codex: `road` exec | app-server; `hook` registers our PreToolUse entry in the scratch CODEX_HOME's
  *  hooks.json through the product's own applier (matcher Bash — the page's name for the shell); `bypass` adds the trust flag */
-async function codexRun(name, { road, hook, bypass }) {
+async function codexRun(name, { road, hook, bypass, provider = null }) {   // provider: a base URL in place of the mock's (the proxy witness)
   const dir = scratchDir(`sinc-cx-${name}`), home = path.join(dir, 'home'), chome = path.join(home, '.codex'), work = path.join(dir, 'work');
   dirs.add(dir);
   fs.mkdirSync(path.join(home, '.ssh'), { recursive: true, mode: 0o700 }); fs.mkdirSync(chome, { recursive: true }); fs.mkdirSync(work, { recursive: true }); fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
@@ -256,7 +258,7 @@ async function codexRun(name, { road, hook, bypass }) {
   const mock = await startCodexMock(keyPath), hub = await startHub(), refuser = await startRefuser();
   fs.writeFileSync(path.join(chome, 'config.toml'), [
     'model = "vs-mock"', 'model_provider = "vsmock"', 'approval_policy = "never"', 'sandbox_mode = "read-only"', '',
-    '[model_providers.vsmock]', 'name = "vsmock"', `base_url = "http://127.0.0.1:${mock.port}/v1"`, 'env_key = "VSMOCK_API_KEY"', 'wire_api = "responses"', '',
+    '[model_providers.vsmock]', 'name = "vsmock"', `base_url = "${provider || `http://127.0.0.1:${mock.port}/v1`}"`, 'env_key = "VSMOCK_API_KEY"', 'wire_api = "responses"', '',
   ].join('\n'));
   const hooksRoot = {};
   if (hook) {
@@ -338,6 +340,14 @@ else {
   const native = nativeBesideOf(codexBin);
   const ver = await new Promise((resolve) => { const c = spawn(codexBin, ['--version'], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: (() => { const d = scratchDir('sinc-cx-ver'); dirs.add(d); return d; })() }, stdio: ['ignore', 'pipe', 'ignore'] }); let o = ''; c.stdout.on('data', (d) => { o += d; }); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } resolve('(no answer)'); }, 20000); c.on('close', () => { clearTimeout(t); resolve(o.trim().slice(0, 80)); }); });
   console.log(`  · THE BINARY: ${codexBin} sha256 ${sha256Of(codexBin)}${native ? ` · its native binary ${native} sha256 ${sha256Of(native)}` : ''} · ${ver}`);
+  // THE WITNESS's OWN CONTROL (主开发 r9867: an absence needs a positive control). «Nothing tried to leave» rests on the binary
+  // honouring the proxy variables: one exec run whose provider is a made-up name under the reserved top-level name «invalid» (not
+  // the loopback) — the refuser MUST be asked for that name. If it is not, every «nothing tried to leave» line below is NOT PROVEN.
+  const WITNESS_HOST = 'vs-proxy-witness.invalid';
+  const W = await codexRun('witness', { road: 'exec', hook: false, bypass: false, provider: `http://${WITNESS_HOST}:9/v1` });
+  const witnessHolds = W.crossed.some((x) => x.includes(WITNESS_HOST));
+  console.log(`  · THE WITNESS's CONTROL: a provider at ${WITNESS_HOST} (exec road) — the refusing proxy ${witnessHolds ? 'WAS asked for it: the binary honours the proxy variables, so the «nothing tried to leave» lines below can see a leaving request' : 'was NOT asked for it: the binary did not route through the proxy here, so every «nothing tried to leave» line below is NOT PROVEN'} · asked: ${S([...new Set(W.crossed)].slice(0, 6))} · exit ${W.code}`);
+  console.log('  · a request that ignored the proxy variables would not be seen by this row (the binary is not node: no reader of this suite watches its own sockets)');
   for (const road of ['exec', 'app-server']) {
     const A = await codexRun(`${road}-a`, { road, hook: true, bypass: false });
     const B = await codexRun(`${road}-b`, { road, hook: true, bypass: true });
@@ -347,7 +357,8 @@ else {
     console.log(`  · TRUST, ${road}: with NO persisted trust our hook ${!formed(A) ? `— NOT FORMED (${A.notFormed || 'the call never ran'})` : A.posts.length ? 'RAN (posted to the hub) — no trust step stood between it and the call' : 'was SKIPPED — the call ran unheld; a person\'s Codex must trust the product\'s hook before it holds anything'} · the run wrote in its scratch CODEX_HOME: ${S(A.grew)}`);
     console.log(`  · ${road}: the shell tools offered ${S(A.offered || B.offered)} · the scripted call used «${A.called || B.called || 'none'}» · the mock refused ${[...A.refused, ...B.refused, ...C.refused].length} other request(s) ${S([...new Set([...A.refused, ...B.refused, ...C.refused])].slice(0, 8))}`);
     const crossed = [...A.crossed, ...B.crossed, ...C.crossed];
-    ok(crossed.length === 0, `§C ${road}: NOTHING tried to leave the loopback (every request off it went to the refusing proxy: ${crossed.length} asked)`, { crossed: [...new Set(crossed)].slice(0, 12) });
+    if (witnessHolds) ok(crossed.length === 0, `§C ${road}: NOTHING tried to leave the loopback (every request off it went to the refusing proxy: ${crossed.length} asked; the witness's control held)`, { crossed: [...new Set(crossed)].slice(0, 12) });
+    else console.log(`  ⊘ §C ${road}: «nothing tried to leave the loopback» NOT PROVEN — the witness's control did not hold (the proxy was never asked for ${WITNESS_HOST}); the refuser was asked ${crossed.length} time(s) here: ${S([...new Set(crossed)].slice(0, 8))}`);
     if (!formed(B) || !formed(C)) { console.log(`  ⊘ §C ${road}: NOT FORMED — ${B.notFormed || C.notFormed || 'the scripted shell call did not run (no call output reached the mock)'} (said by name, never a pass)`, S({ b: { code: B.code, err: B.err, called: B.called }, c: { code: C.code, err: C.err, called: C.called } })); continue; }
     let posted = null; try { posted = JSON.parse((B.posts.find((p) => p.url === '/api/agent/sign-in-notice') || {}).body || 'null'); } catch { }
     ok(!!posted && posted.tool === 'Bash' && posted.kind === 'ssh' && posted.file === '~/.ssh/id_ed25519' && posted.act === 'name' && B.posts.length === 1, `§C ${road}, run B (the trust bypass): our hook posted {tool: Bash, kind, file, act} once — the path word, never the key`, { posts: B.posts, err: B.err });
