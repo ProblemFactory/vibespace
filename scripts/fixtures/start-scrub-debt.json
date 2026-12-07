@@ -4,14 +4,16 @@
  "noTemp": {
   "bl-ci": {},
   "bl-tests-a": {
+   "scripts/test-browser-bind-stall.mjs": {"n": 1},
    "scripts/test-browser-dialog-chrome.mjs": {"n": 5},
    "scripts/test-browser-ephemeral-life.mjs": {"n": 2},
    "scripts/test-browser-ephemeral-wired.mjs": {"n": 2},
    "scripts/test-browser-human-ui.mjs": {"n": 1},
    "scripts/test-browser-live-fit.mjs": {"n": 1},
    "scripts/test-browser-live-input.mjs": {"n": 1},
-   "scripts/test-browser-live.mjs": {"n": 12},
+   "scripts/test-browser-live.mjs": {"n": 10},
    "scripts/test-browser-mediation-chrome.mjs": {"n": 22},
+   "scripts/test-browser-paired-scope.mjs": {"n": 1},
    "scripts/test-browser-share.mjs": {"n": 6},
    "scripts/test-browser-x-picture.mjs": {"n": 2},
    "scripts/test-pid-identity.mjs": {"n": 9},
