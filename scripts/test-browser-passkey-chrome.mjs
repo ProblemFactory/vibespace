@@ -658,9 +658,8 @@ async function world(tag, { Dmod = D } = {}) {
   const TOKEN = 'vsst_bpasskey_' + tag;
   const sessions = new Map([['sess-' + tag, { agentToken: TOKEN, _browserKey: KEY, _browserVariant: 'D', _browserEnv: null, name: 'Chat ' + tag, cwd: W }]]);
   const events = [];
-  const keptLog = [];   // 主开发 r10006 (R3): the watch's own line when a kept window's reporter is put — the evidence a judged ask waits for
   const coverLog = [];   // B-1279 (主开发 r9008): the press guard's own line for each read (row B-8b15: its state and its time), kept for the telling leg
-  const dialogs = Dmod.create({ keeper: kk, log: { warn() { }, log: (m) => { if (/^\[browser-dialog\] .*: a kept window \(tab /.test(String(m))) keptLog.push({ at: Date.now(), m: String(m).slice(0, 200) }); if (/^\[browser-cover\]/.test(String(m))) coverLog.push({ at: Date.now(), m: String(m).slice(0, 300) }); } }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + tag });
+  const dialogs = Dmod.create({ keeper: kk, log: { warn() { }, log: (m) => { if (/^\[browser-cover\]/.test(String(m))) coverLog.push({ at: Date.now(), m: String(m).slice(0, 300) }); } }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + tag });
   dialogs.onChange((e) => { if (e.kind === 'passkey') events.push({ at: Date.now(), state: e.state }); });
   kk.setStuckSource((bk) => dialogs.stuckForKey(bk));
   const R = require('../src/routes/browser.js');
@@ -704,7 +703,7 @@ async function world(tag, { Dmod = D } = {}) {
   };
   // 主开发 r9176 (c): a leg may hand the world's routes (and the keeper's stuck source) a dialogs of its own, then this one back
   const swapDialogs = (d) => { kk.setStuckSource((bk) => d.stuckForKey(bk)); R.setup({ keeper: kk, activeSessions: sessions, dialogs: d, tasksForSession: () => [] }); };
-  return { tag, kk, prof, KEY, cli, dialogs, swapDialogs, events, coverLog, keptLog, jsonList, chrome, close };
+  return { tag, kk, prof, KEY, cli, dialogs, swapDialogs, events, coverLog, jsonList, chrome, close };
 }
 /** 主开发 r9176 (c): THE PRODUCT's OWN PAIRING on a world's tab — the world's dialogs wires no passkey store, so its watch pairs nothing
  *  and the door (src/server/browser-dialogs.js tabLetGo) has nothing to bring back. Here a dialogs of the leg's own wires a passkey FILE
@@ -722,7 +721,7 @@ async function productPairing(w, tgt, cdp = null) {
   const planted = typeof sealed === 'string';
   if (planted) store.write(PSx.normalizeStore({ v: 1, profiles: { [w.prof.id]: { agentsOff: false, rows: [{ credentialId: credId, rpId: 'localhost', userHandle: Buffer.from('vs-telling').toString('base64url'), userName: 'telling', displayName: 'Telling', keySealed: sealed, signCount: 0, createdBy: 'agent', createdAt: Date.now(), policy: 'yes' }] } } }));
   const journal = [];
-  const keep = (m) => { const x = String(m); if (/^\[browser-dialog\] .*: a kept window \(tab /.test(x)) w.keptLog.push({ at: Date.now(), m: x.slice(0, 200) }); if (/^\[browser-cover\]/.test(x)) w.coverLog.push({ at: Date.now(), m: x.slice(0, 300) }); if (/passkey|authenticator/i.test(x)) journal.push({ at: Date.now(), m: x.slice(0, 300) }); };
+  const keep = (m) => { const x = String(m); if (/^\[browser-cover\]/.test(x)) w.coverLog.push({ at: Date.now(), m: x.slice(0, 300) }); if (/passkey|authenticator/i.test(x)) journal.push({ at: Date.now(), m: x.slice(0, 300) }); };
   const d = D.create({ keeper: w.kk, passkeys: store, log: { warn: keep, log: keep, error: keep }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + w.tag });
   d.onChange((e) => { if (e.kind === 'passkey') w.events.push({ at: Date.now(), state: e.state }); });
   w.dialogs.disarm(w.prof.id, 'r9176-leg');
@@ -864,6 +863,25 @@ async function pageSocketRead(url, method) {
 }
 const HEAD = 'This page is waiting for a passkey (localhost) and nothing in VibeSpace answers it'; // lane passkey-store-core: §2.4's words (no store wired here ⇒ nothing answers it)
 const starts = (after) => SEEN.filter((x) => x.ev === 'start' && x.at >= after);
+// 主开发 r10081 (d): THE JUDGED ASK, BY ORDER — a same-origin popup opened from `pop` asks ONLY once the HUB's own state says THIS arm's
+// reporter stands on that popup's CURRENT document (W.dialogs._reporterOn: in this process only, read through the watch this suite
+// made); a step that does not come is said NOT FORMED with what it waited for. `goAnyway` (the reds'): the ask is sent after the wait
+async function judgedAsk(W, pop, { goAnyway = false } = {}) {
+  const t0 = Date.now();
+  await pop.send('Runtime.evaluate', { expression: `window.open('/late?ms=go&tag=judged', '_blank'), 'opened'`, userGesture: true });
+  let jp = null; for (let i = 0; i < 50 && !jp; i++) { jp = await cdpPage(W, /\/late\?ms=go&tag=judged/); if (!jp) await sleep(200); }
+  const stands = jp ? await until(() => (W.dialogs._reporterOn(W.prof.id, jp.id) === true ? true : null), 10000) : null;
+  const notFormed = !jp ? 'no judged popup page (/late?ms=go) within 10 s' : !stands ? `the hub never said this arm's reporter stands on its tab ${String(jp.id).slice(0, 12)}'s current document within 10 s` : null;
+  if (notFormed && !goAnyway) say(`SHAPE A judged: NOT FORMED — ${notFormed}`);
+  const go = !!jp && (!!stands || goAnyway);
+  if (go) await jp.send('Runtime.evaluate', { expression: 'window.__vsGo = 1, true' });
+  const end = go ? await until(() => last('judged', 'pk', t0), 8000) : null;
+  const asked = last('judged', 'asked', t0);
+  const st = starts(t0).filter((x) => x.rpId === 'localhost' && (!end || x.at <= end.at + 50));
+  if (jp) jp.close();
+  await sleep(300);   // the popup closes itself after its end
+  return { notFormed, stands: !!stands, go, asked: !!asked, starts: st.length, end: end ? end.v : null };
+}
 // 主开发 r9192 (c): the hook's OWN report of a ceremony — a HELD one's start carries the request's fields (uv, origin; src/browser-passkey.js
 // fields()), a pass-through one's does not — and its end's outcome and name (Chrome's NotAllowedError is its catch-all)
 const hookOf = (after) => {
@@ -1213,8 +1231,9 @@ try {
     // same-origin popup (its window KEPT from its empty document to its page) that asks at a placed moment: in its first script, then 25,
     // 50, 100, 200 and 300 ms after it; each: SEEN (a start heard by the watch, with its count) or NOT, printed — the kb's words for the
     // measured build come from this one reading — said, never judged (主开发 r10006 R3: a timed margin a loaded box misses with nothing
-    // wrong). JUDGED, BY ORDER: a popup that asks only once the watch's own line says the reporter stands on its current document IS
-    // seen, with ONE start. Before the reporter stands an ask is under road (ii)'s words. Last of this world's legs: popups end its turn
+    // wrong). JUDGED, BY ORDER (主开发 r10081): a popup that asks only once the hub's own state says this arm's reporter stands on ITS tab's
+    // current document IS seen, with ONE start; the two reds stand after CONTROL 2. Before the reporter stands an ask is under road (ii)'s
+    // words. Last of this world's legs: popups end its turn
     {
       r = await w.cli(['open', U('/popper')]);
       const pop = await cdpPage(w, /\/popper$/);
@@ -1231,30 +1250,11 @@ try {
           moments.push({ ms, asked: !!asked, seen: st.length > 0, starts: st.length, end: end ? end.v : null });
           await sleep(300);   // the popup closes itself after its end
         }
-        // 主开发 r10006 (R3): THE JUDGED ASK, BY ORDER — the popup asks only once the watch's OWN line says the reporter stands on that
-        // window's current document (the road's journal line); the six timed moments above stay said, never judged
-        {
-          const t0 = Date.now(), k0 = w.keptLog.length;
-          await pop.send('Runtime.evaluate', { expression: `window.open('/late?ms=go&tag=judged', '_blank'), 'opened'`, userGesture: true });
-          // 主开发 r10036 (2): the evidence is the watch's kept line FOR THE JUDGED POPUP's OWN TAB (its target, first 12); a step that does
-          // not come is said by name, NOT FORMED, never read as the product's red
-          let jp = null; for (let i = 0; i < 50 && !jp; i++) { jp = await cdpPage(w, /\/late\?ms=go&tag=judged/); if (!jp) await sleep(200); }
-          const tabMark = jp ? `(tab ${String(jp.id).slice(0, 12)})` : null;
-          const evidence = jp ? await until(() => w.keptLog.slice(k0).find((x) => x.m.includes(tabMark)) || null, 10000) : null;
-          const notFormed = !jp ? 'no judged popup page (/late?ms=go) within 10 s' : !evidence ? `no kept-window line for its tab ${tabMark} within 10 s` : null;
-          if (notFormed) say(`SHAPE A judged: NOT FORMED — ${notFormed}`);
-          if (jp && evidence) await jp.send('Runtime.evaluate', { expression: 'window.__vsGo = 1, true' });
-          const end = jp && evidence ? await until(() => last('judged', 'pk', t0), 8000) : null;
-          const asked = last('judged', 'asked', t0);
-          const st = starts(t0).filter((x) => x.rpId === 'localhost' && (!end || x.at <= end.at + 50));
-          judged = { notFormed, evidence: evidence ? evidence.m : null, go: !!(jp && evidence), asked: !!asked, starts: st.length, end: end ? end.v : null };
-          if (jp) jp.close();
-          await sleep(300);   // the popup closes itself after its end
-        }
+        judged = await judgedAsk(w, pop);   // 主开发 r10081 (d): by order, on the hub's own state for ITS popup's tab and current document
         pop.close();
       }
       say(`SHAPE A (r9955): a same-origin popup's ask, by its moment after the popup's first script — ${moments.map((m) => `${m.ms === 0 ? 'in its first script' : m.ms + ' ms'}: ${m.seen ? `SEEN (${m.starts} start${m.starts === 1 ? '' : 's'})` : 'NOT seen'}${m.asked ? '' : ' (the page never asked)'}`).join('; ')}`);
-      ok(!!judged && !judged.notFormed && !!judged.evidence && judged.go && judged.asked && judged.starts === 1, !judged ? 'SHAPE A (r10036): NOT FORMED — no /popper page to open the judged popup from (a harness miss, not the product\'s red)' : judged.notFormed ? `SHAPE A (r10036): NOT FORMED — ${judged.notFormed} (a harness miss, not the product's red)` : `SHAPE A (r9945 / r10006 R3): a same-origin popup's ask made AFTER the watch's own line for ITS OWN TAB says the reporter stands on its current document IS seen, with ONE start (judged by order; the six timed moments above are said only)`, { judged, moments });
+      ok(!!judged && !judged.notFormed && judged.stands && judged.go && judged.asked && judged.starts === 1, !judged ? 'SHAPE A (r10036): NOT FORMED — no /popper page to open the judged popup from (a harness miss, not the product\'s red)' : judged.notFormed ? `SHAPE A (r10036): NOT FORMED — ${judged.notFormed} (a harness miss, not the product's red)` : `SHAPE A (r9945 / r10081): a same-origin popup's ask made AFTER the hub's own state says this arm's reporter stands on ITS tab's current document IS seen, with ONE start (judged by order; the six timed moments above are said only)`, { judged, moments });
     }
     await w.close();
   }
@@ -1278,6 +1278,28 @@ try {
     const st = wc.dialogs.stuckForKey(wc.KEY);
     ok(!starts(tk).length && gateOf(/cannot see passkey requests/.test(s.out + s.err)) && (!st || st.state !== 'passkey') && fl.code === 0 && fl.ms >= 4800 && !/passkey_open/.test(fl.out + fl.err) && !wc.events.length, `(d) CONTROL 2: a watch whose hook never armed ⇒ \`unknown\`, no banner, the verb in flight not woken (\`wait 5000\` exited ${fl.code} after ${fl.ms} ms)`, { s, st, fl, ev: wc.events });
     await wc.close();
+  }
+  // 主开发 r10081 (d): SHAPE A's TWO REDS, each a world over a copy of the product, the judged ask sent after its wait whatever the state
+  // said: «the state before the evaluate» (the setter moved ahead of the put, and the put made late: the ask goes on a «yes» while no
+  // reporter stands — not seen, red by order); «no reporter put» (the put returns at once: the state never says «yes»; the ask is not seen)
+  {
+    const SET_LINE = "    if (stood && mark) (e.pk.reporterStands || (e.pk.reporterStands = new Map())).set(String(fid), mark);\n", PUT_LINE = "    const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid);\n";
+    const early = editAnchor(editAnchor(dsrc, SET_LINE, '', 'src/server/browser-dialogs.js'), PUT_LINE, "    if (mark) (e.pk.reporterStands || (e.pk.reporterStands = new Map())).set(String(fid), mark);\n    await new Promise((r) => setTimeout(r, 3000));   // RED: the reporter put late, the state already «yes»\n" + PUT_LINE, 'src/server/browser-dialogs.js');
+    const none = editAnchor(dsrc, '    if (!sid || !fid) return false;\n', '    return false;   // RED: no reporter is ever put\n', 'src/server/browser-dialogs.js');
+    for (const [tag, text, judge, words] of [
+      ['red-state-early', early, (j) => j.stands && j.go && j.asked && j.starts === 0, "SHAPE A RED «the state before the evaluate» (r10081 (d)): the state said «yes» before the reporter stood, the ask went on it — and it was NOT seen (red by order)"],
+      ['red-no-reporter', none, (j) => !j.stands && j.go && j.asked && j.starts === 0, "SHAPE A RED «no reporter put» (r10081 (d)): the state never said «yes»; the ask sent anyway was NOT seen"],
+    ]) {
+      let wr = null;
+      try { wr = await world(tag, { Dmod: MUT.load('src/server/browser-dialogs.js', text, tag) }); } catch (e) { say(`${words.split(':')[0]}: NOT FORMED — the keeper could not launch a browser here: ${e && e.message}`); }
+      if (!wr) continue;
+      const ro = await wr.cli(['open', U('/popper')]);
+      const pr = await cdpPage(wr, /\/popper$/);
+      const jr = pr ? await judgedAsk(wr, pr, { goAnyway: true }) : null;
+      if (pr) pr.close();
+      ok(!!jr && judge(jr), jr ? words : `${words.split(':')[0]}: NOT FORMED — no /popper page (open exit ${ro.code})`, jr);
+      await wr.close();
+    }
   }
 } catch (e) { ok(false, 'the suite threw', String(e && e.stack)); }
 sayEnd(theEnd(holdWorlds));

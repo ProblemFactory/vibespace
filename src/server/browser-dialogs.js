@@ -2390,26 +2390,56 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!e.pk.armed || e.pk.arming || e.sid !== sid) return { stamps: all.length, outer: 1, left: true };   // r10006 small (2): the arm moved meanwhile — its own road owns this tab now
     await call(w, 'Runtime.addBinding', { name: e.pk.binding, executionContextName: w.pkWorld }, sid);
     await pkArmReporter(w, e, Number(ctx), sid);
-    try { log.log?.(`[browser-dialog] ${w.profileId}: a kept window (tab ${String(e.targetId).slice(0, 12)}): its standing wrapper told the current document, the reporter put on it`); } catch { /* a journal that throws changes nothing */ }   // r10006 (R3): the watch's own evidence, read by test-browser-passkey-chrome
     return { stamps: all.length, stale: 1, outer: 1 };
   }
   /** 主开发 r10036 (2): each frame's CURRENT document (its loaderId), noted at every commit heard */
   function pkNoteDoc(e, frame) { if (!e || !e.pk || !frame) return; (e.pk.loaderOf || (e.pk.loaderOf = new Map())).set(String(frame.id || ''), String(frame.loaderId || '')); }
   async function pkArmReporter(w, e, ctx, sid) {
     const fid = e.pk.frameOf.get(Number(ctx));
-    if (!sid || !fid) return;
+    if (!sid || !fid) return false;
+    // 主开发 r10081 (a): the frame's CURRENT document — noted at every commit heard; when none was heard (a popup that committed before
+    // this watch listened), asked of the browser once (Page.getFrameTree), never over a newer one a commit noted meanwhile
+    if (!(e.pk.loaderOf && e.pk.loaderOf.get(String(fid)))) {
+      const ft = await call(w, 'Page.getFrameTree', {}, sid);
+      const lo = pkLoaderIn(ft && ft.result && ft.result.frameTree, String(fid));
+      if (lo && !(e.pk.loaderOf && e.pk.loaderOf.get(String(fid)))) (e.pk.loaderOf || (e.pk.loaderOf = new Map())).set(String(fid), lo);
+    }
     // 主开发 r10036 (2): ONE REPORTER A DOCUMENT, BY CONSTRUCTION — whatever order the roads run in (the arm's own reach on a kept realm
     // that shows one stamp, then the remembered commit's road; two roads at once on one tab), a put is refused while THIS arm's reporter
     // already stands on this frame's current document. The mark is taken in the same synchronous step as the look, before any await,
     // and given back if the put fails; a new arm (a new binding) puts its own
     const doc = e.pk.loaderOf && e.pk.loaderOf.get(String(fid)), mark = doc ? doc + '|' + e.pk.binding : null;
     const at = e.pk.reporterAt || (e.pk.reporterAt = new Map());
-    if (mark && at.get(String(fid)) === mark) return;
+    if (mark && at.get(String(fid)) === mark) return false;
     if (mark) at.set(String(fid), mark);
     const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid);
     const isoCtx = iso && iso.result && iso.result.executionContextId;
-    if (isoCtx) await call(w, 'Runtime.evaluate', { expression: pkReporter(w, e), contextId: Number(isoCtx) }, sid);
-    else if (mark && at.get(String(fid)) === mark) at.delete(String(fid));   // no reporter stands: the next put may try
+    const ran = isoCtx ? await call(w, 'Runtime.evaluate', { expression: pkReporter(w, e), contextId: Number(isoCtx), returnByValue: true }, sid) : null;
+    const stood = !!(ran && ran.result && ran.result.result && ran.result.result.value === true);
+    // 主开发 r10081 (a): THE ONE SETTER of «this arm's reporter stands on this document» — written ONLY when its evaluate has succeeded,
+    // keyed by the document it stood on (its loaderId) with this arm's binding; read against the CURRENT document (reporterOn below)
+    if (stood && mark) (e.pk.reporterStands || (e.pk.reporterStands = new Map())).set(String(fid), mark);
+    else if (!stood && mark && at.get(String(fid)) === mark) at.delete(String(fid));   // no reporter stands: the next put may try
+    return stood;
+  }
+  function pkLoaderIn(node, fid) {
+    if (!node || !node.frame) return null;
+    if (String(node.frame.id) === fid) return node.frame.loaderId ? String(node.frame.loaderId) : null;
+    for (const c of node.childFrames || []) { const x = pkLoaderIn(c, fid); if (x) return x; }
+    return null;
+  }
+  /** 主开发 r10081 (b): IN THE HUB's PROCESS ONLY — no route, no verb, no broadcast, nothing an agent or a page can read; read by the
+   *  suites through the watch they made. Does THIS arm's reporter stand on the tab's CURRENT main document? A state left from the
+   *  document before reads «no» (its key is the document it stood on), and so does a tab whose document is not known */
+  function reporterOn(profileId, targetId) {
+    const w = watches.get(String(profileId || ''));
+    if (!w) return false;
+    const tid = String(targetId || '').toUpperCase();
+    let e = w.targets.get(tid) || null;
+    if (!e) for (const x of w.targets.values()) if (String(x.targetId || '').toUpperCase() === tid) { e = x; break; }
+    if (!e || !e.pk || !e.pk.armed) return false;
+    const fid = String(e.targetId || ''), doc = e.pk.loaderOf && e.pk.loaderOf.get(fid);
+    return !!doc && !!e.pk.reporterStands && e.pk.reporterStands.get(fid) === doc + '|' + e.pk.binding;
   }
   async function pkReach(w, e, ctx, { arm = false } = {}) {
     const sid = e.sid;
@@ -6653,6 +6683,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     answerSurface, surfacesIn, blockingOn, surfaceById, blockOf, kernelFactOf, // lane browser-surfaces: a kernel's surfaces — the answer door, the list, the relay's drop, the owner's card, the readers' block
     fillVaultField, precheckVaultFill, checkLoginChannelFor, noteSnapshot, moveTab, rememberedTabOf, snapshotSlotOf, tabMovesOf /* B-21cc (r2849, r2992) */, otherSiteFramesFor /* B-5f2e */, liveFillVerdictFor, liveFillOnTarget, fencedTargetsFor, allowVerbInFlight, noteActiveTab, noteActiveTarget, hasScrubSecrets, scrubOutput, scrubText, scrubCdpFrame, scrubCdpFrameAsync, endScrubWorkers, scrubWorkerFacts /* 主开发 r2445: the frame scrub's worker */, _recordScrubSecret: recordScrubSecret, _recordCredSigs: recordProfileCredSigs, _endProfileFences: clearProfileLoginFencesOnStop /* the frame scrub's legs: made-up values, a profile's end */, loginFenceStats, hasPostLiftGuard, recheckPostLift, recheckPostLiftFor, // lane browser-login r22..r29
     passkeyFactOf, // lane passkey-browse-yourself: ONE passkey fact per live view (his browsing window reads it from its relay)
+    _reporterOn: reporterOn,   // 主开发 r10081 (b): the suites' read, in this process only
     shutdown: () => { disposed = true; try { unlistenLetGo(); } catch { /* */ } for (const r of rearms.values()) if (r.t) clearTimeout(r.t); rearms.clear(); shutdown(); try { unsubFenceRefSource?.(); } catch { /* */ } try { unsubProfileDrop?.(); } catch { /* */ } try { unsubLease?.(); } catch { /* */ } try { unsubVaultOpen?.(); } catch { /* */ } try { unsubVaultLock?.(); } catch { /* */ } }, _watches: watches };
 }
 
