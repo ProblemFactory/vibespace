@@ -7971,6 +7971,9 @@ function create(deps = {}) {
   // kept formatted part — the local road only (a kept file, the cache, the held body; never the fetch), its first 2 MiB read off the
   // loop, the adapter's PURE textFromBody, a memo in the store (1000 mails / 32 MB); at most 50 a read, one turn of the loop between
   // mails. The stored record is never rewritten: the agent's copy carries the derived text and rows, through agentCopy (the belt)
+  /** r9873 U1 (M1): the RESERVED name of a kept formatted part for a mail with no body row — the cache's slot is its message and this
+   *  name (no vendor id has this form: Gmail's parts are part:<n>, a picture inline:<k>) */
+  const keptBodyName = (r) => `body:${String(r && r.vendorId)}`;
   const KEPT_PER_READ = 50, KEPT_INLINE_RE = /^inline:[1-9][0-9]{0,3}$/;   // the head read's bound is the store's (KEPT_BODY_HEAD_BYTES, 2 MiB)
   const KEPT_LINES = Object.freeze({
     notKept: '(this mail\'s formatted part — its link addresses and pictures — is not kept on this hub; the text above is as it was stored)',
@@ -8000,6 +8003,10 @@ function create(deps = {}) {
    *  lasting, sig, why} (a body there that could not be looked up) | null */
   async function keptBodyFile(adapterId, convId, r) {
     const b = r && r.vendorId && Array.isArray(r.attachments) ? r.attachments.find((a) => a && a.role === 'body' && a.id) : null;
+    if (!b && r && r.vendorId) {   // r9873 U1 (M1): the old kind with no body row — its kept part only in the cache, under the reserved name
+      const hit = await store.attachmentGetAsync(adapterId, convId, keptBodyName(r), String(r.vendorId));
+      return hit && hit.file ? { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}`, textFrom: (hit.meta && hit.meta.textFrom) || null } : null;
+    }
     const rec = b ? adapterRecords().adapters.find((x) => x.id === adapterId) : null;
     if (!b || !rec) return null;
     const msg = String(r.vendorId), att = String(b.id);
@@ -8012,7 +8019,7 @@ function create(deps = {}) {
       } catch (err) { if (!(err && err.code === 'ENOENT')) { failed = err || new Error('unknown'); if (!KEPT_LASTING_RE.test(String(err && err.code))) log.warn(`[channels] ${adapterId}/${convId}: a kept file could not be looked up (${(err && err.code) || (err && err.message) || err})`); } }
     }
     const hit = await store.attachmentGetAsync(adapterId, convId, att, msg);
-    if (hit && hit.file) return { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}` };
+    if (hit && hit.file) return { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}`, textFrom: (hit.meta && hit.meta.textFrom) || null };   // r9873 U1: the fact beside it
     const e = adapterFor(rec), held = e && e.adapter && typeof e.adapter.heldAttachment === 'function' ? e.adapter.heldAttachment(msg, att) : null;
     if (held && held.data) {
       try {
@@ -8032,9 +8039,11 @@ function create(deps = {}) {
   async function keptOneOf(adapterId, convId, r) {
     const rec = adapterRecords().adapters.find((x) => x.id === adapterId);
     const e = rec ? adapterFor(rec) : null, ad = e && e.adapter;
-    if (!r || !ad || typeof ad.keptTextNeeded !== 'function' || typeof ad.textFromBody !== 'function' || !ad.keptTextNeeded(r)) return null;
+    if (!r || !ad || typeof ad.keptTextNeeded !== 'function' || typeof ad.textFromBody !== 'function') return null;
+    const noRow = !ad.keptTextNeeded(r) && typeof ad.keptTextMaybe === 'function' && ad.keptTextMaybe(r);   // r9873 U1: the old kind with no body row
+    if (!noRow && !ad.keptTextNeeded(r)) return null;
     const kf = await keptBodyFile(adapterId, convId, r);
-    if (!kf) return { notKept: true };
+    if (!kf) return noRow ? null : { notKept: true };   // r9873 U1: nothing kept for a mail with no body row says nothing (today's read)
     const msg = String(r.vendorId);
     if (kf.unread) return kf.lasting ? keptFailed(adapterId, convId, msg, kf.sig, 'unreadable', kf.why) : { unread: true };
     let value = store.keptTextGet(adapterId, convId, msg, kf.sig);
@@ -8043,7 +8052,7 @@ function create(deps = {}) {
       if (kf.data) html = kf.data.toString('utf8');
       else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { if (KEPT_LASTING_RE.test(String(err && err.code))) return keptFailed(adapterId, convId, msg, kf.sig, 'unreadable', `${err.code}: ${err.message}`); log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); return { unread: true }; } }
       let v = null;
-      try { v = ad.textFromBody(html, r); } catch (err) { v = { failed: `${(err && err.name) || 'Error'}: ${(err && err.message) || err}` }; }
+      try { v = ad.textFromBody(html, r, kf.textFrom || null); } catch (err) { v = { failed: `${(err && err.name) || 'Error'}: ${(err && err.message) || err}` }; }
       if (!v || v.failed || typeof v.text !== 'string') return keptFailed(adapterId, convId, msg, kf.sig, 'unparsed', (v && v.failed) || 'no text in its answer');
       value = v;
       store.keptTextSet(adapterId, convId, msg, kf.sig, value);
@@ -8064,7 +8073,11 @@ function create(deps = {}) {
     let n = 0;
     for (let i = list.length - 1; i >= 0; i--) {   // newest first: the page is in stored order, oldest first
       const r = list[i];
-      if (!r || !r.vendorId || (sinceAt !== null && !(Number(r.at) > sinceAt)) || !ad.keptTextNeeded(r)) continue;
+      // r9873 U1 (M1): an old mail with NO body row is read only where the older mails' run kept its part (the ledger asked, no file
+      // opened); without one it is passed over as before — no line, no place in the read's bound
+      const noRowKept = !!(r && r.vendorId && typeof ad.keptTextMaybe === 'function' && ad.keptTextMaybe(r) && !ad.keptTextNeeded(r) && (sinceAt === null || Number(r.at) > sinceAt)
+        && typeof store.attachmentKnownAsync === 'function' && await store.attachmentKnownAsync(adapterId, convId, keptBodyName(r), String(r.vendorId)));
+      if (!noRowKept && (!r || !r.vendorId || (sinceAt !== null && !(Number(r.at) > sinceAt)) || !ad.keptTextNeeded(r))) continue;
       if (signal && signal.aborted) break;   // the read ended: nothing more is read for it
       let x;
       if (n >= KEPT_PER_READ) x = { ...r, text: `${r.text || ''}\n\n${KEPT_LINES.over}` };

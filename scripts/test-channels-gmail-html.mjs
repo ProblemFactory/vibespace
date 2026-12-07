@@ -318,7 +318,7 @@ try {
   // r9135: the follow's anchors, and the REDs cut at them
   const SHOWN = "      const carrier0 = stored0 || shownCarrier(adapterId, convId, attId, msg);\n";
   const NEWEST = "    for (let i = list.length - 1; i >= 0; i--) {   // newest first: the page is in stored order, oldest first\n";
-  const SINCE = "      if (!r || !r.vendorId || (sinceAt !== null && !(Number(r.at) > sinceAt)) || !ad.keptTextNeeded(r)) continue;\n";
+  const SINCE = "      if (!noRowKept && (!r || !r.vendorId || (sinceAt !== null && !(Number(r.at) > sinceAt)) || !ad.keptTextNeeded(r))) continue;\n";   // r9873 U1: a no-row mail's kept part beside it
   const ABORT = "      if (signal && signal.aborted) break;   // the read ended: nothing more is read for it\n";
   const UNREAD_READ = "      else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { if (KEPT_LASTING_RE.test(String(err && err.code))) return keptFailed(adapterId, convId, msg, kf.sig, 'unreadable', `${err.code}: ${err.message}`); log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); return { unread: true }; } }\n";
   const PUT_CATCH = "      } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a held formatted body could not be kept (${(err && err.code) || (err && err.message) || err}) — read from the bytes in hand`); }\n";
@@ -326,7 +326,7 @@ try {
   const ENG_storedOnly = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, SHOWN, '      const carrier0 = stored0;\n', 'src/server/channels-engine.js'), 'stored-carrier-only');
   const ENG_unreadNotKept = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, UNREAD_READ, UNREAD_READ.replace('return { unread: true }', 'return { notKept: true }'), 'src/server/channels-engine.js'), 'unread-as-not-kept');
   const ENG_putUncaught = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, PUT_CATCH, '      } finally { }\n', 'src/server/channels-engine.js'), 'held-keep-uncaught');
-  const ENG_noSince = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, SINCE, '      if (!r || !r.vendorId || !ad.keptTextNeeded(r)) continue;\n', 'src/server/channels-engine.js'), 'every-mail-derived');
+  const ENG_noSince = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, SINCE, '      if (!noRowKept && (!r || !r.vendorId || !ad.keptTextNeeded(r))) continue;\n', 'src/server/channels-engine.js'), 'every-mail-derived');
   const ENG_noAbort = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, ABORT, '', 'src/server/channels-engine.js'), 'no-stop-at-the-end');
   const ENG_oldestFirst = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, NEWEST, '    for (let i = 0; i < list.length; i++) {\n', 'src/server/channels-engine.js'), 'oldest-first');
   const HELD_TAKE = "      held.delete(k); heldBytes -= h.data.length;\n      return { data: h.data, mime: 'text/html', name: BODY_NAME };\n";
@@ -510,7 +510,7 @@ try {
   // ── 主开发 r9205: THE SMALL FOLLOW ──
   const UNPARSED_LINE = "(this mail's formatted part was read, but it could not be turned into text; the text above is as it was stored)";
   const UNREADABLE_LINE = "(this mail's formatted part is kept on this hub, but its file cannot be read; the text above is as it was stored)";
-  const FAIL_MEMO = "      store.keptTextSet(adapterId, convId, msg, sig, { failed: kind, text: '', rows: [] });\n", FAIL_RET = "    return { [kind]: true };\n", GONE = "        if (!put) return null;   // r9205 (b): the account went meanwhile (its purge refused the keep): nothing for it, no memo entry\n", TFB = "function textFromBody(html, rec) {\n  const stored = String((rec && rec.text) || '');\n";
+  const FAIL_MEMO = "      store.keptTextSet(adapterId, convId, msg, sig, { failed: kind, text: '', rows: [] });\n", FAIL_RET = "    return { [kind]: true };\n", GONE = "        if (!put) return null;   // r9205 (b): the account went meanwhile (its purge refused the keep): nothing for it, no memo entry\n", TFB = "function textFromBody(html, rec, fact = null) {\n  const stored = String((rec && rec.text) || '');\n";
   ok(verdictOf([FAIL_MEMO, FAIL_RET, GONE].every((x) => ESRCK.split(x).length === 2) && OLD_SRC.split(TFB).length === 2), '㉑ ㉒ control setup: the failure\'s memo line, its answer and the purged keep\'s line are present ONCE each in the engine; textFromBody\'s head once in gmail.js');
   const ENG_failForgot = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, FAIL_MEMO, '', 'src/server/channels-engine.js'), 'failure-not-remembered');
   const ENG_failJustNow = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, FAIL_RET, '    return { unread: true };\n', 'src/server/channels-engine.js'), 'failure-said-just-now');
@@ -594,6 +594,43 @@ try {
     && u0r.after.startsWith(SNIP23) && u0r.after.includes('Pictures in the formatted mail:') && !u0r.after.includes('Manage booking (https://parking.example'),
     `㉓ an AGENT's read of such a mail, through the real engine: before the part is kept «…${u0.before.slice(-60)}» (the snippet said not whole); once kept, the snippet REPLACED by readHtml's (the booking's address, «${MARK_QR}»); the plain part kept with the pictures' block after it; ZERO vendor calls by the reads (${J(u0.calls)}) — RED (a read that keeps the snippet as if it were the sender's text): «${u0r.after.slice(0, 50).replace(/\n/g, ' / ')}…» with the pictures' block, no address`,
     J({ before: u0.before.slice(0, 80), after: u0.after.slice(0, 120), plain: u0p.after.slice(0, 120) }));
+  // ㉔ 主开发 r9873 U1 (M1 + the L1 fact): A MAIL STORED WITH NO BODY ROW (before 2.369.197) — an agent's read finds the formatted part the
+  // older mails' run kept for it (planted here as the run will land it: the cache, under the reserved name body:<message id>, the
+  // plain-or-html fact beside it): «html» — readHtml's text replaces the stored one; «plain» — the stored text stands, the pictures'
+  // block after it (even where the stored text equals the formatted part's words: the fact decides, never a compare); nothing kept —
+  // nothing said (today's read), and no file of a part opened to learn it (the cache's ledger answers)
+  const NOROW = "    parts.attachments.unshift(parts.htmlPart);\n";
+  const KNOWN = "        && typeof store.attachmentKnownAsync === 'function' && await store.attachmentKnownAsync(adapterId, convId, keptBodyName(r), String(r.vendorId)));\n";
+  const FACT = "  const fromHtml = fact === 'html' ? true : fact === 'plain' ? false : wasHtml;\n";
+  ok(verdictOf(OLD_SRC.split(NOROW).length === 2 && ESRCK.split(KNOWN).length === 2 && SRC28.split(FACT).length === 2), '㉔ control setup: the body row\'s line (in the release-ingest copy), the read\'s look for a no-row mail\'s kept part (in the engine) and the fact\'s rule (in the adapter) are present ONCE each');
+  const gB = MK.load('src/channels/gmail.js', editAnchor(OLD_SRC, NOROW, '', 'src/channels/gmail.js'), 'ingest-before-body-rows');
+  const gBnoFact = MK.load('src/channels/gmail.js', editAnchor(editAnchor(OLD_SRC, NOROW, '', 'src/channels/gmail.js'), FACT, '  const fromHtml = wasHtml;\n', 'src/channels/gmail.js'), 'ingest-before-body-rows-fact-ignored');
+  const ENG_noRowBlind = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, KNOWN, '        && false);\n', 'src/server/channels-engine.js'), 'no-row-part-never-looked-up');
+  const B_PLAIN = { ...QMSG, payload: { ...QMSG.payload, mimeType: 'multipart/alternative', parts: [{ partId: '0', mimeType: 'text/plain', headers: [], body: { data: Buffer.from(OLD_TEXT).toString('base64url'), size: OLD_TEXT.length } }, { ...QMSG.payload.parts[0], partId: '2' }, QMSG.payload.parts[1]] } };
+  const u1Leg = async (mod, engMod, tag, msg, fact) => {
+    const rig = await qrRig(mod, tag, engMod, { msgs: [msg] });
+    const s = storedOf(rig);
+    const g0 = rig.e2.store.attachmentGetAsync; let opened = 0;
+    rig.e2.store.attachmentGetAsync = async (...a) => { opened++; return g0(...a); };
+    const before = await agentText(rig);
+    const openedBefore = opened;
+    await rig.e2.store.attachmentPut('gmail', CQ, `body:${MQ}`, { msg: MQ, data: Buffer.from(QHTML), mime: 'text/html', textFrom: fact });
+    const after = await agentText(rig);
+    rig.e2.store.attachmentGetAsync = g0;
+    return { s, before: before.text, after: after.text, openedBefore };
+  };
+  const ADDR = 'Manage booking (https://parking.example/b/123?x=1&y=2)';
+  const b1 = await u1Leg(gB, ENG, 'u1-norow-html', QMSG, 'html'), b1r = await u1Leg(gB, ENG_noRowBlind, 'u1-norow-blind', QMSG, 'html');
+  const b2 = await u1Leg(gB, ENG, 'u1-norow-plain', B_PLAIN, 'plain'), b2r = await u1Leg(gBnoFact, ENG, 'u1-norow-plain-nofact', B_PLAIN, 'plain');
+  ok(b1.s && !b1.s.attachments.some((a) => a && a.role === 'body') && !(b1.s.raw && b1.s.raw.textForm) && gmail.keptTextMaybe(b1.s) === true && gmail.keptTextNeeded(b1.s) === false
+    && !b1.before.includes('(this mail') && b1.openedBefore === 0 && b1.after.includes(ADDR) && b1.after.includes(MARK_QR) && !b1.after.includes('(this mail')
+    && !b1r.after.includes(ADDR) && !b1r.after.includes('(this mail'),
+    `㉔ a mail stored with NO body row (no mark): before anything is kept its read says nothing new and opens no file of a part (${b1.openedBefore}); its part kept under body:<id> with the fact «html» — the agent's read gives the booking's address and «${MARK_QR}» — RED (a read that never looks for the reserved name): still no address`,
+    J({ before: b1.before.slice(0, 80), after: b1.after.slice(0, 120) }));
+  ok(b2.s && b2.s.text === OLD_TEXT && b2.after.startsWith(OLD_TEXT) && b2.after.includes('Pictures in the formatted mail:') && b2.after.includes(MARK_QR) && !b2.after.includes(ADDR)
+    && b2r.after.includes(ADDR),
+    `㉔ the fact «plain» decides: a stored plain part equal to the formatted part's own words stands, the pictures' block after it (no link address replaces it) — RED (a copy that ignores the fact, the compare alone): the formatted part's read replaced the sender's plain text («${(b2r.after.match(/Manage booking[^\n]*/) || [''])[0].slice(0, 70)}»)`,
+    J({ plain: b2.after.slice(0, 120), red: b2r.after.slice(0, 120) }));
   for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(M28.files, M28.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(ME28.files, ME28.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
