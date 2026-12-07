@@ -1486,39 +1486,103 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const kBoth = await keptRealm({ tellDoc: 'both', quietInner: false });
     ok(kBoth.starts === 2, 'B-23e3 SHAPE A RED «doc to both, no quiet»: the outer wrapper calls the inner one and BOTH say it — TWO starts for one ask', kBoth);
   }
-  // B-23e3 SHAPE A, THE WATCH (the fake world): at a main-frame commit whose context reads the new address and whose wrappers say «stale»,
-  // the reach asks every stamp «stale» and «outer», tells the outer «doc» and the inner «quiet», adds the binding again with the world's
-  // name and puts the reporter in the live world — and evaluates NO new hook (no new stamp). A commit whose wrappers are NOT stale (a new
-  // window, armed by itself) gets nothing more than the asks: no binding again, no second reporter. REDs: the reach without the telling;
-  // the reach that wraps again
+  // B-23e3 SHAPE A, THE WATCH (the fake world): at a main-frame commit of an armed tab, every stamp of the arm is asked «outer»; the road
+  // is decided by THE OUTER's «stale» alone (主开发 r10006 R1); the outer is told «doc», the inner «quiet» (only when an outer was found:
+  // small (1)); the binding is added again with the world's name and the reporter put in the live world — NO new hook (no new stamp). The
+  // address is never compared (R2). A commit whose outer is NOT stale (a new window, armed by itself) gets nothing more than the asks.
+  // REDs: the reach without the telling; the reach that wraps again; the document told to every stamp, no quiet (r10006 small (4)); the
+  // address check as it was (R2); every stamp quieted with no outer found (small (1))
   {
-    const keptLeg = async (modPath, { stale = true } = {}) => {
+    const DS_FILE = 'src/server/browser-dialogs.js', DOC_LINE = "    await ask(outer, 'doc');   // the standing wrapper speaks to the current document", QUIET_LINE = "    for (const id of all) if (id !== outer) await ask(id, 'quiet');   // every inner one passes straight through: one ask, one record";
+    const keptLeg = async (modPath, { stale = true, outerId = 'CTL-2', commitUrl = 'https://site.example/page', doneWhen = null } = {}) => {
       const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
       await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
       const e = X.w().targets.get('T1'), slot = X.w().pkSlot, verbs = [];
       X.world.docSlots = [slot, slot];   // two stamps of this arm: CTL-1, CTL-2 (the outer)
-      X.world.hook = (args, id) => { const [k, v] = args; verbs.push({ id, v }); if (k !== e.pk.key) return -2; if (v === 'stale') return stale ? 1 : 0; if (v === 'outer') return id === 'CTL-2' ? 1 : 0; return 1; };
-      X.world.urlOf = () => 'https://site.example/page';
+      X.world.hook = (args, id) => { const [k, v] = args; verbs.push({ id, v }); if (k !== e.pk.key) return -2; if (v === 'stale') return stale ? 1 : 0; if (v === 'outer') return id === outerId ? 1 : 0; return 1; };
+      X.world.urlOf = () => 'https://site.example/page';   // the context's own address NOW (a first script may have rewritten it since the commit: R2)
       const b0 = X.calls('Runtime.addBinding').length, w0 = X.calls('Page.createIsolatedWorld').length, i0 = X.world.installs || 0;
-      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
-      await until2(() => (stale ? X.calls('Page.createIsolatedWorld').length > w0 : verbs.filter((x) => x.v === 'stale').length >= 2), 1000); await sleep2(20);
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: commitUrl, loaderId: 'L2' } } });
+      await until2(() => (doneWhen ? doneWhen(verbs) : X.calls('Page.createIsolatedWorld').length > w0), 1000); await sleep2(20);
       const out = { verbs, binding: X.calls('Runtime.addBinding').length - b0, worlds: X.calls('Page.createIsolatedWorld').length - w0, newHooks: (X.world.installs || 0) - i0, ctl: e.pk.ctl.get(7) || null };
       X.D.shutdown();
       return out;
     };
     const told = (o) => o.verbs.filter((x) => x.v === 'doc' || x.v === 'quiet').map((x) => `${x.id}:${x.v}`).sort().join(',');
     const kg = await keptLeg(null);
-    ok(told(kg) === 'CTL-1:quiet,CTL-2:doc' && kg.binding === 1 && kg.worlds === 1 && kg.newHooks === 0 && kg.ctl === 'CTL-2', 'B-23e3 SHAPE A (r9945), the watch: a commit that KEPT the window — every stamp asked «stale» and «outer»; the outer told «doc», the inner «quiet»; the binding added again with the world\'s name; the reporter put in the live world; NO new hook (no new stamp)', kg);
-    const kn = await keptLeg(null, { stale: false });
-    ok(told(kn) === '' && kn.binding === 0 && kn.worlds === 0 && kn.newHooks === 0, 'B-23e3 SHAPE A: a commit whose wrappers are NOT stale (a new window, armed by itself) gets nothing more than the asks — no binding again, no second reporter', kn);
-    const dsK = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    ok(told(kg) === 'CTL-1:quiet,CTL-2:doc' && kg.binding === 1 && kg.worlds === 1 && kg.newHooks === 0 && kg.ctl === 'CTL-2', 'B-23e3 SHAPE A (r9945 / r10006), the watch: a commit that KEPT the window — the stamps asked «outer», the OUTER asked «stale»; the outer told «doc», the inner «quiet»; the binding added again with the world\'s name; the reporter put in the live world; NO new hook (no new stamp)', kg);
+    const kn = await keptLeg(null, { stale: false, doneWhen: (v) => v.some((x) => x.v === 'stale') });
+    ok(told(kn) === '' && kn.binding === 0 && kn.worlds === 0 && kn.newHooks === 0, 'B-23e3 SHAPE A: a commit whose outer wrapper is NOT stale (a new window, armed by itself) gets nothing more than the asks — no binding again, no second reporter', kn);
+    const ka = await keptLeg(null, { commitUrl: 'https://site.example/page?state=s1' });
+    ok(told(ka) === 'CTL-1:quiet,CTL-2:doc' && ka.worlds === 1, 'B-23e3 SHAPE A (r10006 R2): a page whose first script rewrote its own address before the watch looked (the commit said ?state=…, the page now says no query) is still the kept window — re-pointed, its reporter put', ka);
+    const kq = await keptLeg(null, { outerId: 'none', doneWhen: (v) => v.filter((x) => x.v === 'outer').length >= 2 });
+    ok(told(kq) === '' && kq.worlds === 0, 'B-23e3 SHAPE A (r10006 small (1)): no stamp of the arm stands on the prototype (the page replaced the function) — nothing told, nobody quieted', kq);
+    const dsK = fs.readFileSync(path.join(REPO, DS_FILE), 'utf8');
     const MK = mutantCopies('browser-passkey-kept-window', REPO);
-    const noTell = MK.write('src/server/browser-dialogs.js', anchored(dsK, "      await ask(id, isOuter ? 'doc' : 'quiet');", '', 'kept: the reach without the telling'), 'kept-no-tell');
+    const noTell = MK.write(DS_FILE, anchored(anchored(dsK, DOC_LINE, '', 'kept: no doc'), QUIET_LINE, '', 'kept: no quiet'), 'kept-no-tell');
     const kr1 = await keptLeg(noTell);
     ok(told(kr1) === '', 'B-23e3 SHAPE A RED «the reach without the telling»: no «doc», no «quiet» — the standing wrapper still speaks to the dead document (the pure leg: nothing reaches the current one)', kr1);
-    const wrapsAgain = MK.write('src/server/browser-dialogs.js', anchored(dsK, "      await ask(id, isOuter ? 'doc' : 'quiet');", "      if (isOuter) await call(w, 'Runtime.evaluate', { expression: pkSource(w, e), contextId: Number(ctx), returnByValue: true }, sid);", 'kept: the reach that wraps again'), 'kept-wraps-again');
+    const wrapsAgain = MK.write(DS_FILE, anchored(anchored(dsK, DOC_LINE, "    await call(w, 'Runtime.evaluate', { expression: pkSource(w, e), contextId: Number(ctx), returnByValue: true }, sid);", 'kept: wraps again'), QUIET_LINE, '', 'kept: wraps again, no quiet'), 'kept-wraps-again');
     const kr2 = await keptLeg(wrapsAgain);
     ok(kr2.newHooks >= 1 && told(kr2) === '', 'B-23e3 SHAPE A RED «the reach that wraps again»: a new hook evaluated into the kept window — a third stamp, and the two standing wrappers still each say it (two reports for one ask)', kr2);
+    const docEvery = MK.write(DS_FILE, anchored(dsK, QUIET_LINE, "    for (const id of all) if (id !== outer) await ask(id, 'doc');", 'kept: doc to every stamp'), 'kept-doc-every');
+    const kr3 = await keptLeg(docEvery);
+    ok(told(kr3) === 'CTL-1:doc,CTL-2:doc', 'B-23e3 SHAPE A RED «the document told to every stamp, no quiet» (r10006 small (4)): both wrappers speak to the current document — the outer calls the inner, TWO reports for one ask (the pure leg reads the two starts)', kr3);
+    const addrAsWas = MK.write(DS_FILE, anchored(dsK, '    const all = await pkFindAll(w, sid, Number(ctx));', "    const r = await call(w, 'Runtime.evaluate', { expression: 'String(document.URL)', contextId: Number(ctx), returnByValue: true }, sid);\n    const at = r && r.result && r.result.result ? r.result.result.value : null;\n    if (typeof at !== 'string' || at !== url || e.sid !== sid) return null;\n    const all = await pkFindAll(w, sid, Number(ctx));", 'kept: the address check as it was'), 'kept-address-check');
+    const kr4 = await keptLeg(addrAsWas, { commitUrl: 'https://site.example/page?state=s1', doneWhen: () => false });
+    ok(told(kr4) === '' && kr4.worlds === 0, 'B-23e3 SHAPE A RED «the address check as it was» (R2): the page that rewrote its address is skipped — its asks lost for good while the kb said they are seen', kr4);
+    const quietAll = MK.write(DS_FILE, anchored(dsK, '    if (!outer) return { stamps: all.length, outer: 0 };   // nothing of this arm stands there: nothing to point, nothing quieted', "    if (!outer) { for (const id of all) await ask(id, 'quiet'); return { stamps: all.length, outer: 0 }; }", 'kept: quiet with no outer'), 'kept-quiet-all');
+    const kr5 = await keptLeg(quietAll, { outerId: 'none', doneWhen: (v) => v.filter((x) => x.v === 'quiet').length >= 2 });
+    ok(told(kr5) === 'CTL-1:quiet,CTL-2:quiet', 'B-23e3 SHAPE A RED «quieted with no outer» (small (1)): a page that replaced the function gets every wrapper of the arm silenced by a road that then tells no one', kr5);
+    // 主开发 r10006 R1: ONE ASK, ONE RECORD AT A SECOND COMMIT — the inner, told «quiet», stays stale for the life of its realm; the outer,
+    // told «doc», is not. A second main-frame commit on the same realm: no second reporter. RED: the road on ANY stamp's «stale»
+    const secondLeg = async (modPath) => {
+      const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
+      const e = X.w().targets.get('T1'), slot = X.w().pkSlot, st = { 'CTL-1': 1, 'CTL-2': 1 }, verbs = [];
+      X.world.docSlots = [slot, slot];
+      X.world.hook = (args, id) => { const [k, v] = args; verbs.push({ id, v }); if (k !== e.pk.key) return -2; if (v === 'stale') return st[id]; if (v === 'outer') return id === 'CTL-2' ? 1 : 0; if (v === 'doc') st[id] = 0; return 1; };
+      const w0 = X.calls('Page.createIsolatedWorld').length;
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
+      await until2(() => X.calls('Page.createIsolatedWorld').length > w0, 1000); await sleep2(20);
+      const w1 = X.calls('Page.createIsolatedWorld').length, v1 = verbs.length;
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page#two', loaderId: 'L3' } } });
+      await until2(() => verbs.length >= v1 + 3, 1000); await until2(() => X.calls('Page.createIsolatedWorld').length > w1, 300);
+      const out = { first: w1 - w0, second: X.calls('Page.createIsolatedWorld').length - w1, asked: verbs.slice(v1).map((x) => `${x.id}:${x.v}`) };
+      X.D.shutdown();
+      return out;
+    };
+    const k2 = await secondLeg(null);
+    ok(k2.first === 1 && k2.second === 0, 'B-23e3 SHAPE A (r10006 R1): a SECOND main-frame commit on the same kept realm — the outer already speaks to the current document, so no second reporter (one ask, one record)', k2);
+    const anyStale = MK.write(DS_FILE, anchored(dsK, "    if ((await ask(outer, 'stale')) !== 1) return { stamps: all.length, stale: 0 };   // its document is this window's: a new window, or this road already ran (never a second reporter)", "    { let n = 0; for (const id of all) if ((await ask(id, 'stale')) === 1) n++; if (!n) return { stamps: all.length, stale: 0 }; }", 'kept: any stamp stale'), 'kept-any-stale');
+    const k2r = await secondLeg(anyStale);
+    ok(k2r.first === 1 && k2r.second === 1, 'B-23e3 SHAPE A RED «the road on ANY stamp\'s stale» (R1): the quiet inner is stale for good, so the second commit puts a SECOND reporter on the live document — two records, two prompts for one ask', k2r);
+    // 主开发 r10006 THE MUST: A COMMIT HEARD WHILE THE TAB's OWN ARM IS STILL OUT (the pairing held open) is remembered and its road run when
+    // the arm ends: after the pairing returns, the outer told the document, the inner quiet, the reporter put. RED: the guard as it was
+    const owedLeg = async (modPath) => {
+      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
+      X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
+      X.world.hold = new Set(['WebAuthn.addVirtualAuthenticator']); X.world.held = [];
+      X.D.arm(PID); await until2(() => X.world.held.length > 0, 2000);   // the arm's pairing is out: armed set, its arm not ended
+      const e = X.w().targets.get('T1'), slot = X.w().pkSlot, verbs = [];
+      const outAtCommit = !!(e && e.pk.armed && e.pk.arming);
+      X.world.docSlots = [slot, slot];
+      X.world.hook = (args, id) => { const [k, v] = args; verbs.push({ id, v }); if (k !== e.pk.key) return -2; if (v === 'stale') return 1; if (v === 'outer') return id === 'CTL-2' ? 1 : 0; return 1; };
+      const w0 = X.calls('Page.createIsolatedWorld').length;
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
+      await until2(() => verbs.length > 0, 40);   // a few looks while the arm is out: nothing is asked of a commit it cannot act on yet
+      const askedWhileOut = verbs.length;
+      X.world.hold = null; for (const f of X.world.held.splice(0)) f();   // the pairing answers: the arm ends
+      await until2(() => X.calls('Page.createIsolatedWorld').length > w0, 1000); await sleep2(20);
+      const out = { outAtCommit, askedWhileOut, told: told({ verbs }), worlds: X.calls('Page.createIsolatedWorld').length - w0, ended: !e.pk.arming && !!e.pk.armed };
+      X.D.shutdown();
+      return out;
+    };
+    const ko = await owedLeg(null);
+    ok(ko.outAtCommit && ko.askedWhileOut === 0 && ko.ended && ko.told === 'CTL-1:quiet,CTL-2:doc' && ko.worlds >= 1, 'B-23e3 SHAPE A (r10006 THE MUST): a commit heard while the tab\'s own arm was still out (its pairing held) — remembered, and when the arm ended its road ran: the outer told the document, the inner quiet, the reporter put', ko);
+    const asWas = MK.write(DS_FILE, anchored(dsK, "    if (e.pk.arming) { e.pk.keptOwed = { fid, url }; return { owed: true }; }   // r10006: remembered — the arm's end runs it", '    if (e.pk.arming) return null;', 'kept: the guard as it was'), 'kept-guard-as-was');
+    const kor = await owedLeg(asWas);
+    ok(kor.outAtCommit && kor.ended && kor.told === '', 'B-23e3 SHAPE A RED «the guard as it was» (r10006 THE MUST): the commit heard during the pairing is dropped for good — the standing wrapper keeps the dead document, every later ask of that window reaches no one', kor);
   }
 }
 
