@@ -94,9 +94,13 @@ export function tiedUnder(p, root, { lstat = fs.lstatSync } = {}) {
 
 /** the run's own roots, each LOOKED AT: its name this run's own scratch folder, and no folder from <tmp> down to it a link.
  *  THROWS by name (code not-own-root) otherwise */
-export function runRoots(roots, { pid = process.pid, tmp = TMP_ROOTS[0], lstat = fs.lstatSync } = {}) {
-  const rs = [].concat(roots || []).map((x) => path.resolve(String(x || '')));
-  if (!rs.length) throw notOwn('keeper-record-ends: no root handed');
+export function runRoots(roots, { pid = process.pid, tmp = TMP_ROOTS[0], lstat = fs.lstatSync, runBase } = {}) {
+  const all = [].concat(roots || []).map((x) => path.resolve(String(x || '')));
+  if (!all.length) throw notOwn('keeper-record-ends: no root handed');
+  // a list this function ANSWERED may be handed back (holdSocketDaemons hands it to askDriverDaemon, which reads it again): the run's own
+  // socket folder in it is judged by its own look below, never as a scratch folder (gate fdfadf1d3: it was refused as one)
+  const rb = runBase === undefined ? runSocketBaseDir : runBase, rbR = rb ? path.resolve(String(rb)) : null;
+  const rs = all.filter((r) => r !== rbR);
   for (const r of rs) {
     if (!ownScratchRoot(r, { pid, tmp })) throw notOwn(`keeper-record-ends: refusing root ${JSON.stringify(r)} — not this run's own scratch folder (${tmp}/${FIXTURE_CWD_PREFIX}<name>-${pid})`);
     let p = path.resolve(String(tmp));
@@ -106,6 +110,9 @@ export function runRoots(roots, { pid = process.pid, tmp = TMP_ROOTS[0], lstat =
       if (st && st.isSymbolicLink()) throw notOwn(`keeper-record-ends: refusing root ${JSON.stringify(r)} — ${p} is a link (through no link, all the way up)`);
     }
   }
+  // 主开发 r9983 (b): THE RUN's OWN SOCKET FOLDER is one more root of the end — this process made it (an exclusive make), so a daemon whose
+  // record puts its socket there is held and ended by identity, never left (the class r9806 found); a link there is never followed
+  if (rbR) { let st = null; try { st = lstat(rbR); } catch { st = null; } if (st && st.isDirectory() && !st.isSymbolicLink()) rs.push(rbR); }
   return rs;
 }
 
@@ -184,7 +191,7 @@ const mapOf = (held, j, file, dir, key) => {
   if (!m || typeof m !== 'object' || Array.isArray(m)) { held.leave(`${file} in ${dir} has no ${key} map (not taken for empty): nothing it names is ended`); return null; }
   return m;
 };
-const optsOf = (o = {}) => ({ read: o.read || ((f) => fs.readFileSync(f, 'utf8')), readdir: o.readdir || ((d) => fs.readdirSync(d)), lstat: o.lstat || fs.lstatSync, pid: o.pid == null ? process.pid : o.pid, tmp: o.tmp || TMP_ROOTS[0], proc: o.proc || REAL_PROC });
+const optsOf = (o = {}) => ({ runBase: o.runBase, read: o.read || ((f) => fs.readFileSync(f, 'utf8')), readdir: o.readdir || ((d) => fs.readdirSync(d)), lstat: o.lstat || fs.lstatSync, pid: o.pid == null ? process.pid : o.pid, tmp: o.tmp || TMP_ROOTS[0], proc: o.proc || REAL_PROC });
 /** a file or folder a reader is about to read, LOOKED AT (r8285 (b)): absent → 'absent'; under a root by its own path through no link →
  *  true; else (a link, or reached through one) refused by name and said → false */
 const throughNoLink = (held, p, rs, o, what) => {
@@ -483,7 +490,10 @@ export function withoutSession(env = {}) { const o = { ...env }; for (const k of
 // the folder is then LEFT and named. A make that fails is said once and nothing is handed (the hub keeps the machine's place, the judge
 // of the shared folder reads what it does).
 export const SOCKET_BASE_ENV = 'VIBESPACE_BROWSER_SOCKET_BASE';
-let runSocketBaseDir = null, runSocketBaseSaid = false;
+let runSocketBaseDir = null, runSocketBaseSaid = false, runExiting = false;
+// 主开发 r9983 (c): a folder first made DURING the process's exit would never be removed (a listener added inside the 'exit' emit is not
+// called): it is NEVER made then — a first ask inside the exit gets nothing (the end's own ask by socket needs no base)
+process.on('exit', () => { runExiting = true; });
 /** the sockets standing under `dir` — lstat only, no link followed, one device, a bounded walk → [path] */
 export function socketsUnder(dir, { lstat = fs.lstatSync, readdir = fs.readdirSync, depth = 8, max = 200 } = {}) {
   const out = []; let dev = null;
@@ -499,6 +509,7 @@ export function socketsUnder(dir, { lstat = fs.lstatSync, readdir = fs.readdirSy
 /** THE RUN's socket folder, made at the first ask (null when it could not be made — said once) */
 export function runSocketBase() {
   if (runSocketBaseDir) return runSocketBaseDir;
+  if (runExiting || process._exiting === true) return null;   // r9983 (c)
   try {
     const d = fs.mkdtempSync(SOCKET_BASE_PREFIX);
     const st = fs.lstatSync(d), uid = typeof process.getuid === 'function' ? process.getuid() : null;
@@ -508,7 +519,7 @@ export function runSocketBase() {
     runSocketBaseDir = d;
     process.on('exit', () => {
       const left = socketsUnder(d);
-      if (left.length) { try { process.stderr.write(`keeper-record-ends: the run's own socket folder ${d} is LEFT — ${left.length} socket(s) of the run still stand under it: ${left.slice(0, 5).join(', ')}\n`); } catch { } return; }
+      if (left.length) { try { process.stderr.write(`keeper-record-ends: the run's own socket folder ${d} is LEFT — ${left.length} socket file(s) of the run still stand under it (a file's presence, not a listener: a daemon ended hard leaves its file): ${left.slice(0, 5).join(', ')}\n`); } catch { } return; }
       try { fs.rmSync(d, { recursive: true, force: true }); } catch { }
     });
     return d;
@@ -634,7 +645,7 @@ export function armSignalEnd(endAll, { exitCode = 130, say = (m) => { try { proc
  *  ran is red too (a hold that failed is no green); one that ran no driver says it. → { judged, pass, text } */
 export function verdictJudged(v, { ranDriver = false } = {}) {
   const sh = Number(v.shared) || 0;   // 主开发 r9806 (2): an entry the run made under the machine's shared short socket folder is a CROSS
-  if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222${v.left > 0 ? ' / r9727: a daemon it named and LEFT still stands' : ''}${sh > 0 ? ' / r9806 / r9818: the run made an entry under the machine\'s shared short socket folder, or a socket of it still stands under its own' : ''}): ${v.line}` };
+  if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222${v.left > 0 ? ' / r9727: a daemon it named and LEFT still stands' : ''}${sh > 0 ? ' / r9806 / r9818: the run made an entry under the machine\'s shared short socket folder, or a socket file of it still stands under its own' : ''}): ${v.line}` };
   if (ranDriver) return { judged: true, pass: false, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537): ${v.line} — it named NOTHING while a real driver ran` };
   return { judged: false, pass: true, text: 'the end: the run named no process (no real driver ran), so its verdict is said and not counted' };
 }
@@ -701,7 +712,7 @@ export function verdict(held) {
   // r9806 (2): it NAMES what it counts — a run with nothing of its own there leaves its line as it was (only a folder it could not read is said)
   const sharedWords = !sh || (!sh.own.length && (sh.read === 'read' || sh.read === 'absent')) ? '' : sh.own.length ? `; MADE UNDER THE MACHINE's SHARED SHORT SOCKET FOLDER ${sh.dir} (主开发 r9806: a start of the run fell back to it): ${sh.own.length} — ${sh.own.join(', ')}`
     : `; the machine's shared short socket folder ${sh.dir}: none of the run's ${sh.ids} profile id(s) there${sh.read === 'read' ? '' : ` (${sh.read})`}`;
-  const baseWords = !rb ? '' : rbs.length ? `; STILL LISTENING UNDER THE RUN's OWN SOCKET FOLDER ${rb} (主开发 r9818: it is left): ${rbs.length} — ${rbs.slice(0, 5).map((x) => path.relative(rb, x)).join(', ')}` : '';
+  const baseWords = !rb ? '' : rbs.length ? `; A SOCKET FILE STANDS UNDER THE RUN's OWN SOCKET FOLDER ${rb} (主开发 r9818 / r9983 (d): a file's presence, not a listener — the folder is left): ${rbs.length} — ${rbs.slice(0, 5).map((x) => path.relative(rb, x)).join(', ')}` : '';
   const leftWords = leftNow.length ? `; named and LEFT by the end (its socket folder outside the run's roots): ${leftNow.length} — gone since: ${leftGone.length}; STILL STANDING: ${leftStanding.length}${leftStanding.length ? ' — ' + leftStanding.map((x) => String(x.pid)).join(', ') : ''}` : '';
   return { named: held.ids.size, standing: st, outside: outside.length, left: leftStanding.length, leftGone: leftGone.length, shared: (sh ? sh.own.length : 0) + rbs.length, sharedDir: sh ? sh.dir : null, runBase: rb, runBaseSockets: rbs.length, line: `the run named ${held.ids.size}; standing after its end: ${st.length}${st.length ? ' — ' + st.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}${road}${leftWords}${sharedWords}${baseWords}` };
 }
