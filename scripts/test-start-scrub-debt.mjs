@@ -177,6 +177,43 @@ const reassigned = (s, nm) => [...s.matchAll(new RegExp(`(?:^|[;)}]|\\belse|(\\{
   .some((m) => !m[1] || !/(?:[(,=:[]|\b(?:const|let|var))\s*$/.test(s.slice(Math.max(0, m.index - 40), m.index)));   // after a `{` only when that brace opens a block, never a pattern
 /** a name that is a PARAMETER somewhere in the file — a name the judge, having no scope, cannot hold to one value */
 const isParam = (s, nm) => [...s.matchAll(/\(([^()]*)\)\s*=>|\bfunction\b[^(]*\(([^()]*)\)/g)].some((m) => new RegExp(`(?:^|[,{\\s])${esc(nm)}\\s*(?:[,=}]|$)`).test(m[1] ?? m[2] ?? '')) || new RegExp(`(?<![\\w$.])${esc(nm)}\\s*=>`).test(s);
+/** r10083 — THE ONE FORM LEARNED: a PARAMETER spread after the scrub brings no TMPDIR when EVERY function of the file that takes that
+ *  name is a named one (`const|let|var NAME = (…) =>` or `function NAME(…)`), EVERY use of that NAME is a call, at least one, and every
+ *  call hands at that place an object literal naming no TMPDIR and spreading nothing — or hands nothing, its default of that kind.
+ *  Anything else — an anonymous function taking the name, the function handed on as a value, a name or a TMPDIR at a call, a function
+ *  never called — still fails toward red. */
+const codeOnly = (x) => {   // the same text with every string's and template's own characters blanked (its ${…} code kept): a name inside a string is no use of it
+  let out = ''; const st = [];
+  for (let k = 0; k < x.length; k++) {
+    const c = x[k], top = st[st.length - 1];
+    if (top === "'" || top === '"' || top === '`') {
+      if (c === '\\') { out += '  '; k++; continue; }
+      if (c === top) { st.pop(); out += c; continue; }
+      if (top === '`' && c === '$' && x[k + 1] === '{') { st.push('{'); out += '${'; k++; continue; }
+      out += c === '\n' ? '\n' : ' '; continue;
+    }
+    if (c === "'" || c === '"' || c === '`') { st.push(c); out += c; continue; }
+    if (c === '{' && top === '{') st.push('{'); else if (c === '}' && top === '{') st.pop();
+    out += c;
+  }
+  return out;
+};
+const paramBringsNone = (s0, nm) => {
+  const s = uncomment(s0), code = codeOnly(s), fns = [];
+  for (const m of code.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^()]*)\)\s*=>|\bfunction\s+([A-Za-z_$][\w$]*)\s*\(([^()]*)\)/g)) {
+    const o = /\(([^()]*)\)/.exec(s.slice(m.index, m.index + m[0].length)), ps = splitTop(o ? o[1] : ''), at = ps.findIndex((q) => new RegExp(`^\\s*${esc(nm)}\\s*(?:=|$)`).test(q));
+    if (at >= 0) fns.push({ name: m[1] || m[3], at, dflt: ps[at].includes('=') ? ps[at].slice(ps[at].indexOf('=') + 1).trim() : '' });
+  }
+  const takes = [...code.matchAll(/\(([^()]*)\)\s*=>|\bfunction\b[^(]*\(([^()]*)\)/g)].filter((m) => new RegExp(`(?:^|[,{\\s])${esc(nm)}\\s*(?:[,=}]|$)`).test(m[1] ?? m[2] ?? '')).length;
+  if (!fns.length || takes !== fns.length) return false;
+  const quiet = (x) => { const t = String(x).trim(); return t === '' || (t.startsWith('{') && t.endsWith('}') && !t.includes('...') && !valuesOf(t, 'TMPDIR').length); };
+  return fns.every((f) => {
+    const uses = [...code.matchAll(new RegExp(`(?<![\\w$.])${esc(f.name)}\\b`, 'g'))], decl = uses.filter((u) => /(?:const|let|var|function)\s+$/.test(code.slice(Math.max(0, u.index - 12), u.index)));
+    const calls = uses.filter((u) => !decl.includes(u) && code[u.index + f.name.length] === '(');
+    if (!quiet(f.dflt) || !calls.length || calls.length + decl.length !== uses.length) return false;
+    return calls.every((c) => { const ct = callText(s, c.index) || '()', a = splitTop(ct.slice(ct.indexOf('(') + 1, -1))[f.at]; return a === undefined || quiet(a); });
+  });
+};
 /** a name's declared VALUES — `const name = …` and a later declarator `, name = …` alike (`const A = …, T = …`), each read to its
  *  top-level end */
 const inDeclaration = (s, k) => {   // the comma at k separates DECLARATORS: back to the statement's start at depth 0, never through an open bracket
@@ -276,7 +313,7 @@ const survives = (s, e0, seen = new Set()) => {
     if (isProcEnv(m[1])) { events.push([m.index, false]); continue; }
     if (brings(m)) { events.push([m.index, true]); continue; }
     const call = /^\s*\(/.test(e.slice(m.index + m[0].length));
-    if (call ? m[1] !== VNC && ![...s.matchAll(wrapperRe(m[1]))].length : (isParam(s, m[1]) || !stmtsOf(s, m[1]).length)) events.push([m.index, false]);   // vncEnv: the harness's own display helper (scripts/scratch.mjs), its return names no TMPDIR   // r9876 (2): a parameter, a name with no declaration, a call it cannot read
+    if (call ? m[1] !== VNC && ![...s.matchAll(wrapperRe(m[1]))].length : (isParam(s, m[1]) ? !paramBringsNone(s, m[1]) : !stmtsOf(s, m[1]).length)) events.push([m.index, false]);   // vncEnv: the harness's own display helper (scripts/scratch.mjs), its return names no TMPDIR   // r9876 (2): a parameter, a name with no declaration, a call it cannot read
   }
   if (events.length) return events.sort((x, y) => x[0] - y[0])[events.length - 1][1];
   for (const w of rest.matchAll(/(?:^\s*|\.\.\.\s*)([A-Za-z_$][\w$]*)\(/g)) {
@@ -440,6 +477,11 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     compoundReassigned: nt(`const R = scratchDir('t');\nlet T6 = path.join(R, 't');\nT6 ??= ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T6 }) });\n`),   // ||= ??= += ++ are reassignments too
     rootParam: nt(`const boot = (dir) => ${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: dir }, { roots: [dir] }) });\n`),   // r9876 (1): a root is judged too — a parameter is none
     rootRunner: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: ${OSTMP} }, { roots: [${OSTMP}] }) });\n`),   // … nor the runner's own folder
+    paramCallTmp: nt(`${DT}const go = (x = {}) => ${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...x } });\ngo();\ngo({ TMPDIR: ${OSTMP} });\n`),   // r10083: one call hands the runner's folder through the parameter
+    paramCallName: nt(`${DT}const go = (x = {}) => ${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...x } });\ngo(E9);\n`),   // … a call hands a name the judge does not open
+    paramCallSpread: nt(`${DT}const go = (x = {}) => ${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...x } });\ngo({ ...process.env });\n`),   // … a call hands a literal that spreads
+    paramHandedOn: nt(`${DT}const go = (x = {}) => ${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...x } });\ngo();\n[{ TMPDIR: ${OSTMP} }].forEach(go);\n`),   // … the function handed on as a value: its calls are not all read
+    paramAnon: nt(`${DT}((x) => ${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...x } }))({ PATH: '1' });\n`),   // … an anonymous function takes it
     paramSpreadAfter: nt(`${DT}const go = (x) => ${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...x } });\n`),   // r9876 (2): a parameter spread after a naming scrub
     callSpreadAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...withoutVendorKeys(process.env) } });\n`),   // … a call it cannot read
     parenSpreadAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...(KEEP ? process.env : {}) } });\n`),   // … a parenthesised spread with the process's environment in a branch
@@ -450,6 +492,7 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     selfWrapper: nt(`const selfWrap = (h = null) => ({ ...selfWrap(h), PORT: '1' });\n${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), ...selfWrap() } });\n`),   // read once, never followed for ever
   };
   const green = {
+    paramCallsQuiet: nt(`${DT}const go = (x = {}) => ${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...x } });\ngo();\ngo({ PATH: '1' });\n`),   // r10083: every call hands a literal naming no TMPDIR, or nothing
     tmpOption: nt(`${DT}${SP2}(${CR2}, ['about:blank'], { env: driverEnv(process.env, { runnerNames: false, tmp: T }) });\n`),
     afterScrub: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), TMPDIR: T, PORT: '1' } });\n`),
     declared: nt(`${DT}const E4 = { ...driverEnv({ ...process.env, HOME: H }), TMPDIR: T };\n${SP2}(process.execPath, ['${SV2}'], { env: E4 });\n`),
