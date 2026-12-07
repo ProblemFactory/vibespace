@@ -59,7 +59,8 @@ function cut(rel, from, to, tag) {
 }
 
 // ── a world: the real sign-in table, its routes, a /ws road and two /svc mounts (one private, one public) ──
-const echoOn = (wss) => wss.on('connection', (c, req) => {
+const echoOn = (wss, seen = null) => wss.on('connection', (c, req) => {
+  if (seen) seen.push(c);   // every service-side socket, kept by the suite: a closed one leaves wss.clients, never this list
   c.on('message', (d) => { if (!c.tag) c.tag = String(d); try { c.send('echo:' + String(d)); } catch { } });
   c.rawEnded = false; const raw = req && req.socket; if (raw) { raw.on('end', () => { c.rawEnded = true; }); raw.on('close', () => { c.rawEnded = true; }); }   // r10036 (b): the service's own side
 });
@@ -70,7 +71,7 @@ async function world({ authMod = require(path.join(REPO, 'src/auth.js')), pmMod 
   const app = express();
   auth.registerRoutes(app); app.use(auth.middleware());
   app.all(/.*/, (req, res) => res.json({ reached: true }));
-  const svc = new WebSocketServer({ port: 0, host: HOST }); echoOn(svc);
+  const svc = new WebSocketServer({ port: 0, host: HOST }), svcSeen = []; echoOn(svc, svcSeen);
   await new Promise((r) => svc.once('listening', r));
   const PM = pmMod.create({ getPortForwards: () => ({ pathMountTarget: (n) => (n === 'priv' ? { rec: { pathPublic: false }, localPort: svc.address().port } : n === 'pub' ? { rec: { pathPublic: true }, localPort: svc.address().port } : null) }), requestAuthed: (req) => auth.requestAuthed(req), holdSocket: (req, socket) => auth.holdSocket(req, socket) });
   const wss = new WebSocketServer({ noServer: true }); echoOn(wss);
@@ -103,7 +104,7 @@ async function world({ authMod = require(path.join(REPO, 'src/auth.js')), pmMod 
     q.on('error', (e) => resolve({ status: 0, error: String(e && e.message) })); q.write(data); q.end();
   });
   const close = async () => { for (const s of made) { try { s.ws.terminate(); } catch { } } for (const c of wss.clients) { try { c.terminate(); } catch { } } for (const c of svc.clients) { try { c.terminate(); } catch { } } const shut = new Promise((r) => srv.close(r)); srv.closeAllConnections(); await shut; svc.close(); try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { } };
-  return { auth, port, wss, svc, sock, post, close, issue: (ua) => auth.issueToken(ua), svcSide: (tag) => [...svc.clients].find((c) => c.tag === tag) || null };
+  return { auth, port, wss, svc, sock, post, close, issue: (ua) => auth.issueToken(ua), svcSide: (tag) => svcSeen.find((c) => c.tag === tag) || null };
 }
 // ONE ROUND TRIP after the act, settled by an EVENT: 'echo' (it answered: it STAYS), 'closed' (its own close came: it ENDED), or «the
 // bound» — which is neither: never read as ended (主开发 r10036 (c))
