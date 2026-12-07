@@ -26,7 +26,7 @@
 //      inside a run, a run mostly hidden from the agent) — the person's list, the agents' list (part of the threads hidden) and the
 //      label search beside a scan of a second account, each walked page by page to its end against the plain order of what is there
 //      now: every thread once, in order, to the end, the unread ones counted. Its red: unit B's own tip (4fcdf92ec), read once.
-//   C1 (unit C (iii), 主开发 r9321) THE MAIN THREAD NEVER WALKS A GENERATION: a landing's swap at 2 000 and at 20 000 threads walks no
+//   C1 (unit C (iii), 主开发 r9321) THE MAIN THREAD NEVER WALKS A GENERATION: a landing's swap at 500 and at 5 000 threads walks no
 //      ord of the generation on the main thread (its counts and its segments' times come with it from the reader; the counts kept equal a
 //      full count). RED: today's swap (the generation counted on the main thread) — n ords.
 //   C2 (unit C (iv)) THE AGENTS JUDGE IN SLICES: the agents' list over two archived accounts gives the loop back every 400 lines judged
@@ -425,14 +425,14 @@ try {
       const k = s.counts(ACCT), truth = realCounts(s.genOf(ACCT));
       return { visits, kept: k, truth, segT: !!s.genOf(ACCT).segT };
     };
-    const a = await leg('swap-2k', 2000), b = await leg('swap-20k', 20000);
+    const a = await leg('swap-500', 500), b = await leg('swap-5k', 5000);   // two sizes ten apart, small: the row's ten seconds (r9321 (3))
     const same = (r) => JSON.stringify(r.kept) === JSON.stringify(r.truth);
-    ok(a.visits === 0 && b.visits === 0 && same(a) && same(b) && a.segT && b.segT && b.kept.live === 20000 + 7 - 10 && b.kept.shadowed === 10,
-      `a landing's swap at 2 000 and at 20 000 threads: ${a.visits} and ${b.visits} ords walked on the main thread; the counts it keeps equal a full count (${JSON.stringify(b.kept)}); the segments' times came with the generation`, { a, b });
+    ok(a.visits === 0 && b.visits === 0 && same(a) && same(b) && a.segT && b.segT && b.kept.live === 5000 + 7 - 10 && b.kept.shadowed === 10,
+      `a landing's swap at 500 and at 5 000 threads: ${a.visits} and ${b.visits} ords walked on the main thread; the counts it keeps equal a full count (${JSON.stringify(b.kept)}); the segments' times came with the generation`, { a, b });
     const STORE_SRC = fs.readFileSync(path.join(REPO, STORE_REL), 'utf8');
     const OLD = MC.load(STORE_REL, anchored(STORE_SRC, '    A.kept = kept;\n', '    A.kept = X.counts(gen);\n', "today's swap: the generation counted on the main thread"), 'swap-recount');
-    const ra = await leg('swap-2k-red', 2000, OLD), rb = await leg('swap-20k-red', 20000, OLD);
-    ok(rb.visits >= 9 * ra.visits && ra.visits >= 2000, `RED (today's swap, in a copy): ${ra.visits} ords walked at 2 000 threads and ${rb.visits} at 20 000`, { ra: ra.visits, rb: rb.visits });
+    const ra = await leg('swap-500-red', 500, OLD), rb = await leg('swap-5k-red', 5000, OLD);
+    ok(rb.visits >= 9 * ra.visits && ra.visits >= 500, `RED (today's swap, in a copy): ${ra.visits} ords walked at 500 threads and ${rb.visits} at 5 000`, { ra: ra.visits, rb: rb.visits });
   }
 
   /** an engine over its own folder, both fake accounts archived (landed by the store's own land(), the record says so) — nobody has asked */
