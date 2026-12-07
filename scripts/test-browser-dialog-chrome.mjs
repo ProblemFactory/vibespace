@@ -26,6 +26,9 @@ import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a 
 import { createHeld, holdBrowserRecords, askDriverDaemon, driverSocketRoot, endHeld, holdSocketDaemons, verdict, tiedUnder, sameProcess, withoutSession, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 // 2.369.200 integration (lane hooks-create H5 × this suite): with no desktop and Xvfb on the keeper's PATH an UNSET window
 // preference launches the hidden-window rung once H5's switch is on (OFF in 2.369.200 and 2.369.202 — red on that rung at the 2.369.202 integration; a headed Chrome); this suite's subject is the dialog / loop watch on the
 // rung it was measured on, so it pins headless — the hidden-window rung's own legs are test-browser-display-chrome's (and
@@ -52,8 +55,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 5000, step = 20) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
-const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))));   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders (each world hands its own HOME and runtime folder)
 const ROOT = scratch('bstuck-chrome');
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: ownTmp(ROOT) });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders (each world hands its own HOME and runtime folder)
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 BASE_ENV.TMPDIR = path.join(ROOT, 'tmp'); fs.mkdirSync(BASE_ENV.TMPDIR, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
@@ -110,7 +113,7 @@ armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537
 // the push shell's PATH has data/bin first, where `agent-browser` is the shim (exit 2), so a bare-name probe skipped this
 // whole suite on every post-push heavy run while the keeper under test resolved the real CLI itself
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
 if (!ver) { skip(`${DRIVER.skip} no real agent-browser resolves on PATH past the shim (PATH=${BASE_ENV.PATH || ''})`); console.log(`\nALL PASS (${pass}, ${skipped} skipped)`); process.exit(0); }
 console.log(`agent-browser: ${REAL_AB} (${ver})`);
 
@@ -222,7 +225,7 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
     const me = idOf(process.pid);
     const ASK_BOUND = 45000;
     const askAsync = (c) => new Promise((resolve) => {
-      const askEnv6 = { ...driverEnv(Object.fromEntries(Object.entries(kenv).filter(([k]) => !k.startsWith('VIBESPACE_') && !k.startsWith('AGENT_BROWSER_'))), { roots: [W], home: KH, runnerNames: false }), AGENT_BROWSER_SOCKET_DIR: c.root, AGENT_BROWSER_NAMESPACE: c.ns, AGENT_BROWSER_SESSION: sess, AGENT_BROWSER_JSON: '1' };
+      const askEnv6 = { ...driverEnv(Object.fromEntries(Object.entries(kenv).filter(([k]) => !k.startsWith('VIBESPACE_') && !k.startsWith('AGENT_BROWSER_'))), { roots: [W], tmp: ownTmp(W), home: KH, runnerNames: false }), AGENT_BROWSER_SOCKET_DIR: c.root, AGENT_BROWSER_NAMESPACE: c.ns, AGENT_BROWSER_SESSION: sess, AGENT_BROWSER_JSON: '1' };
       const t0 = Date.now(); let out = '', ch = null;
       try { ch = spawn(REAL_AB, ['session', 'info', '--json'], { env: askEnv6, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { resolve({ ms: 0, error: String((e && e.message) || e).slice(0, 120) }); return; }
       ch.stdout.on('data', (d) => { out += d; });
