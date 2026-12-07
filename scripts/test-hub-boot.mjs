@@ -31,7 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratchDir, rootedIdsOf, daemonIdsOf } from './scratch.mjs';
+import { scratchDir, rootedIdsOf, daemonIdsOf, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import * as HB from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -1041,6 +1041,41 @@ console.log('⑬ the starter hands the hub the caller\'s env through the one scr
     ok(r.ready && !!r.got && r.got.DISPLAY === ':9071' && r.got.TMPDIR !== path.join(r.root, 'tmp') && r.hubTmp === undefined,
       `RED CONTROL (the release's starter on a copy): the inherited display reaches the hub (DISPLAY ${JSON.stringify(r.got && r.got.DISPLAY)}) and its TMPDIR is not the root's own — the legs above go red on it`, r.got && { DISPLAY: r.got.DISPLAY, TMPDIR: r.got.TMPDIR });
   } finally { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+}
+// ── ⑭ 主开发 r9806 / r9818 (6) (B-1279): THE STARTER HANDS EVERY HUB THE RUN's OWN SHORT SOCKET FOLDER ────────────────────────────
+// A hub hub-boot starts is handed VIBESPACE_BROWSER_SOCKET_BASE = the run's own folder (scripts/lib/keeper-record-ends.mjs runSocketBase:
+// made at this first ask — exclusive, 0700, /tmp/vs-sk-<random>); the hub's own judge (src/server/mounts-plugins-wiring.js
+// browserSocketBaseOf) honours it, and the keeper's own decision on a home too long for its names (src/socket-dir.js decideSocketRoot)
+// puts its sockets under it — nothing under the machine's shared folder. RED: a copy of the starter that hands no name.
+console.log('⑭ r9818: the starter hands every hub the run\'s own short socket folder');
+{
+  const SKS = "'use strict';\nconst http = require('http'), fs = require('fs');\n"
+    + "fs.writeFileSync(process.env.HB_OUT + '/' + process.env.HB_TAG + '-env.json', JSON.stringify({ base: process.env.VIBESPACE_BROWSER_SOCKET_BASE || null }));\n"
+    + "setInterval(() => { if (!fs.existsSync(process.env.HB_ROOT)) process.exit(0); }, 200);\n"
+    + "http.createServer((q, s) => s.end('{}')).listen(Number(process.env.PORT), '127.0.0.1', () => console.log('  VibeSpace vstand-in running at http://localhost:' + process.env.PORT));\n";
+  const KRE14 = await import('./lib/keeper-record-ends.mjs'), req14 = createRequire(import.meta.url);
+  const W14 = req14('../src/server/mounts-plugins-wiring.js'), SD14 = req14('../src/socket-dir.js'), BP14 = req14('../src/browser-profiles.js');
+  const sk = async (H, tag) => {
+    const root = H.mintRoot('hb-' + tag); for (const d of ['t', 'home']) fs.mkdirSync(path.join(root, d), { recursive: true });
+    fs.writeFileSync(path.join(root, 't', 'server.js'), SKS);
+    const hub = H.startHub({ root, tree: path.join(root, 't'), port: await freePortOf(), env: envFor(root, tag) });
+    const ready = await hub.ready({ ms: 30000 });
+    let got = null; try { got = JSON.parse(fs.readFileSync(path.join(OUT, `${tag}-env.json`), 'utf8')); } catch { got = null; }
+    hub.stop(); return { ready, got };
+  };
+  const g14 = await sk(HB, 'sk'), base14 = KRE14.runSocketBaseMade(), st14 = base14 ? fs.lstatSync(base14) : null;
+  const judged14 = W14.browserSocketBaseOf({ VIBESPACE_BROWSER_SOCKET_BASE: (g14.got && g14.got.base) || '' });
+  const decided14 = judged14.base ? SD14.decideSocketRoot({ names: BP14.KEEPER_SOCKET_NAMES, env: { HOME: path.join(OUT, 'h'.repeat(60)) }, base: judged14.base }) : null;
+  ok(gateOf(g14.ready) && !!g14.got && g14.got.base === base14 && /^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(base14 || '') && !!st14 && st14.isDirectory() && !st14.isSymbolicLink() && (st14.mode & 0o777) === 0o700
+    && judged14.base === base14 && !!decided14 && decided14.use === `${base14}/vs-ab-${process.getuid()}` && fs.existsSync(decided14.use),
+    "⑭ r9818 (6): a hub the starter starts is handed the run's OWN short socket folder (made at the first ask: exclusive, 0700, /tmp/vs-sk-<random>); the hub's judge honours it, and the keeper's decision on a long home puts its sockets under it — nothing under the machine's shared folder",
+    { got: g14.got, base14, judged14, decided14: decided14 && decided14.use });
+  // the PICK FORM (主开发 r10047): the starter's ONE scrub already hands the run's folder (driverEnv fills the name where the caller named
+  // none), so the red copy plants the name UNDEFINED at the spawn — Node's spawn drops it: a starter that hands no name at all
+  const noSrc14 = anchored(HB_SRC, "PORT: String(port), VIBESPACE_BROWSER_SOCKET_BASE: hubSocketBase(hubEnv), ", "PORT: String(port), VIBESPACE_BROWSER_SOCKET_BASE: undefined, ", 'the planted starter that hands no name');
+  const r14 = await sk(await mutant('no-sock', noSrc14), 'skno');
+  ok(gateOf(r14.ready) && !!r14.got && r14.got.base === null && W14.browserSocketBaseOf({}).base === null,
+    "⑭ RED (a copy of the starter that hands no name) — the hub is handed none, and its judge hands its keeper nothing: the machine's shared folder", r14.got);
 }
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);
