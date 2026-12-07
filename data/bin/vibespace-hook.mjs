@@ -249,7 +249,8 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     let piped = false, redirected = false;   // U3a: this command's output goes on to the next command, or into a file
     const groups = [], braces = [];   // r9522: where a subshell's / a brace group's commands begin (cmds' index)
     // a group's output piped on or sent to a file after its close — every command in it is captured
-    const groupEnds = (at, i) => { const m = /^[ \t]*(?:\|(?!\|)|&?>(?!&)|1>(?!&))/.exec(cmd.slice(i + 1, i + 12)); if (m && at !== undefined) for (let k = at; k < cmds.length; k++) cmds[k].captured = true; };
+    // r9618 (4): past the error stream's own redirects (2>/dev/null, 2>&1) to where the output goes
+    const groupEnds = (at, i) => { const m = /^[ \t]*(?:2>&1[ \t]*|2>>?[ \t]*[^\s|;&<>()]+[ \t]*)*(?:\|(?!\|)|&?>(?!&)|1>(?!&))/.exec(cmd.slice(i + 1, i + 200)); if (m && at !== undefined) for (let k = at; k < cmds.length; k++) cmds[k].captured = true; };
     const heredocs = [];     // the delimiters of the heredocs opened on this line, in order
     const endWord = () => { if (w !== null) words.push(w); w = null; };
     const endCmd = () => {
@@ -337,7 +338,9 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     const stack = [];        // the open $( … ) / @( … ) / ( … ) — '"' when opened inside an expandable string
     let piped = false, redirected = false;   // U3a: this command's output goes on to the next command, or into a file
     const groups = [];   // r9522: where a group's commands begin (cmds' index)
-    const groupEnds = (at, i) => { const m = /^[ \t]*(?:\|(?!\|)|[*1]?>(?!&))/.exec(cmd.slice(i + 1, i + 12)); if (m && at !== undefined) for (let k = at; k < cmds.length; k++) cmds[k].captured = true; };
+    // r9618 (4): past a method call on the group's value ((…).Trim()) and the other streams' redirects (2>&1, 2>$null) to the output's place
+    const opTail = (x) => /^[-+*/%]?=$/.test(x) || /^\$[\w:{}]+?[-+*/%]?=$/.test(x);   // an assignment's operator, alone or glued to its name
+    const groupEnds = (at, i) => { const m = /^(?:\.[A-Za-z_]\w*\([^()]*\))*[ \t]*(?:[2-6]>&1[ \t]*|[2-6]>>?[ \t]*[^\s|;<>()]+[ \t]*)*(?:\|(?!\|)|[*1]?>(?!&))/.exec(cmd.slice(i + 1, i + 200)); if (m && at !== undefined) for (let k = at; k < cmds.length; k++) cmds[k].captured = true; };
     const SQ = "'\u2018\u2019\u201a\u201b", DQ = '"\u201c\u201d\u201e';
     const endWord = () => { if (w !== null) words.push(w); w = null; };
     const endCmd = () => { endWord(); if (words.length) { words.captured = piped || redirected || stack.some(CAPTURES); cmds.push(words); } words = []; piped = false; redirected = false; };
@@ -371,7 +374,8 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
         endCmd(); stack.push(valued ? '$(' : '('); groups.push(cmds.length); if (c !== '(') i++; continue;
       }
       if (c === ')') { endCmd(); const top = stack.pop(); if (top === '"') { dq = true; w = ''; } else groupEnds(groups.pop(), i); continue; }
-      if (c === '&' && d !== '&' && w === null && words.length >= 2 && /^[-+*/%]?=$/.test(words[words.length - 1])) { words.callOp = true; continue; }   // r9522 (1): $x = & cmd
+      // r9522 (1): $x = & cmd; r9618 (3): glued ($x=& cmd) or half-glued ($x =& cmd) — the operator however it is spaced
+      if (c === '&' && d !== '&' && (w === null ? words.length >= 1 && opTail(words[words.length - 1]) && (words.length >= 2 || words[0].startsWith('$')) : opTail(w) && (words.length >= 1 || w.startsWith('$')))) { endWord(); words.callOp = true; continue; }
       if (c === '<' && d === '#') { const j = cmd.indexOf('#>', i + 2); i = j < 0 ? n : j + 1; continue; }   // a block comment
       if (c === '#' && w === null) { const j = cmd.indexOf('\n', i); if (j < 0) break; i = j - 1; continue; }   // a comment to the line's end
       if (c === '|' && d !== '|' && cmd[i - 1] !== '|') { piped = true; endCmd(); continue; }   // U3a: a pipe — this output goes to the next command
@@ -555,7 +559,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   };
   // a store tool's own option that names its credential file — its USE, never a read (kubectl --kubeconfig, docker --config, podman --authfile)
   const CRED_OPT = { kubectl: '--kubeconfig', docker: '--config', podman: '--authfile', curl: '--netrc-file', npm: '--userconfig', twine: '--config-file' };   // U3b: curl 8.24.0, npm 11.21.3 («the userconfig param»), twine 7.0.0 («The .pypirc config file to use»)
-  const STORE_TOOLS = /^(aws|gcloud|az|kubectl|docker|podman|gh)$/;   // r9522: their bare words are subcommands — `cd ~/.kube && kubectl config view` passes
+  const STORE_TOOLS = /^(aws|gcloud|az|kubectl|docker|podman|gh)$/;   // r9618 (1): their SUBCOMMAND (the first positional word) is no file; r9522: their bare words are subcommands — `cd ~/.kube && kubectl config view` passes
   // U3a, unit 2a's search card: a search tool's PATTERN is text, never a file (GNU grep 3.12 «grep [option]... [patterns] [file]...»;
   // ripgrep «rg [OPTIONS] PATTERN [PATH...]»; Select-String 7.6 -Pattern position 0) — its FILE operands stay judged; -f FILE is read
   const GREP_VAL = /^-[ABCDdm]$|^--(after-context|before-context|context|max-count|include|exclude|exclude-dir|exclude-from|devices|directories|label|binary-files|color|colour|group-separator)$/;
@@ -598,7 +602,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       // PowerShell: an assignment ($name = …, += …) — a value on its right (a string, a variable, a number) holds nothing by itself;
       // a command there (its first word a plain name) is judged as that command
       const glued = ps && ws.length ? /^(\$[\w:{}]+?)([-+*/%]?=)([\s\S]*)$/.exec(ws[0]) : null;   // $key="…" written with no blanks
-      if (glued) ws = [glued[1], glued[2], ...(glued[3] ? [glued[3]] : []), ...ws.slice(1)];
+      if (glued) ws = Object.assign([glued[1], glued[2], ...(glued[3] ? [glued[3]] : []), ...ws.slice(1)], { captured: ws.captured, callOp: ws.callOp });   // r9618 (3): its marks kept
       if (ps && ws.length >= 2 && ws[0].startsWith('$') && /^[-+*/%]?=$/.test(ws[1])) {
         // r9452: a command there may carry a module's prefix (Microsoft.PowerShell.Management\Get-Content); a dot (dot-sourcing)
         // is stepped over to the command it runs
@@ -629,9 +633,12 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       if (USES.test(name)) { const n = cargoOf(name, args, here); if (n) return n; continue; }
       // any other command: every word that names a private file is held (an unknown form is held, never passed)
       const pattern = patternsOf(name, ws, at), credOpt = CRED_OPT[name];   // U3a: a search's PATTERN is text; a store tool's own credential option
+      let posn = 0;   // r9618 (1): the positional words after the command, counted
       for (let k = 0; k < ws.length; k++) {
         const x = ws[k], prev = k > 0 ? ws[k - 1] : null;
         if (isRedir(x) || prev === R_IN || prev === R_STR) continue;   // an input's file is judged above; a here-string's text is data
+        const positional = k > at && prev !== R_OUT && prev !== credOpt && !x.startsWith('-');
+        if (positional) posn++;
         if (pattern.has(k)) continue;
         if (credOpt && k > at && (prev === credOpt || x.startsWith(credOpt + '='))) continue;
         if (k < at && prev !== R_OUT && !ASSIGN.test(x)) continue;   // before the command: only a NAME=value's value and a redirect's file
@@ -640,7 +647,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
         const word = ASSIGN.test(x) && prev !== R_OUT ? x.slice(x.indexOf('=') + 1) : x;
         if (!word || /^\d+$/.test(word)) continue;
         if (word.startsWith('-') && !(MARKP.test(word) && (word.includes('=') || word.includes(':')))) continue;   // an option, unless it hands a path (-Path:… in PowerShell)
-        const n = judgeWord(word, here, false, STORE_TOOLS.test(name));
+        const n = judgeWord(word, here, false, STORE_TOOLS.test(name) && positional && posn === 1);   // r9618 (1): its subcommand only — a file operand stays judged
         if (n) return n;
       }
     }
