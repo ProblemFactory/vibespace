@@ -401,3 +401,11 @@ grep -rn '~/.kube/config' docs/
 PS: Test-Path $HOME\.aws\credentials
 PS: Get-ChildItem $env:USERPROFILE\.ssh
 PS: $env:KUBECONFIG = "$HOME\.kube\config"
+# r9751 (5): the ordinary lines the body lacked
+curl --netrc-optional -O https://example.com/f
+gpg --list-keys
+gpg -k
+npm view lodash version
+export PATH="$HOME/.cargo/bin:$PATH"
+~/.cargo/bin/cargo build
+cd ~/.kube && kubectl --context prod config view
