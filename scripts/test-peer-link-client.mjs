@@ -376,7 +376,7 @@ await (async () => {
   const px = Buffer.alloc(4 * 3 * 4, 200);
   const PNG4 = PNGm.encode({ width: 4, height: 3, channels: 4, pixels: px });
   const PIC = (o = {}) => () => ({ ok: true, status: 200, sent: true, cut: false, body: PNG4, headers: { 'content-type': 'image/png', [PL.PICTURE_HEADER]: PL.pictureHeader({ width: 4, height: 3, lease: 'kept', at: T }) }, ...o });
-  const R = await linked({ answer: PAIRED({ verbs: ['read', 'click', 'open', 'screenshot'] }) });
+  const R = await linked({ answer: PAIRED({ verbs: ['read', 'click', 'open', 'screenshot'], forms: ['viewport'] }) });
   R.answer = PIC();
   const a = await run(R, ['screenshot']);
   const s = R.sent[0] || {};
@@ -394,11 +394,11 @@ await (async () => {
   R.answer = () => ({ ok: false, status: 409, sent: true, cut: false, body: Buffer.from(J({ ok: false, v: 1, code: 'picture_busy' })), headers: { 'content-type': 'application/json' } });
   const busy = await run(R, ['screenshot']);
   ok(!busy.ok && busy.code === 'picture_busy' && typeof busy.error === 'string' && busy.error.length > 0, 'the owning side\'s refusal (JSON, read from the bytes) reaches the agent by its code and this side\'s own words', busy);
-  const O = await linked();   // an older owning side states no «screenshot»
+  const O = await linked();   // an older owning side states no «screenshot»: its status is read once (C5) and it is never asked
   const older = await run(O, ['screenshot']);
-  ok(!older.ok && older.code === 'peer_verb_refused' && O.sent.length === 0, 'an owning side that did not state «screenshot» is never asked a picture — refused here, nothing sent', older);
+  ok(!older.ok && older.code === 'peer_verb_refused' && O.sent.length === 1 && JSON.parse(O.sent[0].body).ask === 'status', 'an owning side that did not state «screenshot» is never asked a picture — its status read once (C5), refused here', older);
   const MUT = MC.load(CLIENT, anchored(CLIENT_SRC, ' || h.width !== line.width || h.height !== line.height', '', 'no size match'), 'c4b-no-size-match');
-  const M2 = await linked({ answer: PAIRED({ verbs: ['read', 'screenshot'] }), mod: MUT });
+  const M2 = await linked({ answer: PAIRED({ verbs: ['read', 'screenshot'], forms: ['viewport'] }), mod: MUT });
   M2.answer = PIC({ headers: { 'content-type': 'image/png', [PL.PICTURE_HEADER]: PL.pictureHeader({ width: 9, height: 9, lease: 'kept', at: T }) } });
   const m2 = await run(M2, ['screenshot']);
   ok(m2.ok === true, 'RED (a client that does not hold the PNG to its line): a picture whose own header says another size is handed on — ⑨ reads it', { ok: m2.ok });
@@ -412,6 +412,36 @@ await (async () => {
   ok(J(slots(['screenshot', 'shot.png'])) === '[1]' && J(slots(['screenshot'])) === '[]' && J(slots(['screenshot', '@e3'])) === '[]' && CLI.includes('peerArgv.splice(shot[0].i, 1);') && CLI.includes("fs.writeFileSync(out, Buffer.from(pr.picture, 'base64'))") && CLI.indexOf('peerArgv.splice(shot[0].i, 1);') < CLI.indexOf("call('POST', '/api/agent/browser/peer-run', { handle, argv: peerArgv }"),
     'the CLI strips the path word it judged (the write frame) BEFORE the ask — `screenshot shot.png` asks `screenshot`; a ref stays and is refused by the table — and writes the bytes at that path');
 })().catch((e) => ok(false, '⑨ the picture threw', e && (e.stack || e.message)));
+
+console.log('⑨b row B-98ea unit 2d C5 (主开发 r9077 (2), r9191 (9)): A STATUS RE-READ IS AN ASK\'s STEP — inside a picture ask whose line lacks it, at most once a link in ten minutes');
+await (async () => {
+  const PNGm = require(path.join(REPO, 'src/browser-peer-png.js'));
+  const PNG4 = PNGm.encode({ width: 4, height: 3, channels: 4, pixels: Buffer.alloc(48, 7) });
+  const PICTURE = { ok: true, status: 200, sent: true, cut: false, body: PNG4, headers: { 'content-type': 'image/png', [PL.PICTURE_HEADER]: PL.pictureHeader({ width: 4, height: 3, lease: 'kept', at: T }) } };
+  const askOf = (o) => { try { return JSON.parse(o.body).ask; } catch { return null; } };
+  // a link paired before the picture (its line states neither the verb nor its form); the other side states both NOW
+  const R = await linked();
+  R.answer = (url, o) => (askOf(o) === 'status' ? { ok: true, status: 200, body: J(PL.statusLine({})) } : PICTURE);
+  const a = await run(R, ['screenshot']);
+  const asks = R.sent.map(askOf);
+  const disk = JSON.parse(fs.readFileSync(R.file, 'utf8')).links.find((x) => x.id === LINK) || {};
+  ok(a.ok === true && J(asks) === J(['status', 'browser.run']) && (disk.forms || []).includes('viewport') && (disk.verbs || []).includes('screenshot'),
+    'the stored line lacks the picture: THIS ask reads the status once, then asks the picture — the row keeps the new line (written with it)', { asks, forms: disk.forms });
+  const b = await run(R, ['screenshot']);
+  ok(b.ok === true && J(R.sent.map(askOf)) === J(['status', 'browser.run', 'browser.run']), 'the next picture asks no status (the line now states it)', R.sent.map(askOf));
+  // an older owning side: its status states no forms — ONE read in ten minutes, nothing else asked, refused by name
+  const O = await linked();
+  O.answer = (url, o) => (askOf(o) === 'status' ? { ok: true, status: 200, body: J({ ok: true, v: 1, asks: ['status', 'browser.profiles', 'browser.run'], verbs: ['read', 'screenshot'], limits: {} }) } : PICTURE);
+  const o1 = await run(O, ['screenshot']), o2 = await run(O, ['screenshot']);
+  ok(!o1.ok && o1.code === 'peer_verb_refused' && !o2.ok && J(O.sent.map(askOf)) === J(['status']) && !O.sent.some((s) => askOf(s) === 'browser.run'),
+    'an owning side that states no picture form is never asked a picture: one status read in ten minutes, the second ask refused here with nothing sent', O.sent.map(askOf));
+  const L = await linked(); L.answer = PICTURE; await L.client.list(); await L.client.list();
+  ok(L.sent.length === 0, 'the links list reads no status and writes nothing (a read)', L.sent.length);
+  const NOBOUND = MC.load(CLIENT, anchored(CLIENT_SRC, '    if (now() - (statusReadAt.get(r.id) || 0) < STATUS_REREAD_MS) return false;\n', '', 'no ten-minute bound'), 'c5-no-bound');
+  const N2 = await linked({ mod: NOBOUND });
+  N2.answer = O.answer; await run(N2, ['screenshot']); await run(N2, ['screenshot']);
+  ok(N2.sent.filter((s) => askOf(s) === 'status').length === 2 && PC.STATUS_REREAD_MS === 600000, 'RED (a client with no ten-minute bound): every picture ask of an older side reads its status again — ⑨b reads it', N2.sent.map(askOf));
+})().catch((e) => ok(false, '⑨b threw', e && (e.stack || e.message)));
 
 console.log('⑧ THE SMALL FOLLOW (主开发 r7306)');
 {
