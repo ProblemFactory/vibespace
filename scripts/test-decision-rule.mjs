@@ -315,19 +315,26 @@ if (!CHROME) { console.log('SKIP the editor leg: no chrome/chromium'); finish();
 const express = require(path.join(repo, 'node_modules/express'));
 const esbuild = require(path.join(repo, 'node_modules/esbuild'));
 const web0 = path.join(ROOT, 'web'); fs.mkdirSync(web0, { recursive: true });
-await esbuild.build({ stdin: { contents: `import { showNotifyDialog } from ${JSON.stringify(path.join(repo, 'src/lib/channel-filter-editor.js'))};
+const DLG_OPTS = { stdin: { contents: `import { showNotifyDialog } from ${JSON.stringify(path.join(repo, 'src/lib/channel-filter-editor.js'))};
 window.app = { isMobile: innerWidth < 600, wm: { windows: new Map() }, sidebar: { _webuiSessions: [{ backendSessionId: 'agent-3', name: 'Ledger' }], _tasks: [{ id: 'T-a', title: 'Billing desk' }, { id: 'T-b', title: 'Tech desk' }] }, openPluginsDialog() { window.__plugins = (window.__plugins || 0) + 1; }, _settingsUI: { open(o) { (window.__settingsOpened = window.__settingsOpened || []).push(o); } } };
 window.__open = () => showNotifyDialog(window.app, { kind: 'conversation', conv: { adapterId: 'dr', id: 'ops', title: 'Ops room' } });
 window.__open();`, resolveDir: repo, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(web0, 'dlg.js'), loader: { '.css': 'empty' }, logLevel: 'error',
-  plugins: [{ name: 'stamp', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'stamp', namespace: 'stamp' })); b.onLoad({ filter: /.*/, namespace: 'stamp' }, () => ({ contents: 'export const BUILD_VERSION = "test";', loader: 'js' })); } }] });
+  plugins: [{ name: 'stamp', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'stamp', namespace: 'stamp' })); b.onLoad({ filter: /.*/, namespace: 'stamp' }, () => ({ contents: 'export const BUILD_VERSION = "test";', loader: 'js' })); } }] };
+await esbuild.build(DLG_OPTS);
+// 主开发 r10034 (2): the RED's page — the same bundle with the editor's row refresh as it was (its off line and door rebuilt at every
+// landing), swapped in memory for that one file; nothing is written into the tree
+const EDITOR = path.join(repo, 'src/lib/channel-filter-editor.js');
+const EDITOR_RED = editAnchor(fs.readFileSync(EDITOR, 'utf8'), '    if (off.dataset.offKey !== offKey) {', '    if (true) {   // RED: the refresh as it was, the off line and its door built again at every landing', 'src/lib/channel-filter-editor.js');
+await esbuild.build({ ...DLG_OPTS, outfile: path.join(web0, 'dlg-red.js'), plugins: [...DLG_OPTS.plugins, { name: 'editor-red', setup(b) { b.onLoad({ filter: /channel-filter-editor\.js$/ }, () => ({ contents: EDITOR_RED, loader: 'js', resolveDir: path.dirname(EDITOR) })); } }] });
 const HIST = Array.from({ length: 140 }, (_, i) => makeRecord({ adapterId: 'dr', convId: 'ops', vendorId: `h${i}`, at: Date.now() - i * 1.2 * 3600e3, author: { id: 'u-ada', name: 'Ada', isSelf: false, isBot: false }, text: `message ${i}`, mentions: [], attachments: [], replyTo: null, threadKey: 'ops', raw: {} }));
 const saved = [];
 let convRules = null;   // lane dm-reply-infers (F): the reply rule's row instead of the two decision rules
 const conv = () => ({ id: 'ops', adapterId: 'dr', title: 'Ops room', own: { access: [{ principal: AG3, authority: 'draft' }, { principal: GA, authority: 'draft' }, { principal: GB, authority: 'draft' }], watchers: [{ ...W(AG3, convRules || [PRED, ROUTE]), dailyWakeCap: 40, digestMinutes: 30 }] }, eligibleAbove: [], authorityCaps: { offersSend: false, sendWhy: 'read-only-adapter', policyRequiresReview: true }, stats: { msgs7d: 140 } });
 const web = express();
 web.use(express.json());
-web.get('/', (req, res) => res.type('html').send(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)}</style></head><body><script>${req.query.lang ? `localStorage.setItem('vibespace.lang', ${JSON.stringify(String(req.query.lang))});` : ''}</script><script src="/dlg.js"></script></body></html>`));
+web.get('/', (req, res) => res.type('html').send(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)}</style></head><body><script>${req.query.lang ? `localStorage.setItem('vibespace.lang', ${JSON.stringify(String(req.query.lang))});` : ''}</script><script src="${req.query.red ? '/dlg-red.js' : '/dlg.js'}"></script></body></html>`));
 web.get('/dlg.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(web0, 'dlg.js'))));
+web.get('/dlg-red.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(web0, 'dlg-red.js'))));   // 主开发 r10034 (2): the red's page
 web.get('/style.css', (req, res) => res.type('css').send(fs.readFileSync(path.join(repo, 'public/style.css'))));
 web.get('/api/plugins', (req, res) => res.json({ plugins: D.pm.list() }));
 web.get('/api/channels/dr/ops', (req, res) => res.json({ conversation: conv(), adapter: { id: 'dr', auth: { user: 'me' } } }));
@@ -346,7 +353,7 @@ process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 const WebSocket = require(path.join(repo, 'node_modules/ws'));
 for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
-async function page(w, h, lang, ready = `document.querySelectorAll('.chan-af-decision').length === 2`) {
+async function page(w, h, lang, ready = `document.querySelectorAll('.chan-af-decision').length === 2`, { red = false } = {}) {
   const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(tg.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => ws.on('open', r));
@@ -358,7 +365,7 @@ async function page(w, h, lang, ready = `document.querySelectorAll('.chan-af-dec
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: w < 600 });
   const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result?.result?.value; };
   const until = async (expr, n = 80) => { for (let i = 0; i < n; i++) { await sleep(150); if (await ev(expr).catch(() => false)) return true; } return false; };
-  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?lang=${lang}` });
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?lang=${lang}${red ? '&red=1' : ''}` });
   await until(ready);
   // 主开发 r9987 (the release 2.369.437's hosted first try: «Open Plugins on the row» opened nothing): EVERY PRESS GOES THROUGH THE ONE
   // DOOR — the still press (scripts/scratch.mjs: the still look, the aim, the landing checked and a miss named), the target first
@@ -430,19 +437,31 @@ const ROW = `(() => {
   ph.close();
   {   // 主开发 r9987 THE RED, AT WILL: the hosted first try's condition placed — the stub HOLDS the estimate's answer (the row stands drawn,
       // its door under «estimating…»), and the answer lands while a press is out
-    const heldPage = async () => { estHold = []; const pg = await page(390, 844, 'zh'); await pg.until(`!!document.querySelector('.chan-dec-off')`); for (let i = 0; i < 80 && !estHold.length; i++) await sleep(150); return { pg, held: estHold.length > 0 }; };
+    const heldPage = async ({ red = false } = {}) => { estHold = []; const pg = await page(390, 844, 'zh', undefined, { red }); await pg.until(`!!document.querySelector('.chan-dec-off')`); for (let i = 0; i < 80 && !estHold.length; i++) await sleep(150); return { pg, held: estHold.length > 0 }; };
     const letGo = () => { const n = estHold ? estHold.length : 0; for (const f of (estHold || []).splice(0)) f(); return n; };
-    // TODAY's PRESS (the release's: one look, its centre, the mouse there): the answer lands between its press and its release
-    const T = await heldPage();
-    const aim = await T.pg.aimOf('.chan-dec-open');
-    if (aim) await T.pg.mouse('mousePressed', aim);
-    const letT = letGo(); estHold = null;
-    const landedT = await T.pg.until(LANDED);
-    if (aim) await T.pg.mouse('mouseReleased', aim);
-    const openedT = await T.pg.until(`window.__plugins >= 1`, 10);
-    const pluginsT = await T.pg.ev('window.__plugins || 0');
-    T.pg.close();
-    ok(T.held && gateOf(aim) && letT >= 1 && landedT === true && openedT === false, `phone RED «today's press» (one look, its centre, no landing check), the row's estimate landing between its press and its release (the stub held it, then let it go): the door was rebuilt under the press and the card did NOT open (${pluginsT} opens) — the hosted first try's condition, made at will`, { held: T.held, aim, letT, landedT, pluginsT });
+    // 主开发 r10034 (2): A PERSON's PRESS IS NOT LOST TO A DOOR REBUILT UNDER IT — the release's own press (one look, its centre, the mouse
+    // there), the estimate's answer landing between its press and its release: the editor keeps the door's node (its words did not change)
+    // and the card opens ONCE. RED: the refresh as it was (the off line and door built again at every landing) — the hosted first try's
+    // condition, made at will. Each prints the door's place and whether its node is the one pressed, before and after the landing
+    const DOOR = `(() => { const e = document.querySelector('.chan-dec-open'); if (!e) return null; if (!window.__vsDoor) window.__vsDoor = e; const b = e.getBoundingClientRect(); return { top: Math.round(b.top), height: Math.round(b.height), same: window.__vsDoor === e }; })()`;
+    const pressDuringLanding = async ({ red = false } = {}) => {
+      const T = await heldPage({ red });
+      const aim = await T.pg.aimOf('.chan-dec-open');
+      const before = await T.pg.ev(DOOR);
+      if (aim) await T.pg.mouse('mousePressed', aim);
+      const lets = letGo(); estHold = null;
+      const landed = await T.pg.until(LANDED);
+      const after = await T.pg.ev(DOOR);
+      if (aim) await T.pg.mouse('mouseReleased', aim);
+      await T.pg.until(`window.__plugins >= 1`, 10);
+      const plugins = await T.pg.ev('window.__plugins || 0');
+      T.pg.close();
+      return { held: T.held, aim, lets, landed, before, after, plugins };
+    };
+    const K = await pressDuringLanding();
+    ok(K.held && gateOf(K.aim) && K.lets >= 1 && K.landed === true && gateOf(K.after) && K.after.same === true && K.plugins === 1, `phone (r10034) a person's press is not lost to the estimate's landing: the release's own press, the answer landing between its press and its release — the door's node kept (the same node, ${K.before && K.after ? `its top ${K.before.top} → ${K.after.top} px` : 'not read'}) and the card opened ONCE (${K.plugins} opens)`, K);
+    const KR = await pressDuringLanding({ red: true });
+    ok(KR.held && gateOf(KR.aim) && KR.lets >= 1 && KR.landed === true && gateOf(KR.after) && KR.after.same === false && KR.plugins === 0, `phone RED «the refresh as it was» (r9987's condition, made at will): the door built again under the press — ${KR.before && KR.after ? `its top ${KR.before.top} → ${KR.after.top} px, a NEW node` : 'not read'} — and the card did NOT open (${KR.plugins} opens)`, KR);
     // THE CURE's ROAD on the same condition: it waits for the row's last draw, so nothing is pressed while the answer is held; once it
     // lands, the still door presses and the card opens, once
     const C = await heldPage();
