@@ -13,6 +13,9 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //   ⑤ THE BRACKET: the two reads around the capture agree (viewport, scale, ratio, focus, every box within 1 px, the frames) within
 //      their bounds (5 s whole, 800 ms a read) — else moved / slow.
 //   ⑥ the ONE read's source reads what the verdicts judge; ⑦ the three codes have the asking side's own words, in zh and ja.
+//   ⑧ C3: a box lands in the CAPTURE's space (the visual viewport's offset taken off — F1's pinch); a closed shadow root (the owning
+//      side's pierce counts it) and a frame (C6 reads them) are NOT TAKEN; a pan between the reads is moved. RED: a copy that keeps
+//      the layout viewport's box.
 // Run: node scripts/test-browser-peer-picture.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -91,9 +94,9 @@ console.log('⑤b every reason a verdict refuses by has its words (UNREADABLE_WH
 {
   const seen = new Set();
   const vp = { viewport: { w: 1, h: 1, scale: 1 }, dpr: 1 };
-  for (const v of [P.ratioVerdict({}), P.readVerdict(null), P.readVerdict({ ...vp, designMode: true }), P.readVerdict({ ...vp, fields: [{ kind: 'select', open: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'input', type: 'text', invalid: true, focused: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'zz' }] }), P.bracketVerdict({}, { viewport: { w: 2 } }, { wholeMs: 1, readsMs: [] }), P.bracketVerdict({}, {}, { wholeMs: 9999, readsMs: [] }), P.sizeVerdict({})]) if (v && v.why) seen.add(v.why);
+  for (const v of [P.ratioVerdict({}), P.readVerdict(null), P.readVerdict({ ...vp, designMode: true }), P.readVerdict({ ...vp, fields: [{ kind: 'select', open: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'input', type: 'text', invalid: true, focused: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'zz' }] }), P.bracketVerdict({}, { viewport: { w: 2 } }, { wholeMs: 1, readsMs: [] }), P.bracketVerdict({}, {}, { wholeMs: 9999, readsMs: [] }), P.sizeVerdict({}), P.readVerdict({ ...vp, closed: 1 }), P.readVerdict({ ...vp, frames: [{}] })]) if (v && v.why) seen.add(v.why);
   const missing = [...seen].filter((w) => !Object.prototype.hasOwnProperty.call(P.UNREADABLE_WHYS, w));
-  ok(seen.size >= 8 && missing.length === 0, `every reason the verdicts refuse by (${[...seen].join(', ')}) has its words in UNREADABLE_WHYS — the owning side logs and counts them, never page text`, { missing });
+  ok(seen.size >= 10 && missing.length === 0, `every reason the verdicts refuse by (${[...seen].join(', ')}) has its words in UNREADABLE_WHYS — the owning side logs and counts them, never page text`, { missing });
 }
 
 console.log('⑥ the one read\'s source; ⑦ the three codes in the asking side\'s own words, zh and ja');
@@ -106,6 +109,31 @@ console.log('⑥ the one read\'s source; ⑦ the three codes in the asking side\
   const inDict = (D, k) => D.includes(JSON.stringify(k) + ':') || D.includes(`'${k.replace(/'/g, "\\'")}':`);
   ok(rows.every((x) => x.key) && rows.every((x) => inDict(ZH, x.key) && inDict(JA, x.key)), `picture_busy, picture_too_large and picture_unreadable each have the asking side's own words in CODE_WORDS, with zh and ja — ${rows.map((x) => `${x.c} «${x.key}»`).join('; ')}`, rows);
   ok(!/\bref\b|@e\d/.test(rows.find((x) => x.c === 'picture_too_large').key || 'ref'), 'picture_too_large names no ref form (2e is not stated yet)');
+}
+
+console.log('⑧ C3: the box in the capture\'s space; a closed shadow root, a frame — NOT TAKEN; a pan between the reads moved');
+{
+  // F1's pinch: the visual viewport at scale 2, panned to (25, 15) CSS px — a box read at (35, 25) in the layout viewport is at (10, 10) in the picture
+  const vp = { viewport: { w: 50, h: 30, scale: 2, x: 25, y: 15 }, dpr: 1, fields: [{ kind: 'input', type: 'text', box: { x: 35, y: 25, w: 10, h: 5 } }] };
+  const v = P.readVerdict(vp);
+  ok(v.ok && JSON.stringify(v.cover) === JSON.stringify([{ x: 10, y: 10, w: 10, h: 5 }]), 'a field\'s box lands where the PICTURE shows it: the visual viewport\'s offset taken off (the capture is of the visual viewport — F1)', v);
+  const RED = MC.load('src/browser-peer-picture.js', anchored(PSRC, "cover.push({ x: Number(f.box.x) - vx, y: Number(f.box.y) - vy,", "cover.push({ x: Number(f.box.x), y: Number(f.box.y),", 'the layout box'), 'layout-box');
+  const rv = RED.readVerdict(vp);
+  ok(rv.ok && rv.cover[0].x === 35, 'RED (a copy that keeps the layout viewport\'s box): under a pinch the cover lands 25 CSS px off the field — ⑧ reads it', rv);
+  const shadow = P.readVerdict({ ...vp, closed: 1 }), frame = P.readVerdict({ ...vp, frames: [{ x: 0, y: 0, w: 5, h: 5, src: 'http://x.test' }] });
+  ok(shadow.why === 'shadow' && frame.why === 'frame', 'a closed shadow root (a field there no read reaches) and a frame (C6 reads them; until then): each NOT TAKEN by its name', { shadow, frame });
+  const r = (o = {}) => ({ viewport: { w: 50, h: 30, scale: 2, x: 25, y: 15 }, dpr: 1, focus: null, fields: [], frames: [], closed: 0, ...o });
+  const t = { wholeMs: 900, readsMs: [40, 45] };
+  const pan = P.bracketVerdict(r(), r({ viewport: { w: 50, h: 30, scale: 2, x: 30, y: 15 } }), t), cl = P.bracketVerdict(r(), r({ closed: 1 }), t);
+  ok(P.bracketVerdict(r(), r(), t).ok && pan.why === 'moved' && cl.why === 'moved', 'a pan of the visual viewport, or a closed shadow root that came, between the reads: moved', { pan, cl });
+  const doc = { nodeName: '#document', children: [
+    { nodeName: 'INPUT', shadowRoots: [{ shadowRootType: 'user-agent', children: [] }] },
+    { nodeName: 'X-OPEN', shadowRoots: [{ shadowRootType: 'open', children: [{ nodeName: 'X-IN', shadowRoots: [{ shadowRootType: 'closed', children: [] }] }] }] },
+    { nodeName: 'IFRAME', contentDocument: { nodeName: '#document', children: [{ nodeName: 'X-C', shadowRoots: [{ shadowRootType: 'closed', children: [] }] }] } },
+  ] };
+  ok(P.closedShadowRoots(doc) === 2 && P.closedShadowRoots(null) === 0, 'the closed shadow roots of a pierced document are counted — inside an open one and inside a frame\'s document; a field\'s own (the user agent\'s) is not', P.closedShadowRoots(doc));
+  const s = P.pictureReadSource();
+  ok(['shadowRoot', 'offsetLeft', 'offsetTop', 'shadowRoot.activeElement'].every((w) => s.includes(w)), 'the ONE read walks every OPEN shadow root, follows the focus into them, and reads the visual viewport\'s offset');
 }
 
 fs.rmSync(DIR, { recursive: true, force: true });

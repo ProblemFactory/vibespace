@@ -20,6 +20,9 @@
 //     bridge without its watch-only block), its witness (RED: a session's close ends it); 主开发 r8932: the link engine's own live verdict
 //     (RED: the record's existence only), the end BY the lease's event or an upstream that closed first, in the unit's words (two REDs);
 //     the page's pins and words.
+//   ⑦b (row B-98ea unit 2d C3, 主开发 r9191 (7)) THE PICTURE's ROAD in the real keeper: pictureForLease hands its taker the lease's GRANT
+//     url and the tab the lease's own session marks current (its tab list read under that grant); a mediated and a paired profile are
+//     refused by name before any taker. RED: a road that hands the browser's own endpoint.
 // Run: node scripts/test-browser-peer-holder.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -68,6 +71,7 @@ if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
 if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, id: PI.identityOf(c.pid), profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
+if (a === 'tab' && b === 'list' && process.env.FAKE_AB_TABS) { out({ success: true, data: { tabs: JSON.parse(process.env.FAKE_AB_TABS) } }); process.exit(0); }   // row B-98ea 2d C3: a world that plants its tabs
 if (a === 'get' && b === 'box') { out({ success: true, data: { x: 10, y: 20, width: 100, height: 30 } }); process.exit(0); }
 if (a === 'record') { fs.appendFileSync(path.join(st, 'records.log'), JSON.stringify({ argv, ns, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); out({ success: true, data: {} }); process.exit(0); }
 if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid) && s.id && PI.signalIdentity(s.id, 'SIGKILL').ok) closed = 1; try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
@@ -205,16 +209,16 @@ async function mediatedTab(Kmod, tag) {
 
 console.log('⑦ the scope road in the REAL keeper (主开发 r7319 M6): a linked holder is handed the scoped address only');
 /** ONE keeper with a mediating proxy stand-in and three profiles a link's row admits: on this computer, instance-shared, paired */
-async function scopeWorld(Kmod, tag, { grantsSeen = null } = {}) {
+async function scopeWorld(Kmod, tag, { grantsSeen = null, tabs = null, pictureTaker = null } = {}) {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
-  const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
+  const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME, ...(tabs ? { FAKE_AB_TABS: JSON.stringify(tabs) } : {}) };
   const rt0 = F.createBrowserRuntime({ env: rtEnv }), calls = [];
   const rt = { ...rt0, exec: async (ns, argv, opts) => { calls.push({ ns, argv: [...argv], env: (opts && opts.extraEnv) || {}, timeout: opts && opts.timeout }); return rt0.exec(ns, argv, opts); } };
   const peerHolders = { held: (bk) => bk === HOLDER, live: (bk, f) => bk === HOLDER && !!f && f.link === LINK };
   const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
     liveKeys: () => new Set([LOCAL]), runtime: rt, facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, peerHolders,
     mediator: grantsSeen ? new Proxy(mediatorStandIn(), { get: (t, k) => (k === 'grantFor' ? async (o) => { grantsSeen.push({ browserKey: o.browserKey, targetIds: [...(o.targetIds || [])] }); return t.grantFor(o); } : t[k]) }) : mediatorStandIn(),
-    taskIdsForKey: taskIdsStandIn });
+    taskIdsForKey: taskIdsStandIn, ...(pictureTaker ? { pictureTaker } : {}) });
   const mk = (label, id, extra, to = [{ kind: 'peer', peer: LINK, of: 'everyone' }]) => { k.createProfile({ label }, { id, legacy: true }); const p = k.profile(id); Object.assign(p, extra || {}); p.grantUse = rowAsRead(`${tag}-${id}`, id, to); return p; };
   const local = mk('On this computer', 'bp-0000a011');
   const both = mk('Here and linked', 'bp-0000a014', {}, [{ kind: 'everyone' }, { kind: 'peer', peer: LINK, of: 'everyone' }]);
@@ -269,6 +273,35 @@ async function scopeWorld(Kmod, tag, { grantsSeen = null } = {}) {
   await wr2.k.execForLease(wr2.both.id, HOLDER, ['get', 'title'], { timeout: 4321 });
   ok(seenR.filter((g) => g.browserKey === HOLDER).some((g) => g.targetIds.includes('T-conversation-here')), 'RED (a view built from every lease\'s tabs): the conversation\'s tab is handed into the linked holder\'s view', seenR);
   wr2.k.shutdown();
+}
+
+console.log('⑦b unit 2d C3: the picture\'s road in the REAL keeper — the grant\'s url and the current tab by the lease\'s own session');
+{
+  const TABH = 'A1B2C3D4'.repeat(4);
+  /** a stand-in taker: runs the keeper's road and its after-the-capture read, records them, takes nothing */
+  const takerOf = (asked) => ({ busy: () => false, take: async ({ road, interrupted }) => { const r = await road(); asked.push({ r, gone: r && r.ok ? await interrupted() : null }); return { ok: false, code: 'picture_unreadable', why: 'read_failed' }; } });
+  const pictureIn = async (Kmod, tag) => {
+    const asked = [];
+    const w = await scopeWorld(Kmod, tag, { tabs: [{ targetId: TABH, active: true, url: 'about:blank', title: '' }], pictureTaker: takerOf(asked) });
+    const a = await tryAttach(w.k, { profileId: w.local.id, browserKey: HOLDER, peer: FACTS });
+    const lease = w.k._reg().leases.find((l) => l && l.profileId === w.local.id && l.browserKey === HOLDER);
+    if (lease) lease.targetId = TABH;   // the lease has a tab of its own (a never-used session is never asked its list)
+    w.calls.length = 0;
+    await w.k.pictureForLease(w.local.id, HOLDER);
+    return { w, a, asked, tl: w.calls.find((c) => c.argv[0] === 'tab' && c.argv[1] === 'list') || null };
+  };
+  const g = await pictureIn(K, 'picture');
+  const q = g.asked[0] || null;
+  ok(g.a.ok && g.asked.length === 1 && q.r.ok && q.r.url === GRANT && q.r.targetId === TABH && q.gone === false, 'the taker is handed the lease\'s GRANT url (never the browser\'s own) and the tab its session marks current; nothing interrupted', { a: g.a, asked: g.asked });
+  ok(!!g.tl && g.tl.env.AGENT_BROWSER_CDP === GRANT, 'the current tab is read by the lease\'s OWN session under that same grant', g.tl);
+  const sh = await g.w.k.pictureForLease(g.w.shared.id, HOLDER), pa = await g.w.k.pictureForLease(g.w.paired.id, HOLDER);
+  ok(sh.code === 'peer_profile_kind' && sh.why === 'mediated' && pa.code === 'peer_profile_kind' && pa.why === 'paired' && g.asked.length === 1, 'a mediated and a paired profile: refused by name, no taker asked', { sh, pa });
+  g.w.k.shutdown();
+  const RAWP = anchored(KSRC, "        const url = raw ? await leaseUrlFor(p, bk, raw) : null;\n        if (!url || url === raw) return { ok: false, code: 'browser_no_cdp' };   // the scoped url, or no picture: never the browser's own\n", "        const url = raw;\n", 'the raw picture road');
+  const rg = await pictureIn(M.load('src/server/browser-keeper.js', RAWP, 'raw-picture'), 'picture-raw');
+  const rq = rg.asked[0] || null;
+  ok(!!rq && rq.r.ok && rq.r.url !== GRANT && /^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\//.test(String(rq.r.url)), 'RED (a road that hands the browser\'s own endpoint): the picture would be taken over the whole tab set, outside any view', rq);
+  rg.w.k.shutdown();
 }
 
 console.log('⑧ the linked door over the REAL keeper (主开发 r7319 M1): browser.profiles, and every keeper member the door calls is an export');

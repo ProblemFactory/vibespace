@@ -10,6 +10,7 @@
  *     the focused field, an open list or picker (`:open`), a focused field the page marks invalid (its bubble paints inside the picture
  *     and no read sees it — measure F2/F2b), the frames.
  *   · ratioVerdict / bracketVerdict / sizeVerdict / readVerdict — the numbers a picture must hold before and after its capture.
+ *   · closedShadowRoots — C3: the closed shadow roots of a pierced document (the owning side's count; a field there is out of reach).
  * No I/O here: the capture, the cover on the bytes and the road are the keeper's and the door's (units C2–C4).
  */
 
@@ -69,6 +70,7 @@ const UNREADABLE_WHYS = Object.freeze({
   design_mode: 'the page is a document in design mode',
   read_failed: 'the page could not be read before the capture',
   frame: 'a frame of the page could not be read',
+  shadow: 'a closed part of the page (a closed shadow root) holds what no read can see',
 });
 
 /** the ratio of one capture (F1): the layout metrics' scale × the device ratio must equal the image's height over the visual viewport's */
@@ -95,14 +97,21 @@ function readVerdict(read) {
   const r = read && typeof read === 'object' ? read : null;
   if (!r || !r.viewport || !(Number(r.dpr) > 0)) return { ok: false, why: 'read_failed' };
   if (r.designMode) return { ok: false, why: 'design_mode' };
+  // C3: a CLOSED shadow root (counted by the owning side's pierce of the document, never by the page world, which cannot see one) may
+  // hold a field no read reaches — NOT TAKEN by name; a frame is read by C6 (the top's pierce or its own session): until then NOT TAKEN
+  if (Number(r.closed) > 0) return { ok: false, why: 'shadow' };
+  if (Array.isArray(r.frames) && r.frames.length) return { ok: false, why: 'frame' };
   const fields = Array.isArray(r.fields) ? r.fields : [];
+  // C3: a box is read in the LAYOUT viewport's space; the capture is of the VISUAL viewport (F1: a pinch ×2 pictured 525 × 346.5 CSS
+  // px) — its offset is taken off, so the box lands where the picture shows it
+  const vx = Number(r.viewport.x) || 0, vy = Number(r.viewport.y) || 0;
   const cover = [];
   for (const f of fields) {
     const row = fieldRow(f && f.kind, f && f.type);
     if (row === FIELD_UNKNOWN) return { ok: false, why: 'unknown_field' };
     if (f.open === true) return { ok: false, why: 'open_field' };
     if (f.focused === true && f.invalid === true) return { ok: false, why: 'invalid_focus' };
-    if (row.as === 'cover' && f.box && Number(f.box.w) > 0 && Number(f.box.h) > 0) cover.push({ x: Number(f.box.x), y: Number(f.box.y), w: Number(f.box.w), h: Number(f.box.h) });
+    if (row.as === 'cover' && f.box && Number(f.box.w) > 0 && Number(f.box.h) > 0) cover.push({ x: Number(f.box.x) - vx, y: Number(f.box.y) - vy, w: Number(f.box.w), h: Number(f.box.h) });
   }
   return { ok: true, cover };
 }
@@ -114,6 +123,8 @@ function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
   const a = before || {}, b = after || {};
   const va = a.viewport || {}, vb = b.viewport || {};
   if (va.w !== vb.w || va.h !== vb.h || va.scale !== vb.scale || a.dpr !== b.dpr) return { ok: false, why: 'moved' };
+  if ((Number(va.x) || 0) !== (Number(vb.x) || 0) || (Number(va.y) || 0) !== (Number(vb.y) || 0)) return { ok: false, why: 'moved' };   // C3: a pan of the visual viewport
+  if ((Number(a.closed) || 0) !== (Number(b.closed) || 0)) return { ok: false, why: 'moved' };
   if ((a.focus || null) !== (b.focus || null)) return { ok: false, why: 'moved' };
   const fa = Array.isArray(a.fields) ? a.fields : [], fb = Array.isArray(b.fields) ? b.fields : [];
   if (fa.length !== fb.length) return { ok: false, why: 'moved' };
@@ -127,26 +138,44 @@ function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
   return { ok: true };
 }
 
+/** C3: the CLOSED shadow roots of a document read with pierce (CDP DOM.getDocument depth -1) — the page world cannot see one; the
+ *  user agent's own (a field's insides) are not counted. Walked with a stack (no depth limit of the call's own) */
+function closedShadowRoots(root) {
+  let n = 0;
+  const st = root && typeof root === 'object' ? [root] : [];
+  while (st.length) {
+    const x = st.pop();
+    if (!x || typeof x !== 'object') continue;
+    for (const c of (Array.isArray(x.children) ? x.children : [])) st.push(c);
+    for (const sr of (Array.isArray(x.shadowRoots) ? x.shadowRoots : [])) { if (sr && sr.shadowRootType === 'closed') n++; st.push(sr); }
+    if (x.contentDocument) st.push(x.contentDocument);
+    if (x.templateContent) st.push(x.templateContent);
+  }
+  return n;
+}
+
 /** THE ONE READ's source, for an isolated world of its own (returns a plain object by value): no page script runs it, none sees it */
 function pictureReadSource() {
   return `(() => {
   const vv = window.visualViewport;
   const m = (el, s) => { try { return el.matches(s); } catch (e) { return false; } };
-  const out = { viewport: { w: vv ? vv.width : innerWidth, h: vv ? vv.height : innerHeight, scale: vv ? vv.scale : 1 }, dpr: devicePixelRatio, designMode: String(document.designMode).toLowerCase() === 'on', focus: null, fields: [], frames: [] };
-  const a = document.activeElement;
+  const out = { viewport: { w: vv ? vv.width : innerWidth, h: vv ? vv.height : innerHeight, scale: vv ? vv.scale : 1, x: vv ? vv.offsetLeft : 0, y: vv ? vv.offsetTop : 0 }, dpr: devicePixelRatio, designMode: String(document.designMode).toLowerCase() === 'on', focus: null, fields: [], frames: [] };
+  let a = document.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  const roots = [document];
+  for (let k = 0; k < roots.length; k++) for (const el of roots[k].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
   const kindOf = (el) => { const n = el.nodeName.toLowerCase(); if (n === 'input' || n === 'textarea' || n === 'select') return n; if (el.isContentEditable && (!el.parentElement || !el.parentElement.isContentEditable)) return 'editable'; return null; };
-  const all = document.querySelectorAll('input, textarea, select, [contenteditable]');
   let i = 0;
-  for (const el of all) {
+  for (const root of roots) for (const el of root.querySelectorAll('input, textarea, select, [contenteditable]')) {
     const kind = kindOf(el); if (!kind) continue;
     const r = el.getBoundingClientRect();
     const f = { kind, type: kind === 'input' ? String(el.type || 'text').toLowerCase() : null, box: { x: r.left, y: r.top, w: r.width, h: r.height }, open: m(el, ':open'), invalid: m(el, ':invalid'), focused: el === a };
     if (f.focused) out.focus = 'f' + i;
     out.fields.push(f); i++;
   }
-  for (const fr of document.querySelectorAll('iframe, frame')) { const r = fr.getBoundingClientRect(); out.frames.push({ x: r.left, y: r.top, w: r.width, h: r.height, src: (() => { try { return new URL(fr.src, location.href).origin; } catch (e) { return null; } })() }); }
+  for (const root of roots) for (const fr of root.querySelectorAll('iframe, frame')) { const r = fr.getBoundingClientRect(); out.frames.push({ x: r.left, y: r.top, w: r.width, h: r.height, src: (() => { try { return new URL(fr.src, location.href).origin; } catch (e) { return null; } })() }); }
   return out;
 })()`;
 }
 
-module.exports = { INPUT_TYPES, PICTURE_FIELDS, FIELD_UNKNOWN, fieldRow, PICTURE_BOUNDS, PICTURE_CODES, UNREADABLE_WHYS, ratioVerdict, sizeVerdict, readVerdict, bracketVerdict, pictureReadSource };
+module.exports = { INPUT_TYPES, PICTURE_FIELDS, FIELD_UNKNOWN, fieldRow, PICTURE_BOUNDS, PICTURE_CODES, UNREADABLE_WHYS, ratioVerdict, sizeVerdict, readVerdict, bracketVerdict, closedShadowRoots, pictureReadSource };
