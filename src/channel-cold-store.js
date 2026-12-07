@@ -646,8 +646,10 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   function runTailPlace(acct, at) {
     const A = accts.get(acct), g = A && !A.gone ? A.gen : null;
     if (!g) return null;
-    const p = X.lastLiveAt(g, Number(at));   // r9765 (a): the run's last LIVE line — a torn one would send the agent back to the start
-    if (p < 0) return null;
+    // r9765 (a): the run's LAST LIVE line — a torn one would tell the agent «the place moved» at every restart; a run with no live line
+    // left keeps its last place (the lookup passes a run that is gone whole: runGone)
+    let p = X.lastLiveAt(g, Number(at));
+    if (p < 0) { p = X.seekBelow(g, Number(at)) - 1; if (p < 0 || g.A[g.T[p]] !== Number(at)) return null; }
     const o = g.T[p], t = g.table.find((x) => o >= x.first && o < x.first + x.rows);
     return t ? { seg: t.seg, line: o - t.first, lastAt: g.A[o] } : null;
   }
