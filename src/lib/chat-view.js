@@ -47,7 +47,7 @@ import { collabTrafficStats, collabHeadText, collabRunPart, subAgentStreamLabel 
 import { TEXT_WINDOW } from '../text-window.js';
 import { createConnectionNotice } from './connection-notice.js'; // a connection state is ONE live notice (lane connection-notice-once)
 import { timeOn } from './owner-facts.js'; // the notice's time is the owner's clock: 24-hour, the page's zone (src/when-words.js)
-import { attachSlab } from './view-visibility.js'; // perf r1: which slab an attach asks for // PURE: the attach slab's numbers (the rescue's harm bound reads maxRecords)
+import { attachSlab, pageSeen } from './view-visibility.js'; // perf r1: which slab an attach asks for // PURE: the attach slab's numbers (the rescue's harm bound reads maxRecords)
 import { heldText } from './jobs-layout.js';
 import { resumeAccountBar } from './resume-account-bar.js'; // lane resume-account-door: the pinned account cannot serve ⇒ the bar says so, with its two doors
 import { browserFactWords } from '../browser-fact.js'; // lane S2: THE words of THE browser fact (the chip prints them, never its own)
@@ -947,6 +947,7 @@ class ChatView {
         // floating run bar (2.369.37): same frame, same layout pass, no decisions
         this._updateRunBar(scrollTop);
         if (this._programmaticScroll) return; // don't interfere with programmatic scrolls
+        if (scrollTop < 2 * clientHeight) this._askWalkOnce();   // E4 line 6 (主开发 r9600): a person's first turn toward older history — within two viewports of the first card
         // SCROLLBAR DRAG (round-3 MAJOR, re-keyed in round 4): the one
         // positioning act with no event of its own — a scroll produced while a
         // press on the scrollbar GUTTER is held. Stamped HERE, above the settle
@@ -3931,6 +3932,16 @@ class ChatView {
   /** E1 (主开发 r8097 (A)): the page's hub session id on every ask whose CEILING is the stamp — the probe, the «info» ask and every
    *  older page (the first ask too: the cursor starts at the stamp's line — a live window's, or a history window's own kept at its
    *  attach). A jump's whole-file read takes no ceiling and keeps the release's ids. */
+  /** E4 line 6 (主开发 r9600): ONCE A LOAD, the first turn toward older history asks the hub to walk the conversation's pass (the route's
+   *  `walk=1`: a walk in flight is joined, never a second; no history answers it) — only when there is older history to walk */
+  _askWalkOnce() {
+    if (this._walkAsked || !this._hasEarlier()) return;
+    let base = null;
+    try { base = this._gapQueryBase(); } catch { base = null; }   // a view with no session's ids (a stand-in, a detached view) asks nothing
+    if (!base || typeof this._gapFetch !== 'function') return;
+    this._walkAsked = true;
+    this._gapFetch(`/api/session-history-gap?${base}&walk=1${this._gapSidQ()}`).catch(() => { });
+  }
   _gapSidQ() { return this.sessionId ? `&sid=${encodeURIComponent(this.sessionId)}` : ''; }
   /** E7 STEP ONE (主开发 r9141 / r9254): is the «history-at» road open for this view (the hub said so on its last attach), and its query word */
   _historyAtOn() { return this._historyAt === true && !!this._canPaginate && !this._readOnly; }
@@ -7552,7 +7563,9 @@ class ChatView {
     // Never asked of a server that never advertised it (an old server).
     const attachId = ++attachIdSeq;   // r4686: THIS attach's id (the page's one rising count), echoed by the hub on its ack and its answer
     this._liveAttachId = attachId;
+    this._walkAsked = false;   // E4 line 6: a new load asks its first turn's walk again
     const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}) };   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
+    if (pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null)) attachFrame.seen = true;   // E4 line 6 (主开发 r9600, law a): `seen` only when a person can see it now — the hub never infers it   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
     if (this._suspended) this._historyShowAsked = false;   // STAGE B: a hidden ask supersedes a shown one (its late answer is dropped by its id) — the next show asks again
     this._saidShown = !this._suspended; this._hubShownWord = false;   // C2: this attach's own word is the hub's first value — r8512 (b): the hub's word FORGOTTEN at every (re)attach, its answer says it again (a hub rolled back to an older build is never sent a frame it does not know)
     // …unless an op this view was handed FAILED to apply (perf r1): the

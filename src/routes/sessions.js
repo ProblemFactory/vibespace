@@ -169,6 +169,9 @@ function setup(ctx) {
     }
     if (!gap) return res.json({ gap: null });
     if (req.query.info) return res.json({ gap });
+    // E4 line 6 (主开发 r9600): A PERSON's FIRST TURN TOWARD OLDER HISTORY (the page's `walk=1`, once a load: the view within two viewports
+    // of its first card) walks the conversation's pass — a walk in flight is joined, never a second (law b); no history answers it
+    if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId, rangeOn: createTranscriptService.rangeCardsOn(serverSetting) }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
 
     if (req.query.fullturnmap) {
       let turns = [];
@@ -210,10 +213,13 @@ function setup(ctx) {
     // E4 stage 1 (主开发 r8154): behind history.rangeCards (OFF by default in the release .436, 主开发 r9345 — a person turns it on) the lines are THE RANGE's CARDS, as the whole conversion draws
     // them; OFF — or a paired machine's file, another harness, a pass later than its wait — E1's slab BY NAME, as it stood. ON, the
     // answer says which (`cards`: 'range', or the slab's reason); OFF it is E1's answer byte for byte
-    const rangeOn = typeof serverSetting === 'function' && serverSetting('history.rangeCards') === true;   // unset = the schema's default, off
-    try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey, ...(rangeOn ? { ranges: true, seeded: !!(seam.stamp && seam.stamp.seeded), ceilLine: gap.tailStartLine } : {}) }); }
+    const rangeOn = createTranscriptService.rangeCardsOn(serverSetting);
+    // E4 line 8 (主开发 r9600): NO MIXING — a resident not seeded at its stamp takes E1's slab for EVERY older page of its load (the range's
+    // seeded cards never stand beside an unseeded resident); the answer says why (`cards: 'unseeded'`); its next, seeded load takes the range
+    const unseeded = !!(seam.stamp && !seam.stamp.seeded);
+    try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey, ...(rangeOn && !unseeded ? { ranges: true, seeded: !!(seam.stamp && seam.stamp.seeded), ceilLine: gap.tailStartLine } : {}) }); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
-    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : {}) });
+    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : rangeOn && unseeded ? { cards: 'unseeded' } : {}) });
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through

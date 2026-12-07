@@ -182,4 +182,10 @@ function restoredHidden(entry, { arrangement = null, windows = [] } = {}) {
   return front != null && front !== me;
 }
 
-module.exports = { HIDE_REASONS, BOX_HIDERS, hiddenReasons, revealDesktop, isDisplayed, windowMarks, reconnectSlot, RECONNECT_BASE_MS, RECONNECT_STEP_MS, RECONNECT_CAP_MS, attachSlab, ATTACH_TEXT_BURST, restoredHidden };
+/** E4 line 6 (主开发 r9600, law a): SHOWN IS THE PAGE'S OWN WORD — a person can see this window now: the page itself in front (its
+ *  document's visibility, handed in: this module stays DOM-free) and the window not held off-screen (`held`: a hidden desktop or
+ *  stage, minimized, behind another tab of its group — the view's suspension, the restore's hidden mark). An attach says `seen: true`
+ *  only then; the hub reads an attach that says nothing as not shown */
+function pageSeen(held, visibility) { return !held && visibility === 'visible'; }
+
+module.exports = { pageSeen, HIDE_REASONS, BOX_HIDERS, hiddenReasons, revealDesktop, isDisplayed, windowMarks, reconnectSlot, RECONNECT_BASE_MS, RECONNECT_STEP_MS, RECONNECT_CAP_MS, attachSlab, ATTACH_TEXT_BURST, restoredHidden };

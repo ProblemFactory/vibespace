@@ -2125,6 +2125,9 @@ function registerWsHandler(wss, ctx) {
             session.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data) });
             attachedSessions.add(data.sessionId);
             if (session.mode === 'chat') SHOWN.noteShown(session, ws, !(data.shown === false && (clientCaps(data) || []).includes(HISTORY_ON_SHOW)), Date.now());   // C2: the first value is the attach's OWN word (no default of «not shown»); a hidden attach replacing a shown one is a way out of shown
+            // E4 line 6 (主开发 r9600, law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person
+            // sees it now (`seen`); an attach that states nothing walks nothing (src/transcript-service.js attachWalk: one walk a conversation)
+            if (session.mode === 'chat') require('./transcript-service').attachWalk({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) }).catch(() => { });
             if (session.mode === 'chat') {
               // Remote session: pull its transcript into the local cache BEFORE
               // the first history load, so pre-resume history renders and the
@@ -2205,6 +2208,10 @@ function registerWsHandler(wss, ctx) {
                   await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
                   if (ws.readyState !== WS_OPEN) break;   // r6974 belt: no rebuild started for a socket that is gone (nor its records parsed on the loop by raw())
                   if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }   // r7039 (1): stopped or replaced while its read waited — no read ON THE LOOP (raw()), no rebuild of a dead history; the release's own answer
+                  // E4 line 7 (主开发 r9600, law d): THE SEED AT A SHOWN ATTACH — asked of the walk for at most 250 ms, and only where the walk can
+                  // reach the stamp inside that bound (judged before any wait); else the tail is drawn at once, unseeded, as before. Asked
+                  // before the join below: a rebuild another page began meanwhile is joined after it, as always
+                  const attachSeedAsk = data.seen === true && !session._historyLoaded ? await require('./transcript-service').attachSeed({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting), stamp: require('./session-store').residentStartOf(sm.raw()) }).catch(() => null) : null;
                   // STAGE B, THE LAW (r7927 (2)): a SHOWN attach is never answered by a RING rebuild — one another page's hidden attach began
                   // while this read waited is joined first (rebuildHistory would hand this attach ITS promise and drop these records), then
                   // this attach rebuilds from its own records when the history is still not loaded
@@ -2213,7 +2220,7 @@ function registerWsHandler(wss, ctx) {
                     if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                     if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the shown load');   // r8028: rounds spent — never the rebuild in flight as its own reply
                   }
-                  if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
+                  if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null, ...(attachSeedAsk && attachSeedAsk.seed ? { seed: attachSeedAsk.seed } : {}) }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
                 // A kill / CLI exit can land during the (now non-blocking)

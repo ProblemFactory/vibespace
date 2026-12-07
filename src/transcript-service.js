@@ -72,7 +72,116 @@ const deviceRefusal = () => Object.assign(new Error('the paired machine did not 
 /** E1: a local read of the transcript that failed is a cause too (a slab is never answered empty in its place); its words → the journal. */
 const readRefusal = (e) => { console.warn(`[transcript] an older range could not be read: ${(e && (e.code || e.message)) || e}`); return Object.assign(new Error('the transcript could not be read'), { code: 'transcript-unreadable' }); };
 
-const BULK = require('./bulk-read');   // B-cd4b r1062: the bulk mark's ONE place
+const BULK = require('./bulk-read');
+// ── E4 (c) LINES 6–10 (主开发 r9514 / r9600): WHEN A CONVERSATION's PASS IS WALKED, AND THE SEED AT A SHOWN ATTACH ──
+// THE WALK starts at a SHOWN window's attach (the page's own word, law a) and at a person's first turn toward older history (the page
+// asks once a load, the view within two viewports of its first card). ONE WALK A CONVERSATION (law b): every driver of a pass — an
+// attach's walk, a first turn's, an older page, the attach's seed — is registered here by the pass's own key (codex.js keys it by file,
+// prefix and thread); an ask while one is in flight JOINS it and never drives a second. A PERSON's PAGE GOES FIRST (law c): a walk
+// nobody waits on asks every page as a page (the pool serves any other job before a page: src/safe-fs.js _wait) until a person's ask
+// joins it; from then its pages go first. THE SEED (law d): waited for at most SEED_BOUND_MS, and only where the walk can reach the
+// stamp inside it — judged BEFORE the wait from what is already walked and how far the file's end lies (a seed ask walks the file's
+// whole lines first); farther, the attach is answered at once, unseeded, as before
+const WALKING = new Map();   // the pass's key → { attended, why, at, pos, size, done }: the ONE driver in flight
+const WALKED = new Map();    // the pass's key → { at, size }: a driver that reached the file's end (what the next judgement holds)
+const INFLIGHT = new Map();  // the pass's key → convert asks in flight (law b's own count: never two)
+const WALK_COUNT = { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } };
+const SEED_BOUND_MS = 250;   // 主开发 r9600 (2): the ceiling of the attach's wait for its seed
+const WALK_RATE = 400e6;     // bytes a second: the pass's rate on test machine 1 (probe v4, 2026-12-05: 396–436 MB/s) — the judgement's unit
+const WARM_BYTES = 8 * 1024 * 1024;   // a seed's warm-up from the checkpoint below its stamp (one spacing)
+const reachOf = (boundMs) => Math.floor((boundMs / 1000) * WALK_RATE);   // what a walk covers inside the bound (250 ms: 100 MB, derived)
+const walkKey = (fp, prefix, threadId) => `${fp}\n${prefix || 'gap'}\n${threadId || ''}`;
+const walkInputs = (threadId) => ({ sent: require('./sent-provenance.js').rowsOf(threadId) || [], hideEmptyHooks: hideEmptyHooksNow() });
+/** history.rangeCards as the route reads it — the ONE reading for the route and the attach (at a pick onto the release, record 3299's
+ *  «=== true», unset = off, is this one line) */
+function rangeCardsOn(serverSetting) { return typeof serverSetting === 'function' && HAT.rangeCardsOn(serverSetting('history.rangeCards')); }   // THE ONE READING (src/history-at.js): unset = the schema's default, off (record 3299)
+/** law (a): the attach's own word, never inferred — `seen === true` only; the switch on; this hub's own file, of a harness with a pass */
+function wantsWalk({ seen, rangeOn, host, backend }) { return seen === true && rangeOn === true && !host && require('./history-pass.js').passable(backend || 'claude'); }
+async function locateLocal(backend, conv, cwd) {
+  const h = harnessOf(backend || 'claude');
+  try { if (h.store && typeof h.store.locateAsync === 'function') return (await h.store.locateAsync(conv, cwd)) || null; if (h.store && typeof h.store.locate === 'function') return h.store.locate(conv, cwd) || null; } catch { }
+  return null;
+}
+function convertAsk(key, fp, backend, q, opts) {
+  const n = (INFLIGHT.get(key) || 0) + 1; INFLIGHT.set(key, n); if (n > 1) WALK_COUNT.twoAtOnce++;
+  const off = () => { const m = (INFLIGHT.get(key) || 1) - 1; if (m > 0) INFLIGHT.set(key, m); else INFLIGHT.delete(key); };
+  let p;
+  try { p = require('./adapters/codex.js').transcriptConvertAsync(fp, backend || 'claude', q, opts); } catch (e) { off(); return Promise.reject(e); }
+  p.then(off, off);
+  return p;
+}
+/** ONE DRIVER A PASS (law b): a driver in flight is joined (the wait bounded by `deadline`), then this one runs — never two at once.
+ *  → { done } (this driver's answer) | { joined: true, late: true } (the wait ran out: the driver in flight goes on) */
+async function walkTurn(key, why, make, { attended = false, deadline = Infinity } = {}) {
+  for (let w; (w = WALKING.get(key));) {
+    WALK_COUNT.joined++; if (attended) w.attended = true;   // a person's ask joins: the walk's pages go first from here (law c)
+    const left = deadline - Date.now(); if (!(left > 0)) return { joined: true, late: true };
+    let t = null;
+    const out = await Promise.race([w.done.then(() => 'done', () => 'done'), new Promise((res) => { t = setTimeout(() => res('late'), left); })]);
+    clearTimeout(t);
+    if (out === 'late') return { joined: true, late: true };
+  }
+  const w = { attended: !!attended, why, at: Date.now(), pos: 0, size: 0, done: null };
+  WALK_COUNT.drives++; WALK_COUNT.why[why] = (WALK_COUNT.why[why] || 0) + 1;
+  WALKING.set(key, w);
+  w.done = Promise.resolve().then(() => make(w));
+  const end = (r) => { if (WALKING.get(key) === w) WALKING.delete(key); if (r && !r.overBudget && !r.noPass && !r.failed) WALKED.set(key, { at: Date.now(), size: w.size || null }); };
+  w.done.then(end, () => end({ failed: true }));
+  return { done: w.done };
+}
+/** a walk nobody waits on (an attach's, a first turn's): joined at once when one is in flight; every page a page until a person joins */
+function walkPass(fp, backend, { prefix, threadId, why }) {
+  const key = walkKey(fp, prefix, threadId);
+  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, ...walkInputs(threadId) }, {
+    pageOf: () => !w.attended,
+    onPage: (m) => { if (m && Number.isFinite(m.pos)) { w.pos = m.pos; if (Number.isFinite(m.size)) w.size = m.size; } },
+  }), { attended: false, deadline: Date.now() });
+}
+/** LINE 6 (law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person sees that window
+ *  now (`seen`); an attach that states nothing walks nothing. → { walk } (a walk started) | { joined } (one was in flight) */
+async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, rangeOn, fp: fpGiven = null }) {
+  if (!conv || !wantsWalk({ seen, rangeOn, host, backend })) return { walk: false };
+  const fp = fpGiven || await locateLocal(backend, conv, cwd);
+  if (!fp) return { walk: false, why: 'no-file' };
+  const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach' });
+  if (t.done) t.done.catch(() => { });
+  return { walk: !t.joined, joined: !!t.joined, fp };
+}
+/** LINE 6, the second form: a person's first turn toward older history (the route's `walk=1`) walks the pass — joined if in flight */
+async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId, rangeOn }) {
+  if (rangeOn !== true || !fp || isDeviceHandle(fp) || !require('./history-pass.js').passable(backend || 'claude')) return { walk: false };
+  const t = await walkPass(fp, backend, { prefix, threadId, why: 'first-turn' });
+  if (t.done) t.done.catch(() => { });
+  return { walk: !t.joined, joined: !!t.joined };
+}
+/** LINE 7 (law d): the seed at a SHOWN attach's stamp. JUDGED FIRST: the bytes the walk still has to walk (to the file's end — a seed
+ *  ask walks the whole lines first) plus one checkpoint's warm-up, against what a walk covers inside the bound; beyond it: no ask, no
+ *  wait — the attach is answered at once, unseeded. Within it: asked as a person's ask (the walk's pages go first), waited at most the
+ *  bound. → { seed (byte and ino its stamp's) | null, why, toWalk } */
+async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, rangeOn, stamp, boundMs = SEED_BOUND_MS, fp: fpGiven = null }) {
+  const t0 = Date.now();
+  if (!conv || !wantsWalk({ seen, rangeOn, host, backend }) || !stamp || !Number.isFinite(stamp.byte) || stamp.ino == null) return { seed: null, why: 'not-asked' };
+  const fp = fpGiven || await locateLocal(backend, conv, cwd);
+  if (!fp) return { seed: null, why: 'no-file' };
+  let size = 0;
+  try { size = (await fs.promises.stat(fp)).size; } catch { return { seed: null, why: 'no-file' }; }
+  const key = walkKey(fp, prefix, conv), w = WALKING.get(key), held = WALKED.get(key);
+  const walked = w ? Math.min(size, w.pos || 0) : held ? Math.min(size, held.size || size) : 0;
+  const toWalk = Math.max(0, size - walked);
+  if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach', toWalk }; }
+  WALK_COUNT.seed.asked++;
+  const deadline = t0 + boundMs;
+  let timer = null;
+  const late = new Promise((res) => { timer = setTimeout(() => res(null), Math.max(0, deadline - Date.now())); });
+  const ask = walkTurn(key, 'seed', () => convertAsk(key, fp, backend, { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: conv, ...walkInputs(conv) }), { attended: true, deadline })
+    .then((t) => (t && t.done ? t.done : null));
+  ask.catch(() => { });
+  let r = null;
+  try { r = await Promise.race([ask, late]); } catch { r = null; } finally { clearTimeout(timer); }
+  if (!r || !r.seed) { if (!r) WALK_COUNT.seed.late++; return { seed: null, why: r ? (r.notALine ? 'not-a-line' : r.notThisFile ? 'not-this-file' : r.overBudget ? 'over-budget' : 'no-seed') : 'late', toWalk }; }
+  WALK_COUNT.seed.seeded++;
+  return { seed: { ...r.seed, byte: stamp.byte, ino: stamp.ino }, why: 'seeded', toWalk };
+}   // B-cd4b r1062: the bulk mark's ONE place
 function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
   // STAGE B (主开发 r7043, its ten lines 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. A view of a conversation whose
   // history is not loaded reads its whole tail into the main heap: it enters the hub's ONE line (`loadLine`, src/server/load-line.js —
@@ -506,10 +615,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (isDeviceHandle(fp)) return { notHere: 'device' };
     const r = norm(ref);
     const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(seeded ? { seeded: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
-    const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', q);
+    // E4 law (b), 主开发 r9600: ONE WALK A CONVERSATION — a walk of this pass in flight (an attach's, a first turn's) is JOINED within this
+    // page's own wait (a person waits here: the walk's pages go first from now, law c), then the range is asked; past the wait: «late»
+    const t0 = Date.now(), key = walkKey(fp, prefix, r.sessionId);
+    const turn = await walkTurn(key, 'page', () => convertAsk(key, fp, r.backend || 'claude', q), { attended: true, deadline: t0 + waitMs });
+    if (!turn.done) return { notHere: 'late' };   // the walk in flight goes on; E1's slab answers this page
+    const ask = turn.done;
     ask.catch(() => { });   // an answer no longer waited for: its failure is the next ask's own
     let timer = null;
-    const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), waitMs); });
+    const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), Math.max(0, waitMs - (Date.now() - t0))); });
     let x;
     try { x = await Promise.race([ask, late]); }
     catch (e) {
@@ -861,4 +975,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   return api;
 }
 
-module.exports = { createTranscriptService, gatedRead, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; } };
+// the route reads these through the service's own import (its require line is pinned): one name, no second require of this module
+createTranscriptService.rangeCardsOn = rangeCardsOn;
+createTranscriptService.firstTurnWalk = firstTurnWalk;
+module.exports = { createTranscriptService, gatedRead, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+  _walksForTest: { WALKING, WALKED, WALK_COUNT, walkKey, walkTurn, reachOf, reset: () => { WALKING.clear(); WALKED.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };
