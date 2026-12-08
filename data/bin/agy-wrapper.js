@@ -424,6 +424,8 @@ function restartChild(why, now = false) {
 // invoke_subagent (at its first update), or a 1.5.25 start whose look ended with no sub linked (marked `once`: the hub's history
 // folds only the release's doubled line — src/agy-backfill.js).
 const AS = require(path.join(__dirname, '..', '..', 'src', 'agy-store.js'));
+const FRAME_ID = require(path.join(__dirname, '..', '..', 'src', 'agy-frame-id.js'));   // W2 (r10251): a peer's / notification's frame id — its prefix, one constant
+let frameSeq = 0;
 const SUB_TAIL_MS = Math.max(200, Number(process.env.AGY_WEBUI_SUB_TAIL_MS) || 2000);
 const SPAWN_LOOK_MS = Math.max(1000, Number(process.env.AGY_WEBUI_SUB_LOOK_MS) || 60000);
 // B-0f7b: how long the tail keeps reading a sub that is over (idle / no longer alive) for its ANSWER — the parent's message
@@ -703,6 +705,10 @@ function handleEvent(line, from = null) {
         if (!adoptSub(k, subId) && !spawns.get(k).subId && !spawns.get(k).named) spawns.get(k).named = subId;   // B-2063: its store row may land after this update — the tail adopts it by this id
       }
       if (spawns.size) armSubTail();
+    } else if (s.step_type === 'user_input') {
+      noteEcho(s, from);   // W2 (r9903 / r10251): a witness «seen», tied by order — never «read»
+    } else if (s.step_type === 'error_message') {
+      noteErrorStep(s, key);   // W2 (r10251): ONE record per error step (the stream gives no words); the page words it, no notice here
     } else if (!SILENT_STEPS.has(String(s.step_type)) && !unseenSteps.has(String(s.step_type))) {
       unseenSteps.add(String(s.step_type));
       log(`agy step type not drawn: ${clip(String(s.step_type), 60)} (step ${s.step_index}, state ${clip(String(s.state || ''), 20)}) — said once a process`);   // B-2063 (r9724 (6)): never silent, never on the page
@@ -714,10 +720,26 @@ function handleEvent(line, from = null) {
     const r = ev.result || {};
     if (from) turnOpenOn.delete(from);
     if (r.conversation_id && !sessionRecorded) adoptConversation(r.conversation_id, resumeId ? 'load' : 'new');
-    if (r.usage && typeof r.usage === 'object') { meta.usage = { ...r.usage, at: Date.now() }; scheduleMeta(); noteTurnUsage(r); }
-    if (stoppedChild(from)) { log(`the stopped agy's result ignored (it was asked to stop): ${clip(r.status || '', 40)}${r.error ? ' — ' + clip(r.error, 200) : ''}`); return; }
-    if (!activePrompt) { if (r.status && r.status !== 'SUCCESS') notice('error', `Antigravity: ${r.error || r.status}`, 'agent-error'); return; }
+    if (stoppedChild(from)) {   // a process asked to stop: its turn already ended by the Stop — its usage still filed as before, nothing closed
+      if (r.usage && typeof r.usage === 'object') { meta.usage = { ...r.usage, at: Date.now() }; scheduleMeta(); noteTurnUsage(r); }
+      log(`the stopped agy's result ignored (it was asked to stop): ${clip(r.status || '', 40)}${r.error ? ' — ' + clip(r.error, 200) : ''}`); return;
+    }
     const st = String(r.status || 'SUCCESS');
+    // W2 (主开发 r9903 / r10251): A RESULT's MATCH, BY ORDER — the stream's result names no turn: the first result on a process after
+    // the write of the ONE open written prompt closes THAT prompt (written to this process, the conversation its own). Anything else is
+    // UNMATCHED: said by name, it closes NOTHING (a prompt still in its waits goes on and is written); its usage is given to no turn.
+    const p = activePrompt;
+    const unmatched = st === 'WAITING' || st === 'RUNNING' ? 'not-final'
+      : !p || !p.dispatched ? 'no-written-prompt'
+      : p.writtenOn !== from ? 'another-process'
+      : r.conversation_id && meta.sessionId && String(r.conversation_id) !== String(meta.sessionId) ? 'another-conversation' : null;
+    if (r.usage && typeof r.usage === 'object') { meta.usage = { ...r.usage, at: Date.now() }; scheduleMeta(); noteTurnUsage(r, { unattributed: !!unmatched }); }
+    if (unmatched) {
+      record('result_unmatched', { status: st, conversation: r.conversation_id ? String(r.conversation_id) : null, why: unmatched });
+      log(`a result that closed no turn (${unmatched}): ${clip(st, 40)}${r.error ? ' — ' + clip(r.error, 200) : ''}`);
+      if (unmatched !== 'not-final' && st !== 'SUCCESS') notice('error', `Antigravity: ${r.error || st} (a result that closed no turn)`, 'agent-error');
+      return;
+    }
     const stop = st === 'SUCCESS' ? 'end_turn' : (st === 'CANCELED' || st === 'INTERRUPTED') ? 'cancelled' : 'error';
     const errWords = stop === 'error' ? String(lastAgyError || r.error || st).slice(0, 300) : null;   // B-882d: read BEFORE the end (the next queued prompt resets them)
     endPrompt(activePrompt, stop, stop === 'error' ? { message: String(r.error || st), status: st } : null, activePrompt.opts || {});
@@ -762,15 +784,18 @@ async function transcriptTail(conv) {
   } catch { return null; } finally { try { await fh?.close(); } catch { } }
 }
 /** One finished turn's `usage` record (serialized: two quick results never interleave their reads). */
-function noteTurnUsage(r) {
+function noteTurnUsage(r, { unattributed = false } = {}) {
   if (!TU) return;
   usageChain = usageChain.then(async () => {
     const text = await transcriptTail(r.conversation_id || meta.sessionId);
     const named = meta.agy && meta.agy.model;
     const u = TU.turnUsage({ usage: r.usage, prev: lastTotal, transcript: text == null ? null : TU.transcriptTurn(text), model: named || state.model || null, modelFrom: named ? 'agy' : 'asked', durationSeconds: r.duration_seconds });
     if (!u) return;
-    lastTotal = u.total;
-    record('usage', { sessionId: meta.sessionId, ...u });
+    lastTotal = u.total;   // an unmatched result's spend moves the base too: the next turn never takes it
+    // W2 (r10251): NOTHING LOST — the running total counts it once; only the per-turn row is absent, and the record SAYS so (`unattributed`
+    // carries the spend no turn takes, when it is known) — the page says the absence where it shows a turn's figure
+    if (unattributed) record('usage', { sessionId: meta.sessionId, ...u, turn: null, durationSeconds: null, unattributed: u.turn ? { ...u.turn } : {} });
+    else record('usage', { sessionId: meta.sessionId, ...u });
   }).catch((e) => log(`usage record failed: ${e.message}`));
 }
 
@@ -995,7 +1020,8 @@ let dropSeq = 0;                  // the put-back record's id: `${pid}-${n}` —
 // that leaves any other way — queued, or a prompt still in its waits — records «not_written» with its why from ONE CLOSED LIST.
 // It is THE leaving record; queue_op_result / queue_dropped / peer_result stay its companions. queueId null = it never waited in
 // the queue; msgId null = none was given (a peer frame, a nudge, a retry) — never ''.
-const NOT_WRITTEN = Object.freeze(['removed', 'stop', 'exit', 'exit-while-sending', 'steered-over', 'ended-before-written', 'not-signed-in', 'not-running']);
+// W2 (主开发 r10283): the list is read from ONE place — the seven this wrapper MAKES; a reader reads eight there (the eighth an older record's)
+const NOT_WRITTEN = require(path.join(__dirname, '..', '..', 'src', 'agy-not-written.js')).NOT_WRITTEN_MADE;
 /** The leaving record of a queue entry {id, opts} or a prompt {id, opts, …} (promptId = a prompt's own id), ONCE an entry. */
 function leave(entry, why, { promptId = null } = {}) {
   if (!entry || entry.left) return;
@@ -1005,11 +1031,11 @@ function leave(entry, why, { promptId = null } = {}) {
 }
 /** W1's follow (主开发 r9985 (2)): THE LAW FOR A PERSON's LINE that leaves unwritten. «removed»: the person took it out — nothing owed.
  *  «stop»: Stop's own put-back (queue_dropped, the input box), as before. «exit»: the exit's own put-back (queue_dropped by 'exit'), as
- *  before. Every other why — ended-before-written, steered-over, not-signed-in, not-running, exit-while-sending — puts the line BACK
+ *  before. Every other why — steered-over, not-signed-in, not-running, exit-while-sending — puts the line BACK
  *  INTO THE QUEUE UNDER ITS OWN ID, at the head (a steer's: behind the steering message, the active one by then); its leaving record is
  *  said once, its «written» when it is written. At an exit the queue goes back by the exit's put-back. One message, one delivery; a
  *  person's typed words are never lost in silence. A peer's / a nudge's / a retry's words keep their own roads (peerBack, the ladder). */
-function requeuePerson(mine, { drain = false, why = null, after = null } = {}) {
+function requeuePerson(mine, { why = null, after = null } = {}) {
   const o = mine && mine.opts;
   if (!o || o.peer || o.nudge || o.retry || o.silentQueue || typeof mine.text !== 'string' || !mine.text) return null;
   const entry = { id: o.qid || `q${++queueSeq}-${process.pid}`, ts: Date.now(), text: mine.text, opts: { ...o } };
@@ -1019,17 +1045,7 @@ function requeuePerson(mine, { drain = false, why = null, after = null } = {}) {
   const at = after ? promptQueue.findIndex((q) => q.id === after) + 1 : 0;
   promptQueue.splice(at, 0, entry);
   publishQueue();
-  if (drain) drainPromptQueue();
   return entry;
-}
-/** r10015 (R3): a person's line whose wait a Stop spanned goes to the BOX (Stop's own put-back road: queue_dropped), never to the queue. */
-function boxPerson(mine) {
-  const o = mine && mine.opts;
-  if (!o || o.peer || o.nudge || o.retry || o.silentQueue || typeof mine.text !== 'string' || !mine.text) return false;
-  // the record is built first: test-queue-putback reads the first put-back record written straight from droppedRecordFor in this file as Stop's own
-  const back = droppedRecordFor([{ id: o.qid || mine.id, msgId: o.msgId || '', ts: Date.now(), text: mine.text, attachments: [] }], { dropId: `${process.pid}-${++dropSeq}`, turnId: null });
-  record('queue_dropped', back);
-  return true;
 }
 /** r10015 (a): THE ONE SETTER of a prompt's cancel mark — its rank written once: a Stop is never replaced by anything (a steer after
  *  a Stop left the Stop's line in the box AND wrote it). Every cause that marks a prompt calls this; nothing else writes the mark. */
@@ -1038,17 +1054,37 @@ function markCancelled(p, why) {
   if (!p || !CANCEL_RANK[why]) return;
   if ((CANCEL_RANK[p.cancelled] || 0) < CANCEL_RANK[why]) p.cancelled = why;
 }
-/** The prompts still in their waits (the context fetch, the sign-in gate) — a result may have ended one already: the exit says each */
+/** The prompt still in its waits (the context fetch, the sign-in gate): the exit says it (W2: under the order only the active one — a result ends none) */
 const waitingPrompts = new Set();
-/** THE EXIT SAYS EVERY PROMPT IN ITS WAIT (r10015) — the active one not yet written, and one a result already ended (neither queued
- *  nor active): its handler never answers now. Each is said ONCE, its words in ONE place: a Stop's in the box; else the exit's own
- *  put-back (finalizeExit); a peer's handed back. TWO ROADS call it — agy's own exit, and finalizeExit: this wrapper's signal ends
- *  it 500 ms on even when agy has not exited (a restarted agy that stalls before its first word), and that road said nothing */
+/** W2 (主开发 r9903 / r10251): THE ECHO, NO GATE — agy's own input step after a write (measured, agy 1.5.25: step 0, DONE, no text, no id:
+ *  scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson) is a witness «seen» {promptId, tiedBy: 'order'}: the first such step on the
+ *  process the ONE open written prompt went to. Nothing waits on it; no page reads it in this unit; never «read» — it says agy took an
+ *  input into its steps, not that the model read it. One with no open write on its process is logged as an unmatched echo. */
+function noteEcho(s, from) {
+  if (String(s.state || '') !== 'DONE') return;
+  const p = activePrompt;
+  if (p && p.dispatched && p.writtenOn === from && !p.seen) { p.seen = true; record('seen', { promptId: p.id, tiedBy: 'order', step: Number.isInteger(s.step_index) ? s.step_index : null }); return; }
+  log(`an input step with no open write on its process (an unmatched echo): step ${s.step_index}`);
+}
+/** W2 (r10251): ONE record per error step of agy's stream — {sessionId, step, promptId, at}; the stream gives no words (measured, 1.5.25),
+ *  so the record carries none; the page words it (lane bl-chat-c); this wrapper sends no notice for it. */
+const errorSteps = new Set();
+function noteErrorStep(s, key) {
+  if (errorSteps.has(key)) return;
+  errorSteps.add(key);
+  const p = activePrompt && activePrompt.dispatched ? activePrompt : null;
+  record('step_error', { sessionId: meta.sessionId, step: Number.isInteger(s.step_index) ? s.step_index : null, promptId: p ? p.id : null, at: Date.now() });
+}
+/** THE EXIT SAYS EVERY PROMPT IN ITS WAIT (r10015) — the active one not yet written (W2, 主开发 r10283: under the order no other one
+ *  waits — a result ends none): its handler never answers now. Each is said ONCE, its words in ONE place: a Stop's in the box (Stop's
+ *  own put-back took them at the press); else the exit's own put-back (finalizeExit); a peer's handed back. TWO ROADS call it — agy's
+ *  own exit, and finalizeExit: this wrapper's signal ends it 500 ms on even when agy has not exited (a restarted agy that stalls before
+ *  its first word), and that road said nothing */
 function sayWaitingAtExit(cur, reason) {
   for (const w of new Set([...(cur && !cur.dispatched ? [cur] : []), ...waitingPrompts])) {
     waitingPrompts.delete(w);
     if (w.left || w.dispatched) continue;
-    if (w.cancelled === 'stop' || w.epoch !== stopEpoch) { leave(w, 'stop', { promptId: w.id }); if (w.cancelled !== 'stop') boxPerson(w); }   // Stop's own put-back holds (or takes) a person's words
+    if (w.cancelled === 'stop') leave(w, 'stop', { promptId: w.id });   // Stop's own put-back holds a person's words
     else { leave(w, 'exit-while-sending', { promptId: w.id }); requeuePerson(w, { why: 'exit-while-sending' }); }   // the exit's own put-back (finalizeExit)
     w.handed = true; peerBack(w, reason);
   }
@@ -1123,7 +1159,6 @@ async function runPrompt(text, opts = {}) {
   }
   const promptId = `p${++promptSeq}-${process.pid}`;
   const mine = { id: promptId, cancelled: false, dispatched: false, opts, text }; // text: Stop puts an UNDISPATCHED prompt back into the composer (lane stop-refills-composer)
-  mine.epoch = stopEpoch;   // r10015 (R3): the Stops before its wait — one that lands during it sends a person's line to the box
   waitingPrompts.add(mine);
   activePrompt = mine;
   lastAgyError = null;   // B-882d: this turn's own error words only
@@ -1136,19 +1171,15 @@ async function runPrompt(text, opts = {}) {
   // entries before it was posted, and the drains pass a claimed entry by (agent-routes.js drainStashUnderCap).
   if (!opts.nudge) { const ctx = await fetchContextPrefix(opts.peer ? 'peer' : ''); carriedId = ctxDelivery; ctxDelivery = null; if (ctx) body = '<vibespace-context>\n' + ctx + '\n</vibespace-context>\n' + body; }
   const stopped = { mode: null, reason: 'stopped before it reached Antigravity' };
-  // W1: after EACH wait the prompt checks it is still THE active one — a result (or an exit) may have ended it meanwhile: then it
-  // writes nothing (today's road wrote it after its own prompt_end, with no turn open). r9985 (3): that check comes BEFORE the cancel
-  // check, so a prompt already ended is never ended a second time (a second prompt_end could clear a LIVE turn's state)
+  // W1: after EACH wait the prompt checks it may still be written (the release wrote a line after its own prompt_end, no turn open).
+  // W2 (主开发 r10283, line 4 (A)): under the order NOTHING but the exit ends a prompt in its waits — a result never does, and a Stop or
+  // a steer in the wait finds it still the active one (cancelled(), below) — and the exit marks it left first (said exit-while-sending,
+  // or stop when a Stop had marked it). So the check reads that one mark. It comes BEFORE the cancel check (r9985 (3)): a prompt the
+  // exit already ended is never ended a second time (a second prompt_end could clear a LIVE turn's state)
   const gone = () => {
-    if (mine.left) { waitingPrompts.delete(mine); return { mode: null, reason: `not written: ${mine.left}`, left: mine.left, handed: !!mine.handed }; }
-    if (activePrompt === mine) return null;
+    if (!mine.left) return null;
     waitingPrompts.delete(mine);
-    if (mine.cancelled === 'stop') { leave(mine, 'stop', { promptId }); return { ...stopped, left: 'stop' }; }   // Stop's own put-back holds its words
-    if (mine.epoch !== stopEpoch) { leave(mine, 'stop', { promptId }); boxPerson(mine); return { ...stopped, left: 'stop' }; }   // (R3) a Stop spanned its wait: the box, never the queue
-    const why = mine.cancelled === 'steer' ? 'steered-over' : 'ended-before-written';
-    leave(mine, why, { promptId });
-    requeuePerson(mine, { drain: true, why, after: why === 'steered-over' ? mine.steeredBy : null });
-    return { mode: null, reason: why === 'steered-over' ? 'steered over before it was written' : 'ended before it was written', left: why };
+    return { mode: null, reason: `not written: ${mine.left}`, left: mine.left, handed: !!mine.handed };
   };
   const cancelled = () => {   // a Stop or a steer landed in the wait and the prompt is still the active one
     waitingPrompts.delete(mine);
@@ -1177,6 +1208,7 @@ async function runPrompt(text, opts = {}) {
   mine.dispatched = true;
   mine.tools = new Map(); lastTurn = mine;
   turnOpenOn.add(child);
+  mine.writtenOn = child;   // W2: the process its result must come from
   child.stdin.write(JSON.stringify({ event: 'user', message: { content: body } }) + '\n');
   record('written', ids);   // W1: WRITTEN — handed to agy's input pipe (never «delivered»: whether agy read it is not known here)
   if (carriedId) contextCarried(carriedId);   // lane report-mark-on-ack: the turn's text carries the context
@@ -1346,8 +1378,9 @@ async function handleInput(msg) {
       const fromName = msg.fromName ? String(msg.fromName) : null;
       const peerKind = msg.kind === 'notification' ? 'notification' : 'peer';
       try {
-        record('user', { msgId: '', content: [{ type: 'text', text }], peer: { name: fromName, body: typeof msg.cardText === 'string' && msg.cardText.trim() ? msg.cardText : null, kind: peerKind } });
-        const ran = await runPrompt(`Message from ${fromName || 'another session'}:\n${text}`, { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind });
+        const frameId = `${FRAME_ID.PEER_FRAME_ID_PREFIX}${process.pid}-${++frameSeq}`;   // W2 (r10251): ONE id — its user record, its queue item, its «written» / «not_written»
+        record('user', { msgId: frameId, content: [{ type: 'text', text }], peer: { name: fromName, body: typeof msg.cardText === 'string' && msg.cardText.trim() ? msg.cardText : null, kind: peerKind } });
+        const ran = await runPrompt(`Message from ${fromName || 'another session'}:\n${text}`, { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind, msgId: frameId });
         if (ran.mode) record('peer_result', { ok: true, mode: ran.mode, ...(peerKind === 'notification' && ran.mode === 'queued' ? { steer: 'unsupported' } : {}) });
         else if (!ran.handed) record('peer_result', { ok: false, mode: 'undelivered', reason: ran.reason, text, fromName, peerKind });   // r10015: never a second hand-back (its exit may have handed it back already)
       } catch (e) { record('peer_result', { ok: false, mode: 'undelivered', reason: e.message, text, fromName, peerKind }); }

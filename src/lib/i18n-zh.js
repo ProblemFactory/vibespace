@@ -12930,6 +12930,8 @@ export default {
   "Token total of this conversation, as the harness counts it: {total} (in {inp}, cached {cached}, out {out}{thinking})": "本对话的 token 合计（按该 harness 自己的计数）：{total}（输入 {inp}，缓存 {cached}，输出 {out}{thinking}）",
   "The last turn took {time}": "上一轮用时 {time}",
   "it spent {total} tokens (in {inp}, cached {cached}, out {out}){calls}": "用了 {total} tokens（输入 {inp}，缓存 {cached}，输出 {out}）{calls}",
+  "then a result that closed no turn spent {total} tokens — counted in the conversation's total, given to no turn": "随后一个未结束任何一轮的结果用了 {total} tokens——已计入本对话总数，不归入任何一轮",
+  "then a result that closed no turn — its tokens are counted in the conversation's total, given to no turn": "随后一个未结束任何一轮的结果——其 tokens 已计入本对话总数，不归入任何一轮",
   " over {n} model calls": "，共 {n} 次模型调用",
   " over one model call": "，共 1 次模型调用",
   "context used": "上下文用量",

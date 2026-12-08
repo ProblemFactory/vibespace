@@ -163,6 +163,7 @@ export class ChatStatusBar {
     this._statusLastCacheRead = 0;
     this._statusTurnMs = 0;       // lane agy-status-bar-facts: the last turn's own time (a harness whose row declares `duration`)
     this._statusTurnUsage = null; // …and its spend {input, output, thinking, cacheRead, total, calls} (agy's `usage` record)
+    this._statusUnattributed = null; // W2: the spend of a result that closed no turn (agy) — in the total, given to no turn: SAID beside the last turn's figure
     this._statusCost = 0;
     this._statusContextWindow = 0;
     this._statusPermMode = '';
@@ -395,6 +396,7 @@ export class ChatStatusBar {
     if (status.totalUsage) this._statusTotalUsage = status.totalUsage;
     if (status.turnMs) this._statusTurnMs = status.turnMs;
     if (status.turnUsage) this._statusTurnUsage = status.turnUsage;
+    if ('unattributed' in status) this._statusUnattributed = status.unattributed || null;
     this.render();
   }
 
@@ -414,6 +416,7 @@ export class ChatStatusBar {
     if (u.totals) this._statusTotalUsage = u.totals; // Codex / agy: the conversation's running total (the odometer)
     if (u.turnMs) this._statusTurnMs = u.turnMs;     // agy: the turn's own time
     if (u.turn) this._statusTurnUsage = u.turn;      // agy: the turn's own spend
+    if ('unattributed' in u) this._statusUnattributed = u.unattributed || null;   // agy (W2): a result that closed no turn — said, never folded into a turn
     // Codex live sessions learn the window from token_count events — without
     // this a freshly-created session showed "123k/?" until the next re-attach
     // (2.368.15, owner: "context length为啥无法获取到").
@@ -1346,6 +1349,9 @@ export class ChatStatusBar {
       const tu = this._statusTurnUsage;
       let tip = t('The last turn took {time}', { time: this._fmtElapsed(this._statusTurnMs) });
       if (tu && tu.total != null) tip += ' \u00B7 ' + t('it spent {total} tokens (in {inp}, cached {cached}, out {out}){calls}', { total: fmtK(tu.total || 0), inp: fmtK(tu.input || 0), cached: fmtK(tu.cacheRead || 0), out: fmtK(tu.output || 0), calls: !tu.calls ? '' : tu.calls === 1 ? t(' over one model call') : t(' over {n} model calls', { n: tu.calls }) });
+      // W2 (r10251): THE PER-TURN ROW's THIRD STATE — a result that closed no turn: its spend is in the total, the absence SAID here
+      const un = this._statusUnattributed;
+      if (un) tip += ' \u00B7 ' + (un.total != null ? t('then a result that closed no turn spent {total} tokens — counted in the conversation\'s total, given to no turn', { total: fmtK(un.total || 0) }) : t('then a result that closed no turn — its tokens are counted in the conversation\'s total, given to no turn'));
       inDoor('turn-time', 'chat-status-dim', tip, `${UI_ICONS.clock}${escHtml(this._fmtElapsed(this._statusTurnMs))}`);
     }
     // WHAT THIS HARNESS DOES NOT REPORT — said once, never a blank (the facts row's missing keys)

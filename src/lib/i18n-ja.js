@@ -12929,6 +12929,8 @@ export default {
   "Token total of this conversation, as the harness counts it: {total} (in {inp}, cached {cached}, out {out}{thinking})": "この会話のトークン合計（ハーネス自身の集計）: {total}（入力 {inp}、キャッシュ {cached}、出力 {out}{thinking}）",
   "The last turn took {time}": "前のターンの所要時間 {time}",
   "it spent {total} tokens (in {inp}, cached {cached}, out {out}){calls}": "{total} トークン使用（入力 {inp}、キャッシュ {cached}、出力 {out}）{calls}",
+  "then a result that closed no turn spent {total} tokens — counted in the conversation's total, given to no turn": "その後、どのターンも閉じなかった結果が {total} トークンを使用 — 会話の合計に含め、どのターンにも割り当てません",
+  "then a result that closed no turn — its tokens are counted in the conversation's total, given to no turn": "その後、どのターンも閉じなかった結果 — そのトークンは会話の合計に含め、どのターンにも割り当てません",
   " over {n} model calls": "、モデル呼び出し {n} 回",
   " over one model call": "、モデル呼び出し 1 回",
   "context used": "コンテキスト使用量",
