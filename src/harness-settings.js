@@ -246,6 +246,17 @@ const HARNESS_SETTINGS = {
       fact: 'entry-label',
       apply: { kind: 'spawn', mode: 'chat' },
     },
+    // KEEP THE CLI'S RECORD OF WHAT A BASH COMMAND CHANGED (B-0a39, the owner's word of 2026-12-08, 主开发 r10314): off (the default)
+    // = every claude start, chat and terminal, carries the CLI's own switch at 0 (src/adapters/claude-code.js BASH_EDIT_DIFF_VAR):
+    // no copies of the project's uncommitted files are made in its temp folder. On = nothing is passed — the CLI's own default and a
+    // person's own bashEditDiffEnabled stand. A running conversation keeps what it was started with.
+    // ⇒ docs/kb-file-structure.md ### src/agent-env.js «What a Claude conversation is handed after the sanitize»
+    {
+      key: "keepBashEditDiff",
+      type: "boolean", default: false,
+      tier: 'advanced',
+      apply: { kind: 'spawn' },
+    },
     ],
   },
   codex: {

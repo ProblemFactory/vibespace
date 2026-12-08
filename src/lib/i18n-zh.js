@@ -793,6 +793,11 @@ export default {
   "Auto (CLI preference)": "自动（CLI 偏好）",
   "Fullscreen (flicker-free)": "全屏（无闪烁）",
   "Classic (main screen)": "经典（主屏）",
+  // B-0a39 (主开发 r10314): keep Claude Code's record of what a Bash command changed (Settings → Claude; src/harness-settings-words.js)
+  "Keep Claude Code's record of what a Bash command changed": "保留 Claude Code 对 Bash 命令改动的记录",
+  "Off (the default): VibeSpace's Claude conversations make no copies of your project's uncommitted files after Bash commands. On: Claude Code keeps such copies in its temp folder, where they pile up and are not removed.": "关闭（默认）：VibeSpace 的 Claude 对话不会在 Bash 命令之后复制项目中尚未提交的文件。开启：Claude Code 会把这些副本留在它的临时文件夹里，副本越积越多，且不会被删除。",
+  "For a Bash command that changes files, Claude Code can record which files changed, each time keeping a copy of the project's uncommitted files in its temp folder. It uses that record to show what changed and hands the list of changed files to your own hooks.": "对于改动了文件的 Bash 命令，Claude Code 可以记录哪些文件被改动，每次都会在它的临时文件夹里复制一份项目中尚未提交的文件。它用这份记录显示改动了什么，并把改动的文件列表交给你自己的钩子。",
+  "With this off there is no such record: no change is shown after a Bash command, and your own hooks do not receive that list. A running conversation keeps what it was started with; a change applies from its next start.": "关闭时就没有这份记录：Bash 命令之后不会显示改动，你自己的钩子也收不到这份列表。正在运行的对话保持它启动时的设置；更改从它下次启动起生效。",
   // 主开发 r4483: the entry label of chat conversations (Settings → Claude; src/harness-settings-words.js + src/lib/entry-label-words.js)
   "Entry label of chat conversations (Claude)": "聊天对话的入口标签（Claude）",
   "The name this instance's chat conversations report to Anthropic through the Claude CLI on each request, as the place they were started from — one choice for everyone who uses this instance. Off (the default) keeps the CLI's own label. Anthropic has not said how it treats other names: the choice, and any risk in it, are the instance owner's, and nothing is promised about cost or limits. A running conversation takes a change at its next start.": "本实例的聊天对话通过 Claude CLI 在每个请求中向 Anthropic 报告的名称，表示它们从哪里启动——使用本实例的所有人共用这一个选择。关闭（默认）时保留 CLI 自己的标签。Anthropic 没有说明它如何对待其他名称：是否更改、以及其中的风险，都由实例的所有者承担，也不承诺对费用或额度有任何影响。正在运行的对话在下次启动时才采用更改。",

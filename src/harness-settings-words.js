@@ -109,6 +109,17 @@ const HARNESS_SETTINGS_WORDS = {
         how: 'CLAUDE_CODE_ENTRYPOINT',
         options: { ["off"]: t("Off (the CLI's own label)"), ["vibespace"]: "vibespace" },
       },
+      // B-0a39 (主开发 r10314): what the CLI records, that its copies pile up in the temp folder and are not removed, that a running
+      // conversation keeps what it was started with — no figure the product cannot read
+      keepBashEditDiff: {
+        label: t("Keep Claude Code's record of what a Bash command changed"),
+        description: t("Off (the default): VibeSpace's Claude conversations make no copies of your project's uncommitted files after Bash commands. On: Claude Code keeps such copies in its temp folder, where they pile up and are not removed."),
+        details: [
+          t("For a Bash command that changes files, Claude Code can record which files changed, each time keeping a copy of the project's uncommitted files in its temp folder. It uses that record to show what changed and hands the list of changed files to your own hooks."),
+          t("With this off there is no such record: no change is shown after a Bash command, and your own hooks do not receive that list. A running conversation keeps what it was started with; a change applies from its next start."),
+        ],
+        how: 'CLAUDE_CODE_BASH_EDIT_DIFF=0',
+      },
     },
   },
   codex: {

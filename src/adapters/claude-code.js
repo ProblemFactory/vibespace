@@ -23,6 +23,9 @@ const { claudeAllowRules, claudeAskRulesFor, spawnPermissionMode } = require('..
 // already paid for six times.
 const quotaModel = require('../quota-model.js');
 const ENTRY = require('../claude-entry-label.js'); // 主开发 r4483: the entry label a CHAT start reports (claude.entryLabel; PURE, no words)
+// B-0a39 (the owner's word, 2026-12-08: no Bash edit diff stores for VibeSpace's own conversations): the CLI's own switch, its name
+// spelled ONCE here — buildSessionArgs hands it on every start unless the row claude.keepBashEditDiff is on
+const BASH_EDIT_DIFF_VAR = 'CLAUDE_CODE_BASH_EDIT_DIFF';
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -385,6 +388,19 @@ class ClaudeCodeAdapter extends BackendAdapter {
     // 主开发 r4672 (1): a third-party PROVIDER's conversation never carries it (ws-create hands the resolved account's kind); and the
     // mode is the caller's own word — a caller that names none (this method's `mode` defaults to chat) carries no name.
     { const en = ENTRY.entryNameFor({ mode: options.mode, value: S.entryLabel, accountKind: options.accountKind }); if (en) env[ENTRY.ENTRY_VAR] = en; }
+    // THE BASH EDIT DIFF STORES ARE NOT MADE (B-0a39 — the owner's word of 2026-12-08, «A 关掉（建议）»; 主开发 r10262 / r10314). For a Bash
+    // command that changes files the CLI can record which files changed, keeping a copy of the project's uncommitted files in its
+    // temp folder for each such command — copies it never removes (a fleet instance was evicted for its local disk). The vendor's
+    // own switch, code.claude.com/docs/en/env-vars, read 2026-12-08: «Set to 0 to turn off the diff of the files that changed while a
+    // Bash command ran, or 1 to record it in every permission mode. Takes precedence over the bashEditDiffEnabled setting. Requires
+    // Claude Code v2.1.269 or later». Handed EXPLICITLY here, on the spawn env — which lies over the sanitized base (agentEnv), so it
+    // is after the sanitize — never left to the hub's own environment (server.js strips every CLAUDE_CODE_ name when the hub was
+    // started inside Claude Code; a remote line never sees the hub's env). It rides every conversation road with the rest of this env
+    // (ws-create's spawn pairs: the local dtach line in both modes, the device agent's pipe session, the ssh and dial ladders' remote
+    // lines). CHAT AND TERMINAL alike, any account. The row claude.keepBashEditDiff (advanced, off) hands NOTHING: the CLI's own
+    // default and a person's own bashEditDiffEnabled stand. The one-shots never pass here (each builds its own env).
+    // ⇒ docs/kb-file-structure.md ### src/agent-env.js «What a Claude conversation is handed after the sanitize»
+    if (S.keepBashEditDiff !== true) env[BASH_EDIT_DIFF_VAR] = '0';
     // Per-session apiKeyHelper neutralization (2.236.0, userN's "can't
     // switch to my subscription" on a keyHelper machine): a configured
     // apiKeyHelper in the merged settings UNCONDITIONALLY overrides claude.ai
@@ -893,4 +909,4 @@ class ClaudeCodeAdapter extends BackendAdapter {
   }
 }
 
-module.exports = { ClaudeCodeAdapter, claudeForkArgs, settingsFileIn, normalizeExtraArgs };
+module.exports = { ClaudeCodeAdapter, claudeForkArgs, settingsFileIn, normalizeExtraArgs, BASH_EDIT_DIFF_VAR };

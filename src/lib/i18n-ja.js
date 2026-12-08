@@ -792,6 +792,11 @@ export default {
   "Auto (CLI preference)": "自動（CLI 設定）",
   "Fullscreen (flicker-free)": "フルスクリーン（ちらつきなし）",
   "Classic (main screen)": "クラシック（メインスクリーン）",
+  // B-0a39 (主开发 r10314): keep Claude Code's record of what a Bash command changed (Settings → Claude; src/harness-settings-words.js)
+  "Keep Claude Code's record of what a Bash command changed": "Bash コマンドによる変更の記録を Claude Code に残させる",
+  "Off (the default): VibeSpace's Claude conversations make no copies of your project's uncommitted files after Bash commands. On: Claude Code keeps such copies in its temp folder, where they pile up and are not removed.": "オフ（既定）：VibeSpace の Claude 会話は、Bash コマンドの後にプロジェクトの未コミットのファイルをコピーしません。オン：Claude Code はそのコピーを一時フォルダーに残し、コピーはたまり続け、削除されません。",
+  "For a Bash command that changes files, Claude Code can record which files changed, each time keeping a copy of the project's uncommitted files in its temp folder. It uses that record to show what changed and hands the list of changed files to your own hooks.": "ファイルを変更する Bash コマンドについて、Claude Code はどのファイルが変わったかを記録でき、そのたびにプロジェクトの未コミットのファイルのコピーを一時フォルダーに作ります。この記録で変更内容を表示し、変更されたファイルの一覧をあなた自身のフックに渡します。",
+  "With this off there is no such record: no change is shown after a Bash command, and your own hooks do not receive that list. A running conversation keeps what it was started with; a change applies from its next start.": "オフのときはこの記録がありません。Bash コマンドの後に変更は表示されず、あなた自身のフックもこの一覧を受け取りません。実行中の会話は開始時の設定のままで、変更は次の開始から適用されます。",
   // 主开发 r4483: the entry label of chat conversations (Settings → Claude; src/harness-settings-words.js + src/lib/entry-label-words.js)
   "Entry label of chat conversations (Claude)": "チャット会話のエントリーラベル（Claude）",
   "The name this instance's chat conversations report to Anthropic through the Claude CLI on each request, as the place they were started from — one choice for everyone who uses this instance. Off (the default) keeps the CLI's own label. Anthropic has not said how it treats other names: the choice, and any risk in it, are the instance owner's, and nothing is promised about cost or limits. A running conversation takes a change at its next start.": "このインスタンスのチャット会話が Claude CLI を通じてリクエストごとに Anthropic へ報告する、起動元を表す名前です。このインスタンスを使う全員に共通の一つの選択です。オフ（既定）では CLI 自身のラベルのままです。Anthropic はほかの名前をどう扱うかを明らかにしていません。変えるかどうかとそのリスクはインスタンスの所有者が負い、料金や上限への影響は何も約束しません。実行中の会話は次の起動時に変更を反映します。",

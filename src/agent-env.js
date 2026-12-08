@@ -51,7 +51,7 @@
  * agent conversation's tokens, cloud keys or proxies. The family: agentEnv()
  * for agents, daemonEnv() for the device agent (both a denylist over the
  * server's env, as above), serviceEnv() for every other long-lived service.
- * scripts/spawn-env-census.mjs (test-architecture §93) classifies every child
+ * scripts/spawn-env-census.mjs (test-architecture §94) classifies every child
  * the hub, the daemon and data/bin start by the env it passes.
  */
 
