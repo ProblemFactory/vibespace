@@ -387,7 +387,7 @@ if (exTo && exTo.outsider.pid) endKeeper(exTo.outsider);
 lap('⑨');
 console.log('⑨ a child suite ended by a signal leaves no process and no root — and DIES BY THAT SIGNAL (its parent reads it)');
 if (!REDS) console.log('  ⑨ the three signals and a throwing exit listener (four real child suites): run by the heavy twin test-hub-boot-reds (r10097: the fast row under the tier\'s 10 s)');
-if (REDS) {   // r10097 (主开发, lane bl-ci): moved verbatim and unindented
+// signalRun stays at the top level: ⑫'s red controls (in the twin) call it too
 const signalRun = async (url, sig = 'SIGTERM', extra = {}) => {
   const c = spawn(process.execPath, ['--input-type=module', '-e', childOf(url)], { env: childEnv('wait', extra), stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
@@ -396,6 +396,7 @@ const signalRun = async (url, sig = 'SIGTERM', extra = {}) => {
   c.kill(sig);
   return { rep, end: await ended, err };
 };
+if (REDS) {   // r10097 (主开发, lane bl-ci): moved verbatim and unindented
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   const t9 = await signalRun(HB_URL, sig);
   ok(gateOf(t9.rep) && gateOf(t9.rep.ready) && t9.end.sig === sig && t9.end.code === null, `${sig}: the child died BY ${sig} — its parent reads the signal (code ${t9.end.code}, signal ${t9.end.sig}), so the gate reads «killed from outside», never a red`, t9.err.slice(0, 300));
