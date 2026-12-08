@@ -62,6 +62,10 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-orphans-'));
+// row B-456e, the merged unit (主开发 r10248 (1)): the load's proof is THE SAME FILE — the config a daemon's environment names IS the
+// file at this data folder's place, there BEFORE the daemon started (as the keeper writes it before its launch); a name proves nothing,
+// so every planted daemon's config is written before its spawn
+const cfgBefore = (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); if (!fs.existsSync(file)) fs.writeFileSync(file, '{}\n'); return file; };
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* none */ } });
 const MIN = 60000, H = 60 * MIN, NOW = 1_800_000_000_000;
 // r10093 (c): A STAND-IN's START AND END BY ORDER — never a fixed nap: a bounded poll on the thing itself. A child is STARTED when its
@@ -259,8 +263,8 @@ async function bootLeg(Kmod, tag) {
   fs.writeFileSync(path.join(dirJ, 'DevToolsActivePort'), `${PJ}\n/devtools/browser/aaaaaaaa-1111-jjjj\n`); fs.writeFileSync(path.join(dirK, 'DevToolsActivePort'), `${PK}\n/devtools/browser/aaaaaaaa-2222-kkkk\n`);
   // two REAL processes standing for two daemons whose records are LIVE (adoption judges pid + starttime on /proc)
   // row B-456e U1: each carries the launch config of THIS data folder, as a real daemon the keeper started does (the proof's fact)
-  const sl = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: path.join(dataDir, 'browser-env', 'machine-bp-000000f3.json') }, stdio: 'ignore' });
-  const sm = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: path.join(dataDir, 'browser-env', 'machine-bp-000000f4.json') }, stdio: 'ignore' });
+  const sl = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: cfgBefore(path.join(dataDir, 'browser-env', 'machine-bp-000000f3.json')) }, stdio: 'ignore' });
+  const sm = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: cfgBefore(path.join(dataDir, 'browser-env', 'machine-bp-000000f4.json')) }, stdio: 'ignore' });
   await startedAll([sl, sm]);   // r10093 (c): their exec, by order (was a 150 ms nap)
   const ID = { j: 'f1', k: 'f2', l: 'f3', m: 'f4' }; const P = (n) => ({ id: `bp-000000${ID[n]}`, label: n.toUpperCase(), dir: path.join(ROOT, 'prof-' + n), createdAt: NOW - 9 * H });
   const R = (n, pid, st, x = {}) => ({ profileId: `bp-000000${ID[n]}`, ns: `vs-bp-000000${ID[n]}`, pid, starttime: st, hostId: null, external: false, ...x });
@@ -316,7 +320,7 @@ async function endLeg(Kmod, tag, waitMs = 6000) {
   const dirA = path.join(base, 'prof-a'); fs.mkdirSync(dirA, { recursive: true });
   // REAL processes: the marked record's daemon, the Chrome it launched (its user-data-dir on its command line), and a process
   // standing at a recycled pid (another starttime on the record)
-  const dA = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: path.join(dataDir, 'browser-env', 'machine-marked.json') /* row B-456e U1: the launch config of THIS data folder, as a daemon the keeper started carries */ }, stdio: 'ignore' });
+  const dA = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: cfgBefore(path.join(dataDir, 'browser-env', 'machine-marked.json')) /* row B-456e U1: the launch config of THIS data folder, as a daemon the keeper started carries */ }, stdio: 'ignore' });
   const cA = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e9)', '--', `--user-data-dir=${dirA}`], { stdio: 'ignore' });
   const sR = spawn('/bin/sleep', ['300'], { stdio: 'ignore' });
   for (const c of [dA, cA, sR]) kids8.add(c.pid);
@@ -374,9 +378,9 @@ async function endLeg(Kmod, tag, waitMs = 6000) {
 async function unreadLeg(Kmod, tag, waitMs = 6000) {
   const base = path.join(ROOT, 'unread-' + tag), dataDir = path.join(base, 'data'); fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true });
   const dirA = path.join(base, 'prof-a'), dirB = path.join(base, 'prof-b'); for (const d of [dirA, dirB]) fs.mkdirSync(d, { recursive: true });
-  const dA = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: path.join(dataDir, 'browser-env', 'machine-dA.json') /* row B-456e U1: the launch config of THIS data folder */ }, stdio: 'ignore' });
+  const dA = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: cfgBefore(path.join(dataDir, 'browser-env', 'machine-dA.json')) /* row B-456e U1: the launch config of THIS data folder */ }, stdio: 'ignore' });
   const cA = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e9)', '--', `--user-data-dir=${dirA}`], { stdio: 'ignore' });
-  const dB = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: path.join(dataDir, 'browser-env', 'machine-dB.json') /* row B-456e U1: the launch config of THIS data folder */ }, stdio: 'ignore' });
+  const dB = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: cfgBefore(path.join(dataDir, 'browser-env', 'machine-dB.json')) /* row B-456e U1: the launch config of THIS data folder */ }, stdio: 'ignore' });
   for (const c of [dA, cA, dB]) kids8.add(c.pid);
   const cmd8 = (pid) => String(F.procCmdline(pid) || '');
   await until8(() => cmd8(dA.pid).includes('agent-browser-linux-x64') && cmd8(cA.pid).includes('--user-data-dir') && cmd8(dB.pid).includes('agent-browser-linux-x64'), 3000);

@@ -1328,6 +1328,32 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     if (kind === 'unmarked') return { chip: t('owner unknown'), title: t('Older than VibeSpace\'s folder marker: which VibeSpace made it cannot be told'), confirm: t('Which VibeSpace made this folder cannot be told (it is older than the folder marker). Set it aside only if no VibeSpace of yours uses it.') };
     return null;
   }
+  /** 主开发 r10248 (2), row B-456e: whose a listed browser may be — plain words, as far as it is known (no «mark», no number) */
+  function unprovenWhose(e) {
+    if (e && e.whose === 'another' && e.other) return t('It may belong to the VibeSpace at {folder}.', { folder: String(e.other) });
+    if (e && e.whose === 'program') return t("Nothing shows VibeSpace started it: it may be your own browser or another program's.");
+    return t("VibeSpace could not tell whether it started this browser — it may be from before an update, or another VibeSpace's.");
+  }
+  function unprovenLabel(e) { return e && e.label ? String(e.label) : e && e.kind === 'conversation' ? t("A conversation's browser") : t('A browser this VibeSpace can no longer name'); }
+  /** ONE ROW of THE LIST: its name, whose it may be, and «End it…» — the person's own press, behind a confirm that names whose it is */
+  function unprovenRow(e) {
+    const row = el('div', 'bprof-row bprof-unproven');
+    const ident = el('div', 'bprof-ident'); ident.appendChild(el('span', 'bprof-label', unprovenLabel(e))); row.appendChild(ident);
+    cell(row, 'bprof-why chat-status-dim', unprovenWhose(e));
+    const end = el('button', 'file-tool-btn bprof-btn bprof-end-held', t('End it…'));
+    end.title = t('End this browser by its identity — VibeSpace asks first whose it may be');
+    end.onclick = async () => {
+      const yes = await showConfirmDialog({ title: t('End this browser?'), message: [unprovenWhose(e), t('Its processes are ended by their identity; its tabs close, the logins in its folder stay. Nothing else is touched.')].join(' '), confirmText: t('End it') });
+      if (!yes) return;
+      const res = await act(`/api/browser/unproven/${encodeURIComponent(String(e.token || ''))}/end`, jsonInit('POST'), t('Could not end the browser'));
+      const rs = res ? String(res.result || '') : '';
+      const notEnded = rs === 'unproven' ? t('Not ended — that process number now belongs to another process') : rs === 'survived' ? t('Not ended — the browser did not exit') : null;
+      if (res) showToast(notEnded || (rs === 'gone' ? t('That browser had already exited — nothing to end') : t('Ended that browser')), { duration: notEnded ? 6000 : 4000 });
+      load();
+    };
+    row.append(end);
+    return row;
+  }
   function orphanRow(o) {
     const row = el('div', 'bprof-row bprof-orphan');
     const ident = el('div', 'bprof-ident'); ident.appendChild(el('span', 'bprof-label bprof-mono', String(o.name || ''))); ident.title = String(o.dir || ''); row.appendChild(ident);
@@ -1437,6 +1463,9 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       keptSec.appendChild(row);
     }
     for (const kk of [...keptRows.keys()]) if (!kseen.has(kk)) keptRows.delete(kk);
+    // 主开发 r10248 (2), row B-456e: THE LIST — only when it holds one (an empty list shows NOTHING AT ALL: no heading, no count, no notice)
+    { const ul = Array.isArray(v.unprovenBrowsers) ? v.unprovenBrowsers : [];
+      if (ul.length) { const us = section(t('Browsers VibeSpace could not prove it started'), t('Still running. VibeSpace leaves them alone — End one here if it is yours.')); for (const e of ul) us.appendChild(unprovenRow(e)); } }
     // design 015 (d): the unregistered directories FOLD by default — the head says how many and how much; open, they
     // list by size (largest first), each with Adopt… / Set aside
     const ol = orphanOrder(v.orphans || []);

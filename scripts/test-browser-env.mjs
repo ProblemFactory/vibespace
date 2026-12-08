@@ -162,7 +162,7 @@ function mkEnv(settings, userCfg) {
       'CONTROL (B-1789 cure, a launch tail without the switches): the composer browser-env\'s spawn file is made by (the call above, as envFor makes it) carries none — the spawn-file legs above are RED on it', cg.args);
   }
   const esrc = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
-  const CANCH = '    out.args = B.launchTail(out.args, childKey);';
+  const CANCH = '    out.args = B.launchTail(out.args, childKey, { hub: hubIdNow() });';   // row B-456e U3: the helper's line carries the hub's switch
   if (!esrc.includes(CANCH)) ok(false, 'the anchor of the control «B-1789 the helper\'s copy» is not in the source (src/server/browser-env.js)');
   else {
     const BEc = MQ.load('src/server/browser-env.js', editAnchor(esrc, CANCH, '    out.args = B.withKeeperMark(out.args, childKey);', "src/server/browser-env.js"), 'b1789-child-mark-only'); // stale-pins: kept — the release's helper line
@@ -235,7 +235,7 @@ fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringif
   const p = k.createProfile({ label: 'Plain' }, { owner: { kind: 'instance', id: null } });
   await k.start(p.id, { why: 'test' });
   const L1 = fake.launches().at(-1);
-  ok(gateOf(L1) && gateOf(L1.config) && argList(L1.config.args).join(' ') === `--no-sandbox ${FLAG} --disable-logging --log-level=3 --vibespace-keeper=${p.id}` && !L1.args && k._reg().browsers[p.id].automationFlag === true && k._reg().browsers[p.id].quietLog === true, 'a named chromium profile\'s launch ran with the flag + the quiet log switches (lane browser-stderr-pipe) (the user\'s args kept, the mark last) and its record is stamped', L1);
+  ok(gateOf(L1) && gateOf(L1.config) && argList(L1.config.args).join(' ') === `--no-sandbox ${FLAG} --disable-logging --log-level=3 --vibespace-keeper=${p.id} --vibespace-hub=${k.hubSwitch()}` && gateOf(k.hubSwitch()) && !L1.args && k._reg().browsers[p.id].automationFlag === true && k._reg().browsers[p.id].quietLog === true, 'a named chromium profile\'s launch ran with the flag + the quiet log switches (lane browser-stderr-pipe) (the user\'s args kept, the mark and this hub\'s switch last — row B-456e U3: the pair) and its record is stamped', L1);
   const pc = k.createProfile({ label: 'Other build', provider: FIXTURE_ID }, { owner: { kind: 'instance', id: null } });
   await k.start(pc.id, { why: 'test' });
   const L2 = fake.launches().at(-1);
@@ -246,7 +246,7 @@ fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringif
   const stamped = argList(JSON.parse(fs.readFileSync(k.machineConfigFile('machine', p.id), 'utf8')).args).includes(FLAG);
   delete rec.automationFlag;
   const before = JSON.parse(fs.readFileSync(k.machineConfigFile('machine', p.id), 'utf8'));
-  ok(gateOf(stamped) && !argList(before.args).includes(FLAG) && argList(before.args).at(-1) === `--vibespace-keeper=${p.id}`, 'the file follows the RECORD\'s stamp: a browser launched before the change (no stamp) keeps its file without the flag — a different launch config would relaunch its Chrome (the holdDialogs precedent)', before);
+  ok(gateOf(stamped) && !argList(before.args).includes(FLAG) && argList(before.args).slice(-2).join(' ') === `--vibespace-keeper=${p.id} --vibespace-hub=${k.hubSwitch()}`, 'the file follows the RECORD\'s stamp: a browser launched before the change (no stamp) keeps its file without the flag — a different launch config would relaunch its Chrome (the holdDialogs precedent)', before);
   const file = k.configFileFor({ ephemeral: false, pairs: null });
   ok(gateOf(file) && !argList(JSON.parse(fs.readFileSync(file, 'utf8')).args).includes(FLAG), 'a lease session\'s machine.json (it never launches) carries no flag', file);
   settings['browser.automationFlag'] = false;
@@ -254,7 +254,7 @@ fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringif
   const p2 = k2.createProfile({ label: 'Off' }, { owner: { kind: 'instance', id: null } });
   await k2.start(p2.id, { why: 'test' });
   const L3 = fake.launches().at(-1);
-  ok(gateOf(L3) && !argList(L3.config.args).includes(FLAG) && argList(L3.config.args).at(-1) === `--vibespace-keeper=${p2.id}` && k2._reg().browsers[p2.id].automationFlag === false, '`browser.automationFlag: false` ⇒ the keeper\'s launch carries no flag (the mark still last)', L3);
+  ok(gateOf(L3) && !argList(L3.config.args).includes(FLAG) && argList(L3.config.args).slice(-2).join(' ') === `--vibespace-keeper=${p2.id} --vibespace-hub=${k2.hubSwitch()}` && gateOf(k2.hubSwitch()) && k2._reg().browsers[p2.id].automationFlag === false, '`browser.automationFlag: false` ⇒ the keeper\'s launch carries no flag (the mark and this hub\'s switch still last)', L3);
   await k2.stop(p2.id, { why: 'test' });
 }
 

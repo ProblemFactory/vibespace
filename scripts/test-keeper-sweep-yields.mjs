@@ -60,7 +60,7 @@ const F = require('../src/browser-facts.js');
 // row B-456e U1 (主开发 r9826 / r9829): THE PROCESSES THIS SUITE PLANTS stand for this hub's own daemons — `sleep`s spawned before
 // their data folder exists, carrying no launch config — so its keepers are handed that one fact (src/hub-mark.js recordProof's seam);
 // every liveness is still read by pid + start, and a pid that names no process is still gone
-const PLANTED = { procless: false, alive: (pid, st) => { const v = require('../src/proc-identity.js').aliveIdentity({ pid, starttime: st }); return v === true ? true : v === false ? false : null; }, configOf: () => 'this hub\'s', outputOf: () => null, ownConfig: () => true, ownOutput: () => false };
+const PLANTED = { procless: false, alive: (pid, st) => { const v = require('../src/proc-identity.js').aliveIdentity({ pid, starttime: st }); return v === true ? true : v === false ? false : null; }, configOf: () => 'this hub\'s', outputOf: () => null, sameConfig: () => true, sameOutput: () => false, namesHere: () => false };   // r10248 (1): the facts are «the same file», never a name
 const B = require('../src/browser-profiles.js');
 let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 600) : '')); } };

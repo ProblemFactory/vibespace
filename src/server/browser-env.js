@@ -186,12 +186,17 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   // key is never minted again) — by default READ OFF data/browser-kept.json (file-based, like the bindings: the two
   // instances of this module in one server, ws-create's and the routes', read the same object)
   keepOn = null, keptKeys = null,
+  // row B-456e U3 (主开发 r10240): THE HUB's SWITCH beside the launch mark — this hub's id, only while its own mark is settled (null
+  // otherwise: no switch is written). By default asked of THIS process's keeper (its hubSwitch), lazily, as ws-create asks its kept store
+  hubSwitchId = null,
   // r3786 (LAW 4): the kept store's facts for the boot sweep — the keys whose folder's true note names a conversation (null = unknown;
   // undefined = no live store in this process: then a folder holding a note file is never removed by age)
   keptNoted = null,
   // r3961 (hold 3 (a)): the kept store's order for a create — () => Promise<{ done, code }> (its reconciled: the reconcile in flight
   // ended, or its bound is over; one that ended unknown asked again). Absent: no live store, nothing to wait for
   keptReady = null } = {}) {
+  /** row B-456e U3: the hub's switch id NOW (a suite's seam, else THIS process's keeper, asked lazily; null: no switch) */
+  const hubIdNow = () => { try { if (typeof hubSwitchId === 'function') return hubSwitchId() || null; const k = require('./browser-keeper.js').keeper(); return k && typeof k.hubSwitch === 'function' ? (k.hubSwitch() || null) : null; } catch { return null; } };
   const ENV_DIR = path.join(dataDir, 'browser-env');        // generated configs + pin symlinks (+ the C rung's `<key>.cwd`)
   const PROFILE_DIR = path.join(dataDir, 'browser-profiles'); // variant C scratch dirs (ours, swept)
   // lane browser-resource-care (B-afeb): THE TMPDIR every agent-browser process VibeSpace launches gets — the CLI mints its
@@ -470,7 +475,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       // VibeSpace's by its own command line (the binary scrubs the Chrome's environment; a directory proves nothing)
       // lane browser-stuck: a new spawn's browser holds page dialogs; lane browser-propose: …and stops announcing automation;
       // lane browser-resume: its kept directory
-      composed = B.generatedConfigParts({ userConfig: eff.user, projectConfig: eff.projectFile, pinnedDir: pin, keptDir, headed: headedSetting(), mark: key, holdDialogs: true, automationFlag: automationFlagOn() });
+      composed = B.generatedConfigParts({ userConfig: eff.user, projectConfig: eff.projectFile, pinnedDir: pin, keptDir, headed: headedSetting(), mark: key, hub: hubIdNow(), holdDialogs: true, automationFlag: automationFlagOn() });   // row B-456e U3: the pair (the conversation's own)
       const cfg = composed.config;
       // B-1789 (a sub-agent's child browser stopped answering ~20–25 s after its start, fb-a0d05b52b6 / fb-9427a5f43a): lane
       // browser-stderr-pipe's defence in depth (Chrome's logging off: QUIET_LOG_ARGS) never reached this spawn file. The
@@ -882,7 +887,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     const namesProfile = B.configNamesProfile(cfg);
     const out = { ...cfg };
     delete out.profile;
-    out.args = B.launchTail(out.args, childKey); // lane H verify r4: the child's browser carries ITS OWN launch mark, never the parent's — B-1789: its launch tail (a parent's file written before the quiet switches still gives its helper a quiet Chrome)
+    out.args = B.launchTail(out.args, childKey, { hub: hubIdNow() }); // row B-456e U3: + the hub's switch beside it (the pair) · lane H verify r4: the child's browser carries ITS OWN launch mark, never the parent's — B-1789: its launch tail (a parent's file written before the quiet switches still gives its helper a quiet Chrome)
     try {
       ensureDirs();
       const p = configPathFor(childKey);

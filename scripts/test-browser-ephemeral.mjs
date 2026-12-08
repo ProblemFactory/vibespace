@@ -371,7 +371,7 @@ const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').tri
     const ry = await post('/api/agent/browser/resolve', { argv: ['snapshot'] }, sy.agentToken);
     ok(ry.status === 200 && ry.json.kind === 'ephemeral' && ry.json.config === EPH_CFG, 'r3: /resolve names that file (`config`) — the one the keeper launched with', ry.json);
     const ec = (() => { try { return JSON.parse(fs.readFileSync(EPH_CFG, 'utf8')); } catch { return {}; } })(); // a pre-r4 tree goes RED here, never crashes
-    ok(ec.args === '--no-sandbox,--disable-logging,--log-level=3,' + B.keeperMarkArg(KEY_Y) && ec.proxy === 'http://127.0.0.1:3128' && JSON.stringify(ec.allowedDomains) === '["example.com"]' && !('profile' in ec) && !('cdp' in ec) && ((() => { try { return fs.statSync(EPH_CFG).mode; } catch { return 0; } })() & 0o777) === 0o600,
+    ok(ec.args === '--no-sandbox,--disable-logging,--log-level=3,' + B.keeperMarkArg(KEY_Y) + (k.hubSwitch() ? ',' + B.hubMarkArg(k.hubSwitch()) : '') /* row B-456e U3: the pair — the mark, then this hub's switch */ && ec.proxy === 'http://127.0.0.1:3128' && JSON.stringify(ec.allowedDomains) === '["example.com"]' && !('profile' in ec) && !('cdp' in ec) && ((() => { try { return fs.statSync(EPH_CFG).mode; } catch { return 0; } })() & 0o777) === 0o600,
       'r3/r4: its content is the user file by the one rule — the machine\'s own args / proxy / fence carried, the raw debugging port, `cdp` and the ephemeral-denied `profile` gone, THIS conversation\'s launch tail appended (B-1789 cure: the quiet log switches, then its mark); 0600', ec);
     ok(!/42945|dumpchrome|R3-UA-LAYERED/.test(JSON.stringify(ec)), 'r3: nothing of the agent directory\'s agent-browser.json reached it');
     // an attachment: the profile browser's file (the machine's own `profile` stays — AGENT_BROWSER_PROFILE names the dir anyway;
@@ -384,8 +384,8 @@ const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').tri
     const mc = JSON.parse(fs.readFileSync(MACH_CFG, 'utf8'));
     const PROF_CFG = path.join(DATA, 'browser-env', `machine-${nY.id}.json`);
     const pc = (() => { try { return JSON.parse(fs.readFileSync(PROF_CFG, 'utf8')); } catch { return {}; } })();
-    ok(ra.status === 200 && ra.json.kind === 'attachment' && ra.json.config === MACH_CFG && mc.args === '--no-sandbox' && !('cdp' in mc) && mc.profile === '/home/u/.agent-browser/default-profile' && gateOf(launches().some((l) => l.ns === B.sessionNameFor(nY.id) && l.config === PROF_CFG)) && pc.args === '--no-sandbox,' + B.AUTOMATION_FLAG + ',--disable-logging,--log-level=3,' + B.keeperMarkArg(nY.id) && !mc.args.includes('AutomationControlled') && pc.proxy === mc.proxy,
-      'r3/r4: an ATTACHMENT names the keeper\'s machine.json (its lease session never launches: raw debugging port and `cdp` gone, the machine\'s own keys kept); the profile browser itself was launched with machine-<id>.json — the same rule plus the automation flag (lane browser-propose step 1: a local chromium launch, before the mark) plus the quiet log switches (lane browser-stderr-pipe: a record launched with them, before the mark) plus ITS launch mark', { json: ra.json && { kind: ra.json.kind, config: ra.json.config }, mc, pc, l: launches().filter((l) => l.ns === B.sessionNameFor(nY.id)) });
+    ok(ra.status === 200 && ra.json.kind === 'attachment' && ra.json.config === MACH_CFG && mc.args === '--no-sandbox' && !('cdp' in mc) && mc.profile === '/home/u/.agent-browser/default-profile' && gateOf(launches().some((l) => l.ns === B.sessionNameFor(nY.id) && l.config === PROF_CFG)) && pc.args === '--no-sandbox,' + B.AUTOMATION_FLAG + ',--disable-logging,--log-level=3,' + B.keeperMarkArg(nY.id) + ',' + B.hubMarkArg(k.hubSwitch()) && gateOf(k.hubSwitch()) && !mc.args.includes('AutomationControlled') && pc.proxy === mc.proxy,
+      'r3/r4: an ATTACHMENT names the keeper\'s machine.json (its lease session never launches: raw debugging port and `cdp` gone, the machine\'s own keys kept); the profile browser itself was launched with machine-<id>.json — the same rule plus the automation flag (lane browser-propose step 1: a local chromium launch, before the mark) plus the quiet log switches (lane browser-stderr-pipe: a record launched with them, before the mark) plus ITS launch mark and this hub\'s switch beside it (row B-456e U3: the pair)', { json: ra.json && { kind: ra.json.kind, config: ra.json.config }, mc, pc, l: launches().filter((l) => l.ns === B.sessionNameFor(nY.id)) });
     // a user file that does not parse: the keeper's calls keep the CLI's own search (the CLI would refuse it too) — said, not silent
     fs.writeFileSync(UCFG, '{ torn');
     const warned = [];
@@ -1144,7 +1144,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   process.prependListener('exit', killAll6);
   const waitGone = async (pid, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms && alive(pid)) await sleep(25); return !alive(pid); };
   const logs6 = [];
-  const mk6 = (Kmod, tag, live6, home = HOME6, extra = {}, opts = {}) => { const e = { ...env6, HOME: home, ...extra }; return Kmod.create({ ...socketPlaces(), dataDir: path.join(R6, 'data-' + tag), homeDir: home, env: () => e, serverSetting: (x) => settings[x], liveKeys: () => live6, runtime: F.createBrowserRuntime({ env: e }), facts: F.createBrowserFacts({ env: e }), log: { log: (m) => logs6.push(String(m)), warn: (m) => logs6.push(String(m)), error() { } }, install: false, ...opts }); };
+  const mk6 = (Kmod, tag, live6, home = HOME6, extra = {}, opts = {}) => { const e = { ...env6, HOME: home, ...extra }; return Kmod.create({ ...socketPlaces(), dataDir: path.join(R6, 'data-' + tag), homeDir: home, env: () => e, serverSetting: (x) => settings[x], liveKeys: () => live6, runtime: F.createBrowserRuntime({ env: e }), facts: F.createBrowserFacts({ env: e }), log: { log: (m) => logs6.push(String(m)), warn: (m) => logs6.push(String(m)), error() { } }, install: false, hubSwitchOf: () => null /* row B-456e U3: section ⑥ runs a hub BEFORE the update (no switch written or believed); a U3 leg passes { hubSwitchOf: undefined } */, ...opts }); };
   const readLock = (d) => { try { const t = fs.readlinkSync(path.join(d, 'SingletonLock')); return Number((/-(\d+)$/.exec(t) || [])[1]) || null; } catch { return null; } };
   const devtools = (d) => { try { return fs.readFileSync(path.join(d, 'DevToolsActivePort'), 'utf8'); } catch { return null; } };
   const envKeysOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter((kv) => kv.startsWith('AGENT_BROWSER_')).map((kv) => kv.split('=')[0]); } catch { return null; } };
@@ -1204,9 +1204,9 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   //     check proved it by its folder (the directory this keeper minted) and its mark; 主开发 r10133 / r10136 (case (c) of the ten
   //     lines): neither proves a holder until the mark names the hub (U3) — the start is refused by name, the Chrome LEFT RUNNING and
   //     kept for the person's End on its row; the End ends exactly it, and the next start then launches
-  const noRecLeg = async (Kmod, tag) => {
+  const noRecLeg = async (Kmod, tag, kopts = {}) => {
     clear6();
-    const kk = mk6(Kmod, tag, new Set());
+    const kk = mk6(Kmod, tag, new Set(), HOME6, {}, kopts);
     const bank = kk.createProfile({ label: 'Pre ' + tag }, { owner: { kind: 'instance', id: null } });
     const r = { tag };
     try {
@@ -1239,9 +1239,9 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   // (b2) r3 MAJOR 1, the verifier's F8: the daemon RELAUNCHED its chrome in place (the user closed the window; the next verb
   //      under the keeper's own pairs), then the daemon is SIGKILLed before anything judged it — the tick ends the
   //      relaunched chrome (the minted directory's lock), and the profile starts again (never profile_locked)
-  const respawnLeg = async (Kmod, tag, { judge = null } = {}) => {
+  const respawnLeg = async (Kmod, tag, { judge = null, kopts = {} } = {}) => {
     clear6();
-    const kk = mk6(Kmod, tag, new Set());
+    const kk = mk6(Kmod, tag, new Set(), HOME6, {}, kopts);
     const bank = kk.createProfile({ label: 'Relaunch ' + tag }, { owner: { kind: 'instance', id: null } });
     const r = { tag };
     try {
@@ -1277,22 +1277,23 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   // profile's next start is refused by name and keeps it for the person's End on its row (the release ended it by the mark)
   ok(f6.state === 'stopped' && f6.c2GoneAfterTick === false && verdictOf(/profile_locked/.test(String(f6.restartErr || ''))), `⑥ r3 M1 under 主开发 r10136 (case (a)): the tick LEAVES the relaunched chrome ${f6.c2} (not the recorded one; the mark proves nothing until U3) and the next start is refused by name, the holder kept for the row's End (${f6.restartErr || 'started'})`, f6);
   ok(gateOf(f6.keptAfterTick) && !!f6.restartFacts && f6.restartFacts.endable === true && f6.restartFacts.mine === true && f6.endAnswer === 'ended' && verdictOf(f6.c2GoneAfterEnd), `⑥ case (a), WHAT THE PERSON SEES AND THE PRESS: right after the tick the row offers «End it…» (the reaper's folder pass KEPT the holder); the start's refusal carries endable + mine (the person's words: a VibeSpace browser this one cannot prove, End it from its row); the End ends exactly that chrome by its pid + start (${f6.endAnswer})`, { kept: f6.keptAfterTick, facts: f6.restartFacts, end: f6.endAnswer, gone: f6.c2GoneAfterEnd });
+  let healKeptOf = null;   // row B-456e U3: the case (d) scene, reached again by the U3 legs below
   { const ksrcK = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'); const MKp = mutantCopies('browser-ephemeral-u1-keep', REPO);
     const f6k = await respawnLeg(MKp.load('src/server/browser-keeper.js', editAnchor(ksrcK, '          keepHolder(rec.profileId, v, f.holder, d);\n', '          /* RED: the reaper keeps nothing */\n', "src/server/browser-keeper.js"), 'reaper-keeps-none'), 'relaunch-nokeep');
     ok(f6k.keptAfterTick === false && f6k.c2GoneAfterTick === false, 'RED (a reaper that reports and keeps nothing — the follow\'s gap) — the row offers no End until a start; the case (a) leg is red on it', { kept: f6k.keptAfterTick });
     // case (d): THE HEAL meets a marked holder that is not the recorded one (a leased profile whose chrome died; another chrome carrying
     // the profile's mark holds its folder) — the heal is refused by name, the holder left running and kept: the row offers the End at once
-    const healKept = async (Kmod, tag) => {
+    const healKept = async (Kmod, tag, kopts = {}, withSwitch = false) => {
       clear6();
       const KEYD = 'bk-0000c30d';
-      const kk = mk6(Kmod, tag, new Set([KEYD]));
+      const kk = mk6(Kmod, tag, new Set([KEYD]), HOME6, {}, kopts);
       const bank = kk.createProfile({ label: 'Heal kept ' + tag }, { owner: { kind: 'instance', id: null } });
       const r = { tag }; let other = null, otherId = null;
       try {
         await kk.attach({ profileId: bank.id, browserKey: KEYD, sessionId: 'sess-d' });
         const rec = kk.browserOf(bank.id); r.daemon = rec.pid; r.c1 = (rec.browser || {}).pid;
         { const id1 = identityNow(r.c1); if (id1) endId(id1, 'SIGTERM'); } await waitGone(r.c1);   // ended by its identity (test-pid-identity's ratchet)
-        other = await human6(bank.dir, [B.keeperMarkArg(bank.id)]); r.other = other.pid; otherId = identityNow(other.pid);   // its identity, read while it is surely this process
+        other = await human6(bank.dir, [B.keeperMarkArg(bank.id), ...(withSwitch && kk.hubSwitch() ? [B.hubMarkArg(kk.hubSwitch())] : [])]); r.other = other.pid; otherId = identityNow(other.pid);   // its identity, read while it is surely this process
         await kk.tick();
         const b = kk.browserOf(bank.id) || {}; r.closed = b.closed ? b.closed.code : null; r.closedFacts = b.closed ? { endable: b.closed.endable === true, mine: b.closed.mine === true } : null;
         const bv = (kk.list().browsers || {})[bank.id] || {}; r.kept = !!(bv.held && bv.held.endable);
@@ -1305,6 +1306,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       kk.shutdown(); killAll6();
       return r;
     };
+    healKeptOf = healKept;
     const d6 = await healKept(K, 'heal-kept');
     ok(!d6.threw && d6.closed === 'profile_locked' && !!d6.closedFacts && d6.closedFacts.endable === true && d6.closedFacts.mine === true && gateOf(d6.otherAlive) && gateOf(d6.kept) && d6.endAnswer === 'ended' && verdictOf(d6.otherGone), `⑥ case (d) of 主开发 r10136: the heal meets a chrome carrying the profile's mark that is not the recorded one — refused by name (${d6.closed}, its words a VibeSpace browser this one cannot prove), the holder LEFT RUNNING and kept: the row offers «End it…» at once, and the End ends exactly it (${d6.endAnswer})`, d6);
     const d6r = await healKept(MKp.load('src/server/browser-keeper.js', editAnchor(ksrcK, '        const endable = keepHolder(p.id, v, f.holder, p.dir);\n', '        const endable = false;   /* RED: the heal keeps nothing */\n', "src/server/browser-keeper.js"), 'heal-keeps-none'), 'heal-kept-red');
@@ -1986,10 +1988,10 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   // (d2) r3 MAJOR 1 (a), the invisible leak: an ephemeral's daemon relaunched its chrome in a NEW temp dir (0.38.1) — no
   //      directory the keeper knows names it, so only a RE-CAPTURE while the daemon is provably ours can; each of the
   //      three judges (the tick, a verb's start, a view's port) re-captures it, and the daemon's SIGKILL then ends it
-  const ephRespawnLeg = async (Kmod, tag, judge) => {
+  const ephRespawnLeg = async (Kmod, tag, judge, kopts = {}) => {
     clear6();
     const KEYR = { tick: 'bk-0000b611', start: 'bk-0000b612', view: 'bk-0000b613', none: 'bk-0000b615' }[judge] || 'bk-0000b614';
-    const kk = mk6(Kmod, tag, new Set([KEYR]));
+    const kk = mk6(Kmod, tag, new Set([KEYR]), HOME6, {}, kopts);
     const pairsR = [...B.browserEnvFor({ browserKey: KEYR, variant: B.VARIANTS.N, idleMs: 600000 })];
     const r = { tag, judge };
     try {
@@ -2029,9 +2031,36 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   // conversation's row; the mark proves nothing until U3
   ok(!l3.threw && gateOf(l3.sameDaemon) && gateOf(l3.c2) && l3.c2 !== l3.c1 && l3.d2 !== l3.d1 && gateOf(l3.c2Marked) && !(l3.recorded && l3.recorded.pid === l3.c2) && gateOf(l3.c2AliveAfterKill) && l3.state === 'stopped' && !l3.c2Gone && verdictOf(l3.said.some((x) => /launch mark/.test(x) && /kept for the person's End/.test(x))), `⑥ r4 LOW 3: an ephemeral's chrome relaunched in a NEW temp dir (${l3.c1} → ${l3.c2}) and its daemon SIGKILLed before any judge — nothing recorded it, its command line carries ${B.keeperMarkArg('bk-0000b615')}: under 主开发 r10136 the scan REPORTS it and KEEPS it for the person's End (never ended by the mark)`, l3);
   { const ksrcSc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'); const MSc = mutantCopies('browser-ephemeral-scan', REPO);
-    const l3r = await ephRespawnLeg(MSc.load('src/server/browser-keeper.js', editAnchor(ksrcSc, '      if (holderWitnessed(h)) {', '      if (true) {   /* RED: the scan ends by the mark */', "src/server/browser-keeper.js"), 'scan-ends'), 'eph-none-red', 'none');
+    const l3r = await ephRespawnLeg(MSc.load('src/server/browser-keeper.js', editAnchor(ksrcSc, '      if (holderWitnessed(h, scanMark)) {', '      if (true) {   /* RED: the scan ends by the mark */', "src/server/browser-keeper.js"), 'scan-ends'), 'eph-none-red', 'none');
     ok(!l3r.threw && l3r.c2Gone === true, 'RED (a scan that ends by the mark) — the relaunched chrome is ENDED; the case (b) leg is red on it', l3r);
     for (const r of copiesCensus(MSc.files, MSc.dir, REPO, { minCopies: 1, label: '⑥ r10136 scan ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail)); }
+  // ── row B-456e U3 (主开发 r10240 / r10248): AFTER THE UPDATE the cases a to d close. Every leg above runs this section's keepers as a hub
+  // BEFORE the update (hubSwitchOf: no switch written or believed) — a browser launched before the update. Here the keeper is the real
+  // one: a Chrome it launches carries THIS hub's id beside its mark (the stand-in daemon hands its config's args to Chrome, as the real
+  // driver does), so its leak is proven by its own command line and ended as the release ended it. RED: the switch never believed.
+  {
+    const REAL = { hubSwitchOf: undefined };
+    const ksU3 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), MU3 = mutantCopies('browser-ephemeral-u3', REPO);
+    const NEVER = MU3.load('src/server/browser-keeper.js', editAnchor(ksU3, '    const id = hubSwitch();\n    if (!id) return false;', '    const id = null;   /* RED: the switch never believed */\n    if (!id) return false;', 'src/server/browser-keeper.js'), 'switch-never');
+    const ua = await respawnLeg(K, 'u3-relaunch', { kopts: REAL });
+    ok(!ua.threw && gateOf(ua.c2) && ua.c2GoneAfterTick === true && verdictOf(ua.restarted === 'ready'), `⑥ U3 case (a) AFTER THE UPDATE: the chrome relaunched in place (${ua.c2}) carries this hub's id beside its mark — the tick ENDS it, as the release did, and the profile starts`, ua);
+    const uar = await respawnLeg(NEVER, 'u3-relaunch-red', { kopts: REAL });
+    ok(uar.c2GoneAfterTick === false, 'RED (the switch never believed) — the relaunched chrome is left; the U3 case (a) leg is red on it', uar);
+    const ub = await ephRespawnLeg(K, 'u3-eph', 'none', REAL);
+    ok(!ub.threw && gateOf(ub.c2) && ub.c2Gone === true, `⑥ U3 case (b) AFTER THE UPDATE: a conversation's chrome relaunched in a new temp folder carries this hub's id — the tick's scan ENDS it`, ub);
+    const ubr = await ephRespawnLeg(NEVER, 'u3-eph-red', 'none', REAL);
+    ok(ubr.c2Gone === false, 'RED (the switch never believed) — the conversation\'s chrome is kept, not ended; the U3 case (b) leg is red on it', ubr);
+    const uc = await noRecLeg(K, 'u3-norec', REAL);
+    ok(!uc.threw && uc.restarted === 'ready' && uc.orphanGone === true, `⑥ U3 case (c) AFTER THE UPDATE: the chrome whose record lost its identity carries this hub's id — the start ENDS it and the profile starts`, uc);
+    const ucr = await noRecLeg(NEVER, 'u3-norec-red', REAL);
+    ok(ucr.orphanGone === false, 'RED (the switch never believed) — the start refuses it; the U3 case (c) leg is red on it', ucr);
+    const healKept = healKeptOf;
+    const ud = await healKept(K, 'u3-heal', REAL, true);
+    ok(!ud.threw && ud.otherAlive === false && ud.closed == null, `⑥ U3 case (d) AFTER THE UPDATE: the heal's holder carries this hub's id — the heal ENDS it and heals, no End needed`, ud);
+    const udr = await healKept(NEVER, 'u3-heal-red', REAL, true);
+    ok(udr.otherAlive === true && udr.closed === 'profile_locked', 'RED (the switch never believed) — the heal refuses it and keeps it; the U3 case (d) leg is red on it', udr);
+    for (const r of copiesCensus(MU3.files, MU3.dir, REPO, { minCopies: 1, label: '⑥ U3 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+  }
   // (e) L4 + r3 LOW 3: a RECYCLED pid (alive, another starttime) is not the daemon — a view of the ephemeral is refused
   //     browser_stopped without asking the CLI; with NO /proc (every starttime unreadable, macOS) a record is NOT judged
   //     gone (never guessed); but on a machine that reads starttimes, a record that carries NONE is unprovable ⇒ gone

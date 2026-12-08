@@ -880,7 +880,7 @@ function pinFenceConflict({ userConfig = {}, pinnedDir = null }) {
  * watched browser (measured). `userConfig` alone (no `projectConfig`) is the
  * pre-r3 call shape and composes the same way.
  */
-function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir = null, keptDir = null, headed = null, mark = null, holdDialogs = false, automationFlag = false, quietLog = true }) {
+function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir = null, keptDir = null, headed = null, mark = null, hub = null, holdDialogs = false, automationFlag = false, quietLog = true }) {
   const r = VERBS.sanctionedConfig({ user: userConfig, project: projectConfig, deny: Object.keys(EPHEMERAL_DENY) });
   const out = r.config;
   // OUR value is ours to coerce; the user's rides across verbatim.
@@ -900,7 +900,7 @@ function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir
   // lane H verify r4: the keeper's launch MARK (the browser key this config's browser runs for) — how its Chrome is
   // proven VibeSpace's by its command line after its daemon is gone (a user/project file's own mark was dropped above);
   // B-1789 cure: it rides THE LAUNCH TAIL, Chrome's logging off before it (quietLog: false only for a record launched without)
-  if (mark || quietLog) out.args = launchTail(out.args, mark, { quiet: quietLog });
+  if (mark || quietLog) out.args = launchTail(out.args, mark, { quiet: quietLog, hub });   // row B-456e U3: + the hub's switch beside the mark
   return { config: out, dropped: r.dropped, automationFlag: flag.why };
 }
 function generatedConfig(args) { return generatedConfigParts(args).config; }
@@ -2753,27 +2753,40 @@ function sameDir(a, b) { const n = (x) => String(x || '').replace(/\/+$/, ''); r
  * MENTIONED inside another argument is none); a title-rewritten one (the real Chrome's: ONE space-joined string) as
  * words. Ownership of a process is proven by a mark WE put on its command line — never by the directory it sits in.
  */
-function keeperMarksOf(cmdline) {
+function keeperMarksOf(cmdline) { return switchValuesOf(cmdline, VERBS.KEEPER_MARK); }
+/** The values of one launch switch `<name>=<v>` on a command line — the exact rule both of the keeper's switches are read by. PURE. */
+function switchValuesOf(cmdline, name) {
   const s = String(cmdline == null ? '' : cmdline).replace(/\0+$/, '');
-  const pre = VERBS.KEEPER_MARK + '=';
+  const pre = name + '=';
   const out = [];
   const add = (v) => { if (v && !out.includes(v)) out.push(v); };
   if (s.includes('\0')) { for (const a of s.split('\0')) if (a.startsWith(pre)) add(a.slice(pre.length)); return out; }
   for (const w of s.split(/\s+/)) if (w.startsWith(pre)) add(w.slice(pre.length));
   return out;
 }
+/** row B-456e U3 (主开发 r10240): THE HUB's SWITCH — the shape src/hub-mark.js mints (HUB_ID_RE: h + ten base32 letters; test-hub-mark
+ *  holds the two equal). `--vibespace-hub=<id>` beside the mark, written only by THE LAUNCH TAIL and the attach argv, only for a hub whose
+ *  own mark is settled (the keeper hands none otherwise). → the switch, or null for no id of that shape. PURE. */
+const HUB_SWITCH_ID_RE = /^h[a-z2-7]{10}$/;
+function hubMarkArg(id) { return HUB_SWITCH_ID_RE.test(String(id == null ? '' : id)) ? `${VERBS.HUB_MARK}=${String(id)}` : null; }
+/** THE ONE PARSER of the hub's switch (the mark's exact rule): every id a command line carries. Its one reader is the keeper's lock door
+ *  (the input of the holder's witness) — test-hub-mark's census holds it there. PURE. */
+function hubMarksOf(cmdline) { return switchValuesOf(cmdline, VERBS.HUB_MARK); }
 /** The mark switch for one launch: `--vibespace-keeper=<value>` (a profile id, or an ephemeral's browser key). */
 function keeperMarkArg(value) { return `${VERBS.KEEPER_MARK}=${String(value)}`; }
 /** A config's `args` WITH the keeper's mark for `value` (any other mark — a forged one — dropped first): a string stays
- *  a string (joined the way it is separated), a list a list; nothing ⇒ the mark alone. PURE. */
-function withKeeperMark(args, value) {
-  const mark = keeperMarkArg(value);
-  const isMark = (x) => String(x).trim().startsWith(VERBS.KEEPER_MARK + '=') || String(x).trim() === VERBS.KEEPER_MARK;
-  if (Array.isArray(args)) return [...args.filter((x) => !isMark(x)), mark];
-  if (typeof args !== 'string' || !args.trim()) return mark;
+ *  a string (joined the way it is separated), a list a list; nothing ⇒ the mark alone. Row B-456e U3: `hub` (this hub's id, handed only
+ *  while its own mark is settled) rides beside it as THE PAIR — the mark, then the hub's switch; a forged switch is dropped like a forged
+ *  mark; no hub id ⇒ the mark alone, as before. PURE. */
+function withKeeperMark(args, value, hub = null) {
+  const mark = keeperMarkArg(value), sw = hubMarkArg(hub);
+  const isMark = (x) => { const t = String(x).trim(); return t.startsWith(VERBS.KEEPER_MARK + '=') || t === VERBS.KEEPER_MARK || t.startsWith(VERBS.HUB_MARK + '=') || t === VERBS.HUB_MARK; };
+  const pair = sw ? [mark, sw] : [mark];
+  if (Array.isArray(args)) return [...args.filter((x) => !isMark(x)), ...pair];
+  if (typeof args !== 'string' || !args.trim()) return pair.join(',');
   const sep = args.includes('\n') ? '\n' : ',';
   const kept = args.split(/[,\n]/).map((x) => x.trim()).filter((x) => x && !isMark(x));
-  return [...kept, mark].join(sep);
+  return [...kept, ...pair].join(sep);
 }
 /** B-1789 cure (主开发 11:12Z: «the switches live where every launch road passes»): THE LAUNCH TAIL — every args list a
  *  VibeSpace launch hands Chrome (a driver config's `args`, an engine's AGENT_BROWSER_ARGS, a provider's own list, a
@@ -2784,9 +2797,9 @@ function withKeeperMark(args, value) {
  *  test-browser-stderr-pipe's census finds every launch road by what it calls and refuses one that marks a launch, or
  *  quiets one, any other way. (The keeper's own argv road — attachArgv, Chrome started without the driver — composes a
  *  whole argv under its own census and carries QUIET_LOG_ARGS itself.) */
-function launchTail(args, mark, { quiet = true } = {}) {
+function launchTail(args, mark, { quiet = true, hub = null } = {}) {
   const a = quiet ? VERBS.withQuietLogging(args) : args;
-  return mark ? withKeeperMark(a, mark) : a;
+  return mark ? withKeeperMark(a, mark, hub) : a;   // row B-456e U3: the hub's switch only beside a mark (THE PAIR)
 }
 /**
  * LANE BROWSER-PROPOSE (step 1, userW's fleet pod 2026-09-30: a FRESH Google sign-in refused with "This browser or app
@@ -3885,7 +3898,7 @@ module.exports = {
   rememberDirHosts, dirHostsOf, DIR_HOSTS_MAX, dirHostsEvicted, rekeyDirHosts, LINEAGE_MARKER, isLineageToken, // verify r4 (S26b): the lineage per DIRECTORY, outliving a retired record; r5: keyed by identity, the evictions handed back; r6: the directory's own marker is the witness (the inode is an r5-era fallback)
   lineageVerdict, legacyLockWitness, dedupeDirHostsByToken, dirHostsDeduped, // verify r7: one token ⇒ ONE directory (the bearer tells a restore from a copy), the .199 record's own browser pid as the upgrade's witness, one token ⇒ one entry at load
   parseDevToolsActivePort, cdpEndpointOf, // verify r8: the second legacy witness — the record's cdpUrl vs the directory's DevToolsActivePort (what a .199 boot on the new pod leaves)
-  keeperMarksOf, keeperMarkArg, withKeeperMark, launchTail, launchedByCli, // lane H verify r4: the keeper's launch mark (ownership by cmdline, never by directory)
+  keeperMarksOf, keeperMarkArg, withKeeperMark, launchTail, launchedByCli, hubMarkArg, hubMarksOf, HUB_SWITCH_ID_RE, // row B-456e U3: the hub's switch (maker + its one parser) // lane H verify r4: the keeper's launch mark (ownership by cmdline, never by directory)
   AUTOMATION_FLAG, automationFlagVerdict, withAutomationFlag, // lane browser-propose: the one launch flag that stops Chromium announcing automation
   HEAL_BUDGET, HEAL_WINDOW_MS, HEAL_DAY_BUDGET, HEAL_DAY_MS, HEAL_RETRY_MS, HEAL_FRESH_AT, healLedger, healBudgetVerdict, rejudgeVerdict, freshDaemonDue, unstableText, unstableNotice, // lane H verify r5: the heal ledger + budget
   HEAL_FAIL_BUDGET, HEAL_FAIL_SPAN_MS, failedAskVerdict, // lane H verify r6: a failed relaunch ask is not a relaunch — its own streak + cap

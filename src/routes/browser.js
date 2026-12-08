@@ -587,6 +587,16 @@ router.post('/api/browser/hub-doubt', async (req, res) => {
   const answer = req.body && typeof req.body.answer === 'string' ? req.body.answer : '';
   try { const r = await k.answerHubDoubt(answer); res.status(r.ok ? 200 : r.code === 'bad_answer' ? 400 : 409).json({ ok: !!r.ok, kind: r.kind || null, ...(r.ok ? {} : { error: r.error, code: r.code }), ...(r.released != null ? { released: r.released } : {}) }); } catch (e) { fail(res, e); }
 });
+// 主开发 r10248 (2), row B-456e: THE PERSON's END of a browser on THE LIST (Housekeeping: «Browsers VibeSpace could not prove it started»)
+// — the owner's door only (never an agent's bearer); the entry by its token (no process number in any view or answer)
+router.post('/api/browser/unproven/:token/end', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  if (refuseAgentBearer(req, res, HUB_MARK_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (!/^u\d{1,9}$/.test(String(req.params.token || ''))) return res.status(400).json({ error: 'bad token', code: 'bad-request' });
+  if (typeof k.endUnproven !== 'function') return res.status(503).json({ error: 'this keeper keeps no such list', code: 'unavailable' });
+  try { const r = await k.endUnproven(req.params.token); res.status(r.ok ? 200 : 409).json(r.ok ? { ok: true, result: r.result, said: r.said } : { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
+});
 router.post('/api/browser/profiles/:id/end-held', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, HUB_MARK_IS_USERS)) return;

@@ -1146,6 +1146,10 @@ const RAW_CONFIG_KEYS = Object.freeze(['cdp', 'autoConnect']);
  *  keeper's own — never the directory it sits in (a human may open that) — so no user or project file may carry it:
  *  it is in RAW_ARG_RE (dropped from both, said like every raw switch) and only the keeper writes it. */
 const KEEPER_MARK = '--vibespace-keeper';
+/** row B-456e U3 (主开发 r10240): THE HUB's SWITCH beside the mark — `--vibespace-hub=<the hub's id>`; written only by the keeper's launch
+ *  tail (src/browser-profiles.js), so it is in RAW_ARG_RE too: no user, project or engine list may carry it. The id is no secret and
+ *  opens nothing: it stands on a command line every process of the user reads, and proves only a holder this hub may end. */
+const HUB_MARK = '--vibespace-hub';
 /** lane browser-stderr-pipe's QUIET SWITCHES (src/browser-stderr.js names the cause and re-exports these) — B-1789 cure: the
  *  rule lives HERE, PURE, because THE LAUNCH TAIL (browser-profiles launchTail, a PURE module the client bundle reaches)
  *  composes it: Chromium's logging off (`--disable-logging`) and nothing below FATAL (`--log-level=3` — LOG(ERROR) reaches
@@ -1167,7 +1171,7 @@ function withQuietLogging(args) {
   const sep = args.includes('\n') ? '\n' : ',';
   return [...quietArgListOf(args), ...QUIET_LOG_ARGS].join(sep);
 }
-const RAW_ARG_RE = /^--(?:remote-debugging-[a-z-]+|remote-allow-origins|user-data-dir|profile-directory|vibespace-keeper)(?:=|$)/;
+const RAW_ARG_RE = /^--(?:remote-debugging-[a-z-]+|remote-allow-origins|user-data-dir|profile-directory|vibespace-keeper|vibespace-hub)(?:=|$)/;
 /** lane engine-spi-egress r2: names only the KEEPER sets on an engine launch (never an engine's): the display platform (the
  *  keeper's display plan pins it — an engine naming wayland must not undo the hidden window's x11) and every proxy switch (the
  *  keeper's egress proxy; the engine verdict refuses them by name first). Matched on a dash-normalised name (splitLaunchArgs). */
@@ -1643,6 +1647,7 @@ module.exports = {
   CONFIG_KEY, PROJECT_CONFIG_KEYS, RAW_CONFIG_KEYS, RAW_ARG_RE, sanitizeArgs, sanctionedConfig,
   driverArgsList, driverArgsText, splitLaunchArgs, mergeLaunchArgs, KEEPER_ONLY_RE, // lane engine-args-string: the driver's `args` — its reading, THE one writer, the keeper | engine split
   KEEPER_MARK, // lane H verify r4: the keeper's launch mark (only the keeper writes it)
+  HUB_MARK, // row B-456e U3: the hub's switch beside it (only the launch tail writes it)
   QUIET_LOG_ARGS, quietLogVerdict, withQuietLogging, // lane browser-stderr-pipe's quiet switches (B-1789 cure: PURE here, for THE LAUNCH TAIL)
   // r4
   AGENT_BROWSER_CLI, TABLE_VERSION, versionDrift, NAV_VERBS, localSchemeOf, stateFileVerdict, parseBatchStdin,
