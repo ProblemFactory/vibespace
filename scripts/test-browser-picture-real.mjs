@@ -323,6 +323,7 @@ async function c6Facts(s, ids) {
   for (const e of s.events.filter((x) => x.method === 'Target.attachedToTarget')) { const ti = e.params.targetInfo || {}; const o = ti.type === 'iframe' ? await s.call('DOM.getFrameOwner', { frameId: ti.targetId }) : null; attached.push({ type: ti.type, url: ti.url, at: e.at, backend: o && o.result ? o.result.backendNodeId : null, error: o && o.error ? o.error.message : null }); }
   const dv = await s.call('Runtime.evaluate', { expression: `(${JSON.stringify(ids)}).map((id) => { const el = document.getElementById(id); if (!el) return [id, null]; const r = el.getBoundingClientRect(); let svg; try { svg = typeof el.getSVGDocument === 'function' ? el.getSVGDocument() !== null : 'no method'; } catch (e) { svg = 'threw ' + e.name; } return [id, { cw: 'contentWindow' in el ? el.contentWindow !== null : 'no property', cd: 'contentDocument' in el ? el.contentDocument !== null : 'no property', svg, box: { x: r.left, y: r.top, w: r.width, h: r.height } }]; })`, returnByValue: true });
   const world = Object.fromEntries((dv.result && dv.result.result && dv.result.result.value) || []);
+  await s.call('Page.bringToFront');   // test-ci-gate §2o: the page measured is the page in front at its capture (the suite opens a page a kind)
   const shot = await s.call('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
   const img = shot.result && shot.result.data ? PNG.decode(Buffer.from(shot.result.data, 'base64')) : null;
   const rows = ids.map((id) => {

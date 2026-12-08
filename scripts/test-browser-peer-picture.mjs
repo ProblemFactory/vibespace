@@ -208,7 +208,7 @@ console.log('⑨ r9750: frames of every kind by the browser\'s own word; the sec
   ] }] }] };
   const RED_TPL = MC.load('src/browser-peer-picture.js', anchored(PSRC, "    if (x.contentDocument) st.push(x.contentDocument);\n  }\n  return { closed, owners, named };", "    if (x.contentDocument) st.push(x.contentDocument);\n    if (x.templateContent) st.push(x.templateContent);\n  }\n  return { closed, owners, named };", 'template walked'), 'template-walked');
   const tf = P.pierceFacts(TPL), tr = RED_TPL.pierceFacts(TPL);
-  ok(tf.owners === 0 && tf.closed === 0 && P.closedShadowRoots(TPL) === 0 && P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], childFrames: 0, ...tf }).ok === true && tr.owners === 2 && tr.closed === 1,
+  ok(tf.owners === 0 && tf.closed === 0 && P.closedShadowRoots(TPL) === 0 && P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], childFrames: 0, ...tf }).ok === true && tr.owners === 1 && tr.closed === 1,   // C6: the template's EMBED (no frame id of its own) is no owner by name — the red counts the IFRAME
     'r9999: a frame element (and a closed root) inside a TEMPLATE\'s inert content — in the light tree and in an open shadow root — counts nothing: no owner, the picture TAKEN; RED: a copy that still walks a template\'s content refuses the page as a frame', { cured: tf, red: tr });
   const vp = { viewport: { w: 100, h: 60, scale: 1 }, dpr: 1, fields: [] };
   ok(P.readVerdict({ ...vp, childFrames: 1 }).why === 'frame' && P.readVerdict({ ...vp, owners: 1 }).why === 'frame' && P.readVerdict(vp).ok,
