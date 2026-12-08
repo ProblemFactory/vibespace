@@ -9053,6 +9053,14 @@ function create(deps = {}) {
     // a write re-judges its row, the clock only takes one out — instead of judging every row of the account each pass
     const fresh = (k, en) => !!en && k.startsWith(`${rec.id}/`) && (Number(en.lastAt) > t - Rev.RECHECK_FRESH_MS || (Array.isArray(en.wokeFor) && en.wokeFor.some((w) => w && w.vid !== null && Number(w.at) > t - Rev.RECHECK_WOKE_MS)));
     const kept = keptFor('revisions', rec, '', fresh, t);
+    // ROAD 2 (r10025; lane hub-loop-stalls, 主开发 r10252): THE RECHECK READS NO TAIL ON THE LOOP — each row's tail by the store's
+    // readTailSettled, one row at a time in the kept order (the vendor's asks unchanged: the same, in the same order, at most
+    // RECHECK_PER_PASS). THE LAW: after EVERY wait the entry and the account record are taken AFRESH before anything read before is
+    // used — a row gone, born again (another entry under its key) or linked again (another link time) is skipped this round and
+    // asked nothing; nothing is written for it. `ix` is the store's one live map (mutated in place, never replaced)
+    const linkAt = Number(rec.linkedAt) || 0;
+    const standsAs = (k, en) => { if (!en || ix[k] !== en) return false; const r = adapterRecords().adapters.find((x) => x.id === rec.id); return !!r && (Number(r.linkedAt) || 0) === linkAt; };
+    const ens = new Map();   // convId → the entry its tail was read under (phase two's writes stand on it)
     for (const k of kept.set) {
       const en = ix[k];
       walkCost.revisionRows++;
@@ -9060,7 +9068,9 @@ function create(deps = {}) {
       const convId = k.slice(rec.id.length + 1);
       const woke = Array.isArray(en.wokeFor) ? en.wokeFor.filter((w) => w && w.vid !== null && Number(w.at) > t - Rev.RECHECK_WOKE_MS) : [];   // a door-only row (no vendor id) is never asked
       let tail = [];
-      try { tail = store.readTail(rec.id, convId, { limit: 40 }) || []; } catch { tail = []; }
+      try { const got = await store.readTailSettled(rec.id, convId, { limit: 40 }); tail = got && got.stale ? null : ((got && got.records) || []); } catch { tail = []; }
+      if (tail === null || !standsAs(k, en)) continue;   // a log replaced under both reads, or the row gone / born again / linked again: the next pass asks
+      ens.set(convId, en);
       for (const r of tail) if (r && r.vendorId && Number(r.at) > t - Rev.RECHECK_FRESH_MS && r.kind !== 'system') { const key = `${convId}\n${r.vendorId}`; recs.set(key, r); items.push({ key, at: r.at }); }
       for (const w of woke) { const key = `${convId}\n${w.vid}`; items.unshift({ key, at: Number(w.msgAt) || 0, wokeAt: w.at }); if (!recs.has(key)) recs.set(key, { vendorId: String(w.vid), convId, at: Number(w.msgAt) || null, threadKey: w.tk || null }); }
     }
@@ -9080,11 +9090,19 @@ function create(deps = {}) {
       const i = key.indexOf('\n');
       const convId = key.slice(0, i), vid = key.slice(i + 1);
       const r0 = recs.get(key) || { vendorId: vid, convId };
+      if (!standsAs(`${rec.id}/${convId}`, ens.get(convId))) continue;   // r10252: before the ask (after the last wait) — gone or linked again: never asked
       let ans = null;
       spent.push(t); asked++;
       revLast.set(`${rec.id}\n${key}`, now());
       try { ans = await vendor(rec, e, () => e.adapter.revisionOf(convId, { messageId: vid, threadKey: r0.threadKey || null })); } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: a recheck by id failed (${(err && err.code) || 'error'}) — asked again in an hour`); if (err && (err.code === 'rate-limited' || err.code === 'vendor-budget')) break; continue; }
       const st = (ans && ans.state) || 'unknown'; states[st] = (states[st] || 0) + 1;
+      // r10252: after the vendor's wait — the row and the account taken afresh; gone, born again or linked again: nothing written (today's
+      // form appended here, so a conversation removed while the vendor answered got a side file: a file left for a conversation that
+      // no longer stands)
+      const ckey = `${rec.id}/${convId}`, en0 = ens.get(convId);
+      if (!standsAs(ckey, en0)) continue;
+      // the ONE read left on the loop (named, r10252): this message's side lines — one small side file a planned message, at most
+      // RECHECK_PER_PASS (12) a pass
       const sides = store.readSide(rec.id, convId, { msgs: new Set([vid]) }).filter((x) => x && (x.k === 'rv' || x.k === 'fx'));
       let add = [];
       if (ans && ans.state === 'recalled') {
@@ -9102,7 +9120,9 @@ function create(deps = {}) {
       if (!w.appended) continue;
       if (add[0].k === 'fx') {
         if (Number(r0.at) > 0) await store.index.update(() => { const en = store.index.entry(rec.id, convId, { create: false }); if (en && Number(r0.at) >= (Number(en.lastAt) || 0)) en.lastRecalled = { vid: String(vid).slice(0, 512), at: Number(r0.at) }; });
+        if (!standsAs(ckey, en0)) continue;   // r10252: after the index's wait
         await noteRecall(rec, convId, vid);
+        if (!standsAs(ckey, en0)) continue;   // r10252: after the note's wait
         changedKeys.add(`${rec.id}/${convId}`);
       }
       const k = `${rec.id}/${convId}`;
