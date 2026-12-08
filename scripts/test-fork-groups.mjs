@@ -713,7 +713,7 @@ async function pipeReopenLeg(loadBr) {
   const activeSessions = new Map();
   try {
     const br = loadBr();
-    br.create({
+    const api = br.create({
       rootDir: dir, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: 'none',
       activeSessions, sessionCounterRef: { value: 0 }, attachToDtach() {}, setupSessionPty() {},
       readSessionMeta: (f) => { try { return JSON.parse(fs.readFileSync(path.join(META, f + '.json'), 'utf8')); } catch { return {}; } },
@@ -721,6 +721,7 @@ async function pipeReopenLeg(loadBr) {
       getHosts: () => ({ device: async () => ({ openPipeSession: async ({ sid }) => ({ pid: 1, sid, write() {}, kill() {} }) }) }),
       getDialBridge: () => null,
     });
+    for (const f of ['cw-9-1', 'cw-9-2']) api.reopenPipeSession(f, JSON.parse(fs.readFileSync(path.join(META, f + '.json'), 'utf8')));   // r10230: no start re-opens a pipe session — the suite drives the re-open itself
     const t0 = Date.now(); while (activeSessions.size < 2 && Date.now() - t0 < 3000) await sleep(20);
     await sleep(20);
   } finally { lcMod.armLockCapture = realArm; }

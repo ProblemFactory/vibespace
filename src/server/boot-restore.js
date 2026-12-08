@@ -1961,25 +1961,32 @@ function restoreSessions() {
   oneBatch();
 }
 
-// ── R6: boot RE-OPEN of local daemon PIPE sessions (agentdPipe metas) ────────
+// ── R6: the RE-OPEN of local daemon PIPE sessions (agentdPipe metas) — r10230: NOT at a start ──
 // These sessions have NO dtach socket — the daemon supervises the wrapper and
 // survives server restarts by itself. Restore = re-open the pipe by sid with
 // the daemon's offset-reattach; failure leaves the meta for the view-only
 // rescue (never deletes — the transcript is intact either way).
-// r10140 (主开发; lane lg-store-writes): THE DEVICE PIPE SESSIONS' RESTORE READS ITS FOLDER OFF THE LOOP. The meta folder holds the record
-// of every conversation a hub ever kept, a stopped one too: A HUNDRED THOUSAND AND MORE IS AN ORDINARY FOLDER (主开发's standing word), and
-// this restore ran inside create(), before the listen, reading and parsing EVERY record in ONE turn. Now the names stream (opendir), the
-// records are read OFF the loop `pipeScanReads` at a time, and ONE loop turn handles at most that many (THE BOUND): a look for the pipe's
-// own mark before any parse — only a pipe session's record is parsed — then the same registration as before, its record in hand (an owed
-// copy first, never a second read of the file on the loop). The sessions it re-opens were already put in the live set only once their
-// device answered (hosts.device(), after the scan's own turn), so no caller waited on the scan ending in its turn
+// r10140: the folder is read OFF the loop (opendir; `pipeScanReads` records a turn — a hundred thousand records is an ordinary folder).
+// r10230 (主开发, the pipe unit's full round wf_6fdae69f): NOTHING IS RE-OPENED AT A START, for every record alike, none touched. The
+// re-open at a start was DEAD in the release: create() runs at server.js ~462 while its `const hosts` is declared only at ~996, so the
+// scan's first pipe record threw («hosts.device is not a function») and nothing was re-opened; read off the loop it became HALF alive —
+// a record's fate was its place in the folder (the local device is set only in the listen step's callback). Now the scan only COUNTS
+// and NAMES, in ONE journal line, with the records that could not be read or parsed. The re-open (reopenPipeSession, below) is a
+// function no start calls — a prerequisite of agentd.localPipeSessions' activation, its order designed there (before the listen
+// step's sweeps; an attach or a Resume waits for it)
 async function restoreAgentdPipeSessions() {
-  let dir; try { dir = await fs.promises.opendir(META_DIR); } catch { return; }
-  const reads = Math.max(1, Number(pipeScanReads) || 8);
+  let dir; try { dir = await fs.promises.opendir(META_DIR); } catch (e) { console.warn(`[restore] daemon pipe sessions: the meta folder could not be listed (${(e && e.code) || e}) — none re-opened at a start`); return; }
+  const reads = Math.min(64, Math.max(1, Math.floor(Number(pipeScanReads)) || 8));   // THE BOUND a turn (the seam, clamped finite)
+  const pipes = [], unread = [], unparsed = [];
   const handle = async (batch) => {
     const got = await Promise.all(batch.map((mf) => fs.promises.readFile(path.join(META_DIR, mf), 'utf-8').then((t) => [mf, t], () => [mf, null])));
     if (onPipeScanTurn) onPipeScanTurn(got.length);   // the seam: the records THIS loop turn handles
-    for (const [mf, text] of got) { try { pipeRecord(mf, text); } catch (e) { console.warn(`[restore] daemon pipe record ${mf}: ${(e && e.message) || e}`); } }
+    for (const [mf, text] of got) {
+      if (text == null) { unread.push(mf); continue; }
+      if (!text.includes('"agentdPipe"')) continue;   // its one writer (ws-create.js, JSON.stringify) spells the key so: a record that is no pipe session's is never parsed
+      let meta = null; try { meta = JSON.parse(text); } catch { unparsed.push(mf); continue; }
+      if (meta && meta.agentdPipe) pipes.push(mf.slice(0, -5));
+    }
   };
   let names = [];
   for await (const ent of dir) {
@@ -1988,11 +1995,12 @@ async function restoreAgentdPipeSessions() {
     if (names.length >= reads) { const b = names; names = []; await handle(b); }
   }
   if (names.length) await handle(names);
-  function pipeRecord(mf, text) {
-    if (text == null || !text.includes('"agentdPipe"')) return;   // not a pipe session's record: never parsed
-    let meta = null; try { meta = JSON.parse(text); } catch { return; }
-    if (!meta?.agentdPipe) return;
-    const sockFile = mf.slice(0, -5);
+  const first = (xs) => `${xs.slice(0, 3).join(', ')}${xs.length > 3 ? `, +${xs.length - 3}` : ''}`;
+  if (pipes.length || unread.length || unparsed.length) console.warn(`[restore] ${pipes.length} daemon pipe session(s) NOT re-opened at a start${pipes.length ? ` (${first(pipes)})` : ''} — the re-open waits for agentd.localPipeSessions' activation, its order designed there${unread.length ? `; ${unread.length} record(s) could not be read (${first(unread)})` : ''}${unparsed.length ? `; ${unparsed.length} pipe record(s) could not be parsed (${first(unparsed)})` : ''}`);
+}
+/** The re-open of ONE daemon pipe session from its record — NO START CALLS IT (r10230): kept for agentd.localPipeSessions' activation,
+ *  which owes its order. The suites that drive it call it directly (test-chat-ring, test-fork-groups ⑥) */
+function reopenPipeSession(sockFile, meta) {
     const id = 'sess-' + sockFile.replace(/^cw-/, '');
     if (activeSessions.has(id)) return;
     const metaAt = (s) => { if (owedMeta) { const o = owedMeta(s); if (o !== undefined) return o; } return meta; };   // its record in hand: an owed copy first
@@ -2070,8 +2078,7 @@ async function restoreAgentdPipeSessions() {
       });
     }).catch((e) => console.warn(`[restore] daemon pipe session ${id} not re-opened (view-only rescue covers it): ${e.message}`));
   }
-}
-restoreAgentdPipeSessions().catch((e) => console.warn('[restore] agentd pipe scan failed:', e.message));   // r10140: off the loop (its own turns)
+restoreAgentdPipeSessions().catch((e) => console.warn('[restore] agentd pipe scan failed:', e.message));   // r10140: off the loop (its own turns) · r10230: it counts and names, it re-opens nothing
 
 // ── B-1525 second half: boot AUTO RE-ADOPT of orphaned remote keeper sessions ──
 // Pod-level death kills every local dtach; the dead-socket cleanup preserves
@@ -2199,7 +2206,7 @@ async function readoptOrphanKeeperSessions() {
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
-  return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
+  return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)
