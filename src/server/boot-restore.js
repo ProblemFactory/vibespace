@@ -211,10 +211,12 @@ function afterErrorCarried(deadMeta, earlierMeta) {
 }
 /** B-882d: the live instance's keeper of an exit after the vendor's error (set by create(); the teardown reaches it here) */
 let liveKeepExitedAfterError = null;
-let liveMarkAfterErrorStart = null;   // r7701 (2): the live instance's start mark (the wake road reaches it here)
+let liveMarkAfterErrorStart = null;
+let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
 function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
+  readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null,   // r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
   refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
@@ -366,7 +368,7 @@ function armRestoredCapture(id, s) {
     attempt: () => captureLockId({ session: s, id, activeSessions, sessionsDir: SESSIONS_DIR, sidecarPath, readPpid }),
     onAdopt: (lockId) => {
       const adopted = adoptCapturedId(s, lockId);
-      if (s.sockName) { try { writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...adopted }, { durable: true }); } catch {} }
+      if (s.sockName) { try { if (patchSessionMeta) patchSessionMeta(s.sockName, adopted, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...adopted }, { durable: true }); } catch {} }   // r10118: the adopt patches OFF the loop
       broadcastActiveSessions();
     },
   });
@@ -560,14 +562,21 @@ const runKeptInMemory = (sockFile) => { const e = [...keptStopped.values()].find
 function probeSockets() {
   if (probing) return probing;
   const capMs = Number(process.env.VIBESPACE_PROBE_CAP_MS) || PROBE_CAP_MS;
-  const out = { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map(), reads: new Map(), deadFacts: new Map(), runKept: new Map(), capMs, capped: false };   // deadFacts: B-882d — a dead socket's run's own facts (deadFactsOf)
+  const out = { metas: new Map(), alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map(), reads: new Map(), deadFacts: new Map(), runKept: new Map(), capMs, capped: false };   // deadFacts: B-882d — a dead socket's run's own facts (deadFactsOf)
   const asking = new Map(); // sockFile → the question in flight
   let closed = false; // the cap (or the end): a late answer writes nothing, a queued question is never asked
   probing = (async () => {
     let sockets = []; try { sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-')); } catch { }
     const metas = [], records = [];
     const metaOf = new Map();   // B-882d: each socket's meta, for its run's own facts when it is judged dead
-    for (const sockFile of sockets) { let m; try { m = readSessionMeta(sockFile); } catch { continue; } records.push({ sockFile, m }); metaOf.set(sockFile, m); if (ownsItsId(m)) metas.push({ sockFile, m }); }
+    // r10118 (主开发: «the boot holds the loop for none of them»): EACH RECORD READ OFF THE LOOP — the same verdict (readSessionMetaOff),
+    // four at a time, placed in the sockets' order; the restore takes each in hand with the write count it was read at (out.metas) and
+    // reads none of them again on the loop. With no such reader (a caller of create that passes none) the one synchronous read, as before
+    const offRead = readSessionMetaOff || (async (x) => ({ m: readSessionMeta(x), seq: null }));
+    const got = new Array(sockets.length); let nextAt = 0;
+    const metaDrain = async () => { for (let i; (i = nextAt++) < sockets.length;) { try { got[i] = await offRead(sockets[i]); } catch { got[i] = null; } } };
+    await Promise.all([metaDrain(), metaDrain(), metaDrain(), metaDrain()]);
+    for (let i = 0; i < sockets.length; i++) { const sockFile = sockets[i], g = got[i]; if (!g) continue; const m = g.m; records.push({ sockFile, m }); metaOf.set(sockFile, m); out.metas.set(sockFile, g); if (ownsItsId(m)) metas.push({ sockFile, m }); }
     // lane hub-loop-stalls, unit 2 of (g) (主开发 r6456): THE RESTORE's OWN READS BEFORE LISTEN, OFF THE LOOP — each survivor's wrapper
     // files (whose record reads) by fs.promises, FOUR AT A TIME beside the probes, each folded as it lands (out.reads: sockFile → its
     // read: `R` once landed, `landed` its promise). The registration takes them in hand and reads nothing; a read still out at the cap
@@ -615,7 +624,7 @@ function probeFacts(o) {
  *  r1 of lane dead-socket-keeps-chat-meta: «names a conversation» = its harness's resumable id (resumeIdOf); the kept copy
  *  says `status: 'stopped'`, `stopReason`, and is READ BACK (keptStopped → stoppedSessions → /api/sessions: the sidebar's
  *  stopped row, the window's history, the resume-all offer — with the name, cwd and account it kept). */
-function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = undefined) {   // runKept: the socket's own kept copy, read OFF the loop by the same probe (runKeptOf)   // facts: the dead run's own wrapper facts, read OFF the loop by the probe that judged it dead (deadFactsOf)
+function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = undefined, inHandMeta = undefined) {   // inHandMeta: r10118, the boot's record in hand (the re-probe reads its own)   // runKept: the socket's own kept copy, read OFF the loop by the same probe (runKeptOf)   // facts: the dead run's own wrapper facts, read OFF the loop by the probe that judged it dead (deadFactsOf)
   console.log(`  ✗ Dead socket: ${sockFile} — cleaning up`);
   // B-574d (主开发 r5005): THE DEAD SOCKET LEAVES WITH ITS RECORD. On the kept-copy road it goes only once the stopped copy LANDED,
   // in the same step as the live meta: a hub killed before that landing leaves the dead socket, and the next start retires it
@@ -630,7 +639,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
   // (resume host-inference + findKeeperFor consume them); local-only
   // sessions keep the old cleanup.
   try {
-    const dm = readSessionMeta(sockFile) || {};
+    const dm = (inHandMeta !== undefined ? inHandMeta : readSessionMeta(sockFile)) || {};
     // r3137 (2): an UNREAD record is a LIVE conversation to every sweep — its dead socket's record is KEPT as it is (never deleted,
     // never written over as stopped from nothing): its read answers off the loop, and the next start judges it whole
     if (require('./session-meta-verdict.js').isUnread(dm)) { deadTally.kept.push(sockFile); console.log(`    ↳ ${sockFile}: its record could not be read — kept as it is (nothing removed or written over)`); return; }
@@ -1367,7 +1376,7 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
     for (const entry of queue.splice(0, ATTACH_BATCH)) attach(entry);
     const ms = performance.now() - t0; batches++; attachMs += ms; if (ms > longest) longest = ms;
     if (queue.length) { loopTurn(one); return; }
-    console.log(`[boot-restore] ${total} survivor(s): registered in ${Math.round(tBuilt - tRestore)} ms; attached in ${batches} batch(es) of ≤ ${ATTACH_BATCH} (${Math.round(attachMs)} ms, the longest batch ${Math.round(longest)} ms)${used ? `; ${used} attached at their first use` : ''}${caught ? `; ${caught} caught up what they wrote since the read` : ''}${regTurns && regTurns.n > 1 ? `; registered in ${regTurns.n} turns of ≤ ${REGISTER_BATCH} (the longest ${Math.round(regTurns.longest)} ms)` : ''}`);
+    console.log(`[boot-restore] ${total} survivor(s): registered in ${Math.round(tBuilt - tRestore)} ms; attached in ${batches} batch(es) of ≤ ${ATTACH_BATCH} (${Math.round(attachMs)} ms, the longest batch ${Math.round(longest)} ms)${used ? `; ${used} attached at their first use` : ''}${caught ? `; ${caught} caught up what they wrote since the read` : ''}${regTurns && regTurns.n > 1 ? `; registered in ${regTurns.n} turns of ≤ ${REGISTER_BATCH} (the longest ${Math.round(regTurns.longest)} ms)` : ''}${bootMetaReadsOnLoop ? `; ${bootMetaReadsOnLoop} record(s) read on the loop (none in hand)` : ''}`);
   };
   if (total <= ATTACH_BATCH) one(); else loopTurn(one);   // the round's follow: a big restore's first batch leaves the registration's turn
 }
@@ -1495,6 +1504,17 @@ function restoreSessions() {
   ensureDir(BUFFERS_DIR);
   const P = probed || { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map() }; probed = null; probing = null; // the probes answer THIS restore only (none ran: every socket is unanswered)
   deadFactsNow = P.deadFacts || null;   // B-882d (fresh read 2, MUST 1): the dead sockets' own facts this probe read — the retire below decides from them
+  // r10118: THE RESTORE READS NO RECORD ON THE LOOP — each comes from the probe's read in hand; an owed copy in memory (a write the disk
+  // has not taken yet) still wins, as readSessionMeta's own first step. Only a record with none in hand (no probe ran, a socket after it,
+  // a write handed over since its read) is read here, ONCE, and counted in the restore's line
+  const inHandMetas = P.metas || null; bootMetaReadsOnLoop = 0;
+  const metaAt = (sockFile) => {
+    if (owedMeta) { const o = owedMeta(sockFile); if (o !== undefined) return o; }
+    const h = inHandMetas && inHandMetas.get(sockFile);
+    if (h && h.seq != null && metaSeqOf && metaSeqOf(sockFile) === h.seq) return h.m;
+    if (inHandMetas && readSessionMetaOff) bootMetaReadsOnLoop++;   // said only on the road that hands records in (a caller with no off-loop reader reads as before)
+    return readSessionMeta(sockFile);
+  };
   runKeptNow = P.runKept || null;   // B-882d's wider gap: the dead sockets' own kept copies this probe read (a run-time record stands)
   const sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-'));
   if (!sockets.length) return;
@@ -1510,7 +1530,7 @@ function restoreSessions() {
       // dial session died on any server restart (2.219.0 audit CRITICAL;
       // wrapper reconnected forever against the dead port). Bridge keyed by
       // the recorded webui id so kill's dialBridge.close(sessionId) finds it.
-      const m = readSessionMeta(sockFile) || {};
+      const m = metaAt(sockFile) || {};   // r10118: in hand
       if (m.dialDeviceId && m.bridgePort) {
         dialBridge.ensure({ sid: m.webuiSessionId || sockFile, deviceId: m.dialDeviceId, port: m.bridgePort })
           .catch((e) => console.warn('[dial-bridge] restore failed:', e.message));
@@ -1531,7 +1551,7 @@ function restoreSessions() {
   // not a claim); two sockets that each hold the id AS THEIR OWN still dedup.
   const dedupMetas = [];
   for (const sockFile of sockets) {
-    let m; try { m = readSessionMeta(sockFile); } catch { continue; }
+    let m; try { m = metaAt(sockFile); } catch { continue; }   // r10118: in hand
     if (ownsItsId(m)) dedupMetas.push({ sockFile, m });
   }
   // B-b2d3 STEP 2 (主开发 r5028 / r5032): a LOCAL pair is decided by each socket's own PROGRAM (programOf, read by the probe — P.programs;
@@ -1594,9 +1614,9 @@ function restoreSessions() {
     let socketAlive = P.alive.get(sockFile);
     if (socketAlive == null) { open.add('alive'); socketAlive = true; }
 
-    if (!socketAlive) { retireDeadSocket(sockFile, socketPath); yield; continue; }   // unit 3's follow (r1050): a retire is real work (a sync meta write, a rename) — counted in its batch
+    if (!socketAlive) { retireDeadSocket(sockFile, socketPath, undefined, undefined, metaAt(sockFile)); yield; continue; }   // r10118: its record in hand   // unit 3's follow (r1050): a retire is real work (a sync meta write, a rename) — counted in its batch
 
-    const meta = inHand ? inHand.meta : readSessionMeta(sockFile);   // r6695 (1): the late road's record is the one read at its registration (no writer reaches it while it is listed)
+    const meta = inHand ? inHand.meta : metaAt(sockFile);   // r10118: the probe's read in hand (an owed copy wins)   // r6695 (1): the late road's record is the one read at its registration (no writer reaches it while it is listed)
     // r3137 (2): a live socket whose record is UNREAD is NOT re-adopted under a new id (its pool link, its attach config and its
     // browser would be swept as another's): nothing of it is removed, and it is adopted at the next start once it reads.
     // r3245 (1): a person sees and stops what runs — it is LISTED under its SOCKET's name (never a minted id) with the words that its
@@ -1611,7 +1631,7 @@ function restoreSessions() {
     }
     const id = meta.webuiSessionId || ('sess-' + (++sessionCounterRef.value) + '-' + Date.now());
     if (inHand) { if (persistNoStart(sockFile, meta, { readSessionMeta: () => ({ ...inHand.meta, ...inHand.patch }), writeSessionMeta: (s, m) => writeSessionMeta(s, m, { prev: { ...inHand.meta, ...inHand.patch } }) })) inHand.patch.heldPoolOrigin = 'no-start'; }   // the late road: over the record in hand (r6695 (1)); 主开发 r7894 (3): its forwarder hands the one thing it forwards BY NAME (prev) — persistNoStart passes the writer no options, so nothing is spread
-    else persistNoStart(sockFile, meta, { readSessionMeta, writeSessionMeta }); // r5: before any writer persists the boot instant as its createdAt
+    else persistNoStart(sockFile, meta, { readSessionMeta: metaAt, writeSessionMeta }); // r5 (r10118: its read in hand, an owed copy first): before any writer persists the boot instant as its createdAt
 
     // stale duplicate of a conversation another socket owns — do NOT adopt (two
     // cards); retire the husk so it can't double-write the JSONL (retireDuplicate).

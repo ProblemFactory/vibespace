@@ -96,8 +96,9 @@ function start({ dataDir, env = process.env, now = () => performance.now(), wind
     const overlap = (x) => Math.max(0, Math.min(g.at + g.ms, x.at + x.ms) - Math.max(g.at, x.at));
     const s = steps.filter((x) => overlap(x) > 0).sort((a, b) => overlap(b) - overlap(a))[0];
     if (s) return s.name;
-    const sp = spans.filter((x) => x.at <= g.at && (x.ms == null || g.at <= x.at + x.ms)).sort((a, b) => b.at - a.at)[0];
-    return sp ? sp.name : null;
+    // r10024 / r10118 (lane lg-store-writes): a hold with NO STEP OF ITS OWN is named as having none (null) — it never borrows the name
+    // of a span open at the time (that named the ledger's warm for a meta read the warm never makes, and two lanes followed it)
+    return null;
   };
   // a hold is the span between two turns of the clock: [last, t]. r11: the exact span (r10 used the rounded [at - 1, at +
   // ms + TICK_MS]: two holds in a row overlapped by 1 ms and an op there was credited to both)
