@@ -515,6 +515,8 @@ function passable(backend) {
 // start: a checkpoint is never taken mid-run) with the digest of the file's bytes before it; the mint table's columns (read as of the
 // checkpoint's line, as a range reads them). No ledger: the leg compares a kept seed with the whole's (test-kept-seed).
 const KEPT_V = 1;
+/** the kept state's file name (law d): opaque — a hash of the file's identity, the prefix and the thread, never a path, a title or words */
+const keptName = (dev, ino, prefix, threadId) => crypto.createHash('sha256').update(`${dev}:${ino}:${prefix}:${threadId || ''}`).digest('hex');
 /** → the kept state's bytes (a Buffer), or null when the pass cannot be kept (not hashed, no checkpoint) */
 function keptOf(pass, file) {
   const cp = pass && pass.checkpoints[pass.checkpoints.length - 1];
@@ -552,4 +554,4 @@ function keptParse(buf, { maxBytes = Infinity, sig = null } = {}) {
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, KEPT_V, keptOf, keptParse, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, KEPT_V, keptName, keptOf, keptParse, _setHashBitsForTest };

@@ -407,7 +407,7 @@ if (!isMainThread && parentPort) {
     try {
       const out = runOp(op, payload);
       if (out && typeof out.then === 'function') out.then(({ result }) => parentPort.postMessage({ id, ok: true, result }), fail);   // an async op (picture)
-      else parentPort.postMessage({ id, ok: true, result: out.result });
+      else { const tr = out.result && out.result.__transfer; if (tr) delete out.result.__transfer; parentPort.postMessage({ id, ok: true, result: out.result }, Array.isArray(tr) ? tr : []); }   // the kept seed's states (r10160): transferred, never copied
     } catch (e) { fail(e); }
   });
 }
