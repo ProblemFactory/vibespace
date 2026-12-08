@@ -43,6 +43,8 @@ const HB_URL = pathToFileURL(path.join(REPO, 'scripts/hub-boot.mjs')).href;
 // (guarded, never re-indented): ⑧ the browser without the root's HOME; ⑫'s seven real-child controls; r9166 (B)'s red. Every law
 // keeps its GREEN leg here
 const REDS = process.env.HUB_BOOT_REDS === '1';
+// each section's own time, printed at the next section's head (r10097: where the fast row's seconds go — a print, never a bound)
+const LAP = { at: Date.now(), name: '' }, lap = (name) => { const now = Date.now(); if (LAP.name) console.log(`  · ${LAP.name} took ${now - LAP.at} ms`); LAP.at = now; LAP.name = name; };
 let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 400) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -106,6 +108,7 @@ const keeper = async (name, { cwd, env }) => {
 const endKeeper = (k) => { try { fs.rmSync(k.marker, { force: true }); } catch { /* gone */ } HB.endByIdentity([k]); };
 
 // ── ① THE ROOT ────────────────────────────────────────────────────────────────
+lap('①');
 console.log('① the root is minted by the helper; a caller\'s root is refused, the named ones by name');
 const A = HB.mintRoot('hb-a'), B = HB.mintRoot('hb-b');
 ok(gateOf(/^\/tmp\/vs-hb-a-h[A-Za-z0-9]{6}$/.test(A)) && gateOf(fs.statSync(A).isDirectory()) && gateOf(fs.existsSync(path.join(A, '.vs-run.json'))) && A !== B, `a fresh dir per mint, stamped with this run's record (${A}, ${B})`);
@@ -147,6 +150,7 @@ ok(verdictOf(['VIBESPACE_DEVICE_ROOT', 'VIBESPACE_AGENTD_ROOT'].every((k) => thr
 ok(verdictOf(throwsWith(() => HB.startHub({ root: A, tree: path.join(A, 't'), port: 1, env: { ...envFor(A, 'x'), VIBESPACE_VNC_PORT: '' } }), /singleton-Desktop names/)), 'an env without the per-run singleton-Desktop names is refused (test-architecture §57 kept at the one boot site)');
 
 // ── ② START + LOG ─────────────────────────────────────────────────────────────
+lap('②');
 console.log('② start + log');
 const a1 = await boot(HB, A, 'a1');
 const b1 = await boot(HB, B, 'b1');
@@ -158,6 +162,7 @@ ok(a1.hub.logFile === path.join(A, 'hub.log') && verdictOf(a1.hub.log().includes
 ok(verdictOf(throwsWith(() => HB.startHub({ root: A, tree: path.join(A, 't'), port: 1, env: envFor(A, 'x') }), /still writes .*hub\.log/)), 'a second start on a log a running hub still writes is refused');
 
 // ── ③ THE JUDGEMENT, LIVE ─────────────────────────────────────────────────────
+lap('③');
 console.log('③ the judgement over the live processes — selected by the environ only');
 const O = await keeper('outsider-a', { cwd: path.join(A, 'proj'), env: { HOME: OUT } });   // the outsider: its cwd in A, its own HOME outside
 const judge = (root) => { const near = []; const sel = Object.fromEntries(HB.rootedProcesses(root, { near }).map((x) => [x.pid, x.via])); return { sel, near: Object.fromEntries(near.map((x) => [x.pid, x.near])) }; };
@@ -179,6 +184,7 @@ for (const pid of [a1.hub.pid, a1.kids.g1.pid, a1.kids.g2.pid, a1.kids.g3.pid, O
 const aSet = new Set([a1.hub.pid, a1.kids.g1.pid, a1.kids.g2.pid, a1.kids.g3.pid]);
 
 // ── ④ hubOnly + A SECOND START ────────────────────────────────────────────────
+lap('④');
 console.log('④ hubOnly (a restart leg) and a second start in the same root');
 const r1 = a1.hub.stop({ hubOnly: true });
 ok(r1.signalled.length === 1 && r1.signalled[0].pid === a1.hub.pid && r1.left.length === 0, 'hubOnly signals the hub alone, by its identity', r1);
@@ -188,6 +194,7 @@ const a2 = await boot(HB, A, 'a2');
 ok(gateOf(a2.ready) && gateOf(a2.hub.log().includes(`stand-in hub ${a2.hub.pid} listening`)) && !a2.hub.log().includes(`stand-in hub ${a1.hub.pid} `), 'the second start reads only its own lines of the same log');
 
 // ── ⑤ STOP ────────────────────────────────────────────────────────────────────
+lap('⑤');
 console.log('⑤ stop: the hub and everything it started, by identity — never the outsider');
 const everything = [{ pid: a2.hub.pid }, ...['g1', 'g2', 'g3'].flatMap((g) => [a1.kids[g], a2.kids[g]])];
 const { out: r2, said: said5 } = saidDuring(() => a2.hub.stop());
@@ -199,6 +206,7 @@ ok(verdictOf(said5.some((s) => s.startsWith(`hub-boot: left pid ${O.pid} (`) && 
 ok(gateOf(alive(b1.hub.pid, b1.hub.starttime)) && verdictOf(['g1', 'g2', 'g3'].every((g) => alive(b1.kids[g].pid, b1.kids[g].starttime))), 'the look-alike hub in B and its three children are untouched');
 
 // ── ⑥ RESOLVED PATHS AND THE ORDER ────────────────────────────────────────────
+lap('⑥');
 console.log('⑥ selected on RESOLVED paths, the HOME before the daemon root; a cwd or an argv alone is near');
 const R = HB.mintRoot('hb-r'); fs.mkdirSync(path.join(R, 'in')); fs.symlinkSync(OUT, path.join(R, 'out')); fs.symlinkSync(path.join(R, 'in'), path.join(OUT, 'into'));
 const FAKE = scratchDir('hb-fake');
@@ -263,6 +271,7 @@ for (const bad of ['/tmp', os.homedir(), path.join('/tmp', String(undefined))]) 
 ok(HB.rootedProcesses(R, { procRoot: FAKE, uid: process.getuid() + 1 }).length === 0, 'another user\'s process is never read: the owner is read first (here every entry belongs to someone else, so none is listed)');
 
 // ── ⑦ THE RE-READ, THE RE-LIST, THE ANSWERS ───────────────────────────────────
+lap('⑦');
 console.log('⑦ the identity re-read and the answers of the end');
 const listed = HB.rootedProcesses(R, { procRoot: FAKE });
 fs.writeFileSync(path.join(FAKE, '5009', 'stat'), `5009 (x) S 1 5009 5009 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2000 0 0`);
@@ -302,6 +311,7 @@ const n9 = hubMidExit(HB, 'newowner', { newOwner: true });
 ok(JSON.stringify(n9.killed) === '[7001]' && gateOf(n9.left.includes('7001:its cwd only')) && verdictOf(n9.said.includes('7001')), 'a NEW process on the signalled pid (another start time) is a stranger: left and said', n9);
 
 // ── ⑧ THE EXIT ────────────────────────────────────────────────────────────────
+lap('⑧');
 console.log('⑧ a suite that exits without a stop leaves nothing of its hub — and never the outsider');
 // a one-commit scratch repository; the child PLANTS a linked worktree of it in its root in git's own layout
 // (.git/worktrees/<n>/{gitdir,commondir,HEAD} + the dir's `.git` file) — git lists it like any other, and no checkout is made
@@ -372,6 +382,7 @@ ok(gateOf(exTo) && verdictOf((() => { try { return fs.readFileSync(exTo.kept, 'u
 if (exTo && exTo.outsider.pid) endKeeper(exTo.outsider);
 
 // ── ⑨ A SIGNAL ────────────────────────────────────────────────────────────────
+lap('⑨');
 console.log('⑨ a child suite ended by a signal leaves no process and no root — and DIES BY THAT SIGNAL (its parent reads it)');
 const signalRun = async (url, sig = 'SIGTERM', extra = {}) => {
   const c = spawn(process.execPath, ['--input-type=module', '-e', childOf(url)], { env: childEnv('wait', extra), stdio: ['ignore', 'pipe', 'pipe'] });
@@ -394,6 +405,7 @@ ok(gateOf(t9t.rep) && t9t.end.sig === 'SIGTERM' && !fs.existsSync(t9t.rep.root) 
 if (t9t.rep && t9t.rep.outsider.pid) endKeeper(t9t.rep.outsider);
 
 // ── ⑩ NOTHING AT START ────────────────────────────────────────────────────────
+lap('⑩');
 console.log('⑩ a start stops nothing');
 const S = HB.mintRoot('hb-start'); plant(S);
 const P = await keeper('in-s-before-start', { cwd: OUT, env: { HOME: path.join(S, 'home') } });   // selected by the HOME — already there before the start
@@ -402,6 +414,7 @@ ok(gateOf(s1.ready) && verdictOf(alive(P.pid, P.starttime)), 'a process the root
 s1.hub.stop(); endKeeper(P);
 
 // ── ⑪ A MOUNT INSIDE THE ROOT ─────────────────────────────────────────────────
+lap('⑪');
 console.log('⑪ a mount inside the root (or an unreadable mount table) stops BOTH removals — the worktree\'s and the root\'s');
 const RM = HB.mintRoot('hb-rm'); fs.mkdirSync(path.join(RM, 'mnt'), { recursive: true });   // a minted root: the ends refuse any other
 const plantWt = (root) => {   // a linked worktree of the scratch repository, in git's own layout (no checkout)
@@ -419,6 +432,7 @@ ok(rmB === false && gateOf(listedWt()) && verdictOf(fs.existsSync(RM)), 'a mount
 ok(HB.finishRoot(RM, { mountinfo: mi }) === true && !fs.existsSync(RM) && !listedWt(), 'with no mount inside: the worktree through git, then the root');
 
 // ── ⑫ RED CONTROLS ────────────────────────────────────────────────────────────
+lap('⑫');
 console.log('⑫ red controls — each in the form its line names');
 const M = mutantCopies('hub-boot', REPO);
 const patch = (a, b) => { if (!HB_SRC.includes(a)) throw new Error('control patch no longer applies: ' + a.slice(0, 80)); return HB_SRC.replace(a, b); };
@@ -993,6 +1007,7 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   }
 }
 // ── ⑬ THE ONE SCRUB AT THE STARTER (B-1279, 主开发 r9627 / r9629, lane bl-ci: this leg granted with the starter's one change) ──────
+lap('⑬');
 console.log('⑬ the starter hands the hub the caller\'s env through the one scrub, with a temp and a runtime folder of the root\'s own');
 {
   const reqS = createRequire(import.meta.url);
@@ -1056,6 +1071,7 @@ console.log('⑬ the starter hands the hub the caller\'s env through the one scr
 // made at this first ask — exclusive, 0700, /tmp/vs-sk-<random>); the hub's own judge (src/server/mounts-plugins-wiring.js
 // browserSocketBaseOf) honours it, and the keeper's own decision on a home too long for its names (src/socket-dir.js decideSocketRoot)
 // puts its sockets under it — nothing under the machine's shared folder. RED: a copy of the starter that hands no name.
+lap('⑭');
 console.log('⑭ r9818: the starter hands every hub the run\'s own short socket folder');
 {
   const SKS = "'use strict';\nconst http = require('http'), fs = require('fs');\n"
@@ -1090,6 +1106,7 @@ console.log('⑭ r9818: the starter hands every hub the run\'s own short socket 
 // The stand-in judges the name by the PRODUCT's own code at its boot (src/server/mounts-plugins-wiring.js hubSocketBase: its judgement and
 // its journal line, before the listening line, as a hub does); the caller names a folder of its own at mode 0755, which that judge
 // refuses. RED: a copy of the starter without the check is ready.
+lap('⑮');
 console.log('⑮ r10069: a hub that refuses the socket folder it was handed is not ready');
 {
   const WIRING15 = path.join(REPO, 'src/server/mounts-plugins-wiring.js');
@@ -1113,5 +1130,6 @@ console.log('⑮ r10069: a hub that refuses the socket folder it was handed is n
   ok(gateOf(r15.ready === true) && !!r15.line,
     "⑮ RED (a copy of the starter that never reads the hub's refusal) — the same hub, its line printed, is READY: a start beside the machine's shared folder", r15);
 }
+lap('');
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);
