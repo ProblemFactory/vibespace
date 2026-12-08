@@ -353,6 +353,9 @@ else process.exit(3);   // a red: no stop, no cleanup of its own
 const childEnv = (mode, extra = {}) => ({ PATH: process.env.PATH, HOME: OUT, GIT_CONFIG_NOSYSTEM: '1', HB_STANDIN: STANDIN, HB_OUT: OUT, HB_GREPO: GREPO, HB_HEAD: git('-C', GREPO, 'rev-parse', 'HEAD').stdout.trim(), HB_KEEP: KEEP('PIDFILE', 'WATCH'), HB_MODE: mode, ...extra });
 const runChild = (url, extra = {}) => spawnSync(process.execPath, ['--input-type=module', '-e', childOf(url)], { env: childEnv('exit', extra), encoding: 'utf8', timeout: 60000 });
 const report = (stdout) => { try { return JSON.parse(String(stdout).trim().split('\n').filter((l) => l.startsWith('{')).pop()); } catch { return null; } };
+ok(verdictOf(throwsWith(() => HB.startHub({ root: A, tree: path.join(A, 't'), port: 1, env: envFor(A, 'x'), keepLog: path.join(A, 'kept.log') }), /keepLog .* lies in the minted root/)), 'a keepLog inside the minted root is refused (it would go with the root)');
+if (!REDS) console.log('  ⑧ the exit road, its browser control and the thrown road (real child suites): run by the heavy twin test-hub-boot-reds (B-7e49; r10097: the fast row under the tier\'s 10 s)');
+if (REDS) {   // r10097 (主开发, lane bl-ci): the green legs that cost the most move with their red, verbatim and unindented
 const ex = runChild(HB_URL);
 const exo = report(ex.stdout);
 ok(ex.status === 3 && gateOf(exo) && gateOf(exo.ready) && gateOf(exo.pids.every(Boolean)) && gateOf(exo.wt) && verdictOf(exo.outsider.pid), 'the child suite planted a git worktree in its root (git lists it), booted a stand-in hub that answered (a fixed map of 4 pids, none missing), started an outsider in its root, and exited 3 without a stop', { status: ex.status, out: ex.stdout.slice(-200), err: ex.stderr.slice(0, 600) });
@@ -362,11 +365,9 @@ ok(gateOf(exo) && wl.split('\n').filter((l) => l.startsWith('worktree ')).length
 ok(gateOf(exo) && verdictOf(await waitFor(() => exo.pids.every(gone))), 'and every process its hub started is gone', exo && exo.pids.map((p) => statOf(p)));
 ok(gateOf(exo) && gateOf(alive(exo.outsider.pid, exo.outsider.starttime)) && gateOf(ex.stderr.includes(`hub-boot: left pid ${exo.outsider.pid} (`)) && verdictOf(ex.stderr.includes(`its working directory lies in ${exo.root}`)), 'the OUTSIDER survives the exit, and the child\'s stderr names it', ex.stderr.slice(0, 400));
 ok(gateOf(exo) && verdictOf((() => { try { return fs.readFileSync(exo.kept, 'utf8').includes(`stand-in hub ${exo.hubPid} listening`); } catch { return false; } })()), 'keepLog: the hub\'s log was APPENDED to the kept path outside the root before the root went (the suite\'s artifact survives its end)', exo && exo.kept);
-ok(verdictOf(throwsWith(() => HB.startHub({ root: A, tree: path.join(A, 't'), port: 1, env: envFor(A, 'x'), keepLog: path.join(A, 'kept.log') }), /keepLog .* lies in the minted root/)), 'a keepLog inside the minted root is refused (it would go with the root)');
 ok(gateOf(exo) && gateOf(exo.browser.pid) && !alive(exo.browser.pid, exo.browser.starttime) && !fs.existsSync(exo.root),
   'RULE NINE: the stand-in browser the suite started itself (its profile in the root, the root\'s HOME) was ended by the helper BEFORE the root went — it watches a marker outside, so nothing but the helper ended it');
 if (exo && exo.outsider.pid) endKeeper(exo.outsider);   // the suite's own outsider, ended by its identity
-if (!REDS) console.log('  ⑧ CONTROL (a real child: the browser WITHOUT the root\'s HOME): run by the heavy twin test-hub-boot-reds (B-7e49)');
 if (REDS) {
 const exB = runChild(HB_URL, { HB_BHOME: 'out' });   // RED CONTROL (a real child, the real helper): the browser WITHOUT the root's HOME
 const exBo = report(exB.stdout);
@@ -380,10 +381,13 @@ ok(gateOf(exTo) && exT.status === 1 && gateOf(exT.stderr.includes('a suite that 
   'the THROWN road: the suite throws after its boot (exit 1, its error said) and a suite \'exit\' listener registered before the mint throws too — wrapped at the mint, that throw is said and the end still runs (no root, no process)', { status: exT.status, err: exT.stderr.slice(0, 300) });
 ok(gateOf(exTo) && verdictOf((() => { try { return fs.readFileSync(exTo.kept, 'utf8').includes(`stand-in hub ${exTo.hubPid} listening`); } catch { return false; } })()), 'keepLog on the THROWN road: the hub\'s log is kept outside the root', exTo && exTo.kept);
 if (exTo && exTo.outsider.pid) endKeeper(exTo.outsider);
+}
 
 // ── ⑨ A SIGNAL ────────────────────────────────────────────────────────────────
 lap('⑨');
 console.log('⑨ a child suite ended by a signal leaves no process and no root — and DIES BY THAT SIGNAL (its parent reads it)');
+if (!REDS) console.log('  ⑨ the three signals and a throwing exit listener (four real child suites): run by the heavy twin test-hub-boot-reds (r10097: the fast row under the tier\'s 10 s)');
+if (REDS) {   // r10097 (主开发, lane bl-ci): moved verbatim and unindented
 const signalRun = async (url, sig = 'SIGTERM', extra = {}) => {
   const c = spawn(process.execPath, ['--input-type=module', '-e', childOf(url)], { env: childEnv('wait', extra), stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
@@ -403,6 +407,7 @@ const t9t = await signalRun(HB_URL, 'SIGTERM', { HB_THROWER: '1' });
 ok(gateOf(t9t.rep) && t9t.end.sig === 'SIGTERM' && !fs.existsSync(t9t.rep.root) && verdictOf(await waitFor(() => t9t.rep.pids.every((p) => !p || gone(p)))),
   'a suite \'exit\' listener registered before the mint THROWS during the end — the helper\'s end runs anyway (its own call after the emit): the root gone, everything ended, death by SIGTERM', t9t.end);
 if (t9t.rep && t9t.rep.outsider.pid) endKeeper(t9t.rep.outsider);
+}
 
 // ── ⑩ NOTHING AT START ────────────────────────────────────────────────────────
 lap('⑩');
