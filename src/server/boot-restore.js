@@ -227,7 +227,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   // B-526c unit 2 (r1070): the pin record at a LOCAL restore — each pool's folder listed ONCE this boot; the record's decision
   // written back into the meta (paced: the record stays); a record that cannot be read said by name
   const pinListings = new Map();
-  const pinAtBoot = (sockFile) => ({ listing: pinListings, write: PinRecord.writeBack({ readSessionMeta, writeSessionMeta }, sockFile), say: (line) => console.warn(line) });
+  const pinAtBoot = (sockFile, read = readSessionMeta) => ({ listing: pinListings, write: PinRecord.writeBack({ readSessionMeta: read, writeSessionMeta }, sockFile), say: (line) => console.warn(line) });   // r10208: the restore hands its record in hand (an owed copy first)
   // unit 2 of (g), follow (主开发 r6695 (1)): THE LATE REGISTRATION's PIN, READ OFF THE LOOP — the record's text (a link) and, for a
   // meta whose pin is a bare clear, the two files' times — decided by restorePin's own pure rule (PinRecord.decide / copyOf) and
   // written back by the store writer over the record in hand: the survivor known to stand on a slow disk is read on no running turn
@@ -585,7 +585,7 @@ function probeSockets() {
     const got = new Array(sockets.length); let nextAt = 0;
     const metaDrain = async () => { for (let i; (i = nextAt++) < sockets.length;) { try { got[i] = await offRead(sockets[i]); } catch { got[i] = null; } } };
     await Promise.all([metaDrain(), metaDrain(), metaDrain(), metaDrain()]);
-    for (let i = 0; i < sockets.length; i++) { const sockFile = sockets[i], g = got[i]; if (!g) continue; const m = g.m; records.push({ sockFile, m }); metaOf.set(sockFile, m); out.metas.set(sockFile, g); if (ownsItsId(m)) metas.push({ sockFile, m }); }
+    for (let i = 0; i < sockets.length; i++) { const sockFile = sockets[i], g = got[i]; if (!g) continue; const m = g.m; records.push({ sockFile, m }); metaOf.set(sockFile, m); out.metas.set(sockFile, g); if (g.onLoop) out.metaReadsOnLoop = (out.metaReadsOnLoop || 0) + 1; if (ownsItsId(m)) metas.push({ sockFile, m }); }
     // lane hub-loop-stalls, unit 2 of (g) (主开发 r6456): THE RESTORE's OWN READS BEFORE LISTEN, OFF THE LOOP — each survivor's wrapper
     // files (whose record reads) by fs.promises, FOUR AT A TIME beside the probes, each folded as it lands (out.reads: sockFile → its
     // read: `R` once landed, `landed` its promise). The registration takes them in hand and reads nothing; a read still out at the cap
@@ -1538,11 +1538,11 @@ function restoreSessions() {
   // r10118: THE RESTORE READS NO RECORD ON THE LOOP — each comes from the probe's read in hand; an owed copy in memory (a write the disk
   // has not taken yet) still wins, as readSessionMeta's own first step. Only a record with none in hand (no probe ran, a socket after it,
   // a write handed over since its read) is read here, ONCE, and counted in the restore's line
-  const inHandMetas = P.metas || null; bootMetaReadsOnLoop = 0;
+  const inHandMetas = P.metas || null; bootMetaReadsOnLoop = P.metaReadsOnLoop || 0;   // r10208: the probe's own synchronous fallbacks counted too
   const metaAt = (sockFile) => {
     if (owedMeta) { const o = owedMeta(sockFile); if (o !== undefined) return o; }
     const h = inHandMetas && inHandMetas.get(sockFile);
-    if (h && h.seq != null && metaSeqOf && metaSeqOf(sockFile) === h.seq) return h.m;
+    if (h && h.seq != null && metaSeqOf && metaSeqOf(sockFile) === h.seq && !(require('./session-meta-verdict.js').isUnread(h.m) && !require('./session-meta-verdict.js').isMarked(sockFile))) return require('./session-meta-verdict.js').isUnread(h.m) ? h.m : JSON.parse(JSON.stringify(h.m));   // r10208: a FRESH copy each pass (restorePin sets poolPin on its own); an UNREAD verdict stands while its record is still marked, and is read again once its hold has LIFTED it
     if (inHandMetas && readSessionMetaOff) bootMetaReadsOnLoop++;   // said only on the road that hands records in (a caller with no off-loop reader reads as before)
     return readSessionMeta(sockFile);
   };
@@ -1682,7 +1682,7 @@ function restoreSessions() {
     const seedOf = asked ? R.wrapperObs : undefined;   // unit 2 of (g): the read in hand also names the pids (the finish seeds them, no second read)
     const { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperTodos, savedBuffer } = R;
 
-    if (inHand) pinFromHand(meta, sockFile, inHand); else PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta (the late road: read off the loop, r6695 (1))
+    if (inHand) pinFromHand(meta, sockFile, inHand); else PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile, metaAt));   // B-526c unit 2 (r1070): the record decides, written back into the meta (the late road: read off the loop, r6695 (1))
     const session = sessionFromMeta(meta, { // transport-only + per-path facts (win over the shared ones)
       mode: sessionMode,
       pty: null,
@@ -1877,7 +1877,15 @@ function restoreSessions() {
           // no create-time baseline here — refuse clearly-stale threads (the
           // same startedAt window the claude lock guard uses)
           if (matched && (Number(matched.startedAt) || 0) > (s.createdAt || 0) - 5000) {
-            if (adoptRestoredThread(id, s, matched.backendSessionId || matched.sessionId || null, matched)) changed = true;
+            s.backendSessionId = matched.backendSessionId || matched.sessionId || null;
+            s.claudeSessionId = null;
+            require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
+            if (matched.name) s.name = matched.name;
+            if (matched.cwd) s.cwd = matched.cwd;
+            if (s.backendSessionId && s.sockName) {
+              try { const ch = { name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }; if (patchSessionMeta) patchSessionMeta(s.sockName, ch, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }, { durable: true }); } catch {}   // r10208: patched OFF the loop (durable); the one-read write for a caller with no patch
+              changed = true;
+            }
           }
         } catch {}
         if (!s.backendSessionId) missing = true;
@@ -1931,7 +1939,7 @@ function restoreSessions() {
       const src = billingRead.has(s) ? billingRead.get(s) : lastApiKeySource(typeof s.buffer === 'string' ? s.buffer : '');
       if (src) {
         s._apiKeySource = src;
-        if (s.sockName) { try { writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), apiKeySource: src }); } catch { } }
+        if (s.sockName) { try { if (patchSessionMeta) patchSessionMeta(s.sockName, { apiKeySource: src }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), apiKeySource: src }); } catch { } }   // r10208: patched OFF the loop; the one-read write for a caller with no patch
         changed = true;
       } else if (!s._authAtSpawn && s._childPid) {
         // terminal session: env probe (only the env-key case is provable)
@@ -2062,7 +2070,7 @@ function reopenPipeSession(sockFile, meta) {
     if (activeSessions.has(id)) return;
     const metaAt = (s) => { if (owedMeta) { const o = owedMeta(s); if (o !== undefined) return o; } return meta; };   // its record in hand: an owed copy first
     persistNoStart(sockFile, meta, { readSessionMeta: metaAt, writeSessionMeta }); // r5
-    PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta
+    PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile, metaAt));   // B-526c unit 2 (r1070): the record decides, written back into the meta (r10208: its record in hand)
     const session = sessionFromMeta(meta, { // transport-only + per-path facts (win over the shared ones)
       mode: 'chat', backend: meta.backend || 'claude',
       name: meta.name || 'Session', sockName: sockFile,
