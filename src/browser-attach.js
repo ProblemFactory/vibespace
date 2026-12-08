@@ -98,11 +98,12 @@ function droppedWords({ engine = '', dropped = [] } = {}) {
  *  ENGINE's own launch arguments, before the mark: a switch this road forbids is DROPPED (stripForbidden — the answer's
  *  `dropped`, for the caller to say), the rest judged by the same census (a second --user-data-dir refuses the whole argv).
  *  → `{ok, argv, dropped}` | `{ok:false, code, error, offending, dropped}` (`offending` = the argv items the census names). */
-function attachArgv({ profileDir, mark = null, quiet = [], url = 'about:blank', extra = [] } = {}) {
+function attachArgv({ profileDir, mark = null, hub = null, quiet = [], url = 'about:blank', extra = [] } = {}) {   // row B-456e U3: `hub` = the hub's switch (browser-profiles hubMarkArg), beside the mark
   if (typeof profileDir !== 'string' || !profileDir.startsWith('/')) return { ok: false, code: 'bad_profile_dir', error: "the attach launch needs the profile's absolute directory" };
   const eng = stripForbidden(extra);
+  eng.kept = eng.kept.filter((x) => !/^-{1,2}vibespace-(?:keeper|hub)(?:=|$)/.test(String(x)));   // row B-456e U3: an engine's list never carries the keeper's switches (only the keeper writes them)
   const argv = ['--remote-debugging-port=0', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', '--ozone-platform=x11',
-    '--disable-blink-features=AutomationControlled', '--disable-background-networking', ...PROFILE_STORE, ...(Array.isArray(quiet) ? quiet.map(String) : []), ...eng.kept, ...(mark ? [String(mark)] : []), String(url || 'about:blank')];
+    '--disable-blink-features=AutomationControlled', '--disable-background-networking', ...PROFILE_STORE, ...(Array.isArray(quiet) ? quiet.map(String) : []), ...eng.kept, ...(mark ? [String(mark)] : []), ...(mark && hub ? [String(hub)] : []), String(url || 'about:blank')];
   const v = argvVerdict(argv);
   if (v.ok) return { ok: true, argv, dropped: eng.dropped };
   const dirs = argv.filter((x) => x.startsWith('--user-data-dir='));

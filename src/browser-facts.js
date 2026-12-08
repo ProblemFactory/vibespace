@@ -503,6 +503,17 @@ function browserOfDaemon(daemonPid, { dir = null, depth = 2, readChildren = cliI
 async function markedBrowsers(value, { procRoot = '/proc', batch = 64 } = {}) {
   const want = String(value || '');
   if (!want) return [];
+  return markedWalk((raw) => raw.includes(want) && B.keeperMarksOf(raw).includes(want), { procRoot, batch });
+}
+/** row B-456e U3 (主开发 r10248 (2)/(4)): EVERY browser process carrying ANY launch mark — the start's one scan (bounded by the walk's
+ *  batches, off the loop, signals nothing) — each with its marks and its hub switches (`hubs`, the one parser). Empty with no /proc. */
+async function keeperMarkedBrowsers({ procRoot = '/proc', batch = 64 } = {}) {
+  return (await markedWalk((raw) => raw.includes(VERBS_KEEPER_MARK_EQ) && B.keeperMarksOf(raw).length > 0, { procRoot, batch }))
+    .map((h) => ({ ...h, marks: B.keeperMarksOf(h.cmdline), hubs: B.hubMarksOf(h.cmdline) }));
+}
+const VERBS_KEEPER_MARK_EQ = '--vibespace-keeper=';
+/** the walk both scans share: /proc's cmdlines in batches (async reads), a renderer / zygote (`--type=`) never, this process never */
+async function markedWalk(pred, { procRoot = '/proc', batch = 64 } = {}) {
   let names = [];
   try { names = (await fs.promises.readdir(procRoot)).filter((x) => /^\d+$/.test(x)); } catch { return []; }
   const hits = [];
@@ -511,7 +522,7 @@ async function markedBrowsers(value, { procRoot = '/proc', batch = 64 } = {}) {
       const pid = Number(n);
       if (pid === process.pid) return;
       let raw; try { raw = (await fs.promises.readFile(`${procRoot}/${n}/cmdline`)).toString('utf8').replace(/\0+$/, ''); } catch { return; }
-      if (!raw.includes(want) || /(?:^|[\s\0])--type=/.test(raw) || !B.keeperMarksOf(raw).includes(want)) return;
+      if (/(?:^|[\s\0])--type=/.test(raw) || !pred(raw)) return;
       hits.push(pid);
     }));
   }
@@ -776,7 +787,7 @@ module.exports = { makeBrowserTmpDir, daemonRows, versionFromProbe, probeWhy, PR
   // lane browser-resume verify F1: the one directory identity (realpath) every registration / deletion guard asks
   existingRealDir, dirIdentity, sameRealDir,
   // lane H verify r4: a process's ancestors (a wrapper between daemon and Chrome), every browser carrying a launch mark
-  ancestorsOf, markedBrowsers,
+  ancestorsOf, markedBrowsers, keeperMarkedBrowsers,
   // lane H verify r5: the directory's launch stamp (did a browser come up on it during a launch)
   dirLaunchStamp, launchStampMoved,
   // lane L r5 F1 (b): the directory every daemon launch runs in (never the checkout)

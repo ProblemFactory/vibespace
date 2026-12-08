@@ -49,6 +49,14 @@
 //        from the links list.
 //        The two lift BY THE FACT, read from the tree the hub runs (never a flag or an env word); while it does not
 //        hold, ONE named skip line each says which part is missing.
+//     ⑫ (row B-456e, 主开发 r10248 (2): THE LIST, the owner's PICTURES) a THIRD hub through the same server start, from a third
+//        copy of the first tree under the scratch root, no sign-in, and a FOURTH tab. Before any plant an empty list shows NOTHING
+//        AT ALL (no field in the housekeeping answer, no heading, no row). THE PLANT (said in its words and its pictures' names):
+//        the hub stopped, a browser stand-in on the profile's own folder with its launch mark and no hub id (the copy's and the
+//        update's case), the hub started again — its start scan lists ONE browser and ends nothing. The panel with ONE row: the
+//        profile's name, whose it may be in words, no process number (30-*-PLANT); the confirm saying whose it may be (31-*-PLANT);
+//        zh Cancel ends nothing; en «End it» ends exactly that browser by its identity, the hub and the page say so, the list
+//        empties (32-en-*); a fresh zh load shows nothing of it (32-zh-*).
 // Artifacts: PNG + JSON per leg under <tmpdir>/vibespace-who-shots/run-<pid>-<time>/ (the newest three kept;
 // VIBESPACE_WHO_SHOTS names another root; else the kit's VS_UI_SHOTS_DIR, under its test-browser-who-ui/). SKIPs without chrome,
 // dtach or DejaVu Sans. Run: node scripts/test-browser-who-ui.mjs
@@ -422,6 +430,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   const chipsOf = (p, sel) => p.ev(`[...document.querySelectorAll(${J(sel)})].filter((e) => getComputedStyle(e).display !== 'none').map((e) => ({ key: e.dataset.key, name: (e.querySelector('.pp-chip-name, .bprof-who-name') || e).textContent.trim() }))`);
   const useNow = async () => (await api('GET', `/api/browser/profiles/${WORK}/use`)).json;
   let p3 = null;   // ⑪: the third tab (the linked hub's)
+  let p4 = null;   // ⑫: the fourth tab (the list's hub)
   try {
     // ═══ ① zh at 1280×800: the row reads 所有 agent, NO <select>, 更改… the house text button ═══
     console.log('— ① zh: the panel row');
@@ -1058,8 +1067,143 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         `⑪ RED (F-a) as it must be: the link "Desk R" stands (the links door lists it) and the panel asked for the links, yet ${rowsR} rows of it are in the page — without the render's append the section is never seen`, { spR, standsR, askedR: !!askedR, rowsR });
     })();
 
-    const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : [])].filter((e) => !/ResizeObserver/.test(e));
-    ok(!errs.length, `no page exception on any page — the two tabs of the first hub${p3 ? ' and the linked hub\'s tab' : ''} (${errs.length})`, errs.slice(0, 3));
+
+    // ═══ ⑫ THE LIST, SEEN (row B-456e, 主开发 r10248 (2): «PICTURES in the line for the owner: the panel with one row, the confirm,
+    // and the panel when the list is empty»). A THIRD hub through the suite's ONE server start (bootServer), from a third copy of the
+    // first tree UNDER ROOT (its own data/ and HOME there, ended by the same cleanup), no sign-in, and a FOURTH tab of the same Chrome.
+    // THE PLANT (said in its words and its pictures' names) is the copy's and the update's case: a browser a VibeSpace started that
+    // wrote no hub id — the profile's own folder, the profile's launch mark on its command line (made by the product's own maker),
+    // nothing of this hub's, no daemon above it, no record of this hub naming it (a stand-in: node, idle, a child of this suite).
+    // The hub's start scan (src/server/browser-keeper.js scanAtStart — the installed keeper's, once at its boot) lists it; nothing
+    // ends it but the person's End, behind a confirm that says whose it may be ═══
+    await (async () => {
+      console.log('— ⑫ the list: a third hub, a browser it cannot prove it started, its start scan, the End');
+      const T3 = path.join(ROOT, 'app3'), HOME3 = path.join(ROOT, 'home3');
+      for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(HOME3, d), { recursive: true });   // scratchHome's folders
+      for (const f of ['src', 'public']) fs.cpSync(path.join(WT, f), path.join(T3, f), { recursive: true });   // the FIRST copy's tree and bundle (⑪ cut a line of its own copy)
+      for (const f of ['server.js', 'package.json']) fs.copyFileSync(path.join(WT, f), path.join(T3, f));
+      for (const f of BIN_FILES) { const to = path.join(T3, f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(repo, f), to); fs.chmodSync(to, fs.statSync(path.join(repo, f)).mode); }
+      fs.symlinkSync(path.join(repo, 'node_modules'), path.join(T3, 'node_modules'));
+      const H3 = { hub: null, port: 0, origin: '' };
+      const VNC3 = await vncEnv();   // its own singleton-Desktop names: three hubs run at once
+      const bootHub3 = async () => {
+        H3.port = await freePort(); H3.origin = `http://127.0.0.1:${H3.port}`;
+        H3.hub = await bootServer({ cwd: T3, port: H3.port, home: HOME3, extraEnv: { ...VNC3 } });
+        return H3.hub.ready;
+      };
+      // a stop as the service's (SIGTERM: the stores flush), by the handle this suite holds; what it started lives under ROOT
+      const stopHub3 = async () => {
+        const down = () => H3.hub.srv.exitCode !== null || H3.hub.srv.signalCode !== null;
+        try { H3.hub.srv.kill('SIGTERM'); } catch { }
+        if (await until(down, 15000, 50)) return true;
+        try { H3.hub.srv.kill('SIGKILL'); } catch { }
+        return !!(await until(down, 5000, 50));
+      };
+      if (!ok(!!(await bootHub3()), `⑫ the third hub booted through the suite's one server start — no sign-in, its tree and HOME under ROOT (${H3.origin})`, H3.hub && H3.hub.journalOf().slice(-800))) return;
+      // (asked again while the hub's browser side still starts: a refused create makes nothing)
+      let made4 = null;
+      await until(async () => { made4 = await H3.hub.api('POST', '/api/browser/profiles', { label: 'work' }); return !!(made4 && made4.json && made4.json.profile && made4.json.profile.id); }, 20000, 250);
+      const P4 = made4 && made4.json && made4.json.profile && made4.json.profile.id;
+      if (!ok(/^bp-[0-9a-f]{8}$/.test(String(P4 || '')), `⑫ the profile "work" made on the third hub through its own door (${P4})`, made4)) return;
+
+      // ── the fourth tab and what it reads of THE LIST: the section whose heading is the list's, its rows (name, words, button),
+      // the section's whole text, and the panel's last housekeeping answer (an empty list answers NO field) ──
+      const t4 = await (await fetch(`http://127.0.0.1:${CDP}/json/new?about:blank`, { method: 'PUT' })).json();
+      p4 = await pageOf(t4, { origin: () => H3.origin, stubs: [], settled: '!!(window.app._browserProfiles && (window.app._browserProfiles.profiles || []).length)' });
+      await p4.front();
+      const HEAD = (lang) => tr(lang, 'Browsers VibeSpace could not prove it started');
+      const WHOSE = (lang) => tr(lang, "VibeSpace could not tell whether it started this browser — it may be from before an update, or another VibeSpace's.");
+      const listNow = (lang) => p4.ev(`(() => {
+        const heads = [...document.querySelectorAll('.bprof-section-title')].filter((e) => e.textContent.trim() === ${J(HEAD(lang))});
+        const sec = heads[0] ? heads[0].closest('.bprof-section') : null;
+        const rows = [...document.querySelectorAll('.bprof-unproven')].map((r) => ({ label: ((r.querySelector('.bprof-label') || {}).textContent || '').trim(), why: ((r.querySelector('.bprof-why') || {}).textContent || '').trim(), end: ((r.querySelector('.bprof-end-held') || {}).textContent || '').trim() }));
+        let hk = null; try { hk = JSON.parse(window.__who.lastHK || 'null'); } catch { hk = null; }
+        return { heads: heads.length, rows, text: sec ? sec.textContent : '', answered: !!hk, field: !!(hk && Object.prototype.hasOwnProperty.call(hk, 'unprovenBrowsers')), n: hk && Array.isArray(hk.unprovenBrowsers) ? hk.unprovenBrowsers.length : 0 };
+      })()`);
+      const endAsks = () => p4.ev(`window.__who.calls.filter((c) => c.method === 'POST' && /\\/api\\/browser\\/unproven\\/u\\d+\\/end$/.test(c.url)).length`);
+      // the panel as the person opens it (each load is a fresh page: its housekeeping answer is this load's), its profile row standing
+      const openPanel4 = async () => {
+        await p4.ev(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } window.app.openBrowserProfiles(); return true; })()`);
+        const drawn = !!(await until(() => p4.ev(`!!window.__who.lastHK && !!document.querySelector('.bprof-profile[data-profile-id="${P4}"]') && !!document.querySelector('.bprof-section-title')`), 10000, 80));
+        await p4.frames();
+        return drawn;
+      };
+      // the confirm's own button: the LAST dialog footer's (the page keeps other dialogs' footers), marked, pressed until the press lands
+      const markConfirm = (which) => p4.ev(`(() => { document.querySelectorAll('[data-who-test="list-confirm"]').forEach((e) => e.removeAttribute('data-who-test')); const f = [...document.querySelectorAll('.dialog-footer')].pop(); const b = f && f.querySelector(${J(which)}); if (!b) return false; b.setAttribute('data-who-test', 'list-confirm'); return true; })()`);
+      const pressConfirm = async (which) => !!(await until(async () => (await markConfirm(which)) && (await p4.click('[data-who-test="list-confirm"]')), 5000, 100));
+      const sectionInView = (title) => p4.ev(`(() => { const h = [...document.querySelectorAll('.bprof-section-title')].find((e) => e.textContent.trim() === ${J(title)}); if (h) h.closest('.bprof-section').scrollIntoView({ block: 'center' }); return !!h; })()`);
+
+      // ── BEFORE the plant: the list is empty — nothing of it in the answer, nothing of it in the page ──
+      await p4.load('en', 1280, 800);
+      ok(await openPanel4(), '⑫ (before the plant) the third hub\'s Agent browser panel drawn from its own housekeeping answer');
+      const L0 = await listNow('en');
+      ok(L0.answered && !L0.field && L0.heads === 0 && L0.rows.length === 0, `⑫ (before the plant) an EMPTY list shows NOTHING AT ALL: no field in the answer, no heading, no row (${L0.heads} heading(s), ${L0.rows.length} row(s))`, L0);
+      await p4.send('Page.navigate', { url: 'about:blank' });   // the page off the hub before it stops
+      if (!ok(await stopHub3(), `⑫ PLANT: the third hub stopped by its handle (SIGTERM, as the service stops) (${H3.hub.srv.signalCode || H3.hub.srv.exitCode})`)) return;
+
+      // ── THE PLANT: the profile's folder held by a browser started by a VibeSpace that wrote no hub id ──
+      const B3 = require(path.join(T3, 'src', 'browser-profiles.js'));
+      const DIR4 = path.join(HOME3, '.agent-browser', B3.profileDirName(P4));
+      fs.mkdirSync(DIR4, { recursive: true });
+      const plant = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', '--', `--user-data-dir=${DIR4}`, B3.keeperMarkArg(P4)], { stdio: 'ignore' });
+      procs.add(plant);
+      const plantGone = () => plant.exitCode !== null || plant.signalCode !== null;
+      const planted = !!(await until(() => { try { return fs.readFileSync(`/proc/${plant.pid}/cmdline`, 'utf8').includes(B3.keeperMarkArg(P4)); } catch { return false; } }, 5000, 25));
+      if (!ok(planted, `⑫ PLANT: a browser stand-in holds the profile's folder with its launch mark (${B3.keeperMarkArg(P4)}) and NO hub id`)) return;
+      if (!ok(!!(await bootHub3()), `⑫ PLANT: the third hub started again with that browser running (${H3.origin})`, H3.hub && H3.hub.journalOf().slice(-800))) return;
+      const scanSaid = await until(() => (H3.hub.journalOf().split('\n').find((l) => /the start's scan: \d+ browser\(s\)/.test(l)) || null), 20000, 100);
+      ok(!!scanSaid && /the start's scan: 1 browser\(s\)/.test(scanSaid) && !plantGone(), `⑫ PLANT: the hub's start scan listed ONE browser and ended nothing ("${String(scanSaid || '').trim().slice(0, 170)}")`, H3.hub.journalOf().slice(-800));
+
+      // ── the panel with ONE row, then the confirm — zh, then en ──
+      const seeOne = async (lang) => {
+        const w = (k, p) => tr(lang, k, p);
+        await p4.load(lang, 1280, 800);
+        ok(await openPanel4(), `⑫ ${lang} (PLANT): the panel drawn from a fresh housekeeping answer`);
+        await until(async () => (await listNow(lang)).rows.length > 0, 8000, 80);
+        const L1 = await listNow(lang);
+        ok(L1.field && L1.n === 1 && L1.heads === 1 && L1.rows.length === 1 && L1.rows[0].label === 'work' && L1.rows[0].why === WHOSE(lang) && L1.rows[0].end === w('End it…') && !L1.text.includes(String(plant.pid)),
+          `⑫ ${lang} (PLANT): «${HEAD(lang)}» holds ONE row — the profile's name "${L1.rows[0] && L1.rows[0].label}", whose it may be in words, «${w('End it…')}», and no process number`, L1);
+        await sectionInView(HEAD(lang));
+        await p4.frames();
+        await p4.shot(`30-${lang}-list-one-row-PLANT`);
+        ok(!!(await until(() => p4.click('.bprof-unproven .bprof-end-held'), 5000, 100)), `⑫ ${lang} (PLANT): «${w('End it…')}» pressed (a real mouse)`);
+        const dlg = await until(() => p4.ev(`(() => { const f = [...document.querySelectorAll('.dialog-footer')].pop(); const d = f && f.closest('.dialog'); return d ? { text: d.textContent, ok: ((d.querySelector('.dialog-footer .btn-create') || {}).textContent || '').trim() } : null; })()`), 5000, 80);
+        ok(!!dlg && dlg.text.includes(w('End this browser?')) && dlg.text.includes(WHOSE(lang)) && dlg.text.includes(w('Its processes are ended by their identity; its tabs close, the logins in its folder stay. Nothing else is touched.')) && dlg.ok === w('End it'),
+          `⑫ ${lang} (PLANT): the confirm «${w('End this browser?')}» says whose it may be and what the End does and keeps; its button «${w('End it')}»`, dlg);
+        await p4.frames();
+        await p4.shot(`31-${lang}-list-confirm-PLANT`);
+      };
+      await seeOne('zh');
+      // zh: Cancel ends nothing — no ask, the row stands, the browser runs
+      ok(await pressConfirm('.btn-cancel'), '⑫ zh (PLANT): the confirm\'s Cancel pressed');
+      const closed = !!(await until(() => p4.ev(`!document.querySelector('[data-who-test="list-confirm"]')`), 5000, 80));
+      const LC = await listNow('zh');
+      ok(closed && (await endAsks()) === 0 && LC.rows.length === 1 && !plantGone(), '⑫ zh (PLANT): Cancel ends nothing — no End asked, the row stands, the browser runs', { closed, LC });
+      await seeOne('en');
+      // en: «End it» — exactly that browser ended by its identity, said, and the list empties
+      ok(await pressConfirm('.btn-create'), '⑫ en (PLANT): the confirm\'s «End it» pressed');
+      const gone = !!(await until(() => plantGone(), 10000, 50));
+      const endSaid = await until(() => (H3.hub.journalOf().split('\n').find((l) => /the person's End of a browser VibeSpace could not prove/.test(l)) || null), 8000, 80);
+      const toast = await until(() => p4.ev(`[...document.querySelectorAll('.global-toast .global-toast-body')].map((e) => e.textContent).find((x) => x === ${J(tr('en', 'Ended that browser'))}) || null`), 8000, 80);
+      const emptied = await until(async () => { const L = await listNow('en'); return L.heads === 0 && L.rows.length === 0 ? L : null; }, 8000, 80);
+      ok(gone && (await endAsks()) === 1 && !!endSaid && /: ended\s*$/.test(endSaid) && !!toast && !!emptied,
+        `⑫ en (PLANT): ONE End asked; exactly that browser ended (${plant.signalCode || plant.exitCode}); the hub says "${String(endSaid || '').trim().slice(-60)}"; the page says "${toast}"; the list's heading and row are gone`, { endSaid, toast, emptied });
+      // the panel when the list is empty: the place it stood, just above «Unregistered directories»
+      await sectionInView(tr('en', 'Unregistered directories'));
+      await p4.frames();
+      await p4.shot('32-en-list-empty');
+      // zh, a fresh load after the End: nothing of the list in the answer or the page
+      await p4.load('zh', 1280, 800);
+      ok(await openPanel4(), '⑫ zh (after the End): the panel drawn from a fresh housekeeping answer');
+      const L3 = await listNow('zh');
+      ok(L3.answered && !L3.field && L3.heads === 0 && L3.rows.length === 0, `⑫ zh (after the End): an empty list shows NOTHING AT ALL — no field in the answer, no heading, no row`, L3);
+      await sectionInView(tr('zh', 'Unregistered directories'));
+      await p4.frames();
+      await p4.shot('32-zh-list-empty');
+    })();
+
+    const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : []), ...(p4 ? p4.errors : [])].filter((e) => !/ResizeObserver/.test(e));
+    ok(!errs.length, `no page exception on any page — the two tabs of the first hub${p3 ? ' and the linked hub\'s tab' : ''}${p4 ? ' and the list hub\'s tab' : ''} (${errs.length})`, errs.slice(0, 3));
   } catch (e) { ok(false, 'the legs threw', e && (e.stack || e.message)); }
   finally {
     try { for (const id of Object.values(SID)) if (id) ctl.send(J({ type: 'kill', sessionId: id })); } catch { }
