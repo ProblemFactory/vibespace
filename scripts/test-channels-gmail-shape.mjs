@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { execFileSync } from 'node:child_process';
@@ -717,8 +717,25 @@ let flowState = null;
     `EVERY PRICE NAMES ITS FORMAT (r9869): ${nPrice} prices built from a path and ${nReq} requests of a thread, message or draft read — each names the format it sends (a format-less spelling is priced full: 60 or 120)`, formatless(ADAPTER_TXT));
   const flRed = formatless(ADAPTER_TXT.replace("unitsFor('/messages/id?format=metadata')", "unitsFor('/messages/id')"));
   ok(flRed.length === 1 && flRed[0] === 'price /messages/id', `RED (the release's search row spelling — a format-less price): the census names it (${flRed.join(', ')}) — the leg above would go red`);
-  ok(gateOf(gmail.caps.pace) && gmail.caps.pace.unitsPerSec === 40 && gmail.caps.pace.settingKey === 'channels.gmailUnitsPerSec' && gmail.caps.pace.cost.fetch === gmail.unitsFor('/threads/x?format=full') && gmail.caps.pace.cost.fetch === 120 && gmail.caps.pace.cost.discover === gmail.unitsFor('/threads') + gmail.META_PER_LIST * gmail.unitsFor('/messages/x?format=metadata') && gmail.NAME_READ_UNITS === gmail.unitsFor('/messages/x?format=metadata') && gmail.NAME_READ_UNITS === 20 && gmail.caps.vendorName === 'Google' && CH.validateCaps('gmail', gmail.caps) === true,
-    'caps.pace: 40 quota units a second, a fetch priced as the ingest\'s FULL threads.get (120 — r9715: three seconds of the pace a thread) and a discovery page as threads.list + its metadata reads (20 each), the vendor named Google — and it validates');
+  ok(gateOf(gmail.caps.pace) && gmail.caps.pace.unitsPerSec === 60 && gmail.caps.pace.settingKey === 'channels.gmailUnitsPerSec' && gmail.caps.pace.cost.fetch === gmail.unitsFor('/threads/x?format=full') && gmail.caps.pace.cost.fetch === 120 && gmail.caps.pace.cost.discover === gmail.unitsFor('/threads') + gmail.META_PER_LIST * gmail.unitsFor('/messages/x?format=metadata') && gmail.NAME_READ_UNITS === gmail.unitsFor('/messages/x?format=metadata') && gmail.NAME_READ_UNITS === 20 && gmail.caps.vendorName === 'Google' && CH.validateCaps('gmail', gmail.caps) === true,
+    'caps.pace: 60 quota units a second (主开发 r10054), a fetch priced as the ingest\'s FULL threads.get (120 — r9715: two seconds of the pace a thread) and a discovery page as threads.list + its metadata reads (20 each), the vendor named Google — and it validates');
+  // 主开发 r10054 (the owner's choice of 2026-12-07, the middle of three): THE DEFAULTS — 60 units a second and 3600 a minute, the two
+  // agreeing (60 × 60), read from the ONE table both readers spread (the manifest); REDS: a copy at the old 40, a copy whose minute stayed 3000
+  {
+    const CSET = require(path.join(REPO, 'src/channel-settings.js'));
+    const MAN_REL = 'src/channels/gmail/manifest.js', MAN_SRC = fs.readFileSync(path.join(REPO, MAN_REL), 'utf8');
+    const defaultsOf = (tbl) => { const sec = CSET.paceOf(tbl).unitsPerSec, min = CSET.budgetOf(tbl).default; return { sec, min, agree: sec * 60 === min }; };
+    const ok60 = (x) => x.sec === 60 && x.min === 3600 && x.agree;
+    const now = defaultsOf(require(path.join(REPO, MAN_REL)).settings);
+    ok(ok60(now) && gmail.caps.pace.unitsPerSec === now.sec && gmail.caps.budget.default === now.min,
+      `THE DEFAULTS (主开发 r10054): ${now.sec} units a second and ${now.min} a minute — the two agree (${now.sec} × 60 = ${now.min}: neither binds before the other); the adapter's caps carry them`, now);
+    const MRP = mutantCopies('chan-gmail-pace60', REPO);
+    const at40 = defaultsOf(MRP.load(MAN_REL, anchored(MAN_SRC, "key: 'gmailUnitsPerSec', role: 'pace', type: 'number', default: 60,", "key: 'gmailUnitsPerSec', role: 'pace', type: 'number', default: 40,", 'the pace at the old 40'), 'pace-40').settings);
+    ok(!ok60(at40) && at40.sec === 40, `RED (a copy at the old pace, 40 a second): ${at40.sec}/s against ${at40.min}/min — the leg above would go red`, at40);
+    const min3000 = defaultsOf(MRP.load(MAN_REL, anchored(MAN_SRC, "key: 'budgetGmailPerMin', role: 'budget', type: 'number', default: 3600,", "key: 'budgetGmailPerMin', role: 'budget', type: 'number', default: 3000,", 'the minute left at 3000'), 'minute-3000').settings);
+    ok(!ok60(min3000) && !min3000.agree, `RED (a copy whose minute stayed 3000 beside 60 a second): the two disagree (${min3000.sec} × 60 ≠ ${min3000.min} — the minute would bind first, 50 a second) — the leg above would go red`, min3000);
+    for (const c of copiesCensus(MRP.files, MRP.dir, REPO, { minCopies: 2, label: 'r10054 ' })) ok(verdictOf(c.pass), c.name, c.detail);
+  }
   // the PRODUCTION refusal (2026-09-26 journal, verbatim shape): a 403 in the usageLimits domain naming the per-minute metric
   const prod = { error: { code: 403, message: "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user' of service 'gmail.googleapis.com' for consumer 'project_number:0'.", errors: [{ message: "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'", domain: 'usageLimits', reason: 'rateLimitExceeded' }], status: 'PERMISSION_DENIED' } };
   const t1 = gmail.typedFailure(403, prod, 'gmail thread');
@@ -797,8 +814,9 @@ let flowState = null;
   const fullThreads = (list) => list.filter((c) => /^\/threads\/[^/?]+\?/.test(c.pq) && /[?&]format=full(&|$)/.test(c.pq)).length;
   const f = { calls: first.length, after: sum(first, gmail), before: sum(first, gOld), fullThreads: fullThreads(first), listed: listed.length };
   const q = { calls: pass.length, after: sum(pass, gmail), before: sum(pass, gOld), fullThreads: fullThreads(pass) };
-  const perMin = (units, n) => Math.floor(3000 / (units / n)), share = (units, n) => Math.floor(750 / (units / n));
-  console.log(`    THE MEASURE (r9715): a first sync of ${f.listed} conversations: ${f.calls} calls — the release's table ${f.before} units, the vendor's ${f.after} (${(f.after / f.listed).toFixed(1)} a conversation: ${perMin(f.before, f.listed)} → ${perMin(f.after, f.listed)} conversations a minute at the default 3 000; ${share(f.before, f.listed)} → ${share(f.after, f.listed)} in the background's 25 %, 750)`);
+  const MINUTE = require(path.join(REPO, 'src/channel-settings.js')).budgetOf(require(path.join(REPO, 'src/channels/gmail/manifest.js')).settings).default;   // r10054: the minute's default, read
+  const perMin = (units, n) => Math.floor(MINUTE / (units / n)), share = (units, n) => Math.floor(750 / (units / n));
+  console.log(`    THE MEASURE (r9715): a first sync of ${f.listed} conversations: ${f.calls} calls — the release's table ${f.before} units, the vendor's ${f.after} (${(f.after / f.listed).toFixed(1)} a conversation: ${perMin(f.before, f.listed)} → ${perMin(f.after, f.listed)} conversations a minute at the default ${MINUTE}; ${share(f.before, f.listed)} → ${share(f.after, f.listed)} in the background's 25 %, 750)`);
   console.log(`    an ordinary pass naming 3 changed conversations: ${q.calls} calls — the release's table ${q.before} units, the vendor's ${q.after}`);
   ok(f.listed === N && f.fullThreads === N && f.after - f.before === 80 * f.fullThreads && q.fullThreads === 3 && q.after - q.before === 80 * 3,
     `the format is priced on the adapter's real roads: each of the ${N} first reads is threads.get format=full — 120, not 40 (${f.before} → ${f.after} units for the first sync); the pass's 3 thread reads likewise (${q.before} → ${q.after}); the listing and the history read unchanged`, { f, q });

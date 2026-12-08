@@ -546,8 +546,8 @@ for (const { kind, caps } of REGISTERED) {
   });
   const QUOTED_KEY = /['"`]channels\.[A-Za-z0-9]+['"`]/;
   J.spread = (src, vendor) => src.includes('...budgetOf(MANIFEST.settings)') && src.includes('...paceOf(MANIFEST.settings)') && src.includes(`require('./${vendor}/manifest.js')`) && !QUOTED_KEY.test(src);
-  ok(gateOf(J.values([[lark, CS.CHANNEL_SETTINGS.lark], [gmail, CS.CHANNEL_SETTINGS.gmail]])) && lark.caps.budget.default === 60 && lark.caps.pace.unitsPerSec === 5 && gmail.caps.budget.default === 3000 && gmail.caps.pace.unitsPerSec === 40,
-    'lark / gmail caps.budget + caps.pace carry their table rows\' settings key and default (60 · 5 · 3000 · 40, today\'s numbers)');
+  ok(gateOf(J.values([[lark, CS.CHANNEL_SETTINGS.lark], [gmail, CS.CHANNEL_SETTINGS.gmail]])) && lark.caps.budget.default === 60 && lark.caps.pace.unitsPerSec === 5 && gmail.caps.budget.default === 3600 && gmail.caps.pace.unitsPerSec === 60,
+    'lark / gmail caps.budget + caps.pace carry their table rows\' settings key and default (60 · 5 · 3600 · 60, today\'s numbers — 主开发 r10054 moved Gmail\'s from 3000 · 40)');
   ok(gateOf(J.spread(srcOf('lark.js'), 'lark')) && verdictOf(J.spread(srcOf('gmail.js'), 'gmail')), 'both adapters SPREAD budgetOf / paceOf(MANIFEST.settings — their own manifest, lane dc-channels-manifest) into their caps — the table by identity');
   const literal = fs.readdirSync(path.join(REPO, 'src/channels')).filter((f) => f.endsWith('.js') && QUOTED_KEY.test(srcOf(f)));
   ok(!literal.length, `no module under src/channels/ spells a quoted channels.* key (${literal.join(', ') || 'clean'}) — a vendor's settings live in its table`);

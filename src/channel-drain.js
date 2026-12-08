@@ -178,9 +178,11 @@
  *     engine sets unitsPerSec = min(perSecond, budget/60) and burst =
  *     min(perSecond, budget/2): the pace never spends a minute faster than
  *     the minute's budget (any 60 s ≤ the budget + one burst; rule 9's cut
- *     still caps each minute window). Gmail's defaults (40/s, 3000/min):
- *     ≤ 80 units in any second, ≤ 2440 in any 60 s, one full thread read every
- *     3 s (a full read is 120 units at the vendor's table — r9715).
+ *     still caps each minute window). Gmail's defaults (60/s, 3600/min —
+ *     主开发 r10054, the owner's choice; they agree, 60 × 60 = 3600): ≤ 120
+ *     units in any second, ≤ 3660 in any 60 s (the minute's cut holds each
+ *     minute window to 3600), one full thread read every 2 s (a full read is
+ *     120 units at the vendor's table — r9715).
  * 19. HISTORY ON DEMAND (lane channel-render verify r6, 2026-09-27 — the
  *     SERVER BELT under the window's upward page): `POST …/older` is a METERED
  *     vendor call, and five verify rounds each found one more way the window
