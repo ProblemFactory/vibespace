@@ -443,10 +443,6 @@ export function installChatSeek(ChatView) {
     if (auto) {
       const why = this._autoPagingBlocked();
       if (why) { this._trace?.('gapSkip', { why, via }); return; }
-      // 主开发 r10016 (g) — the table's scene N on the dry pick: the sentinel's wait (an info answer with no start, a failed page, a final
-      // row) holds for EVERY automatic caller, the observer's too (it fired just after the answer and asked again at once); a press asks
-      // at once. Under the switch alone — the switch off, the release's road
-      if (this._historyAt === true && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }
     }
     // Tail mode: load the registered tail to completion first — the sentinel
     // loads history BELOW line tailStartLine, which must sit above a fully
@@ -454,6 +450,10 @@ export function installChatSeek(ChatView) {
     const atOn = this._historyAtOn() && !this._teleported;   // E7 STEP ONE (主开发 r9141): older pages by id, then by line — never the window's index pages
     if (!this._teleported && this._windowStart > 0 && !atOn) this._trace?.('gapUp:tail', { via, ws: this._windowStart });
     if (!this._teleported && this._windowStart > 0 && !atOn) { await this._extendTop(); return; }
+    // 主开发 r10016 (g) — the table's scene N on the dry pick: the sentinel's wait (an info answer with no start, a failed page, a final
+    // row) holds for EVERY automatic caller, the observer's too (it fired just after the answer and asked again at once); a press asks
+    // at once. Under the switch alone — the switch off, the release's road
+    if (auto && this._historyAt === true && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }
     markerEl._gapLoading = true;
     const epoch0 = markerEl._gapEpoch || 0, jumps0 = this._gapJumps || 0;   // r9479 (5): what an info await is checked against
     const origLabel = btn ? btn.textContent : '';
