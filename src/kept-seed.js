@@ -191,7 +191,7 @@ async function dropName(name, why) {
 /** r10299 (1): a state the walk did not confirm — dropped only when the index still names THAT state (its checkpoint and digest): a
  *  state kept since from the file's own bytes stays */
 async function dropIfSame(name, marks, why) {
-  if (!NAME.test(String(name)) || !marks) return;
+  if (!NAME.test(String(name)) || !marks || writing.has(name)) return;   // a new state of it in flight replaces it
   await load();
   const v = index[name];
   if (v && (v.byte !== marks.byte || v.hash !== marks.hash)) return;
