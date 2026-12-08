@@ -27,7 +27,9 @@
 //      time reads nothing, the first past it reads once. REDS: a failed card whole (today's client); the doors with no retry time.
 //      r10017: a failed archive that FAILS AGAIN while a whole digest said «pending» — the card keeps its end, the failure is pushed
 //      (RED today's door: nothing pushed, «being read» for good); (R1) an older page's reply after the whole digest writes nothing
-//      over it (RED today's page in a copy). ⑦c (R4) an own entry's key split in one place, the longest known account id.
+//      over it (RED today's page in a copy). r10096: a failed record under ANOTHER link, one list ask told «pending», the read fails —
+//      ONE whole push (RED today's doors: none); either half alone pushes it — the list door's mark, «the record before» only the
+//      same link's. ⑦c (R4) an own entry's key split in one place, the longest known account id.
 //   ⑧ THE FIRST SCREEN's HEADS: an archived account's newest older threads KEPT (64 or 64 KB, a census row) and merged — the heads
 //      equal the same threads all hot; a kept head promoted stands once, as its hot row. RED: the release's heads (none kept)
 //   ⑨ THE AGENTS' LIST STAYS HOT and says the archive apart: no reach — byte for byte the list with no archive; a rule only — a
@@ -425,11 +427,54 @@ try {
       ok(g.during.state && g.during.state.state === 'pending' && g.during.note === 'reading' && g.during.next && g.after.pushes === 1 && g.after.note === 'cannot' && g.after.next && g.later === 1,
         `a failed archive that FAILS AGAIN while a whole digest said «pending»: the card told pending keeps its end (a cursor ${g.during.next}); the failure is pushed ${g.after.pushes} time — the card says «${g.after.note}» with its cursor (${g.after.next}), and a later ask reads ${g.later} more`, g);
       const CDSRC2 = fs.readFileSync(path.join(REPO, 'src/server/channels-cold-doors.js'), 'utf8');
-      const UNTOLD = MC.write('src/server/channels-cold-doors.js', anchored(CDSRC2, "        if (!prev || prev.state !== 'failed' || mine.told) pushWhole();", "        if (!prev || prev.state !== 'failed') pushWhole();", "today's door: failed again is no push"), 'no-told-push');
+      const UNTOLD = MC.write('src/server/channels-cold-doors.js', anchored(CDSRC2, "        if (!prevSame || prev.state !== 'failed' || mine.told) pushWhole();", "        if (!prevSame || prev.state !== 'failed') pushWhole();", "today's door: failed again is no push"), 'no-told-push');
       const r = await leg('told-red', MC.load(ENG_REL, anchored(ENG_SRC, "const ChannelsColdDoors = require('./channels-cold-doors.js');", `const ChannelsColdDoors = require(${JSON.stringify(UNTOLD)});`, 'the doors copy'), 'no-told-push-eng'));
       ok(r.after.pushes === 0 && r.after.note === 'reading', `RED (today's door, in a copy — «failed again» pushes nothing): ${r.after.pushes} pushes; the card says «${r.after.note}» for good`, r);
       ok(Array.isArray(g.r1.page) && g.r1.page.some((x) => x && x.state === 'pending') && g.r1.note === 'cannot' && g.r1.noteRG === 'reading',
         `(R1) a page asked before the whole digest of the failure, its reply ${JSON.stringify(g.r1.page)} applied after it: the card still says «${g.r1.note}» — RED (today's page, in a copy — the generation not read): «${g.r1.noteRG}», the older page wrote over the digest`, g.r1);
+    }
+    { // r10096: THE MARK OF THE ASK THAT STARTS THE READ, and «the record before» is only the same owner's and link's — one scene:
+      // a FAILED record (the first read failed), the account linked again (that record is another link's); ONE list ask starts the
+      // read and replies «pending»; the read fails: ONE whole push. Either half alone pushes it (each in a copy beside the other's
+      // today); today's doors whole push nothing (the ruling's red). A list ask over a failed record of the SAME link replies «failed»
+      // for the read it starts (no client is told pending there): a read that fails again is what that card already says
+      const DOORS_REL = 'src/server/channels-cold-doors.js', CD3 = fs.readFileSync(path.join(REPO, DOORS_REL), 'utf8');
+      const OLDDOOR = MC.write(DOORS_REL, anchored(CD3, "        if (!prevSame || prev.state !== 'failed' || mine.told) pushWhole();", "        if (!prev || prev.state !== 'failed' || mine.told) pushWhole();", "today's door: any record before"), 'prev-any-link');
+      const onDoors = (src, doors) => anchored(src, "const ChannelsColdDoors = require('./channels-cold-doors.js');", `const ChannelsColdDoors = require(${JSON.stringify(doors)});`, 'the doors it stands on');
+      const UNMARKED_SRC = anchored(ENG_SRC, "    if (st.state === 'unread') { cd.coldReady(rec); cd.coldState(rec); return { state: 'pending' }; }\n", "    if (st.state === 'unread') { cd.coldReady(rec); return { state: 'pending' }; }\n", "today's list door: no mark");
+      const BEFORE_ONLY = MC.load(ENG_REL, onDoors(UNMARKED_SRC, path.join(REPO, DOORS_REL)), 'record-before-only-eng');   // today's list door over these doors
+      const MARK_ONLY = MC.load(ENG_REL, onDoors(ENG_SRC, OLDDOOR), 'mark-only-eng');                                      // this list door over today's doors
+      const TODAY = MC.load(ENG_REL, onDoors(UNMARKED_SRC, OLDDOOR), 'mark-missed-today-eng');                             // today's both
+      const leg = async (tag, eng = null) => {
+        let reads = 0, failNow = null;
+        const sent = [];
+        const w = await world(tag, { archive: Array.from({ length: 5 }, (_, i) => arch(i)), hot: [hotT(0, T0 - 1000)], eng, broadcast: (m) => sent.push(m) });
+        const cold = w.e.store.cold;
+        cold.ready = async () => { reads++; await new Promise((z) => { failNow = z; }); throw Object.assign(new Error('a made-up read fault'), { code: 'archive-unreadable' }); };
+        await cold.forgetMemory(A);
+        const call = await serve(w.e);
+        const st = R.createRowStore(); R.applyFirst(st, w.e.digest({ scope: 'first' }));
+        await askAs(call, R, st); failNow(); await settledFrom(w, 'pending');   // the first read: a FAILED record
+        await w.e.store.adapters.update(() => { w.rec().linkedAt = T0 + 1000; });   // linked again: that record is another link's
+        const d1 = w.e.digest({ scope: 'first' }); R.applyFirst(st, d1);
+        const before = ((d1.adapters.find((x) => x.id === A) || {}).archive || {}).state;
+        for (let k = 0; k < 6; k++) await new Promise((z) => setImmediate(z));
+        sent.length = 0;
+        const pg = await askAs(call, R, st);   // ONE list ask: it starts the read and replies «pending» — no digest, no other door between
+        const told = pg.status === 200 && pg.body && pg.body.archive ? ((pg.body.archive.accounts || []).find((x) => x && x.id === A) || {}).state : pg.status;
+        failNow(); await settledFrom(w, 'pending');
+        for (let k = 0; k < 6; k++) await new Promise((z) => setImmediate(z));   // the doors' push rides one turn (its wave)
+        return { before, told, reads, pushes: sent.filter((m) => m && m.type === 'channels-updated' && m.partial === false).length };
+      };
+      const g = await leg('relinked');
+      ok(g.before === 'unread' && g.told === 'pending' && g.reads === 2 && g.pushes === 1,
+        `a failed archive under ANOTHER link time (the digest says «${g.before}»), ONE list ask that starts the read and says «${g.told}»: the read fails — ${g.pushes} whole push`, g);
+      const r = await leg('relinked-red', TODAY);
+      ok(r.told === 'pending' && r.reads === 2 && r.pushes === 0, `RED (today's doors, in a copy — the list door starts the read unmarked, the other link's failed record taken for the record before): ${r.pushes} pushes — the card told «being read» stays so`, r);
+      const h = await leg('record-before-only', BEFORE_ONLY);
+      ok(h.told === 'pending' && h.reads === 2 && h.pushes === 1, `the record before ALONE (today's list door over these doors, in a copy — the read unmarked): another link's failed record is no record before — ${h.pushes} whole push`, h);
+      const m = await leg('mark-only', MARK_ONLY);
+      ok(m.told === 'pending' && m.reads === 2 && m.pushes === 1, `the mark ALONE (this list door over today's doors, in a copy — any record before): the door that started the read marked it — ${m.pushes} whole push`, m);
     }
   }
   console.log('⑦c AN OWN ENTRY\'s KEY SPLIT IN ONE PLACE (r10017 (R4)): the longest known account id — the grouping and the keys reader both through it');
