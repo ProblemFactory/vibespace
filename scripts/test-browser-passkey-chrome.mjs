@@ -1284,7 +1284,7 @@ try {
   // reporter stands — not seen, red by order); «no reporter put» (the put returns at once: the state never says «yes»; the ask is not seen)
   {
     const SET_LINE = "    if (stood && mark) (e.pk.reporterStands || (e.pk.reporterStands = new Map())).set(String(fid), mark);\n", PUT_LINE = "    const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid);\n";
-    const early = editAnchor(editAnchor(dsrc, SET_LINE, '', 'src/server/browser-dialogs.js'), PUT_LINE, "    if (mark) (e.pk.reporterStands || (e.pk.reporterStands = new Map())).set(String(fid), mark);\n    await new Promise((r) => setTimeout(r, 3000));   // RED: the reporter put late, the state already «yes»\n" + PUT_LINE, 'src/server/browser-dialogs.js');
+    const early = editAnchor(editAnchor(dsrc, SET_LINE, '    if (false) { /* RED: the setter moved ahead of the put */ }\n', 'src/server/browser-dialogs.js'), PUT_LINE, "    if (mark) (e.pk.reporterStands || (e.pk.reporterStands = new Map())).set(String(fid), mark);\n    await new Promise((r) => setTimeout(r, 3000));   // RED: the reporter put late, the state already «yes»\n" + PUT_LINE, 'src/server/browser-dialogs.js');
     const none = editAnchor(dsrc, '    if (!sid || !fid) return false;\n', '    return false;   // RED: no reporter is ever put\n', 'src/server/browser-dialogs.js');
     for (const [tag, text, judge, words] of [
       ['red-state-early', early, (j) => j.stands && j.go && j.asked && j.starts === 0, "SHAPE A RED «the state before the evaluate» (r10081 (d)): the state said «yes» before the reporter stood, the ask went on it — and it was NOT seen (red by order)"],
