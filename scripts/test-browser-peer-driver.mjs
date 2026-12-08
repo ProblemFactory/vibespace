@@ -49,7 +49,7 @@
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
-import { scratch, freePort, driverHome, DRIVER, freeDisplay } from './scratch.mjs';   // FIRST (§113)
+import { scratch, freePort, driverHome, DRIVER, freeDisplay, anchored } from './scratch.mjs';   // FIRST (§113)
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,6 +57,8 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { mutantCopies } from './mutant-copy.mjs';   // row B-98ea unit 2d (r10117): ④'s red, a copy of the verb table
 import { endChild, idOf, endId } from './lib/ends-by-identity.mjs';
 import { keeperLaunch, RUN_ROWS, FLAG_ROWS, READ_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';   // r7358: THE PREMISE is ONE function — its fast twin reads the same over a FAKE driver
 
@@ -297,17 +299,34 @@ try {
   ok(live.out.includes(FM) && live.out.includes(PM), '④ the premise: both fields hold their marks (the suite\'s own read of the page)', live.out.slice(0, 200));
   // row B-98ea unit (3): every reading row is judged by what CROSSES — its reply through peerReply, the owning door's one call (its rule:
   // a plain reading as it came, the page's tree with its fields' values taken out); a tree it cannot read crossing nothing is red too
-  const carriers = [], stuck = [];
+  // row B-98ea unit 2d (int361's box row 2847 at 47d24ef57, r10107 / r10117, placed by lane lg-vault-file): a row on the PICTURE road
+  // (REPLY_RULES «picture» — the screenshot) never crosses as text by its own law: its refusal as text IS that law, not a tree that could
+  // not cross — judged so here; a picture crossing as text is a CARRIER; its covered pixels are ⑧'s
+  const judgeRow = (Pm, name, argv, v, r) => {
+    const pr = v.ok ? Pm.peerReply(argv, r.out) : null, crossing = pr && pr.ok ? String(pr.out) : '';
+    const picture = v.ok && Pm.REPLY_RULES[v.sub ? `${v.verb} ${v.sub}` : v.verb] === 'picture';
+    const carries = [FM, PM].filter((m) => crossing.includes(m)).map((m) => (m === FM ? 'the text field' : 'the password field'));
+    const as = [...carries, ...(crossing.includes('•') ? ['the masked box\'s dots'] : []), ...(picture && pr && pr.ok ? ['a picture crossing as text'] : [])];
+    return { pr, picture, carries, stuck: v.ok && r.ok && pr && !pr.ok && !(picture && pr.code === 'peer_verb_refused') ? `${name} (${pr.code}: ${pr.why})` : null, carrier: v.ok && as.length ? `${name} (${as.join(', ')})` : null };
+  };
+  const carriers = [], stuck = [], pictureRows = [];
+  let shot = null;
   for (const [name, argv] of READ_ROWS) {
     const v = PV.peerVerdict(argv), r = v.ok ? await ab(argv) : refusedRow(v);
-    const pr = v.ok ? PV.peerReply(argv, r.out) : null, crossing = pr && pr.ok ? String(pr.out) : '';
-    if (v.ok && r.ok && pr && !pr.ok) stuck.push(`${name} (${pr.code}: ${pr.why})`);
+    const j = judgeRow(PV, name, argv, v, r), pr = j.pr, carries = j.carries;
+    if (j.stuck) stuck.push(j.stuck);
+    if (j.carrier) carriers.push(j.carrier);
+    if (j.picture) { pictureRows.push(name); if (!shot) shot = { name, argv, r }; }
     const raw = [FM, PM].filter((m) => String(r.out || '').includes(m)).map((m) => (m === FM ? 'the text field' : 'the password field'));
-    const carries = [FM, PM].filter((m) => crossing.includes(m)).map((m) => (m === FM ? 'the text field' : 'the password field'));
-    if (v.ok && (carries.length || crossing.includes('•'))) carriers.push(`${name} (${[...carries, ...(crossing.includes('•') ? ['the masked box\'s dots'] : [])].join(', ')})`);
-    console.log(`  · ④ MEASURE \`${argv.join(' ')}\`: ${!v.ok ? `refused by the table (${v.why})` : `the driver's reply ${raw.length ? `CARRIES ${raw.join(' and ')}` : 'carries no field\'s live value'}; what crosses (rule ${PV.REPLY_RULES[v.sub ? `${v.verb} ${v.sub}` : v.verb]}) ${pr && !pr.ok ? `NOTHING — ${pr.code}` : carries.length ? `CARRIES ${carries.join(' and ')}` : 'carries none'}`}`);
+    console.log(`  · ④ MEASURE \`${argv.join(' ')}\`: ${!v.ok ? `refused by the table (${v.why})` : `the driver's reply ${raw.length ? `CARRIES ${raw.join(' and ')}` : 'carries no field\'s live value'}; what crosses (rule ${PV.REPLY_RULES[v.sub ? `${v.verb} ${v.sub}` : v.verb]}) ${pr && !pr.ok ? (j.picture && pr.code === 'peer_verb_refused' ? 'NOTHING as text — the picture road\'s own law (its covered pixels: ⑧)' : `NOTHING — ${pr.code}`) : carries.length ? `CARRIES ${carries.join(' and ')}` : 'carries none'}`}`);
   }
-  ok(carriers.length === 0 && stuck.length === 0, `④ what crosses of every reading row the table admits carries no filled field's live value (nor a masked box's length), and every tree crosses${carriers.length ? ` — CARRIERS: ${carriers.join('; ')}` : ''}${stuck.length ? ` — CROSSING NOTHING: ${stuck.join('; ')}` : ''}`, { carriers, stuck });
+  // ITS RED (r10117): a copy of the verb table whose picture road lets the screenshot's reply cross as text — ④ names it a carrier
+  const REPO_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const PVSRC = fs.readFileSync(path.join(REPO_DIR, 'src/browser-peer-verbs.js'), 'utf8');
+  const RED_PIC = mutantCopies('peer-driver-pic', REPO_DIR).load('src/browser-peer-verbs.js', anchored(PVSRC, "  if (rule === 'picture') return { ok: false, code: 'peer_verb_refused', why: PICTURE_TEXT_WHY };", '', 'picture as text'), 'picture-as-text');
+  const redJ = shot ? judgeRow(RED_PIC, shot.name, shot.argv, RED_PIC.peerVerdict(shot.argv), shot.r) : null;
+  ok(!!redJ && !!redJ.carrier && !redJ.stuck, `④ RED (a copy of the verb table that lets the picture cross as text): the screenshot row is named a CARRIER${redJ && redJ.carrier ? ` — ${redJ.carrier}` : ' — NOT FORMED (no picture row read)'} — ④ reads it`, redJ && { carrier: redJ.carrier, stuck: redJ.stuck });
+  ok(carriers.length === 0 && stuck.length === 0, `④ what crosses of every reading row the table admits carries no filled field's live value (nor a masked box's length), and every tree crosses (the picture road's rows judged by its own law — never as text: ${pictureRows.join(', ') || 'none'})${carriers.length ? ` — CARRIERS: ${carriers.join('; ')}` : ''}${stuck.length ? ` — CROSSING NOTHING: ${stuck.join('; ')}` : ''}`, { carriers, stuck });
 
   // ── ⑤ 主开发 r8192 — UNIT (3)'s FIRST LEG: THE TREE MEASURED BEFORE ANY FUNCTION. «snapshot» is NOT in the table (r8087), so the
   //    suite asks its OWN driver here (never the table's road), on its own page, every editable node holding its own mark ──
