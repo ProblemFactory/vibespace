@@ -12,10 +12,14 @@ module.exports = {
   // may move them here). Listings kept an HOUR: OneDrive polls (ChangeNotify), so a change made elsewhere still shows within the
   // poll's minute and a folder read again within the hour costs no call (poll < ttl). The cap: rclone --tpslimit / --tpslimit-burst
   // (src/mount-argv.js rateArgs) counts EVERY HTTP transaction of this mount's process — listings, each read chunk, each upload
-  // chunk, the poll's own calls; twenty saved up while idle keep an ordinary folder open instant; a bulk copy of many SMALL files
-  // runs at about one file a second (a large file is not slowed)
+  // chunk, the poll's own calls; four saved up while idle keep an ordinary folder open instant (one or two calls); a bulk copy of many
+  // SMALL files runs at about one file a second (a large file is not slowed). THE BURST 4 (主开发 r10315, the owner's word of
+  // 2026-12-08 «都做吧»; 20 from B-edbe until then): after an idle spell at most 4 requests leave at once, then 2 a second — the burst
+  // of 20 could meet a provider that answers a burst with a refusal, and its Retry-After then holds every call of the mount (rclone's
+  // pacer); reading many folders at once after idle starts a few seconds slower. Read at a daemon's START: a mount connected before
+  // keeps its burst until its next connect, nothing is torn down for it
   dirCache: { ttl: '1h', poll: '1m' },
-  rate: { tps: 2, burst: 20 },
+  rate: { tps: 2, burst: 4 },
   // 主开发 r10191 / r10195 (the owner's word, 2026-12-08: «change it»): this row's mount program talks HTTP/1.1 — src/mount-argv.js
   // httpArgs, the ONE place rclone's --disable-http2 is written; the person's setting mounts.onedriveHttp1 turns it back. Why: rclone's
   // own behaviour, read on a stand-in (test-mount-silent-stream's rows), never a claim about a person's mount — under HTTP/2 it goes on

@@ -85,8 +85,8 @@ try {
     { id: 'odc', name: 'odc', parentId: 'od', remotePath: 'Docs' }, { id: 'odro', name: 'odro', type: 'onedrive', mode: 'ro' },   // B-edbe: a OneDrive CHILD, a read-only OneDrive
   ]);
   const od = argvOf(mgr, 'od');
-  const moved = FIXTURE.slice(); moved.splice(moved.indexOf('--dir-cache-time'), 2, '--dir-cache-time', '1h', '--poll-interval', '1m', '--tpslimit', '2', '--tpslimit-burst', '20', '--disable-http2');
-  ok(JSON.stringify(od) === JSON.stringify(moved), '① onedrive: every production token identical, only --dir-cache-time 30s → 1h (B-edbe; 5m before), + --poll-interval 1m, + the cap --tpslimit 2 --tpslimit-burst 20 (B-edbe), + --disable-http2 (r10195: HTTP/1.1 by default)', JSON.stringify(od));
+  const moved = FIXTURE.slice(); moved.splice(moved.indexOf('--dir-cache-time'), 2, '--dir-cache-time', '1h', '--poll-interval', '1m', '--tpslimit', '2', '--tpslimit-burst', '4', '--disable-http2');
+  ok(JSON.stringify(od) === JSON.stringify(moved), '① onedrive: every production token identical, only --dir-cache-time 30s → 1h (B-edbe; 5m before), + --poll-interval 1m, + the cap --tpslimit 2 --tpslimit-burst 4 (B-edbe; its burst 4 since r10315), + --disable-http2 (r10195: HTTP/1.1 by default)', JSON.stringify(od));
   ok(cell(argvOf(mgr, 'od', { rcSocket: null }), '--log-level') === 'NOTICE' && !od.includes('--log-file'), '① --log-level stays NOTICE (the owner\'s log volume), no --log-file (stdio append)');
   mgr._getSetting = (k) => (k === 'mounts.vfsCacheMaxSizeGB' ? 25 : undefined);
   ok(cell(argvOf(mgr, 'od'), '--vfs-cache-max-size') === '25G', '① the cache budget setting still reaches the argv');
@@ -119,15 +119,15 @@ try {
     let a = []; try { a = AA.rcloneMountArgs({ row: r, remote: 'VS:', mountpoint: '/m', cacheDir: '/c' }); } catch (e) { a = ['THREW', String(e && e.message)]; }
     return [r.id, [cell(a, '--dir-cache-time'), cell(a, '--poll-interval'), cell(a, '--tpslimit'), cell(a, '--tpslimit-burst')]];
   }));
-  const WANT = Object.fromEntries(PROV.rows.filter((r) => r.rclone !== false).map((r) => [r.id, r.id === 'onedrive' ? ['1h', '1m', '2', '20'] : r.id === 'drive' ? ['5m', '1m', null, null] : ['30s', null, null, null]]));
+  const WANT = Object.fromEntries(PROV.rows.filter((r) => r.rclone !== false).map((r) => [r.id, r.id === 'onedrive' ? ['1h', '1m', '2', '4'] : r.id === 'drive' ? ['5m', '1m', null, null] : ['30s', null, null, null]]));
   const T = tableOf(A, PROV.rows);
-  ok(JSON.stringify(T) === JSON.stringify(WANT) && Object.keys(WANT).length >= 6, `②b THE TABLE (${Object.keys(WANT).length} rclone rows): onedrive 1h · 1m · 2 · 20; drive 5m · 1m, no cap; every other row 30s, no poll, no cap — no other row moved`, JSON.stringify(T));
-  ok(JSON.stringify(PROV.byId.onedrive.rate) === '{"tps":2,"burst":20}' && verdictOfGuard(PROV.rows.filter((r) => r.id !== 'onedrive').every((r) => r.rate === undefined)), '②b ONE place: the onedrive row\'s `rate: {tps: 2, burst: 20}`; no other row declares one');
+  ok(JSON.stringify(T) === JSON.stringify(WANT) && Object.keys(WANT).length >= 6, `②b THE TABLE (${Object.keys(WANT).length} rclone rows): onedrive 1h · 1m · 2 · 4; drive 5m · 1m, no cap; every other row 30s, no poll, no cap — no other row moved`, JSON.stringify(T));
+  ok(JSON.stringify(PROV.byId.onedrive.rate) === '{"tps":2,"burst":4}' && verdictOfGuard(PROV.rows.filter((r) => r.id !== 'onedrive').every((r) => r.rate === undefined)), '②b ONE place: the onedrive row\'s `rate: {tps: 2, burst: 4}`; no other row declares one');
   // every road of a OneDrive mount carries both cells: the hub's MountManager._mountArgv → rcloneMountArgs (its cached-mount branch)
   // for the storage itself, a CHILD (the manager hands it its PARENT's row) and a read-only one
   const rateCells = (a) => [cell(a, '--tpslimit'), cell(a, '--tpslimit-burst'), cell(a, '--dir-cache-time'), cell(a, '--poll-interval')].join(' ');
   const roads = { od: argvOf(mgr, 'od'), odc: argvOf(mgr, 'odc'), odro: argvOf(mgr, 'odro') };
-  ok(gateOf(Object.values(roads).every((a) => rateCells(a) === '2 20 1h 1m')) && gateOf(roads.odro.includes('--read-only')) && !roads.od.includes('--read-only'),
+  ok(gateOf(Object.values(roads).every((a) => rateCells(a) === '2 4 1h 1m')) && gateOf(roads.odro.includes('--read-only')) && !roads.od.includes('--read-only'),
     '②b every road of a OneDrive mount carries the cap and the cache — the storage, its CHILD (parentId, no type: its parent\'s row) and a READ-ONLY one, each through MountManager._mountArgv → rcloneMountArgs', JSON.stringify(Object.fromEntries(Object.entries(roads).map(([k, a]) => [k, rateCells(a)]))));
   ok(verdictOfGuard(['gd', 'gdc', 's3p', 'rlo', 'ro'].every((id) => !argvOf(mgr, id).includes('--tpslimit'))), '②b no cap on Google Drive, its child, s3, a raw rclone record or webdav');
   ok(A.rateOf({}) === null && A.rateOf({ rate: { tps: 0, burst: 20 } }).ok === false && A.rateOf({ rate: { tps: 2, burst: 1.5 } }).ok === false && A.rateArgs({ rate: { tps: -1, burst: 20 } }).length === 0 && A.rateArgs({ rate: { tps: 0.5, burst: 1 } }).join(' ') === '--tpslimit 0.5 --tpslimit-burst 1',
@@ -239,7 +239,7 @@ try {
   const capAll = require(MC.write('src/mount-argv.js', editAnchor(argvSrc, RATE_CALL, "...dirCacheArgs(row), '--tpslimit', '2', '--tpslimit-burst', '20',", 'src/mount-argv.js'), 'capall'));
   const Tall = tableOf(capAll, PROV.rows);
   ok(JSON.stringify(Tall) !== JSON.stringify(WANT) && gateOf(Tall.drive) && Tall.drive[2] === '2', '⑧ NEGATIVE CONTROL: the cap written on every row (a copy of the builder) ⇒ the pinned table is red (drive gets 2 · 20)', JSON.stringify(Tall.drive));
-  const RATE_CELL = '  rate: { tps: 2, burst: 20 },\n';
+  const RATE_CELL = '  rate: { tps: 2, burst: 4 },\n';
   const noCap = require(MC.write('src/mount-providers/onedrive.js', editAnchor(odSrc, RATE_CELL, '', 'src/mount-providers/onedrive.js'), 'nocap'));
   const Tno = tableOf(A, [noCap]);
   ok(gateOf(Tno.onedrive) && Tno.onedrive[2] === null && JSON.stringify(Tno.onedrive) !== JSON.stringify(WANT.onedrive), '⑧ NEGATIVE CONTROL: the onedrive row without its cap (a copy) ⇒ its argv lacks --tpslimit — the table is red', JSON.stringify(Tno.onedrive));
@@ -1090,6 +1090,49 @@ try {
       "        if (this._getSetting('mounts.onedriveHttp1') === false && m.type === 'onedrive' && !this._torn14) { this._torn14 = true; await this.unmount(m.id, { internal: true }); continue; }   // a planted teardown for the setting\n        const lv = await this._probeLiveness(m, mp);\n", 'src/mounts.js'), 'tear')).MountManager;
     const torn = await run14(MMTear, 'torn');
     ok(torn.unmount === 1, `⑭ RED: a teardown made for the setting (planted in a copy) ⇒ the leg above sees it (${JSON.stringify(torn)})`);
+  }
+  // ⑮ 主开发 r10315 (the owner's word, 2026-12-08: «都做吧»): THE OneDrive CAP's BURST 20 → 4 — ONE cell of the row (its rate stays 2 a
+  // second); every other storage kind's argv byte for byte; a daemon's argv is read at its START, so a mount connected before keeps its
+  // burst until its next connect and nothing running is torn down for it (record 3507's ⑭ is the template)
+  console.log('⑮ r10315: the OneDrive cap\'s burst at 4 (one cell; every other argv byte for byte; a running daemon untouched)');
+  {
+    const odSrc15 = fs.readFileSync(path.join(REPO, 'src/mount-providers/onedrive.js'), 'utf8');
+    const MC15 = mutantCopies('mount-argv-burst', REPO);
+    // the release's row (its burst 20), a copy: the one cell moved back
+    const OD20 = require(MC15.write('src/mount-providers/onedrive.js', editAnchor(odSrc15, '  rate: { tps: 2, burst: 4 },\n', '  rate: { tps: 2, burst: 20 },\n', 'src/mount-providers/onedrive.js'), 'burst20'));   // stale-pins: kept (the copy restores the release's row, to compare)
+    const build15 = (row) => A.rcloneMountArgs({ row, remote: 'VS:', mountpoint: '/MP', cacheDir: '/CACHE', hasFlag: (f) => RCLONE_1693.includes(f) });
+    const now15 = build15(PROV.rowOf('onedrive')), was15 = build15(OD20);
+    const moved15 = now15.map((w, i) => (w === was15[i] ? null : `${was15[i]} → ${w}`)).filter(Boolean);
+    ok(now15.length === was15.length && moved15.length === 1 && cell(now15, '--tpslimit-burst') === '4' && cell(was15, '--tpslimit-burst') === '20' && cell(now15, '--tpslimit') === '2',
+      `⑮ the OneDrive argv against the release's row (its burst 20, a copy): ONE token moved (${moved15.join(' · ') || 'none'}); its rate stays 2 a second`);
+    const others15 = PROV.rows.filter((r) => r.id !== 'onedrive' && r.rclone !== false);
+    ok(others15.length >= 5 && others15.every((r) => r.rate === undefined && JSON.stringify(build15(r)) === JSON.stringify(build15(PROV.rowOf(r.id)))) && others15.every((r) => cell(build15(r), '--tpslimit-burst') === null),
+      `⑮ every other storage kind's argv byte for byte, with no burst cell of its own (${others15.length} rclone rows)`);
+    const mgr15 = makeMgr(MountManager, 'burst', [{ id: 'od', name: 'od', type: 'onedrive' }, { id: 'odc', name: 'odc', parentId: 'od', remotePath: 'Docs' }, { id: 'odro', name: 'odro', type: 'onedrive', mode: 'ro' }]);
+    mgr15._getSetting = () => undefined;
+    const roads15 = ['od', 'odc', 'odro'].map((id) => { const a = argvOf(mgr15, id); return `${id} ${a.filter((w) => w === '--tpslimit-burst').length}×${cell(a, '--tpslimit-burst')}`; });
+    ok(roads15.join() === 'od 1×4,odc 1×4,odro 1×4', `⑮ every road of a OneDrive storage carries the burst 4 once — the storage, its child, a read-only one (${roads15.join(' · ')})`);
+    // A RUNNING DAEMON UNTOUCHED: the update over a OneDrive daemon still up (its argv the old burst) — the hub adopts it, a sweep over it
+    // unmounts, kills and mounts nothing; RED (a copy): a teardown planted for the change — the leg sees it
+    const adopt15 = async (MM, tag) => {
+      const m2 = makeMgr(MM, tag, []);
+      m2._state.mounts.push({ id: 'od', name: 'od', type: 'onedrive', desired: 'mounted' });
+      const calls = { unmount: 0, kill: 0, mount: 0 };
+      m2.isMounted = () => true; m2._daemonAlive = async () => true; m2._daemonPids = async () => []; m2._kindOf = () => 'mount';
+      m2._probeMountpoint = async (mp, ms, verb) => ({ health: 'ok', ms: verb === 'attr' ? 4 : 900 }); m2._probeBackendAccess = async () => 'ok'; m2._accessErrorFor = async () => null;
+      m2.unmount = async () => { calls.unmount++; }; m2._killMountDaemon = async () => { calls.kill++; return []; }; m2._mountInner = async () => { calls.mount++; return true; };
+      m2.maybeUpgradePinnedRclone = () => {}; m2.rcloneAvailable = () => true; m2._getSetting = () => undefined;
+      const warn = console.warn; console.warn = () => {};
+      try { await m2.restore(); await m2._healthSweep(); await m2._healthSweep(); } finally { console.warn = warn; }
+      return calls;
+    };
+    const kept15 = await adopt15(MountManager, 'burst-adopt');
+    ok(kept15.unmount === 0 && kept15.kill === 0 && kept15.mount === 0, `⑮ the update over a OneDrive daemon still up: the hub adopts it and its sweeps leave it be — ${JSON.stringify(kept15)} (the burst 4 at its next connect)`);
+    const MSRC15 = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
+    const MMTear15 = require(MC15.write('src/mounts.js', editAnchor(MSRC15, "        // decision site). A slow listing is never a teardown; the daemon's own silence (or a wedge the backend proves) is.\n",
+      "        // decision site). A slow listing is never a teardown; the daemon's own silence (or a wedge the backend proves) is.\n        if (m.type === 'onedrive' && !this._torn15) { this._torn15 = true; await this.unmount(m.id, { internal: true }); continue; }   // a planted teardown for the new burst\n", 'src/mounts.js'), 'tear15')).MountManager;
+    const torn15 = await adopt15(MMTear15, 'burst-torn');
+    ok(torn15.unmount === 1, `⑮ RED: a teardown made for the new burst (planted in a copy) ⇒ the leg above sees it (${JSON.stringify(torn15)})`);
   }
 } finally {
   fs.rmSync(D, { recursive: true, force: true });
