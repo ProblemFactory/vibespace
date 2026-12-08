@@ -1766,10 +1766,10 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
 
     // (c) THE HOOKS, pinned: the archive's write drops at once before it is handed on; the Rescue drops after its swap, before it answers
     const PRS = read('src/routes/persistence.js'), TSS = read('src/transcript-service.js');
-    ok(/const next = normalizeUserState\(data\);\n {4}keptDropArchived\(prev, next\);/.test(PRS) && /KS\.dropArchived\(/.test(PRS) && /if \(!KS\.isActive\(\)\) return;/.test(PRS)
-      && /userStateHold\.after = \(answer, o\) => after0\(\(ok\) => KS\.whenDropped\(\(\) => answer\(ok\)\), o\);/.test(PRS)
-      && /fs\.renameSync\(tmp, fp\);\n {4}try \{ fs\.chmodSync\(fp, 0o600\); \} catch \{ \}\n {4}try \{ await keptSeed\(\)\.drop\(r\.sessionId\); \} catch \{ \}/.test(TSS),
-      '(c) THE HOOKS: the archive (writeUserState drops the archived conversation\'s kept states off the loop, only once a switch road ran in this life; every answer of the user state waits for those files: its hold\'s after()) and the Rescue (after its swap, before it answers)');
+    ok(/const next = normalizeUserState\(data\);\n {4}keptLast\(keptDropArchived\(prev, next\)\);/.test(PRS) && /KS\.dropArchived\(/.test(PRS) && /if \(!KS\.isActive\(\)\) return null;/.test(PRS)
+      && /userStateHold\.after = \(answer, o\) => \{ const drops = keptLast\(\); after0\(\(ok\) => \(ok \? KS\.whenDropped\(drops, answer, \{ exiting: keptExiting\(\) \}\) : answer\(false\)\), o\); \};/.test(PRS)
+      && /fs\.renameSync\(tmp, fp\);\n {4}try \{ fs\.chmodSync\(fp, 0o600\); \} catch \{ \}\n(?: {4}\/\/[^\n]*\n)+ {4}let keptLate = false;\n {4}try \{ keptLate = !\(await keptSeed\(\)\.dropWithin\(r\.sessionId\)\); \} catch \{ keptLate = true; \}/.test(TSS),
+      '(c) THE HOOKS: the archive (writeUserState drops the archived conversation\'s kept states off the loop, only once a switch road ran in this life; the answer asked after THAT write waits for its own drops, bounded, false past the bound, at once inside the exit\'s flush: its hold\'s after()) and the Rescue (after its swap, bounded: named keptLate past it)');
 
     // (g) WITH THE SWITCH OFF NOTHING IS KEPT AND THE FOLDER IS NEVER MADE: the attach's walk and seed ask the lane nothing; RED: a copy
     // that walks without the switch asks with the kept folder
@@ -1953,45 +1953,68 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     ok(W3.every((w) => O3[w].made && O3[w].items >= 1 && !O3[w].written && O3[w].lifted && O3r[w].made && O3r[w].written) && O3.held.before === true,
       `(3) NOTHING IS KEPT OUT OF REACH: after the archive's drop — a walk still running: ${O3.running.items} state(s) made, written ${O3.running.written}; a held pass trimmed later: ${O3.held.items}, written ${O3.held.written} (its first state was on disk before: ${O3.held.before}); an item already queued: ${O3.queued.items}, written ${O3.queued.written}; after the Rescue's drop, a walk begun before it: ${O3.rescue.items}, written ${O3.rescue.written}; lifted (back in reach, a new walk): ${W3.map((w) => O3[w].lifted).join('/')} — RED (keep refuses nothing): written ${W3.map((w) => O3r[w].written).join('/')}`, { O3, O3r });
 
-    // ── (4) A KEPT STATE IS ON DISK, NOT IN THE HUB's MEMORY: after its write lands, every producer the writer was handed (its slot keeps
-    // it) yields no byte — counted at that seam, never a size on a clock; RED: the tip's producer — every byte still held
-    const heldScene = async (K) => {
-      handed.length = 0; K._setDirForTest(path.join(KDQ, `held-${K === KSq ? 'n' : 'r'}`)); K._setWriterForTest(SWQ); K.reachBy(() => false);
-      const items = [1, 2].map((i) => itemQ(`held-${i}`, `h${i}`, 4096));
-      K.keep(items); await K.load(); await flushQ();
-      const states = handed.filter((o) => o.name === 'kept-seed.write'), landed = items.every((it) => fs.existsSync(path.join(K.dir(), it.name)));
-      let still = 0; for (const o of states) { const b = o.produce(); const bufs = b && b.list ? b.list : b ? [b] : []; for (const x of bufs) if (x) still += x.byteLength; }
-      return { states: states.length, landed, still, memory: states.every((o) => o.memory === true), seam: K._heldForTest() };
+    // ── (4) A KEPT STATE IS ON DISK, NOT IN THE HUB's MEMORY (r10389 (1): AFTER THE LANDING NOTHING THE HUB HOLDS REACHES THE STATE's
+    // BYTES — proved by REACH, never by what a producer yields): a weak reference to each item's buffer, the writes landed through a
+    // REAL store writer (its slot keeps the producer and the landing's callback), the leg's own references dropped, a forced collection:
+    // every reference cleared. RED: the tip's landing callback, which names the item
+    const SWR = require(path.join(REPO, 'src/store-writer.js'));
+    let gcQ = globalThis.gc; if (typeof gcQ !== 'function') { v8q.setFlagsFromString('--expose-gc'); gcQ = require('vm').runInNewContext('gc'); }
+    const reachScene = async (K, tag) => {
+      const w = SWR.create({ log: { log() { }, warn() { }, error() { } } });
+      K._setDirForTest(path.join(KDQ, `reach-${tag}`)); K._setWriterForTest(w); K.reachBy(() => false); K.dir();
+      const names = [];
+      const refs = ((n) => { const items = [1, 2].map((i) => itemQ(`reach-${tag}-${i}`, `r${i}`, n)); for (const it of items) names.push(it.name); const r = items.map((it) => new WeakRef(it.ab)); K.keep(items); return r; })(1 << 20);
+      let landed = false;
+      for (let i = 0; i < 400 && !landed; i++) { await new Promise((r) => setTimeout(r, 20)); const ix = K._stateForTest().index || {}; landed = names.every((n) => !!ix[n]); }
+      await flushQ(); gcQ(); await new Promise((r) => setTimeout(r, 30)); gcQ(); await new Promise((r) => setTimeout(r, 30));
+      return { landed, onDisk: names.every((n) => fs.existsSync(path.join(K.dir(), n))), reached: refs.filter((r) => r.deref() !== undefined).length, of: refs.length };
     };
-    const HELD_RED = srcCopy('src/kept-seed.js', [["          produce: () => { const x = b; release(); return x ? byRefOf(x) : null; },   // r10299 (4): the buffer given up at its one call\n", '          produce: () => byRefOf(Buffer.from(it.ab)),\n', '§28 the producer keeps its buffer (the tip: its closure names it)']]);
-    const h4 = await heldScene(KSq), h4r = await heldScene(HELD_RED);
-    ok(h4.states === 2 && h4.landed && h4.still === 0 && h4.seam === 0 && h4.memory && h4r.landed && h4r.still === 8192,
-      `(4) ON DISK, NOT IN MEMORY: two states landed (${h4.landed}); after the landing their producers yield ${h4.still} bytes (the module names ${h4.seam}; owed() never runs them: memory ${h4.memory}) — RED (the tip's producer): ${h4r.still} bytes still held`, { h4, h4r });
+    const REACH_RED = srcCopy('src/kept-seed.js', [['      writeState(meta, Buffer.from(it.ab));   // a view of the transferred buffer: nothing copied here\n', '      writeState({ ...meta, item: it }, Buffer.from(it.ab));\n', '§28 (4) the landing\'s callback names the item (the tip)']]);
+    const h4 = await reachScene(KSq, 'n'), h4r = await reachScene(REACH_RED, 'r');
+    ok(h4.landed && h4.onDisk && h4.of === 2 && h4.reached === 0 && h4r.landed && h4r.reached === 2,
+      `(4) ON DISK, NOT IN MEMORY, BY REACH: two states of 1 MiB landed through a real store writer (on disk: ${h4.onDisk}); after a forced collection ${h4.reached} of ${h4.of} buffers can still be reached — RED (the tip's landing callback naming the item): ${h4r.reached} of ${h4r.of} still reached`, { h4, h4r });
+    KSq._setWriterForTest(SWQ);
 
-    // ── (5) WITH THE SWITCH OFF NOTHING OF IT RUNS; WITH IT ON NOTHING OF IT IS SYNCHRONOUS ON THE LOOP: a life no switch road named the
-    // folder in — the archive's drop does nothing (no promise, nothing read); on — its rows go at once, no synchronous file call, and an
-    // answer waiting on it (the user state's: whenDropped) comes only once its files are gone; none in flight: at once
+    // ── (5) WITH THE SWITCH OFF NOTHING OF IT RUNS; WITH IT ON NOTHING OF IT IS SYNCHRONOUS ON THE LOOP, AND NO ANSWER STANDS BEHIND A WAIT
+    // WITHOUT A BOUND (r10389 (2), (3)): a life no switch road named the folder in — the archive's drop, the Rescue's and a plain drop run
+    // nothing; ON — the archive's drop takes its rows at once with no synchronous file call; its unlink HELD FOR EVER: the answer waiting
+    // on it comes back refused (false) within the bound, an unrelated write's answer is not held, inside the exit's flush the answer is
+    // given at once, a later answer on the expired drop at once (false); the Rescue's bounded drop likewise; none in flight: at once.
+    // RED: no bound — the answer never comes
     KSq._setDirForTest(path.join(KDQ, 'off'));
-    const offDrop = KSq.dropArchived(SID), offActive = KSq.isActive();
-    KSq._setDirForTest(path.join(KDQ, 'on')); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false);
-    const it5 = itemQ('on', 'c5', 64); KSq.keep([it5]); await KSq.load(); await flushQ();
-    const on5 = fs.existsSync(path.join(KSq.dir(), it5.name));
-    const ulk = fs.promises.unlink, holds5 = []; fs.promises.unlink = (p, ...x) => new Promise((res, rej) => { holds5.push(() => ulk.call(fs.promises, p, ...x).then(res, rej)); });
+    const offDrop = KSq.dropArchived(SID), offRescue = await KSq.dropWithin(SID), offPlain = await KSq.drop(SID), offActive = KSq.isActive();
     const SYNC5 = Object.keys(fs).filter((k) => /Sync$/.test(k) && typeof fs[k] === 'function'), real5 = new Map(SYNC5.map((k) => [k, fs[k]]));
-    let sync5 = 0, atOnce = false, answered = false, waited = null, rowAtOnce = null, p5 = null;
-    try {
-      for (const k of SYNC5) fs[k] = function (...x) { sync5++; return real5.get(k).apply(this, x); };
-      KSq.whenDropped(() => { atOnce = true; });
-      p5 = KSq.dropArchived('c5');
-      rowAtOnce = !KSq._stateForTest().index[it5.name];
-    } finally { for (const k of SYNC5) fs[k] = real5.get(k); }
-    try {
-      KSq.whenDropped(() => { answered = true; });
-      await flushQ(); waited = !answered && fs.existsSync(path.join(KSq.dir(), it5.name));   // its unlink held: no answer yet
-      for (const h of holds5.splice(0)) h(); await p5; await flushQ();
-    } finally { fs.promises.unlink = ulk; }
-    ok(offDrop === null && !offActive && on5 && atOnce && rowAtOnce && sync5 === 0 && waited === true && answered && !fs.existsSync(path.join(KSq.dir(), it5.name)),
-      `(5) THE SWITCH OFF: the archive's drop in a life no switch road named the folder in: nothing (${offDrop}, active ${offActive}); ON: its row gone at once (${rowAtOnce}), ${sync5} synchronous file call(s); the answer waiting on it came only once the file was gone (held meanwhile: ${waited}, then ${answered}); none in flight: at once (${atOnce})`);
+    const boundScene = async (K, tag) => {
+      K._setDirForTest(path.join(KDQ, `bound-${tag}`)); K._setWriterForTest(SWQ); K.reachBy(() => false); K._setDropBoundForTest(150);
+      const a = itemQ(`bound-${tag}-a`, 'c5', 64), b = itemQ(`bound-${tag}-b`, 'c6', 64); K.keep([a, b]); await K.load(); await flushQ();
+      const on = fs.existsSync(path.join(K.dir(), a.name));
+      const ulk = fs.promises.unlink; fs.promises.unlink = () => new Promise(() => { });   // the storage never answers
+      const o = { on, sync: 0, atOnce: null, rowAtOnce: null, answered: null, ms: null, other: null, exit: null, late: null, rescue: null };
+      try {
+        let p = null;
+        try { for (const k of SYNC5) fs[k] = function (...x) { o.sync++; return real5.get(k).apply(this, x); }; K.whenDropped(null, (g) => { o.atOnce = g; }); p = K.dropArchived('c5'); o.rowAtOnce = !K._stateForTest().index[a.name]; }
+        finally { for (const k of SYNC5) fs[k] = real5.get(k); }
+        const t0 = Date.now();
+        K.whenDropped([p.entry], (g) => { o.answered = g; o.ms = Date.now() - t0; });
+        K.whenDropped(null, (g) => { o.other = g; });   // an unrelated write's answer, asked while the drop still waits
+        K.whenDropped([p.entry], (g) => { o.exit = g; }, { exiting: true });   // inside the exit's flush
+        const r6 = K.dropWithin('c6');
+        await new Promise((r) => setTimeout(r, 600));
+        K.whenDropped([p.entry], (g) => { o.late = g; });
+        o.rescue = await Promise.race([r6, new Promise((r) => setTimeout(() => r('none'), 400))]);
+      } finally { fs.promises.unlink = ulk; K._setDropBoundForTest(null); }
+      return o;
+    };
+    const NOBOUND = srcCopy('src/kept-seed.js', [['  const t = setTimeout(() => { if (e.done) return; e.expired = true; tell(); }, dropBound); if (t && t.unref) t.unref();\n', '  const t = null;\n', '§28 (5) a drop with no bound (the tip)']]);
+    const b5 = await boundScene(KSq, 'n'), b5r = await boundScene(NOBOUND, 'r');
+    ok(offDrop === null && offRescue === true && offPlain === 0 && !offActive && b5.on && b5.atOnce === true && b5.rowAtOnce && b5.sync === 0 && b5.answered === false && b5.ms >= 100 && b5.ms < 2000
+      && b5.other === true && b5.exit === false && b5.late === false && b5.rescue === false && b5r.answered === null,
+      `(5) THE SWITCH OFF: in a life no switch road named the folder in, the archive's drop ${offDrop}, the Rescue's ${offRescue} at once, a plain drop ${offPlain} (active ${offActive}); ON: rows at once (${b5.rowAtOnce}), ${b5.sync} synchronous file call(s); the unlink held for ever — the answer «${b5.answered}» (not on disk) after ${b5.ms} ms (the bound 150 ms); an unrelated answer at once «${b5.other}»; inside the exit's flush at once «${b5.exit}»; asked after the bound «${b5.late}»; the Rescue's drop «${b5.rescue}» (keptLate); none in flight: at once «${b5.atOnce}» — RED (no bound): the answer ${b5r.answered === null ? 'never came' : b5r.answered}`, { b5, b5r });
+    // the drop marks: one a conversation, the oldest let go past LAST_DROP_MAX (r10389 (5))
+    KSq._setDirForTest(path.join(KDQ, 'marks')); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false); KSq.dir(); await KSq.load();
+    for (let i = 0; i < KSq.LAST_DROP_MAX + 5; i++) KSq.dropArchived(`m${i}`);
+    const marks = KSq._stateForTest().lastDrop;
+    ok(marks.size === KSq.LAST_DROP_MAX && !marks.has('m0') && marks.has(`m${KSq.LAST_DROP_MAX + 4}`), `THE DROP MARKS ARE BOUNDED: ${KSq.LAST_DROP_MAX + 5} conversations dropped, ${marks.size} marks kept (the oldest let go: ${!marks.has('m0')})`);
 
     // ── THE SHOULDS (r10299)
     // the ten-minute bound is a FILE's: a NEW pass of the file inside it writes nothing; RED: the bound a pass's (the tip)

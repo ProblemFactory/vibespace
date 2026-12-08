@@ -1392,10 +1392,13 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     onLanded: (st) => { _userStateLandedSt = st; userStateLanded(st); },
     onSaid: (h) => { console.warn(`[user-state] ${h.file} still cannot be read (${h.kind}${h.code ? `, ${h.code}` : ''}) — the conversation list is HELD: nothing is written over it, its doors refuse by name until it reads`); storeWord('store-held', h); },
   });
-  // THE KEPT SEED (主开发 r10299 (5)): an archive's kept states are removed OFF the loop (keptDropArchived below) — this store's every
-  // answer (each door's answerAfter, the archive verb's landing) waits for the drops its writes started, so «archived» is said only
-  // once those files are gone; none in flight: answered as before, in the same call
-  { const after0 = userStateHold.after, KS = require('../kept-seed.js'); userStateHold.after = (answer, o) => after0((ok) => KS.whenDropped(() => answer(ok)), o); }
+  // THE KEPT SEED (主开发 r10299 (5), r10389 (2)): an archive's kept states are removed OFF the loop (keptDropArchived below) — the answer
+  // asked right after a write (each door's answerAfter, the archive verb's landing) waits for THAT write's own drops, never past their
+  // bound (the store writer's own durable bound): past it «not on disk», never «done» while the files may stand; a write with no drop,
+  // or its drops done, is answered as before, in the same call; inside the exit's flush, at once. The pages are told the state at its
+  // landing (the hold's own word: the list as on disk) — only the door's answer waits for the files
+  { const after0 = userStateHold.after, KS = require('../kept-seed.js');
+    userStateHold.after = (answer, o) => { const drops = keptLast(); after0((ok) => (ok ? KS.whenDropped(drops, answer, { exiting: keptExiting() }) : answer(false)), o); }; }
   // lane sidebar-echo-order (inc-mwbn2xp8-ks0b): user state BY ITEM, IN THE SERVER'S ORDER — the ops (src/user-state-ops.js, PURE,
   // shared with the page), the write counter `stateRev` and the server's LIFE `stateEpoch` (round 2, law 3: one id per process
   // start — the counter orders states within one life; a restore of an older file, a LOWER counter, always restarts the hub,
@@ -1652,18 +1655,27 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     try { onUserStateWrite(st); } catch (e) { console.warn('[user-state] write hook failed:', e && e.message); }
   }
 
-  // THE KEPT SEED (主开发 r10160, line 5 ruled; r10299 (3), (5)): a conversation newly archived is taken out of a person's reach — its
-  // kept states go OFF the loop (src/kept-seed.js dropArchived; NOTHING runs unless a switch road ran in this life), and this store's
-  // every answer waits for those files to be gone (the hold's after(), above): none says «archived» while they stay; the loop never waits
+  // THE KEPT SEED (主开发 r10160, line 5 ruled; r10299 (3), (5); r10389 (2)): a conversation newly archived is taken out of a person's
+  // reach — its kept states go OFF the loop (src/kept-seed.js dropArchived; NOTHING runs unless a switch road ran in this life), and the
+  // door that wrote it answers once those files are gone, never past the drop's bound (the hold's after(), above) — no door answers
+  // «archived» while they may stand; the loop never waits. → the drops this write started (the next answer's), or null
   function keptDropArchived(prev, next) {
     const KS = require('../kept-seed.js');
-    if (!KS.isActive()) return;   // r10299 (5): the switch never on in this life — nothing of it runs
+    if (!KS.isActive()) return null;   // r10299 (5): the switch never on in this life — nothing of it runs
+    const drops = [];
     const was = new Set(((prev && prev.archivedSessions) || []).map(String));
     for (const k of (next && Array.isArray(next.archivedSessions) ? next.archivedSessions : [])) {
       const key = String(k); if (was.has(key)) continue;
-      try { KS.dropArchived(key.includes(':') ? key.slice(key.indexOf(':') + 1) : key); } catch { }   // its promise is the kept seed's own (whenDropped)
+      let p = null; try { p = KS.dropArchived(key.includes(':') ? key.slice(key.indexOf(':') + 1) : key); } catch { p = null; }
+      if (p && p.entry) drops.push(p.entry);   // done when its files are gone, expired at its bound
     }
+    return drops.length ? drops : null;
   }
+  /** the drops the LAST write started — the answer asked after it waits for them (a function's own field: no binding a boot-time write
+   *  meets before its line) */
+  function keptLast(v) { if (v !== undefined) keptLast.v = v; return keptLast.v || null; }
+  /** the store writer's exit begun: an answer inside its flush is sent there, never behind a drop */
+  function keptExiting() { try { const w = storeW(); return !!(w && typeof w.exitStartedAt === 'function' && w.exitStartedAt() != null); } catch { return false; } }
   /** r10299 (3): the kept seed's reach — a conversation archived on the pending OR the landed list (or the list unknown) is out of a
    *  person's reach: nothing is kept or used for it; lifted when both lists let it go */
   function keptOutOfReach(conv) {
@@ -1683,7 +1695,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // THE ONE PLACE every writer moves the facts (round 7): each slot whose value this write changes — by a page's op (`writers`),
     // or by a whole-key writer (an old page, desktop-app-prefs, a restore, the server's own archive / rename: no page)
     const next = normalizeUserState(data);
-    keptDropArchived(prev, next);
+    keptLast(keptDropArchived(prev, next));
     next[UO.REV_KEY] = UO.revOf(prev) + 1;   // EVERY write gets the next number — whatever the body said
     const now = userStateNow();
     next[UO.CLOCK_KEY] = now;
