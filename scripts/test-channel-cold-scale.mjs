@@ -477,11 +477,14 @@ try {
     ok(!bad.length && seg.bytes === Math.max(...files) && seg.count === files.length && tail.count === 0 && seg.ceiling > Math.max(...files) && erows.some((x) => x.name === 'channel cold arrays') && wired,
       `D2 the reader's segment ${seg && seg.bytes} bytes of ${seg && seg.ceiling} (the largest of ${files.length}), the tail ${tail && tail.count} (all merged), the kept searches ${kept && kept.count}, an agent's pages bound ${ag && ag.ceiling} — each enforced by a function its file defines; the hub's census asks the engine (server.js)`, { bad: bad.map((x) => x && x.name), wired });
   }
-  console.log('A1 THE READER\'s SORTS IN SLICES (unit A1, 主开发 r9321): the most moves between two turns under one bound at 10 000 and 100 000 threads, the generation equal to the one-step one; a keyed read posted during a merge answered before it ends');
+  console.log('A1 THE READER\'s SORTS IN SLICES (unit A1, 主开发 r9321; its follow r10203): the most moves between two turns at most one slice at 10 000 and 100 000 threads (sizes no divisor of the slice, the dead rule in them), the generation equal to the one-step one, the empty edges; a keyed read posted during a merge answered before it ends');
   {
     const turnOf = () => new Promise((z) => setImmediate(z));
-    // made-up columns out of the ords' order (prints scrambled, some twice: the dead rule; times scrambled, three threads a time: ties)
-    const segsOf = (n) => { const segs = []; for (let s = 0, i = 0; i < n; s++) { const rows = Math.min(2048, n - i), prints = [], lastAts = [], ends = [0]; for (let k = 0; k < rows; k++, i++) { prints.push(1000 + ((i * 7919) % (n + 13))); lastAts.push(T0 - ((i * 104729) % Math.max(1, Math.floor(n / 3))) * 1000); ends.push((k + 1) * 100); } segs.push({ seg: s + 1, rows, prints, lastAts, ends }); } return segs; };
+    // made-up columns out of the ords' order: prints scrambled, EACH ONE TWICE (thread i and thread i + n/2 share a print, in two
+    // segments: the dead rule marks the older copy — r10203 (3)); times scrambled, three threads a time (ties). Segments of 2 000 rows, no
+    // divisor of the slice (r10203 (1)): at 100 000 threads a merge's old generation (98 000) leaves 16 080 moves over its whole slices —
+    // the place where A1's own form passed its bound (a whole sort after a remainder)
+    const segsOf = (n) => { const segs = []; for (let s = 0, i = 0; i < n; s++) { const rows = Math.min(2000, n - i), prints = [], lastAts = [], ends = [0]; for (let k = 0; k < rows; k++, i++) { prints.push(1000 + ((i * 7919) % Math.floor(n / 2))); lastAts.push(T0 - ((i * 104729) % Math.max(1, Math.floor(n / 3))) * 1000); ends.push((k + 1) * 100); } segs.push({ seg: s + 1, rows, prints, lastAts, ends }); } return segs; };
     const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
     const sameGen = (x, y) => eq(x.K, y.K) && eq(x.T, y.T) && eq(x.F, y.F) && JSON.stringify(x.kept0) === JSON.stringify(y.kept0) && JSON.stringify(x.segT) === JSON.stringify(y.segT) && x.L.length === y.L.length && x.L.every((w, k) => eq(w, y.L[k]));
     const leg = async (Xm, n) => {
@@ -489,15 +492,38 @@ try {
       const mb = { maxStep: 0, turns: 0 }, mm = { maxStep: 0, turns: 0 };
       const sync = X.fromSegments(segs), as = await Xm.fromSegmentsAsync(segs, undefined, turnOf, mb);
       const syncM = X.merge(sync, last), asM = await Xm.mergeAsync(as, last, undefined, turnOf, mm);
-      return { build: mb.maxStep, buildTurns: mb.turns, merge: mm.maxStep, mergeTurns: mm.turns, same: sameGen(sync, as), mergeSame: sameGen(syncM, asM) };
+      return { build: mb.maxStep, buildTurns: mb.turns, merge: mm.maxStep, mergeTurns: mm.turns, same: sameGen(sync, as), mergeSame: sameGen(syncM, asM), dead: as.kept0.dead, deadM: asM.kept0.dead };
     };
-    const CAP = X.SORT_SLICE + X.RUN0, a = await leg(X, 10000), b = await leg(X, 100000);
-    ok(a.same && b.same && a.mergeSame && b.mergeSame && a.build <= CAP && b.build <= CAP && a.merge <= CAP && b.merge <= CAP,
-      `A1a the build and a merge in slices: the most moves between two turns ${a.build} / ${a.merge} at 10 000 threads and ${b.build} / ${b.merge} at 100 000 (the bound ${CAP}: one slice and one native run); the generations equal the one-step ones at both`, { a, b });
+    // r10203 (1): THE BOUND IS ONE SLICE — every step one move an element, a native run begun only where it fits
+    const CAP = X.SORT_SLICE, a = await leg(X, 10000), b = await leg(X, 100000);
+    ok(a.same && b.same && a.mergeSame && b.mergeSame && a.build <= CAP && b.build <= CAP && a.merge <= CAP && b.merge <= CAP && a.dead > 0 && b.dead > 0 && a.deadM > a.dead && b.deadM > b.dead,
+      `A1a the build and a merge in slices: the most moves between two turns ${a.build} / ${a.merge} at 10 000 threads and ${b.build} / ${b.merge} at 100 000 (the bound ${CAP}: one slice); the generations equal the one-step ones at both, the dead rule in them (${a.dead} / ${a.deadM} and ${b.dead} / ${b.deadM} copies dead)`, { a, b });
+    // RED (A1's own form, in a copy — a build's segment copied as one step, a merge's new rows copied, ordered and natively sorted as one
+    // step after the old generation's remainder): the step passes the slice at 100 000 threads (and A1's stated SORT_SLICE + RUN0 too)
+    const A1FORM = MC.load(IX_REL, anchored(anchored(anchored(IX_SRC,
+      '    for (let i = 0; i < g.rows; i++, ord++) { H[ord] = g.prints[i]; A[ord] = g.lastAts[i]; O[ord] = g.ends[i]; if (++s.moves >= SORT_SLICE) await s.flush(); }   // r10203: one move a row\n',
+      '    for (let i = 0; i < g.rows; i++, ord++) { H[ord] = g.prints[i]; A[ord] = g.lastAts[i]; O[ord] = g.ends[i]; }\n    s.moves += g.rows; if (s.moves >= SORT_SLICE) await s.flush();\n', "A1's build: a segment as one step"),
+      '  for (let i = 0; i < g.rows; i++) { H[n0 + i] = g.prints[i]; A[n0 + i] = g.lastAts[i]; O[n0 + i] = g.ends[i]; if (++s.moves >= SORT_SLICE) await s.flush(); }\n',
+      '  for (let i = 0; i < g.rows; i++) { H[n0 + i] = g.prints[i]; A[n0 + i] = g.lastAts[i]; O[n0 + i] = g.ends[i]; }\n', "A1's merge: the new rows copied uncounted"),
+      '  for (let i = 0; i < g.rows; i++) { kn[i] = n0 + i; tn[i] = n0 + i; if (++s.moves >= SORT_SLICE) await s.flush(); }\n  await sortSliced(kn, byPrint, s); await sortSliced(tn, byTime, s);',
+      '  for (let i = 0; i < g.rows; i++) { kn[i] = n0 + i; tn[i] = n0 + i; }\n  kn.sort(byPrint); tn.sort(byTime); s.moves += 2 * g.rows;', "A1's merge: two native sorts after the remainder"), 'a1-form');
+    const fa = await leg(A1FORM, 10000), fb = await leg(A1FORM, 100000);
+    ok(fb.same && fb.mergeSame && fb.build > CAP && fb.merge > X.SORT_SLICE + X.RUN0, `RED (A1's own form, in a copy): the most moves between two turns ${fa.build} / ${fa.merge} at 10 000 threads and ${fb.build} / ${fb.merge} at 100 000 — past the slice (${CAP}) and past A1's stated ${X.SORT_SLICE + X.RUN0}`, { fa, fb });
     const XR = MC.load(IX_REL, anchored(IX_SRC, 'const SORT_SLICE = 16384, RUN0 = 1024;', 'const SORT_SLICE = Infinity, RUN0 = 1024;', "today's one step"), 'one-step');
     const ra = await leg(XR, 10000), rb = await leg(XR, 100000);
     // (a merge's moves grow with the old generation; the new segment's own part stays: about nine and a half times at ten times the threads)
     ok(rb.build >= 10 * ra.build && rb.merge >= 8 * ra.merge, `RED (one step, as today's derive, in a copy): the build ${ra.build} moves at 10 000 threads and ${rb.build} at 100 000 without a turn; a merge ${ra.merge} and ${rb.merge}`, { ra, rb });
+    { // A1c (r10203 (4)): an EMPTY segment in a build and as a merge's landing, and a merge into an EMPTY generation — each equal to the one-step form
+      const seg = (s, rows, base) => ({ seg: s, rows, prints: Array.from({ length: rows }, (_, k) => base + k), lastAts: Array.from({ length: rows }, (_, k) => T0 - (base + k) * 1000), ends: Array.from({ length: rows + 1 }, (_, k) => k * 100) });
+      const segs = [seg(1, 3, 10), seg(2, 0, 0), seg(3, 2, 10)];   // the third's two prints repeat the first's: the dead rule across the empty one
+      const b1 = X.fromSegments(segs), b2 = await X.fromSegmentsAsync(segs, undefined, turnOf);
+      const m1 = X.merge(b1, seg(4, 0, 0)), m2 = await X.mergeAsync(b2, seg(4, 0, 0), undefined, turnOf);
+      const z1 = X.merge(X.empty(), seg(1, 4, 50)), z2 = await X.mergeAsync(X.empty(), seg(1, 4, 50), undefined, turnOf);
+      const e1 = X.merge(X.empty(), seg(1, 0, 0)), e2 = await X.mergeAsync(X.empty(), seg(1, 0, 0), undefined, turnOf);
+      const got = { build: sameGen(b1, b2), mergeEmpty: sameGen(m1, m2), intoEmpty: sameGen(z1, z2), emptyIntoEmpty: sameGen(e1, e2), n: [b2.n, m2.n, z2.n, e2.n], dead: b2.kept0.dead, tables: [m2.table.length, z2.table.length, e2.table.length] };
+      ok(got.build && got.mergeEmpty && got.intoEmpty && got.emptyIntoEmpty && JSON.stringify(got.n) === '[5,5,4,0]' && got.dead === 2 && JSON.stringify(got.tables) === '[4,1,1]',
+        `A1c the empty edges equal the one-step forms: a build over an empty segment, an empty landing merged, a merge into an empty generation, an empty one into an empty one (${JSON.stringify(got)})`, got);
+    }
     // A1b THE ORDER OF ANSWERS: a keyed read posted when the merge says its sorting began is answered BEFORE the merge ends (each slice's
     // turn held 30 ms by the store's test option: the window certain; the ORDER judged, never a clock); RED a reader that merges in one step
     const th = (i) => ({ id: `m${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000 });
