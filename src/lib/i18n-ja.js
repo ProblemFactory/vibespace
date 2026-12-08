@@ -3770,6 +3770,8 @@ export default {
   "Couldn't jump there: this conversation's saved history moved — the minimap is drawn again": "そこへジャンプできません：この会話の保存された履歴が移動しました。ミニマップを描き直しました",
   "Couldn't jump there: this conversation's saved history moved, and the minimap could not be drawn again": "そこへジャンプできません：この会話の保存された履歴が移動し、ミニマップも描き直せませんでした",
   "Couldn't jump there: this conversation's saved history moved — the minimap has not answered yet": "そこへジャンプできません：この会話の保存された履歴が移動しました。ミニマップはまだ応答していません",
+  "Couldn't load earlier messages here: this view was opened by a setting that has since been turned off — go to the latest messages to read the whole conversation": "ここでは以前のメッセージを読み込めません：このビューを開いた設定はオフになりました。最新のメッセージへ移動すると会話全体を読めます",
+  "Go to the latest messages": "最新のメッセージへ移動",
   "Open again": "もう一度開く",
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "検索を完了できませんでした：このハブはこの会話の履歴のコピーを保存できませんでした —— Enter キーでもう一度試せます",
   "This hub could not save its copy of this conversation's history — try again in a moment.": "このハブはこの会話の履歴のコピーを保存できませんでした。少し後でもう一度お試しください。",

@@ -574,7 +574,7 @@ export function installChatSeek(ChatView) {
         // drew are dropped (an index page above the window would draw their cards twice), the one place this step redraws: said in the kb
         // r9361: and at the window's top, where no index page can read, the release's road takes the ask again (the road is closed now)
         // (r9421: the road's cursor goes with its pages even when none was left to drop — a trimmed slab's line is not the release's ask)
-        if (data.refused === 'history-at-off') { this._historyAt = false; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); markerEl._gapCursor = null; if (this._windowStart > 0) return this._extendTop(50, { index: true }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return; }
+        if (data.refused === 'history-at-off') { this._historyAt = false; this._atRoadEnded = true; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); markerEl._gapCursor = null; if (this._windowStart > 0) return this._extendTop(50, { index: true }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return; }
         // r9479 (3): a re-anchor after a moved file whose id the present file does not hold — the row says so, with the press that opens it again
         if (data.anchor === 'unplaced' && markerEl._gapMoved) { markerEl._gapMoved = false; failed(false, 'file-moved', { press: 'reopen' }); return; }
         // 主开发 r9421 (c) / r9479 (2): the hub's PRESENT resident start fills a start the page does not know (_atAdoptStart)
@@ -674,6 +674,7 @@ export function installChatSeek(ChatView) {
         // instead of ending paging (the ?host= fix makes the remote case
         // resolvable, this is the belt).
         this._trace?.('gapUp:fail', { why: 'nofrom' });
+        if (this._teleported && this._atRoadEnded && data && data.gap === null) { markerEl._gapRetryAt = Infinity; this._atEndedRow(); return; }   // 主开发 r10339 LAW (2): no Retry that cannot read
         failed();
         return;
       }
@@ -837,10 +838,14 @@ export function installChatSeek(ChatView) {
      *  page is open) ends the word for this page at once and the ask goes again ONCE without it — the release's whole-file page; a range
      *  not ready shows its cause's own row (over budget: final, no Retry; late: «try again in a moment», which can come true) → heard */
     _atRefusalHeard(markerEl, btn, data, failed) {
-      if (data.refused === 'history-at-off') { this._historyAt = false; this._trace?.('atUp:off', { door: 'jumped' }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return true; }
+      if (data.refused === 'history-at-off') { this._historyAt = false; this._atRoadEnded = true; this._trace?.('atUp:off', { door: 'jumped' }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return true; }
       if (data.refused === 'range-not-ready') { const rc = this._atRowCode('range-not-ready', data.why); this._trace?.('atUp:back', { code: 'range-not-ready', cause: data.why || null, jumped: 1 }); if (rc === 'over-budget') failed(false, rc, { press: 'none' }); else failed(true, rc); return true; }
       return false;
     },
+    /** 主开发 r10339 LAW (2), as its table read it (JUP x HAO at be4e38d2a): the road ended under a jumped view of a conversation the hub holds
+     *  WHOLE — the release keeps no gap there (it reads such a conversation by index, from its latest messages, and never jumps in it), so
+     *  the ask without the word is answered none and no Retry can read: the row says so, final, its press the one that reads */
+    _atEndedRow() { this._showHistoryStatus(t('Couldn\'t load earlier messages here: this view was opened by a setting that has since been turned off — go to the latest messages to read the whole conversation'), { kind: 'error', final: true, retry: () => this.jumpToBottom(), retryLabel: t('Go to the latest messages') }); },
     /** r9421 (a): the row's code word (src/history-at.js rowCode) */
     _atRowCode(code, why) { return rowCode(code, why); },
 
@@ -1039,7 +1044,11 @@ export function installChatSeek(ChatView) {
       return null;
     }
     const msgs = data?.messages || [];
-    if (!msgs.length) { this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' }); this._lastTeleportRefused = false; return null; }   // r9484: a file with no gap answers {gap: null} — nothing drawn
+    if (!msgs.length) {
+      this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' });   // r9484: a file with no gap answers {gap: null} — nothing drawn
+      if (this._atRoadEnded && data && data.gap === null && this._atEndedRow) { this._atEndedRow(); this._lastTeleportRefused = true; return null; }   // r10339: a jump after the road ended there says why it lands nowhere
+      this._lastTeleportRefused = false; return null;
+    }
     this._gapJumps = (this._gapJumps || 0) + 1;   // r9479 (5): the view is replaced — an await that crossed it schedules nothing
     this._gapTeleLands = (this._gapTeleLands || 0) + 1;   // 主开发 r10339 LAW (1): a jump's own door never counts it (a newer jump of the door still lands)
     if (this._historyFinal || this._historyFinalRow) this._hideHistoryStatus?.();   // 主开发 r10016 R4: a jump that LANDS ends a final row (the kb's word)

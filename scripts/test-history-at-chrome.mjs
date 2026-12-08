@@ -692,7 +692,7 @@ try {
   const STALE_CELL = (c) => TLANDS.includes(c.l) && (c.l === 'REDRAW' || (c.l === 'JUMP2' && c.d !== 'PRESS'));   // a map probe's facts are the file's: a jump leaves it current
   // each cell's law, in one phrase (printed in its row)
   const OUTCOME = (c) => (c.l === 'ORDER' ? 'the newer jump lands, the older writes nothing'
-    : c.l === 'HAO' ? 'the road word ends; the ask goes again once without it, and reads'
+    : c.l === 'HAO' ? (c.d === 'UP' ? 'the road word ends; the ask goes again once without it (the index page), read' : 'the road word ends; asked again once without it — a conversation the hub holds whole has no gap off the road: the row says so, its press the one that reads (the latest messages); a jump after it lands or says the same')
       : c.l === 'RNR' ? (c.d === 'UP' ? 'the road that can read (the index page)' : 'the cause\'s own row: over budget, final, no Retry')
         : c.l === 'FM' ? ({ UP: 'on by id in the present file, drawn', JUP: 'the moved row with its press', LATER: 'the moved row with its press', MAP: 'lands nowhere; the map drawn again, said', SEARCH: 'lands nowhere; the map drawn again, said' })[c.d]
           : STALE_CELL(c) ? ({ PRESS: 'a stale probe writes nothing', INFO: 'stale: no start written', MAP: 'stale: lands nowhere', SEARCH: 'stale: lands nowhere' })[c.d] || 'stale: nothing written'
@@ -814,8 +814,19 @@ try {
       }
       if (c.l === 'ORDER' && !(st.drawnHeld > 0 && st.tele)) out.bad.push('(vi) of overlapping jumps the last one asked did not land');
       if (c.l === 'HAO') {
+        // 主开发 r10339 law (2), as this cell read it at be4e38d2a: the jumped view's ask without the word, in a conversation the hub holds
+        // whole, is answered no gap (the release reads it by index, never jumps in it) — the truth is the row with the press that reads
+        const LATEST = 'Go to the latest messages';
         const again = st.asksAfter.some((u) => !/[?&]at=1/.test(u) && (/offset=/.test(u) || /endLine=/.test(u)));
-        if (!(st.historyAt === false && again && !st.rows.some((r) => r.kind === 'error'))) out.bad.push(`(vii) the road is off and not heard: ${st.historyAt !== false ? 'the word not ended' : !again ? 'not asked again without it' : 'a row with a Retry that cannot read'}`);
+        const endedRow = st.rows.some((r) => r.kind === 'error' && r.final && r.retry && r.label === LATEST);
+        const retryRow = st.rows.some((r) => r.kind === 'error' && r.retry && r.label !== LATEST);
+        const read = c.d === 'UP' ? st.asksAfter.some((u) => /offset=/.test(u)) : (st.drawnAfter > 0 || endedRow);
+        if (!(st.historyAt === false && again && read && !retryRow)) out.bad.push(`(vii) the road is off and not heard: ${st.historyAt !== false ? 'the word not ended' : !again ? 'not asked again without it' : retryRow ? 'a row with a Retry that cannot read' : 'nothing read and nothing said'}`);
+        if (c.d === 'JUP' && !c.red) {   // a jump after the road ended: it lands, or says why it cannot — never nowhere with nothing said
+          const jj = await P.ev(`(async () => { const v = ${V}; const T = window.__t; const n0 = T.rows.length; const r = await v._chatMinimap._jumpToTime(${ts(50)}, 50); return { landed: !!r, said: T.rows.slice(n0).some((x) => x.label === ${JSON.stringify(LATEST)}) }; })()`);
+          st.jumpAfter = jj;
+          if (!jj || !(jj.landed || jj.said)) out.bad.push('(ii) a jump after the road ended landed nowhere, nothing said');
+        }
       }
       if (c.l === 'RNR') {
         const overRow = st.rows.some((r) => r.kind === 'error' && r.final && !r.retry && /too long to draw them above/.test(r.text));
