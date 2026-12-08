@@ -1002,6 +1002,15 @@ console.log('⑬ the starter hands the hub the caller\'s env through the one scr
   const longTmp = SP.utf8Bytes(path.join(longestRoot, 'tmp')), longXr = SP.utf8Bytes(path.join(longestRoot, 'xr'));
   const rung = SP.utf8Bytes(path.join(longestRoot, 'xr', 'vibespace', `d-${SP.rootHash(longestRoot)}.sock`));
   console.log(`  · the longest temp folder a hub now gets: ${longTmp} bytes, the longest runtime folder: ${longXr} bytes (a root's name at its 40-character bound); a socket under either keeps ${bound} bytes with its NUL — ${bound - longTmp} / ${bound - longXr} bytes left for its own name; the agent daemon's runtime rung under the longest runtime folder: ${rung} bytes`);
+  // r10000 (4): the longest socket the PRODUCT makes under the hub's temp folder — ssh's control socket, <tmp>/vs-cm-<uid>/<the 40-hex
+  // %C>-j<8 hex> (src/hosts.js: its jump form, the longest) plus ssh's listener suffix (a dot and 16 characters while it binds) — printed
+  // with the longest root name it still fits under: past that, A KNOWN LIMIT the line names (connection sharing then cannot bind)
+  const HOSTS_SRC = fs.readFileSync(path.join(REPO, 'src', 'hosts.js'), 'utf8'), uid = String(process.getuid ? process.getuid() : 'u');
+  const cmBytes = (rootName) => SP.utf8Bytes(path.join(TR[0], `${FP}${rootName}-h${'X'.repeat(6)}`, 'tmp', `vs-cm-${uid}`, `${'f'.repeat(40)}-j${'f'.repeat(8)}`)) + 17;
+  let fitsUpTo = -1; for (let n = 0; n <= 40; n++) if (cmBytes('x'.repeat(n)) < bound) fitsUpTo = n;
+  console.log(`  · the product's longest socket under the temp folder (ssh's control socket, its jump form and listener suffix): ${cmBytes('x'.repeat(40))} bytes at a root's 40-character name, ${cmBytes('hub')} at «hub»; it fits under a root name of up to ${fitsUpTo} characters — past that a known limit (the bound is ${bound} with its NUL)`);
+  ok(HOSTS_SRC.includes("path.join(os.tmpdir(), `vs-cm-${process.getuid ? process.getuid() : 'u'}`)") && /`%C-j\$\{crypto\.createHash\('sha1'\)[^`]*\.slice\(0, 8\)\}`/.test(HOSTS_SRC),
+    'the printed socket is the product\'s own: src/hosts.js still names its control folder vs-cm-<uid> under the temp folder and its jump form %C-j<8 hex>', { uid });
   ok(longTmp < bound && longXr < bound && rung <= bound, `the two folders are named short (<root>/tmp, <root>/xr): at the longest root, ${longTmp} and ${longXr} bytes, the daemon's runtime rung ${rung} bytes — each under the bound of ${bound}`, { longTmp, longXr, rung, bound });
   const ENV_STANDIN = "require('fs').writeFileSync(process.env.HB_ENV_OUT, JSON.stringify(process.env)); require('http').createServer((q, s) => s.end('{}')).listen(Number(process.env.PORT), '127.0.0.1', () => console.log('  VibeSpace vstand-in running at http://localhost:' + process.env.PORT)); setInterval(() => { if (!require('fs').existsSync(process.env.HB_ROOT)) process.exit(0); }, 200);\n";
   // INHERITED session names, planted on this process as a session would hand them, then handed on unchanged; ONE name the caller SETS
