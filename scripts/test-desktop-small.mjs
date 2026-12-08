@@ -349,6 +349,7 @@ const lineTable = (fn) => { const H = '/home/ana'; return [
     'the painter: the line as before, then a PATH redrawn as its two spans — each string by textContent, never markup');
   ok(gateOf(/\.taskbar-item \{[^}]*max-width: 200px; min-width: 90px;[^}]*flex: 1 1 0;/.test(SC)) && verdictOf(/\.tb-path > \.tb-path-head \{ flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}\n\.tb-path > \.tb-path-tail \{ flex: 0 0 auto; max-width: 100%;/.test(SC)),
     'the stylesheet: ONE width for every tile (an equal share, the cap 200, the floor 90 kept) and a path\'s head that gives way before its last folder');
+  ok(verdictOf(/\.tb-path > span \{ pointer-events: none; \}/.test(SC)), 'B-6cf9 (主开发 r10269): a press never lands on a path span the painter redraws — the line takes it (the browser leg: heavy test-taskbar-tiles-chrome ⑨, test-desktop-small-chrome ①)');
   const plOne = await patched('src/lib/taskbar-line.js', [['  return at > 0 && !(drive && at < 3) ? { head: lead + p.slice(0, at), tail: p.slice(at) } : { head: lead, tail: p };', '  return { head: \'\', tail: s };']], 'line-one-text');
   { const red = lineTable(plOne.pathLine).filter(([, g, w]) => !same(g, w)).map(([n]) => n);
     ok(red.length >= 10 && red.includes('a deep folder under this machine\'s home: the head «~/…», the last folder its own'), `CONTROL the release's one text (the line whole, cut at its end; the home long): RED by name on ${red.length} rows`, red); }
