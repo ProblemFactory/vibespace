@@ -54,7 +54,7 @@ for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 
 // THE PLANT, in the stores' own files before the hub reads them
-const PIN = (/RCLONE_PIN = '([^']+)'/.exec(fs.readFileSync(path.join(wt, 'src', 'mounts.js'), 'utf8')) || [])[1] || 'v1.69.3';
+const PIN = require(path.join(wt, 'src', 'rclone-pin.js')).VERSION;   // the pin's ONE place (r10320)
 const DATA = path.join(wt, 'data'), MP = path.join(root, 'storage', 'OneDrive'), FOLDER = path.join(MP, 'proj');
 fs.mkdirSync(path.join(DATA, 'bin'), { recursive: true }); fs.mkdirSync(FOLDER, { recursive: true });
 fs.writeFileSync(path.join(FOLDER, 'notes.md'), 'the person\'s notes\n');

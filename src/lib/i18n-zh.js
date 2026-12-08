@@ -16529,6 +16529,8 @@ export default {
   // lane ui-needs-a-button (pick 4): acts, install dead ends, the editor, company words
   "Another program changed this file on disk": "磁盘上的这个文件已被其他程序修改",
   "Cache on a network filesystem with no local disk to move it to — the cache needs a local folder": "缓存位于网络文件系统上，且没有本地磁盘可迁移——缓存需要一个本地文件夹",
+  "Its mount program is VibeSpace's own older copy {runs}: the pinned {pin} could not be installed — {why}": "其挂载程序是 VibeSpace 自带的旧版 {runs}：固定版本 {pin} 未能安装 — {why}",
+  "No mount program: the pinned {pin} could not be installed — {why}": "没有挂载程序：固定版本 {pin} 未能安装 — {why}",
   "Cache on a network filesystem: the home folder is not a persistent disk — the cache needs a persistent local folder": "缓存位于网络文件系统上：主文件夹不是持久磁盘——缓存需要一个持久的本地文件夹",
   "Choose a cache folder…": "选择缓存文件夹…",
   "Choose exclusive only when this VibeSpace is the only one using this app; otherwise keep the default.": "只有这台 VibeSpace 用这个应用时才选「独占」，否则保持默认。",

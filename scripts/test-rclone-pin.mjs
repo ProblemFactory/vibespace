@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+// test-rclone-pin — 主开发 r10320 / r10322 (lane nl-mounts): THE INSTALL ROAD OF THE MOUNT PROGRAM MADE SAFE AT THE PRESENT PIN.
+// (§1) ONE SPELLING of the pin — src/rclone-pin.js; the hub's manager and a paired machine's install read it; a census over src/
+//      fails a second spelling (RED: a copy with the paired machine's old line planted back).
+// (§2) THE DIGESTS — every zip the two installers may ask has the vendor's published SHA-256 carried in the one place; any other has
+//      none (refused by name).
+// (§3) THE HUB's OWN INSTALL (src/mounts.js installRclone) against stand-in tools on the PATH (curl copies a fixture, unzip writes
+//      where it is told; nothing reaches the network): a matching digest → the new program moved in by ONE RENAME (a new inode; a
+//      descriptor held on the old copy — a running daemon's image — still reads the old bytes; no fresh folder left); a mismatch →
+//      the old copy kept, byte for byte and inode for inode, the why said; no digest → nothing fetched; a host that is not the
+//      vendor's → refused. REDS (copies): the rename replaced by a copy INTO the file; the digest check cut.
+// (§4) A PAIRED MACHINE's INSTALL (the one place's machineInstallScript), run for real by sh with a PATH of its own, on EACH of its
+//      three branches (unzip, busybox, python3): a match → one rename, the old image intact; a mismatch → exit 8, the old copy kept.
+//      RED per branch: the release's script (its text, kept below) writes INTO the program file (the same inode, the held image torn).
+// (§5) THE ROW's ONE LINE: nothing when all is well; a failed upgrade of the hub's own copy → every rclone row says which program
+//      runs and why; a later success clears it.
+// Run: node scripts/test-rclone-pin.mjs
+import './scratch.mjs';   // FIRST (B-ba47)
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const PIN = require(path.join(REPO, 'src/rclone-pin.js'));
+const MM = require(path.join(REPO, 'src/mounts.js')).MountManager;
+const MC = mutantCopies('rclone-pin', REPO);
+const ROOT = scratchDir('rclone-pin');
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const which = (b) => (spawnSync('sh', ['-c', `command -v ${b}`], { encoding: 'utf8' }).stdout || '').trim() || null;
+const until = async (fn, ms = 5000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 20)); return fn(); };
+
+// ── §1 ONE SPELLING ──
+console.log('§1 ONE spelling of the pin (src/rclone-pin.js)');
+const SPELL = /rclone-v\d+\.\d+\.\d+|downloads\.rclone\.org\/v\d|RCLONE_PIN\s*=\s*['"`]v\d/;
+const codeLines = (text) => text.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l));
+function spellings(files) {
+  const out = [];
+  for (const [rel, text] of files) for (const [n, l] of codeLines(text)) if (SPELL.test(l)) out.push(`${rel}:${n}`);
+  return out;
+}
+const srcFiles = [];
+(function walk(dir) { for (const e of fs.readdirSync(path.join(REPO, dir), { withFileTypes: true })) { const rel = path.join(dir, e.name); if (e.isDirectory()) walk(rel); else if (e.name.endsWith('.js') && rel !== path.join('src', 'rclone-pin.js')) srcFiles.push([rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]); } })('src');
+const found = spellings(srcFiles);
+ok(found.length === 0 && srcFiles.length > 100, `§1 no file of src/ but the one place spells the pin or a download of it (${srcFiles.length} files read): ${found.join(' · ') || 'none'}`);
+const MMSRC = fs.readFileSync(path.join(REPO, 'src/machine-mounts.js'), 'utf8');
+const planted = anchored(MMSRC, "const RCLONE_PIN_MOD = require('./rclone-pin.js');\n", "const RCLONE_PIN_MOD = require('./rclone-pin.js');\nconst RCLONE_PIN = 'v1.69.3';\n", 'the paired machine\'s pin line');
+ok(spellings([['src/machine-mounts.js (a copy)', planted]]).length === 1, '§1 RED: the paired machine\'s own pin line planted back in a copy ⇒ the census names it');
+ok(MM.RCLONE_PIN === PIN.VERSION && /static RCLONE_PIN = RCLONE_PIN_MOD\.VERSION;/.test(fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8')) && /machineInstallScript\(/.test(MMSRC),
+  `§1 the hub's manager reads the one place (${MM.RCLONE_PIN}) and a paired machine's install builds its script there`);
+
+// ── §2 THE DIGESTS ──
+console.log('§2 the vendor\'s digests, one per zip the installers may ask');
+const asked = [...new Set([
+  ...['x64', 'arm64', 'arm'].map((a) => PIN.zipName('linux', PIN.hubArch(a))), ...['x64', 'arm64'].map((a) => PIN.zipName('osx', PIN.hubArch(a))),
+  ...['x86_64', 'aarch64', 'arm64'].map((m) => PIN.zipName('linux', PIN.machineArch(m))), ...['x86_64', 'arm64'].map((m) => PIN.zipName('osx', PIN.machineArch(m))),
+])];
+ok(asked.length === 5 && asked.every((n) => /^[0-9a-f]{64}$/.test(PIN.sumOf(n) || '')), `§2 every zip the hub and a paired machine may ask carries a digest: ${asked.join(' · ')}`);
+ok(Object.keys(PIN.SUMS).length === 5 && Object.keys(PIN.SUMS).every((n) => n.startsWith(`rclone-${PIN.VERSION}-`)) && PIN.SUMS_SOURCE === `https://downloads.rclone.org/${PIN.VERSION}/SHA256SUMS`,
+  `§2 the five digests are the pin's own (${PIN.VERSION}), read from the vendor's ${PIN.SUMS_SOURCE}`);
+ok(PIN.sumOf(`rclone-${PIN.VERSION}-windows-amd64.zip`) === null && PIN.sumOf('__proto__') === null && PIN.sumOf('toString') === null, '§2 a file without a digest has none: refused by name');
+
+// ── the stand-in tools and the fixture zip ──
+const NEW_PROGRAM = '#!/bin/sh\necho "rclone v1.69.3 (the new copy)"\n', OLD_PROGRAM = '#!/bin/sh\necho "rclone v1.69.3 (the old copy)"\n';
+function storedZip(name, data) {   // one entry, stored (no compression) — enough for python's zipfile and any unzip
+  const nameB = Buffer.from(name), crc = zlib.crc32(data) >>> 0;
+  const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(nameB.length, 26);
+  const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(0x0314, 4); central.writeUInt16LE(20, 6); central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(nameB.length, 28); central.writeUInt32LE((0o100755 << 16) >>> 0, 38);
+  const eocd = Buffer.alloc(22); eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 8); eocd.writeUInt16LE(1, 10); eocd.writeUInt32LE(central.length + nameB.length, 12); eocd.writeUInt32LE(local.length + nameB.length + data.length, 16);
+  return Buffer.concat([local, nameB, Buffer.from(data), central, nameB, eocd]);
+}
+const ZIP = path.join(ROOT, 'fixture.zip'), LOG = path.join(ROOT, 'calls.log');
+fs.writeFileSync(ZIP, storedZip(PIN.zipEntry('linux', 'amd64'), Buffer.from(NEW_PROGRAM)));
+const ZIP_SUM = sha(fs.readFileSync(ZIP));
+const tool = (dir, name, body) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }); };
+const CURL = 'echo "curl $*" >> "$FAKE_LOG"; out=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; *) shift;; esac; done; cp "$FAKE_ZIP" "$out"';
+// the stand-in unzip writes the program where it is told (Info-ZIP unlinks first — the window with no program; a busybox or python one
+// writes INTO the file): what is judged is WHERE an install puts it, beside the program or into it
+const UNZIP = 'echo "unzip $*" >> "$FAKE_LOG"; d=""; while [ $# -gt 0 ]; do case "$1" in -d) d="$2"; shift 2;; *) shift;; esac; done; mkdir -p "$d"; printf "%s" "$FAKE_NEW" > "$d/rclone"';
+const FAKE_ENV = { FAKE_ZIP: ZIP, FAKE_LOG: LOG, FAKE_NEW: NEW_PROGRAM };
+const calls = () => { try { return fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+
+// ── §3 THE HUB's OWN INSTALL ──
+console.log('§3 the hub\'s own install: beside, proven, one rename');
+const HUBBIN = path.join(ROOT, 'fakebin-hub');
+tool(HUBBIN, 'curl', CURL); tool(HUBBIN, 'unzip', UNZIP);
+async function hubInstall(MMc, tag, { want, url = null }) {
+  const dataDir = path.join(ROOT, `hub-${tag}`), binDir = path.join(dataDir, 'bin'), bin = path.join(binDir, 'rclone');
+  fs.mkdirSync(binDir, { recursive: true }); fs.writeFileSync(bin, OLD_PROGRAM, { mode: 0o755 });
+  const fd = fs.openSync(bin, 'r'), ino0 = fs.statSync(bin).ino;
+  const mm = new MMc({ dataDir, broadcast: () => { } }); mm.rcloneAvailable = async () => true;
+  const name = PIN.zipName(PIN.osOf(process.platform === 'darwin'), PIN.hubArch(process.arch));
+  const pin = { ...PIN, sumOf: (n) => (n === name ? want : null), ...(url ? { urlOf: () => url } : {}) };
+  fs.writeFileSync(LOG, '');
+  const env0 = { PATH: process.env.PATH, ...Object.fromEntries(Object.keys(FAKE_ENV).map((k) => [k, process.env[k]])) };
+  Object.assign(process.env, FAKE_ENV, { PATH: `${HUBBIN}${path.delimiter}${process.env.PATH}` });
+  let err = null;
+  try { await mm.installRclone({ pin }); } catch (e) { err = String((e && e.message) || e); }
+  finally { for (const [k, v] of Object.entries(env0)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+  const buf = Buffer.alloc(64), n = fs.readSync(fd, buf, 0, 64, 0); fs.closeSync(fd);
+  return { err, now: fs.readFileSync(bin, 'utf8'), held: buf.subarray(0, n).toString(), renamed: fs.statSync(bin).ino !== ino0, left: fs.readdirSync(binDir).filter((x) => x.startsWith('.rclone-new-')), calls: calls() };
+}
+const say = (r) => JSON.stringify({ err: r.err && r.err.slice(0, 90), now: r.now.includes('new') ? 'new' : 'old', held: r.held.includes('old') ? 'old' : 'new', renamed: r.renamed, left: r.left.length, calls: r.calls.map((c) => c.split(' ')[0]) });
+const A3 = await hubInstall(MM, 'match', { want: ZIP_SUM });
+ok(A3.err === null && A3.now === NEW_PROGRAM && A3.held === OLD_PROGRAM && A3.renamed && A3.left.length === 0 && A3.calls.length === 2,
+  `§3 a matching digest: the new program moved in by ONE rename (a new inode), a descriptor held on the old copy still reads the old bytes, no fresh folder left — ${say(A3)}`);
+const B3 = await hubInstall(MM, 'mismatch', { want: 'f'.repeat(64) });
+ok(/did not match the vendor's published digest/.test(B3.err || '') && B3.now === OLD_PROGRAM && !B3.renamed && B3.left.length === 0 && B3.calls.length === 1,
+  `§3 a MISMATCH: the old copy kept byte for byte and inode for inode, nothing unpacked, the why said — ${say(B3)}`);
+const C3 = await hubInstall(MM, 'nodigest', { want: null });
+ok(/no published digest is carried/.test(C3.err || '') && C3.calls.length === 0 && C3.now === OLD_PROGRAM, `§3 NO DIGEST carried: nothing fetched, the old copy kept — ${say(C3)}`);
+const D3 = await hubInstall(MM, 'foreign', { want: ZIP_SUM, url: 'https://downloads.example.test/rclone.zip' });
+ok(/is not the vendor's download host/.test(D3.err || '') && D3.calls.length === 0 && D3.now === OLD_PROGRAM, `§3 a URL that is not the vendor's host: refused before any fetch — ${say(D3)}`);
+const MOUNTS_SRC = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
+const INPLACE = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, "await fs.promises.rename(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));", "await fs.promises.copyFile(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));", 'the swap by rename'), 'inplace')).MountManager;
+const RA3 = await hubInstall(INPLACE, 'red-inplace', { want: ZIP_SUM });
+ok(!RA3.renamed && RA3.held === NEW_PROGRAM, `§3 RED: a copy INTO the program file (in a copy of the manager) ⇒ the same inode, the held image rewritten — ${say(RA3)}`);
+const NOCHECK = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, 'if (got !== want) throw new Error(', 'if (false) throw new Error(', 'the digest check'), 'nocheck')).MountManager;
+const RB3 = await hubInstall(NOCHECK, 'red-nocheck', { want: 'f'.repeat(64) });
+ok(RB3.err === null && RB3.now === NEW_PROGRAM, `§3 RED: the digest check cut (a copy) ⇒ an unproven download installed — ${say(RB3)}`);
+
+// ── §4 A PAIRED MACHINE's INSTALL, each branch ──
+console.log('§4 a paired machine\'s install, each branch (unzip, busybox, python3)');
+// the release's script (2.369.438, src/machine-mounts.js _ensureRclone) — kept here as the RED: it writes INTO the program file
+const releaseScript = ({ home, url }) => `set -e; mkdir -p "${home}/.vibespace/bin"; cd "$(mktemp -d)"; curl -fsSL -o r.zip '${url}'; `   // stale-pins: kept (the release's script, kept as the RED)
+  + `if command -v unzip >/dev/null 2>&1; then unzip -oj r.zip 'rclone-*/rclone' -d "${home}/.vibespace/bin"; `   // stale-pins: kept (the release's script, kept as the RED)
+  + `elif command -v busybox >/dev/null 2>&1 && busybox unzip -h >/dev/null 2>&1; then busybox unzip -o r.zip && cp rclone-*/rclone "${home}/.vibespace/bin/"; `   // stale-pins: kept (the release's script, kept as the RED)
+  + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil,os,stat; z=zipfile.ZipFile('r.zip'); z.extractall(); src=glob.glob('rclone-*/rclone')[0]; dst=os.path.expanduser('${home}/.vibespace/bin/rclone'); shutil.copy(src,dst); os.chmod(dst,0o755)"; `   // stale-pins: kept (the release's script, kept as the RED)
+  + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit 9; fi; `   // stale-pins: kept (the release's script, kept as the RED)
+  + `chmod 755 "${home}/.vibespace/bin/rclone"; "${home}/.vibespace/bin/rclone" version >/dev/null 2>&1 && echo OK`;
+const BASE_TOOLS = ['mkdir', 'mktemp', 'rm', 'cut', 'chmod', 'mv', 'cp', 'cat', 'sha256sum', 'uname', 'sync'];
+const SH = which('sh');   // the shell by its own path: the script's PATH is the scene's alone
+const BUSYBOX = 'if [ "$1" = unzip ] && [ "$2" = -h ]; then exit 0; fi; if [ "$1" = unzip ]; then shift; d="."; while [ $# -gt 0 ]; do case "$1" in -d) d="$2"; shift 2;; *) shift;; esac; done; '
+  + `mkdir -p "$d/rclone-${PIN.VERSION}-linux-amd64"; printf "%s" "$FAKE_NEW" > "$d/rclone-${PIN.VERSION}-linux-amd64/rclone"; exit 0; fi; exit 1`;
+function machineBin(branch) {
+  const dir = path.join(ROOT, `fakebin-${branch}`);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const t of BASE_TOOLS) { const real = which(t); if (real && !fs.existsSync(path.join(dir, t))) fs.symlinkSync(real, path.join(dir, t)); }
+  tool(dir, 'curl', CURL);
+  if (branch === 'unzip') tool(dir, 'unzip', UNZIP);
+  if (branch === 'busybox') tool(dir, 'busybox', BUSYBOX);
+  if (branch === 'python3') { const py = which('python3'); if (!py) return null; if (!fs.existsSync(path.join(dir, 'python3'))) fs.symlinkSync(py, path.join(dir, 'python3')); }
+  return dir;
+}
+function machineRun(branch, tag, script) {
+  const bin = machineBin(branch);
+  if (!bin) return null;
+  const home = path.join(ROOT, `home-${tag}`), dst = path.join(home, '.vibespace', 'bin', 'rclone');
+  fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, OLD_PROGRAM, { mode: 0o755 });
+  const fd = fs.openSync(dst, 'r'), ino0 = fs.statSync(dst).ino;
+  fs.writeFileSync(LOG, '');
+  const r = spawnSync(SH, ['-c', script(home)], { encoding: 'utf8', timeout: 20000, cwd: ROOT, env: { PATH: bin, HOME: home, TMPDIR: path.join(ROOT, 'tmp'), ...FAKE_ENV } });
+  const buf = Buffer.alloc(64), n = fs.readSync(fd, buf, 0, 64, 0); fs.closeSync(fd);
+  return { status: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim().slice(0, 160), now: fs.readFileSync(dst, 'utf8'), held: buf.subarray(0, n).toString(), renamed: fs.statSync(dst).ino !== ino0, left: fs.readdirSync(path.dirname(dst)).filter((x) => x.startsWith('.rclone-new-')) };
+}
+fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true });
+const URL0 = PIN.urlOf(PIN.zipName('linux', 'amd64'));
+const sayM = (r) => JSON.stringify({ status: r.status, out: r.out, err: r.err.slice(0, 80), now: r.now.includes('new') ? 'new' : 'old', held: r.held.includes('old') ? 'old' : 'new', renamed: r.renamed, left: r.left.length });
+for (const branch of ['unzip', 'busybox', 'python3']) {
+  const M = machineRun(branch, `${branch}-match`, (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }));
+  if (!M) { console.log(`  ⊘ SKIP §4 the ${branch} branch: no ${branch} on this machine to run it (a counted skip, never a pass)`); continue; }
+  ok(M.status === 0 && M.out === 'OK' && M.now === NEW_PROGRAM && M.renamed && M.held === OLD_PROGRAM && M.left.length === 0,
+    `§4 ${branch}: a matching digest — the new program moved in by ONE rename, the held old image intact, its fresh folder removed — ${sayM(M)}`);
+  const X = machineRun(branch, `${branch}-mismatch`, (home) => PIN.machineInstallScript({ home, url: URL0, want: 'f'.repeat(64) }));
+  ok(X.status === PIN.MISMATCH_EXIT && /did not match the vendor's published digest/.test(X.err) && X.now === OLD_PROGRAM && !X.renamed && X.left.length === 0,
+    `§4 ${branch}: a MISMATCH — exit ${PIN.MISMATCH_EXIT}, the why on stderr, the old copy kept and nothing left — ${sayM(X)}`);
+  const R = machineRun(branch, `${branch}-release`, (home) => releaseScript({ home, url: URL0 }));
+  ok(R.status === 0 && R.now === NEW_PROGRAM && !R.renamed && R.held === NEW_PROGRAM,
+    `§4 ${branch}: RED — the release's script writes INTO the program file (the same inode; a held image rewritten) — ${sayM(R)}`);
+}
+
+// ── §5 THE ROW's ONE LINE ──
+console.log('§5 the row\'s one line: only when the pin could not be installed');
+const NOTED = path.join(ROOT, 'hub-note');
+fs.mkdirSync(path.join(NOTED, 'bin'), { recursive: true });
+fs.writeFileSync(path.join(NOTED, 'bin', 'rclone'), '#!/bin/sh\necho "rclone v1.65.2"\n', { mode: 0o755 });   // the hub's own copy, an older one
+const mmN = new MM({ dataDir: NOTED, broadcast: () => { } });
+mmN._state.mounts.push({ id: 'od', name: 'od', type: 'onedrive', desired: 'unmounted' }, { id: 'wd', name: 'wd', type: 'webdav', desired: 'unmounted' });
+const progs = () => mmN.list().map((r) => r.program);
+ok(progs().length === 2 && progs().every((p) => p === null), '§5 all well: no row carries a program line');
+mmN.installRclone = async () => { throw new Error('download failed: curl: (6) Could not resolve host'); };
+mmN.maybeUpgradePinnedRclone();
+await until(() => mmN._pinNote);
+const p5 = progs();
+ok(p5.every((p) => p && p.runs === 'v1.65.2' && p.pin === PIN.VERSION && /Could not resolve host/.test(p.why || '')), `§5 the upgrade of the hub's own older copy failed: every rclone row says which program runs and why — ${JSON.stringify(p5[0])}`);
+mmN.installRclone = async () => ({ version: PIN.VERSION, path: path.join(NOTED, 'bin', 'rclone') });
+mmN.maybeUpgradePinnedRclone();
+await until(() => mmN._pinNote === null);
+ok(progs().every((p) => p === null), '§5 a later install that lands clears the line');
+const WORDS = ["Its mount program is VibeSpace's own older copy {runs}: the pinned {pin} could not be installed — {why}", 'No mount program: the pinned {pin} could not be installed — {why}'];
+const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8'), page = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
+ok(WORDS.every((w) => zh.includes(JSON.stringify(w)) && ja.includes(JSON.stringify(w)) && page.includes(w.replace("'", "\\'"))), '§5 the line\'s two sentences are the page\'s and stand in zh and ja');
+
+report();

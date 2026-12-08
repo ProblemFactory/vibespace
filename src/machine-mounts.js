@@ -126,7 +126,9 @@ function realpathChild(p, { ms = 6000, onExit = null, onHeld = null } = {}) {   
     }, () => { exited(); return null; });
 }
 
-const RCLONE_PIN = 'v1.69.3'; // ≥1.66 brings `rclone nfsmount` (macOS without macFUSE); 2.369.12
+// THE PIN is the hub's: ONE place, src/rclone-pin.js (主开发 r10320 — a second spelling here before), with the vendor's digests and this
+// install's script (≥1.66 brings `rclone nfsmount`: macOS without macFUSE, 2.369.12)
+const RCLONE_PIN_MOD = require('./rclone-pin.js');
 
 const STORE_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   // machine-mounts.json: {mounts: [...]}
 const legacyKey = (r) => String((r && (r.id || r.mountpoint)) || '');   // r4985: a legacy record's key in the lift's judged list
@@ -677,15 +679,12 @@ class MachineMounts {
       if (await this._hasBin(hostId, 'rclone')) return 'rclone';
     }
     const arch = (await this._run(hostId, 'uname', ['-m'])).stdout.trim();
-    const rcArch = { x86_64: 'amd64', aarch64: 'arm64', arm64: 'arm64' }[arch] || 'amd64';
-    const rcOs = osKind === 'macos' ? 'osx' : 'linux';
-    const url = `https://downloads.rclone.org/${RCLONE_PIN}/rclone-${RCLONE_PIN}-${rcOs}-${rcArch}.zip`;
-    const script = `set -e; mkdir -p "${home}/.vibespace/bin"; cd "$(mktemp -d)"; curl -fsSL -o r.zip '${url}'; `
-      + `if command -v unzip >/dev/null 2>&1; then unzip -oj r.zip 'rclone-*/rclone' -d "${home}/.vibespace/bin"; `
-      + `elif command -v busybox >/dev/null 2>&1 && busybox unzip -h >/dev/null 2>&1; then busybox unzip -o r.zip && cp rclone-*/rclone "${home}/.vibespace/bin/"; `
-      + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil,os,stat; z=zipfile.ZipFile('r.zip'); z.extractall(); src=glob.glob('rclone-*/rclone')[0]; dst=os.path.expanduser('${home}/.vibespace/bin/rclone'); shutil.copy(src,dst); os.chmod(dst,0o755)"; `
-      + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit 9; fi; `
-      + `chmod 755 "${remoteBin}"; "${remoteBin}" version >/dev/null 2>&1 && echo OK`;
+    const rcArch = RCLONE_PIN_MOD.machineArch(arch), rcOs = RCLONE_PIN_MOD.osOf(osKind === 'macos');
+    // 主开发 r10320: the zip PROVEN before it is run (its digest from the one place — none carried: refused by name, nothing fetched),
+    // unpacked beside the program and moved into place by ONE rename, on every branch (unzip, busybox, python3)
+    const file = RCLONE_PIN_MOD.zipName(rcOs, rcArch), want = RCLONE_PIN_MOD.sumOf(file);
+    if (!want) throw MW.refusal('rclone_install_host_failed', { detail: `no published digest is carried for ${file} — nothing fetched` });
+    const script = RCLONE_PIN_MOD.machineInstallScript({ home, url: RCLONE_PIN_MOD.urlOf(file), want });
     // The ~20MB download exceeds the daemon's 30s run-cmd clamp on slow
     // uplinks (B-ee6d, review finding) — the device path streams it via
     // runStream (unbounded); ssh keeps the plain _run (no daemon clamp there).
