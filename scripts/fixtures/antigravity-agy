@@ -43,6 +43,9 @@
 //                                   later (stderr already ended) — the exit comes before the result is read
 //     $AGY_STUB_EOF_EXIT_CODE: the code it exits with at stdin's end (default 0) — r7701's shutdown leg
 //       text naming `fail`        → result ERROR + an AGY_ERROR line on stderr · `slow` → the turn takes $AGY_STUB_SLOW_MS
+//                                   ($AGY_STUB_SLOW_GATE, B-f3d9 follow r10099 (5): the `slow` turn HOLDS until that file exists instead
+//                                   — the suite writes it when its scene is done, an order it places, never a margin of seconds; 120 s
+//                                   is only the stand-in's own bound: it never lingers)
 //       text naming `faillate`    → the same two, the result FIRST and the AGY_ERROR line only once the file $AGY_STUB_ERR_GATE
 //                                   exists (8 s bound) — the two pipes in the order a loaded machine can deliver them, placed
 //                                   by the test (B-518e): an exact order, never a wait that load can close
@@ -260,7 +263,8 @@ async function turn(text) {
   // lane queued-is-not-woke: the 2026-11-11 incident's shape — a run_command step goes ACTIVE and NOTHING follows (no DONE,
   // no result); the process stays alive and idle, reading stdin: a turn that never ends (Stop restarts the process)
   if (/\bstuck\b/.test(text)) { const i = step++; modelCall(i); out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'node driver.mjs' } } } }); await new Promise(() => { }); }
-  if (/\bslow\b/.test(text)) await sleep(Number(process.env.AGY_STUB_SLOW_MS || 1500));
+  // `slow`: held by the suite's file when $AGY_STUB_SLOW_GATE names one (6000 × 20 ms: the stand-in's own bound), else the plain wait
+  if (/\bslow\b/.test(text)) { const hold = process.env.AGY_STUB_SLOW_GATE || ''; if (hold) { for (let k = 0; k < 6000 && !fs.existsSync(hold); k++) await sleep(20); } else await sleep(Number(process.env.AGY_STUB_SLOW_MS || 1500)); }
   const gateWait = async (f) => { for (let k = 0; f && k < 750 && !fs.existsSync(f); k++) await sleep(20); };   // 15 s cap: a stand-in never lingers
   if (/\bdeaf\b/.test(text)) { process.stdin.removeAllListeners('end'); process.stdin.removeAllListeners('data'); process.stdin.on('error', () => { }); process.stdin.pause(); try { fs.closeSync(0); } catch { } const pp = process.ppid; setInterval(() => { if (process.ppid !== pp) process.exit(0); }, 100); }   // alive and deaf (no read end) until its wrapper is gone
   if (/\bcrash\b/.test(text)) { await gateWait(process.env.AGY_STUB_RESULT_GATE || ''); process.exit(1); }
