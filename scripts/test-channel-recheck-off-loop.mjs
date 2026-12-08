@@ -49,15 +49,23 @@ const H_PRE_NEW = "      if (!standsAs(`${rec.id}/${convId}`, ens.get(convId))) 
 const H_ASK_NEW = "      const ckey = `${rec.id}/${convId}`, en0 = ens.get(convId);\n      if (!standsAs(ckey, en0)) continue;\n";
 const H_IDX_NEW = "        if (!standsAs(ckey, en0)) continue;   // r10252: after the index's wait\n";
 const H_NOTE_NEW = "        if (!standsAs(ckey, en0)) continue;   // r10252: after the note's wait\n";
+const H_WARM_NEW = "      if (r0.text !== undefined) await threadIxWarm(rec, convId, () => standsAs(ckey, en0));   // r10296: the redraw's thread entry built off the loop first\n      if (!standsAs(ckey, en0)) continue;   // r10296: after the warm's wait\n";
+// BASE: today's threadIxOf (its build inline, before r10296's one helper) — the four other callers' road as the release has it
+const TH_NEW_HEAD = "  /** ROAD 2 (r10025; lane hub-loop-stalls, 主开发 r10296): ONE BUILD of a conversation's thread entry from its stored records (the\n   *  newest THREAD_IX_RECORDS) — threadIxOf hands it its synchronous read (as before: its callers unchanged), the recheck's warm\n   *  (threadIxWarm) the store's async one; the same entry either way */\n  function thIxEntryOf(adapterId, convId, records) {\n    const c = { recs: new Map(), ix: null };\n    const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;\n    const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record\n    for (const r0 of records) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }\n    return c;\n  }\n  function threadIxOf(adapterId, convId, extra = null) {\n    const k = `${adapterId}/${convId}`;\n    let c = thIx.get(k);\n    if (!c) {\n";
+const TH_OLD_HEAD = "  function threadIxOf(adapterId, convId, extra = null) {\n    const k = `${adapterId}/${convId}`;\n    let c = thIx.get(k);\n    if (!c) {\n      c = { recs: new Map(), ix: null };\n";
+const TH_NEW_BUILD = "      c = thIxEntryOf(adapterId, convId, store.index.live()[k] ? store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS }) : []);\n";
+const TH_OLD_BUILD = "      const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;\n      const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record\n      if (store.index.live()[k]) for (const r0 of store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS })) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }\n";
 const block = (() => { const i = ENG_SRC.indexOf(H_BLOCK_NEW), j = ENG_SRC.indexOf('    for (const k of kept.set) {\n', i); return i >= 0 && j > i ? ENG_SRC.slice(i, j) : null; })();
-const todaySrc = anchored(anchored(anchored(anchored(anchored(anchored(ENG_SRC,
+const todaySrc = anchored(anchored(anchored(anchored(anchored(anchored(anchored(ENG_SRC,
   block || '\u0000no block', "    const kept = keptFor('revisions', rec, '', fresh, t);\n", "today's pass: no fresh-entry law"),
   H_TAIL_NEW, H_TAIL_OLD, "today's pass: the synchronous tail"),
   H_PRE_NEW, '', "today's pass: no check before the ask"),
+  H_WARM_NEW, '', "today's pass: no warm before the redraw"),
   H_ASK_NEW, '', "today's pass: no check after the vendor's wait"),
   H_IDX_NEW, '', "today's pass: no check after the index's wait"),
   H_NOTE_NEW, '', "today's pass: no check after the note's wait");
 const TODAY = MC.load(ENG_REL, todaySrc, 'today-recheck');
+const BASE = MC.load(ENG_REL, anchored(anchored(todaySrc, TH_NEW_HEAD, TH_OLD_HEAD, "today's threadIxOf: its head"), TH_NEW_BUILD, TH_OLD_BUILD, "today's threadIxOf: its build inline"), 'base-thread-ix');
 // the async form WITHOUT its fresh-entry checks before the ask (after the tail's wait, before each ask) — the read's own red
 const NOCHECK = MC.load(ENG_REL, anchored(anchored(ENG_SRC, '      if (tail === null || !standsAs(k, en)) continue;', '      if (tail === null) continue;', 'the tail read without its check'), H_PRE_NEW, '', 'the ask without its check'), 'no-check-recheck');
 
@@ -86,6 +94,9 @@ async function world(ENGM, tag) {
   w.m = realT(A, OPS, { limit: 40 }).filter((r) => r && r.vendorId && r.kind !== 'system').slice(-1)[0];   // the stored record, raw
   await eng.store.index.update(() => { const en = eng.store.index.entry(A, OPS, { create: false }); en.wokeFor = [{ cid: 'agent-1', vid: w.m.vendorId, at: clock(), msgAt: w.m.at }]; });
   w.recall = (vid) => { const j = JSON.parse(fs.readFileSync(REVS, 'utf8')); j.revisions[vid] = { state: 'recalled' }; fs.writeFileSync(REVS, J(j)); };
+  w.edit = (vid, text) => { const j = JSON.parse(fs.readFileSync(REVS, 'utf8')); j.revisions[vid] = { state: 'edited', text, editedAt: clock() }; fs.writeFileSync(REVS, J(j)); };
+  w.rv = (c, vid) => eng.store.readSide(A, c, { msgs: new Set([vid]) }).filter((x) => x && x.k === 'rv').length;
+  w.dataDir = dataDir;
   w.remove = async (c) => { await eng.store.index.update(() => { const rows = eng.store.index.rows(), k = `${A}/${c}`; eng.store.index.touch(k); delete rows[k]; }); };
   w.reborn = async (c) => { await w.remove(c); await eng.store.index.update(() => { eng.store.index.entry(A, c); }); };
   w.relink = async () => { await eng.store.adapters.update(() => { w.recOf().linkedAt = clock() + 1; }); };
@@ -96,11 +107,34 @@ async function world(ENGM, tag) {
 
 console.log('① THE COUNT AND THE EQUALITY: no tail read on the loop; the asks, the sides and the answer equal to today\'s on a quiet store');
 {
-  const run = async (E, tag) => { const w = await world(E, tag); w.recall(w.m.vendorId); const r = await w.recheck(); const out = { ...r, fx: w.fx(OPS, w.m.vendorId), m: w.m.vendorId }; await w.eng.stop(); return out; };
+  const run = async (E, tag, learn = 'recall') => { const w = await world(E, tag); if (learn === 'edit') w.edit(w.m.vendorId, 'Made-up words, edited'); else w.recall(w.m.vendorId); const r = await w.recheck(); const out = { ...r, fx: w.fx(OPS, w.m.vendorId), rv: w.rv(OPS, w.m.vendorId), m: w.m.vendorId }; await w.eng.stop(); return out; };
   const g = await run(ENG, 'quiet'), t = await run(TODAY, 'quiet-today');
-  ok(g.tails === 0 && t.tails >= 2, `the recheck reads ${g.tails} tails by the synchronous road (RED today's form, in a copy: ${t.tails} — one a kept row); calls by any road meanwhile ${g.calls} / ${t.calls}`, { g: [g.tails, g.calls], t: [t.tails, t.calls] });
+  // r10296: the redraw of a learned change reads its thread entry off the loop too (the warm) — NOUGHT; today's form 3: two kept rows and
+  // the redraw's thread index (threadIxOf, a cold cache: one synchronous read)
+  ok(g.tails === 0 && t.tails === 3, `the recheck reads ${g.tails} tails by the synchronous road (RED today's form, in a copy: ${t.tails} — one a kept row); calls by any road meanwhile ${g.calls} / ${t.calls}`, { g: [g.tails, g.calls], t: [t.tails, t.calls] });
   ok(g.asks.length > 0 && g.asks.length <= Rev.RECHECK_PER_PASS && J(g.asks) === J(t.asks) && g.asks[0] === g.m && J(g.res) === J(t.res) && g.fx === 1 && t.fx === 1,
     `the vendor's asks the same, in the same order (${g.asks.length}, the woken-for message first), the recall written once, the answer ${J(g.res)} — today's form's`, { g, t });
+  const ge = await run(ENG, 'quiet-edit', 'edit'), te = await run(TODAY, 'quiet-edit-today', 'edit');
+  ok(ge.tails === 0 && te.tails === 3 && J(ge.asks) === J(te.asks) && J(ge.res) === J(te.res) && ge.rv === 1 && te.rv === 1,
+    `a learned EDIT: the recheck reads ${ge.tails} tails by the synchronous road (RED today's form, in a copy: ${te.tails}); the asks and the answer ${J(ge.res)} today's, one version written`, { ge, te });
+  // r10296 (3): the four other callers of threadIxOf, unchanged — two engine forms over the SAME data and ONE clock (a restart each): this
+  // form and today's threadIxOf (its build inline) read the two rooms' pages through messages() → withView → threadIxOf: the same rows,
+  // the same order of tail reads
+  const pinW = await world(ENG, 'pin'); await pinW.eng.stop();
+  const T_PIN = pinW.clock();
+  const pinRead = async (ENGM) => {
+    const registry = CH.createChannelRegistry();
+    registry.register(FAKE.makeFakeAdapter({ kind: 'fake-poll', receive: 'poll', sendAs: ['user'], now: () => T_PIN, revisionsFile: path.join(pinW.dataDir, 'revisions.json') }));
+    const eng = ENGM.create({ dataDir: pinW.dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, broadcast: () => {}, userTodos: new UserTodoManager({ dataDir: pinW.dataDir, now: () => T_PIN }), deliver: { deliverToConversation: async () => ({ ok: true }), stashFor: () => ({ stored: true }) }, now: () => T_PIN, log: quiet, liveSessions: () => [] });
+    const reads = [], realT = eng.store.readTail;
+    eng.store.readTail = (a, c, o) => { reads.push(`${a}/${c}:${(o && o.limit) || ''}`); return realT(a, c, o); };
+    const pages = [OPS, ANN].map((c) => { const m = eng.messages(A, c, { limit: 20 }); return m.records || m; });
+    await eng.stop();
+    return { pages: J(pages), reads };
+  };
+  const pn = await pinRead(ENG), pb = await pinRead(BASE);
+  ok(pn.reads.length >= 4 && J(pn.reads) === J(pb.reads) && pn.pages === pb.pages && pn.pages.length > 100,
+    `threadIxOf's other callers unchanged: two rooms' pages through messages() — the same rows, the same tail reads in the same order (${pn.reads.join(', ')}) as today's threadIxOf (its build inline)`, { reads: [pn.reads, pb.reads], same: pn.pages === pb.pages });
 }
 
 console.log('② REMOVED MEANWHILE: a row gone during its tail read is asked nothing; gone while the vendor answers, nothing is written');

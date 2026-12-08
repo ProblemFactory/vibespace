@@ -7931,18 +7931,25 @@ function create(deps = {}) {
   }
   /** The conversation's thread index (built from the newest THREAD_IX_RECORDS on first use), with `extra` records
    *  (an older page the window paged to) folded in so their places resolve too. */
+  /** ROAD 2 (r10025; lane hub-loop-stalls, 主开发 r10296): ONE BUILD of a conversation's thread entry from its stored records (the
+   *  newest THREAD_IX_RECORDS) — threadIxOf hands it its synchronous read (as before: its callers unchanged), the recheck's warm
+   *  (threadIxWarm) the store's async one; the same entry either way */
+  function thIxEntryOf(adapterId, convId, records) {
+    const c = { recs: new Map(), ix: null };
+    const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;
+    const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record
+    for (const r0 of records) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }
+    return c;
+  }
   function threadIxOf(adapterId, convId, extra = null) {
     const k = `${adapterId}/${convId}`;
     let c = thIx.get(k);
     if (!c) {
-      c = { recs: new Map(), ix: null };
       // the .197 integration (lane-redact's clear census): the log of a conversation this engine KNOWS (an index row) —
       // never another's; an unknown one's index is built from the records the caller hands (`extra`) alone
       // lane lark-threads (B2/B3): the records through the ONE view door — a quote's author, a pane's participants read the
       // owner's name / the vendor's way, never "app"
-      const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;
-      const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record
-      if (store.index.live()[k]) for (const r0 of store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS })) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }
+      c = thIxEntryOf(adapterId, convId, store.index.live()[k] ? store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS }) : []);
       thIx.set(k, c);
       if (thIx.size > THREAD_IX_LRU) thIx.delete(thIx.keys().next().value);
     } else { thIx.delete(k); thIx.set(k, c); }
@@ -7950,6 +7957,18 @@ function create(deps = {}) {
     for (const r of extra || []) if (r && r.vendorId && !c.recs.has(String(r.vendorId))) { c.recs.set(String(r.vendorId), r); added = true; }
     if (!c.ix || added) c.ix = Thr.threadIndex([...c.recs.values()], { convId });
     return c.ix;
+  }
+  /** ROAD 2 (r10296): THE RECHECK's WARM — the thread entry its redraw of a revised row reads, built OFF the loop by the same build
+   *  from the store's readTailSettled. Nothing is built when the entry stands cached, the account's kind reads no threads, or the row
+   *  is gone or born again meanwhile (`stands`, taken after the wait); threadIxOf then finds it cached and reads nothing */
+  async function threadIxWarm(rec, convId, stands) {
+    const k = `${rec.id}/${convId}`;
+    if (thIx.has(k) || !store.index.live()[k] || threadsRow(registry.capsOf(rec.kind)).read === 'none') return;
+    let got = null;
+    try { got = await store.readTailSettled(rec.id, convId, { limit: THREAD_IX_RECORDS }); } catch { return; }
+    if (!got || got.stale || thIx.has(k) || !stands()) return;
+    thIx.set(k, thIxEntryOf(rec.id, convId, got.records || []));
+    if (thIx.size > THREAD_IX_LRU) thIx.delete(thIx.keys().next().value);
   }
   /** The account's reaction vocabulary (the adapter's `reactionSet`, cached 6 h; a declaration for Lark and the
    *  fake — no vendor call). Asked in the background; a fold before it lands draws keys as `:key:`. */
@@ -9126,6 +9145,8 @@ function create(deps = {}) {
         changedKeys.add(`${rec.id}/${convId}`);
       }
       const k = `${rec.id}/${convId}`;
+      if (r0.text !== undefined) await threadIxWarm(rec, convId, () => standsAs(ckey, en0));   // r10296: the redraw's thread entry built off the loop first
+      if (!standsAs(ckey, en0)) continue;   // r10296: after the warm's wait
       if (r0.text !== undefined) { try { const v = withView(rec, [r0], { convId })[0]; if (v) (revised[k] || (revised[k] = {}))[vid] = v; } catch (err) { log.warn(`[channels] ${k}: the revised row could not be drawn: ${(err && err.message) || err}`); } }
     }
     revSpent.set(rec.id, spent.slice(-Rev.RECHECK_PER_HOUR));
