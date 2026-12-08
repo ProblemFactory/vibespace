@@ -518,7 +518,7 @@ export function installChatSeek(ChatView) {
       if (!atAnchor && markerEl._gapCursor <= 0) { if (atOn) this._atStart = true; this._finishSeek(markerEl, btn); return; }
       // Teleport mode reads across the whole file (whole=1); tail mode stops at
       // tailStartLine (the registered tail lives below).
-      const whole = this._teleported ? '&whole=1' : '';
+      const whole = this._teleported ? `&whole=1${this._atQ()}` : '';   // 主开发 r10016 (the table's find): a jumped view's older page carries the road's word as its newer page does — without it the hub keeps no gap for a file it holds whole and answers none
       // the slab lands on the sentinel EPOCH it was asked on: a `_dropGapSlab`
       // (the window left message 0 while this fetch was in flight) bumps it,
       // and a slab from the old epoch would re-create the stale gap above a
@@ -527,7 +527,7 @@ export function installChatSeek(ChatView) {
       this._trace?.('gapUp:req', { cursor: markerEl._gapCursor, via, whole: whole ? 1 : 0 });
       // E1 (主开发 r7068): the hub session id rides the ask (the probe and the «info» ask too since r8097 (A)) — the hub mints the slab's
       // ids in this conversation's own form (and the release's when it is not this conversation's); a person's press asks the machine
-      const where = atAnchor ? `&at=1&before=${encodeURIComponent(atAnchor)}` : atOn ? `&at=1&endLine=${markerEl._gapCursor}` : `&endLine=${markerEl._gapCursor}${whole}${this._teleported ? this._atQ() : ''}`;   // E7: by id, then by line; 主开发 r10016 (the table's find): a jumped view's older page carries the road's word as its newer page does — without it the hub keeps no gap for a file it holds whole and answers none
+      const where = atAnchor ? `&at=1&before=${encodeURIComponent(atAnchor)}` : atOn ? `&at=1&endLine=${markerEl._gapCursor}` : `&endLine=${markerEl._gapCursor}${whole}`;   // E7: by id, then by line
       // 主开发 r10016 (a): THE ASK's OWN RECORD — the file it carries (the road's own mark, else its start's; a jumped view's, the file it
       // jumped in) and the counts, taken as it is sent; its reply is judged against this record alone (_atJudge)
       const rec = this._askRecord('up', this._atAskFile(markerEl));
