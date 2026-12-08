@@ -580,7 +580,8 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
   // TWO THINGS IT DOES NOT PROMISE (主开发 r10000 (2) / (3)): a TMPDIR or an XDG_RUNTIME_DIR the caller sets OUTSIDE the root is handed on
   // as set, in silence, and hub.tmp names it — no folder of the run's own is promised for it until the door refuses it by name (B-1279
   // U4); and the by-value rule's one blind shape — a suite that writes a session name into its OWN process's env first and then starts
-  // its hub loses that name, since it then reads as inherited (no caller does it today).
+  // its hub loses that name, since it then reads as inherited (no caller does it today) — a session name; a TMPDIR or an XDG_RUNTIME_DIR
+  // under the root is kept by its path whoever wrote it.
   const setByCaller = Object.fromEntries(SESSION_NAMES.filter((k) => env[k] != null && env[k] !== process.env[k]).map((k) => [k, env[k]]));
   const named = (k) => setByCaller[k] != null || (env[k] != null && insideRoot(String(env[k]), r));
   const hubTmp = named('TMPDIR') ? null : path.join(r, 'tmp'), hubXr = named('XDG_RUNTIME_DIR') ? null : path.join(r, 'xr');
