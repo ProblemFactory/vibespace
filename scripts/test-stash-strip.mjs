@@ -1191,10 +1191,10 @@ function tailSweep(routesMod, Ps = [3000, 3600]) {
   // ── r6 NEGATIVE CONTROLS ──
   const MUT6 = mutantCopies('stash-strip-r6', REPO);
   const ar = read('src/agent-routes.js');
-  const a1 = "    const committed = () => B(parts.join('\\n\\n')) + pendingPreambleBytes(s) + (extraBlock ? B(extraBlock) + 2 : 0) + rescueReserve() + tailHeld;\n";
+  const a1 = "    const committed = () => B(parts.join('\\n\\n')) + (waitingOnly ? 0 : pendingPreambleBytes(s)) + (extraBlock ? B(extraBlock) + 2 : 0) + rescueReserve() + tailHeld;\n";   // B-ea39's follow: a peer ask reserves no preamble
   if (!ar.includes(a1)) throw new Error('mutation anchor missing: tail');
   // r7 form: `committed()` without the rescue reserve and the tail decided so far = r5's blind side again
-  const NoTail = MUT6.load('src/agent-routes.js', editAnchor(ar, a1, "    const committed = () => B(parts.join('\\n\\n')) + pendingPreambleBytes(s) + (extraBlock ? B(extraBlock) + 2 : 0) + 0 * (rescueReserve() + tailHeld);\n", "src/agent-routes.js"), 'no-tail');
+  const NoTail = MUT6.load('src/agent-routes.js', editAnchor(ar, a1, "    const committed = () => B(parts.join('\\n\\n')) + (waitingOnly ? 0 : pendingPreambleBytes(s)) + (extraBlock ? B(extraBlock) + 2 : 0) + 0 * (rescueReserve() + tailHeld);\n", "src/agent-routes.js"), 'no-tail');
   const t1 = tailSweep(NoTail);
   ok(t1.trimmed > 100 && t1.cut >= 1 && t1.noticeCut >= 1 && t1.nudgeCut > 100 && gateOf(t1.firstCut) && !t1.firstCut.whole,
     `CONTROL the tail uncounted: capInline trims ${t1.trimmed} of 800 fills — the nudge ${t1.nudgeCut}×, the CONSUMED status notice ${t1.noticeCut}× (lost), a DRAINED entry ${t1.cut}× (its card shown, its store empty) (②g can go red)`, { ...t1, firstCut: t1.firstCut && { P: t1.firstCut.P, q: t1.firstCut.q, bytes: t1.firstCut.bytes } });

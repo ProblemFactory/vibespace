@@ -833,11 +833,11 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
   try {
     const [s, id] = hit;
     const key = sessionStatusKey(s, id);
+    const waitingOnly = peerAskOf(req);   // B-ea39: the peer ask, judged here once — every producer below that is not a waiting store asks it (the Context read too)
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
     // and nothing above this line consumed anything
-    if (readTurnSigs(req, res, promptContextRoute, s, ctxInjectionOn() ? tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).filter((g) => g.injectContext !== false) : [])) return;
-    const waitingOnly = peerAskOf(req);   // B-ea39: the peer ask, judged here once — every producer below that is not a waiting store asks it
+    if (readTurnSigs(req, res, promptContextRoute, s, !waitingOnly && ctxInjectionOn() ? tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).filter((g) => g.injectContext !== false) : [])) return;
     // lane report-mark-on-ack: every mark this answer would move is STAGED (carry.stage) and moves when the caller confirms the
     // turn carried it (TC.CONFIRM_ROUTE) — a previous answer never confirmed is dropped here, said in the journal, and composed again
     const carry = openCarry(s, { owner: key, route: waitingOnly ? 'PeerTurn' : 'UserPromptSubmit', turn: turnIsUserInitiated(s) ? 'person' : 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
@@ -870,13 +870,14 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     // (r5/r6); the group reports last (their own rule). A producer that consumes state at render belongs in this
     // list — one that does not is the r7 class again.
     const B = (t) => Buffer.byteLength(String(t), 'utf-8');
-    const extraBlock = (() => { const x = customExtra('agents.perTurnExtra', 500); return x ? `<vibespace-reminder>${x}</vibespace-reminder>` : ''; })();
+    // B-ea39 (r10176): a peer ask reserves NOTHING for a part it never sends — the extra block, the pending preamble, the rescue line
+    const extraBlock = waitingOnly ? '' : (() => { const x = customExtra('agents.perTurnExtra', 500); return x ? `<vibespace-reminder>${x}</vibespace-reminder>` : ''; })();
     const rescueLine = tasks._persistRescueLine();
-    const rescueReserve = () => (parts.some((p) => p.includes('persisted-output')) ? 0 : B(rescueLine) + 2);
+    const rescueReserve = () => (waitingOnly || parts.some((p) => p.includes('persisted-output')) ? 0 : B(rescueLine) + 2);
     let tailHeld = carry.againBytes;   // bytes of the tail producers decided so far and not yet in `parts` (+ the «sent again» line's, lane report-mark-on-ack)
     const heldLine = !waitingOnly && typeof tasks.unreadHookLine === 'function' ? tasks.unreadHookLine() : null;   // THE STORE HELD UNREAD (lane bl-windows): its room HELD like a tail producer's — every fit below counts it
     if (heldLine) tailHeld += B(heldLine) + 2;
-    const committed = () => B(parts.join('\n\n')) + pendingPreambleBytes(s) + (extraBlock ? B(extraBlock) + 2 : 0) + rescueReserve() + tailHeld;
+    const committed = () => B(parts.join('\n\n')) + (waitingOnly ? 0 : pendingPreambleBytes(s)) + (extraBlock ? B(extraBlock) + 2 : 0) + rescueReserve() + tailHeld;
     const roomLeft = () => Math.max(0, INLINE_CAP - INLINE_TAIL_MARGIN - committed());
     const fits = (text) => B(text) + 2 <= INLINE_CAP - INLINE_TAIL_MARGIN - committed();
     // groups whose FULL context rides this prompt — their backlog note already
@@ -1177,7 +1178,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     // small) — but several parts can still cross Claude's ~10KB hook persist
     // threshold TOGETHER. If nothing in the payload teaches the rescue,
     // prepend it so a 2KB head preview always names the recovery path.
-    if (parts.length && !parts.some((p) => p.includes('persisted-output')) && Buffer.byteLength(parts.join('\n\n'), 'utf-8') > 8000) {
+    if (!waitingOnly && parts.length && !parts.some((p) => p.includes('persisted-output')) && Buffer.byteLength(parts.join('\n\n'), 'utf-8') > 8000) {
       parts.unshift(rescueLine);
     }
     // the status notices, decided and consumed above (verify r6/r7) — pushed where they always rode
@@ -1196,7 +1197,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     const extra = customExtra('agents.perTurnExtra', 500);
     // "Per turn" means per turn: on prompts that already carry a bigger
     // delivery the extra still rides at the very top as its own block.
-    if (outParts.length && extraBlock && !waitingOnly) outParts.unshift(extraBlock);
+    if (outParts.length && extraBlock) outParts.unshift(extraBlock);   // (empty on a peer ask)
     // the backlog cleanup nudge, decided above (verify r6/r7) — pushed where it always rode
     if (outParts.length && nudgeBlock) outParts.push(nudgeBlock);
     if (!outParts.length && !waitingOnly) {
