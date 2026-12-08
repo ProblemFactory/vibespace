@@ -440,6 +440,8 @@ const hooksLate = require('./src/server/hooks-late.js').create({ activeSessions,
 // lane browser-resource-care (B-afeb): memory pressure reaches the owner — ONE For-you item per episode naming who started each
 // process group (fed by sysinfo.startWatch's onSample below); a conversation's own Chrome (debugging port, no keeper mark) is told
 const memoryPressure = require('./src/server/memory-pressure-watch.js').create({ activeSessions, BUFFERS_DIR, getUserTodos: () => userTodos, getSessionStatus: () => sessionStatus, sessionStatusKey: (...a) => sessionStatusKey(...a), jobsWiringOf: () => { try { return jobsWiring; } catch { return null; } }, getKeeper: () => { try { return require('./src/server/browser-keeper.js').keeper(); } catch { return null; } }, log: console });
+const diskPressure = require('./src/server/disk-pressure-watch.js').create({ getUserTodos: () => userTodos, log: console });   // B-0a39 (主开发 r10351 (B)): a pod's local disk told before its cluster ends it — DORMANT with no limit handed (VIBESPACE_DISK_LIMIT, the chart's)
+diskPressure.start();
 const {
   AGENT_BIN_DIR, EDITOR_DIR, EDITOR_CMD, STATUS_CMD, USAGE_STATUSLINE_CMD, HOOK_CMD,
   createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd,

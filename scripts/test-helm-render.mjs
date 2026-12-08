@@ -108,8 +108,9 @@ const BASE_SHA = 'b924041f';            // 2.369.199 — the last chart before t
 const PRE_FIX_SHA = '0e7dc5b4';         // 2.369.200 — the volume form with the override in the release Secret's stringData (B-8145)
 const PRE_APPSYS_SHA = '8d934bb1';      // 2.369.210 — the last chart before appSystem.enabled
 const PRE_EPH_SHA = 'f174d5b88';        // 2.369.277 — the last chart without ephemeral-storage (J)
-/** A render with J's ephemeral-storage lines taken out — what the byte legs compare against older charts. */
-const noEph = (out) => out.replace(/^ {14}ephemeral-storage: \S+\n/gm, '');
+/** A render with J's ephemeral-storage lines taken out — what the byte legs compare against older charts — and B-0a39's entry that
+ *  hands the same limit to the hub (主开发 r10351 (C)), rendered from the same key */
+const noEph = (out) => out.replace(/^ {14}ephemeral-storage: \S+\n/gm, '').replace(/^ {12}- name: VIBESPACE_DISK_LIMIT\n {14}valueFrom: \{ resourceFieldRef: \{ containerName: vibespace, resource: limits\.ephemeral-storage \} \}\n/gm, '');
 /** lane oauth-relay-one-source: a render with L's two fleet.json projection items taken out — what the byte legs compare against older charts. */
 const noFleet = (out) => out.replace(/^ {20}- \{ key: fleet, path: (?:override\/)?fleet\.json \}\n/gm, '');
 /** bl-machines-b B-b1f7 (R): a render whose probe block (a startup probe, values-driven numbers, their arithmetic) is put back
@@ -450,6 +451,10 @@ const cpuMem = (out) => { const r = resourcesOf(out); return [r.requests.cpu, r.
   ok(!vOwn.length && cpuMem(own) === '2 8Gi 16 64Gi', `a values file naming resources WITHOUT the key (written before this chart) keeps its cpu / memory AND gets both defaults — helm merges nested maps (${cpuMem(own)})${say(vOwn)}`);
   const vNull = ephVerdict(render(CHART, C, ['--set', 'resources.limits.ephemeral-storage=null']), { lim: null });
   ok(!vNull.length, `--set resources.limits.ephemeral-storage=null drops the limit and keeps the request${say(vNull)}`);
+  // B-0a39 (主开发 r10351 (C)): THE LIMIT HANDED TO THE HUB — the downward entry renders with the limit and only with it
+  const DL = /^ {12}- name: VIBESPACE_DISK_LIMIT\n {14}valueFrom: \{ resourceFieldRef: \{ containerName: vibespace, resource: limits\.ephemeral-storage \} \}$/m;
+  const dOn = depOf(rC), dOff = depOf(render(CHART, C, ['--set', 'resources.limits.ephemeral-storage=null']));
+  ok(DL.test(dOn) && dOn.split('VIBESPACE_DISK_LIMIT').length === 2 && !/VIBESPACE_DISK_LIMIT/.test(dOff), 'B-0a39 (C): the limit is handed to the hub (VIBESPACE_DISK_LIMIT from the downward API) when the release sets it, and not at all when it drops it');
   const dev = render(CHART, C, ['--set', 'fuse.enabled=true', '--set', 'tun.enabled=true', '--set', 'tun.mode=device-plugin']);
   const lim = resourcesOf(dev).limits;
   ok(!ephVerdict(dev).length && lim['github.com/fuse'] === '1' && lim['squat.ai/tun'] === '1', `the fuse / tun device limits stay beside it (limits: ${Object.keys(lim).join(', ')})`);
