@@ -17,6 +17,7 @@ import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10391 (1)): the one scrub
 const require = createRequire(import.meta.url);
 const WT = process.env.WT || new URL('..', import.meta.url).pathname;
 const Kk = require(path.join(WT, 'src/server/browser-keeper.js'));
@@ -26,12 +27,14 @@ const { WebSocket } = require(path.join(WT, 'node_modules/ws'));
 const OUT = process.argv[2] || null;
 const TABS = Number(process.env.TABS) || 16, ROUNDS = process.env.ROUNDS ? Number(process.env.ROUNDS) : 5, BURN_MS = Number(process.env.BURN_MS) || 6;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')));
-
 const ROOT = scratch('heldenable');
 fs.rmSync(ROOT, { recursive: true, force: true });
-const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x');
-for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x'), KT = path.join(ROOT, 't');
+for (const d of [path.join(KH, '.agent-browser'), KXD, KT]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+// B-1279 (主开发 r10391 (1)): EVERY START OF THE DRIVER THROUGH THE ONE SCRUB — the caller's display, session bus, X authority, runtime
+// and temp folders and a VibeSpace session's names never reach it (driverEnv drops them; runnerNames: false); the run's own temp folder
+// and socket folder ride every start; the driver's home is the run's own. Read with a stand-in driver by test-measure-scripts-scrub.
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: KT, runnerNames: false });
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 let cleaned = false;
 function cleanup() { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { /* none */ } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ } }
@@ -39,7 +42,7 @@ process.on('exit', cleanup);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(130); });
 
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { /* none */ }
+let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: kenv }).trim() : null; } catch { /* none */ }
 if (!ver) { console.log('SKIP: agent-browser is not runnable here'); process.exit(0); }
 console.log(`agent-browser ${REAL_AB} (${ver}); root ${ROOT}; ${TABS} tabs × ${ROUNDS} rounds, ${BURN_MS} ms burnt per frame`);
 

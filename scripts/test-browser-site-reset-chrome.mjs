@@ -61,6 +61,7 @@ const ROOT = scratch('sreset-chrome');
 const held = createHeld({ say: (m) => console.error(`  ${m}`) });
 const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: path.join(ROOT, 'tmp') });
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true }); fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true, mode: 0o700 });
+const ROOT_TMP = path.join(ROOT, 'tmp');   // 主开发 r10391 (3): the temp folder BASE_ENV names, declared once — the by-will driver call names it at its start
 let cleaned = false;
 const cleanup = () => { if (cleaned) return; cleaned = true; try { theEnd(holdWorlds); } catch { } try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
@@ -452,7 +453,9 @@ try {
       const pidNow = () => { try { const n = Number(fs.readFileSync(pidFile, 'utf8').trim()); return Number.isInteger(n) && n > 1 ? n : null; } catch { return null; } };
       const a = await wn.cli(['open', U('/probe')]);
       const r1 = recOf(), p1 = pidNow();   // the record and the driver's own pid file after the first command (whichever restart came first)
-      let byWill = null; try { execFileSync(REAL_AB, ['get', 'url'], { env: { ...wn.kenv, ...SS.pairsToEnv(wn.pairs), AGENT_BROWSER_DEFAULT_TIMEOUT: '31000' }, cwd: wn.W, timeout: 60000, stdio: 'ignore' }); byWill = 'ran'; } catch (e) { byWill = String(e && e.message).slice(0, 160); }
+      const byWillEnv = { ...wn.kenv, ...SS.pairsToEnv(wn.pairs), AGENT_BROWSER_DEFAULT_TIMEOUT: '31000' };   // r10391 (3): the env it was handed, compared at its start (r10228's form: names once, red when not byte for byte)
+      { const after = driverEnv(byWillEnv, { roots: [ROOT], tmp: ROOT_TMP }), n = (e) => Object.keys(e).join(' '); console.log(`  · r10391 the by-will driver call's env, names BEFORE: ${n(byWillEnv)}`); console.log(`  · r10391 the by-will driver call's env, names AFTER:  ${n(after)}`); if (JSON.stringify(after) !== JSON.stringify(byWillEnv)) ok(false, `r10391: the by-will driver call's env is NOT byte for byte what it was (every name, every value, their order)`, { before: n(byWillEnv), after: n(after) }); }
+      let byWill = null; try { execFileSync(REAL_AB, ['get', 'url'], { env: driverEnv(byWillEnv, { roots: [ROOT], tmp: ROOT_TMP }), cwd: wn.W, timeout: 60000, stdio: 'ignore' }); byWill = 'ran'; } catch (e) { byWill = String(e && e.message).slice(0, 160); }
       const p2 = pidNow();
       ok(a.code === 0 && gateOf(Number.isInteger(p1)) && gateOf(Number.isInteger(p2)) && p2 !== p1, `ON PURPOSE (the scene formed BY WILL): one driver call under the session's pairs with another options fingerprint (a default timeout) restarted the daemon — the driver's pid file named ${p1}, then ${p2} (the record then named ${r1.pid})`, { p1, p2, record: r1.pid, byWill, a: a.code });
       if (Number.isInteger(p1) && Number.isInteger(p2) && p2 !== p1) {

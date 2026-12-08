@@ -12,6 +12,7 @@ import fs from 'node:fs'; import path from 'node:path'; import http from 'node:h
 import { createRequire } from 'node:module';
 const WT = process.env.WT || new URL('..', import.meta.url).pathname; const require = createRequire(WT + '/package.json');
 const { scratch, freePort, endRootedProcesses } = await import(WT + '/scripts/scratch.mjs');
+const { driverEnv } = await import(WT + '/scripts/lib/keeper-record-ends.mjs');   // B-1279 (主开发 r10391 (1)): the one scrub
 const { WebSocket, WebSocketServer } = require('ws');
 const S = require(WT + '/src/browser-stream.js'); const F = require(WT + '/src/browser-facts.js'); const C = require(WT + '/src/cdp-census.js');
 const MED = require(WT + '/src/server/cdp-mediator.js'); const BS = require(WT + '/src/server/browser-stream.js'); const T = require(WT + '/src/browser-takeover.js');
@@ -38,7 +39,11 @@ const med = MED.create({ log: { log() { }, warn() { } } }); await med.listen();
 const PROFILE = 'bp-00000001', KEY = 'bk-00000001';
 const inputs = new Map(); const listeners = new Set();
 const g = await med.grantFor({ profileId: PROFILE, browserKey: KEY, upstream: `ws://127.0.0.1:${PXP}/devtools/browser/rec`, paused: () => (inputs.get('k') || {}).input === 'user' });
-const envBase = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_')) envBase[k] = v;
+// B-1279 (主开发 r10391 (1)): EVERY START OF THE DRIVER THROUGH THE ONE SCRUB — the caller's display, session bus, X authority, runtime
+// and temp folders and a VibeSpace session's names never reach it (driverEnv drops them; runnerNames: false); the run's own temp folder
+// and socket folder ride every start; the driver's home is the run's own. Read with a stand-in driver by test-measure-scripts-scrub.
+const RUN_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(RUN_TMP, { recursive: true, mode: 0o700 });
+const envBase = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), { roots: [ROOT], tmp: RUN_TMP, runnerNames: false });
 envBase.PATH = String(envBase.PATH || '').split(':').filter((p) => !p.includes('/vibespace/data/bin')).join(':');
 const realBin = F.binaryResolver('agent-browser', envBase)();
 fs.mkdirSync(path.join(ROOT, 'home'), { recursive: true }); fs.mkdirSync(path.join(ROOT, 'sock'), { recursive: true, mode: 0o700 });

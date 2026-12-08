@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// B-1279 (主开发 r10356 (D)): THE THREE HAND-RUN BROWSER MEASURES START THEIR DRIVER THROUGH THE ONE SCRUB — read with a STAND-IN driver,
-// never the real one. Each measure script (measure-browser-windows, measure-dialog-hold, measure-hidden-window-cpu) runs here with a
+// B-1279 (主开发 r10356 (D) / r10391 (1)): THE HAND-RUN BROWSER MEASURES START THEIR DRIVER THROUGH THE ONE SCRUB — read with a STAND-IN
+// driver, never the real one. Each measure script (measure-browser-windows, measure-dialog-hold, measure-hidden-window-cpu; r10391's
+// measure-held-enable, measure-navigation-loop, measure-shared-profile-freeze) runs here with a
 // stand-in `agent-browser` first on its PATH and a PLANTED CALLER's env (its own home, display, X authority, session bus, Wayland display,
 // runtime and temp folders), to its FIRST PRINTED READING (or its SKIP for a tool this machine lacks — after the driver's version ask);
 // then it is ended (SIGTERM: its own end removes its root). The stand-in records every env it was handed: none holds the caller's home,
@@ -45,13 +46,13 @@ const runTo = (file, extra = {}) => new Promise((resolve) => {
   const c = spawn(process.execPath, [path.join(REPO, 'scripts', file)], { env: { ...CALLER, ...extra }, cwd: S, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', err = '', line = null, ended = false;
   const finish = () => { if (ended) return; ended = true; clearTimeout(wall); try { c.kill('SIGTERM'); } catch { } };
-  c.stdout.on('data', (d) => { out += d; const m = /^(agent-browser .*|SKIP: .*)$/m.exec(out); if (m && !line) { line = m[1]; finish(); } });
+  c.stdout.on('data', (d) => { out += d; const m = /^(agent-browser .*|driver .*|SKIP: .*)$/m.exec(out); if (m && !line) { line = m[1]; finish(); } });
   c.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
   const wall = setTimeout(finish, 60000);
   c.on('exit', (code, sig) => {
     clearTimeout(wall);
     let calls = []; try { calls = fs.readFileSync(CALLS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { }
-    const root = (/; root (\S+)/.exec(line || '') || [])[1] || null;
+    const root = (/; root ([^\s;]+)/.exec(line || '') || [])[1] || null;
     resolve({ line, root, code: code ?? sig, calls, err: err.trim().split('\n').slice(-3).join(' | ') });
   });
 });
@@ -60,6 +61,10 @@ const MEASURES = [
   ['measure-browser-windows.mjs', 'a window per holder: two lease sessions on one profile browser — the daemons they run, where each tab lands, frames per window state', { MODE: 'headless' }],
   ['measure-dialog-hold.mjs', 'a dialog held: a lease session drives a page whose alert and beforeunload dialogs hold the browser — what the CLI says and when', {}],
   ['measure-hidden-window-cpu.mjs', 'the hidden window\'s cost: the CPU of a headed Chrome on the CLI\'s own invisible Xvfb, by switch set', { SECS: '2' }],
+  // 主开发 r10391 (1): three more (measure-anchor-grace and measure-input-receipts launch a REAL Chrome of their own before any driver call: not run here)
+  ['measure-held-enable.mjs', 'a fresh watch\'s Page.enable on a loaded browser: how long it takes (the held-not-hung road)', {}],
+  ['measure-navigation-loop.mjs', 'a tab that never settles: a page that sends the browser back and forth — what each verb does meanwhile', {}],
+  ['measure-shared-profile-freeze.mjs', 'a shared profile\'s freeze: one named profile held by three conversations, a fourth on its own — which calls time out, and when', {}],
 ];
 for (const [file, what, extra] of MEASURES) {
   console.log(`\n${file} — ${what}`);
