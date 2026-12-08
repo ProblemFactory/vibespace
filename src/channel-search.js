@@ -356,6 +356,16 @@ function vendorRowsToDraw(hits, { accId, scopeConv = null, savedKeys = new Set()
   }
   return out;
 }
+/** B-5ab4 step 4 (主开发 r10121): THE READ-ONCE WALK's END (PURE) — what arrived while the search ran (`arrived`: a count of the conversations
+ *  that got new messages, null = not known: the hub restarted, or more arrived than its journal holds) and the logs rewritten under it.
+ *  Never «missed»: nothing stored before the search began is left out. → [text…] */
+function arrivalText({ arrived, rewritten = 0 } = {}, { t = defaultT } = {}) {
+  const out = [];
+  if (arrived === null) out.push(t('new messages may have arrived while this search ran — search again to include them'));
+  else if (Number(arrived) > 0) out.push(t('{n} got new messages while this search ran — search again to include them', { n: Number(arrived) }));
+  if (Number(rewritten) > 0) out.push(t('hits of {n} conversations may repeat — they were rewritten while this search ran', { n: Number(rewritten) }));
+  return out;
+}
 function sliceText(s, { t = defaultT } = {}) {
   const v = s && typeof s === 'object' ? s : {};
   const num = (x) => Math.max(0, Math.floor(Number(x) || 0));
@@ -497,7 +507,7 @@ function searchAnswer(facts = {}) { return CT.searchSaid(searchSaidKind(facts), 
 module.exports = {
   matchParts,
   SNIPPET_MAX, SNIPPET_READ_MAX, SNIPPET_KEYS, SEARCH_VIA, SEARCH_CONTEXT, SEARCH_MATCH, SEARCH_ADDS, OWNER_FLOOR_MS, AGENT_FLOOR_MS, AROUND_MAX, QUERY_MAX,
-  snippetOf, snippetShape, holdsQuery, isCjk, mergeVendorHits, coverageOf, fullSearchVerdict, coverageText, sliceText, statusText, sectionHead, searchHitKey, vendorRowsToDraw,   // sliceText: B-5ab4 step 4
+  snippetOf, snippetShape, holdsQuery, isCjk, mergeVendorHits, coverageOf, fullSearchVerdict, coverageText, sliceText, statusText, sectionHead, searchHitKey, vendorRowsToDraw, arrivalText,   // sliceText: B-5ab4 step 4
   SEARCH_MEMO_MAX, SEARCH_MEMO_BYTES, SEARCH_MEMO_FAN, SEARCH_MEMO_LIFE_MS, MEMO_ALL, memoQuery, memoScope, memoConv, isMemoScope, searchMemo, memoToDisk, memoFromDisk,
   memoWhen, memoText, forgottenText,
   searchAnswer, searchSaidKind, SHARE_DOOR, HIDDEN_TEXT, STORE_MATCH, unshownOf,

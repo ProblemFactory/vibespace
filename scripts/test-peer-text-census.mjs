@@ -1120,6 +1120,7 @@ const PRINTS = {
     // the caller cannot read is HIDDEN_TEXT, the same bytes whatever matched (existence only: never a count/account/title/word)
     'x.saidKind': `${V}:the answer's KEY (an enum: none / none-readable / none-not-shared / full-added-unknown / full-added-beyond / full-none-either / hits — PURE SR.searchSaidKind; never a user word)`,
     'x.hiddenMatch': `${V}:a flag — a hit matched where the caller cannot read (the existence sentence is appended CLI-side)`,
+    'TX.SEARCH_ORDER_TEXT': `${V}:the read-once walk's order said to an agent (src/agent-cli-text.js — a constant sentence of ours, no peer text, no typed word; r10121)`,
     'TX.searchSaid': `${V}:the agent search answer's words (src/agent-cli-text.js searchSaid words the saidKind KEY with the caller's OWN q — the ONE place; the same sentences the server used to send)`,
     'l': `${V}:one line of TX.searchSaid's answer (the said helper's loop)`, 'r.match': `${V}:the stored copy's match enum (SR.STORE_MATCH)`, 'full': `${O}:the caller's own --full flag`,
     'f.results': `${V}:the --full additions (m.* — rows)`, 'f.note': `${V}:the route's note (no account you can see offers its own search)`, 'f.adds': `${V}:the search row's adds enum (older / unsaved)`,

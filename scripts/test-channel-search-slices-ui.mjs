@@ -57,8 +57,8 @@ const ACCT = { id: 'acct', kind: 'slack', label: 'Workspace', connectable: true,
 const hit = (i) => ({ key: `acct/c${i}`, convId: `c${i}`, title: `Room ${i}`, record: { vendorId: `m${i}`, at: NOW - i * H, author: { id: 'u1', name: 'userA' }, text: `the budget, made-up line ${i}`, kind: 'message' } });
 // q → its slices: [first, second]; the second HELD until the suite lets it go
 const SLICES = {
-  budget: [{ results: [hit(1), hit(2), hit(3)], files: 10, total: 40, unread: 0, next: 'n1', nextAt: NOW - 5 * H }, { results: [hit(6), hit(7)], files: 30, total: 40, unread: 0, next: null, nextAt: null }],
-  nomatch: [{ results: [], files: 20, total: 40, unread: 0, next: 'm1', nextAt: NOW - 9 * H }, { results: [], files: 20, total: 40, unread: 0, next: null, nextAt: null }],
+  budget: [{ results: [hit(1), hit(2), hit(3)], files: 10, total: 40, unread: 0, next: 'n1', nextAt: NOW - 5 * H }, { results: [hit(6), hit(7)], files: 30, total: 40, unread: 0, next: null, nextAt: null, arrived: 2, rewritten: 0 }],   // r10121: the walk's end says what arrived
+  nomatch: [{ results: [], files: 20, total: 40, unread: 0, next: 'm1', nextAt: NOW - 9 * H }, { results: [], files: 20, total: 40, unread: 0, next: null, nextAt: null, arrived: null, rewritten: 0 }],   // r10121: a count not known (a restart)
   stopme: [{ results: [hit(1)], files: 10, total: 40, unread: 0, next: 's1', nextAt: NOW - 5 * H }, { results: [hit(4)], files: 30, total: 40, unread: 0, next: null, nextAt: null }],
   // r10021 (M3): the second slice REFUSED by the hub (500, its words) / CUT SHORT (an answer that does not parse — the network dropped)
   failme: [{ results: [], files: 20, total: 40, unread: 0, next: 'f1', nextAt: NOW - 9 * H }, { fail: 500 }],
@@ -137,11 +137,14 @@ const READ = `(() => { const d = document.getElementById('chan-search-dialog'); 
   return { status: st ? st.textContent.trim() : null, note: note ? note.textContent.trim() : null, hits: d.querySelectorAll('.chan-search-saved .chan-search-hit').length, stop: !!(stop && !stop.hidden && stop.offsetParent !== null), w: d.getBoundingClientRect().width }; })()`;
 const until = async (p, fn, ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await p.ev(READ).catch(() => null); if (v && fn(v)) return v; await sleep(120); } return null; };   // its bound run out: null (a timed-out mark — test-ci-gate's census), never its last read
 /** r10021: the page TOOK an answer after `n0` (its search fetch settled and its handlers ran) — false when its bound ran out */
+/** the stub HOLDS a slice the page asked (its request arrived) — the dialog draws before it asks on, so Stop showing is no proof the next
+ *  slice was sent; a release before it holds nothing and the request that comes after is held for good. false when its bound ran out */
+const heldNow = async (n = 1, ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (held.length >= n) return true; await sleep(30); } return false; };
 const takenPast = async (p, n0, ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await p.ev('window.__settled').catch(() => 0) > n0) return true; await sleep(60); } return false; };
 const WORDS = {
-  en: { running: 'Searching… 10 of 40 conversations read', end: 'Searched the 40 conversations saved here', none: 'No message matches.', bounded: 'Searched the 10 most recently active of 40 conversations saved here',
+  en: { running: 'Searching… 10 of 40 conversations read', runStatus: '3 found so far', end: 'Searched the 40 conversations saved here · 2 got new messages while this search ran — search again to include them', endUnknown: 'Searched the 40 conversations saved here · new messages may have arrived while this search ran — search again to include them', none: 'No message matches.', bounded: 'Searched the 10 most recently active of 40 conversations saved here',
     bounded20: 'Searched the 20 most recently active of 40 conversations saved here', failed: (why) => `The search could not finish: ${why}`, hub: 'a made-up hub fault (this suite)', net: 'Could not reach the server' },
-  zh: { running: '正在搜索… 已读 40 个对话中的 10 个', end: '搜了本机保存的 40 个对话' },
+  zh: { running: '正在搜索… 已读 40 个对话中的 10 个', runStatus: '目前找到 3 条', end: '搜了本机保存的 40 个对话 · 2 个对话在这次搜索期间有了新消息 —— 再搜一次即可包含它们' },
 };
 try {
   for (const lang of ['en', 'zh']) for (const [view, w, h] of [['desk', 1100, 900], ['phone', 390, 844]]) {
@@ -150,12 +153,13 @@ try {
     const p = await page(w, h, `lang=${lang}`);
     await p.ev(`window.__search('budget')`);
     const run = await until(p, (v) => v.hits >= 3 && v.note === WORDS[lang].running);
-    ok(!!run && run.hits === 3 && run.note === WORDS[lang].running && run.stop && run.w <= w, `${label} ① RUNNING: the first slice's three hits shown at once, «${WORDS[lang].running}», Stop shown — the next slice asked by itself`, JSON.stringify(run));
+    ok(!!run && run.hits === 3 && run.note === WORDS[lang].running && run.status === WORDS[lang].runStatus && run.stop && run.w <= w, `${label} ① RUNNING (r10121 (4)): the first slice's three hits shown at once, «${WORDS[lang].runStatus}» (never the newest or the whole), «${WORDS[lang].running}», Stop shown — the next slice asked by itself`, JSON.stringify(run));
     ok(asks.some((a) => a.q === 'budget' && a.from === 'n1' && a.slice === '1' && a.who), `${label} ① the next slice asked with the first one's next and this page's own id (no press)`, JSON.stringify(asks.slice(-3)));
     await p.shot(`running-${lang}-${view}.png`);
+    await heldNow();   // the second slice ASKED and held — never a release into nothing
     release();
     const end = await until(p, (v) => v.hits === 5 && v.note === WORDS[lang].end && !v.stop);
-    ok(!!end && end.hits === 5 && end.note === WORDS[lang].end && !end.stop, `${label} ② the END: the second slice's hits added in their place (5), «${WORDS[lang].end}», Stop gone`, JSON.stringify(end));
+    ok(!!end && end.hits === 5 && end.note === WORDS[lang].end && !end.stop, `${label} ② the END: the second slice's hits added in their place (5), «${WORDS[lang].end}» (r10121: what arrived while it ran, the hub's count), Stop gone`, JSON.stringify(end));
     await p.shot(`end-${lang}-${view}.png`);
     if (lang === 'en' && view === 'desk') {
       console.log('§ ③ no match: «No message matches.» only after the last slice; ④ Stop');
@@ -163,13 +167,15 @@ try {
       await p.ev(`window.__search('nomatch')`);
       const mid = await until(p, (v) => v.note === 'Searching… 20 of 40 conversations read');
       ok(!!mid && mid.status !== WORDS.en.none && mid.stop, `③ while a slice is out: the status is NOT «No message matches.» («${mid && mid.status}»)`, JSON.stringify(mid));
+      await heldNow();
       release();
       const nm = await until(p, (v) => v.status === WORDS.en.none);
-      ok(!!nm && nm.status === WORDS.en.none && nm.note === WORDS.en.end, '③ after the LAST slice: «No message matches.», «Searched the 40 conversations saved here»', JSON.stringify(nm));
+      ok(!!nm && nm.status === WORDS.en.none && nm.note === WORDS.en.endUnknown, '③ after the LAST slice: «No message matches.», «Searched the 40 conversations saved here · new messages may have arrived while this search ran …» (r10121: a count not known)', JSON.stringify(nm));
       await p.ev(`document.querySelectorAll('#chan-search-dialog').forEach((x) => { const c = x.closest('.modal-overlay') || x; c.remove(); })`);
       const s0 = stops.length;
       await p.ev(`window.__search('stopme')`);
       await until(p, (v) => v.stop && v.hits >= 1);
+      await heldNow();   // the second slice IS out (held) when Stop is pressed
       await p.ev(`(() => { const b = document.querySelector('#chan-search-dialog .chan-search-stop'); if (b) b.click(); return !!b; })()`);
       const st = await until(p, (v) => !v.stop && v.note === WORDS.en.bounded);
       ok(stops.length > s0 && !!stops[stops.length - 1] && !!st && !st.stop && st.note === WORDS.en.bounded && st.hits === 1, `④ STOP while a slice runs: the stop posted for this page's own id, Stop gone, the line says what was read («${WORDS.en.bounded}»)`, JSON.stringify({ st, stops: stops.slice(s0) }));
@@ -184,7 +190,7 @@ try {
         await pg.ev(`document.querySelectorAll('#chan-search-dialog').forEach((x) => { const c = x.closest('.modal-overlay') || x; c.remove(); })`);
         const n0 = await pg.ev('window.__settled');
         await pg.ev(`window.__search(${JSON.stringify(q)})`);
-        const out = await until(pg, (v) => v.stop);   // the first slice drawn, the second asked and HELD
+        const out = await until(pg, (v) => v.stop) && await heldNow();   // the first slice drawn, the second asked and HELD
         await release();
         const took = await takenPast(pg, n0 + 1);   // the first slice's answer and the failed one both taken
         const v = await until(pg, (x) => !x.stop);
@@ -224,6 +230,7 @@ try {
   const n6 = await cf.ev('window.__settled');
   await cf.ev(`window.__search('failme')`);
   await until(cf, (v) => v.stop);
+  await heldNow();
   await release();
   const took6 = await takenPast(cf, n6 + 1);
   const cfe = await until(cf, (v) => !v.stop);

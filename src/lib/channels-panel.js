@@ -739,7 +739,8 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
       p.read += c0 ? c0.scanned : Number(x.files) || 0; p.total = Math.max(p.total, c0 ? c0.total : Number(x.total) || 0); p.unread += Number(x.unread) || 0;
       if (c0 && c0.capped) p.capped = true;
       p.next = x.next || null; p.nextAt = x.nextAt == null ? null : Number(x.nextAt);
-      // a log changed under the scan is read again whole: a hit seen twice is dropped by its key
+      if (x.arrived !== undefined) { p.arrived = x.arrived; p.rewritten = Number(x.rewritten) || 0; }   // r10121: the walk's END — what arrived while it ran
+      // a log rewritten under a paused walk is read again whole (r10121 (2)): a hit seen twice is dropped by its key
       for (const hit of x.results || []) { const k = `${acc.id}\u0000${hit.convId}\u0000${(hit.record && hit.record.vendorId) || ''}\u0000${atOf(hit)}`; if (!seen.has(k)) { seen.add(k); hits.push({ ...hit, adapterId: acc.id }); savedKeys.add(SR.searchHitKey(acc.id, hit.convId, hit.record && hit.record.vendorId)); } }
     };
     for (const { acc, x } of answers) take(acc, x);
@@ -773,13 +774,21 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
       const failed = [...per.values()].filter((p) => p.failed);
       const cov = { read: 0, total: 0, unread: 0 };
       for (const p of per.values()) { cov.read += p.read; cov.total += p.total; cov.unread += p.unread; }
-      status.textContent = shown.length ? (more ? t('{n} results — more exist; narrow the words', { n: shown.length }) : t('{n} results', { n: shown.length })) : running ? t('Searching…') : failed.length ? t('The search could not finish: {why}', { why: failed[0].failed }) : vendorAsked ? '' : t('No message matches.');
+      // r10121 (4): while the walk runs what it holds is never drawn as the newest or the whole — «N found so far», the line beside it how far
+      status.textContent = shown.length ? (running ? t('{n} found so far', { n: shown.length }) : more ? t('{n} results — more exist; narrow the words', { n: shown.length }) : t('{n} results', { n: shown.length })) : running ? t('Searching…') : failed.length ? t('The search could not finish: {why}', { why: failed[0].failed }) : vendorAsked ? '' : t('No message matches.');
       // lane channel-names-readable: nothing matched words with letters on an account whose people's names cannot be read
       const blind = !running && !shown.length && /\p{L}/u.test(q) ? accounts.find((acc) => acc && acc.namesReadable && acc.namesReadable.ok === false) : null;
-      if (blind) status.textContent = chanCaps.namesSearchText(blind.namesReadable, { t });
+      if (blind) status.textContent = failed.length ? [status.textContent, chanCaps.namesSearchText(blind.namesReadable, { t })].join(' · ') : chanCaps.namesSearchText(blind.namesReadable, { t });   // the page's should (r10120): never written over the failure
       s1.note.textContent = SR.sliceText({ ...cov, running, bounded: ended !== null || failed.length > 0 || [...per.values()].some((p) => p.capped) }, { t });
       if (!running && failed.length && shown.length) s1.note.textContent = [s1.note.textContent, t('The search could not finish: {why}', { why: failed[0].failed })].join(' · ');
       if (!running && !shown.length && vendorAsked && !failed.length) s1.note.textContent = [t('No saved message matches'), s1.note.textContent].filter(Boolean).join(' · ');
+      // r10121: at the walk's END (every account's walk ended — never at Stop, the bound or a failure) what arrived while it ran, by the hub's count
+      if (!running && ended === null && !failed.length && per.size && [...per.values()].every((p) => p.arrived !== undefined)) {
+        const all = [...per.values()];
+        const arr = all.some((p) => p.arrived === null) ? null : all.reduce((a, p) => a + (Number(p.arrived) || 0), 0);
+        const end = SR.arrivalText({ arrived: arr, rewritten: all.reduce((a, p) => a + (p.rewritten || 0), 0) }, { t });
+        if (end.length) s1.note.textContent = [s1.note.textContent, ...end].join(' · ');
+      }
       stopBtn.hidden = !running;
       s1.rows.textContent = '';
       let ordered = shown;

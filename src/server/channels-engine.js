@@ -10259,19 +10259,41 @@ function create(deps = {}) {
   const personScans = new Map();   // `${who}\u0000${adapterId}` → { words, fk, stopped, p, answer, endedAt }
   const agentLine = [];
   let agentRunning = 0;
-  /** the cursor → the opaque `next` (base64url of its numbers and the log's own file name — never a word of the query) */
-  function nextOf(cur, acct = null) {
-    if (!cur || typeof cur !== 'object') return acct ? Buffer.from(JSON.stringify({ v: 1, a: String(acct), n: '' }), 'utf8').toString('base64url') : null;   // an account from its first log
-    return Buffer.from(JSON.stringify({ v: 1, ...(acct ? { a: String(acct) } : {}), h: cur.has ? 1 : 0, t: Number(cur.at) || 0, n: String(cur.n || ''), e: Math.max(0, Math.floor(Number(cur.end) || 0)), s: Number(cur.t) || 0, ...(cur.ak && typeof cur.ak.n === 'string' ? { k: [cur.ak.has ? 1 : 0, Number(cur.ak.at) || 0, String(cur.ak.n)], u: Number(cur.ta) || 0 } : {}) }), 'utf8').toString('base64url');
+  // B-5ab4 step 4 (主开发 r10121 (3)): THE CURSOR IS SEALED — AES-256-GCM under a key this hub process makes at its birth. An asker can
+  // neither READ it (no conversation id, no number, no word of the query) nor MAKE one (a forged or altered cursor does not open); a
+  // cursor of another hub process (a restart) does not open either — each refused by name, the search begun again. Every slice judges
+  // reach again whatever the cursor says.
+  const cursorKey = crypto.randomBytes(32);
+  function seal(o) {
+    const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', cursorKey, iv);
+    const ct = Buffer.concat([c.update(JSON.stringify(o), 'utf8'), c.final()]);
+    return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64url');
   }
-  /** the opaque `next` → {acct, cur} | null (a cursor this release did not write is no cursor: the caller refuses it by name) */
+  function unseal(s) {
+    try {
+      const b = Buffer.from(String(s), 'base64url');
+      if (b.length < 29) return null;
+      const d = crypto.createDecipheriv('aes-256-gcm', cursorKey, b.subarray(0, 12));
+      d.setAuthTag(b.subarray(12, 28));
+      return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
+    } catch { return null; }
+  }
+  const carryOf = (c) => (c && typeof c === 'object' ? { d: c.d === null ? null : Math.max(0, Math.floor(Number(c.d) || 0)), w: Math.max(0, Math.floor(Number(c.w) || 0)) } : { d: 0, w: 0 });
+  /** the walk's cursor (the store's {n, e, g, m, r}) → the sealed `next`; `acct` = the account it walks; `carry` = what the accounts the
+   *  scan finished before said ({d: arrivals counted (null = not known), w: logs rewritten}) — an agent's scan over several accounts */
+  function nextOf(cur, acct = null, carry = null) {
+    const cy = carryOf(carry);
+    if (!cur || typeof cur !== 'object') return acct ? seal({ v: 2, a: String(acct), n: '', c: cy }) : null;   // an account from its first log
+    const m = cur.m && typeof cur.m === 'object' ? { e: String(cur.m.e || ''), q: Number(cur.m.q) || 0 } : null;
+    return seal({ v: 2, ...(acct ? { a: String(acct) } : {}), n: String(cur.n || ''), e: Math.max(0, Math.floor(Number(cur.e) || 0)), g: String(cur.g || ''), m, r: Math.max(0, Math.floor(Number(cur.r) || 0)), c: cy });
+  }
+  /** the sealed `next` → {acct, cur, carry} | null (a cursor this process did not seal is no cursor: the caller refuses it by name) */
   function cursorOf(s) {
-    if (typeof s !== 'string' || !s || s.length > 2048) return null;
-    let o = null; try { o = JSON.parse(Buffer.from(s, 'base64url').toString('utf8')); } catch { return null; }
-    if (o && o.v === 1 && o.n === '' && typeof o.a === 'string' && o.a) return { acct: o.a, cur: null };
-    if (!o || o.v !== 1 || typeof o.n !== 'string' || !o.n || o.n.length > 512) return null;
-    const ak = Array.isArray(o.k) && o.k.length === 3 && typeof o.k[2] === 'string' && o.k[2] && o.k[2].length <= 512 ? { has: o.k[0] ? 1 : 0, at: Number(o.k[1]) || 0, n: o.k[2] } : null;
-    return { acct: typeof o.a === 'string' ? o.a : null, cur: { has: o.h ? 1 : 0, at: Number(o.t) || 0, n: o.n, end: Math.max(0, Math.floor(Number(o.e) || 0)), t: Number(o.s) || 0, ...(ak ? { ak, ta: Number(o.u) || 0 } : {}) } };
+    if (typeof s !== 'string' || !s || s.length > 4096) return null;
+    const o = unseal(s);
+    if (!o || o.v !== 2 || typeof o.n !== 'string' || o.n.length > 512) return null;
+    if (o.n === '') return typeof o.a === 'string' && o.a ? { acct: o.a, cur: null, carry: carryOf(o.c) } : null;
+    return { acct: typeof o.a === 'string' ? o.a : null, cur: { n: o.n, e: Math.max(0, Math.floor(Number(o.e) || 0)), g: typeof o.g === 'string' ? o.g : '', m: o.m || null, r: Math.max(0, Math.floor(Number(o.r) || 0)) }, carry: carryOf(o.c) };
   }
   function agentRelease() { agentRunning = Math.max(0, agentRunning - 1); const nx = agentLine.shift(); if (nx) nx.go(); }
   /** THE AGENTS' LANE: a slot when the lane is free → its release (once) | null (waited past AGENT_WAIT_MS — out of the line, nothing read) */
@@ -10310,6 +10332,8 @@ function create(deps = {}) {
       const results = r.results.map((x) => ({ key: `${rec.id}/${x.convId}`, convId: x.convId, title: titleOf(sc, (liveIx[`${rec.id}/${x.convId}`] || {}).title) || null, record: withoutBody(viewOf(rec, x)) }));
       const sd = searchRowOf(sc);
       const ans = { ok: true, results, truncated: r.truncated, scannedBytes: r.scannedBytes, files: r.files, unread: r.unread, total: r.total, next: r.next ? nextOf(r.next) : null, nextAt: r.nextAt, stopped: r.stopped,
+        // r10121: at the walk's END — the conversations that got new messages while it ran (null = not known) and the logs rewritten under it
+        ...(r.arrived !== undefined ? { arrived: r.arrived, rewritten: r.rewritten || 0 } : {}),
         slice: { read: r.files, total: r.total, unread: r.unread, oldestAt: r.oldestAt }, vendorSearch: !from && sd ? { match: sd.match, adds: sd.adds, context: sd.context || null } : null };
       if (!ans.stopped) { S.answer = ans; S.endedAt = Date.now(); }   // r10021 R6: a stopped (partial) answer is never served again
       return ans;
@@ -13248,6 +13272,7 @@ function create(deps = {}) {
     attachment: ['refused', 'async', 'cache miss falls back to vendor e.adapter.fetchAttachment + the store’s attachmentPut channels-engine.js:5241'],
     search: ['refused', 'async', 'refused while paused (no allow row): local the store’s search, no vendor channels-engine.js:7025; NOTE store readdirs every log on disk channel-store.js:1753: held ⇒ hits from the logs with null title'],
     stopSearches: ['allow', 'sync', 'B-5ab4 step 4 (lane lg-providers): marks the search slices of one requester stopped — no store read, no vendor call'],
+    searchCursorOpen: ['allow', 'sync', 'B-5ab4 step 4 (r10121 (3)): the opener of a sealed search cursor, for suites only — decrypts a string in memory, no store read, no vendor call; no route reaches it'],
     searchVendor: ['refused', 'async', 'vendorSearch has NO index gate channels-engine.js:7236: a real vendor search runs while held today'],
     aroundOwner: ['refused', 'async', 'aroundFor calls e.adapter.around, only a rec check channels-engine.js:7254, 7267: a vendor call while held today'],
     readAroundFor: ['refused', 'async', 'convFor peek then a vendor around read channels-access.js:756, 774'],
@@ -13497,7 +13522,7 @@ function create(deps = {}) {
     retryConvCaps,   // lane gmail-reply-known: the owner's Retry on a refused send row
     // 2026-09-26: the aggregated IM — the reader surface, the scheduler's
     // override, the agent refresh, the three assignment grains, the migration
-    conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, stopSearches, keptStates,
+    conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, stopSearches, searchCursorOpen: (x) => cursorOf(x) /* r10121: a SUITE's opener of a sealed search cursor — an asker is handed none */, keptStates,
     walkStart, walkStop,   // B-5ab4 step 3A: the person's two doors of the earlier-messages walk
     apiStreamBound, apiKeep, apiFileOf, apiFileDrop,   // B-3774 (b): the api door's streamed read (its engine part)
     apiAccountKnown: (id) => adapterRecords().adapters.some((r) => r && r.id === String(id)),   // B-3774 (b): the RECORD exists (enabled or not) — «removed with its account» only when it does not
