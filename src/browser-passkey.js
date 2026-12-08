@@ -190,6 +190,7 @@ function unknownOf(v) {
   if (v.why === 'gave-up') return { state: 'unknown', why: 'gave-up', text: GAVE_UP_TEXT };
   if (v.why === 'refused' && cause) return { state: 'unknown', why: 'refused', cause, text: fill(REFUSED_TEXT, { cause }) };
   if (v.why === 'not-watched') return { state: 'unknown', why: 'not-watched', text: NOT_WATCHED_TEXT }; // acceptance r3
+  if (v.why === FIRST_UNSEEN) { const ms = reachedMsOf(v.reachedMs); return { state: 'unknown', why: FIRST_UNSEEN, reachedMs: ms, text: lateText(ms) }; } // B-23e3 road (ii)
   return { state: 'unknown', text: UNKNOWN_TEXT };
 }
 const passkeyPasses = (verb) => PASSKEY_PASS_VERBS.includes(str(verb));
@@ -212,6 +213,15 @@ function cancelText({ n = 0, rpId = '', kernel = false, failed = 0 } = {}) {
   return `Cancelled the page's passkey request (${rp}) — ${told} and takes input again. Use its other way in (a recovery code, a password), or ask the user to sign in on their own device.`;
 }
 const NONE_TEXT = 'No passkey request is waiting on your browser.';
+/** B-23e3 road (ii) (主开发 r9787, r10225 (2)): a tab whose CURRENT document the hook reached late — its first N ms were not watched.
+ *  Said only where «none» is said in words (status, cancel) and where a verb met a stuck page; never whose; never that a request
+ *  existed: only what is known. `reachedMs` = that document's own age when the hook came in (null when not known) */
+const FIRST_UNSEEN = 'first-document-unseen';
+const reachedMsOf = (ms) => (Number.isFinite(Number(ms)) && Number(ms) >= 0 && ms !== null ? Math.round(Number(ms)) : null);
+function lateText(ms) {
+  const m = reachedMsOf(ms);
+  return `${m === null ? 'The start of this page was' : `The first ${m} ms of this page were`} not watched, so a passkey request made then would show no banner and no Cancel. If the page seems stuck, go to another page or close the tab.`;
+}
 const UNKNOWN_TEXT = 'VibeSpace cannot see passkey requests on this browser (it started before VibeSpace could watch them) — a page that will not move may be waiting for one: navigate elsewhere or close the tab.';
 // acceptance r1 of lane passkey-browse-yourself: an unwatched browser's TRUE cause, when the watch knows it — never the false «started before»
 const REMOTE_TEXT = 'This browser runs on another machine — VibeSpace cannot see its passkey requests from here; a page that will not move may be waiting for one there.';
@@ -251,6 +261,7 @@ function passkeyWords(b, tIn, { headed = false, card = null, display = null, des
     if (why === 'remote') return { unknown: true, title: '', line: t('This browser runs on another machine — VibeSpace cannot see its sign-in prompts from here. If the page seems stuck, close the tab there.'), desktop: '', cancel: '', chip: '', retry: '' };
     if (why === 'gave-up') return { unknown: true, title: '', line: t('VibeSpace lost its connection to this browser and stopped retrying, so it cannot see its sign-in prompts. If the page seems stuck, connect again now, or close the tab.'), desktop: '', cancel: '', chip: '', retry: t('Connect again now') };
     if (why === 'refused' && b.cause) return { unknown: true, title: '', line: t('VibeSpace cannot watch this browser ({cause}), so it cannot see its sign-in prompts. If the page seems stuck, try again now, or close the tab.', { cause: str(b.cause) }), desktop: '', cancel: '', chip: '', retry: t('Try again now') };
+    if (why === FIRST_UNSEEN) { const ms = reachedMsOf(b.reachedMs); return { unknown: true, title: '', line: ms === null ? t('The start of this page was not watched, so a passkey request made then would show no banner and no Cancel. If the page seems stuck, go to another page or close the tab.') : t('The first {ms} ms of this page were not watched, so a passkey request made then would show no banner and no Cancel. If the page seems stuck, go to another page or close the tab.', { ms: String(ms) }), desktop: '', cancel: '', chip: '', retry: '' }; }   // B-23e3 road (ii): the person's form (r10225 (2)); never whose, never that a request existed
     if (why === 'not-watched') return { unknown: true, title: '', line: t('VibeSpace cannot see this browser’s sign-in prompts right now. If the page seems stuck, watch it again now, or close the tab.'), desktop: '', cancel: '', chip: '', retry: t('Watch again now') };
     return { unknown: true, title: '', line: t('VibeSpace cannot see this browser’s sign-in prompts (it started before VibeSpace could watch them). If the page seems stuck, go to another page or close the tab.'), desktop: '', cancel: '', chip: '', retry: '' };
   }
@@ -417,6 +428,10 @@ function installHook(G, cfg) {
   const passApply = G.Reflect.apply;   // r10006 small (5): the quiet pass-through's apply, taken here like every native above
   const AC = G.AbortController, AS = G.AbortSignal;
   const nowMs = G.Date && typeof G.Date.now === 'function' ? G.Date.now.bind(G.Date) : () => 0; // acceptance r1: a pending ceremony's age (`pending`)
+  // B-23e3 road (ii) (主开发 r9787 (4)): a hook put into a document ALREADY RUNNING (the arm's reach) keeps that document's own age at the
+  // moment it came in, read in the document's own realm — its first ms were not watched; null for a hook the new-document script put
+  // in before any page script. A re-armed watch (a restarted hub) asks it back («reached»)
+  const reachedAt = cfg.late && G.performance && typeof G.performance.now === 'function' ? Math.max(0, Math.round(G.performance.now())) : null;
   const reg = new Map();
   let seq = 0, tell = send, key = String(cfg.key || '');
   let busy = null;      // hold mode: a released ceremony in flight (+ the watch's drain) — a later one of this document queues behind it
@@ -456,6 +471,7 @@ function installHook(G, cfg) {
   const control = (verb, id) => {
     if (verb === 'cancel') { let n = 0; for (const r of reg.values()) if (!r.ctl.signal.aborted) { r.cancelled = true; r.ctl.abort(); n++; } return n; }
     if (verb === 'drained') { const f = drainedFn; drainedFn = null; if (f) f(); return 1; }
+    if (verb === 'reached') return reachedAt;   // B-23e3 road (ii): this document's age when the hook came in late, or null
     // acceptance r1 of lane passkey-browse-yourself (rule 4): what this document is ALREADY waiting on — a re-armed watch (a new
     // socket, a restarted hub) records it with its age, so a page waiting since before the arm is said too
     // acceptance r2: the FULL start event the live road said (mediation, origin, allow …) — an autofill get stays an autofill get
@@ -568,7 +584,7 @@ function installHook(G, cfg) {
 const SLOT_MARK = '#vsPasskeyCtl';
 const slotName = (slot) => (/^[A-Za-z][A-Za-z0-9_]{7,63}$/.test(str(slot)) ? '#' + str(slot) : SLOT_MARK);
 /** The script the watch injects (one per arm; the same text evaluated into a document that has no hook of ours yet). */
-function hookSource({ chan, key, slot = '', hold = false, holdMs = HOOK_HOLD_MS }) { return `;(${installHook.toString().split(SLOT_MARK).join(slotName(slot))})(globalThis, ${JSON.stringify({ chan: str(chan), key: str(key), ...(hold ? { hold: true, holdMs: Number(holdMs) || HOOK_HOLD_MS } : {}) })});`; }
+function hookSource({ chan, key, slot = '', hold = false, holdMs = HOOK_HOLD_MS, late = false }) { return `;(${installHook.toString().split(SLOT_MARK).join(slotName(slot))})(globalThis, ${JSON.stringify({ chan: str(chan), key: str(key), ...(hold ? { hold: true, holdMs: Number(holdMs) || HOOK_HOLD_MS } : {}), ...(late ? { late: true } : {}) })});`; }   // late: put into a document already running (B-23e3 road (ii))
 /** lane passkey-binding-isolated: the ISOLATED-WORLD reporter — it, not the page's main world, holds the real
  *  `Runtime.addBinding` binding (armed with `executionContextName`, so the name never lands on the page's global). It
  *  grabs the binding from its own world's global, drops the name, and forwards the hook's secret-named CustomEvent detail
@@ -599,6 +615,7 @@ module.exports = {
   passkeyCardWords, CHOICE_WORDS, // lane passkey-ui
   PASSKEY_OPEN_CODE, PASSKEY_ASK_CODE, REFUSED_SAID_MS, HOOK_HOLD_MS, KINDS, OUTCOMES, PENDING_SAID_MS, FOR_YOU_AFTER_MS, RECORDS_KEEP, PASSKEY_PASS_VERBS, PASSKEY_READ_VERBS,
   NONE_TEXT, UNKNOWN_TEXT, REMOTE_TEXT, GAVE_UP_TEXT, REFUSED_TEXT, NOT_WATCHED_TEXT, FOR_YOU_WORDS, DOORS_WORDS, DOORS_DOOR_WORDS, waitsSaid,
+  FIRST_UNSEEN, lateText,   // B-23e3 road (ii)
   rpWord, parseEvent, kernelEvent /* lane passkey-sink */, recordOf, applyEvent, endPending, passkeyVerdict, passkeyText, passkeyBlock, passkeyPasses, passkeyReads,
   loopVerdict, cancelText, passkeyWords, retryReplyWords /* B-346d r1505 */, forYouItem, keyForYouItem, leftForYouItem /* B-97ae walk (b) */, leftMoreItem /* round 2 */, LEFT_WORDS, installHook, hookSource, installReporter, reporterSource, SLOT_MARK, CTL_FN, REARM_FN, askText, refusedText, registerText, // lane passkey-binding-isolated: + the isolated-world reporter; − dropExpression (no main-world binding to drop)
 };

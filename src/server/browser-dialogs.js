@@ -717,6 +717,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         const ctx = fid != null && e.pk.mainCtxOf.has(fid) ? e.pk.mainCtxOf.get(fid) : Number(p.executionContextId);
         const ev = PK.parseEvent(p.payload);
         const rec = ev && PK.applyEvent(e.pk.records, ev, { tab: e.targetId, ctx, now: now() });
+        if (!rec && ev && ev.ev === 'end') { const k = `${ctx}:${ev.id}`, done = e.pk.endedEarly || (e.pk.endedEarly = new Set()); done.add(k); if (done.size > 64) done.delete(done.values().next().value); }   // B-23e3 road (ii) (r9787 (2)): an end heard before its start was recorded (the start came before the reporter, the pending list named it): remembered, so the list never makes a record that cannot end
         if (!rec) return;
         passkeyChanged(w, e, ev.ev === 'start');
         if (pks) (ev.ev === 'start' ? pkGate(w, e, rec).catch((err) => pkFailed(w, e, rec, err)) : pkEnd(w, e, rec).catch((err) => say('pk-flow:' + (err && err.message), `${w.profileId}: a passkey ceremony step failed — ${err && err.message}`))); // lane passkey-store-core // key-file-law-fix: a failed gate releases
@@ -1616,7 +1617,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       loop: loop ? { ...ST.loopBlock(loop), runStart: loop.runStart, text: ST.loopText(loop) } : null,
       loopAny: loopAny ? { ...ST.loopBlock(loopAny), runStart: loopAny.runStart } : null,
       loopShared, // verify r1: kinds only
-      passkey: watched ? PK.passkeyBlock(passkeyIn(pid, scope)) : unknownBlock(pid), // lane browser-passkey: `passkey_open` with THE SENTENCE, `unknown` where no hook armed — lane passkey-browse-yourself: an unwatched browser too (UNKNOWN_TEXT), never null
+      passkey: watched ? PK.passkeyBlock(passkeyIn(pid, scope, { late: !d && !loop && verdict.state === 'unresponsive' })) : unknownBlock(pid), // B-23e3 road (ii) (r10225 (1)): a late document said only where the verb met a stuck page; // lane browser-passkey: `passkey_open` with THE SENTENCE, `unknown` where no hook armed — lane passkey-browse-yourself: an unwatched browser too (UNKNOWN_TEXT), never null
       prompt: watched ? ST.promptBlock(promptIn(pid, scope), { now: t }) : null, // lane browser-ui-prompts: a file chooser / an HTTP sign-in, with THE SENTENCE
     };
   }
@@ -1644,8 +1645,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!w && rearmPending(pid)) return null;
     if (!w || w.state !== 'open') return unknown(unknownBlock(pid));
     const scope = scopeFor({ profileId: pid, browserKey, sessionId, ephemeral });
-    const b = PK.passkeyBlock(passkeyIn(pid, scope));
-    if (b && b.state === 'unknown') return passkeyTabs(w, scope).some((e) => !e.pk.armed && /^https?:/i.test(e.url || '')) ? unknown() : null; // a blank / chrome:// tab holds no ceremony
+    // B-23e3 road (ii) (r9787 (3), r10225 (1)): where the person looks, a late document's line shows only while its page is stuck
+    const stuck = ST.stuckVerdict(outcomes.get(okey(pid, browserKey)) || [], { tabHeld: heldIn(pid, scope), now: now() }).state === 'unresponsive';
+    const b = PK.passkeyBlock(passkeyIn(pid, scope, { late: stuck }));
+    if (b && b.state === 'unknown' && b.why === PK.FIRST_UNSEEN) return unknown(b);   // its own words (PK.passkeyWords): the person's form
+    if (b && b.state === 'unknown' && b.why !== PK.FIRST_UNSEEN) return passkeyTabs(w, scope).some((e) => !e.pk.armed && /^https?:/i.test(e.url || '')) ? unknown() : null; // a blank / chrome:// tab holds no ceremony
     return passkeyFactFrom(b, pid);
   }
   /** acceptance r1: an unwatched browser's block with its TRUE cause when the watch knows one — `gave-up` (its socket failed
@@ -2207,7 +2211,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // lane passkey-prewrap-fix (passkey-verify lens ②): a binding + a key minted for THIS arm (never the profile's); new
   // documents get the hook from the script, the documents already here are reached by identity (pkReach) — never
   // `runImmediately`, which ran the hook over whatever the page had put in the slot by then
-  const pkSource = (w, e) => PK.hookSource({ chan: w.pkChan, key: e.pk.key, slot: w.pkSlot, hold: !!pks });
+  const pkSource = (w, e, { late = false } = {}) => PK.hookSource({ chan: w.pkChan, key: e.pk.key, slot: w.pkSlot, hold: !!pks, late });   // late: B-23e3 road (ii), a document already running
   const pkReporter = (w, e) => PK.reporterSource({ binding: e.pk.binding, chan: w.pkChan }); // lane passkey-binding-isolated: the isolated-world forwarder (holds the binding)
   async function armHook(w, e, sid) {
     e.pk.binding = 'vs' + crypto.randomBytes(12).toString('hex'); e.pk.key = crypto.randomBytes(16).toString('hex'); e.pk.ctl.clear();
@@ -2238,13 +2242,17 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   }
   function passkeyTabs(w, scope) { return w ? [...w.targets.values()].filter((e) => inScope(scope, e.targetId)) : []; }
   /** The verdict over a conversation's tabs (`unknown` when none of them carries the hook). */
-  function passkeyIn(profileId, scope) {
+  /** `late` (B-23e3 road (ii), 主开发 r10225 (1)): said only where «none» is said in words (status, cancel) and where a verb met a stuck
+   *  page — a tab whose current document was reached late answers the unknown form, never «none» */
+  function passkeyIn(profileId, scope, { late = false } = {}) {
     const w = watches.get(String(profileId || ''));
     if (!w || w.state !== 'open') return { state: 'unknown' };
     const tabs = passkeyTabs(w, scope);
     const armed = tabs.filter((e) => e.pk.armed);
     if (!armed.length) return { state: tabs.length ? 'unknown' : 'none' };
-    return PK.passkeyVerdict(armed.flatMap((e) => e.pk.records), now());
+    const v = PK.passkeyVerdict(armed.flatMap((e) => e.pk.records), now());
+    if (late && v.state === 'none') { const l = armed.map(lateNow).find(Boolean); if (l) return { state: 'unknown', why: PK.FIRST_UNSEEN, reachedMs: l.ms }; }
+    return v;
   }
   /** A ceremony started / ended on tab `e`: the chip + live view re-read, the verb in flight woken at `passkey_open`, the
    *  For-you items filed / resolved; a start re-asks itself when it is due to be said and when the For-you item is. */
@@ -2268,8 +2276,8 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const pid = String(t && t.profileId || '');
     const w = watches.get(pid);
     if (!w || w.state !== 'open') return { ok: false, code: 'not_watched', error: 'VibeSpace is not watching this browser' };
-    const v = passkeyIn(pid, scopeFor(t));
-    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', text: PK.UNKNOWN_TEXT };
+    const v = passkeyIn(pid, scopeFor(t), { late: true });   // B-23e3 road (ii): cancel's «none» is in words
+    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', ...(v.why ? { why: v.why } : {}), text: v.why === PK.FIRST_UNSEEN ? PK.passkeyBlock(v).text : PK.UNKNOWN_TEXT };
     let n = 0, kn = 0, rpId = '', failed = 0, frp = '';
     for (const e of passkeyTabs(w, scopeFor(t))) {
       for (const rec of e.pk.records.filter((r) => r.kernel && r.outcome === 'pending')) if (await pkKernelCancel(w, e, rec, by)) { n++; kn++; rpId = rpId || rec.rpId; } // lane passkey-sink: the kernel ends it (cancelSurface) — the page sees NotAllowedError
@@ -2447,33 +2455,54 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!arm && e.pk.ctl.has(ctx)) return e.pk.ctl.get(ctx);
     let f = await pkFind(w, sid, ctx);
     if (arm && f.n === 0) {
-      const r = await call(w, 'Runtime.evaluate', { expression: pkSource(w, e), contextId: ctx, returnByValue: true }, sid);
+      // B-23e3 road (ii) (主开发 r9787 (1), (4)): the arm's reach puts the hook into a document ALREADY RUNNING — its first ms were not
+      // watched; the hook keeps that document's own age at its entry, read below and asked back by a later re-arm
+      const r = await call(w, 'Runtime.evaluate', { expression: pkSource(w, e, { late: true }), contextId: ctx, returnByValue: true }, sid);
       f = r && r.result && r.result.result && r.result.result.value === true ? await pkFind(w, sid, ctx) : { n: 0, ctl: null };
     } else if (arm && f.n === 1) {
       const r = await call(w, 'Runtime.callFunctionOn', { objectId: f.ctl, functionDeclaration: PK.REARM_FN, arguments: [{ value: e.pk.key }], returnByValue: true }, sid);
       const v = r && r.result && r.result.result ? r.result.result.value : null;
       if (v && Array.isArray(v.displaced) && v.displaced.length) pkDisplaced(w, e, ctx, v);
-      const q = await call(w, 'Runtime.callFunctionOn', { objectId: f.ctl, functionDeclaration: PK.CTL_FN, arguments: [{ value: e.pk.key }, { value: 'pending' }, { value: 0 }], returnByValue: true }, sid); // acceptance r1: what this document is ALREADY waiting on (its hook is from before this arm)
-      const list = q && q.result && q.result.result && Array.isArray(q.result.result.value) ? q.result.result.value : [];
-      for (const p of list.slice(0, 8)) if (p && typeof p === 'object') e.pk.againQ.push({ ...p, ctx: Number(ctx) });
     }
     if (f.n !== 1) {
       if (f.n > 1) say('pk-twin:' + w.profileId, `${w.profileId}: two passkey hooks answered in one document — neither was armed`);
       return null;
     }
     e.pk.ctl.set(ctx, f.ctl);
-    if (arm) await pkArmReporter(w, e, ctx, sid); // lane passkey-binding-isolated: the live document's isolated-world reporter (this arm's binding)
+    if (arm) {
+      await pkArmReporter(w, e, ctx, sid); // lane passkey-binding-isolated: the live document's isolated-world reporter (this arm's binding)
+      // B-23e3 road (ii) (主开发 r9787 (2)): what this document is ALREADY waiting on (acceptance r1) is asked AFTER the reporter is in, on
+      // BOTH branches — an end that comes after this read is heard by the reporter; then the hook's own age at a late entry (r9787 (4))
+      const ask = (verb) => call(w, 'Runtime.callFunctionOn', { objectId: f.ctl, functionDeclaration: PK.CTL_FN, arguments: [{ value: e.pk.key }, { value: verb }, { value: 0 }], returnByValue: true }, sid);
+      const q = await ask('pending');
+      const list = q && q.result && q.result.result && Array.isArray(q.result.result.value) ? q.result.result.value : [];
+      for (const p of list.slice(0, 8)) if (p && typeof p === 'object') e.pk.againQ.push({ ...p, ctx: Number(ctx) });
+      const a = await ask('reached');
+      const ms = a && a.result && a.result.result ? a.result.result.value : null;
+      if (typeof ms === 'number' && Number.isFinite(ms)) await pkMarkLate(w, e, ctx, ms);
+    }
     return f.ctl;
   }
   /** acceptance r1 (rule 4): the ceremonies a (re)armed document was ALREADY waiting on, recorded with the age the hook gives
    *  (a page at /challenge/pk across a reconnect or a hub restart is said like any other); one still HELD is gated now.
    *  Acceptance r2: the hook answers the WHOLE start event the live road said (mediation, origin, allow) and it goes through the
    *  same parseEvent — an autofill get open across a re-arm stays an autofill get (never passkey_open, no For-you item). */
+  /** B-23e3 road (ii): the TAB's current document (its main frame's loaderId, as shape A keys a document) was reached late, `ms` after
+   *  it began. A frame's document is not the tab's. The mark holds for that document only: a commit to a new one ends it (lateNow) */
+  async function pkMarkLate(w, e, ctx, ms) {
+    const fid = e.pk.frameOf.get(Number(ctx));
+    if (!fid || String(fid) !== String(e.targetId)) return;
+    if (!(e.pk.loaderOf && e.pk.loaderOf.get(String(fid)))) { const ft = await call(w, 'Page.getFrameTree', {}, e.sid); const lo = pkLoaderIn(ft && ft.result && ft.result.frameTree, String(fid)); if (lo && !(e.pk.loaderOf && e.pk.loaderOf.get(String(fid)))) (e.pk.loaderOf || (e.pk.loaderOf = new Map())).set(String(fid), lo); }
+    const doc = e.pk.loaderOf && e.pk.loaderOf.get(String(fid));
+    if (doc) e.pk.late = { doc, ms: Math.max(0, Math.round(Number(ms))) };
+  }
+  const lateNow = (e) => (e && e.pk && e.pk.late && e.pk.loaderOf && e.pk.loaderOf.get(String(e.targetId)) === e.pk.late.doc ? e.pk.late : null);
   function pkPendingAgain(w, e) {
     let n = 0;
     for (const p of e.pk.againQ.splice(0)) {
       const ev = PK.parseEvent(JSON.stringify({ ...p, ev: 'start' }));
-      if (!ev || e.pk.records.some((r) => r.n === ev.id && r.ctx === p.ctx && r.outcome === 'pending')) continue;
+      if (!ev || e.pk.records.some((r) => r.n === ev.id && r.ctx === p.ctx)) continue;   // B-23e3 road (ii) (r9787 (2)): ANY record of it in this document, ended or not — never a second one whose end was spent
+      if (e.pk.endedEarly && e.pk.endedEarly.has(`${p.ctx}:${ev.id}`)) continue;   // …nor one whose end was heard before it was recorded
       const age = Math.min(Math.max(0, Number(p.age) || 0), 24 * 3600e3);
       const rec = PK.applyEvent(e.pk.records, ev, { tab: e.targetId, ctx: p.ctx, now: now() - age });
       if (!rec) continue;

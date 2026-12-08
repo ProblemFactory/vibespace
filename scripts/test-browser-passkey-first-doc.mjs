@@ -508,6 +508,62 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     const two = twice(keeps);
     ok(two.first === true && two.second === true && two.sent === 2, 'B-23e3 SHAPE A RED «the binding left on its world\'s global» (r10100, the should): a second install in the same world answers true — two listeners, every report sent twice', two);
   }
+  // B-23e3 ROAD (ii) (主开发 r9787, r9819 (A), r10225): A DOCUMENT THE HOOK REACHED LATE. The arm's reach puts the hook into a document
+  // already running; the hook keeps that document's own age at its entry and answers it («reached»); the tab's current document is
+  // marked. LAW (1): «none» is never said of it where the product says «none» in words — the status and cancel answer the unknown form
+  // with its own words (r10225 (2): what is known, never that a request existed) — while a verb's block that prints nothing for none
+  // prints nothing for it either (unless the page is stuck); a commit to a new document ends the mark (no lapse: r10225 (3)).
+  // LAW (2): the pending list is read AFTER the reporter is in; an end heard before its record existed leaves no record that never ends.
+  // LAW (4): the age is the one the document's own realm read («reached at N ms»); a hook the new-document script put in answers none
+  {
+    const DSR = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8'), MR = mutantCopies('browser-passkey-road-two', REPO);
+    const roadLeg = async (modPath, { reached = 137 } = {}) => {
+      const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+      X.world.hook = (args) => { const v = args[1]; return v === 'reached' ? reached : v === 'pending' ? [] : 1; };
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
+      const e = X.w().targets.get('T1');
+      await until2(() => (X.D._reporterOn(PID, 'T1') === true ? true : null), 1000);
+      const log = X.f.log;
+      const iRep = log.findIndex((m) => m.method === 'Runtime.evaluate' && /function installReporter\(/.test(String(m.params.expression)));
+      const iPend = log.findIndex((m) => m.method === 'Runtime.callFunctionOn' && verbOf(m) === 'pending');
+      const quiet = X.D.passkeyIn(PID, null), said = X.D.passkeyIn(PID, null, { late: true }), cancel = await X.D.cancelPasskey({ profileId: PID });
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/next', loaderId: 'L9' } } });
+      await until2(() => (e.pk.loaderOf && e.pk.loaderOf.get('T1') === 'L9' ? true : null), 1000);
+      const afterNav = X.D.passkeyIn(PID, null, { late: true });
+      X.D.shutdown();
+      return { marked: e.pk.late ? e.pk.late.ms : null, quiet: quiet.state, said: said.state, why: said.why || null, reachedMs: said.reachedMs, text: PK.passkeyBlock(said).text || null, cancel: { state: cancel.state, text: cancel.text }, order: iRep >= 0 && iPend > iRep, afterNav: afterNav.state };
+    };
+    const rd = await roadLeg(null);
+    ok(rd.marked === 137 && rd.quiet === 'none' && rd.said === 'unknown' && rd.why === PK.FIRST_UNSEEN && rd.reachedMs === 137 && /^The first 137 ms of this page were not watched, so a passkey request made then would show no banner and no Cancel\./.test(String(rd.text)) && rd.cancel.state === 'unknown' && rd.cancel.text === rd.text && rd.afterNav === 'none',
+      'B-23e3 ROAD (ii) (r9787 (1), (4); r10225 (1)-(3)) A DOCUMENT THE HOOK REACHED LATE: the tab\'s current document is marked with the age the hook read at its entry (137 ms); the status and cancel say the unknown form in its own words (never «none», never that a request existed); a verb\'s block that prints nothing for none prints nothing (no stuck page); a commit to a new document ends the mark (no lapse)', rd);
+    ok(rd.order === true, 'B-23e3 ROAD (ii) (r9787 (2)) THE PENDING LIST IS READ AFTER THE REPORTER IS IN (the arm\'s reach, by the command log)', rd);
+    const born = await roadLeg(null, { reached: null });
+    ok(born.marked === null && born.said === 'none', 'B-23e3 ROAD (ii) (r9787 (4)): a hook the new-document script put in answers no age, and its document is never marked — «none» stays true there', born);
+    const noMark = await roadLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, '    if (doc) e.pk.late = { doc, ms: Math.max(0, Math.round(Number(ms))) };\n', '', 'road: no mark'), 'road-no-mark'));
+    ok(noMark.said === 'none' && noMark.cancel.text === PK.NONE_TEXT, 'B-23e3 ROAD (ii) RED «the mark cut»: the late document is said as «none» — by the status and by cancel\'s words', noMark);
+    const readEarly = await roadLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, '    if (arm) {\n      await pkArmReporter(w, e, ctx, sid);', "    if (arm) {\n      await call(w, 'Runtime.callFunctionOn', { objectId: f.ctl, functionDeclaration: PK.CTL_FN, arguments: [{ value: e.pk.key }, { value: 'pending' }, { value: 0 }], returnByValue: true }, sid);   // RED: the list read before the reporter\n      await pkArmReporter(w, e, ctx, sid);", 'road: read early'), 'road-read-early'));
+    ok(readEarly.order === false, 'B-23e3 ROAD (ii) RED «the list read before the reporter»: the command log shows the pending read ahead of the reporter\'s put', readEarly);
+    // LAW (2), its second half: an ask whose start came before the reporter is named by the pending list; its END is heard before the list
+    // is recorded (the arm still pairing). No record of it may stay pending
+    const endLeg = async (modPath) => {
+      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
+      X.world.hold = new Set(['WebAuthn.addVirtualAuthenticator']); X.world.held = [];
+      X.world.hook = (args) => { const v = args[1]; return v === 'pending' ? [{ ev: 'start', id: 7, kind: 'get', rpId: 'site.example', origin: 'https://site.example', age: 5 }] : v === 'reached' ? 40 : 1; };
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open');
+      const listed = await until2(() => (X.f.log.some((m) => m.method === 'Runtime.callFunctionOn' && verbOf(m) === 'pending') ? true : null), 1000);
+      const holding = await until2(() => (X.world.held.length ? true : null), 1000);   // the pairing held: the list is not recorded yet
+      X.say({ ev: 'end', id: 7, outcome: 'error', name: 'NotAllowedError' });   // its end, heard before its record
+      await sleep2(20); free7(X);
+      await until2(() => (X.w().targets.get('T1').pk.armDone ? true : null), 1000);
+      const recs = X.w().targets.get('T1').pk.records.filter((r) => r.n === 7);
+      X.D.shutdown();
+      return { listed: !!listed, holding: !!holding, recs: recs.length, pending: recs.filter((r) => r.outcome === 'pending').length };
+    };
+    const el = await endLeg(null);
+    ok(el.listed && el.holding && el.pending === 0, 'B-23e3 ROAD (ii) (r9787 (2)) NO RECORD THAT NEVER ENDS: an ask named by the pending list whose end was heard before the list was recorded leaves no pending record', el);
+    const elRed = await endLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, "      if (e.pk.endedEarly && e.pk.endedEarly.has(`${p.ctx}:${ev.id}`)) continue;   // …nor one whose end was heard before it was recorded\n", '', 'road: end forgotten'), 'road-end-forgotten'));
+    ok(elRed.pending === 1, 'B-23e3 ROAD (ii) RED «the early end forgotten»: the list makes a pending record whose end already came — it never ends', elRed);
+  }
 }
 
 clearInterval(keepAlive);
