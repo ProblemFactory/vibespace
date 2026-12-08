@@ -1783,7 +1783,7 @@ export default {
   "Top consumer:": "最大消費：",
   "Close to the container limit — the kernel may OOM-kill the whole instance (all sessions die). Stop the top consumers below.": "コンテナのメモリ上限に接近——カーネルがインスタンス全体を OOM kill する可能性があります（全セッションが終了）。下の上位プロセスを停止してください。",
   "Lighter: {size} of cache the system takes back — not counted.": "薄い部分：システムが回収できるキャッシュ {size}（数えていません）。",
-  "Memory figures from an older version also count cache the system takes back.": "以前のバージョンのメモリの数値には、システムが回収できるキャッシュも含まれています。",
+  "Some memory figures here also count cache the system takes back.": "ここにあるメモリの数値の一部には、システムが回収できるキャッシュも含まれています。",
   "Memory at {pct}% of the container limit — an OOM kill would end EVERY session.": "メモリがコンテナ上限の {pct}% に到達——OOM kill されると全セッションが終了します。",
   "· logged in on {host}": "・{host} でログイン済み",
   "not logged in on {host}": "{host} で未ログイン",

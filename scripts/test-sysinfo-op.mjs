@@ -608,7 +608,7 @@ process.stdout.write(rows.join('\\n') + '\\n');
   ];
   const ptext = Object.fromEntries([...new Set(PANEL.map((x) => x[0]))].map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf-8')]));
   const pmiss = (t) => PANEL.filter(([rel, needle]) => !t[rel].includes(needle)).map((x) => x[2]);
-  const OLDER = "tr('Memory figures from an older version also count cache the system takes back.')";
+  const OLDER = "tr('Some memory figures here also count cache the system takes back.')";   // r10345: one sentence true of an older agent's figure and of this version's figure in the release's form
   ok(pmiss(ptext).length === 0 && ptext['src/lib/sidebar-rail.js'].split(OLDER).length === 3, 'B-6ae9: the panel draws the figure in two parts, says the lighter part in one sentence, breaks the history line where the kind changes and says the older figure in ONE sentence (the chart\'s and a remote machine\'s)', pmiss(ptext));
   // r10277 (4): THE LINE FROM SAMPLES IS BEHAVIOUR — ONE pure function (src/lib/sidebar-rail.js memLine), run here from its own text: a
   // null at the boundary of kinds and the note while an older sample is in the window; none on a host with no group; an older agent's

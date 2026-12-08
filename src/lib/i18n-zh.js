@@ -1784,7 +1784,7 @@ export default {
   "Top consumer:": "最大占用：",
   "Close to the container limit — the kernel may OOM-kill the whole instance (all sessions die). Stop the top consumers below.": "接近容器内存上限——内核可能 OOM 击杀整个实例（所有会话一起死）。请停掉下方占用最高的进程。",
   "Lighter: {size} of cache the system takes back — not counted.": "浅色部分：{size} 缓存，系统可以收回，不计入。",
-  "Memory figures from an older version also count cache the system takes back.": "旧版本的内存数字还计入了系统可以收回的缓存。",
+  "Some memory figures here also count cache the system takes back.": "这里有些内存数字也计入了系统可以收回的缓存。",
   "Memory at {pct}% of the container limit — an OOM kill would end EVERY session.": "内存已达容器上限的 {pct}%——一旦 OOM 击杀，所有会话都会终结。",
   "· logged in on {host}": "· 已在 {host} 登录",
   "not logged in on {host}": "未在 {host} 登录",

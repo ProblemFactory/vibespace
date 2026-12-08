@@ -598,7 +598,7 @@ export function installSidebarRail(Sidebar) {
       // counted the active file cache): the memory line breaks where the kind changes, and ONE note stands under the chart while
       // such a sample is in the window. Old samples are never recomputed; the rings age them out (24 h, 7 d)
       const ml = memLine(pts, this._railSysSource);   // r10277 (4): the line from samples, PURE — its break and its note
-      const olderNote = ml.older ? `<div class="empty-hint empty-hint-inline">${escHtml(tr('Memory figures from an older version also count cache the system takes back.'))}</div>` : '';
+      const olderNote = ml.older ? `<div class="empty-hint empty-hint-inline">${escHtml(tr('Some memory figures here also count cache the system takes back.'))}</div>` : '';
       if (note) note.innerHTML = heldNote;
       if (note && olderNote) note.innerHTML += olderNote;   // B-6ae9: the older figure's one note beside the held words
       const cs = getComputedStyle(document.documentElement);
@@ -699,7 +699,7 @@ export function installSidebarRail(Sidebar) {
           parts.push(bar(d.mem.pct, `${fmt(d.mem.used)} / ${fmt(d.mem.limit)} · ${d.mem.pct}%`, backPct));
           if (backPct >= 1) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Lighter: {size} of cache the system takes back — not counted.', { size: fmt(back) }))}</div>`);
           // a machine whose agent is older answers its group's figure with no kind: drawn as it comes, said in the one sentence
-          if (hostId && !d.mem.kind && /^cgroup/.test(String(d.mem.source || ''))) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Memory figures from an older version also count cache the system takes back.'))}</div>`);
+          if (hostId && !d.mem.kind && /^cgroup/.test(String(d.mem.source || ''))) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Some memory figures here also count cache the system takes back.'))}</div>`);
           if (!hostId && d.mem.pct >= 80) parts.push(`<div class="usage-warn">${escHtml(tr('Close to the container limit — the kernel may OOM-kill the whole instance (all sessions die). Stop the top consumers below.'))}</div>`);
         }
         if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };   // C2 (stage C): the off-screen part (GET /api/sysinfo's historiesOff) drawn with the census's rows
