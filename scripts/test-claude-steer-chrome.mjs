@@ -1335,7 +1335,10 @@ else {
   // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
   // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
   // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
-  const RUN_TMP = path.join(home, 'tmp'), RUN_XDG = path.join(home, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  // 主开发 r10130 (B-1279): the run's temp and runtime folders under a base MINTED here and declared ONCE (an exclusive make under this
+  // leg's home): the scrub judge follows a folder to ONE declaration of its base, and «home» is declared three times in this file
+  const CST_RUN = fs.mkdtempSync(path.join(home, 'r-'));
+  const RUN_TMP = path.join(CST_RUN, 'tmp'), RUN_XDG = path.join(CST_RUN, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const envNoBus = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home, chromeDir], tmp: RUN_TMP, xdg: RUN_XDG });   // a scratch server never reaches the desktop bus (the scrub's own seven names)
   const chromeEnv = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home, chromeDir], tmp: RUN_TMP, xdg: RUN_XDG, home: path.join(chromeDir, 'home') });
   let srv = null;
