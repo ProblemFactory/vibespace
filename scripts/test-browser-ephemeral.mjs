@@ -67,7 +67,7 @@ import { scratch, scratchHome, deadPorts } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endId } from './lib/ends-by-identity.mjs';
+import { endId, idOf as identityNow } from './lib/ends-by-identity.mjs';
 const [DEAD_CDP1, DEAD_CDP2, DEAD_CDP3] = await deadPorts(3); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const B = require('../src/browser-profiles.js');
@@ -1277,12 +1277,12 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       const KEYD = 'bk-0000c30d';
       const kk = mk6(Kmod, tag, new Set([KEYD]));
       const bank = kk.createProfile({ label: 'Heal kept ' + tag }, { owner: { kind: 'instance', id: null } });
-      const r = { tag }; let other = null;
+      const r = { tag }; let other = null, otherId = null;
       try {
         await kk.attach({ profileId: bank.id, browserKey: KEYD, sessionId: 'sess-d' });
         const rec = kk.browserOf(bank.id); r.daemon = rec.pid; r.c1 = (rec.browser || {}).pid;
         process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
-        other = await human6(bank.dir, [B.keeperMarkArg(bank.id)]); r.other = other.pid;
+        other = await human6(bank.dir, [B.keeperMarkArg(bank.id)]); r.other = other.pid; otherId = identityNow(other.pid);   // its identity, read while it is surely this process
         await kk.tick();
         const b = kk.browserOf(bank.id) || {}; r.closed = b.closed ? b.closed.code : null; r.closedFacts = b.closed ? { endable: b.closed.endable === true, mine: b.closed.mine === true } : null;
         const bv = (kk.list().browsers || {})[bank.id] || {}; r.kept = !!(bv.held && bv.held.endable);
@@ -1290,7 +1290,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
         r.endAnswer = await kk.endHeld(bank.id).then((x) => (x && x.ended ? x.ended.map((y) => y.result).join() : String(x && x.code)), (e) => 'threw ' + e.message);
         r.otherGone = await waitGone(other.pid, 2500);
       } catch (e) { r.threw = String(e && e.stack); }
-      try { if (other) other.kill('SIGKILL'); } catch { }
+      try { if (otherId) endId(otherId, 'SIGKILL'); } catch { }   // ended by its identity (test-pid-identity's ratchet), never by the number
       try { await kk.stop(bank.id).catch(() => { }); } catch { }
       kk.shutdown(); killAll6();
       return r;
