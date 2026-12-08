@@ -70,6 +70,15 @@ const holdForRows = (w) => {
 const ownRows = async (worlds) => { for (const w of [].concat(worlds || [])) holdForRows(w); return HELD_ROWS(); };
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
 const under = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
+// 主开发 r10222 (B-1279): WHAT THE JUDGE TAKES ON ITS WORD, THE RUN PROVES — the scrub judge reads a member (w.KT, w.BT) as a named temp
+// folder without following it to its declaration; each world's folders lie under its root, under the run's own scratch root, and the
+// browser folder its driver start names IS the one the product answers (be.tmpDir())
+const worldFolderFaults = (w, root = ROOT) => [
+  !under(w.D, root) && `its root ${w.D} is not under the run's own ${root}`,
+  !under(w.KT, w.D) && `its temp folder ${w.KT} is not under its root`,
+  !under(w.BT, w.D) && `its browser folder ${w.BT} is not under its root`,
+  w.answerTmp !== w.BT && `the product answers ${w.answerTmp} where the start names ${w.BT}`,
+].filter(Boolean);
 // the session bus, the display and every VibeSpace / agent-browser setting of the shell this runs in are never handed on
 const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')
   && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'XDG_RUNTIME_DIR'].includes(k))));   // B-1279 (主开发 r8722): through the helper's one scrub (driverEnv)
@@ -112,13 +121,20 @@ async function census(worlds, rowsP = null) {
 const PORT = await freePort();
 const pages = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(`<!doctype html><title>EL ${req.url}</title><p>the page at ${req.url}</p>`); }).listen(PORT, '127.0.0.1');
 const U = (p) => `http://127.0.0.1:${PORT}${p}`;
-const ab = (args, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); execFile(REAL_AB, args, { env: driverEnv(env, { roots: [ROOT] }), encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
+// 主开发 r10222 (B-1279): EACH START's ENV BYTE FOR BYTE — a start's env with its temp folder NAMED at the start (r10130's form) against
+// the same env as it was, once a kind: the names printed (no value), the whole env compared
+const envSaid = new Set();
+const envNamesLeg = (kind, before, after) => { if (envSaid.has(kind)) return; envSaid.add(kind); const n = (e) => Object.keys(e || {}).join(' ');
+  console.log(`  · r10222 the ${kind}'s env, names BEFORE: ${n(before)}`); console.log(`  · r10222 the ${kind}'s env, names AFTER:  ${n(after)}`);
+  ok(JSON.stringify(before) === JSON.stringify(after), `r10222: the ${kind}'s env is byte for byte what it was (every name, every value, their order) — its temp folder now named at the start`); };
+const ab = (args, w, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); envNamesLeg('driver helper', driverEnv(env, { roots: [ROOT] }), driverEnv(env, { roots: [ROOT], tmp: w.BT })); execFile(REAL_AB, args, { env: driverEnv(env, { roots: [ROOT], tmp: w.BT }), encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
 
 // ── a world: a private home, runtime dir, temp dir and data dir under the root ──
 const KEYS = { law: 'bk-0000e1f1', ctl: 'bk-0000e1c2', bare: 'bk-0000e1b3' };
 const LIVE = new Set(Object.values(KEYS)); // every stand-in conversation is running for the whole watch
 function world(tag, SET) {
   const D = path.join(ROOT, tag), KH = path.join(D, 'h'), KXD = path.join(D, 'x'), KT = path.join(D, 't');
+  const BT = path.join(D, 'data', 'browser-env', 'tmp');   // 主开发 r10222: the browser folder the product answers for this world (src/browser-profiles.js browserTmpDir: <dataDir>/browser-env/tmp while it fits)
   for (const d of [path.join(KH, '.agent-browser'), KXD, KT, path.join(D, 'data'), path.join(D, 's')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   // B-9dd0 unit 2 (line 107; the coordinator's r624): every Chrome this suite's driver launches carries scripts/scratch.mjs
   // CHROME_QUIET — through THIS world's own user config (the driver's `args`, which the spawn composer layers into every launch
@@ -126,7 +142,7 @@ function world(tag, SET) {
   fs.writeFileSync(path.join(KH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs(...CHROME_QUIET) }), { mode: 0o600 });
   const journal = [], calls = [];
   const line = (lvl) => (...a) => journal.push({ at: Date.now(), lvl, m: a.map((x) => (typeof x === 'string' ? x : x && x.message ? x.message : JSON.stringify(x))).join(' ') });
-  return { tag, key: KEYS[tag], D, KH, KXD, dataDir: path.join(D, 'data'), env: { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, TMPDIR: KT }, SET, setting: (k) => SET[k], journal, calls,
+  return { tag, key: KEYS[tag], D, KH, KXD, KT, BT, dataDir: path.join(D, 'data'), env: { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, TMPDIR: KT }, SET, setting: (k) => SET[k], journal, calls,
     log: { log: line('log'), warn: line('warn'), error: line('error'), info: line('info') }, r: { tag }, T0: null, tStart: null, daemon: null, chrome: null, xvfb: null, gone: {}, newDaemons: new Map() };
 }
 /** Every driver call the keeper makes, as made (method, argv of an exec, its answer's ok) — the runtime itself is the
@@ -144,7 +160,7 @@ function tapRuntime(rt, calls) {
   return proxy;
 }
 const tmpOnce = (w) => () => { if (!w.tmp) w.tmp = Ff.makeBrowserTmpDir({ dataDir: w.dataDir, log: w.log }); return w.tmp; };
-const composer = (w) => BE.create({ ...socketPlaces(), dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT] }), pinned: Ff.cliPinReader(w.dataDir) }) });
+const composer = (w) => BE.create({ ...socketPlaces(), dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT], tmp: w.KT }), pinned: Ff.cliPinReader(w.dataDir) }) });
 const pick = (env, names) => Object.fromEntries(names.filter((k) => env && env[k] !== undefined).map((k) => [k, env[k]]));
 
 /** law / ctl: the keeper's road, as production runs it. */
@@ -172,7 +188,8 @@ async function keeperArm(w) {
     const answer = { ok: true, kind: 'ephemeral', env: res.pairs, spawnEnv: res.pairs.filter((kv) => /^AGENT_BROWSER_[A-Z_]+=/.test(kv)), socketDir: sr.socketDir, runtimeDir: sr.runtimeDir, tmpDir: be.tmpDir(), config: kk.configFileFor({ ephemeral: true, pairs: res.pairs }) };
     const built = V.childEnv({ ...w.env, ...S.pairsToEnv(res.pairs) }, answer, { home: w.KH, uid: process.getuid(), ownDir });
     r.verbEnv = pick(built.env, ENV_NAMES); r.needsConfig = built.needsConfig;
-    r.verb = await ab(['open', U('/' + w.tag)], built.env);
+    w.answerTmp = answer.tmpDir;   // r10222: the folder the product answers for this world's browser
+    r.verb = await ab(['open', U('/' + w.tag)], w, built.env);
     w.T0 = Date.now(); r.verbAtMs = w.T0 - w.tStart;
   } catch (e) { r.threw = String((e && e.stack) || e).slice(0, 1400); }
 }
@@ -190,7 +207,8 @@ async function bareArm(w) {
     built.env.AGENT_BROWSER_HEADED = '1'; // a window asked for, no DISPLAY, Xvfb on PATH ⇒ the CLI's own Xvfb (src/browser-display.js)
     r.verbEnv = pick(built.env, ENV_NAMES); r.needsConfig = built.needsConfig; w.closeEnv = built.env;
     w.tStart = Date.now();
-    r.verb = await ab(['open', U('/bare')], built.env);
+    w.answerTmp = answer.tmpDir;   // r10222: the folder the product answers for this world's browser
+    r.verb = await ab(['open', U('/bare')], w, built.env);
     w.T0 = Date.now(); r.verbAtMs = w.T0 - w.tStart;
     const ds = O.daemonsFromRows((await census([w])).get(w.tag) || []);
     r.daemonsAfterVerb = ds.map((d) => `${d.pid}:${d.starttime}`);
@@ -200,6 +218,7 @@ async function bareArm(w) {
 
 const W = { law: world('law', {}), ctl: world('ctl', { 'browser.idleTimeoutMs': CTL_IDLE_MS }), bare: world('bare', {}) };
 const ARMS = Object.values(W);
+envNamesLeg('facts', driverEnv(W.law.env, { roots: [ROOT] }), driverEnv(W.law.env, { roots: [ROOT], tmp: W.law.KT }));   // r10222: the facts' start, once
 const off = (w, t) => (w.T0 ? `${((t - w.T0) / 1000).toFixed(2)} s` : '?');
 const launched = (w) => (w.r.launchEnv || {}).AGENT_BROWSER_IDLE_TIMEOUT_MS;
 // the watches' census: ONE /proc walk shared by the three within a second (each keeper's own census walks fresh)
@@ -293,6 +312,9 @@ ok(String(launched(W.law)) === String(B.DEFAULT_IDLE_TIMEOUT_MS) && String(launc
   `THE LAUNCHED VALUE, read from each daemon's /proc environ at its verb: law AGENT_BROWSER_IDLE_TIMEOUT_MS=${launched(W.law)}, bare ${launched(W.bare)} (the default ${B.DEFAULT_IDLE_TIMEOUT_MS}), ctl ${launched(W.ctl)} (the control's ${CTL_IDLE_MS})`,
   { law: W.law.r.launchEnv, ctl: W.ctl.r.launchEnv, bare: W.bare.r.launchEnv });
 {
+  for (const w of ARMS) ok(worldFolderFaults(w).length === 0, `r10222: world ${w.tag}'s temp folders named at its starts lie under its root (${w.D}), under the run's own scratch root; the browser folder its driver start names is the one the product answers`, worldFolderFaults(w));
+  { const pD = path.join(ROOT, 'planted'), planted = { tag: 'planted', D: pD, KT: path.join(path.dirname(ROOT), `${path.basename(ROOT)}-elsewhere`, 't'), BT: path.join(pD, 'data', 'browser-env', 'tmp') }; planted.answerTmp = planted.BT;
+    ok(worldFolderFaults(planted).length === 1 && /its temp folder .* is not under its root/.test(worldFolderFaults(planted)[0]), 'r10222 RED: a world whose temp folder is planted outside its root fails the leg', worldFolderFaults(planted)); }
   const named = ARMS.filter((w) => w.r.launchEnv).flatMap((w) => ['HOME', 'XDG_RUNTIME_DIR', 'TMPDIR', 'AGENT_BROWSER_CONFIG', 'AGENT_BROWSER_SOCKET_DIR', 'XAUTHORITY'].filter((k) => w.r.launchEnv[k] !== undefined).map((k) => ({ arm: w.tag, k, v: w.r.launchEnv[k], mine: under(w.r.launchEnv[k], w.D) })));
   ok(named.length >= 9 && named.every((x) => x.mine) && ARMS.every((w) => !w.r.chromeDir || under(w.r.chromeDir, w.D)),
     `only what it started: every folder each daemon names (${named.length} — HOME, XDG_RUNTIME_DIR, TMPDIR, its config, its socket dir, its X authority) and each Chrome's profile dir lie under its own world in this run's root`, named.filter((x) => !x.mine));
@@ -327,7 +349,7 @@ ok(lived(Bw), `THE BARE DRIVER (bare): no keeper, the same pairs and window — 
 // ── the end: each keeper stops its browser, the bare driver closes its own, then what the run HOLDS by identity, then the shared end ──
 for (const w of [L, C, Bw]) holdWorld(w);   // B-1279: every tree read once more while its parents live, before the stops
 ROAD.ran(); for (const w of [L, C]) { if (w.kk) { try { if (w.profileId) await w.kk.stop(w.profileId); } catch { /* its daemon is gone already */ } try { w.kk.shutdown(); } catch { /* */ } } }
-if (Bw.closeEnv) await ab(['close', '--all'], Bw.closeEnv, 20000);
+if (Bw.closeEnv) await ab(['close', '--all'], Bw, Bw.closeEnv, 20000);
 pages.close();
 await sleep(2000); // the stops settle (Chrome's own exit) before the leftovers are counted
 for (const w of [L, C, Bw]) holdWorld(w);

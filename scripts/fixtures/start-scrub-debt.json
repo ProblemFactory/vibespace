@@ -4,8 +4,6 @@
  "noTemp": {
   "bl-ci": {},
   "bl-tests-a": {
-   "scripts/test-browser-ephemeral-life.mjs": {"n": 2},
-   "scripts/test-browser-ephemeral-wired.mjs": {"n": 3},
    "scripts/test-browser-live.mjs": {"n": 10},
    "scripts/test-browser-mediation-chrome.mjs": {"n": 4}
   }
