@@ -155,7 +155,9 @@ const shotList = async (name) => {
   const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: b.x, y: b.y, width: Math.max(1, b.w), height: Math.max(1, b.h), scale: 1 } });
   fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64'));
 };
-const LIST = `(() => { const p = document.querySelector('.taskbar-overflow-list'); if (!p || !p.getClientRects().length) return null; const rows = [...p.querySelectorAll('.overlap-switcher-item')]; return { rows: rows.length, ids: rows.map((r) => r.dataset.winId) }; })()`;
+// the list as a person sees it: createPopover builds it HIDDEN below its chip and taskbar.js places it above the chip on the next frame
+// (menuPlace) — read (and pictured) only once it is shown and stands above its chip, never at its first place
+const LIST = `(() => { const p = document.querySelector('.taskbar-overflow-list'), c = document.getElementById('taskbar-overflow'); if (!p || !c || !p.getClientRects().length || getComputedStyle(p).visibility === 'hidden') return null; if (!(p.getBoundingClientRect().bottom <= c.getBoundingClientRect().top + 1)) return null; const rows = [...p.querySelectorAll('.overlap-switcher-item')]; return { rows: rows.length, ids: rows.map((r) => r.dataset.winId) }; })()`;
 /** ⑧: at each of the four viewports, twelve tiles: the strip at its floor (a picture), the «+N» chip pressed through THE door and its list
  *  (a picture), the chip pressed again (its list closes) — `phase` names the pictures (before = the release's rules, after = this tip) */
 const fourViews = async (phase) => {
