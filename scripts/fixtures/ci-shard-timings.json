@@ -1,6 +1,7 @@
 {
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite's time is the larger of this file's and its row's «· N s»), and test-ci-gate-shards judges each shard's need against the job's bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)",
  "sources": [
+  "d740efbd2-20261208003938-box (test-taskbar-tiles-chrome only: the FIRST test machine's ALONE read in the kit's heavy mode, one try, ALL PASS (22) — lane card-door-in-chat, B-eece, 主开发 r10085 in r4415 (a)'s form (r9492) — not a runner time; the next refresh replaces it)",
   "7f1f5c8f7-20261208232359-both (test-store-writer-laws-reds only: the FIRST test machine's ALONE read, the box zone, of the same whole file with every red — test-store-writer-laws at 7f1f5c8f7, before its costly reds were guarded into this twin — lane lg-store-writes, 主开发 r10348, in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "bfebd07e7-20261208003941-box (test-browser-picture-real only: the FIRST test machine's heavy read ALONE, green ALL PASS 47 in 19072 ms, lane lg-vault-file, row B-98ea unit 2d C6, 主开发 r10078 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "d89c1ff84-20261208004828-box (test-browser-orphans-keeper only: the FIRST test machine's heavy read of the same suite bytes at d89c1ff84, lane lg-store-writes, the orphans split, 主开发 r10093 — r4415 (a): not a runner time; the next refresh replaces it)",
@@ -454,6 +455,7 @@
   "test-task-detail-chrome": 79127,
   "test-task-scan": 304,
   "test-taskbar-group-ui": 98660,
+  "test-taskbar-tiles-chrome": 32420,
   "test-tasks-mirror-race": 146818,
   "test-terminal-zoom-select": 4712,
   "test-throwaway-home": 16872,
