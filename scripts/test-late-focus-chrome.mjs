@@ -15,7 +15,10 @@
 // there; its RED CONTROL is the law taken out (a second scratch hub of this tree, the default-is-safe line removed: the keys move).
 // ⑦ THE ACT (r673): Enter in the Search box opens a hit and nothing more — the opened conversation takes the keys; Enter and then
 // more typing in the box — the keys stay in the box. ⑧ the browser's fact the residue leans on: a confirm's continuation runs inside
-// its press (window.event), a timer's never.
+// its press (window.event), a timer's never. ⑨ THE BOUND (主开发 r10247 — hotfix 438's hosted first try printed «①» and then nothing for fifteen
+// minutes, until the gate ended it: a browser call with no bound): every wait here has a bound and says what it waited for — a socket's
+// open, each browser call, each read (a poll's read is short and asked again), a navigation lands by its own Document request; RED: a read
+// lost on purpose across a reload — the cure's form lands it, the release's form (a read bounded longer than its window) reads no landing.
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,15 +113,22 @@ const WebSocket = require('ws');
 let target = null;
 for (let i = 0; i < 80 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }   // a miss waits on EVERY road (an answer with no page yet too)
 if (!target) { console.error('  ✗ boot: no chrome page'); process.exit(1); }
+// 主开发 r10247: EVERY WAIT HAS A BOUND AND SAYS WHAT IT WAITED FOR — a socket's open first
+const opened = (sock, what, ms = 15000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error(`${what}: not open after ${ms} ms`)), ms); sock.on('open', () => { clearTimeout(t); res(); }); sock.on('error', (e) => { clearTimeout(t); rej(e); }); });
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
-await new Promise((r) => ws.on('open', r));
+await opened(ws, 'the browser page\'s debugging socket');
+const docs = [];   // every Document request the page made — a navigation lands by its own request (record 3336's form)
 let seq = 0; const pend = new Map();
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
+  if (m.method === 'Network.requestWillBeSent' && m.params && m.params.type === 'Document') docs.push(m);
   if (m.method === 'Runtime.exceptionThrown') PAGE_ERRORS.push(String((m.params.exceptionDetails.exception && m.params.exceptionDetails.exception.description) || m.params.exceptionDetails.text).slice(0, 600)); });
-const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id, method, params })); });
-const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
+// each browser call bounded (30 s unless said), its name in the refusal — a call the browser never answers ends at its bound
+const cdp = (method, params = {}, ms = 30000) => new Promise((res, rej) => { const id = ++seq; const t = setTimeout(() => { pend.delete(id); rej(new Error(`${method} unanswered in ${ms} ms`)); }, ms); pend.set(id, (m) => { clearTimeout(t); return m.error ? rej(new Error(m.error.message)) : res(m.result); }); ws.send(JSON.stringify({ id, method, params })); });
+const lostReads = { n: 0 };   // ⑨'s red stand-in: the next read is lost on purpose (no answer comes — only its own bound ends it)
+const READ_MS = 2000;   // a poll's read: short, asked again by its loop (a read sent as the page leaves may never be answered)
+const evalJs = async (expr, ms = 30000) => { if (lostReads.n > 0) { lostReads.n--; await sleep(ms); throw new Error(`Runtime.evaluate unanswered in ${ms} ms (lost on purpose)`); } const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, ms); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
 // a wait is for WHAT HAPPENED, with its own bound — and a red BY NAME at the bound
-const waitFor = async (name, expr, timeout = 15000) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await evalJs(expr); } catch { } if (v) return v; if (Date.now() - t0 > timeout) { ok(false, `${name} — waited ${timeout} ms in vain`); return null; } await sleep(120); } };
+const waitFor = async (name, expr, timeout = 15000) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await evalJs(expr, READ_MS); } catch { } if (v) return v; if (Date.now() - t0 > timeout) { ok(false, `${name} — waited ${timeout} ms in vain`); return null; } await sleep(120); } };
 const still = stillPresser({ evalJs, cdp, log: (l) => console.error(l) });
 const winOf = (srvId) => `[...app.sessions.keys()].find((k) => app.sessions.get(k)?.sessionId === ${J(srvId)})`;
 const COMPOSER = (srvId) => `(() => { const k = ${winOf(srvId)}; const cv = k && app.sessions.get(k); return cv && cv._chatInput && cv._chatInput._textarea || null; })()`;
@@ -132,13 +142,18 @@ const clear = (...ids) => evalJs(`(() => { for (const id of ${J(ids)}) { const k
 
 try {
   console.log('① a scratch hub of this tree: three live conversations, A\'s window open');
-  await cdp('Page.enable'); await cdp('Runtime.enable');
+  await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Network.enable');   // r10247: the Document requests (a landing's own)
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-  await cdp('Page.navigate', { url: BASE });
+  // a navigation LANDS by the page's own Document request for its origin (bounded, said by name at its bound) — defined after the
+  // onboarded script (test-architecture §47 reads every navigate literal after it)
+  const navigated = async (url, what) => { const mark = docs.length, t0 = Date.now(), origin = new URL(url).origin; await cdp('Page.navigate', { url });
+    while (Date.now() - t0 < 20000) { if (docs.slice(mark).some((x) => { try { return new URL(x.params.request.url).origin === origin; } catch { return false; } })) return true; await sleep(50); }
+    ok(false, `${what}: the page's own Document request for ${url} never came — waited 20000 ms in vain`); return false; };
+  await navigated(BASE, 'the page navigates to the scratch hub');
   ok(!!(await waitFor('the app loads', `!!(window.app && app.wm && app.desktopManager && app.ws && typeof app.ws.request === 'function')`, 40000)), 'the app loads');
   await waitFor('the loading screen goes', `!document.getElementById('loading-screen')`, 30000);
   const ws0 = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { Origin: BASE } });
-  await new Promise((r, j) => { ws0.on('open', r); ws0.on('error', j); });
+  await opened(ws0, 'the scene\'s own socket to the scratch hub');
   const frames0 = []; ws0.on('message', (d) => { try { frames0.push(JSON.parse(String(d))); } catch { } });
   const create = async (name, reqId) => {
     const before = stubRuns().length;
@@ -356,16 +371,40 @@ try {
   ok(pressedFact === true && !!fact && fact.inThen === 'click:true' && fact.inTimer === null, 'bound 4: on this browser a continuation of a press (a confirm resolving its road) runs with that press as the page\'s current event, a timer with none — so «Resume anyway» opens inside its own press, and a turn handed to a timer is no one\'s', fact);
   await evalJs(`(document.getElementById('lf-fact')?.remove(), true)`);
   ok(PAGE_ERRORS.length === 0, 'the page threw nothing', PAGE_ERRORS.slice(-3));
+  console.log('⑨ THE BOUND (主开发 r10247): a reload whose first read is LOST on purpose — the cure\'s form lands it; the release\'s does not');
+  // record 3336's / 3405's form, ONE window (15 s) for both: THE CURE's FORM — each read bounded 0.5 s and asked again, the landing the
+  // page's own Document request and then a read; THE RELEASE's FORM — the read bounded past its window (60 s; the release had no bound at
+  // all, against the gate's fifteen minutes), the landing a read alone — the window's end is said for it
+  const W9 = 15000;
+  const reloadFor = async (form) => {
+    const t0 = Date.now(), mark = docs.length, bound = form === 'cure' ? 500 : 60000;
+    await cdp('Page.reload', {});
+    lostReads.n = 1;
+    let landed = null, said = null;
+    while (Date.now() - t0 < W9 && landed == null) {
+      const doc = form !== 'cure' || docs.length > mark, left = Math.max(0, W9 - (Date.now() - t0));
+      try {
+        const x = await Promise.race([evalJs('(() => ({ ready: document.readyState, app: !!window.app }))()', bound), sleep(left).then(() => { throw new Error(`the ${W9} ms window ended, its read unanswered`); })]);
+        if (x && x.ready === 'complete' && x.app && doc) landed = Date.now() - t0;
+      } catch (e) { said = said || String((e && e.message) || e).slice(0, 120); }
+      await sleep(20);
+    }
+    lostReads.n = 0;
+    return { landed, said };
+  };
+  const bCure = await reloadFor('cure'), bRel = await reloadFor('release');
+  ok(Number.isFinite(bCure.landed) && /unanswered in 500 ms/.test(bCure.said || '') && bRel.landed == null && /window ended, its read unanswered/.test(bRel.said || ''),
+    `⑨ the cure's form lands the reload in ${bCure.landed} ms though its first read was lost (said at its bound: «${bCure.said}»); RED, the release's form: no landing in ${W9} ms («${bRel.said}»)`, { bCure, bRel });
   try {
   console.log('⑥ RED CONTROL: the same scene on this tree with THE LAW taken out (a second scratch hub) — the keys move to E');
   ok(LAW_OUT && LAW_BUILT, 'the plant applied: the default-is-safe line taken out of the PURE verdict, once — and the law-out page\'s OWN bundle built from that tree (the page runs the built bundle, never src)', { LAW_OUT, LAW_BUILT });
   if (!(await hub2.ready())) throw new Error('the red control\'s scratch hub never answered');
-  await cdp('Page.navigate', { url: BASE2 });
+  await navigated(BASE2, 'the page navigates to the law-out hub');
   ok(!!(await waitFor('the law-out page loads', `!!(window.app && app.wm && app.desktopManager && app.ws && typeof app.ws.request === 'function')`, 40000)), 'the law-out page loads');
   await waitFor('its loading screen goes', `!document.getElementById('loading-screen')`, 30000);
   await installTaps();
   const wsR = new WebSocket(`ws://127.0.0.1:${PORT2}/ws`, { headers: { Origin: BASE2 } });
-  await new Promise((r, j) => { wsR.on('open', r); wsR.on('error', j); });
+  await opened(wsR, 'the red control\'s socket to the law-out hub');
   const framesR = []; wsR.on('message', (d) => { try { framesR.push(JSON.parse(String(d))); } catch { } });
   const createR = async (name, reqId) => {
     const before = stubRuns().length;
