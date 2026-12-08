@@ -386,6 +386,40 @@ console.log('THE CURE (主开发 r7301): the item\'s times are instants; an olde
   const A = await update(MM, 'cure-update'), RA = await update(TODAY, 'cure-update-rel');
   ok(A.loaded && !A.after1 && !A.kept && A.levels.join() === 'NOTICE' && A.verdict === 'alive' && RA.levels.join() === 'NOTICE,NOTICE' && RA.kept,
     `(M2) r10014 (A): an older release's mark read back (${A.loaded}), its daemon not answering: ONE ask back (${A.levels.join(' → ')}), the mark cleared at the first sweep; RED (today's form, a copy): ${RA.levels.join(' → ')}, the mark ${RA.kept ? 'kept' : 'gone'}`);
+  // (M4) 主开发 r10257 (the .438 reader round): STRIKE ONE TAKES ITS STACKS ONCE A CHAIN — its gate is the move of the wedged count
+  // from 0 to 1 (the «prev» clause): a chain HELD at 1 (here the same listing still hung, with no backend answer to compare) takes none
+  // again. RED (a copy without the «prev» clause): the second sweep at 1 takes its stacks again
+  const strikes = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), one = R.mm._wedgeStrikeOne.bind(R.mm), seen = []; let n = 0;
+    R.mm._wedgeStrikeOne = (...a) => { n++; return one(...a); };
+    const said = () => { const l = R.mm._liveness.get('od'); return `${l?.verdict}:${l?.state?.wedged}`; };
+    await R.sweep(); seen.push(said());   // the listing hung while the provider answered: strike 1 of the chain
+    R.mm._probeMountpoint = async (mp, ms, verb) => (verb === 'attr' ? { health: 'ok', ms: 4 } : { health: 'hung', ms, held: true });   // the SAME listing, still hung
+    R.mm._probeBackendAccess = async () => 'unknown';   // no backend answer to compare: the chain is held at 1, never advanced
+    R.at(1); await R.sweep(); seen.push(said());
+    return { n, seen: seen.join(' → ') };
+  });
+  const NOPREV = copyMM(anchored(MOUNTS_SRC, ' && !(prev && prev.state && prev.state.wedged === 1) && this._state.mounts.includes(m)', ' && this._state.mounts.includes(m)', 'strike one\'s «prev» clause'), 'cure-noprev');
+  const K4 = await strikes(MM, 'cure-strike-once'), RK4 = await strikes(NOPREV, 'cure-noprev');
+  ok(K4.n === 1 && K4.seen === 'slow:1 → slow:1' && RK4.n === 2 && RK4.seen === 'slow:1 → slow:1',
+    `(M4) two slow sweeps with the chain at 1 (${K4.seen}): strike one's stacks taken ${K4.n}× — once a chain; RED (the «prev» clause cut, in a copy): ${RK4.n}×`);
+  // (M5) 主开发 r10257: A DAEMON THAT DIED — the verdict ends it, so an older release's mark on its record is CLEARED and NOT asked back
+  // (no daemon is left to ask), and its «stats asked» mark leaves with it (the died road meets no teardown below). REDs, each a copy:
+  // the ask made all the same (the «!v.teardown» clause cut); the stats mark kept (the died road's delete cut)
+  const died = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag); let asks = 0;
+    R.rec().wedgeDebug = { at: R.clock.t, size0: 0 };   // as an older release left it on the record
+    R.mm._statsAsked = new Map([['od:0', R.clock.t]]);   // this daemon's «stats asked» mark (its record and its generation)
+    R.mm._levelBack = () => { asks++; return Promise.resolve(false); };
+    R.mm._daemonAlive = async () => false; R.mm._maybeAutoRemount = async () => {};   // the daemon gone under a mount still listed; no remount in the scene
+    await R.sweep(); await tick(20);
+    return { verdict: R.mm._liveness.get('od')?.verdict, mark: !!R.rec().wedgeDebug, asks, stats: R.mm._statsAsked.has('od:0') };
+  });
+  const ASKDEAD = copyMM(anchored(MOUNTS_SRC, 'this._save(); if (!v.teardown) Promise.resolve().then(() => this._levelBack(m))', 'this._save(); Promise.resolve().then(() => this._levelBack(m))', 'no ask of a daemon its verdict ends'), 'cure-askdead');
+  const KEEPST = copyMM(anchored(MOUNTS_SRC, "    if (v.teardown && v.verdict === 'died') this._statsAsked?.delete(dkey);", '    // (cut)', 'the died road\'s stats mark'), 'cure-keepstats');
+  const D5 = await died(MM, 'cure-died'), RD5a = await died(ASKDEAD, 'cure-askdead'), RD5b = await died(KEEPST, 'cure-keepstats');
+  ok(D5.verdict === 'died' && !D5.mark && D5.asks === 0 && !D5.stats && RD5a.asks === 1 && RD5b.stats,
+    `(M5) a daemon that died («${D5.verdict}»): the older mark ${D5.mark ? 'kept' : 'cleared'}, asked back ${D5.asks}×, its stats mark ${D5.stats ? 'kept' : 'gone'}; REDs (copies): the ask made all the same ${RD5a.asks}×, the stats mark ${RD5b.stats ? 'kept' : 'gone'}`);
   // (M3) AN ALIVE VERDICT ON A PARKED RECORD IS THE BACK, whatever «trying» says (a restart mid-try: the daemon came up after it)
   const back = async (M, tag) => quiet(async () => { const R = rig(M, tag); await R.sweep(); await R.sweep(); R.rec().parked.trying = false; R.st.mounted = true; R.st.hung = false; await R.sweep(); return { parked: !!R.rec().parked, unparks: R.st.unparks.slice() }; });
   const OLDBACK = copyMM(anchored(MOUNTS_SRC, '      if (m.parked) this._parkBack(m);', '      if (m.parked && m.parked.trying) this._parkBack(m);', 'the back at alive'), 'cure-oldback');   // stale-pins: kept — the RED restores the line before the cure
