@@ -154,6 +154,7 @@ jobs:
           name: probe-${{ github.sha }}-attempt${{ github.run_attempt }}
           path: |
             data/ci-heavy/**/fail-logs/*.log
+            data/ci-heavy/**/fail-logs/*.hang.json
             /tmp/ci-ui-shots/
           if-no-files-found: ignore
           retention-days: 7

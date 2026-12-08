@@ -1158,7 +1158,7 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     if (!fast || !heavy) return { bad: [`no ${fast ? 'heavy-shards' : 'fast'} job`] };
     const isUpload = (st) => /^actions\/upload-artifact@v\d+$/.test(st.action || '');
     const field = (st, k) => (new RegExp(`^\\s*${k}:\\s*(.+?)\\s*$`, 'm').exec(st.text) || [])[1] ?? null;
-    const suite = fast.findIndex((st) => /^node scripts\/ci\.mjs(?: --fast-part=\$\{\{ matrix\.part \}\}\/\d+)?(?: --keep-going)?$/.test(st.run || '')), at = fast.findIndex((st) => isUpload(st) && st.text.split('\n').some((l) => l.trim() === `path: ${CI.FAST_FAIL_LOGS}/*.log`));
+    const suite = fast.findIndex((st) => /^node scripts\/ci\.mjs(?: --fast-part=\$\{\{ matrix\.part \}\}\/\d+)?(?: --keep-going)?$/.test(st.run || '')), at = fast.findIndex((st) => isUpload(st) && st.text.split('\n').some((l) => l.trim() === `path: ${CI.FAST_FAIL_LOGS}/*.log` || l.trim() === `${CI.FAST_FAIL_LOGS}/*.log`));   // r10342 (B): the path one line or a block
     const hu = heavy.find((st) => isUpload(st) && /data\/ci-heavy\/fail-logs\/\*\.log/.test(st.text));
     if (suite < 0) bad.push('the fast job runs no `node scripts/ci.mjs` (whole, or its part --fast-part=${{ matrix.part }}/n)');
     if (at < 0) { bad.push(`the fast job uploads no ${CI.FAST_FAIL_LOGS}/*.log`); return { bad }; }
@@ -1192,7 +1192,7 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
   const UP = /( {6}- name: Upload the failed fast suite[^\n]*\n(?: {8}.*\n)+)/, GR = /( {6}- name: Upload a green fast job's red tries[^\n]*\n(?: {8}.*\n)+)/;
   const MUTANTS = [
     ['the upload step gone', (t) => t.replace(UP, ''), /the fast job uploads no data\/ci-fast\/fail-logs\/\*\.log/],
-    ['the heavy tier\'s dir uploaded instead', (t) => t.replace(`path: ${CI.FAST_FAIL_LOGS}/*.log`, 'path: data/ci-heavy/fail-logs/*.log'), /the fast job uploads no data\/ci-fast\/fail-logs\/\*\.log/],
+    ['the heavy tier\'s dir uploaded instead', (t) => t.replace(UP, (m) => m.replace(`            ${CI.FAST_FAIL_LOGS}/*.log\n`, '            data/ci-heavy/fail-logs/*.log\n')), /the fast job's upload is not failure-only \(if: success\(\)\)/],   // the one upload left of the fast dir is the green job's
     ['not failure-only', (t) => t.replace(UP, (m) => m.replace('        if: failure()\n', '')), /not failure-only \(if: null\)/],
     ['kept 1 day', (t) => t.replace(UP, (m) => m.replace('retention-days: 7', 'retention-days: 1')), /keeps its fail logs 1 day\(s\), the heavy shards 7/],
     ['before the suites', (t) => t.replace(UP, '').replace(/ {6}- run: node scripts\/ci\.mjs[^\n]*\n/, (m) => UP.exec(t)[1] + m), /the fast job's upload runs before its suites/],
@@ -1255,9 +1255,47 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     };
     const green = ships(yml, 'success'), red = ships(yml, 'failure'), was = GR.test(yml) ? ships(yml.replace(GR, ''), 'success') : null;
     const one = f1 ? `${CI.FAST_FAIL_LOGS}/${path.basename(f1)}` : '?', skipF = fk ? `${CI.FAST_FAIL_LOGS}/${path.basename(fk)}` : '?';
-    okd(f1 && f2 === null && fk && green.join() === one && red.join() === [one, skipF].sort().join() && Array.isArray(was) && was.length === 0,
-      `r5670 (1) THE SCENE: a GREEN job ships its flake's first red try (${base(green)}) and not the skip log nor the hang report; a red job ships its fail logs as before (${base(red)}); RED CONTROL: the release's form — the failure-only step alone — ships ${was ? was.length : '?'} file(s) from a green job`,
+    const hangF = `${CI.FAST_FAIL_LOGS}/${sh.slice(0, 8)}.test-ship-hang.1.hang.json`;
+    okd(f1 && f2 === null && fk && green.join() === [one, hangF].sort().join() && red.join() === [one, skipF, hangF].sort().join() && Array.isArray(was) && was.length === 0,
+      `r5670 (1) THE SCENE: a GREEN job ships its flake's first red try and — r10342 (B) — its hang report, never the skip log (${base(green)}); a red job ships its fail logs and its hang report (${base(red)}); RED CONTROL: the release's form — the failure-only step alone — ships ${was ? was.length : '?'} file(s) from a green job`,
       JSON.stringify({ files, green, red, was, unread }));
+    // r10342 (B) EVERY NAME THE GATE WRITES IS KEPT BY THE JOB THAT RUNS ITS TIER (lane bl-ci; the hang reports were written and thrown
+    // away): each form a tier's own writers name — ci.mjs failLogName, skipLogName, shardReadingName (the hosted heavy shards' deadline
+    // reading) and hang-report.mjs hangReportName — in the folder that tier writes it to, matched against the upload patterns (in order,
+    // under any `if`) of the job that runs the tier: ci.yml's fast job, its heavy shards, probe.yml's probe (each run in a markers folder of
+    // its own, probe-<k>). A written form NO upload of its job keeps is red by name. RED CONTROL: the two workflow files with the
+    // hang-report lines taken out lose the hang report in each job, by name, and nothing else.
+    const HR = await import('./hang-report.mjs');
+    const written = (dir, { reading = false } = {}) => [
+      ['ci.mjs failLogName', `${dir}/${CI.failLogName(sha, 'test-census-x', 1)}`],
+      ['ci.mjs skipLogName', `${dir}/${CI.skipLogName(sha, 'test-census-x', 1)}`],
+      ['hang-report.mjs hangReportName', `${dir}/${HR.hangReportName(sha.slice(0, 8), 'test-census-x', 2)}`],
+      ...(reading ? [['ci.mjs shardReadingName', `${dir}/${CI.shardReadingName(sha)}`]] : []),
+    ];
+    const TIERS = [
+      { wf: 'ci.yml', job: 'fast', files: written(CI.FAST_FAIL_LOGS) },
+      { wf: 'ci.yml', job: 'heavy-shards', files: written('data/ci-heavy/fail-logs', { reading: true }) },
+      { wf: 'probe.yml', job: 'probe', files: written('data/ci-heavy/probe-1/fail-logs') },
+    ];
+    const lostOf = (texts) => {
+      const lost = [];
+      for (const t of TIERS) {
+        const ups = (jobsOf(texts[t.wf]).find((j) => j.job === t.job) || []).filter((st) => /^actions\/upload-artifact@v\d+$/.test(st.action || ''));
+        if (!ups.length) { lost.push(`${t.wf} ${t.job}: no upload step`); continue; }
+        for (const [by, f] of t.files) {
+          const kept = ups.some((st) => { let take = false; for (const p of pathsOf(st)) if (glob(p.replace(/^!/, '')).test(f)) take = !p.startsWith('!'); return take; });
+          if (!kept) lost.push(`${t.wf} ${t.job}: ${f} (${by}) — no upload keeps it`);
+        }
+      }
+      return lost;
+    };
+    const WF = { 'ci.yml': yml, 'probe.yml': fs.readFileSync(path.join(REPO, '.github', 'workflows', 'probe.yml'), 'utf-8') }, lostNow = lostOf(WF);
+    okd(!lostNow.length, `r10342 (B) every name the gate writes is kept by an upload of the job that runs its tier — ${TIERS.map((t) => `${t.wf} ${t.job} ${t.files.length}`).join(', ')} (${TIERS[0].files.map(([by]) => by.split(' ')[1]).join(', ')}, the heavy shards' reading too)`, lostNow.join('\n'));
+    const noHang = (t) => t.split('\n').filter((l) => !/fail-logs\/\*\.hang\.json\s*$/.test(l)).join('\n');
+    const WF0 = { 'ci.yml': noHang(WF['ci.yml']), 'probe.yml': noHang(WF['probe.yml']) }, lost0 = lostOf(WF0);
+    const want0 = TIERS.map((t) => `${t.wf} ${t.job}: ${t.files.find(([by]) => by.endsWith('hangReportName'))[1]} (hang-report.mjs hangReportName)`);
+    okd(WF0['ci.yml'] !== WF['ci.yml'] && WF0['probe.yml'] !== WF['probe.yml'] && lost0.length === TIERS.length && want0.every((w) => lost0.includes(`${w} — no upload keeps it`)),
+      `RED CONTROL: the workflow files with the hang-report lines taken out lose the hang report in each of the ${TIERS.length} jobs, by name, and nothing else`, lost0.join('\n'));
   }
   // r5710 THE SIGN-IN REACHES THE ROW THAT TAKES IT AND NO OTHER SUITE: two stand-ins through the runner's own start, the lane env carrying
   // a planted value — one reports whether it holds the name, the other is named as the row that takes it (each reds on purpose, so its
