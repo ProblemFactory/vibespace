@@ -40,8 +40,11 @@ const HB_SRC = fs.readFileSync(path.join(REPO, 'scripts/hub-boot.mjs'), 'utf8');
 const HB_URL = pathToFileURL(path.join(REPO, 'scripts/hub-boot.mjs')).href;
 // B-7e49 (主开发 r9218, lane bl-ci): the RED CONTROLS whose RUNS cost seconds (a real child suite each, about 450 ms; r9166 (B)'s
 // graced end, about 1 s) run in the heavy twin scripts/test-hub-boot-reds.mjs (HUB_BOOT_REDS=1, this whole file), moved verbatim
-// (guarded, never re-indented): ⑧ the browser without the root's HOME; ⑫'s seven real-child controls; r9166 (B)'s red. Every law
-// keeps its GREEN leg here
+// (guarded, never re-indented): ⑧ the browser without the root's HOME; ⑫'s seven real-child controls; r9166 (B)'s red. SINCE r10097
+// (主开发, B-1279 U0) the costliest GREEN legs run there too: ⑧'s exit and thrown roads (two real child suites) and ⑨'s signal road
+// (four). The fast row reads every other law's green; the exit, thrown and signal roads — the root, the worktree and every process
+// gone, the outsider spared and said, keepLog outside the root on those roads, rule nine's browser ended before the root, death BY
+// SIGTERM / SIGINT / SIGHUP, a throwing exit listener — are read by the twin alone, on every hosted heavy run
 const REDS = process.env.HUB_BOOT_REDS === '1';
 // each section's own time, printed at the next section's head (r10097: where the fast row's seconds go — a print, never a bound)
 const LAP = { at: Date.now(), name: '' }, lap = (name) => { const now = Date.now(); if (LAP.name) console.log(`  · ${LAP.name} took ${now - LAP.at} ms`); LAP.at = now; LAP.name = name; };
@@ -1025,11 +1028,13 @@ console.log('⑬ the starter hands the hub the caller\'s env through the one scr
   console.log(`  · the longest temp folder a hub now gets: ${longTmp} bytes, the longest runtime folder: ${longXr} bytes (a root's name at its 40-character bound); a socket under either keeps ${bound} bytes with its NUL — ${bound - longTmp} / ${bound - longXr} bytes left for its own name; the agent daemon's runtime rung under the longest runtime folder: ${rung} bytes`);
   // r10000 (4): the longest socket the PRODUCT makes under the hub's temp folder — ssh's control socket, <tmp>/vs-cm-<uid>/<the 40-hex
   // %C>-j<8 hex> (src/hosts.js: its jump form, the longest) plus ssh's listener suffix (a dot and 16 characters while it binds) — printed
-  // with the longest root name it still fits under: past that, A KNOWN LIMIT the line names (connection sharing then cannot bind)
+  // with the longest root name it still fits under: past that, A KNOWN LIMIT the line names (the control socket cannot be made there; what ssh
+  // then does is U4's to read). The bound is sock-path's maxBytes, the USABLE bytes with the NUL apart, and a path fits when it is at
+  // most that (its own socketPathFits); the figure depends on the uid's digits
   const HOSTS_SRC = fs.readFileSync(path.join(REPO, 'src', 'hosts.js'), 'utf8'), uid = String(process.getuid ? process.getuid() : 'u');
   const cmBytes = (rootName) => SP.utf8Bytes(path.join(TR[0], `${FP}${rootName}-h${'X'.repeat(6)}`, 'tmp', `vs-cm-${uid}`, `${'f'.repeat(40)}-j${'f'.repeat(8)}`)) + 17;
-  let fitsUpTo = -1; for (let n = 0; n <= 40; n++) if (cmBytes('x'.repeat(n)) < bound) fitsUpTo = n;
-  console.log(`  · the product's longest socket under the temp folder (ssh's control socket, its jump form and listener suffix): ${cmBytes('x'.repeat(40))} bytes at a root's 40-character name, ${cmBytes('hub')} at «hub»; it fits under a root name of up to ${fitsUpTo} characters — past that a known limit (the bound is ${bound} with its NUL)`);
+  let fitsUpTo = -1; for (let n = 0; n <= 40; n++) if (cmBytes('x'.repeat(n)) <= bound) fitsUpTo = n;
+  console.log(`  · the product's longest socket under the temp folder (ssh's control socket, its jump form and listener suffix): ${cmBytes('x'.repeat(40))} bytes at a root's 40-character name, ${cmBytes('hub')} at «hub»; it fits under a root name of up to ${fitsUpTo} characters — past that a known limit (the bound is ${bound} usable bytes, the NUL apart; the figure is for a uid of ${uid.length} digit(s))`);
   ok(HOSTS_SRC.includes("path.join(os.tmpdir(), `vs-cm-${process.getuid ? process.getuid() : 'u'}`)") && /`%C-j\$\{crypto\.createHash\('sha1'\)[^`]*\.slice\(0, 8\)\}`/.test(HOSTS_SRC),
     'the printed socket is the product\'s own: src/hosts.js still names its control folder vs-cm-<uid> under the temp folder and its jump form %C-j<8 hex>', { uid });
   ok(longTmp < bound && longXr < bound && rung <= bound, `the two folders are named short (<root>/tmp, <root>/xr): at the longest root, ${longTmp} and ${longXr} bytes, the daemon's runtime rung ${rung} bytes — each under the bound of ${bound}`, { longTmp, longXr, rung, bound });
