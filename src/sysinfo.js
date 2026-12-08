@@ -39,11 +39,28 @@ function runProgram(bin, args, { timeout = 8000, maxBuffer = 1024 * 1024 } = {})
 // the panel screamed 100% and every process together held 2.7 GB. Reporting
 // raw `current` is therefore not "conservative", it is WRONG: the number never
 // falls, so the one alert that matters (a real leak) can never stand out.
-// We report the WORKING SET (`current − inactive_file`) — the same definition
-// kubectl top / cadvisor use and the one Kubernetes evicts on — and carry the
-// raw + cache figures alongside so the UI can explain the difference.
-// NOTE this is also what the REMOTE host probe already computed (MemTotal −
-// MemAvailable, which excludes reclaimable cache): the local twin had drifted.
+// B-6ae9 (主开发 r10199 / r10202, a hotfix): «USED» IS WHAT THE KERNEL CANNOT GIVE BACK. The working set (`current −
+// inactive_file`, 2.312.0's fix) still counted the ACTIVE part of the file cache, which the kernel reclaims too: a file-heavy
+// instance read 95 % with no kill ever counted and its group's pressure at nought. Per rung (docs/kb-file-structure.md quotes
+// the kernel's own documentation for each field):
+//   cgroup v2 (memory.stat, bytes): anon + shmem + the kernel's unreclaimable part (kernel − slab_reclaimable; a kernel with no
+//     «kernel» field: kernel_stack + pagetables + sec_pagetables + percpu + vmalloc + slab_unreclaimable) + sock — «sock» is
+//     charged BESIDE «kernel» (mm/memcontrol.c: MEMCG_SOCK, not MEMCG_KMEM), so it is added once. Never above memory.current.
+//   cgroup v1 (the hierarchical total_ fields): usage − total_cache + total_shmem (v1 does not split the kernel memory it
+//     charges: counted whole, the safe side).
+//   a host with no group: MemTotal − MemAvailable, as before (the kernel's own estimate already gives back file cache and
+//     reclaimable slab); darwin as before.
+// The ONE residual: file pages a program pinned (mlock, ramfs) sit on the «unevictable» list, which memory.stat counts by list,
+// not by type — they cannot be told from anon's own there, so they are not counted (small: VibeSpace pins no file pages).
+// `raw` (the group's own total) and `cache` ride along; `kind: 2` marks this figure on the GROUP rungs, the only ones it changed
+// (the history and a newer hub read it: a group's figure without it is an older version's, which counted the active file cache).
+// THE ROOT (a suite's planted tree, its parity legs only): every file below is read under it — '' is the kernel's own /sys and
+// /proc. The device agent reads the same variable, so a suite's agent and its own module read the same planted files.
+const sysRoot = () => String(process.env.VIBESPACE_SYSINFO_ROOT || '');
+/** one system file's text under the root, or null (gone, unreadable) — kernel-backed files never hang */
+function sysText(root, rel) {
+  try { return fs.readFileSync(root + rel, 'utf8'); } catch { return null; }
+}
 /** key→number over a "<key> <num>[ unit]" file — covers BOTH cgroup
  *  memory.stat ("anon 1659514880") and /proc/meminfo ("MemAvailable: 12 kB",
  *  aligned with spaces and unit-suffixed; a naive first-space split yields NaN
@@ -59,40 +76,58 @@ function memStat(file) {
   return m;
 }
 
-function memInfo() {
+/** B-6ae9: the figure per rung — PURE over a group's memory.stat (a Map) and its total → { used, cache, anon, shmem, kernel, sock } */
+function figureV2(st, raw) {
+  const g = (k) => (st.has(k) ? Number(st.get(k)) || 0 : null);
+  const anon = g('anon') || 0, shmem = g('shmem') || 0, file = g('file') || 0, sock = g('sock') || 0, slabR = g('slab_reclaimable') || 0;
+  const all = g('kernel');
+  const kernel = all != null ? Math.max(0, all - slabR) : ['kernel_stack', 'pagetables', 'sec_pagetables', 'percpu', 'vmalloc', 'slab_unreclaimable'].reduce((t, k) => t + (g(k) || 0), 0);
+  return { used: Math.max(0, Math.min(raw, anon + shmem + kernel + sock)), cache: file, anon, shmem, kernel, sock };
+}
+function figureV1(st, raw) {
+  const cache = st.get('total_cache') ?? st.get('cache') ?? 0, shmem = st.get('total_shmem') ?? st.get('shmem') ?? 0, anon = st.get('total_rss') ?? st.get('rss') ?? 0;
+  return { used: Math.max(0, Math.min(raw, raw - cache + shmem)), cache, anon, shmem };
+}
+function memInfo({ root = sysRoot() } = {}) {
   try { // cgroup v2
-    const raw = parseInt(fs.readFileSync('/sys/fs/cgroup/memory.current', 'utf8'), 10);
-    const maxRaw = fs.readFileSync('/sys/fs/cgroup/memory.max', 'utf8').trim();
+    const raw = parseInt(sysText(root, '/sys/fs/cgroup/memory.current'), 10);
+    const maxRaw = String(sysText(root, '/sys/fs/cgroup/memory.max') || '').trim();
     const limit = maxRaw === 'max' ? 0 : parseInt(maxRaw, 10);
     if (Number.isFinite(raw)) {
-      const st = memStat('/sys/fs/cgroup/memory.stat');
-      const inactiveFile = st.get('inactive_file') || 0;
-      const cache = st.get('file') || 0;
-      const anon = st.get('anon') || 0;
-      const used = Math.max(0, raw - inactiveFile);
-      return { used, limit: limit || os.totalmem(), raw, cache, anon, source: 'cgroup2' };
+      const f = figureV2(memStat(root + '/sys/fs/cgroup/memory.stat'), raw);
+      return { ...f, limit: (Number.isFinite(limit) && limit) || os.totalmem(), raw, source: 'cgroup2', kind: 2 };
     }
   } catch { }
   try { // cgroup v1
-    const raw = parseInt(fs.readFileSync('/sys/fs/cgroup/memory/memory.usage_in_bytes', 'utf8'), 10);
-    let limit = parseInt(fs.readFileSync('/sys/fs/cgroup/memory/memory.limit_in_bytes', 'utf8'), 10);
+    const raw = parseInt(sysText(root, '/sys/fs/cgroup/memory/memory.usage_in_bytes'), 10);
+    let limit = parseInt(sysText(root, '/sys/fs/cgroup/memory/memory.limit_in_bytes'), 10);
     if (!Number.isFinite(limit) || limit > os.totalmem() * 4) limit = 0; // "unlimited" sentinel
     if (Number.isFinite(raw)) {
-      const st = memStat('/sys/fs/cgroup/memory/memory.stat');
-      const inactiveFile = st.get('total_inactive_file') ?? st.get('inactive_file') ?? 0;
-      const cache = st.get('total_cache') ?? st.get('cache') ?? 0;
-      const anon = st.get('total_rss') ?? st.get('rss') ?? 0;
-      const used = Math.max(0, raw - inactiveFile);
-      return { used, limit: limit || os.totalmem(), raw, cache, anon, source: 'cgroup1' };
+      const f = figureV1(memStat(root + '/sys/fs/cgroup/memory/memory.stat'), raw);
+      return { ...f, limit: limit || os.totalmem(), raw, source: 'cgroup1', kind: 2 };
     }
   } catch { }
   // Bare host: os.freemem() also ignores reclaimable cache — prefer
   // MemAvailable, the kernel's own "can be handed out without swapping".
   const total = os.totalmem();
-  const mi = memStat('/proc/meminfo'); // kB values
+  const mi = memStat(root + '/proc/meminfo'); // kB values
   const avail = (mi.get('MemAvailable') || 0) * 1024;
   const raw = total - os.freemem();
-  return { used: avail ? Math.max(0, total - avail) : raw, limit: total, raw, source: 'host' };
+  return { used: avail ? Math.max(0, total - avail) : raw, limit: total, raw, source: 'host' };   // no kind: this figure did not change (only the group rungs' did)
+}
+/** B-6ae9 (r10202 (6)): THE GROUP's OWN TWO FACTS, said beside the one trigger — the kernel's memory pressure now (memory.pressure,
+ *  «some avg10»: the share of the last 10 s some task waited for memory, in %) and the processes killed for memory since the group
+ *  began (memory.events oom_kill; v1: memory.oom_control's oom_kill). A fact not read is ABSENT — never said as nought. */
+function groupFacts({ root = sysRoot() } = {}) {
+  const out = {};
+  const pr = sysText(root, '/sys/fs/cgroup/memory.pressure');
+  const m = pr && /^some avg10=(\d+(?:\.\d+)?)/m.exec(pr);
+  if (m) out.stallPct10 = Number(m[1]);
+  for (const f of ['/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/memory/memory.oom_control']) {
+    const st = memStat(root + f);   // an unreadable file answers an empty map
+    if (st.has('oom_kill')) { out.kills = Number(st.get('oom_kill')) || 0; break; }
+  }
+  return out;
 }
 
 // macOS has no /proc and no cgroups: the working-set analogue is vm_stat's
@@ -425,7 +460,7 @@ function persistHistory(writer = _histWriter) {
 }
 let _lastLoopLag = 0; // most recent 500ms-drift sample, folded into history
 function recordSample(mem, cores) {
-  const pt = { t: Date.now(), m: mem.used, l: mem.limit, c: cores, e: _lastLoopLag };
+  const pt = { t: Date.now(), m: mem.used, l: mem.limit, c: cores, e: _lastLoopLag, ...(mem.kind ? { k: mem.kind } : {}) };   // B-6ae9: `k` = the figure's kind (2: what the kernel cannot give back); an older sample has none
   _hist.fine.push(pt);
   if (_hist.fine.length > FINE_MAX) _hist.fine.splice(0, _hist.fine.length - FINE_MAX);
   if (pt.t - _lastCoarseAt >= 15 * 60 * 1000) { // 15-min ring: max-mem + avg-cpu over the window
@@ -437,6 +472,7 @@ function recordSample(mem, cores) {
       m: Math.max(...win.map((x) => x.m), 0),
       c: cs.length ? Math.round(cs.reduce((a, b) => a + b, 0) / cs.length * 100) / 100 : null,
       e: Math.max(...win.map((x) => x.e || 0), 0), // worst loop lag in the window (B-bb68)
+      ...(win.length && win.every((x) => x.k === 2) ? { k: 2 } : {}),   // B-6ae9: a window that holds an older sample is older too
     });
     if (_hist.coarse.length > COARSE_MAX) _hist.coarse.splice(0, _hist.coarse.length - COARSE_MAX);
     _lastCoarseAt = pt.t;
@@ -524,7 +560,7 @@ function startWatch({ broadcast, dataDir, intervalMs = 45000, onSample = null, w
       // sees EVERY sample — its own hysteresis (on ≥ 90 %, off < 80 %), ONE For-you item per episode; the log line below stays
       if (typeof onSample === 'function') { try { onSample(mem); } catch { /* never into the watch */ } }
       const pct = mem.limit ? (mem.used / mem.limit) * 100 : 0;
-      global.__vsMetric?.('srv-container-mem-pct', Math.round(pct));
+      global.__vsMetric?.('srv-container-mem-pct', Math.round(pct));   // B-6ae9: since this version the percent of what the kernel cannot give back (before it: the working set, the active file cache inside it)
       const level = pct >= 92 ? 2 : pct >= 80 ? 1 : 0;
       if (level === 0) { if (pct < 75) lastLevel = 0; return; }
       const cooldown = level > lastLevel ? 0 : 30 * 60 * 1000;
@@ -540,4 +576,4 @@ function startWatch({ broadcast, dataDir, intervalMs = 45000, onSample = null, w
   return () => { clearInterval(t); clearInterval(lagT); clearInterval(persistT); persistHistory(); if (_histHold) { try { _histHold.stop(); } catch { } } };
 }
 
-module.exports = { read, startWatch, loopLagNow, memInfo, memInfoAsync, history, historyHeld, historyReadAgain, persistHistory, loadHistory, recordSample, listProcs, parsePsProcs, capProcs, PS_COLUMNS, cmdlineHead, cmdlineHeadOf, CMDLINE_HEAD, useStarter, runProgram, sampleProcCpu, statTicks, SAMPLE_SLICE, SAMPLE_BOUND_MS };
+module.exports = { read, startWatch, loopLagNow, memInfo, memInfoAsync, groupFacts, figureV2, figureV1, history, historyHeld, historyReadAgain, persistHistory, loadHistory, recordSample, listProcs, parsePsProcs, capProcs, PS_COLUMNS, cmdlineHead, cmdlineHeadOf, CMDLINE_HEAD, useStarter, runProgram, sampleProcCpu, statTicks, SAMPLE_SLICE, SAMPLE_BOUND_MS };

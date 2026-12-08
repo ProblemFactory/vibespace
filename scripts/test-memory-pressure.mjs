@@ -91,6 +91,25 @@ const zh = dict(ZH), ja = dict(JA);
 const flat = (d) => (d && typeof d === 'object' && !Array.isArray(d) ? (d.strings || d) : {});
 const miss = keys.filter((k) => !(k in flat(zh)) || !(k in flat(ja)));
 ok(miss.length === 0, 'every key has zh + ja: missing ' + miss.join(' | '));
+// B-6ae9 (主开发 r10202 (5), (6)): THE ITEM's ONE NEW LINE — the file cache the system takes back, not counted (its size now) — and the
+// group's OWN two facts beside the ONE trigger, each only when it was read: a fact not read is LEFT OUT, never said as nought. RED: a
+// copy that says an unread kill count as nought
+const facts2 = MP.pressureItem({ pct: 92, used: 9 * G, limit: 10 * G, groups, back: 6 * G, facts: { stallPct10: 3.5, kills: 0 } });
+const facts0 = MP.pressureItem({ pct: 92, used: 9 * G, limit: 10 * G, groups, back: 6 * G, facts: {} });
+const lines2 = facts2.detail.split('\n'), keys2 = facts2.i18n.detail.map((r) => r.key);
+ok(lines2.includes('File cache the system takes back is not counted (6.0 GB now).') && lines2.includes('Memory pressure now: some work waited for memory 3.5% of the last 10 seconds.') && lines2.includes('Processes the kernel killed for memory since the container started: 0.'),
+  'B-6ae9: the item says the file cache the system takes back (not counted, its size) and the group\'s two facts as read (a read nought is a fact)', lines2.slice(-6));
+ok(facts0.detail.includes('File cache the system takes back is not counted') && !/Memory pressure now|Processes the kernel killed/.test(facts0.detail), 'B-6ae9: facts NOT read are left out of the item — never said as nought', facts0.detail.split('\n').slice(-4));
+const newKeys = keys2.filter((k) => /File cache the system takes back|Memory pressure now|Processes the kernel killed/.test(k));
+ok(newKeys.length === 3 && newKeys.every((k) => k in flat(zh) && k in flat(ja)), 'B-6ae9: the three new lines have zh + ja', newKeys);
+const mutFacts = editAnchor(src, '  if (facts && Number.isFinite(facts.kills)) {', '  if (facts) {', "src/memory-pressure.js");
+const dirF = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mp-facts-'));
+try {
+  fs.writeFileSync(path.join(dirF, 'mp.js'), editAnchor(mutFacts, 'killed for memory since the container started: ${facts.kills}.`', 'killed for memory since the container started: ${facts.kills || 0}.`', "src/memory-pressure.js"));
+  const MUTF = require(path.join(dirF, 'mp.js'));
+  const red = MUTF.pressureItem({ pct: 92, used: 9 * G, limit: 10 * G, groups, back: 6 * G, facts: {} });
+  ok(/Processes the kernel killed for memory since the container started: 0\./.test(red.detail), 'RED (an unread kill count said as nought, in a copy): the item claims no kill it never read (the law above bites)');
+} finally { fs.rmSync(dirF, { recursive: true, force: true }); }
 const told = MP.ownChromeNotice({ count: 3, dirs: ['/tmp/cdp-prof-1'], tmpfsDirs: ['/tmp/cdp-prof-1'], bytes: 2.5 * G });
 ok(told === 'You started 3 Chrome processes outside vibespace-browser (profile dirs on tmpfs: /tmp/cdp-prof-1, 2.5 GB). Use vibespace-browser (it keeps profiles off RAM and reports their size); if you must run your own, give it --user-data-dir under your cwd.', 'the told line: ' + told);
 ok(verdictOf(MP.renderOwnChromeNotice({ text: told }).startsWith('<system-reminder>\nYou started 3')), 'rendered as a system reminder');

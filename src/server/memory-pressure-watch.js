@@ -130,7 +130,8 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
   async function open(pct, mem) {
     const [{ groups, notRead }, tmpfs, roots] = await Promise.all([groupsNow(), tmpfsOf('/tmp'), tmpRoots('/tmp')]);
     await nameStrangers(groups);
-    const it = MP.pressureItem({ pct, used: mem.used, limit: mem.limit, groups, tmpfs, roots, notRead });
+    let facts = null; try { facts = SI.groupFacts(); } catch { facts = null; }   // B-6ae9 (r10202 (6)): the group's own two facts, each only when read
+    const it = MP.pressureItem({ pct, used: mem.used, limit: mem.limit, groups, tmpfs, roots, notRead, back: Math.max(0, (Number(mem.raw) || 0) - (Number(mem.used) || 0)), facts });
     const todos = getUserTodos && getUserTodos();
     if (todos) {
       try { const r = todos.add(INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Memory', text: it.text, detail: it.detail, i18n: it.i18n }); itemId = (r && (r.id || (r.item && r.item.id))) || null; }

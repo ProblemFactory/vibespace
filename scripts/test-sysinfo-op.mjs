@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const siSrcNow = () => fs.readFileSync(path.join(REPO, 'src/sysinfo.js'), 'utf-8');   // B-6ae9: the module's text, read when a copy is made
 // B-69a7 (主开发 r1056 3): the left-behind legs' DETACHED GRANDCHILDREN (a stand-in for what a tool leaves behind) are HELD by the
 // identity their own parent read while it still held them (pid + start time from /proc, the boot's id), and ended at the leg's end
 // through src/proc-identity.js signalIdentity — judged again at the signal — never by a pid and a name read back
@@ -47,6 +48,22 @@ process.env.HOME = home;
 process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-data-'));
 
+// B-6ae9 (主开发 r10199 / r10202): THE PLANTED GROUP — this suite's real agent and its own module read the SAME planted cgroup v2 tree,
+// handed through VIBESPACE_SYSINFO_ROOT before the agent starts: a file cache mostly ACTIVE (the case 2.312.0's working set missed)
+const G = 2 ** 30, B = (gb) => Math.round(gb * G);
+const plantV2 = (stat, { current, max = B(10), pressure = null, events = null } = {}) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-root-')), d = path.join(root, 'sys/fs/cgroup');
+  process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (TMPDIR may be a per-run folder: not a /tmp/vs-* scratch)
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'memory.current'), String(current) + '\n'); fs.writeFileSync(path.join(d, 'memory.max'), String(max) + '\n');
+  fs.writeFileSync(path.join(d, 'memory.stat'), Object.entries(stat).map(([k, v]) => `${k} ${v}`).join('\n') + '\n');
+  if (pressure != null) fs.writeFileSync(path.join(d, 'memory.pressure'), pressure);
+  if (events != null) fs.writeFileSync(path.join(d, 'memory.events'), events);
+  return root;
+};
+const ACTIVE = { anon: B(2), file: B(7), active_file: B(6), inactive_file: B(1), shmem: 0, kernel: B(0.2), slab_reclaimable: B(0.1), sock: 0 };
+const ACTIVE_ROOT = plantV2(ACTIVE, { current: B(9.2) });
+process.env.VIBESPACE_SYSINFO_ROOT = ACTIVE_ROOT;
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
 // B-b403: the daemon is ended ONCE — by the leg after the ops, else at exit (a red, a throw) — by the IDENTITY of this run's own
@@ -95,6 +112,14 @@ const sysinfo = require(REPO + '/src/sysinfo.js');
 const local = await sysinfo.read(process.cwd());
 ok(r.mem.limit === local.mem.limit, `op limit === local module limit (one source: ${r.mem.source})`);
 ok(r.mem.source === local.mem.source, `same source tag both sides (${r.mem.source})`);
+// B-6ae9: THE SAME FIGURE BOTH SIDES over the planted group — what the kernel cannot give back: anon 2 + shmem 0 + (kernel 0.2 −
+// slab_reclaimable 0.1) + sock 0 = 2.1 GiB of a 9.2 GiB total whose file cache is mostly ACTIVE (21 %, never the tip's 82 %)
+const EXPECT_ACTIVE = B(2) + (B(0.2) - B(0.1));
+ok(r.mem.source === 'cgroup2' && r.mem.kind === 2 && local.mem.kind === 2 && r.mem.used === local.mem.used && r.mem.used === EXPECT_ACTIVE && r.mem.pct === 21, `B-6ae9 PARITY: the agent's op and the module read ONE figure over the planted group — what the kernel cannot give back (${Math.round(r.mem.used / 1048576)} MiB, ${r.mem.pct} %), its kind 2 on both`);
+const siCopy = mutantCopies('sysinfo-op-b6ae9', REPO);
+const tipFigure = siCopy.load('src/sysinfo.js', editAnchor(siSrcNow(), '  return { used: Math.max(0, Math.min(raw, anon + shmem + kernel + sock)), cache: file, anon, shmem, kernel, sock };', "  return { used: Math.max(0, raw - (st.get('inactive_file') || 0)), cache: file, anon, shmem, kernel, sock };", 'src/sysinfo.js'), 'tip-figure');
+const tipSays = tipFigure.memInfo({ root: ACTIVE_ROOT });
+ok(tipSays.used !== r.mem.used && Math.round(tipSays.used / tipSays.limit * 100) === 82, `CONTROL (a one-sided edit — the module keeping the tip's figure, current − inactive_file): it reads ${Math.round(tipSays.used / tipSays.limit * 100)} % where the agent reads ${r.mem.pct} % — red by name`);
 
 // 3. drift guard: the ssh fallback script must keep producing the SAME field
 // names the route serves, or a daemon-less host silently changes shape.
@@ -482,6 +507,61 @@ process.stdout.write(rows.join('\\n') + '\\n');
   const head = await si.cmdlineHead(process.pid);
   ok(gateOf(me) && gateOf(head) && verdictOf(me.cmd.startsWith(head.replace(/…$/, '').slice(0, 60))), `F5 parity: /proc/<pid>/cmdline's head = the process table's command for the same pid ("${head && head.slice(0, 50)}…")`, { head, cmd: me && me.cmd.slice(0, 120) });
   ok(gateOf(head) && head.length <= si.CMDLINE_HEAD && (await si.cmdlineHead(2 ** 22 + 7)) === null, `F5: bounded (≤ ${si.CMDLINE_HEAD} chars); a pid that is gone answers null, never throws`);
+}
+
+// ── B-6ae9 THE POSITIVE CONTROL (主开发 r10202 (6)): each rung over a planted tree, in this process — the mostly-ACTIVE group (above)
+// beside the mostly-inactive one the first fix covered, tmpfs (shmem counted: a type), sock (beside «kernel», added once), a kernel with
+// no «kernel» field (its parts summed), cgroup v1, a host with no group; the check against the group's total; RED: the tip's figure
+{
+  const si = require(REPO + '/src/sysinfo.js');
+  const v2 = (stat, current) => si.memInfo({ root: plantV2(stat, { current }) });
+  const inactive = v2({ ...ACTIVE, active_file: B(1), inactive_file: B(6) }, B(9.2));
+  const tmpfs = v2({ ...ACTIVE, file: B(8), shmem: B(1) }, B(10.2));
+  const sock = v2({ ...ACTIVE, sock: B(0.5) }, B(9.7));
+  const noKernelField = v2({ anon: B(2), file: B(7), active_file: B(6), inactive_file: B(1), shmem: 0, kernel_stack: B(0.05), pagetables: B(0.05), slab_unreclaimable: B(0.1), slab_reclaimable: B(0.1), sock: 0 }, B(9.3));
+  const vs = { active: v2(ACTIVE, B(9.2)).used, inactive: inactive.used, tmpfs: tmpfs.used, sock: sock.used, noKernelField: noKernelField.used };
+  const K = B(0.2) - B(0.1);   // the kernel's unreclaimable part, as the module subtracts it
+  ok(vs.active === B(2) + K && vs.inactive === vs.active && vs.tmpfs === B(3) + K && vs.sock === B(2.5) + K && vs.noKernelField === B(2) + B(0.05) + B(0.05) + B(0.1),
+    'B-6ae9 cgroup v2: the mostly-ACTIVE and mostly-inactive caches read the same (neither counted), tmpfs counted (shmem), sock added once beside kernel, a kernel with no «kernel» field summed from its parts', vs);
+  const total = (st, current) => current - (st.file - st.shmem) - st.slab_reclaimable;
+  ok(v2(ACTIVE, B(9.2)).used === total(ACTIVE, B(9.2)) && [inactive, tmpfs, sock, noKernelField].every((m) => m.used <= m.raw), 'B-6ae9: the check against the group\'s total — used = current − (file − shmem) − slab_reclaimable over a consistent stat, and never above it');
+  const v1root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-v1-')), v1d = path.join(v1root, 'sys/fs/cgroup/memory');
+  process.on('exit', () => { try { fs.rmSync(v1root, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (TMPDIR may be a per-run folder: not a /tmp/vs-* scratch)
+  fs.mkdirSync(v1d, { recursive: true });
+  fs.writeFileSync(path.join(v1d, 'memory.usage_in_bytes'), String(B(9)) + '\n'); fs.writeFileSync(path.join(v1d, 'memory.limit_in_bytes'), String(B(10)) + '\n');
+  fs.writeFileSync(path.join(v1d, 'memory.stat'), `total_cache ${B(7)}\ntotal_shmem ${B(1)}\ntotal_rss ${B(2)}\ntotal_inactive_file ${B(1)}\n`);
+  const v1 = si.memInfo({ root: v1root });
+  ok(v1.source === 'cgroup1' && v1.kind === 2 && v1.used === B(3), `B-6ae9 cgroup v1: usage − total_cache + total_shmem (${(v1.used / G).toFixed(1)} GiB; the tip read 8)`, v1);
+  const hostRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-host-'));
+  process.on('exit', () => { try { fs.rmSync(hostRoot, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (TMPDIR may be a per-run folder: not a /tmp/vs-* scratch)
+  fs.mkdirSync(path.join(hostRoot, 'proc')); fs.writeFileSync(path.join(hostRoot, 'proc/meminfo'), `MemTotal: ${Math.round(os.totalmem() / 1024)} kB\nMemAvailable: ${Math.round(os.totalmem() / 2048)} kB\n`);
+  const host = si.memInfo({ root: hostRoot });
+  ok(host.source === 'host' && !host.kind && host.used === os.totalmem() - Math.round(os.totalmem() / 2048) * 1024, 'B-6ae9 a host with no group: MemTotal − MemAvailable, unchanged — no kind (its figure did not change)');
+  const tipCtl = tipFigure.memInfo({ root: ACTIVE_ROOT });
+  ok(Math.round(tipCtl.used / tipCtl.limit * 100) === 82, 'RED (the tip\'s figure on the mostly-ACTIVE group): 82 % — the active file cache counted (the control above bites)');
+  // THE GROUP's OWN TWO FACTS, each only when read (r10202 (6)): a fact not read is ABSENT, never nought
+  const factsRoot = plantV2(ACTIVE, { current: B(9.2), pressure: 'some avg10=3.50 avg60=1.00 avg300=0.50 total=123\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n', events: 'low 0\nhigh 0\nmax 12\noom 0\noom_kill 2\n' });
+  const f1 = si.groupFacts({ root: factsRoot }), f0 = si.groupFacts({ root: ACTIVE_ROOT });
+  ok(f1.stallPct10 === 3.5 && f1.kills === 2 && !('stallPct10' in f0) && !('kills' in f0), 'B-6ae9: the group\'s own facts read — pressure «some avg10» and oom_kill — and left OUT when not read (never nought)', { f1, f0 });
+  // THE HISTORY's KIND: a sample of the group's figure carries k 2; one without a kind carries none (the panel breaks the line there)
+  si.recordSample({ used: B(2), limit: B(10), kind: 2 }, 0.5); const withK = si.history(3600e3).slice(-1)[0];
+  si.recordSample({ used: B(2), limit: B(10) }, 0.5); const noK = si.history(3600e3).slice(-1)[0];
+  ok(withK.k === 2 && !('k' in noK) && /win\.every\(\(x\) => x\.k === 2\) \? \{ k: 2 \}/.test(siSrcNow()), 'B-6ae9: a history sample carries the figure\'s kind (k 2), an older one none; a coarse window that holds an older sample is older too');
+  // THE READERS a person meets: the bar in two parts (theme only), its one sentence, the older figure's one note (the chart's and a
+  // remote machine's), the line's break where the kind changes. CONTROL: a reader dropped is named
+  const PANEL = [
+    ['src/lib/sidebar-rail.js', 'parts.push(bar(d.mem.pct, `${fmt(d.mem.used)} / ${fmt(d.mem.limit)} · ${d.mem.pct}%`, backPct));', 'the bar in two parts'],
+    ['src/lib/sidebar-rail.js', "tr('Lighter: {size} of file cache the system takes back — not counted.', { size: fmt(back) })", 'its one sentence'],
+    ['src/lib/sidebar-rail.js', "if (hostId && !d.mem.kind && /^cgroup/.test(String(d.mem.source || '')))", 'a remote machine\'s older figure'],
+    ['src/lib/sidebar-rail.js', 'olderFig(p[i - 1]) !== olderFig(x) ? null : x.m', 'the line\'s break'],
+    ['src/lib/sidebar-rail.js', 'const olderNote = pts.some(olderFig)', 'the chart\'s one note'],
+    ['public/style.css', '.sys-bar-back { background: var(--text-dim); opacity: .22; }', 'the lighter part, theme only'],
+  ];
+  const ptext = Object.fromEntries([...new Set(PANEL.map((x) => x[0]))].map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf-8')]));
+  const pmiss = (t) => PANEL.filter(([rel, needle]) => !t[rel].includes(needle)).map((x) => x[2]);
+  const OLDER = "tr('Memory figures from an older version also count file cache the system takes back.')";
+  ok(pmiss(ptext).length === 0 && ptext['src/lib/sidebar-rail.js'].split(OLDER).length === 3, 'B-6ae9: the panel draws the figure in two parts, says the lighter part in one sentence, breaks the history line where the kind changes and says the older figure in ONE sentence (the chart\'s and a remote machine\'s)', pmiss(ptext));
+  ok(pmiss({ ...ptext, 'src/lib/sidebar-rail.js': ptext['src/lib/sidebar-rail.js'].replace('olderFig(p[i - 1]) !== olderFig(x) ? null : x.m', 'x.m') }).join() === 'the line\'s break', 'CONTROL (one line across the two meanings, planted): the search names it');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

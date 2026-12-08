@@ -7,8 +7,8 @@
  *
  * PURE (imports nothing): the sysinfo loop (src/sysinfo.js startWatch) drives it, the server hands the process table and
  * who-is-who; this module decides and words.
- *   · pressureStep(state, sample) — THE EPISODE: on at ≥ ON_PCT of the limit on the working-set gauge (memInfo().used =
- *     usage − inactive_file: page cache never counts — the gauge-must-fall lesson), off below OFF_PCT. ONE For-you item
+ *   · pressureStep(state, sample) — THE EPISODE: on at ≥ ON_PCT of the limit on the gauge (memInfo().used = what the kernel
+ *     cannot give back, B-6ae9: no file cache counts — the gauge-must-fall lesson), off below OFF_PCT. ONE For-you item
  *     per episode (`open`), resolved by itself when the episode ends (`close`) — never one per sample.
  *   · attribute(procs, ids) — the top process GROUPS by ΣPss with WHO started each: a keeper browser (its
  *     `--vibespace-keeper=<mark>` ⇒ profile + holders), a conversation's process tree (its wrapper pid), a Background Work
@@ -128,7 +128,7 @@ function whoOf(g) {
  * The For-you item. `tmpfs` = { mount, used, size } | null (the RAM-backed /tmp); `roots` = [{ path, bytes }] (the
  * largest /tmp/vs-* / cdp-prof-* / agent-browser-chrome-* roots). → { text, detail, i18n }.
  */
-function pressureItem({ pct, used, limit, groups = [], tmpfs = null, roots = [], notRead = null } = {}) {
+function pressureItem({ pct, used, limit, groups = [], tmpfs = null, roots = [], notRead = null, back = null, facts = null } = {}) {
   const top = (Array.isArray(groups) ? groups : []).slice(0, TOP_GROUPS);
   const P = Math.round(Number(pct) || 0);
   const first = top.length ? whoOf(top[0]) : null;
@@ -157,6 +157,20 @@ function pressureItem({ pct, used, limit, groups = [], tmpfs = null, roots = [],
   if (top.some((g) => g.kind === 'own-chrome')) {
     lines.push('', 'A conversation that started its own Chrome was told to use vibespace-browser, which keeps profiles off RAM and reports their size.');
     rows.push({ key: i18nKey('A conversation that started its own Chrome was told to use vibespace-browser, which keeps profiles off RAM and reports their size.') });
+  }
+  // B-6ae9 (r10202 (5), (6)): the file cache the system takes back is not counted (its size now), and the group's own two facts
+  // beside the one trigger — each ONLY when it was read (a fact not read is left out, never said as nought)
+  if (Number(back) > 0) {
+    lines.push('', `File cache the system takes back is not counted (${gb(back)} GB now).`);
+    rows.push({ key: i18nKey('File cache the system takes back is not counted ({size} GB now).'), params: { size: gb(back) } });
+  }
+  if (facts && Number.isFinite(facts.stallPct10)) {
+    lines.push(`Memory pressure now: some work waited for memory ${facts.stallPct10}% of the last 10 seconds.`);
+    rows.push({ key: i18nKey('Memory pressure now: some work waited for memory {pct}% of the last 10 seconds.'), params: { pct: facts.stallPct10 } });
+  }
+  if (facts && Number.isFinite(facts.kills)) {
+    lines.push(`Processes the kernel killed for memory since the container started: ${facts.kills}.`);
+    rows.push({ key: i18nKey('Processes the kernel killed for memory since the container started: {n}.'), params: { n: facts.kills } });
   }
   lines.push('', 'Nothing was stopped. This item resolves itself when memory falls below 80%.');
   rows.push({ key: i18nKey('Nothing was stopped. This item resolves itself when memory falls below 80%.') });

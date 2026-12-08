@@ -6202,6 +6202,7 @@ button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, va
 /* System rail panel (2.216.0): memory/disk bars + top processes */
 .sys-bar { position: relative; height: 16px; border-radius: var(--radius-sm); background: var(--bg-input); border: 1px solid var(--border); overflow: hidden; margin: 4px 0 8px; }
 .sys-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; opacity: .45; transition: width .4s; }
+.sys-bar-back { background: var(--text-dim); opacity: .22; }   /* B-6ae9: what the system takes back — drawn lighter, never counted */
 .sys-bar-label { position: relative; display: block; font-size: 10px; line-height: 14px; text-align: center; color: var(--text); }
 .sys-load { font-size: 11px; color: var(--text-secondary); margin: 2px 0 8px; }
 .sys-load-cpus { color: var(--text-dim); }

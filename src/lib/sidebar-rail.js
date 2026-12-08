@@ -585,7 +585,14 @@ export function installSidebarRail(Sidebar) {
         if (note) note.innerHTML = heldNote || `<div class="empty-hint empty-hint-inline">${escHtml(tr('Collecting samples — history appears after a few minutes.'))}</div>`;
         return;
       }
+      // B-6ae9 (r10202 (4)): NEVER ONE LINE ACROSS TWO MEANINGS — a sample with no kind on a group's figure is an older version's (it
+      // counted the active file cache): the memory line breaks where the kind changes, and ONE note stands under the chart while
+      // such a sample is in the window. Old samples are never recomputed; the rings age them out (24 h, 7 d)
+      const groupNow = pts.some((x) => x.k === 2) || /^cgroup/.test(String(this._railSysSource || ''));
+      const olderFig = (x) => groupNow && !x.k;
+      const olderNote = pts.some(olderFig) ? `<div class="empty-hint empty-hint-inline">${escHtml(tr('Memory figures from an older version also count file cache the system takes back.'))}</div>` : '';
       if (note) note.innerHTML = heldNote;
+      if (note && olderNote) note.innerHTML += olderNote;   // B-6ae9: the older figure's one note beside the held words
       const cs = getComputedStyle(document.documentElement);
       const col = (v, fb) => (cs.getPropertyValue(v) || fb).trim() || fb;
       const tint = (c3) => /^#[0-9a-f]{6}$/i.test(c3) ? c3 + '20' : 'transparent';
@@ -619,7 +626,7 @@ export function installSidebarRail(Sidebar) {
       // bottom) — peak ×1.2 headroom, capped at the limit; the "cur / limit"
       // label above the chart keeps the absolute context.
       const peakM = Math.max(...pts.map((x) => x.m || 0), 1);
-      mk('mem', p.map((x) => x.m), col('--blue', '#61afef'), Math.min(lim, peakM * 1.2), fmtG);
+      mk('mem', p.map((x, i) => (i > 0 && olderFig(p[i - 1]) !== olderFig(x) ? null : x.m)), col('--blue', '#61afef'), Math.min(lim, peakM * 1.2), fmtG);   // a null where the kind changes: the break
       const peakC = Math.max(...pts.map((x) => x.c ?? 0), 0.1);
       const cpuMax = d.cpus && d.cpus >= peakC ? Math.min(d.cpus, Math.max(1, Math.ceil(peakC))) : Math.ceil(peakC);
       mk('cpu', p.map((x) => x.c), col('--red', '#e06c75'), cpuMax, (v) => (typeof v === 'number' ? v.toFixed(v < 10 ? 2 : 0) : v));
@@ -647,9 +654,10 @@ export function installSidebarRail(Sidebar) {
     async _renderSystemPanel(c) {
       c.innerHTML = `<div class="empty-hint">${escHtml(tr('Loading…'))}</div>`;
       const fmt = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB';
-      const bar = (pct, label) => {
+      const bar = (pct, label, backPct = 0) => {
         const color = pct >= 92 ? 'var(--red, #e55)' : pct >= 80 ? 'var(--yellow, #e5c07b)' : 'var(--green, #3fb950)';
-        return `<div class="sys-bar" title="${escHtml(label)}"><div class="sys-bar-fill" style="width:${Math.min(100, pct)}%;background:${color}"></div><span class="sys-bar-label">${escHtml(label)}</span></div>`;
+        const back = backPct > 0 ? `<div class="sys-bar-fill sys-bar-back" style="left:${Math.min(100, pct)}%;width:${backPct}%"></div>` : '';   // B-6ae9: the lighter part (theme: .sys-bar-back)
+        return `<div class="sys-bar" title="${escHtml(label)}"><div class="sys-bar-fill" style="width:${Math.min(100, pct)}%;background:${color}"></div>${back}<span class="sys-bar-label">${escHtml(label)}</span></div>`;
       };
       let hostsList = [];
       try { hostsList = (await fetchJson('/api/hosts'))?.hosts || []; } catch {}
@@ -672,17 +680,18 @@ export function installSidebarRail(Sidebar) {
         if (!c.isConnected || hostId !== (this._railSysHost || '')) return; // stale response after a switch
         if (!d || d.error) { live.innerHTML = `<div class="empty-hint">${escHtml(d?.error || tr('Machine unreachable'))}</div>`; return; }
         if (!hostId) this._railSysBadge(d.mem?.pct || 0); // the taskbar badge tracks THIS instance only
+        if (!hostId && d.mem) this._railSysSource = d.mem.source || '';   // B-6ae9: the history chart reads which figure this instance draws
         const parts = [];
         if (d.mem) {
           parts.push(`<div class="usage-section-title">${escHtml(tr('Memory'))}</div>`);
-          parts.push(bar(d.mem.pct, `${fmt(d.mem.used)} / ${fmt(d.mem.limit)} · ${d.mem.pct}%`));
-          // The cgroup's own total counts reclaimable page cache; a
-          // file-heavy pod sits at 100% of it forever while nothing is wrong.
-          // We show the working set (kubectl-top definition) and name the
-          // difference, so this panel and any other tool can be reconciled.
-          if (d.mem.raw > d.mem.used * 1.15 && d.mem.cache > 0) {
-            parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('cgroup total {raw} incl. {cache} file cache (reclaimable, not counted above)', { raw: fmt(d.mem.raw), cache: fmt(d.mem.cache) }))}</div>`);
-          }
+          // B-6ae9 (r10202 (3)): THE BAR IN TWO PARTS — solid, what the kernel cannot give back (the figure, its label on it); lighter,
+          // what the system takes back (the group's own total beyond it), said in one short sentence — never counted
+          const back = Math.max(0, (Number(d.mem.raw) || 0) - (Number(d.mem.used) || 0)), lim = Number(d.mem.limit) || 0;
+          const backPct = lim ? Math.min(100 - Math.min(100, d.mem.pct), Math.round(back / lim * 100)) : 0;
+          parts.push(bar(d.mem.pct, `${fmt(d.mem.used)} / ${fmt(d.mem.limit)} · ${d.mem.pct}%`, backPct));
+          if (backPct >= 1) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Lighter: {size} of file cache the system takes back — not counted.', { size: fmt(back) }))}</div>`);
+          // a machine whose agent is older answers its group's figure with no kind: drawn as it comes, said in the one sentence
+          if (hostId && !d.mem.kind && /^cgroup/.test(String(d.mem.source || ''))) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Memory figures from an older version also count file cache the system takes back.'))}</div>`);
           if (!hostId && d.mem.pct >= 80) parts.push(`<div class="usage-warn">${escHtml(tr('Close to the container limit — the kernel may OOM-kill the whole instance (all sessions die). Stop the top consumers below.'))}</div>`);
         }
         if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };   // C2 (stage C): the off-screen part (GET /api/sysinfo's historiesOff) drawn with the census's rows
