@@ -1325,7 +1325,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     CX.transcriptConvertAsync = real;
     const CXs = read('src/adapters/codex.js');
     ok(dd.why === 'beyond-reach' && dd.asks.length === 0 && dd.status === 1 && !dd.seed && ddRed.why === 'late' && ddRed.asks.includes('seed')
-      && /if \(!e && kind === 'status'\) \{ const kh = KEPT_HELD\.get\(key\);[^\n]*: \{ held: false, at: 0, byte: 0 \}; \}/.test(CXs) && CXs.includes("if (kind !== 'status' && kind !== 'keep' && e) e.at = Date.now();") && !/WALKED\.(get|set)/.test(read('src/transcript-service.js')),
+      && /if \(!e && kind === 'status'\) \{ const kh = KEPT_HELD\.get\(key\);[^\n]*: \{ held: false, at: 0, byte: 0 \}; \}/.test(CXs) && CXs.includes("if (kind !== 'status' && e) e.at = Date.now();") && !/WALKED\.(get|set)/.test(read('src/transcript-service.js')),
       `MUST TWO (主开发 r9835): REACH IS JUDGED FROM WHAT IS HELD NOW — a page driver ended, the worker dropped its pass: a shown attach of the file (past reach) asks the walk nothing (${J(dd.asks)}; the worker's status once: ${dd.status}) and is answered at once («${dd.why}»); a status creates no pass and is no use of one; no map of what was walked — RED (an ended driver credited as walked to the end): it asks ${J(ddRed.asks)} and sits out the bound («${ddRed.why}»)`, { dd, ddRed });
 
     // 主开发 r9990 MUST A: ONE UNIT FOR ONE JUDGEMENT — the worker's status answers its pass's place in BYTES (the next line's start), the
@@ -1386,7 +1386,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     // r9990: A STATUS TOUCHES NOTHING — after a pass walked its file to the end: an append, then a status: the pass's size is not grown;
     // the file replaced under its name, then a status: «not held», and the pass is not dropped (a walking ask's to drop) — RED: a copy
     // whose status grows the size and drops a replaced file's pass
-    const UNTOUCH = copyOfSrc('src/adapters/codex.js', anchored(anchored(read('src/adapters/codex.js'), "  if (kind !== 'status' && kind !== 'keep' && e) e.size = Math.max(e.size, st.size);", '  if (e) e.size = Math.max(e.size, st.size);', '§26 a status grows the size'),
+    const UNTOUCH = copyOfSrc('src/adapters/codex.js', anchored(anchored(read('src/adapters/codex.js'), "  if (kind !== 'status' && e) e.size = Math.max(e.size, st.size);", '  if (e) e.size = Math.max(e.size, st.size);', '§26 a status grows the size'),
       "{ if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }", '{ PASSES.delete(key); e = null; }', "§26 a status drops a replaced file's pass"));
     const touches = (M, tag) => {
       const P = M._passesForTest(null); P.clear(); M._overForTest().clear();
@@ -1635,7 +1635,7 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
   const { SafeFs: SafeFs27 } = require(path.join(REPO, 'src/safe-fs.js')), SSk = require(path.join(REPO, 'src/session-store.js'));
   const KDIR = path.join(HOME, 'kept-27'), keep = { dir: KDIR, floor: 0 }, realAsync = CXk.transcriptConvertAsync;
   const SIG = PASS.inputsSig({ sent: [], hideEmptyHooks: true });
-  const reset = (M) => { M._passesForTest(null, 512).clear(); M._overForTest().clear(); const K = M._keptForTest(); K.KEPT_OUT.length = 0; K.KEPT_HELD.clear(); };
+  const reset = (M) => { M._passesForTest(null, 512).clear(); M._overForTest().clear(); const K = M._keptForTest(); K.KEPT_OUT.length = 0; K.KEPT_HELD.clear(); K.KEPT_AT.clear(); };
   const askM = (M, f, q) => { let x = null; for (let g = 0; g < 400; g++) { x = M.transcriptConvert(f, 'claude', { prefix: PREFIX, threadId: SID, keep, ...q }); if (!(x && x.__foldMore)) break; } return x; };
   const fileK = (tag, L) => { const f = path.join(HOME, `k27-${tag}.jsonl`); fs.writeFileSync(f, L.join('\n') + '\n'); return f; };
   const nameK = (f) => { const st = fs.statSync(f); return PASS.keptName(st.dev, st.ino, PREFIX, SID); };
@@ -1697,31 +1697,33 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
       }
       reset(M);
       const s = askM(M, f, { kind: 'seed', byte: E[runStarts(A.L).filter((x) => x >= kst.cp.line).pop()].start, ino, kept: { name: item.name } });
-      const g = askM(M, f, { kind: 'range', a: 0, b: 4, keptSeeded: true });
+      const g = askM(M, f, { kind: 'range', a: 0, b: 4, keptFrom: s && s.kept });   // the resident's own kept marks (r10299 (1))
       return { made: true, seeded: !!(s && s.seed), range: g && g.notHere ? g.notHere : Array.isArray(g && g.messages) ? 'range' : J(g), differs: !!(g && g.keptDiffers), name: g && g.keptName === item.name };
     };
-    const NOCHECK = codexCopy('if (q.keptSeeded === true) {', 'if (false) {', '§27 the walk confirms it');
+    const NOCHECK = codexCopy('      if (keptFrom) {\n', '      if (false) {\n', '§27 the walk confirms it');
     const cx = confirm(CXk, true), co = confirm(CXk, false), cr = confirm(NOCHECK, true);
     ok(cx.made && cx.seeded && cx.range === 'unconfirmed' && cx.differs && cx.name && co.made && co.range === 'range' && cr.made && cr.range === 'range',
       `(b) THE WALK CONFIRMS IT: a file changed in place past its head at the same size is still named by its kept state (seeded: ${cx.seeded}); its resident's range waits for the walk — «${cx.range}», the bytes differ (${cx.differs}): the state to be replaced; CONTROL the unchanged file: «${co.range}» — RED (no check): «${cr.range}» beside the wrongly seeded tail`, { cx, co, cr });
 
-    // (a) WHEN IT IS WRITTEN AGAIN, over a run of appends: the first end writes; appends and quiet asks inside the gap write nothing; past
-    // the gap with new bytes one quiet ask writes; at once again none; a pass dropped past the gap with new bytes writes once. RED: no gap
+    // (a) WHEN IT IS WRITTEN AGAIN, over a run of appends (r10299: the quiet write WIRED — a walk's end; the bound a FILE's): the first
+    // end writes; walks inside the gap write nothing; past the gap with new bytes one walk's end writes; at once again none; a pass
+    // dropped past the gap with new bytes writes once. RED: no gap
     const writes = (M) => {
-      reset(M); const f = fileK(`wr-${M === CXk ? 'n' : 'r'}`, A.L), f2 = fileK(`wr2-${M === CXk ? 'n' : 'r'}`, A.L), nm = nameK(f), seen = [];
-      const count = (x) => { for (const i of (x && x.__kept) || []) if (i.name === nm) seen.push(i.why); };
+      reset(M); const f = fileK(`wr-${M === CXk ? 'n' : 'r'}`, A.L), f2 = fileK(`wr2-${M === CXk ? 'n' : 'r'}`, A.L), nm = nameK(f), seen = []; let asks = 0;
+      const count = (x) => { asks++; for (const i of (x && x.__kept) || []) if (i.name === nm) seen.push(i.why); };
       count(askM(M, f, { kind: 'pass' }));
-      for (let i = 0; i < 4; i++) { fs.appendFileSync(f, A.L[1 + i] + '\n'); count(askM(M, f, { kind: 'pass' })); count(askM(M, f, { kind: 'keep' })); }
-      const P = M._passesForTest(), gap = M._keptForTest().KEEP_GAP_MS, back = () => { for (const e of P.values()) if (e.keptAt !== undefined) e.keptAt -= gap + 1; };
-      back(); count(askM(M, f, { kind: 'keep' })); count(askM(M, f, { kind: 'keep' }));
+      for (let i = 0; i < 4; i++) { fs.appendFileSync(f, A.L[1 + i] + '\n'); count(askM(M, f, { kind: 'pass' })); count(askM(M, f, { kind: 'pass' })); }
+      const P = M._passesForTest(), K = M._keptForTest(), gap = K.KEEP_GAP_MS;
+      const back = () => { for (const e of P.values()) if (e.keptAt !== undefined) e.keptAt -= gap + 1; for (const v of K.KEPT_AT.values()) v.at -= gap + 1; };
+      back(); count(askM(M, f, { kind: 'pass' })); count(askM(M, f, { kind: 'pass' }));
       fs.appendFileSync(f, A.L[6] + '\n'); count(askM(M, f, { kind: 'pass' })); back();
       M._passesForTest(1); count(askM(M, f2, { kind: 'pass' })); M._passesForTest(null);
-      return seen;
+      return { seen, asks };
     };
-    const NOGAP = codexCopy("  if (why !== 'first' && e.keptAt !== undefined && now - e.keptAt < KEEP_GAP_MS) return false;\n", '', '§27 the write gap');
-    const wn = writes(CXk), wr = writes(NOGAP);
+    const NOGAP = codexCopy("  if (last && (now - last.at < KEEP_GAP_MS || !((e.byte || 0) > last.byte))) return false;   // the file's last state: inside the gap, or nothing new\n", "  if (last && !((e.byte || 0) > last.byte)) return false;\n", '§27 the write gap');
+    const { seen: wn, asks: wa } = writes(CXk), { seen: wr } = writes(NOGAP);
     ok(J(wn) === J(['first', 'quiet', 'drop']) && wr.length > wn.length,
-      `(a) WHEN IT IS WRITTEN AGAIN: over four appends, nine asks — ${wn.length} writes (${wn.join(', ')}): the first end, one quiet ask past the gap with new bytes, the pass dropped past it — RED (no gap): ${wr.length} (${wr.join(', ')})`, { wn, wr });
+      `(a) WHEN IT IS WRITTEN AGAIN: over five appends, ${wa} walks — ${wn.length} writes (${wn.join(', ')}): the first end, one walk's end past the file's gap with new bytes (the quiet write, wired), the pass dropped past it — RED (no gap): ${wr.length} (${wr.join(', ')})`, { wn, wr });
 
     // (d) A READ THAT MISSES THE BOUND IS NOT LOST: the worker finishes the resume and HOLDS it — the next status says held (kept), and the
     // next seed is answered from what it holds, even with the state's file gone
@@ -1735,7 +1737,8 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
       `(d) A READ THAT MISSES THE BOUND IS NOT LOST: the resume is HELD — the next status: held ${stH && stH.held}, kept ${stH && stH.kept}, at byte ${stH && stH.byte} (the checkpoint's ${kH.cp.start}); the next seed answered from what is held with the file gone (${!!(sH2 && sH2.seed)})`);
 
     // (e) THE CEILING's ORDER IS THE HUB's OWN RECORD OF USE, never the file system's access times; (f) A FAILED WRITE is said once and
-    // none is tried again; (c) A CONVERSATION's STATES DROPPED — at once by the archive's write (dropNow: gone when it returns), awaited
+    // none is tried again; (c) A CONVERSATION's STATES DROPPED — by the archive's write (dropArchived: its rows at once, its files OFF the
+    // loop — no synchronous file call — gone when its promise resolves, r10299 (5)), awaited
     // by the Rescue (drop)
     const KD2 = path.join(HOME, 'kept-27-ks'); KS._setDirForTest(KD2);
     const wrote = [], SW = { dirty: (file, o) => { wrote.push(o.name); const b = o.produce(); const bufs = b && b.list ? b.list : [b]; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.concat(bufs.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(x))))); if (o.onWritten) o.onWritten(true, null); }, forget: () => { }, byRef: (l) => ({ list: l }) };
@@ -1743,11 +1746,13 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
     const mk = (i, conv) => ({ name: cryptoK.createHash('sha256').update(`k27-${i}`).digest('hex'), conv, prefix: PREFIX, size: 10, byte: 0, hash: 'h', ab: new ArrayBuffer(1000) });
     const m1 = mk(1, 'c1'), m2 = mk(2, 'c2'), m3 = mk(3, 'c3'), m4 = mk(4, 'c4');
     KS.keep([m1, m2]); await KS.load(); await flush();
-    const IX = KS._stateForTest().index; IX[m1.name].usedAt = 2000; IX[m2.name].usedAt = 1000;   // m1 used last by the hub's record
+    const IX = KS._stateForTest().index; IX[m1.name].usedAt = Date.now() - 2000; IX[m2.name].usedAt = Date.now() - 3000;   // m1 used last by the hub's record
     fs.utimesSync(path.join(KD2, m1.name), new Date(1000), new Date(1000)); fs.utimesSync(path.join(KD2, m2.name), new Date(9e12), new Date(9e12));   // the access times say the opposite
     KS.keep([m3, m4]); await flush();
     const left = [m1, m2, m3, m4].map((m) => fs.existsSync(path.join(KD2, m.name)));
-    const nowDrop = KS.dropNow('c1'), goneAtOnce = !fs.existsSync(path.join(KD2, m1.name));
+    const SYNC27 = Object.keys(fs).filter((k) => /Sync$/.test(k) && typeof fs[k] === 'function'), real27 = new Map(SYNC27.map((k) => [k, fs[k]])); let syncCalls = 0, dropP = null;
+    try { for (const k of SYNC27) fs[k] = function (...x) { syncCalls++; return real27.get(k).apply(this, x); }; dropP = KS.dropArchived('c1'); } finally { for (const k of SYNC27) fs[k] = real27.get(k); }
+    const rowGone = !KS._stateForTest().index[m1.name], nowDrop = await dropP, goneAtOnce = rowGone && !fs.existsSync(path.join(KD2, m1.name)) && syncCalls === 0;
     const later = await KS.drop('c3'), goneAfter = !fs.existsSync(path.join(KD2, m3.name));
     const warns = []; const cw = console.warn; console.warn = (...x) => warns.push(x.join(' '));
     try {
@@ -1756,14 +1761,15 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
       KS.keep([mk(5, 'c5')]); await KS.load(); await flush(); const t1 = tries;
       KS.keep([mk(6, 'c6')]); await flush(); KS.keep([mk(7, 'c7')]); await flush();
       ok(J(left) === J([true, false, true, true]) && nowDrop === 1 && goneAtOnce && later === 1 && goneAfter && t1 >= 1 && tries === t1 && warns.filter((w) => /\[kept-seed\]/.test(w) && /could not be written/.test(w)).length === 1,
-        `(e) THE CEILING BY THE HUB's RECORD OF USE: past a ceiling of three, the least recently used by the index goes (kept: ${J(left)}) though the file system's access times say the opposite; (c) dropNow: ${nowDrop} gone before it returns (${goneAtOnce}), drop: ${later} gone when awaited (${goneAfter}); (f) a failed write said ${warns.filter((w) => /could not be written/.test(w)).length} time(s), writes tried ${tries} (none after the first failure: ${tries === t1})`, { left, warns, tries, t1 });
+        `(e) THE CEILING BY THE HUB's RECORD OF USE: past a ceiling of three, the least recently used by the index goes (kept: ${J(left)}) though the file system's access times say the opposite; (c) the archive's drop: its row gone at once (${rowGone}), ${nowDrop} file gone when its promise resolved, ${syncCalls} synchronous file call(s) (${goneAtOnce}), drop: ${later} gone when awaited (${goneAfter}); (f) a failed write said ${warns.filter((w) => /could not be written/.test(w)).length} time(s), writes tried ${tries} (none after the first failure: ${tries === t1})`, { left, warns, tries, t1 });
     } finally { console.warn = cw; KS._setWriterForTest(null); KS._setCeilingForTest(null); }
 
     // (c) THE HOOKS, pinned: the archive's write drops at once before it is handed on; the Rescue drops after its swap, before it answers
     const PRS = read('src/routes/persistence.js'), TSS = read('src/transcript-service.js');
-    ok(/const next = normalizeUserState\(data\);\n {4}keptDropArchived\(prev, next\);/.test(PRS) && /require\('\.\.\/kept-seed\.js'\)\.dropNow\(/.test(PRS)
+    ok(/const next = normalizeUserState\(data\);\n {4}keptDropArchived\(prev, next\);/.test(PRS) && /KS\.dropArchived\(/.test(PRS) && /if \(!KS\.isActive\(\)\) return;/.test(PRS)
+      && /userStateHold\.after = \(answer, o\) => after0\(\(ok\) => KS\.whenDropped\(\(\) => answer\(ok\)\), o\);/.test(PRS)
       && /fs\.renameSync\(tmp, fp\);\n {4}try \{ fs\.chmodSync\(fp, 0o600\); \} catch \{ \}\n {4}try \{ await keptSeed\(\)\.drop\(r\.sessionId\); \} catch \{ \}/.test(TSS),
-      '(c) THE HOOKS: the archive (every door of the user state answers after writeUserState, which drops the archived conversation\'s kept states at once) and the Rescue (after its swap, before it answers)');
+      '(c) THE HOOKS: the archive (writeUserState drops the archived conversation\'s kept states off the loop, only once a switch road ran in this life; every answer of the user state waits for those files: its hold\'s after()) and the Rescue (after its swap, before it answers)');
 
     // (g) WITH THE SWITCH OFF NOTHING IS KEPT AND THE FOLDER IS NEVER MADE: the attach's walk and seed ask the lane nothing; RED: a copy
     // that walks without the switch asks with the kept folder
@@ -1782,16 +1788,16 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
       `(g) WITH THE SWITCH OFF: the attach's walk and seed asked the lane ${go.asks} time(s), no folder made (${!fs.existsSync(KD3)}) — RED (a walk without the switch): ${goRed.keep} ask(s) naming the kept folder`);
 
     // (h) NO NEW WORD: a kept seed not yet confirmed reads on the page as today's «unseeded» (E1's slab and its sentence); the ask said
-    // keptSeeded. RED: a copy that hands the lane's own word through
+    // the resident's kept marks. RED: a copy that hands the lane's own word through
     const unconf = async (T) => {
       let asked = null; CXk.transcriptConvertAsync = (fp, b, q) => { if (q && q.kind === 'range') asked = q; return Promise.resolve(q && q.kind === 'range' ? { notHere: 'unconfirmed' } : { at: 1, lines: 1, done: true }); };
-      try { T._walksForTest.reset(); const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SSk.SessionMessages(x, undefined, {}), hosts: null }); const r = await svc.gapSlabAt({ backend: 'claude', sessionId: SID, cwd: HOME }, fA, 0, 4, { prefix: PREFIX, ranges: true, keptSeeded: true, rangeWaitMs: 1000 }); return { cards: r && r.cards, kept: !!(asked && asked.keptSeeded) }; }
-      catch (e) { return { cards: `threw: ${e.message}`, kept: !!(asked && asked.keptSeeded) }; }
+      try { T._walksForTest.reset(); const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SSk.SessionMessages(x, undefined, {}), hosts: null }); const r = await svc.gapSlabAt({ backend: 'claude', sessionId: SID, cwd: HOME }, fA, 0, 4, { prefix: PREFIX, ranges: true, keptFrom: { byte: 0, hash: 'h' }, rangeWaitMs: 1000 }); return { cards: r && r.cards, kept: !!(asked && asked.keptFrom) }; }
+      catch (e) { return { cards: `threw: ${e.message}`, kept: !!(asked && asked.keptFrom) }; }
       finally { CXk.transcriptConvertAsync = realAsync; T._walksForTest.reset(); }
     };
     const hn = await unconf(TSK), hr = await unconf(tsCopy("cards = rc && rc.notHere === 'unconfirmed' ? 'unseeded' : (rc && rc.notHere) || 'slab';", "cards = (rc && rc.notHere) || 'slab';", '§27 no new word'));
     ok(hn.cards === 'unseeded' && hn.kept && hr.cards === 'unconfirmed',
-      `(h) NO NEW WORD: an unconfirmed kept seed's older page reads «${hn.cards}» (E1's slab and its sentence, as today); the ask said keptSeeded: ${hn.kept} — RED (the lane's word handed through): «${hr.cards}»`);
+      `(h) NO NEW WORD: an unconfirmed kept seed's older page reads «${hn.cards}» (E1's slab and its sentence, as today); the ask carried the resident's kept marks: ${hn.kept} — RED (the lane's word handed through): «${hr.cards}»`);
 
     // (f) NOTHING OF IT ON THE MAIN LOOP: a shown attach seeded from a kept state through the REAL lane — the main thread reads no state
     // and parses none (counted); the loop's longest turn during it is printed, not judged (a count stands for the law)
@@ -1816,6 +1822,251 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
     ok(!!fr && fr.why === 'seeded' && fr.kept === true && !!(fr.seed && fr.seed.kept) && mainReads === 0 && mainParses === 0,
       `(f) NOTHING OF IT ON THE MAIN LOOP: a shown attach seeded from a kept state through the real lane («${fr && fr.why}», kept ${fr && fr.kept}) — the main thread read ${mainReads} state(s) and parsed ${mainParses}; the loop's longest turn during it ${Math.round(h.max / 1e6)} ms (printed, not judged)`);
   } finally { CXk.transcriptConvertAsync = realAsync; reset(CXk); CXk._passesForTest(null, null); KS._setDirForTest(KDIR); }
+}
+
+console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is of the seed itself on every range road; another converter\'s state never restored; nothing kept out of reach; nothing held after the landing; nothing of it with the switch off, nothing synchronous with it on');
+{
+  const v8q = require('v8'), cryptoQ = require('crypto');
+  const CXq = require(path.join(REPO, 'src/adapters/codex.js')), KSq = require(path.join(REPO, 'src/kept-seed.js')), TSq = require(path.join(REPO, 'src/transcript-service.js'));
+  const SSq = require(path.join(REPO, 'src/session-store.js'));
+  const realQ = CXq.transcriptConvertAsync, KDQ = path.join(HOME, 'kept-28'), keepQ = () => ({ dir: KSq.dir(), floor: 0 });   // the folder the module names now
+  const resetQ = (M) => { M._passesForTest(null, 512).clear(); M._overForTest().clear(); const K = M._keptForTest(); K.KEPT_OUT.length = 0; K.KEPT_HELD.clear(); K.KEPT_AT.clear(); };
+  const askQ = (M, f, q) => { let x = null; for (let g = 0; g < 400; g++) { x = M.transcriptConvert(f, 'claude', { prefix: PREFIX, threadId: SID, keep: keepQ(), ...q }); if (!(x && x.__foldMore)) break; } return x; };
+  const fileQ = (tag, L) => { const f = path.join(HOME, `k28-${tag}.jsonl`); fs.writeFileSync(f, L.join('\n') + '\n'); return f; };
+  const nameQ = (f) => { const st = fs.statSync(f); return PASS.keptName(st.dev, st.ino, PREFIX, SID); };
+  const hexQ = (t) => cryptoQ.createHash('sha256').update(t).digest('hex');
+  const flushQ = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, 20)); };
+  const srcCopy = (rel, edits) => { let t = read(rel); for (const [a, b, why] of edits) t = anchored(t, a, b, why); return copyOfSrc(rel, t); };
+  // a store writer that lands in the call (its onWritten at once), every producer it was handed captured
+  const handed = [];
+  const writeOf = (file, b) => { const bufs = b && b.list ? b.list : [b]; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.concat(bufs.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(x))))); };
+  const SWQ = { dirty: (file, o) => { handed.push(o); const b = o.produce(); if (b !== null && b !== undefined) writeOf(file, b); if (o.onWritten) o.onWritten(true, null); }, forget: () => { }, byRef: (l) => ({ list: l }) };
+  const E = entriesOf(A.L), RS = runStarts(A.L);
+  const stateOf = (it) => v8q.deserialize(Buffer.from(it.ab));
+  const lineOf = (it) => RS.filter((x) => x >= stateOf(it).cp.line).pop();
+  const itemQ = (tag, conv, n = 1000) => ({ name: hexQ(`k28-${tag}`), conv, prefix: PREFIX, size: 10, byte: 0, hash: 'h', since: Date.now(), ab: new ArrayBuffer(n) });
+  try {
+    // ── (1) THE CHECK IS OF THE SEED ITSELF, ON EVERY ROAD THAT SERVES A RANGE: a walk keeps K; a shown attach seeds the resident from K
+    // (its stamp carries K's checkpoint and digest); then (changed) the file changed in place past its head, or (replaced) changed AND a
+    // later walk keeps K2 from the new bytes, its pass trimmed before the scroll; the person scrolls through the GAP road (rangeRoad →
+    // gapSlabAt) or the OLDER-PAGE road (olderAt). CONTROL (same): the range. REDs: the tip's olderAt (no marks handed), the tip's
+    // confirm (the state on disk now)
+    const laneQ = (M) => async (fp, b, q) => { let x = null; for (let g = 0; g < 400; g++) { x = M.transcriptConvert(fp, b, q); if (!(x && x.__foldMore)) break; } if (x && typeof x === 'object' && x.__kept) { const it = x.__kept; delete x.__kept; delete x.__transfer; KSq.keep(it); } return x; };
+    const refQ = { backend: 'claude', sessionId: SID, cwd: HOME };
+    const change1 = (f, before) => { const b = fs.readFileSync(f), at = b.indexOf('"text":"', 4096); if (at < 0 || at + 9 >= before) return false; const fd = fs.openSync(f, 'r+'); try { const c = b[at + 8]; fs.writeSync(fd, Buffer.from([c === 0x61 ? 0x62 : 0x61]), 0, 1, at + 8); } finally { fs.closeSync(fd); } return true; };
+    const scene = async ({ M, T, road, kind, tag }) => {
+      resetQ(M); T._walksForTest.reset(); KSq._setDirForTest(path.join(KDQ, `c1-${tag}`)); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false);
+      const f = fileQ(`c1-${tag}`, A.L), ino = fs.statSync(f).ino;
+      const r0 = askQ(M, f, { kind: 'pass' }), K = r0 && r0.__kept && r0.__kept[0]; if (!K) return { made: false, why: 'no state' };
+      KSq.keep([K]); await KSq.load(); await flushQ();
+      resetQ(M);
+      const line = lineOf(K), s = askQ(M, f, { kind: 'seed', byte: E[line].start, ino, kept: { name: K.name } });
+      if (!(s && s.seed && s.kept)) return { made: false, why: 'not seeded' };
+      const stamp = { seeded: true, kept: s.kept, byte: E[line].start, ino };
+      if (kind !== 'same' && !change1(f, K.byte)) return { made: false, why: 'no text before the checkpoint' };
+      let K2 = null;
+      if (kind === 'replaced') {
+        M._keptForTest().KEPT_AT.clear();   // ten minutes on
+        const r2 = askQ(M, f, { kind: 'pass' }); K2 = r2 && r2.__kept && r2.__kept[0];
+        if (K2) { KSq.keep([K2]); await flushQ(); }
+        M._passesForTest().clear();   // the bound trimmed that pass
+      }
+      M._keptForTest().KEPT_HELD.clear();
+      CXq.transcriptConvertAsync = laneQ(M);
+      let cards;
+      try {
+        const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SSq.SessionMessages(x, undefined, {}), hosts: null });
+        if (road === 'gap') { const o = T.rangeRoad({ rangeOn: true, stamp, ceilLine: line }).opts; const r = await svc.gapSlabAt(refQ, f, Math.max(0, line - 4), line, { prefix: PREFIX, ...o, rangeWaitMs: 60000 }); cards = r && r.cards; }
+        else { const r = await svc.olderAt(refQ, f, { totalLines: A.L.length, tailStartLine: line }, { endLine: line, count: 4, prefix: PREFIX, seeded: true, keptFrom: stamp.kept, rangeWaitMs: 60000 }); cards = r && (r.refused ? `refused ${r.why}` : r.cards); }
+      } catch (e) { cards = `threw: ${e.message}`; }
+      finally { CXq.transcriptConvertAsync = realQ; T._walksForTest.reset(); }
+      await flushQ();
+      const row = (KSq._stateForTest().index || {})[K.name];
+      return { made: true, cards, row: !row ? 'none' : row.hash === K.hash ? 'K' : 'K2', replaced: !!K2 && K2.hash !== K.hash };
+    };
+    const R1 = {};
+    for (const road of ['gap', 'older']) for (const kind of ['same', 'changed', 'replaced']) R1[`${road}/${kind}`] = await scene({ M: CXq, T: TSq, road, kind, tag: `${road}-${kind}` });
+    const OLDER_RED = srcCopy('src/transcript-service.js', [['cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine });', 'cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, rangeWaitMs, ceilLine });', '§28 the older-page road hands no kept marks (the tip)']]);
+    const DISK_RED = srcCopy('src/adapters/codex.js', [['        const got = keptFrom ? e.pass.digestAt(keptFrom.byte) : undefined, differs = got !== undefined && got !== keptFrom.hash;\n',
+      '        const dk = (() => { try { const k = HP.keptParse(fs.readFileSync(path.join(keep.dir, HP.keptName(st.dev, st.ino, prefix, threadId)))); return k.state ? { byte: k.state.cp.start, hash: k.state.cp.hashAt } : null; } catch { return null; } })();\n'
+      + '        const got = dk ? e.pass.digestAt(dk.byte) : undefined, differs = got !== undefined && got !== dk.hash;\n', '§28 the confirm reads the state on disk now (the tip)']]);
+    const red1 = { olderChanged: await scene({ M: CXq, T: OLDER_RED, road: 'older', kind: 'changed', tag: 'red-older-changed' }), olderReplaced: await scene({ M: CXq, T: OLDER_RED, road: 'older', kind: 'replaced', tag: 'red-older-replaced' }),
+      gapReplaced: await scene({ M: DISK_RED, T: TSq, road: 'gap', kind: 'replaced', tag: 'red-gap-replaced' }) };
+    const made1 = [...Object.values(R1), ...Object.values(red1)].every((x) => x.made) && R1['gap/replaced'].replaced && R1['older/replaced'].replaced;
+    ok(made1 && ['gap', 'older'].every((r) => R1[`${r}/same`].cards === 'range' && R1[`${r}/changed`].cards === 'unseeded' && R1[`${r}/replaced`].cards === 'unseeded')
+      && R1['gap/changed'].row === 'none' && R1['gap/replaced'].row === 'K2' && R1['older/replaced'].row === 'K2'
+      && red1.olderChanged.cards === 'range' && red1.olderReplaced.cards === 'range' && red1.gapReplaced.cards === 'range',
+      `(1) THE CHECK IS OF THE SEED ITSELF, ON EVERY ROAD: a resident seeded from K — the gap road: unchanged «${R1['gap/same'].cards}», changed in place «${R1['gap/changed'].cards}» (K dropped: ${R1['gap/changed'].row === 'none'}), K replaced by a later walk and its pass trimmed «${R1['gap/replaced'].cards}» (K2 stays: ${R1['gap/replaced'].row}); the older-page road: «${R1['older/same'].cards}», «${R1['older/changed'].cards}», «${R1['older/replaced'].cards}» — RED (the tip's older-page road, no marks handed): changed «${red1.olderChanged.cards}», replaced «${red1.olderReplaced.cards}»; RED (the tip's confirm, the state on disk now): replaced «${red1.gapReplaced.cards}» beside the wrongly seeded tail`, { R1, red1 });
+
+    // ── (2) A STATE WRITTEN BY ANOTHER CONVERTER IS NEVER RESTORED: the state carries its shape's mark, computed; another mark is dropped
+    // and the open unseeded; the converter gains a field — another mark; RED: a hand-kept mark — the field gained, the old state restored
+    resetQ(CXq); KSq._setDirForTest(path.join(KDQ, 'mark')); KSq._setWriterForTest(SWQ);
+    const fM = fileQ('mark', A.L), rM = askQ(CXq, fM, { kind: 'pass' }), iM = rM.__kept[0], bM = Buffer.from(iM.ab), sM = v8q.deserialize(bM);
+    const otherM = v8q.serialize({ ...sM, mark: '0'.repeat(32) });
+    fs.mkdirSync(KSq.dir(), { recursive: true }); fs.writeFileSync(path.join(KSq.dir(), iM.name), otherM);
+    resetQ(CXq);
+    const sOther = askQ(CXq, fM, { kind: 'seed', byte: E[lineOf(iM)].start, ino: fs.statSync(fM).ino, kept: { name: iM.name } });
+    const GAIN = ['const CARRIED = [\n', "const CARRIED = [\n  { name: '_k28', ids: () => [], word: 'seed', why: 'the r10299 leg: a field the converter gained' },\n", '§28 the converter gains a carried field'];
+    const HAND = ["const markOf = (shape) => crypto.createHash('sha256').update(JSON.stringify(shape)).digest('hex').slice(0, 32);", "const markOf = (shape) => crypto.createHash('sha256').update(String(shape.v)).digest('hex').slice(0, 32);", '§28 a hand-kept mark'];
+    const GAINED = srcCopy('src/history-pass.js', [GAIN]), H0 = srcCopy('src/history-pass.js', [HAND]), H1 = srcCopy('src/history-pass.js', [HAND, GAIN]);
+    const shapeM = PASS._shapeOfForTest('claude'), ownMark = PASS._markOfForTest({ ...shapeM, own: [...shapeM.own, ['_k28', 'map']] });
+    const handBlob = v8q.serialize({ ...sM, mark: H0.keptMark('claude') }), handRed = H1.keptParse(handBlob);
+    ok(typeof sM.mark === 'string' && sM.mark === PASS.keptMark('claude') && PASS.keptParse(otherM).bad === 'version' && !!sOther && sOther.keptBad === 'version' && !sOther.seed
+      && GAINED.keptMark('claude') !== PASS.keptMark('claude') && GAINED.keptParse(bM).bad === 'version' && ownMark !== PASS.keptMark('claude') && !!handRed.state,
+      `(2) ANOTHER CONVERTER's STATE IS NEVER RESTORED: a state carries its shape's mark (${String(sM.mark).slice(0, 8)}…: the converter's tables, a fresh manager's own fields, the state's own) — another mark «${PASS.keptParse(otherM).bad}», its open «${sOther && sOther.keptBad}» (no seed: unseeded); the converter GAINS a carried field: another mark, this hub's state «${GAINED.keptParse(bM).bad}»; a fresh manager's field added: another mark (${ownMark !== PASS.keptMark('claude')}) — RED (a hand-kept mark): the field gained, the old state restored (${!!handRed.state})`);
+
+    // ── (3) NOTHING IS KEPT FOR A CONVERSATION OUT OF A PERSON's REACH: after the archive's drop no state of it lands — a walk still
+    // running, a held pass trimmed later, an item already queued; the Rescue's drop the same for a walk begun before it; lifted when it is
+    // back in reach (a NEW walk keeps). RED: a copy whose keep refuses nothing
+    const archived = new Set();
+    const outScene = async (K, which) => {
+      resetQ(CXq); archived.clear(); K._setDirForTest(path.join(KDQ, `out-${which}-${K === KSq ? 'n' : 'r'}`)); K._setWriterForTest(SWQ); K.reachBy((c) => archived.has(c)); K.dir();
+      const f = fileQ(`out-${which}`, A.L), f2 = fileQ(`out2-${which}`, A.L), nm = nameQ(f), items = [];
+      const take = (x) => { if (x && x.__kept) for (const i of x.__kept) if (i.name === nm) items.push(i); return x; };
+      const P = CXq._passesForTest(), KK = CXq._keptForTest(), gap = KK.KEEP_GAP_MS, back = () => { for (const e of P.values()) if (e.keptAt !== undefined) e.keptAt -= gap + 1; for (const v of KK.KEPT_AT.values()) v.at -= gap + 1; };
+      const kept = () => fs.existsSync(path.join(K.dir(), nm));
+      let before = null;
+      if (which === 'running' || which === 'rescue') {   // a walk begun, not ended, when the drop lands
+        let more = false; try { const x = CXq.transcriptConvert(f, 'claude', { prefix: PREFIX, threadId: SID, keep: keepQ(), kind: 'pass' }, { bytes: 4096, ms: 60000 }); more = !!(x && x.__foldMore); take(x); } catch { more = true; }
+        if (!more) return { which, made: false, why: 'the walk ended in one page' };
+        if (which === 'running') { archived.add(SID); await K.dropArchived(SID); } else await K.drop(SID);
+        take(askQ(CXq, f, { kind: 'pass' }));
+      } else if (which === 'held') {   // kept, archived (dropped), new bytes walked, the pass trimmed past the gap later
+        take(askQ(CXq, f, { kind: 'pass' })); K.keep(items.splice(0)); await K.load(); await flushQ(); before = kept();
+        archived.add(SID); await K.dropArchived(SID);
+        fs.appendFileSync(f, A.L[1] + '\n'); take(askQ(CXq, f, { kind: 'pass' })); back();
+        CXq._passesForTest(1); take(askQ(CXq, f2, { kind: 'pass' })); CXq._passesForTest(null);
+      } else if (which === 'queued') {   // made, not yet handed on, when the archive lands
+        take(askQ(CXq, f, { kind: 'pass' })); archived.add(SID); await K.dropArchived(SID);
+      }
+      const n = items.length; K.keep(items.splice(0)); await K.load(); await flushQ();
+      const written = kept();
+      // lifted: back in reach (un-archived; after the Rescue it never left), ten minutes on, a NEW walk keeps
+      archived.clear(); resetQ(CXq); take(askQ(CXq, f, { kind: 'pass' })); K.keep(items.splice(0)); await flushQ();
+      return { which, made: true, items: n, written, before, lifted: kept() };
+    };
+    const NOREFUSE = srcCopy('src/kept-seed.js', [["      if (refused(it.conv || null, it.since)) continue;   // r10299 (3): out of reach, or made from bytes read before its drop\n", '', '§28 keep refuses nothing'],
+      ["            if (refused(it.conv || null, it.since)) { remove(name); return; }   // dropped while it flew: gone again\n", '', '§28 the landing refuses nothing']]);
+    const W3 = ['running', 'held', 'queued', 'rescue'], O3 = {}, O3r = {};
+    for (const w of W3) O3[w] = await outScene(KSq, w);
+    for (const w of W3) O3r[w] = await outScene(NOREFUSE, w);
+    ok(W3.every((w) => O3[w].made && O3[w].items >= 1 && !O3[w].written && O3[w].lifted && O3r[w].made && O3r[w].written) && O3.held.before === true,
+      `(3) NOTHING IS KEPT OUT OF REACH: after the archive's drop — a walk still running: ${O3.running.items} state(s) made, written ${O3.running.written}; a held pass trimmed later: ${O3.held.items}, written ${O3.held.written} (its first state was on disk before: ${O3.held.before}); an item already queued: ${O3.queued.items}, written ${O3.queued.written}; after the Rescue's drop, a walk begun before it: ${O3.rescue.items}, written ${O3.rescue.written}; lifted (back in reach, a new walk): ${W3.map((w) => O3[w].lifted).join('/')} — RED (keep refuses nothing): written ${W3.map((w) => O3r[w].written).join('/')}`, { O3, O3r });
+
+    // ── (4) A KEPT STATE IS ON DISK, NOT IN THE HUB's MEMORY: after its write lands, every producer the writer was handed (its slot keeps
+    // it) yields no byte — counted at that seam, never a size on a clock; RED: the tip's producer — every byte still held
+    const heldScene = async (K) => {
+      handed.length = 0; K._setDirForTest(path.join(KDQ, `held-${K === KSq ? 'n' : 'r'}`)); K._setWriterForTest(SWQ); K.reachBy(() => false);
+      const items = [1, 2].map((i) => itemQ(`held-${i}`, `h${i}`, 4096));
+      K.keep(items); await K.load(); await flushQ();
+      const states = handed.filter((o) => o.name === 'kept-seed.write'), landed = items.every((it) => fs.existsSync(path.join(K.dir(), it.name)));
+      let still = 0; for (const o of states) { const b = o.produce(); const bufs = b && b.list ? b.list : b ? [b] : []; for (const x of bufs) still += x.byteLength; }
+      return { states: states.length, landed, still, memory: states.every((o) => o.memory === true), seam: K._heldForTest() };
+    };
+    const HELD_RED = srcCopy('src/kept-seed.js', [["          produce: () => { const x = b; release(); return x ? byRefOf(x) : null; },   // r10299 (4): the buffer given up at its one call\n", '          produce: () => byRefOf(b),\n', '§28 the producer keeps its buffer (the tip)']]);
+    const h4 = await heldScene(KSq), h4r = await heldScene(HELD_RED);
+    ok(h4.states === 2 && h4.landed && h4.still === 0 && h4.seam === 0 && h4.memory && h4r.landed && h4r.still === 8192,
+      `(4) ON DISK, NOT IN MEMORY: two states landed (${h4.landed}); after the landing their producers yield ${h4.still} bytes (the module names ${h4.seam}; owed() never runs them: memory ${h4.memory}) — RED (the tip's producer): ${h4r.still} bytes still held`, { h4, h4r });
+
+    // ── (5) WITH THE SWITCH OFF NOTHING OF IT RUNS; WITH IT ON NOTHING OF IT IS SYNCHRONOUS ON THE LOOP: a life no switch road named the
+    // folder in — the archive's drop does nothing (no promise, nothing read); on — its rows go at once, no synchronous file call, and an
+    // answer waiting on it (the user state's: whenDropped) comes only once its files are gone; none in flight: at once
+    KSq._setDirForTest(path.join(KDQ, 'off'));
+    const offDrop = KSq.dropArchived(SID), offActive = KSq.isActive();
+    KSq._setDirForTest(path.join(KDQ, 'on')); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false);
+    const it5 = itemQ('on', 'c5', 64); KSq.keep([it5]); await KSq.load(); await flushQ();
+    const on5 = fs.existsSync(path.join(KSq.dir(), it5.name));
+    const ulk = fs.promises.unlink, holds5 = []; fs.promises.unlink = (p, ...x) => new Promise((res, rej) => { holds5.push(() => ulk.call(fs.promises, p, ...x).then(res, rej)); });
+    const SYNC5 = Object.keys(fs).filter((k) => /Sync$/.test(k) && typeof fs[k] === 'function'), real5 = new Map(SYNC5.map((k) => [k, fs[k]]));
+    let sync5 = 0, atOnce = false, answered = false, waited = null, rowAtOnce = null, p5 = null;
+    try {
+      for (const k of SYNC5) fs[k] = function (...x) { sync5++; return real5.get(k).apply(this, x); };
+      KSq.whenDropped(() => { atOnce = true; });
+      p5 = KSq.dropArchived('c5');
+      rowAtOnce = !KSq._stateForTest().index[it5.name];
+    } finally { for (const k of SYNC5) fs[k] = real5.get(k); }
+    try {
+      KSq.whenDropped(() => { answered = true; });
+      await flushQ(); waited = !answered && fs.existsSync(path.join(KSq.dir(), it5.name));   // its unlink held: no answer yet
+      for (const h of holds5.splice(0)) h(); await p5; await flushQ();
+    } finally { fs.promises.unlink = ulk; }
+    ok(offDrop === null && !offActive && on5 && atOnce && rowAtOnce && sync5 === 0 && waited === true && answered && !fs.existsSync(path.join(KSq.dir(), it5.name)),
+      `(5) THE SWITCH OFF: the archive's drop in a life no switch road named the folder in: nothing (${offDrop}, active ${offActive}); ON: its row gone at once (${rowAtOnce}), ${sync5} synchronous file call(s); the answer waiting on it came only once the file was gone (held meanwhile: ${waited}, then ${answered}); none in flight: at once (${atOnce})`);
+
+    // ── THE SHOULDS (r10299)
+    // the ten-minute bound is a FILE's: a NEW pass of the file inside it writes nothing; RED: the bound a pass's (the tip)
+    const bound = (M) => { resetQ(M); const f = fileQ(`bound-${M === CXq ? 'n' : 'r'}`, A.L), nm = nameQ(f), seen = []; const c = (x) => { for (const i of (x && x.__kept) || []) if (i.name === nm) seen.push(i.why); };
+      c(askQ(M, f, { kind: 'pass' })); M._passesForTest().clear(); c(askQ(M, f, { kind: 'pass' })); return seen; };
+    const PERPASS = srcCopy('src/adapters/codex.js', [["  if (last && (now - last.at < KEEP_GAP_MS || !((e.byte || 0) > last.byte))) return false;   // the file's last state: inside the gap, or nothing new\n", '', '§28 the bound a pass\'s (the tip)']]);
+    const bn = bound(CXq), br = bound(PERPASS);
+    ok(J(bn) === J(['first']) && br.length === 2, `THE BOUND IS A FILE's: two passes of one file inside ten minutes write ${bn.length} (${bn.join(', ')}) — RED (a pass's bound, the tip): ${br.length}`);
+
+    // the first load: the index read before the first lookup (lookupAsync); rows out of reach or unused past AGE_MS and files the index
+    // does not name (a kill between a state's landing and its index) go, off the loop
+    const KDS = path.join(KDQ, 'sweep'); fs.mkdirSync(KDS, { recursive: true });
+    const [nOrphan, nOld, nArch, nLive] = ['orphan', 'old', 'arch', 'live'].map((t) => hexQ(`k28-sweep-${t}`)), now5 = Date.now();
+    for (const n of [nOrphan, nOld, nArch, nLive]) fs.writeFileSync(path.join(KDS, n), 'x');
+    fs.writeFileSync(path.join(KDS, 'index.json'), JSON.stringify({ [nOld]: { conv: 'o', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 - KSq.AGE_MS - 1000 }, [nArch]: { conv: 'arch', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 }, [nLive]: { conv: 'live', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 } }));
+    KSq._setDirForTest(KDS); KSq._setWriterForTest(SWQ); KSq.reachBy((c) => c === 'arch');
+    const firstLook = await KSq.lookupAsync(nLive); await flushQ(); await flushQ();
+    const leftS = [nOrphan, nOld, nArch, nLive].map((n) => fs.existsSync(path.join(KDS, n)));
+    ok(!!firstLook && J(leftS) === J([false, false, false, true]), `THE FIRST LOAD: the first lookup after a start reads the index first (found: ${!!firstLook}); swept off the loop — a file the index does not name, a row unused past ${Math.round(KSq.AGE_MS / 86400000)} days, a row out of reach: left ${J(leftS)} (orphan, old, archived, live)`);
+
+    // a row is recorded at the LANDING (never a row naming a file not there yet)
+    const later = []; KSq._setDirForTest(path.join(KDQ, 'landing'));
+    KSq._setWriterForTest({ dirty: (file, o) => { later.push(() => { const b = o.produce(); if (b !== null && b !== undefined) writeOf(file, b); if (o.onWritten) o.onWritten(true, null); }); }, forget: () => { }, byRef: (l) => ({ list: l }) });
+    KSq.reachBy(() => false);
+    const itL = itemQ('landing', 'cl', 64); KSq.keep([itL]); await KSq.load(); await flushQ();
+    const beforeL = KSq.lookup(itL.name); for (const g of later.splice(0)) g(); const afterL = KSq.lookup(itL.name);
+    ok(beforeL === null && !!afterL, `A ROW AT THE LANDING: before its write landed the index names nothing (${beforeL}); after: ${!!afterL}`);
+
+    // the worker: a tail past the reach refused; a state past the bound refused by its size, unread; a held state let go when a pass of its
+    // key is made, its checkpoint WANTED (the pass's digest there is the state's)
+    KSq._setDirForTest(KDQ); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false); resetQ(CXq);
+    const fR = fileQ('reach', A.L), iR = askQ(CXq, fR, { kind: 'pass' }).__kept[0], stR = stateOf(iR), lineR = lineOf(iR), inoR = fs.statSync(fR).ino;
+    fs.mkdirSync(KSq.dir(), { recursive: true }); fs.writeFileSync(path.join(KSq.dir(), iR.name), Buffer.from(iR.ab));
+    resetQ(CXq); const beyond = askQ(CXq, fR, { kind: 'seed', byte: E[lineR].start, ino: inoR, kept: { name: iR.name }, reachBytes: 1 });
+    resetQ(CXq); CXq._passesForTest(64); const big = askQ(CXq, fR, { kind: 'seed', byte: E[lineR].start, ino: inoR, kept: { name: iR.name } }); CXq._passesForTest(null);
+    resetQ(CXq); const sH = askQ(CXq, fR, { kind: 'seed', byte: E[lineR].start, ino: inoR, kept: { name: iR.name } }), heldB = CXq._keptForTest().KEPT_HELD.size;
+    askQ(CXq, fR, { kind: 'pass' }); const heldA = CXq._keptForTest().KEPT_HELD.size, pe = [...CXq._passesForTest().values()][0];
+    ok(!!beyond && beyond.keptBeyond === true && !beyond.seed && !!big && big.keptBad === 'too-large' && !!(sH && sH.seed) && heldB === 1 && heldA === 0 && !!pe && pe.pass.digestAt(stR.cp.start) === stR.cp.hashAt,
+      `THE WORKER: a tail past the reach «${beyond && (beyond.keptBeyond ? 'refused' : J(beyond))}»; a state past the bound «${big && big.keptBad}» (its size read first); a held state let go when a pass of its key is made (${heldB} → ${heldA}), its checkpoint wanted: the pass's digest there is the state's (${!!pe && pe.pass.digestAt(stR.cp.start) === stR.cp.hashAt})`);
+
+    // the attach: a kept state whose checkpoint lies past the stamp's byte is not asked for — the stamp is judged as a plain seed
+    KSq.keep([{ ...iR, ab: iR.ab.slice(0) }]); await KSq.load(); await flushQ();
+    const seedAsks = async (byte) => { const asks = []; CXq.transcriptConvertAsync = (fp, b, q) => { asks.push(q); return Promise.resolve(q && q.kind === 'status' ? { held: false, at: 0, byte: 0 } : { seed: null }); };
+      try { TSq._walksForTest.reset(); await TSq.attachSeed({ conv: SID, fp: fR, prefix: PREFIX, seen: true, rangeOn: true, stamp: { byte, ino: inoR }, boundMs: 60000 }); } finally { CXq.transcriptConvertAsync = realQ; TSq._walksForTest.reset(); }
+      const s = asks.find((q) => q && q.kind === 'seed'); return s ? (s.kept ? 'kept' : 'plain') : 'none'; };
+    const below = await seedAsks(0), atOrPast = await seedAsks(E[lineR].start);
+    ok(below === 'plain' && atOrPast === 'kept', `THE ATTACH: a stamp below the kept checkpoint asks a plain seed («${below}»), at or past it the kept one («${atOrPast}»)`);
+
+    // the red controls the round found missing: (c) a state of another shape — RED: no shape check (thrown or restored); (e) the ceiling's
+    // order — RED: by the files' access times; (f) a failed write said once — RED: no stop after it
+    const wrongShape = v8q.serialize({ ...sM, cp: { ...sM.cp, blob: 'x' } }), NOSHAPE = srcCopy('src/history-pass.js', [["  if (!shaped) return { bad: 'shape' };\n", '', '§28 no shape check']]);
+    let shapeRed; try { shapeRed = NOSHAPE.keptParse(wrongShape).state ? 'restored' : 'refused'; } catch { shapeRed = 'threw'; }
+    const ceilScene = async (K, tag) => {
+      K._setDirForTest(path.join(KDQ, `ceil-${tag}`)); K._setWriterForTest(SWQ); K._setCeilingForTest(3000); K.reachBy(() => false);
+      const m = [1, 2, 3, 4].map((i) => itemQ(`ceil-${tag}-${i}`, `e${i}`));
+      K.keep([m[0], m[1]]); await K.load(); await flushQ();
+      const IX = K._stateForTest().index; IX[m[0].name].usedAt = Date.now() - 2000; IX[m[1].name].usedAt = Date.now() - 3000;
+      fs.utimesSync(path.join(K.dir(), m[0].name), new Date(1000), new Date(1000)); fs.utimesSync(path.join(K.dir(), m[1].name), new Date(9e12), new Date(9e12));
+      K.keep([m[2], m[3]]); await flushQ(); K._setCeilingForTest(null);
+      return m.map((x) => fs.existsSync(path.join(K.dir(), x.name)));
+    };
+    const ATIME = srcCopy('src/kept-seed.js', [['  const order = Object.entries(index).sort((a, b) => a[1].usedAt - b[1].usedAt);\n', '  const order = Object.entries(index).sort((a, b) => fs.statSync(fileOf(a[0])).atimeMs - fs.statSync(fileOf(b[0])).atimeMs);\n', '§28 the ceiling by access times']]);
+    const ce = await ceilScene(KSq, 'n'), cr = await ceilScene(ATIME, 'r');
+    const failScene = async (K, tag) => {
+      let tries = 0; K._setDirForTest(path.join(KDQ, `fail-${tag}`)); K.reachBy(() => false);
+      K._setWriterForTest({ dirty: (file, o) => { tries++; if (o.onWritten) o.onWritten(false, Object.assign(new Error('no room'), { code: 'ENOSPC' })); }, forget: () => { }, byRef: (l) => ({ list: l }) });
+      const cw = console.warn; console.warn = () => { };
+      try { for (const i of [1, 2, 3]) { K.keep([itemQ(`fail-${tag}-${i}`, `f${i}`)]); await K.load(); await flushQ(); } } finally { console.warn = cw; }
+      return tries;
+    };
+    const NOSTOP = srcCopy('src/kept-seed.js', [["  if (broken) { sayOnce('broken', 'a kept state was made after a failed write: not written'); return; }\n", '', '§28 no stop after a failed write']]);
+    const fn = await failScene(KSq, 'n'), fr = await failScene(NOSTOP, 'r');
+    ok(PASS.keptParse(wrongShape).bad === 'shape' && shapeRed !== 'refused' && J(ce) === J([true, false, true, true]) && J(cr) !== J(ce) && fn === 1 && fr > fn,
+      `THE RED CONTROLS: (c) a state of another shape «${PASS.keptParse(wrongShape).bad}» — RED (no shape check): ${shapeRed}; (e) the ceiling by the hub's record ${J(ce)} — RED (by access times): ${J(cr)}; (f) writes tried after a failure: ${fn} — RED (no stop): ${fr}`);
+  } finally { CXq.transcriptConvertAsync = realQ; resetQ(CXq); CXq._passesForTest(null, null); KSq._setWriterForTest(null); KSq._setCeilingForTest(null); KSq.reachBy(null); KSq._setDirForTest(KDQ); }
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
