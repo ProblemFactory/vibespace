@@ -108,7 +108,7 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
  *  read in this file goes through here (test-mount-providers' census); `x` = the manager whose records hold the parent. */
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
-const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpFormOf } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
 const { ensureSocketDir } = require('./sock-path.js');
 
 const SHARE_PREFIX = 'vibespace-share:v1:';
@@ -1469,7 +1469,8 @@ class MountManager {
     // WHERE the cache lives is decided HERE, at a remount, after the outgoing daemon is gone (lane vfs-cache-local)
     const cacheDir = await this._placeCache(m, rcQueue);
     const args = this._mountArgv(m, { remote, mp, cacheDir, rcSocket: this._rcSocketReady(m) });
-    console.warn(`[mounts] ${m.id}: its mount program starts on ${httpFormOf(args)}`);   // 主开发 r10191 (4): the form, one line at the daemon's start (the record id, never its name)
+    const httpLine = httpLineOf(rowFor(this, m), args);   // 主开发 r10191 (4) / r10257: the form, one line at the daemon's start (the record id, never its name) —
+    if (httpLine) console.warn(`[mounts] ${m.id}: ${httpLine}`);   // only for a row that declares the cell (OneDrive, its child): no other kind has the setting
     // THE DAEMON'S OWN START (B-323e, 主开发 r1299): THE STARTER starts it DETACHED — never signalled, held nor counted by it — so it
     // outlives the starter and the hub and is adopted after a restart as before, and the hub never forks for it. Its output goes to the
     // record's OWN log (the path judged here, the marker written first, as today); its env is the record's whole env (the starter keeps

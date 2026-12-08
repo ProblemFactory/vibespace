@@ -97,6 +97,9 @@ function httpArgs(row, { http1 = true, hasFlag = () => false } = {}) {
 }
 /** The form a daemon's argv starts it on — its one journal line at its start (the owner's week read apart, 主开发 r10191 (4)). */
 const httpFormOf = (argv) => (Array.isArray(argv) && argv.includes('--disable-http2') ? 'HTTP/1.1' : 'HTTP/2 where the provider offers it (the program\'s default)');
+/** 主开发 r10257 (the .438 reader round): the journal's words at a daemon's start naming its HTTP form — ONLY for a row that declares the
+ *  cell (`http1`): an s3, Google Drive, WebDAV or local row has no such setting, and a line naming the form there would mislead. → the words | null */
+const httpLineOf = (row, argv) => (row && row.http1 === true ? `its mount program starts on ${httpFormOf(argv)}` : null);
 
 /** The argv as ONE POSIX shell line (the ssh-host mount runs through `sh -c` on the user's machine): every word
  *  single-quoted, a `'` inside it as `'\''` — sh hands rclone exactly these words, whatever a path or a name holds. */
@@ -194,5 +197,5 @@ function cutMountSecret(text, { word = '', value = '' } = {}) {
   return t;
 }
 
-module.exports = { httpArgs, httpFormOf, CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
+module.exports = { httpArgs, httpFormOf, httpLineOf, CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
   durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, shellWords, rcloneMountArgs, cutMountSecret };
