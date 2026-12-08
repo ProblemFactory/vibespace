@@ -1524,7 +1524,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     const forward = () => { for (const s of r.sent.slice(fwd)) X.say(s); fwd = r.sent.length; };
     r.nav.get({ mediation: 'conditional', publicKey: { challenge: 1, rpId: 'github.com' } }).then(() => { auto = 'ok'; }, (e) => { auto = e.name; }); await tick(); forward();
     await until2(() => r.calls.length >= 1, 1000); await sleep2(20);
-    const verbs1 = X.calls('Runtime.callFunctionOn', (m) => m.params.functionDeclaration === PK.CTL_FN).map(verbOf).filter((v) => v !== 'pending' && v !== 'wait');
+    const verbs1 = X.calls('Runtime.callFunctionOn', (m) => m.params.functionDeclaration === PK.CTL_FN).map(verbOf).filter((v) => v !== 'pending' && v !== 'reached' && v !== 'wait');   // the arm's own reads (B-23e3 road (ii) adds «reached») are not the ceremony's verbs
     r.nav.get({ publicKey: { challenge: 1, rpId: 'github.com' } }).then(() => { modal = 'ok'; }, (e) => { modal = e.name; }); await tick(); forward();
     await until2(() => r.calls.length >= 2, 1000); await sleep2(40); forward(); await sleep2(20); X.step(PK.PENDING_SAID_MS + 100);
     const starts = r.sent.filter((x) => x.ev === 'start').length, view = X.D.passkeyFactOf({ profileId: PID, browserKey: HK });

@@ -1598,7 +1598,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     // same way; a loop on a tab named to another holder is that holder's alone
     const orphan = watched && !d ? orphanBusy(w, scope) : { busy: false, loop: null };
     const loopShared = watched && !d && !loopAny && scope instanceof Set ? (scope.size === 0 ? !!loopIn(pid, null) : !!orphan.loop) : false;
-    return {
+    const out = {
       watched,
       // verify r1 A5: what the watch CANNOT say — a tab in scope it has not seen into (`blind`), or a shared browser
       // whose conversation's tab it does not know (`unattributed`); then a dialog may be open that only the lease's own
@@ -1617,9 +1617,13 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       loop: loop ? { ...ST.loopBlock(loop), runStart: loop.runStart, text: ST.loopText(loop) } : null,
       loopAny: loopAny ? { ...ST.loopBlock(loopAny), runStart: loopAny.runStart } : null,
       loopShared, // verify r1: kinds only
-      passkey: watched ? PK.passkeyBlock(passkeyIn(pid, scope, { late: !d && !loop && verdict.state === 'unresponsive' })) : unknownBlock(pid), // B-23e3 road (ii) (r10225 (1)): a late document said only where the verb met a stuck page; // lane browser-passkey: `passkey_open` with THE SENTENCE, `unknown` where no hook armed — lane passkey-browse-yourself: an unwatched browser too (UNKNOWN_TEXT), never null
+      passkey: watched ? PK.passkeyBlock(passkeyIn(pid, scope)) : unknownBlock(pid), // lane browser-passkey: `passkey_open` with THE SENTENCE, `unknown` where no hook armed — lane passkey-browse-yourself: an unwatched browser too (UNKNOWN_TEXT), never null
       prompt: watched ? ST.promptBlock(promptIn(pid, scope), { now: t }) : null, // lane browser-ui-prompts: a file chooser / an HTTP sign-in, with THE SENTENCE
     };
+    // B-23e3 road (ii) (主开发 r10225 (1)): a document the hook reached late is said only where the verb met a STUCK page — there the
+    // block and its sentence; anywhere else a verb's block prints nothing for it, as for none
+    if (watched && out.stuck && out.passkey && out.passkey.state === 'none') out.passkey = PK.passkeyBlock(passkeyIn(pid, scope, { late: true }));
+    return out;
   }
   /** lane passkey-browse-yourself: THE PASSKEY FACT a view renders out of a facts block — `passkey_open` (a headed browser's
    *  desktop, and the virtual display it is on: the sentence names it) / `passkey_ask` (the owner's card: the banner's buttons);
