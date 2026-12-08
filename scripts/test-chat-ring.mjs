@@ -355,7 +355,7 @@ WD.section('⑧');
     const opened = [], setups = [], warned = [], exits = [], activeSessions = new Map();
     const warn0 = console.warn, log0 = console.log; console.warn = (...a) => warned.push(a.join(' ')); console.log = () => { };
     try {
-      BRmod.create({
+      const api = BRmod.create({
         rootDir: dir, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: 'none',
         activeSessions, sessionCounterRef: { value: 0 }, attachToDtach() { }, setupSessionPty(sess, sid, pty, opts) { setups.push({ sid, opts: opts || null }); if (gate) { gate.setupSessionPty(sess, sid, pty, opts); return; } sess.pty = pty; pty.onExit((e) => exits.push(e)); },   // the stub sets the session's pty as the real one does; `gate`: the REAL one
         readSessionMeta: (f) => { try { return JSON.parse(fs.readFileSync(path.join(META, f + '.json'), 'utf8')); } catch { return {}; } },
@@ -371,6 +371,7 @@ WD.section('⑧');
         } }) }),
         getDialBridge: () => null,
       });
+      api.reopenPipeSession(sock, JSON.parse(fs.readFileSync(path.join(META, sock + '.json'), 'utf8')));   // r10230: no start re-opens a pipe session — the suite drives the re-open itself (kept for agentd.localPipeSessions' activation)
       await until(() => activeSessions.has(id) && setups.length > 0);
       await until(() => exited === undefined || exits.length > 0, 1000);   // the open's answer is read after its attach
       if (refuse) await until(() => { const ss = activeSessions.get(id); return !!(ss && ss._attachFailed); }, 1000);
