@@ -892,10 +892,13 @@ const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
 const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
 function passTrim(keep, personAsk = false) {
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
+  for (const h of KEPT_HELD.values()) all += h.bytes;
+  for (const [k, h] of [...KEPT_HELD].sort((x, y) => x[1].at - y[1].at)) { if (all <= passBudget) break; all -= h.bytes; KEPT_HELD.delete(k); }   // a held kept state goes first: its file is still on disk
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
     if (all <= passBudget) break;
     if (e === keep || (!e.atEnd && Date.now() - e.at < PASS_HELD_MS)) continue;   // a pass short of its file's end, asked in its minute, stays
     if (!personAsk && e.person && Date.now() - e.person < PASS_HELD_MS) continue;   // r9990 MUST B: judged by the ASK that trims — any ask but a person's (a range, a seed) never pushes out a pass a person asked in its last minute; an older mark is no mark (the bound holds)
+    if (e.pass.hash) keptPush(e, 'drop');   // r10160 (a): a pass dropped keeps its state (new bytes since the last, the gap)
     all -= passBytes(e); PASSES.delete(k);
   }
   // THE SECOND STEP (the ten lines §6: «past it the oldest checkpoints go first»; the probe: one pass of 1 GiB counted 106.8 MiB, 82.3 of
@@ -910,34 +913,122 @@ function passTrim(keep, personAsk = false) {
   // the asked pass ALONE past the budget, nothing left to thin: stopped (r8943 (A)) — the caller answers «over-budget»
   if (keep && passBytes(keep) > passBudget && keep.pass.checkpoints.length < 2) { for (const [k, e] of PASSES) if (e === keep) { PASSES.delete(k); noteOver(k, e); } keep.over = true; }
 }
+// ── THE KEPT SEED (主开发 r9606, the ten lines of 12-08 03:40Z, r10160) — the worker's half: it MAKES a pass's kept state (the main
+// writes it through the store writer: this worker writes nothing) and RESUMES from one, read, parsed and checked here, never on the loop
+const KEEP_GAP_MS = 10 * 60 * 1000;   // r10160 (a): a file's kept state is written again at most once in ten minutes
+const KEPT_OUT = [];   // states made since the last answer: they ride the next FINAL answer, their buffers transferred (r10160: copied nowhere)
+const KEPT_HELD = new Map();   // key → a kept state resumed here and HELD (r10160 d): a seed whose wait ran out is not lost
+/** a pass's kept state, made now — r10160 (a): when its walk FIRST reaches the end, and after that only when the pass is dropped or on
+ *  a quiet ask, each only with new bytes since the last and never within KEEP_GAP_MS of it → whether one was made */
+function keptPush(e, why) {
+  const HP = require(HISTORY_PASS), now = Date.now();
+  if (!e || !e.pass || !e.pass.hash || !e.keptDir || !e.keptKey || !e.atEnd) return false;
+  if (why !== 'first' && !((e.byte || 0) > (e.keptByte || 0))) return false;   // nothing new since the last
+  if (why !== 'first' && e.keptAt !== undefined && now - e.keptAt < KEEP_GAP_MS) return false;
+  const k = e.keptKey, head = crypto.createHash('sha1').update(e.head).digest('hex');
+  const buf = HP.keptOf(e.pass, { dev: k.dev, ino: k.ino, head, size: e.size, byte: e.byte || 0 });
+  if (!buf) return false;
+  const ab = buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength ? buf.buffer : buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  const cp = e.pass.checkpoints[e.pass.checkpoints.length - 1];
+  KEPT_OUT.push({ name: HP.keptName(k.dev, k.ino, k.prefix, k.threadId), conv: k.threadId, prefix: k.prefix, size: e.size, byte: cp.start, hash: cp.hashAt, why, bytes: ab.byteLength, ab });
+  e.keptAt = now; e.keptByte = e.byte || 0;
+  return true;
+}
+/** a new hashed pass of a file with a kept state: the byte its walk must find the same (r9606 law b) — the state read here, once */
+function keptConfirmOf(e, dir, st, prefix, threadId) {
+  const HP = require(HISTORY_PASS);
+  let buf = null;
+  try { buf = fs.readFileSync(path.join(dir, HP.keptName(st.dev, st.ino, prefix, threadId))); } catch { return; }   // none kept: nothing to confirm
+  const k = HP.keptParse(buf, { maxBytes: passBudget });
+  if (k.state) e.pass.confirm = { byte: k.state.cp.start, want: k.state.cp.hashAt };
+}
+/** THE RESUME (law f; r10160 c, d): no pass of this file held — the kept state the main named is read, parsed and checked HERE, the seed
+ *  taken from it over the lines since its checkpoint, and the state HELD. → the seed answer with its kept marks | { keptBad: why } (the
+ *  main drops that state and says it once; nothing of it reaches a card) | { notThisFile } | { notALine } | { keptBelow } */
+function keptSeedOf({ q, keep, st, key, head, prefix, threadId, inputs, fp }) {
+  const HP = require(HISTORY_PASS), name = q.kept.name;
+  if (!/^[0-9a-f]{64}$/.test(name) || name !== HP.keptName(st.dev, st.ino, prefix, threadId)) return { keptBad: 'not-this-file' };
+  let held = KEPT_HELD.get(key);
+  if (!held || held.dev !== st.dev || held.ino !== st.ino || st.size < held.size) {
+    KEPT_HELD.delete(key);
+    let buf;
+    try { buf = fs.readFileSync(path.join(keep.dir, name)); } catch { return { keptBad: 'gone' }; }
+    const k = HP.keptParse(buf, { maxBytes: passBudget, sig: HP.inputsSig(inputs) });
+    if (!k.state) return { keptBad: k.bad };
+    const f = k.state.file, h = crypto.createHash('sha1').update(head).digest('hex');
+    if (String(f.dev) !== String(st.dev) || String(f.ino) !== String(st.ino) || f.head !== h || st.size < f.size) return { keptBad: 'not-this-file' };
+    k.pass.inputs = inputs;
+    held = { dev: st.dev, ino: st.ino, size: f.size, line: k.state.cp.line, byte: k.state.cp.start, hash: k.state.cp.hashAt, pass: k.pass, bytes: buf.length, at: Date.now() };
+    KEPT_HELD.set(key, held);
+  }
+  held.at = Date.now();
+  if (q.ino != null && String(q.ino) !== String(st.ino)) return { notThisFile: true };
+  const byte = Math.max(0, Number(q.byte) || 0);
+  if (byte < held.byte) return { keptBelow: true };   // a stamp below the kept checkpoint: this state cannot seed it (said; the state stays)
+  // THE LINES SINCE THE KEPT CHECKPOINT, read here in one read from its byte to the file's end (never the whole file's index): split at
+  // their line ends; a last line with no line end is not whole and is not fed, as the walk never feeds it
+  const n = st.size - held.byte, buf = Buffer.allocUnsafe(n), fd = fs.openSync(fp, 'r');
+  let got = 0;
+  try { got = readExactSync(fd, buf, 0, n, held.byte); } finally { fs.closeSync(fd); }
+  if (got < n) throw Object.assign(new Error(`a short read of the transcript (the kept seed's tail: ${got} of ${n} bytes at ${held.byte}) — not read`), { code: FOLDS.SHORT });
+  const starts = [0];
+  for (let i = buf.indexOf(0x0a, 0); i !== -1 && i + 1 < got; i = buf.indexOf(0x0a, i + 1)) starts.push(i + 1);
+  const wholeN = got > 0 && buf[got - 1] === 0x0a ? starts.length : starts.length - 1, end = held.line + wholeN;
+  const entryAt = (k) => {
+    const i = k - held.line; if (i < 0 || i >= wholeN) return null;
+    const a = starts[i], b = i + 1 < starts.length ? starts[i + 1] : got, start = held.byte + a;
+    if (b - a > lineBound) return { line: k, start, rec: notReadRecord(k, b - a) };
+    const t = buf.toString('utf8', a, b).trim(); if (!t) return null;
+    try { return { line: k, start, rec: parseCounted(t) }; } catch { return null; }
+  };
+  let lo = 0, hi = wholeN; const off = byte - held.byte;
+  while (lo < hi) { const m = (lo + hi) >>> 1; if (starts[m] < off) lo = m + 1; else hi = m; }
+  if (lo >= wholeN || starts[lo] !== off) return { notALine: true, byte };
+  let seed;
+  try { seed = HP.seedAt(held.pass, entryAt, held.line + lo, end); } catch { KEPT_HELD.delete(key); return { keptBad: 'unreadable' }; }
+  return { seed, kept: { byte: held.byte, hash: held.hash } };
+}
 /** the file's first n bytes; a head not read whole is shorter than the pass's own, so the file is judged another one (the pass starts again) */
 function headOf(fd, n) { const b = Buffer.alloc(n); const got = readExactSync(fd, b, 0, n, 0); return b.subarray(0, got); }
 /** the convert op (in the lane's worker). q.kind: 'pass' (advance to the file's end), 'range' {a, b} (advance to b, then its cards),
  *  'status'. `page` {bytes, ms}: the page this ask may spend (FOLDS.paged runs it; «more» ends it) */
+/** the convert op, its answer carrying the kept states made since the last FINAL answer (a page's «more» is thrown: they wait) */
 function transcriptConvert(fp, backend, q = {}, page = null) {
+  const r = transcriptConvertOne(fp, backend, q, page);
+  if (KEPT_OUT.length && r && typeof r === 'object' && !Array.isArray(r)) { const items = KEPT_OUT.splice(0); r.__kept = items; r.__transfer = items.map((x) => x.ab); }
+  return r;
+}
+function transcriptConvertOne(fp, backend, q = {}, page = null) {
   const HP = require(HISTORY_PASS);
   if (!HP.passable(backend || 'claude')) return { noPass: 'harness' };   // this harness's converter has no pass (its hooks): E1's slab, by name
   fp = plainJsonlPath(fp);
   const kind = q && q.kind, st = fs.statSync(fp);
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
   const key = `${fp}\n${prefix}\n${threadId || ''}`;   // (r9089 (2)) ONE WALK a file, prefix and thread: a live window and a history view of one file never restart each other's, and a send never starts a walk again
+  const keep = q && q.keep && typeof q.keep.dir === 'string' ? q.keep : null;   // THE KEPT SEED (r9606): asked only on the switch's roads (r10160 g)
+  let keptRoad = false;
   const over = OVER.get(key);
   if (over) { if (over.dev === st.dev && over.ino === st.ino) return { overBudget: true }; if (kind !== 'status') OVER.delete(key); }   // the same file: at once, nothing walked; a replaced one walks again
-  let e = PASSES.get(key);
+  let e = PASSES.get(key), head0 = null;
   const fd0 = fs.openSync(fp, 'r');
   try {
-    const head = headOf(fd0, Math.min(4096, st.size));
+    const head = headOf(fd0, Math.min(4096, st.size)); head0 = head;
     if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }   // r9990: a status of a replaced file drops nothing
     else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
-    if (!e && kind === 'status') return { held: false, at: 0, byte: 0 };   // 主开发 r9835 MUST TWO: a status creates nothing — what is held, or nothing
-    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, byte: 0, at: Date.now() }; PASSES.set(key, e); }
+    if (!e && kind === 'status') { const kh = KEPT_HELD.get(key); return kh && kh.dev === st.dev && kh.ino === st.ino && st.size >= kh.size ? { held: true, at: kh.line, byte: kh.byte, kept: true } : { held: false, at: 0, byte: 0 }; }   // 主开发 r9835 MUST TWO: a status creates nothing — what is held (a resumed kept state too, r10160 d), or nothing
+    if (!e && kind === 'keep') return { kept: false };   // a quiet ask of a pass not held: nothing to keep
+    keptRoad = !e && kind === 'seed' && !!keep && !!(q.kept && typeof q.kept.name === 'string');   // the KEPT SEED's resume: no pass held, a kept state named
+    if (!e && !keptRoad) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), hashed: !!(keep && st.size >= (Number(keep.floor) || 0)) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, byte: 0, at: Date.now() }; PASSES.set(key, e); }
+    if (e && e.pass.hash && e.keptDir === undefined) { e.keptDir = keep.dir; e.keptKey = { dev: st.dev, ino: st.ino, prefix, threadId }; keptConfirmOf(e, keep.dir, st, prefix, threadId); }   // a new hashed pass: what its walk must confirm
   } finally { fs.closeSync(fd0); }
-  if (kind !== 'status') e.at = Date.now();   // a status is no use of the pass (r9835)
-  if (kind !== 'status') e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
+  if (kind !== 'status' && kind !== 'keep' && e) e.at = Date.now();   // a status is no use of the pass (r9835), nor a quiet keep
+  if (kind !== 'status' && kind !== 'keep' && e) e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
   if (kind === 'status') return { held: true, at: e.pos, byte: e.byte || 0, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
+  if (kind === 'keep') return { kept: keptPush(e, 'quiet') };   // r10160 (a): the quiet write — new bytes since the last, never within KEEP_GAP_MS
   const personAsk = kind === 'range' || kind === 'seed';   // r9835 (e), r9990 MUST B: a person's ask (an older page, a shown open's seed) — ITS OWN nature judges the trim it makes
-  if (personAsk) e.person = Date.now();   // its pass is a person's for the minute after (PASS_HELD_MS: the person paging it now), never for good
+  if (personAsk && e) e.person = Date.now();   // its pass is a person's for the minute after (PASS_HELD_MS: the person paging it now), never for good
+  if (keptRoad) return keptSeedOf({ q, keep, st, key, head: head0, prefix, threadId, inputs, fp });   // the resume never builds the whole file's index
   const ent = _folds.index(fp);   // the folds' line index (paged: «more» while it is built)
   const bytesCap = page && page.bytes > 0 ? page.bytes : Infinity, msCap = page && page.ms > 0 ? page.ms : Infinity, t0 = Date.now();
   const fd = fs.openSync(fp, 'r');
@@ -947,28 +1038,34 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   try { whole = ent.size > 0 && (() => { const b1 = Buffer.alloc(1); return readExactSync(fd, b1, 0, 1, ent.size - 1) === 1 && b1[0] !== 0x0a; })() ? ent.totalLines - 1 : ent.totalLines; }
   catch (err) { fs.closeSync(fd); throw err; }
   const target = whole;   // a range, a seed: the pass walks the file's whole lines to their end first (the records after b, a far result's line)
-  const lineAt = (k) => {
+  const hashing = !!(e && e.pass && e.pass.hash);
+  const lineAt = (k, walking = false) => {
     if (k < 0 || k >= whole) return null;
     const a = ent.offsets[k], b = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size;
-    if (b - a > lineBound) return { line: k, start: a, rec: notReadRecord(k, b - a) };   // r9142: past the line bound — never read, never parsed; its card in its place
+    if (b - a > lineBound) return { line: k, start: a, rec: notReadRecord(k, b - a), len: b - a };   // r9142: past the line bound — never read, never parsed; its card in its place
     const buf = Buffer.allocUnsafe(b - a), got = readExactSync(fd, buf, 0, b - a, a);
     if (got < b - a) throw Object.assign(new Error(`a short read of the transcript (line ${k}: ${got} of ${b - a} bytes at ${a}) — not read`), { code: FOLDS.SHORT });   // the driver asks once more, then refuses by name
-    const t = buf.toString('utf8', 0, got).trim(); if (!t) return null;
-    try { return { line: k, start: a, rec: parseCounted(t) }; } catch { return null; }
+    const own = walking && hashing ? { raw: buf } : null;   // the kept seed's hash reads the walk's own bytes
+    const t = buf.toString('utf8', 0, got).trim(); if (!t) return own ? { line: k, start: a, rec: null, ...own } : null;
+    try { return { line: k, start: a, rec: parseCounted(t), ...(own || {}) }; } catch { return own ? { line: k, start: a, rec: null, ...own } : null; }
   };
   try {
     let spent = 0;
     while (e.pos < target) {
       if (spent >= bytesCap || Date.now() - t0 >= msCap) { passTrim(e, personAsk); if (e.over) return { overBudget: true }; throw FOLDS.more(ent.offsets[e.pos], ent.size); }   // the budget checked at each page's end (the ten lines §7)
       const batch = []; let k = e.pos;
-      while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
+      while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k, true); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
       e.pass.feed(batch); e.pos = k;   // never a line twice: the pass's position is the next line to feed
       e.byte = k < ent.totalLines ? ent.offsets[k] : ent.size;   // r9990 MUST A: the same place in BYTES (the next line's start) — the unit reach is judged in
     }
     e.atEnd = e.pos >= whole;
+    if (e.atEnd && e.pass.hash && e.keptAt === undefined) keptPush(e, 'first');   // r10160 (a): written when a walk FIRST reaches its end
     passTrim(e, personAsk);
     if (e.over) return { overBudget: true };
     if (kind === 'range') {
+      // r9606 (b): a resident seeded from a kept state takes the range only once this walk found the same bytes at the kept state's
+      // checkpoint (the walk has passed it: a range walks the whole lines first); else «unconfirmed» — the route draws E1 (r10160 h)
+      if (q.keptSeeded === true) { const c = e.pass.confirm; if (!c || c.got !== c.want) return { notHere: 'unconfirmed', ...(c && c.got !== c.want ? { keptDiffers: true } : {}) }; }
       let a = Math.max(0, Math.min(whole, Number(q.a) || 0)), b = Math.max(a, Math.min(whole, Number(q.b) || 0));
       // THE PAGE's BYTE BOUND (the ten lines §7): a range carries at most q.maxBytes of records (one line at least) — an upward read keeps
       // its end and moves its start down the file, a downward read (q.down) keeps its start; the answer says the lines it covers
@@ -2459,7 +2556,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
   transcriptConvert, transcriptConvertAsync, convertCounted, transcriptSearch, transcriptSearchAsync, // E5 unit 1 (lane bl-chat-c): the search op, inert
-  _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
+  _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _keptForTest: () => ({ KEPT_OUT, KEPT_HELD, KEEP_GAP_MS }), _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,
