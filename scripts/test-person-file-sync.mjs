@@ -104,7 +104,13 @@ async function mailRun(mod, fail) {
 // ── ① the transcript rescued in place ────────────────────────────────────────────────────────────────────────────────────────
 console.log('① a conversation transcript rescued in place (src/transcript-service.js rescue)');
 const TS_REL = 'src/transcript-service.js', TS = fs.readFileSync(path.join(REPO, TS_REL), 'utf8');
-async function rescueRun(mod, fail) {
+// 主开发 r10125 (lane bl-scratch): the rescue's backup and swap run on ITS OWN WORKER now (src/transcript-rescue-worker.js) — here its op
+// runs IN PLACE (the rescue's `call` seam) so this process records its calls; the holder check answers «nobody» (the `ask` seam: fuser's
+// own exit 1 — the starter's road is test-rescue-off-loop's)
+const RW_REL = 'src/transcript-rescue-worker.js', RW = fs.readFileSync(path.join(REPO, RW_REL), 'utf8');
+const nobody = async () => ({ started: true, code: 1, stdout: '', stderr: '' });
+const inPlace = (wm) => async (op, q) => require(wm).runOp(op, q).result;
+async function rescueRun(mod, fail, wm = path.join(REPO, RW_REL)) {
   const home = path.join(ROOT, `home-${++seq}`), cid = '11111111-2222-3333-4444-555555555555';
   const proj = path.join(home, '.claude', 'projects', '-tmp-x');
   fs.mkdirSync(proj, { recursive: true });
@@ -116,31 +122,32 @@ async function rescueRun(mod, fail) {
   process.env.HOME = home;   // the transcript is found under $HOME/.claude/projects
   try {
     const svc = require(mod).createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
-    const out = await recorded(() => svc.rescue({ sessionId: cid, cwd: '/tmp/x', backend: 'claude' }, { maxLineBytes: 4096 }), fail);
+    const out = await recorded(() => svc.rescue({ sessionId: cid, cwd: '/tmp/x', backend: 'claude' }, { maxLineBytes: 4096, call: inPlace(wm), ask: nobody }), fail);
     const left = fs.readdirSync(proj);
     return { ...out, fp, bytes, now: fs.readFileSync(fp, 'utf8'), tmpLeft: left.includes(cid + '.jsonl.rescue-tmp'), backups: left.filter((f) => f.includes('.pre-rescue-')) };
   } finally { process.env.HOME = HOME0; }
 }
 {
   const live = await rescueRun(path.join(REPO, TS_REL));
-  const L = live.log, backup = live.backups[0] || '?';
+  const L = live.log, backup = live.backups[0] || '?', stage = backup + '.stage', tmpN = `${path.basename(live.fp)}.rescue-tmp`;
   ok(!live.err && !!live.r && live.r.replaced === 1, `the rescue stubs the oversized record (${live.err ? live.err.message : JSON.stringify({ replaced: live.r.replaced, lines: live.r.lines })})`);
-  ok(before(L, `sync ${backup}`, `rename ${path.basename(live.fp)}.rescue-tmp`) && before(L, `sync ${path.basename(live.fp)}.rescue-tmp`, `rename ${path.basename(live.fp)}.rescue-tmp`),
-    'the backup and the rewritten transcript are synced BEFORE the swap', L.join(' → '));
+  ok(before(L, `fsyncSync ${stage}`, `link ${stage}`) && before(L, `link ${stage}`, `rename ${tmpN}`) && before(L, `fsyncSync ${tmpN}`, `rename ${tmpN}`),
+    'the backup is synced BEFORE its name points at it (its stage synced, then linked to its name), and the rewritten transcript BEFORE the swap', L.join(' → '));
   console.log(`    the order: ${L.join(' → ')}`);
-  ok(!L.some((x) => x.startsWith('fsyncSync')), 'the syncs run on the thread pool (a file handle\'s sync): no fsyncSync on the loop', L.join(' → '));
-  for (const [what, failOn] of [['the rewritten transcript', (k, p) => k === 'sync' && /\.rescue-tmp$/.test(String(p))], ['its backup', (k, p) => k === 'sync' && /\.pre-rescue-/.test(String(p))]]) {
+  const body = TS.slice(TS.indexOf('  async function rescue(ref'), TS.indexOf('  /** lane chat-attachments-persist (the cut)'));
+  ok(body.length > 2000 && !/\bfs\.\w+Sync\(/.test(body) && !/\bexecFileSync\(/.test(body), 'the syncs — and every other file call of the rescue — run on ITS WORKER (主开发 r10125): the rescue\'s own code on the loop makes no synchronous call', body.length);
+  for (const [what, failOn, kept] of [['the rewritten transcript', (k, p) => k === 'fsyncSync' && /\.rescue-tmp$/.test(String(p)), 1], ['its backup', (k, p) => k === 'fsyncSync' && /\.pre-rescue-\d+\.stage$/.test(String(p)), 0]]) {
     const f = await rescueRun(path.join(REPO, TS_REL), failOn);
     ok(!!f.err && /could not be put on disk \(EIO\)/.test(f.err.message) && f.err.message.includes(what) && /nothing was replaced/.test(f.err.message),
       `a failed sync of ${what} is a failed rescue, said by name`, f.err ? f.err.message : 'NO ERROR');
-    ok(f.now === f.bytes && !f.tmpLeft && f.backups.length === 1 && !f.log.some((x) => x.startsWith('rename')),
-      `…and nothing is swapped: the transcript's bytes as they were, the temp gone, the backup kept (${f.backups.length})`, f.log.join(' → '));
+    ok(f.now === f.bytes && !f.tmpLeft && f.backups.length === kept && !f.log.some((x) => x.startsWith('rename')),
+      `…and nothing is swapped: the transcript's bytes as they were, the temp gone, ${kept ? 'the backup kept' : 'no backup left (its stage removed)'} (${f.backups.length})`, f.log.join(' → '));
   }
-  // RED: today's rescue — the sync taken out (anchored: a moved line fails by name)
-  const todayTs = anchored(TS, /\n    \/\/ B-ddf3 \(THE LAW of B-9275[\s\S]*?\n    }\n(?=    fs\.renameSync\(tmp, fp\);)/, '\n', 'today: the rescue swaps with nothing synced');
-  const today = await rescueRun(MC.write(TS_REL, todayTs, 'today-rescue'));
-  ok(!today.err && !today.log.some((x) => x.startsWith('sync')) && today.log.some((x) => x.startsWith('rename')), 'RED (today\'s rescue): the swap happens with nothing synced — the leg above reads it', today.log.join(' → '));
-  const todayFail = await rescueRun(MC.write(TS_REL, todayTs, 'today-rescue-fail'), (k, p) => k === 'sync' && /\.rescue-tmp$/.test(String(p)));
+  // RED: today's rescue — the worker's two syncs taken out (anchored: a moved line fails by name)
+  const todayRw = anchored(anchored(RW, "    try { fs.fsyncSync(out); } catch (e) { e.stage = 'sync'; throw e; }", '', 'today: the backup swapped with nothing synced'), "h = fs.openSync(tmp, 'r+'); fs.fsyncSync(h);", "h = fs.openSync(tmp, 'r+');", 'today: the temp swapped with nothing synced');
+  const today = await rescueRun(path.join(REPO, TS_REL), undefined, MC.write(RW_REL, todayRw, 'today-rescue'));
+  ok(!today.err && !today.log.some((x) => x.startsWith('fsyncSync')) && today.log.some((x) => x.startsWith('rename')), 'RED (today\'s rescue): the swap happens with nothing synced — the leg above reads it', today.log.join(' → '));
+  const todayFail = await rescueRun(path.join(REPO, TS_REL), (k, p) => k === 'fsyncSync' && /\.rescue-tmp$/.test(String(p)), MC.write(RW_REL, todayRw, 'today-rescue-fail'));
   ok(!todayFail.err && todayFail.now !== todayFail.bytes, 'RED (today\'s rescue): a failing disk is never asked, the transcript is swapped anyway', todayFail.err ? todayFail.err.message : 'swapped');
 }
 
@@ -157,7 +164,7 @@ async function rescueRun(mod, fail) {
   const e1 = await early(path.join(REPO, TS_REL));
   ok(!!e1.err && /read \d+ of \d+ bytes/.test(e1.err.message) && /nothing was replaced/.test(e1.err.message) && e1.now === e1.bytes && !e1.tmpLeft && e1.backups.length === 1,
     `①w a rescue whose stream ended early replaces nothing — said by name («${e1.err && e1.err.message.slice(0, 90)}»), the transcript as it was, the temp gone, the backup kept`, e1.err ? e1.err.message : 'NO ERROR');
-  const relWB = MC.write(TS_REL, anchored(TS, '    if (input.bytesRead !== sizeBefore || sizeNow !== sizeBefore) {\n', '    if (false) {\n', 'r7308 the release: no whole-bytes check'), 'release-whole-bytes');
+  const relWB = MC.write(TS_REL, anchored(TS, '    if (input.bytesRead !== sizeBefore) {\n', '    if (false) {\n', 'r7308 the release: no whole-bytes check'), 'release-whole-bytes');
   const e2 = await early(relWB);
   ok(!e2.err && e2.now !== e2.bytes && !e2.now.includes('"uuid":"u3"'), 'RED (the release\'s rescue): the short temp is swapped over the transcript — its last lines lost', e2.err ? e2.err.message : `now ${e2.now.length} of ${e2.bytes.length} bytes`);
 }

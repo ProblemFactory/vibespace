@@ -1,6 +1,7 @@
 import { personChange, personPut } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { agoText, escHtml, copyText, createPopover, showConfirmDialog, showContextMenu, uiScale } from './utils.js';
 import { t as tr, tc } from './i18n.js';
+import { markRescue, noteOwnRescue, endOwnRescue, rescueOutcomeWords } from './rescue-marks.js';   // 主开发 r10125 (iii): «Rescuing» on every page's card
 import { staleTip } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { stampAt as when, clockOf, stampAt as whenAt } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
@@ -136,13 +137,17 @@ export function registerSessionCardMenu() {
       const { showConfirmDialog, fetchJson: fj, showToast: toast } = await import('./utils.js');
       const okGo = await showConfirmDialog({ title: tr('Rescue this conversation?'), message: tr('Scans the transcript for oversized broken records (giant image pastes etc.), replaces them with small stubs and keeps a full backup next to the file. Use when resume keeps dying or the history opens blank.'), confirmText: tr('Rescue') });
       if (!okGo) return;
+      // 主开发 r10125 (iii): the card says «Rescuing» at once (the rescue runs off the hub's loop and takes its time, the hub alive)
+      noteOwnRescue(s.sessionId);
       const r = await fj('/api/session-rescue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: s.sessionId, cwd: s.cwd, backend: s.backend || 'claude' }) });
-      if (r?.error) { toast(r.error, { type: 'error' }); return; }
-      // row B-54e3 (主开发 r9237 (c)): a record past the line bound is removed whole, never read — the toast says it
-      const nr = r.notRead && Number(r.notRead.records) > 0 ? r.notRead : null, freed = Math.round((r.sizeBefore - r.sizeAfter) / 1048576);
-      if (!r.replaced && !r.skipped && !nr) toast(tr('Nothing oversized found — this transcript looks healthy'));
-      else toast([r.replaced + r.skipped ? tr('Rescued: {n} oversized record(s) stubbed, {mb}MB freed — backup kept next to the transcript', { n: r.replaced + r.skipped, mb: freed }) : tr('Rescued: {mb}MB freed — backup kept next to the transcript', { mb: freed }),
-        ...(nr ? [tr('{n} record(s) too large to read ({mb} MB) were removed whole, never read.', { n: Number(nr.records), mb: Math.round(Number(nr.bytes) / 1048576) })] : [])].join(' '), { duration: 9000 });
+      // a reply that never arrived is SAID (the release read its first field off null: a TypeError, and the person was told nothing);
+      // the hub's sessions answer then tells its end here too
+      if (!r) { endOwnRescue(s.sessionId, false); toast(tr('The rescue\'s answer did not arrive — the hub may still be rescuing; its end shows on this conversation\'s card'), { type: 'error' }); return; }
+      endOwnRescue(s.sessionId, r.code !== 'rescue-running');   // a press refused because another runs: that one's end is told when it ends
+      if (r.error) { toast(r.error, { type: 'error' }); return; }
+      // row B-54e3 (主开发 r9237 (c)): a record past the line bound is removed whole, never read — the toast says it (rescue-marks.js: one set of words for every page)
+      const w = rescueOutcomeWords({ ok: true, ...r });
+      toast(w.say, { duration: 9000 });
     },
   });
   registerCommand({ id: 'session.properties', title: () => tr('Properties…'), run: (c) => c.app.openSessionProps(c.s) });
@@ -1268,6 +1273,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   card._fitTags = fitTags;
   requestAnimationFrame(fitTags);
   try { const ro = new ResizeObserver(fitTags); ro.observe(card); card._tagsRO = ro; } catch {}
+  markRescue(card, s.sessionId);   // a rescue of it running (the hub's last word, or this page's press): «Rescuing» from the card's first draw
 
   return card;
 }
