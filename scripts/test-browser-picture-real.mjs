@@ -30,6 +30,9 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 //      (typed and untyped), the unknown plugin, the missing resource and no data TAKEN (a fallback field covered, the suite's own
 //      loud-pixel judge); the SVG, the HTML of both sites, the PDF, the three new kinds, the iframe controls and the loading object
 //      NOT TAKEN (frame).
+//   ⑧ UNIT 2e MEASURE (a) (主开发 r10255), a measure only: each field's role-and-name spec built as the driver's interactive snapshot
+//      lists it (the accessibility tree, the nth of a pair in tree order), resolved by the PRODUCT's own bounded lookup
+//      (resolveSnapshotRef) — its own node or which; every field kind, two of one name, an open shadow root's.
 //   ④ THE LOOP (r9750 (d)): a large page (20 000 elements) asked while the hub's own loop is watched (perf_hooks' delay monitor): the
 //      figure said — the take's time, and the loop's worst delay — the loop never held past 250 ms; the picture taken, or (r9999 (2))
 //      NOT TAKEN by its read's bound: the size leg a skip said by name, never a green leg.
@@ -126,6 +129,9 @@ const C6_KINDS = [
 ];
 for (const [k, body] of C6_KINDS) PAGES[`/c6-${k}`] = page(`<div id="m">${body}</div>`);
 PAGES['/c6-held'] = page('<div id="slot"></div>');
+// unit 2e MEASURE (a) (r10255): named fields (two of ONE name), an open shadow root's, a button beside them
+PAGES['/refs'] = page(`<p id="words">The page's own words</p><label>Name <input type="text" value="typed name one"></label><label>Name <input type="text" value="typed name two"></label><input type="search" aria-label="Search the site" value="find me"><input type="password" aria-label="Your password" value="hunter2secret"><textarea aria-label="A note">typed lines</textarea><select aria-label="A choice"><option>chosen option</option></select><div contenteditable="true" aria-label="An editor" style="display:inline-block;width:160px;height:24px">an editable region</div><button>Go</button><div id="host"></div><script>
+const r = document.getElementById('host').attachShadow({ mode: 'open' }); r.innerHTML = ${JSON.stringify(STYLE + '<input type="email" aria-label="Inside the shadow" value="shadow@example.test">')};</script>`);
 // r9854: A REAL DEVICE RATIO, as a holder's page has it — one Chrome a ratio (its window 600 × 900, its device scale its own: the
 // browser's switch, never a session's emulation — the taker captures on a session of ITS own, where another session's emulation does
 // not govern the capture: the first reading refused every page by the ratio)
@@ -410,6 +416,54 @@ console.log('⑦ C6 MEASURE — THE LOADING OBJECT (r10049 (3)): its answer held
     console.log(`  · C6 MEASURE the loading object: ${waiting} answer(s) held while it loaded; the browser's frame and attach events — ${ev.join('; ') || 'none'}; the late document's loud pixels under the three boxes at the capture WHILE it loaded ${loud(f1)}, after it came ${loud(f2)}`);
     ok(waiting >= 1 && loud(f2) > 0, 'C6 measure formed: an answer was held while the objects loaded, and the late document once it came drew its loud field under a box (the pixels read while it loaded have their control)', { waiting, before: loud(f1), after: loud(f2) });
   } finally { if (s) s.close(); t.close(); }
+}
+
+// ⑧ UNIT 2e, MEASURE (a) (主开发 r10255 (1), one at a time — its numbers to him before any product line stands on it): a ref's
+// role-and-name spec, built as the driver's interactive snapshot lists it (the page's accessibility tree: role, name, the nth of that
+// role-and-name in tree order — src/browser-verbs.js parseSnapshotRefs' own counting), resolved to its node by the PRODUCT's own
+// bounded lookup (src/server/browser-login-fill.js resolveSnapshotRef, the fills' on-demand road) — each field's own node, or which
+console.log('⑧ unit 2e MEASURE (a) (r10255): a ref\'s role-and-name spec resolved to its node by the product\'s own bounded lookup — every field kind, an open shadow root\'s, two fields of one name');
+{
+  const LF = require(path.join(repo, 'src/server/browser-login-fill.js'));
+  const FIELD_NAMES = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'];
+  for (const pg of ['/refs', '/fields']) {
+    const t = await tab(pg, B1);
+    let s = null;
+    try {
+      s = await sessionOn(B1, t.id);
+      const doc = await s.call('DOM.getDocument', { depth: -1, pierce: true });
+      const want = [];   // the fields in document order (the light tree, then an open shadow root's), each with its own backend node
+      const attrOf = (x, k) => { const a = x.attributes || []; for (let i = 0; i < a.length; i += 2) if (a[i] === k) return a[i + 1]; return null; };
+      const visit = (x) => {
+        if (!x || typeof x !== 'object') return;
+        const nm = String(x.nodeName || '').toUpperCase();
+        if (FIELD_NAMES.includes(nm) || attrOf(x, 'contenteditable') === 'true') want.push({ bid: x.backendNodeId, tag: nm.toLowerCase(), type: nm === 'INPUT' ? (attrOf(x, 'type') || 'text') : null });
+        for (const c of x.children || []) visit(c);
+        for (const sr of x.shadowRoots || []) if (sr.shadowRootType === 'open') visit(sr);
+      };
+      visit(doc.result && doc.result.root);
+      // the accessibility tree as the driver reads it: each non-ignored node's role and name, the nth of that pair in tree order
+      const ax = await s.call('Accessibility.getFullAXTree', {});
+      const seen = new Map(), spec = new Map();
+      for (const n of (ax.result && ax.result.nodes) || []) {
+        if (n.ignored) continue;
+        const role = n.role && typeof n.role.value === 'string' ? n.role.value.toLowerCase().trim() : '';
+        if (!role) continue;
+        const name = String((n.name && n.name.value) || '').replace(/\s+/g, ' ').trim(), key = `${role}\u0000${name}`, nth = seen.get(key) || 0;
+        seen.set(key, nth + 1);
+        if (n.backendDOMNodeId && !spec.has(n.backendDOMNodeId)) spec.set(n.backendDOMNodeId, { role, name, nth });
+      }
+      const rows = [];
+      for (const [i, f] of want.entries()) {
+        const sp = spec.get(f.bid) || null;
+        const rr = sp ? await LF.resolveSnapshotRef({ wsUrl: B1.ws, targetId: t.id, parsedRef: { ref: `@e${i + 1}`, ...sp } }) : null;
+        rows.push({ f, sp, got: rr && rr.ok && rr.entry ? rr.entry.backendNodeId : null, why: rr && !rr.ok ? `${rr.reason || rr.code}` : null });
+      }
+      const own = rows.filter((r) => r.got === r.f.bid).length;
+      console.log(`  · ⑧ MEASURE (a) ${pg}: ${rows.length} fields — ${rows.map((r) => `${r.f.tag}${r.f.type ? ' ' + r.f.type : ''} ${r.sp ? `«${r.sp.role}» «${r.sp.name.slice(0, 28)}» nth ${r.sp.nth} → ${r.got === r.f.bid ? 'its OWN node' : r.got ? `ANOTHER node (${r.got}, its own ${r.f.bid})` : `NOT resolved (${r.why})`}` : 'NO accessibility node'}`).join(' · ')} — resolved to its own node ${own} of ${rows.length}`);
+      ok(rows.length >= 6 && rows.every((r) => !!r.sp), `⑧ measure (a) formed on ${pg}: ${rows.length} fields, each with its accessibility node (a spec to resolve)`, rows.filter((r) => !r.sp).map((r) => r.f));
+    } finally { if (s) s.close(); t.close(); }
+  }
 }
 
 console.log('④ the loop — a large page taken while the hub\'s loop is watched');
