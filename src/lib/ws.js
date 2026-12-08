@@ -29,10 +29,11 @@ class WsManager {
       // Reconnect after an outage → record how long the client was cut off
       if (this._outageStart) { metric('ws-outage-ms', Date.now() - this._outageStart); this._outageStart = null; }
       this._notifyState(true);
-      for (const m of this.pending) this.ws.send(m); this.pending = [];
+      for (const m of this.pending) { this.ws.send(m); this._noteSent(m); } this.pending = [];
     };
     this.ws.onmessage = (e) => {
       let d; try { d = JSON.parse(e.data); } catch { return; }
+      this._unheard = [];   // row B-e351 (r10190 (a)): the hub read what this page sent before it
       this.rxCount = (this.rxCount || 0) + 1;   // B-8165: the frames this page has handled — a wake asks whether any arrived it had missed
       // tiny attribution ring for the long-task telemetry (what was being
       // processed when the main thread stalled) — cheap, 16 entries
@@ -45,7 +46,8 @@ class WsManager {
       if (d.type === 'attached') { try { const r = (window.__vsAttachFrames = window.__vsAttachFrames || []); r.push({ sid: d.sessionId, len: e.data.length, n: Array.isArray(d.messages) ? d.messages.length : 0, slab: Array.isArray(d.messages), held: d.slab === 'held', replay: Array.isArray(d.replay) ? d.replay.length : 0, total: d.totalCount || 0, t: Date.now() }); if (r.length > 32) r.shift(); } catch { } }
       this.heard(d);
     };
-    this.ws.onclose = () => {
+    this.ws.onclose = (ev) => {
+      this._refusedAt(ev && ev.code);   // row B-e351 (r10190 (a)): a frame the hub closed this socket for is never sent again, and said once
       // Only notify on a real transition: while the server is down, each failed
       // 2s retry fires onclose again — without this guard every retry appended
       // another "Disconnected from server" marker to every chat window.
@@ -66,6 +68,24 @@ class WsManager {
     this.ws.onerror = () => {};
   }
   get connected() { return this._connected; }
+  /** row B-e351 (主开发 r10190 (a)): the frames this page sent since it last heard the hub — the one the hub closed the socket for is among them */
+  _noteSent(m) { const u = this._unheard || (this._unheard = []); u.push(m); if (u.length > 32) u.shift(); }
+  /** the hub closed this socket for a frame too large (1009) or text it could not read (1007): the largest frame this page sent since it
+   *  last heard the hub is that frame — it is NEVER SENT AGAIN (a request marked to be sent again on a reconnect, or one still queued) and
+   *  the person is told ONCE, in plain words. Any other close is a drop, reconnected as before. (The requests marked to be sent again —
+   *  a kill and two attaches — carry ids and flags, never a person's text: none can reach the hub's bound; a person's paste is sent once.) */
+  _refusedAt(code) {
+    const u = this._unheard || []; this._unheard = [];
+    if (code !== 1009 && code !== 1007) return;
+    const m = u.reduce((a, b) => (b.length > a.length ? b : a), '');
+    if (m) { (this._refused || (this._refused = new Set())).add(m); this.pending = this.pending.filter((x) => x !== m); }
+    this.onRefused(code, m.length);
+  }
+  isRefused(m) { return !!(this._refused && this._refused.has(m)); }
+  /** said ONCE a refusal, in the person's words (a suite replaces it to count) */
+  onRefused(code) {
+    import('./utils.js').then(({ showToast }) => import('./i18n.js').then(({ t }) => showToast(code === 1009 ? t('That message was too large to send — the hub closed the connection for it; it was not delivered') : t('That message could not be read by the hub (its text was not valid) — it was not delivered'), { type: 'error', duration: 9000 }))).catch(() => { });
+  }
   /** A frame from the hub, delivered to this page's handlers — the socket's own, and (B-46fc part 2) the answers of a layout save the page
    *  handed off by POST /api/layout-sync, heard exactly as the socket's would be. */
   heard(d, how = null) {
@@ -92,7 +112,7 @@ class WsManager {
     const m = wireText(d);
     if (d && d.type === 'layout-sync') (this._layoutLast || (this._layoutLast = new Map())).set(d.desktopId || '', m); // B-46fc follow: the newest save of each desktop this page made (sent or queued)
     if (d && d.type === 'attach' && d.sessionId) this._attachInFlight.set(d.sessionId, Date.now());
-    this.ws?.readyState === 1 ? this.ws.send(m) : this.pending.push(m);
+    if (this.ws?.readyState === 1) { this.ws.send(m); this._noteSent(m); } else this.pending.push(m);
   }
   /** How many attaches this socket sent (or queued) that are not answered yet —
    *  an entry older than 15 s no longer counts (a slow rebuild is not a burst). */
@@ -141,6 +161,7 @@ class WsManager {
       // pending queue and onopen's flush (which runs AFTER state notify) will
       // deliver it — a resend here would double-send (double-spawn class).
       if (this.pending.includes(wireText(msg))) return;
+      if (this.isRefused(wireText(msg))) return;   // row B-e351 (r10190 (a)): the frame the hub refused is never sent again
       this.send(msg);
     };
     this.onGlobal(handler);

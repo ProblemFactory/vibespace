@@ -242,7 +242,8 @@ console.log('— ④ THE REAL UPGRADE ROAD: server.js\'s own dispatcher — whil
     const wss = new WebSocketServer({ noServer: true }); wss.on('connection', (ws) => ws.send('ws-hello'));
     const pathMounts = PM.create({ getPortForwards: () => ({ pathMountTarget: (n) => (n === 'app' ? { rec: { pathPublic: true }, localPort: svcHttp.address().port } : null) }), requestAuthed: (req) => auth.requestAuthed(req) });
     const reached = [];
-    const dispatch = new Function('auth', 'wss', 'unblocker', 'desktopStream', 'browserStream', 'pathMounts', `return ${dispatcherSrc};`)(auth, wss, { onUpgrade: (q, s) => { reached.push('proxy'); s.destroy(); } }, { upgradeId: () => null }, null, pathMounts);
+    // row B-e351 (r10190): the dispatcher asks the hub's own modules by `require` (the proxy's raw socket held before its hand-off) — the hub's require, from the repo's root
+    const dispatch = new Function('auth', 'wss', 'unblocker', 'desktopStream', 'browserStream', 'pathMounts', 'require', `return ${dispatcherSrc};`)(auth, wss, { onUpgrade: (q, s) => { reached.push('proxy'); s.destroy(); } }, { upgradeId: () => null }, null, pathMounts, createRequire(path.join(REPO, 'server.js')));
     const srv = http.createServer((q, r) => r.end()); srv.on('upgrade', dispatch);
     await new Promise((r) => srv.listen(0, '127.0.0.1', r));
     const shake = (p) => new Promise((resolve) => {

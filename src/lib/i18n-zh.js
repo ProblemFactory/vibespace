@@ -4120,6 +4120,8 @@ export default {
   "Make public": "设为公开",
   "Rescue transcript…": "抢救对话记录…",
   "Rescue this conversation?": "抢救这个对话？",
+  "That message was too large to send — the hub closed the connection for it; it was not delivered": "这条消息太大，无法发送——hub 因此关闭了连接；它没有送达",
+  "That message could not be read by the hub (its text was not valid) — it was not delivered": "hub 无法读取这条消息（其文本无效）——它没有送达",
   "Scans the transcript for oversized broken records (giant image pastes etc.), replaces them with small stubs and keeps a full backup next to the file. Use when resume keeps dying or the history opens blank.": "扫描对话记录中的超大损坏记录（巨型图片粘贴等），原位替换为小型占位并在旁边保留完整备份。用于 resume 反复失败或历史打开空白的情况。",
   "Rescue": "抢救",
   "Nothing oversized found — this transcript looks healthy": "未发现超大记录——这份对话记录看起来是健康的",

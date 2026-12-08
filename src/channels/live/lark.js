@@ -183,7 +183,7 @@ function createLarkLive({ adapterId, brand = 'feishu', credential, toRecord, now
           // Ping/pong observability, best effort: the SDK's socket, when reachable.
           const sock = client.wsInstance || client.ws || client.socket || null;
           if (sock && typeof sock.on === 'function') {
-            try { sock.on('pong', () => h.heard()); sock.on('ping', () => h.heard()); sock.on('close', () => h.closed('socket closed')); } catch {}
+            try { sock.on('error', (e) => h.closed(`socket error ${(e && e.code) || ''}`.trim())); sock.on('pong', () => h.heard()); sock.on('ping', () => h.heard()); sock.on('close', () => h.closed('socket closed')); } catch {}   // row B-e351 (r10190): the SDK's socket, once reached, holds its error here too
           }
           return {
             close() {

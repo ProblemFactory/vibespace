@@ -1,145 +1,230 @@
 #!/usr/bin/env node
-// test-live-socket-census — row B-e351 (主开发 r10134, lane bl-scratch — a hotfix on the release). EVERY LIVE SOCKET THE HUB's PROCESS
+// test-live-socket-census — row B-e351 (主开发 r10134 / r10190, lane bl-scratch — a hotfix on the release). EVERY LIVE SOCKET THE HUB's PROCESS
 // ACCEPTS OR DIALS HOLDS ITS ERROR FROM ITS CREATION. The page's socket held none: the socket library closes a socket on a receiver fault
 // (a message over its bound, a frame that breaks the protocol, text that is not valid UTF-8) AND emits an error on it; nobody listening,
 // the runtime throws it and server.js's handler for an uncaught throw ends the hub (the vault locked at the restart).
-//   ① THE CENSUS, by FIXED STRINGS over server.js and src/ — but the page's own code (src/lib/: it runs in the browser), a named row:
-//      every `.handleUpgrade(` (an ACCEPT: its socket is the callback's first parameter; a call with no callback DELEGATES to a module,
-//      a row naming where that module accepts) and every `new WebSocket…(` / `new WS…(` (a DIAL: its socket is the name it is given).
-//      A socket is HELD where, in its creating code's own run, its name hears 'error' — `<name>.on('error'` / `.once('error'` (the name
-//      bounded on its left: a neighbour's listener never holds it) or `holdSocket(<name>` (src/server/live-socket.js):
-//        an accept — on the callback's own line, or in its body at the body's own level (a nested callback's listener runs later: red);
-//        a dial — on its line after the constructor, or in its block at the block's own level (a `try {` opened just above it: the
-//        enclosing block), never after a wait at that level (`await`), but in an awaited `new Promise(` executor (it runs before the wait);
-//      comments are never read as code. ITS LIMIT, said: it reads lines, not syntax — a nested callback written on ONE line with its
-//      socket's creation or listener is read as that line (none in the tree). A creation it cannot follow is RED until its row by name is written — a hand-off to a holder is
-//      a row whose PIN (the holder's own text, in its own run, before any wait) must stand. `new WebSocketServer(` is a server: noServer
-//      only (it never listens itself — a listening one needs its own listener: red).
-//   ② no dead row; RED CONTROLS over scratch texts — each rule reds its fault and passes its held form; the fixed-string search finds
-//      every constructor form the tree uses (its control: planted forms, counted)
-//   ③ THE PAGE SOCKET's LEG, in a CHILD so its red can die: a server WIRED BY THE HUB's OWN HANDLER (src/ws-handler.js registerWsHandler),
-//      its bound SMALL by this leg's own server (the hub's default is not touched); a real client sends a message over the bound, another
-//      a text frame that is not valid UTF-8. Green: each socket is closed (1009, 1007), each fault said ONCE with its code, the hub alive.
-//      RED (the holding line cut): the child dies by the uncaught throw.
+//   ① THE CENSUS, ON THE SYNTAX TREE (acorn: no comment and no string is ever read as code) of server.js and every src/ file:
+//      · a DIAL: every construction through the socket library's OWN BINDING — `require('ws')` in any form (whole, destructured, renamed,
+//        a member of it, inline) and every seam handed in for it (a name of the WebSocket / WS kind, and every name derived from one) —
+//        and any other `new` of that kind of name; its socket is the name it is given. A file that takes the library and yields no site
+//        and no row is RED. `createWebSocketStream` is a site too
+//      · an ACCEPT: `.handleUpgrade(req, socket, head, (ws) => …)` — its socket is the callback's first parameter
+//      · a RAW HAND-OFF: every call handed the three arguments of an upgrade (`req, socket, head`) under ANY name — the raw socket is held
+//        by the hub BEFORE it (its block, nothing between), or the call is an accept, or a row names where it is held
+//      · a socket is HELD where a listener on its name (`.on/.once('error'`, `holdSocket(`, `holdRawSocket(`) stands in its creating
+//        function's own run (never in a later callback: `.then(`, a timer, an 'open' handler), unconditionally, after its creation and
+//        before any wait (`await`, `yield`) or RETURN at that level — an awaited `new Promise(` executor runs before the wait; a return in
+//        the catch of the creation's own try is the creation failing. A creation it cannot follow is RED until its row is written; a
+//        hand-off's row pins its holder's text, which must stand AS CODE (a statement of its file) within its bound
+//      · a socket server: `noServer` only (it never listens itself)
+//   ② no dead row; RED CONTROLS over scratch texts — each rule reds its fault and passes its held form
+//   ③ THE LEGS, each in a CHILD (or on the page's own module) so its red can die: the page socket (a server wired by the hub's own handler,
+//      a small bound of its own); the embedded browser's proxy (a client that resets while the upstream is dialled); the page's own module
+//      after a close for a frame too large (never sent again, said once); the journal's bound (a kind said at most so many times a minute)
+//   WHAT IT DOES NOT JUDGE (r10190 (d)), each named: code loaded into the hub's process at run time from outside the tree (plug-ins: the
+//   plugin loader's servers run as their own children; a browser engine's plug-in) — not judged here; the page's shared modules under
+//   src/lib/ that the hub also requires ARE walked (their browser sockets are rows by FILE); the interface's own process (src/interface/)
+//   and the device agent's (src/agentd/) are their own — rows by file where a site shows; net and tls sockets of other roads — the class's
+//   next unit
 // Run: node scripts/test-live-socket-census.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const require = createRequire(path.join(REPO, 'package.json'));
+const acorn = require('acorn');
 let pass = 0, fail = 0;
 const ok = (c, n, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (detail ? `\n      ${String(detail).slice(0, 1500)}` : '')); } };
 
-// the page's own code: its sockets end a page, never the hub
-const OTHER = [['src/lib/', 'the page\'s own code — it runs in the browser (its socket\'s fault is the page\'s)']];
+// a file whose sockets are not the hub's: [file, why] — BY FILE (each must still show a site: a stale row is red)
+const OTHER = [
+  ['src/lib/ws.js', 'the page\'s own socket to its hub (the browser\'s WebSocket) — its fault ends a page, never the hub'],
+  ['src/lib/vnc-view.js', 'the page\'s desktop viewer socket (the browser\'s WebSocket)'],
+  ['src/lib/browser-live-window.js', 'the page\'s live-view socket (the browser\'s WebSocket)'],
+  ['src/interface/front.js', 'the interface\'s OWN process (M1): its page socket is held by its front from the first byte (`socket.on(\'error\', () => { })`), never the hub\'s'],
+  ['src/interface/index.js', 'the interface\'s own process: its upgrade handed to its relay (src/interface/relay.js upgrade)'],
+];
+// a file that TAKES the socket library (or a seam for it) and makes no socket itself: [file, why]
+const TAKERS = [
+  ['src/server/browser-cover-read.js', 'a ledger WRAPS the socket class it is handed (askLedger: a subclass that counts the asks) — it makes no socket; the class it hands back is constructed, and judged, where its callers make their sockets'],
+];
 // a creation the census cannot follow, by name: { file, key (text on the creation's line), why, pin?: { file, anchor, text, within }, to? }
 const ROWS = [
   { file: 'server.js', key: "wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));", why: 'the page\'s socket — handed to its \'connection\' listeners: src/ws-handler.js\'s connection handler holds it first thing (row B-e351)',
     pin: { file: 'src/ws-handler.js', anchor: "  wss.on('connection', (ws, req) => {", text: "    require('./server/live-socket.js').holdSocket(ws, 'a page\\'s socket');", within: 20 } },
-  { file: 'server.js', key: 'desktopStream.handleUpgrade(', why: 'delegated — src/server/desktop-stream.js accepts it: its own site, judged here', to: 'src/server/desktop-stream.js' },
-  { file: 'server.js', key: 'browserStream.handleUpgrade(', why: 'delegated — src/server/browser-stream.js accepts it: its own site, judged here', to: 'src/server/browser-stream.js' },
-  { file: 'server.js', key: 'pathMounts.handleUpgrade(', why: 'delegated — src/server/path-mounts.js relays the upgrade RAW to its service: the person\'s socket and the service\'s both hold their error',
+  { file: 'server.js', key: 'desktopStream.handleUpgrade(', why: 'a raw hand-off — src/server/desktop-stream.js accepts it (a parked socket held there; its accept judged here)', to: 'src/server/desktop-stream.js' },
+  { file: 'server.js', key: 'browserStream.handleUpgrade(', why: 'a raw hand-off — src/server/browser-stream.js accepts it at once (its accept judged here)', to: 'src/server/browser-stream.js' },
+  { file: 'server.js', key: 'pathMounts.handleUpgrade(', why: 'a raw hand-off — src/server/path-mounts.js relays the upgrade RAW to its service: the person\'s socket and the service\'s both hold their error',
     pin: { file: 'src/server/path-mounts.js', anchor: '  function handleUpgrade(req, socket, head) {', text: "    up.on('error', () => { try { socket.destroy(); } catch { } });\n    socket.on('error', () => { try { up.destroy(); } catch { } });", within: 25 } },
+  { file: 'src/channels/live/lark.js', key: 'const client = new Lark.WSClient({', why: 'the Lark SDK\'s long-connection client (an OPTIONAL vendor SDK, not installed in this tree: its own socket\'s handling is not readable here) — once started, the socket it holds is reached and its error held by the hub',
+    pin: { file: 'src/channels/live/lark.js', anchor: '          await client.start({ eventDispatcher: dispatcher });', text: "            try { sock.on('error', (e) => h.closed(`socket error ${(e && e.code) || ''}`.trim()));", within: 6 } },
   { file: 'src/server/cdp-mediator.js', key: '(ws) => wire(g, p, ws, up));', why: 'an agent\'s CDP connection — handed to wire(), whose own run (no wait) holds it at its end',
     pin: { file: 'src/server/cdp-mediator.js', anchor: '  function wire(g, p, ws, up) {', text: "    ws.on('error', () => closeBoth(1011, 'client error'));", within: 400 } },
 ];
 
-const CREATE = /new (WebSocket\w*|WS\w*)\s*\(|\.handleUpgrade\(/g;
-const COMMENT = /^\s*(\/\/|\*|\/\*)/;
-const strip = (l) => String(l).replace(/\s\/\/\s.*$/, '');   // a trailing comment is never code (a URL's // has no space before it)
-const indentOf = (l) => l.length - l.trimStart().length;
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const hearsRe = (name) => new RegExp(`(?<![\\w$.])${esc(name)}\\??\\.(on|once)\\(\\s*'error'|holdSocket\\(\\s*${esc(name)}\\b`);
-/** the part of a line that runs BEFORE a wait on it: all of it without an `await`; up to the await — or an awaited Promise's executor */
-const beforeWait = (s) => { const i = s.search(/\bawait\b/); if (i < 0) return s; return /\bawait\s+new Promise\(/.test(s) ? s : s.slice(0, i); };
-
-/** where the socket `name` made at line i is held: 'line' | 'body' | 'block' | null */
-function heldAt(lines, i, name, kind, after) {
-  const rx = hearsRe(name);
-  if (kind === 'accept') {
-    const cb = new RegExp(`\\(\\s*${esc(name)}\\s*(,[^)]*)?\\)\\s*=>\\s*(\\{)?`).exec(after);
-    const rest = cb ? after.slice(cb.index + cb[0].length) : '';
-    if (rx.test(beforeWait(rest))) return 'line';
-    if (!cb || !cb[2] || rest.trim() !== '') return null;
-    let j = i + 1;
-    while (j < lines.length && !lines[j].trim()) j++;
-    if (j >= lines.length) return null;
-    const base = indentOf(lines[j]);
-    for (; j < lines.length; j++) {
-      const raw = lines[j]; if (!raw.trim() || COMMENT.test(raw)) continue;
-      const s = strip(raw);
-      if (indentOf(s) < base) return null;
-      if (indentOf(s) === base) { if (rx.test(beforeWait(s))) return 'body'; if (/\bawait\b/.test(s)) return null; }
-    }
-    return null;
-  }
-  if (rx.test(beforeWait(after))) return 'line';
-  let base = indentOf(lines[i]);
-  // a creation inside a `try {` opened on the line above: its statement goes on in the enclosing block, after the try
-  for (let k = i - 1; k >= 0; k--) { const p = lines[k]; if (!p.trim() || COMMENT.test(p)) continue; if (/\btry\s*\{\s*$/.test(strip(p)) && indentOf(p) < base) base = indentOf(p); break; }
-  for (let j = i + 1; j < lines.length; j++) {
-    const raw = lines[j]; if (!raw.trim() || COMMENT.test(raw)) continue;
-    const s = strip(raw);
-    if (indentOf(s) < base) return null;
-    if (indentOf(s) === base) { if (rx.test(beforeWait(s))) return 'block'; if (/\bawait\b/.test(s)) return null; }
-  }
+// ── THE JUDGE, on the syntax tree ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const MAY_HOLD = /require\(\s*['"]ws['"]\s*\)|WebSocket|\bWS(?:Class|Impl|Client)?\b|WSClient|DefaultWS|socket,\s*head/;   // a file that may hold a site (the rest are never parsed)
+const SEAM = /^(?:WebSocket[A-Z]?\w*|WS(?:Class|Impl|Client)?|DefaultWS)$/;   // a name of the socket library's kind (a seam handed in for it) — never a constant (WS_OPEN) nor the page's manager class
+function parse(text) {
+  for (const sourceType of ['script', 'module']) { try { return acorn.parse(text, { ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true }); } catch { } }
   return null;
 }
-
-/** one file's text → its sites: { kind: accept | dial | server | delegate, line, name, held, text } */
-function sitesOf(file, text) {
-  const lines = String(text).split('\n'), out = [];
-  lines.forEach((raw, i) => {
-    if (COMMENT.test(raw)) return;
-    const L = strip(raw);
-    for (const m of L.matchAll(CREATE)) {
-      const after = L.slice(m.index + m[0].length), at = `${file}:${i + 1}`, text = L.trim().slice(0, 110);
-      if (m[0].startsWith('.handleUpgrade')) {
-        const cb = /\(\s*([\w$]+)\s*(,[^)]*)?\)\s*=>/.exec(after);
-        if (!cb) { out.push({ kind: 'delegate', at, line: raw, text, held: null }); continue; }
-        out.push({ kind: 'accept', at, line: raw, text, name: cb[1], held: heldAt(lines, i, cb[1], 'accept', after) });
-      } else if (m[1].startsWith('WebSocketServer')) {
-        out.push({ kind: 'server', at, line: raw, text, held: /noServer:\s*true/.test(after) ? 'noServer' : null });
-      } else {
-        const nm = /([\w$]+)\s*=\s*$/.exec(L.slice(0, m.index));
-        out.push({ kind: 'dial', at, line: raw, text, name: nm ? nm[1] : null, held: nm ? heldAt(lines, i, nm[1], 'dial', after) : null });
-      }
-    }
-  });
+/** every node with its parent (a list in source order) */
+function nodesOf(ast) {
+  const out = [];
+  (function walk(n, parent) { if (!n || typeof n.type !== 'string') return; n._p = parent; out.push(n); for (const k of Object.keys(n)) { if (k === '_p') continue; const v = n[k]; if (Array.isArray(v)) v.forEach((c) => walk(c, n)); else if (v && typeof v.type === 'string') walk(v, n); } })(ast, null);
   return out;
 }
+const isFn = (n) => /Function/.test(n.type);
+/** every node under n, n first — WITHOUT touching their parents */
+function collect(n, out = []) { if (!n || typeof n.type !== 'string') return out; out.push(n); for (const k of Object.keys(n)) { if (k === '_p') continue; const v = n[k]; if (Array.isArray(v)) v.forEach((c) => collect(c, out)); else if (v && typeof v.type === 'string') collect(v, out); } return out; }
+const fnOf = (n) => { for (let p = n._p; p; p = p._p) if (isFn(p)) return p; return null; };   // the innermost function holding n (null: the file's top)
+const isRequireWs = (n) => n && n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'require' && n.arguments[0] && n.arguments[0].type === 'Literal' && n.arguments[0].value === 'ws';
+const textOf = (src, n) => (n ? src.slice(n.start, n.end) : '');
+const lineOf = (src, at) => src.slice(0, at).split('\n').length;
+const isAncestor = (a, n) => { for (let p = n; p; p = p._p) if (p === a) return true; return false; };
 
-/** a row's pin: its text once in its file, within `within` lines after its anchor, no wait at its own level between them */
+/** the socket library's bindings in one file → Map name → 'socket' | 'server' | 'module' | 'stream'; and whether it takes the library */
+function bindingsOf(nodes) {
+  const b = new Map(); let takes = false;
+  const kindOfKey = (k) => (k === 'WebSocketServer' || k === 'Server' ? 'server' : k === 'createWebSocketStream' ? 'stream' : 'socket');
+  for (const n of nodes) {
+    if (isRequireWs(n)) {
+      takes = true;
+      const p = n._p;
+      if (p.type === 'VariableDeclarator' && p.init === n && p.id.type === 'Identifier') b.set(p.id.name, 'module');
+      else if (p.type === 'VariableDeclarator' && p.init === n && p.id.type === 'ObjectPattern') { for (const pr of p.id.properties) if (pr.type === 'Property') { const v = pr.value.type === 'AssignmentPattern' ? pr.value.left : pr.value; if (v.type === 'Identifier') b.set(v.name, kindOfKey(pr.key.name || pr.key.value)); } }
+      else if (p.type === 'MemberExpression' && p.object === n) {
+        const k = kindOfKey(p.property.name), q = p._p;
+        if (q.type === 'VariableDeclarator' && q.id.type === 'Identifier') b.set(q.id.name, k);
+        else if (q.type === 'AssignmentExpression' && q.left.type === 'Identifier') b.set(q.left.name, k);
+      } else if (p.type === 'AssignmentExpression' && p.left.type === 'Identifier') b.set(p.left.name, 'module');
+    }
+    // a seam handed in for it: a parameter, a destructured property, a variable of the library's kind of name
+    if (n.type === 'Identifier' && SEAM.test(n.name)) {
+      const p = n._p;
+      if (p && (isFn(p) && p.params.includes(n))) { b.set(n.name, b.get(n.name) || 'socket'); takes = true; }
+      if (p && p.type === 'AssignmentPattern' && p.left === n) { b.set(n.name, b.get(n.name) || (/Server$/.test(n.name) ? 'server' : 'socket')); takes = true; }
+      if (p && p.type === 'Property' && p.value === n && p._p && p._p.type === 'ObjectPattern') { b.set(n.name, b.get(n.name) || (/Server$/.test(n.name) ? 'server' : 'socket')); takes = true; }
+    }
+  }
+  // a name derived from one (`const WSClass = WebSocketImpl || DefaultWS`) — to its fixed point
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const n of nodes) {
+      const [id, init] = n.type === 'VariableDeclarator' ? [n.id, n.init] : n.type === 'AssignmentExpression' ? [n.left, n.right] : [null, null];
+      if (!id || id.type !== 'Identifier' || !init || b.has(id.name) || !['Identifier', 'LogicalExpression', 'ConditionalExpression', 'MemberExpression'].includes(init.type)) continue;   // an alias of the constructor — never a socket made by it
+      const used = collect(init).find((x) => x.type === 'Identifier' && b.get(x.name) && b.get(x.name) !== 'stream');
+      if (used) { b.set(id.name, b.get(used.name) === 'module' ? 'module' : b.get(used.name)); moved = true; }
+    }
+  }
+  return { b, takes };
+}
+
+/** a listener of `name` in `F`'s own run, unconditional, after `from` (a dial, an accept) — or before `before` (a raw hand-off) */
+function heldIn(src, nodes, F, name, { from = null, before = null, creation = null } = {}) {
+  const isListener = (n) => n.type === 'CallExpression' && (
+    (n.callee.type === 'MemberExpression' && ['on', 'once', 'addListener', 'prependListener'].includes(n.callee.property.name) && textOf(src, n.callee.object) === name && n.arguments[0] && n.arguments[0].type === 'Literal' && n.arguments[0].value === 'error')
+    || (/(?:^|\.)hold(?:Raw)?Socket$/.test(textOf(src, n.callee)) && n.arguments[0] && textOf(src, n.arguments[0]) === name));
+  const ref = creation || before;
+  const ownRun = (L) => {
+    let f = fnOf(L);
+    if (f !== F) {   // an awaited Promise's executor runs before the wait
+      const ex = f && f._p && f._p.type === 'NewExpression' && f._p.callee.type === 'Identifier' && f._p.callee.name === 'Promise' && f._p.arguments[0] === f ? f._p : null;
+      if (!ex || fnOf(ex) !== F) return false;
+    }
+    for (let p = L._p; p && p !== F; p = p._p) if (['IfStatement', 'ConditionalExpression', 'LogicalExpression', 'SwitchCase'].includes(p.type) && !(ref && isAncestor(p, ref))) return false;   // conditional: not on every path the socket takes
+    return true;
+  };
+  const stops = (a, z, L) => nodes.some((n) => n.start >= a && n.start < z && (n.type === 'AwaitExpression' || n.type === 'YieldExpression' || n.type === 'ReturnStatement') && fnOf(n) === F && !isAncestor(n, L)
+    && !(n.type === 'ReturnStatement' && creation && (() => { for (let p = n._p; p && p !== F; p = p._p) if (p.type === 'CatchClause' && p._p.type === 'TryStatement' && isAncestor(p._p.block, creation)) return true; return false; })()));
+  for (const L of nodes) {
+    if (!isListener(L) || !ownRun(L)) continue;
+    if (from != null && L.start > from && !stops(from, L.start, L)) return true;
+    if (before != null && L.end <= before.start) {
+      const blk = (() => { for (let p = L._p; p; p = p._p) if (p.type === 'BlockStatement' || p.type === 'Program') return p; return null; })();
+      if (blk && isAncestor(blk, before) && !nodes.some((n) => n.start >= L.end && n.start < before.start && (n.type === 'AwaitExpression' || n.type === 'YieldExpression') && fnOf(n) === F)) return true;
+    }
+  }
+  return false;
+}
+
+/** one file's text → its sites: { kind, at, line, name, held, text } and whether it takes the library */
+function sitesOf(file, src) {
+  const ast = parse(src);
+  if (!ast) return { sites: [{ kind: 'unread', at: `${file}:1`, line: '', text: 'the file does not parse', held: null }], takes: false };
+  const nodes = nodesOf(ast), { b, takes } = bindingsOf(nodes), sites = [];
+  const site = (kind, n, extra) => { const ln = lineOf(src, n.start); sites.push({ kind, at: `${file}:${ln}`, line: src.split('\n')[ln - 1], text: src.split('\n')[ln - 1].trim().slice(0, 110), ...extra }); };
+  for (const n of nodes) {
+    if (n.type === 'NewExpression') {
+      const c = n.callee, cName = c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' ? c.property.name : null;
+      let kind = null;
+      if (isRequireWs(c)) kind = 'socket';
+      else if (c.type === 'Identifier' && b.has(c.name)) kind = b.get(c.name) === 'module' ? 'socket' : b.get(c.name);
+      else if (c.type === 'MemberExpression' && (b.get(textOf(src, c.object)) === 'module' || isRequireWs(c.object))) kind = /Server$/.test(cName) ? 'server' : 'socket';
+      else if (cName && SEAM.test(cName)) kind = /Server$/.test(cName) ? 'server' : 'socket';   // any other `new` of the library's kind of name (fails toward red)
+      if (!kind) continue;
+      if (kind === 'server') { const o = n.arguments[0]; const noServer = !!(o && o.type === 'ObjectExpression' && o.properties.some((pr) => pr.key && (pr.key.name === 'noServer' || pr.key.value === 'noServer') && pr.value.type === 'Literal' && pr.value.value === true)); site('server', n, { held: noServer ? 'noServer' : null }); continue; }
+      const p = n._p, nameNode = p.type === 'VariableDeclarator' && p.init === n ? p.id : p.type === 'AssignmentExpression' && p.right === n ? p.left : null;
+      const name = nameNode && (nameNode.type === 'Identifier' || nameNode.type === 'MemberExpression') ? textOf(src, nameNode) : null;
+      site('dial', n, { name, held: name && heldIn(src, nodes, fnOf(n), name, { from: n.end, creation: n }) ? 'its run' : null });
+    } else if (n.type === 'CallExpression') {
+      const a = n.arguments;
+      if (n.callee.type === 'Identifier' && b.get(n.callee.name) === 'stream') { site('stream', n, { held: null }); continue; }
+      if (a.length >= 3 && a[1].type === 'Identifier' && a[1].name === 'socket' && a[2].type === 'Identifier' && a[2].name === 'head') {
+        const cb = a[3] && isFn(a[3]) ? a[3] : null;
+        if (n.callee.type === 'MemberExpression' && n.callee.property.name === 'handleUpgrade' && cb) {
+          const nm = cb.params[0] && cb.params[0].type === 'Identifier' ? cb.params[0].name : null;
+          site('accept', n, { name: nm, held: nm && heldIn(src, nodes, cb, nm, { from: cb.body.start }) ? 'its run' : null });
+        } else site('handoff', n, { name: 'socket', held: heldIn(src, nodes, fnOf(n), 'socket', { before: n }) ? 'held before it' : null });
+      }
+    }
+  }
+  return { sites, takes };
+}
+
+/** a row's pin: its text once in its file AS CODE (a statement starts there), within `within` lines after its anchor, no wait between */
 function pinStands(pin, read) {
   let t = ''; try { t = read(pin.file); } catch { return `${pin.file} unreadable`; }
   if (t.split(pin.anchor).length !== 2) return `its anchor is not once in ${pin.file}`;
   if (t.split(pin.text).length !== 2) return `its holder's text is not once in ${pin.file}`;
+  const at = t.indexOf(pin.text) + (pin.text.length - pin.text.trimStart().length), ast = parse(t);
+  if (!ast || !collect(ast).some((n) => n.start === at && /Statement|Declaration/.test(n.type))) return `its holder's text is not code there (a comment, or inside another statement)`;
   const a = t.slice(0, t.indexOf(pin.anchor)).split('\n').length, p = t.slice(0, t.indexOf(pin.text)).split('\n').length;
   if (!(p > a && p - a <= pin.within)) return `its holder is not within ${pin.within} lines after its anchor (${p - a})`;
-  const lines = t.split('\n'), level = indentOf(pin.text.split('\n')[0]);
-  for (let k = a; k < p - 1; k++) { const s = strip(lines[k]); if (!COMMENT.test(lines[k]) && indentOf(s) === level && /\bawait\b/.test(s)) return `a wait stands before its holder (${pin.file}:${k + 1})`; }
+  const all = nodesOf(ast), fnNode = all.filter((n) => isFn(n) && n.start <= t.indexOf(pin.anchor) + pin.anchor.length && n.end > at).sort((x, y) => (y.start - x.start))[0];
+  const anchorEnd = t.indexOf(pin.anchor) + pin.anchor.length;
+  if (fnNode && collect(fnNode).some((n) => (n.type === 'AwaitExpression' || n.type === 'YieldExpression') && n.start >= anchorEnd && n.start < at && fnOf(n) === fnNode)) return `a wait stands between its anchor and its holder`;
   return null;
 }
 
 /** the whole judgement over a tree: { sites, faults, dead } */
-function judge(files, read, rows = ROWS, other = OTHER) {
-  const sites = [], faults = [], used = new Set();
+function judge(files, read, rows = ROWS, other = OTHER, takers = TAKERS) {
+  const sites = [], faults = [], used = new Set(), otherSeen = new Set(), takerSeen = new Set();
   for (const f of files) {
-    if (other.some(([p]) => f.startsWith(p))) continue;
-    for (const s of sitesOf(f, read(f))) {
+    const o = other.find(([p]) => f === p);
+    const text = read(f);
+    if (!MAY_HOLD.test(text)) { if (o) continue; continue; }   // no name of the library's kind, no require of it, no raw hand-off: nothing to judge
+    const { sites: ss, takes } = sitesOf(f, text);
+    if (o) { if (ss.length) otherSeen.add(o); continue; }
+    if (takes && !ss.length && takers.some(([p]) => p === f)) takerSeen.add(f);
+    else if (takes && !ss.length && !rows.some((r) => r.file === f)) faults.push(`${f}: it takes the socket library (or a seam for it) and makes no socket the census can judge — red until its row`);
+    for (const s of ss) {
       sites.push(s);
       if (s.held) continue;
       const r = rows.find((x) => x.file === f && s.line.includes(x.key));
-      if (!r) { faults.push(`${s.at} ${s.kind}${s.name ? ` [${s.name}]` : ''}: ${s.text} — not held in its own run (a listener on its name, before any wait), and no row names it`); continue; }
+      if (!r) { faults.push(`${s.at} ${s.kind}${s.name ? ` [${s.name}]` : ''}: ${s.text} — not held in its own run (a listener on its name, before any wait or return), and no row names it`); continue; }
       used.add(r);
-      const why = r.pin ? pinStands(r.pin, read) : r.to ? (sitesOf(r.to, read(r.to)).some((x) => x.kind === 'accept' && x.held) ? null : `${r.to} accepts nothing it holds`) : null;
+      const why = r.pin ? pinStands(r.pin, read) : r.to ? (sitesOf(r.to, read(r.to)).sites.some((x) => x.kind === 'accept' && x.held) ? null : `${r.to} accepts nothing it holds`) : null;
       if (why) faults.push(`${s.at}: its row («${r.key}») — ${why}`);
     }
   }
-  const dead = [...rows.filter((r) => !used.has(r)).map((r) => `row ${r.file} «${r.key}» names no unheld site`), ...other.filter(([p]) => !files.some((f) => f.startsWith(p) && sitesOf(f, read(f)).length)).map(([p]) => `${p} holds no site`)];
+  const dead = [...rows.filter((r) => !used.has(r)).map((r) => `row ${r.file} «${r.key}» names no unheld site`), ...other.filter((o) => !otherSeen.has(o)).map(([p]) => `${p} shows no site`), ...takers.filter(([p]) => !takerSeen.has(p)).map(([p]) => `taker ${p} no longer takes the library without a site`)];
   return { sites, faults, dead };
 }
 
@@ -152,38 +237,50 @@ const treeFiles = () => {
 const readTree = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const WSH_SRC = readTree('src/ws-handler.js'), HOLD_LINE = WSH_SRC.split('\n').find((l) => l.startsWith(ROWS[0].pin.text)) || ROWS[0].pin.text;   // the page socket's holding line, whole (its comment too)
 
-console.log('① every live socket the hub\'s process accepts or dials holds its error from its creation (row B-e351)');
+console.log('① every live socket the hub\'s process accepts or dials holds its error from its creation (row B-e351) — on the syntax tree');
 const FILES = treeFiles(), J = judge(FILES, readTree);
 const n = (k) => J.sites.filter((s) => s.kind === k).length;
-console.log(`  · ${FILES.length} files — ${n('accept')} accepts, ${n('dial')} dials, ${n('delegate')} delegations, ${n('server')} socket servers; ${ROWS.length} rows`);
+console.log(`  · ${FILES.length} files — ${n('accept')} accepts, ${n('dial')} dials, ${n('handoff')} raw hand-offs, ${n('server')} socket servers; ${ROWS.length} rows, ${OTHER.length} files not the hub's`);
 for (const s of J.sites) console.log(`    ${s.held ? `held (${s.held})` : 'row'}  ${s.kind.padEnd(8)} ${s.at}${s.name ? ` [${s.name}]` : ''}`);
-ok(n('accept') >= 4 && n('dial') >= 15 && J.faults.length === 0, `every accept and every dial is held in its own run, or its row's holder stands (${J.sites.length} sites)`, J.faults.join(' | '));
-ok(J.dead.length === 0, '② no dead row (each names an unheld site; the page\'s folder still holds its sockets)', J.dead.join(' | '));
-
-console.log('② red controls over scratch texts');
-const scratch = (text) => judge(['x.js'], () => text, [], []);
-const red = (text) => scratch(text).faults.length > 0, green = (text) => scratch(text).faults.length === 0 && scratch(text).sites.length > 0;
-ok(red("const s = new WebSocket(u);\nsend(s);\n") && green("const s = new WebSocket(u);\ns.on('error', () => { });\n"), 'c1 a dial with no listener is RED; its held form passes');
-ok(red("const s = new WebSocket(u);\nrs.on('error', () => { });\nws.s.on('error', () => { });\n"), 'c2 a NEIGHBOUR\'s listener (another name ending in the same letters, or a member of another) never holds it: RED');
-ok(red("async function f() {\n  const s = new WebSocket(u);\n  await ready;\n  s.on('error', () => { });\n}\n"), 'c3 a listener AFTER A WAIT is RED');
-ok(red("const s = new WebSocket(u); // s.on('error', () => { });\n// s.on('error', () => { });\n/* s.on('error', () => { }); */\n"), 'c4 a listener in a COMMENT is never code: RED');
-ok(red("const s = new WebSocket(u);\ns.on('open', () => {\n  s.on('error', () => { });\n});\n"), 'c5 a listener in a NESTED callback (added only once it opens) is RED');
-ok(red("wss.handleUpgrade(req, socket, head, (ws) => { route(ws); });\n") && green("wss.handleUpgrade(req, socket, head, (ws) => { holdSocket(ws, 'x'); route(ws); });\n")
-  && green("wss.handleUpgrade(req, socket, head, (ws) => {\n  ws.on('error', () => { });\n  route(ws);\n});\n") && red("wss.handleUpgrade(req, socket, head, (ws) => {\n  route(ws);\n  ws.on('open', () => {\n    ws.on('error', () => { });\n  });\n});\n"),
-  'c6 an ACCEPT with no listener in its callback is RED; held on its line or at its body\'s level passes; nested is RED');
-ok(red("const w = new WebSocketServer({ port: 0 });\n") && green("const w = new WebSocketServer({ noServer: true });\n"), 'c7 a LISTENING socket server is RED; noServer passes');
-ok(red("track(new WebSocket(u));\n") && red("x.handleUpgrade(req, socket, head);\n"), 'c8 a dial with NO NAME and a DELEGATION with no row are RED');
-ok(green("function f() {\n  let ws = null;\n  try {\n    ws = new WSClass(u, {\n      a: 1,\n    });\n  } catch (e) { return; }\n  ws.on('error', () => { });\n}\n"), 'c9 a dial in a `try` block, held after it in the enclosing block, passes');
-ok(green("async function f() {\n  let ws = null; try { ws = new WebSocketImpl(u); } catch (e) { return; }\n  const opened = await new Promise((r) => { ws.once('open', () => r(true)); ws.once('error', () => r(false)); });\n}\n")
-  && red("async function f() {\n  let ws = null; try { ws = new WebSocketImpl(u); } catch (e) { return; }\n  await later(); ws.on('error', () => { });\n}\n"), 'c10 an awaited Promise\'s executor holds it (it runs before the wait); a listener after an await on one line is RED');
+ok(n('accept') >= 5 && n('dial') >= 16 && n('handoff') >= 4 && J.faults.length === 0, `every accept, dial and raw hand-off is held in its own run, or its row's holder stands (${J.sites.length} sites)`, J.faults.join(' | '));
+ok(J.dead.length === 0, '② no dead row (each names an unheld site; each file not the hub\'s still shows its sockets)', J.dead.join(' | '));
 {
-  const forms = "a = new WebSocket(u);\nb = new WebSocketImpl(u);\nc = new WebSocketClient(u);\nd = new WSClass(u);\ne = new WS(u);\nsrv.handleUpgrade(q, s, h, (z) => { });\n";
-  ok(scratch(forms).sites.length === 6, `c11 the fixed-string search finds every constructor form the tree uses (WebSocket, …Impl, …Client, WSClass, WS) and an accept (${scratch(forms).sites.length} of 6)`);
+  const proxy = J.sites.find((s) => s.kind === 'handoff' && /unblocker\.onUpgrade\(req, socket, head\)/.test(s.line));
+  ok(!!proxy && proxy.held === 'held before it', `r10190 MUST one: the embedded browser's proxy road is a raw hand-off the census reads — held BEFORE it by the hub (${proxy ? proxy.at : 'NOT SEEN'})`);
 }
+
+console.log('② red controls over scratch texts (each judged on its syntax tree)');
+const scratch = (text, file = 'x.js') => judge([file], () => text, [], [], []);
+const red = (text) => scratch(text).faults.length > 0, green = (text) => scratch(text).faults.length === 0 && scratch(text).sites.length > 0;
+ok(red("const WebSocket = require('ws');\nconst s = new WebSocket(u);\nsend(s);\n") && green("const WebSocket = require('ws');\nconst s = new WebSocket(u);\ns.on('error', () => { });\n"), 'c1 a dial with no listener is RED; its held form passes');
+ok(red("const { WebSocket } = require('ws');\nconst s = new WebSocket(u);\nrs.on('error', () => { });\nx.s.on('error', () => { });\n"), 'c2 a NEIGHBOUR\'s listener (another name, or a member of another) never holds it: RED');
+ok(red("async function f() {\n  const s = new WS(u);\n  await ready;\n  s.on('error', () => { });\n}\n"), 'c3 a listener AFTER A WAIT is RED');
+ok(red("const s = new WS(u); // s.on('error', () => { });\n") && red("const s = new WS(u); //s.on('error', () => { });\n") && red("const s = new WS(u); /* s.on('error', () => { }); */\n") && red("const s = new WS(u); log(\"s.on('error', f)\");\n"),
+  'c4 a listener in a COMMENT (any form) or a STRING is never code: RED');
+ok(red("const s = new WS(u);\ns.on('open', () => {\n  s.on('error', () => { });\n});\n") && red("const s = new WS(u); s.on('open', () => s.on('error', f));\n") && red("const s = new WS(u); p.then(() => s.on('error', f));\n") && red("const s = new WS(u); setTimeout(() => s.on('error', f), 10);\n"),
+  'c5 a listener in a LATER callback (an \'open\' handler, a .then, a timer — on its own line or one line) is RED');
+ok(red("wss.handleUpgrade(req, socket, head, (ws) => { route(ws); });\n") && green("wss.handleUpgrade(req, socket, head, (ws) => { holdSocket(ws, 'x'); route(ws); });\n")
+  && green("wss.handleUpgrade(req, socket, head, (ws) => {\n  ws.on('error', () => { });\n  route(ws);\n});\n"), 'c6 an ACCEPT with no listener in its callback is RED; held in its own run passes');
+ok(red("const w = new WebSocketServer({ port: 0 });\n") && green("const w = new WebSocketServer({ noServer: true });\n"), 'c7 a LISTENING socket server is RED; noServer passes');
+ok(red("const { WebSocket } = require('ws');\ntrack(new WebSocket(u));\n") && red("x.handleUpgrade(req, socket, head);\n"), 'c8 a dial with NO NAME and a raw hand-off with no holder are RED');
+ok(green("function f() {\n  let ws = null;\n  try {\n    ws = new WSClass(u, {\n      a: 1,\n    });\n  } catch (e) { return; }\n  ws.on('error', () => { });\n}\n"), 'c9 a dial in a `try` (its catch returns: the creation failed), held after it in its block, passes');
+ok(green("async function f() {\n  let ws = null; try { ws = new WebSocketImpl(u); } catch (e) { return; }\n  const opened = await new Promise((r) => { ws.once('open', () => r(true)); ws.once('error', () => r(false)); });\n}\n")
+  && red("async function f() {\n  let ws = null; try { ws = new WebSocketImpl(u); } catch (e) { return; }\n  await later(); ws.on('error', () => { });\n}\n"), 'c10 an awaited Promise\'s executor holds it (it runs before the wait); a listener after an await is RED');
+ok(red("const { WebSocket: Sock } = require('ws');\nconst s = new Sock(u);\n") && red("const ws = require('ws');\nconst s = new ws.WebSocket(u);\n") && red("const s = new (require('ws'))(u);\n") && red("function make({ WebSocketImpl }) { const Impl = WebSocketImpl; const s = new Impl(u); return s; }\n"),
+  'c11 r10190 MUST two: the constructor under ANOTHER NAME — renamed, a member of the library, inline, a seam renamed again — is SEEN (and red unheld)');
+ok(red("const ws = require('ws');\nmodule.exports = { ws };\n") && red("const { createWebSocketStream } = require('ws');\nconst d = createWebSocketStream(s);\n"), 'c12 a file that TAKES the library and makes nothing judged is RED until its row; a stream over a socket is a site');
+ok(red("wss.handleUpgrade(req, socket, head, (ws) => {\n  if (bad) { refuse(ws, 'x'); return; }\n  ws.on('error', f);\n});\n") && red("function f() {\n  const s = new WS(u);\n  if (!ok) return;\n  s.on('error', g);\n}\n"),
+  'c13 r10190 MUST two: an EARLY RETURN before the holder leaves that path unheld — RED');
+ok(red("const s = new WS(u);\nif (a) s.on('error', f);\n") && red("const s = new WS(u);\na && s.on('error', f);\n"), 'c14 a CONDITIONAL listener (not on every path) is RED');
+ok(red("server.on('upgrade', (req, socket, head) => {\n  if (p) lib.onUpgrade(req, socket, head);\n});\n") && green("server.on('upgrade', (req, socket, head) => {\n  if (p) { holdRawSocket(socket, 'x'); lib.onUpgrade(req, socket, head); }\n});\n")
+  && red("server.on('upgrade', (req, socket, head) => {\n  if (q) holdRawSocket(socket, 'x');\n  lib.anyName(req, socket, head);\n});\n"), 'c15 r10190 MUST one: a RAW HAND-OFF under ANY name is read by its three arguments — held BEFORE it in its block passes; none, or a conditional one, is RED');
 {
-  const t = readTree('src/ws-handler.js'), cut = t.replace(HOLD_LINE + '\n', '');
-  const r = judge(FILES, (f) => (f === 'src/ws-handler.js' ? cut : readTree(f)));
-  ok(t !== cut && r.faults.some((x) => x.includes("holder's text is not once")), 'c12 a row\'s holder that went away reds its row (the page socket\'s hold cut from src/ws-handler.js)');
+  const t = readTree('src/ws-handler.js'), cut = t.replace(HOLD_LINE + '\n', ''), cmt = t.replace(HOLD_LINE, '    /*\n' + HOLD_LINE + '\n    */');
+  const r1 = judge(FILES, (f) => (f === 'src/ws-handler.js' ? cut : readTree(f))), r2 = judge(FILES, (f) => (f === 'src/ws-handler.js' ? cmt : readTree(f)));
+  ok(t !== cut && r1.faults.some((x) => x.includes("holder's text is not once")) && r2.faults.some((x) => x.includes('not code there')), 'c16 a row\'s holder that went away — or was commented out — reds its row (the page socket\'s hold, in src/ws-handler.js)');
+  const SJ = readTree('server.js'), noHold = SJ.replace("require('./src/server/live-socket.js').holdRawSocket(socket, 'the embedded browser\\'s proxy'); ", '');
+  const r3 = judge(FILES, (f) => (f === 'server.js' ? noHold : readTree(f)));
+  ok(SJ !== noHold && r3.faults.some((x) => /unblocker\.onUpgrade/.test(x)), 'c17 the proxy road without the hub\'s holder is RED in the census (a raw hand-off, no row)');
 }
 
 console.log('③ the page socket\'s leg — a server wired by the hub\'s own handler, in a child');
@@ -235,6 +332,93 @@ ok(lines.length === 2 && lines.filter((l) => l.includes('WS_ERR_UNSUPPORTED_MESS
   `each fault is said ONCE, with its code (${lines.length} lines)`, JSON.stringify(lines));
 ok(!r.hung && r.code !== 0 && r.why === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH',
   `RED (the holding line cut): the child dies by the uncaught throw (${r.hung ? 'HUNG' : `${r.why || 'no code'}, exit ${r.code}`})`, JSON.stringify({ code: r.code, why: r.why, tail: r.tail }));
+
+console.log('③b the embedded browser\'s proxy road — a client that resets while the upstream is still being dialled, in a child');
+const CHILD_P = path.join(tmp, 'proxy-reset.cjs');
+fs.writeFileSync(CHILD_P, [
+  "'use strict';",
+  '// the proxy road\'s leg (test-live-socket-census, 主开发 r10190 MUST one): unblocker (its installed version) handed a raw upgrade socket; its',
+  '// upstream is dialled and never answers; the client resets meanwhile — with the hub\'s holder before the hand-off, or (the red) without it',
+  'const [repo, hold] = process.argv.slice(2);',
+  "const rq = require('module').createRequire(repo + '/package.json');",
+  "const http = require('http'), net = require('net');",
+  "const Unblocker = rq('unblocker');",
+  "const { holdRawSocket } = require(repo + '/src/server/live-socket.js');",
+  "const said = []; const warn0 = console.warn; console.warn = (...a) => { said.push(a.join(' ')); warn0(...a); };",
+  "const unblocker = new Unblocker({ prefix: '/proxy/' });",
+  'let client = null, dialled = false;',
+  'const upstream = net.createServer(() => { dialled = true; if (client) setTimeout(() => client.resetAndDestroy(), 30); });   // dialled — and never answers',
+  "upstream.listen(0, '127.0.0.1', () => {",
+  '  const hub = http.createServer((q, s) => s.end());',
+  "  hub.on('upgrade', (req, socket, head) => { if (hold === 'hold') holdRawSocket(socket, 'the embedded browser\\'s proxy'); unblocker.onUpgrade(req, socket, head); });",
+  "  hub.listen(0, '127.0.0.1', () => {",
+  "    client = net.connect(hub.address().port, '127.0.0.1', () => client.write('GET /proxy/http://127.0.0.1:' + upstream.address().port + '/ HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: Upgrade\\r\\nUpgrade: websocket\\r\\nSec-WebSocket-Version: 13\\r\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\n\\r\\n'));",
+  "    client.on('error', () => { });",
+  '  });',
+  '});',
+  "setTimeout(() => { process.stdout.write(JSON.stringify({ alive: true, dialled, said: said.filter((l) => l.includes('[live-socket]')) }) + '\\n'); process.exit(0); }, 1500);",
+  '',
+].join('\n'));
+const inChildP = (hold) => new Promise((resolve) => {
+  const c = spawn(process.execPath, [CHILD_P, REPO, hold], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; });
+  let hung = false; const kill = setTimeout(() => { hung = true; try { c.kill('SIGKILL'); } catch { } }, 20000);
+  c.on('close', (code) => { clearTimeout(kill); let v = null; try { v = JSON.parse(so.trim().split('\n').pop()); } catch { } resolve({ code, hung, v, why: (se.match(/ECONNRESET|EPIPE/) || [''])[0], tail: se.slice(-400) }); });
+});
+{
+  const pg = await inChildP('hold'), pr = await inChildP('none');
+  ok(pg.code === 0 && !!pg.v && pg.v.alive === true && pg.v.dialled === true && pg.v.said.length === 1 && /ECONNRESET|EPIPE/.test(pg.v.said[0]),
+    `the proxy road, HELD before the hand-off: a client that resets while its upstream is dialled ends THAT socket, said once (${pg.v && pg.v.said[0]}); the hub alive`, JSON.stringify({ code: pg.code, v: pg.v, tail: pg.tail }));
+  ok(!pr.hung && pr.code !== 0 && pr.why === 'ECONNRESET', `RED (no holder — unblocker 2.3.1 alone): the child DIES by the uncaught reset (${pr.hung ? 'HUNG' : `${pr.why || 'no code'}, exit ${pr.code}`}) — the hub could die there`, JSON.stringify({ code: pr.code, v: pr.v, tail: pr.tail }));
+}
+
+console.log('③c the page after a close for a frame too large — its own module (src/lib/ws.js, its one import stubbed)');
+{
+  const { pathToFileURL } = await import('node:url');
+  const WSJ = readTree('src/lib/ws.js');
+  const stub = (src) => anchored(src, "import { metric } from './telemetry-client.js';", 'const metric = () => { };', 'the page module\'s one import, stubbed');
+  const write = (src, tag) => { const f = path.join(tmp, `ws-${tag}.mjs`); fs.writeFileSync(f, stub(src)); return f; };
+  class FakeWS { constructor(u) { this.url = u; this.sent = []; this.readyState = 0; FakeWS.all.push(this); } send(m) { this.sent.push(m); } open() { this.readyState = 1; if (this.onopen) this.onopen(); } close(code) { this.readyState = 3; if (this.onclose) this.onclose({ code }); } }
+  const run = async (file) => {
+    FakeWS.all = [];
+    const keep = { WebSocket: globalThis.WebSocket, location: globalThis.location, window: globalThis.window, fetch: globalThis.fetch, setTimeout: globalThis.setTimeout };
+    Object.assign(globalThis, { WebSocket: FakeWS, location: { protocol: 'http:', host: 'hub' }, window: {}, fetch: async () => ({ status: 200 }), setTimeout: () => ({ unref() { } }) });
+    try {
+      const { WsManager } = await import(pathToFileURL(file).href + '?' + Math.random());
+      const m = new WsManager(), said = [];
+      m.onRefused = (code) => said.push(code);
+      FakeWS.all[0].open();
+      m.request({ type: 'attach', sessionId: 's1', pad: 'x'.repeat(5000) }, () => false, { resend: true });
+      m.send({ type: 'ping-small' });
+      FakeWS.all[0].close(1009);
+      m.connect(); FakeWS.all[1].open();   // the reconnect (its timer's own act, done now)
+      const bigText = FakeWS.all[0].sent.find((x) => x.includes('"pad"'));
+      return { said, resent: FakeWS.all[1].sent.includes(bigText), firstHad: !!bigText };
+    } finally { Object.assign(globalThis, keep); }
+  };
+  const g = await run(write(WSJ, 'page'));
+  const r = await run(write(anchored(WSJ, '      this._refusedAt(ev && ev.code);', '      void ev;', 'the page\'s refusal heard'), 'page-red'));
+  ok(g.firstHad && !g.resent && g.said.length === 1 && g.said[0] === 1009, `r10190 (a) THE PAGE: the frame the hub closed its socket for (1009) is NEVER sent again on the reconnect, and the person is told once (${JSON.stringify(g)})`);
+  ok(r.firstHad && r.resent && r.said.length === 0, `RED (the page's refusal cut): the frame is sent again at every reconnect, and nothing is said (${JSON.stringify(r)})`);
+}
+
+console.log('③d the journal\'s bound — one kind of socket said at most so many times a minute');
+{
+  const { EventEmitter } = await import('node:events');
+  const burst = (mod, kind) => {
+    const lines = [], log = { warn: (l) => lines.push(l) }; let t = 1000000;
+    const fault = () => { const e = new EventEmitter(); e.readyState = 2; mod.holdSocket(e, kind, { log, now: () => t }); e.emit('error', Object.assign(new Error('x'), { code: 'WS_ERR_X' })); };
+    for (let i = 0; i < 20; i++) fault();
+    t += 61000; fault();
+    return lines;
+  };
+  const LS = require(path.join(REPO, 'src/server/live-socket.js')), L1 = burst(LS, 'a leg\'s kind');
+  ok(L1.length === LS.SAY_PER_MIN + 1 && /and 14 more of this kind in the minute before, unsaid/.test(L1[L1.length - 1]),
+    `r10190 (b) 20 faults of one kind in a minute: ${LS.SAY_PER_MIN} said, the rest counted — and said as a count with the kind's next fault (${L1.length} lines)`, L1.slice(-2).join(' | '));
+  const NOBOUND = MR.write('src/server/live-socket.js', anchored(readTree('src/server/live-socket.js'), 'const SAY_PER_MIN = 6,', 'const SAY_PER_MIN = Infinity,', 'the journal\'s bound'), 'no-bound');
+  const L2 = burst(require(NOBOUND), 'a red kind');
+  ok(L2.length === 21, `RED (the bound cut): every fault a line (${L2.length})`);
+}
 for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass === true, x.name + (x.pass ? '' : ' — ' + x.detail));
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
