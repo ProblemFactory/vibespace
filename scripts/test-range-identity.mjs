@@ -1894,9 +1894,9 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       gapReplaced: await scene({ M: DISK_RED, T: TSq, road: 'gap', kind: 'replaced', tag: 'red-gap-replaced' }) };
     const made1 = [...Object.values(R1), ...Object.values(red1)].every((x) => x.made) && R1['gap/replaced'].replaced && R1['older/replaced'].replaced;
     ok(made1 && ['gap', 'older'].every((r) => R1[`${r}/same`].cards === 'range' && R1[`${r}/changed`].cards === 'unseeded' && R1[`${r}/replaced`].cards === 'unseeded')
-      && R1['gap/changed'].row === 'none' && R1['gap/replaced'].row === 'K2' && R1['older/replaced'].row === 'K2'
+      && R1['gap/changed'].row !== 'K' && R1['older/changed'].row !== 'K' && R1['gap/replaced'].row === 'K2' && R1['older/replaced'].row === 'K2'
       && red1.olderChanged.cards === 'range' && red1.olderReplaced.cards === 'range' && red1.gapReplaced.cards === 'range',
-      `(1) THE CHECK IS OF THE SEED ITSELF, ON EVERY ROAD: a resident seeded from K — the gap road: unchanged «${R1['gap/same'].cards}», changed in place «${R1['gap/changed'].cards}» (K dropped: ${R1['gap/changed'].row === 'none'}), K replaced by a later walk and its pass trimmed «${R1['gap/replaced'].cards}» (K2 stays: ${R1['gap/replaced'].row}); the older-page road: «${R1['older/same'].cards}», «${R1['older/changed'].cards}», «${R1['older/replaced'].cards}» — RED (the tip's older-page road, no marks handed): changed «${red1.olderChanged.cards}», replaced «${red1.olderReplaced.cards}»; RED (the tip's confirm, the state on disk now): replaced «${red1.gapReplaced.cards}» beside the wrongly seeded tail`, { R1, red1 });
+      `(1) THE CHECK IS OF THE SEED ITSELF, ON EVERY ROAD: a resident seeded from K — the gap road: unchanged «${R1['gap/same'].cards}», changed in place «${R1['gap/changed'].cards}» (K no longer kept: ${R1['gap/changed'].row !== 'K'} — the walk's end kept the new bytes' state), K replaced by a later walk and its pass trimmed «${R1['gap/replaced'].cards}» (K2 stays: ${R1['gap/replaced'].row}); the older-page road: «${R1['older/same'].cards}», «${R1['older/changed'].cards}», «${R1['older/replaced'].cards}» — RED (the tip's older-page road, no marks handed): changed «${red1.olderChanged.cards}», replaced «${red1.olderReplaced.cards}»; RED (the tip's confirm, the state on disk now): replaced «${red1.gapReplaced.cards}» beside the wrongly seeded tail`, { R1, red1 });
 
     // ── (2) A STATE WRITTEN BY ANOTHER CONVERTER IS NEVER RESTORED: the state carries its shape's mark, computed; another mark is dropped
     // and the open unseeded; the converter gains a field — another mark; RED: a hand-kept mark — the field gained, the old state restored
@@ -1960,10 +1960,10 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       const items = [1, 2].map((i) => itemQ(`held-${i}`, `h${i}`, 4096));
       K.keep(items); await K.load(); await flushQ();
       const states = handed.filter((o) => o.name === 'kept-seed.write'), landed = items.every((it) => fs.existsSync(path.join(K.dir(), it.name)));
-      let still = 0; for (const o of states) { const b = o.produce(); const bufs = b && b.list ? b.list : b ? [b] : []; for (const x of bufs) still += x.byteLength; }
+      let still = 0; for (const o of states) { const b = o.produce(); const bufs = b && b.list ? b.list : b ? [b] : []; for (const x of bufs) if (x) still += x.byteLength; }
       return { states: states.length, landed, still, memory: states.every((o) => o.memory === true), seam: K._heldForTest() };
     };
-    const HELD_RED = srcCopy('src/kept-seed.js', [["          produce: () => { const x = b; release(); return x ? byRefOf(x) : null; },   // r10299 (4): the buffer given up at its one call\n", '          produce: () => byRefOf(b),\n', '§28 the producer keeps its buffer (the tip)']]);
+    const HELD_RED = srcCopy('src/kept-seed.js', [["          produce: () => { const x = b; release(); return x ? byRefOf(x) : null; },   // r10299 (4): the buffer given up at its one call\n", '          produce: () => byRefOf(Buffer.from(it.ab)),\n', '§28 the producer keeps its buffer (the tip: its closure names it)']]);
     const h4 = await heldScene(KSq), h4r = await heldScene(HELD_RED);
     ok(h4.states === 2 && h4.landed && h4.still === 0 && h4.seam === 0 && h4.memory && h4r.landed && h4r.still === 8192,
       `(4) ON DISK, NOT IN MEMORY: two states landed (${h4.landed}); after the landing their producers yield ${h4.still} bytes (the module names ${h4.seam}; owed() never runs them: memory ${h4.memory}) — RED (the tip's producer): ${h4r.still} bytes still held`, { h4, h4r });
