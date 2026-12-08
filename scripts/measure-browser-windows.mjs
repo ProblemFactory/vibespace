@@ -77,7 +77,7 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.
 let ver = null; try { ver = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: kenv }).trim(); } catch { /* none */ }
 if (!ver || /driven by VibeSpace/.test(ver)) { console.log('SKIP: agent-browser is not runnable here'); process.exit(0); }
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
-let chromeVer = null; try { chromeVer = CHROME ? execFileSync(CHROME, ['--version'], { encoding: 'utf8', timeout: 8000 }).trim() : null; } catch { /* none */ }
+let chromeVer = null; try { chromeVer = CHROME ? execFileSync(CHROME, ['--version'], { encoding: 'utf8', timeout: 8000, env: kenv }).trim() : null; /* r10391 (2): through the one scrub (kenv) */ } catch { /* none */ }
 console.log(`agent-browser ${ver}; ${chromeVer || '(no chrome on PATH)'}; mode ${MODE}; root ${ROOT}`);
 
 // ── the pages (loopback): an animated page that counts its own rAF ticks ──

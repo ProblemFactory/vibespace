@@ -19,6 +19,7 @@ import http from 'node:http';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, freePorts, endRootedProcesses } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10391 (1)): the one scrub
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -28,18 +29,22 @@ const R = require('../src/routes/browser.js'), VP = require('../src/server/brows
 const SPIN_MS = Number(process.argv[2]) || 20000;
 const ONLY = String(process.argv[3] || 'spin,ask,hang').split(',');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE'].includes(k)));
-const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-if (!REAL_AB) { console.log('SKIP: no real driver past the shim'); process.exit(0); }
-const ver = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', env: BASE_ENV }).trim();
-let chromeVer = '?'; try { chromeVer = execFileSync('google-chrome', ['--version'], { encoding: 'utf8' }).trim(); } catch { /* */ }
-console.log(`driver ${REAL_AB} (${ver}); ${chromeVer}; spin ${SPIN_MS} ms`);
 const ROOT = scratch('bspfreeze');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 let cleaned = false;
 const cleanup = () => { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { /* */ } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* */ } };
 process.on('exit', cleanup);
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => { cleanup(); process.exit(130); });
+const KT = path.join(ROOT, 't'); fs.mkdirSync(KT, { recursive: true, mode: 0o700 });   // the run's own temp folder, declared once
+// B-1279 (主开发 r10391 (1)): EVERY START OF THE DRIVER THROUGH THE ONE SCRUB — the caller's display, session bus, X authority, runtime
+// and temp folders and a VibeSpace session's names never reach it (driverEnv drops them; runnerNames: false); the run's own temp folder
+// and socket folder ride every start; the driver's home is the run's own. Read with a stand-in driver by test-measure-scripts-scrub.
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE'].includes(k))), { roots: [ROOT], tmp: KT, runnerNames: false });
+const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
+if (!REAL_AB) { console.log('SKIP: no real driver past the shim'); process.exit(0); }
+const ver = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: KT, home: path.join(ROOT, 'vh') }) }).trim();   // r10391: a home of the run's own, never the caller's
+let chromeVer = '?'; try { chromeVer = execFileSync('google-chrome', ['--version'], { encoding: 'utf8' }).trim(); } catch { /* */ }
+console.log(`driver ${REAL_AB} (${ver}); ${chromeVer}; spin ${SPIN_MS} ms`);
 const T0 = Date.now(); const rel = (t) => ((t - T0) / 1000).toFixed(1);
 
 // ── the pages ──
@@ -97,7 +102,7 @@ function makeTap(who, upHostPort) {
 
 // ── the keeper's own driver calls, timed ──
 const keeperCalls = []; // {args, at, ms, err}
-const timedExec = (bin, args, opts, cb) => { const e = { args: args.filter((a) => !/^ws:/.test(a)).join(' ').slice(0, 80), at: Date.now(), ms: null, err: null }; keeperCalls.push(e); return execFile(bin, args, opts, (err, so, se) => { e.ms = Date.now() - e.at; if (err) e.err = String(err.message || err).slice(0, 160); cb(err, so, se); }); };
+const timedExec = (bin, args, opts, cb) => { const e = { args: args.filter((a) => !/^ws:/.test(a)).join(' ').slice(0, 80), at: Date.now(), ms: null, err: null }; keeperCalls.push(e); return execFile(bin, args, { ...opts, env: driverEnv(opts.env, { roots: [ROOT], tmp: KT }) }, (err, so, se) => { e.ms = Date.now() - e.at; if (err) e.err = String(err.message || err).slice(0, 160); cb(err, so, se); }); };
 
 // ── the world ──
 const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x'), CWD = path.join(ROOT, 'cwd');
@@ -141,7 +146,7 @@ const API = `http://127.0.0.1:${srv.address().port}`;
 const PASSWD = path.join(ROOT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
 const verbs = []; // {who, args, at, ms, code, tail}
 const cli = (who, args, timeoutMs = 75000) => new Promise((resolve) => {
-  const t0 = Date.now(); const c = spawn(process.execPath, ['--require', PASSWD, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env: { ...kenv, ...(who === 'C' ? require('../src/browser-stream.js').pairsToEnv(C_PAIRS) : {}), VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: W[who].tok, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD });
+  const t0 = Date.now(); const cPairs = who === 'C' ? require('../src/browser-stream.js').pairsToEnv(C_PAIRS) : {}; const c = spawn(process.execPath, ['--require', PASSWD, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env: { ...kenv, ...cPairs, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: W[who].tok, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD });
   let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
   const t = setTimeout(() => c.kill('SIGKILL'), timeoutMs);
   c.on('exit', (code) => { clearTimeout(t); const e = { who, args: args.join(' ').replace(/http:\/\/(127\.0\.0\.1|localhost):\d+/g, (m, h) => h === 'localhost' ? 'site2' : 'site1').slice(0, 60), at: t0, ms: Date.now() - t0, code, tail: (out + ' | ' + err).replace(/\s+/g, ' ').trim().slice(-220) }; verbs.push(e); resolve({ ...e, out, err }); });

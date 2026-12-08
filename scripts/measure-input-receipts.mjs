@@ -3,6 +3,7 @@
 // live view path), with a Chrome we launch ourselves on a scratch dir.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module'; import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10391): the one scrub
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
 const M = require('../src/browser-mediation.js');
@@ -11,15 +12,19 @@ const seen = [];
 const judge0 = M.judge; M.judge = (msg, scope, o) => { const v = judge0(msg, scope, o); if (msg && msg.method) seen.push({ at: Date.now(), method: msg.method, type: msg.params && msg.params.type, params: msg.params, paused: !!(o && o.paused), kind: v.kind }); return v; }; // verify S2: the FULL params (the credit is bound to them)
 const MED = require('../src/server/cdp-mediator.js');
 const ROOT = scratch('input-receipts-measure'); fs.mkdirSync(ROOT, { recursive: true });
+// B-1279 (主开发 r10391 (1) / (2)): EVERY START — the driver's and its own Chrome's — THROUGH THE ONE SCRUB — the caller's display, session bus, X authority, runtime
+// and temp folders and a VibeSpace session's names never reach it (driverEnv drops them; runnerNames: false); the run's own temp folder
+// and socket folder ride every start; the driver's home is the run's own. Read with a stand-in driver by test-measure-scripts-scrub.
+const RUN_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(RUN_TMP, { recursive: true, mode: 0o700 });
+const envBase = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), { roots: [ROOT], tmp: RUN_TMP, runnerNames: false });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 const CDP = await freePort();
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--no-sandbox', '--disable-gpu', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--no-sandbox', '--disable-gpu', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(envBase, { roots: [ROOT], tmp: RUN_TMP, home: path.join(ROOT, 'chrome-home') }) });   // r10391 (2): its own Chrome through the one scrub, a home of the run's own
 let ver = null; for (let i = 0; i < 80 && !ver; i++) { try { ver = await (await fetch(`http://127.0.0.1:${CDP}/json/version`)).json(); } catch { await sleep(250); } }
 const med = MED.create({ log: { log() {}, warn() {} } }); await med.listen();
 let paused = false;
 const g = await med.grantFor({ profileId: 'bp-00000001', browserKey: 'bk-00000001', upstream: ver.webSocketDebuggerUrl, paused: () => paused });
-const envBase = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_')) envBase[k] = v;
 const realBin = F.binaryResolver('agent-browser', envBase)();
 fs.mkdirSync(path.join(ROOT, 'home'), { recursive: true }); fs.mkdirSync(path.join(ROOT, 'sock'), { recursive: true, mode: 0o700 });
 fs.writeFileSync(path.join(ROOT, 'cfg.json'), JSON.stringify({ headed: false }));
