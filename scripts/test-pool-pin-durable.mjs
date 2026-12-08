@@ -214,10 +214,10 @@ console.log('① PURE: the record says both, the record decides, the bound, the 
     ok(!!(J(lost) === J([])), `r3078 RED today's exists check (false on any error): one refused look removes the person's pin (${J(lost)})`, lost);
   }
   const br = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
-  const SITE = /PinRecord\.restorePin\(path\.dirname\(META_DIR\), meta, sockFile, pinAtBoot\(sockFile\)\);/;
+  const SITE = /PinRecord\.restorePin\(path\.dirname\(META_DIR\), meta, sockFile, pinAtBoot\(sockFile(?:, metaAt)?\)\);/;   // r10208: the restore hands its record in hand
   const wiring = (src) => [...src.matchAll(/= sessionFromMeta\(meta, \{/g)].map((m) => { const at = m.index; return SITE.test(src.slice(Math.max(0, src.lastIndexOf('\n', src.lastIndexOf('\n', at) - 1)), at)); });
   const w = wiring(br), one = (br.match(/_poolPin:/g) || []).length === 1 && /_poolPin: poolPinFromMeta\(meta\),/.test(br);
-  const helper = /const pinAtBoot = \(sockFile\) => \(\{ listing: pinListings, write: PinRecord\.writeBack\(\{ readSessionMeta, writeSessionMeta \}, sockFile\), say: /.test(br);
+  const helper = /const pinAtBoot = \(sockFile, read = readSessionMeta\) => \(\{ listing: pinListings, write: PinRecord\.writeBack\(\{ readSessionMeta: read, writeSessionMeta \}, sockFile\), say: /.test(br);   // r10208: its reader handed in (the restore's record in hand)
   const ue = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8'), ts = fs.readFileSync(path.join(REPO, 'src/timed-sync.js'), 'utf8'), pr = fs.readFileSync(path.join(REPO, 'src/pool-pin-record.js'), 'utf8');
   const writer = /const rec = pin \|\| \{ cleared: true, at: now, by \};[\s\S]{0,400}PinRecord\.write\(accounts\.dataDir, poolId, s\.sockName, rec\);[\s\S]{0,300}s\._poolPin = pin;\n  persistPoolPin\(s, pin \? null : rec\);/.test(ue) && !/\{ durable: true \}\);   \/\/ round 2 \(law B\): the owner's pin/.test(ue);
   const timed = /'pool-pin\.write': row\('write'/.test(ts) && /'pool-pin\.read': row\('read'/.test(ts) && (pr.match(/timedSync\('pool-pin\.(write|read)'/g) || []).length >= 4 && !/\bfs\.unlinkSync\(file\)/.test(pr);
@@ -226,8 +226,8 @@ console.log('① PURE: the record says both, the record decides, the bound, the 
   // lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (1)): the registration's site also takes the LATE road (a survivor whose files
   // were read past the start's cap: its pin record read off the loop, decided by the same rule) — each local site cut by its own line
   const SESS = '    const session = sessionFromMeta(meta, {';
-  const cut = wiring(anchored(anchored(br, '    if (inHand) pinFromHand(meta, sockFile, inHand); else PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta (the late road: read off the loop, r6695 (1))\n' + SESS, SESS, 'the registration without the record'),
-    '    PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta\n' + SESS, SESS, 'the re-open without the record'));
+  const cut = wiring(anchored(anchored(br, '    if (inHand) pinFromHand(meta, sockFile, inHand); else PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile, metaAt));   // B-526c unit 2 (r1070): the record decides, written back into the meta (the late road: read off the loop, r6695 (1))\n' + SESS, SESS, 'the registration without the record'),
+    '    PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile, metaAt));   // B-526c unit 2 (r1070): the record decides, written back into the meta (r10208: its record in hand)\n' + SESS, SESS, 'the re-open without the record'));
   ok(!!(J(cut) === J([false, false, false])), 'RED «a restore site without the record»: the wiring leg reads it by name', cut);
 }
 

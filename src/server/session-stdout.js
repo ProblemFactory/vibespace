@@ -710,6 +710,7 @@ const SMV = require('./session-meta-verdict.js');
 const metaHolds = new Map();     // sockName → its helper while unread (and after a torn lift: listed with its copy until the process ends)
 const waitingMeta = new Map();   // file → the fields written while its record was unread (saved merged at the read)
 const metaValid = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const durableOwed = new Set();   // r10208: fp → a durable patch's change still owed (its tries write durable until one lands)
 const durablePatches = new Map();   // r10118: fp → durable patches not settled yet (patchSessionMeta's `durable`)
 const metaSeq = new Map();   // fp → writes handed to the store so far (patchSessionMeta's «did one land while I read?»)
 const metaPatchChain = new Map();   // fp → the newest patch in flight: the patches of ONE file land in the order they were asked
@@ -809,7 +810,7 @@ function metaWritten(fp, ok) {
 }
 function patchSessionMeta(sockName, patch, { owner = null } = {}) {
   const fp = path.join(META_DIR, sockName + '.json');
-  const durable = !!(arguments[2] && arguments[2].durable);   // r10118: the capture's adopt asks it (the signature stays the store's own)
+  const durable = !!(arguments[2] && arguments[2].durable) || durableOwed.has(fp);   // r10118: the capture's adopt asks it (the signature stays the store's own); r10208: its owed tries stay durable too
   if (durable) durablePatches.set(fp, (durablePatches.get(fp) || 0) + 1);   // its writes go durable until it settles (its tries too): writeSessionMeta reads the mark
   const link = () => {
     const owed = owedPatch.get(fp) || null;
@@ -825,7 +826,7 @@ function patchSessionMeta(sockName, patch, { owner = null } = {}) {
   };
   const p = (metaPatchChain.get(fp) || Promise.resolve()).then(link, link);
   metaPatchChain.set(fp, p);
-  if (durable) { const done = () => { const n = (durablePatches.get(fp) || 1) - 1; if (n > 0) durablePatches.set(fp, n); else durablePatches.delete(fp); }; p.then(done, done); }
+  if (durable) { const done = (ok) => { const n = (durablePatches.get(fp) || 1) - 1; if (n > 0) durablePatches.set(fp, n); else durablePatches.delete(fp); if (ok === true) durableOwed.delete(fp); else durableOwed.add(fp); }; p.then(done, () => done(false)); }   // r10208: a durable patch that did not land leaves its record OWED durable — the next try (oweAgain) writes durable too
   p.then(() => { if (metaPatchChain.get(fp) === p) metaPatchChain.delete(fp); }, () => { if (metaPatchChain.get(fp) === p) metaPatchChain.delete(fp); });
   return p;
 }
@@ -872,7 +873,7 @@ async function readSessionMetaOff(sockName) {
     try { read = { text: await fs.promises.readFile(fp, 'utf-8') }; } catch (error) { read = { error }; }
     if ((metaSeq.get(fp) || 0) === seq && !pendingMeta.has(fp)) return { m: metaVerdict(sockName, fp, read), seq };
   }
-  return { m: readSessionMeta(sockName), seq: metaSeq.get(fp) || 0 };
+  return { m: readSessionMeta(sockName), seq: metaSeq.get(fp) || 0, onLoop: true };   // r10208: three reads each crossed by a write — the one synchronous read, SAID (the probe counts it in the restore's line)
 }
 function readSessionMeta(sockName) {
   const fp = path.join(META_DIR, sockName + '.json');
@@ -1092,7 +1093,7 @@ function deleteSessionMetaNow(sockName) {
   _metaTombstones.set(sockName, Date.now());
   if (_metaTombstones.size > 4096) _metaTombstones.delete(_metaTombstones.keys().next().value);
   const fp = path.join(META_DIR, sockName + '.json');
-  pendingMeta.delete(fp); knownMeta.delete(fp); metaSeq.delete(fp); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
+  pendingMeta.delete(fp); knownMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
   try { storeWriter().forget(fp); } catch {}   // its pending write dropped; one in flight lands BEFORE the unlink, never after
   try { fs.unlinkSync(fp); } catch {}
 }

@@ -33,6 +33,9 @@
 //   ⑨b r10230 getHosts null during create, the device set right after it: no pipe session re-opened at a start, ONE line by count
 //     and the first names with the unread and unparsed records; no start calls the re-open (r10319: server.js never names it). RED: the
 //     scan re-opening what it reaches (3 re-opened); one call planted in server.js or in the scan.
+//   ⑦ (r10208) the backfill with the store's patch reads no record on the loop (RED: its read back ⇒ 5). ⑩ every synchronous record
+//     read left in boot-restore.js, each with its road (RED: a new one). ⑪ the REAL off-loop reader: the one read's verdict; a write
+//     handed over while its read is out ⇒ read again (RED: the stale record). ⑫ a durable patch is on disk when it answers (RED: paced).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -62,16 +65,17 @@ const logged = async (fn) => { const lines = [], log = console.log, warn = conso
 
 // ── a scratch data dir: sockets, metas (session-stdout's file shape), buffers + sidecars (as test-boot-probes) ──
 const dataDir = (tag) => { const d = path.join(ROOT, tag); for (const x of ['sockets', 'meta', 'buffers']) fs.mkdirSync(path.join(d, x), { recursive: true }); return d; };
-function instance(BRm, d, { onAttach = null } = {}) {
+function instance(BRm, d, { onAttach = null, extra = {} } = {}) {   // extra: r10208, more deps (the store's patch)
+  const reads = { n: 0 };
   const SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
   const metaFile = (x) => path.join(META, x + '.json');
   const activeSessions = new Map(), attached = [];
   const api = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
     activeSessions, sessionCounterRef: { value: 0 }, attachToDtach: (id, sp, s, o) => { if (onAttach) onAttach(id, s, o); attached.push(id); s.pty = null; }, setupSessionPty: () => { },
-    readSessionMeta: (x) => { try { return JSON.parse(fs.readFileSync(metaFile(x), 'utf8')); } catch { return {}; } },
+    readSessionMeta: (x) => { reads.n++; try { return JSON.parse(fs.readFileSync(metaFile(x), 'utf8')); } catch { return {}; } },
     writeSessionMeta: (x, m) => fs.writeFileSync(metaFile(x), JSON.stringify(m)), deleteSessionMeta: (x) => { try { fs.unlinkSync(metaFile(x)); } catch { } },
     broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
-    getHosts: () => null, getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { } });
+    getHosts: () => null, getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { }, ...extra });
   const add = (n) => {
     const sock = `cw-${n}-${1760480000000 + n * 1000}`, id = 'sess-' + sock.slice(3);
     fs.writeFileSync(path.join(SOCK, sock), '');
@@ -79,7 +83,7 @@ function instance(BRm, d, { onAttach = null } = {}) {
     fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ mode: 'terminal' })); fs.writeFileSync(path.join(BUF, id + '.buf'), '$ ');
     return { sock, id };
   };
-  return { api, activeSessions, attached, add };
+  return { api, activeSessions, attached, add, reads };
 }
 const RESTORED = (n) => new RegExp(`^\\[boot-restore\\] ${n} survivor\\(s\\): registered in \\d+ ms; attached in \\d+ batch\\(es\\) of ≤ \\S+ \\(\\d+ ms, the longest batch \\d+ ms\\)(.*)$`);
 
@@ -173,9 +177,10 @@ try {
     // session's buffer and cuts it as the claude consumer does (750 K → 500 K) — armed inside the attach loop, BEFORE finish() arms the
     // backfill's, so it fires first. RED: the backfill reading the buffer then (the shape before) ⇒ no source written
     const FEED = '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"' + 'x'.repeat(2000) + '"}]}}\n';
-    const chatRun = async (BRm, tag) => {
+    const chatRun = async (BRm, tag, withPatch = false) => {
+      const ex = withPatch ? { patchSessionMeta: async (x, patch) => { const f = path.join(ROOT, tag, 'meta', x + '.json'); const cur = JSON.parse(await fs.promises.readFile(f, 'utf8')); fs.writeFileSync(f, JSON.stringify({ ...cur, ...patch })); return true; } } : {};   // r10208: the store's patch (an async read, then the write)
       const feeds = [];
-      const X = instance(BRm, dataDir(tag), { onAttach: (id, s) => { const t = setTimeout(() => { let b = s.buffer; while (b.length < 800000 + s.buffer.length) b += FEED; s.buffer = b.length > 750000 ? b.slice(-500000) : b; feeds.push(id); }, 3000); feeds.timers = (feeds.timers || []).concat(t); } });
+      const X = instance(BRm, dataDir(tag), { extra: ex, onAttach: (id, s) => { const t = setTimeout(() => { let b = s.buffer; while (b.length < 800000 + s.buffer.length) b += FEED; s.buffer = b.length > 750000 ? b.slice(-500000) : b; feeds.push(id); }, 3000); feeds.timers = (feeds.timers || []).concat(t); } });
       const d = path.join(ROOT, tag), ids = [];
       for (let i = 0; i < 5; i++) {
         const sock = `cw-${900 + i}-${1760490000000 + i * 1000}`, id = 'sess-' + sock.slice(3), cid = `7a11ce00-0000-4000-8000-${String(900 + i).padStart(12, '0')}`;
@@ -188,18 +193,24 @@ try {
       }
       const t0 = Date.now();
       X.api.restoreSessions();
+      const at0 = X.reads.n;   // r10208: the synchronous reads from here on are the finish's (the backfill)
       const billed = () => ids.filter((x) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'meta', x.sock + '.json'), 'utf8')).apiKeySource === 'none'; } catch { return false; } }).length;
       // until every buffer was fed AND either every source is written or the backfill's own 3 s turn has passed (+ 400 ms): a RED
       // writes nothing, so its end is that turn — bounded at 6 s
       { const tEnd = t0 + 6000; while ((feeds.length < ids.length || (billed() < ids.length && Date.now() - t0 < 3400)) && Date.now() < tEnd) await new Promise((r) => setTimeout(r, 20)); }
       for (const t of feeds.timers || []) clearTimeout(t);
-      return { live: X.activeSessions.size, attached: X.attached.length, fed: feeds.length, billed: billed(), of: ids.length };
+      return { live: X.activeSessions.size, attached: X.attached.length, fed: feeds.length, billed: billed(), of: ids.length, syncAfter: X.reads.n - at0 };
     };
     const before = anchored(brSrc, "      const src = billingRead.has(s) ? billingRead.get(s) : lastApiKeySource(typeof s.buffer === 'string' ? s.buffer : '');", "      const src = lastApiKeySource(typeof s.buffer === 'string' ? s.buffer : '');", 'r1487-backfill-reads-buffer');   // stale-pins: kept (the red plants the old shape)
     const BRr = require(M.write('src/server/boot-restore.js', before, 'r1487-backfill-reads-buffer'));
-    const { r: [g7, r7] } = await logged(() => Promise.all([chatRun(BR, 'bill-g'), chatRun(BRr, 'bill-r')]));   // the base and its RED at once (each waits the backfill's 3 s turn), ONE capture of the restores' lines
+    const BFSYNC = "if (patchSessionMeta) patchSessionMeta(s.sockName, { apiKeySource: src }).catch(() => { }); else ";
+    const BRs = require(M.write('src/server/boot-restore.js', anchored(brSrc, BFSYNC, '', 'r10208-backfill-reads-on-loop'), 'r10208-backfill-reads-on-loop'));
+    const { r: [g7, r7, p7, s7] } = await logged(() => Promise.all([chatRun(BR, 'bill-g'), chatRun(BRr, 'bill-r'), chatRun(BR, 'bill-p', true), chatRun(BRs, 'bill-s', true)]));   // the base and its RED at once (each waits the backfill's 3 s turn), ONE capture of the restores' lines
     ok(g7.live === 5 && g7.attached === 5 && g7.fed === 5 && g7.billed === 5, `5 chat survivors (the one-pass road): every billing source written back (${g7.billed} of ${g7.of}) although every buffer was fed 800 KB and cut before the backfill (${g7.fed} fed)`, g7);
     ok(r7.fed === 5 && r7.billed === 0, `RED: the backfill reading the buffer after the attach (the shape before) ⇒ ${r7.billed} of ${r7.of} written (the feed came first: ${r7.fed})`, r7);
+    // r10208: THE BACKFILL READS NO RECORD ON THE LOOP — with the store's patch it is patched off the loop
+    ok(p7.billed === 5 && p7.syncAfter === 0, `r10208 the backfill with the store's patch: every source written back (${p7.billed} of ${p7.of}), ${p7.syncAfter} record(s) read on the loop after the registration`, p7);
+    ok(s7.billed === 5 && s7.syncAfter >= 5, `r10208 RED (the backfill's read back on the loop): ${s7.syncAfter} record(s) read on the loop after the registration`, s7);
   }
 
   console.log('⑧ r10118 the boot reads no record on the loop: the probe reads them off it, the restore takes them in hand (a slow disk planted)');
@@ -218,7 +229,7 @@ try {
         fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ mode: 'terminal' })); fs.writeFileSync(path.join(BUF, id + '.buf'), '$ ');
       }
       const SLOW = socks[2];   // THE PLANTED SLOW DISK: this one record's read stalls (never load)
-      const verdict = (x) => { try { return JSON.parse(fs.readFileSync(metaFile(x), 'utf8')); } catch (e) { return e && e.code === 'ENOENT' ? {} : SMV.unreadMeta({ code: 'corrupt' }); } };
+      const verdict = (x) => { try { return JSON.parse(fs.readFileSync(metaFile(x), 'utf8')); } catch (e) { if (e && e.code === 'ENOENT') return {}; SMV.mark(x, { code: 'corrupt', torn: true }); return SMV.unreadMeta({ code: 'corrupt' }); } };   // a torn record MARKED, as the store's own verdict marks it (r10208: metaAt reads an UNREAD one again only once its mark is gone)
       // r10424 / r10457: did the loop turn during each wait of the planted stall — ONE immediate armed at its start, read at its end (off the
       // loop it has run; a wait on the loop gives it no turn)
       let onLoop = 0; const stallTurned = [];
@@ -339,6 +350,83 @@ try {
     ok(pin0.server === 0 && pin0.restore === 1, `no start calls the re-open: server.js names it ${pin0.server} times; boot-restore.js calls it ${pin0.restore} time(s) — its definition only`, pin0);
     ok(pin1.server === 1 && pin2.restore === 2, `RED (one call planted): in server.js the pin counts ${pin1.server}; in the scan (the half-alive road) ${pin2.restore}`, { pin1, pin2 });
     ok(r9b.opened === 3, `RED (the tip's half-alive road: the scan re-opens what it reaches once the device stands) ⇒ ${r9b.opened} re-opened at a start — which ones would be their place in the folder against the listen`, r9b);
+  }
+
+  console.log('⑩ r10208 every synchronous read of a record left in boot-restore.js, each with its road and why — a NEW one is red');
+  {
+    const SITES = [
+      ["writeSessionMeta(sockFile, { ...(readSessionMeta(sockFile) || meta), heldPoolOrigin: 'no-start' })", 'persistNoStart: the reader its caller hands in (the restore and the pipe scan hand their record in hand)'],
+      ["else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...adopted }", "the capture's adopt: a caller of create with no patch"],
+      ['(async (x) => ({ m: readSessionMeta(x), seq: null }))', 'the probe: a caller of create with no off-loop reader'],
+      ['inHandMeta !== undefined ? inHandMeta : readSessionMeta(sockFile)', "a dead socket's retire: the deferred re-probe's own read, after the listen"],
+      ['dm = sockFile ? readSessionMeta(sockFile) : null', "keepGoneStopped: a stopped record's keep, after the boot"],
+      ['m = readSessionMeta(sockFile); } catch { } return', "the deferred re-probe's rows, after the listen"],
+      ['    return readSessionMeta(sockFile);', "the restore's metaAt: a record with none in hand, ONE read, counted in the restore's line"],
+      ['else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }', 'recaptureIds: a caller of create with no patch'],
+      ['else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), apiKeySource: src })', 'the backfill: a caller of create with no patch'],
+    ];
+    const census = (src) => {
+      const hit = SITES.map(() => 0), fresh = [];
+      src.split('\n').forEach((line, i) => {
+        const code = line.replace(/\/\/.*$/, '');
+        for (const _ of code.matchAll(/(?<![\w.])readSessionMeta\(/g)) { const k = SITES.findIndex(([snip]) => code.includes(snip)); if (k >= 0) hit[k]++; else fresh.push(`line ${i + 1}: ${line.trim().slice(0, 180)}`); }
+      });
+      return { fresh, missing: SITES.filter((_, k) => hit[k] !== 1).map(([snip, why]) => `${why} (${hit[SITES.findIndex((x) => x[1] === why)]})`) };
+    };
+    const c0 = census(brSrc);
+    ok(c0.fresh.length === 0 && c0.missing.length === 0, `${SITES.length} synchronous reads of a record left, each on its road (no boot road reads one with the off-loop deps given): ${c0.fresh.length ? 'NEW: ' + c0.fresh.join(' | ') : 'none new'}${c0.missing.length ? ' · NOT ONCE: ' + c0.missing.join(' | ') : ''}`, c0);
+    const c1 = census(anchored(brSrc, "if (patchSessionMeta) patchSessionMeta(s.sockName, { apiKeySource: src }).catch(() => { }); else ", '', 'r10208-census-new-read'));
+    ok(c1.fresh.length === 1 && /apiKeySource/.test(c1.fresh[0]), `RED (the backfill's read back on the loop): the census names it — ${c1.fresh.join(' | ')}`, c1);
+  }
+
+  console.log('⑪ r10208 the REAL off-loop reader (session-stdout): the same verdict as the one read; a write handed over while its read is out ⇒ read again');
+  {
+    const SSP = path.join(REPO, 'src/server/session-stdout.js'), SMV = require(path.join(REPO, 'src/server/session-meta-verdict.js'));
+    const anyFn = () => new Proxy(function () { }, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : anyFn()), apply: () => undefined });
+    const ssOf = (mod, tag) => {
+      const tmp = path.join(ROOT, tag), META = path.join(tmp, 'meta'); fs.mkdirSync(META, { recursive: true }); fs.mkdirSync(path.join(tmp, 'buf'), { recursive: true });
+      return { META, so: require(mod).create({ rootDir: tmp, BUFFERS_DIR: path.join(tmp, 'buf'), META_DIR: META, DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: path.join(tmp, 'none'), CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: new Map(), engine: new Proxy({ _vsuPending: new Map() }, { get: (t, k) => (k in t ? t[k] : anyFn()), has: () => true }), checkClaudeGoalStatus() { }, broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, sbSeenFirst: () => true, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyFn() }) };
+    };
+    // a HELD read: the record's bytes taken when the read is ASKED, handed back only when the leg lets them go (a write lands meanwhile)
+    const crossed = async (mod, tag) => {
+      const { so, META } = ssOf(mod, tag);
+      so.writeSessionMeta('cw-11-1', { webuiSessionId: 'sess-11-1', name: 'before' });
+      const real = fs.promises.readFile; let release; const gate = new Promise((r) => { release = r; });
+      fs.promises.readFile = async function (f, ...a) { const t = fs.readFileSync(f, ...a); await gate; return t; };
+      try {
+        const out = so.readSessionMetaOff('cw-11-1');
+        so.writeSessionMeta('cw-11-1', { webuiSessionId: 'sess-11-1', name: 'after' });
+        release();
+        const got = await out;
+        return { name: got && got.m && got.m.name, onLoop: !!(got && got.onLoop) };
+      } finally { fs.promises.readFile = real; }
+    };
+    const { so: so1, META: M1 } = ssOf(SSP, 'real-off');
+    fs.writeFileSync(path.join(M1, 'cw-12-1.json'), JSON.stringify({ webuiSessionId: 'sess-12-1', name: 'whole', cwd: '/srv/work' }));
+    fs.writeFileSync(path.join(M1, 'cw-13-1.json'), '{"webuiSessionId":"sess-13-1","na');
+    const wOff = await so1.readSessionMetaOff('cw-12-1'), wOn = so1.readSessionMeta('cw-12-1');
+    const tOff = await so1.readSessionMetaOff('cw-13-1'), tOn = so1.readSessionMeta('cw-13-1');
+    ok(JSON.stringify(wOff.m) === JSON.stringify(wOn) && SMV.isUnread(tOff.m) && SMV.isUnread(tOn), `the same verdict as the one synchronous read: a whole record (${JSON.stringify(wOff.m && wOff.m.name)}) and a torn one (UNREAD on both roads)`, { wOff, wOn });
+    const g11 = await crossed(SSP, 'real-crossed');
+    ok(g11.name === 'after', `a write handed over while the read was out ⇒ read again: the record «${g11.name}»${g11.onLoop ? ' (by the one synchronous read, said)' : ''}`, g11);
+    const ssSrc = fs.readFileSync(SSP, 'utf8');
+    const blind = M.write('src/server/session-stdout.js', anchored(ssSrc, "    if ((metaSeq.get(fp) || 0) === seq && !pendingMeta.has(fp)) return { m: metaVerdict(sockName, fp, read), seq };", "    return { m: metaVerdict(sockName, fp, read), seq };", 'r10208-off-read-blind'), 'r10208-off-read-blind');
+    const r11 = await crossed(blind, 'real-crossed-red');
+    ok(r11.name === 'before', `RED (the write count not looked at): the stale record «${r11.name}» handed in`, r11);
+
+    console.log('⑫ r10208 a durable patch writes durable: the record is on disk when its patch answers');
+    const durableRun = async (mod, tag) => {
+      const { so, META } = ssOf(mod, tag);
+      so.writeSessionMeta('cw-14-1', { webuiSessionId: 'sess-14-1', name: 'first' });   // its first record (here and now)
+      const okd = await so.patchSessionMeta('cw-14-1', { name: 'adopted' }, { durable: true });
+      let onDisk = null; try { onDisk = JSON.parse(fs.readFileSync(path.join(META, 'cw-14-1.json'), 'utf8')).name; } catch { }
+      return { okd, onDisk };
+    };
+    const g12 = await durableRun(SSP, 'durable-g');
+    ok(g12.okd === true && g12.onDisk === 'adopted', `the capture's adopt (a durable patch): on disk when it answers («${g12.onDisk}»)`, g12);
+    const paced = M.write('src/server/session-stdout.js', anchored(ssSrc, "  if (!durable && durablePatches.size && durablePatches.has(path.join(META_DIR, sockName + '.json'))) durable = true;", '', 'r10208-durable-mark-unread'), 'r10208-durable-mark-unread');
+    const r12 = await durableRun(paced, 'durable-r');
+    ok(r12.okd === true && r12.onDisk === 'first', `RED (the mark not read by the write): the patch answers before its write is on disk («${r12.onDisk}»)`, r12);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + ((e && e.stack) || e)); }
 

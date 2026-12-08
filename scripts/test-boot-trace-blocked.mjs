@@ -82,4 +82,26 @@ else {
   const rb = red.blockedHold;
   ok(!!rb && [...(rb.sites || []), ...(rb.faint || [])].some((x) => /^cpu /.test(x.what)) && ![...(rb.sites || []), ...(rb.faint || [])].some((x) => /^blocked in /.test(x.what)), `RED (the release's naming): the same FIFO hold is said «cpu …» — ${words(rb)}`);
 }
+
+console.log('④ r10024 / r10118 a hold with no step of its own is named as having none — never the name of a span open at the time');
+{
+  const nameScene = async (mod) => {
+    const T = require(mod);
+    const one = T.start({ dataDir: null, env: {}, windowMs: 60000 });
+    one.mainEnd();
+    await until(() => one.report().mainMs != null, 3000);
+    one.span('usage-ledger-warm', new Promise(() => { }));   // a span OPEN across the hold, with no step of its own
+    await new Promise((r) => setTimeout(r, BT.TICK_MS * 4));   // the trace's clock turns after it opened: the hold below starts inside the span
+    const t0 = performance.now(); while (performance.now() - t0 < BT.HOLD_MS + 60) { }   // the hold: this suite's own loop, no step
+    await until(() => one.report().holds.some((h) => h.ms >= BT.HOLD_MS), 3000);
+    const h = one.report().holds.find((x) => x.ms >= BT.HOLD_MS);
+    return h ? h.name : 'no hold';
+  };
+  const tipName = await nameScene(path.join(REPO, 'src/server/boot-trace.js'));
+  ok(tipName === null, `a hold with no step of its own is named as having none (${JSON.stringify(tipName)}), not after the span open then`);
+  const src4 = fs.readFileSync(path.join(REPO, 'src/server/boot-trace.js'), 'utf8');
+  const bor = M.write('src/server/boot-trace.js', anchored(src4, '    return null;\n  };\n  // a hold is the span between two turns', "    const sp = spans.filter((x) => x.at <= g.at && (x.ms == null || g.at <= x.at + x.ms)).sort((a, b) => b.at - a.at)[0];\n    return sp ? sp.name : null;\n  };\n  // a hold is the span between two turns", 'r10118-borrowed-name'), 'r10118-borrowed-name');
+  const redName = await nameScene(bor);
+  ok(redName === 'usage-ledger-warm', `RED (the borrowed name): the same hold named ${JSON.stringify(redName)}, the open span's`);
+}
 report();
