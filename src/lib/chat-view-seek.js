@@ -969,7 +969,10 @@ export function installChatSeek(ChatView) {
     let start = Math.max(0, line - 300), r = null;
     this._trace?.('teleport:req', { line, start });
     const endLoad = this._beginHistoryLoad(t('Jumping to that point in the conversation…'));
-    const rec = this._askRecord('tele', this._gapMapFile);   // 主开发 r10016 (a): the jump's own record — the map's file it carries, the counts
+    // 主开发 r10016 (a): the jump's own record — the map's file it carries, the counts (a stand-in view that has no record — test-conversation-needs's
+    // — is read as the switch off, by its `?.` calls, as this road's other helpers)
+    const rec = this._askRecord?.('tele', this._gapMapFile) || { door: 'tele', file: this._gapMapFile || null, on: false };
+    const still = (o) => !this._askStill || this._askStill(rec, o);
     for (;;) {
       r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
       // E5 (主开发 r9267, its ten lines 6(e)): the route keeps the page's FIRST 4 MiB — when the lines above the target hold more, the
@@ -981,7 +984,7 @@ export function installChatSeek(ChatView) {
     endLoad();
     if (this._disposed) return null;
     // r10016 (a): a redraw, another jump or a forget crossed this jump's wait — the newer act stands: this one lands nowhere, writes nothing
-    if (!this._askStill(rec)) { this._trace?.('teleport:stale', { line }); this._lastTeleportRefused = true; return null; }
+    if (!still()) { this._trace?.('teleport:stale', { line }); this._lastTeleportRefused = true; return null; }
     if (!r.ok) {
       this._jumpMiss = 'read';
       this._trace?.('teleport:fail', { line, why: 'fetch' });
@@ -998,7 +1001,7 @@ export function installChatSeek(ChatView) {
     }
     const data = r.data;
     // E7 step two (主开发 r9479 (4)): a click on a map of ANOTHER file never lands — the map is asked again, and the person is told
-    if (this._atJudge(rec, data) === 'moved') {
+    if ((this._atJudge ? this._atJudge(rec, data) : (data && data.refused === 'file-moved' ? 'moved' : 'read')) === 'moved') {
       this._trace?.('teleport:moved', { line });
       this._lastTeleportRefused = true;
       // r9822 (b): the MAP alone is asked again (mapOnly: the window's start is not this probe's to move); 主开发 r10016 R6: the person is
@@ -1006,7 +1009,7 @@ export function installChatSeek(ChatView) {
       this._showHistoryStatus(t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is being drawn again'), { kind: 'error', autoHideMs: 8000 });
       this._gapMinimapActive = false; this._gapMapFile = null;
       await this._initGapMinimap({ press: true, mapOnly: true });
-      if (this._disposed || !this._askStill(rec, { jumps: false })) return null;   // a redraw meanwhile drew its own map: nothing more to say
+      if (this._disposed || !still({ jumps: false })) return null;   // a redraw meanwhile drew its own map: nothing more to say
       this._showHistoryStatus(this._gapMinimapActive ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again') : t('Couldn\'t jump there: this conversation\'s saved history moved, and the minimap could not be drawn again'), { kind: 'error', autoHideMs: 8000 });
       return null;
     }
