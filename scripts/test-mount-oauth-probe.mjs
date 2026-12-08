@@ -13,6 +13,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -71,6 +73,29 @@ const OD = { id: 'od1', type: 'onedrive', origin: 'rclone-conf' };
   const { calls, run } = mk(['denied']);
   const msg = await run(OD, 'error');
   ok('a failing mountpoint probes immediately regardless of the clock', calls.length === 1 && verdictOf(/re-authorize/i.test(msg || '')));
+}
+
+// ── 2a. 主开发 r10334 (the owner's word: the hub's own pressure down): THE TWO CLOCKS — MountManager.FRESH: the access check every
+// 30 min, the read check every 60 min while they answer (both every sweep while an access or read error shows, the legs above). On a
+// clock of the scene's own (the manager's _nowMs seam): +29 min neither; +31 the access only; +60 neither; +62 both. RED (a copy with
+// the release's one 10-minute clock for both): the timeline moves
+const timeline = async (proto) => {
+  const calls = [], readCalls = [];
+  let t = Date.UTC(2026, 11, 8, 12, 0, 0);
+  const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _errors: new Map(), _nowMs: () => t,
+    _probeBackendAccess: async (m) => { calls.push(m.id); return 'ok'; }, _probeBackendRead: async (m) => { readCalls.push(m.id); return 'ok'; }, _probeMountpoint: async () => 'ok' };
+  const marks = [];
+  for (const step of [0, 29, 2, 29, 2]) { t += step * 60e3; await proto._accessErrorFor.call(self, OD, '/mp', 'ok'); marks.push(`${calls.length}/${readCalls.length}`); }
+  return marks.join(' ');
+};
+{
+  ok('the two clocks are named constants: the access check 30 min, the read check 60 min', MountManager.FRESH.accessMs === 30 * 60e3 && MountManager.FRESH.readMs === 60 * 60e3);
+  const T = await timeline(P);
+  ok(`the clocks' timeline (access/read probes at 0, +29, +31, +60, +62 min): ${T} — the access check every 30 min, the read check every 60`, T === '1/1 1/1 2/1 2/1 3/2');
+  const MC2 = mutantCopies('mount-oauth-clocks', REPO);
+  const OLD = require(MC2.write('src/mounts.js', anchored(read('src/mounts.js'), 'static FRESH = Object.freeze({ accessMs: 30 * 60e3, readMs: 60 * 60e3 });', 'static FRESH = Object.freeze({ accessMs: 10 * 60e3, readMs: 10 * 60e3 });', 'the two clocks'), 'ten-min')).MountManager;
+  const R = await timeline(OLD.prototype);
+  ok(`RED (a copy with the release's one 10-minute clock for both): ${R} — the leg above sees it`, R !== T);
 }
 
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──

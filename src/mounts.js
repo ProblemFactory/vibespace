@@ -1521,6 +1521,8 @@ class MountManager {
   // for 60 s, or past the ceiling, is killed. Ceiling 15 min ≈ 3× the measured
   // 164 788-file scan (the scan is ~linear in cached files).
   static STARTING = Object.freeze({ ceilingMs: 15 * 60e3, hungMs: 60e3, progressTicks: 30, pollMs: 500, quickMs: 5000, countCap: 200000 });
+  // 主开发 r10334: THE FRESH CHECKS' TWO CLOCKS (src/mounts.js _accessErrorFor) — the access check, the read check — while they answer
+  static FRESH = Object.freeze({ accessMs: 30 * 60e3, readMs: 60 * 60e3 });
   static PARK_BLOCK_MS = 10 * 365 * 24 * 3600e3;   // B-5ce7: a parked mount's path stays blocked until its park ends (_unpark unblocks it)
 
   /** Watch a spawned/adopted daemon until its fuse mount exists. A quick
@@ -2316,16 +2318,24 @@ class MountManager {
       // of hitting the provider every 60s sweep; probe every sweep only while
       // an auth error is already showing (so recovery clears fast) or the
       // mountpoint itself just failed.
-      const now = Date.now();
+      // 主开发 r10334 (the owner's word: the hub's own pressure down): TWO CLOCKS, MountManager.FRESH — the access check (ONE fresh
+      // process) every 30 min and the read check (TWO fresh processes) every 60 min while they answer; both, every sweep, while an
+      // access or a read error shows. These processes are the hub's only caller with a fixed period on every mounted storage, and they
+      // run OUTSIDE the daemon's request cap and pacer. THE COST: a sign-in that died, or downloads refused while listings work, is seen
+      // up to 30 / 60 min later (it was 10); the banner's words are unchanged
+      const now = this._nowMs ? this._nowMs() : Date.now();
       const last = (this._oauthProbeAt ??= new Map()).get(m.id) || 0;
+      const lastRead = (this._oauthReadAt ??= new Map()).get(m.id) || 0;
       const showingAuthErr = /re-authorize|downloads are rejected/i.test(this._errors.get(m.id) || '');
-      if (health === 'error' || showingAuthErr || now - last > 10 * 60000) {
+      const urgent = health === 'error' || showingAuthErr;
+      if (urgent || now - last >= MountManager.FRESH.accessMs) {
         this._oauthProbeAt.set(m.id, now);
         const acc = await this._probeBackendAccess(m);
         if (acc === 'denied') return this._accessErrorMsg(m);
-        if (acc === 'ok') {
+        if (acc === 'ok' && (urgent || now - lastRead >= MountManager.FRESH.readMs)) {
           // Listing fine ≠ reads fine (the OneDrive incident passed lsf while
-          // every download 401'd) — verify an actual 1-byte read too.
+          // every download 401'd) — verify an actual 1-byte read too, on its own (slower) clock.
+          this._oauthReadAt.set(m.id, now);
           const rd = await this._probeBackendRead(m);
           if (rd === 'denied') return 'connected but file downloads are rejected while listings work — disconnect and reconnect the mount to pick up the updated rclone; if it persists, check the account';
           if (showingAuthErr) return null; // recovered — clear it
