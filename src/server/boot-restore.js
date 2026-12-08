@@ -1977,15 +1977,17 @@ function restoreSessions() {
 async function restoreAgentdPipeSessions() {
   let dir; try { dir = await fs.promises.opendir(META_DIR); } catch (e) { console.warn(`[restore] daemon pipe sessions: the meta folder could not be listed (${(e && e.code) || e}) — none re-opened at a start`); return; }
   const reads = Math.min(64, Math.max(1, Math.floor(Number(pipeScanReads)) || 8));   // THE BOUND a turn (the seam, clamped finite)
-  const pipes = [], unread = [], unparsed = [];
+  const counted = () => ({ n: 0, first: [] }), note = (L, name) => { L.n++; if (L.first.length < 3) L.first.push(name); };   // r10319: a COUNT and the first three names, never every name
+  const pipes = counted(), unread = counted(), unparsed = counted();
   const handle = async (batch) => {
-    const got = await Promise.all(batch.map((mf) => fs.promises.readFile(path.join(META_DIR, mf), 'utf-8').then((t) => [mf, t], () => [mf, null])));
+    const got = await Promise.all(batch.map((mf) => fs.promises.readFile(path.join(META_DIR, mf), 'utf-8').then((t) => [mf, t], (e) => [mf, e && e.code === 'ENOENT' ? undefined : null])));   // gone since the listing (ENOENT): not «could not be read»
     if (onPipeScanTurn) onPipeScanTurn(got.length);   // the seam: the records THIS loop turn handles
     for (const [mf, text] of got) {
-      if (text == null) { unread.push(mf); continue; }
+      if (text === undefined) continue;   // removed between the listing and the read
+      if (text === null) { note(unread, mf); continue; }
       if (!text.includes('"agentdPipe"')) continue;   // its one writer (ws-create.js, JSON.stringify) spells the key so: a record that is no pipe session's is never parsed
-      let meta = null; try { meta = JSON.parse(text); } catch { unparsed.push(mf); continue; }
-      if (meta && meta.agentdPipe) pipes.push(mf.slice(0, -5));
+      let meta = null; try { meta = JSON.parse(text); } catch { note(unparsed, mf); continue; }
+      if (meta && meta.agentdPipe) note(pipes, mf.slice(0, -5));
     }
   };
   let names = [];
@@ -1995,8 +1997,8 @@ async function restoreAgentdPipeSessions() {
     if (names.length >= reads) { const b = names; names = []; await handle(b); }
   }
   if (names.length) await handle(names);
-  const first = (xs) => `${xs.slice(0, 3).join(', ')}${xs.length > 3 ? `, +${xs.length - 3}` : ''}`;
-  if (pipes.length || unread.length || unparsed.length) console.warn(`[restore] ${pipes.length} daemon pipe session(s) NOT re-opened at a start${pipes.length ? ` (${first(pipes)})` : ''} — the re-open waits for agentd.localPipeSessions' activation, its order designed there${unread.length ? `; ${unread.length} record(s) could not be read (${first(unread)})` : ''}${unparsed.length ? `; ${unparsed.length} pipe record(s) could not be parsed (${first(unparsed)})` : ''}`);
+  const first = (L) => `${L.first.join(', ')}${L.n > 3 ? `, +${L.n - 3}` : ''}`;
+  if (pipes.n || unread.n || unparsed.n) console.warn(`[restore] ${pipes.n} daemon pipe session(s) NOT re-opened at a start${pipes.n ? ` (${first(pipes)})` : ''} — the re-open waits for agentd.localPipeSessions' activation, its order designed there${unread.n ? `; ${unread.n} record(s) could not be read (${first(unread)})` : ''}${unparsed.n ? `; ${unparsed.n} pipe record(s) could not be parsed (${first(unparsed)})` : ''}`);
 }
 /** The re-open of ONE daemon pipe session from its record — NO START CALLS IT (r10230): kept for agentd.localPipeSessions' activation,
  *  which owes its order. The suites that drive it call it directly (test-chat-ring, test-fork-groups ⑥) */
