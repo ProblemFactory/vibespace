@@ -114,4 +114,29 @@ function supervisorOf({ env = {}, pid = 0, cgroupText = '', unit = '' } = {}) {
   return { by: null };
 }
 
-module.exports = { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf };
+// B-43ba (主开发 r10388 (2b), r10399): PURE — whether a SUCCESSOR that finds itself under the installer's unit, without being its process,
+// HANDS BACK (lets go of its lock and exits, so the unit's scheduled start takes over). An OLDER agent's update started it detached and
+// exited; under a unit that keeps its processes the successor then lives outside the unit's watch while every restart of the unit meets
+// its lock — measured: a start refused every RestartSec, the start limit never reached. It reads, in order: its own SYSTEMD_EXEC_PID
+// (systemd.exec(5): «The PID of the unit process … by comparing this value with the current PID» — for a successor its parent's, never
+// its own; absent, its manager is too old to say: STAY); its own control group (the installer's unit for its root, or STAY); then the
+// unit's own state from its manager (`show`): it LEAVES only when Restart=always AND KillMode=process (the cured text: under the old
+// text it ends with the main anyway; under a text a person changed nothing is guessed) AND ActiveState=activating with SubState=
+// auto-restart (a start is scheduled). Any read missing or anything else ⇒ STAY: staying is the measured loop, every conversation
+// kept; leaving with no start coming is a machine with no agent. → { ask: whether the unit's state is worth reading, verdict, why }
+function handBackVerdict({ env = {}, pid = 0, cgroupText = '', unit = '', show = null } = {}) {
+  const sep = String((env && env.SYSTEMD_EXEC_PID) || '');
+  if (!/^[0-9]+$/.test(sep)) return { ask: false, verdict: 'stay', why: 'no SYSTEMD_EXEC_PID: its manager cannot say whether it is its unit\'s process' };
+  if (sep === String(pid)) return { ask: false, verdict: 'stay', why: 'it is its unit\'s own process, not a successor' };
+  const own = /^0::(.*)$/m.exec(String(cgroupText || ''));
+  if (!unit || !own || !own[1].endsWith('/' + unit)) return { ask: false, verdict: 'stay', why: 'it is not inside the installer\'s unit for its root' };
+  if (!show || typeof show !== 'object') return { ask: true, verdict: 'stay', why: 'its unit\'s state was not read' };
+  const need = [['Restart', 'always'], ['KillMode', 'process'], ['ActiveState', 'activating'], ['SubState', 'auto-restart']];
+  const off = need.filter(([k, v]) => show[k] !== v);
+  if (off.length) return { ask: true, verdict: 'stay', why: `its unit reads ${off.map(([k]) => `${k}=${show[k] === undefined ? '?' : show[k]}`).join(', ')}` };
+  return { ask: true, verdict: 'leave', why: 'a successor under its unit (Restart=always, KillMode=process) with a start of the unit scheduled (activating, auto-restart)' };
+}
+/** a manager's `show -p …` answer → { Name: value } (PURE) */
+function parseShow(text) { const o = {}; for (const l of String(text || '').split('\n')) { const i = l.indexOf('='); if (i > 0) o[l.slice(0, i)] = l.slice(i + 1).trim(); } return o; }
+
+module.exports = { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf, handBackVerdict, parseShow };

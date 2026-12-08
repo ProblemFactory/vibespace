@@ -86,5 +86,35 @@ console.log('(g) B-43ba (主开发 r10388 (2a)): a supervised agent hands over b
   check('RED (the release\'s hand-over): told it is supervised, it still starts a detached successor and exits — the successor then meets its supervisor\'s restarts at the lock', red.spawned === 1 && red.released === 0);
 }
 
+console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its root\'s unit HANDS BACK only when every read agrees — handBackVerdict, PURE');
+{
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const R = req(path.join(repo, 'src/agentd/reexec.js'));
+  const UNIT = 'vibespace-device-agentd.service', CG = (u) => `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${u}\n`;
+  const GOOD = { Restart: 'always', KillMode: 'process', ActiveState: 'activating', SubState: 'auto-restart' };
+  const V = (o = {}) => R.handBackVerdict({ env: { SYSTEMD_EXEC_PID: '4100' }, pid: 4242, cgroupText: CG(UNIT), unit: UNIT, show: GOOD, ...o });
+  check('a successor under its unit, every read agreeing (Restart=always, KillMode=process, activating, auto-restart) ⇒ LEAVE', V().verdict === 'leave' && V().ask === true);
+  check('nothing is ASKED of the manager unless it is a successor inside its root\'s unit: no SYSTEMD_EXEC_PID (too old to say), the unit\'s own process, another cgroup',
+    V({ env: {} }).ask === false && V({ env: {} }).verdict === 'stay' && V({ env: { SYSTEMD_EXEC_PID: '4242' } }).ask === false && V({ cgroupText: CG('gnome-terminal-server.service') }).ask === false && V({ unit: '' }).ask === false);
+  const offs = [['Restart', 'on-failure'], ['KillMode', 'control-group'], ['KillMode', 'mixed'], ['ActiveState', 'active'], ['ActiveState', 'failed'], ['SubState', 'running'], ['SubState', 'dead']];
+  check(`STAY when any read differs — ${offs.map(([k, v]) => `${k}=${v}`).join(', ')} — each said by name`, offs.every(([k, v]) => { const x = V({ show: { ...GOOD, [k]: v } }); return x.verdict === 'stay' && x.why.includes(`${k}=${v}`); }));
+  check('STAY when the unit\'s state was not read (a show that failed or timed out) or a read is missing', V({ show: null }).verdict === 'stay' && V({ show: { Restart: 'always', KillMode: 'process', ActiveState: 'activating' } }).verdict === 'stay');
+  check('parseShow reads a manager\'s «Name=value» lines', JSON.stringify(R.parseShow('ActiveState=activating\nSubState=auto-restart\nRestart=always\nKillMode=process\n')) === JSON.stringify({ ActiveState: 'activating', SubState: 'auto-restart', Restart: 'always', KillMode: 'process' }));
+  const src = fs.readFileSync(path.join(repo, 'src/agentd/agentd.js'), 'utf-8');
+  const hb = src.indexOf('function handBackCheck() {'), hbEnd = src.indexOf('\n}\n', hb), HB = hb > 0 ? src.slice(hb, hbEnd) : '';
+  check('agentd.js asks it ONCE after the boot\'s listen; only a verdict that asks reaches the manager; each show off the loop (execFile, 3 s at most), ten seconds in all; LEAVE lets go of the lock and the socket before its exit 0',
+    src.includes('  handBackCheck();   // B-43ba (2b)') && (src.match(/handBackCheck\(\)/g) || []).length === 2 && HB.includes("if (!handBackVerdict({ env, pid: process.pid, cgroupText, unit }).ask) return;")
+    && /execFile\('systemctl', \['--user', 'show',[^\n]*\{ timeout: 3000, env: spawnEnv\(\) \}/.test(HB) && HB.includes('Date.now() - t0 < 10000') && /fs\.unlinkSync\(LOCK\);[^\n]*fs\.unlinkSync\(SOCK\);\n\s*exitDaemon\(0\)/.test(HB));
+  // RED: the verdict without the kill-mode guard (r10399's «one guard more») leaves under the OLD text, where it would end with the main anyway
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const { anchored } = await import('./scratch.mjs');
+  const M = mutantCopies('b43ba-handback', repo);
+  const RS = fs.readFileSync(path.join(repo, 'src/agentd/reexec.js'), 'utf-8');
+  const RED = M.load('src/agentd/reexec.js', anchored(RS, "['Restart', 'always'], ['KillMode', 'process'], ['ActiveState', 'activating']", "['Restart', 'always'], ['ActiveState', 'activating']", 'the kill-mode guard taken away'), 'no-killmode');
+  const red = RED.handBackVerdict({ env: { SYSTEMD_EXEC_PID: '4100' }, pid: 4242, cgroupText: CG(UNIT), unit: UNIT, show: { ...GOOD, KillMode: 'control-group' } });
+  check('RED (the kill-mode guard taken away): under the OLD text (KillMode=control-group) the successor would LEAVE — the leg above is red on it', red.verdict === 'leave');
+}
+
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
 process.exit(failed ? 1 : 0);

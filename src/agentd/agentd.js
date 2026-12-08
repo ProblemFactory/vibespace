@@ -950,7 +950,7 @@ function pidCmdline(pid) {
 // EVERY original flag (--dial/--dial-token/--host-token/…). Extracted to a
 // side-effect-free module so the regression test can import it without
 // executing the daemon.
-const { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf } = require('./reexec');
+const { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf, handBackVerdict, parseShow } = require('./reexec');
 // lane win-device-boot-hidden: the daemon's OWN launch on Windows — the console look + the logon task (PURE rules + texts)
 const HS = require('./hidden-start.js');
 const LH = require('./lock-holder.js'); // B-8475: whose agent a live pid in the lock is
@@ -3578,6 +3578,30 @@ if (SOCK_PICK && SOCK_PICK.via !== 'natural') {
 const lockIsOurs = () => { try { return fs.readFileSync(LOCK, 'utf-8').trim() === String(process.pid); } catch { return false; } };
 // a LISTENING server's error ends the daemon (the boot's road, and a stay's once it listens again — B-147f)
 function serverFatal(e) { log('server error: ' + e.message); process.exit(1); }
+// B-43ba (主开发 r10388 (2b), r10399): A SUCCESSOR UNDER THE INSTALLER's UNIT HANDS BACK (reexec.js handBackVerdict decides). Asked ONCE,
+// after the listen: only a successor inside its root's unit asks its manager anything; then up to ten seconds, one show a second, each
+// off the loop (execFile, 3 s at most). LEAVE = the lock and the socket let go, then exit 0: the unit's scheduled start takes over and
+// adopts the living pipe sessions. Every doubt (a read that fails, a state that differs) is STAY, said once.
+function handBackCheck() {
+  if (process.platform !== 'linux') return;
+  let cgroupText = ''; try { cgroupText = fs.readFileSync('/proc/self/cgroup', 'utf-8'); } catch { return; }
+  const unit = `vibespace-device-${require('./self-retire.js').keyOf(ROOT)}.service`, env = { SYSTEMD_EXEC_PID: process.env.SYSTEMD_EXEC_PID };
+  if (!handBackVerdict({ env, pid: process.pid, cgroupText, unit }).ask) return;
+  const t0 = Date.now();
+  const tick = () => {
+    require('child_process').execFile('systemctl', ['--user', 'show', '-p', 'ActiveState', '-p', 'SubState', '-p', 'Restart', '-p', 'KillMode', unit], { timeout: 3000, env: spawnEnv() }, (err, stdout) => {
+      const v = handBackVerdict({ env, pid: process.pid, cgroupText, unit, show: err ? null : parseShow(stdout) });
+      if (v.verdict === 'leave') {
+        handOverLog(`hand-back: ${v.why} — this agent lets go of its lock and exits; its unit's scheduled start takes over`);
+        try { server.close(); } catch { } try { fs.unlinkSync(LOCK); } catch { } try { fs.unlinkSync(SOCK); } catch { }
+        exitDaemon(0); return;
+      }
+      if (Date.now() - t0 < 10000) { const t = setTimeout(tick, 1000); t.unref?.(); return; }
+      log(`hand-back: stays — ${v.why}${err ? ` (${(err && (err.code || err.message)) || err})` : ''}`);
+    });
+  };
+  tick();
+}
 listenWithRetry(server, SOCK, { log, lockIsOurs, onFatal: serverFatal, onListening: () => {
   try { fs.chmodSync(SOCK, 0o600); } catch { }
   posixShells(); amIElevated(); // verify-r2: the first measure starts at boot, so the first hello rarely waits for it (amIElevated too, so the first hello reports a known value)
@@ -3587,6 +3611,7 @@ listenWithRetry(server, SOCK, { log, lockIsOurs, onFatal: serverFatal, onListeni
     log(`listening on ${SOCK} (${SOCK_PICK.via}, ${SOCK_PICK.bytes}/${SOCK_PICK.max} bytes)`);
   } else log('listening on ' + SOCK);
   log(`allow list: ${DP.allowArg(POLICY.allow)} (${POLICY.source}${POLICY.source === 'install' ? ', ' + POLICY_FILE : ''})`); // lane device-allow-flags
+  handBackCheck();   // B-43ba (2b): a successor under its root's unit hands back
 } });
 // desktop apps (lane C1): a daemon restarted (a self-upgrade, a crash) with a LIVE app session on its record re-adopts
 // it at boot — owning a detached session must not wait for the hub's next op (its idle/tick/teardown would lapse)
