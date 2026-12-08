@@ -42,6 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { startChrome } from './cdp-page-target.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10117): THE ONE SCRUB of the browser's start
 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,15 +130,22 @@ PAGES['/c6-held'] = page('<div id="slot"></div>');
 // browser's switch, never a session's emulation — the taker captures on a session of ITS own, where another session's emulation does
 // not govern the capture: the first reading refused every page by the ratio)
 const browsers = [];
+// 主开发 r10117 (the scrub judge at the train's tip): every Chrome of this suite starts through the ONE scrub — driverEnv with a temp
+// folder, a runtime folder and a home of the run's own (never the session's bus, displays, runtime or temp folder); no debt row
+const RUN = scratch('picture-real-run');
+const RUN_TMP = path.join(RUN, 'tmp');
+const RUN_XDG = path.join(RUN, 'xr');
+const CHROME_HOME = path.join(RUN, 'chrome-home');
+for (const d of [RUN_TMP, RUN_XDG, CHROME_HOME]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 async function launch(dpr) {
   const port = await freePort(), dir = scratch(`picture-real-chrome-${String(dpr).replace('.', 'p')}`);   // the scratch helper's own alphabet: lower-case letters, digits, hyphens (1.5 ⇒ 1p5)
-  const { child } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none', '--window-size=600,900', `--force-device-scale-factor=${dpr}`, `--user-data-dir=${dir}`, 'about:blank'], { suite: 'test-browser-picture-real' });
+  const { child } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none', '--window-size=600,900', `--force-device-scale-factor=${dpr}`, `--user-data-dir=${dir}`, 'about:blank'], { suite: 'test-browser-picture-real', env: driverEnv({ ...process.env }, { roots: [RUN], tmp: RUN_TMP, xdg: RUN_XDG, home: CHROME_HOME, runnerNames: false }) });
   const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const b = { dpr, port, dir, child, ws: version.webSocketDebuggerUrl };
   browsers.push(b);
   return b;
 }
-const cleanup = () => { releaseHeld(); for (const b of browsers) { try { b.child.kill('SIGKILL'); } catch {} try { fs.rmSync(b.dir, { recursive: true, force: true }); } catch {} } try { srv.close(); } catch {} };
+const cleanup = () => { releaseHeld(); for (const b of browsers) { try { b.child.kill('SIGKILL'); } catch {} try { fs.rmSync(b.dir, { recursive: true, force: true }); } catch {} } try { fs.rmSync(RUN, { recursive: true, force: true }); } catch {} try { srv.close(); } catch {} };
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 const B1 = await launch(1), B2 = await launch(2), B15 = await launch(1.5);
