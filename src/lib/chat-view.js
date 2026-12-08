@@ -139,7 +139,8 @@ function steerTargetView(ctx) {
 if (!hasCommand(STEER_NOW_COMMAND)) {
   registerCommand({
     id: STEER_NOW_COMMAND,
-    title: () => t('Send now — inject into the running turn'),
+    // B-f3d9 follow (主开发 r10099 (4)): the words follow the harness's fact — where its steer is a stop, the title says the stop
+    title: (ctx) => (steerTargetView(ctx)?._steerStops?.() ? t('Send now — stops the running turn and sends this first') : t('Send now — inject into the running turn')),
     icon: UI_ICONS.bolt,
     // `when` gates SURFACES (the keybinding); runCommand never consults it, so
     // a plugin calling it on a harness that cannot steer gets the same honest
@@ -1881,6 +1882,10 @@ class ChatView {
     // the verbs above back it
     return { ...caps, notifSteerMissing };
   }
+  /** B-f3d9 follow (主开发 r10099 (4)): THE HARNESS's FACT «its steer is a stop» — the row's declared `steerJoinsTurn: false`, read
+   *  from the row itself, never only from the live caps (a view-only window, or a wrapper that serves no steer, has none): every
+   *  word that names the press follows it, pressable or not — the chip's title never promises an inject where it is a stop */
+  _steerStops() { return getBackendMeta(this._backendId())?.caps?.inputModes?.steerJoinsTurn === false; }
 
   /** This view's harness id — the ONE resolution order (live session record,
    *  then the window's own spec, then the default). Surfaces that need a
@@ -2024,7 +2029,8 @@ class ChatView {
       if (this._disposed) return;
       if (!this._typingSince) return;                     // nothing is running: it runs next
       if ((this._turnEpoch || 0) !== turnAtSend) return;   // a DIFFERENT turn is running — ours ended, so the message ran or IS running
-      this._renderers?.appendSystem?.(t('Sent — but it could not be injected into the running turn; it will run when the turn ends.'));
+      // B-f3d9 follow (主开发 r10099 (4)): where the harness's steer is a stop there is no inject to fail — the words say the wait
+      this._renderers?.appendSystem?.(this._steerStops() ? t('Sent — it waits in the queue; it will run when the running turn ends.') : t('Sent — but it could not be injected into the running turn; it will run when the turn ends.'));
     }, ChatView.STEER_CHORD_WAIT_MS));
     // A queue_changed can land BEFORE the send resolves here — check now too.
     this._drainPendingSteers();
@@ -2135,7 +2141,7 @@ class ChatView {
     if (!queued.size) return;   // nothing on screen claims a queue state
     for (const [id, el] of this._elements) {
       const msg = queued.get(id);
-      if (msg && el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._queueCaps().steerJoinsTurn === false });
+      if (msg && el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._steerStops() });
     }
   }
 
@@ -2174,8 +2180,21 @@ class ChatView {
     // an Enter never stops a running turn; only a press on the button does
     if (op === 'steer' && !asked && this._queueCaps().steerJoinsTurn === false) {
       if (!this._queueOpsLive()) return false;   // a window that cannot send says so (the choke point's toast) and asks nothing
+      // THE YES IS JUDGED WHEN IT IS PRESSED (B-f3d9 follow, 主开发 r10099 (3)): the question is about ONE running turn — its
+      // identity (`_turnEpoch`, moved by every turn_complete) and the row are taken at the ask. If that turn has ended (another
+      // may run: a billed turn of another message is never cut off by an old question) or the row has left the queue, «Stop and
+      // send» stops nothing and sends nothing, and the page says what changed; a yes inside the same turn sends the op once
+      const askedIn = this._turnEpoch || 0;
       showConfirmDialog({ title: t('Stop the running turn and send this now?'), message: t('This agent takes no new message during a turn: sending it now stops the running turn (what it already did stays) and runs this message first.'), confirmText: t('Stop and send'), danger: true, cancelDefault: true })
-        .then((yes) => { if (yes) this._sendQueueOp(op, id, extra, { asked: true }); });
+        .then((yes) => {
+          if (!yes) return;
+          const listed = (this._queue || []).some((it) => it && String(it.id) === String(id)), ended = (this._turnEpoch || 0) !== askedIn;
+          if (ended || !listed) {
+            this._renderers?.appendSystem?.(!listed ? t('That message is no longer queued — nothing was stopped or sent.') : t('The turn this question was about has ended — nothing was stopped; the message is still queued.'));
+            return;
+          }
+          this._sendQueueOp(op, id, extra, { asked: true });
+        });
       return false;
     }
     if (!this._queueOpsLive()) return false;
@@ -5577,7 +5596,7 @@ class ChatView {
     // the whole bubble (markdown, images, fold state) for a one-word badge.
     if ('queueState' in fields || 'settling' in fields) {
       const el = this._elements.get(id);
-      if (el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._queueCaps().steerJoinsTurn === false });
+      if (el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._steerStops() });
     }
 
     // Status transitions

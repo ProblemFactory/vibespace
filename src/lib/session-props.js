@@ -684,7 +684,8 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
         const bits = [];
         if (sm.enterDoor === 'queue') bits.push(t('Enter queues it — it runs after this turn'));
         if (sm.enterDoor === 'steer') bits.push(t('Enter hands it to the running turn — the agent reads it at its next tool call'));
-        if (sm.altDoor === 'steer') bits.push(t('Alt+Enter injects it into the running turn (the agent sees it at its next reply)'));
+        // B-f3d9 follow (主开发 r10099 (4)): where the harness's steer is a stop, the row says the stop
+        if (sm.altDoor === 'steer') bits.push(sm.steerStops ? t('Alt+Enter stops the running turn and runs the message first (what the turn already did stays)') : t('Alt+Enter injects it into the running turn (the agent sees it at its next reply)'));
         if (sm.altDoor === 'queue') bits.push(t('Alt+Enter queues it until the turn ends — editable until then'));
         row(cfgSection(), t('Sending during a turn'), escHtml(bits.join(' \u00b7 ')));
       }

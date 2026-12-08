@@ -37,7 +37,9 @@
 //      its init, and the page says so ONCE beside its row (none before the helper ended — the plant's witness), the same after a
 //      reload; the person's next message runs and is answered, and nothing more is said
 // B-f3d9 U1 (主开发 r9904): ⑩ AN ANTIGRAVITY CONVERSATION (the fixture agy behind the REAL agy-wrapper — the hub's stand-in road for
-//      that harness, as test-agy-attach-chrome runs it): a turn starts a subagent and works on (the fixture's `slow`); a message
+//      that harness, as test-agy-attach-chrome runs it): a turn starts a subagent and works on (the fixture's `slow`, HELD by the
+//      leg's own file — $AGY_STUB_SLOW_GATE, r10099 (5): the leg writes it only after its Cancel, so the scenes go by ORDER, never by
+//      a margin of seconds; the AFTER scene waits on the page after that release); a message
 //      sent meanwhile is held by the wrapper ⇒ BEFORE the landing it is drawn below the subagent's card with its «Queued» chip,
 //      whose title names the stop (and its press asks once — Cancel sends nothing); the turn ends ⇒ AFTER the landing it
 //      stands at the head of its own turn, right below the first turn's answer; a reload draws the same (RED on 278f98778: the
@@ -284,10 +286,12 @@ execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format
 const launcher = path.join(scratchDir('mto-bin'), 'claude');
 const HELPER_HOLD = path.join(scratchDir('mto-helper-hold'), 'helper-done');   // ⑨: the background helper works until the leg writes it
 fs.writeFileSync(launcher, `#!/bin/sh\ncase "$1" in --version) echo "2.1.312 (Claude Code) stand-in"; exit 0;; --help) echo "Usage: claude [options]"; exit 0;; esac\ncase "$PWD" in *ridemiss*) export STAND_IN_RIDE_MISS=1 STAND_IN_POST_MS=4000;; *stophold*) export STAND_IN_HELPER_HOLD=${S(HELPER_HOLD)};; esac\nSTAND_IN_LONG_MS=6000 exec ${S(process.execPath)} ${S(STAND_IN)} "$@"\n`, { mode: 0o755 });
-// ⑩ (B-f3d9 U1): the agy the hub spawns — the fixture, its `slow` turn held long enough for the scene's looks (env set here:
-// the hub's own env never reaches an agent process whole)
+// ⑩ (B-f3d9 U1): the agy the hub spawns — the fixture, its `slow` turn HELD until the leg writes AGY_HOLD (r10099 (5), ⑨'s
+// HELPER_HOLD form: the scene's looks, the press and its Cancel all happen inside the turn by order; the fixture's own bound
+// only keeps a stand-in from lingering). Env set here: the hub's own env never reaches an agent process whole
+const AGY_HOLD = path.join(scratchDir('mto-agy-hold'), 'turn-done');
 const agyLauncher = path.join(scratchDir('mto-agy-bin'), 'agy');
-fs.writeFileSync(agyLauncher, `#!${process.execPath}\nprocess.env.AGY_STUB_SLOW_MS = '25000';\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
+fs.writeFileSync(agyLauncher, `#!${process.execPath}\nprocess.env.AGY_STUB_SLOW_GATE = ${S(AGY_HOLD)};\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
 const [PORT, CDP_PORT] = await freePorts(2);
 let journal = '';
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...envNoBus } = process.env;   // a scratch hub never reaches the desktop bus
@@ -635,7 +639,9 @@ else {
   const closed = await until(() => ev(`!(${DIALOG})`), 5000);
   const chip10 = await chipOf('AGM a message');
   ok(gateOf(cancelled) && gateOf(closed) && chip10 === 'queued', '⑩ …Cancel: the question closes and the message still waits, «Queued» (nothing was sent)', { cancelled, closed, chip: chip10, miss: realClick.lastMiss });
-  // the turn ends (the fixture's hold), the drain un-lists the message right before its prompt_start, its own turn answers it
+  // THE RELEASE (r10099 (5)): only now does the leg let the first turn end — every look above happened inside it by order
+  fs.writeFileSync(AGY_HOLD, 'done\n');
+  // the turn ends (the leg's release), the drain un-lists the message right before its prompt_start, its own turn answers it
   ok(verdictOf(await until(async () => at(await agyRows(), 'said:AGM') >= 0 && !(await streaming()), 60000)), '⑩ the first turn ended and the message ran as the next turn', tags(await agyRows()));
   await sleep(400);
   const after10 = await agyRows();

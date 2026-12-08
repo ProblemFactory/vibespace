@@ -388,7 +388,9 @@ export function composerSendModes(caps, { enterSends = true } = {}) {
   // chat.enterSends off (lane chat-enter-ime): Enter is a newline, so the line must say which key sends — Enter's own
   // door segment names it where there is one, a send segment everywhere else.
   const sendSegment = enterSends === false && !enterDoor;
-  return { enterDoor, altDoor, queueSegment, steerSegment, allowSteerChord: altDoor === 'steer', allowHoldChord: altDoor === 'queue', steerOnEnter: enterDoor === 'steer', sendSegment, enterSends: enterSends !== false, showHint: queueSegment || steerSegment || sendSegment };
+  // B-f3d9 follow (主开发 r10099 (4)): the row's DECLARED «its steer is a stop» (`steerJoinsTurn: false`) rides as `steerStops` —
+  // the composer's words for sending into a running turn name the stop there; absent for every steer that joins the turn
+  return { enterDoor, altDoor, queueSegment, steerSegment, allowSteerChord: altDoor === 'steer', allowHoldChord: altDoor === 'queue', steerOnEnter: enterDoor === 'steer', sendSegment, enterSends: enterSends !== false, showHint: queueSegment || steerSegment || sendSegment, ...(caps && caps.steerJoinsTurn === false ? { steerStops: true } : {}) };
 }
 
 /** PURE: WHICH FACT is the response style a panel is showing? `live` = what the

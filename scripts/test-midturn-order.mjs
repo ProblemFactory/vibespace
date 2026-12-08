@@ -29,6 +29,13 @@
 //      the record that un-lists it; two keep the order sent; a reload in the middle draws the same; the running text card
 //      is not split by its arrival; the chip's press where the steer is a stop asks once and says so (U1b). RED on
 //      278f98778 by name: the bubble by its send time
+//   §14 B-f3d9 FOLLOW (主开发 r10099): (1) the turn's end closes its text whatever bubbles stand in it — a bubble that arrived
+//      mid-turn and was never listed (a refused /usage), live and on the history road, the scan bounded by the turn's own start;
+//      (2) a wrapper that DIES mid-turn — the new process's `session` ends the dead turn: its text closes, its floats land at its
+//      end, a bubble still listed is «Not delivered» (the SIGTERM road: «Removed», its words put back); a plain `session` is
+//      what it was; (3) the yes is judged when it is pressed; (4) the words that name the press follow the harness's fact (the
+//      chip unpressable, the steer button, the hint, the command) — claude / codex unchanged; (6) a RESIDUAL leg pins today's
+//      drawing of a notification queued beside a person's message (the wrapper's half). RED at ba92f295a by name in each leg
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -561,7 +568,7 @@ await guard('§14 chip (U1b)', async () => {
   const V = new Function('showConfirmDialog', 't', `return class { ${cv.slice(a, b)} }`)((o) => { asked.push(o); return Promise.resolve(answer); }, (k) => k);
   const press = async (caps, op = 'steer', yes = true) => {
     const v = new V(), sent = []; asked.length = 0; answer = yes;
-    Object.assign(v, { sessionId: 's-agy', ws: { send: (f) => sent.push(f) }, _queueOpsLive: () => true, _queueCaps: () => caps });
+    Object.assign(v, { sessionId: 's-agy', ws: { send: (f) => sent.push(f) }, _queueOpsLive: () => true, _queueCaps: () => caps, _queue: [{ id: 'q-m-m', msgId: 'm-m' }], _turnEpoch: 1, _renderers: { appendSystem: () => { } } });   // r10099 (3): the row listed, the turn the same
     const back = v._sendQueueOp(op, 'q-m-m');
     const atOnce = sent.length;
     await new Promise((r) => setImmediate(r));
@@ -588,13 +595,200 @@ await guard('§14 chip (U1b)', async () => {
   } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; }
   ok(chips.stop === 'Waiting for the running turn to end — pressing it stops that turn and sends this now' && chips.join === chips.none && gateOf(/injects it now/.test(chips.none)), 'the queued chip says the TRUE thing on its harness: where the steer is a stop, pressing it stops the running turn and sends this now; claude / codex keep their inject words (RED: «steering it injects it now» on every harness)', chips);
   const ci = read('src/lib/chat-input.js'), cvs = read('src/lib/chat-view.js'), cr = read('src/lib/chat-renderers.js');
-  ok(gateOf(/\.\.\.\(caps\.steerJoinsTurn === false \? \{ steerJoinsTurn: false \} : \{\}\)/.test(ci)) && cvs.split('{ steerStops: this._queueCaps().steerJoinsTurn === false }').length === 3 && cr.split('this._queueChipWords())').length === 3,
-    '…the composer\'s copy of the caps carries the fact, and every chip draw hands the words its harness\'s fact (chat-view\'s two redraws, the renderer\'s two first draws)');
+  ok(gateOf(/\.\.\.\(caps\.steerJoinsTurn === false \? \{ steerJoinsTurn: false \} : \{\}\)/.test(ci)) && cvs.split('{ steerStops: this._steerStops() }').length === 3 && cr.split('this._queueChipWords())').length === 3,
+    '…the composer\'s copy of the caps carries the fact, and every chip draw hands the words its harness\'s fact (chat-view\'s two redraws through `_steerStops()` — the harness row\'s fact, r10099 (4) — the renderer\'s two first draws)');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const KEYS = ['Waiting for the running turn to end — pressing it stops that turn and sends this now', 'Stop the running turn and send this now', 'Stop the running turn and send this now?', 'This agent takes no new message during a turn: sending it now stops the running turn (what it already did stays) and runs this message first.', 'Stop and send'];
   const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
   const missing = KEYS.flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
   ok(missing.length === 0, 'every new word has ONE zh and ONE ja row (either quote style)', missing);
+});
+
+// ── §14 B-f3d9 FOLLOW (主开发 r10099): the end closes the turn's text whatever bubbles stand in it; a wrapper that dies mid-turn;
+// the yes judged when it is pressed; the words that name the press; the wrapper's half named by a residual leg ──
+console.log('§14 B-f3d9 follow (主开发 r10099): the turn\'s end, a dead wrapper\'s turn, the yes at its press, the words, the residual');
+// a `session` record: the first process's, and the NEW process's first record after a death (a wrapper writes it ONCE a process —
+// data/bin/agy-wrapper.js adoptConversation's guard; a SIGKILL writes nothing, a SIGTERM / SIGHUP writes queue_dropped by:'exit',
+// neither writes a prompt_end)
+const SES = () => ({ type: 'acp', kind: 'session', sessionId: ACID, cwd: '/w', how: 'load', sessionName: null, agentInfo: null, capabilities: {}, protocolVersion: null, authMethods: [] });
+// the slash refusal (data/bin/agy-wrapper.js slashRefused): the `user` record is written, then this notice — nothing is queued
+const REFUSED = (word) => ({ type: 'acp', kind: 'notice', level: 'error', text: `${word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream.`, noticeKind: 'slash-refused' });
+const B_TURN = () => [A.preview('B after the restart', 'm-b'), A.user('B after the restart', 'm-b'), A.start(2), A.chunk(9, 'reply to B'), A.end(2)];
+const isInit = (m) => m.role === 'system' && /^Model:/.test(textOf(m));   // the live-only init card (a rebuild draws none)
+const cOrder = (mm) => mm.messages.filter((m) => !isInit(m)).map(aLabel);
+const cIds = (mm) => mm.messages.filter((m) => !isInit(m)).map((m) => m.id);
+const saidOf = (mm) => mm.messages.filter((m) => m.role === 'assistant').map((m) => `${textOf(m)}: ${m.status}`);
+const byMsgId = (mm, id) => mm.messages.find((x) => x.webuiMsgId === id) || null;
+function liveM(records, id = 'mo-acp-f') {
+  const mm = createMessageManager('antigravity', id);
+  const ops = [], metas = []; mm.onOp((o) => (o.op === 'meta' ? metas : ops).push(o));
+  for (const r of records) mm.processLive(clone(r));
+  return { mm, ops, metas };
+}
+async function rebuilt(records, id = 'mo-acp-f') {
+  const whole = createMessageManager('antigravity', id); whole.convertHistory(records.map(clone));
+  const sliced = createMessageManager('antigravity', id); await sliced.convertHistoryAsync(records.map(clone), { budgetMs: 1e9 });
+  return { whole, sliced };
+}
+
+await guard('§14 unlisted (r10099 (1))', async () => {
+  // THE ORDINARY SCENE: the agent streams its answer and the person types /usage — the wrapper writes the `user` record, refuses it
+  // with a notice and queues nothing (never listed, never afloat); the answer goes on in its card, a new card follows, the turn ends
+  const recs = [SES(), A.preview('A read the diff', 'm-a'), A.user('A read the diff', 'm-a'), A.start(1), A.chunk(2, 'Reading the diff'),
+    A.preview('/usage', 'm-u'), A.user('/usage', 'm-u'), REFUSED('/usage'), A.chunk(2, ' and the tests'), A.chunk(4, 'All green'), A.end(1)];
+  const WANT = ['Reading the diff and the tests: complete', 'All green: complete'];
+  const { mm } = liveM(recs, 'mo-acp-u');
+  const u = byMsgId(mm, 'm-u');
+  ok(S(saidOf(mm)) === S(WANT) && gateOf(u) && !u.queueState && mm.afloatIds().length === 0 && S(cOrder(mm).slice(0, 3)) === S(['A', 'said:Reading th', '/']),
+    'THE END CLOSES THE TURN\'S TEXT WHATEVER BUBBLES STAND IN IT (live): a bubble that arrived mid-turn and was NEVER listed (a refused /usage) is inside the turn — at its end every assistant card is complete, the bubble where it arrived (RED at ba92f295a: the end\'s scan stops at that bubble and the text above it stays «streaming» for good)', { said: saidOf(mm), order: cOrder(mm) });
+  const { whole, sliced } = await rebuilt(recs, 'mo-acp-u');
+  ok(S(saidOf(whole)) === S(WANT) && S(saidOf(sliced)) === S(WANT) && S(cIds(whole)) === S(cIds(mm)) && S(cIds(sliced)) === S(cIds(mm)),
+    '…and on the history road: convertHistory and convertHistoryAsync over the same records draw the same cards, every one complete (RED at ba92f295a: the rebuild keeps it «streaming» too)', { whole: saidOf(whole), sliced: saidOf(sliced) });
+  // BOUNDED: the scan stops at the turn's OWN start. M arrived inside turn 1 and lands at the head of turn 2; turn 1's last card is
+  // planted «streaming» after turn 1 ended — turn 2's end stops at M and never reaches it
+  const b = liveM([...SCENE(), A.end(1), A.queue()], 'mo-acp-b');
+  const plant = b.mm.messages.filter((x) => x.role === 'assistant').pop();
+  plant.status = 'streaming';
+  for (const r of [A.start(2), A.chunk(9, 'reply to M'), A.end(2)]) b.mm.processLive(clone(r));
+  ok(plant.status === 'streaming' && saidOf(b.mm).slice(-1)[0] === 'reply to M: complete' && S(aOrder(b.mm)) === S(END_ORDER),
+    '…BOUNDED: the end\'s scan stops at the first person\'s bubble that did not arrive in the live turn — the turn\'s own start (M, landed at the head of turn 2); a card of turn 1 planted «streaming» is never reached, never a walk to the conversation\'s head (its red: a copy that keeps the set past its turn walks on past M)', { plant: plant.status, said: saidOf(b.mm) });
+});
+
+await guard('§14 died (r10099 (2))', async () => {
+  const DIED = () => [SES(), ...SCENE(), SES()];   // the turn runs, M is listed, the process dies: the NEW process's `session`, no prompt_end
+  const ORDER = ['A', 'said:Starting t', 'sub:s1', 'sub:s2', 'said:Both revie', 'M[undelivered]'];
+  const { mm, ops, metas } = liveM(DIED());
+  const m = byMsgId(mm, 'm-m');
+  const open = mm.messages.filter((x) => x.role === 'assistant' && x.status !== 'complete').map(textOf);
+  ok(open.length === 0, '(c) the text card open when the process died is complete after the new process\'s `session` record — the same scan as a turn\'s end (RED at ba92f295a: «streaming» — the reset ended nothing)', open);
+  const lastQ = metas.filter((o) => o.subtype === 'queue').pop() || null;
+  ok(gateOf(m) && m.queueState === 'undelivered' && mm.afloatIds().length === 0 && S(cOrder(mm)) === S(ORDER) && gateOf(lastQ) && Array.isArray(lastQ.items) && lastQ.items.length === 0,
+    '(a) A QUEUE THAT DIED WITH ITS PROCESS IS NOT «queued»: the bubble still listed never reached the agent — «Not delivered» (undelivered), landed where it stood, at the dead turn\'s end; the strip\'s rows go with the queue they named (RED at ba92f295a: «queued», afloat at the tail)', { order: cOrder(mm), state: m && m.queueState, afloat: mm.afloatIds(), queue: lastQ && lastQ.items });
+  for (const r of B_TURN()) mm.processLive(clone(r));
+  ok(S(cOrder(mm)) === S([...ORDER, 'B', 'said:reply to B']) && S(replayA(ops)) === S(idsOf(mm)),
+    '(a) …and the person\'s next message B and its turn are drawn BELOW it — the dead turn ended at the new process\'s first record, never a turn late; a client replaying the ops holds the same order (RED at ba92f295a: B and its answer above the old bubble, «Queued» pinned at the tail)', cOrder(mm));
+  const { whole, sliced } = await rebuilt([...DIED(), ...B_TURN()]);
+  ok(S(cOrder(whole)) === S([...ORDER, 'B', 'said:reply to B']) && S(cIds(whole)) === S(cIds(mm)) && S(cIds(sliced)) === S(cIds(mm)),
+    '(b) the history road draws the same: convertHistory and convertHistoryAsync over the same records — «Not delivered» at the dead turn\'s end, B\'s turn below it (RED at ba92f295a: «queued», below B\'s turn)', { whole: cOrder(whole), sliced: cOrder(sliced) });
+  // (d) THE SIGTERM ROAD: finalizeExit writes queue_dropped by:'exit' for the person's queued lines, then the new process's session
+  const DROP = { type: 'acp', kind: 'queue_dropped', dropId: '4242-1', by: 'exit', turnId: null, items: [{ id: 'q-m-m', msgId: 'm-m', ts: 1, text: 'M the mid-turn message', cut: false, attachments: [] }], omitted: 0 };
+  const sig = liveM([SES(), ...SCENE(), DROP, SES(), ...B_TURN()]);
+  const ms = byMsgId(sig.mm, 'm-m');
+  ok(gateOf(ms) && ms.queueState === 'removed' && S(cOrder(sig.mm)) === S(['A', 'said:Starting t', 'sub:s1', 'sub:s2', 'said:Both revie', 'M[removed]', 'B', 'said:reply to B']) && sig.metas.some((o) => o.subtype === 'queue-putback' && o.by === 'exit' && o.n === 1),
+    '(d) THE SIGTERM ROAD (queue_dropped by:\'exit\', then the new process\'s session): what stands is true — «Removed» (the queue died with its process; it will not run) and ONE put-back toast, the conversation ended and its words are back in the input box; landed at the dead turn\'s end, B\'s turn below it (RED at ba92f295a: it lands a turn late, below B\'s answer)', cOrder(sig.mm));
+  // a PLAIN session (no turn live: a fresh start, a resume) is exactly what it was
+  const plain = liveM([SES(), ...SCENE(), A.end(1)]);
+  const pm = byMsgId(plain.mm, 'm-m'), ids0 = S(idsOf(plain.mm)), n0 = plain.ops.length;
+  plain.mm.processLive(clone(SES()));
+  ok(gateOf(pm) && pm.queueState === 'queued' && S(plain.mm.afloatIds()) === S([pm.id]) && S(idsOf(plain.mm)) === ids0 && plain.ops.length === n0,
+    'a PLAIN `session` (no turn live) is exactly what it was: nothing lands, no chip changes, no op', { state: pm && pm.queueState, ops: plain.ops.length - n0 });
+  // a later listing that names it again (a hub that hands the queue to the new process): the listing rules again
+  const again = liveM([...DIED(), A.queue('m-m')]);
+  const ma = byMsgId(again.mm, 'm-m');
+  ok(gateOf(ma) && ma.queueState === 'queued' && S(again.mm.afloatIds()) === S([ma.id]), '…and a later listing that names it again rules again: «queued», afloat at the tail', { state: ma && ma.queueState, afloat: again.mm.afloatIds() });
+  for (const r of [A.queue(), A.start(2), A.chunk(9, 'reply to M'), A.end(2)]) again.mm.processLive(clone(r));
+  ok(S(cOrder(again.mm)) === S(END_ORDER), '…and it lands at the head of the turn that takes it', cOrder(again.mm));
+});
+
+await guard('§14 yes (r10099 (3))', async () => {
+  // THE YES IS JUDGED WHEN IT IS PRESSED: the question is asked about ONE running turn — the lifted `_sendQueueOp` (its own source),
+  // the dialog a stand-in held OPEN while the test changes what the page knows, then answered «Stop and send»
+  const BC = require(path.join(REPO, 'src/backend-caps.js'));
+  const agy = BC.doorCapsOf(BC.capsOf('antigravity').inputModes, AGY_VERBS);
+  const cv = read('src/lib/chat-view.js');
+  const a = cv.indexOf('\n  _sendQueueOp(op, id, extra'), b = cv.indexOf('\n  /** Steer the queued message a bubble belongs to', a);
+  const asked = []; let answer = null;
+  const V = new Function('showConfirmDialog', 't', `return class { ${cv.slice(a, b)} }`)((o) => { asked.push(o); return new Promise((r) => { answer = r; }); }, (k) => k);
+  const held = async (meanwhile) => {
+    const v = new V(), sent = [], said = []; asked.length = 0; answer = null;
+    Object.assign(v, { sessionId: 's-agy', ws: { send: (f) => sent.push(f) }, _queueOpsLive: () => true, _queueCaps: () => agy, _turnEpoch: 7,
+      _queue: [{ id: 'q-m-m', msgId: 'm-m' }, { id: 'q-m-n', msgId: 'm-n' }], _renderers: { appendSystem: (x) => said.push(x) } });
+    const back = v._sendQueueOp('steer', 'q-m-n');
+    meanwhile(v);
+    if (answer) answer(true);   // «Stop and send»
+    await new Promise((r) => setImmediate(r));
+    return { back, asked: asked.length, sent: sent.map((f) => `${f.op}:${f.id}`), said };
+  };
+  // the first turn ended while the question was open (turn_complete moved the epoch) and the drain took M: M's turn runs now
+  const moved = await held((v) => { v._turnEpoch++; v._queue = [{ id: 'q-m-n', msgId: 'm-n' }]; });
+  ok(moved.back === false && moved.asked === 1 && moved.sent.length === 0 && S(moved.said) === S(['The turn this question was about has ended — nothing was stopped; the message is still queued.']),
+    'THE YES IS JUDGED WHEN IT IS PRESSED: the turn it asked about ended while the question was open (another runs) — «Stop and send» stops nothing and sends nothing, and the page says what changed: the message is still queued (RED at ba92f295a: the yes sends the steer — it stops the turn now running, another message\'s billed turn)', moved);
+  const ran = await held((v) => { v._turnEpoch++; v._queue = []; });
+  ok(ran.sent.length === 0 && S(ran.said) === S(['That message is no longer queued — nothing was stopped or sent.']), '…the turn ended and the message left the queue (it ran, or it was removed in another window — the words hold for both): nothing sent, and said so (RED at ba92f295a: the steer goes)', ran);
+  const gone = await held((v) => { v._queue = [{ id: 'q-m-m', msgId: 'm-m' }]; });
+  ok(gone.sent.length === 0 && S(gone.said) === S(['That message is no longer queued — nothing was stopped or sent.']), '…the row left the queue in the same turn: nothing sent, and said so (RED at ba92f295a: the steer goes)', gone);
+  const same = await held(() => { });
+  ok(same.back === false && same.asked === 1 && S(same.sent) === S(['steer:q-m-n']) && same.said.length === 0, '…and a yes inside the SAME turn, the row still listed, sends the same op ONCE, as before', same);
+});
+
+await guard('§14 words (r10099 (4))', async () => {
+  // THE WORDS FOLLOW THE HARNESS'S FACT EVERYWHERE THE PRESS IS OFFERED OR NAMED (agy: `steerJoinsTurn: false`); claude / codex unchanged
+  const BC = require(path.join(REPO, 'src/backend-caps.js'));
+  const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+  const pageCaps = (h, served) => BC.doorCapsOf(AM.getBackendMeta(h).caps.inputModes, served);
+  const agy = pageCaps('antigravity', AGY_VERBS), cx = pageCaps('codex', null), cl = pageCaps('claude', ['remove', 'steer', 'steer-all', 'reorder', 'edit']);
+  const { ChatInput } = await import(path.join(REPO, 'src/lib/chat-input.js'));
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const INJECT = 'Waiting behind the running turn — steering it injects it now, at the agent’s next reply';
+  // the chip's hover words where it CANNOT be pressed (a view-only window, caps without steer: no handler)
+  const mkEl = () => { const kids = []; return { className: '', type: '', title: '', innerHTML: '', dataset: {}, disabled: false, onclick: null, children: kids, appendChild(c) { kids.push(c); c.parent = this; return c; }, remove() { const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); }, querySelector(sel) { const q = /^:scope > \.([\w-]+)$/.exec(sel); return q ? kids.find((k) => String(k.className).split(/\s+/).includes(q[1])) || null : null; } }; };
+  const hadDoc = 'document' in globalThis, doc = globalThis.document;
+  globalThis.document = { createElement: () => mkEl() };
+  let chips = null;
+  try {
+    const title = (words, onSteer) => ChatRenderers.applyQueueChip(mkEl(), { id: 'x', role: 'user', queueState: 'queued' }, onSteer, null, words).title;
+    chips = { stopNoPress: title({ steerStops: true }, null), stopPress: title({ steerStops: true }, () => { }), joinNoPress: title({ steerStops: false }, null), joinPress: title({ steerStops: false }, () => { }) };
+  } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; }
+  ok(chips.stopNoPress === 'Waiting for the running turn to end' && chips.stopPress === 'Waiting for the running turn to end — pressing it stops that turn and sends this now' && chips.joinNoPress === INJECT && chips.joinPress === INJECT,
+    'THE CHIP WHERE IT CANNOT BE PRESSED says the wait only where the steer is a stop — never an inject; pressable, it names the stop; claude / codex keep their words, pressable or not (RED at ba92f295a: «steering it injects it now» on the unpressable chip)', chips);
+  // the fact rides where no live caps do (a view-only window): the renderer's words, and chat-view's two redraws, read the harness row
+  const NO = { queue: false, steer: false, queueOps: false, queueVerbs: [] };
+  const rWords = (backend, caps) => ChatRenderers.prototype._queueChipWords.call({ ...(caps ? { _getQueueCaps: () => caps } : {}), backend }).steerStops;
+  const cvs = read('src/lib/chat-view.js');
+  const vLine = (/\n  _steerStops\(\) \{[^\n]*\}\n/.exec(cvs) || [''])[0];
+  const VS = vLine ? new Function('getBackendMeta', `return class { ${vLine} }`)(AM.getBackendMeta) : null;
+  const vWords = (backend) => { if (!VS) return null; const v = new VS(); v._backendId = () => backend; return v._steerStops(); };
+  const facts = { rAgy: rWords('antigravity', NO), rAgyNone: rWords('antigravity', null), rClaude: rWords('claude', NO), rCodex: rWords('codex', NO), vAgy: vWords('antigravity'), vClaude: vWords('claude'), vCodex: vWords('codex') };
+  ok(facts.rAgy === true && facts.rAgyNone === true && facts.rClaude === false && facts.rCodex === false && facts.vAgy === true && facts.vClaude === false && facts.vCodex === false && cvs.split('{ steerStops: this._steerStops() }').length === 3,
+    '…and the fact rides where no live caps do (a view-only window): the renderer\'s first draws and chat-view\'s two redraws read the harness row\'s `steerJoinsTurn: false`, never only the caps (RED at ba92f295a: they read the caps alone — a view-only window\'s carry nothing, so the inject words)', facts);
+  // the composer's own words for sending into a running turn: the ≤768px steer button (its own _updateSendModes over a button stand-in)
+  const btn = () => { const attrs = {}; return { title: 'Send now — inject into the running turn', attrs, classList: { toggle() { } }, setAttribute(k, v) { attrs[k] = v; } }; };
+  const steerBtn = (caps) => { const ci = Object.assign(Object.create(ChatInput.prototype), { _isStreaming: true, _queueCaps: caps, _steerBtn: btn(), _holdBtn: null, _sendHint: null }); ci._updateSendModes(); return { title: ci._steerBtn.title, aria: ci._steerBtn.attrs['aria-label'] || null }; };
+  const sb = { agy: steerBtn(agy), codex: steerBtn(cx) };
+  ok(sb.agy.title === 'Send now — stops the running turn and sends this first' && sb.agy.aria === sb.agy.title && sb.codex.title === 'Send now — inject into the running turn',
+    'THE STEER BUTTON names the stop where the steer is a stop (title and aria-label); codex keeps «Send now — inject into the running turn» (RED at ba92f295a: the inject words on every harness)', sb);
+  const hint = (caps) => ChatInput.sendHintHtml(AM.composerSendModes(caps)).replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  // keyed by what each road says, never by harness ids: three ids make a harness table that test-harness-add-census fences
+  const hints = { stops: hint(agy), injects: hint(cx), sendsFirst: hint(cl) };
+  ok(hints.stops === '|Enter queues|·|Alt+Enter stops the turn and sends|' && hints.injects === '|Enter queues|·|Alt+Enter injects now|' && hints.sendsFirst === '|Enter sends now|·|Alt+Enter queues until the turn ends|' && AM.composerSendModes(agy).steerStops === true && !('steerStops' in AM.composerSendModes(cx)) && !('steerStops' in AM.composerSendModes(cl)),
+    'THE HINT: «Enter queues · Alt+Enter stops the turn and sends» where the steer is a stop; codex «… · Alt+Enter injects now» and claude «Enter sends now · Alt+Enter queues until the turn ends» unchanged (RED at ba92f295a: «Alt+Enter injects now» on that harness)', hints);
+  const tl = (/id: STEER_NOW_COMMAND,\n(?:[ \t]*\/\/[^\n]*\n)*[ \t]*title: ([^\n]+),\n/.exec(cvs) || [])[1] || null;
+  const cmdTitle = (stops) => (tl ? new Function('steerTargetView', 't', `return (${tl});`)(() => ({ _steerStops: () => stops }), (k) => k)({}) : null);
+  const titles = { stop: cmdTitle(true), join: cmdTitle(false) };
+  ok(titles.stop === 'Send now — stops the running turn and sends this first' && titles.join === 'Send now — inject into the running turn',
+    'THE STEER COMMAND\'s title (chat.steerNow, lifted from its own registration) names the stop for a view whose steer is a stop, the inject words elsewhere (RED at ba92f295a: the inject words for every view)', titles);
+  ok(/if \(sm\.altDoor === 'steer'\) bits\.push\(sm\.steerStops \? t\('Alt\+Enter stops the running turn and runs the message first \(what the turn already did stays\)'\) : t\('Alt\+Enter injects it into the running turn \(the agent sees it at its next reply\)'\)\);/.test(read('src/lib/session-props.js')),
+    '…and Session Properties\' «Sending during a turn» row names the stop there, the inject words elsewhere');
+  ok(read('src/lib/chat-view.js').includes("this._renderers?.appendSystem?.(this._steerStops() ? t('Sent — it waits in the queue; it will run when the running turn ends.') : t('Sent — but it could not be injected into the running turn; it will run when the turn ends.'));"),
+    '…and the steer chord\'s notice when its message never joined the turn says the wait where the steer is a stop, the inject words elsewhere (RED at ba92f295a: «could not be injected» on that harness)');
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  const KEYS = ['Waiting for the running turn to end', 'Send now — stops the running turn and sends this first', 'Alt+Enter stops the turn and sends', 'Alt+Enter stops the running turn and runs the message first (what the turn already did stays)',
+    'The turn this question was about has ended — nothing was stopped; the message is still queued.', 'That message is no longer queued — nothing was stopped or sent.', 'Sent — it waits in the queue; it will run when the running turn ends.'];
+  const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
+  const missing = KEYS.flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
+  ok(missing.length === 0, 'every new word of the follow has ONE zh and ONE ja row (either quote style)', missing);
+});
+
+await guard('§14 residual (the wrapper\'s half, r10099 (6))', () => {
+  // NAMED, NOT BUILT HERE: a notification queued BESIDE a person's message. The wrapper writes the peer `user` record with msgId ''
+  // and lists it with no msgId (data/bin/agy-wrapper.js publishQueue / its peer-message case), so no chip can join it and it never
+  // floats: it is drawn where it ARRIVED — above the person's afloat bubble — though the agent takes it AFTER that message
+  const P_REC = { type: 'acp', kind: 'user', msgId: '', content: [{ type: 'text', text: 'P the nightly job finished' }], peer: { name: 'Background Work · nightly', body: null, kind: 'notification' } };
+  const Q_MP = { type: 'acp', kind: 'queue_changed', items: [{ id: 'q-m-m', msgId: 'm-m', preview: 'm-m', text: 'm-m', ts: 1, kind: 'user', from: null }, { id: 'q-p', msgId: '', preview: 'Message from Background Work · nightly', ts: 2, kind: 'peer', from: 'Background Work · nightly' }], turn_id: 'p1-4242', verbs: AGY_VERBS, fresh: true };
+  const { mm } = liveA([...SCENE(), P_REC, Q_MP]);
+  const m = mm.messages.find((x) => x.webuiMsgId === 'm-m');
+  ok(gateOf(m) && S(aOrder(mm).slice(-2)) === S(['P', 'M[queued]']) && S(mm.afloatIds()) === S([m.id]),
+    'RESIDUAL — the wrapper\'s unit turns this red when it cures it (lane bl-windows: the peer frame\'s shared id): TODAY a notification queued after the person\'s message is drawn where it arrived, ABOVE the person\'s afloat bubble, though the agent takes it after', aOrder(mm));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

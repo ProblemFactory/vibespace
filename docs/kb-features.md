@@ -921,6 +921,34 @@ impossible rather than a review promise.
   row Enter, the composer's steer — asks once: «Stop the running turn and send
   this now?»; Cancel sends nothing. Claude and Codex keep their inject words and
   their unasked steer.
+  **Its follow (主开发 r10099):** the turn's end closes the turn's text whatever
+  bubbles stand in it — a bubble that arrived during the turn and was never listed
+  (a slash command the wrapper refuses, /usage typed while the agent streams; an
+  empty msgId; a wrapper that publishes no queue) is inside the turn and the end
+  passes it, stopping at the turn's own start, live and in a rebuild. A wrapper
+  that dies mid-turn writes no turn end: the new process's first record (its
+  `session`) ends the dead turn — its text closes and what it left waiting lands
+  at its end, never a turn late. A message still listed in the queue that died
+  with the process never reached the agent: it reads «Not delivered» («The
+  conversation ended before the agent read this message — send it again») at the
+  dead turn's end, and the strip's rows go; a later listing that names it again
+  makes it «Queued» once more. On a SIGTERM / SIGHUP the wrapper first put the
+  queued words back into the input box: those read «Removed», with the put-back
+  toast. A plain start or resume changes nothing. «Stop and send» is judged when
+  it is pressed: if the turn the question was about has ended, or the message has
+  left the queue, nothing is stopped or sent and the chat says which (still
+  queued, or no longer queued: it ran, or it was removed). Where the steer is a stop, every word
+  that names the press says the stop: the chip where it cannot be pressed (a
+  view-only window, a wrapper without the verb) says only «Waiting for the running
+  turn to end», the phone's send-now button «Send now — stops the running turn and
+  sends this first», the hint «Alt+Enter stops the turn and sends», and the
+  steer command's title, Session Properties and the chord's notice when its
+  message never joined the turn («Sent — it waits in the queue…») likewise; Claude and Codex keep
+  their words. NOT BUILT HERE (the wrapper's half): a peer's message or a
+  notification queued beside a person's is drawn where it arrived, above the
+  person's waiting message, though the agent takes it after — the wrapper writes
+  it with no id the page can join; the cure is the wrapper's shared id (lane
+  bl-windows), and a residual leg pins today's drawing.
   **Acceptance r4 (the same .363):** the Stop window and a turn the CLI owes
   wait for the CLI's own words — the follow-up's init (interrupted) or its idle —
   through the prompt hook the CLI runs first (the product's own waits on the hub
