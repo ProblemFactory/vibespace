@@ -687,6 +687,13 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null 
 const PANEL_TYPE = 'browser-profiles';
 const PANEL_REFRESH_DEBOUNCE_MS = 1200;
 /** The state words — one per entry of the PURE closed set (pinned by the suite). */
+/** 主开发 r9685 (3) / r10204 (row B-d62d's follow): THE ONE READER of a failed start's clause, for BOTH rows — a conversation's own
+ *  (the keeper's ephemerals() row) and a named one (its browser record, as list() hands it): the line said after the driver's own
+ *  sentence, or null when the row is not failed or names nothing. `w` = the panel's words ({t} at the least) */
+export function openLeftLineOf(row, w = { t }) {
+  const ol = row && row.state === 'failed' && row.openLeft && typeof row.openLeft === 'object' ? row.openLeft : null;
+  return ol ? (stateLines({}, { openLeft: ol, w }).find((l) => l.key === 'open-left') || null) : null;
+}
 export function stateText(state) {
   switch (state) {
     case 'not-ours': return t('not ours');
@@ -893,7 +900,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   // lane browser-admin: the row's AGE enters the signature as the words it prints (rowWhyText — minutes / hours), never the
   // raw `ageMs`, which moves every millisecond and rebuilt every row on every load (the keyed reuse never held: a click
   // across a load hit a detached node; the heavy UI suite caught it keeping the row a New profile… create must leave alone)
-  const rowSig = (r, v) => { const { use, ageMs, disk, ...rest } = r || {}; /* lane browser-disk-sample: `disk` is patched in place (patchDisk) */ return JSON.stringify([rest, rowWhyText(r), r && r.egress && r.egress.checkedAt ? agoText(Date.now() - Number(r.egress.checkedAt)) : null, app.browserChipFor ? app.browserChipFor(r.id) : null, v?.limits?.recordingFloor || null, st.busy, pageStuckOf(r.id), autoDialogsOf(r), runningBuildOf(r.id)]); }; // lane browser-admin 2a: + the build its browser reports // lane browser-stuck: the page's state is part of what the row prints (+ verify r1 A6: its dialog mode)
+  const rowSig = (r, v) => { const { use, ageMs, disk, ...rest } = r || {}; /* lane browser-disk-sample: `disk` is patched in place (patchDisk) */ return JSON.stringify([rest, rowWhyText(r), r && r.egress && r.egress.checkedAt ? agoText(Date.now() - Number(r.egress.checkedAt)) : null, app.browserChipFor ? app.browserChipFor(r.id) : null, v?.limits?.recordingFloor || null, st.busy, pageStuckOf(r.id), autoDialogsOf(r), openLeftOf(r.id), runningBuildOf(r.id)]); }; // row B-d62d's follow (主开发 r10204): + a failed start's clause — a row drawn before it is rebuilt when it comes, and when Stop clears it // lane browser-admin 2a: + the build its browser reports // lane browser-stuck: the page's state is part of what the row prints (+ verify r1 A6: its dialog mode)
   const root = el('div', 'bprof');
   const bar = el('div', 'bprof-bar');
   const summary = el('span', 'bprof-summary', t('Loading…'));
@@ -1033,7 +1040,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   }
   /** lane browser-admin 2a: the build a profile's browser REPORTS (the digest's browser record — the fact, not the choice). */
   /** 主开发 r9685 (3): a failed start's clause — read only while its record is still failed (a later Stop or start leaves it) */
-  function openLeftOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return b && b.state === 'failed' && b.openLeft && typeof b.openLeft === 'object' ? b.openLeft : null; }
+  function openLeftOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return openLeftLineOf(b) ? b.openLeft : null; }   // r10204: the one reader decides (its words need only t; rowSig reads it)
   function runningBuildOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return b && typeof b.runningBuild === 'string' ? b.runningBuild : null; }
   /** lane browser-stuck: the digest's `pageStuck` row fact (a dialog holds its page / it does not respond). */
   // ── lane passkey-ui (design-passkey-store §2.5): a profile's Passkeys table (src/lib/browser-passkeys-view.js) — desk: a
@@ -1226,7 +1233,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     if (e.lastError) st.title = String(e.lastError);
     if (e.live) usageLine(st, e.usage);
     displayLine(st, e.display);
-    { const ol = e.state === 'failed' && e.openLeft ? stateLines({}, { openLeft: e.openLeft, w: WORDS }).find((l) => l.key === 'open-left') : null; if (ol) st.appendChild(el('div', 'bprof-open-left', ol.text)); }   // 主开发 r9685 (3): a conversation's own failed start
+    { const ol = openLeftLineOf(e, WORDS); if (ol) st.appendChild(el('div', 'bprof-open-left', ol.text)); }   // 主开发 r9685 (3): a conversation's own failed start
     cell(row, 'bprof-age', e.startedAt ? t('started {ago}', { ago: agoText(Date.now() - Number(e.startedAt)) }) : '');
     const stop = el('button', 'file-tool-btn bprof-btn bprof-stop', t('Stop'));
     const so = ephemeralStopOf(e);   // B-346d r9766: offered while it runs, and while its own silent daemon still stands (never greyed under a hint)

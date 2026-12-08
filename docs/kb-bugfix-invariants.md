@@ -1074,6 +1074,7 @@
   list below is from the last read that answered» when rows stand. loadLinked returns on such a read BEFORE it clears anything.
 - **Its leg:** test-browser-panel-model ⑨ (fast): the cases, the wiring, the words in zh and ja; RED: a copy in today's form (a failed
   read drawn as an empty list, the section hidden).
+- (2026-12-08) A FAILED BROWSER START LEFT ITS OWN DAEMON (B-d62d, 主开发 r9685 / r10204). 不变量 = a failed start ends only a daemon proven its open's (its run folder, born after the open, one clock), in its lock and bound; the rest kept for the Stop, said on both rows (kb-bugfix-invariants)
 ## THE MAP DREW LINES NOBODY COULD READ AS NOTHING (E5 unit 1, commit 3; 主开发 r9267 (4), lane bl-chat-c)
 **What a person met.** On a conversation past 34 MiB the map is the turn fold's, in time coordinates. The fold names the lines no road could judge — past the 64 MiB line bound, or a fold's deadline — in its answer (`unjudged: { code: 'line-unjudged', lines }`), and the route sent it; the page never read it (src/lib/chat-view.js `_initGapMinimap`). A stretch nobody read was drawn as an empty stretch of the strip — read as «no message of mine there». A fold that judged no turn at all drew no map (the page returned on an empty `fullTurns`).
 **The cure.** The page hands `unjudged` to the map (src/lib/chat-minimap.js). Each run of unjudged lines between two judged turns (by line) is ONE «not known» mark on today's time axis — between the ts of the judged turns around it; a run before the first or after the last at that end — never a person's mark, titled «N line(s) could not be read here, so it is not known whether they hold a message of yours». The outline lists a row at the same place and counts those lines apart from the messages. A fold that judged no turn takes the same road with its lines alone.
@@ -11584,15 +11585,27 @@ INVARIANTS:
   runs with idle 0: it stood until that session's next start (box row 2709 saw one).
 - **The invariant:** a failed start ends ONLY the daemon its own open started, and only by proof: the driver's launch-free «session info»
   (the fact, read on the real driver 0.38.2: row 2784 — it starts none where none stands) answered, active, its socket folder this start's
-  run folder (<root>/namespaces/<ns>/run), born at or after the open (the open's moment read from /proc/uptime in the start clock); then
-  endProcess by pid + start, and its Chrome from the process table. Never the driver's close. All of it inside the start's own lock (the
-  start in flight: a second start waits, law 1), the ask raced against its bound (a late answer is never acted on), the failure answered
-  within 5 s and said once in the journal (law 4).
+  run folder (<root>/namespaces/<ns>/run), born at or after the open (the open's moment read from /proc/uptime in the start clock, in
+  WHOLE ticks — its seconds and hundredths as integers, never a float floored one tick low); then endProcess by pid + start, and its
+  Chrome from the process table — a table that did not answer is said as NOT READ, never as none. Never the driver's close. All of it
+  inside the start's own lock (the start in flight: a second start waits, law 1), bounded as a whole: the ask races its 2 s (a late answer
+  is never acted on), the table read and every end sit inside what is left of 5 s; said once in the journal (law 4).
+- **One clock (r10204):** proc(5) counts both /proc/uptime and a process's starttime from the boot. An uptime that reads EARLIER than the
+  hub's own start (an overlay of /proc/uptime, not the kernel's: a container's own age) is no moment; with no moment (unread, or that
+  disagreement) NOTHING is proven: nothing asked, nothing ended, nothing kept for the Stop (a kept folder with no birth bound would let
+  the Stop prove any daemon there) — the row says it was left.
 - **What is not proven is left and kept:** a named record keeps its run folder and the open's moment, so the person's next Stop (B-346d's
   sweep) proves and ends it once it answers; while a failed record of the same folder holds a daemon not yet resolved, a later failed start
-  keeps the EARLIER moment (law 2). A conversation's own keeps the process found in its own run folder by pid + start.
+  keeps the EARLIER moment (law 2); such a record then names NO pid (a number is never paired with another moment's start). A
+  conversation's own keeps the process found in its own run folder by pid + start.
 - **The row says what is true (law 3):** after the driver's own sentence (record 3281), one clause per case and kind — ended; not answered
   (named: the next Stop ends it once it answers; a conversation's own: it ends by itself when idle, or that conversation's next start takes
-  it over); found in its folder and not this start's: left as found — never a number it does not have (en, zh, ja).
-- **Its legs:** scripts/test-browser-failed-start.mjs (fast, each with a red copy); scripts/test-browser-failed-launch.mjs (the real
-  driver, the fact).
+  it over); found in its folder and not this start's: left as found; answering from another folder: not proven, left as found; the
+  start's moment unread: nothing proven, left — never a number it does not have (en, zh, ja). BOTH rows draw it through ONE reader
+  (browser-trace-view.js openLeftLineOf): a conversation's own from the keeper's ephemerals() row (which carries openLeft), a named one from
+  its record; the named row's keyed signature carries it, so a row drawn before the failure is rebuilt (r10204, the must).
+- **Its legs:** scripts/test-browser-failed-start.mjs (HEAVY — the real keeper over a stand-in driver, each leg with a red copy, the rows
+  read through list() and ephemerals()); test-browser-panel-model ⑧ (fast: the clause per case and kind in en, zh, ja; the wiring);
+  scripts/test-browser-failed-launch.mjs (the real driver, the fact — asked bare and as the product asks); test-browser-display-chrome ④
+  (the real binary: the no-display incident's failed open, its daemon ended).
+

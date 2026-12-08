@@ -13,8 +13,13 @@
 //   LAW 1: a second start pressed during the cleanup never has its daemon ended — RED: the cleanup outside the start's lock;
 //   LAW 2: two failures in a row, the first daemon silent: the record keeps the FIRST open's moment and the Stop ends it — RED: the
 //          moment overwritten;
-//   LAW 3: the row's words per case and kind, no number — the panel model's own line;
-//   LAW 4: a silent driver: the failure is answered within the bound and said once.
+//   LAW 3: the row's clause READ THROUGH THE KEEPER's OWN ROWS (list() for a named profile, ephemerals() for a conversation's own) by
+//          the panel's one reader (browser-trace-view.js openLeftLineOf) — RED: a row without the field (主开发 r10204, the must); the
+//          words per case and kind in en, zh and ja are the fast suite's (test-browser-panel-model);
+//   LAW 4: a silent driver: the failure is answered within the bound and said once — RED: the ask not raced.
+// 主开发 r10204 (the follow): the start's moment UNREAD (nothing asked, nothing ended, nothing kept: the Stop ends nothing it cannot
+// prove), a clock that DISAGREES (an uptime earlier than the hub's own start), the moment in WHOLE ticks, the two NOT-ACTIVE sites (a
+// named start's, a conversation's launched road), a record that never pairs a pid with another moment's start — each with its red.
 // FENCES: every folder under this run's scratch root; what it started (the stand-in's daemons) is ended by identity at the end.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,7 +50,9 @@ process.env.PATH = PATH_ENV;
 
 // THE STAND-IN DRIVER. Its root is the real driver's measured precedence (AGENT_BROWSER_SOCKET_DIR, else $XDG_RUNTIME_DIR/agent-browser,
 // else $HOME/.agent-browser). Switches by file under its state folder: `open` = «fail-after-daemon» (the daemon starts, then the open
-// fails) or «ok»; `info` = «answer» (default), «refuse» (an answer that is not one: exit 1) or «slow» (it answers after a while).
+// fails) or «ok»; `info` = «answer» (default), «refuse» (an answer that is not one: exit 1), «slow» (it answers after a while) or
+// «inactive-once» (the first ask after an open answers active:false — the not-active sites); `daemon` = «fresh» (an open never reuses
+// a running daemon: a second start's own, 主开发 r10204 (12)).
 fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const E = process.env, st = E.FAKE_AB_STATE, ns = E.AGENT_BROWSER_NAMESPACE || 'default', sess = E.AGENT_BROWSER_SESSION || ns;
@@ -59,20 +66,22 @@ const mode = (n) => { try { return fs.readFileSync(path.join(st, n), 'utf8').tri
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const [a, b] = process.argv.slice(2);
 fs.appendFileSync(path.join(st, 'calls.log'), JSON.stringify({ verb: [a, b].filter(Boolean).join(' '), ns, sess }) + '\\n');
-const daemon = () => { let s = read(); if (s && alive(s.pid)) return s; const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; write(s); fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(runDir + '/' + sess + '.sock', ''); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, sess, pid: c.pid, runDir }) + '\\n'); return s; };
+const daemon = () => { let s = read(); if (s && alive(s.pid) && mode('daemon') !== 'fresh') return s; const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; write(s); fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(runDir + '/' + sess + '.sock', ''); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, sess, pid: c.pid, runDir }) + '\\n'); return s; };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') {
   const m = mode('info');
+  if (m === 'inactive-once' && fs.existsSync(path.join(st, 'opened'))) { fs.unlinkSync(path.join(st, 'opened')); const s0 = read(); out({ success: true, data: { active: false, pid: s0 && alive(s0.pid) ? s0.pid : null, namespace: ns, session: sess, socketDir: runDir } }); process.exit(0); }
   if (m === 'refuse') { out({ success: false, error: 'fake: the session did not answer' }); process.exit(1); }
   if (m === 'slow') { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(mode('slow-ms')) || 800); fs.writeFileSync(path.join(st, 'slow-answered'), String(Date.now())); }
   const s = read(), act = !!(s && alive(s.pid));
   out({ success: true, data: { active: act, pid: act ? s.pid : null, namespace: ns, session: sess, socketDir: runDir } }); process.exit(0);
 }
-if (a === 'open') { daemon(); if (mode('open') === 'fail-after-daemon') { out({ success: false, error: 'fake agent-browser: Chrome exited before its DevTools answered' }); process.exit(1); } out({ success: true, data: { ok: true } }); process.exit(0); }
+if (a === 'open') { daemon(); if (mode('info') === 'inactive-once') fs.writeFileSync(path.join(st, 'opened'), '1'); if (mode('open') === 'fail-after-daemon') { out({ success: false, error: 'fake agent-browser: Chrome exited before its DevTools answered' }); process.exit(1); } out({ success: true, data: { ok: true } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { out({ success: false, error: 'fake: no DevTools here' }); process.exit(1); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
 const setMode = (n, v) => { if (v == null) { try { fs.unlinkSync(path.join(ST, n)); } catch { } } else fs.writeFileSync(path.join(ST, n), String(v)); };
+const callsNow = () => { try { return fs.readFileSync(path.join(ST, 'calls.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const launches = () => { try { return fs.readFileSync(path.join(ST, 'launches.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const startOf = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] || null; } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -85,13 +94,15 @@ const endOwn = () => { for (const l of launches()) hold(l.pid); return endHeld(h
 const lines = [];
 const log = { log: (...a) => lines.push(a.join(' ')), warn: (...a) => lines.push('WARN ' + a.join(' ')), error: (...a) => lines.push('ERROR ' + a.join(' ')) };
 const KEY = 'bk-0000d62d';
-const mk = (Kmod, tag) => {
+const TV = await import('../src/lib/browser-trace-view.js');   // the panel's ONE reader of the clause (both rows)
+const rowLine = (row) => { try { const l = TV.openLeftLineOf(row); return l ? l.text : null; } catch (e) { return 'threw ' + String(e && e.message); } };
+const mk = (Kmod, tag, extra = {}) => {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
-  return Kmod.create({ dataDir: D, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: ST }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => true,
+  return Kmod.create({ ...extra, dataDir: D, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: ST }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => true,
     getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set([KEY]), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log, now: () => Date.now(), tickMs: 3600e3, install: false });
 };
 const start = async (kk, id) => { try { return { st: await kk.start(id), thrown: null }; } catch (e) { return { st: null, thrown: { code: (e && e.code) || null, message: String((e && e.message) || e) } }; } };
-const fresh = () => { for (const n of ['open', 'info', 'slow-ms']) setMode(n, null); for (const n of fs.readdirSync(ST)) if (n.endsWith('.json')) { try { fs.unlinkSync(path.join(ST, n)); } catch { } } };
+const fresh = () => { for (const n of ['open', 'info', 'slow-ms', 'daemon', 'opened']) setMode(n, null); for (const n of fs.readdirSync(ST)) if (n.endsWith('.json')) { try { fs.unlinkSync(path.join(ST, n)); } catch { } } };
 const recOf = (kk, id) => (kk._reg().browsers || {})[id] || null;
 const journalOf = (label) => lines.filter((l) => l.includes(label) && /a failed start —/.test(l));
 
@@ -112,13 +123,15 @@ const namedFail = async (Kmod, tag) => {
   const l = launches().slice(n0).find((x) => x.ns === `vs-${p.id}`) || launches().slice(n0)[0] || null; if (l) hold(l.pid);
   const gone = l ? await waitGone(l.pid, 3000) : null;
   const rec = recOf(kk, p.id);
-  const out = { thrown: r.thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, lastError: rec && rec.lastError, journal: journalOf(`"Failed ${tag}"`) };
+  let row = null; try { row = rowLine((kk.list().browsers || {})[p.id]); } catch (e) { row = 'threw ' + String(e && e.message); }   // what the named row draws (list(), the panel's own read)
+  const out = { thrown: r.thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, lastError: rec && rec.lastError, journal: journalOf(`"Failed ${tag}"`), row };
   kk.shutdown();
   return out;
 };
 const A = await namedFail(K, 'a');
 ok(gateOf(A.thrown && A.thrown.code === 'launch_failed') && gateOf(A.daemon) && A.gone === true && A.openLeft && A.openLeft.what === 'ended' && A.openLeft.kind === 'named' && verdictOf(/^the browser did not start: fake agent-browser: Chrome exited/.test(String(A.lastError))),
   '(a) a NAMED start: the daemon its own open started is proven (answered, active, its run folder, born at or after the open) and ended by identity; the driver\'s own sentence stays first, the row\'s clause says it ended', A);
+ok(/was ended/.test(String(A.row)), 'LAW 3 (主开发 r10204): the NAMED row\'s clause read through the keeper\'s own list() by the panel\'s one reader — «ended»', A.row);
 ok(A.journal.length === 1 && /the driver process its own open started was ended/.test(A.journal[0]), 'LAW 4: said ONCE in the journal', A.journal);
 const relA = await namedFail(copyOf('release-a', [[NAMED_CALL, "        if (lr)", 'the named start\'s cleanup']]), 'ra');
 ok(relA.gone === false, 'RED (the release: no cleanup after a failed open) — the daemon its open started STANDS; the (a) leg is red on it', relA);
@@ -135,12 +148,16 @@ const ephFail = async (Kmod, tag) => {
   const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
   const gone = l ? await waitGone(l.pid, 3000) : null;
   const rec = Object.values(kk._reg().browsers || {}).find((x) => x && x.state === 'failed') || null;
-  const out = { thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft };
+  const row = rowLine(kk.ephemeralFor(KEY));   // what the conversation's own row draws (the keeper's ephemerals() row)
+  const out = { thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, row };
   kk.shutdown();
   return out;
 };
 const Bx = await ephFail(K, 'b');
 ok(gateOf(Bx.thrown) && gateOf(Bx.daemon) && Bx.gone === true && verdictOf(!!Bx.openLeft && Bx.openLeft.what === 'ended' && Bx.openLeft.kind === 'conversation'), '(b) a CONVERSATION\'s own start: the daemon its own open started is proven and ended; its row says so', Bx);
+ok(/was ended/.test(String(Bx.row)), 'LAW 3 (主开发 r10204, THE MUST): the CONVERSATION\'s own row carries the clause — read through the keeper\'s ephemerals() row by the panel\'s one reader, «ended»', Bx.row);
+const noField = await ephFail(copyOf('row-no-clause', [["        openLeft: b && b.state === 'failed' && b.openLeft && typeof b.openLeft === 'object' ? { ...b.openLeft } : null,", '        openLeft: null,   /* RED: the row without the clause */', 'the conversation row\'s clause']]), 'rbf');
+ok(noField.gone === true && noField.row == null, 'RED (the conversation\'s row without the field — the unit as lined) — the daemon is ended, but the row says nothing of it; the LAW 3 leg is red on it', noField);
 const relB = await ephFail(copyOf('release-b', [["          await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, label: `ephemeral ${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n", '', 'the conversation start\'s cleanup']]), 'rb');
 ok(relB.gone === false, 'RED (the release) — the conversation\'s daemon STANDS; the (b) leg is red on it', relB);
 
@@ -202,23 +219,26 @@ const law1 = async (Kmod, tag) => {
   fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'slow'); setMode('slow-ms', 900);
   const kk = mk(Kmod, tag); await kk._facts.probeVersion();
   const p = kk.createProfile({ label: 'Lock ' + tag }, { owner: { kind: 'instance', id: null } });
-  const n0 = launches().length;
+  const n0 = launches().length, c0 = callsNow().length;
   const first = start(kk, p.id);
-  await sleep(250);   // the first start's cleanup is asking now
-  setMode('open', 'ok'); setMode('info', null);
+  // 主开发 r10204 (11): wait on the FACT — the first start's own cleanup is asking (a «session info» after its «open»), never a fixed sleep
+  const asking = await until(() => { const cs = callsNow().slice(c0); const o = cs.findIndex((c) => String(c.verb).split(' ')[0] === 'open' /* the stand-in logs «open <url>» */); return o >= 0 && cs.slice(o + 1).some((c) => c.verb === 'session info'); }, 8000, 10);
+  // (12): the second start's open gets a daemon of its OWN (the stand-in spawns afresh) — the red then shows the failed start's proof
+  // ending the second start's own daemon, never a daemon the two share
+  setMode('open', 'ok'); setMode('info', null); setMode('daemon', 'fresh');
   const second = await start(kk, p.id);
   const pid2 = second.thrown ? null : ((recOf(kk, p.id) || {}).pid || null);   // the daemon the second start runs on, if it ran
   await first;
   await sleep(1200);   // anything the first start still does, done
   for (const l of launches().slice(n0)) hold(l.pid);
-  const out = { second: second.thrown ? second.thrown.code : 'started', pid2, secondAlive: pid2 ? alive(pid2) : null, launches: launches().slice(n0).map((x) => ({ pid: x.pid, alive: alive(x.pid) })) };
+  const out = { asking, second: second.thrown ? second.thrown.code : 'started', pid2, secondAlive: pid2 ? alive(pid2) : null, launches: launches().slice(n0).map((x) => ({ pid: x.pid, alive: alive(x.pid) })) };
   kk.shutdown();
   return out;
 };
 const L1 = await law1(K, 'l1');
-ok(L1.second === 'launch_failed' && verdictOf(L1.launches[0] && L1.launches[0].alive === false), 'LAW 1: the cleanup runs INSIDE the start\'s own lock — a second start pressed during it waits for that start and shares its answer (it never opens beside it), and the failed start\'s own daemon is ended', L1);
+ok(gateOf(L1.asking) && L1.second === 'launch_failed' && verdictOf(L1.launches[0] && L1.launches[0].alive === false), 'LAW 1: the cleanup runs INSIDE the start\'s own lock — a second start pressed during it waits for that start and shares its answer (it never opens beside it), and the failed start\'s own daemon is ended', L1);
 const outLock = await law1(copyOf('outside-lock', [[NAMED_CALL, "        failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, label: `${profileId} \"${p.label}\"` });   /* RED: the cleanup outside the lock */\n        if (lr)", 'the named start\'s cleanup in the lock']]), 'rl1');
-ok(outLock.second === 'started' && outLock.secondAlive === false, 'RED (the cleanup outside the start\'s lock) — the second start runs beside it and ITS daemon is ended by the failed start\'s proof; the LAW 1 leg is red on it', outLock);
+ok(outLock.asking === true && outLock.second === 'started' && !!outLock.pid2 && outLock.pid2 !== (outLock.launches[0] || {}).pid && outLock.secondAlive === false, 'RED (the cleanup outside the start\'s lock) — the second start runs beside it on a daemon of ITS OWN, and that daemon is ended by the failed start\'s proof; the LAW 1 leg is red on it', outLock);
 
 // ── LAW 2: a kept start never moves forward over a daemon not yet resolved ──
 console.log('— LAW 2: two failed starts in a row: the record keeps the FIRST open\'s moment, and the Stop ends that daemon');
@@ -244,35 +264,150 @@ ok(L2.r1 === 'launch_failed' && L2.r2 === 'launch_failed' && L2.kept1 != null &&
 const over = await law2(copyOf('moment-over', [["      rec.starttime = earlier != null && (openAt == null || earlier < openAt) ? earlier : openAt;\n", "      rec.starttime = openAt;   /* RED: the moment overwritten */\n", 'the earlier moment']]), 'rl2');
 ok(over.goneAfterStop === false, 'RED (the moment overwritten) — the daemon is older than its record: no Stop proves it, it stands; the LAW 2 leg is red on it', over);
 
-// ── LAW 3: the row's words per case and kind (the panel model's own line), no number ──
-console.log('— LAW 3: the row\'s clause for each case and each kind');
-{
-  const PM = await import('../src/lib/browser-panel-model.js');
-  const w = { t: (s) => s };
-  const line = (openLeft) => (PM.stateLines({}, { openLeft, w }).find((l) => l.key === 'open-left') || {}).text || '';
-  const cases = { endedN: line({ what: 'ended', kind: 'named' }), silentN: line({ what: 'silent', kind: 'named' }), silentC: line({ what: 'silent', kind: 'conversation' }), foundN: line({ what: 'found', kind: 'named' }), none: line(null) };
-  ok(/was ended/.test(cases.endedN) && /the next Stop ends it once it answers/.test(cases.silentN) && /ends by itself when idle, or this conversation's next start takes it over/.test(cases.silentC) && /not opened by this start — left as found/.test(cases.foundN) && cases.none === '' && verdictOf(!Object.values(cases).some((x) => /\d{2,}/.test(x))),
-    'LAW 3: the row says what is true for each case and kind — ended; not answered (named: the next Stop ends it; a conversation\'s own: it ends by itself when idle, or the next start takes it over); found and left — and names no number', cases);
-}
+// ── LAW 3's words per case and kind, in en, zh and ja: the fast suite test-browser-panel-model (主开发 r10204 (14)); the rows above ──
 
 // ── LAW 4: the failure's answer is bounded ──
 console.log('— LAW 4: a driver that answers late: the failed start is answered within its bound');
-{
+const law4 = async (Kmod, tag) => {
   fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'slow'); setMode('slow-ms', 3500);
-  const kk = mk(K, 'l4'); await kk._facts.probeVersion();
-  const p = kk.createProfile({ label: 'Late l4' }, { owner: { kind: 'instance', id: null } });
+  const kk = mk(Kmod, tag); await kk._facts.probeVersion();
+  const p = kk.createProfile({ label: 'Late ' + tag }, { owner: { kind: 'instance', id: null } });
   const n0 = launches().length;
   try { fs.unlinkSync(path.join(ST, 'slow-answered')); } catch { /* none */ }
   const r = await start(kk, p.id);
   const answeredFirst = !fs.existsSync(path.join(ST, 'slow-answered'));   // the failure answered BEFORE the driver's late answer came
   for (const l of launches().slice(n0)) hold(l.pid);
   const rec = recOf(kk, p.id) || {};
-  ok(r.thrown && r.thrown.code === 'launch_failed' && answeredFirst && verdictOf(!!rec.openLeft && rec.openLeft.what === 'silent' && journalOf('"Late l4"').length === 1), 'LAW 4: a driver whose answer comes late — the failure is answered at its own bound, BEFORE that answer comes (never waits for it; a late answer is never acted on), said once', { answeredFirst, openLeft: rec.openLeft, journal: journalOf('"Late l4"') });
+  const out = { thrown: r.thrown && r.thrown.code, answeredFirst, openLeft: rec.openLeft, journal: journalOf(`"Late ${tag}"`) };
   await until(() => fs.existsSync(path.join(ST, 'slow-answered')), 8000);   // the late ask's own child, done
   kk.shutdown();
+  return out;
+};
+const L4 = await law4(K, 'l4');
+ok(L4.thrown === 'launch_failed' && L4.answeredFirst && verdictOf(!!L4.openLeft && L4.openLeft.what === 'silent' && L4.journal.length === 1), 'LAW 4: a driver whose answer comes late — the failure is answered at its own bound, BEFORE that answer comes (never waits for it; a late answer is never acted on), said once', L4);
+const noRace = await law4(copyOf('ask-not-raced', [['      const a = await Promise.race([ask, late]).finally(() => clearTimeout(timer));', '      const a = await ask; clearTimeout(timer);   /* RED: the ask not raced */', 'the ask\'s race']]), 'rl4');
+ok(noRace.answeredFirst === false, 'RED (the ask not raced against its bound — 主开发 r10204 (9)) — the failure waits for the driver\'s late answer; the LAW 4 leg is red on it', noRace);
+
+// ── 主开发 r10204 (13): THE NOT-ACTIVE SITES — the open answers, the daemon then does not report itself active ──
+console.log('— (13) the not-active sites: a named start\'s, a conversation\'s launched road');
+const namedInactive = async (Kmod, tag) => {
+  fresh(); setMode('open', 'ok'); setMode('info', 'inactive-once');
+  const kk = mk(Kmod, tag); await kk._facts.probeVersion();
+  const p = kk.createProfile({ label: 'Inactive ' + tag }, { owner: { kind: 'instance', id: null } });
+  const n0 = launches().length;
+  const r = await start(kk, p.id);
+  const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
+  const gone = l ? await waitGone(l.pid, 3000) : null;
+  const rec = recOf(kk, p.id) || {};
+  const out = { thrown: r.thrown && r.thrown.code, daemon: l && l.pid, gone, openLeft: rec.openLeft, lastError: rec.lastError };
+  kk.shutdown();
+  return out;
+};
+const NI = await namedInactive(K, 'ni');
+ok(NI.thrown === 'launch_failed' && gateOf(NI.daemon) && NI.gone === true && verdictOf(!!NI.openLeft && NI.openLeft.what === 'ended' && NI.openLeft.kind === 'named'), '(13) a NAMED start whose daemon does not report itself active after its open: the daemon its open started is proven and ended there too', NI);
+const relNI = await namedInactive(copyOf('release-named-inactive', [["        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, label: `${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n        commit();\n        throw namedError('launch_failed', rec.lastError);", "        commit();\n        throw namedError('launch_failed', rec.lastError);", 'the named not-active site\'s cleanup']]), 'rni');
+ok(relNI.gone === false, 'RED (the release at the named not-active site) — the daemon STANDS; the (13) named leg is red on it', relNI);
+const ephInactive = async (Kmod, tag) => {
+  fresh(); setMode('open', 'ok'); setMode('info', 'inactive-once');
+  const kk = mk(Kmod, tag); await kk._facts.probeVersion();
+  const be = BE.create({ dataDir: path.join(ROOT, 'env-' + tag), homeDir: HOME, serverSetting: () => undefined, log });
+  const env = be.envFor({ browserKey: KEY, cwd: HOME });
+  const n0 = launches().length;
+  let thrown = null; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-d62d-' + tag, envPairs: env.pairs, sessionName: 'd62d ' + tag, variant: env.variant }); } catch (e) { thrown = { code: e && e.code, message: String(e && e.message) }; }
+  const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
+  const gone = l ? await waitGone(l.pid, 3000) : null;
+  const out = { thrown, daemon: l && l.pid, gone, row: rowLine(kk.ephemeralFor(KEY)) };
+  kk.shutdown();
+  return out;
+};
+const EI = await ephInactive(K, 'ei');
+ok(gateOf(EI.thrown) && gateOf(EI.daemon) && EI.gone === true && verdictOf(/was ended/.test(String(EI.row))), '(13) a CONVERSATION\'s launched road whose daemon does not report itself active: proven and ended; its row says so', EI);
+const relEI = await ephInactive(copyOf('release-eph-inactive', [["        if (!adopted) await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, label: `ephemeral ${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): the launched road only\n", '', 'the conversation\'s not-active cleanup']]), 'rei');
+ok(relEI.gone === false, 'RED (the release on the conversation\'s launched road) — the daemon STANDS; the (13) conversation leg is red on it', relEI);
+
+// ── 主开发 r10204 (4): a record never pairs a pid with another moment's start ──
+console.log('— (4) the named not-active site, its daemon born before the open: kept for the Stop with NO pid');
+const pairLeg = async (Kmod, tag) => {
+  fresh();
+  const kk = mk(Kmod, tag); await kk._facts.probeVersion();
+  const p = kk.createProfile({ label: 'Pair ' + tag }, { owner: { kind: 'instance', id: null } });
+  const c0 = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c0.unref(); hold(c0.pid);
+  const sess = `vs-${p.id}`, runDir = `${HOME}/.agent-browser/namespaces/${sess}/run`;
+  fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(`${runDir}/${sess}.sock`, '');
+  fs.writeFileSync(path.join(ST, `${sess}.${sess}.json`), JSON.stringify({ pid: c0.pid }));
+  await sleep(1100);   // a second of wall clock between that daemon's start and the open (its start then reads before the open's moment)
+  setMode('open', 'ok'); setMode('info', 'inactive-once');
+  const r = await start(kk, p.id);
+  const rec = recOf(kk, p.id) || {};
+  const out = { thrown: r.thrown && r.thrown.code, older: c0.pid, olderStart: startOf(c0.pid), aliveAfter: alive(c0.pid), pid: rec.pid == null ? null : rec.pid, starttime: rec.starttime == null ? null : String(rec.starttime), unresolved: !!rec.openUnresolved, openLeft: rec.openLeft };
+  kk.shutdown();
+  return out;
+};
+const PR = await pairLeg(K, 'pr');
+ok(PR.thrown === 'launch_failed' && PR.aliveAfter === true && PR.unresolved && verdictOf(!!PR.openLeft && PR.openLeft.what === 'found') && PR.pid == null && PR.starttime != null && PR.starttime !== PR.olderStart,
+  '(4) at the named not-active site, a daemon born BEFORE the open is left as found and the record keeps the open\'s moment for the Stop — naming NO pid (a number is never paired with another moment\'s start)', PR);
+const paired = await pairLeg(copyOf('pid-paired', [['      rec.pid = null;\n      rec.openUnresolved = true;', '      rec.openUnresolved = true;   /* RED: the pid kept beside the moment */', 'the pid cleared']]), 'rpr');
+ok(paired.pid === paired.older && paired.starttime !== paired.olderStart, 'RED (the pid kept) — the record pairs the older daemon\'s number with the open\'s moment; the (4) leg is red on it', paired);
+
+// ── 主开发 r10204 (5): the open's moment NOT READ — nothing asked, nothing ended, nothing kept: the Stop ends nothing it cannot prove ──
+console.log('— (5) the start\'s moment unread: never proven, nothing kept, the next Stop ends nothing of it');
+const unreadLeg = async (Kmod, tag) => {
+  fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse');
+  const kk = mk(Kmod, tag, { uptimeRead: async () => { throw new Error('the uptime file could not be read (a stand-in)'); } }); await kk._facts.probeVersion();
+  const p = kk.createProfile({ label: 'Unread ' + tag }, { owner: { kind: 'instance', id: null } });
+  const n0 = launches().length;
+  const r = await start(kk, p.id);
+  const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
+  const rec = recOf(kk, p.id) || {};
+  const out = { thrown: r.thrown && r.thrown.code, daemon: l && l.pid, aliveAfterStart: l ? alive(l.pid) : null, kept: { socketDir: rec.socketDir || null, unresolved: !!rec.openUnresolved }, openLeft: rec.openLeft, journal: journalOf(`"Unread ${tag}"`) };
+  setMode('info', null);   // it answers now
+  try { await kk.stop(p.id, { why: 'user' }); } catch { }
+  out.aliveAfterStop = l ? !(await waitGone(l.pid, 1500)) : null;
+  kk.shutdown();
+  return out;
+};
+const UR = await unreadLeg(K, 'ur');
+ok(UR.thrown === 'launch_failed' && UR.aliveAfterStart === true && UR.kept.socketDir == null && !UR.kept.unresolved && verdictOf(!!UR.openLeft && UR.openLeft.what === 'unread') && UR.journal.length === 1 && /nothing kept for the Stop/.test(UR.journal[0]) && UR.aliveAfterStop === true,
+  '(5) the start\'s moment NOT READ: nothing asked, nothing ended, NOTHING kept for the Stop (no run folder, no moment), the row says it was left; the next Stop ends nothing it cannot prove — the daemon still runs', UR);
+const unreadKeeps = await unreadLeg(copyOf('unread-keeps', [["    if (openAt == null) out = { what: 'unread' };\n    else {", "    if (false) out = { what: 'unread' };   /* RED: asked with no moment */\n    else {", 'the unread shortcut'], ['    if (!eph && openAt != null && (out.what', '    if (!eph && (out.what', 'the kept moment\'s guard']]), 'rur');
+ok(unreadKeeps.kept.socketDir != null && unreadKeeps.aliveAfterStop === false, 'RED (a folder kept with no moment — the unit as lined) — the next Stop proves the daemon with no birth bound and ENDS it; the (5) leg is red on it', unreadKeeps);
+
+// ── 主开发 r10204 (6): ONE CLOCK — an uptime that reads earlier than this hub's own start is not a moment ──
+console.log('— (6) the two clocks disagree (an uptime earlier than the hub\'s own start): never proven');
+const clockLeg = async (Kmod, tag) => {
+  fresh();
+  const kk = mk(Kmod, tag, { uptimeRead: async () => '1.00 1.00\n' }); await kk._facts.probeVersion();
+  const p = kk.createProfile({ label: 'Clock ' + tag }, { owner: { kind: 'instance', id: null } });
+  const c0 = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c0.unref(); hold(c0.pid);
+  const sess = `vs-${p.id}`, runDir = `${HOME}/.agent-browser/namespaces/${sess}/run`;
+  fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(`${runDir}/${sess}.sock`, '');
+  fs.writeFileSync(path.join(ST, `${sess}.${sess}.json`), JSON.stringify({ pid: c0.pid }));
+  setMode('open', 'fail-after-daemon');
+  const r = await start(kk, p.id);
+  const rec = recOf(kk, p.id) || {};
+  const out = { thrown: r.thrown && r.thrown.code, older: c0.pid, aliveAfter: alive(c0.pid), openLeft: rec.openLeft, said: lines.filter((x) => /the two clocks disagree/.test(x)).length };
+  kk.shutdown();
+  return out;
+};
+const CL = await clockLeg(K, 'cl');
+ok(CL.thrown === 'launch_failed' && CL.aliveAfter === true && verdictOf(!!CL.openLeft && CL.openLeft.what === 'unread') && CL.said >= 1, '(6) an uptime that reads EARLIER than this hub\'s own start (an overlay, not the kernel\'s clock): no moment — the daemon in the run folder is never proven by it, and the disagreement is said', CL);
+const noGuard = await clockLeg(copyOf('no-clock-guard', [['    if (Number.isFinite(own) && own > 0 && ticks < own) {', '    if (false) {   /* RED: no clock guard */', 'the clock guard']]), 'rcl');
+ok(noGuard.aliveAfter === false, 'RED (no clock guard) — the tiny moment proves the daemon born long before the open and ENDS it; the (6) leg is red on it', noGuard);
+
+// ── 主开发 r10204 (3): the moment in WHOLE ticks — never a float floored one tick low ──
+// PURE, through the keeper module's own reader (openMoment reads through it): small uptimes are where a float floored reads one tick low
+// (at a machine's real uptime the product of the float rounds back to the whole tick, so a scene there cannot show the defect)
+console.log('— (3) the open\'s moment in whole ticks');
+{
+  const W3 = { '4.35 1.00\n': 435, '0.29 0.00\n': 29, '1.15 0.00\n': 115, '12345.6 0.00\n': 1234560, '350735.47 234388.90\n': 35073547 };
+  const got = Object.fromEntries(Object.keys(W3).map((k) => [k.trim(), K.uptimeTicksOf(k)]));
+  ok(Object.entries(W3).every(([k, v]) => K.uptimeTicksOf(k) === v) && K.uptimeTicksOf('') === null && K.uptimeTicksOf('abc') === null, '(3) the open\'s moment in WHOLE ticks: /proc/uptime\'s seconds and hundredths read as integers (4.35 → 435, 0.29 → 29, 1.15 → 115), never a float floored', got);
+  const floored = copyOf('float-floor', [["  const t = Number(m[1]) * 100 + Number(m[2].padEnd(2, '0'));", "  const t = Math.floor(Number(m[1] + '.' + m[2]) * 100);   /* RED: a float floored */", 'the whole ticks']]);
+  const fgot = Object.fromEntries(Object.keys(W3).map((k) => [k.trim(), floored.uptimeTicksOf(k)]));
+  ok(Object.entries(W3).some(([k, v]) => floored.uptimeTicksOf(k) === v - 1), 'RED (a float floored) — a moment reads one tick low (4.35 s → 434); the (3) leg is red on it', fgot);
 }
 
-for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 6, label: 'B-d62d ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 14, label: 'B-d62d ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
 endOwn();
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

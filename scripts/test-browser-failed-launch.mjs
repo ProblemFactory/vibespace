@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 主开发 r9448 / r9685 (row B-d62d) — A START THAT FAILS LEAVES NO DAEMON OF ITS OWN, ON THE REAL DRIVER (heavy, handed to the driver: the
-// box row). Its FIRST leg is THE FACT the failure branch stands on, read before any code relies on it (r9685): on the real driver, a
+// box row). Its FIRST leg is THE FACT the failure branch stands on, read before any code relies on it (r9685) — asked bare AND as the
+// product asks (the keeper's own runtime, with the profile key: r10204 (16)): on the real driver, a
 // «session info» asked where NO daemon stands STARTS NONE — judged by the run's own means before and after (the sockets under the run's
 // root, the end's ask by socket and what it holds), never by the driver's word alone. CONTROL: a call the driver does start a daemon for
 // («stream status», measured to launch on 0.32.0) is SEEN by the same measure — a socket under the run's root and a daemon held — so the
@@ -53,6 +54,20 @@ const data = info.json && info.json.data && typeof info.json.data === 'object' ?
 console.log(`  · ① the run's own measure — before: ${JSON.stringify(before)} · the driver's answer: ${JSON.stringify({ code: info.code, active: data ? data.active : null, pid: data ? data.pid : null })} · after 3 s: ${JSON.stringify(after)}`);
 ok(before.sockets.length === 0 && info.code === 0 && !!data && data.active === false && after.sockets.length === 0 && !!after.held && after.held.fresh.length === 0,
   `① B-d62d (r9685, THE FACT, ${ver}): a «session info» asked where NO daemon stands STARTS NONE — no socket under the run's root after it, nothing new for the end's ask to hold, and the driver answers active:false`, { before, info: { code: info.code, json: info.json, err: info.err }, after });
+
+// ── ① AS THE PRODUCT ASKS (主开发 r10204 (16)): the keeper's own runtime (src/browser-facts.js createBrowserRuntime) asks «session info»
+// with what the failed start's ask carries — the profile (AGENT_BROWSER_PROFILE), its TMPDIR, the character type and the socket root
+// its owner decided — where no daemon stands: it starts none either, by the same measure ──
+const DCWD = path.join(ROOT, 'c'), PROF = path.join(ROOT, 'p-d62d');
+for (const d of [DCWD, PROF]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const rtP = Ff.createBrowserRuntime({ env: BASE_ENV, tmpDir: TMP, socketDir: SOCK, daemonCwd: () => ({ ok: true, dir: DCWD }) });
+const beforeP = measure();
+let infoP = null; try { infoP = await rtP.info('vs-bp-0000d62f', { dir: PROF }); } catch (e) { infoP = { error: String(e && e.message) }; }
+await sleep(3000);   // a daemon the ask had started would have made its socket by now
+const afterP = measure();
+console.log(`  · ① as the product asks — before: ${JSON.stringify(beforeP)} · the runtime's answer: ${JSON.stringify(infoP && { ok: infoP.ok, active: infoP.active, pid: infoP.pid, error: infoP.error })} · after 3 s: ${JSON.stringify(afterP)}`);
+ok(beforeP.sockets.length === 0 && !!infoP && infoP.ok === true && infoP.active === false && afterP.sockets.length === 0 && !!afterP.held && afterP.held.fresh.length === 0,
+  `① B-d62d (r10204 (16), ${ver}): AS THE PRODUCT ASKS — the keeper's own runtime's «session info» with the profile, its TMPDIR and character type, where no daemon stands, STARTS NONE`, { beforeP, infoP: infoP && { ok: infoP.ok, active: infoP.active, pid: infoP.pid, error: infoP.error }, afterP });
 
 // ── CONTROL: the same measure SEES a call that starts a daemon (the leg above cannot pass blind) ──
 const ctl = await ask(['stream', 'status', '--json'], 'vs-bk-0000d62e', 60000);
