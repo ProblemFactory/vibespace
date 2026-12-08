@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // B-1279 (主开发 r9295 / r9296, lane bl-ci): THE DEBT OF STARTS OUTSIDE THE ONE SCRUB, ONE TABLE FOR BOTH LANES.
-// Every scripts/test-*.mjs is read as TEXT (never run). A HUB START is a spawn / fork / execFile / execFileSync / spawnSync whose
+// Every scripts/test-*.mjs and scripts/measure-*.mjs is read as TEXT (never run). A HUB START is a spawn / fork / execFile / execFileSync / spawnSync whose
 // first arguments name the script 'server.js' — a git command that only names the file (git -C, ls-files, grep, archive) is never
 // one; a CHROME START is a spawn / execFile / execFileSync / spawnSync of a Chrome binary name, or the shared starts launchChrome /
 // startChrome / doorLaunchChrome where the file defines none of its own. A start is OUTSIDE when its environment is not built
@@ -36,7 +36,12 @@
 //     test-browser-live holds such a pair, red only because its constant is not rooted), toward red otherwise; a name that is a
 //     parameter anywhere is never read as a copy of the process's environment: toward GREEN;
 //   · a call's or a member's value (tmp: mk(), tmp: opts.dir) is taken as the run's own, and one mkdtemp in a value's chain
-//     whitelists it (x || mkdtemp(…)): toward GREEN;
+//     whitelists it (x || mkdtemp(…)): toward GREEN — no follow is built (主开发 r10355): every MEMBER at a start through the scrub is
+//     PRINTED, file, line and the member, as U4's input (the door at the act judges the value the child is handed);
+//   · a start of the DRIVER OUTSIDE the scrub is counted by NO law: the first law counts hub and Chrome starts, the second judges a
+//     start only through the scrub — toward GREEN, BY RULING (主开发 r10390): the probe's print read 294 such starts in 78 files, and
+//     the pattern's bare names take other programs for the driver, so the text judge is not widened; the list is U4's migration list
+//     (the door at the act), and the real driver on a person's machine is cured by the lanes that own the files, none with a row;
 //   · a declaration inside a comment is read as one: either way (the second law reads the file with its comments out; a regex literal
 //     in the text can still be taken for a comment or a string: either way);
 //   · TMPDIR written AFTER an env is built — a member write (env.TMPDIR = …), Object.assign, env[k] in a loop: as a setter it reads red
@@ -110,8 +115,13 @@ const WAYS_OUT = 'two ways out: a START goes through the one scrub (driverEnv), 
 // ── THE JUDGE (test-pid-identity's, ported as it stands) ──
 const SHARED = Object.freeze(['launchChrome', 'startChrome', 'doorLaunchChrome']);
 const SPAWNERS = Object.freeze(['spawn', 'execFile', 'execFileSync', 'spawnSync']);
+/** THE ONE HELPER FOR A NAME's END (主开发 r10342 (A) / r10355, lane bl-ci): a name ends where no identifier character follows it. A `\b`
+ *  after a name ending in «$» never holds (the name is missed, or cut to its stem), and after a closing quote it never holds at all — the
+ *  driver's quoted name went unseen by that, so its starts were judged by no law. Every name a pattern of this judge reads ends by this
+ *  helper; a quoted literal ends at its closing quote, the next character a comma or the call's close. */
+const NAME_END = '(?![\\w$])';
 const START = new RegExp(`\\b(${['execFileSync', 'execFile', 'spawnSync', 'spawn', 'fork', ...SHARED, 'createBrowserRuntime', 'createBrowserFacts'].join('|')})\\(`, 'g');
-const DRIVER_ARG = /^\s*(REAL_AB|realBin|ab|REAL9|REALg|REAL10|rb|abBin|AB_BIN|'agent-browser'|bin)\b/;   // the driver's binary (test-pid-identity's names)
+const DRIVER_ARG = new RegExp(`^\\s*(?:(?:REAL_AB|realBin|ab|REAL9|REALg|REAL10|rb|abBin|AB_BIN|bin)${NAME_END}|'agent-browser'(?=\\s*[,)]))`);   // the driver's binary (test-pid-identity's names), each alternative ending at its own boundary (r10342 (A))
 const CHROME_ARG = /^\s*(CHROME|INNER_CHROME|HUMAN|chromeBin|CHROME_BIN|CHROME_PATH|chromePath|chromeExe|CHROME_EXE|chrome)\b\s*,/;
 const callText = (s, i) => {
   let k = s.indexOf('(', i), depth = 0; const st = [];
@@ -147,10 +157,10 @@ const startsOutside = (s) => {
   for (const m of s.matchAll(START)) {
     const fn = m[1], ls = s.lastIndexOf('\n', m.index - 1) + 1;
     if (s.slice(ls, m.index).trimStart().startsWith('//')) continue;
-    if (new RegExp(`(async\\s+)?function\\s+${fn}\\b`).test(s.slice(Math.max(0, m.index - 20), m.index + fn.length))) continue;   // its own definition
+    if (new RegExp(`(async\\s+)?function\\s+${fn}${NAME_END}`).test(s.slice(Math.max(0, m.index - 20), m.index + fn.length))) continue;   // its own definition
     const t = callText(s, m.index), args = t.slice(t.indexOf('(') + 1);
     const hub = (fn === 'fork' || SPAWNERS.includes(fn)) && args.slice(0, 300).includes("'server.js'") && !/^\s*'git'/.test(args);
-    const ownHelper = SHARED.includes(fn) && new RegExp(`(?:async\\s+)?function\\s+${fn}\\b|const\\s+${fn}\\s*=`).test(s);
+    const ownHelper = SHARED.includes(fn) && new RegExp(`(?:async\\s+)?function\\s+${fn}${NAME_END}|const\\s+${fn}\\s*=`).test(s);
     const chrome = (SHARED.includes(fn) && !ownHelper) || (SPAWNERS.includes(fn) && CHROME_ARG.test(args));
     if (!hub && !chrome) continue;
     const e = envOf(t);
@@ -182,7 +192,7 @@ const wrapperRe = (nm) => new RegExp(`\\b(?:const|let)\\s+${esc(nm)}\\s*=\\s*(?:
 /** a name given a plain `name = …` as a STATEMENT (at a line's start, after `;`, `)` or `else`) — its declaration is not its value
  *  (主开发 r9747 (3c)), also inside a block opened on the same line (`if (c) { T = … }`); a default in a parameter list or a destructuring
  *  (`({ env = {} })`) is no reassignment */
-const reassigned = (s, nm) => [...s.matchAll(new RegExp(`(?:^|[;)}]|\\belse|(\\{))[ \\t]*(?:${esc(nm)}\\s*(?:(?:\\|\\||&&|\\?\\?|\\*\\*|<<|>>>?|[-+*/%&|^])?=(?![=>])|\\+\\+|--)|(?:\\+\\+|--)${esc(nm)}\\b)`, 'gm'))]
+const reassigned = (s, nm) => [...s.matchAll(new RegExp(`(?:^|[;)}]|\\belse|(\\{))[ \\t]*(?:${esc(nm)}\\s*(?:(?:\\|\\||&&|\\?\\?|\\*\\*|<<|>>>?|[-+*/%&|^])?=(?![=>])|\\+\\+|--)|(?:\\+\\+|--)${esc(nm)}${NAME_END})`, 'gm'))]
   .some((m) => !m[1] || !/(?:[(,=:[]|\b(?:const|let|var))\s*$/.test(s.slice(Math.max(0, m.index - 40), m.index)));   // after a `{` only when that brace opens a block, never a pattern
 /** a name that is a PARAMETER somewhere in the file — a name the judge, having no scope, cannot hold to one value */
 const isParam = (s, nm) => [...s.matchAll(/\(([^()]*)\)\s*=>|\bfunction\b[^(]*\(([^()]*)\)/g)].some((m) => new RegExp(`(?:^|[,{\\s])${esc(nm)}\\s*(?:[,=}]|$)`).test(m[1] ?? m[2] ?? '')) || new RegExp(`(?<![\\w$.])${esc(nm)}\\s*=>`).test(s);
@@ -217,7 +227,7 @@ const paramBringsNone = (s0, nm) => {
   if (!fns.length || takes !== fns.length) return false;
   const quiet = (x) => { const t = String(x).trim(); return t === '' || (t.startsWith('{') && t.endsWith('}') && !t.includes('...') && !valuesOf(t, 'TMPDIR').length); };
   return fns.every((f) => {
-    const uses = [...code.matchAll(new RegExp(`(?<![\\w$.])${esc(f.name)}\\b`, 'g'))], decl = uses.filter((u) => /(?:const|let|var|function)\s+$/.test(code.slice(Math.max(0, u.index - 12), u.index)));
+    const uses = [...code.matchAll(new RegExp(`(?<![\\w$.])${esc(f.name)}${NAME_END}`, 'g'))], decl = uses.filter((u) => /(?:const|let|var|function)\s+$/.test(code.slice(Math.max(0, u.index - 12), u.index)));
     const calls = uses.filter((u) => !decl.includes(u) && code[u.index + f.name.length] === '(');
     if (!quiet(f.dflt) || !calls.length || calls.length + decl.length !== uses.length) return false;
     return calls.every((c) => { const ct = callText(s, c.index) || '()', a = splitTop(ct.slice(ct.indexOf('(') + 1, -1))[f.at]; return a === undefined || quiet(a); });
@@ -338,16 +348,20 @@ const survives = (s, e0, seen = new Set()) => {
   }
   return false;
 };
-/** a file's text → its starts THROUGH the one scrub that name NO temp folder of their own: { n, at: ['hub:L', 'chrome:L', 'driver:L'] } */
+/** A MEMBER's value (X.y, X.y.z) — taken by ownFolder as the run's own WITHOUT following it (the header's limit toward GREEN); at a start
+ *  it is PRINTED, file, line and the member, never followed (主开发 r10355: the door at the act, U4, judges the value the child is handed) */
+const MEMBER_VALUE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/;
+/** a file's text → its starts THROUGH the one scrub that name NO temp folder of their own: { n, at: ['hub:L', 'chrome:L', 'driver:L'],
+ *  members: ['L key: X.y', …] (every member value at a start through the scrub, its folder or not) } */
 const startsNoTemp = (s) => {
-  const out = { n: 0, at: [] }; let su0 = null; const su = () => (su0 ??= uncomment(s));   // the second law reads declarations and values with the file's comments out (r9876: an apostrophe in a comment opened a fake string) — made once, only for a file with a start to judge
+  const out = { n: 0, at: [], members: [] }; let su0 = null; const su = () => (su0 ??= uncomment(s));   // the second law reads declarations and values with the file's comments out (r9876: an apostrophe in a comment opened a fake string) — made once, only for a file with a start to judge
   for (const m of s.matchAll(START)) {
     const fn = m[1], ls = s.lastIndexOf('\n', m.index - 1) + 1;
     if (s.slice(ls, m.index).trimStart().startsWith('//')) continue;
-    if (new RegExp(`(async\\s+)?function\\s+${fn}\\b`).test(s.slice(Math.max(0, m.index - 20), m.index + fn.length))) continue;
+    if (new RegExp(`(async\\s+)?function\\s+${fn}${NAME_END}`).test(s.slice(Math.max(0, m.index - 20), m.index + fn.length))) continue;
     const t = callText(s, m.index), args = t.slice(t.indexOf('(') + 1);
     const hub = (fn === 'fork' || SPAWNERS.includes(fn)) && args.slice(0, 300).includes("'server.js'") && !/^\s*'git'/.test(args);
-    const ownHelper = SHARED.includes(fn) && new RegExp(`(?:async\\s+)?function\\s+${fn}\\b|const\\s+${fn}\\s*=`).test(s);
+    const ownHelper = SHARED.includes(fn) && new RegExp(`(?:async\\s+)?function\\s+${fn}${NAME_END}|const\\s+${fn}\\s*=`).test(s);
     const chrome = (SHARED.includes(fn) && !ownHelper) || (SPAWNERS.includes(fn) && CHROME_ARG.test(args));
     const driver = fn === 'createBrowserRuntime' || fn === 'createBrowserFacts' || (SPAWNERS.includes(fn) && (DRIVER_ARG.test(args) || args.slice(0, 400).includes('vibespace-browser')));
     if (!hub && !chrome && !driver) continue;
@@ -355,6 +369,7 @@ const startsNoTemp = (s) => {
     const wrap = /^\s*(\w+)\(/.exec(e) || /^\{\s*\.\.\.\s*(\w+)\(/.exec(e);
     const viaWrapper = !!wrap && new RegExp(`\\b(?:const|let)\\s+${wrap[1]}\\s*=\\s*(?:\\([^()]*\\)|\\w+)\\s*=>\\s*driverEnv\\(`).test(s);   // the first law's own wrapper form, word for word: a start is never counted by both laws
     if (!viaWrapper && !okEnv(s, e)) continue;   // not through the scrub: the first law's to count
+    for (const k of ['tmp', 'TMPDIR', 'tmpDir']) for (const v of valuesOf(uncomment(t) + ' ' + e, k)) if (MEMBER_VALUE.test(v.trim()) && !/^process\.env\b/.test(v.trim())) out.members.push(`${s.slice(0, m.index).split('\n').length} ${k}: ${v.trim()}`);   // r10355: taken on its word, printed (U4's input)
     if (valuesOf(uncomment(t), 'tmpDir').some((v) => ownFolder(su(), v)) || survives(su(), e)) continue;   // the runtime's door by its VALUE, never the word (r9823 (3))
     const line = s.slice(0, m.index).split('\n').length;
     out.n++; out.at.push(`${hub ? 'hub' : chrome ? 'chrome' : 'driver'}:${line}`);
@@ -420,14 +435,16 @@ const findingsOf = (counted, blocks, exists, ratchet) => {
 };
 
 // ── THE TREE ──
-const FILES = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.startsWith('test-') && f.endsWith('.mjs')).sort();
+// THE WALK (主开发 r10342 (A)): every scripts/test-*.mjs AND every scripts/measure-*.mjs — a hand run with the real driver and no folder of
+// the run's own is the same hazard as a suite; a measure script gets no row: its start is cured
+const FILES = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^(?:test|measure)-.*\.mjs$/.test(f)).sort();
 const counted = {};
 for (const f of FILES) { const c = startsOutside(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (c.hub || c.chrome) counted[`scripts/${f}`] = c; }
 const TABLE = JSON.parse(fs.readFileSync(path.join(REPO, TABLE_REL), 'utf8'));
 const BLOCKS = TABLE.rows || {};
 const F = findingsOf(counted, BLOCKS, (f) => fs.existsSync(path.join(REPO, f)), SCRUB_DEBT_RATCHET);
 const byLane = (l) => (F.totals[l] || [0, 0, 0]).join(' / ');
-console.log(`B-1279 THE DEBT OF STARTS OUTSIDE THE ONE SCRUB: ${FILES.length} suite files read; ${Object.keys(counted).length} with a start outside (${Object.values(counted).reduce((a, c) => a + c.hub, 0)} hub, ${Object.values(counted).reduce((a, c) => a + c.chrome, 0)} Chrome); the table by lane (rows / hub / Chrome): lane bl-ci ${byLane('bl-ci')}, lane bl-tests-a ${byLane('bl-tests-a')}`);
+console.log(`B-1279 THE DEBT OF STARTS OUTSIDE THE ONE SCRUB: ${FILES.length} suite and measure files read (${FILES.filter((f) => f.startsWith('measure-')).length} measure scripts); ${Object.keys(counted).length} with a start outside (${Object.values(counted).reduce((a, c) => a + c.hub, 0)} hub, ${Object.values(counted).reduce((a, c) => a + c.chrome, 0)} Chrome); the table by lane (rows / hub / Chrome): lane bl-ci ${byLane('bl-ci')}, lane bl-tests-a ${byLane('bl-tests-a')}`);
 ok(F.above.length === 0, `no NEW start outside the one scrub: every file at or under its row of ${TABLE_REL}, none without a row`, F.above);
 ok(F.below.length === 0, 'every row is its file\'s count: a cured file\'s row is lowered (or removed) in the commit that cures it', F.below);
 ok(F.lanes.length === 0, `every row stands in its lane's ONE block (${LANES.join(', ')}), no file in two: each lane lowers only its own lines`, F.lanes);
@@ -435,11 +452,14 @@ ok(F.ratchetBad.length === 0, `each lane's totals only FALL: SCRUB_DEBT_RATCHET 
 
 // ── THE SECOND LAW AT THIS TREE ──
 const noTemp = {};
-for (const f of FILES) { const c = startsNoTemp(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (c.n) noTemp[`scripts/${f}`] = c; }
+const MEMBERS_AT = [];
+for (const f of FILES) { const c = startsNoTemp(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (c.n) noTemp[`scripts/${f}`] = c; for (const x of new Set(c.members)) MEMBERS_AT.push(`scripts/${f}:${x}`); }
 const TBLOCKS = TABLE.noTemp || {};
 const FT = findingsTemp(noTemp, TBLOCKS, (f) => fs.existsSync(path.join(REPO, f)), SCRUB_TEMP_RATCHET);
 console.log(`B-1279 THE SECOND LAW — every start through the one scrub names a temp folder of its run's own: ${Object.keys(noTemp).length} files hold ${Object.values(noTemp).reduce((a, c) => a + c.n, 0)} start(s) through the scrub naming none (${LANES.map((l) => `lane ${l} ${(FT.totals[l] || [0, 0]).join(' / ')}`).join(', ')} — rows / starts)`);
 for (const x of FT.standing) console.log(`  · a row above its count (not red, r9627 (4)): ${x}`);
+console.log(`  · members taken on their word at a start through the scrub (U4's input, 主开发 r10355 — printed, never followed): ${MEMBERS_AT.length}`);
+for (const x of MEMBERS_AT) console.log(`      ${x}`);
 ok(FT.above.length === 0, `no NEW start through the scrub without a temp folder of its own: every file at or under its row of ${TABLE_REL}'s noTemp part, none without a row`, FT.above);
 ok(FT.below.length === 0 && FT.lanes.length === 0, `every noTemp row's file stands, in its lane's ONE block (${LANES.join(', ')})`, [...FT.below, ...FT.lanes]);
 ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_RATCHET ${Object.entries(SCRUB_TEMP_RATCHET).map(([l, R]) => `${l} ${R.map((e) => e.join('/')).join(' → ')}`).join('; ')} — each ends at its block's totals`, FT.ratchetBad);
@@ -652,6 +672,25 @@ ok(gNew.above.length === 1 && gNew.above[0].includes('PLANT is built at run time
   const red = RELEASE ? { off: trial(RELEASE, 'off', 'red'), filtered: trial(RELEASE, 'filtered', 'red') } : null;
   const ranBlind = (x) => !!x && !!x.o && x.o.reports === 1 && x.o.handed === null;   // r9747 (2): the copy's child RAN, its hub recorded the breach, and was handed no file
   ok(!!red && red.off.held === 0 && red.filtered.held === 0 && ranBlind(red.off) && ranBlind(red.filtered), `RED CONTROL (the scrub as it stood at the release, on a copy): the suite's file holds ${red ? red.off.held + red.filtered.held : '—'} line(s) — the copy's child ran, its hub recorded the breach and was handed no file (a copy that failed to load is no red): the guard blind; the leg above goes red on it`, red);
+}
+
+{ // r10342 (A) / r10355 (lane bl-ci): THE PATTERN's BOUNDARIES, THE ONE HELPER FOR A NAME's END, THE WALK, THE MEMBERS' PRINT — planted
+  // from pieces (this file's own text holds no start)
+  const SPd = ['sp', 'awn'].join(''), SVd = ['server', 'js'].join('.'), QD = ["'agent", "-browser'"].join(''), QX = ["'agent", "-browser-x'"].join('');
+  const OLD = new RegExp(['^\\s*(REAL_AB|realBin|ab|REAL9|REALg|REAL10|rb|abBin|AB_BIN|', QD, '|bin)\\b'].join(''));   // the release's pattern, word for word
+  const DTd = "const R = scratchDir('t');\nconst T = path.join(R, 't');\n";
+  ok(DRIVER_ARG.test(`${QD}, ['--version']`) && DRIVER_ARG.test(`${QD} )`) && DRIVER_ARG.test('ab, [') && DRIVER_ARG.test('bin)') && !DRIVER_ARG.test(`${QX}, []`) && !DRIVER_ARG.test('ab$, [') && !DRIVER_ARG.test('abc, [') && !DRIVER_ARG.test('binary, ['),
+    'the driver\'s pattern: each alternative ends at its own boundary — the quoted name before a comma or the call\'s close, a bare name where no identifier character follows (ab$, abc, binary, a longer quoted name are not the driver)');
+  const quoted = `${SPd}(${QD}, ['--version'], { env: driverEnv(process.env, { roots: [R] }) });\n`, quotedOwn = `${DTd}${SPd}(${QD}, ['--version'], { env: driverEnv(process.env, { roots: [R], tmp: T }) });\n`;
+  ok(!OLD.test(`${QD}, ['--version']`) && startsNoTemp(quoted).n === 1 && startsNoTemp(quotedOwn).n === 0,
+    'RED (planted): a start of the driver by its QUOTED name through the scrub with no temp folder of its own is read and counted (the one with tmp: is not); RED CONTROL: the release\'s pattern reads that start as no start at all');
+  ok(reassigned('let a$ = 1;\n++a$;\n', 'a$') && !reassigned('let a$b = 1;\n++a$b;\n', 'a$') && new RegExp(`^x\\$${NAME_END}`).test('x$)') && !new RegExp(`^x\\$${NAME_END}`).test('x$y'),
+    'THE ONE HELPER FOR A NAME\'s END: a name ending in «$» is read whole (a write to a$ is seen; a$b is another name) — the release\'s \\b never held after it');
+  const nMeasure = FILES.filter((f) => f.startsWith('measure-')).length;
+  ok(nMeasure > 0 && FILES.some((f) => f.startsWith('test-')) && FILES.every((f) => /^(?:test|measure)-.*\.mjs$/.test(f)), `THE WALK takes the measure scripts too: ${nMeasure} scripts/measure-*.mjs beside the suites, every one judged by both laws (no row for a hand run: its start is cured)`);
+  const mem = startsNoTemp(`${DTd}${SPd}(process.execPath, ['${SVd}'], { env: driverEnv(process.env, { roots: [R], tmp: w.tmp }) });\n`), own = startsNoTemp(`${DTd}${SPd}(process.execPath, ['${SVd}'], { env: driverEnv(process.env, { roots: [R], tmp: T }) });\n`);
+  ok(mem.n === 0 && [...new Set(mem.members)].join() === '3 tmp: w.tmp' && own.members.length === 0,
+    'THE MEMBERS\' PRINT (r10355, no follow): a start handed a member value (tmp: w.tmp) is taken on its word — counted as its own folder, as the header says — and PRINTED with its line and the member; a start handed a declared folder prints nothing', JSON.stringify({ mem, own }));
 }
 
 report();
