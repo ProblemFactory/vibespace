@@ -845,7 +845,7 @@ export function installChatSeek(ChatView) {
     /** 主开发 r10339 LAW (2), as its table read it (JUP x HAO at be4e38d2a): the road ended under a jumped view of a conversation the hub holds
      *  WHOLE — the release keeps no gap there (it reads such a conversation by index, from its latest messages, and never jumps in it), so
      *  the ask without the word is answered none and no Retry can read: the row says so, final, its press the one that reads */
-    _atEndedRow() { this._showHistoryStatus(t('Couldn\'t load earlier messages here: this view was opened by a setting that has since been turned off — go to the latest messages to read the whole conversation'), { kind: 'error', final: true, retry: () => this.jumpToBottom(), retryLabel: t('Go to the latest messages') }); },
+    _atEndedRow() { this._showHistoryStatus(t('Couldn\'t load earlier messages here: this view was opened by a setting that has since been turned off — go to the latest messages to read the whole conversation'), { kind: 'error', final: true, retry: () => this._scrollBtn?.click(), retryLabel: t('Go to the latest messages') }); },   // its press IS the ↓ press (a named door of test-conversation-needs ⑩g: no new jump entry)
     /** r9421 (a): the row's code word (src/history-at.js rowCode) */
     _atRowCode(code, why) { return rowCode(code, why); },
 
