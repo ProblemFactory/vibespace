@@ -8376,8 +8376,6 @@ export default {
   "VibeSpace only connects to this browser — open it where it runs.": "VibeSpace 只是连接到这个浏览器 — 请在它运行的地方打开它。",
   "“{label}”'s browser can't run on this computer right now — open its switch dialog to see why.": "“{label}”的浏览器现在无法在这台电脑上运行 — 打开它的切换对话框查看原因。",
   "The browser is restarting on another backend — try again in a moment.": "浏览器正在切换到另一个后端并重启 — 请稍后再试。",
-  "“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first.": "“{label}”已在一个不是 VibeSpace 启动的浏览器里打开（pid {pid}）— 可能是你自己的 Chrome。请先关掉它。",
-  "“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first.": "“{label}”已在一个不是 VibeSpace 启动的浏览器里打开 — 可能是你自己的 Chrome。请先关掉它。",
   "Its browser keeps closing — press Stop on its row first, then try again.": "它的浏览器一直在关闭 — 先在它那一行点“停止”，再试一次。",
   "{n} browsers are running on this computer — the most it runs at once. Stop one, then Browse yourself again.": "这台电脑上已有 {n} 个浏览器在运行 — 已达同时运行的上限。关掉一个，再点“自己浏览”。",
   "You are not browsing “{label}” any more.": "你已不再浏览“{label}”。",

@@ -8375,8 +8375,6 @@ export default {
   "VibeSpace only connects to this browser — open it where it runs.": "VibeSpace はこのブラウザに接続するだけです — 動いている場所で開いてください。",
   "“{label}”'s browser can't run on this computer right now — open its switch dialog to see why.": "「{label}」のブラウザは今このコンピューターで実行できません — 切り替えダイアログで理由を確認してください。",
   "The browser is restarting on another backend — try again in a moment.": "ブラウザは別のバックエンドで再起動中です — 少し待ってからもう一度お試しください。",
-  "“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first.": "「{label}」は VibeSpace が起動していないブラウザで開かれています（pid {pid}）— ご自身の Chrome かもしれません。先に閉じてください。",
-  "“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first.": "「{label}」は VibeSpace が起動していないブラウザで開かれています — ご自身の Chrome かもしれません。先に閉じてください。",
   "Its browser keeps closing — press Stop on its row first, then try again.": "ブラウザが閉じ続けています — 先にその行の「停止」を押してから、もう一度お試しください。",
   "{n} browsers are running on this computer — the most it runs at once. Stop one, then Browse yourself again.": "このコンピューターでは {n} 個のブラウザが実行中です — 同時に実行できる上限です。1 つ停止してから、もう一度「自分で閲覧」を押してください。",
   "You are not browsing “{label}” any more.": "「{label}」の閲覧は終了しています。",
@@ -18411,8 +18409,8 @@ export default {
   "Not ended — that process number now belongs to another process": "終了していません — そのプロセス番号は今は別のプロセスのものです",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "Not ended — the browser did not exit": "終了していません — ブラウザーが終了しませんでした",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "That browser had already exited — nothing to end": "そのブラウザーはすでに終了していました — 終了するものはありません",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
-  "“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "“{label}” は VibeSpace が起動していないブラウザーで開かれています（pid {pid}）— あなた自身の Chrome かもしれません。先に閉じるか、その行で終了してください（「終了…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
-  "“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "“{label}” は VibeSpace が起動していないブラウザーで開かれています — あなた自身の Chrome かもしれません。先に閉じるか、その行で終了してください（「終了…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
+  "“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "「{label}」は VibeSpace が起動していないブラウザーで開かれています（pid {pid}）— あなた自身の Chrome かもしれません。先に閉じるか、その行で終了してください（「終了…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
+  "“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "「{label}」は VibeSpace が起動していないブラウザーで開かれています — あなた自身の Chrome かもしれません。先に閉じるか、その行で終了してください（「終了…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
   "Another VibeSpace process is using this data folder, so this one keeps away from its browser profiles and the agent browsers wait. Stop the other one, or start this one with a data folder of its own; it looks again by itself.": "別の VibeSpace プロセスがこのデータフォルダーを使っているため、この VibeSpace はブラウザープロファイルに触れず、エージェントブラウザーは待機します。もう一方を停止するか、この VibeSpace を専用のデータフォルダーで起動してください。自動でもう一度確認します。",   // row B-456e U1 follow, 主开发 r10133 MUST 4 (lane bl-vault): one folder twice
   "Not ended — VibeSpace never recorded when that browser started, so it cannot tell it from another program; close it in the VibeSpace that started it, or by hand": "終了していません — VibeSpace はそのブラウザーの起動時刻を記録していないため、別のプログラムと区別できません。起動した VibeSpace で閉じるか、手動で閉じてください",   // row B-456e U1 follow, 主开发 r10133 (c) (lane bl-vault)
   "End the browser of {label}?": "{label} のブラウザーを終了しますか？",   // row B-456e U1 (lane bl-vault)

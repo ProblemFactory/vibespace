@@ -2862,7 +2862,7 @@ function profileLockVerdict(facts = {}) {
   const v = profileLockVerdictCore(facts);
   return v.step ? v : { step: 'live-holder', ...v };
 }
-function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir = '', minted = false, recorded = null, mark = null, witnessed = false, launchHosts = [], podStartMs = null } = {}) {
+function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir = '', minted = false, recorded = null, mark = null, witnessed = false, markProves = true, preMarkAllowed = true, launchHosts = [], podStartMs = null } = {}) {
   if (!lock || !Number.isInteger(lock.pid) || lock.pid <= 0) return { kind: 'free', pid: null, why: 'no lock' };
   const pid = lock.pid;
   // B-079b N5b (lane bl-tests-a, 主开发 r6798 / r6800): A POD THAT KEEPS ITS HOSTNAME (a container restarted inside one pod, a
@@ -2920,6 +2920,10 @@ function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir
   // an attach-road Chrome's output file under this data folder). The launch mark names a PROFILE, which every hub of one user shares
   // (a copy has every id), and the pre-mark shape names nothing: neither proves a holder until the mark names the hub (U3)
   if (witnessed) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, why: 'its own process names this data folder (its output file)' };
+  // THE PAIRED MACHINE's SIDE keeps the release's form (law 8: keyed by the profile alone there — its own row after U1): `markProves`
+  // true is the device's default; the keeper's one door asks with markProves: false
+  if (markProves && marked) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, why: `it carries this keeper's launch mark (${keeperMarkArg(mark)})${minted ? ` on the directory it created (${dir})` : ''} and no live browser daemon is its parent` };
+  if (markProves && minted && preMarkAllowed && !marks.length && launchedByCli(holder.cmdline)) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, why: `a launch by the browser CLI from before the launch mark (--remote-debugging-port=0, no mark) on the directory this keeper created (${dir}), no live browser daemon its parent` };
   if (marked) return holder.parentIsDaemon ? daemonHeld() : { kind: 'foreign', pid, mine: true, why: `it carries this profile's launch mark (${keeperMarkArg(mark)}), but nothing proves THIS VibeSpace started it — every VibeSpace of this user shares that mark` };
   if (marks.length) return { kind: 'foreign', pid, why: `another VibeSpace browser holds it (its launch mark names ${marks.join(', ')}, not ${mark || 'this record'})` };
   if (holder.parentIsDaemon) return daemonHeld();

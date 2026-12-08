@@ -2159,7 +2159,7 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
     const c2 = await runEph(M.load('src/server/browser-keeper.js', noRead, 'no-dir-lineage-read'), 'ctl2');
     ok(c2.S26a.err === null && c2.S26b.err === 'profile_locked' && c2.S26b.left === 3, '④h CONTROL 2: a keeper that never reads the directory\'s lineage — the same refusal one restart later; S26b catches it', { a: c2.S26a.err, b: c2.S26b.err });
   }
-  { const holderless = editAnchor(ksrcH, "const a = B.lockVerdict({ phase: 'after-launch', lock: facts.lock, holder: facts.holder,", "const a = B.lockVerdict({ phase: 'after-launch', lock: facts.lock, holder: null, /* CONTROL: the post-launch judgement drops the holder's facts */", "src/server/browser-keeper.js");
+  { const holderless = editAnchor(ksrcH, "const a = holderDoor({ lock: facts.lock, holder: facts.holder,", "const a = holderDoor({ lock: facts.lock, holder: null, /* CONTROL: the post-launch judgement drops the holder's facts */", "src/server/browser-keeper.js");
     ok(holderless !== ksrcH, '④h control setup: the post-launch judgement\'s holder facts are where the control cuts');
     const c3 = await runS8(M.load('src/server/browser-keeper.js', holderless, 'post-launch-holderless'), 'ctl3');
     ok(c3.err === 'profile_locked' && gateOf(/took the lock over now/.test(c3.msg)) && c3.left === 0 && c3.holderAlive === true, '④h CONTROL 3: a post-launch judgement without the holder\'s facts takes a LIVE holder\'s lock over (step ⑤ before step ①: the lock gone under a running browser — two Chromes next) — S8 catches it', { err: c3.err, left: c3.left, alive: c3.holderAlive, msg: c3.msg.slice(0, 140) }); }
