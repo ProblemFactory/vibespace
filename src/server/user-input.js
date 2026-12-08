@@ -89,7 +89,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (!session.pty && typeof session._attachPending === 'function') session._attachPending();   // B-cd4b: a restored survivor whose batched attach still waits is attached at its first use
     // r5965 (5): TRUE WORDS by road — a dtach survivor's attach is tried again at this very use (its _attachPending above); a daemon pipe's
     // refused attach is not tried again before the hub's next start
-    if (!session.pty && session._attachFailed) return { ok: false, code: 'attach_failed', error: `this conversation could not be reconnected after the restart (${session._attachFailed}) — ${session.agentdPipe ? 'it is tried again at the hub\'s next start' : 'it was tried again just now'}` };   // B-cd4b: its own words, never «not a live chat session»
+    if (!session.pty && session._attachFailed) return { ok: false, code: 'attach_failed', error: `this conversation could not be reconnected after the restart (${session._attachFailed}) — ${session.agentdPipe ? 'no start re-opens a daemon pipe session: it waits for the activation of agentd.localPipeSessions' : 'it was tried again just now'}` };   // B-cd4b: its own words, never «not a live chat session»
     // r6510 (h): THE RE-ATTACH LADDER (src/server/session-stdout.js) — while it runs (its attach has not CONNECTED: no preamble yet) a
     // message is refused by NAME, never typed into an attach that a gone master may refuse (it would ride a dying bridge); once the
     // ladder stopped on a master that is not proven gone, the send says why. Nothing is written in either case
