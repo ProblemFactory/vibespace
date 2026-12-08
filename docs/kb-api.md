@@ -672,7 +672,8 @@ question about another machine is the failure the rule exists to stop.
     stands) → `{ok, results, truncated, files, unread, total, next (SEALED: AES-256-GCM under a key of this hub process — unreadable,
     unforgeable; a forged or pre-restart one refused by name; null after the last log), nextAt (the newest instant an unread log holds),
     stopped, vendorSearch (first slice only), arrived + rewritten (at the walk's end: the conversations that got new messages while it
-    ran — the hub's own append count, null = not known — and the logs rewritten under a paused walk)}`; one scan a requester and an account
+    ran — the hub's own count of what it stored, new messages and older pages alike (r10219), null = not known — and the logs rewritten under a
+    paused walk, once a conversation)}`; one scan a requester and an account
     (主开发 r10021: a scan is ONE press's — its words, place, scope (`conv` or all) and `press`; a new press supersedes it, a retry of the
     same press joins the slice in flight or takes its answer again for 30 s; a stopped answer or a slice that threw is never served
     again). The person's lane is not bounded hub-wide: up to 64 scans kept (the oldest stopped past that), each reading one 2 MiB
@@ -680,7 +681,7 @@ question about another machine is the failure the rule exists to stop.
     windows. The agents' `GET /api/agent/channels/search?…&from=<next>` reads ONE slice an ask in the agents' lane (one slice hub-wide;
     waited past 5 s ⇒ 429 `search-busy`, «ask again»; the wait's timer is unref'd — it never holds a process up; the slice's 2 s start when
     the lane is taken) and answers `next` + `slice {read, unread}`, and at the scan's end `newDuring` (a count over the conversations it may read; null = not
-    known) + `rewritten`; at the hits' bound no `next`. A cursor whose account the asker can no longer read is refused by name (400). r10021: a slice with no hit while more
+    known) + `rewritten`; the cursor is bound to the agent it was handed to (another's: 400, by name — r10219 (5)); at the hits' bound no `next`. A cursor whose account the asker can no longer read is refused by name (400). r10021: a slice with no hit while more
     remains answers `saidKind: 'hits'` (never «nothing matches»); a `from` whose account this ask does not read now (removed, switched
     off, another `adapter`) is refused by name (400 `bad-request`); a cursor never names an account the asker cannot reach.
   - **R4 (2026-09-27) — ACCESS and NOTIFICATION, two operations, access first

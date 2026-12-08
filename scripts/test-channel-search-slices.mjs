@@ -41,6 +41,12 @@
 //   ⑥b the join's red (a copy without the join reads a second slice); ⑫ the person's answer raced against a timer
 //   ㉔ (r10121 (3)) the agent's cursor SEALED: no id in it, a made-up one refused by name (RED: plain base64url JSON)
 //   ㉕ (r10121 (5)) the end's count for an agent only over what it may read, never «missed» (RED: a count over the whole account)
+// 主开发 r10219 (the FULL round wf_698ff71a-7df) — THE FOLLOW's LEGS: ㉖ an older page landed in a log already read is said at the end (RED: the
+//   prepend roads noting nothing) · ㉗ a stop before the paused log is begun keeps its byte (RED: the byte dropped) · ㉘ the generation
+//   through the walk's open handle (pin; RED: a second open) · ㉙ the person's words name the restart (RED: the tip's words) · ㉚ an agent's
+//   cursor bound to its asker (RED: bound to nobody) · ㉛ the journal floor at its exact bound and the day bound on the store's clock (REDS:
+//   <=, no day bound) · ㉜ the lost account refused by name (RED: passed over) · ㉝ the spent check after the lane (RED: before it) · ㉞ the
+//   CLI's words (pins) · ㉟ the count carried across two accounts (RED: dropped)
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -186,7 +192,7 @@ const onceScene = async (mod, tag) => {
   ok(t.bNew === 1 && t.c1 === 1 && t.c2 === 1, '(b) a log changed BEFORE the walk reached it is read once with its new line and its history; (c) a log changed TWICE around a pause before it was reached (the round\'s must scene) — its history and both new needles found once', t);
   ok(t.arrived === 4, `THE END SAYS WHAT ARRIVED — by the hub's own count since the mark: ${t.arrived} conversations got new messages while this search ran (c-1a, c-2big, c-3b, c-4c — read or not; never «missed»)`, t);
   const byTime = await onceScene(storeCopy("    sNames.sort();   // THE WALK's ORDER", "    sNames.sort((a, b) => (Number(sLastAt.get(b)) || 0) - (Number(sLastAt.get(a)) || 0));   // THE WALK's ORDER", 'the walk by the logs\' moving time', 'bytime'), 'bytime');
-  ok(byTime.lostOrTwice > 0, `RED (a copy that walks by the logs' time — a key a later message moves): ${byTime.lostOrTwice} needles lost or read twice — the census above would go red`, byTime);
+  ok(byTime.lostOrTwice > 0, `RED (a copy that ORDERS the walk by the logs' time — a key a later message moves — its plan still comparing names: the order matters): ${byTime.lostOrTwice} needles lost or read twice — the census above would go red`, byTime);
   const fromEnd = await onceScene(storeCopy("        let wEnd = resumeAt > 0 ? resumeAt : stat0.size, wCarry", "        let wEnd = stat0.size, wCarry", 'a paused log resumed from its current end', 'fromend'), 'fromend');
   ok(fromEnd.lostOrTwice > 0 || fromEnd.dNew > 0, `RED (a copy that resumes a paused log from its current end): ${fromEnd.lostOrTwice} needles twice, the appended line handed ${fromEnd.dNew}× — (d) above would go red`, fromEnd);
   const silent = await onceScene(storeCopy("    const arrived = next || stopped ? undefined : arrivedSince(adapterId, new Set(sNames), mark);", "    const arrived = undefined;", 'no arrival count', 'noarrive'), 'noarrive');
@@ -234,8 +240,8 @@ console.log('④c a log REWRITTEN (not appended) while the walk is paused inside
   };
   const t = await rewriteScene(STORE, 'tree');
   ok(t.paused && t.ended && t.missing === 0 && t.rewritten === 1, `paused inside a 5 000-line log, the log rewritten under the pause (its bytes moved): read again WHOLE — every needle found (${t.missing} missing), the end counts it rewritten (${t.rewritten}: «hits of 1 conversation may repeat»)`, t);
-  const r = await rewriteScene(storeCopy("      if (endAt > 0 && (endAt > stat0.size || (await genAt(logPath0, endAt)) !== g)) { rewritten++; resumeAt = 0; }", "      if (false) { rewritten++; resumeAt = 0; }", 'a rewrite under a pause not seen', 'norewrite'), 'norewrite');
-  ok(r.missing > 0 || r.rewritten !== 1, `RED (a copy that goes on from the old byte of a rewritten log): ${r.missing} needles lost (a line cut at the stale byte), rewritten ${r.rewritten} — the leg above would go red`, r);
+  const r = await rewriteScene(storeCopy("      if (endAt > 0 && (endAt > stat0.size || (await genAt(handle, endAt)) !== g)) { if (n !== rewrittenLast) { rewritten++; rewrittenLast = n; } resumeAt = 0; }", "      if (false) { resumeAt = 0; }", 'a rewrite under a pause not seen', 'norewrite'), 'norewrite');
+  ok(r.missing > 0, `RED (a copy that goes on from the old byte of a rewritten log — the line cut, the needle lost; the round's should: asserted alone): ${r.missing} needles lost (a line cut at the stale byte), rewritten ${r.rewritten} — the leg above would go red`, r);
 }
 // ── ⑤ STOP ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 console.log('⑤ Stop ends the slice between two windows — nothing more is read');
@@ -363,7 +369,7 @@ console.log('⑨ no typed word in a log line or an error');
 {
   // RED: a copy whose refused cursor's error carries the typed words
   const PLANT = 'qzplantedword';
-  const red = laneEngine(MUT.load('src/server/channels-engine.js', anchored(ENGINE_SRC, "error: 'that search cursor is not one this hub handed on — search again' })", "error: `that search cursor is not one this hub handed on — search again (${query})` })", 'the words in the refusal'), 'ss-plant-red'), 'plant-red');
+  const red = laneEngine(MUT.load('src/server/channels-engine.js', anchored(ENGINE_SRC, "error: 'that search cursor is not one this hub handed on (or the hub restarted since) — search again' })", "error: `that search cursor is not one this hub handed on — search again (${query})` })", 'the words in the refusal'), 'ss-plant-red'), 'plant-red');
   try {
     const r = await red.search(A, `${PLANT} rare`, { slice: true, who: 'wp', from: 'not-a-cursor' });
     ok(String(r.error || '').includes(PLANT), `RED (a copy whose refusal carries the typed words): «${String(r.error || '').slice(0, 80)}» — the leg above would go red`, { code: r.code });
@@ -623,7 +629,7 @@ console.log('㉒ a cursor never names an account the asker cannot reach');
   };
   const t = await twoScene(ENG, 'tree');
   ok(t.ok && t.hits === 1 && t.named !== 'acct-b', `R3: the slice spent on the account the agent reads, the next account (nothing of it shared, no directory listing it to agents: one it cannot reach) is never named in the cursor (${t.named || 'no cursor'})`, t);
-  const SPENT_LINE = ENGINE_SRC.split('\n').find((l) => l.includes('nextOut = SLN.nextOf(null, rec.id, carry); break; }')) + '\n';
+  const SPENT_LINE = ENGINE_SRC.split('\n').find((l) => l.includes('nextOut = SLN.nextOf(null, rec.id, carry, asker); break; }')) + '\n';
   const early = anchored(anchored(ENGINE_SRC, SPENT_LINE, '', 'the spent check past the reach walk'), '      if (view && searchKnowsNothing(ctx, rec, view, reachOf,', SPENT_LINE + '      if (view && searchKnowsNothing(ctx, rec, view, reachOf,', 'the spent check before the reach');
   const r = await twoScene(engCopy(early, 'spentearly'), 'spentearly');
   ok(r.named === 'acct-b', `RED (a copy that builds the spent cursor before the reach walk): the cursor named «${r.named}» — the leg above would go red`, r);
@@ -651,7 +657,7 @@ console.log('㉔ (r10121 (3)) the cursor an agent holds is SEALED: it shows no c
       const first = await e.searchFor({ kind: 'user' }, 'rare', { adapterId: A });
       const raw = Buffer.from(String(first.next || ''), 'base64url').toString('utf8');
       let readable = null; try { readable = JSON.parse(raw); } catch { readable = null; }
-      const made = Buffer.from(JSON.stringify({ v: 2, a: A, n: 'c-lane.ndjson', e: 0, g: '', m: null, r: 0, c: { d: 0, w: 0 } }), 'utf8').toString('base64url');
+      const made = Buffer.from(JSON.stringify({ v: 2, a: A, n: 'c-lane.ndjson', e: 0, g: '', m: null, r: 0, c: { d: 0, w: 0 }, k: 'user' }), 'utf8').toString('base64url');   // made for this asker (r10219 (5)): only the seal refuses it
       const forged = await e.searchFor({ kind: 'user' }, 'rare', { adapterId: A, from: made });
       const back = await e.searchFor({ kind: 'user' }, 'rare', { adapterId: A, from: first.next });
       return { next: !!first.next, readable: !!readable, namesLog: raw.includes('c-lane'), forged: forged.ok ? 'ok' : forged.code, forgedWords: String(forged.error || ''), back: back.ok };
@@ -693,7 +699,7 @@ console.log('㉕ (r10121 (5)) the END\'s count for an agent counts only the conv
     } finally { e.stop(); }
   };
   const t = await countScene(ENG, 'count');
-  ok(t.ok && t.asks >= 2 && t.newDuring === 1 && t.words.join(' ') === '1 conversation(s) got new messages while this search ran — ask again to include them', `two conversations got new messages while the agent's scan ran, one it may read: the end counts ${t.newDuring} — «${t.words.join(' ')}»`, t);
+  ok(t.ok && t.asks >= 2 && t.newDuring === 1 && t.words.join(' ') === '1 conversation(s) got messages saved while this search ran — ask again to be sure they are included', `two conversations got new messages while the agent's scan ran, one it may read: the end counts ${t.newDuring} — «${t.words.join(' ')}»`, t);
   // the count's SCOPE is the store's: the conversations the walk was handed (an agent's: those it may read) — a scene of the store and its red
   const scopeScene = async (mod, tag) => {
     const st = mod.createChannelStore({ dir: path.join(ROOT, `s25-${tag}`), log: { log() {}, warn() {} } });
@@ -710,6 +716,188 @@ console.log('㉕ (r10121 (5)) the END\'s count for an agent counts only the conv
   const said = [];
   for (const nd of [null, 0, 1, 7]) for (const rw of [0, 1, 3]) { said.push(...TX.searchEndWords({ newDuring: nd, rewritten: rw })); said.push(...SR.arrivalText({ arrived: nd, rewritten: rw })); }
   ok(said.length > 0 && said.every((w) => !/miss/i.test(w)), `the end's words, to an agent and to a person, never say «missed» (${said.length} lines read: «${said[0]}» …)`, said.slice(0, 3));
+}
+// ── ㉖–㉟ 主开发 r10219 (the FULL round wf_698ff71a-7df): THE FOLLOW's LEGS ─────────────────────────────────────────────────────
+const AU = { id: 'u1', name: 'userA' };
+const rec1 = (acc, c, vid, at, text) => makeRecord({ adapterId: acc, convId: c, vendorId: vid, at, author: AU, text, mentions: [], attachments: [] });
+const twoAccounts = (dataDir, ids, extra = {}) => {
+  fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: ids.map((id) => ({ id, kind: 'fake-poll', label: id, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, options: {}, ...(extra[id] || {}) })) }));
+};
+const engOver = (mod, tag, ids, extra) => {
+  const dataDir = path.join(ROOT, `e-${tag}`);
+  twoAccounts(dataDir, ids, extra);
+  const registry = CH.createChannelRegistry();
+  registry.register(fake.fakePoll);
+  return mod.create({ dataDir, registry, env: {}, broadcast: () => {}, now: () => Date.now(), searchSliceBytes: 1 });
+};
+console.log('㉖ (r10219 (1)) an older page landed in a log the walk already read is SAID at the end — both prepend roads note it as the append does');
+{
+  const olderScene = async (mod, tag, road) => {
+    const st = mod.createChannelStore({ dir: path.join(ROOT, `s26-${tag}`), log: { log() {}, warn() {} } });
+    st.appendRecords(A, 'c-a', [rec1(A, 'c-a', 'a-1', T0 + 5000, 'needle a')]);
+    st.appendRecords(A, 'c-b', [rec1(A, 'c-b', 'b-1', T0 + 6000, 'needle b')]);
+    await st.index.update(() => { st.index.entry(A, 'c-a').lastAt = T0 + 5000; st.index.entry(A, 'c-b').lastAt = T0 + 6000; });
+    const r1 = await st.searchSlice(A, 'needle', { maxBytes: 1, sliceMs: 60e3 });   // c-a read whole (the walk's first name)
+    const older = [rec1(A, 'c-a', 'a-0', T0 + 1000, 'needle a older')];
+    if (road === 'async') await st.prependRecordsAsync(A, 'c-a', older); else st.prependRecords(A, 'c-a', older);
+    const r2 = await st.searchSlice(A, 'needle', { maxBytes: 1 << 30, sliceMs: 60e3, from: r1.next });
+    return { first: !!r1.next && r1.next.n === 'c-a.ndjson', ended: !r2.next, arrived: r2.arrived, found: r2.results.map((x) => x.vendorId) };
+  };
+  const ta = await olderScene(STORE, 'async', 'async'), ts = await olderScene(STORE, 'sync', 'sync');
+  const words = SR.arrivalText({ arrived: ta.arrived });
+  ok(ta.first && ta.ended && ta.arrived === 1 && ts.arrived === 1 && !ta.found.includes('a-0') && words.join(' ') === '1 got messages saved while this search ran — search again to be sure they are included',
+    `an older page landed in c-a AFTER the walk read it (the earlier-messages walk, a scroll-up): not hunted, and SAID at the end through either prepend road (async ${ta.arrived}, sync ${ts.arrived}) — «${words.join(' ')}»`, { ta, ts });
+  const NOTE = "    noteArrival(adapterId, path.basename(logPath(adapterId, convId)));   // 主开发 r10219 (1): an older page landed is an arrival — a running search says it at its end\n";
+  const silent = MUT.load('src/channel-store.js', anchored(STORE_SRC, NOTE, '', 'the prepend roads noting nothing', { count: 2 }), 'ss-prepend-silent');
+  const r = await olderScene(silent, 'silent', 'async');
+  ok(r.arrived === 0, `RED (a copy whose prepend roads note nothing — the tip's 535bb2d72 form): the end counts ${r.arrived} — the leg above would go red`, r);
+}
+console.log('㉗ (r10219 (3)) a stop before the paused log is begun keeps its byte');
+{
+  const stopKeeps = async (mod, tag) => {
+    const st = await mkStore(mod, path.join(ROOT, `s27-${tag}`), 0, { big: BIG });
+    const r1 = await st.searchSlice(A, 'needle', { maxBytes: 1, sliceMs: 60e3 });
+    const r2 = await st.searchSlice(A, 'needle', { maxBytes: 1 << 30, sliceMs: 60e3, from: r1.next, stop: () => true });
+    return { n1: r1.next && r1.next.n, e1: r1.next && r1.next.e, n2: r2.next && r2.next.n, e2: r2.next && r2.next.e, stopped: r2.stopped };
+  };
+  const t = await stopKeeps(STORE, 'tree');
+  ok(t.e1 > 0 && t.stopped && t.n2 === t.n1 && t.e2 === t.e1, `paused inside c-big at byte ${t.e1}, the next slice stopped before reading: its cursor keeps the byte (${t.e2})`, t);
+  const KEEP = "    else if (idx < plan.length && plan[idx].endAt) next = { n: plan[idx].n, e: plan[idx].endAt, g: plan[idx].g, m: mark, r: rewritten, rl: rewrittenLast };   // r10219 (3): stopped before the paused log was begun — its byte kept\n";
+  const r = await stopKeeps(MUT.load('src/channel-store.js', anchored(STORE_SRC, KEEP, '', 'the byte dropped at a stop'), 'ss-stop-drops'), 'drops');
+  ok(r.e2 === 0, `RED (a copy that hands on the log as read): the byte became ${r.e2} — the rest of c-big would be skipped — the leg above would go red`, r);
+}
+console.log('㉘ (r10219 (2)) a paused log\'s generation is read through the walk\'s own OPEN handle, never a second open of its path');
+{
+  const pin = (src) => src.includes('pausedGen = await genAt(handle, paused)') && src.includes('(await genAt(handle, endAt)) !== g') && !/genAt\(logPath0/.test(src) && /async function genAt\(h, e\)/.test(src) && /stat0 = await handle\.stat\(\)/.test(src);
+  ok(pin(STORE_SRC), 'at the pause (before the handle closes) and at the resume (after it opens, its size the open file\'s own) the generation is read through the walk\'s handle — a rewrite between two opens never passes');
+  ok(!pin(STORE_SRC.replace('pausedGen = await genAt(handle, paused)', 'pausedGen = await genAt(logPath0, paused)')), 'RED (the tip\'s 535bb2d72 form, a second open of the path at the pause): the pin above would go red');
+}
+console.log('㉙ (r10219 (4)) the person\'s words for a cursor from before a restart say the restart, as the agent\'s do');
+{
+  const restartScene = async (mod, tag) => {
+    const e1 = laneEngine(mod, `${tag}-a`), e2 = laneEngine(mod, `${tag}-b`);   // two hub processes: each seals with its own key
+    try {
+      await seedLog(e1);
+      const first = await e1.search(A, 'rare', { slice: true, who: 'w-rs', press: 1 });
+      const after = await e2.search(A, 'rare', { slice: true, who: 'w-rs', press: 1, from: first.next });
+      const agent = await e2.searchFor({ kind: 'user' }, 'rare', { adapterId: A, from: first.next });
+      return { next: !!first.next, person: String(after.error || ''), code: after.code, agent: String(agent.error || '') };
+    } finally { e1.stop(); e2.stop(); }
+  };
+  const t = await restartScene(ENG, 'rs');
+  ok(t.next && t.code === 'bad-request' && /or the hub restarted since/.test(t.person) && /or the hub restarted since/.test(t.agent), `a cursor of another hub process (a restart): the person is told «${t.person}», as the agent is`, t);
+  const r = await restartScene(engCopy(anchored(ENGINE_SRC, "error: 'that search cursor is not one this hub handed on (or the hub restarted since) — search again' })", "error: 'that search cursor is not one this hub handed on — search again' })", 'the person\'s words without the restart'), 'rs-old'), 'rs-old');
+  ok(!/restarted/.test(r.person), 'RED (the tip\'s words): the person is not told of the restart — the leg above would go red', r);
+}
+console.log('㉚ (r10219 (5)) an agent\'s sealed cursor is BOUND to its asker: another\'s is refused by name');
+{
+  const AG1 = { kind: 'agent', id: 'agent-one', name: 'One', groups: [] }, AG2 = { kind: 'agent', id: 'agent-two', name: 'Two', groups: [] };
+  const bindScene = async (mod, tag) => {
+    const e = laneEngine(mod, tag);
+    try {
+      await seedLog(e);
+      await e.setAccess(A, { kind: 'conversation', convId: 'c-lane' }, [{ principal: { kind: 'agent', id: AG1.id, name: AG1.name } }, { principal: { kind: 'agent', id: AG2.id, name: AG2.name } }]);
+      const a1 = await e.searchFor(AG1, 'rare', { adapterId: A });
+      const b = await e.searchFor(AG2, 'rare', { adapterId: A, from: a1.next });
+      const a2 = await e.searchFor(AG1, 'rare', { adapterId: A, from: a1.next });
+      return { next: !!a1.next, other: b.ok ? 'ok' : b.code, words: String(b.error || ''), own: a2.ok };
+    } finally { e.stop(); }
+  };
+  const t = await bindScene(ENG, 'bind');
+  ok(t.next && t.other === 'bad-request' && /handed to another asker/.test(t.words) && t.own, `agent One's cursor in agent Two's ask is refused by name («${t.words}»); One goes on with it`, t);
+  const r = await bindScene(engCopy(anchored(ENGINE_SRC, "    if (SLN && c && c.asker !== asker) return { ok: false, code: 'bad-request', error: 'that search cursor was handed to another asker — search again without --from' };\n", '', 'the cursor bound to nobody'), 'bind-none'), 'bind-none');
+  ok(r.other === 'ok', 'RED (a copy whose cursor is bound to nobody): agent Two went on with One\'s cursor (and its carried count) — the leg above would go red', r);
+}
+console.log('㉛ the journal\'s floor at its exact bound, and its day bound on the store\'s own clock (the round\'s shoulds)');
+{
+  const edgeScene = async (mod, tag, extra, hours = 0) => {
+    let clk = 1_800_000_000_000;
+    const st = mod.createChannelStore({ dir: path.join(ROOT, `s31-${tag}`), log: { log() {}, warn() {} }, arrivalsMax: 5, now: () => clk });
+    for (const c of ['c-0', 'c-1']) { st.appendRecords(A, c, [rec1(A, c, `${c}-m`, T0, `needle ${'p'.repeat(900)}`)]); await st.index.update(() => { st.index.entry(A, c).lastAt = T0; }); }
+    const r1 = await st.searchSlice(A, 'needle', { maxBytes: 1, sliceMs: 60e3 });
+    for (let k = 0; k < 5 + extra; k++) st.appendRecords(A, `x-${k}`, [rec1(A, `x-${k}`, `x-${k}`, T0, 'other')]);
+    clk += hours * 3600e3;
+    const r2 = await st.searchSlice(A, 'needle', { maxBytes: 1 << 30, sliceMs: 60e3, from: r1.next });
+    return { arrived: r2.arrived, state: st.arrivalsState() };
+  };
+  const at = await edgeScene(STORE, 'at', 0), over = await edgeScene(STORE, 'over', 1), day = await edgeScene(STORE, 'day', 0, 25);
+  ok(at.arrived === 5 && over.arrived === null && day.arrived === null, `exactly the bound (5) after the mark: counted (${at.arrived}); one more: not known (${over.arrived}); a day later (the store's clock): not known (${day.arrived})`, { at, over, day });
+  const le = await edgeScene(storeCopy('    if (!mark || mark.e !== arrivalEpoch || mark.q < arrivalFloor) return null;', '    if (!mark || mark.e !== arrivalEpoch || mark.q <= arrivalFloor) return null;', 'the floor judged one too soon', 'floor-le'), 'le', 0);
+  ok(le.arrived === null, `RED (a copy judging the floor with <=): exactly the bound says «not known» (${le.arrived}) — the leg above would go red`, le);
+  const ageless = await edgeScene(storeCopy('      if (arrivals.size <= arrivalsBound && v.t >= old) break;', '      if (arrivals.size <= arrivalsBound) break;', 'no day bound', 'ageless'), 'ageless', 0, 25);
+  ok(ageless.arrived === 5, `RED (a copy with no day bound): a day later it still counts ${ageless.arrived} — the leg above would go red`, ageless);
+}
+console.log('㉜ the account a cursor walks, no longer readable by its agent, is refused by name (never «nothing is shared»)');
+{
+  const AGL = { kind: 'agent', id: 'agent-lost', name: 'Lost', groups: [] };
+  const lostScene = async (mod, tag) => {
+    const e = engOver(mod, tag, [A], { [A]: { agentDirectory: { groups: false, singles: false } } });
+    try {
+      await seedLog(e);
+      await e.setAccess(A, { kind: 'conversation', convId: 'c-lane' }, [{ principal: { kind: 'agent', id: AGL.id, name: AGL.name } }]);
+      const a1 = await e.searchFor(AGL, 'rare', { adapterId: A });
+      await e.setAccess(A, { kind: 'conversation', convId: 'c-lane' }, []);   // unshared mid-scan: the account is no longer one it can read
+      const a2 = await e.searchFor(AGL, 'rare', { adapterId: A, from: a1.next });
+      return { next: !!a1.next, code: a2.ok ? `ok:${a2.saidKind}` : a2.code, words: String(a2.error || '') };
+    } finally { e.stop(); }
+  };
+  const t = await lostScene(ENG, 'lost');
+  ok(t.next && t.code === 'bad-request' && /no longer one you can read/.test(t.words), `its cursor's account unshared mid-scan: «${t.words}»`, t);
+  const r = await lostScene(engCopy(anchored(ENGINE_SRC, "{ if (sliced && c && rec.id === c.acct) return LOST; continue; }\n      // kept (checked again", "continue;\n      // kept (checked again", 'the lost account passed over'), 'lost-silent'), 'lost-silent');
+  ok(r.code !== 'bad-request', `RED (a copy that passes the lost account over): «${r.code}» — the leg above would go red`, r);
+}
+console.log('㉝ the slice\'s clock is never spent by the reach walk before the lane is taken (the spent check waits for it)');
+{
+  const ZERO = anchored(ENGINE_SRC, 'SLICE_MS = 2000,', 'SLICE_MS = 0,', 'a slice of no time (the leg\'s clock: any wait spends it)');
+  const clockScene2 = async (src, tag) => {
+    const e = laneEngine(engCopy(src, tag), tag);
+    try {
+      await seedLog(e);
+      let from = null, hits = 0, asks = 0;
+      for (let i = 0; i < 3; i++) { const r = await e.searchFor({ kind: 'user' }, 'rare', { adapterId: A, from }); asks++; hits += (r.results || []).length; if (!r.ok || !r.next) break; from = r.next; }
+      return { asks, hits };
+    } finally { e.stop(); }
+  };
+  const t = await clockScene2(ZERO, 'zero');
+  ok(t.hits > 0, `a slice with no time to spare: the ask takes the lane first, then reads (${t.hits} hits in ${t.asks} asks)`, t);
+  const r = await clockScene2(anchored(ZERO, '      if (sliced && !curHere && release && (budget.bytes <= 0 || Date.now() >= budget.until))', '      if (sliced && !curHere && (budget.bytes <= 0 || Date.now() >= budget.until))', 'the spent check before the lane'), 'zero-early');
+  ok(r.hits === 0, `RED (a copy whose spent check runs before the lane — the R3/R7 loop): ${r.hits} hits in ${r.asks} asks, the same cursor each time — the leg above would go red`, r);
+}
+console.log('㉞ the CLI says the walk\'s order, the end\'s words, and never «either» while more remains');
+{
+  const CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-channels'), 'utf8');
+  ok(CLI.includes("if (r.next && TX && TX.SEARCH_ORDER_TEXT) console.log(`(${TX.SEARCH_ORDER_TEXT})`);") && CLI.includes('for (const l of TX.searchEndWords(r)) console.log(`(${l})`);') && CLI.includes("if (r.next) qs.delete('saved'); else qs.set('saved', String(rows.length));") && CLI.includes('r.next ? null : rows.length);'),
+    'the search verb prints TX.SEARCH_ORDER_TEXT while a next is handed and TX.searchEndWords at the end; while more remains it sends no saved count (the vendor\'s words then never say «either»)');
+}
+console.log('㉟ an agent\'s scan over two accounts: the end counts both (the count carried in the sealed cursor)');
+{
+  const AGC = { kind: 'agent', id: 'agent-carry', name: 'Carry', groups: [] };
+  const carryScene = async (mod, tag) => {
+    const e = engOver(mod, tag, [A, 'acct-c']);
+    try {
+      for (const [acc, c] of [[A, 'c-a1'], ['acct-c', 'c-c1']]) {
+        const recs = [];
+        for (let k = 0; k < BIG; k++) recs.push(rec1(acc, c, `${c}-${k}`, T0 + k * 1000, `${k % 300 === 0 ? 'rare' : 'common'} ${c} ${k} ${'q'.repeat(1000)}`));
+        e.store.appendRecords(acc, c, recs);
+        await e.store.index.update(() => { e.store.index.entry(acc, c).lastAt = T0 + BIG * 1000; });
+        await e.setAccess(acc, { kind: 'conversation', convId: c }, [{ principal: { kind: 'agent', id: AGC.id, name: AGC.name } }]);
+      }
+      let from = null, end = null, n = 0;
+      for (let i = 0; i < 20; i++) {
+        const r = await e.searchFor(AGC, 'rare', { from });
+        n++;
+        for (const [acc, c] of [[A, 'c-a1'], ['acct-c', 'c-c1']]) e.store.appendRecords(acc, c, [rec1(acc, c, `${c}-new-${i}`, Date.now(), 'common new')]);   // every ask: both conversations get a message
+        if (!r.ok || !r.next) { end = r; break; }
+        from = r.next;
+      }
+      return { asks: n, ok: !!end && end.ok, newDuring: end && end.newDuring };
+    } finally { e.stop(); }
+  };
+  const t = await carryScene(ENG, 'carry');
+  ok(t.ok && t.asks >= 3 && t.newDuring === 2, `two accounts, a conversation of each got messages while the agent's scan ran: the end counts ${t.newDuring} (the first account's count carried in the cursor to the second's end)`, t);
+  const r = await carryScene(engCopy(anchored(ENGINE_SRC, 'nextOut = SLN.nextOf(null, rec.id, carry, asker); break; }', 'nextOut = SLN.nextOf(null, rec.id, null, asker); break; }', 'the carry dropped between accounts'), 'carry-dropped'), 'carry-dropped');
+  ok(r.newDuring === 1, `RED (a copy dropping the carry when the slice moves to the next account): the end counts ${r.newDuring} — the leg above would go red`, r);
 }
 console.log('⑥b a retry joins the slice in flight (the join\'s red)');
 {

@@ -248,8 +248,9 @@ function searchSaid(kind, { q = '', saved = null, hiddenMatch = false } = {}) {
 const SEARCH_ORDER_TEXT = 'this search walks the conversations in a fixed order, not by time — the newest hits may be in a later answer';
 function searchEndWords({ newDuring, rewritten = 0 } = {}) {
   const out = [];
-  if (newDuring === null) out.push('new messages may have arrived while this search ran — ask again to include them');
-  else if (Number(newDuring) > 0) out.push(`${Number(newDuring)} conversation(s) got new messages while this search ran — ask again to include them`);
+  // 主开发 r10219 (1): «saved» (an older page landed counts too), «to be sure they are included» (never overstated as missing)
+  if (newDuring === null) out.push('messages may have been saved while this search ran — ask again to be sure they are included');
+  else if (Number(newDuring) > 0) out.push(`${Number(newDuring)} conversation(s) got messages saved while this search ran — ask again to be sure they are included`);
   if (Number(rewritten) > 0) out.push(`hits of ${Number(rewritten)} conversation(s) may repeat — they were rewritten while this search ran`);
   return out;
 }

@@ -2927,6 +2927,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     for (const r of fresh) rememberVendorId(set, r.vendorId);
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     { const k = `${adapterId}/${convId}`; if (dedup.get(k) === set) touchSet(k, set); }   // r7731: weighed at once
+    noteArrival(adapterId, path.basename(logPath(adapterId, convId)));   // 主开发 r10219 (1): an older page landed is an arrival — a running search says it at its end
     wrote(adapterId, convId, { kind: 'prepend', fresh });
     return { appended: fresh.length, duplicates, widened, oldestLanded: oldestLandedOf(fresh) };   // r7267 (A): the walk's progress is what landed
   }
@@ -2991,6 +2992,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // again while the page was written; none kept ⇒ that conversation's next writer reads the log, the page in it
     // r7731 (b): the learning is a HIT like every other — the set moves to the end of the use order and is weighed again
     { const k = `${adapterId}/${convId}`, cur = dedup.get(k); if (cur) { for (const x of fresh) rememberVendorId(cur, x.vendorId); const bp = basePlaces.get(k); if (bp) for (const x of fresh) notePlace(bp, x); touchSet(k, cur); } }
+    noteArrival(adapterId, path.basename(logPath(adapterId, convId)));   // 主开发 r10219 (1): an older page landed is an arrival — a running search says it at its end
     wrote(adapterId, convId, { kind: 'prepend', fresh });
     return { appended: fresh.length, duplicates, widened, oldestLanded: oldestLandedOf(fresh) };   // r7267 (A): the walk's progress is what landed
   }
@@ -3648,7 +3650,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   let arrivalSeq = 0, arrivalFloor = 0;
   const arrivals = new Map();   // `${adapterId}\u0000${log file name}` → { q, t } — in arrival order (a log appended again moves to the end)
   function trimArrivals() {
-    const old = Date.now() - ARRIVALS_AGE_MS;
+    const old = now() - ARRIVALS_AGE_MS;   // the store's clock (a suite's seam reaches the day bound)
     for (const [k, v] of arrivals) {
       if (arrivals.size <= arrivalsBound && v.t >= old) break;
       arrivals.delete(k);
@@ -3658,7 +3660,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function noteArrival(adapterId, logName) {
     const k = `${adapterId}\u0000${logName}`;
     arrivals.delete(k);
-    arrivals.set(k, { q: ++arrivalSeq, t: Date.now() });
+    arrivals.set(k, { q: ++arrivalSeq, t: now() });
     trimArrivals();
   }
   const arrivalMark = () => ({ e: arrivalEpoch, q: arrivalSeq });
@@ -3678,10 +3680,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** B-5ab4 step 4 (r10121 (2)): A PAUSED LOG's GENERATION — the 128 bytes just below the byte the walk stopped at (its unread part's
    *  newest lines). An append lands past them and never changes them; a rewrite (a trim, a compaction, an edit) that moves or changes
    *  the unread part does. A hash of bytes, never a word. */
-  async function genAt(fp, e) {
+  async function genAt(h, e) {   // 主开发 r10219 (2): read through the walk's OWN open handle — a rewrite between two opens never passes
     const at = Math.max(0, e - 128), buf = Buffer.alloc(e - at);
-    let h; try { h = await fs.promises.open(fp, 'r'); } catch { return ''; }
-    try { if (await readExact(h, buf, 0, buf.length, at) !== buf.length) return ''; } catch { return ''; } finally { try { await h.close(); } catch (e) { sayHandleClose(`${path.basename(fp)} (a search's generation read)`, e); } }
+    try { if (await readExact(h, buf, 0, buf.length, at) !== buf.length) return ''; } catch { return ''; }
     return crypto.createHash('sha1').update(buf).digest('hex').slice(0, 12);
   }
   /** B-5ab4 STEP 4 — THE READ-ONCE WALK (主开发 r10120's law, r10121's shape (A)): ONE SLICE of an account's message scan. The scan walks
@@ -3704,7 +3705,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const empty = { results: [], matched: 0, truncated: false, files: 0, unread: 0, rewritten: 0, scannedBytes: 0, total: 0, next: null, nextAt: null, stopped: false, oldestAt: null, arrived: undefined };
     if (!sNeedle) return empty;
     const sDir = path.join(msgsDir, safeSeg(adapterId));
-    const cur = from && typeof from === 'object' && typeof from.n === 'string' ? { n: from.n, e: Math.max(0, Math.floor(Number(from.e) || 0)), g: typeof from.g === 'string' ? from.g : '', m: markOf(from.m), r: Math.max(0, Math.floor(Number(from.r) || 0)) } : null;
+    const cur = from && typeof from === 'object' && typeof from.n === 'string' ? { n: from.n, e: Math.max(0, Math.floor(Number(from.e) || 0)), g: typeof from.g === 'string' ? from.g : '', m: markOf(from.m), r: Math.max(0, Math.floor(Number(from.r) || 0)), rl: typeof from.rl === 'string' ? from.rl : '' } : null;
     const mark = cur && cur.m ? cur.m : arrivalMark();   // THE SCAN's MARK: fixed at its first slice, handed on with every cursor
     let sNames = [];
     try { sNames = await fs.promises.readdir(sDir); } catch { return { ...empty, ...(cur ? {} : { arrived: arrivedSince(adapterId, new Set(), mark) }) }; }
@@ -3718,7 +3719,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       for (const n of sNames) if (n > cur.n) plan.push({ n });
     } else for (const n of sNames) plan.push({ n });
     let read = 0, files = 0, unread = 0, rewritten = cur ? cur.r : 0, matched = 0, stopped = false, oldestAt = null;
-    let lastDone = cur ? cur.n : null, pausedAt = null;
+    let lastDone = cur ? cur.n : null, pausedAt = null, rewrittenLast = cur ? cur.rl : '';
     const found = [];
     const over = () => read >= maxBytes || Date.now() - t1 >= sliceMs;
     let idx = 0;
@@ -3727,12 +3728,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (stop && stop()) { stopped = true; break; }
       if (idx > 0 && over()) break;   // the budget spent between two logs: the next slice begins at this one
       const logPath0 = path.join(sDir, n);
-      let stat0; try { stat0 = await fs.promises.stat(logPath0); } catch { unread++; lastDone = n; continue; }
-      // r10121 (2): a log REWRITTEN while the walk was paused inside it (shorter than the byte, or its unread part's newest bytes changed):
-      // the byte means nothing now — the log is read again WHOLE and counted (its hits may repeat)
-      let resumeAt = endAt;
-      if (endAt > 0 && (endAt > stat0.size || (await genAt(logPath0, endAt)) !== g)) { rewritten++; resumeAt = 0; }
       let handle; try { handle = await fs.promises.open(logPath0, 'r'); } catch { unread++; lastDone = n; continue; }
+      let stat0; try { stat0 = await handle.stat(); } catch { try { await handle.close(); } catch (e) { sayHandleClose(`${adapterId} (a search slice)`, e); } unread++; lastDone = n; continue; }   // the open file's own size (r10219 (2))
+      // r10121 (2): a log REWRITTEN while the walk was paused inside it (shorter than the byte, or its unread part's newest bytes changed):
+      // the byte means nothing now — the log is read again WHOLE and counted ONCE a conversation (its hits may repeat); judged through
+      // the handle this read holds (r10219 (2))
+      let resumeAt = endAt;
+      if (endAt > 0 && (endAt > stat0.size || (await genAt(handle, endAt)) !== g)) { if (n !== rewrittenLast) { rewritten++; rewrittenLast = n; } resumeAt = 0; }
       const ttl = sTitles.get(n) || '';
       const wanted = sWords.filter((w) => !ttl.includes(w));
       const judgeLine = (ln) => {
@@ -3742,7 +3744,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         const haystack = `${row.text || ''}\n${(row.author && (row.author.name || '')) || ''}\n${(row.attachments || []).map((a) => (isFileRow(a) ? a.name : '')).join(' ')}`.toLowerCase();
         if (wanted.every((w) => haystack.includes(w))) { matched++; found.push(row.convId ? patchedOne(adapterId, String(row.convId), row) : row); }
       };
-      let paused = 0, changed = false;
+      let paused = 0, changed = false, pausedGen = '';
       try {
         let wEnd = resumeAt > 0 ? resumeAt : stat0.size, wCarry = Buffer.alloc(0);
         while (wEnd > 0) {
@@ -3759,13 +3761,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (wEnd > 0) {
             // between two windows: Stop, or the budget spent — the lines before `wEnd + wCarry` are not read yet (they end before a
             // newline: never half a line), the next slice goes on from there
-            if ((stop && stop()) || over()) { paused = wEnd + wCarry.length; if (stop && stop()) stopped = true; break; }
+            if ((stop && stop()) || over()) { paused = wEnd + wCarry.length; pausedGen = await genAt(handle, paused); if (stop && stop()) stopped = true; break; }   // r10219 (2): before the handle closes
             await nextTurn();
           }
         }
       } catch { changed = true; } finally { try { await handle.close(); } catch (e) { sayHandleClose(`${adapterId} (a search slice)`, e); } }
       if (changed) { unread++; lastDone = n; }
-      else if (paused > 0) { pausedAt = { n, e: paused, g: await genAt(logPath0, paused) }; break; }
+      else if (paused > 0) { pausedAt = { n, e: paused, g: pausedGen }; break; }
       else { files++; lastDone = n; }
       if (found.length > limit * 4) { found.sort((a, b) => cmpRecord(b, a)); found.length = limit * 2; }
       if (stopped) break;
@@ -3773,8 +3775,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // WHERE THE NEXT SLICE BEGINS: in the log paused in (its byte), or after the last log read whole; the bound's edge = the newest instant
     // an unread log holds (the index's; a later message only raises it — the bound can come later, never wrongly early)
     let next = null, nextAt = null;
-    if (pausedAt) next = { n: pausedAt.n, e: pausedAt.e, g: pausedAt.g, m: mark, r: rewritten };
-    else if (idx < plan.length && lastDone !== null) next = { n: lastDone, e: 0, g: '', m: mark, r: rewritten };
+    if (pausedAt) next = { n: pausedAt.n, e: pausedAt.e, g: pausedAt.g, m: mark, r: rewritten, rl: rewrittenLast };
+    else if (idx < plan.length && plan[idx].endAt) next = { n: plan[idx].n, e: plan[idx].endAt, g: plan[idx].g, m: mark, r: rewritten, rl: rewrittenLast };   // r10219 (3): stopped before the paused log was begun — its byte kept
+    else if (idx < plan.length && lastDone !== null) next = { n: lastDone, e: 0, g: '', m: mark, r: rewritten, rl: rewrittenLast };
     if (next) for (let k = idx; k < plan.length; k++) { const a = sLastAt.has(plan[k].n) ? Number(sLastAt.get(plan[k].n)) || 0 : 0; if (a > 0 && (nextAt === null || a > nextAt)) nextAt = a; }
     found.sort((a, b) => cmpRecord(b, a));
     const truncated = found.length > limit;

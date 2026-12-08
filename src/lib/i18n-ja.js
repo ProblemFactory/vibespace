@@ -9571,8 +9571,8 @@ export default {
   "Nothing is saved here for this account yet": "このアカウントの保存済みメッセージはまだありません",
   "Searched the {n} most recently active of {total} conversations saved here": "ここに保存された {total} 件の会話のうち、最近動きのあった {n} 件を検索しました",
   "{n} found so far": "これまでに {n} 件",   // 主开发 r10121: the read-once walk
-  "{n} got new messages while this search ran — search again to include them": "{n} 件の会話にこの検索中に新しいメッセージが届きました — 含めるにはもう一度検索してください",   // 主开发 r10121: the read-once walk
-  "new messages may have arrived while this search ran — search again to include them": "この検索中に新しいメッセージが届いた可能性があります — 含めるにはもう一度検索してください",   // 主开发 r10121: the read-once walk
+  "{n} got messages saved while this search ran — search again to be sure they are included": "{n} 件の会話にこの検索中にメッセージが保存されました — 確実に含めるにはもう一度検索してください",   // 主开发 r10121: the read-once walk
+  "messages may have been saved while this search ran — search again to be sure they are included": "この検索中にメッセージが保存された可能性があります — 確実に含めるにはもう一度検索してください",   // 主开发 r10121: the read-once walk
   "hits of {n} conversations may repeat — they were rewritten while this search ran": "{n} 件の会話の結果が重複する可能性があります — この検索中に書き直されました",   // 主开发 r10121: the read-once walk
   "The search could not finish: {why}": "検索を最後まで行えませんでした：{why}",   // 主开发 r10021 (M3): a slice that failed is said, never «No message matches.»
   "Searching… {n} of {total} conversations read": "検索中… {total} 件の会話のうち {n} 件を読みました",   // B-5ab4 step 4 (lane lg-providers, 主开发 r9495 / r9583): the sliced search's coverage line

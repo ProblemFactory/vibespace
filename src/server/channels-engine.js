@@ -10281,19 +10281,21 @@ function create(deps = {}) {
   const carryOf = (c) => (c && typeof c === 'object' ? { d: c.d === null ? null : Math.max(0, Math.floor(Number(c.d) || 0)), w: Math.max(0, Math.floor(Number(c.w) || 0)) } : { d: 0, w: 0 });
   /** the walk's cursor (the store's {n, e, g, m, r}) → the sealed `next`; `acct` = the account it walks; `carry` = what the accounts the
    *  scan finished before said ({d: arrivals counted (null = not known), w: logs rewritten}) — an agent's scan over several accounts */
-  function nextOf(cur, acct = null, carry = null) {
-    const cy = carryOf(carry);
-    if (!cur || typeof cur !== 'object') return acct ? seal({ v: 2, a: String(acct), n: '', c: cy }) : null;   // an account from its first log
+  // 主开发 r10219 (5): `asker` = who the cursor is handed to (an agent's id) — sealed in, so another asker's cursor is refused by name
+  function nextOf(cur, acct = null, carry = null, asker = null) {
+    const cy = carryOf(carry), k = asker == null ? null : String(asker);
+    if (!cur || typeof cur !== 'object') return acct ? seal({ v: 2, a: String(acct), n: '', c: cy, k }) : null;   // an account from its first log
     const m = cur.m && typeof cur.m === 'object' ? { e: String(cur.m.e || ''), q: Number(cur.m.q) || 0 } : null;
-    return seal({ v: 2, ...(acct ? { a: String(acct) } : {}), n: String(cur.n || ''), e: Math.max(0, Math.floor(Number(cur.e) || 0)), g: String(cur.g || ''), m, r: Math.max(0, Math.floor(Number(cur.r) || 0)), c: cy });
+    return seal({ v: 2, ...(acct ? { a: String(acct) } : {}), n: String(cur.n || ''), e: Math.max(0, Math.floor(Number(cur.e) || 0)), g: String(cur.g || ''), m, r: Math.max(0, Math.floor(Number(cur.r) || 0)), rl: String(cur.rl || ''), c: cy, k });
   }
   /** the sealed `next` → {acct, cur, carry} | null (a cursor this process did not seal is no cursor: the caller refuses it by name) */
   function cursorOf(s) {
     if (typeof s !== 'string' || !s || s.length > 4096) return null;
     const o = unseal(s);
     if (!o || o.v !== 2 || typeof o.n !== 'string' || o.n.length > 512) return null;
-    if (o.n === '') return typeof o.a === 'string' && o.a ? { acct: o.a, cur: null, carry: carryOf(o.c) } : null;
-    return { acct: typeof o.a === 'string' ? o.a : null, cur: { n: o.n, e: Math.max(0, Math.floor(Number(o.e) || 0)), g: typeof o.g === 'string' ? o.g : '', m: o.m || null, r: Math.max(0, Math.floor(Number(o.r) || 0)) }, carry: carryOf(o.c) };
+    const asker = typeof o.k === 'string' ? o.k : null;
+    if (o.n === '') return typeof o.a === 'string' && o.a ? { acct: o.a, cur: null, carry: carryOf(o.c), asker } : null;
+    return { acct: typeof o.a === 'string' ? o.a : null, cur: { n: o.n, e: Math.max(0, Math.floor(Number(o.e) || 0)), g: typeof o.g === 'string' ? o.g : '', m: o.m || null, r: Math.max(0, Math.floor(Number(o.r) || 0)), rl: typeof o.rl === 'string' ? o.rl : '' }, carry: carryOf(o.c), asker };
   }
   function agentRelease() { agentRunning = Math.max(0, agentRunning - 1); const nx = agentLine.shift(); if (nx) nx.go(); }
   /** THE AGENTS' LANE: a slot when the lane is free → its release (once) | null (waited past AGENT_WAIT_MS — out of the line, nothing read) */
@@ -10311,7 +10313,7 @@ function create(deps = {}) {
   /** THE PERSON's LANE: one slice of one account's scan for one requester (`from` = the previous answer's `next`) */
   function personSlice(rec, query, { limit, from, who, convId, press = null }) {
     const c = from ? cursorOf(from) : null;
-    if (from && (!c || (c.acct && c.acct !== rec.id))) return Promise.resolve({ ok: false, code: 'bad-request', error: 'that search cursor is not one this hub handed on — search again' });
+    if (from && (!c || (c.acct && c.acct !== rec.id))) return Promise.resolve({ ok: false, code: 'bad-request', error: 'that search cursor is not one this hub handed on (or the hub restarted since) — search again' });
     const k = `${who || ''}\u0000${rec.id}`, fk = from || '', scope = convId ? String(convId) : '', pr = press == null ? '' : String(press).slice(0, 64);
     const was = personScans.get(k);
     // 主开发 r10021 (M1, R6): a scan is ONE press's — its words, its place, its SCOPE (one conversation or all) and the press that asked
