@@ -179,7 +179,9 @@ jobs:
         timeout-minutes: 5
         with:
           name: ci-fast-fail-logs-${{ github.sha }}-${{ matrix.part }}-node${{ matrix.node }}-attempt${{ github.run_attempt }}
-          path: data/ci-fast/fail-logs/*.log
+          path: |
+            data/ci-fast/fail-logs/*.log
+            data/ci-fast/fail-logs/*.hang.json
           if-no-files-found: ignore
           retention-days: 7
       # EVERY TRY THE GATE CALLS RED LEAVES ITS WHOLE OUTPUT, ON A GREEN JOB TOO (主开发 r5670 (1), lane bl-ci, 2026-11-28): a fast
@@ -203,6 +205,7 @@ jobs:
           path: |
             data/ci-fast/fail-logs/*.log
             !data/ci-fast/fail-logs/*.skip.*.log
+            data/ci-fast/fail-logs/*.hang.json
           if-no-files-found: ignore
           retention-days: 7
   # HOSTED HALF ONLY (lane ci-aidev-desktop-batch, design q-038 step ①,
@@ -401,6 +404,7 @@ jobs:
           name: chrome-suite-shots-${{ github.sha }}-${{ matrix.shard }}${{ matrix.node != 22 && format('-node{0}', matrix.node) || '' }}-attempt${{ github.run_attempt }}
           path: |
             data/ci-heavy/fail-logs/*.log
+            data/ci-heavy/fail-logs/*.hang.json
             /tmp/ci-ui-shots/
           if-no-files-found: ignore
           retention-days: 7

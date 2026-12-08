@@ -3367,10 +3367,16 @@ export function fastRetryRefusal(s, r, { noRetry = FAST_NO_RETRY } = {}) {
   if (s && r && Number(r.ms) > 0.8 * budgetFor(s)) return `it ran ${Math.round(Number(r.ms) / 1000)} s of its ${Math.round(budgetFor(s) / 1000)} s budget — a second try would cost the gate as much again`;
   return '';
 }
+/** THE NAMES THE GATE WRITES into a tier's fail-logs folder (主开发 r10342 (B), lane bl-ci): each writer builds its file by these, and
+ *  test-ci-gate's census matches each — with hang-report.mjs hangReportName — against the upload patterns of the job that runs that
+ *  tier: a written form no upload keeps is red by name (the hang report was the one thrown away). */
+export const failLogName = (sha, suite, attempt) => `${shortSha(sha)}.${suite}.${attempt}.log`;
+export const skipLogName = (sha, suite, attempt) => `${shortSha(sha)}.${suite}.skip.${attempt}.log`;
+export const shardReadingName = (sha) => `${shortSha(sha)}.shard-reading.log`;
 export function writeFailLog(dir, sha, s, r, attempt, { tag = '[ci]', log = console.log } = {}) {
   if (r.ok || r.absent || !r.full) return null;
   try {
-    const f = path.join(dir, `${shortSha(sha)}.${s.name}.${attempt}.log`);
+    const f = path.join(dir, failLogName(sha, s.name, attempt));
     fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, r.full);
     log(`  ${tag} the whole output of ${s.name} (try ${attempt}): ${f}`);
     return f;
@@ -3537,7 +3543,7 @@ export function wholeSkipOf(stdout) {
 export function writeSkipLog(dir, sha, s, r, attempt, { tag = '[ci]', log = console.log } = {}) {
   if (!r.ok || r.absent || !r.skips || !r.full) return null;
   try {
-    const f = path.join(dir, `${shortSha(sha)}.${s.name}.skip.${attempt}.log`);
+    const f = path.join(dir, skipLogName(sha, s.name, attempt));
     fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, r.full);
     log(`  ${tag} ${s.name} skipped ${r.skips.n} leg(s) — its whole output (try ${attempt}): ${f}`);
     return f;
@@ -6453,7 +6459,7 @@ export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing =
       const pl = placed ? placed(s, r) : null;   // U2: EVERY ✗ line placed, the run its own counted red (L1–L3) — PLACED by name, NOT retried; asked on the FIRST try only
       if (pl) {
         for (const l of placedSaid(s.name, pl)) log(l);
-        skippedLegs.push(placedLeg(s.name, pl, failDir ? path.join(failDir, `${shortSha(sha)}.${s.name}.1.log`) : null));   // its whole output: the fail log above
+        skippedLegs.push(placedLeg(s.name, pl, failDir ? path.join(failDir, failLogName(sha, s.name, 1)) : null));   // its whole output: the fail log above
         timings.push({ name: s.name, ms: r.ms, lane: String(lane), placed: pl.n }); noteSkips(s, { ...r, ok: true, skips: pl.skips }, 1); continue;   // L2: its own skips, as a green's
       }
       const no = stoppedBy ? `${stoppedBy} is red — the tier is stopping` : refusal(s, r);
@@ -6827,7 +6833,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     const readingWrite = (why) => {
       if (!dl) return null;
       const l = shardReadingLine({ job: jobName, nowMs: Date.now(), t0Ms: dl.t0Ms, total: heavy.length, done: reading.done, running: [...reading.running.values()] });
-      try { const f = path.join(d, 'fail-logs', `${shortSha(sha)}.shard-reading.log`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${new Date().toISOString()} ${why}: ${l}\n`); } catch { }
+      try { const f = path.join(d, 'fail-logs', shardReadingName(sha)); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${new Date().toISOString()} ${why}: ${l}\n`); } catch { }
       return l;
     };
     const readingSay = (why) => { const l = readingWrite(why); if (l && process.env.GITHUB_ACTIONS) console.log(`::notice title=ci-heavy-reading::${l}`); };
@@ -6923,7 +6929,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
         // them do not exist at that sha is a claim nobody made.
         if (r.absent) { absent.push(s.name); if (par) { parInFlight--; overlapCheck(); } continue; }
         const pl = !r.ok ? placedVerdict(s, r, placedTable.honoured) : null;   // U2: EVERY ✗ line placed, the run its own counted red (L1–L3) — PLACED by name, NOT retried
-        if (pl) { for (const l of placedSaid(s.name, pl)) console.log(l); placedLegs.push(placedLeg(s.name, pl, path.join(d, 'fail-logs', `${shortSha(sha)}.${s.name}.1.log`))); r = { ...r, ok: true, placed: pl.n, skips: pl.skips || undefined, selfSkip: pl.selfSkip }; }   // L2: its skips and a no-leg closing, as a green's
+        if (pl) { for (const l of placedSaid(s.name, pl)) console.log(l); placedLegs.push(placedLeg(s.name, pl, path.join(d, 'fail-logs', failLogName(sha, s.name, 1)))); r = { ...r, ok: true, placed: pl.n, skips: pl.skips || undefined, selfSkip: pl.selfSkip }; }   // L2: its skips and a no-leg closing, as a green's
         if (!r.ok) {
           // …BUT NEVER RETRY A SUITE WE OURSELVES KILLED. Supersession SIGTERMs
           // the process GROUP, so the suite in flight dies with the runner's
