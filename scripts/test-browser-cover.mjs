@@ -399,7 +399,7 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
   const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session';
   // THE STAND-IN: a tab's WebAuthn environment goes when ANY session of it goes — an explicit detach drops it at once (the browser answers
   // after); a socket that ends drops it `lateDropMs` later (the browser lets go after we saw it close: r9092 (6)'s deterministic red)
-  const standIn = ({ holdAx = 0, bigAttr = 0, lateDropMs = 0, silent = [], tabs = ['T1'], detachRefuse = false, attachLateMs = 0 } = {}) => {
+  const standIn = ({ holdAx = 0, bigAttr = 0, lateDropMs = 0, silent = [], tabs = ['T1'], detachRefuse = false, attachLateMs = 0, axName = 'Go' } = {}) => {
     const sessions = new Map(), env = new Set(), auths = new Map(), log = []; let n = 0, sockets = 0;
     const drop = (tid, why) => { if (!env.delete(tid)) return; for (const [a, t] of [...auths]) if (t === tid) auths.delete(a); log.push({ dropped: tid, why }); };
     const wss = new WS.WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
@@ -423,7 +423,7 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
           case 'Page.getFrameTree': return reply({ result: { frameTree: { frame: { id: tid, loaderId: 'L-' + tid, url: 'https://top.example/' } } } });
           case 'Page.createIsolatedWorld': return reply({ result: { executionContextId: 5 } });
           case 'Runtime.evaluate': return reply({ result: { result: { type: 'object', objectId: 'doc-' + tid } } });
-          case 'Accessibility.queryAXTree': { const ans = () => reply({ result: { nodes: [{ backendDOMNodeId: 77, role: { value: 'button' }, name: { value: 'Go' } }] } }); if (holdAx) { setTimeout(ans, holdAx); return undefined; } return ans(); }
+          case 'Accessibility.queryAXTree': { const ans = () => reply({ result: { nodes: [{ backendDOMNodeId: 77, role: { value: 'button' }, name: { value: axName } }] } }); if (holdAx) { setTimeout(ans, holdAx); return undefined; } return ans(); }
           case 'Page.getLayoutMetrics': return reply({ result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1, offsetX: 0, offsetY: 0 } } });
           case 'DOM.resolveNode': return reply({ result: { object: { objectId: 'o-' + p.backendNodeId } } });
           case 'Runtime.callFunctionOn': return reply({ result: { result: { value: p.functionDeclaration === CR.RECT_FN ? { x: 100, y: 100, w: 120, h: 50, vw: 400, vh: 300 } : p.functionDeclaration === CV.COVER_WALK_FN ? { inside: true, label: false, dialog: false, owner: false } : null } } });
@@ -459,12 +459,12 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
     return { ch, dl, lines, done: async () => { dl.shutdown(); await ch.close(); } };
   };
   // A PRESS BY A REF: the ref's resolution's short socket, then the cover read's own — each ends at the door before the press returns
-  const press = async (Dm, opts = {}, { boundMs = 2000 } = {}) => {
+  const press = async (Dm, opts = {}, { boundMs = 2000, refName = 'Go' } = {}) => {
     const X = await world6(Dm, opts);
     try {
       const a0 = authOf(X.dl), s0 = X.ch.sockets(), w0 = X.dl._watches.get(PID).ws;
       X.dl.noteActiveTab(tgt, 'T1');
-      await X.dl.noteSnapshot(tgt, { parsedRefs: [{ ref: 'e1', role: 'button', name: 'Go', nth: 0 }] });
+      await X.dl.noteSnapshot(tgt, { parsedRefs: [{ ref: 'e1', role: 'button', name: refName, nth: 0 }] });
       const rec = await X.dl.coverAt(tgt, { argv: ['click', '@e1'], boundMs });
       const aRet = authOf(X.dl), atReturn = X.ch.known(aRet);
       await sleep6(600);   // r9050 (1): a drop that lands late shows here
@@ -476,6 +476,23 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
     } finally { await X.done(); }
   };
   const r = await press(D);
+  // row B-f72e (主开发 r10331 (4)): THE SPEC CHECK IS THE FILL ROAD's — a click on an UNNAMED ref (an icon button with no name) keeps the
+  // cover verdict the release gave it; RED: a lookup that checks the spec on every road (as 5113a95be did) leaves it unresolved, not judged
+  {
+    const un = await press(D, { axName: '' }, { refName: '' });
+    ok(!!un.rec && un.rec.why !== 'unresolved' && un.rec.state === r.rec.state, '⑥ (row B-f72e) a click on an UNNAMED ref still gets its cover verdict — the fill road\'s spec check does not reach the cover read', J({ un: un.rec, named: r.rec }));
+    const LFP = path.join(REPO, 'src/server/browser-login-fill.js'), LFT = fs.readFileSync(LFP, 'utf8'), DP = path.join(REPO, 'src/server/browser-dialogs.js'), DT = fs.readFileSync(DP, 'utf8');
+    const compileF = (abs, src) => { const Mm = require('module'); const m = new Mm(abs, null); m.filename = abs; m.paths = Mm._nodeModulePaths(path.dirname(abs)); m._compile(src, abs); return m.exports; };
+    const SPEC_DEFAULT = '  confirmSpec = false,', LF_REQ = "require('./browser-login-fill.js')";
+    const formedF = LFT.split(SPEC_DEFAULT).length === 2 && DT.split(LF_REQ).length >= 2;
+    let unR = null;
+    if (formedF) {
+      globalThis.__f72eEveryRoadLF = compileF(LFP, LFT.replace(SPEC_DEFAULT, '  confirmSpec = true,'));
+      const DR = compileF(DP, DT.split(LF_REQ).join('globalThis.__f72eEveryRoadLF'));
+      try { unR = await press(DR, { axName: '' }, { refName: '' }); } finally { delete globalThis.__f72eEveryRoadLF; }
+    }
+    ok(formedF && !!unR && !!unR.rec && unR.rec.why === 'unresolved', 'RED (a lookup that checks the spec on every road, as 5113a95be did): the click on the unnamed ref is not judged (unresolved) — the leg above is red on it', J(unR && unR.rec));
+  }
   ok(r.sockets === 2 && r.atReturn && r.late && r.repaired && r.saidResolve === 1 && r.saidRead === 1 && !!r.rec && r.watchSame,
     '⑥ (a) a press by a ref: the ref\'s resolution and the cover read each open their OWN short socket (N2\'s bound); each socket\'s close, SEEN, goes through the ONE door, which pairs the tab\'s authenticator again, said once by its road — KNOWN when the press returns AND 600 ms later', J(r));
   const big = await press(D, { bigAttr: 5 * 1024 * 1024 });

@@ -6094,9 +6094,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           maxPayloadBytes: axMaxPayloadBytes,
           timeoutMs: axQueryTimeoutMs,
           maxNodes: axMaxNodes,
+          confirmSpec: true,   // row B-f72e (主开发 r10331 (4)): the fill road's spec check — a part with no name or of the generic role refused by its name
           onClosed: rEnd.tell,
         });
         await tabLetGo(w.profileId, e.targetId, 'a ref\'s resolution', { hard: !!(await rEnd.wait()).hard }); // B-8b15 stage 1 (r9050): its short socket (N2's bound), its close SEEN, took the tab's authenticator — the ONE door pairs it again before the fill goes on
+        if (rr && !rr.ok && rr.code === 'login_ref_unconfirmed') return { ok: false, code: rr.code, why: rr.why, error: rr.error };   // row B-f72e (主开发 r10331 (1)): the refusal keeps its OWN name through the door
         if (!rr || !rr.ok || !rr.entry) {
           return {
             ok: false,

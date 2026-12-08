@@ -141,9 +141,10 @@ const mode = ${JSON.stringify(mode)};
   '/table-large': (url) => {
     const rowsN = Math.max(1, Math.min(6000, Number((url && url.searchParams.get('rows')) || 3000) || 3000));
     const unlabelled = url && url.searchParams.get('unlabelled') === '1';
+    const sameName = url && /^[A-Za-z ]{1,24}$/.test(url.searchParams.get('samename') || '') ? url.searchParams.get('samename') : null;   // row B-f72e (r10331 (3)): every row's box ONE shared name
     const rows = [];
     for (let i = 0; i < rowsN; i++) {
-      rows.push(`<tr><td><a href="#r${i}">link ${i}</a></td><td><button type="button">btn ${i}</button></td><td><input value="v${i}"${unlabelled ? '' : ` aria-label="row ${i}"`}></td></tr>`);
+      rows.push(`<tr><td><a href="#r${i}">link ${i}</a></td><td><button type="button">btn ${i}</button></td><td><input value="v${i}"${sameName ? ` aria-label="${sameName}"` : unlabelled ? '' : ` aria-label="row ${i}"`}></td></tr>`);
     }
     return page(`Large table (${rowsN})`, `<form id="lf"><input id="lu" type="email" aria-label="Email"><input id="lp" type="password"${unlabelled ? '' : ' aria-label="Password"'}><button type="button" class="btn" id="lgo">Sign in</button></form><table>${rows.join('')}</table>`,
     `${post}

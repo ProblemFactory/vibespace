@@ -1317,12 +1317,14 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
       'N2: fill @e3001 --vault on 3,000-row page uses 1 bounded queryAXTree call (0 getFullAXTree), fills password, and keeps watch open',
       { fullAxOnFill: fullAxOnFill.length, queryAxOnFill: queryAxOnFill.length, downDelta: downAfterFill - downBeforeSnap });
 
-    // Oversize AX reply (> 4 MiB on 3,000 unlabelled textboxes with `axPadBytes: 2000`) -> `target_not_found` naming limit, watch STILL open!
+    // Oversize AX reply (> 4 MiB on 3,000 textboxes of ONE name with `axPadBytes: 2000`) -> `target_not_found` naming limit, watch STILL open!
+    // (row B-f72e, 主开发 r10331 (3): the boxes and the ref share ONE name, so the bounded query runs and meets the size bound — an UNNAMED ref
+    // is now refused by its own name before any read, asserted below through the fill door)
     fkStd.navigate(tidB, 'https://shop.example.test/unlabelled-huge');
     await new Promise((r) => setTimeout(r, 15));
-    const unlabelled3000 = Array.from({ length: 3000 }, (_, i) => ({ id: `u${i}`, tag: 'input', type: 'password', name: '' }));
+    const unlabelled3000 = Array.from({ length: 3000 }, (_, i) => ({ id: `u${i}`, tag: 'input', type: 'password', name: 'Password' }));
     fkStd.setDom(tidB, { url: 'https://shop.example.test/unlabelled-huge', elements: unlabelled3000, axPadBytes: 2000 });
-    await wB.noteSnapshot({ profileId: 'bp-r24', browserKey: 'bk-r24' }, { parsedRefs: [{ ref: '@e1', role: 'textbox', name: '', nth: 0 }], targetId: tidB });
+    await wB.noteSnapshot({ profileId: 'bp-r24', browserKey: 'bk-r24' }, { parsedRefs: [{ ref: '@e1', role: 'textbox', name: 'Password', nth: 0 }], targetId: tidB });
     const fillOversize = await wB.fillVaultField({ profileId: 'bp-r24', browserKey: 'bk-r24' }, {
       targetId: tidB, target: '@e1', spec: 'shop.example.test#alice/password', facts: { conversationKeys: ['conv-r24'] },
     });
@@ -1330,6 +1332,34 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
     ok(!fillOversize.ok && fillOversize.code === 'target_not_found' && gateOf(/limit|MiB/i.test(fillOversize.error || '')) && downAfterOversize === downBeforeSnap,
       'N2: > 4 MiB AX reply on dedicated socket refuses target_not_found naming the safety limit and NEVER drops the watch socket',
       { fillOversize, downDelta: downAfterOversize - downBeforeSnap });
+    // 主开发 r10331 (1) (row B-f72e): THROUGH THE FILL DOOR an UNNAMED ref is refused by its OWN name (login_ref_unconfirmed, unnamed) —
+    // before any read, nothing typed; never renamed target_not_found (the route would add an other-site-frame sentence to that one).
+    // RED: a dialogs copy whose door renames every refused lookup target_not_found, as 5113a95be did
+    const unnamedFill = async (w) => {
+      await w.noteSnapshot({ profileId: 'bp-r24', browserKey: 'bk-r24' }, { parsedRefs: [{ ref: '@e1', role: 'textbox', name: '', nth: 0 }], targetId: tidB });
+      return w.fillVaultField({ profileId: 'bp-r24', browserKey: 'bk-r24' }, { targetId: tidB, target: '@e1', spec: 'shop.example.test#alice/password', facts: { conversationKeys: ['conv-r24'] } });
+    };
+    const axMarkU = fkStd.mark();
+    const fillUnnamed = await unnamedFill(wB);
+    const callsUnnamed = fkStd.calls().filter((c) => c.seq > axMarkU);
+    ok(!fillUnnamed.ok && fillUnnamed.code === 'login_ref_unconfirmed' && fillUnnamed.why === 'unnamed' && /CSS selector/.test(fillUnnamed.error || '') && !callsUnnamed.some((c) => c.method === 'Accessibility.queryAXTree' || c.method === 'Input.insertText'),
+      'r10331 (1): through the fill DOOR an unnamed ref is refused by its OWN name (login_ref_unconfirmed, unnamed) with its recipe — no query asked, nothing typed',
+      { code: fillUnnamed.code, why: fillUnnamed.why });
+    {
+      const BDPu = path.join(REPO, 'src/server/browser-dialogs.js'), BDTu = fs.readFileSync(BDPu, 'utf8');
+      const PASS = "        if (rr && !rr.ok && rr.code === 'login_ref_unconfirmed') return { ok: false, code: rr.code, why: rr.why, error: rr.error };";
+      const compileU = (abs, src) => { const Mm = require('module'); const m = new Mm(abs, null); m.filename = abs; m.paths = Mm._nodeModulePaths(path.dirname(abs)); m._compile(src, abs); return m.exports; };
+      const formedU = BDTu.split(PASS).length === 2;
+      let redU = null;
+      if (formedU) {
+        const DmU = compileU(BDPu, BDTu.replace(PASS, '        // (the door renames every refused lookup, as 5113a95be did)'));
+        const wBU = DmU.create({ keeper: skB, log: quiet, enableTimeoutMs: 400, holdersOf: () => holdersB, leaseCountOf: () => holdersB.filter((h) => !h.human).length, logins: logB, forYou: { add: (_pid, it) => { fyB.push(it); return `fy-${fyB.length}`; }, resolve() {} }, wipeMaxScanPositions: 1024, axMaxPayloadBytes: 4 * 1024 * 1024 });
+        wB.disarm('bp-r24', 'f72e-red');
+        await wBU.arm('bp-r24');
+        try { redU = await unnamedFill(wBU); } finally { try { wBU.disarm('bp-r24', 'f72e-red-end'); } catch { } await wB.arm('bp-r24'); }
+      }
+      ok(formedU && !!redU && redU.code === 'target_not_found', 'RED (a door that renames every refused lookup, as 5113a95be did): the unnamed ref reads «target_not_found» — the leg above is red on it', redU && { code: redU.code });
+    }
 
     // 5. N5 (Ruling A accidental focus-steal guard): Post-prepare DOM & macrotask steals (`mo-inert`, `focus`, `click`, `strip-inert`, `select`, `move`, `replace`) with `preInsertDelayMs: 25`
     fkStd.mode.preInsertDelayMs = 25;

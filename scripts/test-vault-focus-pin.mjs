@@ -422,14 +422,14 @@ console.log('§10 the real-kernel row\'s fast twin: its premises read in the pag
 console.log('§11 row B-f72e: the node a stored value is typed into is the node the ref names — read back before a byte is typed; an unnamed or generic part, or a read-back that differs, refused by name');
 /** ONE fill by a ref on a fresh stand-in kernel: the lookup first (resolveSnapshotRef, its own short socket), then fillVaultElement with
  *  the entry it found (or the entry given) — the scene's sends, the page's values, how many inserts, whether the node was ever bound */
-async function refScene({ elements, parsedRef = null, entry = null, slot = 'user', secret = false, value = 'vfp-user-' + crypto.randomBytes(3).toString('hex'), mod = LF }) {
+async function refScene({ elements, parsedRef = null, entry = null, slot = 'user', secret = false, value = 'vfp-user-' + crypto.randomBytes(3).toString('hex'), mod = LF, confirmSpec = true }) {
   const fk = await startFakeKernel({ firstUrl: URL0, mode: {} });
   const sent = [];
   try {
     const tid = fk.targets()[0].targetId;
     fk.setDom(tid, { url: URL0, elements });
     let rr = null, opened = null;
-    if (parsedRef) rr = await mod.resolveSnapshotRef({ wsUrl: fk.wsUrl, WebSocketImpl: WebSocket, targetId: tid, parsedRef, onClosed: (x) => { opened = !(x && x.opened === false); } });
+    if (parsedRef) rr = await mod.resolveSnapshotRef({ wsUrl: fk.wsUrl, WebSocketImpl: WebSocket, targetId: tid, parsedRef, confirmSpec, onClosed: (x) => { opened = !(x && x.opened === false); } });   // confirmSpec: the fill road's word (the dialogs fill hands it), the cover read's none
     const refEntry = entry || (rr && rr.ok ? rr.entry : null);
     let res = null;
     if (refEntry) {
@@ -451,7 +451,7 @@ async function refScene({ elements, parsedRef = null, entry = null, slot = 'user
 }
 // THE RELEASE's LINES (314efd39f): a copy without the spec's verdict in the lookup and without the read-back in the fill — each leg's red
 const RELEASE_LINES = M.load(LF_REL, anchored(anchored(LF_SRC,
-  "  const specV = refSpecVerdict(parsedRef, key);   // 主开发 r10302 (row B-f72e): a part with no name, or of the generic role — refused before any read\n  if (!specV.ok) { unopened(); return specV; }\n", '', 'no spec verdict'),
+  "  if (confirmSpec) { const specV = refSpecVerdict(parsedRef, key); if (!specV.ok) { unopened(); return specV; } }   // 主开发 r10302 / r10331 (row B-f72e): the FILL road only — no name, or the generic role, refused before any read\n", '', 'no spec verdict'),
   "    const rb = await readBackRef(send, refEntry.backendNodeId, refEntry.spec, targetStr);\n    if (!rb.ok) return { ok: false, code: rb.code, why: rb.why, error: rb.error };\n", '', 'no read-back'), 'release-ref-lines');
 {
   // PURE: which specs may ever be confirmed
@@ -497,6 +497,20 @@ const RELEASE_LINES = M.load(LF_REL, anchored(anchored(LF_SRC,
   const w = await refScene({ elements: [{ id: 'hint', tag: 'input', type: 'text', name: 'Password hint', backendNodeId: 961 }], parsedRef: { ref: '@e1', role: 'textbox', name: 'Password hint', nth: 0 }, slot: 'current', secret: true, value: SECRET });
   ok(!!w.res && w.res.ok === false && w.res.code === 'login_bad_field' && w.inserts === 0 && w.dom.hint === '' && !w.leaked, '(3) the sign-in word slot\'s own type check stands beside the read-back: a named text field reads back right and is still refused (login_bad_field)', { res: w.res });
   const fails = await LF.readBackRef(async () => ({ error: { message: 'gone' } }), 7, { role: 'textbox', name: 'Email' }, '@e1');
+  const slow = await LF.readBackRef(async () => ({ timeout: true }), 7, { role: 'textbox', name: 'Email' }, '@e1');
+  ok(slow.ok === false && slow.why === 'read_failed', 'r10331 (5): a read-back that times out refuses (read_failed) — never «the same»', slow);
+  // r10331 (4): THE SPEC CHECK IS THE FILL ROAD's — the lookup with no fill word (the click's cover read) resolves the measured page's
+  // unnamed generic part as the release did, so a click there keeps its cover verdict; the fill road refuses it by its name
+  const coverRoad = await refScene({ elements: MEASURED, parsedRef: SPEC_A, confirmSpec: false });
+  ok(!!coverRoad.rr && coverRoad.rr.ok === true && Number.isInteger(coverRoad.rr.entry.backendNodeId), 'r10331 (4): the lookup without the fill road\'s word (the click\'s cover read) resolves an unnamed generic ref as at the release — the spec check is the fill\'s alone', coverRoad.rr && coverRoad.rr.entry);
+  // r10331 (2): THE RECIPE WORKS AS WRITTEN — its own words, fed to the REAL parser (src/browser-verbs.js parseFillVaultArgs), give the
+  // selector as the target and the entry and field as the spec (the sentence and the parser cannot drift apart)
+  const V = require(path.join(REPO, 'src/browser-verbs.js'));
+  const cmd = String(LF.REF_RECIPE).split('vibespace-browser ')[1] || '';
+  const words = (cmd.replace('<selector>', '#editor').replace('<entry>/<field>', 'shop.example.test#alice/user').match(/"[^"]*"|\S+/g) || []).map((w) => w.replace(/^"|"$/g, ''));
+  const parsed = V.parseFillVaultArgs(words);
+  ok(parsed.ok === true && parsed.target === '#editor' && parsed.spec === 'shop.example.test#alice/user' && a.rr && a.rr.error.includes(LF.REF_RECIPE),
+    'r10331 (2): the refusal\'s recipe, fed to the real parser as written, reads the selector as the target and the entry and field as the vault spec — and the refusal says it whole', { words, parsed });
   ok(fails.ok === false && fails.why === 'read_failed', 'a read-back whose read fails refuses (not read is never «the same»)', fails);
 }
 

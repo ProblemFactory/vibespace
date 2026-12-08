@@ -1121,8 +1121,9 @@ try {
         `N2 on real Chrome: fill @ref --vault on 3,000-row table resolves via dedicated queryAXTree (0 getFullAXTree, watch open, max loop lag ${maxLoopLagMs.toFixed(1)} ms < 50 ms)`,
         { fuCode: fu3000.code, fpCode: fp3000.code, fullAxDelta, downDelta: downAfterFill3000 - downSnap0, maxLoopLagMs: +maxLoopLagMs.toFixed(2) });
 
-      // N2 oversize AX cap on REAL Chrome (`axMaxPayloadBytes: 16384` on 300 unlabelled inputs): refuses 409 [target_not_found] naming limit while watch stays open!
-      await run(['open', `${SITE}/table-large?rows=300&unlabelled=1`]);
+      // N2 oversize AX cap on REAL Chrome (`axMaxPayloadBytes: 16384` on 300 inputs of ONE name): refuses 409 [target_not_found] naming limit while watch stays open!
+      // (row B-f72e, 主开发 r10331 (3): the boxes and the ref share ONE name — an UNNAMED ref is refused by its own name before any read, asserted below)
+      await run(['open', `${SITE}/table-large?rows=300&samename=Row`]);
       w.dialogs.disarm(w.prof.id, 'n2-oversize-subwatch');
       {
         const ovEvs = [];
@@ -1137,7 +1138,7 @@ try {
         dOv.onChange((ev) => ovEvs.push(ev));
         await dOv.arm(w.prof.id);
         const downOv0 = ovEvs.filter((x) => x.kind === 'down').length;
-        await dOv.noteSnapshot({ profileId: w.prof.id, browserKey: 'bk-0000f1a1' }, { parsedRefs: [{ ref: '@e1', role: 'textbox', name: '', nth: 0 }] });
+        await dOv.noteSnapshot({ profileId: w.prof.id, browserKey: 'bk-0000f1a1' }, { parsedRefs: [{ ref: '@e1', role: 'textbox', name: 'Row', nth: 0 }] });
         const ovRes = await dOv.fillVaultField({ profileId: w.prof.id, browserKey: 'bk-0000f1a1' }, {
           target: '@e1', spec: `${SITE}#${USER}/password`, facts: { conversationKeys: ['conv-1'] },
         });
@@ -1145,6 +1146,9 @@ try {
         ok(!ovRes.ok && ovRes.code === 'target_not_found' && /limit|MiB/i.test(ovRes.error || '') && downOv1 === downOv0,
           'N2 on real Chrome: oversized AX reply on dedicated socket refuses target_not_found naming the safety limit while watch stays open',
           { ovRes, downDelta: downOv1 - downOv0 });
+        await dOv.noteSnapshot({ profileId: w.prof.id, browserKey: 'bk-0000f1a1' }, { parsedRefs: [{ ref: '@e1', role: 'textbox', name: '', nth: 0 }] });
+        const unRes = await dOv.fillVaultField({ profileId: w.prof.id, browserKey: 'bk-0000f1a1' }, { target: '@e1', spec: `${SITE}#${USER}/password`, facts: { conversationKeys: ['conv-1'] } });
+        ok(!unRes.ok && unRes.code === 'login_ref_unconfirmed' && unRes.why === 'unnamed', 'row B-f72e (r10331 (3)) on real Chrome: an UNNAMED ref is refused by its OWN name through the fill door (login_ref_unconfirmed) — nothing typed', { code: unRes.code, why: unRes.why });
         dOv.shutdown();
       }
       await w.dialogs.arm(w.prof.id);

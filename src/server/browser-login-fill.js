@@ -1472,7 +1472,7 @@ function axRoleAliasesOf(wantRole) {
 // by its name (login_ref_unconfirmed) with the recipe — nothing focused, nothing typed. Its limit, said: two NAMED parts of one role and
 // one name (two fields both named «Name») read back alike — their order decides, as before.
 const REF_UNCONFIRMED = 'login_ref_unconfirmed';
-const REF_RECIPE = 'name the field by a CSS selector instead (fill --vault "<selector>" ...)';
+const REF_RECIPE = 'name the field by a CSS selector instead: vibespace-browser fill "<selector>" --vault <entry>/<field>';   // r10331 (2): the command's real shape (parseFillVaultArgs reads it back in a leg)
 /** PURE: may a ref's spec (the page's list: role, name) ever be confirmed? → { ok: true } | { ok: false, code, why, error } */
 function refSpecVerdict(spec, key = 'the ref') {
   const role = spec && typeof spec === 'object' ? String(spec.role || '').toLowerCase().trim() : '';
@@ -1782,6 +1782,7 @@ async function resolveSnapshotRef({
   timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS,
   maxNodes = DEFAULT_AX_MAX_NODES,
   onClosed = null, // B-8b15 stage 1 (r9050 / r9092 (3)): handed to its short socket — told once on every end, { seen, hard }
+  confirmSpec = false, // row B-f72e (r10331 (4)): the FILL road's word — a spec with no name or of the generic role refused before any read; the click's cover read keeps the release's lookup
 } = {}) {
   const unopened = () => { if (typeof onClosed === 'function') { try { onClosed({ seen: true, hard: false, opened: false }); } catch { /* the caller's */ } } };   // (an end before any socket: nothing attached)
   if (!parsedRef || typeof parsedRef !== 'object' || !parsedRef.ref) {
@@ -1796,8 +1797,7 @@ async function resolveSnapshotRef({
     unopened();
     return { ok: false, code: 'target_not_found', reason: 'not_found', error: `element ${key} has no accessibility role in the latest snapshot` };
   }
-  const specV = refSpecVerdict(parsedRef, key);   // 主开发 r10302 (row B-f72e): a part with no name, or of the generic role — refused before any read
-  if (!specV.ok) { unopened(); return specV; }
+  if (confirmSpec) { const specV = refSpecVerdict(parsedRef, key); if (!specV.ok) { unopened(); return specV; } }   // 主开发 r10302 / r10331 (row B-f72e): the FILL road only — no name, or the generic role, refused before any read
   const spec = { role: wantRole, name: wantName };   // the page's list, carried with every entry found: the fill reads the node back against it
   if (!wsUrl || !targetId) {
     unopened();
@@ -2506,7 +2506,7 @@ module.exports = {
   openIsolatedOrigin,
   openIsolatedChildOrigin, // B-5f2e (r5720)
   resolveSnapshotRef,
-  refSpecVerdict, readBackRef, REF_UNCONFIRMED,   // 主开发 r10302 (row B-f72e): the ONE read-back of a ref, every caller of the lookup
+  refSpecVerdict, readBackRef, REF_UNCONFIRMED, REF_RECIPE,   // 主开发 r10302 (row B-f72e): the ONE read-back of a ref, every caller of the lookup
   SHORT_CLOSE_WAIT_MS, // B-8b15 stage 1 (r9092 (6)): the short socket's close wait
   openShortCdpSession, // row B-8b15 (主开发 r8038): the cover read's own short session — the fill's rule (never the standing watch socket), read-only reuse
   ownFrameTargetInfos, // B-5f2e (line 2)
