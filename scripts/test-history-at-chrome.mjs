@@ -673,6 +673,10 @@ try {
         await P.ev(`(() => { const v = ${V}; v._seqPoisoned = true; v._reattach(); return true; })()`);
         const rd = await until(() => P.ev(`(${V}._gapRedraws || 0) > ${r0} ? true : null`), 20000, 100);
         if (!rd) { out.why = 'the redraw did not land'; return out; }
+        // the press's own wait is the map probe: the redraw's OWN probe answers first, so a map drawn after the hand-over is the held
+        // reply's alone (its first read at 3e368f2a5 counted the redraw's own late map — the held probe's trace said «probe:stale»);
+        // today's judge keeps the held probe's latch, so no map of the redraw's comes — the bound passes and the held reply writes it
+        if (c.d === 'PRESS') await until(() => P.ev(`${V}._gapMinimapActive ? true : null`), 10000, 100);
       } else if (c.l === 'JUMP2') {
         const jl = await P.ev(`(async () => { const v = ${V}; const r = await v._chatMinimap._jumpToTime(${ts(50)}, 50); return !!r && !!v._teleported; })()`);
         if (!jl) { out.why = 'the second jump did not land'; return out; }
