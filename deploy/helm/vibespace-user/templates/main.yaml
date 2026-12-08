@@ -355,6 +355,14 @@ spec:
             - name: VIBESPACE_APP_SYSTEM
               value: "1"
             {{- end }}
+            {{- $diskLimit := "" }}{{- with .Values.resources }}{{- with .limits }}{{- $diskLimit = index . "ephemeral-storage" }}{{- end }}{{- end }}
+            {{- if $diskLimit }}
+            {{- /* B-0a39 (主开发 r10351 (C)): THIS POD's LOCAL-DISK LIMIT, handed by the cluster's downward API — the hub's disk watch
+                   (src/server/disk-pressure-watch.js) reads it and tells its person before the limit ends the pod; no limit set, no
+                   entry, and the watch stays dormant. A pod has it only once rebuilt by a chart upgrade */}}
+            - name: VIBESPACE_DISK_LIMIT
+              valueFrom: { resourceFieldRef: { containerName: vibespace, resource: limits.ephemeral-storage } }
+            {{- end }}
             {{- with (and .Values.jobs .Values.jobs.memoryMb) }}
             # Background Work's memory bound default (lane jobs-memory-bound): a
             # job past it is stopped by name, before it can take the pod down

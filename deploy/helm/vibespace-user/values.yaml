@@ -80,6 +80,9 @@ podRelease:
 #                 an instance that writes more is evicted ALONE (its sessions
 #                 restart; the home PVC is untouched) instead of filling the
 #                 node for everyone. `=null` on either key drops it.
+#   the limit is HANDED to the hub as VIBESPACE_DISK_LIMIT (the downward API, B-0a39): its disk watch walks
+#                 what the pod wrote outside the home and tells its person at 70 % of it, before the
+#                 cluster ends the pod; no limit, no entry, no walk.
 resources:
   requests: { cpu: "1", memory: "4Gi", ephemeral-storage: "2Gi" }
   limits:   { cpu: "8", memory: "32Gi", ephemeral-storage: "20Gi" }
