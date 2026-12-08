@@ -144,7 +144,7 @@ export function rowMenu(r, x = {}) {
   if (!notOurs(r)) out.push({ id: 'environment', label: t('Environment…'), title: t('This profile\'s time zone, language and location — what its browser tells the sites it opens; applied at its next start') });
   out.push({ id: 'rename', label: t('Rename…') });
   // row B-456e U1 (r9826 (4)): A PERSON CAN ALWAYS END THEIR OWN BROWSER — a browser set aside is ended only by this press, behind its confirm
-  if (x.held && x.held.endable && !x.held.ended) out.push({ id: 'end-held', label: t('End it…'), warn: true, title: t('End this browser by its identity — VibeSpace asks first whose it may be') });
+  if (x.held && x.held.endable) out.push({ id: 'end-held', label: t('End it…'), warn: true, title: t('End this browser by its identity — VibeSpace asks first whose it may be') });
   if (r.live) out.push({ id: 'stop', label: t('Stop'), title: t('Stop this profile\'s browser now — its logins stay in the profile; the next command starts it again (this also resets a browser that keeps closing)') });
   if (hung(r, x)) { /* Restart is the row's primary (never twice) */ } else if (x.stuck && x.stuck.action && r.live && !r.host) out.push({ id: 'restart', label: String(x.stuck.action), title: String(x.stuck.tooltip || '') });
   else if (x.autoDialogs) out.push({ id: 'restart-hold', label: t('Restart to hold dialogs'), title: t('Restart this browser so VibeSpace holds leave-page dialogs for a decision instead of the browser accepting them — its tabs close, logins stay') });

@@ -64,13 +64,18 @@ function writeIdFile(configDir, doc) {
   require('./fd-close.js').renameSynced(`${f}.tmp-${crypto.randomBytes(4).toString('hex')}`, f, Buffer.from(JSON.stringify(doc)), { mode: 0o600, where: 'the hub mark' });
   return f;
 }
-/** THE CLAIM written in the HANDED home: made exclusively (two starts at once, one claim); retaken through the same synced write when
- *  its holder is gone (or it is this process) — made again at every start from this process's own facts. → the claim's file */
-function writeClaim(home, id, doc) {
+/** THE CLAIM written in the HANDED home. Made with an exclusive create when there is none. An existing claim is RETAKEN only when its
+ *  holder is gone or is this very process (read first: a live other holder wins → `claim_held`), and a retake is READ BACK (two retakes
+ *  at the same moment: the one whose claim is not read back is told `claim_lost`, and its caller judges again). → the claim's file */
+function writeClaim(home, id, doc, { alive = null } = {}) {
   const f = claimFileOf(home, id);
   fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
   try { fs.writeFileSync(f, JSON.stringify(doc), { flag: 'wx', mode: 0o600 }); return f; } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
+  const cur = claimDocOf(readSmallSync(f));   // r10133 (d)
+  if (cur && cur.pid !== doc.pid && typeof alive === 'function' && alive(cur.pid, cur.start) === true) throw Object.assign(new Error(`the claim is held by a live VibeSpace at ${cur.path}`), { code: 'claim_held', holder: cur });
   require('./fd-close.js').renameSynced(`${f}.tmp-${crypto.randomBytes(4).toString('hex')}`, f, Buffer.from(JSON.stringify(doc)), { mode: 0o600, where: 'the hub\'s claim' });
+  const back = claimDocOf(readSmallSync(f));
+  if (!back || back.pid !== doc.pid || String(back.start) !== String(doc.start)) throw Object.assign(new Error('the claim was retaken by another start at the same moment'), { code: 'claim_lost', holder: back });
   return f;
 }
 /** The id file's answer: `{id, path}` when it is ours, else null (with the read's state). */
@@ -112,13 +117,16 @@ function hubVerdict({ here, idDoc = null, claim = null, holder = null, self = fa
  * → 'gone' (no id file there, or another id: the folder MOVED) | 'holds' (it names this id: a COPY or a leftover — the doubt) |
  *   'unread' (an error other than «not there», or no answer in the bound: held, read again)
  */
-async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_PLACE_MS, fsp = fs.promises } = {}) {
+async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_PLACE_MS, fsp = fs.promises, hereFile = null } = {}) {
   const file = path.join(String(oldPath), configRel, ID_FILE);
   let timer = null;
   const late = new Promise((res) => { timer = setTimeout(() => res({ answer: 'unread', why: `the old place did not answer within ${Math.round(boundMs / 1000)} s` }), boundMs); if (timer && timer.unref) timer.unref(); });
   const read = (async () => {
     try {
       const st = await fsp.stat(file);
+      // r10133 (a): the SAME file reached by the old path (a link the move left, or the same folder by another path) is this folder
+      // itself — a MOVE, never the doubt: judged by the file's device and inode, never by its path string
+      if (hereFile) { let h = null; try { h = await fsp.stat(hereFile); } catch { h = null; } if (h && h.dev === st.dev && h.ino === st.ino) return { answer: 'gone', why: `${oldPath} reaches this data folder itself (a link its move left): a move` }; }
       if (!st.isFile() || st.size > SMALL_MAX) return { answer: 'unread', why: 'its id file is not a small file' };
       const doc = idDocOf({ state: 'data', value: JSON.parse(await fsp.readFile(file, 'utf8')) });
       return doc && doc.id === id ? { answer: 'holds', why: `the data folder at ${oldPath} still names this id` } : { answer: 'gone', why: `the data folder at ${oldPath} names another id` };
@@ -158,12 +166,16 @@ function recordProof(rec, { myId, kind, facts }) {
     if (r.launch === 'attach') {
       const out = facts.outputOf(r.pid);
       if (out == null) return { own: false, whose: 'unproven', why: 'its output could not be read: not read is never proven' };
-      return facts.ownOutput(out) ? { own: true, stamp: true, why: 'its Chrome writes into this data folder' } : { own: false, whose: 'another', lineage: { output: out }, why: `its Chrome writes into ${out}` };
+      if (facts.ownOutput(out)) return { own: true, stamp: true, why: 'its Chrome writes into this data folder' };
+      // r10133 (c): ANOTHER VibeSpace only when its output is a file under a data folder's browser-env; anything else (a pipe, a socket,
+      // /dev/null, a path under no data folder) names no VibeSpace: unproven
+      return dataFolderOfLineage({ output: out }) ? { own: false, whose: 'another', lineage: { output: out }, why: `its Chrome writes into ${out}` } : { own: false, whose: 'unproven', why: 'its output names no VibeSpace\'s data folder' };
     }
     const cfg = facts.configOf(r.pid);
     if (cfg == null) return { own: false, whose: 'unproven', why: 'its daemon\'s environment could not be read: not read is never proven' };
     if (!cfg) return { own: false, whose: 'unproven', why: 'its daemon names no launch config: no fact names its VibeSpace' };
-    return facts.ownConfig(cfg) ? { own: true, stamp: true, why: 'its daemon names this data folder\'s config' } : { own: false, whose: 'another', lineage: { config: cfg }, why: `its daemon names ${cfg}` };
+    if (facts.ownConfig(cfg)) return { own: true, stamp: true, why: 'its daemon names this data folder\'s config' };
+    return dataFolderOfLineage({ config: cfg }) ? { own: false, whose: 'another', lineage: { config: cfg }, why: `its daemon names ${cfg}` } : { own: false, whose: 'unproven', why: 'its daemon\'s config names no VibeSpace\'s data folder' };   // r10133 (c)
   }
   // its daemon gone (or unknown) and its Chrome alive: a driver-road Chrome carries no fact of its hub (the driver scrubs its env)
   return { own: false, whose: 'unproven', why: pidLive === null || browserLive === null ? 'its process cannot be told: unproven' : 'its Chrome runs with its daemon gone: no fact names its VibeSpace' };

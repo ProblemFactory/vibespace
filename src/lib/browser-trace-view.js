@@ -1196,7 +1196,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/end-held`, jsonInit('POST'), t('Could not end the browser'));
       // 主开发 r10005 (4): each answer by name — «already exited» is a success said as such
       const rs = res && Array.isArray(res.ended) ? res.ended.map((x) => x && x.result) : [];
-      const notEnded = rs.includes('changed') ? t('Not ended — its folder is now held by another process; start it again to see which') : rs.includes('unproven') ? t('Not ended — that process number now belongs to another process') : rs.includes('survived') ? t('Not ended — the browser did not exit') : null;
+      const notEnded = rs.includes('unrecorded') ? t('Not ended — VibeSpace never recorded when that browser started, so it cannot tell it from another program; close it in the VibeSpace that started it, or by hand') : rs.includes('changed') ? t('Not ended — its folder is now held by another process; start it again to see which') : rs.includes('unproven') ? t('Not ended — that process number now belongs to another process') : rs.includes('survived') ? t('Not ended — the browser did not exit') : null;
       if (res) showToast(notEnded || (rs.length && rs.every((x) => x === 'gone') ? t('That browser had already exited — nothing to end') : t('Ended the browser of {label}', { label: String(r.label || r.id) })), { duration: notEnded ? 6000 : 4000 });
       load();
     },
@@ -1256,6 +1256,12 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     stop.title = so.title;
     stop.onclick = async () => { stop.disabled = true; const r = await act(`/api/browser/profiles/${encodeURIComponent(String(e.profileId || ''))}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (r) sayStop(r, String(e.label || '')); load(); };   // r9923 (ii): what the keeper replied
     row.appendChild(stop);
+    // r10133 (c) / r10136: A CONVERSATION's OWN BROWSER SET ASIDE (or a holder kept from its start) has the person's End on its row
+    // too — the same door, the same one confirm; the words handed to an agent never promise a control the row does not have
+    if (e.held && typeof e.held === 'object') {
+      const hl = stateLines({}, { held: e.held, w: WORDS }).find((l) => l.key === 'held'); if (hl) st.appendChild(el('div', 'bprof-held', hl.text));
+      if (e.held.endable) { const end = el('button', 'file-tool-btn bprof-btn bprof-end-held', t('End it…')); end.title = t('End this browser by its identity — VibeSpace asks first whose it may be'); end.onclick = () => RUN['end-held']({ id: String(e.profileId || ''), label: ephemeralWords(e) }); row.appendChild(end); }
+    }
     return row;
   }
   /** lane browser-resume (§3.9): why a kept browser stopped, in the device's words (the store's closed vocabulary). */

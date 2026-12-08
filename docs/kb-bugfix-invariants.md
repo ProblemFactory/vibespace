@@ -11684,3 +11684,14 @@ INVARIANTS:
   (read as proof, it made the refused holder this hub's own at the next start — a copied hub's two steps; the way-on leg found it). A record
   from before the mark stands ONLY AS IDENTITY — its recorded process and start ARE the holder (the verdict's own compare) — NEVER AS SHAPE:
   another unmarked process on its folder is refused by name, left running, its End on the row (test-browser-ephemeral ⑥ (k5), red: the shape rule).
+- **The follow of the full round (主开发 r10133), each with its leg and red in test-hub-mark ⑤.** A BROWSER SET ASIDE ALWAYS HAS A DOOR: it is
+  judged again at every read of the registry and released (kept stopped) when nothing of it runs by number and start; its End stays offered
+  while it is held, an End whose number is another process now counts as gone, and a record with no recorded start answers «unrecorded»
+  with its way on. ONE FOLDER TWICE answers its own code store_in_use with its own words (another VibeSpace process uses this data
+  folder, no number), and its notice is filed once while re-reads find the other still there. A MOVE THAT LEAVES A LINK is a move (the
+  old place's id file is this folder's own, by device and inode). THE DOUBT's item stands while the doubt stands (filed again after a
+  dismissal, by the hub). THE CLAIM is retaken only from a gone holder and read back: two starts at the same moment end as one folder
+  twice, never both «mine». An output or a config that names no data folder's browser-env is unproven, never another VibeSpace's. A
+  browser started during the doubt is this hub's at the answer «copy» by its own witness, never by a clock. The orphan list lets the
+  loop go between candidates; the proof resolves its folder once a proof. A conversation's own browser set aside, or a holder kept from
+  its start, has its End on the conversation's row. The End's answer names no process number and keeps the server's sentence.

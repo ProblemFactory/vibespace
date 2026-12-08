@@ -592,7 +592,7 @@ router.post('/api/browser/profiles/:id/end-held', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.endHeld !== 'function') return res.status(503).json({ error: 'this keeper cannot end a browser set aside', code: 'unavailable' });
-  try { const r = await k.endHeld(req.params.id); res.status(r.ok ? 200 : 409).json(r.ok ? { ok: true, ended: (r.ended || []).map((x) => ({ result: x.result })) } : { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
+  try { const r = await k.endHeld(req.params.id); res.status(r.ok ? 200 : 409).json(r.ok ? { ok: true, ended: (r.ended || []).map((x) => ({ result: x.result })), ...(typeof r.said === 'string' && r.said ? { said: r.said } : {}) } :   /* r10133 (g): no process number; the server's sentence kept */ { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
 });
 router.get('/api/browser/profiles', (req, res) => {
   if (refuseHost(req, res)) return;

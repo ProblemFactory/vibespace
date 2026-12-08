@@ -1154,7 +1154,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (keeper && keeper._reg().profiles.some((p) => p.dir === dir || p.dir === real)) throw namedError('leased', `${dir} is a registered profile — forget it from its row`);
     // row B-456e U1 (r9829 (8)): never while a live process holds it — another VibeSpace's running browser, or anything else
     { const h = keeper && typeof keeper.folderHeld === 'function' ? (keeper.folderHeld(real) || keeper.folderHeld(dir)) : null;
-      if (h) throw namedError('held_by_process', `${dir} is in use by a running browser (pid ${h.pid}) — a folder is never set aside while it runs: stop that browser first, in the VibeSpace that started it`); }
+      if (h) throw namedError('held_by_process', `${dir} is in use by a running browser — a folder is never set aside while it runs: stop that browser first, in the VibeSpace that started it`); }   // r10133 (c): no process number in any view
     const to = T.forgottenDirName(dir, now());
     const lineageKey = keeper && typeof keeper.lineageKeyOf === 'function' ? keeper.lineageKeyOf(dir) : ''; // verify r8 (T2 ②): asked while it exists
     const mv = moveLineageFirst(lineageKey, to, `orphan ${dir}`); // verify r9 (T1 ④): written BEFORE the rename (the orphan path never committed at all)
@@ -1218,7 +1218,11 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       const lin = keeper && typeof keeper.lineageOfDir === 'function' ? keeper.lineageOfDir(dir) : null;
       return !lin || !lin.marked ? 'unmarked' : lin.ours ? 'orphan' : 'another';
     };
-    return { base: abBase, orphans: cands.map((c) => ({ ...c, kind: kindOf(c.dir), bytes: sizes[c.dir] ?? null })) };
+    // r10133 (e): one lock read (a readlink and the holder's own /proc) a candidate, and the loop is let go between candidates — never
+    // the whole list in one stretch of the main loop
+    const out = [];
+    for (const c of cands) { out.push({ ...c, kind: kindOf(c.dir), bytes: sizes[c.dir] ?? null }); await new Promise((r) => setImmediate(r)); }
+    return { base: abBase, orphans: out };
   }
   async function housekeeping() {
     refuseIfKeeperHeld();   // the B-f276 remainder: the panel says the hold, never an empty list of profiles
