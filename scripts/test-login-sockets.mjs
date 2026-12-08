@@ -11,8 +11,16 @@
 //   L3 THE CHANGER's OWN PAGE STAYS: its sockets move to its fresh login, so that login's later sign-out ends them
 //   L4 sign-in turned OFF ends nothing
 //   L5 never kept: a PUBLIC mount's socket, a head that carries a bearer, a device's dial (the census)
+// B-2c22 U2 (主开发 r10171): THE PIPED FORM, in this process — the REAL interface and its REAL table in front of the hub's REAL party on a
+// real link, behind the REAL PipedAuth: each road of the interface TELLS the logins it ended and the hub ends exactly those (the
+// changer moved, L3; sign-in off tells nothing, L4); (a) an interface that cannot tell is said ONCE, a hub too old for the line breaks
+// nothing; (b) the line is judged before it acts; (c) a head stamped before its login ended is refused, both orders by ORDER, the
+// remembered logins under their own ceiling (a small one through a seam); (d) THE END, both forms: nothing sent into the wait is read,
+// what was written before goes out whole, the wait bounded; (e) the lock ends every kept socket; (f) the ended tab's probe reads 401.
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
@@ -275,6 +283,247 @@ function dispatcherCensus(serverText, authText, pmText) {
   const r2 = dispatcherCensus(sub("    auth.holdSocket(req, socket);\n    desktopStream.handleUpgrade(", '    desktopStream.handleUpgrade('), A, P);
   const r3 = dispatcherCensus(sub("    const { deviceId } = gate;", "    const { deviceId } = gate; auth.holdSocket(req, socket);"), A, P);
   ok(JSON.stringify(r1.missing) === JSON.stringify(["pathname === '/api/a-new-road'"]) && r2.missing.includes('desktopStream.upgradeId(pathname)') && r3.exemptKeeping.includes("pathname === '/api/device-dial' || pathname === '/api/agentd-dial'"), 'CENSUS RED: a NEW fifth road that keeps nothing, a desktop road that keeps nothing, and a device\'s dial that is kept — each named by its branch', { r1: r1.missing, r2: r2.missing, r3: r3.exemptKeeping });
+}
+
+// ── B-2c22 U2 (主开发 r10171): THE PIPED FORM — the REAL interface (src/interface/index.js) over its REAL table
+// (src/interface/signin.js) in front of the hub's REAL party (src/server/interface-party.js) on a real link, behind the REAL PipedAuth
+// (src/server/piped-auth.js), in this process. Each page socket reaches the hub as a channel socket and is kept as the hub's dispatcher
+// keeps it (the judge, auth.holdSocket, the road). A suite's seam may HOLD a head between the interface's stamp and the hub's judge
+// (on its way): the head-in-flight legs are judged by ORDER, never a clock ──
+const P_WORD = 'login sockets piped word one', P_WORD2 = 'login sockets piped word two';
+const P_SAME = { 'sec-fetch-site': 'same-origin' };
+const ssoStandIn = () => ({ enabled: true, frontendApi: 'sso.example', publishableKey: 'pk_test_c3NvLmV4YW1wbGUk', emailAllowed: () => true, verifyToken: async () => ({ email: 'a@example.test' }) });
+const askP = (port, method, p, { headers = {}, body } = {}) => new Promise((resolve) => {
+  const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
+  const q = http.request({ host: HOST, port, method, path: p, agent: false, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } }, (r) => {
+    r.resume(); r.on('end', () => { const t = [].concat(r.headers['set-cookie'] || []).map((x) => /^vs_token=([a-f0-9]+);/.exec(x)).find(Boolean); resolve({ status: r.statusCode, token: t ? t[1] : null }); });
+  });
+  q.on('error', (e) => resolve({ status: 0, error: e.code, token: null }));
+  if (data) q.write(data); q.end();
+});
+const digestP = (tok) => crypto.createHash('sha256').update(String(tok)).digest('hex');
+// a RED's copy with SEVERAL lines changed (each anchor found once, as cut())
+function cutMany(rel, pairs, tag) {
+  let text = fs.readFileSync(path.join(REPO, rel), 'utf8');
+  for (const [from, to] of pairs) { const n = text.split(from).length - 1; if (n !== 1) ok(false, `ANCHOR (${rel}, ${tag}): found ${n} times, one meant — the copy is not the control it says`); text = text.replace(from, to); }
+  return require(M.write(rel, text, tag));
+}
+async function pw({ siMod, ixMod, pMod, paMod, endedKeepMs, now, sso = false } = {}) {
+  const SI = siMod || require(path.join(REPO, 'src/interface/signin.js')), IX = ixMod || require(path.join(REPO, 'src/interface/index.js'));
+  const P = pMod || require(path.join(REPO, 'src/server/interface-party.js')), PA = paMod || require(path.join(REPO, 'src/server/piped-auth.js'));
+  const dir = scratch('login-sockets-piped'); fs.mkdirSync(dir, { recursive: true }); fs.chmodSync(dir, 0o700);   // the table's folder: this account's alone
+  const said = [], lines = [];
+  const table = SI.create({ file: path.join(dir, 'auth.json'), log: quiet, clerkAuth: sso ? ssoStandIn() : null }); await table.load();
+  const I = IX.create({ signin: table, log: quiet });
+  const where = await I.listen(0, HOST);
+  const link = path.join(dir, 'l.sock');
+  const linkSrv = net.createServer((x) => I.attachLink(x)).listen(link); await new Promise((r) => linkSrv.once('listening', r));
+  let stateFn = () => { }, party = null, hold = null;
+  const auth = new PA.PipedAuth(dir, { subscribe: (fn) => { stateFn = fn; }, revoke: (why) => { try { party.mux.control({ op: 'signin-revoke-all', id: 1, why }); } catch { } }, revokePending: () => false, revokeFloor: () => 0, log: { log() { }, error() { }, warn: (x) => said.push(String(x)) }, endedKeepMs, now });
+  const app = express(); app.use(auth.middleware()); auth.registerRoutes(app); app.get('/api/home', (q, r) => r.json({ ok: true }));
+  const hub = http.createServer(app), wss = new WebSocketServer({ noServer: true }); echoOn(wss);
+  hub.on('upgrade', (req, socket, head) => {   // THE DISPATCHER's order, as server.js's: the judge, the keep, the road
+    const go = () => { if (!auth.requestAuthed(req)) { try { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); } catch { } return; } auth.holdSocket(req, socket); wss.handleUpgrade(req, socket, head, (c) => wss.emit('connection', c, req)); };
+    if (hold) hold.push(go); else go();
+  });
+  const k = crypto.randomBytes(32).toString('hex'); I.admit({ party: 'hub', digest: digestP(k) });
+  party = await P.join({ start: { party: 'hub', secret: k, link }, server: hub, onSignin: (m) => { lines.push(m); stateFn(m); }, log: quiet });
+  const port = where.port;
+  const first = await askP(port, 'POST', '/api/auth/set-password', { headers: P_SAME, body: { newPassword: P_WORD } });
+  const told = await within(new Promise((r) => { const t = setInterval(() => { if (auth.enabled === true && auth.passwordEnabled === true) { clearInterval(t); r(true); } }, 5); }));
+  const made = [];
+  const sock = (tok) => {
+    const s = { opened: false, refused: null, ended: false, code: null }; made.push(s);
+    s.ws = new WebSocket(`ws://${HOST}:${port}/ws`, { headers: { Cookie: `vs_token=${tok}`, Origin: `http://${HOST}:${port}`, ...P_SAME } });
+    s.open = new Promise((r) => { s.ws.on('open', () => { s.opened = true; r(true); }); s.ws.on('unexpected-response', (q, res) => { s.refused = res.statusCode; try { res.resume(); } catch { } r(false); }); s.ws.on('error', () => r(false)); });
+    s.closed = new Promise((r) => s.ws.on('close', (code) => { s.ended = true; s.code = code; r(code); }));
+    return s;
+  };
+  const close = async () => {
+    for (const s of made) { try { s.ws.terminate(); } catch { } }
+    try { party.mux.destroy(); } catch { } try { hub.close(); } catch { } try { wss.close(); } catch { }
+    try { await I.close(); } catch { } try { linkSrv.close(); } catch { } try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
+  };
+  return {
+    port, auth, lines, said, sock, close, set: first.status === 200 && told === true,
+    login: async (w = P_WORD) => (await askP(port, 'POST', '/api/login', { headers: P_SAME, body: { password: w } })).token,
+    post: (p, tok, body = {}) => askP(port, 'POST', p, { headers: { ...P_SAME, cookie: `vs_token=${tok}` }, body }),
+    home: async (tok) => (await askP(port, 'GET', '/api/home', { headers: { accept: 'application/json', cookie: `vs_token=${tok}` } })).status,
+    holdHeads: () => { hold = []; }, heldHeads: () => (hold ? hold.length : 0), releaseHeads: () => { const h = hold || []; hold = null; for (const g of h) g(); return h.length; },
+    hear: (m) => stateFn(m),   // a line as the link's interface side hands it (the party passes only that side's lines)
+    endedLines: () => lines.filter((m) => m && m.op === 'signin-ended'),
+  };
+}
+const untilP = async (f) => within(new Promise((r) => { const t = setInterval(() => { if (f()) { clearInterval(t); r(true); } }, 2); }));
+
+// U2-1 + U2-2 + (f): EACH ROAD OF THE INTERFACE TELLS THE LOGINS IT ENDED; THE HUB ENDS EXACTLY THOSE; the changer moves (L3)
+async function pipedSignOut(opts = {}) {
+  const W = await pw(opts);
+  const A = await W.login(), B = await W.login();
+  const a1 = W.sock(A), a2 = W.sock(A), b1 = W.sock(B);
+  const opened = (await Promise.all([a1.open, a2.open, b1.open])).every(Boolean);
+  const out = await W.post('/api/logout', A);   // the line goes on the link in the table's own turn, before the answer: every frame a socket sends after it is read after it
+  const r = { set: W.set, opened, out: out.status, dA: digestP(A), a1Gone: await gone(a1, 'p-a1-after'), a2Gone: await gone(a2, 'p-a2-after'), bStays: await answers(b1, 'p-b1-after'), home: await W.home(A) };
+  r.line = W.endedLines()[0] || null;
+  await W.close(); return r;
+}
+{
+  const s = await pipedSignOut();
+  ok(s.set && s.opened && s.out === 200 && !!s.line && JSON.stringify(s.line.ended) === JSON.stringify([s.dA]) && !s.line.moved && s.a1Gone && s.a2Gone && s.bStays && s.home === 401,
+    'U2 PIPED, A SIGN-OUT: the interface tells the hub the one login it ended ({op:\'signin-ended\', ended:[its digest]}); the hub ends both tabs of it and only those; the ended tab\'s own probe (GET /api/home, as src/lib/ws.js onclose asks) reads 401 — the person goes to the sign-in by U1\'s road (r10171 (f))', s);
+  const silent = await pipedSignOut({ siMod: cut('src/interface/signin.js', ' tellEnded([l.d]); try { await save(); }', ' try { await save(); }', 'the sign-out tells nothing') });
+  ok(silent.out === 200 && !silent.line && !silent.a2Gone && silent.bStays, 'U2 RED «the sign-out tells nothing» (the interface\'s line cut): the second tab of the signed-out login stays open — the harm of ⑤', silent);
+  const deaf = await pipedSignOut({ paMod: cut('src/server/piped-auth.js', '      else if (m && m.op === \'signin-ended\') this.#endedLine(m);\n', '', 'the hub does not answer') });
+  ok(deaf.out === 200 && !!deaf.line && !deaf.a2Gone, 'U2 RED «the hub does not answer» (its answer cut): told, and the tab still stays', deaf);
+}
+async function pipedChange(opts = {}) {
+  const W = await pw(opts);
+  const C = await W.login(), O = await W.login();
+  const c1 = W.sock(C), o1 = W.sock(O);
+  const opened = (await Promise.all([c1.open, o1.open])).every(Boolean);
+  const ch = await W.post('/api/auth/set-password', C, { current: P_WORD, newPassword: P_WORD2 });
+  const r = { opened, ch: ch.status, fresh: !!ch.token, dC: digestP(C), dO: digestP(O), dF: ch.token ? digestP(ch.token) : null, oGone: await gone(o1, 'p-o-after'), cStays: await answers(c1, 'p-c-after') };
+  r.line = W.endedLines()[0] || null;
+  const out = ch.token ? await W.post('/api/logout', ch.token) : { status: 0 };
+  r.out = out.status; r.cLater = await gone(c1, 'p-c-after-its-sign-out');
+  await W.close(); return r;
+}
+{
+  const g = await pipedChange();
+  ok(g.opened && g.ch === 200 && g.fresh && !!g.line && g.line.ended.includes(g.dO) && !g.line.ended.includes(g.dC) && !g.line.ended.includes(g.dF) && g.line.moved && g.line.moved.from === g.dC && g.line.moved.to === g.dF && g.oGone && g.cStays && g.out === 200 && g.cLater,
+    'U2 PIPED, A CHANGED WORD: the line names every other login ended (the other device\'s among them, never the changer\'s old or fresh one) and the changer MOVED (from its old login to its fresh one); the other device\'s socket ends, the changer\'s stays (L3), and its fresh login\'s later sign-out ends it', g);
+  const nomove = await pipedChange({ paMod: cut('src/server/piped-auth.js', '    if (m.moved) { this.sockets.rebind(m.moved.from, m.moved.to); this.#ended.set(m.moved.from, t); }', '', 'never moved') });
+  ok(nomove.ch === 200 && nomove.cStays && !nomove.cLater, 'U2 RED «never moved» (the rebind cut): the changer\'s socket outlives the sign-out of its fresh login', nomove);
+}
+{   // the password removed with sign-in turned off: nothing is told and nothing ends (L4). Under single sign-on the same line tells every
+    // password login ended (the code's one branch); its leg needs a single sign-on login first and is named, not built, in this piece
+  const W = await pw();
+  const A = await W.login(); const a1 = W.sock(A); const opened = await a1.open;
+  const r0 = await W.post('/api/auth/set-password', A, { current: P_WORD, remove: true });
+  const off = { opened, status: r0.status, stays: await answers(a1, 'p-rm-after'), lines: W.endedLines().length };
+  await W.close();
+  ok(off.opened && off.status === 200 && off.lines === 0 && off.stays, 'U2 PIPED, THE PASSWORD REMOVED WITH SIGN-IN TURNED OFF: nothing is told and nothing ends (L4, as the plain form)', off);
+}
+
+// (b) THE LINE IS JUDGED BEFORE IT ACTS: a line of noise and one over its bound end NOTHING, each said by name
+async function pipedBadLines(paMod) {
+  const W = await pw({ paMod });
+  const A = await W.login(); const a1 = W.sock(A); const opened = await a1.open; const dA = digestP(A);
+  W.hear({ op: 'signin-ended', ended: 'every login' });
+  W.hear({ op: 'signin-ended', ended: [dA, ...Array.from({ length: 200 }, (_, i) => digestP('over-' + i))] });
+  W.hear({ op: 'signin-ended', ended: [dA.toUpperCase()] });
+  const r = { opened, stays: await answers(a1, 'p-bad-after'), said: W.said.filter((x) => /could not be read/.test(x)).length };
+  await W.close(); return r;
+}
+{
+  const b = await pipedBadLines();
+  ok(b.opened && b.stays && b.said === 3, 'U2 (r10171 (b)) a line the hub cannot read ends NOTHING by a guess and is said by name: a list that is not a list, 201 logins in one line (the table holds at most 200), a digest not of the table\'s form', b);
+  const blind = await pipedBadLines(cut('src/server/piped-auth.js', '    if (why) { this.#sayBad(why); return; }', '', 'the line not judged'));
+  ok(!blind.stays, 'U2 RED «the line not judged»: the line over its bound acts — the login it names is ended by a line the hub should not have read', blind);
+}
+
+// (c) A HEAD ON ITS WAY: stamped before its login ended, judged after the hub heard it — refused; the other order — kept, then ended.
+// By ORDER: the suite's seam holds the head between the interface's stamp and the hub's judge. The remembered logins have their own
+// ceiling, by age (ENDED_KEEP_MS), proven by a small one through the seam with the suite's own clock
+async function pipedInFlight(paMod) {
+  let t = 1e6; const W = await pw({ paMod, endedKeepMs: 1000, now: () => t });
+  const A = await W.login();
+  W.holdHeads(); const late = W.sock(A); await untilP(() => W.heldHeads() === 1);   // stamped alive, on its way
+  await W.post('/api/logout', A); await untilP(() => W.endedLines().length === 1);  // the hub heard it ended
+  W.releaseHeads(); const lateOpen = await late.open;                               // judged now
+  const B = await W.login(); const early = W.sock(B); const earlyOpen = await early.open;   // judged and kept first
+  await W.post('/api/logout', B); const earlyGone = await gone(early, 'p-early-after');
+  const held = W.auth.endedHeld(); t += 1001; const after = W.auth.endedHeld();     // the ceiling: past it, nothing is remembered
+  const r = { lateOpen, lateRefused: late.refused, earlyOpen, earlyGone, held, after };
+  await W.close(); return r;
+}
+{
+  const f = await pipedInFlight();
+  ok(f.lateOpen === false && f.lateRefused === 401 && f.earlyOpen && f.earlyGone && f.held === 2 && f.after === 0,
+    'U2 (r10171 (c)) A HEAD ON ITS WAY, BOTH ORDERS: stamped alive before its sign-out and judged after the hub heard it, it is REFUSED (401); judged and kept first, the sign-out ends it; the hub remembers each ended login for its ceiling and forgets it past it (a 1 s ceiling through the seam, the suite\'s clock)', f);
+  const open = await pipedInFlight(cut('src/server/piped-auth.js', '    if (this.#endedHas(f.alive)) return false;', '', 'the head in flight honoured'));
+  ok(open.lateOpen === true, 'U2 RED «the head in flight honoured» (the remembered check cut): a head stamped before its login ended joins after it', open);
+}
+
+// (a) THE TWO SIDES NOT OF ONE VERSION: a hub behind an interface that names no «signin-ended@1» says so ONCE and nothing else changes;
+// an interface that tells a hub too old to know the line breaks nothing and nothing is said twice
+{
+  const oldIx = cutMany('src/interface/index.js', [[", 'signin-ended@1'];", '];'], ["if (table) { table.onChange(tell); if (typeof table.onEnded === 'function') table.onEnded(tell); } }", 'if (table) table.onChange(tell); }']], 'an older interface');
+  const W = await pw({ ixMod: oldIx });
+  const A = await W.login(), B = await W.login(); const a1 = W.sock(A); await a1.open;
+  await W.post('/api/logout', A); await W.post('/api/logout', B);
+  const oldSaid = W.said.filter((x) => /signin-ended@1/.test(x)).length;
+  await W.close();
+  const W2 = await pw();
+  const newSaid = W2.said.filter((x) => /signin-ended@1/.test(x)).length; await W2.close();
+  // a hub too old for the line: its reader as it was (the two new branches cut). Its party as it was takes an unknown line to no
+  // branch at all (read in src/server/interface-party.js: only the state, the ack and an open act); a COPY of the party cannot stand
+  // in here, since a copy's sign-in fact is a symbol of its own that the hub's gate cannot read
+  const oldReader = cutMany('src/server/piped-auth.js', [["      else if (m && m.op === 'signin-ended') this.#endedLine(m);\n", ''], ["      else if (m && m.op === 'link-abilities') this.#abilities(m);\n", '']], 'a hub too old for the line');
+  const W3 = await pw({ paMod: oldReader });
+  const C = await W3.login(); const c1 = W3.sock(C); await c1.open;
+  const out = await W3.post('/api/logout', C);
+  const D = await W3.login(); const d1 = W3.sock(D); const dOpen = await d1.open;
+  const r3 = { out: out.status, cStays: await answers(c1, 'p-old-hub-c'), dOpen, dAnswers: await answers(d1, 'p-old-hub-d'), said: W3.said.length };
+  await W3.close();
+  ok(oldSaid === 1 && newSaid === 0 && r3.out === 200 && r3.dOpen && r3.dAnswers && r3.said === 0,
+    'U2 (r10171 (a)) THE TWO SIDES: behind an interface whose opening words name no «signin-ended@1» the hub says so ONCE (two sign-outs, one line) and nothing else changes; behind today\'s interface nothing is said; a hub too old for the line ignores it — the link stays, a later head is served, nothing said', { oldSaid, newSaid, r3 });
+}
+
+// (e) A LOCK IN THE PIPED FORM ENDS EVERY KEPT ROAD (heavy ⑦ walks each road U1's census names; here the page socket and the keep)
+async function pipedLock(paMod) {
+  const W = await pw({ paMod });
+  const VE = require(path.join(REPO, 'src/server/vault-engine.js')), { wireVaultHooks, SIGNED_OUT_CODE } = require(path.join(REPO, 'src/server/vault-hooks.js'));
+  const vd = scratch('login-sockets-piped-vault'); fs.mkdirSync(vd, { recursive: true });
+  const v = VE.create({ dataDir: vd, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, register: false });
+  const A = await W.login(); const a1 = W.sock(A), a2 = W.sock(A); const opened = (await Promise.all([a1.open, a2.open])).every(Boolean);
+  const kept = W.auth.sockets.count();
+  wireVaultHooks({ vault: v, auth: W.auth, wss: { clients: new Set() }, log: quiet });   // the page road's own 4401 loop is U1's; here the keep alone
+  await v.setup('login sockets piped vault word', {});
+  v.lock('door');
+  const r = { opened, kept, a1Gone: await gone(a1, 'p-lock-a1'), a2Gone: await gone(a2, 'p-lock-a2'), left: W.auth.sockets.count(), code: SIGNED_OUT_CODE };
+  v.close(); try { fs.rmSync(vd, { recursive: true, force: true }); } catch { } await W.close(); return r;
+}
+{
+  const l = await pipedLock();
+  ok(l.opened && l.kept === 2 && l.a1Gone && l.a2Gone && l.left === 0, 'U2 (r10171 (e)) A LOCK, PIPED: PipedAuth.revokeAllTokens ends every kept socket itself (the keep holds none after it)', l);
+  const asWas = await pipedLock(cut('src/server/piped-auth.js', ' this.sockets.revokeAll(); return 0; }', ' return 0; }', 'the lock ends nothing kept'));
+  ok(!asWas.a1Gone && asWas.left === 2, 'U2 RED «the lock ends nothing kept» (revokeAllTokens as it was): every kept socket outlives the lock', asWas);
+}
+
+// (d) THE END, BOTH FORMS (src/login-sockets.js, r10171 (d)): nothing the page sends from the revoke on is read by its road; what was
+// written before it goes out whole; the wait has its bound. A stand-in socket of each kind: one whose write went out at once (a
+// plain form's net.Socket handing it to the kernel) and one whose write waits for its credit (a piped form's channel socket); a write
+// has GONE OUT only when its credit came. The same module serves both forms; U1's own legs above run with this end unchanged
+{
+  const { Duplex } = await import('node:stream');
+  const BEFORE = 'the 4401 written before the revoke', AFTER = 'a frame the page sent after the revoke';
+  const standIn = (waits) => {
+    const s = new Duplex({ read() { }, write(c, e, cb) { const go = () => { s.out.push(String(c)); cb(); }; if (waits) s.credit = go; else go(); } });
+    s.out = []; s.read2 = []; s.credit = null;
+    s.on('data', (c) => s.read2.push(String(c)));   // the road's own reader
+    return s;
+  };
+  const endOf = async (mod, { waits, creditComes, endMs = 60 }) => {
+    const R = mod.create({ endMs }), s = standIn(waits);
+    s.write(BEFORE);
+    R.keep(s, 'A');
+    const closed = new Promise((r) => s.once('close', () => r(true)));
+    R.revokeOne('A');
+    s.push(AFTER);   // into the wait
+    if (creditComes && s.credit && !s.destroyed) { const go = s.credit; s.credit = null; go(); }   // the credit comes: what waited goes out
+    const byEnd = await within(closed, 2000);
+    return { destroyed: s.destroyed, readAfter: s.read2.includes(AFTER), wentOut: s.out.includes(BEFORE), closed: byEnd === true };
+  };
+  const plainNow = await endOf(LS, { waits: false });
+  const pipedFlush = await endOf(LS, { waits: true, creditComes: true });
+  const pipedNever = await endOf(LS, { waits: true, creditComes: false, endMs: 40 });
+  ok(plainNow.closed && plainNow.wentOut && !plainNow.readAfter && pipedFlush.closed && pipedFlush.wentOut && !pipedFlush.readAfter && pipedNever.closed && pipedNever.destroyed && !pipedNever.readAfter,
+    'U2 (r10171 (d)) THE END, BOTH FORMS: a write that went out at once — destroyed at once, as U1; a write still waiting — it goes out whole when its credit comes, then the socket ends; no credit ever — ended at its bound; in each, a frame the page sent into the wait is read by NO road', { plainNow, pipedFlush, pipedNever });
+  const reads = await endOf(cut('src/login-sockets.js', "    try { if (typeof socket.unpipe === 'function') socket.unpipe(); socket.removeAllListeners('data'); if (typeof socket.pause === 'function') socket.pause(); } catch { /* a socket that cannot be paused is destroyed below */ }   // r10171 (d): nothing the page sends from here is read by its road\n", '', 'the road still reads'), { waits: true, creditComes: true });
+  ok(reads.readAfter === true, 'U2 RED «the road still reads» (the readers left on through the wait): a frame the page sent after the revoke reaches the road', reads);
+  const eats = await endOf(cut('src/login-sockets.js', '    if (!(Number(socket.writableLength) > 0)) {', '    if (true) {', 'the end eats what was written'), { waits: true, creditComes: true });
+  ok(eats.destroyed && eats.wentOut === false, 'U2 RED «the end eats what was written» (destroyed at once, as U1 ended it, in the piped form): the 4401 written before the revoke never goes out', eats);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

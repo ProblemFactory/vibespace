@@ -81,11 +81,16 @@ function join({ start, server, connect = (p) => net.connect(p), onDead = () => {
       onControl: (m) => {
         if (!admitted) {
           if (m && m.op === 'challenge' && typeof m.nonce === 'string') { try { mux.control({ op: 'hello', protoVersion: PROTO_VERSION, party, proof: proofOf(digest, m.nonce, party) }); } catch { } return; }   // the proof, never the start value
-          if (m && m.op === 'hello-ack') { clearTimeout(silent); admitted = true; resolve({ mux, router, capabilities: Array.isArray(m.capabilities) ? m.capabilities : [] }); }
+          if (m && m.op === 'hello-ack') {
+            clearTimeout(silent); admitted = true;
+            const capabilities = Array.isArray(m.capabilities) ? m.capabilities : [];
+            try { onSignin({ op: 'link-abilities', capabilities }); } catch { }   // B-2c22 U2 (r10171 (a)): what this interface can tell, from its own opening words
+            resolve({ mux, router, capabilities });
+          }
           else if (m && m.op === 'auth-fail') { clearTimeout(silent); reject(new Error('the interface refused this party (auth-fail)')); try { mux.destroy(); } catch { } }
           return;
         }
-        if (m && (m.op === 'signin-state' || m.op === 'signin-revoke-all-ack')) { try { onSignin(m); } catch { } return; }   // the interface's sign-in table: its state, and its answer to a revoke (B3b-1)
+        if (m && (m.op === 'signin-state' || m.op === 'signin-revoke-all-ack' || m.op === 'signin-ended')) { try { onSignin(m); } catch { } return; }   // + B-2c22 U2: the logins it ended   // the interface's sign-in table: its state, and its answer to a revoke (B3b-1)
         if (m && m.op === 'open' && Number.isInteger(m.chan)) {
           // A CHANNEL WITH NO ADDRESS IS REFUSED: the channel socket reads a missing address as the local one, and two doors of the
           // hub trust the local address — the interface never sends one without it, and the default fails closed (r1057 item 2)
