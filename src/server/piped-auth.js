@@ -26,6 +26,7 @@ const { tokenDigest, hashMatches, MAX_TOKENS, DIGEST_RE } = require('../signin-t
 // judged before it acts (a list of at most ENDED_LINE_MAX digests of the table's form, a moved pair of two): one it cannot read ends
 // NOTHING and is said by name. An interface that names no «signin-ended@1» among its abilities is said ONCE; nothing else changes.
 const ENDED_KEEP_MS = 10 * 60e3;   // ten minutes: a head is on its way milliseconds, a link's whole join seconds
+const ENDED_HELD_MAX = 4 * MAX_TOKENS;   // r10224 (1, 7, 14): and at most this many — the oldest goes first (four tables' worth)
 const ENDED_LINE_MAX = MAX_TOKENS, DIGEST = DIGEST_RE;   // the shared law's (src/signin-table.js): a table holds at most MAX_TOKENS logins
 /** why a «signin-ended» line cannot be read — null when it can (PURE) */
 function endedLineFault(m) {
@@ -47,7 +48,7 @@ class PipedAuth extends Auth {
   #say; #revoke; #pending; #floor;   // B3b-2 + the follow: the journal, the revoke line, its hold and its newest id (hub-port's, or a suite's)
   #mis = { at: 0, n: 0, muted: 0, total: 0 };   // the mismatches said, at most five a minute
   #ended = new Map();                // B-2c22 U2: digest → when the interface said it ended (oldest first)
-  #endedKeepMs; #now;                 // its ceiling (a suite hands a small one) and the clock it is read by
+  #endedKeepMs; #endedMax; #now;      // its ceilings by age and by size (a suite hands small ones) and the clock it is read by
   #bad = { at: 0, n: 0 };            // unreadable lines said, at most five a minute
   #oldSaid = false;                  // an interface that cannot tell an ended login: said once
   constructor(dataDir, opts = {}) {
@@ -57,6 +58,7 @@ class PipedAuth extends Auth {
     this.#pending = typeof opts.revokePending === 'function' ? opts.revokePending : revokePending;
     this.#floor = typeof opts.revokeFloor === 'function' ? opts.revokeFloor : revokeFloor;   // the newest order's id (law 1)
     this.#endedKeepMs = Number.isFinite(opts.endedKeepMs) ? opts.endedKeepMs : ENDED_KEEP_MS;
+    this.#endedMax = Number.isSafeInteger(opts.endedMax) && opts.endedMax > 0 ? opts.endedMax : ENDED_HELD_MAX;
     this.#now = typeof opts.now === 'function' ? opts.now : Date.now;
     (typeof opts.subscribe === 'function' ? opts.subscribe : onSigninState)((m) => {   // the interface's state line (a suite hands its own hook)
       if (m && m.op === 'signin-state') this.#told = m;
@@ -138,8 +140,13 @@ class PipedAuth extends Auth {
     const why = endedLineFault(m);
     if (why) { this.#sayBad(why); return; }
     const t = this.#now(); this.#prune(t);
-    if (m.moved) { this.sockets.rebind(m.moved.from, m.moved.to); this.#ended.set(m.moved.from, t); }   // L3: moved first, then its old login is dead
-    for (const d of m.ended) { this.#ended.delete(d); this.#ended.set(d, t); this.sockets.revokeOne(d); }
+    if (m.moved) { this.sockets.rebind(m.moved.from, m.moved.to); this.#remember(m.moved.from, t); }   // L3: moved first, then its old login is dead
+    for (const d of m.ended) { this.#remember(d, t); this.sockets.revokeOne(d); }
+  }
+  /** one ended login remembered, oldest first (deleted before it is set, so the order is exact: r10224 (3)); the size ceiling */
+  #remember(d, t) {
+    this.#ended.delete(d); this.#ended.set(d, t);
+    while (this.#ended.size > this.#endedMax) this.#ended.delete(this.#ended.keys().next().value);
   }
   #prune(t) { for (const [d, at] of this.#ended) { if (t - at < this.#endedKeepMs) break; this.#ended.delete(d); } }
   #endedHas(d) { this.#prune(this.#now()); return typeof d === 'string' && this.#ended.has(d); }
@@ -157,4 +164,4 @@ class PipedAuth extends Auth {
   endedHeld() { this.#prune(this.#now()); return this.#ended.size; }
 }
 
-module.exports = { PipedAuth, IN_INTERFACE, ENDED_KEEP_MS, ENDED_LINE_MAX, endedLineFault };
+module.exports = { PipedAuth, IN_INTERFACE, ENDED_KEEP_MS, ENDED_HELD_MAX, ENDED_LINE_MAX, endedLineFault };

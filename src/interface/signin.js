@@ -255,13 +255,16 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
    *  (true; false when nothing may be written: held, or no table) and rejects when it failed (law 2: the answer means ON DISK).
    *  From this call on every stamp carries the order's id (law 1). The set-password road calls it with no id. */
   // B-2c22 U2 (主开发 r10171): EVERY LOGIN THIS TABLE ENDS IS TOLD to the hub, in the same turn as the table changes, as
-  // {op:'signin-ended', ended: [digests], moved?: {from, to}} (one line): the hub ends that login's live
+  // {op:'signin-ended', ended: [digests], moved?: {from, to}}, in as many lines as it takes, each at most T.MAX_TOKENS (a table
+  // read from disk may hold more than one line's bound: r10224 (6)): the hub ends that login's live
   // connections and refuses a head stamped before it. The ENDED logins only, never the live set. A vault lock is the hub's own order.
   const endedListeners = new Set();
   function tellEnded(ended, moved = null) {
     if (!ended.length && !moved) return;
-    const line = { op: 'signin-ended', ended: ended.slice(0, T.MAX_TOKENS), ...(moved ? { moved } : {}) };   // one line: a table holds at most T.MAX_TOKENS logins
-    for (const fn of endedListeners) { try { fn(line); } catch { /* a listener's fault is its own */ } }
+    for (let i = 0; i === 0 || i < ended.length; i += T.MAX_TOKENS) {
+      const line = { op: 'signin-ended', ended: ended.slice(i, i + T.MAX_TOKENS), ...(moved && i === 0 ? { moved } : {}) };
+      for (const fn of endedListeners) { try { fn(line); } catch { /* a listener's fault is its own */ } }
+    }
   }
   function revokeAll(id) {
     if (Number.isSafeInteger(id) && id > epoch) epoch = id;

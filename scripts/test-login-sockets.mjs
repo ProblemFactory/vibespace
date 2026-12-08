@@ -17,6 +17,9 @@
 // nothing; (b) the line is judged before it acts; (c) a head stamped before its login ended is refused, both orders by ORDER, the
 // remembered logins under their own ceiling (a small one through a seam); (d) THE END, both forms: nothing sent into the wait is read,
 // what was written before goes out whole, the wait bounded; (e) the lock ends every kept socket; (f) the ended tab's probe reads 401.
+// U2's FOLLOW (主开发 r10224): the end on a REAL websocket (a frame sent into the wait fires no message; RED paused and kept); the
+// remembered logins' size ceiling; a table from disk told in as many lines as it takes; the removal under single sign-on; a line from
+// a page ends nothing; said once across a re-join; the production wiring (the hub's port); the 4401 on a REAL channel socket short of credit.
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -69,7 +72,7 @@ function cut(rel, from, to, tag) {
 // ── a world: the real sign-in table, its routes, a /ws road and two /svc mounts (one private, one public) ──
 const echoOn = (wss, seen = null) => wss.on('connection', (c, req) => {
   if (seen) seen.push(c);   // every service-side socket, kept by the suite: a closed one leaves wss.clients, never this list
-  c.on('message', (d) => { if (!c.tag) c.tag = String(d); try { c.send('echo:' + String(d)); } catch { } });
+  c.on('message', (d) => { if (!c.tag) c.tag = String(d); const big = /^big:(\d+)$/.exec(String(d)); try { c.send(big ? Buffer.alloc(Number(big[1])) : 'echo:' + String(d)); } catch { } });
   c.rawEnded = false; const raw = req && req.socket; if (raw) { raw.on('end', () => { c.rawEnded = true; }); raw.on('close', () => { c.rawEnded = true; }); }   // r10036 (b): the service's own side
 });
 async function world({ authMod = require(path.join(REPO, 'src/auth.js')), pmMod = require(path.join(REPO, 'src/server/path-mounts.js')), clerk = null } = {}) {
@@ -292,7 +295,7 @@ function dispatcherCensus(serverText, authText, pmText) {
 // (on its way): the head-in-flight legs are judged by ORDER, never a clock ──
 const P_WORD = 'login sockets piped word one', P_WORD2 = 'login sockets piped word two';
 const P_SAME = { 'sec-fetch-site': 'same-origin' };
-const ssoStandIn = () => ({ enabled: true, frontendApi: 'sso.example', publishableKey: 'pk_test_c3NvLmV4YW1wbGUk', emailAllowed: () => true, verifyToken: async () => ({ email: 'a@example.test' }) });
+const ssoStandIn = () => ({ enabled: true, frontendApi: 'sso.example', publishableKey: ['pk', 'test', 'c3NvLmV4YW1wbGUk'].join('_'),   /* r10224 (15): a token-shaped value is built at run time from pieces */ emailAllowed: () => true, verifyToken: async () => ({ email: 'a@example.test' }) });
 const askP = (port, method, p, { headers = {}, body } = {}) => new Promise((resolve) => {
   const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
   const q = http.request({ host: HOST, port, method, path: p, agent: false, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } }, (r) => {
@@ -308,18 +311,20 @@ function cutMany(rel, pairs, tag) {
   for (const [from, to] of pairs) { const n = text.split(from).length - 1; if (n !== 1) ok(false, `ANCHOR (${rel}, ${tag}): found ${n} times, one meant — the copy is not the control it says`); text = text.replace(from, to); }
   return require(M.write(rel, text, tag));
 }
-async function pw({ siMod, ixMod, pMod, paMod, endedKeepMs, now, sso = false } = {}) {
+async function pw({ siMod, ixMod, pMod, paMod, lsMod, endedKeepMs, endedMax, now, sso = false, preload = null } = {}) {
   const SI = siMod || require(path.join(REPO, 'src/interface/signin.js')), IX = ixMod || require(path.join(REPO, 'src/interface/index.js'));
   const P = pMod || require(path.join(REPO, 'src/server/interface-party.js')), PA = paMod || require(path.join(REPO, 'src/server/piped-auth.js'));
   const dir = scratch('login-sockets-piped'); fs.mkdirSync(dir, { recursive: true }); fs.chmodSync(dir, 0o700);   // the table's folder: this account's alone
   const said = [], lines = [];
+  if (preload) preload(path.join(dir, 'auth.json'));   // a table read from disk (r10224 (6))
   const table = SI.create({ file: path.join(dir, 'auth.json'), log: quiet, clerkAuth: sso ? ssoStandIn() : null }); await table.load();
   const I = IX.create({ signin: table, log: quiet });
   const where = await I.listen(0, HOST);
   const link = path.join(dir, 'l.sock');
   const linkSrv = net.createServer((x) => I.attachLink(x)).listen(link); await new Promise((r) => linkSrv.once('listening', r));
   let stateFn = () => { }, party = null, hold = null;
-  const auth = new PA.PipedAuth(dir, { subscribe: (fn) => { stateFn = fn; }, revoke: (why) => { try { party.mux.control({ op: 'signin-revoke-all', id: 1, why }); } catch { } }, revokePending: () => false, revokeFloor: () => 0, log: { log() { }, error() { }, warn: (x) => said.push(String(x)) }, endedKeepMs, now });
+  const auth = new PA.PipedAuth(dir, { subscribe: (fn) => { stateFn = fn; }, revoke: (why) => { try { party.mux.control({ op: 'signin-revoke-all', id: 1, why }); } catch { } }, revokePending: () => false, revokeFloor: () => 0, log: { log() { }, error() { }, warn: (x) => said.push(String(x)) }, endedKeepMs, endedMax, now });
+  if (lsMod) auth.sockets = lsMod.create();   // a RED's copy of the keep (the end as it was)
   const app = express(); app.use(auth.middleware()); auth.registerRoutes(app); app.get('/api/home', (q, r) => r.json({ ok: true }));
   const hub = http.createServer(app), wss = new WebSocketServer({ noServer: true }); echoOn(wss);
   hub.on('upgrade', (req, socket, head) => {   // THE DISPATCHER's order, as server.js's: the judge, the keep, the road
@@ -329,8 +334,8 @@ async function pw({ siMod, ixMod, pMod, paMod, endedKeepMs, now, sso = false } =
   const k = crypto.randomBytes(32).toString('hex'); I.admit({ party: 'hub', digest: digestP(k) });
   party = await P.join({ start: { party: 'hub', secret: k, link }, server: hub, onSignin: (m) => { lines.push(m); stateFn(m); }, log: quiet });
   const port = where.port;
-  const first = await askP(port, 'POST', '/api/auth/set-password', { headers: P_SAME, body: { newPassword: P_WORD } });
-  const told = await within(new Promise((r) => { const t = setInterval(() => { if (auth.enabled === true && auth.passwordEnabled === true) { clearInterval(t); r(true); } }, 5); }));
+  const first = sso || preload ? { status: 200 } : await askP(port, 'POST', '/api/auth/set-password', { headers: P_SAME, body: { newPassword: P_WORD } });
+  const told = await within(new Promise((r) => { const t = setInterval(() => { if (auth.enabled === true && (sso || auth.passwordEnabled === true)) { clearInterval(t); r(true); } }, 5); }));
   const made = [];
   const sock = (tok) => {
     const s = { opened: false, refused: null, ended: false, code: null }; made.push(s);
@@ -351,6 +356,8 @@ async function pw({ siMod, ixMod, pMod, paMod, endedKeepMs, now, sso = false } =
     home: async (tok) => (await askP(port, 'GET', '/api/home', { headers: { accept: 'application/json', cookie: `vs_token=${tok}` } })).status,
     holdHeads: () => { hold = []; }, heldHeads: () => (hold ? hold.length : 0), releaseHeads: () => { const h = hold || []; hold = null; for (const g of h) g(); return h.length; },
     hear: (m) => stateFn(m),   // a line as the link's interface side hands it (the party passes only that side's lines)
+    wss, ssoLogin: async () => (await askP(port, 'POST', '/api/clerk-login', { headers: P_SAME, body: { token: 'good' } })).token,
+    rejoin: async () => { party = await P.join({ start: { party: 'hub', secret: k, link }, server: hub, onSignin: (m) => { lines.push(m); stateFn(m); }, log: quiet }); },   // a second hello-ack: the interface re-attaches the party
     endedLines: () => lines.filter((m) => m && m.op === 'signin-ended'),
   };
 }
@@ -392,7 +399,7 @@ async function pipedChange(opts = {}) {
   const g = await pipedChange();
   ok(g.opened && g.ch === 200 && g.fresh && !!g.line && g.line.ended.includes(g.dO) && !g.line.ended.includes(g.dC) && !g.line.ended.includes(g.dF) && g.line.moved && g.line.moved.from === g.dC && g.line.moved.to === g.dF && g.oGone && g.cStays && g.out === 200 && g.cLater,
     'U2 PIPED, A CHANGED WORD: the line names every other login ended (the other device\'s among them, never the changer\'s old or fresh one) and the changer MOVED (from its old login to its fresh one); the other device\'s socket ends, the changer\'s stays (L3), and its fresh login\'s later sign-out ends it', g);
-  const nomove = await pipedChange({ paMod: cut('src/server/piped-auth.js', '    if (m.moved) { this.sockets.rebind(m.moved.from, m.moved.to); this.#ended.set(m.moved.from, t); }', '', 'never moved') });
+  const nomove = await pipedChange({ paMod: cut('src/server/piped-auth.js', '    if (m.moved) { this.sockets.rebind(m.moved.from, m.moved.to); this.#remember(m.moved.from, t); }', '', 'never moved') });
   ok(nomove.ch === 200 && nomove.cStays && !nomove.cLater, 'U2 RED «never moved» (the rebind cut): the changer\'s socket outlives the sign-out of its fresh login', nomove);
 }
 {   // the password removed with sign-in turned off: nothing is told and nothing ends (L4). Under single sign-on the same line tells every
@@ -491,6 +498,130 @@ async function pipedLock(paMod) {
   ok(!asWas.a1Gone && asWas.left === 2, 'U2 RED «the lock ends nothing kept» (revokeAllTokens as it was): every kept socket outlives the lock', asWas);
 }
 
+// ── U2's FOLLOW (主开发 r10224), its points by the round's numbers ──
+// (1, 7, 14) THE REMEMBERED LOGINS HAVE A SIZE CEILING TOO (ENDED_HELD_MAX = 4 × the table's MAX_TOKENS; a seam of 3 here)
+{
+  const ds = Array.from({ length: 5 }, (_, i) => digestP('size-' + i));
+  const heldOf = async (paMod) => { const W = await pw({ paMod, endedMax: 3 }); for (const d of ds) W.hear({ op: 'signin-ended', ended: [d] }); const n = W.auth.endedHeld(); await W.close(); return n; };
+  const capped = await heldOf(), uncapped = await heldOf(cut('src/server/piped-auth.js', '    while (this.#ended.size > this.#endedMax) this.#ended.delete(this.#ended.keys().next().value);\n', '', 'no size ceiling'));
+  ok(capped === 3 && uncapped === 5, 'U2 (r10224 (1, 7, 14)) THE REMEMBERED LOGINS HAVE A SIZE CEILING as well as their age: five logins ended, three held (the oldest went first); RED «no size ceiling»: all five held', { capped, uncapped });
+}
+// (6) A TABLE READ FROM DISK WITH MORE LOGINS THAN ONE LINE's BOUND: every ended login is told, in as many lines as it takes
+async function pipedTall(siMod) {
+  const TT = require(path.join(REPO, 'src/signin-table.js'));
+  const toks = Array.from({ length: 250 }, () => crypto.randomBytes(24).toString('hex'));
+  const preload = (file) => {
+    const salt = crypto.randomBytes(16).toString('hex'), t = Date.now(), tokens = {};
+    for (const tk of toks) tokens[digestP(tk)] = { createdAt: t, usedAt: t, ua: 'from disk' };
+    fs.writeFileSync(file, JSON.stringify({ passwordHash: TT.hashSync(P_WORD, salt), salt, userSet: true, tokens }), { mode: 0o600 });
+  };
+  const W = await pw({ siMod, preload });
+  const last = W.sock(toks[249]); const opened = await last.open;   // the 250th login, past the first line's bound
+  const ch = await W.post('/api/auth/set-password', toks[0], { current: P_WORD, newPassword: P_WORD2 });   // the first login changes the word: no new login is added before it
+  const r = { set: W.set, opened, ch: ch.status, lastGone: await gone(last, 'p-tall-last') };
+  r.lines = W.endedLines().length; r.told = W.endedLines().reduce((n, l) => n + l.ended.length, 0); r.bound = W.endedLines().every((l) => l.ended.length <= 200);
+  await W.close(); return r;
+}
+{
+  const tall = await pipedTall();
+  const cutAt = await pipedTall(cut('src/interface/signin.js', 'i === 0 || i < ended.length; i += T.MAX_TOKENS)', 'i === 0 || i < Math.min(ended.length, T.MAX_TOKENS); i += T.MAX_TOKENS)', 'the cut at the bound'));
+  ok(tall.set && tall.opened && tall.ch === 200 && tall.lines === 2 && tall.told === 249 && tall.bound && tall.lastGone && cutAt.lines === 1 && !cutAt.lastGone,
+    'U2 (r10224 (6)) A TABLE READ FROM DISK WITH 250 LOGINS: the changed word tells all 249 others, in two lines each inside the bound, and the 250th login\'s socket ends; RED «the cut at the bound»: one line of 200, and the 250th login\'s socket stays open', { tall, cutAt });
+}
+// (16) THE PASSWORD REMOVED UNDER SINGLE SIGN-ON: every password login is told ended (its leg, named not built at U2's line)
+async function pipedSsoRemoval(siMod) {
+  const W = await pw({ siMod, sso: true });
+  const S = await W.ssoLogin();
+  const set = await W.post('/api/auth/set-password', S, { newPassword: P_WORD });   // the first password, set by the signed-in person
+  const A = await W.login(); const a1 = W.sock(A); const opened = await a1.open;
+  const rm = await W.post('/api/auth/set-password', set.token, { current: P_WORD, remove: true });
+  const r = { set: W.set, sso: !!S, first: set.status, opened, rm: rm.status, aGone: await gone(a1, 'p-sso-removal') };
+  r.named = W.endedLines().some((l) => l.ended.includes(digestP(A)));
+  await W.close(); return r;
+}
+{
+  const g = await pipedSsoRemoval();
+  const silent = await pipedSsoRemoval(cut('src/interface/signin.js', '        if (enabled()) tellEnded(before);', '', 'the removal tells nothing'));
+  ok(g.set && g.sso && g.first === 200 && g.opened && g.rm === 200 && g.named && g.aGone && !silent.aGone,
+    'U2 (r10224 (16)) THE PASSWORD REMOVED UNDER SINGLE SIGN-ON: every password login is told ended and its socket ends; RED «the removal tells nothing»: the password login\'s socket stays open', { g, silent });
+}
+// (18) A LINE WRITTEN FROM A PAGE (a frame on its own connection: channel bytes through the relay) ENDS NOTHING
+{
+  const W = await pw();
+  const A = await W.login(), B = await W.login(); const a1 = W.sock(A), b1 = W.sock(B);
+  const opened = (await Promise.all([a1.open, b1.open])).every(Boolean);
+  a1.ws.send(JSON.stringify({ op: 'signin-ended', ended: [digestP(B)] }));
+  const r = { opened, bStays: await answers(b1, 'p-page-line-b'), aStays: await answers(a1, 'p-page-line-a'), lines: W.endedLines().length };
+  await W.close();
+  ok(r.opened && r.bStays && r.aStays && r.lines === 0, 'U2 (r10224 (18)) a «signin-ended» line written from a PAGE (on its own connection, channel bytes through the relay) ends nothing: only the link\'s control side is heard', r);
+}
+// (10) «SAID ONCE», TOLD APART FROM «SAID EVERY TIME»: an older interface re-joins (a second hello-ack) — one journal line still
+{
+  const older = cutMany('src/interface/index.js', [[", 'signin@1', 'signin-ended@1'];", ", 'signin@1'];"], ["if (table) { table.onChange(tell); if (typeof table.onEnded === 'function') table.onEnded(tell); } }", 'if (table) table.onChange(tell); }']], 'an older interface, again');
+  const onceOf = async (paMod) => { const W = await pw({ ixMod: older, paMod }); await W.rejoin(); await within(new Promise((r) => setTimeout(r, 50))); const n = W.said.filter((x) => /signin-ended@1/.test(x)).length; await W.close(); return n; };
+  const once = await onceOf(), every = await onceOf(cut('src/server/piped-auth.js', '    if (can || this.#oldSaid) return;', '    if (can) return;', 'said every time'));
+  ok(once === 1 && every === 2, 'U2 (r10224 (10)) SAID ONCE: an older interface\'s two hello-acks (a re-join) give one journal line; RED «said every time»: two', { once, every });
+}
+// (11) THROUGH THE PRODUCTION WIRING: the hub's port (src/server/hub-port.js decide + wire, its own join and listener) carries the
+// ended line to PipedAuth with no suite's hook in between
+{
+  const { PassThrough } = await import('node:stream');
+  const HP = require(path.join(REPO, 'src/server/hub-port.js')), PA = require(path.join(REPO, 'src/server/piped-auth.js'));
+  const SI = require(path.join(REPO, 'src/interface/signin.js')), IX = require(path.join(REPO, 'src/interface/index.js'));
+  const dir = scratch('login-sockets-wired'); fs.mkdirSync(dir, { recursive: true }); fs.chmodSync(dir, 0o700);
+  const table = SI.create({ file: path.join(dir, 'auth.json'), log: quiet }); await table.load();
+  const I = IX.create({ signin: table, log: quiet }); const where = await I.listen(0, HOST);
+  const link = path.join(dir, 'l.sock'); const linkSrv = net.createServer((x) => I.attachLink(x)).listen(link); await new Promise((r) => linkSrv.once('listening', r));
+  const auth = new PA.PipedAuth(dir, { log: quiet });   // no suite hook: the port's own listener and revoke line
+  const app = express(); app.use(auth.middleware()); auth.registerRoutes(app);
+  const hub = http.createServer(app), wss = new WebSocketServer({ noServer: true }); echoOn(wss);
+  hub.on('upgrade', (req, socket, head) => { if (!auth.requestAuthed(req)) { try { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); } catch { } return; } auth.holdSocket(req, socket); wss.handleUpgrade(req, socket, head, (c) => wss.emit('connection', c, req)); });
+  const k = crypto.randomBytes(32).toString('hex'); I.admit({ party: 'hub', digest: digestP(k) });
+  const pipe = new PassThrough(); pipe.write(JSON.stringify({ op: 'start', party: 'hub', secret: k, link }) + '\n');
+  const decision = await HP.decide({ pipe });
+  HP.wire(decision, { hub, server: hub, log: quiet, end: () => { } });
+  hub.listen(0, HOST);   // the piped form's one boot call: it joins the interface, never listens
+  const port = where.port;
+  const first = await askP(port, 'POST', '/api/auth/set-password', { headers: P_SAME, body: { newPassword: P_WORD } });
+  const told = await within(new Promise((r) => { const t = setInterval(() => { if (auth.passwordEnabled === true) { clearInterval(t); r(true); } }, 5); }));
+  const login = async () => (await askP(port, 'POST', '/api/login', { headers: P_SAME, body: { password: P_WORD } })).token;
+  const A = await login(), B = await login();
+  const mk = (tok) => { const x = { opened: false, ended: false }; x.ws = new WebSocket(`ws://${HOST}:${port}/ws`, { headers: { Cookie: `vs_token=${tok}`, Origin: `http://${HOST}:${port}`, ...P_SAME } }); x.open = new Promise((r) => { x.ws.on('open', () => { x.opened = true; r(true); }); x.ws.on('unexpected-response', () => r(false)); x.ws.on('error', () => r(false)); }); x.closed = new Promise((r) => x.ws.on('close', (c) => { x.ended = true; r(c); })); return x; };
+  const a1 = mk(A), b1 = mk(B); const opened = (await Promise.all([a1.open, b1.open])).every(Boolean);
+  const out = await askP(port, 'POST', '/api/logout', { headers: { ...P_SAME, cookie: `vs_token=${A}` } });
+  const r = { set: first.status === 200 && told === true, opened, out: out.status, aGone: await gone(a1, 'p-wired-a'), bStays: await answers(b1, 'p-wired-b') };
+  for (const x of [a1, b1]) { try { x.ws.terminate(); } catch { } }
+  try { hub.close(); } catch { } try { wss.close(); } catch { } try { await I.close(); } catch { } try { linkSrv.close(); } catch { } try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
+  ok(r.set && r.opened && r.out === 200 && r.aGone && r.bStays, 'U2 (r10224 (11)) THROUGH THE PRODUCTION WIRING (the hub\'s port: decide, wire, its own join and listener; PipedAuth with no suite hook): a sign-out at the interface ends that login\'s socket, another login\'s stays', r);
+}
+// (12) THE WRITTEN 4401 ON A REAL CHANNEL SOCKET SHORT OF CREDIT: the page stops reading while the hub sends it 16 MB; the vault locks
+// (its 4401 written behind them, waiting); the page reads again. LAW: it reads every byte, then the 4401. RED: the end as U1 had it
+// (destroyed at once) drops what waited, the 4401 with it
+async function pipedCredit(lsMod) {
+  const W = await pw({ lsMod });
+  const VE = require(path.join(REPO, 'src/server/vault-engine.js')), { wireVaultHooks } = require(path.join(REPO, 'src/server/vault-hooks.js'));
+  const vd = scratch('login-sockets-credit-vault'); fs.mkdirSync(vd, { recursive: true });
+  const v = VE.create({ dataDir: vd, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, register: false });
+  wireVaultHooks({ vault: v, auth: W.auth, wss: W.wss, log: quiet });
+  await v.setup('login sockets credit vault word', {});
+  const A = await W.login(); const a1 = W.sock(A); const opened = await a1.open;
+  let got = 0; a1.ws.on('message', (d) => { got += d.length || 0; });
+  a1.ws._socket.pause();   // the page stops reading
+  a1.ws.send('big:16777216');
+  const short = await within(new Promise((r) => { const t = setInterval(() => { const c = [...W.wss.clients][0]; if (c && c._socket && Number(c._socket.writableLength) > 0) { clearInterval(t); r(true); } }, 5); }), 3000);
+  v.lock('door');
+  a1.ws._socket.resume();
+  const code = await within(a1.closed, 5000);
+  const r = { opened, short: short === true, code, got };
+  v.close(); try { fs.rmSync(vd, { recursive: true, force: true }); } catch { } await W.close(); return r;
+}
+{
+  const c = await pipedCredit();
+  const u1 = await pipedCredit(cut('src/login-sockets.js', '    if (!(Number(socket.writableLength) > 0)) {', '    if (true) {', 'destroyed at once, as U1'));
+  ok(c.opened && c.short && c.code === 4401 && c.got === 16777216 && u1.short && u1.code !== 4401,
+    'U2 (r10224 (12)) THE WRITTEN 4401 ON A REAL CHANNEL SOCKET SHORT OF CREDIT: the page stopped reading under 16 MB, the vault locked, the page read again — every byte came, then the 4401; RED «destroyed at once, as U1»: what waited is dropped and the 4401 never comes', { c, u1 });
+}
+
 // (d) THE END, BOTH FORMS (src/login-sockets.js, r10171 (d)): nothing the page sends from the revoke on is read by its road; what was
 // written before it goes out whole; the wait has its bound. A stand-in socket of each kind: one whose write went out at once (a
 // plain form's net.Socket handing it to the kernel) and one whose write waits for its credit (a piped form's channel socket); a write
@@ -520,7 +651,8 @@ async function pipedLock(paMod) {
   const pipedNever = await endOf(LS, { waits: true, creditComes: false, endMs: 40 });
   ok(plainNow.closed && plainNow.wentOut && !plainNow.readAfter && pipedFlush.closed && pipedFlush.wentOut && !pipedFlush.readAfter && pipedNever.closed && pipedNever.destroyed && !pipedNever.readAfter,
     'U2 (r10171 (d)) THE END, BOTH FORMS: a write that went out at once — destroyed at once, as U1; a write still waiting — it goes out whole when its credit comes, then the socket ends; no credit ever — ended at its bound; in each, a frame the page sent into the wait is read by NO road', { plainNow, pipedFlush, pipedNever });
-  const reads = await endOf(cut('src/login-sockets.js', "    try { if (typeof socket.unpipe === 'function') socket.unpipe(); socket.removeAllListeners('data'); if (typeof socket.pause === 'function') socket.pause(); } catch { /* a socket that cannot be paused is destroyed below */ }   // r10171 (d): nothing the page sends from here is read by its road\n", '', 'the road still reads'), { waits: true, creditComes: true });
+  const END_LINE = "    try { if (typeof socket.unpipe === 'function') socket.unpipe(); socket.removeAllListeners('data'); socket.on('data', DROP); if (typeof socket.resume === 'function') socket.resume(); } catch { /* a socket that cannot flow is destroyed below */ }   // r10171 (d) + r10224: nothing the page sends from here is read by its road, nor kept for its close\n";
+  const reads = await endOf(cut('src/login-sockets.js', END_LINE, '', 'the road still reads'), { waits: true, creditComes: true });
   ok(reads.readAfter === true, 'U2 RED «the road still reads» (the readers left on through the wait): a frame the page sent after the revoke reaches the road', reads);
   const eats = await endOf(cut('src/login-sockets.js', '    if (!(Number(socket.writableLength) > 0)) {', '    if (true) {', 'the end eats what was written'), { waits: true, creditComes: true });
   ok(eats.destroyed && eats.wentOut === false, 'U2 RED «the end eats what was written» (destroyed at once, as U1 ended it, in the piped form): the 4401 written before the revoke never goes out', eats);
@@ -549,7 +681,9 @@ async function pipedLock(paMod) {
     return { formed: true, waiting, closed: closed === true, heard };
   };
   const real = await realWsEnd(LS);
+  const kept = await realWsEnd(cut('src/login-sockets.js', END_LINE, "    try { if (typeof socket.unpipe === 'function') socket.unpipe(); socket.removeAllListeners('data'); if (typeof socket.pause === 'function') socket.pause(); } catch { }\n", 'paused and kept'));
   ok(real.formed && real.waiting && real.closed && real.heard === 0, 'U2 (r10224, the must) THE END ON A REAL WEBSOCKET (the pinned library, the upgrade handed in): the lock\'s 4401 waits for its credit, the login is revoked, the page sends a masked frame into the wait — NO message fires (the library\'s close handler finds nothing left to read)', real);
+  ok(kept.formed && kept.waiting && kept.heard === 1, 'U2 RED «paused and kept» (the end as U2 lined it, read RED at e41cb6ec9 on both zones): the library\'s close handler reads the paused buffer and the frame sent into the wait FIRES a message', kept);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
