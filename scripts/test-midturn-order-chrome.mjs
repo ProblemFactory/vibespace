@@ -732,9 +732,13 @@ else {
   const DIALOG = `[...document.querySelectorAll('.dialog')].find((d) => (d.textContent || '').includes('Stop the running turn and send this now?'))`;
   const pressed = await realClick(`(${bubbleOf('U2N slow steer')})?.querySelector('.chat-queue-chip[data-queue-state="queued"]')`);
   ok(gateOf(pressed) && verdictOf(await until(() => ev(`!!(${DIALOG})`), 5000)), '⑪ pressing the second message\'s chip asks once «Stop the running turn and send this now?»', { pressed, miss: realClick.lastMiss });
+  // «Stop and send» is OFF for the question's first second (showConfirmDialog's cancelDefault: an Enter or a tap meant for what the
+  // person was doing never stops a turn) — the press waits for the button a person could press (the read at e50c89ab2: pressed while
+  // off, nothing was sent and the question stayed open)
+  const armed = await until(() => ev(`(() => { const b = (${DIALOG})?.querySelector('.dialog-footer .btn-create'); return !!b && !b.disabled; })()`), 5000);
   const yes = await realClick(`(${DIALOG})?.querySelector('.dialog-footer .btn-create')`);
-  ok(gateOf(yes) && verdictOf(await until(async () => { const o = await u2Rows(); const n = o[u2At(o, 'U2N')], m = o[u2At(o, 'U2M')]; return u2At(o, 'Interrupted') >= 0 && !!n && !n.chip && !!m && m.chip === 'queued' && u2At(o, 'U2M') === o.length - 1; }, 30000)),
-    '⑪ «Stop and send»: the running turn is stopped («Interrupted» — it had started), the steering message lands at the head of its own turn, and the pushed one waits again, «Queued», the last row', { yes, miss: realClick.lastMiss, rows: u2Tags(await u2Rows()) });
+  ok(gateOf(armed) && gateOf(yes) && verdictOf(await until(async () => { const o = await u2Rows(); const n = o[u2At(o, 'U2N')], m = o[u2At(o, 'U2M')]; return u2At(o, 'Interrupted') >= 0 && !!n && !n.chip && !!m && m.chip === 'queued' && u2At(o, 'U2M') === o.length - 1; }, 30000)),
+    '⑪ «Stop and send»: the running turn is stopped («Interrupted» — it had started), the steering message lands at the head of its own turn, and the pushed one waits again, «Queued», the last row', { armed, yes, miss: realClick.lastMiss, rows: u2Tags(await u2Rows()) });
   const again = await u2Rows(), mAgain = again[u2At(again, 'U2M')] || {};
   ok(u2At(again, 'U2N') > u2At(again, 'Interrupted') && u2At(again, 'U2M') > u2At(again, 'U2N') && /^Waiting for the running turn to end \(running [^)]+\) — pressing it stops that turn and sends this now$/.test(mAgain.chipTitle || '') && !/subagent/.test(mAgain.chipTitle || ''),
     '⑪ FLOATING AGAIN: the pushed message waits below the steering message\'s turn; its words now count the NEW turn\'s age and name no subagent (that turn started none — a witnessed count only)', u2Tags(again));
