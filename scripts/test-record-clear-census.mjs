@@ -284,7 +284,9 @@ console.log('§B the group log: every read folded, the clear\'s own, or gated of
   const seen = new Set();
   for (const rel of ['src/server/channels-engine.js', ...ENGINE_FAMILY]) {
     const lines = read(rel).split('\n');
-    lines.forEach((l, i) => { if (!/^\s*(\/\/|\*)/.test(l) && LOG_READ_RE.test(l)) seen.add(enclosing(lines, i).name); });
+    // r10252 (ROAD 2): the store's ASYNC tail reads (readTailSettled / readTailAsync) are reads too — a declared reader that moved its
+    // read off the loop still reads (revisionsPass); the unknown-reader walk above is unchanged
+    lines.forEach((l, i) => { if (!/^\s*(\/\/|\*)/.test(l) && (LOG_READ_RE.test(l) || /\bstore\.(readTailSettled|readTailAsync)\s*\(/.test(l))) seen.add(enclosing(lines, i).name); });
   }
   const callerOnly = new Set(Object.values(CHANNELS_GATES).filter((g) => typeof g === 'object').flatMap((g) => g.callers));
   const dead = Object.keys(CHANNELS_GATES).filter((f) => !seen.has(f) && !callerOnly.has(f));
