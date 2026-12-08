@@ -540,12 +540,29 @@ class MountManager {
    *  copy, PROVEN before it is run — its SHA-256 against the vendor's published digest carried in src/rclone-pin.js — unpacked THERE,
    *  then moved into place by ONE rename: a daemon running the old copy keeps its own image, a start never meets a missing or a
    *  half-written program, and a mismatch (or any failure) keeps the old copy and says why. `pin` is the one place (a leg hands its own). */
-  async installRclone({ pin = RCLONE_PIN_MOD } = {}) {
+  async installRclone({ pin = RCLONE_PIN_MOD, runs } = {}) {
+    // 主开发 r10398 (1): THE ROW's LINE IS THE INSTALL's OWN — whichever road installed (the boot self-heal, or a person's press of
+    // «Install rclone» on the page: the route calls this), a landed install clears it and a failed one says its reason on it. `runs`:
+    // the program that runs instead (the self-heal's older copy, or none); unsaid (the press), the line's own, else none
+    try { const r = await this._installRcloneWork({ pin }); this._pinSay(null); return r; }
+    catch (e) { this._pinSay({ runs: runs !== undefined ? runs : (this._pinNote ? this._pinNote.runs : null), pin: pin.VERSION, why: String((e && e.message) || e) }); throw e; }
+  }
+
+  async _installRcloneWork({ pin }) {
     const os = pin.osOf(process.platform === 'darwin'), arch = pin.hubArch(process.arch);
+    // r10398 (2): a kind with no row is refused by name, nothing fetched (it used to take the amd64 zip and rename it over a working copy)
+    if (!arch) throw new Error(`this machine's kind «${process.arch}» has no download of the pinned program — nothing fetched, the old copy is kept`);
     const ver = pin.VERSION, file = pin.zipName(os, arch), want = pin.sumOf(file);
     if (!want) throw new Error(`no published digest is carried for ${file} — not installed, the old copy is kept`);
     const binDir = path.join(this.dataDir, 'bin');
     await fs.promises.mkdir(binDir, { recursive: true });
+    // r10398 (4): a dead install's fresh folders (a kill between their making and the finally below) are swept here — only those older
+    // than the pin's STALE_STAGE_MS: no live install's folder is that old (the fetch is bounded at 120 s, the unpack at 30 s)
+    for (const d of await fs.promises.readdir(binDir).catch(() => [])) {
+      if (!d.startsWith('.rclone-new-')) continue;
+      const st = await fs.promises.stat(path.join(binDir, d)).catch(() => null);
+      if (st && st.isDirectory() && Date.now() - st.mtimeMs > pin.STALE_STAGE_MS) await fs.promises.rm(path.join(binDir, d), { recursive: true, force: true }).catch(() => {});
+    }
     const stage = await fs.promises.mkdtemp(path.join(binDir, '.rclone-new-'));   // the same folder's filesystem: the swap is one rename
     try {
       const zipPath = path.join(stage, file);
@@ -598,9 +615,9 @@ class MountManager {
         if (has === null && !this._reinstallAskedAgain) { this._reinstallAskedAgain = true; setTimeout(() => this.maybeUpgradePinnedRclone(), 60000).unref?.(); return; }   // no answer at boot: once more, a minute on
         if (has !== false) return;
         console.log(`[mounts] data/bin/rclone missing and no PATH rclone — installing ${MountManager.RCLONE_PIN}`);
-        this.installRclone().then(
-          (r) => { console.log(`[mounts] rclone ${r.version} installed`); this._pinSay(null); },
-          (e) => { console.warn(`[mounts] rclone install failed: ${e.message}`); this._pinSay({ runs: null, pin: MountManager.RCLONE_PIN, why: e.message }); });
+        this.installRclone().then(   // the row's line is the install's own (r10398 (1)): unsaid, none runs
+          (r) => { console.log(`[mounts] rclone ${r.version} installed`); },
+          (e) => { console.warn(`[mounts] rclone install failed: ${e.message}`); });
       });
       return;
     }
@@ -608,9 +625,9 @@ class MountManager {
       const have = String(out || '').match(/rclone (v[\d.]+)/)?.[1] || null;
       if (err || !have || have === MountManager.RCLONE_PIN) return;
       console.log(`[mounts] pinned rclone ${have} → ${MountManager.RCLONE_PIN} (upgrading data/bin copy)`);
-      this.installRclone().then(
-        (r) => { console.log(`[mounts] rclone upgraded to ${r.version}`); this._pinSay(null); },
-        (e) => { console.warn(`[mounts] rclone upgrade failed (keeping ${have}): ${e.message}`); this._pinSay({ runs: have, pin: MountManager.RCLONE_PIN, why: e.message }); });
+      this.installRclone({ runs: have }).then(   // the row's line is the install's own (r10398 (1))
+        (r) => { console.log(`[mounts] rclone upgraded to ${r.version}`); },
+        (e) => { console.warn(`[mounts] rclone upgrade failed (keeping ${have}): ${e.message}`); });
     });
   }
 

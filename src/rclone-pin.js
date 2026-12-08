@@ -22,11 +22,15 @@ const SUMS = Object.freeze({
   'rclone-v1.69.3-osx-arm64.zip': 'c8c4a8a76990aeec4774832046471d46a556cedf6a42cb328055b6012b1dc3aa',
 });
 const SUMS_SOURCE = `https://downloads.rclone.org/${VERSION}/SHA256SUMS`;
-// node's process.arch → the vendor's name (the hub's own copy); `uname -m` → the vendor's name (a paired machine's)
+// node's process.arch → the vendor's name (the hub's own copy); `uname -m` → the vendor's name (a paired machine's). 主开发 r10398 (2):
+// A KIND WITH NO ROW MAPS TO NOTHING — refused by name before any fetch, the old copy untouched (it used to fall back to the amd64 zip:
+// fetched, matched, renamed in, and then it could not run); the 32-bit ARM names (armv7l, armv8l) take the arm-v7 row the table carries
+// (armv6l does not: the arm-v7 program does not run there)
 const HUB_ARCH = Object.freeze({ x64: 'amd64', arm64: 'arm64', arm: 'arm-v7' });
-const MACHINE_ARCH = Object.freeze({ x86_64: 'amd64', aarch64: 'arm64', arm64: 'arm64' });
-const hubArch = (nodeArch) => HUB_ARCH[nodeArch] || 'amd64';
-const machineArch = (unameM) => MACHINE_ARCH[String(unameM || '').trim()] || 'amd64';
+const MACHINE_ARCH = Object.freeze({ x86_64: 'amd64', aarch64: 'arm64', arm64: 'arm64', armv7l: 'arm-v7', armv8l: 'arm-v7' });
+const ownRow = (map, k) => (Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null);
+const hubArch = (nodeArch) => ownRow(HUB_ARCH, String(nodeArch || ''));
+const machineArch = (unameM) => ownRow(MACHINE_ARCH, String(unameM || '').trim());
 const osOf = (darwin) => (darwin ? 'osx' : 'linux');
 /** the zip's name, its URL and its digest (null: no digest carried — the install is refused by name) */
 const zipName = (os, arch) => `rclone-${VERSION}-${os}-${arch}.zip`;
@@ -34,18 +38,27 @@ const zipEntry = (os, arch) => `rclone-${VERSION}-${os}-${arch}/rclone`;
 const urlOf = (name) => `https://downloads.rclone.org/${VERSION}/${name}`;
 const sumOf = (name) => (Object.prototype.hasOwnProperty.call(SUMS, name) ? SUMS[name] : null);
 const MISMATCH_EXIT = 8;   // a paired machine's install: the download did not match the digest (the old copy kept)
+const NO_TOOL_EXIT = 10;   // r10398 (3): a paired machine with no tool to compute a SHA-256 (sha256sum, shasum, python3) — its own words, nothing fetched
+// r10398 (4): a fresh folder older than this is a dead install's (a kill between its making and its removal): swept at the next install.
+// No live install's folder is that old — the fetch is bounded at 120 s, the unpack at 30 s
+const STALE_STAGE_MIN = 10, STALE_STAGE_MS = STALE_STAGE_MIN * 60e3;
 
 /** A PAIRED MACHINE's install as ONE shell script (sh): fetch into a fresh folder BESIDE the program (mktemp in the same bin folder),
  *  check the zip's digest (sha256sum, else shasum -a 256, else python3), unpack INTO THAT FOLDER (unzip, else busybox, else python3 —
  *  never into the program's own file), its DATA synced (src/install-slot.js sync_file: that file's, never the machine's), then ONE rename (mv -f within one folder); the fresh folder is removed on every way out. `want`
  *  is the digest (64 hex); a mismatch exits MISMATCH_EXIT with its words on stderr and nothing moved. Prints OK when the new program
- *  answers its version. */
+ *  answers its version. 主开发 r10398 (3)(4): a machine with no tool to compute the digest is refused by its OWN words and exit
+ *  (NO_TOOL_EXIT) before anything is fetched; a dead install's fresh folders older than STALE_STAGE_MIN minutes are swept first. */
 function machineInstallScript({ home, url, want }) {
   if (!/^[0-9a-f]{64}$/.test(String(want || ''))) throw new Error('machineInstallScript: no digest — refused');
   const bin = `${home}/.vibespace/bin`, dst = `${bin}/rclone`;
-  return `${SYNC_FILE}; set -e; mkdir -p "${bin}"; T=$(mktemp -d "${bin}/.rclone-new-XXXXXX"); trap 'rm -rf "$T"' EXIT; cd "$T"; `
+  return `${SYNC_FILE}; set -e; `
+    + `if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then echo "no tool on this machine to check the download's SHA-256 (sha256sum, shasum or python3) — nothing fetched, the old copy is kept" >&2; exit ${NO_TOOL_EXIT}; fi; `
+    + `mkdir -p "${bin}"; find "${bin}" -maxdepth 1 -type d -name '.rclone-new-*' -mmin +${STALE_STAGE_MIN} -exec rm -rf {} + 2>/dev/null || true; `
+    + `T=$(mktemp -d "${bin}/.rclone-new-XXXXXX"); trap 'rm -rf "$T"' EXIT; cd "$T"; `
     + `curl -fsSL -o r.zip '${url}'; `
     + `H=$( (sha256sum r.zip 2>/dev/null || shasum -a 256 r.zip 2>/dev/null || python3 -c "import hashlib;print(hashlib.sha256(open('r.zip','rb').read()).hexdigest())") | cut -d' ' -f1); `
+    + `if [ -z "$H" ]; then echo "the download's SHA-256 could not be computed on this machine — nothing installed, the old copy is kept" >&2; exit ${NO_TOOL_EXIT}; fi; `
     + `if [ "$H" != '${want}' ]; then echo "the download did not match the vendor's published digest (got $H) — the old copy is kept" >&2; exit ${MISMATCH_EXIT}; fi; `
     + `mkdir -p x; `
     + `if command -v unzip >/dev/null 2>&1; then unzip -oj r.zip 'rclone-*/rclone' -d x >/dev/null; `
@@ -55,4 +68,4 @@ function machineInstallScript({ home, url, want }) {
     + `chmod 755 x/rclone; sync_file x/rclone; mv -f x/rclone "${dst}"; "${dst}" version >/dev/null 2>&1 && echo OK`;
 }
 
-module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, machineInstallScript };
+module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, NO_TOOL_EXIT, STALE_STAGE_MIN, STALE_STAGE_MS, machineInstallScript };

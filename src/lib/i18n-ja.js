@@ -16530,6 +16530,8 @@ export default {
   "Cache on a network filesystem with no local disk to move it to — the cache needs a local folder": "キャッシュがネットワークファイルシステム上にあり、移せるローカルディスクがありません — キャッシュにはローカルのフォルダーが必要です",
   "Its mount program is VibeSpace's own older copy {runs}: the pinned {pin} could not be installed — {why}": "マウントプログラムは VibeSpace 付属の旧版 {runs} です：固定版 {pin} をインストールできませんでした — {why}",
   "No mount program: the pinned {pin} could not be installed — {why}": "マウントプログラムがありません：固定版 {pin} をインストールできませんでした — {why}",
+  "VibeSpace tries to install it again at its next start.": "VibeSpace の次回起動時にもう一度インストールを試みます。",
+  "Press «Install rclone» on this page, or restart VibeSpace to try again.": "このページの「rclone をインストール」を押すか、VibeSpace を再起動してもう一度お試しください。",
   "Cache on a network filesystem: the home folder is not a persistent disk — the cache needs a persistent local folder": "キャッシュがネットワークファイルシステム上にあります：ホームフォルダーは永続ディスクではありません — キャッシュには永続的なローカルフォルダーが必要です",
   "Choose a cache folder…": "キャッシュフォルダーを選ぶ…",
   "Choose exclusive only when this VibeSpace is the only one using this app; otherwise keep the default.": "このアプリを使うのがこの VibeSpace だけのときだけ「独占」を選び、それ以外は既定のままにしてください。",
