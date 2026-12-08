@@ -3,9 +3,7 @@
  "noTempWhy": "B-1279's SECOND LAW (主开发 r9620 / r9623, lane bl-ci): every start THROUGH the one scrub names a temp folder of its run's own (driverEnv's tmp:, a TMPDIR set after the scrub, a runtime's tmpDir:) — a start that names none hands its children the shared /tmp. ONE ROW A FILE {n}, ONE BLOCK A LANE, read by scripts/test-start-scrub-debt.mjs; a count above its row, or a start with no row, is red; a row above its count is printed until its lane lowers it (r9627 (4)). Read at the tree of lane bl-ci's census unit and at the train's tip 517a52bd7 alike.",
  "noTemp": {
   "bl-ci": {},
-  "bl-tests-a": {
-   "scripts/test-browser-live.mjs": {"n": 10}
-  }
+  "bl-tests-a": {}
  },
  "rows": {
   "bl-ci": {

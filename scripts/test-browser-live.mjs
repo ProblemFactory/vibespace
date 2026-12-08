@@ -150,6 +150,24 @@ fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursiv
 // runtime folder sets it after
 const RUN_TMP = path.join(ROOT, 'tmp'), RUN_XDG = path.join(ROOT, 'xr');
 for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+// 主开发 r10213 (c) / r10222 / r10228 (B-1279): EACH START's ENV BYTE FOR BYTE — a start's env with its temp folder NAMED at the start
+// (r10130's form: RUN_TMP, declared once above) against the same env as it was, COMPARED AT EVERY START: silent when equal, red with the
+// kind and the call when not; the names printed once a kind (no value); the starts compared, a kind, counted in one closing line (done)
+const envSaid = new Map(), envUnequal = [], envGained = new Set(), PRODUCT_TMP = new Map();
+const envUnequalWords = (kind, call, k, before, after) => (JSON.stringify(before) === JSON.stringify(after) ? '' : `r10228: the ${kind}'s env at its start ${k} (${call}) is NOT byte for byte what it was (every name, every value, their order)`);
+const envNamesLeg = (kind, call, before, after) => { const n = (e) => Object.keys(e || {}).join(' '), k = (envSaid.get(kind) || 0) + 1; envSaid.set(kind, k);
+  if (k === 1) { console.log(`  · r10222 the ${kind}'s env, names BEFORE: ${n(before)}`); console.log(`  · r10222 the ${kind}'s env, names AFTER:  ${n(after)}`); }
+  const red = envUnequalWords(kind, call, k, before, after); if (red) { envUnequal.push(`${kind}: ${call}`); ok(false, red, { before: n(before), after: n(after) }); } };
+// 主开发 r10233 (i)'s form: an ask handed an env with NO TMPDIR (leg ⑭'s holder, abEnv14: its scrub names no tmp, the runner's is dropped)
+// GAINS exactly one name, TMPDIR = RUN_TMP, at its end — its own kind, said by name, never «equal»
+const envGainWords = (kind, call, k, before, after, name, value) => (!Object.prototype.hasOwnProperty.call(before, name) && JSON.stringify(after) === JSON.stringify({ ...before, [name]: value }) ? '' : `r10233: the ${kind}'s env at its start ${k} (${call}) is NOT its env as it was with exactly one name gained (${name}, at its end)`);
+const askLeg = (gains, call, before, after) => {
+  if (!gains) return envNamesLeg('driver ask', call, before, after);
+  const kind = "driver ask (leg ⑭'s holder: no TMPDIR handed)", n = (e) => Object.keys(e || {}).join(' '), k = (envSaid.get(kind) || 0) + 1; envSaid.set(kind, k); envGained.add(kind);
+  if (k === 1) { console.log(`  · r10233 the ${kind}'s env, names BEFORE: ${n(before)}`); console.log(`  · r10233 the ${kind}'s env, names AFTER:  ${n(after)} — ONE NAME GAINED: TMPDIR`); }
+  const red = envGainWords(kind, call, k, before, after, 'TMPDIR', RUN_TMP); if (red) { envUnequal.push(`${kind}: ${call}`); ok(false, red, { before: n(before), after: n(after) }); } };
+const productTmp = (what, v) => { if (!PRODUCT_TMP.has(what)) PRODUCT_TMP.set(what, new Set()); PRODUCT_TMP.get(what).add(String(v)); };   // r10222: the folder the PRODUCT handed, as read
+const callOf = (args) => args.map((a) => String(a).replace(/^https?:\/\/127\.0\.0\.1:\d+/, '').replace(/^\/(?:[^/]+\/)*([^/]+)$/, '$1')).join(' ').slice(0, 120);   // the call as said (a page's port, a path's folders dropped)
 const procs = new Set();
 const worktrees = new Set();
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
@@ -256,11 +274,12 @@ function holdSessions({ env = {}, sessions = [], roots = [ROOT] } = {}) {
  *  folder it answers lies under one of this run's own roots by path segments through no link, and the pid's start is no earlier than
  *  this run's own. → its identity, or null (not shown) */
 const ME0 = idOf(process.pid);
-function driverDaemonOf(env, sessionEnv, roots = [ROOT]) {
+function driverDaemonOf(env, sessionEnv, roots = [ROOT], gains = false) {   // 主开发 r10213 (c): `gains` — the caller hands an env with NO TMPDIR (leg ⑭'s abEnv14): its ask GAINS that one name
   let bin = null; try { bin = F.binaryResolver('agent-browser', env)(); } catch { }
   if (!bin || !sessionEnv || !sessionEnv.AGENT_BROWSER_SESSION) return null;
   const e = { ...env, ...sessionEnv, AGENT_BROWSER_JSON: '1' };
-  let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots }), encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
+  askLeg(gains, `session ${sessionEnv.AGENT_BROWSER_SESSION}`, driverEnv(e, { roots }), driverEnv(e, { roots, tmp: RUN_TMP }));   // 主开发 r10228: compared at EACH ask
+  let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots, tmp: RUN_TMP }), encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
   let d = null; try { const j = JSON.parse(String(out).trim().split('\n').pop()); d = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { }
   return ownDaemon(d, roots);
 }
@@ -324,6 +343,22 @@ const done = () => {
       const plantedRec = { socketDir: path.join(PROD_SOCK, 'bp-00000000') };
       ok(outsideRoots([plantedRec], [ROOT, ...EXTRA_ROOTS]).length === 1 && outsideRoots([{ socketDir: path.join(ROOT, 'x', 'run') }], [ROOT, ...EXTRA_ROOTS]).length === 0,
         'RED CONTROL: a record naming the machine\'s per-uid socket folder is judged outside the run\'s roots; one under the run\'s root is not', plantedRec); }
+    // 主开发 r10228 / r10213 (c): THE COUNT, after the end (every ask too) — every kind named, 0 included (a partial run names fewer)
+    { const kinds = [...new Set(['keeper runtime and facts (leg 9)', 'driver call (leg 9: abRun)', 'run helper (leg 10)', 'run helper (leg 12)', 'hub agent CLI (ephemeral legs)', 'runtime exec (ephemeral legs)', 'driver ask', 'driver ask (leg ⑭\'s holder: no TMPDIR handed)', ...envSaid.keys()])];
+      ok(envUnequal.length === 0, `r10228 / r10213 (c): each start's env compared at its own start — byte for byte what it was, or (leg ⑭'s holder ask, handed no TMPDIR) exactly one name gained, TMPDIR: ${kinds.map((k) => { const c = envSaid.get(k) || 0; return `${k} ${c} start${c === 1 ? '' : 's'}${envGained.has(k) ? ', each one name gained (TMPDIR)' : ''}`; }).join(', ')}`, envUnequal); }
+    { const one = envUnequalWords('run helper (leg 10)', 'planted', 2, { A: '1', TMPDIR: '/r/t' }, { A: '1', TMPDIR: '/r/u' }), order = envUnequalWords('run helper (leg 10)', 'planted', 1, { A: '1', B: '2' }, { B: '2', A: '1' }), same = envUnequalWords('run helper (leg 10)', 'planted', 1, { A: '1', B: '2' }, { A: '1', B: '2' });
+      ok(one.includes("the run helper (leg 10)'s env at its start 2 (planted) is NOT") && !!order && same === '', 'r10228 RED: a start whose env differs in one value, or only in the order of its names, is red by its kind and its call; an equal one is silent', { one, order, same }); }
+    { const B0 = { A: '1', B: '2' }, gained = envGainWords('driver ask', 'planted', 1, B0, { A: '1', B: '2', TMPDIR: '/r/t' }, 'TMPDIR', '/r/t'), first = envGainWords('driver ask', 'planted', 2, B0, { TMPDIR: '/r/t', A: '1', B: '2' }, 'TMPDIR', '/r/t'),
+        two = envGainWords('driver ask', 'planted', 3, B0, { A: '1', B: '2', TMPDIR: '/r/t', C: '3' }, 'TMPDIR', '/r/t'), had = envGainWords('driver ask', 'planted', 4, { ...B0, TMPDIR: '/r/s' }, { ...B0, TMPDIR: '/r/t' }, 'TMPDIR', '/r/t');
+      ok(gained === '' && /at its start 2 \(planted\) is NOT its env as it was with exactly one name gained \(TMPDIR, at its end\)/.test(first) && !!two && !!had, 'r10233 RED: an ask whose env gains TMPDIR anywhere but its end, gains a second name, or had a TMPDIR already, is red by its kind and its call; exactly one name gained at the end is silent', { gained, first, two, had }); }
+    // 主开发 r10222 (B-1279): WHAT THE JUDGE TAKES ON ITS WORD, THE RUN PROVES — the folder every start names (RUN_TMP) lies under the
+    // suite's own root (a scratch folder of the run's own) and IS the folder the product handed, wherever the run read one: the hub's
+    // agent env (its TMPDIR, read back from the agent) and the product runtime's exec env
+    { const underRoot = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
+      const tmpFaults = (t, root = ROOT, seen = PRODUCT_TMP) => [!underRoot(t, root) && `its temp folder ${t} is not under its root ${root}`, ...[...seen].filter(([, s]) => ![...s].every((v) => v === t)).map(([w, s]) => `${w} handed ${[...s].join(' ')} where the starts name ${t}`)].filter(Boolean);
+      ok(tmpFaults(RUN_TMP).length === 0 && fs.existsSync(RUN_TMP), `r10222: the temp folder the suite's starts name (${RUN_TMP}) lies under the suite's own root, a scratch folder of the run's own, and is the folder the product handed — ${[...PRODUCT_TMP].map(([w, s]) => `${w}: ${s.size} read`).join(', ') || 'no product env read in this run'}`, tmpFaults(RUN_TMP));
+      const planted = path.join(path.dirname(ROOT), `${path.basename(ROOT)}-elsewhere`, 'tmp'), handed = new Map([['a planted product env', new Set(['/elsewhere/tmp'])]]);
+      ok(tmpFaults(planted, ROOT, new Map()).length === 1 && /is not under its root/.test(tmpFaults(planted, ROOT, new Map())[0]) && tmpFaults(RUN_TMP, ROOT, handed).length === 1 && /a planted product env handed \/elsewhere\/tmp/.test(tmpFaults(RUN_TMP, ROOT, handed)[0]), 'r10222 RED: a temp folder planted outside the root fails the leg, and so does a product env that handed another folder', { outside: tmpFaults(planted, ROOT, new Map()), handed: tmpFaults(RUN_TMP, ROOT, handed) }); }
   }
   console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(fail ? 1 : 0); };
 
@@ -374,11 +409,12 @@ async function legAttach() {
   // (the display, the driver, the viewer and the control's spawn keep `env`): the attach road's Chrome resolves no name off the box,
   // and the keeper's argv is the product's, unchanged
   const NP = chromeNamesProgram(path.join(R9, 'chrome-bin'), env);
-  const kenv = driverEnv(NP ? NP.env : env, { roots: [ROOT, SB] });   // B-1279 (主开发 r9624 / r9721): its own statement (a census follows a declaration); its temp folder env's own, RUN_TMP
+  const kenv = driverEnv(NP ? NP.env : env, { roots: [ROOT, SB], tmp: RUN_TMP });   // B-1279 (主开发 r9624 / r9721 / r10213 (c)): its own statement (a census follows a declaration); its temp folder RUN_TMP, named
+  envNamesLeg('keeper runtime and facts (leg 9)', 'kenv, made once for both', driverEnv(NP ? NP.env : env, { roots: [ROOT, SB] }), kenv);   // 主开发 r10228: the one env its two starts take
   // (kenv also reaches the keeper's runtime and facts: a driver road that looked up google-chrome there would get the program, and its own
   // DRIVER_NAMES comes after the program's rule — Chrome keeps the last copy of a switch, so the driver's one rule still wins: no conflict)
   const mkK = (o = {}) => K9.create({ ...socketPlaces(), daemonTable: heldTable(runHeld), dataDir: path.join(R9, o.data || 'data'), homeDir: env.HOME, env: () => kenv, serverSetting: (x) => settings[x], runtime: F.createBrowserRuntime({ env: kenv }), facts: F.createBrowserFacts({ env: kenv }), log: hidden, install: false, tickMs: 3600e3, attachSocketBase: SB, ...o.k });
-  const abRun = (args, pairsEnv, timeout = 30000) => new Promise((resolve) => require('node:child_process').execFile(realBin, args, { env: { ...env, ...pairsEnv }, encoding: 'utf8', timeout }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout || '').trim(), err: String(stderr || '').trim() })));
+  const abRun = (args, pairsEnv, timeout = 30000) => new Promise((resolve) => { envNamesLeg('driver call (leg 9: abRun)', callOf(args), { ...env, ...pairsEnv }, { ...env, ...pairsEnv, TMPDIR: RUN_TMP }); require('node:child_process').execFile(realBin, args, { env: { ...env, ...pairsEnv, TMPDIR: RUN_TMP }, encoding: 'utf8', timeout }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout || '').trim(), err: String(stderr || '').trim() })); });
   const x = (args, xenv, timeout = 10000) => { try { return execFileSync(args[0], args.slice(1), { env: { ...env, ...xenv }, encoding: 'utf8', timeout }).trim(); } catch (e) { return null; } };
   let k = null, viewerX = null, viewer = null;
   try {
@@ -569,7 +605,7 @@ async function legSharedFreeze() {
   const API = `http://127.0.0.1:${srv.address().port}`;
   const PASSWD = path.join(RT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const run = (bin, args, e, timeoutMs) => new Promise((resolve) => {
-    const t0 = Date.now(); let held = false; const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT] }), cwd: CWD });
+    const t0 = Date.now(); let held = false; envNamesLeg('run helper (leg 10)', callOf([path.basename(String(bin)), ...args]), driverEnv(e, { roots: [ROOT] }), driverEnv(e, { roots: [ROOT], tmp: RUN_TMP })); const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT], tmp: RUN_TMP }), cwd: CWD });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => { held = true; c.kill('SIGKILL'); }, timeoutMs);
     c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0, held }); });
@@ -830,7 +866,7 @@ async function legTypedKinds() {
   const API = `http://127.0.0.1:${srv.address().port}`;
   const PASSWD = path.join(RT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const run = (bin, args, e, timeoutMs) => new Promise((resolve) => {
-    const t0 = Date.now(); const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT] }), cwd: CWD });
+    const t0 = Date.now(); envNamesLeg('run helper (leg 12)', callOf([path.basename(String(bin)), ...args]), driverEnv(e, { roots: [ROOT] }), driverEnv(e, { roots: [ROOT], tmp: RUN_TMP })); const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT], tmp: RUN_TMP }), cwd: CWD });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => { c.kill('SIGKILL'); }, timeoutMs);
     c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0 }); });
@@ -1677,7 +1713,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
     emit([{ type: 'assistant', message: { id: 'msg_laneh_' + tag, type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: 'toolu_laneh_' + tag, name: 'Bash', input: { command: 'vibespace-browser open ' + URL1, description: 'Open the page' } }], stop_reason: 'tool_use', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: SID2, uuid: crypto.randomUUID() }]);
     await sleep(700);
     const t0 = Date.now();
-    const cliRun = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1], { env: driverEnv(agentEnv, { roots: [ROOT] }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })); });
+    const cliRun = await new Promise((resolve) => { const { execFile } = require('child_process'); productTmp("the hub's agent env (its TMPDIR, read back)", (agentEnv || {}).TMPDIR); envNamesLeg('hub agent CLI (ephemeral legs)', `open (${tag})`, driverEnv(agentEnv, { roots: [ROOT] }), driverEnv(agentEnv, { roots: [ROOT], tmp: RUN_TMP })); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1], { env: driverEnv(agentEnv, { roots: [ROOT], tmp: RUN_TMP }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })); });
     obs.cli = { status: cliRun.status, stderr: cliRun.stderr.slice(0, 600) };
     // the stream server mirrors the command the daemon ran (the captured shapes), frames keep flowing (fps 4)
     const cmdId = 'r' + Date.now();
@@ -1748,7 +1784,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
       const asksAtGrey = streamAsks();
       obs.daemons = (() => { try { return fs.readFileSync(path.join(AB2, 'vs-' + bk + '.json'), 'utf8'); } catch { return null; } })();
       // its next verb: the holder row returns ⇒ the SAME view reconnects (no second window)
-      const again = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1 + '/again'], { env: driverEnv(agentEnv, { roots: [ROOT] }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err) => resolve(err ? err.code : 0)); });
+      const again = await new Promise((resolve) => { const { execFile } = require('child_process'); envNamesLeg('hub agent CLI (ephemeral legs)', `open /again (${tag})`, driverEnv(agentEnv, { roots: [ROOT] }), driverEnv(agentEnv, { roots: [ROOT], tmp: RUN_TMP })); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1 + '/again'], { env: driverEnv(agentEnv, { roots: [ROOT], tmp: RUN_TMP }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err) => resolve(err ? err.code : 0)); });
       obs.again = again;
       obs.reconnected = await untilA(() => W(`const s = live()._browserLive.state(); return s.connected && byType('browser-live').length === 1;`), 10000, 200);
       obs.resumed = await W(`const s = live()._browserLive.state(); return { stopped: s.stopped, badge: s.badge };`);
@@ -1889,7 +1925,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
       const env = { ...envBase, HOME: driverHome(path.join(D, 'home')) }; // never the user's ~/.agent-browser; B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (probe row 1024's three temporary-profile Chromes were this leg's)
       const calls = [];
       const { execFile } = require('child_process');
-      const rt = F.createBrowserRuntime({ cmd: realBin, env, execFileImpl: (bin, args, opts, cb) => { const c = { args: args.join(' '), begin: Date.now(), end: null, out: '' }; calls.push(c); return execFile(bin, args, { ...opts, env: driverEnv(opts.env, { roots: [ROOT] }) }, (err, so, se) => { c.end = Date.now(); c.out = String(so || ''); cb(err, so, se); }); } });
+      const rt = F.createBrowserRuntime({ cmd: realBin, env, execFileImpl: (bin, args, opts, cb) => { const c = { args: args.join(' '), begin: Date.now(), end: null, out: '' }; calls.push(c); productTmp("the product runtime's exec env", (opts.env || {}).TMPDIR); envNamesLeg('runtime exec (ephemeral legs)', callOf(args), driverEnv(opts.env, { roots: [ROOT] }), driverEnv(opts.env, { roots: [ROOT], tmp: RUN_TMP })); return execFile(bin, args, { ...opts, env: driverEnv(opts.env, { roots: [ROOT], tmp: RUN_TMP }) }, (err, so, se) => { c.end = Date.now(); c.out = String(so || ''); cb(err, so, se); }); } });
       const KEY = 'bk-' + crypto.randomBytes(4).toString('hex');
       const pairs = [...B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: pairIdle }), `AGENT_BROWSER_SOCKET_DIR=${path.join(D, 'sock')}`];
       // B-1279 (主开发 r8061): the session's daemon by the DRIVER's own word (session info under the spawn pairs, through a runtime that
@@ -2786,7 +2822,7 @@ async function legLinkedHolder() {
     if (PID14) {
       const sess14 = sr14 ? sessionsUnder14(sr14) : [];
       reapDaemons({ env: abEnv14, sessions: sess14, data: [path.join(wt, 'data')], roots: [ROOT, root14] });
-      const left14 = sess14.map((se) => driverDaemonOf(abEnv14, se, [ROOT, root14])).filter(Boolean);
+      const left14 = sess14.map((se) => driverDaemonOf(abEnv14, se, [ROOT, root14], true)).filter(Boolean);
       ok(left14.length === 0, `⑭ its own end: the profile stopped through the hub's door, ${sess14.length} session(s) of its socket folder named by the driver's own word and reaped by pid and start — standing after it: ${left14.length}`, left14);
       const named14 = [handed14, JSON.stringify(rec14())].filter((s) => s.includes(PROD_SOCK));
       ok(named14.length === 0, `⑭ no machine-global name claimed (主开发 r9130): nothing the leg handed its hub (argv, folder, environment) and no record its keeper wrote names ${PROD_SOCK}`, named14.map((s) => s.slice(0, 300)));
