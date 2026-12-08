@@ -971,7 +971,7 @@ no request (an unchanged Gmail thread) costs nothing.
 | vendor | unit | setting (default) | why |
 |---|---|---|---|
 | Lark | request | `channels.budgetLarkPerMin` 60 | 1000/min per API per app per tenant (one pool for a cluster app); 60 = 6 % |
-| Gmail | quota unit | `channels.budgetGmailPerMin` 3000 | 6000 units/min per user per project; history.list 2, threads.list 10, threads.get 40 (120 at format=full), messages.get 20 (60 at full, raw or html), attachments.get 20, drafts.send 100, watch 100 |
+| Gmail | quota unit | `channels.budgetGmailPerMin` 3600 (主开发 r10054; was 3000) | 6000 units/min per user per project; history.list 2, threads.list 10, threads.get 40 (120 at format=full), messages.get 20 (60 at full, raw or html), attachments.get 20, drafts.send 100, watch 100 |
 
 An exhausted budget stops the pass; the due conversations wait for the next
 window and the account card says "Vendor budget reached — {n} {unit}/min for this
@@ -1052,7 +1052,7 @@ most burst + unitsPerSec·T + max(0, the largest call − burst).
 
 | vendor | setting (default, range) | why |
 |---|---|---|
-| Gmail | `channels.gmailUnitsPerSec` 40 (5–100) | one thread read (40 units) a second: ≤ 80 units in any second and ≤ 2 440 in any 60 s — far inside 6 000/min (100/s) per user; the owner's 873-thread first read takes ≈ 873 s (≈ 14.6 min), evenly |
+| Gmail | `channels.gmailUnitsPerSec` 60 (5–100) — the owner's choice (主开发 r10054; was 40), the minute beside it 3600 | one full conversation read (120 units) every 2 s: ≤ 120 units in any second and ≤ 3 660 in any 60 s (the minute's cut holds each minute window to 3 600) — six tenths of 6 000/min (100/s) per user; a first read at 122.5 units a conversation (measured, r9968) runs about 29.4 conversations a minute: 1 000 ≈ 34 min, 10 000 ≈ 5 h 40 min, evenly |
 | Lark | `channels.larkRequestsPerSec` 5 (1–50) | tier 4 (the chat / message / member / resource reads) is 1 000/min and 50/s per API per app per TENANT — a pool a cluster app shares — so 10 % of the per-second tier; the 60/min budget is then spread at ≈ 1 a second |
 
 The bucket runs on a PHYSICAL monotonic clock (`performance.now()`): the vendor

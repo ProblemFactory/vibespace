@@ -1018,12 +1018,12 @@ console.log('③h the vendor rows declared once: schema row ⇄ adapter caps ⇄
   // slack-core (2.369.204): three REAL adapters (Lark, Gmail, Slack) × budget + pace = 6 rows (test-architecture 44e counts the same 6)
   ok(readBy.size === 6 && derived.length === 6 && !noRow.length && !unread.length, `every REAL adapter's budget / pace key (${[...readBy.keys()].join(', ')}) has its derived schema row (channel = the adapter's kind) — and every derived row is read by a REAL adapter`, JSON.stringify({ noRow, unread }));
   // V1 — the numbers at base 798d938a: SETTING_BOUNDS min / max literal, `dflt: null` = the adapter's caps default
-  const BEFORE = { 'channels.budgetLarkPerMin': [60, 5, 1000, 5], 'channels.budgetGmailPerMin': [3000, 100, 6000, 100], 'channels.gmailUnitsPerSec': [40, 5, 100, 5], 'channels.larkRequestsPerSec': [5, 1, 50, 1] };
+  const BEFORE = { 'channels.budgetLarkPerMin': [60, 5, 1000, 5], 'channels.budgetGmailPerMin': [3600, 100, 6000, 100], 'channels.gmailUnitsPerSec': [60, 5, 100, 5], 'channels.larkRequestsPerSec': [5, 1, 50, 1] };
   const diff = Object.entries(BEFORE).flatMap(([k, [d, mn, mx, st]]) => [
     ...(!B[k] || B[k].dflt !== d || B[k].min !== mn || B[k].max !== mx ? [`${k} engine ${JSON.stringify(B[k] || null)}`] : []),
     ...(!S[k] || S[k].default !== d || S[k].min !== mn || S[k].max !== mx || S[k].step !== st ? [`${k} schema ${S[k] ? [S[k].default, S[k].min, S[k].max, S[k].step].join('/') : 'none'}`] : []),
   ]);
-  ok(!diff.length, 'V1: the derived defaults are today\'s 60 / 3000 / 5 / 40 and the bounds today\'s (5–1000 · 100–6000 · 5–100 · 1–50) — in the engine\'s SETTING_BOUNDS and in the schema rows, the step too', diff.join('; '));
+  ok(!diff.length, 'V1: the derived defaults are today\'s 60 / 3600 / 5 / 60 (主开发 r10054 moved Gmail\'s from 3000 / 40) and the bounds today\'s (5–1000 · 100–6000 · 5–100 · 1–50) — in the engine\'s SETTING_BOUNDS and in the schema rows, the step too', diff.join('; '));
   ok(verdictOf(Object.values(B).every((b) => typeof b.dflt === 'number')), 'no SETTING_BOUNDS entry says `dflt: null` any more — every default is the number the schema row shows');
   const run = (ENGmod, label, settings) => {
     const logged = [];
@@ -1041,6 +1041,18 @@ console.log('③h the vendor rows declared once: schema row ⇄ adapter caps ⇄
   const nums = (r) => ({ lark: [r.lk.budget.limit, r.lk.pace.perSec], gmail: [r.gm.budget.limit, r.gm.pace.perSec] });
   ok(d.lk.budget.limit === S['channels.budgetLarkPerMin'].default && d.lk.pace.perSec === S['channels.larkRequestsPerSec'].default && d.gm.budget.limit === S['channels.budgetGmailPerMin'].default && d.gm.pace.perSec === S['channels.gmailUnitsPerSec'].default && d.lk.budget.settingKey === 'channels.budgetLarkPerMin' && d.gm.pace.settingKey === 'channels.gmailUnitsPerSec' && !d.said.length,
     `V4: nothing stored ⇒ the engine's budgetDecl / paceDecl (the account card's budget.limit / pace.perSec) read the default the schema row shows — Lark ${d.lk.budget.limit}/min ${d.lk.pace.perSec}/s, Gmail ${d.gm.budget.limit}/min ${d.gm.pace.perSec}/s (one number, two readers)`, JSON.stringify(nums(d)));
+  // 主开发 r10054: THE ESTIMATE the account card reads («reading for the first time · … · about N min left») — the conversations left ×
+  // the fetch's units ÷ the account's own pace (the lower of its second and its minute ÷ 60): at the defaults 60, so 1 000 conversations
+  // are «about 34 min»; REDS by the setting: the minute left at 3000 binds (50 a second, 40 min); an account that set its own pace keeps it
+  const etaOf = (r, left) => Math.ceil((left * r.gm.pace.fetchUnits) / r.gm.pace.unitsPerSec);
+  const etaWords = (r, left) => caps.firstReadText({ firstIngest: { done: 0, total: left, etaSec: etaOf(r, left) } });
+  ok(d.gm.pace.unitsPerSec === 60 && d.gm.pace.fetchUnits === 120 && etaOf(d, 1000) === 2000 && etaWords(d, 1000) === 'reading for the first time · 0/1000 conversations · about 34 min left' && etaWords(d, 10000) === 'reading for the first time · 0/10000 conversations · about 5 h 34 min left',
+    `THE ESTIMATE reads the new figure (主开发 r10054): Gmail's pace at the defaults ${d.gm.pace.unitsPerSec} units a second, a fetch ${d.gm.pace.fetchUnits} — 1 000 conversations «${etaWords(d, 1000)}», 10 000 «${etaWords(d, 10000)}»`, JSON.stringify({ pace: d.gm.pace }));
+  const m3 = run(ENG, 'minute3000', { 'channels.budgetGmailPerMin': 3000 });
+  ok(m3.gm.pace.perSec === 60 && m3.gm.pace.unitsPerSec === 50 && etaWords(m3, 1000) === 'reading for the first time · 0/1000 conversations · about 40 min left',
+    `RED (the minute left at 3000 beside 60 a second): the minute binds — ${m3.gm.pace.unitsPerSec} a second, «${etaWords(m3, 1000)}» — the leg above would go red (why the minute moves with the second)`, JSON.stringify({ pace: m3.gm.pace }));
+  const own = run(ENG, 'own40', { 'channels.gmailUnitsPerSec': 40, 'channels.budgetGmailPerMin': 3000 });
+  ok(own.gm.pace.perSec === 40 && own.gm.budget.limit === 3000 && own.gm.pace.unitsPerSec === 40, `an account that set its own pace KEEPS it: stored 40 a second and 3000 a minute read ${own.gm.pace.perSec}/s · ${own.gm.budget.limit}/min — never the new defaults`, JSON.stringify({ pace: own.gm.pace, budget: own.gm.budget }));
   const OUT = { 'channels.budgetLarkPerMin': 5000, 'channels.gmailUnitsPerSec': 1, 'channels.budgetGmailPerMin': 50, 'channels.larkRequestsPerSec': 80 };
   const SAID = ['channels.budgetLarkPerMin = 5000 is above its maximum 1000 — using 1000', 'channels.gmailUnitsPerSec = 1 is below its minimum 5 — using 5', 'channels.budgetGmailPerMin = 50 is below its minimum 100 — using 100', 'channels.larkRequestsPerSec = 80 is above its maximum 50 — using 50'];
   const clamped = (r) => r.lk.budget.limit === 1000 && r.gm.pace.perSec === 5 && r.gm.budget.limit === 100 && r.lk.pace.perSec === 50 && r.said.length === 4 && SAID.every((w) => r.said.some((m) => m.includes(w) && m.includes('(change it in Settings → Channels)')));

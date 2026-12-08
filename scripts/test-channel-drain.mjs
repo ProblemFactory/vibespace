@@ -84,7 +84,7 @@ const CAP = 200, RESERVE = 20, K = 25;
 const T0 = Date.UTC(2026, 8, 26, 12, 0, 0);
 const BACKOFF = [0, 30e3, 120e3, 300e3, 900e3];
 /** Rule 18's owner-facing numbers (lane R5): the Gmail adapter's default pace — 40 quota units a second, a one-second bucket. */
-const GMAIL_PACE = Object.freeze({ unitsPerSec: 40, burst: 40 });
+const GMAIL_PACE = Object.freeze({ unitsPerSec: 40, burst: 40 });   // this suite's OWN world: Gmail's defaults when rule 18 was built (40/s, 3000/min); 主开发 r10054 moved the product's to 60/s, 3600/min — the rule's laws hold at any pace, so the world keeps its numbers
 function mulberry32(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const isHuman = (o) => o === 'owner' || o === 'open';
 const idsOf = (rs) => rs.map((r) => r.id);
