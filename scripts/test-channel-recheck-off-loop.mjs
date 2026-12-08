@@ -35,6 +35,7 @@ const ENG_REL = 'src/server/channels-engine.js';
 const ENG = require(path.join(REPO, ENG_REL));
 const ENG_SRC = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
 const ROOT = scratchDir('recheck-off-loop');
+Error.stackTraceLimit = 64;   // the count reads a call's frames: a helper the recheck reaches through, however deep, is still its read
 const MC = mutantCopies('recheck-off-loop', REPO);
 const A = 'fake-poll', OPS = 'fake-poll-ops', ANN = 'fake-poll-announce', HOUR = 3600e3;
 const quiet = { log() {}, warn() {}, error() {} };
@@ -67,7 +68,7 @@ async function world(ENGM, tag) {
   const dataDir = path.join(ROOT, tag); fs.mkdirSync(dataDir, { recursive: true });
   const REVS = path.join(dataDir, 'revisions.json'); fs.writeFileSync(REVS, J({ revisions: {} }));
   const clock = dayClock(), asked = [];
-  const w = { asked, clock, afterTail: null, staleFor: null, during: null, counting: false, tails: 0 };
+  const w = { asked, clock, afterTail: null, staleFor: null, during: null, counting: false, tails: 0, calls: 0 };
   const registry = CH.createChannelRegistry();
   const fk = FAKE.makeFakeAdapter({ kind: 'fake-poll', receive: 'poll', sendAs: ['user'], now: clock, revisionsFile: REVS });
   const mk0 = fk.create;
@@ -76,7 +77,9 @@ async function world(ENGM, tag) {
   const eng = ENGM.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, broadcast: () => {}, userTodos: new UserTodoManager({ dataDir, now: clock }), deliver: { deliverToConversation: async () => ({ ok: true }), stashFor: () => ({ stored: true }) }, now: clock, log: quiet, liveSessions: () => [] });
   w.eng = eng;
   const realT = eng.store.readTail, realTS = eng.store.readTailSettled;
-  eng.store.readTail = (...a) => { if (w.counting) w.tails++; return realT(...a); };
+  // the count: a synchronous tail read made BY the recheck (its frame on the stack) — the side push's debounced flush, a timer of its
+  // own that may run while the pass waits, is not the recheck's read (136a404bd's gate read it as one: today's form counted it too)
+  eng.store.readTail = (...a) => { if (w.counting) { w.calls++; if (/\brevisionsPass\b/.test(new Error().stack || '')) w.tails++; } return realT(...a); };
   eng.store.readTailSettled = async (a, c, o) => { const r = await realTS(a, c, o); if (w.afterTail) await w.afterTail(c); return w.staleFor === c ? { records: [], whole: true, stale: true } : r; };
   await eng.pass(A, { force: true });
   w.recOf = () => eng.adapterRecords().adapters.find((r) => r.id === A);
@@ -87,7 +90,7 @@ async function world(ENGM, tag) {
   w.reborn = async (c) => { await w.remove(c); await eng.store.index.update(() => { eng.store.index.entry(A, c); }); };
   w.relink = async () => { await eng.store.adapters.update(() => { w.recOf().linkedAt = clock() + 1; }); };
   w.fx = (c, vid) => eng.store.readSide(A, c, { msgs: new Set([vid]) }).filter((x) => x && x.k === 'fx').length;
-  w.recheck = async () => { clock.advance(61 * 60e3); const from = asked.length; w.counting = true; w.tails = 0; const res = await eng.revisionsPassOf(A); w.counting = false; return { res, asks: asked.slice(from), tails: w.tails }; };
+  w.recheck = async () => { clock.advance(61 * 60e3); const from = asked.length; w.counting = true; w.tails = 0; w.calls = 0; const res = await eng.revisionsPassOf(A); w.counting = false; return { res, asks: asked.slice(from), tails: w.tails, calls: w.calls }; };
   return w;
 }
 
@@ -95,7 +98,7 @@ console.log('① THE COUNT AND THE EQUALITY: no tail read on the loop; the asks,
 {
   const run = async (E, tag) => { const w = await world(E, tag); w.recall(w.m.vendorId); const r = await w.recheck(); const out = { ...r, fx: w.fx(OPS, w.m.vendorId), m: w.m.vendorId }; await w.eng.stop(); return out; };
   const g = await run(ENG, 'quiet'), t = await run(TODAY, 'quiet-today');
-  ok(g.tails === 0 && t.tails >= 2, `the pass reads ${g.tails} tails by the synchronous road (RED today's form, in a copy: ${t.tails} — one a kept row)`, { g: g.tails, t: t.tails });
+  ok(g.tails === 0 && t.tails >= 2, `the recheck reads ${g.tails} tails by the synchronous road (RED today's form, in a copy: ${t.tails} — one a kept row); calls by any road meanwhile ${g.calls} / ${t.calls}`, { g: [g.tails, g.calls], t: [t.tails, t.calls] });
   ok(g.asks.length > 0 && g.asks.length <= Rev.RECHECK_PER_PASS && J(g.asks) === J(t.asks) && g.asks[0] === g.m && J(g.res) === J(t.res) && g.fx === 1 && t.fx === 1,
     `the vendor's asks the same, in the same order (${g.asks.length}, the woken-for message first), the recall written once, the answer ${J(g.res)} — today's form's`, { g, t });
 }
