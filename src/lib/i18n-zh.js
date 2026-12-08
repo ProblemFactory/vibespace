@@ -3770,6 +3770,8 @@ export default {
   "Couldn't jump there: this conversation's saved history moved — the minimap is drawn again": "无法跳转到那里：这个会话保存的历史已移动——小地图已重新绘制",
   "Couldn't jump there: this conversation's saved history moved, and the minimap could not be drawn again": "无法跳转到那里：这个会话保存的历史已移动，小地图也未能重新绘制",
   "Couldn't jump there: this conversation's saved history moved — the minimap has not answered yet": "无法跳转到那里：这个会话保存的历史已移动——小地图尚未应答",
+  "Couldn't load earlier messages here: this view was opened by a setting that has since been turned off — go to the latest messages to read the whole conversation": "无法在此处加载更早的消息：打开此视图的设置已被关闭——请转到最新消息以阅读整个会话",
+  "Go to the latest messages": "转到最新消息",
   "Open again": "重新打开",
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "搜索未能完成：本机无法保存这个会话历史的副本 —— 按回车重试",
   "This hub could not save its copy of this conversation's history — try again in a moment.": "本机无法保存这个会话历史的副本——请稍后再试。",
