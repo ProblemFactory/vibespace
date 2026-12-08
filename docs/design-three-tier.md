@@ -199,11 +199,17 @@ exists only in the tool RESULT). **Step 4 / R6 SHIPPED 2.318.0, FLAG-GATED
 default OFF** (`agentd.localPipeSessions`): new local chat sessions as daemon
 pipe sessions — same chat-wrapper, same buffer/meta paths, dtach retired for
 them; adoption-based (existing sessions never migrate, spawn falls back to
-dtach, kill → kill-pipe-session, boot re-opens agentdPipe metas by sid).
+dtach, kill → kill-pipe-session; a hub start re-opens NONE — r10230, below).
 ACTIVATION RULE (2.317.0–2.369.405): flip the flag only after the step-3 sb-parity-*/device-feed
 metrics have soaked live — the sequencing law's final application. SUPERSEDED in 2.369.407: the sb-parity
 comparator is removed (it could not fail); parity is a deterministic leg, and the flag's fate is the owner's
 separation decision.
+**THE RE-OPEN AT A START (r10230, lane lg-store-writes):** it was DEAD in the release — boot-restore's create() ran before server.js
+declared `hosts`, so the scan threw at the first pipe record and nothing was re-opened — and it is OFF BY NAME now: a start re-opens
+no pipe session, for every record alike, and says them in ONE journal line (with any record that could not be read or parsed). It is a
+PREREQUISITE of turning agentd.localPipeSessions on, its order to be designed: before the listen step's sweeps (the pool links, the aged
+wrapper files, the leases), and an attach or a Resume of a conversation not yet re-opened waits for it (src/server/boot-restore.js
+reopenPipeSession, kept for it; no start calls it).
 **CAMPAIGN CODE-COMPLETE (2.319.0)**: B-47e2 SHIPPED (flag `agentd.localDiscovery`
 — FS facts from the device snapshot, parity+latency+fallback proven in
 test-local-discovery-device.mjs incl. the TTL-cache vacuous-parity trap) and

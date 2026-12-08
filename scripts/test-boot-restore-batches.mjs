@@ -25,7 +25,9 @@
 //   ⑨ r10140 THE DEVICE PIPE SESSIONS' RESTORE READS ITS FOLDER OFF THE LOOP — a real meta folder holds a hundred thousand records and
 //     more (a class); create()'s scan read and parsed every one in one turn before the listen. A SMALL folder through the SEAM
 //     (pipeScanReads 8, onPipeScanTurn): 40 records, 3 of them pipe sessions ⇒ no loop turn handles more than 8, no record is read
-//     synchronously, the 3 re-opened as before. RED: the seam's bound taken away ⇒ one turn handles all 40.
+//     synchronously, none re-opened (r10230). RED: the release's road (every record read synchronously, all in one turn).
+//   ⑨b r10230 THE SERVER's OWN ORDER (getHosts null during create, the device refusing until set): no pipe session re-opened at a
+//     start, ONE line by count and names with the unread and unparsed records. RED: the tip's half-alive road (the scan re-opens).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -236,7 +238,7 @@ try {
 
   console.log('⑨ r10140 the device pipe sessions\' restore reads its folder off the loop, at most its bound a turn (a small folder through the seam)');
   {
-    const scan9 = async (reads, tag) => {
+    const scan9 = async (reads, tag, BRm = BR) => {
       const d = dataDir(tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
       const pipes = [];
       for (let n = 0; n < 40; n++) {
@@ -250,19 +252,64 @@ try {
       let syncReads = 0; const rfs = fs.readFileSync;
       fs.readFileSync = function (f, ...a) { if (String(f).startsWith(META + path.sep)) syncReads++; return rfs.call(this, f, ...a); };
       try {
-        BR.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: 'none',
+        BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: 'none',
           activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },
           readSessionMeta: (x) => { try { return JSON.parse(rfs(path.join(META, x + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta: () => { }, deleteSessionMeta: () => { },
           broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
           getHosts: () => ({ device: async () => ({ openPipeSession: async (o) => { opened.push(o.sid); return { pid: 1, sid: o.sid, ready: new Promise(() => { }), write() { }, resize() { }, kill() { } }; } }) }),
           getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { }, pipeScanReads: reads, onPipeScanTurn: (n) => turns.push(n) });
-        const t0 = Date.now(); while (opened.length < pipes.length && Date.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 5));
+        const t0 = Date.now(); while (turns.reduce((a, b) => a + b, 0) < 40 && Date.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 5));   // r10230: until every record is HANDLED (none is re-opened)
+        await new Promise((r) => setTimeout(r, 20));
       } finally { fs.readFileSync = rfs; }
       return { turns: turns.join(','), max: Math.max(0, ...turns), handled: turns.reduce((a, b) => a + b, 0), opened: opened.sort().join(' '), want: pipes.sort().join(' '), syncReads };
     };
-    const { r: [g9, r9] } = await logged(async () => [await scan9(8, 'pipe-scan'), await scan9(Infinity, 'pipe-scan-red')]);
-    ok(g9.handled === 40 && g9.max <= 8 && g9.opened === g9.want && g9.syncReads === 0, `a folder of 40 records (3 pipe sessions) through the seam's bound of 8: ${g9.handled} handled in turns of [${g9.turns}] (never more than 8 a turn), none read synchronously (${g9.syncReads}), the 3 pipe sessions re-opened as before`, g9);
-    ok(r9.max === 40 && r9.opened === r9.want, `RED (the seam's bound taken away) ⇒ one loop turn handles all ${r9.max} records — the release's one turn, as a hundred thousand records would be`, r9);
+    const REL = (src) => anchored(anchored(src, "  const reads = Math.min(64, Math.max(1, Math.floor(Number(pipeScanReads)) || 8));", '  const reads = Infinity;', 'r10230-release-one-turn'),
+      "    const got = await Promise.all(batch.map((mf) => fs.promises.readFile(path.join(META_DIR, mf), 'utf-8').then((t) => [mf, t], () => [mf, null])));",
+      "    const got = batch.map((mf) => { try { return [mf, fs.readFileSync(path.join(META_DIR, mf), 'utf-8')]; } catch { return [mf, null]; } });", 'r10230-release-sync-reads');
+    const BRrel = require(M.write('src/server/boot-restore.js', REL(brSrc), 'r10230-release-road'));
+    const { r: [g9, r9] } = await logged(async () => [await scan9(8, 'pipe-scan'), await scan9(8, 'pipe-scan-red', BRrel)]);
+    ok(g9.handled === 40 && g9.max <= 8 && g9.opened === '' && g9.syncReads === 0, `a folder of 40 records (3 pipe sessions) through the seam's bound of 8: ${g9.handled} handled in turns of [${g9.turns}] (never more than 8 a turn), none read synchronously (${g9.syncReads}), none re-opened (r10230)`, g9);
+    ok(r9.max === 40 && r9.syncReads >= 40, `RED (the release's road: every record read synchronously, all in ONE turn) ⇒ ${r9.syncReads} synchronous reads, one turn of ${r9.max} — as a hundred thousand records would be`, r9);
+  }
+
+  console.log('⑨b r10230 THE SERVER\'s OWN ORDER: no pipe session is re-opened at a start, for every record alike — one line says them by count and name');
+  {
+    // getHosts answers null DURING create (server.js declares `hosts` only later), the object right after; its device refuses («local
+    // device daemon is not available») until the listen step sets it — here AT ONCE after the create, the order in which the tip's
+    // half-alive road re-opened every record it reached
+    const order9b = async (BRm, tag) => {
+      const d = dataDir(tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
+      const pipes = [];
+      for (let n = 0; n < 12; n++) {
+        const sock = `cw-${950 + n}-${1760480000000 + n}`, pipe = n % 4 === 1;
+        if (pipe) pipes.push(sock);
+        fs.writeFileSync(path.join(META, sock + '.json'), JSON.stringify(pipe ? { agentdPipe: true, backend: 'claude', mode: 'chat', cwd: '/srv/work/app', name: `pipe ${n}` } : { webuiSessionId: 'sess-' + sock.slice(3), name: `kept ${n}`, backend: 'shell', mode: 'terminal' }));
+      }
+      fs.writeFileSync(path.join(META, 'cw-990-1.json'), '{"agentdPipe":true,"backend":"cla');   // a pipe record torn mid-write
+      fs.mkdirSync(path.join(META, 'cw-991-1.json'));   // a record that cannot be read (EISDIR)
+      let declared = false, deviceSet = false; const opened = [], said = [];
+      const hostsObj = { isLocal: (id) => id == null, async device() { if (!deviceSet) throw new Error('local device daemon is not available'); return { openPipeSession: async (o) => { opened.push(o.sid); return { pid: 1, sid: o.sid, ready: new Promise(() => { }), write() { }, resize() { }, kill() { } }; } }; } };
+      const warn0 = console.warn, log0 = console.log; console.warn = (...a) => said.push(a.join(' ')); console.log = () => { };
+      let turns = 0;
+      try {
+        BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: 'none',
+          activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },
+          readSessionMeta: (x) => { try { return JSON.parse(fs.readFileSync(path.join(META, x + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta: () => { }, deleteSessionMeta: () => { },
+          broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
+          getHosts: () => (declared ? hostsObj : null), getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { }, onPipeScanTurn: () => { turns++; } });
+        declared = true; deviceSet = true;   // server.js declares `hosts`; the device is set (at once: the tip's road re-opened all it reached)
+        const t0 = Date.now(); while (!said.some((l) => /daemon pipe session/.test(l)) && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 60));
+      } finally { console.warn = warn0; console.log = log0; }
+      const lines = said.filter((l) => /daemon pipe session/.test(l));
+      return { opened: opened.length, pipes: pipes.length, lines: lines.length, line: lines.join(' | ').slice(0, 400) };
+    };
+    const g9b = await order9b(BR, 'pipe-order');
+    ok(g9b.opened === 0 && g9b.lines === 1 && /3 daemon pipe session\(s\) NOT re-opened at a start \(cw-951-1760480000001, cw-955-1760480000005, cw-959-1760480000009\)/.test(g9b.line.replace(/\((cw-[^)]*)\)/, (m, x) => '(' + x.split(', ').sort().join(', ') + ')')) && /1 record\(s\) could not be read \(cw-991-1\.json\)/.test(g9b.line) && /1 pipe record\(s\) could not be parsed \(cw-990-1\.json\)/.test(g9b.line),
+      `in the server's own order, none of ${g9b.pipes} pipe sessions is re-opened at a start, and ONE line says them, with what could not be read or parsed: «${g9b.line}»`, g9b);
+    const HALF = anchored(brSrc, '      if (meta && meta.agentdPipe) pipes.push(mf.slice(0, -5));', '      if (meta && meta.agentdPipe) { pipes.push(mf.slice(0, -5)); reopenPipeSession(mf.slice(0, -5), meta); }', 'r10230-half-alive');
+    const r9b = await order9b(require(M.write('src/server/boot-restore.js', HALF, 'r10230-half-alive')), 'pipe-order-red');
+    ok(r9b.opened === 3, `RED (the tip's half-alive road: the scan re-opens what it reaches once the device stands) ⇒ ${r9b.opened} re-opened at a start — which ones would be their place in the folder against the listen`, r9b);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + ((e && e.stack) || e)); }
 
