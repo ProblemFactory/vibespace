@@ -1628,5 +1628,195 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     'LINES 7 AND 8 by their own lines: the route answers an unseeded resident by E1 for every older page («unseeded») and walks on a first turn (walk=1); the shown attach asks its seed before the rebuild\'s join and hands it to the rebuild');
 }
 
+console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): made once and bounded, resumed from the tail, confirmed by the walk, dropped with its conversation');
+{
+  const v8k = require('v8'), cryptoK = require('crypto'), Module27 = require('module');
+  const CXk = require(path.join(REPO, 'src/adapters/codex.js')), KS = require(path.join(REPO, 'src/kept-seed.js')), TSK = require(path.join(REPO, 'src/transcript-service.js'));
+  const { SafeFs: SafeFs27 } = require(path.join(REPO, 'src/safe-fs.js')), SSk = require(path.join(REPO, 'src/session-store.js'));
+  const KDIR = path.join(HOME, 'kept-27'), keep = { dir: KDIR, floor: 0 }, realAsync = CXk.transcriptConvertAsync;
+  const SIG = PASS.inputsSig({ sent: [], hideEmptyHooks: true });
+  const reset = (M) => { M._passesForTest(null, 512).clear(); M._overForTest().clear(); const K = M._keptForTest(); K.KEPT_OUT.length = 0; K.KEPT_HELD.clear(); };
+  const askM = (M, f, q) => { let x = null; for (let g = 0; g < 400; g++) { x = M.transcriptConvert(f, 'claude', { prefix: PREFIX, threadId: SID, keep, ...q }); if (!(x && x.__foldMore)) break; } return x; };
+  const fileK = (tag, L) => { const f = path.join(HOME, `k27-${tag}.jsonl`); fs.writeFileSync(f, L.join('\n') + '\n'); return f; };
+  const nameK = (f) => { const st = fs.statSync(f); return PASS.keptName(st.dev, st.ino, PREFIX, SID); };
+  const putK = (item) => { fs.mkdirSync(KDIR, { recursive: true }); fs.writeFileSync(path.join(KDIR, item.name), Buffer.from(item.ab)); return PASS.keptParse(fs.readFileSync(path.join(KDIR, item.name))).state; };
+  const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, 20)); };
+  const codexCopy = (anchor, to, name) => copyOfSrc('src/adapters/codex.js', anchored(read('src/adapters/codex.js'), anchor, to, name));
+  const tsCopy = (anchor, to, name) => { const file = path.join(REPO, 'src/transcript-service.js'), m = new Module27(file, null); m.filename = file; m.paths = Module27._nodeModulePaths(path.dirname(file)); m._compile(anchored(read('src/transcript-service.js'), anchor, to, name), file); return m.exports; };
+  try {
+    // (b) THE FORMAT: one state at the walk's FIRST end, its buffer the answer's transfer; its version beside the inputs mark — another
+    // version, other inputs: dropped, never restored into another shape
+    reset(CXk); const fA = fileK('a', A.L);
+    const r1 = askM(CXk, fA, { kind: 'pass' }), it = r1 && Array.isArray(r1.__kept) ? r1.__kept[0] : null, bufA = it ? Buffer.from(it.ab) : Buffer.alloc(0);
+    const pA = PASS.keptParse(bufA, { sig: SIG }), other = it ? v8k.serialize({ ...v8k.deserialize(bufA), v: PASS.KEPT_V + 1 }) : null;
+    ok(!!it && r1.__kept.length === 1 && it.name === nameK(fA) && /^[0-9a-f]{64}$/.test(it.name) && !!pA.state && pA.state.v === PASS.KEPT_V && pA.state.sig === SIG
+      && PASS.keptParse(other).bad === 'version' && PASS.keptParse(bufA, { sig: 'another|hidden' }).bad === 'inputs' && Array.isArray(r1.__transfer) && r1.__transfer[0] === it.ab,
+      `(b) THE FORMAT: one state at the walk's first end (${bufA.length} bytes, its buffer the answer's transfer), its name opaque (${it ? it.name.slice(0, 12) : '?'}…), version ${pA.state && pA.state.v} beside the inputs mark — another version «${PASS.keptParse(other).bad}», other inputs «${PASS.keptParse(bufA, { sig: 'another|hidden' }).bad}»`);
+
+    // (c) A STATE THAT DOES NOT PARSE — cut short, noise, past its bound — is refused by name and never thrown; the worker's resume over
+    // a file of noise answers keptBad, no seed
+    const noise = cryptoK.randomBytes(4096), bads = [PASS.keptParse(bufA.subarray(0, bufA.length >> 1)).bad, PASS.keptParse(noise).bad, PASS.keptParse(bufA, { maxBytes: bufA.length - 1 }).bad];
+    fs.mkdirSync(KDIR, { recursive: true }); fs.writeFileSync(path.join(KDIR, it.name), noise);
+    reset(CXk); const EA = entriesOf(A.L), RS = runStarts(A.L);
+    let threw = null, rb = null; try { rb = askM(CXk, fA, { kind: 'seed', byte: EA[RS[RS.length - 1]].start, ino: fs.statSync(fA).ino, kept: { name: it.name } }); } catch (e) { threw = e; }
+    ok(bads.every(Boolean) && bads[2] === 'too-large' && !threw && !!rb && !!rb.keptBad && !rb.seed,
+      `(c) A STATE THAT DOES NOT PARSE: cut short «${bads[0]}», noise «${bads[1]}», past its bound «${bads[2]}» — never thrown; the worker's resume over noise answers «${rb && rb.keptBad}», no seed${threw ? ` — THREW ${threw.message}` : ''}`);
+
+    // THE SEED FROM A KEPT STATE IS THE WHOLE's: at the kept checkpoint's line and at the last run start, on A and on D (a rewind reaching
+    // back) — the worker resumes from the tail since the checkpoint; the seed (counts, look, peers, merge maps) equals the full pass's
+    const same = (tag, L) => {
+      reset(CXk); const f = fileK(`eq-${tag}`, L), ino = fs.statSync(f).ino, E = entriesOf(L);
+      const r = askM(CXk, f, { kind: 'pass' }), item = r && r.__kept && r.__kept[0];
+      if (!item) return { tag, made: false };
+      const kst = putK(item), line = kst.cp.line, out = [];
+      for (const k of [...new Set([line, runStarts(L).filter((x) => x >= line).pop()])].filter((x) => Number.isInteger(x) && E[x])) {
+        reset(CXk); askM(CXk, f, { kind: 'pass' });
+        const whole = askM(CXk, f, { kind: 'seed', byte: E[k].start, ino });
+        reset(CXk);
+        const kept = askM(CXk, f, { kind: 'seed', byte: E[k].start, ino, kept: { name: item.name } });
+        out.push({ k, eq: !!(whole && whole.seed && kept && kept.seed) && J(whole.seed) === J(kept.seed), kept: !!(kept && kept.kept) });
+      }
+      return { tag, made: true, line, out };
+    };
+    const sa = same('a', A.L), sd = same('d', D.L);
+    ok(sa.made && sd.made && sa.out.length > 0 && sd.out.length > 0 && [...sa.out, ...sd.out].every((x) => x.eq && x.kept),
+      `THE SEED FROM A KEPT STATE IS THE WHOLE's: A (kept at line ${sa.line}) ${J(sa.out)}, D — a rewind reaching back — (kept at line ${sd.line}) ${J(sd.out)}`, { sa, sd });
+
+    // (b) THE WALK CONFIRMS IT: a file changed IN PLACE past its head at the same size — the kept state still names it (identity, head,
+    // size) and seeds the resident; that resident gets no range until the walk has passed the kept checkpoint's byte and found the same
+    // bytes there: here they differ — «unconfirmed», the state to be replaced; CONTROL the unchanged file: the range. RED: a copy of the
+    // worker without the check — the range drawn beside the wrongly seeded tail
+    const confirm = (M, change) => {
+      reset(M); const f = fileK(`cf-${change ? 'x' : 'o'}-${M === CXk ? 'n' : 'r'}`, A.L), E = entriesOf(A.L), ino = fs.statSync(f).ino;
+      const r = askM(M, f, { kind: 'pass' }), item = r && r.__kept && r.__kept[0]; if (!item) return { made: false };
+      const kst = putK(item), Kb = kst.cp.start;
+      if (change) {   // one letter of a text value, after the head and before the kept checkpoint, changed where it stands
+        const b = fs.readFileSync(f), at = b.indexOf('"text":"', 4096);
+        if (at < 0 || at + 9 >= Kb) return { made: false, why: 'no text before the checkpoint' };
+        const fd = fs.openSync(f, 'r+'); try { const c = b[at + 8]; fs.writeSync(fd, Buffer.from([c === 0x61 ? 0x62 : 0x61]), 0, 1, at + 8); } finally { fs.closeSync(fd); }
+      }
+      reset(M);
+      const s = askM(M, f, { kind: 'seed', byte: E[runStarts(A.L).filter((x) => x >= kst.cp.line).pop()].start, ino, kept: { name: item.name } });
+      const g = askM(M, f, { kind: 'range', a: 0, b: 4, keptSeeded: true });
+      return { made: true, seeded: !!(s && s.seed), range: g && g.notHere ? g.notHere : Array.isArray(g && g.messages) ? 'range' : J(g), differs: !!(g && g.keptDiffers), name: g && g.keptName === item.name };
+    };
+    const NOCHECK = codexCopy('if (q.keptSeeded === true) {', 'if (false) {', '§27 the walk confirms it');
+    const cx = confirm(CXk, true), co = confirm(CXk, false), cr = confirm(NOCHECK, true);
+    ok(cx.made && cx.seeded && cx.range === 'unconfirmed' && cx.differs && cx.name && co.made && co.range === 'range' && cr.made && cr.range === 'range',
+      `(b) THE WALK CONFIRMS IT: a file changed in place past its head at the same size is still named by its kept state (seeded: ${cx.seeded}); its resident's range waits for the walk — «${cx.range}», the bytes differ (${cx.differs}): the state to be replaced; CONTROL the unchanged file: «${co.range}» — RED (no check): «${cr.range}» beside the wrongly seeded tail`, { cx, co, cr });
+
+    // (a) WHEN IT IS WRITTEN AGAIN, over a run of appends: the first end writes; appends and quiet asks inside the gap write nothing; past
+    // the gap with new bytes one quiet ask writes; at once again none; a pass dropped past the gap with new bytes writes once. RED: no gap
+    const writes = (M) => {
+      reset(M); const f = fileK(`wr-${M === CXk ? 'n' : 'r'}`, A.L), f2 = fileK(`wr2-${M === CXk ? 'n' : 'r'}`, A.L), nm = nameK(f), seen = [];
+      const count = (x) => { for (const i of (x && x.__kept) || []) if (i.name === nm) seen.push(i.why); };
+      count(askM(M, f, { kind: 'pass' }));
+      for (let i = 0; i < 4; i++) { fs.appendFileSync(f, A.L[1 + i] + '\n'); count(askM(M, f, { kind: 'pass' })); count(askM(M, f, { kind: 'keep' })); }
+      const P = M._passesForTest(), gap = M._keptForTest().KEEP_GAP_MS, back = () => { for (const e of P.values()) if (e.keptAt !== undefined) e.keptAt -= gap + 1; };
+      back(); count(askM(M, f, { kind: 'keep' })); count(askM(M, f, { kind: 'keep' }));
+      fs.appendFileSync(f, A.L[6] + '\n'); count(askM(M, f, { kind: 'pass' })); back();
+      M._passesForTest(1); count(askM(M, f2, { kind: 'pass' })); M._passesForTest(null);
+      return seen;
+    };
+    const NOGAP = codexCopy("  if (why !== 'first' && e.keptAt !== undefined && now - e.keptAt < KEEP_GAP_MS) return false;\n", '', '§27 the write gap');
+    const wn = writes(CXk), wr = writes(NOGAP);
+    ok(J(wn) === J(['first', 'quiet', 'drop']) && wr.length > wn.length,
+      `(a) WHEN IT IS WRITTEN AGAIN: over four appends, nine asks — ${wn.length} writes (${wn.join(', ')}): the first end, one quiet ask past the gap with new bytes, the pass dropped past it — RED (no gap): ${wr.length} (${wr.join(', ')})`, { wn, wr });
+
+    // (d) A READ THAT MISSES THE BOUND IS NOT LOST: the worker finishes the resume and HOLDS it — the next status says held (kept), and the
+    // next seed is answered from what it holds, even with the state's file gone
+    reset(CXk); const fH = fileK('held', A.L), rH = askM(CXk, fH, { kind: 'pass' }), iH = rH.__kept[0], kH = putK(iH), EH = entriesOf(A.L), inoH = fs.statSync(fH).ino;
+    reset(CXk);
+    const sH1 = askM(CXk, fH, { kind: 'seed', byte: EH[runStarts(A.L).filter((x) => x >= kH.cp.line).pop()].start, ino: inoH, kept: { name: iH.name } });
+    const stH = askM(CXk, fH, { kind: 'status' });
+    fs.unlinkSync(path.join(KDIR, iH.name));
+    const sH2 = askM(CXk, fH, { kind: 'seed', byte: EH[runStarts(A.L).filter((x) => x >= kH.cp.line).pop()].start, ino: inoH, kept: { name: iH.name } });
+    ok(!!(sH1 && sH1.seed) && stH && stH.held === true && stH.kept === true && stH.byte === kH.cp.start && !!(sH2 && sH2.seed && sH2.kept),
+      `(d) A READ THAT MISSES THE BOUND IS NOT LOST: the resume is HELD — the next status: held ${stH && stH.held}, kept ${stH && stH.kept}, at byte ${stH && stH.byte} (the checkpoint's ${kH.cp.start}); the next seed answered from what is held with the file gone (${!!(sH2 && sH2.seed)})`);
+
+    // (e) THE CEILING's ORDER IS THE HUB's OWN RECORD OF USE, never the file system's access times; (f) A FAILED WRITE is said once and
+    // none is tried again; (c) A CONVERSATION's STATES DROPPED — at once by the archive's write (dropNow: gone when it returns), awaited
+    // by the Rescue (drop)
+    const KD2 = path.join(HOME, 'kept-27-ks'); KS._setDirForTest(KD2);
+    const wrote = [], SW = { dirty: (file, o) => { wrote.push(o.name); const b = o.produce(); const bufs = b && b.list ? b.list : [b]; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.concat(bufs.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(x))))); if (o.onWritten) o.onWritten(true, null); }, forget: () => { }, byRef: (l) => ({ list: l }) };
+    KS._setWriterForTest(SW); KS._setCeilingForTest(3000);
+    const mk = (i, conv) => ({ name: cryptoK.createHash('sha256').update(`k27-${i}`).digest('hex'), conv, prefix: PREFIX, size: 10, byte: 0, hash: 'h', ab: new ArrayBuffer(1000) });
+    const m1 = mk(1, 'c1'), m2 = mk(2, 'c2'), m3 = mk(3, 'c3'), m4 = mk(4, 'c4');
+    KS.keep([m1, m2]); await KS.load(); await flush();
+    const IX = KS._stateForTest().index; IX[m1.name].usedAt = 2000; IX[m2.name].usedAt = 1000;   // m1 used last by the hub's record
+    fs.utimesSync(path.join(KD2, m1.name), new Date(1000), new Date(1000)); fs.utimesSync(path.join(KD2, m2.name), new Date(9e12), new Date(9e12));   // the access times say the opposite
+    KS.keep([m3, m4]); await flush();
+    const left = [m1, m2, m3, m4].map((m) => fs.existsSync(path.join(KD2, m.name)));
+    const nowDrop = KS.dropNow('c1'), goneAtOnce = !fs.existsSync(path.join(KD2, m1.name));
+    const later = await KS.drop('c3'), goneAfter = !fs.existsSync(path.join(KD2, m3.name));
+    const warns = []; const cw = console.warn; console.warn = (...x) => warns.push(x.join(' '));
+    try {
+      KS._setDirForTest(path.join(HOME, 'kept-27-fail')); let tries = 0;
+      KS._setWriterForTest({ dirty: (file, o) => { tries++; if (o.onWritten) o.onWritten(false, Object.assign(new Error('no room'), { code: 'ENOSPC' })); }, forget: () => { }, byRef: (l) => ({ list: l }) });
+      KS.keep([mk(5, 'c5')]); await KS.load(); await flush(); const t1 = tries;
+      KS.keep([mk(6, 'c6')]); await flush(); KS.keep([mk(7, 'c7')]); await flush();
+      ok(J(left) === J([true, false, true, true]) && nowDrop === 1 && goneAtOnce && later === 1 && goneAfter && t1 >= 1 && tries === t1 && warns.filter((w) => /\[kept-seed\]/.test(w) && /could not be written/.test(w)).length === 1,
+        `(e) THE CEILING BY THE HUB's RECORD OF USE: past a ceiling of three, the least recently used by the index goes (kept: ${J(left)}) though the file system's access times say the opposite; (c) dropNow: ${nowDrop} gone before it returns (${goneAtOnce}), drop: ${later} gone when awaited (${goneAfter}); (f) a failed write said ${warns.filter((w) => /could not be written/.test(w)).length} time(s), writes tried ${tries} (none after the first failure: ${tries === t1})`, { left, warns, tries, t1 });
+    } finally { console.warn = cw; KS._setWriterForTest(null); KS._setCeilingForTest(null); }
+
+    // (c) THE HOOKS, pinned: the archive's write drops at once before it is handed on; the Rescue drops after its swap, before it answers
+    const PRS = read('src/routes/persistence.js'), TSS = read('src/transcript-service.js');
+    ok(/const next = normalizeUserState\(data\);\n {4}keptDropArchived\(prev, next\);/.test(PRS) && /require\('\.\.\/kept-seed\.js'\)\.dropNow\(/.test(PRS)
+      && /fs\.renameSync\(tmp, fp\);\n {4}try \{ fs\.chmodSync\(fp, 0o600\); \} catch \{ \}\n {4}try \{ await keptSeed\(\)\.drop\(r\.sessionId\); \} catch \{ \}/.test(TSS),
+      '(c) THE HOOKS: the archive (every door of the user state answers after writeUserState, which drops the archived conversation\'s kept states at once) and the Rescue (after its swap, before it answers)');
+
+    // (g) WITH THE SWITCH OFF NOTHING IS KEPT AND THE FOLDER IS NEVER MADE: the attach's walk and seed ask the lane nothing; RED: a copy
+    // that walks without the switch asks with the kept folder
+    const KD3 = path.join(HOME, 'kept-27-off'); KS._setDirForTest(KD3);
+    const offRoad = async (T) => {
+      const asks = []; CXk.transcriptConvertAsync = (fp, b, q) => { asks.push(q); return new Promise(() => { }); };
+      try {
+        T._walksForTest.reset();
+        await T.attachWalk({ conv: SID, fp: fA, prefix: PREFIX, seen: true, rangeOn: false });
+        await T.attachSeed({ conv: SID, fp: fA, prefix: PREFIX, seen: true, rangeOn: false, stamp: { byte: EA[RS[RS.length - 1]].start, ino: fs.statSync(fA).ino }, boundMs: 50 });
+      } finally { CXk.transcriptConvertAsync = realAsync; T._walksForTest.reset(); }
+      return { asks: asks.length, keep: asks.filter((q) => q && q.keep && q.keep.dir === KD3).length };
+    };
+    const go = await offRoad(TSK), goRed = await offRoad(tsCopy('return seen === true && rangeOn === true', 'return seen === true', '§27 the switch'));
+    ok(go.asks === 0 && !fs.existsSync(KD3) && goRed.keep >= 1,
+      `(g) WITH THE SWITCH OFF: the attach's walk and seed asked the lane ${go.asks} time(s), no folder made (${!fs.existsSync(KD3)}) — RED (a walk without the switch): ${goRed.keep} ask(s) naming the kept folder`);
+
+    // (h) NO NEW WORD: a kept seed not yet confirmed reads on the page as today's «unseeded» (E1's slab and its sentence); the ask said
+    // keptSeeded. RED: a copy that hands the lane's own word through
+    const unconf = async (T) => {
+      let asked = null; CXk.transcriptConvertAsync = (fp, b, q) => { if (q && q.kind === 'range') asked = q; return Promise.resolve(q && q.kind === 'range' ? { notHere: 'unconfirmed' } : { at: 1, lines: 1, done: true }); };
+      try { T._walksForTest.reset(); const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SSk.SessionMessages(x, undefined, {}), hosts: null }); const r = await svc.gapSlabAt({ backend: 'claude', sessionId: SID, cwd: HOME }, fA, 0, 4, { prefix: PREFIX, ranges: true, keptSeeded: true, rangeWaitMs: 1000 }); return { cards: r && r.cards, kept: !!(asked && asked.keptSeeded) }; }
+      catch (e) { return { cards: `threw: ${e.message}`, kept: !!(asked && asked.keptSeeded) }; }
+      finally { CXk.transcriptConvertAsync = realAsync; T._walksForTest.reset(); }
+    };
+    const hn = await unconf(TSK), hr = await unconf(tsCopy("cards = rc && rc.notHere === 'unconfirmed' ? 'unseeded' : (rc && rc.notHere) || 'slab';", "cards = (rc && rc.notHere) || 'slab';", '§27 no new word'));
+    ok(hn.cards === 'unseeded' && hn.kept && hr.cards === 'unconfirmed',
+      `(h) NO NEW WORD: an unconfirmed kept seed's older page reads «${hn.cards}» (E1's slab and its sentence, as today); the ask said keptSeeded: ${hn.kept} — RED (the lane's word handed through): «${hr.cards}»`);
+
+    // (f) NOTHING OF IT ON THE MAIN LOOP: a shown attach seeded from a kept state through the REAL lane — the main thread reads no state
+    // and parses none (counted); the loop's longest turn during it is printed, not judged (a count stands for the law)
+    KS._setDirForTest(KDIR); KS._setWriterForTest(SW);
+    reset(CXk); const fF = fileK('main', A.L), rF = askM(CXk, fF, { kind: 'pass' }), iF = rF.__kept[0], kF = putK(iF), EF = entriesOf(A.L), stF = fs.statSync(fF);
+    const bbF = fs.readFileSync(path.join(KDIR, iF.name)); KS.keep([{ ...iF, ab: bbF.buffer.slice(bbF.byteOffset, bbF.byteOffset + bbF.byteLength) }]); await KS.load(); await flush();
+    reset(CXk);
+    const pool = new SafeFs27({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } } });
+    const rf = fs.readFileSync, rp = fs.promises.readFile, dz = v8k.deserialize; let mainReads = 0, mainParses = 0;
+    const isState = (p) => typeof p === 'string' && /[0-9a-f]{64}$/.test(p);
+    const { monitorEventLoopDelay } = require('perf_hooks'), h = monitorEventLoopDelay({ resolution: 10 });
+    let fr = null;
+    try {
+      CXk._setTranscriptPoolForTest(pool);
+      fs.readFileSync = function (p, ...x) { if (isState(p)) mainReads++; return rf.call(this, p, ...x); };
+      fs.promises.readFile = function (p, ...x) { if (isState(p)) mainReads++; return rp.call(this, p, ...x); };
+      v8k.deserialize = function (...x) { mainParses++; return dz.apply(this, x); };
+      h.enable();
+      fr = await TSK.attachSeed({ conv: SID, fp: fF, prefix: PREFIX, seen: true, rangeOn: true, stamp: { byte: EF[runStarts(A.L).filter((x) => x >= kF.cp.line).pop()].start, ino: stF.ino }, boundMs: 60000 });
+      h.disable();
+    } finally { fs.readFileSync = rf; fs.promises.readFile = rp; v8k.deserialize = dz; CXk._setTranscriptPoolForTest(null); try { pool.close(); } catch { } KS._setWriterForTest(null); }
+    ok(!!fr && fr.why === 'seeded' && fr.kept === true && !!(fr.seed && fr.seed.kept) && mainReads === 0 && mainParses === 0,
+      `(f) NOTHING OF IT ON THE MAIN LOOP: a shown attach seeded from a kept state through the real lane («${fr && fr.why}», kept ${fr && fr.kept}) — the main thread read ${mainReads} state(s) and parsed ${mainParses}; the loop's longest turn during it ${Math.round(h.max / 1e6)} ms (printed, not judged)`);
+  } finally { CXk.transcriptConvertAsync = realAsync; reset(CXk); CXk._passesForTest(null, null); KS._setDirForTest(KDIR); }
+}
+
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
