@@ -1468,7 +1468,7 @@ function axRoleAliasesOf(wantRole) {
 // bounded query — over two readings of the accessibility tree that need not hold the same parts in the same order (row B-98ea unit 2e's
 // measure (a), 71fd5e3ce-20261208181438-box: an unnamed editable region of the generic role resolved to ANOTHER node). So a part with NO
 // NAME, or of the GENERIC role, is refused before any read; and the found node's OWN role and name are read back (its own accessibility
-// node, by its backend id, on the session that types) before a byte is typed. ONE read-back for every caller of the lookup; each refusal
+// node, by its backend id, on the session that types) before a byte is typed. Both are the FILL road's alone (the cover road's lookup checks no spec and reads nothing back); each refusal
 // by its name (login_ref_unconfirmed) with the recipe — nothing focused, nothing typed. Its limit, said: two NAMED parts of one role and
 // one name (two fields both named «Name») read back alike — their order decides, as before.
 const REF_UNCONFIRMED = 'login_ref_unconfirmed';
@@ -2506,7 +2506,7 @@ module.exports = {
   openIsolatedOrigin,
   openIsolatedChildOrigin, // B-5f2e (r5720)
   resolveSnapshotRef,
-  refSpecVerdict, readBackRef, REF_UNCONFIRMED, REF_RECIPE,   // 主开发 r10302 (row B-f72e): the ONE read-back of a ref, every caller of the lookup
+  refSpecVerdict, readBackRef, REF_UNCONFIRMED, REF_RECIPE,   // 主开发 r10302 (row B-f72e): the ONE read-back of a ref, the fill road's alone (r10366)
   SHORT_CLOSE_WAIT_MS, // B-8b15 stage 1 (r9092 (6)): the short socket's close wait
   openShortCdpSession, // row B-8b15 (主开发 r8038): the cover read's own short session — the fill's rule (never the standing watch socket), read-only reuse
   ownFrameTargetInfos, // B-5f2e (line 2)

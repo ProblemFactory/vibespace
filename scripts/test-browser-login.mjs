@@ -1354,9 +1354,8 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
       if (formedU) {
         const DmU = compileU(BDPu, BDTu.replace(PASS, '        // (the door renames every refused lookup, as 5113a95be did)'));
         const wBU = DmU.create({ keeper: skB, log: quiet, enableTimeoutMs: 400, holdersOf: () => holdersB, leaseCountOf: () => holdersB.filter((h) => !h.human).length, logins: logB, forYou: { add: (_pid, it) => { fyB.push(it); return `fy-${fyB.length}`; }, resolve() {} }, wipeMaxScanPositions: 1024, axMaxPayloadBytes: 4 * 1024 * 1024 });
-        wB.disarm('bp-r24', 'f72e-red');
-        await wBU.arm('bp-r24');
-        try { redU = await unnamedFill(wBU); } finally { try { wBU.disarm('bp-r24', 'f72e-red-end'); } catch { } await wB.arm('bp-r24'); }
+        try { wB.disarm('bp-r24', 'f72e-red'); await wBU.arm('bp-r24'); redU = await unnamedFill(wBU); } finally {   // r10366 (1): armed inside the try, so a throw can never leave the shared watch disarmed for the legs after it
+          try { wBU.disarm('bp-r24', 'f72e-red-end'); } catch { } await wB.arm('bp-r24'); }
       }
       ok(formedU && !!redU && redU.code === 'target_not_found', 'RED (a door that renames every refused lookup, as 5113a95be did): the unnamed ref reads «target_not_found» — the leg above is red on it', redU && { code: redU.code });
     }
