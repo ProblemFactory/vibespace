@@ -97,6 +97,11 @@ const walkInputs = (threadId) => ({ sent: require('./sent-provenance.js').rowsOf
  *  «=== true», unset = off, is this one line) */
 function rangeCardsOn(serverSetting) { return typeof serverSetting === 'function' && HAT.rangeCardsOn(serverSetting('history.rangeCards')); }   // THE ONE READING (src/history-at.js): unset = the schema's default, off (record 3299)
 /** law (a): the attach's own word, never inferred — `seen === true` only; the switch on; this hub's own file, of a harness with a pass */
+// THE KEPT SEED (主开发 r9606 / r10160): its main-thread half (src/kept-seed.js) by a computed path — the device agent's bundle never
+// takes it (a device keeps no seed: its road is unchanged); every ask of the switch's roads names where a state is kept (q.keep)
+const KEPT_SEED = path.join(__dirname, 'kept-seed.js');
+const keptSeed = () => require(KEPT_SEED);
+const keepOpt = () => ({ dir: keptSeed().dir(), floor: reachOf(SEED_BOUND_MS) });
 function wantsWalk({ seen, rangeOn, host, backend }) { return seen === true && rangeOn === true && !host && require('./history-pass.js').passable(backend || 'claude'); }
 function convertAsk(key, fp, backend, q, opts) {
   const n = (INFLIGHT.get(key) || 0) + 1; INFLIGHT.set(key, n); if (n > 1) WALK_COUNT.twoAtOnce++;
@@ -129,7 +134,7 @@ async function walkTurn(key, why, make, { attended = false, deadline = Infinity 
 /** a walk nobody waits on (an attach's, a first turn's): joined at once when one is in flight; every page a page until a person joins */
 function walkPass(fp, backend, { prefix, threadId, why }) {
   const key = walkKey(fp, prefix, threadId);
-  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, ...walkInputs(threadId) }, {
+  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, keep: keepOpt(), ...walkInputs(threadId) }, {
     pageOf: () => !(w.waiting > 0),
     onPage: (m) => { if (m && Number.isFinite(m.pos)) { w.pos = m.pos; if (Number.isFinite(m.size)) w.size = m.size; } },
   }), { attended: false, deadline: Date.now() });
@@ -207,31 +212,38 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
     const left = deadline - Date.now(); if (!(left > 0)) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }
     walked = Math.min(size, await heldAt(fp, backend, prefix, conv, Math.min(STATUS_MS, left)));
   }
+  // THE KEPT SEED (r9606): a file whose pass is not held in flight, a state kept for it — what the seed walks is the bytes since
+  // its checkpoint; the seed names it and the worker reads it (never this thread)
+  const kname = keptSeed().nameOf(st.dev, st.ino, prefix, conv), kk = !w ? keptSeed().lookup(kname) : null;
+  if (kk && Number.isFinite(kk.byte) && Number.isFinite(kk.size) && kk.size <= size) walked = Math.max(walked, Math.min(size, kk.byte));
   const toWalk = Math.max(0, size - walked);
   if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach', toWalk }; }
   WALK_COUNT.seed.asked++;
   let timer = null;
   const late = new Promise((res) => { timer = setTimeout(() => res(null), Math.max(0, deadline - Date.now())); });
-  const ask = walkTurn(key, 'seed', () => convertAsk(key, fp, backend, { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: conv, ...walkInputs(conv) }), { attended: true, deadline })
+  const ask = walkTurn(key, 'seed', () => convertAsk(key, fp, backend, { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: conv, keep: keepOpt(), ...(kk ? { kept: { name: kname } } : {}), ...walkInputs(conv) }), { attended: true, deadline })
     .then((t) => (t && t.done ? t.done : null));
   ask.catch(() => { });
   let r = null;
   try { r = await Promise.race([ask, late]); } catch { r = null; } finally { clearTimeout(timer); }
+  if (r && r.keptBad) { keptSeed().dropName(kname, r.keptBad); return { seed: null, why: 'kept-bad', toWalk }; }   // r10160 (c): dropped, said once; nothing of it reaches a card
+  if (r && r.keptBelow) return { seed: null, why: 'kept-below', toWalk };
   if (!r || !r.seed) { if (!r) WALK_COUNT.seed.late++; return { seed: null, why: r ? (r.notALine ? 'not-a-line' : r.notThisFile ? 'not-this-file' : r.overBudget ? 'over-budget' : 'no-seed') : 'late', toWalk }; }
   WALK_COUNT.seed.seeded++;
-  return { seed: { ...r.seed, byte: stamp.byte, ino: stamp.ino }, why: 'seeded', toWalk };
+  if (r.kept) keptSeed().use(kname);   // r10160 (e): the hub's own record of use
+  return { seed: { ...r.seed, byte: stamp.byte, ino: stamp.ino, ...(r.kept ? { kept: { byte: r.kept.byte, hash: r.kept.hash } } : {}) }, why: 'seeded', toWalk, ...(r.kept ? { kept: true } : {}) };
 }
 /** 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's ONE decision of an older page's road: the range only while the switch is on and
  *  the resident is seeded (or holds no stamp: a tail from the file's start); an unseeded resident takes E1's slab, said «unseeded» */
 function rangeRoad({ rangeOn, stamp, ceilLine }) {
   const unseeded = !!(stamp && !stamp.seeded);
-  return { opts: rangeOn === true && !unseeded ? { ranges: true, seeded: !!(stamp && stamp.seeded), ceilLine } : {}, cards: rangeOn === true && unseeded ? 'unseeded' : null };
+  return { opts: rangeOn === true && !unseeded ? { ranges: true, seeded: !!(stamp && stamp.seeded), ceilLine, ...(stamp && stamp.kept ? { keptSeeded: true } : {}) } : {}, cards: rangeOn === true && unseeded ? 'unseeded' : null };
 }
 /** a VIEW's seed (0250c2e09; r9835 (g) by behaviour): taken only for its own stamp's byte and file, before the conversion's first
  *  record → the stamp the view keeps («seeded», or as it was) */
 function seedView(mm, seed, start) {
   if (!(seed && start && mm && typeof mm.applySeed === 'function' && Number(seed.byte) === start.byte && String(seed.ino) === String(start.ino))) return start || null;
-  mm.applySeed(seed); return { ...start, seeded: true };
+  mm.applySeed(seed); return { ...start, seeded: true, ...(seed.kept ? { kept: seed.kept } : {}) };
 }
 function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
   // STAGE B (主开发 r7043, its ten lines 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. A view of a conversation whose
@@ -614,14 +626,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *    (history-seam exitId) and `runCut` says it; `cutKey` (the stamp's own exit: the resident began inside a message) does the same
    *    to this slab's cards of that key.
    *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptSeeded = false, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null } = {}) {
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
     if (ranges) {
-      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, waitMs: rangeWaitMs, ceil: Number.isFinite(ceilLine) ? ceilLine : null });
+      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, keptSeeded, waitMs: rangeWaitMs, ceil: Number.isFinite(ceilLine) ? ceilLine : null });
       if (rc && Array.isArray(rc.messages)) return { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
-      cards = (rc && rc.notHere) || 'slab';
+      cards = rc && rc.notHere === 'unconfirmed' ? 'unseeded' : (rc && rc.notHere) || 'slab';   // r10160 (h): no new word — a kept seed not yet confirmed reads as today's «unseeded»
     }
     if (isDeviceHandle(fp)) {
       // r8097: the machine's agent reads the RUN-SNAPPED slab (`snap`: its lines start at a run start, as the hub's), and answers the
@@ -662,10 +674,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  once; a harness whose converter has no pass (the lane says it: noPass) and a conversation past the lane's budget, by name. An
    *  UNSEEDED resident (`seeded` false: numbered from 0 at its stamp) keeps E1's exit at the stamp (`cutKey`) on this side, so no range
    *  card's id meets a resident card's. gapSlabAt's own road (its door: one reply, one consume) → { messages, fromLine, toLine } | { notHere } */
-  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, waitMs = RANGE_WAIT_MS, ceil = null } = {}) {
+  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, keptSeeded = false, waitMs = RANGE_WAIT_MS, ceil = null } = {}) {
     if (isDeviceHandle(fp)) return { notHere: 'device' };
     const r = norm(ref);
-    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(seeded ? { seeded: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
+    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(seeded ? { seeded: true } : {}), ...(keptSeeded ? { keptSeeded: true } : {}), keep: keepOpt(), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
     // E4 law (b), 主开发 r9600: ONE WALK A CONVERSATION — a walk of this pass in flight (an attach's, a first turn's) is JOINED within this
     // page's own wait (a person waits here: the walk's pages go first from now, law c), then the range is asked; past the wait: «late»
     const t0 = Date.now(), key = walkKey(fp, prefix, r.sessionId);
@@ -686,6 +698,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     finally { clearTimeout(timer); }
     if (x === RANGE_LATE) return { notHere: 'late' };
     if (x && x.overBudget) return { notHere: 'over-budget' };   // r8943 (A): past the lane's bound — E1's slab, said on the page
+    if (x && x.notHere === 'unconfirmed') { if (x.keptDiffers && x.keptName) keptSeed().dropName(x.keptName, 'not confirmed by the walk'); return { notHere: 'unconfirmed' }; }   // r9606 (b)
     if (x && x.noPass) return { notHere: String(x.noPass) };   // the harness's converter has no pass (the lane's word, never an id branch here)
     const from = Number(x && x.from), to = Number(x && x.to);
     let messages = Array.isArray(x && x.messages) ? x.messages : [];
@@ -932,6 +945,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     fs.renameSync(tmp, fp);
     try { fs.chmodSync(fp, 0o600); } catch { }
+    try { await keptSeed().drop(r.sessionId); } catch { }   // r10160 (line 5 ruled): the Rescue rewrote the words — the conversation's kept states go before it answers
     return { replaced, skipped, notRead, lines, sizeBefore, sizeAfter: fs.statSync(fp).size, backup };
   }
 

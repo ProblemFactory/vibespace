@@ -1648,6 +1648,15 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     try { onUserStateWrite(st); } catch (e) { console.warn('[user-state] write hook failed:', e && e.message); }
   }
 
+  // THE KEPT SEED (主开发 r10160, line 5 ruled): a conversation newly archived is taken out of a person's reach — its kept states are
+  // removed AT ONCE, before this write is handed on (every door of it answers after the write: none says «archived» while they stay)
+  function keptDropArchived(prev, next) {
+    const was = new Set(((prev && prev.archivedSessions) || []).map(String));
+    for (const k of (next && Array.isArray(next.archivedSessions) ? next.archivedSessions : [])) {
+      const key = String(k); if (was.has(key)) continue;
+      try { require('../kept-seed.js').dropNow(key.includes(':') ? key.slice(key.indexOf(':') + 1) : key); } catch { }
+    }
+  }
   function writeUserState(data, { facts = null, decided = null, writer = null, omits = false, whole = false, maxMoves = Infinity } = {}) {
     const prev = _userStateCache || readUserState();
     // lane sidebar-echo-order («once» is on disk before it is said): the next state and its FACTS are ONE write; a write REFUSED (held,
@@ -1657,6 +1666,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // THE ONE PLACE every writer moves the facts (round 7): each slot whose value this write changes — by a page's op (`writers`),
     // or by a whole-key writer (an old page, desktop-app-prefs, a restore, the server's own archive / rename: no page)
     const next = normalizeUserState(data);
+    keptDropArchived(prev, next);
     next[UO.REV_KEY] = UO.revOf(prev) + 1;   // EVERY write gets the next number — whatever the body said
     const now = userStateNow();
     next[UO.CLOCK_KEY] = now;
