@@ -98,6 +98,48 @@ const timeline = async (proto) => {
   ok(`RED (a copy with the release's one 10-minute clock for both): ${R} — the leg above sees it`, R !== T);
 }
 
+// ── 2d. 主开发 r10379 (A2's required follow): A CONNECT CHECKS AT ONCE, AND A SHOWING ERROR IS PROVEN AWAY — a press is attended,
+// never counted against a timer: the connect road (MountManager.mount — the REAL one, its connect stubbed) starts both clocks afresh
+// for that storage, so the first sweep after it checks, inside the 30 min window. RED (a copy whose mount() keeps the clocks): the
+// sweep after the connect checks nothing. And the URGENT read: while «downloads are rejected» shows, the read check runs at EVERY
+// sweep, inside its 60 min clock, and only a proven download clears the words; RED (a copy whose read condition drops «urgent»): the
+// words clear with no download proven.
+const connectScene = async (proto) => {
+  const calls = [], readCalls = [];
+  let t = Date.UTC(2026, 11, 8, 12, 0, 0);
+  const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _freshAfresh: proto._freshAfresh, _errors: new Map(), _nowMs: () => t,
+    _probeBackendAccess: async (m) => { calls.push(m.id); return 'ok'; }, _probeBackendRead: async (m) => { readCalls.push(m.id); return 'ok'; }, _probeMountpoint: async () => 'ok',
+    _state: { mounts: [{ id: OD.id }] }, _notify: () => { }, _save: () => { }, _mountInner: async () => true };
+  const marks = [];
+  const sweep = async () => { await proto._accessErrorFor.call(self, OD, '/mp', 'ok'); marks.push(`${calls.length}/${readCalls.length}`); };
+  await sweep(); t += 5 * 60e3; await sweep();
+  await proto.mount.call(self, OD.id);   // the person's Reconnect, 6 min into the window
+  t += 60e3; await sweep();
+  return marks.join(' ');
+};
+const urgentScene = async (proto) => {
+  const readCalls = [];
+  const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _errors: new Map(), _nowMs: () => Date.UTC(2026, 11, 8, 12, 0, 0),
+    _probeBackendAccess: async () => 'ok', _probeBackendRead: async () => (readCalls.push(1), readCalls.length === 1 ? 'denied' : 'ok'), _probeMountpoint: async () => 'ok' };
+  const said = await proto._accessErrorFor.call(self, OD, '/mp', 'ok');
+  self._errors.set(OD.id, said);
+  const after = await proto._accessErrorFor.call(self, OD, '/mp', 'ok');   // the next sweep, inside the read clock
+  return { said: /downloads are rejected/i.test(said || ''), reads: readCalls.length, cleared: after === null };
+};
+{
+  const C = await connectScene(P);
+  ok(`a connect starts both clocks afresh: access/read probes at 0, +5 min, then after a Reconnect at +6 min — ${C}`, C === '1/1 1/1 2/2');
+  const MC4 = mutantCopies('mount-oauth-connect', REPO);
+  const KEEP = require(MC4.write('src/mounts.js', anchored(read('src/mounts.js'), '    this._freshAfresh(id);\n', '', 'the connect road starts the clocks afresh'), 'keeps-clocks')).MountManager;
+  const CR = await connectScene(KEEP.prototype);
+  ok(`RED (a copy whose mount() keeps the clocks): ${CR} — the leg above sees it`, CR !== C);
+  const U = await urgentScene(P);
+  ok(`while «downloads are rejected» shows, the next sweep reads again inside its clock and a proven download clears it — ${JSON.stringify(U)}`, U.said && U.reads === 2 && U.cleared);
+  const NOURG = require(MC4.write('src/mounts.js', anchored(read('src/mounts.js'), "if (acc === 'ok' && (urgent || now - lastRead >= MountManager.FRESH.readMs)) {", "if (acc === 'ok' && (now - lastRead >= MountManager.FRESH.readMs)) {", 'the urgent read'), 'no-urgent-read')).MountManager;
+  const UR = await urgentScene(NOURG.prototype);
+  ok(`RED (a copy whose read condition drops «urgent»): ${JSON.stringify(UR)} — the words cleared with no download proven, and the leg above sees it`, UR.reads === 1 && UR.cleared && !(UR.said && UR.reads === 2 && UR.cleared));
+}
+
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──
 // The REAL incident passed `lsf` — token refresh, listings and uploads all
 // worked while every download 401'd (pinned rclone 1.65.2 vs Microsoft's

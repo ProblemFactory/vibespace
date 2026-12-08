@@ -1331,6 +1331,10 @@ class MountManager {
   // B-edbe: `via` 'person' (a press, an edit, a re-authorization) | 'auto' (restore, the sweep's reconnect) | 'parkTry' (a parked
   // mount's own try) — only the person's connect ends a park and resets its ladder
   async mount(id, { via = 'person' } = {}) {
+    // 主开发 r10379 (A2's required follow): A CONNECT CHECKS AT ONCE — a press is attended, never counted against a timer: every connect
+    // (a person's Connect or Reconnect, an edit, a re-authorization, and the automatic roads alike) starts the fresh checks' two clocks
+    // (MountManager.FRESH) afresh for this storage, so the first sweep after it runs the access check and, if it answers, the read check
+    this._freshAfresh(id);
     { const dj = this._pressJoins?.get(id); if (dj) await dj.catch(() => { }); }   // its follow (r1890 (1)): bounded by that road itself — the trio (10 s each), the daemon's wait (8 looks 0.5 s apart, each a bounded walk) and its end; a throw in it answers by what is known, so it always settles   // B-323e (r1501 (8)): a Disconnect in flight ends first — its daemon wait would kill a new one
     // B-5ce7: a connect ends a PARK — the automatic roads (restore, the sweep's reconnect) never call mount() for a parked
     // record, so a mount() here is the person's (the Reconnect door, Connect, an edit, a re-authorization)
@@ -1523,6 +1527,8 @@ class MountManager {
   static STARTING = Object.freeze({ ceilingMs: 15 * 60e3, hungMs: 60e3, progressTicks: 30, pollMs: 500, quickMs: 5000, countCap: 200000 });
   // 主开发 r10334: THE FRESH CHECKS' TWO CLOCKS (src/mounts.js _accessErrorFor) — the access check, the read check — while they answer
   static FRESH = Object.freeze({ accessMs: 30 * 60e3, readMs: 60 * 60e3 });
+  /** r10379: the two clocks of ONE storage forgotten — its next sweep checks (the connect road's first act) */
+  _freshAfresh(id) { this._oauthProbeAt?.delete(id); this._oauthReadAt?.delete(id); }
   static PARK_BLOCK_MS = 10 * 365 * 24 * 3600e3;   // B-5ce7: a parked mount's path stays blocked until its park ends (_unpark unblocks it)
 
   /** Watch a spawned/adopted daemon until its fuse mount exists. A quick
@@ -2322,7 +2328,7 @@ class MountManager {
       // process) every 30 min and the read check (TWO fresh processes) every 60 min while they answer; both, every sweep, while an
       // access or a read error shows. These processes are the hub's only caller with a fixed period on every mounted storage, and they
       // run OUTSIDE the daemon's request cap and pacer. THE COST: a sign-in that died, or downloads refused while listings work, is seen
-      // up to 30 / 60 min later (it was 10); the banner's words are unchanged
+      // up to 30 / 60 min later (it was about 11: more than 10 on the 60 s sweep); the banner's words are unchanged
       const now = this._nowMs ? this._nowMs() : Date.now();
       const last = (this._oauthProbeAt ??= new Map()).get(m.id) || 0;
       const lastRead = (this._oauthReadAt ??= new Map()).get(m.id) || 0;
