@@ -99,6 +99,7 @@ const SCRUB_TEMP_RATCHET = Object.freeze({
     [4, 19],   // 2026-12-08, lane bl-tests-a, 主开发 r10130: the rows the judge printed above their counts lowered at the lane's next slice (r9627 (4)) — ten files at 0 removed, test-browser-live 13 → 10, test-browser-mediation-chrome 22 → 4
     [2, 14],   // 2026-12-08, lane bl-tests-a, 主开发 r10213 / r10222: slice (a) — test-browser-ephemeral-life (2) and test-browser-ephemeral-wired (3) name their temp folders at their starts
     [2, 11],   // 2026-12-08, lane bl-tests-a, 主开发 r10213 (b) / r10222 / r10228: slice (b) — test-browser-mediation-chrome's three version probes name the suite's CLI temp folder at their starts (4 → 1: its driver ask stays, the coordinator's ruling first)
+    [1, 10],   // 2026-12-08, lane bl-tests-a, 主开发 r10233 (i): test-browser-mediation-chrome's driver ask names the suite's CLI temp folder at its start (its two world-root callers gain that one name) — its row leaves (1 → 0)
   ]),
 });
 const TEMP_OUT = 'the way out: the start names a temp folder of its run\'s own — driverEnv\'s tmp:, a TMPDIR set after the scrub, or a runtime\'s tmpDir: (a folder under the scratch root — the suite\'s own minted folder — 0700, removed with the suite)';
