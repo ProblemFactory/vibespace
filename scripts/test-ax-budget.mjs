@@ -49,10 +49,12 @@
 //     middle (a 600-line slab) and TWO gap page-ups (2,000 lines each — the §1
 //     worst case, "gap slab … 单窗 50–71k") — cards in view and within 2
 //     viewports carry no aria-hidden, cards beyond 2 viewports (the band's own
-//     edge, spans by the product's own rule) do; the GROWTH INVARIANT: the second slab never GROWS NON-IGNORED
-//     by > 10 % (the platform tree is bounded by the band; the serialised TOTAL
-//     keeps ≈ 5 ignored nodes per hidden card — a0's OQ1 floor, the DOM's
-//     business, 5b's); the per-window pin at measured ×1.25. ONE-SIDED since ci-355-red (2.369.355): the
+//     edge, spans by the product's own rule) do; the GROWTH INVARIANT (主开发 r9599 / r9641): the second slab never
+//     GROWS the NON-IGNORED nodes OUTSIDE the band's own cards by > 10 % — what the band promises; what the band's
+//     own cards cost is held only by ④d's window pin (650), read at both landing places (④f), so a slow growth
+//     inside the band, under the pin, is no longer red (the old whole-tree rule is gone; the serialised TOTAL
+//     keeps ≈ 5 ignored nodes per hidden card — a0's OQ1 floor, the DOM's business, 5b's); the per-window pin at
+//     measured ×1.25. ONE-SIDED since ci-355-red (2.369.355): the
 //     two-sided «moves by ≤ 10 %» went red on a SHRINK (1029 → 629) once the user's line breaks showed —
 //     a fixture-landing fact, not a band law (the facts at ④c below); a shrink prints the edge census.
 //     The per-break cost, measured beside it: a <br> = LineBreak + StaticText + 2 InlineTextBox (4 nodes),
@@ -513,7 +515,8 @@ const bandCensus = () => evaljs(`(() => {
   }
   return out;
 })()`);
-// ④c's predicate — ONE-SIDED (a growth invariant): the second slab never adds > 10 % to the platform tree
+// ④c's predicate — ONE-SIDED (a growth invariant): the second slab never adds > 10 % to the platform tree OUTSIDE the band's
+// own cards (主开发 r9599 / r9641: the band's own cards are ④d's pin, never this predicate's)
 const noGrowth = (from, to) => to <= 1.10 * Math.max(1, from);
 const bandOk = (a, b) => !!(a && b && a.band && b.band && a.band.formed && b.band.formed);   // both measures read the band's own cards
 // THE BAND'S EDGES (ci-355-red): the zero-height cards (content-visibility:auto rows laid out at 0 px — 742 of the 1,310
@@ -726,16 +729,34 @@ else {
 // non-ignored nodes, its neighbours 11). ④c's promise and ④d's pin hold at that landing too; the landing place is not budgeted
 const GAP_ROADS = `(() => { if (window.__gapRoads) return; window.__gapRoads = []; const f0 = window.fetch; window.fetch = function (...a) { const p = f0.apply(this, a); try { const u = String((a[0] && a[0].url) || a[0]); if (u.includes('/api/session-history-gap')) p.then((r) => r.clone().json()).then((j) => { window.__gapRoads.push(j && typeof j.cards === 'string' ? j.cards : 'slab'); }).catch(() => {}); } catch (e) {} return p; }; })();`;
 const RANGE_SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
+// THE SEEDED OPEN (the attach unit's pick form, 主开发 r10056; E4 line 8, NO MIXING): a resident not seeded at its stamp draws EVERY
+// older page by E1, said «unseeded». At the train's default (the switch OFF) this scene's first open with the switch ON is the
+// fixture's first walk, and its seed cannot be won inside the attach's 250 ms then; the walk goes on after the window closes. So the
+// scene opens AGAIN until its attach IS seeded — judged by the route's own word on that open's first page-up (anything but
+// «unseeded») — at most SEED_OPENS opens; one that never is seeded is not formed, said below
+const SEED_OPENS = 6;
 if (T2 && census) {
-  let said = false;
+  let said = false, rec = null;
   try {
     said = (await evaljs(RANGE_SETTING(true))) === true;
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: GAP_ROADS });
-    const o = said ? await openFixtureWindow('range cards ON') : { ok: false, why: 'the setting was not taken' };
+    rec = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: GAP_ROADS });   // r9641: its identifier kept, removed at the scene's end
+    let o = null, tp = null, q1 = null, opens = 0;
+    const firstRoads = [];
+    while (opens < SEED_OPENS) {
+      opens++;
+      o = said ? await openFixtureWindow(`range cards ON, open ${opens}`) : { ok: false, why: 'the setting was not taken' };
+      if (!o?.ok) break;
+      tp = await teleport();
+      const n0 = await evaljs('(window.__gapRoads || []).length').catch(() => 0);
+      q1 = await gapPageUp();
+      const mine = await evaljs(`JSON.stringify((window.__gapRoads || []).slice(${n0}))`).then((x) => JSON.parse(x)).catch(() => []);
+      const road = mine.length ? mine[mine.length - 1] : null;
+      firstRoads.push(road);
+      if (road !== 'unseeded') break;
+    }
+    console.log(`  range cards ON: ${opens} open(s) until the attach was seeded — each open's first page-up road ${JSON.stringify(firstRoads)}`);
     if (!o?.ok) check('④f the second landing place: history.rangeCards said ON and the fixture window opened', false, JSON.stringify({ said, o }));
     else {
-      const tp = await teleport();
-      const q1 = await gapPageUp();
       const R1 = await measure('range cards ON, teleport + 1 slab', { band: true });
       const q2 = await gapPageUp();
       const R2 = await measure('range cards ON, teleport + 2 slabs', { band: true });
@@ -743,13 +764,15 @@ if (T2 && census) {
       const ranged = roads.filter((x) => x === 'range').length;
       console.log(`  range cards ON: teleport ${JSON.stringify(tp)} · page-ups ${JSON.stringify([q1, q2])} · the older pages' roads ${JSON.stringify(roads)}`);
       const formed = gateOf(tp.ok) && gateOf(q1.ok) && gateOf(q2.ok) && gateOf(ranged >= 2);
-      check(`④f the second landing place formed: history.rangeCards ON, the teleport and both page-ups loaded (${q1.g0} → ${q1.gap} → ${q2.gap} gap cards, against ${census.cards} rendered with it off), ${ranged} older pages drawn by the range (roads ${JSON.stringify(roads)})`, formed, JSON.stringify({ tp, q1, q2, roads }));
+      check(`④f the second landing place formed: history.rangeCards ON, the attach seeded at open ${opens} of at most ${SEED_OPENS} (first page-up roads ${JSON.stringify(firstRoads)}), the teleport and both page-ups loaded (${q1.g0} → ${q1.gap} → ${q2.gap} gap cards, against ${census.cards} rendered with it off), ${ranged} older pages drawn by the range (roads ${JSON.stringify(roads)})`, formed, JSON.stringify({ tp, q1, q2, roads, opens, firstRoads }));
       check(`④f ④c at the second landing place: the NON-IGNORED nodes OUTSIDE the band's own cards never GROW by > 10 % (${R1.band?.outside} → ${R2.band?.outside}); the whole tree ${R1.live} → ${R2.live}, the band's own cards ${R1.band?.live} → ${R2.band?.live}`,
         formed && gateOf(bandOk(R1, R2)) && verdictOf(noGrowth(R1.band.outside, R2.band.outside)), JSON.stringify({ b1: R1.band, b2: R2.band }));
       check(`④f ④d at the second landing place: window subtree ${R2.scopes.window.total} TOTAL ≤ 5,700 and ${R2.scopes.window.live} NON-IGNORED ≤ 650`,
         formed && R2.scopes.window.total <= 5700 && R2.scopes.window.live <= 650);
     }
   } finally {
+    const id = rec && rec.result && rec.result.identifier;
+    if (id) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: id });   // r9641: the recorder never rides into ⑥'s neutered copy
     const back = await evaljs(RANGE_SETTING(false)).catch(() => false);
     if (said && back !== true) check('④f history.rangeCards put back to off before ⑥', false, String(back));
   }
