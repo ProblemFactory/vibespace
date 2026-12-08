@@ -4,6 +4,33 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.438 — 2026-12-08
+
+### The hotfix: two records on 2.369.437, for the owner's OneDrive mount (主开发 r10197)
+- THE RECORDS, picked onto the release b7a8539bc commit by commit (rerere off), in this order. Record 3489 (lane nl-mounts,
+  two commits a7a2a449c and f6e17b9fd): src/mounts.js no longer raises a mount daemon's log level by itself at a listing's
+  first slow check (主开发 r10014 (A), the hotfix form r10044 / r10046); scripts/mount-reader-census.mjs and
+  test-mount-park-tries follow it, and the kb keeps its one measure without the withdrawn wait (r10050 (1)). Record 3507 (lane
+  nl-mounts, one commit 08b78c8d3, r10191 / r10195): a OneDrive storage row's argv carries --disable-http2 by default, written in
+  one place (src/mount-argv.js httpArgs, read at a daemon's start only; every other row's argv is the release's, byte for byte);
+  the advanced setting mounts.onedriveHttp1 (default on; en, zh, ja) turns it back from a mount's next connect; nothing is torn
+  down for it, and a daemon's start writes one journal line naming its form.
+- NO FAST ROW MOVED: the table reads 1112 rows and 3071473 ms at the release and at the candidate, under the release's 3072 s.
+- THE READINGS AT THE CANDIDATE 3498746c8: the company scan clean commit by commit (3 commits) and over the whole range; the
+  eight gate suites alone green in both zones; test-ci-gate-deep, test-ci-gate-tiers-deep and test-ci-gate-push-deep once on
+  machine 1, green; the affected fast suites green in both zones (2052 rows, 0 red). Sixteen box rows at the candidate (2862 to
+  2877) green, nine of them partial exactly as their last box rows (the real programs are not run on the box), nothing standing
+  after any. The kit's 54 affected desktop rows: 42 run, 36 green and whole, 4 partial by a named skipped leg, 2 red and placed
+  as at the 2.369.436 and 2.369.437 cuts (test-browser-share-model, test-window-dialog: the suites' own, their files the
+  release's); 12 not read (eleven rows that are handed the real browser driver, which never starts at a tip on the release, and
+  test-office-desktop, whose fixture library no test machine holds). Of the range's 90 self-hosted rows, 58 are read and 32
+  have no road, each by its line in the cut's files.
+- THE HOSTED RUN 48106840533 on ci/hotfix438-1208 at the candidate: every job green at the first attempt (four fast, seven
+  heavy shards and the summary); the verdict tool of the candidate's own tree reads it green (480 heavy suites).
+- THE DEVICE BUNDLE MOVED BY ITS VERSION ONLY: 5570135 bytes, the size of 2.369.437's signed bundle. Of its 689 inputs one
+  changed, src/agentd/version.js (the version step; the new version string keeps the length). Signed for 2.369.438 (sha256
+  a229f055…, key 634fa9b38a807bd4); section 107's base stays 5570135, restated as 2.369.438's.
+
 ## 2.369.437 — 2026-12-07
 
 ### The hotfix: six records on 2.369.436, cut twice (主开发 r9863, r9880, r9889, r9922)

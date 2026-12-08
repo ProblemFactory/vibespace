@@ -2,6 +2,12 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.438 — 2026-12-08
+
+### Changed
+- OneDrive storage connects over HTTP/1.1 by default from its next connect; the setting "OneDrive storage: use HTTP/1.1" turns it back.
+- A storage's mount program no longer switches to a more detailed log by itself the first time a folder listing is slow.
+
 ## 2.369.437 — 2026-12-07
 
 ### Fixed
