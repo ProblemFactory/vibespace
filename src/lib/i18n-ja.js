@@ -7130,7 +7130,7 @@ export default {
   "Control handed back to the agent — it was told to re-run: {verbs}": "エージェントに制御を戻しました — 再実行するよう伝えました: {verbs}",
   // lane R5 (2026-09-26): the per-second pace, the vendor's rate refusal, the first read
   "Gmail: quota units per second per account": "Gmail：アカウントごとの毎秒クォータ単位",
-  "Reads are spread evenly: at most this many quota units a second (a full conversation read costs 120, so at 40 one conversation is read every 3 s), and never faster than the per-minute budget above allows. Google refuses bursts well inside its 6000-a-minute cap; when it does, the account waits a few seconds and the card says so.": "読み込みは均等に分散されます：1 秒あたり最大この量のクォータ単位（スレッド全体の読み込みは 120、つまり 40 なら 3 秒に 1 スレッド）で、上の 1 分あたりの予算より速くなることはありません。Google は 1 分 6000 の上限よりずっと少ないバーストでも拒否することがあり、その場合アカウントは数秒待ち、カードにそう表示されます。",
+  "Reads are spread evenly: at most this many quota units a second (a full conversation read costs 120, so at 60 one conversation is read every 2 s), and never faster than the per-minute budget above allows. Google refuses bursts well inside its 6000-a-minute cap; when it does, the account waits a few seconds and the card says so.": "読み込みは均等に分散されます：1 秒あたり最大この量のクォータ単位（スレッド全体の読み込みは 120、つまり 60 なら 2 秒に 1 スレッド）で、上の 1 分あたりの予算より速くなることはありません。Google は 1 分 6000 の上限よりずっと少ないバーストでも拒否することがあり、その場合アカウントは数秒待ち、カードにそう表示されます。",
   "Lark: requests per second per account": "Lark：アカウントごとの毎秒リクエスト数",
   "Requests are spread evenly: at most this many a second, and never faster than the per-minute budget above allows. Lark allows 50 a second per API for the whole app across every instance and user that shares it.": "リクエストは均等に分散されます：1 秒あたり最大この回数で、上の 1 分あたりの予算より速くなることはありません。Lark は、アプリを共有するすべてのインスタンスとユーザーの合計で、API ごとに 1 秒あたり 50 回まで許可します。",
   "Google": "Google",

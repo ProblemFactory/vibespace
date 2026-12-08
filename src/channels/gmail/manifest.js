@@ -19,20 +19,22 @@ const { RELAY_DEFAULT } = require('../../consent-road.js');
 const GMAIL_LOOPBACK_URL = 'http://127.0.0.1:17866/gmail/cb';   // PURE: the project's public relay page (the relay setting's default — a person's own app only)
 
 // Gmail meters in quota units, 6000 a minute per user (a full thread read 120, a message read 60, a change check 2 — the
-// vendor's table, r9715), and refuses bursts well inside that (lane R5): half the minute (3000), 40 units a second = one
-// full thread read every 3 s
+// vendor's table, r9715), and refuses bursts well inside that (lane R5). THE DEFAULTS (主开发 r10054, the owner's choice of
+// 2026-12-07 — the middle of three): 60 units a second = one full thread read every 2 s, and the minute beside it 3600 (six
+// tenths of the vendor's 6000): the two agree (60 × 60 = 3600), so neither binds before the other. An account that set its own
+// pace keeps it.
 const settings = {
   vendor: 'gmail', vendorName: t('Gmail'),
   rows: [
     {
-      key: 'budgetGmailPerMin', role: 'budget', type: 'number', default: 3000, min: 100, max: 6000, step: 100,
+      key: 'budgetGmailPerMin', role: 'budget', type: 'number', default: 3600, min: 100, max: 6000, step: 100,
       label: t('Gmail: quota units per minute per account'),
       description: t('Gmail allows 6000 quota units a minute per user (a full conversation read costs 120, a message read 60, a change check 2). When an account reaches this budget its refreshes wait for the next minute, and the account card says so.'),
     },
     {
-      key: 'gmailUnitsPerSec', role: 'pace', type: 'number', default: 40, min: 5, max: 100, step: 5,
+      key: 'gmailUnitsPerSec', role: 'pace', type: 'number', default: 60, min: 5, max: 100, step: 5,
       label: t('Gmail: quota units per second per account'),
-      description: t('Reads are spread evenly: at most this many quota units a second (a full conversation read costs 120, so at 40 one conversation is read every 3 s), and never faster than the per-minute budget above allows. Google refuses bursts well inside its 6000-a-minute cap; when it does, the account waits a few seconds and the card says so.'),
+      description: t('Reads are spread evenly: at most this many quota units a second (a full conversation read costs 120, so at 60 one conversation is read every 2 s), and never faster than the per-minute budget above allows. Google refuses bursts well inside its 6000-a-minute cap; when it does, the account waits a few seconds and the card says so.'),
     },
   ],
   options: [

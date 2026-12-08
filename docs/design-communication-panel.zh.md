@@ -815,7 +815,7 @@ poll 与 scan 灌进去, 必须得到**同一批记录、同一个唤醒次数�
 | vendor | 单位 | 设置 (默认) | 依据 |
 |---|---|---|---|
 | Lark | 请求 | `channels.budgetLarkPerMin` 60 | 每个 API 每应用每租户 1000 次/分 (集群共用一个池), 60 = 6 % |
-| Gmail | 配额单位 | `channels.budgetGmailPerMin` 3000 | 每用户每项目 6000 单位/分; history.list 2, threads.list 10, threads.get 40（format=full 时 120）, messages.get 20（full、raw、html 时 60）, attachments.get 20, drafts.send 100, watch 100 |
+| Gmail | 配额单位 | `channels.budgetGmailPerMin` 3600 (主开发 r10054; 原为 3000) | 每用户每项目 6000 单位/分; history.list 2, threads.list 10, threads.get 40（format=full 时 120）, messages.get 20（full、raw、html 时 60）, attachments.get 20, drafts.send 100, watch 100 |
 
 预算用尽 = 这一趟停下、到期的会话等下一窗, 账号卡片上说
 "已到 {n} {单位}/分钟 的预算 —— {k} 个会话在排队, 下一次刷新在 {s} 秒后"。lane R5 (§6.2b) 起
@@ -890,7 +890,7 @@ scanHost}}`, 注册表校验; 有 pace 必须有 budget)。一次发现 / 主机
 
 | vendor | 设置 (默认, 范围) | 依据 |
 |---|---|---|
-| Gmail | `channels.gmailUnitsPerSec` 40 (5–100) | 每秒读一个线程 (40 单位): 任意一秒 ≤ 80 单位, 任意 60 秒 ≤ 2 440 —— 远低于每用户 6 000/分 (100/秒); owner 873 个线程的首次读取约 873 秒 (≈ 14.6 分钟), 匀速 |
+| Gmail | `channels.gmailUnitsPerSec` 60 (5–100) —— owner 的选择 (主开发 r10054; 原为 40), 旁边的每分钟额度 3600 | 每 2 秒完整读一个会话 (120 单位): 任意一秒 ≤ 120 单位, 任意 60 秒 ≤ 3 660 (每分钟的截断把每个分钟窗口限在 3 600) —— 每用户 6 000/分 (100/秒) 的十分之六; 首次读取按每个会话 122.5 单位 (实测, r9968) 每分钟约 29.4 个会话: 1 000 个约 34 分钟, 10 000 个约 5 小时 40 分, 匀速 |
 | 飞书 | `channels.larkRequestsPerSec` 5 (1–50) | 第 4 档 (会话 / 消息 / 成员 / 资源读取) 是每接口每应用每**租户** 1 000 次/分、50 次/秒 —— 集群应用共用这个池 —— 所以取每秒档的 10 %; 60/分 的预算由此摊成约每秒一次 |
 
 令牌桶跑在**物理**单调时钟上 (`performance.now()`): vendor 按真实时间计量, 而引擎的逻辑

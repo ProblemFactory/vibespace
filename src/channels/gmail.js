@@ -363,8 +363,8 @@ const caps = Object.freeze({
   // lane R5 (2026-09-26, the owner: "gmail一直被限速 你可能要控制下gmail默认的读
   // 取速度"): the vendor refused whole passes that stayed under the minute's
   // budget but spent ~2 000–2 800 units in ~20 s (100–200 units/s) — it meters
-  // finer than a minute. PACED PER SECOND (drain rule 18): 40 units/s = one
-  // FULL thread read every 3 s — r9715: a full read is 120 (Google's per-user cap is 6 000/min = 100/s), every
+  // finer than a minute. PACED PER SECOND (drain rule 18): 60 units/s (主开发 r10054, the owner's
+  // choice; was 40) = one FULL thread read every 2 s — r9715: a full read is 120 (Google's per-user cap is 6 000/min = 100/s), every
   // request awaited on the account's bucket before it is sent. `cost` = what
   // the drain expects one action to charge: a thread read (threads.get format=full, 120), a
   // discovery page (threads.list 10 + up to META_PER_LIST metadata reads).
