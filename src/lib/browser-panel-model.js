@@ -67,11 +67,11 @@ export function stateLines(r, x = {}) {
   // 主开发 r9685 (3) (row B-d62d): what a FAILED START's own open left — true for each case and kind, and no number it does not have
   if (x.openLeft && typeof x.openLeft === 'object') {
     const w = x.openLeft.what, conv = x.openLeft.kind === 'conversation';
-    const text = w === 'ended' ? t('The driver process this start opened was ended')
+    const text = w === 'ended' ? (x.openLeft.browserLeft ? t('The driver process this start opened was ended; its browser could not be read or ended in time, so it may still be standing') : t('The driver process this start opened was ended'))   // r10382 (4): as the journal says
       : w === 'silent' ? (conv ? t('A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation\'s next start takes it over') : t('A driver process this start may have opened did not answer — the next Stop ends it once it answers'))
-        : w === 'found' ? (x.openLeft.other ? t('A driver process answered for this session from another folder — not proven this start\'s, left as found') : t('A driver process found in its folder was not opened by this start — left as found'))
+        : w === 'found' ? (x.openLeft.other ? t('A driver process answered for this session from another folder — not proven this start\'s, left as found') : x.openLeft.folderUnknown ? t('A driver process answered for this session, but this start\'s own folder is not known, so no folder was compared — not proven this start\'s, left as found') : t('A driver process found in its folder was not opened by this start — left as found'))   // r10382 (2): a folder compared, or not
           // 主开发 r10204 (5) (row B-d62d's follow): the start's moment was not read — nothing proven, nothing kept for the Stop
-          : w === 'unread' ? (conv ? t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left; it ends by itself when idle, or this conversation\'s next start takes it over') : t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left running')) : '';
+          : w === 'unread' ? (conv ? t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left; it ends by itself when idle, or this conversation\'s next start takes it over') : t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — if one stands, it was left'))   /* r10382 (1): nothing was asked, so no process is said to run */ : '';
     if (text) out.push({ key: 'open-left', text, tone: w === 'ended' ? 'info' : 'warn' });
   }
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info

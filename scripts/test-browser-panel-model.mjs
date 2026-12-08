@@ -319,12 +319,16 @@ console.log('— ⑧ row B-d62d (主开发 r9685 (3) / r10204 (14)): a FAILED ST
 {
   const line = (openLeft, t) => (M.stateLines({}, { openLeft, w: { t } }).find((l) => l.key === 'open-left') || {}).text || '';
   const C = { endedN: { what: 'ended', kind: 'named' }, endedC: { what: 'ended', kind: 'conversation' }, silentN: { what: 'silent', kind: 'named' }, silentC: { what: 'silent', kind: 'conversation' },
-    foundN: { what: 'found', kind: 'named' }, foundOther: { what: 'found', kind: 'named', other: true }, unreadN: { what: 'unread', kind: 'named' }, unreadC: { what: 'unread', kind: 'conversation' } };
+    foundN: { what: 'found', kind: 'named' }, foundOther: { what: 'found', kind: 'named', other: true }, unreadN: { what: 'unread', kind: 'named' }, unreadC: { what: 'unread', kind: 'conversation' },
+    // 主开发 r10382 (2) and (4): no folder compared; an ended driver process whose browser was not read, not found or not ended in time
+    foundUnknown: { what: 'found', kind: 'named', folderUnknown: true }, endedBrowser: { what: 'ended', kind: 'named', browserLeft: true } };
   const en = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, line(v, tOf(null))]));
   ok(/was ended/.test(en.endedN) && en.endedC === en.endedN && /the next Stop ends it once it answers/.test(en.silentN) && /ends by itself when idle, or this conversation's next start takes it over/.test(en.silentC)
     && /found in its folder was not opened by this start — left as found/.test(en.foundN) && /from another folder — not proven this start's, left as found/.test(en.foundOther)
-    && /could not read when this start began/.test(en.unreadN) && /left running$/.test(en.unreadN) && /ends by itself when idle/.test(en.unreadC) && line(null, tOf(null)) === '' && line({ what: 'none', kind: 'named' }, tOf(null)) === '' && !Object.values(en).some((x) => /\d{2,}/.test(x)),
-    'the clause says what is true for each case and kind — ended; not answered (a named profile: the next Stop ends it; a conversation\'s own: it ends by itself when idle, or its next start takes it over); found and left (in its own folder, or answering from another); the start\'s moment unread — and names no number', en);
+    && /could not read when this start began/.test(en.unreadN) && /— if one stands, it was left$/.test(en.unreadN) && !/running/.test(en.unreadN) && /ends by itself when idle/.test(en.unreadC)
+    && /this start's own folder is not known, so no folder was compared — not proven this start's, left as found/.test(en.foundUnknown) && !/another folder/.test(en.foundUnknown)
+    && /^The driver process this start opened was ended; its browser could not be read or ended in time, so it may still be standing$/.test(en.endedBrowser) && line(null, tOf(null)) === '' && line({ what: 'none', kind: 'named' }, tOf(null)) === '' && !Object.values(en).some((x) => /\d{2,}/.test(x)),
+    'the clause says what is true for each case and kind — ended; not answered (a named profile: the next Stop ends it; a conversation\'s own: it ends by itself when idle, or its next start takes it over); found and left (in its own folder, answering from another, or with no folder compared — 主开发 r10382 (2)); the start\'s moment unread, saying no process runs (r10382 (1)); an end whose browser was not read or ended (r10382 (4)) — and names no number', en);
   for (const [lang, d] of [['zh', zh], ['ja', ja]]) {
     const got = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, line(v, tOf(d))]));
     ok(Object.keys(C).every((k) => !!got[k] && got[k] !== en[k]) && !Object.values(got).some((x) => /\d{2,}/.test(x)), `the clause in ${lang}: every case and kind is worded in ${lang} (none falls back to English), no number`, got);
