@@ -752,7 +752,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   // E4 stage 1 (主开发 r8937 / r8938 / r9089): a SEED taken for THIS stamp (the whole's numbers there) numbers the resident as the whole
   // does. NO ROAD PASSES ONE IN THIS STAGE (r9089: no act of its own ever seeds a resident; a seed may ride only a rebuild made for its
   // own reason — the one such is C3's redraw, the shown attach's whole load after a let-go: stage 2's question)
-  if (seed && session._residentStart && Number(seed.byte) === session._residentStart.byte && String(seed.ino) === String(session._residentStart.ino)) { mm.applySeed(seed); session._residentStart = { ...session._residentStart, seeded: true }; }
+  if (seed && session._residentStart && Number(seed.byte) === session._residentStart.byte && String(seed.ino) === String(session._residentStart.ino)) { mm.applySeed(seed); session._residentStart = { ...session._residentStart, seeded: true, ...(seed.kept ? { kept: seed.kept } : {}) }; }   // a kept seed's marks: the walk confirms it (r9606 b)
   for (const h of opHandlers) mm.onOp(h);
   if (carriedCost && typeof mm.seedCost === 'function') mm.seedCost(carriedCost, { seek: true });
   if (typeof mm.setHelperAskedAt === 'function') mm.setHelperAskedAt(session._helperAskedAt || null); // verify r3: a rebuilt ask keeps its real arrival (the 60 s inbox clock survives the restart)

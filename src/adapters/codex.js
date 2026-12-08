@@ -875,7 +875,8 @@ let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a
 // THE BOUND: every pass's counted bytes (its mint table, its ledger, its checkpoints, its window of full cards) in ONE budget; past
 // it the least recently asked pass goes (one asked within its minute and not ended stays: two pages in turn never undo each other).
 const PASSES = new Map();
-const HISTORY_PASS = path.join(__dirname, '..', 'history-pass.js');   // the HUB's lane only: a computed path is never an input of the device bundle (§107)
+const HISTORY_PASS = path.join(__dirname, '..', 'history-pass.js');
+const KEPT_SEED = path.join(__dirname, '..', 'kept-seed.js');   // the kept seed's main-thread half: the hub's only, by a computed path (§107)   // the HUB's lane only: a computed path is never an input of the device bundle (§107)
 const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 512;
 let passBudget = PASS_BUDGET, passEvery = null;   // tests only: the budget, a checkpoint spacing
 // 主开发 r8943 (A): THE BOUND STANDS, 64 MiB a lane, whatever the file. A pass that alone passes it with a single checkpoint left (its
@@ -1065,7 +1066,7 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
     if (kind === 'range') {
       // r9606 (b): a resident seeded from a kept state takes the range only once this walk found the same bytes at the kept state's
       // checkpoint (the walk has passed it: a range walks the whole lines first); else «unconfirmed» — the route draws E1 (r10160 h)
-      if (q.keptSeeded === true) { const c = e.pass.confirm; if (!c || c.got !== c.want) return { notHere: 'unconfirmed', ...(c && c.got !== c.want ? { keptDiffers: true } : {}) }; }
+      if (q.keptSeeded === true) { const c = e.pass.confirm; if (!c || c.got !== c.want) return { notHere: 'unconfirmed', ...(c && c.got !== c.want ? { keptDiffers: true, keptName: HP.keptName(st.dev, st.ino, prefix, threadId) } : {}) }; }
       let a = Math.max(0, Math.min(whole, Number(q.a) || 0)), b = Math.max(a, Math.min(whole, Number(q.b) || 0));
       // THE PAGE's BYTE BOUND (the ten lines §7): a range carries at most q.maxBytes of records (one line at least) — an upward read keeps
       // its end and moves its start down the file, a downward read (q.down) keeps its start; the answer says the lines it covers
@@ -1098,7 +1099,11 @@ function convertCounted() {
 async function transcriptConvertAsync(fp, backend, q = {}, opts) {
   const pool = _transcriptPoolGet();
   if (!pool) throw readerRefusedAs('the transcript reader is not available', 'unavailable', 'no-pool');
-  return foldedCall(pool, 'convert', { fp, backend, q }, opts);
+  const r = await foldedCall(pool, 'convert', { fp, backend, q }, opts);
+  // THE KEPT SEED (r9606): the states the worker made ride its answer, their buffers transferred — handed on, never copied here
+  if (r && typeof r === 'object' && r.__kept) { const items = r.__kept; delete r.__kept; delete r.__transfer; try { require(KEPT_SEED).keep(items); } catch { } }
+  else if (r && typeof r === 'object' && r.__transfer) delete r.__transfer;
+  return r;
 }
 // ── E5 UNIT 1 (lane bl-chat-c; 主开发 r9257 / r9267): THE SEARCH OP — the route's page ask asks it (src/routes/sessions.js
 // `search=<q>&page=1`, src/transcript-service.js searchPage: commit 2) for every file of the hub's own conversations. The loop's
