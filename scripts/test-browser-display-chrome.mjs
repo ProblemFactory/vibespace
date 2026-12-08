@@ -394,18 +394,34 @@ console.log('— ④ CONTROL: a keeper whose launch records no display fact (the
   const p = ephOf(kPre, KEY_C);
   const rec = p ? kPre.browserOf(p.id) : null;
   ok(c.status !== 0 && gateOf(/launch_failed/.test(c.stderr)) && gateOf(rec) && rec.state === 'failed', 'CONTROL: `open` answers launch_failed on the real binary (the owner\'s incident)', { status: c.status, stderr: c.stderr.slice(-500), rec: rec && { state: rec.state, lastError: rec.lastError } });
-  // 主开发 r9440 (box row 2709: a driver's daemon born in this leg stood after the suite): THE FAILED LAUNCH's OWN DAEMON, measured. The
-  // keeper's failure branch marks the record failed before the daemon's pid is read, and closes nothing; its stop acts only on a record
-  // starting or ready. Here the daemon is asked for by its own socket (the run's), the keeper's own stop is called, and the daemon read
-  // again: said, never judged (the product's failure branch, not this suite's); the held end takes it
+  // 主开发 r9685 line 8 (row B-d62d; box row 2709 found this leg's daemon standing after the suite): THE FAILED OPEN's OWN DAEMON, JUDGED
+  // on the real binary. The keeper's failure branch asks «session info» under the record's own run folder, proves the daemon ITS open
+  // started (answered, active, that folder, born at or after the open) and ends it by identity inside the start's lock: the record's
+  // clause «ended», said once in the journal, and nothing of its socket stands. NOT FORMED by name when the driver started no daemon for
+  // the open (the record carries no clause: the scene this leg reads did not form). RED: a keeper copy whose failure branch asks nothing.
+  const ownStanding = (what) => {
+    let fl = { fresh: [] }; try { fl = holdSocketDaemons(held, { bin: REAL, env: BASE_ENV, roots: [ROOT] }); } catch (e) { console.error(`  ${what}: the ask by socket: ${e && e.message}`); }
+    return (fl.fresh || []).map((x) => ({ ...x, id: held.ids.get(x.pid) })).filter((x) => x.id && sameProcess(x.id));
+  };
+  const left = rec && rec.openLeft ? rec.openLeft.what : null;
   {
-    let fl = { fresh: [] }; try { fl = holdSocketDaemons(held, { bin: REAL, env: BASE_ENV, roots: [ROOT] }); } catch (e) { console.error(`  ④ the ask by socket: ${e && e.message}`); }
-    const own = (fl.fresh || []).map((x) => ({ ...x, id: held.ids.get(x.pid) })).filter((x) => x.id);
-    const st = p ? await boundedStop(kPre.stop(p.id, { why: 'user' }), "④ the keeper's own stop of the failed record") : null;
-    await sleep(500);
-    const still = own.filter((x) => sameProcess(x.id));
-    console.log(`    MEASURE r9440 (not a proof): the failed launch (its record ${rec ? rec.state : 'none'}, no daemon pid in it) left ${own.length} driver daemon(s) its own socket names (${own.map((x) => `${x.pid} ${x.session}`).join(', ') || 'none'}); the keeper's own stop then ${st ? (st.ok ? 'answered' : st.late ? 'gave no answer within its bound' : 'threw: ' + String(st.error).slice(0, 120)) : 'had no profile to stop'}, and ${still.length} of them still stand after it — the held end takes them`);
+    const own = ownStanding('④ line 8');
+    const saidEnded = !!p && journal.some((m) => m.includes(p.id) && m.includes('a failed start — the driver process its own open started was ended'));
+    console.log(`    ④ line 8: the failed open's record clause ${left || 'none'}; ${own.length} driver daemon(s) its own socket names stand after it (${own.map((x) => `${x.pid} ${x.session}`).join(', ') || 'none'})`);
+    if (!left) ok(false, '④ NOT FORMED (row B-d62d, line 8): the driver started no daemon for the failed open on this machine — the leg that reads its end did not form (said, never green)', { rec: rec && { state: rec.state, lastError: rec.lastError } });
+    else ok(left === 'ended' && saidEnded && own.length === 0, '④ row B-d62d line 8 (主开发 r9685), ON THE REAL BINARY: a start whose open fails AFTER the driver\'s daemon started ends that daemon itself — proven its own open\'s (its run folder, born after the open), ended by identity inside the start, said once in the journal (the record\'s clause «ended»); nothing of its socket stands', { left, saidEnded, own: own.map((x) => x.pid) });
   }
+  if (left) {
+    const FAILED_E = "          await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, label: `ephemeral ${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): inside this start's lock";
+    const noBranch = MK.load('src/server/browser-keeper.js', editAnchor(editAnchor(editAnchor(src, factLine, '        rec.display = null;', "src/server/browser-keeper.js"), envLine, '        const r = await rt.launch(null, { idleMs: launchIdle, headed: null, extraEnv: env0 });', "src/server/browser-keeper.js"), FAILED_E, '          /* RED: the failure branch asks nothing (the release) */', "src/server/browser-keeper.js"), 'no-fact-no-branch');
+    const kNb = mkKeeper(noBranch, path.join(ROOT, 'd3r'));
+    setupRoutes(kNb);
+    const sR = mkSession('sess-cr', 'bk-0000e0c2', 'r');
+    const cR = await cli(['open', PAGE], cliEnvFor(sR));
+    const ownR = ownStanding('④ line 8 red');
+    console.log(`    ④ line 8 RED: open exit ${cR.status}; ${ownR.length} driver daemon(s) its own socket names stand after it (${ownR.map((x) => `${x.pid} ${x.session}`).join(', ') || 'none'}) — the held end takes them`);
+    ok(cR.status !== 0 && ownR.length > 0, 'RED (a failure branch that asks nothing — the release, box row 2709): the failed open\'s own daemon STANDS after it; the line 8 leg is red on it', { status: cR.status, own: ownR.map((x) => x.pid) });
+  } else console.log('    ④ line 8 RED: not read — the scene did not form (above)');
   // what the real binary says when asked directly under the same config (the words the keeper's sentence does not carry)
   const direct = await new Promise((r) => execFile(REAL, ['open', 'about:blank'], { env: { ...BASE_ENV, HOME, TMPDIR: TMP, XDG_RUNTIME_DIR: XDG, AGENT_BROWSER_CONFIG: UCFG, AGENT_BROWSER_SESSION: 'vs-ctl', AGENT_BROWSER_NAMESPACE: 'vs-ctl', AGENT_BROWSER_SOCKET_DIR: SOCK, AGENT_BROWSER_IDLE_TIMEOUT_MS: '5000', AGENT_BROWSER_JSON: '1' }, cwd: DCWD, timeout: 60000, encoding: 'utf8' }, (err, so, se) => r({ code: err ? err.code : 0, out: String(so || '') + String(se || '') })));
   ok(direct.code !== 0 && gateOf(/Failed to connect to Wayland display/.test(direct.out)) && verdictOf(/The platform failed to initialize/.test(direct.out)), 'the real binary under the owner\'s config with no display: "Failed to connect to Wayland display … The platform failed to initialize" (measured again)', direct.out.slice(0, 400));
