@@ -135,6 +135,9 @@ html, body {
   position: relative;
 }
 .session-item-card:hover { background: var(--bg-hover); border-color: var(--border-active); }
+/* 主开发 r10125 (iii): a conversation being rescued says so on its card, on every page (src/lib/rescue-marks.js) */
+.session-item-card.rescuing { border-color: var(--accent); }
+.session-item-card .rescue-mark { font-size: 11px; color: var(--accent); margin-top: 2px; }
 .session-card-row { display: flex; align-items: center; gap: 5px; }
 .session-card-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .session-card-main { display: flex; align-items: center; gap: 5px; min-width: 0; }

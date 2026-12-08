@@ -17,6 +17,7 @@ import { locateVerdict } from '../locate-verdict.js'; // B-b842: the sessions li
 import { setAutoResumeForAll, openResumeStoppedDialog } from './bulk-resume.js'; // lane auto-resume-bulk: the two bulk acts
 import { UI_ICONS } from './icons.js';
 import { createBarFold } from './bar-fold.js'; // lane ui-controls-and-bugs: the filter row folds through THE chrome-bar fold
+import { applyRescues } from './rescue-marks.js';   // 主开发 r10125 (iii): the rescue's mark on every page
 import { patchStashHints } from './stash-strip.js'; // 2026-09-27: the card's "N waiting" hint (the stash fact), patched in place
 import { noteWarmthAnswer } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the poll tick's ONE warmth pass
 import { rerenderVerdict, noteAskOnce } from './mounts-live.js'; // B-a31a cure: what a re-render does to the Remote panel (keep a healthy one, refresh a slow one)
@@ -1188,7 +1189,7 @@ class Sidebar {
       // would skip the reschedule below (poll chain dead for the page's
       // lifetime) and, folded into one catch, would also be miscounted as a
       // server failure and freeze-mark a list that actually arrived fine.
-      let sessions = null, pollErr = '', warmthAnswer = null, hubStale = null;
+      let sessions = null, pollErr = '', warmthAnswer = null, hubStale = null, rescuesAnswer = null;
       try {
         const res = await fetch('/api/sessions');
         const data = await res.json().catch(() => null);
@@ -1203,6 +1204,7 @@ class Sidebar {
           pollErr = data?.error || `${res.status} ${res.statusText || 'session list unavailable'}`;
         } else {
           sessions = data.sessions;
+          rescuesAnswer = data.rescues && typeof data.rescues === 'object' ? data.rescues : null;   // 主开发 r10125 (iii): a rescue running or just ended
           // lane cache-warmth-band (q-059 r1b): the prompt-cache warmth rides THIS answer — the facts, the hub's clock and
           // this device's clock at the moment it arrived (the only device-clock reading the bands ever use)
           warmthAnswer = (data.warmth && typeof data.warmth === 'object' && data.serverNow > 0) ? { map: data.warmth, serverNow: data.serverNow, receivedAt: Date.now() } : null;
@@ -1224,6 +1226,7 @@ class Sidebar {
           this._hubStalePolls = hubStale ? (this._hubStalePolls || 0) + 1 : 0;
           this._hubStale = hubStale;
           this._mergeAndRender();
+          applyRescues(rescuesAnswer);   // every card of a conversation being rescued says so; an ended one's outcome told once on this page
           const drawsLine = this._activeTab !== 'mounts' && !PANEL_TABS.includes(this._activeTab);   // the Remote tab / a rail panel draws no list line
           if (drawsLine && (staleMoved || (hubStale && this._hubStalePolls % 12 === 0))) this._render(); // the hub's own line drawn / cleared even when the list did not change (its digest skips the render); its age moves every 12 polls
           if (wasStale) this._render(); // drop the staleness row now that data is fresh

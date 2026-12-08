@@ -60,6 +60,106 @@ function picturePool() {
   return _picturePool;
 }
 const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HANDLE);
+// 主开发 r10041 line 7 / r10125 (lane bl-scratch) — THE RESCUE OFF THE LOOP: a person's Rescue made 8 synchronous calls on the hub's loop
+// (an existence check, fuser under a 3 s bound, its stats, a WHOLE-FILE copy of the transcript for its backup — hundreds of MB, every
+// person's hub frozen for it — the rename and its chmod). Now: the holder question goes through the HUB's STARTER (the restore's
+// shape: src/server/child-starter.js — no fork of the hub, its bound, a child past it ended by the starter that holds it, by identity)
+// and never touches a worker, so a fuser stuck on a storage folder holds no worker at all; the hub's own opens, the backup and the swap
+// run on a pool of ONE worker of its own (src/transcript-rescue-worker.js — never the transcript pool, whose memory of a file's
+// deadline would read a long copy's bound as that file's hang). The device agent's bundle carries neither (both asked by a COMPUTED
+// path): the device never rescues (its agent names no rescue), and a process without the worker refuses by name.
+const RESCUE_WORKER = path.join(__dirname, 'transcript-rescue-worker.js');
+const STARTER = path.join(__dirname, 'server', 'child-starter.js');
+const RESCUE_BOUNDS = Object.freeze({
+  holderMs: 3000,                    // fuser's bound (the starter answers «timed out» at it; its own guard after it: «no answer»)
+  stuckForgetMs: 10 * 60000,         // a fuser that did not die at its bound: the file's next press is refused at once until it ends, this long at most
+  floorMs: 30000, bytesPerMs: 20 * 1048576 / 1000,   // the backup's bound BY ITS SIZE: 30 s and 1 s for every 20 MB
+  guardMs: 15000,                    // the pool's own deadline past the backup's bound (a worker stuck inside one read is ended by it)
+  ownMs: 10000, swapMs: 60000,       // the hub's own opens; the swap (the temp's sync, its rename)
+  endedKeepMs: 120000,               // an ended rescue's outcome stays in the sessions answer this long: every client's card leaves «Rescuing»
+});
+const copyBoundOf = (size, b = RESCUE_BOUNDS) => Math.max(0, b.floorMs + Math.ceil(Math.max(0, Number(size) || 0) / b.bytesPerMs));
+let _rescuePool = null;
+function rescuePool() {
+  if (_rescuePool) return _rescuePool;
+  const hp = require('./hub-pool').hubPool(RESCUE_WORKER);
+  if (!hp) return null;   // the device bundle: no rescue worker beside the code
+  const { SafeFs } = hp;
+  _rescuePool = new SafeFs({ workerPath: path.join(__dirname, 'transcript-rescue-worker.js'), name: 'transcript-rescue', poolSize: 1, timeouts: { default: RESCUE_BOUNDS.swapMs } });
+  return _rescuePool;
+}
+// ONE RESCUE OF A FILE AT A TIME (r10125 (iii)): a press while one runs is refused by name; its end stays readable (rescuesView) so
+// every client showing that card leaves «Rescuing» with the outcome — this process's, whatever service asked
+const RESCUES = new Map();   // fp → { state: 'running' | 'ended', since, sessionId, endedAt, outcome }
+const STUCK = new Map();     // fp → since: a fuser past its bound that has not ended yet
+const hhmmss = (ms) => new Date(ms).toISOString().slice(11, 19);
+function rescuesView(now = Date.now(), keepMs = RESCUE_BOUNDS.endedKeepMs) {
+  const out = {};
+  for (const [fp, m] of RESCUES) {
+    if (m.state === 'ended' && now - m.endedAt > keepMs) { RESCUES.delete(fp); continue; }
+    if (!m.sessionId) continue;
+    out[m.sessionId] = m.state === 'ended' ? { state: 'ended', since: m.since, endedAt: m.endedAt, outcome: m.outcome } : { state: 'running', since: m.since };
+  }
+  return out;
+}
+const refused = (message, code, extra = {}) => Object.assign(new Error(message), { code }, extra);
+const RESCUE_NOTHING = 'nothing was done, the transcript is as it was';
+/** THE HOLDER CHECK's no-answer, ONE SENTENCE A CAUSE (r10125 line 3 (a)): an answer is fuser's own exit 0 or 1 (the restore's law,
+ *  src/server/boot-restore.js); anything else is NO answer, never «nobody» — a writer's later lines must never fall into a file nobody
+ *  reads. The tool absent is named, with what the rescue needs it for and where it comes from; every other cause says pressing again may answer */
+function noAnswerWords(r, b) {
+  const could = 'whether a process still writes this transcript could not be told';
+  const again = `${RESCUE_NOTHING}; pressing Rescue again may answer`;
+  if (r.started === false && String(r.error || '') === 'ENOENT') return { code: 'holder-tool-absent', words: `rescue: this machine has no fuser — the rescue needs it to tell whether a process still writes this transcript before it rewrites it (the shipped image carries it; a bare install may not: install it, the psmisc package, then press Rescue again) — ${RESCUE_NOTHING}` };
+  if (r.timedOut) return { code: 'holder-no-answer', words: `rescue: fuser did not answer within ${b.holderMs / 1000} s and was ended at its bound (a storage folder that does not answer can hold it) — ${could}; ${again}` };
+  if (r.unknown || r.rejected) return { code: 'holder-no-answer', words: `rescue: the hub's starter gave no answer for fuser — ${could}; ${again}` };
+  if (r.started === false) return { code: 'holder-no-answer', words: `rescue: fuser could not be started (${r.error || 'its start failed'}) — ${could}; ${again}` };
+  if (r.signal) return { code: 'holder-no-answer', words: `rescue: fuser was ended (${r.signal}) before it answered — ${could}; ${again}` };
+  if (r.overflow) return { code: 'holder-no-answer', words: `rescue: fuser's answer passed its bound of output — ${could}; ${again}` };
+  return { code: 'holder-no-answer', words: `rescue: fuser failed (its exit ${r.code == null ? 'without a number' : r.code}) — ${could}; ${again}` };
+}
+/** fuser of `fp` through the hub's starter → the pids it named ([] = nobody); a refusal by name for anything else. A fuser past its bound
+ *  that does not die (a storage folder) is the starter's to end; until it ends (its late exit), the same file's next press is refused at
+ *  once — never a second stuck fuser — for `stuckForgetMs` at most */
+async function holdersOf(fp, { ask = null, b = RESCUE_BOUNDS } = {}) {
+  const stuck = STUCK.get(fp);
+  if (stuck && Date.now() - stuck < b.stuckForgetMs) throw refused(`rescue: the last fuser asked about this transcript (at ${hhmmss(stuck)} UTC) has still not ended — the storage it reads does not answer; ${RESCUE_NOTHING}; pressing Rescue again once it has ended may answer`, 'holder-stuck');
+  STUCK.delete(fp);
+  const run = ask || ((bin, args, o) => require(STARTER).childStarter().run(bin, args, o));
+  let r = null;
+  try { r = await run('fuser', [fp], { timeoutMs: b.holderMs, capture: true, maxBuffer: 64 * 1024, onLateExit: () => { STUCK.delete(fp); }, ...(process.env.PATH != null ? { envAdd: { PATH: process.env.PATH } } : {}) }); }
+  catch (e) { r = { rejected: String((e && e.message) || e) || 'rejected' }; }
+  r = r && typeof r === 'object' ? r : { unknown: true };
+  if (r.timedOut) STUCK.set(fp, Date.now());
+  if (r.started !== false && !r.unknown && !r.timedOut && !r.overflow && !r.rejected && (r.code === 0 || r.code === 1)) {
+    if (r.code === 1) return [];
+    const pids = (String(r.stdout || '').match(/\d+/g) || []).map(Number).filter((n) => n > 0);
+    return pids.length ? pids : [0];   // a holder it named without a number is a holder
+  }
+  const w = noAnswerWords(r, b);
+  throw refused(w.words, w.code);
+}
+/** THE HUB's OWN PID IS LEFT OUT ONLY WHERE IT READS THE FILE (r10125 (i)): the worker reads the kernel's record of each of this
+ *  process's opens of it (its device and inode; /proc/self/fdinfo «flags»). Open for writing = a holder, said as the hub's own; where it
+ *  cannot tell (no /proc, a record it cannot read, none found) = a holder too, said so */
+async function hubOwnOpens(fp, run, b, tail) {
+  let o = null;
+  try { o = await run('ownOpen', { fp }, { timeoutMs: b.ownMs }); }
+  catch (e) { o = { known: false, why: `its look did not answer (${(e && (e.code || e.message)) || e})` }; }
+  if (o && o.known && !o.write) return;
+  if (o && o.known) throw refused(`rescue: this hub itself has this transcript open for writing (${o.write} open${o.write > 1 ? 's' : ''} in its own process) — ${tail}; press Rescue again once that write has ended`, 'hub-writes');
+  throw refused(`rescue: this hub itself has this transcript open and could not tell whether for reading or for writing (${(o && o.why) || 'no answer'}) — ${tail}; pressing Rescue again may answer`, 'hub-holds-unknown');
+}
+async function noHolder(fp, { run, ask, b, tail = RESCUE_NOTHING }) {
+  const pids = await holdersOf(fp, { ask, b }).catch((e) => { throw Object.assign(e, { message: e.message.replace(RESCUE_NOTHING, tail) }); });
+  const others = pids.filter((p) => p !== process.pid);
+  if (others.length) throw refused(`a process is still writing this transcript — terminate the session first, then rescue (${others[0] > 0 ? `process ${others.join(', ')}` : 'fuser named a holder'}; ${tail})`, 'holder');
+  if (pids.includes(process.pid)) await hubOwnOpens(fp, run, b, tail);
+}
+const partsOf = (e) => ({ stage: null, sizeNow: null, copied: 0, cleared: [], closeFaults: [], ...((e && e.params) || {}), ...(e && e.stage ? { stage: e.stage, sizeNow: e.sizeNow == null ? null : e.sizeNow, copied: e.copied || 0, cleared: e.cleared || [] } : {}) });
+const mb = (n) => `${Math.round((Number(n) || 0) / 1048576)} MB`;
+// a close the rescue's worker could not make is SAID with the rescue (test-fd-close-census: no close under an empty catch)
+const saidCloses = (faults, fp) => { if (Array.isArray(faults) && faults.length) console.warn(`[transcript] rescue: a file it opened could not be closed beside ${path.basename(fp)} (${faults.join('; ')})`); };
 const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');
 const FILE_FAULTS = new Set(['EACCES', 'EPERM', 'ENOENT', 'EIO', 'EISDIR', 'ENOTDIR', 'transcript-unreadable']);   // a range's failure that is the FILE's   // E4 stage 1: a range's records, the route's wait
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
@@ -983,18 +1083,57 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  one string on the loop and parsed exactly the giant ones): a line of maxLineBytes or less is written back byte for byte,
    *  never decoded; a longer one up to the line bound is parsed and stubbed as before; a line past the bound is never held
    *  whole or parsed — it is REMOVED WHOLE, and the reply says it (notRead: records, bytes). */
-  async function rescue(ref, { maxLineBytes = 1024 * 1024 } = {}) {
+  async function rescue(ref, { maxLineBytes = 1024 * 1024, call = null, ask = null, bounds = null, piece = null, paceMs = 0 } = {}) {
     const r = norm(ref);
     if (r.hostId || r.host) throw new Error('rescue is local-only for now — copy the transcript here or run it on that machine');
     const fp = await localTranscriptPathAsync(r);
-    if (!fp || isDeviceHandle(fp) || !fs.existsSync(fp)) throw new Error('transcript not found on this machine');
+    const st0 = fp && !isDeviceHandle(fp) ? await fs.promises.stat(fp).catch(() => null) : null;
+    if (!st0) throw new Error('transcript not found on this machine');
+    // r10041 line 7: the hub's own opens, the backup and the swap on the rescue's worker; `call` / `ask` / `bounds` / `piece` /
+    // `paceMs` are the suites' seams (the worker's op in place, a stand-in starter, a small bound, a paced copy) — no route passes one
+    const b = { ...RESCUE_BOUNDS, ...(bounds || {}) };
+    const pool = call ? null : rescuePool();
+    const run = call || (pool ? (op, q, o) => pool.call(op, q, o) : null);
+    if (!run) throw refused('rescue: this process has no rescue worker (a device agent\'s bundle ships none) — the rescue runs on a hub; nothing was done', 'no-rescue-worker');
+    const on = RESCUES.get(fp);
+    if (on && on.state === 'running') throw refused(`rescue: a rescue of this transcript is already running (since ${hhmmss(on.since)} UTC) — its end shows on this conversation's card when it ends; nothing was done by this press`, 'rescue-running');
+    const mark = { state: 'running', since: Date.now(), sessionId: String((ref && ref.sessionId) || ''), endedAt: 0, outcome: null };
+    RESCUES.set(fp, mark);
     try {
-      require('child_process').execFileSync('fuser', [fp], { timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
-      throw new Error('a process is still writing this transcript — terminate the session first, then rescue');
-    } catch (e) { if (/still writing/.test(e.message)) throw e; /* fuser exits 1 when nobody holds it */ }
-    const sizeBefore = fs.statSync(fp).size;
+      const out = await rescueOnce(fp, st0, { maxLineBytes, run, ask, b, piece, paceMs });
+      // r10160 (line 5 ruled), r10553: the Rescue rewrote the words — the conversation's kept states' drop is STARTED and waited for by
+      // nothing (a cache: never served after — the read's own check —, gone in the end — the next load's sweep); switch off: nothing runs.
+      // The train form of the rescue off the loop (r10741 / r11055): here, where the session is in scope, on the road that rewrote the file
+      if (out.replaced || out.skipped || (out.notRead && out.notRead.records)) { try { keptSeed().drop(r.sessionId).catch(() => { }); } catch { } }
+      mark.outcome = { ok: true, replaced: out.replaced, skipped: out.skipped, notRead: out.notRead, sizeBefore: out.sizeBefore, sizeAfter: out.sizeAfter };
+      return out;
+    } catch (e) {
+      mark.outcome = { ok: false, error: String((e && e.message) || e) };
+      throw e;
+    } finally { mark.state = 'ended'; mark.endedAt = Date.now(); rescuesView(); }
+  }
+
+  async function rescueOnce(fp, st0, { maxLineBytes, run, ask, b, piece, paceMs }) {
+    await noHolder(fp, { run, ask, b });   // r10125 line 3 + (i): nobody, or a refusal by name (the hub's own READ is not a holder)
     const backup = fp + '.pre-rescue-' + Date.now();
-    fs.copyFileSync(fp, backup);
+    // THE BACKUP on the worker (r10125 (ii) + (iv)): what a rescue that never ended left beside the file goes first, by its names;
+    // the copy in pieces to a staged name, synced, then its name — bounded by its size; a fault removes the stage, said as itself
+    const boundMs = copyBoundOf(st0.size, b);
+    let made = null;
+    try { made = await run('backup', { fp, to: backup, boundMs, ...(piece ? { piece } : {}), ...(paceMs ? { paceMs } : {}) }, { timeoutMs: boundMs + b.guardMs }); }
+    catch (e) {
+      const P = partsOf(e), code = (e && e.code) || 'EIO';
+      saidCloses(P.closeFaults, fp);
+      if (e && e.safeFsTimeout) throw refused(`rescue: its backup's copy did not answer within ${Math.round((boundMs + b.guardMs) / 1000)} s (the disk is not answering) — the copy was ended; nothing was replaced, the transcript is as it was. A next press removes what this one left and copies afresh`, 'backup-no-answer');
+      if (code === 'ENOSPC') throw refused(`rescue: there is no room on this disk for its backup (ENOSPC, ${mb(P.copied)} of ${mb(st0.size)} copied) — the partial backup was removed; nothing was replaced, the transcript is as it was`, 'ENOSPC');
+      if (code === 'RESCUE_BOUND') throw refused(`rescue: its backup was not copied within its bound (${Math.round(boundMs / 1000)} s for ${mb(st0.size)}: ${mb(P.copied)} copied) — the partial backup was removed; nothing was replaced, the transcript is as it was; pressing Rescue again tries again`, 'backup-bound');
+      if (P.stage === 'sync') throw refused(`rescue: its backup could not be put on disk (${code}) — nothing was replaced, the transcript is as it was`, code);
+      throw refused(`rescue: its backup could not be made (${code}${P.stage === 'name' ? ': its name stands already' : ''}) — nothing was replaced, the transcript is as it was`, code);
+    }
+    saidCloses(made.closeFaults, fp);
+    if (made.cleared && made.cleared.length) console.log(`[transcript] rescue: removed what ${made.cleared.length} rescue(s) that never ended left beside ${path.basename(fp)} (${made.cleared.join(', ')})`);
+    if (made.kept && made.kept.length) console.warn(`[transcript] rescue: a leftover of a rescue that never ended could not be removed beside ${path.basename(fp)} (${made.kept.join(', ')}) — this rescue goes on`);
+    const sizeBefore = made.at.size;
     const tmp = fp + '.rescue-tmp';
     const input = fs.createReadStream(fp);   // r7308: kept — the bytes it carried are counted before the swap
     input.on('error', () => { });   // 主开发 r9884 (1): the READ side holds its errors from its creation too — a read still in flight when the rescue ends it fails where nobody hears it once the loop has left (the iteration hears its fault through its own)
@@ -1048,31 +1187,32 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE WHOLE-BYTES LAW, lane lg-rewind's r7287): a rewrite never puts its
     // temp in the transcript's place unless the bytes it carried are the WHOLE: the stream read exactly the size the rescue began
-    // with, and the file still has that size. Else nothing is replaced — the temp goes, the backup stays, said by name
-    let sizeNow = -1; try { sizeNow = (await fs.promises.stat(fp)).size; } catch { sizeNow = -1; }
-    if (input.bytesRead !== sizeBefore || sizeNow !== sizeBefore) {
+    // with (here), and the file still has that size — and is still that file — at the swap itself (the worker's swap, r10041 line 7:
+    // read there, right before the rename, never before the syncs). Else nothing is replaced — the temp goes, the backup stays, said by name
+    const kept = `nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`;
+    if (input.bytesRead !== sizeBefore) {
       await fs.promises.unlink(tmp).catch(() => { });
-      throw new Error(`rescue: read ${input.bytesRead} of ${sizeBefore} bytes${sizeNow !== sizeBefore ? ` (the file is ${sizeNow < 0 ? 'gone' : sizeNow + ' bytes'} now)` : ''} — nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`);
+      throw new Error(`rescue: read ${input.bytesRead} of ${sizeBefore} bytes — ${kept}`);
     }
-    if (!replaced && !skipped && !notRead.records) { try { fs.unlinkSync(tmp); fs.unlinkSync(backup); } catch { } return { replaced: 0, skipped: 0, notRead, lines, sizeBefore, sizeAfter: sizeBefore, backup: null }; }
-    // B-ddf3 (THE LAW of B-9275: a file's new bytes are on disk before its name points at them): the backup and the rewritten
-    // transcript are synced before the swap, on the thread pool (never the loop), so a power loss cannot leave the person's
-    // transcript, or its only copy, empty. A failed sync is a failed rescue, said by name: nothing is swapped.
-    for (const p of [backup, tmp]) {
-      let h = null, fault = null;
-      try { h = await fs.promises.open(p, 'r+'); await h.sync(); } catch (e) { fault = e; }
-      if (h) { try { await h.close(); } catch (e) { fault = fault || e; } }   // a failed close fails the rescue too, said below
-      if (fault) {
-        await fs.promises.unlink(tmp).catch(() => { });
-        throw new Error(`rescue: ${p === tmp ? 'the rewritten transcript' : 'its backup'} could not be put on disk (${fault.code || fault.message}) — nothing was replaced, the transcript is as it was${p === tmp ? ' (its backup: ' + backup + ')' : ''}`);
-      }
+    if (!replaced && !skipped && !notRead.records) { await Promise.all([tmp, backup].map((x) => fs.promises.unlink(x).catch(() => { }))); return { replaced: 0, skipped: 0, notRead, lines, sizeBefore, sizeAfter: sizeBefore, backup: null }; }
+    // r10125 line 6: the holder check AGAIN before the swap (the session may have been resumed during the rewrite) — refused, the temp goes
+    try { await noHolder(fp, { run, ask, b, tail: kept }); } catch (e) { await fs.promises.unlink(tmp).catch(() => { }); throw e; }
+    // B-ddf3 (THE LAW of B-9275: a file's new bytes are on disk before its name points at them): the backup was synced before its name
+    // (the backup op); the rewritten transcript is synced before the swap — both on the rescue's worker, never the loop. A failed sync is
+    // a failed rescue, said by name: nothing is swapped
+    let sw = null;
+    try { sw = await run('swap', { fp, tmp, at: made.at }, { timeoutMs: b.swapMs }); }
+    catch (e) {
+      const P = partsOf(e), code = (e && e.code) || 'EIO';
+      saidCloses(P.closeFaults, fp);
+      await fs.promises.unlink(tmp).catch(() => { });
+      if (e && e.safeFsTimeout) throw refused(`rescue: the swap did not answer within ${Math.round(b.swapMs / 1000)} s (the disk is not answering) — it is not known whether the rewritten transcript took its place; its backup is kept (${path.basename(backup)})`, 'swap-no-answer');
+      if (code === 'RESCUE_MOVED') throw refused(`rescue: read ${input.bytesRead} of ${sizeBefore} bytes (${P.sizeNow == null || P.sizeNow < 0 ? 'the file is gone now' : P.sizeNow === sizeBefore ? 'the file was replaced meanwhile' : `the file is ${P.sizeNow} bytes now`}) — ${kept}`, 'RESCUE_MOVED');
+      if (P.stage === 'sync') throw refused(`rescue: the rewritten transcript could not be put on disk (${code}) — nothing was replaced, the transcript is as it was (its backup: ${backup})`, code);
+      throw refused(`rescue: the rewritten transcript could not take the transcript's name (${code}) — ${kept}`, code);
     }
-    fs.renameSync(tmp, fp);
-    try { fs.chmodSync(fp, 0o600); } catch { }
-    // r10160 (line 5 ruled), r10553: the Rescue rewrote the words — the conversation's kept states' drop is STARTED and waited for by
-    // nothing (a cache: never served after — the read's own check —, gone in the end — the next load's sweep); switch off: nothing runs
-    try { keptSeed().drop(r.sessionId).catch(() => { }); } catch { }
-    return { replaced, skipped, notRead, lines, sizeBefore, sizeAfter: fs.statSync(fp).size, backup };
+    saidCloses(sw.closeFaults, fp);
+    return { replaced, skipped, notRead, lines, sizeBefore, sizeAfter: sw.sizeAfter, backup };
   }
 
   /** lane chat-attachments-persist (the cut): A PICTURE FROM THE RECORD IT CAME IN — `params` = {agent, key, n} (a place,
@@ -1145,6 +1285,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     filePath: 'the file\'s place on this machine — it reads none of it',
     refreshRemote: 'pulls the paired machine\'s copy into the cache — it replies an error or nothing, never the history',
     rescue: 'a person\'s repair of the file (POST) — it replies what it rewrote; the page then reads the history through a door',
+    rescues: 'the rescues running or just ended in this process (r10125 (iii): the sessions list carries them to every card) — it reads no file',
     picture: 'one picture\'s bytes out of a message the page already shows (its history replied first)',
     pictureHere: 'the picture read on this machine (the same)',
     folds: 'a range\'s seed (turn starts, cut rows) — the range\'s own door replies the history and consumes the mark (E3, inert: E4 reads it)',
@@ -1161,7 +1302,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }
@@ -1170,5 +1311,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { createTranscriptService, gatedRead, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { createTranscriptService, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

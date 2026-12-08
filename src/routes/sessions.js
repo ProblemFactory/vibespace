@@ -766,7 +766,7 @@ function setup(ctx) {
       const { sessionId, cwd, backend } = req.body || {};
       if (!sessionId) return res.status(400).json({ error: 'sessionId required' });
       res.json(await transcripts.rescue({ sessionId: String(sessionId), cwd: String(cwd || ''), backend: backend || 'claude' }));
-    } catch (e) { res.status(400).json({ error: e.message }); }
+    } catch (e) { res.status(e && e.code === 'rescue-running' ? 409 : 400).json({ error: e.message, ...(e && typeof e.code === 'string' ? { code: e.code } : {}) }); }   // r10125: a refusal keeps its code (the second press: 409)
   });
 
   router.post('/api/kill-pid', async (req, res) => {
@@ -970,7 +970,10 @@ function setup(ctx) {
         const stale = said && _sessionsBuiltAt ? { listStale: { since: _sessionsBuiltAt, ageMs: Math.max(0, Date.now() - _sessionsBuiltAt), fails: _sweepFails, why, ...(late ? { running: Math.round(runFor / 1000) } : {}), ...(discoveryPaused() ? { paused: true } : {}) } } : null;   // ageMs: the hub's own reading (a device's clock may be off)
         // B-80cb (主开发 r1355 B): a list answered from the last whole sweep while another runs says its age — every time, not only late
         const aged = _sweepInFlight && body === _sessionsCache && _sessionsBuiltAt ? { listAge: { since: _sessionsBuiltAt, ageMs: Math.max(0, Date.now() - _sessionsBuiltAt) } } : null;
-        return sendSessions(res, body, warm || stale || aged ? { ...(warm || {}), ...(stale || {}), ...(aged || {}) } : null);
+        // 主开发 r10125 (iii): a rescue running or just ended rides every answer — each client's card shows «Rescuing», then leaves it with
+        // the outcome (the presser's own page has its POST's reply; the others learn it here, at their next poll)
+        const rv = transcripts.rescues(), resc = Object.keys(rv).length ? { rescues: rv } : null;
+        return sendSessions(res, body, warm || stale || aged || resc ? { ...(warm || {}), ...(stale || {}), ...(aged || {}), ...(resc || {}) } : null);
       };
       // the page's Retry (?rebuild=1): past the 4.5 s cache, now — and it WAITS for that sweep (its answer is the fresh list or
       // the failure counted); a discovery pause still holds it (a wedged mount is never walked for a Retry)

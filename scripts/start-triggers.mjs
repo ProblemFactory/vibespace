@@ -149,7 +149,6 @@ export const SYNC_ROWS = Object.freeze([
   ['src/server/cli-cmd.js', "'/usr/bin/which'", 'start', 1, 'the boot\'s CLI lookups'],
   // the boot's display probe (xset / xauth, and a paste's retry): through the hub's starter since 主开发 r7303 (src/x-env.js) — rows struck
   ['src/server/cli-env.js', 'CLAUDE_CMD', 'start', 1, 'the boot\'s claude --help'],
-  ['src/transcript-service.js', "'fuser'", 'press', 1, 'a session rescue'],
   ['src/usage-routes.js', "'security'", 'timer', 1, 'the macOS Keychain read in the opt-in 90 s usage poll — KEPT: a Mac\'s start only (r1363 (B))', "process.platform === 'darwin'",
     'macOS only, with active usage polling on (opt-in): ≤1 per 5 min (the 90 s timer under the global login floor) + a ⟳ press, ≤3 s, ON THE MAIN LOOP'],
 ]);

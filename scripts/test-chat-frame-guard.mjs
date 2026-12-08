@@ -33,6 +33,10 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+// 主开发 r10125 (lane bl-scratch): the rescue asks fuser through the hub's starter — a stand-in answering «nobody» (fuser's own exit 1) leads this
+// process's PATH (its children inherit it), so every rescue here reads its own law, never this machine's tools (test-rescue-off-loop reads
+// the holder check itself, every answer)
+{ const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-fuser-nobody-')); fs.writeFileSync(path.join(bin, 'fuser'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); process.env.PATH = `${bin}${path.delimiter}${process.env.PATH || ''}`; process.on('exit', () => { try { fs.rmSync(bin, { recursive: true, force: true }); } catch { } }); }
 
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
