@@ -1325,7 +1325,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     CX.transcriptConvertAsync = real;
     const CXs = read('src/adapters/codex.js');
     ok(dd.why === 'beyond-reach' && dd.asks.length === 0 && dd.status === 1 && !dd.seed && ddRed.why === 'late' && ddRed.asks.includes('seed')
-      && CXs.includes("if (!e && kind === 'status') return { held: false, at: 0, byte: 0 };") && CXs.includes("if (kind !== 'status') e.at = Date.now();") && !/WALKED\.(get|set)/.test(read('src/transcript-service.js')),
+      && /if \(!e && kind === 'status'\) \{ const kh = KEPT_HELD\.get\(key\);[^\n]*: \{ held: false, at: 0, byte: 0 \}; \}/.test(CXs) && CXs.includes("if (kind !== 'status' && kind !== 'keep' && e) e.at = Date.now();") && !/WALKED\.(get|set)/.test(read('src/transcript-service.js')),
       `MUST TWO (主开发 r9835): REACH IS JUDGED FROM WHAT IS HELD NOW — a page driver ended, the worker dropped its pass: a shown attach of the file (past reach) asks the walk nothing (${J(dd.asks)}; the worker's status once: ${dd.status}) and is answered at once («${dd.why}»); a status creates no pass and is no use of one; no map of what was walked — RED (an ended driver credited as walked to the end): it asks ${J(ddRed.asks)} and sits out the bound («${ddRed.why}»)`, { dd, ddRed });
 
     // 主开发 r9990 MUST A: ONE UNIT FOR ONE JUDGEMENT — the worker's status answers its pass's place in BYTES (the next line's start), the
@@ -1386,7 +1386,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     // r9990: A STATUS TOUCHES NOTHING — after a pass walked its file to the end: an append, then a status: the pass's size is not grown;
     // the file replaced under its name, then a status: «not held», and the pass is not dropped (a walking ask's to drop) — RED: a copy
     // whose status grows the size and drops a replaced file's pass
-    const UNTOUCH = copyOfSrc('src/adapters/codex.js', anchored(anchored(read('src/adapters/codex.js'), "  if (kind !== 'status') e.size = Math.max(e.size, st.size);", '  e.size = Math.max(e.size, st.size);', '§26 a status grows the size'),
+    const UNTOUCH = copyOfSrc('src/adapters/codex.js', anchored(anchored(read('src/adapters/codex.js'), "  if (kind !== 'status' && kind !== 'keep' && e) e.size = Math.max(e.size, st.size);", '  if (e) e.size = Math.max(e.size, st.size);', '§26 a status grows the size'),
       "{ if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }", '{ PASSES.delete(key); e = null; }', "§26 a status drops a replaced file's pass"));
     const touches = (M, tag) => {
       const P = M._passesForTest(null); P.clear(); M._overForTest().clear();
