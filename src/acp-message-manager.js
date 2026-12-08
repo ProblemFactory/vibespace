@@ -569,10 +569,16 @@ class AcpMessageManager extends MessageWindow {
     const last = rec.last && typeof rec.last === 'object' ? rec.last : null, tot = rec.total && typeof rec.total === 'object' ? rec.total : null;
     if (last) this._status.lastUsage = { input_tokens: n(last.input), cache_read_input_tokens: n(last.cacheRead), cache_creation_input_tokens: 0 };
     if (tot) this._status.totalUsage = { total_tokens: n(tot.total), input_tokens: n(tot.input), cached_input_tokens: n(tot.cacheRead), output_tokens: n(tot.output), reasoning_output_tokens: n(tot.thinking) };
-    this._status.turnUsage = rec.turn && typeof rec.turn === 'object' ? { ...rec.turn } : null;
-    if (rec.durationSeconds != null && Number.isFinite(Number(rec.durationSeconds))) this._status.turnMs = Math.round(Number(rec.durationSeconds) * 1000);
+    // W2 (r10251): a result that closed no turn — its spend is in the total; the LAST turn's own figure and time stay as they were, and the
+    // spend given to no turn rides beside them (`unattributed`: the spend when known, {} when not), so the page SAYS the absence
+    if (rec.unattributed && typeof rec.unattributed === 'object') this._status.unattributed = { ...rec.unattributed };
+    else {
+      this._status.unattributed = null;
+      this._status.turnUsage = rec.turn && typeof rec.turn === 'object' ? { ...rec.turn } : null;
+      if (rec.durationSeconds != null && Number.isFinite(Number(rec.durationSeconds))) this._status.turnMs = Math.round(Number(rec.durationSeconds) * 1000);
+    }
     if (!emit) return;
-    this._emit({ op: 'meta', subtype: 'usage', data: { ...(last ? this._status.lastUsage : { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }), contextWindow: this._status.contextWindow || 0, totals: this._status.totalUsage || null, turn: this._status.turnUsage, turnMs: this._status.turnMs || 0 } });
+    this._emit({ op: 'meta', subtype: 'usage', data: { ...(last ? this._status.lastUsage : { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }), contextWindow: this._status.contextWindow || 0, totals: this._status.totalUsage || null, turn: this._status.turnUsage, turnMs: this._status.turnMs || 0, unattributed: this._status.unattributed || null } });
     if (rec.modelFrom === 'agy' && rec.model) this._emit({ op: 'meta', subtype: 'served-model', data: { model: String(rec.model) } });
   }
 
@@ -922,7 +928,7 @@ class AcpSessionMessages {
       lastUsage: st.lastUsage || (meta?.usage?.used != null ? { input_tokens: meta.usage.used, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null),
       // agy's `usage` records (lane agy-status-bar-facts); before the first one — a conversation whose wrapper predates
       // them (dtach keeps it across an update) — the sidecar's own running total (agy-wrapper's meta.usage) is the odometer
-      totalUsage: st.totalUsage || sidecarTotals(meta?.usage), turnUsage: st.turnUsage || null, turnMs: st.turnMs || 0,
+      totalUsage: st.totalUsage || sidecarTotals(meta?.usage), turnUsage: st.turnUsage || null, turnMs: st.turnMs || 0, unattributed: st.unattributed || null,
       total_cost_usd: st.total_cost_usd || meta?.usage?.cost?.amount || 0,
       slashCommands: st.slashCommands?.length ? st.slashCommands : asArray(meta?.availableCommands).map((c) => c.name),
       models: st.models || [],
