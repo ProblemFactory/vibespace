@@ -20,12 +20,26 @@ function keptBodyLanding(rec, html, fact) {
 // ── THE STEPPER (r9873 U2; 主开发 r10280 — the ten lines as written, with its rulings) ─────────────────────────────────────────
 // Every answer below is the caller's placed order: the adapter's own judgements, the cache's ledger, the vendor's reply, the counts and
 // the instant. Nothing here reads a file, asks a vendor or reads a clock. ONE run a hub, its end line written ONCE (r10280 (5)).
+// THE CONTRACT U3 STANDS ON (主开发 r10363 (5) (6) — sentences until U3 wires the landing):
+//  · «a kept part» means a part kept WITH its fact (plain or html in the cached part's own meta): a landing cut short between the bytes
+//    and their record (a stop between the cache's rename and its meta) leaves the mail STILL OWED — owedOf's keptPart is placed so.
+//  · the landing hands the store the cache budget of the moment of the put (the engine's attachmentBudgetBytes(), read again AT the put,
+//    never the store's own default): under a limit the person set the run lands nothing (orderVerdict's «limit-set»), so the run never
+//    pushes a person's own file out to make room for parts nobody asked for.
 
 /** the ENDS a mail can have (M3): its own, kept in the run's state; «kept» is no end — it is the cache's part itself */
 const ENDS = Object.freeze(['gone', 'plain-found', 'over', 'removed', 'outside', 'refused']);
 /** the HOLDS (M3): the run stops where it is and asks nothing; none counts against a mail */
 const HOLDS = Object.freeze(['vault-locked', 'signin-dead', 'scope-narrowed', 'refresh-failed', 'rate-minute', 'rate-day', 'account-changed',
-  'pace-abort', 'store-error', 'disk-low', 'limit-set', 'history-bounded']);
+  'pace-abort', 'store-error', 'disk-low', 'limit-set', 'history-bounded', 'vendor-refused']);
+/** r10363 (3): THE PROVIDER's QUOTA AND RATE REASONS — each a HOLD, never a strike; each name as the provider's own published pages spell
+ *  it (exact case): Gmail's «Resolve errors» page (403, domain usageLimits: rateLimitExceeded, userRateLimitExceeded, dailyLimitExceeded;
+ *  domainPolicy), Google Calendar's error page (403, usageLimits: quotaExceeded), the APIs' ErrorReason enum (RATE_LIMIT_EXCEEDED,
+ *  RESOURCE_QUOTA_EXCEEDED) and AIP-193 (status RESOURCE_EXHAUSTED, HTTP 429). The caller places EVERY reason the reply carries (the
+ *  legacy errors' reasons, the ErrorInfo reasons, the status name), a string or a list. */
+const RATE_MINUTE_REASONS = Object.freeze(['rateLimitExceeded', 'userRateLimitExceeded', 'RATE_LIMIT_EXCEEDED', 'RESOURCE_EXHAUSTED']);
+const RATE_DAY_REASONS = Object.freeze(['dailyLimitExceeded', 'quotaExceeded', 'RESOURCE_QUOTA_EXCEEDED']);
+const SCOPE_REASONS = Object.freeze(['insufficientPermissions', 'forbidden', 'domainPolicy']);
 /** M4 (r10280 (1)): an ODD answer counts against a mail only when a live read of the account followed it, once a pass, and at least
  *  STRIKE_GAP_MS after the one before (a bad minute at the vendor never ends a mail for good); at the third the mail ends «refused» */
 const REFUSE_AT = 3, STRIKE_GAP_MS = 15 * 60e3;
@@ -35,7 +49,8 @@ const COST = Object.freeze({ conversation: 120, live: 1 });
 const HUB_ASKS_PER_MIN = 6;
 
 /** L1 — IS THIS MAIL OWED A BODY? `maybe` = the adapter's own keptTextMaybe(record) (never re-typed); `keptPart` = the cache's ledger
- *  holds a part under its reserved name (a part trimmed later is no longer there: owed again); `end` = its own end, if any */
+ *  holds a part under its reserved name WITH its fact (r10363 (5): a part with no fact — a landing cut short — is not kept: owed; a part
+ *  trimmed later is no longer there: owed again); `end` = its own end, if any */
 function owedOf({ maybe = false, keptPart = false, end = null } = {}) {
   return maybe === true && keptPart !== true && !ENDS.includes(end);
 }
@@ -48,36 +63,73 @@ function classify(answer) {
   if (a.ok === true) return { cls: 'ok', why: 'ok' };
   if (typeof a.end === 'string' && ENDS.includes(a.end) && a.end !== 'refused') return { cls: 'end', why: a.end };
   if (typeof a.hold === 'string' && HOLDS.includes(a.hold)) return { cls: 'hold', why: a.hold };
-  const st = Number(a.status), reason = String(a.reason || '');
+  // r10363 (2) FAIL CLOSED: a hold or an end the table does not know (a typo, a new hub-side hold with no row, «refused» handed in as an
+  // answer) is a HOLD by name — never an odd answer that would strike every mail for a hub-side reason
+  if (a.hold !== undefined) return { cls: 'hold', why: 'unknown-hold', name: String(a.hold) };
+  if (a.end !== undefined) return { cls: 'hold', why: 'unknown-end', name: String(a.end) };
+  const st = Number(a.status), reasons = (Array.isArray(a.reason) ? a.reason : [a.reason]).filter((r) => typeof r === 'string' && r !== '');
+  const any = (names) => reasons.some((r) => names.includes(r));
   if (st === 404) return { cls: 'end', why: 'gone' };
   if (st === 401) return { cls: 'hold', why: 'signin-dead' };
-  if (st === 429 || (st === 403 && /^(rateLimitExceeded|userRateLimitExceeded)$/.test(reason))) return { cls: 'hold', why: 'rate-minute' };
-  if (st === 403 && reason === 'dailyLimitExceeded') return { cls: 'hold', why: 'rate-day' };
-  if (st === 403 && /^(insufficientPermissions|forbidden)$/.test(reason)) return { cls: 'hold', why: 'scope-narrowed' };
+  if (st === 429 || st === 403) {   // r10363 (3): the provider's quota and rate refusals are holds, a refusal with no reason too
+    if (any(RATE_DAY_REASONS)) return { cls: 'hold', why: 'rate-day' };
+    if (st === 429 || any(RATE_MINUTE_REASONS)) return { cls: 'hold', why: 'rate-minute' };
+    if (any(SCOPE_REASONS)) return { cls: 'hold', why: 'scope-narrowed' };
+    if (reasons.length === 0) return { cls: 'hold', why: 'vendor-refused' };
+  }
   return { cls: 'odd', why: Number.isFinite(st) && st > 0 ? `http-${st}` : 'no-answer' };   // a 5xx, a transport failure, any other answer
 }
 
+/** M4 (主开发 r10363 (1)) — MAY THIS MAIL BE ASKED NOW? THREE SEPARATE VISITS MEAN THREE ASKS: a mail set aside after its strike is NOT
+ *  ASKED AGAIN in the same pass, nor before STRIKE_GAP_MS after that strike. `mail` = {strikes, lastStrikeAt, lastStrikePass} →
+ *  {go: true} | {wait: 'set-aside', until, why: 'same-pass' | 'gap'} (`until` = the first instant it may be asked, in a later pass). */
+function mayAsk(mail, { pass = 0, now = 0 } = {}) {
+  const m = mail || {};
+  if (m.lastStrikeAt === null || m.lastStrikeAt === undefined) return { go: true };
+  const until = Number(m.lastStrikeAt) + STRIKE_GAP_MS;
+  if (m.lastStrikePass === pass) return { wait: 'set-aside', until, why: 'same-pass' };
+  if (Number(now) < until) return { wait: 'set-aside', until, why: 'gap' };
+  return { go: true };
+}
+
 /** M4 — AFTER AN ODD ANSWER and the live read the run asked for it: `mail` = {strikes, lastStrikeAt, lastStrikePass}; `liveOk` = the live
- *  read answered; `pass` = the walk's pass; `now` = the placed instant → {mail, next: 'hold' | 'aside' | 'refused'}. A failed live read
- *  is a HOLD (the account does not reply now) and counts nothing. A strike counts once a pass and STRIKE_GAP_MS after the one before;
- *  struck, the mail is set ASIDE: the walk moves on and comes back to it at the end of its pass (never three asks back to back). */
+ *  read answered; `pass` = the walk's pass; `now` = the placed instant → {mail, next: 'hold' | 'aside' | 'refused', notBefore?}. A failed
+ *  live read is a HOLD (the account does not reply now) and counts nothing. A strike counts only where mayAsk let the ask go (once a pass,
+ *  STRIKE_GAP_MS after the one before); struck, the mail is set ASIDE until `notBefore` — nextOf never hands it out before then. */
 function afterOdd(mail, { liveOk = false, pass = 0, now = 0 } = {}) {
   const m = { strikes: 0, lastStrikeAt: null, lastStrikePass: null, ...(mail || {}) };
   if (liveOk !== true) return { mail: m, next: 'hold' };
-  const counts = m.lastStrikePass !== pass && (m.lastStrikeAt === null || Number(now) - Number(m.lastStrikeAt) >= STRIKE_GAP_MS);
-  if (!counts) return { mail: m, next: 'aside' };
+  const counts = mayAsk(m, { pass, now }).go === true;
+  if (!counts) return { mail: m, next: 'aside', notBefore: Number(m.lastStrikeAt) + STRIKE_GAP_MS };
   const strikes = m.strikes + 1;
   const out = { ...m, strikes, lastStrikeAt: Number(now), lastStrikePass: pass };
   if (strikes >= REFUSE_AT) return { mail: { ...out, end: 'refused' }, next: 'refused' };
-  return { mail: out, next: 'aside' };
+  return { mail: out, next: 'aside', notBefore: Number(now) + STRIKE_GAP_MS };
 }
 
-/** M5 — THE PLACE: in the walk's order, the first mail with neither its part kept nor an end of its own; a mail passed by or set aside
- *  stops it there. → its index (the set's length when every mail has its end) */
+/** M5 — THE PLACE KEPT for a restart: in the walk's order, the first mail with neither its part kept nor an end of its own; a mail passed
+ *  by or set aside stops it there (a restart never passes it by). It is never which mail to ask: that is nextOf. → its index (the set's
+ *  length when every mail has its end) */
 function placeOf(order) {
   const list = Array.isArray(order) ? order : [];
   for (let i = 0; i < list.length; i++) { const x = list[i] || {}; if (!(x.keptPart === true || ENDS.includes(x.end))) return i; }
   return list.length;
+}
+/** M4 + M5 (主开发 r10363 (1)) — THE NEXT ASK: `order` = the set in the walk's order, each {keptPart, end, mail}; `pass` = the walk's pass
+ *  now; `now` = the placed instant. → {ask: index, pass} — the first owed mail mayAsk lets go in this pass, else in the next pass (this
+ *  one has nothing left to ask: the next begins) | {wait: 'set-aside', until} — only mails set aside are left: THE RUN WAITS, ASKING
+ *  NOTHING, until the earliest of them may be asked (the module's own time, never a caller's pause) | {done: true} — every mail has its end */
+function nextOf(order, { pass = 0, now = 0 } = {}) {
+  const list = Array.isArray(order) ? order : [];
+  const open = (x) => !(x.keptPart === true || ENDS.includes(x.end));
+  const owed = list.map((x0, i) => ({ x: x0 || {}, i })).filter(({ x }) => open(x));
+  if (owed.length === 0) return { done: true };
+  for (const p of [pass, pass + 1]) {
+    const askable = ({ x }) => mayAsk(x.mail, { pass: p, now }).go === true;
+    const hit = owed.find(askable);
+    if (hit) return { ask: hit.i, pass: p };
+  }
+  return { wait: 'set-aside', until: Math.min(...owed.map(({ x }) => mayAsk(x.mail, { pass: pass + 1, now }).until)) };
 }
 /** M5 — THE END: written only when EVERY mail of the set has its own end (a kept part, found gone, found plain, refused, over, removed,
  *  outside) — never «still owed»; written ONCE (`written` = the run's state says it was). → {done, write, counts} */
@@ -120,10 +172,12 @@ function coverageOf(scope, threadLabels) {
 }
 
 /** L10 — THE HUB's DOOR: ONE run a hub (nothing here starts a second), ONE account at a time, at most six asks a minute a hub (the live
- *  read among them). `running` = the account the run is on now (null: none); `asksLastMinute` = the hub's asks of this run in the last
- *  60 s (the caller counts on its clock). → {go: true} | {wait: why} */
-function hubVerdict({ account = null, running = null, asksLastMinute = 0 } = {}) {
-  if (running !== null && running !== account) return { wait: 'another-account' };
+ *  read among them). `running` = the account the run is on now (null: none); `runningHeld` = that account's run is HELD now (r10363 (4):
+ *  a held account GIVES UP the one running place, so one account on a long hold — a sign-in dead, a limit set, a query scope — never
+ *  makes every other account wait for good); `asksLastMinute` = the hub's asks of this run in the last 60 s (the caller counts on its
+ *  clock). → {go: true} | {wait: why} */
+function hubVerdict({ account = null, running = null, runningHeld = false, asksLastMinute = 0 } = {}) {
+  if (running !== null && running !== account && runningHeld !== true) return { wait: 'another-account' };
   if (Number(asksLastMinute) >= HUB_ASKS_PER_MIN) return { wait: 'hub-minute' };
   return { go: true };
 }
@@ -136,4 +190,5 @@ function factOf({ plainInline = null } = {}) {
 }
 
 module.exports = { KEPT_BODY_PREFIX, keptBodyName, isKeptBodyName, keptBodyLanding,
-  ENDS, HOLDS, REFUSE_AT, STRIKE_GAP_MS, COST, HUB_ASKS_PER_MIN, owedOf, classify, afterOdd, placeOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf };
+  ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, REFUSE_AT, STRIKE_GAP_MS, COST, HUB_ASKS_PER_MIN,
+  owedOf, classify, mayAsk, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf };
