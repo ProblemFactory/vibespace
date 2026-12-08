@@ -121,13 +121,16 @@ async function census(worlds, rowsP = null) {
 const PORT = await freePort();
 const pages = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(`<!doctype html><title>EL ${req.url}</title><p>the page at ${req.url}</p>`); }).listen(PORT, '127.0.0.1');
 const U = (p) => `http://127.0.0.1:${PORT}${p}`;
-// 主开发 r10222 (B-1279): EACH START's ENV BYTE FOR BYTE — a start's env with its temp folder NAMED at the start (r10130's form) against
-// the same env as it was, once a kind: the names printed (no value), the whole env compared
-const envSaid = new Set();
-const envNamesLeg = (kind, before, after) => { if (envSaid.has(kind)) return; envSaid.add(kind); const n = (e) => Object.keys(e || {}).join(' ');
-  console.log(`  · r10222 the ${kind}'s env, names BEFORE: ${n(before)}`); console.log(`  · r10222 the ${kind}'s env, names AFTER:  ${n(after)}`);
-  ok(JSON.stringify(before) === JSON.stringify(after), `r10222: the ${kind}'s env is byte for byte what it was (every name, every value, their order) — its temp folder now named at the start`); };
-const ab = (args, w, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); envNamesLeg('driver helper', driverEnv(env, { roots: [ROOT] }), driverEnv(env, { roots: [ROOT], tmp: w.BT })); execFile(REAL_AB, args, { env: driverEnv(env, { roots: [ROOT], tmp: w.BT }), encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
+// 主开发 r10222 / r10228 (B-1279): EACH START's ENV BYTE FOR BYTE — a start's env with its temp folder NAMED at the start (r10130's form)
+// against the same env as it was, COMPARED AT EVERY START (r10228): silent when equal, red with the kind and the call when not; the
+// names printed once a kind (no value); the starts compared, a kind, counted in one closing line
+const envSaid = new Map(), envUnequal = [];
+const envUnequalWords = (kind, call, k, before, after) => (JSON.stringify(before) === JSON.stringify(after) ? '' : `r10228: the ${kind}'s env at its start ${k} (${call}) is NOT byte for byte what it was (every name, every value, their order)`);
+const envNamesLeg = (kind, call, before, after) => { const n = (e) => Object.keys(e || {}).join(' '), k = (envSaid.get(kind) || 0) + 1; envSaid.set(kind, k);
+  if (k === 1) { console.log(`  · r10222 the ${kind}'s env, names BEFORE: ${n(before)}`); console.log(`  · r10222 the ${kind}'s env, names AFTER:  ${n(after)}`); }
+  const red = envUnequalWords(kind, call, k, before, after); if (red) { envUnequal.push(`${kind}: ${call}`); ok(false, red, { before: n(before), after: n(after) }); } };
+const callOf = (args) => args.map((a) => String(a).replace(/^http:\/\/127\.0\.0\.1:\d+/, '')).join(' ');   // the call as said (the page's port dropped)
+const ab = (args, w, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); envNamesLeg('driver helper', `${callOf(args)} (${w.tag})`, driverEnv(env, { roots: [ROOT] }), driverEnv(env, { roots: [ROOT], tmp: w.BT })); execFile(REAL_AB, args, { env: driverEnv(env, { roots: [ROOT], tmp: w.BT }), encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
 
 // ── a world: a private home, runtime dir, temp dir and data dir under the root ──
 const KEYS = { law: 'bk-0000e1f1', ctl: 'bk-0000e1c2', bare: 'bk-0000e1b3' };
@@ -161,12 +164,14 @@ function tapRuntime(rt, calls) {
 }
 const tmpOnce = (w) => () => { if (!w.tmp) w.tmp = Ff.makeBrowserTmpDir({ dataDir: w.dataDir, log: w.log }); return w.tmp; };
 const composer = (w) => BE.create({ ...socketPlaces(), dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT], tmp: w.KT }), pinned: Ff.cliPinReader(w.dataDir) }) });
+const factsEnvLeg = (w) => envNamesLeg('facts', w.tag, driverEnv(w.env, { roots: [ROOT] }), driverEnv(w.env, { roots: [ROOT], tmp: w.KT }));   // 主开发 r10228: the facts' start (the composer's, the line above), compared at EACH composer call
 const pick = (env, names) => Object.fromEntries(names.filter((k) => env && env[k] !== undefined).map((k) => [k, env[k]]));
 
 /** law / ctl: the keeper's road, as production runs it. */
 async function keeperArm(w) {
   const r = w.r;
   try {
+    factsEnvLeg(w);
     const be = composer(w);
     const res = be.envFor({ browserKey: w.key, cwd: w.D });
     r.variant = res.variant; r.pairs = res.pairs.slice(); r.fallbacks = res.fallbacks || [];
@@ -197,6 +202,7 @@ async function keeperArm(w) {
 async function bareArm(w) {
   const r = w.r;
   try {
+    factsEnvLeg(w);
     const be = composer(w);
     const res = be.envFor({ browserKey: w.key, cwd: w.D });
     r.variant = res.variant; r.pairs = res.pairs.slice();
@@ -218,7 +224,6 @@ async function bareArm(w) {
 
 const W = { law: world('law', {}), ctl: world('ctl', { 'browser.idleTimeoutMs': CTL_IDLE_MS }), bare: world('bare', {}) };
 const ARMS = Object.values(W);
-envNamesLeg('facts', driverEnv(W.law.env, { roots: [ROOT] }), driverEnv(W.law.env, { roots: [ROOT], tmp: W.law.KT }));   // r10222: the facts' start, once
 const off = (w, t) => (w.T0 ? `${((t - w.T0) / 1000).toFixed(2)} s` : '?');
 const launched = (w) => (w.r.launchEnv || {}).AGENT_BROWSER_IDLE_TIMEOUT_MS;
 // the watches' census: ONE /proc walk shared by the three within a second (each keeper's own census walks fresh)
@@ -350,6 +355,10 @@ ok(lived(Bw), `THE BARE DRIVER (bare): no keeper, the same pairs and window — 
 for (const w of [L, C, Bw]) holdWorld(w);   // B-1279: every tree read once more while its parents live, before the stops
 ROAD.ran(); for (const w of [L, C]) { if (w.kk) { try { if (w.profileId) await w.kk.stop(w.profileId); } catch { /* its daemon is gone already */ } try { w.kk.shutdown(); } catch { /* */ } } }
 if (Bw.closeEnv) await ab(['close', '--all'], Bw, Bw.closeEnv, 20000);
+// 主开发 r10228: every start's env compared at ITS OWN start (above, each red there by its kind and its call) — counted a kind, and a planted red
+ok(envUnequal.length === 0 && ['driver helper', 'facts'].every((k) => envSaid.get(k) > 0), `r10228: each start's env compared at its own start, every one byte for byte what it was — ${[...envSaid].map(([k, c]) => `${k} ${c} start${c === 1 ? '' : 's'}`).join(', ')}`, envUnequal);
+{ const one = envUnequalWords('driver helper', 'open /planted (planted)', 2, { A: '1', TMPDIR: '/r/t' }, { A: '1', TMPDIR: '/r/u' }), order = envUnequalWords('facts', 'planted', 1, { A: '1', B: '2' }, { B: '2', A: '1' }), same = envUnequalWords('facts', 'planted', 1, { A: '1', B: '2' }, { A: '1', B: '2' });
+  ok(one.includes("the driver helper's env at its start 2 (open /planted (planted)) is NOT") && !!order && same === '', 'r10228 RED: a start whose env differs in one value, or only in the order of its names, is red by its kind and its call; an equal one is silent', { one, order, same }); }
 pages.close();
 await sleep(2000); // the stops settle (Chrome's own exit) before the leftovers are counted
 for (const w of [L, C, Bw]) holdWorld(w);
