@@ -303,8 +303,9 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
     `(R11) the hold's block reaches ${late(R11)} s ahead (no late sweep outruns it); the alive verdict lifts it (blocked ${R11.seen[2].blocked}); RED (the release's 65 s, a copy): ${late(R11r)} s — a sweep 70 s late finds it open`);
 
   // (R12) r9718 M4 — THE HUNG ROOT's ROAD WAITS ON NO POOL THREAD: readers inside the mount hold every pool thread (here: every file read
-  // and stat never answers) and a wedge's DEBUG mark stands — the sweep still gives its verdict and its block. REDs (copies): the kept
-  // stacks awaited by the road; the DEBUG mark's log bound read on the hung road — the sweep never ends
+  // and stat never answers) and an OLDER release's DEBUG mark stands on the record (r10014 (A): its one ask back goes beside the road,
+  // after the verdict) — the sweep still gives its verdict and its block. REDs (copies): the kept stacks awaited by the road; the older
+  // mark's ask back awaited on the road — the sweep never ends
   const turns = (k) => new Promise((r) => { const step = (j) => (j ? setImmediate(() => step(j - 1)) : r()); step(k); });
   // r9782 (f): judged on a MARKER, never a count of loop turns — at the FIRST pool call, has the sweep already given its verdict (its
   // words on the row)? A road that awaits the pool gives it only after; the stalled calls are then let go so every copy ends
@@ -332,10 +333,10 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   });
   const S12 = await stalled(MM, 'root-pool');
   const AWAITED = copyMM(anchored(MOUNTS_SRC, ') this._rootEvidence(m, v, w);', ') await this._rootEvidence(m, v, w);', 'the kept stacks beside the road'), 'r9711-awaited');
-  const BOUNDED = copyMM(anchored(MOUNTS_SRC, "m.wedgeDebug && !(w && w.attr && w.attr.state === 'hung')) await this._wedgeDebugBound(m, dkey);", 'm.wedgeDebug) await this._wedgeDebugBound(m, dkey);', 'the DEBUG bound off the hung road'), 'r9711-bounded');   // stale-pins: kept — the red rebuilds the release's line
+  const BOUNDED = copyMM(anchored(MOUNTS_SRC, 'Promise.resolve().then(() => this._levelBack(m)).catch(() => false); }', 'await this._levelBack(m); }', 'the older mark\'s ask back beside the road'), 'r10014-levelawait');
   const S12a = await stalled(AWAITED, 'root-pool-awaited'), S12b = await stalled(BOUNDED, 'root-pool-bounded');
   ok(S12.r === 'done' && S12.verdict === 'unanswered' && S12.blocked && S12.calls >= 1 && S12a.r === 'stuck' && S12b.r === 'stuck',
-    `(R12) every file read and stat stalled (${S12.calls} asked, none answered), a DEBUG mark standing: the sweep ${S12.r} — «${S12.verdict}», the path blocked; REDs (copies): the stacks awaited ⇒ ${S12a.r}; the DEBUG bound on the hung road ⇒ ${S12b.r}`);
+    `(R12) every file read and stat stalled (${S12.calls} asked, none answered), an older release's DEBUG mark standing: the sweep ${S12.r} — «${S12.verdict}», the path blocked; REDs (copies): the stacks awaited ⇒ ${S12a.r}; the older mark's ask back awaited on the road ⇒ ${S12b.r}`);
 
   // (R13) the evidence file's OWN KEEP for hung-root sections (r9718): routine runs never push a wedge's account out — five root sections
   // written after one wedge's account: the account stands, at most EVIDENCE.rootKeep root sections stay
@@ -458,29 +459,34 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   ok(H16.threw && H16.thrown === 0 && H16.thrownC === 0 && H16.twoGens === 1 && H16.removed === 0 && H16r.thrown === 1 && H16r.thrownC === 1 && H16r.twoGens === 3 && H16r.removed === 3,
     `(R16c) a probe that threw after its hold, in the sweep ⇒ ${H16.thrown} entries, at a connect ⇒ ${H16.thrownC}; two generations of one record ⇒ ${H16.twoGens}; the record removed ⇒ ${H16.removed}; RED (nothing forgets, a copy): ${H16r.thrown} · ${H16r.thrownC} · ${H16r.twoGens} · ${H16r.removed}`);
 
-  // (R17) r9782 (e) + its read + r9865 (its short round): THE EVIDENCE KEEP UNDER ITS BYTE BOUND, at real sizes, in the layout the PRODUCT
-  // writes — through its own writers over a stand-in door: three wedges, each its strike one (its stacks, 128 KiB, then its own DEBUG
-  // section), the second with the DEBUG log's bound (NOTICE) before its account (stacks 128 KiB and three answers of 32 KiB); three healed
-  // strike ones (stacks, DEBUG, the chain broken) — built once below the cap; then, in each copy, two hung roots (127 KiB) through its own
-  // writer: past the 1.5 MiB cap the cut is BY KIND — the healed ones
+  // (R17) r9782 (e) + its read + r9865 (its short round) + r10014 (A): THE EVIDENCE KEEP UNDER ITS BYTE BOUND, at real sizes, in the
+  // layouts the PRODUCT writes and wrote — an updated instance's file holds both: through this release's writers over a stand-in door,
+  // three wedges (each its strike one's stacks, 128 KiB, then its account: stacks 128 KiB and three answers of 32 KiB) — the first two
+  // with the level sections an OLDER release wrote between (its strike one's DEBUG section; the second, the DEBUG log's bound too), the
+  // third as this release writes it (no level asked); three healed strike ones (one an older release's: its DEBUG section, then the chain
+  // broken; two this release's: their stacks alone) — built once below the cap; then, in each copy, two hung roots (127 KiB) through its
+  // own writer: past the 1.5 MiB cap the cut is BY KIND — the healed ones
   // go, every wedge stays WHOLE (its strike one with it). REDs: the cut by age alone (the oldest account gone); a strike one counted as no
   // wedge's; e036ade7d's walk (only roots skipped: the DEBUG section ends it); the walk skipping the DEBUG section but not the bound's
   const big17 = (n, ch) => (ch.repeat(1023) + '\n').repeat(n);
-  const layout17 = await quiet(async () => {   // r9865: the layout ONCE, by the product's own writers over a stand-in door, below the cap
+  const layout17 = await quiet(async () => {   // r9865 / r10014 (A): the layout ONCE, below the cap
     const R = rig(MM, 'root-bykind-layout'), E = R.mm.constructor.EVIDENCE, big = big17;
-    R.mm._rcAsk = async (m, cmd) => ({ ok: true, out: cmd === 'options/set' ? '{}' : big(32, 's'), ms: 1 });   // every ask answered, the stats at real sizes
+    R.mm._rcAsk = async (m, cmd) => ({ ok: true, out: big(32, 's'), ms: 1 });   // every ask answered, the stats at real sizes
     const stacks = (ch) => ({ ok: true, out: big(128, ch), ms: 3 }), ONE = { strikes: { n: 1, N: 2 } }, TWO = { strikes: { n: 2, N: 2 } };
+    // an OLDER release's level section, as its writer wrote it (B-edbe's level writer, at 2.369.437 and before): this release writes none
+    const older = (why, level) => R.mm._evidenceWrite(R.rec(), `=== ${new Date().toISOString()} ${why} — the daemon asked to log at ${level} through its control socket: answered in 1 ms\n`, {});
     R.mm._mountGen = new Map();
-    for (let k = 1; k <= 3; k++) {   // a wedge as the product writes it; each its own daemon (its account asks its stats: once a daemon)
+    for (let k = 1; k <= 3; k++) {   // a wedge; each its own daemon (its account asks its stats: once a daemon)
       R.mm._mountGen.set('od', k);
       await R.mm._wedgeStrikeOne(R.rec(), ONE, stacks('xyz'[k - 1]));
-      if (k === 2) { R.rec().wedgeDebug = { at: 0, size0: 0 }; R.mm._mountLogSize = async () => E.debugLogBytes + 1; await R.mm._wedgeDebugBound(R.rec(), 'od:2'); }   // the DEBUG log's bound, by the product's own writer
+      if (k < 3) await older('strike 1/2: the listing hung while the provider answered', 'DEBUG');
+      if (k === 2) await older('its log at DEBUG grew past 8 MiB', 'NOTICE');
       await R.mm._wedgeEvidence(R.rec(), TWO, stacks('XYZ'[k - 1]));
     }
-    for (let k = 4; k <= 6; k++) {   // a healed strike one as the product writes it
+    for (let k = 4; k <= 6; k++) {   // a healed strike one: the first as an older release wrote it, the others as this release writes them
       R.mm._mountGen.set('od', k);
       await R.mm._wedgeStrikeOne(R.rec(), ONE, stacks('h'));
-      await R.mm._wedgeLogLevel(R.rec(), 'NOTICE', 'the chain broken: the listing answered');
+      if (k === 4) { await older('strike 1/2: the listing hung while the provider answered', 'DEBUG'); await older('the chain broken: the listing answered', 'NOTICE'); }   // stale-pins: kept (an older release's section, planted as it wrote it)
     }
     const text = fs.readFileSync(R.mm._evidenceFile('od'), 'utf8');
     return { text, kib: Math.round(Buffer.byteLength(text) / 1024), cap: E.capBytes / 1024 };
@@ -499,9 +505,9 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   const OLDWALK = copyMM(anchored(MOUNTS_SRC, 'while (j < parts.length && between(parts[j])) j++;', 'while (j < parts.length && isRoot(parts[j])) j++;', 'the walk over the sections between'), 'r9865-oldwalk');   // stale-pins: kept (the red rebuilds e036ade7d's walk)
   const NOBOUND = copyMM(anchored(MOUNTS_SRC, '|its log at DEBUG grew past )', ')', 'the bound\'s section between'), 'r9865-nobound');
   const BKr = await byKind(BYAGE, 'root-bykind-rel'), BKo = await byKind(NOTOWNED, 'root-bykind-owned'), BKw = await byKind(OLDWALK, 'root-bykind-walk'), BKn = await byKind(NOBOUND, 'root-bykind-bound');
-  ok(layout17.kib < layout17.cap && BK.wedges === 3 && BK.first && BK.ones === 'xyz' && BK.debug >= 3 && BK.kib <= BK.cap && BKr.wedges === 2 && !BKr.first && BKo.wedges === 3 && BKo.ones !== 'xyz'
+  ok(layout17.kib < layout17.cap && BK.wedges === 3 && BK.first && BK.ones === 'xyz' && BK.debug >= 2 && BK.kib <= BK.cap && BKr.wedges === 2 && !BKr.first && BKo.wedges === 3 && BKo.ones !== 'xyz'
     && BKw.wedges === 3 && BKw.ones !== 'xyz' && BKn.wedges === 3 && !BKn.ones.includes('y'),
-    `(R17) the product's own layout, real sizes past the ${BK.cap} KiB cap: ${BK.wedges} wedges kept whole, each with its strike one (${BK.ones}; ${BK.kib} KiB); REDs (copies): by age alone ${BKr.wedges} kept, the oldest gone; a strike one no wedge's ⇒ ${BKo.ones || 'none'} kept; e036ade7d's walk ⇒ ${BKw.ones || 'none'}; the bound's section not skipped ⇒ ${BKn.ones || 'none'}`);
+    `(R17) the product's own layouts (this release's and an older one's), real sizes past the ${BK.cap} KiB cap: ${BK.wedges} wedges kept whole, each with its strike one (${BK.ones}; ${BK.kib} KiB); REDs (copies): by age alone ${BKr.wedges} kept, the oldest gone; a strike one no wedge's ⇒ ${BKo.ones || 'none'} kept; e036ade7d's walk ⇒ ${BKw.ones || 'none'}; the bound's section not skipped ⇒ ${BKn.ones || 'none'}`);
 
   // (R18) r9782 (f) + its read — THE CPU WINDOW's SAME-PROCESS LAW, both halves: a daemon restarted between two sweeps — another pid, or
   // the SAME pid with another start time (a stand-in /proc of the scene's own) — falls back to the instant window: «cpu +0» of the new
