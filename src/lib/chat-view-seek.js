@@ -443,6 +443,10 @@ export function installChatSeek(ChatView) {
     if (auto) {
       const why = this._autoPagingBlocked();
       if (why) { this._trace?.('gapSkip', { why, via }); return; }
+      // 主开发 r10016 (g) — the table's scene N on the dry pick: the sentinel's wait (an info answer with no start, a failed page, a final
+      // row) holds for EVERY automatic caller, the observer's too (it fired just after the answer and asked again at once); a press asks
+      // at once. Under the switch alone — the switch off, the release's road
+      if (this._historyAt === true && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }
     }
     // Tail mode: load the registered tail to completion first — the sentinel
     // loads history BELOW line tailStartLine, which must sit above a fully
