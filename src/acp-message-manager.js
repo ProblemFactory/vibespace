@@ -445,7 +445,15 @@ class AcpMessageManager extends MessageWindow {
     // DIED — a wrapper writes `session` once a process (data/bin/agy-wrapper.js adoptConversation's guard; acp-wrapper at its
     // start), its own child restarts (a steer, Stop, a switch) write none, and a SIGTERM / SIGHUP / SIGKILL writes no prompt_end.
     // Its turn ends HERE (`_endDeadTurn`); a plain `session` (no turn live: a fresh start, a resume) is exactly what it was
-    if (this._turnLive) this._endDeadTurn(emit);
+    // …ONLY WHEN AN EARLIER `session` WAS SEEN in this manager (record 3509's round, lens two; the lane's reading): a new
+    // conversation's FIRST session waits for agy's first event while the sign-in gate opens after its grace (agy-wrapper.js
+    // adoptConversation; AUTH_GRACE_MS), so it can arrive INSIDE turn 1 — that turn is alive and its queue still held. A resume
+    // is a new session and a new journal, so a real death's next session reaches this manager only where one journal carries both
+    // — a BELT no production road reaches today (the hub mints a new id and buffer at every create, ws-create.js). AND IT NAMES THE
+    // SAME CONVERSATION: a process that died and came back into this journal resumes this conversation (agy-wrapper.js passes
+    // --conversation at every start); an init naming ANOTHER id inside one live wrapper (adoptConversation's one guard) writes a
+    // second `session` while that wrapper still holds its queue — no death
+    if (this._turnLive && this._status.sessionId && (rec.sessionId || null) === this._status.sessionId) this._endDeadTurn(emit);
     this._status.agentInfo = rec.agentInfo || null;
     this._status.sessionId = rec.sessionId || null;
     this._applyConfig(rec);
