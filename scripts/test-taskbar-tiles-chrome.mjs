@@ -15,8 +15,12 @@
 //      tiles the strip cuts, as today; a markup-shaped folder drawn as its characters (no element made, nothing run)
 //   ⑥ a tile's PRESS (THE door: scripts/scratch.mjs realClicker) focuses its window
 //   ⑦ zh and ja: one width at the wide bar, the group's words in the page's language
+//   ⑧ THE DESKTOP TIER's FOUR VIEWPORTS (scripts/test-desktop-small-chrome.mjs's: 951 × 585, 1024 × 600, 1100 × 700, 1280 × 640 — 主开发
+//      r10216): twelve tiles — every tile at the FLOOR (one width, 90), then the «+N» chip pressed (THE door) and its list drawn: the list
+//      holds exactly the tiles the strip cuts; a picture of each, in the release's rules (①) and in this tip's
 //   PICTURES (--shots <dir>, or VS_UI_SHOTS_DIR): BEFORE (①) and AFTER, the same scenes — the wide bar (six tiles, one group) and the
-//   narrow bar (twelve); zh and ja after. The tile's real HTML5 drag (its data the window's id, the desktop button it springs) and the
+//   narrow bar (twelve); zh and ja after; at each of ⑧'s four viewports «<before|after>-<w>x<h>-floor.png» (the tiles at their floor
+//   width) and «<before|after>-<w>x<h>-chip-list.png» (the «+N» chip's list open over the strip). The tile's real HTML5 drag (its data the window's id, the desktop button it springs) and the
 //   «+N» list stay heavy scripts/test-desktop-small-chrome.mjs ⑥ / ⑯; the pure split: fast scripts/test-desktop-small.mjs §3c.
 // Run: node scripts/test-taskbar-tiles-chrome.mjs [--shots DIR]   (SKIPs without chrome)
 import { execSync } from 'node:child_process';
@@ -143,6 +147,31 @@ const tilesOf = async () => { await settle(); return evalJs(TILES.replace("title
 const spread = (f) => { const ws = f.tiles.map((t) => t.w); return ws.length ? Math.max(...ws) - Math.min(...ws) : Infinity; };
 const want = (f) => Math.min(200, Math.max(90, (f.stripW - f.gap * (f.tiles.length - 1)) / f.tiles.length));
 const WIDE = [1600, 900], NARROW = [951, 585];
+const VIEWS = [[951, 585], [1024, 600], [1100, 700], [1280, 640]];   // the desktop tier's four (test-desktop-small-chrome VIEWPORTS)
+// a picture of the «+N» chip's list over the strip: from the list's top to the taskbar's foot, the page's whole width
+const shotList = async (name) => {
+  if (!SHOTS) return;
+  const b = await evalJs(`(() => { const t = document.getElementById('taskbar').getBoundingClientRect(), p = document.querySelector('.taskbar-overflow-list'); const q = p && p.getClientRects().length ? p.getBoundingClientRect() : t; const top = Math.max(0, Math.min(t.top, q.top) - 4); return { x: 0, y: top, w: innerWidth, h: t.bottom - top + 4 }; })()`);
+  const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: b.x, y: b.y, width: Math.max(1, b.w), height: Math.max(1, b.h), scale: 1 } });
+  fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64'));
+};
+const LIST = `(() => { const p = document.querySelector('.taskbar-overflow-list'); if (!p || !p.getClientRects().length) return null; const rows = [...p.querySelectorAll('.overlap-switcher-item')]; return { rows: rows.length, ids: rows.map((r) => r.dataset.winId) }; })()`;
+/** ⑧: at each of the four viewports, twelve tiles: the strip at its floor (a picture), the «+N» chip pressed through THE door and its list
+ *  (a picture), the chip pressed again (its list closes) — `phase` names the pictures (before = the release's rules, after = this tip) */
+const fourViews = async (phase) => {
+  const out = [];
+  for (const [w, h] of VIEWS) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    const s = await evalJs(SCENE(true)), f = await tilesOf();
+    await shot(`${phase}-${w}x${h}-floor.png`);
+    const pressed = f.chip ? await realClick('#taskbar-overflow') : false;
+    const list = pressed ? await until(LIST, 5000) : null;
+    await shotList(`${phase}-${w}x${h}-chip-list.png`);
+    if (list) { await realClick('#taskbar-overflow'); await until(`!document.querySelector('.taskbar-overflow-list')`, 3000); }
+    out.push({ w, h, f, pressed, list, ids: s.ids });
+  }
+  return out;
+};
 const ZH = (await import('../src/lib/i18n-zh.js')).default, JA = (await import('../src/lib/i18n-ja.js')).default;
 
 try {
@@ -165,6 +194,9 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: NARROW[0], height: NARROW[1], deviceScaleFactor: 1, mobile: false });
   sc = await evalJs(SCENE(true)); await tilesOf();
   await shot('before-narrow-en.png');
+  console.log('①b the release\'s rules at the desktop tier\'s four viewports: the pictures BEFORE (the floor, the «+N» chip\'s list)');
+  const before4 = await fourViews('before');
+  check(`RED CONTROL ①b: the release's page drew the four viewports (${before4.map((v) => `${v.w}: ${v.f.tiles.length} tiles, «${v.f.chip}»`).join(' · ')})`, before4.length === 4 && before4.every((v) => v.f.tiles.length === 12), before4.map((v) => ({ w: v.w, chip: v.f.chip, list: v.list })));
   control = false; await cdp('Fetch.disable');
 
   // ── ② ③ ④ ⑥ the wide bar, the real page ──
@@ -201,6 +233,13 @@ try {
   const mt = f5.tiles.find((t) => t.id === sc.ids.markup);
   check('a markup-shaped folder is drawn as its characters — no element made, nothing run', !!mt && typeof mt.sub === 'string' && mt.sub.includes('<img src=x onerror="window.__tbx=1">') && f5.imgs === 0 && f5.tbx === null, { mt, imgs: f5.imgs, tbx: f5.tbx });
 
+  // ── ⑧ the desktop tier's four viewports ──
+  console.log('⑧ the desktop tier\'s four viewports: twelve tiles at the floor, the «+N» chip and its list');
+  const after4 = await fourViews('after');
+  for (const v of after4) {
+    check(`${v.w} × ${v.h}: twelve tiles, every one ONE width at the floor or above (${[...new Set(v.f.tiles.map((t) => t.w))].join(' / ')} px), the chip «${v.f.chip}» counting the ${v.f.cut.length} tiles the strip cuts`, v.f.tiles.length === 12 && spread(v.f) <= 1 && v.f.tiles.every((t) => t.w >= 89.5) && (v.f.cut.length > 0 ? v.f.chip === '+' + v.f.cut.length : v.f.chip === null), { tiles: v.f.tiles.map((t) => t.w), cut: v.f.cut, chip: v.f.chip });
+    if (v.f.cut.length) check(`${v.w} × ${v.h}: the chip pressed (THE door), its list holds EXACTLY the cut tiles (${v.list && v.list.rows} rows)`, gateOf(v.pressed === true) && !!v.list && v.list.rows === v.f.cut.length && v.list.ids.every((id) => v.f.cut.includes(id)), { pressed: v.pressed, list: v.list, cut: v.f.cut });
+  }
   // ── ⑦ zh and ja ──
   for (const [lang, D] of [['zh', ZH], ['ja', JA]]) {
     console.log(`⑦ ${lang}: the wide bar`);
@@ -213,7 +252,7 @@ try {
     const l7 = await evalJs(LAST(sc.ids.long, LONG_LAST));
     check(`${lang}: the long path's last folder whole, the cut before it`, !!l7 && l7.inside === true && l7.headCut === true, l7);
   }
-  if (SHOTS) check('the pictures are written (before and after, the same scenes; zh and ja after)', verdictOf(['before-wide-en.png', 'before-narrow-en.png', 'after-wide-en.png', 'after-narrow-en.png', 'after-wide-zh.png', 'after-wide-ja.png'].every((f) => fs.existsSync(path.join(SHOTS, f)))));
+  if (SHOTS) check('the pictures are written (before and after, the same scenes; zh and ja after; the four viewports\' floor and chip-list pictures before and after)', verdictOf(['before-wide-en.png', 'before-narrow-en.png', 'after-wide-en.png', 'after-narrow-en.png', 'after-wide-zh.png', 'after-wide-ja.png', ...['before', 'after'].flatMap((ph) => VIEWS.flatMap(([w, h]) => [`${ph}-${w}x${h}-floor.png`, `${ph}-${w}x${h}-chip-list.png`]))].every((f) => fs.existsSync(path.join(SHOTS, f)))));
 } catch (e) {
   check('the run did not throw', false, e && e.stack);
 }
