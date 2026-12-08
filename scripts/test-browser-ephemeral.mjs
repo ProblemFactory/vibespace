@@ -1251,8 +1251,10 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.state = kk.browserOf(bank.id).state;
       r.c2GoneAfterTick = await waitGone(r.c2, 2500);
       r.said = logs6.filter((l) => l.includes(String(r.c2)));
-      try { await kk.start(bank.id, { why: 'after the relaunched chrome' }); r.restarted = kk.browserOf(bank.id).state; } catch (e) { r.restartErr = (e.code || '') + ' ' + e.message; }
+      { const bv = (kk.list().browsers || {})[bank.id] || {}; r.keptAfterTick = !!(bv.held && bv.held.endable); }   // case (a): the row offers the End at once
+      try { await kk.start(bank.id, { why: 'after the relaunched chrome' }); r.restarted = kk.browserOf(bank.id).state; } catch (e) { r.restartErr = (e.code || '') + ' ' + e.message; r.restartFacts = { endable: e.endable === true, mine: e.mine === true, pid: e.holderPid || null }; }
       r.refused = log6('refused.log').length; r.dt3 = devtools(bank.dir);
+      if (r.restartErr && !r.c2GoneAfterTick) { r.endAnswer = await kk.endHeld(bank.id).then((x) => (x && x.ended ? x.ended.map((y) => y.result).join() : String(x && x.code)), (e) => 'threw ' + e.message); r.c2GoneAfterEnd = await waitGone(r.c2, 2500); }
     } catch (e) { r.threw = String(e && e.stack); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
     kk.shutdown(); killAll6();
@@ -1264,6 +1266,40 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   // process and carries no witness of its hub — the mark proves nothing until it names the hub (U3): the tick LEAVES it running, and the
   // profile's next start is refused by name and keeps it for the person's End on its row (the release ended it by the mark)
   ok(f6.state === 'stopped' && f6.c2GoneAfterTick === false && verdictOf(/profile_locked/.test(String(f6.restartErr || ''))), `⑥ r3 M1 under 主开发 r10136 (case (a)): the tick LEAVES the relaunched chrome ${f6.c2} (not the recorded one; the mark proves nothing until U3) and the next start is refused by name, the holder kept for the row's End (${f6.restartErr || 'started'})`, f6);
+  ok(gateOf(f6.keptAfterTick) && !!f6.restartFacts && f6.restartFacts.endable === true && f6.restartFacts.mine === true && f6.endAnswer === 'ended' && verdictOf(f6.c2GoneAfterEnd), `⑥ case (a), WHAT THE PERSON SEES AND THE PRESS: right after the tick the row offers «End it…» (the reaper's folder pass KEPT the holder); the start's refusal carries endable + mine (the person's words: a VibeSpace browser this one cannot prove, End it from its row); the End ends exactly that chrome by its pid + start (${f6.endAnswer})`, { kept: f6.keptAfterTick, facts: f6.restartFacts, end: f6.endAnswer, gone: f6.c2GoneAfterEnd });
+  { const ksrcK = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'); const MKp = mutantCopies('browser-ephemeral-u1-keep', REPO);
+    const f6k = await respawnLeg(MKp.load('src/server/browser-keeper.js', editAnchor(ksrcK, '          keepHolder(rec.profileId, v, f.holder, d);\n', '          /* RED: the reaper keeps nothing */\n', "src/server/browser-keeper.js"), 'reaper-keeps-none'), 'relaunch-nokeep');
+    ok(f6k.keptAfterTick === false && f6k.c2GoneAfterTick === false, 'RED (a reaper that reports and keeps nothing — the follow\'s gap) — the row offers no End until a start; the case (a) leg is red on it', { kept: f6k.keptAfterTick });
+    // case (d): THE HEAL meets a marked holder that is not the recorded one (a leased profile whose chrome died; another chrome carrying
+    // the profile's mark holds its folder) — the heal is refused by name, the holder left running and kept: the row offers the End at once
+    const healKept = async (Kmod, tag) => {
+      clear6();
+      const KEYD = 'bk-0000c30d';
+      const kk = mk6(Kmod, tag, new Set([KEYD]));
+      const bank = kk.createProfile({ label: 'Heal kept ' + tag }, { owner: { kind: 'instance', id: null } });
+      const r = { tag }; let other = null;
+      try {
+        await kk.attach({ profileId: bank.id, browserKey: KEYD, sessionId: 'sess-d' });
+        const rec = kk.browserOf(bank.id); r.daemon = rec.pid; r.c1 = (rec.browser || {}).pid;
+        process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+        other = await human6(bank.dir, [B.keeperMarkArg(bank.id)]); r.other = other.pid;
+        await kk.tick();
+        const b = kk.browserOf(bank.id) || {}; r.closed = b.closed ? b.closed.code : null; r.closedFacts = b.closed ? { endable: b.closed.endable === true, mine: b.closed.mine === true } : null;
+        const bv = (kk.list().browsers || {})[bank.id] || {}; r.kept = !!(bv.held && bv.held.endable);
+        r.otherAlive = alive(other.pid); r.daemonAlive = alive(r.daemon);
+        r.endAnswer = await kk.endHeld(bank.id).then((x) => (x && x.ended ? x.ended.map((y) => y.result).join() : String(x && x.code)), (e) => 'threw ' + e.message);
+        r.otherGone = await waitGone(other.pid, 2500);
+      } catch (e) { r.threw = String(e && e.stack); }
+      try { if (other) other.kill('SIGKILL'); } catch { }
+      try { await kk.stop(bank.id).catch(() => { }); } catch { }
+      kk.shutdown(); killAll6();
+      return r;
+    };
+    const d6 = await healKept(K, 'heal-kept');
+    ok(!d6.threw && d6.closed === 'profile_locked' && !!d6.closedFacts && d6.closedFacts.endable === true && d6.closedFacts.mine === true && gateOf(d6.otherAlive) && gateOf(d6.kept) && d6.endAnswer === 'ended' && verdictOf(d6.otherGone), `⑥ case (d) of 主开发 r10136: the heal meets a chrome carrying the profile's mark that is not the recorded one — refused by name (${d6.closed}, its words a VibeSpace browser this one cannot prove), the holder LEFT RUNNING and kept: the row offers «End it…» at once, and the End ends exactly it (${d6.endAnswer})`, d6);
+    const d6r = await healKept(MKp.load('src/server/browser-keeper.js', editAnchor(ksrcK, '        const endable = keepHolder(p.id, v, f.holder, p.dir);\n', '        const endable = false;   /* RED: the heal keeps nothing */\n', "src/server/browser-keeper.js"), 'heal-keeps-none'), 'heal-kept-red');
+    ok(d6r.kept === false && d6r.otherGone === false, 'RED (a heal that refuses and keeps nothing) — the row offers no End; the case (d) leg is red on it', { kept: d6r.kept, end: d6r.endAnswer });
+    for (const r of copiesCensus(MKp.files, MKp.dir, REPO, { minCopies: 2, label: '⑥ r10136 keep ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail)); }
   { const realVF = B.profileLockVerdict; B.profileLockVerdict = (a) => realVF({ ...a, markProves: true }); let f6r = null; try { f6r = await respawnLeg(K, 'relaunch-markdoor'); } finally { B.profileLockVerdict = realVF; }
     ok(!!f6r && f6r.c2GoneAfterTick === true, `RED (the mark door: the launch mark read as the keeper's own) — the tick ENDS the relaunched chrome; the case (a) leg is red on it`, f6r); }
   const g6 = await respawnLeg(K, 'recapture', { judge: 'tick' });

@@ -8376,6 +8376,8 @@ export default {
   "VibeSpace only connects to this browser — open it where it runs.": "VibeSpace 只是连接到这个浏览器 — 请在它运行的地方打开它。",
   "“{label}”'s browser can't run on this computer right now — open its switch dialog to see why.": "“{label}”的浏览器现在无法在这台电脑上运行 — 打开它的切换对话框查看原因。",
   "The browser is restarting on another backend — try again in a moment.": "浏览器正在切换到另一个后端并重启 — 请稍后再试。",
+  "“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first.": "“{label}”已在一个不是 VibeSpace 启动的浏览器里打开（pid {pid}）— 可能是你自己的 Chrome。请先关掉它。",
+  "“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first.": "“{label}”已在一个不是 VibeSpace 启动的浏览器里打开 — 可能是你自己的 Chrome。请先关掉它。",
   "Its browser keeps closing — press Stop on its row first, then try again.": "它的浏览器一直在关闭 — 先在它那一行点“停止”，再试一次。",
   "{n} browsers are running on this computer — the most it runs at once. Stop one, then Browse yourself again.": "这台电脑上已有 {n} 个浏览器在运行 — 已达同时运行的上限。关掉一个，再点“自己浏览”。",
   "You are not browsing “{label}” any more.": "你已不再浏览“{label}”。",
@@ -18412,6 +18414,8 @@ export default {
   "That browser had already exited — nothing to end": "那个浏览器已经退出了——无需结束",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "“{label}” 被一个不是 VibeSpace 启动的浏览器打开着（pid {pid}）——它可能是你自己的 Chrome。请先关闭它，或在它的那一行结束它（「结束它…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
   "“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "“{label}” 被一个不是 VibeSpace 启动的浏览器打开着——它可能是你自己的 Chrome。请先关闭它，或在它的那一行结束它（「结束它…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
+  "“{label}” is open in a VibeSpace browser this VibeSpace cannot prove it started — End it from its row («End it…») if it is yours, or stop it in the VibeSpace that started it.": "“{label}” 被一个 VibeSpace 浏览器打开着，但这个 VibeSpace 无法证明是它启动的——如果是你的，请在它的那一行结束它（「结束它…」），或在启动它的那个 VibeSpace 里停止它。",   // row B-456e U1 follow, 主开发 r10136 (lane bl-vault): a VibeSpace browser this one cannot prove, its row offers the End
+  "“{label}” is open in a VibeSpace browser this VibeSpace cannot prove it started — stop it in the VibeSpace that started it, or close it by hand.": "“{label}” 被一个 VibeSpace 浏览器打开着，但这个 VibeSpace 无法证明是它启动的——请在启动它的那个 VibeSpace 里停止它，或手动关闭它。",   // row B-456e U1 follow, 主开发 r10136 (lane bl-vault): the same, no End offered
   "Another VibeSpace process is using this data folder, so this one keeps away from its browser profiles and the agent browsers wait. Stop the other one, or start this one with a data folder of its own; it looks again by itself.": "另一个 VibeSpace 进程正在使用这个数据文件夹，所以这个 VibeSpace 不碰它的浏览器配置，智能体浏览器会等待。请停止另一个，或者给这个 VibeSpace 用它自己的数据文件夹启动；它会自己再查看。",   // row B-456e U1 follow, 主开发 r10133 MUST 4 (lane bl-vault): one folder twice
   "Not ended — VibeSpace never recorded when that browser started, so it cannot tell it from another program; close it in the VibeSpace that started it, or by hand": "未结束——VibeSpace 从未记录那个浏览器的启动时间，无法把它和别的程序区分开；请在启动它的那个 VibeSpace 里关闭它，或手动关闭",   // row B-456e U1 follow, 主开发 r10133 (c) (lane bl-vault)
   "End the browser of {label}?": "结束 {label} 的浏览器？",   // row B-456e U1 (lane bl-vault)

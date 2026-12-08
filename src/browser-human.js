@@ -112,7 +112,7 @@ function browseYourselfVerdict({ profile = null, row = null, control = null, swi
   if (r.starts === false || r.leaseKind === 'window-target') return no('not_ours');
   if (isObj(control) && control.ok === false) return { ...no('backend_unavailable'), detail: str(control.error).slice(0, 400) };
   if (switching) return no('browser_restarting');
-  if (isObj(closed) && closed.code === 'profile_locked') return no('profile_locked', { pid: Number.isInteger(closed.holderPid) ? closed.holderPid : null });
+  if (isObj(closed) && closed.code === 'profile_locked') return no('profile_locked', { pid: Number.isInteger(closed.holderPid) ? closed.holderPid : null, ...(closed.endable === true ? { endable: true } : {}), ...(closed.mine === true ? { mine: true } : {}) });
   if (isObj(closed) && closed.code === 'browser_unstable') return no('browser_unstable');
   const key = humanKeyFor(p.id);
   if (!key) return no('not-found');
@@ -417,7 +417,13 @@ function humanRefusalText(code, facts = {}, tIn) {
     case 'not_ours': return t('VibeSpace only connects to this browser — open it where it runs.');
     case 'backend_unavailable': return t("“{label}”'s browser can't run on this computer right now — open its switch dialog to see why.", { label });
     case 'browser_restarting': return t('The browser is restarting on another backend — try again in a moment.');
-    case 'profile_locked': return Number.isInteger(f.pid) ? t('“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first, or End it from its row («End it…»).', { label, pid: f.pid }) : t('“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first, or End it from its row («End it…»).', { label });
+    // row B-456e U1's follow: the End is said only when the row offers it (a holder the keeper KEPT: `endable`); a VibeSpace browser this
+    // one cannot prove is said as such, with no number (主开发 r10136, the ten lines (7)); else the release's words
+    case 'profile_locked': return f.mine
+      ? (f.endable ? t('“{label}” is open in a VibeSpace browser this VibeSpace cannot prove it started — End it from its row («End it…») if it is yours, or stop it in the VibeSpace that started it.', { label }) : t('“{label}” is open in a VibeSpace browser this VibeSpace cannot prove it started — stop it in the VibeSpace that started it, or close it by hand.', { label }))
+      : Number.isInteger(f.pid)
+        ? (f.endable ? t('“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first, or End it from its row («End it…»).', { label, pid: f.pid }) : t('“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first.', { label, pid: f.pid }))
+        : (f.endable ? t('“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first, or End it from its row («End it…»).', { label }) : t('“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first.', { label }));
     case 'browser_unstable': return t('Its browser keeps closing — press Stop on its row first, then try again.');
     case 'cap': return t('{n} browsers are running on this computer — the most it runs at once. Stop one, then Browse yourself again.', { n: num(f.n) || 6 });
     case 'not_browsing': return t('You are not browsing “{label}” any more.', { label });

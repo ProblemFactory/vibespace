@@ -11706,4 +11706,8 @@ INVARIANTS:
   record stamped with its id is foreign. What one ordinary hub no longer ends by itself (each refused, left running, ended by the
   person's press on its row): a driver-road Chrome relaunched in place after the last capture whose daemon then died; a conversation's
   Chrome relaunched in a new temp folder after its daemon was killed; a marked Chrome whose record lost its identity; the heal's holder
-  that is not the recorded one. U3 shrinks these to browsers launched before its update.
+  that is not the recorded one. U3 shrinks these to browsers launched before its update. Every site that refuses a live holder of this
+  machine KEEPS it for that press (keepHolder: the start, the heal, the reaper's folder pass; the scan keeps its own), so the row offers
+  «End it…» at once, never only after a start; the refusal carries endable and mine to the person's words, which promise the End only
+  when the row offers it and call a marked holder a VibeSpace browser this one cannot prove, with no number. A kept holder lives in the
+  hub's memory: after a restart the next start, heal or reaper pass keeps it again.

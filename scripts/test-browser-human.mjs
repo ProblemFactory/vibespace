@@ -125,6 +125,16 @@ function pureLegs(H, tag = '') {
   leg(!badOrder.length, `the ORDER is the decision — both orders where two apply (${order.length})`, badOrder);
   const pid = V({ closed: { code: 'profile_locked', holderPid: 4242 } });
   leg(pid.pid === 4242 && gateOf(/pid 4242/.test(pid.error)) && gateOf(/your own Chrome/.test(pid.error)) && verdictOf(/Close it first/.test(pid.error)), 'profile_locked names the pid and says it may be his own Chrome', pid.error);
+  // row B-456e U1's follow (主开发 r10136): the End is said ONLY when the row offers it (a holder the keeper KEPT: `endable`), and a VibeSpace
+  // browser this one cannot prove (`mine`) is said as such, with no number — never «a browser VibeSpace did not start»
+  const lw = {
+    kept: V({ closed: { code: 'profile_locked', holderPid: 4242, endable: true } }).error,
+    bare: V({ closed: { code: 'profile_locked', holderPid: 4242 } }).error,
+    mineKept: V({ closed: { code: 'profile_locked', holderPid: 4242, endable: true, mine: true } }).error,
+    mine: V({ closed: { code: 'profile_locked', holderPid: 4242, mine: true } }).error,
+  };
+  leg(/End it from its row/.test(lw.kept) && gateOf(/pid 4242/.test(lw.kept)) && !/End it/.test(lw.bare) && gateOf(/Close it first\.$/.test(lw.bare)) && /cannot prove it started/.test(lw.mineKept) && /End it from its row/.test(lw.mineKept) && !/pid|did not start/.test(lw.mineKept) && /cannot prove it started/.test(lw.mine) && !/End it/.test(lw.mine) && gateOf(/close it by hand/.test(lw.mine)) && !/pid/.test(lw.mine),
+    'profile_locked: the End said ONLY when its row offers it (a kept holder); a VibeSpace browser this one cannot prove said as such, with no number (row B-456e U1 follow, 主开发 r10136)', lw);
   const onlyX = V({ profile: P({ owner: { kind: 'only', who: [{ kind: 'session', id: KA }] } }) });
   leg(gateOf(onlyX.ok) && onlyX.how === 'launch' && onlyX.key === HU1 && onlyX.syncId === 'win-bhuman-' + P1, '"Who can use it" is NOT an input — a profile kept to "Only chat X" is still his to browse (launch)', onlyX);
   leg(gateOf(V({ live: true, running: 6 }).ok) && V({ live: true, running: 6 }).how === 'join' && V({ live: false, running: 6 }).code === 'cap' && V({ live: false, running: 5 }).how === 'launch', 'a JOIN at 6/6 is ok (a join never counts the ceiling); a LAUNCH at 6/6 is `cap`, at 5/6 it launches');
@@ -202,6 +212,8 @@ function pureLegs(H, tag = '') {
     ['join-counts-ceiling', "  if (!live && num(running) >= (num(cap) || 6)) return no('cap', { n: num(running) });", "  if (num(running) >= (num(cap) || 6)) return no('cap', { n: num(running) });", /JOIN at 6\/6/],
     ['allows-remote', "  if (p.host && hostKnown === false) return no('remote_profile', { machine: str(p.host) });", '', /every refusal code|ORDER is the decision/],
     ['idle-lapses-his-tab', "    case 'idle': return { state: s, effects: [] };", "    case 'idle': return s === 'driving' ? { state: 'away', effects: ['away-clock'] } : { state: s, effects: [] };", /NEVER lapses by the idle clock/],
+    // row B-456e U1's follow: the follow's first form — the End promised whatever the row offers
+    ['end-always', "        ? (f.endable ? t('“{label}” is open in a browser VibeSpace did not start (pid {pid})", "        ? (true ? t('“{label}” is open in a browser VibeSpace did not start (pid {pid})", /the End said ONLY when its row offers it/],
     ['keeps-the-text', "const PLACEHOLDER = '•';", "const PLACEHOLDER = '•';\nconst __keep = true;", null],
   ];
   for (const [name, needle, repl, mustRed] of controls) {

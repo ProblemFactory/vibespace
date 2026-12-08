@@ -1669,6 +1669,17 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     notify();
     return { ok: true, ended: [{ pid: k.pid, result: r }], said };
   }
+  /** A HOLDER REFUSED at the one door is KEPT for the person's End on its row, at EVERY site that refuses it — the start, the heal, the
+   *  reaper's folder pass (the scan by the mark keeps its own): alive on this machine, not proven this hub's, no live daemon its parent,
+   *  its start known (the End checks that start again). Whose it may be is read once here from its own output file. → endable
+   *  (row B-456e U1's follow: the ten lines' «kept for the row's End at all five sites»; a refusal never promises an End the row lacks) */
+  function keepHolder(profileId, v, fh, dir) {
+    const endable = !!v && v.kind === 'foreign' && !v.host && !!fh && !!fh.alive && fh.cmdline != null && !fh.parentIsDaemon && fh.pid === v.pid && fh.starttime != null;
+    if (!endable) return false;
+    let other = null; try { const F0 = hubFactsOf(), o = F0.outputOf(v.pid); other = o && !F0.ownOutput(o) ? HMK.dataFolderOfLineage({ output: o }) : null; } catch { other = null; }
+    lockKept.set(profileId, { pid: v.pid, start: fh.starttime, at: now(), why: String(v.why || ''), whose: other ? 'another' : v.user ? 'program' : 'unproven', other, dir: dir || null });
+    return true;
+  }
   /** the held-pending records back to their identity, then proven again under «mine» */
   function releasePending() {
     for (const rec of Object.values(reg.browsers)) {
@@ -3878,7 +3889,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function setClosed(rec, c, { retry = false } = {}) {
     const same = !!(rec.closed && rec.closed.code === c.code && (rec.closed.holderPid || null) === (c.holderPid || null));
     if (same && !retry && rec.closed.error === c.error && !Number.isFinite(rec.closed.retryAt)) return false;
-    rec.closed = { at: same && Number.isFinite(rec.closed.at) ? rec.closed.at : now(), code: c.code, error: c.error, holderPid: c.holderPid || null, ...(retry ? { retryAt: now() + HEAL_RETRY_MS } : {}), ...(c.unstable ? { unstable: c.unstable } : {}) };
+    rec.closed = { at: same && Number.isFinite(rec.closed.at) ? rec.closed.at : now(), code: c.code, error: c.error, holderPid: c.holderPid || null, ...(c.endable === true ? { endable: true } : {}), ...(c.mine === true ? { mine: true } : {}), ...(retry ? { retryAt: now() + HEAL_RETRY_MS } : {}), ...(c.unstable ? { unstable: c.unstable } : {}) };
     dirty = true;
     return !same;
   }
@@ -4081,8 +4092,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const c = clearEndedOrphanLock(p, p.dir, v.pid); // verify r2 (F4): its lock under a previous name would make the heal's launch hang
         if (!c.ok) { setClosed(rec, c.refusal); commit(); return null; } // verify r3 (F1): a clear that fails ⇒ closed by name, no heal into it
       } else if (v.kind !== 'free') {
-        // r5 LOW 5: a refusal that attempted nothing — no gate armed, `at` kept, said once per holder
-        const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: v });
+        // r5 LOW 5: a refusal that attempted nothing — no gate armed, `at` kept, said once per holder; a live holder kept for the person's
+        // End on its row (case (d) of the ten lines: the heal never ends a holder it cannot prove — the row offers the End at once)
+        const endable = keepHolder(p.id, v, f.holder, p.dir);
+        const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, endable } });
         if (setClosed(rec, rf)) { log.warn?.(`[browser] ${p.id} "${p.label}": its browser closed (daemon ${rec.pid} alive, seen by ${seenBy}) and is NOT started again — ${rf.error}`); commit(); }
         return null;
       }
@@ -4192,7 +4205,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function closedRefusalOf(profileId) {
     const rec = reg.browsers[profileId];
     if (!(rec && rec.state === 'ready' && isLocalRec(rec)) || rec.browser) return null;
-    if (rec.closed) return { code: rec.closed.code, error: rec.closed.error, holderPid: rec.closed.holderPid || null, ...(rec.closed.unstable ? { unstable: rec.closed.unstable } : {}) }; // r6: the verdict's kind rides
+    if (rec.closed) return { code: rec.closed.code, error: rec.closed.error, holderPid: rec.closed.holderPid || null, ...(rec.closed.endable === true ? { endable: true } : {}), ...(rec.closed.mine === true ? { mine: true } : {}), ...(rec.closed.unstable ? { unstable: rec.closed.unstable } : {}) }; // r6: the verdict's kind rides (and whether the row offers the End)
     if (rec.browserLost) { const p = profile(profileId); return { code: 'browser_closed', error: `"${p ? p.label : profileId}"'s browser was closed (its window or process ended) — the next browser command starts it again, and a live view reconnects then`, holderPid: null }; }
     return null;
   }
@@ -4209,10 +4222,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** End the browser a record's (gone) daemon launched — tracked per profile, single flight. The RECORDED browser first
    *  (while it is still that process naming its directory); then (verify r3 M1 b) the LOCK of each directory the keeper
-   *  minted for this record — ended only on browser-profiles.profileLockVerdict's `own-orphan` (r4: the holder carries
-   *  THIS record's launch mark, or is the pre-mark CLI launch); a `foreign` holder (r4 MAJOR 2: a Chrome the user opened on
-   *  our directory) is REPORTED — said once in the journal — and never signalled; then (r4 LOW 3) an ephemeral's browser
-   *  wherever it runs — every Chrome carrying its mark with no live daemon above it (a relaunch in a NEW temp dir). */
+   *  minted for this record — ended only on the one door's `own-orphan` (主开发 r10136: the holder IS the recorded process,
+   *  or its own process carries this hub's witness — never the launch mark); a `foreign` holder (r4 MAJOR 2: a Chrome the
+   *  user opened on our directory, or a marked one this hub cannot prove) is REPORTED — said once in the journal — never
+   *  signalled, and kept for the person's End on its row; then (r4 LOW 3) a conversation's browser wherever it runs — a
+   *  Chrome carrying its mark with no live daemon above it is ended only on its own witness, else kept (scanDoor). */
   const saidForeign = new Map(); // `${profileId}|${pid}` → said once (a foreign holder is reported, not re-logged each tick)
   // ══ THE ONE DOOR OF A FOLDER's HOLDER (主开发 r10133 / r10136, row B-456e U1) ══ every lock verdict of this keeper is asked HERE, with
   // the holder's own witness computed HERE, and the scan by a conversation's mark is judged HERE: no other site calls a verdict or ends a
@@ -4284,7 +4298,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const v = holderDoor({ lock: f.lock, holder: f.holder, hostname: os.hostname(), dir: d, minted: true, recorded: null, mark: markOf(p), launchHosts: launchHostsFor(rec, d) });   // r10136: the reaper's folder pass through the one door
         if (v.kind === 'stale-previous-host') continue; // lane profile-lock-roll: nothing of that name can hold it — the next start takes it over
         if (v.kind === 'foreign' && v.pid) {
-          // r4 MAJOR 2: the owner's law — a used session is REPORTED, never killed (a start on it is refused by name)
+          // r4 MAJOR 2: the owner's law — a used session is REPORTED, never killed (a start on it is refused by name); a live holder is
+          // kept for the person's End on its row (case (a) of the ten lines: the row offers the End without waiting for a start)
+          keepHolder(rec.profileId, v, f.holder, d);
           const k = `${rec.profileId}|${v.pid}`;
           if (!saidForeign.has(k)) { saidForeign.set(k, now()); log.warn?.(`[browser] ${rec.profileId}: its daemon ${rec.pid} is gone (seen by ${seenBy}); ${d} is held by pid ${v.pid}, which is left running — ${v.why}`); }
           continue;
@@ -4347,14 +4363,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       }
     }
     // r10002 (1): a LIVE holder of this folder on this machine, refused as not this hub's (no daemon of it) — kept for the person's End
-    const fh = facts.holder;
-    const endable = v.kind === 'foreign' && !v.host && !!fh && fh.alive && fh.cmdline != null && !fh.parentIsDaemon && fh.pid === v.pid && fh.starttime != null;
-    if (endable) {
-      // whose it may be (U1 law 5): its own output file names another data folder (an attach-road Chrome) ⇒ that VibeSpace; no mark of
-      // VibeSpace ⇒ another program (it may be the person's own); else unproven — read once, here, from this process's own fact
-      let other = null; try { const F0 = hubFactsOf(), o = F0.outputOf(v.pid); other = o && !F0.ownOutput(o) ? HMK.dataFolderOfLineage({ output: o }) : null; } catch { other = null; }
-      lockKept.set(p.id, { pid: v.pid, start: fh.starttime, at: now(), why: String(v.why || ''), whose: other ? 'another' : v.user ? 'program' : 'unproven', other });
-    }
+    // whose it may be (U1 law 5): its own output file names another data folder (an attach-road Chrome) ⇒ that VibeSpace; no mark of
+    // VibeSpace ⇒ another program (it may be the person's own); else unproven — read once, from this process's own fact (keepHolder)
+    const endable = keepHolder(p.id, v, facts.holder, p.dir);
     const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, endable } });
     log.warn?.(`[browser] ${p.id} "${p.label}": NOT launched — ${rf.error}`);
     return { ok: false, ...rf };
@@ -4804,7 +4815,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       else {
         // r2 M1: a rung-C/D ephemeral launches on a DIRECTORY — its lock is judged first (the keeper's own orphan ended, a stranger's refused by name)
         const lk = await clearProfileLock(p, ns, prev);
-        if (!lk.ok) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lk.error; commit(); throw namedError(lk.code, lk.error, { holderPid: lk.holderPid }); }
+        if (!lk.ok) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lk.error; commit(); throw namedError(lk.code, lk.error, { holderPid: lk.holderPid, ...(lk.endable === true ? { endable: true } : {}), ...(lk.mine === true ? { mine: true } : {}) }); }
         stampLaunchHost(rec, prev, p.dir || null); // lane profile-lock-roll (L1): a kept directory on a rolled home carries the same stale lock
         // r4 (MAJOR 2 / LOW 3): the launch carries this conversation's MARK (the keeper's file for it, unless its pairs name
         // their own config — rung D's, marked by browser-env); every later call of this record uses the same file
@@ -6399,7 +6410,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // then the lock's holder judged: the keeper's own orphan ended, anything else refused `profile_locked` by name
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } }
       const lk = await clearProfileLock(p, ns, prevRec);
-      if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; throw e; }
+      if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; if (lk.endable === true) e.endable = true; if (lk.mine === true) e.mine = true; throw e; }
       { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
       stampLaunchHost(rec, prevRec, p.dir || null); // lane profile-lock-roll (L1): THIS machine's name on the record — the witness the next pod reads
       rec.mark = p.id; // r4 (MAJOR 2): the launch carries this profile's MARK (machine-<id>.json); every later keeper call keeps that file

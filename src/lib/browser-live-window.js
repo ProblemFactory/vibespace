@@ -363,7 +363,7 @@ export async function browseYourself(app, profileId, { label = null } = {}) {
     const sw = r && r.step ? machineStepWords(r.step, { t }) : null;
     if (sw) { if (await showConfirmDialog({ title: sw.title, message: sw.note + '\n\n' + sw.command, confirmText: t('Copy') })) { copyText(sw.command); showToast(t('Copied'), { duration: 2000 }); } return null; }
     if (PROXY_REFUSALS.includes(code)) { sayProxyRefusal(r, t('Could not open the browser')); return null; }   // B-7aef: its press, never the card's path
-    const words = code && !LAUNCH_CODES.includes(code) ? humanRefusalText(code, { label: label || profileId, pid: r && r.holderPid, machine: r && r.machine, n: r && r.n }, t) : '';
+    const words = code && !LAUNCH_CODES.includes(code) ? humanRefusalText(code, { label: label || profileId, pid: r && r.holderPid, endable: !!(r && r.endable === true), mine: !!(r && r.mine === true), machine: r && r.machine, n: r && r.n }, t) : '';
     showToast(words || (r && r.error) || t('server unreachable'), { type: 'error', duration: 8000 });
     return null;
   }
