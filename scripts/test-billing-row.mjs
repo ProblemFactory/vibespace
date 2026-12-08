@@ -228,10 +228,23 @@ ok(gateOf(sp.includes(want)) && census(sp.replace(want, "const globalLabel = sbe
     ok(wcSrcR.includes("params: { pool: spawnAccount.pool.name, time: liftsAt * 1000 }, instants: ['time'] }") && instOf(SW).time === PT.stampAt(at, { words: true }) && instOf(SW).pool === 'Team', 'R3: the refusal pool_all_at_limit sends its lift as an instant (ms) named in `instants`, and the page words it in its near-date words — never a raw time string', instOf(SW));
     const SWraw = await import(pathToFileURL(MUT.write('src/lib/stopped-why.js', editAnchor(swSrc, "  for (const k of (i && Array.isArray(i.instants) ? i.instants : [])) if (Number(p[k]) > 0) p[k] = stampAt(Number(p[k]), { words: true });\n", '', 'src/lib/stopped-why.js'), 'r10031-raw-instant')).href);
     ok(instOf(SWraw).time === at, 'R3 RED: params without the page\'s words hand the bare number into the sentence ⇒ that leg is red', instOf(SWraw));
-    // R5: the Pool select remembers the pool the last WORKING change made (a refused second change goes back to it)
-    const SEL = /let cur = \(a && a\.poolId\) \|\| '';[^\n]*\n[\s\S]*?if \(r && r\.ok\) \{ cur = sel\.value; showToast\(/;
-    ok(SEL.test(sp2), 'R5: the Pool select keeps the pool a change that worked made, so a refused change goes back to it');
-    ok(!SEL.test(sp2.replace('if (r && r.ok) { cur = sel.value; showToast(', 'if (r && r.ok) { showToast(')), 'R5 RED: the select of unit C\'s first cut (cur never moved) fails that pin');
+    // R5 / 主开发 r10091 (1): THE SELECT's MEMORY IS THE POOL A CHANGE THAT WORKED SENT — a person picks B, then C before B's reply; the
+    // replies come back in order or out of order; the select ends on the pool the conversation is in
+    const deferred = () => { let res; const pr = new Promise((x) => { res = x; }); return { pr, res }; };
+    const selScene = async (W, order, answers) => {
+      const sel = { value: 'A' }, d = { B: deferred(), C: deferred() };
+      const h = W.poolSelectChange(sel, 'A', (pool) => d[pool].pr);
+      sel.value = 'B'; const hB = h(); sel.value = 'C'; const hC = h();
+      for (const k of order) { d[k].res(answers[k] ? { ok: true } : { ok: false, code: 'not_a_member' }); await (k === 'B' ? hB : hC); }
+      return sel.value;
+    };
+    const selCases = async (W) => ({ inOrder: await selScene(W, ['B', 'C'], { B: true, C: false }), outOfOrder: await selScene(W, ['C', 'B'], { B: true, C: false }), bothOutOfOrder: await selScene(W, ['C', 'B'], { B: true, C: true }) });
+    const selHolds = (c) => c.inOrder === 'B' && c.outOfOrder === 'B' && c.bothOutOfOrder === 'C';
+    const sc = await selCases(AW);
+    ok(selHolds(sc), 'R5 (r10091 (1)): the Pool select ends on the pool the conversation is in — B worked and C refused, in order or out of order: B; both worked: C, the later sent', sc);
+    const AWsel = await import(pathToFileURL(MUT.write('src/lib/account-wall-words.js', editAnchor(awSrc2, "    if (worked && mine > okSeq) { cur = pool || ''; okSeq = mine; }\n    if (!pending || (!worked && mine === seq)) sel.value = cur;\n", "    if (worked) cur = sel.value || '';\n    else sel.value = cur;\n", 'src/lib/account-wall-words.js'), 'r10091-select-at-reply')).href);
+    ok(!selHolds(await selCases(AWsel)), 'R5 RED: the memory taken from the select when a reply arrives (r10031\'s form) leaves the select on C, a refused pool ⇒ that leg is red', await selCases(AWsel));
+    ok(sp2.includes("sel.onchange = poolSelectChange(sel, cur, (pool) => fetchJson('/api/accounts/pool-mark'"), 'R5: the Pool row\'s select runs that one handler');
   }
   const slSrc = read('src/lib/session-lifecycle.js');
   ok(/if \(msg\.billing && msg\.billing\.pool && msg\.billing\.pick\) \{ try \{ const w = boundPickWords\(msg\.billing\.pick, /.test(slSrc) && /if \(a && a\.source === 'login-account' && a\.pool && a\.pick\) \{ const w = boundPickWords\(a\.pick, /.test(sp2), 'unit C: the created branch toasts the line and Billing › This run draws the same sentence (desktop and phone)');
