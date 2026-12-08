@@ -4237,7 +4237,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** THE verdict, asked only here: `phase` 'before' (a start, a heal, the reaper) · 'after-launch' · 'ended' (a lock left by an end) */
   function holderDoor(args, phase = 'before') {
     if (phase === 'ended') return B.lockVerdict({ phase, ...args });
-    const a = { ...args, witnessed: !!(args.holder && holderWitnessed(args.holder)) };
+    const a = { ...args, markProves: false, witnessed: !!(args.holder && holderWitnessed(args.holder)) };   // the mark proves nothing here (r10136)
     return phase === 'after-launch' ? B.lockVerdict({ phase, ...a }) : B.profileLockVerdict(a);
   }
   /** the scan by a conversation's mark (r4 LOW 3): a Chrome its own witness proves is ended; any other is REPORTED and kept for the

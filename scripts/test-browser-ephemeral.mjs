@@ -1260,7 +1260,12 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   };
   const f6 = await respawnLeg(K, 'relaunch');
   ok(!f6.threw && gateOf(f6.verbOk) && gateOf(f6.sameDaemon) && gateOf(f6.c2) && f6.c2 !== f6.c1 && gateOf(Array.isArray(f6.c2Env)) && f6.c2Env.length === 0 && verdictOf(f6.c2AliveAfterKill), `⑥ r3 M1 (the 0.38.1 shape): after its chrome ${f6.c1} died the next verb relaunched chrome ${f6.c2} IN THE SAME DAEMON ${f6.daemon} (scrubbed env), and a SIGKILL of that daemon leaves it alive`, f6);
-  ok(f6.state === 'stopped' && gateOf(f6.c2GoneAfterTick) && f6.said.length >= 1 && f6.restarted === 'ready' && f6.refused === 0 && gateOf(f6.dt3) && f6.dt3 !== f6.dt2, `⑥ r3 M1: the tick ends the RELAUNCHED chrome ${f6.c2} (nothing recorded it — the minted directory's lock proves it) and the profile starts again with a NEW DevToolsActivePort — never profile_locked (${f6.restartErr || 'ok'})`, f6);
+  // 主开发 r10133 / r10136 (row B-456e U1, case (a) of the ten lines): a chrome relaunched in place after the last capture is NOT the recorded
+  // process and carries no witness of its hub — the mark proves nothing until it names the hub (U3): the tick LEAVES it running, and the
+  // profile's next start is refused by name and keeps it for the person's End on its row (the release ended it by the mark)
+  ok(f6.state === 'stopped' && f6.c2GoneAfterTick === false && verdictOf(/profile_locked/.test(String(f6.restartErr || ''))), `⑥ r3 M1 under 主开发 r10136 (case (a)): the tick LEAVES the relaunched chrome ${f6.c2} (not the recorded one; the mark proves nothing until U3) and the next start is refused by name, the holder kept for the row's End (${f6.restartErr || 'started'})`, f6);
+  { const realVF = B.profileLockVerdict; B.profileLockVerdict = (a) => realVF({ ...a, markProves: true }); let f6r = null; try { f6r = await respawnLeg(K, 'relaunch-markdoor'); } finally { B.profileLockVerdict = realVF; }
+    ok(!!f6r && f6r.c2GoneAfterTick === true, `RED (the mark door: the launch mark read as the keeper's own) — the tick ENDS the relaunched chrome; the case (a) leg is red on it`, f6r); }
   const g6 = await respawnLeg(K, 'recapture', { judge: 'tick' });
   ok(!g6.threw && g6.recordAfterJudge === g6.c2 && gateOf(g6.c2GoneAfterTick) && g6.restarted === 'ready' && verdictOf(g6.said.some((l) => /recorded|re-captured/.test(l))), `⑥ r3 M1 (a): a tick while the daemon is provably ours RE-CAPTURES the relaunched chrome (record ${g6.c1} → ${g6.recordAfterJudge}), so its end after the daemon's SIGKILL is by recorded identity`, g6);
   ok(gateOf(String(g6.cdpBefore || '').endsWith('-' + g6.c1)) && verdictOf(String(g6.cdpAfterJudge || '').endsWith('-' + g6.c2)), `⑥ r3 M1 (a): …and the profile's CDP url follows the relaunched chrome (re-asked under the keeper's own session: ${String(g6.cdpBefore).split('/').pop()} → ${String(g6.cdpAfterJudge).split('/').pop()}) — a lease never dials the dead one`, g6);
@@ -1974,7 +1979,13 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   //      and any judge (no tick, no start, no view re-captured it) — the relaunched chrome sits in a NEW temp dir nothing
   //      recorded, but its command line carries THIS conversation's launch mark: the tick finds it by the mark and ends it
   const l3 = await ephRespawnLeg(K, 'eph-none', 'none');
-  ok(!l3.threw && gateOf(l3.sameDaemon) && gateOf(l3.c2) && l3.c2 !== l3.c1 && l3.d2 !== l3.d1 && gateOf(l3.c2Marked) && !(l3.recorded && l3.recorded.pid === l3.c2) && gateOf(l3.c2AliveAfterKill) && l3.state === 'stopped' && gateOf(l3.c2Gone) && verdictOf(l3.said.some((x) => /launch mark/.test(x))), `⑥ r4 LOW 3: an ephemeral's chrome relaunched in a NEW temp dir (${l3.c1} → ${l3.c2}) and its daemon SIGKILLed before any judge — nothing recorded it, its command line carries ${B.keeperMarkArg('bk-0000b615')}: the tick ends it by the mark`, l3);
+  // 主开发 r10136 (case (b)): the scan by the mark no longer ends it — it is REPORTED (said once) and KEPT for the person's End on the
+  // conversation's row; the mark proves nothing until U3
+  ok(!l3.threw && gateOf(l3.sameDaemon) && gateOf(l3.c2) && l3.c2 !== l3.c1 && l3.d2 !== l3.d1 && gateOf(l3.c2Marked) && !(l3.recorded && l3.recorded.pid === l3.c2) && gateOf(l3.c2AliveAfterKill) && l3.state === 'stopped' && !l3.c2Gone && verdictOf(l3.said.some((x) => /launch mark/.test(x) && /kept for the person's End/.test(x))), `⑥ r4 LOW 3: an ephemeral's chrome relaunched in a NEW temp dir (${l3.c1} → ${l3.c2}) and its daemon SIGKILLed before any judge — nothing recorded it, its command line carries ${B.keeperMarkArg('bk-0000b615')}: under 主开发 r10136 the scan REPORTS it and KEEPS it for the person's End (never ended by the mark)`, l3);
+  { const ksrcSc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'); const MSc = mutantCopies('browser-ephemeral-scan', REPO);
+    const l3r = await ephRespawnLeg(MSc.load('src/server/browser-keeper.js', editAnchor(ksrcSc, '      if (holderWitnessed(h)) {', '      if (true) {   /* RED: the scan ends by the mark */', "src/server/browser-keeper.js"), 'scan-ends'), 'eph-none-red', 'none');
+    ok(!l3r.threw && l3r.c2Gone === true, 'RED (a scan that ends by the mark) — the relaunched chrome is ENDED; the case (b) leg is red on it', l3r);
+    for (const r of copiesCensus(MSc.files, MSc.dir, REPO, { minCopies: 1, label: '⑥ r10136 scan ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail)); }
   // (e) L4 + r3 LOW 3: a RECYCLED pid (alive, another starttime) is not the daemon — a view of the ephemeral is refused
   //     browser_stopped without asking the CLI; with NO /proc (every starttime unreadable, macOS) a record is NOT judged
   //     gone (never guessed); but on a machine that reads starttimes, a record that carries NONE is unprovable ⇒ gone
@@ -2055,13 +2066,13 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       [V({ holder: h({ cmdline: '/usr/bin/sleep 600', dirs: [] }) }).kind, 'free', 'a recycled pid that does not name the directory'],
       [V({}).kind, 'foreign', 'r4 MAJOR 2: the directory the keeper minted, NO launch mark — the human\'s Chrome on our directory (r3 said own-orphan: "minted" alone)'],
       [V({}).user, true, 'r4 MAJOR 2: …and its refusal is the one that says it may be the user\'s'],
-      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --headless --vibespace-keeper=bp-0000aaaa` }) }).kind, 'foreign', '主开发 r10136 (the mark and the shape prove nothing until the mark names the hub) — was r4: minted + THIS record\'s launch mark (title-rewritten cmdline), no live daemon parent'],
-      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome\0--user-data-dir=${D}\0--vibespace-keeper=bp-0000aaaa\0`, dirs: [D] }) }).kind, 'foreign', '主开发 r10136 (the mark and the shape prove nothing until the mark names the hub) — was r4: …the NUL-separated form, read exactly'],
+      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --headless --vibespace-keeper=bp-0000aaaa` }) }).kind, 'own-orphan', 'r4: minted + THIS record\'s launch mark (title-rewritten cmdline), no live daemon parent'],
+      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome\0--user-data-dir=${D}\0--vibespace-keeper=bp-0000aaaa\0`, dirs: [D] }) }).kind, 'own-orphan', 'r4: …the NUL-separated form, read exactly'],
       [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `node\0-e\0x("--vibespace-keeper=bp-0000aaaa")\0--user-data-dir=${D}\0`, dirs: [D] }) }).kind, 'foreign', 'r4: a mark merely MENTIONED inside another argument is none'],
-      [V({ mark: 'bp-0000aaaa', minted: false, holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000aaaa` }) }).kind, 'foreign', '主开发 r10136 (the mark and the shape prove nothing until the mark names the hub) — was r4: THIS record\'s mark on an ADOPTED directory is proof too (only the keeper writes it)'],
+      [V({ mark: 'bp-0000aaaa', minted: false, holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000aaaa` }) }).kind, 'own-orphan', 'r4: THIS record\'s mark on an ADOPTED directory is proof too (only the keeper writes it)'],
       [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000bbbb` }) }).kind, 'foreign', 'r4: ANOTHER record\'s mark — VibeSpace\'s, not this record\'s'],
       [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000bbbb` }) }).user, undefined, 'r4: …and never called the user\'s'],
-      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --remote-debugging-port=0 --user-data-dir=${D}/` }) }).kind, 'foreign', '主开发 r10136 (the mark and the shape prove nothing until the mark names the hub) — was r4: the PRE-MARK CLI launch (--remote-debugging-port=0, no mark) on a minted directory'],
+      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --remote-debugging-port=0 --user-data-dir=${D}/` }) }).kind, 'own-orphan', 'r4: the PRE-MARK CLI launch (--remote-debugging-port=0, no mark) on a minted directory'],
       [V({ mark: 'bp-0000aaaa', minted: false, holder: h({ cmdline: `/opt/chrome --remote-debugging-port=0 --user-data-dir=${D}/` }) }).kind, 'foreign', 'r4: …never on a directory VibeSpace did not mint'],
       [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000aaaa`, parentIsDaemon: true, parentPid: 900, daemonPid: 900 }) }).kind, 'foreign', 'r4: marked, but a live daemon (parent or grandparent) still holds it'],
       [V({ minted: false, recorded: { pid: 77, starttime: 500 } }).kind, 'own-orphan', 'the browser recorded at launch (pid + starttime) on a directory VibeSpace never minted'],
@@ -2286,7 +2297,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     const realMB = F.markedBrowsers;
     F.markedBrowsers = async () => [];
     let cn; try { cn = await ephRespawnLeg(K, 'ctl-eph-none', 'none'); } finally { F.markedBrowsers = realMB; }
-    ok(!cn.threw && gateOf(cn.c2AliveAfterKill) && !cn.c2Gone, `⑥ r4 LOW 3 CONTROL: without the scan by the mark the relaunched chrome ${cn.c2} LEAKS after the tick — the LOW 3 leg can go red`, cn);
+    ok(!cn.threw && gateOf(cn.c2AliveAfterKill) && !cn.c2Gone && !cn.said.some((x) => /kept for the person's End/.test(x)), `⑥ r4 LOW 3 CONTROL: without the scan by the mark the relaunched chrome ${cn.c2} stands UNSEEN (nothing said, nothing kept for an End) — the LOW 3 leg can go red`, cn);
     killAll6();
   }
   killAll6();

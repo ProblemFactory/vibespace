@@ -384,15 +384,17 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
 {
   const D = '/x/h/.agent-browser/vs-bp-0000abcd', host = os.hostname();
   const h = (o = {}) => ({ pid: 77, alive: true, starttime: 500, cmdline: `chrome\0--user-data-dir=${D}\0--vibespace-keeper=bp-0000abcd`, dirs: [D], ...o });
-  const V = (o, Bm = BP) => Bm.profileLockVerdict({ lock: { host, pid: 77 }, hostname: host, dir: D, minted: true, mark: 'bp-0000abcd', ...o });
+  const V = (o, Bm = BP) => Bm.profileLockVerdict({ lock: { host, pid: 77 }, hostname: host, dir: D, minted: true, mark: 'bp-0000abcd', markProves: false, ...o });   // the keeper's door asks with markProves: false
+  const PORT0 = '--remote-' + 'debugging-port=0';   // joined at run time: this file's text holds no Chrome marker
   const rows = [
     ['the recorded process (number and start)', V({ holder: h(), recorded: { pid: 77, starttime: 500 } }).kind, 'own-orphan'],
     ['the holder\'s own witness', V({ holder: h(), witnessed: true }).kind, 'own-orphan'],
     ['the mark alone (a relaunch never re-captured; a copy\'s; a lost record)', V({ holder: h() }).kind, 'foreign'],
-    ['the pre-mark shape (no mark, the CLI\'s port 0)', V({ holder: h({ cmdline: `chrome\0--user-data-dir=${D}\0--remote-debugging-port=0` }), preMarkAllowed: true }).kind, 'foreign'],
+    ['the pre-mark shape (no mark, the CLI\'s port 0)', V({ holder: h({ cmdline: `chrome\0--user-data-dir=${D}\0${PORT0}` }), preMarkAllowed: true }).kind, 'foreign'],
+    ['THE PAIRED MACHINE\'s side keeps the release\'s form (law 8: its own row)', V({ holder: h(), markProves: true }).kind, 'own-orphan'],
     ['a live daemon above it, even witnessed', V({ holder: h({ parentIsDaemon: true, daemonPid: 9 }), witnessed: true }).kind, 'foreign'],
   ];
-  ok(rows.every(([, got, want]) => got === want) && V({ holder: h() }).mine === true, 'THE LAW AS A TABLE (r10136): a holder is own-orphan ONLY as the recorded process or by its own witness; the mark and the pre-mark shape give foreign (said as this profile\'s, unproven); a live daemon above it is never ended here', rows);
+  ok(rows.every(([, got, want]) => got === want) && V({ holder: h() }).mine === true, 'THE LAW AS A TABLE (r10136): at the keeper\'s door a holder is own-orphan ONLY as the recorded process or by its own witness; the mark and the pre-mark shape give foreign (said as this profile\'s, unproven); a live daemon above it is never ended here; the paired machine\'s side keeps the release\'s form until its own row', rows);
   const Bm = MF.load('src/browser-profiles.js', MARK_DOOR, 'markdoor-pure');
   ok(V({ holder: h() }, Bm).kind === 'own-orphan', 'RED (the mark door) — the mark alone gives own-orphan; the table is red on it');
   // the refusal's words: this profile's, unproven, no number, what to do
@@ -551,15 +553,16 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
     try {
       await kB.boot();
       kB._reg().leases.push({ profileId: A.p.id, browserKey: KEYH, sessionId: 'sess-agentview', targetId: null, since: Date.now(), input: 'agent', viewers: 0, carrierLostAt: null });
-      const av = kB.statusFor(KEYH); const s = JSON.stringify(av || null);
-      return { read: !!av && s.includes(A.p.id), hasPid: s.includes(`"pid":${A.pid}`), hasHeld: s.includes('"held"'), held: !!(kB._reg().browsers[A.p.id] || {}).held };
+      const av = kB.statusFor(KEYH); const s = JSON.stringify(av || null); const heldKeys = [];
+      JSON.parse(s, (k, v) => { if (k === 'held' && v && typeof v === 'object') heldKeys.push(Object.keys(v).sort().join()); return v; });
+      return { read: !!av && s.includes(A.p.id), hasPid: s.includes(`"pid":${A.pid}`), heldKeys, held: !!(kB._reg().browsers[A.p.id] || {}).held };
     } finally { kB.shutdown(); flush(); }
   };
   const Lh = await view(K);
-  ok(Lh.held && Lh.read && !Lh.hasPid && !Lh.hasHeld, '(h) THE AGENT\'s VIEW of a browser set aside, through a real lease: it names the browser, never its process number nor the held field (the person\'s alone)', Lh);
-  const keeps = keeperWith({ k: anchored(kSrc, "const held = rest.held; delete rest.held;", "const held = rest.held;   /* RED: the agent's view keeps held */", 'the agent view without held') }, 'keepsheld');
+  ok(Lh.held && Lh.read && !Lh.hasPid && Lh.heldKeys.length > 0 && Lh.heldKeys.every((k) => k === 'words'), '(h) THE AGENT\'s VIEW of a browser set aside, through a real lease: it names the browser and says it is set aside by its WORDS only — never its process number, never whose it may be (the person\'s alone)', Lh);
+  const keeps = keeperWith({ k: anchored(kSrc, "...(held ? { held: { words: B.HELD_AGENT_WORDS } } : {})", "...(held ? { held } : {})   /* RED: the person's held view handed to an agent */", 'the agent view\'s held words') }, 'keepsheld');
   const Rh = await view(keeps);
-  ok(Rh.hasHeld, 'RED (an agent view that keeps the held field) — the (h) leg is red on it', Rh);
+  ok(Rh.heldKeys.some((k) => k !== 'words'), 'RED (the person\'s held view handed to an agent) — whose it may be reaches the agent; the (h) leg is red on it', Rh);
   try { await A.k.stop(A.p.id); } catch { } A.k.shutdown(); flush();
 }
 
@@ -600,7 +603,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   const noRetireGuard = keeperWith({ k: anchored(kSrc, "      if (reg.browsers[profileId] && reg.browsers[profileId].held) return { removed: false, kept: true,", "      if (false) return { removed: false, kept: true,", 'the retire guard') }, 'noretire');
   const R6a = await scene(noRetireGuard, 'm6-r1');
   ok(R6a.calls.length > 0 || !R6a.ephAlive, 'RED (no retire guard) — the copy\'s boot retires the conversation record and its close reaches the original\'s browser under the shared namespace; the MUST 6 leg is red on it', R6a);
-  const noStartGuard = keeperWith({ k: anchored(kSrc, "if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText('')); }", "if (false) throw namedError('browser_held', B.heldRefusalText('')); }   /* RED */", 'the conversation start\'s refusal') }, 'nostart');
+  const noStartGuard = keeperWith({ k: anchored(anchored(kSrc, "if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText('')); }", "if (false) throw namedError('browser_held', B.heldRefusalText('')); }   /* RED */", 'the conversation start\'s refusal'), "    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label)); }", "    /* RED: no refusal at the start */", 'the start\'s refusal') }, 'nostart');
   const R6b = await scene(noStartGuard, 'm6-r2');
   ok(R6b.eph !== 'browser_held' && (R6b.calls.length > 0 || !R6b.ephAlive), 'RED (no refusal at the conversation\'s start) — the copy starts in the original\'s namespace; the MUST 6 leg is red on it', R6b);
   try { ach.kill(); } catch { }
