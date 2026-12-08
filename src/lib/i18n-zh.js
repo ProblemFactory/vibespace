@@ -795,7 +795,7 @@ export default {
   "Classic (main screen)": "经典（主屏）",
   // B-0a39 (主开发 r10314): keep Claude Code's record of what a Bash command changed (Settings → Claude; src/harness-settings-words.js)
   "Keep Claude Code's record of what a Bash command changed": "保留 Claude Code 对 Bash 命令改动的记录",
-  "Off (the default): VibeSpace's Claude conversations make no copies of your project's uncommitted files after Bash commands. On: Claude Code keeps such copies in its temp folder, where they pile up and are not removed.": "关闭（默认）：VibeSpace 的 Claude 对话不会在 Bash 命令之后复制项目中尚未提交的文件。开启：Claude Code 会把这些副本留在它的临时文件夹里，副本越积越多，且不会被删除。",
+  "Off (the default): VibeSpace's Claude conversations make no copies of your project's uncommitted files after Bash commands. On: Claude Code may keep such copies in its temp folder, where they pile up and are not removed.": "关闭（默认）：VibeSpace 的 Claude 对话不会在 Bash 命令之后复制项目中尚未提交的文件。开启：Claude Code 可能会把这些副本留在它的临时文件夹里，副本越积越多，且不会被删除。",
   "For a Bash command that changes files, Claude Code can record which files changed, each time keeping a copy of the project's uncommitted files in its temp folder. It uses that record to show what changed and hands the list of changed files to your own hooks.": "对于改动了文件的 Bash 命令，Claude Code 可以记录哪些文件被改动，每次都会在它的临时文件夹里复制一份项目中尚未提交的文件。它用这份记录显示改动了什么，并把改动的文件列表交给你自己的钩子。",
   "With this off there is no such record: no change is shown after a Bash command, and your own hooks do not receive that list. A running conversation keeps what it was started with; a change applies from its next start.": "关闭时就没有这份记录：Bash 命令之后不会显示改动，你自己的钩子也收不到这份列表。正在运行的对话保持它启动时的设置；更改从它下次启动起生效。",
   // 主开发 r4483: the entry label of chat conversations (Settings → Claude; src/harness-settings-words.js + src/lib/entry-label-words.js)
