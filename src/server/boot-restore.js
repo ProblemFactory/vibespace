@@ -216,7 +216,7 @@ let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the l
 function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
-  readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null,   // r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
+  readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null, pipeScanReads = 8, onPipeScanTurn = null,   // r10140: the pipe scan's bound (a seam) and its turns · r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
   refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
@@ -1966,16 +1966,37 @@ function restoreSessions() {
 // survives server restarts by itself. Restore = re-open the pipe by sid with
 // the daemon's offset-reattach; failure leaves the meta for the view-only
 // rescue (never deletes — the transcript is intact either way).
-function restoreAgentdPipeSessions() {
-  let metas = [];
-  try { metas = fs.readdirSync(META_DIR).filter((f) => f.endsWith('.json')); } catch { return; }
-  for (const mf of metas) {
-    let meta = null; try { meta = JSON.parse(fs.readFileSync(path.join(META_DIR, mf), 'utf-8')); } catch { continue; }
-    if (!meta?.agentdPipe) continue;
+// r10140 (主开发; lane lg-store-writes): THE DEVICE PIPE SESSIONS' RESTORE READS ITS FOLDER OFF THE LOOP. The meta folder holds the record
+// of every conversation a hub ever kept, a stopped one too: A HUNDRED THOUSAND AND MORE IS AN ORDINARY FOLDER (主开发's standing word), and
+// this restore ran inside create(), before the listen, reading and parsing EVERY record in ONE turn. Now the names stream (opendir), the
+// records are read OFF the loop `pipeScanReads` at a time, and ONE loop turn handles at most that many (THE BOUND): a look for the pipe's
+// own mark before any parse — only a pipe session's record is parsed — then the same registration as before, its record in hand (an owed
+// copy first, never a second read of the file on the loop). The sessions it re-opens were already put in the live set only once their
+// device answered (hosts.device(), after the scan's own turn), so no caller waited on the scan ending in its turn
+async function restoreAgentdPipeSessions() {
+  let dir; try { dir = await fs.promises.opendir(META_DIR); } catch { return; }
+  const reads = Math.max(1, Number(pipeScanReads) || 8);
+  const handle = async (batch) => {
+    const got = await Promise.all(batch.map((mf) => fs.promises.readFile(path.join(META_DIR, mf), 'utf-8').then((t) => [mf, t], () => [mf, null])));
+    if (onPipeScanTurn) onPipeScanTurn(got.length);   // the seam: the records THIS loop turn handles
+    for (const [mf, text] of got) { try { pipeRecord(mf, text); } catch (e) { console.warn(`[restore] daemon pipe record ${mf}: ${(e && e.message) || e}`); } }
+  };
+  let names = [];
+  for await (const ent of dir) {
+    if (!ent.name.endsWith('.json')) continue;
+    names.push(ent.name);
+    if (names.length >= reads) { const b = names; names = []; await handle(b); }
+  }
+  if (names.length) await handle(names);
+  function pipeRecord(mf, text) {
+    if (text == null || !text.includes('"agentdPipe"')) return;   // not a pipe session's record: never parsed
+    let meta = null; try { meta = JSON.parse(text); } catch { return; }
+    if (!meta?.agentdPipe) return;
     const sockFile = mf.slice(0, -5);
     const id = 'sess-' + sockFile.replace(/^cw-/, '');
-    if (activeSessions.has(id)) continue;
-    persistNoStart(sockFile, meta, { readSessionMeta, writeSessionMeta }); // r5
+    if (activeSessions.has(id)) return;
+    const metaAt = (s) => { if (owedMeta) { const o = owedMeta(s); if (o !== undefined) return o; } return meta; };   // its record in hand: an owed copy first
+    persistNoStart(sockFile, meta, { readSessionMeta: metaAt, writeSessionMeta }); // r5
     PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta
     const session = sessionFromMeta(meta, { // transport-only + per-path facts (win over the shared ones)
       mode: 'chat', backend: meta.backend || 'claude',
@@ -2050,7 +2071,7 @@ function restoreAgentdPipeSessions() {
     }).catch((e) => console.warn(`[restore] daemon pipe session ${id} not re-opened (view-only rescue covers it): ${e.message}`));
   }
 }
-try { restoreAgentdPipeSessions(); } catch (e) { console.warn('[restore] agentd pipe scan failed:', e.message); }
+restoreAgentdPipeSessions().catch((e) => console.warn('[restore] agentd pipe scan failed:', e.message));   // r10140: off the loop (its own turns)
 
 // ── B-1525 second half: boot AUTO RE-ADOPT of orphaned remote keeper sessions ──
 // Pod-level death kills every local dtach; the dead-socket cleanup preserves
