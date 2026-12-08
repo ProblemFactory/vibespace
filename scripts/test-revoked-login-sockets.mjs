@@ -15,6 +15,15 @@
 //      target on another machine, judged at its upgrade, then parked on the forward a stand-in HOLDS; the login signs out while the
 //      forward is held, then the forward answers. LAW: a viewer whose login was revoked before its join never joins. TODAY: it JOINS.
 //   ② also reads L3 on the real hub: THE CHANGER's OWN PAGE STAYS (its socket still acts after the change, heard on its fresh login).
+// B-2c22 U2's FIRST COMMIT, THE HARM MEASURED IN THE PIPED FORM (主开发 r10171: the hub behind the interface, VIBESPACE_START_FD), in
+// this process: the REAL interface and its REAL table in front of the hub's REAL party on a real link, behind the REAL PipedAuth.
+//   ⑤ A SIGN-OUT WITH A SECOND TAB, PIPED: the interface's /api/logout drops the login and tells the hub nothing. LAW: the second
+//      tab's connection ends. TODAY: it stays open and an act it sends is taken by the hub's road.
+//   ⑥ A CHANGED SIGN-IN WORD WITH A SECOND LOGIN, PIPED: the hub is told only the state line. LAW: the other login's connection
+//      ends; L3, the changer's own page stays (moved to its fresh login). TODAY: the other stays and acts.
+//   ⑦ A VAULT LOCK, PIPED, EVERY ROAD (r10171 (e)): one login holds a socket on each road U1's census names (the page socket, a
+//      site socket, the desktop stream, the live view, a private mount); the REAL vault locks through the REAL vault hooks. LAW: every
+//      road ends, the page socket with its 4401. TODAY: the page socket alone ends (PipedAuth.revokeAllTokens ends no kept socket).
 // A red leg names its harm in plain words. ③ and ④ keep their sockets as the hub's dispatcher does (path-mounts' own callback; the
 // dispatcher's line before the desktop bridge — test-login-sockets' census pins the hub's own lines).
 import fs from 'node:fs';
@@ -158,5 +167,148 @@ const draftAct = async (from, witness, key) => { if (!alive(from)) return false;
     scOpen === true && scActs === true, { sc: { ended: sc.ended, endCode: sc.endCode }, witOpen: wit ? alive(wit) : null });
   for (const s of [sc, so, wit].filter(Boolean)) { try { s.ws.terminate(); } catch { } }
 }
+
+// ── ⑤ ⑥ ⑦ THE PIPED FORM (B-2c22 U2, 主开发 r10171): the REAL interface (src/interface/index.js over the REAL table src/interface/signin.js)
+// in front of the hub's REAL party (src/server/interface-party.js) on a real link, behind the REAL PipedAuth (src/server/piped-auth.js),
+// in this process. Each page socket reaches the hub as a channel socket and is kept as the hub's dispatcher keeps it (server.js: the
+// judge, auth.holdSocket, the road; one stand-in road a path, each an echo that notes what it was sent). The lock is the REAL vault
+// engine's, through the REAL src/server/vault-hooks.js; the revoke line goes on the link as hub-port says it (a suite hands its own).
+{
+  const crypto = require('node:crypto');
+  const express = require('express');
+  const quiet = { log() { }, warn() { }, error() { } };
+  const SI = require(path.join(repo, 'src/interface/signin.js'));
+  const IX = require(path.join(repo, 'src/interface/index.js'));
+  const P = require(path.join(repo, 'src/server/interface-party.js'));
+  const { PipedAuth } = require(path.join(repo, 'src/server/piped-auth.js'));
+  const VE = require(path.join(repo, 'src/server/vault-engine.js'));
+  const { wireVaultHooks, SIGNED_OUT_CODE } = require(path.join(repo, 'src/server/vault-hooks.js'));
+  const WORD_P = 'revoked piped suite word one', WORD_P2 = 'revoked piped suite word two';
+  const SAME = { 'sec-fetch-site': 'same-origin' };
+  const tokenIn = (cookies) => { for (const c of cookies) { const m = /^vs_token=([a-f0-9]+);/.exec(c); if (m) return m[1]; } return null; };
+  const ask = (port, method, p, { headers = {}, body } = {}) => new Promise((resolve) => {
+    const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    const q = http.request({ host: '127.0.0.1', port, method, path: p, agent: false, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } }, (r) => {
+      let d = ''; r.setEncoding('utf8'); r.on('data', (c) => { d += c; }); r.on('end', () => resolve({ status: r.statusCode, cookies: [].concat(r.headers['set-cookie'] || []) }));
+    });
+    q.on('error', (e) => resolve({ status: 0, error: e.code, cookies: [] }));
+    if (data) q.write(data); q.end();
+  });
+  const ROADS = { ws: '/ws', proxy: '/proxy/site/', desktop: '/api/desktop/d1/stream', browser: '/api/browser/stream', svc: '/svc/priv/' };
+  const roadOf = (p) => (p === '/ws' ? 'ws' : p.startsWith('/proxy/') ? 'proxy' : /^\/api\/desktop\/[^/]+\/stream$/.test(p) ? 'desktop' : p === '/api/browser/stream' ? 'browser' : p.startsWith('/svc/') ? 'svc' : null);
+  async function pipedWorld() {
+    const dir = scratch('revoked-piped'); fs.mkdirSync(dir, { recursive: true }); fs.chmodSync(dir, 0o700);   // the table's folder: this account's alone
+    const table = SI.create({ file: path.join(dir, 'auth.json'), log: quiet }); await table.load();
+    const I = IX.create({ signin: table, log: quiet });
+    const where = await I.listen(0, '127.0.0.1');
+    const sock = path.join(dir, 'link.sock');
+    const linkSrv = net.createServer((x) => I.attachLink(x)).listen(sock); await new Promise((r) => linkSrv.once('listening', r));
+    let stateFn = () => { }, party = null, orders = 0;
+    const auth = new PipedAuth(dir, { subscribe: (fn) => { stateFn = fn; }, revoke: (why) => { party.mux.control({ op: 'signin-revoke-all', id: ++orders, why }); }, revokePending: () => false, revokeFloor: () => 0, log: quiet });
+    const app = express(); app.use(auth.middleware()); auth.registerRoutes(app);
+    app.get('/api/home', (req, res) => res.json({ ok: true }));
+    const hub = http.createServer(app), taken = [], roads = {};
+    for (const name of Object.keys(ROADS)) {
+      const w = new WebSocketServer({ noServer: true });
+      w.on('connection', (c) => c.on('message', (d) => { taken.push(String(d)); try { c.send('echo:' + String(d)); } catch { } }));
+      roads[name] = w;
+    }
+    hub.on('upgrade', (req, socket, head) => {   // THE DISPATCHER's order, as server.js's: the judge, the keep, the road
+      const name = roadOf((req.url || '').split('?')[0]);
+      if (!name || !auth.requestAuthed(req)) { try { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); } catch { } return; }
+      auth.holdSocket(req, socket);
+      roads[name].handleUpgrade(req, socket, head, (c) => roads[name].emit('connection', c, req));
+    });
+    const k = crypto.randomBytes(32).toString('hex'); I.admit({ party: 'hub', digest: crypto.createHash('sha256').update(k).digest('hex') });
+    party = await P.join({ start: { party: 'hub', secret: k, link: sock }, server: hub, onSignin: (m) => stateFn(m), log: quiet });
+    const port = where.port;
+    const first = await ask(port, 'POST', '/api/auth/set-password', { headers: SAME, body: { newPassword: WORD_P } });
+    const told = await until(() => (auth.passwordEnabled === true && auth.enabled === true ? true : null), 3000);
+    const login = async (w = WORD_P) => tokenIn((await ask(port, 'POST', '/api/login', { headers: SAME, body: { password: w } })).cookies);
+    const page = (p, tok) => {   // a page socket through the interface's port, as the page's own origin
+      const s = { opened: false, refused: null, ended: false, endCode: null, heard: [] };
+      s.ws = new WebSocket(`ws://127.0.0.1:${port}${p}`, { headers: { Cookie: `vs_token=${tok}`, Origin: `http://127.0.0.1:${port}`, ...SAME } });
+      s.ws.on('open', () => { s.opened = true; });
+      s.ws.on('unexpected-response', (q, r) => { s.refused = r.statusCode; try { r.resume(); } catch { } });
+      s.ws.on('message', (d) => { if (s.heard.length < 400) s.heard.push(String(d)); });
+      s.ws.on('close', (code) => { s.ended = true; s.endCode = code; });
+      s.ws.on('error', () => { });
+      return s;
+    };
+    const close = async () => {
+      try { party.mux.destroy(); } catch { } try { hub.close(); } catch { }
+      for (const w of Object.values(roads)) { try { w.close(); } catch { } }
+      try { await I.close(); } catch { } try { linkSrv.close(); } catch { }
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
+    };
+    return { port, set: first.status === 200 && !!told, login, page, auth, roads, taken, ask: (m, p, o) => ask(port, m, p, o), close };
+  }
+  // an ACT on a page socket after its login ended: sent only while it stands, TAKEN when the hub's road notes it
+  const actTaken = async (W, s, key) => { if (!alive(s)) return false; try { s.ws.send(key); } catch { return false; } return (await until(() => (W.taken.includes(key) ? true : null), 2000)) === true; };
+  const endedBy = (s, ms = 5000) => until(() => (s.ended ? true : null), ms).then((v) => v === true);   // r10036 (c): its OWN close event
+
+  // ⑤ A SIGN-OUT WITH A SECOND TAB, PIPED: the interface's /api/logout drops the login from its table and tells the hub nothing
+  {
+    const W = await pipedWorld();
+    const A = await W.login(), B = await W.login();
+    const t1 = W.page('/ws', A), t2 = W.page('/ws', A), wit = W.page('/ws', B);
+    await Promise.all([settled(t1), settled(t2), settled(wit)]);
+    const opened = alive(t1) && alive(t2) && alive(wit);
+    const out = await W.ask('POST', '/api/logout', { headers: { ...SAME, cookie: `vs_token=${A}` } });
+    const homeAfter = (await W.ask('GET', '/api/home', { headers: { accept: 'application/json', cookie: `vs_token=${A}` } })).status;
+    const t2Closed = await endedBy(t2);
+    const taken = await actTaken(W, t2, 'piped-after-its-sign-out');
+    check(`⑤ A SIGN-OUT WITH A SECOND TAB, PIPED (LAW: the second tab's connection ends with the login) — the table set and told (${W.set}); two tabs of one login and a second login, all open (${opened}); the first tab signed out at the interface (${out.status}; its home read now ${homeAfter}); the second tab's connection is ${alive(t2) ? 'STILL OPEN' : 'ended'} and an act it sent was ${taken ? 'TAKEN' : 'not taken'} — THE HARM WHEN RED: in the piped form a sign-out tells the hub nothing, so the other tab goes on acting`,
+      W.set && opened === true && out.status === 200 && homeAfter === 401 && t2Closed && !alive(t2) && !taken, { t2Closed, t2: { ended: t2.ended, endCode: t2.endCode }, out: out.status, homeAfter, kept: W.auth.sockets.count() });
+    for (const x of [t1, t2, wit]) { try { x.ws.terminate(); } catch { } }
+    await W.close();
+  }
+  // ⑥ A CHANGED SIGN-IN WORD WITH A SECOND LOGIN, PIPED: the interface's set-password revokes every login and issues the changer a
+  // fresh one; the hub is told only the state line. ⑥ also reads L3: THE CHANGER's OWN PAGE STAYS (moved to its fresh login)
+  {
+    const W = await pipedWorld();
+    const C = await W.login(), O = await W.login();
+    const sc = W.page('/ws', C), so = W.page('/ws', O);
+    await Promise.all([settled(sc), settled(so)]);
+    const opened = alive(sc) && alive(so);
+    const ch = await W.ask('POST', '/api/auth/set-password', { headers: { ...SAME, cookie: `vs_token=${C}` }, body: { current: WORD_P, newPassword: WORD_P2 } });
+    const fresh = tokenIn(ch.cookies);
+    const otherHome = (await W.ask('GET', '/api/home', { headers: { accept: 'application/json', cookie: `vs_token=${O}` } })).status;
+    const soClosed = await endedBy(so);
+    const oTaken = await actTaken(W, so, 'piped-other-after-the-change');
+    const cTaken = await actTaken(W, sc, 'piped-changer-after-the-change');
+    check(`⑥ A CHANGED SIGN-IN WORD WITH A SECOND LOGIN, PIPED (LAW: the other login's connection ends) — the table set and told (${W.set}); two logins open (${opened}); the first changed the word at the interface (${ch.status}, a fresh login for it: ${!!fresh}); the other login's home read now ${otherHome}; its connection is ${alive(so) ? 'STILL OPEN' : 'ended'} and an act it sent was ${oTaken ? 'TAKEN' : 'not taken'} — THE HARM WHEN RED: in the piped form a changed word tells the hub only the state line, so another device keeps a live connection`,
+      W.set && opened === true && ch.status === 200 && !!fresh && otherHome === 401 && soClosed && !alive(so) && !oTaken, { soClosed, so: { ended: so.ended, endCode: so.endCode }, ch: ch.status, otherHome, kept: W.auth.sockets.count() });
+    check(`⑥ L3 THE CHANGER's OWN PAGE STAYS, PIPED (LAW: the person who changed the word is not thrown out by it) — the changer's socket is ${alive(sc) ? 'still open' : 'ENDED'} and an act it sent after the change was ${cTaken ? 'TAKEN' : 'NOT taken'} — THE HARM WHEN RED: the change signs out the person who made it`,
+      alive(sc) === true && cTaken === true, { sc: { ended: sc.ended, endCode: sc.endCode } });
+    for (const x of [sc, so]) { try { x.ws.terminate(); } catch { } }
+    await W.close();
+  }
+  // ⑦ A VAULT LOCK, PIPED, EVERY ROAD (主开发 r10171 (e)): one login holds a socket on each road U1's census names — the page socket,
+  // a site socket, the desktop stream, the live view, a private mount; the REAL vault locks
+  {
+    const W = await pipedWorld();
+    const vd = scratch('revoked-piped-vault'); fs.mkdirSync(vd, { recursive: true });
+    const v = VE.create({ dataDir: vd, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, register: false });
+    wireVaultHooks({ vault: v, auth: W.auth, wss: W.roads.ws, log: quiet });
+    const setUp = await v.setup('revoked piped suite vault word', {});
+    const A = await W.login();
+    const s = {}; for (const [name, p] of Object.entries(ROADS)) s[name] = W.page(p, A);
+    await Promise.all(Object.values(s).map((x) => settled(x)));
+    const opened = Object.values(s).every((x) => alive(x));
+    v.lock('door');
+    const names = Object.keys(ROADS);
+    const ends = await Promise.all(names.map((n) => endedBy(s[n])));
+    const ended = Object.fromEntries(names.map((n, i) => [n, ends[i]]));
+    const takenAfter = {}; for (const n of names) takenAfter[n] = await actTaken(W, s[n], `piped-${n}-after-the-lock`);
+    const left = names.filter((n) => !ended[n]);
+    check(`⑦ A VAULT LOCK, PIPED, EVERY ROAD (LAW: every road of every login ends; the page socket with its ${SIGNED_OUT_CODE}) — the vault set (${!!(setUp && setUp.ok)}); a socket of one login open on each of ${names.join(', ')} (${opened}); after the lock the page socket ended with ${s.ws.endCode}; ${left.length ? `STILL OPEN: ${left.join(', ')}` : 'every road ended'}; acts taken after it: ${names.filter((n) => takenAfter[n]).join(', ') || 'none'} — THE HARM WHEN RED: in the piped form a lock ends the page socket alone, and a site, a desktop, the live view and a private mount go on`,
+      !!(setUp && setUp.ok) && opened === true && s.ws.endCode === SIGNED_OUT_CODE && left.length === 0 && !names.some((n) => takenAfter[n]), { ended, codes: Object.fromEntries(names.map((n) => [n, s[n].endCode])), kept: W.auth.sockets.count() });
+    for (const x of Object.values(s)) { try { x.ws.terminate(); } catch { } }
+    try { v.close(); } catch { } try { fs.rmSync(vd, { recursive: true, force: true }); } catch { }
+    await W.close();
+  }
+}
+
 console.log(failed ? `\n${failed} FAILED (${passed} passed)` : `\nALL PASS (${passed})`);
 process.exit(failed ? 1 : 0);
