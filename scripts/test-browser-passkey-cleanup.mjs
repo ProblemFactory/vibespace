@@ -1623,7 +1623,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     };
     const tr = await twoRoads(null), ro = await sameDocAgain(null);
     ok(tr.roads && tr.reporters === 1 && ro.first === 1 && ro.reporters === 1, 'B-23e3 SHAPE A (r10036 (2)) ONE REPORTER A DOCUMENT, BY CONSTRUCTION: two roads at once on one tab, and a road reaching a document that already holds this arm\'s reporter (the arm\'s own reach, or an earlier road) — each ends with ONE reporter on the current document (the second put refused by the document\'s mark)', { tr, ro });
-    const noMark = MK.write(DS_FILE, anchored(dsK, '    if (mark && at.get(String(fid)) === mark) return;\n', '', 'kept: no mark at the put'), 'kept-no-mark');
+    const noMark = MK.write(DS_FILE, anchored(dsK, '    if (mark && at.get(String(fid)) === mark) return false;\n', '', 'kept: no mark at the put'), 'kept-no-mark');
     const trR = await twoRoads(noMark), roR = await sameDocAgain(noMark);
     ok(trR.reporters === 2 && roR.reporters === 2, 'B-23e3 SHAPE A RED «no mark at the put» (r10036 (2)): each order puts a SECOND reporter on the same document — two records, two prompts for one ask', { trR, roR });
     // 主开发 r10081 (e): THE REPORTER-STANDS STATE on the stand-ins (the hub's own read, X.D._reporterOn): set ONCE, only when the
