@@ -190,7 +190,8 @@ console.log('⑫ the old cache\'s move, a real store');
 const CS = require(path.join(REPO, 'src/channel-store.js'));
 const REC = require(path.join(REPO, 'src/channel-record.js'));
 const SW = require(path.join(REPO, 'src/store-writer.js'));
-const moveScene = async (mod) => {
+const OMR = require(path.join(REPO, 'src/old-mail-run.js'));   // r10010 (4): the reserved name, from its one place
+const moveScene = async (mod, { reserved = false } = {}) => {
   const dir = path.join(ROOT, `store-${++seq}`); fs.mkdirSync(dir, { recursive: true });
   const w = SW.create({ log: { log() {}, warn() {}, error() {} } });
   let clk = 1000;   // the files are cached at 1000; the move begins later (it takes only what was cached BEFORE it began)
@@ -200,10 +201,12 @@ const moveScene = async (mod) => {
   await st.attachmentPut('lark-a', 'oc_1', 'k1', { msg: 'om_1', data: Buffer.from('DECK!'), name: 'deck.pdf', mime: 'application/pdf' });
   await st.attachmentPut('lark-a', 'oc_1', 'bare', { msg: null, data: Buffer.from('BARE'), name: 'b.txt', mime: 'text/plain' });
   await st.attachmentPut('lark-a', 'oc_1', 'k9', { msg: 'om_gone', data: Buffer.from('NOREC'), name: 'n.txt', mime: 'text/plain' });
+  if (reserved) await st.attachmentPut('lark-a', 'oc_1', OMR.keptBodyName('om_1'), { msg: 'om_1', data: Buffer.from('<p>kept</p>'), mime: 'text/html', textFrom: 'html' });   // the older mails' run's part: its message IS in the log
   try { if (typeof w.durable === 'function') await w.durable(st.logPath('lark-a', 'oc_1')); } catch { }   // the log on disk before the move reads it
   clk = 5000;
   const moved = typeof st.moveOldAttachments === 'function' ? await st.moveOldAttachments({ accounts: [{ id: 'lark-a', kind: 'lark' }], convsOf: () => ['oc_1'] }) : null;
   const kept = await st.files.get({ account: 'lark-a', kind: 'lark', conv: 'oc_1', msg: 'om_1', msgAt: rec.at, att: 'k1', name: 'deck.pdf', mime: 'application/pdf' });
+  const reservedStill = !!st.attachmentGet('lark-a', 'oc_1', OMR.keptBodyName('om_1'), 'om_1');
   const bareStill = !!st.attachmentGet('lark-a', 'oc_1', 'bare'), norecStill = !!st.attachmentGet('lark-a', 'oc_1', 'k9', 'om_gone'), oldStill = !!st.attachmentGet('lark-a', 'oc_1', 'k1', 'om_1');
   // THE MOVE's LEDGER, read off the loop before the (synchronous) runner is ever asked (7/n's MUST 3): absent, recorded, torn
   const ID12 = '2026-11-b5ab4-old-attachments-kept';
@@ -212,7 +215,7 @@ const moveScene = async (mod) => {
   const recorded = await st.oldAttachmentsMoved(ID12), other = await st.oldAttachmentsMoved('another-id');
   fs.writeFileSync(st.filesMovedLedger, '{"applied": {');
   const torn = await st.oldAttachmentsMoved(ID12);
-  return { moved, kept: kept && kept.file ? fs.readFileSync(kept.file, 'utf8') : null, month: kept && kept.record && kept.record.month, bareStill, norecStill, oldStill, ledger: { none, recorded, other, torn } };
+  return { moved, kept: kept && kept.file ? fs.readFileSync(kept.file, 'utf8') : null, month: kept && kept.record && kept.record.month, bareStill, norecStill, oldStill, reservedStill, ledger: { none, recorded, other, torn } };
 };
 const STORE_REL = 'src/channel-store.js', STORE_SRC = fs.readFileSync(path.join(REPO, STORE_REL), 'utf8');
 const ENGINE_SRC12 = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
@@ -223,6 +226,15 @@ ok(f12.ledger.none === false && f12.ledger.recorded === true && f12.ledger.other
 ok(f12.moved && f12.moved.moved === 1 && f12.moved.stayed === 2 && f12.kept === 'DECK!' && f12.month === '2026-10' && !f12.oldStill && f12.bareStill && f12.norecStill && f12r.kept === null && f12r.oldStill,
   `⑫ a real store's old cache: the file its message names moved (${f12.moved && f12.moved.moved}) into the month of its message (${f12.month}); a bare id and a message the log does not hold STAYED (${f12.moved && f12.moved.stayed}), the old look-up still finds them — RED (no move): the kept layout finds nothing (the old cache left out of the layout)`, JSON.stringify({ f12, f12r }));
 
+// ⑫c 主开发 r10010 (4): THE MOVE NEVER ADOPTS A RESERVED PART — the older mails' run's body:<id> (its message in the log) stays the
+// cache's own — RED: a copy of the store without that guard moves it into the kept files
+{
+  const g = await moveScene(CS, { reserved: true });
+  const NO_GUARD = require(MC.write(STORE_REL, anchored(STORE_SRC, " && !OldMailRun.isKeptBodyName(String(meta.id))) metas.push({ n, meta });", ") metas.push({ n, meta });", 'the move adopts a reserved part'), 'move-adopts-reserved'));
+  const gr = await moveScene(NO_GUARD, { reserved: true });
+  ok(g.reservedStill && g.moved && g.moved.moved === 1 && g.moved.stayed === 3 && g.kept === 'DECK!' && !gr.reservedStill && gr.moved && gr.moved.moved === 2,
+    `⑫c the old cache's move beside a reserved part (${OMR.keptBodyName('om_1')}, its message in the log): the file moved (${g.moved && g.moved.moved}), the reserved part STAYED in the cache — RED (no guard): moved ${gr.moved && gr.moved.moved}, the part gone from the cache`, JSON.stringify({ g: g.moved, gr: gr.moved }));
+}
 console.log('⑬ the tally');
 const r13 = scene(), F13 = CF.createChannelFiles({ root: r13 });
 await F13.put({ ...ID, att: 't1', stream: chunks(['aaaa']) }); await F13.put({ ...ID, att: 't2', stream: chunks(['bbbbbb']) });

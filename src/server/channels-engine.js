@@ -188,6 +188,7 @@ const agentEnvelope = (e) => (e && typeof e === 'object' ? { ...e, anchorId: age
 const agentFacts = (list) => Facts.mapFactStrings(list, { name: (v) => peerName(v, 200) || '', id: (v) => agentText(v, { kind: 'line', max: 320 }), line: (v) => agentText(v, { kind: 'line', max: 200 }) });
 const { threadsOf: threadsRow, reactionsOf: reactionsRow, revisionsOf: revisionsRow, METHOD_GATES } = require('../channels/index.js');   // + lane message-facts: `factsOf` is declared by its gate
 const { searchRowOf } = require('../channels/index.js');   // design 010: the vendor's own search row (never a vendor name here)
+const OldMailRun = require('../old-mail-run.js');   // r9873 U2 (PURE): the older mails' run — the landing's form in one place (r10010 (1))
 const SR = require('../channel-search.js');   // design 010 (PURE): the merge, the refusal table, the snippet bound
 // lane dc-channels-seams (rv-channels-core C11): the three families `create()` composes over ONE context object (the composition root)
 const ChannelsAccess = require('./channels-access.js');
@@ -8350,7 +8351,7 @@ function create(deps = {}) {
   // mails. The stored record is never rewritten: the agent's copy carries the derived text and rows, through agentCopy (the belt)
   /** r9873 U1 (M1): the RESERVED name of a kept formatted part for a mail with no body row — the cache's slot is its message and this
    *  name (no vendor id has this form: Gmail's parts are part:<n>, a picture inline:<k>) */
-  const keptBodyName = (r) => `body:${String(r && r.vendorId)}`;
+  const keptBodyName = (r) => OldMailRun.keptBodyName(r && r.vendorId);   // r10010 (1): the landing's form in ONE place (src/old-mail-run.js)
   const KEPT_PER_READ = 50, KEPT_INLINE_RE = /^inline:[1-9][0-9]{0,3}$/;   // the head read's bound is the store's (KEPT_BODY_HEAD_BYTES, 2 MiB)
   const KEPT_LINES = Object.freeze({
     notKept: '(this mail\'s formatted part — its link addresses and pictures — is not kept on this hub; the text above is as it was stored)',
@@ -8382,7 +8383,8 @@ function create(deps = {}) {
     const b = r && r.vendorId && Array.isArray(r.attachments) ? r.attachments.find((a) => a && a.role === 'body' && a.id) : null;
     if (!b && r && r.vendorId) {   // r9873 U1 (M1): the old kind with no body row — its kept part only in the cache, under the reserved name
       const hit = await store.attachmentGetAsync(adapterId, convId, keptBodyName(r), String(r.vendorId));
-      return hit && hit.file ? { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}`, textFrom: (hit.meta && hit.meta.textFrom) || null } : null;
+      // r10010 (5): the memo's mark carries the fact — a part kept again with the other fact is derived anew
+      return hit && hit.file ? { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}#${(hit.meta && hit.meta.textFrom) || ''}`, textFrom: (hit.meta && hit.meta.textFrom) || null } : null;
     }
     const rec = b ? adapterRecords().adapters.find((x) => x.id === adapterId) : null;
     if (!b || !rec) return null;
@@ -8396,7 +8398,7 @@ function create(deps = {}) {
       } catch (err) { if (!(err && err.code === 'ENOENT')) { failed = err || new Error('unknown'); if (!KEPT_LASTING_RE.test(String(err && err.code))) log.warn(`[channels] ${adapterId}/${convId}: a kept file could not be looked up (${(err && err.code) || (err && err.message) || err})`); } }
     }
     const hit = await store.attachmentGetAsync(adapterId, convId, att, msg);
-    if (hit && hit.file) return { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}`, textFrom: (hit.meta && hit.meta.textFrom) || null };   // r9873 U1: the fact beside it
+    if (hit && hit.file) return { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}#${(hit.meta && hit.meta.textFrom) || ''}`, textFrom: (hit.meta && hit.meta.textFrom) || null };   // r9873 U1: the fact beside it (r10010 (5): in the mark too)
     const e = adapterFor(rec), held = e && e.adapter && typeof e.adapter.heldAttachment === 'function' ? e.adapter.heldAttachment(msg, att) : null;
     if (held && held.data) {
       try {

@@ -167,6 +167,7 @@ const SR = require('./store-read.js'); // PURE: what ONE read of a store answers
 const SRH = require('./store-read-hold.js');   // B-f276 family (主开发 r3188): the store-read law's helper — each account's people memo
 const SH = require('./store-hold.js'); // B-f276 1b (主开发 r809): THE STORE HOLD — one per family: the read, the hold, the ladder, the lift
 const crypto = require('crypto');
+const OldMailRun = require('./old-mail-run.js');   // r10010 (4) (PURE): the reserved name of a kept part — never adopted by the old-attachments move
 const PC = require('./channel-index-pieces.js');   // row B-f37d A1: the one index file, read in pieces (PURE)
 const { DEDUP_SETS_BYTES, DEDUP_SET_BYTES, DEDUP_ID_BYTES, DEDUP_PLACE_BYTES, cacheRow } = require('./cache-bounds.js');   // row B-5ab4 (主开发 r7288 (1), r7731): the dedup sets' bound, in the one place of constants (PURE)
 const { sideKey, validateSide, isSystemRecord, asSystemRecord, isDraftRecord, asDraftRecord, isFileRow } = require('./channel-record.js');   // + the system pair: lane lark-system-records; + the draft pair: lane gmail-draft-not-a-message
@@ -4168,7 +4169,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (!/^[0-9a-f]{40}\.json$/.test(n)) continue;
           let meta = null;
           try { meta = JSON.parse(await fs.promises.readFile(path.join(cDir, n), 'utf-8')); } catch { /* unreadable: it stays */ }
-          if (meta && meta.msg && meta.id && !(Number(meta.at) >= began)) metas.push({ n, meta }); else out.stayed++;   // a bare id stays (the old look-up finds it)
+          // r10010 (4): a RESERVED part (the older mails' run's body:<id>) is the cache's own — never adopted into the kept files
+          if (meta && meta.msg && meta.id && !(Number(meta.at) >= began) && !OldMailRun.isKeptBodyName(String(meta.id))) metas.push({ n, meta }); else out.stayed++;   // a bare id stays (the old look-up finds it)
         }
         if (!metas.length) continue;
         const want = new Set(metas.map((x) => String(x.meta.msg))), found = new Map();
