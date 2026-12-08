@@ -338,9 +338,12 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   const pass = {
     backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks, folds,
     // THE KEPT SEED (主开发 r9606 law b): a pass that may be kept hashes the file's own bytes as it walks them (every line, read or not:
-    // a line past the line bound by its length), each checkpoint noting the digest of the bytes before it; `confirm` {byte, want} is
-    // a kept state's line start: the digest there is taken as the walk passes it (`got`), and a kept seed is confirmed only when equal
-    hash: hashed ? crypto.createHash('sha1') : null, confirm: null,
+    // a line past the line bound by its length), each checkpoint noting the digest of the bytes before it. r10299 (1): THE CHECK IS OF
+    // THE SEED ITSELF — `digests` holds the digest at every checkpoint's start (kept when a thinning lets the checkpoint go) and at
+    // every WANTED start (want(byte): a resident's own kept checkpoint, asked before the walk passes it); digestAt(byte) answers it
+    hash: hashed ? crypto.createHash('sha1') : null, digests: hashed ? new Map() : null, wants: hashed ? new Set() : null,
+    want(byte) { if (pass.wants && Number.isInteger(byte) && byte >= 0 && !pass.digests.has(byte)) pass.wants.add(byte); },
+    digestAt(byte) { return pass.digests ? pass.digests.get(byte) : undefined; },
     /** the fold lines' bytes, counted in the pass's bound (codex.js passBytes) */
     foldBytes() { let n = 0; for (const a of folds.values()) n += 64 + 8 * a.length; return n; },
     get fed() { return fed; },
@@ -364,7 +367,7 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
       return freed;
     },
   };
-  const hashOf = (e) => { if (!pass.hash) return; if (pass.confirm && pass.confirm.got === undefined && e.start === pass.confirm.byte) pass.confirm.got = pass.hash.copy().digest('hex'); };
+  const hashOf = (e) => { if (!pass.hash || !pass.wants.has(e.start)) return; pass.wants.delete(e.start); pass.digests.set(e.start, pass.hash.copy().digest('hex')); };
   const hashIn = (e) => { if (pass.hash) pass.hash.update(e.raw ? e.raw : Buffer.from(`\u0000${e.len | 0}\n`)); };
   function feedAll(entries) {
     for (const e of entries) {
@@ -373,7 +376,9 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
       if (!rec || typeof rec !== 'object' || isSub(rec)) { hashIn(e); continue; }
       const key = SEAM.runKeyOf(rec), runStart = key === null || key !== prevKey;
       if (runStart && !mm._pendingRowCut && (checkpoints.length === 0 || e.start - lastCp >= pass.every)) {
-        checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm), ord: st.ord, ...(pass.hash ? { hashAt: pass.hash.copy().digest('hex') } : {}) });   // stage 2a: the mint order's counter, so a range stamps as the pass did; the kept seed: the bytes before it
+        const hashAt = pass.hash ? pass.hash.copy().digest('hex') : null;   // the kept seed: the digest of the bytes before it
+        checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm), ord: st.ord, ...(hashAt ? { hashAt } : {}) });   // stage 2a: the mint order's counter, so a range stamps as the pass did
+        if (hashAt) pass.digests.set(e.start, hashAt);
         lastCp = e.start;
       }
       hashIn(e);
@@ -513,8 +518,23 @@ function passable(backend) {
 // conversation resumes from it instead of walking the whole file. ONE v8 blob: its FORMAT VERSION beside the pass's INPUTS MARK (a state
 // another hub wrote is dropped, never restored into another shape — r10160 (b)); the file it names; the pass's LAST checkpoint (a run
 // start: a checkpoint is never taken mid-run) with the digest of the file's bytes before it; the mint table's columns (read as of the
-// checkpoint's line, as a range reads them). No ledger: the leg compares a kept seed with the whole's (test-kept-seed).
+// checkpoint's line, as a range reads them). No ledger: the leg compares a kept seed with the whole's (test-range-identity §27).
 const KEPT_V = 1;
+const KEPT_CP = ['line', 'start', 'blob', 'peers', 'stamps', 'ord', 'hashAt'], KEPT_MINTS = ['cap', 'n', 'hi', 'lo', 'line', 'multi'];
+/** 主开发 r10299 (2): THE SHAPE MARK — what a kept state's blob depends on, COMPUTED, never kept by hand: the format version, the
+ *  converter's field tables (each carried field with its word, every other map by name, the named locals, the run state, wiring,
+ *  let-go, global), the fields a fresh manager of the backend owns (name and kind) and the fields a state writes of its checkpoint and
+ *  mint table. A state another converter wrote carries another mark: dropped («version»), never restored into this shape */
+const kindOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : v instanceof Map ? 'map' : v instanceof Set ? 'set' : typeof v);
+function shapeOf(backend) {
+  const mm = createMessageManager(backend, 'gap');
+  const own = Object.keys(mm).filter((k) => !WIRING.has(k) && !LET_GO.has(k) && !GLOBAL.has(k) && typeof mm[k] !== 'function').sort().map((k) => [k, kindOf(mm[k])]);
+  return { v: KEPT_V, carried: CARRIED.map((c) => [c.name, c.word]), notAMerge: NOT_A_MERGE.map((c) => c.name), locals: CONVERTER_LOCALS.map((c) => c.name),
+    run: RUN_STATE.map((c) => c.name), wiring: [...WIRING], letGo: [...LET_GO], global: [...GLOBAL], own, cp: KEPT_CP, mints: KEPT_MINTS };
+}
+const markOf = (shape) => crypto.createHash('sha256').update(JSON.stringify(shape)).digest('hex').slice(0, 32);
+const MARKS = new Map();   // backend → its mark (made once a process: one fresh manager)
+function keptMark(backend = 'claude') { let m = MARKS.get(backend); if (!m) { m = markOf(shapeOf(backend)); MARKS.set(backend, m); } return m; }
 /** the kept state's file name (law d): opaque — a hash of the file's identity, the prefix and the thread, never a path, a title or words */
 const keptName = (dev, ino, prefix, threadId) => crypto.createHash('sha256').update(`${dev}:${ino}:${prefix}:${threadId || ''}`).digest('hex');
 /** → the kept state's bytes (a Buffer), or null when the pass cannot be kept (not hashed, no checkpoint) */
@@ -522,9 +542,9 @@ function keptOf(pass, file) {
   const cp = pass && pass.checkpoints[pass.checkpoints.length - 1];
   if (!pass || !pass.hash || !cp || typeof cp.hashAt !== 'string') return null;
   const t = pass.mints;
-  return v8.serialize({ v: KEPT_V, sig: pass.sig, backend: pass.backend, prefix: pass.prefix, threadId: pass.threadId, file,
-    cp: { line: cp.line, start: cp.start, blob: cp.blob, peers: cp.peers, stamps: cp.stamps || [], ord: cp.ord, hashAt: cp.hashAt },
-    mints: { cap: t.cap, n: t.n, hi: t.hi, lo: t.lo, line: t.line, multi: [...t.multi] } });
+  return v8.serialize({ v: KEPT_V, mark: keptMark(pass.backend), sig: pass.sig, backend: pass.backend, prefix: pass.prefix, threadId: pass.threadId, file,
+    cp: Object.fromEntries(KEPT_CP.map((k) => [k, k === 'stamps' ? cp.stamps || [] : cp[k]])),
+    mints: Object.fromEntries(KEPT_MINTS.map((k) => [k, k === 'multi' ? [...t.multi] : t[k]])) });
 }
 const isInt = (x) => Number.isInteger(x) && x >= 0;
 /** a kept state's bytes → { state, pass } (a pass-like object a seed reads: one checkpoint, the mint table) | { bad } — NEVER throws:
@@ -536,6 +556,8 @@ function keptParse(buf, { maxBytes = Infinity, sig = null } = {}) {
   try { s = v8.deserialize(buf); } catch { return { bad: 'unreadable' }; }
   if (!s || typeof s !== 'object') return { bad: 'unreadable' };
   if (s.v !== KEPT_V) return { bad: 'version' };
+  let mark = null; try { mark = typeof s.backend === 'string' ? keptMark(s.backend) : null; } catch { mark = null; }
+  if (!mark || s.mark !== mark) return { bad: 'version' };   // r10299 (2): another converter's shape
   if (sig !== null && s.sig !== sig) return { bad: 'inputs' };
   const f = s.file, cp = s.cp, m = s.mints;
   const shaped = f && typeof f === 'object' && isInt(f.size) && isInt(f.byte) && typeof f.head === 'string' && f.ino != null && f.dev != null
@@ -554,4 +576,4 @@ function keptParse(buf, { maxBytes = Infinity, sig = null } = {}) {
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, KEPT_V, keptName, keptOf, keptParse, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, KEPT_V, keptName, keptOf, keptParse, keptMark, _shapeOfForTest: shapeOf, _markOfForTest: markOf, _setHashBitsForTest };
