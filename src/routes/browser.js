@@ -2452,7 +2452,7 @@ router.get('/api/agent/browser/dialog', async (req, res) => {
  *  sends the agent to this verb). Exported for the fast leg (test-browser-passkey-held). */
 function passkeyHeldLine(L) { const w = String((L && L.held && L.held.words) || 'the passkeys could not be read right now'); return w.charAt(0).toUpperCase() + w.slice(1) + '.'; }
 function passkeyStoreLine(L) { return !L ? '' : L.held ? passkeyHeldLine(L) : L.agentsOff ? 'The owner turned passkeys off for agents on this profile.' : L.keys.length ? `This profile holds ${L.keys.length} passkey${L.keys.length === 1 ? '' : 's'}: ${L.keys.slice(0, 8).map((x) => `${x.rpId} (${x.userName || x.id}, policy ${x.policy})`).join(', ')}.` : 'This profile holds no passkeys — `vibespace-browser passkey register <site>` asks the owner first.'; }
-function passkeyStatusReply(v, L) { const PK = require('../browser-passkey.js'); return ({ ok: true, passkey: PK.passkeyBlock(v), store: L && L.held ? { held: true } : L ? { keys: L.keys.length, agentsOff: L.agentsOff } : null, text: (v.state === PK.PASSKEY_OPEN_CODE || v.state === PK.PASSKEY_ASK_CODE || v.state === 'refused' ? v.text : v.state === 'unknown' ? PK.UNKNOWN_TEXT : v.state === 'pending' ? `A passkey request (${PK.rpWord(v.record.rpId) || 'this site'}) started under ${Math.ceil(PK.PENDING_SAID_MS / 1000)} s ago — a present authenticator may still answer it.` : PK.NONE_TEXT) + (passkeyStoreLine(L) ? ' ' + passkeyStoreLine(L) : '') }); }
+function passkeyStatusReply(v, L) { const PK = require('../browser-passkey.js'); return ({ ok: true, passkey: PK.passkeyBlock(v), store: L && L.held ? { held: true } : L ? { keys: L.keys.length, agentsOff: L.agentsOff } : null, text: (v.state === PK.PASSKEY_OPEN_CODE || v.state === PK.PASSKEY_ASK_CODE || v.state === 'refused' ? v.text : v.state === 'unknown' ? (PK.passkeyBlock(v).text || PK.UNKNOWN_TEXT) : v.state === 'pending' ? `A passkey request (${PK.rpWord(v.record.rpId) || 'this site'}) started under ${Math.ceil(PK.PENDING_SAID_MS / 1000)} s ago — a present authenticator may still answer it.` : PK.NONE_TEXT) + (passkeyStoreLine(L) ? ' ' + passkeyStoreLine(L) : '') }); }
 router.post('/api/agent/browser/passkey', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
@@ -2470,7 +2470,7 @@ router.post('/api/agent/browser/passkey', async (req, res) => {
     if (!armed.ok) return res.status(409).json({ error: armed.error || 'VibeSpace is not watching this browser', code: 'not_watched' });
     const t = dialogTargetFor(k, f, req.body?.profile, { letGo: action === 'cancel' }); // the reach, asked again after the await
     if (!t.ok) return failVerdict(res, t);
-    const v = D.passkeyIn(t.profileId, D.scopeFor(t));
+    const v = D.passkeyIn(t.profileId, D.scopeFor(t), { late: true });   // B-23e3 road (ii) (r10225 (1)): the status's «none» is in words — a late document says the unknown form
     // lane passkey-store-core: the store's answer (publicRow only — never a key) beside the page's state
     const L = typeof D.passkeyList === 'function' ? D.passkeyList(t.profileId) : null;
     if (L && L.held && action !== 'status' && action !== 'cancel') return res.status(503).json({ error: PK.refusedText('passkeys_unread', String(req.body?.rpId || req.body?.ref || '').trim().slice(0, 300) || null), code: 'passkeys_unread' });   // r3261: HELD — the agent told the hold, never «no passkey»
