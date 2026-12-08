@@ -18160,4 +18160,8 @@ export default {
   "The pool of this conversation was not saved — the list of pool marks could not be read.": "这个会话的池没有保存——池标记列表读不出来。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
   "The pool of this conversation was not saved ({why}).": "这个会话的池没有保存（{why}）。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
   "It keeps its pool while it runs; to keep it in its pool when it is resumed, choose the pool again in Session properties › Billing › Pool.": "它运行期间保留它的池；要在恢复时仍留在池中，请在 会话属性 › 计费 › 池 中再次选择这个池。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
+  "The driver process this start opened was ended": "这次启动打开的驱动进程已被结束",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation's next start takes it over": "这次启动可能打开的一个驱动进程没有应答——它会在空闲时自行结束，或由这个会话的下一次启动接管",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "A driver process this start may have opened did not answer — the next Stop ends it once it answers": "这次启动可能打开的一个驱动进程没有应答——下一次「停止」会在它应答后结束它",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "A driver process found in its folder was not opened by this start — left as found": "在它的文件夹里发现的一个驱动进程并不是这次启动打开的——按原样保留",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
 };

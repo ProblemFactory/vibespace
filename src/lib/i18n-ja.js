@@ -18159,4 +18159,8 @@ export default {
   "The pool of this conversation was not saved — the list of pool marks could not be read.": "この会話のプールは保存されませんでした — プールの印の一覧を読めませんでした。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
   "The pool of this conversation was not saved ({why}).": "この会話のプールは保存されませんでした（{why}）。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
   "It keeps its pool while it runs; to keep it in its pool when it is resumed, choose the pool again in Session properties › Billing › Pool.": "実行中はプールを保ちます。再開したときもプールに残すには、セッションのプロパティ › 課金 › プール でもう一度選んでください。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
+  "The driver process this start opened was ended": "この起動が開いたドライバープロセスは終了しました",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation's next start takes it over": "この起動が開いた可能性のあるドライバープロセスが応答しませんでした — アイドル時に自動で終了するか、この会話の次の起動が引き継ぎます",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "A driver process this start may have opened did not answer — the next Stop ends it once it answers": "この起動が開いた可能性のあるドライバープロセスが応答しませんでした — 応答した時点で次の「停止」が終了します",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "A driver process found in its folder was not opened by this start — left as found": "フォルダー内で見つかったドライバープロセスはこの起動が開いたものではありません — 見つかったまま残します",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
 };
