@@ -158,12 +158,23 @@ window.wsReady = () => sock.readyState === 1;`;
   const B = await connect(tB);
   front = B;   // /json/new opened B in front: A is the background tab (the placement's read, and the hosted red's own shape)
   const phase = (P) => P.ev('document.querySelector("#oat-mint")?.dataset.phase || null');
+  // 主开发 r10246 (hotfix 438's hosted run, heavy 4 of 7, its first try: «Cannot read properties of null (reading 'click')» at §3's
+  // Send): A PRESS WAITS ON THE THING IT PRESSES — the control drawn and enabled — and presses it in the same look. A control that
+  // never comes is a red BY NAME with the dialog's phase and the page's own record of every phase it drew; never a sleep, never a
+  // blind click on a node the page has not drawn yet
+  const press = async (P, sel, ms = 10000) => {
+    const q = JSON.stringify(sel);
+    const drawn = await P.waitFor(`(() => { const b = document.querySelector(${q}); return !!b && !b.disabled; })()`, ms);
+    if (!drawn) throw new Error(`the press on ${sel} found nothing to press within ${ms} ms — the dialog's phase ${await P.ev('document.querySelector("#oat-mint")?.dataset.phase || null')}, the phases it drew ${JSON.stringify(await P.ev('window.__phases.map(([p]) => p)'))}`);
+    const done = await P.ev(`(() => { const b = document.querySelector(${q}); if (!b || b.disabled) return false; b.click(); return true; })()`);
+    if (!done) throw new Error(`the press on ${sel}: drawn, then gone before the press`);
+  };
   const fakeFacts = () => (fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
   console.log('§1 press → the link, the dialog stays open (zh, desk 1100)');
   await A.ev('openOat()');
   ok(verdictOf(await A.waitFor('document.querySelector("#oat-run")?.textContent === "开始：在浏览器里登录"')), 'the start button reads 开始：在浏览器里登录');
-  await A.ev('document.querySelector("#oat-run").click()');
+  await press(A, '#oat-run');
   ok(verdictOf(await A.waitFor('document.querySelector("#oat-mint")?.dataset.phase === "waiting-code"')), 'phase waiting-code reached', await phase(A));
   ok(verdictOf(await A.ev('!!document.querySelector("#oat-dialog")')), 'the dialog is STILL OPEN (no terminal, no close)');
   const href = await A.ev('document.querySelector("#oat-open")?.href');
@@ -182,8 +193,12 @@ window.wsReady = () => sock.readyState === 1;`;
   await A.ev('(() => { const i = document.querySelector("#oat-code"); i.value = "fakecode123#FAKESTATE"; i.dispatchEvent(new Event("input")); })()');
   await A.shot('code.png');
   await B.ev('window.__phases.length = 0');
-  await A.ev('document.querySelector("#oat-send").click()');
-  ok(verdictOf(await A.waitFor('document.querySelector("#oat-mint")?.dataset.phase === "saved"')), 'phase saved', await phase(A));
+  // RED CONTROL (r10246): the Send drawn a beat late (taken out of its row and put back 400 ms later, its own handler kept) — the
+  // release's blind click finds nothing there (the hosted first try's TypeError); the press waits for it and presses it
+  const blind = await A.ev('(() => { const b = document.querySelector("#oat-send"); const row = b.parentNode, next = b.nextSibling; b.remove(); setTimeout(() => row.insertBefore(b, next), 400); try { document.querySelector("#oat-send").click(); return "clicked"; } catch (e) { return String(e && e.message); } })()');
+  ok(gateOf(/reading 'click'/.test(blind)), 'RED CONTROL: the release\'s blind click on a Send drawn a beat late throws the hosted first try\'s TypeError', blind);
+  await press(A, '#oat-send');
+  ok(verdictOf(await A.waitFor('document.querySelector("#oat-mint")?.dataset.phase === "saved"')), 'phase saved (the press waited for the Send it pressed)', await phase(A));
   ok(await A.ev('document.querySelector(".oat-saved")?.textContent') === '✓ 已保存 · 有效 1 年', 'the words: ✓ 已保存 · 有效 1 年');
   await A.shot('saved.png');
   // B's own paints, recorded since before the send: its dialog closes itself 2 s after 已保存, and A's screenshot just
@@ -205,11 +220,11 @@ window.wsReady = () => sock.readyState === 1;`;
   const lateAnswer = async (P) => {
     am.clearOat(acct);
     await P.ev('openOat()'); await P.waitFor('!!document.querySelector("#oat-run")');
-    await P.ev('document.querySelector("#oat-run").click()');
+    await press(P, '#oat-run');
     const waiting = await P.waitFor('document.querySelector("#oat-mint")?.dataset.phase === "waiting-code"');
     hold.on = true;
     await P.ev('(() => { window.__phases.length = 0; window.__answers = 0; const i = document.querySelector("#oat-code"); i.value = "latecode#S0"; i.dispatchEvent(new Event("input")); })()');
-    await P.ev('document.querySelector("#oat-send").click()');
+    await press(P, '#oat-send');
     const pushed = await P.waitFor('window.__phases.some(([p]) => p === "saved")'); // the push of the save, drawn first
     const held = hold.held.length;
     release();
@@ -230,9 +245,9 @@ window.wsReady = () => sock.readyState === 1;`;
 
   console.log('§4 zero-copy: the hub browser profile');
   await A.ev('openOat()'); await A.waitFor('!!document.querySelector("#oat-run")');
-  await A.ev('document.querySelector("#oat-run").click()');
+  await press(A, '#oat-run');
   await A.waitFor('document.querySelector("#oat-mint")?.dataset.phase === "waiting-code" && !document.querySelector("#oat-hub-row").hidden');
-  await A.ev('document.querySelector("#oat-hub").click()');
+  await press(A, '#oat-hub');
   await A.waitFor('window.__browsed.length > 0');
   const live = mint.forAccount(acct);
   ok(navs.length === 1 && navs[0].key === 'hu-ab12' && navs[0].url === live.localUrl && verdictOf(/redirect_uri=http%3A%2F%2Flocalhost/.test(live.localUrl)), 'the profile\'s tab is pointed at the $BROWSER URL (localhost callback on the hub)', navs);
@@ -252,10 +267,10 @@ window.wsReady = () => sock.readyState === 1;`;
   console.log('§5b whose token: the pick, then another account\'s sign-in refused (oat-verify F1)');
   const mintTo = async (codeVal) => {
     await A.ev('openOat()'); await A.waitFor('!!document.querySelector("#oat-run")');
-    await A.ev('document.querySelector("#oat-run").click()');
+    await press(A, '#oat-run');
     await A.waitFor('document.querySelector("#oat-mint")?.dataset.phase === "waiting-code"');
     await A.ev(`(() => { const i = document.querySelector("#oat-code"); i.value = ${JSON.stringify(codeVal)}; i.dispatchEvent(new Event("input")); })()`);
-    await A.ev('document.querySelector("#oat-send").click()');
+    await press(A, '#oat-send');
   };
   am.clearOat(acct);
   fs.writeFileSync(identFile, ''); // CLI 2.1.296: setup-token leaves no identity
@@ -268,7 +283,7 @@ window.wsReady = () => sock.readyState === 1;`;
   ok(!(await A.ev('document.documentElement.outerHTML')).includes(TOKEN.slice(13, 40)), 'the held token is not on the page');
   await toFront(A);
   await A.shot('confirm.png');
-  await A.ev('document.querySelector("#oat-keep").click()');
+  await press(A, '#oat-keep');
   ok(gateOf(await A.waitFor('document.querySelector("#oat-mint")?.dataset.phase === "saved"')) && am.getOat(acct) === TOKEN, '保存 ⇒ saved under the picked row');
   await A.waitFor('!document.querySelector("#oat-dialog")', 4000);
   am.clearOat(acct);
@@ -284,7 +299,7 @@ window.wsReady = () => sock.readyState === 1;`;
   await A.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await sleep(300);
   await A.ev('openOat()'); await A.waitFor('!!document.querySelector("#oat-run")');
-  await A.ev('document.querySelector("#oat-run").click()');
+  await press(A, '#oat-run');
   await A.waitFor('document.querySelector("#oat-mint")?.dataset.phase === "waiting-code"');
   const fit = await A.ev('(() => { const d = document.querySelector("#oat-dialog").getBoundingClientRect(); const s = document.querySelector("#oat-send").getBoundingClientRect(); return { vw: innerWidth, left: d.left, right: d.right, sw: document.documentElement.scrollWidth, sendRight: s.right }; })()');
   ok(fit.vw === 390 && fit.left >= 0 && fit.right <= 390 && fit.sw <= 390 && fit.sendRight <= 390, 'the dialog fits 390 (no sideways scroll; Send on screen)', fit);
