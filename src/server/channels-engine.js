@@ -4021,7 +4021,9 @@ function create(deps = {}) {
   /** an account's archive as a list reads it — kicked when nobody asked yet (never awaited) */
   function coldListState(cd, rec) {
     const st = cd.coldState(rec);
-    if (st.state === 'unread') { cd.coldReady(rec); return { state: 'pending' }; }
+    // r10096: the read this door starts is the read it TELLS «pending» — it asks the state once more after the start, which marks it
+    // (the one setter: the doors' coldState), so that read's failure is pushed
+    if (st.state === 'unread') { cd.coldReady(rec); cd.coldState(rec); return { state: 'pending' }; }
     if (st.state === 'failed') { cd.coldReady(rec); return { state: 'failed', code: ChannelsColdDoors.WORDS[st.code] ? st.code : 'archive-unreadable' }; }   // the doors' own RETRY_MS
     if (st.state === 'ready') { const k = st.verdict ? st.verdict.kind : null; if (k === 'held' || k === 'adoptable') return { state: 'held', code: k === 'held' ? 'cold-held' : 'cold-adoptable' }; }
     return st.state === 'ready' ? { state: 'ready' } : { state: 'pending' };

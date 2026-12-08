@@ -109,6 +109,8 @@ function create(ctx) {
     if (a && same && (a.state === 'pending' || a.state === 'ready')) return a.p;
     if (a && same && a.state === 'failed' && !retry && clock() - a.at < RETRY_MS) return a.p;
     const prev = a;
+    // r10096: «the record before» is only the SAME owner's and link's — a failed record of another link is no change of state's witness
+    const prevSame = !!prev && prev.owner === owner && prev.linkedAt === linkedAt;
     a = { state: 'pending', p: null, owner, linkedAt, verdict: null, code: null, at: clock(), passed: false, bornWhileNotRead: prev ? prev.bornWhileNotRead : 0 };
     acc.set(rec.id, a);
     const mine = a;
@@ -126,7 +128,7 @@ function create(ctx) {
       } catch (e) {
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
         mine.state = 'failed'; mine.code = (e && e.code) || 'archive-unreadable'; mine.at = clock();
-        if (!prev || prev.state !== 'failed' || mine.told) pushWhole();   // C4a: a change of state; r10017: or a read some client was told is pending
+        if (!prevSame || prev.state !== 'failed' || mine.told) pushWhole();   // C4a: a change of state; r10017: or a read some client was told is pending
         sayOnce(`failed:${rec.id}:${mine.code}`, `[channels] ${rec.id}: its older mail could not be read (${mine.code}) — the account runs as before it had an archive until it can (C3)`);
         return { state: 'failed', code: mine.code };
       }
