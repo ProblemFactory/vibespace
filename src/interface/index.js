@@ -35,7 +35,7 @@ const { challenge } = require('../link-proof.js');   // the greeting's fresh cha
 
 const HELLO_MS = 10000;          // a link that names no party in this long is ended (an accident, never a party)
 const MAX_CONTROL = 64 * 1024;   // contract v1 §3: an outer control line over 64 KiB is a protocol error
-const CAPABILITIES = ['relay@1', 'certificate@1', 'signin@1', 'signin-ended@1'];   // signin-ended@1: B-2c22 U2, every login the table ends is told   // what a party may ask of this interface (each name carries its shape's version)
+const CAPABILITIES = ['relay@1', 'certificate@1', 'signin@1', 'signin-ended@1'];   // what a party may ask of this interface (each name carries its shape's version); signin-ended@1: B-2c22 U2, every login the table ends is told
 
 /** → { listen(port, host) → Promise, useCertificate(pem), useSignin(table), admit(line), attachLink(stream), close(), stats() } */
 function create({ ownerOf = owners.ownerOf, firstByteMs, handshakeMs, helloMs = HELLO_MS, clocks, firstChan, signin = null, log = console } = {}) {

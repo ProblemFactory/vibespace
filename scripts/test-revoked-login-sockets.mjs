@@ -21,8 +21,10 @@
 //      tab's connection ends. TODAY: it stays open and an act it sends is taken by the hub's road.
 //   ⑥ A CHANGED SIGN-IN WORD WITH A SECOND LOGIN, PIPED: the hub is told only the state line. LAW: the other login's connection
 //      ends; L3, the changer's own page stays (moved to its fresh login). TODAY: the other stays and acts.
-//   ⑦ A VAULT LOCK, PIPED, EVERY ROAD (r10171 (e)): one login holds a socket on each road U1's census names (the page socket, a
-//      site socket, the desktop stream, the live view, a private mount); the REAL vault locks through the REAL vault hooks. LAW: every
+//   ⑦ A VAULT LOCK, PIPED, FIVE KEPT SOCKETS (r10171 (e); r10224 (13): its words): one login holds a socket at each of five road NAMES
+//      U1's census names (the page socket, a site socket, the desktop stream, the live view, a private mount) — each the suite's own
+//      echo road behind its own dispatcher, so five kept page sockets; the real per-road keep is U1's dispatcher census in
+//      test-login-sockets. The REAL vault locks through the REAL vault hooks. LAW: every
 //      road ends, the page socket with its 4401. TODAY: the page socket alone ends (PipedAuth.revokeAllTokens ends no kept socket).
 //   Read RED as designed at d434bb160 (the kit, both tries alike); U2's cure (the interface tells every login it ends, the hub ends
 //   them; PipedAuth.revokeAllTokens ends every kept socket) turns ⑤ ⑥ ⑦ green — its laws and REDs are test-login-sockets'.
@@ -304,7 +306,7 @@ const draftAct = async (from, witness, key) => { if (!alive(from)) return false;
     const ended = Object.fromEntries(names.map((n, i) => [n, ends[i]]));
     const takenAfter = {}; for (const n of names) takenAfter[n] = await actTaken(W, s[n], `piped-${n}-after-the-lock`);
     const left = names.filter((n) => !ended[n]);
-    check(`⑦ A VAULT LOCK, PIPED, EVERY ROAD (LAW: every road of every login ends; the page socket with its ${SIGNED_OUT_CODE}) — the vault set (${!!(setUp && setUp.ok)}); a socket of one login open on each of ${names.join(', ')} (${opened}); after the lock the page socket ended with ${s.ws.endCode}; ${left.length ? `STILL OPEN: ${left.join(', ')}` : 'every road ended'}; acts taken after it: ${names.filter((n) => takenAfter[n]).join(', ') || 'none'} — THE HARM WHEN RED: in the piped form a lock ends the page socket alone, and a site, a desktop, the live view and a private mount go on`,
+    check(`⑦ A VAULT LOCK, PIPED, FIVE KEPT SOCKETS (LAW: every kept socket of every login ends; the page socket with its ${SIGNED_OUT_CODE}; each a road NAME over the suite's own echo road — the real per-road keep is U1's census) — the vault set (${!!(setUp && setUp.ok)}); a socket of one login open on each of ${names.join(', ')} (${opened}); after the lock the page socket ended with ${s.ws.endCode}; ${left.length ? `STILL OPEN: ${left.join(', ')}` : 'every road ended'}; acts taken after it: ${names.filter((n) => takenAfter[n]).join(', ') || 'none'} — THE HARM WHEN RED: in the piped form a lock ends the page socket alone, and a site, a desktop, the live view and a private mount go on`,
       !!(setUp && setUp.ok) && opened === true && s.ws.endCode === SIGNED_OUT_CODE && left.length === 0 && !names.some((n) => takenAfter[n]), { ended, codes: Object.fromEntries(names.map((n) => [n, s[n].endCode])), kept: W.auth.sockets.count() });
     for (const x of Object.values(s)) { try { x.ws.terminate(); } catch { } }
     try { v.close(); } catch { } try { fs.rmSync(vd, { recursive: true, force: true }); } catch { }
