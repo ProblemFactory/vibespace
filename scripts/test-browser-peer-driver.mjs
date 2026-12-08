@@ -50,7 +50,7 @@
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
 import { scratch, freePort, driverHome, DRIVER, freeDisplay, anchored } from './scratch.mjs';   // FIRST (§113)
-import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
+import { socketPlaces, driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder; r10392: every start through THE ONE SCRUB
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -73,17 +73,22 @@ const ok = (c, m, e) => { if (typeof m !== 'string' || !m) throw new TypeError('
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 15000, step = 150) => { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = null; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };
 
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'DBUS_SESSION_BUS_ADDRESS' && k !== 'DISPLAY' && k !== 'WAYLAND_DISPLAY' && k !== 'XAUTHORITY'));
+// 主开发 r10392 (B-1279, lane bl-ci's print: a driver start outside the one scrub is counted by no law): EVERY START of this suite —
+// the driver's version ask, the keeper's runtime and facts, each driver call, its Xvfb and its xclip — takes its environment from
+// THE ONE SCRUB (scripts/lib/keeper-record-ends.mjs driverEnv): a home, a temp folder and a runtime folder of the run's own, the run's
+// own socket folder (VIBESPACE_BROWSER_SOCKET_BASE), the runner's names dropped; the session's bus, displays, runtime and temp folder,
+// and the caller's home, never handed. The display a start gets is the suite's OWN Xvfb (below), set after the scrub. No debt row.
+const ROOT = scratch('peer-driver');
+fs.rmSync(ROOT, { recursive: true, force: true });
+const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x'), KD = path.join(ROOT, 'data'), KT = path.join(ROOT, 't');
+for (const d of [KH, KXD, KD, KT]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const BASE_ENV = driverEnv({ ...process.env }, { roots: [ROOT], tmp: KT, xdg: KXD, home: KH, runnerNames: false });
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
 let ver = null;
 try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
 if (!ver) { console.error(`SKIPPED: ${DRIVER.skip} no agent-browser on PATH (PATH=${BASE_ENV.PATH || ''})`); process.exit(2); }
 const onPath = (name) => { for (const d of String(BASE_ENV.PATH || '').split(':')) { const f = path.join(d, name); try { fs.accessSync(f, fs.constants.X_OK); return f; } catch { } } return null; };
 
-const ROOT = scratch('peer-driver');
-fs.rmSync(ROOT, { recursive: true, force: true });
-const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x'), KD = path.join(ROOT, 'data');
-for (const d of [KH, KXD, KD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 const DAEMONS = [];   // 主开发 r8221: the driver daemons this run started, recorded by their identity (below), ended in the finally
 const kids = [];   // every child of this suite (its Xvfb, its xclip) — ended through the identity end
 const cleanup = () => { for (const c of kids) endChild(c, 'SIGKILL'); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
@@ -162,18 +167,18 @@ const evs = (since) => LOG.filter((l) => l.at >= since && l.u.startsWith('/ev'))
 
 // ── THE REAL KEEPER launches a SCRATCH profile (as test-vault-login-chrome's world: in process, its own folders) ──
 driverHome(KH, { args: ['--no-sandbox'], config: { headed: true } });   // the driver's config line through driverArgs (DRIVER_NAMES last)
-const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, ...(DISP ? { DISPLAY: DISP } : {}) };
+const kenv = { ...BASE_ENV, ...(DISP ? { DISPLAY: DISP } : {}), TMPDIR: KT };   // the scrub's home and runtime folder (KH, KXD); the suite's own display; the run's own temp folder named LAST (the scrub judge reads the last setter)
 const quiet = { log() { }, warn() { }, error() { } };
 const KEY = 'bk-0000be98';
 const kk = Kk.create({ ...socketPlaces(), dataDir: KD, homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY]),
-  runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3 });
+  runtime: Ff.createBrowserRuntime({ env: kenv, tmpDir: KT }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3 });
 const prof = kk.createProfile({ label: 'Peer measure' }, { owner: { kind: 'instance', id: null } });
 const L = await keeperLaunch({ kk, profileId: prof.id, browserKey: KEY });   // scripts/lib/peer-driver-premise.mjs — read by scripts/test-browser-peer-driver-premise.mjs over the fake driver
 const launched = !!(L.v && L.v.state === 'ready'); if (!launched) ok(false, 'THE KEEPER launched the scratch profile (a scene that cannot form with a driver present is red)', L.why);
 const rec = launched ? L.rec : null;
 const penv = launched ? L.penv : null;   // the keeper's OWN road for a driver call's pairs (attachedEnvFor) — never a field of the record (box row 2033)
 ok(!!penv, `the keeper's launch stands and hands its driver pairs — the keeper's own road (driver ${ver})`, launched ? (L.why || null) : null);
-const ab = (args, timeout = 30000) => new Promise((resolve) => execFile(REAL_AB, args, { env: { ...kenv, ...penv }, encoding: 'utf8', timeout }, (err, out, er) => resolve(driverReply(err, out, er))));   // the reply as both suites read it
+const ab = (args, timeout = 30000) => new Promise((resolve) => execFile(REAL_AB, args, { env: { ...kenv, ...penv, TMPDIR: KT }, encoding: 'utf8', timeout }, (err, out, er) => resolve(driverReply(err, out, er))));   // the reply as both suites read it
 
 try {
   if (!penv) throw new Error('no launch — every scene below is red by its own line');
@@ -403,7 +408,7 @@ try {
     console.log(`  · ⑤ CROSSES \`${f.join(' ')}\` (peerReply): ${pr.ok ? `${leaked.length ? `LEAKS ${leaked.join(', ')}` : 'no value of any node'}${crossing.includes('•') ? ' — a masked box\'s DOTS' : ''}; «${PV.VALUE_MARK}» ${nMarks} times; refs ${refsKept ? 'all kept' : 'NOT kept'}` : `NOTHING — ${pr.code}: ${pr.why}`}`);
   }
   P5.read = await ab(['read']);   // ⑦: what «read» gives of the same page (the road for its text)
-  const textEnv = { ...kenv, ...penv }; delete textEnv.AGENT_BROWSER_JSON;
+  const textEnv = { ...kenv, ...penv, TMPDIR: KT }; delete textEnv.AGENT_BROWSER_JSON;
   const tx = await new Promise((resolve) => execFile(REAL_AB, ['snapshot'], { env: textEnv, encoding: 'utf8', timeout: 30000 }, (err, out, er) => resolve(driverReply(err, out, er))));
   const txLines = String(tx.out || '').split('\n').filter((l) => MARKS.some((m) => l.includes(m))).map(shown);
   console.log(`  · ⑤ MEASURE \`snapshot\` in the TEXT form (no JSON setting): ${tx.ok ? `${String(tx.out).split('\n').length} lines; the marks stand on ${txLines.length}: «${txLines.join('» «')}»` : `no text answered (${String(tx.err).slice(0, 160)})`}`);
