@@ -36,6 +36,9 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 //   ⑧ UNIT 2e MEASURE (b) (主开发 r10255 (1)), a measure only: each part's box model (DOM.getBoxModel, its border quad) against its
 //      own getBoundingClientRect at device ratio 1, 2 and 1.5 — parts in the window, one half in it (the bottom edge), one half past
 //      its right edge, one outside it — at the top and again scrolled; each pair's largest gap said, nothing judged but its forming.
+//   ⑧ UNIT 2e MEASURE (c) (主开发 r10255 (1)), a measure only: a ref whose box is a field's — each part of a page of fields, its
+//      role-and-name spec resolved by the product's own lookup, its box model set against the fields' boxes the PRODUCT's own page read
+//      lists (pictureReadSource): IS a field's box, lies INSIDE one, HOLDS one, MEETS one, or apart; every relation said.
 //   ④ THE LOOP (r9750 (d)): a large page (20 000 elements) asked while the hub's own loop is watched (perf_hooks' delay monitor): the
 //      figure said — the take's time, and the loop's worst delay — the loop never held past 250 ms; the picture taken, or (r9999 (2))
 //      NOT TAKEN by its read's bound: the size leg a skip said by name, never a green leg.
@@ -133,6 +136,9 @@ const C6_KINDS = [
 for (const [k, body] of C6_KINDS) PAGES[`/c6-${k}`] = page(`<div id="m">${body}</div>`);
 PAGES['/c6-held'] = page('<div id="slot"></div>');
 // unit 2e MEASURE (a) (r10255): named fields (two of ONE name), an open shadow root's, a button beside them
+// unit 2e MEASURE (c) (r10255): named fields of each kind, buttons that the page read counts as fields, parts inside an editable
+// region, a group holding a field, a button beside, one laid over a field's corner
+PAGES['/fieldrefs'] = page(`<input id="c-name" aria-label="Your name" value="typed name"><input id="c-check" type="checkbox" aria-label="Remember me"><select id="c-country" aria-label="Country"><option>One</option><option>Two</option></select><input id="c-search" type="search" aria-label="Search the site" value="find"><input id="c-range" type="range" aria-label="Volume"><br><textarea id="c-notes" aria-label="Notes">typed notes</textarea><button id="c-over" style="position:absolute;margin:0">Over the corner</button><br><input id="c-ibutton" type="button" value="Send it"><input id="c-isubmit" type="submit" value="Submit it"><button id="c-button">Apart</button><div id="c-editor" contenteditable="true" role="textbox" aria-label="Editor" style="width:300px;padding:8px">Some typed words <a id="c-elink" href="#x">Inside link</a> <button id="c-ebutton" type="button">Bold</button></div><fieldset id="c-group"><legend>Address</legend><input id="c-street" aria-label="Street" value="typed street"></fieldset><script>const t = document.getElementById('c-notes').getBoundingClientRect(), o = document.getElementById('c-over'); o.style.left = (t.right + scrollX - 20) + 'px'; o.style.top = (t.bottom + scrollY - 12) + 'px';</script>`);
 // unit 2e MEASURE (b) (r10255): parts in the window, one half in it at the bottom, one half past its right edge, one outside it
 PAGES['/boxes'] = page(`<p id="words">The page's own words</p><input id="b-top" aria-label="Top field" value="top"><textarea id="b-area" aria-label="An area">area</textarea><input id="b-half" aria-label="Half in the window" value="half" style="position:absolute;left:20px;width:200px;height:40px;margin:0"><input id="b-right" aria-label="Half past the right edge" value="right" style="position:absolute;top:160px;width:200px;height:40px;margin:0"><input id="b-out" aria-label="Outside the window" value="out" style="position:absolute;left:20px;top:3000px;width:200px;height:40px;margin:0"><script>document.getElementById('b-half').style.top = (innerHeight - 20) + 'px'; document.getElementById('b-right').style.left = (innerWidth - 100) + 'px';</script>`);
 PAGES['/refs'] = page(`<p id="words">The page's own words</p><label>Name <input type="text" value="typed name one"></label><label>Name <input type="text" value="typed name two"></label><input type="search" aria-label="Search the site" value="find me"><input type="password" aria-label="Your password" value="hunter2secret"><textarea aria-label="A note">typed lines</textarea><select aria-label="A choice"><option>chosen option</option></select><div contenteditable="true" aria-label="An editor" style="display:inline-block;width:160px;height:24px">an editable region</div><button>Go</button><div id="host"></div><script>
@@ -513,6 +519,71 @@ console.log('⑧ unit 2e MEASURE (b) (r10255): each part\'s box model against it
       ok([...top, ...down].every((r) => !!r.rc && (!!r.box || !!r.err)), `⑧ measure (b) formed at ratio ${B.dpr}: ${IDS.length} parts read twice (at the top, scrolled), each a rect and a box model or its error`, [...top, ...down].filter((r) => !r.rc || (!r.box && !r.err)).map((r) => r.id));
     } finally { if (s) s.close(); t.close(); }
   }
+}
+
+// ⑧ UNIT 2e, MEASURE (c) (主开发 r10255 (1), one at a time — its numbers to him before any product line stands on it): A REF WHOSE BOX
+// IS A FIELD's. Each part of /fieldrefs: its role-and-name spec as the driver's list counts it (the accessibility tree, the nth of a pair
+// in tree order — measure (a)'s counting), resolved by the PRODUCT's own lookup (resolveSnapshotRef), its node's box model (measure (b):
+// the rect's own numbers); the fields' boxes as the PRODUCT's own page read lists them (src/browser-peer-picture.js pictureReadSource,
+// the one the cover reads). Each part's relation said — IS a field's box, lies INSIDE one, HOLDS one, MEETS one, or apart — with the
+// part's own spec, and a part the lookup cannot resolve or the law would not picture (no name, the generic role) said as that. A
+// measure only: its one leg is that every reading formed.
+console.log('⑧ unit 2e MEASURE (c) (r10255): a ref whose box is a field\'s — each part\'s box against the fields\' boxes the product\'s own page read lists');
+{
+  const LF = require(path.join(repo, 'src/server/browser-login-fill.js'));
+  const P = require(path.join(repo, 'src/browser-peer-picture.js'));
+  const IDS = ['c-name', 'c-check', 'c-country', 'c-search', 'c-range', 'c-notes', 'c-over', 'c-ibutton', 'c-isubmit', 'c-button', 'c-editor', 'c-elink', 'c-ebutton', 'c-group', 'c-street'];
+  const f2 = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : n);
+  const t = await tab('/fieldrefs', B1);
+  let s = null;
+  try {
+    s = await sessionOn(B1, t.id);
+    const doc = await s.call('DOM.getDocument', { depth: -1, pierce: true });
+    const bidOf = new Map();
+    const attrOf = (x, k) => { const a = x.attributes || []; for (let i = 0; i < a.length; i += 2) if (a[i] === k) return a[i + 1]; return null; };
+    const visit = (x) => { if (!x || typeof x !== 'object') return; const id = attrOf(x, 'id'); if (id && IDS.includes(id)) bidOf.set(id, x.backendNodeId); for (const c of x.children || []) visit(c); };
+    visit(doc.result && doc.result.root);
+    const ax = await s.call('Accessibility.getFullAXTree', {});
+    const seen = new Map(), spec = new Map();
+    for (const n of (ax.result && ax.result.nodes) || []) {
+      if (n.ignored) continue;
+      const role = n.role && typeof n.role.value === 'string' ? n.role.value.toLowerCase().trim() : '';
+      if (!role) continue;
+      const name = String((n.name && n.name.value) || '').replace(/\s+/g, ' ').trim(), key = `${role}\u0000${name}`, nth = seen.get(key) || 0;
+      seen.set(key, nth + 1);
+      if (n.backendDOMNodeId && !spec.has(n.backendDOMNodeId)) spec.set(n.backendDOMNodeId, { role, name, nth });
+    }
+    const read = await t.ev(P.pictureReadSource());
+    const fields = read && Array.isArray(read.fields) ? read.fields : [];
+    const E = 0.5;
+    const inside = (a, b) => a.x >= b.x - E && a.y >= b.y - E && a.x + a.w <= b.x + b.w + E && a.y + a.h <= b.y + b.h + E;
+    const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const rel = (box) => {
+      const out = [];
+      fields.forEach((f, i) => {
+        const fb = f.box, tag = `f${i} ${f.kind}${f.type ? ' ' + f.type : ''}`;
+        if (inside(box, fb) && inside(fb, box)) out.push(`IS ${tag}`);
+        else if (inside(box, fb)) out.push(`INSIDE ${tag}`);
+        else if (inside(fb, box)) out.push(`HOLDS ${tag}`);
+        else if (meets(box, fb)) out.push(`MEETS ${tag}`);
+      });
+      return out.length ? out.join(', ') : 'apart';
+    };
+    const rows = [];
+    for (const [i, id] of IDS.entries()) {
+      const bid = bidOf.get(id), sp = bid ? spec.get(bid) || null : null;
+      const law = !sp ? 'no accessibility node' : sp.role === 'generic' ? 'the generic role' : !sp.name ? 'no name' : null;
+      const rr = sp ? await LF.resolveSnapshotRef({ wsUrl: B1.ws, targetId: t.id, parsedRef: { ref: `@e${i + 1}`, ...sp } }) : null;
+      const got = rr && rr.ok && rr.entry ? rr.entry.backendNodeId : null;
+      const bm = got ? await s.call('DOM.getBoxModel', { backendNodeId: got }) : null;
+      const q = bm && bm.result && bm.result.model ? bm.result.model.border : null;
+      const box = Array.isArray(q) && q.length === 8 ? { x: Math.min(q[0], q[2], q[4], q[6]), y: Math.min(q[1], q[3], q[5], q[7]), w: Math.max(q[0], q[2], q[4], q[6]) - Math.min(q[0], q[2], q[4], q[6]), h: Math.max(q[1], q[3], q[5], q[7]) - Math.min(q[1], q[3], q[5], q[7]) } : null;
+      rows.push({ id, sp, law, own: got === bid, got, box, rel: box ? rel(box) : null, why: rr && !rr.ok ? `${rr.reason || rr.code}` : (bm && bm.error ? bm.error.message : null) });
+    }
+    console.log(`  · ⑧ MEASURE (c) the page read's fields: ${fields.length} — ${fields.map((f, i) => `f${i} ${f.kind}${f.type ? ' ' + f.type : ''} ${f2(f.box.x)},${f2(f.box.y)} ${f2(f.box.w)}×${f2(f.box.h)}`).join(' | ')}`);
+    for (const r of rows) console.log(`  · ⑧ MEASURE (c) ${r.id}: ${r.sp ? `«${r.sp.role}» «${r.sp.name.slice(0, 28)}» nth ${r.sp.nth}` : 'no spec'}${r.law ? ` (the law would not picture it: ${r.law})` : ''} → ${r.got ? `${r.own ? 'its OWN node' : `ANOTHER node (${r.got})`}, box ${f2(r.box && r.box.x)},${f2(r.box && r.box.y)} ${f2(r.box && r.box.w)}×${f2(r.box && r.box.h)} — ${r.rel}` : `NOT RESOLVED (${r.why || '?'})`}`);
+    ok(rows.length === IDS.length && fields.length >= 8 && rows.every((r) => !!r.sp && (!!r.box || !!r.why)), `⑧ measure (c) formed: ${IDS.length} parts each with its spec and a box or its reason, against the page read's ${fields.length} fields`, rows.filter((r) => !r.sp || (!r.box && !r.why)).map((r) => r.id));
+  } finally { if (s) s.close(); t.close(); }
 }
 
 console.log('④ the loop — a large page taken while the hub\'s loop is watched');
