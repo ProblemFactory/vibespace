@@ -1901,6 +1901,10 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
 .taskbar-subtitle.tb-path { display: flex; }
 .tb-path > .tb-path-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-path > .tb-path-tail { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* B-6cf9 (主开发 r10269): a press never lands ON a span. The painter draws them anew at every title paint, and a press whose element left
+   the page between its down and its up fires no click (test-desktop-small-chrome ① at 951 × 585, red at 748c4f3a5); the line itself (the
+   subtitle, never replaced) takes the press, as the release's did */
+.tb-path > span { pointer-events: none; }
 /* Tab-group stacked taskbar item (Windows-style) */
 .taskbar-group { overflow: visible; } /* let the count badge poke out */
 .taskbar-icon-stack {

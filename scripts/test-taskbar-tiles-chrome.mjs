@@ -15,6 +15,9 @@
 //      tiles the strip cuts, as today; a markup-shaped folder drawn as its characters (no element made, nothing run)
 //   ⑥ a tile's PRESS (THE door: scripts/scratch.mjs realClicker) focuses its window
 //   ⑦ zh and ja: one width at the wide bar, the group's words in the page's language
+//   ⑨ B-6cf9 ON A PATH LINE (主开发 r10269): a press on a tile's second line whose window's title changes in its own mousedown TAKES (the
+//      active window minimized) — the line, never a span the painter redraws, takes the press; RED CONTROL: the spans taking the press
+//      again (748c4f3a5's form) — the planted press does not take
 //   ⑧ THE DESKTOP TIER's FOUR VIEWPORTS (scripts/test-desktop-small-chrome.mjs's: 951 × 585, 1024 × 600, 1100 × 700, 1280 × 640 — 主开发
 //      r10216): twelve tiles — every tile at the FLOOR (one width, 90), then the «+N» chip pressed (THE door) and its list drawn: the list
 //      holds exactly the tiles the strip cuts; a picture of each, in the release's rules (①) and in this tip's
@@ -235,6 +238,24 @@ try {
   const mt = f5.tiles.find((t) => t.id === sc.ids.markup);
   check('a markup-shaped folder is drawn as its characters — no element made, nothing run', !!mt && typeof mt.sub === 'string' && mt.sub.includes('<img src=x onerror="window.__tbx=1">') && f5.imgs === 0 && f5.tbx === null, { mt, imgs: f5.imgs, tbx: f5.tbx });
 
+  // ── ⑨ B-6cf9 on a path line ──
+  console.log('⑨ B-6cf9 on a path line (主开发 r10269): a press on the second line whose title changes in its own mousedown TAKES');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: WIDE[0], height: WIDE[1], deviceScaleFactor: 1, mobile: false });
+  const take9 = async (undo) => {
+    const s9 = await evalJs(SCENE(false)), id = s9.ids.docs, title0 = await evalJs(`app.wm.windows.get(${JSON.stringify(id)}).title`);
+    // the RED's set-up (named): the spans take the press again, as 748c4f3a5 drew them
+    if (undo) await evalJs(`(() => { const s = document.createElement('style'); s.id = 'tb-red-pe'; s.textContent = '.tb-path > span { pointer-events: auto !important; }'; document.head.appendChild(s); return true; })()`);
+    // the plant (test-desktop-small-chrome's B-6cf9 form): the window's title changes in the press's own mousedown
+    await evalJs(`(() => { document.addEventListener('mousedown', () => { app.wm.setTitle(${JSON.stringify(id)}, ${JSON.stringify(title0 + ' ·')}); }, { capture: true, once: true }); return true; })()`);
+    const pressed = await realClick(`#taskbar-items > .taskbar-item[data-win-id="${id}"] .taskbar-subtitle`);
+    await until(`!!(app.wm.windows.get(${JSON.stringify(id)}) || {}).isMinimized`, 1500);
+    const f = await evalJs(`(() => { const w = app.wm.windows.get(${JSON.stringify(id)}); return { min: !!(w && w.isMinimized), title: w ? w.title : null }; })()`);
+    await evalJs(`(() => { const s = document.getElementById('tb-red-pe'); if (s) s.remove(); app.wm.setTitle(${JSON.stringify(id)}, ${JSON.stringify(title0)}); return true; })()`);
+    return { pressed, min: f.min, planted: f.title === title0 + ' ·' };
+  };
+  const red9 = await take9(true), ok9 = await take9(false);
+  check('RED CONTROL ⑨: the spans taking the press again (748c4f3a5\'s form) — the planted press does NOT take', gateOf(red9.planted === true) && red9.min === false, red9);
+  check('⑨ B-6cf9 on a path line: a press on a tile\'s second line whose window\'s title changes in its own mousedown TAKES (minimized) — the line, not a span the painter redraws, takes it', gateOf(ok9.planted === true) && gateOf(ok9.pressed === true) && ok9.min === true, ok9);
   // ── ⑧ the desktop tier's four viewports ──
   console.log('⑧ the desktop tier\'s four viewports: twelve tiles at the floor, the «+N» chip and its list');
   const after4 = await fourViews('after');
