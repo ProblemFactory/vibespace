@@ -24,6 +24,8 @@
 //   ⑦ A VAULT LOCK, PIPED, EVERY ROAD (r10171 (e)): one login holds a socket on each road U1's census names (the page socket, a
 //      site socket, the desktop stream, the live view, a private mount); the REAL vault locks through the REAL vault hooks. LAW: every
 //      road ends, the page socket with its 4401. TODAY: the page socket alone ends (PipedAuth.revokeAllTokens ends no kept socket).
+//   Read RED as designed at d434bb160 (the kit, both tries alike); U2's cure (the interface tells every login it ends, the hub ends
+//   them; PipedAuth.revokeAllTokens ends every kept socket) turns ⑤ ⑥ ⑦ green — its laws and REDs are test-login-sockets'.
 // A red leg names its harm in plain words. ③ and ④ keep their sockets as the hub's dispatcher does (path-mounts' own callback; the
 // dispatcher's line before the desktop bridge — test-login-sockets' census pins the hub's own lines).
 import fs from 'node:fs';

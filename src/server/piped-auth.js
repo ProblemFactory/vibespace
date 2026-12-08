@@ -18,8 +18,23 @@
 const { Auth } = require('../auth.js');
 const { signinFactOf } = require('./interface-party.js');
 const { onSigninState, signinRevokeAll, revokePending, revokeFloor } = require('./hub-port.js');
-const { tokenDigest, hashMatches } = require('../signin-table.js');
+const { tokenDigest, hashMatches, MAX_TOKENS, DIGEST_RE } = require('../signin-table.js');
 
+// B-2c22 U2 (主开发 r10171): THE INTERFACE TELLS EVERY LOGIN IT ENDS ({op:'signin-ended', ended, moved?}); this hub ends that login's
+// live connections (U1's keep, src/login-sockets.js), moves the changer's to its fresh login, and REMEMBERS each ended login for
+// ENDED_KEEP_MS so a head stamped before it, judged after it, is refused (the judge and the keep are in two processes). A line is
+// judged before it acts (a list of at most ENDED_LINE_MAX digests of the table's form, a moved pair of two): one it cannot read ends
+// NOTHING and is said by name. An interface that names no «signin-ended@1» among its abilities is said ONCE; nothing else changes.
+const ENDED_KEEP_MS = 10 * 60e3;   // ten minutes: a head is on its way milliseconds, a link's whole join seconds
+const ENDED_LINE_MAX = MAX_TOKENS, DIGEST = DIGEST_RE;   // the shared law's (src/signin-table.js): a table holds at most MAX_TOKENS logins
+/** why a «signin-ended» line cannot be read — null when it can (PURE) */
+function endedLineFault(m) {
+  if (!m || !Array.isArray(m.ended)) return 'its list of ended logins is not a list';
+  if (m.ended.length > ENDED_LINE_MAX) return `${m.ended.length} logins in one line, over its bound of ${ENDED_LINE_MAX}`;
+  if (!m.ended.every((d) => typeof d === 'string' && DIGEST.test(d))) return 'a login in it is not a digest of the table\'s form';
+  if (m.moved != null && !(typeof m.moved === 'object' && DIGEST.test(String(m.moved.from)) && DIGEST.test(String(m.moved.to)))) return 'its moved login is not two digests';
+  return null;
+}
 const IN_INTERFACE = 'signin-in-interface';
 const inInterface = (what) => Object.assign(new Error(`${what}: the interface holds the sign-in table (the piped form) — this hub keeps none`), { code: IN_INTERFACE });
 const ROAD = [['get', '/login'], ['post', '/api/login'], ['post', '/api/clerk-login'], ['post', '/api/logout'], ['post', '/api/auth/set-password']];
@@ -31,14 +46,22 @@ class PipedAuth extends Auth {
   #told = null;                      // the interface's last {op:'signin-state'}
   #say; #revoke; #pending; #floor;   // B3b-2 + the follow: the journal, the revoke line, its hold and its newest id (hub-port's, or a suite's)
   #mis = { at: 0, n: 0, muted: 0, total: 0 };   // the mismatches said, at most five a minute
+  #ended = new Map();                // B-2c22 U2: digest → when the interface said it ended (oldest first)
+  #endedKeepMs; #now;                 // its ceiling (a suite hands a small one) and the clock it is read by
+  #bad = { at: 0, n: 0 };            // unreadable lines said, at most five a minute
+  #oldSaid = false;                  // an interface that cannot tell an ended login: said once
   constructor(dataDir, opts = {}) {
     super(dataDir, opts);   // its _load (below) opens nothing
     this.#say = opts.log || console;
     this.#revoke = typeof opts.revoke === 'function' ? opts.revoke : signinRevokeAll;              // the revoke line (a suite hands its own)
     this.#pending = typeof opts.revokePending === 'function' ? opts.revokePending : revokePending;
     this.#floor = typeof opts.revokeFloor === 'function' ? opts.revokeFloor : revokeFloor;   // the newest order's id (law 1)
+    this.#endedKeepMs = Number.isFinite(opts.endedKeepMs) ? opts.endedKeepMs : ENDED_KEEP_MS;
+    this.#now = typeof opts.now === 'function' ? opts.now : Date.now;
     (typeof opts.subscribe === 'function' ? opts.subscribe : onSigninState)((m) => {   // the interface's state line (a suite hands its own hook)
       if (m && m.op === 'signin-state') this.#told = m;
+      else if (m && m.op === 'signin-ended') this.#endedLine(m);
+      else if (m && m.op === 'link-abilities') this.#abilities(m);
       else if (m && m.op === 'signin-revoke-all-ack') {   // only answers to orders hub-port holds reach here (r2210 (1))
         try {
           if (m.ok === false) this.#say.warn?.(`[auth] a vault lock's sign-out is NOT on disk in the interface (${String(m.why || 'error').slice(0, 40)}): the order is still held, no login is honoured, and it is said again`);
@@ -78,6 +101,7 @@ class PipedAuth extends Auth {
     if (this.#pending()) return false;   // a vault lock's revoke said, not yet answered: no login is honoured
     if (!token || !f || typeof f.alive !== 'string') return false;
     if (!(f.epoch >= this.#floor())) return false;   // law 1: stamped BEFORE the interface applied the newest order — never honoured after it
+    if (this.#endedHas(f.alive)) return false;   // B-2c22 U2: stamped before its login ended, judged after this hub heard it
     if (!hashMatches(tokenDigest(token), f.alive)) { this._mismatch(); return false; }   // THE HONOUR CHECK
     return true;
   }
@@ -107,8 +131,30 @@ class PipedAuth extends Auth {
   issueToken() { throw inInterface('a login cannot be issued here'); }
   /** a vault lock: the order goes on the link (held until the interface answers it, across a re-join) → 0 (the count is the
    *  interface's, said in this hub's journal when it answers) */
-  revokeAllTokens() { this.#revoke('the vault was locked'); return 0; }
+  revokeAllTokens() { this.#revoke('the vault was locked'); this.sockets.revokeAll(); return 0; }   // + B-2c22 U2 (r10171 (e)): every kept road ends here, as the plain form's
   revokeToken() { }
+  /** B-2c22 U2: a line of the logins the interface ended — judged, then each ended login's sockets end, the changer's move */
+  #endedLine(m) {
+    const why = endedLineFault(m);
+    if (why) { this.#sayBad(why); return; }
+    const t = this.#now(); this.#prune(t);
+    if (m.moved) { this.sockets.rebind(m.moved.from, m.moved.to); this.#ended.set(m.moved.from, t); }   // L3: moved first, then its old login is dead
+    for (const d of m.ended) { this.#ended.delete(d); this.#ended.set(d, t); this.sockets.revokeOne(d); }
+  }
+  #prune(t) { for (const [d, at] of this.#ended) { if (t - at < this.#endedKeepMs) break; this.#ended.delete(d); } }
+  #endedHas(d) { this.#prune(this.#now()); return typeof d === 'string' && this.#ended.has(d); }
+  #sayBad(why) {
+    const t = this.#now(); if (t - this.#bad.at > 60e3) this.#bad = { at: t, n: 0 };
+    if (++this.#bad.n <= 5) { try { this.#say.warn?.(`[auth] a «signin-ended» line from the interface could not be read (${why}) — it ends nothing`); } catch { } }
+  }
+  #abilities(m) {
+    const can = Array.isArray(m.capabilities) && m.capabilities.includes('signin-ended@1');
+    if (can || this.#oldSaid) return;
+    this.#oldSaid = true;
+    try { this.#say.warn?.('[auth] the interface does not tell this hub which logins end (no «signin-ended@1» among its abilities: an older interface) — a sign-out or a changed word there leaves this hub\'s live connections of that login open; a vault lock still ends them'); } catch { }
+  }
+  /** what this hub remembers (a suite reads it): the ended logins still held */
+  endedHeld() { this.#prune(this.#now()); return this.#ended.size; }
 }
 
-module.exports = { PipedAuth, IN_INTERFACE };
+module.exports = { PipedAuth, IN_INTERFACE, ENDED_KEEP_MS, ENDED_LINE_MAX, endedLineFault };
