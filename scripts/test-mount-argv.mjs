@@ -1117,8 +1117,20 @@ try {
     ok(others.every((r) => r.http1 === undefined) && ROW_OD.http1 === true, `⑭ the census: only the OneDrive row declares the cell (${others.length} other rows declare none)`);
     ok(A.httpFormOf(on.od) === 'HTTP/1.1' && /^HTTP\/2/.test(A.httpFormOf(off.od)) && /^HTTP\/2/.test(A.httpFormOf(on.gd)), '⑭ the form a daemon starts on, as its journal line names it: HTTP/1.1 with the flag, HTTP/2 without');
     const MSRC = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
-    ok(/const args = this\._mountArgv\(m, \{ remote, mp, cacheDir, rcSocket: this\._rcSocketReady\(m\) \}\);\n\s*console\.warn\(`\[mounts\] \$\{m\.id\}: its mount program starts on \$\{httpFormOf\(args\)\}`\);/.test(MSRC)
-      && (MSRC.match(/httpFormOf\(/g) || []).length === 1, '⑭ ONE journal line at a daemon\'s start names its form, right where its argv is built (the record id, never its name)');
+    ok(/const args = this\._mountArgv\(m, \{ remote, mp, cacheDir, rcSocket: this\._rcSocketReady\(m\) \}\);\n\s*const httpLine = httpLineOf\(rowFor\(this, m\), args\);[^\n]*\n\s*if \(httpLine\) console\.warn\(`\[mounts\] \$\{m\.id\}: \$\{httpLine\}`\);/.test(MSRC)
+      && (MSRC.match(/httpLineOf\(/g) || []).length === 1 && !/httpFormOf\(/.test(MSRC), '⑭ ONE journal line at a daemon\'s start names its form, right where its argv is built, by the row the argv was built from (the record id, never its name)');
+    // r10257 (the .438 reader round): the line ONLY for a row that declares the cell — an s3, Google Drive, local or WebDAV start says
+    // nothing about a setting it does not have; a OneDrive storage and its child say their form either way
+    const lineOf = (row, a) => A.httpLineOf(row, a);
+    ok(lineOf(ROW_OD, on.od) === 'its mount program starts on HTTP/1.1' && /^its mount program starts on HTTP\/2/.test(lineOf(ROW_OD, off.od))
+      && ['drive', 's3', 'rclone', 'webdav'].every((t) => lineOf(PROV.rowOf(t), on.od) === null) && lineOf(null, on.od) === null,
+      '⑭ the journal\'s words: a OneDrive start names HTTP/1.1 (the setting on) or HTTP/2 (off); a Google Drive, s3, local rclone or WebDAV start says nothing');
+    // r10257: A HELP TEXT NEVER READ (three asks unanswered) — the program's flags unknown, so no version-gated flag: the mount quietly starts
+    // on HTTP/2 and its one journal line says so (the hub's real flag reader, no stand-in for it)
+    const mgrH = makeMgr(MountManager, 'http1-nohelp', [{ id: 'od', name: 'od', type: 'onedrive' }]);
+    delete mgrH._rcloneHasFlag; mgrH._rcloneFlagsHelp = undefined; mgrH._getSetting = () => undefined;
+    const warnH = console.warn; let argvH; console.warn = () => {}; try { argvH = argvOf(mgrH, 'od'); } finally { console.warn = warnH; }
+    ok(dh(argvH) === 0 && /^its mount program starts on HTTP\/2/.test(lineOf(ROW_OD, argvH)), `⑭ a help text never read: the OneDrive argv carries no flag (${dh(argvH)}) and the journal says «${lineOf(ROW_OD, argvH)}» — the degradation said, never silent`);
     // REDS, each a copy through editAnchor: the cell on every row; the setting ignored; the row's cell taken out
     const MC14 = mutantCopies('mount-argv-http1', REPO), ASRC = fs.readFileSync(path.join(REPO, 'src/mount-argv.js'), 'utf8');
     const ARow = require(MC14.write('src/mount-argv.js', editAnchor(ASRC, 'row && row.http1 === true && http1 !== false', 'http1 !== false', 'src/mount-argv.js'), 'every-row'));
@@ -1128,6 +1140,8 @@ try {
     const odSrc14 = fs.readFileSync(path.join(REPO, 'src/mount-providers/onedrive.js'), 'utf8');
     const OD0 = require(MC14.write('src/mount-providers/onedrive.js', editAnchor(odSrc14, '  http1: true,\n', '', 'src/mount-providers/onedrive.js'), 'no-cell'));
     ok(dh(build(A, OD0)) === 0, '⑭ RED: the OneDrive row without its cell (a copy) ⇒ no flag: the default lives in the row');
+    const ALine = require(MC14.write('src/mount-argv.js', editAnchor(ASRC, '(row && row.http1 === true ? `its mount program', '(true ? `its mount program', 'src/mount-argv.js'), 'line-every-row'));
+    ok(ALine.httpLineOf(PROV.rowOf('webdav'), on.wd) !== null, '⑭ RED: the line written for every row (a copy) ⇒ a WebDAV start would name an HTTP form it has no setting for — the leg above sees it');
     // A RUNNING DAEMON UNTOUCHED: the setting changed while a OneDrive mount is up — sweeps after it unmount, kill and mount nothing; a hub
     // that starts over a daemon still up (the update) adopts it and starts none
     const run14 = async (MM, tag) => {
