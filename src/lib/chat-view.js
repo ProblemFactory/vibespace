@@ -4306,8 +4306,8 @@ class ChatView {
   _reloadViewSlab(msg) {
     const ms = msg.messages, cur = this._messages || [], off = cur.length - ms.length, total = msg.totalCount || ms.length;
     const force = this._reopenForce === true; this._reopenForce = false;
+    if (msg.historyNotLoaded && this._total === total) return;   // 主开发 r10339 (6): the press too (row B-422c: never a view replaced by a shorter one)
     if (!force) {   // 主开发 r10016 R5: the row's press redraws even the slab drawn
-    if (msg.historyNotLoaded && this._total === total) return;
     if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return;
     }
     // the RESET's road (_fullViewReset): every row it drew goes — a record drawn as a system row too (a peer message, a hook note, a
@@ -4345,6 +4345,7 @@ class ChatView {
     if (this._gapMinimapLoading && this._askStill(this._gapMinimapLoading, { jumps: false })) return;
     const rec = this._askRecord('probe');
     this._gapMinimapLoading = rec;
+    let probeDone; this._gapMinimapWait = new Promise((res) => { probeDone = res; });   // 主开发 r10339 (5): a probe in flight can be waited for (a refused jump's outcome waits for it)
     try {
       const base = this._gapQueryBase();
       if (!base) return;
@@ -4373,6 +4374,7 @@ class ChatView {
       this._reportVisibleTsRange();
     } finally {
       if (this._gapMinimapLoading === rec) this._gapMinimapLoading = false;
+      probeDone();
     }
   }
 
