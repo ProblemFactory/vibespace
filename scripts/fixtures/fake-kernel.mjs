@@ -457,7 +457,8 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
         isConnected: raw.connected !== false,
         maxLength: raw.maxLength != null ? Number(raw.maxLength) : -1,   // B-33da (r8470): a box of one character (a browser's default: -1)
         form: raw.form ? f.parentBox : null,   // B-33da (r8470): its form owner (the frame's own box)
-        isContentEditable: false,
+        isContentEditable: !!raw.contentEditable,   // 主开发 r10302 (row B-f72e): an editable region (a scene's), never by default
+        _axReadBack: raw.axReadBack && typeof raw.axReadBack === 'object' ? { role: String(raw.axReadBack.role || ''), name: String(raw.axReadBack.name ?? '') } : null,   // row B-f72e: a planted read-back
         ownerDocument: f.doc,
         parentNode: f.parentBox,
         parentElement: f.parentBox,
@@ -857,6 +858,13 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
             ...(pad ? { description: { type: 'computedString', value: pad } } : {}),
           })),
         };
+      }
+      case 'Accessibility.getPartialAXTree': {   // 主开发 r10302 (row B-f72e): the fill's read-back of a ref — the node's OWN accessibility node by its backend id
+        const x = t || [...targets.values()][0];
+        const el = x ? x.domNodes.get(Number(p.backendNodeId)) : null;
+        if (!el || el.isConnected === false) return { __error: { code: -32000, message: 'Could not find node with given id' } };
+        const rb = el._axReadBack || null;   // a scene's planted read-back that differs from what the list and the query read
+        return { nodes: [{ nodeId: `ax-${el.backendNodeId}`, backendDOMNodeId: el.backendNodeId, ignored: !!el.hidden, role: { type: 'role', value: rb ? rb.role : el._role }, name: { type: 'computedString', value: rb ? rb.name : el._axName } }] };
       }
       case 'DOM.describeNode': {
         const x = t || [...targets.values()][0];

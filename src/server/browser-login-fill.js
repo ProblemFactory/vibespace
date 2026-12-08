@@ -1463,6 +1463,44 @@ function axRoleAliasesOf(wantRole) {
   return [w];
 }
 
+// 主开发 r10301 / r10302 (row B-f72e, lane lg-vault-file): THE NODE A STORED VALUE IS TYPED INTO IS THE NODE THE REF NAMES. A ref is a place
+// among the parts of ONE role and name, counted twice — by the page's list (the driver's interactive snapshot) and by the lookup's own
+// bounded query — over two readings of the accessibility tree that need not hold the same parts in the same order (row B-98ea unit 2e's
+// measure (a), 71fd5e3ce-20261208181438-box: an unnamed editable region of the generic role resolved to ANOTHER node). So a part with NO
+// NAME, or of the GENERIC role, is refused before any read; and the found node's OWN role and name are read back (its own accessibility
+// node, by its backend id, on the session that types) before a byte is typed. ONE read-back for every caller of the lookup; each refusal
+// by its name (login_ref_unconfirmed) with the recipe — nothing focused, nothing typed. Its limit, said: two NAMED parts of one role and
+// one name (two fields both named «Name») read back alike — their order decides, as before.
+const REF_UNCONFIRMED = 'login_ref_unconfirmed';
+const REF_RECIPE = 'name the field by a CSS selector instead (fill --vault "<selector>" ...)';
+/** PURE: may a ref's spec (the page's list: role, name) ever be confirmed? → { ok: true } | { ok: false, code, why, error } */
+function refSpecVerdict(spec, key = 'the ref') {
+  const role = spec && typeof spec === 'object' ? String(spec.role || '').toLowerCase().trim() : '';
+  const name = spec && typeof spec === 'object' ? normSpace(spec.name || '') : '';
+  if (!role) return { ok: false, code: REF_UNCONFIRMED, why: 'no_spec', error: `${key} carries no role from the page's list, so the part it names cannot be confirmed; ${REF_RECIPE} — nothing was typed` };
+  if (role === 'generic') return { ok: false, code: REF_UNCONFIRMED, why: 'generic', error: `${key} names a part of the generic role, which cannot be told from another such part by its place; ${REF_RECIPE} — nothing was typed` };
+  if (!name) return { ok: false, code: REF_UNCONFIRMED, why: 'unnamed', error: `${key} names a part with no accessible name, which cannot be told from another such part by its place; ${REF_RECIPE} — nothing was typed` };
+  return { ok: true };
+}
+/** THE READ-BACK (row B-f72e): the node's own accessibility node, by its backend id, on `send`'s session — its role and name against
+ *  the spec; a read that fails refuses too (not read is never «the same»). → { ok: true } | { ok: false, code, why, error } */
+async function readBackRef(send, backendNodeId, spec, key = 'the ref') {
+  const sv = refSpecVerdict(spec, key);
+  if (!sv.ok) return sv;
+  const bid = Number(backendNodeId);
+  const no = (why) => ({ ok: false, code: REF_UNCONFIRMED, why, error: `the part ${key} names could not be confirmed as the one the page's list named (${why === 'read_failed' ? 'its accessibility node could not be read' : 'it reads now as another part'}); run «vibespace-browser snapshot -i» again, or ${REF_RECIPE} — nothing was typed` });
+  if (!Number.isInteger(bid) || bid <= 0 || typeof send !== 'function') return no('read_failed');
+  let r = null;
+  try { r = await send('Accessibility.getPartialAXTree', { backendNodeId: bid, fetchRelatives: false }); } catch { r = null; }
+  const nodes = r && !r.timeout && !r.error && r.result && Array.isArray(r.result.nodes) ? r.result.nodes : null;
+  if (!nodes) return no('read_failed');
+  const n = nodes.find((x) => x && Number(x.backendDOMNodeId) === bid) || null;
+  if (!n || n.ignored === true) return no('differs');
+  const role = n.role && typeof n.role.value === 'string' ? n.role.value.toLowerCase().trim() : '';
+  const name = normSpace(n.name && typeof n.name.value === 'string' ? n.name.value : '');
+  return rolesMatch(String(spec.role).toLowerCase().trim(), role) && name === normSpace(spec.name) ? { ok: true } : no('differs');
+}
+
 // B-8b15 stage 1 (主开发 r9050 / r9092 (3)): how long a short socket's close is waited for once asked (its close EVENT, seen) — past it the
 // socket is ended and its end said HARD. Set from the telling measure (test-frontends-chrome ⑳) as the line states it
 const SHORT_CLOSE_WAIT_MS = 1500;
@@ -1758,6 +1796,9 @@ async function resolveSnapshotRef({
     unopened();
     return { ok: false, code: 'target_not_found', reason: 'not_found', error: `element ${key} has no accessibility role in the latest snapshot` };
   }
+  const specV = refSpecVerdict(parsedRef, key);   // 主开发 r10302 (row B-f72e): a part with no name, or of the generic role — refused before any read
+  if (!specV.ok) { unopened(); return specV; }
+  const spec = { role: wantRole, name: wantName };   // the page's list, carried with every entry found: the fill reads the node back against it
   if (!wsUrl || !targetId) {
     unopened();
     return {
@@ -1827,7 +1868,7 @@ async function resolveSnapshotRef({
     const qTop = await queryFrameMatchesForRef(send, topFrameId, false, wantRole, wantName, { isTooLarge, isTimedOut, maxNodes });
     if (!qTop.ok) return capError(Boolean(qTop.timedOut), Boolean(qTop.nodesExceeded), Boolean(qTop.cdpError));
     if (qTop.matches.length > wantNth) {
-      return { ok: true, entry: qTop.matches[wantNth] };
+      return { ok: true, entry: { ...qTop.matches[wantNth], spec } };
     }
 
     let rem = wantNth - qTop.matches.length;
@@ -1837,7 +1878,7 @@ async function resolveSnapshotRef({
       const qSub = await queryFrameMatchesForRef(send, String(sub.id), true, wantRole, wantName, { isTooLarge, isTimedOut, maxNodes });
       if (!qSub.ok) return capError(Boolean(qSub.timedOut), Boolean(qSub.nodesExceeded), Boolean(qSub.cdpError));
       if (qSub.matches.length > rem) {
-        return { ok: true, entry: { ...qSub.matches[rem], parentFrameId: sub.parentId ? String(sub.parentId) : '' } };   // B-5f2e (r5720): the frame it sits in, and that frame's parent
+        return { ok: true, entry: { ...qSub.matches[rem], parentFrameId: sub.parentId ? String(sub.parentId) : '', spec } };   // B-5f2e (r5720): the frame it sits in, and that frame's parent
       }
       rem -= qSub.matches.length;
     }
@@ -1856,7 +1897,7 @@ async function resolveSnapshotRef({
       const qOop = await queryFrameMatchesForRef(oop.send, oopFid, true, wantRole, wantName, { isTooLarge, isTimedOut, maxNodes });
       if (!qOop.ok) return capError(Boolean(qOop.timedOut), Boolean(qOop.nodesExceeded), Boolean(qOop.cdpError));
       if (qOop.matches.length > rem) {
-        return { ok: true, entry: { ...qOop.matches[rem], frameTargetId: String(inf.targetId), parentFrameId: inf.parentFrameId ? String(inf.parentFrameId) : '' } };   // B-5f2e (r5720): a frame in a process of its own — its target
+        return { ok: true, entry: { ...qOop.matches[rem], frameTargetId: String(inf.targetId), parentFrameId: inf.parentFrameId ? String(inf.parentFrameId) : '', spec } };   // B-5f2e (r5720): a frame in a process of its own — its target
       }
       rem -= qOop.matches.length;
     }
@@ -1949,6 +1990,9 @@ async function fillVaultElement({
     if (/^(iframe|frame)$/i.test(String(descNode.nodeName || ''))) {
       return { ok: false, code: 'login_in_frame', error: `target ${targetStr} is a frame element — nothing was filled` };
     }
+    // 主开发 r10302 (row B-f72e): THE READ-BACK — the node a stored value is typed into is the node the ref names; nothing focused yet
+    const rb = await readBackRef(send, refEntry.backendNodeId, refEntry.spec, targetStr);
+    if (!rb.ok) return { ok: false, code: rb.code, why: rb.why, error: rb.error };
     const rnRes = await send('DOM.resolveNode', { backendNodeId: refEntry.backendNodeId, executionContextId: ctxId });
     const objectId = rnRes && !rnRes.timeout && !rnRes.error && rnRes.result && rnRes.result.object ? rnRes.result.object.objectId : '';
     if (!objectId) {
@@ -2462,6 +2506,7 @@ module.exports = {
   openIsolatedOrigin,
   openIsolatedChildOrigin, // B-5f2e (r5720)
   resolveSnapshotRef,
+  refSpecVerdict, readBackRef, REF_UNCONFIRMED,   // 主开发 r10302 (row B-f72e): the ONE read-back of a ref, every caller of the lookup
   SHORT_CLOSE_WAIT_MS, // B-8b15 stage 1 (r9092 (6)): the short socket's close wait
   openShortCdpSession, // row B-8b15 (主开发 r8038): the cover read's own short session — the fill's rule (never the standing watch socket), read-only reuse
   ownFrameTargetInfos, // B-5f2e (line 2)

@@ -24,6 +24,10 @@
 // r7403 (2): §10 THE REAL-KERNEL ROW's FAST TWIN — its setup (scripts/lib/focus-pin-kernel-setup.mjs) walked on the stand-in, the page's
 //   fields read from its bytes — RED: a page without a field the counts read
 // r7432: §5c the lease aged on the MONOTONIC clock (performance.now held, the wall clock set back an hour) — RED: the wall clock
+// 主开发 r10302 (row B-f72e): §11 THE NODE A STORED VALUE IS TYPED INTO IS THE NODE THE REF NAMES — the measured page (an unnamed editable
+//   region of the generic role) refused before any socket; a planted read-back that differs and a part that lost its name refused —
+//   nothing bound, nothing typed (REDS: the release's lines type into ANOTHER node); a named field and the pair of one name fill as today;
+//   the sign-in word slot's own type check stands beside it
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -78,7 +82,7 @@ async function scene({ mode = {}, seam = true, ref = false, mod = LF, guard = nu
     let res = null, threw = null;
     try {
       res = await mod.fillVaultElement({ call: (m, p) => sendCdp(m, p, sid), browserCall: (m, p) => sendCdp(m, p), targetId: tid, trackedUrl: URL0, origin: ORIGIN,
-        target: target || (ref ? '@e2' : '#pw'), refEntry: ref ? { backendNodeId: 702 } : null, slot, value, secret: true, focusPin: pin, ...(guard ? { guardBeforeInsert: guard } : {}), ...(now ? { pinNow: now } : {}) });
+        target: target || (ref ? '@e2' : '#pw'), refEntry: ref ? { backendNodeId: 702, spec: { role: 'textbox', name: 'Password' } } : null,   /* row B-f72e: the page's list's spec, as the lookup hands it */ slot, value, secret: true, focusPin: pin, ...(guard ? { guardBeforeInsert: guard } : {}), ...(now ? { pinNow: now } : {}) });
     } catch (e) { threw = String(e && e.message); }
     // r7375 (2): a SECOND fill on the same tab, the same kernel (its standing pin, if any)
     let res2 = null, threw2 = null;
@@ -412,6 +416,88 @@ console.log('§10 the real-kernel row\'s fast twin: its premises read in the pag
   ok(n.r && n.r.ok === true && n.pins.length === 0 && n.snaps.length === 1 && n.snaps[0].inert === 0, 'its red controls\' seam (ok without asking the kernel): NOT ONE pin call, and the pinned arming with nothing inert at the insert', { pins: n.pins.length, snaps: n.snaps });
   const mv = await walk({ seamKind: 'pin', mode: { insertFocusMoved: true } });
   ok(mv.r && mv.r.ok === false && mv.r.code === 'login_form_changed' && /focus moved away/.test(mv.r.error || '') && mv.r.insUncertain === false, 'the fields its moved-focus and type-switch legs read are the fill\'s answer to a kernel\'s focus_moved: ok false, login_form_changed, the moved-focus words, certain', mv.r && { ok: mv.r.ok, code: mv.r.code, error: mv.r.error, insUncertain: mv.r.insUncertain });
+}
+
+// ── §11 主开发 r10301 / r10302 (row B-f72e, lane lg-vault-file): THE NODE A STORED VALUE IS TYPED INTO IS THE NODE THE REF NAMES ──
+console.log('§11 row B-f72e: the node a stored value is typed into is the node the ref names — read back before a byte is typed; an unnamed or generic part, or a read-back that differs, refused by name');
+/** ONE fill by a ref on a fresh stand-in kernel: the lookup first (resolveSnapshotRef, its own short socket), then fillVaultElement with
+ *  the entry it found (or the entry given) — the scene's sends, the page's values, how many inserts, whether the node was ever bound */
+async function refScene({ elements, parsedRef = null, entry = null, slot = 'user', secret = false, value = 'vfp-user-' + crypto.randomBytes(3).toString('hex'), mod = LF }) {
+  const fk = await startFakeKernel({ firstUrl: URL0, mode: {} });
+  const sent = [];
+  try {
+    const tid = fk.targets()[0].targetId;
+    fk.setDom(tid, { url: URL0, elements });
+    let rr = null, opened = null;
+    if (parsedRef) rr = await mod.resolveSnapshotRef({ wsUrl: fk.wsUrl, WebSocketImpl: WebSocket, targetId: tid, parsedRef, onClosed: (x) => { opened = !(x && x.opened === false); } });
+    const refEntry = entry || (rr && rr.ok ? rr.entry : null);
+    let res = null;
+    if (refEntry) {
+      const ws = new WebSocket(fk.wsUrl);
+      await new Promise((r) => ws.once('open', r));
+      let idSeq = 0, sid = null;
+      const pending = new Map();
+      ws.on('message', (raw) => { const m = JSON.parse(String(raw)); if (m.method === 'Target.attachedToTarget') sid = m.params.sessionId; if (m.id && pending.has(m.id)) { const fn = pending.get(m.id); pending.delete(m.id); fn(m); } });
+      const sendCdp = (method, params = {}, sessionId = undefined) => new Promise((resolve) => { const id = ++idSeq; pending.set(id, resolve); sent.push([method, params]); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+      await sendCdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+      await until(() => sid);
+      try { res = await mod.fillVaultElement({ call: (m, p) => sendCdp(m, p, sid), browserCall: (m, p) => sendCdp(m, p), targetId: tid, trackedUrl: URL0, origin: ORIGIN, target: (parsedRef && parsedRef.ref) || '@e9', refEntry, slot, value, secret }); } catch (e) { res = { threw: String(e && e.message) }; }
+      ws.close();
+    }
+    const inserts = sent.filter(([m]) => m === 'Input.insertText').length, bound = sent.some(([m]) => m === 'DOM.resolveNode');
+    const leaked = sent.some(([m, p]) => m !== 'Input.insertText' && JSON.stringify(p || {}).includes(value));
+    return { rr, opened, res, sent, value, inserts, bound, leaked, dom: fk.readDomValues(tid) };
+  } finally { try { mod.clearAllFilledSecrets?.(); } catch { } await fk.close(); }
+}
+// THE RELEASE's LINES (314efd39f): a copy without the spec's verdict in the lookup and without the read-back in the fill — each leg's red
+const RELEASE_LINES = M.load(LF_REL, anchored(anchored(LF_SRC,
+  "  const specV = refSpecVerdict(parsedRef, key);   // 主开发 r10302 (row B-f72e): a part with no name, or of the generic role — refused before any read\n  if (!specV.ok) { unopened(); return specV; }\n", '', 'no spec verdict'),
+  "    const rb = await readBackRef(send, refEntry.backendNodeId, refEntry.spec, targetStr);\n    if (!rb.ok) return { ok: false, code: rb.code, why: rb.why, error: rb.error };\n", '', 'no read-back'), 'release-ref-lines');
+{
+  // PURE: which specs may ever be confirmed
+  const v = (s) => LF.refSpecVerdict(s, '@e1');
+  ok(v({ role: 'generic', name: 'An editor' }).why === 'generic' && v({ role: 'textbox', name: ' ' }).why === 'unnamed' && v({ name: 'x' }).why === 'no_spec' && v(null).why === 'no_spec' && v({ role: 'textbox', name: 'Email' }).ok === true && LF.REF_UNCONFIRMED === 'login_ref_unconfirmed',
+    'the spec\'s verdict: the generic role, no name (spaces only), no role at all — each refused by its why; a named part of a role passes', { g: v({ role: 'generic', name: 'x' }), u: v({ role: 'textbox', name: '' }) });
+  // (4a) THE MEASURED SHAPE (unit 2e's measure (a), 71fd5e3ce): a plain block, a chat box and an editor, all of the generic role, unnamed;
+  // the page's list counts its interactive parts only, so the editor is ITS second unnamed generic part (nth 1); the lookup counts all three
+  const MEASURED = [{ id: 'plain', tag: 'div', role: 'generic', name: '', backendNodeId: 901 }, { id: 'chat', tag: 'div', role: 'generic', name: '', contentEditable: true, backendNodeId: 902 }, { id: 'editor', tag: 'div', role: 'generic', name: '', contentEditable: true, backendNodeId: 903 }];
+  const SPEC_A = { ref: '@e2', role: 'generic', name: '', nth: 1 };
+  const a = await refScene({ elements: MEASURED, parsedRef: SPEC_A });
+  ok(!!a.rr && a.rr.ok === false && a.rr.code === 'login_ref_unconfirmed' && a.rr.why === 'generic' && a.opened === false && !a.res && a.inserts === 0 && a.dom.chat === '' && a.dom.editor === '' && a.dom.plain === '' && /CSS selector/.test(a.rr.error) && /nothing was typed/.test(a.rr.error),
+    '(4a) the measured page — a ref to an unnamed editable region of the generic role: REFUSED by name (login_ref_unconfirmed, generic) before any socket, its recipe said (a CSS selector); NOTHING typed into any node of the page', { rr: a.rr, dom: a.dom });
+  const ar = await refScene({ elements: MEASURED, parsedRef: SPEC_A, mod: RELEASE_LINES });
+  ok(!!ar.rr && ar.rr.ok === true && ar.rr.entry.backendNodeId === 902 && ar.inserts === 1 && ar.dom.chat === ar.value && ar.dom.editor === '',
+    '(4a) RED — the release\'s lines: the lookup hands back the CHAT box (another node) and the login name is typed THERE, standing visible; the editor the ref named is empty', { entry: ar.rr && ar.rr.entry, dom: ar.dom });
+  // (4b) A READ-BACK THAT DIFFERS, planted: the list and the query read «Email», the node's own accessibility node reads another part
+  const PLANTED = [{ id: 'email', tag: 'input', type: 'text', name: 'Email', backendNodeId: 911, axReadBack: { role: 'textbox', name: 'Search the site' } }];
+  const SPEC_B = { ref: '@e1', role: 'textbox', name: 'Email', nth: 0 };
+  const b = await refScene({ elements: PLANTED, parsedRef: SPEC_B });
+  ok(!!b.rr && b.rr.ok === true && !!b.res && b.res.ok === false && b.res.code === 'login_ref_unconfirmed' && b.res.why === 'differs' && b.inserts === 0 && !b.bound && b.dom.email === '' && b.sent.some(([m]) => m === 'Accessibility.getPartialAXTree'),
+    '(4b) a read-back that differs from the list (planted): REFUSED by name (differs) — the node never bound, nothing focused, nothing typed', { res: b.res });
+  const br = await refScene({ elements: PLANTED, parsedRef: SPEC_B, mod: RELEASE_LINES });
+  ok(!!br.res && br.res.ok === true && br.inserts === 1 && br.dom.email === br.value, '(4b) RED — the release\'s lines type into the node whatever it reads as now', { res: br.res && br.res.ok });
+  // (4c) A PART THAT LOSES ITS NAME BETWEEN THE LIST AND THE FILL: the list and the lookup read «One-time code», the node's own reads none
+  const RENAMED = [{ id: 'code', tag: 'input', type: 'text', name: 'One-time code', backendNodeId: 921, axReadBack: { role: 'textbox', name: '' } }];
+  const SPEC_C = { ref: '@e1', role: 'textbox', name: 'One-time code', nth: 0 };
+  const c = await refScene({ elements: RENAMED, parsedRef: SPEC_C, slot: 'otp', secret: true, value: '402913' });
+  ok(!!c.res && c.res.ok === false && c.res.code === 'login_ref_unconfirmed' && c.res.why === 'differs' && c.inserts === 0 && !c.bound && c.dom.code === '' && !c.leaked,
+    '(4c) a part that lost its name between the list and the fill: REFUSED by name — nothing typed, the code in no call', { res: c.res });
+  const cr = await refScene({ elements: RENAMED, parsedRef: SPEC_C, slot: 'otp', secret: true, value: '402913', mod: RELEASE_LINES });
+  ok(!!cr.res && cr.inserts === 1 && cr.dom.code === '402913', '(4c) RED — the release\'s lines type the code into the part that lost its name', { res: cr.res && cr.res.ok });
+  // (3) WHAT DOES NOT CHANGE, pinned: a named field fills as today (its after-check passes); the pair of two fields of ONE name by their
+  // order; an unnamed field is now refused; the sign-in word slot's own type check stands beside the read-back; no byte of the value
+  // in any call but the insert's own text
+  const n = await refScene({ elements: [{ id: 'user', tag: 'input', type: 'text', name: 'Username', backendNodeId: 931 }], parsedRef: { ref: '@e1', role: 'textbox', name: 'Username', nth: 0 } });
+  ok(!!n.res && n.res.ok === true && n.inserts === 1 && n.dom.user === n.value && !n.leaked && n.sent.some(([m]) => m === 'Accessibility.getPartialAXTree'), '(3) a NAMED field fills as today — read back, typed once, its value only in the insert', { res: n.res && n.res.ok });
+  const PAIR = [{ id: 'n1', tag: 'input', type: 'text', name: 'Name', backendNodeId: 941 }, { id: 'n2', tag: 'input', type: 'text', name: 'Name', backendNodeId: 942 }];
+  const p = await refScene({ elements: PAIR, parsedRef: { ref: '@e2', role: 'textbox', name: 'Name', nth: 1 } });
+  ok(!!p.res && p.res.ok === true && p.dom.n1 === '' && p.dom.n2 === p.value, '(3) the pair of two fields of ONE name: the second by its order, as today (their read-backs alike — the order decides, said in the kb)', { dom: p.dom });
+  const u = await refScene({ elements: [{ id: 'q', tag: 'input', type: 'text', name: '', backendNodeId: 951 }], parsedRef: { ref: '@e1', role: 'textbox', name: '', nth: 0 } });
+  ok(!!u.rr && u.rr.ok === false && u.rr.why === 'unnamed' && u.dom.q === '', '(3) an UNNAMED field is refused by name now, with the recipe (a CSS selector) — nothing typed', { rr: u.rr });
+  const w = await refScene({ elements: [{ id: 'hint', tag: 'input', type: 'text', name: 'Password hint', backendNodeId: 961 }], parsedRef: { ref: '@e1', role: 'textbox', name: 'Password hint', nth: 0 }, slot: 'current', secret: true, value: SECRET });
+  ok(!!w.res && w.res.ok === false && w.res.code === 'login_bad_field' && w.inserts === 0 && w.dom.hint === '' && !w.leaked, '(3) the sign-in word slot\'s own type check stands beside the read-back: a named text field reads back right and is still refused (login_bad_field)', { res: w.res });
+  const fails = await LF.readBackRef(async () => ({ error: { message: 'gone' } }), 7, { role: 'textbox', name: 'Email' }, '@e1');
+  ok(fails.ok === false && fails.why === 'read_failed', 'a read-back whose read fails refuses (not read is never «the same»)', fails);
 }
 
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 13 })) ok(row.pass, row.name, row.detail);

@@ -54,6 +54,7 @@ const REFUSALS = Object.freeze([
   'login_bad_origin',
   'login_bad_user',
   'login_bad_field',
+  'login_ref_unconfirmed',   // 主开发 r10302 (row B-f72e): a ref whose part has no name, is of the generic role, or reads back as another part — nothing typed
   'login_form_changed',
   'login_fill_unconfirmed',   // B-33da (主开发 r8277): the value LEFT into the page and could not be confirmed — read the page (not a refusal)
   'login_fill_live',
