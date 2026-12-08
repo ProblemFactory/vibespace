@@ -58,7 +58,7 @@ import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 202
 import { humanStateLine, humanRefusalText } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the row's "You are browsing it" line (PURE)
 import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */ } from './browser-session-words.js'; // the words every session surface shares
 import { displayFactText } from './browser-display-words.js';
-import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
+import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
 import { createPasskeysSection, isPhoneWidth } from './browser-passkeys-view.js'; // lane passkey-ui: a profile's Passkeys table
 import { barLayout, chipLineLayout } from './live-bar-layout.js'; // design 015 §2b: a cell's line never wraps — what does not fit folds by width (the bar-fold rule) // lane headless-fallback: a browser that runs headless because the machine has no desktop session says so
 import { createTakeoverSection, takeoverWindowTitle } from './browser-takeover-queue.js'; // lane browser-takeover-queue: «Waiting for you» — the takeover requests, above Profiles
@@ -1032,6 +1032,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     summary.title = summary.textContent; // a narrow window ellipsizes the line; the whole of it is here (a phone wraps it — style.css)
   }
   /** lane browser-admin 2a: the build a profile's browser REPORTS (the digest's browser record — the fact, not the choice). */
+  /** 主开发 r9685 (3): a failed start's clause — read only while its record is still failed (a later Stop or start leaves it) */
+  function openLeftOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return b && b.state === 'failed' && b.openLeft && typeof b.openLeft === 'object' ? b.openLeft : null; }
   function runningBuildOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return b && typeof b.runningBuild === 'string' ? b.runningBuild : null; }
   /** lane browser-stuck: the digest's `pageStuck` row fact (a dialog holds its page / it does not respond). */
   // ── lane passkey-ui (design-passkey-store §2.5): a profile's Passkeys table (src/lib/browser-passkeys-view.js) — desk: a
@@ -1071,7 +1073,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     const buildLine = cardBuildLine({ buildChoice: r.buildChoice, choice: r.browser, running: runningBuildOf(r.id), missing: r.buildMissing, live: !!r.live, kernelLive: r.kernelLive || null }, t); // B-cf42: + its running kernel's answer
     // lane browser-unresponsive: the keeper's verdict, in the viewer's clock ("Not answering since 16:34")
     const uw = r.unresponsive && Number.isFinite(r.unresponsive.since) ? unresponsiveWords({ since: r.unresponsive.since, cause: r.unresponsive.cause || null, label: String(r.label || r.id), clock: clockOf(r.unresponsive.since) }, t) : null;
-    const x = { unresponsive: uw, w: WORDS, chip: app.browserChipFor ? app.browserChipFor(r.id) : null, mine: app._browserProfiles && app._browserProfiles.machine ? String(app._browserProfiles.machine.host || '') : '', stuck: psw, autoDialogs: !!autoText, autoText, buildLine, limits: v?.limits || null, now: Date.now() };
+    const x = { openLeft: openLeftOf(r.id), unresponsive: uw, w: WORDS, chip: app.browserChipFor ? app.browserChipFor(r.id) : null, mine: app._browserProfiles && app._browserProfiles.machine ? String(app._browserProfiles.machine.host || '') : '', stuck: psw, autoDialogs: !!autoText, autoText, buildLine, limits: v?.limits || null, now: Date.now() };
     const L = rowLine(r, x);
     const isOpen = openFolds.has(r.id);
     // ① the profile: the chevron + the name (cut, never wrapped — whole in its title and the fold), then its chips
@@ -1224,6 +1226,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     if (e.lastError) st.title = String(e.lastError);
     if (e.live) usageLine(st, e.usage);
     displayLine(st, e.display);
+    { const ol = e.state === 'failed' && e.openLeft ? stateLines({}, { openLeft: e.openLeft, w: WORDS }).find((l) => l.key === 'open-left') : null; if (ol) st.appendChild(el('div', 'bprof-open-left', ol.text)); }   // 主开发 r9685 (3): a conversation's own failed start
     cell(row, 'bprof-age', e.startedAt ? t('started {ago}', { ago: agoText(Date.now() - Number(e.startedAt)) }) : '');
     const stop = el('button', 'file-tool-btn bprof-btn bprof-stop', t('Stop'));
     const so = ephemeralStopOf(e);   // B-346d r9766: offered while it runs, and while its own silent daemon still stands (never greyed under a hint)

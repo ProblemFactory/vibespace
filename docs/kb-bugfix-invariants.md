@@ -11578,3 +11578,21 @@ INVARIANTS:
   account's login folder is absent.
 - Gates: test-antigravity-usage ⑧c (the 1.5.30 capture a reading, the idle window, the variants, null beside exactly 1, the door's road — each with
   its red at the release's judge) and ⑧d (no link moves; RED the seeding spawnEnv unlinks it).
+## A FAILED BROWSER START LEFT THE DAEMON ITS OWN OPEN STARTED (row B-d62d, 主开发 r9448 / r9685 / r9745, lane bl-vault, 2026-12-08)
+- **The fact:** a start whose open failed after the driver's daemon came up (the open itself, or a daemon that did not report itself active)
+  marked the record failed and closed nothing; the record named no process, so a later Stop returned at once. A named profile's daemon
+  runs with idle 0: it stood until that session's next start (box row 2709 saw one).
+- **The invariant:** a failed start ends ONLY the daemon its own open started, and only by proof: the driver's launch-free «session info»
+  (the fact, read on the real driver 0.38.2: row 2784 — it starts none where none stands) answered, active, its socket folder this start's
+  run folder (<root>/namespaces/<ns>/run), born at or after the open (the open's moment read from /proc/uptime in the start clock); then
+  endProcess by pid + start, and its Chrome from the process table. Never the driver's close. All of it inside the start's own lock (the
+  start in flight: a second start waits, law 1), the ask raced against its bound (a late answer is never acted on), the failure answered
+  within 5 s and said once in the journal (law 4).
+- **What is not proven is left and kept:** a named record keeps its run folder and the open's moment, so the person's next Stop (B-346d's
+  sweep) proves and ends it once it answers; while a failed record of the same folder holds a daemon not yet resolved, a later failed start
+  keeps the EARLIER moment (law 2). A conversation's own keeps the process found in its own run folder by pid + start.
+- **The row says what is true (law 3):** after the driver's own sentence (record 3281), one clause per case and kind — ended; not answered
+  (named: the next Stop ends it once it answers; a conversation's own: it ends by itself when idle, or that conversation's next start takes
+  it over); found in its folder and not this start's: left as found — never a number it does not have (en, zh, ja).
+- **Its legs:** scripts/test-browser-failed-start.mjs (fast, each with a red copy); scripts/test-browser-failed-launch.mjs (the real
+  driver, the fact).

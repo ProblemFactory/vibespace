@@ -64,6 +64,14 @@ export function stateLines(r, x = {}) {
   const t = T(x), why = String(W(x, 'why', () => '')(r) || '');
   const out = [];
   if (hung(r, x)) out.push({ key: 'unresponsive', text: String(x.unresponsive.tooltip || x.unresponsive.state), tone: 'warn' });
+  // 主开发 r9685 (3) (row B-d62d): what a FAILED START's own open left — true for each case and kind, and no number it does not have
+  if (x.openLeft && typeof x.openLeft === 'object') {
+    const w = x.openLeft.what, conv = x.openLeft.kind === 'conversation';
+    const text = w === 'ended' ? t('The driver process this start opened was ended')
+      : w === 'silent' ? (conv ? t('A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation\'s next start takes it over') : t('A driver process this start may have opened did not answer — the next Stop ends it once it answers'))
+        : w === 'found' ? t('A driver process found in its folder was not opened by this start — left as found') : '';
+    if (text) out.push({ key: 'open-left', text, tone: w === 'ended' ? 'info' : 'warn' });
+  }
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info
   if (r.browserClosed && why) out.push({ key: 'closed', text: why, tone: 'warn' });
   if (x.autoDialogs && x.autoText) out.push({ key: 'auto-dialogs', text: String(x.autoText), tone: 'warn' });

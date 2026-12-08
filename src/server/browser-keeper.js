@@ -4325,6 +4325,64 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     return st;
   }
   const unrecordedLaunch = (pid) => `the browser daemon (pid ${pid}) was gone right after its launch — its identity could not be recorded, so it is not held; run the command again`;
+  // ── 主开发 r9685 / r9745 (row B-d62d, lane bl-vault): A FAILED START ENDS ONLY THE DAEMON ITS OWN OPEN STARTED ──
+  // asked by the driver's launch-free word (session info: the fact read on the box, row 2784), proven by the rule the Stop's sweep holds
+  // (answered, active, its socket folder this start's run folder, born at or after this open), ended by identity — all INSIDE the start's
+  // own lock (the start in flight: no other start of this profile or conversation opens meanwhile, law 1) and within one bound (law 4).
+  // What is not proven is left; a named record keeps the run folder and the open's moment for the person's next Stop, and never a
+  // later moment over a daemon not yet resolved (law 2). Nothing is ever asked of the driver's close.
+  const FAILED_OPEN_MS = 5000, FAILED_ASK_MS = 2000;
+  /** the moment of an open in the process start clock (USER_HZ ticks since boot), read just before it; null when not read */
+  async function openMoment() { try { const up = Number(String(await fs.promises.readFile('/proc/uptime', 'utf8')).split(' ')[0]); return Number.isFinite(up) && up > 0 ? Math.floor(up * 100) : null; } catch { return null; } }
+  const runDirOf = (root, ns) => (root && ns ? `${String(root).replace(/\/+$/, '')}/namespaces/${ns}/run` : null);
+  /** → {what: 'ended'|'silent'|'found'|'none', pid?, late?} — and the record's kept fields and its row clause (rec.openLeft) */
+  async function failedOpen(rec, { eph = false, ns = null, dir = null, extraEnv = {}, runDir = null, openAt = null, prev = null, label = '' } = {}) {
+    const deadline = Date.now() + FAILED_OPEN_MS;
+    let timer = null;
+    const late = new Promise((res) => { timer = setTimeout(() => res({ late: true }), FAILED_ASK_MS); if (timer && typeof timer.unref === 'function') timer.unref(); });
+    // ONLY the ask races its bound: a late answer is never acted on (nothing is ended after this start lets go of its lock)
+    const ask = (async () => {
+      let i = null; try { i = await rt.info(ns, { ...(dir ? { dir } : {}), extraEnv }); } catch { i = null; }
+      const pid = i && Number.isInteger(i.pid) && i.pid > 1 ? i.pid : null;
+      return { session: ns || 'default', answered: !!(i && i.ok), active: !!(i && i.active), pid, socketDir: i && i.socketDir ? String(i.socketDir) : null, starttime: pid ? await launchStart(pid) : null };
+    })();
+    const a = await Promise.race([ask, late]).finally(() => clearTimeout(timer));
+    let out;
+    if (!a || a.late || !a.answered) out = { what: 'silent', late: !!(a && a.late) };
+    else if (!a.active || !a.pid) out = { what: 'none' };
+    else {
+      const ownFolder = !!runDir && a.socketDir === runDir;
+      const v = openAt == null ? { prove: [] } : O.namespaceVerdict([a], { runDir, recStart: openAt, tableRead: true });
+      if (!v.prove.length) out = { what: 'found', pid: a.pid, starttime: a.starttime, ownFolder };
+      else {
+        const d = v.prove[0];
+        noteDoor(rec.profileId, 'a failed start: the daemon its own open started', d.pid);   // named BEFORE it acts
+        let row = null; try { const rows = await (daemonTable || F.daemonRows)(); row = (O.daemonsFromRows(rows) || []).find((x) => x.pid === d.pid && String(x.starttime) === String(d.starttime)) || null; } catch { row = null; }
+        const r = await endProcess(d.pid, d.starttime, { termMs: 1500, site: 'the keeper: a failed start (the daemon its own open started)' });
+        if (r === 'ended' || r === 'gone') {
+          for (const x of ((row && row.chrome) || [])) if (x && x.starttime != null && Date.now() < deadline) await endProcess(x.pid, x.starttime, { termMs: 1000, site: 'the keeper: a failed start (its daemon\'s Chrome)' });
+          out = { what: 'ended', pid: d.pid };
+        } else out = { what: 'found', pid: d.pid, starttime: d.starttime, ownFolder: true, survived: r === 'survived' };
+      }
+    }
+    // WHAT THE RECORD KEEPS (law 2): a named record not resolved keeps its run folder and the EARLIER open's moment while a failed
+    // record of the same folder holds a daemon unresolved; a conversation's own keeps the process found in its own run folder
+    if (!eph && (out.what === 'silent' || (out.what === 'found' && out.ownFolder))) {
+      const earlier = prev && prev.state === 'failed' && prev.openUnresolved && prev.socketDir === runDir && prev.starttime != null && String(prev.starttime) !== '' ? Number(prev.starttime) : null;
+      rec.socketDir = runDir || rec.socketDir || null;
+      rec.starttime = earlier != null && (openAt == null || earlier < openAt) ? earlier : openAt;
+      rec.openUnresolved = true;
+    }
+    if (eph && out.what === 'found' && out.ownFolder && out.pid && out.starttime != null) { rec.pid = out.pid; rec.starttime = out.starttime; }
+    if (out.what !== 'none') rec.openLeft = { what: out.what, kind: eph ? 'conversation' : 'named', at: now() };
+    // said ONCE, in the journal (law 4); the row's own words come from rec.openLeft, after the driver's sentence (law 3)
+    const said = out.what === 'ended' ? `the driver process its own open started was ended (pid ${out.pid})`
+      : out.what === 'silent' ? `a driver process its own open may have started did not answer${out.late ? ` within ${Math.round(FAILED_ASK_MS / 1000)} s` : ''} — not proven, left${eph ? ' (it ends by itself when idle, or this conversation\'s next start takes it over)' : ' (the next Stop ends it once it answers)'}`
+        : out.what === 'found' ? `a driver process found in its folder was not proven this start's (pid ${out.pid}${out.survived ? ', it survived SIGKILL' : ''}) — left as found`
+          : 'no driver process stands in its session';
+    log.warn?.(`[browser] ${label || rec.profileId}: a failed start — ${said}`);
+    return out;
+  }
   /**
    * takeover C3 (§5.2 row 1): START a conversation's managed ephemeral
    * browser — the ceiling (`browser_cap`, D2), then ADOPT a
@@ -4399,6 +4457,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         throw namedError(silent ? 'browser_not_answering' : (code0 || 'browser_not_answering'), words);
       }
       let adopted = false;
+      let openAtE = null, runDirE = null;   // 主开发 r9685 (row B-d62d): the launched road's open moment and run folder
       if (info && info.active && Number.isInteger(info.pid)) {
         adopted = true;
         // B-346d U2a's form (主开发 r6265 / r6266): the driver ENDS AND STARTS its own daemon in ordinary use (0.38.2's ensure_daemon: none
@@ -4451,6 +4510,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         rec.cli = await cliNow(); // verify r2 (H1): the CLI this launch runs — every later call of this browser runs that version
         cliKeptByLaunch(rec); // B-7a30: the keeper's own act — that file is the answer, kept now
         if (!commitSync()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk', LAUNCH_NOT_ON_DISK); }   // the census cure (finding 6): the stamped lineage on disk before Chrome
+        openAtE = await openMoment(); runDirE = runDirOf(socketRootOf(pairs).socketDir, env0.AGENT_BROWSER_NAMESPACE || null);   // 主开发 r9685 (row B-d62d): before the open
         const r = await rt.launch(null, { idleMs: launchIdle, headed: null, extraEnv: { ...env0, ...rec.display.env } });
         if (!r.ok) {
           const text = (r.stderr || r.error || r.stdout || '').trim().slice(0, 300);
@@ -4459,6 +4519,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           const fatal = lr ? null : B.launchFatalOf(said.all, { lineOf: ownConfigLine });
           const told = lr ? lr.error : ((fatal || {}).error || `the browser did not start: ${text}`);
           rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lr ? lr.error : ((fatal || {}).error || `the browser did not start: ${said.text}`); // lane browser-tmpdir-socket-length: a known FATAL named with its fix (lane engine-args-string: + the driver's refusal of our config)
+          await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, label: `ephemeral ${profileId} "${p.label}"` });   // 主开发 r9685 (row B-d62d): inside this start's lock
           commit();
           // verify r3 (F3): said in the journal on this row too (the named start's sentence; the ephemeral start said nothing)
           if (lr) { log.warn?.(`[browser] ephemeral ${profileId} "${p.label}": NOT started — ${lr.tookOver ? `a lock of this machine's previous name ${lr.tookOver} reached the launch (taken over now)` : 'the directory was taken while launching'}: ${lr.error}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
@@ -4468,6 +4529,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       }
       if (!info || !info.active) {
         rec.state = 'failed'; rec.endedAt = now(); rec.lastError = 'the daemon did not report itself active after open';
+        if (!adopted) await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, label: `ephemeral ${profileId} "${p.label}"` });   // 主开发 r9685 (row B-d62d): the launched road only
         commit();
         throw namedError('launch_failed', rec.lastError);
       }
@@ -6018,12 +6080,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       rec.cli = await cliNow(); // verify r2 (H1): the CLI this launch runs — every later call of this browser runs that version
       cliKeptByLaunch(rec); // B-7a30: the keeper's own act — that file is the answer, kept now
       if (!commitSync()) throw failed('launch_not_on_disk', LAUNCH_NOT_ON_DISK);   // the census cure (finding 6): the stamped lineage on disk before Chrome
+      const openAtN = await openMoment(), runDirN = runDirOf(rec.socketRoot || B.socketRootFor({ home: rtEnv.HOME || homeDir, xdgRuntimeDir: typeof rtEnv.XDG_RUNTIME_DIR === 'string' && rtEnv.XDG_RUNTIME_DIR ? rtEnv.XDG_RUNTIME_DIR : null, socketDir: null }).root, ns);   // 主开发 r9685 (row B-d62d): before the open
       const r = await rt.launch(ns, { dir: p.dir, idleMs: 0, headed: headed0, extraEnv: { ...vendorEnv, ...providerEnv, ...(stockEnv ? stockEnv.env : {}), ...rec.display.env }, argvPrefix });   // the .197 integration: the provider pair + the display fact's env (last: DISPLAY / XAUTHORITY are the machine's)
       if (!r.ok) {
         const text = (r.stderr || r.error || r.stdout || '').trim().slice(0, 300);
         const said = B.driverFailText(r);   // 主开发 r9227 / r9767: the record's lastError reads the driver's own words first (its JSON reply on stdout; the owner's row AND an agent's status read that field, as in the release); the THROWN reply keeps `text`
         // verify r2 (F1): the directory may have been taken between the verdict and this launch — the holder said by name
         const lr = lockRefusalAfterLaunch(p, prevRec);
+        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, label: `${profileId} "${p.label}"` });   // 主开发 r9685 (row B-d62d): inside this start's lock
         if (lr) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lr.error; commit(); log.warn?.(`[browser] ${profileId} "${p.label}": NOT started — ${lr.tookOver ? `a lock of this machine's previous name ${lr.tookOver} reached the launch (taken over now)` : 'the directory was taken while launching'}: ${lr.error}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
         // a key-bearing launch that fails on licence/concurrency is the THIRD
         // named refusal (§7.4, round 8 #3) — under a cluster default it says
@@ -6042,6 +6106,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       rec.cdpUrl = cdp.ok ? cdp.url : null;
       if (!info.active) {
         rec.state = 'failed'; rec.endedAt = now(); rec.lastError = 'the daemon did not report itself active after open';
+        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, label: `${profileId} "${p.label}"` });   // 主开发 r9685 (row B-d62d): inside this start's lock
         commit();
         throw namedError('launch_failed', rec.lastError);
       }
