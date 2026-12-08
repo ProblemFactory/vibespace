@@ -189,6 +189,10 @@ module.exports = function fake(prog, argv) {
       if (String(it.metadata.resourceVersion) !== String(x.rv)) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
       x.prev = x.data; x.at = Date.now(); x.lateReads = state.propagateReads || 0; x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
     }
+    if (argv[0] === 'exec') {   // B-0a39 (主开发 r10351 (D)): a pod that has ENDED (phase Failed / Succeeded) takes no exec — the real kubectl's own refusal
+      const ended = Object.values(state.pods || {}).flat().find((p) => p && p.metadata && p.metadata.name === argv[1] && ['Failed', 'Succeeded'].includes(String((p.status || {}).phase || '')));
+      if (ended) fail(`error: cannot exec into a container in a completed pod; current phase is ${ended.status.phase}`);
+    }
     if (argv[0] === 'exec' && argv[argv.length - 1] === `${N.presetsMount}/fleet.json`) {   // K7: the POD's view of the cluster presets — the chart's projected key, a moment late
       if (state.podReadRefused) fail(`Error from server (Forbidden): pods "${argv[1]}" is forbidden: User cannot create resource "pods/exec" in the namespace`);   // 主开发 r8642 (3): a pod read that never succeeds
       // r9736: «a moment late» COUNTED IN READS (propagateReads: the first reads after a write serve the old bytes) — a lag in ms was

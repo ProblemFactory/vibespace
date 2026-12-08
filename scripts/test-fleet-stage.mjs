@@ -62,6 +62,10 @@ const REL = (user, o = {}) => ({ status: 'deployed', revision: 3, stuck: !!o.stu
   values: { user, presets: { volume: !o.byHand }, podUpdate: { generation: '2026-11-a' }, ...(o.claim ? { storage: { existingClaim: o.claim } } : {}), ...(o.opslog ? { opslog: { enabled: true } } : {}), ...(o.adopted === false ? {} : { rollout: { hold: true }, podRelease: { url: ORIGIN, key: seed() } }) },
   deployment: { kind: 'Deployment', metadata: { name: `${TREE.prefix}${user}`, generation: 3 }, spec: { replicas: 1, paused: !(o.adopted === false || o.midRollout), template: { metadata: { annotations: { [TREE.builtFor]: '2026-11-a' } }, spec: { containers: [{ name: 'vibespace' }] } } }, status: { observedGeneration: o.midRollout ? 2 : 3, updatedReplicas: 1 } } });
 let n = 0;
+// B-0a39 (主开发 r10351 (D)): an EVICTED pod's record — phase Failed, reason Evicted, the cluster's own message — standing on beside the
+// running replacement (no deletionTimestamp), and the running pod itself
+const EVICTED = (user) => ({ metadata: { name: `vibespace-${user}-gone`, creationTimestamp: new Date(Date.now() - 2 * 86400000).toISOString() }, status: { phase: 'Failed', reason: 'Evicted', message: 'Pod ephemeral local storage usage exceeds the total limit of containers 20Gi.', containerStatuses: [{ ready: false, state: { terminated: { exitCode: 137 } } }] } });
+const RUNNING = (user, id) => ({ metadata: { name: `vibespace-${user}-p`, creationTimestamp: new Date(Date.now() - 3600000).toISOString(), annotations: { [TREE.builtFor]: id } }, status: { phase: 'Running', containerStatuses: [{ ready: true, state: { running: {} } }] } });
 /** a fresh world: a copy of the runner tree (a mutant when asked), the fakes, the fleet, a runtime folder of the user's own */
 function world(releases, { mutate = null, extra = {} } = {}) {
   const w = path.join(S, `w${++n}`), W = { w, tree: path.join(w, 't'), fake: path.join(w, 'fake'), run: path.join(w, 'run'), home: path.join(w, 'home'), tmp: path.join(w, 'tmp') };
@@ -298,6 +302,13 @@ console.log('§6 the status lines and the rights read');
   ok(ss.code === 0 && /^ {2}u-ada: still stopping \(7 min past its grace: no new pod starts while it stands — a force delete is your own decision\)$/m.test(ss.out) && acts(SS).some((a) => a.prog === 'kubectl' && a.argv.slice(0, 2).join(' ') === 'get pods'), 'r7760 (1a): a release whose old pod still stands after its stop says «still stopping» with its minutes, from the pods the status already reads', ss.out);
   const SSM = world({ 'u-ada': gone }, { extra: { pods: { ada: [OLDPOD] } }, mutate: ['src/fleet-manifest.js', '  if (stopping.length && Number.isFinite(graceEnd) && now > graceEnd) return `still stopping (', '  if (false) return `still stopping ('] }), ssm = cmd(SSM, 'status.mjs', ['--id', '2026-12-a']);
   ok(/^ {2}u-ada: stopping/m.test(ssm.out), 'RED: without the word the pod stuck past its grace reads only «stopping» (the law above bites)', ssm.out.split('\n').filter((l) => /u-ada/.test(l)));
+  // B-0a39 (主开发 r10351 (D)): an evicted pod's record listed beside the running pod — the status's word is the running pod's. RED: the
+  // manifest's copy that takes every pod as the instance's
+  const evictedPods = { ada: [EVICTED('ada'), RUNNING('ada', '2026-12-a')] };
+  const SE = world({ 'u-ada': gone }, { extra: { pods: evictedPods } }), se = cmd(SE, 'status.mjs', ['--id', '2026-12-a']);
+  ok(se.code === 0 && /^ {2}u-ada: releasing\b/m.test(se.out) && !/not back/.test(se.out), 'B-0a39 (D): an evicted pod\'s record beside the running pod — the status says «releasing» from the running one, never «not back»', se.out.split('\n').filter((l) => /u-ada/.test(l)));
+  const SER = world({ 'u-ada': gone }, { extra: { pods: evictedPods }, mutate: ['src/fleet-manifest.js', "  pods = livePods(pods);   // B-0a39 (D): an ENDED pod is not the instance's — its record standing on reads no «not back»\n", ''] }), ser = cmd(SER, 'status.mjs', ['--id', '2026-12-a']);
+  ok(/^ {2}u-ada: not back \(/m.test(ser.out), 'RED (every pod the instance\'s, in a copy): the dead record reads «not back» while its replacement runs (the law above bites)', ser.out.split('\n').filter((l) => /u-ada/.test(l)));
   // r7760 (1b): the service's log, read once and bounded, judged against its own closed words
   const LOGW = (extra) => world({ 'u-ada': REL('ada') }, { extra: { standing: { policy: true, policyBinding: true, service: { replicas: 1 }, configmaps: {}, roles: {}, bindings: {}, secrets: {} }, ...extra } });
   const LG = LOGW({ serviceLog: ['2026-12-02T10:00:00.000Z started', '2026-12-02T10:01:00.000Z released ada 2026-12-a', 'a pod said: hello from a made-up pod', '2026-12-02T10:02:00.000Z refused a minute 3'] }), lg = cmd(LG, 'status.mjs', ['--id', '2026-12-a']);
@@ -502,6 +513,13 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   const ag = cmd(HW, 'hand.mjs', ['--release-agreed', '--id', T_ID, '--yes']), hs = stateOf(HW);
   scene('release-agreed', ag);
   ok(ag.code === 0 && /WRITE release u-ada: agreed/.test(ag.out) && /leave   u-bo: not agreed/.test(ag.out) && /leave   u-cy: unread — left alone/.test(ag.out) && /leave   u-di: not agreed/.test(ag.out) && stateOf(HW).releases['u-di'].deployment.spec.paused === true && hs.releases['u-ada'].deployment.spec.paused === false && hs.releases['u-bo'].deployment.spec.paused === true && hs.releases['u-cy'].deployment.spec.paused === true && acts(HW).filter((a) => a.argv[0] === 'exec').every((a) => a.argv.slice(2).join(' ') === `-n fleet-users -c vibespace -- head -c 1025 ${OP.FLAG_PATH}`), '--release-agreed: ONE fixed read inside each pod; only the agreed flag released — «not agreed» and an over-long (hostile) flag left alone and named', ag.out);
+  // B-0a39 (主开发 r10351 (D)): the flag is read in the RUNNING pod — an evicted pod's record listed FIRST is not the instance's. RED: the
+  // hand's copy that takes the first pod listed (the cluster refuses an exec into a completed pod, as the stand-in does)
+  const AGREED = JSON.stringify({ v: 1, targetId: T_ID, firstShownAt: 1700000000000, wish: { by: 'person', at: 1700000100000 } });
+  const DP = (mutate = null) => { const W3 = openWorld({ 'u-ada': STAGED('ada') }, { flags: { ada: AGREED }, pods: { ada: [EVICTED('ada'), RUNNING('ada', '2026-11-a')] } }, mutate); cmd(W3, 'open.mjs', [...OPEN(W3), '--yes']); return cmd(W3, 'hand.mjs', ['--release-agreed', '--id', T_ID, '--yes']); };
+  const dp = DP(), dpr = DP(['deploy/fleet-release/hand.mjs', 'const pods = M.livePods(readPods(run, o.namespace, user(f)) || []), pod', 'const pods = readPods(run, o.namespace, user(f)) || [], pod']);
+  ok(dp.code === 0 && /WRITE release u-ada: agreed/.test(dp.out), 'B-0a39 (D): the hand reads the flag in the RUNNING pod — an evicted pod\'s record listed first is not the instance\'s', dp.out.split('\n').filter((l) => /u-ada/.test(l)));
+  ok(/leave {3}u-ada: unread — left alone/.test(dpr.out), 'RED (the first pod listed, in a copy): the flag is asked of the evicted pod — the cluster refuses the exec, the agreed release is left alone (the law above bites)', dpr.out.split('\n').filter((l) => /u-ada/.test(l)));
   const brl = acts(HW).length, rl0 = cmd(HW, 'hand.mjs', ['--release', 'u-bo', '--id', T_ID]);
   ok(rl0.code === 0 && /NOTHING WRITTEN: add --yes/.test(rl0.out) && kubeWrites(acts(HW).slice(brl)).length === 0, 'r7627 (7): a by-hand verb WITHOUT the second word writes nothing', rl0.out.split('\n').slice(-3));
   const nr = cmd(HW, 'hand.mjs', ['--release', 'u-ada', '--id', T_ID, '--yes']);
@@ -555,6 +573,8 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const TB = (stateOf(KW).standing.vapBindings || {})[A_.testBindingName(KNS)], tbSel = TB && TB.spec && TB.spec.matchResources && TB.spec.matchResources.namespaceSelector;
   ok(verdictOf(sr, 'the fence bound to the test namespace') === A_.AS_EXPECTED && /WRITE bind the fence to the test namespace: ValidatingAdmissionPolicyBinding fleet-release-only-fleet-test/.test(st.out) && st.out.indexOf('WRITE bind the fence') < st.out.indexOf('type yes to run exactly these writes') && !!TB && TB.spec.policyName === TREE.policy && JSON.stringify(tbSel) === JSON.stringify({ matchLabels: { 'kubernetes.io/metadata.name': KNS } }) && stateOf(KW).standing.policyBinding === true, 'r8664: the stage binds the fence to the test namespace — the line in its plan before the second word, a binding of the tree\'s policy named from the namespace and selected by its OWN name label; the people\'s binding untouched', { tb: TB && TB.metadata, sel: tbSel });
   // open — and MEASURE (a): the target reaching the pod, read where the pod reads it
+  // B-0a39 (主开发 r10351 (D)): an evicted pod's record listed FIRST for the held workspace — the open's pod read goes to the running pod
+  { const st0 = stateOf(KW); st0.pods.bo = [EVICTED('bo'), ...(st0.pods.bo || [])]; fs.writeFileSync(path.join(KW.fake, 'state.json'), JSON.stringify(st0)); }
   const op = kit(KW, 'open', { input: 'yes\n' });
   scene('the kit\'s «open» and the measure (a)', op);
   const orr = section(KW, 'open');
@@ -565,6 +585,16 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const aLine = (reportOf(KW).match(/^\| \(a\) a changed target reaching the pod \| .*$/m) || [''])[0], aMin = (/^\| \(a\) a changed target reaching the pod \| measured \| (\d+(?:\.\d)?) min /.exec(aLine) || [])[1];
   const openC = { code: op.code, notAsExpected: OPEN_ROWS.filter((n) => verdictOf(orr, n) !== A_.AS_EXPECTED).map((n) => `${n}: ${verdictOf(orr, n)}`), measured: verdictOf(orr, '(a) a changed target reaching the pod'), minutes: aMin === undefined ? null : Number(aMin), lateReads: stateOf(KW).lateServed || 0, podRead: acts(KW).some((a) => a.argv[0] === 'exec' && a.argv[a.argv.length - 1] === `${TREE.presetsMount}/fleet.json`), line: aLine.slice(0, 160) };
   ok(openC.code === 0 && openC.notAsExpected.length === 0 && openC.measured === 'measured' && openC.minutes > 0 && openC.lateReads === 1 && openC.podRead, 'open: the writes on the plan read; what stands judged; (a) MEASURED by reading the pod\'s own mounted fleet file — the stand-in shows the target ONE READ late, so the kit\'s first read sees the old target and the measure waits for the read that shows it (above 0 min); each condition printed by name', openC);
+  const podReads = acts(KW).filter((a) => a.prog === 'kubectl' && a.argv[0] === 'exec').map((a) => a.argv[1]);
+  ok(podReads.length > 0 && !podReads.includes('vibespace-bo-gone') && podReads.includes('vibespace-bo-p'), 'B-0a39 (D): the open\'s pod read goes to the RUNNING pod — an evicted pod\'s record listed first is never asked', podReads);
+  // RED (the kit's copy that takes the first pod with no stop asked, its wait shortened to 1.5 s in the copy only): the evicted pod is
+  // asked, the cluster refuses the exec, the measure says «not read» with that refusal's words
+  const KR = kitWorld({ pods: { ada: [RUNNING('ada', '2026-11-a')], bo: [EVICTED('bo'), RUNNING('bo', '2026-11-a')], cy: [RUNNING('cy', '2026-11-a')] } }, [
+    ['deploy/fleet-release/accept.mjs', '    const pod = M.livePods(readPods(run, o.namespace, user) || []).find(', '    const pod = (readPods(run, o.namespace, user) || []).find('],
+    ['deploy/fleet-release/accept.mjs', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 15 * 60000, everyMs: 10000 });', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 1500, everyMs: 500 });']]);
+  kit(KR, 'read'); kit(KR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
+  const kro = kit(KR, 'open', { input: 'yes\n' });
+  ok(kro.code === 1 && /\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — error: cannot exec into a container in a completed pod; current phase is Failed/.test(reportOf(KR)), 'RED (the first pod with no stop asked, in a copy): the evicted pod is asked and the measure is «not read» with the cluster\'s refusal (the law above bites)', (reportOf(KR).match(/^\| \(a\) .*$/m) || [''])[0].slice(0, 220));
   // proofs — every answer's WORDS, the fence's own message among them
   const pf = kit(KW, 'proofs');
   scene('the kit\'s «proofs»: P1–P7 with their words', pf);

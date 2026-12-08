@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { childEnv, makeRun, makeScratch, waitUntilAsync } from './runner.mjs';
-import { P, O, readFleet, readPods, readStanding, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
+import { P, M, O, readFleet, readPods, readStanding, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const A = createRequire(import.meta.url)(path.join(HERE, '..', '..', 'src', 'fleet-accept-plan.js'));
@@ -174,7 +174,7 @@ async function stepOpen(o, run) {
   let readOk = false, readWhy = 'no pod of the held workspace was listed', seenAt = null, refused = false;
   const user = pair.held.who;
   await waitUntilAsync(() => {
-    const pod = (readPods(run, o.namespace, user) || []).find((x) => !(x.metadata || {}).deletionTimestamp);
+    const pod = M.livePods(readPods(run, o.namespace, user) || []).find((x) => !(x.metadata || {}).deletionTimestamp);   // B-0a39 (D): an ended pod (Evicted) is not the instance's
     const r = pod ? run('kubectl', A.presetsReadArgv({ pod: pod.metadata.name, ns: o.namespace, mountPath: A.PRESETS_MOUNT }), { act: 'read the pod\'s fleet file' }) : null;
     if (r && r.ok) readOk = true; else if (pod) readWhy = r ? A.wordsOf(r.stderr || r.stdout || `exit ${r.code}`, 200) : 'not read';
     if (r && r.ok && A.seenIdOf(r.stdout) === o.id) seenAt = Date.now();

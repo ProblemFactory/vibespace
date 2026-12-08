@@ -116,7 +116,7 @@ async function main() {
     F.out(`release-agreed on ${P.shown(o.id, 40)}: ${staged.length} release(s) staged and held — ONE fixed read inside each one's pod (its flag file, ${O.FLAG_PATH}), its reply a closed word`);
     for (const f of staged) {
       await tick();
-      const pods = readPods(run, o.namespace, user(f)) || [], pod = pods.map((p) => (p.metadata || {}).name).find((n) => typeof n === 'string' && /^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(n));
+      const pods = M.livePods(readPods(run, o.namespace, user(f)) || []), pod = pods.map((p) => (p.metadata || {}).name).find((n) => typeof n === 'string' && /^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(n));
       let word = 'unread';
       if (pod) { const r = run('kubectl', O.flagReadArgv({ pod, ns: o.namespace }), { act: `read the flag of ${f.release}` }); F.stoppedBy(r); word = r.ok ? O.agreedOf(r.stdout, o.id) : /no such file/i.test(r.stderr) ? 'no flag' : 'unread'; }
       words.push({ f, word });

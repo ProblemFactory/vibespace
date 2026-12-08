@@ -180,6 +180,13 @@ function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deploy
   return { word: 'not staged', loud: false };
 }
 
+/** B-0a39 (主开发 r10351 (D)): A POD THAT HAS ENDED IS NOT THE INSTANCE's. A pod its cluster evicted (phase Failed, reason Evicted — the
+ *  cluster's own record of the end) or one that ran to its end (Succeeded) stands on beside its replacement until the owner removes it, and
+ *  carries no deletionTimestamp. Read by the closed word status.phase: every road that picks an instance's pod reads through this (the kit's
+ *  read of the pod's fleet file, the hand's flag read, the releasing word) → the pods that have not ended, in their order */
+const ENDED_PHASES = Object.freeze(['Failed', 'Succeeded']);
+function livePods(pods) { return (Array.isArray(pods) ? pods : []).filter((p) => !ENDED_PHASES.includes(String(((p && p.status) || {}).phase || ''))); }
+
 /** 主开发 r7760 (1a): A RELEASING RELEASE's WORD from its pods — the facts the status already reads for it. A pod whose stop was
  *  asked and that still stands comes FIRST, «still stopping» (memo-3 «failureAndWayBack»: an old pod stuck terminating on a lost
  *  node — no replacement is made while its object exists; a force delete is the owner's own decision and never a command's);
@@ -187,6 +194,7 @@ function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deploy
  *  «releasing». `wordsOf` is the runner's reading of one pod ({ ready, reason }); pods null = their read failed, said. → string */
 function releasingWord(pods, now, wordsOf) {
   if (!Array.isArray(pods)) return 'releasing (its pods not read)';
+  pods = livePods(pods);   // B-0a39 (D): an ENDED pod is not the instance's — its record standing on reads no «not back»
   const minutes = (stamps) => {
     const t = stamps.map((x) => Date.parse(x)).filter(Number.isFinite).sort((a, b) => a - b)[0];
     return Number.isFinite(t) ? `${Math.max(0, Math.round((now - t) / 60000))} min` : '? min';
@@ -226,5 +234,5 @@ function windowLine({ open, deadline = null, end }) {   // no default for `end`:
   return `THE WINDOW: the deadline ${d} — from it a quiet pod updates by itself through the same release, a pod never quiet is never forced · the end ${e}`;
 }
 
-module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord, windowWord, windowLine,
+module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord, livePods, ENDED_PHASES, windowWord, windowLine,
   DEPLOYMENT_PREFIX, INSTANCE_LABEL, BUILT_FOR };
