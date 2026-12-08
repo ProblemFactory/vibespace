@@ -56,6 +56,8 @@ const STORES = Object.freeze({
   'conversation-index.write': row('write', 'conversation-index', 'src/conversation-index.js', ['_schedule']),   // B-574d (lane bl-jobs): through the store writer, paced (1.5 s)
   'codex-models-seen.write': row('write', 'codex-models-seen', 'src/harnesses/codex-models.js', ['persistSeen']),   // B-0444 (lane lg-providers): the codex model lists' seen guard, one list a home, through the store writer (paced, 1 s)
   'exit-tomb.write': row('write', 'exit-tombs/<sock>', 'src/server/session-stdout.js', ['keepTomb']),   // B-574d (lane bl-jobs): the exit tomb's record through the store writer (one job a teardown)
+  'kept-seed.write': row('write', 'kept-seeds/<name>', 'src/kept-seed.js', ['keep']),   // 主开发 r9606 / r10160 (lane lg-rewind): a long conversation's kept pass state, through the store writer (its buffer by reference)
+  'kept-seed-index.write': row('write', 'kept-seeds/index', 'src/kept-seed.js', ['writeIndex']),   // the kept seeds' record of use (the ceiling's order, r10160 e)
   'kept-copy.write': row('write', 'session-meta/<sock>.json.stopped', 'src/server/boot-restore.js', ['keepCopy']),   // B-574d (lane bl-jobs): a dead socket's stopped copy and an end's record through the store writer
   'peer-link-copies.write': row('write', 'peer-link-copies', 'src/server/browser-peer-client.js', ['land']),   // row B-98ea lane B: the asking side's copies of its links, through the store writer (a person's Add / Remove durable before its answer)
   'providers.write': row('write', 'providers', 'src/server/provider-store.js', ['save']),   // through the store writer (lane lg-providers U1 cure (C): the third-party provider records, a person's act durable before its answer)

@@ -29,7 +29,9 @@ let loading = null;
 let broken = null;         // (f) the first failed write: none tried again
 const said = new Set();
 const sayOnce = (k, msg) => { if (said.has(k)) return; said.add(k); console.warn(`[kept-seed] ${msg}`); };
-const W = () => require('./store-writer').storeWriter();
+let writerForTest = null, ceilingBytes = CEILING;
+const W = () => writerForTest || require('./store-writer').storeWriter();
+const byRefOf = (b) => (writerForTest && writerForTest.byRef ? writerForTest.byRef([b]) : require('./store-writer').byRef([b]));
 const fileOf = (name) => path.join(DIR, name);
 
 /** the index's text → its entries (an entry of another shape is not one) */
@@ -81,7 +83,7 @@ function keep(items) {
       const file = fileOf(it.name), buf = Buffer.from(it.ab);   // a view of the transferred buffer: nothing copied here
       try {
         require('./store-reads').note(file);
-        W().dirty(file, { name: 'kept-seed.write', produce: () => require('./store-writer').byRef([buf]), mode: 0o600, makeDir: true,
+        W().dirty(file, { name: 'kept-seed.write', produce: () => byRefOf(buf), mode: 0o600, makeDir: true,
           onWritten: (ok, err) => { if (!ok) { fail(err); if (index) { delete index[it.name]; writeIndex(); } } } });
       } catch (e) { fail(e); continue; }
       const now = Date.now();
@@ -95,7 +97,7 @@ function keep(items) {
 function ceiling() {
   let all = 0; for (const v of Object.values(index)) all += v.bytes;
   const order = Object.entries(index).sort((a, b) => a[1].usedAt - b[1].usedAt);
-  for (const [name, v] of order) { if (all <= CEILING) break; all -= v.bytes; remove(name); }
+  for (const [name, v] of order) { if (all <= ceilingBytes) break; all -= v.bytes; remove(name); }
 }
 /** one state removed: the writer forgets what it owes, then the file goes (off the loop) */
 function remove(name) {
@@ -135,4 +137,5 @@ async function dropName(name, why) {
   writeIndex();
 }
 module.exports = { dir, load, lookup, use, keep, drop, dropNow, dropName, nameOf, CEILING,
-  _setDirForTest: (d) => { DIR = d; index = null; loading = null; broken = null; said.clear(); }, _stateForTest: () => ({ index, broken, said: [...said] }) };
+  _setDirForTest: (d) => { DIR = d; index = null; loading = null; broken = null; said.clear(); },
+  _setWriterForTest: (w) => { writerForTest = w || null; }, _setCeilingForTest: (n) => { ceilingBytes = n == null ? CEILING : n; }, _stateForTest: () => ({ index, broken, said: [...said] }) };
