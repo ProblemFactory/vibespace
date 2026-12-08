@@ -1025,8 +1025,9 @@ class ChatRenderers {
    *  built without it (view-only history) renders the chip inert, which is
    *  exactly right: a dead session steers nothing. */
   _canSteerQueue() { return !!this._getQueueCaps?.()?.steer; }
-  /** B-f3d9 U1b: the chip's words on THIS harness — its row declares its steer is a stop (`steerJoinsTurn: false`). */
-  _queueChipWords() { return { steerStops: this._getQueueCaps?.()?.steerJoinsTurn === false }; }
+  /** B-f3d9 U1b: the chip's words on THIS harness — its row declares its steer is a stop (`steerJoinsTurn: false`). r10099 (4): the
+   *  live caps, else the harness row itself — a view-only window (no caps) still words the chip by its harness's fact. */
+  _queueChipWords() { return { steerStops: this._getQueueCaps?.()?.steerJoinsTurn === false || getBackendMeta(this.backend)?.caps?.inputModes?.steerJoinsTurn === false }; }
 
   /** THE QUEUE CHIP on a user bubble — 'queued' (waiting behind the running
    *  turn, clickable to steer where the harness allows it), 'steered' (injected
@@ -1078,7 +1079,8 @@ class ChatRenderers {
       // B-f3d9 U1b (主开发 r9904): A CONTROL's WORDS NAME WHAT IT DOES ON THIS HARNESS — where the steer is a stop (the
       // harness row's `steerJoinsTurn: false`, carried by the view's caps) the press ends the running turn: it says so, and
       // it asks once before it does (chat-view `_sendQueueOp`); claude and codex keep their inject words
-      ? (steerStops && typeof onSteer === 'function' ? t('Waiting for the running turn to end — pressing it stops that turn and sends this now') : t('Waiting behind the running turn — steering it injects it now, at the agent’s next reply'))
+      // r10099 (4): where the fact stands the title never promises an inject — and where no press is offered it says the wait only
+      ? (steerStops ? (typeof onSteer === 'function' ? t('Waiting for the running turn to end — pressing it stops that turn and sends this now') : t('Waiting for the running turn to end')) : t('Waiting behind the running turn — steering it injects it now, at the agent’s next reply'))
       : state === 'steered' ? t('Injected into the running turn')
         : state === 'stopped' ? t('It had already started when Stop cut it off — its words are back in the input box')
         // B-5a4d root unit 3: the words say the road that is open HERE — the two acts beside the chip (a live conversation whose agent

@@ -30,7 +30,11 @@
  *   permission_resolved         → allowed/denied on that card
  *   session/config              → init card + status (model/mode/modes/models)
  *   prompt_start                → a turn is live (a bubble that arrives now
- *                                 never closes its text)
+ *                                 never closes its text; the turn's end closes
+ *                                 the text above it, listed or not — r10099 (1))
+ *   session while a turn is live → the process that ran it DIED (no
+ *                                 prompt_end): its turn ends there, and a bubble
+ *                                 still listed was never delivered (r10099 (2))
  *   prompt_end                  → finalize streams; cancelled → Interrupted,
  *                                 refusal/max_* → notice, error → error card
  *   queue_changed / queued_input → the chip on the bubble AND its place
@@ -197,6 +201,7 @@ class AcpMessageManager extends MessageWindow {
     this._goalState = null;
     this._lastPromptText = null;
     this._turnLive = false;               // B-f3d9 U1: between a prompt_start and its prompt_end
+    this._turnBubbles = new Set();        // B-f3d9 follow (主开发 r10099 (1)): ids of the person's bubbles that ARRIVED while the running turn was live — inside that turn (the end's scan passes them); emptied at each turn's start and end, never a field of a message
   }
 
   // Content-derived ids (R0): rebuild reproduces the same ids for the same
@@ -255,8 +260,11 @@ class AcpMessageManager extends MessageWindow {
   _finalizeStreaming(emit) {
     for (let i = this.messages.length - 1; i >= 0; i--) {
       const m = this.messages[i];
-      // B-f3d9 U1: never at an AFLOAT bubble — it sits below the turn's cards, not where the turn began (the claude twin's r2 M2)
-      if (m.role === 'user' && m.originKind !== 'peer-message' && !this._afloat.includes(m)) break;
+      // B-f3d9 U1: never at an AFLOAT bubble — it sits below the turn's cards, not where the turn began (the claude twin's r2 M2).
+      // r10099 (1): THE END CLOSES THE TURN'S TEXT WHATEVER BUBBLES STAND IN IT — nor at a bubble that ARRIVED while the turn was
+      // live and was never listed (a slash command the wrapper refused, an empty msgId, a wrapper that publishes no queue): it is
+      // inside the turn. The scan stops at the first person's bubble that did not arrive in the live turn — the turn's own start
+      if (m.role === 'user' && m.originKind !== 'peer-message' && !this._afloat.includes(m) && !this._turnBubbles.has(m.id)) break;
       if (m.status === 'streaming') {
         m.status = 'complete';
         if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: 'complete' } });
@@ -288,7 +296,7 @@ class AcpMessageManager extends MessageWindow {
       case 'user': return this._processUser(record, emit);
       // B-f3d9 U1 (主开发 r9904): the turn is LIVE from its prompt_start to its prompt_end — a person's bubble that arrives in
       // between never closes the running turn's text (`_processUser`)
-      case 'prompt_start': this._turnLive = true; return;
+      case 'prompt_start': this._turnLive = true; this._turnBubbles.clear(); return;   // r10099 (1): a new turn's bubbles are its own
       case 'prompt_end': return this._processPromptEnd(record, emit);
       case 'update': return this._processUpdate(record.update || {}, emit, !!record.replay);
       case 'permission_request': return this._processPermissionRequest(record, emit);
@@ -334,6 +342,9 @@ class AcpMessageManager extends MessageWindow {
     // wrapper shifted it to run it, right before its prompt_start) lands it at the head of the turn that takes it. The
     // harness says «I queue this way» only by its records — a wrapper that publishes its queue and names the msgId
     // (queue_changed); one that never lists a message never floats one. No harness id is read.
+    // r10099 (2): a bubble its dead process left «not delivered» (`_endDeadTurn`) that a listing names AGAIN (a hub that hands the
+    // queue to the new process) is queued once more — the listing rules again: it waits afloat below every card drawn since
+    if (state === 'queued' && msg.queueState === 'undelivered') this._landedFloats.delete(msg.id);
     this._placeByChip(msg, state);
     if (msg.queueState === state) return true;
     msg.queueState = state;
@@ -430,11 +441,33 @@ class AcpMessageManager extends MessageWindow {
     if (Array.isArray(rec.models)) this._status.models = rec.models.map((m) => ({ id: String(m.id), label: m.label || String(m.id) }));
   }
   _processSession(rec, emit) {
-    this._turnLive = false;   // B-f3d9 U1: a new agent process runs no turn yet (a process that died mid-turn wrote no prompt_end)
+    // B-f3d9 U1: a new agent process runs no turn yet. r10099 (2): a `session` while a turn is LIVE says the process that ran it
+    // DIED — a wrapper writes `session` once a process (data/bin/agy-wrapper.js adoptConversation's guard; acp-wrapper at its
+    // start), its own child restarts (a steer, Stop, a switch) write none, and a SIGTERM / SIGHUP / SIGKILL writes no prompt_end.
+    // Its turn ends HERE (`_endDeadTurn`); a plain `session` (no turn live: a fresh start, a resume) is exactly what it was
+    if (this._turnLive) this._endDeadTurn(emit);
     this._status.agentInfo = rec.agentInfo || null;
     this._status.sessionId = rec.sessionId || null;
     this._applyConfig(rec);
     this._ensureInit(emit, rec.how || 'new');
+  }
+  /** THE DEAD TURN'S END (B-f3d9 follow, 主开发 r10099 (2)): the new process's first record ends the turn its dead process ran —
+   *  · its text closes (the end's own scan, as at a prompt_end: `_finalizeStreaming`);
+   *  · the turn ENDED (`_noteTurnEnded`): what it left afloat and no longer listed lands at ITS end now, never a turn late;
+   *  · A QUEUE THAT DIED WITH ITS PROCESS IS NOT «queued»: a bubble still listed sat in the dead wrapper's own queue and never
+   *    reached the agent — 'undelivered' (src/queue-chips.js: it never reached the agent; it starts no turn), drawn where it
+   *    stands, at the dead turn's end; the strip's rows go with the queue they named. A later listing that names it again rules
+   *    again (`_stampQueueChip`). A SIGTERM / SIGHUP leaves none listed: its `queue_dropped` by:'exit' already said 'removed'
+   *    and put the words back into the input box (the base's `_processQueueDropped`). */
+  _endDeadTurn(emit) {
+    this._turnLive = false;
+    this._finalizeStreaming(emit);
+    this._turnBubbles.clear();
+    this._noteTurnEnded();
+    this._landEndedTurn(null);
+    const listed = this._afloat.filter((m) => m.queueState === 'queued' && m.webuiMsgId).map((m) => String(m.webuiMsgId));
+    for (const msgId of new Set([...listed, ...this._queuedMsgIds])) this._stampQueueChip(msgId, 'undelivered', emit);
+    if (this._queue.length) { this._queue = []; if (emit) this._emit({ op: 'meta', subtype: 'queue', items: [], supported: true, verbs: this._queueVerbs || null }); }
   }
   _processConfig(rec, emit) {
     const prevModel = this._status.model, prevMode = this._status.permissionMode;
@@ -468,7 +501,8 @@ class AcpMessageManager extends MessageWindow {
       return;
     }
     // B-f3d9 U1: a bubble that arrives while a turn is LIVE (prompt_start … prompt_end) never closes that turn's text — the
-    // agent has not read it; its next chunk goes on in the same card, above the bubble (afloat once the wrapper lists it)
+    // agent has not read it; its next chunk goes on in the same card, above the bubble (afloat once the wrapper lists it).
+    // r10099 (1): it is INSIDE that turn (`_turnBubbles`, below) — the turn's end closes the text above it, listed or not
     if (!this._turnLive) this._finalizeStreaming(emit);
     const msgId = rec.msgId ? String(rec.msgId) : null;
     if (msgId) {
@@ -484,6 +518,7 @@ class AcpMessageManager extends MessageWindow {
     }
     this.turnIndex++;
     const msg = this._create({ role: 'user', content, turnIndex: this.turnIndex });
+    if (this._turnLive) this._turnBubbles.add(msg.id);   // r10099 (1): it arrived while the turn was live — inside that turn
     // The webui msgId rides the MESSAGE (not only the side map): the queue chip
     // joins a rendered bubble to its queue row on the CLIENT, which never sees
     // `userMessageIds`. Same stamp as the codex normalizer.
@@ -496,6 +531,7 @@ class AcpMessageManager extends MessageWindow {
     this._turnLive = false;
     this._noteTurnEnded();   // B-f3d9 U1 (the claude twin's result): what is afloat and no longer listed (removed) lands at the next turn's first card
     this._finalizeStreaming(emit);
+    this._turnBubbles.clear();   // r10099 (1): the turn ended — its scan passed its own bubbles; a later scan stops at them
     const reason = rec.stopReason || 'end_turn';
     if (reason === 'cancelled') {
       const msg = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: 'Interrupted' }] });

@@ -940,6 +940,9 @@ export class ChatInput {
     const modes = this._sendModes();
     const live = !!this._isStreaming;
     if (this._steerBtn) this._steerBtn.classList.toggle('hidden', !(live && modes.allowSteerChord));
+    // B-f3d9 follow (主开发 r10099 (4)): the button's words name what it does on THIS harness — where its steer is a stop (the caps'
+    // `steerJoinsTurn: false`, composerSendModes' `steerStops`) it says the stop; claude and codex keep the inject words
+    if (this._steerBtn) { const w = modes.steerStops ? t('Send now — stops the running turn and sends this first') : t('Send now — inject into the running turn'); if (this._steerBtn.title !== w) { this._steerBtn.title = w; this._steerBtn.setAttribute('aria-label', w); } }
     // the phone's clock button is the hold door's face: the capability alone, like the chord (acceptance r2)
     if (this._holdBtn) this._holdBtn.classList.toggle('hidden', !modes.allowHoldChord);
     if (!this._sendHint) return;
@@ -964,7 +967,7 @@ export class ChatInput {
     if (modes.sendSegment) seg(t('{key} sends', { key }));
     if (modes.enterDoor === 'queue') seg(modes.enterSends === false ? t('{key} queues', { key }) : t('Enter queues'));
     if (modes.enterDoor === 'steer') seg(modes.enterSends === false ? t('{key} sends now', { key }) : t('Enter sends now'));
-    if (modes.altDoor === 'steer') seg(t('Alt+Enter injects now'));
+    if (modes.altDoor === 'steer') seg(modes.steerStops ? t('Alt+Enter stops the turn and sends') : t('Alt+Enter injects now'));   // r10099 (4): a steer that is a stop says the stop
     if (modes.altDoor === 'queue') seg(t('Alt+Enter queues until the turn ends'));
     return parts.join('<span class="chat-send-hint-sep">·</span>');
   }
