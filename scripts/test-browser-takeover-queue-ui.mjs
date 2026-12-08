@@ -19,6 +19,9 @@
 //      the line shown, its Take over there); the agent's withdraw hides the line and resolves the item
 //   ⑦ THE PHONE (390×844, zh): a waiting row's acts are ≥ 36 px tall, nothing past the screen's width, no cut words;
 //      CONTROL — the phone rule removed at runtime ⇒ the 36 px census goes RED
+//   ⑧ (row B-d62d's second follow, 主开发 r10382 (7)) A NAMED ROW REDRAWN BY A FAILED START's CLAUSE: a profile's row drawn before
+//      its start failed is REBUILT when the failed record arrives in the page's store (the row's keyed signature carries the clause,
+//      read through the one reader) and says it; rebuilt again when a Stop clears it
 // Artifacts: PNG + JSON per state under /tmp/vibespace-tq-ui-shots/run-<pid>-<time>/. SKIPs without chrome / dtach.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -352,6 +355,30 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     ok(verdictOf(ctl.acts.some((h) => h < 36)), 'CONTROL ⑦: the phone rule removed at runtime ⇒ the 36 px census goes RED (it can fail)', ctl.acts);
     await evaluate(`(() => { document.getElementById('tq-ctl').remove(); return 1; })()`);
     await runCli(env1, ['ask-human', '--withdraw']);
+    // ⑧ row B-d62d's second follow (主开发 r10382 (7)): THE NAMED ROW REDRAWN BY A FAILED START's CLAUSE. A profile's row drawn BEFORE
+    // its start failed is REBUILT when the failed record arrives (the row's keyed signature carries the clause, read through the one
+    // reader), and rebuilt again when a Stop clears it. The record is written into the page's own store as the hub's refresh writes it
+    // (app._browserProfiles.browsers) and the panel's own load() draws it; each poll writes it again (a refresh may replace the store)
+    await send('Emulation.setDeviceMetricsOverride', { width: VWd, height: VHd, deviceScaleFactor: 1, mobile: false });
+    await load('en', 'dark');
+    const mk8 = await j('POST', '/api/browser/profiles', { label: 'Redrawn' });
+    const P8 = mk8.json && mk8.json.profile && mk8.json.profile.id;
+    await evaluate('window.app.refreshBrowserProfiles && window.app.refreshBrowserProfiles()');
+    await evaluate('window.app.openBrowserProfiles(); 1');
+    const ROW8 = `.bprof-profile[data-profile-id="${P8}"]`;
+    const drawn8 = await until(() => evaluate(`(() => { const w = ${panelSel}; return !!(w && w.content.querySelector(${JSON.stringify(ROW8)})); })()`), 15000);
+    const CLAUSE8 = tr('en', 'The driver process this start opened was ended');
+    const mark8 = (m) => evaluate(`(() => { const w = ${panelSel}; const r = w && w.content.querySelector(${JSON.stringify(ROW8)}); if (r) r.dataset.d62dMark = ${JSON.stringify(m)}; return !!r; })()`);
+    const rowNow8 = () => evaluate(`(() => { const w = ${panelSel}; const r = w && w.content.querySelector(${JSON.stringify(ROW8)}); if (!r) return null; return { mark: r.dataset.d62dMark || null, why: ((r.querySelector('.bprof-why') || {}).textContent || '').trim() }; })()`);
+    const setRec8 = (rec) => evaluate(`(() => { const st = window.app._browserProfiles; const w = ${panelSel}; if (!st || !w || !w._browserProfiles) return false; st.browsers = { ...(st.browsers || {}), ${JSON.stringify(P8)}: ${JSON.stringify(rec)} }; w._browserProfiles.load(); return true; })()`);
+    ok(gateOf(P8) && gateOf(drawn8) && verdictOf(await mark8('drawn before')), '⑧ r10382 (7): a profile «Redrawn» made through the hub\'s door, its row drawn in the Agent browser window — marked as drawn before any failure', { P8 });
+    const failedRec8 = { profileId: P8, state: 'failed', openLeft: { what: 'ended', kind: 'named', at: Date.now() } };
+    const rebuilt8 = await until(async () => { await setRec8(failedRec8); const r = await rowNow8(); return r && r.mark === null && r.why === CLAUSE8 ? r : null; }, 10000, 300);
+    ok(gateOf(rebuilt8), `⑧ r10382 (7): the failed start's record arrives — the row drawn before it is REBUILT (a new element, its mark gone) and says «${CLAUSE8}»`, rebuilt8);
+    await frames(); await winShot('desk-en-failed-start-clause');
+    await mark8('drawn failed');
+    const cleared8 = await until(async () => { await setRec8({ profileId: P8, state: 'stopped' }); const r = await rowNow8(); return r && r.mark === null && r.why !== CLAUSE8 ? r : null; }, 10000, 300);
+    ok(gateOf(cleared8), '⑧ r10382 (7): a Stop clears the clause — the row is REBUILT again (its mark gone) and says it no more', cleared8);
   } catch (e) {
     ok(false, 'the suite ran to its end', (e && (e.stack || e.message)) + '\n' + journal.slice(-1200));
   }

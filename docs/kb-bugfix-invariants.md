@@ -11587,25 +11587,37 @@ INVARIANTS:
   (the fact, read on the real driver 0.38.2: row 2784 — it starts none where none stands) answered, active, its socket folder this start's
   run folder (<root>/namespaces/<ns>/run), born at or after the open (the open's moment read from /proc/uptime in the start clock, in
   WHOLE ticks — its seconds and hundredths as integers, never a float floored one tick low); then endProcess by pid + start, and its
-  Chrome from the process table — a table that did not answer is said as NOT READ, never as none. Never the driver's close. All of it
-  inside the start's own lock (the start in flight: a second start waits, law 1), bounded as a whole: the ask races its 2 s (a late answer
-  is never acted on), the table read and every end sit inside what is left of 5 s; said once in the journal (law 4).
+  Chrome from the process table — a table that did not answer is said as NOT READ, and one that answered with no row for that driver
+  process as NOT FOUND, never as none (r10382 (3)). Never the driver's close. All of it inside the start's own lock (the start in flight: a
+  second start waits, law 1), bounded as a whole: the ask races its 2 s (a late answer is never acted on), the table read and every end
+  BEGIN inside what is left of 5 s; an end begun with little left keeps its floor (100 ms soft, then up to half a second after its hard
+  signal), so the whole failure answers within about 5.6 s (r10382 (5): the bound as it is); said once in the journal (law 4).
 - **One clock (r10204):** proc(5) counts both /proc/uptime and a process's starttime from the boot. An uptime that reads EARLIER than the
   hub's own start (an overlay of /proc/uptime, not the kernel's: a container's own age) is no moment; with no moment (unread, or that
   disagreement) NOTHING is proven: nothing asked, nothing ended, nothing kept for the Stop (a kept folder with no birth bound would let
-  the Stop prove any daemon there) — the row says it was left.
+  the Stop prove any daemon there) — the row says only what is known: if one stands, it was left (r10382 (1): nothing was asked, so no
+  process is said to run). Yet an EARLIER failed start's kept folder and moment, of the same run folder and still unresolved, are
+  carried as they are, with no pid (r10382 (6)): the next Stop still reaches that daemon. The hub's own start unread: the clock check
+  cannot run, the moment is used as read (a daemon's start is then unreadable too, so nothing is proven by it), said once.
 - **What is not proven is left and kept:** a named record keeps its run folder and the open's moment, so the person's next Stop (B-346d's
   sweep) proves and ends it once it answers; while a failed record of the same folder holds a daemon not yet resolved, a later failed start
   keeps the EARLIER moment (law 2); such a record then names NO pid (a number is never paired with another moment's start). A
   conversation's own keeps the process found in its own run folder by pid + start.
 - **The row says what is true (law 3):** after the driver's own sentence (record 3281), one clause per case and kind — ended; not answered
   (named: the next Stop ends it once it answers; a conversation's own: it ends by itself when idle, or that conversation's next start takes
-  it over); found in its folder and not this start's: left as found; answering from another folder: not proven, left as found; the
-  start's moment unread: nothing proven, left — never a number it does not have (en, zh, ja). BOTH rows draw it through ONE reader
+  it over); found in its folder and not this start's: left as found; answering from another folder — said only when this start's folder
+  was known and compared, else the folder is said unknown (r10382 (2)): not proven, left as found; the start's moment unread: nothing
+  proven, if one stands it was left; ended, its browser not read, not found or not ended in time: said on the row as in the journal
+  (r10382 (4)) — never a number it does not have (en, zh, ja). The clause comes from what was READ through ONE pure shaper (the keeper
+  module's openLeftFor). BOTH rows draw it through ONE reader
   (browser-trace-view.js openLeftLineOf): a conversation's own from the keeper's ephemerals() row (which carries openLeft), a named one from
   its record; the named row's keyed signature carries it, so a row drawn before the failure is rebuilt (r10204, the must).
 - **Its legs:** scripts/test-browser-failed-start.mjs (HEAVY — the real keeper over a stand-in driver, each leg with a red copy, the rows
   read through list() and ephemerals()); test-browser-panel-model ⑧ (fast: the clause per case and kind in en, zh, ja; the wiring);
   scripts/test-browser-failed-launch.mjs (the real driver, the fact — asked bare and as the product asks); test-browser-display-chrome ④
-  (the real binary: the no-display incident's failed open, its daemon ended).
+  (the real binary: the no-display incident's failed open, its daemon ended); test-browser-takeover-queue-ui ⑧ (a page: the named row
+  drawn before the failure is rebuilt by its clause, and again when Stop clears it — r10382 (7)).
+- **Named, not built (r10382):** a launch whose binary is absent has no process to leave, yet rt.info fails too, so the outcome is
+  «silent» and the row says a driver process this start MAY have opened did not answer — hedged words where none can exist. The
+  release's behaviour; nothing built for it.
 

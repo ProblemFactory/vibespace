@@ -4341,14 +4341,17 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  in clock ticks — both counted from the boot. A /proc/uptime that is not the kernel's (an overlay showing a container's own age)
    *  reads EARLIER than this hub's own start: the moment is then null (never proven), said once — the unsafe direction (a moment too
    *  early widens the bound) is the one this catches; a moment too late only leaves a daemon as found */
-  let clockSaid = false;
+  let clockSaid = false, ownSaid = false;
   async function openMoment() {
     let txt = null;
     try { txt = String(typeof uptimeRead === 'function' ? await uptimeRead() : await fs.promises.readFile('/proc/uptime', 'utf8')); } catch { return null; }
     const ticks = uptimeTicksOf(txt);   // whole ticks (the module's PURE reader)
     if (ticks == null) return null;
     const own = Number(await launchStart(process.pid));
-    if (Number.isFinite(own) && own > 0 && ticks < own) {
+    // 主开发 r10382 (6): NOT READ IS NEVER NOUGHT — this hub's own start unread, the clock check cannot run: the moment is used as read
+    // (a daemon's start is then unreadable too, so nothing is proven by it), and that is said once
+    if (!(Number.isFinite(own) && own > 0)) { if (!ownSaid) { ownSaid = true; log.warn?.(`[browser] this hub's own start could not be read: a failed start's moment (${ticks} ticks) is used without the check of the two clocks`); } return ticks; }
+    if (ticks < own) {
       if (!clockSaid) { clockSaid = true; log.warn?.(`[browser] the uptime clock reads ${ticks} ticks, earlier than this hub's own start (${own}): the two clocks disagree, so a failed start proves nothing of a driver process its open may have started`); }
       return null;
     }
@@ -4357,8 +4360,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const runDirOf = (root, ns) => (root && ns ? `${String(root).replace(/\/+$/, '')}/namespaces/${ns}/run` : null);
   /** → {what: 'ended'|'silent'|'found'|'none'|'unread', pid?, late?} — and the record's kept fields and its row clause (rec.openLeft) */
   async function failedOpen(rec, { eph = false, ns = null, dir = null, extraEnv = {}, runDir = null, openAt = null, prev = null, label = '' } = {}) {
-    // LAW 4, BOUNDED AS A WHOLE (主开发 r10204 (10)): the ask, the table read and every end sit inside FAILED_OPEN_MS from here — the ask
-    // races its own 2 s, the table read what is left, each end's soft wait is cut to what is left (its hard signal's half second within it)
+    // LAW 4, BOUNDED AS A WHOLE (主开发 r10204 (10)): the ask, the table read and every end START inside FAILED_OPEN_MS from here — the ask
+    // races its own 2 s, the table read what is left, each end's soft wait is cut to what is left. THE BOUND AS IT IS (主开发 r10382 (5)): an
+    // end begun with little left keeps its floor (a 100 ms soft wait, then up to half a second after its hard signal), so the whole failure
+    // answers within FAILED_OPEN_MS plus at most one end's 0.6 s — about 5.6 s; a Chrome end begins only while time is left
     const deadline = Date.now() + FAILED_OPEN_MS, left = () => Math.max(0, deadline - Date.now());
     const soft = (most) => Math.max(100, Math.min(most, left() - 500));
     let out;
@@ -4391,7 +4396,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           if (r === 'ended' || r === 'gone') {
             let chromeLeft = 0;
             for (const x of ((row && row.chrome) || [])) { if (!x || x.starttime == null) continue; if (left() > 0) await endProcess(x.pid, x.starttime, { termMs: soft(1000), site: 'the keeper: a failed start (its daemon\'s Chrome)' }); else chromeLeft++; }
-            out = { what: 'ended', pid: d.pid, chromeUnread: !tableRead, chromeLeft };
+            out = { what: 'ended', pid: d.pid, chromeUnread: !tableRead, chromeNotFound: tableRead && !row, chromeLeft };   // r10382 (3): answered, no row ⇒ not found
           } else out = { what: 'found', pid: d.pid, starttime: d.starttime, ownFolder: true, survived: r === 'survived' };
         }
       }
@@ -4406,13 +4411,20 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       rec.pid = null;
       rec.openUnresolved = true;
     }
+    // 主开发 r10382 (6): THIS start's moment unread keeps nothing of its own — but an EARLIER failed start's kept folder and moment, of the
+    // same run folder and still unresolved, are carried as they are (no pid): the person's next Stop still reaches that daemon
+    let inherited = false;
+    if (!eph && openAt == null && prev && prev.state === 'failed' && prev.openUnresolved && runDir && prev.socketDir === runDir && prev.starttime != null && String(prev.starttime) !== '') {
+      rec.socketDir = prev.socketDir; rec.starttime = prev.starttime; rec.pid = null; rec.openUnresolved = true; inherited = true;
+    }
     if (eph && out.what === 'found' && out.ownFolder && out.pid && out.starttime != null) { rec.pid = out.pid; rec.starttime = out.starttime; }
-    if (out.what !== 'none') rec.openLeft = { what: out.what, kind: eph ? 'conversation' : 'named', ...(out.what === 'found' && !out.ownFolder ? { other: true } : {}), at: now() };
+    // the row's clause (law 3) from what was READ — the module's PURE openLeftFor (主开发 r10382 (2) and (4))
+    { const ol = openLeftFor(out, { eph, runDir, at: now() }); if (ol) rec.openLeft = ol; }
     // said ONCE, in the journal (law 4); the row's own words come from rec.openLeft, after the driver's sentence (law 3)
-    const said = out.what === 'ended' ? `the driver process its own open started was ended (pid ${out.pid})${out.chromeUnread ? '; its Chrome was NOT READ (the process table did not answer within the bound) — not ended' : out.chromeLeft ? `; ${out.chromeLeft} of its Chrome process(es) not ended within the bound` : ''}`
-      : out.what === 'unread' ? 'the open\'s moment was not read — nothing proves a driver process its open may have started was its own: nothing asked, nothing ended, nothing kept for the Stop'
+    const said = out.what === 'ended' ? `the driver process its own open started was ended (pid ${out.pid})${out.chromeUnread ? '; its Chrome was NOT READ (the process table did not answer within the bound) — not ended' : out.chromeNotFound ? '; its Chrome was NOT FOUND (the process table answered with no row for that driver process) — not ended' : out.chromeLeft ? `; ${out.chromeLeft} of its Chrome process(es) not ended within the bound` : ''}`
+      : out.what === 'unread' ? `the open's moment was not read — nothing proves a driver process its open may have started was its own: nothing asked, nothing ended, ${inherited ? 'nothing of its own kept for the Stop (an earlier failed start\'s run folder and moment, still unresolved, stay kept)' : 'nothing kept for the Stop'}`
         : out.what === 'silent' ? `a driver process its own open may have started did not answer${out.late ? ` within ${Math.round(FAILED_ASK_MS / 1000)} s` : ''} — not proven, left${eph ? ' (it ends by itself when idle, or this conversation\'s next start takes it over)' : ' (the next Stop ends it once it answers)'}`
-          : out.what === 'found' ? (out.ownFolder ? `a driver process found in its folder was not proven this start's (pid ${out.pid}${out.survived ? ', it survived SIGKILL' : ''}) — left as found` : `a driver process answered for this session from another folder (pid ${out.pid}) — not proven this start's, left as found`)
+          : out.what === 'found' ? (out.ownFolder ? `a driver process found in its folder was not proven this start's (pid ${out.pid}${out.survived ? ', it survived SIGKILL' : ''}) — left as found` : runDir ? `a driver process answered for this session from another folder (pid ${out.pid}) — not proven this start's, left as found` : `a driver process answered for this session (pid ${out.pid}), but this start's own run folder is not known, so no folder was compared — not proven this start's, left as found`)
             : 'no driver process stands in its session';
     log.warn?.(`[browser] ${label || rec.profileId}: a failed start — ${said}`);
     return out;
@@ -10830,4 +10842,16 @@ function uptimeTicksOf(text) {
   const t = Number(m[1]) * 100 + Number(m[2].padEnd(2, '0'));
   return Number.isSafeInteger(t) && t > 0 ? t : null;
 }
-module.exports = { create, keeper, browserIdentityOfRecord, uptimeTicksOf, SWEEP_PIECE_MS, STORE_FILE, AUDIT_FILE, TICK_MS, STOP_GRACE_MS, ARM_WAIT_MS, RESOURCE_METRIC, EPHEMERAL_DETACH_NOTE, personStop, _ledger: { ledOf, produceLedgerOf, ledgerWrittenOf } };   // _ledger (B-574d browser-stores 8/8): a suite's handle on the lineage ledger's own state
+/** row B-d62d's second follow (主开发 r10382: NOTHING IS SAID THAT WAS NOT READ): a failed start's row clause (rec.openLeft) from its
+ *  outcome — «another folder» only when a folder WAS compared (this start's run folder known; else the folder is said unknown, (2)); an
+ *  ended driver process whose browser was not read, not found in an answering table, or not ended in time says so on the row as the
+ *  journal does ((4)); nothing for «none» (no process stands). → the clause | null. PURE. */
+function openLeftFor(out, { eph = false, runDir = null, at = 0 } = {}) {
+  if (!out || !out.what || out.what === 'none') return null;
+  const ol = { what: out.what, kind: eph ? 'conversation' : 'named' };
+  if (out.what === 'found' && !out.ownFolder) { if (runDir) ol.other = true; else ol.folderUnknown = true; }
+  if (out.what === 'ended' && (out.chromeUnread || out.chromeNotFound || out.chromeLeft)) ol.browserLeft = true;
+  ol.at = at;
+  return ol;
+}
+module.exports = { create, keeper, browserIdentityOfRecord, uptimeTicksOf, openLeftFor, SWEEP_PIECE_MS, STORE_FILE, AUDIT_FILE, TICK_MS, STOP_GRACE_MS, ARM_WAIT_MS, RESOURCE_METRIC, EPHEMERAL_DETACH_NOTE, personStop, _ledger: { ledOf, produceLedgerOf, ledgerWrittenOf } };   // _ledger (B-574d browser-stores 8/8): a suite's handle on the lineage ledger's own state

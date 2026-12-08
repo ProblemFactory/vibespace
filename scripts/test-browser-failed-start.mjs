@@ -20,6 +20,10 @@
 // 主开发 r10204 (the follow): the start's moment UNREAD (nothing asked, nothing ended, nothing kept: the Stop ends nothing it cannot
 // prove), a clock that DISAGREES (an uptime earlier than the hub's own start), the moment in WHOLE ticks, the two NOT-ACTIVE sites (a
 // named start's, a conversation's launched road), a record that never pairs a pid with another moment's start — each with its red.
+// 主开发 r10382 (the second follow — NOTHING IS SAID THAT WAS NOT READ): the named row's leg gets its red; «another folder» only when a
+// folder was compared and the ended row's browser said as the journal says (PURE, the keeper's openLeftFor); a process table that
+// ANSWERS with no row for the driver process (its browser NOT FOUND) and one that never answers (NOT READ), on the journal and the row;
+// law 2's inheritance when the second start's moment is unread — each with its red. (The page leg of the redraw: takeover-queue-ui ⑧.)
 // FENCES: every folder under this run's scratch root; what it started (the stand-in's daemons) is ended by identity at the end.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -114,9 +118,9 @@ const NAMED_CALL = "        await failedOpen(rec, { ns, dir: p.dir, runDir: runD
 
 // ── (a) a NAMED start: proven and ended ──
 console.log('— (a) a named start whose open fails after its daemon started: that daemon is proven and ended');
-const namedFail = async (Kmod, tag) => {
+const namedFail = async (Kmod, tag, extra = {}) => {
   fresh(); setMode('open', 'fail-after-daemon');
-  const kk = mk(Kmod, tag); await kk._facts.probeVersion();
+  const kk = mk(Kmod, tag, extra); await kk._facts.probeVersion();
   const p = kk.createProfile({ label: 'Failed ' + tag }, { owner: { kind: 'instance', id: null } });
   const n0 = launches().length;
   const r = await start(kk, p.id);
@@ -133,6 +137,8 @@ ok(gateOf(A.thrown && A.thrown.code === 'launch_failed') && gateOf(A.daemon) && 
   '(a) a NAMED start: the daemon its own open started is proven (answered, active, its run folder, born at or after the open) and ended by identity; the driver\'s own sentence stays first, the row\'s clause says it ended', A);
 ok(/was ended/.test(String(A.row)), 'LAW 3 (主开发 r10204): the NAMED row\'s clause read through the keeper\'s own list() by the panel\'s one reader — «ended»', A.row);
 ok(A.journal.length === 1 && /the driver process its own open started was ended/.test(A.journal[0]), 'LAW 4: said ONCE in the journal', A.journal);
+const namedNoClause = await namedFail(copyOf('named-row-no-clause', [["    { const ol = openLeftFor(out, { eph, runDir, at: now() }); if (ol) rec.openLeft = ol; }\n", "    { const ol = openLeftFor(out, { eph, runDir, at: now() }); if (ol && eph) rec.openLeft = ol; }   /* RED: the named row gets no clause */\n", 'the named row\'s clause']]), 'rna');
+ok(namedNoClause.gone === true && namedNoClause.row == null, 'RED (主开发 r10382 (7): the named row without its clause) — the daemon is ended, but the named row says nothing of it; the named LAW 3 leg is red on it', namedNoClause);
 const relA = await namedFail(copyOf('release-a', [[NAMED_CALL, "        if (lr)", 'the named start\'s cleanup']]), 'ra');
 ok(relA.gone === false, 'RED (the release: no cleanup after a failed open) — the daemon its open started STANDS; the (a) leg is red on it', relA);
 
@@ -391,7 +397,7 @@ const clockLeg = async (Kmod, tag) => {
 };
 const CL = await clockLeg(K, 'cl');
 ok(CL.thrown === 'launch_failed' && CL.aliveAfter === true && verdictOf(!!CL.openLeft && CL.openLeft.what === 'unread') && CL.said >= 1, '(6) an uptime that reads EARLIER than this hub\'s own start (an overlay, not the kernel\'s clock): no moment — the daemon in the run folder is never proven by it, and the disagreement is said', CL);
-const noGuard = await clockLeg(copyOf('no-clock-guard', [['    if (Number.isFinite(own) && own > 0 && ticks < own) {', '    if (false) {   /* RED: no clock guard */', 'the clock guard']]), 'rcl');
+const noGuard = await clockLeg(copyOf('no-clock-guard', [['    if (ticks < own) {', '    if (false) {   /* RED: no clock guard */', 'the clock guard']])   /* r10382 (6): the guard after its own-start read */, 'rcl');
 ok(noGuard.aliveAfter === false, 'RED (no clock guard) — the tiny moment proves the daemon born long before the open and ENDS it; the (6) leg is red on it', noGuard);
 
 // ── 主开发 r10204 (3): the moment in WHOLE ticks — never a float floored one tick low ──
@@ -407,7 +413,73 @@ console.log('— (3) the open\'s moment in whole ticks');
   ok(Object.entries(W3).some(([k, v]) => floored.uptimeTicksOf(k) === v - 1), 'RED (a float floored) — a moment reads one tick low (4.35 s → 434); the (3) leg is red on it', fgot);
 }
 
-for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 14, label: 'B-d62d ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+// ── 主开发 r10382: NOTHING IS SAID THAT WAS NOT READ ──
+// (2) and (4), PURE through the keeper module's own openLeftFor (failedOpen writes the row's clause through it): «another folder» only
+// when a folder WAS compared; an ended driver process whose browser was not read, not found or not ended in time says so on the row
+console.log('— r10382 (2) and (4): the row clause says only what was read');
+{
+  const OL = (out, o) => K.openLeftFor(out, { at: 1, ...o });
+  const RD = '/run/x/namespaces/vs-bp-1/run';
+  const cases = {
+    otherCompared: OL({ what: 'found', ownFolder: false }, { runDir: RD }), noFolder: OL({ what: 'found', ownFolder: false }, { runDir: null }), own: OL({ what: 'found', ownFolder: true }, { runDir: RD }),
+    endedRead: OL({ what: 'ended', chromeUnread: false, chromeNotFound: false, chromeLeft: 0 }, {}), endedUnread: OL({ what: 'ended', chromeUnread: true }, {}), endedNotFound: OL({ what: 'ended', chromeNotFound: true }, {}), endedLeft: OL({ what: 'ended', chromeLeft: 2 }, {}),
+    none: OL({ what: 'none' }, {}), conv: OL({ what: 'silent' }, { eph: true }),
+  };
+  ok(cases.otherCompared.other === true && !cases.otherCompared.folderUnknown && cases.noFolder.folderUnknown === true && !cases.noFolder.other && !cases.own.other && !cases.own.folderUnknown
+    && !cases.endedRead.browserLeft && cases.endedUnread.browserLeft === true && cases.endedNotFound.browserLeft === true && cases.endedLeft.browserLeft === true
+    && cases.none === null && cases.conv.kind === 'conversation' && cases.otherCompared.kind === 'named',
+    'r10382 (2) and (4): «another folder» only when this start\'s folder was KNOWN and compared (else the folder is said unknown); an ended driver process whose browser was not read, not found or not ended in time carries that onto the row; nothing for «none»', cases);
+  const oldShape = copyOf('folder-not-compared', [["  if (out.what === 'found' && !out.ownFolder) { if (runDir) ol.other = true; else ol.folderUnknown = true; }", "  if (out.what === 'found' && !out.ownFolder) ol.other = true;   /* RED: «another folder» with no folder compared */", 'the folder compared']]);
+  const r2 = oldShape.openLeftFor({ what: 'found', ownFolder: false }, { runDir: null, at: 1 });
+  ok(r2.other === true, 'RED (the follow as lined: «another folder» said with no folder compared) — the (2) leg is red on it', r2);
+}
+
+// (3) + (4) THE SCENE: the process table ANSWERS but holds no row for the proven driver process — its browser NOT FOUND, never taken as none,
+// in the journal and on the row; and (8)'s table that does not answer within the bound — NOT READ, on the row too
+console.log('— r10382 (3) and (4): an answered table with no row for the driver process; a table that never answers');
+const NF = await namedFail(K, 'nf', { daemonTable: async () => [] });
+ok(gateOf(NF.daemon) && NF.gone === true && verdictOf(!!NF.openLeft && NF.openLeft.what === 'ended' && NF.openLeft.browserLeft === true) && NF.journal.length === 1 && /its Chrome was NOT FOUND/.test(NF.journal[0]) && /may still be standing$/.test(String(NF.row)),
+  'r10382 (3): the table ANSWERED with no row for the proven driver process — it is ended, its browser said NOT FOUND in the journal (never taken as none) and, (4), on the named row', NF);
+const nfNone = await namedFail(copyOf('not-found-as-none', [["chromeNotFound: tableRead && !row, chromeLeft };", "chromeNotFound: false, chromeLeft };   /* RED: an answered table with no row taken as none */", 'the not-found browser']]), 'rnf', { daemonTable: async () => [] });
+ok(nfNone.journal.length === 1 && !/NOT FOUND/.test(nfNone.journal[0]) && /was ended$/.test(String(nfNone.row)), 'RED (the follow as lined: the answered table\'s missing row taken as none) — the journal and the row say only «ended»; the (3) leg is red on it', nfNone);
+// a hub's own server holds its loop while a bound runs out, and the bound's timer is unref'd as a hub's timers are; this suite holds
+// nothing else at this wait, so it stands in for the server (without it the loop empties and node ends the suite with the await unsettled)
+const holdLoop = setInterval(() => { }, 1000);
+const NR = await namedFail(K, 'nr', { daemonTable: () => new Promise(() => { }) }).finally(() => clearInterval(holdLoop));   // never answers: read within what is left of the bound, then NOT READ
+ok(gateOf(NR.daemon) && NR.gone === true && NR.journal.length === 1 && /its Chrome was NOT READ/.test(NR.journal[0]) && /may still be standing$/.test(String(NR.row)),
+  'r10204 (8) + r10382 (4): a table that does not answer within the bound — the driver process ended, its browser said NOT READ in the journal and on the named row', NR);
+const endedOnly = await namedFail(copyOf('row-says-less', [["  if (out.what === 'ended' && (out.chromeUnread || out.chromeNotFound || out.chromeLeft)) ol.browserLeft = true;\n", '', 'the row\'s browser clause']]), 'rro', { daemonTable: async () => [] });
+ok(/was ended$/.test(String(endedOnly.row)) && /NOT FOUND/.test(String(endedOnly.journal[0])), 'RED (the rows say less than the journal — the follow as lined) — the journal names the browser, the row says only «ended»; the (4) leg is red on it', endedOnly);
+
+// (6) LAW 2's INHERITANCE when THIS start's moment is unread: the earlier failed start's kept folder and moment are carried, not lost
+console.log('— r10382 (6): a second failed start whose moment is unread keeps the first one\'s folder and moment for the Stop');
+const inherit = async (Kmod, tag) => {
+  fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse');
+  let reads = 0;
+  const kk = mk(Kmod, tag, { uptimeRead: async () => { reads++; if (reads >= 2) throw new Error('the uptime file could not be read (a stand-in, the second start)'); return fs.readFileSync('/proc/uptime', 'utf8'); } });
+  await kk._facts.probeVersion();
+  const p = kk.createProfile({ label: 'Inherit ' + tag }, { owner: { kind: 'instance', id: null } });
+  const n0 = launches().length;
+  const r1 = await start(kk, p.id);
+  const first = launches().slice(n0)[0] || null; if (first) hold(first.pid);
+  const kept1 = (recOf(kk, p.id) || {}).starttime;
+  const r2 = await start(kk, p.id);
+  for (const l of launches().slice(n0)) hold(l.pid);
+  const rec2 = recOf(kk, p.id) || {};
+  const out = { r1: r1.thrown && r1.thrown.code, r2: r2.thrown && r2.thrown.code, daemon: first && first.pid, kept1: kept1 == null ? null : String(kept1), kept2: rec2.starttime == null ? null : String(rec2.starttime), unresolved: !!rec2.openUnresolved, pid2: rec2.pid == null ? null : rec2.pid, what2: rec2.openLeft && rec2.openLeft.what };
+  setMode('info', null);   // the first daemon answers only now
+  try { await kk.stop(p.id, { why: 'user' }); } catch { }
+  out.goneAfterStop = first ? await waitGone(first.pid, 3000) : null;
+  kk.shutdown();
+  return out;
+};
+const IH = await inherit(K, 'ih');
+ok(IH.r1 === 'launch_failed' && IH.r2 === 'launch_failed' && IH.what2 === 'unread' && IH.kept1 != null && IH.kept2 === IH.kept1 && IH.unresolved && IH.pid2 == null && verdictOf(IH.goneAfterStop === true),
+  'r10382 (6): the second start\'s moment UNREAD — it keeps nothing of its own, yet the first failed start\'s run folder and moment are carried as they are (no pid): the person\'s Stop ends that daemon once it answers', IH);
+const lost = await inherit(copyOf('inheritance-lost', [["    if (!eph && openAt == null && prev && prev.state === 'failed'", "    if (false && !eph && openAt == null && prev && prev.state === 'failed'", 'the inheritance']]), 'rih');
+ok(lost.goneAfterStop === false, 'RED (the follow as lined: the inheritance lost when this start\'s moment is unread) — no Stop reaches the first daemon, it stands; the (6) leg is red on it', lost);
+
+for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 19, label: 'B-d62d ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
 endOwn();
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();
