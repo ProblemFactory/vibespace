@@ -21,7 +21,7 @@
 //      own display), then Stop ⇒ 409 app-asked, LibreOffice alive with its OWN "Save Document?" prompt up, the record
 //      ready + closeAskedAt; a second Stop ⇒ refused again with ONE hand-over (never a stacked prompt); a Scale ▸
 //      relaunch ⇒ app-asked, no successor; the window's Stop says it in words (Cancel keeps it running); the person
-//      answers Save in the app's window ⇒ the edit is WRITTEN (python-docx reads it back) and LibreOffice ends itself;
+//      answers Save in the app's window ⇒ the edit is WRITTEN (the suite reads it back) and LibreOffice ends itself;
 //      a second edited session stopped through the window's confirm ("Stop and lose the edits") ⇒ exited, stopForced,
 //      nothing of it left, the file untouched; (verify r1) a third one relaunched with `force` after its app-asked ⇒
 //      200, the old app stopForced and gone, the successor ready (never a 409 with a successor minted anyway);
@@ -38,7 +38,7 @@
 //      Carlito / Caladea faces, nothing run — screenshot); the door answers with the launch dialog in FILE MODE
 //      (the sentence + the install offer — screenshot).
 // SKIPs with evidence without LibreOffice Writer (none of libreoffice/soffice on PATH, or its libswlo.so absent),
-// xpra / xauth / Xvfb, python3 + python-docx (the fixture), or chrome. Worktree-isolated (own data/, scratch HOME,
+// xpra / xauth / Xvfb, or chrome (the fixture is the suite's own: no python, r9849). Worktree-isolated (own data/, scratch HOME,
 // VIBESPACE_SKIP_AGENT_HOOKS=1, per-run singleton-Desktop names — vncEnv, never :7/5901); every app this run starts
 // is stopped through the product and the exit sweep reaps by EVIDENCE (the session marker in a process's environ).
 // Screenshots go to $VS_OFFICE_SHOTS when set. Run: node scripts/test-office-desktop.mjs
@@ -56,13 +56,11 @@ const D = require('../src/desktop-display.js');
 const O = require('../src/office-open.js');
 const WebSocket = require('ws');
 const bin = (n) => D.binOnPath(n, { env: process.env });
-const XPRA = bin('xpra'), XAUTH = bin('xauth'), XVFB = bin('Xvfb'), PY = bin('python3');
+const XPRA = bin('xpra'), XAUTH = bin('xauth'), XVFB = bin('Xvfb');
 const facts = await D.hostFacts({});
 const office = facts.office || {};
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
-let pyDocx = false;
-if (PY) { try { execFileSync(PY, ['-c', 'import docx'], { stdio: 'ignore', timeout: 10000 }); pyDocx = true; } catch { pyDocx = false; } }
-const skipWhy = !office.path ? `LibreOffice is not on PATH (none of ${O.OFFICE_EXECS.join(', ')})` : office.modules && !office.modules.writer ? `LibreOffice Writer is not installed (${path.join(office.program || '?', O.OFFICE_MODULES.writer.lib)} absent)` : !XPRA ? 'xpra not on PATH' : !XAUTH ? 'xauth not on PATH' : !XVFB ? 'Xvfb not on PATH' : !pyDocx ? 'python3 with python-docx is not available (the .docx fixture is made with it)' : !CHROME ? 'no chrome/chromium' : null;
+const skipWhy = !office.path ? `LibreOffice is not on PATH (none of ${O.OFFICE_EXECS.join(', ')})` : office.modules && !office.modules.writer ? `LibreOffice Writer is not installed (${path.join(office.program || '?', O.OFFICE_MODULES.writer.lib)} absent)` : !XPRA ? 'xpra not on PATH' : !XAUTH ? 'xauth not on PATH' : !XVFB ? 'Xvfb not on PATH' : !CHROME ? 'no chrome/chromium' : null;
 if (skipWhy) { console.log(`SKIP: ${skipWhy}`); process.exit(0); }
 let loVersion = '';
 try { loVersion = execFileSync(office.path, ['--version'], { encoding: 'utf8', timeout: 20000 }).trim(); } catch { loVersion = '?'; }
@@ -84,12 +82,67 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 20000, step = 200) => { const t = Date.now() + ms; while (Date.now() < t) { let v = null; try { v = await fn(); } catch {} if (v) return v; await sleep(step); } return null; };
 const T0 = Date.now();
 
-// ── the fixture: a real .docx (python-docx 1.2.0 on this box), a space in its name (the path is ONE argv item) ──
+// 主开发 r9849 (B-4829): THE SUITE NEEDS NOTHING THE TREE DOES NOT HAVE. A .docx (an .odt likewise) is a small ZIP of plain parts: the
+// fixture is WRITTEN here — its entries stored, each one's CRC by node:zlib — and a document is READ back by its central directory, the one
+// part that holds the words inflated by node:zlib. No python3, no python-docx, no host program beyond the office's own. A part the archive
+// does not hold is NAMED (a throw), never read as empty.
+const zlibZ = require('zlib');
+const zipStored = (files) => {   // [[name, Buffer|string], …] → the archive's bytes (method 0, the DOS date 1980-01-01)
+  const locals = [], central = []; let off = 0;
+  for (const [name, body] of files) {
+    const nm = Buffer.from(name, 'utf8'), data = Buffer.isBuffer(body) ? body : Buffer.from(String(body), 'utf8'), crc = zlibZ.crc32(data) >>> 0;
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0, 6); lh.writeUInt16LE(0, 8); lh.writeUInt16LE(0, 10); lh.writeUInt16LE(0x21, 12);
+    lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26); lh.writeUInt16LE(0, 28);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0, 8); ch.writeUInt16LE(0, 10); ch.writeUInt16LE(0, 12); ch.writeUInt16LE(0x21, 14);
+    ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, nm, data); central.push(ch, nm); off += 30 + nm.length + data.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]);
+};
+const zipPart = (file, name) => {   // the archive's one part, by its central directory (stored or deflated) → a string; a missing part throws BY NAME
+  const b = fs.readFileSync(file);
+  let e = -1; for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (b.readUInt32LE(i) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error(`${path.basename(file)} is no zip archive (no end of its central directory)`);
+  let p = b.readUInt32LE(e + 16); const n = b.readUInt16LE(e + 10);
+  for (let k = 0; k < n; k++) {
+    if (b.readUInt32LE(p) !== 0x02014b50) throw new Error(`${path.basename(file)}: a torn central directory`);
+    const method = b.readUInt16LE(p + 10), csize = b.readUInt32LE(p + 20), nl = b.readUInt16LE(p + 28), xl = b.readUInt16LE(p + 30), cl = b.readUInt16LE(p + 32), lo = b.readUInt32LE(p + 42);
+    if (b.toString('utf8', p + 46, p + 46 + nl) === name) {
+      const start = lo + 30 + b.readUInt16LE(lo + 26) + b.readUInt16LE(lo + 28), raw = b.subarray(start, start + csize);
+      return (method === 8 ? zlibZ.inflateRawSync(raw) : raw).toString('utf8');
+    }
+    p += 46 + nl + xl + cl;
+  }
+  throw new Error(`${path.basename(file)} holds no part ${name}`);
+};
+const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const wRun = (s) => `<w:r><w:t xml:space="preserve">${s}</w:t></w:r>`, wCell = (s) => `<w:tc><w:p>${wRun(s)}</w:p></w:tc>`;
+const DOCX_PARTS = [
+  ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+  ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+  ['word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'],
+  ['word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="${W_NS}"><w:body>`
+    + `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${wRun('VibeSpace office fixture')}</w:p>`
+    + `<w:p>${wRun('Opened by test-office-desktop — the LibreOffice desktop app.')}</w:p>`
+    + `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4320"/><w:gridCol w:w="4320"/></w:tblGrid>`
+    + `<w:tr>${wCell('a')}${wCell('b')}</w:tr><w:tr>${wCell('c')}${wCell('d')}</w:tr></w:tbl>`
+    + '<w:p/><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>'],
+];
+// ── the fixture: a real .docx WRITTEN by the suite (above), a space in its name (the path is ONE argv item) ──
 const DOCX = path.join(docs, `Quarterly report ${process.pid}.docx`);
-execFileSync(PY, ['-c', `import docx,sys\nd=docx.Document()\nd.add_heading('VibeSpace office fixture',1)\nd.add_paragraph('Opened by test-office-desktop — the LibreOffice desktop app.')\nt=d.add_table(rows=2,cols=2)\nt.cell(0,0).text='a';t.cell(0,1).text='b';t.cell(1,0).text='c';t.cell(1,1).text='d'\nd.save(sys.argv[1])`, DOCX], { timeout: 20000 });
+fs.writeFileSync(DOCX, zipStored(DOCX_PARTS));
 const NOTES = path.join(docs, `notes ${process.pid}.txt`);
 fs.writeFileSync(NOTES, 'first line\n');
-check('the fixture .docx exists (python-docx)', fs.statSync(DOCX).size > 1000, fs.statSync(DOCX).size);
+check('the fixture .docx exists (written by the suite: a stored ZIP of four plain parts)', fs.statSync(DOCX).size > 1000, fs.statSync(DOCX).size);
+// r9849: the suite's own reader reads its own archive back (its words, its table), and a part the archive does NOT hold is NAMED — RED: never
+// read as empty (the archive without its document part)
+{ const own = (() => { try { return zipPart(DOCX, 'word/document.xml'); } catch (e) { return `(unreadable: ${e.message})`; } })();
+  const NOPART = path.join(docs, `no-part ${process.pid}.docx`); fs.writeFileSync(NOPART, zipStored(DOCX_PARTS.filter(([n]) => n !== 'word/document.xml')));
+  let named = null; try { zipPart(NOPART, 'word/document.xml'); } catch (e) { named = e.message; } fs.rmSync(NOPART, { force: true });
+  check('r9849: the suite reads its own archive back by its central directory — the fixture\'s words and its table', /VibeSpace office fixture/.test(own) && />a</.test(own) && />d</.test(own), own.slice(0, 200));
+  check('r9849 RED: a part the archive does not hold is NAMED, never read as empty', /holds no part word\/document\.xml/.test(String(named)), named); }
 
 // ── the worktree server ──
 // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
@@ -325,8 +378,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const ODT = DOCX.replace(/\.docx$/, '.odt');
 try { execFileSync(office.path, ['--headless', `-env:UserInstallation=file://${path.join(docs, '.conv-profile')}`, '--convert-to', 'odt', '--outdir', docs, DOCX], { timeout: 60000, stdio: 'ignore' }); } catch { /* checked below */ }
 try { fs.rmSync(path.join(docs, '.conv-profile'), { recursive: true, force: true }); } catch {}
-const odtText = (f) => { try { return execFileSync(PY, ['-c', 'import zipfile,sys,re\nprint(re.sub(r"<[^>]+>", " ", zipfile.ZipFile(sys.argv[1]).read("content.xml").decode()))', f], { encoding: 'utf8', timeout: 20000 }); } catch (e) { return `(unreadable: ${e.message})`; } };
-const docxText = (f) => { try { return execFileSync(PY, ['-c', 'import docx,sys\nprint("\\n".join(p.text for p in docx.Document(sys.argv[1]).paragraphs))', f], { encoding: 'utf8', timeout: 20000 }); } catch (e) { return `(unreadable: ${e.message})`; } };
+const odtText = (f) => { try { return zipPart(f, 'content.xml').replace(/<[^>]+>/g, ' '); } catch (e) { return `(unreadable: ${e.message})`; } };   // r9849: node:zlib, no python
 const handoversOf = (id) => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).filter((d) => { try { const c = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8'); return c.includes('.uno:Quit') && c.includes(`desktop-apps/${id}/profile`); } catch { return false; } });
 async function openSession(body, { title = null } = {}) {
   const r = await j('POST', '/api/desktop/apps', body);
