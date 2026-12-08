@@ -1200,9 +1200,10 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   ok(a6.restarted === 'ready' && a6.launches === 2 && a6.refused === 0 && gateOf(a6.dt1) && a6.dt1 !== a6.dt0, `⑥ M1: the next start launches on the profile dir with NO exit-21 refusal (${a6.launches} launches, ${a6.refused} refused) and a NEW DevToolsActivePort`, { restarted: a6.restarted, err: a6.restartErr, launches: a6.launches, refused: a6.refused });
   const s6 = await namedLeg(K, 'space', HOME6S);
   ok(!s6.threw && gateOf(/ /.test(s6.dir)) && gateOf(s6.recorded) && s6.recorded.pid === s6.chrome && s6.recorded.dir === s6.dir && gateOf(s6.orphanAliveAfterKill) && s6.state === 'stopped' && gateOf(s6.orphanGoneAfterTick) && s6.restarted === 'ready' && s6.refused === 0 && s6.launches === 2, `⑥ r3 MINOR 2: under a home directory WITH A SPACE (${JSON.stringify(s6.dir)}) the browser is recorded with its whole directory, its orphan ended by the tick and the relaunch runs (${s6.refused} exit-21 refusals, ${s6.launches} launches)`, s6);
-  // (b) the SAME orphan with nothing recorded (a record written before the capture, or one an upgrade found): the start's
-  //     own lock check proves it — its --user-data-dir IS the directory this keeper minted (~/.agent-browser/vs-<id>) and
-  //     no live browser daemon is its parent (r3: NOT its environment — the real binary scrubs it) — and ends it
+  // (b) the SAME orphan with nothing recorded (a record written before the capture, or one an upgrade found). The release's lock
+  //     check proved it by its folder (the directory this keeper minted) and its mark; 主开发 r10133 / r10136 (case (c) of the ten
+  //     lines): neither proves a holder until the mark names the hub (U3) — the start is refused by name, the Chrome LEFT RUNNING and
+  //     kept for the person's End on its row; the End ends exactly it, and the next start then launches
   const noRecLeg = async (Kmod, tag) => {
     clear6();
     const kk = mk6(Kmod, tag, new Set());
@@ -1216,16 +1217,25 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       process.kill(rec.pid, 'SIGKILL'); await waitGone(rec.pid);
       rec.state = 'stopped';                                       // …and already recorded stopped
       logs6.length = 0;
-      try { await kk.start(bank.id, { why: 'after an unrecorded orphan' }); r.restarted = kk.browserOf(bank.id).state; } catch (e) { r.restartErr = (e.code || '') + ' ' + e.message; }
+      try { await kk.start(bank.id, { why: 'after an unrecorded orphan' }); r.restarted = kk.browserOf(bank.id).state; } catch (e) { r.restartErr = (e.code || '') + ' ' + e.message; r.refusal = { endable: e.endable === true, mine: e.mine === true }; }
       r.orphanGone = !alive(r.chrome); r.refused = log6('refused.log').length; r.launches = log6('launches.log').length;
       r.said = logs6.filter((l) => l.includes(String(r.chrome)));
+      if (r.restartErr) {   // the person's press: the row offers «End it…», the End ends exactly that Chrome, then the profile starts
+        const bv = (kk.list().browsers || {})[bank.id] || {}; r.kept = !!(bv.held && bv.held.endable);
+        r.endAnswer = await kk.endHeld(bank.id).then((x) => (x && x.ended ? x.ended.map((y) => y.result).join() : String(x && x.code)), (e) => 'threw ' + e.message);
+        r.goneAfterEnd = await waitGone(r.chrome, 2500);
+        try { await kk.start(bank.id, { why: 'after the End' }); r.restartedAfterEnd = kk.browserOf(bank.id).state; } catch (e) { r.restartedAfterEnd = (e.code || '') + ' ' + e.message; }
+      }
     } catch (e) { r.threw = String(e && e.stack); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
     kk.shutdown(); killAll6();
     return r;
   };
   const b6 = await noRecLeg(K, 'norec');
-  ok(!b6.threw && b6.restarted === 'ready' && gateOf(b6.orphanGone) && b6.refused === 0 && b6.launches === 2 && b6.said.length >= 1 && verdictOf(b6.said.some((l) => /minted|created/.test(l))), `⑥ r3 M1: with NO recorded identity and a SCRUBBED environment the start's lock check proves the holder its own — its --user-data-dir is the directory this keeper minted, no live daemon its parent — ends pid ${b6.chrome} and launches (${b6.refused} exit-21 refusals)`, b6);
+  ok(!b6.threw && /^profile_locked/.test(String(b6.restartErr || '')) && b6.orphanGone === false && !!b6.refusal && b6.refusal.endable === true && b6.refusal.mine === true && gateOf(b6.kept) && b6.endAnswer === 'ended' && gateOf(b6.goneAfterEnd) && verdictOf(b6.restartedAfterEnd === 'ready'),
+    `⑥ r3 M1 under 主开发 r10136 (case (c)): with NO recorded identity and a SCRUBBED environment nothing proves the holder this hub's (its minted folder and its mark prove nothing until U3) — the start is refused by name (${String(b6.restartErr || '').split(' ')[0]}), the Chrome ${b6.chrome} LEFT RUNNING and kept: the row offers «End it…», the End ends exactly it (${b6.endAnswer}), and the profile then starts`, b6);
+  { const realVN = B.profileLockVerdict; B.profileLockVerdict = (a) => realVN({ ...a, markProves: true }); let b6r = null; try { b6r = await noRecLeg(K, 'norec-markdoor'); } finally { B.profileLockVerdict = realVN; }
+    ok(!!b6r && b6r.restarted === 'ready' && b6r.orphanGone === true, 'RED (the mark door: the launch mark read as the keeper\'s own) — the start ENDS the unrecorded Chrome by its mark and launches; the case (c) leg is red on it', b6r); }
   // (b2) r3 MAJOR 1, the verifier's F8: the daemon RELAUNCHED its chrome in place (the user closed the window; the next verb
   //      under the keeper's own pairs), then the daemon is SIGKILLed before anything judged it — the tick ends the
   //      relaunched chrome (the minted directory's lock), and the profile starts again (never profile_locked)
@@ -1281,7 +1291,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       try {
         await kk.attach({ profileId: bank.id, browserKey: KEYD, sessionId: 'sess-d' });
         const rec = kk.browserOf(bank.id); r.daemon = rec.pid; r.c1 = (rec.browser || {}).pid;
-        process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+        { const id1 = identityNow(r.c1); if (id1) endId(id1, 'SIGTERM'); } await waitGone(r.c1);   // ended by its identity (test-pid-identity's ratchet)
         other = await human6(bank.dir, [B.keeperMarkArg(bank.id)]); r.other = other.pid; otherId = identityNow(other.pid);   // its identity, read while it is surely this process
         await kk.tick();
         const b = kk.browserOf(bank.id) || {}; r.closed = b.closed ? b.closed.code : null; r.closedFacts = b.closed ? { endable: b.closed.endable === true, mine: b.closed.mine === true } : null;
