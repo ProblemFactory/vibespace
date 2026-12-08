@@ -4,16 +4,20 @@
 // instants, and every law has its RED (a copy of the module with ONE named edit, written outside the tree).
 //   ① L1 the owed judge: owed by the adapter's own answer, never when a part is kept or an end stands; a part trimmed later is owed
 //     again (RED: «kept» kept as an end — a trimmed mail done for good)
-//   ② M3 the one table: ok / end / hold / odd, the vendor's own 404 «gone», a 5xx ODD (RED: a 5xx held plainly — ③ wedges)
-//   ③ M4 one mail never wedges the run: «500 for one id always, 200 for the rest» — that mail ends «refused» on its THIRD separate visit
-//     (three passes, ≥ 15 min apart, never three asks back to back), the run ends, its end line written ONCE (REDS: a 5xx held — the run
-//     wedged; every visit a strike — refused inside one pass)
+//   ② M3 the one table: ok / end / hold / odd, the vendor's own 404 «gone», a 5xx ODD (RED: a 5xx held plainly — ③ wedges); 主开发 r10363
+//     (2) an unknown hold or end FAILS CLOSED as a hold (RED: today's form — it falls to odd), (3) the provider's quota and rate reasons
+//     (named as its pages spell them) and a refusal with no reason are holds (REDS: quotaExceeded struck; a bare 403 struck)
+//   ③ M4 one mail never wedges the run: «500 for one id always, 200 for the rest», driven by the module's OWN verdicts (nextOf, its wait
+//     and its time — no pause of the driver's): that mail is ASKED EXACTLY THREE TIMES with three live reads, in three passes ≥ 15 min
+//     apart, ends «refused», the run ends, its end line written ONCE (REDS: today's form — no gate before the ask: the storm; a copy
+//     keeping only the once-a-pass check — the asks minutes apart; a 5xx held — the run wedged; afterOdd counting every reply)
 //   ④ M5 the place stops at the first mail without an end; the end only when every mail has one, written once (REDS: an end written with a
 //     mail owed; a place past an unfinished mail)
 //   ⑤ L7 the order: waits only behind a person's walk or a READY file, then the limit, the share (the whole ask's cost) and the pace (RED:
 //     a copy that asks beside a READY file)
 //   ⑥ L8 coverage by the THREAD's labels (RED, as a caller: a per-message judge drops the person's own sent reply)
-//   ⑦ L10 one account at a time, six asks a minute a hub (REDS: a second account let in; a seventh ask)
+//   ⑦ L10 one account at a time, six asks a minute a hub; a HELD account gives up the place (r10363 (4)) (REDS: a second account let in;
+//     a seventh ask; a held account keeping the place)
 //   ⑧ the L1 fact from the vendor's reply: four cases (RED: an empty plain part judged «plain»)
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -52,66 +56,90 @@ console.log('② M3 the one table');
     ok: C({ ok: true }), gone: C({ status: 404 }), plainFound: C({ end: 'plain-found' }), over: C({ end: 'over' }), removed: C({ end: 'removed' }), outside: C({ end: 'outside' }),
     refusedAsAnswer: C({ end: 'refused' }), signin: C({ status: 401 }), minute: C({ status: 429 }), minute403: C({ status: 403, reason: 'userRateLimitExceeded' }),
     day: C({ status: 403, reason: 'dailyLimitExceeded' }), scope: C({ status: 403, reason: 'insufficientPermissions' }), limit: C({ hold: 'limit-set' }), disk: C({ hold: 'disk-low' }),
-    s500: C({ status: 500 }), s503: C({ status: 503 }), net: C({ error: 'ECONNRESET' }), oddHold: C({ hold: 'no-such-hold' }), s400: C({ status: 400 }),
+    s500: C({ status: 500 }), s503: C({ status: 503 }), net: C({ error: 'ECONNRESET' }), s400: C({ status: 400 }), s403other: C({ status: 403, reason: 'someOtherReason' }),
   };
   const is = (x, cls, why) => x.cls === cls && (why === undefined || x.why === why);
   ok(is(rows.ok, 'ok') && is(rows.gone, 'end', 'gone') && is(rows.plainFound, 'end', 'plain-found') && is(rows.over, 'end', 'over') && is(rows.removed, 'end', 'removed') && is(rows.outside, 'end', 'outside')
-    && is(rows.refusedAsAnswer, 'odd') && is(rows.signin, 'hold', 'signin-dead') && is(rows.minute, 'hold', 'rate-minute') && is(rows.minute403, 'hold', 'rate-minute') && is(rows.day, 'hold', 'rate-day')
+    && is(rows.signin, 'hold', 'signin-dead') && is(rows.minute, 'hold', 'rate-minute') && is(rows.minute403, 'hold', 'rate-minute') && is(rows.day, 'hold', 'rate-day')
     && is(rows.scope, 'hold', 'scope-narrowed') && is(rows.limit, 'hold', 'limit-set') && is(rows.disk, 'hold', 'disk-low')
-    && is(rows.s500, 'odd') && is(rows.s503, 'odd') && is(rows.net, 'odd', 'no-answer') && is(rows.oddHold, 'odd') && is(rows.s400, 'odd'),
-    'ONE TABLE: ok; END gone (the vendor\'s own 404), plain-found, over, removed, outside; HOLD sign-in, the minute\'s and the day\'s rate, the scope, the limit, the disk; ODD a 5xx, a transport failure, any other answer — «refused» is never an answer, only M4\'s end', rows);
+    && is(rows.s500, 'odd') && is(rows.s503, 'odd') && is(rows.net, 'odd', 'no-answer') && is(rows.s400, 'odd') && is(rows.s403other, 'odd', 'http-403'),
+    'ONE TABLE: ok; END gone (the vendor\'s own 404), plain-found, over, removed, outside; HOLD sign-in, the minute\'s and the day\'s rate, the scope, the limit, the disk; ODD a 5xx, a transport failure, a 400, a 403 for a reason no row names (never a wedge: the live read decides)', rows);
+  // r10363 (2): FAIL CLOSED — a hold or an end the table does not know is a HOLD by name, never an odd answer that strikes every mail
+  const closed = { oddHold: C({ hold: 'no-such-hold' }), oddEnd: C({ end: 'no-such-end' }), refusedAsAnswer: C({ end: 'refused' }) };
+  ok(is(closed.oddHold, 'hold', 'unknown-hold') && closed.oddHold.name === 'no-such-hold' && is(closed.oddEnd, 'hold', 'unknown-end') && is(closed.refusedAsAnswer, 'hold', 'unknown-end'),
+    'an UNKNOWN hold name (a typo, a new hub-side hold with no row) and an unknown end — «refused» handed in as an answer among them — are HOLDS by name (fail closed), never odd', closed);
+  const loose2 = copy("  if (a.hold !== undefined) return { cls: 'hold', why: 'unknown-hold', name: String(a.hold) };\n", '', 'an unknown hold falls to odd (today\'s form)', 'unknown-hold');
+  ok(loose2.classify({ hold: 'no-such-hold' }).cls === 'odd', 'RED (today\'s form: an unknown hold falls through): it reads ODD — with a good live read every mail is struck for a hub-side reason — the leg above would go red');
+  // r10363 (3): THE PROVIDER's quota and rate refusals — each name as its published pages spell it — and a refusal with no reason: HOLDS
+  const q = {
+    quota: C({ status: 403, reason: 'quotaExceeded' }), resQuota: C({ status: 403, reason: 'RESOURCE_QUOTA_EXCEEDED' }), rateUpper: C({ status: 403, reason: 'RATE_LIMIT_EXCEEDED' }),
+    exhausted: C({ status: 429, reason: 'RESOURCE_EXHAUSTED' }), exhausted403: C({ status: 403, reason: ['RESOURCE_EXHAUSTED'] }), legacyList: C({ status: 403, reason: ['someOtherReason', 'rateLimitExceeded'] }),
+    domainPolicy: C({ status: 403, reason: 'domainPolicy' }), bare403: C({ status: 403 }), bare429: C({ status: 429 }), lowerCase: C({ status: 403, reason: 'ratelimitexceeded' }),
+  };
+  ok(is(q.quota, 'hold', 'rate-day') && is(q.resQuota, 'hold', 'rate-day') && is(q.rateUpper, 'hold', 'rate-minute') && is(q.exhausted, 'hold', 'rate-minute') && is(q.exhausted403, 'hold', 'rate-minute')
+    && is(q.legacyList, 'hold', 'rate-minute') && is(q.domainPolicy, 'hold', 'scope-narrowed') && is(q.bare403, 'hold', 'vendor-refused') && is(q.bare429, 'hold', 'rate-minute') && is(q.lowerCase, 'odd'),
+    'a spent quota (quotaExceeded, RESOURCE_QUOTA_EXCEEDED) holds for the day; the rate answers in either spelling (rateLimitExceeded, RATE_LIMIT_EXCEEDED, RESOURCE_EXHAUSTED) hold for the minute, a reason among several counts; the domain\'s policy holds; a 403 with NO reason holds; a name spelled otherwise than the provider spells it is not guessed', q);
+  const noQuota = copy("const RATE_DAY_REASONS = Object.freeze(['dailyLimitExceeded', 'quotaExceeded', 'RESOURCE_QUOTA_EXCEEDED']);", "const RATE_DAY_REASONS = Object.freeze(['dailyLimitExceeded']);", 'the spent-quota names dropped (today\'s form)', 'no-quota');
+  const bare = copy("    if (reasons.length === 0) return { cls: 'hold', why: 'vendor-refused' };\n", '', 'a refusal with no reason struck (today\'s form)', 'bare-403');
+  ok(noQuota.classify({ status: 403, reason: 'quotaExceeded' }).cls === 'odd' && bare.classify({ status: 403 }).cls === 'odd', 'REDS (today\'s form: a spent quota read as odd; a 403 with no reason read as odd): each would strike mails for a refusal of the account — the leg above would go red');
   const held = copy("  return { cls: 'odd', why: Number.isFinite(st) && st > 0 ? `http-${st}` : 'no-answer' };", "  if (st >= 500) return { cls: 'hold', why: 'vendor-5xx' };\n  return { cls: 'odd', why: Number.isFinite(st) && st > 0 ? `http-${st}` : 'no-answer' };", 'a 5xx held plainly', 'hold-5xx');
   ok(held.classify({ status: 500 }).cls === 'hold', 'RED (a copy holding on a 5xx): the table reads it a hold — ③ below shows the wedge it makes');
 }
 console.log('③ M4 one mail never wedges the run: «500 for one id always, 200 for the rest»');
-// THE DRIVER (the leg's own stand-in for U3's wiring): each pass visits the owed mails in the walk's order, then the mails set aside in
-// it once more; a mail set aside again waits for the next pass. Each ask moves the placed clock a minute, a new pass twenty.
-const runScene = (mod, { order, answerOf, maxSteps = 400 }) => {
+// THE DRIVER (the leg's stand-in for U3's wiring) does ONLY what the module says: nextOf names the next ask and its pass, or the wait and
+// its time; classify judges the reply; afterOdd judges an odd one after the live read. The placed clock moves ten seconds an ask (six a
+// minute a hub); a wait moves it to the module's own `until` — the driver never pauses on its own.
+const runScene = (mod, { order, answerOf, maxSteps = 200 }) => {
   let now = 0, pass = 1, written = false, endWrites = 0, held = null;
-  const st = new Map(order.map((id) => [id, { id, keptPart: false, end: null, mail: {} }]));
-  const asks = [], strikes = [];
+  const list = order.map((id) => ({ id, keptPart: false, end: null, mail: {} }));
+  const asks = [], strikes = [], waits = [];
   for (let guard = 0; guard < maxSteps; guard++) {
-    const list = order.map((id) => st.get(id));
     const e = mod.endOf(list, { written });
     if (e.write) { endWrites++; written = true; }
-    if (e.done) return { asks, strikes, endWrites, held, done: true, counts: e.counts, place: mod.placeOf(list), mails: Object.fromEntries(list.map((x) => [x.id, x.mail])) };
-    const open = list.filter((x) => !x.keptPart && !mod.ENDS.includes(x.end));
-    const first = open.find((x) => x.visit !== pass), again = open.find((x) => x.visit === pass && x.aside === pass && x.revisit !== pass);
-    const m = first || again;
-    if (!m) { pass++; now += 20 * 60e3; continue; }   // the pass ended: the next one comes back to every mail still owed
-    if (m.visit === pass) m.revisit = pass; else m.visit = pass;
+    if (e.done) return { asks, strikes, waits, endWrites, held, done: true, counts: e.counts };
+    const v = mod.nextOf(list, { pass, now });
+    if (v.wait) { waits.push({ ...v, at: now }); if (!(v.until > now)) return { asks, strikes, waits, endWrites, held, done: false, stuck: true }; now = v.until; continue; }
+    pass = v.pass;
+    const m = list[v.ask];
     asks.push({ id: m.id, pass, now });
-    now += 60e3;
+    now += 10e3;
     const c = mod.classify(answerOf(m.id));
     if (c.cls === 'ok') m.keptPart = true;
     else if (c.cls === 'end') m.end = c.why;
-    else if (c.cls === 'hold') { held = c.why; return { asks, endWrites, held, done: false, counts: e.counts }; }   // a hold stops the run where it is
+    else if (c.cls === 'hold') { held = c.why; return { asks, strikes, waits, endWrites, held, done: false }; }   // a hold stops the run where it is
     else {
-      asks.push({ id: 'live', pass, now }); now += 60e3;   // r10280 (2): the account's cheapest read, only after an odd reply, inside the run's asks
+      asks.push({ id: 'live', of: m.id, pass, now }); now += 10e3;   // r10280 (2): the account's cheapest read, only after an odd reply, inside the run's asks
       const before = (m.mail && m.mail.strikes) || 0;
       const r = mod.afterOdd(m.mail, { liveOk: true, pass, now });
       if ((r.mail.strikes || 0) > before) strikes.push({ id: m.id, pass, now });
       m.mail = r.mail;
-      if (r.next === 'refused') m.end = 'refused'; else m.aside = pass;
+      if (r.next === 'refused') m.end = 'refused';
     }
   }
-  return { asks, strikes, endWrites, held, done: false };
+  return { asks, strikes, waits, endWrites, held, done: false };
 };
 {
   const order = ['m1', 'm2', 'm3', 'm4', 'm5'];
   const answerOf = (id) => (id === 'm3' ? { status: 500 } : { ok: true });
-  const t = runScene(M, { order, answerOf });
-  const s3 = t.strikes.filter((x) => x.id === 'm3');
-  const strikePasses = s3.map((x) => x.pass), gaps = s3.slice(1).map((x, i) => x.now - s3[i].now);
-  ok(t.done && t.endWrites === 1 && t.counts.kept === 4 && t.counts.refused === 1 && s3.length === 3 && new Set(strikePasses).size === 3 && gaps.every((g) => g >= M.STRIKE_GAP_MS) && !t.held,
-    `the 500-always mail ends «refused» on its third STRIKE, each on its own visit in its own pass (${strikePasses.join(', ')}), ${gaps.map((g) => `${g / 60e3} min`).join(' and ')} apart (never three back to back — the walk moves on between them); the other four kept; the run ENDS, its end line written once (${t.endWrites})`, { counts: t.counts, strikes: s3, asks: t.asks.length });
+  const of = (t) => { const a3 = t.asks.filter((x) => x.id === 'm3'); return { a3, live: t.asks.filter((x) => x.id === 'live' && x.of === 'm3'), gaps: a3.slice(1).map((x, i) => x.now - a3[i].now), passes: a3.map((x) => x.pass) }; };
+  const t = runScene(M, { order, answerOf }), o = of(t);
+  ok(t.done && t.endWrites === 1 && t.counts.kept === 4 && t.counts.refused === 1 && !t.held && o.a3.length === 3 && o.live.length === 3 && new Set(o.passes).size === 3 && o.gaps.every((g) => g >= M.STRIKE_GAP_MS)
+    && t.waits.length >= 2 && t.waits.every((w) => w.wait === 'set-aside' && w.until > w.at),
+    `the 500-always mail is ASKED EXACTLY THREE TIMES (${o.a3.length}) with three live reads (${o.live.length}), in passes ${o.passes.join(', ')}, ${o.gaps.map((g) => `${(g / 60e3).toFixed(1)} min`).join(' and ')} apart; between them only it was left and THE RUN WAITED, asking nothing, by the module's own verdict and time (${t.waits.length} waits); the other four kept; the run ENDS, its end line written once (${t.endWrites})`, { counts: t.counts, asks: t.asks.length, waits: t.waits });
+  const storm = runScene(copy('    const askable = ({ x }) => mayAsk(x.mail, { pass: p, now }).go === true;', '    const askable = ({ x }) => true;', 'no gate before the ask (today\'s form)', 'no-gate'), { order, answerOf }), os = of(storm);
+  ok(os.a3.length > 3 * 5, `RED (today's form: no verdict before the ask — the place hands the set-aside mail back): m3 asked ${os.a3.length} times with ${os.live.length} live reads in ${storm.asks.length} asks (the scene's bound), ${storm.done ? 'refused at last' : 'never ended'} — the leg above would go red`, { done: storm.done, passes: [...new Set(os.passes)] });
+  const hurried = runScene(copy("  if (Number(now) < until) return { wait: 'set-aside', until, why: 'gap' };\n", '', 'the once-a-pass check alone (no gap)', 'no-gap'), { order, answerOf }), oh = of(hurried);
+  ok(hurried.done && oh.a3.length === 3 && oh.gaps.some((g) => g < M.STRIKE_GAP_MS), `RED (a copy keeping only the once-a-pass check): m3 refused with its asks ${oh.gaps.map((g) => `${g / 1e3} s`).join(' and ')} apart — a bad minute at the vendor ends a mail for good — the leg above would go red`, { gaps: oh.gaps });
   const wedged = runScene(copy("  return { cls: 'odd', why: Number.isFinite(st) && st > 0 ? `http-${st}` : 'no-answer' };", "  if (st >= 500) return { cls: 'hold', why: 'vendor-5xx' };\n  return { cls: 'odd', why: Number.isFinite(st) && st > 0 ? `http-${st}` : 'no-answer' };", 'a 5xx held plainly', 'wedge'), { order, answerOf });
   ok(!wedged.done && wedged.held === 'vendor-5xx', `RED (a copy holding on a 5xx): the run holds on m3 and never ends (held «${wedged.held}») — the leg above would go red`, { held: wedged.held });
-  const hasty = runScene(copy('  const counts = m.lastStrikePass !== pass && (m.lastStrikeAt === null || Number(now) - Number(m.lastStrikeAt) >= STRIKE_GAP_MS);', '  const counts = true;', 'every visit a strike', 'hasty'), { order, answerOf });
-  const hastyPasses = [...new Set(hasty.strikes.filter((x) => x.id === 'm3').map((x) => x.pass))];
-  ok(hasty.done && hastyPasses.length < 3, `RED (a copy counting every visit): m3 refused within ${hastyPasses.length} pass(es) — a bad minute at the vendor ends a mail for good — the leg above would go red`, { passes: hastyPasses });
-  const gap = M.afterOdd({ strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 }, { liveOk: true, pass: 2, now: 5 * 60e3 }), down = M.afterOdd({ strikes: 2 }, { liveOk: false, pass: 3, now: 99e6 });
-  ok(gap.next === 'aside' && gap.mail.strikes === 1 && down.next === 'hold' && down.mail.strikes === 2, 'a strike counts only STRIKE_GAP_MS (15 min) after the one before, even in a new pass; a live read that fails is a HOLD and counts nothing', { gap, down });
+  const gap = M.afterOdd({ strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 }, { liveOk: true, pass: 2, now: 5 * 60e3 }), same = M.afterOdd({ strikes: 1, lastStrikeAt: 0, lastStrikePass: 2 }, { liveOk: true, pass: 2, now: 99e6 }), down = M.afterOdd({ strikes: 2 }, { liveOk: false, pass: 3, now: 99e6 });
+  ok(gap.next === 'aside' && gap.mail.strikes === 1 && gap.notBefore === M.STRIKE_GAP_MS && same.next === 'aside' && same.mail.strikes === 1 && down.next === 'hold' && down.mail.strikes === 2,
+    'afterOdd itself (a caller that asked past the gate): a reply inside the gap or in the strike\'s own pass counts nothing and names the instant it may count (notBefore); a live read that fails is a HOLD and counts nothing', { gap, same, down });
+  const every = copy('  const counts = mayAsk(m, { pass, now }).go === true;', '  const counts = true;', 'afterOdd counting every reply', 'counts-all');
+  ok(every.afterOdd({ strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 }, { liveOk: true, pass: 2, now: 5 * 60e3 }).mail.strikes === 2, 'RED (a copy whose afterOdd counts every reply): the reply inside the gap strikes — the leg above would go red');
+  const v = { fresh: M.nextOf([{ keptPart: true }, { mail: {} }], { pass: 1, now: 0 }), aside: M.nextOf([{ mail: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 } }, { mail: {} }], { pass: 1, now: 60e3 }), only: M.nextOf([{ mail: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 } }, { keptPart: true }], { pass: 1, now: 60e3 }), due: M.nextOf([{ mail: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 } }], { pass: 1, now: M.STRIKE_GAP_MS }), done: M.nextOf([{ end: 'gone' }, { keptPart: true }], { pass: 4, now: 0 }) };
+  ok(v.fresh.ask === 1 && v.fresh.pass === 1 && v.aside.ask === 1 && v.aside.pass === 1 && v.only.wait === 'set-aside' && v.only.until === M.STRIKE_GAP_MS && v.due.ask === 0 && v.due.pass === 2 && v.done.done === true && M.placeOf([{ mail: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 } }, { mail: {} }]) === 0,
+    'nextOf passes a mail set aside by (the next owed one is asked), waits — asking nothing — till the earliest may be asked when only such mails are left, asks it in the NEXT pass at its time, and is done when every mail has its end; the place kept for a restart stays AT the set-aside mail', v);
 }
 console.log('④ M5 the place and the end');
 {
@@ -145,9 +173,11 @@ console.log('⑥ L8 coverage by the THREAD\'s labels');
 }
 console.log('⑦ L10 the hub\'s door');
 {
-  const t = { other: M.hubVerdict({ account: 'b', running: 'a' }), same: M.hubVerdict({ account: 'a', running: 'a', asksLastMinute: 5 }), none: M.hubVerdict({ account: 'a' }), sixth: M.hubVerdict({ account: 'a', running: 'a', asksLastMinute: 6 }) };
-  ok(t.other.wait === 'another-account' && t.same.go && t.none.go && t.sixth.wait === 'hub-minute', 'one account at a time a hub; at most six asks a minute a hub (the live read among them)', t);
-  const two = copy("  if (running !== null && running !== account) return { wait: 'another-account' };\n", '', 'two accounts at once', 'two');
+  const t = { other: M.hubVerdict({ account: 'b', running: 'a' }), same: M.hubVerdict({ account: 'a', running: 'a', asksLastMinute: 5 }), none: M.hubVerdict({ account: 'a' }), sixth: M.hubVerdict({ account: 'a', running: 'a', asksLastMinute: 6 }), heldGivesUp: M.hubVerdict({ account: 'b', running: 'a', runningHeld: true }) };
+  ok(t.other.wait === 'another-account' && t.same.go && t.none.go && t.sixth.wait === 'hub-minute' && t.heldGivesUp.go === true, 'one account at a time a hub; at most six asks a minute a hub (the live read among them); an account whose run is HELD gives up the place (r10363 (4))', t);
+  const keeps = copy("  if (running !== null && running !== account && runningHeld !== true) return { wait: 'another-account' };", "  if (running !== null && running !== account) return { wait: 'another-account' };", 'a held account keeping the place', 'held-keeps');
+  ok(keeps.hubVerdict({ account: 'b', running: 'a', runningHeld: true }).wait === 'another-account', 'RED (a copy where a held account keeps the place): every other account waits for as long as the hold stands — the leg above would go red');
+  const two = copy("  if (running !== null && running !== account && runningHeld !== true) return { wait: 'another-account' };\n", '', 'two accounts at once', 'two');
   const seven = copy('const HUB_ASKS_PER_MIN = 6;', 'const HUB_ASKS_PER_MIN = 7;', 'a seventh ask a minute', 'seven');
   ok(two.hubVerdict({ account: 'b', running: 'a' }).go === true && seven.hubVerdict({ account: 'a', running: 'a', asksLastMinute: 6 }).go === true, 'REDS (a copy letting a second account in; a copy allowing seven a minute): the leg above would go red');
 }
@@ -158,6 +188,6 @@ console.log('⑧ the L1 fact from the vendor\'s reply');
   const loose = copy("  return typeof plainInline === 'string' && plainInline.trim().length > 0 ? 'plain' : 'html';", "  return typeof plainInline === 'string' ? 'plain' : 'html';", 'an empty plain part judged plain', 'loose');
   ok(loose.factOf({ plainInline: '' }) === 'plain', 'RED (a copy judging an empty plain part «plain»): the snippet that stood in would be kept as the text — the leg above would go red');
 }
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 9, label: '' })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 16, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();
