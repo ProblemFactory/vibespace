@@ -29,6 +29,11 @@
 // directory) BEFORE adoption and before its proxy is re-bound; a pid that is another process now is never signalled (CONTROLS: the
 // pre-L3 keeper adopts it; a keeper that ends it after the re-bind holds its port) — and an install marker of a kind this version no
 // longer installs has its step ended by identity, or let go when it cannot be proven (CONTROL: the pre-L3 slot leaves it running).
+// 主开发 r10093 (lane lg-store-writes): THE SPLIT — ⑨ and ⑩ start and end REAL children (/bin/sleep stand-ins named agent-browser and node
+// children, judged by number and start, each scene with its red keeper copy): they run in the HEAVY twin test-browser-orphans-keeper (this
+// file with ORPHANS_KEEPER_SCENES=1, the hosted class), moved VERBATIM inside one guard; the fast row keeps ① to ⑧. In both halves a
+// start or an end is waited BY ORDER (startedAll / tickPast / endedBy: a bounded poll on the thing itself); the one nap that stays is
+// ⑧'s 200 ms, which proves a NON-ACTION (nothing may end an unproven step: no event to wait on).
 import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';
@@ -59,6 +64,23 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-orphans-'));
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* none */ } });
 const MIN = 60000, H = 60 * MIN, NOW = 1_800_000_000_000;
+// r10093 (c): A STAND-IN's START AND END BY ORDER — never a fixed nap: a bounded poll on the thing itself. A child is STARTED when its
+// /proc cmdline is its own spawn's argv (the exec happened: the keeper judges argv0 and the environment, both the exec's); a child that
+// must be BORN AFTER another is spawned once the boot clock has passed that one's start tick (/proc/uptime and the stat starttime count
+// the same clock, USER_HZ 100 — browser-facts reads them the same way); an END is the pid read gone. A premise that never comes is named
+const step8 = () => new Promise((r) => setTimeout(r, 2));
+async function startedAll(kids, ms = 5000) {
+  const t0 = Date.now(), is = () => kids.every((k) => F.procCmdline(k.pid) === k.spawnargs.join('\0'));
+  while (!is() && Date.now() - t0 < ms) await step8();
+  if (!is()) throw new Error(`a stand-in never started within ${ms} ms: ${kids.map((k) => `${k.pid} ${JSON.stringify(F.procCmdline(k.pid))}`).join(', ')}`);
+}
+const ticksNow = () => { const [sec, cs = ''] = fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0].split('.'); return Number(sec) * 100 + Number((cs + '00').slice(0, 2)); };
+async function tickPast(st, ms = 2000) {
+  const t0 = Date.now();
+  while (ticksNow() <= st && Date.now() - t0 < ms) await step8();
+  if (!(ticksNow() > st)) throw new Error(`the clock never passed the start tick ${st} within ${ms} ms`);
+}
+const endedBy = async (pid, ms = 2000) => { const t0 = Date.now(); while (F.pidAlive(pid) && Date.now() - t0 < ms) await step8(); };
 
 // ═══ ① THE VERDICT TABLE ═══
 console.log('— ① the verdict table');
@@ -238,7 +260,7 @@ async function bootLeg(Kmod, tag) {
   // two REAL processes standing for two daemons whose records are LIVE (adoption judges pid + starttime on /proc)
   const sl = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1' }, stdio: 'ignore' });
   const sm = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1' }, stdio: 'ignore' });
-  await new Promise((r) => setTimeout(r, 150));
+  await startedAll([sl, sm]);   // r10093 (c): their exec, by order (was a 150 ms nap)
   const ID = { j: 'f1', k: 'f2', l: 'f3', m: 'f4' }; const P = (n) => ({ id: `bp-000000${ID[n]}`, label: n.toUpperCase(), dir: path.join(ROOT, 'prof-' + n), createdAt: NOW - 9 * H });
   const R = (n, pid, st, x = {}) => ({ profileId: `bp-000000${ID[n]}`, ns: `vs-bp-000000${ID[n]}`, pid, starttime: st, hostId: null, external: false, ...x });
   (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1,
@@ -407,7 +429,7 @@ async function unreadLeg(Kmod, tag, waitMs = 6000) {
     const lines = [];
     const slot = BImod.createSlot({ dataDir: path.dirname(tools), installDir: tools, log: { log: (l) => lines.push(l), warn: (l) => lines.push(l) }, writeJsonAtomic: (f, o) => fs.writeFileSync(f, JSON.stringify(o)) });
     const re = slot.reattachInstall();
-    if (proven) await until8(() => !F.pidAlive(step.pid), waitMs); else await new Promise((r) => setTimeout(r, 200));
+    if (proven) await until8(() => !F.pidAlive(step.pid), waitMs); else await new Promise((r) => setTimeout(r, 200));   // r10093 (c): the ONE nap kept — it proves a NON-ACTION (an unproven step is never ended): nothing happens, so there is no event to wait on
     const out = { re, alive: F.pidAlive(step.pid), marker: fs.existsSync(marker), busy: !!slot.installState.running, retired: typeof slot.retiredAtBoot === 'function' ? slot.retiredAtBoot() : null, lines: lines.slice() };
     try { process.kill(-step.pid, 'SIGKILL'); } catch { try { process.kill(step.pid, 'SIGKILL'); } catch { /* gone */ } }
     return out;
@@ -437,7 +459,7 @@ console.log('— ④ browser-serve end-daemon + the capability gate');
 {
   const kid = spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1' }, stdio: 'ignore' });
   const other = spawn('/bin/sleep', ['300'], { stdio: 'ignore' });
-  await new Promise((r) => setTimeout(r, 150));
+  await startedAll([kid, other]);   // r10093 (c): their exec, by order (was a 150 ms nap)
   const st = F.procStart(kid.pid);
   const bs = { homeDir: ROOT, runtime: { info: async () => ({ active: true, pid: kid.pid }) } };
   const s1 = await S.runBrowserServeOp(bs, 'status', { profileId: 'bp-0000000a' });
@@ -448,7 +470,7 @@ console.log('— ④ browser-serve end-daemon + the capability gate');
   const n = await S.runBrowserServeOp(bo, 'end-daemon', { profileId: 'bp-0000000a', pid: other.pid, starttime: F.procStart(other.pid) });
   ok(n.ok === false && n.code === 'not_a_daemon' && verdictOf(F.pidAlive(other.pid)), 'a process that is not a browser daemon: refused, left running', n);
   const e = await S.runBrowserServeOp(bs, 'end-daemon', { profileId: 'bp-0000000a', pid: kid.pid, starttime: st });
-  await new Promise((r) => setTimeout(r, 100));
+  await endedBy(kid.pid);   // r10093 (c): its end, by order (was a 100 ms nap)
   ok(gateOf(e.ok) && e.result === 'ended' && !F.pidAlive(kid.pid), 'its daemon by pid + starttime: ended', e);
   try { other.kill('SIGKILL'); } catch { /* gone */ }
   const ask = async (caps, action) => { const self = { connect: async () => ({ info: { capabilities: caps } }), _request: async () => ({ result: { ok: true, asked: action } }) }; try { return await DeviceManager.prototype.browserServe.call(self, action, { profileId: 'bp-0000000a' }); } catch (x) { return { thrown: x.code, message: x.message }; } };
@@ -516,6 +538,11 @@ console.log('— ⑦ the census reads the table once (lane ledger-dedup-law r12)
 }
 
 
+// ═══ 主开发 r10093: ⑨ and ⑩ run in the HEAVY twin test-browser-orphans-keeper (this file with ORPHANS_KEEPER_SCENES=1) — moved
+// VERBATIM inside this one guard (not re-indented: the scenes share their helpers ⑨ → ⑩) ═══
+const KEEPER_SCENES = process.env.ORPHANS_KEEPER_SCENES === '1';
+if (!KEEPER_SCENES) console.log('— ⑨ and ⑩ run in the heavy twin test-browser-orphans-keeper (主开发 r10093: real stand-in children, slow for the fast tier)');
+if (KEEPER_SCENES) {
 console.log('— ⑨ B-346d: the Stop by identity over its namespace; a boot re-owns a restarted daemon only on proof; NOT ANSWERED IS NOT DEAD');
 {
   // PURE: the namespace's verdict and the silent re-own
@@ -543,8 +570,8 @@ async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 
   const base = path.join(ROOT, 'stop-' + tag), dataDir = path.join(base, 'data'), run = path.join(base, 'ns', 'run');
   fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true }); fs.mkdirSync(run, { recursive: true });
   const eph = kind === 'ephemeral', pid0 = eph ? 'bp-e0000091' : 'bp-00000091', ns = `vs-${pid0}`, KEY = 'bk-000000b1', LEASE = `vs-${KEY}`;
-  const kd = sleeper(); await pause(20); const kst = F.procStart(kd.pid);
-  const ld = sleeper(); await pause(20);   // the conversation's session daemon: born after the keeper's
+  const kd = sleeper(); await startedAll([kd]); const kst = F.procStart(kd.pid);
+  await tickPast(kst); const ld = sleeper(); await startedAll([ld]);   // the conversation's session daemon: born after the keeper's (r10093 (c): a tick past its start, by order)
   const STALE = 'vs-bk-000000b9';   // r9551 (F1): a socket file whose session has no process (a daemon ended hard leaves exactly that)
   for (const n of [ns, ...(lease ? [LEASE] : []), ...(stale ? [STALE] : [])]) fs.writeFileSync(path.join(run, n + '.sock'), '');
   if (kind !== 'stopped' && kind !== 'ready-other') { try { kd.kill('SIGKILL'); } catch { } await goneBy(kd.pid); }   // the keeper's own daemon gone (a live record's Stop never waits its grace on a stand-in)
@@ -596,8 +623,8 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   fs.mkdirSync(cfg, { recursive: true }); fs.mkdirSync(run, { recursive: true });
   const pid0 = 'bp-00000092', ns = `vs-${pid0}`, [PX] = await deadPorts(1);
   let old, ost, d, dst;
-  if (bornBefore) { d = sleeper(); await pause(40); dst = F.procStart(d.pid); old = sleeper(); await pause(20); ost = F.procStart(old.pid); }   // 40 ms: two clock ticks apart, so «born before» is strict   // the replaced daemon born BEFORE the record's (r9551 L2)
-  else { old = sleeper(); await pause(20); ost = F.procStart(old.pid); d = sleeper(); await pause(20); dst = F.procStart(d.pid); }
+  if (bornBefore) { d = sleeper(); await startedAll([d]); dst = F.procStart(d.pid); await tickPast(dst); old = sleeper(); await startedAll([old]); ost = F.procStart(old.pid); }   // r10093 (c): a tick past d's start (was a 40 ms nap), so «born before» is strict   // the replaced daemon born BEFORE the record's (r9551 L2)
+  else { old = sleeper(); await startedAll([old]); ost = F.procStart(old.pid); await tickPast(ost); d = sleeper(); await startedAll([d]); dst = F.procStart(d.pid); }
   if (scene === 'replaced') { try { old.kill('SIGKILL'); } catch { } await goneBy(old.pid); }
   const url = `ws://127.0.0.1:${PX}/devtools/browser/aaaaaaaa-9999-xxxx`;
   const recd = scene === 'silent' ? { pid: old.pid, starttime: ost, state: 'ready', cdpUrl: url } : { pid: old.pid, starttime: ost, state: 'ready', cdpUrl: url };
@@ -644,7 +671,7 @@ async function ephStart(Kmod, tag, { gone = false, refusal = 'silent', twice = f
   const B = require('../src/browser-profiles.js');
   const base = path.join(ROOT, 'eph9-' + tag), dataDir = path.join(base, 'data'); fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true });
   const KEY = 'bk-000000c9', pairs = B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: 600000 });
-  const d = sleeper(); await pause(20); const dst = F.procStart(d.pid);
+  const d = sleeper(); await startedAll([d]); const dst = F.procStart(d.pid);
   if (gone) { try { d.kill('SIGKILL'); } catch { } await goneBy(d.pid); }   // r9551 (L3): the recorded process GONE — the start launches anew
   const pid0 = 'bp-000000c9';
   (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1,
@@ -792,7 +819,7 @@ function orphansCopy(name, from, to) {
   const clauseScene = async (Kmod, tag) => {
     const base = path.join(ROOT, 'clause-' + tag), dataDir = path.join(base, 'data'), run = path.join(base, 'ns', 'run'), prof = path.join(base, 'prof');
     for (const d0 of [path.join(dataDir, 'browser-env'), run, prof]) fs.mkdirSync(d0, { recursive: true });
-    const kd = sleeper(), br = sleeper(); await pause(20);
+    const kd = sleeper(), br = sleeper(); await startedAll([kd, br]);
     const kst = F.procStart(kd.pid), bst = F.procStart(br.pid);
     try { kd.kill('SIGKILL'); } catch { } await goneBy(kd.pid);
     const pid0 = 'bp-000000c1', clause = `its browser pid ${br.pid} survived SIGKILL`;
@@ -811,7 +838,7 @@ function orphansCopy(name, from, to) {
     const B = require('../src/browser-profiles.js');
     const base = path.join(ROOT, 'mark-' + tag), dataDir = path.join(base, 'data'); fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true });
     const KEY = 'bk-000000c3', pairs = B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: 600000 });
-    const d = sleeper(); await pause(20); const dst = F.procStart(d.pid);
+    const d = sleeper(); await startedAll([d]); const dst = F.procStart(d.pid);
     const pid0 = 'bp-000000c3';
     (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1,
       profiles: [{ id: pid0, label: 'Mark ' + tag, ephemeral: true, owner: { kind: 'conversation', id: KEY }, dir: null, createdAt: NOW - H }], leases: [],
@@ -881,5 +908,7 @@ function orphansCopy(name, from, to) {
   ok(gateOf(x6r) && x6r.xvfbStands === true, '⑩ (the round\'s should) RED CONTROL (the own daemon alone): its Xvfb is left running', x6r);
 }
 
-console.log(`\n${fail ? '✗' : '✓'} test-browser-orphans: ${pass} passed, ${fail} failed`);
+}   // r10093: the heavy twin's guard ends here
+
+console.log(`\n${fail ? '✗' : '✓'} ${KEEPER_SCENES ? 'test-browser-orphans-keeper' : 'test-browser-orphans'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
