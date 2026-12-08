@@ -71,6 +71,11 @@ let pass = 0, fail = 0, skip = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 8000, step = 25) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true; } catch { } await sleep(step); } return false; };
+// r10266 (主开发: three legs of this suite read red by time in one week — leg ⑮ on 438's hosted candidate, the store writer's scenes on
+// the train at load 59): A FACT IS AWAITED, NEVER A WINDOW. A wait for what a scene must reach ends on it; its bound (FACT_MS) only names
+// a red, never the box's speed. A store scene is DRIVEN turn by turn (at most TURNS landings of its writer), each turn waiting for the
+// reads, listings and stats of the history it started (settle) — never a guessed sleep
+const FACT_MS = 30000, TURNS = 200;
 const read = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { return ''; } };
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const fn = (name) => (typeof M[name] === 'function' ? M[name] : () => ({})); // the base has none of these: its rows go RED, never a throw
@@ -687,8 +692,9 @@ const BOOT = (() => { try { return fs.readFileSync('/proc/sys/kernel/random/boot
 // a pid no process can have (past pid_max): a wrapper that is gone, without starting one to watch it die
 const DEAD = (() => { try { return Number(fs.readFileSync('/proc/sys/kernel/pid_max', 'utf8').trim()) + 1; } catch { return 4194305; } })();
 const engine = (dir, extra = {}, before = () => { }, JM = JobManager) => {
-  const E = new JM({ dataDir: dir, broadcast: () => { }, notifyUser: (n) => said.push({ ...n, text: String(n.words.key).replace(/\{(\w+)\}/g, (m, k) => (n.words.params && n.words.params[k] !== undefined ? String(n.words.params[k]) : m)), i18n: { text: n.words } }), log: (...a) => logs.push(a.join(' ')), memoryUnitPrefix: 'jobs-memory-bound-fast', memoryLimitDir: NO_LIMIT, ...extra });
-  E.spawned = [];
+  const own = [];   // r10266: this engine's own lines — a scene reads its own, never a line a scene beside it said meanwhile
+  const E = new JM({ dataDir: dir, broadcast: () => { }, notifyUser: (n) => said.push({ ...n, text: String(n.words.key).replace(/\{(\w+)\}/g, (m, k) => (n.words.params && n.words.params[k] !== undefined ? String(n.words.params[k]) : m)), i18n: { text: n.words } }), log: (...a) => { const l = a.join(' '); logs.push(l); own.push(l); }, memoryUnitPrefix: 'jobs-memory-bound-fast', memoryLimitDir: NO_LIMIT, ...extra });
+  E.spawned = []; E.ownLogs = own;
   E._spawn = (job, trigger) => { E.spawned.push({ id: job.id, trigger }); job.runs.push({ startedAt: Date.now(), trigger, log: '' }); job.state = 'starting'; }; // never a process: the start, recorded
   before(E); // a stub the boot itself must meet
   E.init();
@@ -704,17 +710,31 @@ const lastRun = (j) => j.runs[j.runs.length - 1] || {};
 const FAULTS = new Map(), realRead = fs.promises.readFile, realWrite = fs.promises.writeFile;
 const faultOf = (p) => { for (const [k, f] of FAULTS) if (String(p).includes(k)) return f; return null; };
 const never = () => new Promise(() => { });
-fs.promises.readFile = function (p, ...a) {
+const faultRead = function (p, ...a) {
   const f = faultOf(p);
   if (f && f.onRead) f.onRead(p);
   const go = () => realRead.call(fs.promises, p, ...a).finally(() => { if (f) f.readAt = f.readAt || Date.now(); }).then((v) => { if (f && f.vanish && String(p).endsWith('cgroup.procs')) fs.rmSync(path.dirname(String(p)), { recursive: true, force: true }); return v; });
-  return f && f.readHang ? never() : f && f.readGate ? f.readGate.then(go) : f && f.readMs ? sleep(f.readMs).then(go) : go();
+  return f && f.readErr ? Promise.reject(Object.assign(new Error(f.readErr), { code: f.readErr })) : f && f.readHang ? never() : f && f.readGate ? f.readGate.then(go) : f && f.readMs ? sleep(f.readMs).then(go) : go();
 };
 fs.promises.writeFile = function (p, ...a) {
   const f = faultOf(p);
   const go = () => realWrite.call(fs.promises, p, ...a).then((v) => { if (String(p).endsWith('cgroup.kill') && FAULTS.has(path.basename(path.dirname(String(p)))) && !(f && f.survive)) fs.writeFileSync(path.join(path.dirname(String(p)), 'cgroup.procs'), ''); return v; });
   return f && f.writeHang ? never() : f && f.writeGate ? f.writeGate.then(go) : f && f.writeMs ? sleep(f.writeMs).then(go) : go();
 };
+// r10266: THE HISTORY's OWN I/O IN FLIGHT, by the scene's data folder — every read, listing and stat of job-notifications-read an engine
+// starts is counted until it answers (a store scene's turn waits for none in flight); any other path passes through uncounted. A fault's
+// `readErr` refuses a read AT ONCE (no bound passing)
+const HIST_IO = new Map(), realStat = fs.promises.stat, realReaddir = fs.promises.readdir;
+const histIO = (p, run) => {
+  const t = String(p), i = t.indexOf(`${path.sep}job-notifications-read`), d = i > 0 ? t.slice(0, i) : null;
+  if (!d) return run();
+  HIST_IO.set(d, (HIST_IO.get(d) || 0) + 1);
+  let q; try { q = run(); } catch (e) { q = Promise.reject(e); }
+  return q.finally(() => HIST_IO.set(d, HIST_IO.get(d) - 1));
+};
+fs.promises.readFile = function (p, ...a) { return histIO(p, () => faultRead(p, ...a)); };
+fs.promises.stat = function (p, ...a) { return histIO(p, () => realStat.call(fs.promises, p, ...a)); };
+fs.promises.readdir = function (p, ...a) { return histIO(p, () => realReaddir.call(fs.promises, p, ...a)); };
 // a scope of the fake tree: <root>/fake.slice/<unit>, holding `pids` (never a real process: past pid_max), with a cgroup.kill
 // unless `nokill` (a kernel before 5.14); its bound.json names it the way a wrapper's does
 const fakeScope = (root, name, { pids = [DEAD + 1], nokill = false } = {}) => {
@@ -836,7 +856,11 @@ leg('§3 IN-PROCESS ⑮ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boo
   // the same (A's and B's land 20 ms late, D's at once; C's write never answers)
   for (const s of [A, B, C, D]) E._unreadSince.set(s.unit, Date.now() - 60000);
   await E._sweep();
-  const killsLanded = await until(() => [a, b, d].every((j) => j.runs[0]._reap && j.runs[0]._reap.killed), 30000, 5); // the blind kills land (late — still ours)
+  // r10266 (438's hosted candidate, UTC, Node 22: red once after 30 s): the blind kills land LATE (the pass gave up first — its runtime
+  // record keeps «killed») or INSIDE their pass (it finishes, says it and lets its record go: D's write is open, so a pass whose read bound
+  // ended early by the wall clock meets its answer). The fact both orders keep is the kernel's — the scope read empty (the fake kernel
+  // empties a scope when its cgroup.kill lands) — never the reap's runtime record (the control at the end of this leg plants the order)
+  const killsLanded = await until(() => [A, B, D].every((s) => !s.procs().length), 30000, 5);
   ok(spawnedOne && queued && killsLanded, `the scene's facts came, each waited for: the replay spawned (${spawnedOne}), every reap queued (${queued}), the blind kills landed at the bound (${killsLanded})`);
   for (const [s, g] of [[A, rA], [B, rB], [D, rD]]) { Object.assign(FAULTS.get(s.unit), { readGate: null, writeMs: 0 }); g.open(); } // the threadpool is free again
   await E._sweep(); // a later tick, whatever the jobs' states (done, interrupted, up)
@@ -860,6 +884,24 @@ leg('§3 IN-PROCESS ⑮ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boo
   const xSaid = ER.events.filter((e) => e.jobId === jx.id && /not reaped/.test(e.what || '')).length;
   ok(xSaid === 1 && ER._reapLater.size === 0, `RED (the tick without its hold): the unread reap dropped after its 3 tries, said «not reaped» ${xSaid} time(s), before its bound (the law above bites)`, { said: xSaid, pending: ER._reapLater.size });
   stopEngine(ER);
+  // r10266 CONTROL — THE ORDER THE WAIT ABOVE ONCE MISSED, planted: one scope whose list is refused AT ONCE (EIO — no bound passing) and
+  // whose write is open, its first unread pass moved 60 s back, the engine's bounds on the leg's clock (held: a bounded wait waits for its
+  // answer) — its blind kill answers INSIDE the reap's pass, the pass finishes and lets its runtime record go: the release's wait
+  // (run._reap.killed) reads false for its whole bound; the scope read empty — the fact the leg waits on now — reads true
+  {
+    const dirK = tmp('vs-jobs-mem-'), rootK = tmp('vs-jobs-mem-cg-'), K = fakeScope(rootK, 'inpass');
+    Object.assign(FAULTS.get(K.unit), { readErr: 'EIO' });
+    const EK = engine(dirK, { reapReadMs: NEVER, reapConfirmMs: 10, reapTries: 3, cgroupRoot: rootK, hubCgroup: '/fake.slice/elsewhere.scope' });
+    legClock(EK);
+    const jk = deadJob(dirK, 'jb-inpass01', { scope: K, exit: { code: 0, signal: null, endedAt: Date.now() - 30000 } }), rk = jk.runs[0];
+    EK.jobs.set(jk.id, jk);
+    (EK._unreadSince || (EK._unreadSince = new Map())).set(K.unit, Date.now() - 60000);
+    const done = await EK._reapScope(jk, rk);
+    const oldForm = !!(rk._reap && rk._reap.killed), fact = !K.procs().length;
+    ok(done === true && !oldForm && fact && /its list could not be read for 6\d s: its scope was killed all the same/.test(rk.forced || ''),
+      `CONTROL (r10266 — the order the wait above once missed, planted): a blind kill answering INSIDE its reap's pass — the pass finishes (${done}), says «${rk.forced}» and lets its runtime record go: the release's wait (run._reap.killed) reads ${oldForm} for its whole bound; the scope read empty — the fact the leg waits on now — reads ${fact}`, { done, oldForm, fact, forced: rk.forced });
+    stopEngine(EK);
+  }
 });
 
 leg('§3 IN-PROCESS 主开发 r9178 THE TWO ONE-SHOT ROADS — the clear\'s force and the doubt\'s force (a person\'s stop of a run not proven gone) call the scope\'s writer ONCE: on a list that never reads they write nothing then, say so, and HAND the run to the reap\'s passes, which reach the bound with no second press and say the blind kill ONCE; the minute starts at the first unread read of the road', async (ok) => {
@@ -897,7 +939,7 @@ leg('§3 IN-PROCESS 主开发 r9178 THE TWO ONE-SHOT ROADS — the clear\'s forc
     const held = { procs: [C.procs().length, S.procs().length], queued: [E._reapLater.has(rc), E._reapLater.has(rd)] };
     for (const x of [C, S]) if (E._unreadSince && E._unreadSince.has(x.unit)) E._unreadSince.set(x.unit, Date.now() - 60000);   // THE BOUND, a clock seam
     await E._sweep();
-    const landed = await until(() => [rc, rd].every((r) => !E._reapLater.has(r) || (r._reap && r._reap.killed)), 5000, 5);
+    const landed = await until(() => [rc, rd].every((r) => !E._reapLater.has(r) || (r._reap && r._reap.killed)), FACT_MS, 5);
     for (let i = 0; i < 3; i++) await E._sweep();
     const blind = (j) => E.events.filter((e) => e.jobId === j.id && /killed all the same/.test(e.what || '')).map((e) => e.what);
     const out = { at, held, landed, clearSaid, stopSaid, procs: [C.procs().length, S.procs().length], blindC: blind(c), blindS: blind(d), left: { cut: rc.left.cut || null, cleared: rc.left.cleared || null }, queued: [E._reapLater.has(rc), E._reapLater.has(rd)] };
@@ -970,7 +1012,26 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   };
   const copy2 = (pairs, tag) => MC.load('src/jobs.js', pairs.reduce((t, [a, b]) => anchored(t, a, b, `r9488: ${tag}`), JS)).JobManager;
   const storeOf = (E, f) => (E._spills || new Map()).get(f);
-  const handed = (E, f, kind) => until(() => { const st = storeOf(E, f); return !!(st && st.whole && (kind === 'trim' ? !!st.whole.rewrite : !st.whole.rewrite)); }, 2000, 5);
+  const handed = (E, f, kind) => until(() => { const st = storeOf(E, f); return !!(st && st.whole && (kind === 'trim' ? !!st.whole.rewrite : !st.whole.rewrite)); }, FACT_MS, 5);
+  // r10266: ONE TURN of a store scene — a turn of the loop (what was owed starts), every read, listing and stat of its history in flight
+  // answered, a turn more (what they owed starts or is done)
+  const settle = async (E) => { await new Promise((r) => setImmediate(r)); await until(() => !(HIST_IO.get(E.d.dataDir) > 0), FACT_MS, 1); await new Promise((r) => setImmediate(r)); };
+  // the store's own timers still owed: a reread of a refused read, a relisting of a refused folder (each leaves its map when it fires)
+  const timersOwed = (E) => !!((E._spillRereads && E._spillRereads.size) || (E._spillRelists && E._spillRelists.size));
+  // DRIVE a scene: land the writer's next write, turn by turn, until `done` — or until nothing is left to land, nothing is in flight and
+  // no timer of the store is owed (the scene can move no further: what a red copy leaves standing then is its verdict)
+  const drive = async (E, W, f, done = () => false) => {
+    for (let i = 0; i < TURNS; i++) {
+      if (done()) return true;
+      const b = landAs(W, f);
+      await settle(E);
+      if (b != null || done()) continue;
+      if (timersOwed(E)) { await until(() => !timersOwed(E), FACT_MS, 5); await settle(E); continue; }
+      if (landAs(W, f) != null) { await settle(E); continue; }
+      return done();
+    }
+    return done();
+  };
   const histFile = (dir, tag) => { const f = path.join(dir, 'job-notifications-read', `conv-${tag}.md`); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
   const blockOf = (id, text) => [{ ts: Date.now(), jobId: id, jobName: 'nightly', text }];
   // (f) A CLEAR: the queue held, what waits redacted, the file read off the loop and handed as ONE plain whole of the file (the exit's own
@@ -996,7 +1057,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   // answers' bound: each answer «not on disk» at its bound from ITS OWN call (law (5)); neither clear abandoned (law (4)); the storage
   // answers — both land in order, the later having read what the earlier left; neither job's words stand; a block drained after lands
   const words = (x) => /first secret|second secret/.test(x);
-  const crossScene = async (JM, tag) => {
+  const crossScene = async (JM, tag, absent = false) => {
     const { E, W, dir } = mk(JM), f = histFile(dir, tag);
     E.d.spillAnswerMs = 150;
     fs.writeFileSync(f, '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the first secret\n- 2026-12-01T00:00:01.000Z jb-0000000e weekly: the second secret\n- 2026-12-01T00:00:02.000Z jb-0000000d other: kept words\n');
@@ -1006,12 +1067,16 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     await handed(E, f, 'clear');   // the first clear's whole handed — the writer answers nothing yet
     const p2 = E._rewriteSpills(new Set(['jb-0000000e'])); p2.then((v) => { st.two = v; });
     E.persisted(null, { spillSeq: p2.seq }).then((v) => { door.two = v; });
-    await until(() => door.one !== null && door.two !== null, 2000, 5);   // both answers in (150 ms each from its own call) — nothing landed meanwhile (r9667: an until, never a guessed sleep)
+    // both answers in (150 ms each from its own call) — nothing landed meanwhile (r9667: an until, never a guessed sleep). r10266: a copy
+    // whose answers never come (`absent`, the red below) is read once the second clear's own budget has passed by the product's clock
+    // (its call's stamp + the budget) — the law's own deadline, never a window of the leg's
+    const sp2 = E._spillBySeq && E._spillBySeq.get(p2.seq);
+    if (absent) { await until(() => !!sp2 && Date.now() >= sp2.at + E.d.spillAnswerMs, FACT_MS, 5); await settle(E); }
+    else await until(() => door.one !== null && door.two !== null, FACT_MS, 5);
     const held = { one: st.one, two: st.two, doorOne: door.one, doorTwo: door.two };   // ORDER, not a clock: each answer came while the writer still held its whole
-    const t0 = Date.now();
-    while ((st.one === null || st.two === null) && Date.now() - t0 < 800) { landAs(W, f); await sleep(5); }
+    await drive(E, W, f, () => st.one !== null && st.two !== null);   // r10266: turn by turn, never 800 ms
     E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000f', 'drained after the clears'));
-    await sleep(5); landAs(W, f);
+    await settle(E); landAs(W, f);
     const live = fs.readFileSync(f, 'utf8');
     stopEngine(E);
     return { one: st.one, two: st.two, held, door, live };
@@ -1029,14 +1094,14 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const p = E._rewriteSpills(new Set(['jb-0000000c'])); p.then((v) => { settled = v; });
     const door = E.persisted(null, { spillSeq: p.seq });
     E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'waiting block'));
-    await handed(E, f, 'clear');
-    const t0 = Date.now();
-    while (Date.now() - t0 < 300) { const r = W.st.get(f); if (r && r.produce) { r.produce(); if (r.onWritten) r.onWritten(false, Object.assign(new Error('EIO'), { code: 'EIO' })); } await sleep(10); }   // the writer tries and fails, again and again
+    const asked = await handed(E, f, 'clear');
+    // r10266: three failed writes BY COUNT (never 300 ms) while its whole is out; its door answers at its own budget, awaited below
+    for (let i = 0; i < 3; i++) { const r = W.st.get(f); if (r && r.produce) { r.produce(); if (r.onWritten) r.onWritten(false, Object.assign(new Error('EIO'), { code: 'EIO' })); } await settle(E); }   // the writer tries and fails, again and again
     const doorV = await door, mid = fs.readFileSync(f, 'utf8'), during = { settled, block: mid.includes('waiting block'), secret: mid.includes('the secret') };
-    for (let i = 0; i < 4; i++) { landAs(W, f); await sleep(5); }   // the storage answers again
-    const disk = fs.readFileSync(f, 'utf8'), said = logs.slice(from).some((l) => l.includes("a clear's rewrite of the drained history is not on disk in 0.15 s — it goes on (its whole the history's next write, a refused read read again) until the storage answers"));
+    await drive(E, W, f);   // the storage answers again (r10266: turn by turn until nothing is left to land)
+    const disk = fs.readFileSync(f, 'utf8'), said = E.ownLogs.some((l) => l.includes("a clear's rewrite of the drained history is not on disk in 0.15 s — it goes on (its whole the history's next write, a refused read read again) until the storage answers"));
     stopEngine(E);
-    return { settled, doorV, during, disk, said };
+    return { asked, settled, doorV, during, disk, said };
   };
   // (f) a FIRST drained block still queued (no file yet) is the clear's too
   const firstScene = async (JM, tag) => {
@@ -1066,24 +1131,35 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   // trim asked while a clear's whole is out waits for it, reading the cleared file — no cleared word stands, no block drained meanwhile lost
   const orderScene = async (JM, tag, first) => {
     const { E, W, dir } = mk(JM), f = histFile(dir, tag), old = recordsOf(524288 + 4000, 'older') + '- 2026-11-02T00:00:00.000Z jb-0000000c nightly: the cleared words\n';
+    // r10266: BY ORDER — which step began, never a window: a clear's or a trim's step begun, a step taken
+    const began = { clear: false, trim: false }, stepped = { clear: false, trim: false };
+    const sc = E._spillClear.bind(E), stm = E._spillTrim.bind(E), ss = E._spillStep.bind(E);
+    E._spillClear = (...a) => { began.clear = true; return sc(...a); }; E._spillTrim = (...a) => { began.trim = true; return stm(...a); };
+    E._spillStep = (file, st, kind, ...a) => { stepped[kind] = true; return ss(file, st, kind, ...a); };
     fs.writeFileSync(f, old);
     let settled = null;
     if (first === 'trim') {
       E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block one')); landAs(W, f);
       await handed(E, f, 'trim');   // the trim's rewrite is out
+      began.clear = false; stepped.clear = false;
       E._rewriteSpills(new Set(['jb-0000000c'])).then((v) => { settled = v; });   // a clear arrives meanwhile
       E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block two'));
-      await until(() => { const st = storeOf(E, f); return !!(st && st.whole && !st.whole.rewrite); }, 150, 5);   // a clear that does NOT wait (the red) reads the untrimmed file now; the chain's clear waits for the trim
+      // r10266 (never a 150 ms window): the clear's step taken (its listing answered), then a turn — a clear that does NOT wait (the red)
+      // has begun, and its whole, read off the untrimmed file, is awaited; the chain's clear has not begun: it waits for the trim
+      await until(() => stepped.clear, FACT_MS, 5); await settle(E);
+      if (began.clear) await until(() => { const st = storeOf(E, f); return !!(st && st.whole && !st.whole.rewrite); }, FACT_MS, 5);
     } else {
       E._rewriteSpills(new Set(['jb-0000000c'])).then((v) => { settled = v; });
       await handed(E, f, 'clear');   // the clear's whole is out
       E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block one'));
-      const st = storeOf(E, f); st.size = 524288 + 9999; E._spillTrimCheck(f, st);   // a trim asked meanwhile (as a landing asks it)
+      const st = storeOf(E, f); st.size = 524288 + 9999; began.trim = false; E._spillTrimCheck(f, st);   // a trim asked meanwhile (as a landing asks it)
       E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block two'));
-      await until(() => { const s2 = storeOf(E, f); return !!(s2 && s2.whole && s2.whole.rewrite); }, 150, 5);   // a trim that does NOT wait (the red) reads the uncleared file now; the chain's trim waits for the clear
+      // r10266 (never a 150 ms window): the trim's step is taken at the call; a turn — a trim that does NOT wait (the red) has begun, and
+      // its rewrite, read off the uncleared file, is awaited; the chain's trim has not begun: it waits for the clear
+      await settle(E);
+      if (began.trim) await until(() => { const s2 = storeOf(E, f); return !!(s2 && s2.whole && s2.whole.rewrite); }, FACT_MS, 5);
     }
-    const t0 = Date.now();
-    while (Date.now() - t0 < 800) { landAs(W, f); await sleep(5); const st = storeOf(E, f); if (settled !== null && (!st || (!st.steps && !st.whole && !st.q.length))) break; }
+    await drive(E, W, f, () => { const st = storeOf(E, f); return settled !== null && (!st || (!st.steps && !st.whole && !st.q.length)); });   // r10266: turn by turn, never 800 ms
     const disk = fs.readFileSync(f, 'utf8'), left = storeOf(E, f);
     stopEngine(E);
     return { settled, bytes: Buffer.byteLength(disk), cleared: !disk.includes('the cleared words'), blocks: /block one[\s\S]*block two/.test(disk), stuck: !!left && left.steps > 0 };   // a step that never settles (its whole displaced) is stuck
@@ -1094,12 +1170,12 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const { E, W, dir } = mk(JM), f = histFile(dir, tag);
     fs.writeFileSync(f, '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the exit secret\n- 2026-12-01T00:00:01.000Z jb-0000000d other: kept\n');
     E._rewriteSpills(new Set(['jb-0000000c']));
-    await handed(E, f, 'clear');
+    const asked = await handed(E, f, 'clear');
     E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'queued at the exit'));   // held behind the whole
     W.exitAt = Date.now();   // the hub's exit begins: its flush writes what is owed, once, on the main thread
     const b = landAs(W, f), disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    return { disk, kind: b == null ? null : typeof b === 'string' ? 'whole' : b.rewrite ? 'rewrite' : 'append' };
+    return { asked, disk, kind: b == null ? null : typeof b === 'string' ? 'whole' : b.rewrite ? 'rewrite' : 'append' };
   };
   // 主开发 r9667 THE LAW — A TRIM NEVER HOLDS AN APPEND OR A CLEAR: the writer fallen back to the main thread (every rewrite refused,
   // EREWRITEMAIN) and a history past the bound — the trim is let go, said once; the next block lands and a clear lands; RED: the second
@@ -1114,11 +1190,10 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     let settled = null;
     E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block two'));
     E._rewriteSpills(new Set(['jb-0000000c'])).then((v) => { settled = v; });
-    for (let i = 0; i < 80 && settled === null; i++) { landAs(W, f); await sleep(5); }
-    for (let i = 0; i < 4; i++) { landAs(W, f); await sleep(5); }
+    await drive(E, W, f, () => settled !== null); await drive(E, W, f);   // r10266: turn by turn until it settles, then until nothing is left to land
     const disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    const said = logs.slice(from).filter((l) => l.includes(`the drained histories cannot be trimmed while the store writer has no thread (a rewrite is never made on the main thread; met at conv-${tag}.md)`)).length;   // r9788 (3): this process does no trim, said once
+    const said = E.ownLogs.filter((l) => l.includes(`the drained histories cannot be trimmed while the store writer has no thread (a rewrite is never made on the main thread; met at conv-${tag}.md)`)).length;   // r9788 (3): this process does no trim, said once
     return { asked, settled, two: disk.includes('block two'), cleared: !disk.includes('main-thread secret'), big: Buffer.byteLength(disk) > 524288, said };
   };
   const TRIM_HOLDS = [["      } else if (f && f.whole && f.whole.rewrite && err && err.code === 'EREWRITEMAIN') {", "      } else if (false) {"], ["      } else if (f && f.whole && f.whole.rewrite) {", "      } else if (false) {"]];
@@ -1136,9 +1211,8 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     landAs(W, f);   // the append lands before the listing answers
     E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block two'));   // a drain in the same gap
     const n = W.st.get(f).asked;
-    await until(() => W.st.get(f).asked > n, 2000, 5);   // the clear's whole handed (its ask) — nothing landed since the drain
-    for (let i = 0; i < 80 && settled === null; i++) { landAs(W, f); await sleep(5); }
-    for (let i = 0; i < 4; i++) { landAs(W, f); await sleep(5); }
+    await until(() => W.st.get(f).asked > n, FACT_MS, 5);   // the clear's whole handed (its ask) — nothing landed since the drain
+    await drive(E, W, f, () => settled !== null); await drive(E, W, f);   // r10266: turn by turn until it settles, then until nothing is left to land
     const disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
     return { settled, one: disk.includes('block one'), two: disk.includes('block two'), cleared: !disk.includes('pinned secret') };
@@ -1155,11 +1229,13 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const read = E._spillRead.bind(E);
     E._spillRead = (file) => { reads++; return refuse-- > 0 ? Promise.resolve({ e: Object.assign(new Error('EIO'), { code: 'EIO' }) }) : read(file); };
     const p = E._rewriteSpills(new Set(['jb-0000000c'])), door = await E.persisted(null, { spillSeq: p.seq });
-    await until(() => reads >= 4, 1000, 5);
-    for (let i = 0; i < 80 && fs.readFileSync(f, 'utf8').includes('unread secret'); i++) { landAs(W, f); await sleep(5); }
+    // r10266: until the fourth read (the storage answers) — or, a copy that never reads again (the red), until no reread is owed and
+    // nothing is in flight: by state, never 1000 ms; then driven until the words are gone or nothing is left
+    await until(() => reads >= 4 || (reads >= 1 && !timersOwed(E) && !(HIST_IO.get(E.d.dataDir) > 0)), FACT_MS, 5);
+    await drive(E, W, f, () => !fs.readFileSync(f, 'utf8').includes('unread secret'));
     const disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    const said = logs.slice(from).filter((l) => l.includes(`conv-${tag}.md could not be read for a clear (EIO) — not rewritten yet: read again every 0.02 s until it answers (or clear the job again)`)).length;
+    const said = E.ownLogs.filter((l) => l.includes(`conv-${tag}.md could not be read for a clear (EIO) — not rewritten yet: read again every 0.02 s until it answers (or clear the job again)`)).length;
     return { door, reads, cleared: !disk.includes('unread secret'), kept: disk.includes('kept words'), said };
   };
   const NO_REREAD = [["        this._spillReread(file, gone, rec);\n", '']];
@@ -1170,9 +1246,9 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     fs.writeFileSync(f, '0:00.000Z jb-0000000c nightly: the torn secret\n\n## drained x\n- 2026-12-01T00:00:01.000Z jb-0000000d other: kept words\n');
     let v = null;
     E._rewriteSpills(new Set(['jb-0000000c'])).then((x) => { v = x; });
-    await until(() => v !== null || !!(storeOf(E, f) && storeOf(E, f).whole), 2000, 5);
+    await until(() => v !== null || !!(storeOf(E, f) && storeOf(E, f).whole), FACT_MS, 5);
     if (v === null) landAs(W, f);
-    await until(() => v !== null, 2000, 5);
+    await until(() => v !== null, FACT_MS, 5);
     const disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
     return { v, torn: disk.includes('torn secret'), kept: disk.includes('kept words') };
@@ -1185,10 +1261,10 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     fs.writeFileSync(f, recordsOf(262144, 'older'));
     E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'L'.repeat(300000)));   // one notice longer than 256 KB
     landAs(W, f);   // it lands: the store asks its trim
-    await until(() => { const st = storeOf(E, f); return st ? !!(st.whole && st.whole.rewrite) : !!(E._spillSizes && E._spillSizes.has(f)); }, 2000, 5);   // a rewrite handed, or the store let go with its size
+    await until(() => { const st = storeOf(E, f); return st ? !!(st.whole && st.whole.rewrite) : !!(E._spillSizes && E._spillSizes.has(f)); }, FACT_MS, 5);   // a rewrite handed, or the store let go with its size
     const st = storeOf(E, f), rw = st && st.whole ? landAs(W, f) : null, disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    const said = logs.slice(from).filter((l) => l.includes(`the drained history conv-${tag}.md ends in one line longer than 256 KB`)).length;
+    const said = E.ownLogs.filter((l) => l.includes(`the drained history conv-${tag}.md ends in one line longer than 256 KB`)).length;
     return { rw: !!rw, size: E._spillSizes ? E._spillSizes.get(f) : null, whole: disk.split('\n').every((l) => RECORD.test(l)), bytes: Buffer.byteLength(disk), said };
   };
   // r9667 (lens three): A TRIM PENDING AT THE HUB's EXIT is dropped — the exit's ONE pass lands the queued block, the file not trimmed;
@@ -1216,11 +1292,13 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const list = E._spillList.bind(E);
     E._spillList = (d) => (refuse-- > 0 ? Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' })) : list(d));
     const p = E._rewriteSpills(new Set(['jb-0000000c'])), door = await E.persisted(null, { spillSeq: p.seq });
-    await until(() => !!(storeOf(E, f) && storeOf(E, f).whole) || !fs.readFileSync(f, 'utf8').includes('unlisted secret'), 1000, 5);
-    for (let i = 0; i < 40 && fs.readFileSync(f, 'utf8').includes('unlisted secret'); i++) { landAs(W, f); await sleep(5); }
+    // r10266: until the whole is handed (or the words gone) — or, a copy that never lists again (the red), until no relisting is owed and
+    // nothing is in flight: by state, never 1000 ms; then driven until the words are gone or nothing is left
+    await until(() => !!(storeOf(E, f) && storeOf(E, f).whole) || !fs.readFileSync(f, 'utf8').includes('unlisted secret') || (refuse < 1 && !timersOwed(E) && !(HIST_IO.get(E.d.dataDir) > 0)), FACT_MS, 5);
+    await drive(E, W, f, () => !fs.readFileSync(f, 'utf8').includes('unlisted secret'));
     const disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    const l = logs.slice(from);
+    const l = E.ownLogs;
     return { door, cleared: !disk.includes('unlisted secret'), kept: disk.includes('kept words'), said: l.filter((x) => x.includes("the drained histories' folder could not be listed for a clear (EIO) — listed again every 0.02 s until it answers (or clear the job again)")).length, again: l.filter((x) => x.includes("the drained histories' folder listed again — 1 more file step taken for 1 clear")).length };
   };
   // 主开发 r9994: ONE PENDING LISTING A FOLDER — three clears refused on one folder join ONE listing (each with its own ids and count); when
@@ -1233,15 +1311,17 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const list = E._spillList.bind(E);
     E._spillList = (d) => { lists++; if (released) listsAfter++; return refuse ? Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' })) : list(d); };
     for (const id of ['jb-0000000a', 'jb-0000000b', 'jb-0000000c']) E._rewriteSpills(new Set([id]));
-    await until(() => lists >= 3, 1000, 5);   // each clear's own listing refused
+    await until(() => lists >= 3, FACT_MS, 5);   // each clear's own listing refused
     const pend = E._spillRelists ? [...E._spillRelists.values()] : [];
     const pending = { folders: pend.length, clears: pend.length ? pend[0].clears.length : 0 };
     refuse = false; released = true;   // the folder answers
-    await until(() => { landAs(W, f); return !/secret/.test(fs.readFileSync(f, 'utf8')); }, 3000, 5);
-    for (let i = 0; i < 6; i++) { landAs(W, f); await sleep(25); }   // a little more: a chain of its own would list again by now
+    // r10266: BY ORDER — a timer of the same period set now fires after every relisting the refusals set (one list a period: theirs
+    // first); then driven until the words are gone and nothing is left — a chain of its own has listed again by then (never 150 ms more)
+    await new Promise((r) => setTimeout(r, E.d.spillRereadMs));
+    await drive(E, W, f, () => !/secret/.test(fs.readFileSync(f, 'utf8'))); await drive(E, W, f);
     const disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    return { pending, listsAfter, cleared: !/secret/.test(disk), kept: disk.includes('kept words'), said: logs.slice(from).filter((x) => x.includes("the drained histories' folder listed again — 3 more file steps taken for 3 clears")).length };
+    return { pending, listsAfter, cleared: !/secret/.test(disk), kept: disk.includes('kept words'), said: E.ownLogs.filter((x) => x.includes("the drained histories' folder listed again — 3 more file steps taken for 3 clears")).length };
   };
   const LIST_PER_CLEAR = [["    if (p) { p.clears.push(clear); return; }", "    if (false) { p.clears.push(clear); return; }"]];
   const NO_RELIST = [["this._spillRelist(dir, gone, rec, (e && e.code) || e, touched); return null; })", "this.d.log('[jobs] the spill folder could not be listed for a clear —', (e && e.code) || e); return null; })"]];
@@ -1255,15 +1335,17 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const read = E._spillRead.bind(E);
     E._spillRead = (file) => { reads++; if (released) readsAfter++; return refuse ? Promise.resolve({ e: Object.assign(new Error('EACCES'), { code: 'EACCES' }) }) : read(file); };
     for (const id of ['jb-0000000a', 'jb-0000000b', 'jb-0000000c']) E._rewriteSpills(new Set([id]));
-    await until(() => reads >= 3, 1000, 5);   // each clear's own read refused
+    await until(() => reads >= 3, FACT_MS, 5);   // each clear's own read refused
     const pend = E._spillRereads ? [...E._spillRereads.values()] : [];
     const pending = { files: pend.length, ids: pend.length ? [...pend[0].gone].sort().join(',') : '' };
     refuse = false; released = true;   // the storage answers
-    await until(() => { landAs(W, f); return !/secret/.test(fs.readFileSync(f, 'utf8')); }, 3000, 5);
-    for (let i = 0; i < 6; i++) { landAs(W, f); await sleep(25); }   // a little more: a chain of its own would read again by now
+    // r10266: BY ORDER — a timer of the same period set now fires after every reread the refusals set (one list a period: theirs first);
+    // then driven until the words are gone and nothing is left — a chain of its own has read again by then (never 150 ms more)
+    await new Promise((r) => setTimeout(r, E.d.spillRereadMs));
+    await drive(E, W, f, () => !/secret/.test(fs.readFileSync(f, 'utf8'))); await drive(E, W, f);
     const disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    return { pending, readsAfter, cleared: !/secret/.test(disk), kept: disk.includes('kept words'), landedSaid: logs.slice(from).filter((x) => x.includes(`conv-${tag}.md read again and cleared`)).length };
+    return { pending, readsAfter, cleared: !/secret/.test(disk), kept: disk.includes('kept words'), landedSaid: E.ownLogs.filter((x) => x.includes(`conv-${tag}.md read again and cleared`)).length };
   };
   const PER_CLEAR = [["        this._spillReread(file, gone, rec);\n", "        { const t = setTimeout(() => { if (!this._unreadStopped) this._spillStep(file, this._spillStore(file), 'clear', gone, rec); }, this.d.spillRereadMs ?? SPILL_REREAD_MS); t.unref?.(); }\n"]];
   // 主开发 r9788 (3): A WRITER ON THE MAIN THREAD FOR GOOD — at its first refused trim this process does NO trim, said once: the next 256 KB
@@ -1276,12 +1358,15 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block one')); landAs(W, f);
     const asked = await handed(E, f, 'trim');
     landAs(W, f);   // refused: the main thread makes no rewrite
-    await sleep(5);
+    await settle(E);
     const before = reads;
     E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'L'.repeat(300000))); landAs(W, f);   // another 300 KB lands
-    const again = await until(() => { const st = storeOf(E, f); return !!(st && st.whole && st.whole.rewrite); }, 300, 5);
+    // r10266: BY STATE, never a 300 ms window — what that landing started (in a copy that tries again: a trim's stat and its read) has
+    // answered; then the store's next write is read — a rewrite handed, or none
+    await settle(E); await settle(E);
+    const again = (() => { const st = storeOf(E, f); return !!(st && st.whole && st.whole.rewrite); })();
     stopEngine(E);
-    return { asked, readsAfter: reads - before, again, said: logs.slice(from).filter((x) => x.includes(`the drained histories cannot be trimmed while the store writer has no thread (a rewrite is never made on the main thread; met at conv-${tag}.md)`)).length };
+    return { asked, readsAfter: reads - before, again, said: E.ownLogs.filter((x) => x.includes(`the drained histories cannot be trimmed while the store writer has no thread (a rewrite is never made on the main thread; met at conv-${tag}.md)`)).length };
   };
   const LET_GO_ONLY = [["      } else if (f && f.whole && f.whole.rewrite && err && err.code === 'EREWRITEMAIN') {", "      } else if (false) {"]];
   const DOOR_CLEAR = [["      if (s.whole) { const n = exiting() ? s.q.length : 0; s.fly = { whole: s.whole, n }; return s.whole.bytes + (n ? s.q.join('') : ''); }", "      if (s.whole) { s.fly = { whole: s.whole }; return { rewrite: { ranges: new Float64Array(0), size: Buffer.byteLength(s.whole.bytes) }, then: s.whole.bytes, as: 'jobs-spill.write' }; }"]];
@@ -1290,7 +1375,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   const MID_CUT = [["    const cut = spillCut(rd.buf, size - SPILL_KEEP);", "    const cut = size - SPILL_KEEP;"]];
   const NO_WALK = [["    for (const f of (this._spills ? [...this._spills.keys()] : [])) if (path.dirname(f) === dir) take(f);\n", '']];
   const [cx, cxr, cxt, fx, fxr, fq, fqr, tr, trx, oa, oax, ob, obx, ex, exr, mn, mnr, pn, pnr, rr, rrr, tn, tnr, lg, lgr, et, etr, rl, rlr, co, cor, nt, ntr, ro, ror] = await Promise.all([
-    crossScene(JobManager, 'r9488-cross'), crossScene(copy2(NO_CHAIN, 'two rewrites of one history at once'), 'r9488-cross-red'), crossScene(copy2(OWN_TIMER, 'the answer waits the rewrite alone'), 'r9488-cross-timer-red'),
+    crossScene(JobManager, 'r9488-cross'), crossScene(copy2(NO_CHAIN, 'two rewrites of one history at once'), 'r9488-cross-red'), crossScene(copy2(OWN_TIMER, 'the answer waits the rewrite alone'), 'r9488-cross-timer-red', true),
     failScene(JobManager, 'r9488-fail'), failScene(copy2(ABANDON, 'a failed whole abandoned'), 'r9488-fail-red'),
     firstScene(JobManager, 'r9404-first'), firstScene(copy2(NO_WALK, 'the queued stores not walked'), 'r9404-first-red'),
     trimScene(JobManager, 'r9488-trim'), trimScene(copy2(MID_CUT, 'a cut wherever it falls'), 'r9488-trim-red'),
@@ -1430,7 +1515,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     if (how === 'land') await sleep(60);   // the landing waits: a loaded writer
     const bytes = how === 'land' ? W.land(sf) : (W.bound(sf), null);
     const stepsAfter = (j._killSteps || new Set()).size; for (const x of j._killSteps || []) clearTimeout(x);
-    const said = how === 'bound' ? await until(() => { try { return /its stop's intent did not reach the disk in 2 s — the wrapper stops by its own walk/.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, 5000, 5) : null;
+    const said = how === 'bound' ? await until(() => { try { return /its stop's intent did not reach the disk in 2 s — the wrapper stops by its own walk/.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, FACT_MS, 5) : null;
     stopEngine(E);
     return { t, early, onDisk, bound: d && d.timeoutMs, sent, bytes, beforeReply, replied, intent: r.intent || null, said, atGap: bytes ? JSON.parse(bytes).at - pressAt : null, stepsEarly, owedEarly, stepsAfter };
   };
@@ -1458,7 +1543,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     run.endedAt = Date.now();   // it ended by itself while its intent waited…
     j.runs.push({ startedAt: Date.now(), trigger: 'restart', log: path.join(path.dirname(run.log), 'next.log') });   // …and a restart's next run is stamped
     W.land(sf);
-    const said = wait ? await until(() => { try { return /its run ended before its stop's intent landed — nothing signalled/.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, 3000, 5) : null;
+    const said = wait ? await until(() => { try { return /its run ended before its stop's intent landed — nothing signalled/.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, FACT_MS, 5) : null;
     stopEngine(E);
     return { sent: sent.join(), said, intent: r.intent || null };
   };
@@ -1615,11 +1700,10 @@ leg('§3 IN-PROCESS ⑰ A PASS WAITS ONE READ — the runs are judged first, the
   ok(firstGiveUp.judged === 4 && B.runs[0].endedAt, `judged FIRST: all ${firstGiveUp.judged} runs (the job behind three hung scopes too) were judged before the first read gave up (ef0012b5: ${'0'} — each scope's read awaited in turn)`, firstGiveUp);
   ok(retryGiveUp.calls === 3, `the deferred reaps are retried at once: ${retryGiveUp.calls} reads begun before the first gave up (ef0012b5: 1 — in series)`, retryGiveUp);
   stopEngine(E);
-  // r6409 PLACED AT WILL (never by load): the same scene with each background reap HELD behind a gate opened HOLD ms after the pass —
-  // past the release's 500 ms. Its RED CONTROL is the release's form (a 500 ms wait for the deferral, its answer unread): it judges an
+  // r6409 PLACED AT WILL (never by load): the same scene with each background reap HELD behind a gate the leg opens once the release's form
+  // has read (r10266: never a timer racing its 500 ms). Its RED CONTROL is the release's form (a 500 ms wait for the deferral, its answer unread): it judges an
   // empty scene; the fact wait sees the same scene form, every run judged first
   {
-    const HOLD = 600;
     const dir2 = tmp('vs-jobs-mem-'), root2 = tmp('vs-jobs-mem-cg-');
     const held = [1, 2, 3].map((i) => fakeScope(root2, `held${i}`));
     for (const s of held) Object.assign(FAULTS.get(s.unit), { readHang: true, writeHang: true });
@@ -1631,11 +1715,10 @@ leg('§3 IN-PROCESS ⑰ A PASS WAITS ONE READ — the runs are judged first, the
     let open = null; const gate = new Promise((r) => { open = r; }); const ro = E2._reapOnce.bind(E2);
     E2._reapOnce = (job, run) => gate.then(() => ro(job, run));
     await E2._sweep();
-    const t = setTimeout(open, HOLD);
     const oldWait = await until(() => E2._reapLater.size === 3, 500, 5), oldScene = seen2[0] || {};   // the release's form
-    const formed2 = await until(() => E2._reapLater.size === 3 && seen2.length > 0, 20000, 5);
-    clearTimeout(t); open();
-    ok(oldWait === false && oldScene.judged === undefined && formed2 && seen2[0].judged === 4, `RED CONTROL (the release's form: a 500 ms wait for the deferral, its answer unread): with the reaps held ${HOLD} ms it judges an EMPTY scene (${JSON.stringify(oldScene)}); the fact wait sees the scene form, all ${seen2[0] ? seen2[0].judged : '?'} runs judged first`, { oldWait, oldScene, formed2, seen: seen2.slice(0, 2) });
+    open();   // r10266: the reaps let go by the leg, after the release's form read — never by a timer
+    const formed2 = await until(() => E2._reapLater.size === 3 && seen2.length > 0, FACT_MS, 5);
+    ok(oldWait === false && oldScene.judged === undefined && formed2 && seen2[0].judged === 4, `RED CONTROL (the release's form: a 500 ms wait for the deferral, its answer unread): with the reaps held past its 500 ms (opened by the leg once it read) it judges an EMPTY scene (${JSON.stringify(oldScene)}); the fact wait sees the scene form, all ${seen2[0] ? seen2[0].judged : '?'} runs judged first`, { oldWait, oldScene, formed2, seen: seen2.slice(0, 2) });
     stopEngine(E2);
   }
 });
@@ -1712,14 +1795,14 @@ leg('§3 IN-PROCESS ㉛ A REAP ONLY FOR A WRAPPER PROVEN GONE — its pid.json u
   // of that size before the leg's pid.json write ended the replay as a doubt. A grace no stall reaches (8 s, the wait's own guard)
   const E = engine(dir, { reapReadMs: 5, reapConfirmMs: 10, cgroupRoot: root, memorySample: { stopMs: 8000 } }, (E0) => { const ks = E0._killScope.bind(E0); E0._killScope = (s, o) => { killed.push(s.unit); return ks(s, o); }; E0._killGroup = () => false; });
   const j = E.jobs.get(job.id);
-  await sleep(20);
+  await until(() => E.events.some((e) => e.jobId === j.id && /^cannot prove its wrapper is gone \(pid\.json unreadable\)/.test(e.what || '')), FACT_MS, 5);   // r10266: the boot's own words awaited — never 20 ms
   const W = /^cannot prove its wrapper is gone \(pid\.json unreadable\) — its scope is not reaped; if it is gone: systemctl --user kill --signal=KILL jobs-memory-bound-fast-unproven-\d+\.scope$/;
   ok(!killed.length && S.procs().length === 1 && E.events.filter((e) => e.jobId === j.id && W.test(e.what || '')).length === 1, `the boot proves nothing — its scope keeps its process, no kill written, said once: «${(E.events.find((e) => e.jobId === j.id && /cannot prove/.test(e.what || '')) || {}).what || 'nothing'}» (336761e5: «its wrapper was gone and its scope did not answer a read» — killed)`, { killed, procs: S.procs() });
   const me = { ...JSON.parse(fs.readFileSync(pj + '.away', 'utf8')), pid: process.pid, starttime: Number(fs.readFileSync('/proc/self/stat', 'utf8').split(') ')[1].split(' ')[19]) };
   fs.writeFileSync(pj, JSON.stringify(me)); // read again: its wrapper RUNS (a live identity)
   // B-99e2: wait on the two journal lines themselves, never a 300 ms window (the .393 prep mirror read neither at load 7 —
   // nothing killed, nothing spawned): the engine reads the stamp again on its own reap pace; the guard only ends a wait that never comes
-  await until(() => journal(E, j, /its wrapper is running after all/) && journal(E, j, /not started beside it/), 8000, 5);
+  await until(() => journal(E, j, /its wrapper is running after all/) && journal(E, j, /not started beside it/), FACT_MS, 5);
   ok(!killed.length && S.procs().length === 1 && !E.spawned.length && journal(E, j, /its wrapper is running after all \(its pid\.json read again\) — nothing reaped/) && journal(E, j, /^its last run's wrapper still runs \(pid \d+\) — not started beside it \(boot\)/),
     'read alive: nothing reaped and its replay never starts a run beside it — both said', { killed, spawned: E.spawned });
   stopEngine(E);
@@ -1732,7 +1815,7 @@ leg('§3 IN-PROCESS ㉜ ONE DEADLINE PER REAP — a retry pass over hung reads a
   const E = engine(dir, { reapReadMs: 8, reapConfirmMs: 10, cgroupRoot: root });
   for (const [i, s] of hung.entries()) { const j = deadJob(dir, `jb-deadln${i + 1}`, { scope: s, exit: { code: 0, signal: null, endedAt: Date.now() } }); E.jobs.set(j.id, j); }
   await E._sweep();
-  await until(() => E._reapLater.size === 3, 500, 5); // pass 1's reaps: each read past its bound, each kill written blind (still hung)
+  await until(() => E._reapLater.size === 3, FACT_MS, 5); // pass 1's reaps: each read past its bound, each kill written blind (still hung)
   const w = E._within.bind(E), waits = [];
   E._within = (p, ms) => { const rec = { ms, gaveUp: false }; waits.push(rec); return w(p, ms).then((x) => { if (x === null) rec.gaveUp = true; return x; }); };
   await E._sweep(); // the retry pass
@@ -1764,7 +1847,7 @@ leg('§3 IN-PROCESS ㉞ NOTHING STOPPED IS NEVER «STOPPED AT» — what a servi
   j.runs[0].left = { n: 1, kept: true, pids: [[DEAD, 12345]], boot: BOOT }; // its daemon exited on its own since its run's end
   E.jobs.set(j.id, j);
   MEMBERS.set(j.id, () => Object.assign([], { scan: { scanned: 3100, total: 3100, unreadable: 2, others: 2, cut: false } })); // round 8: a FINISHED scan (a cut one: ㊳)
-  try { E.stop(j); await until(() => j.runs[0].left.gone || j.runs[0].left.cleared, 300, 5); } finally { MEMBERS.delete(j.id); }
+  try { E.stop(j); await until(() => j.runs[0].left.gone || j.runs[0].left.cleared, FACT_MS, 5); } finally { MEMBERS.delete(j.id); }
   const l = j.runs[0].left, snap = E.snapshot(j), card = LF('runLeftWords')({ left: snap.run.left }, (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => (v || {})[k]));
   ok(!l.cleared && l.gone > 0 && /^it left 1 process running — it had already ended by \d\d:\d\d$/.test(snap.run.endWords || '') && /^left 1 running — had already ended by \d\d:\d\d$/.test(card) && !E.events.some((e) => e.jobId === j.id && /^stopped what/.test(e.what || '')),
     `nothing was running: «${snap.run.endWords}» / card «${card}» — no «stopped at», no journal line claiming a stop (336761e5: «stopped at HH:MM»)`, { left: l, end: snap.run.endWords, card });
@@ -1787,13 +1870,13 @@ leg('§3 IN-PROCESS ㊲ UNKNOWN BLOCKS A SPAWN — a service whose last run\'s w
   const words = (j, re) => E.events.filter((e) => e.jobId === j.id && re.test(e.what || '')).length;
   // B-d24c (the .404 readings unit's hosted run, both tries): every wait of this leg is on the STATE it names, never a window
   // (400 / 600 ms read nothing on a runner ×1.15 slower); the guard only ends a wait that never comes
-  await until(() => notices(A).length && notices(B).length, 8000, 5);
+  await until(() => notices(A).length && notices(B).length, FACT_MS, 5);
   const WA = /^cannot prove the previous run is gone \(pid\.json unreadable\) — not restarted; if it is gone: systemctl --user kill --signal=KILL jobs-memory-bound-fast-doubt-\d+\.scope \(or vibespace-job stop jb-doubt001\), then start it again; if it runs: it keeps running$/;
   const WB = /^cannot prove the previous run is gone \(pid\.json incomplete\) — not restarted; if it is gone: vibespace-job stop jb-doubt002, then start it again; if it runs: it keeps running$/;
   ok(!E.spawned.length && S.procs().length === 1 && words(A, WA) === 1 && words(B, WB) === 1 && notices(A).length === 1 && notices(B).length === 1 && A.runs[0].doubtNoticed > 0 && notices(A)[0].i18n && /^\{name\}: cannot prove/.test(notices(A)[0].i18n.text.key) && !E.events.some((e) => [A.id, B.id].includes(e.jobId) && /did not answer/.test(e.what || '')),
     `the boot's replay starts NEITHER — said once each, ONE For-you notice each: «${(E.events.find((e) => e.jobId === A.id && /cannot prove the previous/.test(e.what || '')) || {}).what}» (e7147b71: «did not answer in … — starts anyway», a second run beside the live one)`, { spawned: E.spawned, procs: S.procs(), notices: notices(A).length + notices(B).length });
   const r1 = E.start(A);
-  await until(() => !A._starting, 8000, 5);
+  await until(() => !A._starting, FACT_MS, 5);
   ok(r1.ok && /cannot be proven gone \(pid\.json unreadable\)/.test(r1.after || '') && !E.spawned.length && notices(A).length === 1 && words(A, WA) === 1, `a person's start never starts beside it either — «${r1.after}»; still ONE notice, said once`, { r1, spawned: E.spawned });
   fs.writeFileSync(path.join(S.dir, 'cgroup.procs'), ''); // the person's `systemctl --user kill …` — its scope now empty
   // B-d24c (the adversarial read: on the hosted run A was NEVER spawned — its start decides inside the leg's 15 ms grace on a scope
@@ -1801,10 +1884,10 @@ leg('§3 IN-PROCESS ㊲ UNKNOWN BLOCKS A SPAWN — a service whose last run\'s w
   // the leg's 15 ms / 5 ms); a read still in flight from r1 answers the old scope, the loop asks again and reads it empty
   const was = { memorySample: E.d.memorySample, reapReadMs: E.d.reapReadMs }; // the leg's own 15 ms / 5 ms — PUT BACK after (the verdict's small)
   E.d.memorySample = { stopMs: 8000 }; E.d.reapReadMs = 8000;
-  try { E.start(A); await until(() => E.spawned.length, 9000, 5); } finally { E.d.memorySample = was.memorySample; E.d.reapReadMs = was.reapReadMs; }
+  try { E.start(A); await until(() => E.spawned.length, FACT_MS, 5); } finally { E.d.memorySample = was.memorySample; E.d.reapReadMs = was.reapReadMs; }
   ok(E.spawned.length === 1 && E.spawned[0].id === A.id && journal(E, A, /^its scope is empty — nothing of its last run runs \(its wrapper is still not proven gone: pid\.json unreadable\)$/), 'its scope read EMPTY ends the doubt — the next start goes, said', E.spawned);
-  E.stop(B); await until(() => B.runs[0].doubtOver, 8000, 5); // the person's stop: what can be named of it is stopped, the doubt ended
-  E.start(B); await until(() => E.spawned.length === 2, 8000, 5);
+  E.stop(B); await until(() => B.runs[0].doubtOver, FACT_MS, 5); // the person's stop: what can be named of it is stopped, the doubt ended
+  E.start(B); await until(() => E.spawned.length === 2, FACT_MS, 5);
   ok(!!B.runs[0].doubtOver && B.runs[0].doubtOver.by === 'stop' && journal(E, B, /^stopped by its owner — the previous run was not proven gone: 0 processes carrying its mark stopped; it may start again$/) && E.spawned.length === 2 && E.spawned[1].id === B.id,
     'a person\'s stop ends the doubt (its mark found nowhere in a FINISHED scan) — then its start goes; a start time of 0 on a live pid proves nothing', { over: B.runs[0].doubtOver, spawned: E.spawned });
   MEMBERS.delete('jb-doubt002');
@@ -1829,7 +1912,7 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
   const told = [], tellRoad = (eng) => { eng._deliverTo = (cid, job, ev, o) => { told.push({ eng, cid, id: job.id, what: String((ev && ev.what) || ''), text: String((o && o.text) || '') }); }; };
   const KEPT_FIRST = /^what its last run left running is checked and stopped first — it starts once that is proven, else it is not started and you are told why$/;
   tellRoad(E);
-  const r1 = E.start(j, { caller: STARTER }), walked1 = walks[j.id]; E.start(k); await until(() => !j._starting && !k._starting, 1500, 5);
+  const r1 = E.start(j, { caller: STARTER }), walked1 = walks[j.id]; E.start(k); await until(() => !j._starting && !k._starting, FACT_MS, 5);
   const l = j.runs[0].left, toldJ = told.filter((x) => x.eng === E && x.id === j.id), toldK = told.filter((x) => x.eng === E && x.id === k.id);
   ok(walked1 === 1 && r1.ok && KEPT_FIRST.test(r1.after || '') && walks[j.id] === 1 && !l.gone && !l.cleared && l.cut && l.cut.at > 0 && E._pending(j, j.runs[0]) && !E.spawned.length && E.events.filter((e) => e.jobId === j.id && doorW(j).test(e.what || '')).length === 1 && notices(j) === 1 && !!asked && JSON.stringify(asked.first) === JSON.stringify([DEAD])
     && toldJ.length === 1 && toldJ[0].cid === STARTER.conversationId && toldJ[0].what.startsWith('not started: ') && doorW(j).test(toldJ[0].what.slice('not started: '.length)) && toldJ[0].text.includes(E.labelOf(j)) && !toldK.length,
@@ -1843,7 +1926,7 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
       tellRoad(E2);
       const c = deadJob(dir2, 'jb-cutscan3', { kind: 'service', state: 'down', desiredUp: false }); Object.assign(c.runs[0], { endedAt: Date.now() - 1000, cause: 'ok', left: { n: 1, kept: true, pids: [[DEAD, 12345]], boot: BOOT } }); E2.jobs.set(c.id, c);
       MEMBERS.set(c.id, () => Object.assign([], { scan: { scanned: 3000, total: 3100, unreadable: 0, others: 0, cut: true } }));
-      const rc = E2.start(c, { caller: STARTER }); await until(() => !c._starting, 1500, 5);
+      const rc = E2.start(c, { caller: STARTER }); await until(() => !c._starting, FACT_MS, 5);
       const toldC = told.filter((x) => x.eng === E2);
       ok(rc.ok && KEPT_FIRST.test(rc.after || '') && !E2.spawned.length && E2.events.filter((e) => e.jobId === c.id && doorW(c).test(e.what || '')).length === 1 && !toldC.length,
         'CONTROL (the tell cut from _startAfter, its own text in a copy): the same cut walk refuses the start — journal and For-you only — and the STARTER, answered «checked first», is NEVER told (red)', { rc, told: toldC.map((x) => x.what) });
@@ -1853,7 +1936,7 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
   // r2228 (2): a press behind a standing stamp walks through the clear ALONE (no _startAfter): the leg waits on the engine's own
   // in-flight clear — its answer settles before the next press (a press inside it joins it, by design)
   const clearing = (x) => !!(E._clearing && E._clearing.has(x.runs[0]));
-  const r2 = E.start(j, { caller: STARTER }), walked2 = walks[j.id]; await until(() => !j._starting && !clearing(j), 1500, 5);
+  const r2 = E.start(j, { caller: STARTER }), walked2 = walks[j.id]; await until(() => !j._starting && !clearing(j), FACT_MS, 5);
   ok(walked2 === 2 && doorW(j).test(r2.error || '') && !r2.ok && !E.spawned.length && notices(j) === 1 && E.events.filter((e) => e.jobId === j.id && doorW(j).test(e.what || '')).length === 1 && told.filter((x) => x.eng === E && x.id === j.id).length === 1,
     `a later start is a new decision: ONE walk more — still cut, its answer the refusal («${r2.error}»), nothing said twice, no second notice, its starter (answered by the refusal itself) not told again (8ad58d8b: «ok — it starts only once it is», and nothing walked again)`, { walked2, r2 });
   cut[j.id] = false; // the next walk finishes
@@ -1861,10 +1944,10 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
   // (finished now: `gone`, the stamp lifted) and NOTHING starts from it, so its reply «not restarted … then start it again» is true;
   // the next press goes at once (the walk proved it — no walk more). Round w353xjah9: before, that walk started the service the reply
   // had just called «not restarted»
-  const r3 = E.start(j, { caller: STARTER }); await until(() => !clearing(j), 1500, 5); await until(() => E.spawned.length, 150, 5);
+  const r3 = E.start(j, { caller: STARTER }); await until(() => !clearing(j), FACT_MS, 5); await until(() => E.spawned.length, 150, 5);
   ok(!r3.ok && doorW(j).test(r3.error || '') && walks[j.id] === 3 && l.gone > 0 && !l.cut && !E.spawned.length && journal(E, j, /^what its last run left running had already ended — nothing stopped \(its mark searched in 3100 processes; unreadable: 2 of other users, 1 process of ours \(in uninterruptible sleep, inside an exec, or not dumpable\)\)$/) && told.filter((x) => x.eng === E && x.id === j.id).length === 1,
     `r2228 (2): THE THIRD PRESS READS ITS OWN REPLY — «${r3.error}»: refused and not kept; its walk once more FINISHED (\`gone\`, the stamp lifted, what it could not read said by owner — «of other users» only for theirs) and nothing started from it`, { r3, left: l, spawned: E.spawned });
-  const r4 = E.start(j, { caller: STARTER }); await until(() => E.spawned.length, 1500, 5);
+  const r4 = E.start(j, { caller: STARTER }); await until(() => E.spawned.length, FACT_MS, 5);
   ok(r4.ok && walks[j.id] === 3 && E.spawned.length === 1 && E.spawned[0].id === j.id, 'then the next press starts AT ONCE — the finished walk proved it (no walk more)', { r4, walks: { ...walks }, spawned: E.spawned });
   {   // RED (r2228 (2)): start()'s own text with the early refusal cut, on an engine of its own — the press is KEPT behind a standing
       // stamp: refused in its reply («not restarted»), its walk then finishes clean and the service STARTS
@@ -1876,15 +1959,15 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
       const c2 = deadJob(dir3, 'jb-cutscan4', { kind: 'service', state: 'down', desiredUp: false });
       Object.assign(c2.runs[0], { endedAt: Date.now() - 1000, cause: 'ok', left: { n: 1, kept: true, pids: [[DEAD, 12345]], boot: BOOT, cut: { at: Date.now() - 500, why: 'could not check 100 of 3100 processes for what it left running' } } }); E3.jobs.set(c2.id, c2);
       MEMBERS.set(c2.id, () => Object.assign([], { scan: { scanned: 3100, total: 3100, unreadable: 0, others: 0, cut: false } }));
-      const rc2 = E3.start(c2, { caller: STARTER }); await until(() => E3.spawned.length, 1500, 5);
+      const rc2 = E3.start(c2, { caller: STARTER }); await until(() => E3.spawned.length, FACT_MS, 5);
       ok(!rc2.ok && doorW(c2).test(rc2.error || '') && E3.spawned.length === 1 && E3.spawned[0].id === c2.id, 'CONTROL (the early refusal cut from start, its own text in a copy): the press is KEPT behind a standing stamp — its reply says «not restarted», its walk finishes clean and the service STARTS (red)', { rc2, spawned: E3.spawned });
       MEMBERS.delete(c2.id); stopEngine(E3);
     }
   }
-  E.stop(k); await until(() => k.runs[0].doubtOver, 1500, 5); // the person's stop: its clear walks ONCE (still cut) — the person's word ends it
+  E.stop(k); await until(() => k.runs[0].doubtOver, FACT_MS, 5); // the person's stop: its clear walks ONCE (still cut) — the person's word ends it
   ok(walks[k.id] === 2 && k.runs[0].doubtOver && k.runs[0].doubtOver.by === 'stop' && journal(E, k, /^stopped by its owner — what its last run left was not proven gone \(could not check 100 of 3100 processes for what it left running\); it may start again$/),
     `the person's stop ends a cut hold — its own clear's ONE walk, no second (${walks[k.id] - 1} for the stop), said`, { walks, over: k.runs[0].doubtOver });
-  E.start(k); await until(() => E.spawned.length === 2, 1500, 5);
+  E.start(k); await until(() => E.spawned.length === 2, FACT_MS, 5);
   ok(E.spawned.length === 2 && E.spawned[1].id === k.id && walks[k.id] === 3, 'then its start goes (its own walk once more: what can be found of it is stopped first)', { walks, spawned: E.spawned });
   for (const x of [j, k]) MEMBERS.delete(x.id);
   stopEngine(E);
@@ -1906,7 +1989,7 @@ leg('§3 IN-PROCESS ㊵ A CUT WALK OF THE PARK\'S OR THE STOP\'S OWN CLEAR IS SA
   const door = (j) => new RegExp(`^cannot prove the previous run is gone \\(could not check 100 of 3100 processes for what it left running\\) — not restarted; if it is gone: vibespace-job stop ${j.id}, then start it again; if it runs: it keeps running$`);
   const doubts = (j) => said.filter((n) => n.jobId === j.id && /cannot prove the previous run is gone/.test(n.text || '')).length;
   const [c, m, s] = [end('jb-parkcut1', 'crash'), end('jb-parkcut2', 'memory'), end('jb-stopcut1', 'stopped')];
-  await until(() => doubts(c) && doubts(m) && s.runs[0].doubtOver, 1500, 5);
+  await until(() => doubts(c) && doubts(m) && s.runs[0].doubtOver, FACT_MS, 5);
   for (const j of [c, m]) {
     const lines = E.events.filter((e) => e.jobId === j.id && door(j).test(e.what || '')).length;
     ok(j.state === 'failed' && lines === 1 && logs.some((x) => x.includes(j.id) && /cannot prove the previous run is gone \(could not check 100 of 3100/.test(x)) && doubts(j) === 1,
@@ -1914,7 +1997,7 @@ leg('§3 IN-PROCESS ㊵ A CUT WALK OF THE PARK\'S OR THE STOP\'S OWN CLEAR IS SA
   }
   ok(journal(E, s, /^stopped by its owner — what its last run left was not proven gone \(could not check 100 of 3100 processes for what it left running\); it may start again$/) && !doubts(s),
     'a service its owner stopped: said at once — the person\'s word ended the hold, no notice to the person who did it', E.events.filter((e) => e.jobId === s.id).map((e) => e.what));
-  const r = E.start(c); await until(() => !c._starting, 1500, 5);
+  const r = E.start(c); await until(() => !c._starting, FACT_MS, 5);
   ok(door(c).test(r.error || '') && !E.spawned.length && doubts(c) === 1 && E.events.filter((e) => e.jobId === c.id && door(c).test(e.what || '')).length === 1,
     `the person's start then: its answer the same refusal («${r.error}»), nothing said twice, no second notice`, r);
   for (const j of [c, m, s]) MEMBERS.delete(j.id);
@@ -1950,7 +2033,7 @@ leg('§3 IN-PROCESS ㊽ A COUNT IN THE RECORD IS THE SIZE OF A SET — of what a
   const sound = deadJob(dir, 'jb-short-ok', { exit: { code: 0, endedAt: Date.now(), left: { n: 3, force: true, short: 2 } } });
   E.jobs.set(bad.id, bad); E.jobs.set(sound.id, sound);
   await E._sweep();
-  await until(() => lastRun(bad).endedAt && lastRun(sound).endedAt, 2000, 5);
+  await until(() => lastRun(bad).endedAt && lastRun(sound).endedAt, FACT_MS, 5);
   const said = (j) => logs.slice(from).filter((x) => x.includes(j.id) && /counts more than it left/.test(x));
   const words = M.runEndWords(lastRun(bad)) || '';
   ok(typeof F === 'function' && /short 4 of n 3/.test(F({ n: 3, kept: true, cleared: 1, short: 4 })) && F({ n: 3, short: 3 }) === '' && F({ n: 3 }) === '' && F(null) === ''
