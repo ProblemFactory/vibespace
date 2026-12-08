@@ -710,6 +710,7 @@ const SMV = require('./session-meta-verdict.js');
 const metaHolds = new Map();     // sockName → its helper while unread (and after a torn lift: listed with its copy until the process ends)
 const waitingMeta = new Map();   // file → the fields written while its record was unread (saved merged at the read)
 const metaValid = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const durablePatches = new Map();   // r10118: fp → durable patches not settled yet (patchSessionMeta's `durable`)
 const metaSeq = new Map();   // fp → writes handed to the store so far (patchSessionMeta's «did one land while I read?»)
 const metaPatchChain = new Map();   // fp → the newest patch in flight: the patches of ONE file land in the order they were asked
 /** PATCH a session's meta with NO synchronous read on the caller's road (lg-recovery U2 cure, law 2 — the bulk flip; U1's
@@ -808,6 +809,8 @@ function metaWritten(fp, ok) {
 }
 function patchSessionMeta(sockName, patch, { owner = null } = {}) {
   const fp = path.join(META_DIR, sockName + '.json');
+  const durable = !!(arguments[2] && arguments[2].durable);   // r10118: the capture's adopt asks it (the signature stays the store's own)
+  if (durable) durablePatches.set(fp, (durablePatches.get(fp) || 0) + 1);   // its writes go durable until it settles (its tries too): writeSessionMeta reads the mark
   const link = () => {
     const owed = owedPatch.get(fp) || null;
     if (!owed && !Object.keys(patch || {}).length) return Promise.resolve(true);   // r3302: a try of its own that a newer patch already wrote
@@ -822,6 +825,7 @@ function patchSessionMeta(sockName, patch, { owner = null } = {}) {
   };
   const p = (metaPatchChain.get(fp) || Promise.resolve()).then(link, link);
   metaPatchChain.set(fp, p);
+  if (durable) { const done = () => { const n = (durablePatches.get(fp) || 1) - 1; if (n > 0) durablePatches.set(fp, n); else durablePatches.delete(fp); }; p.then(done, done); }
   p.then(() => { if (metaPatchChain.get(fp) === p) metaPatchChain.delete(fp); }, () => { if (metaPatchChain.get(fp) === p) metaPatchChain.delete(fp); });
   return p;
 }
@@ -847,14 +851,41 @@ function patchMetaOnce(sockName, fp, patch, tries, owner, tok = null) {
     return writeSessionMeta(sockName, { ...m, ...patch }, { prev: m, flagOnly });
   }).catch(() => false);
 }
+/** r10118 (lane lg-store-writes): the copy a write handed over and the disk has not taken yet — the newest record (undefined: none) */
+function owedMeta(sockName) {
+  const owed = pendingMeta.get(path.join(META_DIR, sockName + '.json'));
+  if (owed === undefined) return undefined;
+  try { return JSON.parse(owed); } catch { return SMV.unreadMeta({ code: 'its pending copy did not parse' }); }
+}
+/** r10118: how many writes of this record were handed to the store so far — a read taken in hand is current while it has not moved */
+function metaSeqOf(sockName) { return metaSeq.get(path.join(META_DIR, sockName + '.json')) || 0; }
+/** r10118 (主开发: «the boot holds the loop for none of them»): THE SAME VERDICT, READ OFF THE LOOP — the boot's probe reads each
+ *  survivor's record by fs.promises and hands it to the restore with the write count it was read at ({ m, seq }). An owed copy is the
+ *  record (no read); a write handed over while the read was out makes it read again (at most 3), then the one synchronous read. */
+async function readSessionMetaOff(sockName) {
+  const fp = path.join(META_DIR, sockName + '.json');
+  for (let tries = 0; tries < 3; tries++) {
+    const seq = metaSeq.get(fp) || 0;
+    const owed = owedMeta(sockName);
+    if (owed !== undefined) return { m: owed, seq };
+    let read;
+    try { read = { text: await fs.promises.readFile(fp, 'utf-8') }; } catch (error) { read = { error }; }
+    if ((metaSeq.get(fp) || 0) === seq && !pendingMeta.has(fp)) return { m: metaVerdict(sockName, fp, read), seq };
+  }
+  return { m: readSessionMeta(sockName), seq: metaSeq.get(fp) || 0 };
+}
 function readSessionMeta(sockName) {
   const fp = path.join(META_DIR, sockName + '.json');
-  const owed = pendingMeta.get(fp);
-  if (owed !== undefined) { try { return JSON.parse(owed); } catch { return SMV.unreadMeta({ code: 'its pending copy did not parse' }); } }
+  const owed = owedMeta(sockName);
+  if (owed !== undefined) return owed;
   // r3137: THE VERDICT AT THE ONE READ (its own sync read, as before: no second read) — data · «not there» (ENOENT: the empty record,
   // a new conversation's first write) · UNREAD (a failed read, torn bytes: held, re-read off the loop)
   let read;
   try { read = { text: timedSync('session-meta.read', () => fs.readFileSync(fp, 'utf-8')) }; } catch (error) { read = { error }; }
+  return metaVerdict(sockName, fp, read);
+}
+/** the one verdict of a record's read, whichever road read it (r3137 / r3199 / r3245 / r3749 as they stood) */
+function metaVerdict(sockName, fp, read) {
   stalledMeta.delete(fp);   // r3749: the record's synchronous read answered — its storage does not hang the stop's read
   const a = require('../store-read.js').storeAnswer(read, { valid: metaValid });
   // r3199 (the must): a lift on THIS read hands its caller the record WITH the changes that waited (the caller's own write builds on it)
@@ -966,6 +997,7 @@ const keptNoteJoin = (key, sid) => { try { require('./browser-kept-note.js').joi
  *  and its clock at create()'s head. */
 function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev = undefined, flagOnly = false, whole = false, bulk = false } = {}) {
   if (_metaTombstones.has(sockName)) return Promise.resolve(true);
+  if (!durable && durablePatches.size && durablePatches.has(path.join(META_DIR, sockName + '.json'))) durable = true;   // r10118: a durable patch's write (patchSessionMeta's mark)
   // r3141: a WHOLE record from the live conversation (`whole`: the five writers that restate every key the session holds) restates a
   // TORN record — the mark ends, the changes that waited ride under it; keys the live conversation does not list come from nowhere
   // (said once: the torn bytes stay in their copy)
@@ -1335,7 +1367,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
 }
 
 // On startup, reconnect to existing dtach sockets
-  return { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patchSessionMeta,
+  return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,
     reattachLocalPty, ptyQuietSince, writeSessionInput,

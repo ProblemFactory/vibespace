@@ -16,6 +16,12 @@
 //   ⑦ THE ONE-PASS BACKFILL (r1487, box row 54): five chat survivors' billing sources written back although a feed armed inside the
 //     attach loop (the wrapper's hold's gate: its 3 s bound) cut every buffer before the backfill ran; RED: the backfill reading the
 //     buffer then ⇒ none written.
+//   ⑧ r10118 (lane lg-store-writes) THE BOOT READS NO RECORD ON THE LOOP — the probe reads each survivor's record OFF the loop (the
+//     same verdict, in socket order) and the restore takes it in hand: its dial-bridge pass, its dedup pass, the registration and a held
+//     member read nothing on the loop. A slow disk is PLANTED (a stall placed in one record's read, never load): the registration's
+//     order and verdicts (a torn record listed unread) are today's; no read runs on the loop; the loop's longest hold, measured on the
+//     boot trace's own tick and bound (boot-trace.js TICK_MS / HOLD_MS), stays under the hold line. RED: the release's road (the probe's
+//     read on the loop, nothing in hand) ⇒ the same order, every record read 4 times on the loop, the planted stall a hold.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -134,7 +140,7 @@ try {
         return { atReturn: t.r, after: left(), live: X.activeSessions.size };
       };
       const g6 = await deadRun(BR, 'dead-g');
-      const uncounted = anchored(brSrc, '    if (!socketAlive) { retireDeadSocket(sockFile, socketPath); yield; continue; }', '    if (!socketAlive) { retireDeadSocket(sockFile, socketPath); continue; }', 'b-cd4b-retire-uncounted');   // stale-pins: kept (the red plants the old shape)
+      const uncounted = anchored(brSrc, '    if (!socketAlive) { retireDeadSocket(sockFile, socketPath, undefined, undefined, metaAt(sockFile)); yield; continue; }', '    if (!socketAlive) { retireDeadSocket(sockFile, socketPath, undefined, undefined, metaAt(sockFile)); continue; }', 'b-cd4b-retire-uncounted');   // stale-pins: kept (the red plants the old shape)
       const r6 = await deadRun(require(M.write('src/server/boot-restore.js', uncounted, 'cd4b-retire-uncounted')), 'dead-r');
       ok(g6.atReturn === 8 && g6.after === 0 && g6.live === 0, `40 dead sockets: ${40 - g6.atReturn} retired in the restore's turn (${g6.atReturn} left at its return), all after its turns`, g6);
       ok(r6.atReturn === 0, `RED: a retire not counted ⇒ all 40 retired in the restore's one turn (${r6.atReturn} left)`, r6);
@@ -174,6 +180,54 @@ try {
     const { r: [g7, r7] } = await logged(() => Promise.all([chatRun(BR, 'bill-g'), chatRun(BRr, 'bill-r')]));   // the base and its RED at once (each waits the backfill's 3 s turn), ONE capture of the restores' lines
     ok(g7.live === 5 && g7.attached === 5 && g7.fed === 5 && g7.billed === 5, `5 chat survivors (the one-pass road): every billing source written back (${g7.billed} of ${g7.of}) although every buffer was fed 800 KB and cut before the backfill (${g7.fed} fed)`, g7);
     ok(r7.fed === 5 && r7.billed === 0, `RED: the backfill reading the buffer after the attach (the shape before) ⇒ ${r7.billed} of ${r7.of} written (the feed came first: ${r7.fed})`, r7);
+  }
+
+  console.log('⑧ r10118 the boot reads no record on the loop: the probe reads them off it, the restore takes them in hand (a slow disk planted)');
+  {
+    const BT = require(path.join(REPO, 'src/server/boot-trace.js')), SMV = require(path.join(REPO, 'src/server/session-meta-verdict.js'));
+    const STALL = BT.HOLD_MS + 20, nap = new Int32Array(new SharedArrayBuffer(4));
+    const scene8 = async (BRm, tag) => {
+      const d = dataDir(tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
+      const metaFile = (x) => path.join(META, x + '.json');
+      const socks = [];
+      for (let n = 0; n < 10; n++) {
+        const sock = `cw-${800 + n}-${1760480000000 + n * 1000}`, id = 'sess-' + sock.slice(3); socks.push(sock);
+        fs.writeFileSync(path.join(SOCK, sock), '');
+        fs.writeFileSync(metaFile(sock), n === 4 ? '{"webuiSessionId":"' + id + '","na' : JSON.stringify({ webuiSessionId: id, name: `shell ${n}`, cwd: '/srv/work/app', backend: 'shell', mode: 'terminal', createdAt: 1760480000000 + n * 1000 }));
+        fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ mode: 'terminal' })); fs.writeFileSync(path.join(BUF, id + '.buf'), '$ ');
+      }
+      const SLOW = socks[2];   // THE PLANTED SLOW DISK: this one record's read stalls (never load)
+      const verdict = (x) => { try { return JSON.parse(fs.readFileSync(metaFile(x), 'utf8')); } catch (e) { return e && e.code === 'ENOENT' ? {} : SMV.unreadMeta({ code: 'corrupt' }); } };
+      let onLoop = 0;
+      const readOnLoop = (x) => { onLoop++; if (x === SLOW) Atomics.wait(nap, 0, 0, STALL); return verdict(x); };
+      const readOff = async (x) => { if (x === SLOW) await new Promise((r) => setTimeout(r, STALL)); return { m: verdict(x), seq: 0 }; };
+      const activeSessions = new Map();
+      const api = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+        activeSessions, sessionCounterRef: { value: 0 }, attachToDtach: (id, sp, s) => { s.pty = null; }, setupSessionPty: () => { },
+        readSessionMeta: readOnLoop, readSessionMetaOff: readOff, owedMeta: () => undefined, metaSeqOf: () => 0,
+        writeSessionMeta: (x, m) => fs.writeFileSync(metaFile(x), JSON.stringify(m)), deleteSessionMeta: () => { },
+        broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
+        getHosts: () => null, getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { } });
+      // the boot trace's own measure: a tick every TICK_MS, a hold = the gap past it
+      let last = performance.now(), maxHold = 0;
+      const tick = setInterval(() => { const t = performance.now(); maxHold = Math.max(maxHold, t - last - BT.TICK_MS); last = t; }, BT.TICK_MS);
+      const path0 = process.env.PATH, cap0 = process.env.VIBESPACE_PROBE_CAP_MS;
+      process.env.PATH = path.join(d, 'no-bin'); process.env.VIBESPACE_PROBE_CAP_MS = '1500';   // the probe's own questions fail at once: no program starts
+      try { await api.probeSockets(); } finally { process.env.PATH = path0; if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
+      const atRestore = onLoop;
+      api.restoreSessions();
+      await new Promise((r) => setTimeout(r, 4 * BT.TICK_MS));
+      clearInterval(tick);
+      const rows = [...activeSessions.entries()];
+      return { order: rows.map(([k]) => k).join(' '), unread: rows.filter(([, s]) => s._metaUnread).map(([k]) => k).join(' '), names: rows.map(([, s]) => s.name).join('|'), live: rows.length, onLoop, atRestore, maxHold: Math.round(maxHold), torn: socks[4] };
+    };
+    const offSrc = "    const offRead = readSessionMetaOff || (async (x) => ({ m: readSessionMeta(x), seq: null }));";
+    const BRr = require(M.write('src/server/boot-restore.js', anchored(brSrc, offSrc, "    const offRead = async (x) => ({ m: readSessionMeta(x), seq: null });   // RED: the release's road — the probe's read on the loop, nothing in hand", 'r10118-meta-on-loop'), 'r10118-meta-on-loop'));
+    const { r: [g8, r8] } = await logged(async () => [await scene8(BR, 'meta-off'), await scene8(BRr, 'meta-on')]);
+    ok(g8.live === 10 && g8.order === r8.order && g8.names === r8.names && g8.unread === g8.torn && r8.unread === r8.torn, `the registration's order and verdicts are today's with a slow disk planted: ${g8.live} survivors in the same order, the torn record ${g8.torn} listed unread on both roads`, { g8, r8 });
+    ok(g8.onLoop === 0, `NO RECORD READ ON THE LOOP: the probe read each off it and the restore took it in hand — ${g8.onLoop} read(s) on the loop (the dial-bridge pass, the dedup pass, the registration)`, g8);
+    ok(g8.maxHold < BT.HOLD_MS, `the boot's own measure: the loop's longest hold ${g8.maxHold} ms, under the hold line (${BT.HOLD_MS} ms) — the planted stall of ${STALL} ms waited OFF the loop`, g8);
+    ok(r8.onLoop >= 4 * 10 && r8.maxHold >= BT.HOLD_MS, `RED (the release's road: the probe's read on the loop, nothing in hand) ⇒ ${r8.onLoop} reads on the loop (${r8.atRestore} by the probe, the rest by the restore's passes), the planted stall a hold of ${r8.maxHold} ms`, r8);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + ((e && e.stack) || e)); }
 
