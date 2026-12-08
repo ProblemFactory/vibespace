@@ -718,9 +718,9 @@ function handleEvent(line, from = null) {
   }
   if (ev.event === 'result') {
     const r = ev.result || {};
-    if (from) turnOpenOn.delete(from);
     if (r.conversation_id && !sessionRecorded) adoptConversation(r.conversation_id, resumeId ? 'load' : 'new');
     if (stoppedChild(from)) {   // a process asked to stop: its turn already ended by the Stop — its usage still filed as before, nothing closed
+      if (from) turnOpenOn.delete(from);
       if (r.usage && typeof r.usage === 'object') { meta.usage = { ...r.usage, at: Date.now() }; scheduleMeta(); noteTurnUsage(r); }
       log(`the stopped agy's result ignored (it was asked to stop): ${clip(r.status || '', 40)}${r.error ? ' — ' + clip(r.error, 200) : ''}`); return;
     }
@@ -728,18 +728,21 @@ function handleEvent(line, from = null) {
     // W2 (主开发 r9903 / r10251): A RESULT's MATCH, BY ORDER — the stream's result names no turn: the first result on a process after
     // the write of the ONE open written prompt closes THAT prompt (written to this process, the conversation its own). Anything else is
     // UNMATCHED: said by name, it closes NOTHING (a prompt still in its waits goes on and is written); its usage is given to no turn.
+    // W2's follow (主开发 r10383 (2)): WAITING / RUNNING are judged like any status — NO vendor sentence names them not final (the
+    // CLI's bare status list only: scripts/fixtures/antigravity-cli-1.4.3.json) and no run measured either, so the release's behaviour
+    // stands: a matched one ENDS the turn, with its words (left open, the spinner and every pushed line would wait for a Stop)
     const p = activePrompt;
-    const unmatched = st === 'WAITING' || st === 'RUNNING' ? 'not-final'
-      : !p || !p.dispatched ? 'no-written-prompt'
+    const unmatched = !p || !p.dispatched ? 'no-written-prompt'
       : p.writtenOn !== from ? 'another-process'
       : r.conversation_id && meta.sessionId && String(r.conversation_id) !== String(meta.sessionId) ? 'another-conversation' : null;
     if (r.usage && typeof r.usage === 'object') { meta.usage = { ...r.usage, at: Date.now() }; scheduleMeta(); noteTurnUsage(r, { unattributed: !!unmatched }); }
     if (unmatched) {
       record('result_unmatched', { status: st, conversation: r.conversation_id ? String(r.conversation_id) : null, why: unmatched });
       log(`a result that closed no turn (${unmatched}): ${clip(st, 40)}${r.error ? ' — ' + clip(r.error, 200) : ''}`);
-      if (unmatched !== 'not-final' && st !== 'SUCCESS') notice('error', `Antigravity: ${r.error || st} (a result that closed no turn)`, 'agent-error');
+      if (st !== 'SUCCESS') notice('error', `Antigravity: ${r.error || st} (a result that closed no turn)`, 'agent-error');
       return;
     }
+    if (from) turnOpenOn.delete(from);   // W2's follow (r10383 (3)): the turn is marked closed on its process only by a result that MATCHED it
     const stop = st === 'SUCCESS' ? 'end_turn' : (st === 'CANCELED' || st === 'INTERRUPTED') ? 'cancelled' : 'error';
     const errWords = stop === 'error' ? String(lastAgyError || r.error || st).slice(0, 300) : null;   // B-882d: read BEFORE the end (the next queued prompt resets them)
     endPrompt(activePrompt, stop, stop === 'error' ? { message: String(r.error || st), status: st } : null, activePrompt.opts || {});
@@ -789,12 +792,15 @@ function noteTurnUsage(r, { unattributed = false } = {}) {
   usageChain = usageChain.then(async () => {
     const text = await transcriptTail(r.conversation_id || meta.sessionId);
     const named = meta.agy && meta.agy.model;
-    const u = TU.turnUsage({ usage: r.usage, prev: lastTotal, transcript: text == null ? null : TU.transcriptTurn(text), model: named || state.model || null, modelFrom: named ? 'agy' : 'asked', durationSeconds: r.duration_seconds });
+    const prev = lastTotal;
+    const u = TU.turnUsage({ usage: r.usage, prev, transcript: text == null ? null : TU.transcriptTurn(text), model: named || state.model || null, modelFrom: named ? 'agy' : 'asked', durationSeconds: r.duration_seconds });
     if (!u) return;
     lastTotal = u.total;   // an unmatched result's spend moves the base too: the next turn never takes it
     // W2 (r10251): NOTHING LOST — the running total counts it once; only the per-turn row is absent, and the record SAYS so (`unattributed`
     // carries the spend no turn takes, when it is known) — the page says the absence where it shows a turn's figure
-    if (unattributed) record('usage', { sessionId: meta.sessionId, ...u, turn: null, durationSeconds: null, unattributed: u.turn ? { ...u.turn } : {} });
+    // W2's follow (主开发 r10383 (1), THE MUST): what is given to no turn is the MOVE OF THE RUNNING TOTAL, never a transcript turn —
+    // u.turn is the transcript's turn whenever one exists (always, in production): a stray result after a 545k-token turn said 545k twice
+    if (unattributed) { const d = TU.deltaOf(u.total, prev); record('usage', { sessionId: meta.sessionId, ...u, turn: null, durationSeconds: null, unattributed: d ? { ...d, calls: null } : {} }); }
     else record('usage', { sessionId: meta.sessionId, ...u });
   }).catch((e) => log(`usage record failed: ${e.message}`));
 }

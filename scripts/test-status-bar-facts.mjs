@@ -190,6 +190,10 @@ const bar = await barOf(path.join(REPO, 'src/lib/chat-status-bar.js'));
     'antigravity: Σ the odometer = agy\'s running total (717k), its title the split and the THINKING SHARE (10 % of the total)', a.odometer);
   ok(gateOf(a['turn-time']) && gateOf(/1m01s/.test(a['turn-time'].text)) && verdictOf(/The last turn took 1m01s · it spent 7k tokens \(in 6k, cached 98k, out 1k\) over 2 model calls/.test(a['turn-time'].title)),
     'antigravity: the turn\'s own time (1m01s) and its spend in the title', a['turn-time']);
+  // W2's follow (主开发 r10383 (4)): the conversation's FIRST result closed no turn — no turn time yet, and the absence is still SAID
+  const fu = bar('antigravity', { model: 'gemini-4-argon-high' }, { ...um.data, turnMs: 0, turn: null, unattributed: { input: 40, output: 3, thinking: 0, cacheRead: 0, total: 43, calls: null } });
+  ok(gateOf(fu['turn-time']) && verdictOf(/^No turn has closed yet; a result that closed no turn spent 43 tokens — counted in the conversation's total, given to no turn$/.test(fu['turn-time'].title)),
+    'antigravity, W2\'s follow (r10383 (4)): with NO turn time yet a result that closed no turn is still SAID — its own door, the spend (43) in its title', fu['turn-time']);
   ok(!a.unreported, 'antigravity reports all five — no «not reported» chip', a.unreported);
   const u = bar('antigravity', { model: 'gemini-9-ultra-high' }, um.data);
   ok(gateOf(u['ctx-unknown']) && u['ctx-unknown'].text === '90k/window unknown' && gateOf(/window is unknown \(it is not in this harness's window table\)/.test(u['ctx-unknown'].title)) && !u.ctx,
@@ -220,6 +224,12 @@ const M = mutantCopies('status-bar-facts', REPO);
   const usrc = fs.readFileSync(path.join(REPO, 'src/agy-turn-usage.js'), 'utf8');
   const lastLine = '  const last = transcript && transcript.last ? { ...transcript.last } : null;';
   ok(verdictOf(usrc.includes(lastLine)), 'control anchor: the context is the transcript\'s LAST call');
+  // W2's follow (r10383 (4)): the door of a result that closed no turn while no turn time exists — cut, the absence is said nowhere
+  const unDoor = '    else if (facts.duration && this._statusUnattributed) {';
+  ok(verdictOf(src.includes(unDoor)), 'control anchor: the absence has its own door when no turn time exists');
+  const nbar = await barOf(M.write('src/lib/chat-status-bar.js', editAnchor(src, unDoor, '    else if (false) {', "src/lib/chat-status-bar.js"), 'nounattributed', { esm: true }));
+  const nu = nbar('antigravity', { model: 'gemini-4-argon-high' }, { ...um.data, turnMs: 0, turn: null, unattributed: { input: 40, output: 3, thinking: 0, cacheRead: 0, total: 43, calls: null } });
+  ok(verdictOf(!nu['turn-time']), 'RED (9c9ae63af): with no turn time the result that closed no turn is said nowhere (③ sees it)', nu['turn-time']);
   const MU = M.load('src/agy-turn-usage.js', editAnchor(usrc, lastLine, '  const last = turn ? { input: turn.input, cacheRead: turn.cacheRead, output: turn.output } : null;', "src/agy-turn-usage.js"), 'sum-as-context');
   const bad = MU.turnUsage({ usage: OWNER_1, transcript: { complete: true, calls: 90, input: 545062, output: 172175, cacheRead: 6556922, last: { input: 2379, cacheRead: 87849, output: 1315 } } });
   ok(ctxPct(bad.last) === 677, 'RED: the context taken from the turn\'s SUM reads 677 % of the window on the owner\'s measured turn (① sees 9 %)', ctxPct(bad.last));

@@ -295,6 +295,18 @@ console.log('— ⑪ THE EXECUTABLE (lane antigravity-spawn-argv): argv[4] is ag
 }
 
 
+console.log('— ㉖ B-f3d9 W2 (主开发 r10251 / r10283 / r10383 (5)): THE PURE PINS of the twin\'s ㉓ and ㉕ — the closed list in one place (made seven, read eight), an old record read, the frame id\'s prefix one constant');
+{
+  const NW = require(path.join(REPO, 'src/agy-not-written.js')), FRAME_ID = require(path.join(REPO, 'src/agy-frame-id.js'));
+  const wsrc = fs.readFileSync(WRAPPER, 'utf8'), made = ['removed', 'stop', 'exit', 'exit-while-sending', 'steered-over', 'not-signed-in', 'not-running'];
+  ok('THE CLOSED LIST (W2, 主开发 r10283) — MADE: SEVEN, READ: EIGHT: the wrapper makes r9903\'s eight less «ended-before-written» (no road says it under the order), read from ONE place (src/agy-not-written.js) and typed nowhere else; a reader reads the eight, the eighth an OLDER record\'s', JSON.stringify(NW.NOT_WRITTEN_MADE) === JSON.stringify(made) && JSON.stringify(NW.NOT_WRITTEN_READ) === JSON.stringify([...made, 'ended-before-written']) && wsrc.includes("require(path.join(__dirname, '..', '..', 'src', 'agy-not-written.js')).NOT_WRITTEN_MADE") && !wsrc.includes("'ended-before-written'"), { made: NW.NOT_WRITTEN_MADE, read: NW.NOT_WRITTEN_READ });
+  const OLD_REC = { type: 'acp', kind: 'not_written', queueId: null, msgId: 'e2', promptId: 'p2-4242', why: 'ended-before-written' };   // as a wrapper before W2 wrote it
+  ok('AN OLD RECORD READ (W2, 主开发 r10283): «not_written» {why: ended-before-written}, as a wrapper before W2 wrote it — read as an OLDER record\'s; steered-over as made; a why in neither list as none', NW.notWrittenWhyOf(OLD_REC.why) === 'older' && NW.notWrittenWhyOf('steered-over') === 'made' && NW.notWrittenWhyOf('ended') === null && NW.NOT_WRITTEN_OLDER.join() === 'ended-before-written', { old: OLD_REC, read: NW.notWrittenWhyOf(OLD_REC.why) });
+  const prefix = FRAME_ID.PEER_FRAME_ID_PREFIX, typed = ['data/bin/agy-wrapper.js', 'src/acp-message-manager.js', 'src/lib/chat-status-bar.js'].filter((f) => { const s = fs.readFileSync(path.join(REPO, f), 'utf8'); return s.includes(`'${prefix}`) || s.includes(`"${prefix}`); });
+  ok('W2 THE PREFIX, ONE CONSTANT (主开发 r10251): no reader types it — the wrapper mints with FRAME_ID.PEER_FRAME_ID_PREFIX', typed.length === 0 && wsrc.includes('${FRAME_ID.PEER_FRAME_ID_PREFIX}'), typed);
+}
+
+
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
 {
   const OWN = fs.readFileSync(path.join(REPO, FILES.fast), 'utf8'), OTHER = fs.readFileSync(path.join(REPO, FILES.heavy), 'utf8');

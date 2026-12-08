@@ -1354,6 +1354,12 @@ export class ChatStatusBar {
       if (un) tip += ' \u00B7 ' + (un.total != null ? t('then a result that closed no turn spent {total} tokens — counted in the conversation\'s total, given to no turn', { total: fmtK(un.total || 0) }) : t('then a result that closed no turn — its tokens are counted in the conversation\'s total, given to no turn'));
       inDoor('turn-time', 'chat-status-dim', tip, `${UI_ICONS.clock}${escHtml(this._fmtElapsed(this._statusTurnMs))}`);
     }
+    // W2's follow (主开发 r10383 (4)): THE ABSENCE IS SAID EVEN WITH NO TURN TIME YET — the conversation's first result closed no turn
+    else if (facts.duration && this._statusUnattributed) {
+      const un = this._statusUnattributed;
+      const tip = un.total != null ? t('No turn has closed yet; a result that closed no turn spent {total} tokens — counted in the conversation\'s total, given to no turn', { total: fmtK(un.total || 0) }) : t('No turn has closed yet; a result that closed no turn — its tokens are counted in the conversation\'s total, given to no turn');
+      inDoor('turn-time', 'chat-status-dim', tip, `${UI_ICONS.clock}${escHtml('—')}`);
+    }
     // WHAT THIS HARNESS DOES NOT REPORT — said once, never a blank (the facts row's missing keys)
     const lacks = unreportedRows(facts);
     if (lacks.length) {
