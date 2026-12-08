@@ -1394,7 +1394,7 @@ async function legWindow() {
 async function mutantStart() {
   const name = 'CONTROL — r1\'s start answer (no wait answer): «what its last run left running is stopped first» for a waiting service — RED on the copy';
   try {
-    const jobs = swap(swap(JOBS_SRC, "      if (job.state === 'waiting') return this._waitAnswer(job); // lane vault-job-road r2: it waits for its values — nothing is «stopped first»\n", ''), "      if (vw) return { ok: true, state: 'waiting', waitFor: vw.waitFor, after: `${after} — and its vault values would wait now: ${vw.words}` };\n", '');   // r1 had neither answer
+    const jobs = swap(swap(swap(JOBS_SRC, "      if (job.state === 'waiting') return this._startReply(job); // lane vault-job-road r2: it waits for its values — nothing is «stopped first»\n", ''), "    if (job.state === 'waiting') return this._waitAnswer(job);   // its values or its storage: the wait said as one (lane vault-job-road r2)\n", ''), "    if (vw) return { ok: true, state: 'waiting', waitFor: vw.waitFor, after: `${after} — and its vault values would wait now: ${vw.words}` };\n", '');   // r1 had neither answer (主开发 r10129: both live in _startReply, the ONE answer of a start, now)
     const W = await world('mutstart', { jobs }); W.put(SENT('ms')); W.vault.lock('door');
     const job = W.jm.jobs.get(W.create({ kind: 'service', restart: 'never' }).job.id);
     const st = W.jm.start(job);

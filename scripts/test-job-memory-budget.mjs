@@ -419,7 +419,7 @@ const DEF_ROWS = deferredRows({}, {}, {}).map(([n]) => n);
 }
 
 console.log('§2b RED copies of src/jobs.js');
-const SPAWN_VERDICT = '{ const bv = this._budgetVerdict(job, M.memoryMbOf(job, this._memoryCtx({ hub: true })), caller); if (bv.refused) throw this._budgetRefusal(job, bv, trigger, caller); }';
+const SPAWN_VERDICT = '{ const bv = this._budgetVerdict(job, M.memoryMbOf(job, this._memoryCtx({ hub: true })), caller, trigger); if (bv.refused) throw this._budgetRefusal(job, bv, trigger, caller); }';
 {
   const JX = MJ.load('src/jobs.js', anchored(read('src/jobs.js'), SPAWN_VERDICT, '{ /* MUTANT: no budget at the start */ }', 'the start\'s budget verdict'), 'no-budget');
   const jx = engine('pod-mut', { limit: limitDir(MB12G), JM: JX.JobManager });
@@ -437,7 +437,7 @@ const SPAWN_VERDICT = '{ const bv = this._budgetVerdict(job, M.memoryMbOf(job, t
   ok(ASK_HALF_ROWS.every((i) => red.includes(i)), 'CONTROL (the start judged with the WHOLE bound, in a copy — the tip before r924): the second job that names no memory is REFUSED beside one using 100 MB; the ask rows go red', { red, second: r.default.second });
 }
 {
-  const JX = MJ.load('src/jobs.js', anchored(read('src/jobs.js'), 'use: j._use || waitUse(j),', 'use: { mb: Number((j.runs[j.runs.length - 1] || {}).memoryMb) || 0, at: now() },   /* MUTANT: judged on BOUNDS */', 'the verdict\'s measure'), 'on-bounds');
+  const JX = MJ.load('src/jobs.js', anchored(read('src/jobs.js'), 'use: this._budgetUseOf(j, lim),', 'use: { mb: Number((j.runs[j.runs.length - 1] || {}).memoryMb) || 0, at: now() },   /* MUTANT: judged on BOUNDS */', 'the verdict\'s measure'), 'on-bounds');
   const r = await idleScene(JX.JobManager);
   ok(r.c !== 'ok' && /not created/.test(r.c), 'CONTROL (judged on the running jobs\' BOUNDS, in a copy): the third job beside two IDLE ones is refused — the idle leg is what catches it', r);
 }

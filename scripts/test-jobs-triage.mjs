@@ -1642,7 +1642,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     const k1 = await killScene({ JobManager }, 'cure');
     ok(k1.startFailed === 'the hub stopped while its start waited for the disk — it was not started' && !k1.diskWait && !k1.spawned && k1.runs === 2 && k1.removed,
       'r9737 (c): A HARD KILL between the bound and the landing — the next boot judges the start by its record\'s mark: NOT STARTED by name, its spec removed on the writer\'s thread, nothing started (never twice)', k1);
-    const k2 = await killScene(u2copy("run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — it was not started' : 'the hub restarted before its start was answered'; delete run.diskWait;", "run.startFailed = 'the hub restarted before its start was answered';", 'the boot\'s judge of a waited start', 'release-boot'), 'red');
+    const k2 = await killScene(u2copy("run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — it was not started' : 'the hub restarted before its start was answered'; if (run.diskWait) run.notSpawned = true; delete run.diskWait;", "run.startFailed = 'the hub restarted before its start was answered';", 'the boot\'s judge of a waited start', 'release-boot'), 'red');
     ok(k2.startFailed !== 'the hub stopped while its start waited for the disk — it was not started', 'RED (the release\'s boot): the start said «restarted before its start was answered» — never that it waited for the disk (the law above bites)', k2);
   }
   {
@@ -1675,7 +1675,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     const c1 = clocks(S({ spawnOf: require('../src/jobs.js').spawnOf }));
     ok(c1.waited === T - 1000 && c1.waiting === null && c1.older === T - 5000 && /spawnOf\(run\) > 0 && now\(\) - spawnOf\(run\) > \(this\.d\.startLookMs \|\| START_LOOK_MS\)/.test(JSU2) && /spawnOf\(run\) > 0 && now\(\) - spawnOf\(run\) > job\.timeoutMs/.test(JSU2),
       'r9665 (5): A RUN\'s CLOCK IS ITS SPAWN — a start that waited 9 s for the disk counts from its spawn; a waiting run has no clock; an older record keeps its stamp; the time limit and the bounded look read it', c1);
-    const c2 = clocks(u2copy("const spawnOf = (run) => (!run ? null : run.spawnedAt != null ? Number(run.spawnedAt) || null : run.diskWait ? null : Number(run.startedAt) || null);", 'const spawnOf = (run) => (!run ? null : Number(run.startedAt) || null);', 'a run\'s clock', 'stamp-clock').spawnOf);
+    const c2 = clocks(u2copy("const spawnOf = (run) => M.ranFromOf(run);", 'const spawnOf = (run) => (!run ? null : Number(run.startedAt) || null);', 'a run\'s clock', 'stamp-clock').spawnOf);
     ok(c2.waited === T - 10000, 'RED (the stamp\'s clock — the release\'s): the 9 s the start waited come off its time limit (the law above bites)', c2);
   }
   {
@@ -1741,7 +1741,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     };
     const c1 = createScene({ JobManager }, 'cure');
     ok(!c1.error && c1.code === 'waiting-disk' && c1.pending && /^waiting for the disk: /.test(c1.words), 'r10007 MUST TWO: A CREATE AT THE DISK\'s BOUND answers created and NOT started — «waiting for the disk», the code every door reads', c1);
-    const c2 = createScene(u2copy("    { const rw = job.runs && job.runs[job.runs.length - 1]; if (rw && rw.diskWait && !rw._spawned && !rw.endedAt) return { job: this.snapshot(job, { author: true }), renamed, pending: true, code: 'waiting-disk', words: rw._waitWords }; }", '', 'the create\'s wait', 'release-create'), 'red');
+    const c2 = createScene(u2copy('    return { job: this.snapshot(job, { author: true }), renamed, ...this._startReply(job) };', '    return { job: this.snapshot(job, { author: true }), renamed };', 'the create\'s answer', 'release-create'), 'red');
     ok(!c2.error && !c2.code && !c2.pending, 'RED (the tip\'s code): the create is answered as started while no child exists (the law above bites)', c2);
     // THE DOORS THAT CAN START A JOB, each a READER of the wait's code — a search of the tree, with its control: the agent's create (its
     // act spreads the engine's answer whole), the panel's create route, the command's run, restart and start, the panel's create and buttons
@@ -1848,14 +1848,15 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       const child = [...J.jobs.values()].find((x) => x.cronParent === 'jb-0574d215') || null;
       const waited = !!(child && (child.runs[child.runs.length - 1] || {}).diskWait);
       let out;
-      if (act === 'rm') { J.rm(cron); landAll(rec); const c = child ? await childOf(J, child) : { spawned: 0 }; out = { waited, spawned: c.spawned, ended: !!(child && child.runs[0] && child.runs[0].endedAt) }; }
+      if (act === 'stop') { J.stop(cron); landAll(rec); const c = child ? await childOf(J, child) : { spawned: 0 }; out = { waited, spawned: c.spawned, ended: !!(child && child.runs[0] && child.runs[0].endedAt), words: child ? wordsOf(J, child) : '' }; }
+      else if (act === 'rm') { J.rm(cron); landAll(rec); const c = child ? await childOf(J, child) : { spawned: 0 }; out = { waited, spawned: c.spawned, ended: !!(child && child.runs[0] && child.runs[0].endedAt) }; }
       else { let threw = null; try { J._fireCron(cron, 'cron'); } catch (e) { threw = e.message; } const r0 = (child && child.runs[child.runs.length - 2]) || {}; out = { waited, threw, runs: child ? child.runs.length : 0, first: { ended: !!r0.endedAt, cause: r0.cause || null, diskWait: !!r0.diskWait } }; }
       killKid(child); J.shutdown();
       return out;
     };
     const m1 = await cronWait({ JobManager }, 'rm', 'rm');
     ok(m1.waited && m1.spawned === 0 && m1.ended, 'r10007 m1: REMOVING A SCHEDULE while its child waits for the disk — the child\'s start ended not started, no child at the landing', m1);
-    const m1r = await cronWait(u2copy("      if (kr && kr.diskWait && !kr._spawned && !kr.endedAt) this._waitedNotStarted(k, kr, 'its schedule was removed while it waited for the disk');", '', 'the removed schedule\'s waiting child', 'no-m1'), 'rm-red', 'rm');
+    const m1r = await cronWait(u2copy("    if (job.kind === 'cron') this._endDiskWaits(job, 'removed');", '    // (the removal ends no waiting child)', 'the removed schedule\'s waiting child', 'no-m1'), 'rm-red', 'rm');
     ok(m1r.spawned === 1, 'RED (the schedule removed, its waiting child not cancelled): a child at the landing — a turn nobody keeps (the law above bites)', m1r);
     const m2 = await cronWait({ JobManager }, 'again', 'again');
     ok(m2.waited && !m2.threw && m2.runs === 2 && m2.first.ended && m2.first.cause === 'not-started' && !m2.first.diskWait, 'r10007 m2: A NEWER FIRE while the child\'s earlier run waits for the disk — the earlier run ENDED not started (never a run with no end)', m2);
@@ -1878,7 +1879,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     };
     const b1 = await budgetScene({ JobManager }, 'cure');
     ok(b1.waited && b1.judged && b1.holders.some((h) => h.startsWith('jb-0574d216:')), 'r10007 m3: A START WAITING FOR THE DISK holds its ask in the memory budget — a second start is judged beside it', b1);
-    const b2 = await budgetScene(u2copy('use: j._use || waitUse(j),', 'use: j._use || null,', 'a waiting start\'s use', 'no-m3'), 'red');
+    const b2 = await budgetScene(u2copy('    if (run.diskWait && !run._spawned) return { mb: M.budgetAskOf(', '    if (false) return { mb: M.budgetAskOf(', 'a waiting start\'s use', 'no-m3'), 'red');
     ok(b2.waited && !b2.judged, 'RED (the tip\'s code): the waiting start unmeasured — the verdict not judged, every waiting start passes (the law above bites)', b2);
   }
   {
@@ -1896,10 +1897,132 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     };
     const k1 = clockScene({ JobManager }, 'cure');
     const cli = u2read('data/bin/vibespace-job'), panel = u2read('src/lib/jobs-panel.js'), ar = u2read('src/agent-routes.js');
-    const readers = { cli: cli.includes('const t0 = run.spawnedAt || run.startedAt;') && cli.includes("run.diskWait && !run.endedAt ? ' waiting for the disk'"), card: panel.includes("if (run.diskWait && !run.endedAt) bits.push(t('waiting for the disk'));") && panel.includes('durationMark(Date.now() - (run.spawnedAt || run.startedAt))'), agent: ar.includes('runStartedAt: v.run && (v.run.spawnedAt || v.run.startedAt)') };
+    const readers = { cli: cli.includes('const t0 = run.ranFrom;') && cli.includes("run.diskWait && !run.endedAt ? ' waiting for the disk'"), card: panel.includes("if (run.diskWait && !run.endedAt) bits.push(t('waiting for the disk'));") && panel.includes('durationMark(Date.now() - run.ranFrom)'), agent: ar.includes('runStartedAt: v.run && v.run.ranFrom') };
     ok(k1.snapSpawn && k1.age === '0m' && k1.graceFromSpawn && k1.waitSaid && readers.cli && readers.card && readers.agent, 'r10007: «up for», the address check\'s grace and every reader a person meets count from the SPAWN (the snapshot carries it); a run that waits for the disk says so (the card, the command, the agent\'s words)', { ...k1, readers });
     const k2 = clockScene(u2copy("  _runStartOf(job) { const r = (job.runs || [])[(job.runs || []).length - 1]; return (r && (spawnOf(r) || Number(r.startedAt))) || 0; }", "  _runStartOf(job) { const r = (job.runs || [])[(job.runs || []).length - 1]; return (r && Number(r.startedAt)) || 0; }", 'the grace\'s clock', 'stamp-clock'), 'red');
     ok(!k2.graceFromSpawn, 'RED (the stamp\'s clock): the address check\'s grace counts the wait for the disk as running time (the law above bites)', k2);
+  }
+  // ── 主开发 r10129 — unit 2's SECOND FOLLOW: one answer, one count, one clock (each check in ONE place, a census keeping it there) ──
+  {
+    // MUST A: A SERVICE's START, and a RESTART of a service that is down, that waits for the disk is told so — never «started» — and ONE
+    // child appears at the landing. RED: the tip's code (the service road answered «started» before any look at the wait)
+    const svcSeed = (id) => (dd) => [{ id, kind: 'service', name: 'u2 svc ' + id.slice(-2), state: 'down', desiredUp: false, restart: 'never', owner: {}, access: ACC, cmd: { argv: ['/bin/true'], cwd: dd }, runs: [], createdAt: T0 - H - 1000 }];   // down, never run (a last run with no exit record would defer its start: _pending)
+    const svcScene = async (JMod, tag, how) => {
+      const d = u2world('svc-' + tag, svcSeed('jb-0574d221')), rec = stalled('held'), J = u2engine(JMod, d, rec), job = J.jobs.get('jb-0574d221');
+      const r = how === 'restart' ? J.restart(job) : J.start(job);
+      landAll(rec);
+      const c = await childOf(J, job); killKid(job); J.shutdown();
+      return { how, answer: { ok: !!r.ok, code: r.code || null, pending: !!r.pending, error: r.error || null, words: String(r.words || '').slice(0, 40) }, spawned: c.spawned };
+    };
+    const SVC_TIP = u2copy("      if (['up', 'starting'].includes(job.state)) return this._startReply(job);", "      if (['up', 'starting'].includes(job.state)) return { ok: true };", 'the service road\'s answer', 'svc-tip');
+    for (const how of ['start', 'restart']) {
+      const a1 = await svcScene({ JobManager }, how, how);
+      ok(a1.answer.code === 'waiting-disk' && a1.answer.pending && !a1.answer.error && /^waiting for the disk: /.test(a1.answer.words) && a1.spawned === 1, `r10129 MUST A: a SERVICE's ${how === 'start' ? 'Start' : 'Restart (it is down)'} at the disk's bound is told the wait («waiting for the disk», its code) — never «started» — and ONE child appears at the landing`, a1);
+      const a2 = await svcScene(SVC_TIP, how + '-tip', how);
+      ok(a2.answer.ok && !a2.answer.code && !a2.answer.pending, `RED (the tip's code): the service's ${how} answered «started» while no child exists (the law above bites)`, a2);
+    }
+    // THE ONE ANSWER's CENSUS: start, restart and create build NO answer by hand — every ok they return is _startReply's. CONTROL: a
+    // planted hand-made return is named
+    const handMade = (src) => ['  create(spec, caller) {', '  restart(job, { caller = null } = {}) {', '  start(job, { caller = null } = {}) {'].flatMap((sig) => {
+      const i = src.indexOf(sig), j = i < 0 ? -1 : src.indexOf('\n  }\n', i);
+      if (i < 0 || j < 0) return [`${sig.trim()}: not found`];
+      const code = src.slice(i, j).split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+      return [...code.matchAll(/ok:\s*true|_waitAnswer\(|pending:\s*true|'waiting-disk'/g)].map((m) => `${sig.trim().split('(')[0]}: ${m[0]}`);
+    });
+    const JS_NOW = u2read('src/jobs.js');
+    ok(handMade(JS_NOW).length === 0 && JS_NOW.includes('  _startReply(job, { stopWords = null, after = null } = {}) {'), 'r10129 MUST A: EVERY ok answer of start, restart and create is made by ONE function (_startReply, from the job as it stands) — none built by hand at a return (a census of the three)', handMade(JS_NOW));
+    const plantedA = JS_NOW.replace("      if (['up', 'starting'].includes(job.state)) return this._startReply(job);", "      if (['up', 'starting'].includes(job.state)) return { ok: true };");
+    ok(handMade(plantedA).join() === 'start: ok: true', 'CONTROL (a hand-made answer planted in start): the census names it', handMade(plantedA));
+  }
+  {
+    // MUST B: WHAT A JOB COUNTS IN THE BUDGET is read in ONE place — a job measured in an EARLIER run, whose start now waits for the disk,
+    // counts its ask: a second start is judged beside it, and the status line shows its ask (never «unmeasured»). RED: the tip's order
+    // (the old reading first: the verdict «unmeasured», every start passes and all land together)
+    const measuredScene = async (JMod, tag) => {
+      const d = u2world('measured-' + tag, (dd) => [{ ...seedRec('jb-0574d222'), cmd: { argv: ['/bin/true'], cwd: dd }, memoryMb: 1500 }, { ...seedRec('jb-0574d223'), cmd: { argv: ['/bin/true'], cwd: dd }, memoryMb: 1500 }]);
+      const rec = stalled('held'), J = u2engine(JMod, d, rec);
+      J._instanceLimit = () => ({ mb: 16384, why: 'a made-up limit' });
+      const A = J.jobs.get('jb-0574d222'), B = J.jobs.get('jb-0574d223');
+      A._use = { mb: 900, at: Date.now() - 3600e3 };   // a reading of its EARLIER run (the sampler's only write; nothing clears it)
+      try { J._spawn(A, 'manual'); } catch { }
+      const waited = !!(A.runs[A.runs.length - 1] || {}).diskWait;
+      const v = J._budgetVerdict(B, M.memoryMbOf(B, J._memoryCtx({ hub: true })), null), facts = J._budgetFacts();
+      J.shutdown();
+      return { waited, judged: !!v.judged, holders: (v.holders || []).map((h) => `${h.id}:${h.mb}`), why: v.why || null, facts };
+    };
+    const g1 = await measuredScene({ JobManager }, 'cure');
+    ok(g1.waited && g1.judged && g1.holders.some((h) => h === 'jb-0574d222:1500') && g1.facts && !g1.facts.unmeasured && g1.facts.usedMb === 1500, 'r10129 MUST B: a job MEASURED IN AN EARLIER RUN whose start now waits for the disk counts its ASK (the one accessor): a second start is judged beside it; the status line shows the ask, never «unmeasured»', g1);
+    const g2 = await measuredScene(u2copy('    if (run.diskWait && !run._spawned) return { mb: M.budgetAskOf(', '    if (j._use) return j._use;   // the tip\'s order: an old reading first\n    if (run.diskWait && !run._spawned) return { mb: M.budgetAskOf(', 'the accessor\'s order', 'tip-order'), 'red');
+    ok(g2.waited && !g2.judged && g2.why === 'unmeasured', 'RED (the tip\'s order: the old reading first): the verdict «unmeasured» — the second start passes unjudged (the law above bites)', g2);
+    // (s1) A BOOT REPLAY is never refused by a guess: the waiting asks beside it are left out of its verdict (a slow disk refuses no
+    // replay a fast one would start); a person's start is judged beside them. RED: the waiting asks counted for a boot replay
+    const bootScene = async (JMod, tag) => {
+      const d = u2world('bootv-' + tag, (dd) => ['jb-0574d224', 'jb-0574d225', 'jb-0574d226'].map((id) => ({ ...seedRec(id), cmd: { argv: ['/bin/true'], cwd: dd } })));
+      const rec = stalled('held'), J = u2engine(JMod, d, rec);
+      J._instanceLimit = () => ({ mb: 16384, why: 'a made-up limit' });
+      for (const id of ['jb-0574d224', 'jb-0574d225']) { try { J._spawn(J.jobs.get(id), 'manual'); } catch { } }
+      const C = J.jobs.get('jb-0574d226'), mem = M.memoryMbOf(C, J._memoryCtx({ hub: true }));
+      const vb = J._budgetVerdict(C, mem, null, 'boot'), vm = J._budgetVerdict(C, mem, null, 'manual');
+      J.shutdown();
+      return { bootHolders: (vb.holders || []).length, bootRefused: !!vb.refused, manualJudged: !!vm.judged, manualHolders: (vm.holders || []).length };
+    };
+    const v1 = await bootScene({ JobManager }, 'cure');
+    ok(v1.bootHolders === 0 && !v1.bootRefused && v1.manualJudged && v1.manualHolders === 2, 'r10129 (s1): a BOOT REPLAY beside two starts waiting for the disk is NOT judged by their asks (never refused by a guess — the gate\'s comment holds); a person\'s start is judged beside them', v1);
+    const v2 = await bootScene(u2copy("    if (trigger === 'boot') { for (let k = running.length - 1; k >= 0; k--) if (running[k].use && running[k].use.waiting) running.splice(k, 1); }\n", '', 'the boot replay\'s verdict', 'boot-counted'), 'red');
+    ok(v2.bootHolders === 2, 'RED (the waiting asks counted for a boot replay): a slow disk alone judges — and can refuse — a replay (the law above bites)', v2);
+  }
+  {
+    // R5: STOPPING A SCHEDULE while its child's start waits for the disk ends that start (the ender the removal uses): no child at the
+    // landing. RED: the Stop's ender out (a child after the person stopped its schedule)
+    const cronStop = async (JMod, tag) => {
+      const d = u2world('cronstop-' + tag, (dd) => [{ id: 'jb-0574d227', kind: 'cron', name: 'u2 cron stop', state: 'scheduled', desiredUp: true, owner: {}, access: ACC, schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['/bin/true'], cwd: dd } } }, nextFireAt: Date.now() - 1000, runs: [], createdAt: T0 - H }]);
+      const rec = stalled('held'), J = u2engine(JMod, d, rec), cron = J.jobs.get('jb-0574d227');
+      const child = [...J.jobs.values()].find((x) => x.cronParent === 'jb-0574d227') || null;
+      const waited = !!(child && (child.runs[child.runs.length - 1] || {}).diskWait);
+      J.stop(cron); landAll(rec);
+      const c = child ? await childOf(J, child) : { spawned: 0 }, words = child ? wordsOf(J, child) : '';
+      killKid(child); J.shutdown();
+      return { waited, spawned: c.spawned, words };
+    };
+    const t1 = await cronStop({ JobManager }, 'cure');
+    ok(t1.waited && t1.spawned === 0 && /^not started: its schedule was stopped while it waited for the disk — no process was started$/.test(t1.words), 'r10129 R5: STOPPING A SCHEDULE while its child\'s start waits for the disk ends that start, said — no child at the landing (the removal\'s own ender)', t1);
+    const t2 = await cronStop(u2copy("    if (job.kind === 'cron') this._endDiskWaits(job, 'stopped');", '    // (the Stop ends no waiting child)', 'the Stop\'s ender', 'no-r5'), 'red');
+    ok(t2.spawned === 1, 'RED (the Stop\'s ender out): a child at the landing after the person stopped its schedule (the law above bites)', t2);
+  }
+  {
+    // R6: NO SPAWN, NO TIME — a run's clock is ONE rule (src/job-model.js ranFromOf): its spawn; none while it waits, none for a run that
+    // ended without a spawn (a Stop while it waited); an older release's run keeps its stamp. Every reader takes it (the snapshot's and
+    // both run lists' ranFrom; the card, the history row, the command, the agent's runStartedAt). RED: the ended run left unmarked
+    const model = [M.ranFromOf({ startedAt: 100, spawnedAt: 150 }), M.ranFromOf({ startedAt: 100, diskWait: true }), M.ranFromOf({ startedAt: 100, endedAt: 200, notSpawned: true }), M.ranFromOf({ startedAt: 100, endedAt: 200 })];
+    ok(model.join() === '150,,,100', 'r10129 R6: the ONE rule — a spawned run its spawn, a waiting run none, a run ended without a spawn none, an older release\'s run its stamp', model);
+    const noTimeScene = async (JMod, tag) => {
+      const d = u2world('notime-' + tag, u2task('jb-0574d228')), rec = u2stallSpec(standIn()), J = u2engine(JMod, d, rec), job = J.jobs.get('jb-0574d228');
+      try { J._spawn(job, 'manual'); } catch { }
+      const waiting = J.snapshot(job).run;
+      J.stop(job);
+      const ended = J.snapshot(job).run, raw = job.runs[job.runs.length - 1];
+      landAll(rec); await J.startAnswer(job, 0); killKid(job); J.shutdown();
+      return { waitingFrom: waiting.ranFrom, endedFrom: ended.ranFrom, cause: ended.cause, startedAt: raw.startedAt, notSpawned: !!raw.notSpawned };
+    };
+    const n1 = await noTimeScene({ JobManager }, 'cure');
+    ok(n1.waitingFrom === null && n1.endedFrom === null && n1.cause === 'not-started' && n1.notSpawned, 'r10129 R6: a run waiting for the disk, then stopped — its snapshot carries NO clock while it waits and none once it ended not started', n1);
+    const n2 = await noTimeScene(u2copy('    delete run.diskWait; run.notSpawned = true; run.endedAt = now();', '    delete run.diskWait; run.endedAt = now();', 'the never-spawned mark', 'no-mark'), 'red');
+    ok(n2.endedFrom === n2.startedAt, 'RED (the ended run left unmarked): its wait reads as running time — the clock from the ask (the law above bites)', n2);
+    const CLOCKS = [
+      ['src/jobs.js', 'const spawnOf = (run) => M.ranFromOf(run);', 'the engine\'s clocks'],
+      ['src/jobs.js', 'ranFrom: spawnOf(run),', 'the snapshot'],
+      ['src/server/jobs-wiring.js', 'ranFrom: M.ranFromOf(r), endedAt:', 'the panel\'s run list'],
+      ['src/server/jobs-wiring.js', '.map((r) => Object.assign({}, r, { ranFrom: M.ranFromOf(r) }))', 'the panel\'s whole runs'],
+      ['src/lib/jobs-panel.js', 'else if (run.ranFrom && !run.endedAt) bits.push(durationMark(Date.now() - run.ranFrom));', 'the card'],
+      ['src/lib/jobs-panel.js', "(run.ranFrom ? durationMark(run.endedAt - run.ranFrom) : t('not started'))", 'the history row'],
+      ['data/bin/vibespace-job', 'const t0 = run.ranFrom;', 'the command'],
+      ['src/agent-routes.js', 'runStartedAt: v.run && v.run.ranFrom }', 'the agent\'s words'],
+    ];
+    const clockTexts = Object.fromEntries([...new Set(CLOCKS.map((x) => x[0]))].map((rel) => [rel, u2read(rel)]));
+    const clockMissing = (texts) => CLOCKS.filter(([rel, needle]) => !(texts[rel] || '').includes(needle)).map(([, , what]) => what);
+    ok(clockMissing(clockTexts).length === 0, `r10129 R6: EVERY READER takes the run's ONE clock (${CLOCKS.map((x) => x[2]).join(', ')})`, clockMissing(clockTexts));
+    const plantedC = { ...clockTexts, 'data/bin/vibespace-job': clockTexts['data/bin/vibespace-job'].replace('const t0 = run.ranFrom;', 'const t0 = run.spawnedAt || run.startedAt;') };
+    ok(clockMissing(plantedC).join() === 'the command', 'CONTROL (a reader of its own clock planted in the command): the search names it', clockMissing(plantedC));
   }
   // RED CONTROL: the change removed — the old synchronous save (the writer bypassed)
   const jsrcU4 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
