@@ -286,7 +286,7 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const k2 = mk(K, A.D); let refused = null;
   try { k2.list(); k2.createProfile({ label: 'twice' }, { owner: { kind: 'instance', id: null } }); } catch (e) { refused = e && e.code; }
   const m2 = k2.hubMark(); k2.shutdown();
-  ok(m2.kind === 'twice' && refused === 'store_unread' && alive(A.pid) && String(m2.why).includes(String(h.pid)), 'ONE FOLDER TWICE: the second keeper holds its registry (nothing recorded, nothing adopted) and names the process that has the folder', { mark: m2, refused });
+  ok(m2.kind === 'twice' && refused === 'store_in_use' && alive(A.pid) && String(m2.why).includes(String(h.pid)), 'ONE FOLDER TWICE: the second keeper holds its registry (nothing recorded, nothing adopted) and names the process that has the folder', { mark: m2, refused });
   try { h.kill('SIGKILL'); } catch { } await sleep(50);
   const k3 = mk(K, A.D); await k3.boot(); const m3 = k3.hubMark(); const r3 = k3._reg().browsers[A.p.id];
   ok(m3.kind === 'mine' && r3 && r3.pid === A.pid && !r3.held, 'THE RESTART AFTER A HARD END: the holder gone — the folder\'s own at once (no wait), its browser re-owned', { mark: m3 });
@@ -323,6 +323,224 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const prod = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok(/browserKeeper = require\('\.\/browser-keeper'\)\.create\(\{[\s\S]{0,200}homeDir: require\('os'\)\.homedir\(\)/.test(prod) && /hubClaim: false/.test(fs.readFileSync(path.join(REPO, 'src/server/migrations.js'), 'utf8')),
     'the production hub hands its home from the wiring (its claim\'s place); the legacy-adopt migration\'s private keeper writes no claim (hubClaim: false)');
+}
+
+// ── ⑤ THE FOLLOW (主开发 r10133): A SET-ASIDE BROWSER's DOOR, ONE FOLDER TWICE's CYCLE, THE MOVE THAT LEAVES A LINK, THE CLAIM AT
+// THE SAME MOMENT, THE ORPHAN DOOR, THE DOUBT's DOOR, THE AGENT's VIEW, A CONVERSATION's OWN BROWSER — each with its red ──────────
+const os = require('os');
+const BP = require('../src/browser-profiles.js');
+const bpSrc = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8');
+const hmSrc = fs.readFileSync(path.join(REPO, 'src/hub-mark.js'), 'utf8');
+const MF = mutantCopies('hub-mark-follow', REPO);
+/** a keeper copy whose verdict module (or mark module) is a patched copy — the keeper requires each by its original path: rebound */
+const keeperWith = ({ bp = null, hm = null, k = kSrc }, tag) => {
+  let t = k;
+  if (bp) t = anchored(t, "require('../browser-profiles.js')", `require(${JSON.stringify(MF.write('src/browser-profiles.js', bp, tag + '-bp'))})`, 'the keeper\'s verdict module');
+  if (hm) t = anchored(t, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(MF.write('src/hub-mark.js', hm, tag + '-hm'))})`, 'the keeper\'s mark module');
+  return MF.load('src/server/browser-keeper.js', t, tag + '-k');
+};
+/** a holder of a profile folder: a node child carrying --user-data-dir and (optionally) the profile's launch mark, its standard
+ *  output a file (an attach-road Chrome's own witness when it lies in a data folder's browser-env), the folder's SingletonLock naming it */
+const holderOf = async (dir, mark, outFile) => {
+  fs.mkdirSync(dir, { recursive: true }); if (outFile) fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  const fd = outFile ? fs.openSync(outFile, 'a') : 'ignore';
+  const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', '--', `--user-data-dir=${dir}`, ...(mark ? [`--vibespace-keeper=${mark}`] : [])], { detached: true, stdio: ['ignore', fd, 'ignore'] });
+  if (typeof fd === 'number') fs.closeSync(fd);
+  c.unref(); holders.push(c);
+  let st = null; for (let i = 0; i < 40 && st == null; i++) { st = PI.starttimeOf(c.pid); if (st == null) await sleep(25); }
+  try { fs.unlinkSync(path.join(dir, 'SingletonLock')); } catch { /* none */ }
+  fs.symlinkSync(`${os.hostname()}-${c.pid}`, path.join(dir, 'SingletonLock'));
+  return { pid: c.pid, start: st, kill: () => { try { c.kill('SIGKILL'); } catch { } } };
+};
+const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise((r) => t.on('exit', r)); fs.writeFileSync(claimOf(id), JSON.stringify({ path: fs.realpathSync(D), pid: t.pid, start: 1 })); };
+
+// MUST 3: A SET-ASIDE BROWSER ALWAYS HAS A DOOR — judged again at every read: nothing of it alive ⇒ released, and its start runs
+{
+  const A = await hubA('release');
+  const DB1 = copyOf(A.D, 'release'), DB2 = copyOf(A.D, 'release-r');
+  const heldAt = async (Kmod, DB) => { const kB = mk(Kmod, DB); try { await kB.boot(); return !!(kB._reg().browsers[A.p.id] || {}).held; } finally { kB.shutdown(); flush(); } };
+  const h1 = await heldAt(K, DB1), h2 = await heldAt(K, DB2);
+  try { await A.k.stop(A.p.id); } catch { } await sleep(150);   // the original's browser ends: nothing of the set-aside record runs now
+  const later = async (Kmod, DB) => {
+    const kB = mk(Kmod, DB); const out = {};
+    try { await kB.boot(); const r = kB._reg().browsers[A.p.id] || {}; out.held = !!r.held; out.state = r.state || null; try { await kB.start(A.p.id); out.start = 'started'; } catch (e) { out.start = e && e.code; } try { await kB.stop(A.p.id); } catch { } }
+    finally { kB.shutdown(); flush(); }
+    return out;
+  };
+  const L3 = await later(K, DB1);
+  ok(h1 === true && L3.held === false && L3.start === 'started', 'MUST 3: a browser set aside whose processes are gone is RELEASED at the next read of the registry (kept stopped, as the release keeps a dead record) and its start runs — never browser_held for good', { h1, L3 });
+  const skip = keeperWith({ k: anchored(kSrc, "      if (!rec || typeof rec !== 'object' || !isLocalRec(rec)) continue;\n      // r10133 MUST 3", "      if (!rec || typeof rec !== 'object' || !isLocalRec(rec) || rec.held) continue;   /* RED: a held record never judged again */\n      // r10133 MUST 3", 'the held record judged again') }, 'skip');
+  const R3 = await later(skip, DB2);
+  ok(h2 === true && R3.start === 'browser_held', 'RED (a held record skipped by the proof) — its start answers browser_held with no door; the MUST 3 leg is red on it', R3);
+  A.k.shutdown(); flush();
+}
+// MUST 4: ONE FOLDER TWICE, its cycle — its own code and words, the notice filed ONCE while the other process holds it
+{
+  const A = await hubA('twice2');
+  const id = idOf(A.D); try { await A.k.stop(A.p.id); } catch { } A.k.shutdown(); flush();
+  const h = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); holders.push(h);
+  let st = null; for (let i = 0; i < 40 && st == null; i++) { st = PI.starttimeOf(h.pid); if (st == null) await sleep(25); }
+  fs.writeFileSync(claimOf(id), JSON.stringify({ path: fs.realpathSync(A.D), pid: h.pid, start: st }));
+  const cycle = async (Kmod) => {
+    const t0 = tray.length; const k2 = mk(Kmod, A.D, { unreadRetry: { firstMs: 50, maxMs: 50 } }); let code = null;
+    try { try { k2.list(); k2.createProfile({ label: 'twice2' }, { owner: { kind: 'instance', id: null } }); } catch (e) { code = e && e.code; } await sleep(450); }
+    finally { k2.shutdown(); }
+    const items = tray.slice(t0).filter((x) => x.itemKey === 'browser-registry-held');
+    return { code, filed: items.length, words: items[0] ? String(items[0].text) : '' };
+  };
+  const C4 = await cycle(K);
+  ok(C4.code === 'store_in_use' && C4.filed === 1 && /Another VibeSpace process is using this data folder/.test(C4.words) && !/\d{3,}/.test(C4.words), 'MUST 4: one folder twice answers its OWN code (store_in_use, as the API reference says), says another VibeSpace process uses this data folder and what to do (no number), and its notice is filed ONCE while re-reads find the other still there', C4);
+  const lift = keeperWith({ k: anchored(kSrc, "    if (heldReg) return;   // r10133 MUST 4", "    /* RED: the lift's bookkeeping while still held */ //", 'no lift while held') }, 'lift');
+  const R4 = await cycle(lift);
+  ok(R4.filed > 1, 'RED (the release\'s lift bookkeeping while still held) — the notice is resolved and filed again at every re-read; the MUST 4 leg is red on it', R4);
+  try { h.kill('SIGKILL'); } catch { }
+}
+// (a) A MOVE THAT LEAVES A LINK at the old path: the old place reaches THIS folder's own id file — a move, never the doubt
+{
+  const moved = async (Kmod, tag) => {
+    const A = await hubA(tag); const id = idOf(A.D); try { await A.k.stop(A.p.id); } catch { } A.k.shutdown(); flush();
+    await deadClaim(id, A.D);   // the first hub gone
+    const D2 = A.D + '-moved'; fs.renameSync(A.D, D2); fs.symlinkSync(D2, A.D);
+    const kM = mk(Kmod, D2); let m = null; try { await kM.boot(); m = kM.hubMark(); } finally { kM.shutdown(); flush(); }
+    return { kind: m && m.kind, same: m && m.id === id };
+  };
+  const La = await moved(K, 'link');
+  ok(La.kind === 'mine' && La.same, '(a) a data folder MOVED with a link left at its old path: the old place reaches this folder\'s own id file (its device and inode) — a MOVE, its mark kept, no false doubt', La);
+  const noSame = keeperWith({ hm: anchored(hmSrc, "      if (hereFile) {", "      if (false) {   /* RED: the old place judged by its path alone */", 'the same file by device and inode') }, 'nosame');
+  const Ra = await moved(noSame, 'link-r');
+  ok(Ra.kind === 'doubt', 'RED (the old place by its path alone) — the link reads as a data folder still there: a false doubt holds every browser; the (a) leg is red on it', Ra);
+}
+// (d) THE CLAIM AT THE SAME MOMENT (a placed stall, never load): a rival start claims this folder between this start's verdict and its write
+{
+  const stalled = async (Kmod, tag) => {
+    const D = path.join(ROOT, `stall-${tag}-${++seq}`); fs.mkdirSync(D, { recursive: true });
+    const k0 = mk(K, D); k0.list(); const id = idOf(D); k0.shutdown(); flush();
+    await deadClaim(id, D);
+    const rv = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); holders.push(rv);
+    let st = null; for (let i = 0; i < 40 && st == null; i++) { st = PI.starttimeOf(rv.pid); if (st == null) await sleep(25); }
+    const claimStall = () => fs.writeFileSync(claimOf(id), JSON.stringify({ path: fs.realpathSync(D), pid: rv.pid, start: st }));
+    const k1 = mk(Kmod, D, { claimStall }); let code = null, m = null;
+    try { try { k1.createProfile({ label: 'stall' }, { owner: { kind: 'instance', id: null } }); } catch (e) { code = e && e.code; } m = k1.hubMark(); } finally { k1.shutdown(); flush(); try { rv.kill('SIGKILL'); } catch { } }
+    return { kind: m && m.kind, code };
+  };
+  const Ld = await stalled(K, 'd');
+  ok(Ld.kind === 'twice' && Ld.code === 'store_in_use', '(d) two starts of ONE folder at the same moment: the rival\'s claim is found live at this start\'s write — this start holds its registry (one folder twice), never both «mine»', Ld);
+  const over = keeperWith({ hm: anchored(hmSrc, "  if (cur && cur.pid !== doc.pid && typeof alive === 'function' && alive(cur.pid, cur.start) === true) throw", "  if (false) throw   /* RED: the claim overwritten */", 'a live claim wins') }, 'over');
+  const Rd = await stalled(over, 'dr');
+  ok(Rd.kind === 'mine' && Rd.code == null, 'RED (the claim overwritten on EEXIST, as it stood) — both starts own the folder; the (d) leg is red on it', Rd);
+}
+// MUST 5: THE ORPHAN DOOR — each folder's kind (held / another / unmarked / orphan), and a folder a live process holds is never set aside
+{
+  const BTR = require('../src/server/browser-trace.js');
+  const crypto = require('crypto');
+  const D = path.join(ROOT, `orph-${++seq}`); fs.mkdirSync(D, { recursive: true });
+  const kO = mk(K, D); kO.list();
+  const base = path.join(HOME, '.agent-browser'), n = seq;
+  const folder = (name, tok) => { const d = path.join(base, name); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'Local State'), '{}'); if (tok) fs.writeFileSync(path.join(d, '.vibespace-lineage'), tok); return d; };
+  const tokOurs = crypto.randomBytes(16).toString('hex'), tokOther = crypto.randomBytes(16).toString('hex');
+  kO._reg().dirHosts['/remembered/by-this-registry-' + n] = { tok: tokOurs, at: Date.now(), hosts: [os.hostname()] };   // this registry remembers that token
+  const judge = async (Tmod, tag) => {
+    const dHeld = folder(`orph-held-${n}-${tag}`), dAnother = folder(`orph-another-${n}-${tag}`, tokOther), dUnmarked = folder(`orph-unmarked-${n}-${tag}`), dOurs = folder(`orph-ours-${n}-${tag}`, tokOurs);
+    const hh = await holderOf(dHeld, null, null);
+    const T = Tmod.create({ dataDir: D, homeDir: HOME, keeper: kO, log });
+    try {
+      const o = await T.orphans(); const kinds = Object.fromEntries((o.orphans || []).map((x) => [path.basename(x.dir), x.kind]));
+      let refused = null; try { T.forgetOrphan(dHeld); } catch (e) { refused = { code: e && e.code, message: String(e && e.message) }; }
+      return { kinds: { held: kinds[path.basename(dHeld)], another: kinds[path.basename(dAnother)], unmarked: kinds[path.basename(dUnmarked)], orphan: kinds[path.basename(dOurs)] }, refused, untouched: fs.existsSync(path.join(dHeld, 'Local State')) };
+    } finally { try { T.shutdown(); } catch { } hh.kill(); }
+  };
+  const J = await judge(BTR, 'k');
+  ok(J.kinds.held === 'held' && J.kinds.another === 'another' && J.kinds.unmarked === 'unmarked' && J.kinds.orphan === 'orphan' && J.refused && J.refused.code === 'held_by_process' && !/\bpid\b/.test(J.refused.message) && J.untouched,
+    'MUST 5, THE ORPHAN DOOR: Housekeeping kinds each folder by its own facts — held (a live process holds it), another (a lineage token this registry never made), unmarked (no token), orphan (this registry\'s own) — and a held folder\'s Forget is refused by name (no number), the folder untouched', J);
+  const btSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-trace.js'), 'utf8');
+  const noHeld = MF.load('src/server/browser-trace.js', anchored(btSrc, "      if (h) throw namedError('held_by_process',", "      if (false) throw namedError('held_by_process',", 'the held refusal'), 'noheld');
+  const R5 = await judge(noHeld, 'r');
+  ok(!R5.refused && !R5.untouched, 'RED (no held check) — a folder a live process holds is moved aside by the person\'s Forget; the MUST 5 leg is red on it', R5);
+  kO.shutdown(); flush();
+}
+// (b) THE DOUBT NEVER LOSES ITS ONLY DOOR: its For-you item stands while the doubt stands (a dismissal is not an answer); filed by the hub
+{
+  const A = await hubA('doubt-door'); const id = idOf(A.D); try { await A.k.stop(A.p.id); } catch { } A.k.shutdown(); flush();
+  await deadClaim(id, A.D);
+  const DB = copyOf(A.D, 'doubt-door');
+  const items = [];
+  const ut = { add: (k, it) => { const f = items.find((x) => x.itemKey === it.itemKey); if (f) { f.status = 'open'; f.n++; return { id: f.id }; } const e = { id: 'd-' + items.length, status: 'open', n: 1, ...it }; items.push(e); return { id: e.id }; },
+    forSession: () => items.map((x) => ({ ...x })), filedEver: (k, key) => items.some((x) => x.itemKey === key) };
+  const run = async (Kmod) => {
+    items.length = 0; const kB = mk(Kmod, DB, { userTodos: ut });
+    try { await kB.boot(); const m = kB.hubMark(); const first = items.length; if (items[0]) items[0].status = 'dismissed'; kB.list(); return { kind: m.kind, first, open: items.filter((x) => x.status === 'open').length, by: items[0] ? items[0].by : null }; }
+    finally { kB.shutdown(); flush(); }
+  };
+  const Lb = await run(K);
+  ok(Lb.kind === 'doubt' && Lb.first === 1 && Lb.open === 1 && Lb.by === 'system', '(b) THE DOUBT NEVER LOSES ITS ONLY DOOR: dismissed, its For-you item stands again at the next view while the doubt stands — filed by the hub itself, never as an agent\'s', Lb);
+  const once = keeperWith({ k: anchored(kSrc, "    try { if (typeof userTodos.forSession === 'function' && (userTodos.forSession('browser') || []).some((i) => i && i.status === 'open' && i.itemKey === itemKey)) return; } catch { /* file it */ }", "    try { if (typeof userTodos.filedEver === 'function' && userTodos.filedEver('browser', itemKey)) return; } catch { /* file it */ }   /* RED: filed once ever */", 'the doubt filed again while it stands') }, 'filedonce');
+  const Rb = await run(once);
+  ok(Rb.open === 0, 'RED (the doubt filed once ever) — dismissed, the doubt has no door left; the (b) leg is red on it', Rb);
+}
+// (h) THE AGENT's VIEW of a browser set aside, read through a REAL lease (statusFor takes a browser key): no number, no held field
+{
+  const A = await hubA('agentview');
+  const DB = copyOf(A.D, 'agentview');
+  const view = async (Kmod) => {
+    const kB = mk(Kmod, DB); const KEYH = 'bk-0000ab01';
+    try {
+      await kB.boot();
+      kB._reg().leases.push({ profileId: A.p.id, browserKey: KEYH, sessionId: 'sess-agentview', targetId: null, since: Date.now(), input: 'agent', viewers: 0, carrierLostAt: null });
+      const av = kB.statusFor(KEYH); const s = JSON.stringify(av || null);
+      return { read: !!av && s.includes(A.p.id), hasPid: s.includes(`"pid":${A.pid}`), hasHeld: s.includes('"held"'), held: !!(kB._reg().browsers[A.p.id] || {}).held };
+    } finally { kB.shutdown(); flush(); }
+  };
+  const Lh = await view(K);
+  ok(Lh.held && Lh.read && !Lh.hasPid && !Lh.hasHeld, '(h) THE AGENT\'s VIEW of a browser set aside, through a real lease: it names the browser, never its process number nor the held field (the person\'s alone)', Lh);
+  const keeps = keeperWith({ k: anchored(kSrc, "const held = rest.held; delete rest.held;", "const held = rest.held;   /* RED: the agent's view keeps held */", 'the agent view without held') }, 'keepsheld');
+  const Rh = await view(keeps);
+  ok(Rh.hasHeld, 'RED (an agent view that keeps the held field) — the (h) leg is red on it', Rh);
+  try { await A.k.stop(A.p.id); } catch { } A.k.shutdown(); flush();
+}
+
+// MUST 6: A CONVERSATION's OWN BROWSER AND THE ATTACH ROAD, at keeper level (r9826: three live browsers a keeper in the scenes) — a copy
+// beside its live original retires nothing of the original's conversation browser and starts nothing in its namespace
+{
+  const BE = require('../src/server/browser-env.js'); const KEYE = 'bk-0000e6e6';
+  const D = path.join(ROOT, `a-m6-${++seq}`); fs.mkdirSync(D, { recursive: true });
+  const kA = mk(K, D, { liveKeys: () => new Set([KEYE]) }); await kA._facts.probeVersion();
+  const envOf = (dataDir) => BE.create({ dataDir, homeDir: HOME, serverSetting: (k) => settings[k], log, socketDirBase: SB }).envFor({ browserKey: KEYE, cwd: HOME });
+  const envA = envOf(D);
+  const pairEnv = (pairs) => Object.fromEntries((pairs || []).map((x) => { const t = String(x), i = t.indexOf('='); return [t.slice(0, i), t.slice(i + 1)]; }));
+  const nsE = pairEnv(envA.pairs).AGENT_BROWSER_NAMESPACE || `vs-${KEYE}`;
+  let eStart = null; try { await kA.ensureEphemeral({ browserKey: KEYE, sessionId: 'sess-m6', envPairs: envA.pairs, sessionName: 'm6', variant: envA.variant }); eStart = 'started'; } catch (e) { eStart = e && e.code; }
+  const eRec = Object.values(kA._reg().browsers).find((r) => r && r.state === 'ready' && (kA._reg().profiles.find((x) => x.id === r.profileId) || {}).owner && kA._reg().profiles.find((x) => x.id === r.profileId).owner.id === KEYE) || null;
+  // the attach road: a named profile whose record is an attach-road launch — its Chrome a child writing into A's own browser-env/attach
+  const R = kA.createProfile({ label: 'attach m6' }, { owner: { kind: 'instance', id: null } });
+  const ach = await holderOf(R.dir, R.id, path.join(fs.realpathSync(D), 'browser-env', 'attach', `${R.id}.log`));
+  kA._reg().browsers[R.id] = { profileId: R.id, state: 'ready', launch: 'attach', pid: ach.pid, starttime: ach.start, browser: { pid: ach.pid, starttime: ach.start, dir: R.dir }, hub: kA.hubMark().id, startedAt: Date.now() };
+  kA.createProfile({ label: 'm6 commit' }, { owner: { kind: 'instance', id: null } });   // a write of A's registry: the planted record on disk
+  flush();
+  const scene = async (Kmod, tag) => {
+    const DB = copyOf(D, tag), c0 = fake.calls().length;
+    const kB = mk(Kmod, DB); const out = {};
+    try {
+      await kB.boot();
+      const envB = envOf(DB);
+      try { await kB.ensureEphemeral({ browserKey: KEYE, sessionId: 'sess-m6-b', envPairs: envB.pairs, sessionName: 'm6 b', variant: envB.variant }); out.eph = 'started'; } catch (e) { out.eph = e && e.code; }
+      out.calls = fake.calls().slice(c0).filter((c) => c.ns === nsE).map((c) => c.verb);
+      out.ephAlive = !!(eRec && alive(eRec.pid)); out.attachAlive = alive(ach.pid);
+      const bR = kB._reg().browsers[R.id] || {}; out.attachHeld = !!bR.held;
+    } finally { try { kB.shutdown(); } catch { } flush(); }
+    return out;
+  };
+  const M6 = await scene(K, 'm6');
+  ok(eStart === 'started' && !!eRec && M6.eph === 'browser_held' && M6.calls.length === 0 && M6.ephAlive && M6.attachAlive && M6.attachHeld,
+    'MUST 6: a copy beside its live original — the original\'s CONVERSATION browser is never retired by the copy\'s boot nor started by the copy (refused browser_held by name: no call under its namespace, its daemon alive), and its ATTACH-ROAD record (its Chrome\'s output file in the original\'s data folder) is set aside, the Chrome alive', { eStart, M6 });
+  const noRetireGuard = keeperWith({ k: anchored(kSrc, "      if (reg.browsers[profileId] && reg.browsers[profileId].held) return { removed: false, kept: true,", "      if (false) return { removed: false, kept: true,", 'the retire guard') }, 'noretire');
+  const R6a = await scene(noRetireGuard, 'm6-r1');
+  ok(R6a.calls.length > 0 || !R6a.ephAlive, 'RED (no retire guard) — the copy\'s boot retires the conversation record and its close reaches the original\'s browser under the shared namespace; the MUST 6 leg is red on it', R6a);
+  const noStartGuard = keeperWith({ k: anchored(kSrc, "if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText('')); }", "if (false) throw namedError('browser_held', B.heldRefusalText('')); }   /* RED */", 'the conversation start\'s refusal') }, 'nostart');
+  const R6b = await scene(noStartGuard, 'm6-r2');
+  ok(R6b.eph !== 'browser_held' && (R6b.calls.length > 0 || !R6b.ephAlive), 'RED (no refusal at the conversation\'s start) — the copy starts in the original\'s namespace; the MUST 6 leg is red on it', R6b);
+  try { ach.kill(); } catch { }
+  try { for (const id of Object.keys(kA._reg().browsers)) { try { await kA.stop(id); } catch { } } } catch { }
+  kA.shutdown(); flush();
 }
 
 fake.reap();

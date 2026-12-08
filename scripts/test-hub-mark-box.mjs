@@ -38,11 +38,12 @@ for (const d of [path.join(HOME, '.agent-browser'), XDG, TMP, SOCK, path.join(DA
 const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: TMP, home: HOME });
 BASE_ENV.XDG_RUNTIME_DIR = XDG;
 /** a process this run started, HELD by its identity (pid + start) with its tree — the end ends it by that identity, never by a number */
+const skips = [];   // 主开发 r10133 (h): a leg not read is SAID in the verdict («SKIP: …»), never a green
 const own = (pid, what) => { const id = Number.isInteger(pid) ? held.proc.idOf(pid) : null; if (id) { held.add(id, what, 'this run'); held.addTree(pid, what, 'this run'); } return id; };
 
 // ── ① THE ATTACH ROAD's WITNESS ──
 const exe = ATL.chromeExecutable(BASE_ENV);
-if (!exe) console.log(`  · ① SKIP: no Chrome of the attach road on PATH (${(BASE_ENV.PATH || '').slice(0, 200)}) — the witness is NOT read on this machine`);
+if (!exe) { const w = `① no Chrome of the attach road on PATH (${(BASE_ENV.PATH || '').slice(0, 200)}) — the attach witness is not read on this machine`; skips.push(w); console.log(`  · ${w}`); }
 else {
   const prof = path.join(ROOT, 'p-' + crypto.randomBytes(4).toString('hex')), logFile = path.join(DATA, 'browser-env', 'attach', path.basename(prof) + '.log');
   fs.mkdirSync(prof, { recursive: true, mode: 0o700 });
@@ -70,7 +71,7 @@ else {
 
 // ── ② A DRIVER DAEMON's WITNESS ──
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-if (!REAL_AB) console.log(`  · ② SKIP: ${DRIVER.skip} no real agent-browser resolves on PATH past the shim`);
+if (!REAL_AB) { const w = `② ${DRIVER.skip} no real agent-browser resolves on PATH past the shim — the daemon's witness is not read on this machine`; skips.push(w); console.log(`  · ${w}`); }
 else {
   const ns = 'vs-bp-' + crypto.randomBytes(4).toString('hex'), cfg = path.join(DATA, 'browser-env', `machine-${ns.slice(3)}.json`);
   fs.writeFileSync(cfg, JSON.stringify({}));
@@ -103,4 +104,6 @@ const endV = verdict(held);
 console.log(`the end: ${ended.signalled.length} process(es) the run held were still running (ended by pid + start time, ${ended.hard.length} by the hard signal) — ${endV.line}`);
 ok(endV.standing.length === 0, `THE END's OWN VERDICT (B-1279): ${endV.line}`, endV.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`));
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
+for (const w of skips) console.log(`SKIP: ${w}`);
+if (skips.length === 2) { console.log('\nSKIP: neither witness could be read here — no leg ran on this machine'); process.exit(0); }   // never a green when nothing was judged
 report();

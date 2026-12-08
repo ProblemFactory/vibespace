@@ -399,7 +399,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   installTimeoutMs = null,
   podStartMs: podStartOpt = undefined /* B-079b N5b: this pod's own start (ms) — a suite's seam; undefined ⇒ read once from /proc on a pod, null elsewhere */,
   hubFacts = null /* row B-456e U1: a suite's process facts for the proof of a record (src/hub-mark.js recordProof) */,
-  hubClaim = true /* row B-456e U1: false = a PRIVATE keeper (the legacy-adopt migration's) — not a hub: it writes no claim, whatever home it is handed */ } = {}) {
+  hubClaim = true /* row B-456e U1: false = a PRIVATE keeper (the legacy-adopt migration's) — not a hub: it writes no claim, whatever home it is handed */,
+  claimStall = null /* r10133 (d): a suite's placed stall, called right before the claim's write (a rival start at that very moment) */ } = {}) {
   // row B-456e U1 (主开发 r9829 (1)): THE CLAIM's HOME is the one this keeper is HANDED — never a home read inside it (the default
   // above): a keeper made with no home makes no claim (its reason said once), so a suite's keeper never writes under a real home
   const handedHome = (() => { const o = arguments[0]; return o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, 'homeDir') && typeof o.homeDir === 'string' && o.homeDir ? o.homeDir : null; })();
@@ -863,6 +864,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // waits (the journal alone told nobody); one item a hold, resolved at the read
   const HELD_NOTICE = 'VibeSpace cannot read {file}, the file of your browser profiles, right now — so the agent browsers wait. Nothing is written over it, and VibeSpace reads it again by itself.';
   const HELD_TORN = 'VibeSpace cannot use {file}, the file of your browser profiles: its bytes are not a whole profile list (torn or damaged) — so the agent browsers wait. Nothing is written over it, and reading it again will not mend it: put back a copy from a backup.';   // its read r3 (S1): torn bytes ASK in words that say a read again will not mend them
+  // r10133 MUST 4: ONE FOLDER TWICE has its own words — the file reads fine; ANOTHER VibeSpace process uses this data folder (no number)
+  const HELD_INUSE = 'Another VibeSpace process is using this data folder, so this one keeps away from its browser profiles and the agent browsers wait. Stop the other one, or start this one with a data folder of its own; it looks again by itself.';
   const HELD_ITEM_KEY = 'browser-registry-held';   // its read r2 (S1): ONE identity in the store — a re-file (a later run, new words) is the same item
   const HELD_DETAIL = 'If this stays: the file is {path} — check that VibeSpace can read it (its storage answers, its permissions), or put back a copy from a backup; VibeSpace reads it again by itself.';   // its read r1 (S2): the way out when a read again cannot fix it
   let heldItemId = null, heldItemTorn = false, heldNoStoreSaid = false;
@@ -872,7 +875,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function fileHeldNotice() {
     const torn = heldItemTorn || !!(heldReg && heldReg.state === 'corrupt');
     if (heldItemId && torn === heldItemTorn) return;
-    const key = torn ? HELD_TORN : HELD_NOTICE;   // its read r2 (S3): no raw code in the words; r3 (S1): torn bytes have their own
+    const inUse = !!(heldReg && heldReg.code === 'store_in_use');
+    const key = torn ? HELD_TORN : inUse ? HELD_INUSE : HELD_NOTICE;   // its read r2 (S3): no raw code in the words; r3 (S1): torn bytes have their own
     const text = key.replace('{file}', STORE_FILE);
     if (!userTodos || typeof userTodos.add !== 'function') { if (!heldNoStoreSaid) { heldNoStoreSaid = true; log.warn?.(`[browser] ${text} (no For-you store is wired, so only this journal says so)`); } return; }   // r3 (N4): once
     // B-44f3 × the held registry (the meeting, lane bl-windows): For you itself held unread ⇒ the notice WAITS for its read (whenRead),
@@ -907,9 +911,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** the words a person reads while the registry is held */
   function heldWords() {
+    if (heldReg && heldReg.code === 'store_in_use') return 'another VibeSpace process is using this data folder — stop it, or start this one with a data folder of its own; it looks again by itself';   // r10133 MUST 4: no number
     return heldReg ? `${STORE_FILE} in VibeSpace's data folder could not be read (${heldReg.code}); ${heldP ? 'a read of it is still waiting for the storage to answer, and its answer is used the moment it comes' : 'VibeSpace reads it again every few minutes'}. No profile is lost: nothing is written over it, and the agent browsers wait until it reads.` : null;
   }
-  function refuseIfHeld(what) { if (!loaded) ensureLoaded(); if (heldReg) throw namedError('store_unread', `${what}: ${heldWords()}`); }   // loaded first: the hold is known
+  function refuseIfHeld(what) { if (!loaded) ensureLoaded(); if (heldReg) throw namedError(heldReg.code === 'store_in_use' ? 'store_in_use' : 'store_unread', `${what}: ${heldWords()}`); }   // r10133 MUST 4: one folder twice by its own code (kb-api)   // loaded first: the hold is known
   function heldRetrySoon() {
     if (heldT || heldStopped) return;
     const n = ++heldTries;
@@ -936,6 +941,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // and the owed boot would then judge and commit the EMPTY registry (the original harm); the next try reads afresh
     try { loadFrom(read); } catch (e) { heldReg = was; reg = B.normalizeRegistry(null);   /* the HOLD FIRST, then the empty registry (must 1's class): every write the load queued refuses from here */
       log.warn?.(`[browser] ${STORE_FILE}: the read's load failed: ${e && e.message} — held again`); holdRegistry({ code: 'load-threw', why: String((e && e.message) || e) }); return; }   // the READ answer — no second read (r3 N19: a half-loaded registry is not kept while held)
+    if (heldReg) return;   // r10133 MUST 4: the load held AGAIN (one folder twice: the other process still runs) — no lift, no resolve, no boot, no waiters; its notice stands, filed once
     heldTries = 0; heldSaid = false; heldSaveSaid = false;
     resolveHeldNotice();   // round wm6qxcqcw: the notice the hold filed goes with it
     if (!heldReg) closeStaleHeldNotices();   // its read r2 (S2): …and one a previous run left open — after the load RETURNED (a load that threw held again above)
@@ -1326,6 +1332,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function ephemeralFor(browserKey) { ensureLoaded(); const k = String(browserKey || ''); const p = reg.profiles.find((x) => isEph(x) && x.owner && String(x.owner.id) === k); return p ? ephRow(p) : null; } // B-7a30: one key's lookup computes one key
   function list() {
     ensureLoaded();
+    if (hub.kind === 'doubt') fileDoubt();   // r10133 (b): a person's view finds the doubt's door standing
     const browsers = {};
     for (const [id, r] of Object.entries(reg.browsers)) browsers[id] = browserView(r);
     for (const id of lockKept.keys()) { const b = browsers[id]; if (!b) browsers[id] = { profileId: id, held: keptHolderView(id) }; else if (!b.held) browsers[id] = { ...b, held: keptHolderView(id) }; }   // r10002 (1)
@@ -1500,26 +1507,36 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const hub = { kind: null, id: null, why: '', oldPath: null, here: null, claimFile: null, loadedAt: 0, said: new Set() };
   const hubSay = (k, line) => { if (hub.said.has(k)) return; hub.said.add(k); log.warn?.(`[browser] ${line}`); };
   const PROCLESS = (() => { try { return !fs.existsSync('/proc/self/stat'); } catch { return true; } })();   // the machine has no process facts at all
-  const hubFactsOf = () => hubFacts || {
+  // r10133 (e): ONE set of facts a proof — this data folder's real path resolved ONCE when the facts are made (a proof, a start's lock
+  // read), never once a record
+  const hubFactsOf = () => hubFacts || (() => { const own = orphanDirs(); return {
     procless: PROCLESS,
     alive: (pid, starttime) => { const v = PIH.aliveIdentity({ pid, starttime }); return v === true ? true : v === false ? false : null; },
     configOf: (pid) => { const e = F.procEnvOf(pid, ['AGENT_BROWSER_CONFIG']); return e ? (e.AGENT_BROWSER_CONFIG || '') : null; },
     outputOf: (pid) => { try { return fs.readlinkSync(`/proc/${pid}/fd/1`); } catch { return null; } },
-    ownConfig: (f) => orphanDirs().some((d) => String(f).startsWith(d + path.sep)),
-    ownOutput: (f) => orphanDirs().some((d) => String(f).startsWith(d + path.sep)),
-  };
+    ownConfig: (f) => own.some((d) => String(f).startsWith(d + path.sep)),
+    ownOutput: (f) => own.some((d) => String(f).startsWith(d + path.sep)),
+  }; })();
   function writeIdDoc(doc) {
     try { HMK.writeIdFile(CONFIG_DIR, { ...doc, at: now() }); return true; }
     catch (e) { hubSay('id-write', `the hub mark could not be written (${e && e.message}) — this run keeps its id in memory; the next start mints again`); return false; }
   }
   /** the claim in the HANDED home: made, or retaken when its holder is gone (never a refusal to start a browser: r9829 (1)) */
-  function makeClaim() {
+  function makeClaim({ judging = false } = {}) {
     hub.claimFile = null;
     if (!handedHome || hubClaim === false) { hubSay('no-home', hubClaim === false ? 'a private keeper (not a hub): no claim is made' : 'no home was handed to this keeper: no claim is made (its browsers work as the release; a copy of this data folder is not told apart)'); return false; }
     const doc = { path: hub.here, pid: process.pid, start: PIH.starttimeOf(process.pid), at: now() };
     try {
-      hub.claimFile = HMK.writeClaim(handedHome, hub.id, doc); return true;   // made exclusively (two starts at once, one claim); retaken when its holder is gone
-    } catch (e) { hubSay('claim-write', `the hub's claim could not be written under ${handedHome} (${e && e.message}) — its browsers work as the release; a copy of this data folder is not told apart`); return false; }
+      if (typeof claimStall === 'function') claimStall({ home: handedHome, id: hub.id, here: hub.here });   // a suite's PLACED stall: a rival start at this very moment
+      hub.claimFile = HMK.writeClaim(handedHome, hub.id, doc, { alive: (pid, start) => hubFactsOf().alive(pid, start) }); return true;
+    } catch (e) {
+      // r10133 (d): another start holds or won the claim at the same moment — judged again: the same folder ⇒ ONE FOLDER TWICE (held);
+      // another folder with this id ⇒ this one is a COPY and takes its own mark (once)
+      if (judging && e && (e.code === 'claim_held' || e.code === 'claim_lost') && e.holder) {
+        if (e.holder.path === hub.here) { Object.assign(hub, { kind: 'twice', why: `this data folder is in use by VibeSpace pid ${e.holder.pid} (it claimed it at the same moment)` }); return false; }
+        if (hub.kind === 'mine') { const from = e.holder.path; Object.assign(hub, { kind: 'copy', id: HMK.mintHubId(), copiedFrom: from, why: `the VibeSpace at ${from} claimed this id at the same moment` }); writeIdDoc({ id: hub.id, path: hub.here }); return makeClaim(); }
+      }
+      hubSay('claim-write', `the hub's claim could not be written under ${handedHome} (${e && e.message}) — its browsers work as the release; a copy of this data folder is not told apart`); return false; }
   }
   /** THE VERDICT, synchronous at the load (the load reads the registry synchronously today): the id file and the claim, two small
    *  local files (≤ 4 KB each, src/hub-mark.js readSmallSync) — the census rows carry that reason */
@@ -1540,7 +1557,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     let id = v.id;
     if (v.kind === 'new' || v.kind === 'copy') { id = HMK.mintHubId(); writeIdDoc({ id, path: here }); }
     Object.assign(hub, { kind: v.kind === 'new' ? 'mine' : v.kind, id, why: v.why, oldPath: v.oldPath || null, copiedFrom: v.kind === 'copy' ? v.oldPath : null });
-    if (hub.kind === 'mine' || hub.kind === 'copy') makeClaim();
+    if (hub.kind === 'mine' || hub.kind === 'copy') makeClaim({ judging: true });
     if (hub.kind === 'copy') hubSay('copy', `this data folder is a COPY of the VibeSpace at ${v.oldPath}, which runs: it takes its own mark (${id}) — none of that VibeSpace's browsers is adopted, signalled or closed here`);
     if (hub.kind === 'away') hubSay('away', `this data folder ${v.why}: its running browsers are held until the old place is read (nothing adopted, nothing ended)`);
   }
@@ -1548,15 +1565,26 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  (2)); else it is set aside, stopped (its leases stay: a held browser is never started for them). Run again after a move is proven (the held-pending records). */
   function proveRecords() {
     if (!hub.kind) return;
-    const facts = hubFactsOf(), heldNow = [];
+    const facts = hubFactsOf(), heldNow = [], released = [];
     for (const rec of Object.values(reg.browsers)) {
-      if (!rec || typeof rec !== 'object' || !isLocalRec(rec) || rec.held) continue;
+      if (!rec || typeof rec !== 'object' || !isLocalRec(rec)) continue;
+      // r10133 MUST 3: A SET-ASIDE BROWSER ALWAYS HAS A DOOR THAT WORKS — judged again at every read of the registry: nothing of it alive
+      // by its number AND start (each held identity told dead, never «cannot be told») ⇒ released, kept stopped as the release keeps a
+      // record whose processes are gone, then proven like any record; anything alive or not told keeps it held (its End stays offered)
+      if (rec.held) {
+        const h = rec.held, ids = [Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null, h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : null].filter(Boolean);
+        const dead = ids.every((x) => x.start != null && String(x.start) !== '' && facts.alive(x.pid, x.start) === false);
+        if (!dead) continue;
+        delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now();
+        released.push(rec.profileId);
+      }
       const v = HMK.recordProof(rec, { myId: hub.id, kind: hub.kind, facts });
       if (v.own) { if (v.stamp && hub.id && rec.hub !== hub.id) rec.hub = hub.id; if (v.foreign) rec.foreign = v.foreign; else delete rec.foreign; continue; }   // foreign: nothing alive, never this hub's to act on by identity   // r5919: a start writes nothing it only read — the stamp rides the next real write (the next start proves the same)
       const other = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || hub.copiedFrom || null) : (hub.kind === 'copy' ? hub.copiedFrom : null);
       HMK.holdRecord(rec, { why: v.why, whose: v.whose, other, at: now() });
       heldNow.push(rec.profileId);   // r5919: no write for it — the next start sets it aside again by the same facts
     }
+    if (released.length) hubSay('released:' + released.join(','), `${released.length} browser record(s) set aside before are released: nothing of them runs any more (${released.join(', ')}) — kept stopped; their next start runs`);
     if (heldNow.length) {   // its leases stay as read: a held browser is never started for them (browser_held, by name) — the conversation reads where the person decides
       hubSay('held:' + heldNow.join(','), `${heldNow.length} browser record(s) set aside at the load (not this VibeSpace's, or not proven): ${heldNow.join(', ')} — never adopted, signalled or closed here; the person decides on each row`);
     }
@@ -1581,7 +1609,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** THE OLD PLACE, read once off the loop at the boot (bounded): a move is proven, or the doubt stands, or it waits */
   async function settleAway() {
     if (hub.kind !== 'away' || !hub.oldPath || !hub.id) return hub.kind;
-    const r = await HMK.oldPlace(hub.oldPath, hub.id);
+    const r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) });   // r10133 (a): this folder's own id file, by device and inode
     if (r.answer === 'gone') { hubSay('moved', `this data folder MOVED from ${hub.oldPath} (${r.why}): it keeps its mark ${hub.id}, and its held browsers are proven again`); moveHere(); }
     else if (r.answer === 'holds') { hub.kind = 'doubt'; hub.why = r.why; hubSay('doubt', `THE DOUBT: ${r.why} — a copy of it, or the leftover of a move? Its running browsers are held (nothing adopted, nothing ended) until the person answers in For you`); fileDoubt(); }
     else { hub.why = r.why; hubSay('away-not-read', `${r.why}: its running browsers stay held; the next start reads it again`); }
@@ -1591,9 +1619,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function fileDoubt() {
     if (!userTodos || typeof userTodos.add !== 'function') { hubSay('doubt-no-tray', 'the doubt could not be filed in For you (no tray in this process) — its browsers stay held'); return; }
     const itemKey = `browser-hub-doubt:${hub.id}`;
-    try { if (typeof userTodos.filedEver === 'function' && userTodos.filedEver('browser', itemKey)) return; } catch { /* file it */ }
+    // r10133 (b): THE DOUBT NEVER LOSES ITS ONLY DOOR — while it stands its item stands: filed again whenever no open one is found (a
+    // dismissal is not an answer), and filed by the hub itself, never as an agent's
+    try { if (typeof userTodos.forSession === 'function' && (userTodos.forSession('browser') || []).some((i) => i && i.status === 'open' && i.itemKey === itemKey)) return; } catch { /* file it */ }
     const w = B.hubDoubtItem({ oldPath: hub.oldPath, here: hub.here });
-    try { userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'high', by: 'agent', itemKey, text: w.text, detail: w.detail, i18n: w.i18n, action: { type: 'browser-hub-doubt', hub: hub.id } }); }
+    try { userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'high', by: 'system', itemKey, text: w.text, detail: w.detail, i18n: w.i18n, action: { type: 'browser-hub-doubt', hub: hub.id } }); }
     catch (e) { hubSay('doubt-file', `the doubt could not be filed in For you (${e && e.message}) — its browsers stay held`); }
   }
   /** the person's answer to the doubt (the owner's door only): 'move' | 'copy' → {ok, kind, released?} */
@@ -1619,10 +1649,12 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!rec || !rec.held) return { ok: false, code: 'not_held', error: 'this browser is not set aside' };
     const h = rec.held, ended = [];
     const ids = [Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null, h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : null].filter(Boolean);
-    for (const x of ids) { const r = x.start != null ? await endProcess(x.pid, x.start, { termMs: 5000, site: 'the person\'s End of a browser set aside' }) : 'unproven'; ended.push({ pid: x.pid, result: r }); }
+    // r10133 MUST 3 / (c): «unproven» (that number is no longer that process) counts as gone; a record with no recorded start answers
+    // «unrecorded» — never «the number belongs to another process» — and keeps its End and its way on (close it there, or by hand)
+    for (const x of ids) { const r = x.start != null && String(x.start) !== '' ? await endProcess(x.pid, x.start, { termMs: 5000, site: 'the person\'s End of a browser set aside' }) : 'unrecorded'; ended.push({ pid: x.pid, result: r }); }
     h.ended = { at: now(), result: ended.map((x) => `${x.pid}: ${x.result}`).join(', ') };
     log.warn?.(`[browser] ${profileId}: the person ENDED a browser set aside (${h.whose}${h.other ? `, ${h.other}` : ''}): ${h.ended.result}`);
-    if (ended.every((x) => x.result === 'ended' || x.result === 'gone')) { delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now(); rec.note = O.endedNote({ why: 'the person ended it (it was set aside)', at: now() }); }
+    if (ended.every((x) => x.result === 'ended' || x.result === 'gone' || x.result === 'unproven')) { delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now(); rec.note = O.endedNote({ why: 'the person ended it (it was set aside)', at: now() }); }
     dirty = true; commit(); notify();
     return { ok: true, ended };
   }
@@ -1658,12 +1690,24 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const old = hub.id, from = hub.oldPath;
     hub.id = HMK.mintHubId(); hub.kind = 'mine'; hub.copiedFrom = from; hub.oldPath = null;
     writeIdDoc({ id: hub.id, path: hub.here }); makeClaim();
+    const facts = hubFactsOf(), restamped = [];
     for (const rec of Object.values(reg.browsers)) {
       if (!rec) continue;
       if (rec.held && rec.held.whose === 'pending') { rec.held.whose = 'another'; rec.held.other = from; rec.held.why = `a copy of the VibeSpace at ${from} (the person's answer)`; continue; }
-      if (rec.hub === old && (Number(rec.startedAt) || 0) >= hub.loadedAt) rec.hub = hub.id;   // started during the doubt: this hub's own
+      // r10133 (f): a browser this hub started DURING the doubt is this hub's BY ITS OWN WITNESS — its daemon's launch config, or its
+      // attach-road Chrome's own output file, under THIS data folder — never by a clock: restamped with the new mark, nothing ended
+      if (rec.hub === old && !rec.held && witnessedHere(rec, facts)) { rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); }
     }
+    if (restamped.length) hubSay('copy-restamped', `${restamped.length} browser(s) started here during the question are this VibeSpace's by their own process facts: ${restamped.join(', ')}`);
     dirty = true;
+  }
+  /** a record's own process carries THIS data folder's witness (its daemon's launch config, or its attach Chrome's output file) */
+  function witnessedHere(rec, facts = hubFactsOf()) {
+    const cfg = Number.isInteger(rec.pid) && facts.alive(rec.pid, rec.starttime) === true ? facts.configOf(rec.pid) : null;
+    if (cfg && facts.ownConfig(cfg)) return true;
+    const b = rec.browser && Number.isInteger(rec.browser.pid) ? rec.browser : null;
+    const out = b && facts.alive(b.pid, b.starttime) === true ? facts.outputOf(b.pid) : null;
+    return !!(out && facts.ownOutput(out));
   }
   /** lane engine-args-string: line `n` of a config the keeper wrote (under CONFIG_DIR only) — the driver's refusal names its file + line */
   const ownConfigLine = (f, n) => { const r = path.resolve(String(f)); if (!r.startsWith(CONFIG_DIR + path.sep)) return null; try { return fs.readFileSync(r, 'utf8').split('\n')[n - 1] || null; } catch { return null; } };

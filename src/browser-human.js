@@ -417,7 +417,7 @@ function humanRefusalText(code, facts = {}, tIn) {
     case 'not_ours': return t('VibeSpace only connects to this browser — open it where it runs.');
     case 'backend_unavailable': return t("“{label}”'s browser can't run on this computer right now — open its switch dialog to see why.", { label });
     case 'browser_restarting': return t('The browser is restarting on another backend — try again in a moment.');
-    case 'profile_locked': return Number.isInteger(f.pid) ? t('“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first.', { label, pid: f.pid }) : t('“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first.', { label });
+    case 'profile_locked': return Number.isInteger(f.pid) ? t('“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first, or End it from its row («End it…»).', { label, pid: f.pid }) : t('“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first, or End it from its row («End it…»).', { label });
     case 'browser_unstable': return t('Its browser keeps closing — press Stop on its row first, then try again.');
     case 'cap': return t('{n} browsers are running on this computer — the most it runs at once. Stop one, then Browse yourself again.', { n: num(f.n) || 6 });
     case 'not_browsing': return t('You are not browsing “{label}” any more.', { label });

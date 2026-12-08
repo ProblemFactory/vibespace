@@ -18412,6 +18412,10 @@ export default {
   "Not ended — that process number now belongs to another process": "未结束——这个进程号现在属于另一个进程",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "Not ended — the browser did not exit": "未结束——浏览器没有退出",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "That browser had already exited — nothing to end": "那个浏览器已经退出了——无需结束",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
+  "“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "“{label}” 被一个不是 VibeSpace 启动的浏览器打开着（pid {pid}）——它可能是你自己的 Chrome。请先关闭它，或在它的那一行结束它（「结束它…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
+  "“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "“{label}” 被一个不是 VibeSpace 启动的浏览器打开着——它可能是你自己的 Chrome。请先关闭它，或在它的那一行结束它（「结束它…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
+  "Another VibeSpace process is using this data folder, so this one keeps away from its browser profiles and the agent browsers wait. Stop the other one, or start this one with a data folder of its own; it looks again by itself.": "另一个 VibeSpace 进程正在使用这个数据文件夹，所以这个 VibeSpace 不碰它的浏览器配置，智能体浏览器会等待。请停止另一个，或者给这个 VibeSpace 用它自己的数据文件夹启动；它会自己再查看。",   // row B-456e U1 follow, 主开发 r10133 MUST 4 (lane bl-vault): one folder twice
+  "Not ended — VibeSpace never recorded when that browser started, so it cannot tell it from another program; close it in the VibeSpace that started it, or by hand": "未结束——VibeSpace 从未记录那个浏览器的启动时间，无法把它和别的程序区分开；请在启动它的那个 VibeSpace 里关闭它，或手动关闭",   // row B-456e U1 follow, 主开发 r10133 (c) (lane bl-vault)
   "End the browser of {label}?": "结束 {label} 的浏览器？",   // row B-456e U1 (lane bl-vault)
   "Its processes are ended by their identity; its tabs close, the logins in its folder stay. Nothing else is touched.": "按身份结束它的进程；标签页会关闭，文件夹中的登录状态保留。不会触及其他任何东西。",   // row B-456e U1 (lane bl-vault)
   "End it": "结束",   // row B-456e U1 (lane bl-vault)
