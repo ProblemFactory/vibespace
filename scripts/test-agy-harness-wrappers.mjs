@@ -1792,8 +1792,9 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
     await w.until(() => { const p = placesOf(w, kind); return p.written + p.box + p.handed >= 2; }, 3000, 'a second place (none)').catch(() => null);
   };
   // THE SCENES: a person's line waits at the held context door (door), after a stray result (stray), or in a held sign-in (unauth); a peer's
-  // frame waits in a restarted agy's sign-in gate that stalls (stall), or in a held sign-in (unauth)
-  const doorScene = async (name, wrapper, first, second) => {
+  // frame waits in a restarted agy's sign-in gate that stalls (stall), in a held sign-in (unauth), or — since B-ea39's peer ask (its train
+  // form, 主开发 r10177) — at the held context door after a stray result (door, `kind` 'peer')
+  const doorScene = async (name, wrapper, first, second, kind = 'person') => {
     const tok = `vsst_w1t${name}`, home = path.join(ROOT, `w1t-${name}`); fs.mkdirSync(home, { recursive: true }); holding.add(tok);
     const w = startWrapper({ wrapper, env: { HOME: home, AGY_WEBUI_RESUME_ID: P0, VIBESPACE_API: API2, VIBESPACE_SESSION_TOKEN: tok, AGY_WEBUI_CTX_WAIT_MS: '60000' } });
     try {
@@ -1801,8 +1802,9 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
       if (first === 'result') {
         w.send({ type: 'chat-input', text: 'a stray one', msgId: 'e1' });
         await w.until(() => held(tok) >= 1, 8000, 'e1 in its wait');
-        w.send({ type: 'chat-input', text: `measured1525 ${TEXT.person}`, msgId: 'a' });
-        await w.until(() => w.all('queue_changed').some((r) => (r.items || []).some((x) => x.msgId === 'a')), 8000, 'A queued');
+        if (kind === 'peer') w.send({ type: 'peer-message', text: TEXT.peer, fromName: 'session F', kind: 'peer' });   // its peer ask is held at the door
+        else w.send({ type: 'chat-input', text: `measured1525 ${TEXT.person}`, msgId: 'a' });
+        await w.until(() => w.all('queue_changed').some((r) => (r.items || []).some((x) => (kind === 'peer' ? x.kind === 'peer' : x.msgId === 'a'))), 8000, 'A queued');
         goOne(tok);   // e1 goes; A's own ask (at e1's result) is held while the stray result ends it
         await w.until(() => w.all('prompt_end').length >= 2, 12000, 'e1 ended, then A by the stray result');
       } else {
@@ -1811,9 +1813,9 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
         await act(w, first);
       }
       if (second === 'exit') await closed(w);
-      else { await act(w, second); goAll(tok); await settle(w, 'person'); }
+      else { await act(w, second); goAll(tok); await settle(w, kind); }
       const qs = w.all('queue_changed');
-      return { ...placesOf(w, 'person'), lastQueue: qs.length ? (qs[qs.length - 1].items || []).map((x) => x.msgId) : null };
+      return { ...placesOf(w, kind), lastQueue: qs.length ? (qs[qs.length - 1].items || []).map((x) => x.msgId) : null };
     } catch (e) { return { err: e.message }; } finally { goAll(tok); await w.stop(); }
   };
   const unauthScene = async (name, wrapper, kind, first, { lines = null } = {}) => {
@@ -1859,7 +1861,6 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
     if (a === 'exit') return 'the exit ends the wrapper: nothing lands after it';
     if (a === 'signin') return 'a failed sign-in ends the wrapper (it stops agy): nothing lands after it';
     if (b === 'result') return 'a result is placed only right after the previous turn\'s own (the stand-in\'s stray turn), before any act of the leg';
-    if (a === 'result' && kind === 'peer') return 'a peer frame has no context wait, and its sign-in wait on a spoken agy ends before the stray result is read';
     if (a === 'result' && b === 'steer') return 'after a result ended it the prompt is neither queued nor active: a steer cannot land on it';
     if (a === 'result' && b === 'signin') return 'the stray turn\'s agy is signed in: its sign-in cannot fail';
     return null;
@@ -1869,7 +1870,7 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
   const run = (c, wrapper = WRAPPER, tag = '') => {
     const name = `${c.kind[1]}${c.a.slice(0, 2)}${c.b.slice(0, 2)}${tag}`;
     if (c.kind === 'person') return c.b === 'signin' ? unauthScene(name, wrapper, 'person', c.a) : doorScene(name, wrapper, c.a, c.b);
-    return c.b === 'signin' ? unauthScene(name, wrapper, 'peer', c.a) : stallScene(name, wrapper, c.a, c.b);
+    return c.b === 'signin' ? unauthScene(name, wrapper, 'peer', c.a) : c.a === 'result' ? doorScene(name, wrapper, c.a, c.b, 'peer') : stallScene(name, wrapper, c.a, c.b);
   };
   const formed = cells.filter((c) => !c.named);
   const results = [];
