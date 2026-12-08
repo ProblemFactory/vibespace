@@ -328,6 +328,7 @@ function fail(res, e) {
     ...(e?.action ? { action: e.action } : {}), ...(Array.isArray(e?.waysOut) && e.waysOut.length ? { waysOut: e.waysOut } : {}), ...(e?.needsConfirm ? { needsConfirm: true } : {}), ...(e?.provider ? { provider: e.provider } : {}), ...(e?.integrationId ? { integrationId: e.integrationId } : {}),
     // lane H verify r2: a thrown `browser_paused` (an agent's detach while the user drives) carries when, like a resolve's; `profile_locked` names the holder pid
     ...(Number.isInteger(e?.takenAt) && e.takenAt > 0 ? { takenAt: e.takenAt, lastUserInputAt: e.lastUserInputAt || 0 } : {}), ...(Number.isInteger(e?.holderPid) ? { holderPid: e.holderPid } : {}),
+    ...(e?.endable === true ? { endable: true } : {}), ...(e?.mine === true ? { mine: true } : {}),   // row B-456e U1's follow: whether the row offers the End, and whose
     // the rebuilt switch dialog: a switch whose target did not START carries its rollback facts (whatever the code) —
     // the dialog words the answer by them first: `restored` (the profile is back as it was), `from`, `to`
     ...(typeof e?.restored === 'boolean' ? { restored: e.restored, from: e.from || null, to: e.to || null } : {}),
@@ -1584,7 +1585,7 @@ async function attachPin(k, f, v, verb = null) {
     console.warn(`[browser] ${f.browserKey}: its pinned profile ${v.profileId} "${label}" did not open — ${e && (e.code || '')} ${e && e.message}`);
     return { ok: false, code: (e && e.code) || 'launch_failed', pinned: true, pinnedProfile: { id: v.profileId, label },
       error: `your pinned profile "${label}" did not open: ${String((e && e.message) || e)} — tell the user; nothing else was opened instead`,
-      ...(e && e.remedy ? { remedy: e.remedy } : {}), ...(e && Number.isInteger(e.holderPid) ? { holderPid: e.holderPid } : {}), handles: v.handles || [] };
+      ...(e && e.remedy ? { remedy: e.remedy } : {}), ...(e && Number.isInteger(e.holderPid) ? { holderPid: e.holderPid } : {}), ...(e && e.endable === true ? { endable: true } : {}), ...(e && e.mine === true ? { mine: true } : {}), handles: v.handles || [] };
   }
   try { k.clearPinFailure?.(f.browserKey); } catch { /* optional */ }
   k.tell(f.browserKey); // the verb's own set change never earns it a one-time profile_changed

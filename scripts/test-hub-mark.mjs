@@ -398,8 +398,13 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   const Bm = MF.load('src/browser-profiles.js', MARK_DOOR, 'markdoor-pure');
   ok(V({ holder: h() }, Bm).kind === 'own-orphan', 'RED (the mark door) — the mark alone gives own-orphan; the table is red on it');
   // the refusal's words: this profile's, unproven, no number, what to do
-  const rf = BP.profileLockedRefusal({ label: 'Q', dir: D, verdict: V({ holder: h() }) });
-  ok(rf.code === 'profile_locked' && /cannot prove it started/.test(rf.error) && /End it from its row/.test(rf.error) && !/\bpid\b/.test(rf.error), 'its refusal says whose it may be and what to do there, with no process number', rf.error);
+  // the End is said only when the row offers it: a holder the keeper KEPT (`endable`, keepHolder at the start, the heal and the reaper)
+  const rf = BP.profileLockedRefusal({ label: 'Q', dir: D, verdict: { ...V({ holder: h() }), endable: true } });
+  const rf0 = BP.profileLockedRefusal({ label: 'Q', dir: D, verdict: V({ holder: h() }) });
+  ok(rf.code === 'profile_locked' && rf.mine === true && rf.endable === true && /cannot prove it started/.test(rf.error) && /End it from its row/.test(rf.error) && !/\bpid\b/.test(rf.error) && rf0.mine === true && rf0.endable === undefined && /cannot prove it started/.test(rf0.error) && !/End it/.test(rf0.error) && /close it by hand/.test(rf0.error) && !/\bpid\b/.test(rf0.error),
+    'its refusal says whose it may be and what to do there, with no process number — the End only when the row offers it (a kept holder), and the refusal carries both facts to the person\'s words', { kept: rf.error, notKept: rf0.error });
+  const Bend = MF.load('src/browser-profiles.js', anchored(bpSrc, "${v.endable ? 'End it from its row in the Browser panel if it is yours", "${true ? 'End it from its row in the Browser panel if it is yours", 'the End said only when kept'), 'endalways');
+  ok(/End it from its row/.test(Bend.profileLockedRefusal({ label: 'Q', dir: D, verdict: V({ holder: h() }) }).error), 'RED (the End promised whatever the row offers — the follow\'s first words) — the leg above is red on it');
 }
 // MUST 2 (PURE): while the verdict is not settled, a dead record stamped with THIS id is foreign, as the unstamped one is
 {

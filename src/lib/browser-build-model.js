@@ -457,7 +457,7 @@ export const RESTART_HUMAN_CODES = Object.freeze(['browsing_yourself', 'profile_
 export function restartRefusalWords(r, { label = '', human = null } = {}, t) {
   const code = String((r && r.code) || '');
   if (!code) return '';
-  const facts = { label: String(label || ''), act: 'restart', ...(Number.isInteger(r.holderPid) ? { pid: r.holderPid } : {}) };
+  const facts = { label: String(label || ''), act: 'restart', ...(Number.isInteger(r.holderPid) ? { pid: r.holderPid } : {}), ...(r.endable === true ? { endable: true } : {}), ...(r.mine === true ? { mine: true } : {}) };
   const own = typeof human === 'function' && RESTART_HUMAN_CODES.includes(code) ? human(code, facts, t) : '';
   if (own) return own;
   // the restart routes' own refusals (src/routes/browser.js — the profile's and the session's Restart)

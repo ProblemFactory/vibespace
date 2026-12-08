@@ -2959,11 +2959,13 @@ function profileLockedRefusal({ label = '', dir = '', verdict = {} } = {}) {
     // it, or the person's End on its row (the same process, checked again); never ended by VibeSpace itself
     // r10133 ten lines (7): a marked holder this VibeSpace cannot prove its own — no number, what to do there
     : v.mine
-      ? `${who}'s profile directory ${dir} is open in a VibeSpace browser of this profile that this VibeSpace cannot prove it started — End it from its row in the Browser panel if it is yours, or stop it in the VibeSpace that started it; then run the command again`
+      ? `${who}'s profile directory ${dir} is open in a VibeSpace browser of this profile that this VibeSpace cannot prove it started — ${v.endable ? 'End it from its row in the Browser panel if it is yours, or stop it in the VibeSpace that started it' : 'stop it in the VibeSpace that started it, or close it by hand'}; then run the command again`
     : v.user
       ? `${who}'s profile directory ${dir} is open in a browser VibeSpace did not start (pid ${v.pid}) — it may be your own browser — close it first${v.endable ? ', or End it from its row in the Browser panel (VibeSpace checks it is still that same process)' : ''}, then run the command again (VibeSpace never ends ${v.endable ? 'it by itself' : 'a browser it did not start'}; an agent: ask the user, it may be theirs)`
       : `${who}'s profile directory ${dir} is held by another browser process (pid ${v.pid}${v.host ? ' on ' + v.host : ''}) — ${v.why || 'not provably VibeSpace\'s'}. VibeSpace does not end it${v.endable ? ' by itself' : ''}; once it has exited (stop it from the Browser panel if it is VibeSpace's${v.endable ? ', or End it from its row there — VibeSpace checks it is still that same process' : ''}), run the command again`;
-  return { code: 'profile_locked', error, holderPid: Number.isInteger(v.pid) ? v.pid : null };
+  // the row's End is offered only for a holder the keeper KEPT (`endable`) — the person's words say it only then; `mine`: a VibeSpace browser
+  // of this profile this one cannot prove (never «a browser VibeSpace did not start»)
+  return { code: 'profile_locked', error, holderPid: Number.isInteger(v.pid) ? v.pid : null, ...(v.endable === true ? { endable: true } : {}), ...(v.mine === true ? { mine: true } : {}) };
 }
 // ── LANE PROFILE-LOCK-ROLL (2026-10-01): the launch-host lineage, and what a takeover leaves on the profile ──
 /** The hostnames a profile's browser record says this keeper launched on (`hosts` = every distinct one, newest last;
