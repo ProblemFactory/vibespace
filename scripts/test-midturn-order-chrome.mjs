@@ -44,8 +44,19 @@
 //      whose title names the stop (and its press asks once — Cancel sends nothing); the turn ends ⇒ AFTER the landing it
 //      stands at the head of its own turn, right below the first turn's answer; a reload draws the same (RED on 278f98778: the
 //      bubble by its send time, above the subagent's card and the first answer; the chip's «injects it now», a press unasked)
-// Shots: $VS_MIDTURN_SHOTS (a dir), else the kit's $VS_UI_SHOTS_DIR/test-midturn-order-chrome — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, and ⑩'s three
-//      (agy-before-landing, agy-chip-asks, agy-after-landing).
+// B-f3d9 U2 (主开发 r10243 (5)): ⑪ THE PAGE's OTHER HALF IN A PAGE — the fixture agy behind the REAL agy-wrapper (W1's records), each slow
+//      turn held by the leg's own file (chosen by the conversation's folder): a message pushed while a turn with a subagent runs waits
+//      «Queued», its title and the strip's head saying the wait, the turn's age and the one start the stream showed (the ticker moves
+//      it); a second message is steered over it (the chip's one question, «Stop and send»): the running turn is stopped, the steering
+//      message lands at its «written», the pushed one waits again below that turn and, after the leg's release, lands at its own
+//      «written» at the head of its turn; a reload draws the same. Then a second conversation: a turn held, a message pushed, the
+//      wrapper killed outright (SIGKILL, by its own birth record) — the window turns read-only and the bubble reads «Not delivered»
+//      with this harness's stopped words («resume the conversation, then send it again»). The scene the steer cannot place by order:
+//      W1's «not_written» steered-over (a steer landing while the pushed message's prompt sits in its context / sign-in wait) — the fast
+//      legs (test-midturn-order §15) carry that record road.
+// Shots: $VS_MIDTURN_SHOTS (a dir), else the kit's $VS_UI_SHOTS_DIR/test-midturn-order-chrome — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, ⑩'s three
+//      (agy-before-landing, agy-chip-asks, agy-after-landing) and ⑪'s four (u2-pushed-waiting, u2-floating-again, u2-landed-at-written,
+//      u2-stopped-not-delivered).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,6 +65,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, runnerFontEnv, realClicker, stopWrapper, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endId, PI as PROC_ID } from './lib/ends-by-identity.mjs';   // ⑪: a wrapper killed outright, by its own birth record (the kill law in a suite)
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -290,8 +302,10 @@ fs.writeFileSync(launcher, `#!/bin/sh\ncase "$1" in --version) echo "2.1.312 (Cl
 // HELPER_HOLD form: the scene's looks, the press and its Cancel all happen inside the turn by order; the fixture's own bound
 // only keeps a stand-in from lingering). Env set here: the hub's own env never reaches an agent process whole
 const AGY_HOLD = path.join(scratchDir('mto-agy-hold'), 'turn-done');
+// ⑪ (B-f3d9 U2): each of its two conversations holds its slow turns on a file of its own, chosen by the conversation's folder (agy's cwd)
+const U2_HOLD = path.join(scratchDir('mto-u2-hold'), 'turn-done'), U2K_HOLD = path.join(scratchDir('mto-u2k-hold'), 'turn-done');
 const agyLauncher = path.join(scratchDir('mto-agy-bin'), 'agy');
-fs.writeFileSync(agyLauncher, `#!${process.execPath}\nprocess.env.AGY_STUB_SLOW_GATE = ${S(AGY_HOLD)};\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
+fs.writeFileSync(agyLauncher, `#!${process.execPath}\nconst c = process.cwd();\nprocess.env.AGY_STUB_SLOW_GATE = c.includes('mto-u2k-') ? ${S(U2K_HOLD)} : c.includes('mto-u2-') ? ${S(U2_HOLD)} : ${S(AGY_HOLD)};\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
 const [PORT, CDP_PORT] = await freePorts(2);
 let journal = '';
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...envNoBus } = process.env;   // a scratch hub never reaches the desktop bus
@@ -625,7 +639,8 @@ else {
   console.log(`  BEFORE: ${tags(before).join(' · ')}`);
   const m10 = before[at(before, 'AGM')] || {};
   ok(at(before, 'AGM') === before.length - 1 && at(before, 'AGM') > lastAt(before, 'spawn') && at(before, 'AG1') < at(before, 'spawn') && at(before, 'said:AG1') < 0, '⑩ BEFORE THE LANDING: the message the agent has not been handed is drawn BELOW the subagent\'s row the turn made after it was sent — the last row (RED: today it is drawn by its send time, above that row)', tags(before));
-  ok(m10.chipText === 'Queued' && m10.chipTitle === 'Waiting for the running turn to end — pressing it stops that turn and sends this now', '⑩ …its chip says «Queued», and its title the TRUE thing on this harness: pressing it stops the running turn (RED: «steering it injects it now»)', m10);
+  // B-f3d9 U2b (主开发 r10243 (2)) RESTATED: the title also says the wait's age and the one subagent start this turn showed
+  ok(m10.chipText === 'Queued' && /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started\) — pressing it stops that turn and sends this now$/.test(m10.chipTitle || ''), '⑩ …its chip says «Queued», and its title the TRUE thing on this harness: pressing it stops the running turn (RED: «steering it injects it now»); since U2b, the wait\'s age and the witnessed start ride it', m10);
   await shot('agy-before-landing');
   // U1b in the page: the chip's press ASKS before it stops the running turn — Cancel, and nothing is sent
   const DIALOG = `[...document.querySelectorAll('.dialog')].find((d) => (d.textContent || '').includes('Stop the running turn and send this now?'))`;
@@ -665,6 +680,108 @@ else {
   await load('en');
   ok(verdictOf((await open()).ok), '⑩ the window after a reload');
   ok(verdictOf(await until(async () => S(tags(await agyRows())) === live10, 15000)), '⑩ …a reload draws the same order', { reload: tags(await agyRows()), live: JSON.parse(live10) });
+}
+
+// ── ⑪ B-f3d9 U2 (主开发 r10243 (5)): THE PAGE's OTHER HALF IN A PAGE — before and after, pictures for the owner ──
+// The fixture agy behind the REAL agy-wrapper on this hub (W1's records: «written», «not_written»); every slow turn HELD by a file the
+// leg writes ($AGY_STUB_SLOW_GATE, chosen by the conversation's folder in the launcher) — the scenes go by ORDER, never a margin of seconds
+console.log('⑪ (B-f3d9 U2) Antigravity: a message pushed while a turn runs waits with its words, is steered over by another, waits again and lands at its «written»; a conversation that ends with a message still waiting');
+await load('en');
+const cwd5 = scratchDir('mto-u2-cwd'), cwd6 = scratchDir('mto-u2k-cwd');
+atExit.push(() => { for (const f of [U2_HOLD, U2K_HOLD]) { try { fs.writeFileSync(f, 'done\n'); } catch { } } for (const root of [cwd5, cwd6]) { try { endRootedProcesses(root); } catch { } } });
+ctl2.send(S({ type: 'create', backend: 'antigravity', mode: 'chat', cwd: cwd5, reqId: 'c5', name: 'midturn agy u2', cols: 80, rows: 24 }));
+await until(() => frames.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === 'c5'), 20000);
+const created5 = frames.find((m) => m.type === 'created' && m.reqId === 'c5') || null;
+// THE ROWS of a U2 window, top to bottom: the person's messages by their tag, the subagent's row, «Interrupted», each answer by the
+// tag it echoes (after the wrapper's context block); the chip's state, words and title
+const U2_ROWS = `(() => { const v = window.__mto; const byId = new Map((v._messages || []).map((m) => [m.id, m]));
+  return [...v._messageList.children].filter((el) => el.dataset && el.dataset.msgId && byId.has(el.dataset.msgId)).map((el) => { const m = byId.get(el.dataset.msgId);
+    const t = (m.content || []).map((b) => (b.type === 'text' || b.type === 'system_info' ? b.text : '')).join(' ').replace(/<vibespace-context>[\\s\\S]*?<\\/vibespace-context>/g, '');
+    const tag = (/\\bU2[AMNKQ]\\b/.exec(t) || [null])[0], chip = el.querySelector('[data-queue-state]');
+    const label = m.role === 'user' ? (tag || 'user') : m.role === 'tool' ? ((m.backendMeta && m.backendMeta.title === 'invoke_subagent') || (m.taskInfo && m.taskInfo.subId) ? 'spawn' : 'tool')
+      : m.role === 'assistant' ? (tag ? 'said:' + tag : 'said') : m.role === 'system' && /^Interrupted/.test(t) ? 'Interrupted' : null;
+    return label && { label, chip: chip ? chip.dataset.queueState : null, chipText: chip ? chip.textContent.trim() : null, chipTitle: chip ? chip.title : null };
+  }).filter(Boolean); })()`;
+const u2Rows = () => ev(U2_ROWS);
+const u2At = (o, l) => (o || []).findIndex((r) => r.label === l);
+const u2Tags = (o) => (o || []).map((r) => r.label + (r.chip ? `[${r.chip}]` : ''));
+const bubbleOf = (word) => `(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => x.role === 'user' && JSON.stringify(x.content).includes(${S(word)})).pop();
+  return (m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id)) || null; })()`;
+const inView = (word) => ev(`(() => { const el = ${bubbleOf(word)}; if (!el) return null; el.scrollIntoView({ block: 'center' }); const a = el.getBoundingClientRect(), b = window.__mto._messageList.getBoundingClientRect();
+  return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom) }; })()`);
+if (!ok(!!created5, '⑪ an Antigravity chat (the fixture agy behind the REAL agy-wrapper, its slow turns held by the leg\'s own file)', S(frames.filter((m) => m.reqId === 'c5')).slice(0, 400))) { /* the legs below say why */ }
+else {
+  OPEN = { sid: created5.sessionId, name: 'midturn agy u2', cwd: cwd5, backend: 'antigravity' };
+  ok(verdictOf((await open()).ok), '⑪ its window opened live');
+  await typeSend('U2A subagent slow start a reviewer');
+  ok(verdictOf(await until(async () => u2At(await u2Rows(), 'spawn') >= 0, 15000)), '⑪ the first turn runs: it started a subagent, then works on (held)', u2Tags(await u2Rows()));
+  await typeSend('U2M a message pushed while that turn runs');
+  ok(verdictOf(await until(async () => { const o = await u2Rows(); const r = o[u2At(o, 'U2M')]; return !!r && r.chip === 'queued'; }, 20000)), '⑪ the wrapper holds the pushed message («Queued»)', u2Tags(await u2Rows()));
+  // THE WAIT's WORDS (U2b): the chip's title and the strip's head say the wait and its age, and the ONE subagent start this turn showed
+  const WAITED = /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started\) — pressing it stops that turn and sends this now$/;
+  const HEAD = `document.querySelector('[data-mto="1"] .chat-queue-head [data-wait-since]')?.textContent || null`;
+  const pushed = await u2Rows(), mPush = pushed[u2At(pushed, 'U2M')] || {};
+  const head0 = await ev(HEAD);
+  ok(mPush.chipText === 'Queued' && WAITED.test(mPush.chipTitle || '') && /^1 queued — waiting for the running turn to end \(running [^)]+ · 1 subagent started\)$/.test(head0 || '') && u2At(pushed, 'U2M') === pushed.length - 1,
+    '⑪ PUSHED, WAITING: the bubble is the last row, «Queued»; its title and the strip\'s head say the wait, the running turn\'s age and the one subagent start this turn showed — nothing about the agent being alive (RED at 9d272c0a0: «Waiting for the running turn to end — pressing it…», «1 queued — runs after this turn»)', { chip: mPush, head: head0 });
+  ok(verdictOf(await until(async () => (await ev(HEAD)) !== head0, 5000)), '⑪ …the one-second ticker moves the age while it waits', { before: head0, now: await ev(HEAD) });
+  await shot('u2-pushed-waiting');
+  // STEERED OVER: a second message, then the queue's steer on IT — the running turn is stopped (asked once), the steering message runs first
+  await typeSend('U2N slow steer this one first');
+  ok(verdictOf(await until(async () => { const o = await u2Rows(); const r = o[u2At(o, 'U2N')]; return !!r && r.chip === 'queued'; }, 20000)), '⑪ the second message waits too («Queued»)', u2Tags(await u2Rows()));
+  const DIALOG = `[...document.querySelectorAll('.dialog')].find((d) => (d.textContent || '').includes('Stop the running turn and send this now?'))`;
+  const pressed = await realClick(`(${bubbleOf('U2N slow steer')})?.querySelector('.chat-queue-chip[data-queue-state="queued"]')`);
+  ok(gateOf(pressed) && verdictOf(await until(() => ev(`!!(${DIALOG})`), 5000)), '⑪ pressing the second message\'s chip asks once «Stop the running turn and send this now?»', { pressed, miss: realClick.lastMiss });
+  const yes = await realClick(`(${DIALOG})?.querySelector('.dialog-footer .btn-create')`);
+  ok(gateOf(yes) && verdictOf(await until(async () => { const o = await u2Rows(); const n = o[u2At(o, 'U2N')], m = o[u2At(o, 'U2M')]; return u2At(o, 'Interrupted') >= 0 && !!n && !n.chip && !!m && m.chip === 'queued' && u2At(o, 'U2M') === o.length - 1; }, 30000)),
+    '⑪ «Stop and send»: the running turn is stopped («Interrupted» — it had started), the steering message lands at the head of its own turn, and the pushed one waits again, «Queued», the last row', { yes, miss: realClick.lastMiss, rows: u2Tags(await u2Rows()) });
+  const again = await u2Rows(), mAgain = again[u2At(again, 'U2M')] || {};
+  ok(u2At(again, 'U2N') > u2At(again, 'Interrupted') && u2At(again, 'U2M') > u2At(again, 'U2N') && /^Waiting for the running turn to end \(running [^)]+\) — pressing it stops that turn and sends this now$/.test(mAgain.chipTitle || '') && !/subagent/.test(mAgain.chipTitle || ''),
+    '⑪ FLOATING AGAIN: the pushed message waits below the steering message\'s turn; its words now count the NEW turn\'s age and name no subagent (that turn started none — a witnessed count only)', u2Tags(again));
+  console.log(`  FLOATING AGAIN: ${u2Tags(again).join(' · ')}`);
+  ok(!!(await inView('U2M a message pushed')), '⑪ …the waiting message is in the list\'s view for the picture');
+  await shot('u2-floating-again');
+  // THE RELEASE: only now do the held turns end — the steering message's turn ends, the drain takes the pushed one, its «written» lands it
+  fs.writeFileSync(U2_HOLD, 'done\n');
+  ok(verdictOf(await until(async () => u2At(await u2Rows(), 'said:U2M') >= 0 && !(await streaming()), 60000)), '⑪ the steering message\'s turn ended and the pushed message ran as the next turn', u2Tags(await u2Rows()));
+  const landed = await u2Rows(), g = u2At(landed, 'U2M');
+  console.log(`  LANDED: ${u2Tags(landed).join(' · ')}`);
+  ok(g >= 0 && g === u2At(landed, 'said:U2N') + 1 && u2At(landed, 'said:U2M') > g && !landed[g].chip, '⑪ LANDED AT ITS «written»: the pushed message stands at the HEAD of its own turn — right below the steering message\'s answer, above its own, no chip (RED at 9d272c0a0: it lands at its first un-listing, its «Queued» chip left on a row that never moves)', u2Tags(landed));
+  const v11 = await inView('U2M a message pushed');
+  ok(!!v11 && v11.top >= 0 && v11.bottom >= 0, '⑪ …the picture shows the landing: the message stands inside the list\'s view', v11);
+  await shot('u2-landed-at-written');
+  const live11 = S(u2Tags(landed));
+  await load('en');
+  ok(verdictOf((await open()).ok), '⑪ the window after a reload');
+  ok(verdictOf(await until(async () => S(u2Tags(await u2Rows())) === live11, 15000)), '⑪ …a reload draws the same order (live = rebuild)', { reload: u2Tags(await u2Rows()), live: JSON.parse(live11) });
+}
+// THE STOPPED CONVERSATION's BUBBLE: a turn held, a message pushed, then the wrapper killed outright (SIGKILL — the stand-in road for a
+// kill or the memory killer: the wrapper says nothing) — the window learns the session ended and the bubble still «Queued» is «Not delivered»
+ctl2.send(S({ type: 'create', backend: 'antigravity', mode: 'chat', cwd: cwd6, reqId: 'c6', name: 'midturn agy stopped', cols: 80, rows: 24 }));
+await until(() => frames.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === 'c6'), 20000);
+const created6 = frames.find((m) => m.type === 'created' && m.reqId === 'c6') || null;
+if (!ok(!!created6, '⑪ a second Antigravity chat (its slow turn held by its own file)', S(frames.filter((m) => m.reqId === 'c6')).slice(0, 400))) { /* the legs below say why */ }
+else {
+  OPEN = { sid: created6.sessionId, name: 'midturn agy stopped', cwd: cwd6, backend: 'antigravity' };
+  ok(verdictOf((await open()).ok), '⑪ its window opened live');
+  await typeSend('U2K slow a long turn');
+  ok(verdictOf(await until(async () => u2At(await u2Rows(), 'U2K') >= 0 && (await streaming()), 15000)), '⑪ its turn runs (held)', u2Tags(await u2Rows()));
+  await typeSend('U2Q a message left waiting');
+  ok(verdictOf(await until(async () => (await chipOf('U2Q a message')) === 'queued', 20000)), '⑪ the wrapper holds the message («Queued»)', u2Tags(await u2Rows()));
+  // the wrapper is signalled ONLY by its own birth record (its sidecar's pid + start + boot, written at its start — the kill law in a
+  // suite: scripts/lib/ends-by-identity.mjs endId), never by a bare pid
+  let side = null; try { side = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'session-buffers', created6.sessionId + '.json'), 'utf8')); } catch { side = null; }
+  const killed = side && Number(side.pid) > 1 && side.pidStart ? endId(PROC_ID.identityFromToken(Number(side.pid), String(side.pidStart), String(side.pidBoot || '')), 'SIGKILL') : { ok: false, why: 'no birth record' };
+  ok(gateOf(killed && killed.ok), '⑪ the wrapper is killed outright (SIGKILL), proven by its own birth record', { killed, pid: side && side.pid });
+  ok(verdictOf(await until(async () => (await ev('!!window.__mto._readOnly')) && (await chipOf('U2Q a message')) === 'undelivered', 60000)),
+    '⑪ the window learns the session ended (read-only) and the bubble still «Queued» becomes «Not delivered», where it stood (RED at 9d272c0a0: «Queued» for good)', { ro: await ev('!!window.__mto._readOnly'), chip: await chipOf('U2Q a message') });
+  const stoppedChip = await ev(`(() => { const el = ${bubbleOf('U2Q a message')}; const c = el && el.querySelector('[data-queue-state]'); return c ? { text: c.textContent.trim(), title: c.title } : null; })()`);
+  ok(!!stoppedChip && stoppedChip.text === 'Not delivered' && stoppedChip.title === 'The conversation ended before the agent read this message — resume the conversation, then send it again',
+    '⑪ …its words are this harness\'s true stopped words: «resume the conversation, then send it again» — no «dismiss it» (its wrapper serves no undelivered door) (RED at 9d272c0a0: «…or dismiss it»)', stoppedChip);
+  const v12 = await inView('U2Q a message');
+  ok(!!v12 && v12.top >= 0 && v12.bottom >= 0, '⑪ …the stopped bubble is in the list\'s view for the picture', v12);
+  await shot('u2-stopped-not-delivered');
+  fs.writeFileSync(U2K_HOLD, 'done\n');   // the killed wrapper's agy ends its held turn and leaves at its input's end
 }
 
 ok(pageErrors.length === 0, 'no page exceptions', pageErrors.slice(0, 3));

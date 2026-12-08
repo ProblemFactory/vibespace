@@ -37,12 +37,22 @@
  *                                 still listed was never delivered (r10099 (2))
  *   prompt_end                  → finalize streams; cancelled → Interrupted,
  *                                 refusal/max_* → notice, error → error card
+ *                                 (B-f3d9 U2a: on the «written» road a prompt
+ *                                 that was never written started no turn — its
+ *                                 cancel draws no «Interrupted»)
  *   queue_changed / queued_input → the chip on the bubble AND its place
  *                                 (B-f3d9 U1: listed ⇒ afloat below every card
  *                                 drawn since; un-listed ⇒ it lands at the head
  *                                 of the turn that takes it — the base's ONE
  *                                 rule, src/message-window.js `_placeByChip`)
- *   notice                      → system card (level error → error status)
+ *   written / not_written       → B-f3d9 U2a (主开发 r10243): the bubble lands at
+ *                                 its «written», at the head of the turn whose
+ *                                 prompt_start names it (the first such record
+ *                                 takes the landing off the un-listing for good);
+ *                                 a «not_written» says its fate by its why
+ *   notice                      → system card (level error → error status); an
+ *                                 AGY_ERROR inside a live turn is worded by what
+ *                                 the turn did next (U2a)
  *
  * Also exports AcpSessionMessages — the store-side reader (raw/tail/slice/
  * wrapperMeta/chatStatus/taskState/isStreaming) over the live buffer: an ACP
@@ -58,6 +68,8 @@ const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a
 const { groupOf: groupCardOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
 
 function asArray(v) { return Array.isArray(v) ? v : []; }
+/** B-f3d9 U2a (主开发 r10243 (3)): the agent's OWN stream going on — a record of one of these says a turn went on after an error it noted. */
+const GOES_ON = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan']);
 function toTs(value) {
   if (!value) return Date.now();
   const t = typeof value === 'number' ? value : Date.parse(value);
@@ -202,6 +214,11 @@ class AcpMessageManager extends MessageWindow {
     this._lastPromptText = null;
     this._turnLive = false;               // B-f3d9 U1: between a prompt_start and its prompt_end
     this._turnBubbles = new Set();        // B-f3d9 follow (主开发 r10099 (1)): ids of the person's bubbles that ARRIVED while the running turn was live — inside that turn (the end's scan passes them); emptied at each turn's start and end, never a field of a message
+    this._writtenRoad = false;            // B-f3d9 U2a (主开发 r10243): this wrapper writes «written» / «not_written» (W1) — the FIRST such record read here lands every later bubble at its «written», for good; a wrapper that writes neither keeps the landing at the un-listing
+    this._writtenPromptId = null;         // U2a: the promptId of the last «written» — the turn that STARTED (on that road a prompt_end of any other prompt started no turn)
+    this._agyErrorOpen = null;            // U2a (r10243 (3)): an AGY_ERROR notice drawn inside a live turn whose words wait for the turn's next record {id, words}
+    this._turnSince = null;               // U2b (r10243 (2)): the running turn's prompt_start `ts` (ms) — the wait's age is counted from it
+    this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
   }
 
   // Content-derived ids (R0): rebuild reproduces the same ids for the same
@@ -296,9 +313,13 @@ class AcpMessageManager extends MessageWindow {
       case 'user': return this._processUser(record, emit);
       // B-f3d9 U1 (主开发 r9904): the turn is LIVE from its prompt_start to its prompt_end — a person's bubble that arrives in
       // between never closes the running turn's text (`_processUser`)
-      case 'prompt_start': this._turnLive = true; this._turnBubbles.clear(); return;   // r10099 (1): a new turn's bubbles are its own
+      case 'prompt_start': return this._processPromptStart(record, emit);
       case 'prompt_end': return this._processPromptEnd(record, emit);
-      case 'update': return this._processUpdate(record.update || {}, emit, !!record.replay);
+      // B-f3d9 U2a (主开发 r10243): W1's records — the bubble lands at its «written»; a «not_written» says its fate by its why
+      case 'written': return this._processWritten(record, emit);
+      case 'not_written': return this._processNotWritten(record, emit);
+      // U2a (r10243 (3)): the agent's own stream going on decides an AGY_ERROR notice drawn earlier in this turn — before its own card
+      case 'update': if (this._agyErrorOpen && GOES_ON.has(record.update && record.update.sessionUpdate)) this._agyErrorDecide(true, emit); return this._processUpdate(record.update || {}, emit, !!record.replay);
       case 'permission_request': return this._processPermissionRequest(record, emit);
       case 'permission_resolved': return this._resolvePermission(String(record.requestId), record.outcome === 'selected' && /^allow/.test(record.optionKind || '') ? 'allowed' : 'denied', emit, record.optionId || null);
       case 'queued_input': {
@@ -306,7 +327,7 @@ class AcpMessageManager extends MessageWindow {
         // fallback for a queued entry with no bubble of its own — and for a
         // wrapper that publishes NO queue (pre-release process), whose chip
         // could never clear or be acted on.
-        if (this._queuePublished && this._stampQueueChip(record.msg_id || record.msgId, 'queued', emit)) return;
+        if (this._queuePublished && this._stampQueueChip(record.msg_id || record.msgId, 'queued', emit)) { this._sayWait(emit); return; }   // U2b: it says the running turn's facts
         const msg = this._create({ role: 'system', content: [{ type: 'system_info', text: 'Queued — runs after the current turn' }], noticeKind: 'notice' });
         if (emit) this._emit({ op: 'create', message: msg });
         return;
@@ -360,8 +381,76 @@ class AcpMessageManager extends MessageWindow {
     if (Array.isArray(rec.verbs)) this._queueVerbs = rec.verbs.map((v) => String(v));
     const live = new Set(items.map((it) => String(it.msgId || '')).filter(Boolean));
     for (const it of items) this._stampQueueChip(it.msgId, 'queued', emit);
-    for (const msgId of [...this._queuedMsgIds]) if (!live.has(msgId)) this._stampQueueChip(msgId, null, emit);
-    if (emit) this._emit({ op: 'meta', subtype: 'queue', items, supported: true, verbs: this._queueVerbs || null });
+    // B-f3d9 U2a (主开发 r10243): ON THE «written» ROAD THE UN-LISTING ONLY REDRAWS THE STRIP — a bubble the wrapper took off its list
+    // waits in the prompt's own waits («Queued», afloat) until its «written» lands it or its «not_written» says its fate; a wrapper that
+    // writes no «written» (an older agy wrapper, acp-wrapper) keeps the landing here, at the un-listing (U1)
+    if (!this._writtenRoad) for (const msgId of [...this._queuedMsgIds]) if (!live.has(msgId)) this._stampQueueChip(msgId, null, emit);
+    // …and the page's own reading of the list (src/lib/chat-view.js `_reconcileQueueChips`) is told which bubbles still wait unlisted
+    const held = this._writtenRoad ? [...this._queuedMsgIds].filter((m) => !live.has(m)) : [];
+    this._sayWait(emit);   // U2b: a bubble listed now says the running turn's facts
+    if (emit) this._emit({ op: 'meta', subtype: 'queue', items, supported: true, verbs: this._queueVerbs || null, ...(held.length ? { held } : {}) });
+  }
+
+  /** «written» {queueId, msgId, promptId} (B-f3d9 W1: the ONE write to agy's input — written, never «delivered»). B-f3d9 U2a (主开发
+   *  r10243): THE BUBBLE LANDS ON THE POSITIVE RECORD — the bubble its msgId names lands at the head of the turn whose prompt_start
+   *  (written just before it, the same three ids) names it. THE ROAD, by records and never by a harness name: the first «written» or
+   *  «not_written» this manager reads switches it to this landing for good (`_writtenRoad`); a wrapper that writes neither keeps the
+   *  landing at the un-listing. Live = rebuild: the same records in the same order, the same rule. */
+  _processWritten(rec, emit) {
+    this._writtenRoad = true;
+    this._writtenPromptId = rec.promptId ? String(rec.promptId) : null;
+    const msgId = rec.msgId ? String(rec.msgId) : '';
+    if (msgId && this._queuedMsgIds.has(msgId)) this._stampQueueChip(msgId, null, emit);   // a bubble never listed (typed while idle) has nothing to land
+  }
+
+  /** «not_written» {queueId, msgId, promptId, why} — W1's leaving record. B-f3d9 U2a (主开发 r10243): THE FATE BY ITS WHY, in true
+   *  words, no new chip state (test-channel-touch's census). THE WHY → FATE MAP (W1's closed list, data/bin/agy-wrapper.js NOT_WRITTEN):
+   *    · removed ⇒ the existing «Removed» (its queue_op_result says the same — idempotent);
+   *    · stop / exit / exit-while-sending ⇒ nothing here: the put-back's own record (queue_dropped, by Stop or by 'exit') stamps the
+   *      bubble and says its toast — its words are back in the input box;
+   *    · steered-over / ended-before-written / not-signed-in / not-running ⇒ the wrapper lists it again under its own id: it WAITS
+   *      AGAIN — «Queued», afloat below every card drawn since, until its «written».
+   *  A peer frame, a nudge or a retry (msgId null) keeps its own road (peer_result); an unknown why claims nothing. */
+  _processNotWritten(rec, emit) {
+    this._writtenRoad = true;
+    const msgId = rec.msgId ? String(rec.msgId) : '';
+    if (!msgId) return;
+    switch (rec.why) {
+      case 'removed': this._stampQueueChip(msgId, 'removed', emit); return;
+      case 'stop': case 'exit': case 'exit-while-sending': return;   // the put-back's own words (queue_dropped + its toast)
+      case 'steered-over':
+      case 'ended-before-written':   // an older record's why (W2 no longer makes it) — kept: older journals and older running wrappers hold it (主开发 r10284)
+      case 'not-signed-in':
+      case 'not-running': this._waitAgain(msgId, emit); return;
+      default: return;
+    }
+  }
+  /** A put-back's bubble WAITS AGAIN (U2a): afloat once more — a bubble an earlier road had landed floats again too — wearing «Queued»,
+   *  the running turn's facts on it. The chip is said again even when it already read «Queued»: a page that retired it by its own reading
+   *  of the un-listing (an attach inside the prompt's waits) wears it once more. */
+  _waitAgain(msgId, emit) {
+    const id = this.userMessageIds.get(msgId), msg = id ? this.messageIndex.get(id) : null;
+    if (!msg) return;
+    this._landedFloats.delete(msg.id);
+    const was = msg.queueState;
+    this._stampQueueChip(msgId, 'queued', emit);
+    if (emit && was === 'queued') this._emit({ op: 'edit', id: msg.id, fields: { queueState: 'queued' } });
+    this._sayWait(emit);
+  }
+
+  /** THE WAIT's FACTS (B-f3d9 U2b, 主开发 r10243 (2)) on every bubble still «Queued»: `queueWait` {since: the running turn's prompt_start
+   *  `ts` (never an item's — a put-back restarts that), subs: the invoke_subagent starts the stream showed in THIS turn}, or null between
+   *  turns. The page words them (src/lib/wait-words.js); nothing here says the agent is alive. → an edit for each bubble whose facts moved */
+  _sayWait(emit) {
+    const wait = this._turnLive && this._turnSince ? { since: this._turnSince, subs: this._turnSubStarts.size } : null;
+    for (const msgId of this._queuedMsgIds) {
+      const id = this.userMessageIds.get(msgId), m = id ? this.messageIndex.get(id) : null;
+      if (!m || m.queueState !== 'queued') continue;
+      const was = m.queueWait || null;
+      if (was === wait || (was && wait && was.since === wait.since && was.subs === wait.subs)) continue;
+      m.queueWait = wait;
+      if (emit) this._emit({ op: 'edit', id: m.id, fields: { queueWait: wait } });
+    }
   }
 
   /** Same contract as the codex normalizer: a `meta` op for the strip (so a
@@ -469,6 +558,8 @@ class AcpMessageManager extends MessageWindow {
    *    and put the words back into the input box (the base's `_processQueueDropped`). */
   _endDeadTurn(emit) {
     this._turnLive = false;
+    this._agyErrorDecide(false, emit);   // U2a: a notice still waiting for its turn's next record keeps its words — that turn never said
+    this._turnSince = null; this._turnSubStarts.clear();   // U2b: no turn runs now
     this._finalizeStreaming(emit);
     this._turnBubbles.clear();
     this._noteTurnEnded();
@@ -476,6 +567,20 @@ class AcpMessageManager extends MessageWindow {
     const listed = this._afloat.filter((m) => m.queueState === 'queued' && m.webuiMsgId).map((m) => String(m.webuiMsgId));
     for (const msgId of new Set([...listed, ...this._queuedMsgIds])) this._stampQueueChip(msgId, 'undelivered', emit);
     if (this._queue.length) { this._queue = []; if (emit) this._emit({ op: 'meta', subtype: 'queue', items: [], supported: true, verbs: this._queueVerbs || null }); }
+    // record 3509's round, point (6) (B-f3d9 U2a): A TURN ENDED — as a prompt_end says it: the page's turn epoch moves and its typing stops
+    if (emit) this._emit({ op: 'meta', subtype: 'turn_complete', data: { cost: 0, modelUsage: null } });
+  }
+  /** A turn is LIVE from its prompt_start to its prompt_end (B-f3d9 U1 — a bubble that arrives between never closes its text; r10099 (1):
+   *  a new turn's bubbles are its own). U2b (主开发 r10243 (2)): its own `ts` is the wait's T — the age every bubble still waiting says —
+   *  and its subagent starts are counted from none. */
+  _processPromptStart(rec, emit) {
+    this._turnLive = true;
+    this._turnBubbles.clear();
+    this._agyErrorOpen = null;
+    const t = Date.parse(rec && rec.ts ? String(rec.ts) : '');
+    this._turnSince = Number.isFinite(t) ? t : null;
+    this._turnSubStarts.clear();
+    this._sayWait(emit);
   }
   _processConfig(rec, emit) {
     const prevModel = this._status.model, prevMode = this._status.permissionMode;
@@ -537,11 +642,22 @@ class AcpMessageManager extends MessageWindow {
 
   _processPromptEnd(rec, emit) {
     this._turnLive = false;
+    const reason = rec.stopReason || 'end_turn';
+    // U2a (r10243 (3)): THE AGY_ERROR NOTICE's WORDS at the turn's own end — 'end_turn' went on after it; any other end keeps the
+    // notice as drawn (a turn that ends failed keeps its own error card, below)
+    this._agyErrorDecide(reason === 'end_turn', emit);
+    this._turnSince = null; this._turnSubStarts.clear();   // U2b: the wait has no running turn now
+    this._sayWait(emit);
     this._noteTurnEnded();   // B-f3d9 U1 (the claude twin's result): what is afloat and no longer listed (removed) lands at the next turn's first card
     this._finalizeStreaming(emit);
     this._turnBubbles.clear();   // r10099 (1): the turn ended — its scan passed its own bubbles; a later scan stops at them
-    const reason = rec.stopReason || 'end_turn';
-    if (reason === 'cancelled') {
+    // B-f3d9 U2a (主开发 r10243): A STOP OR A STEER THAT CANCELS A PROMPT STILL IN ITS WAIT drew «Interrupted» for a turn that never
+    // started — on the «written» road a prompt whose promptId was never written started no turn (its «not_written» says what became
+    // of its line); a turn that did start keeps «Interrupted». A wrapper that writes no «written» keeps today's card
+    const started = !this._writtenRoad || !rec.promptId || String(rec.promptId) === this._writtenPromptId;
+    if (reason === 'cancelled' && !started) {
+      // no card: nothing ran
+    } else if (reason === 'cancelled') {
       const msg = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: 'Interrupted' }] });
       if (emit) this._emit({ op: 'create', message: msg });
     } else if (reason === 'error') {
@@ -591,7 +707,25 @@ class AcpMessageManager extends MessageWindow {
     const afterError = afterErrorOfNotice(rec);   // B-882d: the «stopped after the vendor's error» facts, worded by the page
     const poolMark = poolMarkOfNotice(rec);   // B-4373 unit C: a pool mark not saved, worded by the page in its own language
     const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}) }], noticeKind: rec.noticeKind || 'notice' });
+    // B-f3d9 U2a (主开发 r10243 (3)): an AGY_ERROR line read INSIDE a live turn is drawn as it was; the turn's next record decides its words
+    if (isErr && rec.noticeKind === 'agy-error' && this._turnLive) this._agyErrorOpen = { id: msg.id, words: text.replace(/^Antigravity:\s*/, '').slice(0, 300) };
     if (emit) this._emit({ op: 'create', message: msg });
+  }
+  /** THE AGY_ERROR NOTICE's WORDS (B-f3d9 U2a, 主开发 r10243 (3)) — decided ONCE, by the first later record of the SAME turn that says what
+   *  the turn did next: the agent's own stream going on (a text or thought chunk, a tool call or its update, a plan — `GOES_ON`) or the
+   *  turn's own end with 'end_turn' ⇒ «Antigravity noted an error (the turn went on)», the vendor's words kept (src/lib/notice-words.js
+   *  agyErrorWentOnWords words it in the reader's language; this English text is the same sentence); any other end (error, cancelled,
+   *  refusal …), a dead turn's end or a new turn's start ⇒ it keeps the words it was drawn with. Live = rebuild: the same order decides. */
+  _agyErrorDecide(wentOn, emit) {
+    const open = this._agyErrorOpen;
+    if (!open) return;
+    this._agyErrorOpen = null;
+    const msg = wentOn ? this.messageIndex.get(open.id) : null;
+    if (!msg) return;
+    const b = msg.content && msg.content[0] ? msg.content[0] : { type: 'system_info' };
+    const content = [{ ...b, text: `Antigravity noted an error (the turn went on): «${open.words}»`, agyError: { words: open.words, wentOn: true } }];
+    msg.content = content; msg.status = 'complete';
+    if (emit) this._emit({ op: 'edit', id: msg.id, fields: { content, status: 'complete' } });
   }
 
   /** THE SUBAGENT CARD (lane agy-subagent-cards — the owner 2026-10-21: «使用子代理的时候怎么没有子代理卡片查看细节»): the
@@ -770,6 +904,8 @@ class AcpMessageManager extends MessageWindow {
     });
     this.toolCards.set(toolCallId, msg.id);
     if (emit) this._emit({ op: 'create', message: msg });
+    // B-f3d9 U2b (主开发 r10243 (2)): a subagent START the stream showed in THIS turn (agy's invoke_subagent row) — the wait counts it
+    if (this._turnLive && u.title === 'invoke_subagent' && !this._turnSubStarts.has(toolCallId)) { this._turnSubStarts.add(toolCallId); this._sayWait(emit); }
   }
   _toolCallUpdate(u, emit) {
     const toolCallId = u.toolCallId;

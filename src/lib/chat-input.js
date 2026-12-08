@@ -16,6 +16,7 @@ import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: a 
 import { listNames } from '../upload-plan.js';
 import { uploadOutcomeWords } from './refusal-doors.js';
 import { stampAt } from './page-time.js'; // piece 7 rule 3: the resumed line's time, in the viewer's zone
+import { waitHeadWords } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): the strip's head says the wait and its age (the running turn's facts)
 import { refusalWords } from './wake-grant-rows.js'; // piece 7: a hand-over refused after the resume, in the person's words
 import { startPointerDrag } from './drag-feed.js'; // THE feed for every drag door (lane-drag-release verify r2 census)
 import { isNotificationQueueItem } from '../notification-senders.js';
@@ -1894,6 +1895,15 @@ export class ChatInput {
     this._updateSendModes();
   }
 
+  /** B-f3d9 U2b (主开发 r10243 (2)): the running turn's wait facts {since, subs} the view read off the bubbles still «Queued» (null: none
+   *  known — the head's words of before). The strip is drawn again only when they change; the view's one ticker keeps the age current. */
+  setQueueWait(wait) {
+    const w = wait && Number(wait.since) > 0 ? { since: Number(wait.since), subs: Math.max(0, Number(wait.subs) || 0) } : null, was = this._queueWait || null;
+    if (was === w || (was && w && was.since === w.since && was.subs === w.subs)) return;
+    this._queueWait = w;
+    this._renderQueue();
+  }
+
   /** The outcome of ONE queue op (the normalizer's `queue-result` meta op).
    *  Ends the row's pending state either way; a refusal MARKS the row and
    *  keeps the sentence on it, because the system card scrolls away. */
@@ -2205,7 +2215,7 @@ export class ChatInput {
     const transientMode = !!(this._queueDrag || this._editingQueueId);
     const collapsed = this._queueCollapsed ?? (!transientMode && items.length > ChatInput.QUEUE_COLLAPSE_AT);
     strip.classList.toggle('chat-queue-collapsed', collapsed);
-    strip.innerHTML = ChatInput.queueStripHtml(items, this._queueCaps, this._queueRowState, this._editingQueueId, { collapsed });
+    strip.innerHTML = ChatInput.queueStripHtml(items, this._queueCaps, this._queueRowState, this._editingQueueId, { collapsed, wait: this._queueWait || null });
     const toggle = strip.querySelector('.chat-queue-toggle');
     if (toggle) toggle.onclick = (e) => { e.stopPropagation(); this._queueCollapsed = !collapsed; this._renderQueue(); };
     strip.querySelectorAll('[data-queue-op]').forEach((btn) => {
@@ -2342,7 +2352,7 @@ export class ChatInput {
   /** More queued items than this ⇒ the strip starts collapsed to its header. */
   static get QUEUE_COLLAPSE_AT() { return 8; }
 
-  static queueStripHtml(items, caps = {}, rowState = null, editingId = null, { collapsed = false } = {}) {
+  static queueStripHtml(items, caps = {}, rowState = null, editingId = null, { collapsed = false, wait = null } = {}) {
     const verbs = caps.queueVerbs || [];
     const has = (v) => verbs.includes(v);
     const stateOf = (id) => (rowState && typeof rowState.get === 'function' ? rowState.get(String(id)) : (rowState ? rowState[String(id)] : null)) || null;
@@ -2357,7 +2367,12 @@ export class ChatInput {
     const toggle = items.length > ChatInput.QUEUE_COLLAPSE_AT || collapsed
       ? `<button type="button" class="chat-queue-toggle" aria-expanded="${collapsed ? 'false' : 'true'}" title="${escHtml(collapsed ? t('Show the queued messages') : t('Hide the queued messages'))}">${collapsed ? UI_ICONS.chevronDown : UI_ICONS.chevronUp}</button>`
       : '';
-    const head = `<div class="chat-queue-head">${UI_ICONS.queue}<span>${escHtml(t('{n} queued — runs after this turn', { n: items.length }))}</span>${toggle}${
+    // B-f3d9 U2b (主开发 r10243 (2)): where the running turn's facts are known (`wait`, off the bubbles still «Queued») the head says the
+    // wait and its age — the one ticker rewrites it (src/lib/wait-words.js sayWait); elsewhere its words of before
+    const headWords = wait && Number(wait.since) > 0
+      ? `<span data-wait-since="${Number(wait.since)}" data-wait-subs="${Math.max(0, Number(wait.subs) || 0)}" data-wait-n="${items.length}">${escHtml(waitHeadWords(items.length, wait))}</span>`
+      : `<span>${escHtml(t('{n} queued — runs after this turn', { n: items.length }))}</span>`;
+    const head = `<div class="chat-queue-head">${UI_ICONS.queue}${headWords}${toggle}${
       has('run-all')
         ? `<button type="button" class="chat-queue-all" data-queue-op="run-all" title="${escHtml(t('Run the whole queue now, without waiting for the current turn'))}">${UI_ICONS.playAll}<span>${escHtml(t('Run all now'))}</span></button>`
         : ''

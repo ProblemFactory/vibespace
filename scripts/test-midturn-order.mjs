@@ -36,6 +36,12 @@
 //      what it was; (3) the yes is judged when it is pressed; (4) the words that name the press follow the harness's fact (the
 //      chip unpressable, the steer button, the hint, the command) — claude / codex unchanged; (6) a RESIDUAL leg pins today's
 //      drawing of a notification queued beside a person's message (the wrapper's half). RED at ba92f295a by name in each leg
+//   §15 B-f3d9 U2 (主开发 r10243): THE PAGE's OTHER HALF over W1's records — the bubble lands at its «written» (the un-listing only
+//      redraws the strip; a wrapper that writes none keeps the landing there); a «not_written» says its fate by its why (removed,
+//      the put-back's words, or it waits again — ended-before-written read too, r10284); no «Interrupted» for a prompt never written;
+//      the AGY_ERROR line worded by what the turn did next; turn_complete at a dead turn; the wait's words (the running turn's age by
+//      page-time `span`, a witnessed count only); a session that ended with a message still waiting — «Not delivered», the stopped
+//      words by the row's one fact. RED at 9d272c0a0 by name in each leg
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -812,6 +818,296 @@ await guard('§14 residual (the wrapper\'s half, r10099 (6))', () => {
   const m = mm.messages.find((x) => x.webuiMsgId === 'm-m');
   ok(gateOf(m) && S(aOrder(mm).slice(-2)) === S(['P', 'M[queued]']) && S(mm.afloatIds()) === S([m.id]),
     'RESIDUAL — the wrapper\'s unit turns this red when it cures it (lane bl-windows: the peer frame\'s shared id): TODAY a notification queued after the person\'s message is drawn where it arrived, ABOVE the person\'s afloat bubble, though the agent takes it after', aOrder(mm));
+});
+
+// ── §15 B-f3d9 U2 (主开发 r10243 — «YES, as written, one unit, a FULL round»): THE PAGE's OTHER HALF ──
+// The records are W1's, exactly as data/bin/agy-wrapper.js writes them: prompt_start and «written» carry the same three ids {queueId
+// (the id the listing held; null = written at once), msgId, promptId}; «not_written» {queueId, msgId, promptId, why}, its why from
+// the closed list; a prompt cancelled or ended in its waits writes a prompt_end with NO prompt_start; the drain un-lists a message before
+// its waits. Every RED below is at 9d272c0a0 (the train with W1 + the U1 chain), by name; a leg green there names the copy that cuts it.
+console.log('§15 B-f3d9 U2: the bubble lands at its «written»; a «not_written» says its fate; the AGY_ERROR line; a wait says what the stream witnessed; a session that ended with a message still waiting');
+const T0 = Date.parse('2026-12-08T10:00:00.000Z');
+const atSec = (sec) => new Date(T0 + sec * 1000).toISOString();
+const W = {
+  start: (n, msgId = null, queueId = null, sec = 0) => ({ ts: atSec(sec), type: 'acp', kind: 'prompt_start', promptId: `p${n}-4242`, blocks: 1, queueId, msgId }),
+  written: (n, msgId = null, queueId = null, sec = 0) => ({ ts: atSec(sec), type: 'acp', kind: 'written', queueId, msgId, promptId: `p${n}-4242` }),
+  notWritten: (msgId, why, n = null) => ({ type: 'acp', kind: 'not_written', queueId: 'q-' + msgId, msgId, promptId: n ? `p${n}-4242` : null, why }),
+  end: (n, stopReason = 'end_turn', error = null) => ({ type: 'acp', kind: 'prompt_end', promptId: `p${n}-4242`, stopReason, error }),
+  queue: (turn, ...msgIds) => ({ type: 'acp', kind: 'queue_changed', items: msgIds.map((m) => ({ id: 'q-' + m, msgId: m, preview: m, text: m, ts: 1, kind: 'user', from: null })), turn_id: turn ? `p${turn}-4242` : null, verbs: AGY_VERBS, fresh: true }),
+  dropped: (by, items, turnId = null) => ({ type: 'acp', kind: 'queue_dropped', dropId: `4242-${by}`, by, turnId, items: items.map(([id, msgId]) => ({ id, msgId, ts: 1, text: 'M the mid-turn message', cut: false, attachments: [] })), omitted: 0 }),
+  removed: (msgId, reason = null) => ({ type: 'acp', kind: 'queue_op_result', op: 'remove', id: 'q-' + msgId, ok: true, msg_id: msgId, ...(reason ? { reason } : {}) }),
+};
+// turn 1: A typed while idle and written at once; it starts a subagent; M is sent meanwhile and the wrapper queues it
+const U_HEAD = () => [SES(), A.preview('A start a reviewer', 'm-a'), A.user('A start a reviewer', 'm-a'), W.start(1, 'm-a', null, 0), W.written(1, 'm-a', null, 0), A.chunk(2, 'Starting a reviewer'), A.spawn(3), A.sub(3, 's1')];
+const U_TURN1 = () => [...U_HEAD(), ...SENT(), A.chunk(5, 'The reviewer reported')];
+const U_DRAINED = () => [...U_TURN1(), W.end(1), W.queue(null)];   // turn 1 ends; the drain takes M off the list: M's prompt is in its waits
+const U_LANDED = ['A', 'said:Starting a', 'sub:s1', 'said:The review'];
+const M_TURN = (n, sec = 90) => [W.queue(null), W.start(n, 'm-m', 'q-m-m', sec), W.written(n, 'm-m', 'q-m-m', sec), A.chunk(19, 'reply to M'), W.end(n)];
+const uStates = (mm) => mm.messages.filter((m) => m.role === 'user').map((m) => `${m.webuiMsgId}:${m.queueState || '-'}`);
+// `statuses: false` for a scene that ends with NO turn end (an exit writes none): the rebuild closes a turn's open text at the history's
+// end (the history road's own close, the base's), while the live view keeps it open until the page's exit — the cards, their order
+// and their chips are still judged
+async function liveIsRebuild(records, id, { statuses = true } = {}) {
+  const lv = liveM(records, id), rb = await rebuilt(records, id);
+  return S(cIds(rb.whole)) === S(cIds(lv.mm)) && S(cIds(rb.sliced)) === S(cIds(lv.mm)) && S(uStates(rb.whole)) === S(uStates(lv.mm)) && S(uStates(rb.sliced)) === S(uStates(lv.mm))
+    && (!statuses || S(rb.whole.messages.map((m) => [m.status, textOf(m)])) === S(lv.mm.messages.filter((m) => !isInit(m)).map((m) => [m.status, textOf(m)])));
+}
+const putbacks = (metas) => metas.filter((o) => o.subtype === 'queue-putback');
+
+await guard('§15 written (U2a)', async () => {
+  const { mm, ops, metas } = liveM(U_DRAINED(), 'mo-u2-w');
+  const m = byMsgId(mm, 'm-m'), q = metas.filter((o) => o.subtype === 'queue').pop() || null;
+  ok(gateOf(m) && m.queueState === 'queued' && S(mm.afloatIds()) === S([m.id]) && S(cOrder(mm)) === S([...U_LANDED, 'M[queued]']),
+    'THE UN-LISTING ONLY REDRAWS THE STRIP: the wrapper took M off its list (its prompt is in its waits, nothing written) — M still waits, «Queued», afloat at the tail (RED at 9d272c0a0: the un-listing lands it, no chip)', { order: cOrder(mm), afloat: mm.afloatIds() });
+  ok(gateOf(q) && Array.isArray(q.items) && q.items.length === 0 && S(q.held) === S(['m-m']), '…the strip\'s op names it as waiting unlisted (`held`): the page\'s own reading of the list keeps its chip (RED at 9d272c0a0: no `held`)', q);
+  const mid = createMessageManager('antigravity', 'mo-u2-w'); mid.convertHistory(U_DRAINED().map(clone));
+  const mr = byMsgId(mid, 'm-m');
+  ok(gateOf(mr) && mr.queueState === 'queued' && S(mid.afloatIds()) === S([mr.id]), '…a reload inside the prompt\'s waits draws M waiting, as the live view did (live = rebuild)', mid.afloatIds());
+  for (const r of M_TURN(2, 60).slice(1)) mm.processLive(clone(r));
+  ok(m.queueState === null && mm.afloatIds().length === 0 && S(cOrder(mm)) === S([...U_LANDED, 'M', 'said:reply to M']) && S(replayA(ops)) === S(idsOf(mm)),
+    'THE BUBBLE LANDS ON THE POSITIVE RECORD: «written» for its msgId lands M at the head of the turn whose prompt_start names it — right above its answer, no chip; a client replaying the ops holds the order', cOrder(mm));
+  ok(await liveIsRebuild([...U_DRAINED(), ...M_TURN(2, 60).slice(1)], 'mo-u2-w'), '…live = rebuild: convertHistory and convertHistoryAsync draw the same cards, chips and words');
+  // the page's reading of a list (chat-view `_reconcileQueueChips`, lifted): a bubble the op names `held` keeps its chip
+  const cvs = read('src/lib/chat-view.js');
+  const a = cvs.indexOf('\n  _reconcileQueueChips(items, held = null) {'), b = cvs.indexOf('\n  }\n', a);
+  const RQ = a > 0 && b > a ? new Function(`return class { ${cvs.slice(a, b + 4)} _msgIdOf(m) { return String(m.webuiMsgId || ''); } _clearQueueChip(m) { m.queueState = null; } }`)() : null;
+  const v = RQ ? Object.assign(new RQ(), { _messages: [{ webuiMsgId: 'm-m', queueState: 'queued' }, { webuiMsgId: 'm-x', queueState: 'queued' }] }) : null;
+  if (v) v._reconcileQueueChips([], ['m-m']);
+  ok(gateOf(v) && S(v._messages.map((x) => x.queueState)) === S(['queued', null]), '…the page keeps a `held` bubble\'s «Queued» and still retires a chip nothing names (RED at 9d272c0a0: it retires both — `_reconcileQueueChips(items)` reads the list alone)', v && v._messages);
+  // …and a `held` bubble's chip offers NO press while it is being handed (chat-view `_queueChipSteer`, lifted): no row to steer, and the
+  // press of before said «no longer queued — it already ran» of a message that had not run
+  const c = cvs.indexOf('\n  _queueChipSteer(msg) {'), d = cvs.indexOf('\n  }\n', c);
+  const QS = c > 0 && d > c ? new Function(`return class { ${cvs.slice(c, d + 4)} _queueCaps() { return { steer: true }; } _msgIdOf(m) { return String(m.webuiMsgId || ''); } _steerQueuedMessage() { } }`)() : null;
+  const sv = QS ? Object.assign(new QS(), { _queue: [{ id: 'q-x', msgId: 'm-x' }], _queueHeld: new Set(['m-m']) }) : null;
+  ok(gateOf(sv) && sv._queueChipSteer({ webuiMsgId: 'm-m' }) === null && typeof sv._queueChipSteer({ webuiMsgId: 'm-x' }) === 'function',
+    '…a `held` bubble\'s chip offers no press while it is handed (its title says the wait only); a listed bubble keeps its press (RED at 9d272c0a0: the held chip is pressable, and its press says «it already ran»)', sv && { held: sv._queueChipSteer({ webuiMsgId: 'm-m' }) });
+});
+
+await guard('§15 put back (the four whys, U2a)', async () => {
+  // a prompt in its waits that leaves with an end of its own (no prompt_start) — its end's words stay; M floats below them
+  const ENDED = {
+    'ended-before-written': W.end(2, 'error', { message: 'interrupted' }),   // a result ended it in its waits — an OLDER record's why (W2 no longer makes it), still read (主开发 r10284)
+    'not-running': W.end(2, 'error', { message: 'Antigravity is not running' }),
+  };
+  for (const why of Object.keys(ENDED)) {
+    const recs = [...U_DRAINED(), ENDED[why], W.notWritten('m-m', why, 2), W.queue(null, 'm-m')];
+    const { mm } = liveM(recs, 'mo-u2-p-' + why);
+    const m = byMsgId(mm, 'm-m'), o = cOrder(mm);
+    const older = why === 'ended-before-written' ? ' — r10284: an older record\'s why the page keeps reading' : '';
+    ok(gateOf(m) && m.queueState === 'queued' && S(mm.afloatIds()) === S([m.id]) && o[o.length - 1] === 'M[queued]' && /^sys:Error/.test(o[o.length - 2]),
+      `${why}${older}: the wrapper lists M again under its own id — it WAITS AGAIN, «Queued», afloat below every card drawn since, the prompt's own end above it (RED at 9d272c0a0: M stays where the first un-listing landed it, above that end)`, o);
+    for (const r of M_TURN(3)) mm.processLive(clone(r));
+    const o2 = cOrder(mm);
+    ok(m.queueState === null && S(o2.slice(-2)) === S(['M', 'said:reply to M']) && /^sys:Error/.test(o2[o2.length - 3]), `${why}: …and it lands at its OWN «written», at the head of the turn that takes it (RED at 9d272c0a0: above the end of the prompt that never ran, apart from its answer)`, o2);
+    ok(await liveIsRebuild([...recs, ...M_TURN(3)], 'mo-u2-p-' + why), `${why}: …live = rebuild`);
+  }
+  // steered-over: N is sent while M's prompt is in its waits and steered — the wrapper ends M's prompt (cancelled, never written), drains
+  // N, lists M again behind it (requeuePerson after the steering message; N already drained ⇒ the head)
+  const SO = [...U_DRAINED(), A.preview('N steer me first', 'm-n'), A.user('N steer me first', 'm-n'), W.queue(2, 'm-n'), { type: 'acp', kind: 'queued_input', msg_id: 'm-n', turn_id: 'p2-4242' },
+    { type: 'acp', kind: 'queue_op_result', op: 'steer', id: 'q-m-n', ok: true, msg_id: 'm-n' }, W.queue(2, 'm-n'), W.end(2, 'cancelled'), W.queue(null), W.notWritten('m-m', 'steered-over', 2), W.queue(3, 'm-m'),
+    W.start(3, 'm-n', 'q-m-n', 70), W.written(3, 'm-n', 'q-m-n', 70), A.chunk(11, 'reply to N')];
+  const so = liveM(SO, 'mo-u2-so'), ms = byMsgId(so.mm, 'm-m');
+  ok(gateOf(ms) && ms.queueState === 'queued' && S(cOrder(so.mm)) === S([...U_LANDED, 'N', 'said:reply to N', 'M[queued]']),
+    'steered-over: the steering message N lands at ITS «written», at the head of its turn, and M waits again, «Queued», afloat below N\'s turn (RED at 9d272c0a0: M landed at its first un-listing, above an «Interrupted» and above N)', cOrder(so.mm));
+  for (const r of [W.end(3), ...M_TURN(4)]) so.mm.processLive(clone(r));
+  ok(S(cOrder(so.mm)) === S([...U_LANDED, 'N', 'said:reply to N', 'M', 'said:reply to M']) && S(replayA(so.ops)) === S(idsOf(so.mm)), 'steered-over: …M lands at its own «written», right above its answer; the ops replayed hold the order', cOrder(so.mm));
+  ok(await liveIsRebuild([...SO, W.end(3), ...M_TURN(4)], 'mo-u2-so'), 'steered-over: …live = rebuild');
+  // not-signed-in, the FIRST prompt of a process: its un-listing came before this view read any W1 record (the road of before landed
+  // it); the «not_written» switches the road and M FLOATS AGAIN
+  const NSI = [SES(), A.preview('M typed while it starts', 'm-m'), A.user('M typed while it starts', 'm-m'), W.queue(null, 'm-m'), { type: 'acp', kind: 'queued_input', msg_id: 'm-m', turn_id: null }, W.queue(null),
+    W.end(1, 'error', { message: 'Antigravity is not signed in' }), W.notWritten('m-m', 'not-signed-in', 1), W.queue(null, 'm-m')];
+  const ns = liveM(NSI, 'mo-u2-nsi'), mn = byMsgId(ns.mm, 'm-m');
+  ok(gateOf(mn) && mn.queueState === 'queued' && S(ns.mm.afloatIds()) === S([mn.id]) && S(cOrder(ns.mm)) === S(['sys:Error: Ant', 'M[queued]']),
+    'not-signed-in: a bubble the road of before had landed (its un-listing came before this view read any «written») FLOATS AGAIN at its «not_written» — «Queued», below the prompt\'s own end (RED at 9d272c0a0: it stays above that end, wearing «Queued»)', cOrder(ns.mm));
+  for (const r of M_TURN(2)) ns.mm.processLive(clone(r));
+  ok(S(cOrder(ns.mm)) === S(['sys:Error: Ant', 'M', 'said:reply to M']), 'not-signed-in: …and it lands at its own «written»', cOrder(ns.mm));
+  ok(await liveIsRebuild([...NSI, ...M_TURN(2)], 'mo-u2-nsi'), 'not-signed-in: …live = rebuild');
+});
+
+await guard('§15 fates (removed · stop · exit, U2a)', async () => {
+  const rmAlone = liveM([...U_TURN1(), W.notWritten('m-m', 'removed'), W.queue(1)], 'mo-u2-rm');
+  const rmBoth = liveM([...U_TURN1(), W.notWritten('m-m', 'removed'), W.removed('m-m'), W.queue(1)], 'mo-u2-rm2');
+  ok(byMsgId(rmAlone.mm, 'm-m')?.queueState === 'removed' && byMsgId(rmBoth.mm, 'm-m')?.queueState === 'removed',
+    'removed ⇒ the existing «Removed» — said by «not_written» itself, and the same beside its companion queue_op_result (RED at 9d272c0a0: the leaving record alone leaves no chip — the un-listing landed M as if it ran)', { alone: uStates(rmAlone.mm), both: uStates(rmBoth.mm) });
+  // a «not_written» stop / exit / exit-while-sending says NOTHING by itself: the put-back's own record stamps the bubble and toasts
+  const quiet = {};
+  for (const why of ['stop', 'exit', 'exit-while-sending']) {
+    const p = liveM(U_TURN1(), 'mo-u2-q-' + why), n0 = p.ops.length, mp = byMsgId(p.mm, 'm-m');
+    p.mm.processLive(clone(W.notWritten('m-m', why)));
+    quiet[why] = p.ops.length === n0 && mp.queueState === 'queued';
+  }
+  ok(Object.values(quiet).every(Boolean), 'stop / exit / exit-while-sending: the leaving record itself changes no chip and moves nothing — the put-back\'s words are its own record\'s (its RED: a copy whose why→fate map sends these whys to the wait-again road re-floats a line that is back in the input box)', quiet);
+  const STOP_Q = [...U_TURN1(), W.notWritten('m-m', 'stop'), W.removed('m-m', 'stopped'), W.dropped('stop', [['q-m-m', 'm-m']], 'p1-4242'), W.queue(1), W.end(1, 'cancelled')];
+  const EX = [...U_TURN1(), W.notWritten('m-m', 'exit'), W.dropped('exit', [['q-m-m', 'm-m']]), W.queue(null)];
+  const EXW = [...U_DRAINED(), W.notWritten('m-m', 'exit-while-sending', 2), W.queue(null, 'm-m'), W.dropped('exit', [['q-m-m', 'm-m']]), W.queue(null)];
+  const fate = {};
+  for (const [name, recs] of [['stop', STOP_Q], ['exit', EX], ['exit-while-sending', EXW]]) {
+    const f = liveM(recs, 'mo-u2-f-' + name), pb = putbacks(f.metas);
+    fate[name] = { chip: byMsgId(f.mm, 'm-m')?.queueState, toasts: pb.length, n: pb[0] && pb[0].n, by: pb[0] && (pb[0].by || 'stop'), same: await liveIsRebuild(recs, 'mo-u2-f-' + name, { statuses: name !== 'exit' }) };   // the exit scene writes no turn end
+  }
+  ok(fate.stop.chip === 'removed' && fate.stop.toasts === 1 && fate.stop.n === 1 && fate.stop.by === 'stop' && fate.exit.chip === 'removed' && fate.exit.toasts === 1 && fate.exit.by === 'exit' && fate['exit-while-sending'].chip === 'removed' && fate['exit-while-sending'].toasts === 1 && fate['exit-while-sending'].by === 'exit' && Object.values(fate).every((x) => x.same),
+    'stop / exit / exit-while-sending ⇒ the put-back\'s own words: «Removed» and ONE toast that says its words are back in the input box (by Stop, or by the conversation\'s end); live = rebuild', fate);
+});
+
+await guard('§15 no «Interrupted» for a prompt never written (U2a)', async () => {
+  const STOP_W = [...U_DRAINED(), W.dropped('stop', [['p2-4242', 'm-m']], 'p2-4242'), W.end(2, 'cancelled'), W.notWritten('m-m', 'stop', 2)];
+  const sw = liveM(STOP_W, 'mo-u2-sw');
+  ok(!cOrder(sw.mm).includes('I') && byMsgId(sw.mm, 'm-m')?.queueState === 'removed' && putbacks(sw.metas).length === 1,
+    'a STOP while M\'s prompt was in its waits: no «Interrupted» — that prompt was never written (no «written» for its promptId), no turn started; M reads the put-back\'s «Removed» and its toast (RED at 9d272c0a0: «Interrupted»)', cOrder(sw.mm));
+  ok(await liveIsRebuild(STOP_W, 'mo-u2-sw'), '…live = rebuild');
+  const SO = [...U_DRAINED(), { type: 'acp', kind: 'queue_op_result', op: 'steer', id: 'q-m-n', ok: true, msg_id: 'm-n' }, W.end(2, 'cancelled'), W.notWritten('m-m', 'steered-over', 2), W.queue(3, 'm-m')];
+  ok(!cOrder(liveM(SO, 'mo-u2-si').mm).includes('I'), '…and a STEER that cancels it in its waits: no «Interrupted» either (RED at 9d272c0a0: «Interrupted»)');
+  const STARTED = [...U_TURN1(), W.notWritten('m-m', 'stop'), W.removed('m-m', 'stopped'), W.dropped('stop', [['q-m-m', 'm-m']], 'p1-4242'), W.queue(1), W.end(1, 'cancelled')];
+  ok(cOrder(liveM(STARTED, 'mo-u2-st').mm).filter((x) => x === 'I').length === 1, '…a turn that DID start (its «written» read) keeps its «Interrupted»');
+});
+
+await guard('§15 the AGY_ERROR line (U2a)', async () => {
+  const AGY_ERR = { type: 'acp', kind: 'notice', level: 'error', text: 'Antigravity: model unavailable', noticeKind: 'agy-error' };
+  const turn = (after) => [SES(), A.preview('A go', 'm-a'), A.user('A go', 'm-a'), W.start(1, 'm-a'), W.written(1, 'm-a'), A.chunk(2, 'Working'), AGY_ERR, ...after];
+  const noticeOf = (mm) => mm.messages.find((m) => m.noticeKind === 'agy-error') || null;
+  const WENT = 'Antigravity noted an error (the turn went on): «model unavailable»';
+  const goes = liveM(turn([A.chunk(4, 'Carrying on after it'), W.end(1)]), 'mo-u2-e1'), gn = noticeOf(goes.mm);
+  const edit = goes.ops.find((o) => o.op === 'edit' && gn && o.id === gn.id && o.fields && o.fields.status === 'complete');
+  ok(gateOf(gn) && gn.status === 'complete' && gn.content[0].text === WENT && S(gn.content[0].agyError) === S({ words: 'model unavailable', wentOn: true }) && !!edit,
+    'THE TURN WENT ON AFTER IT (the agent\'s own stream: its next chunk): the notice reads «Antigravity noted an error (the turn went on)», the vendor\'s words kept, never an error card — one edit op (RED at 9d272c0a0: «Error: Antigravity: model unavailable», status error, as if the turn failed)', gn && { status: gn.status, content: gn.content });
+  const ends = noticeOf(liveM(turn([W.end(1)]), 'mo-u2-e2').mm);
+  ok(gateOf(ends) && ends.content[0].text === WENT, '…the turn\'s own end with end_turn says it went on too', ends && ends.content[0].text);
+  const fails = liveM(turn([W.end(1, 'error', { message: 'model unavailable' })]), 'mo-u2-e3'), fn = noticeOf(fails.mm);
+  ok(gateOf(fn) && fn.status === 'error' && fn.content[0].text === 'Error: Antigravity: model unavailable' && !fn.content[0].agyError && cOrder(fails.mm).slice(-1)[0] === 'sys:Error: mod',
+    'A TURN THAT THEN ENDS FAILED: the notice keeps the words it was drawn with, and the turn keeps its own error card below it', cOrder(fails.mm));
+  const idle = liveM([SES(), A.preview('A go', 'm-a'), A.user('A go', 'm-a'), W.start(1, 'm-a'), W.written(1, 'm-a'), W.end(1), AGY_ERR, W.start(2), W.written(2), A.chunk(6, 'Next turn')], 'mo-u2-e4');
+  ok(noticeOf(idle.mm)?.status === 'error', '…a line read with no turn live (stderr lags the result) is never re-worded by a later turn\'s records');
+  ok(await liveIsRebuild(turn([A.chunk(4, 'Carrying on after it'), W.end(1)]), 'mo-u2-e1') && await liveIsRebuild(turn([W.end(1, 'error', { message: 'model unavailable' })]), 'mo-u2-e3'), '…live = rebuild: the same records in the same order decide the same words');
+  const NW = await import(path.join(REPO, 'src/lib/notice-words.js'));
+  const fill = (k, p) => k.replace(/\{(\w+)\}/g, (x, n) => (p && n in p ? String(p[n]) : x));
+  const cr = read('src/lib/chat-renderers.js');
+  ok(NW.agyErrorWentOnWords({ words: 'model unavailable' }, fill) === WENT && cr.includes("msg.noticeKind === 'agy-error' && msg.content?.[0]?.agyError?.wentOn") && cr.includes('escHtml(agyErrorWentOnWords(msg.content[0].agyError, t))'),
+    '…the page words it in the reader\'s language from the facts (src/lib/notice-words.js agyErrorWentOnWords) — the same sentence as the record\'s English');
+});
+
+await guard('§15 dead turn (record 3509\'s round point (6))', async () => {
+  const died = liveM([SES(), ...SCENE(), SES()], 'mo-u2-d');
+  ok(died.metas.filter((o) => o.subtype === 'turn_complete').length === 1, '`_endDeadTurn` emits turn_complete, as a prompt_end does: a turn ended — the page\'s turn epoch moves and its typing stops (RED at 9d272c0a0: none)', died.metas.map((o) => o.subtype));
+});
+
+await guard('§15 a wrapper that writes no «written» (U2a)', async () => {
+  // an older agy wrapper, or acp-wrapper (OpenCode): no «written», no «not_written» — today's landing at the un-listing, by the records
+  for (const h of ['antigravity', 'opencode']) {
+    const { mm } = liveA([...SCENE(), A.end(1), A.queue()], 'mo-u2-old-' + h, h);
+    const m = mm.messages.find((x) => x.webuiMsgId === 'm-m');
+    const landed = gateOf(m) && m.queueState === null && mm.afloatIds().length === 0;
+    for (const r of [A.start(2), A.chunk(9, 'reply to M'), A.end(2)]) mm.processLive(clone(r));
+    ok(landed && S(aOrder(mm)) === S(END_ORDER), `${h}, its wrapper writing no «written»: the un-listing lands M at the head of the turn that takes it, as before (its RED: a copy that starts on the «written» road keeps M afloat at the un-listing)`, aOrder(mm));
+  }
+  const { mm } = liveA([...SCENE(), A.end(1), A.queue(), A.end(2, 'cancelled')], 'mo-u2-old-i');
+  ok(aOrder(mm).filter((x) => x === 'I').length === 1, '…and on that road a prompt_end cancelled with no prompt_start still draws «Interrupted» (acp-wrapper writes that for a Stop in its context wait — no record says it never started)', aOrder(mm));
+  const src = read('src/acp-message-manager.js');
+  ok((src.match(/this\._writtenRoad = true;/g) || []).length === 2 && /_processWritten\(rec, emit\) \{\n    this\._writtenRoad = true;/.test(src) && /_processNotWritten\(rec, emit\) \{\n    this\._writtenRoad = true;/.test(src) && /this\._writtenRoad = false;/.test(src),
+    'THE ONE RULE, by records: only W1\'s two records switch the road (the first «written» or «not_written» this manager reads), never a harness name');
+});
+
+await guard('§15 the wait\'s words (U2b)', async () => {
+  const WAIT = [...U_HEAD(), ...SENT(), A.chunk(5, 'The reviewer reported')];
+  const { mm, ops } = liveM(WAIT, 'mo-u2-wt');
+  const m = byMsgId(mm, 'm-m');
+  ok(gateOf(m) && S(m.queueWait) === S({ since: T0, subs: 1 }), 'THE WAIT\'s FACTS ride the bubble still «Queued»: T = the running turn\'s prompt_start `ts` (never the queue item\'s own `ts`, 1 here), and the ONE invoke_subagent start the stream showed in this turn (RED at 9d272c0a0: none — the bare «Queued»)', m && m.queueWait);
+  const e0 = ops.length;
+  mm.processLive(clone(A.spawn(7)));
+  mm.processLive(clone({ type: 'acp', kind: 'update', sessionId: ACID, update: { sessionUpdate: 'tool_call', toolCallId: `${ACID}:8`, title: 'run_command', kind: 'execute', status: 'in_progress', rawInput: { CommandLine: 'ls' } } }));
+  mm.processLive(clone(A.sub(9, 's9')));   // a subagent card with no start row in this turn's stream
+  const waitEdits = ops.slice(e0).filter((o) => o.op === 'edit' && o.fields && 'queueWait' in o.fields);
+  ok(S(m.queueWait) === S({ since: T0, subs: 2 }) && waitEdits.length === 1 && waitEdits[0].id === m.id, '…a second invoke_subagent start counts (one edit op); another tool, or a subagent card with no start row, never does — only what the stream WITNESSED', { wait: m.queueWait, edits: waitEdits.length });
+  mm.processLive(clone(W.end(1)));
+  ok(m.queueWait === null, '…the turn ended: no running turn, no age (the words of before)', m.queueWait);
+  const rb = createMessageManager('antigravity', 'mo-u2-wt'); rb.convertHistory(WAIT.map(clone));
+  ok(S(byMsgId(rb, 'm-m')?.queueWait) === S({ since: T0, subs: 1 }), '…live = rebuild: the rebuild puts the same facts on the bubble');
+  ok(!live(SHOT()).mm.messages.some((x) => 'queueWait' in x), '…the claude normalizer puts none (its chip and strip keep their words)');
+  // THE WORDS: the product's own duration words (page-time `span`), a count only when witnessed, nothing of life
+  const PT = await import(path.join(REPO, 'src/lib/page-time.js'));
+  const WW = await import(path.join(REPO, 'src/lib/wait-words.js'));
+  const AGE = (2 * 3600 + 14 * 60) * 1000;
+  ok(PT.span(AGE) === '2 h 14 min' && WW.waitFacts(T0, 0, T0 + AGE) === 'running ' + PT.span(AGE) && WW.waitFacts(T0, 1, T0 + AGE) === 'running 2 h 14 min · 1 subagent started' && WW.waitFacts(T0, 3, T0 + AGE) === 'running 2 h 14 min · 3 subagents started',
+    'the age is said by the product\'s own duration helper (page-time `span`: «2 h 14 min» — no new format); «· N subagents started» only for a witnessed count, none for 0', [WW.waitFacts(T0, 0, T0 + AGE), WW.waitFacts(T0, 3, T0 + AGE)]);
+  const { ChatInput } = await import(path.join(REPO, 'src/lib/chat-input.js'));
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const BC = require(path.join(REPO, 'src/backend-caps.js')), AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+  const stops = BC.doorCapsOf(AM.getBackendMeta('antigravity').caps.inputModes, AGY_VERBS), injects = BC.doorCapsOf(AM.getBackendMeta('codex').caps.inputModes, null);
+  const mkEl = () => { const kids = []; return { className: '', type: '', title: '', innerHTML: '', dataset: {}, disabled: false, onclick: null, children: kids, appendChild(c) { kids.push(c); c.parent = this; return c; }, remove() { const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); }, querySelector(sel) { const q = /^:scope > \.([\w-]+)$/.exec(sel); return q ? kids.find((k) => String(k.className).split(/\s+/).includes(q[1])) || null : null; } }; };
+  const hadDoc = 'document' in globalThis, doc = globalThis.document;
+  globalThis.document = { createElement: () => mkEl() };
+  let chips = null;
+  try {
+    const since = Date.now() - AGE;
+    const chip = (wait, onSteer, words) => ChatRenderers.applyQueueChip(mkEl(), { id: 'x', role: 'user', queueState: 'queued', ...(wait ? { queueWait: wait } : {}) }, onSteer, null, words);
+    const press = () => { };
+    const c1 = chip({ since, subs: 3 }, press, { steerStops: true });
+    chips = { stopPress: c1.title, data: { ...c1.dataset }, stopNoPress: chip({ since, subs: 0 }, null, { steerStops: true }).title, injectWithWait: chip({ since, subs: 3 }, press, { steerStops: false }).title,
+      stopNone: chip(null, press, { steerStops: true }).title, injectNone: chip(null, press, { steerStops: false }).title, label: c1.innerHTML.replace(/<[^>]+>/g, '').trim() };
+  } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; }
+  const INJECT = 'Waiting behind the running turn — steering it injects it now, at the agent’s next reply';
+  ok(chips.stopPress === 'Waiting for the running turn to end (running 2 h 14 min · 3 subagents started) — pressing it stops that turn and sends this now' && chips.data.waitSays === 'chip' && chips.data.waitPress === 'stop' && chips.data.waitSubs === '3' && Number(chips.data.waitSince) > 0
+    && chips.stopNoPress === 'Waiting for the running turn to end (running 2 h 14 min)' && chips.label === 'Queued',
+    'THE CHIP\'s TITLE says the wait and its age, the witnessed count, and the press where it is a stop — its label stays «Queued»; the element carries what the ticker needs (RED at 9d272c0a0: «Waiting for the running turn to end — pressing it stops that turn and sends this now», no age)', chips);
+  ok(chips.injectWithWait === INJECT && chips.injectNone === INJECT && chips.stopNone === 'Waiting for the running turn to end — pressing it stops that turn and sends this now',
+    '…an inject chip (claude / codex: no fact, pressable) keeps its words, facts or none; a bubble with no facts keeps the words of before', chips);
+  const row = [{ id: 'q-m-m', msgId: 'm-m', preview: 'M', text: 'M', kind: 'user', from: null }];
+  const waitHtml = ChatInput.queueStripHtml(row, stops, null, null, { wait: { since: Date.now() - AGE, subs: 1 } }), plain = ChatInput.queueStripHtml(row, injects);
+  ok(waitHtml.includes('>1 queued — waiting for the running turn to end (running 2 h 14 min · 1 subagent started)</span>') && /data-wait-since="\d+" data-wait-subs="1" data-wait-n="1"/.test(waitHtml) && plain.includes('1 queued — runs after this turn') && !plain.includes('data-wait-since'),
+    'THE STRIP\'s HEAD says the wait and its age where the facts are known; codex\'s (none) keeps «1 queued — runs after this turn» (RED at 9d272c0a0: «runs after this turn» everywhere)', { waitHtml: waitHtml.slice(0, 400) });
+  const elC = { dataset: { waitSince: String(T0), waitSubs: '2', waitSays: 'chip', waitPress: 'stop' }, title: '' }, elH = { dataset: { waitSince: String(T0), waitSubs: '0', waitN: '2' }, textContent: '' };
+  WW.sayWait(elC, T0 + AGE); WW.sayWait(elH, T0 + AGE);
+  const cvs = read('src/lib/chat-view.js');
+  ok(elC.title === 'Waiting for the running turn to end (running 2 h 14 min · 2 subagents started) — pressing it stops that turn and sends this now' && elH.textContent === '2 queued — waiting for the running turn to end (running 2 h 14 min)'
+    && cvs.split("querySelectorAll?.('[data-wait-since]')").length === 2 && cvs.includes("querySelectorAll?.('[data-wait-since]') || []) sayWait(el, now);"),
+    'THE ONE-SECOND TICKER gets ONE selector (`[data-wait-since]`) and ONE writer (wait-words `sayWait`): the chip\'s title and the strip head\'s text, current each second', { chip: elC.title, head: elH.textContent });
+  const keys = ['running {age}', 'running {age} · 1 subagent started', 'running {age} · {n} subagents started', 'Waiting for the running turn to end ({facts})', 'Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now', '{n} queued — waiting for the running turn to end ({facts})'];
+  ok(!keys.some((k) => /\b(alive|working|active|busy|thinking)\b/i.test(k)), 'nothing in the words says the agent is alive or working — only the records\' facts', keys);
+});
+
+await guard('§15 the session that ended with a message still waiting (U2b)', async () => {
+  const BC = require(path.join(REPO, 'src/backend-caps.js')), AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+  const noField = (h) => !('queuedAtEnd' in BC.capsOf(h).inputModes) && !('queuedAtEnd' in AM.getBackendMeta(h).caps.inputModes);
+  ok(BC.capsOf('antigravity').inputModes.queuedAtEnd === 'not-delivered' && AM.getBackendMeta('antigravity').caps.inputModes.queuedAtEnd === 'not-delivered' && noField('claude') && noField('codex') && noField('opencode'),
+    'ONE ROW FIELD, declared on the harness row (the page\'s mirror equal, by the mirror law): `inputModes.queuedAtEnd: \'not-delivered\'` where the wrapper keeps the queue in its own memory, says nothing of it when killed, and serves no undelivered door; claude, codex, opencode: none');
+  const cvs = read('src/lib/chat-view.js');
+  const one = (re) => (cvs.match(re) || []).length;
+  ok(one(/\.queuedAtEnd\b/g) === 1 && one(/this\._queuedAtEnd\(\)/g) === 2 && !/queuedAtEnd/.test(read('src/lib/chat-renderers.js')) && !/queuedAtEnd/.test(read('src/lib/undelivered-acts.js')),
+    '…read ONCE: chat-view `_queuedAtEnd` is the one reader of the row (its two callers: the stamp and the stopped words); no other page file names it');
+  const q1 = (/\n  _queuedAtEnd\(\) \{[^\n]*\}\n/.exec(cvs) || [''])[0];
+  const a = cvs.indexOf('\n  _queueEnded(msg) {'), b = cvs.indexOf('\n  }\n', a);
+  const ra = cvs.indexOf('\n  _setReadOnly() {'), rb = cvs.indexOf('\n  }\n', ra);
+  const V = q1 && a > 0 && ra > 0 ? new Function('getBackendMeta', `return class { ${q1} ${cvs.slice(a, b + 4)} ${cvs.slice(ra, rb + 4)} }`)(AM.getBackendMeta) : null;
+  const view = (backend, readOnly, msgs) => Object.assign(new V(), { _backendId: () => backend, _readOnly: readOnly, _messages: msgs, _chatInput: null, _showResumeBar() { }, _refreshQueueChips() { this.refreshed = true; } });
+  const stopped = (backend) => { const mq = { id: 'q', role: 'user', webuiMsgId: 'w-q', queueState: 'queued' }, mk = { id: 'k', role: 'user', webuiMsgId: 'w-k', queueState: 'removed' }; const v = view(backend, false, [mq, mk]); v._setReadOnly(); return { q: mq.queueState, k: mk.queueState, ro: v._readOnly, refreshed: !!v.refreshed }; };
+  const agy = gateOf(V) ? stopped('antigravity') : null, claude = V ? stopped('claude') : null, codex = V ? stopped('codex') : null;
+  ok(gateOf(agy) && agy.q === 'undelivered' && agy.k === 'removed' && agy.ro && agy.refreshed && claude.q === 'queued' && codex.q === 'queued',
+    'THE EXITED FRAME (every branch of it turns the view read-only): a bubble still «Queued» becomes «Not delivered» (the existing \'undelivered\' state), drawn where it stands — on the harness whose row says so; claude\'s and codex\'s roads are unchanged (RED at 9d272c0a0: «Queued» for good)', { notDelivered: agy, kept: [claude, codex] });   // keyed by road, never by harness ids (test-harness-add-census)
+  const rebuiltView = V ? view('antigravity', true, []) : null, mr = { id: 'r', role: 'user', webuiMsgId: 'w-r', queueState: 'queued' };
+  ok(gateOf(rebuiltView) && rebuiltView._queueEnded(mr) === true && mr.queueState === 'undelivered' && view('antigravity', false, [])._queueEnded({ queueState: 'queued' }) === false && /\n    if \(this\._readOnly\) this\._queueEnded\?\.\(msg\);/.test(cvs.slice(cvs.indexOf('\n  _onCreateMessage(msg, place = null) {'), cvs.indexOf('\n  _onCreateMessage(msg, place = null) {') + 400)),
+    'A STOPPED SESSION\'s REBUILD (a view built read-only, its history fed through `_onCreateMessage`): the same stamp before its bubble is drawn; a live view stamps nothing');
+  const { undeliveredActsFor } = await import(path.join(REPO, 'src/lib/undelivered-acts.js'));
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const mkEl = () => { const kids = []; return { className: '', type: '', title: '', innerHTML: '', dataset: {}, disabled: false, onclick: null, children: kids, appendChild(c) { kids.push(c); c.parent = this; return c; }, remove() { const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); }, querySelector(sel) { const q = /^:scope > \.([\w-]+)$/.exec(sel); return q ? kids.find((k) => String(k.className).split(/\s+/).includes(q[1])) || null : null; } }; };
+  const hadDoc = 'document' in globalThis, doc = globalThis.document;
+  globalThis.document = { createElement: () => mkEl() };
+  let words = null;
+  try {
+    const um = { id: 'u', role: 'user', webuiMsgId: 'w-u', queueState: 'undelivered', content: [{ type: 'text', text: 'the words' }] };
+    const title = (facts) => ChatRenderers.applyQueueChip(mkEl(), um, null, undeliveredActsFor(um, facts)).title;
+    words = { noDoor: title({ readOnly: true, noDoor: true }), door: title({ readOnly: true }) };
+  } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; }
+  ok(words.noDoor === 'The conversation ended before the agent read this message — resume the conversation, then send it again' && words.door === 'The conversation ended before the agent read this message — resume the conversation, then send it again or dismiss it'
+    && cvs.includes("noDoor: this._queuedAtEnd() === 'not-delivered' });"),
+    'THE STOPPED WORDS follow the row\'s fact: no «dismiss it» where the wrapper serves no undelivered door; claude\'s stopped words unchanged (test-undelivered-chip\'s pins stand) (RED at 9d272c0a0: «…or dismiss it» on that harness)', words);
+});
+
+await guard('§15 words: one zh row and one ja row each', () => {
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  const KEYS = ['Antigravity noted an error (the turn went on): «{error}»', 'running {age}', 'running {age} · 1 subagent started', 'running {age} · {n} subagents started', 'Waiting for the running turn to end ({facts})',
+    'Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now', '{n} queued — waiting for the running turn to end ({facts})', 'The conversation ended before the agent read this message — resume the conversation, then send it again'];
+  const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
+  const missing = KEYS.flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
+  ok(missing.length === 0, 'every new word of U2 has ONE zh and ONE ja row (either quote style)', missing);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -91,6 +91,14 @@ export function afterErrorWords(afterError, t) {
   return t('Antigravity stopped after the vendor\'s error: «{error}». Resume it to continue.', { error: e });
 }
 
+/** B-f3d9 U2a (主开发 r10243 (3)): AN ERROR INSIDE A TURN THAT WENT ON — the Antigravity notice (an AGY_ERROR line) whose turn the records
+ *  showed going on after it (src/acp-message-manager.js `_agyErrorDecide`), in the reader's language; `agyError.words` is the vendor's
+ *  own words (another party's text: shown, never obeyed). A turn that then ended failed keeps the notice as drawn and its own error card. */
+export function agyErrorWentOnWords(agyError, t) {
+  const e = String((agyError && agyError.words) || '').slice(0, 300);
+  return t('Antigravity noted an error (the turn went on): «{error}»', { error: e });
+}
+
 /** B-4373 unit C (主开发 r7362 — left by unit B): A CONVERSATION's POOL MARK NOT SAVED at its CLI's first frame, in the reader's language
  *  from the record's own fact (its why; the hub's English text is the same — src/server/stdout/acp-events.js poolMarkUnsavedNotice). PURE */
 export function poolMarkUnsavedWords(mark, t) {
