@@ -158,11 +158,12 @@ function pressureItem({ pct, used, limit, groups = [], tmpfs = null, roots = [],
     lines.push('', 'A conversation that started its own Chrome was told to use vibespace-browser, which keeps profiles off RAM and reports their size.');
     rows.push({ key: i18nKey('A conversation that started its own Chrome was told to use vibespace-browser, which keeps profiles off RAM and reports their size.') });
   }
-  // B-6ae9 (r10202 (5), (6)): the file cache the system takes back is not counted (its size now), and the group's own two facts
+  // B-6ae9 (r10202 (5), (6)): the cache the system takes back is not counted (its size now; r10277 (3): «cache» — the total beyond the
+  // figure holds kernel memory the system takes back too, not only file cache), and the group's own two facts
   // beside the one trigger — each ONLY when it was read (a fact not read is left out, never said as nought)
   if (Number(back) > 0) {
-    lines.push('', `File cache the system takes back is not counted (${gb(back)} GB now).`);
-    rows.push({ key: i18nKey('File cache the system takes back is not counted ({size} GB now).'), params: { size: gb(back) } });
+    lines.push('', `Cache the system takes back is not counted (${gb(back)} GB now).`);
+    rows.push({ key: i18nKey('Cache the system takes back is not counted ({size} GB now).'), params: { size: gb(back) } });
   }
   if (facts && Number.isFinite(facts.stallPct10)) {
     lines.push(`Memory pressure now: some work waited for memory ${facts.stallPct10}% of the last 10 seconds.`);

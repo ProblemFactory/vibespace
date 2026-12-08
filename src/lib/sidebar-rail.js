@@ -40,6 +40,15 @@ const STORE_WORDS = { 'session-meta': 'Conversations', 'session-status': 'Conver
   'channels': 'Channels', 'telemetry': 'Diagnostics' };
 export const storeWords = (store, tr) => { const w = STORE_WORDS[String(store || '').split('/')[0]]; return w ? tr(w) : tr('Other data'); };
 
+/** B-6ae9 (主开发 r10277 (4)): THE MEMORY LINE FROM SAMPLES, PURE — a group's figure with no kind is an older version's (it counted the
+ *  active file cache): the line BREAKS (a null) where the kind changes, and `older` says such a sample is in the window; a host with no
+ *  group (no sample with a kind, a host source) never breaks. `shown` = the points drawn (the decimated ones), judged by the whole window */
+export function memLine(pts, source = '', shown = pts) {
+  const groupNow = pts.some((x) => x.k === 2) || /^cgroup/.test(String(source || ''));
+  const olderFig = (x) => groupNow && !x.k;
+  return { older: pts.some(olderFig), values: shown.map((x, i) => (i > 0 && olderFig(shown[i - 1]) !== olderFig(x) ? null : x.m)) };
+}
+
 // Protocol chip: what a port speaks (http/https/tcp) → how it can be shared.
 // `over` = user override active (shown filled/accented). Clicking opens the
 // override menu (Auto / HTTP / HTTPS / TCP).
@@ -588,9 +597,8 @@ export function installSidebarRail(Sidebar) {
       // B-6ae9 (r10202 (4)): NEVER ONE LINE ACROSS TWO MEANINGS — a sample with no kind on a group's figure is an older version's (it
       // counted the active file cache): the memory line breaks where the kind changes, and ONE note stands under the chart while
       // such a sample is in the window. Old samples are never recomputed; the rings age them out (24 h, 7 d)
-      const groupNow = pts.some((x) => x.k === 2) || /^cgroup/.test(String(this._railSysSource || ''));
-      const olderFig = (x) => groupNow && !x.k;
-      const olderNote = pts.some(olderFig) ? `<div class="empty-hint empty-hint-inline">${escHtml(tr('Memory figures from an older version also count file cache the system takes back.'))}</div>` : '';
+      const ml = memLine(pts, this._railSysSource);   // r10277 (4): the line from samples, PURE — its break and its note
+      const olderNote = ml.older ? `<div class="empty-hint empty-hint-inline">${escHtml(tr('Memory figures from an older version also count cache the system takes back.'))}</div>` : '';
       if (note) note.innerHTML = heldNote;
       if (note && olderNote) note.innerHTML += olderNote;   // B-6ae9: the older figure's one note beside the held words
       const cs = getComputedStyle(document.documentElement);
@@ -626,7 +634,7 @@ export function installSidebarRail(Sidebar) {
       // bottom) — peak ×1.2 headroom, capped at the limit; the "cur / limit"
       // label above the chart keeps the absolute context.
       const peakM = Math.max(...pts.map((x) => x.m || 0), 1);
-      mk('mem', p.map((x, i) => (i > 0 && olderFig(p[i - 1]) !== olderFig(x) ? null : x.m)), col('--blue', '#61afef'), Math.min(lim, peakM * 1.2), fmtG);   // a null where the kind changes: the break
+      mk('mem', memLine(pts, this._railSysSource, p).values, col('--blue', '#61afef'), Math.min(lim, peakM * 1.2), fmtG);   // a null where the kind changes: the break
       const peakC = Math.max(...pts.map((x) => x.c ?? 0), 0.1);
       const cpuMax = d.cpus && d.cpus >= peakC ? Math.min(d.cpus, Math.max(1, Math.ceil(peakC))) : Math.ceil(peakC);
       mk('cpu', p.map((x) => x.c), col('--red', '#e06c75'), cpuMax, (v) => (typeof v === 'number' ? v.toFixed(v < 10 ? 2 : 0) : v));
@@ -689,9 +697,9 @@ export function installSidebarRail(Sidebar) {
           const back = Math.max(0, (Number(d.mem.raw) || 0) - (Number(d.mem.used) || 0)), lim = Number(d.mem.limit) || 0;
           const backPct = lim ? Math.min(100 - Math.min(100, d.mem.pct), Math.round(back / lim * 100)) : 0;
           parts.push(bar(d.mem.pct, `${fmt(d.mem.used)} / ${fmt(d.mem.limit)} · ${d.mem.pct}%`, backPct));
-          if (backPct >= 1) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Lighter: {size} of file cache the system takes back — not counted.', { size: fmt(back) }))}</div>`);
+          if (backPct >= 1) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Lighter: {size} of cache the system takes back — not counted.', { size: fmt(back) }))}</div>`);
           // a machine whose agent is older answers its group's figure with no kind: drawn as it comes, said in the one sentence
-          if (hostId && !d.mem.kind && /^cgroup/.test(String(d.mem.source || ''))) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Memory figures from an older version also count file cache the system takes back.'))}</div>`);
+          if (hostId && !d.mem.kind && /^cgroup/.test(String(d.mem.source || ''))) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('Memory figures from an older version also count cache the system takes back.'))}</div>`);
           if (!hostId && d.mem.pct >= 80) parts.push(`<div class="usage-warn">${escHtml(tr('Close to the container limit — the kernel may OOM-kill the whole instance (all sessions die). Stop the top consumers below.'))}</div>`);
         }
         if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };   // C2 (stage C): the off-screen part (GET /api/sysinfo's historiesOff) drawn with the census's rows

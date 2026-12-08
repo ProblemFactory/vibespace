@@ -61,6 +61,15 @@ const plantV2 = (stat, { current, max = B(10), pressure = null, events = null } 
   if (events != null) fs.writeFileSync(path.join(d, 'memory.events'), events);
   return root;
 };
+// r10277: a planted cgroup v1 group (its usage, its limit, its memory.stat)
+const plantV1 = (stat, usage, limit = B(10)) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-v1g-')), d = path.join(root, 'sys/fs/cgroup/memory');
+  process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { } });   // r10277: the planted tree ends with the suite (TMPDIR may be a per-run folder: not a /tmp/vs-* scratch)
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'memory.usage_in_bytes'), String(usage) + '\n'); fs.writeFileSync(path.join(d, 'memory.limit_in_bytes'), String(limit) + '\n');
+  fs.writeFileSync(path.join(d, 'memory.stat'), Object.entries(stat).map(([k, v]) => `${k} ${v}`).join('\n') + '\n');
+  return root;
+};
 const ACTIVE = { anon: B(2), file: B(7), active_file: B(6), inactive_file: B(1), shmem: 0, kernel: B(0.2), slab_reclaimable: B(0.1), sock: 0 };
 const ACTIVE_ROOT = plantV2(ACTIVE, { current: B(9.2) });
 process.env.VIBESPACE_SYSINFO_ROOT = ACTIVE_ROOT;
@@ -117,7 +126,7 @@ ok(r.mem.source === local.mem.source, `same source tag both sides (${r.mem.sourc
 const EXPECT_ACTIVE = B(2) + (B(0.2) - B(0.1));
 ok(r.mem.source === 'cgroup2' && r.mem.kind === 2 && local.mem.kind === 2 && r.mem.used === local.mem.used && r.mem.used === EXPECT_ACTIVE && r.mem.pct === 21, `B-6ae9 PARITY: the agent's op and the module read ONE figure over the planted group — what the kernel cannot give back (${Math.round(r.mem.used / 1048576)} MiB, ${r.mem.pct} %), its kind 2 on both`);
 const siCopy = mutantCopies('sysinfo-op-b6ae9', REPO);
-const tipFigure = siCopy.load('src/sysinfo.js', editAnchor(siSrcNow(), '  return { used: Math.max(0, Math.min(raw, anon + shmem + kernel + sock)), cache: file, anon, shmem, kernel, sock };', "  return { used: Math.max(0, raw - (st.get('inactive_file') || 0)), cache: file, anon, shmem, kernel, sock };", 'src/sysinfo.js'), 'tip-figure');
+const tipFigure = siCopy.load('src/sysinfo.js', editAnchor(siSrcNow(), '  return { used: Math.max(0, Math.min(raw, anon + shmem + kernel + sock)), cache: file, anon, shmem, kernel, sock, kind: 2 };', "  return { used: Math.max(0, raw - (st.get('inactive_file') || 0)), cache: file, anon, shmem, kernel, sock, kind: 2 };", 'src/sysinfo.js'), 'tip-figure');
 const tipSays = tipFigure.memInfo({ root: ACTIVE_ROOT });
 ok(tipSays.used !== r.mem.used && Math.round(tipSays.used / tipSays.limit * 100) === 82, `CONTROL (a one-sided edit — the module keeping the tip's figure, current − inactive_file): it reads ${Math.round(tipSays.used / tipSays.limit * 100)} % where the agent reads ${r.mem.pct} % — red by name`);
 
@@ -537,6 +546,28 @@ process.stdout.write(rows.join('\\n') + '\\n');
   fs.mkdirSync(path.join(hostRoot, 'proc')); fs.writeFileSync(path.join(hostRoot, 'proc/meminfo'), `MemTotal: ${Math.round(os.totalmem() / 1024)} kB\nMemAvailable: ${Math.round(os.totalmem() / 2048)} kB\n`);
   const host = si.memInfo({ root: hostRoot });
   ok(host.source === 'host' && !host.kind && host.used === os.totalmem() - Math.round(os.totalmem() / 2048) * 1024, 'B-6ae9 a host with no group: MemTotal − MemAvailable, unchanged — no kind (its figure did not change)');
+  // r10277 (主开发's law: a figure not read is never shown as a healthy one): (1) a group whose TOTAL reads and whose STAT does not —
+  // empty (as an unreadable one reads), or with no anonymous field, v2 and v1 — gives the TOTAL, as the release did, with no kind; (2) a
+  // stat with no shared-memory field (neither spelling: an older kernel) takes no cache off — the release's figure for its rung — with
+  // no kind. RED: the unit's form (the follow's four guards taken out, in a copy) — a green nought, a memory-backed temp folder read low
+  const NOT_READ = {
+    empty: plantV2({}, { current: B(9.2) }),
+    noAnon: plantV2({ file: B(7), inactive_file: B(1) }, { current: B(9.2) }),
+    v1noRss: plantV1({ total_cache: B(7), total_shmem: B(1) }, B(9)),
+    v2noShm: plantV2({ anon: B(2), file: B(7), active_file: B(6), inactive_file: B(1), kernel: B(0.2), slab_reclaimable: B(0.1), sock: 0 }, { current: B(9.2) }),
+    v1noShm: plantV1({ total_cache: B(7), total_rss: B(2), total_inactive_file: B(1) }, B(9)),   // its tmpfs inside the cache, no field to tell it
+  };
+  const notRead = (mod) => Object.fromEntries(Object.entries(NOT_READ).map(([k, root]) => [k, mod.memInfo({ root })]));
+  const nr = notRead(si);
+  ok(nr.empty.used === B(9.2) && !nr.empty.kind && nr.noAnon.used === B(9.2) && !nr.noAnon.kind && nr.v1noRss.used === B(9) && !nr.v1noRss.kind,
+    'r10277 (1): a group whose total reads and whose stat does not (empty, or with no anonymous field — v2 and v1): the figure is the TOTAL, as the release gave, with no kind (never a green nought)', nr);
+  ok(nr.v2noShm.used === B(9.2) - B(1) && !nr.v2noShm.kind && nr.v1noShm.used === B(9) - B(1) && !nr.v1noShm.kind,
+    'r10277 (2): a stat with no shared-memory field (neither spelling): no cache taken off — the release\'s figure for its rung (the total less the inactive file cache), with no kind', nr);
+  const GUARDS = ["  if (g('anon') == null) return { used: raw, cache: file, anon: 0 };", "  if (g('shmem') == null) return { used: Math.max(0, raw - (g('inactive_file') || 0)), cache: file, anon: g('anon') };",
+    '  if (anon == null) return { used: raw, cache, anon: 0 };', "  if (shmem == null) return { used: Math.max(0, raw - (v('total_inactive_file', 'inactive_file') ?? 0)), cache, anon };"];
+  const unitForm = siCopy.load('src/sysinfo.js', GUARDS.reduce((t, a) => editAnchor(t, a, '  if (false) { }', 'src/sysinfo.js'), siSrcNow()), 'unit-form'), nrRed = notRead(unitForm);
+  ok(nrRed.empty.used === 0 && nrRed.empty.kind === 2 && nrRed.v1noShm.used < B(3) && nrRed.v1noShm.kind === 2,
+    `RED (the unit's form — the four guards taken out, in a copy): an unread stat reads a green nought (${nrRed.empty.used} with the new kind) and a memory-backed temp folder reads low (${(nrRed.v1noShm.used / G).toFixed(1)} GiB) (the law above bites)`, nrRed);
   const tipCtl = tipFigure.memInfo({ root: ACTIVE_ROOT });
   ok(Math.round(tipCtl.used / tipCtl.limit * 100) === 82, 'RED (the tip\'s figure on the mostly-ACTIVE group): 82 % — the active file cache counted (the control above bites)');
   // THE GROUP's OWN TWO FACTS, each only when read (r10202 (6)): a fact not read is ABSENT, never nought
@@ -546,22 +577,51 @@ process.stdout.write(rows.join('\\n') + '\\n');
   // THE HISTORY's KIND: a sample of the group's figure carries k 2; one without a kind carries none (the panel breaks the line there)
   si.recordSample({ used: B(2), limit: B(10), kind: 2 }, 0.5); const withK = si.history(3600e3).slice(-1)[0];
   si.recordSample({ used: B(2), limit: B(10) }, 0.5); const noK = si.history(3600e3).slice(-1)[0];
-  ok(withK.k === 2 && !('k' in noK) && /win\.every\(\(x\) => x\.k === 2\) \? \{ k: 2 \}/.test(siSrcNow()), 'B-6ae9: a history sample carries the figure\'s kind (k 2), an older one none; a coarse window that holds an older sample is older too');
+  ok(withK.k === 2 && !('k' in noK), 'B-6ae9: a history sample carries the figure\'s kind (k 2), an older one none');
+  // r10277 (4): THE COARSE WINDOW's RULE, DRIVEN ACROSS ITS 15-MINUTE BOUNDARY (never matched as text), on a clock the leg holds: a
+  // window that holds an older sample is older (no kind); the next window, new samples only, carries k 2. RED: a copy whose window takes
+  // its newest sample's kind
+  const coarseOf = (mod) => {
+    const realNow = Date.now; let t = realNow() + 400 * 864e5;   // far past every real sample: each window holds only these four
+    try {
+      Date.now = () => t;
+      mod.recordSample({ used: B(2), limit: B(10), kind: 2 }, 0.5);                          // a window of its own
+      t += 5 * 60e3; mod.recordSample({ used: B(2), limit: B(10) }, 0.5);                    // an older sample inside the next window
+      t += 10 * 60e3; mod.recordSample({ used: B(2), limit: B(10), kind: 2 }, 0.5);          // closes it: it holds the older sample
+      t += 15 * 60e3; mod.recordSample({ used: B(2), limit: B(10), kind: 2 }, 0.5);          // closes the next: new samples only
+      return JSON.stringify(mod.history(2 * 864e5).slice(-3).map((x) => ('k' in x ? x.k : null)));
+    } finally { Date.now = realNow; }
+  };
+  const coarseRed = siCopy.load('src/sysinfo.js', editAnchor(siSrcNow(), '      ...(win.length && win.every((x) => x.k === 2) ? { k: 2 } : {}),', '      ...(pt.k ? { k: pt.k } : {}),', 'src/sysinfo.js'), 'coarse-red');
+  const cTip = coarseOf(si), cRed = coarseOf(coarseRed);
+  ok(cTip === '[2,null,2]', `r10277 (4): the coarse ring, driven across its boundary — a window holding an older sample is older, the next (new samples only) carries k 2: ${cTip}`);
+  ok(cRed === '[2,2,2]', `RED (a window that takes its newest sample's kind, in a copy): the window holding the older sample reads new (${cRed}) (the law above bites)`);
   // THE READERS a person meets: the bar in two parts (theme only), its one sentence, the older figure's one note (the chart's and a
   // remote machine's), the line's break where the kind changes. CONTROL: a reader dropped is named
   const PANEL = [
     ['src/lib/sidebar-rail.js', 'parts.push(bar(d.mem.pct, `${fmt(d.mem.used)} / ${fmt(d.mem.limit)} · ${d.mem.pct}%`, backPct));', 'the bar in two parts'],
-    ['src/lib/sidebar-rail.js', "tr('Lighter: {size} of file cache the system takes back — not counted.', { size: fmt(back) })", 'its one sentence'],
+    ['src/lib/sidebar-rail.js', "tr('Lighter: {size} of cache the system takes back — not counted.', { size: fmt(back) })", 'its one sentence'],
     ['src/lib/sidebar-rail.js', "if (hostId && !d.mem.kind && /^cgroup/.test(String(d.mem.source || '')))", 'a remote machine\'s older figure'],
-    ['src/lib/sidebar-rail.js', 'olderFig(p[i - 1]) !== olderFig(x) ? null : x.m', 'the line\'s break'],
-    ['src/lib/sidebar-rail.js', 'const olderNote = pts.some(olderFig)', 'the chart\'s one note'],
+    ['src/lib/sidebar-rail.js', "mk('mem', memLine(pts, this._railSysSource, p).values,", 'the chart\'s line from memLine'],
+    ['src/lib/sidebar-rail.js', 'const olderNote = ml.older ?', 'the chart\'s one note from memLine'],
     ['public/style.css', '.sys-bar-back { background: var(--text-dim); opacity: .22; }', 'the lighter part, theme only'],
   ];
   const ptext = Object.fromEntries([...new Set(PANEL.map((x) => x[0]))].map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf-8')]));
   const pmiss = (t) => PANEL.filter(([rel, needle]) => !t[rel].includes(needle)).map((x) => x[2]);
-  const OLDER = "tr('Memory figures from an older version also count file cache the system takes back.')";
+  const OLDER = "tr('Memory figures from an older version also count cache the system takes back.')";
   ok(pmiss(ptext).length === 0 && ptext['src/lib/sidebar-rail.js'].split(OLDER).length === 3, 'B-6ae9: the panel draws the figure in two parts, says the lighter part in one sentence, breaks the history line where the kind changes and says the older figure in ONE sentence (the chart\'s and a remote machine\'s)', pmiss(ptext));
-  ok(pmiss({ ...ptext, 'src/lib/sidebar-rail.js': ptext['src/lib/sidebar-rail.js'].replace('olderFig(p[i - 1]) !== olderFig(x) ? null : x.m', 'x.m') }).join() === 'the line\'s break', 'CONTROL (one line across the two meanings, planted): the search names it');
+  // r10277 (4): THE LINE FROM SAMPLES IS BEHAVIOUR — ONE pure function (src/lib/sidebar-rail.js memLine), run here from its own text: a
+  // null at the boundary of kinds and the note while an older sample is in the window; none on a host with no group; an older agent's
+  // group (no kind at all) noted, never broken. RED: a copy drawing one line across both meanings
+  const RAIL = ptext['src/lib/sidebar-rail.js'];
+  const lineOf = (src) => new Function(`${editAnchor((/^export function memLine\(pts[\s\S]*?\n\}/m.exec(src) || [''])[0], 'export function memLine(', 'function memLine(', 'src/lib/sidebar-rail.js')}\nreturn memLine;`)();
+  const memLine = lineOf(RAIL), redLine = lineOf(editAnchor(RAIL, 'values: shown.map((x, i) => (i > 0 && olderFig(shown[i - 1]) !== olderFig(x) ? null : x.m))', 'values: shown.map((x) => x.m)', 'src/lib/sidebar-rail.js'));
+  const mixed = [{ m: 5 }, { m: 6 }, { m: 3, k: 2 }, { m: 3, k: 2 }];
+  const lm = { mixed: memLine(mixed, 'cgroup2'), host: memLine([{ m: 5 }, { m: 6 }, { m: 7 }], 'host'), fresh: memLine(mixed.slice(2), 'cgroup2'), olderAgent: memLine([{ m: 5 }, { m: 6 }], 'cgroup2'), red: redLine(mixed, 'cgroup2') };
+  const vals = (x) => JSON.stringify(x.values);
+  ok(vals(lm.mixed) === '[5,6,null,3]' && lm.mixed.older === true && vals(lm.host) === '[5,6,7]' && lm.host.older === false && vals(lm.fresh) === '[3,3]' && lm.fresh.older === false && vals(lm.olderAgent) === '[5,6]' && lm.olderAgent.older === true,
+    'r10277 (4): the chart\'s line from samples — a null at the boundary of kinds and the one note while an older sample is in the window; no break and no note on a host with no group, nor once only new samples remain; an older agent\'s group noted, unbroken', lm);
+  ok(vals(lm.red) === '[5,6,3,3]', `RED (one line across the two meanings, in a copy): ${vals(lm.red)} — the line runs through the boundary (the law above bites)`);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

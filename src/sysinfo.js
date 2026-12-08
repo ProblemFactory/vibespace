@@ -50,8 +50,13 @@ function runProgram(bin, args, { timeout = 8000, maxBuffer = 1024 * 1024 } = {})
 //     charges: counted whole, the safe side).
 //   a host with no group: MemTotal − MemAvailable, as before (the kernel's own estimate already gives back file cache and
 //     reclaimable slab); darwin as before.
-// The ONE residual: file pages a program pinned (mlock, ramfs) sit on the «unevictable» list, which memory.stat counts by list,
-// not by type — they cannot be told from anon's own there, so they are not counted (small: VibeSpace pins no file pages).
+// THE RESIDUALS (docs/kb-file-structure.md names each): file pages a program pinned (mlock, ramfs) sit on the «unevictable» list,
+// which memory.stat counts by list, not by type — not told from anon's own there, not counted (small: VibeSpace pins no file pages);
+// the compressed swap pool (zswap) inside the total; an older kernel's kernel memory beyond the parts summed; and real pressure the
+// figure does not count (mapped files beyond the limit, dirty pages on slow storage) — said only by the group's own pressure line.
+// r10277 (主开发's law: a figure not read is never shown as a healthy one): the new figure only from a stat that READ — a stat that
+// does not (unreadable, empty, no anonymous field) gives the group's TOTAL, as the release did; a stat with no shared-memory field
+// (neither spelling: an older kernel) takes no cache off — the release's figure for that rung; neither carries the kind.
 // `raw` (the group's own total) and `cache` ride along; `kind: 2` marks this figure on the GROUP rungs, the only ones it changed
 // (the history and a newer hub read it: a group's figure without it is an older version's, which counted the active file cache).
 // THE ROOT (a suite's planted tree, its parity legs only): every file below is read under it — '' is the kernel's own /sys and
@@ -76,17 +81,24 @@ function memStat(file) {
   return m;
 }
 
-/** B-6ae9: the figure per rung — PURE over a group's memory.stat (a Map) and its total → { used, cache, anon, shmem, kernel, sock } */
+/** B-6ae9: the figure per rung — PURE over a group's memory.stat (a Map) and its total → { used, cache, anon, shmem, kernel, sock, kind };
+ *  r10277: a stat that did not read gives the TOTAL, a stat with no shmem field the release's figure — neither with `kind` */
 function figureV2(st, raw) {
   const g = (k) => (st.has(k) ? Number(st.get(k)) || 0 : null);
-  const anon = g('anon') || 0, shmem = g('shmem') || 0, file = g('file') || 0, sock = g('sock') || 0, slabR = g('slab_reclaimable') || 0;
+  const file = g('file') || 0;
+  if (g('anon') == null) return { used: raw, cache: file, anon: 0 };   // r10277 (1): the stat not read — the total, as the release gave
+  if (g('shmem') == null) return { used: Math.max(0, raw - (g('inactive_file') || 0)), cache: file, anon: g('anon') };   // r10277 (2): the release's
+  const anon = g('anon'), shmem = g('shmem'), sock = g('sock') || 0, slabR = g('slab_reclaimable') || 0;
   const all = g('kernel');
   const kernel = all != null ? Math.max(0, all - slabR) : ['kernel_stack', 'pagetables', 'sec_pagetables', 'percpu', 'vmalloc', 'slab_unreclaimable'].reduce((t, k) => t + (g(k) || 0), 0);
-  return { used: Math.max(0, Math.min(raw, anon + shmem + kernel + sock)), cache: file, anon, shmem, kernel, sock };
+  return { used: Math.max(0, Math.min(raw, anon + shmem + kernel + sock)), cache: file, anon, shmem, kernel, sock, kind: 2 };
 }
 function figureV1(st, raw) {
-  const cache = st.get('total_cache') ?? st.get('cache') ?? 0, shmem = st.get('total_shmem') ?? st.get('shmem') ?? 0, anon = st.get('total_rss') ?? st.get('rss') ?? 0;
-  return { used: Math.max(0, Math.min(raw, raw - cache + shmem)), cache, anon, shmem };
+  const v = (a, b) => st.get(a) ?? st.get(b) ?? null;
+  const cache = v('total_cache', 'cache') ?? 0, anon = v('total_rss', 'rss'), shmem = v('total_shmem', 'shmem');
+  if (anon == null) return { used: raw, cache, anon: 0 };   // r10277 (1): the stat not read — the total, as the release gave
+  if (shmem == null) return { used: Math.max(0, raw - (v('total_inactive_file', 'inactive_file') ?? 0)), cache, anon };   // r10277 (2): the release's
+  return { used: Math.max(0, Math.min(raw, raw - cache + shmem)), cache, anon, shmem, kind: 2 };
 }
 function memInfo({ root = sysRoot() } = {}) {
   try { // cgroup v2
@@ -95,7 +107,7 @@ function memInfo({ root = sysRoot() } = {}) {
     const limit = maxRaw === 'max' ? 0 : parseInt(maxRaw, 10);
     if (Number.isFinite(raw)) {
       const f = figureV2(memStat(root + '/sys/fs/cgroup/memory.stat'), raw);
-      return { ...f, limit: (Number.isFinite(limit) && limit) || os.totalmem(), raw, source: 'cgroup2', kind: 2 };
+      return { ...f, limit: (Number.isFinite(limit) && limit) || os.totalmem(), raw, source: 'cgroup2' };   // its kind: the figure's (r10277)
     }
   } catch { }
   try { // cgroup v1
@@ -104,7 +116,7 @@ function memInfo({ root = sysRoot() } = {}) {
     if (!Number.isFinite(limit) || limit > os.totalmem() * 4) limit = 0; // "unlimited" sentinel
     if (Number.isFinite(raw)) {
       const f = figureV1(memStat(root + '/sys/fs/cgroup/memory/memory.stat'), raw);
-      return { ...f, limit: limit || os.totalmem(), raw, source: 'cgroup1', kind: 2 };
+      return { ...f, limit: limit || os.totalmem(), raw, source: 'cgroup1' };   // its kind: the figure's (r10277)
     }
   } catch { }
   // Bare host: os.freemem() also ignores reclaimable cache — prefer

@@ -91,16 +91,16 @@ const zh = dict(ZH), ja = dict(JA);
 const flat = (d) => (d && typeof d === 'object' && !Array.isArray(d) ? (d.strings || d) : {});
 const miss = keys.filter((k) => !(k in flat(zh)) || !(k in flat(ja)));
 ok(miss.length === 0, 'every key has zh + ja: missing ' + miss.join(' | '));
-// B-6ae9 (主开发 r10202 (5), (6)): THE ITEM's ONE NEW LINE — the file cache the system takes back, not counted (its size now) — and the
+// B-6ae9 (主开发 r10202 (5), (6)): THE ITEM's ONE NEW LINE — the cache the system takes back, not counted (its size now; r10277 (3): «cache») — and the
 // group's OWN two facts beside the ONE trigger, each only when it was read: a fact not read is LEFT OUT, never said as nought. RED: a
 // copy that says an unread kill count as nought
 const facts2 = MP.pressureItem({ pct: 92, used: 9 * G, limit: 10 * G, groups, back: 6 * G, facts: { stallPct10: 3.5, kills: 0 } });
 const facts0 = MP.pressureItem({ pct: 92, used: 9 * G, limit: 10 * G, groups, back: 6 * G, facts: {} });
 const lines2 = facts2.detail.split('\n'), keys2 = facts2.i18n.detail.map((r) => r.key);
-ok(lines2.includes('File cache the system takes back is not counted (6.0 GB now).') && lines2.includes('Memory pressure now: some work waited for memory 3.5% of the last 10 seconds.') && lines2.includes('Processes the kernel killed for memory since the container started: 0.'),
-  'B-6ae9: the item says the file cache the system takes back (not counted, its size) and the group\'s two facts as read (a read nought is a fact)', lines2.slice(-6));
-ok(facts0.detail.includes('File cache the system takes back is not counted') && !/Memory pressure now|Processes the kernel killed/.test(facts0.detail), 'B-6ae9: facts NOT read are left out of the item — never said as nought', facts0.detail.split('\n').slice(-4));
-const newKeys = keys2.filter((k) => /File cache the system takes back|Memory pressure now|Processes the kernel killed/.test(k));
+ok(lines2.includes('Cache the system takes back is not counted (6.0 GB now).') && lines2.includes('Memory pressure now: some work waited for memory 3.5% of the last 10 seconds.') && lines2.includes('Processes the kernel killed for memory since the container started: 0.'),
+  'B-6ae9: the item says the cache the system takes back (not counted, its size) and the group\'s two facts as read (a read nought is a fact)', lines2.slice(-6));
+ok(facts0.detail.includes('Cache the system takes back is not counted') && !/Memory pressure now|Processes the kernel killed/.test(facts0.detail), 'B-6ae9: facts NOT read are left out of the item — never said as nought', facts0.detail.split('\n').slice(-4));
+const newKeys = keys2.filter((k) => /Cache the system takes back|Memory pressure now|Processes the kernel killed/.test(k));
 ok(newKeys.length === 3 && newKeys.every((k) => k in flat(zh) && k in flat(ja)), 'B-6ae9: the three new lines have zh + ja', newKeys);
 const mutFacts = editAnchor(src, '  if (facts && Number.isFinite(facts.kills)) {', '  if (facts) {', "src/memory-pressure.js");
 const dirF = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mp-facts-'));
@@ -152,17 +152,28 @@ try {
 
 console.log('⑥ the watch (one item per episode, self-resolve; the own-Chrome tell)');
 const W = require(path.join(ROOT, 'src/server/memory-pressure-watch.js'));
+// r10277 (4): the watch reads its group's own facts under a PLANTED root (a suite opens only what it made): pressure and kills planted
+const mpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mp-root-'));
+process.on('exit', () => { try { fs.rmSync(mpRoot, { recursive: true, force: true }); } catch { } });   // the planted tree ends with the suite
+fs.mkdirSync(path.join(mpRoot, 'sys/fs/cgroup'), { recursive: true });
+fs.writeFileSync(path.join(mpRoot, 'sys/fs/cgroup/memory.pressure'), 'some avg10=4.00 avg60=1.00 avg300=0.50 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n');
+fs.writeFileSync(path.join(mpRoot, 'sys/fs/cgroup/memory.events'), 'low 0\nhigh 0\nmax 3\noom 0\noom_kill 1\n');
+const rootWas = process.env.VIBESPACE_SYSINFO_ROOT;
+process.env.VIBESPACE_SYSINFO_ROOT = mpRoot;
 const items = [], statuses = [], notices = [];
 const todos = { add: (k, it) => { items.push({ k, ...it }); return { id: 'i' + items.length }; }, get: () => ({ status: 'open' }), setStatus: (id, s) => statuses.push([id, s]) };
 const w = W.create({ activeSessions: new Map(), BUFFERS_DIR: '/nonexistent', getUserTodos: () => todos, getSessionStatus: () => ({ pushNotice: (...a) => notices.push(a) }), sessionStatusKey: (s, id) => id, log: { warn() {} } });
 try {
-  for (const p of [95, 96, 97]) w.onSample({ used: p * G, limit: 100 * G });
+  for (const p of [95, 96, 97]) w.onSample({ used: p * G, raw: (p + 2) * G, limit: 100 * G });   // r10277: the group's total 2 GB beyond the figure
   for (let i = 0; i < 200 && !items.length; i++) await new Promise((r) => setTimeout(r, 50));
   ok(items.length === 1 && items[0].origin === 'server' && items[0].k === W.INBOX_KEY && verdictOf(/^Memory is 9\d% full/.test(items[0].text)), 'three samples over the line → ONE item, origin server');
+  const wl = String(items[0] && items[0].detail || '').split('\n');
+  ok(wl.includes('Cache the system takes back is not counted (2.0 GB now).') && wl.includes('Memory pressure now: some work waited for memory 4% of the last 10 seconds.') && wl.includes('Processes the kernel killed for memory since the container started: 1.'),
+    'r10277 (4): the item\'s size AS THE WATCH COMPUTES IT (the group\'s total beyond the figure: 2.0 GB) and the group\'s two facts the watch read under the planted root', wl.slice(-4));
   w.onSample({ used: 85 * G, limit: 100 * G });
   ok(statuses.length === 0, '85 %: still the same episode');
   w.onSample({ used: 70 * G, limit: 100 * G });
   ok(statuses.length === 1 && statuses[0][0] === 'i1' && statuses[0][1] === 'done', 'below 80 %: the item resolves itself');
-} finally { w.stop(); }
+} finally { w.stop(); if (rootWas === undefined) delete process.env.VIBESPACE_SYSINFO_ROOT; else process.env.VIBESPACE_SYSINFO_ROOT = rootWas; }
 console.log(`\n${fail ? '✗' : '✓'} test-memory-pressure: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
