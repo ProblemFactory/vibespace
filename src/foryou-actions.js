@@ -306,10 +306,10 @@ const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));
 const STORED_WORDS_LEGACY = Object.freeze({
   // B-1bdf unit 2a's follow (主开发 r9243 (3), lane card-door-in-chat): the sign-in card's words took a DASH for the colon after the kind
   // (the For-you store's belt masked the file word after «key:» in the stored text); the colon sentences stored on the items a hub up to
-  // 2.369.437 filed stay drawable — their zh / ja rows kept; `left` names 2.369.437, the LAST release that stored them (主开发 r9552:
-  // 2.369.436 was cut without the dash and still stored them; 主开发 r9996: so was the hotfix 2.369.437, and it stored them too)
-  'sign-in-card-read-colon': Object.freeze({ left: '2.369.437', filedBy: 'src/server/sign-in-notice.js', key: '{who} tried to read an SSH key: {file}' }),
-  'sign-in-card-name-colon': Object.freeze({ left: '2.369.437', filedBy: 'src/server/sign-in-notice.js', key: '{who} ran a command that names an SSH key: {file}' }),
+  // 2.369.438 filed stay drawable — their zh / ja rows kept; `left` names 2.369.438, the LAST release that stored them (主开发 r9552:
+  // 2.369.436 was cut without the dash and still stored them; 主开发 r9996 / r10336: so were the hotfixes 2.369.437 and 2.369.438, and they stored them too)
+  'sign-in-card-read-colon': Object.freeze({ left: '2.369.438', filedBy: 'src/server/sign-in-notice.js', key: '{who} tried to read an SSH key: {file}' }),
+  'sign-in-card-name-colon': Object.freeze({ left: '2.369.438', filedBy: 'src/server/sign-in-notice.js', key: '{who} ran a command that names an SSH key: {file}' }),
   // 主开发 r8831 (lane card-door-in-chat): an access request is answered ON its item — the sentence that sent a person to the Reach dialog,
   // stored on the items a hub up to 2.369.431 filed, stays drawable (an OPEN one is drawn again as the row at the boot reconcile)
   'access-request-reach-dialog': Object.freeze({ left: '2.369.431', filedBy: 'src/server/channels-access.js', key: 'Approve or deny from the conversation\'s Reach dialog — this item opens the conversation. Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched.' }),
