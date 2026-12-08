@@ -254,6 +254,15 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
   /** a vault lock (the hub's order `id`): every login revoked → { n, written } — `written` resolves once the table's save LANDED
    *  (true; false when nothing may be written: held, or no table) and rejects when it failed (law 2: the answer means ON DISK).
    *  From this call on every stamp carries the order's id (law 1). The set-password road calls it with no id. */
+  // B-2c22 U2 (主开发 r10171): EVERY LOGIN THIS TABLE ENDS IS TOLD to the hub, in the same turn as the table changes, as
+  // {op:'signin-ended', ended: [digests], moved?: {from, to}} (one line): the hub ends that login's live
+  // connections and refuses a head stamped before it. The ENDED logins only, never the live set. A vault lock is the hub's own order.
+  const endedListeners = new Set();
+  function tellEnded(ended, moved = null) {
+    if (!ended.length && !moved) return;
+    const line = { op: 'signin-ended', ended: ended.slice(0, T.MAX_TOKENS), ...(moved ? { moved } : {}) };   // one line: a table holds at most T.MAX_TOKENS logins
+    for (const fn of endedListeners) { try { fn(line); } catch { /* a listener's fault is its own */ } }
+  }
   function revokeAll(id) {
     if (Number.isSafeInteger(id) && id > epoch) epoch = id;
     if (!state || shut()) return { n: 0, written: Promise.resolve(false) };
@@ -322,7 +331,7 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
     if (key === '/api/logout') {
       req.resume();
       const token = T.cookieTokenOf(req.headers.cookie), l = shut() ? null : loginOf(token);
-      if (l) { delete state.tokens[l.d]; slid.delete(l.d); try { await save(); } catch (e) { return writeFailed(res, e, cookies); } }
+      if (l) { delete state.tokens[l.d]; slid.delete(l.d); tellEnded([l.d]); try { await save(); } catch (e) { return writeFailed(res, e, cookies); } }   // U2: told in the table's own turn
       return json(res, 200, { success: true }, [T.CLEAR_COOKIE]);
     }
     const body = await readBody(req);
@@ -371,7 +380,9 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       if (remove) {
         if (!passwordEnabled()) return json(res, 200, { success: true, enabled: enabled() }, cookies);
         const off = declared().turnOff; if (off) return json(res, 409, { error: off.code, why: off.why }, cookies);   // the declaration's cell, as the plain form's route
+        const before = Object.keys((state && state.tokens) || {});
         state = { userSet: true, tokens: {} }; slid.clear();
+        if (enabled()) tellEnded(before);   // U2: under single sign-on every password login ended; sign-in turned off ends nothing (L4)
         const w = save(); changed();
         try { await w; } catch (e) { return writeFailed(res, e, cookies); }
         writeWitnesses();   // the sign-in turned off: its witness removed at once, as the plain form's (off the loop)
@@ -380,8 +391,10 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       const pw = String(newPassword ?? '');
       if (pw.length < 4) return json(res, 400, { error: 'Password must be at least 4 characters' }, cookies);
       try { await setPassword(pw, { userSet: true }); } catch (e) { if (e && e.code === 'signin-busy') throw e; return writeFailed(res, e, cookies); }   // the hash, then its write landed
+      const was = loginOf(T.cookieTokenOf(req.headers.cookie)), before = Object.keys((state && state.tokens) || {});
       revokeAll();
       const { token, written } = issue(req.headers['user-agent']);
+      tellEnded(before.filter((d) => !was || d !== was.d), was ? { from: was.d, to: T.tokenDigest(token) } : null);   // U2 (L3): the changer moved to its fresh login, every other login ended
       try { await written; } catch (e) { return writeFailed(res, e, cookies); }
       return json(res, 200, { success: true, enabled: true }, [T.loginCookie(token, IDLE_S, req.headers)]);
     } catch (e) { if (e && e.code === 'signin-busy') return busy(res, cookies); throw e; }
@@ -414,6 +427,7 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
   return {
     load, ensure, road, head, upgradeRefused, refuseUpgrade, revokeAll, adoptEpoch, stateLine,
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+    onEnded: (fn) => { endedListeners.add(fn); return () => endedListeners.delete(fn); },   // B-2c22 U2: every login this table ends
     flushed: () => writing || Promise.resolve(),
     witnessed: () => lastWitness,   // B-dc3f (1): the witness's last write, off the loop (a suite awaits it)
     get held() { return held; }, get shut() { return shut(); }, get enabled() { return enabled(); },

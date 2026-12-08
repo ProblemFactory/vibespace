@@ -11,7 +11,12 @@
 //   rebind(from, to)        re-key one login's sockets to another (the changer's own page: L3) → how many moved
 //   forgetAll()             stop keeping, end nothing (sign-in turned off: L4 — no login is left to end them by)
 //   count(digest?)          how many are kept (of one login, or in all)
-function create() {
+// THE END (B-2c22 U2, 主开发 r10171 (d)), the same in both forms: the road reads NOTHING the page sends from the revoke on (its
+// readers are taken off and the socket paused, in the revoke's own turn), and what the hub wrote BEFORE it still goes out whole (the
+// lock's 4401): a socket with nothing waiting to be written is destroyed at once, as before; one with bytes still waiting (a piped
+// form's channel socket short of credit) is ended and destroyed once they went, or at END_MS at the latest. The relay's own linger.
+const END_MS = 2000;   // src/interface/relay.js UPGRADE_LINGER_MS
+function create({ endMs = END_MS } = {}) {
   const byDigest = new Map();   // login digest → Set of raw sockets
   const digestOf = new Map();   // raw socket → the digest it is kept under now (a rebind moves it)
   function drop(socket) {
@@ -31,7 +36,14 @@ function create() {
     s.add(socket);
     return true;
   }
-  function end(socket) { drop(socket); try { socket.destroy(); } catch { /* gone already */ } }
+  function end(socket) {
+    drop(socket);
+    try { if (typeof socket.unpipe === 'function') socket.unpipe(); socket.removeAllListeners('data'); if (typeof socket.pause === 'function') socket.pause(); } catch { /* a socket that cannot be paused is destroyed below */ }   // r10171 (d): nothing the page sends from here is read by its road
+    if (!(Number(socket.writableLength) > 0)) { try { socket.destroy(); } catch { /* gone already */ } return; }   // nothing written is waiting: at once, as U1
+    let t = null; const fin = () => { if (t === null) return; clearTimeout(t); t = null; try { socket.destroy(); } catch { /* gone already */ } };
+    t = setTimeout(fin, endMs); if (typeof t.unref === 'function') t.unref();   // the wait has its bound
+    try { socket.once('finish', fin); socket.once('close', fin); socket.end(); } catch { fin(); }   // what the hub wrote before the revoke goes out whole
+  }
   function revokeOne(digest) {
     const s = digest ? byDigest.get(digest) : null;
     if (!s) return 0;
@@ -61,4 +73,4 @@ function create() {
   function count(digest) { if (digest === undefined) return digestOf.size; const s = byDigest.get(digest); return s ? s.size : 0; }
   return { keep, revokeOne, revokeAll, rebind, forgetAll, count };
 }
-module.exports = { create };
+module.exports = { create, END_MS };
