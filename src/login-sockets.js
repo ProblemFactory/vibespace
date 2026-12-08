@@ -11,11 +11,14 @@
 //   rebind(from, to)        re-key one login's sockets to another (the changer's own page: L3) → how many moved
 //   forgetAll()             stop keeping, end nothing (sign-in turned off: L4 — no login is left to end them by)
 //   count(digest?)          how many are kept (of one login, or in all)
-// THE END (B-2c22 U2, 主开发 r10171 (d)), the same in both forms: the road reads NOTHING the page sends from the revoke on (its
-// readers are taken off and the socket paused, in the revoke's own turn), and what the hub wrote BEFORE it still goes out whole (the
+// THE END (B-2c22 U2, 主开发 r10171 (d) and r10224), the same in both forms: the road reads NOTHING the page sends from the revoke on —
+// its readers are taken off in the revoke's own turn and the socket FLOWS INTO NOTHING: every byte that arrives in the wait is dropped as
+// it arrives, never kept (a PAUSED socket's buffer is what the websocket library's own close handler reads as one chunk and hands to its
+// receiver, r10224) — and what the hub wrote BEFORE it still goes out whole (the
 // lock's 4401): a socket with nothing waiting to be written is destroyed at once, as before; one with bytes still waiting (a piped
 // form's channel socket short of credit) is ended and destroyed once they went, or at END_MS at the latest. The relay's own linger.
 const END_MS = 2000;   // src/interface/relay.js UPGRADE_LINGER_MS
+const DROP = () => { /* a byte the page sent after its login ended: dropped as it arrives */ };
 function create({ endMs = END_MS } = {}) {
   const byDigest = new Map();   // login digest → Set of raw sockets
   const digestOf = new Map();   // raw socket → the digest it is kept under now (a rebind moves it)
@@ -38,7 +41,7 @@ function create({ endMs = END_MS } = {}) {
   }
   function end(socket) {
     drop(socket);
-    try { if (typeof socket.unpipe === 'function') socket.unpipe(); socket.removeAllListeners('data'); if (typeof socket.pause === 'function') socket.pause(); } catch { /* a socket that cannot be paused is destroyed below */ }   // r10171 (d): nothing the page sends from here is read by its road
+    try { if (typeof socket.unpipe === 'function') socket.unpipe(); socket.removeAllListeners('data'); socket.on('data', DROP); if (typeof socket.resume === 'function') socket.resume(); } catch { /* a socket that cannot flow is destroyed below */ }   // r10171 (d) + r10224: nothing the page sends from here is read by its road, nor kept for its close
     if (!(Number(socket.writableLength) > 0)) { try { socket.destroy(); } catch { /* gone already */ } return; }   // nothing written is waiting: at once, as U1
     let t = null; const fin = () => { if (t === null) return; clearTimeout(t); t = null; try { socket.destroy(); } catch { /* gone already */ } };
     t = setTimeout(fin, endMs); if (typeof t.unref === 'function') t.unref();   // the wait has its bound
