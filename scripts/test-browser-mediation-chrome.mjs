@@ -168,6 +168,16 @@ const envNamesLeg = (kind, call, before, after) => { const n = (e) => Object.key
   if (k === 1) { console.log(`  · r10222 the ${kind}'s env, names BEFORE: ${n(before)}`); console.log(`  · r10222 the ${kind}'s env, names AFTER:  ${n(after)}`); }
   const red = envUnequalWords(kind, call, k, before, after); if (red) { envUnequal.push(`${kind}: ${call}`); ok(false, red, { before: n(before), after: n(after) }); } };
 const probeEnvLeg = (call) => envNamesLeg('version probe', call, driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }), driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }));   // 主开发 r10228: compared at EACH probe
+// 主开发 r10233 (i): THE DRIVER ASK (driverDaemonsUnder) names CLI_TMP at its start. Where its roots hold the suite's root the scrub kept
+// that folder already: byte for byte. Where they hand only a world's root the scrub dropped it — the ask ran with NO temp folder of the
+// run's own, the machine's shared one — and its env GAINS exactly one name, TMPDIR, at its end: said by name, never «equal»
+const envGained = new Set();
+const envGainWords = (kind, call, k, before, after, name, value) => (!Object.prototype.hasOwnProperty.call(before, name) && JSON.stringify(after) === JSON.stringify({ ...before, [name]: value }) ? '' : `r10233: the ${kind}'s env at its start ${k} (${call}) is NOT its env as it was with exactly one name gained (${name}, at its end)`);
+const askEnvLeg = (call, roots, before, after) => {
+  if (roots.some((r) => CLI_TMP === r || CLI_TMP.startsWith(r + '/'))) return envNamesLeg('driver ask', call, before, after);
+  const kind = "driver ask (a world's root only)", n = (e) => Object.keys(e || {}).join(' '), k = (envSaid.get(kind) || 0) + 1; envSaid.set(kind, k); envGained.add(kind);
+  if (k === 1) { console.log(`  · r10233 the ${kind}'s env, names BEFORE: ${n(before)}`); console.log(`  · r10233 the ${kind}'s env, names AFTER:  ${n(after)} — ONE NAME GAINED: TMPDIR`); }
+  const red = envGainWords(kind, call, k, before, after, 'TMPDIR', CLI_TMP); if (red) { envUnequal.push(`${kind}: ${call}`); ok(false, red, { before: n(before), after: n(after) }); } };
 // r4 (takeover finding 2): vibespace-browser reads the ACCOUNT's home off its passwd entry, never $HOME — a
 // run whose scratch HOME stands in for the account's injects the passwd answer with a preload (the path baked
 // in, read from no environment); the CLI never sees the developer's real home
@@ -253,7 +263,8 @@ function driverDaemonsUnder(roots, env = BASE_ENV) {
       for (const d of [path.join(nd, ns, 'run'), path.join(nd, ns)]) { let fsn = []; try { fsn = fs.readdirSync(d); } catch { } for (const f of fsn) { const b = f.replace(/\.[^.]*$/, ''); if (b) names.add(b); } }
       for (const sn of names) {
         const e = { ...env, HOME, AGENT_BROWSER_SOCKET_DIR: path.dirname(nd), AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: sn, AGENT_BROWSER_JSON: '1' };
-        let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots }), encoding: 'utf8', timeout: ASK_MS, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
+        askEnvLeg(`session ${sn} in ${ns}`, roots, driverEnv(e, { roots }), driverEnv(e, { roots, tmp: CLI_TMP }));   // 主开发 r10233 (i): compared at EACH ask
+        let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots, tmp: CLI_TMP }), encoding: 'utf8', timeout: ASK_MS, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
         let a = null; try { const j = JSON.parse(String(out).trim().split('\n').pop()); a = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { }
         const id = ownDaemon(a, roots); if (id && !ids.some((x) => x.pid === id.pid)) ids.push(id);
       }
@@ -1836,10 +1847,12 @@ if (raw) raw.ws.close();
   ok(tmpFaults(CLI_TMP).length === 0 && fs.existsSync(CLI_TMP), `r10222: the temp folder the version probes name at their starts (${CLI_TMP}) lies under the suite's own root, a scratch folder of the run's own, and is the TMPDIR BASE_ENV carries`, tmpFaults(CLI_TMP));
   const planted = path.join(path.dirname(ROOT), `${path.basename(ROOT)}-elsewhere`, 'cli-tmp');
   ok(tmpFaults(planted).length === 2 && /is not under its root/.test(tmpFaults(planted)[0]), 'r10222 RED: a temp folder planted outside the root fails the leg', tmpFaults(planted)); }
-// 主开发 r10228: every start's env compared at ITS OWN start (above, each red there by its kind and its call) — counted a kind, and a planted red
-ok(envUnequal.length === 0 && ['version probe'].every((k) => envSaid.get(k) > 0), `r10228: each start's env compared at its own start, every one byte for byte what it was — ${[...envSaid].map(([k, c]) => `${k} ${c} start${c === 1 ? '' : 's'}`).join(', ')}`, envUnequal);
+// 主开发 r10228: every start's env compared at ITS OWN start (each red there by its kind and its call) — its planted red here, its count after the suite's end
 { const one = envUnequalWords('version probe', 'leg planted', 2, { A: '1', TMPDIR: '/r/t' }, { A: '1', TMPDIR: '/r/u' }), order = envUnequalWords('version probe', 'planted', 1, { A: '1', B: '2' }, { B: '2', A: '1' }), same = envUnequalWords('version probe', 'planted', 1, { A: '1', B: '2' }, { A: '1', B: '2' });
   ok(one.includes("the version probe's env at its start 2 (leg planted) is NOT") && !!order && same === '', 'r10228 RED: a start whose env differs in one value, or only in the order of its names, is red by its kind and its call; an equal one is silent', { one, order, same }); }
+{ const B0 = { A: '1', B: '2' }, gained = envGainWords('driver ask', 'planted', 1, B0, { A: '1', B: '2', TMPDIR: '/r/t' }, 'TMPDIR', '/r/t'), first = envGainWords('driver ask', 'planted', 2, B0, { TMPDIR: '/r/t', A: '1', B: '2' }, 'TMPDIR', '/r/t'),
+    two = envGainWords('driver ask', 'planted', 3, B0, { A: '1', B: '2', TMPDIR: '/r/t', C: '3' }, 'TMPDIR', '/r/t'), had = envGainWords('driver ask', 'planted', 4, { ...B0, TMPDIR: '/r/s' }, { ...B0, TMPDIR: '/r/t' }, 'TMPDIR', '/r/t');
+  ok(gained === '' && /at its start 2 \(planted\) is NOT its env as it was with exactly one name gained \(TMPDIR, at its end\)/.test(first) && !!two && !!had, 'r10233 RED: a world-root ask whose env gains TMPDIR anywhere but its end, gains a second name, or had a TMPDIR already, is red by its kind and its call; exactly one name gained at the end is silent', { gained, first, two, had }); }
 // B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
 endDone = endAll();
 console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
@@ -1847,6 +1860,9 @@ console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held
 // B-1279 (主开发 r8537): unless the real driver ran (this suite runs only with it and a Chrome) — a run that then named nothing is red
 const vj = verdictJudged(endDone.v, { ranDriver: !!AB && !!CHROME });
 if (vj.judged) ok(vj.pass, vj.text, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+// 主开发 r10228 / r10233: THE COUNT, after the end (its asks too) — every kind named, 0 included; a probe the suite always makes
+{ const kinds = [...new Set(['version probe', 'driver ask', "driver ask (a world's root only)", ...envSaid.keys()])];
+  ok(envUnequal.length === 0 && envSaid.get('version probe') > 0, `r10228 / r10233: each start's env compared at its own start — byte for byte what it was, or (a driver ask handed only a world's root) exactly one name gained, TMPDIR: ${kinds.map((k) => { const c = envSaid.get(k) || 0; return `${k} ${c} start${c === 1 ? '' : 's'}${envGained.has(k) ? ', each one name gained (TMPDIR)' : ''}`; }).join(', ')}`, envUnequal); }
 cleanup();
 if (fail) { console.log(`\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(1); }
 if (skipped) { console.error(`\nSKIPPED (${skipped} skipped, ${pass} passed — a skip is never green)`); process.exit(2); }
