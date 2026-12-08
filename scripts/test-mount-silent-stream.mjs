@@ -41,6 +41,11 @@
 //   D4 h1 (--disable-http2): as D1, with a further listing every 30 s (D2's twin)
 //   D5 h2: as D1, with ONE further listing every 60 s (the change poll's own cadence at the hub's flags: its argv's --poll-interval,
 //      else the program's own default, one minute at v1.69.3)
+//   D6 h1: the FIRST connection deaf FOR GOOD — no byte and no close of the stand-in's side reaches the client after the measured
+//      listing's start (r10132: in D3 / D4 the stand-in's own HTTP/1.1 server closed its idle side after its 5 s keep-alive bound and the
+//      tap passed that close on: the client read EOF and retried at +6 s; D3 stays, as the control with the close let through)
+//   D7 h1: as D6, with a further listing every 30 s
+//   D8 h2: as D1, with ONE further listing every 45 s (inside the connection's 60 s deadline); D9 h2: every 75 s (past it)
 //   L1 h2, ONE LATE REPLY: the measured listing's reply (headers and body) sent at +150 s on the same connection; any further try of it
 //      withheld
 //   W1 h2: the measured listing's reply WITHHELD (no header) wherever it is asked; W2 h2: as W1, a further listing every 10 s answered;
@@ -60,12 +65,12 @@
 // VS_SILENT_STREAM_TABLE (not handed ⇒ red by name): a row cut by its bound keeps what it measured (r10114 (i)). Measures are said,
 // not judged; a premise that does not form is NOT FORMED (red).
 // THE CELLS TO RUN (主开发 r10065): the row hands their list in VS_SILENT_STREAM_CELLS (ids, comma or space between), judged BEFORE
-// anything starts — an unknown id refused by name, nothing started; not handed ⇒ all seventeen, in the order above. HANDED, THEY RUN IN
-// THE HANDED ORDER (r10114), each once. The first row ran seven (C0 D1 D2 D3 L1 R1 R2); the second runs D4 D5 D3 D2 R1 R2 (D2 again as
-// the row's control). The W and S cells answered a wait the coordinator withdrew; they run only on a later word.
+// anything starts — an unknown id refused by name, nothing started; not handed ⇒ all twenty-one, in the order above. HANDED, THEY RUN IN
+// THE HANDED ORDER (r10114), each once. The first row ran seven (C0 D1 D2 D3 L1 R1 R2); the second D4 D5 D3 D2 R1 R2 (D2 again as the
+// row's control); the third is to run D6 D7 D3 D8 D9 D2 (r10132: D3 the control of the held-back close, D2 the row's). The W and S cells answered a wait the coordinator withdrew; they run only on a later word.
 // WORST TIME by its own arithmetic: the sum of the handed cells' deadlines — a listing cell 300 s cap + 20 s readiness + 30 s warm
-// listing (+ 10 s watch for a deaf cell) + 15 s; R1 300 + 120 + 5 + 15; R2 300 + 20 + 5 + 15 — the second row's six ≈ 38 min, all
-// seventeen ≈ 105 min; set-up aside. The run prints its own figure for the cells it was handed.
+// listing (+ 10 s watch for a deaf cell) + 15 s; R1 300 + 120 + 5 + 15; R2 300 + 20 + 5 + 15 — the third row's six ≈ 38 min, all
+// twenty-one ≈ 130 min; set-up aside. The run prints its own figure for the cells it was handed.
 // Run: node scripts/test-mount-silent-stream.mjs   (the box row the coordinator orders; the lane that wrote it ran none)
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -101,8 +106,8 @@ process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 
 // THE CELLS TO RUN, judged first (主开发 r10065): before the program is looked at, before any directory, certificate or listen
-const CELL_IDS = Object.freeze(['C0', 'D1', 'D2', 'D3', 'D4', 'D5', 'L1', 'W1', 'W2', 'W3', 'S1', 'S2', 'S3', 'S4', 'S5', 'R1', 'R2']);
-const GRACED = new Set(['D1', 'D2', 'D3', 'D4', 'D5']);
+const CELL_IDS = Object.freeze(['C0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'L1', 'W1', 'W2', 'W3', 'S1', 'S2', 'S3', 'S4', 'S5', 'R1', 'R2']);
+const GRACED = new Set(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9']);
 // one cell's worst, by its own arithmetic: its cap, its readiness, its warm listing, its grace watch (a served cell: its cap, its readiness,
 // the 5 s its log is given); its DEADLINE is that plus SLACK_S, and it ends the cell whatever stands
 const worstS = (id) => (id === 'R1' ? CAP_S + R1_READY_MS / 1000 + 5 : id === 'R2' ? CAP_S + READY_MS / 1000 + 5 : CAP_S + READY_MS / 1000 + WARM_MS / 1000 + (GRACED.has(id) ? GRACE_S : 0));
@@ -218,7 +223,7 @@ function handle(req, res, h2, S) {
   }
   // 'withhold': recorded, never a header nor a byte
 }
-async function standIn(policy, deafRule = null) {
+async function standIn(policy, deafRule = null, { forGood = false } = {}) {
   const t0 = Date.now();
   const S = { rec: [], frames: [], conns: [], timers: new Set(), byPort: new Map(), armed: false, armedAt: 0, cellEndAt: Infinity, policy, at: () => Math.round((Date.now() - t0) / 100) / 10 };
   const sockets = new Set(), sessions = new Set();
@@ -227,7 +232,7 @@ async function standIn(policy, deafRule = null) {
   h2c.on('request', (q, s) => handle(q, s, true, S)); h1s.on('request', (q, s) => handle(q, s, false, S));
   for (const srv of [h2c, h1s]) { srv.on('connection', (so) => { sockets.add(so); so.on('close', () => sockets.delete(so)); }); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); }
   const front = tls.createServer({ key: fs.readFileSync(KEY), cert: fs.readFileSync(CERT), ALPNProtocols: ['h2', 'http/1.1'] }, (ts) => {
-    const c = { id: S.conns.length + 1, proto: ts.alpnProtocol === 'h2' ? 'h2' : 'h1', openAt: S.at(), reqs: 0, deafAt: null, dropped: 0, closeAt: null, closedHow: null };
+    const c = { id: S.conns.length + 1, proto: ts.alpnProtocol === 'h2' ? 'h2' : 'h1', openAt: S.at(), reqs: 0, deafAt: null, dropped: 0, closeAt: null, closedHow: null, upClosedAt: null };
     S.conns.push(c); sockets.add(ts); ts.on('close', () => sockets.delete(ts));
     const up = net.connect({ host: '127.0.0.1', port: (c.proto === 'h2' ? h2c : h1s).address().port });
     sockets.add(up); up.on('close', () => sockets.delete(up));
@@ -242,7 +247,9 @@ async function standIn(policy, deafRule = null) {
     ts.on('end', () => { closed('the client ended it (FIN)'); up.end(); });
     ts.on('error', (e) => closed(`the client reset it (${(e && e.code) || 'error'})`));
     ts.on('close', () => { closed('closed'); up.destroy(); });
-    up.on('error', () => { }); up.on('close', () => { if (!ts.destroyed) ts.destroy(); });
+    // the stand-in's own server closing its side (Node's HTTP/1.1 server ends an idle kept-alive socket after its keepAliveTimeout, 5 s by
+    // its documented default): passed to the client — but NEVER for a connection deaf FOR GOOD (r10132: no byte, no close after its start)
+    up.on('error', () => { }); up.on('close', () => { c.upClosedAt = S.at(); if (forGood && c.deafAt !== null) return; if (!ts.destroyed) ts.destroy(); });
   });
   front.on('connection', (so) => { sockets.add(so); so.on('close', () => sockets.delete(so)); });
   await new Promise((r) => front.listen(0, '127.0.0.1', r));
@@ -332,8 +339,8 @@ const logLines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').ma
 const webdavConf = (port) => `[stand]\ntype = webdav\nurl = https://127.0.0.1:${port}/\nvendor = other\n`;
 
 // ── THE LISTING CELLS (rclone rcd) ──
-async function listingCell(id, { h1 = false, policy, deafRule = null, feedEvery = 0, logLevel = 'NOTICE' }, ctx) {
-  const S = ctx.S = await standIn(policy, deafRule);
+async function listingCell(id, { h1 = false, policy, deafRule = null, feedEvery = 0, logLevel = 'NOTICE', forGood = false }, ctx) {
+  const S = ctx.S = await standIn(policy, deafRule, { forGood });
   fs.writeFileSync(CONF, webdavConf(S.port), { mode: 0o600 });
   const port = await freePort(), log = ctx.log = path.join(LOGS, `${id}.log`);
   const h = await program(['rcd', '--config', CONF, '--rc-addr', `127.0.0.1:${port}`, '--rc-no-auth', '--ca-cert', CERT, ...TIMEOUTS, '--log-level', logLevel, '--log-file', log, ...(h1 ? ['--disable-http2'] : [])], async () => (await rcCall(port, 'rc/noop', {}, 2000)).ok, ctx);
@@ -395,6 +402,12 @@ const LISTING = new Map([
   ['D3', ['h1 (--disable-http2): as D1 — the program\'s own log at DEBUG for this cell, so its lines name what made each try (r10114)', { deafRule: deafFirst, h1: true, logLevel: 'DEBUG' }, () => 'answer']],
   ['D4', [`h1 (--disable-http2): as D1, with a further listing every ${POLL_S} s (D2's twin)`, { deafRule: deafFirst, h1: true, feedEvery: POLL_S }, () => 'answer']],
   ['D5', [`h2: as D1, with ONE further listing every ${CHANGE_S} s (the change poll's own cadence at the hub's flags)`, { deafRule: deafFirst, feedEvery: CHANGE_S }, () => 'answer']],
+  // r10132 (3): an HTTP/1.1 connection deaf FOR GOOD — the stand-in's own close held back (D3 is its control: the close let through)
+  ['D6', ['h1 (--disable-http2): the FIRST connection deaf FOR GOOD from the measured listing on — no byte and no close of the stand-in\'s side reaches the client (its server\'s own close held back at the tap)', { deafRule: deafFirst, h1: true, forGood: true }, () => 'answer']],
+  ['D7', [`h1 (--disable-http2): as D6, with a further listing every ${POLL_S} s`, { deafRule: deafFirst, h1: true, forGood: true, feedEvery: POLL_S }, () => 'answer']],
+  // r10132 (4): HTTP/2, one further listing inside the connection's 60 s deadline and one past it (D5's 60 s came just after it)
+  ['D8', ['h2: as D1, with ONE further listing every 45 s (inside the 60 s deadline)', { deafRule: deafFirst, feedEvery: 45 }, () => 'answer']],
+  ['D9', ['h2: as D1, with ONE further listing every 75 s (past the 60 s deadline)', { deafRule: deafFirst, feedEvery: 75 }, () => 'answer']],
   ['L1', ['h2: ONE LATE REPLY — the measured listing answered at +150 s on its connection, any further try of it withheld', {}, (r, S) => (isM(r) ? (firstOnly(S)(r) ? 'late' : 'withhold') : 'answer')]],
   ['W1', ['h2: the measured listing\'s reply withheld (no header)', {}, (r) => (isM(r) ? 'withhold' : 'answer')]],
   ['W2', ['h2: as W1, a further listing every 10 s answered', { feedEvery: FEED_S }, (r) => (isM(r) ? 'withhold' : 'answer')]],
@@ -467,7 +480,8 @@ async function listingRun(id) {
   const after = (f) => f.conn === 1 && f.dir === 'in' && f.at >= S.armedAt && f.at < S.cellEndAt;
   const f1 = S.frames.filter(after).filter((f) => f.type !== 'DATA');
   const f1Say = f1.length ? f1.slice(0, 20).map((f) => `${f.type}${f.stream ? ` s${f.stream}` : ''}${f.code !== undefined ? ` ${f.code}` : ''}${f.ack ? ' ack' : ''}${f.inc !== undefined ? ` +${f.inc}` : ''} at +${rel(S, f.at)}`).join(', ') + (f1.length > 20 ? ` … ${f1.length} in all` : '') : 'none';
-  const c1Say = !c1 ? 'none made' : `${c1.proto}${c1.deafAt !== null ? `, deaf from +${rel(S, c1.deafAt)} s (${c1.dropped} B dropped)` : ''}; ${before(c1.closeAt) ? `given up at +${rel(S, c1.closeAt)} s: ${c1.closedHow}` : `never given up (open at the cell's end, +${rel(S, S.cellEndAt === Infinity ? S.at() : S.cellEndAt)} s)`}`;
+  const upSay = c1 && before(c1.upClosedAt) ? `; the stand-in's own server closed its side at +${rel(S, c1.upClosedAt)} s — ${o.forGood ? 'HELD BACK at the tap (deaf for good)' : 'passed to the client'}` : '';
+  const c1Say = !c1 ? 'none made' : `${c1.proto}${c1.deafAt !== null ? `, deaf from +${rel(S, c1.deafAt)} s (${c1.dropped} B dropped)` : ''}${upSay}; ${before(c1.closeAt) ? `given up at +${rel(S, c1.closeAt)} s: ${c1.closedHow}` : `never given up (open at the cell's end, +${rel(S, S.cellEndAt === Infinity ? S.at() : S.cellEndAt)} s)`}`;
   const feedsSay = feeds.length ? `${feeds.length}: ` + feeds.slice(0, 12).map((r) => `${r.path.split('?')[0]} ${tryOf(r)}`).join(' · ') + (feeds.length > 12 ? ` … ${feeds.length} in all` : '') : 'none';
   const own = log.filter((l) => OWN.test(l)).slice(0, 10);
   rows.push({ id, what, proto: tries[0] ? tries[0].proto : (o.h1 ? 'h1' : 'h2'), end: c.cut || sayEnd(r1), tries: triesSay, conns: S.conns.length, c1: c1Say, frames: f1Say, feeds: feedsSay, own, far: h.far.size ? [...h.far].join(' · ') : 'none' });
@@ -488,7 +502,9 @@ async function listingRun(id) {
   if (id.startsWith('W')) formed = formed && tries.every((r) => r.how === 'withhold' && r.headersAt === null);
   if (id.startsWith('S')) formed = formed && tries.every((r) => r.how === 'silent' && r.headersAt !== null && !r.answered);
   // the further listings were asked; under HTTP/2 (but the deaf cells, whose measure that is) they rode the first try's connection
-  if (o.feedEvery) formed = formed && feeds.length >= (o.feedEvery >= 60 ? 1 : 2) && (o.h1 || id.startsWith('D') || feeds.every((r) => r.conn === t0.conn));
+  // (a listing that ended before its first neighbour was due asked none: r10132 — D4's «none» was that)
+  const due = r1.s === null || r1.s === undefined || r1.capped ? Math.floor((CAP_S - 1) / o.feedEvery) : Math.floor(r1.s / o.feedEvery);
+  if (o.feedEvery) formed = formed && feeds.length >= Math.min(due, 1) && (o.h1 || id.startsWith('D') || feeds.every((r) => r.conn === t0.conn));
   if (o.logLevel === 'DEBUG') formed = formed && own.length > 0;   // D3: the program's own lines on its tries were written
   ok(formed, `${id}: its premise formed on the stand-in's record — ${what} (tries: ${triesSay}; further: ${feedsSay})${formed ? '' : ' — NOT FORMED'}`);
   console.log(`  MEASURED: the listing ${c.cut || sayEnd(r1)}; tries ${triesSay}; the first connection ${c1Say}; the client's frames on it after the start: ${f1Say}; further listings: ${feedsSay}`);
