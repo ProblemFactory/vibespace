@@ -211,11 +211,22 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   } else {
     ok(/a takeover for its output only/.test(t.err) && t.m.outputOnly === true && !t.m.childStart && t.m.keeperPid > 0 && isAlive(T.S.c.pid),
       `the takeover of a birth-less FIFO child is for its OUTPUT ONLY (marked), the child's birth never minted, the child alive (${JSON.stringify({ outputOnly: t.m.outputOnly, childStart: t.m.childStart })})`);
-    for (const x of [t, tr]) { const id = daemonId(x); if (id) E.endId(id, 'SIGTERM'); }   // the takeover daemons, by THEIR recorded births (the kill law)
-    await new Promise((r) => setTimeout(r, 3600));   // past the release's 3 s finalize
-    const tm = T.meta() || {}, trm = TR.meta() || {};
-    ok(isAlive(T.S.c.pid) && tm.exited === undefined, 'its SIGTERM leaves the child alone and writes nothing ended (it may still run)');
-    ok(trm.exited === 143, 'RED: a takeover whose SIGTERM has no output-only branch writes the crash (143) over a child that may still run');
+    const ids = [t, tr].map(daemonId);
+    for (const id of ids) if (id) E.endId(id, 'SIGTERM');   // the takeover daemons, by THEIR recorded births (the kill law)
+    // 主开发 r10342 (C): NO FIXED SLEEP. Each takeover daemon writes its record at its end and then exits, so its END — its recorded birth
+    // no longer standing — is waited on, under a named expiry; one that outlives it is said and nothing is judged. The 3600 ms this
+    // replaced stood on the wrong side of the clock for the green leg too: a late wrong write after it would have been missed.
+    const DAEMON_END_EXPIRY_MS = 15000, tEnd = Date.now();
+    const standing = () => ids.filter((id) => id && PI.aliveIdentity(id) !== false);
+    while (standing().length && Date.now() - tEnd < DAEMON_END_EXPIRY_MS) await new Promise((r) => setTimeout(r, 50));
+    const outlived = standing();
+    if (outlived.length) {
+      ok(false, `NOT FORMED: ${outlived.length} takeover daemon(s) still stand ${DAEMON_END_EXPIRY_MS / 1000} s after their SIGTERM (pid ${outlived.map((id) => id.pid).join(', ')}) — neither record is judged`);
+    } else {
+      const tm = T.meta() || {}, trm = TR.meta() || {};
+      ok(isAlive(T.S.c.pid) && tm.exited === undefined, 'its SIGTERM leaves the child alone and writes nothing ended (it may still run) — read after its daemon ended');
+      ok(trm.exited === 143, 'RED: a takeover whose SIGTERM has no output-only branch writes the crash (143) over a child that may still run — read after its daemon ended');
+    }
   }
   for (const x of [t, tr]) { const id = daemonId(x); if (id) E.endId(id, 'SIGKILL'); }
   for (const o of [T, TR]) { try { o.S.c.kill('SIGKILL'); } catch { } }
