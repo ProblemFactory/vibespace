@@ -445,6 +445,9 @@ try {
       const BEFORE_ONLY = MC.load(ENG_REL, onDoors(UNMARKED_SRC, path.join(REPO, DOORS_REL)), 'record-before-only-eng');   // today's list door over these doors
       const MARK_ONLY = MC.load(ENG_REL, onDoors(ENG_SRC, OLDDOOR), 'mark-only-eng');                                      // this list door over today's doors
       const TODAY = MC.load(ENG_REL, onDoors(UNMARKED_SRC, OLDDOOR), 'mark-missed-today-eng');                             // today's both
+      // the read's end is awaited through its OWN promise (coldReady of a pending read of the same link hands it back), never by asking
+      // the state — coldState marks a pending read told, and the suite would tell it itself
+      const whole = (sent) => sent.filter((m) => m && m.type === 'channels-updated' && m.partial === false).length;
       const leg = async (tag, eng = null) => {
         let reads = 0, failNow = null;
         const sent = [];
@@ -454,7 +457,7 @@ try {
         await cold.forgetMemory(A);
         const call = await serve(w.e);
         const st = R.createRowStore(); R.applyFirst(st, w.e.digest({ scope: 'first' }));
-        await askAs(call, R, st); failNow(); await settledFrom(w, 'pending');   // the first read: a FAILED record
+        await askAs(call, R, st); failNow(); await w.e.coldDoors.coldReady(w.rec());   // the first read: a FAILED record
         await w.e.store.adapters.update(() => { w.rec().linkedAt = T0 + 1000; });   // linked again: that record is another link's
         const d1 = w.e.digest({ scope: 'first' }); R.applyFirst(st, d1);
         const before = ((d1.adapters.find((x) => x.id === A) || {}).archive || {}).state;
@@ -462,19 +465,20 @@ try {
         sent.length = 0;
         const pg = await askAs(call, R, st);   // ONE list ask: it starts the read and replies «pending» — no digest, no other door between
         const told = pg.status === 200 && pg.body && pg.body.archive ? ((pg.body.archive.accounts || []).find((x) => x && x.id === A) || {}).state : pg.status;
-        failNow(); await settledFrom(w, 'pending');
+        const quiet = whole(sent);   // nothing pushed while the read ran (a whole push builds a digest, which reads the state)
+        failNow(); await w.e.coldDoors.coldReady(w.rec());
         for (let k = 0; k < 6; k++) await new Promise((z) => setImmediate(z));   // the doors' push rides one turn (its wave)
-        return { before, told, reads, pushes: sent.filter((m) => m && m.type === 'channels-updated' && m.partial === false).length };
+        return { before, told, reads, quiet, pushes: whole(sent) };
       };
       const g = await leg('relinked');
-      ok(g.before === 'unread' && g.told === 'pending' && g.reads === 2 && g.pushes === 1,
+      ok(g.before === 'unread' && g.told === 'pending' && g.reads === 2 && g.quiet === 0 && g.pushes === 1,
         `a failed archive under ANOTHER link time (the digest says «${g.before}»), ONE list ask that starts the read and says «${g.told}»: the read fails — ${g.pushes} whole push`, g);
       const r = await leg('relinked-red', TODAY);
-      ok(r.told === 'pending' && r.reads === 2 && r.pushes === 0, `RED (today's doors, in a copy — the list door starts the read unmarked, the other link's failed record taken for the record before): ${r.pushes} pushes — the card told «being read» stays so`, r);
+      ok(r.told === 'pending' && r.reads === 2 && r.quiet === 0 && r.pushes === 0, `RED (today's doors, in a copy — the list door starts the read unmarked, the other link's failed record taken for the record before): ${r.pushes} pushes — the card told «being read» stays so`, r);
       const h = await leg('record-before-only', BEFORE_ONLY);
-      ok(h.told === 'pending' && h.reads === 2 && h.pushes === 1, `the record before ALONE (today's list door over these doors, in a copy — the read unmarked): another link's failed record is no record before — ${h.pushes} whole push`, h);
+      ok(h.told === 'pending' && h.reads === 2 && h.quiet === 0 && h.pushes === 1, `the record before ALONE (today's list door over these doors, in a copy — the read unmarked): another link's failed record is no record before — ${h.pushes} whole push`, h);
       const m = await leg('mark-only', MARK_ONLY);
-      ok(m.told === 'pending' && m.reads === 2 && m.pushes === 1, `the mark ALONE (this list door over today's doors, in a copy — any record before): the door that started the read marked it — ${m.pushes} whole push`, m);
+      ok(m.told === 'pending' && m.reads === 2 && m.quiet === 0 && m.pushes === 1, `the mark ALONE (this list door over today's doors, in a copy — any record before): the door that started the read marked it — ${m.pushes} whole push`, m);
     }
   }
   console.log('⑦c AN OWN ENTRY\'s KEY SPLIT IN ONE PLACE (r10017 (R4)): the longest known account id — the grouping and the keys reader both through it');
