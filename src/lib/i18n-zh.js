@@ -9571,6 +9571,10 @@ export default {
   "Could not read the messages around it": "读不到前后的消息",
   "Nothing is saved here for this account yet": "这个账号在本机还没有保存的消息",
   "Searched the {n} most recently active of {total} conversations saved here": "搜了本机保存的对话中最近活跃的 {n} 个，共 {total} 个",
+  "{n} found so far": "目前找到 {n} 条",   // 主开发 r10121: the read-once walk
+  "{n} got new messages while this search ran — search again to include them": "{n} 个对话在这次搜索期间有了新消息 —— 再搜一次即可包含它们",   // 主开发 r10121: the read-once walk
+  "new messages may have arrived while this search ran — search again to include them": "这次搜索期间可能有新消息到达 —— 再搜一次即可包含它们",   // 主开发 r10121: the read-once walk
+  "hits of {n} conversations may repeat — they were rewritten while this search ran": "{n} 个对话的结果可能重复 —— 它们在这次搜索期间被重写了",   // 主开发 r10121: the read-once walk
   "The search could not finish: {why}": "搜索没能做完：{why}",   // 主开发 r10021 (M3): a slice that failed is said, never «No message matches.»
   "Searching… {n} of {total} conversations read": "正在搜索… 已读 {total} 个对话中的 {n} 个",   // B-5ab4 step 4 (lane lg-providers, 主开发 r9495 / r9583): the sliced search's coverage line
   "{n} conversations could not be read now — the rest was searched": "{n} 个对话现在无法读取——其余的已搜索",   // B-5ab4 step 4 (lane lg-providers, 主开发 r9495 / r9583): the sliced search's coverage line

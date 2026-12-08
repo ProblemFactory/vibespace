@@ -954,17 +954,22 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     said(r, rows.length || r.next ? null : `nothing you can see matches "${q}".`);
     if (r.slice && Number(r.slice.unread) > 0) console.log(`(${Number(r.slice.unread)} conversation(s) could not be read now — the rest was searched)`);
     if (r.next) console.log(`(more remains: ask again with --from ${shellWord(r.next)})`);
+    // B-5ab4 step 4 (主开发 r10121): the walk's order said; at the scan's END what arrived while it ran (never «missed»)
+    if (r.next && TX && TX.SEARCH_ORDER_TEXT) console.log(`(${TX.SEARCH_ORDER_TEXT})`);
+    if (!r.next && TX && typeof TX.searchEndWords === 'function' && Object.prototype.hasOwnProperty.call(r, 'newDuring')) for (const l of TX.searchEndWords(r)) console.log(`(${l})`);
     console.log(`(searched what is stored: ${Number(r.covered) || 0} conversation(s) you can see${r.match === 'every-word' ? ' · every word must appear, each anywhere in a message, its sender or its conversation\'s title' : ''}${r.fullOffered && !full ? '; --full asks the account\'s own search' : ''})`);
     if (!full) return;
     qs.set('full', '1');
-    qs.set('saved', String(rows.length));   // the words name the saved hits printed above («added nothing beyond the N saved hits above»)
+    // the words name the saved hits printed above («added nothing beyond the N saved hits above») — while more remains (a next) the saved
+    // count is not known (the page's should, r10120: never «either» then)
+    if (r.next) qs.delete('saved'); else qs.set('saved', String(rows.length));
     const f = await call('GET', '/api/agent/channels/search?' + qs);
     if (f.note) { console.log(f.note); return; }
     if (f.older && f.older.searched === 'title-only') console.log('(the account\'s own search shows the conversations held here; older mail is searched by title only — the plain search above)');   // B-f37d C4d (主开发 r9231 (6))
     const added = f.results || [];
     for (const m of added) console.log(`${m.key} — ${m.title}  [${when(m.at)}] (not saved here): ${String(m.text || '').replace(/\n/g, ' ').slice(0, 200)}  (id ${m.vendorId})`);
     if (added.length) console.log(`context: vibespace-channels read <conv> --around <id>  (two requests; not saved)`);
-    said(f, added.length ? null : f.adds === 'unsaved' ? `the account's own search found nothing you can see that is not saved here for "${q}".` : `the account's own search found nothing older that you can see for "${q}".`, rows.length);   // the local `old` is the fallback for a server that sends no key; `saved` words «beyond the N saved hits»
+    said(f, added.length ? null : f.adds === 'unsaved' ? `the account's own search found nothing you can see that is not saved here for "${q}".` : `the account's own search found nothing older that you can see for "${q}".`, r.next ? null : rows.length);   // the local `old` is the fallback for a server that sends no key; `saved` words «beyond the N saved hits»
     if (f.remembered) console.log(`(the account's own search answered these ${f.remembered.ageSec < 60 ? 'less than a minute' : `${Math.floor(f.remembered.ageSec / 60)} min`} ago — ${Number(f.remembered.lifeSec) > 0 ? `remembered for ${Math.round(f.remembered.lifeSec / 60)} min, not asked again until then` : 'remembered, not asked again'})`);   // lane vendor-search-memo; B-5b32: the life is the reply's (lifeSec), never a literal
     else console.log(`(asked the account's own search — one page per call within your share; narrow the words for more)`);
     return;

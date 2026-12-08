@@ -242,10 +242,22 @@ function searchSaid(kind, { q = '', saved = null, hiddenMatch = false } = {}) {
   }
 }
 
+/** B-5ab4 step 4 (主开发 r10121): THE READ-ONCE WALK's words to an agent, ONE place. The walk's ORDER (said with «more remains»), and at
+ *  the scan's END what arrived while it ran (`newDuring`: a count over the conversations it may read, null = not known) and the logs
+ *  rewritten under it — never «missed» (nothing stored before the search began is left out). → [line…] */
+const SEARCH_ORDER_TEXT = 'this search walks the conversations in a fixed order, not by time — the newest hits may be in a later answer';
+function searchEndWords({ newDuring, rewritten = 0 } = {}) {
+  const out = [];
+  if (newDuring === null) out.push('new messages may have arrived while this search ran — ask again to include them');
+  else if (Number(newDuring) > 0) out.push(`${Number(newDuring)} conversation(s) got new messages while this search ran — ask again to include them`);
+  if (Number(rewritten) > 0) out.push(`hits of ${Number(rewritten)} conversation(s) may repeat — they were rewritten while this search ran`);
+  return out;
+}
+
 /** THE FOR-YOU URGENCIES (lane job-notify-user r3): the ONE set the For-you store takes (src/user-todos.js reads and
  *  exports it as URGENCIES) and every agent CLI offers — vibespace-ask --urgency, vibespace-job notify-cron --urgency. It
  *  rides here because this file ships beside the CLIs on a host with no checkout (a CLI cannot require the store); the
  *  r2 CLI kept its own low|normal|high and refused the store's 'urgent' with a reason that was false. */
 const FOR_YOU_URGENCIES = Object.freeze(['low', 'normal', 'high', 'urgent']);
 
-module.exports = { FOR_YOU_URGENCIES, STRAY_EXIT, chars, trimOnce, takeDoors, readDoor, textOf, positionals, strayRefusal, FLAG_WORD, unknownFlagOf, flagRefusal, flagLaw, sentLine, oneText, searchSaid, SEARCH_HIDDEN_TEXT, SEARCH_SHARE_DOOR };
+module.exports = { FOR_YOU_URGENCIES, STRAY_EXIT, chars, trimOnce, takeDoors, readDoor, textOf, positionals, strayRefusal, FLAG_WORD, unknownFlagOf, flagRefusal, flagLaw, sentLine, oneText, searchSaid, SEARCH_HIDDEN_TEXT, SEARCH_SHARE_DOOR, SEARCH_ORDER_TEXT, searchEndWords };

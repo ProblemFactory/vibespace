@@ -317,6 +317,9 @@ const STAMP_KEYS = Object.freeze(['lastPollAt', 'lastScanAt', 'walkStartedAt']);
 // made in SLICES of at most STAMPS_SLICE keys, each its own turn. A journal append that FAILS asks the compaction at once: the
 // side file is then behind by at most the writer's paced gap (store-pace's 30 s ceiling) and the slices — STAMPS_FAIL_BEHIND_MS.
 const STAMPS_BOUND = Object.freeze({ min: 64 * 1024, max: 2 * 1024 * 1024 });
+// B-5ab4 step 4 (主开发 r10121 (1)): THE ARRIVAL JOURNAL's bounds — at most this many logs (≈ 180 bytes each: its key, its count and instant,
+// the map's entry — about 3.6 MB at most) and none older than a day; past either the oldest go and the journal's floor rises
+const ARRIVALS_MAX = 20000, ARRIVALS_AGE_MS = 24 * 3600e3;
 const STAMPS_SLICE = 20000;
 const STAMPS_FAIL_BEHIND_MS = 30 * 1000;   // = src/store-pace.js MIN_GAP_CEIL_MS, the writer's longest paced gap (the SHARED store imports no pace module: test-channel-store-pins)
 const NO_STAMPS = Object.freeze({});
@@ -468,7 +471,7 @@ function readIndexFamily(dir) {
 /** B-92fc follow (主开发 r3021 (1)): THE STORE's OWN FOLDERS under data/channels — ONE list, and every one of them is made from it
  *  (never an account's id: a purge mark naming one is a bad id, L6). The staged outbox files' folder is its module's own name, pinned equal. */
 const OWN_FOLDERS = Object.freeze({ msgs: 'msgs', archive: 'archive', attachments: 'attachments', outboxFiles: 'outbox-files', files: 'files' });   // outboxFiles = src/channel-outbox-files.js DIR (a SHARED store imports no such module: test-channel-store-forget ⑫ pins them equal)
-function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null, indexPieces = null, rewritePause = null, dedupSetsBytes = DEDUP_SETS_BYTES, dedupStep = null } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
+function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null, indexPieces = null, rewritePause = null, dedupSetsBytes = DEDUP_SETS_BYTES, dedupStep = null, arrivalsMax = ARRIVALS_MAX } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
   // lane hub-loop-stalls commit 2: the index reaches the disk through THE STORE WRITER (its own thread; a pace stated for
   // the index's size) — a 21.7 MB index's rename held the owner's main loop 1.3 s median, 58 times in six hours
   const W = () => writer || require('./store-writer.js').storeWriter();
@@ -1979,6 +1982,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     // DURABLE NOW — and only now may the set claim to hold them.
     for (const r of fresh) rememberVendorId(set, r.vendorId);
+    noteArrival(adapterId, path.basename(fp));   // B-5ab4 step 4 (r10121): the hub's own order of arrival — what a running search says at its end
     { const ws = appendWatch.get(`${adapterId}/${convId}`); if (ws) for (const aw of ws) for (const r of fresh) aw.add(String(r.vendorId)); }   // r7287 (b): a trim in flight hears every append
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     { const k = `${adapterId}/${convId}`; if (dedup.get(k) === set) { weighSet(k); fitSets(k); } }   // r7731: what it remembered weighed at once
@@ -3633,62 +3637,102 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (hits.length > limit) truncated = true;
     return { results: hits.slice(0, limit), scannedBytes: scanned, truncated, files, matched, coverage: { scanned: files, total: names.length, capped, oldestAt } };
   }
-  /** B-5ab4 STEP 4 (lane lg-providers, 主开发 r9495 / r9583): THE SEARCH's CAP SLICED — ONE SLICE of an account's message scan, in
-   *  search's own order (the logs newest conversation first), from `from` — the cursor the slice before handed on: the sort key of the
-   *  log it stopped in or after, the byte it stopped at inside it (`end`), the instant that slice began (`t`) — up to `maxBytes` read
-   *  or `sliceMs` passed, the first reached, judged between two windows (a slice may stop INSIDE a log: the next goes on from that
-   *  byte, never half a line). A log changed since the slice before (its lastAt past `t`, so now sorted ahead of the cursor) is read
-   *  again whole: its older lines may not have been read — never lost; a hit seen twice is the caller's to drop by its key. A log
-   *  that cannot be read — gone, not opened, cut short or rewritten under the walk — is COUNTED (`unread`), never passed over in
-   *  silence and never read as empty. `stop()` ends the slice between two windows (Stop, a newer ask, a closed dialog).
-   *  → {results (≤ limit, newest first), matched, truncated (more hits in this slice than kept), files (logs read whole in this slice,
-   *  a log read again not counted twice), unread, scannedBytes, total (the account's logs), next (null after the last log), nextAt
-   *  (the lastAt of the first log not read yet — null when unknown: the caller's bound rule never ends on it), stopped, oldestAt} */
+  // ── B-5ab4 STEP 4 (主开发 r10121 (1)): THE HUB's OWN ORDER OF ARRIVAL ────────────────────────────────────────────────────────
+  // Every append to a message log takes the next number of ONE count of this hub process (its epoch: a random id made at the store's
+  // birth) and notes the log under it — the logs appended last, at most `arrivalsMax` of them and none older than a day; past either the
+  // oldest go and the FLOOR rises (the highest number dropped). A search fixes a MARK {epoch, number} at its first slice; at its end the
+  // conversations of its scope appended after the mark are COUNTED — or, for a mark of another process or under the floor, NOT KNOWN.
+  // No vendor time is read for it.
+  const arrivalEpoch = crypto.randomBytes(6).toString('hex');
+  const arrivalsBound = Number(arrivalsMax) > 0 ? Math.floor(Number(arrivalsMax)) : ARRIVALS_MAX;
+  let arrivalSeq = 0, arrivalFloor = 0;
+  const arrivals = new Map();   // `${adapterId}\u0000${log file name}` → { q, t } — in arrival order (a log appended again moves to the end)
+  function trimArrivals() {
+    const old = Date.now() - ARRIVALS_AGE_MS;
+    for (const [k, v] of arrivals) {
+      if (arrivals.size <= arrivalsBound && v.t >= old) break;
+      arrivals.delete(k);
+      if (v.q > arrivalFloor) arrivalFloor = v.q;
+    }
+  }
+  function noteArrival(adapterId, logName) {
+    const k = `${adapterId}\u0000${logName}`;
+    arrivals.delete(k);
+    arrivals.set(k, { q: ++arrivalSeq, t: Date.now() });
+    trimArrivals();
+  }
+  const arrivalMark = () => ({ e: arrivalEpoch, q: arrivalSeq });
+  const markOf = (m) => (m && typeof m === 'object' && typeof m.e === 'string' && Number.isFinite(Number(m.q)) ? { e: m.e, q: Number(m.q) } : null);
+  /** the conversations among `names` (one account's log file names) appended after `mark` → their count | null (not known: another
+   *  process's mark, or one under the journal's floor) */
+  function arrivedSince(adapterId, names, mark) {
+    trimArrivals();
+    if (!mark || mark.e !== arrivalEpoch || mark.q < arrivalFloor) return null;
+    const pre = `${adapterId}\u0000`;
+    let k = 0;
+    for (const [key, v] of arrivals) if (v.q > mark.q && key.startsWith(pre) && names.has(key.slice(pre.length))) k++;
+    return k;
+  }
+  /** the journal as a suite reads it (its size, floor and count) */
+  const arrivalsState = () => ({ size: arrivals.size, floor: arrivalFloor, seq: arrivalSeq, bound: arrivalsBound, epoch: arrivalEpoch });
+  /** B-5ab4 step 4 (r10121 (2)): A PAUSED LOG's GENERATION — the 128 bytes just below the byte the walk stopped at (its unread part's
+   *  newest lines). An append lands past them and never changes them; a rewrite (a trim, a compaction, an edit) that moves or changes
+   *  the unread part does. A hash of bytes, never a word. */
+  async function genAt(fp, e) {
+    const at = Math.max(0, e - 128), buf = Buffer.alloc(e - at);
+    let h; try { h = await fs.promises.open(fp, 'r'); } catch { return ''; }
+    try { if (await readExact(h, buf, 0, buf.length, at) !== buf.length) return ''; } catch { return ''; } finally { try { await h.close(); } catch (e) { sayHandleClose(`${path.basename(fp)} (a search's generation read)`, e); } }
+    return crypto.createHash('sha1').update(buf).digest('hex').slice(0, 12);
+  }
+  /** B-5ab4 STEP 4 — THE READ-ONCE WALK (主开发 r10120's law, r10121's shape (A)): ONE SLICE of an account's message scan. The scan walks
+   *  the account's logs in the order of their OWN FILE NAMES (the conversation's id, never its time: nothing a later message does can move
+   *  a log's place), each read ONCE as it stands when the walk reaches it — its newest window first, a paused log going on from its byte.
+   *  What arrives in a log after it was read is NOT hunted: at the scan's END the conversations of its scope that got new messages while it
+   *  ran are COUNTED by the hub's own order of arrival (`arrived`; null = not known). A log REWRITTEN (not appended) while the walk is
+   *  paused inside it is read again whole and counted (`rewritten`): hits of it may repeat. Up to `maxBytes` read or `sliceMs` passed, the
+   *  first reached, judged between two windows (a slice may stop INSIDE a log: the next goes on from that byte, never half a line). A log
+   *  that cannot be read is COUNTED (`unread`). `stop()` ends the slice between two windows.
+   *  `from` = the cursor the slice before handed on: {n: the last log read whole (or the one paused in), e: its byte (0 = read whole),
+   *  g: the paused log's generation, m: the scan's arrival mark, r: logs rewritten so far}.
+   *  → {results (≤ limit, newest first), matched, truncated, files (logs read whole in this slice), unread, rewritten (the scan's so far),
+   *  scannedBytes, total (the scope's logs), next (null after the last log), nextAt (the newest instant an UNREAD log holds — null when none
+   *  holds one: the caller's bound rule), stopped, oldestAt, arrived (at the end only: the count | null)} */
   async function searchSlice(adapterId, q, { limit = 100, maxBytes = 64 * 1024 * 1024, sliceMs = 2000, convIds = null, from = null, stop = null } = {}) {
     const sNeedle = String(q || '').trim().toLowerCase();
     const sWords = [...new Set(sNeedle.split(/\s+/).filter(Boolean))];
     const t1 = Date.now();
-    const empty = { results: [], matched: 0, truncated: false, files: 0, unread: 0, scannedBytes: 0, total: 0, next: null, nextAt: null, stopped: false, oldestAt: null };
+    const empty = { results: [], matched: 0, truncated: false, files: 0, unread: 0, rewritten: 0, scannedBytes: 0, total: 0, next: null, nextAt: null, stopped: false, oldestAt: null, arrived: undefined };
     if (!sNeedle) return empty;
     const sDir = path.join(msgsDir, safeSeg(adapterId));
+    const cur = from && typeof from === 'object' && typeof from.n === 'string' ? { n: from.n, e: Math.max(0, Math.floor(Number(from.e) || 0)), g: typeof from.g === 'string' ? from.g : '', m: markOf(from.m), r: Math.max(0, Math.floor(Number(from.r) || 0)) } : null;
+    const mark = cur && cur.m ? cur.m : arrivalMark();   // THE SCAN's MARK: fixed at its first slice, handed on with every cursor
     let sNames = [];
-    try { sNames = await fs.promises.readdir(sDir); } catch { return empty; }
+    try { sNames = await fs.promises.readdir(sDir); } catch { return { ...empty, ...(cur ? {} : { arrived: arrivedSince(adapterId, new Set(), mark) }) }; }
     const sLogs = await logFilesOf(adapterId, sNames, convIds);
     sNames = sLogs.names;
     const { lastAtOf: sLastAt, titleOf: sTitles } = sLogs;
-    const keyOf = (n) => ({ has: sLastAt.has(n) ? 1 : 0, at: sLastAt.get(n) || 0, n });
-    const cmpKey = (a, b) => (b.has - a.has) || (b.at - a.at) || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0);
-    sNames.sort((a, b) => cmpKey(keyOf(a), keyOf(b)));
-    const cur = from && typeof from === 'object' && typeof from.n === 'string' ? { has: from.has ? 1 : 0, at: Number(from.at) || 0, n: from.n, end: Math.max(0, Math.floor(Number(from.end) || 0)), t: Number(from.t) || 0,
-      ak: from.ak && typeof from.ak === 'object' && typeof from.ak.n === 'string' ? { has: from.ak.has ? 1 : 0, at: Number(from.ak.at) || 0, n: from.ak.n } : null, ta: Number(from.ta) || 0 } : null;
-    // THIS SLICE's ORDER (主开发 r10021 R1 + R2): the logs CHANGED since the slice before FIRST ('again': each read whole — one log may
-    // overrun, as the first may — but none begun once the slice's bound is spent; a changed log hands only its lines after the instant
-    // it was last read whole, never one twice), then the log the slice before stopped inside (from its byte), then every log after
-    // the cursor. A slice that ends among the changed logs keeps the cursor where it was, its OLD instant, and names the last changed
-    // log it read (ak; ta = the instant this round of changed logs began): the next slice reads the rest, and one it read again only
-    // if that changed once more since ta — a conversation changed while a large log is paused is never skipped
+    sNames.sort();   // THE WALK's ORDER: the logs' own names (code-unit order) — a place no message can move
     const plan = [];
-    const againTa = cur && cur.ak ? cur.ta : t1;
     if (cur) {
-      for (const n of sNames) { if (n !== cur.n) { const k = keyOf(n); const readThisRound = !!cur.ak && cmpKey(k, cur.ak) <= 0; if (cmpKey(k, cur) < 0 && k.at > cur.t && (!readThisRound || k.at > cur.ta)) plan.push({ n, again: true, since: readThisRound ? cur.ta : cur.t }); } }
-      if (cur.end > 0 && sNames.includes(cur.n)) plan.push({ n: cur.n, endAt: cur.end });
-      for (const n of sNames) { if (n !== cur.n && cmpKey(keyOf(n), cur) > 0) plan.push({ n }); }
+      if (cur.e > 0 && sNames.includes(cur.n)) plan.push({ n: cur.n, endAt: cur.e, g: cur.g });
+      for (const n of sNames) if (n > cur.n) plan.push({ n });
     } else for (const n of sNames) plan.push({ n });
-    let read = 0, files = 0, unread = 0, matched = 0, stopped = false, oldestAt = null, next = null, nextAt = null;
-    let lastDone = cur ? { has: cur.has, at: cur.at, n: cur.n } : null;
-    let lastAgain = null, pausedAt = null;   // r10021: the last changed log read whole; where a log paused (its plan index, its byte, its key)
+    let read = 0, files = 0, unread = 0, rewritten = cur ? cur.r : 0, matched = 0, stopped = false, oldestAt = null;
+    let lastDone = cur ? cur.n : null, pausedAt = null;
     const found = [];
     const over = () => read >= maxBytes || Date.now() - t1 >= sliceMs;
-    const atOf = (n) => (sLastAt.has(n) ? sLastAt.get(n) || 0 : null);
     let idx = 0;
     for (; idx < plan.length; idx++) {
-      const { n, endAt = 0, again = false, since = 0 } = plan[idx];
+      const { n, endAt = 0, g = '' } = plan[idx];
       if (stop && stop()) { stopped = true; break; }
-      if (idx > 0 && over()) break;   // the budget spent between two logs (a changed log too — r10021 R2): the next slice begins at this one
+      if (idx > 0 && over()) break;   // the budget spent between two logs: the next slice begins at this one
       const logPath0 = path.join(sDir, n);
-      let stat0; try { stat0 = await fs.promises.stat(logPath0); } catch { unread++; if (!again) lastDone = keyOf(n); continue; }
-      if (endAt > stat0.size) { unread++; continue; }   // rewritten shorter since the slice before: what is left is not what was there (the cursor keeps its key)
-      let handle; try { handle = await fs.promises.open(logPath0, 'r'); } catch { unread++; if (!again) lastDone = keyOf(n); continue; }
+      let stat0; try { stat0 = await fs.promises.stat(logPath0); } catch { unread++; lastDone = n; continue; }
+      // r10121 (2): a log REWRITTEN while the walk was paused inside it (shorter than the byte, or its unread part's newest bytes changed):
+      // the byte means nothing now — the log is read again WHOLE and counted (its hits may repeat)
+      let resumeAt = endAt;
+      if (endAt > 0 && (endAt > stat0.size || (await genAt(logPath0, endAt)) !== g)) { rewritten++; resumeAt = 0; }
+      let handle; try { handle = await fs.promises.open(logPath0, 'r'); } catch { unread++; lastDone = n; continue; }
       const ttl = sTitles.get(n) || '';
       const wanted = sWords.filter((w) => !ttl.includes(w));
       const judgeLine = (ln) => {
@@ -3696,15 +3740,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (wanted.length && !((lower) => wanted.every((w) => lower.includes(w)))(ln.toLowerCase())) return;
         let row; try { row = JSON.parse(ln); } catch { return; }
         const haystack = `${row.text || ''}\n${(row.author && (row.author.name || '')) || ''}\n${(row.attachments || []).map((a) => (isFileRow(a) ? a.name : '')).join(' ')}`.toLowerCase();
-        if (wanted.every((w) => haystack.includes(w))) { const hitRow = row.convId ? patchedOne(adapterId, String(row.convId), row) : row; if (again) pend.push(hitRow); else { matched++; found.push(hitRow); } }
+        if (wanted.every((w) => haystack.includes(w))) { matched++; found.push(row.convId ? patchedOne(adapterId, String(row.convId), row) : row); }
       };
-      // r10021 R2: a CHANGED log's hits wait until it is read whole — handed whole if it was never read in this scan (before its
-      // change it sorted after the cursor: its newest line older than `since` places it), else only its lines after `since`
-      const pend = [];
-      let prevOld = null;
       let paused = 0, changed = false;
       try {
-        let wEnd = endAt > 0 ? endAt : stat0.size, wCarry = Buffer.alloc(0);
+        let wEnd = resumeAt > 0 ? resumeAt : stat0.size, wCarry = Buffer.alloc(0);
         while (wEnd > 0) {
           const wStart = Math.max(0, wEnd - TAIL_BYTES);
           const wBuf = Buffer.allocUnsafe(wEnd - wStart);
@@ -3713,48 +3753,34 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           let wChunk = wCarry.length ? Buffer.concat([wBuf, wCarry]) : wBuf;
           if (wStart > 0) { const cut = wChunk.indexOf(0x0a); wCarry = cut < 0 ? wChunk : wChunk.subarray(0, cut); wChunk = cut < 0 ? Buffer.alloc(0) : wChunk.subarray(cut + 1); } else wCarry = Buffer.alloc(0);
           const wText = wChunk.toString('utf-8');
-          if (wStart === 0) { const cut = wText.indexOf('\n'); try { const row0 = JSON.parse(cut < 0 ? wText : wText.slice(0, cut)); const at0 = Number(row0 && row0.at); if (at0 > 0 && (oldestAt === null || at0 < oldestAt)) oldestAt = at0; } catch { } }
-          for (const ln of wText.split('\n')) {
-            if (again) { const m = /,"at":(\d+)/.exec(ln); const a = m ? Number(m[1]) : 0; if (a > 0 && a <= since && (prevOld === null || a > prevOld)) prevOld = a; }
-            judgeLine(ln);
-          }
+          if (wStart === 0) { const cut = wText.indexOf('\n'); try { const row0 = JSON.parse(cut < 0 ? wText : wText.slice(0, cut)); const at0 = Number(row0 && row0.at); if (at0 > 0 && (oldestAt === null || at0 < oldestAt)) oldestAt = at0; } catch {} }
+          for (const ln of wText.split('\n')) judgeLine(ln);
           wEnd = wStart;
           if (wEnd > 0) {
-            // between two windows: Stop, or the budget spent — the lines before `wEnd + wCarry` are not read yet (they wEnd before a
-            // newline: never half a ln), the next slice goes on from there
-            if ((stop && stop()) || (!again && over())) { paused = wEnd + wCarry.length; if (stop && stop()) stopped = true; break; }
+            // between two windows: Stop, or the budget spent — the lines before `wEnd + wCarry` are not read yet (they end before a
+            // newline: never half a line), the next slice goes on from there
+            if ((stop && stop()) || over()) { paused = wEnd + wCarry.length; if (stop && stop()) stopped = true; break; }
             await nextTurn();
           }
         }
       } catch { changed = true; } finally { try { await handle.close(); } catch (e) { sayHandleClose(`${adapterId} (a search slice)`, e); } }
-      // the log the slice before stopped inside keeps the CURSOR's key (its lastAt may have moved since: never a jump in the order)
-      const ownKey = endAt > 0 ? { has: cur.has, at: cur.at, n } : keyOf(n);
-      if (changed) { unread++; if (!again && !endAt) lastDone = ownKey; }
-      else if (paused > 0) { pausedAt = { idx, end: paused, key: ownKey }; break; }
-      else if (again) {
-        lastAgain = keyOf(n);
-        const wasRead = prevOld !== null && cmpKey({ has: 1, at: prevOld, n }, cur) < 0;
-        for (const r0 of pend) if (!wasRead || Number(r0.at) > since) { matched++; found.push(r0); }
-      }
-      else { files++; if (!endAt) lastDone = ownKey; }
+      if (changed) { unread++; lastDone = n; }
+      else if (paused > 0) { pausedAt = { n, e: paused, g: await genAt(logPath0, paused) }; break; }
+      else { files++; lastDone = n; }
       if (found.length > limit * 4) { found.sort((a, b) => cmpRecord(b, a)); found.length = limit * 2; }
       if (stopped) break;
     }
-    // WHERE THE NEXT SLICE BEGINS: the first entry not read whole
-    const firstLeft = pausedAt ? pausedAt.idx : idx;
-    if (firstLeft < plan.length && plan.slice(firstLeft).some((e) => e.again)) {
-      // r10021 R1/R2: the slice ended among the changed logs — the cursor stays, its OLD instant, the last changed log read named
-      next = { has: cur.has, at: cur.at, n: cur.n, end: cur.end, t: cur.t, ak: lastAgain || cur.ak || null, ta: againTa };
-      nextAt = atOf(plan[firstLeft].n);
-    } else if (pausedAt) { next = { ...pausedAt.key, end: pausedAt.end, t: t1 }; nextAt = pausedAt.key.has ? pausedAt.key.at : null; }
-    else if (firstLeft < plan.length) {
-      // the log the slice before stopped inside, not begun in this one, goes on from its own byte
-      next = plan[firstLeft].endAt ? { has: cur.has, at: cur.at, n: cur.n, end: cur.end, t: t1 } : lastDone ? { ...lastDone, end: 0, t: t1 } : null;
-      nextAt = atOf(plan[firstLeft].n);
-    }
+    // WHERE THE NEXT SLICE BEGINS: in the log paused in (its byte), or after the last log read whole; the bound's edge = the newest instant
+    // an unread log holds (the index's; a later message only raises it — the bound can come later, never wrongly early)
+    let next = null, nextAt = null;
+    if (pausedAt) next = { n: pausedAt.n, e: pausedAt.e, g: pausedAt.g, m: mark, r: rewritten };
+    else if (idx < plan.length && lastDone !== null) next = { n: lastDone, e: 0, g: '', m: mark, r: rewritten };
+    if (next) for (let k = idx; k < plan.length; k++) { const a = sLastAt.has(plan[k].n) ? Number(sLastAt.get(plan[k].n)) || 0 : 0; if (a > 0 && (nextAt === null || a > nextAt)) nextAt = a; }
     found.sort((a, b) => cmpRecord(b, a));
     const truncated = found.length > limit;
-    return { results: found.slice(0, limit), matched, truncated, files, unread, scannedBytes: read, total: sNames.length, next, nextAt, stopped, oldestAt };
+    // THE END: what arrived while the scan ran, counted over its own scope (an agent's: only the conversations it was handed)
+    const arrived = next || stopped ? undefined : arrivedSince(adapterId, new Set(sNames), mark);
+    return { results: found.slice(0, limit), matched, truncated, files, unread, rewritten, scannedBytes: read, total: sNames.length, next, nextAt, stopped, oldestAt, arrived };
   }
 
   // ── ATTACHMENTS, fetched on demand, LRU per ACCOUNT (2026-09-26) ─────────
@@ -5119,7 +5145,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
-    prependRecords, oldestRecord, oldestRecordAsync, search, searchSlice, attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
+    prependRecords, oldestRecord, oldestRecordAsync, search, searchSlice, arrivalsState, attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush

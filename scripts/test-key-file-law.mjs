@@ -128,7 +128,7 @@ const RANDOM32 = new Map([
   ['src/vault.js', [1, 'setup: THE vault DEK — wrapped under the second password\'s KEK, in memory only (lane vault-e2e-password)']],
   ['src/server/vault-engine.js', [1, 'keyFor: a store\'s FIRST key minted INTO the vault (an entry, never a file — lane vault-e2e-password)']],
   ['src/server/dropline-oauth.js', [2, 'a PKCE verifier + this boot\'s state key (memory only)']],
-  ['src/server/channels-engine.js', [1, 'consentKey: this boot\'s HMAC key for consent state (memory only)']],
+  ['src/server/channels-engine.js', [2, 'consentKey: this boot\'s HMAC key for consent state (memory only); cursorKey (B-5ab4 step 4, r10121 (3)): this process\'s AES-256-GCM key sealing the search cursor (memory only — a restart makes a new one, the old cursors refused by name)']],
   ['src/server/desktop-webrtc.js', [1, 'a stream session\'s UDP-leg HMAC key (lane stream-relay-udp — memory only; handed to the daemon in stream-offer over the device link, never on UDP)']],
   ['src/mutual-auth.js', [1, 'newNonce: a hello\'s fresh 32-byte NONCE (lane lg-remote-hardening, D3) — sent in the clear, signed over, never kept; never a key (the device\'s and the hub\'s keys are ed25519, generateKeyPair)']],
   ['src/agentd/client.js', [1, 'lane device-bundle-signing: the single-use LOCAL PROOF of an upgrade of this machine\'s own daemon (<root>/state/upgrade-proof, 0600; the daemon deletes it on any read) — a nonce, never a key']],

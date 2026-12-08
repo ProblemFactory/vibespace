@@ -771,7 +771,7 @@ function create(engineCtx) {
     // answer hands on `next` (null at the end). An engine with no lane (a harness of this module alone): the release's one capped pass.
     const SLN = (() => { try { return engineCtx.searchLane || null; } catch { return null; } })();
     const c = SLN && from ? SLN.cursorOf(String(from)) : null;
-    if (SLN && from && (!c || !c.acct)) return { ok: false, code: 'bad-request', error: 'that search cursor is not one this hub handed on — search again without --from' };
+    if (SLN && from && (!c || !c.acct)) return { ok: false, code: 'bad-request', error: 'that search cursor is not one this hub handed on (or the hub restarted since) — search again without --from' };   // r10121 (3): a sealed cursor — a forged, altered or older process's one does not open
     // 主开发 r10021 R4: a cursor that fits nothing in THIS ask (its account removed or switched off, or another --account asked with it) is
     // refused by name — never answered «nothing is shared»
     if (SLN && c && c.acct && !adapterRecords().adapters.some((r) => r.id === c.acct && r.enabled !== false && (!adapterId || r.id === adapterId))) return { ok: false, code: 'bad-request', error: 'that search cursor belongs to an account this search does not read now (removed, switched off, or another --account) — search again without --from' };
@@ -784,6 +784,9 @@ function create(engineCtx) {
     const lane = async () => { if (SLN && !release) { release = await SLN.agentSlot(); if (release) budget.until = Date.now() + SLN.SLICE_MS; } return !SLN || !!release; };
     try {
     let nextOut = null, unreadN = 0, begun = !c;
+    // r10121: what the accounts this scan FINISHED said at their ends — the conversations that got new messages while it ran (null = not
+    // known) and the logs rewritten under it; carried in the sealed cursor, said at the scan's end
+    const carry = c && c.carry ? { d: c.carry.d, w: c.carry.w } : { d: 0, w: 0 };
     let covered = 0, accounts = 0;
     const results = [];
     const blind = [], dead = [];
@@ -799,7 +802,9 @@ function create(engineCtx) {
       if (rec.enabled === false || (adapterId && rec.id !== adapterId)) continue;
       if (sliced && !begun) { if (rec.id !== c.acct) continue; begun = true; }   // step 4: the accounts before the cursor's were read
       const curHere = sliced && c && rec.id === c.acct ? c.cur : null;
-      if (view && searchKnowsNothing(ctx, rec, view, reachOf, () => ownByAcct || (ownByAcct = ownKeysByAccount()))) continue;
+      // the page's should (r10120): the account the cursor walks is no longer one this asker can read — said by name, never «nothing is shared»
+      const LOST = { ok: false, code: 'bad-request', error: 'the account that search cursor walks is no longer one you can read — search again without --from' };
+      if (view && searchKnowsNothing(ctx, rec, view, reachOf, () => ownByAcct || (ownByAcct = ownKeysByAccount()))) { if (sliced && c && rec.id === c.acct) return LOST; continue; }
       // kept (checked again in THIS run, after the await) ⇒ the account's kept keys, a SNAPSHOT of keys, each row read as the walk
       // reaches it (主开发 r4520: rowsOf copied every row of the account out of the index in one turn — 15–17 ms of the search's longest
       // turn at 173 306 rows); not kept ⇒ every row as before cut 1
@@ -817,10 +822,11 @@ function create(engineCtx) {
         if (ACL.canSee(lv)) { visible.set(en.id, agentTitle(en, en.id)); knows = true; }
         else if (counts) { kept.set(en.id, lv); knows = knows || ACL.canRequest(lv) || directoryLists(rec, en); }
       }
-      if (!knows) continue;
+      if (!knows) { if (sliced && c && rec.id === c.acct) return LOST; continue; }
       // the slice spent: this account from its first log, next ask — r10021 R3: only past the reach walk, so the cursor never names
       // an account the asker cannot reach
-      if (sliced && !curHere && (budget.bytes <= 0 || Date.now() >= budget.until)) { nextOut = SLN.nextOf(null, rec.id); break; }
+      // the page's should (r10120): only once this ask has taken the lane (its clock starts there) — the reach walk never spends the slice
+      if (sliced && !curHere && release && (budget.bytes <= 0 || Date.now() >= budget.until)) { nextOut = SLN.nextOf(null, rec.id, carry); break; }
       accounts++;
       if (visible.size) {
         if (rec.namesReadable && rec.namesReadable.ok === false) blind.push(rec.label || rec.id);   // lane channel-names-readable
@@ -830,7 +836,11 @@ function create(engineCtx) {
         const r = sliced
           ? await store.searchSlice(rec.id, query, { limit: 200, maxBytes: Math.max(1, budget.bytes), sliceMs: Math.max(1, budget.until - Date.now()), convIds: [...visible.keys()], from: curHere })
           : await store.search(rec.id, query, { limit: 200, convIds: [...visible.keys()] });
-        if (sliced) { budget.bytes -= r.scannedBytes || 0; unreadN += r.unread || 0; if (r.next) nextOut = SLN.nextOf(r.next, rec.id); r.coverage = { scanned: r.files }; }
+        if (sliced) {
+          budget.bytes -= r.scannedBytes || 0; unreadN += r.unread || 0; r.coverage = { scanned: r.files };
+          if (r.next) nextOut = SLN.nextOf(r.next, rec.id, carry);
+          else if (r.arrived !== undefined) { carry.d = carry.d === null || r.arrived === null ? null : carry.d + r.arrived; carry.w += r.rewritten || 0; }   // this account's walk ENDED
+        }
         truncated = truncated || !!r.truncated;
         covered += (r.coverage && r.coverage.scanned) || 0;   // design 010: what was searched — of what it can see only
         // verify r2 (IDENTITY): the search was an await — a conversation whose reach was removed meanwhile gives nothing.
@@ -889,7 +899,10 @@ function create(engineCtx) {
     results.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
     const fullOffered = adapterRecords().adapters.some((r) => r.enabled !== false && (!adapterId || r.id === adapterId) && searchRowOf(registry.capsOf(r.kind)));
     const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hidden.match, capped: hidden.capped && !hidden.match, accounts, more: !!(sliced && nextOut) });   // r10021 M2: never «nothing matches» while more remains   // lane search-no-group-log: a KEY, never the caller's query
-    const sl = sliced ? { next: nextOut, slice: { read: covered, unread: unreadN } } : {};   // step 4: the place to go on from (opaque), what this slice read
+    // step 4: the place to go on from (sealed), what this slice read; r10121 at the scan's END (no next, not cut at the hits' bound): the
+    // conversations it may read that got new messages while it ran (newDuring; null = not known) and the logs rewritten under it
+    const ended = sliced && !nextOut && !truncated ? { newDuring: carry.d, rewritten: carry.w } : {};
+    const sl = sliced ? { next: nextOut, slice: { read: covered, unread: unreadN }, ...ended } : {};
     if (older) return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), ...sl, older: olderWords(older) };   // C4d: the release's reply + the older search's words
     return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), ...sl };
     } finally { if (release) release(); }   // step 4: the agents' lane given back on every road out
