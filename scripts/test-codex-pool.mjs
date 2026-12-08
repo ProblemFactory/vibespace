@@ -1337,7 +1337,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       writeCopy(f, r4);
       let C = null; try { C = require(f); } finally { /* MUTCP's scratch dir is removed at exit */ }
       if (C) { const c = runBoots(C); ok('R17b r5 NEGATIVE CONTROL: the r4 restore forgets no-start after the rename and names the pool default at the previous BOOT confidently — the leg sees the marker', c.b2.origin === null && c.r.held === true && c.r.origin === 'ledger', JSON.stringify(c)); }
-      ok('R17b r5 WIRING: both restore paths persist the marker before any writer runs', (fs.readFileSync(brPath, 'utf8').match(/persistNoStart\(sockFile, meta, \{ readSessionMeta, writeSessionMeta \}\);/g) || []).length === 2);
+      ok('R17b r5 WIRING: both restore paths persist the marker before any writer runs', (fs.readFileSync(brPath, 'utf8').match(/persistNoStart\(sockFile, meta, \{ readSessionMeta(?:: metaAt)?, writeSessionMeta \}\);/g)   /* r10118: the restore's road hands its record in hand (metaAt) */ || []).length === 2);
     }
     // one unreadable ledger read at first resolution is NOT memoized as unknown
     {

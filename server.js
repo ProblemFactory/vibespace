@@ -392,7 +392,7 @@ const { checkClaudeGoalStatus } = require('./src/server/goal-sync.js').create({
 // ── Session stdout engine (src/server/session-stdout.js, decomposition #6) ──
 // setupSessionPty + attachToDtach + the session-meta store.
 const { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patchSessionMeta,
-  deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones,
+  readSessionMetaOff, owedMeta, metaSeqOf, deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones,
   applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos, reattachLocalPty, ptyQuietSince, writeSessionInput,
 } = require('./src/server/session-stdout.js').create({
   rootDir: __dirname, BUFFERS_DIR, META_DIR, DTACH_CMD, USAGE_SCANNER_PATH,
@@ -426,6 +426,7 @@ const { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
   rootDir: __dirname, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
+  readSessionMetaOff, owedMeta, metaSeqOf, patchSessionMeta,   // r10118: the boot reads no record on the loop
   deleteSessionMeta, broadcastToSession,
   broadcastActiveSessions: (...a) => broadcastActiveSessions(...a),
   refreshWebuiPids: (...a) => refreshWebuiPids(...a),
