@@ -142,9 +142,9 @@ const until = async (p, fn, ms = 12000) => { const t0 = Date.now(); while (Date.
 const heldNow = async (n = 1, ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (held.length >= n) return true; await sleep(30); } return false; };
 const takenPast = async (p, n0, ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await p.ev('window.__settled').catch(() => 0) > n0) return true; await sleep(60); } return false; };
 const WORDS = {
-  en: { running: 'Searching… 10 of 40 conversations read', runStatus: '3 found so far', end: 'Searched the 40 conversations saved here · 2 got new messages while this search ran — search again to include them', endUnknown: 'Searched the 40 conversations saved here · new messages may have arrived while this search ran — search again to include them', none: 'No message matches.', bounded: 'Searched the 10 most recently active of 40 conversations saved here',
+  en: { running: 'Searching… 10 of 40 conversations read', runStatus: '3 found so far', end: 'Searched the 40 conversations saved here · 2 got messages saved while this search ran — search again to be sure they are included', endUnknown: 'Searched the 40 conversations saved here · messages may have been saved while this search ran — search again to be sure they are included', none: 'No message matches.', bounded: 'Searched the 10 most recently active of 40 conversations saved here',
     bounded20: 'Searched the 20 most recently active of 40 conversations saved here', failed: (why) => `The search could not finish: ${why}`, hub: 'a made-up hub fault (this suite)', net: 'Could not reach the server' },
-  zh: { running: '正在搜索… 已读 40 个对话中的 10 个', runStatus: '目前找到 3 条', end: '搜了本机保存的 40 个对话 · 2 个对话在这次搜索期间有了新消息 —— 再搜一次即可包含它们' },
+  zh: { running: '正在搜索… 已读 40 个对话中的 10 个', runStatus: '目前找到 3 条', end: '搜了本机保存的 40 个对话 · 2 个对话在这次搜索期间存入了消息 —— 再搜一次可确保包含它们' },
 };
 try {
   for (const lang of ['en', 'zh']) for (const [view, w, h] of [['desk', 1100, 900], ['phone', 390, 844]]) {
@@ -170,7 +170,7 @@ try {
       await heldNow();
       release();
       const nm = await until(p, (v) => v.status === WORDS.en.none);
-      ok(!!nm && nm.status === WORDS.en.none && nm.note === WORDS.en.endUnknown, '③ after the LAST slice: «No message matches.», «Searched the 40 conversations saved here · new messages may have arrived while this search ran …» (r10121: a count not known)', JSON.stringify(nm));
+      ok(!!nm && nm.status === WORDS.en.none && nm.note === WORDS.en.endUnknown, '③ after the LAST slice: «No message matches.», «Searched the 40 conversations saved here · messages may have been saved while this search ran …» (r10121 / r10219: a count not known)', JSON.stringify(nm));
       await p.ev(`document.querySelectorAll('#chan-search-dialog').forEach((x) => { const c = x.closest('.modal-overlay') || x; c.remove(); })`);
       const s0 = stops.length;
       await p.ev(`window.__search('stopme')`);

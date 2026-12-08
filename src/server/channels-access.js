@@ -787,6 +787,10 @@ function create(engineCtx) {
     // r10121: what the accounts this scan FINISHED said at their ends — the conversations that got new messages while it ran (null = not
     // known) and the logs rewritten under it; carried in the sealed cursor, said at the scan's end
     const carry = c && c.carry ? { d: c.carry.d, w: c.carry.w } : { d: 0, w: 0 };
+    // 主开发 r10219 (5): a cursor is BOUND to the asker it was handed to — another's is refused by name (a count over one agent's reach
+    // never rides into another's answer; its place never skips what this asker may read)
+    const asker = ctx && ctx.kind === 'agent' ? `agent:${String(ctx.id || '')}` : String((ctx && ctx.kind) || 'user');
+    if (SLN && c && c.asker !== asker) return { ok: false, code: 'bad-request', error: 'that search cursor was handed to another asker — search again without --from' };
     let covered = 0, accounts = 0;
     const results = [];
     const blind = [], dead = [];
@@ -826,7 +830,7 @@ function create(engineCtx) {
       // the slice spent: this account from its first log, next ask — r10021 R3: only past the reach walk, so the cursor never names
       // an account the asker cannot reach
       // the page's should (r10120): only once this ask has taken the lane (its clock starts there) — the reach walk never spends the slice
-      if (sliced && !curHere && release && (budget.bytes <= 0 || Date.now() >= budget.until)) { nextOut = SLN.nextOf(null, rec.id, carry); break; }
+      if (sliced && !curHere && release && (budget.bytes <= 0 || Date.now() >= budget.until)) { nextOut = SLN.nextOf(null, rec.id, carry, asker); break; }
       accounts++;
       if (visible.size) {
         if (rec.namesReadable && rec.namesReadable.ok === false) blind.push(rec.label || rec.id);   // lane channel-names-readable
@@ -838,7 +842,7 @@ function create(engineCtx) {
           : await store.search(rec.id, query, { limit: 200, convIds: [...visible.keys()] });
         if (sliced) {
           budget.bytes -= r.scannedBytes || 0; unreadN += r.unread || 0; r.coverage = { scanned: r.files };
-          if (r.next) nextOut = SLN.nextOf(r.next, rec.id, carry);
+          if (r.next) nextOut = SLN.nextOf(r.next, rec.id, carry, asker);
           else if (r.arrived !== undefined) { carry.d = carry.d === null || r.arrived === null ? null : carry.d + r.arrived; carry.w += r.rewritten || 0; }   // this account's walk ENDED
         }
         truncated = truncated || !!r.truncated;

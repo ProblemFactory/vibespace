@@ -361,8 +361,10 @@ function vendorRowsToDraw(hits, { accId, scopeConv = null, savedKeys = new Set()
  *  Never «missed»: nothing stored before the search began is left out. → [text…] */
 function arrivalText({ arrived, rewritten = 0 } = {}, { t = defaultT } = {}) {
   const out = [];
-  if (arrived === null) out.push(t('new messages may have arrived while this search ran — search again to include them'));
-  else if (Number(arrived) > 0) out.push(t('{n} got new messages while this search ran — search again to include them', { n: Number(arrived) }));
+  // 主开发 r10219 (1): «saved», never «new» — an older page landed in a log already read counts as an arrival too; «to be sure they are
+  // included» — a log the walk reached after its arrival holds it already (the round's should: never overstated as missing)
+  if (arrived === null) out.push(t('messages may have been saved while this search ran — search again to be sure they are included'));
+  else if (Number(arrived) > 0) out.push(t('{n} got messages saved while this search ran — search again to be sure they are included', { n: Number(arrived) }));
   if (Number(rewritten) > 0) out.push(t('hits of {n} conversations may repeat — they were rewritten while this search ran', { n: Number(rewritten) }));
   return out;
 }
