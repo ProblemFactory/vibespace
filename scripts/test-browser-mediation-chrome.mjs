@@ -1069,7 +1069,8 @@ if (AB && CHROME) {
 console.log('— ④ naive study 2: the real keeper + the real binary — two sessions on ONE named profile, one Chrome');
 {
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js'), Ss = require('../src/browser-stream.js'), Bp = require('../src/browser-profiles.js');
-  let ver4 = null; try { ver4 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
+  probeEnvLeg('leg 4 (the quoted name)');   // 主开发 r10356 (B): the judge's quoted-name fault — this start too names the suite's temp folder
+  let ver4 = null; try { ver4 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
   if (!ver4) skip(`${DRIVER.skip} ④ agent-browser is not runnable here (put the real binary first on PATH) — the keeper-launcher leg needs it`);
   else if (!CHROME) skip('④ no chrome on this box for the keeper-launcher leg');
   else await (async () => {
@@ -1331,7 +1332,8 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
 console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAKE KERNEL as a profile\'s browser; VibeSpace.getVersion through our own socket');
 {
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js'), Bp = require('../src/browser-profiles.js');
-  let ver8 = null; try { ver8 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
+  probeEnvLeg('leg 8 (the quoted name)');   // 主开发 r10356 (B): the judge's quoted-name fault — this start too names the suite's temp folder
+  let ver8 = null; try { ver8 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
   if (!ver8) skip(`${DRIVER.skip} ⑧ agent-browser is not runnable here (put the real binary first on PATH) — the fake-kernel leg needs it`);
   else await (async () => {
     const KR = scratch('mc8'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1391,7 +1393,8 @@ console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAK
 console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on the engine, launched by the REAL agent-browser with the keeper\'s derived config');
 {
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js'), Bp = require('../src/browser-profiles.js');
-  let verB = null; try { verB = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
+  probeEnvLeg('leg 8b (the quoted name)');   // 主开发 r10356 (B): the judge's quoted-name fault — this start too names the suite's temp folder
+  let verB = null; try { verB = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
   if (!verB) skip(`${DRIVER.skip} ⑧b agent-browser is not runnable here (put the real binary first on PATH) — the conversation-browser leg needs it`);
   else await (async () => {
     const KR = scratch('mc8b'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);

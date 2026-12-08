@@ -23,6 +23,7 @@ import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10356 (D)): the one scrub
 const require = createRequire(import.meta.url);
 const WT = process.env.WT || new URL('..', import.meta.url).pathname;
 const Ff = require(path.join(WT, 'src/browser-facts.js'));
@@ -32,20 +33,18 @@ const OUT = process.argv[2] || null;
 const SECS = Math.max(2, Number(process.env.SECS) || 20);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HZ = (() => { try { return Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }).trim()) || 100; } catch { return 100; } })();
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && k !== 'DISPLAY' && k !== 'WAYLAND_DISPLAY'));
+const ROOT = scratch('hwc');
+fs.rmSync(ROOT, { recursive: true, force: true });
+const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x'), KT = path.join(ROOT, 't');
+for (const d of [path.join(KH, '.agent-browser'), KXD, KT]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+// B-1279 (主开发 r10356 (D)): EVERY START OF THE DRIVER THROUGH THE ONE SCRUB — the caller's display, session bus, X authority, runtime
+// and temp folders never reach it, nor a VibeSpace session's names (driverEnv drops them; runnerNames: false); the run's own temp folder (KT) and socket folder ride every start; the
+// driver's HOME is the run's own (kenv — its version ask too). Read with a stand-in driver by test-measure-scripts-scrub.
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && k !== 'DISPLAY' && k !== 'WAYLAND_DISPLAY')), { roots: [ROOT], tmp: KT, runnerNames: false });
 { // the CLI itself, past the VibeSpace shim (data/bin first on a session's PATH) — the product's own resolver
   const real = (() => { try { return Ff.binaryResolver('agent-browser', process.env)(); } catch { return null; } })();
   if (real) BASE_ENV.PATH = `${path.dirname(real)}:${BASE_ENV.PATH || ''}`;
 }
-let ver = null; try { ver = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim(); } catch { /* none */ }
-if (!ver || /driven by VibeSpace/.test(ver)) { console.log('SKIP: agent-browser is not runnable here'); process.exit(0); }
-const hasXvfb = ['/usr/bin/Xvfb', '/usr/local/bin/Xvfb'].some((p) => fs.existsSync(p));
-if (!hasXvfb) { console.log('SKIP: no Xvfb here (the hidden window is the CLI\'s own Xvfb)'); process.exit(0); }
-
-const ROOT = scratch('hwc');
-fs.rmSync(ROOT, { recursive: true, force: true });
-const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x');
-for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 let cleaned = false;
 function cleanup() {
@@ -55,6 +54,10 @@ function cleanup() {
 }
 process.on('exit', cleanup);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(130); });
+let ver = null; try { ver = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: kenv }).trim(); } catch { /* none */ }
+if (!ver || /driven by VibeSpace/.test(ver)) { console.log('SKIP: agent-browser is not runnable here'); process.exit(0); }
+const hasXvfb = ['/usr/bin/Xvfb', '/usr/local/bin/Xvfb'].some((p) => fs.existsSync(p));
+if (!hasXvfb) { console.log('SKIP: no Xvfb here (the hidden window is the CLI\'s own Xvfb)'); process.exit(0); }
 
 // ── the page: never stops drawing (the Mercury dashboard's shape — a chart, an animation, an iframe, a WebGL canvas) ──
 const PORT = await freePort();
