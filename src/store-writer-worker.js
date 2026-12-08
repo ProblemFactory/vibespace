@@ -210,6 +210,9 @@ function folderMode(m, fs) {
   if (m.dirMode == null) return;
   const dir = path.dirname(m.file), mode = Number(m.dirMode);
   makeFolderLevels(dir, mode, fs);
+  // r10348 (2): THE FOLDER IS JUDGED BEFORE ITS MODE IS SET — with the writer's own reading of it (a store of it read it), another folder
+  // at the path (a share mounted over it) refuses this write (EFOLDER) BEFORE any mode is set: a folder the store does not own is never changed
+  if (m.folder && m.folder.dev != null) { let dirDev = null; try { dirDev = String(fs.statSync(dir, { bigint: true }).dev); } catch { dirDev = null; } if (dirDev != null) folderCheck(fs, m, null, dirDev); }
   setFolderMode(dir, mode, fs);
 }
 /** B-574d FEATURE TWO's STANDING LAWS (主开发 r9666): A REMOVAL NEVER ENTERS ANOTHER FILE SYSTEM AND NEVER TAKES A FOLDER. The name is
@@ -330,9 +333,11 @@ function pieceJob(m, cur, fs = FS) {
     let dropped = null;   // an earlier write in pieces never finished (its answer lost): its temp closed and removed — a close that fails is SAID
     if (cur && cur.fd != null) { try { fs.closeSync(cur.fd); } catch (e) { dropped = (e && e.code) || 'EIO'; } try { fs.unlinkSync(cur.tmp); } catch { /* gone already */ } }
     cur = { id: m.id, tmp: m.tmp, fd: null, err: null, ms: 0, dropped };
+    if (m.dirMode != null) { try { folderMode(m, fs); } catch (e) { cur.err = e; } }   // r10348 (3): THE FOLDER MODE ON THE PIECE ROAD, as writeJob's — refused by the same names (EFOLDERMODE, EFOLDER), nothing opened
     sweepTemps(fs, m.file, m.tmp);   // B-f276 1b (r2 N3), as writeJob: + this road's own temp an earlier life of its thread left
     // B-f276 1b, as writeJob: a temp still a second name of the store (its removal failed) is never written through
-    if (LINKED.has(m.tmp) && !dropTemp(fs, m.tmp)) cur.err = Object.assign(new Error(`${m.tmp} is still a second name of ${m.file} (its removal failed) — not written through it`), { code: 'ETEMPLINKED' });
+    if (cur.err) { /* its folder refused (r10348 (3)): nothing opened */ }
+    else if (LINKED.has(m.tmp) && !dropTemp(fs, m.tmp)) cur.err = Object.assign(new Error(`${m.tmp} is still a second name of ${m.file} (its removal failed) — not written through it`), { code: 'ETEMPLINKED' });
     else try { cur.fd = fs.openSync(m.tmp, 'w', m.mode == null ? 0o666 : m.mode); }
     catch (e) {
       if (e && e.code === 'ENOENT' && m.makeDir) { try { fs.mkdirSync(path.dirname(m.file), { recursive: true, mode: 0o700 }); cur.fd = fs.openSync(m.tmp, 'w', m.mode == null ? 0o666 : m.mode); } catch (e2) { cur.err = e2; } }
@@ -425,5 +430,5 @@ if (parentPort && require.main === module) serve(parentPort, S);   // the thread
 
 module.exports = { writeJob, pieceJob, writeAll, sweepTemps, linkedHere, rewriteJob };
 module.exports.serve = serve;   // r5010: a suite's stand-in thread runs THIS answer over a placed fs
-module.exports.folderCheck = folderCheck;
-module.exports.removeJob = removeJob;   // B-574d FEATURE TWO: a suite's own judge of the removal's laws   // B-574d: a suite's own judge of the thread's check
+module.exports.folderCheck = folderCheck;   // B-574d: a suite's own judge of the thread's check
+module.exports.removeJob = removeJob;   // B-574d FEATURE TWO: a suite's own judge of the removal's laws

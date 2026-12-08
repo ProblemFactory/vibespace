@@ -429,7 +429,7 @@ parentPort.on('message', (m) => {
       return piecesOf(W, recX(file, tmp, { unlinkFails: true }), file, tmp, {});
     };
     const NO_XLINK = M12.load('src/store-writer-worker.js', anchored(srcK, '        if (m.exclusive && linkedHere(fs, m.tmp, m.file)) { if (m.ownOnly) { cur.own = made1; OWN.set(m.file, made1); } }', '        if (false) { }', 'the piece road\'s exclusive landing'), 'no-xlink');   // the piece road's own commit lines (as writeJob's, since the move onto the train)
-    const NO_LCHECK = M12.load('src/store-writer-worker.js', anchored(srcK, '    if (LINKED.has(m.tmp) && !dropTemp(fs, m.tmp)) cur.err = ', '    if (false) cur.err = ', 'the piece road\'s linked-temp check'), 'no-lcheck');
+    const NO_LCHECK = M12.load('src/store-writer-worker.js', anchored(srcK, '    else if (LINKED.has(m.tmp) && !dropTemp(fs, m.tmp)) cur.err = ', '    else if (false) cur.err = ', 'the piece road\'s linked-temp check'), 'no-lcheck');
     const x1 = exclusive(WK, 'missing', false), x2 = exclusive(WK, 'appeared', true), x0 = exclusive(NO_XLINK, 'red', true);
     ok(!x1.err && x1.disk === '{"x":1}' && /link temp > file/.test(x1.order) && !/rename/.test(x1.order) && !x1.tempLeft, `⑫ (o) the piece road lands a store read MISSING by its exclusive link, as writeJob does (${x1.order})`, x1);
     ok(x2.err === 'EEXIST' && x2.disk === 'appeared' && !x2.tempLeft, `⑫ (o) …and a file that APPEARED is kept: the write fails EEXIST (its store's «appeared» road), the temp removed (${x2.order})`, x2);
