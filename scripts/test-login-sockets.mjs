@@ -524,6 +524,32 @@ async function pipedLock(paMod) {
   ok(reads.readAfter === true, 'U2 RED «the road still reads» (the readers left on through the wait): a frame the page sent after the revoke reaches the road', reads);
   const eats = await endOf(cut('src/login-sockets.js', '    if (!(Number(socket.writableLength) > 0)) {', '    if (true) {', 'the end eats what was written'), { waits: true, creditComes: true });
   ok(eats.destroyed && eats.wentOut === false, 'U2 RED «the end eats what was written» (destroyed at once, as U1 ended it, in the piped form): the 4401 written before the revoke never goes out', eats);
+  // U2's follow (主开发 r10224, the MUST): THE END ON A REAL WEBSOCKET of the pinned library (ws: a server made with no listener of
+  // its own, the upgrade handed in) over a socket whose writes wait for their credit. The lock's 4401 is written and waits; the login is
+  // revoked; the page sends a masked frame INTO THE WAIT. NO 'message' may fire: the library's own close handler reads whatever a paused
+  // socket still holds as one chunk and hands it to its receiver, whose listener is still attached
+  const maskedText = (text) => { const p = Buffer.from(text), m = crypto.randomBytes(4), out = Buffer.alloc(6 + p.length); out[0] = 0x81; out[1] = 0x80 | p.length; m.copy(out, 2); for (let i = 0; i < p.length; i++) out[6 + i] = p[i] ^ m[i % 4]; return out; };
+  const realWsEnd = async (mod) => {
+    let hold = false; const held = [];
+    const s = new Duplex({ read() { }, write(c, e, cb) { if (hold) held.push(cb); else cb(); } });
+    s.setTimeout = () => s; s.setNoDelay = () => s; s.setKeepAlive = () => s;
+    const wsrv = new WebSocketServer({ noServer: true });
+    const req = { method: 'GET', url: '/ws', headers: { host: HOST, upgrade: 'websocket', connection: 'Upgrade', 'sec-websocket-key': crypto.randomBytes(16).toString('base64'), 'sec-websocket-version': '13' } };
+    const conn = await within(new Promise((r) => wsrv.handleUpgrade(req, s, Buffer.alloc(0), r)), 2000);
+    if (!conn || conn === 'the bound') { wsrv.close(); return { formed: false }; }
+    let heard = 0; conn.on('message', () => { heard++; });
+    const R = mod.create({ endMs: 40 }); R.keep(s, 'A');
+    hold = true; conn.close(4401, 'signed out');   // the lock's close frame: written, waiting for its credit
+    const waiting = Number(s.writableLength) > 0;
+    R.revokeOne('A');
+    s.push(maskedText('a frame the page sent into the wait'));
+    const closed = await within(new Promise((r) => (s.destroyed ? r(true) : s.once('close', () => r(true)))), 2000);
+    await new Promise((r) => setImmediate(r));
+    try { wsrv.close(); } catch { }
+    return { formed: true, waiting, closed: closed === true, heard };
+  };
+  const real = await realWsEnd(LS);
+  ok(real.formed && real.waiting && real.closed && real.heard === 0, 'U2 (r10224, the must) THE END ON A REAL WEBSOCKET (the pinned library, the upgrade handed in): the lock\'s 4401 waits for its credit, the login is revoked, the page sends a masked frame into the wait — NO message fires (the library\'s close handler finds nothing left to read)', real);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
