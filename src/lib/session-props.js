@@ -12,7 +12,7 @@ import { needLine, needDoorButton, settingsDoor } from './need-line.js'; // lane
 import { techFold } from './plain-words.js'; // lane ui-plain-words: the mechanics under ONE fold
 import { maskedNoteOf } from './foryou-links.js'; // lane mask-value-shape: a link a belt masked inside says so (THE note, one rule with For you)
 import { placementNote } from './pool-priority-model.js'; // 2026-09-28 (PURE)
-import { poolMarkRefusalWords, boundPickWords } from './account-wall-words.js'; // B-4373 unit C: the Pool row's refusals (PURE)
+import { poolMarkRefusalWords, boundPickWords, poolSelectChange } from './account-wall-words.js'; // B-4373 unit C: the Pool row's refusals (PURE)
 import { registerOpenAction } from './window-types.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): did a tasks-updated delta move anything but a log
 import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs this conversation owns, attention first
@@ -363,15 +363,13 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
         const pr = document.createElement('div'); pr.className = 'session-detail-row';
         pr.innerHTML = `<span class="session-detail-label">${escHtml(t('Pool'))}</span>`;
         const sel = document.createElement('select'); sel.className = 'session-config-select'; sel.style.flex = '1';
-        let cur = (a && a.poolId) || '';   // r10031 R5: the pool the last change that WORKED made — a refused change goes back to it
+        const cur = (a && a.poolId) || '';   // the pool the window opened on
         for (const p of pools) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name || p.id; if (p.id === cur) o.selected = true; sel.appendChild(o); }
         const stay = document.createElement('option'); stay.value = ''; stay.textContent = t('Stay on this account'); if (!cur) stay.selected = true; sel.appendChild(stay);
-        sel.onchange = async () => {
-          const pool = sel.value || null;
-          let r = null; try { r = await fetchJson('/api/accounts/pool-mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: s.webuiId, pool }) }); } catch (e) { r = { ok: false, code: 'failed', error: e && e.message }; }
-          if (r && r.ok) { cur = sel.value; showToast(pool ? t('Marked in pool «{pool}».', { pool: (pools.find((p) => p.id === pool) || {}).name || pool }) : t('Stays on {name}.', { name: (a && a.name) || '' })); return; }
-          sel.value = cur; showToast(poolMarkRefusalWords(r, { t }), { type: 'error' });
-        };
+        // r10031 R5 / 主开发 r10091 (1): the select's memory is the pool a change that WORKED SENT (account-wall-words poolSelectChange) — never
+        // the select's value when a reply arrives: a second pick made before the first reply is remembered only once its own reply says it worked
+        sel.onchange = poolSelectChange(sel, cur, (pool) => fetchJson('/api/accounts/pool-mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: s.webuiId, pool }) }),
+          (r, pool) => { if (r && r.ok) showToast(pool ? t('Marked in pool «{pool}».', { pool: (pools.find((p) => p.id === pool) || {}).name || pool }) : t('Stays on {name}.', { name: (a && a.name) || '' })); else showToast(poolMarkRefusalWords(r, { t }), { type: 'error' }); });
         pr.appendChild(sel); bilSec.appendChild(pr);
       }
     }
