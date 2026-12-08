@@ -369,6 +369,28 @@ export function poolMarkRefusalWords(r, { t = id } = {}) {
     : t('The pool could not be set — nothing was changed.');
 }
 
+/** B-4373 unit C (主开发 r10031 R5, r10091 (1)): THE POOL ROW's SELECT — its memory is the pool a change that WORKED SENT. A refused
+ *  change puts the select back on it. Never the select's value when a reply arrives: a person who picks B, then C before B's reply, would
+ *  have C remembered unconfirmed, and C refused would leave the select on a pool the conversation is not in. `sel` = {value}; `send(pool)`
+ *  → the route's answer (a promise); `said(r, pool)` says the outcome. PURE (no page): → the select's change handler (→ its answer). */
+export function poolSelectChange(sel, initial, send, said = () => {}) {
+  // seq: the order the changes were SENT; okSeq: the latest sent change that worked; pending: the replies still out. The memory follows
+  // the latest SENT change that worked (replies may come back out of order); the select shows it once every reply is in, or at once
+  // when the person's latest pick itself is refused
+  let cur = initial || '', seq = 0, okSeq = 0, pending = 0;
+  return async () => {
+    const pool = sel.value || null, mine = ++seq;
+    pending++;
+    let r = null; try { r = await send(pool); } catch (e) { r = { ok: false, code: 'failed', error: e && e.message }; }
+    pending--;
+    const worked = !!(r && r.ok);
+    if (worked && mine > okSeq) { cur = pool || ''; okSeq = mine; }
+    if (!pending || (!worked && mine === seq)) sel.value = cur;
+    try { said(r, pool); } catch { }
+    return r;
+  };
+}
+
 /** B-4373 unit C (主开发 r7362): THE LINE AFTER A CREATE on a member-bound pool — which account was picked, on what reading and how old —
  *  one sentence by the pick's basis (read / unread / tightest / lifted-unread / all-at-limit); the toast and Session Properties › Billing ›
  *  This run say the same. `pick` = created.billing.pick (or the billing identity's); `member` / `pool` = names; `now` for the age. */

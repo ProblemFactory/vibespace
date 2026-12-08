@@ -212,8 +212,10 @@ try {
     return null;
   })()`);
   {
+    const asksBil = usageAsks();
     const b = await billing(D, convs.read);
     const member = nameOf('P');
+    check('② opening Billing (This run, the line, the Pool row) asked the stand-in for NO usage reading (R7, 主开发 r10091 (3))', usageAsks() === asksBil, { before: asksBil, after: usageAsks() });
     check('«This run» says the pool and the account it is bound to — «… Team → Personal Ultra»', !!b && !!b.run && b.run.includes('Team → ' + member), b);
     check('…the line after the create stands under it (a phone has no hover, r7362 (2))', !!b && lineRe(PL.SCENES[1], tEn, member).test(String(b.next || '').trim()), b && b.next);
     check('the «Pool» row selects Team, «Stay on this account» beside it', !!b && !!b.pool && b.pool.value === ids.pool && b.pool.options.join('|') === PL.POOL_NAME + '|Stay on this account', b && b.pool);
@@ -235,7 +237,10 @@ try {
   // 主开发 r10031 (the round's must): EVERY pool row's ⋯ (the only door to Members & placement…, Rename, Remove) and each member's reading
   // sit inside the roster at its default width. RED: a copy of each row laid out as unit C's first cut (the members' cell on the row's
   // line beside its actions, names that never shrink), measured beside it in the same list — the measure must catch it
-  const poolFit = (pg) => pg.ev(`(async () => {
+  const poolFit = (pg, width = 0) => pg.ev(`(async () => {
+    // 主开发 r10091 (2): a width > 0 narrows each roster list (its own container) to that width — the rung under 172 px moves the star
+    // and the ⋯ to line 2 — measures there, then puts the list back
+    const width = ${Number(width) || 0}, kept = [];
     for (let i = 0; i < 50 && document.querySelectorAll('.acct-key-row[data-pooled="1"]').length < 3; i++) await new Promise((x) => setTimeout(x, 100));
     const fits = (row) => {
       const rr = row.getBoundingClientRect(), list = row.closest('.acct-list') || row.parentElement, box = list.getBoundingClientRect();
@@ -246,6 +251,8 @@ try {
       return { name: ((row.querySelector('.acct-key-name') || {}).textContent || '').trim(), menuIn, cellsIn, menuRight: mr ? Math.round(mr.right) : null, right: Math.round(right) };
     };
     const rows = [...document.querySelectorAll('.acct-key-row[data-pooled="1"]')];
+    if (width) { for (const l of new Set(rows.map((r) => r.closest('.acct-list')).filter(Boolean))) { kept.push([l, l.style.width, l.style.maxWidth]); l.style.width = width + 'px'; l.style.maxWidth = width + 'px'; } await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x))); }
+    const rung = rows.length ? (() => { const n = rows[0].querySelector('.acct-key-name'), m = rows[0].querySelector('.acct-menu'); const nr = n && n.getBoundingClientRect(), mr = m && m.getBoundingClientRect(); return { listWidth: Math.round((rows[0].closest('.acct-list') || rows[0]).getBoundingClientRect().width), menuBelowName: !!(nr && mr && mr.top >= nr.bottom - 1) }; })() : null;
     const now = rows.map(fits);
     if (!document.getElementById('vs-red-first-cut')) { const st = document.createElement('style'); st.id = 'vs-red-first-cut'; st.textContent = '.vs-red-first-cut .acct-usage-cell.acct-pool-usage { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .vs-red-first-cut .acct-pool-mem-use { display: flex; align-items: center; gap: 6px; min-width: auto; } .vs-red-first-cut .acct-pool-mem-name { white-space: nowrap; overflow: visible; text-overflow: clip; flex: none; min-width: auto; }'; document.head.appendChild(st); }
     const red = rows.map((row) => {
@@ -254,7 +261,8 @@ try {
       if (mem && act) { const cell = document.createElement('span'); cell.className = 'acct-usage-cell acct-pool-usage'; while (mem.firstChild) cell.appendChild(mem.firstChild); mem.remove(); c.insertBefore(cell, act); }
       row.parentElement.appendChild(c); const f = fits(c); c.remove(); return f;
     });
-    return { rows: now, red };
+    for (const [l, w0, m0] of kept) { l.style.width = w0; l.style.maxWidth = m0; }
+    return { rows: now, red, rung };
   })()`);
   WD.section?.('④ the roster');
   console.log('④ THE ROSTER — Manage agents › Antigravity CLI: the add control, the pool\'s row');
@@ -276,7 +284,9 @@ try {
     return null;
   })()`);
   {
+    const asksRo = usageAsks();
     const ro = await roster(D);
+    check('④ opening the roster (its rows, its members\' readings filled) asked the stand-in for NO usage reading (R7, 主开发 r10091 (3))', usageAsks() === asksRo, { before: asksRo, after: usageAsks() });
     check('the roster draws «+ Add pooled account…» beside «+ Add Google account…»', !!ro && ro.buttons.includes('+ Add pooled account…') && ro.buttons.some((s) => /Add Google account/.test(s)), ro && ro.buttons);
     check('the pool\'s row says what it does — «starts each conversation on the account with the most room» — never «no target»', !!ro && ro.text.includes('starts each conversation on the account with the most room') && !/no target/.test(ro.text), ro && ro.text);
     check('…its usage cell lists each member by name, each its own cell (the member\'s key), both read', !!ro && ro.cells.length === 2 && ro.cells.map((x) => x.name).join('|') === nameOf('P') + '|' + nameOf('W') && ro.cells.every((x, i) => x.key === ids[PL.MEMBERS[i].key] && x.drawn), ro && ro.cells);
@@ -284,6 +294,8 @@ try {
     check('en: every pool row keeps its ⋯ and each member\'s reading inside the roster at 1280 (r10031: the members under the name line)', !!fiten && fiten.rows.length >= 3 && fiten.rows.every((x) => x.menuIn && x.cellsIn), fiten && fiten.rows);
     check('en: RED (r10031) — the same rows laid out as unit C\'s first cut lose a ⋯ or a reading past the roster\'s edge: the measure catches it', !!fiten && fiten.red.some((x) => !x.menuIn || !x.cellsIn), fiten && fiten.red);
     keep(await shot(D, 'roster-en-1280.png'));
+    const fitNarrow = await poolFit(D, 160);
+    check('en, the roster narrowed to 160 px (主开发 r10091 (2): the rung under 172 px, where the star and the ⋯ move to line 2): every pool row keeps its ⋯ and each member\'s reading inside the roster', !!fitNarrow && !!fitNarrow.rung && fitNarrow.rung.menuBelowName && fitNarrow.rows.length >= 3 && fitNarrow.rows.every((x) => x.menuIn && x.cellsIn), fitNarrow);
   }
 
   WD.section?.('⑤ Members & placement…');
@@ -303,7 +315,9 @@ try {
   })()`);
   const closeMembers = (pg) => pg.ev(`(() => { const l = [...document.querySelectorAll('.pool-mem-list')].pop(); const d = l && l.closest('[id^="pool-members-dialog"]'); const x = d && (d.querySelector('.dialog-close') || (d.parentElement && d.parentElement.querySelector('.dialog-close'))); if (x) x.click(); return !!x; })()`);
   {
+    const asksMem = usageAsks();
     const m = await members(D);
+    check('⑤ opening a pool\'s «Members & placement…» asked the stand-in for NO usage reading (R7, 主开发 r10091 (3))', usageAsks() === asksMem, { before: asksMem, after: usageAsks() });
     check('no placement radio, no keys section, no per-member ⋯ (gather / pin) — the members alone', !!m && !m.radio && !m.keys && m.menus === 0, m);
     const two = [ids.P, ids.W];   // «Team» lists its own pair (the plant's PAIRS): «All Google accounts» off, its two ticked, each signed in
     check('«All Google accounts» (off: «Team» lists its pair) and both members ticked, each signed in («logged in»)', !!m && m.all === 'All Google accounts' && !m.allOn && m.checked.slice().sort().join() === two.slice().sort().join() && two.every((id) => m.rows.some((r) => r.id === id && /logged in/.test(r.text))), m);
@@ -357,6 +371,16 @@ try {
     check('zh: Billing › 本次运行 says the pool and the member, the line under it in Chinese', !!b && String(b.run).includes('Team → ' + nameOf('P')) && lineRe(PL.SCENES[1], tZh, nameOf('P')).test(String(b.next || '').trim()), b);
     keep(await shot(Z, 'props-billing-zh-1280.png'));
   }
+  {
+    WD.section?.('the Japanese roster');
+    console.log('⑦b THE JAPANESE ROSTER AT 1280 — the fit measured in a third language (主开发 r10091 (2))');
+    const J = await newPage(1280, 860, false, 'ja');
+    check('the page is up (1280 px, Japanese)', !!J.ready);
+    const roj = await roster(J);
+    const fitja = await poolFit(J);
+    check('ja: every pool row keeps its ⋯ and each member\'s reading inside the roster at 1280 (r10091 (2): measured in Japanese)', !!roj && !!fitja && fitja.rows.length >= 3 && fitja.rows.every((x) => x.menuIn && x.cellsIn), fitja && fitja.rows);
+    keep(await shot(J, 'roster-ja-1280.png'));
+  }
   for (const lang of ['zh', 'en']) {
     WD.section?.('the phone ' + lang);
     console.log(`⑧ THE PHONE (390 px, ${lang}) — Billing, the chip and the billing pill, where a phone has no hover`);
@@ -379,6 +403,24 @@ try {
     const t = lang === 'zh' ? tZh : tEn;
     check(`phone ${lang}: Billing says the pool and the member, the line after the create under it`, !!b && String(b.run).includes('Team → ' + nameOf('P')) && lineRe(PL.SCENES[1], t, nameOf('P')).test(String(b.next || '').trim()), b);
     keep(await shot(M, `props-billing-${lang}-390.png`));
+  }
+  // 主开发 r10091 (4): AN OPEN PROPERTIES WINDOW FOLLOWS ITS OWN POOL CHANGE — the LAST scene (it moves «pool-read» out of its pool, and every
+  // read of that conversation's Billing comes before it): the route broadcasts the conversations, the window repaints on
+  // the broadcast: «This run» stops naming the pool and the line after the create goes with it (the pick belongs to the pool it was made in)
+  {
+    const b0 = await billing(D, convs.read);
+    const moved = await D.ev(`(async () => {
+      const last = () => { const r = [...document.querySelectorAll('.session-props')].pop(); return r ? [...r.querySelectorAll('.session-detail-row')] : []; };
+      const runOf = () => { const rows = last(), at = rows.findIndex((x) => /^This run$/.test(((x.querySelector('.session-detail-label') || {}).textContent || '').trim())); return at < 0 ? null : { run: rows[at].textContent.replace(/\\s+/g, ' ').trim(), next: rows[at + 1] ? rows[at + 1].textContent.replace(/\\s+/g, ' ').trim() : null }; };
+      const before = runOf();
+      const poolRow = last().find((x) => /^Pool$/.test(((x.querySelector('.session-detail-label') || {}).textContent || '').trim()));
+      const sel = poolRow && poolRow.querySelector('select');
+      if (!sel) return { before, after: null, why: 'no Pool select' };
+      sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true }));
+      for (let i = 0; i < 60; i++) { await new Promise((x) => setTimeout(x, 150)); const now = runOf(); if (now && before && now.run !== before.run) return { before, after: now }; }
+      return { before, after: runOf(), why: 'no repaint in 9 s' };
+    })()`);
+    check('r10091 (4): the open Properties window repaints after its own Pool change worked — «This run» no longer names the pool («Stay on this account»), and the line after the create goes with it', !!b0 && !!moved && !!moved.before && /Team →/.test(moved.before.run) && !!moved.after && !/→/.test(moved.after.run) && !/^(Started on|Every account of)/.test(String(moved.after.next || '')), { b0, moved });
   }
   check('no page threw', pageErrors.length === 0, pageErrors.slice(0, 3));
   if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);
