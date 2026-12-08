@@ -16,8 +16,8 @@ module.exports = {
   // SMALL files runs at about one file a second (a large file is not slowed). THE BURST 4 (主开发 r10315, the owner's word of
   // 2026-12-08 «都做吧»; 20 from B-edbe until then): after an idle spell at most 4 requests leave at once, then 2 a second — the burst
   // of 20 could meet a provider that answers a burst with a refusal, and its Retry-After then holds every call of the mount (rclone's
-  // pacer); reading many folders at once after idle starts a few seconds slower. Read at a daemon's START: a mount connected before
-  // keeps its burst until its next connect, nothing is torn down for it
+  // pacer); reading many folders or files at once after idle starts a few seconds slower. Read at a daemon's START: a mount connected
+  // before keeps its burst until its next connect, nothing is torn down for it
   dirCache: { ttl: '1h', poll: '1m' },
   rate: { tps: 2, burst: 4 },
   // 主开发 r10191 / r10195 (the owner's word, 2026-12-08: «change it»): this row's mount program talks HTTP/1.1 — src/mount-argv.js

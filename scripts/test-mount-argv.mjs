@@ -1092,9 +1092,11 @@ try {
     ok(torn.unmount === 1, `⑭ RED: a teardown made for the setting (planted in a copy) ⇒ the leg above sees it (${JSON.stringify(torn)})`);
   }
   // ⑮ 主开发 r10315 (the owner's word, 2026-12-08: «都做吧»): THE OneDrive CAP's BURST 20 → 4 — ONE cell of the row (its rate stays 2 a
-  // second); every other storage kind's argv byte for byte; a daemon's argv is read at its START, so a mount connected before keeps its
-  // burst until its next connect and nothing running is torn down for it (record 3507's ⑭ is the template)
-  console.log('⑮ r10315: the OneDrive cap\'s burst at 4 (one cell; every other argv byte for byte; a running daemon untouched)');
+  // second); no other storage kind has a cap of its own; a daemon's argv is read at its START, so a mount connected before keeps its
+  // burst until its next connect and nothing running is torn down for it (record 3507's ⑭ is the template). r10379 (b): the earlier
+  // «every other kind byte for byte» built the SAME row twice and could never fail — the claim is dropped (the unit moves one product
+  // file, the OneDrive row's); what a leg CAN read is kept: no other rclone row carries a rate cell or a cap flag, with its red
+  console.log('⑮ r10315: the OneDrive cap\'s burst at 4 (one cell; no other kind capped; a running daemon untouched)');
   {
     const odSrc15 = fs.readFileSync(path.join(REPO, 'src/mount-providers/onedrive.js'), 'utf8');
     const MC15 = mutantCopies('mount-argv-burst', REPO);
@@ -1106,8 +1108,10 @@ try {
     ok(now15.length === was15.length && moved15.length === 1 && cell(now15, '--tpslimit-burst') === '4' && cell(was15, '--tpslimit-burst') === '20' && cell(now15, '--tpslimit') === '2',
       `⑮ the OneDrive argv against the release's row (its burst 20, a copy): ONE token moved (${moved15.join(' · ') || 'none'}); its rate stays 2 a second`);
     const others15 = PROV.rows.filter((r) => r.id !== 'onedrive' && r.rclone !== false);
-    ok(others15.length >= 5 && others15.every((r) => r.rate === undefined && JSON.stringify(build15(r)) === JSON.stringify(build15(PROV.rowOf(r.id)))) && others15.every((r) => cell(build15(r), '--tpslimit-burst') === null),
-      `⑮ every other storage kind's argv byte for byte, with no burst cell of its own (${others15.length} rclone rows)`);
+    const uncapped15 = (rows) => rows.every((r) => r.rate === undefined && cell(build15(r), '--tpslimit') === null && cell(build15(r), '--tpslimit-burst') === null);
+    ok(others15.length >= 5 && uncapped15(others15),
+      `⑮ no other storage kind has a cap of its own: no rate cell, no --tpslimit, no --tpslimit-burst (${others15.length} rclone rows: ${others15.map((r) => r.id).join(' · ')})`);
+    ok(!uncapped15([{ ...others15[0], rate: { tps: 2, burst: 4 } }]), `⑮ RED: another row given the OneDrive row's cap (${others15[0].id}, a copy) ⇒ the leg above sees it`);
     const mgr15 = makeMgr(MountManager, 'burst', [{ id: 'od', name: 'od', type: 'onedrive' }, { id: 'odc', name: 'odc', parentId: 'od', remotePath: 'Docs' }, { id: 'odro', name: 'odro', type: 'onedrive', mode: 'ro' }]);
     mgr15._getSetting = () => undefined;
     const roads15 = ['od', 'odc', 'odro'].map((id) => { const a = argvOf(mgr15, id); return `${id} ${a.filter((w) => w === '--tpslimit-burst').length}×${cell(a, '--tpslimit-burst')}`; });
