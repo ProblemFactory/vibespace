@@ -543,6 +543,18 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
   const HUB_ENV = ['hub', 'Env'].join(''), OLD = ['env: { ...', 'env, HOST: ', 'env.HOST || HUB_HOST,'].join('');   // built here: this file's text names no start form
   const planted = body ? body.replace(`env: { ...${HUB_ENV}, HOST: ${HUB_ENV}.HOST || HUB_HOST,`, OLD) : '';
   ok(!!body && planted !== body && !scrubbedStarter(planted), 'RED (planted): the release\'s starter — its spawn handed the caller\'s env as it is — is read as a fall back');
+  // r10000 (1): EVERY node start in scripts/hub-boot.mjs — a spawn / spawnSync / execFile / execFileSync of process.execPath or «node»,
+  // a shell exec naming node, and every fork — hands the scrubbed env, counted over the WHOLE file with its comments out (not one
+  // function's one text form)
+  const NODE_START = /\b(?:spawn|spawnSync|execFile|execFileSync)\(\s*(?:process\.execPath|['"`]node['"`])|\bexec(?:Sync)?\(\s*['"`]node\b|\bfork\(/g;
+  const nodeStarts = (text) => { const u = uncomment(text); return [...u.matchAll(NODE_START)].map((m) => ({ at: u.slice(0, m.index).split('\n').length, call: callText(u, m.index) || '' })); };
+  const unscrubbed = (text) => nodeStarts(text).filter((x) => !/\benv: \{ \.\.\.hubEnv,/.test(x.call));
+  const HB_STARTS = nodeStarts(HB_TEXT);
+  console.log(`  · scripts/hub-boot.mjs starts node ${HB_STARTS.length} time(s) (line ${HB_STARTS.map((x) => x.at).join(', ')}), each read for the scrubbed env`);
+  ok(HB_STARTS.length >= 1 && !unscrubbed(HB_TEXT).length, `every node start in scripts/hub-boot.mjs (${HB_STARTS.length}) hands the scrubbed env, hubEnv first`, unscrubbed(HB_TEXT));
+  const SP3 = ['sp', 'awn', 'Sync'].join(''), FK3 = ['fo', 'rk'].join('');
+  const second = HB_TEXT + `\nfunction zzOther() { return ${SP3}(process.execPath, ['x.js'], { env: { ...process.env } }); }\n`, forked = HB_TEXT + `\nfunction zzFork() { return ${FK3}('x.js'); }\n`;
+  ok(unscrubbed(second).length === 1 && unscrubbed(forked).length === 1, 'RED (planted): a second node start written another way (its own env) and a fork with no env are each read as unscrubbed');
 }
 
 // ── THE PLANTS: each rule red by name (texts built here, never spelled in this file) ──
