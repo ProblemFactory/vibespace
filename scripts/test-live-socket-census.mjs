@@ -21,6 +21,9 @@
 //        the catch of the creation's own try is the creation failing. A creation it cannot follow is RED until its row is written; a
 //        hand-off's row pins its holder's text, which must stand AS CODE (a statement of its file) within its bound
 //      · a socket server: `noServer` only (it never listens itself)
+//      · THE TRAIN FORM (主开发 r10335): a creation bound through a conditional (`up = k ? a : new WebSocket(u)`) is bound to its name;
+//        an OPENER's call (OPENERS) is a dial; a holder takes the socket FIRST — a call only NAMED like one (`auth.holdSocket(req, socket)`,
+//        the train's keep) is a hand-off
 //   ② no dead row; RED CONTROLS over scratch texts — each rule reds its fault and passes its held form
 //   ③ THE LEGS, each in a CHILD (or on the page's own module) so its red can die: the page socket (a server wired by the hub's own handler,
 //      a small bound of its own); the embedded browser's proxy (a client that resets while the upstream is dialled); the page's own module
@@ -56,6 +59,13 @@ const OTHER = [
 // a file that TAKES the socket library (or a seam for it) and makes no socket itself: [file, why]
 const TAKERS = [
   ['src/server/browser-cover-read.js', 'a ledger WRAPS the socket class it is handed (askLedger: a subclass that counts the asks) — it makes no socket; the class it hands back is constructed, and judged, where its callers make their sockets'],
+  ['src/server/browser-picture-take-worker.js', 'THE TRAIN\'s picture take worker (B-98ea): it hands the library to src/server/browser-picture-take.js bracketRun (its WebSocketImpl) — the socket is made, and judged, there (held in its run)'],
+];
+// an OPENER (THE TRAIN's B-8b15 stage 2): a function of the tree that makes the library's socket and RETURNS it — its own creation is
+// its caller's to hold, so it is excused only while it returns that socket, and each CALL of it, in any file, is a DIAL judged in the
+// caller's run (a stale opener is red): { file, name, why }
+const OPENERS = [
+  { file: 'src/server/browser-viewport.js', name: 'openPageSocket', why: 'the ONE opener of a tab\'s page socket: it tells the let-go listeners at its close and returns it to its caller' },
 ];
 // a creation the census cannot follow, by name: { file, key (text on the creation's line), why, pin?: { file, anchor, text, within }, to? }
 const ROWS = [
@@ -69,8 +79,8 @@ const ROWS = [
     pin: { file: 'src/channels/live/lark.js', anchor: '          await client.start({ eventDispatcher: dispatcher });', text: "            try { sock.on('error', (e) => h.closed(`socket error ${(e && e.code) || ''}`.trim()));", within: 6 } },
   { file: 'server.js', key: 'auth.refuseHeldUpgrade(socket)', why: 'a held sign-in refuses every upgrade: its refusal is written and the raw socket destroyed in the same turn (a socket destroyed in that turn emits no later error)',
     pin: { file: 'src/auth.js', anchor: '  refuseHeldUpgrade(socket) {', text: 'try { socket.write(HELD_UPGRADE); } catch { } try { socket.destroy(); } catch { }', within: 1 } },
-  { file: 'server.js', key: 'auth.holdSocket(req, socket)', why: 'THE TRAIN\'s B-2c22 U1: the sign-in\'s keep of a page road\'s raw socket (src/login-sockets.js keep) — it files the socket under its login and drops it at its close; it writes and reads nothing, and the road\'s own holder follows in the same turn (the accept, the proxy\'s holdRawSocket)',
-    pin: { file: 'src/login-sockets.js', anchor: '  function keep(socket, digest) {', text: "    else if (typeof socket.once === 'function') socket.once('close', () => drop(socket));", within: 4 } },
+  { file: 'server.js', key: 'auth.holdSocket(req, socket)', why: 'THE TRAIN\'s B-2c22 U1: the sign-in\'s keep of a page road\'s raw socket (src/login-sockets.js keep) — it files the socket under its login and drops it at its close; it writes and reads nothing, and the road\'s own hand-off follows in the same turn, judged on its own (the accept, the proxy\'s holdRawSocket, the streams\' rows); a revoke ends it with destroy() (no error)',
+    pin: { file: 'src/login-sockets.js', anchor: '  function keep(socket, digest) {', text: "socket.once('close', () => drop(socket));", within: 4 } },
   { file: 'server.js', key: 'gateDialUpgrade(req, socket)', why: 'the device dial-in\'s gate holds the raw socket FIRST, before any road (verify-r3 B-rst)',
     pin: { file: 'src/server/dial-pairing.js', anchor: 'function gateDialUpgrade(req, socket) {', text: "  socket.on('error', () => { try { socket.destroy(); } catch { } });", within: 8 } },
   { file: 'server.js', key: 'admitDial(deviceId, gate.facts, socket)', why: 'the same raw socket, already held by the dial gate\'s first statement (its listener stays) while the current link is asked',
@@ -170,11 +180,17 @@ function heldIn(src, nodes, F, name, { from = null, before = null, creation = nu
 }
 
 /** one file's text → its sites: { kind, at, line, name, held, text } and whether it takes the library */
-function sitesOf(file, src) {
+function sitesOf(file, src, openers = OPENERS) {
   const ast = parse(src);
   if (!ast) return { sites: [{ kind: 'unread', at: `${file}:1`, line: '', text: 'the file does not parse', held: null }], takes: false };
   const nodes = nodesOf(ast), { b, takes } = bindingsOf(nodes), sites = [], rawListeners = [];
-  const site = (kind, n, extra) => { const ln = lineOf(src, n.start); sites.push({ kind, at: `${file}:${ln}`, line: src.split('\n')[ln - 1], text: src.split('\n')[ln - 1].trim().slice(0, 110), ...extra }); };
+  const site = (kind, n, extra) => { const ln = lineOf(src, n.start); sites.push({ kind, at: `${file}:${ln}`, line: src.split('\n')[ln - 1], text: src.split('\n')[ln - 1].trim().slice(0, 110), code: textOf(src, n), ...extra }); };
+  // the name a creation is bound to — through a conditional's branch too (the train form: `up = k ? opener(…) : new WebSocket(…)`)
+  const boundName = (n) => {
+    let q = n; while (q._p && q._p.type === 'ConditionalExpression' && q._p.test !== q) q = q._p;
+    const p = q._p, nameNode = p && p.type === 'VariableDeclarator' && p.init === q ? p.id : p && p.type === 'AssignmentExpression' && p.right === q ? p.left : null;
+    return nameNode && (nameNode.type === 'Identifier' || nameNode.type === 'MemberExpression') ? textOf(src, nameNode) : null;
+  };
   for (const n of nodes) {
     if (n.type === 'NewExpression') {
       const c = n.callee, cName = c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' ? c.property.name : null;
@@ -185,12 +201,17 @@ function sitesOf(file, src) {
       else if (cName && SEAM.test(cName)) kind = /Server$/.test(cName) ? 'server' : 'socket';   // any other `new` of the library's kind of name (fails toward red)
       if (!kind) continue;
       if (kind === 'server') { const o = n.arguments[0]; const noServer = !!(o && o.type === 'ObjectExpression' && o.properties.some((pr) => pr.key && (pr.key.name === 'noServer' || pr.key.value === 'noServer') && pr.value.type === 'Literal' && pr.value.value === true)); site('server', n, { held: noServer ? 'noServer' : null }); continue; }
-      const p = n._p, nameNode = p.type === 'VariableDeclarator' && p.init === n ? p.id : p.type === 'AssignmentExpression' && p.right === n ? p.left : null;
-      const name = nameNode && (nameNode.type === 'Identifier' || nameNode.type === 'MemberExpression') ? textOf(src, nameNode) : null;
-      site('dial', n, { name, held: name && heldIn(src, nodes, fnOf(n), name, { from: n.end, creation: n }) ? 'its run' : null });
+      const name = boundName(n), F = fnOf(n);
+      // an OPENER's own creation: excused while its function RETURNS that socket (each call of it is judged where it is made)
+      const own = name && F && F.id ? openers.find((o) => o.file === file && o.name === F.id.name) : null;
+      const returns = !!own && collect(F.body).some((r) => r.type === 'ReturnStatement' && r.argument && textOf(src, r.argument) === name && fnOf(r) === F);
+      site('dial', n, { name, held: name && heldIn(src, nodes, F, name, { from: n.end, creation: n }) ? 'its run' : returns ? 'an opener: each call judged' : null, openerOf: returns ? own.name : null });
     } else if (n.type === 'CallExpression') {
       const a = n.arguments;
       if (n.callee.type === 'Identifier' && b.get(n.callee.name) === 'stream') { site('stream', n, { held: null }); continue; }
+      // an OPENER's call (the train form): a dial, judged in its caller's run
+      const oName = n.callee.type === 'Identifier' ? n.callee.name : n.callee.type === 'MemberExpression' && !n.callee.computed ? n.callee.property.name : null;
+      if (oName && openers.some((o) => o.name === oName)) { const nm = boundName(n); site('dial', n, { name: nm, held: nm && heldIn(src, nodes, fnOf(n), nm, { from: n.end, creation: n }) ? 'its run' : null }); continue; }
       // r10237 (1): AN ACCEPT BY ROLE — every call of the library's accept method with a function callback, whatever its arguments are called
       const cb = n.callee.type === 'MemberExpression' && n.callee.property.name === 'handleUpgrade' ? [...a].reverse().find(isFn) : null;
       if (cb) {
@@ -214,7 +235,7 @@ function sitesOf(file, src) {
     for (const c of collect(fn.body)) {
       if (c.type !== 'CallExpression' || !c.arguments.some((x) => x.type === 'Identifier' && x.name === raw)) continue;
       if (c.callee.type === 'MemberExpression' && c.callee.property.name === 'handleUpgrade' && c.arguments.some(isFn)) continue;
-      if (/(?:^|\.)hold(?:Raw)?Socket$/.test(textOf(src, c.callee))) continue;
+      if (/(?:^|\.)hold(?:Raw)?Socket$/.test(textOf(src, c.callee)) && c.arguments[0] && c.arguments[0].type === 'Identifier' && c.arguments[0].name === raw) continue;   // a holder takes the socket FIRST (heldIn's rule): a call only NAMED like one is a hand-off
       site('handoff', c, { name: raw, held: heldIn(src, nodes, fnOf(c), raw, { before: c, upTo: fn }) ? 'held before it' : null });
     }
   }
@@ -237,27 +258,29 @@ function pinStands(pin, read) {
 }
 
 /** the whole judgement over a tree: { sites, faults, dead } */
-function judge(files, read, rows = ROWS, other = OTHER, takers = TAKERS) {
-  const sites = [], faults = [], used = new Set(), otherSeen = new Set(), takerSeen = new Set();
+function judge(files, read, rows = ROWS, other = OTHER, takers = TAKERS, openers = OPENERS) {
+  const sites = [], faults = [], used = new Set(), otherSeen = new Set(), takerSeen = new Set(), openerSeen = new Set();
   for (const f of files) {
     const o = other.find(([p]) => f === p);
     const text = read(f);
     if (!MAY_HOLD.test(text)) { if (o) continue; continue; }   // no name of the library's kind, no require of it, no raw hand-off: nothing to judge
-    const { sites: ss, takes } = sitesOf(f, text);
+    const { sites: ss, takes } = sitesOf(f, text, openers);
     if (o) { if (ss.length) otherSeen.add(o); continue; }
     if (takes && !ss.length && takers.some(([p]) => p === f)) takerSeen.add(f);
     else if (takes && !ss.length && !rows.some((r) => r.file === f)) faults.push(`${f}: it takes the socket library (or a seam for it) and makes no socket the census can judge — red until its row`);
     for (const s of ss) {
       sites.push(s);
+      if (s.openerOf) openerSeen.add(s.openerOf);
       if (s.held) continue;
-      const r = rows.find((x) => x.file === f && s.line.includes(x.key));
+      // the row whose key is in the site's OWN call first (two hand-offs on one line: the train's keep and a stream's), then its line
+      const r = rows.find((x) => x.file === f && s.code && s.code.includes(x.key)) || rows.find((x) => x.file === f && s.line.includes(x.key));
       if (!r) { faults.push(`${s.at} ${s.kind}${s.name ? ` [${s.name}]` : ''}: ${s.text} — not held in its own run (a listener on its name, before any wait or return), and no row names it`); continue; }
       used.add(r);
       const why = r.pin ? pinStands(r.pin, read) : r.to ? (sitesOf(r.to, read(r.to)).sites.some((x) => x.kind === 'accept' && x.held) ? null : `${r.to} accepts nothing it holds`) : null;
       if (why) faults.push(`${s.at}: its row («${r.key}») — ${why}`);
     }
   }
-  const dead = [...rows.filter((r) => !used.has(r)).map((r) => `row ${r.file} «${r.key}» names no unheld site`), ...other.filter((o) => !otherSeen.has(o)).map(([p]) => `${p} shows no site`), ...takers.filter(([p]) => !takerSeen.has(p)).map(([p]) => `taker ${p} no longer takes the library without a site`)];
+  const dead = [...rows.filter((r) => !used.has(r)).map((r) => `row ${r.file} «${r.key}» names no unheld site`), ...other.filter((o) => !otherSeen.has(o)).map(([p]) => `${p} shows no site`), ...takers.filter(([p]) => !takerSeen.has(p)).map(([p]) => `taker ${p} no longer takes the library without a site`), ...openers.filter((o) => !openerSeen.has(o.name)).map((o) => `opener ${o.file} «${o.name}» makes and returns no socket`)];
   return { sites, faults, dead };
 }
 
@@ -311,6 +334,21 @@ ok(red("server.on('upgrade', (q, s, h) => lib.onUpgrade(q, s, h));\n") && green(
   'c18 r10237 (1): an upgrade listener\'s RENAMED arguments — its raw socket is its SECOND parameter, whatever its name: handed on unheld is RED, held before it passes');
 ok(red("server.on('upgrade', onUp);\n") && red("srv.once('upgrade', this.handle);\n") && red("hub.attachToServers('upgrade', routes.upgrade);\n"), 'c19 r10237 (1): a listener passed BY REFERENCE (a name or a member) is a site, RED until its row');
 ok(red("wss.handleUpgrade(q, sock, hd, (c) => route(c));\n") && green("wss.handleUpgrade(q, sock, hd, (c) => { holdSocket(c, 'x'); route(c); });\n"), 'c20 r10237 (1): an ACCEPT whose arguments have other names is an accept by its role — unheld RED, held passes');
+// THE TRAIN FORM (主开发 r10335): its three readings — each red in its fault, its held form passing
+{
+  const O = [{ file: 'x.js', name: 'open', why: 'a control' }];
+  const jo = (text) => judge(['x.js'], () => text, [], [], [], O), redO = (text) => jo(text).faults.length > 0, greenO = (text) => jo(text).faults.length === 0 && jo(text).sites.length > 0;
+  const OPEN = "function open(u, WebSocketImpl) {\n  const ws = new WebSocketImpl(u);\n  return ws;\n}\n";
+  ok(redO(OPEN + "function f() { const s = open(u, null); send(s); }\n") && greenO(OPEN + "function f() { const s = open(u, null); s.on('error', () => { }); }\n")
+    && redO("function open(u, WebSocketImpl) {\n  const ws = new WebSocketImpl(u);\n  keep(ws);\n}\n") && jo("function g() { }\n").dead.length === 1,
+    'c21 the train form: an OPENER\'s call is a dial (unheld RED, held passes); an opener that does not return its socket is RED; a stale opener is a dead row');
+  ok(redO(OPEN + "function f(k) { let s; s = k ? open(u, null) : new WebSocketImpl(u); send(s); }\n") && greenO(OPEN + "function f(k) { let s; s = k ? open(u, null) : new WebSocketImpl(u); s.on('error', () => { }); }\n"),
+    'c22 the train form: a creation bound through a conditional\'s branch is judged by its name — unheld RED, held passes');
+  const keepFirst = scratch("server.on('upgrade', (req, socket, head) => {\n  auth.holdSocket(req, socket);\n  holdRawSocket(socket, 'x');\n  lib.onUpgrade(req, socket, head);\n});\n");
+  ok(keepFirst.faults.length === 1 && /auth\.holdSocket\(req, socket\)/.test(keepFirst.faults[0])
+    && green("server.on('upgrade', (req, socket, head) => {\n  holdRawSocket(socket, 'x');\n  auth.holdSocket(req, socket);\n  lib.onUpgrade(req, socket, head);\n});\n"),
+    'c23 the train form: a call only NAMED like a holder (the socket not its first argument: the train\'s keep) is a hand-off — before the holder RED, after it passes');
+}
 {
   const t = readTree('src/ws-handler.js'), cut = t.replace(HOLD_LINE + '\n', ''), cmt = t.replace(HOLD_LINE, '    /*\n' + HOLD_LINE + '\n    */');
   const r1 = judge(FILES, (f) => (f === 'src/ws-handler.js' ? cut : readTree(f))), r2 = judge(FILES, (f) => (f === 'src/ws-handler.js' ? cmt : readTree(f)));
