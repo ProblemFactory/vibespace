@@ -16,6 +16,12 @@ module.exports = {
   // runs at about one file a second (a large file is not slowed)
   dirCache: { ttl: '1h', poll: '1m' },
   rate: { tps: 2, burst: 20 },
+  // 主开发 r10191 / r10195 (the owner's word, 2026-12-08: «change it»): this row's mount program talks HTTP/1.1 — src/mount-argv.js
+  // httpArgs, the ONE place rclone's --disable-http2 is written; the person's setting mounts.onedriveHttp1 turns it back. Why: rclone's
+  // own behaviour, read on a stand-in (test-mount-silent-stream's rows), never a claim about a person's mount — under HTTP/2 it goes on
+  // using a connection that stopped replying while another request is written to it inside its timeout; under HTTP/1.1 it leaves that
+  // connection after the timeout, and other requests ride connections of their own
+  http1: true,
   oauth: 'microsoft',
   rcloneType: 'onedrive',
   oauthBacked: () => true,

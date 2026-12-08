@@ -1704,6 +1704,15 @@ const SETTINGS_SCHEMA = {
     category: t('Session'), liveApply: true,
   },
 
+  'mounts.onedriveHttp1': {   // 主开发 r10191 / r10195 (the owner's word, 2026-12-08): OneDrive mounts default to HTTP/1.1 — src/mount-argv.js httpArgs, read at a mount's start only
+    type: 'boolean', default: true,
+    label: t('OneDrive storage: use HTTP/1.1'),
+    description: t('ON (default): OneDrive storage mounts talk to OneDrive over HTTP/1.1 instead of HTTP/2. A change takes effect when a mount next connects; a mount connected before keeps its current way until then.'),
+    details: [t('Why: under HTTP/2 the mount program (rclone) keeps sending requests on a connection that has stopped replying, for as long as another request is written to it within its timeout; under HTTP/1.1 it leaves such a connection after the timeout, and other requests use connections of their own. This was measured on the program against a stand-in server; it does not say why a connection stops replying. ON passes rclone --disable-http2 to OneDrive mounts only.')],
+    tier: 'advanced',
+    category: t('Session'), liveApply: true,
+  },
+
   // ── Sidebar ──
   'sidebar.defaultTab': {
     type: 'enum', default: 'folders',

@@ -87,6 +87,17 @@ function rateArgs(row) {
   return r && r.ok ? ['--tpslimit', String(r.tps), '--tpslimit-burst', String(r.burst)] : [];
 }
 
+/** 主开发 r10191 / r10195: a row's `http1` cell — its mount program talks HTTP/1.1 (rclone --disable-http2, «Disable HTTP/2 in the global
+ *  transport», fs/config.go at v1.69.3; the flag empties the one transport of the whole process, which the backend's own client —
+ *  OneDrive's through its OAuth client — rides). The ONE place the flag is written: only for a row that declares the cell, only where
+ *  the program has the flag, and only while the person's setting leaves it on (`http1`, handed in by the caller). Every other row's
+ *  argv is the release's, byte for byte. A daemon takes it at its START only (one transport a process): never a teardown for it. */
+function httpArgs(row, { http1 = true, hasFlag = () => false } = {}) {
+  return row && row.http1 === true && http1 !== false && hasFlag('disable-http2') ? ['--disable-http2'] : [];
+}
+/** The form a daemon's argv starts it on — its one journal line at its start (the owner's week read apart, 主开发 r10191 (4)). */
+const httpFormOf = (argv) => (Array.isArray(argv) && argv.includes('--disable-http2') ? 'HTTP/1.1' : 'HTTP/2 where the provider offers it (the program\'s default)');
+
 /** The argv as ONE POSIX shell line (the ssh-host mount runs through `sh -c` on the user's machine): every word
  *  single-quoted, a `'` inside it as `'\''` — sh hands rclone exactly these words, whatever a path or a name holds. */
 const shellWords = (argv) => argv.map((w) => `'${String(w).replace(/'/g, `'\\''`)}'`).join(' ');
@@ -129,7 +140,7 @@ function rcSocketPath({ id, dataDir = '', xdgRuntimeDir = '', uid = null, tmpBas
  * server when rclone has it.
  */
 function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 10, s3 = false, readOnly = false,
-  hasFlag = () => false, rcSocket = null, dataDir = '', via = 'fuse', logFile = null, hostOs = '', folderName = '' }) {
+  hasFlag = () => false, rcSocket = null, dataDir = '', via = 'fuse', logFile = null, hostOs = '', folderName = '', http1 = true }) {
   const subs = (row && row.subs) || MOUNT_SUBS, sub = Object.prototype.hasOwnProperty.call(subs, via) ? subs[via] : null;
   if (!sub) throw new Error(`rclone mount: the ${(row && row.id) || 'hub'} row has no ${JSON.stringify(via)} rung`);
   const args = [sub, remote, mountpoint];
@@ -159,7 +170,7 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
       '--buffer-size', '16M',
       '--timeout', '60s', '--contimeout', '15s',
       '--low-level-retries', '10', '--retries', '3',
-      ...dirCacheArgs(row), ...rateArgs(row),   // B-edbe: the hub's cached mount — a OneDrive storage, its CHILD (the caller hands the parent's row) and a read-only one all pass here
+      ...dirCacheArgs(row), ...rateArgs(row), ...httpArgs(row, { http1, hasFlag }),   // B-edbe: the hub's cached mount — a OneDrive storage, its CHILD (the caller hands the parent's row) and a read-only one all pass here; r10195: HTTP/1.1 for a row that declares it
       '--log-level', LOG_LEVEL);
     if (hasFlag('vfs-fast-fingerprint')) args.push('--vfs-fast-fingerprint');
     if (hasFlag('vfs-read-ahead')) args.push('--vfs-read-ahead', '128M');
@@ -172,5 +183,5 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
   return args;
 }
 
-module.exports = { CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
+module.exports = { httpArgs, httpFormOf, CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
   durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, shellWords, rcloneMountArgs };

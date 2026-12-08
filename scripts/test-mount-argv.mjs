@@ -61,7 +61,7 @@ const PROV = require(path.join(REPO, 'src/mount-providers/index.js'));
 const { MountManager } = require(path.join(REPO, 'src/mounts.js'));
 const DM = require(path.join(REPO, 'src/device-mount.js'));
 const D = fs.mkdtempSync(path.join(process.env.VS_TEST_TMP || os.tmpdir(), 'vs-margv-'));
-const RCLONE_1693 = ['vfs-fast-fingerprint', 'vfs-read-ahead', 'use-accept-encoding-gzip', 'rc-addr'];   // what the pinned v1.69.3 knows
+const RCLONE_1693 = ['vfs-fast-fingerprint', 'vfs-read-ahead', 'use-accept-encoding-gzip', 'rc-addr', 'disable-http2'];   // what the pinned v1.69.3 knows (disable-http2: fs/config.go «disable_http2» at the tag)
 
 function makeMgr(MM, tag, recs, flags = RCLONE_1693) {
   const dataDir = path.join(D, 'data-' + tag); fs.mkdirSync(dataDir, { recursive: true });
@@ -85,8 +85,8 @@ try {
     { id: 'odc', name: 'odc', parentId: 'od', remotePath: 'Docs' }, { id: 'odro', name: 'odro', type: 'onedrive', mode: 'ro' },   // B-edbe: a OneDrive CHILD, a read-only OneDrive
   ]);
   const od = argvOf(mgr, 'od');
-  const moved = FIXTURE.slice(); moved.splice(moved.indexOf('--dir-cache-time'), 2, '--dir-cache-time', '1h', '--poll-interval', '1m', '--tpslimit', '2', '--tpslimit-burst', '20');
-  ok(JSON.stringify(od) === JSON.stringify(moved), '① onedrive: every production token identical, only --dir-cache-time 30s → 1h (B-edbe; 5m before), + --poll-interval 1m, + the cap --tpslimit 2 --tpslimit-burst 20 (B-edbe)', JSON.stringify(od));
+  const moved = FIXTURE.slice(); moved.splice(moved.indexOf('--dir-cache-time'), 2, '--dir-cache-time', '1h', '--poll-interval', '1m', '--tpslimit', '2', '--tpslimit-burst', '20', '--disable-http2');
+  ok(JSON.stringify(od) === JSON.stringify(moved), '① onedrive: every production token identical, only --dir-cache-time 30s → 1h (B-edbe; 5m before), + --poll-interval 1m, + the cap --tpslimit 2 --tpslimit-burst 20 (B-edbe), + --disable-http2 (r10195: HTTP/1.1 by default)', JSON.stringify(od));
   ok(cell(argvOf(mgr, 'od', { rcSocket: null }), '--log-level') === 'NOTICE' && !od.includes('--log-file'), '① --log-level stays NOTICE (the owner\'s log volume), no --log-file (stdio append)');
   mgr._getSetting = (k) => (k === 'mounts.vfsCacheMaxSizeGB' ? 25 : undefined);
   ok(cell(argvOf(mgr, 'od'), '--vfs-cache-max-size') === '25G', '① the cache budget setting still reaches the argv');
@@ -1023,6 +1023,73 @@ try {
     const MMos = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "      if (MachineMounts.unameAbsent(r)) return 'windows';\n", "      return 'windows';   // the release: any run that named no system\n", 'src/machine-mounts.js'), 'b1754-os').MachineMounts;
     const kr = await os13(MMos, [A255, A255]);
     ok(kr === 'windows', '⑬b RED: the release\'s machine kind planted back ⇒ an ssh run that did not answer is taken for Windows (a Linux machine sent to the Windows road)', kr);
+  }
+
+  // ⑭ 主开发 r10191 / r10195 (the owner's word, 2026-12-08): OneDrive mounts default to HTTP/1.1 — ONE row cell (http1), ONE place in the
+  // builder (httpArgs), the person's setting mounts.onedriveHttp1 turns it back; a daemon takes it at its START only (one transport a
+  // process), so nothing running is torn down for it — not at the update, not at a change of the setting
+  console.log('⑭ r10195: OneDrive mounts default to HTTP/1.1 (one row cell, one place, one setting; a running daemon untouched)');
+  {
+    const ROW_OD = PROV.rowOf('onedrive'), others = PROV.rows.filter((r) => r.id !== 'onedrive');
+    const has = (f) => RCLONE_1693.includes(f);
+    const build = (Ax, row, o = {}) => Ax.rcloneMountArgs({ row, remote: 'VS:', mountpoint: '/MP', cacheDir: '/CACHE', hasFlag: has, ...o });
+    // the positive control: a OneDrive row yields the flag (the storage, its child, a read-only one), another provider's row does not, the
+    // setting turned off yields none, a program without the flag yields none
+    const mgr14 = makeMgr(MountManager, 'http1', [{ id: 'od', name: 'od', type: 'onedrive' }, { id: 'odc', name: 'odc', parentId: 'od', remotePath: 'Docs' },
+      { id: 'odro', name: 'odro', type: 'onedrive', mode: 'ro' }, { id: 'gd', name: 'gd', type: 'drive' }, { id: 's3p', name: 's3p', type: 's3', bucket: 'b' },
+      { id: 'rlo', name: 'rlo', type: 'rclone', rcloneType: 'local' }, { id: 'wd', name: 'wd', type: 'webdav' }]);
+    mgr14._getSetting = () => undefined;   // the schema's default (unset ⇒ on)
+    const on = Object.fromEntries(['od', 'odc', 'odro', 'gd', 's3p', 'rlo', 'wd'].map((id) => [id, argvOf(mgr14, id)]));
+    mgr14._getSetting = (k) => (k === 'mounts.onedriveHttp1' ? false : undefined);
+    const off = Object.fromEntries(Object.keys(on).map((id) => [id, argvOf(mgr14, id)]));
+    const dh = (a) => a.filter((w) => w === '--disable-http2').length;
+    ok(dh(on.od) === 1 && dh(on.odc) === 1 && dh(on.odro) === 1 && ['gd', 's3p', 'rlo', 'wd'].every((id) => dh(on[id]) === 0),
+      '⑭ the positive control: a OneDrive storage, its child and a read-only one carry --disable-http2 once; Google Drive, s3, a local rclone and WebDAV rows carry none', JSON.stringify({ od: on.od.slice(-6), gd: dh(on.gd) }));
+    ok(Object.keys(off).every((id) => dh(off[id]) === 0) && JSON.stringify(off.od) === JSON.stringify(on.od.filter((w) => w !== '--disable-http2')),
+      '⑭ the setting turned back (mounts.onedriveHttp1 off): no mount carries the flag, and the OneDrive argv is the same words without it');
+    ok(['gd', 's3p', 'rlo', 'wd'].every((id) => JSON.stringify(on[id]) === JSON.stringify(off[id])), '⑭ every other provider\'s argv is the same whatever the setting (byte for byte)');
+    ok(dh(build(A, ROW_OD, { hasFlag: (f) => f !== 'disable-http2' && has(f) })) === 0, '⑭ a program that does not know the flag gets none (an unknown flag makes rclone refuse to start)');
+    ok(others.every((r) => r.http1 === undefined) && ROW_OD.http1 === true, `⑭ the census: only the OneDrive row declares the cell (${others.length} other rows declare none)`);
+    ok(A.httpFormOf(on.od) === 'HTTP/1.1' && /^HTTP\/2/.test(A.httpFormOf(off.od)) && /^HTTP\/2/.test(A.httpFormOf(on.gd)), '⑭ the form a daemon starts on, as its journal line names it: HTTP/1.1 with the flag, HTTP/2 without');
+    const MSRC = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
+    ok(/const args = this\._mountArgv\(m, \{ remote, mp, cacheDir, rcSocket: this\._rcSocketReady\(m\) \}\);\n\s*console\.warn\(`\[mounts\] \$\{m\.id\}: its mount program starts on \$\{httpFormOf\(args\)\}`\);/.test(MSRC)
+      && (MSRC.match(/httpFormOf\(/g) || []).length === 1, '⑭ ONE journal line at a daemon\'s start names its form, right where its argv is built (the record id, never its name)');
+    // REDS, each a copy through editAnchor: the cell on every row; the setting ignored; the row's cell taken out
+    const MC14 = mutantCopies('mount-argv-http1', REPO), ASRC = fs.readFileSync(path.join(REPO, 'src/mount-argv.js'), 'utf8');
+    const ARow = require(MC14.write('src/mount-argv.js', editAnchor(ASRC, 'row && row.http1 === true && http1 !== false', 'http1 !== false', 'src/mount-argv.js'), 'every-row'));
+    ok(dh(build(ARow, PROV.rowOf('drive'))) === 1, '⑭ RED: the cell read on every row (a copy) ⇒ Google Drive would carry the flag — the leg above sees it');
+    const ASet = require(MC14.write('src/mount-argv.js', editAnchor(ASRC, 'row && row.http1 === true && http1 !== false', 'row && row.http1 === true', 'src/mount-argv.js'), 'no-setting'));
+    ok(dh(build(ASet, ROW_OD, { http1: false })) === 1, '⑭ RED: the setting ignored (a copy) ⇒ turned back, the OneDrive argv still carries the flag');
+    const odSrc14 = fs.readFileSync(path.join(REPO, 'src/mount-providers/onedrive.js'), 'utf8');
+    const OD0 = require(MC14.write('src/mount-providers/onedrive.js', editAnchor(odSrc14, '  http1: true,\n', '', 'src/mount-providers/onedrive.js'), 'no-cell'));
+    ok(dh(build(A, OD0)) === 0, '⑭ RED: the OneDrive row without its cell (a copy) ⇒ no flag: the default lives in the row');
+    // A RUNNING DAEMON UNTOUCHED: the setting changed while a OneDrive mount is up — sweeps after it unmount, kill and mount nothing; a hub
+    // that starts over a daemon still up (the update) adopts it and starts none
+    const run14 = async (MM, tag) => {
+      const m = makeMgr(MM, tag, [{ id: 'od', name: 'od', type: 'onedrive', desired: 'mounted' }]);
+      const calls = { unmount: 0, kill: 0, mount: 0 };
+      m.isMounted = () => true; m._daemonAlive = async () => true; m._daemonPids = async () => []; m._kindOf = () => 'mount';
+      m._probeMountpoint = async (mp, ms, verb) => ({ health: 'ok', ms: verb === 'attr' ? 4 : 900 }); m._probeBackendAccess = async () => 'ok'; m._accessErrorFor = async () => null;
+      m.unmount = async () => { calls.unmount++; }; m._killMountDaemon = async () => { calls.kill++; return []; }; m._mountInner = async () => { calls.mount++; return true; };
+      const warn = console.warn; console.warn = () => {};
+      try {
+        m._getSetting = () => undefined; await m._healthSweep();
+        m._getSetting = (k) => (k === 'mounts.onedriveHttp1' ? false : undefined); await m._healthSweep(); await m._healthSweep();
+        const m2 = makeMgr(MM, tag + '-restart', []); m2._state.mounts.push({ id: 'od', name: 'od', type: 'onedrive', desired: 'mounted' });
+        m2.isMounted = () => true; m2._daemonAlive = async () => true; m2._daemonPids = async () => []; m2._kindOf = () => 'mount'; m2._mountInner = async () => { calls.mount++; return true; };
+        m2._probeMountpoint = m._probeMountpoint; m2._probeBackendAccess = m._probeBackendAccess; m2._accessErrorFor = m._accessErrorFor; m2.unmount = m.unmount; m2._killMountDaemon = m._killMountDaemon; m2._getSetting = m._getSetting;
+        m2.maybeUpgradePinnedRclone = () => {}; m2.rcloneAvailable = () => true;
+        await m2.restore();
+      } finally { console.warn = warn; }
+      return calls;
+    };
+    const kept = await run14(MountManager, 'untouched');
+    ok(kept.unmount === 0 && kept.kill === 0 && kept.mount === 0, `⑭ a running OneDrive daemon untouched: the setting changed between sweeps and a hub started over it — ${JSON.stringify(kept)} (no unmount, no kill, no mount)`);
+    const MSRC14 = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
+    const MMTear = require(MC14.write('src/mounts.js', editAnchor(MSRC14, '        const lv = await this._probeLiveness(m, mp);\n',
+      "        if (this._getSetting('mounts.onedriveHttp1') === false && m.type === 'onedrive' && !this._torn14) { this._torn14 = true; await this.unmount(m.id, { internal: true }); continue; }   // a planted teardown for the setting\n        const lv = await this._probeLiveness(m, mp);\n", 'src/mounts.js'), 'tear')).MountManager;
+    const torn = await run14(MMTear, 'torn');
+    ok(torn.unmount === 1, `⑭ RED: a teardown made for the setting (planted in a copy) ⇒ the leg above sees it (${JSON.stringify(torn)})`);
   }
 } finally {
   fs.rmSync(D, { recursive: true, force: true });
