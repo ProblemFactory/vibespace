@@ -124,13 +124,15 @@ function readVerdict(read) {
   const r = read && typeof read === 'object' ? read : null;
   if (!r || !r.viewport || !(Number(r.dpr) > 0)) return { ok: false, why: 'read_failed' };
   if (r.designMode) return { ok: false, why: 'design_mode' };
-  // C3: a CLOSED shadow root (counted by the owning side's pierce of the document, never by the page world, which cannot see one) may
-  // hold a field no read reaches — NOT TAKEN by name; a frame is read by C6 (the top's pierce or its own session): until then NOT TAKEN
-  if (Number(r.closed) > 0) return { ok: false, why: 'shadow' };
+  // a frame is read by C6 (the top's pierce or its own session): until then NOT TAKEN
   if (Array.isArray(r.frames) && r.frames.length) return { ok: false, why: 'frame' };
   // 主开发 r9750: THE BROWSER's OWN WORD — the frame tree's children and every frame owner of the pierced document (the owning side's);
   // C6 (r10078): an attached frame target STANDING at the read (another site's document lives in its own process, in no frame tree)
   if (Number(r.childFrames) > 0 || Number(r.owners) > 0 || Number(r.targets) > 0) return { ok: false, why: 'frame' };
+  // C3: a CLOSED shadow root (counted by the owning side's pierce of the document, never by the page world, which cannot see one) may
+  // hold a field no read reaches — NOT TAKEN by name. Judged AFTER the frames (C6, the rule's read at 02bb51790: the PDF viewer keeps a
+  // closed root inside its OWN frame's document — that root is the frame's, and the page is refused as a frame, by its true name)
+  if (Number(r.closed) > 0) return { ok: false, why: 'shadow' };
   const fields = Array.isArray(r.fields) ? r.fields : [];
   // C3: a box is read in the LAYOUT viewport's space; the capture is of the VISUAL viewport (F1: a pinch ×2 pictured 525 × 346.5 CSS
   // px) — its offset is taken off, so the box lands where the picture shows it

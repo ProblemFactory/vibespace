@@ -187,6 +187,12 @@ console.log('⑨ r9750: frames of every kind by the browser\'s own word; the sec
   ok(RED_NAMES.pierceFacts(PICS, { top: 'TOP' }).owners === 3 && RED_A.pierceFacts(OTHER_EMBED, { top: 'TOP' }).owners === 0,
     'REDS (a copy counting OBJECT and EMBED by their names: a picture page refused for good; a copy without fact A: another site\'s embed, in no frame tree of the top\'s, taken) — ⑨ reads them');
   ok(P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], targets: 1 }).why === 'frame', 'C6 fact C: an attached frame target standing at the read (another site\'s document) — NOT TAKEN (frame)');
+  // C6, the rule's read at 02bb51790: the PDF viewer keeps a CLOSED root inside its own frame's document — the page is refused as a FRAME
+  // (its true name), the closed root judged after the frames; a closed root on a page with no frame is still «shadow»
+  const vpc = { viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [] };
+  const RED_ORDER = MC.load('src/browser-peer-picture.js', anchored(PSRC, "  if (r.designMode) return { ok: false, why: 'design_mode' };", "  if (r.designMode) return { ok: false, why: 'design_mode' };\n  if (Number(r.closed) > 0) return { ok: false, why: 'shadow' };", 'closed first'), 'closed-first');
+  ok(P.readVerdict({ ...vpc, closed: 1, childFrames: 1, owners: 1 }).why === 'frame' && P.readVerdict({ ...vpc, closed: 1 }).why === 'shadow' && RED_ORDER.readVerdict({ ...vpc, closed: 1, childFrames: 1, owners: 1 }).why === 'shadow',
+    'a frame whose own document holds a closed root (the PDF viewer, read at 02bb51790) — NOT TAKEN by its true name, frame; a closed root on a page with no frame — shadow; RED: a copy judging the closed root first names the PDF page «shadow»');
   // 主开发 r9834 — ITS OPPOSITE: A PAGE WITH NO FRAME IS NEVER REFUSED AS ONE. The real browser puts its frame's id on every document's own
   // root (a real Chrome refused every page as a frame while a frame id alone counted)
   const REAL = { nodeName: '#document', frameId: 'F1', children: [{ nodeName: 'HTML', frameId: 'F1', children: [{ nodeName: 'HEAD', children: [] }, { nodeName: 'BODY', children: [{ nodeName: 'INPUT', shadowRoots: [{ shadowRootType: 'user-agent', children: [] }] }] }] }] };
