@@ -22,6 +22,10 @@
 //     order and verdicts (a torn record listed unread) are today's; no read runs on the loop; the loop's longest hold, measured on the
 //     boot trace's own tick and bound (boot-trace.js TICK_MS / HOLD_MS), stays under the hold line. RED: the release's road (the probe's
 //     read on the loop, nothing in hand) ⇒ the same order, every record read 4 times on the loop, the planted stall a hold.
+//   ⑨ r10140 THE DEVICE PIPE SESSIONS' RESTORE READS ITS FOLDER OFF THE LOOP — a real meta folder holds a hundred thousand records and
+//     more (a class); create()'s scan read and parsed every one in one turn before the listen. A SMALL folder through the SEAM
+//     (pipeScanReads 8, onPipeScanTurn): 40 records, 3 of them pipe sessions ⇒ no loop turn handles more than 8, no record is read
+//     synchronously, the 3 re-opened as before. RED: the seam's bound taken away ⇒ one turn handles all 40.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -228,6 +232,37 @@ try {
     ok(g8.onLoop === 0, `NO RECORD READ ON THE LOOP: the probe read each off it and the restore took it in hand — ${g8.onLoop} read(s) on the loop (the dial-bridge pass, the dedup pass, the registration)`, g8);
     ok(g8.maxHold < BT.HOLD_MS, `the boot's own measure: the loop's longest hold ${g8.maxHold} ms, under the hold line (${BT.HOLD_MS} ms) — the planted stall of ${STALL} ms waited OFF the loop`, g8);
     ok(r8.onLoop >= 4 * 10 && r8.maxHold >= BT.HOLD_MS, `RED (the release's road: the probe's read on the loop, nothing in hand) ⇒ ${r8.onLoop} reads on the loop (${r8.atRestore} by the probe, the rest by the restore's passes), the planted stall a hold of ${r8.maxHold} ms`, r8);
+  }
+
+  console.log('⑨ r10140 the device pipe sessions\' restore reads its folder off the loop, at most its bound a turn (a small folder through the seam)');
+  {
+    const scan9 = async (reads, tag) => {
+      const d = dataDir(tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
+      const pipes = [];
+      for (let n = 0; n < 40; n++) {
+        const sock = `cw-${900 + n}-${1760480000000 + n * 1000}`, pipe = n % 13 === 5;
+        if (pipe) pipes.push('sess-' + sock.slice(3));
+        fs.writeFileSync(path.join(META, sock + '.json'), JSON.stringify(pipe ? { agentdPipe: true, backend: 'claude', mode: 'chat', cwd: '/srv/work/app', name: `pipe ${n}`, createdAt: 1760480000000 + n * 1000 }
+          : { webuiSessionId: 'sess-' + sock.slice(3), name: `kept ${n}`, cwd: '/srv/work/app', backend: 'shell', mode: 'terminal', createdAt: 1760480000000 + n * 1000 }));
+      }
+      fs.writeFileSync(path.join(META, 'notes.txt'), 'not a record');
+      const turns = [], opened = [];
+      let syncReads = 0; const rfs = fs.readFileSync;
+      fs.readFileSync = function (f, ...a) { if (String(f).startsWith(META + path.sep)) syncReads++; return rfs.call(this, f, ...a); };
+      try {
+        BR.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: 'none',
+          activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },
+          readSessionMeta: (x) => { try { return JSON.parse(rfs(path.join(META, x + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta: () => { }, deleteSessionMeta: () => { },
+          broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
+          getHosts: () => ({ device: async () => ({ openPipeSession: async (o) => { opened.push(o.sid); return { pid: 1, sid: o.sid, ready: new Promise(() => { }), write() { }, resize() { }, kill() { } }; } }) }),
+          getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { }, pipeScanReads: reads, onPipeScanTurn: (n) => turns.push(n) });
+        const t0 = Date.now(); while (opened.length < pipes.length && Date.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 5));
+      } finally { fs.readFileSync = rfs; }
+      return { turns: turns.join(','), max: Math.max(0, ...turns), handled: turns.reduce((a, b) => a + b, 0), opened: opened.sort().join(' '), want: pipes.sort().join(' '), syncReads };
+    };
+    const { r: [g9, r9] } = await logged(async () => [await scan9(8, 'pipe-scan'), await scan9(Infinity, 'pipe-scan-red')]);
+    ok(g9.handled === 40 && g9.max <= 8 && g9.opened === g9.want && g9.syncReads === 0, `a folder of 40 records (3 pipe sessions) through the seam's bound of 8: ${g9.handled} handled in turns of [${g9.turns}] (never more than 8 a turn), none read synchronously (${g9.syncReads}), the 3 pipe sessions re-opened as before`, g9);
+    ok(r9.max === 40 && r9.opened === r9.want, `RED (the seam's bound taken away) ⇒ one loop turn handles all ${r9.max} records — the release's one turn, as a hundred thousand records would be`, r9);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + ((e && e.stack) || e)); }
 
