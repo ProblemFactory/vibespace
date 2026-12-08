@@ -1158,7 +1158,7 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     if (!fast || !heavy) return { bad: [`no ${fast ? 'heavy-shards' : 'fast'} job`] };
     const isUpload = (st) => /^actions\/upload-artifact@v\d+$/.test(st.action || '');
     const field = (st, k) => (new RegExp(`^\\s*${k}:\\s*(.+?)\\s*$`, 'm').exec(st.text) || [])[1] ?? null;
-    const suite = fast.findIndex((st) => /^node scripts\/ci\.mjs(?: --fast-part=\$\{\{ matrix\.part \}\}\/\d+)?(?: --keep-going)?$/.test(st.run || '')), at = fast.findIndex((st) => isUpload(st) && st.text.split('\n').some((l) => l.trim() === `path: ${CI.FAST_FAIL_LOGS}/*.log` || l.trim() === `${CI.FAST_FAIL_LOGS}/*.log`));   // r10342 (B): the path one line or a block
+    const suite = fast.findIndex((st) => /^node scripts\/ci\.mjs(?: --fast-part=\$\{\{ matrix\.part \}\}\/\d+)?(?: --keep-going)?$/.test(st.run || '')), at = fast.findIndex((st) => isUpload(st) && field(st, 'if') !== 'success()' && st.text.split('\n').some((l) => l.trim() === `path: ${CI.FAST_FAIL_LOGS}/*.log` || l.trim() === `${CI.FAST_FAIL_LOGS}/*.log`));   // r10342 (B): the path one line or a block; the RED job's upload, never the green job's success-only step
     const hu = heavy.find((st) => isUpload(st) && /data\/ci-heavy\/fail-logs\/\*\.log/.test(st.text));
     if (suite < 0) bad.push('the fast job runs no `node scripts/ci.mjs` (whole, or its part --fast-part=${{ matrix.part }}/n)');
     if (at < 0) { bad.push(`the fast job uploads no ${CI.FAST_FAIL_LOGS}/*.log`); return { bad }; }
@@ -1192,7 +1192,7 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
   const UP = /( {6}- name: Upload the failed fast suite[^\n]*\n(?: {8}.*\n)+)/, GR = /( {6}- name: Upload a green fast job's red tries[^\n]*\n(?: {8}.*\n)+)/;
   const MUTANTS = [
     ['the upload step gone', (t) => t.replace(UP, ''), /the fast job uploads no data\/ci-fast\/fail-logs\/\*\.log/],
-    ['the heavy tier\'s dir uploaded instead', (t) => t.replace(UP, (m) => m.replace(`            ${CI.FAST_FAIL_LOGS}/*.log\n`, '            data/ci-heavy/fail-logs/*.log\n')), /the fast job's upload is not failure-only \(if: success\(\)\)/],   // the one upload left of the fast dir is the green job's
+    ['the heavy tier\'s dir uploaded instead', (t) => t.replace(UP, (m) => m.replace(`            ${CI.FAST_FAIL_LOGS}/*.log\n`, '            data/ci-heavy/fail-logs/*.log\n')), /the fast job uploads no data\/ci-fast\/fail-logs\/\*\.log/],
     ['not failure-only', (t) => t.replace(UP, (m) => m.replace('        if: failure()\n', '')), /not failure-only \(if: null\)/],
     ['kept 1 day', (t) => t.replace(UP, (m) => m.replace('retention-days: 7', 'retention-days: 1')), /keeps its fail logs 1 day\(s\), the heavy shards 7/],
     ['before the suites', (t) => t.replace(UP, '').replace(/ {6}- run: node scripts\/ci\.mjs[^\n]*\n/, (m) => UP.exec(t)[1] + m), /the fast job's upload runs before its suites/],
