@@ -567,10 +567,10 @@ try {
   const BYID_PLAIN = { ...QMSG, payload: { ...QMSG.payload, mimeType: 'multipart/alternative', parts: [{ partId: '0', mimeType: 'text/plain', headers: [], body: { data: Buffer.from(PLAIN23).toString('base64url'), size: PLAIN23.length } }, { partId: '1', mimeType: 'text/html', headers: [], body: { attachmentId: 'att-html', size: QHTML.length } }] } };
   const PLAIN_ONLY = { ...QMSG, payload: { mimeType: 'text/plain', partId: '', headers: QMSG.payload.headers, body: { data: Buffer.from(PLAIN23).toString('base64url'), size: PLAIN23.length } } };
   const MARK_U0 = "to: header(headers, 'To') || null, ...(textForm ? { textForm } : {}) },";
-  const SNIP_U0 = "  const wasHtml = (rec && rec.raw && rec.raw.textForm === 1) || stored === old || (stored.length > 0 && old.startsWith(stored));";
+  const SNIP_U0 = "return (rec && rec.raw && rec.raw.textForm === 1) || stored === old || (stored.length > 0 && old.startsWith(stored)); };";   // r10010 (5): inside the lazy compare now
   ok(verdictOf([MARK_U0, SNIP_U0].every((x) => SRC28.split(x).length === 2)), '㉓ control setup: the mark\'s line and the read\'s snippet rule are present ONCE each in the adapter');
   const gMark2 = MK.load('src/channels/gmail.js', editAnchor(SRC28, MARK_U0, "to: header(headers, 'To') || null, textForm: 2 },", 'src/channels/gmail.js'), 'u0-mark-always-2');
-  const gNoSnip = MK.load('src/channels/gmail.js', editAnchor(SRC28, SNIP_U0, '  const wasHtml = stored === old || (stored.length > 0 && old.startsWith(stored));', 'src/channels/gmail.js'), 'u0-snippet-kept');
+  const gNoSnip = MK.load('src/channels/gmail.js', editAnchor(SRC28, SNIP_U0, 'return stored === old || (stored.length > 0 && old.startsWith(stored)); };', 'src/channels/gmail.js'), 'u0-snippet-kept');
   const rB = gmail.toRecord('gmail', CQ, BYID, {}), rP = gmail.toRecord('gmail', CQ, BYID_PLAIN, {}), rI = gmail.toRecord('gmail', CQ, QMSG, {}), rO = gmail.toRecord('gmail', CQ, PLAIN_ONLY, {});
   const rBred = gMark2.toRecord('gmail', CQ, BYID, {});
   ok(rB.raw.textForm === 1 && rB.text === SNIP23 && gmail.keptTextNeeded(rB) === true && rB.attachments.some((a) => a.id === 'part:0' && a.role === 'body')
@@ -601,12 +601,13 @@ try {
   // nothing said (today's read), and no file of a part opened to learn it (the cache's ledger answers)
   const NOROW = "    parts.attachments.unshift(parts.htmlPart);\n";
   const KNOWN = "        && typeof store.attachmentKnownAsync === 'function' && await store.attachmentKnownAsync(adapterId, convId, keptBodyName(r), String(r.vendorId)));\n";
-  const FACT = "  const fromHtml = fact === 'html' ? true : fact === 'plain' ? false : wasHtml;\n";
+  const FACT = "  const fromHtml = fact === 'html' ? true : fact === 'plain' ? false : wasHtmlByCompare();\n";   // r10010 (5): the compare runs only when no fact decides
   ok(verdictOf(OLD_SRC.split(NOROW).length === 2 && ESRCK.split(KNOWN).length === 2 && SRC28.split(FACT).length === 2), '㉔ control setup: the body row\'s line (in the release-ingest copy), the read\'s look for a no-row mail\'s kept part (in the engine) and the fact\'s rule (in the adapter) are present ONCE each');
   const gB = MK.load('src/channels/gmail.js', editAnchor(OLD_SRC, NOROW, '', 'src/channels/gmail.js'), 'ingest-before-body-rows');
-  const gBnoFact = MK.load('src/channels/gmail.js', editAnchor(editAnchor(OLD_SRC, NOROW, '', 'src/channels/gmail.js'), FACT, '  const fromHtml = wasHtml;\n', 'src/channels/gmail.js'), 'ingest-before-body-rows-fact-ignored');
+  const gBnoFact = MK.load('src/channels/gmail.js', editAnchor(editAnchor(OLD_SRC, NOROW, '', 'src/channels/gmail.js'), FACT, '  const fromHtml = wasHtmlByCompare();\n', 'src/channels/gmail.js'), 'ingest-before-body-rows-fact-ignored');
   const ENG_noRowBlind = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, KNOWN, '        && false);\n', 'src/server/channels-engine.js'), 'no-row-part-never-looked-up');
   const B_PLAIN = { ...QMSG, payload: { ...QMSG.payload, mimeType: 'multipart/alternative', parts: [{ partId: '0', mimeType: 'text/plain', headers: [], body: { data: Buffer.from(OLD_TEXT).toString('base64url'), size: OLD_TEXT.length } }, { ...QMSG.payload.parts[0], partId: '2' }, QMSG.payload.parts[1]] } };
+  const OMR = require(path.join(REPO, 'src/old-mail-run.js'));   // r10010 (1): the landing's form from its ONE place (never a literal)
   const u1Leg = async (mod, engMod, tag, msg, fact) => {
     const rig = await qrRig(mod, tag, engMod, { msgs: [msg] });
     const s = storedOf(rig);
@@ -614,10 +615,13 @@ try {
     rig.e2.store.attachmentGetAsync = async (...a) => { opened++; return g0(...a); };
     const before = await agentText(rig);
     const openedBefore = opened;
-    await rig.e2.store.attachmentPut('gmail', CQ, `body:${MQ}`, { msg: MQ, data: Buffer.from(QHTML), mime: 'text/html', textFrom: fact });
+    const L = OMR.keptBodyLanding({ vendorId: MQ }, QHTML, fact);
+    if (L) await rig.e2.store.attachmentPut('gmail', CQ, L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom });
+    else await rig.e2.store.attachmentPut('gmail', CQ, OMR.keptBodyName(MQ), { msg: MQ, data: Buffer.from(QHTML), mime: 'text/html', textFrom: fact });   // no fact / an odd one: the landing refuses it; planted raw to prove the read guesses nothing
     const after = await agentText(rig);
+    const openedAfter = opened;   // r10010 (3): the POSITIVE CONTROL — the counter that says «no file opened» before does count after the plant
     rig.e2.store.attachmentGetAsync = g0;
-    return { s, before: before.text, after: after.text, openedBefore };
+    return { s, before: before.text, after: after.text, openedBefore, openedAfter };
   };
   const ADDR = 'Manage booking (https://parking.example/b/123?x=1&y=2)';
   const b1 = await u1Leg(gB, ENG, 'u1-norow-html', QMSG, 'html'), b1r = await u1Leg(gB, ENG_noRowBlind, 'u1-norow-blind', QMSG, 'html');
@@ -631,6 +635,53 @@ try {
     && b2r.after.includes(ADDR),
     `㉔ the fact «plain» decides: a stored plain part equal to the formatted part's own words stands, the pictures' block after it (no link address replaces it) — RED (a copy that ignores the fact, the compare alone): the formatted part's read replaced the sender's plain text («${(b2r.after.match(/Manage booking[^\n]*/) || [''])[0].slice(0, 70)}»)`,
     J({ plain: b2.after.slice(0, 120), red: b2r.after.slice(0, 120) }));
+  ok(b1.openedAfter > b1.openedBefore && OMR.keptBodyLanding({ vendorId: MQ }, QHTML, null) === null && OMR.keptBodyName(MQ) === `${OMR.KEPT_BODY_PREFIX}${MQ}`,
+    `㉔ r10010 (1) (3): the plant goes through the product's own landing (src/old-mail-run.js — no fact, nothing to land); the opened counter is live: ${b1.openedBefore} before, ${b1.openedAfter} after the plant (its «0» above is no dead counter)`);
+  // ㉔b r10010 (2) NO FACT, NO GUESS — a kept part with no fact, or one outside plain/html: the read is today's (the stored text, nothing
+  // derived), never the compare of texts — RED: a copy that guesses by the compare (the guard removed): the formatted part's read replaces
+  // the sender's plain text
+  const NOFACT = "  if (keptTextMaybe(rec) && fact !== 'plain' && fact !== 'html') return { text: stored, rows: [] };\n";
+  const gBguess = MK.load('src/channels/gmail.js', editAnchor(editAnchor(OLD_SRC, NOROW, '', 'src/channels/gmail.js'), NOFACT, '', 'src/channels/gmail.js'), 'ingest-before-body-rows-guess');
+  const b3 = await u1Leg(gB, ENG, 'u1-norow-nofact', B_PLAIN, null), b3w = await u1Leg(gB, ENG, 'u1-norow-oddfact', B_PLAIN, 'markdown'), b3r = await u1Leg(gBguess, ENG, 'u1-norow-guess', B_PLAIN, null);
+  ok(b3.after === b3.before && b3w.after === b3w.before && !b3.after.includes(ADDR) && !b3.after.includes('Pictures in the formatted mail:') && b3r.after.includes(ADDR),
+    `㉔b NO FACT, NO GUESS: a kept part with no fact — and one with the fact «markdown» — gives today's read (the stored text, nothing derived) — RED (a copy that guesses by the compare): the formatted part's read replaced the sender's plain text`, J({ nofact: b3.after.slice(0, 80), red: b3r.after.slice(0, 120) }));
+  // ㉔c r10010 (3) THE HTML FACT DECIDES — a stored text the compare calls PLAIN (a note not the formatted part's words, nor their start):
+  // the fact «html» replaces it with the formatted part's read — RED (the fact ignored, the compare alone): the note stands
+  const SNIP_TEXT = 'A short note the sender typed above the booking.';
+  const B_SNIP = { ...QMSG, payload: { ...QMSG.payload, mimeType: 'multipart/alternative', parts: [{ partId: '0', mimeType: 'text/plain', headers: [], body: { data: Buffer.from(SNIP_TEXT).toString('base64url'), size: SNIP_TEXT.length } }, { ...QMSG.payload.parts[0], partId: '2' }, QMSG.payload.parts[1]] } };
+  const b4 = await u1Leg(gB, ENG, 'u1-norow-snip-html', B_SNIP, 'html'), b4r = await u1Leg(gBnoFact, ENG, 'u1-norow-snip-factless', B_SNIP, 'html');
+  ok(b4.s && b4.s.text === SNIP_TEXT && b4.after.includes(ADDR) && !b4.after.startsWith(SNIP_TEXT) && !b4r.after.includes(ADDR) && b4r.after.startsWith(SNIP_TEXT),
+    `㉔c the fact «html» decides where the compare says plain: the sender's note is replaced by the formatted part's read (the booking's address) — RED (the fact ignored): the note stands`, J({ html: b4.after.slice(0, 80), red: b4r.after.slice(0, 80) }));
+  // ㉔d r10010 (5) THE MEMO's MARK CARRIES THE FACT — the same bytes kept again with the other fact are derived anew — RED (a mark
+  // without the fact): the first fact's text served again
+  const SIGF = "      return hit && hit.file ? { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}#${(hit.meta && hit.meta.textFrom) || ''}`, textFrom:";
+  const ENG_sigNoFact = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, SIGF, "      return hit && hit.file ? { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}`, textFrom:", 'src/server/channels-engine.js'), 'memo-mark-without-fact');
+  const factMemoLeg = async (engMod, tag) => {
+    const rig = await qrRig(gB, tag, engMod, { msgs: [B_PLAIN] });
+    const put = async (fact) => { const L = OMR.keptBodyLanding({ vendorId: MQ }, QHTML, fact); await rig.e2.store.attachmentPut('gmail', CQ, L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom }); };
+    await put('html'); const a = await agentText(rig);
+    await put('plain'); const b = await agentText(rig);
+    return { a: a.text, b: b.text };
+  };
+  const m1 = await factMemoLeg(ENG, 'u1-memo-fact'), m1r = await factMemoLeg(ENG_sigNoFact, 'u1-memo-nofact');
+  ok(m1.a.includes(ADDR) && !m1.b.includes(ADDR) && m1.b.startsWith(OLD_TEXT) && m1r.b.includes(ADDR),
+    `㉔d the memo's mark carries the fact: the same bytes kept again as «plain» read as the plain part (no booking address) — RED (a mark without the fact): the «html» text served again`, J({ a: m1.a.slice(0, 60), b: m1.b.slice(0, 60), red: m1r.b.slice(0, 60) }));
+  // ㉔e r10010 (5) THE BARE WALK ONLY WHEN NO FACT DECIDES — counted in a copy (a counter on the walk); RED: a copy that walks always
+  const BARE = '  const wasHtmlByCompare = () => { const old = readHtml(html, { bare: true, max: MAX_TEXT }).text;';
+  const COUNTED = BARE.replace('{ const old', '{ globalThis.__u2BareWalks = (globalThis.__u2BareWalks || 0) + 1; const old');
+  const gCount = MK.load('src/channels/gmail.js', editAnchor(SRC28, BARE, COUNTED, 'src/channels/gmail.js'), 'bare-walk-counted');
+  const gEager = MK.load('src/channels/gmail.js', editAnchor(editAnchor(SRC28, BARE, COUNTED, 'src/channels/gmail.js'), FACT, "  const eager = wasHtmlByCompare();\n  const fromHtml = fact === 'html' ? true : fact === 'plain' ? false : eager;\n", 'src/channels/gmail.js'), 'bare-walk-eager');
+  const walks = (g) => {
+    globalThis.__u2BareWalks = 0;
+    const recX = { vendorId: 'mX', text: OLD_TEXT, attachments: [] };
+    g.textFromBody(QHTML, recX, 'html'); g.textFromBody(QHTML, recX, 'plain');
+    const withFact = globalThis.__u2BareWalks;
+    g.textFromBody(QHTML, { ...recX, attachments: [{ id: 'part:2', role: 'body', name: 'message.html' }] }, null);   // a body row's mail, no fact: the compare is its rule
+    return { withFact, noFact: globalThis.__u2BareWalks - withFact };
+  };
+  const w1 = walks(gCount), w1r = walks(gEager);
+  delete globalThis.__u2BareWalks;
+  ok(w1.withFact === 0 && w1.noFact === 1 && w1r.withFact === 2, `㉔e the bare walk (the old ingest's text, a second parse of up to 2 MiB) runs only when no fact decides: ${w1.withFact} walks for two reads with a fact, ${w1.noFact} for one without — RED (a copy that walks always): ${w1r.withFact}`, J({ w1, w1r }));
   for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(M28.files, M28.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(ME28.files, ME28.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));

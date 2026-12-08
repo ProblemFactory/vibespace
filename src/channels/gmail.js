@@ -719,12 +719,15 @@ function textFromBody(html, rec, fact = null) {
   const atts = Array.isArray(rec && rec.attachments) ? rec.attachments : [];
   const cids = new Map();
   for (const a of atts) if (a && a.cid && a.role !== 'body') cids.set(cidKey(a.cid), { id: a.id, name: a.name || 'image' });
+  // r10010 (2) NO FACT, NO GUESS: a mail with no body row is read from its kept part only by the fact kept beside it — with none, or one
+  // outside plain/html, its read is today's (the stored text, nothing derived), never a compare of texts
+  if (keptTextMaybe(rec) && fact !== 'plain' && fact !== 'html') return { text: stored, rows: [] };
   const read = readHtml(html, { cids, room: Math.max(0, MAX_ATTACHMENTS - atts.length), max: MAX_TEXT });
-  const old = readHtml(html, { bare: true, max: MAX_TEXT }).text;
-  const wasHtml = (rec && rec.raw && rec.raw.textForm === 1) || stored === old || (stored.length > 0 && old.startsWith(stored));   // r9873 U0: the snippet that stood in for it is replaced
+  // r10010 (5): the bare walk (the old ingest's text, for the compare) only when no fact decides — never a second 2 MiB parse
+  const wasHtmlByCompare = () => { const old = readHtml(html, { bare: true, max: MAX_TEXT }).text; return (rec && rec.raw && rec.raw.textForm === 1) || stored === old || (stored.length > 0 && old.startsWith(stored)); };   // r9873 U0: the snippet that stood in for it is replaced
   // r9873 U1 (L1): the plain-or-html fact written beside a kept part decides, never a compare — the old ingest's own choice re-made
   // on the vendor's parts (a non-empty plain part carried inline: the text WAS it; else the formatted part's words or the snippet)
-  const fromHtml = fact === 'html' ? true : fact === 'plain' ? false : wasHtml;
+  const fromHtml = fact === 'html' ? true : fact === 'plain' ? false : wasHtmlByCompare();
   const text = fromHtml ? read.text : (read.pictures.length || read.picturesOver ? plainWithPictures(stored, read) : stored);
   return { text, rows: read.inline.map((x) => ({ id: x.id, name: x.name, bytes: x.bytes, mime: x.mime, role: 'inline' })) };
 }
