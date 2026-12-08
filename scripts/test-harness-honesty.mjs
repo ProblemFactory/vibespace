@@ -582,7 +582,10 @@ if (!CHROME) {
   // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
   // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
   // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
-  const RUN_TMP = path.join(fakeHome, 'tmp'), RUN_XDG = path.join(fakeHome, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  // 主开发 r10130 (B-1279): the run's temp and runtime folders under a base MINTED here and declared ONCE (an exclusive make under this
+  // leg's fakeHome): the scrub judge follows a folder to ONE declaration of its base, and «fakeHome» stands on a fixed /tmp name
+  const HH_RUN = fs.mkdtempSync(path.join(fakeHome, 'r-'));
+  const RUN_TMP = path.join(HH_RUN, 'tmp'), RUN_XDG = path.join(HH_RUN, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, fakeHome], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
   const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, CODEX_HOME: path.join(fakeHome, '.codex'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: 'ignore' });
   const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1400,1000',
