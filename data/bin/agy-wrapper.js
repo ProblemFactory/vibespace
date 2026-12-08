@@ -1059,7 +1059,7 @@ function publishQueue() {
   record('queue_changed', { items, turn_id: meta.activePromptId || null, verbs: QUEUE_VERBS, fresh: true });   // fresh: the wrapper's own queue, stated as it is now (lane queued-is-not-woke round 4)
 }
 function drainPromptQueue() {
-  if (activePrompt || !promptQueue.length || restarting || !child || authFailed || shuttingDown) return;   // r10015 (R1): never a lap of put-backs
+  if (activePrompt || !promptQueue.length || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;   // W2 (r10177 should): no lap on the not-running road either — agy's input closed while its process still stands   // r10015 (R1): never a lap of put-backs
   const next = promptQueue.shift();
   publishQueue();
   // W1: the prompt carries the id the listing held, on a FRESH options object (the entry's own is left as it was). r9985 (1): a drained
@@ -1302,7 +1302,9 @@ async function handleInput(msg) {
       // the person's rows between the results and the emptied republish; an UNDISPATCHED active prompt (Stop inside the
       // context-prefix / sign-in await) is the oldest row; peer / nudge / retry rows go back through their own ladder.
       const theirs = (q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue;
-      const putBack = [...(activePrompt && !activePrompt.dispatched && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];
+      // W2 (主开发 r10177): a SECOND Stop inside one held wait never puts the same line back again — the mark the first Stop set (read
+      // before this press marks it, at this branch's end) says it is already in the box
+      const putBack = [...(activePrompt && !activePrompt.dispatched && activePrompt.cancelled !== 'stop' && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];
       if (putBack.length) record('queue_dropped', droppedRecordFor(putBack.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', ts: q.ts || null, text: q.text, attachments: [] })), { dropId: `${process.pid}-${++dropSeq}`, turnId: meta.activePromptId || null }));
       if (dropped.length) publishQueue();
       for (const q of dropped) { peerBack(q, 'dropped by Stop before it was delivered'); if (q.opts?.nudge) nudgeTurnActive = false; }
