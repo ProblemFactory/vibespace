@@ -556,7 +556,7 @@ const EDGE_UNTIL = (kind) => `(() => { const R = window.__ral; if (!R) return fa
   if (R.step === 0 && !R.natural && now - R.landedAt < 1500) return false;
   // the card at the view's top before the burst — the one the watch names after it (a burst's line is where the view was before it)
   if (R.step === 0) { const g0 = v._gapSettle && v._gapReaderCard ? v._gapReaderCard() : null, c = g0 && g0.el;
-    if (!c) { R.step = -1; R.why = 'no card at the view top'; return true; }
+    if (!c) { R.step = -1; R.skip = 1; R.why = 'no card at the view top before the burst'; return true; }
     R.c = c; R.lastScroll = now; list.addEventListener('scroll', () => { R.lastScroll = performance.now(); }, { passive: true });
     const want = ${kind === 'sliver' ? 'ch - 12' : 'Math.round(ch / 4)'};
     let k = 0; const step = () => { if (k++ >= 60 || !c.isConnected) return; const need = want - (c.offsetTop - list.scrollTop); if (Math.abs(need) < 2) return; list.scrollTop = list.scrollTop - Math.max(-40, Math.min(40, need)); setTimeout(step, 16); }; step();
@@ -566,7 +566,11 @@ const EDGE_UNTIL = (kind) => `(() => { const R = window.__ral; if (!R) return fa
     for (const el of list.children) { if (el.classList.contains('chat-run-header') || el.classList.contains('chat-run-footer')) continue; if (el.offsetTop + el.offsetHeight <= st) continue; t = el; break; }
     R.cardAt = c.isConnected ? Math.round(c.offsetTop - st) : null; R.ch = ch; R.same = cw === c; R.alive = !!v._gapSettleRO;
     const placed = R.cardAt != null && (${kind === 'sliver' ? 'R.cardAt >= ch - 24 && R.cardAt < ch' : 'R.cardAt > 0 && R.cardAt < ch / 2 - 20'});
-    if (!t || !placed || !R.same || t === c || !(t.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) { R.step = -1; return true; }   // no scene (named by the leg)
+    if (!t || !placed || !R.same || t === c || !(t.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) {   // no scene (r10311: said by what it read, never a cross)
+      R.step = -1; R.skip = 1;
+      R.why = !t ? 'no element at the top of the view after the burst' : !placed ? 'the burst left the card at ' + R.cardAt + ' px of ' + ch + ', not at its edge'
+        : !R.same ? 'the watch named another card after the burst (the card at ' + R.cardAt + ' px of ' + ch + ')' : 'the card itself at the top of the view, or above the element there';
+      return true; }
     // the header is planted ABOVE the card, and put back AS A RUNS PASS PUTS ITS ANCHOR BACK — a stamped write by what it pushed
     // (the watch's line moves with it): the card stays where the burst left it, whatever the run's geometry (the second form planted
     // it bare: 27 px pushed a 12 px sliver below the view, so neither rule saw it — box row 871, r4503)
@@ -577,7 +581,7 @@ const EDGE_UNTIL = (kind) => `(() => { const R = window.__ral; if (!R) return fa
   if (R.step === 2) { if (now - R.at < 120) return false;
     // THE SCENE AT THE REBUILD, read where the product reads it: the card's own place and the watch still naming it
     const g = v._gapSettle; R.cardAtRebuild = Math.round(R.c.offsetTop - list.scrollTop); R.sameAtRebuild = !!(g && g.card && g.card() === R.c);
-    if (!R.sameAtRebuild || !(${kind === 'sliver' ? 'R.cardAtRebuild >= ch - 24 && R.cardAtRebuild < ch' : 'R.cardAtRebuild > 0 && R.cardAtRebuild < ch / 2 - 20'})) { R.step = -1; R.why = 'the card left its place before the rebuild'; return true; }
+    if (!R.sameAtRebuild || !(${kind === 'sliver' ? 'R.cardAtRebuild >= ch - 24 && R.cardAtRebuild < ch' : 'R.cardAtRebuild > 0 && R.cardAtRebuild < ch / 2 - 20'})) { R.step = -1; R.skip = 1; R.why = 'the card left its place before the rebuild (at ' + R.cardAtRebuild + ' px of ' + ch + (R.sameAtRebuild ? '' : '; the watch naming another card') + ')'; return true; }
     if (R.control) v._readCardInView = (el, st, end) => el.offsetTop < end && el.offsetTop + el.offsetHeight > st;   // the control: line 960 as taken (any overlap)
     const lt = list.getBoundingClientRect().top, t0 = R.t.getBoundingClientRect().top - lt, c0 = R.c.getBoundingClientRect().top - lt;
     R.forcing = 1; v._updateRuns(); R.forcing = 0;
@@ -1252,19 +1256,25 @@ const searchScene = async (tail) => {
     rcScene(rcc) && rcc.after.aReadable === true && Math.abs(rcc.after.bMoved) > NOTCH_TOL_PX && rcc.after.anchorIs === 'A', JSON.stringify(rcc.after));
   // LINE 960's FOLLOW (r4397 (1)): AT THE EDGE — the watch's card a sliver at the bottom (the release's rule), well in view (kept); the
   // control: any overlap (line 960 as taken) keeps the sliver and moves what the person reads at the top
-  const EDGE = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, why: R.why || null, cardAt: R.cardAt ?? null, ch: R.ch ?? null, same: !!R.same, pushed: R.pushed ?? null, cardAtRebuild: R.cardAtRebuild ?? null, sameAtRebuild: !!R.sameAtRebuild, alive: !!R.alive, read: R.read ?? null, anchorIs: R.anchorIs ?? null, topMoved: R.topMoved ?? null, cardMoved: R.cardMoved ?? null } : null; })()';
+  const EDGE = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, why: R.why || null, skip: !!R.skip, cardAt: R.cardAt ?? null, ch: R.ch ?? null, same: !!R.same, pushed: R.pushed ?? null, cardAtRebuild: R.cardAtRebuild ?? null, sameAtRebuild: !!R.sameAtRebuild, alive: !!R.alive, read: R.read ?? null, anchorIs: R.anchorIs ?? null, topMoved: R.topMoved ?? null, cardMoved: R.cardMoved ?? null } : null; })()';
   const edgeHold = async (label, kind, control) => {
     globalThis.__firstNotchUntil = EDGE_UNTIL(kind);
     try { return await firstHold(label, control ? 'edge placed, control' : 'edge placed', { after: EDGE, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; }
   };
   const eS = await edgeHold('the watch card a sliver at the bottom edge, then a runs rebuild', 'sliver', false), eW = await edgeHold('the watch card well in view, then a runs rebuild', 'well', false), eC = await edgeHold('the watch card a sliver at the bottom edge, then a runs rebuild, control', 'sliver', true);
   const edgeScene = (h) => !!h.after && h.after.landed === 1 && h.after.step === 3 && h.after.alive && h.after.same && h.after.sameAtRebuild;
+  // r10311 (the release 2.369.438's own run 48136949879, its first try: the control read step -1, the watch naming another card after
+  // the burst — a scene the runner's timing kept from forming, counted a cross): a scene that did not form is a COUNTED named skip,
+  // as the fling's (r9735) and §4h's other scenes say it — the burst left the card off its edge, the watch named another card, the
+  // card left its place before the rebuild, or the held notch's bound ended after the slab landed; a slab that never landed stays red
+  const edgeNotFormed = (h) => (edgeScene(h) ? null : h.after?.skip ? h.after.why || 'its driver gave up' : h.after && h.after.landed === 1 && h.after.step >= 0 && h.after.step < 3 ? `the held first notch's bound ended at step ${h.after.step} of 3, after the slab landed` : null);
+  const edgeSkip = (h, name) => { const why = edgeNotFormed(h); if (why) console.log(`  ⊘ SKIP §4h ${name}: the scene did not form (${why}) — the leg LINE 960's FOLLOW AT THE EDGE is PARTIAL in this run`); return !!why; };
   const pre = (h, what) => (edgeScene(h) ? '' : `PRECONDITION NOT MET (${what}; ${h.after?.why || 'the card at ' + (h.after?.cardAt ?? '?') + ' px of ' + (h.after?.ch ?? '?')}; at the rebuild ${h.after?.cardAtRebuild ?? '?'} px, the watch's card ${h.after?.sameAtRebuild ? 'it' : 'another'}) — `);
-  check(`§4h THE CARD BEING READ, AT THE EDGE (line 960's follow, r4397 (1)): ${pre(eS, 'the watch card a sliver at the bottom')}the watch's card showing ${eS.after?.ch != null && eS.after?.cardAtRebuild != null ? eS.after.ch - eS.after.cardAtRebuild : '?'} px at the bottom when the rebuild runs is not the one read: the rebuild keeps the topmost element (it moved ${eS.after?.topMoved} px; the pass's anchor ${eS.after?.anchorIs}; ± ${NOTCH_TOL_PX})`,
+  if (!edgeSkip(eS, 'THE CARD BEING READ, AT THE EDGE')) check(`§4h THE CARD BEING READ, AT THE EDGE (line 960's follow, r4397 (1)): ${pre(eS, 'the watch card a sliver at the bottom')}the watch's card showing ${eS.after?.ch != null && eS.after?.cardAtRebuild != null ? eS.after.ch - eS.after.cardAtRebuild : '?'} px at the bottom when the rebuild runs is not the one read: the rebuild keeps the topmost element (it moved ${eS.after?.topMoved} px; the pass's anchor ${eS.after?.anchorIs}; ± ${NOTCH_TOL_PX})`,
     edgeScene(eS) && Math.abs(eS.after.topMoved) <= NOTCH_TOL_PX && eS.after.read === false, JSON.stringify(eS.after));
-  check(`§4h …AND WELL IN VIEW: ${pre(eW, 'the watch card at a quarter of the view')}the watch's card at ${eW.after?.cardAtRebuild} px of ${eW.after?.ch} when the rebuild runs is the one read: the rebuild keeps it (it moved ${eW.after?.cardMoved} px, the topmost element ${eW.after?.topMoved}; the pass's anchor ${eW.after?.anchorIs}; ± ${NOTCH_TOL_PX})`,
+  if (!edgeSkip(eW, '…AND WELL IN VIEW')) check(`§4h …AND WELL IN VIEW: ${pre(eW, 'the watch card at a quarter of the view')}the watch's card at ${eW.after?.cardAtRebuild} px of ${eW.after?.ch} when the rebuild runs is the one read: the rebuild keeps it (it moved ${eW.after?.cardMoved} px, the topmost element ${eW.after?.topMoved}; the pass's anchor ${eW.after?.anchorIs}; ± ${NOTCH_TOL_PX})`,
     edgeScene(eW) && Math.abs(eW.after.cardMoved) <= NOTCH_TOL_PX && Math.abs(eW.after.topMoved) > NOTCH_TOL_PX && eW.after.read === true && eW.after.anchorIs === 'card', JSON.stringify(eW.after));
-  check(`§4h CONTROL: ${pre(eC, 'the watch card a sliver at the bottom')}any overlap counted (line 960 as taken) ⇒ the sliver (${eC.after?.ch != null && eC.after?.cardAtRebuild != null ? eC.after.ch - eC.after.cardAtRebuild : '?'} px showing) is kept and what the person reads at the top moves by what the rebuild took away (${eC.after?.topMoved} px; more than ${NOTCH_TOL_PX}; the pass's anchor ${eC.after?.anchorIs}) — the leg can go red`,
+  if (!edgeSkip(eC, 'CONTROL (any overlap counted)')) check(`§4h CONTROL: ${pre(eC, 'the watch card a sliver at the bottom')}any overlap counted (line 960 as taken) ⇒ the sliver (${eC.after?.ch != null && eC.after?.cardAtRebuild != null ? eC.after.ch - eC.after.cardAtRebuild : '?'} px showing) is kept and what the person reads at the top moves by what the rebuild took away (${eC.after?.topMoved} px; more than ${NOTCH_TOL_PX}; the pass's anchor ${eC.after?.anchorIs}) — the leg can go red`,
     edgeScene(eC) && Math.abs(eC.after.topMoved) > NOTCH_TOL_PX && eC.after.read === true, JSON.stringify(eC.after));
   // LINE 960's FOLLOW (r4397 (2)): ONE READER — the settle's own answer, in the task of a notch the frame has not recorded
   const LN = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, why: R.why || null, skip: !!R.skip, lines: R.lines || null, bMoved: R.bMoved ?? null, alive: !!R.alive } : null; })()';
