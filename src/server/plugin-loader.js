@@ -584,7 +584,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
         if (!inside(path.resolve(rec.dir), fp) || !fs.existsSync(fp)) return res.status(404).type('text').send('not found');
         res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-cache');
         res.type('application/json');
-        { const rs = fs.createReadStream(fp); rs.on('error', () => { try { res.destroy(); } catch { } }); return rs.pipe(res); }   // 主开发 r9801 (4): a file that cannot be read (a folder, gone, EMFILE) ends the answer, never the hub
+        return require('./file-reply.js').fileReader(fp, res).pipe(res);   // 主开发 r9801 (4): a file that cannot be read (a folder, gone, EMFILE) ends the answer, never the hub
       }
       if (rec.manifest.client === 'module' && rel === rec.manifest.clientEntry) {
         if (!isTrusted(rec)) return res.status(403).json({ error: `plugin "${rec.id}" is not trusted — its client module loads only after you enable it with "Enable (trusted)" (⚙ → Plugins)`, consentRequired: true });
@@ -592,7 +592,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
         if (!inside(path.resolve(rec.dir), fp) || !fs.existsSync(fp)) return res.status(404).type('text').send('not found');
         res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-cache');
         res.type('text/javascript; charset=utf-8'); // same-origin by design: NO sandbox CSP here
-        { const rs = fs.createReadStream(fp); rs.on('error', () => { try { res.destroy(); } catch { } }); return rs.pipe(res); }   // r9801 (4)
+        return require('./file-reply.js').fileReader(fp, res).pipe(res);   // r9801 (4)
       }
       if (rec.manifest.client === 'none') return res.status(404).type('text').send('plugin has no UI');
       const uiRoot = path.resolve(rec.dir, 'ui');
@@ -604,7 +604,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'no-cache');
       res.type(MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream');
-      { const rs = fs.createReadStream(fp); rs.on('error', () => { try { res.destroy(); } catch { } }); rs.pipe(res); }   // r9801 (4)
+      require('./file-reply.js').fileReader(fp, res).pipe(res);   // r9801 (4)
     });
     // proxied plugin routes (server tier) — after cookie auth like every /api/*.
     // The reply is DATA on the APP ORIGIN, never a document: a plugin that is

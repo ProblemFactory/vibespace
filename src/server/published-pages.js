@@ -525,7 +525,7 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     res.setHeader('Content-Type', rec.mediaType);
     res.setHeader('Content-Length', String(st.size));
     res.setHeader('Content-Disposition', `${info.inline ? 'inline' : 'attachment'}; filename="${dispositionName(rec.name)}"`);
-    { const rs = fs.createReadStream(fp); rs.on('error', () => { try { res.destroy(); } catch { } }); rs.pipe(res); }   // 主开发 r9801 (4): a public page whose file went between its stat and its open ends its answer, never the hub
+    require('./file-reply.js').fileReader(fp, res).pipe(res);   // 主开发 r9801 (4): a public page whose file went between its stat and its open ends its answer, never the hub
   }
 
   function serveRaw(req, res) {
