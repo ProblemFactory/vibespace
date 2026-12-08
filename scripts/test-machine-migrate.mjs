@@ -112,7 +112,7 @@ check('unpair (record removal) revokes the pairing', hosts2.dialTokenHash('frps-
   const hostArgv = rcloneMountArgs({ row: SSH_HOST_WEBDAV_ROW, remote: 'vsdav:', mountpoint: '/m', logFile: '/L' }).join(' ');
   pin('the rclone daemon child logs to the SAME file the dialog tails (--log-file) — the real failure reason is never lost again', gateOf(hostArgv.includes('--daemon --log-file /L --log-level NOTICE')) && gateOf(/logFile: logf,/.test(src)) && verdictOf(/tail -c 500 '\$\{logf\}'/.test(src)));
   pin('macOS ladder: nfsmount (FUSE-less, rclone ≥1.66) → FUSE mount when macFUSE present → native mount_webdav; every rung failure is kept', gateOf(/method: 'rclone-nfs', run: \(\) => runRclone\('nfs'\)/.test(src)) && SSH_HOST_WEBDAV_ROW.subs.nfs === 'nfsmount' && gateOf(/method: 'mount_webdav', run: async/.test(src)) && verdictOf(/errs\.join\('\\n'\)/.test(src)));
-  pin('device rclone pin ≥1.66 (nfsmount) and an owned pre-1.66 install is re-installed, a system rclone is never touched', gateOf(/RCLONE_PIN = 'v1\.69\.3'/.test(src)) && verdictOf(/rclone !== 'rclone'\) \{[\s\S]{0,400}force: true/.test(src)));
+  pin('device rclone pin ≥1.66 (nfsmount) and an owned pre-1.66 install is re-installed, a system rclone is never touched', gateOf(/const RCLONE_PIN_MOD = require\('\.\/rclone-pin\.js'\);/.test(src)) && require('../src/rclone-pin.js').VERSION === 'v1.69.3' && verdictOf(/rclone !== 'rclone'\) \{[\s\S]{0,400}force: true/.test(src)));
   pin('unmount + liveness treat rclone-nfs like the other umount-family methods', verdictOf(/rec\.method === 'rclone-nfs'/.test(src)));
 }
 

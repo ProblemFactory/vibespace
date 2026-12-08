@@ -58,6 +58,7 @@ const CANT_TELL_MS = 60000;   // B-e783 r8: a connect waits at most this long on
 const hasProcMemo = new Map();   // no /proc (a hub on macOS): «can't tell» — the walks' callers keep their old answer; asked once per root
 const hasProc = (opts) => { const k = (opts && opts.procRoot) || ''; if (!hasProcMemo.has(k)) hasProcMemo.set(k, PI.hasProc(opts)); return hasProcMemo.get(k); };
 const crypto = require('crypto');
+const RCLONE_PIN_MOD = require('./rclone-pin.js');   // THE mount program's pin, its digests and a paired machine's install script: ONE place (r10320)
 const { spawn, execFile } = require('child_process');
 // At-rest encryption is THE shared primitive (src/secret-box.js, design
 // §14.7): same aes-256-gcm `iv.tag.data` bytes as the former inline
@@ -433,7 +434,9 @@ class MountManager {
   // live account: 1.65.2 fails, 1.69.3 and 1.75.0 both download fine.
   static RCLONE_PARAMS = RCLONE_PARAMS;   // THE table (the census reads every provider option against it)
   static SECRET_PARAM = SECRET_PARAM;   // the census (scripts/test-write-only-secrets.mjs) reads the law from here
-  static RCLONE_PIN = 'v1.69.3';
+  // 主开发 r10320 / r10322: THE PIN LIVES IN src/rclone-pin.js (still v1.69.3), with the vendor's digest of every zip either installer
+  // may fetch; a paired machine's install reads the same place
+  static RCLONE_PIN = RCLONE_PIN_MOD.VERSION;
 
   rcloneBin() {
     const local = path.join(this.dataDir, 'bin', 'rclone');
@@ -533,24 +536,41 @@ class MountManager {
     return ask;
   }
 
-  async installRclone() {
-    const arch = { x64: 'amd64', arm64: 'arm64', arm: 'arm-v7' }[process.arch] || 'amd64';
-    const osName = process.platform === 'darwin' ? 'osx' : 'linux';
-    const ver = MountManager.RCLONE_PIN;
-    const url = `https://downloads.rclone.org/${ver}/rclone-${ver}-${osName}-${arch}.zip`;
+  /** THE ONE INSTALL of the hub's own copy (data/bin/rclone), at the pin (主开发 r10320): fetched into a fresh folder BESIDE the old
+   *  copy, PROVEN before it is run — its SHA-256 against the vendor's published digest carried in src/rclone-pin.js — unpacked THERE,
+   *  then moved into place by ONE rename: a daemon running the old copy keeps its own image, a start never meets a missing or a
+   *  half-written program, and a mismatch (or any failure) keeps the old copy and says why. `pin` is the one place (a leg hands its own). */
+  async installRclone({ pin = RCLONE_PIN_MOD } = {}) {
+    const os = pin.osOf(process.platform === 'darwin'), arch = pin.hubArch(process.arch);
+    const ver = pin.VERSION, file = pin.zipName(os, arch), want = pin.sumOf(file);
+    if (!want) throw new Error(`no published digest is carried for ${file} — not installed, the old copy is kept`);
     const binDir = path.join(this.dataDir, 'bin');
-    fs.mkdirSync(binDir, { recursive: true });
-    const zipPath = path.join(binDir, 'rclone-dl.zip');
-    await new Promise((resolve, reject) => {
-      execFile('curl', ['-fsSL', '-o', zipPath, url], { timeout: 120000 }, (err, _o, stderr) =>
-        err ? reject(new Error('download failed: ' + (stderr || err.message).slice(0, 200))) : resolve());
-    });
-    await new Promise((resolve, reject) => {
-      execFile('unzip', ['-oj', zipPath, `rclone-${ver}-${osName}-${arch}/rclone`, '-d', binDir], { timeout: 30000 }, (err, _o, stderr) =>
-        err ? reject(new Error('unzip failed: ' + (stderr || err.message).slice(0, 200))) : resolve());
-    });
-    fs.chmodSync(path.join(binDir, 'rclone'), 0o755);
-    try { fs.unlinkSync(zipPath); } catch {}
+    await fs.promises.mkdir(binDir, { recursive: true });
+    const stage = await fs.promises.mkdtemp(path.join(binDir, '.rclone-new-'));   // the same folder's filesystem: the swap is one rename
+    try {
+      const zipPath = path.join(stage, file);
+      await new Promise((resolve, reject) => {
+        const url = pin.urlOf(file);   // the vendor's own host, never another (the egress census reads this literal: the request's decision)
+        if (!url.startsWith('https://downloads.rclone.org/')) { reject(new Error(`refused: ${url} is not the vendor's download host`)); return; }
+        execFile('curl', ['-fsSL', '-o', zipPath, url], { timeout: 120000 }, (err, _o, stderr) =>
+          err ? reject(new Error('download failed: ' + (stderr || err.message).slice(0, 200))) : resolve());
+      });
+      const got = await new Promise((resolve, reject) => {
+        const h = crypto.createHash('sha256');
+        fs.createReadStream(zipPath).on('error', reject).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex')));
+      });
+      if (got !== want) throw new Error(`the download of ${file} did not match the vendor's published digest — the old copy is kept`);
+      await new Promise((resolve, reject) => {
+        execFile('unzip', ['-oj', zipPath, pin.zipEntry(os, arch), '-d', stage], { timeout: 30000 }, (err, _o, stderr) =>
+          err ? reject(new Error('unzip failed: ' + (stderr || err.message).slice(0, 200))) : resolve());
+      });
+      await fs.promises.chmod(path.join(stage, 'rclone'), 0o755);
+      const fh = await fs.promises.open(path.join(stage, 'rclone'), 'r');   // ITS DATA synced before it takes the name (that file only, never the machine)
+      try { await fh.sync(); } finally { await fh.close(); }
+      await fs.promises.rename(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));   // THE SWAP: one rename, never a write into the program
+    } finally {
+      await fs.promises.rm(stage, { recursive: true, force: true }).catch(() => {});
+    }
     this._rcloneAEFlag = undefined; // re-probe flags with the new binary
     this._rcloneFlagsHelp = undefined; this._rcloneFlagsGen = (this._rcloneFlagsGen || 0) + 1; this._rcloneFlagsAsk = null; this._rcloneFlagsUnsaid = false; this._rcloneFlagsTimeouts = 0; /* r6233: a new binary's count starts afresh */
     this._fastBinMemo = undefined;
@@ -579,8 +599,8 @@ class MountManager {
         if (has !== false) return;
         console.log(`[mounts] data/bin/rclone missing and no PATH rclone — installing ${MountManager.RCLONE_PIN}`);
         this.installRclone().then(
-          (r) => console.log(`[mounts] rclone ${r.version} installed`),
-          (e) => console.warn(`[mounts] rclone install failed: ${e.message}`));
+          (r) => { console.log(`[mounts] rclone ${r.version} installed`); this._pinSay(null); },
+          (e) => { console.warn(`[mounts] rclone install failed: ${e.message}`); this._pinSay({ runs: null, pin: MountManager.RCLONE_PIN, why: e.message }); });
       });
       return;
     }
@@ -589,9 +609,16 @@ class MountManager {
       if (err || !have || have === MountManager.RCLONE_PIN) return;
       console.log(`[mounts] pinned rclone ${have} → ${MountManager.RCLONE_PIN} (upgrading data/bin copy)`);
       this.installRclone().then(
-        (r) => console.log(`[mounts] rclone upgraded to ${r.version}`),
-        (e) => console.warn(`[mounts] rclone upgrade failed (keeping ${have}): ${e.message}`));
+        (r) => { console.log(`[mounts] rclone upgraded to ${r.version}`); this._pinSay(null); },
+        (e) => { console.warn(`[mounts] rclone upgrade failed (keeping ${have}): ${e.message}`); this._pinSay({ runs: have, pin: MountManager.RCLONE_PIN, why: e.message }); });
     });
+  }
+
+  /** 主开发 r10320 (7): THE ROW's ONE PROGRAM LINE — set only when the hub could NOT install its pin (which program runs instead —
+   *  its own older copy, or none — and why); null when all is well (no line on any page). Every storage that runs rclone carries it */
+  _pinSay(note) {
+    this._pinNote = note || null;
+    this._notify?.();
   }
 
   // The former inline `_key()`/`_enc()`/`_dec()` live in src/secret-box.js
@@ -939,6 +966,7 @@ class MountManager {
         starting: st ? { since: st.since, files: st.files, capped: st.capped, maxMin: Math.round((this._startingT || MountManager.STARTING).ceilingMs / 60e3) } : null,
         stranded: this._stranded?.get(m.id) || null,
         cache: rowFor(this, m).rclone === false || this._kindOf(m) === 'credential' ? null : this._cacheCell(m),   // lane vfs-cache-local: the row's one cache line
+        program: rowFor(this, m).rclone === false || this._kindOf(m) === 'credential' ? null : (this._pinNote || null),   // r10320 (7): only when the pin could not be installed
         createdAt: m.createdAt,
       };
     });

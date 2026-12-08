@@ -127,7 +127,7 @@ const oldRule = (w, row) => w.list.state === 'hung' && !(w.cpuTicks >= 30) && 1 
   // its entry (in backticks), its package's file, its declaration quoted («func (… *T) f(» / «func f(»), rclone at the manager's pin
   // and golang.org/x/time at the version rclone's go.mod names. RED: a frame renamed in a copy of the names, not in the kb
   const kb = fs.readFileSync(path.join(REPO, 'docs/kb-file-structure.md'), 'utf8'), entry = kb.split('\n').find((l) => l.startsWith('**主开发 r9275 / r9278 «PACED»')) || '';
-  const pinV = (/static RCLONE_PIN = '([^']+)'/.exec(fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8')) || [])[1] || '';   // the manager's pin (MOUNTS is declared below)
+  const pinV = require(path.join(REPO, 'src/rclone-pin.js')).VERSION || '';   // the pin's ONE place (r10320; the manager reads it there)
   const unpinned = (frames) => frames.filter((f) => {
     const m = /^(.*?)\.(?:\(\*(\w+)\)\.)?(\w+)$/.exec(f);
     if (!m) return true;

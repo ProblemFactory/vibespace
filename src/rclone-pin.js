@@ -1,0 +1,58 @@
+'use strict';
+// THE MOUNT PROGRAM's PIN, in ONE place (主开发 r10320 / r10322, lane nl-mounts): the rclone version the hub installs for itself
+// (src/mounts.js installRclone, its boot self-heal maybeUpgradePinnedRclone) and for a paired machine (src/machine-mounts.js
+// _ensureRclone) — before r10320 two spellings of one fact — and the DIGEST of every file either may fetch, so a download is PROVEN
+// before it is run. THE VERSION STAYS v1.69.3 (r10322: a move to a later program changes the S3 signing road — aws-sdk-go-v2 from 1.70 —
+// for every storage kind at once; that is the owner's choice, asked separately).
+// THE DIGESTS: the vendor's own published sums for the tag, https://downloads.rclone.org/v1.69.3/SHA256SUMS — a PGP-signed file; the
+// product does not check that signature: the digest carried in this tree (read from that file, reviewed with it) is the proof. One row
+// per zip the two installers may ask: linux amd64 / arm64 / arm-v7, osx amd64 / arm64 — any other file has no digest and is refused by
+// name, never fetched and run unchecked.
+// EVERY INSTALL unpacks BESIDE the old copy (a fresh folder in the same bin folder), checks the zip's SHA-256 against the digest here,
+// and only then RENAMES the new program into place: a running daemon keeps its own image, a start never meets a missing or a
+// half-written program, and a mismatch keeps the old copy and says why. PURE: no I/O here (the two installers do theirs).
+
+const { SYNC_FILE } = require('./install-slot.js');   // the one data-only sync of a file the tree's machine scripts use (never the machine's)
+const VERSION = 'v1.69.3';
+const SUMS = Object.freeze({
+  'rclone-v1.69.3-linux-amd64.zip': '14c841f24de6dfb5b914900b345b02e6a00278ad20e7502041d856a4f1d4e221',
+  'rclone-v1.69.3-linux-arm-v7.zip': 'a25ed97d52eb929c0779e6f2273ee5ec8d9221e511f9a7a0a60326a8553fef77',
+  'rclone-v1.69.3-linux-arm64.zip': 'c23f03c11931b2dd4c6ccc091a11ec508f1ca936cc8916ac69669be5b433941c',
+  'rclone-v1.69.3-osx-amd64.zip': 'b2e9e178f2aebee4033b7c02105ef250da61846a8c7dab00fb71281983c9762e',
+  'rclone-v1.69.3-osx-arm64.zip': 'c8c4a8a76990aeec4774832046471d46a556cedf6a42cb328055b6012b1dc3aa',
+});
+const SUMS_SOURCE = `https://downloads.rclone.org/${VERSION}/SHA256SUMS`;
+// node's process.arch → the vendor's name (the hub's own copy); `uname -m` → the vendor's name (a paired machine's)
+const HUB_ARCH = Object.freeze({ x64: 'amd64', arm64: 'arm64', arm: 'arm-v7' });
+const MACHINE_ARCH = Object.freeze({ x86_64: 'amd64', aarch64: 'arm64', arm64: 'arm64' });
+const hubArch = (nodeArch) => HUB_ARCH[nodeArch] || 'amd64';
+const machineArch = (unameM) => MACHINE_ARCH[String(unameM || '').trim()] || 'amd64';
+const osOf = (darwin) => (darwin ? 'osx' : 'linux');
+/** the zip's name, its URL and its digest (null: no digest carried — the install is refused by name) */
+const zipName = (os, arch) => `rclone-${VERSION}-${os}-${arch}.zip`;
+const zipEntry = (os, arch) => `rclone-${VERSION}-${os}-${arch}/rclone`;
+const urlOf = (name) => `https://downloads.rclone.org/${VERSION}/${name}`;
+const sumOf = (name) => (Object.prototype.hasOwnProperty.call(SUMS, name) ? SUMS[name] : null);
+const MISMATCH_EXIT = 8;   // a paired machine's install: the download did not match the digest (the old copy kept)
+
+/** A PAIRED MACHINE's install as ONE shell script (sh): fetch into a fresh folder BESIDE the program (mktemp in the same bin folder),
+ *  check the zip's digest (sha256sum, else shasum -a 256, else python3), unpack INTO THAT FOLDER (unzip, else busybox, else python3 —
+ *  never into the program's own file), its DATA synced (src/install-slot.js sync_file: that file's, never the machine's), then ONE rename (mv -f within one folder); the fresh folder is removed on every way out. `want`
+ *  is the digest (64 hex); a mismatch exits MISMATCH_EXIT with its words on stderr and nothing moved. Prints OK when the new program
+ *  answers its version. */
+function machineInstallScript({ home, url, want }) {
+  if (!/^[0-9a-f]{64}$/.test(String(want || ''))) throw new Error('machineInstallScript: no digest — refused');
+  const bin = `${home}/.vibespace/bin`, dst = `${bin}/rclone`;
+  return `${SYNC_FILE}; set -e; mkdir -p "${bin}"; T=$(mktemp -d "${bin}/.rclone-new-XXXXXX"); trap 'rm -rf "$T"' EXIT; cd "$T"; `
+    + `curl -fsSL -o r.zip '${url}'; `
+    + `H=$( (sha256sum r.zip 2>/dev/null || shasum -a 256 r.zip 2>/dev/null || python3 -c "import hashlib;print(hashlib.sha256(open('r.zip','rb').read()).hexdigest())") | cut -d' ' -f1); `
+    + `if [ "$H" != '${want}' ]; then echo "the download did not match the vendor's published digest (got $H) — the old copy is kept" >&2; exit ${MISMATCH_EXIT}; fi; `
+    + `mkdir -p x; `
+    + `if command -v unzip >/dev/null 2>&1; then unzip -oj r.zip 'rclone-*/rclone' -d x >/dev/null; `
+    + `elif command -v busybox >/dev/null 2>&1 && busybox unzip -h >/dev/null 2>&1; then busybox unzip -o r.zip -d u >/dev/null && cp u/rclone-*/rclone x/rclone; `
+    + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil; zipfile.ZipFile('r.zip').extractall('u'); shutil.copy(glob.glob('u/rclone-*/rclone')[0],'x/rclone')"; `
+    + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit 9; fi; `
+    + `chmod 755 x/rclone; sync_file x/rclone; mv -f x/rclone "${dst}"; "${dst}" version >/dev/null 2>&1 && echo OK`;
+}
+
+module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, machineInstallScript };

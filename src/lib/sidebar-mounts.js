@@ -882,6 +882,16 @@ export function installSidebarMounts(Sidebar) {
         if (!['dirty', 'unread', 'override-refused', 'at-remount'].includes(m.cache.why)) { const w = cl.textContent; cl.textContent = ''; cl.appendChild(needLine({ words: w, tone: 'need', doors: cacheDoor() })); }
         row.appendChild(cl);
       }
+      // 主开发 r10320 / r10322: THE PROGRAM's ONE LINE — only when the hub could not install its pinned mount program (which program runs
+      // instead — its own older copy, or none — and why); nothing at all when all is well
+      if (m.program && m.program.pin) {
+        const pl = document.createElement('div');
+        pl.className = 'mounts-syncline mounts-programline';
+        pl.textContent = m.program.runs
+          ? tr('Its mount program is VibeSpace\'s own older copy {runs}: the pinned {pin} could not be installed — {why}', { runs: m.program.runs, pin: m.program.pin, why: m.program.why || '?' })
+          : tr('No mount program: the pinned {pin} could not be installed — {why}', { pin: m.program.pin, why: m.program.why || '?' });
+        row.appendChild(pl);
+      }
       if (m.keyFile && keyFileWords(m.keyFile.code, m.keyFile.file)) { // THE KEY-FILE LAW: the store's key is why, never the credential
         const kl = document.createElement('div');
         kl.className = 'mounts-errline mounts-keyline';

@@ -167,7 +167,7 @@ try {
   const fake = (answer) => ({ calls: [], run(cmd, args, o) { this.calls.push({ cmd, args, o }); return Promise.resolve(typeof answer === 'function' ? answer(cmd, args, o) : answer); }, stats: () => ({}) });
   const MMSRC = read('src/machine-mounts.js');
   const PIM = require(path.join(REPO, 'src/proc-identity.js'));
-  const kidsOf = (src) => { const i = src.indexOf('function heldChild('), j = src.indexOf('\nconst RCLONE_PIN', i); if (i < 0 || j < i) throw new Error('heldChild … realpathChild moved'); let cur = null;
+  const kidsOf = (src) => { const i = src.indexOf('function heldChild('), j = src.indexOf('\nconst RCLONE_PIN_MOD', i); if (i < 0 || j < i) throw new Error('heldChild … realpathChild moved'); let cur = null;
     const f = new Function('require', 'path', 'PI', `${src.slice(i, j)}\nreturn { lsChild, realpathChild, heldChild };`)((m) => (m === './server/child-starter' ? { childStarter: () => cur } : require(m)), path, PIM); return { ...f, use: (s) => { cur = s; } }; };
   const K = kidsOf(MMSRC);
   const ls = async (answer, o) => { const s = fake(answer); K.use(s); const r = await K.lsChild('/x', o); return { r, call: s.calls[0] }; };
