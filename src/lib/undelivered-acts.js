@@ -2,7 +2,8 @@
  *  imports nothing; the view (src/lib/chat-view.js _undeliveredActsOf) asks it with its own facts and hands the answer to the renderer
  *  (src/lib/chat-renderers.js applyQueueChip, through the ChatRenderers constructor's `undeliveredActsOf`), and
  *  scripts/test-undelivered-chip.mjs asks it the same way.
- *   · a STOPPED view → { stopped: true } (no act; the chip's words teach the road: resume, then …)
+ *   · a STOPPED view → { stopped: true } (no act; the chip's words teach the road: resume, then …) — and `noDoor: true` beside it where
+ *     the view's harness serves no undelivered door (B-f3d9 U2b: its row's one fact, read by the view): «resume, then send it again»
  *   · a live view whose running agent advertised the acts → { resend, dismiss }: Send again only on «Not delivered» AND only where the
  *     message has words to send (a picture alone: Dismiss alone — never a button the hub must refuse); Dismiss on both states
  *   · anything else (an agent started before the update, a disconnected view, another state) → null: no act, the words of before */
@@ -11,10 +12,10 @@ function hasWords(msg) {
   const blocks = Array.isArray(c) ? c : [{ type: 'text', text: String(c == null ? '' : c) }];
   return blocks.some((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim() !== '');
 }
-export function undeliveredActsFor(msg, { readOnly = false, live = false, advertised = false, act = null } = {}) {
+export function undeliveredActsFor(msg, { readOnly = false, live = false, advertised = false, act = null, noDoor = false } = {}) {
   const st = msg && msg.queueState;
   if ((st !== 'undelivered' && st !== 'unconfirmed') || !msg.webuiMsgId) return null;
-  if (readOnly) return { stopped: true };
+  if (readOnly) return noDoor ? { stopped: true, noDoor: true } : { stopped: true };
   if (!live || !advertised || typeof act !== 'function') return null;
   return { resend: st === 'undelivered' && hasWords(msg) ? (b) => act('resend', msg, b) : null, dismiss: (b) => act('dismiss', msg, b) };
 }

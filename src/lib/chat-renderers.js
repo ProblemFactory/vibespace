@@ -13,6 +13,8 @@ import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, 
 import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
 import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { poolMarkUnsavedWords } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
+import { agyErrorWentOnWords } from './notice-words.js'; // B-f3d9 U2a (主开发 r10243 (3)): an error inside a turn that went on, in the reader's language
+import { waitChipTitle } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age and the starts the stream showed
 import { track } from './telemetry-client.js';
 import { renderCodeBlock, rehighlightCodeBlock, stripAnsi, getHljsLanguages } from './highlight.js';
 import { UI_ICONS } from './icons.js';
@@ -1064,6 +1066,11 @@ class ChatRenderers {
     // HELD WHILE THE TURN SETTLES (lane claude-steer-inject r5, the deadline-card law): a window in which the CLI owes a turn
     // holds it — the chip says so and counts down to the backstop (ChatView's one-second ticker rewrites the seconds)
     const settling = state === 'queued' && msg?.settling ? msg.settling : null;
+    // B-f3d9 U2b (主开发 r10243 (2)): A WAIT SAYS WHAT THE STREAM WITNESSED — where the normalizer put the running turn's facts on the bubble
+    // (`queueWait` {since, subs}: the ACP road, from its records) the title says the wait and its age (src/lib/wait-words.js), kept current
+    // by the view's one ticker; claude / codex put none and keep their words (a pressable inject chip keeps them too)
+    const wait = state === 'queued' && !settling && msg?.queueWait && Number(msg.queueWait.since) > 0 && (steerStops || typeof onSteer !== 'function') ? msg.queueWait : null;
+    const waitPress = wait && steerStops && typeof onSteer === 'function' ? 'stop' : '';
     const label = settling ? (settling.running ? t('Held — the previous turn’s follow-up is running') : t('Held — the turn is settling')) : state === 'queued' ? t('Queued') : state === 'steered' ? t('Steered') : state === 'stopped' ? t('Started, then stopped') : state === 'undelivered' ? t('Not delivered') : state === 'unconfirmed' ? t('Not confirmed')
       : state === 'resent' ? t('Sent again') : state === 'dismissed' ? t('Removed, not delivered')
       : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : t('Removed');
@@ -1075,6 +1082,7 @@ class ChatRenderers {
       ? (settling.running ? t('Claude is running a message you handed over as a turn of its own — this one runs after it')
         : settling.why === 'handover' ? t('The turn ended before Claude took a message you handed over — it runs that one first; this message waits for it, and goes if it does not start in time')
           : settling.hook ? t('The stopped turn is running its prompt hook — this message waits until the turn settles') : t('The stopped turn is settling — this message waits for it; if the turn does not answer in time it is delivered then'))
+      : wait ? waitChipTitle(wait, { press: waitPress })
       : state === 'queued'
       // B-f3d9 U1b (主开发 r9904): A CONTROL's WORDS NAME WHAT IT DOES ON THIS HARNESS — where the steer is a stop (the
       // harness row's `steerJoinsTurn: false`, carried by the view's caps) the press ends the running turn: it says so, and
@@ -1085,7 +1093,7 @@ class ChatRenderers {
         : state === 'stopped' ? t('It had already started when Stop cut it off — its words are back in the input box')
         // B-5a4d root unit 3: the words say the road that is open HERE — the two acts beside the chip (a live conversation whose agent
         // ends such a message), «resume, then …» in a stopped view, and the words of before where the agent started before the update
-        : state === 'undelivered' ? (acts && acts.resend ? t('The conversation ended before the agent read this message — send it again or dismiss it') : acts && acts.dismiss ? t('The conversation ended before the agent read this message — it has no words to send again: dismiss it, and attach what it carried to a new message') : acts && acts.stopped ? t('The conversation ended before the agent read this message — resume the conversation, then send it again or dismiss it') : t('The conversation ended before the agent read this message — send it again'))
+        : state === 'undelivered' ? (acts && acts.resend ? t('The conversation ended before the agent read this message — send it again or dismiss it') : acts && acts.dismiss ? t('The conversation ended before the agent read this message — it has no words to send again: dismiss it, and attach what it carried to a new message') : acts && acts.stopped ? (acts.noDoor ? t('The conversation ended before the agent read this message — resume the conversation, then send it again') : t('The conversation ended before the agent read this message — resume the conversation, then send it again or dismiss it')) : t('The conversation ended before the agent read this message — send it again'))
         : state === 'unconfirmed' ? (acts && acts.dismiss ? t('The conversation ended while this message was being handed to the agent — it may not have reached it; dismiss it to take it off here') : acts && acts.stopped ? t('The conversation ended while this message was being handed to the agent — it may not have reached it; resume the conversation to dismiss it') : t('The conversation ended while this message was being handed to the agent — it may not have reached it'))
         : state === 'resent' ? t('You sent this message again — the new one is below')
         : state === 'dismissed' ? t('You removed this message — it was never delivered; it goes when the conversation is opened again')
@@ -1093,6 +1101,7 @@ class ChatRenderers {
             : state === 'kept' ? t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')
               : state === 'read' ? t('The agent read this message after the Stop, in a later request — sending it again would repeat it')
               : t('Removed from the queue — it will not run');
+    if (wait) { chip.dataset.waitSince = String(Number(wait.since)); chip.dataset.waitSubs = String(Math.max(0, Number(wait.subs) || 0)); chip.dataset.waitSays = 'chip'; chip.dataset.waitPress = waitPress; }   // U2b: the view's one ticker keeps the title's age current (wait-words sayWait)
     if (state === 'queued' && typeof onSteer === 'function') {
       chip.onclick = (e) => { e.stopPropagation(); onSteer(msg); };
     } else if (state === 'undelivered' || state === 'unconfirmed' || state === 'resent' || state === 'dismissed') {
@@ -2198,6 +2207,17 @@ class ChatRenderers {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice chat-harness-notice-high';
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.alert} ${escHtml(afterErrorWords(msg.content[0].afterError, t))}</span>`;
+      return { el, sideEffect: null };
+    }
+    // B-f3d9 U2a (主开发 r10243 (3)): AN ERROR INSIDE A TURN THAT WENT ON — the Antigravity notice whose turn the records showed going on after
+    // it (src/acp-message-manager.js `_agyErrorDecide`): one true line in the reader's language, the vendor's words quoted (src/lib/notice-words.js
+    // agyErrorWentOnWords; its English text is the same sentence) — never «Error: …» for a turn that did not fail
+    if (msg.noticeKind === 'agy-error' && msg.content?.[0]?.agyError?.wentOn) {
+      const el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice';
+      el.innerHTML = `<span class="chat-system-text">${UI_ICONS.info || ''} ${escHtml(agyErrorWentOnWords(msg.content[0].agyError, t))}</span>`;
+      const room = msg.content[0].wallRoom;
+      if (room) { const line = document.createElement('div'); line.className = 'chat-system chat-wall-room'; line.textContent = wallRoomLine(room); el.appendChild(line); }
       return { el, sideEffect: null };
     }
     // B-4373 unit C (主开发 r7362): THE CONVERSATION's POOL MARK NOT SAVED at its first frame — worded HERE, in the reader's language, from the

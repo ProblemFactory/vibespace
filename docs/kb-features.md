@@ -958,6 +958,39 @@ impossible rather than a review promise.
   person's waiting message, though the agent takes it after — the wrapper writes
   it with no id the page can join; the cure is the wrapper's shared id (lane
   bl-windows), and a residual leg pins today's drawing.
+  **U2, the page's other half (主开发 r10243 — the owner's report: a message the
+  agent had seen still shown as waiting):** on a wrapper that writes «written»
+  (Antigravity since W1) the bubble lands on that positive record — at the head
+  of the turn whose start names it; the wrapper taking it off its list only
+  redraws the strip, and the bubble keeps «Queued» through the prompt's own
+  waits. The first «written» or «not_written» a view reads moves it to this
+  landing for good; a wrapper that writes neither (an older Antigravity
+  wrapper, OpenCode's) keeps the landing at the un-listing. A line that leaves
+  unwritten says its fate by its why: removed ⇒ «Removed»; Stop or the
+  conversation's end ⇒ the put-back's own «Removed» and its toast (the words are
+  back in the input box); steered over, ended before it was written (an older
+  wrapper's why, still read), not signed in, not running ⇒ the wrapper lists it
+  again under its own id and it waits again, «Queued», afloat — even one an
+  earlier road had landed — until its own «written». A Stop or a steer that
+  cancels a prompt still in its waits draws no «Interrupted» (no turn started);
+  a turn that started keeps it. An error line Antigravity writes during a turn
+  (AGY_ERROR) is drawn as before until the turn's next record says what
+  happened: the agent's own stream going on, or the turn ending well, turns it
+  into «Antigravity noted an error (the turn went on)» with the vendor's words;
+  a turn that then ends failed keeps the line and its own error card. A dead
+  turn's end (the belt above) ends the turn for the page too (its typing stops).
+  The wait says what the stream witnessed: the «Queued» chip's title and the
+  strip's head read «Waiting for the running turn to end (running 2 h 14 min ·
+  3 subagents started)» — the running turn's age from its own start, in the
+  product's own duration words, a count of subagent starts only when this
+  turn's stream showed them, nothing about the agent being alive; one ticker
+  keeps the age current. A conversation that ended with a message still
+  waiting: when the page knows the session ended (its exit, or a stopped
+  conversation's history), a bubble still «Queued» reads «Not delivered», where
+  it stood, on a harness whose row says its queue dies unsaid
+  (`inputModes.queuedAtEnd: 'not-delivered'`: Antigravity), and its stopped
+  words say «resume the conversation, then send it again», without «dismiss
+  it». Claude's and Codex's chip, strip and stopped words are unchanged.
   **Acceptance r4 (the same .363):** the Stop window and a turn the CLI owes
   wait for the CLI's own words — the follow-up's init (interrupted) or its idle —
   through the prompt hook the CLI runs first (the product's own waits on the hub

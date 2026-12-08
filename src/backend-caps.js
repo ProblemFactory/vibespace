@@ -391,6 +391,12 @@ function deriveInputModes(row) {
     // DECLARED, never derived (lane claude-steer-inject): plain Enter's door while a turn runs — carried only where a row
     // says 'steer'; a missing key is the 'queue' door every older row was written against
     ...(row && row.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}),
+    // DECLARED, never derived (B-f3d9 U2b, 主开发 r10243 (1)): what a message STILL QUEUED when its session ends is on this harness —
+    // 'not-delivered': its wrapper keeps the mid-turn queue in its own memory, a process killed outright says nothing of it, and it serves
+    // no undelivered door, so the page (src/lib/chat-view.js `_queuedAtEnd`, its one reader) says «Not delivered» and «resume the
+    // conversation, then send it again». Carried only where a row says so: a missing key is the harness's own road (claude: its wrapper
+    // says each fate and serves the door; codex)
+    ...(row && row.queuedAtEnd === 'not-delivered' ? { queuedAtEnd: 'not-delivered' } : {}),
   });
 }
 // sidecarFacts names which of the conversation's facts its WRAPPER keeps in its sidecar (lane conversation-facts, majordomo
@@ -657,7 +663,9 @@ const BACKEND_CAPS = {
     compactEnd: null,
     frameFile: true,
     initialPrompt: 'argv',   // 主开发 r9062 (4): a create's initial prompt rides the CLI's start (its adapter's args) — a reset mark's start bound to it is spent at its bind
-    inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'reorder', 'edit'], steerJoinsTurn: false },
+    // queuedAtEnd (B-f3d9 U2b, 主开发 r10243 (1)): agy-wrapper holds the mid-turn queue in its own memory, writes nothing of it when it is
+    // killed outright (SIGKILL, OOM — W1's NAMED, NOT BUILT) and advertises no undelivered acts (its caps: no `undeliveredActs`)
+    inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'reorder', 'edit'], steerJoinsTurn: false, queuedAtEnd: 'not-delivered' },
     turnState: 'authoritative',
     inProgressTools: false,
     responseStyle: { live: false, closed: true, values: [] },

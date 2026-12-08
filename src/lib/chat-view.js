@@ -9,6 +9,7 @@ import { ChatMinimap } from './chat-minimap.js';
 import { ChatSearch } from './chat-search.js';
 import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText } from './chat-renderers.js';
 import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a running subagent card's elapsed time
+import { sayWait } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age, the starts the stream showed
 import { ChatInput } from './chat-input.js';
 import { ChatStatusBar } from './chat-status-bar.js';
 import { UI_ICONS } from './icons.js';
@@ -1340,6 +1341,8 @@ class ChatView {
         for (const el of this._container?.querySelectorAll?.('.chat-sub-elapsed[data-sub-since]') || []) el.textContent = fmtElapsed(now - (Number(el.dataset.subSince) || now));
         // lane claude-steer-inject r5: a held message's «settling» chip counts down to the window's backstop
         for (const el of this._container?.querySelectorAll?.('.chat-settle-remaining[data-settle-until]') || []) el.textContent = formatSettleRemaining((Number(el.dataset.settleUntil) || 0) - now);
+        // B-f3d9 U2b (主开发 r10243 (2)): a wait's age — the queued chip's title and the strip's head (src/lib/wait-words.js, ONE writer)
+        for (const el of this._container?.querySelectorAll?.('[data-wait-since]') || []) sayWait(el, now);
         const els = this._container?.querySelectorAll?.('.chat-sleep-remaining[data-sleep-until]');
         if (!els || !els.length) return;
         for (const el of els) el.textContent = formatSleepRemaining((Number(el.dataset.sleepUntil) || 0) - now);
@@ -1886,6 +1889,25 @@ class ChatView {
    *  from the row itself, never only from the live caps (a view-only window, or a wrapper that serves no steer, has none): every
    *  word that names the press follows it, pressable or not — the chip's title never promises an inject where it is a stop */
   _steerStops() { return getBackendMeta(this._backendId())?.caps?.inputModes?.steerJoinsTurn === false; }
+  /** B-f3d9 U2b (主开发 r10243 (1)): THE HARNESS's ONE FACT of a message still queued when its session ends — its row's DECLARED
+   *  `queuedAtEnd` (in its inputModes: src/backend-caps.js; the page's mirror src/lib/agent-meta.js), read HERE only. 'not-delivered': its wrapper
+   *  keeps the mid-turn queue in its own memory, a process killed outright says nothing of it, and it serves no undelivered door. null:
+   *  the harness's own road (claude: its wrapper says each fate and serves the door; codex) — nothing stamped, the words of before */
+  _queuedAtEnd() { return getBackendMeta(this._backendId())?.caps?.inputModes?.queuedAtEnd || null; }
+  /** THE SESSION ENDED WITH A MESSAGE STILL WAITING (U2b): where this view KNOWS the end — read-only: the exited frame (`_setReadOnly`), a
+   *  stopped session's rebuild (a view built read-only, its history fed through `_onCreateMessage`) — a bubble still «Queued» on such a
+   *  harness never reached the agent: «Not delivered» (the existing 'undelivered' state), drawn where it stands. → did it change */
+  _queueEnded(msg) {
+    if (!this._readOnly || !msg || msg.queueState !== 'queued' || this._queuedAtEnd() !== 'not-delivered') return false;
+    msg.queueState = 'undelivered';
+    return true;
+  }
+  /** U2b (r10243 (2)): the running turn's wait facts the server put on a bubble still «Queued» (`queueWait` {since, subs} — the ACP
+   *  normalizer's, from the records); the strip's head says them. null: none known — the head's words of before. */
+  _queueWaitNow() {
+    const m = (this._messages || []).find((x) => x && x.queueState === 'queued' && x.queueWait && Number(x.queueWait.since) > 0);
+    return m ? m.queueWait : null;
+  }
 
   /** This view's harness id — the ONE resolution order (live session record,
    *  then the window's own spec, then the default). Surfaces that need a
@@ -1929,14 +1951,22 @@ class ChatView {
    *  Deliberately NOT "known beats unknown": the pre-restart client's rows are
    *  a KNOWN list from before the payload was produced, and clearing THEM is
    *  the whole ghost fix. Recency is the only thing that separates the two. */
-  _setQueue(items, { known = true, at = performance.now() } = {}) {
+  _setQueue(items, { known = true, at = performance.now(), held = null } = {}) {
     // Monotonic (performance.now), because the only question ever asked of
     // these two numbers is which of the two frames arrived first.
     if ((this._queueStatedAt || 0) > at) return;
     this._queueStatedAt = at;
     this._queue = Array.isArray(items) ? items : [];
-    if (known) this._reconcileQueueChips(this._queue);
+    if (known) this._reconcileQueueChips(this._queue, held);
+    // B-f3d9 U2a: a bubble the op names `held` is being HANDED to the agent (the wrapper took it off its list; its «written» is not
+    // seen yet) — its chip offers no press: there is no row to steer, and «no longer queued — it already ran» would be untrue
+    if (known) {
+      const h = new Set((Array.isArray(held) ? held : []).map((x) => String(x || '')).filter(Boolean)), was = this._queueHeld || new Set();
+      this._queueHeld = h;
+      if (h.size !== was.size || [...h].some((x) => !was.has(x))) this._refreshQueueChips();
+    }
     this._chatInput?.setQueue(this._queue, this._queueCaps());
+    this._chatInput?.setQueueWait?.(this._queueWaitNow());   // B-f3d9 U2b: the strip's head says the wait and its age
     // A queue update is the ONLY event that can tell us the id of a message
     // the chord just sent (see _steerAfterSend).
     this._drainPendingSteers();
@@ -1948,8 +1978,10 @@ class ChatView {
    *  missed those edits (socket down, or a rebuilt normalizer whose
    *  `_queuedMsgIds` starts empty) never receives them, so the chip outlives
    *  the row that justified it. Only ever REMOVES a claim. */
-  _reconcileQueueChips(items) {
-    const live = new Set((items || []).map((it) => String(it?.msgId || '')).filter(Boolean));
+  _reconcileQueueChips(items, held = null) {
+    // B-f3d9 U2a (主开发 r10243): `held` — the msgIds the wrapper took off its list that still wait for their «written» (the ACP
+    // normalizer's own word on the «written» road, where the un-listing no longer lands a bubble): their chip is no stale claim
+    const live = new Set([...(items || []).map((it) => String(it?.msgId || '')), ...(Array.isArray(held) ? held.map((x) => String(x || '')) : [])].filter(Boolean));
     for (const msg of this._messages || []) {
       if (msg?.queueState !== 'queued') continue;
       if (live.has(this._msgIdOf(msg))) continue;
@@ -2149,6 +2181,7 @@ class ChatView {
    *  command and a frame VibeSpace typed `steerable: false` (lane claude-steer-inject r2): no control that only refuses. */
   _queueChipSteer(msg) {
     if (!this._queueCaps().steer) return null;
+    if (this._queueHeld && this._queueHeld.has(this._msgIdOf(msg))) return null;   // B-f3d9 U2a: being handed — no press (its title says the wait only)
     const row = (this._queue || []).find((it) => it.msgId && this._msgIdOf(msg) === it.msgId);
     return row && row.steerable === false ? null : (m) => this._steerQueuedMessage(m);
   }
@@ -5177,6 +5210,7 @@ class ChatView {
   // src/message-window.js says where; a slab is already in order and passes none)
   _onCreateMessage(msg, place = null) {
     if (this._renderedMsgIds.has(msg.id)) return;
+    if (this._readOnly) this._queueEnded?.(msg);   // B-f3d9 U2b (r10243 (1)): a stopped session's rebuild — a bubble still «Queued» was never delivered
     // (the model chip reads no record it draws — not a `/model` echo, not an init: its facts are the SERVER's, the attach status and
     //  the `model-facts` broadcast — lane fable-52-cli-321 r4)
     if (!this._loadingHistory && msg.backendMeta?.reviewThreadId && msg.backendMeta?.delivery === 'detached') {
@@ -5594,9 +5628,10 @@ class ChatView {
     if (POINT_FIELDS.some((k) => k in fields)) this._renderers.patchRewindBtn(this._elements.get(id), msg);
     // Queue chip: a cheap in-place swap. A full re-render here would rebuild
     // the whole bubble (markdown, images, fold state) for a one-word badge.
-    if ('queueState' in fields || 'settling' in fields) {
+    if ('queueState' in fields || 'settling' in fields || 'queueWait' in fields) {
       const el = this._elements.get(id);
       if (el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._steerStops() });
+      this._chatInput?.setQueueWait?.(this._queueWaitNow());   // B-f3d9 U2b: the strip's head follows the running turn's facts
     }
 
     // Status transitions
@@ -5939,7 +5974,7 @@ class ChatView {
     // …and the SAME statement answers B-d963: a named list with 'steer' is a
     // wrapper that steers notifications; no list is a pre-verb-table build
     // that queues them (the legacy three are a mapping, not its words).
-    if (op.subtype === 'queue') { if (op.supported) this._setQueueSupported(true, Array.isArray(op.verbs) ? op.verbs : LEGACY_QUEUE_VERBS.slice(), { notifSteer: Array.isArray(op.verbs) ? op.verbs.map((v) => String(v)).includes('steer') : false }); this._setQueue(op.items); return; }
+    if (op.subtype === 'queue') { if (op.supported) this._setQueueSupported(true, Array.isArray(op.verbs) ? op.verbs : LEGACY_QUEUE_VERBS.slice(), { notifSteer: Array.isArray(op.verbs) ? op.verbs.map((v) => String(v)).includes('steer') : false }); this._setQueue(op.items, { held: op.held }); return; }
     // The outcome of ONE queue op: the strip row ends its pending state and,
     // on a refusal, wears the reason (the system card the normalizer also
     // emits scrolls away — the control the user pressed must speak too).
@@ -8010,7 +8045,7 @@ class ChatView {
    *  conversation is live here AND its running agent advertised them; { stopped } in a stopped view (the chip's words teach the road:
    *  resume, then …); null otherwise (an agent started before the update: no act, the words of before). */
   _undeliveredActsOf(msg) {
-    return undeliveredActsFor(msg, { readOnly: !!this._readOnly, live: !this._disconnected, advertised: this._undeliveredActsLive === true, act: (k, m, b) => this._undeliveredAct(k, m, b) });   // r4682 M3: Send again only with words
+    return undeliveredActsFor(msg, { readOnly: !!this._readOnly, live: !this._disconnected, advertised: this._undeliveredActsLive === true, act: (k, m, b) => this._undeliveredAct(k, m, b), noDoor: this._queuedAtEnd() === 'not-delivered' });   // r4682 M3: Send again only with words; B-f3d9 U2b: the stopped words follow the harness row's one fact
   }
   /** ONE request per press (the hub's door, src/server/undelivered-door.js — the person only, once); the answer is THIS window's,
    *  said here when refused; the end state reaches every window by the agent's own word (the chip changes, the acts go). */
@@ -8220,6 +8255,7 @@ class ChatView {
     this._messageList?.querySelectorAll?.('.chat-rewind-btn').forEach((b) => b.remove()); // B-437e: nothing to rewind in a read-only view
     if (this._chatInput) this._chatInput.setReadOnly();
     this._showResumeBar();
+    for (const m of this._messages || []) this._queueEnded?.(m);   // B-f3d9 U2b (r10243 (1)): the session ended — a bubble still «Queued» was never delivered
     this._refreshQueueChips?.();   // unit 3 (r4682 M2): a «not delivered» chip now teaches the road (resume, then …) and offers no act
   }
 
