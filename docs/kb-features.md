@@ -928,7 +928,14 @@ impossible rather than a review promise.
   passes it, stopping at the turn's own start, live and in a rebuild. A wrapper
   that dies mid-turn writes no turn end: the new process's first record (its
   `session`) ends the dead turn — its text closes and what it left waiting lands
-  at its end, never a turn late. A message still listed in the queue that died
+  at its end, never a turn late — but only when an earlier `session` naming the
+  SAME conversation was seen in that view: a new conversation's FIRST `session`
+  can come inside turn 1 (agy's first event after the sign-in gate's grace), and
+  that turn is alive; an init naming another id inside one live wrapper is no
+  death either. This road is a BELT that no production road reaches today: a
+  resume, a respawn and a cold restart are each a new session with a new journal
+  (the hub mints a new id and buffer at every create), so no release note claims
+  it. A message still listed in the queue that died
   with the process never reached the agent: it reads «Not delivered» («The
   conversation ended before the agent read this message — send it again») at the
   dead turn's end, and the strip's rows go; a later listing that names it again

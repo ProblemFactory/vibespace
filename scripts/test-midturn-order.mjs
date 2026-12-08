@@ -676,6 +676,29 @@ await guard('§14 died (r10099 (2))', async () => {
   const ms = byMsgId(sig.mm, 'm-m');
   ok(gateOf(ms) && ms.queueState === 'removed' && S(cOrder(sig.mm)) === S(['A', 'said:Starting t', 'sub:s1', 'sub:s2', 'said:Both revie', 'M[removed]', 'B', 'said:reply to B']) && sig.metas.some((o) => o.subtype === 'queue-putback' && o.by === 'exit' && o.n === 1),
     '(d) THE SIGTERM ROAD (queue_dropped by:\'exit\', then the new process\'s session): what stands is true — «Removed» (the queue died with its process; it will not run) and ONE put-back toast, the conversation ended and its words are back in the input box; landed at the dead turn\'s end, B\'s turn below it (RED at ba92f295a: it lands a turn late, below B\'s answer)', cOrder(sig.mm));
+  // A LATE FIRST SESSION IS NO DEATH (record 3509's round, lens two): on a new conversation agy's first event can come after the
+  // sign-in gate's grace, so its FIRST `session` arrives inside turn 1 — the turn is alive and the wrapper still holds M
+  const late = liveM(SCENE());
+  // the statuses of the cards that stood BEFORE the record (the first session adds the conversation's init card — a new card, not a change)
+  const ml = byMsgId(late.mm, 'm-m'), stat0 = late.mm.messages.map((x) => [x.id, x.status]), m0 = late.metas.length, o0 = late.ops.length;
+  late.mm.processLive(clone(SES()));   // the FIRST session record arrives now, inside turn 1
+  const lateQ = late.metas.filter((o) => o.subtype === 'queue').pop() || null, after = late.ops.slice(o0);
+  ok(gateOf(ml) && ml.queueState === 'queued' && S(late.mm.afloatIds()) === S([ml.id]) && gateOf(lateQ) && Array.isArray(lateQ.items) && lateQ.items.length > 0 && late.metas.slice(m0).every((o) => o.subtype !== 'queue'),
+    'A LATE FIRST `session` (inside turn 1 of a new conversation) ends nothing: the message the wrapper still holds stays «Queued», afloat, and the strip keeps its row (RED at 4a5aed700: «Not delivered», the strip emptied, while the wrapper still runs it)', { state: ml && ml.queueState, strip: lateQ && lateQ.items.length });
+  const statNow = new Map(late.mm.messages.map((x) => [x.id, x.status])), changed = stat0.filter(([id, st]) => statNow.get(id) !== st).map(([id]) => id);
+  ok(late.mm._turnLive === true && changed.length === 0 && !after.some((o) => o.op === 'edit' && o.fields && ('status' in o.fields || 'queueState' in o.fields)),
+    '…the turn is still live and NOTHING ended: no card closed, no chip changed by that record (RED at 4a5aed700: the turn ended as dead — its text closed, M stamped)', { live: late.mm._turnLive, edits: after.filter((o) => o.op === 'edit').length, changed });
+  for (const r of LAND()) late.mm.processLive(clone(r));
+  ok(S(cOrder(late.mm)) === S(END_ORDER), '…and the turn goes on: M lands at the head of the turn that takes it, as without the late record (RED at 4a5aed700: M stays «Not delivered» at turn 1\'s middle)', cOrder(late.mm));
+  const lateH = await rebuilt([...SCENE(), SES(), ...LAND()]);
+  // …and a SECOND session naming ANOTHER conversation inside one live wrapper (an init with a new id: adoptConversation's one guard) is
+  // no death either: that wrapper still holds its queue
+  const other = liveM([SES(), ...SCENE()]);
+  const mo = byMsgId(other.mm, 'm-m'), oo = other.ops.length, om = other.metas.length;
+  other.mm.processLive(clone({ ...SES(), sessionId: 'another-conversation' }));
+  ok(gateOf(mo) && mo.queueState === 'queued' && other.mm._turnLive === true && !other.ops.slice(oo).some((o) => o.op === 'edit') && other.metas.slice(om).every((o) => o.subtype !== 'queue'),
+    '…a second `session` that names ANOTHER conversation while a turn is live ends nothing: «Queued», the strip kept, the turn live (RED at 4a5aed700: the turn ended as dead, M «Not delivered»)', { state: mo && mo.queueState, live: other.mm._turnLive });
+  ok(S(cOrder(lateH.whole)) === S(END_ORDER) && S(cOrder(lateH.sliced)) === S(END_ORDER), '…and the history road draws the same', { whole: cOrder(lateH.whole), sliced: cOrder(lateH.sliced) });
   // a PLAIN session (no turn live: a fresh start, a resume) is exactly what it was
   const plain = liveM([SES(), ...SCENE(), A.end(1)]);
   const pm = byMsgId(plain.mm, 'm-m'), ids0 = S(idsOf(plain.mm)), n0 = plain.ops.length;
