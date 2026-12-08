@@ -11,7 +11,11 @@
 //   · THE PROGRAM only through VS_STEP0_RCLONE (the environment name the step0 row takes), handed by the coordinator's word from the coordinator's own
 //     path file; a value that names no file is refused by name (red, the suite stops); NOT handed ⇒ a counted SKIP — no lookup, no PATH
 //   · NO MOUNT: `rclone rcd` (its remote control, rc `operations/list`) and `rclone serve http` (a VFS behind a loopback HTTP port, the
-//     refused cells) — nothing is mounted, no FUSE, no mount point
+//     refused cells) — nothing is mounted, no FUSE, no mount point — EXCEPT P1 and P2 (主开发 r10263): each ONE mount in step zero's form
+//     (the handed program, the hub's own argv for a OneDrive storage, its mount point and cache under this run's scratch root, no control
+//     socket, nothing under the short shared socket folder), lazily unmounted FIRST on every way out; a mount still standing after its
+//     cell is said LOUDLY (red, its path: this run's scratch). P0 mounts nothing. The P cells start NO hub: the product's own calls run as
+//     functions in this process over a manager built on the cell's own scratch folder; the owner's mount point is never named
 //   · NO VENDOR: every remote this run names points at its stand-in on the loopback (127.0.0.1), in a config file of the run's own under
 //     its scratch root (`--config` and RCLONE_CONFIG); HOME is a scratch one; the person's config is never named or read. The refused
 //     sign-in cell (R1) names a OneDrive remote whose TOKEN URL is the stand-in's; its API host is the program's own and is NEVER
@@ -64,6 +68,11 @@
 //      the first row's never listened in 20 s) — the daemon's own log lines at the hub's level (NOTICE)
 //   R2 A REFUSED READ: `rclone serve http` of the WebDAV stand-in; the listing answered, the file's GET answered 401; one read of the
 //      file — the daemon's own log lines
+//   P0 P1 P2 THE PRESSURE CELLS (主开发 r10257 (d) / r10263): how many requests the hub's OWN walks and checks make, counted by a
+//      WebDAV stand-in of a folder tree — P0 the fresh checks alone (no mount); P1 a mount with the OneDrive row's cap (2 a second, its
+//      burst 20): a connect, the idle sweeps, the compressed hour, the fall-due; P2 as P1 with the burst at 4. Their block below says
+//      the stand-in, the hub's calls, the mount and THE CLOCKS (the folder cache at 60 s standing for the hour; A2's ten minutes moved by
+//      its own map); their table names the compression on every line, and what only the OneDrive backend asks as READ FROM THE SOURCE
 // The program's timeout flags are the hub's own (src/mount-argv.js rcloneMountArgs, the cached mount's argv), read here, never typed;
 // its Go version is its own (`rclone version`), printed.
 // THE RESULT: two tables — the listing cells (the listing's end; every try of the folder: its connection, its time, what the stand-in
@@ -72,13 +81,13 @@
 // VS_SILENT_STREAM_TABLE (not handed ⇒ red by name): a row cut by its bound keeps what it measured (r10114 (i)). Measures are said,
 // not judged; a premise that does not form is NOT FORMED (red).
 // THE CELLS TO RUN (主开发 r10065): the row hands their list in VS_SILENT_STREAM_CELLS (ids, comma or space between), judged BEFORE
-// anything starts — an unknown id refused by name, nothing started; not handed ⇒ all twenty-six, in the order above. HANDED, THEY RUN IN
+// anything starts — an unknown id refused by name, nothing started; not handed ⇒ all twenty-nine, in the order above. HANDED, THEY RUN IN
 // THE HANDED ORDER (r10114), each once. The first row ran seven (C0 D1 D2 D3 L1 R1 R2); the second D4 D5 D3 D2 R1 R2 (D2 again as the
 // row's control); the third D6 D7 D3 D8 D9 D2 (r10132: D3 the control of the held-back close, D2 the row's); the fourth's cells
 // K1 M1 C1 C2 C3 (r10137), ordered after the third is read. The W and S cells answered a wait the coordinator withdrew; they run only on a later word.
 // WORST TIME by its own arithmetic: the sum of the handed cells' deadlines — a listing cell 300 s cap + 20 s readiness + 30 s warm
 // listing (+ 10 s watch for a deaf cell) + 15 s; a cost cell 2 × 300 s (its two phases) + 20 + 30 + 15; R1 300 + 120 + 5 + 15; R2
-// 300 + 20 + 5 + 15 — the third row's six ≈ 38 min, the fourth's five ≈ 46 min, all twenty-six ≈ 176 min; set-up aside. The run prints its own figure for the cells it was handed.
+// 300 + 20 + 5 + 15 — the third row's six ≈ 38 min, the fourth's five ≈ 46 min, all twenty-six ≈ 176 min; the P cells' own figures 90 s, 900 s and 900 s (P0, P1, P2: ≈ 32 min with their slack); set-up aside. The run prints its own figure for the cells it was handed.
 // Run: node scripts/test-mount-silent-stream.mjs   (the box row the coordinator orders; the lane that wrote it ran none)
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -106,20 +115,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // THE EXIT BELT, registered BEFORE the scratch root (whose removal scratch.mjs registers at its making): every rclone by its own handle,
 // once its pid and start time read again match; then anything rooted in the scratch root, by root
 const held = new Set();
+// 主开发 r10263: the P cells' OWN mount points (under the scratch root, never another), each lazily unmounted FIRST on every way out
+const mountsOwned = new Set();
+let FUSERMOUNT = null;
+const unmountQuiet = (mp) => { if (!FUSERMOUNT) return; try { spawnSync(FUSERMOUNT, ['-u', '-z', mp], { timeout: 5000, stdio: 'ignore' }); } catch { } };
 let ROOT = null;
 const startOf = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return st.slice(st.lastIndexOf(')') + 2).split(' ')[19] || null; } catch { return null; } };
 const endHeld = (h) => { if (h.child.exitCode === null && h.child.signalCode === null && (!h.start || startOf(h.pid) === h.start)) { try { h.child.kill('SIGKILL'); } catch { } } held.delete(h); };
-const cleanup = () => { for (const h of [...held]) endHeld(h); if (ROOT) { try { endRootedProcesses(ROOT); } catch { } } };
+const cleanup = () => { for (const mp of mountsOwned) unmountQuiet(mp); for (const h of [...held]) endHeld(h); if (ROOT) { try { endRootedProcesses(ROOT); } catch { } } };
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 
 // THE CELLS TO RUN, judged first (主开发 r10065): before the program is looked at, before any directory, certificate or listen
-const CELL_IDS = Object.freeze(['C0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'K1', 'M1', 'L1', 'W1', 'W2', 'W3', 'S1', 'S2', 'S3', 'S4', 'S5', 'C1', 'C2', 'C3', 'R1', 'R2']);
+const CELL_IDS = Object.freeze(['C0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'K1', 'M1', 'L1', 'W1', 'W2', 'W3', 'S1', 'S2', 'S3', 'S4', 'S5', 'C1', 'C2', 'C3', 'R1', 'R2', 'P0', 'P1', 'P2']);
 const GRACED = new Set(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'K1', 'M1']);
 const COSTED = new Set(['C1', 'C2', 'C3']);
+// 主开发 r10263 (the P cells): P0's three fresh processes each bounded by the product (15 s, 20 s, 20 s) and the stand-in's start; a
+// mount cell by its phases' own bounds (readiness 20 s, a sweep's two probes 26 s, the checks 55 s twice, two walks and two sync passes
+// 120 s each, the wait for the compressed hour 75 s, five idle sweeps) — said as one figure each
+const PRESS_WORST_S = { P0: 90, P1: 900, P2: 900 };
 // one cell's worst, by its own arithmetic: its cap, its readiness, its warm listing, its grace watch (a served cell: its cap, its readiness,
 // the 5 s its log is given); its DEADLINE is that plus SLACK_S, and it ends the cell whatever stands
-const worstS = (id) => (id === 'R1' ? CAP_S + R1_READY_MS / 1000 + 5 : id === 'R2' ? CAP_S + READY_MS / 1000 + 5 : COSTED.has(id) ? 2 * CAP_S + READY_MS / 1000 + WARM_MS / 1000 : CAP_S + READY_MS / 1000 + WARM_MS / 1000 + (GRACED.has(id) ? GRACE_S : 0));
+const worstS = (id) => (PRESS_WORST_S[id] ? PRESS_WORST_S[id] : id === 'R1' ? CAP_S + R1_READY_MS / 1000 + 5 : id === 'R2' ? CAP_S + READY_MS / 1000 + 5 : COSTED.has(id) ? 2 * CAP_S + READY_MS / 1000 + WARM_MS / 1000 : CAP_S + READY_MS / 1000 + WARM_MS / 1000 + (GRACED.has(id) ? GRACE_S : 0));
 const ASKED = String(process.env.VS_SILENT_STREAM_CELLS || '').split(/[\s,]+/).filter(Boolean);
 const UNKNOWN = ASKED.filter((x) => !CELL_IDS.includes(x));
 if (UNKNOWN.length) { ok(false, `VS_SILENT_STREAM_CELLS names ${UNKNOWN.length} cell(s) this suite does not have (${UNKNOWN.join(', ')}; it has ${CELL_IDS.join(' ')}) — refused by name, nothing started`); report(); }
@@ -329,8 +346,8 @@ function farOf(pid) {
   return far;
 }
 // one program, held by number and start; its readiness bounded at READY_MS (never charged to a cell's cap); its sockets sampled
-async function program(args, ready, ctx, readyMs = READY_MS) {
-  const child = spawn(RCLONE, args, { cwd: ROOT, env: ENV, stdio: ['ignore', 'ignore', 'ignore'] });
+async function program(args, ready, ctx, readyMs = READY_MS, env = ENV) {
+  const child = spawn(RCLONE, args, { cwd: ROOT, env, stdio: ['ignore', 'ignore', 'ignore'] });
   const h = { child, pid: child.pid, start: null, spawnError: null, exited: null, far: new Set(), stop: false, sampler: null };
   h.end = async () => { h.stop = true; await h.sampler; for (const x of farOf(h.pid)) h.far.add(x); endHeld(h); };
   ctx.h = h;
@@ -448,8 +465,15 @@ const COST = new Map([
   ['C2', ['THE COST, HTTP/1.1 (--disable-http2)', { h1: true }]],
   ['C3', ['THE COST, each connection used once (--disable-http-keep-alives)', { extraArgs: ['--disable-http-keep-alives'] }]],
 ]);
+// 主开发 r10257 (d) / r10263: THE PRESSURE CELLS — what the hub's OWN walks and checks ask of a storage, counted at a WebDAV stand-in.
+// P0 FIRST and alone of a mount: the fresh checks (three processes); P1 / P2 a MOUNT in step zero's form, the cap's burst at 20 / at 4
+const PRESS = new Map([
+  ['P0', ['THE FRESH CHECKS, no mount: the hub\'s three fresh processes (an lsf of the root; an lsf of its files; one byte of the first) against the stand-in', {}]],
+  ['P1', ['A MOUNT in step zero\'s form, the hub\'s own argv for a OneDrive storage (its rate 2 a second, its burst 20): a connect, the idle sweeps, the compressed hour, the fall-due', { burst: 20 }]],
+  ['P2', ['as P1 with the cap\'s burst at 4 (the same rate): the fall-due side by side with P1\'s', { burst: 4 }]],
+]);
 // the suite's own cells are the list it judged the handed ids against
-ok(JSON.stringify([...LISTING.keys(), ...COST.keys(), ...REFUSED.keys()]) === JSON.stringify(CELL_IDS), `the cells defined are the ${CELL_IDS.length} the handed list is judged against (${CELL_IDS.join(' ')})`);
+ok(JSON.stringify([...LISTING.keys(), ...COST.keys(), ...REFUSED.keys(), ...PRESS.keys()]) === JSON.stringify(CELL_IDS), `the cells defined are the ${CELL_IDS.length} the handed list is judged against (${CELL_IDS.join(' ')})`);
 
 // EVERY CELL ENDS BY A DEADLINE OF ITS OWN (r10114 (ii)): its worst by its own arithmetic plus SLACK_S; at it, what stands is ended by its
 // own handles (the calls in flight, the program, the stand-in) and the cell says NOT ENDED — a red line naming the suite, never a hang
@@ -487,6 +511,7 @@ function writeTable(final) {
     '## the listing cells (times from the measured listing\'s start)', '', head, `|${'---|'.repeat(11)}`, ...rows.map(line), '',
     '## the cost cells (no deaf connection; a stand-in that answers at once)', '', chead, `|${'---|'.repeat(5)}`, ...costRows.map(cline), '',
     '## the refused cells', '', rhead, `|${'---|'.repeat(5)}`, ...refusedRows.map(rline), '',
+    ...(pressRows.length || RUN_IDS.some((x) => PRESS.has(x)) ? ['## the pressure cells (主开发 r10263): the requests the hub\'s OWN walks and checks make, counted by a WebDAV stand-in', '', ...PRESS_CLOCKS, '', phead, `|${'---|'.repeat(8)}`, ...pressRows.map(pline), '', ...pressNotes, '', ...SOURCE_LINES, ''] : []),
     '## every frame the client sent and the server sent, cell by cell (the stand-in\'s clock; a deaf connection\'s server frames dropped, never parsed)', '', ...frameText,
   ].join('\n');
   try { fs.writeFileSync(OUT, table); } catch (e) { ok(false, `the table could not be written to the handed path (${e.code || e.message})`); }
@@ -598,9 +623,277 @@ async function refusedRun(id) {
   ok(formed && log.length > 0, `${id}: its premise formed on the stand-in's record (${recSay}${id === 'R1' ? `; the read ${h.ready ? 'made' : `NOT made: ${h.why()}`}` : ''}) and the daemon wrote ${log.length} line(s) at NOTICE${formed && log.length ? '' : ' — NOT FORMED'}`);
 }
 
+// ── THE PRESSURE CELLS (主开发 r10257 (d) / r10263): HOW MANY REQUESTS THE HUB's OWN WALKS AND CHECKS MAKE ──
+// THE STAND-IN: a WebDAV folder tree served from this process's memory on the loopback (plain HTTP/1.1: what is counted here is
+// requests, never a transport), EVERY request recorded with its time to the millisecond — a PROPFIND of a folder (Depth 1) lists its
+// children, Depth 0 the item alone, a GET a file's bytes (its Range honoured); a write is refused (403) and recorded, nothing is written.
+// THE TREE: two files at the root and the told folder `ctx`: 3 folders under it, each 2, each 2, each 1 — four levels (the Context
+// walk's own depth), 34 folders with one note each.
+// THE HUB's OWN CALLS, made as functions in THIS process — NO hub is started, no data folder but the cell's own scratch one is named:
+// a MountManager built over that folder (its record a OneDrive storage, so its row, its checks and their clock are OneDrive's), its
+// record's remote RESOLVED to the stand-in by the suite's own `_rcloneFor` (the record's config only — the checks' argv, bounds and
+// clock are the product's), its program the handed one (`rcloneBin`); THE STARTER is the suite's own, each child held and bounded.
+//   A1 the liveness sweep's two probes: src/mounts.js _probeMountpoint (`ls -d`, then `ls` of the root), at the row's own bounds
+//   A2 the fresh checks: src/mounts.js _accessErrorFor (its 10-minute clock) → _probeBackendAccess + _probeBackendRead
+//   A5 the Context table's walk of a told folder: the product's SafeFs worker op `contextFiles` (task-groups _readSig's walk)
+//   A7 the remote machine's sync pass: src/ctx-sync.js syncGroupCtxOverDevice, its device a stand-in that keeps nothing
+// THE MOUNT (P1 / P2), in step zero's form: the handed program, the hub's own argv for a OneDrive storage by the product's builder
+// (src/mount-argv.js rcloneMountArgs, the OneDrive row), its mount point and cache in this run's scratch root, no control socket; ended
+// by a lazy unmount FIRST on every way out (the exit belt above), and A MOUNT LEFT STANDING IS SAID LOUDLY (red, its path named).
+// THE CLOCKS, said on every line of the table: the folder cache at 60 s STANDS FOR THE ROW's HOUR (60× compressed); A2's ten minutes
+// are moved by its own map (`_oauthProbeAt`), never waited; every other time is real.
+const PROVIDERS_P = require(path.join(REPO, 'src/mount-providers/index.js'));
+const ONEDRIVE_ROW = PROVIDERS_P.rowOf('onedrive');
+const LIV_P = require(path.join(REPO, 'src/mount-liveness.js'));
+const CTX_P = require(path.join(REPO, 'src/ctx-sync.js'));
+const { SafeFs: SafeFsP } = require(path.join(REPO, 'src/safe-fs.js'));
+const CS_P = require(path.join(REPO, 'src/server/child-starter.js'));
+const MM_P = require(path.join(REPO, 'src/mounts.js')).MountManager;
+const FAN = [3, 2, 2, 1], DIR_CACHE_STANDS = '60s', DIR_CACHE_FOR = '1h', STANDS_MS = 60000, TEN_MIN_MS = 10 * 60000, IDLE_EVERY_MS = 10000;
+const PRESS_CLOCKS = [
+  `THE CLOCKS: on P1 and P2 the folder cache is ${DIR_CACHE_STANDS} STANDING FOR THE ROW's ${DIR_CACHE_FOR} (60× compressed: a «+60 s» there is the row's «+1 h»); A2's ten minutes are moved by its own map, never waited; every other time on every line is real.`,
+  'THE STAND-IN speaks WebDAV (plain HTTP/1.1, the loopback): a «listing» is a PROPFIND of a folder (Depth 1), a «stat» one of an item alone (Depth 0), a «read» a GET or HEAD; it takes no write.',
+];
+const pressRows = [], pressNotes = [];
+const phead = '| cell | the moment | the product\'s own call | requests: all (listings · stats · reads · other) | first → last, from the moment\'s start | the busiest second | each request\'s time (s from the moment\'s start) | the clock |';
+const pline = (r) => `| ${r.id} | ${esc(r.label)} | ${esc(r.call)} | ${r.n} (${r.lists} · ${r.stats} · ${r.gets} · ${r.other}) | ${esc(r.span)} | ${r.busiest} | ${esc(r.times)} | ${esc(r.clock)} |`;
+const SOURCE_LINES = [
+  '## what only the OneDrive backend asks — READ FROM THE SOURCE at rclone v1.69.3 (backend/onedrive/onedrive.go), NEVER measured here: the stand-in speaks WebDAV',
+  '- EVERY rclone process of a OneDrive storage — the daemon, and EACH of the fresh checks\' three — asks the drive\'s ROOT ITEM once at its start: onedrive.go 1110 (NewFs: readMetaDataForPath of ""; the hub hands no root folder id). So a connect adds 1 for the daemon and every turn of the fresh checks adds 3.',
+  '- the daemon\'s CHANGE POLL: its first delta request once at its start (onedrive.go 2818), then ONE every --poll-interval (2845-2847, the ticker: the row\'s 1 m, so 60 an hour), each by f.srv.CallJSON alone (2869-2875: outside the pacer, no retry), under the cap (fs/fshttp/http.go 327: accounting.LimitTPS in RoundTrip).',
+  '- a refused FIRST delta request ends the poll for that daemon\'s life (onedrive.go 2819-2821); a refused later one empties its token (2847, its runner\'s early return 2889-2891) — v1.76.0 keeps the token and retries under the pacer.',
+];
+const press = { starter: false, flags: null };
+const hasFlagP = (name) => {
+  if (press.flags === null) press.flags = spawnSync(RCLONE, ['help', 'flags'], { encoding: 'utf8', timeout: 20000, env: ENV, cwd: ROOT }).stdout || '';
+  return new RegExp(`(^|\\s)--${name.replace(/[-]/g, '\\-')}(\\s|=|$)`, 'm').test(press.flags);
+};
+const mountedAt = (mp) => { try { return fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').some((l) => l.split(' ')[4] === mp); } catch { return false; } };
+const ownMounts = () => { try { return fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').filter((l) => String(l.split(' ')[4] || '').startsWith(`${ROOT}${path.sep}`)).length; } catch { return -1; } };
+/** THE TREE: path ('/a/' a folder, '/a/b.md' a file) → {dir, kids} | {dir: false, size} */
+function pressTree() {
+  const T = new Map();
+  const add = (parent, name, isDir, size = 12) => { T.get(parent).kids.push(isDir ? `${name}/` : name); T.set(parent + name + (isDir ? '/' : ''), isDir ? { dir: true, kids: [] } : { dir: false, size }); };
+  T.set('/', { dir: true, kids: [] });
+  add('/', 'a.txt', false, 8); add('/', 'b.txt', false, 8); add('/', 'ctx', true);
+  const grow = (p, lvl) => { add(p, 'note.md', false); if (lvl >= FAN.length) return; for (let i = 1; i <= FAN[lvl]; i++) { add(p, `f${lvl + 1}-${i}`, true); grow(`${p}f${lvl + 1}-${i}/`, lvl + 1); } };
+  grow('/ctx/', 0);
+  return T;
+}
+const TREE_FOLDERS = [...pressTree().entries()].filter(([k, e]) => e.dir && k.startsWith('/ctx/')).length;   // 34: the told folder and its 33
+async function treeStandIn(T) {
+  const t0 = Date.now();
+  const S = { rec: [], armedAt: 0, cellEndAt: Infinity, at: () => Math.round((Date.now() - t0) / 100) / 10, ms: () => Date.now() - t0 };
+  const entry = (href, e) => `<d:response><d:href>${href}</d:href><d:propstat><d:prop>${e.dir ? '<d:resourcetype><d:collection/></d:resourcetype>' : `<d:resourcetype/><d:getcontentlength>${e.size}</d:getcontentlength>`}<d:getlastmodified>Mon, 07 Dec 2026 00:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
+  const bytesOf = (p, e) => Buffer.from(`${p}\n${'.'.repeat(e.size)}`).subarray(0, e.size);
+  const srv = http.createServer((req, res) => {
+    let p = '/'; try { p = decodeURIComponent(String(req.url || '/').split('?')[0]); } catch { p = String(req.url || '/'); }
+    const depth = String(req.headers.depth === undefined ? 'infinity' : req.headers.depth);
+    const r = { n: S.rec.length + 1, ms: S.ms(), method: req.method, path: p, depth, status: 0 };
+    S.rec.push(r);
+    req.resume();
+    const send = (status, headers, body) => { r.status = status; try { res.writeHead(status, headers); res.end(body); } catch { } };
+    const key = T.has(p) ? p : T.has(`${p}/`) ? `${p}/` : null, e = key ? T.get(key) : null;
+    if (req.method === 'PROPFIND') {
+      if (!e) return send(404, { 'content-type': 'text/plain' }, 'not here');
+      const kids = e.dir && depth !== '0' ? e.kids.map((k) => entry(key + k, T.get(key + k))).join('') : '';
+      return send(207, { 'content-type': 'application/xml; charset=utf-8' }, `<?xml version="1.0" encoding="utf-8"?>\n<d:multistatus xmlns:d="DAV:">${entry(key, e)}${kids}</d:multistatus>\n`);
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      if (!e || e.dir) return send(404, { 'content-type': 'text/plain' }, 'not here');
+      const all = bytesOf(key, e), m = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range || ''));
+      if (m) {
+        const a = Number(m[1]), b = m[2] === '' ? all.length - 1 : Math.min(Number(m[2]), all.length - 1);
+        if (a >= all.length) return send(416, { 'content-range': `bytes */${all.length}` }, '');
+        return send(206, { 'content-type': 'application/octet-stream', 'content-range': `bytes ${a}-${b}/${all.length}`, 'content-length': b - a + 1 }, req.method === 'HEAD' ? '' : all.subarray(a, b + 1));
+      }
+      return send(200, { 'content-type': 'application/octet-stream', 'content-length': all.length }, req.method === 'HEAD' ? '' : all);
+    }
+    send(403, { 'content-type': 'text/plain' }, 'the stand-in takes no write');
+  });
+  const sockets = new Set();
+  srv.on('connection', (so) => { sockets.add(so); so.on('close', () => sockets.delete(so)); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  S.port = srv.address().port;
+  S.close = async () => { for (const so of sockets) { try { so.destroy(); } catch { } } await new Promise((r) => { try { srv.close(() => r()); } catch { r(); } setTimeout(r, 3000).unref(); }); };
+  return S;
+}
+/** THE STARTER, the suite's own (as step zero's): each child spawned here, held by number and start, ended at its bound */
+function pressStarter() {
+  if (press.starter) return;
+  press.starter = true;
+  CS_P.setChildStarter({ run: (cmd, args, o = {}) => new Promise((res) => {
+    const env = o.wholeEnv && o.env ? o.env : { ...ENV, ...(o.envAdd || {}) };
+    let c = null;
+    try { c = spawn(cmd, args, { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { res({ started: false, code: null, error: String((e && e.message) || e) }); return; }
+    const h = { child: c, pid: c.pid, start: null };
+    held.add(h);
+    setImmediate(() => { h.start = startOf(c.pid); });
+    const out = [], err = [];
+    let size = 0, done = false;
+    c.stdout.on('data', (d) => { if (size < (1 << 20)) { out.push(d); size += d.length; } });
+    c.stderr.on('data', (d) => { if (err.length < 64) err.push(d); });
+    const timer = setTimeout(() => { if (done) return; done = true; if (o.onTimeout) { try { o.onTimeout(c.pid); } catch { } } try { c.kill('SIGKILL'); } catch { } res({ started: true, timedOut: true }); }, o.timeoutMs || 20000);
+    c.on('error', (e) => { held.delete(h); if (done) return; done = true; clearTimeout(timer); res({ started: false, code: null, error: String((e && e.message) || e) }); });
+    c.on('close', (code) => { held.delete(h); if (done) { if (o.onLateExit) { try { o.onLateExit(code); } catch { } } return; } done = true; clearTimeout(timer); res({ started: true, code, stdout: Buffer.concat(out).toString(), stderr: Buffer.concat(err).toString() }); });
+  }) });
+}
+/** the hub's manager over the cell's own scratch folder: its record a OneDrive storage, its remote resolved to the stand-in */
+function pressManager(id, port) {
+  const dataDir = path.join(ROOT, `hub-${id}`);
+  fs.mkdirSync(dataDir, { recursive: true });
+  const mm = new MM_P({ dataDir, broadcast: () => { } });
+  mm.maybeUpgradePinnedRclone = () => { }; mm.rcloneAvailable = () => true; mm.rcloneBin = () => RCLONE;
+  mm._rcloneFor = () => ({ env: { ...ENV, RCLONE_CONFIG_VS_TYPE: 'webdav', RCLONE_CONFIG_VS_URL: `http://127.0.0.1:${port}/`, RCLONE_CONFIG_VS_VENDOR: 'other' }, remote: 'VS:' });
+  const rec = { id: 'od', name: 'od', type: 'onedrive', desired: 'mounted' };
+  mm._state.mounts.push(rec);
+  return { mm, rec };
+}
+/** a moment's requests, by kind, with their times from the moment's start */
+function statOf(S, ph) {
+  const rs = S.rec.slice(ph.from, ph.to);
+  const lists = rs.filter((r) => r.method === 'PROPFIND' && r.depth !== '0').length, stats = rs.filter((r) => r.method === 'PROPFIND' && r.depth === '0').length;
+  const gets = rs.filter((r) => r.method === 'GET' || r.method === 'HEAD').length, t = rs.map((r) => r.ms - ph.m0);
+  let busiest = 0;
+  for (let i = 0, j = 0; i < t.length; i++) { while (t[i] - t[j] >= 1000) j++; busiest = Math.max(busiest, i - j + 1); }
+  return { n: rs.length, lists, stats, gets, other: rs.length - lists - stats - gets, busiest,
+    span: t.length ? `+${(t[0] / 1000).toFixed(2)} → +${(t[t.length - 1] / 1000).toFixed(2)} s (the moment took ${((ph.m1 - ph.m0) / 1000).toFixed(2)} s)` : `none (the moment took ${((ph.m1 - ph.m0) / 1000).toFixed(2)} s)`,
+    times: t.length ? t.slice(0, 48).map((x) => (x / 1000).toFixed(2)).join(' ') + (t.length > 48 ? ` … ${t.length} in all` : '') : '—' };
+}
+/** one moment: its requests are those the stand-in recorded between its start and its end (the moments run one after another) */
+function momentOf(S, list) {
+  return async (label, call, clock, fn) => {
+    const ph = { label, call, clock, from: S.rec.length, m0: S.ms(), said: '' };
+    let r;
+    try { r = await fn(); } catch (e) { r = `it threw: ${(e && e.message) || e}`; }
+    ph.to = S.rec.length; ph.m1 = S.ms(); ph.said = typeof r === 'string' ? r : JSON.stringify(r);
+    list.push(ph);
+    console.log(`  ${label} — ${ph.said} — ${ph.to - ph.from} request(s)`);
+    return r;
+  };
+}
+// P0 — THE FRESH CHECKS, no mount (主开发 r10263: first, and standing alone if the mount scenes are ever refused)
+async function checksCell(id, ctx) {
+  const T = pressTree(), S = ctx.S = await treeStandIn(T);
+  pressStarter();
+  const { mm, rec } = pressManager(id, S.port), phases = [], moment = momentOf(S, phases);
+  const acc = await moment('the access check: ONE fresh process, an lsf of the root (depth 1)', 'src/mounts.js _probeBackendAccess', 'real', () => mm._probeBackendAccess(rec));
+  const rd = await moment('the read check: TWO fresh processes, an lsf of the root\'s files, then one byte of the first', 'src/mounts.js _probeBackendRead', 'real', () => mm._probeBackendRead(rec));
+  S.cellEndAt = S.at();
+  await S.close();
+  return { id, S, phases, acc, rd };
+}
+// P1 / P2 — A MOUNT in step zero's form
+async function mountCell(id, { burst }, ctx) {
+  const T = pressTree(), S = ctx.S = await treeStandIn(T);
+  pressStarter();
+  const mp = path.join(ROOT, `mp-${id}`), cache = path.join(ROOT, `cache-${id}`), log = ctx.log = path.join(LOGS, `${id}.log`);
+  for (const d of [mp, cache]) fs.mkdirSync(d, { recursive: true });
+  if (!fs.existsSync(CONF)) fs.writeFileSync(CONF, '', { mode: 0o600 });
+  // the hub's OWN argv for a OneDrive storage's cached mount (the OneDrive row: its rate, its folder cache), by the product's builder;
+  // THREE cells changed and said: the folder cache 60 s for the hour; the change poll off (WebDAV has none to poll); the cap's burst
+  const argv = MA.rcloneMountArgs({ row: ONEDRIVE_ROW, remote: 'tree:', mountpoint: mp, cacheDir: cache, hasFlag: hasFlagP });
+  const swap = (f, v) => { const i = argv.indexOf(f); if (i > 0) { const was = argv[i + 1]; argv[i + 1] = v; return `${f} ${was} → ${v}`; } return `${f} NOT in the argv`; };
+  const swaps = [swap('--dir-cache-time', DIR_CACHE_STANDS), swap('--poll-interval', '0'), swap('--tpslimit-burst', String(burst))];
+  const env = { ...ENV, RCLONE_CONFIG_TREE_TYPE: 'webdav', RCLONE_CONFIG_TREE_URL: `http://127.0.0.1:${S.port}/`, RCLONE_CONFIG_TREE_VENDOR: 'other' };
+  mountsOwned.add(mp);
+  const h = await program([...argv, '--config', CONF, '--log-file', log], async () => mountedAt(mp), ctx, READY_MS, env);
+  const end0 = h.end;
+  h.end = async () => { unmountQuiet(mp); await end0(); };   // the mount FIRST, then its daemon by its handle
+  const phases = [], out = { id, S, h, phases, argv, swaps, burst, mp };
+  if (!h.ready) { out.notMounted = h.why(); await h.end(); await S.close(); return out; }
+  phases.push({ label: 'CONNECT: the daemon\'s start (its spawn to its mount standing, then 3 s)', call: 'rclone mount with the hub\'s argv', clock: `the folder cache ${DIR_CACHE_STANDS} for ${DIR_CACHE_FOR}`, from: 0, m0: 0, to: 0, m1: 0, said: '' });
+  await sleep(3000);
+  phases[0].to = S.rec.length; phases[0].m1 = S.ms(); phases[0].said = 'mounted';
+  const { mm, rec } = pressManager(id, S.port), moment = momentOf(S, phases), P = LIV_P.probeCell(ONEDRIVE_ROW);
+  const pool = new SafeFsP({ poolSize: 1, name: `press-${id}` });
+  const dm = { runCmd: async () => ({ stdout: '' }), fsMkdir: async () => { }, fsWrite: async () => { }, fsWriteStream: async () => { }, fsReadRange: async () => null, fsStat: async () => ({ stat: null }) };
+  const hosts = { deviceBounded: async () => dm };
+  const CTXD = path.join(mp, 'ctx'), C = `the folder cache ${DIR_CACHE_STANDS} for ${DIR_CACHE_FOR}`;
+  const sweep = async () => { const a = await mm._probeMountpoint(mp, P.attrMs, 'attr'); const l = a.health === 'ok' ? await mm._probeMountpoint(mp, P.listMs) : { health: 'skipped' }; return `ls -d ${a.health} (${a.ms} ms) · ls ${l.health}${l.ms !== undefined ? ` (${l.ms} ms)` : ''}`; };
+  const checks = async () => { const said = await mm._accessErrorFor(rec, mp, 'ok'); return `its answer ${said === null ? 'null (no error)' : said === undefined ? 'undefined (nothing proven)' : JSON.stringify(String(said).slice(0, 80))}`; };
+  const walk = async () => { const r = await pool.call('contextFiles', { path: CTXD, cap: 401 }, { timeoutMs: 120000 }); out.lastWalk = Array.isArray(r) ? r.length : -1; return `${Array.isArray(r) ? r.length : '?'} file(s) named`; };
+  const sync = async () => { const r = await CTX_P.syncGroupCtxOverDevice({ hosts, hostId: 'stand-in-machine', group: { id: 'g-press', contextDir: CTXD }, remoteDir: '/stand-in/ctx' }); out.lastPushed = r.pushed; return `${r.pushed} file(s) read and handed to a stand-in device that keeps nothing`; };
+  try {
+    out.sweep1 = await moment('CONNECT: the first sweep\'s two probes (ls -d, then ls of the root)', 'src/mounts.js _probeMountpoint ×2', C, sweep);
+    out.checks1 = await moment('CONNECT: the fresh checks\' first turn (three processes, OUTSIDE the daemon: its cap and pacer do not hold them)', 'src/mounts.js _accessErrorFor → _probeBackendAccess + _probeBackendRead', C, checks);
+    out.walk1 = await moment(`CONNECT: the Context table's walk of a told folder (${TREE_FOLDERS} folders, four levels; the folder cache empty)`, 'the SafeFs op contextFiles (task-groups _readSig)', C, walk);
+    out.walk1Files = out.lastWalk;
+    const walkedAt = S.ms();
+    out.sync1 = await moment('CONNECT: the remote machine\'s sync pass (the whole folder walked, every file read)', 'src/ctx-sync.js syncGroupCtxOverDevice', C, sync);
+    out.sync1Pushed = out.lastPushed;
+    out.walkIn = await moment('INSIDE THE FOLDER CACHE: the same walk again', 'the SafeFs op contextFiles', C, walk);
+    // THE IDLE SWEEPS until the compressed hour: each the two probes and the checks' clock (A2 runs only past its ten minutes)
+    for (let k = 1; S.ms() - walkedAt < STANDS_MS - IDLE_EVERY_MS && k <= 6; k++) {
+      await moment(`IDLE sweep ${k} (+${Math.round((S.ms() - walkedAt) / 1000)} s after the first walk): the two probes and the checks' clock`, '_probeMountpoint ×2 · _accessErrorFor', C, async () => `${await sweep()} · checks: ${await checks()}`);
+      await sleep(IDLE_EVERY_MS);
+    }
+    // A2's TEN MINUTES, by its own map: the clock it reads moved back past its bound — never waited
+    out.checks2 = await moment('THE FRESH CHECKS\' next turn: their clock moved past its ten minutes by its own map (_oauthProbeAt)', 'src/mounts.js _accessErrorFor', `A2's ${TEN_MIN_MS / 60000} min moved, not waited`, async () => { (mm._oauthProbeAt ??= new Map()).set(rec.id, Date.now() - TEN_MIN_MS - 1000); return checks(); });
+    // THE FALL-DUE: past the compressed hour from the first walk's end (+ 3 s, the kernel's own attribute time aside)
+    const left = walkedAt + STANDS_MS + 3000 - S.ms();
+    if (left > 0) await sleep(left);
+    out.sweepDue = await moment('THE FALL-DUE: the first sweep past the folder cache', 'src/mounts.js _probeMountpoint ×2', C, sweep);
+    out.walkDue = await moment('THE FALL-DUE: the Context table\'s walk past the folder cache — every folder it listed fell due together', 'the SafeFs op contextFiles', C, walk);
+    out.walkDueFiles = out.lastWalk;
+    out.syncDue = await moment('THE FALL-DUE: the remote machine\'s sync pass after it', 'src/ctx-sync.js syncGroupCtxOverDevice', C, sync);
+  } finally {
+    try { pool.close(); } catch { }
+    S.cellEndAt = S.at();
+    await h.end();
+    await sleep(500);
+    out.standing = mountedAt(mp);
+    await S.close();
+  }
+  return out;
+}
+async function pressRun(id) {
+  const [what, o] = PRESS.get(id);
+  console.log(`${id} ${what} — the cell's deadline ${worstS(id) + SLACK_S} s`);
+  const isMount = id !== 'P0';
+  if (isMount) {
+    FUSERMOUNT = FUSERMOUNT || (spawnSync('sh', ['-c', 'command -v fusermount3 || command -v fusermount'], { encoding: 'utf8' }).stdout || '').trim().split('\n')[0] || null;
+    if (!FUSERMOUNT || !fs.existsSync('/dev/fuse')) {
+      pressNotes.push(`- ${id}: NOT RUN — this machine has ${FUSERMOUNT ? 'no /dev/fuse' : 'no fusermount3 or fusermount'}; the mount scenes need both (P0 stands without them)`);
+      ok(false, `${id}: NOT RUN — no ${FUSERMOUNT ? '/dev/fuse' : 'fusermount3 / fusermount'} here, a mount scene needs it (never a pass)`);
+      return;
+    }
+  }
+  const before = ownMounts();
+  const c = await inDeadline(id, (ctx) => (isMount ? mountCell(id, o, ctx) : checksCell(id, ctx)));
+  const S = c.S || null, phases = c.phases || [];
+  for (const ph of phases) { const st = S ? statOf(S, ph) : { n: 0, lists: 0, stats: 0, gets: 0, other: 0, busiest: 0, span: '—', times: '—' }; pressRows.push({ id, label: `${ph.label} → ${ph.said}`, call: ph.call, clock: ph.clock, ...st }); }
+  if (isMount) {
+    pressNotes.push(`- ${id}: the hub's argv for a OneDrive storage, by the product's builder, three cells changed and said: ${(c.swaps || []).join(' · ') || '(not built)'}${c.notMounted ? ` — NOT MOUNTED: ${c.notMounted}` : ''}`);
+    if (c.argv) pressNotes.push(`- ${id}: its whole argv (the mount point and cache this run's own): ${c.argv.slice(3).join(' ')}`);
+  }
+  // a cell cut by its deadline never reached its own unmount: the suite tries once more, then A MOUNT STILL STANDING is said loudly
+  const mpOwn = path.join(ROOT, `mp-${id}`);
+  if (isMount && mountedAt(mpOwn)) { unmountQuiet(mpOwn); await sleep(500); }
+  const after = ownMounts(), standing = isMount && mountedAt(mpOwn);
+  console.log(`  (this run's own mounts under its scratch root: ${before} before the cell, ${after} after it)`);
+  pressNotes.push(`- ${id}: this run's own mounts under its scratch root — ${before} before the cell, ${after} after it${c.cut ? ` · the cell: ${c.cut}` : ''}`);
+  ok(!c.cut, `${id}: the cell ended by itself, inside its own deadline${c.cut ? ` — ${c.cut}` : ''}`);
+  if (isMount) ok(!standing, standing ? `${id}: A MOUNT LEFT STANDING at ${mpOwn} — the integrator ends it by identity (its mount point is this run's scratch)` : `${id}: its mount is gone after the cell (unmounted by the suite)`);
+  ok(!c.h || c.h.far.size === 0, `${id}: the program's own sockets reached nothing past the loopback (${c.h && c.h.far.size ? [...c.h.far].join(', ') : 'none'})`);
+  // each cell's premise, on the stand-in's own record
+  const lists = (key) => { const ph = phases.find((x) => x.label.startsWith(key)); return ph && S ? statOf(S, ph) : null; };
+  if (!isMount) {
+    const a = phases[0] && S ? statOf(S, phases[0]) : null, r = phases[1] && S ? statOf(S, phases[1]) : null;
+    const formed = c.acc === 'ok' && c.rd === 'ok' && !!a && a.n >= 1 && !!r && r.n >= 2;
+    ok(formed, `P0: its premise formed — the access check said «${c.acc}» (${a ? a.n : 0} request(s)), the read check «${c.rd}» (${r ? r.n : 0} request(s)): the hub's own checks reached the stand-in and were answered${formed ? '' : ' — NOT FORMED'}`);
+    return;
+  }
+  const w1 = lists('CONNECT: the Context'), wi = lists('INSIDE THE FOLDER CACHE'), wd = lists('THE FALL-DUE: the Context');
+  const formed = !c.notMounted && /ls -d ok/.test(String(c.sweep1 || '')) && c.walk1Files === TREE_FOLDERS && c.sync1Pushed === TREE_FOLDERS
+    && !!w1 && w1.lists >= TREE_FOLDERS && !!wi && wi.lists === 0 && !!wd && wd.lists >= TREE_FOLDERS && c.walkDueFiles === TREE_FOLDERS
+    && (c.swaps || []).every((x) => !/NOT in the argv/.test(x));
+  ok(formed, `${id}: its premise formed — mounted, the first walk named ${c.walk1Files} of ${TREE_FOLDERS} notes with ${w1 ? w1.lists : '?'} listing(s), the same walk inside the cache ${wi ? wi.lists : '?'} listing(s) (the cache holds), the fall-due walk ${wd ? wd.lists : '?'} listing(s), the sync pass read ${c.sync1Pushed} file(s); the three cells changed${formed ? '' : ' — NOT FORMED'}`);
+}
+
 // THE RUN, in the handed order; the table after every cell
 for (const id of RUN_IDS) {
-  if (LISTING.has(id)) await listingRun(id); else if (COST.has(id)) await costRun(id); else await refusedRun(id);
+  if (LISTING.has(id)) await listingRun(id); else if (COST.has(id)) await costRun(id); else if (PRESS.has(id)) await pressRun(id); else await refusedRun(id);
   done.push(id);
   writeTable(false);
 }
