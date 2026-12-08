@@ -156,8 +156,18 @@ async function stopBounded(k, id, opts, { must = false } = {}) {
 }
 function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: cliTmpOf(ROOT) }), XDG_RUNTIME_DIR: XDG0 };   // B-1279 (主开发 r8537 F4): never the session's bus, displays or temp folder; the runtime folder the run's own   // 主开发 r9710: ONE folder — the root cleared first, then the scrub handed the temp folder that stays (its cli-tmp, B-2241)
+const CLI_TMP = cliTmpOf(ROOT);   // 主开发 r10213 (b): the suite's CLI temp folder (B-2241), declared ONCE — BASE_ENV hands it to its scrub, each version probe names it at its start
+const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: CLI_TMP }), XDG_RUNTIME_DIR: XDG0 };   // B-1279 (主开发 r8537 F4): never the session's bus, displays or temp folder; the runtime folder the run's own   // 主开发 r9710: ONE folder — the root cleared first, then the scrub handed the temp folder that stays (its cli-tmp, B-2241)
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(HOME, { recursive: true });
+// 主开发 r10222 / r10228 (B-1279): EACH START's ENV BYTE FOR BYTE — a start's env with its temp folder NAMED at the start (r10130's form)
+// against the same env as it was, COMPARED AT EVERY START (r10228): silent when equal, red with the kind and the call when not; the
+// names printed once a kind (no value); the starts compared, a kind, counted in one closing line
+const envSaid = new Map(), envUnequal = [];
+const envUnequalWords = (kind, call, k, before, after) => (JSON.stringify(before) === JSON.stringify(after) ? '' : `r10228: the ${kind}'s env at its start ${k} (${call}) is NOT byte for byte what it was (every name, every value, their order)`);
+const envNamesLeg = (kind, call, before, after) => { const n = (e) => Object.keys(e || {}).join(' '), k = (envSaid.get(kind) || 0) + 1; envSaid.set(kind, k);
+  if (k === 1) { console.log(`  · r10222 the ${kind}'s env, names BEFORE: ${n(before)}`); console.log(`  · r10222 the ${kind}'s env, names AFTER:  ${n(after)}`); }
+  const red = envUnequalWords(kind, call, k, before, after); if (red) { envUnequal.push(`${kind}: ${call}`); ok(false, red, { before: n(before), after: n(after) }); } };
+const probeEnvLeg = (call) => envNamesLeg('version probe', call, driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }), driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }));   // 主开发 r10228: compared at EACH probe
 // r4 (takeover finding 2): vibespace-browser reads the ACCOUNT's home off its passwd entry, never $HOME — a
 // run whose scratch HOME stands in for the account's injects the passwd answer with a preload (the path baked
 // in, read from no environment); the CLI never sees the developer's real home
@@ -1455,7 +1465,8 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
   const D9 = require('../src/server/browser-dialogs.js');
   // the product's own resolver (past the VibeSpace shim — the push shell's PATH has data/bin first)
   const REAL9 = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let ver9 = null; try { ver9 = REAL9 ? execFileSync(REAL9, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+  if (REAL9) probeEnvLeg('leg 9 (REAL9)');
+  let ver9 = null; try { ver9 = REAL9 ? execFileSync(REAL9, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!ver9) skip(`${DRIVER.skip} ⑨ no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the surfaces leg needs it`);
   else await (async () => {
     const KR = scratch('mc9'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1541,7 +1552,8 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js');
   const D9 = require('../src/server/browser-dialogs.js');
   const REALg = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let verg = null; try { verg = REALg ? execFileSync(REALg, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+  if (REALg) probeEnvLeg('leg 9g (REALg)');
+  let verg = null; try { verg = REALg ? execFileSync(REALg, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!verg) skip(`${DRIVER.skip} ⑨b no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the egress leg needs it`);
   else await (async () => {
     const KR = scratch('mc9g'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1633,7 +1645,8 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js');
   const D10 = require('../src/server/browser-dialogs.js'), BL10 = require('../src/browser-login.js'), VE10 = require('../src/server/vault-engine.js');
   const REAL10 = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let ver10 = null; try { ver10 = REAL10 ? execFileSync(REAL10, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+  if (REAL10) probeEnvLeg('leg 10 (REAL10)');
+  let ver10 = null; try { ver10 = REAL10 ? execFileSync(REAL10, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!ver10) skip(`${DRIVER.skip} ⑩ no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the login leg needs it`);
   else await (async () => {
     const KR = scratch('mc10'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1815,6 +1828,18 @@ else if (AB && med) {
 
 if (med) med.shutdown();
 if (raw) raw.ws.close();
+// 主开发 r10222 (B-1279): WHAT THE JUDGE TAKES ON ITS WORD, THE RUN PROVES — the folder each version probe names (CLI_TMP) lies under the
+// suite's own root (a scratch folder of the run's own) and is the TMPDIR BASE_ENV carries to every start that spreads it (a version probe
+// has no product answer of its own: what the product's CLI reads is that TMPDIR, B-2241)
+{ const underRoot = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
+  const tmpFaults = (t, root = ROOT) => [!underRoot(t, root) && `its temp folder ${t} is not under its root ${root}`, t !== BASE_ENV.TMPDIR && `it names ${t} where BASE_ENV carries ${BASE_ENV.TMPDIR}`].filter(Boolean);
+  ok(tmpFaults(CLI_TMP).length === 0 && fs.existsSync(CLI_TMP), `r10222: the temp folder the version probes name at their starts (${CLI_TMP}) lies under the suite's own root, a scratch folder of the run's own, and is the TMPDIR BASE_ENV carries`, tmpFaults(CLI_TMP));
+  const planted = path.join(path.dirname(ROOT), `${path.basename(ROOT)}-elsewhere`, 'cli-tmp');
+  ok(tmpFaults(planted).length === 2 && /is not under its root/.test(tmpFaults(planted)[0]), 'r10222 RED: a temp folder planted outside the root fails the leg', tmpFaults(planted)); }
+// 主开发 r10228: every start's env compared at ITS OWN start (above, each red there by its kind and its call) — counted a kind, and a planted red
+ok(envUnequal.length === 0 && ['version probe'].every((k) => envSaid.get(k) > 0), `r10228: each start's env compared at its own start, every one byte for byte what it was — ${[...envSaid].map(([k, c]) => `${k} ${c} start${c === 1 ? '' : 's'}`).join(', ')}`, envUnequal);
+{ const one = envUnequalWords('version probe', 'leg planted', 2, { A: '1', TMPDIR: '/r/t' }, { A: '1', TMPDIR: '/r/u' }), order = envUnequalWords('version probe', 'planted', 1, { A: '1', B: '2' }, { B: '2', A: '1' }), same = envUnequalWords('version probe', 'planted', 1, { A: '1', B: '2' }, { A: '1', B: '2' });
+  ok(one.includes("the version probe's env at its start 2 (leg planted) is NOT") && !!order && same === '', 'r10228 RED: a start whose env differs in one value, or only in the order of its names, is red by its kind and its call; an equal one is silent', { one, order, same }); }
 // B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
 endDone = endAll();
 console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);

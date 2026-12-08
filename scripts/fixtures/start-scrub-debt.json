@@ -5,7 +5,7 @@
   "bl-ci": {},
   "bl-tests-a": {
    "scripts/test-browser-live.mjs": {"n": 10},
-   "scripts/test-browser-mediation-chrome.mjs": {"n": 4}
+   "scripts/test-browser-mediation-chrome.mjs": {"n": 1}
   }
  },
  "rows": {
