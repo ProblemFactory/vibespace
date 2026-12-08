@@ -1382,26 +1382,23 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     try { pre.kill('SIGKILL'); other.kill('SIGKILL'); } catch { }
     kk.shutdown(); killAll6();
   }
-  // ITS RED: a keeper copy with the release's lock door (a bare mark and the pre-mark fallback read as ours with no proved record)
+  /** a verdict WRAPPED to re-add the pre-mark shape as the keeper's own (the form before 主开发 r10136) — the reds' and the controls' door */
+  const shapeDoor = (realV) => (a) => { const v = realV(a); const h = a && a.holder; return v.kind === 'foreign' && a.minted && h && h.cmdline && !h.parentIsDaemon && !B.keeperMarksOf(h.cmdline).length && B.launchedByCli(h.cmdline) ? { ...v, kind: 'own-orphan', why: 'RED: the pre-mark shape read as ours' } : v; };
+  // ITS RED: the release's lock door — the pre-mark shape read as the keeper's own (the verdict wrapped: the keeper asks it through its one door)
   {
-    const ksrcU1 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-    const kmutU1 = editAnchor(editAnchor(ksrcU1, 'const markHere = launchedHere(prev) ? markOf(p) : null;', 'const markHere = markOf(p);   /* RED: the release */', "src/server/browser-keeper.js", 'all'),
-      'preMarkAllowed: PRE_MARK_SHAPE', 'preMarkAllowed: !(prev && prev.mark)', "src/server/browser-keeper.js", 'all');
-    if (kmutU1 !== ksrcU1) {
-      clear6();
-      const MU = mutantCopies('browser-ephemeral-u1', REPO);
-      const KU = MU.load('src/server/browser-keeper.js', kmutU1, 'release-door');
-      const kr = mk6(KU, 'premark-red', new Set());
+    clear6();
+    const realVR = B.profileLockVerdict; B.profileLockVerdict = shapeDoor(realVR);
+    try {
+      const kr = mk6(K, 'premark-red', new Set());
       const bankR = kr.createProfile({ label: 'Premark red' }, { owner: { kind: 'instance', id: null } });
       const preR = await human6(bankR.dir, ['--remote-debugging-port=0']);
       let eR = null; try { await kr.start(bankR.id, { why: 'after a pre-mark orphan (the release door)' }); } catch (e) { eR = e; }
       const goneR = await waitGone(preR.pid, 2500);
-      ok(!eR && goneR, `RED (the release's lock door, U1's law 4 undone): the pre-mark chrome with no record of this hub is ENDED as the keeper's own — the leg above is red on it (pid ${preR.pid})`, eR ? eR.message : 'ended');
+      ok(!eR && goneR, `RED (the release's lock door: the pre-mark shape read as ours) — the pre-mark chrome with no record of this hub is ENDED as the keeper's own; the leg above is red on it (pid ${preR.pid})`, eR ? eR.message : 'ended');
       try { preR.kill('SIGKILL'); } catch { }
       try { await kr.stop(bankR.id).catch(() => { }); } catch { }
       kr.shutdown(); killAll6();
-      for (const r of copiesCensus(MU.files, MU.dir, REPO, { minCopies: 1, label: '⑥ U1 law 4 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
-    }
+    } finally { B.profileLockVerdict = realVR; }
   }
   // ITS RED (主开发 r10005): an End by the number ALONE — a keeper copy whose End takes the number's CURRENT start ends a process the person
   // never saw; the start-changed leg above is red on it
@@ -1823,14 +1820,9 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   ok(!k8.threw && gateOf(/^profile_locked /.test(k8.e3 || '')) && gateOf(k8.e3.includes(String(k8.pre))) && !k8.gone3 && verdictOf(!!k8.held3 && k8.held3.endable === true), `⑥ r5 LOW 3 under 主开发 r10045: a record from BEFORE the mark (mark: null) beside ANOTHER unmarked process on its folder (not the process it recorded) proves nothing about it — refused by name, left running, kept for the row's End (${String(k8.e3).slice(0, 60)})`, k8);
   // ITS RED: today's SHAPE rule (the unmarked CLI shape on the minted folder read as the record's own) — it ends that process
   {
-    const ksrcSh = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-    const kmutSh = editAnchor(ksrcSh, 'preMarkAllowed: PRE_MARK_SHAPE', 'preMarkAllowed: launchedHere(prev) && !(prev && prev.mark)   /* RED: the shape rule */', "src/server/browser-keeper.js", 'all');
-    if (kmutSh !== ksrcSh) {
-      const MSh = mutantCopies('browser-ephemeral-r10045', REPO);
-      const kr8 = await premarkLeg('premark-shape-red', MSh.load('src/server/browser-keeper.js', kmutSh, 'shape-rule'));
-      ok(!kr8.threw && kr8.e3 === 'started' && kr8.gone3, `RED (the shape rule, r10045's «never as shape» undone): the record from before the mark ENDS another unmarked process on its folder and starts — the leg above is red on it`, kr8);
-      for (const r of copiesCensus(MSh.files, MSh.dir, REPO, { minCopies: 1, label: '⑥ r10045 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
-    }
+    const realVS = B.profileLockVerdict; B.profileLockVerdict = shapeDoor(realVS);
+    let kr8; try { kr8 = await premarkLeg('premark-shape-red'); } finally { B.profileLockVerdict = realVS; }
+    ok(!kr8.threw && kr8.e3 === 'started' && kr8.gone3, `RED (the shape rule, r10045's «never as shape» undone): the record from before the mark ENDS another unmarked process on its folder and starts — the leg above is red on it`, kr8);
   }
   // (k6) r5 PURE: the budget, the ledger, the words; a greyed view's resume rule; the panel row says so and offers the Stop
   {
@@ -2063,13 +2055,13 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       [V({ holder: h({ cmdline: '/usr/bin/sleep 600', dirs: [] }) }).kind, 'free', 'a recycled pid that does not name the directory'],
       [V({}).kind, 'foreign', 'r4 MAJOR 2: the directory the keeper minted, NO launch mark — the human\'s Chrome on our directory (r3 said own-orphan: "minted" alone)'],
       [V({}).user, true, 'r4 MAJOR 2: …and its refusal is the one that says it may be the user\'s'],
-      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --headless --vibespace-keeper=bp-0000aaaa` }) }).kind, 'own-orphan', 'r4: minted + THIS record\'s launch mark (title-rewritten cmdline), no live daemon parent'],
-      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome\0--user-data-dir=${D}\0--vibespace-keeper=bp-0000aaaa\0`, dirs: [D] }) }).kind, 'own-orphan', 'r4: …the NUL-separated form, read exactly'],
+      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --headless --vibespace-keeper=bp-0000aaaa` }) }).kind, 'foreign', '主开发 r10136 (the mark and the shape prove nothing until the mark names the hub) — was r4: minted + THIS record\'s launch mark (title-rewritten cmdline), no live daemon parent'],
+      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome\0--user-data-dir=${D}\0--vibespace-keeper=bp-0000aaaa\0`, dirs: [D] }) }).kind, 'foreign', '主开发 r10136 (the mark and the shape prove nothing until the mark names the hub) — was r4: …the NUL-separated form, read exactly'],
       [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `node\0-e\0x("--vibespace-keeper=bp-0000aaaa")\0--user-data-dir=${D}\0`, dirs: [D] }) }).kind, 'foreign', 'r4: a mark merely MENTIONED inside another argument is none'],
-      [V({ mark: 'bp-0000aaaa', minted: false, holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000aaaa` }) }).kind, 'own-orphan', 'r4: THIS record\'s mark on an ADOPTED directory is proof too (only the keeper writes it)'],
+      [V({ mark: 'bp-0000aaaa', minted: false, holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000aaaa` }) }).kind, 'foreign', '主开发 r10136 (the mark and the shape prove nothing until the mark names the hub) — was r4: THIS record\'s mark on an ADOPTED directory is proof too (only the keeper writes it)'],
       [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000bbbb` }) }).kind, 'foreign', 'r4: ANOTHER record\'s mark — VibeSpace\'s, not this record\'s'],
       [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000bbbb` }) }).user, undefined, 'r4: …and never called the user\'s'],
-      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --remote-debugging-port=0 --user-data-dir=${D}/` }) }).kind, 'own-orphan', 'r4: the PRE-MARK CLI launch (--remote-debugging-port=0, no mark) on a minted directory'],
+      [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --remote-debugging-port=0 --user-data-dir=${D}/` }) }).kind, 'foreign', '主开发 r10136 (the mark and the shape prove nothing until the mark names the hub) — was r4: the PRE-MARK CLI launch (--remote-debugging-port=0, no mark) on a minted directory'],
       [V({ mark: 'bp-0000aaaa', minted: false, holder: h({ cmdline: `/opt/chrome --remote-debugging-port=0 --user-data-dir=${D}/` }) }).kind, 'foreign', 'r4: …never on a directory VibeSpace did not mint'],
       [V({ mark: 'bp-0000aaaa', holder: h({ cmdline: `/opt/chrome --user-data-dir=${D}/ --vibespace-keeper=bp-0000aaaa`, parentIsDaemon: true, parentPid: 900, daemonPid: 900 }) }).kind, 'foreign', 'r4: marked, but a live daemon (parent or grandparent) still holds it'],
       [V({ minted: false, recorded: { pid: 77, starttime: 500 } }).kind, 'own-orphan', 'the browser recorded at launch (pid + starttime) on a directory VibeSpace never minted'],
@@ -2287,7 +2279,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     // r5 LOW 3 CONTROL: the pre-mark fallback applied by the profile id (r4) — a record launched WITH the mark ends the
     // hand-launched chrome that copies the binary's --remote-debugging-port=0
     const realV3 = B.profileLockVerdict;
-    B.profileLockVerdict = (a) => realV3({ ...a, preMarkAllowed: true });
+    B.profileLockVerdict = shapeDoor(realV3);   // the shape re-added (主开发 r10136 took it out of the verdict)
     let c8; try { c8 = await premarkLeg('ctl-premark'); } finally { B.profileLockVerdict = realV3; }
     ok(!c8.threw && c8.e1 === 'started' && !c8.alive1, `⑥ r5 LOW 3 CONTROL: with the fallback applied whatever the record says, the marked record's start ENDS the hand-launched chrome ${c8.pre} — the LOW 3 leg can go red`, c8);
     // r4 LOW 3 CONTROL: no scan by the mark — the relaunched chrome in a new temp dir LEAKS after its daemon's SIGKILL

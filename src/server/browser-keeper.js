@@ -1336,6 +1336,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const browsers = {};
     for (const [id, r] of Object.entries(reg.browsers)) browsers[id] = browserView(r);
     for (const id of lockKept.keys()) { const b = browsers[id]; if (!b) browsers[id] = { profileId: id, held: keptHolderView(id) }; else if (!b.held) browsers[id] = { ...b, held: keptHolderView(id) }; }   // r10002 (1)
+    const ephKept = (list) => (Array.isArray(list) ? list.map((e) => (e && !e.held && lockKept.has(e.profileId) ? { ...e, held: keptHolderView(e.profileId) } : e)) : list);   // r10136 (b): a conversation's kept holder on its own row
     const running = Object.values(reg.browsers).filter(B.isLiveBrowser).length + othersNow().length;
     const ff = floorFacts(); // B-0b8c: the version, its verdict, the probe's state — one read
     return {
@@ -1346,7 +1347,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // BROWSE YOURSELF (B-6ae8): + the user's own holder rows (named profiles only; `sessionId: null`)
       // (verify r1: the conversations' rows go through `holders` — the ONE holder-row path lane H's control patches — and
       // his row is appended after them, never a second derivation of theirs)
-      profiles: named().map(pview), leases: [...holders(reg.leases), ...B.holderRows({ leases: [], profiles: reg.profiles, browsers: reg.browsers, humans: humanRowsOn() })], browsers, ephemerals: ephemerals(),
+      profiles: named().map(pview), leases: [...holders(reg.leases), ...B.holderRows({ leases: [], profiles: reg.profiles, browsers: reg.browsers, humans: humanRowsOn() })], browsers, ephemerals: ephKept(ephemerals()),
       // lane profile-lock-roll (L3): this machine's name — the panel compares a record's launch `host` with it
       machine: { host: os.hostname() },
       // P6 (§6.2 / §6.5): is `sharing:"instance"` a value HERE, and the grants
@@ -1554,6 +1555,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const claim = !handedHome || hubClaim === false || (claimRead && claimRead.state === 'unreadable') ? false : HMK.claimDocOf(claimRead);
     const holder = claim ? hubFactsOf().alive(claim.pid, claim.start) : null;
     const v = HMK.hubVerdict({ here, idDoc, claim, holder, self: !!claim && claim.pid === process.pid });
+    hub.idPath = idDoc ? idDoc.path : null;   // r10136 (i): the old path is the one the id file itself recorded
     let id = v.id;
     if (v.kind === 'new' || v.kind === 'copy') { id = HMK.mintHubId(); writeIdDoc({ id, path: here }); }
     Object.assign(hub, { kind: v.kind === 'new' ? 'mine' : v.kind, id, why: v.why, oldPath: v.oldPath || null, copiedFrom: v.kind === 'copy' ? v.oldPath : null });
@@ -1591,14 +1593,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** a record this hub may act on by its identity: stamped with this hub (a record set aside never) */
   const ownRec = (rec) => !!rec && !rec.held && !rec.foreign && (!hub.id || !rec.hub || rec.hub === hub.id);   // a record never judged (made after the load) is the hub's own, as the release had it
-  // law 4 (r9829) as 主开发 r10002 / r10005 hold it: a bare launch mark — and the pre-mark shape — is the keeper's own ONLY beside a
-  // recorded IDENTITY this hub proved: a record of this hub that LAUNCHED (its process, or a launch host, recorded). The failed record a
-  // refused start leaves recorded none: read as proof it made a refused holder this hub's own at the next start (a copied hub's two steps)
-  const launchedHere = (rec) => ownRec(rec) && (Number.isInteger(rec.pid) || !!(rec.browser && Number.isInteger(rec.browser.pid)) || B.launchHostsOf(rec).length > 0);
-  // 主开发 r10045: a record that launched before the mark stands ONLY AS IDENTITY — its recorded process and start ARE the holder (the
-  // verdict's own compare, src/browser-profiles.js profileLockVerdictCore `identity`, handed `recorded` below) — NEVER AS SHAPE: an
-  // unmarked CLI-shaped Chrome on a minted folder proves nothing (two hubs of one user can each have launched on that folder)
-  const PRE_MARK_SHAPE = false;
+  // (the launch mark's door and the launched-record door are gone: 主开发 r10133 / r10136 — the one door, holderDoor, below)
   // 主开发 r10002 (1): THE PERSON's WAY ON at a refused lock — a holder alive and NOT proven this hub's (no mark of a record it proved,
   // no pre-mark fallback: law 4) is KEPT, pid + start of the same lock read, per profile, in memory only; the row shows it set aside
   // (whose 'holder', never its number to an agent) and the person's End ends exactly that process; any lock read judges it anew
@@ -1610,6 +1605,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   async function settleAway() {
     if (hub.kind !== 'away' || !hub.oldPath || !hub.id) return hub.kind;
     const r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) });   // r10133 (a): this folder's own id file, by device and inode
+    // r10136 (i)/(ii): at a PROVEN move only (the old place gone — never in the doubt), the latest one: the id file's old path and the
+    // moment the move was proven, in the start clock — a witness under that path counts only for a process started before it
+    if (r.answer === 'gone') { let ticks = null; try { const up = Number(String(await fs.promises.readFile('/proc/uptime', 'utf8')).split(' ')[0]); ticks = Number.isFinite(up) && up > 0 ? Math.floor(up * 100) : null; } catch { ticks = null; } hub.movedFrom = hub.idPath && ticks != null ? { path: hub.idPath, ticks } : null; }
     if (r.answer === 'gone') { hubSay('moved', `this data folder MOVED from ${hub.oldPath} (${r.why}): it keeps its mark ${hub.id}, and its held browsers are proven again`); moveHere(); }
     else if (r.answer === 'holds') { hub.kind = 'doubt'; hub.why = r.why; hubSay('doubt', `THE DOUBT: ${r.why} — a copy of it, or the leftover of a move? Its running browsers are held (nothing adopted, nothing ended) until the person answers in For you`); fileDoubt(); }
     else { hub.why = r.why; hubSay('away-not-read', `${r.why}: its running browsers stay held; the next start reads it again`); }
@@ -1663,7 +1661,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   async function endKeptHolder(profileId) {
     const k = lockKept.get(profileId); lockKept.delete(profileId);
     const p = profile(profileId);
-    let h = null; try { const f = p && p.dir ? F.lockHolderFacts(p.dir) : null; h = f && f.holder; } catch { h = null; }
+    let h = null; try { const d = k.dir || (p && p.dir) || null; const f = d ? F.lockHolderFacts(d) : null; h = f && f.holder; } catch { h = null; }   // the folder it holds (a scan's Chrome: its own temp folder)
     // soft first, hard only on the same start (endProcess); each answer by name — 'gone' is a success said as such
     const r = !h || !h.alive ? 'gone' : h.pid !== k.pid ? 'changed' : await endProcess(k.pid, k.start, { termMs: 5000, site: 'the person\'s End of a folder\'s holder' });
     const said = r === 'ended' ? 'ended' : r === 'gone' ? 'it had already exited: nothing to end' : r === 'changed' ? 'not ended: the folder\'s lock now names another process' : r === 'unproven' ? 'not ended: that process number now belongs to another process (its start changed)' : 'not ended: it did not exit';
@@ -4072,7 +4070,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         return null;
       }
       const f = F.lockHolderFacts(p.dir);
-      const v = B.profileLockVerdict({ lock: f.lock, holder: f.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, null), recorded: null, mark: markOf(p), preMarkAllowed: !rec.mark, launchHosts: launchHostsFor(rec, p.dir) });
+      const v = holderDoor({ lock: f.lock, holder: f.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, null), recorded: null, mark: markOf(p), launchHosts: launchHostsFor(rec, p.dir) });   // r10136: the heal's lock check through the one door
       if (v.kind === 'stale-previous-host') { // lane profile-lock-roll: a previous name's lock never holds a live daemon's directory — removed, the heal goes on
         const t = takeOverStaleLock(p, p.dir, v);
         if (!t.ok) { setClosed(rec, t.refusal); commit(); return null; } // verify r1 (F5): still locked ⇒ closed by name, no heal into it
@@ -4216,6 +4214,51 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  our directory) is REPORTED — said once in the journal — and never signalled; then (r4 LOW 3) an ephemeral's browser
    *  wherever it runs — every Chrome carrying its mark with no live daemon above it (a relaunch in a NEW temp dir). */
   const saidForeign = new Map(); // `${profileId}|${pid}` → said once (a foreign holder is reported, not re-logged each tick)
+  // ══ THE ONE DOOR OF A FOLDER's HOLDER (主开发 r10133 / r10136, row B-456e U1) ══ every lock verdict of this keeper is asked HERE, with
+  // the holder's own witness computed HERE, and the scan by a conversation's mark is judged HERE: no other site calls a verdict or ends a
+  // process found by the mark (test-hub-mark's census leg holds it). A holder is ended only on a proof about ITSELF: (i) it is the
+  // recorded process (the verdict's own compare), or (ii) its own process carries this hub's witness. The mark proves nothing (U3).
+  /** (ii): an attach-road Chrome whose standard output is a file under THIS data folder's browser-env — or, after a PROVEN move, under
+   *  the old path the id file recorded, only for a process started BEFORE the move was proven (an unreadable start: not witnessed) */
+  function holderWitnessed(h) {
+    if (!h || h.alive === false || !Number.isInteger(h.pid)) return false;
+    const facts = hubFactsOf();
+    let out = facts.outputOf(h.pid);
+    if (typeof out !== 'string' || !out.startsWith('/')) return false;
+    if (out.endsWith(' (deleted)')) out = out.slice(0, -' (deleted)'.length);   // the kernel's own suffix for a removed file, exactly — nothing else of the path is guessed
+    if (facts.ownOutput(out)) return true;
+    const mv = hub.movedFrom;
+    if (mv && mv.path && mv.ticks != null && out.startsWith(path.join(mv.path, 'browser-env') + path.sep)) {
+      const st = h.starttime == null || String(h.starttime) === '' ? NaN : Number(h.starttime);
+      return Number.isFinite(st) && st < Number(mv.ticks);
+    }
+    return false;
+  }
+  /** THE verdict, asked only here: `phase` 'before' (a start, a heal, the reaper) · 'after-launch' · 'ended' (a lock left by an end) */
+  function holderDoor(args, phase = 'before') {
+    if (phase === 'ended') return B.lockVerdict({ phase, ...args });
+    const a = { ...args, witnessed: !!(args.holder && holderWitnessed(args.holder)) };
+    return phase === 'after-launch' ? B.lockVerdict({ phase, ...a }) : B.profileLockVerdict(a);
+  }
+  /** the scan by a conversation's mark (r4 LOW 3): a Chrome its own witness proves is ended; any other is REPORTED and kept for the
+   *  person's End on the conversation's row (r10136 case (b)), never ended by the mark */
+  const scanSaid = new Set();
+  async function scanDoor(rec, scanMark) {
+    let hits = []; try { hits = await F.markedBrowsers(scanMark); } catch { hits = []; }
+    let r = null;
+    for (const h of hits) {
+      if (h.daemonPid || h.starttime == null) continue;
+      if (holderWitnessed(h)) {
+        const e = await endProcess(h.pid, h.starttime);
+        log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${h.pid}${h.dirs && h.dirs[0] ? ' (' + h.dirs[0] + ')' : ''} — its own output file is in this data folder, no live browser daemon is its parent: ${e}`);
+        r = e; continue;
+      }
+      if (!lockKept.has(rec.profileId)) lockKept.set(rec.profileId, { pid: h.pid, start: h.starttime, at: now(), why: 'it carries this conversation\'s launch mark, but nothing proves this VibeSpace started it', whose: 'unproven', other: null, dir: (h.dirs && h.dirs[0]) || null });
+      const k = `${rec.profileId}|${h.pid}`;
+      if (!scanSaid.has(k)) { scanSaid.add(k); log.warn?.(`[browser] ${rec.profileId}: a browser carrying this conversation's launch mark runs with no live daemon (pid ${h.pid}) — nothing proves this VibeSpace started it: left running, kept for the person's End on its row`); }
+    }
+    return r;
+  }
   function reapOrphan(rec, seenBy) {
     if (!rec || !isLocalRec(rec) || !ownRec(rec)) return Promise.resolve(null);   // row B-456e U1: only a record this hub proved
     const b = rec.browser && Number.isInteger(rec.browser.pid) ? rec.browser : null;
@@ -4238,7 +4281,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       }
       for (const d of dirs) {
         const f = F.lockHolderFacts(d);
-        const v = B.profileLockVerdict({ lock: f.lock, holder: f.holder, hostname: os.hostname(), dir: d, minted: true, recorded: null, mark: markOf(p), preMarkAllowed: !rec.mark, launchHosts: launchHostsFor(rec, d) });
+        const v = holderDoor({ lock: f.lock, holder: f.holder, hostname: os.hostname(), dir: d, minted: true, recorded: null, mark: markOf(p), launchHosts: launchHostsFor(rec, d) });   // r10136: the reaper's folder pass through the one door
         if (v.kind === 'stale-previous-host') continue; // lane profile-lock-roll: nothing of that name can hold it — the next start takes it over
         if (v.kind === 'foreign' && v.pid) {
           // r4 MAJOR 2: the owner's law — a used session is REPORTED, never killed (a start on it is refused by name)
@@ -4255,16 +4298,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // r4 LOW 3: an ephemeral's Chrome relaunched in place in a NEW temp directory after the record was made (rung N: no
       // directory the keeper knows names it) — its command line carries THIS conversation's mark, so it is found wherever it
       // runs; ended only when no live browser daemon is its parent or grandparent (a new start's Chrome carries it too)
-      if (scanMark) {
-        let hits = [];
-        try { hits = await F.markedBrowsers(scanMark); } catch { hits = []; }
-        for (const h of hits) {
-          if (h.daemonPid || h.starttime == null) continue;
-          const e = await endProcess(h.pid, h.starttime);
-          log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${h.pid}${h.dirs && h.dirs[0] ? ' (' + h.dirs[0] + ')' : ''} — it carries this conversation's launch mark (${B.keeperMarkArg(scanMark)}) and no live browser daemon is its parent; its daemon ${rec.pid} is gone (seen by ${seenBy}): ${e}`);
-          r = e;
-        }
-      }
+      if (scanMark) { const e = await scanDoor(rec, scanMark); if (e) r = e; }   // r10136: the scan by the mark judged at the one door
       return r;
     })();
     reaping.set(rec.profileId, pr);
@@ -4279,7 +4313,6 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // row B-456e U1 (law 4): the identity door and the launch mark's door are handed THIS hub's own record only — a copied or unproven
     // record names no browser, and a bare mark is ours only beside a record this hub proved
     const recorded = prev && prev.browser && ownRec(prev) ? prev.browser : null;
-    const markHere = launchedHere(prev) ? markOf(p) : null;
     // verify r3: the holder is the keeper's own when it is the browser recorded (re-captured) for it OR the directory is
     // one the keeper minted (never "its environment names our namespace": the real binary scrubs its Chrome's env)
     // r4 MAJOR 2: …and a holder on a minted directory is the keeper's own only when it carries THIS record's launch mark (or
@@ -4291,7 +4324,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // lets the clock decide against a live holder of this folder
     const ps0 = podStartMs();
     const holder0 = ps0 != null && facts.holder && facts.holder.alive && facts.holder.cmdline != null ? { ...facts.holder, namesDir: (facts.holder.dirs || []).some((d) => B.sameDir(d, p.dir) || !String(d).startsWith('/') || F.sameRealDir(d, p.dir) !== false) } : facts.holder;
-    const v = B.profileLockVerdict({ podStartMs: ps0, lock: facts.lock, holder: holder0, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markHere, preMarkAllowed: PRE_MARK_SHAPE, launchHosts: launchHostsFor(prev, p.dir) });
+    const v = holderDoor({ podStartMs: ps0, lock: facts.lock, holder: holder0, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), launchHosts: launchHostsFor(prev, p.dir) });   // r10136: the one door
     if (v.kind === 'free') return { ok: true, verdict: v };
     if (v.kind === 'stale-previous-start') { const t = clearPreviousStartLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, removed: t.removed }; }   // B-079b N5b: files only, no signal
     if (v.kind === 'stale-previous-host') { const t = takeOverStaleLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, tookOver: v.host, removed: t.removed }; } // verify r1 (F5): a lock still there is a refusal, never a launch
@@ -4338,7 +4371,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   //  removed" and a launch into a lock the real binary refuses (1.4 s, a generic failure). → {ok, removed, refusal?}
   function clearEndedOrphanLock(p, dir, endedPid = null) {
     const lk = F.readSingletonLock(dir);
-    const v = B.lockVerdict({ phase: 'ended', lock: lk, hostname: os.hostname(), alive: lk ? F.pidAlive(lk.pid) : false, endedPid });
+    const v = holderDoor({ lock: lk, hostname: os.hostname(), alive: lk ? F.pidAlive(lk.pid) : false, endedPid }, 'ended');
     if (v.kind === 'leave') { log.warn?.(`[browser] ${p.id} "${p.label}": after ending its own orphaned browser pid ${endedPid}, ${v.why}`); return { ok: true, removed: null }; }
     if (v.kind !== 'clear') return { ok: true, removed: null };
     const removed = F.removeSingletonFiles(dir);
@@ -4367,8 +4400,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // row B-456e U1 (law 4): the identity door and the launch mark's door are handed THIS hub's own record only — a copied or unproven
     // record names no browser, and a bare mark is ours only beside a record this hub proved
     const recorded = prev && prev.browser && ownRec(prev) ? prev.browser : null;
-    const markHere = launchedHere(prev) ? markOf(p) : null;
-    const a = B.lockVerdict({ phase: 'after-launch', lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markHere, preMarkAllowed: PRE_MARK_SHAPE, launchHosts: launchHostsFor(prev, p.dir) });
+    const a = holderDoor({ lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), launchHosts: launchHostsFor(prev, p.dir) }, 'after-launch');   // r10136: the one door
     if (a.kind === 'refuse') return B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: a.verdict });
     if (a.kind === 'take-over') {
       const t = takeOverStaleLock(p, p.dir, a.verdict);

@@ -2862,7 +2862,7 @@ function profileLockVerdict(facts = {}) {
   const v = profileLockVerdictCore(facts);
   return v.step ? v : { step: 'live-holder', ...v };
 }
-function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir = '', minted = false, recorded = null, mark = null, preMarkAllowed = true, launchHosts = [], podStartMs = null } = {}) {
+function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir = '', minted = false, recorded = null, mark = null, witnessed = false, launchHosts = [], podStartMs = null } = {}) {
   if (!lock || !Number.isInteger(lock.pid) || lock.pid <= 0) return { kind: 'free', pid: null, why: 'no lock' };
   const pid = lock.pid;
   // B-079b N5b (lane bl-tests-a, 主开发 r6798 / r6800): A POD THAT KEEPS ITS HOSTNAME (a container restarted inside one pod, a
@@ -2913,15 +2913,14 @@ function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir
   const identity = !!(recorded && Number(recorded.pid) === pid && recorded.starttime != null && holder.starttime != null && Number(recorded.starttime) === Number(holder.starttime));
   const marks = keeperMarksOf(holder.cmdline);
   const marked = !!(mark && marks.includes(String(mark)));
-  const preMark = !marks.length && launchedByCli(holder.cmdline);
   const daemonHeld = () => ({ kind: 'foreign', pid, why: `a live browser daemon (pid ${holder.daemonPid || holder.parentPid}) still holds it` });
   if (identity) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, why: 'the browser this keeper recorded for it, its daemon gone' };
-  // the mark IS the proof (only the keeper writes it; user and project files drop it) — on a minted directory and on an
-  // adopted one alike (an adopted directory's relaunched-in-place orphan was otherwise locked out, the r3 shape)
-  if (marked) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, why: `it carries this keeper's launch mark (${keeperMarkArg(mark)})${minted ? ` on the directory it created (${dir})` : ''} and no live browser daemon is its parent` };
-  // r5 LOW 3: the pre-mark fallback belongs to a record launched BEFORE the mark (`preMarkAllowed` = the record carries no
-  // mark) — a record launched WITH it never adopts an unmarked --remote-debugging-port=0 holder (a hand-launched Chrome)
-  if (minted && preMark && preMarkAllowed) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, why: `a launch by the browser CLI from before the launch mark (--remote-debugging-port=0, no mark) on the directory this keeper created (${dir}), no live browser daemon its parent` };
+  // 主开发 r10133 / r10136 (row B-456e U1): A HOLDER IS ENDED ONLY ON A PROOF ABOUT ITSELF — (i) it IS the recorded process (above), or
+  // (ii) its own process carries THIS hub's witness (`witnessed`: computed by the keeper's one function from the process's own facts —
+  // an attach-road Chrome's output file under this data folder). The launch mark names a PROFILE, which every hub of one user shares
+  // (a copy has every id), and the pre-mark shape names nothing: neither proves a holder until the mark names the hub (U3)
+  if (witnessed) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, why: 'its own process names this data folder (its output file)' };
+  if (marked) return holder.parentIsDaemon ? daemonHeld() : { kind: 'foreign', pid, mine: true, why: `it carries this profile's launch mark (${keeperMarkArg(mark)}), but nothing proves THIS VibeSpace started it — every VibeSpace of this user shares that mark` };
   if (marks.length) return { kind: 'foreign', pid, why: `another VibeSpace browser holds it (its launch mark names ${marks.join(', ')}, not ${mark || 'this record'})` };
   if (holder.parentIsDaemon) return daemonHeld();
   return { kind: 'foreign', pid, user: true, why: 'VibeSpace did not start it (no VibeSpace launch mark on its command line)' };
@@ -2954,6 +2953,9 @@ function profileLockedRefusal({ label = '', dir = '', verdict = {} } = {}) {
       ? `${who}'s profile directory ${dir} is locked under another machine's name (${v.host}, pid ${v.pid} there): ${v.why || 'not provably this machine\'s'}. VibeSpace never removes a lock of a machine it did not launch on; then run the command again`
     // 主开发 r10002 (3): a holder the keeper KEPT (alive on this machine, not proven this hub's) — the words say what to do there: close
     // it, or the person's End on its row (the same process, checked again); never ended by VibeSpace itself
+    // r10133 ten lines (7): a marked holder this VibeSpace cannot prove its own — no number, what to do there
+    : v.mine
+      ? `${who}'s profile directory ${dir} is open in a VibeSpace browser of this profile that this VibeSpace cannot prove it started — End it from its row in the Browser panel if it is yours, or stop it in the VibeSpace that started it; then run the command again`
     : v.user
       ? `${who}'s profile directory ${dir} is open in a browser VibeSpace did not start (pid ${v.pid}) — it may be your own browser — close it first${v.endable ? ', or End it from its row in the Browser panel (VibeSpace checks it is still that same process)' : ''}, then run the command again (VibeSpace never ends ${v.endable ? 'it by itself' : 'a browser it did not start'}; an agent: ask the user, it may be theirs)`
       : `${who}'s profile directory ${dir} is held by another browser process (pid ${v.pid}${v.host ? ' on ' + v.host : ''}) — ${v.why || 'not provably VibeSpace\'s'}. VibeSpace does not end it${v.endable ? ' by itself' : ''}; once it has exited (stop it from the Browser panel if it is VibeSpace's${v.endable ? ', or End it from its row there — VibeSpace checks it is still that same process' : ''}), run the command again`;

@@ -11695,3 +11695,15 @@ INVARIANTS:
   browser started during the doubt is this hub's at the answer «copy» by its own witness, never by a clock. The orphan list lets the
   loop go between candidates; the proof resolves its folder once a proof. A conversation's own browser set aside, or a holder kept from
   its start, has its End on the conversation's row. The End's answer names no process number and keeps the server's sentence.
+- **THE LOCK DOOR's LAW (主开发 r10133 / r10136), replacing the launched-record door of r10045.** A folder's holder is ended ONLY on a proof
+  about ITSELF: it is the record's own recorded process (number and start), or its own process carries this hub's witness (an attach-road
+  Chrome's output file under this data folder; after a PROVEN move, under the old path the id file recorded, only for a process started
+  before the move was proven; the kernel's « (deleted)» suffix taken off exactly). The launch mark names a profile every hub of one user
+  shares, and the pre-mark shape names nothing: neither proves a holder until the mark names the hub (U3). All five places that judged a
+  holder (a start's lock check and its after-launch twin, the heal's lock check, the reaper's folder pass, the reaper's scan by a
+  conversation's mark) ask ONE door, holderDoor, in src/server/browser-keeper.js; a census leg finds no verdict asked and no scan made
+  outside it. A marked holder with no proof is refused by name and kept for the row's End. While the hub's verdict is not settled, a dead
+  record stamped with its id is foreign. What one ordinary hub no longer ends by itself (each refused, left running, ended by the
+  person's press on its row): a driver-road Chrome relaunched in place after the last capture whose daemon then died; a conversation's
+  Chrome relaunched in a new temp folder after its daemon was killed; a marked Chrome whose record lost its identity; the heal's holder
+  that is not the recorded one. U3 shrinks these to browsers launched before its update.
