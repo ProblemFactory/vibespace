@@ -26,8 +26,9 @@
 //     more (a class); create()'s scan read and parsed every one in one turn before the listen. A SMALL folder through the SEAM
 //     (pipeScanReads 8, onPipeScanTurn): 40 records, 3 of them pipe sessions ⇒ no loop turn handles more than 8, no record is read
 //     synchronously, none re-opened (r10230). RED: the release's road (every record read synchronously, all in one turn).
-//   ⑨b r10230 THE SERVER's OWN ORDER (getHosts null during create, the device refusing until set): no pipe session re-opened at a
-//     start, ONE line by count and names with the unread and unparsed records. RED: the tip's half-alive road (the scan re-opens).
+//   ⑨b r10230 getHosts null during create, the device set right after it: no pipe session re-opened at a start, ONE line by count
+//     and the first names with the unread and unparsed records; no start calls the re-open (r10319: server.js never names it). RED: the
+//     scan re-opening what it reaches (3 re-opened); one call planted in server.js or in the scan.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -264,7 +265,7 @@ try {
       return { turns: turns.join(','), max: Math.max(0, ...turns), handled: turns.reduce((a, b) => a + b, 0), opened: opened.sort().join(' '), want: pipes.sort().join(' '), syncReads };
     };
     const REL = (src) => anchored(anchored(src, "  const reads = Math.min(64, Math.max(1, Math.floor(Number(pipeScanReads)) || 8));", '  const reads = Infinity;', 'r10230-release-one-turn'),
-      "    const got = await Promise.all(batch.map((mf) => fs.promises.readFile(path.join(META_DIR, mf), 'utf-8').then((t) => [mf, t], () => [mf, null])));",
+      "    const got = await Promise.all(batch.map((mf) => fs.promises.readFile(path.join(META_DIR, mf), 'utf-8').then((t) => [mf, t], (e) => [mf, e && e.code === 'ENOENT' ? undefined : null])));   // gone since the listing (ENOENT): not «could not be read»",
       "    const got = batch.map((mf) => { try { return [mf, fs.readFileSync(path.join(META_DIR, mf), 'utf-8')]; } catch { return [mf, null]; } });", 'r10230-release-sync-reads');
     const BRrel = require(M.write('src/server/boot-restore.js', REL(brSrc), 'r10230-release-road'));
     const { r: [g9, r9] } = await logged(async () => [await scan9(8, 'pipe-scan'), await scan9(8, 'pipe-scan-red', BRrel)]);
@@ -272,11 +273,10 @@ try {
     ok(r9.max === 40 && r9.syncReads >= 40, `RED (the release's road: every record read synchronously, all in ONE turn) ⇒ ${r9.syncReads} synchronous reads, one turn of ${r9.max} — as a hundred thousand records would be`, r9);
   }
 
-  console.log('⑨b r10230 THE SERVER\'s OWN ORDER: no pipe session is re-opened at a start, for every record alike — one line says them by count and name');
+  console.log('⑨b r10230 getHosts null during create, the device set right after: no pipe session is re-opened at a start — one line says them by count and first names');
   {
-    // getHosts answers null DURING create (server.js declares `hosts` only later), the object right after; its device refuses («local
-    // device daemon is not available») until the listen step sets it — here AT ONCE after the create, the order in which the tip's
-    // half-alive road re-opened every record it reached
+    // getHosts answers null DURING create (server.js declares `hosts` only later) and the object right after it; the device is set at
+    // once after the create, so a road that re-opens what the scan reaches re-opens every pipe record (the RED below)
     const order9b = async (BRm, tag) => {
       const d = dataDir(tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
       const pipes = [];
@@ -307,8 +307,14 @@ try {
     const g9b = await order9b(BR, 'pipe-order');
     ok(g9b.opened === 0 && g9b.lines === 1 && /3 daemon pipe session\(s\) NOT re-opened at a start \(cw-951-1760480000001, cw-955-1760480000005, cw-959-1760480000009\)/.test(g9b.line.replace(/\((cw-[^)]*)\)/, (m, x) => '(' + x.split(', ').sort().join(', ') + ')')) && /1 record\(s\) could not be read \(cw-991-1\.json\)/.test(g9b.line) && /1 pipe record\(s\) could not be parsed \(cw-990-1\.json\)/.test(g9b.line),
       `in the server's own order, none of ${g9b.pipes} pipe sessions is re-opened at a start, and ONE line says them, with what could not be read or parsed: «${g9b.line}»`, g9b);
-    const HALF = anchored(brSrc, '      if (meta && meta.agentdPipe) pipes.push(mf.slice(0, -5));', '      if (meta && meta.agentdPipe) { pipes.push(mf.slice(0, -5)); reopenPipeSession(mf.slice(0, -5), meta); }', 'r10230-half-alive');
+    const HALF = anchored(brSrc, '      if (meta && meta.agentdPipe) note(pipes, mf.slice(0, -5));', '      if (meta && meta.agentdPipe) { note(pipes, mf.slice(0, -5)); reopenPipeSession(mf.slice(0, -5), meta); }', 'r10230-half-alive');
     const r9b = await order9b(require(M.write('src/server/boot-restore.js', HALF, 'r10230-half-alive')), 'pipe-order-red');
+    // r10319: NO START CALLS THE RE-OPEN — server.js never names it, and boot-restore.js names it only where it is defined and exported
+    const callsOf = (brText, srvText) => ({ server: (srvText.match(/reopenPipeSession/g) || []).length, restore: (brText.replace(/^\s*\/\/.*$/gm, '').match(/reopenPipeSession\(/g) || []).length });
+    const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+    const pin0 = callsOf(brSrc, SRV), pin1 = callsOf(brSrc, SRV + '\n  try { reopenPipeSession(sockFile, meta); } catch { }\n'), pin2 = callsOf(HALF, SRV);
+    ok(pin0.server === 0 && pin0.restore === 1, `no start calls the re-open: server.js names it ${pin0.server} times; boot-restore.js calls it ${pin0.restore} time(s) — its definition only`, pin0);
+    ok(pin1.server === 1 && pin2.restore === 2, `RED (one call planted): in server.js the pin counts ${pin1.server}; in the scan (the half-alive road) ${pin2.restore}`, { pin1, pin2 });
     ok(r9b.opened === 3, `RED (the tip's half-alive road: the scan re-opens what it reaches once the device stands) ⇒ ${r9b.opened} re-opened at a start — which ones would be their place in the folder against the listen`, r9b);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + ((e && e.stack) || e)); }
