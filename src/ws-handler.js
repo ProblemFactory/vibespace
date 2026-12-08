@@ -1230,6 +1230,7 @@ function registerWsHandler(wss, ctx) {
     try { ws._personPage = require('./server/rewind-requests.js').personOfUpgrade(req); } catch { ws._personPage = false; } // B-437e: a person on this page, proven at the handshake
     ws._isAlive = true;
     ws.on('pong', () => { ws._isAlive = true; });
+    require('./server/live-socket.js').holdSocket(ws, 'a page\'s socket');   // row B-e351 (主开发 r10134): a receiver fault (a message over the bound, a broken frame, bad UTF-8) ends THIS socket, said once — never the hub
     // loop-day-report M5: the hour's page-socket messages out — every send to this page counted where it leaves (one add)
     { const send0 = ws.send.bind(ws); ws.send = (d, o, cb) => { LC.inc('wsOut'); return send0(d, o, cb); }; }   // fixed arity: no array per frame
     const attachedSessions = new Set();

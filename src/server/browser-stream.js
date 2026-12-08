@@ -546,6 +546,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     // (a raw-url regex let `?%62rowse=` / `?brows%65=` through: the parser decodes a name)
     if (browse && /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || ''))) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      require('./live-socket.js').holdSocket(ws, 'a browser live view', { saysItself: true });   // row B-e351: held from its accept — a refusal sent before the viewer's own listener (watchViewer) is held too
       // BROWSE YOURSELF (B-6ae8): a third query shape — the user's own browsing window (cookie auth as above)
       const go = holderKey ? attachHolderViewer(ws, { key: holderKey, profileId: profileRef, page: pageOfUpgrade(req) }) : browse ? attachHumanViewer(ws, { key: browse, fresh, bearer: pressBearer(req.headers), page: pageOfUpgrade(req) }) : attachViewer(ws, { sessionId, profileRef, agent: /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || '')), bearer: pressBearer(req.headers), page: pageOfUpgrade(req) }); // lane browser-x-in-window: an agent's token never gets the X picture's ticket
       go.catch((e) => { log.warn?.(`[browser-live] viewer attach failed: ${e && e.message}`); refuse(ws, 'internal', String(e && e.message)); });
