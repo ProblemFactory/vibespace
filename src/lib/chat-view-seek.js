@@ -450,7 +450,7 @@ export function installChatSeek(ChatView) {
     const atOn = this._historyAtOn() && !this._teleported;   // E7 STEP ONE (主开发 r9141): older pages by id, then by line — never the window's index pages
     if (!this._teleported && this._windowStart > 0 && !atOn) this._trace?.('gapUp:tail', { via, ws: this._windowStart });
     if (!this._teleported && this._windowStart > 0 && !atOn) { await this._extendTop(); return; }
-    // 主开发 r10016 (g) — the table's scene N on the dry pick: the sentinel's wait (an info answer with no start, a failed page, a final
+    // 主开发 r9822 (g) — its scene N, read on r10016's dry pick: the sentinel's wait (an info answer with no start, a failed page, a final
     // row) holds for EVERY automatic caller, the observer's too (it fired just after the answer and asked again at once); a press asks
     // at once. Under the switch alone — the switch off, the release's road
     if (auto && this._historyAt === true && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }
@@ -563,6 +563,7 @@ export function installChatSeek(ChatView) {
       }
       if (data && data.file && !this._teleported && (data.refused === 'file-moved' || Number.isFinite(data.fromLine))) markerEl._gapFile = data.file;   // the live road's (a jumped view keeps the file it jumped in)
       if (data && data.refused === 'file-moved') { await this._atFileMoved(markerEl, btn, data, failed, { atOn }); return; }
+      if (!atOn && data && data.refused && this._atRefusalHeard?.(markerEl, btn, data, failed)) return;   // 主开发 r10339 LAW (2): a jumped view's page hears the road's refusals
       // E7 (r9141 (4) (7)): the hub sent this page back by NAME — the road closed (the setting, the harness, a paired machine), an id it
       // could not place, a range not ready inside the resident. The FIRST page (nothing drawn by the road yet) goes by index; a later one
       // keeps what is drawn and says so (a window is never redrawn under a person)
@@ -773,13 +774,20 @@ export function installChatSeek(ChatView) {
      *  info · probe), the file it carried and the counts that tell a redraw (_gapRedraws), a jump (_gapJumps) and a forget (_gapForgets);
      *  its reply is judged against this record alone (_atJudge), never against the view's file marks of the moment. `on`: the
      *  conversation's word historyAt — the switch off, the page is the release (its own checks alone) */
-    _askRecord(door, file = null) { return { door, file: file || null, on: this._historyAt === true, redraws: this._gapRedraws || 0, jumps: this._gapJumps || 0, forgets: this._gapForgets || 0 }; },
+    _askRecord(door, file = null) { const sent = this._askSent || (this._askSent = {}); sent[door] = (sent[door] || 0) + 1;   // 主开发 r10339 LAW (1): its door's SEND count
+      return { door, seq: sent[door], file: file || null, on: this._historyAt === true, redraws: this._gapRedraws || 0, jumps: this._gapJumps || 0, teleLands: this._gapTeleLands || 0, forgets: this._gapForgets || 0 }; },
     /** the record still current: nothing redrew, forgot — or, unless `jumps` is false (the map's probe: its facts are the file's, not the
-     *  window's), jumped — since its ask was sent */
+     *  window's), jumped — since its ask was sent. 主开发 r10339 LAW (1), OF OVERLAPPING JUMPS THE LAST ONE ASKED IS THE ONE THAT LANDS: an
+     *  ask is stale when a NEWER ask of its own door was SENT, or when the window it was asked for is gone (a redraw, a forget, a jump of
+     *  another kind) — a jump's own door never counts its OLDER asks' landings (a drag's replies in flight: the release point lands) */
     _askStill(rec, { jumps = true } = {}) {
       if (this._disposed) return false;
       if (!rec || !rec.on) return true;
-      return rec.redraws === (this._gapRedraws || 0) && rec.forgets === (this._gapForgets || 0) && (!jumps || rec.jumps === (this._gapJumps || 0));
+      if (rec.seq != null && rec.seq !== ((this._askSent && this._askSent[rec.door]) || 0)) return false;   // a newer ask of its own door was sent
+      if (rec.redraws !== (this._gapRedraws || 0) || rec.forgets !== (this._gapForgets || 0)) return false;
+      if (!jumps) return true;
+      if (rec.door === 'tele') return rec.jumps - (rec.teleLands || 0) === (this._gapJumps || 0) - (this._gapTeleLands || 0);   // a jump of another kind
+      return rec.jumps === (this._gapJumps || 0);
     },
     /** THE JUDGE of a reply against its ask's record → 'stale' (a redraw, a jump or a forget crossed the wait: the reply writes nothing) ·
      *  'moved' (the hub refused the file the ask carried, or the reply names another file than it carried) · 'read' (lines of the file
@@ -823,6 +831,15 @@ export function installChatSeek(ChatView) {
       if (!this._readOnly) this._seqPoisoned = true;
       else this._reopenForce = true;   // 主开发 r10016 R5: a view's press forgets and redraws too, even when the slab it gets back is the one drawn
       this._reloadHistory();
+    },
+    /** 主开发 r10339 LAW (2), EVERY DOOR THAT SENDS THE ROAD WORD HEARS EVERY REFUSAL THE ROAD CAN ANSWER — a jumped view's older page (it
+     *  carries the word since r10016; the live road hears them in its own branch): «the road is off» (the owner's one rollback, while the
+     *  page is open) ends the word for this page at once and the ask goes again ONCE without it — the release's whole-file page; a range
+     *  not ready shows its cause's own row (over budget: final, no Retry; late: «try again in a moment», which can come true) → heard */
+    _atRefusalHeard(markerEl, btn, data, failed) {
+      if (data.refused === 'history-at-off') { this._historyAt = false; this._trace?.('atUp:off', { door: 'jumped' }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return true; }
+      if (data.refused === 'range-not-ready') { const rc = this._atRowCode('range-not-ready', data.why); this._trace?.('atUp:back', { code: 'range-not-ready', cause: data.why || null, jumped: 1 }); if (rc === 'over-budget') failed(false, rc, { press: 'none' }); else failed(true, rc); return true; }
+      return false;
     },
     /** r9421 (a): the row's code word (src/history-at.js rowCode) */
     _atRowCode(code, why) { return rowCode(code, why); },
@@ -988,7 +1005,7 @@ export function installChatSeek(ChatView) {
     endLoad();
     if (this._disposed) return null;
     // r10016 (a): a redraw, another jump or a forget crossed this jump's wait — the newer act stands: this one lands nowhere, writes nothing
-    if (!still()) { this._trace?.('teleport:stale', { line }); this._lastTeleportRefused = true; return null; }
+    if (!still()) { this._trace?.('teleport:stale', { line, newer: rec.seq != null && rec.seq !== ((this._askSent && this._askSent.tele) || 0) ? 1 : 0 }); this._lastTeleportRefused = true; return null; }
     if (!r.ok) {
       this._jumpMiss = 'read';
       this._trace?.('teleport:fail', { line, why: 'fetch' });
@@ -1001,6 +1018,7 @@ export function installChatSeek(ChatView) {
       this._showHistoryStatus(t('Couldn\'t jump there — the conversation history could not be read'), {
         kind: 'error', autoHideMs: 8000, retry: () => { this._noteUserNav('teleportRetry'); return this._seekTeleport(line); },
       });
+      this._lastTeleportRefused = false;   // r10339: each call says its own outcome as it returns (an older call's never names this one's)
       return null;
     }
     const data = r.data;
@@ -1012,14 +1030,18 @@ export function installChatSeek(ChatView) {
       // told at once that the map is being drawn again, then the outcome when its probe has answered — true either way
       this._showHistoryStatus(t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is being drawn again'), { kind: 'error', autoHideMs: 8000 });
       this._gapMinimapActive = false; this._gapMapFile = null;
-      await this._initGapMinimap({ press: true, mapOnly: true });
-      if (this._disposed || !still({ jumps: false })) return null;   // a redraw meanwhile drew its own map: nothing more to say
-      this._showHistoryStatus(this._gapMinimapActive ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again') : t('Couldn\'t jump there: this conversation\'s saved history moved, and the minimap could not be drawn again'), { kind: 'error', autoHideMs: 8000 });
+      // 主开发 r10339 (5): a sentence a person reads is true — a probe already in flight (two quick clicks after a move) is WAITED for, never
+      // read as «could not be drawn»; and the outcome has a bound: past it the page says the map has not answered yet (true then)
+      const mapDrawn = await Promise.race([(async () => { await this._initGapMinimap({ press: true, mapOnly: true }); if (this._gapMinimapLoading && this._gapMinimapWait) await this._gapMinimapWait; return true; })(), new Promise((res) => setTimeout(() => res(false), this._mapSayMs || 15000))]);
+      if (this._disposed || !still({ jumps: false })) { this._lastTeleportRefused = true; return null; }   // a redraw meanwhile drew its own map, or a newer jump was asked: nothing more to say
+      this._showHistoryStatus(!mapDrawn ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap has not answered yet') : this._gapMinimapActive ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again') : t('Couldn\'t jump there: this conversation\'s saved history moved, and the minimap could not be drawn again'), { kind: 'error', autoHideMs: 8000 });
+      this._lastTeleportRefused = true;
       return null;
     }
     const msgs = data?.messages || [];
-    if (!msgs.length) { this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' }); return null; }   // r9484: a file with no gap answers {gap: null} — nothing drawn
+    if (!msgs.length) { this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' }); this._lastTeleportRefused = false; return null; }   // r9484: a file with no gap answers {gap: null} — nothing drawn
     this._gapJumps = (this._gapJumps || 0) + 1;   // r9479 (5): the view is replaced — an await that crossed it schedules nothing
+    this._gapTeleLands = (this._gapTeleLands || 0) + 1;   // 主开发 r10339 LAW (1): a jump's own door never counts it (a newer jump of the door still lands)
     if (this._historyFinal || this._historyFinalRow) this._hideHistoryStatus?.();   // 主开发 r10016 R4: a jump that LANDS ends a final row (the kb's word)
     this._gapTeleFile = data.file || null;   // the teleported view's lines are lines of this file (its newer and older pages carry it)
     // Replace the entire rendered view with this slab; keep + reset the sentinel.
@@ -1070,6 +1092,7 @@ export function installChatSeek(ChatView) {
     }
     this._trace?.('teleport:done', { n: msgs.length, from: data.fromLine, to: data.toLine, st: Math.round(this._messageList.scrollTop), sh: this._messageList.scrollHeight, target: target ? 1 : 0 });
     this._scheduleAxSync?.('teleport'); // the reader's band lands with the slab (chat-view.js _syncAxExposure)
+    this._lastTeleportRefused = false;   // r10339: THIS call landed (an older call that ended stale meanwhile set the flag for itself)
     return target;
   },
 
