@@ -1776,8 +1776,12 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
   const mut = (n, from, to) => { const f = path.join(MUTBIN, `agy-wrapper-w1t-${n}.js`); fs.writeFileSync(f, anchored(src, from, to, `W1 table ${n}`)); return f; };
   const TODAY_SETTER = mut('setter', '  if ((CANCEL_RANK[p.cancelled] || 0) < CANCEL_RANK[why]) p.cancelled = why;\n', '  p.cancelled = why;\n');   // 12b05ce26: the last cause wins
   const NO_EPOCH = mut('noepoch', "    if (mine.epoch !== stopEpoch) { leave(mine, 'stop', { promptId }); boxPerson(mine); return { ...stopped, left: 'stop' }; }", '    void 0;');   // 12b05ce26: a Stop that spans the wait does not count
-  const NO_GUARD = mut('noguard', '  if (activePrompt || !promptQueue.length || restarting || !child || authFailed || shuttingDown) return;', '  if (activePrompt || !promptQueue.length || restarting || !child) return;');   // 12b05ce26: the drain runs on
-  const NO_EMPTY = mut('noempty', '  if (dying.length) publishQueue();', '  void 0;');   // 12b05ce26: the last listing names a line that is gone
+  const NO_GUARD = mut('noguard', '  if (activePrompt || !promptQueue.length || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;', '  if (activePrompt || !promptQueue.length || restarting || !child) return;');   // 12b05ce26: the drain runs on
+  const NO_EMPTY = mut('noempty', '  if (dying.length) publishQueue();', '  void 0;');
+  // W2 (r10177): today's put-back — a second Stop boxes the waiting line again (the mark the first set is not read)
+  const TODAY_PUTBACK = mut('putback', "      const putBack = [...(activePrompt && !activePrompt.dispatched && activePrompt.cancelled !== 'stop' && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];", "      const putBack = [...(activePrompt && !activePrompt.dispatched && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];");
+  // W2 (r10177 should, each exit road PLACED): this wrapper's signal waits 6 s for agy before it ends itself — agy's own exit comes first
+  const LONG_GRACE = mut('longgrace', 'finalizeExit(0); }, 500).unref();', 'finalizeExit(0); }, 6000).unref();');   // 12b05ce26: the last listing names a line that is gone
   const TEXT = { person: 'A-words of the person', peer: 'F-words of the peer' };
   const placesOf = (w, kind) => { const t = TEXT[kind]; return {
     written: w.stub().filter((x) => (x.stdin && String(x.stdin).includes(t)) || (x.authCodeLine && String(x.authCodeLine).includes(t))).length,
@@ -1785,8 +1789,8 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
     handed: w.all('peer_result', (r) => r.ok === false && String(r.text || '').includes(t)).length,
     said: w.all('not_written', (r) => (kind === 'person' ? r.msgId === 'a' : r.msgId === null)).length } };
   const closed = async (w) => { w.child.kill('SIGTERM'); await w.until(() => w.closed, 8000, 'the wrapper ended (its records whole)'); };
-  const steerB = async (w) => { w.send({ type: 'chat-input', text: 'measured1525 B-words', msgId: 'b' }); const q = await w.until(() => w.all('queue_changed').map((r) => (r.items || []).find((x) => x.msgId === 'b')).find(Boolean), 8000, 'B queued'); w.send({ type: 'queue-op', op: 'steer', id: q.id }); await w.until(() => w.find('queue_op_result', (r) => r.op === 'steer'), 8000, 'the steer taken'); };
-  const act = async (w, cause) => { if (cause === 'stop') { const n = w.all('queue_changed').length; w.send({ type: 'interrupt' }); await w.until(() => w.all('queue_changed').length > n || w.all('queue_dropped').length > 0 || w.all('not_written').length > 0, 3000, 'the Stop taken').catch(() => null); } else if (cause === 'steer') await steerB(w); };
+  const steerB = async (w, id = 'b') => { const k = w.all('queue_op_result', (r) => r.op === 'steer').length; w.send({ type: 'chat-input', text: `measured1525 B-words ${id}`, msgId: id }); const q = await w.until(() => w.all('queue_changed').map((r) => (r.items || []).find((x) => x.msgId === id)).find(Boolean), 8000, `${id} queued`); w.send({ type: 'queue-op', op: 'steer', id: q.id }); await w.until(() => w.all('queue_op_result', (r) => r.op === 'steer').length > k, 8000, 'the steer taken'); };
+  const act = async (w, cause) => { if (cause === 'steer') { w.steers = (w.steers || 0) + 1; return steerB(w, w.steers === 1 ? 'b' : `b${w.steers}`); } if (cause === 'stop') { const n = w.all('queue_changed').length; w.send({ type: 'interrupt' }); await w.until(() => w.all('queue_changed').length > n || w.all('queue_dropped').length > 0 || w.all('not_written').length > 0, 3000, 'the Stop taken').catch(() => null); } else if (cause === 'steer') await steerB(w); };
   const settle = async (w, kind, expect) => {   // the leaving said, then an absence window for a SECOND place (a write after the steering turn)
     await w.until(() => placesOf(w, kind).said >= 1, 20000, `the ${kind}'s leaving record`).catch(() => null);
     await w.until(() => { const p = placesOf(w, kind); return p.written + p.box + p.handed >= 2; }, 3000, 'a second place (none)').catch(() => null);
@@ -1813,7 +1817,11 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
         await act(w, first);
       }
       if (second === 'exit') await closed(w);
-      else { await act(w, second); goAll(tok); await settle(w, kind); }
+      else {
+        await act(w, second); goAll(tok);
+        if (first === 'steer' && second === 'steer') await w.until(() => placesOf(w, kind).written >= 1, 15000, 'the line steered over twice written after the steering lines').catch(() => null);
+        await settle(w, kind);
+      }
       const qs = w.all('queue_changed');
       return { ...placesOf(w, kind), lastQueue: qs.length ? (qs[qs.length - 1].items || []).map((x) => x.msgId) : null };
     } catch (e) { return { err: e.message }; } finally { goAll(tok); await w.stop(); }
@@ -1850,10 +1858,10 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
       const nq = w.all('queue_changed').length;
       w.send({ type: 'queue-op', op: 'steer', id: q.id });
       await w.until(() => w.all('queue_changed').slice(nq).some((r) => (r.items || []).length === 0), 8000, 'the frame drained into its sign-in wait');
-      await act(w, first);
+      if (first) await act(w, first);
       if (second === 'exit') await closed(w);
       else { await act(w, second); await settle(w, 'peer'); }
-      return placesOf(w, 'peer');
+      return { ...placesOf(w, 'peer'), reasons: w.all('peer_result', (r) => r.ok === false).map((r) => String(r.reason || '')) };
     } catch (e) { return { err: e.message }; } finally { await w.stop(); }
   };
   const CAUSES = ['stop', 'steer', 'exit', 'result', 'signin'];
@@ -1866,9 +1874,12 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
     return null;
   };
   const cells = [];
-  for (const kind of ['person', 'peer']) for (const a of CAUSES) for (const b of CAUSES) if (a !== b) cells.push({ kind, a, b, named: why(kind, a, b) });
+  // W2 (r10177): THE SAME-CAUSE CELLS — a Stop pressed twice, a steer over a steer — formed for a person's line and a peer's frame
+  for (const kind of ['person', 'peer']) for (const a of CAUSES) for (const b of CAUSES) if (a !== b || a === 'stop' || a === 'steer') cells.push({ kind, a, b, named: why(kind, a, b) });
   const run = (c, wrapper = WRAPPER, tag = '') => {
-    const name = `${c.kind[1]}${c.a.slice(0, 2)}${c.b.slice(0, 2)}${tag}`;
+    // ONE name per cell (W2): its door token and its HOME are this name's — «person»[1] and «peer»[1] are both «e», «stop» and «steer»
+    // both «st»: the old short name gave four cells one token, and one scene's release let another's held line through
+    const name = `${c.kind === 'person' ? 'p' : 'f'}${c.a}${c.b}${tag}`;
     if (c.kind === 'person') return c.b === 'signin' ? unauthScene(name, wrapper, 'person', c.a) : doorScene(name, wrapper, c.a, c.b);
     return c.b === 'signin' ? unauthScene(name, wrapper, 'peer', c.a) : c.a === 'result' ? doorScene(name, wrapper, c.a, c.b, 'peer') : stallScene(name, wrapper, c.a, c.b);
   };
@@ -1880,11 +1891,33 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
     run(formed[pick('person', 'stop', 'steer')], TODAY_SETTER, 'r'), run(formed[pick('person', 'result', 'stop')], NO_EPOCH, 'r'),
     unauthScene('r1', WRAPPER, 'person', null, { lines: ['L1-words', 'L2-words'] }), unauthScene('r1r', NO_GUARD, 'person', null, { lines: ['L1-words', 'L2-words'] }),
     run(formed[pick('person', 'steer', 'exit')], NO_EMPTY, 'q')]);
+  // W2 (r10177): the required red, and EACH EXIT ROAD PLACED — the hand-back's own words say which road said it
+  const [PUTBACK_RED, ROAD_AGY, ROAD_SIGNAL] = await Promise.all([
+    run(formed[pick('person', 'stop', 'stop')], TODAY_PUTBACK, 'pb'),
+    (async () => {   // agy's OWN exit first: a peer's frame held at the context door; this wrapper's signal waits 6 s, agy ends on its closed input at once
+      const tok = 'vsst_w2roadagy', home = path.join(ROOT, 'w2-road-agy'); fs.mkdirSync(home, { recursive: true }); holding.add(tok);
+      const w = startWrapper({ wrapper: LONG_GRACE, env: { HOME: home, AGY_WEBUI_RESUME_ID: P0, VIBESPACE_API: API2, VIBESPACE_SESSION_TOKEN: tok, AGY_WEBUI_CTX_WAIT_MS: '60000' } });
+      try {
+        await w.until(() => w.find('session'), 8000, 'session');
+        w.send({ type: 'peer-message', text: TEXT.peer, fromName: 'session F', kind: 'peer' });
+        await w.until(() => held(tok) >= 1, 8000, 'the frame in its context wait');
+        await closed(w);
+        return { ...placesOf(w, 'peer'), reasons: w.all('peer_result', (r) => r.ok === false).map((r) => String(r.reason || '')) };
+      } catch (e) { return { err: e.message }; } finally { goAll(tok); await w.stop(); }
+    })(),
+    stallScene('w2roadsig', WRAPPER, null, 'exit'),   // the wrapper's SIGNAL first: the restarted agy stalls 8 s, past the signal's 500 ms
+  ]);
   door.close();
+  // the one place a cell's words end in: a peer's are handed back; a person's go to the box — save a line steered over twice, which goes
+  // back BEHIND the steering lines and is written (r10015 R5)
+  const placeOf = (c) => (c.kind === 'peer' ? 'handed' : c.a === 'steer' && c.b === 'steer' ? 'written' : 'box');
   const place = (kind) => (kind === 'person' ? 'box' : 'handed');
-  const one = (r, kind) => !!r && !r.err && r[place(kind)] === 1 && r.written + r.box + r.handed === 1 && r.said === 1;
+  const one = (r, c) => !!r && !r.err && r[placeOf(c)] === 1 && r.written + r.box + r.handed === 1 && r.said === 1;
   console.log('    THE TABLE (cause, then cause; the person\'s words / the peer\'s): ' + cells.map((c) => `${c.kind} ${c.a}→${c.b}: ${c.named ? 'NOT FORMED — ' + c.named : 'formed'}`).join(' · '));
-  formed.forEach((c, i) => ok(`${c.kind}'s ${c.kind === 'person' ? 'line' : 'frame'} — ${c.a}, then ${c.b}: its words in EXACTLY ONE place (${place(c.kind)}), never written twice, never lost; its leaving said ONCE`, one(results[i], c.kind), results[i]));
+  formed.forEach((c, i) => ok(`${c.kind}'s ${c.kind === 'person' ? 'line' : 'frame'} — ${c.a}, then ${c.b}: its words in EXACTLY ONE place (${placeOf(c)}), never written twice, never lost; its leaving said ONCE`, one(results[i], c), results[i]));
+  ok('RED CONTROL — today\'s put-back (W2, 主开发 r10177): a Stop pressed twice inside one held wait — the same line in the box TWICE', !PUTBACK_RED.err && PUTBACK_RED.box === 2, PUTBACK_RED);
+  ok('EXIT ROAD ONE PLACED (W2): agy\'s own exit comes first (this wrapper\'s signal waits 6 s) — a peer\'s frame waiting at the context door is handed back ONCE with agy\'s exit in its words, said once', !ROAD_AGY.err && ROAD_AGY.handed === 1 && ROAD_AGY.said === 1 && ROAD_AGY.written === 0 && ROAD_AGY.reasons.length === 1 && /^Antigravity exited \(/.test(ROAD_AGY.reasons[0]), ROAD_AGY);
+  ok('EXIT ROAD TWO PLACED (W2): this wrapper\'s signal ends it first (agy stalled 8 s) — the frame waiting in the stalled sign-in gate is handed back ONCE with the session\'s end in its words, said once', !ROAD_SIGNAL.err && ROAD_SIGNAL.handed === 1 && ROAD_SIGNAL.said === 1 && ROAD_SIGNAL.written === 0 && ROAD_SIGNAL.reasons.length === 1 && ROAD_SIGNAL.reasons[0] === 'the session ended before it was delivered', ROAD_SIGNAL);
   ok('RED CONTROL — today\'s setter (12b05ce26: the last cause wins): a person\'s line Stopped, then a steer in the same wait — its words in the box AND written to agy', !SETTER_RED.err && SETTER_RED.box === 1 && SETTER_RED.written === 1, SETTER_RED);
   ok('RED CONTROL — a Stop that spans the wait not counted (12b05ce26): the person\'s line a result ended, then Stop — it is WRITTEN, not in the box', !EPOCH_RED.err && EPOCH_RED.written === 1 && EPOCH_RED.box === 0, EPOCH_RED);
   ok('THE ONE SETTER: the wrapper writes a prompt\'s cancel mark in ONE place (markCancelled, its rank: a Stop is never replaced)', (src.match(/\.cancelled = /g) || []).length === 1 && /function markCancelled\(p, why\) \{[^}]*p\.cancelled = why;/.test(src.replace(/\n/g, ' ')), (src.match(/[^\n]*\.cancelled = [^\n]*/g) || []));
