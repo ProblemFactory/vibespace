@@ -7875,6 +7875,7 @@ function create(deps = {}) {
   /** `${adapterId}/${convId}` → { recs: Map<vendorId, record>, ix|null } — the newest THREAD_IX_RECORDS of a
    *  conversation and the index over them, LRU-bounded; kept current by the store's write hook. */
   const thIx = new Map();
+  const thIxWarmWatch = new Map();   // r10361 (1): conversation key → { written } while the recheck's warm reads it (threadIxWarm)
   /** `${adapterId}\0${vendorId}` → convId — which conversation holds a message (a Lark reaction event names none). */
   const msgConv = new Map();
   const msgMiss = new Map();   // `${adapterId}\0${vendorId}` → the instant the store search found nothing (verify r1)
@@ -7890,6 +7891,7 @@ function create(deps = {}) {
   function onStoreWrite(adapterId, convId, what) {
     const k = `${adapterId}/${convId}`;
     const w = what || {};
+    const ww = thIxWarmWatch.get(k); if (ww) ww.written = true;   // r10361 (1): a write while the recheck's warm reads this conversation
     if (w.kind === 'append' || w.kind === 'prepend') for (const r of w.fresh || []) if (r && r.vendorId) noteMsgConv(adapterId, convId, String(r.vendorId));
     if (w.kind === 'append') {
       const c = thIx.get(k);
@@ -7961,12 +7963,17 @@ function create(deps = {}) {
   /** ROAD 2 (r10296): THE RECHECK's WARM — the thread entry its redraw of a revised row reads, built OFF the loop by the same build
    *  from the store's readTailSettled. Nothing is built when the entry stands cached, the account's kind reads no threads, or the row
    *  is gone or born again meanwhile (`stands`, taken after the wait); threadIxOf then finds it cached and reads nothing */
+  // r10361 (1): THE WARM NEVER STORES AN ENTRY OLDER THAN THE LOG — while its read is in flight, a store write to that conversation
+  // (an append, a prepend, a trim, a place: onStoreWrite) marks its watch; after the wait, what it read is used only when nothing was
+  // written meanwhile, else nothing is stored (the next redraw builds the entry from the log, as before). One watch a warm in flight.
   async function threadIxWarm(rec, convId, stands) {
     const k = `${rec.id}/${convId}`;
     if (thIx.has(k) || !store.index.live()[k] || threadsRow(registry.capsOf(rec.kind)).read === 'none') return;
+    const watch = { written: false };
+    thIxWarmWatch.set(k, watch);
     let got = null;
-    try { got = await store.readTailSettled(rec.id, convId, { limit: THREAD_IX_RECORDS }); } catch { return; }
-    if (!got || got.stale || thIx.has(k) || !stands()) return;
+    try { got = await store.readTailSettled(rec.id, convId, { limit: THREAD_IX_RECORDS }); } catch { return; } finally { if (thIxWarmWatch.get(k) === watch) thIxWarmWatch.delete(k); }
+    if (!got || got.stale || watch.written || thIx.has(k) || !stands()) return;
     thIx.set(k, thIxEntryOf(rec.id, convId, got.records || []));
     if (thIx.size > THREAD_IX_LRU) thIx.delete(thIx.keys().next().value);
   }
@@ -9071,7 +9078,8 @@ function create(deps = {}) {
     // B-dfa4 U3: the rows FRESH within the window (a message in the last 24 h, or woken for in the last 7 days), kept —
     // a write re-judges its row, the clock only takes one out — instead of judging every row of the account each pass
     const fresh = (k, en) => !!en && k.startsWith(`${rec.id}/`) && (Number(en.lastAt) > t - Rev.RECHECK_FRESH_MS || (Array.isArray(en.wokeFor) && en.wokeFor.some((w) => w && w.vid !== null && Number(w.at) > t - Rev.RECHECK_WOKE_MS)));
-    const kept = keptFor('revisions', rec, '', fresh, t);
+    const keptAll = keptFor('revisions', rec, '', fresh, t);
+    const kept = { set: new Set(keptAll.set) };   // r10361 (3): a COPY walked — a row judged again during a wait waits for the next pass (the base's set)
     // ROAD 2 (r10025; lane hub-loop-stalls, 主开发 r10252): THE RECHECK READS NO TAIL ON THE LOOP — each row's tail by the store's
     // readTailSettled, one row at a time in the kept order (the vendor's asks unchanged: the same, in the same order, at most
     // RECHECK_PER_PASS). THE LAW: after EVERY wait the entry and the account record are taken AFRESH before anything read before is
@@ -9083,7 +9091,7 @@ function create(deps = {}) {
     for (const k of kept.set) {
       const en = ix[k];
       walkCost.revisionRows++;
-      if (!fresh(k, en)) { kept.set.delete(k); continue; }   // aged out: only a write brings it back
+      if (!fresh(k, en)) { keptAll.set.delete(k); continue; }   // aged out: only a write brings it back
       const convId = k.slice(rec.id.length + 1);
       const woke = Array.isArray(en.wokeFor) ? en.wokeFor.filter((w) => w && w.vid !== null && Number(w.at) > t - Rev.RECHECK_WOKE_MS) : [];   // a door-only row (no vendor id) is never asked
       let tail = [];
@@ -9120,8 +9128,8 @@ function create(deps = {}) {
       // no longer stands)
       const ckey = `${rec.id}/${convId}`, en0 = ens.get(convId);
       if (!standsAs(ckey, en0)) continue;
-      // the ONE read left on the loop (named, r10252): this message's side lines — one small side file a planned message, at most
-      // RECHECK_PER_PASS (12) a pass
+      // a read left on the loop (r10361 (2): named in the kb with the others and their bounds): this message's side lines — one small
+      // side file a planned message, at most RECHECK_PER_PASS (12) a pass
       const sides = store.readSide(rec.id, convId, { msgs: new Set([vid]) }).filter((x) => x && (x.k === 'rv' || x.k === 'fx'));
       let add = [];
       if (ans && ans.state === 'recalled') {
