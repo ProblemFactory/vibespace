@@ -33,6 +33,9 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 //   ⑧ UNIT 2e MEASURE (a) (主开发 r10255), a measure only: each field's role-and-name spec built as the driver's interactive snapshot
 //      lists it (the accessibility tree, the nth of a pair in tree order), resolved by the PRODUCT's own bounded lookup
 //      (resolveSnapshotRef) — its own node or which; every field kind, two of one name, an open shadow root's.
+//   ⑧ UNIT 2e MEASURE (b) (主开发 r10255 (1)), a measure only: each part's box model (DOM.getBoxModel, its border quad) against its
+//      own getBoundingClientRect at device ratio 1, 2 and 1.5 — parts in the window, one half in it (the bottom edge), one half past
+//      its right edge, one outside it — at the top and again scrolled; each pair's largest gap said, nothing judged but its forming.
 //   ④ THE LOOP (r9750 (d)): a large page (20 000 elements) asked while the hub's own loop is watched (perf_hooks' delay monitor): the
 //      figure said — the take's time, and the loop's worst delay — the loop never held past 250 ms; the picture taken, or (r9999 (2))
 //      NOT TAKEN by its read's bound: the size leg a skip said by name, never a green leg.
@@ -130,6 +133,8 @@ const C6_KINDS = [
 for (const [k, body] of C6_KINDS) PAGES[`/c6-${k}`] = page(`<div id="m">${body}</div>`);
 PAGES['/c6-held'] = page('<div id="slot"></div>');
 // unit 2e MEASURE (a) (r10255): named fields (two of ONE name), an open shadow root's, a button beside them
+// unit 2e MEASURE (b) (r10255): parts in the window, one half in it at the bottom, one half past its right edge, one outside it
+PAGES['/boxes'] = page(`<p id="words">The page's own words</p><input id="b-top" aria-label="Top field" value="top"><textarea id="b-area" aria-label="An area">area</textarea><input id="b-half" aria-label="Half in the window" value="half" style="position:absolute;left:20px;width:200px;height:40px;margin:0"><input id="b-right" aria-label="Half past the right edge" value="right" style="position:absolute;top:160px;width:200px;height:40px;margin:0"><input id="b-out" aria-label="Outside the window" value="out" style="position:absolute;left:20px;top:3000px;width:200px;height:40px;margin:0"><script>document.getElementById('b-half').style.top = (innerHeight - 20) + 'px'; document.getElementById('b-right').style.left = (innerWidth - 100) + 'px';</script>`);
 PAGES['/refs'] = page(`<p id="words">The page's own words</p><label>Name <input type="text" value="typed name one"></label><label>Name <input type="text" value="typed name two"></label><input type="search" aria-label="Search the site" value="find me"><input type="password" aria-label="Your password" value="hunter2secret"><textarea aria-label="A note">typed lines</textarea><select aria-label="A choice"><option>chosen option</option></select><div contenteditable="true" aria-label="An editor" style="display:inline-block;width:160px;height:24px">an editable region</div><button>Go</button><div id="host"></div><script>
 const r = document.getElementById('host').attachShadow({ mode: 'open' }); r.innerHTML = ${JSON.stringify(STYLE + '<input type="email" aria-label="Inside the shadow" value="shadow@example.test">')};</script>`);
 // r9854: A REAL DEVICE RATIO, as a holder's page has it — one Chrome a ratio (its window 600 × 900, its device scale its own: the
@@ -462,6 +467,50 @@ console.log('⑧ unit 2e MEASURE (a) (r10255): a ref\'s role-and-name spec resol
       const own = rows.filter((r) => r.got === r.f.bid).length;
       console.log(`  · ⑧ MEASURE (a) ${pg}: ${rows.length} fields — ${rows.map((r) => `${r.f.tag}${r.f.type ? ' ' + r.f.type : ''} ${r.sp ? `«${r.sp.role}» «${r.sp.name.slice(0, 28)}» nth ${r.sp.nth} → ${r.got === r.f.bid ? 'its OWN node' : r.got ? `ANOTHER node (${r.got}, its own ${r.f.bid})` : `NOT resolved (${r.why})`}` : 'NO accessibility node'}`).join(' · ')} — resolved to its own node ${own} of ${rows.length}`);
       ok(rows.length >= 6 && rows.every((r) => !!r.sp), `⑧ measure (a) formed on ${pg}: ${rows.length} fields, each with its accessibility node (a spec to resolve)`, rows.filter((r) => !r.sp).map((r) => r.f));
+    } finally { if (s) s.close(); t.close(); }
+  }
+}
+
+// ⑧ UNIT 2e, MEASURE (b) (主开发 r10255 (1), one at a time — its numbers to him before any product line stands on it): a part's box as
+// the browser's own box model gives it (DOM.getBoxModel by the node's backend id: its border quad) against the page's own
+// getBoundingClientRect, at each device ratio this suite launches (1, 2, 1.5): in which units, from which edge, and whether the two
+// part ways when a part is half in the window, past its edge or outside it, or when the page is scrolled. A measure only: it says the
+// numbers; its one leg is that every reading formed.
+console.log('⑧ unit 2e MEASURE (b) (r10255): each part\'s box model against its own getBoundingClientRect, at device ratio 1, 2 and 1.5 — in the window, half in it, past its edge, outside it, at the top and scrolled');
+{
+  const IDS = ['b-top', 'b-area', 'b-half', 'b-right', 'b-out'];
+  const f2 = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : n);
+  for (const B of [B1, B2, B15]) {
+    const t = await tab('/boxes', B);
+    let s = null;
+    try {
+      s = await sessionOn(B, t.id);
+      const doc = await s.call('DOM.getDocument', { depth: -1, pierce: true });
+      const bidOf = new Map();
+      const attrOf = (x, k) => { const a = x.attributes || []; for (let i = 0; i < a.length; i += 2) if (a[i] === k) return a[i + 1]; return null; };
+      const visit = (x) => { if (!x || typeof x !== 'object') return; const id = attrOf(x, 'id'); if (id && IDS.includes(id)) bidOf.set(id, x.backendNodeId); for (const c of x.children || []) visit(c); };
+      visit(doc.result && doc.result.root);
+      const read = async (at) => {
+        const pv = await t.ev('({ dpr: devicePixelRatio, iw: innerWidth, ih: innerHeight, sx: scrollX, sy: scrollY, vv: visualViewport ? visualViewport.scale : null })');
+        const lm = await s.call('Page.getLayoutMetrics', {});
+        const vvm = lm.result && lm.result.cssVisualViewport ? lm.result.cssVisualViewport : null;
+        const rows = [];
+        for (const id of IDS) {
+          const rc = await t.ev(`(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+          const bm = bidOf.has(id) ? await s.call('DOM.getBoxModel', { backendNodeId: bidOf.get(id) }) : null;
+          const q = bm && bm.result && bm.result.model ? bm.result.model.border : null;
+          const box = Array.isArray(q) && q.length === 8 ? { x: Math.min(q[0], q[2], q[4], q[6]), y: Math.min(q[1], q[3], q[5], q[7]), w: Math.max(q[0], q[2], q[4], q[6]) - Math.min(q[0], q[2], q[4], q[6]), h: Math.max(q[1], q[3], q[5], q[7]) - Math.min(q[1], q[3], q[5], q[7]) } : null;
+          const gap = rc && box ? Math.max(Math.abs(box.x - rc.x), Math.abs(box.y - rc.y), Math.abs(box.w - rc.w), Math.abs(box.h - rc.h)) : null;
+          const where = !rc ? '?' : (rc.y >= pv.ih || rc.x >= pv.iw || rc.y + rc.h <= 0 || rc.x + rc.w <= 0) ? 'outside' : (rc.y + rc.h > pv.ih || rc.x + rc.w > pv.iw || rc.y < 0 || rc.x < 0) ? 'half in' : 'in';
+          rows.push({ id, where, rc, box, gap, err: bm && bm.error ? bm.error.message : (bidOf.has(id) ? null : 'no backend node') });
+        }
+        console.log(`  · ⑧ MEASURE (b) ratio ${B.dpr} ${at}: page ratio ${pv.dpr}, window ${pv.iw}×${pv.ih}, scrolled ${f2(pv.sx)},${f2(pv.sy)}, page scale ${f2(pv.vv)}, metrics scale ${vvm ? f2(vvm.scale) : '?'} (metrics window ${vvm ? `${f2(vvm.clientWidth)}×${f2(vvm.clientHeight)} at ${f2(vvm.pageX)},${f2(vvm.pageY)}` : '?'}) — ${rows.map((r) => `${r.id} ${r.where}: rect ${r.rc ? `${f2(r.rc.x)},${f2(r.rc.y)} ${f2(r.rc.w)}×${f2(r.rc.h)}` : '?'} box ${r.box ? `${f2(r.box.x)},${f2(r.box.y)} ${f2(r.box.w)}×${f2(r.box.h)}` : `NONE (${r.err || '?'})`} gap ${r.gap === null ? '?' : f2(r.gap)}`).join(' | ')}`);
+        return rows;
+      };
+      const top = await read('at the top');
+      await t.ev('window.scrollTo(0, 50)'); await sleep(150);
+      const down = await read('scrolled 50');
+      ok([...top, ...down].every((r) => !!r.rc && (!!r.box || !!r.err)), `⑧ measure (b) formed at ratio ${B.dpr}: ${IDS.length} parts read twice (at the top, scrolled), each a rect and a box model or its error`, [...top, ...down].filter((r) => !r.rc || (!r.box && !r.err)).map((r) => r.id));
     } finally { if (s) s.close(); t.close(); }
   }
 }
