@@ -140,7 +140,7 @@ function stateLine(j) {
   const run = j.run || {};
   const bits = [valueWord('job-state', j.state, t)];
   if (run.diskWait && !run.endedAt) bits.push(t('waiting for the disk'));   // 主开发 r10007: no running time before the spawn
-  else if (run.startedAt && !run.endedAt) bits.push(durationMark(Date.now() - (run.spawnedAt || run.startedAt)));
+  else if (run.ranFrom && !run.endedAt) bits.push(durationMark(Date.now() - run.ranFrom));   // r10129 (R6): the run's clock, the server's one rule (ranFrom) — no spawn, no time
   else if (run.endedAt) bits.push(markAgo(run.endedAt));
   if (run.exit !== null && run.exit !== undefined) bits.push(t('exit code {n}', { n: run.exit }));
   if (j.nextFireAt) bits.push(t('next') + ' ~' + durationMark(j.nextFireAt - Date.now()));
@@ -586,7 +586,7 @@ async function expandDetail(app, el, j, refresh) {
   for (const run of (job.runs || []).slice(-6).reverse()) {
     const rr = document.createElement('div'); rr.className = 'jobs-run';
     const left = [runLeftWords(run, t, (ms) => stampAt(ms)), runReachWords(run, t)].filter(Boolean).join(' · '); // round 5: what it left running; B-1217: what its stop could not look at
-    rr.textContent = `${stampAt(run.startedAt)} · ${run.endedAt ? durationMark(run.endedAt - (run.spawnedAt || run.startedAt)) : run.diskWait ? t('waiting for the disk') : t('running')} · ${run.exit != null ? t('exit code {n}', { n: run.exit }) : '—'}${run.cause ? ' ' + valueWord('job-cause', run.cause, t) : ''} (${valueWord('job-trigger', run.trigger, t)})${left ? ' · ' + left : ''}`;
+    rr.textContent = `${stampAt(run.startedAt)} · ${run.endedAt ? (run.ranFrom ? durationMark(run.endedAt - run.ranFrom) : t('not started')) : run.diskWait ? t('waiting for the disk') : t('running')} · ${run.exit != null ? t('exit code {n}', { n: run.exit }) : '—'}${run.cause ? ' ' + valueWord('job-cause', run.cause, t) : ''} (${valueWord('job-trigger', run.trigger, t)})${left ? ' · ' + left : ''}`;
     d.appendChild(rr);
   }
   if (job.logTail) { const lt = document.createElement('pre'); lt.className = 'jobs-log'; lt.textContent = job.logTail; d.appendChild(lt); }

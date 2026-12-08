@@ -6553,7 +6553,7 @@ await section(async () => {
   // …and EVERY PERSON-FACING NAME (r4, claim r3-1 FINDING 3): the snapshot a non-author reads (the Jobs panel's card title, the
   // ask window's title, another lineage), the events ring (the injected digest), the Ports label — the record keeps it raw
   const nameRoad93 = (jb) => /name: author \|\| !job\.name \? job\.name : this\.labelOf\(job\),/.test(jb) && /this\.events\.push\(\{ ts: now\(\), jobId: job\.id, name: this\.labelOf\(job\),/.test(jb)
-    && /label: 'service: ' \+ this\.labelOf\(job\) \}/.test(jb) && /return \{ job: this\.snapshot\(job, \{ author: true \}\), renamed \};/.test(jb)
+    && /label: 'service: ' \+ this\.labelOf\(job\) \}/.test(jb) && /return \{ job: this\.snapshot\(job, \{ author: true \}\), renamed, \.\.\.this\._startReply\(job\) \};/.test(jb)
     && jb.includes('M.resolveName(spec.name, visNames, { mask: (t) => this._nameWords(t, { typed: true }) })')   // r7: the record's name belted WHOLE (the engine's belt, the vault's values too), then cut — r9: THE NAME RULE as typed, once
     && /_nameWords\(s, \{ typed = false \} = \{\}\) \{[\s\S]{0,1100}?\n {4}try \{ return require\('\.\/agent-output-belt\.js'\)\.maskForSink\(raw, \{ dataDir: this\.d\.dataDir, byValue: true, typed, onFailed: failed \}\); \} catch \(e\) \{[\s\S]{0,400}?\n {6}return '«redacted»';\n {4}\}/.test(jb)   // r8: judged BY THE VALUE — r9: THE NAME RULE (`typed` the record's only) — r253: a fallback journaled, a belt that cannot load answers the MARK
     && jb.includes("name: this._nameWords(`${job.name} run`),");   // r8: a scheduled run's new record too

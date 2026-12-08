@@ -1476,7 +1476,13 @@ function jobWhereVerdict({ hubMachine = null, sessionMachine = null, cwd = null,
   if (at && cwdExists === false) return { ok: false, code: 'wrong-machine', error: `jobs run on ${hub}, not on ${there} where your conversation runs; this folder is not there: ${at} — nothing was created. Give --cwd a folder ${hub} has, or run the command on ${there} yourself` };
   return { ok: true, words: `runs on ${hub}${at ? ` in ${at}` : ''} — not on ${there}, where your conversation runs${at ? ` (the path is used as it is on ${hub})` : ''}` };   // ui-words: the agent's and the CLI's line (the create answer's «where:»), never drawn in a page
 }
-module.exports = { startedInJobLine /* B-2c5c (4c) */, boundInForceOf, boundRungOf /* r4564 */, jobWhereVerdict, endNotice, OWNED_LIVE, FOR_YOU_WORDS_LEGACY, RECORDS_ERROR_WORDS, RECORDS_ERROR_OTHER, RECORDS_WHEN_UNKNOWN,
+/** 主开发 r9665 (line 5) / r10129 (R6): A RUN's CLOCK — THE ONE RULE every reader of a run's time takes (the engine's clocks, the
+ *  snapshot, the panel's card and history rows, the command's «up» / «ran», the agent's runStartedAt): its SPAWN; a run still waiting
+ *  for the disk, or one that ended without a spawn (notSpawned: a stop, a removal or a newer start while it waited, a spec refused
+ *  after the bound, the boot's judge of a hard kill), has NO clock — no spawn, no time; a run an older release recorded keeps its
+ *  stamp (startedAt) */
+const ranFromOf = (run) => (!run ? null : run.spawnedAt != null ? Number(run.spawnedAt) || null : run.diskWait || run.notSpawned ? null : Number(run.startedAt) || null);
+module.exports = { ranFromOf /* r10129 (R6) */, startedInJobLine /* B-2c5c (4c) */, boundInForceOf, boundRungOf /* r4564 */, jobWhereVerdict, endNotice, OWNED_LIVE, FOR_YOU_WORDS_LEGACY, RECORDS_ERROR_WORDS, RECORDS_ERROR_OTHER, RECORDS_WHEN_UNKNOWN,
   addressedTo, ownerLineage, ownerConversationOf, NOT_ADDRESSED, SUB_MARK, inertMarks,
   MAY_READ_MAX, MAY_READ_RECIPE, mayReadOf, ownerAsCaller, jobMayRead, jobsReadableBy, jobReadableRef, JOB_READ_VERBS, JOB_SELF_READS, JOB_SELF_ACTS, JOB_SELF_ACTS_WORDS, mayReadRefusal, jobTokenVerdict, mayReadVerdict, GRANTED_VIEW_FIELDS, grantedJobView,   // B-3992
   ownedJobsView, STATE_WORDS,

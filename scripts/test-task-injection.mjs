@@ -211,7 +211,7 @@ console.log('§5 the other times an agent reads');
   const show = AR.taskShowAnswer(t, (t.backlog || []).filter((b) => b.status === 'open'));
   ok(gateOf(show.progress.every((p) => p.when && p.when.at === W.whenOf(p.at, { zone: 'America/Los_Angeles' }))) && gateOf(show.backlog[0].when) && show.backlog[0].when.addedAt === '2026-10-20 16:16 PT',
     'the task answers (show / backlog / progress) carry every instant as the hub\'s words (`when.at`, `when.addedAt`)', show.backlog[0].when);
-  const j = AR.jobWhen({ id: 'jb-1', nextFireAt: FIXED, archivedAt: WINTER, run: { startedAt: FIXED } });
+  const j = AR.jobWhen({ id: 'jb-1', nextFireAt: FIXED, archivedAt: WINTER, run: { startedAt: FIXED, ranFrom: FIXED } });   // 主开发 r10129 (R6): the view carries its run's ONE clock (ranFrom)
   ok(gateOf(j.when) && j.when.nextFireAt === '2026-10-20 16:16 PT' && j.when.archivedAt === '2026-12-01 12:00 PT' && j.when.runStartedAt === '2026-10-20 16:16 PT' && !('publishSince' in j.when),
     'a job view carries its instants as words (`when.nextFireAt / archivedAt / runStartedAt`)', j.when);
 }

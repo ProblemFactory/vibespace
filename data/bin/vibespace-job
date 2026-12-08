@@ -179,7 +179,7 @@ const briefHead = (p, n = 60) => {
 };
 function printJob(j, tailLines) {
   const run = j.run || {};
-  const t0 = run.spawnedAt || run.startedAt;   // 主开发 r10007: a run's time from its SPAWN; a wait for the disk is no running time
+  const t0 = run.ranFrom;   // 主开发 r10129 (R6): the run's clock, the model's one rule — no spawn, no time (a wait, or a run that never ran)
   const dur_ = run.diskWait && !run.endedAt ? ' waiting for the disk' : t0 ? (run.endedAt ? ` ran ${hum(run.endedAt - t0)}` : ` up ${hum(Date.now() - t0)}`) : '';
   console.log(`${j.id} ${j.name} [${j.kind}] state=${j.state}${run.exit !== null && run.exit !== undefined ? ' exit=' + run.exit : ''}${run.cause ? ' cause=' + run.cause : ''}${dur_}${j.nextFireAt ? ' next=' + hum(j.nextFireAt - Date.now()) : ''}${j.mine === false ? NOT_MINE : ''}${j.progress ? '\nprogress: ' + j.progress : ''}`);
   if (j.context && j.context.payload) console.log('context: ' + j.context.payload);
