@@ -2587,9 +2587,11 @@ router.get('/api/download-zip', countWire, async (req, res) => {
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(base)}.zip`);
   const child = spawn('zip', ['-r', '-q', '-y', '-', base], { cwd: path.dirname(fp), stdio: ['ignore', 'pipe', 'ignore'] });
-  child.on('error', () => { if (!res.headersSent) res.status(500).end(); else res.end(); });   // 主开发 r9801 (4): heard BEFORE its pipe is touched — a start that failed (a full file table) has no stdout
-  if (child.stdout) child.stdout.pipe(res);
-  child.on('close', (code) => { if (code !== 0 && !res.writableEnded) res.end(); });
+  // 主开发 r10134 (d): a zip that fails — at its start, or ending non-zero after the headers went out — is never answered as whole: a 500
+  // before any header, else the reply DESTROYED (the client sees the cut). The pipe never ends the reply itself: the zip's own end does
+  child.on('error', () => { if (!res.headersSent) res.status(500).end(); else res.destroy(); });   // 主开发 r9801 (4): heard BEFORE its pipe is touched — a start that failed (a full file table) has no stdout
+  if (child.stdout) child.stdout.pipe(res, { end: false });
+  child.on('close', (code) => { if (res.writableEnded || res.destroyed) return; if (code === 0) res.end(); else if (!res.headersSent) res.status(500).end(); else res.destroy(); });
   res.on('close', () => { try { child.kill(); } catch {} });
 });
 

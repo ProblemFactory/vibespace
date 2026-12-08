@@ -827,7 +827,7 @@ class RemoteFs {
       if (!dm) { try { ws.destroy(); } catch { } throw new Error(`device "${h.name}" is offline`); }
       let over = false;
       const r = await dm.runStream('sh', ['-c', cmd], { onData: (b) => { written += b.length; if (written > cap) { over = true; return; } try { ws.write(b); } catch { } }, by: this._actBy });
-      await new Promise((done) => ws.end(done));
+      await new Promise((done) => { if (wsFault) return done(); ws.on('error', done); ws.end(done); });   // 主开发 r10134 (f): a writer that failed never finishes — its error ends the wait
       if (wsFault) throw Object.assign(new Error(`${what} could not be written here (${wsFault.code || wsFault.message})`), { status: 500 });
       if (over) throw Object.assign(new Error(`${what} too large (>${Math.round(cap / 1048576)}MB)`), { status: 413 });
       if (r.code !== 0 && written === 0) throw new Error(`${what} read failed (exit ${r.code})`);
@@ -836,6 +836,7 @@ class RemoteFs {
       return { size: written };
     }
     const child = this._spawn(id, `${cmd} | head -c ${cap + 1}`);
+    ws.on('error', () => { try { child.kill(); } catch { } });   // 主开发 r10134 (should): a writer's fault ends the pull AT ONCE — the pipe only pauses the remote cat, said at the 2-minute bound before
     child.stdout.on('data', (b) => { written += b.length; });
     child.stdout.pipe(ws);
     child.stderr.on('data', () => { });

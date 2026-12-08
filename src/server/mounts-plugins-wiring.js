@@ -921,7 +921,7 @@ app.get('/vibespace-node/:version/:file', async (req, res) => {
       catch (e) { return res.status(502).json({ error: e.code === 'upstream' ? String(e.message).replace(/^.*: /, 'upstream ') : e.message }); }
     }
     res.type(f.endsWith('.txt') ? 'text/plain' : 'application/octet-stream');
-    { const rs = fs.createReadStream(dest); rs.on('error', () => { try { res.destroy(); } catch { } }); rs.pipe(res); }   // 主开发 r9801 (4): its read errors held — never the hub's exit
+    require('./file-reply.js').fileReader(dest, res).pipe(res);   // 主开发 r9801 (4): its read errors held — never the hub's exit
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
