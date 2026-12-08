@@ -16,7 +16,7 @@
   "146638830590.log",
   "146638830825.log",
   "146638828769.log",
-  "e0f808907-20261208040028h-box (test-browser-failed-start only: the FIRST test machine's heavy read, ALL PASS (18), lane bl-vault, row B-d62d's new heavy suite, 主开发 r9685 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
+  "c4b48203c-20261208210128h-box (test-browser-failed-start only: the FIRST test machine's heavy read with row B-d62d's follow legs, ALL PASS (33), lane bl-vault, 主开发 r9685 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "625ef77a7-20261210053524-box (test-agy-move-resume only: the kit's machine-1 heavy-mode read, ALL PASS (24) first try — lane bl-accounts, B-4373 slice 1a, 主开发 r10995 (c) — not a runner time; the next refresh replaces it)",
   "b1e772fd0-20261210151946-box (test-agy-move-chrome only: the kit's machine-1 heavy read with its picture, ALL PASS (11) first try in 10088 ms, before r11158's legs — lane bl-accounts, B-4373 slice 1a, 主开发 r11128 — not a runner time; the next refresh replaces it)"
  ],
@@ -87,7 +87,7 @@
   "test-browser-dialog-chrome": 289,
   "test-browser-environment-measure": 167,
   "test-browser-ephemeral": 191203,
-  "test-browser-failed-start": 26512,
+  "test-browser-failed-start": 42259,
   "test-browser-fit": 105877,
   "test-browser-geo-hold-chrome": 56330,
   "test-browser-geo-hold-measure": 15625,

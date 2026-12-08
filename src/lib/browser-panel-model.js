@@ -69,7 +69,9 @@ export function stateLines(r, x = {}) {
     const w = x.openLeft.what, conv = x.openLeft.kind === 'conversation';
     const text = w === 'ended' ? t('The driver process this start opened was ended')
       : w === 'silent' ? (conv ? t('A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation\'s next start takes it over') : t('A driver process this start may have opened did not answer — the next Stop ends it once it answers'))
-        : w === 'found' ? t('A driver process found in its folder was not opened by this start — left as found') : '';
+        : w === 'found' ? (x.openLeft.other ? t('A driver process answered for this session from another folder — not proven this start\'s, left as found') : t('A driver process found in its folder was not opened by this start — left as found'))
+          // 主开发 r10204 (5) (row B-d62d's follow): the start's moment was not read — nothing proven, nothing kept for the Stop
+          : w === 'unread' ? (conv ? t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left; it ends by itself when idle, or this conversation\'s next start takes it over') : t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left running')) : '';
     if (text) out.push({ key: 'open-left', text, tone: w === 'ended' ? 'info' : 'warn' });
   }
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info

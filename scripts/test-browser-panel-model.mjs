@@ -315,5 +315,30 @@ console.log('— ⑦ B-53df: the three RESTART doors say a refusal by its CODE (
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+console.log('— ⑧ row B-d62d (主开发 r9685 (3) / r10204 (14)): a FAILED START\'s clause, per case and kind, in en, zh and ja');
+{
+  const line = (openLeft, t) => (M.stateLines({}, { openLeft, w: { t } }).find((l) => l.key === 'open-left') || {}).text || '';
+  const C = { endedN: { what: 'ended', kind: 'named' }, endedC: { what: 'ended', kind: 'conversation' }, silentN: { what: 'silent', kind: 'named' }, silentC: { what: 'silent', kind: 'conversation' },
+    foundN: { what: 'found', kind: 'named' }, foundOther: { what: 'found', kind: 'named', other: true }, unreadN: { what: 'unread', kind: 'named' }, unreadC: { what: 'unread', kind: 'conversation' } };
+  const en = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, line(v, tOf(null))]));
+  ok(/was ended/.test(en.endedN) && en.endedC === en.endedN && /the next Stop ends it once it answers/.test(en.silentN) && /ends by itself when idle, or this conversation's next start takes it over/.test(en.silentC)
+    && /found in its folder was not opened by this start — left as found/.test(en.foundN) && /from another folder — not proven this start's, left as found/.test(en.foundOther)
+    && /could not read when this start began/.test(en.unreadN) && /left running$/.test(en.unreadN) && /ends by itself when idle/.test(en.unreadC) && line(null, tOf(null)) === '' && line({ what: 'none', kind: 'named' }, tOf(null)) === '' && !Object.values(en).some((x) => /\d{2,}/.test(x)),
+    'the clause says what is true for each case and kind — ended; not answered (a named profile: the next Stop ends it; a conversation\'s own: it ends by itself when idle, or its next start takes it over); found and left (in its own folder, or answering from another); the start\'s moment unread — and names no number', en);
+  for (const [lang, d] of [['zh', zh], ['ja', ja]]) {
+    const got = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, line(v, tOf(d))]));
+    ok(Object.keys(C).every((k) => !!got[k] && got[k] !== en[k]) && !Object.values(got).some((x) => /\d{2,}/.test(x)), `the clause in ${lang}: every case and kind is worded in ${lang} (none falls back to English), no number`, got);
+  }
+  // WIRING (the rows themselves are read through the keeper's own list() and ephemerals() in the heavy test-browser-failed-start):
+  // BOTH rows draw the clause through the ONE reader, and a drawn named row is rebuilt when its clause comes or goes
+  const tv = read('src/lib/browser-trace-view.js');
+  const erow = tv.slice(tv.indexOf('  function ephemeralRow(e) {'), tv.indexOf('  function orphanRow(o) {'));
+  ok(gateOf(/export function openLeftLineOf\(row, w = \{ t \}\)/.test(tv)) && gateOf(/const ol = openLeftLineOf\(e, WORDS\); if \(ol\) st\.appendChild\(el\('div', 'bprof-open-left', ol\.text\)\)/.test(erow))
+    && gateOf(/function openLeftOf\(id\) \{[^\n]*return openLeftLineOf\(b\) \? b\.openLeft : null; \}/.test(tv)) && verdictOf(/const rowSig = [^\n]*autoDialogsOf\(r\), openLeftOf\(r\.id\), runningBuildOf\(r\.id\)\]\); \};/.test(tv)),
+    'the conversation\'s row and the named row each draw the clause through openLeftLineOf, and the named row\'s keyed signature carries it (a row drawn before the failure is rebuilt with it, and when Stop clears it)');
+  ok(TV.openLeftLineOf({ state: 'failed', openLeft: { what: 'ended', kind: 'conversation' } }) !== null && TV.openLeftLineOf({ state: 'ready', openLeft: { what: 'ended', kind: 'named' } }) === null && TV.openLeftLineOf(null) === null,
+    'the one reader: a failed row\'s clause, nothing for a row no longer failed (Stop cleared it) or none');
+}
+
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

@@ -314,6 +314,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   armWaitMs = ARM_WAIT_MS,
   askWaitMs = null, // lane browser-takeover-queue: how long ONE agent verb waits for the person (the gate's short one; production: the PURE module's WAIT_MS)
   daemonTable = null, endIdentity = null, orphanScanMs = O.SCAN_MS, /* lane daemon-orphan-end: the gate's process table (rows) + ending seam */
+  uptimeRead = null, /* row B-d62d's follow (主开发 r10204): the read of /proc/uptime for an open's moment — a suite's seam (unreadable, a clock that disagrees) */
   pageAsk = null, pageAnswerMs = null, browserEndedMs = O.BROWSER_ENDED_MS, /* lane browser-daemon-survives-update: the gate's page ask (default browser-viewport pageAnswers), its bound, the ended-browser bound */
   taskGroupDefault = null, access = null, hostKnown = null,
   vncDisplay = null, // B-d635 (lane browser-reliability): VibeSpace's own VNC desktop display the probe also looks at (the server wiring names it)
@@ -1304,6 +1305,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         display: b && b.display ? b.display : null, // lane headless-fallback: the launch's display fact (headless instead of a window, and why)
         kept: B.isBrowserKey(p.owner.id) && keptStore() ? keptStore().brief(p.owner.id) : null, // lane browser-resume: what its conversation keeps when it stops
         endedEarly: b && b.endedEarly ? { ...b.endedEarly } : null, // B-346d law 2: its daemon ended before its idle timeout (the row's chip says so, never «idled out»)
+        openLeft: b && b.state === 'failed' && b.openLeft && typeof b.openLeft === 'object' ? { ...b.openLeft } : null, // row B-d62d's follow (主开发 r10204, the must): a conversation's own failed start's clause reaches its row
         silent: b && !B.isLiveBrowser(b) && b.silentSince ? { since: Number(b.silentSince) || 0, tries: Number(b.silentTries) || 0 } : null }; // B-346d r9766: THE PRESS IS REAL — its start found its own daemon still that process and silent (the mark it keeps; no table read for the view): the panel's Stop is offered for it
   }
   function ephemeralFor(browserKey) { ensureLoaded(); const k = String(browserKey || ''); const p = reg.profiles.find((x) => isEph(x) && x.owner && String(x.owner.id) === k); return p ? ephRow(p) : null; } // B-7a30: one key's lookup computes one key
@@ -4332,54 +4334,86 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // What is not proven is left; a named record keeps the run folder and the open's moment for the person's next Stop, and never a
   // later moment over a daemon not yet resolved (law 2). Nothing is ever asked of the driver's close.
   const FAILED_OPEN_MS = 5000, FAILED_ASK_MS = 2000;
-  /** the moment of an open in the process start clock (USER_HZ ticks since boot), read just before it; null when not read */
-  async function openMoment() { try { const up = Number(String(await fs.promises.readFile('/proc/uptime', 'utf8')).split(' ')[0]); return Number.isFinite(up) && up > 0 ? Math.floor(up * 100) : null; } catch { return null; } }
+  /** the moment of an open in the process start clock (USER_HZ ticks since boot), read just before it; null when not read.
+   *  WHOLE TICKS (主开发 r10204 (3)): /proc/uptime's seconds and hundredths are parsed as integers — never a float floored, which can
+   *  read one tick low and widen the born-at-or-after bound. ONE CLOCK (r10204 (6)): proc(5) gives /proc/uptime as «the uptime of the
+   *  system (including time spent in suspend)» and /proc/<pid>/stat's starttime as «the time the process started after system boot»
+   *  in clock ticks — both counted from the boot. A /proc/uptime that is not the kernel's (an overlay showing a container's own age)
+   *  reads EARLIER than this hub's own start: the moment is then null (never proven), said once — the unsafe direction (a moment too
+   *  early widens the bound) is the one this catches; a moment too late only leaves a daemon as found */
+  let clockSaid = false;
+  async function openMoment() {
+    let txt = null;
+    try { txt = String(typeof uptimeRead === 'function' ? await uptimeRead() : await fs.promises.readFile('/proc/uptime', 'utf8')); } catch { return null; }
+    const ticks = uptimeTicksOf(txt);   // whole ticks (the module's PURE reader)
+    if (ticks == null) return null;
+    const own = Number(await launchStart(process.pid));
+    if (Number.isFinite(own) && own > 0 && ticks < own) {
+      if (!clockSaid) { clockSaid = true; log.warn?.(`[browser] the uptime clock reads ${ticks} ticks, earlier than this hub's own start (${own}): the two clocks disagree, so a failed start proves nothing of a driver process its open may have started`); }
+      return null;
+    }
+    return ticks;
+  }
   const runDirOf = (root, ns) => (root && ns ? `${String(root).replace(/\/+$/, '')}/namespaces/${ns}/run` : null);
-  /** → {what: 'ended'|'silent'|'found'|'none', pid?, late?} — and the record's kept fields and its row clause (rec.openLeft) */
+  /** → {what: 'ended'|'silent'|'found'|'none'|'unread', pid?, late?} — and the record's kept fields and its row clause (rec.openLeft) */
   async function failedOpen(rec, { eph = false, ns = null, dir = null, extraEnv = {}, runDir = null, openAt = null, prev = null, label = '' } = {}) {
-    const deadline = Date.now() + FAILED_OPEN_MS;
-    let timer = null;
-    const late = new Promise((res) => { timer = setTimeout(() => res({ late: true }), FAILED_ASK_MS); if (timer && typeof timer.unref === 'function') timer.unref(); });
-    // ONLY the ask races its bound: a late answer is never acted on (nothing is ended after this start lets go of its lock)
-    const ask = (async () => {
-      let i = null; try { i = await rt.info(ns, { ...(dir ? { dir } : {}), extraEnv }); } catch { i = null; }
-      const pid = i && Number.isInteger(i.pid) && i.pid > 1 ? i.pid : null;
-      return { session: ns || 'default', answered: !!(i && i.ok), active: !!(i && i.active), pid, socketDir: i && i.socketDir ? String(i.socketDir) : null, starttime: pid ? await launchStart(pid) : null };
-    })();
-    const a = await Promise.race([ask, late]).finally(() => clearTimeout(timer));
+    // LAW 4, BOUNDED AS A WHOLE (主开发 r10204 (10)): the ask, the table read and every end sit inside FAILED_OPEN_MS from here — the ask
+    // races its own 2 s, the table read what is left, each end's soft wait is cut to what is left (its hard signal's half second within it)
+    const deadline = Date.now() + FAILED_OPEN_MS, left = () => Math.max(0, deadline - Date.now());
+    const soft = (most) => Math.max(100, Math.min(most, left() - 500));
     let out;
-    if (!a || a.late || !a.answered) out = { what: 'silent', late: !!(a && a.late) };
-    else if (!a.active || !a.pid) out = { what: 'none' };
+    // r10204 (5): the open's moment not read (or a clock that disagrees) — nothing can be proven this start's: nothing is asked, nothing
+    // ended, and NOTHING is kept for the Stop (a kept folder with no moment would let the Stop prove any daemon that answers there)
+    if (openAt == null) out = { what: 'unread' };
     else {
-      const ownFolder = !!runDir && a.socketDir === runDir;
-      const v = openAt == null ? { prove: [] } : O.namespaceVerdict([a], { runDir, recStart: openAt, tableRead: true });
-      if (!v.prove.length) out = { what: 'found', pid: a.pid, starttime: a.starttime, ownFolder };
+      let timer = null;
+      const late = new Promise((res) => { timer = setTimeout(() => res({ late: true }), FAILED_ASK_MS); if (timer && typeof timer.unref === 'function') timer.unref(); });
+      // ONLY the ask races its bound: a late answer is never acted on (nothing is ended after this start lets go of its lock)
+      const ask = (async () => {
+        let i = null; try { i = await rt.info(ns, { ...(dir ? { dir } : {}), extraEnv }); } catch { i = null; }
+        const pid = i && Number.isInteger(i.pid) && i.pid > 1 ? i.pid : null;
+        return { session: ns || 'default', answered: !!(i && i.ok), active: !!(i && i.active), pid, socketDir: i && i.socketDir ? String(i.socketDir) : null, starttime: pid ? await launchStart(pid) : null };
+      })();
+      const a = await Promise.race([ask, late]).finally(() => clearTimeout(timer));
+      if (!a || a.late || !a.answered) out = { what: 'silent', late: !!(a && a.late) };
+      else if (!a.active || !a.pid) out = { what: 'none' };
       else {
-        const d = v.prove[0];
-        noteDoor(rec.profileId, 'a failed start: the daemon its own open started', d.pid);   // named BEFORE it acts
-        let row = null; try { const rows = await (daemonTable || F.daemonRows)(); row = (O.daemonsFromRows(rows) || []).find((x) => x.pid === d.pid && String(x.starttime) === String(d.starttime)) || null; } catch { row = null; }
-        const r = await endProcess(d.pid, d.starttime, { termMs: 1500, site: 'the keeper: a failed start (the daemon its own open started)' });
-        if (r === 'ended' || r === 'gone') {
-          for (const x of ((row && row.chrome) || [])) if (x && x.starttime != null && Date.now() < deadline) await endProcess(x.pid, x.starttime, { termMs: 1000, site: 'the keeper: a failed start (its daemon\'s Chrome)' });
-          out = { what: 'ended', pid: d.pid };
-        } else out = { what: 'found', pid: d.pid, starttime: d.starttime, ownFolder: true, survived: r === 'survived' };
+        const ownFolder = !!runDir && a.socketDir === runDir;
+        const v = O.namespaceVerdict([a], { runDir, recStart: openAt, tableRead: true });
+        if (!v.prove.length) out = { what: 'found', pid: a.pid, starttime: a.starttime, ownFolder };
+        else {
+          const d = v.prove[0];
+          noteDoor(rec.profileId, 'a failed start: the daemon its own open started', d.pid);   // named BEFORE it acts
+          // r10204 (8): a table that did not answer (within what is left) is NOT READ — its Chrome is said as not read, never as none
+          let row = null, tableRead = false;
+          { let tm = null; try { const rows = await Promise.race([(daemonTable || F.daemonRows)(), new Promise((res) => { tm = setTimeout(() => res(null), left()); if (tm && typeof tm.unref === 'function') tm.unref(); })]); if (Array.isArray(rows)) { tableRead = true; row = (O.daemonsFromRows(rows) || []).find((x) => x.pid === d.pid && String(x.starttime) === String(d.starttime)) || null; } } catch { row = null; } finally { clearTimeout(tm); } }
+          const r = await endProcess(d.pid, d.starttime, { termMs: soft(1500), site: 'the keeper: a failed start (the daemon its own open started)' });
+          if (r === 'ended' || r === 'gone') {
+            let chromeLeft = 0;
+            for (const x of ((row && row.chrome) || [])) { if (!x || x.starttime == null) continue; if (left() > 0) await endProcess(x.pid, x.starttime, { termMs: soft(1000), site: 'the keeper: a failed start (its daemon\'s Chrome)' }); else chromeLeft++; }
+            out = { what: 'ended', pid: d.pid, chromeUnread: !tableRead, chromeLeft };
+          } else out = { what: 'found', pid: d.pid, starttime: d.starttime, ownFolder: true, survived: r === 'survived' };
+        }
       }
     }
     // WHAT THE RECORD KEEPS (law 2): a named record not resolved keeps its run folder and the EARLIER open's moment while a failed
-    // record of the same folder holds a daemon unresolved; a conversation's own keeps the process found in its own run folder
-    if (!eph && (out.what === 'silent' || (out.what === 'found' && out.ownFolder))) {
+    // record of the same folder holds a daemon unresolved — only with a moment read (r10204 (5)); and then it names NO pid: a number
+    // is never paired with another moment's start (r10204 (4)). A conversation's own keeps the process found in its own run folder
+    if (!eph && openAt != null && (out.what === 'silent' || (out.what === 'found' && out.ownFolder))) {
       const earlier = prev && prev.state === 'failed' && prev.openUnresolved && prev.socketDir === runDir && prev.starttime != null && String(prev.starttime) !== '' ? Number(prev.starttime) : null;
       rec.socketDir = runDir || rec.socketDir || null;
       rec.starttime = earlier != null && (openAt == null || earlier < openAt) ? earlier : openAt;
+      rec.pid = null;
       rec.openUnresolved = true;
     }
     if (eph && out.what === 'found' && out.ownFolder && out.pid && out.starttime != null) { rec.pid = out.pid; rec.starttime = out.starttime; }
-    if (out.what !== 'none') rec.openLeft = { what: out.what, kind: eph ? 'conversation' : 'named', at: now() };
+    if (out.what !== 'none') rec.openLeft = { what: out.what, kind: eph ? 'conversation' : 'named', ...(out.what === 'found' && !out.ownFolder ? { other: true } : {}), at: now() };
     // said ONCE, in the journal (law 4); the row's own words come from rec.openLeft, after the driver's sentence (law 3)
-    const said = out.what === 'ended' ? `the driver process its own open started was ended (pid ${out.pid})`
-      : out.what === 'silent' ? `a driver process its own open may have started did not answer${out.late ? ` within ${Math.round(FAILED_ASK_MS / 1000)} s` : ''} — not proven, left${eph ? ' (it ends by itself when idle, or this conversation\'s next start takes it over)' : ' (the next Stop ends it once it answers)'}`
-        : out.what === 'found' ? `a driver process found in its folder was not proven this start's (pid ${out.pid}${out.survived ? ', it survived SIGKILL' : ''}) — left as found`
-          : 'no driver process stands in its session';
+    const said = out.what === 'ended' ? `the driver process its own open started was ended (pid ${out.pid})${out.chromeUnread ? '; its Chrome was NOT READ (the process table did not answer within the bound) — not ended' : out.chromeLeft ? `; ${out.chromeLeft} of its Chrome process(es) not ended within the bound` : ''}`
+      : out.what === 'unread' ? 'the open\'s moment was not read — nothing proves a driver process its open may have started was its own: nothing asked, nothing ended, nothing kept for the Stop'
+        : out.what === 'silent' ? `a driver process its own open may have started did not answer${out.late ? ` within ${Math.round(FAILED_ASK_MS / 1000)} s` : ''} — not proven, left${eph ? ' (it ends by itself when idle, or this conversation\'s next start takes it over)' : ' (the next Stop ends it once it answers)'}`
+          : out.what === 'found' ? (out.ownFolder ? `a driver process found in its folder was not proven this start's (pid ${out.pid}${out.survived ? ', it survived SIGKILL' : ''}) — left as found` : `a driver process answered for this session from another folder (pid ${out.pid}) — not proven this start's, left as found`)
+            : 'no driver process stands in its session';
     log.warn?.(`[browser] ${label || rec.profileId}: a failed start — ${said}`);
     return out;
   }
@@ -10788,4 +10822,12 @@ async function personStop({ id, owner, driving, counts, row = null, target, with
   said(rec);
   return { ok: true, act: 'stop', targetId: id, stopped: true };
 }
-module.exports = { create, keeper, browserIdentityOfRecord, SWEEP_PIECE_MS, STORE_FILE, AUDIT_FILE, TICK_MS, STOP_GRACE_MS, ARM_WAIT_MS, RESOURCE_METRIC, EPHEMERAL_DETACH_NOTE, personStop, _ledger: { ledOf, produceLedgerOf, ledgerWrittenOf } };   // _ledger (B-574d browser-stores 8/8): a suite's handle on the lineage ledger's own state
+/** row B-d62d's follow (主开发 r10204 (3)): /proc/uptime's first field in WHOLE ticks (USER_HZ 100) — its seconds and hundredths parsed
+ *  as integers, never a float floored (4.35 s as a float times 100 floors to 434). → ticks | null. PURE. */
+function uptimeTicksOf(text) {
+  const m = /^\s*(\d+)\.(\d{1,2})(?!\d)/.exec(String(text == null ? '' : text));
+  if (!m) return null;
+  const t = Number(m[1]) * 100 + Number(m[2].padEnd(2, '0'));
+  return Number.isSafeInteger(t) && t > 0 ? t : null;
+}
+module.exports = { create, keeper, browserIdentityOfRecord, uptimeTicksOf, SWEEP_PIECE_MS, STORE_FILE, AUDIT_FILE, TICK_MS, STOP_GRACE_MS, ARM_WAIT_MS, RESOURCE_METRIC, EPHEMERAL_DETACH_NOTE, personStop, _ledger: { ledOf, produceLedgerOf, ledgerWrittenOf } };   // _ledger (B-574d browser-stores 8/8): a suite's handle on the lineage ledger's own state

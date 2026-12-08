@@ -18164,4 +18164,7 @@ export default {
   "A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation's next start takes it over": "这次启动可能打开的一个驱动进程没有应答——它会在空闲时自行结束，或由这个会话的下一次启动接管",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
   "A driver process this start may have opened did not answer — the next Stop ends it once it answers": "这次启动可能打开的一个驱动进程没有应答——下一次「停止」会在它应答后结束它",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
   "A driver process found in its folder was not opened by this start — left as found": "在它的文件夹里发现的一个驱动进程并不是这次启动打开的——按原样保留",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "A driver process answered for this session from another folder — not proven this start's, left as found": "一个驱动进程从另一个文件夹回应了这个会话——无法证明是这次启动打开的，保持原样",   // row B-d62d follow, 主开发 r10204 (lane bl-vault)
+  "VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left; it ends by itself when idle, or this conversation's next start takes it over": "VibeSpace 没能读到这次启动开始的时刻，因此无法证明它可能打开的驱动进程是它自己的——已保留；它空闲时会自行结束，或由这个对话的下一次启动接管",   // row B-d62d follow, 主开发 r10204 (lane bl-vault)
+  "VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left running": "VibeSpace 没能读到这次启动开始的时刻，因此无法证明它可能打开的驱动进程是它自己的——保持运行",   // row B-d62d follow, 主开发 r10204 (lane bl-vault)
 };
