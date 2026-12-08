@@ -35,7 +35,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
 import { idOf } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process by its pid AND its start time
-import { tiedUnder } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
+import { tiedUnder, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
 const require = createRequire(import.meta.url);
 const WT = process.env.WT || new URL('..', import.meta.url).pathname;
 const Kk = require(path.join(WT, 'src/server/browser-keeper.js'));
@@ -48,17 +48,19 @@ const MODE = process.env.MODE === 'hidden' ? 'hidden' : 'headless';
 // row B-1202 (主开发 r7643): `ONLY=windows` runs the windows scene (3) ALONE — no step that walks the machine's processes runs
 const ONLY = process.env.ONLY === 'windows' ? 'windows' : '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')));
+const ROOT = scratch('bwn');
+fs.rmSync(ROOT, { recursive: true, force: true });
+const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x'), KT = path.join(ROOT, 't');
+for (const d of [path.join(KH, '.agent-browser'), KXD, KT]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+// B-1279 (主开发 r10356 (D)): EVERY START OF THE DRIVER THROUGH THE ONE SCRUB — the caller's display, session bus, X authority, runtime
+// and temp folders never reach it, nor a VibeSpace session's names (driverEnv drops them; runnerNames: false); the run's own temp folder (KT) and socket folder ride every start; the
+// driver's HOME is the run's own (kenv — its version ask too). Read with a stand-in driver by test-measure-scripts-scrub.
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), { roots: [ROOT], tmp: KT, runnerNames: false });
 // the CLI itself, past the VibeSpace shim (data/bin first on a session's PATH) — the product's own resolver
 {
   const real = (() => { try { return Ff.binaryResolver('agent-browser', process.env)(); } catch { return null; } })();
   if (real) BASE_ENV.PATH = `${path.dirname(real)}:${BASE_ENV.PATH || ''}`;
 }
-
-const ROOT = scratch('bwn');
-fs.rmSync(ROOT, { recursive: true, force: true });
-const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x');
-for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 if (MODE === 'hidden') { delete kenv.DISPLAY; delete kenv.WAYLAND_DISPLAY; }
 let cleaned = false;
@@ -72,7 +74,7 @@ function cleanup() {
 process.on('exit', cleanup);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(130); });
 
-let ver = null; try { ver = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim(); } catch { /* none */ }
+let ver = null; try { ver = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: kenv }).trim(); } catch { /* none */ }
 if (!ver || /driven by VibeSpace/.test(ver)) { console.log('SKIP: agent-browser is not runnable here'); process.exit(0); }
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 let chromeVer = null; try { chromeVer = CHROME ? execFileSync(CHROME, ['--version'], { encoding: 'utf8', timeout: 8000 }).trim() : null; } catch { /* none */ }

@@ -62,7 +62,7 @@ import path from 'node:path';
 import { spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, vncEnv, driverArgs, DRIVER_NAMES } from './scratch.mjs';
-import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 / r9827 (B-1279): every keeper and browser environment of this suite on the run's own short socket folder
+import { socketPlaces, driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 / r9827 (B-1279): every keeper and browser environment of this suite on the run's own short socket folder
 import { idOf, endId, endChild, PI, graceOnRoad } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
@@ -78,7 +78,36 @@ let pass = 0, fail = 0, skipped = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } return !!c; };
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 主开发 r10356 (D) (B-1279): EVERY START OF THE DRIVER THROUGH THE ONE SCRUB — each start's env compared at EVERY start against the env it
+// was handed before (r10228's form): the names the scrub adds said by name as GAINED (the run's own socket folder, VIBESPACE_BROWSER_SOCKET_BASE;
+// a temp folder of the run's own where none was named), a value it sets said by name as CHANGED (TMPDIR → the run's own; the version ask's
+// HOME → a home of the run's own, never the caller's); anything else (a name lost, another name gained or changed, the kept names reordered) red
+const RES_ENV = { said: new Map(), bad: [] }, RES_GAINS = ['VIBESPACE_BROWSER_SOCKET_BASE', 'TMPDIR'];
+function resEnvFaults(before, after, { tmp, home = null } = {}) {
+  const kb = Object.keys(before), ka = Object.keys(after), out = [];
+  for (const k of kb) if (!(k in after)) out.push(`lost ${k}`);
+  for (const k of ka) if (!(k in before) && !RES_GAINS.includes(k)) out.push(`gained ${k}`);
+  for (const k of kb) if (k in after && after[k] !== before[k] && !(k === 'TMPDIR' && after[k] === tmp) && !(k === 'HOME' && home && after[k] === home)) out.push(`changed ${k}`);
+  if ('TMPDIR' in after && after.TMPDIR !== tmp) out.push('its TMPDIR not the run\'s own named one');
+  const kept = (ks, other) => ks.filter((k) => k in other && !(home && k === 'HOME')).join(' ');
+  if (kept(kb, after) !== kept(ka, before)) out.push('the kept names in another order');
+  return out;
+}
+const resSig = (before, after) => { const g = Object.keys(after).filter((k) => !(k in before)), c = Object.keys(before).filter((k) => k in after && after[k] !== before[k]); return [g.length ? `GAINED ${g.join(' ')}` : '', c.length ? `CHANGED ${c.join(' ')}` : ''].filter(Boolean).join('; ') || 'byte for byte'; };
+function resEnvLeg(call, before, after, opts = {}) {
+  const kind = `${call.split(' (')[0]} — ${resSig(before, after)}`, n = (e) => Object.keys(e || {}).join(' '), k = (RES_ENV.said.get(kind) || 0) + 1; RES_ENV.said.set(kind, k);
+  if (k === 1) { console.log(`  · r10356 ${kind}: names BEFORE ${n(before)}`); console.log(`  · r10356 ${kind}: names AFTER  ${n(after)}`); }
+  const f = resEnvFaults(before, after, opts); if (f.length) { RES_ENV.bad.push(`${call}: ${f.join(', ')}`); ok(false, `r10356: the driver's env at ${call} differs beyond the scrub's own names — ${f.join(', ')} (before: ${n(before)} · after: ${n(after)})`); }
+  return after;
+}
 const done = () => {
+  if (RES_ENV.said.size) {   // 主开发 r10356 (D): THE COUNT (every kind with its starts) and the comparison's PLANTED RED
+    ok(RES_ENV.bad.length === 0, `r10356: each driver start's env compared at its own start — only the scrub's own names gained or set: ${[...RES_ENV.said].map(([k, c]) => `${k} ${c}`).join(' · ')}`);
+    const E = (...kv) => Object.fromEntries(kv), T = '/run/t', H = '/run/h', B0 = E(['PATH', '/p'], ['HOME', '/h'], ['TMPDIR', '/t']);   // planted envs, handed to nothing (no home literal)
+    const lost = resEnvFaults(B0, { PATH: '/p', TMPDIR: T }, { tmp: T }), other = resEnvFaults(B0, { ...B0, TMPDIR: T, DISPLAY: ':1' }, { tmp: T }), elsewhere = resEnvFaults(B0, { ...B0, TMPDIR: '/elsewhere' }, { tmp: T }),
+      homeNot = resEnvFaults(B0, E(['PATH', '/p'], ['HOME', H], ['TMPDIR', T]), { tmp: T }), fine = resEnvFaults(B0, { ...B0, TMPDIR: T, VIBESPACE_BROWSER_SOCKET_BASE: '/s' }, { tmp: T }), homeOk = resEnvFaults(B0, E(['PATH', '/p'], ['TMPDIR', T], ['HOME', H]), { tmp: T, home: H });
+    ok(lost.includes('lost HOME') && other.includes('gained DISPLAY') && elsewhere.some((x) => /not the run's own/.test(x)) && homeNot.includes('changed HOME') && fine.length === 0 && homeOk.length === 0, `r10356 RED: a name lost, a name the scrub does not add, a temp folder not the run's own, a HOME changed where none was asked — each red; the scrub's own names gained, and the version ask's HOME made the run's own, silent (${JSON.stringify({ lost, other, elsewhere, homeNot })})`);
+  }
   console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed' + (skipped ? ', ' + skipped + ' skipped' : '') + ')' : 'ALL PASS (' + pass + (skipped ? ', ' + skipped + ' skipped' : '') + ')'}`);
   process.exit(fail ? 1 : 0);
 };
@@ -94,7 +123,12 @@ const done = () => {
   if (real) { process.env.PATH = `${path.dirname(real)}:${process.env.PATH || ''}`; console.log(`agent-browser: ${real} (its directory first on this suite's PATH)`); }
 }
 // a NAMED set (the second fence read's should on line 95): PATH, HOME and LANG only — no display, bus or runtime folder of the row's
-const v = spawnSync('agent-browser', ['--version'], { env: { PATH: process.env.PATH, HOME: process.env.HOME, ...(process.env.LANG ? { LANG: process.env.LANG } : {}) }, encoding: 'utf8', timeout: 15000 });
+// 主开发 r10356 (D): the version ask through the one scrub — its own root (removed after it): a temp folder and a home of the run's own,
+// never the caller's home (the env it was handed before, kept for the comparison only, built with no home literal)
+const VER_ROOT = scratch('browser-res-ver'), VER_TMP = path.join(VER_ROOT, 'tmp'), VER_HOME = path.join(VER_ROOT, 'h'); fs.mkdirSync(VER_TMP, { recursive: true, mode: 0o700 });
+const VER_BEFORE = Object.fromEntries([['PATH', process.env.PATH], ['HOME', process.env.HOME], ...(process.env.LANG ? [['LANG', process.env.LANG]] : [])]);
+const v = spawnSync('agent-browser', ['--version'], { env: resEnvLeg('version ask', VER_BEFORE, driverEnv({ PATH: process.env.PATH, ...(process.env.LANG ? { LANG: process.env.LANG } : {}) }, { roots: [VER_ROOT], tmp: VER_TMP, home: VER_HOME }), { tmp: VER_TMP, home: VER_HOME }), encoding: 'utf8', timeout: 15000 });
+try { fs.rmSync(VER_ROOT, { recursive: true, force: true }); } catch { }
 if (v.error || v.status !== 0) {
   console.log('\nagent-browser (real binary)');
   skip(`${DRIVER.skip} agent-browser is not runnable here — \`agent-browser --version\` ${v.error ? 'failed: ' + (v.error.code || v.error.message) : 'exited ' + v.status}. `
@@ -296,7 +330,7 @@ function daemonFrom(s, r) {
 /** the driver asked through the run's own async spawn (the loop stays free: a signal is answered while it runs) */
 async function daemonOf(s, ms = 30000) { s.dirty = false; return daemonFrom(s, await ab(s.env, ['session', 'info', '--json'], ms)); }
 /** the same ask, SYNCHRONOUS — only the watchdog's end asks it (a timer's road, under its own bound) */
-function daemonOfSync(s, ms) { s.dirty = false; return daemonFrom(s, spawnSync('agent-browser', ['session', 'info', '--json'], { env: s.env, encoding: 'utf8', timeout: ms })); }
+function daemonOfSync(s, ms) { s.dirty = false; return daemonFrom(s, spawnSync('agent-browser', ['session', 'info', '--json'], { env: resEnvLeg(`session info (${s.label})`, s.env, driverEnv(s.env, { roots: [HB, ROOT, HROOT], tmp: TMP_OWN }), { tmp: TMP_OWN }), encoding: 'utf8', timeout: ms })); }
 /** every lock in the dirs a session's browser may run on (nothing reaches the driver) → the session */
 function lookLocks(s) {
   const { own, shared } = dirsOf(s);
@@ -375,7 +409,7 @@ async function askSocket(x) {
 function askSocketSync(x) {
   const s = sessionOfSocket(x);
   if (s) return daemonOfSync(s, SOCKET_ASK_MS);
-  return daemonOfSocketFrom(x, spawnSync('agent-browser', ['session', 'info', '--json'], { env: socketEnv(x), encoding: 'utf8', timeout: SOCKET_ASK_MS }));
+  return daemonOfSocketFrom(x, spawnSync('agent-browser', ['session', 'info', '--json'], { env: resEnvLeg('session info (a socket no session names)', socketEnv(x), driverEnv(socketEnv(x), { roots: [HB, ROOT, HROOT], tmp: TMP_OWN }), { tmp: TMP_OWN }), encoding: 'utf8', timeout: SOCKET_ASK_MS }));
 }
 /** the two passes (the asks, then the sockets read again: what appeared, and what answered «none», once more) → { sockets, asked } */
 async function askBySockets(untilMs = 30000) {
@@ -539,12 +573,12 @@ function closeAllSync(budgetMs) {
   for (const s of [...SESSIONS.values()]) {
     if (!s.daemon || PI.aliveIdentity(s.daemon) !== true) continue;
     if (Date.now() >= until) { console.log(`  · the driver's own close: its ${Math.round(budgetMs / 1000)} s are spent — what still stands goes by its identity`); break; }
-    const r = spawnSync('agent-browser', ['close', '--all'], { env: s.env, encoding: 'utf8', timeout: Math.max(500, Math.min(5000, until - Date.now())) });
+    const r = spawnSync('agent-browser', ['close', '--all'], { env: resEnvLeg(`close --all (${s.label})`, s.env, driverEnv(s.env, { roots: [HB, ROOT, HROOT], tmp: TMP_OWN }), { tmp: TMP_OWN }), encoding: 'utf8', timeout: Math.max(500, Math.min(5000, until - Date.now())) });
     const w = closeWords(r); if (w) console.log(`  · the driver's own close of ${s.label}: ${w}`);
   }
   for (const r of socketDaemons()) {   // a daemon named by its socket alone
     if (Date.now() >= until) break;
-    const c = spawnSync('agent-browser', ['close', '--all'], { env: socketEnv(r.sock), encoding: 'utf8', timeout: Math.max(500, Math.min(5000, until - Date.now())) });
+    const c = spawnSync('agent-browser', ['close', '--all'], { env: resEnvLeg('close --all (a socket no session names)', socketEnv(r.sock), driverEnv(socketEnv(r.sock), { roots: [HB, ROOT, HROOT], tmp: TMP_OWN }), { tmp: TMP_OWN }), encoding: 'utf8', timeout: Math.max(500, Math.min(5000, until - Date.now())) });
     const w = closeWords(c); if (w) console.log(`  · the driver's own close of the session ${r.sock.ns}/${r.sock.session} (named by its socket): ${w}`);
   }
 }

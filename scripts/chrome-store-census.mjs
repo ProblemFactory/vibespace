@@ -256,6 +256,9 @@ export const HOME_ROWS = Object.freeze({
   'scripts/test-browser-bind-stall.mjs': { sites: [
     "holdSessions = () => { for (const w of [SA, SB, A, Bw]) { try { askDriverDaemon(held, { bin: REAL_AB, env: { ...BASE_ENV, HOME: w.home, TMPDIR: w.tmp, XDG_RUNTI",
   ], why: 'the driver\'s ONE launch-free question (keeper-record-ends askDriverDaemon: `session info --json`, a session with no daemon answers active:false and none is started) asked at the end for each world\'s own session — no launch (B-1279: its every other driver run attaches by --cdp)' },
+  'scripts/test-measure-scripts-scrub.mjs': { sites: [
+    "const CALLER = { PATH: `${BIN}:${process.env.PATH || ''}`, HOME: CH, DISPLAY: ':91', WAYLAND_DISPLAY: 'wayland-91', XAUTHORITY: path.join(S, 'caller-xauth'), DB",
+  ], why: 'READ (主开发 r10356 (D)): the PLANTED CALLER\'s home a hand-run measure script is started with — handed to the measure (a node program), never to a driver: the suite\'s stand-in driver records that every driver call holds the run\'s own home instead' },
   'scripts/test-browser-ephemeral-life.mjs': { sites: [
     "const composer = (w) => BE.create({ ...socketPlaces(), dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.",
     "const kk = K.create({ ...socketPlaces(), dataDir: w.dataDir, homeDir: w.KH, env: () => w.env, serverSetting: w.setting, liveKeys: () => LIVE, log: w.log, instal",
