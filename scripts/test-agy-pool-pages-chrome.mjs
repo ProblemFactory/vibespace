@@ -30,7 +30,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10109): THE ONE SCRUB of the Chrome this suite starts
 import { armWatchdog } from './suite-watchdog.mjs';
 import { mintRoot, startHub } from './hub-boot.mjs';   // THE SUITES' ONE HUB BOOT (§57c): the tree and the home live in its root
 import { startChrome } from './cdp-page-target.mjs';   // THE CHROME DOOR (test-architecture §47h): the launch and its wait in one
@@ -93,7 +94,11 @@ const CWD = path.join(fakeHome, 'work', 'pool'); fs.mkdirSync(CWD, { recursive: 
 const baseEnv = { ...process.env }; delete baseEnv.DISPLAY; delete baseEnv.WAYLAND_DISPLAY; delete baseEnv.DBUS_SESSION_BUS_ADDRESS; delete baseEnv.ANTHROPIC_API_KEY;
 const srvEnv = { ...baseEnv, ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: CLAUDE, ANTIGRAVITY_CMD: AGY, AGY_STUB_USAGE: 'file:' + ENVELOPE, AGY_STUB_LOG: AGY_LOG, PATH: FAKE_BIN + ':' + (process.env.PATH || '') };
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...srvEnv, HOME: fakeHome }, log: 'agy-pool-hub' });   // the HOME named in startHub's own env (test-fixture-isolation)
-const { child: client } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1280,860', `--user-data-dir=${scratch('agy-pool-client')}`, 'about:blank'], { env: { ...process.env, HOME: fakeHome }, wait: 'browser', suite: 'test-agy-pool-pages-chrome' });
+// 主开发 r10109 (B-1279's form, as lane bl-tests-a's browser slice starts its Chrome): THE CHROME THROUGH THE ONE SCRUB — keeper-record-ends
+// driverEnv over the vendor-key scrub: the run's root, its own TMPDIR and runtime folder, the session names dropped; its HOME under the run's root
+const RUN_TMP = path.join(root, 'tmp'), RUN_XDG = path.join(root, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const chromeEnv = driverEnv(withoutVendorKeys({ ...process.env }), { roots: [root], tmp: RUN_TMP, xdg: RUN_XDG, home: path.join(root, 'chrome-home') });
+const { child: client } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1280,860', `--user-data-dir=${scratch('agy-pool-client')}`, 'about:blank'], { env: chromeEnv, wait: 'browser', suite: 'test-agy-pool-pages-chrome' });
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
