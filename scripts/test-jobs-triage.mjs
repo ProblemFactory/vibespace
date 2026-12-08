@@ -19,6 +19,7 @@ import { spawn } from 'node:child_process';
 import { makeFixture, SESSIONS, writeAliveStamp } from './jobs-triage-fixture.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs'; // r6 D-F5: the pre-fix panel identity as a negative control
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { trackedFiles } from './tracked-files.mjs';   // 主开发 r10206: the readers' search lists files by git (test-architecture §96)
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { JobManager, ARCHIVE_CAP, ARCHIVE_SWEEP_MS } = require(path.join(ROOT, 'src/jobs.js'));
@@ -2023,6 +2024,32 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     ok(clockMissing(clockTexts).length === 0, `r10129 R6: EVERY READER takes the run's ONE clock (${CLOCKS.map((x) => x[2]).join(', ')})`, clockMissing(clockTexts));
     const plantedC = { ...clockTexts, 'data/bin/vibespace-job': clockTexts['data/bin/vibespace-job'].replace('const t0 = run.ranFrom;', 'const t0 = run.spawnedAt || run.startedAt;') };
     ok(clockMissing(plantedC).join() === 'the command', 'CONTROL (a reader of its own clock planted in the command): the search names it', clockMissing(plantedC));
+    // 主开发 r10206: THE COMMAND's «last run» LINES (show, and a grant's read) say the run's clock in the HUB's words, or its absence —
+    // «waiting for the disk», «not started» — never an instant the command formats itself. RED: the tip's lines (atWords over the ask's
+    // moment: a waiting run printed as an ISO instant)
+    const cliNow = clockTexts['data/bin/vibespace-job'];
+    const fnOf = (name) => { const m = cliNow.match(new RegExp('^const ' + name + ' = .*$', 'm')); return m ? new Function(m[0] + '\nreturn ' + name + ';')() : null; };
+    const runClockWords = fnOf('runClockWords'), atWordsTip = fnOf('atWords');
+    const said = runClockWords ? [runClockWords({ run: { startedAt: 100, diskWait: true, ranFrom: null } }), runClockWords({ run: { startedAt: 100, endedAt: 200, ranFrom: null, cause: 'not-started' } }), runClockWords({ run: { startedAt: 100, ranFrom: 150 }, when: { runStartedAt: '2026-12-08 07:00 PT' } })] : [];
+    const lastRunLines = (cliNow.match(/last run: \$\{runClockWords\(j\)\}/g) || []).length;
+    ok(said.join('|') === 'waiting for the disk|not started|2026-12-08 07:00 PT' && lastRunLines === 2 && !/atWords\([^)]*'runStartedAt'/.test(cliNow), 'r10206: the command\'s two «last run» lines say the run\'s clock in the hub\'s words, or its absence (waiting for the disk / not started) — never an instant formatted there', { said, lastRunLines });
+    const ask = Date.UTC(2026, 11, 8, 10), tipSays = atWordsTip ? atWordsTip({ run: { startedAt: ask, diskWait: true } }, 'runStartedAt', ask) : '';
+    ok(tipSays === '2026-12-08T10:00:00.000Z', 'RED (the tip\'s lines — atWords over the ask\'s moment): a run waiting for the disk printed as an instant the command formats itself (the law above bites)', tipSays);
+    // …AND NO READER COMPUTES A CLOCK OF ITS OWN (a negative search over src/lib, data/bin and the agent's routes): a start-or-ask
+    // fallback, a duration from a run's ask, an instant of a run's start from its ask. CONTROL: a planted one is named by its file
+    const OWN_CLOCK = [/spawnedAt\s*\|\|/, /(?:Date\.now\(\)|\bendedAt)\s*-\s*\(?\s*[\w.?]*\brun\.startedAt\b/, /atWords\([^)]*'runStartedAt'/];
+    const readerFiles = [...trackedFiles(ROOT, 'src/lib').filter((f) => f.endsWith('.js')), ...trackedFiles(ROOT, 'data/bin'), 'src/agent-routes.js'];   // git's own list (§96): a built bundle is no source
+    const ownClocks = (textOf) => readerFiles.flatMap((rel) => { const t = textOf(rel); return OWN_CLOCK.some((rx) => rx.test(t)) ? [rel] : []; });
+    const readerText = (rel) => { try { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); } catch { return ''; } };
+    ok(readerFiles.length > 50 && ownClocks(readerText).length === 0, `r10206: NO READER computes a run's clock of its own — ${readerFiles.length} files of src/lib, data/bin and the agent's routes searched (a start-or-ask fallback, a duration or an instant from the ask)`, ownClocks(readerText));
+    ok(ownClocks((rel) => (rel === 'src/lib/jobs-panel.js' ? readerText(rel) + '\nconst t0 = run.spawnedAt || run.startedAt;\n' : readerText(rel))).join() === 'src/lib/jobs-panel.js', 'CONTROL (a reader of its own clock planted in the panel): the search names it');
+    // 主开发 r10206 (4): BOTH CREATE DOORS forward the wait the one answer carries — a disk wait (its code and words) and a wait for its
+    // values or its storage (state waiting, its words). CONTROL: a door that drops the second is named
+    const CREATE_DOORS = [['src/agent-routes.js', 'the agent\'s create'], ['src/server/jobs-wiring.js', 'the panel\'s create']];
+    const FWD = "...(r.state === 'waiting' ? { state: r.state, waitFor: r.waitFor, after: r.after } : {})";
+    const dropped = (textOf) => CREATE_DOORS.filter(([rel]) => !textOf(rel).includes(FWD)).map(([, what]) => what);
+    ok(dropped(readerText).length === 0, 'r10206 (4): both create doors forward a wait for its values or its storage (state, its words) beside the disk\'s code', dropped(readerText));
+    ok(dropped((rel) => (rel === 'src/server/jobs-wiring.js' ? readerText(rel).replace(FWD, '') : readerText(rel))).join() === 'the panel\'s create', 'CONTROL (a create door that drops the wait, planted): named');
   }
   // RED CONTROL: the change removed — the old synchronous save (the writer bypassed)
   const jsrcU4 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');

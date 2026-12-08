@@ -5121,7 +5121,8 @@ class JobManager {
     const ask = M.budgetAskOf(mem, M.budgetMbOf(lim && lim.mb));   // r924: a job that named no memory is judged at most at HALF the budget
     // 主开发 r10129 (MUST B): each holder counts what the ONE accessor says (_budgetUseOf: a waiting start its ask, a live run its own
     // measure). (s1) A BOOT REPLAY is never refused by a guess: the waiting asks beside it are left out of its verdict — a slow disk
-    // refuses no replay a fast one would start (unmeasured ⇒ not judged, as the gate's own comment promises)
+    // refuses no replay a fast one would start (unmeasured ⇒ not judged, as the gate's own comment promises). The trigger «boot» also
+    // names a schedule's CATCH-UP fire (a slot missed over 120 s: _cronTick) — it is left unjudged by those asks the same way
     const running = [...this.jobs.values()].filter((j) => j !== job && j.id !== job.id && this._holdsBudget(j)).map((j) => ({ id: j.id, name: this.labelOf(j), use: this._budgetUseOf(j, lim), own: caller ? M.canView(j, caller) : false }));
     if (trigger === 'boot') { for (let k = running.length - 1; k >= 0; k--) if (running[k].use && running[k].use.waiting) running.splice(k, 1); }
     const v = M.budgetVerdict({ limitMb: lim && lim.mb, running, askedMb: ask.mb, nowMs: now() });
@@ -5392,7 +5393,7 @@ class JobManager {
     setImmediate(() => {
       if (this._unreadStopped || this.jobs.get(job.id) !== job) return;   // the engine ended, or the job was removed meanwhile
       let r; try { r = this.start(job); } catch (e) { r = { error: (e && e.message) || String(e) }; }
-      this.d.log(`[jobs] ${job.id}: the start asked during its stop — ${r && r.error ? `refused: ${r.error}` : r && r.code === 'waiting-disk' ? `not started yet: ${r.words}` : 'started'}`);   // 主开发 r10129 (s2): the hub's own line tells the wait too
+      this.d.log(`[jobs] ${job.id}: the start asked during its stop — ${r && r.error ? `refused: ${r.error}` : r && r.pending ? `not started yet: ${r.words}` : r && r.state === 'waiting' ? `waiting: ${r.after}` : 'started'}`);   // 主开发 r10129 (s2) / r10206: the hub's own line made from the reply's own words (a disk wait, a stop's, its values' or storage's)
       if (r && r.error) say(r.error);
     });
   }
