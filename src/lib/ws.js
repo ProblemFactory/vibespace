@@ -7,6 +7,7 @@ import { metric } from './telemetry-client.js';
 // applied at the wire so no attach site can forget it (and `request`'s
 // pending-dedup compares the same text `send` queued).
 const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go'];   // history-on-show (STAGE B, r7043): this page says `shown: false` for a window it does not paint and loads its history at the first show; history-let-go (C3, r8894): it re-attaches at the hub's frame of that name (src/shown-clock.js LET_GO_CAP)
+const REFUSED_MIN = 1048576;   // row B-e351 (r10237 (2)): only a frame of a megabyte or more is ever taken for the one the hub closed the socket for as too large
 const wireText = (d) => JSON.stringify(d && (d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS } : d);   // C3 (r8894): a CREATE carries them too — the creating page's entry is the conversation's first client, and it never re-attaches while it lives
 
 class WsManager {
@@ -68,20 +69,23 @@ class WsManager {
     this.ws.onerror = () => {};
   }
   get connected() { return this._connected; }
-  /** row B-e351 (主开发 r10190 (a)): the frames this page sent since it last heard the hub — the one the hub closed the socket for is among them */
-  _noteSent(m) { const u = this._unheard || (this._unheard = []); u.push(m); if (u.length > 32) u.shift(); }
-  /** the hub closed this socket for a frame too large (1009) or text it could not read (1007): the largest frame this page sent since it
-   *  last heard the hub is that frame — it is NEVER SENT AGAIN (a request marked to be sent again on a reconnect, or one still queued) and
-   *  the person is told ONCE, in plain words. Any other close is a drop, reconnected as before. (The requests marked to be sent again —
-   *  a kill and two attaches — carry ids and flags, never a person's text: none can reach the hub's bound; a person's paste is sent once.) */
+  /** row B-e351 (主开发 r10190 (a), r10237 (2)): the LENGTHS of the frames this page sent since it last heard the hub — never their text */
+  _noteSent(m) { const u = this._unheard || (this._unheard = []); u.push(m.length); if (u.length > 32) u.shift(); }
+  /** the hub closed this socket: for a frame TOO LARGE (1009) — and only then — a request marked to be sent again whose frame is that
+   *  large (REFUSED_MIN, a megabyte: far above any request that carries ids and flags) is STOPPED, never sent again; for text it could not
+   *  read (1007) nothing is marked. Either way the person is told ONCE, in plain words. NOTHING OF A REFUSED FRAME IS KEPT (no copy of its
+   *  text: the lengths above, cleared at every close). The requests marked to be sent again are five (session-lifecycle: a kill, two
+   *  attaches; chat-view: a history ask, a view's reload) — ids and flags only, none near the bound: a person's paste is sent once.
+   *  Any other close is a drop, reconnected as before. */
   _refusedAt(code) {
-    const u = this._unheard || []; this._unheard = [];
+    const lens = this._unheard || []; this._unheard = [];
     if (code !== 1009 && code !== 1007) return;
-    const m = u.reduce((a, b) => (b.length > a.length ? b : a), '');
-    if (m) { (this._refused || (this._refused = new Set())).add(m); this.pending = this.pending.filter((x) => x !== m); }
-    this.onRefused(code, m.length);
+    if (code === 1009) {
+      const big = lens.filter((n) => n >= REFUSED_MIN);
+      if (big.length) for (const r of [...(this._resends || [])]) { const n = wireText(r.msg).length; if (n >= REFUSED_MIN && big.includes(n)) r.stop(); }
+    }
+    this.onRefused(code);
   }
-  isRefused(m) { return !!(this._refused && this._refused.has(m)); }
   /** said ONCE a refusal, in the person's words (a suite replaces it to count) */
   onRefused(code) {
     import('./utils.js').then(({ showToast }) => import('./i18n.js').then(({ t }) => showToast(code === 1009 ? t('That message was too large to send — the hub closed the connection for it; it was not delivered') : t('That message could not be read by the hub (its text was not valid) — it was not delivered'), { type: 'error', duration: 9000 }))).catch(() => { });
@@ -137,10 +141,11 @@ class WsManager {
   //   idempotency of their request.
   // Returns a cancel() for callers that need early teardown.
   request(msg, matchFn, { isAlive, timeoutMs, onTimeout, resend = false } = {}) {
-    let done = false, timer = null;
+    let done = false, timer = null, entry = null;
     const cleanup = () => {
       if (done) return;
       done = true;
+      if (entry && this._resends) this._resends.delete(entry);   // row B-e351 (r10237 (2)): a request ended is no longer one to stop
       if (timer) clearTimeout(timer);
       this.offGlobal(handler);
       this.offStateChange(stateH);
@@ -161,11 +166,11 @@ class WsManager {
       // pending queue and onopen's flush (which runs AFTER state notify) will
       // deliver it — a resend here would double-send (double-spawn class).
       if (this.pending.includes(wireText(msg))) return;
-      if (this.isRefused(wireText(msg))) return;   // row B-e351 (r10190 (a)): the frame the hub refused is never sent again
       this.send(msg);
     };
     this.onGlobal(handler);
     this.onStateChange(stateH);
+    if (resend) { entry = { msg, stop: cleanup }; (this._resends || (this._resends = new Set())).add(entry); }   // row B-e351 (r10237 (2)): the requests a too-large close may stop
     if (timeoutMs) timer = setTimeout(() => { if (!done) onTimeout?.(); }, timeoutMs);
     this.send(msg);
     return cleanup;

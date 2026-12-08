@@ -1503,7 +1503,7 @@ hub.attachToServers('upgrade', (req, socket, head) => { // BOTH servers (http + 
     // verify-r1 B9: a SECOND daemon holding a copy of this pairing is refused by name while the first answers
     // (two daemons replaced each other once a second forever); the socket waits ≤ DUP_PROBE_MS for that verdict
     admitDial(deviceId, gate.facts, socket).then((admit) => { if (!admit) return;
-    agentdDialWss.handleUpgrade(req, socket, head, (ws) => { require('./src/server/live-socket.js').holdSocket(ws, `a device's dial-in (${deviceId})`, { saysItself: true });   // row B-e351: its fault ends THIS socket, said once — never the hub
+    agentdDialWss.handleUpgrade(req, socket, head, (ws) => { require('./src/server/live-socket.js').holdSocket(ws, `a device's dial-in (${deviceId})`);   // row B-e351: its fault ends THIS socket, said once — never the hub
       const stream = wsStream(ws); // the ws as the duplex shape a Mux consumes (src/server/dial-pairing.js: a kept Mux can leave it)
       adoptDialStream(deviceId, stream); // the stream it replaces is closed only now, once this one is up (src/server/dial-pairing.js)
       noteDialEvent(deviceId, 'accepted', gate.facts); // the streak + previous failure the daemon reported, kept on the record

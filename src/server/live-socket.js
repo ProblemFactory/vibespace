@@ -19,10 +19,13 @@
  * owner's). scripts/test-live-socket-census.mjs: every accept, dial and raw hand-off is judged, and the legs run.
  */
 const SAY_PER_MIN = 6, MINUTE_MS = 60000;
-const kinds = new Map();   // kind → { start, said, held, timer }
+// r10237 (3): the kinds are a CLOSED list (the map never grows with a name made at run time); any other is «another socket»
+const KINDS = Object.freeze(['a page\'s socket', 'a device\'s dial-in', 'a desktop stream', 'a browser live view', 'the embedded browser\'s proxy']);
+const kinds = new Map();   // kind → { start, said, held, timer } — at most KINDS.length + 1 entries
 
 /** say one fault of `kind`, within the kind's bound — the rest counted and said as a count */
-function sayBounded(kind, line, { log = console, now = Date.now } = {}) {
+function sayBounded(kind0, line, { log = console, now = Date.now } = {}) {
+  const kind = KINDS.includes(kind0) ? kind0 : 'another socket';
   const t = now();
   let k = kinds.get(kind);
   if (!k || t - k.start >= MINUTE_MS) {
@@ -67,4 +70,4 @@ function holdRawSocket(socket, what, { log = console, kind = String(what).replac
   return socket;
 }
 
-module.exports = { holdSocket, holdRawSocket, sayBounded, SAY_PER_MIN };
+module.exports = { holdSocket, holdRawSocket, sayBounded, SAY_PER_MIN, KINDS };
