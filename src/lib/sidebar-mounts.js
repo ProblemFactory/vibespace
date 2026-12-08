@@ -887,9 +887,11 @@ export function installSidebarMounts(Sidebar) {
       if (m.program && m.program.pin) {
         const pl = document.createElement('div');
         pl.className = 'mounts-syncline mounts-programline';
+        // r10398 (4): the line gives the next step, not only the reason (an older copy: the next start tries again; none: the page's own
+        // «Install rclone», or a restart)
         pl.textContent = m.program.runs
-          ? tr('Its mount program is VibeSpace\'s own older copy {runs}: the pinned {pin} could not be installed — {why}', { runs: m.program.runs, pin: m.program.pin, why: m.program.why || '?' })
-          : tr('No mount program: the pinned {pin} could not be installed — {why}', { pin: m.program.pin, why: m.program.why || '?' });
+          ? tr('Its mount program is VibeSpace\'s own older copy {runs}: the pinned {pin} could not be installed — {why}', { runs: m.program.runs, pin: m.program.pin, why: m.program.why || '?' }) + ' ' + tr('VibeSpace tries to install it again at its next start.')
+          : tr('No mount program: the pinned {pin} could not be installed — {why}', { pin: m.program.pin, why: m.program.why || '?' }) + ' ' + tr('Press «Install rclone» on this page, or restart VibeSpace to try again.');
         row.appendChild(pl);
       }
       if (m.keyFile && keyFileWords(m.keyFile.code, m.keyFile.file)) { // THE KEY-FILE LAW: the store's key is why, never the credential

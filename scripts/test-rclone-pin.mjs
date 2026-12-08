@@ -14,6 +14,11 @@
 //      RED per branch: the release's script (its text, kept below) writes INTO the program file (the same inode, the held image torn).
 // (§5) THE ROW's ONE LINE: nothing when all is well; a failed upgrade of the hub's own copy → every rclone row says which program
 //      runs and why; a later success clears it.
+// 主开发 r10398 (the full round's follow): (1) §5 the line is the INSTALL's own — a person's press of «Install rclone» that lands clears
+//      it after a failed self-heal, a press that fails says its reason (RED: an install that does not clear it); (2) §2 a kind with no row
+//      maps to nothing (32-bit ARM to arm-v7), §3 the hub and §4 a paired machine's REAL road refuse it by name, nothing fetched (RED: the
+//      release's amd64 fallback); (3) §4 no tool to check the digest: its own words and exit (RED: read as a mismatch); (4) §3/§4 a dead
+//      install's fresh folder swept, a live one's kept (REDs: the sweep cut); a mismatch on the device road is not fetched again over ssh.
 // Run: node scripts/test-rclone-pin.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -67,6 +72,16 @@ ok(asked.length === 5 && asked.every((n) => /^[0-9a-f]{64}$/.test(PIN.sumOf(n) |
 ok(Object.keys(PIN.SUMS).length === 5 && Object.keys(PIN.SUMS).every((n) => n.startsWith(`rclone-${PIN.VERSION}-`)) && PIN.SUMS_SOURCE === `https://downloads.rclone.org/${PIN.VERSION}/SHA256SUMS`,
   `§2 the five digests are the pin's own (${PIN.VERSION}), read from the vendor's ${PIN.SUMS_SOURCE}`);
 ok(PIN.sumOf(`rclone-${PIN.VERSION}-windows-amd64.zip`) === null && PIN.sumOf('__proto__') === null && PIN.sumOf('toString') === null, '§2 a file without a digest has none: refused by name');
+// 主开发 r10398 (2): A KIND WITH NO ROW MAPS TO NOTHING (refused by name before any fetch); the 32-bit ARM names take the arm-v7 row
+ok(PIN.machineArch('armv7l') === 'arm-v7' && PIN.machineArch('armv8l') === 'arm-v7' && /^[0-9a-f]{64}$/.test(PIN.sumOf(PIN.zipName('linux', PIN.machineArch('armv7l'))) || ''),
+  '§2 r10398: a 32-bit ARM machine (armv7l, armv8l) takes the arm-v7 zip the table carries');
+const UNKNOWN_M = ['riscv64', 'i686', 'armv6l', 'ppc64le', '__proto__', ''], UNKNOWN_H = ['ia32', 'riscv64', 'ppc64', 's390x', 'toString', ''];
+const named = (ks) => ks.map((k) => k || '(empty)').join(' · ');
+ok(UNKNOWN_M.every((k) => PIN.machineArch(k) === null) && UNKNOWN_H.every((k) => PIN.hubArch(k) === null),
+  `§2 r10398: a kind with no row maps to nothing — a paired machine's ${named(UNKNOWN_M)}; the hub's ${named(UNKNOWN_H)}`);
+const PIN_SRC = fs.readFileSync(path.join(REPO, 'src/rclone-pin.js'), 'utf8');
+const FALLBACK = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, "const machineArch = (unameM) => ownRow(MACHINE_ARCH, String(unameM || '').trim());", "const machineArch = (unameM) => ownRow(MACHINE_ARCH, String(unameM || '').trim()) || 'amd64';", 'the machine map'), 'fallback'));
+ok(FALLBACK.machineArch('riscv64') === 'amd64' && !UNKNOWN_M.every((k) => FALLBACK.machineArch(k) === null), '§2 RED: the release\'s amd64 fallback (a copy) ⇒ an unknown machine takes the amd64 zip — the leg above sees it');
 
 // ── the stand-in tools and the fixture zip ──
 const NEW_PROGRAM = '#!/bin/sh\necho "rclone v1.69.3 (the new copy)"\n', OLD_PROGRAM = '#!/bin/sh\necho "rclone v1.69.3 (the old copy)"\n';
@@ -92,13 +107,16 @@ const calls = () => { try { return fs.readFileSync(LOG, 'utf8').split('\n').filt
 console.log('§3 the hub\'s own install: beside, proven, one rename');
 const HUBBIN = path.join(ROOT, 'fakebin-hub');
 tool(HUBBIN, 'curl', CURL); tool(HUBBIN, 'unzip', UNZIP);
-async function hubInstall(MMc, tag, { want, url = null }) {
+const DEAD = '.rclone-new-dead', LIVE = '.rclone-new-live';   // r10398 (4): a dead install's fresh folder (20 min old) and a live one's (now)
+const plantStages = (dir) => { for (const d of [DEAD, LIVE]) fs.mkdirSync(path.join(dir, d), { recursive: true }); const old = new Date(Date.now() - 20 * 60e3); fs.utimesSync(path.join(dir, DEAD), old, old); };
+async function hubInstall(MMc, tag, { want, url = null, arch, plant = false }) {
   const dataDir = path.join(ROOT, `hub-${tag}`), binDir = path.join(dataDir, 'bin'), bin = path.join(binDir, 'rclone');
   fs.mkdirSync(binDir, { recursive: true }); fs.writeFileSync(bin, OLD_PROGRAM, { mode: 0o755 });
+  if (plant) plantStages(binDir);
   const fd = fs.openSync(bin, 'r'), ino0 = fs.statSync(bin).ino;
   const mm = new MMc({ dataDir, broadcast: () => { } }); mm.rcloneAvailable = async () => true;
   const name = PIN.zipName(PIN.osOf(process.platform === 'darwin'), PIN.hubArch(process.arch));
-  const pin = { ...PIN, sumOf: (n) => (n === name ? want : null), ...(url ? { urlOf: () => url } : {}) };
+  const pin = { ...PIN, sumOf: (n) => (n === name ? want : null), ...(url ? { urlOf: () => url } : {}), ...(arch !== undefined ? { hubArch: () => arch } : {}) };
   fs.writeFileSync(LOG, '');
   const env0 = { PATH: process.env.PATH, ...Object.fromEntries(Object.keys(FAKE_ENV).map((k) => [k, process.env[k]])) };
   Object.assign(process.env, FAKE_ENV, { PATH: `${HUBBIN}${path.delimiter}${process.env.PATH}` });
@@ -119,6 +137,12 @@ const C3 = await hubInstall(MM, 'nodigest', { want: null });
 ok(/no published digest is carried/.test(C3.err || '') && C3.calls.length === 0 && C3.now === OLD_PROGRAM, `§3 NO DIGEST carried: nothing fetched, the old copy kept — ${say(C3)}`);
 const D3 = await hubInstall(MM, 'foreign', { want: ZIP_SUM, url: 'https://downloads.example.test/rclone.zip' });
 ok(/is not the vendor's download host/.test(D3.err || '') && D3.calls.length === 0 && D3.now === OLD_PROGRAM, `§3 a URL that is not the vendor's host: refused before any fetch — ${say(D3)}`);
+const E3 = await hubInstall(MM, 'unknown-kind', { want: ZIP_SUM, arch: null });
+ok(/this machine's kind «.*» has no download of the pinned program — nothing fetched/.test(E3.err || '') && E3.calls.length === 0 && E3.now === OLD_PROGRAM && !E3.renamed,
+  `§3 r10398: the hub on a kind with no row — refused by name, nothing fetched, the old copy untouched — ${say(E3)}`);
+const F3 = await hubInstall(MM, 'stale', { want: ZIP_SUM, plant: true });
+ok(F3.err === null && F3.now === NEW_PROGRAM && F3.left.join() === LIVE,
+  `§3 r10398: a dead install's fresh folder (older than ${PIN.STALE_STAGE_MIN} min) is swept at the next install, a live one's left alone — left ${JSON.stringify(F3.left)}`);
 const MOUNTS_SRC = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
 const INPLACE = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, "await fs.promises.rename(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));", "await fs.promises.copyFile(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));", 'the swap by rename'), 'inplace')).MountManager;
 const RA3 = await hubInstall(INPLACE, 'red-inplace', { want: ZIP_SUM });
@@ -126,6 +150,9 @@ ok(!RA3.renamed && RA3.held === NEW_PROGRAM, `§3 RED: a copy INTO the program f
 const NOCHECK = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, 'if (got !== want) throw new Error(', 'if (false) throw new Error(', 'the digest check'), 'nocheck')).MountManager;
 const RB3 = await hubInstall(NOCHECK, 'red-nocheck', { want: 'f'.repeat(64) });
 ok(RB3.err === null && RB3.now === NEW_PROGRAM, `§3 RED: the digest check cut (a copy) ⇒ an unproven download installed — ${say(RB3)}`);
+const NOSWEEP = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, 'if (st && st.isDirectory() && Date.now() - st.mtimeMs > pin.STALE_STAGE_MS) await fs.promises.rm(', 'if (false) await fs.promises.rm(', 'the sweep'), 'nosweep')).MountManager;
+const RC3 = await hubInstall(NOSWEEP, 'red-nosweep', { want: ZIP_SUM, plant: true });
+ok(RC3.left.includes(DEAD), `§3 RED: the sweep cut (a copy) ⇒ the dead install's folder stays — left ${JSON.stringify(RC3.left)}`);
 
 // ── §4 A PAIRED MACHINE's INSTALL, each branch ──
 console.log('§4 a paired machine\'s install, each branch (unzip, busybox, python3)');
@@ -136,30 +163,31 @@ const releaseScript = ({ home, url }) => `set -e; mkdir -p "${home}/.vibespace/b
   + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil,os,stat; z=zipfile.ZipFile('r.zip'); z.extractall(); src=glob.glob('rclone-*/rclone')[0]; dst=os.path.expanduser('${home}/.vibespace/bin/rclone'); shutil.copy(src,dst); os.chmod(dst,0o755)"; `   // stale-pins: kept (the release's script, kept as the RED)
   + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit 9; fi; `   // stale-pins: kept (the release's script, kept as the RED)
   + `chmod 755 "${home}/.vibespace/bin/rclone"; "${home}/.vibespace/bin/rclone" version >/dev/null 2>&1 && echo OK`;
-const BASE_TOOLS = ['mkdir', 'mktemp', 'rm', 'cut', 'chmod', 'mv', 'cp', 'cat', 'sha256sum', 'uname', 'sync'];
+const BASE_TOOLS = ['mkdir', 'mktemp', 'rm', 'cut', 'chmod', 'mv', 'cp', 'cat', 'sha256sum', 'uname', 'sync', 'find'];
 const SH = which('sh');   // the shell by its own path: the script's PATH is the scene's alone
 const BUSYBOX = 'if [ "$1" = unzip ] && [ "$2" = -h ]; then exit 0; fi; if [ "$1" = unzip ]; then shift; d="."; while [ $# -gt 0 ]; do case "$1" in -d) d="$2"; shift 2;; *) shift;; esac; done; '
   + `mkdir -p "$d/rclone-${PIN.VERSION}-linux-amd64"; printf "%s" "$FAKE_NEW" > "$d/rclone-${PIN.VERSION}-linux-amd64/rclone"; exit 0; fi; exit 1`;
 function machineBin(branch) {
   const dir = path.join(ROOT, `fakebin-${branch}`);
   fs.mkdirSync(dir, { recursive: true });
-  for (const t of BASE_TOOLS) { const real = which(t); if (real && !fs.existsSync(path.join(dir, t))) fs.symlinkSync(real, path.join(dir, t)); }
+  for (const t of BASE_TOOLS) { if (branch === 'notool' && t === 'sha256sum') continue; const real = which(t); if (real && !fs.existsSync(path.join(dir, t))) fs.symlinkSync(real, path.join(dir, t)); }
   tool(dir, 'curl', CURL);
-  if (branch === 'unzip') tool(dir, 'unzip', UNZIP);
+  if (branch === 'unzip' || branch === 'notool') tool(dir, 'unzip', UNZIP);   // notool (r10398 (3)): no sha256sum, shasum or python3 on its PATH
   if (branch === 'busybox') tool(dir, 'busybox', BUSYBOX);
   if (branch === 'python3') { const py = which('python3'); if (!py) return null; if (!fs.existsSync(path.join(dir, 'python3'))) fs.symlinkSync(py, path.join(dir, 'python3')); }
   return dir;
 }
-function machineRun(branch, tag, script) {
+function machineRun(branch, tag, script, { plant = false } = {}) {
   const bin = machineBin(branch);
   if (!bin) return null;
   const home = path.join(ROOT, `home-${tag}`), dst = path.join(home, '.vibespace', 'bin', 'rclone');
   fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, OLD_PROGRAM, { mode: 0o755 });
+  if (plant) plantStages(path.dirname(dst));
   const fd = fs.openSync(dst, 'r'), ino0 = fs.statSync(dst).ino;
   fs.writeFileSync(LOG, '');
   const r = spawnSync(SH, ['-c', script(home)], { encoding: 'utf8', timeout: 20000, cwd: ROOT, env: { PATH: bin, HOME: home, TMPDIR: path.join(ROOT, 'tmp'), ...FAKE_ENV } });
   const buf = Buffer.alloc(64), n = fs.readSync(fd, buf, 0, 64, 0); fs.closeSync(fd);
-  return { status: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim().slice(0, 160), now: fs.readFileSync(dst, 'utf8'), held: buf.subarray(0, n).toString(), renamed: fs.statSync(dst).ino !== ino0, left: fs.readdirSync(path.dirname(dst)).filter((x) => x.startsWith('.rclone-new-')) };
+  return { status: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim().slice(0, 160), now: fs.readFileSync(dst, 'utf8'), held: buf.subarray(0, n).toString(), renamed: fs.statSync(dst).ino !== ino0, left: fs.readdirSync(path.dirname(dst)).filter((x) => x.startsWith('.rclone-new-')), calls: calls() };
 }
 fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true });
 const URL0 = PIN.urlOf(PIN.zipName('linux', 'amd64'));
@@ -177,6 +205,43 @@ for (const branch of ['unzip', 'busybox', 'python3']) {
     `§4 ${branch}: RED — the release's script writes INTO the program file (the same inode; a held image rewritten) — ${sayM(R)}`);
 }
 
+// r10398 (3): NO TOOL TO CHECK THE DIGEST — refused by its OWN words and exit, before anything is fetched; RED (a copy without the
+// check, the 9601d3c92 form): the empty digest read as a MISMATCH — a person reads tampering
+const NT = machineRun('notool', 'notool', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }));
+ok(NT.status === PIN.NO_TOOL_EXIT && /no tool on this machine to check the download's SHA-256/.test(NT.err) && NT.calls.length === 0 && NT.now === OLD_PROGRAM && !NT.renamed && NT.left.length === 0,
+  `§4 r10398: a machine with no sha256sum, shasum or python3 — exit ${PIN.NO_TOOL_EXIT}, its own words, nothing fetched, the old copy kept — ${sayM(NT)} · calls ${NT.calls.length}`);
+const NOTOOLCHECK = require(MC.write('src/rclone-pin.js', anchored(anchored(PIN_SRC, /    \+ `if ! command -v sha256sum [^\n]*\n/, '', 'the tool check'), /    \+ `if \[ -z "\$H" \][^\n]*\n/, '', 'the empty digest'), 'notoolcheck'));
+const RNT = machineRun('notool', 'notool-red', (home) => NOTOOLCHECK.machineInstallScript({ home, url: URL0, want: ZIP_SUM }));
+ok(RNT.status === PIN.MISMATCH_EXIT && /did not match the vendor's published digest \(got \)/.test(RNT.err), `§4 RED: the check cut (a copy) ⇒ «did not match» with an empty digest, the wrong reason — ${sayM(RNT)}`);
+// r10398 (4): a dead install's fresh folder on the machine (older than STALE_STAGE_MIN) is swept at the next install, a live one's kept
+const SW = machineRun('unzip', 'stale', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { plant: true });
+ok(SW.status === 0 && SW.out === 'OK' && SW.left.join() === LIVE, `§4 r10398: a dead install's fresh folder swept on the machine, a live one's left — left ${JSON.stringify(SW.left)}`);
+const NOSWEEPM = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, "find \"${bin}\" -maxdepth 1 -type d -name '.rclone-new-*' -mmin +${STALE_STAGE_MIN} -exec rm -rf {} + 2>/dev/null || true; ", '', 'the machine sweep'), 'nosweepm'));
+const RSW = machineRun('unzip', 'stale-red', (home) => NOSWEEPM.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { plant: true });
+ok(RSW.left.includes(DEAD), `§4 RED: the sweep cut (a copy) ⇒ the dead install's folder stays — left ${JSON.stringify(RSW.left)}`);
+
+// r10398 (2)(4): THE PAIRED MACHINE's ROAD (src/machine-mounts.js _ensureRclone, the REAL one on a stand-in host): a kind with no row
+// fetches NOTHING; a 32-bit ARM machine asks the arm-v7 zip; a mismatch seen on the device road is not fetched again over ssh
+const { MachineMounts } = require(path.join(REPO, 'src/machine-mounts.js'));
+async function machineRoad(kind, { device = null } = {}) {
+  const runs = [];
+  const self = { _remoteHome: async () => '/h', _hasBin: async () => false,
+    _run: async (_h, cmd, args = []) => { runs.push([cmd, ...args].join(' ')); return cmd === 'uname' ? { stdout: `${kind}\n` } : { stdout: '', stderr: '' }; },
+    hosts: { get: () => ({ transport: 'ssh' }), dataPlaneOn: () => !!device, deviceBounded: async () => ({ runStream: async (_c, _a, { onData }) => { onData(Buffer.from(device.out)); return { code: device.code }; } }) } };
+  let err = null;
+  try { await MachineMounts.prototype._ensureRclone.call(self, 'h1', 'linux', { force: true }); } catch (e) { err = e; }
+  return { err: err && String(err.message || err), code: err && err.code, scripts: runs.filter((r) => r.startsWith('sh -c ')), runs };
+}
+const UK = await machineRoad('riscv64');
+ok(UK.code === 'rclone_install_host_failed' && /this machine's kind «riscv64» has no download of the pinned program — nothing fetched/.test(UK.err || '') && UK.scripts.length === 0,
+  `§4 r10398: a paired machine of a kind with no row (riscv64) — refused by name, no install script run, nothing fetched — ${JSON.stringify({ err: (UK.err || '').slice(0, 90), scripts: UK.scripts.length })}`);
+const A7 = await machineRoad('armv7l');
+ok(A7.scripts.length === 1 && A7.scripts[0].includes(PIN.zipName('linux', 'arm-v7')) && A7.scripts[0].includes(PIN.SUMS[PIN.zipName('linux', 'arm-v7')]), `§4 r10398: a 32-bit ARM machine (armv7l) asks the arm-v7 zip with its digest`);
+const MX = await machineRoad('x86_64', { device: { code: PIN.MISMATCH_EXIT, out: "the download did not match the vendor's published digest (got abc) — the old copy is kept" } });
+ok(MX.code === 'rclone_install_host_failed' && /did not match/.test(MX.err || '') && MX.scripts.length === 0, `§4 r10398: a mismatch seen on the device road is final — no second fetch over ssh (${MX.scripts.length} ssh runs)`);
+const OX = await machineRoad('x86_64', { device: { code: 1, out: 'the stream broke' } });
+ok(OX.scripts.length === 1, `§4 CONTROL: a device road that failed for another reason still falls back to ssh as the release did (${OX.scripts.length} ssh run) — the leg above can see a second fetch`);
+
 // ── §5 THE ROW's ONE LINE ──
 console.log('§5 the row\'s one line: only when the pin could not be installed');
 const NOTED = path.join(ROOT, 'hub-note');
@@ -186,17 +251,46 @@ const mmN = new MM({ dataDir: NOTED, broadcast: () => { } });
 mmN._state.mounts.push({ id: 'od', name: 'od', type: 'onedrive', desired: 'unmounted' }, { id: 'wd', name: 'wd', type: 'webdav', desired: 'unmounted' });
 const progs = () => mmN.list().map((r) => r.program);
 ok(progs().length === 2 && progs().every((p) => p === null), '§5 all well: no row carries a program line');
-mmN.installRclone = async () => { throw new Error('download failed: curl: (6) Could not resolve host'); };
+mmN._installRcloneWork = async () => { throw new Error('download failed: curl: (6) Could not resolve host'); };   // the install's work stood in; its line is the install's own (r10398 (1))
 mmN.maybeUpgradePinnedRclone();
 await until(() => mmN._pinNote);
 const p5 = progs();
 ok(p5.every((p) => p && p.runs === 'v1.65.2' && p.pin === PIN.VERSION && /Could not resolve host/.test(p.why || '')), `§5 the upgrade of the hub's own older copy failed: every rclone row says which program runs and why — ${JSON.stringify(p5[0])}`);
-mmN.installRclone = async () => ({ version: PIN.VERSION, path: path.join(NOTED, 'bin', 'rclone') });
+mmN._installRcloneWork = async () => ({ version: PIN.VERSION, path: path.join(NOTED, 'bin', 'rclone') });
 mmN.maybeUpgradePinnedRclone();
 await until(() => mmN._pinNote === null);
 ok(progs().every((p) => p === null), '§5 a later install that lands clears the line');
-const WORDS = ["Its mount program is VibeSpace's own older copy {runs}: the pinned {pin} could not be installed — {why}", 'No mount program: the pinned {pin} could not be installed — {why}'];
+// 主开发 r10398 (1): THE LINE IS TRUE AFTER A PERSON's OWN PRESS — the self-heal fails, the page's «Install rclone» (its route calls
+// installRclone) lands: the line is gone; a press that fails says its reason on the same line. RED (a copy whose install does not
+// clear the line): the rows go on saying the pin could not be installed after the press landed
+async function pressScene(MMc) {
+  const dir = path.join(ROOT, `hub-press-${Math.random().toString(36).slice(2, 8)}`);
+  fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+  const mm = new MMc({ dataDir: dir, broadcast: () => { } });
+  mm._state.mounts.push({ id: 'od', name: 'od', type: 'onedrive', desired: 'unmounted' });
+  mm.rcloneAvailable = async () => false;   // no program anywhere: the self-heal's «missing» road
+  mm._installRcloneWork = async () => { throw new Error('download failed: curl: (6) Could not resolve host'); };
+  mm.maybeUpgradePinnedRclone();
+  await until(() => mm._pinNote);
+  const before = mm.list()[0].program;
+  mm._installRcloneWork = async () => ({ version: PIN.VERSION, path: path.join(dir, 'bin', 'rclone') });
+  await mm.installRclone();   // the press: POST /api/mounts/rclone/install → installRclone()
+  const after = mm.list()[0].program;
+  mm._installRcloneWork = async () => { throw new Error('unzip failed: the stand-in said no'); };
+  await mm.installRclone().catch(() => { });   // a press that fails
+  const failed = mm.list()[0].program;
+  return { before, after, failed };
+}
+const PS = await pressScene(MM);
+ok(PS.before && PS.before.runs === null && /Could not resolve host/.test(PS.before.why || '') && PS.after === null,
+  `§5 r10398: the self-heal failed («No mount program»), the person's press of «Install rclone» landed — the line is gone (${JSON.stringify(PS.before)} → ${JSON.stringify(PS.after)})`);
+ok(PS.failed && PS.failed.runs === null && PS.failed.pin === PIN.VERSION && /unzip failed/.test(PS.failed.why || ''), `§5 r10398: a press that fails says its own reason on the same line — ${JSON.stringify(PS.failed)}`);
+const NOCLEAR = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, 'const r = await this._installRcloneWork({ pin }); this._pinSay(null); return r;', 'const r = await this._installRcloneWork({ pin }); return r;', 'the install clears the line'), 'noclear')).MountManager;
+const RPS = await pressScene(NOCLEAR);
+ok(RPS.after !== null, `§5 RED: an install that does not clear the line (a copy) ⇒ «No mount program» after the press landed — ${JSON.stringify(RPS.after)}`);
+const WORDS = ["Its mount program is VibeSpace's own older copy {runs}: the pinned {pin} could not be installed — {why}", 'No mount program: the pinned {pin} could not be installed — {why}',
+  'VibeSpace tries to install it again at its next start.', 'Press «Install rclone» on this page, or restart VibeSpace to try again.'];   // r10398 (4): the next step
 const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8'), page = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
-ok(WORDS.every((w) => zh.includes(JSON.stringify(w)) && ja.includes(JSON.stringify(w)) && page.includes(w.replace("'", "\\'"))), '§5 the line\'s two sentences are the page\'s and stand in zh and ja');
+ok(WORDS.every((w) => zh.includes(JSON.stringify(w)) && ja.includes(JSON.stringify(w)) && page.includes(w.replace("'", "\\'"))), '§5 the line\'s sentences (the reason, and r10398\'s next step) are the page\'s and stand in zh and ja');
 
 report();

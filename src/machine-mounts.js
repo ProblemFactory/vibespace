@@ -680,6 +680,9 @@ class MachineMounts {
     }
     const arch = (await this._run(hostId, 'uname', ['-m'])).stdout.trim();
     const rcArch = RCLONE_PIN_MOD.machineArch(arch), rcOs = RCLONE_PIN_MOD.osOf(osKind === 'macos');
+    // 主开发 r10398 (2): a machine kind with no row is refused by name, nothing fetched (it used to take the amd64 zip — fetched, matched,
+    // renamed in, and then it could not run; every later connect fetched again)
+    if (!rcArch) throw MW.refusal('rclone_install_host_failed', { detail: `this machine's kind «${arch || '?'}» has no download of the pinned program — nothing fetched` });
     // 主开发 r10320: the zip PROVEN before it is run (its digest from the one place — none carried: refused by name, nothing fetched),
     // unpacked beside the program and moved into place by ONE rename, on every branch (unzip, busybox, python3)
     const file = RCLONE_PIN_MOD.zipName(rcOs, rcArch), want = RCLONE_PIN_MOD.sumOf(file);
@@ -696,9 +699,12 @@ class MachineMounts {
         const chunks = [];
         const r = await dm.runStream('sh', ['-c', script], { onData: (b) => chunks.push(b), by: 'system:machine-mounts' });
         out = Buffer.concat(chunks).toString('utf8');
-        if (r.code !== 0 && !out.includes('OK')) throw new Error('exit ' + r.code + ': ' + out.slice(-200));
+        if (r.code !== 0 && !out.includes('OK')) { const e = new Error('exit ' + r.code + ': ' + out.slice(-200)); e.exitCode = r.code; throw e; }
       } catch (e) {
         if (h.transport === 'dial') throw MW.refusal('rclone_install_device_failed', { detail: String(e.message || e).slice(0, 200) });
+        // r10398 (4): the machine's own verdict on the download is final — a mismatch, or no tool to check one, seen on this road is not
+        // fetched again over ssh for the same answer
+        if (e.exitCode === RCLONE_PIN_MOD.MISMATCH_EXIT || e.exitCode === RCLONE_PIN_MOD.NO_TOOL_EXIT) throw MW.refusal('rclone_install_host_failed', { detail: String(e.message || e).slice(0, 200) });
         out = ''; // ssh fallback below
       }
     }
