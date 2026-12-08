@@ -486,6 +486,40 @@ launchctl() { :; }; systemctl() { :; }
       ok('r8036: a record naming a dead number is left — nothing sent, nothing said', L2.sent.length === 0 && L2.status === 0 && !/without its lock/.test(L2.out), L2);
     }
   }
+  // B-43ba (主开发 r10388 (3 iii)): AN INSTALLER's UNIT IS CURED BEFORE THE TAKE-OVER's STOP — written again (write_systemd_unit, the
+  // ONE text) and read again by its manager, never restarted there, so the stop ends the agent only (measured on a test machine: the
+  // running unit obeys its re-read file at once; stopped first under the old text, every conversation of the machine ended). The
+  // stand-in systemctl RECORDS each call; the unit file is the release's text; the red is the release's order (no cure before the stop).
+  {
+    const W0 = SH.indexOf('write_systemd_unit() {'), W1 = SH.indexOf('\n}\n', W0);
+    const WRITE = W0 > 0 && W1 > W0 ? SH.slice(W0, W1 + 3) : '';
+    const OLD_TEXT = '[Unit]\nDescription=VibeSpace device agent (root)\n[Service]\nEnvironment=VIBESPACE_DEVICE_ROOT=/x\nEnvironment=VIBESPACE_AGENTD_ROOT=/x\nExecStart=/usr/bin/node /x/current/vibespace-device.js\nRestart=always\nRestartSec=5\nStandardOutput=append:/x/state/agentd.out\nStandardError=append:/x/state/agentd.out\n[Install]\nWantedBy=default.target\n';
+    const CURE = /        if command -v systemctl >\/dev\/null 2>&1 && \[ -f "\$HOME\/\.config\/systemd\/user\/vibespace-device-\$KEY0\.service" \] && \[ -n "\$\{NODE_BIN:-\}" \]; then\n          KEY=\$KEY0; write_systemd_unit && systemctl --user daemon-reload 2>\/dev\/null \|\| true\n        fi\n/;
+    const RELEASE_ORDER = TAKEOVER.replace(CURE, '');
+    const cureScene = (tag, takeover) => {
+      const D = path.join(T, tag); fs.mkdirSync(D, { recursive: true });
+      const TBL = path.join(D, 'tbl'); fs.mkdirSync(TBL); fs.writeFileSync(path.join(TBL, String(P)), 'l100');
+      fs.writeFileSync(path.join(TBL, '.cmd'), '/usr/bin/node /x/agentd.js vibespace-device\n');
+      const H = path.join(D, 'home'), R = path.join(D, 'root'), U = path.join(H, '.config', 'systemd', 'user', 'vibespace-device-root.service');
+      fs.mkdirSync(path.join(R, 'state'), { recursive: true }); fs.writeFileSync(path.join(R, 'state', 'agentd.lock'), String(P));
+      fs.mkdirSync(path.dirname(U), { recursive: true }); fs.writeFileSync(U, OLD_TEXT);
+      const LOGGED = STUBS.replace('launchctl() { :; }; systemctl() { :; }', 'launchctl() { :; }; systemctl() { echo "systemctl $*" >> "$TBL/.log"; }');
+      const fF = file(`${tag}-fns.sh`, FNS), fK = file(`${tag}-k.sh`, KILLFNS), fW = file(`${tag}-w.sh`, WRITE), fT = file(`${tag}-to.sh`, takeover);
+      const r = spawnSync('bash', ['-c', `set -euo pipefail; HOME=${JSON.stringify(H)}; TBL=${JSON.stringify(TBL)}; NODE_BIN=/usr/bin/node; . ${JSON.stringify(fF)}; . ${JSON.stringify(fK)}; . ${JSON.stringify(fW)}; . ${JSON.stringify(fT)}; ${LOGGED}${ENDS}\nROOT=${JSON.stringify(R)}; ALLOW=; take_over_agent; echo "RETURNED"`], { encoding: 'utf8' });
+      const log = (() => { try { return fs.readFileSync(path.join(TBL, '.log'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } })();
+      return { out: r.stdout, err: r.stderr, status: r.status, log, unit: fs.readFileSync(U, 'utf8') };
+    };
+    ok('the installer writes its systemd unit in ONE function, KillMode=process and OOMPolicy=continue after RestartSec=5 and the mark VIBESPACE_SUPERVISED=1, and the install below calls it',
+      gateOf(WRITE.includes('RestartSec=5\nKillMode=process\nOOMPolicy=continue\n') && WRITE.includes('Environment=VIBESPACE_SUPERVISED=1\n') && WRITE.includes('Restart=always\n'))
+      && verdictOf(SH.includes('  write_systemd_unit   # B-43ba') && (SH.match(/<<UNIT_EOF/g) || []).length === 1) && CURE.test(TAKEOVER));
+    const c = cureScene('cure-before-stop', TAKEOVER), cR = cureScene('cure-before-stop-red', RELEASE_ORDER);
+    const iReload = c.log.indexOf('systemctl --user daemon-reload'), iStop = c.log.indexOf('systemctl --user stop vibespace-device-root.service');
+    ok(`(3 iii) the take-over CURES the unit BEFORE its stop: its file rewritten to the cured text, the manager told to read it again, THEN the stop — never a restart (${JSON.stringify(c.log)})`,
+      gateOf(iReload >= 0 && iStop > iReload) && verdictOf(c.unit.includes('KillMode=process\nOOMPolicy=continue\n') && c.unit.includes('VIBESPACE_SUPERVISED=1')) && !c.log.some((l) => / restart /.test(l)) && c.status === 0 && /RETURNED/.test(c.out), c);
+    const rReload = cR.log.indexOf('systemctl --user daemon-reload'), rStop = cR.log.indexOf('systemctl --user stop vibespace-device-root.service');
+    ok(`RED (the release's order): the stop comes first, the unit's old text untouched — on a machine the stop ends every conversation (${JSON.stringify(cR.log)})`,
+      RELEASE_ORDER !== TAKEOVER && rStop >= 0 && (rReload < 0 || rReload > rStop) && cR.unit === OLD_TEXT, cR);
+  }
 }
 console.log('§6 B-a40d THE HUB\'s TEARDOWN (主开发 r8747 / r8749): ONE text, ONE send; its own guard first; the agent by its birth record, each conversation by its meta');
 {

@@ -723,6 +723,33 @@ vs_hub_teardown() { # $1 = the folder's name, guarded before this file's blocks 
 }
 # <<< B-a40d <<<
 
+# THE DEVICE AGENT's SYSTEMD UNIT, its text in ONE place (B-43ba, 主开发 r10388): written by the take-over below (an installer's
+# unit is cured BEFORE its stop) and by the install further down. KillMode=process and OOMPolicy=continue, as the hub's own unit
+# (scripts/install-service.sh): a stop, a crash of the agent or one process ended for memory ends the AGENT only, never the
+# conversations it started — measured on a test machine (systemd 259): today's text ended every conversation at each of them, and
+# at every agent update. VIBESPACE_SUPERVISED=1 is the product's own mark (the hub's run.sh precedent): a supervisor starts this
+# agent again, so its update hands over by exit only (src/agentd/reexec.js supervisorOf). $KEY, $ROOT and $NODE_BIN are the caller's.
+write_systemd_unit() {
+  mkdir -p "$HOME/.config/systemd/user"
+  cat > "$HOME/.config/systemd/user/vibespace-device-$KEY.service" <<UNIT_EOF
+[Unit]
+Description=VibeSpace device agent ($KEY)
+[Service]
+Environment=VIBESPACE_DEVICE_ROOT=$ROOT
+Environment=VIBESPACE_AGENTD_ROOT=$ROOT
+Environment=VIBESPACE_SUPERVISED=1
+ExecStart=$NODE_BIN $ROOT/current/vibespace-device.js
+Restart=always
+RestartSec=5
+KillMode=process
+OOMPolicy=continue
+StandardOutput=append:$ROOT/state/agentd.out
+StandardError=append:$ROOT/state/agentd.out
+[Install]
+WantedBy=default.target
+UNIT_EOF
+}
+
 # TAKE OVER from a daemon already running for THIS root (re-pair / identity
 # rotation): an OLD daemon keeps its old in-memory identity and holds the
 # singleton, so the new pairing never took effect ("already running" forever —
@@ -756,6 +783,12 @@ if [ -f "$ROOT/state/agentd.lock" ]; then
         # daemon otherwise just respawns it into a fight with our new one
         KEY0=$(basename "$ROOT" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')
         launchctl bootout "gui/$(id -u)/cc.vibespace.device.$KEY0" 2>/dev/null || true
+        # B-43ba (主开发 r10388 (3 iii)): an installer's unit is CURED BEFORE its stop — written again and read again by its manager,
+        # never restarted here — so the stop below ends the agent only and its conversations live (measured: a running unit obeys
+        # its re-read file at once). Stopped first, the old text ended every conversation of this machine at a re-run of this command.
+        if command -v systemctl >/dev/null 2>&1 && [ -f "$HOME/.config/systemd/user/vibespace-device-$KEY0.service" ] && [ -n "${NODE_BIN:-}" ]; then
+          KEY=$KEY0; write_systemd_unit && systemctl --user daemon-reload 2>/dev/null || true
+        fi
         command -v systemctl >/dev/null 2>&1 && systemctl --user stop "vibespace-device-$KEY0.service" 2>/dev/null || true
         rc=0; end_seen "$OLDPID" "$SEEN_START" || rc=$?   # r8020: SIGTERM, the wait, SIGKILL — each only while it is still the process seen
         if [ "$rc" = 2 ]; then   # r8037 (2): after its supervisor was stopped and perhaps its SIGTERM — it may have stopped
@@ -839,21 +872,7 @@ PLIST_EOF
   fi
 elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
   UNIT="vibespace-device-$KEY.service"
-  mkdir -p "$HOME/.config/systemd/user"
-  cat > "$HOME/.config/systemd/user/$UNIT" <<UNIT_EOF
-[Unit]
-Description=VibeSpace device agent ($KEY)
-[Service]
-Environment=VIBESPACE_DEVICE_ROOT=$ROOT
-Environment=VIBESPACE_AGENTD_ROOT=$ROOT
-ExecStart=$NODE_BIN $ROOT/current/vibespace-device.js
-Restart=always
-RestartSec=5
-StandardOutput=append:$ROOT/state/agentd.out
-StandardError=append:$ROOT/state/agentd.out
-[Install]
-WantedBy=default.target
-UNIT_EOF
+  write_systemd_unit   # B-43ba: the ONE text (above the take-over)
   systemctl --user daemon-reload
   if systemctl --user enable --now "$UNIT" >/dev/null 2>&1; then
     started="systemd user unit ($UNIT — auto-restarts; survives reboots"

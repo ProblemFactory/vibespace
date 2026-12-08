@@ -950,7 +950,7 @@ function pidCmdline(pid) {
 // EVERY original flag (--dial/--dial-token/--host-token/…). Extracted to a
 // side-effect-free module so the regression test can import it without
 // executing the daemon.
-const { reExecArgv, repointCurrent, handOver, listenWithRetry } = require('./reexec');
+const { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf } = require('./reexec');
 // lane win-device-boot-hidden: the daemon's OWN launch on Windows — the console look + the logon task (PURE rules + texts)
 const HS = require('./hidden-start.js');
 const LH = require('./lock-holder.js'); // B-8475: whose agent a live pid in the lock is
@@ -1384,7 +1384,13 @@ function beginUpgrade(mux, { version, size, sig = null, localProof = null }, { d
         setTimeout(() => {
           // lane win-upgrade-pipe: FREE THE ADDRESS, THEN START THE SUCCESSOR (src/agentd/reexec.js handOver) — on Windows
           // SOCK is a named pipe no unlink frees; the successor's listen died EADDRINUSE while this process still held it
-          handOver({ server, log, exit: exitDaemon, stay: () => {
+          // B-43ba (主开发 r10388 (2a)): is a SUPERVISOR starting this agent again? Then the hand-over is the exit alone (reexec.js
+          // supervisorOf: the installer's own mark VIBESPACE_SUPERVISED, else the manager's SYSTEMD_EXEC_PID naming THIS process inside
+          // the installer's unit for this root); neither ⇒ today's road, the successor
+          let cgroupText = ''; if (process.platform === 'linux') { try { cgroupText = fs.readFileSync('/proc/self/cgroup', 'utf-8'); } catch { } }
+          const sup = supervisorOf({ env: { VIBESPACE_SUPERVISED: process.env.VIBESPACE_SUPERVISED, SYSTEMD_EXEC_PID: process.env.SYSTEMD_EXEC_PID }, pid: process.pid, cgroupText, unit: `vibespace-device-${require('./self-retire.js').keyOf(ROOT)}.service` });
+          if (sup.by) handOverLog(`upgrade hand-over: supervised (${sup.by === 'mark' ? 'the installer\'s mark' : 'the manager\'s SYSTEMD_EXEC_PID in its unit'}) — this agent exits and its supervisor starts ${version}`);
+          handOver({ server, log, exit: exitDaemon, supervised: !!sup.by, release: () => { try { fs.unlinkSync(LOCK); } catch { } try { fs.unlinkSync(SOCK); } catch { } }, stay: () => {
             // B-147f: the successor did not start — THIS daemon stays (the upgrade's files stay in place: `current` names the new
             // bundle, so the next start of any kind runs it; the hub sees the old version and asks again). ONE ATTEMPT — its lock, then
             // its socket — and ANY failure of it is ONE named exit, 75 (round w59hqoiqb MUST 2): the lock's is a throw (handOver says it

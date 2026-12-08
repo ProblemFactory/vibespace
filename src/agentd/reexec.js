@@ -45,11 +45,22 @@ function repointCurrent(fsx, { root, dir, platform = process.platform }, pathx =
 // code, which spawns before it lets go — only the new bundle's retry can save that hop). The singleton lock stays the
 // authority: a retry happens only while the lock file names THIS pid, so a genuine second instance (refused at the lock
 // long before it listens) never waits here. `timers` / `now` are injected so the win32-shaped test runs on any machine.
-function handOver({ server, spawnNext, exit, stay = null, log = () => {}, waitMs = 1500, timers = { setTimeout, clearTimeout } }) {
+// B-43ba (主开发 r10388 (2a)): WHERE A SUPERVISOR STARTS THIS AGENT AGAIN (`supervised`), the hand-over is the EXIT ALONE — no successor.
+// The upgrade has already repointed `current` (agentd.js landBundle), so the supervisor's own restart runs the new bundle, and the new
+// agent adopts the living pipe sessions from their records. A detached successor under such a supervisor outlived the main and met the
+// supervisor's restarts at the singleton lock — measured on a systemd 259 user unit: a start refused «already running» every
+// RestartSec, never reaching the start limit (5 in 10 s), for as long as the successor lives. `release` frees the lock and the socket
+// first, as the successor's start does (spawnNext). Not supervised: today's road, byte for byte.
+function handOver({ server, spawnNext, exit, stay = null, supervised = false, release = null, log = () => {}, waitMs = 1500, timers = { setTimeout, clearTimeout } }) {
   let done = false;
   const go = (line) => {
     if (done) return; done = true;
     log(line);
+    if (supervised) {
+      log('upgrade hand-over: a supervisor starts this agent again — exit only, no successor (its restart runs the new bundle)');
+      if (typeof release === 'function') { try { release(); } catch (e) { log(`upgrade hand-over: its lock or socket could not be released (${(e && e.message) || e}) — exiting anyway`); } }
+      exit(0); return;
+    }
     // B-147f: spawnNext answers whether the successor STARTED (a throw is one that did not, said). Started ⇒ this daemon exits as
     // before. NOT started (a full file table, the node binary gone) ⇒ THIS daemon STAYS — `stay` takes its lock and its socket
     // again: an exit here, of any code, left the machine with NO agent where nothing restarts it (a Windows logon task, a bare
@@ -87,4 +98,20 @@ function listenWithRetry(server, addr, { onListening, onFatal, lockIsOurs = () =
   server.listen(addr);
 }
 
-module.exports = { reExecArgv, repointCurrent, handOver, listenWithRetry };
+// B-43ba (主开发 r10388 (2a)): PURE — whether a SUPERVISOR starts this agent again, and by which mark. FIRST the product's own: the
+// installer's unit line VIBESPACE_SUPERVISED=1 (scripts/vibespace-agentd-install.sh write_systemd_unit, beside Restart=always), read
+// from this agent's OWN environment and never handed on (src/agent-env.js keeps it out of every child's). For a unit an OLDER
+// installer wrote (no such line), the service manager's own, systemd.exec(5) (read 2026-12-08, the page labelled 262): «$SYSTEMD_EXEC_PID
+// The PID of the unit process (e.g. process invoked by ExecStart=). The child process can use this information to determine whether
+// the process is directly invoked by the service manager or indirectly as a child of another process by comparing this value with the
+// current PID» — equal to THIS pid, and this process's own control group (/proc/self/cgroup's unified line) ending in the installer's
+// unit for this root (vibespace-device-<key>.service, written by every installer with Restart=always). Neither ⇒ { by: null }: today's
+// road (a launchd job, a Windows logon task, a start by hand, a successor). → { by: 'mark' | 'systemd' | null }
+function supervisorOf({ env = {}, pid = 0, cgroupText = '', unit = '' } = {}) {
+  if (env && env.VIBESPACE_SUPERVISED === '1') return { by: 'mark' };
+  const own = /^0::(.*)$/m.exec(String(cgroupText || ''));
+  if (unit && pid > 0 && env && String(env.SYSTEMD_EXEC_PID || '') === String(pid) && own && own[1].endsWith('/' + unit)) return { by: 'systemd' };
+  return { by: null };
+}
+
+module.exports = { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf };

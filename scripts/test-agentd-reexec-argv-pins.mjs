@@ -3,6 +3,8 @@
 // scripts/test-agentd-reexec-argv.mjs (its real-fs / real net.Server / bundle legs and every mutant CONTROL stay there): (b) the re-exec
 // spawn goes through reExecArgv, (d) the daemon lands the repoint through repointCurrent and says a failed landing, (f) the hand-over and
 // the listen wiring — all pins of src/agentd/agentd.js. The file is read BY NAME, so ci.mjs's affected rule selects this suite on a change of it.
+// (g) B-43ba (主开发 r10388 (2a)): the PURE supervisor test and the hand-over's exit-only branch (src/agentd/reexec.js supervisorOf /
+// handOver), driven with stand-ins, and its red in a mutant copy (the release's hand-over) — in-process, no process started.
 // Run: node scripts/test-agentd-reexec-argv-pins.mjs
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
@@ -40,10 +42,48 @@ console.log('(f) agentd.js wires the hand-over and the listen (source pins)');
   const src = fs.readFileSync(path.join(repo, 'src/agentd/agentd.js'), 'utf-8');
   // lane win-device-boot-hidden: THE re-exec spawn lives in startSuccessor (one site); the self-upgrade calls it INSIDE
   // handOver, the console self-heal calls it before any listener exists (the console step precedes the singleton)
-  const ho = src.indexOf('handOver({ server, log, exit: exitDaemon, stay: () => {'), sp = src.indexOf("startSuccessor(reExecArgv(path.join(dir, path.basename(process.argv[1] || 'agentd.js')))", ho), ho2 = src.indexOf('          } });', ho);
+  const ho = src.indexOf('handOver({ server, log, exit: exitDaemon, supervised: !!sup.by, release: () => { try { fs.unlinkSync(LOCK); } catch { } try { fs.unlinkSync(SOCK); } catch { } }, stay: () => {'), sp = src.indexOf("startSuccessor(reExecArgv(path.join(dir, path.basename(process.argv[1] || 'agentd.js')))", ho), ho2 = src.indexOf('          } });', ho);
   const def = src.indexOf('function startSuccessor(argv, env) {'), heal = src.indexOf('reExec: () => { if (startSuccessor(reExecArgv('), listen = src.indexOf('listenWithRetry(server, SOCK');
   check('agentd.js: the self-upgrade starts its successor INSIDE handOver (close first) through startSuccessor — the ONE re-exec spawn; the console self-heal starts its successor before any listener exists; no bare exitDaemon(0) after a spawn', ho > 0 && sp > ho && sp < ho2 && (src.match(/spawn\(process\.execPath, argv, \{/g) || []).length === 1 && src.indexOf('spawn(process.execPath, argv, {') > def && def > 0 && heal > 0 && heal < listen && !/child\.unref\(\);\n\s*exitDaemon\(0\);/.test(src));
   check('agentd.js: the listen goes through listenWithRetry gated by the singleton lock; the exit-on-any-error handler is gone', src.includes('listenWithRetry(server, SOCK, { log, lockIsOurs,') && /const lockIsOurs = \(\) => \{ try \{ return fs\.readFileSync\(LOCK/.test(src) && !src.includes("server.on('error', (e) => { log('server error: ' + e.message); process.exit(1); });") && !src.includes('server.listen(SOCK'));
+}
+
+console.log('(g) B-43ba (主开发 r10388 (2a)): a supervised agent hands over by EXIT ONLY — supervisorOf and handOver, PURE');
+{
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const R = req(path.join(repo, 'src/agentd/reexec.js'));
+  const UNIT = 'vibespace-device-agentd.service', CG = (u) => `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${u}\n`;
+  const S = (env, pid = 4242, cg = CG(UNIT)) => R.supervisorOf({ env, pid, cgroupText: cg, unit: UNIT }).by;
+  check('supervisorOf: the installer\'s own mark (VIBESPACE_SUPERVISED=1, exactly) ⇒ mark; any other value is no mark',
+    S({ VIBESPACE_SUPERVISED: '1' }, 4242, '') === 'mark' && [undefined, '', '0', 'true', 'yes', ' 1'].every((v) => S({ VIBESPACE_SUPERVISED: v }, 4242, '') === null));
+  check('supervisorOf: an OLDER installer\'s unit — the manager\'s SYSTEMD_EXEC_PID names THIS process and its own cgroup ends in the installer\'s unit for its root ⇒ systemd',
+    S({ SYSTEMD_EXEC_PID: '4242' }) === 'systemd');
+  check('supervisorOf: NOT supervised ⇒ today\'s road — a successor (SYSTEMD_EXEC_PID names its parent), a start by hand in a terminal another unit runs (its cgroup another unit\'s), no SYSTEMD_EXEC_PID (an older manager, a launchd job, a logon task), no unit or no pid given',
+    S({ SYSTEMD_EXEC_PID: '4241' }) === null && S({ SYSTEMD_EXEC_PID: '4242' }, 4242, CG('gnome-terminal-server.service')) === null && S({}) === null
+    && R.supervisorOf({ env: { SYSTEMD_EXEC_PID: '4242' }, pid: 4242, cgroupText: CG(UNIT), unit: '' }).by === null && S({ SYSTEMD_EXEC_PID: '0' }, 0) === null
+    && S({ SYSTEMD_EXEC_PID: '4242' }, 4242, CG('vibespace-device-agentd.service.d')) === null);
+  // handOver with stand-ins: a server whose close answers at once, a successor's start counted, the exit and the release recorded
+  const run = (H, supervised, releaseThrows = false) => {
+    const w = { spawned: 0, exits: [], released: 0, lines: [] };
+    H({ server: { close: (cb) => cb() }, spawnNext: () => { w.spawned++; return true; }, exit: (c) => w.exits.push(c), supervised,
+      release: () => { w.released++; if (releaseThrows) throw new Error('EACCES'); }, log: (l) => w.lines.push(l), timers: { setTimeout: () => 0, clearTimeout: () => {} } });
+    return w;
+  };
+  const sup = run(R.handOver, true), today = run(R.handOver, false), sup2 = run(R.handOver, true, true);
+  check('handOver SUPERVISED: no successor is started, the lock and socket are released once, the agent exits 0 — its supervisor starts the new bundle',
+    sup.spawned === 0 && sup.released === 1 && JSON.stringify(sup.exits) === '[0]' && sup.lines.some((l) => /exit only, no successor/.test(l)));
+  check('handOver NOT supervised: today\'s road byte for byte — the successor started, then exit 0, nothing released by it', today.spawned === 1 && today.released === 0 && JSON.stringify(today.exits) === '[0]');
+  check('handOver SUPERVISED with a release that throws: said, and the agent still exits 0 (no successor)', sup2.spawned === 0 && JSON.stringify(sup2.exits) === '[0]' && sup2.lines.some((l) => /could not be released/.test(l)));
+  // RED: the release's handOver (the supervised branch taken away) — under a supervisor it starts a successor, the loop measured
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const { anchored } = await import('./scratch.mjs');
+  const M = mutantCopies('b43ba-handover', repo);
+  const RS = fs.readFileSync(path.join(repo, 'src/agentd/reexec.js'), 'utf-8');
+  const BRANCH = /    if \(supervised\) \{\n[\s\S]*?      exit\(0\); return;\n    \}\n/;
+  const RED = M.load('src/agentd/reexec.js', anchored(RS, (RS.match(BRANCH) || [''])[0], '', 'the supervised branch taken away'), 'release-form');
+  const red = run(RED.handOver, true);
+  check('RED (the release\'s hand-over): told it is supervised, it still starts a detached successor and exits — the successor then meets its supervisor\'s restarts at the lock', red.spawned === 1 && red.released === 0);
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

@@ -141,7 +141,7 @@ const hookOnly = (key, uid = process.getuid()) => SR.runRetire([{ kind: 'hook', 
 console.log('§5 the steps per platform, named as the installer names them; the dial config first, the supervisor\'s stop last');
 {
   const SH = read('scripts/vibespace-agentd-install.sh');
-  ok(SH.includes('  LABEL="cc.vibespace.device.$KEY"\n  PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"\n') && SH.includes('  UNIT="vibespace-device-$KEY.service"\n') && SH.includes('cat > "$HOME/.config/systemd/user/$UNIT"'), 'the installer\'s names: the launchd label and plist, the systemd unit and its file');
+  ok(SH.includes('  LABEL="cc.vibespace.device.$KEY"\n  PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"\n') && SH.includes('  UNIT="vibespace-device-$KEY.service"\n') && SH.includes('cat > "$HOME/.config/systemd/user/vibespace-device-$KEY.service"'), 'the installer\'s names: the launchd label and plist, the systemd unit and its file (B-43ba: the file written in ONE place, write_systemd_unit)');
   const R = '/home/u/.vibespace/device@hub.example.com', K = 'device-hub.example.com';
   const shape = (steps) => steps.map((s) => `${s.kind}:${s.file || [s.cmd, ...(s.args || [])].join(' ')}${s.last ? ' (last)' : ''}`);
   const lin = shape(SR.retireSteps({ root: R, platform: 'linux', home: '/home/u', uid: 1000 }));

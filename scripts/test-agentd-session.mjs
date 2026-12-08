@@ -227,6 +227,11 @@ if (!fs.existsSync('/proc/self/environ')) {
   // lane win-device-boot-hidden: the console self-heal's mark is ONE hop — the successor is spawned WITH it explicitly
   // (startSuccessor's env), so it is read but never kept: no session and no later re-exec inherits it
   aside('VIBESPACE_AGENTD_HIDDEN');
+  // B-43ba (主开发 r10388): the installer's mark that a SUPERVISOR starts this agent again (its unit's line) — read from the agent's OWN
+  // environment, NEVER kept: a successor, a session, or the hub's own local agent (born of a hub under run.sh, whose environment holds
+  // the hub's VIBESPACE_SUPERVISED=1) must never read it as theirs — a wrong «supervised» is an agent that exits with nobody to start it
+  aside('VIBESPACE_SUPERVISED');
+  check('the supervisor mark VIBESPACE_SUPERVISED is in neither keep set and daemonEnv drops it: it never reaches a successor, a session or the hub\'s local agent', !DAEMON_ENV_KEEP.has('VIBESPACE_SUPERVISED') && !AGENT_ENV_KEEP.has('VIBESPACE_SUPERVISED') && !('VIBESPACE_SUPERVISED' in daemonEnv({ ...process.env, VIBESPACE_SUPERVISED: '1' })));
   check('the console self-heal\'s mark VIBESPACE_AGENTD_HIDDEN is NOT in DAEMON_ENV_KEEP and daemonEnv drops it (one hop)', !DAEMON_ENV_KEEP.has('VIBESPACE_AGENTD_HIDDEN') && !('VIBESPACE_AGENTD_HIDDEN' in daemonEnv({ ...process.env, VIBESPACE_AGENTD_HIDDEN: '1' })));
   check('the pairing tokens the daemon reads ONCE from its own environment are NEVER in DAEMON_ENV_KEEP (a server-spawned daemon never inherits one)', !DAEMON_ENV_KEEP.has('VIBESPACE_DIAL_TOKEN') && !DAEMON_ENV_KEEP.has('VIBESPACE_HOST_TOKEN') && !('VIBESPACE_DIAL_TOKEN' in daemonEnv({ ...process.env, VIBESPACE_DIAL_TOKEN: 'x', VIBESPACE_HOST_TOKEN: 'y' })) && !('VIBESPACE_HOST_TOKEN' in daemonEnv({ ...process.env, VIBESPACE_DIAL_TOKEN: 'x', VIBESPACE_HOST_TOKEN: 'y' })));
   // r4217 (主开发, ruling on this train — TESTS ONLY): two more names the closure reads, READ NEVER KEPT, each row asserting the
