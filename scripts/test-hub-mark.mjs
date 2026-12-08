@@ -325,8 +325,8 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
     'the production hub hands its home from the wiring (its claim\'s place); the legacy-adopt migration\'s private keeper writes no claim (hubClaim: false)');
 }
 
-// ── ⑤ THE FOLLOW (主开发 r10133): A SET-ASIDE BROWSER's DOOR, ONE FOLDER TWICE's CYCLE, THE MOVE THAT LEAVES A LINK, THE CLAIM AT
-// THE SAME MOMENT, THE ORPHAN DOOR, THE DOUBT's DOOR, THE AGENT's VIEW, A CONVERSATION's OWN BROWSER — each with its red ──────────
+// ── ⑤ THE FOLLOW (主开发 r10133 / r10136): THE LOCK DOOR's LAW, A SET-ASIDE BROWSER's DOOR, ONE FOLDER TWICE's CYCLE, THE MOVE THAT
+// LEAVES A LINK, THE CLAIM AT THE SAME MOMENT, THE ONE DOOR's CENSUS — each with its red ─────────────────────────────────────────
 const os = require('os');
 const BP = require('../src/browser-profiles.js');
 const bpSrc = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8');
@@ -339,6 +339,8 @@ const keeperWith = ({ bp = null, hm = null, k = kSrc }, tag) => {
   if (hm) t = anchored(t, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(MF.write('src/hub-mark.js', hm, tag + '-hm'))})`, 'the keeper\'s mark module');
   return MF.load('src/server/browser-keeper.js', t, tag + '-k');
 };
+// RED: the mark door — a marked holder read as own-orphan (the form before r10136)
+const MARK_DOOR = anchored(bpSrc, "  if (marked) return holder.parentIsDaemon ? daemonHeld() : { kind: 'foreign', pid, mine: true,", "  if (marked) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, mine: true,", 'the mark door');
 /** a holder of a profile folder: a node child carrying --user-data-dir and (optionally) the profile's launch mark, its standard
  *  output a file (an attach-road Chrome's own witness when it lies in a data folder's browser-env), the folder's SingletonLock naming it */
 const holderOf = async (dir, mark, outFile) => {
@@ -354,6 +356,58 @@ const holderOf = async (dir, mark, outFile) => {
 };
 const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise((r) => t.on('exit', r)); fs.writeFileSync(claimOf(id), JSON.stringify({ path: fs.realpathSync(D), pid: t.pid, start: 1 })); };
 
+// THE LOCK DOOR (the page's first scene): a copy beside a live original; the original's attach-road Chrome holds profile Q's folder
+// (Q's launch mark on its command line, its output file in the ORIGINAL's data folder). B starts Q twice
+{
+  const A = await hubA('law');
+  const Q = A.k.createProfile({ label: 'Q law' }, { owner: { kind: 'instance', id: null } }); flush();
+  const scene = async (Kmod, tag) => {
+    const DB = copyOf(A.D, tag);
+    const h = await holderOf(Q.dir, Q.id, path.join(fs.realpathSync(A.D), 'browser-env', 'attach', `${Q.id}-${tag}.log`));
+    const kB = mk(Kmod, DB); const out = { codes: [] };
+    try {
+      await kB.boot();
+      for (let i = 0; i < 2; i++) { try { await kB.start(Q.id); out.codes.push('started'); } catch (e) { out.codes.push(e && e.code); } }
+      out.alive = alive(h.pid); out.mark = kB.hubMark().kind;
+      const v = (kB.list().browsers || {})[Q.id] || null; out.kept = !!(v && v.held && v.held.endable); out.viewHasPid = !!(v && v.held && 'pid' in v.held);
+    } finally { try { kB.shutdown(); } catch { } flush(); h.kill(); await sleep(30); }
+    return out;
+  };
+  const L1 = await scene(K, 'law1');
+  ok(L1.mark === 'copy' && L1.codes.join() === 'profile_locked,profile_locked' && L1.alive === true && L1.kept === true && !L1.viewHasPid,
+    'THE LOCK DOOR (r10133 / r10136, the page\'s first scene): a copy beside a live original, the original\'s attach-road Chrome on the profile\'s folder (its mark; its output file in the ORIGINAL\'s data folder) — BOTH of the copy\'s starts are refused by name, the Chrome left running, kept for the copy\'s row End (no number in the view)', L1);
+  const R1 = await scene(keeperWith({ bp: MARK_DOOR }, 'markdoor'), 'law1r');
+  ok(R1.alive === false, 'RED (the mark door: a marked holder read as own-orphan) — the copy ENDS the original\'s live browser; the lock door leg is red on it', R1);
+  try { await A.k.stop(A.p.id); } catch { } A.k.shutdown(); flush();
+}
+// THE LAW AS A TABLE (PURE): own-orphan ONLY as the recorded process or by the holder's own witness
+{
+  const D = '/x/h/.agent-browser/vs-bp-0000abcd', host = os.hostname();
+  const h = (o = {}) => ({ pid: 77, alive: true, starttime: 500, cmdline: `chrome\0--user-data-dir=${D}\0--vibespace-keeper=bp-0000abcd`, dirs: [D], ...o });
+  const V = (o, Bm = BP) => Bm.profileLockVerdict({ lock: { host, pid: 77 }, hostname: host, dir: D, minted: true, mark: 'bp-0000abcd', ...o });
+  const rows = [
+    ['the recorded process (number and start)', V({ holder: h(), recorded: { pid: 77, starttime: 500 } }).kind, 'own-orphan'],
+    ['the holder\'s own witness', V({ holder: h(), witnessed: true }).kind, 'own-orphan'],
+    ['the mark alone (a relaunch never re-captured; a copy\'s; a lost record)', V({ holder: h() }).kind, 'foreign'],
+    ['the pre-mark shape (no mark, the CLI\'s port 0)', V({ holder: h({ cmdline: `chrome\0--user-data-dir=${D}\0--remote-debugging-port=0` }), preMarkAllowed: true }).kind, 'foreign'],
+    ['a live daemon above it, even witnessed', V({ holder: h({ parentIsDaemon: true, daemonPid: 9 }), witnessed: true }).kind, 'foreign'],
+  ];
+  ok(rows.every(([, got, want]) => got === want) && V({ holder: h() }).mine === true, 'THE LAW AS A TABLE (r10136): a holder is own-orphan ONLY as the recorded process or by its own witness; the mark and the pre-mark shape give foreign (said as this profile\'s, unproven); a live daemon above it is never ended here', rows);
+  const Bm = MF.load('src/browser-profiles.js', MARK_DOOR, 'markdoor-pure');
+  ok(V({ holder: h() }, Bm).kind === 'own-orphan', 'RED (the mark door) — the mark alone gives own-orphan; the table is red on it');
+  // the refusal's words: this profile's, unproven, no number, what to do
+  const rf = BP.profileLockedRefusal({ label: 'Q', dir: D, verdict: V({ holder: h() }) });
+  ok(rf.code === 'profile_locked' && /cannot prove it started/.test(rf.error) && /End it from its row/.test(rf.error) && !/\bpid\b/.test(rf.error), 'its refusal says whose it may be and what to do there, with no process number', rf.error);
+}
+// MUST 2 (PURE): while the verdict is not settled, a dead record stamped with THIS id is foreign, as the unstamped one is
+{
+  const id = HM.mintHubId(), facts = { procless: false, alive: () => false, configOf: () => null, outputOf: () => null, ownConfig: () => false, ownOutput: () => false };
+  const v = HM.recordProof({ hub: id, pid: 5, starttime: 1 }, { myId: id, kind: 'doubt', facts });
+  const w = HM.recordProof({ hub: id, pid: 5, starttime: 1 }, { myId: id, kind: 'mine', facts });
+  ok(v.own === true && v.foreign === 'doubt' && w.foreign == null, 'MUST 2: in the doubt (and while away) a dead record stamped with this id is FOREIGN — the shared id proves nothing until a move is proven; under «mine» it is this hub\'s', { doubt: v, mine: w });
+  const HMr = MF.load('src/hub-mark.js', anchored(hmSrc, "(isHubId(r.hub) && r.hub !== myId) || !settled ? kind : null", "(isHubId(r.hub) && r.hub !== myId) || (!settled && !isHubId(r.hub)) ? kind : null", 'the unsettled rule'), 'unsettled');
+  ok(HMr.recordProof({ hub: id, pid: 5, starttime: 1 }, { myId: id, kind: 'doubt', facts }).foreign == null, 'RED (the unsettled rule as it stood) — the stamped dead record counts as this hub\'s in the doubt; the MUST 2 leg is red on it');
+}
 // MUST 3: A SET-ASIDE BROWSER ALWAYS HAS A DOOR — judged again at every read: nothing of it alive ⇒ released, and its start runs
 {
   const A = await hubA('release');
@@ -429,6 +483,17 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   const Rd = await stalled(over, 'dr');
   ok(Rd.kind === 'mine' && Rd.code == null, 'RED (the claim overwritten on EEXIST, as it stood) — both starts own the folder; the (d) leg is red on it', Rd);
 }
+// THE ONE DOOR's CENSUS (r10136): no call of either verdict, and no scan by the mark, outside the one door of a folder's holder
+{
+  const doorAt = kSrc.indexOf("  // ══ THE ONE DOOR OF A FOLDER's HOLDER"), doorEnd = kSrc.indexOf('  function reapOrphan(rec, seenBy) {');
+  const calls = (t) => [...t.matchAll(/\bB\.(?:profileLockVerdict|lockVerdict)\(|\bF\.markedBrowsers\(/g)].map((m) => m.index);
+  const outside = (t, a, b) => calls(t).filter((i) => i < a || i > b);
+  ok(doorAt > 0 && doorEnd > doorAt && calls(kSrc).length >= 4 && outside(kSrc, doorAt, doorEnd).length === 0, `THE ONE DOOR's CENSUS (r10136): every verdict of a folder's holder (${calls(kSrc).length} calls) and the scan by a conversation's mark live inside the one door that computes the holder's witness — none outside it`, { doorAt, doorEnd, outside: outside(kSrc, doorAt, doorEnd) });
+  const planted = kSrc.slice(0, doorAt) + '  const stray = (x) => B.profileLockVerdict(x);\n' + kSrc.slice(doorAt);
+  const pAt = planted.indexOf("  // ══ THE ONE DOOR OF A FOLDER's HOLDER"), pEnd = planted.indexOf('  function reapOrphan(rec, seenBy) {');
+  ok(outside(planted, pAt, pEnd).length === 1, 'RED CONTROL: a verdict asked outside the one door is counted — the census is red on it');
+}
+
 // MUST 5: THE ORPHAN DOOR — each folder's kind (held / another / unmarked / orphan), and a folder a live process holds is never set aside
 {
   const BTR = require('../src/server/browser-trace.js');

@@ -157,7 +157,9 @@ function recordProof(rec, { myId, kind, facts }) {
   // NOTHING ALIVE TO PROVE: the record stays as it was read — never set aside (nothing of it runs), its stamp as it is; an unstamped one is
   // STAMPED only under «mine» (under a copy or an unsure old place a stamp would hand the launch mark's door a record this hub never
   // proved), and one stamped by another VibeSpace keeps that stamp, so no door acts on it by identity (ownRec)
-  if (pidLive === false && browserLive === false) return { own: true, stamp: settled && !isHubId(r.hub), foreign: (isHubId(r.hub) && r.hub !== myId) || (!settled && !isHubId(r.hub)) ? kind : null, why: 'its processes are gone: nothing to prove' };
+  // r10133 MUST 2: while the verdict is NOT settled (away, the doubt), a dead record stamped with THIS id is foreign too, as the unstamped
+  // one is — the shared id proves nothing until a move is proven (releasePending lifts it) or the person answers
+  if (pidLive === false && browserLive === false) return { own: true, stamp: settled && !isHubId(r.hub), foreign: (isHubId(r.hub) && r.hub !== myId) || !settled ? kind : null, why: 'its processes are gone: nothing to prove' };
   if (isHubId(r.hub) && r.hub !== myId) return { own: false, whose: 'another', why: `stamped with another VibeSpace (${r.hub})` };
   if (isHubId(r.hub) && kind !== 'away') return { own: true, stamp: false, why: 'stamped with this hub' };
   if (!settled) return kind === 'copy' ? { own: false, whose: 'unproven', why: 'a copy beside a live VibeSpace adopts nothing unstamped' } : { own: false, whose: 'pending', why: 'held while the old place is unsure (nothing is adopted until a move is proven or the person answers)' };
