@@ -540,6 +540,14 @@ console.log('⑩ B-574d: a store\'s folder made exactly its mode; a removal on t
     const f = path.join(T10, `${name}-${path.basename(rel)}`); fs.writeFileSync(f, t); return f;
   };
   const writerCopy = (name, patches) => { const f = copyOf('src/store-writer.js', name, patches); return f ? require(f) : null; };
+  // r10348's follow (lane lg-store-writes): ⑩'s RED CONTROLS whose RUNS start a real writer thread and wait on it (FEATURE ONE's mkdir-alone
+  // copy; FEATURE TWO's three — a removal that ignores its stores, the removal before the exit's flush, every job given the field; the
+  // follow's three — the removal dropped with its thread, an unknown name counted as landed, a fresh third of the grace for each) run in
+  // the heavy twin scripts/test-store-writer-laws-reds.mjs (STORE_WRITER_LAWS_REDS=1, this whole file), moved verbatim (guarded, never
+  // re-indented); every law keeps its GREEN leg here, the copies are still made (each anchor still judged), and the controls that start
+  // no thread (a stub storage, a module's own function) stay here
+  const REDS = process.env.STORE_WRITER_LAWS_REDS === '1';
+  const twin = (what) => console.log(`  ⑩ CONTROL (${what}): run by the heavy twin test-store-writer-laws-reds (r10348's follow)`);
   try {
     // FEATURE ONE — a folder that stood 0755, and one made under the umask 0277, read EXACTLY 0700 after a write of a store that asks
     const one = async (workerPath, tag) => {
@@ -559,8 +567,10 @@ console.log('⑩ B-574d: a store\'s folder made exactly its mode; a removal on t
     const g1 = await one(null, 'f1');
     ok(g1.ok1 && g1.ok2 && g1.stood === 0o700 && g1.made === 0o700 && g1.parent === 0o700, `⑩ FEATURE ONE: a store's folder that stood 0755 reads ${g1.stood.toString(8)}; one made under the umask 0277 two levels deep reads ${g1.made == null ? '—' : g1.made.toString(8)}, its made parent ${g1.parent == null ? '—' : g1.parent.toString(8)} — EXACTLY its mode 0700 (on the writer's thread), both writes landed`, g1);
     const noChmod = copyOf('src/store-writer-worker.js', 'no-chmod', [['  try { fs.chmodSync(d, mode); }\n  catch (e) {', '  try { /* mkdir\'s mode alone */ }\n  catch (e) {']]);
+    if (REDS) {
     const r1 = noChmod ? await one(noChmod, 'f1r') : null;
     ok(gateOf(r1) && (r1.stood !== 0o700 || r1.made !== 0o700), `⑩ FEATURE ONE RED CONTROL (mkdir's mode alone): the folder that stood keeps ${r1 && r1.stood.toString(8)}, the made one reads ${r1 && r1.made != null ? r1.made.toString(8) : '—'}`, r1);
+    } else twin("FEATURE ONE: mkdir's mode alone");
     // a refused set fails THIS write by name (the thread's own writeJob over a storage that refuses chmod)
     const refusing = { ...fs, chmodSync: () => { throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' }); } };
     const fR = path.join(T10, 'refused', 'spec.json'); let thrown = null;
@@ -587,8 +597,10 @@ console.log('⑩ B-574d: a store\'s folder made exactly its mode; a removal on t
     const g2 = await two(SW, 'f2');
     ok(g2.during === true && g2.storeDuring === false && g2.res && g2.res.removed === true && g2.after === false && g2.storeAfter === true && g2.answers.length === 1 && g2.answers[0].removed === true, '⑩ FEATURE TWO: removeAfter(lock, { after: [the store] }) WAITS — the file stands while the store\'s write is held, and is removed on the thread once it landed; answer called ONCE with { removed: true }, the promise the same', g2);
     const SWr2 = writerCopy('no-after', [['      if (r.posted || r.done || r.after.some((f) => pending(f))) continue;', '      if (r.posted || r.done) continue;']]);
+    if (REDS) {
     const r2 = SWr2 ? await two(SWr2, 'f2r') : null;
     ok(gateOf(r2) && r2.during === false, '⑩ FEATURE TWO RED CONTROL (a removal that ignores its stores): the file is gone at the call, before the store landed', r2);
+    } else twin("FEATURE TWO: a removal that ignores its stores");
     // at the EXIT: it runs after the last pass lands its stores — the store's bytes are made while the lock still stands
     const three = async (SWm, tag) => {
       const dir = path.join(T10, tag); fs.mkdirSync(dir);
@@ -604,8 +616,10 @@ console.log('⑩ B-574d: a store\'s folder made exactly its mode; a removal on t
     const g3 = await three(SW, 'f3');
     ok(!!g3.body && g3.body.lockStood === true && g3.lockGone && g3.answers.length === 1 && g3.answers[0].removed === true, '⑩ FEATURE TWO AT THE EXIT: the last pass lands the store first (its bytes made with the lock still standing), then the removal runs on the thread in the same synchronous run; answer once { removed: true }', g3);
     const SWr3 = writerCopy('exit-first', [["    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 : null, waitedBy: 'the exit' });", "    if (!rank0) { startWorker(LW); for (const r0 of removals.slice()) { if (!r0.done) exitRemoval(r0); } }\n    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 : null, waitedBy: 'the exit' });"]]);
+    if (REDS) {
     const r3 = SWr3 ? await three(SWr3, 'f3r') : null;
     ok(gateOf(r3) && !!r3.body && r3.body.lockStood === false, '⑩ FEATURE TWO AT THE EXIT RED CONTROL (the removal before the flush): the store\'s last bytes were made with the lock already gone', r3);
+    } else twin("FEATURE TWO AT THE EXIT: the removal before the exit's flush");
     // an absent file is said so; a file whose stores did not land at the exit stays
     {
       const w = SW.create({ log: { warn() { } } });
@@ -641,6 +655,14 @@ parentPort.on('message', (m) => {
       try { w.stop(); } catch { }
       const rows = fs.readFileSync(logf, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
       const plain = rows.filter((r) => r.file === 'plain.json'), asks = rows.filter((r) => r.file === 'spec.json');
+      // r10348 (small): its RED — a writer copy whose every job carries the field: the plain store's jobs then carry it
+      fs.writeFileSync(logf, '');
+      const SWall = writerCopy('always-dirmode', [["s.file}.tmp-${process.pid}-w`, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir", "s.file}.tmp-${process.pid}-w`, mode: s.mode, dirMode: s.dirMode ?? null, makeDir"]]);
+      if (REDS) {
+      let plainR = null;
+      if (SWall) { const wr2 = SWall.create({ log: { warn() { } }, workerPath: REC }); wr2.dirty(path.join(dir, 'plain-r.json'), { name: 'plain-r', produce: () => '{"p":2}', debounceMs: 0 }); await wr2.durable(path.join(dir, 'plain-r.json'), { timeoutMs: 4000 }); try { wr2.stop(); } catch { } plainR = fs.readFileSync(logf, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.file === 'plain-r.json'); }
+      ok(gateOf(plainR) && plainR.length >= 1 && plainR.every((r) => r.keys.includes('dirMode')), '⑩ A STORE THAT ASKS NEITHER IS UNTOUCHED RED CONTROL (every job given the field): the plain store\'s jobs carry dirMode', plainR);
+      } else twin("A STORE THAT ASKS NEITHER IS UNTOUCHED: every job given the field");
       ok(plain.length >= 1 && plain.every((r) => !r.keys.includes('dirMode') && !r.keys.includes('removal')) && asks.length >= 1 && asks.every((r) => r.keys.includes('dirMode')), '⑩ A STORE THAT ASKS NEITHER IS UNTOUCHED: its jobs carry no dirMode and no removal field (the writer\'s road as before); a store that asks carries dirMode', { plain: plain.map((r) => r.keys.length), asks: asks.map((r) => r.keys.includes('dirMode')) });
     }
     // THE REMOVAL's STANDING LAWS (主开发 r9666): never into another file system, never a folder, never a link followed — the thread's
@@ -671,6 +693,113 @@ parentPort.on('message', (m) => {
       const a1 = await w.removeAfter(fo), a2 = await w.removeAfter(ln);
       try { w.stop(); } catch { }
       ok(a1.removed === false && a1.why === 'a folder is never removed' && fs.existsSync(path.join(fo, 'keep.txt')) && a2.removed === true && !fs.existsSync(ln) && fs.existsSync(tgt), "⑩ THE REMOVAL's LAW on the real thread: a folder answers { removed: false, «a folder is never removed» } and stands with its file; a link is removed as a link — its target stands", { a1, a2 });
+    }
+
+    // ── r10348 (主开发, the full round wf_b016f0c8-d18): THE REQUIRED FOLLOW's LAWS, each with its red ──
+    {
+      // a stand-in thread of this leg's own: the REAL worker's answer (serve) behind a port that can die once at a removal, or hold it
+      const standOf = (dir, name, { dieOnce = false, holdMs = 0 } = {}) => {
+        const mark = path.join(dir, name + '.died'), f = path.join(dir, name + '.cjs');
+        fs.writeFileSync(f, `'use strict';
+const { parentPort, workerData } = require('worker_threads'); const fs = require('fs');
+const W = require(${JSON.stringify(REAL_WORKER)}); const S = new Int32Array(workerData.sab), Z = new Int32Array(new SharedArrayBuffer(4));
+const port = { on: (ev, fn) => (ev !== 'message' ? parentPort.on(ev, fn) : parentPort.on('message', (m) => {
+  if (m && m.ev === 'unlink' && m.removal && ${dieOnce ? 'true' : 'false'} && !fs.existsSync(${JSON.stringify(mark)})) { fs.writeFileSync(${JSON.stringify(mark)}, '1'); process.exit(7); }
+  if (m && m.ev === 'unlink' && m.removal && ${Number(holdMs) || 0} > 0 && String(m.file).endsWith('.lock')) Atomics.wait(Z, 0, 0, ${Number(holdMs) || 0});
+  fn(m);
+})), postMessage: (x) => parentPort.postMessage(x) };
+W.serve(port, S);
+`);
+        return { path: f, died: () => fs.existsSync(mark) };
+      };
+      // (1) A REMOVAL ITS THREAD DID NOT FINISH: the thread dies in its middle ⇒ handed again to the next thread: ONE answer, a true one
+      const lostRun = async (SWm, tag, waitMs) => {
+        const dir = path.join(T10, tag); fs.mkdirSync(dir); const spec = path.join(dir, 'job.spec'); fs.writeFileSync(spec, 'a call token');
+        const st = standOf(dir, 'die', { dieOnce: true }); const w = SWm.create({ log: { warn() { } }, workerPath: st.path }); const answers = [];
+        const t0 = Date.now();
+        try { const res = await Promise.race([w.removeAfter(spec, { answer: (r) => answers.push(r) }), sleep(waitMs).then(() => 'timeout')]); const ms = Date.now() - t0; await sleep(50); return { died: st.died(), res, ms, answers, gone: !fs.existsSync(spec) }; }
+        finally { try { w.stop(); } catch { } }
+      };
+      const l1 = await lostRun(SW, 'lost', 4000);
+      ok(l1.died && l1.res && l1.res.removed === true && l1.answers.length === 1 && l1.gone, `⑩ r10348 (1) A REMOVAL ITS THREAD DID NOT FINISH: the thread died in its middle; handed again to the next thread — ONE answer (${l1.answers.length}), a true one (removed, the file gone)`, l1);
+      const SWl = writerCopy('lost-dropped', [['    if (f && f.removal && !f.removal.done) f.removal.posted = false;   // r10348 (1): a removal the thread did not finish is handed again to the next thread (a file already gone answers «absent»)\n', '']]);
+      if (REDS) {
+      const l1r = SWl ? await lostRun(SWl, 'lost-r', Math.max(300, 3 * (l1.ms || 0))) : null;   // a control measured in the run: three times what the green's answer took (two thread starts)
+      ok(gateOf(l1r) && l1r.res === 'timeout' && l1r.answers.length === 0 && !l1r.gone, '⑩ r10348 (1) RED CONTROL (the removal dropped with its thread): never answered while the hub runs, the file (a call token) stays', l1r);
+      } else twin("r10348 (1): the removal dropped with its thread");
+      // (2) THE FOLDER IS JUDGED BEFORE ITS MODE IS SET: a share mounted over the store's folder — the write refused, its mode never set
+      const SFm2 = require(path.join(REPO, 'src/store-folder.js'));
+      const sd = path.join(T10, 'share-root');
+      const MI2 = (src) => ['22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw', `45 22 0:52 / ${sd} rw,relatime shared:45 - fuse.rclone ${src} rw`].join('\n') + '\n';
+      const modeRun = (WKm) => {
+        const chmods = [];
+        const sfs = { ...fs, mkdirSync: () => { throw Object.assign(new Error('it stands'), { code: 'EEXIST' }); }, statSync: () => ({ dev: BigInt(8), isDirectory: () => true }), chmodSync: (q, m) => { chmods.push([q, m]); }, readMountinfo: () => MI2('other:share'), openSync: () => { throw Object.assign(new Error('the leg ends here'), { code: 'ESTOP' }); } };
+        let code = null;
+        try { WKm.writeJob({ ev: 'write', id: 1, file: path.join(sd, 'spec.json'), tmp: path.join(sd, 'spec.json.tmp-1'), parts: ['{}'], dirMode: 0o700, folder: { dir: sd, real: sd, dev: '7', id: SFm2.identityOf(MI2('gdrive:vs'), sd) } }, sfs); } catch (e) { code = (e && e.code) || 'threw'; }
+        return { code, chmods: chmods.length };
+      };
+      const m2 = modeRun(WK);
+      ok(m2.code === 'EFOLDER' && m2.chmods === 0, `⑩ r10348 (2) THE FOLDER IS JUDGED BEFORE ITS MODE IS SET: a share mounted over the store's folder refuses the write (${m2.code}) and its mode is never set (${m2.chmods} chmod)`, m2);
+      const modeFirst = copyOf('src/store-writer-worker.js', 'mode-first', [['  if (m.folder && m.folder.dev != null) { let dirDev = null; try { dirDev = String(fs.statSync(dir, { bigint: true }).dev); } catch { dirDev = null; } if (dirDev != null) folderCheck(fs, m, null, dirDev); }\n', '']]);
+      const m2r = modeFirst ? modeRun(require(modeFirst)) : null;
+      ok(gateOf(m2r) && m2r.chmods === 1, "⑩ r10348 (2) RED CONTROL (the mode set first): the mounted share's root was set to the store's mode before the write was refused", m2r);
+      // (3) THE FOLDER MODE ON THE PIECE ROAD: a store that asks and writes over the piece size — its folder made exactly its mode
+      const pieceRun = (WKm, tag) => {
+        const pd = path.join(T10, tag, 'run'); const was = process.umask(0o277); let r = null;
+        try { r = WKm.pieceJob({ ev: 'piece', id: 91, file: path.join(pd, 'big.json'), tmp: path.join(pd, 'big.json.tmp-91'), parts: ['{"big":1}'], first: true, last: true, dirMode: 0o700 }, null); } catch (e) { r = { done: { err: e } }; } finally { process.umask(was); }
+        let pm = null; try { pm = modeOf(pd); } catch { pm = null; }
+        try { fs.chmodSync(path.join(T10, tag), 0o700); } catch { }
+        return { err: r && r.done && r.done.err ? String(r.done.err.code || r.done.err.message) : null, mode: pm, landed: fs.existsSync(path.join(pd, 'big.json')) };
+      };
+      const p3 = pieceRun(WK, 'piece-g');
+      ok(p3.err === null && p3.mode === 0o700 && p3.landed, `⑩ r10348 (3) THE FOLDER MODE ON THE PIECE ROAD: a store that asks writes in pieces — its folder made exactly ${p3.mode === null ? 'nothing' : p3.mode.toString(8)}, the file landed`, p3);
+      const noPiece = copyOf('src/store-writer-worker.js', 'piece-no-mode', [["    if (m.dirMode != null) { try { folderMode(m, fs); } catch (e) { cur.err = e; } }   // r10348 (3): THE FOLDER MODE ON THE PIECE ROAD, as writeJob's — refused by the same names (EFOLDERMODE, EFOLDER), nothing opened\n", '']]);
+      const p3r = noPiece ? pieceRun(require(noPiece), 'piece-r') : null;
+      ok(gateOf(p3r) && p3r.mode !== 0o700 && !p3r.landed, `⑩ RED CONTROL r10348 (3) (the piece road without the mode): the folder never made (${p3r && p3r.err}), nothing landed`, p3r);
+      // (4) THE NAMES IN «after» ARE THE WRITER's OWN KEYS: a name this writer keeps no store of is SAID once and the removal refused
+      const keysRun = async (SWm, tag) => {
+        const kd = path.join(T10, tag); fs.mkdirSync(kd); const kl = path.join(kd, 'job.lock'); fs.writeFileSync(kl, 'x'); const said = [];
+        const w = SWm.create({ log: { warn: (x) => said.push(String(x)) }, workerPath: REAL_WORKER });   // a copy's own folder holds no thread script
+        try {
+          w.dirty(path.join(kd, 'run.json'), { name: tag, produce: () => '{}', debounceMs: 60000 });
+          const res = await Promise.race([w.removeAfter(kl, { after: [path.join(kd, 'nope.json')] }), sleep(2000).then(() => 'timeout')]);
+          const res2 = await Promise.race([w.removeAfter(kl, { after: [path.join(kd, 'nope.json')] }), sleep(2000).then(() => 'timeout')]);
+          return { res, res2, stays: fs.existsSync(kl), said: said.filter((l) => /keeps no store of/.test(l)).length };
+        } finally { try { w.stop(); } catch { } }
+      };
+      const k4 = await keysRun(SW, 'keys-g');
+      ok(k4.res && k4.res.removed === false && k4.res.why === 'its after names a store this writer does not keep' && k4.res2 && k4.res2.removed === false && k4.stays && k4.said === 1, `⑩ r10348 (4) A NAME IN «after» THIS WRITER KEEPS NO STORE OF: SAID once (${k4.said}), the removal refused, the file stays`, k4);
+      const SWk = writerCopy('keys-silent', [['    if (unknown.length) {', '    if (false) {']]);
+      if (REDS) {
+      const k4r = SWk ? await keysRun(SWk, 'keys-r') : null;
+      ok(gateOf(k4r) && k4r.res && k4r.res.removed === true && !k4r.stays && k4r.said === 0, "⑩ r10348 (4) RED CONTROL (an unknown name counted as landed): the file went at once, nothing said", k4r);
+      } else twin("r10348 (4): an unknown name counted as landed");
+      // (5) ONE BOUND FOR THE EXIT's REMOVALS TOGETHER, and the words at that bound: two removals each held 200 ms, the exit's bound
+      // a third of a 1.2 s grace (400 ms) shared — the second is still held at the bound and SAYS so (its word is the law's reading; the pass's time is printed, never judged). The thread is up before the exit
+      // (a first removal waited): its start is not the bound's
+      const exitRun = async (SWm, tag) => {
+        const dir = path.join(T10, tag); fs.mkdirSync(dir); const a = path.join(dir, 'a.lock'), b = path.join(dir, 'b.lock'); fs.writeFileSync(a, '1'); fs.writeFileSync(b, '1');
+        const st = standOf(dir, 'slow', { holdMs: 200 }); const w = SWm.create({ log: { warn() { } }, workerPath: st.path, graceMs: 1200 }); const ans = {};
+        const warm = await Promise.race([w.removeAfter(path.join(dir, 'warm.none')), sleep(4000).then(() => 'timeout')]);   // not a lock: never held
+        w.removeAfter(a, { answer: (r) => { ans.a = r; } }); w.removeAfter(b, { answer: (r) => { ans.b = r; } });
+        const t0 = Date.now(); w.exitFlush(); const ms = Date.now() - t0;
+        try { w.stop(); } catch { }
+        return { warm, ms, a: ans.a || null, b: ans.b || null };
+      };
+      const e5 = await exitRun(SW, 'exit-g');
+      ok(!!e5.a && e5.a.removed === true && !!e5.b && e5.b.removed === false && e5.b.why === 'its removal was still held by the storage at the exit', `⑩ r10348 (5) ONE BOUND FOR THE EXIT's REMOVALS: two held removals took ${e5.ms} ms together (one bound of a third of the grace, shared); the second SAYS «${e5.b && e5.b.why}»`, e5);
+      const SWe = writerCopy('exit-fresh', [['exitRemoval(r, removalDeadline); }', 'exitRemoval(r, now() + syncBound); }']]);
+      if (REDS) {
+      const e5r = SWe ? await exitRun(SWe, 'exit-r') : null;
+      ok(gateOf(e5r) && !!e5r.b && e5r.b.removed === true, `⑩ r10348 (5) RED CONTROL (a fresh third for each): the second removal waited past the shared bound (${e5r && e5r.ms} ms in all)`, e5r);
+      } else twin("r10348 (5): a fresh third of the grace for each");
+      // (small) TWO REMOVALS OF ONE FILE: each answered once — the first removed, the second «absent»
+      {
+        const w6 = SW.create({ log: { warn() { } } }); const f6 = path.join(T10, 'twice.lock'); fs.writeFileSync(f6, 'x'); const calls = [];
+        const [t1, t2] = await Promise.all([w6.removeAfter(f6, { answer: () => calls.push(1) }), w6.removeAfter(f6, { answer: () => calls.push(2) })]);
+        try { w6.stop(); } catch { }
+        ok(t1.removed === true && t2.removed === false && t2.why === 'absent' && calls.length === 2 && !fs.existsSync(f6), '⑩ r10348 TWO REMOVALS OF ONE FILE: each answered once — the first removed, the second «absent»', { t1, t2, calls });
+      }
     }
   } finally { try { fs.rmSync(T10, { recursive: true, force: true }); } catch { } }
 }

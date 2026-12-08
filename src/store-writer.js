@@ -215,7 +215,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);   // as onMessage (the round's should)
     if (m && m.ev === 'folder' && m.file) { folderReply(path.dirname(m.file), m.dev || null, m.found || null); return; }
     if (!m || !side.inflight || m.id !== side.inflight.id) return;
-    if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); const s = stores.get(f.name); if (s && s.forgotten) stores.delete(f.name); schedule(); return; }
+    if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); if (f.removal) { settleRemoval(f.removal, removalOf(m.err)); schedule(); return; } const s = stores.get(f.name); if (s && s.forgotten) stores.delete(f.name); schedule(); return; }   // r10348 (1): a sidelined removal answered from its own reply
     if (m.ev !== 'written') return;
     const f = side.inflight; side.inflight = null;
     const s = stores.get(f.name);
@@ -261,6 +261,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function sideEnded(l, side) {
     const f = side.inflight; side.inflight = null;
     l.sidelined = (l.sidelined || []).filter((x) => x !== side);
+    if (f && f.removal && !f.removal.done) f.removal.posted = false;   // r10348 (1): its removal handed again to the lane's thread
     if (f) {
       const s0 = stores.get(f.name);
       if (s0 && f.append && !f.rewrite && !s0.forgotten) fail(s0, f.since, Object.assign(new Error('the sidelined thread stopped during the append'), { code: 'ETHREAD' }));
@@ -310,6 +311,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  it again: never lost and answered true. Jobs made and waiting for the lane stay (its restarted thread takes them). */
   function requeueInflight(l) {
     const f = l.inflight; l.inflight = null; l.feed = null;
+    if (f && f.removal && !f.removal.done) f.removal.posted = false;   // r10348 (1): a removal the thread did not finish is handed again to the next thread (a file already gone answers «absent»)
     if (f) {
       const s = stores.get(f.name);
       // round wgxur2rci (1): a REWRITE (line 42's trim) is not a lost append: its rename may have landed. It keeps the base's road —
@@ -508,7 +510,14 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // at once. ONE file, never a link followed, never a folder (an unlink). `answer(res)` is durable()'s synchronous road: called ONCE inside
   // the writer's own settle (the unlink's landing, its failure, the exit's pass), the promise resolving with the same. At the exit's last
   // pass it runs after that pass lands its stores, or not at all. A writer with no thread answers «no writer thread» (never the loop)
+  // r10348: the names in `after` are the writer's OWN keys — each the file AS ITS STORE WAS MADE (dirty(file)), never re-spelled; a name
+  // this writer keeps no store of is SAID once and the removal REFUSED ({ removed: false }: an unknown store never counts as landed).
+  // `answer` runs inside the writer's settle — the caller's OWN frame when the removal is answered at the call (the exit already
+  // answered, a lane writing on the main thread for good, an `after` naming no store). A removal a lost thread did not finish is handed
+  // again to the next thread (a file already gone then answers «absent»); at the exit every removal shares ONE deadline (one third of
+  // the stop grace for all of them together), and reads only ITS OWN job's answer
   const removals = [];
+  const saidUnknown = new Set();
   function settleRemoval(r, res) {
     if (r.done) return; r.done = true;
     const i = removals.indexOf(r); if (i >= 0) removals.splice(i, 1);
@@ -518,9 +527,14 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const REMOVAL_WORDS = { ENOENT: 'absent', EISDIR: 'a folder is never removed', EXDEV: "it is not on its folder's file system — nothing removed", EFOLDER: 'its folder is another file system now — nothing removed' };
   const removalOf = (err) => (err ? { removed: false, why: REMOVAL_WORDS[err.code] || String(err.code || err.message || 'an error').slice(0, 80) } : { removed: true, why: null });
   function removeAfter(file, { after = [], answer = null } = {}) {
-    const r = { file: path.resolve(String(file || '')), after: [...new Set([].concat(after || []).map((x) => path.resolve(String(x))))], answer: typeof answer === 'function' ? answer : null, posted: false, done: false };
+    const r = { file: path.resolve(String(file || '')), after: [...new Set([].concat(after || []).map((x) => String(x)))], answer: typeof answer === 'function' ? answer : null, posted: false, done: false };   // r10348 (4): the writer's own keys
     const out = new Promise((resolve) => { r.resolve = resolve; });
     if (exitAnswered || exited || stopped) { settleRemoval(r, { removed: false, why: 'its stores did not land at the exit' }); return out; }
+    const unknown = r.after.filter((f) => !stores.has(f));
+    if (unknown.length) {
+      for (const f of unknown) if (!saidUnknown.has(f)) { saidUnknown.add(f); say(`[store-write] a removal of ${path.basename(r.file)} names ${f}, which this writer keeps no store of — refused: an unknown store never counts as landed`); }
+      settleRemoval(r, { removed: false, why: 'its after names a store this writer does not keep' }); return out;
+    }
     removals.push(r); runRemovals();
     return out;
   }
@@ -529,7 +543,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     for (const r of removals.slice()) {
       if (r.posted || r.done || r.after.some((f) => pending(f))) continue;
       const l = LW;
-      if (l.mainOnly || !startWorker(l) || !l.worker) { settleRemoval(r, { removed: false, why: 'no writer thread' }); continue; }
+      if (l.mainOnly) { settleRemoval(r, { removed: false, why: 'no writer thread' }); continue; }   // r10348: only a lane that writes on the main thread for good has no thread
+      if (!startWorker(l) || !l.worker) continue;   // its thread between two starts (or not started yet): the removal waits for it
       if (l.inflight || l.parked.length) return;   // the lane's own job first; its landing calls this again (schedule)
       postRemoval(l, r);
       return;   // one job a lane at a time
@@ -545,19 +560,23 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     catch (e) { l.inflight = null; l.posted--; settleRemoval(r, { removed: false, why: String((e && (e.code || e.message)) || e).slice(0, 80) }); }
   }
   /** at the exit, in its own synchronous run: a removal handed to the thread is settled through the lane's shared cells (bounded) */
-  function exitRemoval(r) {
+  function exitRemoval(r, deadline) {   // deadline: r10348 (5), ONE for every removal of this exit
     const l = LW;
+    const held = () => settleRemoval(r, { removed: false, why: 'its removal was still held by the storage at the exit' });
+    const waitCells = (S, posted) => { while (S && Atomics.load(S, 1) < posted) { const rest = deadline - now(); if (rest <= 0) break; Atomics.wait(S, 1, Atomics.load(S, 1), Math.min(rest, 50)); } return !!S && Atomics.load(S, 1) >= posted; };
+    const side = (l.sidelined || []).find((x) => x.inflight && x.inflight.removal === r);
+    if (side) { if (!waitCells(side.S, side.posted)) { held(); return; } settleRemoval(r, Atomics.load(side.S, 2) === 2 ? removalOf({ code: jobErrorCode(side) }) : { removed: true, why: null }); return; }   // r10348 (1): its own thread's answer
     if (!r.posted) {
-      if (l.mainOnly || !l.worker) { settleRemoval(r, { removed: false, why: 'no writer thread' }); return; }
+      if (l.mainOnly) { settleRemoval(r, { removed: false, why: 'no writer thread' }); return; }
+      if (!l.worker && !startWorker(l)) { settleRemoval(r, { removed: false, why: l.mainOnly ? 'no writer thread' : 'its thread could not start at the exit' }); return; }   // r10348: a thread never started (or between two starts) is started now
       if (l.inflight) { settleRemoval(r, { removed: false, why: 'its lane was still held at the exit' }); return; }
       postRemoval(l, r);
       if (r.done) return;
     }
-    const S = l.S, deadline = now() + syncBound;
-    while (S && Atomics.load(S, 1) < l.posted) { const rest = deadline - now(); if (rest <= 0) break; Atomics.wait(S, 1, Atomics.load(S, 1), Math.min(rest, 50)); }
-    if (!S || Atomics.load(S, 1) < l.posted) { settleRemoval(r, { removed: false, why: 'its removal was still held by the storage at the exit' }); return; }
-    if (l.inflight && l.inflight.removal === r) l.inflight = null;
-    settleRemoval(r, Atomics.load(S, 2) === 2 ? removalOf({ code: jobErrorCode(l) }) : { removed: true, why: null });
+    if (!(l.inflight && l.inflight.removal === r)) { settleRemoval(r, { removed: false, why: 'its removal was lost with its thread' }); return; }   // r10348 (1): never another job's answer
+    if (!waitCells(l.S, l.posted)) { held(); return; }
+    l.inflight = null;
+    settleRemoval(r, Atomics.load(l.S, 2) === 2 ? removalOf({ code: jobErrorCode(l) }) : { removed: true, why: null });
   }
   function schedule() {
     if (stopped || exiting) return;
@@ -1144,7 +1163,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       // version reached the disk, false when it did not (its write failed, or it changed again past the last pass)
       // B-574d FEATURE TWO at the exit: AFTER this last pass — a removal whose stores landed runs on the thread now (settled through the
       // cells, in this same synchronous run); one whose stores did not land never runs, its answer says so
-      for (const r of removals.slice()) { if (r.done) continue; if (!r.posted && r.after.some((f) => pending(f))) { settleRemoval(r, { removed: false, why: 'its stores did not land at the exit' }); continue; } exitRemoval(r); }
+      const removalDeadline = now() + syncBound;   // r10348 (5): ONE deadline for every removal of this exit together
+      for (const r of removals.slice()) { if (r.done) continue; if (!r.posted && r.after.some((f) => pending(f))) { settleRemoval(r, { removed: false, why: 'its stores did not land at the exit' }); continue; } exitRemoval(r, removalDeadline); }
       exitAnswered = true;
       for (const s of stores.values()) if (s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(w.version <= s.writtenVersion); } catch { } } }
       // the steps riding a landing (afterLanding): a version on disk ran its step inside settle; one still owed NEVER runs — its
