@@ -438,9 +438,18 @@ console.log('⑬ r3 — the acceptance of acf24771a');
 console.log('⑪ THE SWEEP — the pasted values reach no answer, frame, log, stash or audit line');
 {
   const forms = (v) => [v, Buffer.from(v).toString('hex'), Buffer.from(v).toString('base64'), Buffer.from(v).toString('base64url')];
-  const files = fs.readdirSync(W.dataDir, { recursive: true }).map((f) => path.join(W.dataDir, String(f))).filter((f) => fs.statSync(f).isFile() && /\.(json|jsonl)$/.test(f));   // every store this hub wrote (the vault record is sealed — its boxes are ciphertext)
-  const hay = [...ANSWERS, ...FRAMES, ...LOGS, ...STASH.map((e) => JSON.stringify(e)), ...files.map((f) => fs.readFileSync(f, 'utf8'))].join('\n');
+  // 主开发 r10318 (the release's after-push run: a first-try red here): the sweep waits for the store writer's QUIET by its own seam (every
+  // owed store landed — flushSync, never a sleep), tests a NAME before it stats it (a writer's temp file, «<store>.tmp<pid><letter>», is
+  // never a store), and passes over a name renamed away between the listing and its stat or read (ENOENT); any other error stands
+  const quiet = require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync();
+  ok(!(quiet && quiet.left && quiet.left.length), '⑪ the store writer is quiet before the sweep (every owed store on disk)', quiet && quiet.left);
+  const gone = (e) => !!e && e.code === 'ENOENT';
+  const isFileNow = (f) => { try { return fs.statSync(f).isFile(); } catch (e) { if (gone(e)) return false; throw e; } };
+  const readNow = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (gone(e)) return ''; throw e; } };
+  const files = fs.readdirSync(W.dataDir, { recursive: true }).map((f) => path.join(W.dataDir, String(f))).filter((f) => /\.(json|jsonl)$/.test(f) && isFileNow(f));   // every store this hub wrote (the vault record is sealed — its boxes are ciphertext)
+  const hay = [...ANSWERS, ...FRAMES, ...LOGS, ...STASH.map((e) => JSON.stringify(e)), ...files.map(readNow)].join('\n');
   const hits = forms(VALUE).filter((f) => hay.includes(f));
+  { const g = path.join(W.dataDir, 'gone-between-listing-and-stat.json'); ok(isFileNow(g) === false && readNow(g) === '' && !/\.(json|jsonl)$/.test('vault.json.tmp4242a'), '⑪ a name renamed away between the listing and its stat or read is passed over (ENOENT); a writer\'s temp name is never a store', g); }
   ok(!hits.length, `0 hits of the pasted value in any form over ${ANSWERS.length} answers, ${FRAMES.length} frames, ${STASH.length} stash entries, ${files.length} store files (the audit file among them)`, hits);
   const got = W.vault.secretGet(ENTRY);
   ok(gateOf(got.ok) && gateOf(got.value) && got.value.toString() === VALUE, 'POSITIVE CONTROL: the hub\'s own read holds it (the sweep would see one)');
