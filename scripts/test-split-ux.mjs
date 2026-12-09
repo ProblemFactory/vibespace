@@ -1075,7 +1075,7 @@ else await (async () => {
         console.log(`  · ${name} attempt ${k + 1}: NOT FORMED — the still door could not land the press on «${act.label}» (${why}; the toasts after it: ${S(toasts)}): made again from its scene`);
         await clearToasts();
       }
-      console.log(`  ⊘ SKIPPED (not formed, counted): ${name} — in 3 attempts the still door landed no press on the toast's action: ${S(misses)}`);
+      skip(`(not formed, counted): ${name} — in 3 attempts the still door landed no press on the toast's action: ${S(misses)}`);   // 主开发 r10616: the suite's own count, so its last line says it
       return { press: null, skipped: true };
     };
     /** After the press: wait (≤ TOAST_ACT_MS) on `fact` (→ true once the press's effect stands). → what a red prints beside its
