@@ -140,6 +140,7 @@ console.log('③ two hubs on one data folder: one asks, the other holds; a gone 
   RB.lift(ACC);
   const b2 = await RB.step(ACC, dA);
   const gens = fs.readdirSync(path.join(dir, ACC)).filter((f) => f.startsWith(OMR.OWNER_PREFIX)).sort();
+  ok(gens.length === 1 && gens[0] === `${OMR.OWNER_PREFIX}2`, `THE MARKS DO NOT GROW FOR GOOD (r10956 S4): after the take only the newest generation stands (${gens.join(' ')}) — the gone owner's mark went with it`);
   ok(b2.asked !== undefined && RB.ownerOf(ACC) === 2, `the first's process gone: the second takes the NEXT generation (${gens.join(' ')}) and asks (${J(b2)})`);
   const before2 = total(bA);
   const a2 = await RA.step(ACC, dA);
@@ -187,6 +188,50 @@ console.log('③ two hubs on one data folder: one asks, the other holds; a gone 
   ok(real.v.hold === 'another-hub' && real.asked === 0, `a takeover DURING the step (another hub takes the next generation while the store's page is read): the owner is judged again just before the ask — it HOLDS and asks nothing (${J(real.v)})`);
   ok(red.asked === 1, `RED (no owner check just before the ask): the run asks once more after another hub took it — two runs (${J(red.v)})`);
   shut(oA); shut(oB); shut(oC);
+}
+
+// ═══ ③b r10956 S1 / S2 / S3 ═══
+console.log('③b a refusal names its door; the race leg\'s red; the mark read back after a take');
+{
+  // S1: a mark that cannot be read holds under ITS OWN name, never «another hub»
+  const dir = tmp('unreadable'), o = openStore(dir), clock = { t: 1e6 }, b = box(KINDS);
+  await startState(o.st);
+  fs.mkdirSync(path.join(dir, ACC), { recursive: true }); fs.writeFileSync(path.join(dir, ACC, `${OMR.OWNER_PREFIX}1`), 'not a mark');
+  const R = E.createOldMailRuns({ files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t });
+  const v = await R.step(ACC, doors(b));
+  ok(v.hold === 'owner-unreadable' && total(b) === 0, `a refusal names its door (S1): a mark that cannot be read holds as «owner-unreadable», never «another hub», and nothing is asked (${J(v)})`);
+  shut(o);
+  // S2: the race leg's red — a take that is not exclusive: the second taker of one generation believes it too (two winners)
+  const FREL = 'src/old-mail-files.js', FSRC = fs.readFileSync(path.join(REPO, FREL), 'utf8');
+  const loose = MUT.load(FREL, anchored(FSRC, "makeDir: true, exclusive: true, urgent: true, rank: 0 });", "makeDir: true, urgent: true, rank: 0 });", 'a take that is not exclusive'), 'omf-take-loose');
+  const twoTakes = async (mod) => {
+    const d = tmp('takes'), w1 = SW.create({ log: quiet }), w2 = SW.create({ log: quiet });
+    const f1 = mod.createOldMailFiles({ dir: d, writer: () => w1, segOf: (id) => CS.safeSeg(id) }), f2 = mod.createOldMailFiles({ dir: d, writer: () => w2, segOf: (id) => CS.safeSeg(id) });
+    const a = await f1.oldMailTake(ACC, 1, markA), b2 = await f2.oldMailTake(ACC, 1, markB);
+    try { w1.stop(); } catch { } try { w2.stop(); } catch { }
+    return { a, b: b2, mark: JSON.parse(fs.readFileSync(path.join(d, ACC, `${OMR.OWNER_PREFIX}1`), 'utf8')).pid };
+  };
+  const real = await twoTakes(OMF), red = await twoTakes(loose);
+  ok(real.a === true && real.b === false && real.mark === 1001, `two takers of one generation, one after the other: the first wins, the second MEETS the file (${real.a} / ${real.b}; the mark ${real.mark})`);
+  ok(red.a === true && red.b === true, `RED (a take that is not exclusive — r10956 S2): TWO winners of one generation (${red.a} / ${red.b}; the mark on disk ${red.mark}) — two runs`);
+  // S3: the mark READ BACK after a take — files whose take says yes but whose mark is another's (a file system with no links: a check
+  // and then a write) — the run is not owned and asks nothing
+  const d3 = tmp('readback'), o3 = openStore(d3), b3 = box(KINDS);
+  await startState(o3.st);
+  const liar = Object.create(o3.st);
+  liar.oldMailTake = async (a, g) => { await o3.st.oldMailTake(a, g, markB); return true; };   // the other taker's mark landed, yet «true»
+  const mkR = (mod) => mod.createOldMailRuns({ files: liar, self: markA, verdictOf: verdicts(new Set([1001, 1002])), now: () => clock.t });
+  const v3 = await mkR(E).step(ACC, doors(b3));
+  const noBack = copy("      const back = (await store.oldMailOwners(account)).find((m) => m && m.g === g);\n      if (!back || back.unreadable === true || back.pid !== self.pid || back.start !== self.start || back.bootId !== self.bootId) return { hold: 'another-hub' };\n", '', 'no read-back after a take', 'no-read-back');
+  const d3r = tmp('readback-red'), o3r = openStore(d3r), b3r = box(KINDS);   // a folder of its own: the first taker's mark stands in d3
+  await startState(o3r.st);
+  const liarR = Object.create(o3r.st);
+  liarR.oldMailTake = async (a, g) => { await o3r.st.oldMailTake(a, g, markB); return true; };
+  const v3r = await noBack.createOldMailRuns({ files: liarR, self: markA, verdictOf: verdicts(new Set([1001, 1002])), now: () => clock.t }).step(ACC, doors(b3r));
+  shut(o3r);
+  ok(v3.hold === 'another-hub' && total(b3) === 0, `THE MARK READ BACK after a take (S3): a take that said yes while the mark on disk is another's — the run is NOT owned and nothing is asked (${J(v3)})`);
+  ok(v3r.asked !== undefined, `RED (no read-back): the run is owned on the take's word alone and asks (${J(v3r)}) — two runs where a file system has no links`);
+  shut(o3);
 }
 
 // ═══ ④ A REAL PROCESS's MARK ═══
@@ -268,7 +313,7 @@ console.log('⑦ the removal: the run\'s state and every owner mark dropped');
   shut(o);
 }
 
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 2, label: '' })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 4, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

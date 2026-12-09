@@ -489,23 +489,23 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   // RESTARTS and what was only owed is lost (an exception lands before the next ask, a kept mail's cursor is owed); then each walked again
   // with the write of a drawn ask LOST (a stop between the ask and its write), and again with one field of the state damaged.
   console.log('⑫ THE CURSOR\'s FORM (U3b): the state as large as its exceptions, read back from text at every step, a restart losing what was owed, a lost write, a damaged state');
-  const PAGE = 3;
+  const PAGE = 3, STEP_C = 20e3;   // r10956: 20 s a call in ⑫ and ⑭ alike — the engine's hub minute never binds, so the two loops meet ask for ask
   const FIELDS_C = ['pass', 'cursor', 'firstDone', 'kept', 'written', 'rows', 'strikes', 'lastStrikeAt', 'lastStrikePass', 'end', 'rowed', 'row.ids', 'row.before', 'row.words'];
   const MAIL_F = new Set(['strikes', 'lastStrikeAt', 'lastStrikePass', 'end', 'rowed']);
   const walkC = (mod, box, { harm = false, lose = null, maxSteps = 900 } = {}) => {
     const ids = box.kinds.map((_, i) => `m${i}`), kindOf = (id) => box.kinds[ids.indexOf(id)];
     const kept = new Set(), oddIds = new Set(), rows = [], seq = [];
     let owed = J(mod.stateNew()), landed = owed, last = mod.stateNew(), now = 0, mailAsks = 0, liveAsks = 0, holds = 0, refusing = !!box.acct;
-    let began = null, firstLeft = null, harmed = null, lost = null, maxRows = 0, maxBytes = 0, writes = 0, landings = 0;
+    let began = null, firstLeft = null, harmed = null, lost = null, maxRows = 0, maxBytes = 0, writes = 0, landings = 0, cutDone = false;
     const write = (st, land) => { owed = J(st); writes++; maxBytes = Math.max(maxBytes, Buffer.byteLength(owed)); if (land) { landed = owed; landings++; } };
     const acctNow = () => box.acct && refusing && mailAsks >= box.acct.start;
     const reply = (id) => (acctNow() ? { code: 'forbidden', status: 403, ...(box.acct.bare ? {} : { reason: ACCT }) }
       : kindOf(id) === 'kept' ? { ok: true } : kindOf(id) === 'shared' ? { code: 'forbidden', status: 403 } : kindOf(id) === 'own' ? { code: 'forbidden', status: 403, reason: `own-${id}` } : kindOf(id) === 'gone' ? { status: 404 } : { status: 500 });
     const firstOf = (st, id) => fresh({ mail: st.rows[id] || {} });
-    const out = (o) => ({ ...o, mailAsks, liveAsks, holds, rows, began, firstLeft, harmed, lost, maxRows, maxBytes, writes, landings,
+    const out = (o) => ({ ...o, mailAsks, liveAsks, holds, rows, began, firstLeft, harmed, lost, maxRows, maxBytes, writes, landings, asked: seq.map((q) => q.id),
       list: ids.map((id) => ({ odd: oddIds.has(id), keptPart: kept.has(id), end: last.rows[id] ? last.rows[id].end : null })) });
     for (let step = 0; step < maxSteps; step++) {
-      if (step === box.cut) owed = landed;   // A RESTART: what was only owed is lost
+      if (!cutDone && mailAsks > box.cut) { owed = landed; cutDone = true; }   // A RESTART after the drawn ask: what was only owed is lost (r10956: cut by asks, as ⑭ cuts the engine)
       if (harm && step === box.harm.step) {   // a DAMAGED state on disk: one field, one wrong kind
         const f = FIELDS_C[Math.floor(box.harm.pick * 1e6) % FIELDS_C.length], bad = JSON.parse(J({ v: WRONG[box.harm.kind] })).v, o = JSON.parse(owed);
         if (f.startsWith('row.')) { o.row = o.row && typeof o.row === 'object' && !Array.isArray(o.row) ? o.row : { words: 'http-403', ids: [], before: {} }; o.row[f.slice(4)] = bad; harmed = f; }
@@ -532,12 +532,12 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
       const id = v.ask;
       if (acctNow() && began === null) { began = mailAsks; firstLeft = ids.filter((y) => !kept.has(y) && !(st.rows[y] && mod.hasEnd(st.rows[y].end)) && firstOf(st, y)).length; }
       seq.push({ id, first: firstOf(st, id) });
-      const c = mod.classify(reply(id)); mailAsks++; now += 10e3;
+      const c = mod.classify(reply(id)); mailAsks++; now += STEP_C;
       let o, r = null;
       if (c.cls === 'ok') { kept.add(id); o = { kept: true }; }   // the landing is its own durable write: the part is kept before the state says so
       else if (c.cls === 'end') o = { end: c.why };
       else if (c.cls === 'hold') return out({ held: c.why });
-      else { oddIds.add(id); liveAsks++; now += 10e3; r = mod.afterOdd(st.rows[id] || {}, { liveOk: true, pass: v.pass, now, id, c, streak: mod.streakOf(st.row, c) }); o = { odd: r }; }
+      else { oddIds.add(id); liveAsks++; now += STEP_C; r = mod.afterOdd(st.rows[id] || {}, { liveOk: true, pass: v.pass, now, id, c, streak: mod.streakOf(st.row, c) }); o = { odd: r }; }
       const a = mod.stateAfter(st, { id, out: o, pass: v.pass, first: v.first === true });
       if (lose === mailAsks - 1) { lost = id; owed = landed; continue; }   // THE STOP between this ask and its write: nothing of it lands
       write(a.state, a.land); last = a.state;
@@ -568,6 +568,135 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   ok(none(wc, ['d', 'dh']), `(d) in the cursor's form the asks never pass the plain road plus three a hold — after a restart that lost what was owed, and whatever state is read back${show('d', wc)}${show('dh', wc)}${harms('dh', wc)}`, { d: wc.fails.d.slice(0, 5), damaged: wc.fails.dh.slice(0, 5) });
   ok(none(wc, ['e', 'eh']), `(e) THE END IS TRUE: a run that ends has every mail kept or ended — never a mail the cursor passed by unasked, the damaged ones too${show('e', wc)}${show('eh', wc)}${harms('eh', wc)}`, { e: wc.fails.e.slice(0, 5), damaged: wc.fails.eh.slice(0, 5) });
   ok(lostN > 0 && lostF.a.length === 0 && lostF.d.length === 0 && lostF.e.length === 0, `A STOP BETWEEN AN ASK AND ITS WRITE (${lostN} mailboxes, the write of a drawn ask lost): the ONE ask in flight is asked again, never two — the asks stay within the plain road plus three a hold plus ONE, every run ends or holds, and its end is true`, lostF);
+
+  // ⑭ r10956 (M3's class): THE ENGINE's OWN LOOP — src/server/old-mail-engine.js driven over the SAME 500 mailboxes (every kind of end,
+  // the account's refusal, a restart at the drawn ask, a write lost) on an in-memory stand-in of its files with the walk's own model (a
+  // write handed is this process's truth; an exception LANDS; a restart keeps only what landed), judged by the walk's laws AND COMPARED,
+  // mailbox by mailbox, with the cursor's walk ⑫: the same mails asked in the same order, the same live reads, the same holds, the same end.
+  // A second driver no leg compares with the first is a second program.
+  console.log('⑭ THE ENGINE\'s OWN LOOP over the same mailboxes (r10956): judged by the walk\'s laws and compared with ⑫, ask for ask');
+  const memDisk = () => ({ landed: null, owed: null, marks: new Map(), swallow: false });
+  const memFiles = (disk) => ({
+    oldMailRead: async () => { const t = disk.owed !== null ? disk.owed : disk.landed; return t === null ? { missing: true } : { value: JSON.parse(t) }; },
+    oldMailWrite: async (a, st, { land = false } = {}) => { if (disk.swallow) return true; disk.owed = J(st); if (land) disk.landed = disk.owed; return true; },
+    oldMailOwners: async () => [...disk.marks.entries()].map(([g, m]) => ({ g, ...m })),
+    oldMailTake: async (a, g, m) => { if (disk.marks.has(g)) return false; disk.marks.set(g, { ...m }); return true; },
+    oldMailOwnerAfter: async (a, g) => !disk.marks.has(g) || [...disk.marks.keys()].some((x) => x > g),
+    oldMailPrune: async (a, g) => { let n = 0; for (const x of [...disk.marks.keys()]) if (x < g) { disk.marks.delete(x); n++; } return n; },
+    oldMailDrop: async () => { disk.landed = disk.owed = null; disk.marks.clear(); return true; },
+  });
+  const walkE = async (EM, box, { lose = null, maxSteps = 4000 } = {}) => {
+    const ids = box.kinds.map((_, i) => `m${i}`), kindOf = (id) => box.kinds[ids.indexOf(id)];
+    const kept = new Set(), oddIds = new Set(), asked = [], live = new Set();
+    const disk = memDisk(), files = memFiles(disk), clock = { t: 0 };
+    let mailAsks = 0, liveAsks = 0, holds = 0, refusing = !!box.acct, pid = 1, cutDone = false, lost = null, stop = false, lastOdd = false;
+    const mk = () => { live.add(pid); return EM.createOldMailRuns({ files, self: { pid, start: `l${pid}`, bootId: 'b' }, verdictOf: (mk0) => (live.has(mk0.pid) ? 'same' : 'gone'), now: () => clock.t }); };
+    const restart = () => { disk.owed = null; live.delete(pid); pid++; R = mk(); };   // the hub's process ends: what was only owed is lost; a new process, a new mark
+    let R = mk();
+    await files.oldMailWrite('acc', M.stateNew(), { land: true });   // THE START (U3c's): one state written
+    const acctNow = () => box.acct && refusing && mailAsks >= box.acct.start;
+    const doors = {
+      page: async (cursor, n) => { const from = cursor === null ? 0 : ids.indexOf(cursor) + 1; return ids.slice(from).filter((id) => !kept.has(id)).slice(0, n).map((id) => ({ id, keptPart: false })); },
+      ask: async (id) => {
+        const r = acctNow() ? { code: 'forbidden', status: 403, ...(box.acct.bare ? {} : { reason: ACCT }) }
+          : kindOf(id) === 'kept' ? { ok: true } : kindOf(id) === 'shared' ? { code: 'forbidden', status: 403 } : kindOf(id) === 'own' ? { code: 'forbidden', status: 403, reason: `own-${id}` } : kindOf(id) === 'gone' ? { status: 404 } : { status: 500 };
+        mailAsks++; asked.push(id); clock.t += STEP_C; lastOdd = r.ok !== true && r.status !== 404;
+        if (r.ok === true) kept.add(id);   // the landing is its own durable write
+        if (lose === mailAsks - 1) { stop = true; disk.swallow = true; lost = id; }   // THE STOP between this ask and its write
+        return r;
+      },
+      live: async () => { liveAsks++; clock.t += STEP_C; return true; },
+    };
+    const out = (o) => { const t = disk.owed !== null ? disk.owed : disk.landed, st = t ? JSON.parse(t) : { rows: {} };
+      return { ...o, mailAsks, liveAsks, holds, lost, asked, list: ids.map((id) => ({ odd: oddIds.has(id), keptPart: kept.has(id), end: st.rows && st.rows[id] ? st.rows[id].end : null })) }; };
+    for (let n = 0; n < maxSteps; n++) {
+      if (!cutDone && mailAsks > box.cut) { cutDone = true; restart(); }   // A RESTART after the drawn ask — at the top of the loop, as ⑫ cuts (a hold's step too)
+      const v = await R.step('acc', doors);
+      if (stop) { stop = false; disk.swallow = false; if (lastOdd) oddIds.add(lost); if (!cutDone && mailAsks > box.cut) cutDone = true; restart(); continue; }   // the process stopped there: nothing of that step landed (that restart serves the drawn cut too, as in ⑫)
+      if (v.asked !== undefined) { if (v.cls === 'odd') oddIds.add(v.asked); continue; }
+      if (v.wait === 'set-aside') { clock.t = v.until; continue; }
+      if (v.wait === 'hub-minute' || v.wait === 'pages') { clock.t += STEP_C; continue; }
+      if (v.done) return out({ done: true, counts: v.counts });
+      if (v.hold === 'account-refused') {
+        holds++; oddIds.add(asked[asked.length - 1]);
+        if (box.acct && refusing && mailAsks - 1 >= box.acct.start) { if (!box.acct.lifts) return out({ held: v.hold }); refusing = false; }
+        R.lift('acc'); continue;   // a person's act lifts it (a row of the mails' own refusals, or the account's lifted)
+      }
+      return out({ held: v.hold || v.wait || v.ended || 'notStarted' });
+    }
+    return out({ forEver: true });
+  };
+  const EREL = 'src/server/old-mail-engine.js', ESRC = fs.readFileSync(path.join(REPO, EREL), 'utf8');
+  const EM = require(path.join(REPO, EREL));
+  const copyE = (a, b, what, tag) => MUT.load(EREL, anchored(ESRC, a, b, what), `ome-${tag}`);
+  const sameRun = (e, c) => e.mailAsks === c.mailAsks && e.liveAsks === c.liveAsks && e.holds === c.holds && !!e.done === !!c.done && (e.held || null) === (c.held || null)
+    && e.asked.join() === c.asked.join() && (!e.done || J(e.counts) === J(c.counts));
+  const engineWalk = async (EMod) => {
+    const f = { a: [], d: [], e: [], same: [], lostA: [], lostD: [], lostSame: [] }; let n = 0;
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i], tE = await walkE(EMod, box), tC = walkC(M, box);
+      n++;
+      if (tE.forEver || tE.stuck || !(tE.done || tE.held)) f.a.push(i);
+      if (tE.mailAsks > bound(tE)) f.d.push(i);
+      if (tE.done && tE.list.some((x) => !x.keptPart && !M.hasEnd(x.end))) f.e.push(i);
+      if (!sameRun(tE, tC)) f.same.push(i);
+      const lose = Math.floor(box.harm.pick * box.kinds.length), lE = await walkE(EMod, box, { lose }), lC = walkC(M, box, { lose });
+      if (lE.forEver || !(lE.done || lE.held)) f.lostA.push(i);
+      if (lE.mailAsks > bound(lE) + 1) f.lostD.push(i);
+      if (!sameRun(lE, lC)) f.lostSame.push(i);
+    }
+    return { f, n };
+  };
+  const ew = await engineWalk(EM);
+  const showE = (k) => (ew.f[k].length ? ` — first: ${J(boxes[ew.f[k][0]])}` : '');
+  const diffOf = async (k) => { if (!ew.f[k].length) return ''; const box = boxes[ew.f[k][0]], o = k === 'lostSame' ? { lose: Math.floor(box.harm.pick * box.kinds.length) } : {}; const e = await walkE(EM, box, o), c = walkC(M, box, o);
+    const brief = (t) => J({ asked: t.asked.join(','), asks: t.mailAsks, lives: t.liveAsks, holds: t.holds, done: !!t.done, held: t.held || null, counts: t.counts || null });
+    return ` — the engine ${brief(e)} — the walk ${brief(c)}`; };
+  const diffSame = await diffOf('same'), diffLost = await diffOf('lostSame');
+  ok(Object.values(ew.f).every((x) => x.length === 0), `THE ENGINE's LOOP over the ${ew.n} mailboxes: every run ends or holds, the asks within the plain road plus three a hold (plus ONE after a lost write), the end true — and, mailbox by mailbox, THE SAME RUN as the cursor's walk ⑫ (the same mails asked in the same order, the same live reads, the same holds, the same end), plainly and with a write lost${showE('same')}${diffSame}${showE('lostSame')}${diffLost}${showE('a')}`, Object.fromEntries(Object.entries(ew.f).map(([k, v]) => [k, v.slice(0, 5)])));
+  const atTip = copyE(`        const e2 = OMR.stateEnd(st);
+        if (e2.done) {
+          st = { ...st, written: true };
+          if (!(await store.oldMailWrite(account, st, { land: true }))) return hold(account, 'store-error');
+          done.add(account); if (running === account) running = null;
+          return { done: true, counts: e2.counts, said: e2.write };
+        }
+`, '', 'the end not judged again after the first pass (fe801b0dd)', 'end-at-tip');
+  const ewRed = await engineWalk(atTip);
+  ok(ewRed.f.same.length > 0, `RED (the engine at fe801b0dd, the end not judged after the first pass): ${ewRed.f.same.length} of the walk's runs differ from ⑫ — a finished run answered as a hold`);
+  // r10956 M3: THROUGH THE ENGINE — a mailbox all kept, and one ending in a mail that is gone, each driven to its end and said ONCE
+  const endScene = async (EMod, kinds) => {
+    const disk = memDisk(), files = memFiles(disk), clock = { t: 0 }, kept = new Set(), ids = kinds.map((_, i) => `k${i}`);
+    const R = EMod.createOldMailRuns({ files, self: { pid: 7, start: 'l7', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t });
+    await files.oldMailWrite('acc', M.stateNew(), { land: true });
+    const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).filter((x) => !kept.has(x)).slice(0, n).map((id) => ({ id, keptPart: false })),
+      ask: async (id) => { clock.t += STEP_C; const k = kinds[ids.indexOf(id)]; if (k === 'kept') { kept.add(id); return { ok: true }; } return { status: 404 }; }, live: async () => true };
+    const seen = [];
+    for (let i = 0; i < 40; i++) { const v = await R.step('acc', doors); seen.push(v.done ? 'done' : v.asked !== undefined ? 'asked' : v.hold ? `hold:${v.hold}` : J(v)); if (v.done || v.hold) { if (v.done) seen.push(J(v.counts), (await R.step('acc', doors)).said === false ? 'said-once' : 'said-twice'); break; } }
+    return seen;
+  };
+  const allKept = await endScene(EM, ['kept', 'kept', 'kept']), endsGone = await endScene(EM, ['kept', 'gone']);
+  const allKeptRed = await endScene(atTip, ['kept', 'kept', 'kept']);
+  ok(allKept.includes('done') && allKept.includes('said-once') && endsGone.includes('done') && endsGone.includes('said-once') && !allKept.some((x) => x.startsWith('hold')),
+    `THE END IS SAID AT THE STEP THAT REACHES IT, through the engine: a mailbox all kept (${allKept.join(' → ')}) and one ending in a mail that is gone (${endsGone.join(' → ')}) — each ENDS, its end said ONCE, never a hold`);
+  ok(allKeptRed.some((x) => x === 'hold:store-error'), `RED (the engine at fe801b0dd): the ordinary mailbox ends its first pass and the step answers a HOLD under the store's name (${allKeptRed.join(' → ')})`);
+  // r10956 M2: NO MINUTE HOLDS A SEVENTH CALL — the engine at its full pace (the clock moving a second a call) over odd answers: every
+  // call to the provider (the asks AND the live reads) is counted, in EVERY window of a minute, at most six
+  const minuteScene = async (EMod) => {   // the calls of a step at ONE instant, the clock a second a step; a kept mail first, so the count of calls in the minute runs odd
+    const disk = memDisk(), files = memFiles(disk), clock = { t: 0 }, ids = Array.from({ length: 40 }, (_, i) => `o${i}`), calls = [];
+    const R = EMod.createOldMailRuns({ files, self: { pid: 8, start: 'l8', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t });
+    await files.oldMailWrite('acc', M.stateNew(), { land: true });
+    const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).slice(0, n).map((id) => ({ id, keptPart: false })),
+      ask: async (id) => { calls.push(clock.t); return id === 'o0' ? { ok: true } : { status: 500 }; }, live: async () => { calls.push(clock.t); return true; } };
+    for (let i = 0; i < 400 && calls.length < 60; i++) { const v = await R.step('acc', doors); if (v.wait === 'set-aside') clock.t = v.until; else if (v.hold || v.done) break; else clock.t += 1e3; }
+    let worst = 0;
+    for (const t0 of calls) worst = Math.max(worst, calls.filter((t) => t >= t0 && t < t0 + 60e3).length);
+    return { calls: calls.length, worst };
+  };
+  const mins = await minuteScene(EM);
+  const sevenRed = await minuteScene(copyE('asksLastMinute: asks.length + 1 });', 'asksLastMinute: asks.length });', 'the live read not counted before the ask (fe801b0dd)', 'seventh-call'));
+  ok(mins.calls >= 40 && mins.worst <= 6, `NO MINUTE HOLDS A SEVENTH CALL: ${mins.calls} calls to the provider at the full pace over odd answers (each ask and its live read), the most in any window of a minute ${mins.worst} — every call counted before it goes, the live read's slot kept`);
+  ok(sevenRed.worst > 6, `RED (the engine at fe801b0dd, an ask let go while the live read it needs does not fit): ${sevenRed.worst} calls in one minute`);
 }
 console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the run across hub processes, the size by arithmetic');
 {
@@ -593,6 +722,11 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
   const passBy = M.stepNext(st, { page: [{ id: 'a' }, { id: 'b' }] }), empty = M.stepNext(st, { page: [] }), asks = M.stepNext(st, { page: [{ id: 'a' }, { id: 'c' }] }), bad = M.stepNext(st, { page: [{ id: 7 }] });
   ok(passBy.advance === 'b' && empty.firstDone === true && asks.ask === 'c' && asks.first === true && bad.hold === 'store-error',
     'the cursor\'s page: a page whose mails all have their end or struck in this pass MOVES THE CURSOR past them (never ends the pass); only an empty page ends the first pass; the store\'s order of the wrong kind holds', { passBy, empty, asks, bad });
+  // r10956 M1 — NOT READ IS NEVER EMPTY: a page that is not a list, or none at all, HOLDS under the store's name; only [] ends the pass
+  const notList = [M.stepNext(st, { page: 'x' }), M.stepNext(st, {}), M.stepNext(st, { page: null }), M.stepNext(st, { page: { id: 'a' } })];
+  ok(notList.every((v) => v.hold === 'store-error') && M.stepNext(st, { page: [] }).firstDone === true, 'NOT READ IS NEVER EMPTY: a page that is not a list — a text, nothing, null, an object — HOLDS under the store\'s name; only an empty list ends the first pass', notList);
+  const emptyRed = copy("    if (!Array.isArray(page)) return { hold: 'store-error' };\n    const list = page;\n", '    const list = Array.isArray(page) ? page : [];\n', 'not a list read as empty (fe801b0dd)', 'page-not-list');
+  ok(emptyRed.stepNext(st, {}).firstDone === true, 'RED (fe801b0dd: a page that is not a list read as empty): the first pass ends, every mail after the cursor never asked, and the end said as true — the leg above would go red');
   const pageEnds = copy('    return { advance: past };   // the cursor moves past them (written, not awaited) and the store gives the next page', '    return { firstDone: true };', 'a page passed by ends the first pass (this unit\'s first draft)', 'page-ends-pass');
   ok(pageEnds.stepNext(st, { page: [{ id: 'a' }, { id: 'b' }] }).firstDone === true, 'RED (this unit\'s first draft: a page passed by ends the first pass): every mail after those three would never be asked and the end line would count them — the leg above would go red');
   // a kept mail BREAKS the run's row and that write LANDS (a restart never brings back a row a kept mail broke)
@@ -610,11 +744,11 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
   const self = { pid: 41, start: 'l900', bootId: 'b1' }, other = { pid: 52, start: 'l700', bootId: 'b1' };
   const V = (w) => () => w;
   const cases = [[[], 'same', 'take', 1], [[{ g: 3, ...self }], 'gone', 'own', 3], [[{ g: 2, ...other }], 'same', 'hold'], [[{ g: 2, ...other }], 'unknown', 'hold'],
-    [[{ g: 2, ...other }], 'gone', 'take', 3], [[{ g: 2, ...other }], 'pid-recycled', 'take', 3], [[{ g: 2, ...other }], 'zombie', 'take', 3], [[{ g: 2, unreadable: true }], 'gone', 'hold'],
+    [[{ g: 2, ...other }], 'gone', 'take', 3], [[{ g: 2, ...other }], 'pid-recycled', 'take', 3], [[{ g: 2, ...other }], 'zombie', 'take', 3], [[{ g: 2, unreadable: true }], 'gone', 'hold', 'owner-unreadable'],
     [[{ g: 2, ...self }, { g: 3, ...other }], 'same', 'hold'], [[{ g: 4, ...other }], 'throws', 'hold']];
   const ov = cases.map(([marks, w]) => M.ownerVerdict(marks, { self, verdictOf: w === 'throws' ? () => { throw new Error('x'); } : V(w) }));
-  ok(ov.every((v, i) => (cases[i][2] === 'hold' ? v.hold === 'another-hub' : v[cases[i][2]] === cases[i][3])),
-    'the owner of the run across hub processes: none → take the first generation; ours → own it; a live owner, one this process cannot judge, an unreadable mark, or a newer generation than ours → HOLD («another-hub», nothing asked); a gone one (another boot, its pid recycled, a zombie) → take the NEXT generation (an exclusive create: one taker wins)', ov);
+  ok(ov.every((v, i) => (cases[i][2] === 'hold' ? v.hold === (cases[i][3] || 'another-hub') : v[cases[i][2]] === cases[i][3])),
+    'the owner of the run across hub processes: none → take the first generation; ours → own it; a live owner, one this process cannot judge, an unreadable mark, or a newer generation than ours → HOLD («another-hub», nothing asked; an unreadable mark names its own door, «owner-unreadable» — r10956 S1); a gone one (another boot, its pid recycled, a zombie) → take the NEXT generation (an exclusive create: one taker wins)', ov);
   const unknownGone = copy("  return v === 'gone' || v === 'pid-recycled' || v === 'zombie' ? { take: top.g + 1 } : { hold: 'another-hub' };", "  return v !== 'same' ? { take: top.g + 1 } : { hold: 'another-hub' };", 'an owner it cannot judge taken over', 'owner-unknown');
   ok(unknownGone.ownerVerdict([{ g: 2, ...other }], { self, verdictOf: V('unknown') }).take === 3, 'RED (an owner this process cannot judge taken as gone): a second hub whose process table cannot be read takes a LIVE run — two runs — the leg above would go red');
   // r10434 (i), BY ARITHMETIC: the state's size at 100 000 owed mails with one in a thousand an exception, every row in its largest form
@@ -625,6 +759,6 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
   console.log(`  · THE STATE BY ARITHMETIC: at 100 000 owed mails, one in a thousand an exception — 100 rows, each in its largest form, and a row of the run standing: ${bytes} bytes (a state with no row: ${small} bytes); one whole write per exception, landed before the next ask; a kept mail moves the cursor only (owed, not awaited)`);
   ok(bytes <= 16 * 1024 && small <= 256, `the state is as large as its exceptions: ${bytes} bytes at 100 000 owed with 100 exceptions (≤ 16 KiB), ${small} bytes with none — never as large as the mailbox`);
 }
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 43, label: '' })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 46, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();

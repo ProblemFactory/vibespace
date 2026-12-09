@@ -325,10 +325,13 @@ function stateRead(read) {
  *  next owed mails AFTER the cursor, in its own order, each {id, keptPart} (U3c's door: a mail with a kept part is not owed; the caller
  *  gives a few, never the mailbox). → {ask: id, pass} | {firstDone: true} (the store has no owed mail after the cursor: the first pass is
  *  over — write it, then step again) | nextOf's {wait} / {done} over the ROWS alone, with its `clamped` as ids. */
-function stepNext(state, { page = [], now = 0 } = {}) {
+function stepNext(state, { page, now = 0 } = {}) {   // r10956 M1: no default page — a page not handed is not an empty one
   const st = state || stateNew();
   if (st.firstDone !== true) {
-    const list = Array.isArray(page) ? page : [];
+    // r10956 M1 — NOT READ IS NEVER EMPTY: a page that is not a list (a missing page too) HOLDS under the store's name; only a list with
+    // nothing in it ends the first pass (else every mail after the cursor would never be asked, and the end said as true)
+    if (!Array.isArray(page)) return { hold: 'store-error' };
+    const list = page;
     if (!list.length) return { firstDone: true };   // ONLY an empty page ends the first pass — a page whose mails are all passed by never does
     let past = null;
     for (const x of list) {
@@ -388,12 +391,16 @@ function stateEnd(state) {
  *  {g, pid, start, bootId} or {g, unreadable: true}; `self` = this process's mark; `verdictOf(mark)` = src/proc-identity.js's verdict.
  *  → {own: g} (the newest is ours) | {take: g + 1} (none, or the newest one's process is gone — its pid recycled, a zombie, another boot:
  *  the exclusive create of the next generation; one taker wins, the other meets the file) | {hold: 'another-hub'} (a live owner, or one
- *  this process cannot judge — never taken). Before EVERY ask the owner checks that no generation after its own exists. */
+ *  this process cannot judge — never taken) | {hold: 'owner-unreadable'} (a mark, or the folder's listing, that cannot be read). Before
+ *  EVERY ask the owner checks that no generation after its own exists.
+ *  r10956 S5 — WHAT THE SCHEME ASSUMES: ONE MACHINE A DATA FOLDER (a mark of another boot reads gone: right where a pod is rebuilt, wrong
+ *  for two machines on one folder at once) and HARD LINKS (the exclusive create is a link; where a file system has none the create is a
+ *  check and then a write, so the mark READ BACK after a take is what stands — the driver compares it with itself before it owns). */
 function ownerVerdict(marks, { self = null, verdictOf = () => 'unknown' } = {}) {
   const list = (Array.isArray(marks) ? marks : []).filter((m) => m && Number.isInteger(m.g) && m.g >= 1);
   if (!list.length) return { take: 1 };
   const top = list.reduce((a, b) => (b.g > a.g ? b : a));
-  if (top.unreadable === true) return { hold: 'another-hub' };
+  if (top.unreadable === true) return { hold: 'owner-unreadable' };   // r10956 S1: a refusal names its door — a mark (or the folder's listing) that cannot be read, never «another hub»
   if (self && top.pid === self.pid && top.start === self.start && top.bootId === self.bootId) return { own: top.g };
   let v;
   try { v = verdictOf(top); } catch { v = 'unknown'; }
