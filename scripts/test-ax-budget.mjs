@@ -122,6 +122,9 @@ const FIXTURE_MB = Number(process.env.VS_AX_FIXTURE_MB || 36);
   fs.mkdirSync(CWD, { recursive: true });
   const h = await writeHugeTranscript({ file: path.join(PROJ, `${SID}.jsonl`), sid: SID, cwd: CWD, targetBytes: FIXTURE_MB * 1048576 });
   console.log(`  fixture: ${h.lines} lines, ${h.turns} turns, ${h.images} images, ${(h.bytes / 1048576).toFixed(1)} MB (${h.kbPerLine.toFixed(2)} KB/line) in ${h.ms} ms`);
+  // 主开发 r10571 (a): THE RESULT COLUMN on this fixture, measured (src/transcript-folds.js in this process, as the fold worker runs it)
+  { const F = require('../src/transcript-folds.js').create(), fx = path.join(PROJ, `${SID}.jsonl`); F.index(fx); const c0 = F.status(fx).counted; F.resLines(fx, []); const st = F.status(fx);
+    console.log(`  the result column (THE SLAB's RESULTS): ${st.res && st.res.count} entries to line ${st.res && st.res.to}, ${st.counted - c0} bytes counted in the worker's budget (8 a slot, 64 its frame)`); }
 }
 
 // ── 2. throwaway worktree + WORKING-TREE overlay (a pre-commit run tests what
@@ -755,7 +758,12 @@ if (T2 && census) {
       if (road !== 'unseeded') break;
     }
     console.log(`  range cards ON: ${opens} open(s) until the attach was seeded — each open's first page-up road ${JSON.stringify(firstRoads)}`);
+    // THE SLAB's RESULTS (主开发 r10436 / r10571): a runner on which NO open is seeded (the attach's seed past its 250 ms: the measure
+    // of r10436) cannot form the range's landing place — a counted NOT FORMED skip, said by name, never three crosses; ④c and ④d at
+    // E1's landing are ④'s own, and E1's older pages draw every call with its result (test-slab-results)
+    const seededNever = !!o?.ok && opens >= SEED_OPENS && firstRoads.length === opens && firstRoads.every((x) => x === 'unseeded');
     if (!o?.ok) check('④f the second landing place: history.rangeCards said ON and the fixture window opened', false, JSON.stringify({ said, o }));
+    else if (seededNever) console.log(`  ⊘ SKIP ④f: NOT FORMED — no open of ${opens} was seeded (each open's first page-up road ${JSON.stringify(firstRoads)}: the attach's seed past its bound on this runner, 主开发 r10436), so the range's landing place cannot form; ④f's three legs are not judged — ④c and ④d at E1's landing are ④'s own`);
     else {
       const R1 = await measure('range cards ON, teleport + 1 slab', { band: true });
       const q2 = await gapPageUp();
