@@ -12,8 +12,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratch } from './scratch.mjs';
+import { ownRoot } from './lib/measure-end.mjs';   // 主开发 r10665: the law for a measure's end
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -53,7 +54,8 @@ const runTo = (file, extra = {}) => new Promise((resolve) => {
     clearTimeout(wall);
     let calls = []; try { calls = fs.readFileSync(CALLS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { }
     const root = (/; root ([^\s;]+)/.exec(line || '') || [])[1] || null;
-    resolve({ line, root, code: code ?? sig, calls, err: err.trim().split('\n').slice(-3).join(' | ') });
+    const said = (err.match(/\[[^\]]+\] ITS ROOT STILL STANDS[^\n]*/) || [])[0] || null;   // r10665: the measure's own word, by name
+    resolve({ line, root, code: code ?? sig, calls, said, err: err.trim().split('\n').slice(-3).join(' | ') });
   });
 });
 
@@ -73,7 +75,56 @@ for (const [file, what, extra] of MEASURES) {
   ok(!!r.line && !!ver, `${file} runs under the scrub to its FIRST PRINTED READING with the stand-in driver: «${String(r.line || '(none)').slice(0, 140)}» — after the driver's version ask`, { line: r.line, code: r.code, err: r.err, calls: r.calls.length });
   const bad = r.calls.map((x) => ({ argv: x.argv.slice(0, 3).join(' '), faults: faultsOf(x.env, r.root || (ver && ver.env.TMPDIR && path.dirname(ver.env.TMPDIR))) })).filter((x) => x.faults.length);
   ok(r.calls.length > 0 && bad.length === 0, `${file}: every one of the ${r.calls.length} driver call(s) it made holds nothing of the caller's home, display, X authority, session bus, VibeSpace session, runtime or temp folder, and carries a temp folder of its own and the run's own socket folder`, bad.slice(0, 3));
-  ok(!r.root || !fs.existsSync(r.root), `${file}: its own end removed its root (${r.root || 'no root printed'})`, r.root);
+  ok(!r.root || !fs.existsSync(r.root), `${file}: its own end removed its root (${r.root || 'no root printed'})`, { root: r.root, said: r.said });   // r10665: a cross carries the measure's own line
+}
+
+// 主开发 r10665 — THE CONTROL BY PLACEMENT for the law of a measure's end: a stand-in measure (the six's shape: a root of its own, a
+// first printed line, ended by SIGTERM) that starts ONE WRITER of its own under its root — a child whose argv, cwd and env never name
+// the root (it reads the root on its stdin, so no rooted end finds it) and which writes under the root once its parent is gone (its
+// stdin's END: the stand-in holds that pipe's other end, so the end comes only with the stand-in's death); it holds the stand-in's
+// stdout, so this reader waits for that pipe's close (the writer gone too) before it looks. TODAY's end (the
+// rooted ends, then a silent removal) leaves the root standing; the CURED end (measureEnd: its writer stopped first, by its handle)
+// removes it and says nothing. Placed, never loaded: the write comes after the removal by construction.
+const CTL_WALL_MS = 30000;
+const CTL_WRITER = path.join(S, 'ctl-writer.cjs'), CTL_MEASURE = path.join(S, 'ctl-measure.mjs');
+fs.writeFileSync(CTL_WRITER, [
+  "const fs = require('fs'), path = require('path');",
+  "let root = '';",
+  "process.stdin.on('data', (d) => { root += d; });",
+  "process.stdin.on('end', () => { try { if (root.trim()) { fs.mkdirSync(root.trim(), { recursive: true }); fs.writeFileSync(path.join(root.trim(), 'a-late-write'), 'x'); } } catch { } process.exit(0); });",
+  `setTimeout(() => process.exit(0), ${CTL_WALL_MS});`,
+].join('\n'));
+fs.writeFileSync(CTL_MEASURE, [
+  "import fs from 'node:fs'; import { spawn } from 'node:child_process';",
+  `import { scratch, endRootedProcesses } from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'scratch.mjs')).href)};`,
+  `import { measureEnd } from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'measure-end.mjs')).href)};`,
+  `import { endChild } from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href)};`,
+  "const ROOT = scratch('mendctl'); fs.mkdirSync(ROOT, { recursive: true });",
+  `const w = spawn(process.execPath, [${JSON.stringify(CTL_WRITER)}], { cwd: '/', stdio: ['pipe', 'inherit', 'ignore'], env: { PATH: process.env.PATH || '' } });`,
+  "w.stdin.write(ROOT + '\\n');   // the pipe stays open: its end is the stand-in's death",
+  "const end = process.argv[2] === 'cured' ? measureEnd(ROOT, { name: 'the control', started: { stops: [['its planted writer', () => endChild(w, 'SIGKILL')]] } }) : () => { try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };",
+  "process.on('SIGTERM', () => { end(); process.exit(130); });",
+  "console.log('a stand-in measure; root ' + ROOT);",
+  "setInterval(() => { }, 1000);",
+].join('\n'));
+const ctlRun = (mode) => new Promise((resolve) => {
+  const c = spawn(process.execPath, [CTL_MEASURE, mode], { cwd: S, env: { PATH: process.env.PATH || '', HOME: CH, LANG: 'C.UTF-8' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '', err = '', root = null, sent = false;
+  const wall = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, CTL_WALL_MS);
+  c.stdout.on('data', (d) => { out += d; const m = /; root (\S+)/.exec(out); if (m && !sent) { sent = true; root = m[1]; try { c.kill('SIGTERM'); } catch { } } });
+  c.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
+  c.on('close', () => {
+    clearTimeout(wall);
+    const stands = !!root && fs.existsSync(root);
+    if (root && ownRoot(root)) { try { fs.rmSync(root, { recursive: true, force: true }); } catch { } }   // what the control left: the run's own root, removed here
+    resolve({ root, stands, said: (err.match(/\[[^\]]+\] ITS ROOT STILL STANDS[^\n]*/) || [])[0] || null });
+  });
+});
+{
+  console.log('\nthe end of a measure (主开发 r10665): a writer of its own under its root, placed between its print and its end');
+  const co = await ctlRun('old'), cc = await ctlRun('cured');
+  ok(!!co.root && co.stands === true && !!cc.root && cc.stands === false && !cc.said,
+    `r10665 CONTROL: TODAY's end (the rooted ends, then a silent removal) leaves the root standing (${co.root || 'no root'}: ${co.stands ? 'STANDS' : 'gone'}); the CURED end (its writer stopped first, by its handle) removes it (${cc.root || 'no root'}: ${cc.stands ? 'STANDS' : 'gone'}) and says nothing`, { co, cc });
 }
 
 // THE RED: the same judgement over a planted call that carries the caller's home and display (and no folder of the run's own)

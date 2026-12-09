@@ -20,7 +20,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
+import { measureEnd } from './lib/measure-end.mjs';   // 主开发 r10665: the law for a measure's end (stop its writers, then remove, then say)
 import { idOf, endId } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
 import { tiedUnder, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
 const require = createRequire(import.meta.url);
@@ -40,12 +41,8 @@ for (const d of [path.join(KH, '.agent-browser'), KXD, KT]) fs.mkdirSync(d, { re
 // driver's HOME is the run's own (kenv — its version ask too). Read with a stand-in driver by test-measure-scripts-scrub.
 const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), { roots: [ROOT], tmp: KT, runnerNames: false });
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
-let cleaned = false;
-function cleanup() {
-  if (cleaned) return; cleaned = true;
-  try { endRootedProcesses(ROOT); } catch { /* none */ }
-  try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ }
-}
+const started = { servers: [] };   // r10665: what this run starts that writes under its root
+const cleanup = measureEnd(ROOT, { name: 'measure-dialog-hold', started, writer: path.join(WT, 'src/store-writer.js') });
 process.on('exit', cleanup);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(130); });
 
@@ -66,6 +63,7 @@ const srv = http.createServer((req, res) => {
   if (req.url.startsWith('/selfconfirm')) return res.end('<!doctype html><title>SELF-CONFIRM</title><script>setTimeout(() => { document.title = confirm(\'Page asks by itself\') ? \'SELF-YES\' : \'SELF-NO\'; }, 1500);</script>');
   return res.end(`<!doctype html><title>OTHER ${req.url}</title><p>other`);
 }).listen(PORT, '127.0.0.1');
+started.servers.push(srv);
 const U = (p) => `http://127.0.0.1:${PORT}${p}`;
 
 // NOAUTO_USER_CONFIG=1: `noAutoDialog: true` in the machine's user file BEFORE the keeper composes its configs, so the
@@ -74,6 +72,7 @@ if (process.env.NOAUTO_USER_CONFIG === '1') fs.writeFileSync(path.join(KH, '.age
 const quiet = { log() { }, warn() { }, error() { } };
 const KA = 'bk-0000d1a1';
 const kk = Kk.create({ dataDir: path.join(ROOT, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KA]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false });
+started.keeper = kk;
 const report = { version: ver, chrome: CHROME || null, at: new Date().toISOString(), rounds: {} };
 const cfg = kk.configFileFor({ ephemeral: false });
 function run(pairs, args, { timeout = 90000 } = {}) {
