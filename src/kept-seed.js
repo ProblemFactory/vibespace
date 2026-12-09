@@ -244,4 +244,4 @@ module.exports = { dir, isActive, reachBy, load, lookup, lookupAsync, use, keep,
   _setDirForTest: (d) => { DIR = d; index = null; loading = null; broken = null; active = false; said.clear(); lastDrop.clear(); for (const w of writing.values()) w.release(); writing.clear(); },
   _setDropBoundForTest: (n) => { dropBound = n == null ? DROP_BOUND_MS : n; },
   _setWriterForTest: (w) => { writerForTest = w || null; }, _setCeilingForTest: (n) => { ceilingBytes = n == null ? CEILING : n; },
-  _heldForTest: () => held, _stateForTest: () => ({ index, broken, said: [...said], active, lastDrop: new Map(lastDrop), writing: [...writing.keys()] }) };
+  _stateForTest: () => ({ index, broken, said: [...said], active, lastDrop: new Map(lastDrop), writing: [...writing.keys()] }) };

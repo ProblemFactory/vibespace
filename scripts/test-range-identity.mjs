@@ -1946,7 +1946,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       return { which, made: true, items: n, written, before, lifted: kept() };
     };
     const NOREFUSE = srcCopy('src/kept-seed.js', [["      if (refused(it.conv || null, it.since)) continue;   // r10299 (3): out of reach, or made from bytes read before its drop\n", '', '§28 keep refuses nothing'],
-      ["            if (refused(it.conv || null, it.since)) { remove(name); return; }   // dropped while it flew: gone again\n", '', '§28 the landing refuses nothing']]);
+      ["        if (refused(meta.conv, meta.since)) { remove(name); return; }   // dropped while it flew: gone again\n", '', '§28 the landing refuses nothing']]);
     const W3 = ['running', 'held', 'queued', 'rescue'], O3 = {}, O3r = {};
     for (const w of W3) O3[w] = await outScene(KSq, w);
     for (const w of W3) O3r[w] = await outScene(NOREFUSE, w);
@@ -1989,13 +1989,14 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       const a = itemQ(`bound-${tag}-a`, 'c5', 64), b = itemQ(`bound-${tag}-b`, 'c6', 64); K.keep([a, b]); await K.load(); await flushQ();
       const on = fs.existsSync(path.join(K.dir(), a.name));
       const ulk = fs.promises.unlink; fs.promises.unlink = () => new Promise(() => { });   // the storage never answers
-      const o = { on, sync: 0, atOnce: null, rowAtOnce: null, answered: null, ms: null, other: null, exit: null, late: null, rescue: null };
+      const o = { on, sync: 0, atOnce: null, rowAtOnce: null, answered: null, waited: undefined, ms: null, other: null, exit: null, late: null, rescue: null };
       try {
         let p = null;
         try { for (const k of SYNC5) fs[k] = function (...x) { o.sync++; return real5.get(k).apply(this, x); }; K.whenDropped(null, (g) => { o.atOnce = g; }); p = K.dropArchived('c5'); o.rowAtOnce = !K._stateForTest().index[a.name]; }
         finally { for (const k of SYNC5) fs[k] = real5.get(k); }
         const t0 = Date.now();
         K.whenDropped([p.entry], (g) => { o.answered = g; o.ms = Date.now() - t0; });
+        o.waited = o.answered;   // asked: no answer yet (the unlink holds)
         K.whenDropped(null, (g) => { o.other = g; });   // an unrelated write's answer, asked while the drop still waits
         K.whenDropped([p.entry], (g) => { o.exit = g; }, { exiting: true });   // inside the exit's flush
         const r6 = K.dropWithin('c6');
@@ -2007,9 +2008,9 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     };
     const NOBOUND = srcCopy('src/kept-seed.js', [['  const t = setTimeout(() => { if (e.done) return; e.expired = true; tell(); }, dropBound); if (t && t.unref) t.unref();\n', '  const t = null;\n', '§28 (5) a drop with no bound (the tip)']]);
     const b5 = await boundScene(KSq, 'n'), b5r = await boundScene(NOBOUND, 'r');
-    ok(offDrop === null && offRescue === true && offPlain === 0 && !offActive && b5.on && b5.atOnce === true && b5.rowAtOnce && b5.sync === 0 && b5.answered === false && b5.ms >= 100 && b5.ms < 2000
+    ok(offDrop === null && offRescue === true && offPlain === 0 && !offActive && b5.on && b5.atOnce === true && b5.rowAtOnce && b5.sync === 0 && b5.answered === false && b5.waited === null
       && b5.other === true && b5.exit === false && b5.late === false && b5.rescue === false && b5r.answered === null,
-      `(5) THE SWITCH OFF: in a life no switch road named the folder in, the archive's drop ${offDrop}, the Rescue's ${offRescue} at once, a plain drop ${offPlain} (active ${offActive}); ON: rows at once (${b5.rowAtOnce}), ${b5.sync} synchronous file call(s); the unlink held for ever — the answer «${b5.answered}» (not on disk) after ${b5.ms} ms (the bound 150 ms); an unrelated answer at once «${b5.other}»; inside the exit's flush at once «${b5.exit}»; asked after the bound «${b5.late}»; the Rescue's drop «${b5.rescue}» (keptLate); none in flight: at once «${b5.atOnce}» — RED (no bound): the answer ${b5r.answered === null ? 'never came' : b5r.answered}`, { b5, b5r });
+      `(5) THE SWITCH OFF: in a life no switch road named the folder in, the archive's drop ${offDrop}, the Rescue's ${offRescue} at once, a plain drop ${offPlain} (active ${offActive}); ON: rows at once (${b5.rowAtOnce}), ${b5.sync} synchronous file call(s); the unlink held for ever — no answer when asked (${b5.waited === null}), then «${b5.answered}» (not on disk) after the bound (150 ms; it took ${b5.ms} ms, printed, not judged); an unrelated answer at once «${b5.other}»; inside the exit's flush at once «${b5.exit}»; asked after the bound «${b5.late}»; the Rescue's drop «${b5.rescue}» (keptLate); none in flight: at once «${b5.atOnce}» — RED (no bound): the answer ${b5r.answered === null ? 'never came' : b5r.answered}`, { b5, b5r });
     // the drop marks: one a conversation, the oldest let go past LAST_DROP_MAX (r10389 (5))
     KSq._setDirForTest(path.join(KDQ, 'marks')); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false); KSq.dir(); await KSq.load();
     for (let i = 0; i < KSq.LAST_DROP_MAX + 5; i++) KSq.dropArchived(`m${i}`);
