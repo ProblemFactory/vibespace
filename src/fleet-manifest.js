@@ -183,7 +183,8 @@ function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deploy
 /** B-0a39 (主开发 r10351 (D)): A POD THAT HAS ENDED IS NOT THE INSTANCE's. A pod its cluster evicted (phase Failed, reason Evicted — the
  *  cluster's own record of the end) or one that ran to its end (Succeeded) stands on beside its replacement until the owner removes it, and
  *  carries no deletionTimestamp. Read by the closed word status.phase: every road that picks an instance's pod reads through this (the kit's
- *  read of the pod's fleet file, the hand's flag read, the releasing word) → the pods that have not ended, in their order */
+ *  read of the pod's fleet file and of the press in its watch, the hand's flag read and its wait for a pod back, the stage's wait, the
+ *  releasing word) → the pods that have not ended, in their order */
 const ENDED_PHASES = Object.freeze(['Failed', 'Succeeded']);
 function livePods(pods) { return (Array.isArray(pods) ? pods : []).filter((p) => !ENDED_PHASES.includes(String(((p && p.status) || {}).phase || ''))); }
 
@@ -194,20 +195,24 @@ function livePods(pods) { return (Array.isArray(pods) ? pods : []).filter((p) =>
  *  «releasing». `wordsOf` is the runner's reading of one pod ({ ready, reason }); pods null = their read failed, said. → string */
 function releasingWord(pods, now, wordsOf) {
   if (!Array.isArray(pods)) return 'releasing (its pods not read)';
-  pods = livePods(pods);   // B-0a39 (D): an ENDED pod is not the instance's — its record standing on reads no «not back»
+  // B-0a39 (D): an ENDED pod is not the instance's — its record standing on reads no «not back». r10412: what the filter sets aside is
+  // COUNTED (with no live pod the word is never the calm one: «not back (no live pod, N ended)»), and a pod whose stop was asked stays
+  // for the stopping words, ended or not (its object standing past its grace is still the owner's force delete to make)
+  const all = pods, live = livePods(all), endedN = all.length - live.length;
   const minutes = (stamps) => {
     const t = stamps.map((x) => Date.parse(x)).filter(Number.isFinite).sort((a, b) => a - b)[0];
     return Number.isFinite(t) ? `${Math.max(0, Math.round((now - t) / 60000))} min` : '? min';
   };
   const meta = (p) => (p && p.metadata) || {};
-  const stopping = pods.filter((p) => typeof meta(p).deletionTimestamp === 'string');
+  const stopping = all.filter((p) => typeof meta(p).deletionTimestamp === 'string');
   // r7935 (3): a pod's deletionTimestamp is the moment its own GRACE ends (the stop asked + its deletionGracePeriodSeconds). Before it
   // the pod is «stopping», as every ordinary release's old pod is; only past it is it «still stopping», and only then is the owner
   // pointed at a force delete
   const graceEnd = stopping.map((p) => Date.parse(meta(p).deletionTimestamp)).filter(Number.isFinite).sort((a, b) => a - b)[0];
   if (stopping.length && Number.isFinite(graceEnd) && now > graceEnd) return `still stopping (${Math.max(0, Math.round((now - graceEnd) / 60000))} min past its grace: no new pod starts while it stands — a force delete is your own decision)`;
   if (stopping.length) return `stopping${Number.isFinite(graceEnd) ? ` (its grace ends in ${Math.max(0, Math.ceil((graceEnd - now) / 1000))} s)` : ''}`;
-  const notReady = pods.filter((p) => !wordsOf(p).ready);
+  if (!live.length && endedN) return `not back (no live pod, ${endedN} ended)`;
+  const notReady = live.filter((p) => !wordsOf(p).ready);
   if (!notReady.length) return 'releasing';
   const reason = (notReady.map(wordsOf).find((x) => x.reason) || {}).reason;
   return `not back (${minutes(notReady.map((p) => meta(p).creationTimestamp))}${reason ? `, the kubelet says ${reason}` : ''})`;

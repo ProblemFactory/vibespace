@@ -307,7 +307,7 @@ console.log('§6 the status lines and the rights read');
   const evictedPods = { ada: [EVICTED('ada'), RUNNING('ada', '2026-12-a')] };
   const SE = world({ 'u-ada': gone }, { extra: { pods: evictedPods } }), se = cmd(SE, 'status.mjs', ['--id', '2026-12-a']);
   ok(se.code === 0 && /^ {2}u-ada: releasing\b/m.test(se.out) && !/not back/.test(se.out), 'B-0a39 (D): an evicted pod\'s record beside the running pod — the status says «releasing» from the running one, never «not back»', se.out.split('\n').filter((l) => /u-ada/.test(l)));
-  const SER = world({ 'u-ada': gone }, { extra: { pods: evictedPods }, mutate: ['src/fleet-manifest.js', "  pods = livePods(pods);   // B-0a39 (D): an ENDED pod is not the instance's — its record standing on reads no «not back»\n", ''] }), ser = cmd(SER, 'status.mjs', ['--id', '2026-12-a']);
+  const SER = world({ 'u-ada': gone }, { extra: { pods: evictedPods }, mutate: ['src/fleet-manifest.js', '  const all = pods, live = livePods(all), endedN = all.length - live.length;\n', '  const all = pods, live = all, endedN = 0;\n'] }), ser = cmd(SER, 'status.mjs', ['--id', '2026-12-a']);
   ok(/^ {2}u-ada: not back \(/m.test(ser.out), 'RED (every pod the instance\'s, in a copy): the dead record reads «not back» while its replacement runs (the law above bites)', ser.out.split('\n').filter((l) => /u-ada/.test(l)));
   // r7760 (1b): the service's log, read once and bounded, judged against its own closed words
   const LOGW = (extra) => world({ 'u-ada': REL('ada') }, { extra: { standing: { policy: true, policyBinding: true, service: { replicas: 1 }, configmaps: {}, roles: {}, bindings: {}, secrets: {} }, ...extra } });
@@ -590,7 +590,7 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   // RED (the kit's copy that takes the first pod with no stop asked, its wait shortened to 1.5 s in the copy only): the evicted pod is
   // asked, the cluster refuses the exec, the measure says «not read» with that refusal's words
   const KR = kitWorld({ pods: { ada: [RUNNING('ada', '2026-11-a')], bo: [EVICTED('bo'), RUNNING('bo', '2026-11-a')], cy: [RUNNING('cy', '2026-11-a')] } }, [
-    ['deploy/fleet-release/accept.mjs', '    const pod = M.livePods(readPods(run, o.namespace, user) || []).find(', '    const pod = (readPods(run, o.namespace, user) || []).find('],
+    ['deploy/fleet-release/accept.mjs', '    const listed = readPods(run, o.namespace, user) || [], pod = M.livePods(listed).find(', '    const listed = readPods(run, o.namespace, user) || [], pod = listed.find('],
     ['deploy/fleet-release/accept.mjs', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 15 * 60000, everyMs: 10000 });', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 1500, everyMs: 500 });']]);
   kit(KR, 'read'); kit(KR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
   const kro = kit(KR, 'open', { input: 'yes\n' });
@@ -606,17 +606,19 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const tr = section(KW, 'token-proofs'), toks = Object.keys(stateOf(KW).tokens || {});
   ok(tp.code === 0 && tr.length === 7 && tr.every((r) => r[1] === 'equal') && toks.length === 1 && toks.every((t) => !(tp.out + reportOf(KW) + JSON.stringify(acts(KW).map((a) => a.argv))).includes(t)) && stateOf(KW).ownerLeaked !== true && !fs.readdirSync(KW.run).some((x) => x.startsWith('vs-fleet-stage-')), 'token-proofs: the seven answers AS the token equal the impersonated ones; the token is in no output, no argument and no report; the owner\'s own user never copied; its private file gone', tr.map((r) => `${r[0]}: ${r[1]}`));
   // watch — the press played by the suite (the person, then the service, then the platform), the kit's read-only watch measures
-  const wr = await new Promise((resolve) => {
-    const ch = spawn(process.execPath, [path.join(KW.tree, 'deploy/fleet-release/accept.mjs'), 'watch', ...KIT(KW)], { cwd: KW.w, env: envOf(KW), stdio: ['pipe', 'pipe', 'pipe'] });
+  // B-0a39 (主开发 r10412 (1)): the evicted record of the held workspace stays listed FIRST through the whole press (it stood there since the
+  // open, and the timeline keeps it): the watch reads the press in the RUNNING pod
+  const watchRun = (W2, args = KIT(W2)) => new Promise((resolve) => {
+    const ch = spawn(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), 'watch', ...args], { cwd: W2.w, env: envOf(W2), stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', pressed = false, asked = false;
-    const edit = (fn) => { const p2 = path.join(KW.fake, 'state.json'), x = JSON.parse(fs.readFileSync(p2, 'utf8')); fn(x); fs.writeFileSync(p2, JSON.stringify(x, null, 1)); };
+    const edit = (fn) => { const p2 = path.join(W2.fake, 'state.json'), x = JSON.parse(fs.readFileSync(p2, 'utf8')); fn(x); fs.writeFileSync(p2, JSON.stringify(x, null, 1)); };
     const on = (d) => {
       out += String(d);
       if (!pressed && /PRESS NOW/.test(out)) {
         pressed = true; const at = Date.now();
         edit((x) => { x.flags = { ...(x.flags || {}), bo: MODEL.flagBytes({ v: 1, targetId: K_ID, firstShownAt: at - 60000, wish: { by: 'person', at } }) }; });
-        setTimeout(() => edit((x) => { const now = new Date().toISOString(); x.pods.bo = [pod('bo', '2026-11-a', { stop: now })]; x.serviceLog = [...(x.serviceLog || []), `${now} released bo ${K_ID}`]; x.releases['u-bo'].deployment.spec.paused = false; }), 1200);
-        setTimeout(() => edit((x) => { x.pods.bo = [pod('bo', K_ID, { readyAt: new Date().toISOString() })]; }), 4200);
+        setTimeout(() => edit((x) => { const now = new Date().toISOString(); x.pods.bo = [EVICTED('bo'), pod('bo', '2026-11-a', { stop: now })]; x.serviceLog = [...(x.serviceLog || []), `${now} released bo ${K_ID}`]; x.releases['u-bo'].deployment.spec.paused = false; }), 1200);
+        setTimeout(() => edit((x) => { x.pods.bo = [EVICTED('bo'), pod('bo', K_ID, { readyAt: new Date().toISOString() })]; }), 4200);
       }
       if (!asked && /did the page say it was restarting BEFORE it stopped/.test(out)) { asked = true; ch.stdin.write('yes\n'); }
     };
@@ -624,9 +626,19 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
     const t = setTimeout(() => ch.kill('SIGKILL'), 200000);
     ch.on('close', (code) => { clearTimeout(t); resolve({ code, out }); });
   });
+  const wBefore = acts(KW).length, wr = await watchRun(KW);
   scene('the kit\'s «watch»: the press, the stop, the rebuild', wr);
   const wt = section(KW, 'watch');
   ok(wr.code === 0 && ['(b) a press to the stop', '(c) a rebuild'].every((n) => verdictOf(wt, n) === 'measured') && verdictOf(wt, 'the page said it was restarting BEFORE it stopped (a person\'s eyes)') === A_.AS_EXPECTED && /the service's «released» line/.test(reportOf(KW)), 'watch: (b) the press to the stop and (c) the rebuild MEASURED by the kit\'s own read-only watch while the person pressed; the page\'s words asked of a person', wt);
+  const wExecs = acts(KW).slice(wBefore).filter((a) => a.prog === 'kubectl' && a.argv[0] === 'exec').map((a) => a.argv[1]);
+  ok(wExecs.includes('vibespace-bo-p') && !wExecs.includes('vibespace-bo-gone') && verdictOf(wt, '(b) a press to the stop') === 'measured', 'B-0a39 (D) follow: the watch reads the press in the RUNNING pod — the evicted record listed first is never asked, the press measured', [...new Set(wExecs)]);
+  // RED (the kit's copy whose watch takes the first pod listed; its wait 9 s in the copy's run only): every read of the press is refused,
+  // the kit writes that no press was seen although the person pressed
+  const KRW = kitWorld({}, ['deploy/fleet-release/accept.mjs', '      const pod = M.livePods(pods).find((x) => x && x.metadata) || null;', '      const pod = pods.find((x) => x && x.metadata) || null;']);
+  kit(KRW, 'read'); kit(KRW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }); kit(KRW, 'open', { input: 'yes\n' });
+  { const st0 = stateOf(KRW); st0.pods.bo = [EVICTED('bo'), ...(st0.pods.bo || [])]; fs.writeFileSync(path.join(KRW.fake, 'state.json'), JSON.stringify(st0)); }
+  const wrr = await watchRun(KRW, [...KIT(KRW).slice(0, -2), '--watch-minutes', '0.15']), wtr = section(KRW, 'watch');
+  ok(wrr.code !== 0 && verdictOf(wtr, '(b) a press to the stop') === 'not seen', 'RED (the watch takes the first pod listed, in a copy): the press is asked of the evicted record, refused every time — «not seen» although the person pressed (the law above bites)', (reportOf(KRW).match(/^\| \(b\) .*$/m) || [''])[0].slice(0, 200));
   // close — the plan, the second word, then what stands judged
   const cl = kit(KW, 'close', { input: 'yes\n' });
   scene('the kit\'s «close»', cl);

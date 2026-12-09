@@ -67,7 +67,7 @@ async function main() {
     const b = await waitUntilAsync(() => { const x = readFacts(run, o.namespace, { name: f.release, status: 'deployed' }); return { done: x.paused === false && x.observedGeneration === x.generation, x }; }, { deadlineMs: 30000, everyMs: 2000 });
     if (!b.ok) return 'the patch ran, but the live object does not read released yet (read the status)';
     if (!waitPod) return 'released (read from the live object; its pod restarts on its own)';
-    const w = await waitUntilAsync(() => { const pods = readPods(run, o.namespace, user(f)) || [], words = pods.map(podWords); return { done: words.some((x) => x.ready && x.builtFor === o.id), reason: (words.find((x) => x.reason) || {}).reason || null }; }, { deadlineMs: o.podWaitMinutes * 60000, everyMs: 5000 });
+    const w = await waitUntilAsync(() => { const pods = M.livePods(readPods(run, o.namespace, user(f)) || []), words = pods.map(podWords); return { done: words.some((x) => x.ready && x.builtFor === o.id), reason: (words.find((x) => x.reason) || {}).reason || null }; }, { deadlineMs: o.podWaitMinutes * 60000, everyMs: 5000 });
     return w.ok ? `released and BACK on ${P.shown(o.id, 40)}` : `released — its pod NOT back in ${o.podWaitMinutes} min${w.last && w.last.reason ? ` (the kubelet says ${w.last.reason})` : ''}`;
   };
 

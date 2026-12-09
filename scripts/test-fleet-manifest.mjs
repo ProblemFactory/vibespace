@@ -152,8 +152,16 @@ console.log('§5 a releasing release\'s word from its pods (主开发 r7760 (1a)
   ok(live.length === 3 && M.ENDED_PHASES.join() === 'Failed,Succeeded' && M.livePods(null).length === 0, 'B-0a39 (D): an ended pod (phase Failed — its cluster\'s eviction — or Succeeded) is not the instance\'s; a running one, a pending one and one whose phase was not read are', live.map((p) => (p.status || {}).phase || 'unread'));
   const evicted = [ended({ ready: false, made: 60, phase: 'Failed', why: 'Evicted' }), pod({ ready: true, made: 5 })];
   ok(M.releasingWord(evicted, NOW, words) === 'releasing', `B-0a39 (D): an evicted pod's record beside its running replacement — the word is the running pod's («${M.releasingWord(evicted, NOW, words)}»), never «not back»`);
-  const allPods = mutant("  pods = livePods(pods);   // B-0a39 (D): an ENDED pod is not the instance's — its record standing on reads no «not back»\n", '', 'every pod the instance\'s');
+  const allPods = mutant('  const all = pods, live = livePods(all), endedN = all.length - live.length;\n', '  const all = pods, live = all, endedN = 0;\n', 'every pod the instance\'s');
   ok(/^not back \(60 min\)$/.test(allPods.releasingWord(evicted, NOW, words)), `RED (every pod taken as the instance's, in a copy): «${allPods.releasingWord(evicted, NOW, words)}» while its replacement runs (the law above bites)`);
+  // B-0a39 (D) follow (主开发 r10412 (2)): WHEN EVERY POD HAS ENDED THE WORD IS NOT THE CALM ONE — what the filter set aside is counted and
+  // said; and a pod whose stop was asked stays for the stopping words, ended or not. RED: a copy without the count says «releasing»
+  const onlyEnded = [ended({ ready: false, made: 60, phase: 'Failed', why: 'Evicted' })];
+  ok(M.releasingWord(onlyEnded, NOW, words) === 'not back (no live pod, 1 ended)' && M.releasingWord([], NOW, words) === 'releasing', `B-0a39 (D): only ended records — «${M.releasingWord(onlyEnded, NOW, words)}», never «releasing»; an empty list keeps its word`);
+  const endedStopping = [{ ...ended({ ready: false, made: 900, phase: 'Failed', why: 'Evicted' }), metadata: { creationTimestamp: at(900), deletionTimestamp: at(12) } }];
+  ok(/^still stopping \(12 min past its grace/.test(M.releasingWord(endedStopping, NOW, words)), 'B-0a39 (D): an ended pod whose stop was asked, stuck past its grace, still points the owner at the force delete (the stopping words read every pod)', M.releasingWord(endedStopping, NOW, words));
+  const calm = mutant("  if (!live.length && endedN) return `not back (no live pod, ${endedN} ended)`;\n", '', 'the ended not counted');
+  ok(calm.releasingWord(onlyEnded, NOW, words) === 'releasing', `RED (what the filter set aside not counted, in a copy): only ended records read «${calm.releasingWord(onlyEnded, NOW, words)}» — the calm word with nothing living (the law above bites)`);
   ok(/^stopping/.test(blind.releasingWord([pod({ ready: true, made: 900, stop: 12 })], NOW, words)), 'RED: without the word, a pod stuck past its grace on a lost node reads only «stopping» (the law above bites)');
 }
 
