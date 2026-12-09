@@ -185,6 +185,21 @@ const rec = launched ? L.rec : null;
 const penv = launched ? L.penv : null;   // the keeper's OWN road for a driver call's pairs (attachedEnvFor) — never a field of the record (box row 2033)
 ok(!!penv, `the keeper's launch stands and hands its driver pairs — the keeper's own road (driver ${ver})`, launched ? (L.why || null) : null);
 const ab = (args, timeout = 30000) => new Promise((resolve) => execFile(REAL_AB, args, { env: { ...kenv, ...penv, TMPDIR: KT }, encoding: 'utf8', timeout }, (err, out, er) => resolve(driverReply(err, out, er))));   // the reply as both suites read it
+// r10808 (part eight b's cross): THE PIXELS COUNTED BY COLOUR, by the picture's OWN channels — a capture of the real driver can decode
+// with 3 (an RGB PNG) or 4 (RGBA); grey is the cover's colour in those channels (alpha 255 where there is one). Every other colour counted,
+// the top three said; never a picture kept. The rectangle in the picture's device px, (ox, oy) taken off (a crop's own origin); `but` a
+// rectangle in the same space left out (the button's own pixels: the crop but the note)
+function colourCount(img, x0, y0, x1, y1, grey, ox = 0, oy = 0, but = null) {
+  const others = new Map(); let n = 0, g = 0;
+  if (img) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    if (but && x >= but.x0 && x < but.x1 && y >= but.y0 && y < but.y1) continue;
+    const px = x - ox, py = y - oy; if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue;
+    n++; const o = (py * img.width + px) * img.channels, a = img.channels === 4 ? img.pixels[o + 3] : 255;
+    if (img.pixels[o] === grey[0] && img.pixels[o + 1] === grey[1] && img.pixels[o + 2] === grey[2] && a === 255) g++;
+    else { const k = [img.pixels[o], img.pixels[o + 1], img.pixels[o + 2], ...(img.channels === 4 ? [a] : [])].join(','); others.set(k, (others.get(k) || 0) + 1); }
+  }
+  return { channels: img ? img.channels : 0, n, grey: g, top: [...others.entries()].sort((p, q) => q[1] - p[1]).slice(0, 3) };
+}
 
 try {
   if (!penv) throw new Error('no launch — every scene below is red by its own line');
@@ -644,6 +659,9 @@ try {
       ok(!!img && fields.length === 4 && rows.every(([, v]) => v.all > 0 && v.bad === 0), `⑧ every pixel of the four fields' boxes (a typed name, a typed secret, a typed note, a chosen option) is the cover's grey`, rows);
       const wv = img && words ? notGrey(words) : { bad: 0, all: 0 };
       ok(wv.all > 0 && wv.bad > wv.all / 2, `⑧ the page's own words beside them are NOT covered (${wv.bad} of ${wv.all} pixels not grey)`, wv);
+      // r10808: THE POSITIVE CONTROL of part eight b's colour count — the same counter over a typed field's box in this whole picture (known grey)
+      const f0 = fields[0], cc0 = img && f0 ? colourCount(img, Math.ceil(f0.x * r.ratio), Math.ceil(f0.y * r.ratio), Math.floor((f0.x + f0.w) * r.ratio), Math.floor((f0.y + f0.h) * r.ratio), grey) : null;
+      console.log(`  · ⑧ MEASURE (r10808, the CONTROL of eight b's count): the field ${f0 ? f0.id : 'none'}'s box in the whole picture — channels ${cc0 ? cc0.channels : 'none'}, grey ${cc0 ? cc0.grey : 0} of ${cc0 ? cc0.n : 0}${cc0 && cc0.top.length ? `, other colours ${JSON.stringify(cc0.top)}` : ''} — ${cc0 && cc0.n > 0 && cc0.grey === cc0.n ? 'ALL GREY' : 'NOT ALL GREY'}`);
     } finally { try { med.revoke({ profileId: prof.id, browserKey: 'bk-0000p1c7' }); } catch { /* gone */ } }
   }
   // ── ⑧b UNIT 2e (主开发 r10255 line 10, r10301 (2), r10432): ONE PART through the same kind of REAL scope grant — the real driver's own
@@ -685,13 +703,19 @@ try {
       ok(!!rF && !rF.ok && rF.code === 'picture_part_field', '⑧b a field\'s own ref (the typed text field): NOT TAKEN, by its own name (picture_part_field) — never a picture of a cover alone', said(rF));
       // the part laid over the note's corner: the note's box INSIDE its crop is the cover's grey, pixel by pixel (cover first, then crop)
       const img = rO && rO.ok ? PNGm.decode(rO.png) : null;
-      let bad = 0, all = 0;
+      // r10808: COUNTED BY COLOUR in the picture's OWN channels (the leg read four bytes a pixel and an RGB capture's next pixel as its alpha):
+      // the note's box inside the crop, and the button's own pixels outside the note counted the same way; the verdict words from the counts
+      let ov = null, wh = null;
       if (img && B.qover && B.qnote) {
         const c = B.qover, f = B.qnote, x0 = Math.max(c.x, f.x), y0 = Math.max(c.y, f.y), x1 = Math.min(c.x + c.w, f.x + f.w), y1 = Math.min(c.y + c.h, f.y + f.h);
-        const cx = Math.floor(c.x * rO.ratio), cy = Math.floor(c.y * rO.ratio);
-        for (let y = Math.ceil(y0 * rO.ratio); y < Math.floor(y1 * rO.ratio); y++) for (let x = Math.ceil(x0 * rO.ratio); x < Math.floor(x1 * rO.ratio); x++) { const px = x - cx, py = y - cy; if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue; all++; const o = (py * img.width + px) * img.channels; if (JSON.stringify([...img.pixels.subarray(o, o + 4)]) !== JSON.stringify([...PNGm.COVER_RGBA])) bad++; }
+        const cx = Math.floor(c.x * rO.ratio), cy = Math.floor(c.y * rO.ratio), grey = [...PNGm.COVER_RGBA];
+        const note = { x0: Math.ceil(x0 * rO.ratio), y0: Math.ceil(y0 * rO.ratio), x1: Math.floor(x1 * rO.ratio), y1: Math.floor(y1 * rO.ratio) };
+        ov = colourCount(img, note.x0, note.y0, note.x1, note.y1, grey, cx, cy);
+        wh = colourCount(img, cx, cy, cx + img.width, cy + img.height, grey, cx, cy, note);   // the crop but the note: the button's own pixels
       }
-      ok(!!img && sizeOf(rO, B.qover) && all > 0 && bad === 0, `⑧b a part that MEETS a field (a button laid over the note's corner): TAKEN, and every pixel of the note's box inside its crop is the cover's grey (${all - bad} of ${all})`, { r: said(rO), all, bad });
+      const ovWord = ov && ov.n > 0 ? (ov.grey === ov.n ? 'ALL GREY' : `NOT ALL GREY (${ov.n - ov.grey} of ${ov.n} not grey)`) : 'NOT COUNTED';
+      console.log(`  · ⑧b MEASURE (r10808): the picture's channels ${ov ? ov.channels : 'none'} — the note's box inside the crop: grey ${ov ? ov.grey : 0} of ${ov ? ov.n : 0}${ov && ov.top.length ? `, other colours ${JSON.stringify(ov.top)}` : ''} — ${ovWord}; the button's own pixels outside the note: grey ${wh ? wh.grey : 0} of ${wh ? wh.n : 0}${wh && wh.top.length ? `, its colours ${JSON.stringify(wh.top)}` : ''}`);
+      ok(!!img && sizeOf(rO, B.qover) && !!ov && ov.n > 0 && ov.grey === ov.n, `⑧b a part that MEETS a field (a button laid over the note's corner): TAKEN, and every pixel of the note's box inside its crop is the cover's grey by the picture's own channels (${ov ? ov.grey : 0} of ${ov ? ov.n : 0})`, { r: said(rO), ov });
       // r10717 (2): A MEASURE LINE — do the real driver's ref numbers REPEAT for different parts across two snapshots of one tab? Its
       // positive control first (two snapshots in a row, nothing between: every number must name the same part), then the measure (one
       // part added FIRST on the page between two snapshots). Each verdict word is computed from the printed pairs (r10540), never
