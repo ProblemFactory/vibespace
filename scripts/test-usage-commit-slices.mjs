@@ -54,7 +54,7 @@ const releaseCommit = (src) => { const i = src.indexOf(NEW_HEAD), j = src.indexO
 const TAIL = 'const TAIL_DEDUP_MIN = 256 * 1024, TAIL_DEDUP_MAX = 4 * 1024 * 1024;';
 const smallTail = (src) => cut(src, TAIL, 'const TAIL_DEDUP_MIN = 512, TAIL_DEDUP_MAX = 1024;   // ③: the cold tail window, cut small', 'the tail window');
 const UH_SMALL = M.load('src/usage-history.js', smallTail(SRC), 'small-tail').UsageHistory;
-const UH_NOMARK = M.load('src/usage-history.js', cut(smallTail(SRC), '      const unlanded = await this._unlandedRids();\n', '      const unlanded = null;   // RED ③: the mark never read\n', 'no mark read'), 'no-mark-read').UsageHistory;
+const UH_NOMARK = M.load('src/usage-history.js', cut(smallTail(SRC), '      const unlanded = await this._unlandedRids(Object.keys(shardBuffers).map((sh) => path.basename(sh)));\n', '      const unlanded = null;   // RED ③: the mark never read\n', 'no mark read'), 'no-mark-read').UsageHistory;
 const UH_RELEASE = M.load('src/usage-history.js', releaseCommit(SRC), 'release-commit').UsageHistory;
 const small = smallTail(SRC);
 const UH_DROPOLD = M.load('src/usage-history.js', cut(small, "      if (!keepOld) shards[fn] = { size, ino };", "      shards[fn] = { size, ino };   // RED ⑤: the older entry dropped", 'drop older'), 'drop-older').UsageHistory;

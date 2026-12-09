@@ -44,7 +44,7 @@ const gone = READERS.filter((x) => { try { return !hasFn(read(x.file), x.fn); } 
 ok(!gone.length, `every reader's function is in its file (${READERS.length - gone.length} of ${READERS.length})`, gone.map((x) => `#${x.n} ${x.file} ${x.fn}`));
 ok(verdictOf(READERS.every((x) => DOORS.has(x.door) && RULES[x.rule])), 'every reader names its door and its rule about a repeated request id', READERS.filter((x) => !DOORS.has(x.door) || !RULES[x.rule]).map((x) => x.n));
 ok(verdictOf(READERS.every((x) => !!CAPS[x.cap])), 'every reader says whether it honours the commit\'s cap (主开发 r10737 R5: capped / inherits / no-figure) — a new reader with no answer is red', READERS.filter((x) => !CAPS[x.cap]).map((x) => `#${x.n} ${x.fn}`));
-ok(READERS.filter((x) => x.cap === 'capped').map((x) => x.n).join() === '21' && verdictOf(READERS.filter((x) => x.door === 'cache' || x.door === 'cache+ring' || x.door === 'client').every((x) => x.cap === 'inherits')), 'the cap is held at ONE read — the cache\'s load (#21 its rule, _loadSteps its read); every cache reader inherits it');
+ok(READERS.filter((x) => x.cap === 'capped').map((x) => x.n).join() === '21' && verdictOf(READERS.filter((x) => x.n !== 21 && (x.door === 'cache' || x.door === 'cache+ring' || x.door === 'client')).every((x) => x.cap === 'inherits')), 'the cap is held at ONE read — the cache\'s load (#21 its rule, _loadSteps its read); every cache reader inherits it');
 ok(READERS.filter((x) => x.rule === 'counts-copies').map((x) => x.n).join() === '17', 'exactly one reader counts copies — #17, the growth alarm, on purpose');
 
 console.log('② the sites that name the shards');

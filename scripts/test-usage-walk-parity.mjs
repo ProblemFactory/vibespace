@@ -851,7 +851,7 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
   // the walk appends NOTHING, is dropped by name (`tail-unread`) and leaves `_cursors` as it found it; the next walk refuses the
   // re-read rows. Placed by a stand-in FileHandle read on the shard (0 bytes). RED CONTROL: the release's read (its count unread)
   {
-    const tailLeg = async (UH) => {
+    const tailLeg = async (UH, { dropMark = false } = {}) => {
       const sc = hubScene(300, UH);
       const before = JSON.parse(JSON.stringify(sc.h._cursors));
       sc.add(sc.A, S1, 2); await sc.walk();            // the killed walk's rows landed …
@@ -861,6 +861,9 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
       const shards = new Set(fs.readdirSync(sc.h.dir).filter((f) => /^events-\d{4}-\d{2}\.ndjson$/.test(f)).map((f) => path.join(sc.h.dir, f))), realOpen = fs.promises.open;
       let planted = 0;
       fs.promises.open = async function (f, ...a) { const fh = await realOpen.call(this, f, ...a); if (shards.has(String(f))) fh.read = async (b) => { planted++; return { bytesRead: 0, buffer: b }; }; return fh; };
+      // r10737 R1: a stopped commit's MARK, when the killed walk left one, refuses those rows by itself — the RED's copy runs without it
+      // (removed before its cut walk), as the release had none: the release's tail read alone decides there
+      if (dropMark) { try { fs.unlinkSync(path.join(sc.h.dir, 'commit-unlanded.json')); } catch { } }
       let cut; try { cut = await sc.walk(); } finally { fs.promises.open = realOpen; }
       const mid = sc.rows(), after = await sc.walk(), rows = sc.rows();
       return { cold, planted, cut, mid, after, rows, say: `premise cold ${cold}, ${shards.size} shard(s), ${planted} planted read(s); the cut walk ${JSON.stringify(cut.r && { added: cut.r.added, dropped: cut.r.dropped })}, map ${cut.kept ? 'as found' : 'ADVANCED'}, ${mid.length} rows then; the next walk added ${after.r && after.r.added} reWalked ${after.r && after.r.reWalked}; ${rows.length} rows / ${new Set(rows).size}` };
@@ -875,7 +878,7 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     // the red's copy runs with the ledger's window and hot bound wide open (1e15): the release's knobs at that tip would warm the ledger at
     // once and skip the cold road this red is about — said, as the round asked (r7436)
     class RelLedger extends Rel { constructor(o) { super(o); this.ledgerWindowMs = this.ledgerHotMaxBytes = 1e15; } }
-    const r = await tailLeg(RelLedger);
+    const r = await tailLeg(RelLedger, { dropMark: true });
     ok(r.planted > 0 && r.cut.r && !r.cut.r.dropped && r.rows.length > new Set(r.rows).size,
       'r7308 RED CONTROL: the release\'s tail read (its count unread) finds no request id in the bytes it did not read — the killed walk\'s rows are appended AGAIN (a request counted twice)', r.say);
     // any error of the tail read but «no shard yet» is «not read» too: a directory at December's shard path (EISDIR, the fault
