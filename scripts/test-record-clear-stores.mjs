@@ -1421,7 +1421,7 @@ console.log('§7 wiring pins');
   ]) ok(verdictOf(re.test(strip(read(f)))), `${f}: its door goes through the PURE module`);
   for (const [f, re] of [
     ['src/lib/task-log.js', /clearRecords\(rows\)/], ['src/lib/user-todos-panel.js', /model\.menuFor\(row\.dataset\.id\)/], ['src/lib/inbox-window.js', /model\.menuFor\(id\)/],
-    ['src/lib/session-props.js', /kind: 'status', sessionKey: histKey/], ['src/lib/jobs-panel.js', /kind: 'job', id: j\.id/], ['src/lib/channel-window.js', /kind: 'group-message', groupId, id: rec\.vendorId/],
+    ['src/lib/session-props.js', /kind: 'status', sessionKey: hist\.key/], ['src/lib/jobs-panel.js', /kind: 'job', id: j\.id/], ['src/lib/channel-window.js', /kind: 'group-message', groupId, id: rec\.vendorId/],
   ]) ok(verdictOf(re.test(strip(read(f)))), `${f}: offers "Clear content…" through the ONE client path`);
   const ui = strip(read('src/lib/record-clear-ui.js'));
   ok(gateOf(/createModalShell\(/.test(ui)) && !/\bconfirm\(/.test(ui.replace(/confirmClear|confirm-/g, '')) && verdictOf(/textContent = w \?/.test(ui)), 'the ONE confirm dialog: createModalShell, no native confirm, the record\'s words as TEXT');

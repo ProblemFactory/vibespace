@@ -153,77 +153,150 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
 
   /** The "Now" value — the CURRENT status record's state, reason (a cleared one in this device's words) and detail. */
   const nowHtml = (s) => statusNowHtml(sidebar.getSessionStatus?.(s));   // lane mask-value-shape r4: the row's markup is module-level (a render leg draws the real one)
-  /** The status HISTORY timeline, fetched and drawn into `histList` — the whole render and the select guard's in-place
-   *  repaint below share it (a history entry is a record's words; the store's broadcast is the refetch). */
-  const fillHistory = (histList, s) => {
+  /** The status HISTORY timeline — 主开发 r10600 (lane card-door-in-chat; the law for lists a person acts in): ONE list element for
+   *  the window's life, its rows PATCHED BY THEIR RECORD, never emptied (a whole draw moves the element into the new body: the rows
+   *  stay the same elements); ONE fetch in flight (a burst of this conversation's status changes is one fetch after it settles); a
+   *  fetch that fails says so where the list stands and keeps what was shown (not read is never empty). Only the first draw and a
+   *  status of THIS conversation fetch it (a history entry is a record's words; the store's broadcast is the refetch). */
+  const hist = { el: null, shown: false, ctl: null, gen: 0, last: null, menu: null, key: refKey };
+  const histRows = new Map();   // an entry's key (its kind + its time) → its row element, for the window's life
+  let drawnJobsKey = null;   // r10600: the owned jobs the last draw showed (their memo's key)
+  const histKeyOf = (h) => `${h && h.event === 'vcs' ? 'vcs' : 'status'}|${h && h.at}`;
+  /** what a row SHOWS (equal ⇒ its element stays as it is; the day is in it: a row's time words say the date once it is not today) */
+  const histSig = (h, today) => JSON.stringify([today, h.event || '', h.kind || '', h.state || '', h.reason || '', h.branch || '', h.detail || '', h.cleared || null, isCleared(h), h.setBy || '']);
+  // a row's menu (right-click / long-press): Clear content… — the one confirm dialog; the store's broadcast (session-status-updated)
+  // refetches the history, which patches the row; …and the row's ⋯ (verify r2: the verb had no visible door) opens the same menu under it
+  const clearable = (h) => !!h && !isCleared(h) && !!(h.reason || h.detail || h.branch);
+  const histMenu = (h, x, y) => { const el = showContextMenu(x, y, [{ label: t('Clear content…'), action: () => { clearRecords([{ kind: 'status', sessionKey: hist.key, id: String(h.at), at: h.at, words: h.reason || h.branch || '' }]); } }]); hist.menu = { k: h._vsKey || histKeyOf(h), el }; };
+  const rowEntry = (el) => { const li = el && el.closest && el.closest('.session-history-item'); return li ? li._h || null : null; };
+  const moreBtn = (h) => (clearable(h) ? `<button type="button" class="session-history-more" title="${escHtml(t('More actions'))}" aria-label="${escHtml(t('More actions'))}">⋯</button>` : '');
+  const fillRow = (li, h) => {
+    li.className = 'session-history-item' + (isCleared(h) ? ' rc-row-cleared' : '');
+    li._h = h;
+    const when = new Date(h.at);
+    const tm = whenAt(when);
+    // A NON-STATUS event row (design-unknown-records): the git fact the
+    // agent reported — "push · fix/x" — drawn in the same timeline.
+    if (h.event === 'vcs') {
+      li.innerHTML = `<span class="session-history-time">${escHtml(tm)}</span>`
+        + `<span class="session-history-dot" style="--h-color:var(--text-dim)"></span>`
+        + `<span class="session-history-state">${UI_ICONS.forkBranch || ''} ${escHtml(t('git {kind}', { kind: String(h.kind || '') }))}</span>`
+        + (h.branch ? `<span class="session-history-reason" title="${escHtml(h.branch)}">${escHtml(h.branch)}</span>` : isCleared(h) ? `<span class="session-history-reason rc-cleared">${escHtml(clearedText())}</span>` : '')
+        + `<span class="session-history-by">${escHtml(t('agent'))}</span>` + moreBtn(h);
+      return;
+    }
+    const m = h.state ? (SESSION_STATE_META[h.state] || { label: valueWord('session-state', h.state, t), color: 'var(--text-dim)' }) : null;
+    li.innerHTML = `<span class="session-history-time">${escHtml(tm)}</span>`
+      + `<span class="session-history-dot" style="--h-color:${m ? m.color : 'var(--text-dim)'}"></span>`
+      + `<span class="session-history-state">${escHtml(h.cleared ? t('cleared') : (m?.label || ''))}</span>`
+      + (isCleared(h) ? `<span class="session-history-reason rc-cleared">${escHtml(clearedText())}</span>` : h.reason ? `<span class="session-history-reason" title="${escHtml(h.reason)}">${escHtml(h.reason)}</span>` : '')
+      + `<span class="session-history-by">${h.setBy === 'user' ? escHtml(t('you')) : escHtml(t('agent'))}</span>` + moreBtn(h);
+  };
+  const histEl = () => {
+    if (hist.el) return hist.el;
+    const el = hist.el = document.createElement('div');
+    el.className = 'session-history-list';
+    el.style.marginTop = '4px';
+    el.innerHTML = `<div class="empty-hint" style="padding:2px 0">${escHtml(t('Loading history…'))}</div>`;
+    el.oncontextmenu = (ev) => {
+      const h = rowEntry(ev.target);
+      if (!clearable(h)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      histMenu(h, ev.clientX, ev.clientY);
+    };
+    el.onclick = (ev) => {
+      const more = ev.target.closest('.session-history-more');
+      const h = more && rowEntry(more);
+      if (!clearable(h)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const q = more.getBoundingClientRect();
+      histMenu(h, q.left, q.bottom + 2);
+    };
+    return el;
+  };
+  /** a row under the pointer, the focus or its open menu stays as it is until it is left (its press keeps its element) */
+  const histHeld = (li) => li.matches(':hover') || li.contains(document.activeElement) || (!!hist.menu && !!hist.menu.el && hist.menu.el.isConnected && hist.menu.k === li._k);
+  const paintHistory = () => {
+    const d = hist.last, el = histEl();
+    if (!d) return;
+    el.style.minHeight = '';
+    hist.key = d.key || refKey;   // the key the entries sit under — a "Clear content…" addresses an entry by it + its time
+    const list = (d.history || []).slice(-20).reverse(), today = new Date().toDateString();
+    // two entries of ONE time (a burst written in the same millisecond) are two rows: each keyed by its record, the second of a time #2
+    const seen = new Map();
+    for (const h of list) { const b = histKeyOf(h), c = (seen.get(b) || 0) + 1; seen.set(b, c); h._vsKey = c > 1 ? `${b}#${c}` : b; }
+    const want = new Set(list.map((h) => h._vsKey));
+    // an entry that truly goes closes its open menu: the menu never acts on an entry that is gone
+    if (hist.menu && hist.menu.el && hist.menu.el.isConnected && !want.has(hist.menu.k)) { hist.menu.el.remove(); hist.menu = null; }
+    for (const [k, li] of [...histRows]) if (!want.has(k)) { li.remove(); histRows.delete(k); }
+    const seq = list.map((h) => {
+      const k = h._vsKey, sig = histSig(h, today);
+      let li = histRows.get(k);
+      if (li && li._sig === sig) return li;
+      if (li && histHeld(li)) {
+        if (!li._held) { li._held = true; const again = () => { li._held = false; if (el.isConnected) paintHistory(); }; li.addEventListener('mouseleave', again, { once: true }); li.addEventListener('focusout', again, { once: true }); }
+        return li;
+      }
+      if (!li) { li = document.createElement('div'); li._k = k; histRows.set(k, li); }
+      fillRow(li, h); li._sig = sig;
+      return li;
+    });
+    // an empty list says why in words (r3104 (a): a held store — never «no changes recorded»)
+    if (!list.length) { const w = document.createElement('div'); w.className = 'empty-hint'; w.style.padding = '2px 0'; w.textContent = d?.code === 'status_unread' ? statusListHeldWords() : t('No status changes recorded yet'); seq.unshift(w); }
+    const keep = new Set(seq);
+    for (const n of [...el.children]) if (!keep.has(n)) n.remove();   // a refresh that answered takes the last failure's words away
+    let prev = null;
+    for (const n of seq) { const at = prev ? prev.nextSibling : el.firstChild; if (at !== n && !n.contains(document.activeElement)) el.insertBefore(n, at); prev = n; }
+    hist.shown = true;
+  };
+  const fetchHistory = () => {
+    const s = findSession();
+    if (!s) return;
+    // ONE fetch in flight: a newer need takes the place of the read before it (aborted — its answer, if one still comes, is dropped)
+    if (hist.ctl) { try { hist.ctl.abort(); } catch { } }
+    const ctl = hist.ctl = new AbortController(), my = hist.gen = hist.gen + 1;
     const keys = [refKey, s.webuiId ? 'webui:' + s.webuiId : null].filter(Boolean).join(',');
-    const my = histList._fill = (histList._fill || 0) + 1; // the LATEST fill paints (a repaint while an earlier fetch is in flight)
-    fetch(`/api/session-status/history?sessionKey=${encodeURIComponent(keys)}`).then(r => {
+    fetch(`/api/session-status/history?sessionKey=${encodeURIComponent(keys)}`, { signal: ctl.signal }).then(r => {
       if (!r.ok) throw new Error(`${r.status} ${r.statusText || 'request failed'}`);
       return r.json();
-    }).then(d => {
-      if (!histList.isConnected || histList._fill !== my) return;
-      histList.style.minHeight = '';
-      const hist = (d?.history || []).slice(-20).reverse();
-      const histKey = d?.key || refKey; // the key the entries sit under — a "Clear content…" addresses an entry by it + its time
-      histList.innerHTML = hist.length ? '' : `<div class="empty-hint" style="padding:2px 0">${escHtml(d?.code === 'status_unread' ? statusListHeldWords() : t('No status changes recorded yet'))}</div>`;   // r3104 (a): held — never «no changes recorded»
-      // a row's menu (right-click / long-press): Clear content… — the one confirm dialog; the store's
-      // broadcast (session-status-updated) re-renders this window, which refetches the history
-      // …and the row's ⋯ (verify r2: the verb had no visible door) opens the same menu under it
-      const clearable = (h) => !!h && !isCleared(h) && !!(h.reason || h.detail || h.branch);
-      const histMenu = (h, x, y) => showContextMenu(x, y, [{ label: t('Clear content…'), action: () => { clearRecords([{ kind: 'status', sessionKey: histKey, id: String(h.at), at: h.at, words: h.reason || h.branch || '' }]); } }]);
-      const rowEntry = (el) => { const li = el && el.closest && el.closest('.session-history-item'); return li ? hist[Number(li.dataset.idx)] : null; };
-      histList.oncontextmenu = (ev) => {
-        const h = rowEntry(ev.target);
-        if (!clearable(h)) return;
-        ev.preventDefault(); ev.stopPropagation();
-        histMenu(h, ev.clientX, ev.clientY);
-      };
-      histList.onclick = (ev) => {
-        const more = ev.target.closest('.session-history-more');
-        const h = more && rowEntry(more);
-        if (!clearable(h)) return;
-        ev.preventDefault(); ev.stopPropagation();
-        const q = more.getBoundingClientRect();
-        histMenu(h, q.left, q.bottom + 2);
-      };
-      const moreBtn = (h) => (clearable(h) ? `<button type="button" class="session-history-more" title="${escHtml(t('More actions'))}" aria-label="${escHtml(t('More actions'))}">⋯</button>` : '');
-      const today = new Date().toDateString();
-      for (const h of hist) {
-        const li = document.createElement('div');
-        li.className = 'session-history-item' + (isCleared(h) ? ' rc-row-cleared' : '');
-        li.dataset.idx = String(hist.indexOf(h));
-        const when = new Date(h.at);
-        const tm = whenAt(when);
-        // A NON-STATUS event row (design-unknown-records): the git fact the
-        // agent reported — "push · fix/x" — drawn in the same timeline.
-        if (h.event === 'vcs') {
-          li.innerHTML = `<span class="session-history-time">${escHtml(tm)}</span>`
-            + `<span class="session-history-dot" style="--h-color:var(--text-dim)"></span>`
-            + `<span class="session-history-state">${UI_ICONS.forkBranch || ''} ${escHtml(t('git {kind}', { kind: String(h.kind || '') }))}</span>`
-            + (h.branch ? `<span class="session-history-reason" title="${escHtml(h.branch)}">${escHtml(h.branch)}</span>` : isCleared(h) ? `<span class="session-history-reason rc-cleared">${escHtml(clearedText())}</span>` : '')
-            + `<span class="session-history-by">${escHtml(t('agent'))}</span>` + moreBtn(h);
-          histList.appendChild(li);
-          continue;
-        }
-        const m = h.state ? (SESSION_STATE_META[h.state] || { label: valueWord('session-state', h.state, t), color: 'var(--text-dim)' }) : null;
-        li.innerHTML = `<span class="session-history-time">${escHtml(tm)}</span>`
-          + `<span class="session-history-dot" style="--h-color:${m ? m.color : 'var(--text-dim)'}"></span>`
-          + `<span class="session-history-state">${escHtml(h.cleared ? t('cleared') : (m?.label || ''))}</span>`
-          + (isCleared(h) ? `<span class="session-history-reason rc-cleared">${escHtml(clearedText())}</span>` : h.reason ? `<span class="session-history-reason" title="${escHtml(h.reason)}">${escHtml(h.reason)}</span>` : '')
-          + `<span class="session-history-by">${h.setBy === 'user' ? escHtml(t('you')) : escHtml(t('agent'))}</span>` + moreBtn(h);
-        histList.appendChild(li);
-      }
-    }).catch((e) => {
-      // A permanent "Loading history…" is indistinguishable from an op still
-      // in progress — terminate the section honestly and let the broadcast-
-      // driven re-render be the retry.
-      if (!histList.isConnected || histList._fill !== my) return;
-      histList.style.minHeight = '';
-      histList.innerHTML = `<div class="usage-warn" style="padding:2px 0">${escHtml(t('Couldn’t load the status history — {reason}', { reason: e?.message || t('server unreachable') }))}</div>`;
-    });
+    }).then((d) => { if (my !== hist.gen) return; hist.last = d || {}; paintHistory(); }).catch((e) => {   // the latest need paints (r5 ④)
+      // A permanent "Loading history…" is indistinguishable from an op still in progress — the section says the failure; a list
+      // already shown KEEPS its rows and says it above them (the next status of this conversation is the retry)
+      if (my !== hist.gen || (e && e.name === 'AbortError')) return;   // a read a newer one took the place of says nothing
+      const el = histEl(), words = t('Couldn’t load the status history — {reason}', { reason: e?.message || t('server unreachable') });
+      el.style.minHeight = '';
+      if (!hist.shown) { el.innerHTML = `<div class="usage-warn" style="padding:2px 0">${escHtml(words)}</div>`; return; }
+      let w = el.querySelector(':scope > .usage-warn');
+      if (!w) { w = document.createElement('div'); w.className = 'usage-warn'; w.style.padding = '2px 0'; el.prepend(w); }
+      w.textContent = words;
+    }).finally(() => { if (hist.ctl === ctl) hist.ctl = null; });
   };
-
+  /** r10600: where the keyboard stands in the window, found again after a whole draw (a history row is the same element) */
+  const focusOf = () => {
+    const a = document.activeElement;
+    if (!a || a === body || !body.contains(a)) return null;
+    if (hist.el && hist.el.contains(a)) return { el: a };
+    const sec = a.closest('.task-detail-section'), lab = sec && sec.querySelector('.task-detail-label');
+    const sel = a.tagName.toLowerCase() + String(a.className || '').trim().split(/\s+/).filter(Boolean).map((c) => '.' + CSS.escape(c)).join('');
+    return { label: lab ? lab.textContent : null, sel, i: sec ? [...sec.querySelectorAll(sel)].indexOf(a) : -1, range: typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null };
+  };
+  const refocus = (f) => {
+    if (!f) return;
+    let el = f.el && f.el.isConnected ? f.el : null;
+    if (!el && f.label != null) { const sec = [...body.querySelectorAll('.task-detail-section')].find((x) => x.querySelector('.task-detail-label')?.textContent === f.label); el = sec && f.i >= 0 ? sec.querySelectorAll(f.sel)[f.i] : null; }
+    if (!el) return;
+    try { el.focus({ preventScroll: true }); if (f.range && typeof el.setSelectionRange === 'function') el.setSelectionRange(f.range[0], f.range[1]); } catch { }
+  };
+  // r10600: what the window SHOWS from the broadcasts that reach it — this conversation's row (but its turn, which it never draws),
+  // the accounts, its name and config, the Task Groups it lists — equal at the settle ⇒ nothing is drawn and nothing fetched
+  let lastViewSig = null;
+  const viewSig = () => {
+    const s = findSession();
+    if (!s) return null;
+    const { turn: _turn, ...row } = s;
+    const groups = (sidebar._tasks || []).filter((g) => !g.archived).map((g) => [g.id, g.title, g.jobNotify ?? null, app.sidebar?.getTaskColor ? app.sidebar.getTaskColor(g) : null]);
+    try { return JSON.stringify([row, app._accounts?.accounts || [], sidebar.getCustomName(s) || '', sidebar.getSessionConfig?.(s) || {}, groups, (sidebar._getSessionTasks?.(s) || []).map((x) => x.id), (sidebar._getSessionTaskGroups?.(s) || []).map((x) => x.id), !!sidebar._tasksUnread]); } catch { return `unread ${Date.now()}`; }
+  };
   const render = () => {
     const s = findSession();
     if (!s) { body.innerHTML = `<div class="empty-hint">${escHtml(t('Session no longer known (transcript gone from discovery).'))}</div>`; return; }
@@ -234,15 +307,14 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     if (root.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') {
       const nv = root.querySelector('.sp-now-value');
       if (nv) { const h = nowHtml(s); if (nv.innerHTML !== h) nv.innerHTML = h; }
-      const hl = root.querySelector('.session-history-list');
-      if (hl) fillHistory(hl, s);
       return;
     }
     // a rebuild keeps the reader's place: the scroll offset is put back below, and the two lists that refill
     // asynchronously hold their old height until their answer paints (else the content under them jumps by it)
     const keepTop = body.scrollTop;
     const heldHeight = (sel) => { const n = body.querySelector(sel); return n ? n.offsetHeight : 0; };
-    const histHeld = heldHeight('.session-history-list'), stepsHeld = heldHeight('.session-steps-list');
+    const stepsHeld = heldHeight('.session-steps-list');
+    const kept = focusOf();   // r10600: the focus stays (found again below)
     body.innerHTML = '';
     const customName = sidebar.getCustomName(s);
     const displayName = customName || s.name || s.webuiName || (s.cwd || '').split('/').pop() || s.sessionId;
@@ -304,14 +376,9 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     chg.onclick = () => sidebar._showSessionStatusPopover?.(chg, s);
     stRow.appendChild(chg);
     stSec.appendChild(stRow);
-    // History timeline
-    const histList = document.createElement('div');
-    histList.className = 'session-history-list';
-    histList.style.marginTop = '4px';
-    histList.innerHTML = `<div class="empty-hint" style="padding:2px 0">${escHtml(t('Loading history…'))}</div>`;
-    if (histHeld) histList.style.minHeight = histHeld + 'px';
-    stSec.appendChild(histList);
-    fillHistory(histList, s);
+    // History timeline — THE SAME element across draws (r10600): fetched at the first draw, then by this conversation's status only
+    stSec.appendChild(histEl());
+    if (!hist.shown && !hist.ctl) fetchHistory();
 
     // ── AT ITS START (lane mask-value-shape, the strip's step two — page §4: the details' homes off the chat window's strip): a
     // tool that did not start (the init frame's health rows, the start card's own words) and the kinds of record the agent's
@@ -913,6 +980,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
       {
         const conv = s.backendSessionId || s.claudeSessionId || '';
         const oj = ownedJobs(conv, () => { if (root.isConnected) render(); });
+        drawnJobsKey = oj ? oj.key ?? null : null;   // r10600: what this draw showed of them (a job change draws only when it moved)
         const rows = oj && Array.isArray(oj.rows) ? oj.rows : null;
         const list = document.createElement('div');
         list.className = 'session-detail-row sp-owned-jobs';
@@ -1055,6 +1123,8 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
         if (fm.door === 'restart' && typeof app.restartConversationInPlace === 'function') { const rb = textBtn(restartDoorWords(), () => app.restartConversationInPlace(s)); rb.prepend(uiIcon('refresh', 12)); fcSec.appendChild(rb); }   // the tree's own icon, never a glyph (r5839 (7))
       }
     }
+    refocus(kept);
+    lastViewSig = viewSig();
     body.scrollTop = keepTop;
   };
 
@@ -1068,22 +1138,35 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const mine = new Set([refKey, s && s.webuiId ? 'webui:' + s.webuiId : null].filter(Boolean));
     return [...Object.keys(msg.statuses || {}), ...(msg.removed || []), ...(msg.cleared || []).map((c) => c && c.key)].some((k) => mine.has(k));
   };
+  // r10600 (lane card-door-in-chat): what a burst asked for, done ONCE when it settles — a status of THIS conversation repaints its
+  // «Now» line in place and refetches the history (one fetch in flight); a job change re-asks the jobs it owns and draws only when
+  // they moved; every other kind draws the window only when what it shows moved (viewSig)
+  const due = { draw: false, status: false, jobs: false, force: false };
+  const settle = () => {
+    renderTimer = null;
+    const s = findSession();
+    if (due.status && s) { const nv = root.querySelector('.sp-now-value'); if (nv) { const h = nowHtml(s); if (nv.innerHTML !== h) nv.innerHTML = h; } fetchHistory(); }
+    if (due.jobs && s) { const conv = s.backendSessionId || s.claudeSessionId || ''; ownedJobs(conv, () => { if (root.isConnected && (ownedJobsMemo.get(conv)?.key ?? null) !== drawnJobsKey) render(); }); }
+    const draw = due.force || !s || (due.draw && viewSig() !== lastViewSig);
+    due.draw = due.status = due.jobs = due.force = false;
+    if (draw) render();
+  };
+  const soon = () => { clearTimeout(renderTimer); renderTimer = setTimeout(settle, 300); };
   const onMsg = (msg) => {
     // G2 (verify r1): the owned-jobs list follows every job change (a clear's jobs-updated included) — dropped, re-asked
-    if (msg.type === 'jobs-updated') { dropOwnedJobs(); clearTimeout(renderTimer); renderTimer = setTimeout(() => { renderTimer = null; render(); }, 300); return; }
+    if (msg.type === 'jobs-updated') { dropOwnedJobs(); due.jobs = true; soon(); return; }
     if (!['tasks-updated', 'session-status-updated', 'active-sessions', 'accounts-updated', 'user-state-updated'].includes(msg.type)) return;
     // lane task-group-fanout: a delta that moves nothing this window draws (an Activity line, a Backlog item; another
     // conversation's status) repaints nothing — and refetches no history
     if (msg.type === 'tasks-updated' && !metaChanged(msg)) return;
-    if (msg.type === 'session-status-updated' && typeof msg.seq === 'number' && !statusNamesMe(msg)) return;
-    clearTimeout(renderTimer);
-    renderTimer = setTimeout(() => { renderTimer = null; render(); }, 300);
+    if (msg.type === 'session-status-updated') { if (typeof msg.seq === 'number' && !statusNamesMe(msg)) return; due.status = true; soon(); return; }
+    due.draw = true; soon();
   };
   app.ws.onGlobal(onMsg);
   // a start fact of THIS conversation changed (its status bar's 'vs-start-facts'): the «At its start» section re-reads it
   window.addEventListener('vs-start-facts', (e) => {
     const s = findSession(); if (!s || !e.detail || (e.detail.sessionId !== s.webuiId && e.detail.sessionId !== s.sessionId)) return;
-    clearTimeout(renderTimer); renderTimer = setTimeout(() => { renderTimer = null; render(); }, 300);
+    due.force = true; soon();
   }, { signal: winInfo._listenerCtl?.signal });
   // lane S2 (naive study 2, T5: "Esc does not close it"): Esc closes the Properties window when focus is inside it
   // and nothing of its own is open — a floating popover / an open <select> list takes the key first (the global
