@@ -1033,7 +1033,11 @@ export function installChatSeek(ChatView) {
     const endLoad = this._beginHistoryLoad(t('Jumping to that point in the conversation…'));
     // 主开发 r10016 (a): the jump's own record — the map's file it carries, the counts (a stand-in view that has no record — test-conversation-needs's
     // — is read as the switch off, by its `?.` calls, as this road's other helpers)
-    const rec = this._askRecord?.('tele', this._gapMapFile) || { door: 'tele', file: this._gapMapFile || null, on: false };
+    // 主开发 r10742 (1): a SEARCH HIT's jump carries the mark of the file its line was found in (the bar's: jumpToFileMatch hands it, once);
+    // every other jump carries the map's
+    const teleFile = this._teleFileNext || this._gapMapFile;
+    this._teleFileNext = null;
+    const rec = this._askRecord?.('tele', teleFile) || { door: 'tele', file: teleFile || null, on: false };
     const still = (o) => !this._askStill || this._askStill(rec, o);
     for (;;) {
       r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
@@ -1176,7 +1180,7 @@ export function installChatSeek(ChatView) {
     }
     let el = byId() || this._gapElForLine(line);          // fast path: already in the loaded slab
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });
-    if (!el) { await this._seekTeleport(line); if (this._lastTeleportRefused) return null; await settle(); }   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
+    if (!el) { this._teleFileNext = match.file || null; await this._seekTeleport(line); if (this._lastTeleportRefused) return null; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
     const target = byId() || (match.id ? null : this._nearestElByTs(match.ts)) || this._gapElForLine(line);
     if (target) { this._scrollElStable(target); this._reportVisibleTsRange(); }
     return target;

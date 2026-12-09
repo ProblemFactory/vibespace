@@ -137,7 +137,7 @@ function setup(ctx) {
     // E7 STEP TWO (主开发 r9479, law 1 — A POSITION NAMES ITS FILE): a line ask carries back the MARK of the file its line belongs to (`file`,
     // the hub's own short hash, src/transcript-service.js fileMark); the at road's answers name it
     const fileQ = typeof req.query.file === 'string' && req.query.file ? req.query.file : '';   // r9361: only an OLDER page is refused — a closed road's probe or teleport is answered as the release answers it
-    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1', always: (at && !atWhy) || (pageAsk && !!fileQ && !ref.host), mark: (at && !atWhy) || !!fileQ });   // r8097 (1): a person's press asks the machine
+    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1', always: (at && !atWhy) || (pageAsk && !ref.host), mark: (at && !atWhy) || !!fileQ || pageAsk });   // r8097 (1): a person's press asks the machine
     // Carry a remote failure to the client: "no transcript" and "the machine
     // holding it was unreachable" produce the same empty view otherwise.
     // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
@@ -157,9 +157,9 @@ function setup(ctx) {
     const causeOf = (e) => (e && SEAM_CAUSES.has(e.code) ? e.code : null);   // r1243 / r1461: which door refused, when again (the pure answer below)
     if (refused) return readerRefused(refused);
     // 主开发 r10702 (c), law 1 at the search bar: a page ask that carries the road's mark (`file`) of ANOTHER file — an adopted fork, a
-    // replaced file — is refused BY NAME before any read, with the present mark (the bar searches again in the present file, said). A
-    // file the hub holds whole is asked `always` for such an ask (its own machine only: a paired machine's road gets no mark), so its
-    // mark is read too; an ask with no mark is answered as before
+    // replaced file — is refused BY NAME before any read, with the present mark (the bar searches again in the present file, said). Every
+    // page ask reads its file's mark, a file the hub holds whole `always` (its own machine only: a paired machine's road gets no mark),
+    // and the page NAMES it (`file`, r10742 (2)): a bar whose view holds no mark takes the first page's and sends it with every later page
     if (pageAsk && fileQ && gap && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file });
     if (pageAsk) {
       // THE PAGE (src/transcript-service.js searchPage): { hits: [{ id, line, ts, role, preview, index?, hubOnly? }], covered, notSearched,
@@ -176,7 +176,7 @@ function setup(ctx) {
       try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); return res.status(code ? 503 : 502).json({ error: code || 'search-failed', code: code || 'search-failed' }); }   // a cause by its code word, never «no match»
       if (page && page.stopped) return res.end();   // nobody to answer
-      return res.json(page);   // E5: never the query (ruling (5))
+      return res.json(gap && gap.file && page && Array.isArray(page.hits) ? { ...page, file: gap.file } : page);   // E5: never the query (ruling (5)); 主开发 r10742 (2): the page names the file it was read from (its mark)
     }
     // 主开发 r10462 (1): THE ROAD's END IS KNOWN FROM THE REPLY — an ask that still carries the road's word (a page opened under it) and finds no
     // gap because the road is closed (a file the hub holds whole keeps one only on the road) is told so by name, whatever its door

@@ -511,7 +511,7 @@ console.log('§⑧ THE ROUTE\'s PAGE ASK: a file of 34 MiB or less and one past 
 SECT.push(['⑧', Date.now()]);
 {
   await journaled(async () => { small = await askOf(H8, SIDKEY, CSID, QK); big = await askOf(H8, SIDKEY2, CSID2, QK); none = await askOf(H8, SIDKEY, CSID, 'zzqx-absent'); }, RJ);
-  const SHAPE = J(['before', 'covered', 'hits', 'more', 'notSearched']), shapeOf = (b) => J(Object.keys((b && typeof b === 'object') ? b : {}).sort());
+  const SHAPE = J(['before', 'covered', 'file', 'hits', 'more', 'notSearched']),   /* 主开发 r10742 (2): the page names the file it was read from */ shapeOf = (b) => J(Object.keys((b && typeof b === 'object') ? b : {}).sort());
   const gapS = CX.jsonlGapInfo(KF.fp), gapB = CX.jsonlGapInfo(BGF.fp), sizeB = fs.statSync(BGF.fp).size;
   const desc = (hs) => hs.every((h, i) => i === 0 || h.line <= hs[i - 1].line);
   const sh = (small.body && small.body.hits) || [], bh = (big.body && big.body.hits) || [];
@@ -560,7 +560,7 @@ SECT.push(['⑧b', Date.now()]);
   const hitsOf = (r) => (r && r.body && Array.isArray(r.body.hits) ? r.body.hits.map((h) => h.id) : null);
   const REFUSAL = "    if (pageAsk && fileQ && gap && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file });\n";
   const noRefusal = await ask(routeOf(MUT.load(RS_REL, anchored(RS_SRC, REFUSAL, '', 'the search refusal left out'), 'no-search-refusal')), SIDKEY2, CSID2, 'AAAAAAAAAAAAAAAA');
-  const noAlways = await ask(routeOf(MUT.load(RS_REL, anchored(RS_SRC, 'always: (at && !atWhy) || (pageAsk && !!fileQ && !ref.host), ', 'always: at && !atWhy, ', 'the page ask not asked always'), 'no-always')), SIDKEY, CSID, 'AAAAAAAAAAAAAAAA');
+  const noAlways = await ask(routeOf(MUT.load(RS_REL, anchored(RS_SRC, 'always: (at && !atWhy) || (pageAsk && !ref.host), ', 'always: at && !atWhy, ', 'the page ask not asked always'), 'no-always')), SIDKEY, CSID, 'AAAAAAAAAAAAAAAA');
   ok(!!MS && !!MB && MS !== MB && J(Object.keys(moved.s.body).sort()) === J(['file', 'refused']) && J(Object.keys(moved.b.body).sort()) === J(['file', 'refused'])
      && J(hitsOf(same.s)) === J(hitsOf(small)) && J(hitsOf(same.b)) === J(hitsOf(big)) && (hitsOf(small) || []).length > 0 && (hitsOf(big) || []).length > 0,
     `another file's mark is refused by name before the search runs (the small file, held whole: ${J(moved.s.body)}; the big one: ${J(moved.b.body)}); the present mark is answered as an ask with none was (${(hitsOf(same.s) || []).length} and ${(hitsOf(same.b) || []).length} hits)`,
@@ -576,7 +576,7 @@ SECT.push(['⑨', Date.now()]);
   const bare = (b) => J({ ...(b || {}), hits: ((b && b.hits) || []).map(({ preview, ...h }) => h) });
   const echoed = [small, big].filter((r) => bare(r.body).toLowerCase().includes(QK)).length + (J(none.body).includes('zzqx') ? 1 : 0);
   const inJournal = [QK, 'zzqx'].filter((q) => RJ.join('').toLowerCase().includes(q));
-  const ECHO = anchored(RS_SRC, '      return res.json(page);   // E5: never the query (ruling (5))', '      return res.json({ ...page, query: String(req.query.search) });', 'echoes the query');
+  const ECHO = anchored(RS_SRC, '      return res.json(gap && gap.file && page && Array.isArray(page.hits) ? { ...page, file: gap.file } : page);', '      return res.json({ ...page, query: String(req.query.search) });', 'echoes the query');
   const rEcho = await askOf(routeOf(MUT.load(RS_REL, ECHO, 'echoes')), SIDKEY, CSID, 'zzqx-absent');
   ok(echoed === 0 && inJournal.length === 0 && none.code === 200 && none.body.hits.length === 0 && none.body.notSearched.length === 0 && (small.body.hits || []).every((h) => String(h.preview).toLowerCase().includes(QK)),
     `three answers (two with hits, one with none) carry no query but in a preview's card text, and the journal while they were answered (${RJ.length} writes) none`, { echoed, inJournal });
@@ -1511,6 +1511,63 @@ SECT.push(['㉕', Date.now()]);
   const red = await run(NORESTART, A, { _fileMark: () => 'MARK-A' });
   ok(J(red.ids) === J(['m:msg_e5p0000005', 'm:msg_e5p0000004']) && red.asked.length === 2,
     `RED (the bar without its restart): the moved file's hits are kept as the search's (${J(red.ids)}), nothing asked of the present file`, red);
+}
+
+console.log('§㉗ ONE FILE FROM THE FIRST PAGE ON, AND A PRESS ATTENDED (主开发 r10742): the page names its file; a hit\'s jump carries the bar\'s mark');
+SECT.push(['㉗', Date.now()]);
+{
+  // (2) the page ask NAMES the file it was read from (`file`, the hub's mark) — asked with no mark too; a bar whose view holds no mark takes
+  //     the first page's and sends it with every later page (the search is of ONE file from its first page on). RED: the bar that never learns
+  // (1) after the bar searched again in the present file, its hits name THAT file, and a press's jump carries it (jumpToFileMatch hands it
+  //     to the teleport, once) — the hit lands on its own card in the present file; a file moved again since: the road's own «moved» row.
+  //     RED: the jump that drops the hit's mark (the view's map mark rides: the stale file's, refused as moved — the hit lands nowhere)
+  const named = { s: await askOf(H8, SIDKEY, CSID, QK), b: await askOf(H8, SIDKEY2, CSID2, QK) };
+  const MS2 = await GET(H8, { backend: 'claude', backendSessionId: CSID, cwd: CWD, sid: SIDKEY, search: QK, page: '1', file: 'AAAAAAAAAAAAAAAA' });
+  ok(typeof named.s.body.file === 'string' && named.s.body.file.length === 16 && named.s.body.file === MS2.body.file && typeof named.b.body.file === 'string' && named.b.body.file !== named.s.body.file,
+    `a page asked with no mark names its file (the small one, held whole: ${named.s.body.file}; the big one: ${named.b.body.file}) — the mark a refusal names for it`, { s: named.s.body.file, b: named.b.body.file });
+  const run = async (CSm, answers, own = {}) => {
+    const urls = [];
+    const cs = pageOf(CSm, own);
+    await withFetch(async (u) => { urls.push(urlOf(u)); return answer(answers[urls.length - 1] || { hits: [], covered: null, notSearched: [], more: false, before: null }); }, () => cs._executeSearch('Lantern '));
+    return { cs, asked: urls.map((u) => [u.searchParams.get('before'), u.searchParams.get('file')]) };
+  };
+  const P2 = [{ hits: [hitP(5, 50)], covered: [40, 60], notSearched: [], more: true, before: 40, file: 'MARK-A' }, { hits: [hitP(3, 30)], covered: [0, 40], notSearched: [], more: false, before: null, file: 'MARK-A' }];
+  const learn = await run(CS, P2);
+  const NOLEARN = await bundleSearch(anchored(CS_SRC, "        if (!S.file && data && typeof data.file === 'string' && data.file) S.file = data.file;\n", '', 'the bar that never learns its file'));
+  const blind = await run(NOLEARN, P2);
+  ok(J(learn.asked) === J([[null, null], ['40', 'MARK-A']]) && J(blind.asked) === J([[null, null], ['40', null]]),
+    `a view with no mark: the first page names its file and every later page carries it (${J(learn.asked)}); RED (the bar that never learns): the older page asked with none (${J(blind.asked)})`);
+  const REF = { refused: 'file-moved', file: 'MARK-B' };
+  const again = await run(CS, [REF, { hits: [hitP(9, 90)], covered: [0, 100], notSearched: [], more: false, before: null, file: 'MARK-B' }], { _fileMark: () => 'MARK-A' });
+  const hitFile = again.cs._serverSearchResults.map((h) => h.file);
+  // the press: the real jumpToFileMatch hands the hit's mark to the teleport (once); the real _seekTeleport's ask carries it
+  const SEEK_SRC = read('src/lib/chat-view-seek.js');
+  const fnOf = (SRC, head, next, free = {}) => {
+    const a = SRC.indexOf(head), b = a < 0 ? -1 : SRC.indexOf(next, a);
+    if (a < 0 || b < 0) return null;
+    const src = SRC.slice(a, b).trim().replace(/,$/, '').replace(/^async (\w+)\(/, 'async function $1(');
+    const names = Object.keys(free);
+    try { return new Function(...names, `return (${src});`)(...names.map((k) => free[k])); } catch { return null; }
+  };
+  const jumpOf = (SRC) => fnOf(SRC, '    async jumpToFileMatch(match) {', '    _scrollToNearestTs(', { cardElOf: CS.cardElOf });
+  const teleOf = (SRC) => fnOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x });
+  const press = async (jump, tele, hit) => {
+    const asks = [];
+    const v = { _teleported: true, _gapMapFile: 'MARK-A', _programmaticScroll: false, _jumpGuardTimer: null, _disposed: false, _messageList: { querySelectorAll: () => [] },
+      _searchCardEl: () => null, _gapElForLine: () => null, _nearestElByTs: () => null, _tsOfRenderedEl: () => 0, _scrollElStable() { }, _reportVisibleTsRange() { }, _trace() { },
+      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _atQ: () => '', _beginHistoryLoad: () => () => { }, _showHistoryStatus() { },
+      _gapFetch: async (url) => { asks.push(new URL(url, 'http://hub').searchParams.get('file')); return { ok: true, data: { refused: 'file-moved', file: 'MARK-B' } }; } };
+    v._seekTeleport = tele;
+    const raf = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);
+    try { await jump.call(v, hit); clearTimeout(v._jumpGuardTimer); } catch { } finally { if (raf) globalThis.requestAnimationFrame = raf; else delete globalThis.requestAnimationFrame; }
+    return { asks, left: v._teleFileNext == null };
+  };
+  const HIT2 = { id: `${SIDKEY}:m:msg_e5r0000009`, line: 90, ts: T0 + 90, file: 'MARK-B' };
+  const real = await press(jumpOf(SEEK_SRC), teleOf(SEEK_SRC), HIT2), map = await press(jumpOf(SEEK_SRC), teleOf(SEEK_SRC), { ...HIT2, file: undefined });
+  const DROP = anchored(SEEK_SRC, 'this._teleFileNext = match.file || null; ', '', 'the jump that drops the hit\'s mark');
+  const red = await press(jumpOf(DROP), teleOf(DROP), HIT2);
+  ok(J(hitFile) === J(['MARK-B']) && J(real.asks) === J(['MARK-B']) && real.left && J(map.asks) === J(['MARK-A']) && J(red.asks) === J(['MARK-A']),
+    `after the bar searched again in the present file its hits name it (${J(hitFile)}); a press's jump carries the hit's mark (${J(real.asks)}), handed once; a jump with no hit mark carries the map's (${J(map.asks)}); RED (the jump that drops the hit's mark): the stale map's (${J(red.asks)}) — refused as moved`);
 }
 
 SECT.push(['end', Date.now()]);
