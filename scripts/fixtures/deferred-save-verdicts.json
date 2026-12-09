@@ -16,7 +16,7 @@
   "key": "jobs · src/jobs.js · JobManager.shutdown · _save()",
   "verdict": "rides",
   "why": "The one irreversible step after the exit save, removing the engine lock, runs on the store writer's thread only after jobs.json and its notifications land (removeAfter, after both); outside an exit both files are _onDisk-waited first.",
-  "at": "src/jobs.js:W.removeAfter(this.lockFile, { after: [this.file, this.notifsFile] })",
+  "at": "src/jobs.js:W.removeAfter(this.lockFile, { after })",
   "crash": "the lock stays held; the next engine waits it out",
   "readers": "none: the hub is ending"
  },
