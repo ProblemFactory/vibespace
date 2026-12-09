@@ -159,7 +159,7 @@ const QUEUE_OP_MAX_BYTES = 64 * 1024;
  *  build) keeps the derived rule above. */
 /** THE CAPS a wrapper's side file states (its meta object, or null: no side file) — the one parse both roads below answer by */
 function capsOfMeta(m) {
-  if (!m) return { frameFile: false, peerMessage: false, inputQueue: false, queueVerbs: [], notificationSteer: false, queueResync: false, responseStyle: false, permissionRules: false, caps: null, reason: 'no-sidecar', startedAt: null, pid: null };
+  if (!m) return { frameFile: false, peerMessage: false, peerAsk: false, inputQueue: false, queueVerbs: [], notificationSteer: false, queueResync: false, responseStyle: false, permissionRules: false, caps: null, reason: 'no-sidecar', startedAt: null, pid: null };
   const caps = (m && m.caps && typeof m.caps === 'object') ? m.caps : null;
   const inputQueue = !!(caps && caps.inputQueue);
   const queueVerbs = Array.isArray(caps && caps.queueVerbs)
@@ -167,14 +167,14 @@ function capsOfMeta(m) {
     : (inputQueue ? LEGACY_QUEUE_VERBS.slice() : []);
   const notificationSteer = caps && typeof caps.notificationSteer === 'boolean' ? caps.notificationSteer
     : !!(caps && Array.isArray(caps.queueVerbs) && caps.queueVerbs.map((v) => String(v)).includes('steer'));
-  return { frameFile: !!(caps && caps.frameFile), peerMessage: !!(caps && caps.peerMessage), inputQueue, queueVerbs, notificationSteer, queueResync: !!(caps && caps.queueResync), responseStyle: !!(caps && caps.responseStyle), permissionRules: !!(caps && caps.permissionRules), caps, reason: caps ? 'ok' : 'no-caps', startedAt: (m && m.startedAt) || null, pid: (m && m.pid) || null };
+  return { frameFile: !!(caps && caps.frameFile), peerMessage: !!(caps && caps.peerMessage), peerAsk: !!(caps && caps.peerAsk), inputQueue, queueVerbs, notificationSteer, queueResync: !!(caps && caps.queueResync), responseStyle: !!(caps && caps.responseStyle), permissionRules: !!(caps && caps.permissionRules), caps, reason: caps ? 'ok' : 'no-caps', startedAt: (m && m.startedAt) || null, pid: (m && m.pid) || null };
 }
 
 /** (f) (lane hub-loop-stalls, 主开发 r6052 / r6367 / r6410): A WRAPPER's CAPS, HELD IN MEMORY, ANSWER WHAT THE RELEASE's READ OF ITS SIDE
  *  FILE WOULD ANSWER AT EVERY ASK. Every wrapper sets meta.caps at the top of its script; ONE writes them again later in the same process
  *  (the census, by reading data/bin: chat-wrapper.js proveState — at the CLI's first state word the claude wrapper adds the steer pair to
  *  queueVerbs, writes its side file at once and then publishes queue_changed carrying `verbs`; codex-chat-wrapper, acp-wrapper and
- *  agy-wrapper never write caps after their start). The thirteen synchronous callers (a delivery's routing — one of them over EVERY
+ *  agy-wrapper never write caps after their start). The fourteen synchronous callers (a delivery's routing — one of them over EVERY
  *  session —, the permission rules, the pool, a person's send, ws-handler) read them HERE: from the copy when one is held, NEVER a second
  *  await in a judgement. THE COPY: dropped and PRIMED whenever a session gets a pty (session-stdout setupSessionPty: a spawn, a restore, a
  *  re-attach — every road by which a session gets a new wrapper process passes there), read off the loop (resolveWrapperFilesAsync,

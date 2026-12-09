@@ -170,7 +170,9 @@ const DOORS = ['deliverToConversation(', 'stashFor(', 'stashSlot(', 'pushNotice(
   'loginText(',
   // lane vault-entry-description: AN ENTRY'S WORDS toward an agent — its name and description (an agent or the owner wrote them;
   // ANOTHER agent reads them in `vibespace-vault list` / `uses`): src/vault-paste.js agentEntryWords, each word one belted piece
-  'agentEntryWords('];
+  'agentEntryWords(',
+  // r10175 (1): THE PULL — `vibespace-msg stash`: the conversation's OWN waiting messages, read in the same turn
+  'pullStashText('];
 const RULES = new Set(['bounded', 'folded', 'frame-inert', 're-judged-at-read']);
 const BELT = ['bounded', 'folded', 'frame-inert'];
 // THE TABLE — one row per (file, door). `rules`: the closed set above (+ `declared:<why>`); `pin`: a regex the file's
@@ -192,6 +194,7 @@ const TABLE = {
   // verify r1 F1: the three msg answers handed another agent's words on raw (a group's name, a member's / a peer's name,
   // a record's text, a peer's own status reason) and the CLI printed them line by line — a dangling opener + the next
   // line's `>` was live in the agent's tool result. Each is a door: judged where it leaves the store.
+  'src/agent-routes.js :: pullStashText(': { rules: ['re-judged-at-read', ...BELT], pin: /const pm = renderMsgStash\(waiting, \{ maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES,/, why: 'GET /api/agent/msg/stash (r10175 (1)): the conversation\'s own waiting entries through renderMsgStash — each peer entry judged where it leaves the store (agentText, block), a notification as VibeSpace\'s own frame' },
   'src/agent-routes.js :: msgReadAnswer(': { rules: BELT, pin: /text: agentText\(x\.text, \{ kind: 'block' \}\)/, why: 'GET /api/agent/msg/read: the group name and each record\'s author as a piece, each record\'s text as a block' },
   'src/agent-routes.js :: msgGroupsAnswer(': { rules: BELT, pin: /name: agentText\(g\.name, \{ kind: 'line', max: 200 \}\)/, why: 'GET /api/agent/msg/groups: every group name and member name as a piece' },
   'src/server/conversation-ops.js :: beltRow(': { rules: BELT, pin: /return \{ \.\.\.r, name: piece\(r\.name, 200\), cwd: piece\(r\.cwd, 400\),/, why: 'conversations.list (lane conversation-facts): ANOTHER conversation\'s name, folder and background task descriptions toward the calling agent, each a piece' },
@@ -833,6 +836,8 @@ const JUDGED_DOORS = {   // door → [file, a pin on its belt call]
   msgPeerRow: ['src/agent-routes.js', /stateReason: st\.reason \? agentText\(st\.reason, \{ kind: 'line', max: 300 \}\)/],
   msgGroupsAnswer: ['src/agent-routes.js', /name: agentText\(g\.name, \{ kind: 'line', max: 200 \}\)/],
   msgReadAnswer: ['src/agent-routes.js', /text: agentText\(x\.text, \{ kind: 'block' \}\)/],
+  // r10175 (1): `vibespace-msg stash` — the conversation's OWN waiting entries through renderMsgStash's belt (a peer entry agentText, block)
+  pullStashText: ['src/agent-routes.js', /const pm = renderMsgStash\(waiting, \{ maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES,/],
   msgSendAnswer: ['src/agent-routes.js', /woke: msgNames\(r\.woke\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/],
   msgGroupOpAnswer: ['src/agent-routes.js', /members: r\.group\.members\.map\(\(m\) => \(\{ name: msgName\(m\.name\), notify: m\.notify \}\)\)/],
   msgRefusalAnswer: ['src/agent-routes.js', /error: agentText\(\(r && r\.error\) \|\| 'refused', \{ kind: 'line', max: 600 \}\)/],
@@ -947,6 +952,7 @@ const PRINTS = {
     'r.peerName': 'judged:msgName — the legacy direct lane\'s target session name',
     'r.records[].at': `${V}:the oldest record's instant (the --before hint; verify r3 F3 — the bracket grammar spells the field the r2 walker stopped before)`, 'x.at': `${V}:an instant`, 'x.kind': `${V}:the engine's record kind`,
     'x.from': 'judged:msgReadAnswer', 'x.text': 'judged:msgReadAnswer — a record\'s text as a block',
+    'j.text': 'judged:pullStashText — `vibespace-msg stash` (r10175 (1)): the conversation\'s own waiting entries through renderMsgStash (a peer entry through agentText, block)',
     'x.name': 'judged:msgGroupOpAnswer — a refused wake\'s member name / msgReadAnswer — a delivery row\'s recipient name (msgDeliveryRows: agentText line)', 'x.reason': `${V}:the pacer's / the authorizer's reason`,
     // lane paced-wake-retry: a wake the pace HELD prints apart from a refused one — the same rows of the same answer
     'r0.refused': 'judged:msgGroupOpAnswer — the answer\'s refusal rows (each name its x.name row, each reason its x.reason row), split into held and refused', 'held': 'judged:msgGroupOpAnswer — the rows of the answer the pace holds (x.name / x.reason)', 'x.parked': `${V}:the door's boolean: the pace holds this wake`, 'a.paced': `${V}:the await state's boolean (PURE awaitState)`, 'a.fell': `${V}:the await state's fall cause (PURE AWAIT_FELL, a closed set), looked up in this CLI's own words`,

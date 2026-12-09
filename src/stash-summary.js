@@ -186,6 +186,10 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
   const stashLine = unreadLine || tornLine;
   if (summary && !summary.count && !k && stashLine) return { head: stashLine, parts: [], line: stashLine, button: t('Hand over now'), cost: null, held: null, noButton: unreadLine ? t('they are handed over once it reads') : null, title: stashLine };
   if (summary && !summary.count && k) return { head: k === 1 ? t('1 notice waits whose reach cannot be judged now') : t('{n} notices wait whose reach cannot be judged now', { n: k }), parts: [], line: k === 1 ? t('1 notice waits whose reach cannot be judged now') : t('{n} notices wait whose reach cannot be judged now', { n: k }), button: t('Hand over now'), cost: null, held: t('a channels file could not be read — they are handed over once it reads again'), noButton: t('they wait until VibeSpace can judge them'), title: t('VibeSpace cannot tell now whether these still reach this agent (a channels file could not be read) — nothing is handed over until it can') };
+  // r10175 (3): THE DROPS AT THE CAP — the count until the person opens the strip; alone, they are the strip (no press: nothing to hand over)
+  const dr = Number(summary && summary.dropped) || 0, cap = Number(summary && summary.droppedCap) || 0;
+  const dropWords = dr ? (cap ? (dr === 1 ? t('1 older notice was dropped — the list keeps {cap}', { cap }) : t('{n} older notices were dropped — the list keeps {cap}', { n: dr, cap })) : (dr === 1 ? t('1 older notice was dropped — the list was full') : t('{n} older notices were dropped — the list was full', { n: dr }))) : null;
+  if (summary && !summary.count && dropWords) return { head: dropWords, parts: [], line: dropWords, button: t('Hand over now'), cost: null, held: null, noButton: t('open Details to mark it seen'), title: t('What waits for this agent is a list with a fixed size; when it was full, the oldest notices were dropped — the agent is told in its next turn') };
   if (!summary || !summary.count) return null;
   const n = summary.count;
   // THE RETRYING ONES (lane notify-retry): on their way by themselves — the head says so when they are all there is,
@@ -193,6 +197,7 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
   const rt = summary.retrying && Number(summary.retrying.n) > 0 ? summary.retrying : null;
   const allRetrying = !!rt && rt.n >= n;
   const head = allRetrying ? (n === 1 ? t('1 notice is being retried for this agent') : t('{n} notices are being retried for this agent', { n }))
+    : summary.typedOnly ? (n === 1 ? t('1 notice is waiting for this agent’s next typed turn') : t('{n} notices are waiting for this agent’s next typed turn', { n }))   // r10175 (4)
     : n === 1 ? t('1 notice is waiting for this agent’s next turn') : t('{n} notices are waiting for this agent’s next turn', { n });
   const retryWords = rt ? (allRetrying ? t('next attempt {when} or when this turn ends', { when: whenWords(rt.nextAt, now, t) })
     : (rt.n === 1 ? t('1 of them is being retried ({when})', { when: whenWords(rt.nextAt, now, t) }) : t('{n} of them are being retried ({when})', { n: rt.n, when: whenWords(rt.nextAt, now, t) }))) : null;
@@ -215,9 +220,9 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
     line: `${head}: ${parts.join(', ')}`,
     button: inFlight ? t('Handing over…') : t('Hand over now'),
     cost: reachable ? costWords : null,
-    held: [armed ? t('they will arrive as a message when this turn ends') : null, retryWords, heldWords, keptWords, ridesWords, stashLine].filter(Boolean).join(' · ') || null,   // `armed` (R3): the last prompt could not carry them inline
+    held: [dropWords, armed ? t('they will arrive as a message when this turn ends') : null, summary.typedOnly ? t('this conversation’s notices ride typed turns only, until its next start') : null, retryWords, heldWords, keptWords, ridesWords, stashLine].filter(Boolean).join(' · ') || null,   // `armed` (R3): the last prompt could not carry them inline
     // no hand-over for this harness: the sentence stands where the button would
-    noButton: reachable ? null : midTurn ? t('this agent is mid-turn — they ride the next turn, after this one ends') : t('they ride the next turn'),
+    noButton: reachable ? null : summary.typedOnly ? t('they ride its next typed turn') : midTurn ? t('this agent is mid-turn — they ride the next turn, after this one ends') : t('they ride the next turn'),
     title: allRetrying ? t('The agent did not accept this at once; VibeSpace posts it again when its turn ends and on a schedule — Hand over now delivers it this instant')
       : groupOnly ? (midTurn ? t('This agent is mid-turn — a message typed into a running turn carries no group message; they ride its next turn after this one ends, whoever starts it, or at once when a member @mentions it') : t('Group messages ride this agent’s next turn, whoever starts it — your message, a notification, a reply receipt — or at once when a member @mentions it'))
       : !reachable ? (midTurn ? t('This agent has no live inbox and is mid-turn — every waiting notice rides its next turn, after this one ends') : t('This agent has no live inbox — every waiting notice rides its next turn'))

@@ -593,13 +593,14 @@ console.log('§7 confirm, then mark (lane report-mark-on-ack): the census, the d
     [/for \(const k of \[sessionStatusKey\(s0, id0\), `webui:\$\{id0\}`\]\) sessionStatus\.consumeNotices\(k\);/g, 'integration OFF: consumed AND dropped by design (a stale notice is never injected)'],
     [/if \(stage\) STAGED; else sessionObj\._preambleSeen = hash;/g, 'the helper called with NO stage (a direct caller; both hook routes pass theirs — pinned below)'],
   ];
-  const WRITE = /\bs\._\w+(?:\[[^\]\n]*\])? = (?!=)|sessionStatus\.consumeNotices\(|\.drainStash\(|\.drainNotifs\(|\.retryTake\(|\.commitReports\(|sessionObj\._preambleSeen = /g;
+  const WRITE = /\bs\._\w+(?:\[[^\]\n]*\])? = (?!=)|sessionStatus\.consumeNotices\(|\.drainStash\(|\.takeDroppedAgent\(|\.drainNotifs\(|\.retryTake\(|\.commitReports\(|sessionObj\._preambleSeen = /g;
   const bodyOf = (from, to) => { const i = ar.indexOf(from); return ar.slice(i, ar.indexOf(to, i)); };
   const regions = {
     'task-context': bodyOf("app.get('/api/agent/task-context'", "app.get('/api/agent/prompt-context'"),
     'prompt-context': bodyOf("app.get('/api/agent/prompt-context'", '// THE CONFIRM DOOR'),
     drainStashUnderCap: bodyOf('function drainStashUnderCap(', '\n}\n'),
     drainNotifsUnderCap: bodyOf('function drainNotifsUnderCap(', '\n}\n'),
+    dropLineFor: bodyOf('function dropLineFor(', '\n}\n'),   // r10175 (3): the drop at the cap, said
     withPreamble: bodyOf('function withPreamble(', '\n}\n'),
   };
   /** a region with every staged closure blanked: `stage('<kind>', …)` up to its balanced paren */

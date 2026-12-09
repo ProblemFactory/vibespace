@@ -1251,6 +1251,16 @@
   "stops": "a ref'd entry taken back and refused by name"
  },
  {
+  "key": "msg-stash · src/server/conversation-deliver.js · create > takeDroppedAgent · flush()",
+  "verdict": "none",
+  "why": "a kill re-tells the line"
+ },
+ {
+  "key": "msg-stash · src/server/conversation-deliver.js · create > seenDropped · flush()",
+  "verdict": "none",
+  "why": "a kill re-shows the count"
+ },
+ {
   "key": "msg-stash · src/server/conversation-deliver.js · create > gateQueue · handStash()",
   "verdict": "none",
   "why": "handed; nothing irreversible follows here"

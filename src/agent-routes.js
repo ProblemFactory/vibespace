@@ -268,6 +268,8 @@ function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes 
   }
   const rest = keep === 'oldest' ? entries.slice(shown.length) : entries.slice(0, entries.length - shown.length);
   const held = rest.length ? (keep === 'oldest' ? `\n(${rest.length} newer message(s) follow in the next message)` : `\n(${rest.length} older message(s) held for your next turn)`) : '';
+  // r10175 (1): the rest is NAMED with the verb that reads it in this turn (the pull) — the held line's own words stay as they were
+  const pullWord = rest.length && keep !== 'oldest' ? '\n(read them now, in this turn: vibespace-msg stash)' : '';
   const hints = [];
   if (shown.some((e) => !MSG_STASH_BLOCK_SOURCES.has(e.source) && stashKindOf(e) !== 'notification')) hints.push('reply to an agent with vibespace-msg send "<name>" "..." if a response is expected');
   // the naive-user pass (2026-09-28): a reaction digest is not a message — the reply hint only where a channel MESSAGE rides
@@ -275,7 +277,7 @@ function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes 
   if (shown.some((e) => e.source === 'window-request')) hints.push('a window request is answered by acting on the window it names — vibespace-window attach <handle> (vibespace-docs window)');
   if (shown.some((e) => e.source === 'doc-comment' || e.source === 'doc-edit')) hints.push('a document comment or edit is the user\'s own act on a markdown file — re-read the file before you change it');
   if (shown.some((e) => e.source === 'design-comment')) hints.push('a design comment is the user\'s own words about an artboard — re-read the file, change it, then vibespace-design sync (vibespace-docs design)');
-  return { text: `${heading || '### Messages that arrived while this conversation was unreachable'}\n${rows.join('\n')}${held}${hints.length ? `\n(${hints.join('; ')})` : ''}`, shown, rest };
+  return { text: `${heading || '### Messages that arrived while this conversation was unreachable'}\n${rows.join('\n')}${held}${pullWord}${hints.length ? `\n(${hints.join('; ')})` : ''}`, shown, rest };
 }
 // THE DRAINS FIT THE CAP OR WAIT (channel-jump verify r5, 2026-09-27 — reproduced on the REAL routes over the fake-
 // express harness: a claude RESUME's SessionStart with two groups' full context (8.2 KB) and a handed-back hand-over
@@ -304,6 +306,12 @@ function armOrWait(deliver, cid, why) {
 function parkedOf(deliver, cid, jobsOnly) {
   try { return typeof deliver.retryEntries === 'function' ? deliver.retryEntries(cid).filter((e) => e && !e.ho && e._retry && ((e._retry.producer === 'jobs') === jobsOnly)) : []; } catch { return []; }
 }
+/** r10175 (1): NOTHING FITS — what waits is still SAID by its count with the verb that reads it now (nothing taken: the pull takes what
+ *  it prints); a room too small even for this line says nothing, as before */
+function waitsLine(n, ahead, room) {
+  const said = `(${n} message${n === 1 ? ' waits' : 's wait'} for this conversation — read ${n === 1 ? 'it' : 'them'} now, in this turn: vibespace-msg stash)`;
+  return Buffer.byteLength(said, 'utf-8') + (ahead > 0 ? 2 : 0) <= room ? said : '';
+}
 function drainStashUnderCap(deliver, cid, ahead, log = console.log, carry = null) {
   if (!deliver || !cid || typeof deliver.stashEntries !== 'function') return '';
   const parked = parkedOf(deliver, cid, false);   // a parked delivery of any producer but the jobs engine (whose own digest carries its)
@@ -330,7 +338,7 @@ function drainStashUnderCap(deliver, cid, ahead, log = console.log, carry = null
   if (!pm.shown.length || need > room) {
     const armed = armOrWait(deliver, cid, 'inline-cap');
     log(`[deliver] ${cid}: ${waiting.length} stashed message(s) ${armed ? 'will arrive as a message when this turn ends' : 'wait for the next prompt'} — ${need} B do not fit the ${Math.max(0, room)} B left under the inline cap (${Number(ahead) || 0} B of context ahead of them)`);
-    return '';
+    return waitsLine(waiting.length, ahead, room);   // r10175 (1): nothing fits — the count and the verb are still said
   }
   const shownParked = pm.shown.filter((e) => e._retry);
   // lane report-mark-on-ack: taken (and drawn) when the turn carried it — `carry` = the hook route's turn-carry
@@ -347,6 +355,40 @@ function drainStashUnderCap(deliver, cid, ahead, log = console.log, carry = null
   const told = pm.shown.filter((e) => !e._retry);
   const claims = carry ? [typeof deliver.claimStash === 'function' ? carry.claim('msg-stash', () => deliver.claimStash(cid, told, TC.CLAIM_TAG), told) : null, shownParked.length && typeof deliver.claimRetry === 'function' ? carry.claim('msg-stash', () => deliver.claimRetry(cid, shownParked, TC.CLAIM_TAG), shownParked) : null] : [];
   if (carry) carry.stage('msg-stash', take, { release: () => { for (const r of claims) if (typeof r === 'function') r(); } }); else take();
+  return pm.text;
+}
+/** THE LEFTOVER UNIT (主开发 r10175 (3)): A DROP AT THE CAP, SAID — ONE line in the conversation's next injection: how many, from whom,
+ *  the oldest's time; at the injection's HEAD (a cap cuts the tail — never this line); taken under the turn's confirm ('msg-dropped'):
+ *  exactly the count told leaves, a drop counted after it was composed stays for the next one. The names are other parties' words:
+ *  through the belt. → the line, or '' */
+function dropLineFor(deliver, cid, carry = null) {
+  if (!deliver || !cid || typeof deliver.droppedOf !== 'function') return '';
+  const d = deliver.droppedOf(cid), a = d && d.agent;
+  if (!a || !(Number(a.n) > 0)) return '';
+  const told = { n: Number(a.n) };
+  const from = (Array.isArray(a.from) ? a.from : []).map((x) => agentText(String(x), { kind: 'line', max: 80 })).join(', ');
+  const line = `(${told.n} older message${told.n === 1 ? ' was' : 's were'} dropped before reaching you — the list of what waits for this conversation keeps ${Number(a.cap) || 'a fixed number of'} entries${from ? `; from ${from}` : ''}; the oldest at ${OF.when(Number(a.oldestTs) || Date.now())})`;
+  const take = () => { deliver.takeDroppedAgent(cid, told); };
+  if (carry) carry.stage('msg-dropped', take); else take();
+  return line;
+}
+/** THE LEFTOVER UNIT (主开发 r10175 (1)): ROAD «ONE PULL» — what this conversation's injections LEFT of its OWN waiting messages, read in
+ *  the SAME turn under the SAME confirm: rendered under the hand-over's budget (newest first; its rest named again), CLAIMED for this
+ *  answer and TAKEN only at the CLI's confirm (it printed them); not confirmed, the claim's bound lapses and they wait. A door of its own
+ *  for other parties' words: renderMsgStash's belt (a peer entry through agentText). Never starts a turn. → the text */
+function pullStashText(deliver, cid, carry) {
+  if (!deliver || !cid || typeof deliver.stashEntries !== 'function') return 'Nothing waits for this conversation now.';
+  const waiting = (deliver.stashEntries(cid) || []).filter((e) => !!e && typeof e === 'object' && !e.ho);   // a claimed entry is another delivery's
+  if (!waiting.length) return 'Nothing waits for this conversation now.';
+  const { HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES } = require('./server/stash-handover.js');   // the hand-over's budget: one size of carry (r10175 (2))
+  const pm = renderMsgStash(waiting, { maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES, heading: '### The messages that waited for this conversation (vibespace-msg stash)' });
+  const told = pm.shown;
+  const take = () => {
+    const took = new Set(deliver.drainStash(cid, new Set(told)) || []);
+    for (const e of told) if (took.has(e)) deliver.emitPeerCard(cid, { fromName: e.fromName || null, text: e.text, kind: stashKindOf(e) });   // the person sees what the agent read
+  };
+  const claims = carry && typeof deliver.claimStash === 'function' ? carry.claim('msg-stash', () => deliver.claimStash(cid, told, TC.CLAIM_TAG), told) : null;
+  if (carry) carry.stage('msg-stash', take, { release: () => { if (typeof claims === 'function') claims(); } }); else take();
   return pm.text;
 }
 /** The jobs notification digest for ONE injection, or '' — drained only when its whole budget fits. */
@@ -703,16 +745,21 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // below counts it (a line added after them was cut by capInline from the tail: the group report's class, 2026-09-23)
     let context = (typeof tasks.unreadHookLine === 'function' && tasks.unreadHookLine()) || '';
     const B = (t) => Buffer.byteLength(String(t), 'utf-8');
+    // r10175 (3): a drop at the stash's cap — ONE line, composed FIRST: its room is held by every fit and cap below (the group
+    // context's too) and it rides at the head, before the drains — no cap cuts it, and it cuts nothing
+    let dl = '';
+    try { if (deliver) dl = dropLineFor(deliver, jobsCaller(s, id).conversationId, carry); } catch { dl = ''; }
+    const dlRoom = dl ? B(dl) + 2 : 0;
     // r7: a once-per-session teaching rides only when it fits WHOLE beside what is committed (the pending preamble
     // rides above it) — else it waits for the first prompt-context and is NOT stamped seen
-    const fitsHere = (text) => B(context) + (context ? 2 : 0) + B(text) + pendingPreambleBytes(s) + carry.againBytes <= INLINE_CAP - INLINE_TAIL_MARGIN;
+    const fitsHere = (text) => B(context) + (context ? 2 : 0) + B(text) + pendingPreambleBytes(s) + carry.againBytes + dlRoom <= INLINE_CAP - INLINE_TAIL_MARGIN;
     // lane task-group-fanout: a group whose Context read did not land in time is not delivered at SessionStart — every
     // group waits whole for the first prompt (renderMultiContext states the WHOLE membership; nothing is marked seen)
     const turnFacts = new Map(injectGroups.map((g) => [g.id, turnSig(s, g)]));
     if (injectGroups.length && [...turnFacts.values()].some((f) => f.stale)) console.log(`[inject] ${key}: the Context read of ${[...turnFacts].filter(([, f]) => f.stale).map(([gid]) => gid).join(', ')} did not land in time — the groups wait for the first prompt`);
     else if (injectGroups.length) {
       // Remote sessions read the auto-synced copy — translate file paths
-      context = tasks.renderMultiContext(injectGroups.map((g) => g.id), { ctxBaseFor: remoteCtxBaseFor(s), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes) });   // lane channels-teach: + the session's channel reach (asked fresh)
+      context = tasks.renderMultiContext(injectGroups.map((g) => g.id), { ctxBaseFor: remoteCtxBaseFor(s), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes - dlRoom) });   // lane channels-teach: + the session's channel reach (asked fresh)
       // Only Claude injects the SessionStart output; codex runs the command but
       // ignores it, so don't mark groups "seen" for codex (that would starve its
       // UserPromptSubmit delivery).
@@ -758,6 +805,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
       const withPre = withPreamble(s, context ? [context] : [], carry.stage);
       context = withPre.length ? withPre.join('\n\n') : context;
     }
+    if (dl) context = context ? dl + '\n\n' + context : dl;   // r10175 (3): the drop line at the HEAD — every drain below counts it
     // Background jobs digest (2.342.x, design-background-work §6.3b): rides the
     // SessionStart payload — new sessions AND resumes both fire this route, so
     // a resumed amnesiac rediscovers its background work here. View-filtered,
@@ -852,6 +900,10 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       carry.stage('cwd-notice', () => { s._cwdRecreated = false; });
       parts.push(`<vibespace-cwd-notice>\nYour working directory (${s.cwd || ''}) did NOT exist when this session was resumed — the user chose to recreate it as an EMPTY directory. Files from earlier in this conversation are GONE from disk. Re-verify every assumption about existing files/state before acting, and tell the user what is missing if it affects the task.\n</vibespace-cwd-notice>`);
     }
+    // r10175 (3): a drop at the stash's cap — ONE line at the HEAD, among the heads: parts.join counts it in every fit and drain below
+    let dl = '';
+    try { if (deliver) dl = dropLineFor(deliver, jobsCaller(s, id).conversationId, carry); } catch { dl = ''; }
+    if (dl) parts.unshift(dl);
     const toolFlags = toolsFor(s, id);   // lane channels-teach: + `channels` (the session's reach), asked once per call
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
     // agents.contextInjection off ⇒ no group payloads/diffs (see task-context)
@@ -2143,6 +2195,22 @@ app.get('/api/agent/msg/read', (req, res) => {
   if (!r.ok) return groupAnswer(res, r);
   res.json(withWaiting(c.ge, c.cid, msgReadAnswer(r), r.group && r.group.id));   // lane peer-census verify r1: the group's name, each record's author and text through the belt (judged where they leave the store)
 });
+// THE LEFTOVER UNIT (主开发 r10175 (1)): THE PULL — `vibespace-msg stash`. The session's OWN bearer names the conversation (no target is
+// taken: another conversation's stash is never read here); a carry route of its own ('MsgPull'), so its confirm takes exactly what it printed
+app.get('/api/agent/msg/stash', function msgStashPullRoute(req, res) {
+  const hit = agentSession(req, res);
+  if (!hit) return;
+  if (msgPausedRefused(res)) return;
+  try {
+    const [s, id] = hit;
+    const caller = jobsCaller(s, id), cid = caller && caller.conversationId;
+    if (!deliver || !cid) return res.json({ success: true, text: 'Nothing waits for this conversation now.' });
+    const carry = openCarry(s, { owner: sessionStatusKey(s, id), route: 'MsgPull', turn: 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
+    const text = pullStashText(deliver, cid, carry);
+    const delivery = carry.close(text, () => { });
+    res.json({ success: true, text, ...(delivery ? { delivery } : {}) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/api/agent/msg/group', async (req, res) => {
   const c = groupCaller(req, res);
   if (!c) return;
@@ -3356,7 +3424,7 @@ function browserSetLine(set) {
 
 
 module.exports = {
-  turnIsUserInitiated, GROUP_REPORT_BUDGET, setupAgentRoutes, renderMsgStash, drainStashUnderCap, drainNotifsUnderCap, roomUnderCap, INLINE_CAP, INLINE_TAIL_MARGIN, JOBS_DIGEST_BUDGET, MSG_STASH_LINE_MAX, MSG_STASH_MAX_ENTRIES, MSG_STASH_MAX_BYTES, sessionToolsIntro, perTurnToolsLine, CHANNELS_REMINDER_SEG, fileToolsOf, browserIntroLine, AGENT_DOC_TOPICS, browserSetLine, stopNudgeReason, STOP_NUDGE_CLOSE, BROWSER_DIALOG_LINE,
+  turnIsUserInitiated, GROUP_REPORT_BUDGET, setupAgentRoutes, renderMsgStash, drainStashUnderCap, dropLineFor, pullStashText, drainNotifsUnderCap, roomUnderCap, INLINE_CAP, INLINE_TAIL_MARGIN, JOBS_DIGEST_BUDGET, MSG_STASH_LINE_MAX, MSG_STASH_MAX_ENTRIES, MSG_STASH_MAX_BYTES, sessionToolsIntro, perTurnToolsLine, CHANNELS_REMINDER_SEG, fileToolsOf, browserIntroLine, AGENT_DOC_TOPICS, browserSetLine, stopNudgeReason, STOP_NUDGE_CLOSE, BROWSER_DIALOG_LINE,
   msgPeerRow, msgGroupsAnswer, msgReadAnswer, msgSendAnswer, msgGroupOpAnswer, msgRefusalAnswer, dispatchAnswer,   // lane peer-census verify r1 / r2: the msg answers' doors, the refusal's too (test-peer-text-census drives them)
   taskShowAnswer, taskItemAnswer, taskEntryAnswer, taskGroupBrief, contextIndexAnswer,   // verify r4 F1: the task answers' doors
   jobWhen, agentJobAccessVerdict, agentJobTaskVerdict, RUN_FROM_SCHEDULE };   // B-9407: the create's two verdicts (test-jobs-addressed §0b: their table, and the routes that call them) · lane agent-context-owner-facts (B-7960 a): a job view's instants as the hub's words (test-task-injection drives it)

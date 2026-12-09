@@ -208,9 +208,9 @@ console.log('— ⑦ THE WIRING');
     'the claude consumer hands every queue_changed carrying verbs to noteAdvertVerbs (r6410: the wrapper\'s own publication, after its side file)');
   ok((wc.match(/setupSessionPty\(session, id, [^\n]*\{ newWrapper: true \}\)/g) || []).length === 3 && /primeWrapperCaps\(BUFFERS_DIR, id, session\.socketPath, \{ newWrapper: !!newWrapper \}\)/.test(ss),
     'ws-create\'s three spawns name a NEW wrapper process at the birth, and setupSessionPty hands it to the prime (r6410 (a))');
-  const CLASS = { 'src/server/conversation-deliver.js': 4, 'src/server/permission-rules.js': 1, 'src/server/usage-pool-engine.js': 2, 'src/server/user-input.js': 3, 'src/ws-handler.js': 3 };
+  const CLASS = { 'src/server/conversation-deliver.js': 4, 'src/server/permission-rules.js': 1, 'src/server/usage-pool-engine.js': 2, 'src/server/user-input.js': 3, 'src/ws-handler.js': 3, 'src/server/stash-handover.js': 1 };
   const counts = Object.fromEntries(Object.keys(CLASS).map((f) => [f, read(f).split('\n').filter((l) => /\bwrapperCaps\(/.test(l) && !/^\s*(\*|\/\/)/.test(l)).length]));   // code lines, never a comment's
-  ok(Object.entries(CLASS).every(([f, n]) => counts[f] === n), `the thirteen callers read through wrapperCaps, none around it (${JSON.stringify(counts)})`);
+  ok(Object.entries(CLASS).every(([f, n]) => counts[f] === n), `the fourteen callers read through wrapperCaps, none around it (${JSON.stringify(counts)})`);
 }
 
 const HOLD = ['remove', 'reorder', 'edit'], PROVEN = ['remove', 'steer', 'steer-all', 'reorder', 'edit'];   // chat-wrapper's CLAUDE_HOLD_VERBS / CLAUDE_QUEUE_VERBS
@@ -304,7 +304,7 @@ console.log('— ⑩ A MACHINE REACHED BY SSH (r6428): its wrapper runs HERE and
 {
   const HOLD_C = capsWith(HOLD), PROVEN_C = capsWith(PROVEN);
   const KINDS = { 'the delivery\'s routing': ['peerMessage', 'frameFile'], 'holderOf': ['pid'], 'the attach re-ask': ['queueResync'], 'the permission rules': ['permissionRules'],
-    'the pool': ['caps'], 'the send and the press': ['inputQueue', 'queueVerbs'], 'the attach advert': ['notificationSteer', 'responseStyle', 'startedAt', 'reason'] };
+    'the pool': ['caps'], 'the send and the press': ['inputQueue', 'queueVerbs'], 'the attach advert': ['notificationSteer', 'responseStyle', 'startedAt', 'reason'], 'the strip\'s sentence (r10175 (4))': ['frameFile', 'peerAsk', 'reason'] };
   const equal = (id, sock) => { const held = WF.wrapperCaps(BUF, id, sock), rel = WF.wrapperCaps(BUF, id, sock, { procDir: PROC }); return Object.entries(KINDS).filter(([, f]) => f.some((k) => !same(held[k], rel[k]))).map(([k]) => k); };
   const id = 'w-ssh', sock = null;   // the release's /proc walk (a socket path) answers the expected file here too: the suite stays off the box's /proc
   const S = scene(id, { host: 'h-ssh', socketPath: sock });

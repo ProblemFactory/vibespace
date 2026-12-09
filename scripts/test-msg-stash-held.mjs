@@ -714,4 +714,109 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   else ok(rx.after === 'not-on-disk' && rx.atStart === null, '§15 RED CONTROL (the start judged by the ref alone — 09a71cb6c): the older receipt on disk clears the mark of the newer one that was lost', rx);
 }
 
+// THE LEFTOVER UNIT (主开发 r10175 (4)), THE ADVERT WORD: the strip's sentence TRUE PER CONVERSATION — an agy / acp conversation whose
+// wrapper's side file names no peer ask (an older wrapper, from before B-ea39) says its notices ride TYPED turns until its next start, the
+// hand-over still offered; one that names it, a hook harness, and a conversation whose side file is not read say what they said before
+{
+  const { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
+  const WF = require(path.join(REPO, 'src/server/wrapper-files.js'));
+  const BUF = path.join(mk(), 'session-buffers'); fs.mkdirSync(BUF, { recursive: true });
+  const OLD = { frameFile: true, peerMessage: true, notificationSteer: false, inputQueue: true, queueVerbs: ['remove', 'steer'], permissionRules: true, queueResync: true, receipts: true };
+  const side = (id, caps) => fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ caps, queue: [] }));
+  side('w-old', OLD); side('w-new', { ...OLD, peerAsk: true });
+  const read = (id) => WF.wrapperCaps(BUF, id, null);   // no socket: a missing file is never looked for in /proc
+  const verdict = { old: SH.typedOnlyOf(capsOf('antigravity'), read('w-old')), neu: SH.typedOnlyOf(capsOf('antigravity'), read('w-new')), acp: SH.typedOnlyOf(capsOf('opencode'), read('w-old')), hook: SH.typedOnlyOf(capsOf('claude'), read('w-old')), unread: SH.typedOnlyOf(capsOf('antigravity'), read('w-none')) };
+  ok(verdict.old === true && verdict.acp === true && verdict.neu === false && verdict.hook === false && verdict.unread === false && read('w-new').peerAsk === true && read('w-old').peerAsk === false && read('w-none').reason === 'no-sidecar',
+    'r10175 (4) THE WORD READ PER CONVERSATION: an agy / acp side file with no peer ask = typed turns only; with it (the advert word) = not; a hook harness (claude) and an unread side file = not judged', verdict);
+  const tw = (x, q) => (q ? x.replace(/\{(\w+)\}/g, (_, k) => q[k]) : x);
+  const sum = (typedOnly) => ({ count: 2, items: [{ kind: 'peer', n: 2, from: ['Agent Two'] }], ...(typedOnly ? { typedOnly: true } : {}) });
+  const wOld = S.stashSummaryWords(sum(true), tw, { reachable: true }), wNew = S.stashSummaryWords(sum(false), tw, { reachable: true }), wNone = S.stashSummaryWords(sum(true), tw, { reachable: false });
+  ok(/^2 notices are waiting for this agent’s next typed turn/.test(wOld.head) && /this conversation’s notices ride typed turns only, until its next start/.test(wOld.held || '') && wOld.button === 'Hand over now' && /^2 notices are waiting for this agent’s next turn$/.test(wNew.head) && !/typed/.test(wNew.held || '') && wNone.noButton === 'they ride its next typed turn',
+    'r10175 (4) THE STRIP\'s SENTENCE: an older wrapper\'s conversation says its notices ride TYPED turns until its next start and keeps «Hand over now»; a new one says the next turn, as before; with no hand-over, «they ride its next typed turn»', { old: wOld, neu: wNew, none: wNone.noButton });
+  const ssrc = fs.readFileSync(path.join(REPO, 'src/stash-summary.js'), 'utf8');
+  const cut = "    : summary.typedOnly ? (n === 1 ? t('1 notice is waiting for this agent’s next typed turn') : t('{n} notices are waiting for this agent’s next typed turn', { n }))   // r10175 (4)\n";
+  const SM = mutantCopies('msg-stash-held-advert', REPO).load('src/stash-summary.js', anchored(ssrc, cut, '', 'r10175 typed head'), 'no-typed-head');
+  const wRed = SM.stashSummaryWords(sum(true), tw, { reachable: true });
+  ok(/next turn$/.test(wRed.head) && !/typed turn/.test(wRed.head), 'RED CONTROL (the release\'s head): an older wrapper\'s conversation is told «next turn» — untrue: a turn it did not get typed carries nothing', wRed.head);
+  const agy = fs.readFileSync(path.join(REPO, 'data/bin/agy-wrapper.js'), 'utf8'), acp = fs.readFileSync(path.join(REPO, 'data/bin/acp-wrapper.js'), 'utf8');
+  ok([agy, acp].every((s) => /\n  caps: \{ frameFile: true, peerMessage: (true|false), [^\n]*receipts: true, peerAsk: true \},\n/.test(s)), 'r10175 (4) THE ADVERT: both wrappers that make the peer ask (agy, acp) say so in their caps (`peerAsk: true`)');
+}
+
+// THE LEFTOVER UNIT (主开发 r10175 (3)): A DROP AT THE CAP IS A WAITING FACT — the 31st entry drops the oldest, and the conversation's fact
+// (the agent's line: how many, from whom, the oldest's time, the cap; the person's count) is written with the queue and read back at a
+// restart; the agent's line is staged under its turn's confirm and taken BY IDENTITY; the person's count leaves when the strip is opened
+{
+  const dir = mk(), F = path.join(dir, 'msg-stash.json');
+  const D = CD.create(deps(dir));
+  for (let i = 0; i < 31; i++) D.stashFor(CA, { source: 'agent', kind: 'peer', fromName: i === 0 ? 'Ada' : 'Bo', text: `m${i}`, ts: 1000 + i });
+  D.flush();
+  const f1 = D.droppedOf(CA), disk = readJson(F);
+  ok(!!f1 && !!f1.agent && f1.agent.n === 1 && f1.agent.from.join() === 'Ada' && f1.agent.oldestTs === 1000 && f1.agent.cap === 30 && !!f1.person && f1.person.n === 1 && !!disk && !!disk.__dropped && !!disk.__dropped[CA] && disk.__dropped[CA].agent.n === 1 && (D.stashEntries(CA) || []).length === 30,
+    'r10175 (3) THE DROP IS A FACT: the 31st entry drops the oldest (Ada\'s) — 1, from Ada, its time, the cap of 30, for the agent and for the person, written with the queue (30 kept)', { f1, disk: disk && disk.__dropped });
+  const D2 = CD.create(deps(dir));
+  ok(JSON.stringify(D2.droppedOf(CA)) === JSON.stringify(f1) && (D2.stashEntries(CA) || []).length === 30, 'r10175 (3): read back at a restart — the fact and the 30 entries kept', D2.droppedOf(CA));
+  const AR = require(path.join(REPO, 'src/agent-routes.js'));
+  const staged = [], carry = { stage: (kind, apply) => staged.push({ kind, apply }) };
+  const line = AR.dropLineFor(D2, CA, carry);
+  ok(/^\(1 older message was dropped before reaching you — the list of what waits for this conversation keeps 30 entries; from Ada; the oldest at /.test(line) && staged.length === 1 && staged[0].kind === 'msg-dropped' && D2.droppedOf(CA).agent.n === 1,
+    'r10175 (3) THE AGENT\'s LINE: how many, from whom, the cap, the oldest\'s time — staged as \'msg-dropped\'; nothing taken before its turn\'s confirm', { line, staged: staged.map((x) => x.kind) });
+  D2.stashFor(CA, { source: 'agent', kind: 'peer', fromName: 'Cy', text: 'm31', ts: 2000 });   // a second drop AFTER the line was composed
+  staged[0].apply();   // its turn's confirm
+  const f2 = D2.droppedOf(CA);
+  ok(!!f2 && !!f2.agent && f2.agent.n === 1 && !!f2.person && f2.person.n === 2, 'r10175 (3) BY IDENTITY: the confirm takes exactly the count told (1) — the drop counted after it stays for the next line; the person\'s count (2) waits for the strip', f2);
+  ok(D2.seenDropped(CA) === true && !D2.droppedOf(CA).person && D2.droppedOf(CA).agent.n === 1, 'r10175 (3) THE STRIP OPENED: the person\'s count leaves; the agent\'s untold line stays', D2.droppedOf(CA));
+  const ar = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
+  const tcB = ar.slice(ar.indexOf("app.get('/api/agent/task-context'"), ar.indexOf("app.get('/api/agent/prompt-context'")), pcB = ar.slice(ar.indexOf("app.get('/api/agent/prompt-context'"), ar.indexOf("app.get('/api/agent/stop-check'"));
+  const tcDl = tcB.indexOf("\n    if (dl) context = context ? dl + '\\n\\n' + context : dl;"), pcDl = pcB.indexOf('\n    if (dl) parts.unshift(dl);\n');
+  ok((ar.match(/\bdl = dropLineFor\(deliver, jobsCaller\(s, id\)\.conversationId, carry\)/g) || []).length === 2 && !/dropLineFor\(deliver, caller2\./.test(ar)
+    && tcB.indexOf('dl = dropLineFor(') > 0 && tcB.indexOf('dl = dropLineFor(') < tcB.indexOf('const fitsHere = ') && tcB.includes('carry.againBytes + dlRoom <= INLINE_CAP - INLINE_TAIL_MARGIN;') && tcB.includes('pendingPreambleBytes(s) - carry.againBytes - dlRoom) });')
+    && tcDl > tcB.indexOf('withPreamble(s, ') && tcDl < tcB.indexOf('drainNotifsUnderCap(') && tcDl < tcB.indexOf('drainStashUnderCap(')
+    && pcDl > pcB.indexOf('const parts = [];') && pcDl < pcB.indexOf('const committed = ') && pcDl < pcB.indexOf('drainNotifsUnderCap(jm, deliver, caller.conversationId, aheadOfDrains()'),
+    'r10175 (3) THE LINE\'s PLACE: both hook roads put it at the injection\'s HEAD and compose it FIRST — task-context holds its room in every fit and in the group context\'s cap, then places it before the drains; prompt-context puts it among the heads (parts.join counts it in every fit and drain) — a cap cuts the tail, never this line, and the line cuts nothing');
+  const csrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
+  const noting = '    noteDropped(cid, evicted.slice(Number(evicted.heldCap) || 0));\n';
+  const CDR = M.load('src/server/conversation-deliver.js', anchored(csrc, noting, '', 'r10175 the noting'), 'no-drop-fact');
+  const dr = mk(), DR = CDR.create(deps(dr));
+  for (let i = 0; i < 31; i++) DR.stashFor(CA, { source: 'agent', kind: 'peer', fromName: 'Ada', text: `m${i}`, ts: 1000 + i });
+  ok(DR.droppedOf(CA) === null && (DR.stashEntries(CA) || []).length === 30, 'RED CONTROL (the release\'s cap): the noting cut — the same 31st entry drops the oldest and NOTHING says so (only a log line)', DR.droppedOf(CA));
+}
+
+// THE LEFTOVER UNIT (主开发 r10175 (1)): ROAD «ONE PULL» — the injection names the rest by its count AND the verb; the verb reads the
+// conversation's OWN waiting messages in the same turn: rendered ⇒ claimed, the CLI's confirm (after it printed) ⇒ taken, none ⇒ they wait
+{
+  const AR = require(path.join(REPO, 'src/agent-routes.js'));
+  const D = CD.create(deps(mk()));
+  for (let i = 0; i < 8; i++) D.stashFor(CA, { source: 'agent', kind: 'peer', fromName: 'Ada', text: `pull-${i}`, ts: 3000 + i });
+  const inj = AR.renderMsgStash(D.stashEntries(CA));
+  ok(inj.rest.length === 2 && /\(2 older message\(s\) held for your next turn\)\n\(read them now, in this turn: vibespace-msg stash\)/.test(inj.text),
+    'r10175 (1) THE INJECTION NAMES THE REST AND THE VERB: six ride; «2 older … held for your next turn» and «read them now, in this turn: vibespace-msg stash»', inj.text.slice(-140));
+  const claims = [], staged = [];
+  const carry = { claim: (kind, call) => { claims.push(kind); return call(); }, stage: (kind, apply, o) => staged.push({ kind, apply, o }) };
+  const text = AR.pullStashText(D, CA, carry);
+  ok(/^### The messages that waited for this conversation \(vibespace-msg stash\)/.test(text) && /pull-0/.test(text) && /pull-7/.test(text) && claims.join() === 'msg-stash' && staged.length === 1 && staged[0].kind === 'msg-stash' && D.stashEntries(CA).length === 8 && D.stashEntries(CA).every((e) => !!e.ho),
+    'r10175 (1) THE PULL: all eight rendered under the hand-over\'s budget, CLAIMED for this answer, staged under the confirm — none taken yet', { claims, staged: staged.map((x) => x.kind), left: D.stashEntries(CA).length });
+  staged[0].apply();
+  ok(D.stashEntries(CA).length === 0, 'r10175 (1) THE CONFIRM (the CLI printed them) TAKES what it read', D.stashEntries(CA).length);
+  for (let i = 0; i < 2; i++) D.stashFor(CA, { source: 'agent', kind: 'peer', fromName: 'Bo', text: `again-${i}`, ts: 4000 + i });
+  const st2 = [], c2 = { claim: (kind, call) => call(), stage: (kind, apply, o) => st2.push({ kind, apply, o }) };
+  AR.pullStashText(D, CA, c2);
+  st2[0].o.release();   // never confirmed: its delivery dropped, its claim released
+  ok(D.stashEntries(CA).length === 2 && D.stashEntries(CA).every((e) => !e.ho), 'r10175 (1) NO CONFIRM: the claim released — both still wait, unclaimed (read is handed; not read stays)', D.stashEntries(CA).map((e) => ({ t: e.text, ho: e.ho || null })));
+  const D3 = CD.create(deps(mk()));
+  for (let i = 0; i < 2; i++) D3.stashFor(CA, { source: 'agent', kind: 'peer', fromName: 'Cy', text: 'x'.repeat(3000), ts: 5000 + i });
+  const short = AR.drainStashUnderCap(D3, CA, AR.INLINE_CAP - AR.INLINE_TAIL_MARGIN - 150, () => { });
+  ok(/^\(2 messages wait for this conversation — read them now, in this turn: vibespace-msg stash\)$/.test(short) && D3.stashEntries(CA).length === 2,
+    'r10175 (1) NOTHING FITS: the injection still says how many wait and the verb — nothing taken', short);
+  const msg = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-msg'), 'utf8');
+  const at = msg.indexOf("  if (verb === 'stash') {"), w = msg.indexOf("console.log(String(j.text || ''))", at), cf = msg.indexOf("'/api/agent/prompt-context/carried'", at);
+  ok(at > 0 && /'X-VibeSpace-Confirm': '1'/.test(msg.slice(at, w)) && w > at && cf > w && /\n  stash: \{\},/.test(msg), 'r10175 (1) THE VERB: `vibespace-msg stash` asks as a confirming caller and confirms only AFTER it printed');
+  const arsrc = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
+  const stagedLine = "  if (carry) carry.stage('msg-stash', take, { release: () => { if (typeof claims === 'function') claims(); } }); else take();\n";
+  const ARR = M.load('src/agent-routes.js', anchored(arsrc, stagedLine, '  take();\n', 'r10175 the pull staged'), 'pull-taken-at-read');
+  const D4 = CD.create(deps(mk()));
+  for (let i = 0; i < 3; i++) D4.stashFor(CA, { source: 'agent', kind: 'peer', fromName: 'Di', text: `red-${i}`, ts: 6000 + i });
+  ARR.pullStashText(D4, CA, { claim: (kind, call) => call(), stage: () => { } });
+  ok(D4.stashEntries(CA).length === 0, 'RED CONTROL (a pull that takes at its render, «read» assumed): the three are gone before any confirm — a print that never happened loses them', D4.stashEntries(CA).length);
+}
+
 report();

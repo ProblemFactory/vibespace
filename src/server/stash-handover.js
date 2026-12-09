@@ -74,6 +74,13 @@ const HOLD = require('../store-read-hold.js');   // …and its hold (lane bl-job
 const { CLEARED_TEXT } = require('../record-clear.js');   // "Clear content…": the sentence a cleared record's copy reads
 const S = require('../stash-summary.js');
 const { capsOf, notificationDelivery } = require('../backend-caps.js');
+const WF = require('./wrapper-files.js');   // r10175 (4): the advert word — the side file's caps, through the one parse (capsOfMeta)
+/** r10175 (4): does THIS conversation's strip say «typed turns only»? Its harness row takes a turn's context through its WRAPPER's ask
+ *  (`contextAsk: 'wrapper'` — agy, acp), and the side file that was READ (never «no side file»: not known, nothing said) names no peer
+ *  ask (an older wrapper, from before B-ea39). PURE: the row and capsOfMeta's answer in, a boolean out. */
+function typedOnlyOf(row, wc) {
+  return !!row && row.contextAsk === 'wrapper' && !!wc && wc.reason !== 'no-sidecar' && !!wc.frameFile && !wc.peerAsk;
+}
 const { vibespaceNoticeText } = require('../notification-senders.js');   // the ladder heads every notification with it: the frame text the wrapper echoes is the HEADED one
 const GC = require('../group-card.js');   // lane group-report-card: a waiting group message as the summary reads an entry
 const { addressableId } = require('../claude-lock-capture.js');   // the groups engine's member id = the conversation's OWN id (a pending fork has none)
@@ -112,7 +119,7 @@ const GROUP_LATE_MS = 60 * 1000;
  *  does not export (it is on create()'s result), so every press in production was refused «not wired». An unwired door refuses,
  *  and says so once (scripts/test-spend-paths §2c: every injected guard is passed at every construction site). */
 
-function create({ activeSessions, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), holdBoundMs = null, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
+function create({ activeSessions, buffersDir = null, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), holdBoundMs = null, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
   const cidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const jobsReady = () => { try { const jm = getJobs(); return jm && typeof jm.peekNotifs === 'function' ? jm : null; } catch { return null; } };
   let seq = 0;
@@ -136,6 +143,15 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
   }
   /** Is there a live lane a hand-over could take at all? A harness whose notification lane is `stash` (opencode / a
    *  shell) has none — the strip offers no button for it (a button that always refuses is a greyed hint). */
+  /** r10175 (4): THE STRIP's SENTENCE, TRUE PER CONVERSATION — its harness takes a turn's context through its WRAPPER's ask (agy, acp)
+   *  and that wrapper's side file names no peer ask (an older wrapper, from before B-ea39): its notices ride TYPED turns until its next
+   *  start. No side file read (a remote wrapper, none yet) is not known: nothing is said. */
+  function typedOnlyFor(s) {
+    try {
+      if (!s || !buffersDir || !s._webuiId || capsOf(s.backend).contextAsk !== 'wrapper') return false;
+      return typedOnlyOf(capsOf(s.backend), WF.wrapperCaps(buffersDir, s._webuiId, s.socketPath));
+    } catch { return false; }
+  }
   function reachableFor(s) {
     try { return notificationDelivery(capsOf(s && s.backend)) !== 'stash'; } catch { return false; }
   }
@@ -195,6 +211,9 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
       const groups = groupEntriesOf(s);
       const sum = S.summarize({ msg: [...both.retry, ...both.msg, ...groups], jobs: both.jobs });
       const d = getDeliver();
+      // r10175 (3): THE PERSON's COUNT of the drops at the cap — on the strip until the person opens it (POST …/stash/dropped-seen)
+      const dr = d && typeof d.droppedOf === 'function' ? d.droppedOf(cid) : null;
+      const drop = dr && dr.person && Number(dr.person.n) > 0 ? { dropped: Number(dr.person.n), droppedCap: Number(dr.person.cap) || null } : {};
       // B-f276 1b: entries KEPT (their reach cannot be judged now — a channels file could not be read) are counted, never hidden: beside
       // others the strip names them; alone they are the strip (no press — nothing can be handed over until they can be judged)
       const kept = d && typeof d.stashKeptCount === 'function' ? d.stashKeptCount(cid) : 0;
@@ -205,8 +224,9 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
       const torn = !unread && d && typeof d.stashTorn === 'function' && !(typeof d.stashTornActed === 'function' && d.stashTornActed(cid)) ? d.stashTorn() : null;   // round wozyl97qk (d): until this conversation's next turn or hand-over
       const stashFacts = unread ? { stashUnread: { code: 'msg_stash_unread' } } : torn ? { stashTorn: { copy: torn.copy } } : {};
       if (!sum && (unread || torn)) return { count: 0, items: [], billed: false, inFlight: false, held: 0, reachable: false, ...stashFacts };
+      if (!sum && drop.dropped) return { count: 0, items: [], ...drop, billed: false, inFlight: false, held: 0, reachable: false };   // r10175 (3): a drop alone is the strip
       if (sum && unread) return { ...sum, ...stashFacts, billed: billedFor(s), inFlight: !!inflight.has(cid), held: heldOf([...both.retry, ...both.msg]), reachable: false };   // nothing is handed over while held
-      return sum ? { ...sum, ...stashFacts, ...(kept > 0 ? { kept } : {}), ...(s.host ? { groupHandover: false } : {}), billed: billedFor(s), inFlight: inflight.has(cid), held: heldOf([...both.retry, ...both.msg]), reachable: reachableFor(s) && (both.msg.length + both.jobs.length + both.retry.length) > 0, ...(d && typeof d.handoverArmed === 'function' && d.handoverArmed(cid) ? { armed: true } : {}) } : null;
+      return sum ? { ...sum, ...stashFacts, ...(kept > 0 ? { kept } : {}), ...(s.host ? { groupHandover: false } : {}), billed: billedFor(s), inFlight: inflight.has(cid), held: heldOf([...both.retry, ...both.msg]), ...(typedOnlyFor(s) ? { typedOnly: true } : {}), ...drop, reachable: reachableFor(s) && (both.msg.length + both.jobs.length + both.retry.length) > 0, ...(d && typeof d.handoverArmed === 'function' && d.handoverArmed(cid) ? { armed: true } : {}) } : null;
     } catch (e) { log.warn?.(`[stash] summary failed: ${(e && e.message) || e}`); return null; }
   }
 
@@ -1097,6 +1117,16 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     log.log?.(`[stash] hand-over refused for conversation ${conv} — ${r.code}: ${r.error || 'no reason given'}${last.more ? ` (+${last.more} more in the 5 min after the previous line)` : ''}`);
   }
 
+  /** r10175 (3): the person OPENED the strip — its count of the drops at the cap leaves (the agent's line, if not yet told, stays) */
+  function droppedSeen(id) {
+    const s = activeSessions.get(String(id));
+    const cid = s ? ownCidOf(s) : null;
+    const d = getDeliver();
+    if (!cid || !d || typeof d.seenDropped !== 'function') return { ok: false, code: 'no_session', error: 'no such conversation here' };
+    const cleared = d.seenDropped(cid) === true;
+    if (cleared) changed();
+    return { ok: true, cleared };
+  }
   function register(app) {
     app.post('/api/sessions/:id/stash/hand-over', async (req, res) => {
       try {
@@ -1129,6 +1159,15 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
         res.json(r);
       } catch (e) { res.status(500).json({ error: (e && e.message) || String(e) }); }
     });
+    // r10175 (3): the person opened the strip — the count of the drops at the cap leaves (a person's press, like the hand-over)
+    app.post('/api/sessions/:id/stash/dropped-seen', (req, res) => {
+      try {
+        // no press minted: opening the strip starts no turn and spends nothing (test-spend-paths §2b) — every bearer refused, the page's own
+        if (pressBearer(req.headers)) return res.status(403).json({ error: 'the person’s strip — not an agent route', code: 'agent_forbidden' });
+        const r = droppedSeen(String(req.params.id));
+        res.status(r.ok ? 200 : 404).json(r);
+      } catch (e) { res.status(500).json({ error: (e && e.message) || String(e) }); }
+    });
     // lane refresh-live-sessions: the user's 「刷新所有活着的会话」 — cookie only, like the hand-over (an agent never queues
     // a note into every conversation); body `{ text, others: [{conversationId, state}] }`
     app.post('/api/sessions/refresh-note', (req, res) => {
@@ -1148,4 +1187,4 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
   return { waitingAll, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
 }
 
-module.exports = { create, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };
+module.exports = { create, typedOnlyOf, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };

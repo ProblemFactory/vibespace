@@ -106,7 +106,9 @@ export function createStashStrip({ sessionId }) {
   el.append(more, list);
   const det = { open: false, key: '' };
   const drawMore = () => { setText(more, det.open ? t('Hide details') : t('Details')); more.setAttribute('aria-expanded', det.open ? 'true' : 'false'); list.hidden = !det.open; };
-  more.addEventListener('click', (ev) => { ev.stopPropagation(); det.open = !det.open; drawMore(); });
+  // r10175 (3): opening Details is the person seeing the strip — the count of the drops at the cap leaves (the server's own word after)
+  const seenDrops = () => { if (!(Number(st.summary && st.summary.dropped) > 0)) return; fetchJson(`/api/sessions/${encodeURIComponent(sessionId)}/stash/dropped-seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => { }); };
+  more.addEventListener('click', (ev) => { ev.stopPropagation(); det.open = !det.open; drawMore(); if (det.open) seenDrops(); });
   const drawList = (summary) => {
     const key = previewDigest(summary);
     if (key === det.key) return;
@@ -145,7 +147,8 @@ export function createStashStrip({ sessionId }) {
     const rides = summary && Array.isArray(summary.items) ? summary.items.filter((i) => i && i.kind === 'group').reduce((a, i) => a + (Number(i.n) || 0), 0) : 0;
     const groupPress = midTurn && steers === true && rides > 0 && !(summary && summary.groupHandover === false);   // a remote conversation: no press (its wrapper's door is not read on this machine)
     const stashMark = summary && summary.stashUnread ? 'unread' : summary && summary.stashTorn ? 'torn:' + summary.stashTorn.copy : '';   // r3003 (a): the stash's file held / torn — the strip says it
-    const key = summary && (summary.count || kept || stashMark) ? summaryDigest(summary) + '|' + stashMark + '|' + kept + '|' + billed + '|' + inFlight + '|' + held + '|' + reachable + '|' + armed + '|' + midTurn + '|' + groupPress + '|' + rides + '|' + previewDigest(summary) : '';
+    const dropped = Number(summary && summary.dropped) || 0;   // r10175 (3): the drops at the cap — a strip of their own until opened
+    const key = summary && (summary.count || kept || stashMark || dropped) ? summaryDigest(summary) + '|' + stashMark + '|' + kept + '|' + dropped + '|' + billed + '|' + inFlight + '|' + held + '|' + reachable + '|' + armed + '|' + midTurn + '|' + groupPress + '|' + rides + '|' + previewDigest(summary) : '';
     if (key === st.key) return;
     st.key = key;
     st.summary = key ? summary : null;

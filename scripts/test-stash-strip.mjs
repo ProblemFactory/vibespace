@@ -2219,8 +2219,8 @@ console.log('B-02a3 the group press: drawn mid-turn where Enter steers, the door
     const hubDir = scratch('stash-strip-hub-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(path.join(hubDir, 'data'), { recursive: true });
     const realGuard = require(path.join(REPO, 'src/server/spend-guard.js')).create({ dataDir: path.join(hubDir, 'data'), identityOf: () => ({ key: 'acct-hub', name: 'Hub account' }) });
     const typedHub = [];
-    const build = new Function('require', 'path', '__dirname', 'activeSessions', 'sendUserInput', 'deliver', 'jobsWiring', 'channelsWiring', 'broadcastActiveSessions', 'spendGuard', "return require('./src/server/stash-handover.js').create(" + args + ');');
-    const v = build(createRequire(path.join(REPO, 'server.js')), path, hubDir, sessions, (wid, text, o) => { typedHub.push(o); return { ok: true, msgId: 'm' }; }, deliver, { getJobs: () => null }, { groups: ge, channels: null }, () => {}, realGuard);
+    const build = new Function('require', 'path', '__dirname', 'activeSessions', 'sendUserInput', 'deliver', 'jobsWiring', 'channelsWiring', 'broadcastActiveSessions', 'spendGuard', 'BUFFERS_DIR', "return require('./src/server/stash-handover.js').create(" + args + ');');
+    const v = build(createRequire(path.join(REPO, 'server.js')), path, hubDir, sessions, (wid, text, o) => { typedHub.push(o); return { ok: true, msgId: 'm' }; }, deliver, { getJobs: () => null }, { groups: ge, channels: null }, () => {}, realGuard, path.join(hubDir, 'session-buffers'));   // r10175 (4): the hub's side-file folder (none here ⇒ nothing new)
     return { v, typedHub };
   };
   const SVsrc = read('server.js');

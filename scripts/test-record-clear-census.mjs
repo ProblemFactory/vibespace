@@ -382,6 +382,7 @@ const ROUTES = {
   'POST /api/agent/msg/dispatch': 'writes',            // lane worker-dispatch: `vibespace-msg dispatch` = send --wake --compact-first (the same post as send; the compaction types /compact, no record's text) — classified at the 2.369.202 integration
   'GET /api/agent/msg/groups': 'meta',                  // names + counts; no lastText
   'GET /api/agent/msg/read': 'folded',
+  'GET /api/agent/msg/stash': 'writes',  // r10175 (1) (src/agent-routes.js pullStashText): like the hand-over — reads the conversation's OWN stash (renderMsgStash's belt) and CLAIMS what it renders; taken at the CLI's confirm; answers that text once
   'POST /api/agent/msg/group': 'writes',
   'POST /api/agent/channels/request': 'meta',
   'GET /api/agent/jobs-docs': 'meta',
@@ -416,6 +417,7 @@ const ROUTES = {
   // ── verify r3 on the merged tree: the rows the DERIVED file list + the call closure add ──
   'POST /api/sessions/:id/stash/hand-over': 'writes',  // src/server/stash-handover.js: reads BOTH stashes (peekNotifs / stashEntries) and delivers them as ONE turn; answers counts; a hand-over after a clear carries the sentence (the walk hands over after its clear)
   'POST /api/sessions/:id/stash/hand-over-groups': 'writes',  // B-02a3 (src/server/stash-handover.js handOverGroups): the groups engine's next-turn report for the member typed into its RUNNING turn (THE typing path), the engine's marks committed on the wrapper's word; answers counts + the hand-over id, never a message's words
+  'POST /api/sessions/:id/stash/dropped-seen': 'meta',  // r10175 (3) (src/server/stash-handover.js droppedSeen): the person opened the strip — the deliver's count of the drops at the cap taken; answers {ok, cleared}, never a record's words
   'POST /api/sessions/refresh-note': 'writes',  // lane refresh-live-sessions (src/server/stash-handover.js refreshLive): the OWNER's typed note stashed into each live conversation (a waiting refresh note taken out by identity — its own words, never a record's); answers counts + session ids
   'GET /api/agent/channels/list': 'meta',              // msgCaller: the caller's identity + its group ids (jobByToken / groupsForSession) — adapter conversations, never a store's text
   'GET /api/agent/channels/read': 'meta',

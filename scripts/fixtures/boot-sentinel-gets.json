@@ -75,6 +75,7 @@
   "/api/agent/msg/groups",
   "/api/agent/msg/peers",
   "/api/agent/msg/read",
+  "/api/agent/msg/stash",
   "/api/agent/pages",
   "/api/agent/prompt-context",
   "/api/agent/remote/audit",
