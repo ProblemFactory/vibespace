@@ -319,6 +319,9 @@ function pictureBaseOf(raw, fallbackTx = null) {
   if (!tx || !key || !PLACE_RE.test(tx) || !PLACE_RE.test(key) || (agent && !PLACE_RE.test(agent))) return null;
   return { b: 'claude', tx, ...(agent ? { agent } : {}), key };
 }
+/** r10747 (3): A HANDED BLOCK's OWN PICTURE ORDINAL (src/transcript-service.js slabResults: a block handed alone keeps its record's count)
+ *  rides this symbol — no stored record can carry it (JSON names no symbol) and no view shows it */
+const PICTURE_N0 = Symbol('vibespace: a handed block\'s own picture ordinal');
 /** each tool_result block of the record → the ordinal of its first picture (document order, every image block counted) */
 function pictureOrdinalsOf(raw) {
   const out = new Map();
@@ -327,7 +330,7 @@ function pictureOrdinalsOf(raw) {
   for (const b of content) {
     if (!b || typeof b !== 'object') continue;
     if (b.type === 'image') n++;
-    else if (b.type === 'tool_result') { if (Number.isInteger(b.__n0) && b.__n0 >= 0) n = b.__n0; out.set(b, n); if (Array.isArray(b.content)) for (const c of b.content) if (c && c.type === 'image') n++; }   // __n0: a block handed alone keeps its record's count (src/adapters/codex.js resultLines, 主开发 r10682 R3)
+    else if (b.type === 'tool_result') { if (Number.isInteger(b[PICTURE_N0]) && b[PICTURE_N0] >= 0) n = b[PICTURE_N0]; out.set(b, n); if (Array.isArray(b.content)) for (const c of b.content) if (c && c.type === 'image') n++; }   // __n0: a block handed alone keeps its record's count (src/adapters/codex.js resultLines, 主开发 r10682 R3)
   }
   return out;
 }
@@ -3289,4 +3292,4 @@ const KNOWN_IGNORED_SYSTEM_SUBTYPES = new Set([
   'task_list_statuses',     // {statuses: [{id, status: pending | in_progress | completed}]}: the task list's statuses — card-less: no consumer yet (the chat draws the task tools' calls as calls)
 ]);
 
-module.exports = { notReadBlock, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };
+module.exports = { notReadBlock, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };

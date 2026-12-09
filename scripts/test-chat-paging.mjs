@@ -50,6 +50,7 @@ const PROJ = path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-
 const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
 let failed = 0;
+const skipped = [];   // 主开发 r10747 (5): a leg not formed is COUNTED and named in the closing line, never a silent green
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -1214,7 +1215,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       check(`§4i (a) ${lang}: the view opened over the resident (${o && o.cards} cards, window ${o && o.ws}..${o && o.total}) and its probe ANSWERED — a gap, its sentinel installed`, !!o && o.armed && !o.probeFailed, sayRow(o));
       fs.chmodSync(FA, 0o000);   // THE PLANT (a): the transcript made unreadable after the probe answered
       let aFormed = false; try { fs.closeSync(fs.openSync(FA, 'r')); } catch (e) { aFormed = e.code === 'EACCES'; }   // 主开发 r8097 (4): a plant that cannot form is SAID
-      if (!aFormed) { console.log(`  ⊘ SKIP §4i (a) ${lang}: NOT FORMED — this runner reads every mode (the unreadable transcript cannot be planted); (a) is not judged`); fs.chmodSync(FA, 0o600); await closeView(SIDA); continue; }
+      if (!aFormed) { skipped.push(`§4i (a) ${lang} NOT FORMED (this runner reads every mode)`); console.log(`  ⊘ SKIP §4i (a) ${lang}: NOT FORMED — this runner reads every mode (the unreadable transcript cannot be planted); (a) is not judged`); fs.chmodSync(FA, 0o600); await closeView(SIDA); continue; }
       const f = await wheelUntil(SIDA, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (a) ${lang}: the older page's failure said`);
       check(`§4i (a) ${lang}: the wheel up past the resident's top (${f && f.notches} notches) asked the older page — its read failed and the row SAYS its cause: «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}»; no older card drawn`,
         !!f && !!f.row && f.row.text === SLAB[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && f.gapCards === 0 && !NONE.includes(f.row.text), sayRow(f));
@@ -1239,7 +1240,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     // sits below the line (a PLANT, en 1280); at the end the plant lifted, the window's own re-ask loads the history, which probes
     fs.chmodSync(FB, 0o000);   // THE PLANT (b): the copy made unreadable before it is ever opened
     let bFormed = false; try { fs.closeSync(fs.openSync(FB, 'r')); } catch (e) { bFormed = e.code === 'EACCES'; }   // 主开发 r8097 (4): a plant that cannot form is SAID
-    if (!bFormed) console.log('  ⊘ SKIP §4i (b): NOT FORMED — this runner reads every mode (the unreadable copy cannot be planted); (b) is not judged');
+    if (!bFormed) { skipped.push('§4i (b) NOT FORMED (this runner reads every mode)'); console.log('  ⊘ SKIP §4i (b): NOT FORMED — this runner reads every mode (the unreadable copy cannot be planted); (b) is not judged'); }
     const SCENES = bFormed ? [['en', 1280, 800, false, '4'], ['zh', 1280, 800, false, '5'], ['en', 390, 844, true, '6'], ['zh', 390, 844, true, '7']] : [];
     for (const [lang, width, height, mobile, no] of SCENES) {
       if (!(await stage(lang, width, height, mobile))) continue;
@@ -1519,5 +1520,6 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
 }
 
 ws.close();
-console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);
+const skipTail = skipped.length ? ` · ${skipped.length} skipped: ${skipped.join('; ')}` : '';   // r10747 (5): the closing line names every leg not formed
+console.log(failed === 0 ? `ALL PASS${skipTail}` : `${failed} FAILED${skipTail}`);
 process.exit(failed ? 1 : 0);
