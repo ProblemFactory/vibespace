@@ -609,7 +609,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return { known: true, indexed: { to: s.scanTo, size: s.size, lines: s.done ? s.n : null, done: s.done },
       turns: s.turns ? { to: s.turns.to, count: s.turns.list.length, pending: s.turns.pend.length, unjudged: s.turns.unjudged.size } : null,
       cuts: s.cuts ? { to: s.cuts.to, count: s.cuts.rows.length, pending: s.cuts.pend.length, unjudged: s.cuts.unjudged.size } : null,
-      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}) } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
+      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}), bytes: s.res.hash.byteLength + s.res.line.byteLength + 64 } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
   return { index, turns, cuts, idLines, resLines, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };

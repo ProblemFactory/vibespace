@@ -1,0 +1,220 @@
+#!/usr/bin/env node
+// test-slab-device-results.mjs — THE SLAB's RESULTS ON A PAIRED MACHINE (road (B); lane lg-rewind, 主开发 r10681): a paired machine's
+// conversation this hub does not run is answered by the machine's agent from its OWN slab (src/agentd/agentd.js gapSlab →
+// src/transcript-service.js gapSlabHere). With this unit the agent draws a call whose result lies past the slab's last line WITH that
+// result — the same result column (src/transcript-folds.js), run in the agent's own process — as the hub's slab draws it. Its laws, each
+// with its leg and its red:
+//   §1 THE WORD: the agent names 'gap-results'; the hub asks results only of an agent that names it (an older agent is asked as today)
+//   §2 ONE WAIT: the page's own wait handed down to the agent, inside the transcript op's stall bound (30 s, less the way back)
+//   §3 CAUSES BY NAME: a refusal of the machine's read comes back as its cause; «device unreachable» only where the machine was not reached
+//   §4 THE MACHINE's MEMORY: the column in the agent's folds, under the device's 32 MiB, paged by the device's page; measured bytes
+//   §5 NOTHING OF A CONVERSATION's WORDS STAYS RESIDENT in the agent once its ask has settled
+// A REAL agent (data/bin/vibespace-agentd.js, started as test-transcript-parity starts it) answers every green road; each red is planted
+// in a copy of the module and run in this process on the agent's own code path (its folds in place, as on a machine). Every transcript is
+// a made-up one written at run time in this run's scratch HOME (never a real one); no real CLI, no billed turn.
+import './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { anchored } from './scratch.mjs';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+
+let pass = 0, fail = 0;
+const ok = (c, n, extra) => {
+  if (typeof c !== 'boolean') throw new TypeError(`ok(cond, name): the condition of «${n}» is a ${typeof c}, not a boolean`);
+  if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n); if (extra !== undefined) console.log('    ' + JSON.stringify(extra).slice(0, 1500)); }
+};
+// a leg's own throw is that leg's red, never the end of the suite (every later leg still runs, and the agent is ended)
+const leg = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name}: the leg threw — ${(e && (e.code || e.message)) || e}`, e && e.stack ? String(e.stack).split('\n').slice(0, 4) : undefined); } };
+const J = (x) => JSON.stringify(x);
+const KiB = 1024, MiB = 1024 * 1024;
+
+// ── the scratch HOME, set BEFORE any of the tree's modules (the agent inherits it through its start's env) ──
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-slabdev-'));
+process.env.HOME = home;
+const origHomedir = os.homedir;
+os.homedir = () => home;
+const CWD = '/tmp/vsslabdev', PROJ = path.join(home, '.claude', 'projects', '-tmp-vsslabdev');
+fs.mkdirSync(PROJ, { recursive: true });
+
+const TS_PATH = path.join(REPO, 'src/transcript-service.js');
+const TS_SRC = fs.readFileSync(TS_PATH, 'utf8'), AG_SRC = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
+const CL_SRC = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf8'), CX_SRC = fs.readFileSync(path.join(REPO, 'src/adapters/codex.js'), 'utf8');
+const TSM = require(TS_PATH), FOLDS = require(path.join(REPO, 'src/transcript-folds.js')), FOLDS_SRC = fs.readFileSync(path.join(REPO, 'src/transcript-folds.js'), 'utf8');
+const C = require(path.join(REPO, 'src/adapters/codex.js')), TW = require(path.join(REPO, 'src/transcript-worker.js'));
+// THE AGENT's OWN ROAD in this process (the reds): every reader op IN PLACE on this loop, as a machine's agent runs it (its bundle ships
+// no worker script: src/adapters/codex.js _transcriptPoolGet) — the device's page and budget
+C._setTranscriptPoolForTest({ inPlace: true, call: async (op, payload) => (await TW.runOp(op, payload)).result });
+const SS = require(path.join(REPO, 'src/session-store.js'));
+const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+const loadAt = (file, src) => { const mod = { exports: {} }; new Function('require', 'module', 'exports', '__filename', '__dirname', src)(createRequire(file), mod, mod.exports, file, path.dirname(file)); return mod.exports; };
+const serviceOf = (T, hosts = null) => T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts });
+
+// ── the scenes (made-up ids keep the minted shapes) ──
+const T0 = Date.UTC(2026, 11, 9, 9), iso = (k) => new Date(T0 + k * 1000).toISOString();
+const U = (n) => `e5e50000-0000-4000-8000-${(0x300000 + n).toString(16).padStart(12, '0')}`;
+const SIDS = { a: 'e5e50000-0000-4000-8000-0000000c0001', big: 'e5e50000-0000-4000-8000-0000000c0002', red: 'e5e50000-0000-4000-8000-0000000c0003', gone: 'e5e50000-0000-4000-8000-0000000c00ff', m1: 'e5e50000-0000-4000-8000-0000000c0011', m2: 'e5e50000-0000-4000-8000-0000000c0012', five: 'e5e50000-0000-4000-8000-0000000c0005' };
+const HOST = 'h-slabdev';
+const refOf = (sid, host = HOST) => ({ backend: 'claude', sessionId: sid, cwd: CWD, ...(host ? { host } : {}) });
+function maker(sid) {
+  const recs = [], mark = {};
+  let n = 0, m = 0, prev = null;
+  const put = (o, name) => { if (name) mark[name] = recs.length; recs.push(o); if (o.uuid) prev = o.uuid; return recs.length - 1; };
+  const base = () => ({ parentUuid: prev, isSidechain: false, uuid: U(++n), timestamp: iso(n), sessionId: sid });
+  const said = (block, name) => put({ ...base(), type: 'assistant', message: { id: `msg_e5${String(++m).padStart(10, '0')}`, type: 'message', role: 'assistant', model: 'claude-sonnet-4-5', content: [block] } }, name);
+  return {
+    recs, mark,
+    person: (t, name) => put({ ...base(), type: 'user', message: { role: 'user', content: t } }, name),
+    text: (t, name) => said({ type: 'text', text: t }, name),
+    call: (id, cmd, name) => said({ type: 'tool_use', id, name: 'Bash', input: { command: cmd } }, name),
+    result: (id, t, name) => put({ ...base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: id, type: 'tool_result', content: t }] } }, name),
+  };
+}
+const FAR = 'toolu_01E5g00000000000000001', NEAR = 'toolu_01E5g00000000000000002', RUN = 'toolu_01E5g00000000000000003';
+const fill = (i) => `toolu_01E5h${String(i).padStart(15, '0')}`;
+// a call whose result is FAR below it, a call answered beside it, a call still running at the file's end
+function sceneA(sid, { fillers = 24, pad = 0 } = {}) {
+  const c = maker(sid);
+  c.person('first ask: list the files', 'p1');
+  c.call(FAR, 'ls -la', 'farCall');
+  c.call(NEAR, 'pwd', 'nearCall'); c.result(NEAR, '/home/e5', 'nearResult');
+  for (let i = 0; i < fillers; i++) { c.text(`a note ${i} while the listing runs${pad ? ' ' + 'p'.repeat(pad) : ''}`); c.call(fill(i), `echo ${i}`); c.result(fill(i), `${i}`); }
+  c.result(FAR, 'total 3\nfile-one\nfile-two', 'farResult');
+  c.person('second ask: wait for it', 'p2');
+  c.call(RUN, 'sleep 600', 'runCall');
+  c.text('waiting for it', 'last');
+  return c;
+}
+const writeScene = (sid, recs) => { const fp = path.join(PROJ, `${sid}.jsonl`); fs.writeFileSync(fp, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); return fp; };
+const linesOf = (fp) => { const L = fs.readFileSync(fp, 'utf8').split('\n'); if (L[L.length - 1] === '') L.pop(); return L; };
+const wholeOf = (fp, prefix, sid) => { const mm = createMessageManager('claude', prefix, { threadId: sid }); mm.convertHistory(linesOf(fp).map((l) => JSON.parse(l)).filter((r) => !SS.isSubagentMessage(r))); return mm.messages.slice(); };
+const cardOf = (msgs, id) => (msgs || []).find((m) => m && typeof m.id === 'string' && m.id.endsWith(`:t:${id}`)) || null;
+const toolView = (m) => (m ? { status: m.status, block: m.content && m.content[0] ? (({ type, toolCallId, toolName, input, output, status }) => ({ type, toolCallId, toolName, input, output: output ?? null, status: status ?? null }))(m.content[0]) : null } : null);
+const pressOf = async (H, ref, fp, to, opts = {}) => { try { return { slab: await H.gapSlabAt(ref, fp, 0, to, { prefix: 'gap', results: true, ...opts }) }; } catch (e) { return { code: (e && e.code) || String(e) }; } };
+
+// ── THE REAL AGENT ──
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-slabdev-data-'));
+process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
+const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
+const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
+// the hub's view of the machine: its agent as the hub reaches it (hosts.deviceBounded), the capabilities it says, every slab ask seen
+const machine = (caps = null, via = dm) => { const seen = []; return { seen, dm: { connect: async () => (caps ? { info: { capabilities: caps } } : via.connect()), transcriptOp: async (m, r, p, info) => { seen.push({ m, p: { ...(p || {}) } }); return via.transcriptOp(m, r, p, info); } } }; };
+const hubOver = (T, mc) => serviceOf(T, { deviceBounded: async () => mc.dm });
+// the reds' pages in this process, handed small (the reader's seam): a column of a few MiB takes many pages, its loop turning between
+const SMALL_PAGE = { bytes: 64 * KiB, ms: 60000, chunk: 64 * KiB };
+
+try {
+const conn = await dm.connect();
+const CAPS = (conn && conn.info && Array.isArray(conn.info.capabilities)) ? conn.info.capabilities : [];
+
+console.log('§1 THE WORD (r10681 law 1): the agent names gap-results; the hub asks results only of an agent that names it');
+await leg('§1', async () => {
+  const c = sceneA(SIDS.a), fp = writeScene(SIDS.a, c.recs), to = c.mark.nearResult + 1, ref = refOf(SIDS.a);
+  const ask = async (T, caps) => { const mc = machine(caps), H = hubOver(T, mc), g = await H.gapInfo(ref); const r = await pressOf(H, ref, g.fp, to); return { fp: g.fp, far: r.slab ? toolView(cardOf(r.slab.messages, FAR)) : r.code, asked: mc.seen.filter((x) => x.m === 'gapSlab').map((x) => x.p) }; };
+  const now = await ask(TSM, null), older = await ask(TSM, CAPS.filter((x) => x !== 'gap-results')), whole = toolView(cardOf(wholeOf(fp, 'gap', SIDS.a), FAR));
+  ok(CAPS.includes('gap-results') && CAPS.includes('gap-snap') && typeof now.fp === 'string' && now.asked.length === 1 && now.asked[0].results === 1 && J(now.far) === J(whole) && now.far.status === 'complete',
+    `the machine's agent names 'gap-results' and, asked with it, draws the call whose result lies ${c.mark.farResult - c.mark.farCall} lines below the slab WITH that result, as the whole conversion draws it (${now.far && now.far.status}: «${now.far && now.far.block && String(now.far.block.output).split('\n')[0]}…»)`, { now, whole });
+  ok(older.asked.length === 1 && !('results' in older.asked[0]) && !('waitMs' in older.asked[0]) && !!older.far && older.far.status === 'pending',
+    `an agent that does not name the word is asked as today (no results, no wait): its slab, the far call «running…» — the older agent's road (${older.far && older.far.status})`, older);
+  const red = await ask(loadAt(TS_PATH, anchored(TS_SRC, 'if (capParams && caps.includes(capParams.cap)) params', 'if (capParams) params', 'the word not asked')), CAPS.filter((x) => x !== 'gap-results'));
+  ok(red.asked.length === 1 && red.asked[0].results === 1, 'RED CONTROL — the word not asked: an older agent is asked for results its capabilities do not name', red.asked);
+  ok(TS_SRC.includes('      if (capParams && caps.includes(capParams.cap)) params = { ...(params || {}), ...capParams.params };') && TS_SRC.includes("results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) } } : null);")
+    && /capabilities: \[[^\]]*'gap-results'/.test(AG_SRC) && AG_SRC.includes("else if (m === 'gapSlab') result = await svc.gapSlabHere(ref, msg.params || {});"),
+    'THE CAPABILITY GATE: the hub adds `results` to its slab ask only where the agent\'s hello-ack names gap-results; the agent answers its slab by the shared module (gapSlabHere)');
+});
+
+console.log('§2 ONE WAIT (r10681 law 2): the page\'s wait handed down, inside the transcript op\'s stall bound');
+await leg('§2', async () => {
+  ok(TSM.DEVICE_STALL_MS === 30000 && TSM.DEVICE_WAIT_MAX === TSM.DEVICE_STALL_MS - 5000 && TSM.deviceWaitOf(10000) === 10000 && TSM.deviceWaitOf(60000) === TSM.DEVICE_WAIT_MAX && TSM.deviceWaitOf(0) === 10000
+    && CL_SRC.includes("stall = setTimeout(() => { cleanup(); rejectP(new Error('transcript-op stalled')); }, 30000); };"),
+    `the wait handed is the page's own (10 s → ${TSM.deviceWaitOf(10000)} ms), never past the op's stall bound less the answer's way back (60 s → ${TSM.deviceWaitOf(60000)} ms; the bound src/agentd/client.js transcriptOp's 30 s)`);
+  // the machine takes it: a page whose wait is 1 ms over a file whose column takes SEVERAL of the agent's pages (4 MiB of whole-line
+  // windows a page: its loop turns between them, so the wait can come due) is refused BY NAME at that wait
+  const c = sceneA(SIDS.big, { fillers: 5000, pad: 2800 }), fp = writeScene(SIDS.big, c.recs), to = c.mark.nearResult + 1, ref = refOf(SIDS.big);
+  const mc = machine(null), H = hubOver(TSM, mc), g = await H.gapInfo(ref);
+  const r = await pressOf(H, ref, g.fp, to, { rangeWaitMs: 1 });
+  ok(r.code === 'range-not-ready' && mc.seen.filter((x) => x.m === 'gapSlab').length >= 1 && mc.seen.filter((x) => x.m === 'gapSlab').every((x) => x.p.waitMs === 1),
+    `a page with a 1 ms wait over a ${Math.round(fs.statSync(fp).size / MiB)} MiB transcript: the agent takes the handed wait and answers BY NAME (${r.code}), never with its own`, { r: r.code, asked: mc.seen.map((x) => x.p.waitMs) });
+  // RED (the wait not handed: the agent's own, the route's 10 s): on the agent's code path in this process, a fresh file in pages handed
+  // small (64 KiB: its loop turns between them, as the agent's does)
+  const cr = sceneA(SIDS.red, { fillers: 2000, pad: 200 }); writeScene(SIDS.red, cr.recs);
+  const AG = serviceOf(loadAt(TS_PATH, anchored(TS_SRC, '...(named ? { results: true, rangeWaitMs: deviceWaitOf(p.waitMs) } : {})', '...(named ? { results: true } : {})', 'the wait not handed')));
+  let rr; C._setPageForTest(SMALL_PAGE);
+  try { rr = await AG.gapSlabHere(refOf(SIDS.red, null), { snap: 1, fromLine: 0, toLine: cr.mark.nearResult + 1, results: 1, waitMs: 1 }); } finally { C._setPageForTest(null); }
+  ok(!rr.refused && !!cardOf(rr.messages, FAR) && cardOf(rr.messages, FAR).status === 'complete', `RED CONTROL — the wait not handed: the agent waits its own (the route's 10 s) — a second wait behind the page's, the page drawn late (${rr.refused || 'drawn'})`);
+});
+
+console.log('§3 CAUSES BY NAME (r10681 law 3): the machine\'s refusal comes back as its cause; «device unreachable» only where the machine was not reached');
+await leg('§3', async () => {
+  const c = sceneA(SIDS.a), to = c.mark.nearResult + 1;
+  const mc = machine(null), H = hubOver(TSM, mc), handle = (await H.gapInfo(refOf(SIDS.a))).fp;
+  // (a) not ready inside the handed wait: §2's range-not-ready. (b) no transcript on the machine under this conversation
+  const gone = await pressOf(H, refOf(SIDS.gone), handle, 5);
+  // (c) the machine not reached (no link: its bounded reach refused)
+  const Hx = serviceOf(TSM, { deviceBounded: async () => { throw Object.assign(new Error('no route to the machine'), { code: 'EHOSTUNREACH' }); } });
+  const away = await pressOf(Hx, refOf(SIDS.a), handle, to);
+  ok(gone.code === 'transcript-unreadable' && away.code === 'device-unreachable',
+    `a conversation the machine holds no transcript of: refused BY NAME (${gone.code}: its history not read — never an empty page); the machine not reached: «device unreachable» (${away.code}) — that one case`, { gone, away });
+  // RED (the release's handler, its error a failed op): the agent's refusal thrown on the link — the hub can only say «device unreachable»
+  const cb = sceneA(SIDS.five, { fillers: 2000, pad: 200 }); writeScene(SIDS.five, cb.recs);
+  const AGR = serviceOf(loadAt(TS_PATH, anchored(TS_SRC, '    } catch (e) { if (!named) throw e; return namedRefusal(e); }\n  }\n', '    } catch (e) { throw e; }\n  }\n', 'the agent\'s refusal thrown (the release\'s)')));
+  const link = { connect: async () => ({ info: { capabilities: CAPS } }), transcriptOp: async (m, r, p) => { if (m !== 'gapSlab') return dm.transcriptOp(m, r, p); try { return await AGR.gapSlabHere({ ...r }, p); } catch (e) { throw new Error(String((e && (e.code || e.message)) || e)); } } };
+  let red; C._setPageForTest(SMALL_PAGE);
+  try { red = await pressOf(serviceOf(TSM, { deviceBounded: async () => link }), refOf(SIDS.five), handle, cb.mark.nearResult + 1, { rangeWaitMs: 1 }); } finally { C._setPageForTest(null); }
+  ok(red.code === 'device-unreachable', `RED CONTROL — the agent's refusal thrown on the link (the release's handler): a machine that answered is said «device unreachable» (${red.code})`, red);
+});
+
+console.log('§4 THE MACHINE\'s MEMORY (r10681 law 4): the column in the agent\'s folds, under the device\'s 32 MiB, paged by the device\'s page');
+await leg('§4', async () => {
+  const st = await dm.transcriptOp('folds', refOf(SIDS.a), { q: { kind: 'status' } });
+  ok(!!st && st.known === true && st.budget === 32 * MiB && !!st.res && st.res.count > 0 && st.res.bytes === 2 * 1024 * 4 + 64 && st.counted >= st.res.bytes,
+    `on the machine the column lives in its agent's folds (in place on its own loop), counted under the device's budget (${st && st.budget} bytes) — ${st && st.res && st.res.count} results, ${st && st.res && st.res.bytes} bytes`, st);
+  ok(FOLDS.DEVICE_BUDGET === 32 * MiB && FOLDS.DEVICE_PAGE.bytes === 4 * MiB && FOLDS.DEVICE_PAGE.ms === 50 && CX_SRC.includes('pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE'),
+    'paged by the device\'s page (4 MiB or 50 ms, its loop turning between pages: src/adapters/codex.js foldedCall), never the hub\'s 64 MiB');
+  // MEASURED: the column of the two fixtures' result counts (test-ax-budget's 2136, test-chat-paging §4i (e)'s 135), read in the agent
+  const measure = async (sid, n) => {
+    const c = maker(sid); c.person('many calls', 'p1'); c.call(RUN, 'sleep 600', 'runCall');   // the page's one open call: nothing answers it
+    for (let i = 0; i < n; i++) { c.call(fill(10000 + i), `echo ${i}`); c.result(fill(10000 + i), `${i}`); }
+    c.text('the end', 'last');
+    writeScene(sid, c.recs);
+    const H = hubOver(TSM, machine(null)), ref = refOf(sid), g = await H.gapInfo(ref);
+    const r = await pressOf(H, ref, g.fp, 2, { rangeWaitMs: 25000 });   // a page whose open call nothing answers: the column to the file's end
+    const s = await dm.transcriptOp('folds', ref, { q: { kind: 'status' } });
+    return { drawn: !!r.slab, count: s && s.res ? s.res.count : null, bytes: s && s.res ? s.res.bytes : null };
+  };
+  const m1 = await measure(SIDS.m1, 2136), m2 = await measure(SIDS.m2, 135);
+  ok(m1.drawn && m2.drawn && m1.count === 2136 && m1.bytes === 32832 && m2.count === 135 && m2.bytes === 8256,
+    `MEASURED in the agent: ${m1.count} results (test-ax-budget's fixture count) ${m1.bytes} bytes, ${m2.count} (test-chat-paging §4i (e)'s) ${m2.bytes} bytes — under the device's 32 MiB`, { m1, m2 });
+});
+
+console.log('§5 NOTHING OF A CONVERSATION\'s WORDS STAYS RESIDENT (r10681 law 5): once an ask has settled the agent keeps only the column');
+await leg('§5', async () => {
+  const run = async (T) => {
+    const AG = serviceOf(T), c = sceneA(SIDS.a), r = await AG.gapSlabHere(refOf(SIDS.a, null), { snap: 1, fromLine: 0, toLine: c.mark.nearResult + 1, results: 1, waitMs: 10000 });
+    await new Promise((res) => setTimeout(res, 20));
+    return { drawn: !r.refused && !!cardOf(r.messages, FAR) && cardOf(r.messages, FAR).status === 'complete', inFlight: T._resAsksForTest().size };
+  };
+  const g = await run(TSM), r = await run(loadAt(TS_PATH, anchored(TS_SRC, 'if (RES_ASKS.get(fp) === entry) RES_ASKS.delete(fp);', '{ }', 'an ask kept after it settled')));
+  ok(g.drawn && g.inFlight === 0 && FOLDS_SRC.includes('+ (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 : 0);'),
+    `on the agent's road an answered ask leaves nothing behind (asks in flight: ${g.inFlight}); what stays is the column alone — two typed arrays, 8 bytes an entry, no words (src/transcript-folds.js)`, g);
+  ok(r.drawn && r.inFlight === 1, `RED CONTROL — an ask kept after it settled: its answer (the found records, their words) stays in the agent (${r.inFlight})`, r);
+});
+} finally {
+  os.homedir = origHomedir;
+  C._setTranscriptPoolForTest(null);
+  // the agent ended by its own birth record, then the scratch removed (its state files written while it shuts down: retried)
+  let pid = 0;
+  try { pid = parseInt(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.pid'), 'utf-8')) || 0; } catch { }
+  if (pid) {
+    endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGTERM');
+    const until = Date.now() + 5000;
+    while (Date.now() < until) { try { process.kill(pid, 0); } catch { break; } await new Promise((r) => setTimeout(r, 50)); }
+    endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGKILL');
+  }
+  for (const d of [home, dataDir]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
+process.exit(fail ? 1 : 0);
