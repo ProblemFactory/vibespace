@@ -114,14 +114,14 @@ export function unitCureSteps(h) {
     'commands-off': t('Its own allow list leaves commands off, so the hub could not read its setting.'),
   };
   const hand = Array.isArray(hd.hand) && hd.hand.length ? [t('To fix it by hand, run these lines on that machine (they never restart the agent):'), ...hd.hand.map(String)] : [];
-  const restart = hand.length && hd.restart ? [t('The update then goes at the agent\'s next connection. To make one now, restart the agent (once the show prints KillMode=process, a restart keeps its chat conversations):'), String(hd.restart)] : [];
+  const restart = hand.length && hd.restart ? [t('The update then goes at the agent\'s next connection. To make one now, restart the agent (once the show prints KillMode=process, a restart keeps its chat conversations; its terminal windows over a dial link end with it):'), String(hd.restart)] : [];
   const or = hand.length > 0;
   const install = hd.why === 'commands-off'
-    ? t('Run the install command again on that machine (its Pairing command allows commands): it fixes the setting before it stops the agent.')
+    ? [t('Run the install command again on that machine: it brings this version and fixes the setting before it stops the agent, and the update then waits no more.'), t('For the hub to read and fix the setting by itself at later updates, tick «commands» in that machine\'s Pairing command (Remote → its name → Pairing command) before you copy it.')]
     : hd.rewrites
       ? (or ? t('Or run the install command again on that machine: it fixes the setting before it stops the agent, and it REPLACES this file with the installer\'s own text.') : t('Run the install command again on that machine: it fixes the setting before it stops the agent, and it REPLACES this file with the installer\'s own text.'))
       : (or ? t('Or run the install command again on that machine: it fixes the setting before it stops the agent.') : t('Run the install command again on that machine: it fixes the setting before it stops the agent.'));
-  return [TAILS[hd.why] || '', ...hand, ...restart, install].filter(Boolean).join('\n');
+  return [TAILS[hd.why] || '', ...hand, ...restart, ...[].concat(install)].filter(Boolean).join('\n');   // r10769 M1: commands off says what the step does, then the box that makes later updates the hub's
 }
 function upgradeLineOf(u) {
   if (!u || !u.from || !u.to) return '';

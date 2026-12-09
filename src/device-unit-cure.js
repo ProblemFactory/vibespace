@@ -145,7 +145,8 @@ function verdictOfRead(text) {
   if (!show.FragmentPath) return hold('not-loaded');
   const real = firstOf(lines, 'REAL');
   if (show.FragmentPath && show.FragmentPath !== filePath && show.FragmentPath !== real) return hold('elsewhere', { fragment: show.FragmentPath.slice(0, 300) });
-  if (file === null) return hold('no-file');
+  // r10769 R1: NOT READ IS NEVER «NO FILE» — «no file» only on its own mark; a shell ended before its file block (no mark at all) is not read
+  if (file === null) return lines.some(([k]) => k === 'NO-FILE') ? hold('no-file') : hold('unread');
   const node = nodeOf(file, root);
   // a root or node holding a single quote or a line end is never written into a shell line (the texts are single-quoted there)
   if (/['\n\r]/.test(root) || (node && /['\n\r]/.test(node))) return hold('quote');
@@ -165,6 +166,9 @@ function cureLine({ key, accepted, cured } = {}) {
   return [
     SYNC_FILE,
     `U=${sq(unitOf(key))}; F="$HOME/.config/systemd/user/$U"; T="$F.vs-cure.$$"`,   // r10606 R8: the temp is THIS run's own
+    // r10769 R4: A RUN ENDED AT ITS BOUND LEAVES NOTHING BESIDE THE FILE — the agent ends a run past its bound with SIGTERM (execFile's own
+    // signal): the shell's trap removes this run's temp (after the step in hand ends) and leaves; on any end the temp is gone
+    `trap 'rm -f "$T"' EXIT; trap 'rm -f "$T"; exit 143' TERM HUP INT`,
     `O=${sq(accepted)}`,
     `N=${sq(cured)}`,
     // THE SECOND CHECK (R4), in the same line: the file is the text step 1 read, byte for byte (a trailing x keeps its last line ends)
@@ -241,7 +245,8 @@ function handLines(key) {
   return [
     `F="$HOME/.config/systemd/user/${unit}"`,
     `grep -q '^Environment=VIBESPACE_DEVICE_ROOT=' "$F" || sed -i --follow-symlinks 's/^Environment=VIBESPACE_AGENTD_ROOT=\\(.*\\)$/Environment=VIBESPACE_DEVICE_ROOT=\\1\\n&/' "$F"`,
-    `grep -qx 'Environment=VIBESPACE_SUPERVISED=1' "$F" || sed -i --follow-symlinks 's/^Environment=VIBESPACE_AGENTD_ROOT=.*$/&\\nEnvironment=VIBESPACE_SUPERVISED=1/' "$F"`,
+    // r10769 R2: THE MARK ONLY BESIDE Restart=always — under any other Restart a marked agent's update exit would leave the machine with none
+    `grep -qx 'Environment=VIBESPACE_SUPERVISED=1' "$F" || ! grep -qx 'Restart=always' "$F" || sed -i --follow-symlinks 's/^Environment=VIBESPACE_AGENTD_ROOT=.*$/&\\nEnvironment=VIBESPACE_SUPERVISED=1/' "$F"`,
     `grep -qx 'KillMode=process' "$F" || sed -i --follow-symlinks 's/^RestartSec=5$/&\\nKillMode=process\\nOOMPolicy=continue/' "$F"`,
     'systemctl --user daemon-reload',
     `systemctl --user show -p KillMode ${unit}`,

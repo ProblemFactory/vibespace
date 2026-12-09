@@ -254,6 +254,9 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     } else {
       next.held = null;
       if (state === 'cured') { next.did = { at, key: clip(key, 120), read: clip(read, 40) }; log(`[device-upgrade] ${m}: the hub cured its agent's unit (read back KillMode=${read}) — kept on the machine's row`); }
+      // r10769 R3: WHAT THE HUB CHANGED IS SAID, ALSO WHEN ITS ANSWER WAS LOST — a held cure that WROTE (or was sent and never answered)
+      // and a later read that finds the unit cured: that end is the hub's cure, kept on the row as its act, its ground said
+      else if (why === 'cured' && prev.held && (prev.held.wrote === 'yes' || prev.held.wrote === 'sent')) { next.did = { at, key: clip(prev.held.key || key, 120), read: clip(read, 40), ground: prev.held.wrote }; log(`[device-upgrade] ${m}: its unit reads cured now — the hub's earlier cure (${prev.held.wrote === 'yes' ? 'written, not confirmed then' : 'sent, its answer lost'}) took; kept on the machine's row`); }
       else if (prev.held) log(`[device-upgrade] ${m}: its unit needs nothing now (${why}) — the update goes`);
     }
     cures[k] = next; save();

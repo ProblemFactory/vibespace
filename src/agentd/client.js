@@ -1197,6 +1197,8 @@ class DeviceManager {
     const refused = (e, extra = {}) => ({ act: 'hold', why: e && e.code === 'op-not-allowed' ? 'commands-off' : 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200), ...extra });
     let r;
     try { r = await run(UC.readLine(), this._unitCureMs.read); } catch (e) { return refused(e); }
+    // r10769 R1: a read the agent ENDED AT ITS BOUND is not read — whatever its first lines said, nothing is judged from it
+    if (r && r.timedOut) return { act: 'hold', why: 'unread', words: 'the agent ended the read at its bound' };
     const v = UC.verdictOfRead(String((r && r.stdout) || ''));
     if (v.act !== 'cure') return v;
     const NOT_SENT = ['op-not-allowed', 'op-refused', 'request-not-sent', 'control-line-too-large', 'act_without_by'];
