@@ -104,6 +104,7 @@ const DEBT = {
   'src/usage-estimator.js lines': [2, 'loop', 'yes'],   // an identity's usage anchor file, proof windows
   'src/usage-estimator.js read': [1, 'single', 'yes'],   // the usage anchor file (pass-through)
   'src/usage-history.js _walkAndAppend': [1, 'loop', 'yes'],   // a usage ledger shard's tail
+  'src/usage-history.js _unlandedRids': [1, 'loop', 'yes'],   // a usage ledger shard's bytes after a stopped commit's mark (lane hub-loop-stalls r10634 (9))
   'src/usage-history.js probeHolds': [1, 'single', 'yes'],   // a usage ledger shard's append-proof bytes
   'src/weekly-lanes-unfold.js tailLines': [1, 'loop', 'yes'],   // a session's output buffer tail (a person's data)
 };
