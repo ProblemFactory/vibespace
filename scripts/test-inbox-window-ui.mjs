@@ -230,14 +230,27 @@ for (let i = 0; i < 60; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/h
 
 // ── raw CDP, one connection per page ──
 const WebSocket = require('ws');
+// r10484 (lane card-door-in-chat): on every new document of a page this suite drives, a test-side watch — the bundle's own load (a
+// classic script's load fires once it RAN; heard on the DOCUMENT, since an element's load never reaches window: the DOM's event path
+// stops at the document for a load) and the page's last error (a script that did not load, an uncaught error, an unhandled
+// rejection) — read only when a wait for the app gives up
+const BOOT_WATCH = `(() => { const w = window.__vsBootWatch = { ran: null, err: null };
+  document.addEventListener('load', (e) => { const s = e.target; if (s && s.tagName === 'SCRIPT' && /\\/bundle\\.js(\\?|$)/.test(s.src || '')) w.ran = Math.round(performance.now()); }, true);
+  addEventListener('error', (e) => { const s = e.target; w.err = (s && s.tagName === 'SCRIPT') ? 'a script did not load: ' + s.src : String(e.message || 'error').slice(0, 300); }, true);
+  addEventListener('unhandledrejection', (e) => { const r = e.reason; w.err = 'unhandled rejection: ' + String((r && (r.message || r)) || r).slice(0, 300); }); })();`;
+// …and what the page shows when the wait gives up: the document's state, the bundle's tag and its resource entry (none = never answered)
+const BOOT_SAW = `(() => { const w = window.__vsBootWatch || null;
+  const res = performance.getEntriesByType('resource').filter((x) => /\\/bundle\\.js(\\?|$)/.test(x.name)).map((x) => ({ ms: Math.round(x.responseEnd), bytes: x.encodedBodySize, status: x.responseStatus }));
+  return { readyState: document.readyState, url: location.href, bundleTag: !!document.querySelector('script[src*="bundle.js"]'), bundleFetched: res, bundleRan: w ? w.ran : 'no watch', pageError: w ? w.err : null, sinceNav: Math.round(performance.now()) }; })()`;
 async function connect(wsUrl) {
   const sock = new WebSocket(wsUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => sock.on('open', r));
-  let seq = 0; const pend = new Map(); const errors = [];
+  let seq = 0; const pend = new Map(); const errors = []; let lastConsoleError = null;
   sock.on('message', (d) => {
     const m = JSON.parse(d);
     if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
     if (m.method === 'Runtime.exceptionThrown') { try { errors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown'); } catch {} }
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') { try { lastConsoleError = (m.params.args || []).map((a) => (a.value !== undefined ? String(a.value) : (a.description || a.type))).join(' ').slice(0, 300); } catch {} }
   });
   const cdp = (method, params = {}) => new Promise((res, rej) => {
     const id = ++seq; pend.set(id, (m) => m.error ? rej(new Error(m.error.message)) : res(m.result));
@@ -249,7 +262,19 @@ async function connect(wsUrl) {
     return r.result.value;
   };
   const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await evalJs(expr)) return true; await sleep(150); } return evalJs(expr); };
-  const waitApp = () => evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })');
+  // r10484: the watch on this page's every new document (its outcome said when a wait gives up)
+  const watch = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: BOOT_WATCH }).then(() => 'on', (e) => 'not on: ' + String((e && e.message) || e).slice(0, 120));
+  // r10484 (heavy 2/7 at 439: «page threw: Error: no app after 20s», nothing more): a wait that gives up SAYS WHAT IT SAW — BOOT_SAW,
+  // the page's last exception and console error, the watch, and what its caller adds (⑳: the served count, a fulfill's error). The
+  // bound stays 20 s (the hosted log showed no load that was slow and whole); `ms` is for the leg that proves the words
+  const waitApp = async (more = () => ({}), ms = 20000) => {
+    try { return await evalJs(`new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > ${ms}) return rej(new Error('no app')); setTimeout(w, 200); })(); })`); }
+    catch (e) {
+      if (!/page threw: Error: no app(\s|$)/.test(String(e && e.message))) throw e;   // the in-page rejection (its description carries the stack)
+      let saw; try { saw = await evalJs(BOOT_SAW); } catch (e2) { saw = { unreadable: String((e2 && e2.message) || e2).slice(0, 200) }; }
+      throw new Error(`no app after ${ms / 1000}s — what the page showed: ${JSON.stringify({ ...saw, exception: errors.length ? String(errors[errors.length - 1]).slice(0, 300) : null, consoleError: lastConsoleError, watch, ...more() })}`);
+    }
+  };
   return { sock, cdp, evalJs, waitFor, waitApp, errors };
 }
 let target = null;
@@ -751,13 +776,13 @@ try {
     const t2 = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
     const P2 = await connect(t2.webSocketDebuggerUrl);
     const body = Buffer.from(bundleText).toString('base64');
-    let served = 0;
+    let served = 0, fulfillErr = null;   // r10484: a failed fulfill leaves /bundle.js paused (a classic blocking script: no app) — said, never swallowed
     P2.sock.on('message', (d) => {
       let m = null; try { m = JSON.parse(d); } catch { return; }
       if (m.method !== 'Fetch.requestPaused') return;
       const id = m.params.requestId;
-      if (/\/bundle\.js(\?|$)/.test(m.params.request.url)) { served++; P2.cdp('Fetch.fulfillRequest', { requestId: id, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }], body }).catch(() => {}); }
-      else P2.cdp('Fetch.continueRequest', { requestId: id }).catch(() => {});
+      if (/\/bundle\.js(\?|$)/.test(m.params.request.url)) { served++; P2.cdp('Fetch.fulfillRequest', { requestId: id, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }], body }).catch((e) => { fulfillErr = String((e && e.message) || e).slice(0, 200); }); }
+      else P2.cdp('Fetch.continueRequest', { requestId: id }).catch((e) => { fulfillErr = fulfillErr || 'continue: ' + String((e && e.message) || e).slice(0, 200); });
     });
     await P2.cdp('Runtime.enable'); await P2.cdp('Page.enable');
     await P2.cdp('Fetch.enable', { patterns: [{ urlPattern: '*bundle.js*', requestStage: 'Request' }] });
@@ -765,7 +790,7 @@ try {
     await P2.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
     await P2.cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
     await P2.cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
-    await P2.waitApp();
+    await P2.waitApp(() => ({ served, fulfillErr }));
     await sleep(900);
     await P2.evalJs(`app.openInbox({ itemId: ${JSON.stringify(HOSTILE_ID)} }); true`);
     const cTa = `${IW} .iw-item[data-id=${JSON.stringify(HOSTILE_ID)}] .iw-reply-input`;
@@ -797,6 +822,28 @@ try {
     check('…and on that SAME control page the same press focuses the box once it is enabled (the probe can read green there)', gateOf(held.pressed) && held.paints >= 1 && verdictOf(held.focused && !held.disabled), held);
     try { P2.sock.close(); } catch { }
     try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t2.id}`); } catch { }
+    try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/activate/${target.id}`); } catch { }
+    await sleep(300);
+  }
+  // r10484 (lane card-door-in-chat): THE APP WAIT SAYS WHAT IT SAW when it gives up — a page that booted shows the watch saw its
+  // bundle's load; a tab whose /bundle.js is held unanswered gives up naming the document still loading, the tag, no resource entry
+  {
+    const ran = await evalJs('window.__vsBootWatch ? window.__vsBootWatch.ran : "no watch"');
+    check(`the boot watch stands on this suite's pages: the page that booted shows its /bundle.js load seen (at ${ran} ms)`, typeof ran === 'number' && ran > 0, { ran });
+    const t3 = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
+    const P3 = await connect(t3.webSocketDebuggerUrl);
+    let held = 0;
+    P3.sock.on('message', (d) => { let m = null; try { m = JSON.parse(d); } catch { return; } if (m.method === 'Fetch.requestPaused') held++; });   // never answered
+    await P3.cdp('Runtime.enable'); await P3.cdp('Page.enable');
+    await P3.cdp('Fetch.enable', { patterns: [{ urlPattern: '*bundle.js*', requestStage: 'Request' }] });
+    await P3.cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+    await P3.cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+    let words = '';
+    try { await P3.waitApp(() => ({ held }), 1500); } catch (e) { words = String((e && e.message) || e); }
+    check(`a tab whose /bundle.js is held unanswered: the wait gives up SAYING WHAT IT SAW (${words.slice(0, 260)})`,
+      /^no app after 1\.5s — what the page showed: /.test(words) && /"readyState":"loading"/.test(words) && /"bundleTag":true/.test(words) && /"bundleFetched":\[\]/.test(words) && /"bundleRan":null/.test(words) && /"watch":"on"/.test(words) && /"held":[1-9]/.test(words), { words });
+    try { P3.sock.close(); } catch { }
+    try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t3.id}`); } catch { }
     try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/activate/${target.id}`); } catch { }
     await sleep(300);
   }
