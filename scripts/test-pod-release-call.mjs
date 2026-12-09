@@ -51,8 +51,18 @@ const notFormed = (tag, why) => { unformed.push(tag); console.log(`  - SKIP — 
 const nfTail = () => (unformed.length ? `, ${unformed.length} NOT FORMED: ${unformed.join('; ')}` : '');
 /** listen at host:port → null, or the refusal's code (the server's own error, never thrown) */
 const listenAt = (server, port, host) => new Promise((resolve) => { const no = (e) => resolve((e && (e.code || e.message)) || 'refused'); server.once('error', no); server.listen(port, host, () => { server.off('error', no); resolve(null); }); });
+// 主开发 r10880: A SUITE THAT JUDGED NOTHING IS NEVER A GREEN ROW. On Linux (where every gate of ours runs) all of 127/8 answers on
+// loopback, so a refused bind at the run's own address is the MACHINE's fault: RED by that name. On any other system the NOT FORMED
+// stands, said (never a fallback to 127.0.0.1). → { red, words }
+const bindVerdict = (why, platform = process.platform) => (platform === 'linux'
+  ? { red: true, words: `its bind was refused (${why}): on Linux all of 127/8 answers on loopback, so this is the machine's fault — RED by that name` }
+  : { red: false, words: `its bind was refused (${why}) on ${platform} — NOT FORMED, no stand-in of this run listens on 127.0.0.1 instead` });
 { const probe = http.createServer(), why = await listenAt(probe, 0, HOST); if (!why) await new Promise((r) => probe.close(() => r()));
-  if (why) { notFormed(`the run's own loopback address ${HOST}`, `its bind was refused (${why}) — no stand-in of this run listens on 127.0.0.1 instead`); console.log(`\nALL PASS (0${nfTail()})`); process.exit(0); } }
+  if (why) {
+    const v = bindVerdict(why);
+    if (v.red) { console.error(`  ✗ r10880: the run's own loopback address ${HOST} — ${v.words}`); console.log('\n1 FAILED (0 passed)'); process.exit(1); }
+    notFormed(`the run's own loopback address ${HOST}`, v.words); console.log(`\nALL PASS (0${nfTail()})`); process.exit(0);
+  } }
 console.log(`  · r10826: this run's own loopback address ${HOST} (process ${process.pid}) — every listen of the suite takes it`);
 
 let pass = 0, fail = 0;
@@ -577,6 +587,17 @@ console.log('r8715: every world ends before the next begins, and a stranger is a
   ok(named.length >= 1 && named.every((x) => x.standIn === `${B.made} ${B.origin}` && x.sender === `${A.made} ${A.origin}` && x.ms >= 0) && A.asked === 0 && B.asked === 0,
     'RED control: an ask signed for world A at world B\'s address is a stranger, named with its stand-in, its sender\'s world and its time (the judge below bites)', named);
   for (const x of apart) await x.close();
+}
+// 主开发 r10880 — ONE LEG FOR EACH SIDE of a refused bind, the refusal PLANTED by a bind to an address the suite knows is not its own
+// (192.0.2.1, TEST-NET-1 of RFC 5737: never this machine's): judged as if on Linux it is RED by name, judged as if elsewhere NOT FORMED
+{
+  const planted = await listenAt(http.createServer(), 0, '192.0.2.1');
+  if (!planted) notFormed('r10880 the refused bind\'s two legs', '192.0.2.1 was bound on this machine — the planted refusal did not form');
+  else {
+    const lin = bindVerdict(planted, 'linux'), other = bindVerdict(planted, 'darwin');
+    ok(lin.red === true && /machine's fault — RED by that name/.test(lin.words), `r10880: a bind refused at the run's own address, on Linux — RED by name (planted: ${planted} at 192.0.2.1): «${lin.words}»`, lin);
+    ok(other.red === false && /NOT FORMED/.test(other.words) && !/127\.0\.0\.1 instead/.test(lin.words), `r10880: the same refusal on another system — NOT FORMED as said, never a green: «${other.words}»`, other);
+  }
 }
 console.log('主开发 r10826: THE CONTROL BY PLACEMENT — two stand-ins one after the other on ONE port number, the first\'s engine still calling');
 { // each placement: stand-in A at `first` (port 0: its number P), an engine on A's road answered «held» (its retry armed; held and unreached
