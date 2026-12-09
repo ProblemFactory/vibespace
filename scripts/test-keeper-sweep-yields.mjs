@@ -60,7 +60,7 @@ const F = require('../src/browser-facts.js');
 // row B-456e U1 (主开发 r9826 / r9829): THE PROCESSES THIS SUITE PLANTS stand for this hub's own daemons — `sleep`s spawned before
 // their data folder exists, carrying no launch config — so its keepers are handed that one fact (src/hub-mark.js recordProof's seam);
 // every liveness is still read by pid + start, and a pid that names no process is still gone
-const PLANTED = { procless: false, alive: (pid, st) => { const v = require('../src/proc-identity.js').aliveIdentity({ pid, starttime: st }); return v === true ? true : v === false ? false : null; }, configOf: () => 'this hub\'s', outputOf: () => null, sameConfig: () => true, sameOutput: () => false, namesHere: () => false };   // r10248 (1): the facts are «the same file», never a name
+const PLANTED = { procless: false, alive: (pid, st) => { const v = require('../src/proc-identity.js').aliveIdentity({ pid, starttime: st }); return v === true ? true : v === false ? false : null; }, configOf: () => 'this hub\'s', outputOf: () => null, configHere: () => true, sameOutput: () => false, namesHere: () => false };   // r10448 M2: names this folder's config (no file time)   // r10248 (1): the facts are «the same file», never a name
 const B = require('../src/browser-profiles.js');
 let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 600) : '')); } };
@@ -119,7 +119,7 @@ const onDisk = (dataDir) => JSON.parse((landedU5b(), fs).readFileSync(path.join(
  *  the sweep awaited) | 'tick' (keeper.tick() — the runtime half). A setImmediate ticker numbers the loop turns; each
  *  record's removal (its journal line) is stamped with the turn it ran in and stalls STALL_MS there. → the records per turn
  *  (max), the removals, the CLI `close` starts counted through the runtime's execFile seam, the lateness evidence. */
-async function sweep(Km, dataDir, { how = 'reconcile', onRemoved = null, onWrite = null, stallMs = STALL_MS } = {}) {
+async function sweep(Km, dataDir, { how = 'reconcile', onRemoved = null, onWrite = null, stallMs = STALL_MS, hubFacts = PLANTED } = {}) {
   let turn = 0, running = true;
   const ticker = () => { turn++; if (running) setImmediate(ticker); };
   setImmediate(ticker);
@@ -132,7 +132,7 @@ async function sweep(Km, dataDir, { how = 'reconcile', onRemoved = null, onWrite
   const unhook = onRegistryHandOff(storeFile, () => { const reg = kref ? kref._reg() : null, bytes = reg ? JSON.stringify(reg, null, 2) : null; writes.push({ turn, left: eph(bytes), bytes }); if (onWrite) onWrite(writes.length, writes[writes.length - 1]); });   // memory at the hand-off (r6004)
   const closes = [];
   const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(args.join(' ')); if (closeHook) closeHook(opts); } const c = typeof opts === 'function' ? opts : cb; setImmediate(() => c(null, '{"success":true,"data":{}}', '')); return { on() { }, kill() { } }; };
-  const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), install: false, log: { log: line, warn: line, error: line, info: line }, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') bcasts.push(turn); }, tickMs: 3600e3 });
+  const k = Km.create({ dataDir, homeDir: ROOT, hubFacts, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), install: false, log: { log: line, warn: line, error: line, info: line }, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') bcasts.push(turn); }, tickMs: 3600e3 });
   kref = k;
   let maxLate = 0, last = performance.now(), walkMs = 0;
   const iv = setInterval(() => { const t = performance.now(); maxLate = Math.max(maxLate, t - last - 5); last = t; }, 5);
@@ -338,7 +338,7 @@ console.log('— ⑧ F5: one registry write and one broadcast per PIECE of the w
 }
 
 console.log('— ⑨ «gone» is a fact the keeper has SEEN: a live daemon whose fact is missing is still closed by the CLI');
-const unseen = async (Km, shape, waitMs = 1500) => {   // waitMs: how long a close may take to end the daemon (a mutant that never closes waits it whole)
+const unseen = async (Km, shape, waitMs = 1500, hubFacts = PLANTED) => {   // waitMs: how long a close may take to end the daemon (a mutant that never closes waits it whole)
   const proc = spawn('sleep', ['30'], { stdio: 'ignore' });
   await new Promise((res) => setTimeout(res, 50));
   const id = 'bp-1ffffffd', key = `${PARENT}.997`;
@@ -346,15 +346,26 @@ const unseen = async (Km, shape, waitMs = 1500) => {   // waitMs: how long a clo
   const extra = [{ profile: B.newProfileRecord({ id, label: '(ephemeral) Chat child unseen', dir: null, ephemeral: true, owner: { kind: 'conversation', id: key }, now: 1790000000000 }), browser: { profileId: id, state: 'ready', ...facts, cdpUrl: null, ns: 'vs-' + key, startedAt: 1790000000000 } }];
   closeHook = () => { try { process.kill(proc.pid, 'SIGTERM'); } catch { /* gone */ } };   // the CLI's own close ends its daemon
   try {
-    const s = await sweep(Km, registry(0, { live: true, extra }), { stallMs: 0 });
+    const s = await sweep(Km, registry(0, { live: true, extra }), { stallMs: 0, hubFacts });
     const ended = await new Promise((r) => { if (proc.exitCode !== null || proc.signalCode) return r(true); proc.once('exit', () => r(true)); setTimeout(() => r(false), waitMs); });
-    return { closes: s.closes, removed: s.removed, ended };
+    const b = s.k && s.k._reg().browsers[id];   // r10448 M2: a record that cannot be told is held, its End on its row
+    return { closes: s.closes, removed: s.removed, ended, held: b && b.held ? b.held.whose : null };
   } finally { closeHook = null; try { proc.kill('SIGKILL'); } catch { /* gone */ } }
 };
 {
-  for (const shape of ['no pid', 'no start time']) {
-    const u = await unseen(K, shape);
-    ok(u.closes === 1 && gateOf(u.ended) && u.removed === 1, `a LIVE daemon whose record has ${shape === 'no pid' ? 'no pid' : 'its pid but no start time'}: the retire cannot see it gone, so it closes it by the CLI as before — ${u.closes} start, the daemon ${u.ended ? 'ended' : 'LEFT RUNNING'}, the record removed`, u);
+  // 主开发 r10448 M2: a record on the driver road is proven by THE RECORDED PROCESS, its number AND its start. The release's own
+  // writer leaves no ready record without a start where the machine reads starts (src/server/browser-keeper.js at .438, its three
+  // launch sites: a null start with starts readable marks the launch FAILED), so the «no start time» record stands on a person's disk
+  // only on a machine with NO process facts — this law (an absent fact is never «gone») is read there. Its twin where starts ARE
+  // read is a record that cannot be told: held unproven, its End on its row, nothing closed and nothing removed
+  const PROCLESS = { ...PLANTED, procless: true };
+  for (const [shape, facts, where] of [['no pid', PLANTED, ''], ['no start time', PROCLESS, ' (on a machine with NO process facts, where such a record stands)']]) {
+    const u = await unseen(K, shape, 1500, facts);
+    ok(u.closes === 1 && gateOf(u.ended) && u.removed === 1, `a LIVE daemon whose record has ${shape === 'no pid' ? 'no pid' : 'its pid but no start time'}${where}: the retire cannot see it gone, so it closes it by the CLI as before — ${u.closes} start, the daemon ${u.ended ? 'ended' : 'LEFT RUNNING'}, the record removed`, u);
+  }
+  {
+    const u = await unseen(K, 'no start time', 300);   // nothing closes it: 300 ms shows it left running
+    ok(u.closes === 0 && !u.ended && u.removed === 0 && u.held === 'unproven', `主开发 r10448 M2: the same record where the machine READS starts (a shape the release never leaves there) cannot be told — held unproven, its End on its row: ${u.closes} CLI starts, nothing removed, the daemon ${u.ended ? 'ended' : 'left running'}`, u);
   }
   const oldJudge = editAnchor(ksrc, '!stopping.has(profileId) && daemonSeenGone(rec0)) {', '!stopping.has(profileId) && daemonGone(rec0)) {', "src/server/browser-keeper.js");
   ok(oldJudge !== ksrc, 'MUTANT (an absent fact read as «gone», the old judgment): the patch applies');

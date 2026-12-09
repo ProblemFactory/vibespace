@@ -727,6 +727,63 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
   for (const c of copiesCensus(MUTE.files, MUTE.dir, REPO, { label: 'B-9584 attach controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
 }
 
+// ═══ 主开发 r10448 (b): THE UPDATE SCENE IN A PERSON's OWN ORDER — THE ATTACH ROAD. Start, use, restart, use under THE RELEASE itself (its own
+// tree, read from git into this run's scratch — 2.369.436's, 7a58503bd, an ancestor of this unit: the hotfixes .437 and .438 change none of
+// the 120 files the release's keeper loads, so it IS the keeper a person on .438 runs; its keeper launches the Chrome on its own display and writes the record, the output
+// file and the config, unstamped, as it does), then THE UPDATE: this tree's keeper over the same data folder. Nothing is planted. The list
+// EMPTY, nothing set aside, nothing said, the Chrome alive and answering. RED: the open file never read off the loop (never proven) ═══
+console.log('— r10448 (b): the update scene on the attach road (start, use, restart, use under the release; then the update)');
+{
+  const REL_SHA = '7a58503bd0b512ac30e1f9b109271d56b2d579c7';   // 2.369.436: its keeper's files are .438's, byte for byte
+  const RD = path.join(S, 'release-436');
+  let RK = null, RF = null;
+  try {
+    const { execFileSync, spawnSync } = await import('node:child_process');
+    const { gitEnvFrom } = await import('./git-env.mjs');
+    const tarball = execFileSync('git', ['-C', REPO, 'archive', '--format=tar', REL_SHA, 'src', 'package.json'], { maxBuffer: 256 << 20, env: gitEnvFrom(process.env), stdio: ['ignore', 'pipe', 'ignore'] });
+    fs.mkdirSync(RD, { recursive: true });
+    if (spawnSync('tar', ['-x', '-C', RD], { input: tarball }).status === 0) {
+      fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(RD, 'node_modules'));
+      RK = require(path.join(RD, 'src/server/browser-keeper.js')); RF = require(path.join(RD, 'src/browser-facts.js'));
+    }
+  } catch { RK = null; }
+  if (!RK) console.log(`  ⊘ SKIP r10448 (b) on the attach road — the release's own tree (${REL_SHA}) could not be read from this checkout's git: named, never green by absence`);
+  else {
+    const relFlush = () => { try { require(path.join(RD, 'src/store-writer.js')).storeWriter().flushSync(); } catch { } };
+    const updScene = async (Knew, tag) => {
+      const DU = path.join(S, `data-upd-${tag}`); fs.mkdirSync(DU, { recursive: true });
+      const mkU = (Kmod, Fm) => Kmod.create({ dataDir: DU, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: Fm.createBrowserRuntime({ env: rtEnv }), facts: Fm.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE });
+      setMode('ok');
+      let kR = mkU(RK, RF);
+      const pU = kR.createProfile({ label: `Upd ${tag}` }, { owner: { kind: 'instance', id: null } });
+      await kR.start(pU.id, { why: 'test' });                     // 1. START, under the release
+      const r1 = { ...(kR._reg().browsers[pU.id] || {}) };
+      try { await kR.start(pU.id, { why: 'test' }); } catch { }    // 2. USE
+      kR.shutdown?.(); relFlush();
+      kR = mkU(RK, RF); await kR.boot();                           // 3. RESTART, under the release: it adopts its Chrome
+      try { await kR.start(pU.id, { why: 'test' }); } catch { }    // 4. USE again
+      const r3 = { ...(kR._reg().browsers[pU.id] || {}) };
+      kR.shutdown?.(); relFlush();
+      const j0 = journal.length;
+      const kN = mkU(Knew, F); await kN.boot(); await kN.scanAtStart();   // 5. THE UPDATE: this tree's keeper over the same folder
+      const rN = kN._reg().browsers[pU.id] || {};
+      const out = { release: { launch: r1.launch || null, stamp: r1.hub || null, samePid: !!r1.pid && r3.pid === r1.pid, state3: r3.state || null }, state: rN.state || null, stamped: !!rN.hub && rN.hub === kN.hubMark().id, held: !!rN.held, listed: kN.unprovenBrowsers().length,
+        said: journal.slice(j0).filter((l) => /set aside|could not prove|the start's scan/.test(l)).length, alive: !!(r1.pid && alive(r1.pid)) };
+      try { await kN.stop(pU.id, { why: 'user' }); } catch { } kN.shutdown?.();
+      return out;
+    };
+    const UA = await updScene(K, 'a');
+    ok(UA.release.launch === 'attach' && UA.release.stamp === null && UA.release.samePid && UA.release.state3 === 'ready' && UA.state === 'ready' && UA.stamped && !UA.held && UA.listed === 0 && UA.said === 0 && UA.alive,
+      '主开发 r10448 (b) THE UPDATE SCENE, THE ATTACH ROAD, in a person\'s own order: started, used, restarted and used under THE RELEASE (its record unstamped), then the update — its Chrome is this hub\'s by the open file at this folder\'s place (read off the loop): adopted, stamped, the list EMPTY, nothing set aside, nothing said, alive and answering', UA);
+    const ksU = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const MUU = mutantCopies('browser-keeper-update-attach', REPO);
+    const noRead = MUU.load('src/server/browser-keeper.js', anchored(ksU, "    if (!readingPaths && Object.values(reg.browsers).some((r) => r && r.foreign === 'path')) pathsReady = readPaths().catch(() => { });", "    /* RED: the off-loop read never made */", 'the path reads'), 'upd-noread');
+    const UAr = await updScene(noRead, 'a-red');
+    ok(!UAr.stamped, 'RED (the open file never read off the loop) — the release\'s Chrome is never proven this hub\'s at the update; the attach update leg is red on it', UAr);
+    for (const c of copiesCensus(MUU.files, MUU.dir, REPO, { label: 'r10448 attach update controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
+  }
+}
+
 fs.rmSync(S, { recursive: true, force: true });
 console.log(`\n${fail ? '✗' : '✓'} test-browser-keeper-launch: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

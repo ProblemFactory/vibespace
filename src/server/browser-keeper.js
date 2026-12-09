@@ -1508,10 +1508,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const HMK = require('../hub-mark.js'), PIH = require('../proc-identity.js');
   const hub = { kind: null, id: null, why: '', oldPath: null, here: null, claimFile: null, loadedAt: 0, said: new Set() };
   const hubSay = (k, line) => { if (hub.said.has(k)) return; hub.said.add(k); log.warn?.(`[browser] ${line}`); };
-  /** row B-456e U3 (主开发 r10240 (1)): this hub's switch id — ONLY while its own mark is SETTLED (the ONE decision, hub-mark.js
-   *  settledKind); null otherwise: an unsettled hub WRITES no switch (a copy would write the original's id on its Chromes, and the
-   *  original would prove them its own) and BELIEVES none (holderWitnessed) */
-  const hubSwitch = () => (typeof hubSwitchOf === 'function' ? (hubSwitchOf() || null) : HMK.settledKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);
+  /** row B-456e U3 (主开发 r10240 (1)) and 主开发 r10448 M1: this hub's switch id — ONLY while that id is ITS OWN ALONE (hub-mark.js
+   *  ownIdKind: «mine», «new», or a copy by either road — at its load it mints a fresh id); null otherwise: in the doubt, away or one
+   *  folder twice the id is SHARED, so a hub WRITES no switch (a copy would write the original's id on its Chromes, and the original
+   *  would prove them its own) and BELIEVES none (holderWitnessed) */
+  const hubSwitch = () => (typeof hubSwitchOf === 'function' ? (hubSwitchOf() || null) : HMK.ownIdKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);
   const PROCLESS = (() => { try { return !fs.existsSync('/proc/self/stat'); } catch { return true; } })();   // the machine has no process facts at all
   // r10133 (e): ONE set of facts a proof — this data folder's real path resolved ONCE when the facts are made (a proof, a start's lock
   // read), never once a record
@@ -1520,14 +1521,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // `placeOf(p)`: this folder's place for the part of p after its «/browser-env/» (where this folder's file of that name is NOW).
   const BE_SEG = `${path.sep}browser-env${path.sep}`;
   const placeOf = (p) => { const t = String(p == null ? '' : p); const i = t.lastIndexOf(BE_SEG); return i >= 0 ? path.join(CONFIG_DIR, t.slice(i + BE_SEG.length)) : null; };
-  // the three paths it is handed: /proc/<pid>/fd/1, this folder's place (CONFIG_DIR + a name), a daemon's AGENT_BROWSER_CONFIG — that
-  // last one is any path a process names, so a storage mount is refused BEFORE the syscall (the sync-fs witness's roots): not read
+  // the paths a proof reads (主开发 r10448: OFF THE LOOP, in readPaths): /proc/<pid>/fd/1 and this folder's place, the real path of the
+  // folder a daemon's AGENT_BROWSER_CONFIG names — any path a process names, so a storage mount is refused BEFORE the syscall: not read
   const SPK = require('../storage-path.js');
-  const statOf = (p) => { if (SPK.storageRootOf(String(p))) return null; try { return fs.statSync(p); } catch { return null; } };
   const sameFileStat = (a, b) => !!a && !!b && a.dev === b.dev && a.ino === b.ino;
-  let btimeMs = null;
   const configDirReal = (() => { try { return fs.realpathSync(CONFIG_DIR); } catch { return null; } })();   // resolved ONCE (the data folder's real path never changes in a run)
-  const startMsOf = (ticks) => { const t = Number(ticks); if (!Number.isFinite(t)) return null; if (btimeMs == null) { try { btimeMs = (Number((/^btime (\d+)/m.exec(fs.readFileSync('/proc/stat', 'utf8')) || [])[1]) || 0) * 1000; } catch { btimeMs = 0; } } return btimeMs > 0 ? btimeMs + t * 10 : null; };
   const hubFactsOf = () => hubFacts || {
     procless: PROCLESS,
     alive: (pid, starttime) => { const v = PIH.aliveIdentity({ pid, starttime }); return v === true ? true : v === false ? false : null; },
@@ -1536,12 +1534,45 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     namesHere: (p) => { const t = String(p == null ? '' : p); return t.startsWith(CONFIG_DIR + path.sep) || (!!configDirReal && t.startsWith(configDirReal + path.sep)); },   // WORDS only: the text names this folder
     // the attach road: the file its stdout holds OPEN (/proc/<pid>/fd/1 followed: the open file itself, removed or not) IS the file at
     // this folder's place now — a removed file never is (its inode left the place); a rename move keeps it (the link names the new place)
-    sameOutput: (pid, out) => { const place = placeOf(out); return !!place && sameFileStat(statOf(`/proc/${pid}/fd/1`), statOf(place)); },
-    // the driver road: the daemon holds no file of this folder open (its working folder is the user's private temp folder, its socket
-    // in the short socket root, its config read once at its start) — the config its environment names IS the file at this folder's
-    // place now, AND that file stood there before the daemon started (one put there later — a restore, a copy back — it never read)
-    sameConfig: (pid, cfg, starttime) => { const place = placeOf(cfg); if (!place) return false; const a = statOf(String(cfg)), b = statOf(place); if (!sameFileStat(a, b)) return false; const ms = startMsOf(starttime); return ms != null && b.ctimeMs <= ms + 1000; },
+    // 主开发 r10448 (3): READ OFF THE LOOP (readPaths below, bounded) — null until read; asked only for a link whose words name this folder
+    sameOutput: (pid, out) => { const k = `${pid}|${out}`; return pathReads.outs.has(k) ? pathReads.outs.get(k) : null; },
+    // the driver road (主开发 r10448 M2): the daemon holds no file of this folder open (its working folder is the user's private temp folder,
+    // its socket in the short socket root); its environment NAMES a config — by these words when they name this folder (its configured
+    // path, or its real path resolved once), else by the real path of the folder it names, read off the loop (null until read). No time
+    configHere: (cfg) => { const t = String(cfg == null ? '' : cfg); if (!t.startsWith('/') || path.normalize(t) !== t) return false; if (t.startsWith(CONFIG_DIR + path.sep) || (!!configDirReal && t.startsWith(configDirReal + path.sep))) return true; const d = path.dirname(t); return pathReads.dirs.has(d) ? pathReads.dirs.get(d) : null; },
   };
+  /** 主开发 r10448 M2 / (3): THE PATH READS a proof needs of a path another process names — the real path of the folder a daemon's config
+   *  names, the file a Chrome's stdout holds open — made OFF THE LOOP and BOUNDED (each read races PATH_READ_MS; one not answered counts
+   *  as not read: never proven), never under a storage mount; then the records proven again. Until then such a record is this hub's to
+   *  act on by NO identity (foreign 'path'); the boot and every start wait for them (pathsReady). */
+  const pathReads = { dirs: new Map(), outs: new Map() };
+  const PATH_READ_MS = 2000;
+  let pathsReady = Promise.resolve(), readingPaths = false;
+  const boundedRead = (pr) => { let tm = null; return Promise.race([Promise.resolve(pr).catch(() => null), new Promise((res) => { tm = setTimeout(() => res(null), PATH_READ_MS); if (tm && typeof tm.unref === 'function') tm.unref(); })]).finally(() => clearTimeout(tm)); };
+  async function readPaths() {
+    if (readingPaths) return; readingPaths = true;
+    try {
+      const facts = hubFactsOf(); let read = 0;
+      for (const rec of Object.values(reg.browsers)) {
+        if (!rec || rec.foreign !== 'path' || !Number.isInteger(rec.pid)) continue;
+        if (rec.launch === 'attach') {
+          const out = facts.outputOf(rec.pid), place = out ? placeOf(out) : null, key = `${rec.pid}|${out}`;
+          if (!out || pathReads.outs.has(key)) continue;
+          const a = place && !SPK.storageRootOf(place) ? await boundedRead(fs.promises.stat(`/proc/${rec.pid}/fd/1`)) : null;
+          const b = a && place ? await boundedRead(fs.promises.stat(place)) : null;
+          pathReads.outs.set(key, sameFileStat(a, b)); read++;
+        } else {
+          const cfg = facts.configOf(rec.pid), d = cfg && String(cfg).startsWith('/') ? path.dirname(String(cfg)) : null;
+          if (!d || pathReads.dirs.has(d)) continue;
+          const real = SPK.storageRootOf(d) ? null : await boundedRead(fs.promises.realpath(d));
+          pathReads.dirs.set(d, !!real && !!configDirReal && real === configDirReal); read++;
+        }
+      }
+      if (read) proveRecords();
+      // a record still waiting (its process gone, its facts unread) is set aside unproven: not read is never proven
+      for (const rec of Object.values(reg.browsers)) if (rec && rec.foreign === 'path') { delete rec.foreign; HMK.holdRecord(rec, { why: 'its own process facts could not be read at this start: not read is never proven', whose: 'unproven', at: now() }); dirty = true; }
+    } finally { readingPaths = false; }
+  }
   function writeIdDoc(doc) {
     try { HMK.writeIdFile(CONFIG_DIR, { ...doc, at: now() }); return true; }
     catch (e) { hubSay('id-write', `the hub mark could not be written (${e && e.message}) — this run keeps its id in memory; the next start mints again`); return false; }
@@ -1598,7 +1629,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // record whose processes are gone, then proven like any record; anything alive or not told keeps it held (its End stays offered)
       if (rec.held) {
         const h = rec.held, ids = [Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null, h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : null].filter(Boolean);
-        const dead = ids.every((x) => x.start != null && String(x.start) !== '' && facts.alive(x.pid, x.start) === false);
+        // 主开发 r10448 (1): released only over identities READ dead — an EMPTY list proves nothing (an every over nothing is true)
+        const dead = ids.length > 0 && ids.every((x) => x.start != null && String(x.start) !== '' && facts.alive(x.pid, x.start) === false);
         if (!dead) continue;
         delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now();
         released.push(rec.profileId);
@@ -1606,9 +1638,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const v = HMK.recordProof(rec, { myId: hub.id, kind: hub.kind, facts });
       if (v.own) { if (v.stamp && hub.id && rec.hub !== hub.id) rec.hub = hub.id; if (v.foreign) rec.foreign = v.foreign; else delete rec.foreign; continue; }   // foreign: nothing alive, never this hub's to act on by identity   // r5919: a start writes nothing it only read — the stamp rides the next real write (the next start proves the same)
       const other = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || hub.copiedFrom || null) : (hub.kind === 'copy' ? hub.copiedFrom : null);
+      delete rec.foreign;   // 主开发 r10448 M2: a set-aside record is told by its held field alone — a path mark left on it was held again «not read» by the path reads' close, losing whose it is
       HMK.holdRecord(rec, { why: v.why, whose: v.whose, other, at: now() });
       heldNow.push(rec.profileId);   // r5919: no write for it — the next start sets it aside again by the same facts
     }
+    if (!readingPaths && Object.values(reg.browsers).some((r) => r && r.foreign === 'path')) pathsReady = readPaths().catch(() => { });   // r10448: off the loop
     if (released.length) hubSay('released:' + released.join(','), `${released.length} browser record(s) set aside before are released: nothing of them runs any more (${released.join(', ')}) — kept stopped; their next start runs`);
     if (heldNow.length) {   // its leases stay as read: a held browser is never started for them (browser_held, by name) — the conversation reads where the person decides
       hubSay('held:' + heldNow.join(','), `${heldNow.length} browser record(s) set aside at the load (not this VibeSpace's, or not proven): ${heldNow.join(', ')} — never adopted, signalled or closed here; the person decides on each row`);
@@ -1630,11 +1664,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // is. It lives in memory: the start scan finds (b) again at every start, a door keeps (a) again at its next refusal; a retired
   // conversation takes nothing away (the scan finds its leaked Chrome by the mark). Each entry's handle is a token, never its number.
   const unproven = new Map();   // `${pid}:${start}` → { token, pid, start, profileId, mark, dir, whose, other, why, at, via }
+  // 主开发 r10448 (2): a row's NAME is never reused across a restart — a run's own letters before its count, so a page left open over a
+  // restart never Ends a row it never showed: a press on another run's name answers «this list changed», and nothing is ended
   let unprovenSeq = 0;
+  const unprovenRun = require('crypto').randomBytes(4).toString('hex').replace(/[0-9]/g, (d) => 'ghijklmnop'[Number(d)]).slice(0, 6);   // six letters a-p: no digit, so the count after it is unambiguous
   function noteUnproven(e) {
     if (!e || !Number.isInteger(e.pid) || e.start == null) return;
     const k = `${e.pid}:${e.start}`, was = unproven.get(k);
-    unproven.set(k, { ...(was || {}), ...e, token: was ? was.token : `u${++unprovenSeq}`, at: was ? was.at : now() });
+    unproven.set(k, { ...(was || {}), ...e, token: was ? was.token : `u${unprovenRun}${++unprovenSeq}`, at: was ? was.at : now() });
   }
   /** the person's view of THE LIST: each entry still that very process (one gone is dropped; one that cannot be told stays — not read is
    *  never gone), the profile's name where the mark names one this registry knows, whose it may be, and NO process number */
@@ -1652,7 +1689,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  start changed: nothing ended); each answer by name, 'gone' said as a success */
   async function endUnproven(token) {
     const hit = [...unproven].find(([, e]) => e.token === String(token || ''));
-    if (!hit) return { ok: false, code: 'not_listed', error: 'this browser is not on the list any more' };
+    if (!hit) return { ok: false, code: 'list_changed', error: 'this list changed — nothing was ended; open it again to see what it holds now' };   // r10448 (2)
     const [k, e] = hit;
     const r = await endProcess(e.pid, e.start, { termMs: 5000, site: 'the person\'s End of a browser VibeSpace could not prove' });
     if (r === 'ended' || r === 'gone') { unproven.delete(k); for (const [id, kk] of [...lockKept]) if (kk.pid === e.pid && String(kk.start) === String(e.start)) lockKept.delete(id); }
@@ -1737,9 +1774,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function keepHolder(profileId, v, fh, dir) {
     const endable = !!v && v.kind === 'foreign' && !v.host && !!fh && !!fh.alive && fh.cmdline != null && !fh.parentIsDaemon && fh.pid === v.pid && fh.starttime != null;
     if (!endable) return false;
-    let other = null; try { const F0 = hubFactsOf(), o = F0.outputOf(v.pid); other = o && !F0.sameOutput(v.pid, o) ? HMK.dataFolderOfLineage({ output: o }) : null; } catch { other = null; }
-    lockKept.set(profileId, { pid: v.pid, start: fh.starttime, at: now(), why: String(v.why || ''), whose: other ? 'another' : v.user ? 'program' : 'unproven', other, dir: dir || null });
-    noteUnproven({ pid: v.pid, start: fh.starttime, profileId, dir: dir || null, whose: other ? 'another' : v.user ? 'program' : 'unproven', other, why: String(v.why || ''), via: 'door' });   // r10248 (2) (a): refused and kept by a door of THIS hub
+    // 主开发 r10448 (3): whose it may be by the output link's own WORDS (no stat of a file another process holds, on the loop): a link naming
+    // another data folder's browser-env names that VibeSpace; one naming this folder, or none, names no other
+    let other = null; try { const F0 = hubFactsOf(), o = F0.outputOf(v.pid); other = o && !F0.namesHere(o) ? HMK.dataFolderOfLineage({ output: o }) : null; } catch { other = null; }
+    // 主开发 r10448 (5): THE WORDS SAY WHAT WAS READ — a holder whose own command line carries ANOTHER hub's id is another VibeSpace's
+    // (an id that is not the one THIS folder holds — in the doubt the shared id may be this hub's own: that is not «another's»)
+    const anotherId = anotherIdOn(fh.cmdline);   // the door's reader (below), the one parser's
+    const whose = other || anotherId ? 'another' : v.user ? 'program' : 'unproven';
+    lockKept.set(profileId, { pid: v.pid, start: fh.starttime, at: now(), why: String(v.why || ''), whose, other, dir: dir || null });
+    noteUnproven({ pid: v.pid, start: fh.starttime, profileId, dir: dir || null, whose, other, why: String(v.why || ''), via: 'door' });   // r10248 (2) (a): refused and kept by a door of THIS hub
     return true;
   }
   /** the held-pending records back to their identity, then proven again under «mine» */
@@ -1775,10 +1818,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** a record's own process carries THIS data folder's witness (its daemon's launch config, or its attach Chrome's output file) */
   function witnessedHere(rec, facts = hubFactsOf()) {
     const cfg = Number.isInteger(rec.pid) && facts.alive(rec.pid, rec.starttime) === true ? facts.configOf(rec.pid) : null;
-    if (cfg && facts.sameConfig(rec.pid, cfg, rec.starttime)) return true;   // r10248 (1): the same file, never the same name
+    if (cfg && facts.configHere(cfg) === true) return true;   // r10448 M2: its daemon names THIS folder's config (by real path); no file time
     const b = rec.browser && Number.isInteger(rec.browser.pid) ? rec.browser : null;
     const out = b && facts.alive(b.pid, b.starttime) === true ? facts.outputOf(b.pid) : null;
-    return !!(out && facts.sameOutput(b.pid, out));
+    return !!(out && facts.namesHere(out) && facts.sameOutput(b.pid, out) === true);   // r10448 (3): words first; the read off the loop
   }
   /** lane engine-args-string: line `n` of a config the keeper wrote (under CONFIG_DIR only) — the driver's refusal names its file + line */
   const ownConfigLine = (f, n) => { const r = path.resolve(String(f)); if (!r.startsWith(CONFIG_DIR + path.sep)) return null; try { return fs.readFileSync(r, 'utf8').split('\n')[n - 1] || null; } catch { return null; } };
@@ -4294,10 +4337,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // the holder's own witness computed HERE, and the scan by a conversation's mark is judged HERE: no other site calls a verdict or ends a
   // process found by the mark (test-hub-mark's census leg holds it). A holder is ended only on a proof about ITSELF: (i) it is the
   // recorded process (the verdict's own compare), or (ii) its own process carries this hub's witness. The mark proves nothing (U3).
+  /** 主开发 r10448 (5): does a holder's OWN command line carry a hub id that is NOT the one this folder holds — the door's reader of the one
+   *  parser, for the words of whose it is (another VibeSpace's, said so). In the doubt the shared id is this folder's own: not another's */
+  function anotherIdOn(cmdline) { return B.hubMarksOf(cmdline || '').some((x) => x !== hub.id); }
   /** (ii), 主开发 r10248 / r10240: THIS hub's id on the holder's OWN command line (the one parser, browser-profiles hubMarksOf) beside the
-   *  mark it is judged for (the profile's id, a conversation's key) — believed ONLY while this hub's own mark is SETTLED (hub-mark.js
-   *  settledKind: «mine» or «new»; in the away, the doubt, a copy beside its original or one folder twice the switch proves NOTHING: a
-   *  hub started from a copy carries the original's id until the person answers, and so does every live browser of the original).
+   *  mark it is judged for (the profile's id, a conversation's key) — believed ONLY while that id is this hub's own alone (hub-mark.js
+   *  ownIdKind, 主开发 r10448 M1: «mine», «new», or a copy judged at its load with its fresh id; in the away, the doubt or one folder
+   *  twice the switch proves NOTHING: a hub started from a copy carries the original's id until the person answers, and so does every
+   *  live browser of the original).
    *  The output-file witness is gone (r10242): a path on a disk is re-occupied, copied, removed — the holder's own command line is not. */
   function holderWitnessed(h, mark) {
     if (!h || h.alive === false || !Number.isInteger(h.pid) || h.cmdline == null || mark == null || mark === '') return false;
@@ -4325,6 +4372,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${h.pid}${h.dirs && h.dirs[0] ? ' (' + h.dirs[0] + ')' : ''} — it carries THIS hub's id beside this conversation's mark, no live browser daemon is its parent: ${e}`);
         r = e; continue;
       }
+      // 主开发 r10448 (4): a browser carrying ANY hub id (another's, or this one's while unsettled) is not listed here — as at the start's scan
+      if (B.hubMarksOf(h.cmdline || '').length) continue;
       if (!lockKept.has(rec.profileId)) lockKept.set(rec.profileId, { pid: h.pid, start: h.starttime, at: now(), why: 'it carries this conversation\'s launch mark, but nothing proves this VibeSpace started it', whose: 'unproven', other: null, dir: (h.dirs && h.dirs[0]) || null });
       noteUnproven({ pid: h.pid, start: h.starttime, profileId: rec.profileId, mark: scanMark, dir: (h.dirs && h.dirs[0]) || null, whose: 'unproven', other: null, why: 'it carries this conversation\'s launch mark, but nothing proves this VibeSpace started it', via: 'door' });   // r10248 (2) (a): EVERY such hit is listed (not only the first a row keeps)
       const k = `${rec.profileId}|${h.pid}`;
@@ -4995,6 +5044,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    * name this conversation's browser.
    */
   async function ensureEphemeral({ browserKey, sessionId = null, envPairs = null, sessionName = '', variant = null, resume = null } = {}) {
+    await pathsReady;   // 主开发 r10448: no door acts before a record's path reads end
     refuseIfHeld('a conversation\'s browser');   // the B-f276 remainder: refused by name while the registry is held (nothing minted, nothing written)
     // lane browser-resume B: `resume` = 'user' (the Resume button: NOT a command — no verb stamps, the tabs reopen) |
     // 'agent' (`vibespace-browser resume`: a command that asks for its kept tabs) | null (a page verb's start)
@@ -6304,6 +6354,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function noDisplayMode() { return DSP.noDisplayModeOf(setting('browser.noDisplayMode', 'auto')); }
   async function start(profileId, { why = 'attach', browserKey = null } = {}) {
     ensureLoaded();
+    await pathsReady;   // 主开发 r10448: no door acts before a record's path reads end
     const p = profile(profileId);
     if (!p) throw namedError('not-found', `no profile ${profileId}`);
     { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label)); }   // row B-456e U1
@@ -10514,6 +10565,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // its read r3 (S7): what restored conversations owe is judged FIRST — before the reconcile and the adoption
     if (owedPins.size) { try { judgeOwedPins(); } catch (e) { log.warn?.(`[browser] the pins restored conversations owed: ${e && e.message}`); } }
     if (hub.kind === 'away') { try { await settleAway(); } catch (e) { log.warn?.(`[browser] the old place's read failed: ${e && e.message}`); } }   // row B-456e U1: before the reconcile
+    await pathsReady;   // 主开发 r10448: the path reads a record's proof waits on, before the reconcile and the adoption
     const r = reconcile({ graceMs: 0 });
     await r.retired;
     await adoptAll();

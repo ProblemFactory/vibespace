@@ -145,11 +145,17 @@ async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_
  *   facts   { procless: true when this machine has no process facts at all;
  *             alive(pid, start) → true | false | null;  configOf(pid) → AGENT_BROWSER_CONFIG | null (null: not read);
  *             outputOf(pid) → the path its stdout names (its TEXT: whose, never a proof) | null;
- *             sameOutput(pid, out) → the file its stdout holds open IS the file at this folder's place now (device + inode);
- *             sameConfig(pid, cfgPath, start) → that config IS the file at this folder's place now, there before the daemon started }
- *   主开发 r10248 (1), A LAW: a recorded process is this folder's when it holds open THE FILE at this folder's own place NOW — the same
- *   file, never the same name (no prefix test on a link, no kernel word stripped).
- * → {own: true, stamp: bool, why} | {own: false, whose: 'another'|'unproven', lineage?: {config?|output?}, why}
+ *             namesHere(path) → the path's WORDS name this data folder (its configured or its real path);
+ *             sameOutput(pid, out) → true | false | null (null: not read yet — read off the loop at the start): the file its stdout
+ *               holds open IS the file at this folder's place now (device + inode); asked only for a link whose words name this folder;
+ *             configHere(cfgPath) → true | false | null (null: not read yet): the config names THIS folder by real path }
+ *   THE ATTACH ROAD (主开发 r10248 (1)): a recorded process is this folder's when it holds open THE FILE at this folder's own place NOW —
+ *   the same file, never the same name (no kernel word stripped), judged by the link's words first (r10448 (3)).
+ *   THE DRIVER ROAD (主开发 r10448 M2): the daemon holds no file of this folder open; it is this folder's when THE RECORDED PROCESS (its
+ *   number AND start, read alive) has an environment naming THIS folder's config, by real path. No file time is a proof. THE LIMIT (kb):
+ *   a folder moved while its daemons run, a copy then put in its old place, and an update: an UNSTAMPED driver record is told apart by
+ *   neither hub (the copy adopts nothing unstamped; the moved one finds its daemon naming the old place) — both set it aside with its End.
+ * → {own: true, stamp: bool, foreign?, why} | {own: false, whose: 'another'|'unproven'|'pending', lineage?: {config?|output?}, why}
  * A record whose processes are all gone carries nothing to prove: it is this hub's (stamped), as the release kept it.
  */
 /** THE ONE DECISION OF «SETTLED» (row B-456e U1; U3 reads it too, 主开发 r10240 (1)): this data folder IS where its mark says — «mine» (or
@@ -157,6 +163,11 @@ async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_
  *  has not said which it is: a hub started from a copy carries the original's id until the answer), «copy» (beside a live original),
  *  «twice» (the same folder in use). PURE. */
 function settledKind(kind) { return kind === 'mine' || kind === 'new'; }
+/** 主开发 r10448 M1 — THE ID THAT IS ITS OWN ALONE: a hub WRITES and BELIEVES its id beside the launch mark only while that id is held by
+ *  no other hub: «mine», «new», and a COPY by either road — judged at its load (it mints a fresh id at once) or by the person's answer
+ *  (becomeCopy makes it «mine»). «doubt», «away» and «twice» write none and believe none: there the id is SHARED with another place.
+ *  NOT the record's proof (settledKind decides that: a copy still adopts nothing unstamped). PURE. */
+function ownIdKind(kind) { return kind === 'mine' || kind === 'new' || kind === 'copy'; }
 function recordProof(rec, { myId, kind, facts }) {
   const r = rec || {};
   const hasPid = Number.isInteger(r.pid) && r.pid > 0, hasBrowser = !!(r.browser && Number.isInteger(r.browser.pid));
@@ -177,7 +188,11 @@ function recordProof(rec, { myId, kind, facts }) {
     if (r.launch === 'attach') {
       const out = facts.outputOf(r.pid);
       if (out == null) return { own: false, whose: 'unproven', why: 'its output could not be read: not read is never proven' };
-      if (facts.sameOutput(r.pid, out)) return { own: true, stamp: true, why: 'its Chrome holds open the file at this data folder\'s own place (the same file, 主开发 r10248 (1))' };
+      // 主开发 r10448 (3): judged by the link's own WORDS first — only a link naming this folder is followed to its file, and that read is
+      // made off the loop (the keeper's path reads, bounded): until it is read the record is this hub's to act on by NO identity
+      const same = typeof facts.namesHere === 'function' && !facts.namesHere(out) ? false : facts.sameOutput(r.pid, out);
+      if (same === null) return { own: true, stamp: false, foreign: 'path', why: 'its output names this data folder: the file it holds open is read off the loop at this start' };
+      if (same === true) return { own: true, stamp: true, why: 'its Chrome holds open the file at this data folder\'s own place (the same file, 主开发 r10248 (1))' };
       // r10133 (c): ANOTHER VibeSpace only when its output is a file under a data folder's browser-env; anything else (a pipe, a socket,
       // /dev/null, a path under no data folder) names no VibeSpace: unproven
       if (typeof facts.namesHere === 'function' && facts.namesHere(out)) return { own: false, whose: 'unproven', why: 'its output names this data folder, but the file it holds open is not the one here now (removed, or put back): unproven' };   // r10248 (1): a name is never the proof
@@ -186,8 +201,14 @@ function recordProof(rec, { myId, kind, facts }) {
     const cfg = facts.configOf(r.pid);
     if (cfg == null) return { own: false, whose: 'unproven', why: 'its daemon\'s environment could not be read: not read is never proven' };
     if (!cfg) return { own: false, whose: 'unproven', why: 'its daemon names no launch config: no fact names its VibeSpace' };
-    if (facts.sameConfig(r.pid, cfg, r.starttime)) return { own: true, stamp: true, why: 'its daemon\'s config IS the file at this data folder\'s own place, there before it started (主开发 r10248 (1))' };
-    if (typeof facts.namesHere === 'function' && facts.namesHere(cfg)) return { own: false, whose: 'unproven', why: 'its daemon names this data folder\'s config, but not the file here now, or one put there after it started: unproven' };   // r10248 (1)
+    // 主开发 r10448 M2: THE TIME CLAUSE IS GONE — a file's time is no proof of whose a browser is (the hub itself rewrites that config at the
+    // first call of every run). THE RECORDED PROCESS — its number AND its start, read alive — whose own environment names THIS folder's
+    // config, compared by real path: by its words when they name this folder (its configured path or its real path, resolved once), else by
+    // the real path of the folder it names, read off the loop at this start (null until read: this hub's to act on by NO identity meanwhile)
+    if (pidLive !== true) return { own: false, whose: 'unproven', why: 'its daemon\'s start was not recorded or could not be read: not read is never proven' };
+    const here = facts.configHere(cfg);
+    if (here === null) return { own: true, stamp: false, foreign: 'path', why: 'its daemon names a config by another path: its real path is read off the loop at this start' };
+    if (here === true) return { own: true, stamp: true, why: 'its daemon — its number and its start — names THIS data folder\'s config (by real path, 主开发 r10448 M2)' };
     return dataFolderOfLineage({ config: cfg }) ? { own: false, whose: 'another', lineage: { config: cfg }, why: `its daemon names ${cfg}` } : { own: false, whose: 'unproven', why: 'its daemon\'s config names no VibeSpace\'s data folder' };   // r10133 (c)
   }
   // its daemon gone (or unknown) and its Chrome alive: a driver-road Chrome carries no fact of its hub (the driver scrubs its env)
@@ -214,4 +235,4 @@ function holdRecord(rec, { why, whose, other = null, at = Date.now() } = {}) {
   return rec;
 }
 
-module.exports = { settledKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };
+module.exports = { settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };

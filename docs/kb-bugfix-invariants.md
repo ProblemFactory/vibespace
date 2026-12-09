@@ -1484,7 +1484,7 @@ At 01:14Z the hub exited and systemd restarted it (the vault locked again). The 
 ## A CONVERSATION'S 437 BROWSER RECORDS RETIRED IN ONE LOOP TURN, A PROGRAM START EACH (2026-11-16, lane keeper-sweep-yields, 2.369.407)
 - **Seen:** on a fleet instance (2.369.387), one conversation held 437 ephemeral CHILD browser records (one per sub-agent that had used a browser). When it went away the keeper's reconcile retired them all in ONE loop turn, about a second per record on the main thread; the hub's witness said «pipe_read in read». The liveness probe killed the hub after six minutes, six times in a row; each boot removed some records and the count persisted, so the sixth finished the list. Every conversation running there died at the first restart.
 - **Cause (measured in a scratch registry, the real keeper, a stand-in browser CLI):** a record whose browser record still read `ready` but whose daemon was GONE went through `stop()`, whose `close --all` ran the browser CLI under that record's own session — ONE program start per record; a program start forks the whole hub and holds its main thread until the child execs (the second, on a hub of several GB). And the walk was a `Promise.all`: every record's synchronous part, its removal and a whole-registry write and broadcast each, ran inside the same turn.
-- **Fix:** `retireEphemeral` judges the daemon first — a daemon SEEN gone (`daemonSeenGone`: its recorded pid is not there, or is another process now; a record with no pid or no recorded start time cannot be told, and is closed by the CLI as before — never an absent fact read as «gone») is recorded stopped by the tick's own act (`markEphemeralGone`, its left browser reaped by identity) and removed with NO program start; a running daemon is still closed by the CLI. `retireInSteps` walks one record per loop turn (a `setImmediate` before each), at boot and on the tick; the lease is read again at each step and after the reap's await (a conversation resumed meanwhile keeps its record and its browser). The walk's removals are written and broadcast once per PIECE (`SWEEP_PIECE_MS` = 250 ms of the real clock) and at its end, and at the keeper's shutdown — a restart redoes at most one piece.
+- **Fix:** `retireEphemeral` judges the daemon first — a daemon SEEN gone (`daemonSeenGone`: its recorded pid is not there, or is another process now; a record with no pid or no recorded start time cannot be told, and is closed by the CLI as before — never an absent fact read as «gone»; 主开发 r10448 M2: an UNSTAMPED driver record read at the load with no recorded start is held unproven where the machine reads starts, so the retire never meets it there, and on a machine with no process facts it is adopted and closed as said — test-keeper-sweep-yields ⑨, both) is recorded stopped by the tick's own act (`markEphemeralGone`, its left browser reaped by identity) and removed with NO program start; a running daemon is still closed by the CLI. `retireInSteps` walks one record per loop turn (a `setImmediate` before each), at boot and on the tick; the lease is read again at each step and after the reap's await (a conversation resumed meanwhile keeps its record and its browser). The walk's removals are written and broadcast once per PIECE (`SWEEP_PIECE_MS` = 250 ms of the real clock) and at its end, and at the keeper's shutdown — a restart redoes at most one piece.
 - **Invariant:** a walk over a conversation's records costs the loop ONE record per turn and the store ONE write per piece, whatever the count; a record whose daemon is gone starts no program. The turn the conversation ends in drops its leases and reaps its child handles in-memory only (no write, no broadcast, no program start). A child record lives with its parent conversation by design (no bound on live children was built).
 - **Pins:** scripts/test-keeper-sweep-yields.mjs (fast, in-process) — the records retired per loop turn COUNTED (a setImmediate ticker numbers the turns; a stall placed per removal), the program starts counted through the runtime's execFile seam, the registry writes and broadcasts counted and bounded by the pieces the walk spanned in the same run (never a clock ceiling: test-ci-gate §2e), a running-daemon control, a conversation resumed inside the reap's window, a restart and a stop mid-walk, five mutants (the yield, the gone-daemon judgment, the lease re-read, the batching, the tick's wider «gone»); ⑨ a live daemon whose fact is missing is closed by the CLI; ⑩ a retire keeps a record its conversation still holds, with its browser, and the product's road — a detach, then the retire — ends it (the 2.369.406 union met a leg that retired a held record).
 
@@ -11699,35 +11699,55 @@ INVARIANTS:
 - **THE LOCK DOOR's LAW (主开发 r10133 / r10136 / r10242 / r10248, row B-456e: U1, its follow and U3 merged).** A folder's holder is ended ONLY
   on a proof about ITSELF: (i) it is the record's own recorded process (number and start), or (ii) its own command line carries THIS hub's id
   (--vibespace-hub=<id>, beside the profile's mark or the conversation's key), read by the ONE parser (browser-profiles hubMarksOf) — and
-  only while this hub's own mark is SETTLED (hub-mark.js settledKind: «mine» or «new»; in the away, the doubt, a copy beside its original or
-  one folder twice the switch proves nothing, and none is written: a hub started from a copy carries the original's id until the person
-  answers). The output-file witness is GONE (r10242): a path on a disk is re-occupied, copied, removed; the command line is the holder's own.
+  only while that id is THIS hub's OWN ALONE (hub-mark.js ownIdKind, 主开发 r10448 M1: «mine», «new», or a copy by either road — judged at
+  its load it mints a fresh id at once, by the person's answer it becomes «mine»; in the away, the doubt or one folder twice the id is
+  SHARED: none is written and none believed — a hub started from a copy carries the original's id until the person answers). Without M1 a
+  copy judged at its load wrote no id, and the ORIGINAL's next start listed the copy's healthy browsers with an End. The output-file
+  witness is GONE (r10242): a path on a disk is re-occupied, copied, removed; the command line is the holder's own.
   The mark alone and the pre-mark shape prove nothing. All five places that judge a holder (a start's lock check and its after-launch
   twin, the heal, the reaper's folder pass, the scan by a conversation's mark) ask ONE door, holderDoor, in src/server/browser-keeper.js; a
   census leg finds no verdict asked and no scan made outside it.
 - **THE PAIR (r10240 (2)).** One maker writes the switch: THE LAUNCH TAIL (browser-profiles launchTail / withKeeperMark: the mark, then the
   switch) and the attach argv beside its mark — the generated and sanctioned configs, a sub-agent's file, an engine's args, the attach road,
   the conversation's own; a person's, a project's or an engine's copy of either switch is dropped (RAW_ARG_RE, withKeeperMark, the attach
-  road's engine list). test-hub-mark's census reads every maker's call over src/: a list with the mark and no switch is red. The paired
+  road's engine list). The census of every maker's call over src/ (a list with the mark and no switch is red), the one door's census and
+  the who-asks search run in the FAST test-browser-keeper (r10448 (6): a lane's fast gate reads them). The paired
   machine makes no mark at all (its config is the person's own file or its planned copy) and is untouched (law 8).
 - **THE ID IS NO SECRET AND OPENS NOTHING (r10240 (3)).** It stands on a command line every process of the user reads. It proves only that
   THIS hub may end a holder of its own folder; no route, no auth door, no agent's door and no vault door reads it (a search with its planted
-  control holds that, test-hub-mark).
-- **THE LOAD's PROOF, A LAW (r10248 (1)).** A recorded process is this folder's when it holds open THE FILE that stands at this folder's own
-  place NOW: the same file (device and inode), never the same name — no prefix test on a link, no kernel word stripped. The attach road's
-  Chrome: /proc/<pid>/fd/1 followed (the open file itself) against this folder's file of that name now (a removed file never matches; a
-  file whose own name ends in «(deleted)» does; a rename move keeps it). The driver road's daemon holds no file of the folder open (its
-  working folder is the user's private temp folder, its socket the short socket root, its config read once): the config its environment
-  names IS the file at this folder's place now AND that file stood there before the daemon started — one put there later (a restore, a
-  copy back) it never read. A daemon's config on a storage mount is not read (the sync-fs witness's roots).
+  control holds that, test-browser-keeper).
+- **THE LOAD's PROOF (r10248 (1); r10448 M2 and (3)).** THE ATTACH ROAD: a recorded process is this folder's when it holds open THE FILE that
+  stands at this folder's own place NOW — the same file (device and inode), never the same name, no kernel word stripped: /proc/<pid>/fd/1
+  followed against this folder's file of that name now (a removed file never matches; a file whose own name ends in «(deleted)» does; a
+  rename move keeps it) — judged by the link's own WORDS first (only a link naming this folder is followed) and read OFF THE LOOP.
+  THE DRIVER ROAD (主开发 r10448 M2): its daemon holds no file of the folder open (its working folder the user's private temp folder, its
+  socket the short socket root), and THE HUB ITSELF REWRITES ITS CONFIG at the first call of every run — so a file's time is NO proof of
+  whose a browser is (the time clause that stood here set a person's own long-lived browser aside at the update). An unstamped record is
+  proven by THE RECORDED PROCESS — its number AND its start, read alive — whose own environment names THIS folder's config, compared by
+  real path: by its words when they name this folder (its configured path, or its real path resolved once at the keeper's start), else
+  by the real path of the folder it names. Every read of a path another process names is OFF THE LOOP and BOUNDED (the keeper's path
+  reads: a read not answered in 2 s counts as not read — never proven; none under a storage mount); until read, such a record is this
+  hub's to act on by NO identity, and the boot and every start wait for the reads. A record SET ASIDE after the reads carries no path mark (its held field alone tells whose it is): the reads' close holds again only a record still waiting, never one the reads proved another's. THE LIMIT: no file is held open on this road, so a
+  data folder MOVED while its daemons run, a COPY then put in its old place, and an update: an UNSTAMPED driver record is told apart by
+  neither hub — the copy is judged a copy and adopts nothing unstamped; the moved one finds its daemon naming the old place, now the
+  copy's, and sets it aside as that VibeSpace's — so both set it aside, each with the person's End (it needs a move, a copy in the old
+  place and an update, all while the daemons run). A STAMPED record is told apart by its stamp. A RECORD WITH NO RECORDED START cannot
+  stand ready where a machine reads process starts: the release's own writer (src/server/browser-keeper.js at .438, the three
+  launch sites: rec.starttime = launchStart(pid), and a null start with starts readable marks the launch FAILED) — it stands only on a
+  machine with no process facts, where the proof adopts it once, as the release did (a limit already said).
 - **THE LIST (r10248 (2)/(4)).** Housekeeping's «Browsers VibeSpace could not prove it started» holds ONLY (a) a holder a door of THIS hub
   refused and kept (keepHolder; the scan's keep — every hit, not only the first) and (b) the start's scan's finds: a Chrome carrying a
   launch mark, NO hub id, no live daemon above it, no record of this registry naming it by number and start, its folder under this user's
-  ~/.agent-browser or this data folder. A browser carrying ANOTHER VibeSpace's id that stands in no door's way is NOT listed (a person with
+  ~/.agent-browser or this data folder. A browser carrying ANOTHER VibeSpace's id that stands in no door's way is NOT listed — by the start's
+  scan, nor by the scan by a conversation's mark (r10448 (4)) — (a person with
   two hubs never sees the other's healthy browsers offered an End); one this hub proves by its record never is (the update scene: the list
   empty, nothing said). AN EMPTY LIST SHOWS NOTHING AT ALL. The scan runs ONCE at the installed keeper's start — bounded, off the loop, it
   SIGNALS NOTHING, no timer repeats it; a suite's keeper scans when a leg asks. Each row: whose it may be in plain words, «End it…» behind a
-  confirm that names whose, the End by number AND start (endProcess), its handle a token (no process number in any view or answer).
+  confirm that names whose, the End by number AND start (endProcess), its handle a token (no process number in any view or answer) —
+  never reused across a restart (r10448 (2): a run's own letters before its count; a press on another run's name answers «this list
+  changed» and ends nothing). THE WORDS SAY WHAT WAS READ (r10448 (5)): a holder whose own command line carries another hub's id is said
+  as another VibeSpace's; «could not tell» only where nothing told; a row whose mark names no profile here is «a browser of a profile this
+  VibeSpace does not have». A record set aside is released only over identities READ dead (r10448 (1): an empty list proves nothing).
   The list is the net of a rarer order too (r10248 (3): line 6, a third kind of proof, NOT BUILT): a browser started during the doubt
   whose own witness does not prove it here after the answer «copy» keeps the old mark on its record (not this hub's) — refused and kept
   at the first door it meets (a start, the heal, the reaper's folder pass) and listed there with its End. A retired conversation, or a
