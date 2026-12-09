@@ -539,7 +539,7 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
   w.onAgentUpgrade('cure', { hostKey: 'host-dial-h', machine: 'Box', state: 'held', why: 'not-loaded', read: 'control-group', key: KEY, inside: true, to: '2.369.440' });
   const hg = w.rowOf('host-dial-g').cure.held, hh = w.rowOf('host-dial-h').cure.held;
   ok(JSON.stringify(he.hand) === JSON.stringify(UC.handLines(KEY)) && he.restart === `systemctl --user restart ${UNIT}` && he.rewrites === true && w.rowOf('host-dial-f').cure.held.rewrites === false && !!hr && !hg.hand && !hg.restart && !hh.hand,
-    'the row serves the hand lines and the restart ONLY for a hold they cure (r10606 R2: never for another file, no file, a link or an unloaded unit), and whether the install command REWRITES a file that is not the installer\'s', { he, hg });
+    'the row serves the hand lines and the restart ONLY for a hold they cure (r10606 R2: never for another file, no file, a link or an unloaded unit), and whether the install command REWRITES a file that is not the installer\'s', { hand: he.hand, restart: he.restart, other: hg });
   // R1 (r10606): what the hub WROTE stays on the row while the update waits; the hold gone, it goes
   w.onAgentUpgrade('cure', { hostKey: 'host-dial-w', machine: 'Box', state: 'held', why: 'readback', read: 'control-group', key: KEY, inside: true, to: '2.369.440', wrote: 'yes' });
   w.onAgentUpgrade('cure', { hostKey: 'host-dial-w', machine: 'Box', state: 'held', why: 'door', key: KEY, to: '2.369.440' });
@@ -598,7 +598,7 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
     H._armDirtyPush = () => { };   // no watch is armed over the stand-in link
     const orig = DMs.prototype.connect;
     DMs.prototype.connect = async function () { return {}; };   // the ssh child stands in: nothing is spawned
-    let dm = null; try { dm = await H._deviceConnect(id); } finally { DMs.prototype.connect = orig; }
+    let dm = null; try { dm = await H.device(id); } finally { DMs.prototype.connect = orig; }   // the row's own door (device → _deviceConnect)
     dm._saidUnitCure({ act: 'hold', why: 'text', key: KEY, read: 'control-group', inside: true }, '2.369.100', '2.369.440');
     try { dm.stop(); } catch { }
     return { heard: heard.filter(([ev]) => ev === 'cure'), id };
