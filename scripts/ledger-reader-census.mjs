@@ -56,7 +56,8 @@ export const READERS = [
   { n: 18, file: 'src/usage-hold-road.js', fn: '_readRids', door: 'shards', rule: 'first-wins', sees: 'the remote ingest\'s id index (a set of h: ids)' , cap: 'no-figure' },
   { n: 19, file: 'src/usage-hold-road.js', fn: '_holdAppend', door: 'hold-files', rule: 'first-wins', sees: 'rows held for a paused month; the drain goes through #20' , cap: 'no-figure' },
   { n: 20, file: 'src/usage-history.js', fn: '_appendRemote', door: 'ingest-index', rule: 'first-wins', sees: 'a remote machine\'s events (the ledger\'s ids AND the batch\'s own set)' , cap: 'no-figure' },
-  { n: 21, file: 'src/usage-history.js', fn: '_take', door: 'cache', rule: 'first-wins', sees: 'THE RULE every cache reader inherits: a row whose id the cache holds is dropped' , cap: 'capped' },
+  { n: 21, file: 'src/usage-history.js', fn: '_take', door: 'cache', rule: 'first-wins', sees: 'THE RULE every cache reader inherits: a row whose id the cache holds is dropped' , cap: 'capped',
+    uncapped: 'src/usage-cold-worker.js op rebuild (a start\'s first load, a rebuild) runs the same _loadSteps in its own thread with NO cap: it sees only rows in the file for good, and the mark and _partialRids refuse them at the next walk if the commit stops (主开发 r10917 S4)' },
 ];
 // every scope that names the shards → the reader it is (n) or why it is no reader (a string); its site count
 export const SITES = [

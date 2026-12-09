@@ -414,6 +414,21 @@ await leg('⑧', async () => {
   const methods = (text) => { const out = new Map(), heads = [...text.matchAll(/^  (?:async )?([A-Za-z_$][\w$]*)\s*\(.*\)\s*\{/gm)].filter((m) => !/^(if|for|while|switch|catch|function|return)$/.test(m[1])); /* r12: a keyword is no method */ heads.forEach((m, i) => out.set(m[1], text.slice(m.index, i + 1 < heads.length ? heads[i + 1].index : text.length))); return out; };
   const hm = methods(H), rm = methods(R);
   const both = [...rm.keys()].filter((n) => hm.has(n) && n !== 'constructor');
+  // 主开发 r10917 M2 (lane hub-loop-stalls): ONE INSTANCE, ONE MEANING A FIELD — the two files run on ONE instance (the road's methods join
+  // the prototype), so every instance field BOTH files assign is a NAMED shared field with its one meaning — the class sets the road's
+  // state up at construction and the road owns it — or red (acd13ef5c: the commit's number and the road's table under one name)
+  const SHARED_FIELDS = {
+    _heldList: 'the hold road\'s listing of its set files — null at construction, filled by the road\'s listing (_listHeld / _listHeldNow)',
+    _listFail: 'the hold road\'s failed listing as a state (its code, tries, retry timer) — null at construction, kept by the road',
+    _listing: 'the hold road\'s listing in flight (its promise) — null at construction, kept by the road',
+  };
+  const fieldCensus = (hText, rText) => {
+    const assigned = (text) => { const out = new Map(); for (const m of text.matchAll(/(?<![\w$.])this\.(_[\w$]+)\s*(?:=(?!=)|\|\|=|\?\?=|&&=|\+\+|--|\+=|-=)/g)) { if (!out.has(m[1])) out.set(m[1], []); out.get(m[1]).push(m.index); } return out; };
+    const ha = assigned(hText), ra = assigned(rText), c0 = hText.indexOf('\n  constructor('), c1 = c0 < 0 ? -1 : hText.indexOf('\n  }\n', c0);
+    const shared = [...ha.keys()].filter((n) => ra.has(n)).sort();
+    return { shared, unnamed: shared.filter((n) => !SHARED_FIELDS[n]), stale: Object.keys(SHARED_FIELDS).filter((n) => !shared.includes(n)), outsideCtor: shared.filter((n) => SHARED_FIELDS[n] && ha.get(n).some((i) => !(i > c0 && i < c1))) };
+  };
+  const FC = fieldCensus(H, R), PLANTED = H.replace('gen = this._commitMarkGen = (this._commitMarkGen || 0) + 1', 'gen = this._markGen = (this._markGen || 0) + 1'), FR = fieldCensus(PLANTED, R);
   const seen = new Set(), todo = ['_aggBegin', '_aggRow', '_aggEnd', '_packWhole'];
   while (todo.length) { const n = todo.pop(); if (seen.has(n) || !hm.has(n)) { if (rm.has(n)) seen.add(n); continue; } seen.add(n); for (const m of hm.get(n).matchAll(/this\.([A-Za-z_$][\w$]*)/g)) todo.push(m[1]); }
   const reachedRoad = [...seen].filter((n) => rm.has(n));
@@ -436,6 +451,9 @@ require(${JSON.stringify(path.join(REPO, 'src/usage-cold-worker.js'))});`;
   ok(gateOf(R) && rm.size > 50 && !both.length && !reachedRoad.length && gateOf(rb) && rb.ev === 'done' && gateOf(fold) && fold.ev === 'done' && gateOf(rel.includes('src/usage-history.js')) && !loadedRoad.length,
     `⑧ the usage fold worker (a rebuild ${rb && rb.ev}, a fold ${fold && fold.ev}) loads ${rel.length} src modules — usage-history.js, ${loadedRoad.length ? 'AND ' + loadedRoad.join(' + ') : 'not the hold road (' + rm.size + ' methods) nor the dedup'}; the two files define ${both.length} method(s) twice; the worker's reach (${seen.size} methods) holds ${reachedRoad.length} of the road's (3c8c0501: no road — the worker loads usage-ledger-dedup.js with the 3 006-line usage-history.js)`,
     { both, reachedRoad, rel, rb: rb && rb.ev, fold: fold && (fold.error || fold.ev) });
+  ok(FC.shared.length === 3 && !FC.unnamed.length && !FC.stale.length && !FC.outsideCtor.length,
+    `⑧ r10917 M2: the fields BOTH files assign on their one instance — ${FC.shared.join(', ')} — each a named shared field with its one meaning, set up by the class at construction (none unnamed, none assigned by usage-history.js outside its constructor, no row stale)`, FC);
+  ok(PLANTED !== H && FR.unnamed.includes('_markGen'), `⑧ RED (a second meaning planted: the commit's generation under the hold road's own table's name, as at acd13ef5c): ${FR.unnamed.join(', ') || 'nothing'} named by no row`, FR);
 });
 
 console.log('⑨ B-6ed4 — a set\'s mark whose unlink FAILS is kept and removed again (ledger-dedup-law r18)');
@@ -752,5 +770,28 @@ await leg('⑬ a short read', async () => {
 
 fs.rmSync(tmp, { recursive: true, force: true });   // r7436 (4): after ⑬ too — its legs make their folders under it
 console.log('  · ' + legMs.join(' · '));
+// ⑭ 主开发 r10917 S1 (lane hub-loop-stalls): R2's LAW ON THE OTHER WRITER — the remote rows' append (the ingest's, and the hold drain's:
+// _drainStep appends through _appendRemote) after a torn last line (a kill inside an append) begins with a line end: the fragment stands
+// alone, every remote row of the batch is its own line. RED the release's append, straight after the fragment: the first row glued to it
+console.log('⑭ r10917 S1 — the remote rows\' append after a torn last line');
+await leg('⑭', async () => {
+  const { mutantCopies } = await import('./mutant-copy.mjs'), { anchored } = await import('./scratch.mjs');
+  const UH_SRC = fs.readFileSync(REPO + '/src/usage-history.js', 'utf8');
+  const GLUE = mutantCopies('ldl-remote-glue', REPO).load('src/usage-history.js', anchored(UH_SRC, '      const torn = Number.isFinite(ix.fileSize) && ix.fileSize > ix.size;\n', '      const torn = false;   // RED: the release\'s append, straight after a torn last line\n', 'test-ledger-dedup-law ⑭ the release append'), 'remote-glue').UsageHistory;
+  const ROAD = fs.readFileSync(REPO + '/src/usage-hold-road.js', 'utf8');
+  const run = async (K, name) => {
+    const d = dirOf(name), sh = shardOf(d);
+    fs.writeFileSync(sh, Array.from({ length: 10 }, (_, i) => row(i)).join('\n') + '\n' + row(100).slice(0, 40));   // ten rows, then a kill inside an append: its first bytes, no line end
+    const uh = new K({ dataDir: d, homeDir: path.join(d, 'home') });
+    const [r] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(200, 5)));
+    const lines = fs.readFileSync(sh, 'utf8').split('\n'), rids = lines.map((l) => { try { return JSON.parse(l).rid; } catch { return null; } }).filter(Boolean);
+    return { appended: r && r.appended, mine: rids.filter((x) => /req_0000020[0-4]$/.test(x)).length, rows: rids.length, unparsed: lines.filter((l) => l && (() => { try { JSON.parse(l); return false; } catch { return true; } })()).length };
+  };
+  const g = await run(UsageHistory, 'r10917-s1'), x = await run(GLUE, 'r10917-s1-red');
+  ok(g.appended === 5 && g.mine === 5 && g.rows === 15 && g.unparsed === 1 && /this\._appendRemote\(\{ \[shard\]: rows \}, \[shard\]\)/.test(ROAD),
+    `⑭ a batch of 5 after a torn last line: every one its own line (${g.mine} of 5; the fragment alone, ${g.unparsed} line that does not parse) — the hold drain appends through the same writer`, g);
+  ok(x.mine < 5, `⑭ RED (the release's append, straight after the fragment): ${5 - x.mine} remote row(s) glued to it and lost to every reader`, x);
+});
+
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

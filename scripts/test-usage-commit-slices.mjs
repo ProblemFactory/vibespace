@@ -32,6 +32,12 @@
 //      and no landed row is parsed from the failure to the walk's end; the next walk adds each request once (the mark's read refuses
 //      them too, R1: a parse off the loop, a slice a turn). RED kept by nobody: none of the landed ids kept.
 //   THE TRUTH IS THE LEG's OWN (r10737): the totals are the sum of the requests the leg generated, never the product's unsliced run.
+// 主开发 r10917 (the short round's cure, lane hub-loop-stalls):
+//   ⑭ S2 R2's EDGE: a torn last line that is a whole row lacking only its line end, on a shard the re-walk appends nothing to (every row
+//      refused): its line end written anyway — the cache holds each request once. RED no line end without a row: the request out of every
+//      figure until a later append.
+//   ⑮ S3 R4's POSITIVE HALF: after a whole walk and the cursors' landing the mark is gone. RED a removal that does nothing: the mark
+//      stays (every later walk would read a growing tail).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -70,6 +76,9 @@ const UH_RELOADCLEAR = M.load('src/usage-history.js', cut(small, "              
 const UH_SHORTEND = M.load('src/usage-history.js', cut(small, "          if (!(bytesRead > 0)) return { unread: `${fn}: ${pos - at.size} of ${st.size - at.size} bytes`, cause: `${fn}|short` };", '          if (!(bytesRead > 0)) break;   // RED ⑪: a short read taken as the end', 'short as end'), 'short-as-end').UsageHistory;
 const UH_NOPARTIAL = M.load('src/usage-history.js', cut(small, '        if (landed.length) { const p = this._partialRids || (this._partialRids = new Set()); for (const ids of landed) for (const rid of ids) if (rid) p.add(rid); }', '        // RED ⑬: what landed is kept by nobody', 'no partial'), 'no-partial').UsageHistory;
 const UH_NOCAP = M.load('src/usage-history.js', cut(SRC, "      const lim = capAt !== undefined && capAt < st.size ? Math.max(capAt, consumed) : st.size;\n", '      const lim = st.size;   // RED ④: the reader without its cap\n', 'no reader cap'), 'no-reader-cap').UsageHistory;
+const S2_LINE = "        if (this._commitNeedNl && this._commitNeedNl.size) for (const shard of [...this._commitNeedNl]) { this._commitNeedNl.delete(shard); appendedNow = true; timedSync('usage-shards.write', () => fs.appendFileSync(shard, '\\n')); if (this._evCache) this._evCache.checkedAt = 0; }\n";
+const UH_ENDLESS = M.load('src/usage-history.js', cut(small, S2_LINE, '', 'no line end without a row'), 'endless').UsageHistory;
+const UH_KEEPMARK = M.load('src/usage-history.js', cut(small, 'try { await fs.promises.unlink(path.join(this.dir, COMMIT_MARK)); }', 'try { /* RED ⑮: the removal does nothing */ }', 'the mark kept'), 'keep-mark').UsageHistory;
 
 const S1 = '11111111-2222-4333-8444-555555555555', S2 = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 const line = (k, month) => JSON.stringify({ type: 'assistant', requestId: `req_${k}`, timestamp: new Date(Date.UTC(2026, month, 12, 10, 0, 0) + k * 1000).toISOString(), cwd: '/srv/proj/a',
@@ -291,6 +300,39 @@ console.log('⑬ AN APPEND THAT FAILS AFTER SOME SLICES — the landed ids kept 
   const g = await run(UH_SMALL), r = await run(UH_NOPARTIAL);
   ok(g.r1 && !!g.r1.error && g.landed > 0 && g.same && g.parsedLanded === 0 && g.led.lines === 2 * N && g.led.distinct === 2 * N, `the third append failed (${g.r1 && g.r1.error}): the ${g.landed} ids that landed kept from the commit's own lists (the set exactly theirs; ${g.parsedLanded} landed rows parsed from the failure on); the next walk adds each request once`, g);
   ok(r.landed > 0 && r.kept === 0, `RED (what landed kept by nobody): none of the ${r.landed} landed ids kept (the next walk still adds each request once by the mark's read: ${r.led.lines} rows, ${r.led.distinct} requests)`, r);
+}
+
+console.log('⑭ r10917 S2 (R2\'s edge): a torn last line that is a whole row lacking only its line end, on a shard the re-walk appends nothing to');
+{
+  const run = async (UH) => {
+    const sc = scene(); plant(sc, 1, N);
+    const h1 = open(sc, UH); h1._writeCursors = () => true;   // handed, never landed: the next walk re-walks every row, each refused
+    await quiet(() => walk(h1));
+    const p = path.join(h1.dir, shards(h1)[0]), b = fs.readFileSync(p);
+    fs.writeFileSync(p, b.subarray(0, b.length - 1));   // a kill between a row's closing brace and its line end
+    const h2 = open(sc, UH); const r2 = await quiet(() => walk(h2));
+    const ends = fs.readFileSync(p).at(-1) === 10;
+    const h3 = open(sc, UsageHistory); h3._loadEvents(); const ev = (h3._evCache && h3._evCache.events) || [];
+    return { r2: r2 && (r2.error || r2.dropped || 'walked'), ends, cache: ev.length, ids: new Set(ev.map((e) => e.rid)).size, sum: ev.reduce((a, e) => a + (e.i || 0), 0), led: ledger(h2) };
+  };
+  const g = await run(UH_SMALL), r = await run(UH_ENDLESS);
+  ok(g.ends && g.cache === N && g.ids === N && g.sum === EXPECT(N) && g.led.lines === N, `the re-walk appended no row to the torn shard (every row refused): its line end written anyway — the cache holds each request once (${g.cache} of ${N}), the totals the leg's own (${g.sum})`, g);
+  ok(!r.ends && r.cache < N, `RED (no line end without a row): the shard still ends inside its last row — ${N - r.cache} request(s) out of every figure until a later append`, r);
+}
+
+console.log('⑮ r10917 S3 (R4\'s positive half): after a whole walk and the cursors\' landing, the mark is gone');
+{
+  const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+  const run = async (UH) => {
+    const sc = scene(); plant(sc, 1, N); const h = open(sc, UH);
+    await quiet(() => walk(h)); h.flushCursors();
+    const landed = await SW.durable(h.cursorsFile);   // the cursors on disk: their onWritten has run (the mark's removal queued)
+    await h._markChain;   // the mark's own queue: its removal done (a fact, never a sleep)
+    return { landed, gone: !fs.existsSync(markOf(sc)), led: ledger(h) };
+  };
+  const g = await run(UH_SMALL), r = await run(UH_KEEPMARK);
+  ok(g.landed === true && g.gone && g.led.distinct === N, `a whole walk, its cursors landed: the mark is gone (every request once, ${g.led.distinct} of ${N})`, g);
+  ok(r.landed === true && !r.gone, `RED (a removal that does nothing): the mark stays after the cursors landed — every later walk would read a growing tail`, r);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
