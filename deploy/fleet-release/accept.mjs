@@ -174,8 +174,8 @@ async function stepOpen(o, run) {
   let readOk = false, readWhy = 'no pod of the held workspace was listed', seenAt = null, refused = false;
   const user = pair.held.who;
   await waitUntilAsync(() => {
-    const listed = readPods(run, o.namespace, user) || [], pod = M.livePods(listed).find((x) => !(x.metadata || {}).deletionTimestamp);   // B-0a39 (D): an ended pod (Evicted) is not the instance's
-    if (!pod && listed.length && !M.livePods(listed).length) readWhy = `only ended pods are listed (${listed.length})`;   // r10412: pods were listed — every one of them ended
+    const pick = A.openPodOf(readPods(run, o.namespace, user)), pod = pick.pod;   // B-0a39 (D): the RUNNING pod; r10489 (3): a list not read said as not read
+    if (!pod) readWhy = pick.why;   // none listed · only ended pods (N) · every live pod stopping (N) · the list not read
     const r = pod ? run('kubectl', A.presetsReadArgv({ pod: pod.metadata.name, ns: o.namespace, mountPath: A.PRESETS_MOUNT }), { act: 'read the pod\'s fleet file' }) : null;
     if (r && r.ok) readOk = true; else if (pod) readWhy = r ? A.wordsOf(r.stderr || r.stdout || `exit ${r.code}`, 200) : 'not read';
     if (r && r.ok && A.seenIdOf(r.stdout) === o.id) seenAt = Date.now();
@@ -232,10 +232,12 @@ async function stepWatch(o, run) {
   if (pair.why) return noPair(o, pair);
   const user = pair.held.who, who = pair.held.who;
   let pressAt = null, releasedAt = null, stopAt = null, backAt = null;
+  const podReads = { reads: 0, unread: 0 };   // r10489 (3): a pod list not read is counted and said, never an empty one
   counts.presses++;
   say(`PRESS NOW: open the page of the workspace ${pair.held.release} and press «Update». The kit watches, read-only, for up to ${o.watchMinutes} min.`);
   await waitUntilAsync(() => {
-    const pods = readPods(run, o.namespace, user) || [], t = A.podTimesOf(pods, { id: o.id });
+    const read = readPods(run, o.namespace, user), pods = read || [], t = A.podTimesOf(pods, { id: o.id });
+    podReads.reads++; if (read === null) podReads.unread++;
     if (stopAt === null) stopAt = t.stopAt;
     if (backAt === null && t.backAt !== null) backAt = t.backAt;
     if (pressAt === null) {
@@ -252,7 +254,7 @@ async function stepWatch(o, run) {
   }, { deadlineMs: o.watchMinutes * 60000, everyMs: 2000 });
   counts.questions++;
   const page = await askLine('did the page say it was restarting BEFORE it stopped? type yes or no:');
-  const rows = A.measureRows({ pressAt, releasedAt, stopAt, backAt, pageSaid: page === 'yes' || page === 'no' ? page : null }).slice(1);
+  const rows = A.measureRows({ pressAt, releasedAt, stopAt, backAt, pageSaid: page === 'yes' || page === 'no' ? page : null, podReads }).slice(1);
   append(o, rows);
   return rows.every((r) => A.passed(r.verdict)) ? 0 : 1;   // r8642 (1): «not seen», «not answered» — no pass
 }

@@ -620,7 +620,10 @@ NOW» is read again and printed.
     release (the pod's own quiet rule); a pod that is never quiet is never forced;
   - past the end as well, the window has ended and the rest is your hand.
   An old pod whose stop was asked is «stopping» while its own grace period runs; only past that grace is it «still stopping»,
-  and only then are you pointed at a force delete (your own decision, never a command's). Read-only.
+  and only then are you pointed at a force delete (your own decision, never a command's). An ENDED record (evicted, or run to
+  its end) holds no rollout — the deployment controller counts no pod in a terminal phase — so one stuck past its grace is said
+  after the live pods' word as only what was read: «… — an ended record still listed, N min past its grace». A pod list that
+  could not be read is said as not read, never as an empty one. Read-only.
 - `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names); each ask bounded (30 s); a
   refused ask (your rights may not impersonate that account), no answer or kubectl absent ends in one plain line. Read-only.
 The commands read every release. helm 3 (its source at v3.17.0, cmd/helm/list.go): «By default, it lists only releases that are

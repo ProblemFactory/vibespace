@@ -222,15 +222,25 @@ function pressAtOf(flagText, id) {
 function podTimesOf(pods, { id }) {
   const list = Array.isArray(pods) ? pods : [];
   // r7935 (3): a pod's deletionTimestamp is the END of its grace — the stop was ASKED its deletionGracePeriodSeconds before it
-  const stops = list.map((p) => { const m = (p || {}).metadata || {}, d = Date.parse(m.deletionTimestamp), g = Number(m.deletionGracePeriodSeconds); return Number.isFinite(d) ? d - (Number.isFinite(g) && g >= 0 ? g * 1000 : 0) : NaN; }).filter(Number.isFinite);
+  // 主开发 r10489 (2): THE STOP IS THE RELEASE's — taken only from a pod NOT ENDED when its stop is seen (the watch keeps the first stop it
+  // sees): an evicted record a person removes during the watch is never the release's stop; an old pod stopping is still live
+  const stops = M.livePods(list).map((p) => { const m = (p || {}).metadata || {}, d = Date.parse(m.deletionTimestamp), g = Number(m.deletionGracePeriodSeconds); return Number.isFinite(d) ? d - (Number.isFinite(g) && g >= 0 ? g * 1000 : 0) : NaN; }).filter(Number.isFinite);
   const back = list.filter((p) => { const ann = (((p || {}).metadata || {}).annotations) || {}; return ann[M.BUILT_FOR] === id && !(p.metadata || {}).deletionTimestamp; })
     .map((p) => ((((p || {}).status || {}).conditions) || []).find((c) => c && c.type === 'Ready' && c.status === 'True'))
     .map((c) => Date.parse(c && c.lastTransitionTime)).filter(Number.isFinite);
   return { stopAt: stops.length ? Math.min(...stops) : null, backAt: back.length ? Math.min(...back) : null };
 }
+/** B-0a39 (D) + 主开发 r10489 (3): THE OPEN's POD — one read of the held workspace's pod list (null = the read failed) → { pod, why }: the
+ *  first LIVE pod with no stop asked, else why there is none; a list NOT READ is said as not read, never «no pod listed» */
+function openPodOf(read) {
+  if (!Array.isArray(read)) return { pod: null, why: 'the pods of the held workspace could not be listed (the list was not read)' };
+  const live = M.livePods(read), pod = live.find((x) => !((x && x.metadata) || {}).deletionTimestamp) || null;
+  if (pod) return { pod, why: null };
+  return { pod: null, why: !read.length ? 'no pod of the held workspace was listed' : !live.length ? `only ended pods are listed (${read.length})` : `every live pod listed is stopping (${live.length})` };
+}
 const minutes = (ms) => Math.round(ms / 6000) / 10, seconds = (ms) => Math.round(ms / 100) / 10;
 /** the three measures → rows («measured» or «not seen», each with its own clocks named) */
-function measureRows({ targetSetAt = null, targetSeenAt = null, pollMs = 10000, pressAt = null, releasedAt = null, stopAt = null, backAt = null, pageSaid = null, targetRead = null, targetReadWords = '' }) {
+function measureRows({ targetSetAt = null, targetSeenAt = null, pollMs = 10000, pressAt = null, releasedAt = null, stopAt = null, backAt = null, pageSaid = null, targetRead = null, targetReadWords = '', podReads = null }) {
   const out = [];
   // 主开发 r8642 (3): a pod read that NEVER SUCCEEDED is «not read», with its own words — never «the pod never showed the id»
   if (targetSetAt !== null && targetSeenAt === null && targetRead === false) out.push(row('(a) a changed target reaching the pod', NOT_READ, `the pod's fleet file was never read — ${targetReadWords || 'no answer'}`));
@@ -238,6 +248,13 @@ function measureRows({ targetSetAt = null, targetSeenAt = null, pollMs = 10000, 
   out.push(row('(b) a press to the stop', pressAt !== null && stopAt !== null ? 'measured' : 'not seen', pressAt !== null && stopAt !== null ? `${seconds(stopAt - pressAt)} s (the press: the pod's flag, the pod's clock; the stop: the old pod's delete asked — its deletionTimestamp less its grace — the server's clock)${releasedAt !== null ? `; the service's «released» line ${seconds(releasedAt - pressAt)} s after the press` : ''}` : `${pressAt === null ? 'no press of a person was read from the flag' : 'the old pod was never seen stopping'}`));
   out.push(row('(c) a rebuild', stopAt !== null && backAt !== null ? 'measured' : 'not seen', stopAt !== null && backAt !== null ? `${minutes(backAt - stopAt)} min (the old pod's delete to the new pod Ready, built for the target; the server's clock)` : 'the new pod was never seen Ready within the watch'));
   out.push(row('the page said it was restarting BEFORE it stopped (a person\'s eyes)', pageSaid === 'yes' ? AS_EXPECTED : pageSaid === 'no' ? DIFFERS : 'not answered', pageSaid === null ? 'no answer' : `the owner answered «${pageSaid}»`));
+  // 主开发 r10489 (3): NOT READ IS NEVER EMPTY — the watch's pod lists that could not be read are said on the rows they could not
+  // measure: none read at all ⇒ «not read»; some ⇒ how many
+  const pr = podReads && podReads.reads > 0 && podReads.unread > 0 ? podReads : null;
+  if (pr) for (const r of out) {
+    if ((r.name !== '(b) a press to the stop' && r.name !== '(c) a rebuild') || r.verdict !== 'not seen') continue;
+    if (pr.unread === pr.reads) { r.verdict = NOT_READ; r.words = wordsOf(`its pods were never read (${pr.reads} tries) — ${r.words}`); } else r.words = wordsOf(`${r.words} — its pods not read in ${pr.unread} of ${pr.reads} tries`);
+  }
   return out;
 }
 
@@ -308,5 +325,5 @@ function summaryLines(text, own = null) {
 }
 
 module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
-  proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf,
+  proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf, openPodOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

@@ -192,11 +192,10 @@ async function stage(o, run, fleet) {
       out(`  read back ${P.shown(a.release)}: ${b.why}`); continue;
     }
     if (a.act === 'awaitReady' || a.act === 'readPodBuiltFor') {
-      const w = await waitUntilAsync(() => {
-        const pods = M.livePods(readPods(run, o.namespace, user) || []), words = pods.map(podWords);   // B-0a39 (D) follow (r10412): an ended pod's reason word is not the instance's
-        return { done: words.some((x) => x.ready && x.builtFor === o.id), reason: (words.find((x) => x.reason) || {}).reason || null };
-      }, { deadlineMs: o.podWaitMinutes * 60000, everyMs: 5000 });
-      if (!w.ok) finish(1, `STOPPED: the proving pod of ${P.shown(a.release)} did not come back on ${P.shown(o.id, 40)} in ${o.podWaitMinutes} min${w.last && w.last.reason ? ` (the kubelet says ${w.last.reason})` : ''} — no other release was touched`);
+      const tally = M.podWaitTally();   // r10412: the live pods' word; r10489 (3): each read counted — a list not read said, never an empty one
+      const w = await waitUntilAsync(() => tally.read(readPods(run, o.namespace, user), o.id, podWords), { deadlineMs: o.podWaitMinutes * 60000, everyMs: 5000 });
+      if (!w.ok) finish(1, tally.never() ? `STOPPED: whether the proving pod of ${P.shown(a.release)} came back is NOT READ in ${o.podWaitMinutes} min: ${tally.words()} — no other release was touched`
+        : `STOPPED: the proving pod of ${P.shown(a.release)} did not come back on ${P.shown(o.id, 40)} in ${o.podWaitMinutes} min${tally.why(w.last)} — no other release was touched`);
       out(`  ${a.act === 'awaitReady' ? 'back' : 'built for'} ${P.shown(a.release)}: ${P.shown(o.id, 40)}`);
     }
   }

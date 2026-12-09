@@ -231,7 +231,7 @@ module.exports = function fake(prog, argv) {
       if (!r || ns !== USERS) fail('Error from server (NotFound): deployments.apps "' + argv[2] + '" not found');
       return say(JSON.stringify(r.deployment));
     }
-    if (argv[0] === 'get' && argv[1] === 'pods') { const sel = String(flag('-l')), user = sel.startsWith(`${N.label}=`) ? sel.slice(N.label.length + 1) : null; return say(JSON.stringify({ items: state.pods[user] || [] })); }
+    if (argv[0] === 'get' && argv[1] === 'pods') { const sel = String(flag('-l')), user = sel.startsWith(`${N.label}=`) ? sel.slice(N.label.length + 1) : null; if ([].concat(state.failPods || []).includes(user)) fail('Error from server (ServiceUnavailable): the server is currently unable to handle the request (get pods)'); return say(JSON.stringify({ items: state.pods[user] || [] })); }
     if (argv[0] === 'get' && [].concat(state.forbid || []).includes(argv[1])) fail('Error from server (Forbidden): ' + argv[1] + ' "' + argv[2] + '" is forbidden: User "made-up-owner" cannot get resource "' + argv[1] + '"');   // a read REFUSED: «not read», never «absent»
     if (argv[0] === 'get') fail('Error from server (NotFound): ' + argv[1] + ' "' + argv[2] + '" not found');
     if (argv[0] === 'patch' && argv[1] === 'deployment') {
@@ -251,7 +251,10 @@ function setPath(o, k, v) { const ks = k.split('.'); let x = o; for (const p of 
 function rollOut(state, user, r) {
   const N = state.names || {}, id = r.deployment.spec.template.metadata.annotations[N.builtFor];
   r.deployment.status.updatedReplicas = r.deployment.spec.replicas;
-  state.pods[user] = [{ metadata: { name: 'vibespace-' + user + '-p', creationTimestamp: new Date().toISOString(), annotations: { [N.builtFor]: id } },
+  // B-0a39 (D)'s follow (主开发 r10489 (4)): `endedFirst` keeps an ENDED record listed FIRST through a rollout — evicted, its container
+  // still waiting «ContainerCreating» (a word that is not the instance's)
+  const ended = [].concat(state.endedFirst || []).includes(user) ? [{ metadata: { name: 'vibespace-' + user + '-gone', creationTimestamp: new Date(Date.now() - 86400000).toISOString() }, status: { phase: 'Failed', reason: 'Evicted', containerStatuses: [{ ready: false, state: { waiting: { reason: 'ContainerCreating' } } }] } }] : [];
+  state.pods[user] = [...ended, { metadata: { name: 'vibespace-' + user + '-p', creationTimestamp: new Date().toISOString(), annotations: { [N.builtFor]: id } },
     status: { containerStatuses: [r.stuck && !(r.fixedBy && (r.values.image || {}).tag === r.fixedBy) ? { ready: false, state: { waiting: { reason: 'ImagePullBackOff' } } } : { ready: true, state: { running: {} } }] } }];   // R2's --back: a corrected image (fixedBy) comes back
 }
 function render(values, N) {

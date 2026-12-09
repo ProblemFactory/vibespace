@@ -67,8 +67,9 @@ async function main() {
     const b = await waitUntilAsync(() => { const x = readFacts(run, o.namespace, { name: f.release, status: 'deployed' }); return { done: x.paused === false && x.observedGeneration === x.generation, x }; }, { deadlineMs: 30000, everyMs: 2000 });
     if (!b.ok) return 'the patch ran, but the live object does not read released yet (read the status)';
     if (!waitPod) return 'released (read from the live object; its pod restarts on its own)';
-    const w = await waitUntilAsync(() => { const pods = M.livePods(readPods(run, o.namespace, user(f)) || []), words = pods.map(podWords); return { done: words.some((x) => x.ready && x.builtFor === o.id), reason: (words.find((x) => x.reason) || {}).reason || null }; }, { deadlineMs: o.podWaitMinutes * 60000, everyMs: 5000 });
-    return w.ok ? `released and BACK on ${P.shown(o.id, 40)}` : `released — its pod NOT back in ${o.podWaitMinutes} min${w.last && w.last.reason ? ` (the kubelet says ${w.last.reason})` : ''}`;
+    const tally = M.podWaitTally();   // r10489 (3): each read counted — the live pods' word (r10412), a list not read said, never an empty one
+    const w = await waitUntilAsync(() => tally.read(readPods(run, o.namespace, user(f)), o.id, podWords), { deadlineMs: o.podWaitMinutes * 60000, everyMs: 5000 });
+    return w.ok ? `released and BACK on ${P.shown(o.id, 40)}` : tally.never() ? `released — whether its pod is back is NOT READ in ${o.podWaitMinutes} min: ${tally.words()}` : `released — its pod NOT back in ${o.podWaitMinutes} min${tally.why(w.last)}`;
   };
 
   if (o.verb === 'pause' || o.verb === 'resume') {
@@ -116,11 +117,11 @@ async function main() {
     F.out(`release-agreed on ${P.shown(o.id, 40)}: ${staged.length} release(s) staged and held — ONE fixed read inside each one's pod (its flag file, ${O.FLAG_PATH}), its reply a closed word`);
     for (const f of staged) {
       await tick();
-      const pods = M.livePods(readPods(run, o.namespace, user(f)) || []), pod = pods.map((p) => (p.metadata || {}).name).find((n) => typeof n === 'string' && /^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(n));
-      let word = 'unread';
+      const read = readPods(run, o.namespace, user(f)), pods = M.livePods(read || []), pod = pods.map((p) => (p.metadata || {}).name).find((n) => typeof n === 'string' && /^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(n));
+      let word = read === null ? 'its pods not read' : 'unread';   // r10489 (3): a pod list not read is said as such
       if (pod) { const r = run('kubectl', O.flagReadArgv({ pod, ns: o.namespace }), { act: `read the flag of ${f.release}` }); F.stoppedBy(r); word = r.ok ? O.agreedOf(r.stdout, o.id) : /no such file/i.test(r.stderr) ? 'no flag' : 'unread'; }
       words.push({ f, word });
-      F.out(`  ${word === 'agreed' ? 'WRITE release' : 'leave  '} ${P.shown(f.release)}: ${word}${word === 'unread' ? ' — left alone' : ''}`);
+      F.out(`  ${word === 'agreed' ? 'WRITE release' : 'leave  '} ${P.shown(f.release)}: ${word}${word === 'unread' || word === 'its pods not read' ? ' — left alone' : ''}`);
     }
     const agreed = words.filter((x) => x.word === 'agreed');
     if (!agreed.length) F.finish(0, `NOTHING TO RELEASE: no flag agreed (${words.length} read)`);

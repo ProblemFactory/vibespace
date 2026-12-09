@@ -151,6 +151,20 @@ console.log('§2 a proving pod that does not come back; a refusal');
   const r = cmd(B, 'stage.mjs', [...STAGE, '--yes', '--pod-wait-minutes', '0.05']);
   scene('a proving pod that does not come back', r);
   ok(r.code === 1 && /STOPPED: the proving pod of u-ada did not come back on 2026-12-a in 0.05 min \(the kubelet says ImagePullBackOff\) — no other release was touched/.test(r.out) && !writes(acts(B)).some((a) => a.argv[1] === 'u-bo') && /WHAT STANDS NOW:/.test(r.out), 'it STOPS at the deadline with the kubelet\'s own word; no other release was touched', r.out);
+  // 主开发 r10489 (4): the stage's wait takes its reason from the LIVE pods — an evicted record listed FIRST, its container still waiting
+  // «ContainerCreating» (the stand-in's endedFirst), is not the proving pod. RED: a copy whose waits' reader reads every pod
+  const WAITRED = ['src/fleet-manifest.js', '  const words = livePods(read).map(wordsOf);\n', '  const words = read.map(wordsOf);\n'];
+  const sw = (mutate) => cmd(world({ 'u-ada': REL('ada', { stuck: true }), 'u-bo': REL('bo') }, { extra: { endedFirst: ['ada'] }, mutate }), 'stage.mjs', [...STAGE, '--yes', '--pod-wait-minutes', '0.05']);
+  const sw0 = sw(null), sw1 = sw(WAITRED), stopLine = (r) => r.out.split('\n').filter((l) => /STOPPED/.test(l));
+  ok(sw0.code === 1 && /STOPPED: the proving pod of u-ada did not come back on 2026-12-a in 0\.05 min \(the kubelet says ImagePullBackOff\) — no other release was touched/.test(sw0.out), 'r10489 (4): the stage\'s wait says the RUNNING pod\'s word — an evicted record listed first, waiting «ContainerCreating», is not the instance\'s', stopLine(sw0));
+  ok(/did not come back on 2026-12-a in 0\.05 min \(the kubelet says ContainerCreating\)/.test(sw1.out), 'RED (the waits\' reader over every pod, in a copy): the stage says the ended record\'s «ContainerCreating» (the law above bites)', stopLine(sw1));
+  // r10489 (3): the stage's wait with its pod list NOT READ says so, never «did not come back». RED: a copy that takes a failed read as an
+  // empty list says «no pod listed at any read»
+  const EMPTYRED = ['src/fleet-manifest.js', '  if (!Array.isArray(read)) return { done: false, reason: null, unread: true, listed: 0 };\n', '  if (!Array.isArray(read)) read = [];\n'];
+  const su = (mutate) => cmd(world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { extra: { failPods: ['ada'] }, mutate }), 'stage.mjs', [...STAGE, '--yes', '--pod-wait-minutes', '0.05']);
+  const su0 = su(null), su1 = su(EMPTYRED);
+  ok(su0.code === 1 && /STOPPED: whether the proving pod of u-ada came back is NOT READ in 0\.05 min: its pods were never read \(\d+ tr(?:y|ies)\) — no other release was touched/.test(su0.out), 'r10489 (3): the stage\'s wait with its pod list not read says NOT READ and why — never a pod «not back» it could not see', stopLine(su0));
+  ok(/did not come back on 2026-12-a in 0\.05 min \(no pod listed at any read\)/.test(su1.out), 'RED (a failed list read taken as an empty one, in a copy): the stage says no pod was listed when the read failed (the law above bites)', stopLine(su1));
   const C = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo', { midRollout: true }) });
   const c = cmd(C, 'stage.mjs', [...STAGE, '--yes']);
   scene('a refusal: a release mid-rollout', c);
@@ -517,13 +531,19 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   // hand's copy that takes the first pod listed (the cluster refuses an exec into a completed pod, as the stand-in does)
   const AGREED = JSON.stringify({ v: 1, targetId: T_ID, firstShownAt: 1700000000000, wish: { by: 'person', at: 1700000100000 } });
   const DP = (mutate = null) => { const W3 = openWorld({ 'u-ada': STAGED('ada') }, { flags: { ada: AGREED }, pods: { ada: [EVICTED('ada'), RUNNING('ada', '2026-11-a')] } }, mutate); cmd(W3, 'open.mjs', [...OPEN(W3), '--yes']); return cmd(W3, 'hand.mjs', ['--release-agreed', '--id', T_ID, '--yes']); };
-  const dp = DP(), dpr = DP(['deploy/fleet-release/hand.mjs', 'const pods = M.livePods(readPods(run, o.namespace, user(f)) || []), pod', 'const pods = readPods(run, o.namespace, user(f)) || [], pod']);
+  const dp = DP(), dpr = DP(['deploy/fleet-release/hand.mjs', 'pods = M.livePods(read || []), pod', 'pods = read || [], pod']);
   ok(dp.code === 0 && /WRITE release u-ada: agreed/.test(dp.out), 'B-0a39 (D): the hand reads the flag in the RUNNING pod — an evicted pod\'s record listed first is not the instance\'s', dp.out.split('\n').filter((l) => /u-ada/.test(l)));
   ok(/leave {3}u-ada: unread — left alone/.test(dpr.out), 'RED (the first pod listed, in a copy): the flag is asked of the evicted pod — the cluster refuses the exec, the agreed release is left alone (the law above bites)', dpr.out.split('\n').filter((l) => /u-ada/.test(l)));
   const brl = acts(HW).length, rl0 = cmd(HW, 'hand.mjs', ['--release', 'u-bo', '--id', T_ID]);
   ok(rl0.code === 0 && /NOTHING WRITTEN: add --yes/.test(rl0.out) && kubeWrites(acts(HW).slice(brl)).length === 0, 'r7627 (7): a by-hand verb WITHOUT the second word writes nothing', rl0.out.split('\n').slice(-3));
   const nr = cmd(HW, 'hand.mjs', ['--release', 'u-ada', '--id', T_ID, '--yes']);
   ok(nr.code === 1 && /REFUSED u-ada: not staged and held for 2026-12-a — NOTHING WRITTEN/.test(nr.out), 'r7627 (7): --release of a release not staged and held is refused BY NAME', nr.out.split('\n').filter((l) => /REFUSED/.test(l)));
+  // 主开发 r10489 (4): the hand's wait for a pod back (--release) takes its reason from the LIVE pods too. RED: the waits' reader over
+  // every pod, in a copy
+  const hw = (mutate) => { const W5 = openWorld({ 'u-ada': STAGED('ada', { stuck: true }) }, { endedFirst: ['ada'] }, mutate); cmd(W5, 'open.mjs', [...OPEN(W5), '--yes']); return cmd(W5, 'hand.mjs', ['--release', 'u-ada', '--id', T_ID, '--yes', '--pod-wait-minutes', '0.05']); };
+  const hw0 = hw(null), hw1 = hw(['src/fleet-manifest.js', '  const words = livePods(read).map(wordsOf);\n', '  const words = read.map(wordsOf);\n']);
+  ok(hw0.code === 1 && /u-ada: released — its pod NOT back in 0\.05 min \(the kubelet says ImagePullBackOff\)/.test(hw0.out), 'r10489 (4): the hand\'s wait says the RUNNING pod\'s word — the evicted record listed first, waiting «ContainerCreating», is not the instance\'s', hw0.out.split('\n').filter((l) => /released|STOPPED/.test(l)));
+  ok(/released — its pod NOT back in 0\.05 min \(the kubelet says ContainerCreating\)/.test(hw1.out), 'RED (the waits\' reader over every pod, in a copy): the hand says the ended record\'s «ContainerCreating» (the law above bites)', hw1.out.split('\n').filter((l) => /released|STOPPED/.test(l)));
   const RU = world({ 'u-ada': REL('ada') }, { extra: { failValues: 'u-ada' } }), ru = cmd(RU, 'hand.mjs', ['--rekey', 'u-ada', '--chart', './made-up-chart.tgz', '--url', ORIGIN, '--yes']);
   ok(ru.code === 1 && /REFUSED u-ada: a fact unread: adopted, hasKey/.test(ru.out) && writes(acts(RU)).length === 0 && seenKeys(RU).length === 0, 'r7627 (7): a --rekey whose stored values were NOT read is refused by name — never a new seed over an unread one', ru.out.split('\n').filter((l) => /REFUSED/.test(l)));
   const rl = cmd(HW, 'hand.mjs', ['--release', 'u-bo', '--id', T_ID, '--yes']);
@@ -590,11 +610,18 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   // RED (the kit's copy that takes the first pod with no stop asked, its wait shortened to 1.5 s in the copy only): the evicted pod is
   // asked, the cluster refuses the exec, the measure says «not read» with that refusal's words
   const KR = kitWorld({ pods: { ada: [RUNNING('ada', '2026-11-a')], bo: [EVICTED('bo'), RUNNING('bo', '2026-11-a')], cy: [RUNNING('cy', '2026-11-a')] } }, [
-    ['deploy/fleet-release/accept.mjs', '    const listed = readPods(run, o.namespace, user) || [], pod = M.livePods(listed).find(', '    const listed = readPods(run, o.namespace, user) || [], pod = listed.find('],
+    ['src/fleet-accept-plan.js', '  const live = M.livePods(read), pod = live.find(', '  const live = read, pod = live.find('],   // r10489: the open's pick is openPodOf now
     ['deploy/fleet-release/accept.mjs', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 15 * 60000, everyMs: 10000 });', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 1500, everyMs: 500 });']]);
   kit(KR, 'read'); kit(KR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
   const kro = kit(KR, 'open', { input: 'yes\n' });
   ok(kro.code === 1 && /\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — error: cannot exec into a container in a completed pod; current phase is Failed/.test(reportOf(KR)), 'RED (the first pod with no stop asked, in a copy): the evicted pod is asked and the measure is «not read» with the cluster\'s refusal (the law above bites)', (reportOf(KR).match(/^\| \(a\) .*$/m) || [''])[0].slice(0, 220));
+  // 主开发 r10489 (3), (4): the open with ONLY ENDED pods listed for the held workspace, and with its pod list NOT READ — each said in the
+  // measure (a) by its own words, never «no pod … was listed» (the open's wait shortened to 1.5 s in these copies only)
+  const SHORT = ['deploy/fleet-release/accept.mjs', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 15 * 60000, everyMs: 10000 });', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 1500, everyMs: 500 });'];
+  const openWith = (edit) => { const W4 = kitWorld({}, [SHORT]); kit(W4, 'read'); kit(W4, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }); const st = stateOf(W4); edit(st); fs.writeFileSync(path.join(W4.fake, 'state.json'), JSON.stringify(st)); kit(W4, 'open', { input: 'yes\n' }); return reportOf(W4); };
+  const onlyEndedOpen = openWith((st) => { st.pods.bo = [EVICTED('bo')]; }), listUnreadOpen = openWith((st) => { st.failPods = ['bo']; }), rowA = (txt) => (txt.match(/\| \(a\)[^\n]*/) || [''])[0];
+  ok(/\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — only ended pods are listed \(1\)/.test(onlyEndedOpen), 'r10489 (4): the kit\'s open with ONLY ENDED pods listed says so in the measure (a) — never «no pod of the held workspace was listed»', rowA(onlyEndedOpen));
+  ok(/\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — the pods of the held workspace could not be listed \(the list was not read\)/.test(listUnreadOpen), 'r10489 (3): the kit\'s open with its pod list NOT READ says that, never that no pod was listed', rowA(listUnreadOpen));
   // proofs — every answer's WORDS, the fence's own message among them
   const pf = kit(KW, 'proofs');
   scene('the kit\'s «proofs»: P1–P7 with their words', pf);

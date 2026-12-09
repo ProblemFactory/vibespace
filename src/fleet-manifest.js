@@ -187,24 +187,55 @@ function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deploy
  *  releasing word) → the pods that have not ended, in their order */
 const ENDED_PHASES = Object.freeze(['Failed', 'Succeeded']);
 function livePods(pods) { return (Array.isArray(pods) ? pods : []).filter((p) => !ENDED_PHASES.includes(String(((p && p.status) || {}).phase || ''))); }
+/** 主开发 r10489 (3) NOT READ IS NEVER EMPTY — THE WAITS' ONE READER (hand.mjs --release's and stage.mjs's wait for a pod back): ONE read
+ *  of an instance's pod list (null = the read failed) → { done, reason, unread, listed }; done and the kubelet's reason word come from
+ *  the LIVE pods only (r10412: an ended record's waiting word is not the instance's) */
+function podWaitRead(read, id, wordsOf) {
+  if (!Array.isArray(read)) return { done: false, reason: null, unread: true, listed: 0 };
+  const words = livePods(read).map(wordsOf);
+  return { done: words.some((x) => x.ready && x.builtFor === id), reason: (words.find((x) => x.reason) || {}).reason || null, unread: false, listed: read.length };
+}
+/** what a wait could not see, in words: its pod lists never read, read in part, or (r10489 (5)) listing no pod at all through the whole
+ *  wait → '' when every read answered and listed a pod */
+function podWaitWords({ reads = 0, unread = 0, listedAny = false } = {}) {
+  if (reads > 0 && unread === reads) return `its pods were never read (${reads} ${reads === 1 ? 'try' : 'tries'})`;
+  return [unread > 0 ? `its pods not read in ${unread} of ${reads} tries` : '', reads > unread && !listedAny ? 'no pod listed at any read' : ''].filter(Boolean).join('; ');
+}
+/** a wait's tally over podWaitRead: read(list, id, wordsOf) each pass; never() — not one list read; words(); why(last) — the parenthesis
+ *  after «NOT back» / «did not come back»: the kubelet's word and what was not seen */
+function podWaitTally() {
+  const t = { reads: 0, unread: 0, listedAny: false };
+  return {
+    read(read, id, wordsOf) { const r = podWaitRead(read, id, wordsOf); t.reads++; if (r.unread) t.unread++; if (r.listed > 0) t.listedAny = true; return r; },
+    never: () => t.reads > 0 && t.unread === t.reads,
+    words: () => podWaitWords(t),
+    why(last) { const w = [last && last.reason ? `the kubelet says ${last.reason}` : '', podWaitWords(t)].filter(Boolean).join('; '); return w ? ` (${w})` : ''; },
+  };
+}
 
 /** 主开发 r7760 (1a): A RELEASING RELEASE's WORD from its pods — the facts the status already reads for it. A pod whose stop was
  *  asked and that still stands comes FIRST, «still stopping» (memo-3 «failureAndWayBack»: an old pod stuck terminating on a lost
  *  node — no replacement is made while its object exists; a force delete is the owner's own decision and never a command's);
  *  else a pod not ready, «not back», with the minutes since the oldest of them was made and the kubelet's own reason word; else
- *  «releasing». `wordsOf` is the runner's reading of one pod ({ ready, reason }); pods null = their read failed, said. → string */
+ *  «releasing». `wordsOf` is the runner's reading of one pod ({ ready, reason }); pods null = their read failed, said. → string
+ *  主开发 r10489 (1): the word is the LIVE pods' (liveWordOf), and an ENDED record whose stop was asked and that stands past its grace
+ *  is said after it as only what was read (endedStopWords) — never «no new pod starts while it stands» */
 function releasingWord(pods, now, wordsOf) {
   if (!Array.isArray(pods)) return 'releasing (its pods not read)';
+  return liveWordOf(pods, now, wordsOf) + endedStopWords(pods, now);
+}
+function liveWordOf(pods, now, wordsOf) {
   // B-0a39 (D): an ENDED pod is not the instance's — its record standing on reads no «not back». r10412: what the filter sets aside is
-  // COUNTED (with no live pod the word is never the calm one: «not back (no live pod, N ended)»), and a pod whose stop was asked stays
-  // for the stopping words, ended or not (its object standing past its grace is still the owner's force delete to make)
+  // COUNTED (with no live pod the word is never the calm one: «not back (no live pod, N ended)»). r10489 (1): ONLY A LIVE POD HOLDS THE
+  // ROLLOUT — the deployment controller's own source counts no pod in a terminal phase (recreate.go oldPodsRunning: «Don't count pods
+  // in terminal state.»), so the stopping words read the LIVE pods (an old pod on a lost node is Running or Unknown: live, counted)
   const all = pods, live = livePods(all), endedN = all.length - live.length;
   const minutes = (stamps) => {
     const t = stamps.map((x) => Date.parse(x)).filter(Number.isFinite).sort((a, b) => a - b)[0];
     return Number.isFinite(t) ? `${Math.max(0, Math.round((now - t) / 60000))} min` : '? min';
   };
   const meta = (p) => (p && p.metadata) || {};
-  const stopping = all.filter((p) => typeof meta(p).deletionTimestamp === 'string');
+  const stopping = live.filter((p) => typeof meta(p).deletionTimestamp === 'string');
   // r7935 (3): a pod's deletionTimestamp is the moment its own GRACE ends (the stop asked + its deletionGracePeriodSeconds). Before it
   // the pod is «stopping», as every ordinary release's old pod is; only past it is it «still stopping», and only then is the owner
   // pointed at a force delete
@@ -216,6 +247,16 @@ function releasingWord(pods, now, wordsOf) {
   if (!notReady.length) return 'releasing';
   const reason = (notReady.map(wordsOf).find((x) => x.reason) || {}).reason;
   return `not back (${minutes(notReady.map((p) => meta(p).creationTimestamp))}${reason ? `, the kubelet says ${reason}` : ''})`;
+}
+/** r10489 (1): ENDED records whose stop was asked and that stand past their grace (a finalizer, a lost node) — what was read and no
+ *  more: the rollout does not wait for them, and the live pods have said the word → '' | « — an ended record still listed, N min past
+ *  its grace» */
+function endedStopWords(pods, now) {
+  const meta = (p) => (p && p.metadata) || {}, live = livePods(pods);
+  const past = pods.filter((p) => !live.includes(p) && typeof meta(p).deletionTimestamp === 'string' && now > Date.parse(meta(p).deletionTimestamp));
+  if (!past.length) return '';
+  const end = Math.min(...past.map((p) => Date.parse(meta(p).deletionTimestamp)));
+  return ` — ${past.length === 1 ? 'an ended record' : `${past.length} ended records`} still listed, ${Math.max(0, Math.round((now - end) / 60000))} min past ${past.length === 1 ? 'its' : 'their'} grace`;
 }
 
 /** 主开发 r7873: A HELD RELEASE's WORD AGAINST THE WINDOW. «staged and held» is said apart by what the pod is told: no target open —
@@ -239,5 +280,5 @@ function windowLine({ open, deadline = null, end }) {   // no default for `end`:
   return `THE WINDOW: the deadline ${d} — from it a quiet pod updates by itself through the same release, a pod never quiet is never forced · the end ${e}`;
 }
 
-module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord, livePods, ENDED_PHASES, windowWord, windowLine,
+module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord, livePods, ENDED_PHASES, podWaitRead, podWaitWords, podWaitTally, windowWord, windowLine,
   DEPLOYMENT_PREFIX, INSTANCE_LABEL, BUILT_FOR };
