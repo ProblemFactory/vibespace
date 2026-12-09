@@ -1071,7 +1071,9 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // (d) 主开发 r8154 (2): THE ONE END — a transcript that ENDS on a rewound row: its cut is drawn by the window's own (async) load.
 // (e) E4 stage 1 (主开发 r8154; history.rangeCards said ON in this scene — off by default in the release .436, 主开发 r9345): an older page's tool call whose result lies on a LATER page (here: inside
 // the resident) is drawn WITH its result — the range's cards, as the whole conversion draws them (E1's slab drew it «running…»: its red
-// is test-range-identity §13, the slab's copy pending, the range's complete).
+// is test-range-identity §13, the slab's copy pending, the range's complete). THE SLAB's RESULTS (主开发 r10436 / r10571): a resident
+// NOT seeded (the attach's seed past its 250 ms on a slow runner) draws every older page by E1's slab, which now draws the call WITH
+// its result too (its red: test-slab-results §4, the column cut) — (e) reads green on either road.
 // (f) 主开发 r8943 (1) / (3), r9089 (5): an older page the hub drew BY ITSELF says so in plain words where it begins — a conversation
 // past the walk's budget ONCE (it holds for every older page), and EACH late page of a walk still reading (here two). THE PLANT, said
 // as a plant: the answer's word (`cards`) set in the page's own fetch (a real pass past 64 MiB or a 10 s walk is not made here); the
@@ -1080,7 +1082,10 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // that ask: the far call «running…»), its Input part opened; the setting back ON, the next older page's range answer carries the
 // range's own copy of that card (THE PLANT, said: the page's fetch adds the copy the hub answers for the slab's lines, UNDER THE ID THE
 // PAGE DREW — the slab's seam page renames its cut run's ids, E1's exit rename, and no road delivers that card again, so the plant names
-// it, as an answer fed past its end carries a card the page holds). It is replaced IN PLACE — one card, its place, its open part, a short mark — and the
+// it, as an answer fed past its end carries a card the page holds). THE SLAB's RESULTS (主开发 r10571): E1's slab now draws a finished
+// call WITH its result, so the copy a person saw «running…» is a page drawn WHILE THE CALL RAN, its result written after (ruling (d)):
+// THE SECOND PLANT, said — the FIRST page's answer carries the far call in that state (its call, no result yet; the plant counts it).
+// It is replaced IN PLACE — one card, its place, its open part, a short mark — and the
 // page above is drawn above the slab's first card (the place to insert taken after the replace).
 // (h) E4 stage 2a (主开发 r9280 (4)): A FAR TASK's CLOSE ON AN OLDER PAGE — a background helper launched at the end of the short part
 // (its card «⟳ running» after its launch ack) whose <task-notification> comes twelve big turns later, inside the resident: the first
@@ -1333,6 +1338,9 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
           if (i === 12) put({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_e4far_0001', content: 'far result e4' }] }, uuid: `e4e-r-${n++}`, timestamp: tse() });
         }
       } finally { fs.closeSync(fd); }
+      // 主开发 r10571 (a): THE RESULT COLUMN on this fixture, measured (src/transcript-folds.js in this process, as the fold worker runs it)
+      { const F = require('../src/transcript-folds.js').create(); const ent = F.index(FE), c0 = F.status(FE).counted; F.resLines(FE, []); const st = F.status(FE);
+        console.log(`  §4i (e) fixture: ${ent.totalLines} lines, ${(fs.statSync(FE).size / 1048576).toFixed(1)} MB — the result column (THE SLAB's RESULTS): ${st.res && st.res.count} entries to line ${st.res && st.res.to}, ${st.counted - c0} bytes counted in the worker's budget (8 a slot, 64 its frame)`); }
     }
     // the setting said ON in the scene (off by default in the release .436, 主开发 r9345): (e)–(g) are the range's scenes; (g)'s finally puts the default back
     const SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
@@ -1342,7 +1350,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       if (!(await stage(lang, 1280, 800, false))) continue;
       const o = await open(SIDE, `range cards ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (e) ${lang}: the view open and its probe answered`);
       const f = o ? await wheelUntil(SIDE, (x) => !!x.farTool, 150000, `§4i (e) ${lang}: the far call's card drawn by an older page`) : null;
-      check(`§4i (e) ${lang}: an older page's tool call whose result lies inside the resident is drawn WITH its result (${f && f.farTool ? (f.farTool.pending ? 'running…' : f.farTool.result ? 'its result' : 'no result') : 'not drawn'}; an older card: ${f && f.farTool && f.farTool.gap}) — the range's cards (E4 stage 1; RED: test-range-identity §13, E1's slab pending)`,
+      check(`§4i (e) ${lang}: an older page's tool call whose result lies inside the resident is drawn WITH its result (${f && f.farTool ? (f.farTool.pending ? 'running…' : f.farTool.result ? 'its result' : 'no result') : 'not drawn'}; an older card: ${f && f.farTool && f.farTool.gap}) — the range's cards when the resident is seeded, E1's slab WITH its result when not (E4 stage 1; THE SLAB's RESULTS, 主开发 r10571; REDs: test-range-identity §13, test-slab-results §4)`,
         !!f && !!f.farTool && f.farTool.pending === false && f.farTool.result === true && f.farTool.gap === true, sayRow(f));
       await evaljs(`(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
       await sleep(300);
@@ -1377,7 +1385,13 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     // the plant: the 1st older page passes as asked; the 2nd's answer gets the far call's copy the hub answers NOW for the 1st page's lines
     const PLANT_G = `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; const g = window.__e4g = { first: null, asked: 0, carried: null }; window.fetch = async (u, o) => {
       if (!(typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u))) return window.__vsFetch0(u, o);
-      g.asked++; if (g.asked === 1) { g.first = u; return window.__vsFetch0(u, o); }
+      g.asked++;
+      if (g.asked === 1) {   // THE SECOND PLANT (主开发 r10571 (d)): the first page as drawn while the far call ran — its call, no result yet
+        g.first = u; const r1 = await window.__vsFetch0(u, o); const j1 = await r1.clone().json().catch(() => null);
+        if (!j1 || !Array.isArray(j1.messages)) return r1;
+        g.ran = 0; const ms = j1.messages.map((m) => { const c0 = m && Array.isArray(m.content) ? m.content[0] : null; if (!(c0 && String(m.id).includes('toolu_e4far_0001'))) return m; g.ran++; return { ...m, status: 'pending', toolStatus: null, content: [{ type: 'tool_call', toolCallId: c0.toolCallId, toolName: c0.toolName, input: c0.input }] }; });
+        return new Response(JSON.stringify({ ...j1, messages: ms }), { status: r1.status, headers: { 'Content-Type': 'application/json' } });
+      }
       const r = await window.__vsFetch0(u, o); if (g.asked !== 2) return r;
       const j = await r.clone().json().catch(() => null), j1 = await window.__vsFetch0(g.first).then((x) => x.json()).catch(() => null);
       const far0 = j1 && Array.isArray(j1.messages) ? j1.messages.find((m) => String(m && m.id).includes('toolu_e4far_0001')) : null;
@@ -1392,7 +1406,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     const G_NOTE = `(() => { ${NEAR} const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (!c) return null; const g = window.__e4g || (window.__e4g = {});
       c.__e4old = true; g.heldId = c.dataset.gapId || null; g.prev = near(c, 'previousElementSibling'); g.next = near(c, 'nextElementSibling'); g.firstCard = c.parentNode.querySelector(':scope > .chat-gap-msg[data-line]');
       const d = c.querySelector('details.chat-diff'); if (d) d.open = true;
-      c.scrollIntoView({ block: 'center' }); return { input: !!d, prev: !!g.prev, first: !!g.firstCard }; })()`;
+      c.scrollIntoView({ block: 'center' }); return { input: !!d, prev: !!g.prev, first: !!g.firstCard, ran: g.ran || 0 }; })()`;
     const G_READ = (sid) => `(() => { ${NEAR}
       const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
       const v = hit ? hit[1] : null; if (!v || !v._messageList) return { open: false };
@@ -1420,8 +1434,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         const f = o ? await wheelUntil(SIDG, (x) => !!x.farTool, 150000, `§4i (g) ${lang}: the far call's card drawn by E1's slab`) : null;
         const noted = f ? await evaljs(G_NOTE) : null;
         await sleep(300);
-        check(`§4i (g) ${lang}: the slab first — the view opened with history.rangeCards ON (set: ${onAtOpen}: seeded at its shown attach), then OFF (set: ${off}): the older page is E1's slab and draws the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
-          !!onAtOpen && !!off && !!f && !!f.farTool && f.farTool.pending === true && f.farTool.gap === true && !!noted && noted.input && noted.prev && noted.first, sayRow(f));
+        check(`§4i (g) ${lang}: the slab first — the view opened with history.rangeCards ON (set: ${onAtOpen}: seeded at its shown attach), then OFF (set: ${off}): the older page is E1's slab, answered as drawn WHILE the far call ran (THE SECOND PLANT: ${noted && noted.ran} card in its running state) — the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
+          !!onAtOpen && !!off && !!f && !!f.farTool && f.farTool.pending === true && f.farTool.gap === true && !!noted && noted.input && noted.prev && noted.first && noted.ran === 1, sayRow(f));
         await shoot(SIDG, `${nos[0]}-slab-first-${lang}-1280.png`);
         const on = await evaljs(SETTING(true));   // ON again by name (off by default in the release .436)
         const g = noted ? await gWheel(SIDG, (x) => x.replaced === true || x.asked >= 3, 150000, `§4i (g) ${lang}: the next older page, the range's copy replacing the slab's`) : null;
