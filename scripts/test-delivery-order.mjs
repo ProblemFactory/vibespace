@@ -39,7 +39,9 @@
 //   D3 the claim's wait is BOUNDED (100 ms here, 3 s in the hub): held past it, the post goes on, said once. RED: an unbounded wait
 //   D4 a step waiting on the list's landing (U1's law 4) runs at the landing of the state owed AT ITS CALL — never at an older write
 //      still in flight. RED: the next landing, whatever it holds (a copy let go there is in neither file at a kill)
-//   D5 (r8169 (4)) a ref'd entry whose write is still IN FLIGHT at its door's bound is KEPT, said «not on disk yet». RED: taken back
+//   D5 (r8169 (4)) a ref'd entry whose write is still IN FLIGHT at its door's bound is KEPT, said «not on disk yet». RED: taken back.
+//      The write in flight is a PLACED FACT (主开发 r10680): an earlier write of the list witnessed HELD by the stand-in before the door,
+//      the hold standing until the leg removes it — the door's write sits behind it at any load (the bound never races the hold)
 // SAID, NOT A LEG: a copy the list already DRAINED inside the park's window comes back once at every start while the park's write keeps
 // failing (r10072, named in the kb); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
@@ -428,13 +430,17 @@ console.log('D5 a ref\'d entry whose write is still IN FLIGHT at its door\'s bou
     const dir = dirOf(tag), C = cidOf(27), r = rig(dir, { D, graceMs: 600 });   // the sync bound 200 ms
     try {
       r.deliver.stashFor(C, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up first entry' });   // lands: no hold yet
-      STAND.clearApplied(STASH); STAND.hold(STASH, 800);   // PLACED: the list's next writes held 800 ms by its storage, past the 200 ms bound
-      let a = null, threw = null;
+      await r.deliver.whenStashOnDisk({ timeoutMs: 8000 });   // its landing, waited for: the hold below is placed after it
+      STAND.clearApplied(STASH); STAND.holdUntil(STASH);   // PLACED: the list's next writes held by its storage UNTIL this leg removes the hold
+      r.deliver.stashFor(C, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up second entry' });   // a write of the list handed (no ref: kept in memory whatever its answer)
+      for (let k = 0; k < 1600 && !STAND.applied(STASH).includes('hold'); k++) await sleep(5);   // THE FACT, waited for (bound 8 s): that write is HELD by the storage
+      const placed = STAND.applied(STASH).includes('hold');   // the witness read BEFORE the door — never after it, never raced by the bound
+      let a = null, threw = null;   // the door: its write sits behind the held one — in flight by a fact, at any load
       try { a = r.deliver.stashFor(C, { source: 'channel-receipt', kind: 'notification', fromName: 'a made-up outbox', text: 'a made-up receipt', ref: 'p-d5' }); } catch (e) { threw = String(e && e.message); }
       const inMemory = r.deliver.stashEntries(C).some((e) => e && e.ref === 'p-d5');
       STAND.unhold(STASH);
       await r.deliver.whenStashOnDisk({ timeoutMs: 8000 });
-      return { applied: STAND.applied(STASH).includes('hold'), stored: a ? a.stored : null, kept: !!(a && a.kept), why: (a && a.why) || '', threw, inMemory, onDiskNow: onDisk(dir, STASH, C, 'a made-up receipt') };
+      return { applied: placed, stored: a ? a.stored : null, kept: !!(a && a.kept), why: (a && a.why) || '', threw, inMemory, onDiskNow: onDisk(dir, STASH, C, 'a made-up receipt') };
     } finally { STAND.unhold(STASH); kill(r); }
   };
   const d5 = await run(DELIVER, 'd5');
