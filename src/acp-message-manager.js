@@ -216,7 +216,7 @@ class AcpMessageManager extends MessageWindow {
     this._turnBubbles = new Set();        // B-f3d9 follow (主开发 r10099 (1)): ids of the person's bubbles that ARRIVED while the running turn was live — inside that turn (the end's scan passes them); emptied at each turn's start and end, never a field of a message
     this._writtenRoad = false;            // B-f3d9 U2a (主开发 r10243): this wrapper writes «written» / «not_written» (W1) — the FIRST such record read here lands every later bubble at its «written», for good; a wrapper that writes neither keeps the landing at the un-listing
     this._writtenPromptId = null;         // U2a: the promptId of the last «written» — the turn that STARTED (on that road a prompt_end of any other prompt started no turn)
-    this._agyErrorOpen = null;            // U2a (r10243 (3)): an AGY_ERROR notice drawn inside a live turn whose words wait for the turn's next record {id, words}
+    this._agyErrorOpen = [];              // U2a (r10243 (3)): the AGY_ERROR notices drawn inside the live turn whose words wait for the turn's next record [{id, words}] — its follow (主开发 r10403 (5)): EVERY one open, each decided by the same rule
     this._turnSince = null;               // U2b (r10243 (2)): the running turn's prompt_start `ts` (ms) — the wait's age is counted from it
     this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
   }
@@ -319,7 +319,7 @@ class AcpMessageManager extends MessageWindow {
       case 'written': return this._processWritten(record, emit);
       case 'not_written': return this._processNotWritten(record, emit);
       // U2a (r10243 (3)): the agent's own stream going on decides an AGY_ERROR notice drawn earlier in this turn — before its own card
-      case 'update': if (this._agyErrorOpen && GOES_ON.has(record.update && record.update.sessionUpdate)) this._agyErrorDecide(true, emit); return this._processUpdate(record.update || {}, emit, !!record.replay);
+      case 'update': if (this._agyErrorOpen.length && GOES_ON.has(record.update && record.update.sessionUpdate)) this._agyErrorDecide(true, emit); return this._processUpdate(record.update || {}, emit, !!record.replay);
       case 'permission_request': return this._processPermissionRequest(record, emit);
       case 'permission_resolved': return this._resolvePermission(String(record.requestId), record.outcome === 'selected' && /^allow/.test(record.optionKind || '') ? 'allowed' : 'denied', emit, record.optionId || null);
       case 'queued_input': {
@@ -385,10 +385,20 @@ class AcpMessageManager extends MessageWindow {
     // waits in the prompt's own waits («Queued», afloat) until its «written» lands it or its «not_written» says its fate; a wrapper that
     // writes no «written» (an older agy wrapper, acp-wrapper) keeps the landing here, at the un-listing (U1)
     if (!this._writtenRoad) for (const msgId of [...this._queuedMsgIds]) if (!live.has(msgId)) this._stampQueueChip(msgId, null, emit);
-    // …and the page's own reading of the list (src/lib/chat-view.js `_reconcileQueueChips`) is told which bubbles still wait unlisted
-    const held = this._writtenRoad ? [...this._queuedMsgIds].filter((m) => !live.has(m)) : [];
+    // …and the page's own reading of the list (src/lib/chat-view.js `_reconcileQueueChips`) is told which bubbles still wait unlisted —
+    // on that road ALWAYS (its follow, 主开发 r10403 (1)): an empty `held` is a word too (none is handed now); off it, no word
+    const held = this.queueHeld();
     this._sayWait(emit);   // U2b: a bubble listed now says the running turn's facts
-    if (emit) this._emit({ op: 'meta', subtype: 'queue', items, supported: true, verbs: this._queueVerbs || null, ...(held.length ? { held } : {}) });
+    if (emit) this._emit({ op: 'meta', subtype: 'queue', items, supported: true, verbs: this._queueVerbs || null, ...(this._writtenRoad ? { held } : {}) });
+  }
+  /** THE HELD LIST (B-f3d9 U2's follow, 主开发 r10403 (1)): the msgIds still «Queued» here that the wrapper's list no longer names — on
+   *  the «written» road, a bubble taken off the list whose «written» is not read yet: it is being HANDED. The queue op carries it, and so
+   *  does the attach (src/ws-handler.js `queueHeld`): a page that attaches, reconnects or opens on a second device in that window keeps
+   *  the bubble's chip, with no press. Off that road (a wrapper that writes no «written») none; a manager with no such method answers none. */
+  queueHeld() {
+    if (!this._writtenRoad) return [];
+    const live = new Set((this._queue || []).map((it) => String((it && it.msgId) || '')).filter(Boolean));
+    return [...this._queuedMsgIds].filter((m) => !live.has(m));
   }
 
   /** «written» {queueId, msgId, promptId} (B-f3d9 W1: the ONE write to agy's input — written, never «delivered»). B-f3d9 U2a (主开发
@@ -422,7 +432,7 @@ class AcpMessageManager extends MessageWindow {
       case 'ended-before-written':   // an older record's why (W2 no longer makes it) — kept: older journals and older running wrappers hold it (主开发 r10284)
       case 'not-signed-in':
       case 'not-running': this._waitAgain(msgId, emit); return;
-      default: return;
+      default: this._noteUnknownWhy(rec.why); return;   // its follow (主开发 r10403 (7)): a newer wrapper's why — one hub log line; the page says nothing new
     }
   }
   /** A put-back's bubble WAITS AGAIN (U2a): afloat once more — a bubble an earlier road had landed floats again too — wearing «Queued»,
@@ -576,7 +586,7 @@ class AcpMessageManager extends MessageWindow {
   _processPromptStart(rec, emit) {
     this._turnLive = true;
     this._turnBubbles.clear();
-    this._agyErrorOpen = null;
+    this._agyErrorOpen = [];
     const t = Date.parse(rec && rec.ts ? String(rec.ts) : '');
     this._turnSince = Number.isFinite(t) ? t : null;
     this._turnSubStarts.clear();
@@ -708,7 +718,7 @@ class AcpMessageManager extends MessageWindow {
     const poolMark = poolMarkOfNotice(rec);   // B-4373 unit C: a pool mark not saved, worded by the page in its own language
     const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}) }], noticeKind: rec.noticeKind || 'notice' });
     // B-f3d9 U2a (主开发 r10243 (3)): an AGY_ERROR line read INSIDE a live turn is drawn as it was; the turn's next record decides its words
-    if (isErr && rec.noticeKind === 'agy-error' && this._turnLive) this._agyErrorOpen = { id: msg.id, words: text.replace(/^Antigravity:\s*/, '').slice(0, 300) };
+    if (isErr && rec.noticeKind === 'agy-error' && this._turnLive) this._agyErrorOpen.push({ id: msg.id, words: text.replace(/^Antigravity:\s*/, '').slice(0, 300) });   // r10403 (5): a second one never takes the first's place
     if (emit) this._emit({ op: 'create', message: msg });
   }
   /** THE AGY_ERROR NOTICE's WORDS (B-f3d9 U2a, 主开发 r10243 (3)) — decided ONCE, by the first later record of the SAME turn that says what
@@ -718,14 +728,18 @@ class AcpMessageManager extends MessageWindow {
    *  refusal …), a dead turn's end or a new turn's start ⇒ it keeps the words it was drawn with. Live = rebuild: the same order decides. */
   _agyErrorDecide(wentOn, emit) {
     const open = this._agyErrorOpen;
-    if (!open) return;
-    this._agyErrorOpen = null;
-    const msg = wentOn ? this.messageIndex.get(open.id) : null;
-    if (!msg) return;
-    const b = msg.content && msg.content[0] ? msg.content[0] : { type: 'system_info' };
-    const content = [{ ...b, text: `Antigravity noted an error (the turn went on): «${open.words}»`, agyError: { words: open.words, wentOn: true } }];
-    msg.content = content; msg.status = 'complete';
-    if (emit) this._emit({ op: 'edit', id: msg.id, fields: { content, status: 'complete' } });
+    if (!open.length) return;
+    this._agyErrorOpen = [];
+    // its follow (主开发 r10403 (5)): EVERY notice the turn left open is decided by the same record — two notices in one live turn
+    // each read «went on» when the turn went on, and each keep their words when it did not
+    for (const o of wentOn ? open : []) {
+      const msg = this.messageIndex.get(o.id);
+      if (!msg) continue;
+      const b = msg.content && msg.content[0] ? msg.content[0] : { type: 'system_info' };
+      const content = [{ ...b, text: `Antigravity noted an error (the turn went on): «${o.words}»`, agyError: { words: o.words, wentOn: true } }];
+      msg.content = content; msg.status = 'complete';
+      if (emit) this._emit({ op: 'edit', id: msg.id, fields: { content, status: 'complete' } });
+    }
   }
 
   /** THE SUBAGENT CARD (lane agy-subagent-cards — the owner 2026-10-21: «使用子代理的时候怎么没有子代理卡片查看细节»): the
@@ -838,6 +852,15 @@ class AcpMessageManager extends MessageWindow {
     AcpMessageManager._seenUnknownUpdates.add(key);
     try { global.__vsEvent?.('acp-unknown-update:' + key, 'session/update'); } catch { }
     try { console.warn(`[acp] unhandled sessionUpdate kind "${key}" — dropped (no card). Add a case in acp-message-manager._processUpdate.`); } catch { }
+  }
+  /** B-f3d9 U2's follow (主开发 r10403 (7)): a «not_written» whose why this hub does not know (a newer wrapper's) changes nothing — the
+   *  bubble keeps its chip and the page says nothing new — but ONE hub log line names it: once per why in this process (a rebuild reads
+   *  the same records again), the why alone, bounded and quoted (never the record's words). The house form of `_noteUnknownUpdate`. */
+  _noteUnknownWhy(why) {
+    const key = String(why == null ? '(none)' : why).slice(0, 48);
+    if (AcpMessageManager._seenUnknownWhys.has(key)) return;
+    AcpMessageManager._seenUnknownWhys.add(key);
+    try { console.warn(`[${this._logTag}] «not_written» with a why this hub does not know: ${JSON.stringify(key)} — nothing changed (a newer wrapper's why; add it to acp-message-manager._processNotWritten's map)`); } catch { }
   }
 
   _chunk(kind, u, emit) {
@@ -1081,5 +1104,6 @@ class AcpSessionMessages {
 }
 
 AcpMessageManager._seenUnknownUpdates = new Set();
+AcpMessageManager._seenUnknownWhys = new Set();   // B-f3d9 U2's follow (r10403 (7)): the unknown «not_written» whys this process has said once
 
 module.exports = { AcpMessageManager, AcpSessionMessages, parseAcpBufferRecords, collapseKindOf, toolNameOf, statusOf };
