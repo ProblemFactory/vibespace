@@ -3786,6 +3786,8 @@ export default {
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "搜索未能完成：本机无法保存这个会话历史的副本 —— 按回车重试",
   "This hub could not save its copy of this conversation's history — try again in a moment.": "本机无法保存这个会话历史的副本——请稍后再试。",
   "This hub could not save its copy of this conversation's history, so it is not loaded. Trying again at {time}.": "本机无法保存这个会话历史的副本，所以它尚未加载。将于 {time} 再试。",
+  "The file of this conversation on its machine was replaced, and the new one is too large to fetch whole — this is this hub's last copy, as it stood before.": "这个会话在其机器上的文件已被替换，新文件太大，无法完整获取——这里是本机保存的最后一份副本，保持替换前的样子。",   // r10924 (b): the copy no longer mirrors its file
+  "The file of this conversation on its machine was replaced, and the new one is too large to fetch whole — what shows here is this hub's last copy, as it stood before, and it no longer matches that file. Trying again at {time}.": "这个会话在其机器上的文件已被替换，新文件太大，无法完整获取——这里显示的是本机保存的最后一份副本，保持替换前的样子，已与那个文件不一致。将于 {time} 再试。",   // r10924 (b): the copy no longer mirrors its file
   "The search could not finish — press Enter to try again": "搜索未能完成 —— 按回车重试",
   "Couldn't load messages received while offline": "无法加载离线期间收到的消息",
   "Couldn't load more messages": "无法加载更多消息",

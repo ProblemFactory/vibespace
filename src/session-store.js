@@ -957,7 +957,18 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
   } catch { return false; } finally { if (tasks) await tasks; }
 }
 
+// r10899 / r10924 (b): A COPY THAT NO LONGER MIRRORS ITS FILE — the machine's file was replaced there and is too large to fetch whole
+// (src/hosts.js COPY_REPLACED; the fetch notes «replaced» for that machine): the load draws the copy as it stood, TAGGED with that
+// cause, so the page says it where it draws from that copy (src/lib/reader-words.js 'replaced') and asks again by itself; the
+// machine's next answer that lands forgets the note and tells the waiting page. With no copy here the cause is said as unreadable
 function parseSessionJsonl(claudeSessionId, cwd, host = '') {
+  const got = parseSessionJsonlAt(claudeSessionId, cwd, host);
+  if (!host || !Array.isArray(got) || _hostUnanswered.get(unansweredKey(claudeSessionId, host)) !== 'replaced') return got;
+  if (got.notLoaded) { if (got.readerCause === 'replaced') got.readerCause = 'unreadable'; return got; }   // nothing drawn: no copy to speak of
+  noteAwaiting(claudeSessionId);
+  return taggedKeptOf(got, { readerCause: 'replaced' });
+}
+function parseSessionJsonlAt(claudeSessionId, cwd, host = '') {
   const known = knownPathOf(claudeSessionId, cwd);
   if (C().poolRefusing() || (known && (C().fileRefused(known) || C().fileStorageHung(known)))) {
     // row B-422c: the pool refuses this file (or every call) — nothing of it is read on this loop
