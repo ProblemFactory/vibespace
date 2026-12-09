@@ -2408,6 +2408,7 @@ class HostManager {
       helloKey: h.deviceId ? 'dev:' + h.deviceId : 'host:' + id,   // B-0194: the update refused at each reconnect folds across these instances — ONE store with the dial road for a graduated host; host ids and device ids never share a name
       onVersionMatch: (v) => this.onAgentUpgrade?.('matched', { hostKey: id, version: v }),
       onUpgradeBegin: (from, to) => this.onAgentUpgrade?.('begun', { hostKey: id, machine: h.name || id, from, to }), // lane win-upgrade-pipe
+      onUnitCure: (facts) => this.onAgentUpgrade?.('cure', { ...(facts || {}), hostKey: id, machine: h.name || id }), // B-43ba road (i): the unit's read before an update, on the row
       onAnswer: (v) => this.onAgentUpgrade?.('answered', { hostKey: id, version: v }),
       onAct: (line) => this.noteAct(id, line), // lane device-act-audit: every act sent over this link = one line of data/device-audit.jsonl
       onUpgradeRefused: (from, to, info) => this.onAgentUpgrade?.('refused', { ...(info || {}), hostKey: id, machine: h.name || id, from, to }), // lane device-bundle-signing

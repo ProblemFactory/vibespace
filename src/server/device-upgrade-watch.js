@@ -30,6 +30,13 @@
  *   unsigned-local-build — THIS hub will not push (its build is not the signed release): the row's line only, no item.
  *   downgrade (fix r2, verify-r1 RED-1) — the device refused a validly signed release OLDER than one it ran: the same
  *           urgent item in its own words (「有人向 <machine> 推送了旧版本 X」, who pushed).
+ * THE UNIT's CURE BEFORE AN UPDATE (row B-43ba road (i), 主开发 r10402 (C) R7): `cure` — what the hub's read of a paired Linux
+ *   machine's unit found at a hello whose update was due (src/agentd/client.js _cureThenUpdate, src/device-unit-cure.js):
+ *   held    the update WAITS (never pushed): the row's line says why and what the manager read, with the hand command; a repeat at
+ *           a later hello is counted on the same record (its count, its last time), said in the log only when the why changes;
+ *   cured   the hub wrote the cured text and read it back — a FACT kept on the row with its time (`did`), never retracted;
+ *   fine    nothing to do (outside its unit, or already cured) — the held line goes.
+ *   No tray item and no toast (R7): the machine's own row and the hub's log. Kept in the same record (`cures`).
  * A FIRST TRUST (fix r2, verify-r1 RED-2): `trusted` — a device that trusted NO release key pinned the key set of the first
  *   validly signed release: ONE URGENT item per (device, keys) naming the fingerprints, never retracted; no row change.
  */
@@ -114,6 +121,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   const file = path.join(dataDir, 'device-upgrades.json');
   let ledger = {}; // hostKey → { machine, from, to, at, lost, itemId, text }
   let gone = {}; // hostKey → { machine, to, at (the upgrade began), pending, filedFor, itemId, text } (lane win-upgrade-pipe)
+  let cures = {}; // hostKey → { held: { why, read, key, inside, to, words, at, n, last } | null, did: { at, key, read } | null } (B-43ba road (i))
   // B-f276 THE STORE-READ LAW (主开发 r4718, slice machine-watch-ledgers, lane lg-remote-hardening; login-expiry.json's form): the release
   // read ANY failed read or torn bytes as a first run — the next upgrade event filed its For-you item again, lost the ids of the items it
   // retracts (a stuck, refused or never-came-back item left open for good) and the deadlines it arms, and saved that over the file. Now
@@ -122,7 +130,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   // start (the next event of each device judges it); TORN, kept aside once, then empty (a re-filed item of the same words is the SAME
   // item in For you: its add matches by its text)
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-  function load(j) { ledger = {}; gone = {}; if (j && isObj(j.devices)) ledger = j.devices; if (j && isObj(j.gone)) gone = j.gone; }
+  function load(j) { ledger = {}; gone = {}; cures = {}; if (j && isObj(j.devices)) ledger = j.devices; if (j && isObj(j.gone)) gone = j.gone; if (j && isObj(j.cures)) cures = j.cures; }
   let heldSaid = false;
   const hold = HOLD.create({ file, valid: isObj, code: 'device_upgrades_unread', aside: (m) => file + '.corrupt-' + m,
     words: (h) => `the record of the machines' agent updates could not be read (${h && h.code}) — VibeSpace reads it again by itself every few minutes. Nothing was lost or changed: nothing is written over it, and an update event waits for it`,
@@ -157,7 +165,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   }
   function save() {
     if (!hold.writable('a write of the machines\' agent updates record')) return;   // HELD: never over a file that could not be read
-    try { SW().dirty(file, { name: 'device-upgrades.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, devices: ledger, gone }, null, 2) }); }
+    try { SW().dirty(file, { name: 'device-upgrades.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, devices: ledger, gone, cures }, null, 2) }); }
     catch (e) { log(`[device-upgrade] ledger not written: ${e.message}`); }
   }
   /** the record as memory holds it is on disk — true when written, false when the writer's write failed or passed its bound (it stays
@@ -198,8 +206,11 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   function matched({ hostKey, version } = {}) {
     if (heldNow('an update that landed', () => matched(arguments[0]))) return false;
     const key = String(hostKey || '').slice(0, 160), rec = ledger[key];
-    if (!rec) return false;
-    if (userTodos && userTodos.isHeldUnread?.()) return false;   // B-44f3: For you held unread — «gone» is unread there: keep the record (its retract would be refused — the item would stay open for good); the next report after the read resolves it
+    // B-43ba road (i): the version is there (an update landed, or the person re-installed) — an update that waited holds nothing now
+    const hadHold = !!(cures[key] && cures[key].held);
+    if (hadHold) cures[key].held = null;
+    if (!rec) { if (hadHold) { save(); try { bcast(); } catch { } } return false; }
+    if (userTodos && userTodos.isHeldUnread?.()) { if (hadHold) save(); return false; }   // B-44f3: For you held unread — «gone» is unread there: keep the record (its retract would be refused — the item would stay open for good); the next report after the read resolves it
     retract(rec); delete ledger[key]; save();
     log(`[device-upgrade] ${rec.machine}: agent reports ${verOf(version) || '?'} — the stuck-upgrade item is resolved`);
     try { bcast(); } catch { }
@@ -207,8 +218,37 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   }
   function rowOf(hostKey) {
     { const h = hold.held(); if (h) return { held: h.code || 'unread' }; }   // B-f276 (r4718): HELD — answered by name, never an empty ledger's «nothing»
-    const r = ledger[String(hostKey || '')];
-    return r ? { from: r.from, to: r.to, at: r.at, lost: r.lost || null, ...(r.refused ? { refused: r.refused } : {}), ...(r.unsigned ? { unsigned: true } : {}) } : null;
+    const r = ledger[String(hostKey || '')], c = cureRowOf(hostKey);
+    if (!r) return c ? { cure: c } : null;
+    return { from: r.from, to: r.to, at: r.at, lost: r.lost || null, ...(r.refused ? { refused: r.refused } : {}), ...(r.unsigned ? { unsigned: true } : {}), ...(c ? { cure: c } : {}) };
+  }
+  /** B-43ba road (i): the row's unit facts — { held?: { why, read, key, to, at, n, last }, did?: { at, key, read } } | null */
+  function cureRowOf(hostKey) {
+    const c = cures[String(hostKey || '')];
+    if (!c || (!c.held && !c.did)) return null;
+    return { ...(c.held ? { held: { ...c.held } } : {}), ...(c.did ? { did: { ...c.did } } : {}) };
+  }
+  const CURE_STATES = new Set(['held', 'cured', 'fine']);
+  const clip = (v, n = 200) => (v == null ? null : String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n));
+  /** B-43ba road (i) (R7): what the hub's read of the machine's unit found at a hello whose update was due — the row's own line */
+  function cure({ hostKey, machine, state, why = null, read = null, key = null, inside = null, to = null, words = null } = {}) {
+    const k = String(hostKey || '').slice(0, 160);
+    if (!k || !CURE_STATES.has(state)) return null;
+    if (heldNow('a unit cure', () => cure(arguments[0]))) return { held: true };
+    const prev = cures[k] || { held: null, did: null }, at = now(), m = nameOf(machine);
+    const next = { held: prev.held, did: prev.did };
+    if (state === 'held') {
+      const same = prev.held && prev.held.why === why && prev.held.read === clip(read, 40) && prev.held.to === verOf(to);
+      next.held = same ? { ...prev.held, n: (prev.held.n || 1) + 1, last: at } : { why: clip(why, 40), read: clip(read, 40), key: clip(key, 120), inside: inside === true ? true : null, to: verOf(to) || null, words: clip(words), at, n: 1, last: at };
+      if (!same) log(`[device-upgrade] ${m}: its agent update WAITS — its unit was not cured (${why}${read ? `, KillMode=${read}` : ''}) — said on the machine's row`);
+    } else {
+      next.held = null;
+      if (state === 'cured') { next.did = { at, key: clip(key, 120), read: clip(read, 40) }; log(`[device-upgrade] ${m}: the hub cured its agent's unit (read back KillMode=${read}) — kept on the machine's row`); }
+      else if (prev.held) log(`[device-upgrade] ${m}: its unit needs nothing now (${why}) — the update goes`);
+    }
+    cures[k] = next; save();
+    try { bcast(); } catch { }
+    return { row: rowOf(k) };
   }
   /** lane device-bundle-signing: the upgrade was REFUSED — by the device (its signature did not check: ONE urgent item per
    *  (device, version, code)) or by this hub (`unsigned-local-build`: the row's line only). */
@@ -318,9 +358,9 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   }
   const tick = tickMs > 0 ? setInterval(sweep, tickMs) : null;
   if (tick && tick.unref) tick.unref();
-  /** THE door (hosts.onAgentUpgrade): 'stuck' | 'matched' | 'begun' | 'answered' | 'refused' | 'trusted'. */
-  function onAgentUpgrade(event, facts) { return event === 'stuck' ? stuck(facts) : event === 'matched' ? matched(facts) : event === 'begun' ? begun(facts) : event === 'answered' ? answered(facts) : event === 'refused' ? refused(facts) : event === 'trusted' ? trusted(facts) : null; }
-  return { stuck, matched, begun, answered, refused, trusted, sweep, rowOf, onAgentUpgrade, ledger: () => JSON.parse(JSON.stringify(ledger)), gone: () => JSON.parse(JSON.stringify(gone)), held: () => hold.held(), heldWords: () => hold.words(), readAgain: () => hold.again(), whenWritten, stop: () => { if (tick) clearInterval(tick); hold.stop(); }, INBOX_KEY };
+  /** THE door (hosts.onAgentUpgrade): 'stuck' | 'matched' | 'begun' | 'answered' | 'refused' | 'trusted' | 'cure'. */
+  function onAgentUpgrade(event, facts) { return event === 'cure' ? cure(facts) : event === 'stuck' ? stuck(facts) : event === 'matched' ? matched(facts) : event === 'begun' ? begun(facts) : event === 'answered' ? answered(facts) : event === 'refused' ? refused(facts) : event === 'trusted' ? trusted(facts) : null; }
+  return { stuck, matched, begun, answered, refused, trusted, cure, sweep, rowOf, onAgentUpgrade, ledger: () => JSON.parse(JSON.stringify(ledger)), gone: () => JSON.parse(JSON.stringify(gone)), held: () => hold.held(), heldWords: () => hold.words(), readAgain: () => hold.again(), whenWritten, stop: () => { if (tick) clearInterval(tick); hold.stop(); }, INBOX_KEY };
 }
 
 module.exports = { create, itemOf, goneItemOf, refusedItemOf, trustedItemOf, REFUSAL_CODES, lostOf, INBOX_KEY, RESOLVED_BY, GONE_AFTER_MS };

@@ -48,7 +48,10 @@ process.on('exit', () => { for (const s of HELLO_FOLDS.values()) for (const f of
 /** lane hub-act-ask: the ask's facts an act's audit line carries (`ask`, `answeredBy`) — none when nothing was asked. */
 const askFacts = (g) => (g && g.ask ? { ask: g.ask, ...(g.answeredBy ? { answeredBy: g.answeredBy } : {}) } : {});
 const BY_UPGRADE = 'system:device-upgrade'; // the hub's version-drift rule pushes a new agent (no person, no agent asked)
+const BY_UNIT_CURE = 'system:unit-cure'; // B-43ba road (i): the hub reads (and cures) a paired machine's unit before that update
+const ASK_REFUSALS = new Set(['hub_act_denied', 'ask_expired', 'ask_unfiled', 'ask_standing']); // the hub's own act gate said no (src/hub-act-policy.js)
 const SIG = require('../agentd-signature.js'); // design q-042 D2: the release record a pushed bundle must carry
+const UC = require('../device-unit-cure.js'); // B-43ba road (i): the unit's cure before an update (PURE: the two lines, their verdicts)
 const DP = require('../device-policy.js'); // lane device-allow-flags: the device's OWN allow list — asked here first, decided there
 const MA = require('../mutual-auth.js'); // lane lg-remote-hardening (B-7f0b, q-042 D3): the device proves its own key (PURE)
 const { MIC_CAPABILITY } = require('../mic-model.js'); // lane stream-mic-road: the hello-ack word the microphone's op + m-line are gated on (PURE)
@@ -121,7 +124,7 @@ class DeviceManager {
    *  version      release version (= daemonVersion expected)
    *  log          logger fn
    */
-  constructor({ dataDir, bundlePath, version, nodeModules, transport, log = console.log, upgradeLedger = null, helloKey = null, onUpgradeStuck = null, onVersionMatch = null, onUpgradeBegin = null, onAnswer = null, onAct = null, onUpgradeRefused = null, onUpgradeTrusted = null, onPolicy = null, onElevated = null, onRuntime = null, machine = null, actGate = null, hub = '', devicePin = null, onDeviceKey = null, hubIdentity = null, deviceProofRequired = null, deviceJudged = null } = {}) {
+  constructor({ dataDir, bundlePath, version, nodeModules, transport, log = console.log, upgradeLedger = null, helloKey = null, onUpgradeStuck = null, onVersionMatch = null, onUpgradeBegin = null, onUnitCure = null, onAnswer = null, onAct = null, onUpgradeRefused = null, onUpgradeTrusted = null, onPolicy = null, onElevated = null, onRuntime = null, machine = null, actGate = null, hub = '', devicePin = null, onDeviceKey = null, hubIdentity = null, deviceProofRequired = null, deviceJudged = null } = {}) {
     // lane lg-remote-hardening (D3 half b): THIS hub's identity (→ {privateKeyPem, publicKey}; throws `vault_locked` /
     // `hub_identity_lost` by name) — its public half rides every hello, its signature answers a device's nonce
     this._hubIdentity = typeof hubIdentity === 'function' ? hubIdentity : null;
@@ -152,6 +155,8 @@ class DeviceManager {
     // lane win-upgrade-pipe: an upgrade the hub STARTED and every hello (the device answered) — the same door, so a device
     // that never dials back after its re-exec reaches the user (src/server/device-upgrade-watch.js begun / answered)
     this._onUpgradeBegin = typeof onUpgradeBegin === 'function' ? onUpgradeBegin : null;
+    // B-43ba road (i): what the unit's read and cure found, for the machine's own row (src/server/device-upgrade-watch.js cure)
+    this._onUnitCure = typeof onUnitCure === 'function' ? onUnitCure : null;
     this._onAnswer = typeof onAnswer === 'function' ? onAnswer : null;
     // lane device-act-audit: THE hub's audit door — every act / code op sent through THIS client is ONE line (src/device-acts.js
     // lineOf), handed to the construction site's writer (src/device-audit.js through hosts.deviceAudit; every `new DeviceManager`
@@ -570,6 +575,10 @@ class DeviceManager {
             // int316: the owner is asked only about an update this hub WOULD push — the device's own list allows `upgrade`
             // (device-allow-flags) and this build is the signed release (device-bundle-signing: an unsigned one is never asked)
             const held = msg.daemonVersion !== expected && led.tries <= 2 && DP.allows(pol, 'upgrade') && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected) ? this._upgradeHeld(msg.daemonVersion) : null;
+            // B-43ba ROAD (i) (主开发 r10402 (C)): an update this hello WOULD push (or ask the owner about) to a paired LINUX agent waits
+            // for its unit's read — over THIS link, once it opens (_cureThenUpdate): a unit that ends every conversation at the update is
+            // cured first, or the update waits, said on the row. The hub's own local agent is never under an installer's unit.
+            const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && msg.daemonVersion !== expected && led.tries <= 2 && DP.allows(pol, 'upgrade') && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected);
             if (msg.daemonVersion !== expected && led.tries > 2) {
               if (!led.gaveUp) {
                 led.gaveUp = true; this._ledgerWrite(expected, led);
@@ -582,7 +591,7 @@ class DeviceManager {
               // anyway); the link is kept as-is (capability-gated), said once per link, one refused line in the audit
               // B-0194: at every hello — said at once, then counted with the refusal's per-device fold (its journal line rides it)
               if (this._refusedLine({ op: 'upgrade', version: expected, from: msg.daemonVersion || undefined, by: BY_UPGRADE }, DP.verdict(pol, { op: 'upgrade' }, { machine: this._machineName(), platform: msg.platform }), null, { hello: true })) this._log(`[agentd] daemon ${msg.daemonVersion} ≠ ${expected} — its allow list leaves "upgrade" off; using it as-is (${DP.remedyOf({ machine: this._machineName(), allow: pol.allow, flag: 'upgrade', platform: msg.platform })})`);
-            } else if (msg.daemonVersion !== expected && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected) && !held) {
+            } else if (msg.daemonVersion !== expected && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected) && !held && !cureFirst) {
               led.tries += 1; this._ledgerWrite(expected, led);
               this._helloFoldEnd({ op: 'upgrade', version: expected, from: msg.daemonVersion || undefined, by: BY_UPGRADE });   // B-0194: the update goes — its refusals' count said first
               // version drift → stream the new bundle (self-upgrade), then reconnect
@@ -674,7 +683,8 @@ class DeviceManager {
             };
             resolve(this._conn);
             try { this.probeSandbox(); } catch { }   // lane lg-providers (主开发 r6246 (B)): the machine's command-sandbox fact is asked when its link comes up, never at a create
-            if (held === 'ask') this._askUpgrade(msg.daemonVersion, { mux, sock, platform: msg.platform }); // lane hub-act-ask
+            if (cureFirst) this._cureThenUpdate(msg.daemonVersion, { mux, sock, platform: msg.platform, held, pol }); // B-43ba road (i): the unit first; then the push or the ask
+            else if (held === 'ask') this._askUpgrade(msg.daemonVersion, { mux, sock, platform: msg.platform }); // lane hub-act-ask
             // self-heal reverse forwards: re-own each registered device port
             for (const [port] of this._reverseForwards) {
               this._request({ op: 'tcp-listen', port }).catch(() => { });
@@ -1105,6 +1115,51 @@ class DeviceManager {
         setTimeout(() => { this.connect().catch(() => { }); }, 700); // the re-exec window, as at hello
       }, (e) => { this._refused(e, from, expected, led); throw e; }); // int316: a signature the device refused gives up at once, as at hello
     }).catch((e) => this._log(`[agentd] the allowed update did not land: ${e && e.message}`));
+  }
+  /** B-43ba ROAD (i) (主开发 r10402 (C); the owner's answer of 2026-12-08): THE UNIT's CURE BEFORE AN UPDATE. A paired Linux agent this
+   *  hello would update is read first, over the opened link, by two sh lines through its own command door (src/device-unit-cure.js;
+   *  `system:unit-cure`, an act like any: the machine's own list and the hub's act gate judge it). Outside its installer's unit, or its
+   *  manager already reading the cured kill mode ⇒ the update goes as today (pushed over this link, or asked). Inside, not cured, its
+   *  file byte for byte a released installer's ⇒ the cured text written, the manager told to read it (never a restart), read back:
+   *  only a cured reading lets the update go. Anything else ⇒ the update WAITS this hello — never pushed — said on the machine's row
+   *  and in the log with what was read. Once per hello (R6): nothing is tried on a timer. */
+  _cureThenUpdate(from, { mux, sock, platform, held = null, pol = null } = {}) {
+    const expected = this._expectedVersion();
+    return this._unitCure(pol).catch((e) => ({ act: 'hold', why: 'door', words: String((e && e.message) || e).slice(0, 200) })).then((v) => {
+      const facts = { state: v.act === 'hold' ? 'held' : v.did ? 'cured' : 'fine', why: v.why, read: v.read || null, key: v.key || null, inside: v.inside === undefined ? null : v.inside, to: expected, ...(v.words ? { words: v.words } : {}) };
+      try { this._onUnitCure?.(facts); } catch { }
+      if (v.act === 'hold') { this._log(`[agentd] daemon ${from} ≠ ${expected} — the update WAITS: ${UC.logWords(v)}`); return null; }
+      if (v.did) this._log(`[agentd] ${this._machineName() || 'the machine'}: the hub cured its agent's unit ${UC.unitOf(v.key)} (read back KillMode=${v.read})`);
+      if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello reads it again'); return null; }
+      if (held === 'ask') return this._askUpgrade(from, { mux, sock, platform });
+      return this._pushOverLink(from, { mux, sock, platform });
+    }).catch((e) => this._log(`[agentd] the unit's read did not finish: ${e && e.message}`));
+  }
+  /** the two lines through run-cmd → the verdict: { act: 'none' | 'hold', why, did?, key?, read?, words? } */
+  async _unitCure(pol) {
+    if (!DP.allows(pol, DP.flagOf({ op: 'run-cmd', cmd: 'sh', args: [] }))) return { act: 'hold', why: 'commands-off' };   // the machine's own list leaves commands off
+    const run = (line) => this.runCmd('sh', ['-c', line], { timeoutMs: 20000, waitMs: 30000, by: BY_UNIT_CURE });
+    const refused = (e, extra = {}) => ({ act: 'hold', why: ASK_REFUSALS.has(e && e.code) ? 'asked' : 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200), ...extra });
+    let r;
+    try { r = await run(UC.readLine()); } catch (e) { return refused(e); }
+    const v = UC.verdictOfRead(String((r && r.stdout) || ''));
+    if (v.act !== 'cure') return v;
+    try { r = await run(UC.cureLine(v)); } catch (e) { return refused(e, { key: v.key, read: v.read, inside: v.inside }); }
+    const b = UC.readBackVerdict(String((r && r.stdout) || ''));
+    return b.cured ? { act: 'none', why: 'cured', did: true, key: v.key, read: b.read, inside: v.inside } : { act: 'hold', why: b.why, key: v.key, read: b.read || v.read, inside: v.inside };
+  }
+  /** the update pushed over the OPEN link (an allowed ask's road): the ledger's try counted, then the re-exec window and a fresh dial */
+  _pushOverLink(from, { mux, sock, platform } = {}) {
+    const expected = this._expectedVersion(), req = { op: 'upgrade', version: expected, from: from || undefined, by: BY_UPGRADE };
+    const led = this._ledgerRead(expected); led.tries += 1; this._ledgerWrite(expected, led);
+    this._helloFoldEnd(req);   // B-0194: the update goes — its refusals' count said first
+    this._log(`[agentd] daemon ${from} ≠ ${expected} — upgrading over the open link (attempt ${led.tries}/3)`);
+    try { this._onUpgradeBegin?.(from, expected, { platform }); } catch { }
+    return this._upgrade(mux, { from }).then((done) => {
+      this._trusted(done, from, expected);
+      try { sock.destroy(); } catch { }
+      setTimeout(() => { this.connect().catch(() => { }); }, 700); // the re-exec window, as at hello
+    }, (e) => { this._refused(e, from, expected, led); throw e; }).catch((e) => this._log(`[agentd] the update did not land: ${e && e.message}`));
   }
   /** An act without a `by`: refused in-process, said in the journal and the audit, never sent. */
   _refuseAct(payload) {

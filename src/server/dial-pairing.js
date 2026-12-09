@@ -549,6 +549,8 @@ async function deviceForDial(deviceId, _retried = false, { probe = false } = {})
       onVersionMatch: (v) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('matched', { hostKey: h ? h.id : 'host-dial-' + deviceId, version: v }); },
       // lane win-upgrade-pipe: an upgrade started / the device answered — a device that never dials back reaches the user
       onUpgradeBegin: (from, to) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('begun', { hostKey: h ? h.id : 'host-dial-' + deviceId, machine: (h && h.name) || deviceId, from, to }); },
+      // B-43ba road (i): what the hub's read of the machine's unit found before an update — the machine's own row
+      onUnitCure: (facts) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('cure', { ...(facts || {}), hostKey: h ? h.id : 'host-dial-' + deviceId, machine: (h && h.name) || deviceId }); },
       onAnswer: (v) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('answered', { hostKey: h ? h.id : 'host-dial-' + deviceId, version: v }); },
       // lane device-act-audit: every act sent over this dial link = one line of data/device-audit.jsonl (the row's id)
       onAct: (line) => { const h = hosts.findByDeviceId(deviceId); hosts.noteAct(h ? h.id : 'host-dial-' + deviceId, line); },

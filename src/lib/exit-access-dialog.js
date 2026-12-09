@@ -75,6 +75,34 @@ export function lastRunText(lr) {
  *  row, src/server/device-upgrade-watch.js), until the device reports the version; '' otherwise. */
 export function agentUpgradeText(h) {
   const u = h && h.agentUpgrade;
+  return [upgradeLineOf(u), unitCureText(u && u.cure)].filter(Boolean).join(' · ');
+}
+/** B-43ba road (i) (主开发 r10402 (C) R7, R8): the machine's own line for the hub's read of its agent's unit before an update
+ *  (`agentUpgrade.cure`, src/server/device-upgrade-watch.js): the update that WAITS and why, with the hand command (the two lines,
+ *  the re-read, the read-back), or what the hub did, with its time. A conversation is said to end only where the manager's reading
+ *  was read inside the agent's unit («may» where its control group was not read). '' when there is nothing to say. */
+export function unitCureText(c) {
+  if (!c) return '';
+  if (!c.held) return c.did ? t('The hub fixed this machine\'s agent setting ({when}, read back: KillMode={read}).', { when: c.did.at ? agoText(c.did.at, t) : '', read: c.did.read || 'process' }) : '';
+  const hd = c.held, to = hd.to || '?';
+  const UNREAD = { silent: t('its service manager did not answer'), door: t('its command door did not answer'), asked: t('Hub automation on this machine did not allow it'), 'commands-off': t('its own allow list leaves commands off') };
+  const TAILS = {
+    text: t('Its file is not one a VibeSpace installer wrote, so the hub did not change it.'),
+    elsewhere: t('Its service manager reads it from another file, so the hub did not change it.'),
+    link: t('Its file is a link, so the hub did not change it.'),
+    'no-file': t('Its file is not where the installer writes it, so the hub did not change it.'),
+    quote: t('Its folder holds a quote or a line end, so the hub did not change it.'),
+    changed: t('Its file changed while the hub was fixing it, so nothing was written.'),
+    write: t('The fixed setting could not be written.'),
+    readback: t('After the fix its service manager still reads KillMode={read}.', { read: hd.read || '?' }),
+  };
+  const head = hd.read && hd.read !== 'process'
+    ? (hd.inside === null ? t('Agent update to {to} waits: this machine\'s agent runs under a setting that may end its conversations when the agent updates or restarts (KillMode={read}).', { to, read: hd.read }) : t('Agent update to {to} waits: this machine\'s agent runs under a setting that ends its conversations when the agent updates or restarts (KillMode={read}).', { to, read: hd.read }))
+    : t('Agent update to {to} waits: the setting this machine\'s agent runs under could not be read ({why}).', { to, why: UNREAD[hd.why] || t('its answer could not be read') });
+  const hand = hd.key ? t('Fix it by hand: in ~/.config/systemd/user/vibespace-device-{key}.service, under [Service] after RestartSec=5, add the two lines KillMode=process and OOMPolicy=continue, run systemctl --user daemon-reload, and check that systemctl --user show -p KillMode vibespace-device-{key}.service prints KillMode=process. Do not restart it.', { key: hd.key }) : '';
+  return [head, TAILS[hd.why] || '', hand, t('Or run the install command again on that machine: it fixes the setting first and keeps the conversations.')].filter(Boolean).join(' ');
+}
+function upgradeLineOf(u) {
   if (!u || !u.from || !u.to) return '';
   // lane device-bundle-signing (design q-042 D2): the device refused the bundle's signature / this hub's build is unsigned
   if (u.refused === 'downgrade') return t('Agent {from} — REFUSED {to}: an older version than one it already ran; see For you', { from: u.from, to: u.to }); // fix r2
