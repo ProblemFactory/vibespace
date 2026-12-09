@@ -4,7 +4,6 @@
 // graduateHostToDial (ssh→dial graduation used by both the button and the
 // auto path), and createSessionMessages (the transcript-reader factory).
 // Extracted VERBATIM. ORCH tier.
-const { readFault } = require('./read-refusal.js');   // B-a1c5 L7: a failed read into a reply, ONE listener
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -359,6 +358,7 @@ const deliveryWakeSeams = { keyOf: endedKeyOf, factsOf: (key) => resumeFactsOf(k
   heldAccountOf: (key) => { const k = String(key); try { return require('../routes/sessions').heldAccountOf(k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)); } catch { return null; } },
   // the wake entry's POSTING mark, durable before its hand-over can land (conversation-deliver markEndedPosting — 14:26Z)
   markPosting: (cid) => (deliver && typeof deliver.markEndedPosting === 'function' ? deliver.markEndedPosting(cid) : false),
+  markResumed: (cid, facts) => (deliver && typeof deliver.markEndedResumed === 'function' ? deliver.markEndedResumed(cid, facts) : false),
   // place-8: the hand-over waits for THE RESUMED SESSION's inbox (the reopen answers when only its wrapper is spawned) — the ladder's own reach
   inboxOf: require('./delivery-wake.js').inboxOfOver({ deliver: () => deliver, activeSessions }),
   // B-882d (r7847 (a)): does a session stand for this conversation now — the one start's mark is taken back ONLY when none does

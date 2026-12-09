@@ -76,6 +76,7 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
   const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + Math.max(0, ms), fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
   const sessions = new Map(), live = new Set();
   const R = { c, dataDir, sessions, live, posts: [], notes: [], auths: [], probes: [], calls: [], reopens: [], lines: [], wakes: [], logs: [], inReopen: 0, maxInReopen: 0, kept, grants, archived, inboxAsks: [], slept: [], sleepGate: null, sockets: new Set(), registryReads: 0 };
+  R.marks = [];   // r10937: each mark the start's seam wrote at its reopen's answer, as the entry carries it then
   const log = (...a) => R.logs.push(a.join(' '));
   R.deliver = deliverMod.create({
     dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log, renderBatch: AR.renderMsgStash, ...(writer ? { writer } : {}),
@@ -121,6 +122,7 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
       reopen: async (item, o) => (R.gate ? R.gate.reopenRoads(item, o) : R.reopenRoad(item, o)),
       noteResumed: (sid, line) => R.lines.push({ sid, line }),
       markPosting: (cid) => R.deliver.markEndedPosting(cid),
+      markResumed: (cid, f) => { const done = R.deliver.markEndedResumed(cid, f); const e = R.deliver.endedEntries(cid).find((x) => x && x.resumedAs); R.marks.push(e ? { ...e.resumedAs } : null); return done; },   // r10937: the wiring's seam, as mounts-plugins-wiring hands it
       // place-8: THE RESUMED SESSION's inbox, through the wiring's own reader over this ladder; `cli[cid]` = when its CLI opens it
       // ({after: n} looks · {never} · {ends}: the session ends first) — none: open at «created» (the stub reopen adds it)
       inboxOf: (cid, sid) => {
@@ -1109,7 +1111,7 @@ console.log('㉖ r10846 THE STAMP LAW AT THE RESUME LINE (lane lg-store-writes):
   const a2 = await land(a);
   ok(a2.reopens === 1 && a2.frames === 1 && a2.words && a2.notes === 1 && a2.owed === 0 && a2.stash === 0 && a2.wakes.join() === 'delivered' && a2.last === 'Resumed {when} to deliver: {what}',
     '(a) …the park lands: the next attempt HANDS THE FRAME OVER to that session — no second reopen, ONE frame with the words, ONE ledger row, the producers told «delivered», the window\'s line «Resumed … to deliver»', a2);
-  const NOMARK = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, 'if (r.sessionId) markResumed(e, r); ', '', 'r10846-no-mark'), 'r10846-no-mark');
+  const NOMARK = MJ_DWL.load('src/server/conversation-deliver.js', anchored(anchored(DELIVER_SRC, 'if (r.sessionId) markResumed(e, r, { miss: true }); ', '', 'r10846-no-mark'), '    markResumed(e, facts);\n', '', 'r10846-no-mark-at-answer'), 'r10846-no-mark');
   const ax = await putBack('r10846-ax', { deliverMod: NOMARK }), ax2 = await land(ax);
   ok(ax.at.reopens === 1 && !ax.at.mark && ax2.reopens === 1 && ax2.frames === 0 && ax2.owed === 0 && ax2.stash === 1 && ax2.wakes.join() === 'running',
     '(a) RED (the tip before the cure, its mark never written): the next attempt ends the wake «running» — it carried nothing, the words wait in the strip, nothing starts that turn', { at: ax.at, after: ax2 });
@@ -1166,6 +1168,85 @@ console.log('㉖ r10846 THE STAMP LAW AT THE RESUME LINE (lane lg-store-writes):
   const ENDLESS = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, 'const resumedSpent = (m) => (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS ||', 'const resumedSpent = (m) => false && (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS ||', 'r10846-no-bound'), 'r10846-no-bound');
   const dx = await bound('r10846-dx', ENDLESS);
   ok(dx.owed === 1 && dx.wakes.length === 0 && dx.reopens === 1, '(d) RED (no bound): 45 min on, the wake is still owed and still trying — nobody is told anything', dx);
+}
+
+console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANSWERS (lane lg-store-writes): a stop between the reopen and the frame');
+{
+  let n27 = 0;
+  const WAKE = 'nightly report finished: 3 files';
+  const DW27 = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
+  const settleOnDisk = async (R) => { await R.deliver.whenRetryOnDisk({ timeoutMs: 3000 }); await R.deliver.whenStashOnDisk({ timeoutMs: 3000 }); };
+  // THE FIRST PROCESS STOPS INSIDE THE INBOX WAIT (the person's own update): the reopen answered, its CLI's inbox never opens in it
+  const stopInWait = async (name, mod = DWO) => {
+    const X = cidOf(2700 + (++n27)), dir = path.join(ROOT, `${name}-${n27}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const R1 = rig(name + '-1', { dir, kept: { [X]: RESTART }, cli: { [X]: { after: 1e9 } }, mod });
+    R1.result(X, 'jb-s', 'nightly report', WAKE);
+    R1.sleepGate = new Promise(() => { });   // the inbox wait never ends in this process: it stops here
+    R1.c.now = T0 + 10; for (const t of R1.c.timers.splice(0)) t.fn();
+    for (let i = 0; i < 400 && !(R1.reopens.length && R1.inboxAsks.length); i++) await sleep(5);
+    await settleOnDisk(R1);
+    const doc = JSON.parse(fs.readFileSync(path.join(dir, 'msg-retry.json'), 'utf8'));
+    return { X, dir, R1, marked: (doc[X] || []).some((x) => x && x.inflight && x.resumedAs && x.resumedAs.sessionId === 'w-' + X) };
+  };
+  // THE NEXT PROCESS over the same folder: the session the wake reopened lived through the stop, or not; a person's turn in flight / ended
+  const nextProcess = async (P, { lived = true, busy = false, ended = false, deliverMod = DELIVER, mod = DWO } = {}) => {
+    const R2 = rig(`r10937-next-${++n27}`, { dir: P.dir, kept: { [P.X]: RESTART }, deliverMod, mod });
+    if (lived) { R2.sessions.set('w-' + P.X, { claudeSessionId: P.X, backendSessionId: P.X, name: 'resumed', mode: 'chat', backend: 'claude', ...(busy ? { _isStreaming: true } : {}) }); R2.live.add(P.X); }
+    if (ended) { const s = R2.sessions.get('w-' + P.X); s._isStreaming = true; R2.deliver.drainStash(P.X); s._isStreaming = false; await R2.deliver.noteTurnEnd(s); }   // that turn carried the words, then ended
+    await R2.at(10 * 60e3);
+    return { first: P.R1.posts.length, reopens: R2.reopens.length, probes: R2.probes.length, frames: R2.framesTo(P.X).length, words: R2.framesTo(P.X).some((f) => f.text.includes(WAKE)), notes: R2.notes.length, owed: R2.deliver.endedEntries(P.X).length, stash: R2.deliver.stashCount(P.X), wakes: R2.wakes.filter((w) => w.cid === P.X).map((w) => w.outcome), marks: R2.marks.slice() };
+  };
+
+  // F2 (a): the session LIVED through the stop — one frame to it, no second reopen, one ledger row
+  const a = await stopInWait('r10937-a');
+  const a2 = await nextProcess(a);
+  ok(a.marked && a2.first === 0 && a2.reopens === 0 && a2.frames === 1 && a2.words && a2.notes === 1 && a2.owed === 0 && a2.wakes.join() === 'delivered',
+    'F2 (a) a stop inside the inbox wait: the mark written at the reopen\'s answer is on disk — the next process hands the frame to the session that lived on: no second reopen, ONE frame, ONE ledger row, «delivered»', { marked: a.marked, ...a2 });
+  const NOSEAM = MJ_DWL.load('src/server/delivery-wake.js', anchored(DW27, "    try { if (typeof seams.markResumed === 'function') seams.markResumed(", "    try { if (false) seams.markResumed(", 'r10937-no-mark-at-answer'), 'r10937-no-mark-at-answer');
+  const ax = await stopInWait('r10937-ax', NOSEAM), ax2 = await nextProcess(ax);
+  ok(!ax.marked && ax2.frames === 0 && ax2.stash === 1 && ax2.wakes.join() === 'running', 'F2 (a) RED (this tip, 15ff3e4c0: no mark at the reopen\'s answer): the next process ends the wake «running» and carries nothing', { marked: ax.marked, ...ax2 });
+
+  // F2 (b): the session did NOT live — the ordinary start again as the same wake: its spend probe, ONE reopen, the misses and the first resume CARRIED, one frame ever
+  const goneScene = async (name, mod = DWO) => {
+    const X = cidOf(2700 + (++n27)), dir = path.join(ROOT, `${name}-${n27}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const HP = heldPark(path.join(dir, 'msg-retry.json'));
+    const R1 = rig(name + '-1', { dir, kept: { [X]: RESTART }, writer: HP.W });
+    R1.result(X, 'jb-s', 'nightly report', WAKE);
+    for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+    HP.hold(); await R1.at(10);   // «not-posted»: put back, ONE miss on the mark
+    const m1 = { ...((R1.deliver.endedEntries(X)[0] || {}).resumedAs || {}) };
+    HP.land(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+    await settleOnDisk(R1);
+    return { m1, ...(await nextProcess({ X, dir, R1 }, { lived: false, mod })) };
+  };
+  const b = await goneScene('r10937-b');
+  ok(b.m1.tries === 1 && b.first === 0 && b.probes === 1 && b.reopens === 1 && b.frames === 1 && b.words && b.notes === 1 && b.wakes.join() === 'delivered' && b.marks.length === 1 && b.marks[0].tries === 1 && b.marks[0].at === b.m1.at,
+    'F2 (b) the session did NOT live through the stop: the ordinary start again AS THE SAME WAKE — its spend probe asked, ONE reopen, the new mark carrying the first resume and its miss, ONE frame in all, «delivered»', b);
+  const GONE = MJ_DWL.load('src/server/delivery-wake.js', anchored(DW27, '    if (v && v.gone) { log(', '    if (false) { log(', 'r10937-gone-cut'), 'r10937-gone-cut');
+  const bx = await goneScene('r10937-bx', GONE);
+  ok(bx.reopens === 0 && bx.frames === 0 && bx.stash === 1 && bx.wakes.join() === 'failed', 'F2 (b) RED (this tip: the again road over a session gone): ended «failed», nothing carried, nothing reopened', bx);
+
+  // F3: ANOTHER HAND STILL WINS after the stop — a person's turn in flight, a person's turn ended, a turn started after the rung judged
+  const c1 = await nextProcess(await stopInWait('r10937-c1'), { busy: true });
+  ok(c1.reopens === 0 && c1.frames === 0 && c1.notes === 0 && c1.wakes.join() === 'running', 'F3 a person\'s turn in flight after the stop: «running» — no frame, no charge (the words wait for its turns)', c1);
+  const c2 = await nextProcess(await stopInWait('r10937-c2'), { ended: true });
+  ok(c2.reopens === 0 && c2.frames === 0 && c2.notes === 0 && c2.stash === 0 && c2.wakes.join() === 'running', 'F3 …a person\'s turn that ENDED after the stop (it carried the words): «running» at its end — no frame, no charge', c2);
+  const P3 = await stopInWait('r10937-c3');
+  const R3 = rig('r10937-c3-next', { dir: P3.dir, kept: { [P3.X]: RESTART }, cli: { [P3.X]: { after: 2 } } });
+  const s3 = { claudeSessionId: P3.X, backendSessionId: P3.X, name: 'resumed', mode: 'chat', backend: 'claude' }; R3.sessions.set('w-' + P3.X, s3);
+  let release = null; R3.sleepGate = new Promise((res) => { release = res; });
+  R3.c.now = T0 + 60e3; for (const t of R3.c.timers.splice(0)) t.fn();
+  for (let i = 0; i < 400 && R3.inboxAsks.filter((x) => x === P3.X).length < 2; i++) await sleep(5);
+  s3._isStreaming = true;   // the person's message: a turn starts AFTER the rung judged, while the again road waits for the inbox
+  R3.sleepGate = null; release();
+  await R3.at(10 * 60e3);
+  const c3 = { asks: R3.inboxAsks.filter((x) => x === P3.X).length, frames: R3.framesTo(P3.X).length, notes: R3.notes.length, reopens: R3.reopens.length, wakes: R3.wakes.filter((w) => w.cid === P3.X).map((w) => w.outcome) };
+  ok(c3.asks >= 3 && c3.frames === 0 && c3.notes === 0 && c3.reopens === 0 && c3.wakes.join() === 'running', 'F3 …a turn that started AFTER the rung judged (the last door, the posting mark, asks the same reader): «running» — no frame, no charge', c3);
+  const BLIND27 = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (why === 'turn-end') return 'a turn ended on it after its wake resumed it';\n", "    return null;\n", 'r10937-no-other-hand'), 'r10937-no-other-hand');
+  const cx = await nextProcess(await stopInWait('r10937-cx'), { busy: true, deliverMod: BLIND27 });
+  ok(cx.frames === 1 && cx.notes === 1 && cx.wakes.join() !== 'running', 'F3 RED (the reader blind to another hand): a frame posted and charged into the person\'s running turn', cx);
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);
