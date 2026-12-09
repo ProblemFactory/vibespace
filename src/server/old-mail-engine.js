@@ -37,7 +37,15 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now() } = 
     const v = OMR.ownerVerdict(await store.oldMailOwners(account), { self, verdictOf });
     if (v.hold) return { hold: v.hold };
     let g = v.own;
-    if (g === undefined) { if (!(await store.oldMailTake(account, v.take, self))) return { hold: 'another-hub' }; g = v.take; }   // the exclusive create: one taker wins
+    if (g === undefined) {
+      if (!(await store.oldMailTake(account, v.take, self))) return { hold: 'another-hub' };   // the exclusive create: one taker wins
+      g = v.take;
+      // r10956 S3 — THE MARK READ BACK after the take, compared with this process before the generation is owned (where the file system has no
+      // links the create is a check and then a write: two takers could both believe it); S4 — the marks below it go
+      const back = (await store.oldMailOwners(account)).find((m) => m && m.g === g);
+      if (!back || back.unreadable === true || back.pid !== self.pid || back.start !== self.start || back.bootId !== self.bootId) return { hold: 'another-hub' };
+      await store.oldMailPrune(account, g);
+    }
     owners.set(account, g);
     if (await store.oldMailOwnerAfter(account, g)) { owners.delete(account); return { hold: 'another-hub' }; }
     return { g };
@@ -67,7 +75,20 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now() } = 
     let v;
     for (let n = 0; ; n++) {
       v = OMR.stepNext(st, { page: await page(st.cursor, PAGE), now: now() });
-      if (v.firstDone) { st = { ...st, firstDone: true }; await store.oldMailWrite(account, st); continue; }
+      if (v.firstDone) {
+        st = { ...st, firstDone: true };
+        // r10956 M3 — THE END IS SAID AT THE STEP THAT REACHES IT: the first pass over with nothing left open (the ordinary mailbox, no
+        // exception) is the run's END — judged again here, before anything else, written once and said
+        const e2 = OMR.stateEnd(st);
+        if (e2.done) {
+          st = { ...st, written: true };
+          if (!(await store.oldMailWrite(account, st, { land: true }))) return hold(account, 'store-error');
+          done.add(account); if (running === account) running = null;
+          return { done: true, counts: e2.counts, said: e2.write };
+        }
+        await store.oldMailWrite(account, st);
+        continue;
+      }
       if (v.advance === undefined) break;
       st = OMR.stateAfter(st, { id: v.advance, out: { skip: true }, pass: st.pass, first: true }).state;
       await store.oldMailWrite(account, st);   // the cursor alone: owed, not awaited
@@ -83,7 +104,9 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now() } = 
     if (own2.hold) return hold(account, own2.hold);
     const t = now();
     while (asks.length && asks[0] <= t - 60e3) asks.shift();
-    const hv = OMR.hubVerdict({ account, running, runningHeld: running !== null && held.has(running), runningDone: running !== null && done.has(running), asksLastMinute: asks.length });
+    // r10956 M2 — EVERY CALL TO THE PROVIDER IS COUNTED BEFORE IT GOES, the live read as an ask: an ask goes only while the live read it may
+    // need still fits in the hub's six a minute (its slot kept: at most five asks a minute when nothing answers odd, never a seventh call)
+    const hv = OMR.hubVerdict({ account, running, runningHeld: running !== null && held.has(running), runningDone: running !== null && done.has(running), asksLastMinute: asks.length + 1 });
     if (!hv.go) return { wait: hv.wait };
     running = hv.running;
     asks.push(t);

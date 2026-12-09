@@ -504,7 +504,7 @@ const DELETION_CALLS = Object.freeze({
   // r5185 (hub-loop-stalls): store-hold.js +1 — the direct door's own temp taken out when its write, its sync or its close failed (only the
   // file that write made; the old file stands) — no keep list; r5185's round +2: a RENAME that fails takes its temp out too (both renames)
   'src/server/browser-kept-note.js': 6,
-  'src/old-mail-files.js': 1,   // r9873 U3b (lane lg-providers): the older mails' run's state and its owner marks unlinked at the account's removal (its own files in the account's folder; no keep list)
+  'src/old-mail-files.js': 2,   // r9873 U3b (lane lg-providers): the older mails' run's state and its owner marks unlinked at the account's removal; r10956 S4 +1: the owner's generations below the one taken (its own files in the account's folder; no keep list)
   'src/server/browser-trace.js': 6, /* row B-360d (r4522) +2: the index rewrite's OWN temp file removed when the rewrite fails, and at the hub's stop — never a store's file */ 'src/server/chat-attachments.js': 4, 'src/server/claude-signin.js': 3,
   'src/server/cli-self-measure.js': 3, 'src/server/cli-update.js': 2, 'src/server/dial-pairing.js': 1, 'src/server/dropline-oauth.js': 1,
   // B-574d «browser-stores» 3/8 (lane nl-migrations): engine-distribution.js +1 — the record's temp removed when its write, sync or close failed (its own temp only)
