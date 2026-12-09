@@ -172,7 +172,7 @@ try {
   fs.writeFileSync(hubBundle, '/* hub bundle */ module.exports = { VERSION: "9.9.9" };\n');
   const hubManifest = path.join(hb, 'agentd.manifest.json');
   // a fake daemon over the REAL Mux: answers hello at 0.0.1, records upgrade lines, answers with `answer(m)`. B-43ba road (i): a LINUX
-  // agent's update is read first, in front of the hello's ok (scripts/test-device-unit-cure.mjs ④b) — this agent answers that read with
+  // agent's update is read first, in front of the hello's ok (scripts/test-device-unit-cure-mux.mjs ④b) — this agent answers that read with
   // no root (nothing to do: the update goes), so every leg below judges its subject THROUGH that road
   let lines = [], answer = () => ({ op: 'upgrade-done' }), answered = 0;
   const srv = net.createServer((sock) => {
