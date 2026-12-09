@@ -188,6 +188,21 @@ ok(verdictOf(fs.readFileSync(FAULT_BUNDLE, 'utf-8').includes('injected fault: op
   CONTROL_MODULE = MUTR.write('src/server/session-stdout.js', out, 'prefix');
 }
 
+// 主开发 r10769: THE PRODUCT's OWN BOUND on an attach through a manager not yet connected — its connect loop (src/agentd/client.js: each
+// try's handshake timer, the back-off after it, the try after which it gives up) and then the open's own wait (src/server/session-stdout.js
+// DEVICE_OPEN_READY_MS) — read from the two files, never typed here; null (and the control red by name) when either moved
+function productAttachBoundMs() {
+  const c = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf-8'), so = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf-8');
+  const hs = Number((/fail\(new Error\('handshake timeout'\)\), (\d+)\)/.exec(c) || [])[1]);
+  const bo = ((/const backoffs = \[([\d,\s]+)\]/.exec(c) || [])[1] || '').split(',').map(Number).filter((x) => x > 0);
+  const cap = Number((/if \(attempt > (\d+)\) throw new Error\('agentd: cannot reach the local daemon'\)/.exec(c) || [])[1]);
+  const open = Number((/const DEVICE_OPEN_READY_MS = (\d+);/.exec(so) || [])[1]);
+  if (!(hs > 0 && bo.length && cap > 0 && open > 0)) return null;
+  let ms = open;
+  for (let a = 0; a <= cap + 1; a++) ms += hs + bo[Math.min(a, bo.length - 1)];
+  return ms;
+}
+
 // ── harness: a session-stdout engine over a given DeviceManager ────────────
 const dial = require(path.join(REPO, 'src/server/dial-pairing.js')).create({
   rootDir: REPO, AGENTD_DIR: path.join(ROOT, 'agentd-dir'), agentdHostToken: () => 'vsht_test',
@@ -426,17 +441,32 @@ console.log('— §3 a restore must not race the daemon connect/self-upgrade —
   ok(verdictOf(streamHas(frames, /TICK/)), 'FIX: and it streams immediately (no blind window while the daemon comes up)');
   try { session.pty?.kill?.(); } catch { }
 
-  // control: master takes the daemon path in that same window
-  const ctl = makeEngine({ getDeviceMgr: () => dm, modulePath: CONTROL_MODULE });
-  const sock2 = mkDtachFixture('ordering-ctl');
-  const id2 = 'sess-ordering-ctl-' + Date.now();
-  const s2 = { mode: 'terminal', backend: 'shell', clients: new Map(), buffer: '', socketPath: sock2, cwd: ROOT };
-  ctl.activeSessions.set(id2, s2);
-  ctl.eng.attachToDtach(id2, sock2, s2);
-  const t1 = Date.now();
-  while (Date.now() - t1 < 8000 && !s2.pty) await sleep(120);
-  ok(s2.pty?._daemon === true, 'PRE-FIX CONTROL: master attaches through the daemon in that same window (the gate is what changed)');
-  try { s2.pty?.kill?.(); } catch { }
+  // control: master takes the daemon path in that same window. 主开发 r10769 (the laws): A CONTROL WAITS ON ITS OWN EVENT — master's
+  // attach ENDS by itself, through the daemon or by its local fallback — UNDER THE PRODUCT's OWN BOUND (productAttachBoundMs: the
+  // manager's connect loop and the open's own wait, read from the two files), never a guessed span of the clock; its message says
+  // which end came and after how long. It was a fixed 8 s: a daemon slower to start than that read as master's local road
+  const ATTACH_BOUND_MS = productAttachBoundMs();
+  const attachEnd = async (getDeviceMgr, tag) => {
+    const c = makeEngine({ getDeviceMgr, modulePath: CONTROL_MODULE });
+    const sk = mkDtachFixture(tag);
+    const cid = 'sess-' + tag + '-' + Date.now();
+    const s = { mode: 'terminal', backend: 'shell', clients: new Map(), buffer: '', socketPath: sk, cwd: ROOT };
+    c.activeSessions.set(cid, s);
+    const t = Date.now();
+    c.eng.attachToDtach(cid, sk, s);
+    while (!s.pty && ATTACH_BOUND_MS > 0 && Date.now() - t < ATTACH_BOUND_MS) await sleep(50);
+    return { s, end: !s.pty ? 'none' : s.pty._daemon === true ? 'daemon' : 'local', ms: Date.now() - t };
+  };
+  const endWords = (a) => (a.end === 'none' ? `ended NOT AT ALL within the product's own bound (${ATTACH_BOUND_MS} ms)` : `ended through the ${a.end === 'daemon' ? 'DAEMON' : 'LOCAL fallback'} after ${a.ms} ms (the product's own bound: ${ATTACH_BOUND_MS} ms)`);
+  const a1 = await attachEnd(() => dm, 'ordering-ctl');
+  ok(gateOf(ATTACH_BOUND_MS > 0) && a1.end === 'daemon', `PRE-FIX CONTROL: master attaches through the daemon in that same window (the gate is what changed) — its attach ${endWords(a1)}`);
+  try { a1.s.pty?.kill?.(); } catch { }
+  // ITS RED COPY (r10769: a control that cannot go red is no control): a manager whose open fails at once — master's attach takes the
+  // LOCAL road, and the same reading says so
+  const goneMgr = { status: () => ({ connected: false }), openSession: async () => { throw new Error('a stand-in manager: no device behind it'); } };
+  const a2 = await attachEnd(() => goneMgr, 'ordering-ctl-red');
+  ok(a2.end === 'local', `RED COPY of the control above: master's attach taking the LOCAL road (a manager whose open fails) — its attach ${endWords(a2)}: the control reads it red`);
+  try { a2.s.pty?.kill?.(); } catch { }
 
   // and once the link IS live, the fix still uses the daemon
   await dm.connect();
@@ -550,15 +580,22 @@ e2e: {
   const nodePty = require(path.join(REPO, 'node_modules/node-pty'));
   const sockDir = path.join(wt, 'data', 'sockets');
   const fixtureSock = () => path.join(sockDir, fs.readdirSync(sockDir).filter((f) => f.startsWith('cw-'))[0]);
-  const fixtureAlive = async () => {
-    const p2 = nodePty.spawn('dtach', ['-a', fixtureSock(), '-E', '-r', 'winch'], { name: 'xterm-256color', cols: 80, rows: 24, env: process.env });
-    let seen = '';
-    p2.onData((d) => { seen += d; });
-    await sleep(2500);
+  // 主开发 r10769 (the laws): the reader WAITS ON ITS OWN EVENT — a VSTICK — under the fixture's own bound (its tick, read from its
+  // script, × 25: the bound the suite's streams below already keep, lane race-sweep), never one fixed look; it says when its first byte
+  // and its VSTICK came. It was one look of 2.5 s
+  const FIX_TICK_MS = Math.round(1000 * Number((/sleep ([\d.]+)/.exec(fs.readFileSync(tickSh, 'utf-8')) || [])[1]));
+  const fixtureAlive = async (sock = fixtureSock()) => {
+    const p2 = nodePty.spawn('dtach', ['-a', sock, '-E', '-r', 'winch'], { name: 'xterm-256color', cols: 80, rows: 24, env: process.env });
+    let seen = '', firstMs = null, vstickMs = null;
+    const t = Date.now();
+    p2.onData((d) => { seen += d; if (firstMs == null) firstMs = Date.now() - t; if (vstickMs == null && /VSTICK/.test(seen)) vstickMs = Date.now() - t; });
+    while (vstickMs == null && FIX_TICK_MS > 0 && Date.now() - t < FIX_TICK_MS * 25) await sleep(50);
     try { p2.kill(); } catch { }
-    return /VSTICK/.test(seen);
+    return { alive: vstickMs != null, firstMs, vstickMs, boundMs: FIX_TICK_MS * 25 };
   };
-  ok(verdictOf(await fixtureAlive()), 'e2e precondition: the dtach session is STILL printing after the restart (an independent reader says so)');
+  const aliveWords = (f) => (f.alive ? `a VSTICK after ${f.vstickMs} ms (first byte after ${f.firstMs} ms; the fixture's own bound ${f.boundMs} ms)` : `NO VSTICK within the fixture's own bound (${f.boundMs} ms; first byte ${f.firstMs == null ? 'never' : `after ${f.firstMs} ms`})`);
+  const pre = await fixtureAlive();
+  ok(gateOf(FIX_TICK_MS > 0) && verdictOf(pre.alive), `e2e precondition: the dtach session is STILL printing after the restart (an independent reader says so: ${aliveWords(pre)})`);
 
   // ② the CONTROL boot: master's attach + the dead channel
   installStale();
@@ -579,7 +616,11 @@ e2e: {
       JSON.stringify(all.map((m) => m.type)));
     ok(got.length === 0, 'PRE-FIX CONTROL e2e: the restored session streams NOTHING with no input — the production incident',
       `frames=${got.length}; journal tail: ${jrn().slice(-400)}`);
-    ok(verdictOf(await fixtureAlive()), 'PRE-FIX CONTROL e2e: …while the session itself never stopped printing (the zero is the BRIDGE, not the shell)');
+    const still = await fixtureAlive();
+    ok(verdictOf(still.alive), `PRE-FIX CONTROL e2e: …while the session itself never stopped printing (the zero is the BRIDGE, not the shell) — ${aliveWords(still)}`);
+    // ITS RED COPY (r10769): a fixture that REALLY prints nothing (the suite's quiet fixture) — the same reader says so
+    const quietFix = await fixtureAlive(mkQuietFixture('stopped'));
+    ok(!quietFix.alive && quietFix.boundMs > 0, `RED COPY of the control above: a fixture that really prints nothing — the reader says ${aliveWords(quietFix)}: the control reads it red`);
     ok(verdictOf(/upgrading \(attempt 1\/3\)/.test(jrn())), 'PRE-FIX CONTROL e2e: the daemon really took the self-upgrade path (the incident environment)',
       jrn().slice(-400));
     ws.close();

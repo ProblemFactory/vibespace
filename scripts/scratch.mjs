@@ -1757,7 +1757,12 @@ function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes =
     for (const id of daemonIdsOf(r, { procRoot, since: from, self, PI, left })) end(id);
     for (const { pid, starttime } of left) {   // r7914 (the coordinator's ruling): LEFT AND SAID, its environment never opened
       if (leftSaid.has(`${pid}:${starttime}`)) continue;
-      leftSaid.add(`${pid}:${starttime}`); let comm = '?'; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim() || '?'; } catch { } try { process.stderr.write(`scratch: endDaemonsOf(): left pid ${pid} (${comm}) alone — the device daemon's shape, but nothing this run holds ties it to ${r} (no lineage, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened, nothing signalled (r7914)\n`); } catch { }
+      leftSaid.add(`${pid}:${starttime}`); let comm = '?'; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim() || '?'; } catch { }
+      // 主开发 r10769: the line also says ITS PARENT and ITS START AGAINST THIS RUN's START, from its stat line (field 4, and field 22 in the
+      // stat clock, USER_HZ 100, against `from` = this run's own start less 2 ticks) — never its environment, never its command line
+      let ppid = '?'; try { const st = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'); ppid = st.slice(st.lastIndexOf(')') + 2).split(' ')[1] || '?'; } catch { }
+      const bornS = Number.isFinite(Number(starttime)) ? ((Number(starttime) - (from + 2)) / 100).toFixed(2) : '?';
+      try { process.stderr.write(`scratch: endDaemonsOf(): left pid ${pid} (${comm}) alone — the device daemon's shape, but nothing this run holds ties it to ${r} (no lineage, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened, nothing signalled (r7914); its parent pid ${ppid}, born ${bornS} s after this run's start (its stat line)\n`); } catch { }
     }
   }
   return [...hit.values()];
