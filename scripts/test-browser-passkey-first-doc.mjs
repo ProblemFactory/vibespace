@@ -7,6 +7,8 @@
 // read each other). The checker: the suite's own ok(), guarded — a swapped call (a name that is not a string) throws.
 // ROAD (ii) and its FOLLOW (主开发 r10547): the late mark believed only on what the hub did or on this version's own answer — the
 // release 2.369.439's own hook (scripts/fixtures/passkey-hook-release-439.txt, frozen) stands in for an older one.
+// THE OWED ARM (主开发 r10891): an arm call the browser has not answered within its bound is OWED — its entry kept, the same chain going on at
+// the answer; «gone» at the tab's, the session's and the watch's end; the two causes in their words; the callers of the owed mode counted.
 // In-process, no network, no real browser.
 import { createRequire } from 'module';
 import path from 'path';
@@ -688,7 +690,7 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     const r2 = await r2Leg(null);
     ok(r2.status === 'unknown' && r2.n === 1 && r2.cancels === 1 && /^Cancelled the page's passkey request \(site\.example\)/.test(String(r2.text)) && r2.then.n === 0 && r2.then.state === 'unknown' && r2.then.text === PK.lateText(137),
       'B-23e3 ROAD (ii) FOLLOW (r10547 R2): on a late document a cancel still cancels what the hook holds (an autofill get passed to Chrome) and says so; the late words only when nothing was there to cancel', r2);
-    const r2Red = await r2Leg(MR.write('src/server/browser-dialogs.js', anchored(DSR, "    const v = passkeyIn(pid, scopeFor(t));\n    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', text: PK.UNKNOWN_TEXT };\n", "    const v = passkeyIn(pid, scopeFor(t), { late: true });   // RED: road (ii) as lined — the late words before the loop\n    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', ...(v.why ? { why: v.why } : {}), text: v.why === PK.FIRST_UNSEEN ? PK.passkeyBlock(v).text : PK.UNKNOWN_TEXT };\n", 'road: cancel words first'), 'road-cancel-first'));
+    const r2Red = await r2Leg(MR.write('src/server/browser-dialogs.js', anchored(DSR, "    const v = passkeyIn(pid, scopeFor(t));\n    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', ...(v.why ? { why: v.why } : {}), text: PK.passkeyBlock(v).text };   // B-23e3 (r10891): a known cause in its own words (UNKNOWN_TEXT otherwise, as before)\n", "    const v = passkeyIn(pid, scopeFor(t), { late: true });   // RED: road (ii) as lined — the late words before the loop\n    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', ...(v.why ? { why: v.why } : {}), text: v.why === PK.FIRST_UNSEEN ? PK.passkeyBlock(v).text : PK.UNKNOWN_TEXT };\n", 'road: cancel words first'), 'road-cancel-first'));
     ok(r2Red.n === 0 && r2Red.cancels === 0 && r2Red.text === PK.lateText(137), 'B-23e3 ROAD (ii) FOLLOW RED «road (ii) as lined» (r10547 R2): the late words come before the loop — the autofill get the release cancelled is left open', r2Red);
     // R3 + THE ROADS THAT SAY THE LATE FORM: a verb's block and the person's line on a STUCK page; the line read again where its inputs
     // move — the stuck verdict, and the tab's commit; the status route's text; the person's words in zh and ja
@@ -752,6 +754,178 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     const RBold = mutantCopies('browser-route-status', REPO).load('src/routes/browser.js', anchored(RT, "v.state === 'unknown' ? (PK.passkeyBlock(v).text || PK.UNKNOWN_TEXT)", "v.state === 'unknown' ? PK.UNKNOWN_TEXT /* RED: the release's text */", 'route: unknown text'), 'route-unknown-text');
     const routeOld = RBold.passkeyStatusReply(rd.saidV, null).text;
     ok(routeText === PK.lateText(137) && routeOld === PK.UNKNOWN_TEXT, 'B-23e3 ROAD (ii) FOLLOW (the owed legs): the status route says a late document\'s own words (its RED: the release\'s text says «started before VibeSpace could watch» of it)', { routeText, routeOld });
+  }
+  // ── B-23e3 THE OWED ARM (主开发 r10891; the lane's ten lines 3–9) ──
+  // An arm call the browser has not answered within its bound is OWED, never dropped: its entry stays, and the browser's answer goes on the
+  // SAME chain — the same binding and key, each of the four calls sent once (no second hook script, no second binding: the one-reporter law
+  // by construction). Bounded by the tab's own events, no timer of its own; the tab says its true cause meanwhile; the door answers at once;
+  // nothing of the hub waits on it or asks again. Over the stand-in world (its call bound 40 ms; `world.hold` keeps an answer back), each leg
+  // with its RED over a copy of the product
+  {
+    const DSO = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8'), MO = mutantCopies('browser-passkey-owed-arm', REPO);
+    const BOUND = 40, at = { profileId: PID, browserKey: CK, sessionId: 's-c' };
+    const kindOf = (m) => (m.method === 'Page.addScriptToEvaluateOnNewDocument' ? (m.params && m.params.worldName ? 'reporter' : 'hook') : m.method);
+    const ARM4 = ['Runtime.addBinding', 'hook', 'reporter', 'Runtime.enable'];
+    const OWED_OPT = '{ owed: { tid: e.targetId, on: () => pkArmOwed(w, e, method) } }';
+    // the world: the arm's call `held` (one of ARM4) on each session of `sessions` gets no answer until the leg sends it (answer())
+    const owedWorld = (modPath, held, { sessions = ['S-T1'], ...o } = {}) => {
+      const X = world2({ holders: 'agent', print: false, callTimeoutMs: BOUND, ...o, ...(modPath ? { modPath } : {}) });
+      const firsts = new Set(sessions); X.world.held = [];
+      X.world.onSend = (m) => { const hit = firsts.has(m.sessionId) && kindOf(m) === held; if (hit) firsts.delete(m.sessionId); X.world.hold = hit ? new Set([m.method]) : null; };
+      const evs = []; X.D.onChange((ev) => evs.push(ev));
+      const tab = (id = 'T1') => (X.w() && X.w().targets.get(id)) || null;
+      const sent = (sid = 'S-T1') => Object.fromEntries(ARM4.map((k) => [k, X.f.log.filter((m) => m.sessionId === sid && kindOf(m) === k).length]));
+      const answer = () => { X.world.onSend = null; X.world.hold = null; X.world.held.splice(0).forEach((f) => f()); };
+      const ended = (id = 'T1') => { const t = tab(id); return !!t && !!t.pk.armDone && !t.pk.arming; };
+      return { X, evs, tab, sent, answer, ended };
+    };
+    const methodOf = (k) => (k === 'hook' || k === 'reporter' ? 'Page.addScriptToEvaluateOnNewDocument' : k);
+    // (a) EACH OF THE FOUR CALLS held past the bound, then answered
+    const legA = async (modPath, held) => {
+      const W = owedWorld(modPath, held), { X } = W;
+      const ready = X.D.arm(PID).then(() => 'answered');
+      const isHeld = await until2(() => X.world.held.length > 0, 2000);
+      await until2(() => { const e = W.tab(); return !!e && (!!e.pk.armOwed || !!e.pk.armDone); }, 2000);   // owed — or, on a copy that drops it, ended
+      const e = W.tab();
+      const o = { owed: !!(e && e.pk.armOwed), binding: e && e.pk.binding, key: e && e.pk.key, entries: X.w() ? X.w().owed.size : -1 };
+      const readyV = await Promise.race([ready, sleep2(300).then(() => 'waited')]);   // the watch's ready never waits on an owed answer
+      const door = await Promise.race([X.D.whenArmed(PID, 'T1', { ms: 60000 }), sleep2(300).then(() => ({ waited: true }))]);   // the world's clock never moves: only an answer at once comes
+      const sentAt = JSON.stringify(W.sent());
+      await X.D.arm(PID); await sleep2(BOUND * 2);   // another arm asked while owed, and two bounds: nothing is sent again
+      const quiet = JSON.stringify(W.sent()) === sentAt;
+      W.answer();
+      await until2(() => W.ended(), 2000);
+      const t = W.tab();
+      const bindings = new Set(X.f.log.filter((m) => m.sessionId === 'S-T1' && m.method === 'Runtime.addBinding').map((m) => m.params.name)).size;
+      const out = { held, isHeld, ...o, readyV, door, quiet, armed: !!(t && t.pk.armed), same: !!t && t.pk.binding === o.binding && t.pk.key === o.key, sent: W.sent(), bindings, left: X.w() ? X.w().owed.size : -1,
+        told: W.evs.filter((ev) => ev.kind === 'passkey' && ev.targetId === 'T1' && ev.hook).map((ev) => ev.state), said: X.world.said.some((l) => l.includes(`the passkey hook's ${methodOf(held)} got no answer`)) };
+      X.D.shutdown();
+      return out;
+    };
+    for (const held of ARM4) {
+      const a = await legA(null, held);
+      ok(a.isHeld && a.owed && a.entries === 1 && a.readyV === 'answered' && a.door.armed === false && a.door.owed === true && a.quiet && a.armed && a.same && JSON.stringify(a.sent) === JSON.stringify({ 'Runtime.addBinding': 1, hook: 1, reporter: 1, 'Runtime.enable': 1 }) && a.bindings === 1 && a.left === 0 && JSON.stringify(a.told) === '["owed","armed"]' && a.said,
+        `B-23e3 THE OWED ARM (r10891 (3), (8), (c)) — ${held} held past the bound: the arm is OWED (its one entry stays; the watch's ready and the door answer at once — «not armed yet»; nothing is sent again); at the browser's answer the SAME chain goes on — the same binding and key, each of the four calls sent ONCE — and the tab is armed; the state moved twice (owed, armed)`, a);
+    }
+    const dropped = MO.write('src/server/browser-dialogs.js', anchored(DSO, OWED_OPT, '{} /* RED: the release — dropped at the bound */', 'owed: dropped'), 'owed-dropped');
+    const aR1 = await legA(dropped, 'hook');
+    ok(aR1.owed === false && aR1.armed === false && aR1.sent.reporter === 0 && aR1.sent['Runtime.enable'] === 0,
+      'B-23e3 THE OWED ARM RED «the release: dropped at the bound»: the arm ends unarmed at the bound, the browser\'s late answer meets no entry, and the chain never goes on — the tab is unarmed for its life', aR1);
+    const fresh = MO.write('src/server/browser-dialogs.js', anchored(anchored(DSO, OWED_OPT, '{}', 'owed: dropped (fresh)'), 'e.pk.armOwed = null; heard(); pkKeptOwed(w, e); });', "e.pk.armOwed = null; heard(); pkKeptOwed(w, e); if (!e.pk.armed && !e.pk.againArm && e.sid && w.targets.get(e.targetId) === e) { e.pk.againArm = 1; armPasskey(w, e); } });   // RED: a fresh second arm at the failure", 'owed: a fresh second arm'), 'owed-fresh-second');
+    const aR2 = await legA(fresh, 'hook');
+    ok(aR2.sent.hook === 2 && aR2.bindings === 2,
+      'B-23e3 THE OWED ARM RED «a fresh second arm» (the lane\'s line 2): a new binding and key, and the first arm\'s hook script — carried out late by the browser — stands beside the second: two hook scripts, two stamps on every later document', aR2);
+    // (a), its bound: THE CALLERS COUNTED — the owed mode is named by ONE call site, armHook's armCall, and armCall carries the arm's four
+    // calls, in order; every other caller of call keeps its bound (a new owed caller is red here until it is named). RED: a copy where the
+    // reporter's put names it too
+    const census = (src) => {
+      const sites = [...src.matchAll(/\bcall\(w, [^\n]*?\{ owed: /g)].length, all = [...src.matchAll(/\bcall\(w, /g)].length;
+      const body = (src.match(/  async function armHook\(w, e, sid\) \{[\s\S]*?\n  \}\n/) || [''])[0];
+      return { sites, inArm: [...body.matchAll(/\bcall\(w, [^\n]*?\{ owed: /g)].length, all, uses: [...src.matchAll(/\barmCall\('([\w.]+)'/g)].map((m) => m[1]), usesInArm: [...body.matchAll(/\barmCall\('([\w.]+)'/g)].length };
+    };
+    const cs = census(DSO), csR = census(anchored(DSO, "    const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid);", "    const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid, callTimeoutMs, { owed: { tid: e.targetId, on: () => {} } });   // RED: another owed caller", 'owed: another caller'));
+    ok(cs.sites === 1 && cs.inArm === 1 && cs.usesInArm === 4 && JSON.stringify(cs.uses) === JSON.stringify(['Runtime.addBinding', 'Page.addScriptToEvaluateOnNewDocument', 'Page.addScriptToEvaluateOnNewDocument', 'Runtime.enable']) && cs.all > 50 && csR.sites === 2,
+      `B-23e3 THE OWED ARM (r10891 (a)) THE CALLERS COUNTED: of the watch's ${cs.all} call sites ONE names the owed mode — armHook's armCall, which carries the arm's four calls in order; every other caller keeps its bound and drops a late answer. RED «another owed caller» (the reporter's put): two sites — a new one must be named here`, { cs, csR: csR.sites });
+    // (b) THE COMMIT DURING THE OWED WAIT: the hook script owed; the tab commits meanwhile (remembered: the arm is still out); at the answer the
+    // arm goes on — its reach finds no hook in the running document and puts it in itself (the late road, its late mark true), then the
+    // remembered commit's road runs on the same document: ONE reporter put there (the mark at the put). RED: the mark at the put cut — two
+    const legB = async (modPath) => {
+      const W = owedWorld(modPath, 'hook'), { X } = W;
+      X.world.docSlots = [];   // the running document holds no hook of this arm (the script landed after its commit)
+      X.world.hook = (args) => { const v = args[1]; return v === 'reached' ? { v: PK.REACHED_SHAPE, late: true, ms: 90 } : v === 'pending' ? [] : 1; };
+      X.D.arm(PID);
+      await until2(() => { const e = W.tab(); return !!e && !!e.pk.armOwed; }, 2000);
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/popup', loaderId: 'L2' } } });   // the commit, heard while the arm is owed
+      const kept = await until2(() => { const e = W.tab(); return e && e.pk.keptOwed ? true : null; }, 1000);
+      W.answer();
+      await until2(() => W.ended(), 2000);
+      const t = W.tab();
+      const road = t && t.pk.keptRun ? await Promise.race([t.pk.keptRun, sleep2(1000).then(() => 'late')]) : null;
+      await sleep2(20);
+      const puts = X.f.log.filter((m) => m.method === 'Page.createIsolatedWorld' && m.sessionId === 'S-T1' && m.params.frameId === 'T1').length;
+      const said = X.D.passkeyIn(PID, null, { late: true });
+      const out = { kept: !!kept, armed: !!(t && t.pk.armed), late: t && t.pk.late ? { doc: t.pk.late.doc, ms: t.pk.late.ms } : null, installs: X.world.installs || 0, road, puts, said: said.why || said.state, sent: W.sent() };
+      X.D.shutdown();
+      return out;
+    };
+    const b = await legB(null);
+    ok(b.kept && b.armed && !!b.late && b.late.doc === 'L2' && b.late.ms === 90 && b.installs === 1 && !!b.road && b.road.stale === 1 && b.puts === 1 && b.said === PK.FIRST_UNSEEN && b.sent.hook === 1 && b.sent.reporter === 1,
+      'B-23e3 THE OWED ARM (r10891 (4), (5)) THE COMMIT DURING THE OWED WAIT: remembered while the arm is out; at the answer the arm\'s reach puts the hook into the running document itself (the late road: its mark true, 90 ms) and the remembered commit\'s road runs on the same document — ONE reporter put there, one hook script, one reporter script', b);
+    const bR = await legB(MO.write('src/server/browser-dialogs.js', anchored(DSO, '    if (mark && at.get(String(fid)) === mark) return false;\n', '    /* RED: no mark at the put */\n', 'owed: the mark cut'), 'owed-mark-cut'));
+    ok(bR.puts === 2, 'B-23e3 THE OWED ARM RED «the mark at the put cut»: the reach\'s put and the remembered road\'s put both land on the one document — two reporters', bR);
+    // (c) THE TAB, ITS SESSION OR ITS WATCH GOING WHILE OWED (r10891 (b)): its entry answered «gone» at that end — the arm ends unarmed, no
+    // entry left, no cause of «failed» (gone is no refusal). RED: nothing answered «gone» — the entry waits on a tab that is no more
+    const legC = async (modPath, how) => {
+      const W = owedWorld(modPath, 'reporter'), { X } = W;
+      X.D.arm(PID);
+      await until2(() => { const e = W.tab(); return !!e && !!e.pk.armOwed; }, 2000);
+      const w0 = X.w(), e0 = W.tab(), id = [...w0.owed.keys()][0], had = w0.owed.size;
+      if (how === 'tab') X.f.push({ method: 'Target.targetDestroyed', params: { targetId: 'T1' } });
+      else if (how === 'session') X.f.push({ method: 'Target.detachedFromTarget', params: { sessionId: 'S-T1', targetId: 'T1' } });
+      else X.f.sock().close();   // the watch's socket ends
+      const ended = await until2(() => (e0.pk.armDone && !e0.pk.arming ? true : null), 150);   // «gone» is answered in the end's own step: 150 ms is the red's wait only
+      const out = { how, had, ended: !!ended, armed: !!e0.pk.armed, entries: w0.owed.size, waits: w0.waiting.has(id), owedCause: !!e0.pk.armOwed, failed: !!e0.pk.armFailed };
+      W.answer();   // the browser's late answer meets no entry
+      X.D.shutdown();
+      return out;
+    };
+    for (const how of ['tab', 'session', 'watch']) {
+      const c = await legC(null, how);
+      ok(c.had === 1 && c.ended && !c.armed && c.entries === 0 && !c.waits && !c.owedCause && !c.failed,
+        `B-23e3 THE OWED ARM (r10891 (b)) — the ${how === 'tab' ? 'tab' : how === 'session' ? 'tab\'s session' : 'watch'} ends while the arm is owed: its entry is answered «gone» at once, the arm ends unarmed, nothing waits (never «failed»: gone is no refusal)`, c);
+    }
+    const goneCut = MO.write('src/server/browser-dialogs.js', anchored(DSO, '      if (!pred(o)) continue;\n', '      continue;   // RED: nothing is answered «gone»\n', 'owed: gone cut'), 'owed-gone-cut');
+    for (const how of ['tab', 'session']) {
+      const cR = await legC(goneCut, how);
+      ok(!cR.ended && cR.entries === 1 && cR.waits, `B-23e3 THE OWED ARM RED «nothing answered gone» — the ${how === 'tab' ? 'tab' : 'tab\'s session'} ended and its owed entry still waits, the arm still out`, cR);
+    }
+    // (b), its count: THE MOST A WATCH HOLDS IS ONE A TAB — two tabs each owed hold two entries, and two bounds and another arm later still two
+    {
+      const W = owedWorld(null, 'reporter', { two: true, sessions: ['S-T1', 'S-T2'] }), { X } = W;
+      X.D.arm(PID);
+      await until2(() => !!(W.tab('T1') && W.tab('T1').pk.armOwed && W.tab('T2') && W.tab('T2').pk.armOwed), 2000);
+      const n1 = X.w().owed.size, tabs = X.w().targets.size;
+      await X.D.arm(PID); await sleep2(BOUND * 2);
+      const n2 = X.w().owed.size;
+      W.answer(); await until2(() => W.ended('T1') && W.ended('T2'), 2000);
+      const n3 = X.w().owed.size, armed2 = !!(W.tab('T1').pk.armed && W.tab('T2').pk.armed);
+      X.D.shutdown();
+      ok(n1 === 2 && tabs === 2 && n2 === 2 && n3 === 0 && armed2, 'B-23e3 THE OWED ARM (r10891 (b)) THE MOST A WATCH HOLDS: one owed entry a tab — no arm starts while one is out and the four calls are chained; two tabs owed hold two, two bounds and another arm later still two, none after the answers', { n1, tabs, n2, n3, armed2 });
+    }
+    // (d) THE WORDS: an OWED arm says «arm-owed» — in the status, cancel, a verb's block, the status route and to the person (en / zh / ja);
+    // an arm the browser REFUSED says «arm-failed»; never «it started before VibeSpace could watch»; the state moves when the arm lands
+    const ZHo = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, JAo = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+    const fillO = (tab) => (s0, p0) => String(tab[s0] || s0).replace(/\{(\w+)\}/g, (m, k) => (p0 && p0[k] !== undefined ? String(p0[k]) : m));
+    const RBo = require(path.join(REPO, 'src/routes/browser.js'));
+    const legD = async (modPath) => {
+      const W = owedWorld(modPath, 'Runtime.enable'), { X } = W;
+      X.D.arm(PID);
+      await until2(() => { const e = W.tab(); return !!e && !!e.pk.armOwed; }, 2000);
+      const v = X.D.passkeyIn(PID, null), vl = X.D.passkeyIn(PID, null, { late: true }), cancel = await X.D.cancelPasskey({ profileId: PID });
+      const fact = X.D.passkeyFactOf(at), block = X.D.factFor({ ...at, consume: false });
+      W.answer();
+      await until2(() => W.ended(), 2000);
+      const after = X.D.passkeyIn(PID, null).state;
+      X.D.shutdown();
+      const F = world2({ holders: 'agent', print: false, callTimeoutMs: BOUND, ...(modPath ? { modPath } : {}) });
+      F.world.fail = new Map([['Page.addScriptToEvaluateOnNewDocument', 'refused by the world']]);   // the browser refuses the hook script
+      await F.D.arm(PID);
+      await until2(() => { const e = F.w() && F.w().targets.get('T1'); return !!e && !!e.pk.armDone && !e.pk.arming; }, 2000);
+      const fv = F.D.passkeyIn(PID, null), ffact = F.D.passkeyFactOf(at), fdoor = await F.D.whenArmed(PID, 'T1', { ms: 60 }), fsaid = F.world.said.some((l) => l.includes('(Page.addScriptToEvaluateOnNewDocument: refused by the world)'));
+      F.D.shutdown();
+      return { v, vl: vl.why || vl.state, cancel: { why: cancel.why, text: cancel.text }, person: fact && fact.passkey ? fact.passkey : null, verb: block && block.passkey ? { why: block.passkey.why, text: block.passkey.text } : null, route: RBo.passkeyStatusReply(v, null).text, after, fv, fperson: ffact && ffact.passkey ? ffact.passkey : null, fdoor, fsaid };
+    };
+    const d = await legD(null);
+    const wordsOf = (b0) => (b0 ? { en: PK.passkeyWords(b0).line, zh: PK.passkeyWords(b0, fillO(ZHo)).line, ja: PK.passkeyWords(b0, fillO(JAo)).line, retry: PK.passkeyWords(b0).retry } : null);
+    const dw = wordsOf(d.person), fw = wordsOf(d.fperson);
+    const r1228 = (x) => !!x && /sign-in prompts/.test(x.en) && /If the page seems stuck/.test(x.en) && !/passkey requests|started before/.test(x.en) && x.zh !== x.en && /浏览器/.test(x.zh) && x.ja !== x.en && /ブラウザー/.test(x.ja) && x.retry === '';
+    ok(d.v.why === PK.ARM_OWED && PK.passkeyBlock(d.v).text === PK.ARM_OWED_TEXT && d.vl === PK.ARM_OWED && d.cancel.why === PK.ARM_OWED && d.cancel.text === PK.ARM_OWED_TEXT && !!d.verb && d.verb.why === PK.ARM_OWED && d.verb.text === PK.ARM_OWED_TEXT && d.route === PK.ARM_OWED_TEXT && !!d.person && d.person.why === PK.ARM_OWED && r1228(dw) && d.after === 'none' && !/started before/.test(PK.ARM_OWED_TEXT),
+      'B-23e3 THE OWED ARM (r10891 (6), (c)) THE WORDS OF AN OWED ARM: the status, cancel, a verb\'s block and the status route say «the browser has not answered the setup of its watch there» — never «started before»; the person\'s line in en, zh and ja (r1228\'s form, no button); once the arm lands the state is «none»', { d, dw });
+    ok(d.fv.why === PK.ARM_FAILED && PK.passkeyBlock(d.fv).text === PK.ARM_FAILED_TEXT && !!d.fperson && d.fperson.why === PK.ARM_FAILED && r1228(fw) && d.fdoor.armed === false && /the arm failed/.test(String(d.fdoor.why)) && d.fsaid,
+      'B-23e3 THE OWED ARM (r10891 (7)) AN ARM THE BROWSER REFUSED says «arm-failed» — the watch could not be set up there (the agent\'s words, the person\'s in en, zh and ja); the door answers «the arm failed» at once; the journal names the refused call', { fv: d.fv, fw, fdoor: d.fdoor });
+    const dR = await legD(MO.write('src/server/browser-dialogs.js', anchored(DSO, '    if (tabs.some((e) => !e.pk.armed && e.pk.arming && e.pk.armOwed)) return PK.ARM_OWED;\n    if (tabs.some((e) => !e.pk.armed && !e.pk.arming && e.pk.armFailed)) return PK.ARM_FAILED;\n', '    /* RED: the release — no known cause */\n', 'owed: no cause'), 'owed-no-cause'));
+    ok(!dR.v.why && PK.passkeyBlock(dR.v).text === PK.UNKNOWN_TEXT && dR.cancel.text === PK.UNKNOWN_TEXT && !dR.fv.why,
+      'B-23e3 THE OWED ARM RED «the release\'s words»: an owed arm and a refused one are told «it started before VibeSpace could watch them» — untrue of both', { v: dR.v, cancel: dR.cancel, fv: dR.fv });
   }
 }
 

@@ -1262,7 +1262,7 @@ try {
   const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
   // the product line as it stands (2.369.271, f57d1cbe9, added executionContextName: the hook's binding lives in its own world); the needle
   // was the line before it — this control never ran on the declared driver until the box read it (row 438, r2876's gate), so nobody saw it
-  const needle = "const r1 = await call(w, 'Runtime.addBinding', { name: e.pk.binding, executionContextName: w.pkWorld }, sid);";
+  const needle = "const r1 = await armCall('Runtime.addBinding', { name: e.pk.binding, executionContextName: w.pkWorld });";   // B-23e3 (r10891): the arm's calls go through armCall (the owed mode)
   ok(verdictOf(dsrc.includes(needle)), 'CONTROL 2: the addBinding step is where this suite removes it');
   const Dmut = MUT.load('src/server/browser-dialogs.js', editAnchor(dsrc, needle, 'const r1 = null;', "src/server/browser-dialogs.js"), 'no-arm');
   let wc = null;
