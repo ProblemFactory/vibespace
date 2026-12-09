@@ -28,6 +28,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { rig, ownerRig, NOTIFY, OK_R4, eng, parkCharged, parkPosts, serveSock, parkLanding, parkSettled, landingStats } from './lib/notify-retry-rigs.mjs';   // 主开发 r10713: the rigs, one module of the suite's own (its fast sibling test-notify-retry-landing imports them too)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0, skipped = 0;
@@ -43,6 +44,9 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const skip = (n) => { skipped++; console.log('  - SKIP ' + n); };   // B-7f97 cure: a skip is NEVER a pass — named, and counted apart in the summary
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 主开发 r10713: THE SECTION CLOCK — each section's own milliseconds, said at the end beside the landing waits' tally: where the seconds go
+const CLOCK = { name: null, t0: 0, rows: [] };
+const section = (title) => { const now = Date.now(); if (CLOCK.name) CLOCK.rows.push(`${CLOCK.name} ${now - CLOCK.t0} ms`); CLOCK.name = String(title).trim().split(' ').slice(0, 2).join(' '); CLOCK.t0 = now; if (title) console.log(title); };
 // B-3dbd (r4868/r4965, lane bl-chat-b): THE SHORT SETTLES (sleep 0 to 30 ms after a notify, a broadcast, a turn end or an advance) STAY:
 // each follows a call whose async work the product hands back no promise of (_notifyOwner, the rig's broadcast, a turn end the leg holds
 // by its own release). On the two roads read to the post — a turn end (attemptRetry writes the in-flight stamp synchronously, then
@@ -59,7 +63,7 @@ process.on('exit', () => { try { fs.rmSync(dir, { recursive: true, force: true }
 const PM = require(path.join(REPO, 'src/peer-messaging.js'));
 
 // ── §1 THE PRIMITIVE ────────────────────────────────────────────────────────
-console.log('\n§1 postToPeer over real unix-socket stubs');
+section('\n§1 postToPeer over real unix-socket stubs');
 let seq = 0;
 async function stub(kind, handle) {
   const sockPath = path.join(dir, `in${++seq}.sock`);
@@ -85,7 +89,6 @@ const peerOf = (s) => ({ socketPath: s.sockPath, key: 'k'.repeat(64), name: 'stu
 /** the CLI stand-in SERVES its inbox socket (lane peer-registry-identity: a registration counts only while its socket
  *  exists — src/peer-messaging.js registryIdentityOk): bound at once (a unix listen binds synchronously), unref'd, every
  *  connection dropped — the posts here are scripted */
-const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.createServer((c) => c.destroy()); s.on('error', () => { }); s.listen(p); s.unref(); };
 {
   // (a) a swallowing inbox: accepts, reads, never closes — the CLI's own shape (no ack on success)
   const frames = []; const s = await stub('swallow', (c) => readLines(c, frames));
@@ -135,7 +138,7 @@ const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.createSer
 // (c) the incident's mechanism, its CONTROL (the pre-fix primitive) and (f) the never-reading peer moved VERBATIM to the heavy twin
 // scripts/test-notify-retry-stalls.mjs: their seconds are this loop's placed stalls (160, 160 and 400 ms) and the kernel's own clock (each
 // 64 KB write's stall confirmed by a second 150 ms). This file runs none of them (each line below is here once: in this list).
-console.log('\n§T the heavy twin holds (c), its CONTROL and (f)');
+section('\n§T the heavy twin holds (c), its CONTROL and (f)');
 {
   const twinRel = 'scripts/test-notify-retry-stalls.mjs';
   const twin = fs.existsSync(path.join(REPO, twinRel)) ? fs.readFileSync(path.join(REPO, twinRel), 'utf-8') : '';
@@ -144,6 +147,11 @@ console.log('\n§T the heavy twin holds (c), its CONTROL and (f)');
   const holds = (t) => MOVED.every((h) => t.split(h).length === 2);
   ok(gateOf(holds(twin)) && verdictOf(MOVED.every((h) => here.split(h).length === 2)), '§T the heavy twin holds (c), its CONTROL and (f) — their headings, the measure\'s 150 ms confirmation, the 400 ms stall, B-7f97\'s 6 MB control — and this file runs none of them');
   ok(verdictOf(/\{ name: 'test-notify-retry-stalls', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf-8'))), '§T the twin is a HEAVY row of the tier');
+  // 主开发 r10713: the cure's own CONTROL BY PLACEMENT (r10615) moved WHOLE to the sibling FAST file scripts/test-notify-retry-landing.mjs
+  // (the rigs it needs: scripts/lib/notify-retry-rigs.mjs, imported by both files). Its two scenes' marks are built here, never spelled
+  const sibRel = 'scripts/test-notify-retry-landing.mjs', sib = fs.existsSync(path.join(REPO, sibRel)) ? fs.readFileSync(path.join(REPO, sibRel), 'utf-8') : '';
+  const CTL_MARKS = ['the ladder', 'S31'].map((x) => `r10615 CONTROL (${x})`);
+  ok(gateOf(CTL_MARKS.every((m) => sib.includes(m))) && verdictOf(CTL_MARKS.every((m) => !here.includes(m))) && verdictOf(/\{ name: 'test-notify-retry-landing', tier: 'fast',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf-8'))), '§T the cure\'s control by placement (r10615) stands in the sibling FAST row test-notify-retry-landing (r10713): both its scenes there, none here');
   const planted = twin.replace(MOVED[4], '');   // RED CONTROL, judged on its witness (r5135 law 1): the plant is in force only if it took the line out
   if (planted === twin) skip('§T RED CONTROL: the plant was not in force (the twin holds no 400 ms stall line to take out) — nothing judged');
   else ok(!holds(planted), 'RED CONTROL — a twin whose 400 ms stall is gone is no longer the moved (f): §T goes red');
@@ -151,100 +159,11 @@ console.log('\n§T the heavy twin holds (c), its CONTROL and (f)');
 
 
 // ── §2 THE LADDER'S RETRY PARK ──────────────────────────────────────────────
-console.log('\n§2 the ladder: a transient miss on a live pid is parked, retried at turn end, ONE wake billed');
+section('\n§2 the ladder: a transient miss on a live pid is parked, retried at turn end, ONE wake billed');
 const CD = require(path.join(REPO, 'src/server/conversation-deliver.js'));
 const JM_MODEL = require(path.join(REPO, 'src/job-model.js'));
 // lane owner-press-attended r2: «Hand over now» is the user's press only with the PRESS its door minted (src/write-origin.js pressOf)
 const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
-/** a rig: a stub registry dir (the REAL findPeer over it), a scripted post, a live-session map, a recording guard,
- *  a manual clock for the park's timers */
-// 主开发 r10614 / r10615 — THE MANUAL CLOCK NEVER RUNS PAST THE PARK's WRITE IN FLIGHT. A post whose claim stamp did not land within
-// its own budget (STAMP_BUDGET_MS, 500 ms) is put back, never posted, and the writer's LANDING sends it at the same instant (主开发 r9100 (a)
-// / r9153). Twice in one hour on machine 1 (b1ed254a0-20261209071020-both, leg (d); d43379c2a-20261209070931-both, S31) the park's
-// writes took 3 to 10 s, and the rigs' manual clock leapt past a stamp still in flight: the ladder shifted, and S31's turn end
-// handed over what the park's own timer had put back. So, after each fired timer, WHILE the park's write is at the writer: its
-// landing (the deliverer's own word, whenRetryOnDisk), then the landing's own turns (the spell ends and re-arms its frames at that
-// same instant) — under a NAMED bound that says what it saw at it. A fast disk waits for nothing. Where a leg needs the posts too
-// (S31's two waits), the posts in flight settled after it (the deliverer's settleRetries), under the same bound.
-const PARK_LANDING_MS = 30000;
-const SWG = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter();
-async function parkLanding(deliver, parkFile, writer = null) {
-  if (!(writer || SWG()).pending(parkFile)) return true;
-  const t0 = Date.now(), landed = await deliver.whenRetryOnDisk({ timeoutMs: PARK_LANDING_MS });
-  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the landing's own turn: setImmediate(endStampSpell) runs
-  if (!landed) console.log(`  · the park's write was still in flight at the ${PARK_LANDING_MS / 1000} s bound (${Date.now() - t0} ms after the fired timer): the clock goes on`);
-  return landed;
-}
-async function parkSettled(deliver, parkFile, writer = null) {
-  const landed = await parkLanding(deliver, parkFile, writer), n = await deliver.settleRetries(PARK_LANDING_MS);
-  if (n < 0) console.log(`  · ${-n} post(s) of the park still in flight at the ${PARK_LANDING_MS / 1000} s bound`);
-  return landed && n >= 0;
-}
-/** THE CONTROL's PLANTED STALL (主开发 r10615): a writer whose NEXT write of the PARK, once armed (stall()), is held in flight for
- *  `holdMs` (past the stamp's own 500 ms budget) and then lands by itself; every other write of the park lands at once (a disk that
- *  stalls, then serves), every other store through the real writer. The stall a loaded disk made, PLACED, never loaded. */
-const HOLD_MS = 600;
-function heldParkWriter(parkFile, holdMs = HOLD_MS) {
-  const real = SWG(), st = { owed: null, armed: false, stalling: false, soon: false, waiters: [], steps: [], held: 0, landed: 0 };
-  const land = () => {
-    const o = st.owed; if (!o) return; st.owed = null;
-    try { fs.writeFileSync(parkFile, o.produce(), { mode: 0o600 }); st.landed++; if (o.onWritten) o.onWritten(true); } catch (e) { if (o.onWritten) o.onWritten(false, e); }
-    for (const w of st.waiters.splice(0)) w(true);
-    for (const s of st.steps.splice(0)) { try { s(); } catch { } }
-  };
-  const W = {
-    dirty(file, opts) {
-      if (file !== parkFile) return real.dirty(file, opts);
-      st.owed = opts;
-      if (st.armed && !st.stalling) { st.armed = false; st.stalling = true; st.held++; setTimeout(() => { st.stalling = false; land(); }, holdMs); }
-      else if (!st.stalling && !st.soon) { st.soon = true; setImmediate(() => { st.soon = false; if (!st.stalling) land(); }); }
-    },
-    pending(file) { return file === parkFile ? !!st.owed : real.pending(file); },
-    durable(file, o = {}) {
-      if (file !== parkFile) return real.durable(file, o);
-      if (!st.owed) return Promise.resolve(true);
-      return new Promise((res) => { const t = setTimeout(() => res(false), Number(o.timeoutMs) || 3000); st.waiters.push((v) => { clearTimeout(t); res(v); }); });
-    },
-    flushSync(names, o) {
-      const rest = (names || []).filter((f) => f !== parkFile), r = rest.length ? real.flushSync(rest, o) : { written: [], left: [], ms: 0 };
-      if ((names || []).includes(parkFile) && st.owed && !st.stalling) land();   // a disk that serves: the flush lands it now
-      const mine = (names || []).includes(parkFile) && st.owed ? [{ file: parkFile, name: 'msg-retry.write', why: 'held in flight by the control (a planted stall)' }] : [];
-      return { ...r, left: [...((r && r.left) || []), ...mine] };
-    },
-    afterLanding(file, step, o) {
-      if (file !== parkFile) return real.afterLanding(file, step, o);
-      if (!st.owed) return Promise.resolve({ landed: true, value: step() });
-      return new Promise((res) => st.steps.push(() => res({ landed: true, value: step() })));
-    },
-  };
-  return { W, st, stall: () => { st.armed = true; } };
-}
-function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000, writer = null } = {}) {
-  const dir = dataDir || path.join(scratchDir('ntr'), name);
-  fs.mkdirSync(dir, { recursive: true });
-  const reg = path.join(dir, 'registry'); fs.mkdirSync(reg, { recursive: true });
-  const cid = 'c0ffee00-0000-4000-8000-00000000' + String(seq++).padStart(4, '0');
-  const sockPath = path.join(dir, 'inbox.sock');
-  fs.writeFileSync(path.join(reg, `${pid}.json`), JSON.stringify({ pid, sessionId: cid, messagingSocketPath: sockPath, name: 'Owner', version: '2.1.281' }));
-  serveSock(sockPath);
-  const posts = [], ledger = [], releases = [], authorized = [], cards = [], logs = [], events = [];
-  let answer = () => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 });
-  const session = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'Owner', _isStreaming: true };
-  const sessions = new Map([['w1', session]]);
-  // the manual clock: `now` is read by the park, timers fire when the test advances it
-  let now = now0; const timers = [];
-  const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn, id: timers.length }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  async function advance(ms, { landings = true } = {}) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (landings) await parkLanding(deliver, path.join(dir, 'msg-retry.json'), writer); await sleep(0); } now = until; }   // r10615: never past the park's write in flight (landings: false = the old form, the control's)
-  let holdSeq = 0, refuse = null, throwAuth = false;
-  const deliver = CD.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined,
-    peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text, o) => { const r = await answer(p, text, o); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
-    authorizeSpend: (req) => { if (throwAuth) throw new Error('guard down'); authorized.push(req.reason); if (refuse) return { ok: false, why: refuse, detail: refuse + ' reached', retryAfter: 60000, identity: { key: 'acct', name: 'Work' }, limits: { perIdentityHour: 30 } }; return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; },
-    noteSpend: (rec) => ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => releases.push(rec.hold),
-    emitPeerCard: (c, card) => cards.push(card), log: (...a) => logs.push(a.join(' ')), retryClock: clock, ...(writer ? { writer } : {}) });
-  deliver.onRetry((ev, c, entry, extra) => { events.push({ ev, cid: c, id: entry.id, extra }); if (ev === 'fell') return false; });
-  return { dir, reg, cid, session, sessions, deliver, posts, ledger, releases, authorized, cards, logs, events, clock, advance, timers, setAnswer: (fn) => { answer = fn; }, setRefuse: (w) => { refuse = w; }, setThrow: (b) => { throwAuth = b; }, now: () => now, setNow: (t) => { now = t; }, pid, sockPath };   // setNow (verify r4): the wall clock steps
-}
-const NOTIFY = (R, extra = {}) => R.deliver.deliverToConversation(R.cid, 'Background Work · dc-watch finished: 3 new threads', { fromName: 'Background Work · dc-watch', kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-1' } }, ...extra });
 {
   // (a) H1: a timeout while the CLI's pid lives (mid-turn) ⇒ PARKED, never stashed; delivered at the turn end; ONE wake billed
   const R = rig('h1');
@@ -855,7 +774,7 @@ const NOTIFY = (R, extra = {}) => R.deliver.deliverToConversation(R.cid, 'Backgr
   await R3.advance(61 * 1000);
   ok(R3.posts.length === 1 && gateOf(/\(cleared\)/.test(R3.posts[0])) && !/secret/.test(R3.posts[0]) && !R3.logs.some((l) => /landed after a clear/.test(l)) && R3.cards[0].recorded === R3.posts[0], '(z) a failed frame after a mid-flight clear: the retry posts the sentence, no landing claim', JSON.stringify({ posts: R3.posts, logs: R3.logs.filter((l) => /clear/.test(l)) }));
 }
-console.log('\n§3 the REAL JobManager over the park: notifyLog, lastNotify, the floor, the fall into its own store');
+section('\n§3 the REAL JobManager over the park: notifyLog, lastNotify, the floor, the fall into its own store');
 const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
 function jobsRig(name) {
   const R = rig(name);
@@ -921,7 +840,7 @@ function jobsRig(name) {
 
 
 // ── §4 THE FACT, THE STRIP'S WORDS, THE HAND-OVER OF A PARKED ENTRY, THE WORDS THAT LIED ────────────────────────
-console.log('\n§4 the `retrying` fact + words; the REAL hand-over takes a parked entry; the digest tail says why');
+section('\n§4 the `retrying` fact + words; the REAL hand-over takes a parked entry; the digest tail says why');
 const S = require(path.join(REPO, 'src/stash-summary.js'));
 const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
 const { renderMsgStash } = require(path.join(REPO, 'src/agent-routes.js'));
@@ -1015,7 +934,7 @@ const tEn = (k, p = {}) => String(k).replace(/\{(\w+)\}/g, (m, n) => (p[n] !== u
 // the retry park leaves msg-retry.json only once the jobs notifications holding it have landed. (2) must 1: a hand-over's frame
 // that comes back puts its job notifications back and the hand-over memory KEEPS its copy until their landing; a start puts a
 // copy still held back, never twice. RED (anchored): the jobs listener answering a plain `true` (no landing to ride).
-console.log('\n§4b the moved2 cure 2 — a fallen jobs entry leaves the park only on the jobs landing; a hand-over keeps its copy until the put-back lands');
+section('\n§4b the moved2 cure 2 — a fallen jobs entry leaves the park only on the jobs landing; a hand-over keeps its copy until the put-back lands');
 await (async () => {
   const JSRC_R = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf-8');
   const heldWriter = () => {
@@ -1190,7 +1109,7 @@ await (async () => {
 })();
 
 // ── §5 R3: THE PROMPT CARRIES A PARKED ENTRY WHEN IT FITS; WHEN IT CANNOT, THE TURN END POSTS THE STASH ────────────
-console.log('\n§5 the REAL drains + the REAL hand-over: a parked entry rides a fitting prompt; a starved prompt arms a post at the turn end');
+section('\n§5 the REAL drains + the REAL hand-over: a parked entry rides a fitting prompt; a starved prompt arms a post at the turn end');
 const AR = require(path.join(REPO, 'src/agent-routes.js'));
 const SA = require(path.join(REPO, 'src/spend-authorizer.js'));
 function r3Rig(name) {
@@ -1319,7 +1238,7 @@ function r3Rig(name) {
 
 // ── WIRING PINS ─────────────────────────────────────────────────────────────
 // ── §4 VERIFY r3 — the park entry's lifecycle under the clock, the cap and a frame on the wire ───────────────────
-console.log('\n§4 verify r3: a may-have-landed copy gives way at the cap; the floor follows a clock that went back; one attempt in flight per conversation');
+section('\n§4 verify r3: a may-have-landed copy gives way at the cap; the floor follows a clock that went back; one attempt in flight per conversation');
 /** a rig over a GIVEN deliver module (the real one or a patched copy) — §2's rig, parametrised for the controls */
 function rigOver(CDx, name) {
   const dir = path.join(scratchDir('ntr'), name); fs.mkdirSync(dir, { recursive: true });
@@ -1475,61 +1394,13 @@ async function legC(CDx, label) {
 // engine's own record, (3) the Background Work panel row + Delivery log + ack, the strip above the composer, the
 // agent's frame, the ledger, the For-you inbox — against a hand-written expectation. A disagreement is a finding
 // (r4 found: the jobs listener dropped `expired`; the table lacked the hand-over's claim and the prompt's take).
-console.log('\n§6 the owner\'s outcomes: the table, the engine and what the owner sees, over ≥ 25 scenarios');
+section('\n§6 the owner\'s outcomes: the table, the engine and what the owner sees, over ≥ 25 scenarios');
 {
 const P = require(path.join(REPO, 'src/park-step.js'));
 const { CLEARED_TEXT: CLEARED } = require(path.join(REPO, 'src/record-clear.js'));
 const base = path.join(scratchDir('ntr'), 'owner'); fs.rmSync(base, { recursive: true, force: true }); fs.mkdirSync(base, { recursive: true });   // fresh per run: a reused dir is a previous run's park (verify r4's own first bug)
 const NOW_R4 = Date.now();   // the jobs engine reads Date.now() (its floor, markAck's instant): the park's manual clock starts beside it
 /** the composed rig: one owner conversation (live pid = this process), the ladder, the jobs engine, the hand-over view */
-function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat', clockAt = null, writer = null } = {}) {
-  const dir = dataDir || path.join(base, name + '-' + (++seq)); fs.mkdirSync(dir, { recursive: true });
-  const reg = path.join(dir, 'registry'); fs.mkdirSync(reg, { recursive: true });
-  const cid = 'c0ffee00-0000-4000-8000-00000000' + String(seq).padStart(4, '0');
-  const regFile = path.join(reg, `${pid}.json`);
-  const sockPath = path.join(dir, 'inbox.sock');
-  fs.writeFileSync(regFile, JSON.stringify({ pid, sessionId: cid, messagingSocketPath: sockPath, name: 'Owner', version: '2.1.281' }));
-  serveSock(sockPath);
-  const R = { dir, reg, regFile, cid, cids: [cid], sockPath, posts: [], ledger: [], releases: [], authorized: [], cards: [], logs: [], events: [], foryou: [], broadcasts: [], calls: [], parkCalls: 0 };
-  R.answers = new Map();   // text fragment → answer fn
-  R.answer = (frag, fn) => R.answers.set(frag, fn);
-  R.answerAll = (fn) => { R.answers.clear(); R.answers.set('', fn); };
-  const answerFor = (text, p) => { for (const [k, fn] of R.answers) if (k && (text.includes(k) || String(p && p.socketPath || '').includes(k))) return fn; return R.answers.get('') || (() => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 })); };
-  R.session = { claudeSessionId: cid, backendSessionId: cid, mode, backend: 'claude', name: 'Owner', _isStreaming: mode === 'chat', _turnStateSeen: mode === 'chat' };
-  R.sessions = new Map([['w1', R.session]]);
-  // B-3dbd (主开发 r6041): each rig's park clock starts BESIDE the real clock at its own creation (the jobs engine reads Date.now() —
-  // the job's end, markAck's instant); it started at ONE instant of the suite (NOW_R4), and S13 held only while S1–S12 ran in a second.
-  // `clockAt` = a park clock started elsewhere (the red control's old form)
-  let now = clockAt != null ? clockAt : Date.now(); const timers = [];
-  R.clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  R.timers = timers; R.now = () => now; R.setNow = (t) => { now = t; };
-  R.parkFile = path.join(dir, 'msg-retry.json'); R.writer = writer;
-  R.advance = async (ms, { landings = true } = {}) => { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (landings) await parkLanding(R.deliver, R.parkFile, writer); await sleep(0); } now = until; };   // r10615 (landings: false = the old form, the control's)
-  let holdSeq = 0; R.refuse = null; R.throwAuth = false;
-  R.mk = () => {
-    R.deliver = CD.create({ dataDir: dir, activeSessions: R.sessions, serverSetting: () => undefined,
-      peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text) => { R.calls.push(text); if (R.cids.some((c) => R.deliver.retryPeek(c).some((e) => e.inflight))) R.parkCalls++; const r = await answerFor(text, p)(text); if (r.ok) R.posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
-      authorizeSpend: (req) => { if (R.throwAuth) throw new Error('guard down'); R.authorized.push(req.reason); if (R.refuse) return { ok: false, why: R.refuse, detail: R.refuse + ' reached', retryAfter: 60000, identity: { key: 'acct', name: 'Work' }, limits: { perIdentityHour: 30 } }; return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; },
-      noteSpend: (rec) => R.ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => R.releases.push(rec.hold),
-      emitPeerCard: (c, card) => R.cards.push(card), log: (...a) => R.logs.push(a.join(' ')), retryClock: R.clock, renderBatch: AR.renderMsgStash, onStashChange: () => { }, ...(writer ? { writer } : {}) });
-    R.deliver.onRetry((ev, c, e, x) => { R.events.push({ ev, cid: c, id: e.id, extra: x }); return false; });
-    R.jm = new JobManager({ dataDir: dir, log: (...a) => R.logs.push(a.join(' ')), broadcast: (t, p) => R.broadcasts.push({ t, p }), notifyUser: (it) => R.foryou.push(it), onStash: () => { },
-      deliverToConversation: (c, text, opts) => R.deliver.deliverToConversation(c, text, opts), onRetry: (fn) => R.deliver.onRetry(fn), peerReachable: (c) => R.deliver.peerReachable(c) });
-    if (R.job) R.jm.jobs.set(R.job.id, R.job);
-    R.view = SH.create({ activeSessions: R.sessions, getDeliver: () => R.deliver, getJobs: () => R.jm, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log: (...a) => R.logs.push(a.join(' ')), warn: (...a) => R.logs.push('WARN ' + a.join(' ')) }, now: () => now, schedule: (fn, ms) => R.clock.setTimeout(fn, ms) });
-    return R.deliver;
-  };
-  R.job = { id: 'jb-aaaa1111', kind: 'task', name: 'dc-discussion-watch', state: 'done', terminalAt: Date.now() - 1000, owner: { conversation: { id: cid } }, access: { view: 'all', control: 'session' }, runs: [] };
-  R.mk();
-  /** a job notification through the REAL engine (the jobs floor cleared between fires unless told otherwise — a floored one is its own scenario) */
-  R.notify = async (what, { keepFloor = false, job = null } = {}) => { R.jm._notifyOwner(job || R.job, { what, at: Date.now() }); await sleep(8); if (!keepFloor) R.jm._notifyRate.delete(cid); };
-  R.turnEnd = async () => { R.session._isStreaming = false; await R.deliver.noteTurnEnd(R.session); await sleep(8); };
-  R.reboot = () => { try { R.deliver.closeRetries(); } catch { } for (const t of timers) t.dead = true; now += 5000; R.mk(); };   // a restart takes seconds (RestartSec=5)
-  R.parkId = () => (R.deliver.retryPeek(cid)[0] || {}).id;
-  R.file = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'msg-retry.json'), 'utf-8')); } catch { return {}; } };
-  return R;
-}
-const OK_R4 = () => ({ ok: true, phase: 'written', elapsedMs: 120 });
 const MISS_R4 = () => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 });
 
 /** (3) WHAT THE OWNER SEES */
@@ -1550,14 +1421,6 @@ function ownerSeen(R, job = R.job) {
   };
 }
 /** (2) THE ENGINE's verdict on one entry */
-function engineState(R, id) {
-  const e = R.deliver.retryPeek(R.cid).find((x) => x.id === id);
-  if (e) return e.inflight ? 'inflight' : e.ho ? 'claimed' : e.maybeDelivered ? 'maybeDelivered' : String(e.text).includes(CLEARED) ? 'cleared' : 'waiting';
-  const fell = R.events.find((x) => x.ev === 'fell' && x.id === id);
-  if (fell) return fell.extra.evicted ? 'evicted' : fell.extra.expired ? 'expired' : 'stashed';
-  if (R.events.some((x) => x.ev === 'delivered' && x.id === id)) return 'landed';
-  return 'vanished';
-}
 /** (1) THE TABLE replayed: events = [[event, facts], …] from a fresh entry */
 function tableRun(events, id = 'rt-1', { start = null, entry = null } = {}) {
   let e = start ? P.canonical(start, NOW_R4) : P.freshEntry(NOW_R4, id); e.id = id; if (entry) Object.assign(e, entry); let now = NOW_R4; let posts = 0, charges = 0; const says = []; let noEvent = null;
@@ -1569,9 +1432,6 @@ function tableRun(events, id = 'rt-1', { start = null, entry = null } = {}) {
   }
   return { state: noEvent ? 'NO EVENT ' + noEvent : e.s, posts, charges, says };
 }
-const parkCharged = (R) => R.ledger.filter((l) => l.reason === 'job-notification').length;
-const parkPosts = (R) => R.parkCalls;
-const eng = (R, id, { minus = 0 } = {}) => ({ state: engineState(R, id), posts: parkPosts(R) - minus, charges: parkCharged(R) - minus });   // minus: an earlier entry of the rig that posted + charged on its own
 const results = [];
 const scenarios = [];
 function judge(name, { table, engine, owner, expect }) {
@@ -1931,45 +1791,6 @@ scenarios.push(['S31', async () => {
 for (const [name, fn] of scenarios) { try { await fn(); } catch (e) { results.push({ name, agree: false, te: 'threw: ' + (e && e.stack || e), diffs: [] }); console.error('  ✗ ' + name + ' — threw ' + (e && e.message)); } }
 const nOwner = results.length, agreeOwner = results.filter((r) => r.agree).length;
 ok(nOwner >= 25 && agreeOwner === nOwner, `THE OWNER'S OUTCOMES: ${agreeOwner} / ${nOwner} scenarios agree on all three judgements (the table, the engine, what the owner sees)`, results.filter((r) => !r.agree).map((r) => r.name.slice(0, 50) + ': ' + (r.te || '') + ' ' + r.diffs.join('; ')).join('\n      '));
-// 主开发 r10615 — THE CONTROL BY PLACEMENT for the waits above: the park's next write held in flight past the stamp's own budget by a
-// planted writer (HOLD_MS) forms the stall a loaded disk made, on any machine. The OLD form (the manual clock leaping, S31's 8 ms
-// sleeps) reads it as the two reds did — the ladder's attempts put back (shifted), S31's entry taken by the turn end's hand-over; the
-// CURED form (the waits on the landing) reads what a fast disk reads.
-{
-  const MISS = async () => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 });
-  const ladder = async (cured) => {
-    const name = `held-ladder-${cured ? 'cured' : 'old'}`, dir = path.join(scratchDir('ntr'), name), H = heldParkWriter(path.join(dir, 'msg-retry.json'));
-    const R = rig(name, { dataDir: dir, writer: H.W });
-    await NOTIFY(R); await parkLanding(R.deliver, path.join(dir, 'msg-retry.json'), H.W);
-    const t0 = R.now(), ats = [];
-    R.setAnswer(async () => { ats.push(+((R.now() - t0) / 60000).toFixed(2)); return MISS(); });
-    H.stall();   // the first attempt's claim stamp: held in flight past its budget
-    await R.advance(4 * 60 * 1000, { landings: cured });
-    return { ats, held: H.st.held, attempts: R.events.filter((e) => e.ev === 'attempt').map((e) => (e.extra && e.extra.why) || '').join(',') };
-  };
-  const lo = await ladder(false), lc = await ladder(true), want = JSON.stringify([0.5, 1.5, 3.5]);
-  ok(lo.held === 1 && lc.held === 1 && JSON.stringify(lo.ats) !== want && JSON.stringify(lc.ats) === want,
-    `r10615 CONTROL (the ladder): one park write held ${HOLD_MS} ms past the stamp's budget — the OLD manual clock reads the attempts at ${JSON.stringify(lo.ats)} (put back: ${lo.attempts || 'none said'}), the CURED one at ${JSON.stringify(lc.ats)} as a fast disk does`, { lo, lc });
-  const s31 = async (cured) => {
-    const name = `held-s31-${cured ? 'cured' : 'old'}`, dir = path.join(base, `${name}-${++seq}`), H = heldParkWriter(path.join(dir, 'msg-retry.json'));
-    const R = ownerRig(name, { dataDir: dir, writer: H.W });
-    await R.notify('finished'); await parkLanding(R.deliver, R.parkFile, H.W);
-    const id = R.parkId();
-    R.answerAll(OK_R4);
-    await R.deliver.deliverToConversation(R.cid, 'a direct one', { kind: 'notification', spendReason: 'peer-message' });
-    AR.drainNotifsUnderCap(R.jm, R.deliver, R.cid, AR.INLINE_CAP, () => { });
-    await R.advance(5000, { landings: cured });
-    await R.turnEnd();
-    R.session._isStreaming = true;
-    H.stall();   // the park's own timer's stamp at the floor's end: held in flight past its budget
-    await R.advance(25_000, { landings: cured }); if (cured) await parkSettled(R.deliver, R.parkFile, H.W); else await sleep(8);
-    await R.turnEnd(); if (cured) await parkSettled(R.deliver, R.parkFile, H.W); else await sleep(8);
-    return { engine: eng(R, id), held: H.st.held, ledger: R.ledger.map((x) => x.reason) };
-  };
-  const so = await s31(false), sc = await s31(true);
-  ok(so.held === 1 && sc.held === 1 && so.engine.posts === 0 && sc.engine.posts === 1 && sc.engine.charges === 1 && JSON.stringify(sc.ledger) === JSON.stringify(['peer-message', 'job-notification']),
-    `r10615 CONTROL (S31): one park write held ${HOLD_MS} ms past the stamp's budget — the OLD 8 ms sleeps read the park's own post ${so.engine.posts}, its ledger ${JSON.stringify(so.ledger)} (the turn end's hand-over took it); the CURED waits read post ${sc.engine.posts}, charge ${sc.engine.charges}, ledger ${JSON.stringify(sc.ledger)} — the table's`, { so, sc });
-}
 // B-3dbd (主开发 r6041 / r6063): S13 read «owner: acked: expected true saw false» once (UTC; the machine to itself at loads 9 and 4: the
 // suite's OWN rare race). A prompt take acknowledges a job only when the parked entry's firstAt (THE PARK's clock) is at or after the
 // job's end (src/jobs.js, «via prompt»); the rig's job ends 1 s before the rig is made (the real clock), and every rig's park clock
@@ -1992,7 +1813,7 @@ ok(nOwner >= 25 && agreeOwner === nOwner, `THE OWNER'S OUTCOMES: ${agreeOwner} /
 }
 
 // ── §7 VERIFY r4 — the attacks on what r3 added ──────────────────────────────────────────────────────────────────
-console.log('\n§7 verify r4: a hit during a flight; the copy that gives way; a clock that keeps going back; the file\'s bound; the expired tail');
+section('\n§7 verify r4: a hit during a flight; the copy that gives way; a clock that keeps going back; the file\'s bound; the expired tail');
 {
   const Pr = require(path.join(REPO, 'src/park-step.js'));
   const OKr = () => ({ ok: true, phase: 'written', elapsedMs: 120 });
@@ -2137,7 +1958,7 @@ console.log('\n§7 verify r4: a hit during a flight; the copy that gives way; a 
   }
 }
 
-console.log('\n§W wiring pins');
+section('\n§W wiring pins');
 {
   const sj = fs.readFileSync(path.join(REPO, 'server.js'), 'utf-8');
   ok(gateOf(/noteTurnEnd: noteTurnEndEngine,/.test(sj)) && gateOf(/const noteTurnEnd = \(s, m\) => \{ noteTurnEndEngine\(s, m\); try \{ deliver\.noteTurnEnd\(s\); \}/.test(sj)) && verdictOf(/modelsMatch, noteSessionProduced, noteTurnEnd, noteTurnStopped,/.test(sj)), 'server.js: the ONE noteTurnEnd the stdout consumers get forwards every turn end to the park (claude result / codex task_complete / ACP)');
@@ -2268,7 +2089,7 @@ console.log('\n§W wiring pins');
 // pid-gone», stashed; the conversation was resumed at 09:18 and heard nothing until a prompt hours later.) THE REAL ladder, THE
 // REAL jobs engine, THE REAL stash view: the conversation STOPPED (no live session, its pid gone), then BACK (a live session of
 // it, a live registration, idle) — the view hears a live session as the hub's payload does (`summaryFor`, built for every one).
-console.log('\n§B-6721 a notice stashed while its conversation was not running: For you says it waits; the conversation back ⇒ ONE hand-over');
+section('\n§B-6721 a notice stashed while its conversation was not running: For you says it waits; the conversation back ⇒ ONE hand-over');
 {
   const SHSRC = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8');
   const MB = mutantCopies('ntr-b6721', REPO);
@@ -2569,7 +2390,7 @@ console.log('\n§B-6721 a notice stashed while its conversation was not running:
 // awaited), every landing PLACED (a writer stand-in: it writes the engine's own bytes on a flush, as the real one, and what is merely
 // owed when the test lands it); a «crash» = a new ladder + engine over the same files, nothing closed, nothing flushed. Waits are for
 // what happened (bounded turns of the loop), never a clock. RED controls (anchored, in copies), each printing its facts.
-console.log('\n§B-54b7 the notices file HELD: a copy the jobs store takes keeps the park\'s copy on disk until it lands — never lost, never twice, no turn, the park bounded');
+section('\n§B-54b7 the notices file HELD: a copy the jobs store takes keeps the park\'s copy on disk until it lands — never lost, never twice, no turn, the park bounded');
 await (async () => {
   const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
   const JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf-8');
@@ -2942,5 +2763,8 @@ await (async () => {
   }
 })();
 
+section('');
+console.log(`\n  · the section clock (主开发 r10713): ${CLOCK.rows.join(' · ')}`);
+console.log(`  · the park landing waits (r10615): ${landingStats.waited} of ${landingStats.asked} fired timers found the park's write at the writer and waited, ${landingStats.ms} ms in all`);
 console.log(`\n${pass} passed, ${fail} failed${skipped ? ` (${skipped} skipped, each named above)` : ''}`);
 process.exit(fail ? 1 : 0);
