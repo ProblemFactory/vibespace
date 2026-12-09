@@ -582,8 +582,12 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
   w.onAgentUpgrade('cure', { hostKey: 'host-dial-w', machine: 'Box', state: 'held', why: 'readback', read: 'control-group', key: KEY, inside: true, to: '2.369.440', wrote: 'yes' });
   w.onAgentUpgrade('cure', { hostKey: 'host-dial-w', machine: 'Box', state: 'held', why: 'door', key: KEY, to: '2.369.440' });
   const ww = w.rowOf('host-dial-w').cure.held;
-  w.onAgentUpgrade('cure', { hostKey: 'host-dial-w', machine: 'Box', state: 'fine', why: 'cured' });
-  ok(ww.wrote === 'yes' && ww.why === 'door' && !w.rowOf('host-dial-w'), 'R1 (r10606): what the hub WROTE stays said while the update waits (a later hold that wrote nothing keeps it); the hold gone, it goes', ww);
+  w.onAgentUpgrade('cure', { hostKey: 'host-dial-w', machine: 'Box', state: 'fine', why: 'cured', read: 'process', key: KEY });
+  const wc = w.rowOf('host-dial-w');
+  // the hold gone by another end (the machine read outside its unit now): its claim goes with it, nothing kept
+  w.onAgentUpgrade('cure', { hostKey: 'host-dial-x', machine: 'Box', state: 'held', why: 'readback', read: 'control-group', key: KEY, inside: true, to: '2.369.440', wrote: 'yes' });
+  w.onAgentUpgrade('cure', { hostKey: 'host-dial-x', machine: 'Box', state: 'fine', why: 'outside' });
+  ok(ww.wrote === 'yes' && ww.why === 'door' && !!wc && !wc.cure.held && !!wc.cure.did && wc.cure.did.ground === 'yes' && !w.rowOf('host-dial-x'), 'R1 (r10606): what the hub WROTE stays said while the update waits (a later hold that wrote nothing keeps it); the hold gone, its claim goes — found cured next, it is the hub\'s cure, kept with its ground (r10769 R3); gone by another end, nothing kept', { ww, wc, x: w.rowOf('host-dial-x') });
   // r10769 R3: WHAT THE HUB CHANGED IS SAID, ALSO WHEN ITS ANSWER WAS LOST — sent, then found cured: the hub's cure, kept with its ground
   const r3 = (WM) => {
     const d = path.join(tmp, 'watch-r3-' + WM.create.name + '-' + Math.random().toString(36).slice(2, 8)); fs.mkdirSync(d, { recursive: true });
