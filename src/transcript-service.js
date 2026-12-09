@@ -350,14 +350,16 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (!SENT_OPS.has(method) || !caps.includes('sent-rows')) return await dm.transcriptOp(method, dref, params || {});
       const SPh = require('./sent-provenance.js'), key = `${r.host}\n${r.sessionId}`;
       const from = [...(sentMore.get(key) || []).filter((id) => SPh.mayHandMore(id, r.sessionId, r.host)), ...(liveSession(r)?.forkedFrom || [])];   // a remembered id passes the gate again at every read
-      const sent = SPh.sentFor(r.sessionId, from), info = {};
+      const sent = SPh.sentFor(r.sessionId, from), info = {}, t0 = Date.now();
       const answer = await dm.transcriptOp(method, dref, { ...(params || {}), sent }, info);
       const more = (info.unhanded || []).filter((id) => !Object.prototype.hasOwnProperty.call(sent, id) && (SPh.rowsOf(id) || []).length > 0 && SPh.mayHandMore(id, r.sessionId, r.host)).slice(0, 4);
       if (!more.length) return answer;
       const kept = (sentMore.get(key) || []).filter((id) => !more.includes(id));
       sentMore.delete(key); sentMore.set(key, [...more, ...kept].slice(0, 4));   // the next read hands them in its first ask
       while (sentMore.size > 256) sentMore.delete(sentMore.keys().next().value);
-      try { return await dm.transcriptOp(method, dref, { ...(params || {}), sent: SPh.sentFor(r.sessionId, [...more, ...from]) }); }   // the named ids first: never cut by the cap
+      // r10772 R3: ONE WAIT on this road too — the second ask is handed what is LEFT of the page's wait, never the whole again
+      const left = named && Number(params && params.waitMs) > 0 ? { waitMs: Math.max(1, Number(params.waitMs) - (Date.now() - t0)) } : {};
+      try { return await dm.transcriptOp(method, dref, { ...(params || {}), ...left, sent: SPh.sentFor(r.sessionId, [...more, ...from]) }); }   // the named ids first: never cut by the cap
       catch { return answer; }   // the first answer stands (today's for those ids)
     } catch (e) {
       // Degradation must be VISIBLE (the swallowed-degrade lesson): one log
@@ -366,10 +368,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
         _devWarnedAt = Date.now();
         console.warn(`[transcript] device read failed for ${r.host} (${method}) — falling back to the transcript cache:`, e.message);
       }
-      // r10710 (iii) ONE WAIT: the hub's own clocks around the op (src/agentd/client.js transcriptOp: 30 s with nothing, its ack 60 s)
-      // ended on a machine this ask had reached — a stall is said only once the machine's answer came (its ack): a machine that answered,
-      // or was reached and still reads, is never «device unreachable» on this road: its cause, the page's «still being read» and Retry
-      if (named && capParams.late && e && (e.code === 'transcript-op-stalled' || e.code === 'request-timeout')) throw Object.assign(new Error('the paired machine answered after the read\'s own clock'), { code: capParams.late });
+      // r10710 (iii) / r10772 R2: «still being read» ONLY OF A MACHINE THAT ACKNOWLEDGED — the op's stall (src/agentd/client.js
+      // transcriptOp: 30 s with nothing) is said only once the machine's ack came: a machine that answered is never «device
+      // unreachable» on this road. The ack's own timeout (no ack in 60 s: nothing is being read) and a link lost (R1) say the release's words
+      if (named && capParams.late && e && e.code === 'transcript-op-stalled') throw Object.assign(new Error('the paired machine answered after the read\'s own clock'), { code: capParams.late });
       return undefined;
     }
   }
@@ -727,11 +729,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (!p.snap) return { messages: await gapSlab(ref, g.fp, Number(p.fromLine) || 0, Number(p.toLine) || 0) };
     try {
       const sl = await gapSlabAt(ref, g.fp, Number(p.fromLine) || 0, Number(p.toLine) || 0, { prefix: 'gap', snapEnd: !!p.snapEnd, totalLines: Number(p.totalLines) || Infinity, cutKey: typeof p.cutKey === 'string' ? p.cutKey : null,
-        ...(named ? { results: true, rangeWaitMs: agentWaitOf(p.waitMs, Date.now() - t0) } : {}) });
+        ...(named ? { results: true, rangeWaitMs: deviceWaitOf(p.waitMs), resultsSince: t0 } : {}) });   // r10772 R6: the wait counted when the results are asked
       return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut };
     } catch (e) { if (!named) throw e; return namedRefusal(e); }
   }
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false, resultsSince = null } = {}) {
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
@@ -772,7 +774,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // «running…» for a call not looked for. A call no line of the file answers is drawn as the whole conversion draws it. `results`:
     // the HUB's callers alone (its gap route, E7's olderAt) — the device agent's own slab asks none (主开发 r10571 (f): its road unchanged)
     const open = results ? openCallsOf(records) : [];
-    if (open.length) records = records.concat(await slabResults(ref, fp, open, to, rangeWaitMs));
+    // r10772 R6: on a machine (`resultsSince`, the ask's receipt) the results' wait is counted HERE, after the slab's own read: the handed
+    // wait, never past DEVICE_WAIT_MAX less what the ask has spent so far
+    if (open.length) records = records.concat(await slabResults(ref, fp, open, to, Number.isFinite(resultsSince) ? agentWaitOf(rangeWaitMs, Date.now() - resultsSince) : rangeWaitMs));
     const r = norm(ref);
     const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
     gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
