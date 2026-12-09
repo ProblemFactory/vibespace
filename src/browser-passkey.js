@@ -191,6 +191,8 @@ function unknownOf(v) {
   if (v.why === 'refused' && cause) return { state: 'unknown', why: 'refused', cause, text: fill(REFUSED_TEXT, { cause }) };
   if (v.why === 'not-watched') return { state: 'unknown', why: 'not-watched', text: NOT_WATCHED_TEXT }; // acceptance r3
   if (v.why === FIRST_UNSEEN) { const ms = reachedMsOf(v.reachedMs); return { state: 'unknown', why: FIRST_UNSEEN, reachedMs: ms, text: lateText(ms) }; } // B-23e3 road (ii)
+  if (v.why === ARM_OWED) return { state: 'unknown', why: ARM_OWED, text: ARM_OWED_TEXT };   // B-23e3 THE OWED ARM (主开发 r10891)
+  if (v.why === ARM_FAILED) return { state: 'unknown', why: ARM_FAILED, text: ARM_FAILED_TEXT };
   return { state: 'unknown', text: UNKNOWN_TEXT };
 }
 const passkeyPasses = (verb) => PASSKEY_PASS_VERBS.includes(str(verb));
@@ -231,6 +233,15 @@ function lateText(ms) {
 const REACHED_SHAPE = 'reached@1';
 function reachedOf(x) { return x && typeof x === 'object' && !Array.isArray(x) && x.v === REACHED_SHAPE ? { late: x.late === true, ms: reachedMsOf(x.ms) } : null; }
 const UNKNOWN_TEXT = 'VibeSpace cannot see passkey requests on this browser (it started before VibeSpace could watch them) — a page that will not move may be waiting for one: navigate elsewhere or close the tab.';
+/** B-23e3 THE OWED ARM (主开发 r10891; the lane's ten lines 6 and 7): a tab's hook is not armed for a cause the watch KNOWS, said in its
+ *  own words — never UNKNOWN_TEXT's «started before», which stays the tab whose hook never armed for that reason.
+ *  ARM_OWED: one of the arm's four calls got no answer within its bound; the arm waits for that answer (nothing is sent again) and goes
+ *  on when it comes — said for as long as the browser stays silent. ARM_FAILED: the browser answered the arm's setup with an error
+ *  (nothing arms that tab again until it attaches again; a new tab is armed afresh). Both say «a page in this browser» (r10547 R4: the
+ *  readers read every tab of their scope) */
+const ARM_OWED = 'arm-owed', ARM_FAILED = 'arm-failed';
+const ARM_OWED_TEXT = 'VibeSpace cannot see passkey requests on a page in this browser yet — the browser has not answered the setup of its watch there, and a request is not seen until it does. A page that will not move may be waiting for one: navigate elsewhere or close the tab.';
+const ARM_FAILED_TEXT = 'VibeSpace could not set up its watch on a page in this browser (the browser answered the setup with an error), so it cannot see passkey requests there — a page that will not move may be waiting for one: navigate elsewhere or close the tab (a new tab is watched afresh).';
 // acceptance r1 of lane passkey-browse-yourself: an unwatched browser's TRUE cause, when the watch knows it — never the false «started before»
 const REMOTE_TEXT = 'This browser runs on another machine — VibeSpace cannot see its passkey requests from here; a page that will not move may be waiting for one there.';
 // acceptance r2: the gave-up line names the door that WORKS — his clicks never re-arm (only Retry, a Browse press or a command does)
@@ -271,6 +282,10 @@ function passkeyWords(b, tIn, { headed = false, card = null, display = null, des
     if (why === 'refused' && b.cause) return { unknown: true, title: '', line: t('VibeSpace cannot watch this browser ({cause}), so it cannot see its sign-in prompts. If the page seems stuck, try again now, or close the tab.', { cause: str(b.cause) }), desktop: '', cancel: '', chip: '', retry: t('Try again now') };
     if (why === FIRST_UNSEEN) { const ms = reachedMsOf(b.reachedMs); return { unknown: true, title: '', line: ms === null ? t('The start of a page in this browser was not watched, so a passkey request made then would show no banner and no Cancel. If a page seems stuck, go to another page or close its tab.') : t('The first {ms} ms of a page in this browser were not watched, so a passkey request made then would show no banner and no Cancel. If a page seems stuck, go to another page or close its tab.', { ms: String(ms) }), desktop: '', cancel: '', chip: '', retry: '' }; }   // B-23e3 road (ii): the person's form (r10225 (2)); never whose, never that a request existed
     if (why === 'not-watched') return { unknown: true, title: '', line: t('VibeSpace cannot see this browser’s sign-in prompts right now. If the page seems stuck, watch it again now, or close the tab.'), desktop: '', cancel: '', chip: '', retry: t('Watch again now') };
+    // B-23e3 THE OWED ARM (主开发 r10891): the person's forms of the two known causes (r1228's law: what they can DO, «sign-in prompts»);
+    // no button — a fresh watch does not make the browser answer, and the failed tab is armed again only when it attaches again
+    if (why === ARM_OWED) return { unknown: true, title: '', line: t('VibeSpace cannot see the sign-in prompts of a page in this browser yet: the browser has not answered the setup of its watch there. If the page seems stuck, go to another page or close the tab.'), desktop: '', cancel: '', chip: '', retry: '' };
+    if (why === ARM_FAILED) return { unknown: true, title: '', line: t('VibeSpace could not set up its watch on a page in this browser, so it cannot see that page’s sign-in prompts. If the page seems stuck, go to another page or close the tab; a new tab is watched afresh.'), desktop: '', cancel: '', chip: '', retry: '' };
     return { unknown: true, title: '', line: t('VibeSpace cannot see this browser’s sign-in prompts (it started before VibeSpace could watch them). If the page seems stuck, go to another page or close the tab.'), desktop: '', cancel: '', chip: '', retry: '' };
   }
   if (!b || (b.state !== PASSKEY_OPEN_CODE && b.state !== PASSKEY_ASK_CODE)) return null;
@@ -626,6 +641,7 @@ module.exports = {
   PASSKEY_OPEN_CODE, PASSKEY_ASK_CODE, REFUSED_SAID_MS, HOOK_HOLD_MS, KINDS, OUTCOMES, PENDING_SAID_MS, FOR_YOU_AFTER_MS, RECORDS_KEEP, PASSKEY_PASS_VERBS, PASSKEY_READ_VERBS,
   NONE_TEXT, UNKNOWN_TEXT, REMOTE_TEXT, GAVE_UP_TEXT, REFUSED_TEXT, NOT_WATCHED_TEXT, FOR_YOU_WORDS, DOORS_WORDS, DOORS_DOOR_WORDS, waitsSaid,
   FIRST_UNSEEN, lateText, reachedMsOf, REACHED_SHAPE, reachedOf,   // B-23e3 road (ii); r10547 M1: the «reached» answer's own shape
+  ARM_OWED, ARM_FAILED, ARM_OWED_TEXT, ARM_FAILED_TEXT,   // B-23e3 THE OWED ARM (主开发 r10891): the two known causes of an unarmed tab
   rpWord, parseEvent, kernelEvent /* lane passkey-sink */, recordOf, applyEvent, endPending, passkeyVerdict, passkeyText, passkeyBlock, passkeyPasses, passkeyReads,
   loopVerdict, cancelText, passkeyWords, retryReplyWords /* B-346d r1505 */, forYouItem, keyForYouItem, leftForYouItem /* B-97ae walk (b) */, leftMoreItem /* round 2 */, LEFT_WORDS, installHook, hookSource, installReporter, reporterSource, SLOT_MARK, CTL_FN, REARM_FN, askText, refusedText, registerText, // lane passkey-binding-isolated: + the isolated-world reporter; − dropExpression (no main-world binding to drop)
 };

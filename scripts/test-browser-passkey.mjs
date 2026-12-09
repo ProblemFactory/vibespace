@@ -355,7 +355,7 @@ async function watchOver(modPath, o = {}) {
   ok(gateOf(src.includes(needle)) && W1.D.passkeyIn('bp-1', null).state === 'unknown' && W1.D.factFor({ ...t, consume: false }).passkey.state === 'unknown', 'CONTROL: a watch that never armed the hook (the pre-hook browser) ⇒ unknown, never passkey_open');
   W1.D.shutdown();
   // lane mirror-green-222: a copy whose watch is ready before the hook's last answer (the order before the fix) ⇒ `unknown`
-  const aneedle = '      await Promise.allSettled([...w.targets.values()].map((e) => e.pk.arming));\n';
+  const aneedle = "      await Promise.allSettled([...w.targets.values()].map((e) => (e.pk.arming ? e.pk.armHeard : null)));   // B-23e3 (r10891 (c)): an arm's END or its being OWED — never an owed answer the browser may not send\n";   // B-23e3 (r10891): the ready waits on the arm's end or its being owed
   fs.writeFileSync(path.join(dir, 'src/server/browser-dialogs.js'), editAnchor(src, aneedle, '', "src/server/browser-dialogs.js"));
   delete require.cache[path.join(dir, 'src/server/browser-dialogs.js')];
   const W3 = await watchOver(path.join(dir, 'src/server/browser-dialogs.js'));

@@ -382,7 +382,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // ── the socket ──
   function newWatch(profileId, url) {
     if (profileId) knownFenceProfiles.add(String(profileId));
-    const w = { profileId, url, holds: true, ws: null, state: 'connecting', mode: modeOf(profileId) /* acceptance r1: 'agent' | 'person' (WHO holds it) */, openedAt: 0, fencesRearmed: false, id: 0, waiting: new Map(), sessions: new Map(), targets: new Map(), open: new Map(), pendingBy: new Map(), answered: [], seq: 0, readyP: null, commands: [],
+    const w = { profileId, url, holds: true, ws: null, state: 'connecting', mode: modeOf(profileId) /* acceptance r1: 'agent' | 'person' (WHO holds it) */, openedAt: 0, fencesRearmed: false, id: 0, waiting: new Map(), owed: new Map() /* B-23e3 the owed arm (r10891): call id → { tid, sid, method, owedAt } of the passkey arm's calls */, sessions: new Map(), targets: new Map(), open: new Map(), pendingBy: new Map(), answered: [], seq: 0, readyP: null, commands: [],
       pkSlot: pkIdsFor(profileId, url).slot, pkWorld: pkIdsFor(profileId, url).world, pkChan: pkIdsFor(profileId, url).chan, pkForYou: new Map(), pkLeft: { tabs: new Map(), more: new Set(), moreId: null } /* B-97ae round 2 */, pkSeq: 0 /* lane passkey-sink: the kernel ceremonies' numbers */, headed: null, bornAt: now(), // lane browser-passkey; lane passkey-binding-isolated: the isolated world + the secret channel, kept across sockets
       prompts: new Map(), authReq: new Map(), promptNotes: [], promptTimers: new Map(), promptForYou: new Map(), // lane browser-ui-prompts (authReq: prompt id → the paused request — never in a record)
       permCtx: new Map(), grants: new Map(), printing: new Set(), // lane browser-ui-prompts-r2
@@ -392,15 +392,42 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     w.ready = () => readyResolve();
     return w;
   }
-  function call(w, method, params = {}, sessionId = null, timeoutMs = callTimeoutMs) {
+  /** One CDP command; its answer, `{ timeout: true }` at its bound (a late answer then meets no entry: dropped), or an error.
+   *  B-23e3 THE OWED ARM (主开发 r10891 (a)): `owed` = { tid, on } is named ONLY by the passkey arm's four calls (armHook's armCall —
+   *  test-browser-passkey-first-doc counts the callers that name it). Such a call is NOT dropped at its bound: its entry stays, `on` is
+   *  told once (the arm is OWED), and the browser's answer, whenever it comes, goes on the same chain — the protocol has no cancel of a
+   *  command, and a dropped arm call the browser carried out late (a hook script stamping every later document) could never be taken
+   *  back. Its entry never outlives its tab, its session or its watch (owedGone). Every other caller keeps its bound and drops its late
+   *  answer, as before */
+  function call(w, method, params = {}, sessionId = null, timeoutMs = callTimeoutMs, { owed = null } = {}) {
     return new Promise((resolve) => {
       if (!w.ws || w.ws.readyState !== 1) return resolve({ error: { message: 'the watch is not connected' } });
       const id = ++w.id;
-      const t = setTimeout(() => { if (w.waiting.delete(id)) resolve({ timeout: true }); }, timeoutMs * boundScale);
+      const t = setTimeout(() => {
+        if (!w.waiting.has(id)) return;
+        const o = owed ? w.owed.get(id) : null;
+        if (o) { o.owedAt = now(); try { owed.on(method); } catch (err) { say('owed-on:' + (err && err.message), `${w.profileId}: an owed call's note failed — ${err && err.message}`); } return; }   // r10891: its entry STAYS — the answer is owed
+        w.waiting.delete(id); resolve({ timeout: true });
+      }, timeoutMs * boundScale);
       if (t.unref) t.unref();
-      w.waiting.set(id, (m) => { clearTimeout(t); resolve(m); });
-      try { w.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); } catch (e) { w.waiting.delete(id); clearTimeout(t); resolve({ error: { message: String(e && e.message) } }); }
+      if (owed) w.owed.set(id, { tid: String(owed.tid || ''), sid: sessionId, method, owedAt: 0 });
+      w.waiting.set(id, (m) => { clearTimeout(t); w.owed.delete(id); resolve(m); });
+      try { w.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); } catch (e) { w.waiting.delete(id); w.owed.delete(id); clearTimeout(t); resolve({ error: { message: String(e && e.message) } }); }
     });
+  }
+  /** B-23e3 THE OWED ARM (主开发 r10891 (b)): the arm calls of a tab, a session or a watch that ENDED are answered «gone» at that end
+   *  (`gone: true`, never a browser's error) — nothing waits on them after. The most a watch holds: ONE per tab it tracks — armPasskey
+   *  starts no arm while one is out (e.pk.arming) and the arm's four calls are chained (each sent only after the one before answered),
+   *  so a tab has at most one arm call out; a tab's end (Target.targetDestroyed), its session's (Target.detachedFromTarget) and the
+   *  watch's (down) each empty it. → the count answered */
+  function owedGone(w, pred, why) {
+    let n = 0;
+    for (const [id, o] of [...w.owed]) {
+      if (!pred(o)) continue;
+      const fn = w.waiting.get(id); w.waiting.delete(id); w.owed.delete(id); n++;
+      if (fn) { try { fn({ error: { message: why }, gone: true }); } catch (err) { say('owed-gone:' + (err && err.message), `${w.profileId}: an arm call's «gone» was not answered — ${err && err.message}`); } }
+    }
+    return n;
   }
   function connect(w) {
     if (!WebSocketImpl) { w.state = 'down'; w.ready(); return; }
@@ -428,7 +455,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       w.readySeen = true; // lane site-reset: tabs tracked from here on appeared while watched
       // lane mirror-green-222: ready = the tabs enabled here carry the passkey hook — `arm` resolved between Page.enable and
       // the hook's last CDP answer, so a verb's first fact read the tab as `unknown` (the mirror's red, run 37419676410)
-      await Promise.allSettled([...w.targets.values()].map((e) => e.pk.arming));
+      await Promise.allSettled([...w.targets.values()].map((e) => (e.pk.arming ? e.pk.armHeard : null)));   // B-23e3 (r10891 (c)): an arm's END or its being OWED — never an owed answer the browser may not send
       w.ready();
       emit({ kind: 'watched', profileId: w.profileId }); // lane passkey-browse-yourself: a live view's passkey fact is read again (unknown → none)
     });
@@ -445,6 +472,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     for (const e of w.targets.values()) { pkLeftEnd(w, e, 'down'); pkTabMarksGo(w, e); } // r9270: its tabs' said-once marks go too. B-97ae round 2: the socket (the browser, the hub) went — its sessions took their authenticators (S12)
     for (const rec of [...w.prompts.values()]) dropPrompt(w, rec, 'down'); // lane browser-ui-prompts: a gone socket's paused sign-in is Chrome's again
     w.ready();
+    owedGone(w, () => true, `gone: the watch ended (${why})`);   // B-23e3 (r10891 (b)): the watch's end — every arm call of it answered «gone» first
     for (const fn of w.waiting.values()) { try { fn({ error: { message: why } }); } catch { /* */ } }
     w.waiting.clear();
     const open = [...w.open.values()];
@@ -644,6 +672,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (!e) { for (const t of [...w.targets.values()]) frameDocWent(w, t, tid, 'frame-gone', { byTarget: true }); return; }   // B-5f2e (r5720): a filled frame's target gone — its fill ends
         moveTab('page-gone', { profileId: w.profileId }); // B-21cc (r2849): the driver's tab closed moves it to another
         w.targets.delete(tid); if (e.sid) w.sessions.delete(e.sid); if (e.reEnable) clearTimeout(e.reEnable);
+        owedGone(w, (o) => o.tid === tid || (!!e.sid && o.sid === e.sid), 'gone: the tab closed');   // B-23e3 (r10891 (b)): the tab's end — its arm call answered «gone», the arm ends unarmed
         if (w.showLeft) w.showLeft.delete(tid);   // B-bcf8 (r4256): a gone tab is no longer a still picture
         if (e.quiet) clearTimeout(e.quiet);
         const closedCtxId = e.liveFill ? (e.liveFill.isoContextId || 0) : 0;
@@ -668,7 +697,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (dlg) { w.open.delete(tid); emit({ kind: 'closed', profileId: w.profileId, targetId: tid, answered: { id: dlg.id, dialog: dlg, how: 'dismissed', by: 'tab-closed', at: now(), targetId: tid } }); withdrawNotices([dlg.id]); }
         return;
       }
-      case 'Target.detachedFromTarget': { const sid = String(p.sessionId || ''); if (w.frameSessions && w.frameSessions.has(sid)) { frameSessionWent(w, sid); return; } /* B-5f2e (r5720): a filled frame's own session went */ const tid = w.sessions.get(sid); w.sessions.delete(sid); const e = tid && w.targets.get(tid); if (e && e.sid === sid) { e.sid = null; e.enabled = false; pkLeftEnd(w, e, 'detached'); if (e.activeFill) { e.activeFill.contextGone = true; e.activeFill.heldRequests = []; e.activeFill.abort?.(); } } return; } // B-97ae round 2: the session took its authenticator (S12)
+      case 'Target.detachedFromTarget': { const sid = String(p.sessionId || ''); if (w.frameSessions && w.frameSessions.has(sid)) { frameSessionWent(w, sid); return; } /* B-5f2e (r5720): a filled frame's own session went */ const tid = w.sessions.get(sid); w.sessions.delete(sid); owedGone(w, (o) => o.sid === sid, 'gone: the tab\'s session ended'); /* B-23e3 (r10891 (b)): the session's end — its arm call answered «gone» */ const e = tid && w.targets.get(tid); if (e && e.sid === sid) { e.sid = null; e.enabled = false; pkLeftEnd(w, e, 'detached'); if (e.activeFill) { e.activeFill.contextGone = true; e.activeFill.heldRequests = []; e.activeFill.abort?.(); } } return; } // B-97ae round 2: the session took its authenticator (S12)
       // verify r1 A7: a main-frame navigation IN FLIGHT (started, not committed) — a timeout then is the network's
       // verify r2 #5: `navFirst` = the first start of a RUN of navigations none of which committed (a page that starts a new
       // one every 20 s is ONE run — a per-start clock never reached the grace: never hung, never told), `navCount` its size
@@ -1658,7 +1687,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const stuck = ST.stuckVerdict(outcomes.get(okey(pid, browserKey)) || [], { tabHeld: heldIn(pid, scope), now: now() }).state === 'unresponsive';
     const b = PK.passkeyBlock(passkeyIn(pid, scope, { late: stuck }));
     if (b && b.state === 'unknown' && b.why === PK.FIRST_UNSEEN) return unknown(b);   // its own words (PK.passkeyWords): the person's form
-    if (b && b.state === 'unknown' && b.why !== PK.FIRST_UNSEEN) return passkeyTabs(w, scope).some((e) => !e.pk.armed && /^https?:/i.test(e.url || '')) ? unknown() : null; // a blank / chrome:// tab holds no ceremony
+    if (b && b.state === 'unknown' && b.why !== PK.FIRST_UNSEEN) return passkeyTabs(w, scope).some((e) => !e.pk.armed && /^https?:/i.test(e.url || '')) ? unknown(b.why === PK.ARM_OWED || b.why === PK.ARM_FAILED ? b : undefined) : null; // a blank / chrome:// tab holds no ceremony. B-23e3 (r10891): a known cause in its own words
     return passkeyFactFrom(b, pid);
   }
   /** acceptance r1: an unwatched browser's block with its TRUE cause when the watch knows one — `gave-up` (its socket failed
@@ -2214,8 +2243,24 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // ── lane browser-passkey: the ceremony hook ──
   function armPasskey(w, e) {
     if (pkSinks(w) && w.mode !== 'person') return null; // acceptance r1: the person's watch on a kernel hooks like standard Chrome (no surfaces there) // lane passkey-sink: a kernel with `webauthn` — no hook, no virtual authenticator (both stay for standard Chrome)
-    if (!e.pk.armed && !e.pk.arming && e.sid) e.pk.arming = armHook(w, e, e.sid).finally(() => { e.pk.arming = null; e.pk.armDone = true; pkKeptOwed(w, e); });   // r9875 (b): the arm ENDED (armed, failed or thrown); r10006: a commit heard meanwhile runs its road now
+    if (!e.pk.armed && !e.pk.arming && e.sid) {
+      let heard = null; e.pk.armHeard = new Promise((r) => { heard = r; }); e.pk.armHeardNow = heard;   // B-23e3 (r10891 (c)): settled at the arm's end OR when it is owed — what the socket's ready waits for
+      e.pk.arming = armHook(w, e, e.sid).finally(() => { e.pk.arming = null; e.pk.armDone = true; e.pk.armOwed = null; heard(); pkKeptOwed(w, e); });   // r9875 (b): the arm ENDED (armed, failed or thrown); r10006: a commit heard meanwhile runs its road now
+    }
     return e.pk.arming || null;
+  }
+  /** B-23e3 THE OWED ARM (主开发 r10891; the lane's ten lines 3–8): one of the arm's four calls got no answer within its bound. Its entry
+   *  STAYS (call's owed mode) and the arm is OWED: nothing is sent again — when the browser answers, the SAME chain goes on with the same
+   *  binding and key, each call sent once, so no second hook script or binding ever exists (the one-reporter law holds by construction).
+   *  The arm stays out («arming»): a commit heard meanwhile is remembered (pkKeptWindow) and its road runs when the arm ends; the
+   *  document already running is reached by the late road (pkReach's fresh install, its late mark true). Meanwhile the tab says its
+   *  TRUE cause (PK.ARM_OWED) for as long as the browser stays silent; the door answers at once (whenArmed); the socket's ready does not
+   *  wait on it (armHeard). No timer of its own: its tab's, its session's or its watch's end answers it «gone» (owedGone) */
+  function pkArmOwed(w, e, method) {
+    e.pk.armOwed = { method, at: now() };
+    if (e.pk.armHeardNow) e.pk.armHeardNow();
+    say('pk-owed:' + w.profileId, `${w.profileId}: the passkey hook's ${method} got no answer within ${Math.round(callTimeoutMs * boundScale)} ms on a tab — its arm is owed: it goes on when the browser answers (nothing is sent again); the tab's passkey requests read as unknown until then`);
+    if (w.readySeen && w.state === 'open' && w.targets.get(e.targetId) === e) emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: 'owed', hook: true });   // the tab's fact moved: its live view reads it again
   }
   // lane passkey-prewrap-fix (passkey-verify lens ②): a binding + a key minted for THIS arm (never the profile's); new
   // documents get the hook from the script, the documents already here are reached by identity (pkReach) — never
@@ -2225,18 +2270,30 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   async function armHook(w, e, sid) {
     e.pk.binding = 'vs' + crypto.randomBytes(12).toString('hex'); e.pk.key = crypto.randomBytes(16).toString('hex'); e.pk.ctl.clear();
     e.pk.armDone = false;   // r9875 (b): set when this arm ends, armed or not — whenArmed answers a FAILED arm at once (nothing re-arms the tab)
+    e.pk.armOwed = null; e.pk.armFailed = null;   // B-23e3 (r10891): this arm's own causes
+    // B-23e3 THE OWED ARM (主开发 r10891 (a)): the arm's FOUR calls are the only callers of call's owed mode — a call the browser has not
+    // answered within its bound is OWED (pkArmOwed), never dropped; its answer goes on this same chain. The first error the browser
+    // answers is the arm's FAILED cause (never a «gone»: the tab, its session or the watch ended)
+    let failed = null;
+    const armCall = async (method, params) => {
+      const r = await call(w, method, params, sid, callTimeoutMs, { owed: { tid: e.targetId, on: () => pkArmOwed(w, e, method) } });
+      e.pk.armOwed = null;   // its answer came (or its «gone»): the arm goes on, or ends
+      if (r && r.error && !failed) failed = { method, error: String(r.error.message || 'an error').slice(0, 200), gone: !!r.gone };
+      return r;
+    };
     // lane passkey-binding-isolated (B-7c9a): the binding is armed with `executionContextName` so it lands ONLY in the hook's
     // isolated world (never the page's main-world global); the main-world hook reports through the secret-named CustomEvent,
     // and the isolated-world reporter (a second script in the same world) holds the binding and forwards each report.
-    const r1 = await call(w, 'Runtime.addBinding', { name: e.pk.binding, executionContextName: w.pkWorld }, sid);
-    const r2 = r1 && r1.result ? await call(w, 'Page.addScriptToEvaluateOnNewDocument', { source: pkSource(w, e) }, sid) : null;
-    const rr = r2 && r2.result ? await call(w, 'Page.addScriptToEvaluateOnNewDocument', { source: pkReporter(w, e), worldName: w.pkWorld }, sid) : null;
-    const r3 = rr && rr.result ? await call(w, 'Runtime.enable', {}, sid) : null; // the documents that go (a navigation ends its ceremonies) + the ones here
+    const r1 = await armCall('Runtime.addBinding', { name: e.pk.binding, executionContextName: w.pkWorld });
+    const r2 = r1 && r1.result ? await armCall('Page.addScriptToEvaluateOnNewDocument', { source: pkSource(w, e) }) : null;
+    const rr = r2 && r2.result ? await armCall('Page.addScriptToEvaluateOnNewDocument', { source: pkReporter(w, e), worldName: w.pkWorld }) : null;
+    const r3 = rr && rr.result ? await armCall('Runtime.enable', {}) : null; // the documents that go (a navigation ends its ceremonies) + the ones here
+    if (failed && !failed.gone) e.pk.armFailed = { method: failed.method, error: failed.error };   // B-23e3 (r10891, line 7): the browser refused the setup — its own cause
     e.pk.armed = !!(r3 && r3.result) && e.sid === sid;
     if (e.pk.armed) for (const ctx of [...e.pk.ctxs]) await pkReach(w, e, ctx, { arm: true });
     if (e.pk.armed && pks && w.mode !== 'person' && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, sid); // r9271 / r9274: never on a tab a person holds (personTab). lane passkey-store-core: the tab's EMPTY authenticator, re-paired on every attach — acceptance r1: never on the person's watch (an empty one fails the person's passkey in < 1 s, no Chrome window)
     if (e.pk.armed) pkPendingAgain(w, e); // acceptance r1: a ceremony this document was ALREADY waiting on (the watch reconnected; acceptance r2: the hub restarted — the hook's names are the browser's, see pkIdsFor) is recorded with its age
-    if (!e.pk.armed) say('pk-arm:' + w.profileId, `${w.profileId}: the passkey hook did not arm on a tab — its passkey requests read as unknown (${(r1 && r1.error && r1.error.message) || (r2 && r2.error && r2.error.message) || (rr && rr.error && rr.error.message) || (r3 && r3.error && r3.error.message) || 'no answer'})`);
+    if (!e.pk.armed && w.targets.get(e.targetId) === e) say('pk-arm:' + w.profileId, `${w.profileId}: the passkey hook did not arm on a tab — its passkey requests read as unknown (${failed ? `${failed.method}: ${failed.error}` : e.sid !== sid ? 'its session changed during the arm' : 'no answer'})`);   // B-23e3 (r10891): the call named; a closed tab's arm is not journalled
     if (w.readySeen && w.state === 'open') emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: e.pk.armed ? 'armed' : 'unarmed', hook: true }); // acceptance r1: a hook that armed (or failed) after the socket's first pass — a held tab, a new tab — moves the view's fact
   }
   /** lane browser-passkey-chrome (MEASURED on 0.38.1): Chrome draws its passkey dialog TAB-MODAL in the browser's own window —
@@ -2258,10 +2315,19 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!w || w.state !== 'open') return { state: 'unknown' };
     const tabs = passkeyTabs(w, scope);
     const armed = tabs.filter((e) => e.pk.armed);
-    if (!armed.length) return { state: tabs.length ? 'unknown' : 'none' };
+    if (!armed.length) { if (!tabs.length) return { state: 'none' }; const why = unarmedWhy(tabs); return why ? { state: 'unknown', why } : { state: 'unknown' }; }   // B-23e3 (r10891): the known cause, else the plain unknown
     const v = PK.passkeyVerdict(armed.flatMap((e) => e.pk.records), now());
+    if (late && v.state === 'none') { const why = unarmedWhy(tabs); if (why) return { state: 'unknown', why }; }   // B-23e3 (r10891 (c)): where «none» is said in words, a tab of the scope the hook does not watch says its cause
     if (late && v.state === 'none') { const l = armed.map(lateNow).find(Boolean); if (l) return { state: 'unknown', why: PK.FIRST_UNSEEN, reachedMs: l.ms }; }
     return v;
+  }
+  /** B-23e3 THE OWED ARM (主开发 r10891, lines 6–7): the KNOWN cause of a tab the hook does not watch — its arm OWED (the browser has not
+   *  answered the setup; said for as long as that lasts), or its arm FAILED with the browser's error; null = neither (UNKNOWN_TEXT's
+   *  «started before» stays the tab whose hook never armed for that reason) */
+  function unarmedWhy(tabs) {
+    if (tabs.some((e) => !e.pk.armed && e.pk.arming && e.pk.armOwed)) return PK.ARM_OWED;
+    if (tabs.some((e) => !e.pk.armed && !e.pk.arming && e.pk.armFailed)) return PK.ARM_FAILED;
+    return null;
   }
   /** A ceremony started / ended on tab `e`: the chip + live view re-read, the verb in flight woken at `passkey_open`, the
    *  For-you items filed / resolved; a start re-asks itself when it is due to be said and when the For-you item is. */
@@ -2286,7 +2352,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const w = watches.get(pid);
     if (!w || w.state !== 'open') return { ok: false, code: 'not_watched', error: 'VibeSpace is not watching this browser' };
     const v = passkeyIn(pid, scopeFor(t));
-    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', text: PK.UNKNOWN_TEXT };
+    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', ...(v.why ? { why: v.why } : {}), text: PK.passkeyBlock(v).text };   // B-23e3 (r10891): a known cause in its own words (UNKNOWN_TEXT otherwise, as before)
     let n = 0, kn = 0, rpId = '', failed = 0, frp = '';
     for (const e of passkeyTabs(w, scopeFor(t))) {
       for (const rec of e.pk.records.filter((r) => r.kernel && r.outcome === 'pending')) if (await pkKernelCancel(w, e, rec, by)) { n++; kn++; rpId = rpId || rec.rpId; } // lane passkey-sink: the kernel ends it (cancelSurface) — the page sees NotAllowedError
@@ -3374,6 +3440,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (e) seen = true; else if (seen) return done({ armed: false, why: 'the tab went (closed during the wait)' });   // r9875 (b)
         if (e && e.pk && e.pk.armed && !e.pk.arming) return done({ armed: true, paired: !!e.pk.auth });   // r9787: the arm's END, never the flag alone
         if (e && e.pk && e.pk.armDone && !e.pk.armed && !e.pk.arming) return done({ armed: false, why: 'the arm failed (nothing arms this tab again until it attaches again)' });   // r9875 (b): no wait that cannot be won
+        if (e && e.pk && e.pk.arming && e.pk.armOwed) return done({ armed: false, owed: true, why: 'not armed yet: the browser has not answered (the arm is owed; it goes on when the browser answers)' });   // B-23e3 (r10891, line 8): an OWED arm is answered at once — never held to the bound as if still pairing
         if (now() - t0 >= bound) return done({ armed: false, why: e && e.pk && e.pk.armed ? 'the bound (armed, its arm not ended: the pairing or the pending list still out)' : e ? 'the bound (attached, not armed)' : 'the bound (never attached)' });
         const t = setTimeout(look, 10); if (t.unref) t.unref();
       };
