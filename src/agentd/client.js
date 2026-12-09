@@ -1174,7 +1174,8 @@ class DeviceManager {
         const cap = AC.capOf(payload.op, info && info.capabilities);
         if (Number(bytes) > cap) { said({ ok: false, code: 'answer-too-large' }); return reject(Object.assign(new Error(`its answer to ${payload.op} is over the ${AC.sizeOf(cap)} it may answer`), { code: 'answer-too-large' })); }
         said({ ...DA.answerOf(m), outHead: DA.outHeadOf(m) });
-        return m.error ? reject(replyError(m)) : resolve(m);
+        if (m.error) return reject(replyError(m));
+        return resolve(m);
       };
       mux.onControl = hook;
       try { mux.control({ ...payload, id }); } catch (e) { done(); said({ ok: false, code: (e && e.code) || 'request-not-sent' }); reject(e); }

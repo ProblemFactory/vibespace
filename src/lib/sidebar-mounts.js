@@ -1454,8 +1454,8 @@ export function installSidebarMounts(Sidebar) {
         // lane device-upgrade-stuck: the agent's failed update stays on the row until the device reports the version
         const up = agentUpgradeText(h);
         if (up) { const ul = document.createElement('div'); ul.className = 'mounts-path mounts-exit-line mounts-agent-stuck'; ul.textContent = up; row.appendChild(ul); }
-        // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away, in the row's existing Details fold (the failure line's own)
-        { const cs = unitCureSteps(h); if (cs) { const more = document.createElement('details'); more.className = 'mounts-errline-details'; const sm = document.createElement('summary'); sm.textContent = tr('Details'); const pre = document.createElement('pre'); pre.textContent = cs; more.append(sm, pre); row.appendChild(more); } }
+        // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away, in the house fold (plain-words techFold, «Details»)
+        { const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\n'), { summary: 'details', mono: true }) : null; if (more) row.appendChild(more); }
         if (h.dialHealth) row.appendChild(secondDialerLine(h.dialHealth)); // lane host-stale-dialer (B-6136)
       }
       // Surface a FAILED probe in the row itself (real report: red dot with

@@ -211,7 +211,8 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     const hadHold = !!(cures[key] && cures[key].held);
     if (hadHold) cures[key].held = null;
     if (!rec) { if (hadHold) { save(); try { bcast(); } catch { } } return false; }
-    if (userTodos && userTodos.isHeldUnread?.()) { if (hadHold) save(); return false; }   // B-44f3: For you held unread — «gone» is unread there: keep the record (its retract would be refused — the item would stay open for good); the next report after the read resolves it
+    if (hadHold) save();
+    if (userTodos && userTodos.isHeldUnread?.()) return false;   // B-44f3: For you held unread — «gone» is unread there: keep the record (its retract would be refused — the item would stay open for good); the next report after the read resolves it
     retract(rec); delete ledger[key]; save();
     log(`[device-upgrade] ${rec.machine}: agent reports ${verOf(version) || '?'} — the stuck-upgrade item is resolved`);
     try { bcast(); } catch { }

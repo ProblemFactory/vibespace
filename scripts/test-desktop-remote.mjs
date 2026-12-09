@@ -447,7 +447,7 @@ console.log('§8 the link dies MID-OP, and a long run past its deadline (C2 veri
   dm4.stop();
   // CONTROL: the pre-fix client (mux.onDead left conn.pending alone) waits out the request's own timeout — bounded here
   const clSrc = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf8');
-  const fixLine = "              for (const r of pending.values()) { try { r({ error: 'device link lost', linkLost: true }); } catch { } }\n              pending.clear();\n";
+  const fixLine = "                for (const r of pending.values()) { try { r({ error: 'device link lost', linkLost: true }); } catch { } }\n                pending.clear();\n";   // B-43ba road (i): the hello's tail sits inside openLink
   ok(clSrc.split(fixLine).length === 2, 'CONTROL setup: the in-flight reject is spelled once');
   const { DeviceManager: DMpre } = MUT.load('src/agentd/client.js', editAnchor(clSrc, fixLine, '\n\n', "src/agentd/client.js"), 'nopendingreject');
   process.env.HOME = home3; process.env.VIBESPACE_AGENTD_ROOT = rootOf(home3);

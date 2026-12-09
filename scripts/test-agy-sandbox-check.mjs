@@ -253,7 +253,7 @@ console.log('④ the machine a parameter: a paired machine answers its own fact 
   const AG = read('src/agentd/agentd.js'), CL = read('src/agentd/client.js');
   ok(/if \(msg\.op === 'probe-sandbox'\) \{[^\n]*\n\s*machineProbes\.nestedProcFact\(\)\.then\(/.test(AG) && /'producer-bounds' \/\*[^*]*\*\/, 'probe-sandbox' \/\* lane lg-providers/.test(AG),
     'PARITY: the device daemon answers `probe-sandbox` with the SAME function the hub calls for its own machine (no second ladder), and ADVERTISES it in its hello (its real-daemon leg: scripts/test-sysinfo-op.mjs, r6246 (H))');
-  const upAt = CL.indexOf('            resolve(this._conn);\n            try { this.probeSandbox(); } catch { }');
+  const upAt = CL.indexOf('              resolve(this._conn);\n              try { this.probeSandbox(); } catch { }');   // B-43ba road (i): the hello's tail sits inside openLink
   ok(upAt > 0, 'THE ASK AT LINK-UP (r6246 (B)): the hub asks a paired machine\'s fact right after its link opens — never at a create');
   const DC = require(path.join(REPO, 'src/agentd/client.js'));
   const proto = Object.values(DC).map((v) => v && v.prototype).find((p) => p && p.probeSandbox && p.sandboxFactNow);

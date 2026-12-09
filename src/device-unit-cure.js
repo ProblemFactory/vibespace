@@ -17,7 +17,8 @@
  *         cured installer's own text ⇒ CURE; anything else (a person's edit, a link, a file the manager does not read) ⇒ HELD, said,
  *         never touched.
  *   STEP 2, WRITE AND READ AGAIN (cureLine): the text compared again IN THE SAME LINE, by its own bytes (no digest tool, R4); written
- *     beside with the mode of the file it replaces (cp -p), renamed over it, the manager told to read its files again (NEVER a restart),
+ *     beside with the mode of the file it replaces (cp -p), its data synced (sync_file: `sync -d`, never the machine — a failed sync
+ *     fails the write; a machine whose sync has no data-only form says so), renamed over it, the manager told to read its files again (NEVER a restart),
  *     then the manager's own show. readBackVerdict: cured only on the manager's KillMode=process (curedOf). OOMPolicy is written but
  *     never required (R3): a manager too old to know the key answers nothing for it.
  * The row's words are the client's (src/lib/exit-access-dialog.js unitCureText); this module gives the facts. The ORCH is
@@ -26,6 +27,7 @@
  * Gate: scripts/test-device-unit-cure.mjs.
  */
 const { curedOf, parseShow, CURED_KILL_MODE } = require('./agentd/reexec.js');
+const { SYNC_FILE } = require('./install-slot.js');   // PURE: THAT FILE's data synced before its rename, never the machine (B-bcb8)
 
 // THE TEXTS A RELEASED INSTALLER WROTE (scripts/vibespace-agentd-install.sh's unit heredoc, its whole history: R2). Each is the heredoc's
 // body as the installer's shell expands it; $KEY, $ROOT and $NODE_BIN are the machine's own. The census leg reads the history and
@@ -144,12 +146,13 @@ function cureLine({ key, accepted, cured } = {}) {
   if (!KEY_RE.test(String(key || ''))) throw new Error('cureLine: the key is not an installer key');
   if (typeof accepted !== 'string' || typeof cured !== 'string' || /'/.test(accepted + cured)) throw new Error('cureLine: a text is missing or holds a single quote');
   return [
+    SYNC_FILE,
     `U=${sq(unitOf(key))}; F="$HOME/.config/systemd/user/$U"; T="$F.vs-cure"`,
     `O=${sq(accepted)}`,
     `N=${sq(cured)}`,
     // THE SECOND CHECK (R4), in the same line: the file is the text step 1 read, byte for byte (a trailing x keeps its last line ends)
     `if [ -L "$F" ] || [ ! -f "$F" ] || [ "$(cat "$F"; printf x)" != "\${O}x" ]; then echo '${MARK} CHANGED'; exit 0; fi`,
-    `if cp -p "$F" "$T" && printf '%s' "$N" > "$T" && mv -f "$T" "$F"; then echo '${MARK} WRITTEN'; else rm -f "$T"; echo '${MARK} WRITE-FAILED'; exit 0; fi`,
+    `if cp -p "$F" "$T" && printf '%s' "$N" > "$T" && sync_file "$T" && mv -f "$T" "$F"; then echo '${MARK} WRITTEN'; else rm -f "$T"; echo '${MARK} WRITE-FAILED'; exit 0; fi`,
     RUNTIME,
     `if E=$(systemctl --user daemon-reload 2>&1); then echo '${MARK} RELOADED'; else printf '${MARK} RELOAD-FAILED %s\\n' "$(printf '%s' "$E" | tail -n 1)"; fi`,
     showOf(['KillMode', 'OOMPolicy', 'Restart']),

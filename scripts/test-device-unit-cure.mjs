@@ -162,7 +162,7 @@ const insideOf = (text) => `VS-CURE CG 0::/user.slice/user@1000.service/app.slic
   const p = UC.parseRead(r1.stdout);
   const word = (w) => (p.lines.find(([k]) => k === w) || [])[1];
   ok(r1.status === 0 && word('ROOT') === AROOT && word('KEY') === RKEY && word('PATH') === RFILE && p.file === B, 'STEP 1 by a real sh: the root, the installer\'s key for it, the file\'s place and its EXACT bytes', { out: r1.stdout.slice(0, 800), err: r1.stderr });
-  ok(calls().length === 1 && gateOf(/^--user show -p KillMode -p Restart -p FragmentPath -p DropInPaths agentd$/.test(calls()[0].replace(RUNIT, 'agentd'))) && !calls().some((c) => /reload|stop|restart|start/.test(c)), 'step 1 asks the manager ONE show of its unit, by name — no reload, no stop, no start', calls());
+  ok(calls().length === 1 && gateOf(/^--user show -p KillMode -p Restart -p FragmentPath -p DropInPaths agentd$/.test(calls()[0].replace(RUNIT, 'agentd'))) && !calls().some((c) => ['daemon-reload', 'stop', 'restart', 'start'].includes(c.split(' ')[1])), 'step 1 asks the manager ONE show of its unit, by name — no reload, no stop, no start', calls());
   ok(UC.verdictOfRead(r1.stdout).why === 'outside' || UC.verdictOfRead(r1.stdout).inside === null, 'this suite\'s own shell is in no such unit: outside (or not read) — the verdict reads the real line');
   fs.writeFileSync(RFILE, B.replace(/\n$/, '')); const nonl = UC.parseRead(sh(UC.readLine()).stdout).file;
   ok(nonl === B.replace(/\n$/, ''), 'a file with no line end at its end is read byte for byte too');
@@ -174,7 +174,7 @@ const insideOf = (text) => `VS-CURE CG 0::/user.slice/user@1000.service/app.slic
   const b = UC.readBackVerdict(r2.stdout);
   ok(b.cured && b.read === 'process' && b.oom === 'continue' && b.reload === 'ok' && fs.readFileSync(RFILE, 'utf-8') === UC.render(UC.CURED_FORM, rvars), 'STEP 2: the cured text written, the manager read it again, its show reads KillMode=process — CURED', { out: r2.stdout, b });
   ok((fs.statSync(RFILE).mode & 0o777) === 0o640 && !fs.existsSync(RFILE + '.vs-cure'), 'the file keeps the mode of the file it replaced (cp -p); nothing left beside it (R4)', (fs.statSync(RFILE).mode & 0o777).toString(8));
-  ok(calls().length === 2 && calls()[0] === '--user daemon-reload' && gateOf(/^--user show /.test(calls()[1])) && !calls().some((c) => /restart|stop|start/.test(c)), 'step 2 asks the manager to read its files again, then one show — NEVER a restart, a stop or a start', calls());
+  ok(calls().length === 2 && calls()[0] === '--user daemon-reload' && gateOf(/^--user show /.test(calls()[1])) && !calls().some((c) => ['stop', 'restart', 'start'].includes(c.split(' ')[1])), 'step 2 asks the manager to read its files again, then one show — NEVER a restart, a stop or a start', calls());
   // a person's edit between the two steps: CHANGED, nothing written, nothing reloaded
   fs.writeFileSync(RFILE, B); sh('systemctl --user daemon-reload');
   const v2 = UC.verdictOfRead(insideOf(sh(UC.readLine()).stdout));
@@ -275,7 +275,7 @@ console.log('④b the hello end to end (the real Mux): the read IN FRONT of the 
   const curedBack = 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=process\n';
   const a = await e2e({ answers: ['VS-CURE NO-ROOT\n'] });
   ok(a.ops.join() === 'hello,run-cmd,upgrade' && a.facts[0].state === 'fine' && a.acts.some((l) => l.op === 'run-cmd' && l.by === 'system:unit-cure' && l.ok === true), 'a Linux agent: the read through its run-cmd IN FRONT of the ok (one act line, system:unit-cure), then the push in the release\'s place — before any ok', { ops: a.ops, facts: a.facts });
-  ok(a.connected === false, '…and the hello ends as the release\'s push ends (here the fake agent refuses the bundle: the push\'s own refusal branch, as ever)');
+  ok(a.connected !== true, '…and no link opens on that line: the fake agent refuses the bundle, and the push\'s own refusal branch ends the hello, as ever');
   const c = await e2e({ answers: [answer({ cg: `0::/user.slice/user@1000.service/app.slice/${UNIT}` }), curedBack] });
   ok(c.ops.join() === 'hello,run-cmd,run-cmd,upgrade' && c.facts[0].state === 'cured' && c.runs.length === 2 && gateOf(/^U='vibespace-device-agentd\.service'/.test(String(c.runs[1].args[1]))), 'inside its unit, a released form: read, CURED, read back — all before the ok — then the push', { ops: c.ops, facts: c.facts });
   const h = await e2e({ answers: [answer({ file: 'a person\'s own text\nExecStart=x\n' })] });
@@ -359,12 +359,13 @@ console.log('④b the hello end to end (the real Mux): the read IN FRONT of the 
   // the agent's OWN refusal (its list changed since the greeting): op-refused under the read's id — taken by its name, at once
   const refuses = { from: '2.369.100', run: (m, mux) => mux.control({ op: 'op-refused', id: m.id, code: 'op-not-allowed', flag: 'run', error: 'this machine\'s allow list leaves run off' }) };
   const f1 = await dial(DeviceManager, [refuses]);
-  ok(f1.conn !== null && f1.facts.length === 1 && f1.facts[0].why === 'commands-off' && f1.conns[0].ops.join() === 'hello,run-cmd,ok' && f1.ms < 800, 'the agent\'s own refusal of the read is taken BY ITS NAME at once — commands off, the link opens as it is (never read as silence)', { facts: f1.facts, ms: f1.ms, ops: f1.conns[0].ops });
+  ok(f1.conn !== null && f1.facts.length === 1 && f1.facts[0].why === 'commands-off' && f1.conns[0].ops.join() === 'hello,run-cmd,ok', 'the agent\'s own refusal of the read is taken BY ITS NAME — commands off, the link opens as it is (never read as silence)', { facts: f1.facts, ms: f1.ms, ops: f1.conns[0].ops });
   let m2 = anchored(csrc, "(m.op === 'cmd-result' || m.op === 'op-refused') && m.id === id", "m.op === 'cmd-result' && m.id === id", 'the refusal no longer taken');
   m2 = anchored(m2, '{ waitMs: ms + 5000, gate }', '{ waitMs: 900, gate }', 'its wait shortened');
   const RED2 = MM.load('src/agentd/client.js', m2, 'refusal-as-silence').DeviceManager;
   const f2 = await dial(RED2, [refuses]);
-  ok(f2.facts.length === 1 && f2.facts[0].why === 'door' && f2.ms >= 900, 'RED (the refusal not taken): it is read as the door\'s silence, after the whole wait — the leg above is red on it', { facts: f2.facts, ms: f2.ms });
+  ok(f2.facts.length === 1 && f2.facts[0].why === 'door', 'RED (the refusal not taken): it is read as the door\'s silence — the leg above is red on it', { facts: f2.facts, ms: f2.ms });
+  ok(f1.ms < f2.ms, 'the refusal is taken AT ONCE: its hello ends before the red copy\'s, which waits out its whole wait (a control measured in this run)', { refusal: f1.ms, red: f2.ms });
   // THE PINS (R5): every door that makes a running agent update itself is reached only past the read's verdict on Linux
   const src = read('src/agentd/client.js');
   const calls = (re) => (src.match(re) || []).length;
@@ -410,7 +411,8 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
     'R8: ONE short sentence — «ends its conversations» only on a kill mode read inside the unit; «may» without the cgroup line; an unread setting claims nothing', fn.slice(0, 300));
   ok(!fn.includes('keeps the conversations') && fn.includes('it fixes the setting before it stops the agent.') && fn.includes('it REPLACES this file with the installer\\\'s own text.') && fn.includes('now - c.did.at < WEEK_MS'), 'the install command fixes the setting BEFORE it stops the agent (never «keeps the conversations»: a terminal conversation ends at any agent exit), it replaces a file not the installer\'s, and the «fixed» fact leaves the row after a week (r10421 (5))');
   const sbm = read('src/lib/sidebar-mounts.js'), mag = read('src/lib/manage-agents.js');
-  ok(gateOf(sbm.includes("const cs = unitCureSteps(h); if (cs) { const more = document.createElement('details'); more.className = 'mounts-errline-details';")) && gateOf(mag.includes("const cs = unitCureSteps(h); if (cs) { const more = document.createElement('details'); more.className = 'mounts-errline-details';")), 'the steps live one press away, in the row\'s existing Details fold, on the sidebar row and in Manage Agents (no new control)');
+  const FOLD = "const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\\n'), { summary: 'details', mono: true }) : null;";
+  ok(gateOf(sbm.includes(FOLD)) && gateOf(mag.includes(FOLD)), 'the steps live one press away, in the house fold (plain-words techFold, «Details»), on the sidebar row and in Manage Agents (no new control)');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const keys = [...fn.matchAll(/t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'")).concat(["Before it updates, the hub checks and fixes the agent's service setting so that the update does not end the machine's conversations."]);
   const missing = keys.filter((k) => !zh.includes(JSON.stringify(k)) || !ja.includes(JSON.stringify(k)));

@@ -3615,8 +3615,8 @@ export function installManageAgents(App, ctx = {}) {
           const rtl = runtimeLineEl(h.runtime, { dial: isDialDev });
           sum.appendChild(rtl.el);
           det.appendChild(sum);
-          // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away — inside the machine's own fold, a Details of the failure line's form
-          { const cs = unitCureSteps(h); if (cs) { const more = document.createElement('details'); more.className = 'mounts-errline-details'; const sm = document.createElement('summary'); sm.textContent = t('Details'); const pre = document.createElement('pre'); pre.textContent = cs; more.append(sm, pre); det.appendChild(more); } }
+          // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away — inside the machine's own fold, the house fold (plain-words techFold, «Details»)
+          { const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\n'), { summary: 'details', mono: true }) : null; if (more) det.appendChild(more); }
           // lane-pairing ③⑥: two human-triggered tools per machine — its dial history (the device's own record, the
           // `dial-status` op; never fetched on render) and "Who can use it…" (the exit dialog)
           {

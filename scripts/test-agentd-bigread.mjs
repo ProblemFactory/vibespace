@@ -6,7 +6,14 @@
 // transcript cached as a 256KB prefix and stamped complete → permanently
 // ancient chat history), and runStream dropped the queued stdout tail of a
 // fast-exiting producer (usage scans, streamed downloads). Both are now
-// COUNT-GATED. Run: node scripts/test-agentd-bigread.mjs
+// COUNT-GATED.
+// B-43ba ROAD (i)'s DOOR (主开发 r10421 (3)): the hub's two lines for a paired machine's unit (src/device-unit-cure.js) through THIS
+// real agent's command door — a line of many lines with quoted blocks — on both of the hub's roads (the opened link's _request and the
+// send before the hello's ok, _sendBeforeOk): the reply's file bytes equal a planted released unit's, the verdict «cure» (the reply's
+// cgroup line replaced by the unit's, said: this agent's group is the run's), the cured text on disk byte for byte with its mode, read
+// back «cured», over a stand-in manager first on the agent's spawn PATH (and in the planted home's ~/.local/bin, which the agent puts
+// first); its red: the same reply one byte short at the file's end is held «not an installer's text».
+// Run: node scripts/test-agentd-bigread.mjs
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync } from 'node:child_process';
@@ -24,6 +31,28 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-bigread-'));
 process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'agentd');
 process.env.VIBESPACE_NODE_MODULES = path.join(repo, 'node_modules');
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir, { recursive: true });
+// B-43ba road (i)'s door: the agent inherits a planted home, a stand-in manager first on its PATH, the manager's runtime folder named
+const UC = require('../src/device-unit-cure.js');
+const DOOR_HOME = path.join(tmp, 'home'), DOOR_SC = path.join(tmp, 'sc'), DOOR_BIN = path.join(DOOR_SC, 'bin'), DOOR_RUN = path.join(tmp, 'run');
+for (const d of [DOOR_BIN, DOOR_RUN, path.join(DOOR_HOME, '.config', 'systemd', 'user'), path.join(DOOR_HOME, '.local', 'bin')]) fs.mkdirSync(d, { recursive: true });
+const DOOR_STANDIN = [
+  '#!/bin/sh',
+  'printf \'%s\\n\' "$*" >> "$SC_DIR/calls"',
+  'for a in "$@"; do last=$a; done',
+  'case "$1 $2" in',
+  '  "--user daemon-reload")',
+  '    for f in "$HOME"/.config/systemd/user/*.service; do [ -f "$f" ] || continue; m=control-group; grep -qx "KillMode=process" "$f" && m=process; printf "%s\\n" "$m" > "$SC_DIR/mode.$(basename "$f")"; done',
+  '    exit 0;;',
+  '  "--user show")',
+  '    m=$(cat "$SC_DIR/mode.$last" 2>/dev/null || echo control-group)',
+  '    printf "KillMode=%s\\nRestart=always\\nFragmentPath=%s\\nDropInPaths=\\n" "$m" "$HOME/.config/systemd/user/$last"',
+  '    if [ "$m" = process ]; then echo OOMPolicy=continue; else echo OOMPolicy=stop; fi',
+  '    exit 0;;',
+  'esac',
+  'exit 0',
+].join('\n') + '\n';
+for (const f of [path.join(DOOR_BIN, 'systemctl'), path.join(DOOR_HOME, '.local', 'bin', 'systemctl')]) fs.writeFileSync(f, DOOR_STANDIN, { mode: 0o755 });
+process.env.HOME = DOOR_HOME; process.env.PATH = `${DOOR_BIN}:${process.env.PATH || '/usr/bin:/bin'}`; process.env.XDG_RUNTIME_DIR = DOOR_RUN; process.env.SC_DIR = DOOR_SC;
 
 let failed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
@@ -89,6 +118,36 @@ try {
     const rr = await dm.fsReadRange(sysFile, 0, st.size);
     check(`r7308 a REAL short read on the real daemon (${sysFile}: stat ${st.size}, read ${truth.length}): the bytes READ, counted — never ${st.size} with zeros`,
       rr.counted === true && rr.data.length === truth.length && rr.data.equals(truth) && !rr.data.includes(0), `counted ${rr.counted}, ${rr.data.length} bytes, zeros ${rr.data.includes(0)}`);
+  }
+  // ── B-43ba road (i): THE TWO LINES THROUGH THIS REAL AGENT's COMMAND DOOR, on both of the hub's roads ──
+  {
+    const ROOT = process.env.VIBESPACE_AGENTD_ROOT, KEY = path.basename(ROOT), UNIT = UC.unitOf(KEY), FILE = path.join(DOOR_HOME, '.config', 'systemd', 'user', UNIT);
+    const vars = { key: KEY, root: ROOT, node: process.execPath };
+    const PLANTED = UC.render(UC.ACCEPTED_FORMS.find((f) => f.id === 'device-root').text, vars), CURED = UC.render(UC.CURED_FORM, vars);
+    const insideOf = (text) => `VS-CURE CG 0::/user.slice/user@1000.service/app.slice/${UNIT}\n` + String(text).replace(/^VS-CURE CG .*\n?/gm, '');
+    const calls = () => { try { return fs.readFileSync(path.join(DOOR_SC, 'calls'), 'utf-8').trim().split('\n').filter(Boolean); } catch { return []; } };
+    const verbs = (c) => c.split(' ')[1];
+    const viaRequest = (line, ms) => dm._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + 5000, by: 'system:unit-cure' }, { asked: null });
+    const viaBeforeOk = (line, ms) => dm._sendBeforeOk(dm._conn.mux, dm._conn.info, { op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, by: 'system:unit-cure' }, { waitMs: ms + 5000 });
+    for (const [label, run] of [['the opened link\'s one send point (_request)', viaRequest], ['the send before the hello\'s ok (_sendBeforeOk)', viaBeforeOk]]) {
+      fs.writeFileSync(FILE, PLANTED); fs.chmodSync(FILE, 0o640);
+      await run('systemctl --user daemon-reload', 10000);
+      fs.rmSync(path.join(DOOR_SC, 'calls'), { force: true });
+      const r1 = await run(UC.readLine(), 10000);
+      const p = UC.parseRead(r1.stdout);
+      const word = (w) => (p.lines.find(([k]) => k === w) || [])[1];
+      check(`B-43ba door, ${label}: the REAL door carries the read's ${UC.readLine().split('\n').length} lines and hands back the file's bytes WHOLE (${PLANTED.length} bytes), the agent's own root and its installer key`, r1.code === 0 && p.file === PLANTED && word('KEY') === KEY && word('ROOT') === ROOT && word('PATH') === FILE, String(r1.stdout).slice(0, 900) + ' / ' + String(r1.stderr || '').slice(0, 300));
+      check(`B-43ba door, ${label}: the read asked the manager ONE show, nothing else`, calls().length === 1 && verbs(calls()[0]) === 'show', JSON.stringify(calls()));
+      const v = UC.verdictOfRead(insideOf(r1.stdout));
+      check(`B-43ba door, ${label}: the verdict over that reply (its cgroup line the unit's): CURE, the released form`, v.act === 'cure' && v.form === 'device-root' && v.accepted === PLANTED, JSON.stringify(v).slice(0, 300));
+      fs.rmSync(path.join(DOOR_SC, 'calls'), { force: true });
+      const r2 = await run(UC.cureLine(v), 20000);
+      const b = UC.readBackVerdict(r2.stdout);
+      check(`B-43ba door, ${label}: the REAL door carries the cure's quoted blocks — the cured text on disk byte for byte, its mode kept, read back «cured»`, b.cured && b.read === 'process' && fs.readFileSync(FILE, 'utf-8') === CURED && (fs.statSync(FILE).mode & 0o777) === 0o640, String(r2.stdout).slice(0, 600) + ' / ' + String(r2.stderr || '').slice(0, 300));
+      check(`B-43ba door, ${label}: the cure asked one reload and one show — never a restart, a stop or a start`, calls().length === 2 && verbs(calls()[0]) === 'daemon-reload' && verbs(calls()[1]) === 'show', JSON.stringify(calls()));
+      const cut = UC.verdictOfRead(insideOf(String(r1.stdout).replace('\nVS-CURE-FILE-END', 'VS-CURE-FILE-END')));
+      check(`B-43ba door, RED (${label}): a reply one byte short at the file's end is HELD «not a text an installer wrote» — the legs above see a door that does not carry the bytes whole`, cut.act === 'hold' && cut.why === 'text', JSON.stringify(cut).slice(0, 200));
+    }
   }
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
