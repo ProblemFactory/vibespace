@@ -80,8 +80,22 @@ const reqOf = (sc, rfs, body) => ({ body, query: {}, headers: {}, socket: {}, ap
 const call = async (fn, sc, rfs, body) => { const res = answer(); try { await fn(reqOf(sc, rfs, body), res); } catch (e) { res.threw = e.message; } return res; };
 const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null);
 const standing = (sc, roots, name = 'site') => { for (const r of roots) sc.put(path.join(r, name, 'keep.txt'), 'kept\n'); };
-// an op's end: its record leaves «running» (a counted ceiling of 2 ms turns, never a clock), then the after-step's turn
-const ended = async (ops, id) => { for (let i = 0; i < 2500 && ops.get(id) && ops.get(id).status === 'running'; i++) await new Promise((r) => setTimeout(r, 2)); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); return ops.get(id) || null; };
+// an op's end: its record leaves «running», then the after-step's turn. 主开发 r10519 / r10521: WAITED BY THE CLOCK with a NAMED BOUND —
+// the helper waited for a COUNT of 2 ms polls (5 s at the least, never a time it said), and at 2.369.439's hosted run (load 7.6–9.6) a
+// real shell merge outlasted it: the leg read its facts over a merge still running (the product said «running», which was true). Now the
+// op's own end is waited up to OP_END_MS by the clock; past it the op comes back marked `late` and the helper says so BY NAME — red, never
+// read as a refused or failed move. Every op's status and time are printed («· op …»).
+const OP_END_MS = 30000;
+const ended = async (ops, id, { boundMs = OP_END_MS, say = true } = {}) => {
+  const t0 = Date.now();
+  while (ops.get(id) && ops.get(id).status === 'running' && Date.now() - t0 < boundMs) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+  const op = ops.get(id) || null, ms = Date.now() - t0;
+  if (!op) return null;
+  const late = op.status === 'running';
+  if (say) { console.log(`  · op ${id}: ${op.status} in ${ms} ms`); if (late) ok(false, `r10521: the op ${id} did not end within ${boundMs / 1000} s by the clock (still «running») — its leg's facts are not read as a refused or failed move`); }
+  return { ...op, waitedMs: ms, late };
+};
 // r6106: THE ROUTE's LEG SENDS WHAT THE PAGE SENDS. The page's module does not load in node (it imports the page's DOM helpers), so each
 // body is built by the page's OWN two expressions, copied here and PINNED to the page's source (⓪ goes red when either changes shape):
 // the host builder of src/lib/file-explorer.js `_here()` and the paste's body in src/lib/file-explorer-ops.js `_paste` (a remote Cut:
@@ -96,10 +110,12 @@ const renameBody = (oldPath, newPath, host) => hbOf(host)({ oldPath, newPath });
 // «exists» = the Overwrite question; else a failure with its words)
 const paste = async (fns, sc, rfs, body) => {
   const res = answer(); await fns.moveRoute(reqOf(sc, rfs, body), res); const id = res.body && res.body.opId, end = id ? await ended(fns.ops, id) : null;
-  const code = !end ? res.code : end.status === 'done' ? 200 : end.error === 'exists' ? 409 : 400;
-  return { code, body: end ? (end.status === 'done' ? { success: true } : { error: end.error, code: end.code, params: end.params }) : res.body, end, id };
+  const code = !end ? res.code : end.late ? 'late' : end.status === 'done' ? 200 : end.error === 'exists' ? 409 : 400;   // r10521: a late op is no refusal
+  return { code, body: end ? (end.late ? { late: true, status: end.status, waitedMs: end.waitedMs } : end.status === 'done' ? { success: true } : { error: end.error, code: end.code, params: end.params }) : res.body, end, id };
 };
 try {
+  { const stuck = new Map([['tf-planted', { status: 'running', error: null }]]), e = await ended(stuck, 'tf-planted', { boundMs: 60, say: false }), done = await ended(new Map([['tf-done', { status: 'done', error: null }]]), 'tf-done', { boundMs: 60, say: false });
+    ok(!!e && e.late === true && e.status === 'running' && e.waitedMs >= 60 && !!done && done.late === false, 'r10521 CONTROL: an op that never leaves «running» comes back LATE at its bound by the clock (here 60 ms), one that ended does not', { e, done }); }
   console.log('⓪ the legs\' bodies are the page\'s: its host builder, its paste body, its rename body — pinned to its source');
   {
     const FE = src('src/lib/file-explorer.js'), OPS = src('src/lib/file-explorer-ops.js');
@@ -124,7 +140,7 @@ try {
     ok(ask.code === 409 && ask.body.error === 'exists' && over.code === 200 && !sc.calls.pool.length
       && read(path.join(dest, 'keep.txt')) === 'kept\n' && read(path.join(dest, 'a.txt')) === 'the remote file\n' && !fs.existsSync(path.join(dest, 'proj')) && !fs.existsSync(from) && read(sc.onHub(path.join(dest, 'keep.txt'))) === 'kept\n'
       && read(r0.onHub(path.join(r0.home, 'site/keep.txt'))) === null,
-      `409 first; with Overwrite merged THERE (keep.txt stays, a.txt landed, the source gone after) — THIS machine untouched; RED (the release's routing with Overwrite, in a copy): THIS machine's standing «site» REMOVED`, { ask: ask.body, over: over.body });
+      `409 first; with Overwrite merged THERE (keep.txt stays, a.txt landed, the source gone after) — THIS machine untouched; RED (the release's routing with Overwrite, in a copy): THIS machine's standing «site» REMOVED`, { ask: ask.body, over: over.body, ops: [ask, over].map((x) => x.end ? `${x.end.status} in ${x.end.waitedMs} ms` : 'no op') });
   }
   console.log('③ `~` paths (an API caller\'s body — the page sends the absolute paths it lists): the probe asks about the SAME path the move moves — that machine\'s home');
   {
