@@ -3158,6 +3158,9 @@ class ChatView {
       // holds lands by line — the jump read round its line, then the card whose id equals the hit's (chat-view-seek jumpToFileMatch)
       jumpToFileMatch: (m) => this.jumpToFileMatch(m),
       jumpMissOf: () => this._jumpMiss || null,   // 主开发 r9484 MUST 2: why that jump drew no card (chat-view-seek _seekTeleport), said in the bar
+      // 主开发 r10702 (c): the road's mark of the file its lines belong to (the start's, else the map's — E7 step two's law 1): the bar's
+      // page asks carry it, so a search paged across a moved file is refused by name and started again in the present file
+      fileMark: () => this._gapStartFile || this._gapMapFile || null,
       // a REVEAL positions the viewport without any event the message list can
       // see — it must end the resume settle like a wheel does
       // the revealed card stays in the accessibility tree even when a settle

@@ -75,16 +75,20 @@ export function notSearchedWords(list) {
 export function oldWayWords(road) {
   return road === 'file' ? t('searched the old way: quoted words, results past the first 500 and notices of this hub are left out') : t('searched the old way: only the messages this hub has loaded');
 }
+/** 主开发 r10702 (c): the search was started again in the present file — what it had found were lines of the file before it moved;
+ *  and, moved AGAIN while that search ran, it stops (a refusal its own: `file-moved`) and says so — never «No results» */
+const MOVED_WORDS = () => t('This conversation\'s saved history moved (forked or replaced) — searched again in it as it is now');
+const failedWords = (failed) => (failed === 'file-moved' ? t('This conversation\'s saved history moved again while it was searched — press Enter to search it as it is now') : searchFailedWords(failed));
 /** THE STATUS LINE of one search (PURE): the count says what it covered, and a part not read is said beside it — never «No results»
  *  alone for a part not read. `q` = the page's OWN copy of the words (never the hub's: the answer carries none) */
-export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSearched = [], oldRoad = null, failed = null, stalled = false, miss = null, searched = true } = {}) {
+export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSearched = [], oldRoad = null, failed = null, stalled = false, miss = null, searched = true, moved = false } = {}) {
   const old = oldRoad ? oldWayWords(oldRoad) : '', ns = notSearchedWords(notSearched);
-  const end = [stalled ? t('Press Enter to search again') : '', miss ? landMissWords(miss) : ''];   // r9484: past AGAIN_MAX (Enter searches again); a hit not shown on its own card
+  const end = [stalled ? t('Press Enter to search again') : '', miss ? landMissWords(miss) : '', moved && failed !== 'file-moved' ? MOVED_WORDS() : ''];   // r9484: past AGAIN_MAX (Enter searches again); a hit not shown on its own card; r10702 (c): searched again in the present file
   if (going) return [idx ? t('{idx}/{n} for «{q}» — searching older…', { idx, n, q }) : t('{n} found for «{q}» — searching older…', { n, q }), old, ns, ...end].filter(Boolean).join(' · ');
-  if (!n && failed) return [searchFailedWords(failed), old, ns, ...end].filter(Boolean).join(' · ');
+  if (!n && failed) return [failedWords(failed), old, ns, ...end].filter(Boolean).join(' · ');
   if (!n && !searched) return [t('No line of the file searched yet'), old, ns, ...end].filter(Boolean).join(' · ');   // r9687 (c): not one line walked (every answer «ask again»): never «No results in what was searched»
   if (!n) return [ns ? t('No results in what was searched') : t('No results'), old, ns, ...end].filter(Boolean).join(' · ');
-  return [`${idx}/${n}`, old, ns, failed ? searchFailedWords(failed) : '', ...end].filter(Boolean).join(' · ');
+  return [`${idx}/${n}`, old, ns, failed ? failedWords(failed) : '', ...end].filter(Boolean).join(' · ');
 }
 
 /**
@@ -102,7 +106,7 @@ class ChatSearch {
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark }) {
     this._messageList = messageList;
     this._getSessionIds = getSessionIds;
     this._getSessionId = getSessionId;
@@ -110,6 +114,7 @@ class ChatSearch {
     this._getWindowBounds = getWindowBounds;
     this._jumpToFileMatch = jumpToFileMatch || null;
     this._jumpMissOf = jumpMissOf || null;
+    this._fileMark = fileMark || null;   // 主开发 r10702 (c): the view's road's mark of the file its lines belong to (law 1), or null
     // A reveal SCROLLS the list from outside its own event listeners — the
     // owner needs to know a reader positioned the view (desktop-resume re-tail).
     this._onNav = onNav || null;
@@ -255,6 +260,9 @@ class ChatSearch {
     base.set('asker', this._asker || (this._asker = askerToken()));   // r9484 (b): this bar's own token, made once
     const S = (this._pages = { going: true, notSearched: [], oldRoad: null, failed: null });
     Object.assign(S, { pending: [], again: 0, stalled: false, walked: false });   // r9484 MUST 1: the spans of a page asked again (said meanwhile), its asks in a row, stopped past AGAIN_MAX
+    // 主开发 r10702 (c) — LAW 1 AT THE SEARCH BAR: every page ask carries the ROAD's mark of the file its lines are lines of (the view's own
+    // mark, the one its jumps carry); the hub refuses a moved file by name (an adopted fork, a replaced file) and names the present one
+    Object.assign(S, { file: (typeof this._fileMark === 'function' && this._fileMark()) || null, moved: false });
     const seen = new Set();
     let before = null, landed = false;
     const land = (i) => { landed = true; this._searchResultIdx = i; this._jumpToSearchResult(i); };
@@ -263,7 +271,7 @@ class ChatSearch {
       for (;;) {
         let data = null, failed = null;
         try {
-          const res = await fetch(`/api/session-history-gap?${base.toString()}${before != null ? `&before=${before}` : ''}`, { signal: ac.signal });
+          const res = await fetch(`/api/session-history-gap?${base.toString()}${before != null ? `&before=${before}` : ''}${S.file ? `&file=${encodeURIComponent(S.file)}` : ''}`, { signal: ac.signal });
           let body = null;
           try { body = await res.json(); } catch { body = null; }
           if (!res.ok) failed = (body && typeof body.code === 'string' && body.code) || 'unknown'; else data = body;   // E1: a refusal is said, never «No results»
@@ -273,6 +281,15 @@ class ChatSearch {
         }
         if (stale()) return;   // a newer search superseded this one (the hub dropped its ask too)
         if (this._bar?.classList?.contains('hidden')) return;   // the person closed the search: no older page is asked
+        // r10702 (c): THE FILE MOVED UNDER THE SEARCH — what it found are lines of a file it no longer is: dropped, and the search starts
+        // again in the PRESENT file (the refusal's mark), ONCE, said beside the count; moved again meanwhile: the search stops, said
+        if (data && data.refused === 'file-moved') {
+          this._serverSearchResults = []; seen.clear(); before = null; landed = false; this._searchResultIdx = -1;
+          if (S.moved || typeof data.file !== 'string' || !data.file) { S.failed = 'file-moved'; break; }
+          Object.assign(S, { moved: true, file: data.file, notSearched: [], oldRoad: null, pending: [], again: 0, stalled: false, walked: false });
+          this._updateSearchStatus();
+          continue;
+        }
         // row B-422c: a history the transcript reader refused cannot be searched — said, never «No results»
         if (data && data.notLoaded) {   // r1243 item 1: in the words of the door that refused
           const when = clockOf(retryAtOf(data, Date.now()) || Date.now(), { seconds: true });   // the hub's next try on this page's clock (its delay)
@@ -325,7 +342,7 @@ class ChatSearch {
     const S = this._pages || {};
     // E5: «N found for «words» — searching older…» while older pages are asked; then what it covered, what it could not read, the old way
     const ns = Array.isArray(S.pending) && S.pending.length ? (S.notSearched || []).concat(S.pending) : S.notSearched;   // r9484 MUST 1: a page asked again says its spans meanwhile
-    this._searchStatus.textContent = searchStatusWords({ n, idx, q: this._searchWords || this._searchQuery || '', going: !!(this._searching && S.going), notSearched: ns, oldRoad: S.oldRoad, failed: S.failed, stalled: !!S.stalled && !S.going, miss: this._landMiss || null, searched: S.walked !== false });
+    this._searchStatus.textContent = searchStatusWords({ n, idx, q: this._searchWords || this._searchQuery || '', going: !!(this._searching && S.going), notSearched: ns, oldRoad: S.oldRoad, failed: S.failed, stalled: !!S.stalled && !S.going, miss: this._landMiss || null, searched: S.walked !== false, moved: !!S.moved });
   }
 
   /** Expand collapsed content inside an element so highlights can paint */

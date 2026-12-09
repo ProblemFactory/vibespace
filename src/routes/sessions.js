@@ -137,7 +137,7 @@ function setup(ctx) {
     // E7 STEP TWO (主开发 r9479, law 1 — A POSITION NAMES ITS FILE): a line ask carries back the MARK of the file its line belongs to (`file`,
     // the hub's own short hash, src/transcript-service.js fileMark); the at road's answers name it
     const fileQ = typeof req.query.file === 'string' && req.query.file ? req.query.file : '';   // r9361: only an OLDER page is refused — a closed road's probe or teleport is answered as the release answers it
-    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1', always: at && !atWhy, mark: (at && !atWhy) || !!fileQ });   // r8097 (1): a person's press asks the machine
+    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1', always: (at && !atWhy) || (pageAsk && !!fileQ && !ref.host), mark: (at && !atWhy) || !!fileQ });   // r8097 (1): a person's press asks the machine
     // Carry a remote failure to the client: "no transcript" and "the machine
     // holding it was unreachable" produce the same empty view otherwise.
     // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
@@ -156,6 +156,11 @@ function setup(ctx) {
     const SEAM_CAUSES = new Set(['device-unreachable', 'transcript-unreadable']);
     const causeOf = (e) => (e && SEAM_CAUSES.has(e.code) ? e.code : null);   // r1243 / r1461: which door refused, when again (the pure answer below)
     if (refused) return readerRefused(refused);
+    // 主开发 r10702 (c), law 1 at the search bar: a page ask that carries the road's mark (`file`) of ANOTHER file — an adopted fork, a
+    // replaced file — is refused BY NAME before any read, with the present mark (the bar searches again in the present file, said). A
+    // file the hub holds whole is asked `always` for such an ask (its own machine only: a paired machine's road gets no mark), so its
+    // mark is read too; an ask with no mark is answered as before
+    if (pageAsk && fileQ && gap && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file });
     if (pageAsk) {
       // THE PAGE (src/transcript-service.js searchPage): { hits: [{ id, line, ts, role, preview, index?, hubOnly? }], covered, notSearched,
       // more, before } — a paired machine's with `oldWay` (ruling (1)). WHO MAY ASK: exactly who may ask this route — the owner's cookie
