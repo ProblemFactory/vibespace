@@ -620,11 +620,15 @@ router.post('/api/mkdir', async (req, res) => {
 // saved» — never «not saved» — and releases the file like the others; a write the pool shows NEVER STARTED is «not saved: it never
 // started». A landed write's reply names the text it saved (length + digest) — the page compares it with its box (law 2).
 const FW = require('../server/file-writes');
+// 主开发 r10683 R1: a save by the hub's own editor drops the kept states of the conversation its file names (src/kept-seed.js savedOver),
+// handed before the write on either road; with the switch off nothing of it runs
+const keptSaved = (p) => { try { require('../kept-seed').savedOver(String(p)); } catch { /* a cache: never a save's refusal */ } };
 router.post('/api/file/write', async (req, res) => {
   const R = rfs(req);
   const content = req.body.content || '';
   if (R) {
     const p = remotePath(req.body.path), machine = String(R.host);   // the machine by its id: no hosts lookup on this road (the page words it without the name)
+    keptSaved(p);
     // B-bcb8's save unit (r5900): the road's own answer rides to the page — «inPlace» only for a DIRECT write (no temp, or no room, on that
     // machine), once a machine, and only to a page that shows it — every page but one that asks `quiet` (a closing window, the pane
     // editor, a new empty file); on THIS request's own view of the RemoteFs
@@ -635,6 +639,7 @@ router.post('/api/file/write', async (req, res) => {
   }
   try {
     const p = safePath(req.body.path);
+    keptSaved(p);
     await FW.orderedWrite(`\n${p}`, () => sfs(req).call('writeFile', { path: p, content }));
     res.json({ success: true, saved: FW.savedOf(content) });
   } catch (err) {
