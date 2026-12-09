@@ -670,8 +670,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; if (e && FILE_FAULTS.has(e.code)) throw readRefusal(e); throw notReadYet(); }
     if (ans === undefined || !ans || !Array.isArray(ans.found)) throw notReadYet();   // past the page's own wait: the column goes on in the worker
     if (Array.isArray(ans.short) && ans.short.length) throw notReadYet();   // r10682 R2: a line that came back short is NOT READ — the page refused by name, never «running»
+    const N0 = require('./message-manager.js').PICTURE_N0;   // r10747 (3): the handed block's own picture ordinal, on the tree's own symbol
     return ans.found.filter((x) => x && x.rec && Number.isFinite(x.line)).sort((a, b) => a.line - b.line)
-      .map((x) => Object.defineProperty(x.rec, '__line', { value: x.line, enumerable: false, configurable: true, writable: true }));
+      .map((x) => { const blk = x.rec.message && Array.isArray(x.rec.message.content) ? x.rec.message.content[0] : null; if (blk && typeof blk === 'object' && Number.isInteger(x.n0) && x.n0 >= 0) blk[N0] = x.n0;
+        return Object.defineProperty(x.rec, '__line', { value: x.line, enumerable: false, configurable: true, writable: true }); });
   }
   async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false } = {}) {
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's

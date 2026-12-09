@@ -140,7 +140,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     + (s.turns ? s.turns.list.length * 200 + s.turns.cands.byteLength + s.turns.longs.size * 48 + (s.turns.pend.length + s.turns.unjudged.size + s.turns.later.size) * 64 : 0)
     + (s.cuts ? s.cuts.rows.length * 160 + (s.cuts.pend.length + s.cuts.unjudged.size + s.cuts.later.size) * 64 : 0)
     + (s.ids ? s.ids.hash.byteLength + s.ids.line.byteLength + 64 : 0)   // E4: the id column's two arrays, exactly
-    + (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 : 0);   // the result column's two arrays, exactly (主开发 r10571)
+    + (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) : 0);   // the result column's two arrays, exactly (主开发 r10571), and the stretch before it while scanned (r10747)
   function account(s) { if (s.dead) return; const b = countOf(s); bytes += b - s.counted; s.counted = b; }
   function touch(s) { sets.delete(s.fp); sets.set(s.fp, s); s.at = clock(); }
   // a fold whose pass is not done (its index, its walk, a long line out on its road) — never evicted while it was asked in the last
@@ -497,8 +497,10 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
    *  is followed to the file's end */
   const RES_NEEDLE = Buffer.from('"tool_use_id":"');
   const RES_ID_MAX = 128;   // a tool id's longest form kept (toolu_…, call_…); one longer is no id this column keeps
-  /** ONE STEP of the column's scan from its cursor: one window of whole lines, or one line longer than a window (its windows overlap) */
-  function resStep(s, ent, c, fd) {
+  /** ONE STEP of the column's scan from its cursor: one window of whole lines, or one line longer than a window (its windows overlap),
+   *  never past `end` (the stretch before the column stops at its first line). r10747 (1): a page's FIRST step is taken whatever the
+   *  candidates' read-backs spent of the page — every page moves the scan (a page never spent on reads alone, asked again for ever) */
+  function resStep(s, ent, c, fd, first = false, end = ent.totalLines) {
     const offs = ent.offsets, total = ent.totalLines, size = ent.size, lap = RES_NEEDLE.length + RES_ID_MAX + 1;   // lap: the windows' overlap — an id begun in it is taken in the next window
     const endOf = (k) => (k + 1 < total ? offs[k + 1] : size);
     const add = (h, k) => {
@@ -506,9 +508,9 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
       c.hash[c.n] = h; c.line[c.n++] = k;
     };
     const take = (v, q, k) => { const a = q + RES_NEEDLE.length, e = v.indexOf(0x22, a); if (e > a && e - a <= RES_ID_MAX) add(hash32(v.toString('latin1', a, e)), k); };
-    if (pageSpent()) throw more(offs[c.to], size);
+    if (!first && pageSpent()) throw more(offs[c.to], size);
     const b = chunkBuf(), a = offs[c.to];
-    let j = c.to; while (j < total && endOf(j) - a <= b.length) j++;
+    let j = c.to; while (j < end && endOf(j) - a <= b.length) j++;
     if (j === c.to) {   // one line longer than a window: its bytes in windows; a hit is taken in the window where it STARTS before the overlap
       const len = endOf(j) - a;
       for (let p = c.probe && c.probe.line === j ? c.probe.p : a; ;) {
@@ -529,6 +531,14 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     for (let q = v.indexOf(RES_NEEDLE); q !== -1; q = v.indexOf(RES_NEEDLE, q + 1)) take(v, q, upper(offs, a + q, c.to, j) - 1);
     c.to = j;
   }
+  /** r10747 (2): the stretch scanned before the column, joined to it once it reaches the column's first line (line-ascending: the
+   *  stretch's entries first) — the part already scanned is kept */
+  function resJoin(s, c) {
+    const p = c.pre, n = p.n + c.n; let cap = 1024; while (cap < n) cap *= 2;
+    const h = new Uint32Array(cap), l = new Uint32Array(cap);
+    h.set(p.hash.subarray(0, p.n)); h.set(c.hash.subarray(0, c.n), p.n); l.set(p.line.subarray(0, p.n)); l.set(c.line.subarray(0, c.n), p.n);
+    c.hash = h; c.line = l; c.n = n; c.from = p.from; c.pre = null; account(s);
+  }
   /** a record ANSWERS a call: a tool_result block of that very id, in a record that is no sidechain's (a helper's own conversation) */
   const answers = (rec, id) => !!rec && typeof rec === 'object' && !Array.isArray(rec) && !rec.isSidechain && !rec.parent_tool_use_id && !!rec.message
     && Array.isArray(rec.message.content) && rec.message.content.some((x) => !!x && x.type === 'tool_result' && x.tool_use_id === id);
@@ -542,32 +552,47 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     fp = keyOf(fp);
     const want = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter((x) => x.length > 0 && x.length <= RES_ID_MAX))];
     const ent = index(fp), s = sets.get(fp), start = Math.max(0, Math.min(Number(from) || 0, ent.totalLines));
+    const col = (at) => ({ from: at, to: at, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null });
     let c = s.res;
-    if (!c || start < c.from || start > c.to) { c = s.res = { from: start, to: start, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null }; account(s); }   // its first size counted when made
+    // r10747 (2): an ask past the column's end (a newer page) begins it again at its own line; an ask BEFORE its first line scans only the
+    // stretch before it (`pre`: from that ask's line up to the column's first) and joins it — a call nothing answers is followed to the
+    // file's end once, never once an older page
+    if (!c || start > c.to) { c = s.res = col(start); account(s); }   // its first size counted when made
+    else if (start < c.from && !(c.pre && c.pre.from <= start)) { c.pre = col(start); account(s); }
     const byHash = new Map();
     for (const id of want) { const h = hash32(id); if (!byHash.has(h)) byHash.set(h, []); byHash.get(h).push(id); }
     const found = new Map(), shortIds = new Set(), past = new Map(want.map((id) => [id, []])), tried = new Map(want.map((id) => [id, new Set()]));
     const endOf = (k) => (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size);
     const fd = fs.openSync(s.fp, 'r');
     let paging = false;   // a page spent mid-scan: the scan is IN FLIGHT (held between its pages: inPass); any other end leaves it at rest
+    let first = true;   // r10747 (1): this page's first step is taken whatever the read-backs spent
     try {
-      for (let ci = 0; ;) {
-        for (; ci < c.n; ci++) {
-          const hit = byHash.get(c.hash[ci]); if (!hit) continue;
-          const k = c.line[ci]; if (k < start || k >= ent.totalLines) continue;
-          for (const id of hit) {
-            if (found.has(id) || shortIds.has(id) || tried.get(id).has(k)) continue;
-            tried.get(id).add(k);
-            if (endOf(k) - ent.offsets[k] > _seam.line) { past.get(id).push(k); continue; }   // past the LINE BOUND — never read, never parsed
-            let text;
-            try { text = lineText(fd, ent, k, null, 0); } catch (e) { if (e && e.code === SHORT) { shortIds.add(id); continue; } throw e; }   // r10682 R2: not read, said
-            if (text === null) { past.get(id).push(k); continue; }
-            let rec; try { rec = JSON.parse(text.trim()); } catch { continue; }
-            if (answers(rec, id)) found.set(id, { id, line: k, rec });   // read back: this very id's result
+      for (const seen = new Map(); ;) {
+        for (const g of c.pre ? [c.pre, c] : [c]) {
+          let ci = seen.get(g) || 0;
+          for (; ci < g.n; ci++) {
+            const hit = byHash.get(g.hash[ci]); if (!hit) continue;
+            const k = g.line[ci]; if (k < start || k >= ent.totalLines) continue;
+            for (const id of hit) {
+              if (found.has(id) || shortIds.has(id) || tried.get(id).has(k)) continue;
+              tried.get(id).add(k);
+              if (endOf(k) - ent.offsets[k] > _seam.line) { past.get(id).push(k); continue; }   // past the LINE BOUND — never read, never parsed
+              let text;
+              try { text = lineText(fd, ent, k, null, 0); } catch (e) { if (e && e.code === SHORT) { shortIds.add(id); continue; } throw e; }   // r10682 R2: not read, said
+              if (text === null) { past.get(id).push(k); continue; }
+              let rec; try { rec = JSON.parse(text.trim()); } catch { continue; }
+              if (answers(rec, id)) found.set(id, { id, line: k, rec });   // read back: this very id's result
+            }
           }
+          seen.set(g, ci);
         }
-        if (want.every((id) => found.has(id) || shortIds.has(id)) || c.to >= ent.totalLines) break;   // r10682 R4: answered — or the file's end
-        resStep(s, ent, c, fd);
+        if (want.every((id) => found.has(id) || shortIds.has(id))) break;   // r10682 R4: answered
+        if (c.pre && start < c.from) {   // r10747 (2): the stretch before the column first, up to its first line, then joined
+          if (c.pre.to < c.from) { resStep(s, ent, c.pre, fd, first, c.from); first = false; continue; }
+          resJoin(s, c); seen.set(c, c.n); continue;
+        }
+        if (c.to >= ent.totalLines) break;   // the file's end: a call nothing answers is open
+        resStep(s, ent, c, fd, first); first = false;
       }
     } catch (e) { paging = !!e && e.code === MORE; throw e; } finally { c.busy = paging; fs.closeSync(fd); }
     account(s);
@@ -584,7 +609,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return { known: true, indexed: { to: s.scanTo, size: s.size, lines: s.done ? s.n : null, done: s.done },
       turns: s.turns ? { to: s.turns.to, count: s.turns.list.length, pending: s.turns.pend.length, unjudged: s.turns.unjudged.size } : null,
       cuts: s.cuts ? { to: s.cuts.to, count: s.cuts.rows.length, pending: s.cuts.pend.length, unjudged: s.cuts.unjudged.size } : null,
-      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
+      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}) } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
   return { index, turns, cuts, idLines, resLines, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };

@@ -54,7 +54,7 @@ const loadAt = (file, src) => { const mod = { exports: {} }; new Function('requi
 // a copy of the reader over a COPY of the folds module (its red planted there): the copy's `require('../transcript-folds.js')` reads it
 const codexOver = (foldsSrc) => { globalThis.__foldsCopy = loadAt(FOLDS_PATH, foldsSrc); return loadAt(CX_PATH, anchored(CX_SRC, "const FOLDS = require('../transcript-folds.js');", 'const FOLDS = globalThis.__foldsCopy;', 'the reader over a copy of the folds')); };
 // the column's own first line, the anchor of two planted reds
-const RES_NEW = 'c = s.res = { from: start, to: start, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null }; account(s); }';
+const RES_NEW = 'const col = (at) => ({ from: at, to: at, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null });';
 
 // a STAND-IN transcript pool in this process: it runs a reader's own ops as the worker runs them (its page included); each ask waits a
 // PLACED time first (`waitMs`); `seen` = every ask (with its driver's stamp, `call`); `inflight` = the asks not answered yet; `resMax` =
@@ -201,7 +201,7 @@ console.log('§3 ONE FILE AS IT STANDS (r10571 (c)): a transcript replaced or cu
 await leg('§3', () => {
   // the planted red: a column kept by the file's NAME across a drop (never by the file as it stands)
   const KEPT = loadAt(FOLDS_PATH, anchored(anchored(FOLDS_SRC, '    let c = s.res;\n', '    const kept = (globalThis.__resKept ||= new Map()); let c = s.res || kept.get(s.fp); if (c) s.res = c;\n', 'a column kept by the name'),
-    'account(s); }   // its first size counted when made\n', 'account(s); } kept.set(s.fp, c);   // its first size counted when made\n', 'a column kept by the name (its keeping)'));
+    'account(s); }   // its first size counted when made\n', 'account(s); kept.set(s.fp, c); }   // its first size counted when made\n', 'a column kept by the name (its keeping)'));
   const run = (M, tag) => {
     const out = {};
     // A RESCUE's SWAP: another file renamed over the name (another inode) — the far result now earlier, in other words
@@ -374,11 +374,11 @@ await leg('§7', () => {
   const ask = TS_SRC.slice(TS_SRC.indexOf('  async function slabResults('), TS_SRC.indexOf('  async function gapSlabAt('));
   const hubSrcs = ['src/transcript-service.js', 'src/routes/sessions.js', 'src/normalizers.js', 'src/message-manager.js', 'src/ws-handler.js'].map((f) => [f, read(f)]);
   const inHub = hubSrcs.filter(([, t]) => /\bresLines\(|\bresStep\(|\bresScan\(/.test(t)).map(([f]) => f);
-  const resScan = FOLDS_SRC.slice(FOLDS_SRC.indexOf('  function resStep(s, ent, c, fd) {'), FOLDS_SRC.indexOf('  function status(fp) {'));
+  const resScan = FOLDS_SRC.slice(FOLDS_SRC.indexOf('  function resStep(s, ent, c, fd, first = false, end = ent.totalLines) {'), FOLDS_SRC.indexOf('  function status(fp) {'));
   ok(/require\('\.\/adapters\/codex\.js'\)\.transcriptFoldsAsync\(fp, norm\(ref\)\.backend \|\| 'claude', \{ kind: 'resultLines', ids, from \}\)/.test(ask) && inHub.length === 0
     && CX_SRC.includes("FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp)") && FOLDS_SRC.includes("const FOLD_OPS = new Set(['gapInfo', 'lineRange', 'userTurns', 'folds']);"),
     'the hub asks the column through its fold op (src/adapters/codex.js transcriptFoldsAsync → the file\'s fold lane, a worker of the transcript pool); no hub source builds or reads it');
-  ok(resScan.includes(RES_NEW) && !/toString\('(latin1|utf8)', a, e\)\)(?!, k\))/.test(resScan.replace("add(hash32(v.toString('latin1', a, e)), k)", '')) && FOLDS_SRC.includes('+ (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 : 0);'),
+  ok(resScan.includes(RES_NEW) && !/toString\('(latin1|utf8)', a, e\)\)(?!, k\))/.test(resScan.replace("add(hash32(v.toString('latin1', a, e)), k)", '')) && FOLDS_SRC.includes('+ (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) : 0);'),
     'what it keeps for each result: the id\'s 32-bit mark and its line (two typed arrays, 8 bytes an entry — no words, no record), counted in the worker\'s budget with the file\'s other folds (evicted least recently used first)');
 });
 
@@ -527,8 +527,21 @@ await leg('§10', async () => {
   const g = await drawn(C), w = viewOf(whole);
   ok(J(g) === J(w) && !!w[0].pics && !!w[1].pics && w[0].pics[0].n === 0 && w[1].pics[0].n === 1 && w[0].pics[0].key === w[1].pics[0].key && g.every((x) => x.status === 'complete'),
     `one record answering both asked calls (line ${c.mark.both}), a picture in each: each card carries its own words and names its own picture (${g[0].pics && g[0].pics[0].n}, ${g[1].pics && g[1].pics[0].n} in the record), as the whole conversion draws them`, { slab: g, whole: w });
-  const r = await drawn(loadAt(CX_PATH, anchored(CX_SRC, 'if (!mine && b.tool_use_id === x.id) mine = { ...b, __n0: n };', 'if (!mine && b.tool_use_id === x.id) mine = { ...b };', 'the block handed without its ordinal')));
+  const r = await drawn(loadAt(CX_PATH, anchored(CX_SRC, 'if (!mine && b.tool_use_id === x.id) { mine = { ...b }; n0 = n; }', 'if (!mine && b.tool_use_id === x.id) { mine = { ...b }; }', 'the block handed without its ordinal')));
   ok(!!r[1].pics && r[1].pics[0].n === w[0].pics[0].n, `RED CONTROL — the block handed alone without its ordinal: the second call's card names picture ${r[1].pics && r[1].pics[0].n}, the FIRST call's`, r);
+  // r10747 (3): the ordinal rides BESIDE the record from the worker and the tree's own symbol on the hub — no stored record can carry it
+  // (a field of that name in a transcript numbers nothing) and no view shows it
+  const handed = C.transcriptFolds(fp, 'claude', { kind: 'resultLines', ids: [P1, P2], from: c.mark.c2 + 1 }), slabNow = await svc.gapSlabAt(ref, fp, 0, c.mark.c2 + 1, { prefix: PREFIX, results: true });
+  const P3 = 'toolu_01E5d00000000000000003', cs = maker();
+  cs.person('a stored field', 'p1'); cs.call(P3, 'shot three', 'c3');
+  cs.raw({ ...cs.base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: P3, type: 'tool_result', __n0: 5, content: pic('three', 'iVBORw0KGgoCCCC3') }] } }, 'res3');
+  const fps = write('j-stored-n0', cs.recs), placeOf = (msgs) => { const m = cardOf(msgs, P3), b = m && m.content && m.content[0]; return b && Array.isArray(b.images) && b.images[0] && b.images[0].place ? b.images[0].place.n : null; };
+  const MMtip = loadAt(MM_PATH, anchored(MM_SRC, 'if (Number.isInteger(b[PICTURE_N0]) && b[PICTURE_N0] >= 0) n = b[PICTURE_N0];', 'if (Number.isInteger(b.__n0) && b.__n0 >= 0) n = b.__n0;', 'the ordinal read from a stored field (this tip)'));
+  const mmTip = new MMtip.MessageManager(PREFIX, { threadId: SID }); mmTip.convertHistory(linesOf(fps).map((l) => JSON.parse(l)));
+  const stored = placeOf(wholeOf(fps)), storedTip = placeOf(mmTip.messages);
+  ok(J(handed.found.map((x) => x.n0)) === '[0,1]' && handed.found.every((x) => !JSON.stringify(x.rec).includes('__n0')) && !JSON.stringify(slabNow.messages).includes('__n0') && stored === 0,
+    `the ordinal rides beside the record from the worker (${J(handed.found.map((x) => x.n0))}) and the tree's own symbol on the hub: no handed record and no drawn card carries it, and a transcript's own field of that name numbers nothing (its picture ${stored})`);
+  ok(storedTip === 5, `RED CONTROL — the ordinal read from a stored field (this tip): a transcript that carries it names picture ${storedTip}`);
 });
 
 console.log('§11 A PAGE IS NOT HELD FOR WHAT IT DID NOT ASK (r10682 R4): the scan stops where the ask is answered');
@@ -547,7 +560,7 @@ await leg('§11', () => {
   const g = bytesFor(FOLDS), lineLen = Buffer.byteLength(linesOf(fp)[c.mark.res]) + 1;
   ok(J(g.found) === J([c.mark.res]) && g.bytes <= WIN + lineLen && g.to < c.mark.last,
     `an ask whose result is the slab's next line reads ${g.bytes} bytes of a ${size}-byte file (one window of ${WIN} bytes and the line read back, ${lineLen}): bounded by the answer's place, never by the file — the column stays at line ${g.to}`, g);
-  const r = bytesFor(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'if (want.every((id) => found.has(id) || shortIds.has(id)) || c.to >= ent.totalLines) break;', 'if (c.to >= ent.totalLines) break;', 'the scan to the file\'s end before any answer (this tip)')));
+  const r = bytesFor(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'if (want.every((id) => found.has(id) || shortIds.has(id))) break;', 'if (false) break;', 'the scan to the file\'s end before any answer (this tip)')));
   ok(J(r.found) === J([c.mark.res]) && r.bytes > size * 0.9, `RED CONTROL — the scan to the file's end before it answers (this tip): ${r.bytes} bytes of ${size} for the same answer`, r);
 });
 
@@ -625,6 +638,50 @@ await leg('§13', () => {
   const HS = read('scripts/test-history-seam-heavy.mjs');
   ok(HS.includes("if (!formed) { skipped.push('③ NOT FORMED (this runner reads every mode)');") && HS.includes('console.log(counts.fail ? `\\n${counts.fail} FAILED (${counts.pass} passed${skipTail})` : `\\nALL PASS (${counts.pass}${skipTail})`);') && !/\nreport\(\);/.test(HS),
     'the same for this chain\'s other NOT FORMED: test-history-seam-heavy ③ (a runner that reads every mode) is counted and named in its closing line');
+});
+
+console.log('§14 EVERY PAGE OF A SCAN MOVES IT (主开发 r10747 (1)): a page the read-backs alone spend still takes its first step');
+await leg('§14', () => {
+  const c = sceneA({ fillers: 40 }), fp = write('n-every-page', c.recs);
+  // the driver as src/adapters/codex.js foldedCall runs it, its page placed small (64 bytes): the confirmed answer's read-back alone
+  // spends every page after the first
+  const drive = (M, cap) => {
+    M._setForTest({ chunk: KiB });
+    try {
+      const F = M.create(); F.index(fp);
+      const tos = []; let out = null;
+      for (let k = 0; k < cap; k++) {
+        out = M.paged(F, { page: { bytes: 64, ms: 3600000 } }, () => ({ result: F.resLines(fp, [NEAR, FAR], 0) })).result;
+        tos.push(F.status(fp).res.to);
+        if (!out.__foldMore) break;
+      }
+      const more = out.__foldMore ? tos : tos.slice(0, -1);
+      return { pages: tos.length, done: !out.__foldMore, found: out.found ? out.found.map((x) => x.id) : null, moved: more.every((t, i) => i === 0 || t > more[i - 1]), first: tos[0], last: tos[tos.length - 1], stuck: tos.length >= 50 && tos.slice(-50).every((t) => t === tos[tos.length - 1]) };
+    } finally { M._setForTest({ chunk: null }); }
+  };
+  const g = drive(FOLDS, 2000);
+  ok(g.done && J(g.found) === J([NEAR, FAR]) && g.moved, `a many-page ask whose confirmed answer's read-back spends every page: each page moves the column (${g.first} → ${g.last} in ${g.pages} pages) and the ask ends with both answers`, g);
+  const r = drive(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, '    if (!first && pageSpent()) throw more(offs[c.to], size);\n', '    if (pageSpent()) throw more(offs[c.to], size);\n', 'a page spent by its reads takes no step (this tip)')), 60);
+  ok(!r.done && r.stuck, `RED CONTROL — a page spent by its reads takes no step (this tip): once its first answer is confirmed, every page is asked again with the column at line ${r.last}, never moving (${r.pages} pages)`, r);
+});
+
+console.log('§15 A CALL NOTHING ANSWERS IS FOLLOWED TO THE END ONCE (主开发 r10747 (2)): an older page\'s ask scans only the stretch before the column and joins it');
+await leg('§15', () => {
+  const c = sceneA({ fillers: 120 }), fp = write('o-older-asks', c.recs), L = linesOf(fp), n = L.length;
+  const at = (k) => L.slice(0, k).reduce((a, l) => a + Buffer.byteLength(l) + 1, 0);
+  const froms = [Math.floor(n * 0.75), Math.floor(n * 0.5), Math.floor(n * 0.25)];   // three pages read upward, the newest first
+  const asks = (M) => {
+    M._setForTest({ chunk: KiB });
+    try {
+      const F = M.create(); F.index(fp);
+      return froms.map((from) => { const b0 = F.stats.bytesRead, r = F.resLines(fp, [NOBODY], from), st = F.status(fp).res; return { from, bytes: F.stats.bytesRead - b0, open: J(r.open) === J([NOBODY]), col: [st.from, st.to] }; });
+    } finally { M._setForTest({ chunk: null }); }
+  };
+  const g = asks(FOLDS);
+  ok(g.every((x) => x.open) && g[0].bytes === at(n) - at(froms[0]) && g[1].bytes === at(froms[0]) - at(froms[1]) && g[2].bytes === at(froms[1]) - at(froms[2]) && J(g[2].col) === J([froms[2], n]),
+    `a call nothing answers, asked from three pages read upward (lines ${froms.join(', ')}): the first follows it to the file's end (${g[0].bytes} bytes); each older one reads only the stretch from its own line to where the column began (${g[1].bytes}, ${g[2].bytes} bytes) and joins it — the column from line ${g[2].col[0]} to the end`, g);
+  const r = asks(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, '    else if (start < c.from && !(c.pre && c.pre.from <= start)) { c.pre = col(start); account(s); }\n', '    else if (start < c.from) { c = s.res = col(start); account(s); }\n', 'the column begun again for an older ask (this tip)')));
+  ok(r[1].bytes === at(n) - at(froms[1]) && r[2].bytes === at(n) - at(froms[2]), `RED CONTROL — the column begun again for an older ask (this tip): each older page follows the call to the end again (${r[1].bytes}, ${r[2].bytes} bytes)`, r);
 });
 } finally { C._setTranscriptPoolForTest(null); C._setPageForTest(null); }
 
