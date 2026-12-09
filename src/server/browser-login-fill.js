@@ -1767,6 +1767,31 @@ async function queryFrameMatchesForRef(s, fid, inFrame, wantRole, wantName, {
   return { ok: true, matches };
 }
 
+/** UNIT 2e (row B-98ea, lane lg-vault-file; 主开发 r10255 line 2, r10301 (2), r10433): THE SAME LOOKUP on a session its caller already
+ *  holds — the picture's own taker session (a picture of one part opens no second socket on the holder's tab). The spec is judged
+ *  first by the fill's own verdict (refSpecVerdict: a part with a name, never the generic role — the law r10301 (2) gave the picture
+ *  too), then THE ONE QUERY (queryFrameMatchesForRef) on the TOP frame only (a page holding a frame is never pictured: 2d's law), the
+ *  nth part of that role and name. `send(method, params)` answers as the short socket's: {result} | {timeout} | {tooLarge} | {error}.
+ *  → { ok: true, entry: { backendNodeId, role, name, spec } } | { ok: false, code, why, error } (code login_ref_unconfirmed by the spec
+ *  verdict, else target_not_found with its why: not_found, ax_timeout, ax_nodes_exceeded, ax_cdp_error, ax_reply_too_large) */
+async function resolveRefOnSession(send, { parsedRef = null, topFrameId = '', maxNodes = DEFAULT_AX_MAX_NODES } = {}) {
+  const notFound = (why, error) => ({ ok: false, code: 'target_not_found', why, error });
+  if (!parsedRef || typeof parsedRef !== 'object' || !parsedRef.ref) return notFound('not_found', 'missing snapshot ref descriptor');
+  const key = String(parsedRef.ref).startsWith('@') ? String(parsedRef.ref) : `@${parsedRef.ref}`;
+  const sv = refSpecVerdict(parsedRef, key);
+  if (!sv.ok) return sv;
+  const wantRole = String(parsedRef.role || '').toLowerCase().trim(), wantName = normSpace(parsedRef.name || '');
+  const wantNth = Number.isInteger(parsedRef.nth) && parsedRef.nth >= 0 ? parsedRef.nth : 0;
+  if (typeof send !== 'function' || !topFrameId) return notFound('not_found', `element ${key} could not be looked for: no top-level document on the tab`);
+  let large = false;
+  const s = async (m, p) => { const r = await send(m, p); if (r && r.tooLarge) large = true; return r; };
+  try { await s('DOM.enable', {}); } catch { /* optional, as the short socket's road */ }
+  const q = await queryFrameMatchesForRef(s, String(topFrameId), false, wantRole, wantName, { isTooLarge: () => large, isTimedOut: () => false, maxNodes });
+  if (!q.ok) return notFound(q.timedOut ? 'ax_timeout' : q.nodesExceeded ? 'ax_nodes_exceeded' : q.cdpError ? 'ax_cdp_error' : 'ax_reply_too_large', `element ${key} could not be looked for on this page`);
+  if (q.matches.length > wantNth) return { ok: true, entry: { ...q.matches[wantNth], spec: { role: wantRole, name: wantName } } };
+  return notFound('not_found', `element ${key} was not found on the page`);
+}
+
 /**
  * Resolve ONE `@ref` descriptor (`{ ref, role, name, nth }`) on demand at `fill --vault` time (N2 + A3 + Ruling 5a).
  * Uses ONLY the dedicated short-lived CDP WebSocket (`maxPayloadBytes`, `timeoutMs`, `maxNodes`) — NEVER falls back to
@@ -2505,7 +2530,7 @@ module.exports = {
   forgetPinsMayStand: () => pinMayStand.clear(),   // r7375 (2): a suite's scenes on fresh stand-in kernels start with no memory of the last one's pins
   openIsolatedOrigin,
   openIsolatedChildOrigin, // B-5f2e (r5720)
-  resolveSnapshotRef,
+  resolveSnapshotRef, resolveRefOnSession,   // unit 2e (r10433): the same lookup on a session the caller holds (the picture's taker)
   refSpecVerdict, readBackRef, REF_UNCONFIRMED, REF_RECIPE,   // 主开发 r10302 (row B-f72e): the ONE read-back of a ref, the fill road's alone (r10366)
   SHORT_CLOSE_WAIT_MS, // B-8b15 stage 1 (r9092 (6)): the short socket's close wait
   openShortCdpSession, // row B-8b15 (主开发 r8038): the cover read's own short session — the fill's rule (never the standing watch socket), read-only reuse

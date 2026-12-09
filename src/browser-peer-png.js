@@ -79,18 +79,38 @@ function deviceBoxes(boxes, ratio) {
   return (Array.isArray(boxes) ? boxes : []).map((b) => { const x0 = Math.floor(Number(b.x) * r), y0 = Math.floor(Number(b.y) * r); return { x: x0, y: y0, w: Math.ceil((Number(b.x) + Number(b.w)) * r) - x0, h: Math.ceil((Number(b.y) + Number(b.h)) * r) - y0 }; });
 }
 
+/** unit 2e (主开发 r10255 line 8): a CSS-px crop × the ratio → its device-px rectangle, rounded OUTWARD and clamped to the picture
+ *  (the part's own edge pixel is kept; every field inside it is covered already) → {x, y, w, h} | null (nothing of it in the picture) */
+function deviceCrop(crop, ratio, width, height) {
+  const r = Number(ratio);
+  if (!crop || !(r > 0)) return null;
+  const x0 = Math.max(0, Math.floor(Number(crop.x) * r)), y0 = Math.max(0, Math.floor(Number(crop.y) * r));
+  const x1 = Math.min(Number(width), Math.ceil((Number(crop.x) + Number(crop.w)) * r)), y1 = Math.min(Number(height), Math.ceil((Number(crop.y) + Number(crop.h)) * r));
+  return Number.isFinite(x0 + y0 + x1 + y1) && x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+/** the device-px rectangle of a decoded picture, as a picture of its own */
+function cut(img, c) {
+  const { width, channels, pixels } = img, stride = width * channels, row = c.w * channels;
+  const out = Buffer.alloc(row * c.h);
+  for (let y = 0; y < c.h; y++) pixels.copy(out, y * row, (c.y + y) * stride + c.x * channels, (c.y + y) * stride + c.x * channels + row);
+  return { width: c.w, height: c.h, channels, pixels: out };
+}
+
 /** THE COVER: the header judged first, the pixels painted, the picture as it leaves judged again → {ok, png, painted, width, height} |
- *  {ok:false, code, why} */
-function coverPng(png, boxes, ratio) {
+ *  {ok:false, code, why}. Unit 2e: a `crop` (CSS px, the part's box cut to the window) is cut AFTER the cover — COVER FIRST, THEN THE
+ *  CROP, never the reverse (r10255 line 8): the picture that leaves is the covered capture's own pixels inside the part's box */
+function coverPng(png, boxes, ratio, crop = null) {
   const P = require('./browser-peer-picture.js');
   const h = headerOf(png); if (!h.ok) return { ok: false, code: 'picture_unreadable', why: 'read_failed' };
   const sv = P.sizeVerdict({ width: h.width, height: h.height, bytes: png.length }); if (!sv.ok) return { ok: false, code: sv.code, why: sv.why || null };
   if (!(Number(ratio) > 0)) return { ok: false, code: 'picture_unreadable', why: 'ratio' };
   const img = decode(png); if (!img.ok) return { ok: false, code: 'picture_unreadable', why: 'read_failed' };
   const painted = paint(img, deviceBoxes(boxes, ratio));
-  const out = encode(img);
-  const sv2 = P.sizeVerdict({ width: h.width, height: h.height, bytes: out.length, covered: true }); if (!sv2.ok) return { ok: false, code: sv2.code, why: sv2.why || null };
-  return { ok: true, png: out, painted, width: h.width, height: h.height };
+  let leaves = img;
+  if (crop) { const c = deviceCrop(crop, ratio, img.width, img.height); if (!c) return { ok: false, code: 'picture_part_outside' }; leaves = cut(img, c); }
+  const out = encode(leaves);
+  const sv2 = P.sizeVerdict({ width: leaves.width, height: leaves.height, bytes: out.length, covered: true }); if (!sv2.ok) return { ok: false, code: sv2.code, why: sv2.why || null };
+  return { ok: true, png: out, painted, width: leaves.width, height: leaves.height };
 }
 
-module.exports = { COVER_RGBA, crc32, headerOf, decode, encode, deviceBoxes, coverPng };
+module.exports = { COVER_RGBA, crc32, headerOf, decode, encode, deviceBoxes, deviceCrop, cut, coverPng };

@@ -145,7 +145,7 @@ const LINE_FIELDS = Object.freeze({
 });
 /** row B-98ea unit 2d C5 (主开发 r9191 (9)): THE FORMS of a picture this side takes, stated on BOTH lines with the verbs (unit 2e adds
  *  «ref»); an older owning side states none and is never asked a picture. Kept through lineList (one bound, the reload alike) */
-const PICTURE_FORMS = Object.freeze(['viewport']);
+const PICTURE_FORMS = Object.freeze(['viewport', 'ref']);   // unit 2e (主开发 r10255): one part by its ref, stated beside the viewport
 /** 主开发 r9098 (2), (3): ONE BOUND for a stated list (asks, verbs) — the reader at the pair and the client's store at its reload keep
  *  the same (a list kept at the pair is never cut at the next load); the limits are their NAMED NUMBERS only (a safe whole number
  *  ≥ 0 each; any other key or value is not kept), at the maker, the reader and the reload alike */
@@ -217,6 +217,12 @@ const CODE_WORDS = Object.freeze({
   picture_busy: i18nKey('That linked VibeSpace is taking another picture — ask again in a moment'),
   picture_too_large: i18nKey('That page\'s picture is larger than a linked VibeSpace sends at once'),
   picture_unreadable: i18nKey('A picture of that page could not be taken safely there — nothing of it was sent'),
+  // unit 2e (主开发 r10255 / r10301 (2) / r10432): ONE PART refused by its own name, each with what to ask instead
+  picture_part_unconfirmed: i18nKey('That part could not be confirmed as the one the snapshot named (it has no name, it is of the generic role, or it reads now as another part) — nothing was sent. Take «snapshot -i» again and name a part that has a name, or ask for the whole view («screenshot <file.png>»)'),
+  picture_part_not_found: i18nKey('That part was not found on the page — nothing was sent. A date, time, month, week, date-and-time or colour field is never found by its ref; ask for the whole view («screenshot <file.png>»)'),
+  picture_part_field: i18nKey('That part is a field, or lies inside one — a picture never shows what a field holds, so nothing was sent. Ask for the whole view («screenshot <file.png>»), or for a part that holds the field'),
+  picture_part_outside: i18nKey('That part is outside the page\'s window — nothing was sent. Scroll it into view («scrollintoview @eN»), then ask again'),
+  picture_part_stale: i18nKey('The page changed since the snapshot that named that part, or no snapshot was taken there — nothing was sent. Take «snapshot -i» again, then ask'),
   peer_needs_owner: i18nKey('This step needs the owner of that VibeSpace; it cannot be asked for from here'),
   too_old: i18nKey('That VibeSpace is too old to link'),
   v_unknown: i18nKey('That VibeSpace speaks another version of the link'),

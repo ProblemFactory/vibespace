@@ -6359,7 +6359,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  browser_interrupted). ONE taker (src/server/browser-picture-take.js): one picture at a time hub-wide (picture_busy), the road
    *  resolved inside its hold. → the taker's answer: {ok, png, width, height, ratio, painted} | {ok:false, code, why?} */
   let pictureTaker = null;
-  async function pictureForLease(profileId, browserKey, { since = 0 } = {}) {
+  /** unit 2e (主开发 r10255 line 2, r10433): `part` = { ref, specOf(targetId) } — the ref's spec as the owning door's snapshot note holds
+   *  it for THE TAB THIS PICTURE TAKES (the fill's own adoption: the tab changed or navigated since ⇒ refused by name); the taker then
+   *  finds and confirms the part on its own session */
+  async function pictureForLease(profileId, browserKey, { since = 0, part = null } = {}) {
     ensureLoaded();
     const pid = String(profileId || ''), bk = String(browserKey || '');
     const rd0 = peerRoadOf(pid, bk);
@@ -6376,7 +6379,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         if (!url || url === raw) return { ok: false, code: raw ? 'scope_unavailable' : 'browser_no_cdp' };   // the scoped url, or no picture: never the browser's own — the keeper's own refusal by its name (r9750 (f))
         const cur = await currentTabOf({ profileId: pid, browserKey: bk });
         if (!cur.ok) { log.warn?.(`[browser] ${bk} on ${pid}: no picture — ${cur.error}`); return { ok: false, code: 'picture_unreadable', why: 'read_failed' }; }
-        return { ok: true, url, targetId: cur.targetId };
+        if (!part) return { ok: true, url, targetId: cur.targetId };
+        let ps = null; try { ps = typeof part.specOf === 'function' ? await part.specOf(cur.targetId) : null; } catch { ps = null; }
+        if (!ps || !ps.ok || !ps.spec) { log.warn?.(`[browser] ${bk} on ${pid}: no picture of ${String(part.ref || 'a part').slice(0, 16)} — ${(ps && ps.why) || 'no_snapshot'}`); return { ok: false, code: 'picture_part_stale', why: (ps && ps.why) || 'no_snapshot' }; }
+        return { ok: true, url, targetId: cur.targetId, part: { spec: ps.spec } };
       },
       interrupted: async () => {
         await awaitInterruptionSettled({ browserKey: bk, profileId: pid });

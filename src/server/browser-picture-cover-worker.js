@@ -11,6 +11,6 @@ parentPort.on('message', (msg) => {
   if (answerMemory(msg, parentPort)) return;   // the memory census (src/worker-memory.js)
   if (!msg || typeof msg !== 'object' || msg.type !== 'cover') return;
   let r = null;
-  try { r = PNG.coverPng(Buffer.from(msg.png || []), msg.boxes, msg.ratio); } catch { r = { ok: false, code: 'picture_unreadable', why: 'read_failed' }; }
+  try { r = PNG.coverPng(Buffer.from(msg.png || []), msg.boxes, msg.ratio, msg.crop || null); } catch { r = { ok: false, code: 'picture_unreadable', why: 'read_failed' }; }   // unit 2e: cover first, then the crop
   parentPort.postMessage(r.ok ? { seq: msg.seq, ok: true, png: r.png, painted: r.painted, width: r.width, height: r.height } : { seq: msg.seq, ok: false, code: r.code, why: r.why || null });
 });

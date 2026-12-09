@@ -5,7 +5,7 @@
 const path = require('path');
 const P = require('../browser-peer-picture.js');   // its heap bound in ONE place (PICTURE_BOUNDS.workerHeapMb, r9750 (f))
 const COVER_MS = 3000;
-function coverPicture(png, boxes, ratio, { timeoutMs = COVER_MS, workerFile = null } = {}) {
+function coverPicture(png, boxes, ratio, { timeoutMs = COVER_MS, workerFile = null, crop = null } = {}) {   // unit 2e: `crop` (CSS px) cut AFTER the cover, in the worker
   return new Promise((resolve) => {
     let w = null, done = false, timer = null;
     const end = (r) => { if (done) return; done = true; clearTimeout(timer); try { if (w) w.terminate(); } catch { /* ended */ } resolve(r); };
@@ -19,7 +19,7 @@ function coverPicture(png, boxes, ratio, { timeoutMs = COVER_MS, workerFile = nu
     });
     w.on('error', () => end({ ok: false, code: 'picture_unreadable', why: 'read_failed' }));
     w.on('exit', () => end({ ok: false, code: 'picture_unreadable', why: 'read_failed' }));
-    w.postMessage({ type: 'cover', seq: 1, png, boxes, ratio });
+    w.postMessage({ type: 'cover', seq: 1, png, boxes, ratio, ...(crop ? { crop } : {}) });
   });
 }
 module.exports = { coverPicture, COVER_MS };
