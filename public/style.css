@@ -9043,6 +9043,27 @@ label.chan-cap-row { cursor: default; }
 .frontend-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .frontend-name-input { width: 14em; }
 .frontend-limit-input { width: 6em; }
+/* row B-2565 U4 (lane bl-windows): THE Connections dialog (src/lib/connections-dialog.js) — one bounded row a declared connection; its
+   state CHIP is a chip, never a door; who may use it and the record under a rule each; commands, names and record lines fixed-width */
+.connections-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.connection-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.connection-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.connection-label { font-weight: 600; }
+.connection-command, .connection-name, .connection-record-line { font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace); }
+.connection-chip { font-size: 11px; padding: 1px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.connection-chip.signed-in { border-color: var(--accent); }
+.connection-chip.signed-out { border-color: var(--danger, var(--border)); }
+.connection-held { color: var(--warning, inherit); }
+.connection-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.connection-who, .connection-record { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.connection-who-title, .connection-record-title { font-weight: 600; font-size: 12px; }
+.connection-who .mounts-btn { align-self: flex-start; }
+.connection-field { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; }
+.connection-field-label { font-size: 12px; font-weight: 600; }
+.connection-names { display: flex; flex-wrap: wrap; gap: 4px; }
+.connection-name-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.connection-name-x { display: inline-flex; padding: 0; border: none; background: none; color: inherit; cursor: pointer; }
+.connection-form-dialog .dialog-footer .connection-form-said { flex: 1; }
 .bwho-footer { display: flex; justify-content: flex-end; gap: 8px; }
 .bwho-footer .mounts-btn { min-height: 28px; padding: 4px 14px; font-size: 12px; }
 /* lane browser-admin: THE New profile… dialog (src/lib/browser-new-profile.js) — the who dialog's shell + answer rows,

@@ -17804,6 +17804,73 @@ export default {
   "Open it to check the connection or to sign in again.": "開いて接続を確認するか、もう一度サインインしてください。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "{label}: «{conversation}» asks you to renew the sign-in": "{label}：「{conversation}」がサインインの更新を求めています",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door (r10800 R4: who asks)
   "{label}: signed out — «{conversation}» asks you to sign in": "{label}：サインアウトしています — 「{conversation}」がサインインを求めています",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door (r10800 R4: who asks, signed out)
+  "The Connections switch was turned off meanwhile: nothing here can change.": "「接続」のスイッチがその間にオフになりました：ここでは何も変更できません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The declared connections could not be read: VibeSpace reads them again by itself.": "宣言された接続を読めませんでした：VibeSpace が自分でもう一度読みます。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Who may use it could not be taken away, so the declaration stays.": "「誰が使えるか」を取り消せなかったため、宣言は残ります。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "There are as many connections as VibeSpace keeps: remove one first.": "接続の数が VibeSpace の上限に達しています：先に 1 つ削除してください。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The list changed meanwhile: open «Choose…» again.": "その間に一覧が変わりました：「選択…」をもう一度開いてください。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Not read yet": "まだ読み取っていません",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Signed out": "サインアウト済み",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The last reading could not tell": "前回の読み取りでは判断できませんでした",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "expires {when}": "{when} に期限切れ",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "asked you to look": "確認を求めました",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "refused: not chosen": "拒否：選ばれていません",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "refused: signed out": "拒否：サインアウト済み",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "refused: a value held back": "拒否：値が保留されました",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "a background job VibeSpace cannot name now": "VibeSpace が今は名前を示せないバックグラウンドジョブ",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "a conversation not running now": "現在実行されていない会話",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "{name} — held back since {when}: its value reads as a secret, so no run is handed it.": "{name} — {when} から保留中：値が秘密に見えるため、どの実行にも渡されません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "a while": "しばらく",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "No conversation may use it yet.": "まだどの会話も使えません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "{who} — except {except}": "{who} — {except} を除く",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Who may use «{label}»": "「{label}」を使えるのは誰か",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Search conversations and Task Groups…": "会話とタスクグループを検索…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "A plain command also works here; this choice does not decide it.": "ここでは普通のコマンドも動きます。この選択はそれを決めません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Saved: who may use it.": "保存しました：使えるのは誰か。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Edit «{label}»": "「{label}」を編集",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Declare a connection": "接続を宣言",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "an ISO time": "ISO 形式の時刻",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "seconds since 1970": "1970 年からの秒数",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "milliseconds since 1970": "1970 年からのミリ秒数",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Add a name, then Enter": "名前を追加して Enter",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Take {name} out of the declaration": "{name} を宣言から外す",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "One program name; your login shell finds it.": "プログラム名を 1 つ。ログインシェルが場所を見つけます。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The words that read its state": "状態を読むための語",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Words separated by spaces.": "スペースで区切った語。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The words that sign in": "サインインの語",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The words that renew (if they differ)": "更新の語（異なる場合）",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Commands after a sign-in, one a line": "サインイン後のコマンド（1 行に 1 つ）",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Signed in when its answer carries": "応答に次が含まれていればサインイン済み",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The fields of its JSON answer, separated by spaces.": "JSON 応答のフィールド（スペース区切り）。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Signed out on the exit codes": "次の終了コードでサインアウト",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Its expiry: the field, and how it states the time": "期限：フィールドと、時刻の表し方",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The field that names the account": "アカウント名を示すフィールド",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The field that carries a pending link": "保留中のリンクを含むフィールド",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Its approval line: the words before the address, and the word before the code": "承認行：アドレスの前の語と、コードの前の語",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The host an approval page may be on": "承認ページが置かれうるホスト",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Plain names handed to a run": "実行に渡す通常の名前",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "A run through VibeSpace’s command is handed only these names, with the values VibeSpace’s own environment holds for them on this machine — not the conversation’s.": "VibeSpace のコマンドを通した実行に渡されるのはこれらの名前だけで、値はこのマシン上の VibeSpace 自身の環境のものです——会話のものではありません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Declare": "宣言",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Declared.": "宣言しました。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Last used {when} by {who}": "最終使用：{when}（{who}）",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "No run through VibeSpace’s command yet.": "VibeSpace のコマンドを通した実行はまだありません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Take the name out of the declaration (Edit…), or change the value VibeSpace runs with; the note goes by itself at the next run whose value reads plain.": "名前を宣言から外す（編集…）か、VibeSpace が実行に使う値を変えてください。値が普通に見える次の実行で、この注記は自動的に消えます。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Change the value VibeSpace runs with, or — once the Connections switch is on again — take the name out of the declaration (Edit…); the note goes by itself at the next run whose value reads plain.": "VibeSpace が実行に使う値を変えるか、「接続」のスイッチが再びオンになってから名前を宣言から外して（編集…）ください。値が普通に見える次の実行で、この注記は自動的に消えます。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Sign-in…": "サインイン…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Remove «{label}»": "「{label}」を削除",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Who may use it is taken away first, then the declaration. The tool’s own sign-in stays in its own folder.": "まず「誰が使えるか」を取り消し、次に宣言を削除します。ツール自身のサインインはそのフォルダーに残ります。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Removed.": "削除しました。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Choose…": "選択…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Runs through VibeSpace’s command": "VibeSpace のコマンドを通した実行",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "A direct run of the tool leaves no line here.": "ツールを直接実行しても、ここには何も残りません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "No line yet.": "まだ記録はありません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "{when} — {who} — {verdict}": "{when} — {who} — {verdict}",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "A connection is a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in.": "接続とは、自分のサインインを自分のフォルダーに保持するコマンドラインツールです。VibeSpace はそのサインインをコピーも読み取りもしません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Declare a connection…": "接続を宣言…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The declared connections could not be read: {why}": "宣言された接続を読めませんでした：{why}",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "With the Connections switch off, what is declared is shown here as it stands; nothing can be declared, changed or removed.": "「接続」のスイッチがオフの間、宣言済みの内容はそのまま表示され、宣言・変更・削除はできません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "No connection is declared.": "宣言された接続はありません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Connections…": "接続…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
   "It asked through VibeSpace’s command. Open it to check the connection or to renew.": "VibeSpace のコマンドを通じて求められました。開いて接続を確認するか、更新してください。",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door
   "Sign in…": "サインイン…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Open this connection’s sign-in: the approval page, the code, what the tool said, and its stop": "この接続のサインインを開く：承認ページ、コード、ツールの出力、停止",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog

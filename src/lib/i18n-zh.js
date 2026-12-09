@@ -17805,6 +17805,73 @@ export default {
   "Open it to check the connection or to sign in again.": "打开它检查连接，或重新登录。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "{label}: «{conversation}» asks you to renew the sign-in": "{label}：「{conversation}」请你续期登录",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door (r10800 R4: who asks)
   "{label}: signed out — «{conversation}» asks you to sign in": "{label}：已退出登录——「{conversation}」请你登录",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door (r10800 R4: who asks, signed out)
+  "The Connections switch was turned off meanwhile: nothing here can change.": "连接开关刚刚被关闭了：这里什么都不能改。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The declared connections could not be read: VibeSpace reads them again by itself.": "读不到已声明的连接：VibeSpace 会自己再读一次。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Who may use it could not be taken away, so the declaration stays.": "没能撤下“谁可以用它”，所以声明保留。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "There are as many connections as VibeSpace keeps: remove one first.": "连接数已达 VibeSpace 的上限：请先移除一个。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The list changed meanwhile: open «Choose…» again.": "列表在此期间变了：请重新打开「选择…」。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Not read yet": "尚未读取",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Signed out": "已退出登录",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The last reading could not tell": "上一次读取无法判断",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "expires {when}": "{when} 过期",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "asked you to look": "请你查看",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "refused: not chosen": "被拒绝：未被选中",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "refused: signed out": "被拒绝：已退出登录",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "refused: a value held back": "被拒绝：有一个值被扣下",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "a background job VibeSpace cannot name now": "一个 VibeSpace 现在无法说出名字的后台任务",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "a conversation not running now": "一个当前未运行的对话",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "{name} — held back since {when}: its value reads as a secret, so no run is handed it.": "{name} — 自 {when} 起被扣下：它的值看起来是机密，所以不会交给任何运行。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "a while": "一段时间",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "No conversation may use it yet.": "目前还没有对话可以使用它。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "{who} — except {except}": "{who} — 除了 {except}",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Who may use «{label}»": "谁可以使用「{label}」",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Search conversations and Task Groups…": "搜索对话和任务组…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "A plain command also works here; this choice does not decide it.": "直接运行的命令在这里同样可行；这个选择并不决定它。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Saved: who may use it.": "已保存：谁可以使用它。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Edit «{label}»": "编辑「{label}」",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Declare a connection": "声明一个连接",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "an ISO time": "ISO 时间",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "seconds since 1970": "自 1970 年起的秒数",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "milliseconds since 1970": "自 1970 年起的毫秒数",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Add a name, then Enter": "添加一个名字，然后按回车",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Take {name} out of the declaration": "从声明中去掉 {name}",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "One program name; your login shell finds it.": "一个程序名；由你的登录 shell 找到它。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The words that read its state": "读取其状态的命令词",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Words separated by spaces.": "用空格分隔的词。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The words that sign in": "登录的命令词",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The words that renew (if they differ)": "续期的命令词（若不同）",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Commands after a sign-in, one a line": "登录后的命令，每行一条",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Signed in when its answer carries": "当它的回答包含以下内容时视为已登录",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The fields of its JSON answer, separated by spaces.": "它的 JSON 回答中的字段，用空格分隔。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Signed out on the exit codes": "以这些退出码视为已退出登录",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Its expiry: the field, and how it states the time": "它的过期时间：字段，以及时间的表示方式",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The field that names the account": "给出账号名的字段",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The field that carries a pending link": "带有待处理链接的字段",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Its approval line: the words before the address, and the word before the code": "它的批准行：地址前的文字，以及验证码前的词",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The host an approval page may be on": "批准页面所在的主机",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Plain names handed to a run": "交给运行的普通变量名",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "A run through VibeSpace’s command is handed only these names, with the values VibeSpace’s own environment holds for them on this machine — not the conversation’s.": "通过 VibeSpace 命令进行的运行只会拿到这些名字，其值取自 VibeSpace 在本机上自己的环境——而不是对话的。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Declare": "声明",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Declared.": "已声明。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Last used {when} by {who}": "最近一次使用：{when}，由 {who}",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "No run through VibeSpace’s command yet.": "还没有通过 VibeSpace 命令的运行。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Take the name out of the declaration (Edit…), or change the value VibeSpace runs with; the note goes by itself at the next run whose value reads plain.": "从声明中去掉这个名字（编辑…），或者改掉 VibeSpace 运行时用的值；下一次运行时只要值看起来是普通的，这条提示会自己消失。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Change the value VibeSpace runs with, or — once the Connections switch is on again — take the name out of the declaration (Edit…); the note goes by itself at the next run whose value reads plain.": "改掉 VibeSpace 运行时用的值；或者在连接开关重新打开后，从声明中去掉这个名字（编辑…）。下一次运行时只要值看起来是普通的，这条提示会自己消失。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Sign-in…": "登录…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Remove «{label}»": "移除「{label}」",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Who may use it is taken away first, then the declaration. The tool’s own sign-in stays in its own folder.": "先撤下“谁可以用它”，再移除声明。工具自己的登录留在它自己的文件夹里。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Removed.": "已移除。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Choose…": "选择…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Runs through VibeSpace’s command": "通过 VibeSpace 命令的运行",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "A direct run of the tool leaves no line here.": "直接运行该工具不会在这里留下记录。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "No line yet.": "还没有记录。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "{when} — {who} — {verdict}": "{when} — {who} — {verdict}",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "A connection is a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in.": "连接是一个把自己的登录保存在自己文件夹里的命令行工具。VibeSpace 从不复制或读取这个登录。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Declare a connection…": "声明一个连接…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "The declared connections could not be read: {why}": "读不到已声明的连接：{why}",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "With the Connections switch off, what is declared is shown here as it stands; nothing can be declared, changed or removed.": "连接开关关闭时，这里按原样显示已声明的内容；不能声明、修改或移除任何东西。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "No connection is declared.": "尚未声明任何连接。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Connections…": "连接…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
   "It asked through VibeSpace’s command. Open it to check the connection or to renew.": "它是通过 VibeSpace 的命令提出的。打开它检查连接或续期。",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door
   "Sign in…": "登录…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Open this connection’s sign-in: the approval page, the code, what the tool said, and its stop": "打开这个连接的登录：批准页面、验证码、工具的输出和停止按钮",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog

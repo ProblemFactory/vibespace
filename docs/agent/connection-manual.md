@@ -54,6 +54,9 @@ never handed to you.
 - **A request** (`request <id>`) files or redraws the connection's one card, naming THIS conversation (by
   VibeSpace's own name for it), and adds nobody to any list. A card the user closed is not filed again by an
   ask for ten minutes, unless the reading changed; the command then says that no card stands.
+- **What VibeSpace keeps.** Each `run` and `request` leaves one line on the user's Connections page: when,
+  this conversation (or job), and the verdict (used, refused by its code, requested) — never a word of your
+  command. A direct run of the tool leaves no line. Who may use a connection is the user's choice there.
 
 ## A Background Work job
 

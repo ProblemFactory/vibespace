@@ -907,11 +907,13 @@ const userTodos = new UserTodoManager({
   },
 });
 const connectionEngine = require('./src/server/connection-engine.js').create({ store: connections, userTodos, serverSetting });
-require('./src/routes/connections.js').registerConnectionRoutes(app, { store: connections, engine: connectionEngine, serverSetting }); // row B-2565 «Connections» U1 + U2 (lane bl-tests-chrome): the owner's routes, and the engine — the status read, the sign-in child on a press, the For-you card (after the For-you store it files in)
+require('./src/routes/connections.js').registerConnectionRoutes(app, { store: connections, engine: connectionEngine, serverSetting, getGrants: () => grants, getRecord: () => connectionRecord, activeSessions, getJobs() { try { return jobsWiring.getJobs(); } catch { return null; } } }); // row B-2565 «Connections» U1 + U2 (lane bl-tests-chrome): the owner's routes, and the engine — the status read, the sign-in child on a press, the For-you card (after the For-you store it files in)
 // row B-2565 «Connections» U3 (lane bl-windows, 主开发 r10733): THE AGENT's DOOR of `vibespace-connection` — the verdict at every call
 // (failing closed), declared fields only, a job as its owner conversation, nothing of the command; the grant is the grants store's ONE row.
 // AFTER the owner's routes' registration: no route's handler text runs over it (test-record-clear-census reads one up to the next)
-require('./src/server/connection-door.js').create({ app, activeSessions, getStore: () => connections, getEngine: () => connectionEngine, getGrants: () => grants,
+// U4 (主开发 r10857 (8)): THE RECORD OF USE — data/connection-audit.jsonl, ids and codes only, through the store writer's append door
+const connectionRecord = require('./src/server/connection-record.js').connectionRecord({ dataDir: path.join(__dirname, 'data'), broadcast: (m) => bcastAll(m), log: (s) => console.warn(s) });
+require('./src/server/connection-door.js').create({ app, activeSessions, getStore: () => connections, getEngine: () => connectionEngine, getGrants: () => grants, getRecord: () => connectionRecord,
   getJobs() { try { return jobsWiring.getJobs(); } catch { return null; } }, serverSetting,
   groupsOf: (s, id) => { const a = { sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }; return tasks.isHeldUnread() ? tasks.groupIdsForGrant(a, 'connection') : tasks.memberIds(a); },
   lineageOf: (ids) => tasks.grantGroupsOf(ids).inherited });

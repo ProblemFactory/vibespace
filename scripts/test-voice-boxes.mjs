@@ -85,6 +85,7 @@ const ROWS = [
   ['terminal.js', "position:fixed;left:-9999px", 'an off-screen copy helper', 1],
   ['utils.js', "ta.style.cssText = 'position:fixed;left:-9999px'", 'an off-screen copy helper', 1],
   ['manage-agents.js', 'ta.maxLength = cap', 'an agent profile\'s instruction setting (a settings field)', 1],
+  ['connections-dialog.js', "const iAfter = document.createElement('textarea')", 'a connection\'s commands after a sign-in, one a line (a tool\'s words, not prose — row B-2565 U4)', 1],
 ].map(([file, anchor, verdict, n, why, by]) => ({ file, anchor, verdict, n: n || 1, why: verdict === A ? why : verdict, by: by || null }));
 
 const SITE = /(?:createElement|\bmk|\bel)\([^;]*?'textarea'|<textarea\b/;

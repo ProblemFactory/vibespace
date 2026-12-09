@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+// test-connections-dialog-chrome — row B-2565 «Connections», unit U4 «the grant a person sets, and the record» (lane bl-windows, 主开发
+// r10857): THE CONNECTIONS DIALOG AS DRAWN, in a real Chrome over a throwaway hub on a plain copy of THIS working tree. THE SEED (the
+// scene's own plant, said here): two declared connections in the tree's data folder before the hub starts — «Standin gate», read signed
+// out, with ONE name a hand-out held back (STANDIN_DB_URL), and «Standin tool», read signed in (made-up names, a made-up host).
+//   ① THE LIST — two rows; the state chip in words; the held-back name with why and since when (never a value) and what to do; «No
+//      conversation may use it yet.» said in words; the three presses a row; the record's title — PICTURE u4-1-list
+//   ② THE FORM — «Declare a connection…», one field refused: a plain name of VibeSpace's own (VS_STANDIN_X) — said BESIDE that field in
+//      the model's words — PICTURE u4-2-form-refused
+//   ③ THE SWITCH OFF — the rows as they stand, its sentence, and no Declare, no row press, no «Choose…» — PICTURE u4-3-switch-off
+// THE DOORS: the hub boots through scripts/hub-boot.mjs (ONE minted root, §57c), the browser through scripts/cdp-page-target.mjs
+// (§47h), the tree's client built as the product builds its own (scripts/client-bundle.mjs); a person's press through THE still door
+// (scripts/scratch.mjs stillPresser — test-still-press's law). Pictures with the kit's shots flag (VS_UI_SHOTS_DIR). Requires
+// google-chrome (SKIP without).
+// Run: node scripts/test-connections-dialog-chrome.mjs
+import { freePort, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, stillPresser, scratchDir as scrubTmpOf } from './scratch.mjs';   // FIRST (§113)
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { armWatchdog } from './suite-watchdog.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // THE SUITES' ONE HUB BOOT (§57c)
+import { startChrome } from './cdp-page-target.mjs';   // §47h THE BROWSER DOOR
+import { buildClientBundleApi } from './client-bundle.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279: THE ONE SCRUB of this suite's browser start
+import { checker } from './lib/check.mjs';
+import * as FX from './fixtures/connection-standin.mjs';
+
+const require = createRequire(import.meta.url);
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const { ok, report } = checker();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const VNC_ENV = await vncEnv();
+const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-connections-dialog-chrome') : '';
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+const ROOT = mintRoot('conn-dialog');
+const chromeHome = path.join(ROOT, 'chrome-home'), chromeRun = path.join(ROOT, 'chrome-run');
+fs.mkdirSync(chromeHome, { recursive: true }); fs.mkdirSync(chromeRun, { recursive: true }); fs.chmodSync(chromeRun, 0o700);
+const SCRUB_TMP = scrubTmpOf('stmp-connections-dialog-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);   // the start's own temp folder (B-1279's second law)
+const PENDS = new Map();
+armWatchdog({ capMs: 300e3, exit: (code) => process.exit(code), pending: () => [...PENDS.values()].map((x) => `CDP ${x.method} (${((Date.now() - x.at) / 1000).toFixed(1)} s)`) });
+
+// ── THE TREE and THE SEED ──
+const wt = path.join(ROOT, 'head');
+for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true });
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${JSON.stringify(require(path.join(repo, 'package.json')).version)};\n`);
+await buildClientBundleApi({ repo, entry: path.join(wt, 'src/client.js'), outFile: path.join(wt, 'public/bundle.js') });
+const NOW = Date.now();
+const SEED = { v: 1, syncVersion: 1, connections: [
+  { id: 'cn-0a0a0a0a0a01', ...FX.decl('Standin gate', 'vs-standin-gate'), env: ['STANDIN_PROFILE', 'STANDIN_DB_URL'], lastReading: { signedIn: false, expiresAt: null, account: null, asOf: NOW - 60e3 }, waiters: [],
+    heldBack: [{ name: 'STANDIN_DB_URL', why: 'value_reads_as_secret', at: NOW - 120e3 }] },
+  { id: 'cn-0a0a0a0a0a02', ...FX.decl('Standin tool', 'vs-standin-tool'), lastReading: { signedIn: true, expiresAt: NOW + 86400e3, account: null, asOf: NOW - 30e3 }, waiters: [], heldBack: [] },
+] };
+fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
+fs.writeFileSync(path.join(wt, 'data', 'connections.json'), JSON.stringify(SEED, null, 1), { mode: 0o600 });
+
+const port = await freePort(), home = path.join(ROOT, 'home');
+for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(home, d), { recursive: true });
+const hub = startHub({ root: ROOT, tree: wt, port, log: 'hub-1', env: { ...strippedEnv(), ...VNC_ENV, HOME: home, SHELL: '/bin/sh', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
+const up = await hub.ready({ ms: 60000 });
+ok(up === true, 'the hub (this tree, seeded) answered /api/home', up ? undefined : hub.log().slice(-800));
+const origin = `http://127.0.0.1:${port}`;
+
+// ── raw CDP ──
+const CDP_PORT = await freePort();
+const started = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+  '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'],
+{ suite: 'test-connections-dialog-chrome', polls: 120, everyMs: 250, env: driverEnv({ ...process.env, DISPLAY: '' }, { roots: [ROOT], home: chromeHome, xdg: chromeRun, tmp: SCRUB_TMP, runnerNames: false }) });
+const WebSocket = require('ws');
+const target = started.target;
+if (!target) { ok(false, 'the browser exposed a CDP page target (the door said what it saw)', 'its line above names what it last saw'); report(); }
+const sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+await new Promise((r) => sock.on('open', r));
+let seq = 0; const pend = new Map(); const pageErrors = [];
+sock.on('message', (d) => {
+  const m = JSON.parse(d);
+  if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); PENDS.delete(m.id); }
+  if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown');
+});
+const cdp = (method, params = {}) => new Promise((res, rej) => {
+  const id = ++seq; PENDS.set(id, { method, at: Date.now() }); pend.set(id, (m) => (m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result)));
+  sock.send(JSON.stringify({ id, method, params }));
+});
+const evalJs = async (expr) => {
+  const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+  return r.result.value;
+};
+const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } try { return !!(await evalJs(expr)); } catch { return false; } };
+const shot = async (name) => { if (!SHOTS) return; try { const { data } = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name + '.png'), Buffer.from(data, 'base64')); } catch { } };
+const api = (method, url, body) => evalJs(`(async () => { const r = await fetch(${JSON.stringify(url)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }); let j = null; try { j = await r.json(); } catch { } return { status: r.status, j }; })()`);
+await cdp('Runtime.enable'); await cdp('Page.enable');
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('vibespace.lang')) localStorage.setItem('vibespace.lang', 'en'); } catch {}" });
+await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+const load = async () => {
+  await cdp('Page.navigate', { url: origin + '/' });
+  await evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 30000) return rej(new Error("no app after 30s")); setTimeout(w, 200); })(); })');
+  await waitFor(`!document.getElementById('loading-screen')`, 20000); await sleep(700);
+};
+// a person's press through THE still door: the target still, under its own point, the press's landing read; a press NOT made is said
+const stillPress = stillPresser({ evalJs, cdp });
+const press = async (expr, why) => {
+  const made = await stillPress('JS:' + expr, { touch: false, timeoutMs: 6000 });
+  await sleep(250);
+  if (made) return true;
+  const l = stillPress.last || {};
+  ok(false, `the press was made: ${why}`, `${l.verdict}${l.look ? ` (under its point: ${l.look.under})` : ''}${l.landed && !l.landed.ok ? ` — ${l.landed.why}` : ''}`);
+  return false;
+};
+const DLG = `document.querySelector('.connections-dialog')`;
+const rowsOf = `[...(${DLG} || document.createElement('i')).querySelectorAll('.connection-row')]`;
+
+try {
+  // ① THE LIST
+  await load();
+  const sw = await api('PATCH', '/api/settings', { 'connections.cliLogins': true });
+  ok(!!sw && sw.status === 200, 'the Connections switch is turned on through the page', sw);
+  await evalJs('(() => { app._openConnections(); return true; })()');
+  const drawn = await waitFor(`${rowsOf}.length === 2`, 15000);
+  const L = await evalJs(`(() => { const rows = ${rowsOf}; const tx = (r, s) => [...r.querySelectorAll(s)].map((e) => e.textContent.trim());
+    return rows.map((r) => ({ label: tx(r, '.connection-label')[0], chip: tx(r, '.connection-chip')[0], held: tx(r, '.connection-held'), heldDo: tx(r, '.connection-held-do'), who: tx(r, '.connection-who-words')[0],
+      acts: tx(r, '.connection-acts button'), choose: r.querySelectorAll('.connection-who-choose').length, record: tx(r, '.connection-record-title')[0] })); })()`);
+  const gate = (L || []).find((r) => r.label === 'Standin gate'), tool = (L || []).find((r) => r.label === 'Standin tool');
+  ok(drawn && !!gate && !!tool && /^Signed out/.test(gate.chip) && /^Signed in/.test(tool.chip) && /expires/.test(tool.chip),
+    '① two rows, each with its state chip in words (signed out; signed in, its expiry)', L);
+  ok(!!gate && gate.held.length === 1 && /^STANDIN_DB_URL — held back since /.test(gate.held[0]) && /its value reads as a secret/.test(gate.held[0]) && gate.heldDo.length === 1 && /Take the name out of the declaration/.test(gate.heldDo[0]) && !!tool && tool.held.length === 0,
+    '① the held-back name: which name, why, since when — never a value — and what the person does about it', gate);
+  ok([gate, tool].every((r) => r && r.who === 'No conversation may use it yet.' && r.choose === 1 && JSON.stringify(r.acts) === JSON.stringify(['Edit…', 'Sign-in…', 'Remove']) && r.record === 'Runs through VibeSpace’s command'),
+    '① «No conversation may use it yet.» said in words; three presses a row; «Choose…»; the record\'s title', L);
+  await shot('u4-1-list');
+
+  // ② THE FORM — one field refused, said beside it
+  await press(`${DLG}.querySelector('.connections-declare')`, '«Declare a connection…»');
+  const formUp = await waitFor(`!!document.querySelector('.connection-form-dialog')`, 8000);
+  await evalJs(`(() => { const f = document.querySelector('.connection-form-dialog'); const set = (k, v) => { const i = f.querySelector('[data-field="' + k + '"] input'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+    set('label', 'Standin form'); set('command', 'vs-standin-cli'); set('verbs.status', 'status'); set('verbs.signIn', 'login'); set('statusReading.signedIn', 'user'); set('approvalHost', 'gate.example.test');
+    const box = f.querySelector('[data-field="env"] input'); box.value = 'VS_STANDIN_X'; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+  await press(`document.querySelector('.connection-form-save')`, '«Declare»');
+  const refusedShown = await waitFor(`(() => { const s = document.querySelector('.connection-form-dialog [data-field="env"] .connection-field-said'); return !!s && !s.hidden && /VibeSpace's own names/.test(s.textContent); })()`, 8000);
+  const others = await evalJs(`[...document.querySelectorAll('.connection-form-dialog .connection-field-said')].filter((s) => !s.hidden).length`);
+  ok(formUp && refusedShown && others === 1, '② a field the model refuses is said BESIDE it in the model\'s words (a plain name of VibeSpace\'s own), and nowhere else', { formUp, refusedShown, others });
+  await shot('u4-2-form-refused');
+
+  // ③ THE SWITCH OFF — read-only, said
+  const off = await api('PATCH', '/api/settings', { 'connections.cliLogins': false });
+  await load();
+  await evalJs('(() => { app._openConnections(); return true; })()');
+  const offDrawn = await waitFor(`${rowsOf}.length === 2`, 15000);
+  const O = await evalJs(`(() => { const d = ${DLG}; const vis = (e) => !!e && !e.hidden && e.getBoundingClientRect().width > 0; return { declare: vis(d.querySelector('.connections-declare')), acts: d.querySelectorAll('.connection-acts').length, choose: d.querySelectorAll('.connection-who-choose').length, said: (d.querySelector('.connections-off') || {}).textContent || '', heldDo: [...d.querySelectorAll('.connection-held-do')].map((e) => e.textContent.trim()) }; })()`);
+  ok(!!off && off.status === 200 && offDrawn && O.declare === false && O.acts === 0 && O.choose === 0 && /^With the Connections switch off/.test(O.said) && O.heldDo.length === 1 && /^Change the value VibeSpace runs with, or — once the Connections switch is on again — take the name out/.test(O.heldDo[0]),
+    '③ the switch off: the rows as they stand and its sentence; no Declare, no row press, no «Choose…» (no control that would only refuse); the held-back note names «Edit…» only after the switch is on again', O);
+  await shot('u4-3-switch-off');
+} catch (e) {
+  ok(false, 'the scenes ran', e && e.stack);
+}
+ok(pageErrors.length === 0, 'no page errors', pageErrors.slice(0, 5));
+report();

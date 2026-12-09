@@ -29,6 +29,7 @@ const SETTINGS_DOORS = Object.freeze({
   customize: { label: () => t('Customize UI…'), when: (app) => !app.isMobile && typeof app._customize?.enter === 'function', run: (app) => app._customize.enter() },
   // row B-3dc8 P2 U2a: the paired frontends' list and «Add a frontend» (src/lib/frontends-dialog.js — one mount function)
   frontends: { label: () => t('Paired frontends…'), when: (app) => typeof app._openFrontends === 'function', run: (app) => app._openFrontends() },
+  connections: { label: () => t('Connections…'), when: (app) => typeof app._openConnections === 'function', run: (app) => app._openConnections() },   // row B-2565 U4: the declared connections (src/lib/connections-dialog.js)
 });
 const DECISION_BUDGET_PATH = 'plugin.llm.dailyBudgetUsd';   // src/plugin-settings.js: the judge's daily cap row
 const VOICE_SUGGEST_PATH = 'plugin.voice-input.suggest';     // src/plugin-settings.js: 「词典建议」 — its row lists the words suggested now
