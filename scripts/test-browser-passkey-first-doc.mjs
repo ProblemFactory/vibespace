@@ -130,7 +130,7 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     }
     return { FakeWS, log, push: (o) => cur.h.message(JSON.stringify(o)), sock: () => cur };
   }
-  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, leftMax = null /* B-97ae round 2 */, names = null /* r9274: each holder's own tabs (browserKey → tab ids, read at each ask: a leg may name a tab the person's later) */ } = {}) {
+  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, enableTimeoutMs = null /* r10648 (4) */, leftMax = null /* B-97ae round 2 */, names = null /* r9274: each holder's own tabs (browserKey → tab ids, read at each ask: a leg may name a tab the person's later) */ } = {}) {
     const world = { sockets: 0, refuse: false, pending: [], print, two, said: [], ended: [] /* ⑨r10: forYou.ended */, H: { human: holders !== 'agent', agent: holders !== 'human' } };
     const f = sock2(world);
     let clock = 1_000_000;
@@ -139,7 +139,7 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
       browserOf: () => ({ state: 'ready', launch: 'attach', displaySession: { id: 'da-0000x2', display: ':1' }, ...(hostId ? { hostId } : {}) }), setFor: (bk) => (bk === CK ? { attachments: [{ profileId: PID }] } : null), ephemeralFor: () => null };
     const holdersOf = () => [...(world.H.agent ? [{ browserKey: CK, sessionId: 's-c', ephemeral: false }] : []), ...(world.H.human ? [{ browserKey: HK, sessionId: null, ephemeral: false, human: true, input: 'user' }] : [])];
     const passkeys = store ? { read: () => store.file, write: (o) => { store.file = JSON.parse(JSON.stringify(o)); }, cipher: store.cipher } : null;
-    const mkD = () => { const d = require(modPath || path.join(REPO, 'src/server/browser-dialogs.js')).create({ keeper, WebSocketImpl: f.FakeWS, log: { warn: (l) => world.said.push(String(l)), log() {} }, now: () => clock, holdersOf, ...(drainMs != null ? { drainMs } : {}), ...(beatMs != null ? { holdBeatMs: beatMs } : {}), ...(holdMaxMs != null ? { holdMaxMs } : {}), ...(callTimeoutMs != null ? { callTimeoutMs } : {}), ...(leftMax != null ? { leftMax } : {}), leaseCountOf: () => holdersOf().length, passkeys,
+    const mkD = () => { const d = require(modPath || path.join(REPO, 'src/server/browser-dialogs.js')).create({ keeper, WebSocketImpl: f.FakeWS, log: { warn: (l) => world.said.push(String(l)), log() {} }, now: () => clock, holdersOf, ...(drainMs != null ? { drainMs } : {}), ...(beatMs != null ? { holdBeatMs: beatMs } : {}), ...(holdMaxMs != null ? { holdMaxMs } : {}), ...(callTimeoutMs != null ? { callTimeoutMs } : {}), ...(enableTimeoutMs != null ? { enableTimeoutMs } : {}), ...(leftMax != null ? { leftMax } : {}), leaseCountOf: () => holdersOf().length, passkeys,
       tabsOf: ({ browserKey }) => (names ? (names[browserKey] || []).slice() : browserKey === HK || browserKey === CK ? (two ? ['T1', 'T2'] : ['T1']) : []), rearmMs, forYou: { add: (pid, it) => { const same = it.itemKey ? items.findIndex((x) => x.itemKey === it.itemKey) : -1; if (same >= 0) { items[same] = { ...it, status: 'open', id: items[same].id }; return items[same].id; } items.push({ ...it, status: 'open', id: 'todo-' + (items.length + 1) }); return 'todo-' + items.length; } /* B-97ae round 2: the store's identity — an itemKey re-file is the same item, reopened */, resolve: (id) => { (world.resolved = world.resolved || []).push(id); const x = items.find((i) => i.id === id); if (x) x.status = 'done'; }, sweep: (prefix) => { (world.swept = world.swept || []).push(prefix); return 0; }, ended: (id, fact) => world.ended.push({ id, fact }) } }); d.onChange((ev) => events.push(ev)); return d; };
     let D = mkD();
     const lease = async (ev) => { const out = []; for (const fn of listeners) { const r = fn(ev); if (r && typeof r.then === 'function') out.push(r); } await Promise.allSettled(out); };
@@ -577,6 +577,29 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     const elRed = await endLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, "      if (e.pk.endedEarly && e.pk.endedEarly.has(`${p.ctx}:${ev.id}`)) continue;   // …nor one whose end was heard before it was recorded\n", '', 'road: end forgotten'), 'road-end-forgotten'));
     ok(elRed.pending === 1, 'B-23e3 ROAD (ii) RED «the early end forgotten»: the list makes a pending record whose end already came — it never ends', elRed);
 
+    // r10648 (3): the same scene, and the tab COMMITS before the list is recorded — the old document's context is destroyed (Chrome's order:
+    // the commit, then its contexts go). Its early end is forgotten at the commit, so only the context's own death keeps a record off it
+    const goneLeg = async (modPath) => {
+      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
+      X.world.hold = new Set(['WebAuthn.addVirtualAuthenticator']); X.world.held = [];
+      X.world.hook = (args) => { const v = args[1]; return v === 'pending' ? [{ ev: 'start', id: 7, kind: 'get', rpId: 'site.example', origin: 'https://site.example', age: 5 }] : 1; };
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open');
+      const listed = await until2(() => (X.f.log.some((m) => m.method === 'Runtime.callFunctionOn' && verbOf(m) === 'pending') ? true : null), 1000);
+      const holding = await until2(() => (X.world.held.length ? true : null), 1000);
+      X.say({ ev: 'end', id: 7, outcome: 'error', name: 'NotAllowedError' });
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/next', loaderId: 'L9' } } });
+      X.f.push({ method: 'Runtime.executionContextDestroyed', sessionId: 'S-T1', params: { executionContextId: 7 } });
+      await sleep2(20); free7(X);
+      await until2(() => (X.w().targets.get('T1').pk.armDone ? true : null), 1000);
+      const recs = X.w().targets.get('T1').pk.records.filter((r) => r.n === 7);
+      X.D.shutdown();
+      return { listed: !!listed, holding: !!holding, pending: recs.filter((r) => r.outcome === 'pending').length };
+    };
+    const gone = await goneLeg(null);
+    ok(gone.listed && gone.holding && gone.pending === 0, 'B-23e3 ROAD (ii) TINY FOLLOW (r10648 (3)): an ask the list names, ended early, on a tab that then commits — its context gone, no pending record is left on it', gone);
+    const goneRed = await goneLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, '      if (!e.pk.ctxs.has(Number(p.ctx))) continue;', '      /* RED: the follow as lined — no look at the context */', 'road: gone context kept'), 'road-gone-context'));
+    ok(goneRed.pending === 1, 'B-23e3 ROAD (ii) TINY FOLLOW RED «the follow as lined» (r10648 (3)): the list makes a pending record on a context that is gone — it never ends', goneRed);
+
     // ── ROAD (ii)'s FOLLOW (主开发 r10547, its FULL round's must and laws) ──
     // M1 — THE MARK STANDS ON WHAT THE HUB ITSELF DID, OR ON AN ANSWER ONLY THIS VERSION'S HOOK GIVES. After an update the hub re-arms
     // the hooks standing in open pages: they are the OLDER release's code. THE STAND-IN FOR AN OLDER VERSION IS THAT VERSION'S OWN CODE —
@@ -584,6 +607,10 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     // re-key a real re-arm does through REARM_FN is the fake world's own answer, so the leg hands the hook its own key)
     const OLD_HOOK = fs.readFileSync(path.join(REPO, 'scripts/fixtures/passkey-hook-release-439.txt'), 'utf8');
     const oldInstall = new Function(`${OLD_HOOK}\nreturn installHook;`)();
+    // r10648 (1): «never edited» BY A TEST — the body (after the five header lines) pinned by its bytes, as read from the release's own file
+    // (660648051:src/browser-passkey.js, installHook's 156 lines): an edit that keeps the 0 answer is red here
+    const OLD_BODY = OLD_HOOK.split('\n').slice(5).join('\n'), OLD_PIN = '34442a7ebe054ebc5ef676e9b1a5fb533c1cf223e620df022fd4c41ee5af8b7b';
+    const pinOf = (t) => crypto2.createHash('sha256').update(t, 'utf8').digest('hex');
     const ANY_LINE = '      if (putLate || (got && got.late)) pkMarkLate(e, ctx, doc0, got && got.late ? got.ms : null);\n';
     const oldLeg = async (modPath) => {
       const r = fakeRealm(); const put = oldInstall(r.G, r.cfg);
@@ -592,6 +619,7 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
       return { put, own, ...leg, saidV: undefined };
     };
     const old = await oldLeg(null);
+    ok(pinOf(OLD_BODY) === OLD_PIN && pinOf(OLD_BODY.replace('return 0;', 'return 1;')) !== OLD_PIN, 'B-23e3 ROAD (ii) TINY FOLLOW (r10648 (1)): the frozen hook is the release .439\'s own BY ITS BYTES — its body\'s sha256 pinned; one changed answer is another hash (its red)', { got: pinOf(OLD_BODY), pin: OLD_PIN });
     ok(old.put === true && old.own === 0 && old.lateSet === false && old.said === 'none' && old.cancel.text === PK.NONE_TEXT,
       'B-23e3 ROAD (ii) FOLLOW (r10547 M1): the release 2.369.439\'s OWN hook (frozen) answers «reached» with 0, a verb it does not know; a re-arm that finds it standing marks nothing — the status and cancel say «none», as true of a document hooked from its start', old);
     const oldRed = await oldLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, ANY_LINE, "      { const ms = a && a.result && a.result.result ? a.result.result.value : null; if (typeof ms === 'number' && Number.isFinite(ms)) pkMarkLate(e, ctx, doc0, ms); }   // RED: road (ii) as lined — any number read as an age\n", 'road: any number an age'), 'road-any-number'));
@@ -615,6 +643,30 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     const PKold = mutantCopies('browser-passkey-clock', REPO).load('src/browser-passkey.js', anchored(pkSrc2, "  if (cfg.late) { try { const n = G.performance && typeof G.performance.now === 'function' ? Number(G.performance.now()) : NaN; reachedAt = n >= 0 && n < 1e12 ? Math.round(n) : null; } catch (e) { reachedAt = null; } }\n", "  if (cfg.late) reachedAt = G.performance && typeof G.performance.now === 'function' ? Math.max(0, Math.round(G.performance.now())) : null;   // RED: road (ii) as lined\n", 'hook: the clock read bare'), 'hook-clock-bare');
     let thrown = null; try { const r = fakeRealm(); r.G.performance = { now: () => { throw new Error('a page broke its clock'); } }; PKold.installHook(r.G, { ...r.cfg, late: true }); } catch (err) { thrown = String(err && err.message); }
     ok(thrown === 'a page broke its clock', 'B-23e3 ROAD (ii) FOLLOW RED «the clock read bare» (road (ii) as lined): a page whose clock throws aborts the hook\'s install — no hook at all on that document', { thrown });
+    // r10648 (2): while the reach reads the tab's document, a second arm of the same tab writes the SAME id — no commit: the mark stands
+    // (every frame-tree answer held; while they wait — the reach's read among them — the SAME id is written; then they go)
+    const sameLeg = async (modPath) => {
+      const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+      X.world.hold = new Set(['Page.getFrameTree']); X.world.held = [];
+      X.world.hook = (args) => { const v = args[1]; return v === 'reached' ? tag(137) : v === 'pending' ? [] : 1; };
+      const armP = X.D.arm(PID);
+      const sends = () => X.f.log.filter((m) => m.method === 'Page.getFrameTree' && m.sessionId === 'S-T1').length;
+      await until2(() => (sends() >= 2 ? true : null), 300);
+      const n = sends(), t = X.w() && X.w().targets.get('T1');
+      const pre = !!(t && t.pk.loaderOf && t.pk.loaderOf.get('T1'));
+      if (t) (t.pk.loaderOf || (t.pk.loaderOf = new Map())).set('T1', 'L-T1');
+      X.world.hold = null; X.world.held.splice(0).forEach((f) => f());
+      await armP; await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
+      const e = X.w().targets.get('T1');
+      await until2(() => (X.D._reporterOn(PID, 'T1') === true ? true : null), 1000);
+      const said = X.D.passkeyIn(PID, null, { late: true });
+      X.D.shutdown();
+      return { sends: n, pre, filled: t ? 1 : 0, lateSet: !!e.pk.late, said: said.state };
+    };
+    const same = await sameLeg(null);
+    ok(same.filled >= 1 && same.pre === false && same.lateSet === true && same.said === 'unknown', 'B-23e3 ROAD (ii) TINY FOLLOW (r10648 (2)): a second arm of the tab writes the SAME document id while the reach reads it — no commit, the late document is marked', same);
+    const sameRed = await sameLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, '    if (meanwhile && meanwhile !== lo) return null;', '    if (meanwhile) return null;   /* RED: the follow as lined — any write a commit */', 'road: any write a commit'), 'road-any-write'));
+    ok(sameRed.filled >= 1 && sameRed.pre === false && sameRed.lateSet === false && sameRed.said === 'none', 'B-23e3 ROAD (ii) TINY FOLLOW RED «any write a commit» (the follow as lined): the same id written by a second arm reads as a commit — the mark is missed, «none» said of a late document', sameRed);
     // R1 — the mark goes on the document that was reached: its id is taken before the asks; a commit heard between them is a new document
     const r1 = await roadLeg(null, { between: true });
     ok(r1.lateSet === false && r1.said === 'none', 'B-23e3 ROAD (ii) FOLLOW (r10547 R1): a commit heard while the arm asks the page — the reached document is gone, and the NEW one (hooked from its start) is never marked', r1);
@@ -668,8 +720,31 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
       'B-23e3 ROAD (ii) FOLLOW (r10547 R3; the owed legs): a late document says nothing in a verb\'s block or to the person while its page answers; once the page is STUCK the verb\'s block and the person\'s line say the late form — the watch tells the tab again at the stuck verdict\'s change, and again at the commit that ends the mark, where the line goes', r3);
     ok(en === 'The first 137 ms of a page in this browser were not watched, so a passkey request made then would show no banner and no Cancel. If a page seems stuck, go to another page or close its tab.' && typeof zh === 'string' && zh !== en && zh.includes('137') && /页面/.test(zh) && typeof ja === 'string' && ja !== en && ja.includes('137') && /ページ/.test(ja),
       'B-23e3 ROAD (ii) FOLLOW (r10547 R4; the owed legs): the person\'s words name no «this page» — «a page in this browser», in en, zh and ja (each its own table\'s words, the age kept)', { en, zh, ja });
-    const r3Red = await r3Leg(MR.write('src/server/browser-dialogs.js', anchored(anchored(DSR, "    if (ev && (ev.kind === 'stuck' || ev.kind === 'held' || ev.kind === 'held-cleared')) lateTold(ev.profileId);\n", '', 'road: no re-read at stuck'), " if (wasLate !== !!lateNow(e)) emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: PK.passkeyVerdict(e.pk.records, now()).state });", '', 'road: no re-read at commit'), 'road-no-reread'));
-    ok(r3Red.stuckTold === false && r3Red.commitTold === false, 'B-23e3 ROAD (ii) FOLLOW RED «road (ii) as lined» (r10547 R3): nothing tells the late tab again — a live view keeps the line it drew at its hello after the page moved on or turned stuck', r3Red);
+    // r10648 (4): a red of its own for each re-read
+    const r3RedStuck = await r3Leg(MR.write('src/server/browser-dialogs.js', anchored(DSR, "    if (ev && (ev.kind === 'stuck' || ev.kind === 'held' || ev.kind === 'held-cleared')) lateTold(ev.profileId);\n", '', 'road: no re-read at stuck'), 'road-no-reread-stuck'));
+    ok(r3RedStuck.stuckTold === false && r3RedStuck.commitTold === true, 'B-23e3 ROAD (ii) FOLLOW RED «no re-read at the stuck verdict» (r10547 R3, r10648 (4)): the page turned stuck and the late tab is not told again — a live view keeps its line from before', r3RedStuck);
+    const r3RedCommit = await r3Leg(MR.write('src/server/browser-dialogs.js', anchored(DSR, " if (wasLate !== !!lateNow(e)) emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: PK.passkeyVerdict(e.pk.records, now()).state });", '', 'road: no re-read at commit'), 'road-no-reread-commit'));
+    ok(r3RedCommit.stuckTold === true && r3RedCommit.commitTold === false, 'B-23e3 ROAD (ii) FOLLOW RED «no re-read at the commit» (r10547 R3, r10648 (4)): the late mark ended and nothing says so — a live view keeps the late line on the new page', r3RedCommit);
+    // THE HELD KINDS (r10648 (4)): a second tab whose Page.enable never answers is HELD («held») — the late tab is told again there too
+    const heldLeg = async (modPath) => {
+      const X = world2({ holders: 'agent', print: false, two: true, enableTimeoutMs: 300, ...(modPath ? { modPath } : {}) });
+      X.world.onSend = (m) => { X.world.hold = m.method === 'Page.enable' && m.sessionId === 'S-T2' ? new Set(['Page.enable']) : null; if (!X.world.held) X.world.held = []; };
+      X.world.hook = (args) => { const v = args[1]; return v === 'reached' ? tag(137) : v === 'pending' ? [] : 1; };
+      const evs = []; X.D.onChange((ev) => evs.push(ev));
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 1000);
+      const e = X.w().targets.get('T1');
+      await until2(() => (e.pk.late ? true : null), 1000);
+      const held = await until2(() => (evs.some((ev) => ev.kind === 'held' && ev.targetId === 'T2') ? true : null), 2000);
+      await sleep2(10);
+      const at = evs.findIndex((ev) => ev.kind === 'held' && ev.targetId === 'T2');
+      const told = at >= 0 && evs.slice(at).some((ev) => ev.kind === 'passkey' && ev.targetId === 'T1');
+      X.D.shutdown();
+      return { late: !!e.pk.late, held: !!held, told };
+    };
+    const hd = await heldLeg(null);
+    ok(hd.late && hd.held && hd.told === true, 'B-23e3 ROAD (ii) TINY FOLLOW (r10547 R3, r10648 (4)): THE HELD KINDS — another tab of the browser is held at its enable («held»), and the late tab is told again', hd);
+    const hdRed = await heldLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, "    if (ev && (ev.kind === 'stuck' || ev.kind === 'held' || ev.kind === 'held-cleared')) lateTold(ev.profileId);", "    if (ev && ev.kind === 'stuck') lateTold(ev.profileId);   /* RED: the held kinds cut */", 'road: held kinds cut'), 'road-held-cut'));
+    ok(hdRed.late && hdRed.held && hdRed.told === false, 'B-23e3 ROAD (ii) TINY FOLLOW RED «the held kinds cut» (r10648 (4)): a hold moves the stuck verdict and the late tab is not told again', hdRed);
     // THE STATUS ROUTE's TEXT (src/routes/browser.js passkeyStatusReply): the block's own words — its RED the release's text for unknown
     const RB = require(path.join(REPO, 'src/routes/browser.js'));
     const RT = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
