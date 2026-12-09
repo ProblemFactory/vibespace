@@ -125,6 +125,9 @@ fs.writeFileSync(path.join(projDir, M_NEW.mb + '.jsonl'), many(M_NEW.mb, 'nb', 4
 fs.writeFileSync(path.join(projDir, J_NEW + '.jsonl'), RECS.jo.map((r) => JSON.stringify(r)).join('\n') + '\n');
 // 主开发 r10016 R1: the search door's two (its leg and its red)
 for (const [k, n, title] of [['sa', 'e7d01e', 'Sierra searches a moved file'], ['sb', 'e7d01f', 'Sierra searches it, no check']]) { SIDS[k] = fixtureSid(n); TITLES[k] = title; HEX[k] = '4'; RECS[k] = many(SIDS[k], k, 700, 1); }
+// 主开发 r10462 (2): THE MARK FOLLOWS THE HUB's WORD (its leg and red: 700 records, a jumped view) · (3) NO ROW BESIDE A WHOLE VIEW (its leg and red:
+// 40 records, the window at the conversation's first message)
+for (const [k, n, title, size] of [['mk', 'e7d020', 'Mike: the mark ends at an attach', 700], ['mkr', 'e7d021', 'Mike: the mark held', 700], ['wv', 'e7d022', 'Whiskey: the whole view', 40], ['wvr', 'e7d023', 'Whiskey: the whole view, no check', 40]]) { SIDS[k] = fixtureSid(n); TITLES[k] = title; HEX[k] = '6'; RECS[k] = many(SIDS[k], k, size, size > 100 ? 1 : 8); }
 // 主开发 r10016 (b) THE TABLE: one 700-record conversation a cell — each door against each thing that can land during its wait — and one
 // a cell the red reading (today's judge) reads; an ADOPT cell's conversation is adopted by the stand-in under a new id whose file holds
 // other ids (its words «of x<key>»)
@@ -139,14 +142,23 @@ const axesOf = ({ route, service, seek, view }) => {
   const handler = between(route, "router.get('/api/session-history-gap'", 'router.get(');
   const older = between(service, 'async function olderAt(', 'async function ');
   const names = (s) => [...s.matchAll(/refused: '([a-z][a-z-]*)'/g)].map((m) => m[1]);
-  return { replies: [...new Set([...names(handler), ...names(older)])].sort(), doors: [...new Set([...`${seek}\n${view}`.matchAll(/_askRecord(?:\?\.)?\('([a-z]+)'/g)].map((m) => m[1]))].sort(), handlerChars: handler.length, olderChars: older.length };
+  // 主开发 r10462 (5): the SENDERS of the road word (a `this._gapFetch(` whose line carries `_atQ()` or the older page's `${where}`), each led by
+  // its own record — a `this._askRecord(` after the fetch before it, within 600 characters
+  const senders = [], orphans = [];
+  for (const [f, t] of [['seek', seek], ['view', view]]) for (const m of t.matchAll(/this\._gapFetch\(/g)) {
+    const ls = t.lastIndexOf('\n', m.index) + 1, le = t.indexOf('\n', m.index), line = t.slice(ls, le < 0 ? undefined : le);
+    if (!/_atQ\(\)|\$\{where\}/.test(line)) continue;
+    const at = `${f}:${t.slice(0, m.index).split('\n').length}`, rec = t.lastIndexOf('this._askRecord', m.index), prev = t.lastIndexOf('this._gapFetch(', m.index - 1);
+    senders.push(at); if (!(rec >= 0 && rec > prev && m.index - rec <= 600)) orphans.push(at);
+  }
+  return { senders, orphans, replies: [...new Set([...names(handler), ...names(older)])].sort(), doors: [...new Set([...`${seek}\n${view}`.matchAll(/_askRecord(?:\?\.)?\('([a-z]+)'/g)].map((m) => m[1]))].sort(), handlerChars: handler.length, olderChars: older.length };
 };
 const CODE = { route: SRC('src/routes/sessions.js'), service: SRC('src/transcript-service.js'), seek: SRC('src/lib/chat-view-seek.js'), view: SRC('src/lib/chat-view.js') };
 const AXES = axesOf(CODE);
 const TDOORS = ['UP', 'JUP', 'LATER', 'INFO', 'MAP', 'SEARCH', 'PRESS'], TLANDS = ['ADOPT', 'REDRAW', 'JUMP2', 'NONE'];
 const DOOR_OF = { UP: 'up', JUP: 'up', LATER: 'later', INFO: 'info', MAP: 'tele', SEARCH: 'tele', PRESS: 'probe' };
 const RCODE = { 'history-at-off': 'HAO', 'range-not-ready': 'RNR', 'file-moved': 'FM' };   // a reply name → its column (a name with none is RED)
-const TREPLY = [['UP', 'HAO'], ['JUP', 'HAO'], ['UP', 'RNR'], ['JUP', 'RNR'], ['UP', 'FM'], ['JUP', 'FM'], ['LATER', 'FM'], ['MAP', 'FM'], ['SEARCH', 'FM']];
+const TREPLY = [['UP', 'HAO'], ['JUP', 'HAO'], ['LATER', 'HAO'], ['INFO', 'HAO'], ['MAP', 'HAO'], ['SEARCH', 'HAO'], ['UP', 'RNR'], ['JUP', 'RNR'], ['UP', 'FM'], ['JUP', 'FM'], ['LATER', 'FM'], ['MAP', 'FM'], ['SEARCH', 'FM']];   // 主开发 r10462 (1): LATER / INFO / MAP / SEARCH x HAO formed
 const TORDER = ['MAP', 'SEARCH'];   // (c) the doors two of whose asks can be in flight at once (the minimap drag, two quick search presses)
 // THE NAMED LIST: each cell that cannot form, its why, and the line(s) of the code that make it so (a moved line makes the entry RED)
 const OLDER_ONLY = [{ file: 'route', text: 'const olderAsk = typeof req.query.before === \'string\' || Number.isFinite(parseInt(req.query.endLine));' }];
@@ -158,15 +170,15 @@ const ASKS_BY = {
   PRESS: { by: 'fullturnmap=1 (the map\'s probe)', pin: { file: 'view', text: '&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? \'&press=1\' : \'\'}`);' } },
 };
 const NAMED = [
-  ...['LATER', 'INFO', 'MAP', 'SEARCH', 'PRESS'].flatMap((d) => [
-    { d, col: 'HAO', why: `the route refuses the road only to an OLDER ask (a before or an endLine); this door asks by ${ASKS_BY[d].by}`, pins: [...OLDER_ONLY, { file: 'route', text: 'if (at && atWhy && olderAsk) return res.json({ refused: \'history-at-off\'' }, ASKS_BY[d].pin] },
-    { d, col: 'RNR', why: `the route asks the range (olderAt) only for an OLDER ask; this door asks by ${ASKS_BY[d].by}`, pins: [...OLDER_ONLY, { file: 'route', text: 'if (at && !atWhy && olderAsk) {' }, ASKS_BY[d].pin] }]),
+  ...['LATER', 'INFO', 'MAP', 'SEARCH', 'PRESS'].map((d) => ({ d, col: 'RNR', why: `the route asks the range (olderAt) only for an OLDER ask; this door asks by ${ASKS_BY[d].by}`, pins: [...OLDER_ONLY, { file: 'route', text: 'if (at && !atWhy && olderAsk) {' }, ASKS_BY[d].pin] })),
+  // 主开发 r10462 (1): the press's probe never carries the word with the road off — the press redraws by a fresh attach, and its answer sets the word
+  { d: 'PRESS', col: 'HAO', why: 'the press redraws by a fresh attach whose answer sets the page\'s word (the road off: no word) — the probe after it carries the word only when the attach says the road is on', pins: [{ file: 'view', text: 'this._atStart = false; this._historyAt = msg.historyAt === true;' }, { file: 'seek', text: 'if (!this._readOnly) this._seqPoisoned = true;' }] },
   { d: 'INFO', col: 'FM', why: 'an info ask is answered before the file check', pins: [{ file: 'route', text: 'if (req.query.info) return res.json({ gap });\n    // law 1: a line of ANOTHER file is never read as this one\'s' }] },
   { d: 'PRESS', col: 'FM', why: 'the map\'s probe carries no file mark', pins: [ASKS_BY.PRESS.pin] },
   { d: 'UP', col: 'ORDER', why: 'one older page at a time: the sentinel\'s latch', pins: [{ file: 'seek', text: 'if (!markerEl || markerEl._gapLoading) return;' }] },
   { d: 'JUP', col: 'ORDER', why: 'one older page at a time: the sentinel\'s latch', pins: [{ file: 'seek', text: 'if (!markerEl || markerEl._gapLoading) return;' }] },
-  { d: 'LATER', col: 'ORDER', why: 'one newer page at a time: its latch', pins: [{ file: 'seek', text: 'if (!this._teleported || this._gapDownLoading) return;' }] },
-  { d: 'INFO', col: 'ORDER', why: 'its asks are sent inside the older page\'s latch (its one caller, the road that can read)', pins: [{ file: 'seek', text: 'const learned = await this._atLearnStart(auto);' }] },
+  { d: 'LATER', col: 'ORDER', why: 'its latch is its automatic caller\'s (_maybeSeekLater); its own Retry calls it directly and skips the latch — the row stands 6 s, the automatic caller waits 5 s, so in that last second two can overlap, and law (1) decides it: the newer by its door\'s send count stands', pins: [{ file: 'seek', text: 'if (!this._teleported || this._gapDownLoading) return;' }, { file: 'seek', text: 'retry: () => { this._gapDownIdleUntil = 0; this._loadLaterGap(); },' }] },
+  { d: 'INFO', col: 'ORDER', why: 'the start is asked from two places — the older page\'s own info ask and the road that can read (_atLearnStart, from _atGoBack) — both inside the older page\'s latch', pins: [{ file: 'seek', text: 'const recI = this._askRecord(\'info\');' }, { file: 'seek', text: 'const learned = await this._atLearnStart(auto);' }, { file: 'seek', text: 'if (!markerEl || markerEl._gapLoading) return;' }] },
   { d: 'PRESS', col: 'ORDER', why: 'a probe in flight blocks another while its record stands', pins: [{ file: 'view', text: 'if (this._gapMinimapLoading && this._askStill(this._gapMinimapLoading, { jumps: false })) return;' }] },
 ];
 // the census over the axes → its reds (empty: every reply name and every door has a row, every door its order, every named why stands)
@@ -175,10 +187,11 @@ const axesCensus = (axes, code) => {
   for (const name of axes.replies) for (const d of TDOORS) { const col = RCODE[name]; if (!col || !(TREPLY.some(([x, y]) => x === d && y === col) || NAMED.some((n) => n.d === d && n.col === col))) red.push(`the reply «${name}» has no row for ${d}`); }
   for (const door of axes.doors) if (!Object.values(DOOR_OF).includes(door)) red.push(`the door «${door}» has no row`);
   for (const d of TDOORS) if (!TORDER.includes(d) && !NAMED.some((n) => n.d === d && n.col === 'ORDER')) red.push(`${d} has no order (neither both orders nor a named latch)`);
+  for (const o of axes.orphans || []) red.push(`the sender of the road word at ${o} has no record of its own`);
   for (const n of NAMED) for (const p of n.pins) if (!code[p.file].includes(p.text)) red.push(`the named ${n.d} x ${n.col}: its line is gone (${p.file}: ${p.text.slice(0, 60)})`);
   return red;
 };
-const TRED = ['JUP:NONE', 'JUP:ADOPT', 'UP:REDRAW', 'UP:JUMP2', 'MAP:REDRAW', 'MAP:JUMP2', 'SEARCH:JUMP2', 'PRESS:REDRAW', 'MAP:ORDER:L1', 'SEARCH:ORDER:L1', 'JUP:HAO:L2', 'JUP:RNR:L2'];
+const TRED = ['JUP:NONE', 'JUP:ADOPT', 'UP:REDRAW', 'UP:JUMP2', 'MAP:REDRAW', 'MAP:JUMP2', 'SEARCH:JUMP2', 'PRESS:REDRAW', 'MAP:ORDER:L1', 'SEARCH:ORDER:L1', 'JUP:HAO:L2', 'JUP:RNR:L2', 'MAP:HAO:L3', 'SEARCH:HAO:L3', 'LATER:HAO:L3'];
 const TCELLS = [...TDOORS.flatMap((d) => TLANDS.map((l) => ({ d, l, red: false }))), ...TREPLY.map(([d, l]) => ({ d, l, red: false })), ...TORDER.map((d) => ({ d, l: 'ORDER', red: false })),
   ...TRED.map((x) => ({ d: x.split(':')[0], l: x.split(':')[1], red: true, rk: x.split(':')[2] || 'R665' }))];
 TCELLS.forEach((c, i) => {
@@ -688,10 +701,13 @@ try {
   // jumped view (its older page sends the road's word and hears none of its refusals)
   const TODAY_JUDGE = 'v._askStill = () => true; v._atJudge = (rec, data) => ((data && data.refused === \'file-moved\') ? \'moved\' : (rec && rec.door === \'up\' && data && data.file && v._atHeldFile(v._seekSentinel) && data.file !== v._atHeldFile(v._seekSentinel)) ? \'moved\' : \'read\');';
   const STILL_02832 = 'v._askStill = (rec, { jumps = true } = {}) => { if (v._disposed) return false; if (!rec || !rec.on) return true; return rec.redraws === (v._gapRedraws || 0) && rec.forgets === (v._gapForgets || 0) && (!jumps || rec.jumps === (v._gapJumps || 0)); };';
-  const PLANT = { R665: TODAY_JUDGE, L1: STILL_02832, L2: 'v._atRefusalHeard = () => false;' };
+  const PLANT = { R665: TODAY_JUDGE, L1: STILL_02832, L2: 'v._atRefusalHeard = () => false;', L3: 'v._atRoadOff = () => false;' };   // L3 (主开发 r10462 (1)): the hearing of the reply planted away — the tip 22a265c1a's doors
   const STALE_CELL = (c) => TLANDS.includes(c.l) && (c.l === 'REDRAW' || (c.l === 'JUMP2' && c.d !== 'PRESS'));   // a map probe's facts are the file's: a jump leaves it current
   // each cell's law, in one phrase (printed in its row)
   const OUTCOME = (c) => (c.l === 'ORDER' ? 'the newer jump lands, the older writes nothing'
+    : c.l === 'HAO' && c.d === 'LATER' ? 'the word ends, heard from its own reply; asked again once without it — held whole: the row, its press the latest'
+    : c.l === 'HAO' && c.d === 'INFO' ? 'the word ends, heard from its own reply; asked again once without it: no start (the release\'s reading), no row'
+    : c.l === 'HAO' && (c.d === 'MAP' || c.d === 'SEARCH') ? 'the word ends, heard from its own reply; asked again once without it — held whole: lands nowhere, the live view\'s own sentence said'
     : c.l === 'HAO' ? (c.d === 'UP' ? 'the road word ends; the ask goes again once without it (the index page), read' : 'the road word ends; asked again once without it — a conversation the hub holds whole has no gap off the road: the row says so, its press the one that reads (the latest messages); a jump after it lands or says the same')
       : c.l === 'RNR' ? (c.d === 'UP' ? 'the road that can read (the index page)' : 'the cause\'s own row: over budget, final, no Retry')
         : c.l === 'FM' ? ({ UP: 'on by id in the present file, drawn', JUP: 'the moved row with its press', LATER: 'the moved row with its press', MAP: 'lands nowhere; the map drawn again, said', SEARCH: 'lands nowhere; the map drawn again, said' })[c.d]
@@ -705,10 +721,13 @@ try {
     const LINE = 'if (at && atWhy && olderAsk) return res.json({ refused: \'history-at-off\', why: atWhy });';
     const PLANTED = { ...CODE, route: CODE.route.replace(LINE, `${LINE}\n    if (req.query.paused) return res.json({ refused: 'history-paused' });`) };
     const redP = axesCensus(axesOf(PLANTED), PLANTED);
-    check(`THE AXES ARE READ FROM THE CODE (主开发 r10339 (3)): the replies ${AXES.replies.join(', ')} (the route's history-gap handler, ${AXES.handlerChars} chars, and the service's olderAt, ${AXES.olderChars}); the doors ${AXES.doors.join(', ')} — each name and each door has its row, each door its order, each named why its line: ${red.length ? red.join('; ') : 'nothing missing'}`,
+    const CUT = { ...CODE, seek: CODE.seek.replace("this._askRecord('later', this._gapTeleFile);", 'null;') }, redC = axesCensus(axesOf(CUT), CUT);
+    check(`THE AXES ARE READ FROM THE CODE (主开发 r10339 (3)): the replies ${AXES.replies.join(', ')} (the route's history-gap handler, ${AXES.handlerChars} chars, and the service's olderAt, ${AXES.olderChars}); the doors ${AXES.doors.join(', ')}; the senders of the road word ${AXES.senders.join(', ')}, each led by its own record — each name and each door has its row, each door its order, each named why its line: ${red.length ? red.join('; ') : 'nothing missing'}`,
       AXES.replies.length >= 3 && AXES.doors.length >= 5 && red.length === 0, red);
     check(`THE AXES — RED CONTROL (a refusal name «history-paused» added to a copy of the route, with no row): the census names it (${redP.filter((r) => /history-paused/.test(r)).length} doors without its row)`,
       PLANTED.route !== CODE.route && redP.filter((r) => /history-paused/.test(r)).length === TDOORS.length, redP.slice(0, 3));
+    check(`THE AXES — RED CONTROL (主开发 r10462 (5): the newer page's record taken out of a copy of the page): the census names its sender (${redC.filter((r) => /has no record of its own/.test(r)).join('; ') || 'NOTHING'})`,
+      CUT.seek !== CODE.seek && redC.filter((r) => /has no record of its own/.test(r)).length === 1 && AXES.senders.length >= 5 && AXES.orphans.length === 0, redC.slice(0, 3));
   }
   const tableCell = async (c) => {
     const out = { cell: `${c.d} x ${c.l}`, red: c.red, rk: c.rk || null, outcome: OUTCOME(c), formed: false, why: null, bad: [] };
@@ -767,7 +786,7 @@ try {
         const both = await until(() => P.ev('window.__t.hold.caught && window.__t.hold.go && window.__t.aDone ? true : null'), 20000, 50);
         if (!both) { out.why = 'the two jumps were not both in flight, the first one answered'; return out; }
       } else {
-        await P.ev(`(() => { const v = ${V}; const T = window.__t; T.refusals = 0; T.said = []; T.rows = []; T.seq0 = v._traceSeq || 0; T.matches = 0; T.hold = { re: ${HOLD}, caught: false, plant: ${plant}, mark: ${mark} }; Promise.resolve(${FIRE}).then(() => { T.doorDone = true; }, () => { T.doorDone = true; }); return true; })()`);
+        await P.ev(`(() => { const v = ${V}; const T = window.__t; T.refusals = 0; T.said = []; T.rows = []; T.seq0 = v._traceSeq || 0; T.matches = 0; T.hold = { re: ${HOLD}, caught: false, plant: ${plant}, mark: ${mark} }; T.firedAt = Date.now(); Promise.resolve(${FIRE}).then(() => { T.doorDone = true; }, () => { T.doorDone = true; }); return true; })()`);
         const caught = await until(() => P.ev('window.__t.hold && window.__t.hold.caught && window.__t.hold.go ? true : null'), 20000, 50);
         if (!caught) { out.why = 'the door asked nothing the hold could catch'; return out; }
       }
@@ -800,7 +819,7 @@ try {
       const st = await P.ev(`(() => { const v = ${V}; const T = window.__t; const el = v._historyStatus; const row = el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; const s = v._seekSentinel; const txt = v._messageList.textContent;
         const trace = (v._traceRing || []).filter((e) => e.seq > (T.seq0 || 0) && /^(gap|tele|atUp|seek|probe|jump|land)/.test(e.tag)).map((e) => e.tag + (e.why ? '/' + e.why : '') + (e.after ? '/' + e.after : '') + (e.record ? '/record' : '') + (e.newer ? '/newer' : '') + (e.epoch != null ? '/epoch ' + e.epoch + '>' + e.now : '') + (e.n != null ? '/n ' + e.n : '') + (e.cursor != null ? '/cursor ' + e.cursor : '')).slice(-24);
         return { row, stopped: !!(s && s.isConnected && s._gapRetryAt === Infinity) || v._gapDownIdleUntil === Infinity, refusals: T.refusals, said: T.said.slice(), rows: T.rows.filter((r) => r.after), drawnHeld: T.drawnAfter.filter((id) => T.heldIds.includes(id)).length, drawnAfter: T.drawnAfter.length, mapsAfter: T.mapsAfter, own: txt.includes(' of ${c.key}:'), other: txt.includes(' of x${c.key}:'),
-          historyAt: v._historyAt, wroteHeld: v._gapStartFile === ${JSON.stringify(HELD_FILE)}, tele: !!v._teleported, asksAfter: window.__fetches.filter((x) => x.at >= T.relAt).map((x) => x.url.replace(/^.*\\?/, '').slice(0, 200)),
+          historyAt: v._historyAt, wroteHeld: v._gapStartFile === ${JSON.stringify(HELD_FILE)}, tele: !!v._teleported, asksAfter: window.__fetches.filter((x) => x.at >= T.relAt).map((x) => x.url.replace(/^.*\\?/, '').slice(0, 200)), asksFired: window.__fetches.filter((x) => x.at >= (T.firedAt || T.relAt)).map((x) => x.url.replace(/^.*\\?/, '').slice(0, 200)),
           diag: { held: String((T.hold && T.hold.url) || '').replace(/^.*\\?/, '').slice(0, 160), heldN: T.heldIds.length, drawnAfterN: T.drawnAfter.length, tele: !!v._teleported, s: s ? { conn: s.isConnected, cursor: s._gapCursor, loading: !!s._gapLoading, retry: s._gapRetryAt === Infinity ? 'inf' : s._gapRetryAt, epoch: s._gapEpoch || 0 } : null, trace } }; })()`);
       out.formed = true; out.st = st;
       const errorRow = !!(st.row && /^error:/.test(st.row));
@@ -816,11 +835,17 @@ try {
       if (c.l === 'HAO') {
         // 主开发 r10339 law (2), as this cell read it at be4e38d2a: the jumped view's ask without the word, in a conversation the hub holds
         // whole, is answered no gap (the release reads it by index, never jumps in it) — the truth is the row with the press that reads
-        const LATEST = 'Go to the latest messages';
-        const again = st.asksAfter.some((u) => !/[?&]at=1/.test(u) && (/offset=/.test(u) || /endLine=/.test(u)));
+        // 主开发 r10462 (1): a door that is not an older page hears the road's end in its OWN reply (the shared fetch) and asks again once without
+        // the word there — before its held reply is handed over; (3) the live view's own sentence, the jumped view's row
+        const LATEST = 'Go to the latest messages', LIVE = /the setting this jump used has been turned off/;
+        const noWord = (u) => !/[?&]at=1/.test(u);
+        const again = ({ UP: st.asksAfter.some((u) => noWord(u) && /offset=/.test(u)), JUP: st.asksAfter.some((u) => noWord(u) && /endLine=/.test(u)),
+          LATER: st.asksFired.some((u) => noWord(u) && /startLine=\d+&count=2000/.test(u)), INFO: st.asksFired.some((u) => noWord(u) && /info=1/.test(u)),
+          MAP: st.asksFired.some((u) => noWord(u) && /count=600/.test(u)), SEARCH: st.asksFired.some((u) => noWord(u) && /count=600/.test(u)) })[c.d];
         const endedRow = st.rows.some((r) => r.kind === 'error' && r.final && r.retry && r.label === LATEST);
         const retryRow = st.rows.some((r) => r.kind === 'error' && r.retry && r.label !== LATEST);
-        const read = c.d === 'UP' ? st.asksAfter.some((u) => /offset=/.test(u)) : (st.drawnAfter > 0 || endedRow);
+        const read = ({ UP: st.asksAfter.some((u) => /offset=/.test(u)), JUP: st.drawnAfter > 0 || endedRow, LATER: endedRow, INFO: !st.wroteHeld && !st.rows.some((r) => r.kind === 'error'),
+          MAP: !st.tele && st.rows.some((r) => LIVE.test(r.text)), SEARCH: !st.tele && st.rows.some((r) => LIVE.test(r.text)) })[c.d];
         if (!(st.historyAt === false && again && read && !retryRow)) out.bad.push(`(vii) the road is off and not heard: ${st.historyAt !== false ? 'the word not ended' : !again ? 'not asked again without it' : retryRow ? 'a row with a Retry that cannot read' : 'nothing read and nothing said'}`);
         if (c.d === 'JUP' && !c.red) {   // a jump after the road ended: it lands, or says why it cannot — never nowhere with nothing said
           const jj = await P.ev(`(async () => { const v = ${V}; const T = window.__t; const n0 = T.rows.length; const r = await v._chatMinimap._jumpToTime(${ts(50)}, 50); return { landed: !!r, said: T.rows.slice(n0).some((x) => x.label === ${JSON.stringify(LATEST)}) }; })()`);
@@ -856,9 +881,53 @@ try {
     formedG.length === green.length && formedG.every((x) => x.bad.length === 0), green.filter((x) => !x.formed || x.bad.length).map(tRow));
   const redFormed = redT.filter((x) => x.formed), redBroke = redFormed.filter((x) => x.bad.length);
   const lawBy = (cell, re) => { const x = redFormed.find((y) => y.cell === cell); return !!x && x.bad.some((b) => re.test(b)); };
-  const reads = [['JUP x NONE', /^\(iii\)/, 'MUST A (R665)'], ['MAP x ORDER', /^\(vi\)/, 'law (1) (L1)'], ['SEARCH x ORDER', /^\(vi\)/, 'law (1) (L1)'], ['JUP x HAO', /^\(vii\)/, 'law (2) (L2)'], ['JUP x RNR', /^\(vii\)/, 'law (2) (L2)']];
+  const reads = [['JUP x NONE', /^\(iii\)/, 'MUST A (R665)'], ['MAP x ORDER', /^\(vi\)/, 'law (1) (L1)'], ['SEARCH x ORDER', /^\(vi\)/, 'law (1) (L1)'], ['JUP x HAO', /^\(vii\)/, 'law (2) (L2)'], ['JUP x RNR', /^\(vii\)/, 'law (2) (L2)'],
+    ['MAP x HAO', /^\(vii\)/, 'r10462 (1) (L3)'], ['SEARCH x HAO', /^\(vii\)/, 'r10462 (1) (L3)'], ['LATER x HAO', /^\(vii\)/, 'r10462 (1) (L3)']];
   check(`THE TABLE — RED CONTROLS (its red counts only when every red cell formed: ${redFormed.length} of ${redT.length}): ${redBroke.length} of ${redT.length} break a law — ${reads.map(([cell, re, what]) => `${what} ${cell}: ${lawBy(cell, re) ? 'broken as its law says' : 'NOT'}`).join(' · ')}`,
     redFormed.length === redT.length && redBroke.length === redT.length && reads.every(([cell, re]) => lawBy(cell, re)), redT.map(tRow));
+
+  // ── 主开发 r10462 (2): THE ROAD-ENDED MARK FOLLOWS THE HUB's WORD — the mark standing (as after the road was turned off), the switch on, a fresh
+  //    attach that says the road is on ends it: a jumped view's older page answered no gap for a passing cause (PLANTED: a remote copy not taken
+  //    yet) then gets the release's Retry, never «a setting … turned off». RED (MKr): the mark held (the tip's: nothing cleared it) ──
+  const markScene = async (key, plant) => {
+    const X = await open(key);
+    if (!X.S0 || !X.drawn) return { why: 'did not open' };
+    const V = VIEW(X.S0), ts = (i) => Date.parse(RECS[key][i].timestamp);
+    await until(() => P.ev(`${V}._gapMinimapActive && !${V}._gapMinimapLoading ? true : null`), 30000, 100);
+    const at = await P.ev(`(async () => { const v = ${V}; v._atRoadEnded = true; ${plant}; const r0 = v._gapRedraws || 0; v._seqPoisoned = true; v._reattach(); const t0 = Date.now(); while ((v._gapRedraws || 0) === r0 && Date.now() - t0 < 20000) await new Promise((res) => setTimeout(res, 100)); return { redrew: (v._gapRedraws || 0) > r0, mark: v._atRoadEnded === true, historyAt: v._historyAt }; })()`);
+    await until(() => P.ev(`${V}._gapMinimapActive && !${V}._gapMinimapLoading ? true : null`), 30000, 100);
+    const tele = await P.ev(`(async () => { const v = ${V}; await v._chatMinimap._jumpToTime(${ts(400)}, 400); return !!v._teleported; })()`);
+    const rows = await P.ev(`(async () => { const v = ${V}; const rows = []; const s0 = v._showHistoryStatus.bind(v); v._showHistoryStatus = (text, o) => { rows.push({ text: String(text), retry: !!(o && o.retry), label: (o && o.retryLabel) || null }); return s0(text, o); };
+      const real = v._gapFetch.bind(v); v._gapFetch = (u) => (/[?&]endLine=/.test(u) ? Promise.resolve({ ok: true, data: { gap: null } }) : real(u));
+      await v._loadEarlierGap(v._installSeekSentinel(), null, { auto: false, via: 'mark' }); v._gapFetch = real; v._showHistoryStatus = s0; return rows; })()`);
+    return { at, tele, rows };
+  };
+  const MK = await markScene('mk', ''), MKr = await markScene('mkr', 'Object.defineProperty(v, \'_atRoadEnded\', { get: () => true, set: () => { }, configurable: true })');
+  const settingRow = (x) => (x.rows || []).some((r) => /turned off/.test(r.text)), plainRetry = (x) => (x.rows || []).some((r) => r.retry && !r.label && /Couldn't load earlier messages/.test(r.text));
+  check(`MK (主开发 r10462 (2)): an attach that says the road is on ends the road-ended mark (${MK.at && MK.at.mark === false ? 'ended' : 'NOT ended'}; historyAt ${MK.at && MK.at.historyAt}), so a jumped view's page answered no gap for a passing cause gets the release's Retry (${plainRetry(MK) ? 'said' : 'NOT said'}), never «a setting … turned off» (${settingRow(MK) ? 'SAID' : 'not said'})`,
+    !!MK.at && MK.at.redrew === true && MK.at.mark === false && MK.at.historyAt === true && MK.tele === true && plainRetry(MK) && !settingRow(MK), MK);
+  check(`MKr — RED CONTROL (the mark held — the tip's: nothing cleared it): the page says the setting is off (${settingRow(MKr) ? 'it does: untrue' : 'it does not'}) and offers no Retry that reads (${plainRetry(MKr) ? 'it does' : 'none'})`,
+    !!MKr.at && MKr.tele === true && settingRow(MKr) && !plainRetry(MKr), MKr);
+
+  // ── 主开发 r10462 (3): NO ROW BESIDE A VIEW THAT ALREADY SHOWS THE WHOLE CONVERSATION — the road turned off, a search hit whose time misses the
+  //    near path (an hour off every drawn card), in a live window that holds all 40 messages: the jump lands by time, nothing said.
+  //    RED (WVr): the whole-view check planted away — the live view's sentence stands beside the whole conversation ──
+  const wholeScene = async (key, plant) => {
+    const X = await open(key, { whole: true });
+    if (!X.S0 || !X.drawn) return { why: 'did not open whole' };
+    const V = VIEW(X.S0), ts5 = Date.parse(RECS[key][5].timestamp);
+    if (!(await setRoad(false))) return { why: 'the setting did not turn off' };
+    try {
+      return await P.ev(`(async () => { const v = ${V}; ${plant}; const rows = []; const s0 = v._showHistoryStatus.bind(v); v._showHistoryStatus = (text, o) => { rows.push(String(text)); return s0(text, o); };
+        const whole = v._windowStart === 0 && (v._messages || []).length >= (v._total || 0); const r = await v.jumpToFileMatch({ line: 5, ts: ${ts5} + 3600000 }); v._showHistoryStatus = s0;
+        return { whole, landed: !!r, rows, historyAt: v._historyAt, ended: v._atRoadEnded === true, tele: !!v._teleported }; })()`);
+    } finally { await setRoad(true); }
+  };
+  const WV = await wholeScene('wv', ''), WVr = await wholeScene('wvr', 'v._atShowsWhole = () => false');
+  check(`WV (主开发 r10462 (3)): the road turned off (heard: ${WV.ended ? 'yes' : 'NO'}), a jump in a live window that holds the whole conversation (${WV.whole ? 'it does' : 'it does NOT'}) lands by time (${WV.landed ? 'landed' : 'NOT landed'}) with no row beside it (${(WV.rows || []).length ? 'SAID: ' + WV.rows.join(' | ') : 'none'})`,
+    WV.whole === true && WV.ended === true && WV.historyAt === false && WV.landed === true && !WV.tele && (WV.rows || []).length === 0, WV);
+  check(`WVr — RED CONTROL (the whole-view check planted away): the live view's sentence stands beside the whole conversation (${(WVr.rows || []).filter((t) => /the setting this jump used/.test(t)).length} said)`,
+    WVr.whole === true && WVr.ended === true && (WVr.rows || []).some((t) => /the setting this jump used/.test(t)), WVr);
 
   // ── F: the ONE rollback — history.rangeCards OFF: the attach says no road, the older page is an index ask (the witness's CONTROL) ──
   const off = await P.ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': false }) }).then((r) => r.ok)`);

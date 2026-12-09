@@ -173,7 +173,9 @@ function setup(ctx) {
       if (page && page.stopped) return res.end();   // nobody to answer
       return res.json(page);   // E5: never the query (ruling (5))
     }
-    if (!gap) return res.json({ gap: null });
+    // 主开发 r10462 (1): THE ROAD's END IS KNOWN FROM THE REPLY — an ask that still carries the road's word (a page opened under it) and finds no
+    // gap because the road is closed (a file the hub holds whole keeps one only on the road) is told so by name, whatever its door
+    if (!gap) return res.json(at && atWhy ? { refused: 'history-at-off', why: atWhy } : { gap: null });
     if (req.query.info) return res.json({ gap });
     // law 1: a line of ANOTHER file is never read as this one's — refused BY NAME before any read, with the present file's mark and start
     if (fileQ && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', at: at || undefined, file: gap.file, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines });

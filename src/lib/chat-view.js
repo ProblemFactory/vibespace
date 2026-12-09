@@ -1532,7 +1532,7 @@ class ChatView {
         this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
         if (msg.normEpoch) this._normEpoch = msg.normEpoch;
-        this._atStart = false; this._historyAt = msg.historyAt === true;   // E7 step one (主开发 r9141 (4)): the hub says the road on EVERY attach — the setting off, a harness without ids, a paired machine's: false
+        this._atStart = false; this._historyAt = msg.historyAt === true; if (this._historyAt) this._atRoadEnded = false;   // 主开发 r10462 (2): the road-ended mark follows the hub's word   // E7 step one (主开发 r9141 (4)): the hub says the road on EVERY attach — the setting off, a harness without ids, a paired machine's: false
         if (msg.remoteState) this._statusBar?.setRemoteState(msg.remoteState);
         this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page's state now)
         if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: a re-attach whose history waits on the reader
@@ -4075,7 +4075,16 @@ class ChatView {
   // into the same null — and the seek path read that null as completion and
   // PERMANENTLY removed the scroll sentinel (one blip = the conversation
   // appears to begin at the failure point).
+  /** 主开发 r10462 (1): THE ROAD's END IS KNOWN FROM THE REPLY, NOT FROM WHICH DOOR HEARD IT FIRST — every door's reply is heard here: «the road
+   *  is off» ends the page's word at once (_atRoadOff) and an ask that is not an older page goes again ONCE without it (an older page keeps
+   *  its own road: the live road's index page, the jumped view's own re-ask) */
   async _gapFetch(url) {
+    const r = await this._gapFetchOnce(url);
+    if (r.ok && r.data && r.data.refused === 'history-at-off' && /[?&]at=1(?=&|$)/.test(url) && this._atRoadOff?.(url)) return this._gapFetchOnce(url.replace(/&at=1(?=&|$)/, ''));
+    return r;
+  }
+
+  async _gapFetchOnce(url) {
     try {
       const res = await fetch(url);
       if (!res.ok) {
