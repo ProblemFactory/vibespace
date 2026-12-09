@@ -29,6 +29,12 @@ import { freePort, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, anchored } from
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): the starts' own temp folder
+// B-1279 slice (主开发 r10864, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-login-expiry'); fs.chmodSync(SCRUB_TMP, 0o700);
+const CHROME_ENV = driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP });   // B-1279 slice (主开发 r10864, lane lg-vault-file): the six browser starts' one environment
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const R = (p) => require(path.join(REPO, p));
@@ -1294,7 +1300,7 @@ console.log('— §7 the chip at 375x667 (headless chrome)');
     fs.writeFileSync(path.join(dir, 'fixture.html'), html);
     const CDP_PORT = await freePort(); // per-process (scripts/scratch.mjs)
     const profile = path.join(dir, 'chrome');
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=375,667', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
+    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=375,667', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
       const WS = require(path.join(REPO, 'node_modules/ws'));
@@ -1403,7 +1409,7 @@ console.log('— §8 the LAPSED chip at the owner\'s width (1000 px panel, zh, h
       + '<body><div id="panel" class="ob-backend acct-section acct-roster" style="width:1000px"><div style="flex:1; width:100%"><div id="mount" class="acct-list"></div></div></div>'
       + '<script src="./ma-' + k + '.js"></script><script>(' + pageMain + ')();<' + '/script></body></html>');
     const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=1100,760', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore' });
+    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=1100,760', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
       const WS = require(path.join(REPO, 'node_modules/ws'));
@@ -1514,7 +1520,7 @@ console.log('— §9 the account rows at the owner\'s PHONE width (215 / 180 px,
       + '<body style="margin:0"><div class="rail-panel"><div id="panel" class="ob-backend acct-section acct-roster" style="width:max-content"><div style="flex:1; width:' + w + 'px"><div id="mount" class="acct-list"></div></div></div></div>'
       + '<script>Date.now = () => 1791860000000;</' + 'script><script src="./ma.js"></script><script>(' + pageMain + ')();</' + 'script></body></html>';
     const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--hide-scrollbars', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore' });
+    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--hide-scrollbars', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
       const WS = require(path.join(REPO, 'node_modules/ws'));
@@ -1748,7 +1754,7 @@ console.log('— §10 login × long-lived token (oat-only)');
     await esbuild.build({ stdin: { contents: maSrc.replace(TWICE[0], TWICE[1]), resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js', loader: 'js' }, bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'ma-twice.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBV] });
     fs.writeFileSync(path.join(dir, 'twice-en.html'), page('', './ma-twice.js'));
     const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore' });
+    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
       const WS = require(path.join(REPO, 'node_modules/ws'));
@@ -1889,7 +1895,7 @@ console.log('— §11 the token-in-folder chip is one noun (desk + phone)');
     fs.writeFileSync(path.join(dir, 'base-en.html'), page('en', 'ma-base.js'));
     fs.writeFileSync(path.join(dir, 'words-en.html'), page('en', 'ma-words.js'));
     const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore' });
+    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
       const WS = require(path.join(REPO, 'node_modules/ws'));
@@ -2017,7 +2023,7 @@ console.log('— §12 the row says why its reading ages: never probed / the last
     for (const lang of ['en', 'zh', 'ja']) fs.writeFileSync(path.join(dir, lang + '.html'), page(lang, 'ma.js'));
     fs.writeFileSync(path.join(dir, 'base-en.html'), page('en', 'ma-base.js'));
     const CDP_PORT = await freePort();
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore' });
+    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=' + CDP_PORT, '--no-first-run', '--disable-gpu', '--window-size=900,700', '--user-data-dir=' + path.join(dir, 'chrome'), 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
       const WS = require(path.join(REPO, 'node_modules/ws'));
