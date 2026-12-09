@@ -56,7 +56,7 @@ const serviceOf = (T, hosts = null) => T.createTranscriptService({ activeSession
 // ── the scenes (made-up ids keep the minted shapes) ──
 const T0 = Date.UTC(2026, 11, 9, 9), iso = (k) => new Date(T0 + k * 1000).toISOString();
 const U = (n) => `e5e50000-0000-4000-8000-${(0x300000 + n).toString(16).padStart(12, '0')}`;
-const SIDS = { a: 'e5e50000-0000-4000-8000-0000000c0001', big: 'e5e50000-0000-4000-8000-0000000c0002', red: 'e5e50000-0000-4000-8000-0000000c0003', gone: 'e5e50000-0000-4000-8000-0000000c00ff', m1: 'e5e50000-0000-4000-8000-0000000c0011', m2: 'e5e50000-0000-4000-8000-0000000c0012', five: 'e5e50000-0000-4000-8000-0000000c0005' };
+const SIDS = { a: 'e5e50000-0000-4000-8000-0000000c0001', big: 'e5e50000-0000-4000-8000-0000000c0002', red: 'e5e50000-0000-4000-8000-0000000c0003', redg: 'e5e50000-0000-4000-8000-0000000c0004', other: 'e5e50000-0000-4000-8000-0000000c00aa', six: 'e5e50000-0000-4000-8000-0000000c0006', gone: 'e5e50000-0000-4000-8000-0000000c00ff', m1: 'e5e50000-0000-4000-8000-0000000c0011', m2: 'e5e50000-0000-4000-8000-0000000c0012', five: 'e5e50000-0000-4000-8000-0000000c0005' };
 const HOST = 'h-slabdev';
 const refOf = (sid, host = HOST) => ({ backend: 'claude', sessionId: sid, cwd: CWD, ...(host ? { host } : {}) });
 function maker(sid) {
@@ -73,6 +73,7 @@ function maker(sid) {
     result: (id, t, name) => put({ ...base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: id, type: 'tool_result', content: t }] } }, name),
   };
 }
+const NOBODY_ID = 'toolu_01E5i00000000000000000';   // a call no line answers
 const FAR = 'toolu_01E5g00000000000000001', NEAR = 'toolu_01E5g00000000000000002', RUN = 'toolu_01E5g00000000000000003';
 const fill = (i) => `toolu_01E5h${String(i).padStart(15, '0')}`;
 // a call whose result is FAR below it, a call answered beside it, a call still running at the file's end
@@ -131,7 +132,7 @@ await leg('§2', async () => {
   ok(TSM.DEVICE_STALL_MS === 30000 && TSM.DEVICE_WAIT_MAX === TSM.DEVICE_STALL_MS - 5000 && TSM.deviceWaitOf(10000) === 10000 && TSM.deviceWaitOf(60000) === TSM.DEVICE_WAIT_MAX && TSM.deviceWaitOf(0) === 10000
     && CL_SRC.includes("stall = setTimeout(() => { cleanup(); rejectP(Object.assign(new Error('transcript-op stalled'), { code: 'transcript-op-stalled' })); }, 30000); };")
     && TSM.agentWaitOf(10000, 0) === 10000 && TSM.agentWaitOf(10000, 20000) === 5000 && TSM.agentWaitOf(10000, 30000) === 0 && TSM.agentWaitOf(60000, 1000) === 24000
-    && TS_SRC.includes('...(named ? { results: true, rangeWaitMs: agentWaitOf(p.waitMs, Date.now() - t0) } : {})'),
+    && TS_SRC.includes('...(named ? { results: true, rangeWaitMs: deviceWaitOf(p.waitMs), resultsSince: t0 } : {})') && TS_SRC.includes('Number.isFinite(resultsSince) ? agentWaitOf(rangeWaitMs, Date.now() - resultsSince) : rangeWaitMs'),
     `the wait handed is the page's own (10 s → ${TSM.deviceWaitOf(10000)} ms), never past the op's stall bound less the answer's way back (60 s → ${TSM.deviceWaitOf(60000)} ms; the bound src/agentd/client.js transcriptOp's 30 s); on the machine it is counted from the ask's receipt (10 s handed, 20 s spent on the slab's read → ${TSM.agentWaitOf(10000, 20000)} ms; 30 s spent → ${TSM.agentWaitOf(10000, 30000)}: refused at once) — the whole answer leaves inside the op's clock`);
   // the machine takes it: a page whose wait is 1 ms over a file whose column takes SEVERAL of the agent's pages (4 MiB of whole-line
   // windows a page: its loop turns between them, so the wait can come due) is refused BY NAME at that wait
@@ -140,13 +141,15 @@ await leg('§2', async () => {
   const r = await pressOf(H, ref, g.fp, to, { rangeWaitMs: 1 });
   ok(r.code === 'range-not-ready' && mc.seen.filter((x) => x.m === 'gapSlab').length >= 1 && mc.seen.filter((x) => x.m === 'gapSlab').every((x) => x.p.waitMs === 1),
     `a page with a 1 ms wait over a ${Math.round(fs.statSync(fp).size / MiB)} MiB transcript: the agent takes the handed wait and answers BY NAME (${r.code}), never with its own`, { r: r.code, asked: mc.seen.map((x) => x.p.waitMs) });
-  // RED (the wait not handed: the agent's own, the route's 10 s): on the agent's code path in this process, a fresh file in pages handed
-  // small (64 KiB: its loop turns between them, as the agent's does)
-  const cr = sceneA(SIDS.red, { fillers: 2000, pad: 200 }); writeScene(SIDS.red, cr.recs);
-  const AG = serviceOf(loadAt(TS_PATH, anchored(TS_SRC, '...(named ? { results: true, rangeWaitMs: agentWaitOf(p.waitMs, Date.now() - t0) } : {})', '...(named ? { results: true } : {})', 'the wait not handed')));
-  let rr; C._setPageForTest(SMALL_PAGE);
-  try { rr = await AG.gapSlabHere(refOf(SIDS.red, null), { snap: 1, fromLine: 0, toLine: cr.mark.nearResult + 1, results: 1, waitMs: 1 }); } finally { C._setPageForTest(null); }
-  ok(!rr.refused && !!cardOf(rr.messages, FAR) && cardOf(rr.messages, FAR).status === 'complete', `RED CONTROL — the wait not handed: the agent waits its own (the route's 10 s) — a second wait behind the page's, the page drawn late (${rr.refused || 'drawn'})`);
+  // r10772 R5, A PAIRED CONTROL: one setup on the agent's own code path in this process (twin files, pages handed small — 64 KiB: its
+  // loop turns between them, as the agent's does), the green and the red differing ONLY in the wait handed
+  const cr = sceneA(SIDS.red, { fillers: 2000, pad: 200 }); writeScene(SIDS.red, cr.recs); writeScene(SIDS.redg, sceneA(SIDS.redg, { fillers: 2000, pad: 200 }).recs);
+  const AGR = serviceOf(loadAt(TS_PATH, anchored(TS_SRC, '...(named ? { results: true, rangeWaitMs: deviceWaitOf(p.waitMs), resultsSince: t0 } : {})', '...(named ? { results: true } : {})', 'the wait not handed')));
+  const AGG = serviceOf(TSM), ask2 = (S, sid) => S.gapSlabHere(refOf(sid, null), { snap: 1, fromLine: 0, toLine: cr.mark.nearResult + 1, results: 1, waitMs: 1 });
+  let rg, rr; C._setPageForTest(SMALL_PAGE);
+  try { rg = await ask2(AGG, SIDS.redg); rr = await ask2(AGR, SIDS.red); } finally { C._setPageForTest(null); }
+  ok(rg.refused === 'range-not-ready', `the same setup in this process, the wait handed (1 ms): refused BY NAME at it (${rg.refused || 'drawn'})`);
+  ok(!rr.refused && !!cardOf(rr.messages, FAR) && cardOf(rr.messages, FAR).status === 'complete', `RED CONTROL (paired, r10772 R5) — the same setup with the wait not handed: the agent waits its own (the route's 10 s) — a second wait behind the page's, the page drawn late (${rr.refused || 'drawn'})`);
 });
 
 console.log('§3 CAUSES BY NAME (r10681 law 3): the machine\'s refusal comes back as its cause; «device unreachable» only where the machine was not reached');
@@ -192,10 +195,58 @@ await leg('§3b', async () => {
   // (iii) ONE WAIT: the hub's own clocks around the op ended on a machine this ask reached (a stall is said only once its answer came)
   const late = (code) => answering(async () => { throw Object.assign(new Error(code), { code }); });
   const s1 = await throwOf(TSM, late('transcript-op-stalled')), s2 = await throwOf(TSM, late('request-timeout')), s3 = await throwOf(TSM, late('ECONNRESET'));
-  const sr = await throwOf(loadAt(TS_PATH, anchored(TS_SRC, "(e.code === 'transcript-op-stalled' || e.code === 'request-timeout')", "(false)", 'a late answer not said')), late('transcript-op-stalled'));
-  ok(!!s1 && s1.code === 'range-not-ready' && !!s2 && s2.code === 'range-not-ready' && !!s3 && s3.code === 'device-unreachable',
-    `the op's own clock ended a moment before the machine's answer (its 30 s stall, said once the answer came; its ack's 60 s): the page reads «still being read» with its Retry (${s1 && s1.code}, ${s2 && s2.code}) — a link cut mid-op stays «device unreachable» (${s3 && s3.code})`);
+  const sr = await throwOf(loadAt(TS_PATH, anchored(TS_SRC, "if (named && capParams.late && e && e.code === 'transcript-op-stalled') throw", "if (named && capParams.late && e && false) throw", 'a late answer not said')), late('transcript-op-stalled'));
+  const s2r = await throwOf(loadAt(TS_PATH, anchored(TS_SRC, "if (named && capParams.late && e && e.code === 'transcript-op-stalled') throw", "if (named && capParams.late && e && (e.code === 'transcript-op-stalled' || e.code === 'request-timeout')) throw", 'the ack\'s own timeout said «still being read» (this tip)')), late('request-timeout'));
+  ok(!!s1 && s1.code === 'range-not-ready' && !!s2 && s2.code === 'device-unreachable' && !!s3 && s3.code === 'device-unreachable',
+    `«still being read» only of a machine that acknowledged (r10772 R2): the op's stall, said once the machine's ack came — «still being read» with its Retry (${s1 && s1.code}); no ack in its 60 s — nothing is being read: the release's «device unreachable» (${s2 && s2.code}); a link cut mid-op — «device unreachable» (${s3 && s3.code})`);
+  ok(!!s2r && s2r.code === 'range-not-ready', `RED CONTROL — the ack's own timeout said «still being read» (this tip): a Retry goes round on untrue words (${s2r && s2r.code})`);
   ok(!!sr && sr.code === 'device-unreachable', `RED CONTROL — a late answer not said: a machine that answered after the op's clock is said «device unreachable» (${sr && sr.code})`);
+});
+
+console.log('§3c A LINK LOST AFTER THE ACK, AND ONE WAIT ON THE SECOND ASK (主开发 r10772 R1, R3)');
+await leg('§3c', async () => {
+  // R1: the link dies AFTER the ack, while the answer streams (the mux's dead link calls every session's onClose): the op ends AT ONCE
+  // by its code — never the stall's thirty seconds then «still being read»
+  const CL_PATH = path.join(REPO, 'src/agentd/client.js');
+  const linkLoss = async (DM) => {
+    const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-slabdev-dm-'));
+    const d = new DM({ dataDir: dd, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
+    const conn = { nextChan: 1, sessions: new Map() };
+    d.connect = async () => conn;
+    d._request = async () => ({ sending: 64 });   // the ack: 64 bytes on their way
+    let out = 'still waiting';
+    d.transcriptOp('gapSlab', refOf(SIDS.a, null), {}).then(() => { out = 'answered'; }, (e) => { out = (e && e.code) || String(e); });
+    await new Promise((r) => setImmediate(r));
+    for (const sess of conn.sessions.values()) sess.onClose?.();   // the dead link, as the mux reports it
+    await new Promise((r) => setTimeout(r, 50));
+    fs.rmSync(dd, { recursive: true, force: true });
+    return out;
+  };
+  const lost = await linkLoss(DeviceManager);
+  const lostRed = await linkLoss(loadAt(CL_PATH, anchored(CL_SRC, "      onClose: () => { cleanup(); rejectP(Object.assign(new Error('the link to the machine was lost while it answered'), { code: 'transcript-op-link-lost' })); },\n", '', 'no end on a lost link (this tip)')).DeviceManager);
+  const hubLost = await (async () => { try { await serviceOf(TSM, { deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: CAPS } }), transcriptOp: async (m, r, p, info) => { if (m === 'gapSlab') throw Object.assign(new Error('lost'), { code: 'transcript-op-link-lost' }); return dm.transcriptOp(m, r, p, info); } }) }).gapSlabAt(refOf(SIDS.a), (await hubOver(TSM, machine(null)).gapInfo(refOf(SIDS.a))).fp, 0, 4, { prefix: 'gap', results: true }); return null; } catch (e) { return e.code; } })();
+  ok(lost === 'transcript-op-link-lost' && hubLost === 'device-unreachable', `a link lost after the ack ends the op at once by its code (${lost}), and the page reads «device unreachable» (${hubLost})`);
+  ok(lostRed === 'still waiting', `RED CONTROL — no end on a lost link (this tip): the op still waits for the stall's thirty seconds (${lostRed})`);
+  // R3: THE SENT-ROWS ROAD — the first answer names an id it was not handed (one with rows here, of this machine), the hub asks again:
+  // the second ask is handed what is LEFT of the page's wait (the first took a placed 120 ms)
+  const SPm = require(path.join(REPO, 'src/sent-provenance.js'));
+  const handle = (await hubOver(TSM, machine(null)).gapInfo(refOf(SIDS.a))).fp;
+  const secondAsk = async (T) => {
+    const waits = [];
+    const link = { connect: async () => ({ info: { capabilities: CAPS } }), transcriptOp: async (m, r, p, info) => {
+      if (m !== 'gapSlab') return dm.transcriptOp(m, r, p, info);
+      waits.push(p.waitMs);
+      if (waits.length === 1) { if (info) info.unhanded = [SIDS.other]; await new Promise((res) => setTimeout(res, 120)); }
+      return { messages: [], fromLine: 0, toLine: 4 };
+    } };
+    SPm.setSource((c) => (c === SIDS.other ? [{ at: Date.now(), kind: 'person', text: 'a row sent from this hub' }] : null));
+    try { await serviceOf(T, { deviceBounded: async () => link }).gapSlabAt(refOf(SIDS.a), handle, 0, 4, { prefix: 'gap', results: true, rangeWaitMs: 5000 }); }
+    finally { SPm.setSource(null); }
+    return waits;
+  };
+  const w = await secondAsk(TSM), wr = await secondAsk(loadAt(TS_PATH, anchored(TS_SRC, "      const left = named && Number(params && params.waitMs) > 0 ? { waitMs: Math.max(1, Number(params.waitMs) - (Date.now() - t0)) } : {};\n", "      const left = {};\n", 'the whole wait again (this tip)')));
+  ok(w.length === 2 && w[0] === 5000 && w[1] > 0 && w[1] <= 5000 - 120, `on the sent-rows road the second ask is handed what is LEFT of the page's wait (${w.join(' then ')} ms; the first answer took 120)`, w);
+  ok(wr.length === 2 && wr[1] === 5000, `RED CONTROL — the whole wait again on the second ask (this tip): two handed waits back to back (${wr.join(' then ')} ms)`, wr);
 });
 
 console.log('§4 THE MACHINE\'s MEMORY (r10681 law 4): the column in the agent\'s folds, under the device\'s 32 MiB, paged by the device\'s page');
@@ -219,6 +270,31 @@ await leg('§4', async () => {
   const m1 = await measure(SIDS.m1, 2136), m2 = await measure(SIDS.m2, 135);
   ok(m1.drawn && m2.drawn && m1.count === 2136 && m1.bytes === 32832 && m2.count === 135 && m2.bytes === 8256,
     `MEASURED in the agent: ${m1.count} results (test-ax-budget's fixture count) ${m1.bytes} bytes, ${m2.count} (test-chat-paging §4i (e)'s) ${m2.bytes} bytes — under the device's 32 MiB`, { m1, m2 });
+});
+
+console.log('§4b A VERY LONG RESULT LINE ON THE MACHINE, AND THE STATUS OF THE STRETCH (主开发 r10772 R4, R6)');
+await leg('§4b', () => {
+  // R4: in place (this process's main thread, as the agent runs its folds) a candidate line past the device's long-line bound (handed
+  // small here, 2048 bytes) is never read back — «not read», as the whole conversion draws such a line; RED: this tip reads and parses it
+  const c = maker(SIDS.six); c.person('a long result', 'p1'); c.call(FAR, 'cat big', 'farCall'); c.call(NEAR, 'pwd', 'nearCall'); c.result(NEAR, '/home/e5', 'nearResult');
+  c.result(FAR, 'z'.repeat(3000), 'farResult'); c.text('the end', 'last');
+  const fp = writeScene(SIDS.six, c.recs);   // its own statement: test-architecture §51 judges a name by its whole declaration
+  const FOLDS_RED = loadAt(path.join(REPO, 'src/transcript-folds.js'), anchored(FOLDS_SRC, '(isMainThread ? Math.min(_seam.line, _seam.devLong) : _seam.line)', '_seam.line', 'no device bound on the read-back (this tip)'));
+  const ask = (M) => { M._setForTest({ devLong: 2048 }); try { const r = M.create().resLines(fp, [FAR], c.mark.nearResult + 1); return { found: r.found.length, unread: J(r.unread) }; } finally { M._setForTest({ devLong: null }); } };
+  const g = ask(FOLDS), r = ask(FOLDS_RED);
+  ok(g.found === 0 && g.unread === J([{ id: FAR, lines: [c.mark.farResult] }]), `on the machine a result line past its long-line bound is never read back (unread: line ${c.mark.farResult}), its call drawn as the whole conversion draws a line not read`, g);
+  ok(r.found === 1, `RED CONTROL — no device bound on the read-back (this tip): the ${'3000'}-byte line read and parsed on the agent's loop`, r);
+  // R6: the column's status counts its stretch before the column while that stretch is scanned (the account already did)
+  const c6 = maker(SIDS.six); c6.person('many calls', 'p1'); for (let i = 0; i < 60; i++) { c6.call(fill(500 + i), `echo ${i}`); c6.result(fill(500 + i), `${i}`); } c6.text('the end', 'last');
+  const fp6 = path.join(PROJ, 'status-pre.jsonl'); fs.writeFileSync(fp6, c6.recs.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  FOLDS._setForTest({ chunk: KiB });
+  try {
+    const F = FOLDS.create(), n = c6.recs.length; F.index(fp6);
+    F.resLines(fp6, [NOBODY_ID], Math.floor(n * 0.75));
+    FOLDS.paged(F, { page: { bytes: 1, ms: 3600000 } }, () => ({ result: F.resLines(fp6, [NOBODY_ID], Math.floor(n * 0.25)) }));
+    const st = F.status(fp6).res;
+    ok(!!st && !!st.pre && st.bytes === 2 * (2 * 1024 * 4 + 64), `the status says the column's bytes WITH the stretch scanned before it (${st && st.bytes}: two arrays of 1024 entries each, their frames)`, st);
+  } finally { FOLDS._setForTest({ chunk: null }); }
 });
 
 console.log('§5 NOTHING OF A CONVERSATION\'s WORDS STAYS RESIDENT (r10681 law 5): once an ask has settled the agent keeps only the column');

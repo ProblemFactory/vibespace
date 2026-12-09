@@ -1506,6 +1506,9 @@ class DeviceManager {
     conn.sessions.set(chan, {
       onData: (b) => { chunks.push(b); received += b.length; bumpStall(); maybeFinish(); },
       onDone: (m) => { doneSeen = true; if (typeof m?.sent === 'number') sentDone = m.sent; maybeFinish(); },
+      // 主开发 r10772 R1: the link died while its answer streamed (the mux's dead link calls every session's onClose) — the op ends AT ONCE
+      // by its code, never after the stall's thirty seconds (before the ack the request itself fails with the link)
+      onClose: () => { cleanup(); rejectP(Object.assign(new Error('the link to the machine was lost while it answered'), { code: 'transcript-op-link-lost' })); },
     });
     bumpStall();
     // parse can legitimately take a while on a huge transcript — generous ack timeout

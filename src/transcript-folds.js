@@ -43,9 +43,10 @@ const CUT_NEEDLES = ['"type":"last-prompt"', '"subtype":"compact_boundary"', '"t
 // 主开发 r9142 / r9225: THE LINE BOUND — a transcript record longer than this is NEVER handed to a parse (the walk, the slab, the turn map's
 // long-line judge in src/adapters/codex.js, and the id column's verify here): its length off the line index, its bytes never read
 const LINE_BOUND = require('./line-bound.js').LINE_BOUND;   // row B-54e3 (主开发 r9237 (a) / r9255): the one number lives in the leaf, every road reads it there
-const _seam = { chunk: CHUNK, long: LONG_LINE, line: LINE_BOUND };
+const _seam = { chunk: CHUNK, long: LONG_LINE, line: LINE_BOUND, devLong: DEVICE_LONG };
 /** tests only: the read's chunk and the long line's bound, handed small (no 64 MiB in the fast tier); null restores */
-function _setForTest({ chunk, long, line, clockShift } = {}) {
+function _setForTest({ chunk, long, line, clockShift, devLong } = {}) {
+  if (devLong === null) _seam.devLong = DEVICE_LONG; else if (devLong > 0) _seam.devLong = devLong;   // r10772 R4: the device's long-line bound, handed small
   if (Number.isFinite(clockShift)) _clockShift = clockShift;
   if (line === null) _seam.line = LINE_BOUND; else if (line > 0) _seam.line = line;   // the line bound (a leg hands it small)
   if (chunk === null) _seam.chunk = CHUNK; else if (chunk > 0) _seam.chunk = chunk | 0;
@@ -576,7 +577,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
             for (const id of hit) {
               if (found.has(id) || shortIds.has(id) || tried.get(id).has(k)) continue;
               tried.get(id).add(k);
-              if (endOf(k) - ent.offsets[k] > _seam.line) { past.get(id).push(k); continue; }   // past the LINE BOUND — never read, never parsed
+              if (endOf(k) - ent.offsets[k] > (isMainThread ? Math.min(_seam.line, _seam.devLong) : _seam.line)) { past.get(id).push(k); continue; }   // past the LINE BOUND (in place on a machine, its long-line bound too: r10772 R4) — never read, never parsed
               let text;
               try { text = lineText(fd, ent, k, null, 0); } catch (e) { if (e && e.code === SHORT) { shortIds.add(id); continue; } throw e; }   // r10682 R2: not read, said
               if (text === null) { past.get(id).push(k); continue; }
@@ -609,7 +610,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return { known: true, indexed: { to: s.scanTo, size: s.size, lines: s.done ? s.n : null, done: s.done },
       turns: s.turns ? { to: s.turns.to, count: s.turns.list.length, pending: s.turns.pend.length, unjudged: s.turns.unjudged.size } : null,
       cuts: s.cuts ? { to: s.cuts.to, count: s.cuts.rows.length, pending: s.cuts.pend.length, unjudged: s.cuts.unjudged.size } : null,
-      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}), bytes: s.res.hash.byteLength + s.res.line.byteLength + 64 } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
+      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}), bytes: s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
   return { index, turns, cuts, idLines, resLines, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
