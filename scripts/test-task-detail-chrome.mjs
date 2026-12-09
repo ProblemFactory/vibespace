@@ -32,6 +32,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, realClicker } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs'; // r10600's RED: today's road planted on a copy outside the checkout
+import { buildPatchedBundle } from './pairing-ui-harness.mjs'; // …built into a client bundle its own page is served
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
@@ -122,16 +124,25 @@ try {
   await new Promise((r, e) => { cdp.on('open', r); cdp.on('error', e); });
   let seq = 0; const pend = new Map();
   const pageErrors = [];
-  cdp.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') pageErrors.push(JSON.stringify(m.params.exceptionDetails).slice(0, 400)); });
+  const cdpEvents = new Set();   // r10600: a page's own events (the RED page's paused bundle request)
+  cdp.on('message', (d) => { const m = JSON.parse(d); for (const f of cdpEvents) { try { f(m); } catch { } } if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') pageErrors.push(JSON.stringify(m.params.exceptionDetails).slice(0, 400)); });
   const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++seq; pend.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
   const SPY = `(() => { window.__toasts = []; window.__toastTexts = () => [...window.__toasts.map((n) => n.textContent || ''), ...[...document.querySelectorAll('.global-toast')].map((n) => n.textContent || '')];
     const mo = new MutationObserver((ms) => { for (const r of ms) for (const n of r.addedNodes) if (n.nodeType === 1 && /toast/.test(n.className || '')) window.__toasts.push(n); });
     const go = () => (document.documentElement ? mo.observe(document.documentElement, { childList: true, subtree: true }) : setTimeout(go, 10)); go(); })();`;
-  async function newPage(w, h, mobile) {
+  async function newPage(w, h, mobile, { bundle = null } = {}) {
     const tg = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
     const a = await send('Target.attachToTarget', { targetId: tg.result.targetId, flatten: true });
     const s = a.result.sessionId; const S = (m, p) => send(m, p, s);
     await S('Page.enable'); await S('Runtime.enable');
+    let served = 0, fulfillErr = null;
+    if (bundle) {   // r10600's RED: THIS page's /bundle.js is the patched copy (a failed fulfill is said, never swallowed)
+      const body = Buffer.from(bundle).toString('base64');
+      cdpEvents.add((m) => { if (m.sessionId !== s || m.method !== 'Fetch.requestPaused') return; const id = m.params.requestId;
+        if (/\/bundle\.js(\?|$)/.test(m.params.request.url)) { served++; S('Fetch.fulfillRequest', { requestId: id, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }], body }).then((r) => { if (r && r.error) fulfillErr = r.error.message; }); }
+        else S('Fetch.continueRequest', { requestId: id }); });
+      await S('Fetch.enable', { patterns: [{ urlPattern: '*bundle.js*', requestStage: 'Request' }] });
+    }
     await S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
     if (mobile) await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await S('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
@@ -140,7 +151,7 @@ try {
     await S('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
     const ev = async (expr) => { const r = await S('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) return { __err: JSON.stringify(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : undefined; };
     const ready = await until(() => ev("!!(window.app && window.app.wm && app.ws && app.sidebar && app.sidebar._tasksLoaded) && !document.getElementById('loading-screen')"), 60000, 300);
-    return { S, ev, ready };
+    return { S, ev, ready, served: () => served, fulfillErr: () => fulfillErr, target: tg.result.targetId };
   }
   const shot = async (S, f) => { if (!PNG_DIR) return null; const r = await S('Page.captureScreenshot', { format: 'png' }); if (!r.result) return null; fs.mkdirSync(PNG_DIR, { recursive: true }); const out = path.join(PNG_DIR, f); fs.writeFileSync(out, Buffer.from(r.result.data, 'base64')); return out; };
   const centre = (ev, sel) => ev(`(() => { const e = ${sel.startsWith('JS:') ? sel.slice(3) : `document.querySelector(${JSON.stringify(sel)})`}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2, w: q.width, h: q.height }; })()`);
@@ -503,33 +514,127 @@ try {
   const wheeled = await until(() => D.ev(`${SPB}.scrollTop > 0 ? ${SPB}.scrollTop : null`), 3000, 100);
   check(`a real mouse wheel over the body scrolls it (scrollTop ${wheeled})`, gateOf(wpt.inside) && wheeled >= 100, { wpt, wheeled });
   await shot(D.S, 'desk-session-props.png');
-  // the window re-renders on every broadcast (a working session ⇒ every few seconds): the reader keeps their place
+  // r10600 (lane card-door-in-chat): a broadcast that moves NOTHING the window shows draws nothing (it re-rendered whole at every
+  // broadcast before: a working session ⇒ every few seconds); the reader keeps their place
   const spKept = await D.ev(`(async () => { const b = ${SPB}; b.scrollTop = 400; const i = document.createElement('i'); i.id = 'sp-body-sentinel'; b.appendChild(i);
     ${relayBroadcastJs(`{ type: 'tasks-updated' }`, "app.ws.globalHandlers")}
     await new Promise((r) => setTimeout(r, 900));
     const at = b.scrollTop; await new Promise((r) => setTimeout(r, 1200));
     return { rebuilt: !document.getElementById('sp-body-sentinel'), at, later: b.scrollTop, same: b === ${SPB} }; })()`);
-  check(`a broadcast re-render rebuilds the body (the sentinel is gone) and keeps the reader at 400 (${spKept && spKept.at} → ${spKept && spKept.later})`, !!spKept && gateOf(spKept.rebuilt) && gateOf(spKept.same) && Math.abs(spKept.at - 400) <= 1 && Math.abs(spKept.later - 400) <= 1, spKept);
-  // …and when the history answers SLOWLY (the rebuilt window is laid out before the list refills — on .345 the list shrank to
-  // «Loading history…» at that moment and the view under it jumped by the list's height, 160 px in ja): the old height is held
+  check(`a broadcast that moves nothing the window shows draws NOTHING (r10600: the sentinel stays) and the reader stays at 400 (${spKept && spKept.at} → ${spKept && spKept.later})`, !!spKept && gateOf(!spKept.rebuilt) && gateOf(spKept.same) && Math.abs(spKept.at - 400) <= 1 && Math.abs(spKept.later - 400) <= 1, spKept);
+  // …and when the history answers SLOWLY: r10600 — the list is the SAME element with the SAME rows while a status of THIS conversation
+  // refetches it (never emptied, no «Loading history…»: on .345 the list shrank to those words and the view under it jumped, 160 px in
+  // ja); the new entry is patched in on top when the answer comes
+  const SPKEY = 'window.__spw._sessionPropsKey';
+  const postStatus = (state, reason) => `fetch('/api/session-status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionKey: ${SPKEY}, state: ${JSON.stringify(state)}, reason: ${JSON.stringify(reason)} }) })`;
   const spSlow = await D.ev(`(async () => {
     const b = ${SPB}; const realFetch = window.fetch; let slowed = 0;
     window.fetch = function (u) { if (String(u).includes('/api/session-status/history')) { slowed++; const args = arguments, self = this; return new Promise((r) => setTimeout(r, 700)).then(() => realFetch.apply(self, args)); } return realFetch.apply(this, arguments); };
     const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const mark = () => { const n = [...b.querySelectorAll('.task-detail-section > .task-detail-label')].find((l) => /任务组|Task Groups|タスクグループ/.test(l.textContent)); return Math.round(n.getBoundingClientRect().top - b.getBoundingClientRect().top); };
-    const histH = () => { const h = b.querySelector('.session-history-list'); return h ? Math.round(h.getBoundingClientRect().height) : null; };
+    const rows = () => [...b.querySelectorAll('.session-history-list .session-history-item')];
     try {
       b.scrollTop = 400; await frames();
-      const before = mark(), h0 = histH();
-      ${relayBroadcastJs(`{ type: 'tasks-updated' }`, "app.ws.globalHandlers")}
+      const before = mark(), r0 = rows();
+      await ${postStatus('working', '慢慢答')};
       await new Promise((r) => setTimeout(r, 650)); await frames();
-      const mid = mark(), hMid = histH(), loading = /Loading|加载|読み込み/.test(b.querySelector('.session-history-list').textContent);
-      await new Promise((r) => setTimeout(r, 1200)); await frames();
-      return { slowed, before, mid, after: mark(), top: b.scrollTop, h0, hMid, loading, held: (b.querySelector('.session-history-list').style.minHeight || '') };
+      const mid = mark(), r1 = rows(), loading = /Loading|加载|読み込み/.test(b.querySelector('.session-history-list').textContent);
+      await new Promise((r) => setTimeout(r, 1400)); await frames();
+      const r2 = rows();
+      return { slowed, before, mid, after: mark(), n0: r0.length, n1: r1.length, n2: r2.length, sameMid: r1.length === r0.length && r1.every((x, i) => x === r0[i]),
+        keptAfter: r0.filter((x) => x.isConnected).length, top: r2[0] ? r2[0].textContent : null, loading };
     } finally { window.fetch = realFetch; }
   })()`);
-  check(`a re-render whose history answers 700 ms late keeps the view still (the 任务组 header ${spSlow && spSlow.before} → ${spSlow && spSlow.mid} → ${spSlow && spSlow.after} px): the refilling list holds its old height (${spSlow && spSlow.h0} → ${spSlow && spSlow.hMid}) and lets go once it paints`,
-    !!spSlow && spSlow.slowed >= 1 && gateOf(spSlow.loading) && spSlow.mid === spSlow.before && Math.abs(spSlow.after - spSlow.before) <= 1 && spSlow.hMid === spSlow.h0 && spSlow.held === '', spSlow);
+  check(`a status of THIS conversation whose history answers 700 ms late (r10600): the list keeps its ${spSlow && spSlow.n0} rows as THE SAME elements meanwhile, no «Loading history…», the view still (the 任务组 header ${spSlow && spSlow.before} → ${spSlow && spSlow.mid} → ${spSlow && spSlow.after} px); the answer patches the new entry in on top`,
+    !!spSlow && spSlow.slowed === 1 && gateOf(!spSlow.loading) && gateOf(spSlow.sameMid) && spSlow.mid === spSlow.before && spSlow.n2 === spSlow.n0 + 1 && spSlow.keptAfter === spSlow.n0 && /慢慢答/.test(String(spSlow.top)), spSlow);
+  // ── r10600 (1): THE BUSY SCENE — what a busy hub sends (three other agents' rows flipping turn and steps, ~1.4 frames a second, the
+  // measure's 42 in 30 s), plus an accounts and a user-state frame that move nothing here: history FETCHES and whole DRAWS counted
+  await D.ev(`(() => { if (!window.__spFetch) { window.__spFetch = 0; const rf = window.fetch; window.fetch = function (u) { if (String(u).includes('/api/session-status/history')) window.__spFetch++; return rf.apply(this, arguments); }; } return true; })()`);
+  const BUSY = (n) => `(async () => {
+    if (!window.__spFetch && window.__spFetch !== 0) { window.__spFetch = 0; const rf = window.fetch; window.fetch = function (u) { if (String(u).includes('/api/session-status/history')) window.__spFetch++; return rf.apply(this, arguments); }; }
+    const b = ${SPB}; const base = [...(app.sidebar._webuiSessions || [])];
+    const chg = [...b.querySelectorAll('.task-detail-btn')].find((x) => /更改|Change/.test(x.textContent)); if (chg) chg.focus();
+    const f0 = window.__spFetch; let draws = 0;
+    const obs = new MutationObserver((recs) => { if (recs.some((r) => [...r.removedNodes].some((x) => x.nodeType === 1 && x.classList.contains('task-detail-section')))) draws++; }); obs.observe(b, { childList: true });
+    for (let k = 1; k <= ${n}; k++) {
+      const sessions = [...base, ...[1, 2, 3].map((a) => ({ id: 'busy-agent-' + a, sessionId: 'busy-agent-' + a, sessionKey: 'webui:busy-agent-' + a, backend: 'claude', cwd: '/tmp', name: '忙碌 ' + a, status: 'live', mode: 'chat', turn: (k + a) % 2 ? 'running' : 'idle', todo: { done: k % 5, total: 5, current: '第 ' + k + ' 步' } }))];
+      ${relayBroadcastJs('{ type: \'active-sessions\', sessions }', 'app.ws.globalHandlers')}
+      if (k === 3) { ${relayBroadcastJs("{ type: 'accounts-updated', ...(await (await fetch('/api/accounts')).json()) }", 'app.ws.globalHandlers')} }
+      if (k === 6) { ${relayBroadcastJs("{ type: 'user-state-updated', state: await (await fetch('/api/user-state')).json() }", 'app.ws.globalHandlers')} }
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    await new Promise((r) => setTimeout(r, 900)); obs.disconnect();
+    const out = { frames: ${n}, fetches: window.__spFetch - f0, draws, focusKept: !!chg && document.activeElement === chg };
+    ${relayBroadcastJs("{ type: 'active-sessions', sessions: base }", 'app.ws.globalHandlers')}
+    return out; })()`;
+  const busy = await D.ev(BUSY(12));
+  console.log(`  · the busy scene, ${busy && busy.frames} frames in ${busy ? (busy.frames * 0.7).toFixed(1) : '?'} s: history fetches ${busy && busy.fetches}, whole draws ${busy && busy.draws} (today's road: see its RED below)`);
+  check(`(1) r10600: the busy scene (${busy && busy.frames} active-sessions frames of three OTHER agents, an accounts and a user-state frame) — NOTHING the window shows moved: 0 history fetches, 0 whole draws, the focus on «更改…» kept`, !!busy && busy.fetches === 0 && busy.draws === 0 && gateOf(busy.focusKept), busy);
+  // ── (2) a status of THIS conversation: its rows PATCHED BY THEIR RECORD — the same elements, the focus on a row's ⋯ kept, an open
+  // entry's menu kept with its entry on the page; an entry that truly goes (pushed out of the last twenty) closes its menu ──
+  const p2 = await D.ev(`(async () => {
+    const b = ${SPB}; const rows = () => [...b.querySelectorAll('.session-history-list .session-history-item')];
+    const r0 = rows(); const more = r0[1] && r0[1].querySelector('.session-history-more'); if (more) more.focus();
+    const it = r0[2]; const q = it.getBoundingClientRect(); it.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: q.left + 20, clientY: q.top + 4 }));
+    const menu0 = document.querySelectorAll('.context-menu').length;
+    await ${postStatus('review', '补丁一行')}; await new Promise((r) => setTimeout(r, 1500));
+    const r1 = rows();
+    return { n0: r0.length, n1: r1.length, kept: r0.filter((x) => x.isConnected).length, focus: !!more && document.activeElement === more, menu0, menu1: document.querySelectorAll('.context-menu').length, menuRow: it.isConnected, top: r1[0] ? r1[0].textContent : null };
+  })()`);
+  check(`(2) r10600: a status of THIS conversation PATCHES the history by its records — ${p2 && p2.kept}/${p2 && p2.n0} rows the SAME elements, the new entry on top, the focus on a row's ⋯ kept, an entry's open menu kept with its entry on the page`,
+    !!p2 && p2.kept === p2.n0 && p2.n1 === p2.n0 + 1 && /补丁一行/.test(String(p2.top)) && gateOf(p2.focus) && p2.menu0 === 1 && p2.menu1 === 1 && gateOf(p2.menuRow), p2);
+  const p2b = await D.ev(`(async () => {
+    const b = ${SPB}; const rows = () => [...b.querySelectorAll('.session-history-list .session-history-item')];
+    document.querySelectorAll('.context-menu').forEach((m) => m.remove()); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    // each a status of its OWN words: the store records a status only when it changes (the same words twice write one entry)
+    for (let k = rows().length; k < 20; k++) await fetch('/api/session-status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionKey: ${SPKEY}, state: 'working', reason: '填满 ' + k }) });
+    await new Promise((r) => setTimeout(r, 1500));
+    const last = rows()[rows().length - 1]; const q = last.getBoundingClientRect(); last.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: q.left + 20, clientY: q.top + 4 }));
+    const menu0 = document.querySelectorAll('.context-menu').length;
+    await ${postStatus('working', '挤出最旧')}; await new Promise((r) => setTimeout(r, 1500));
+    return { n: rows().length, menu0, menu1: document.querySelectorAll('.context-menu').length, gone: !last.isConnected, lastWords: last.textContent.slice(0, 60) };
+  })()`);
+  check('(2) r10600: an entry that truly goes (pushed out of the last twenty) while its menu stands open — the row leaves and THE MENU CLOSES (it never acts on an entry that is gone)', !!p2b && p2b.n === 20 && p2b.menu0 === 1 && p2b.menu1 === 0 && gateOf(p2b.gone), p2b);
+  // ── (3) ONE fetch in flight: a burst of three statuses is one fetch after it settles; a refresh that FAILS keeps what was shown and
+  // says so where the list stands; the next status's refresh takes the words away ──
+  const p3 = await D.ev(`(async () => {
+    const b = ${SPB}; const rows = () => [...b.querySelectorAll('.session-history-list .session-history-item')];
+    const f0 = window.__spFetch, seen = []; const tap = (m) => { if (m && m.type === 'session-status-updated') seen.push(performance.now()); }; app.ws.onGlobal(tap);
+    await Promise.all([${postStatus('working', '一')}, ${postStatus('working', '二')}, ${postStatus('working', '三')}]);
+    await new Promise((r) => setTimeout(r, 1800)); app.ws.offGlobal(tap);
+    const spread = seen.length > 1 ? Math.round(seen[seen.length - 1] - seen[0]) : 0;
+    const burst = window.__spFetch - f0, tops = rows().slice(0, 3).map((x) => x.textContent).join(' | ');
+    const realFetch = window.fetch; let failed = 0;
+    window.fetch = function (u) { if (String(u).includes('/api/session-status/history') && !failed) { failed++; return Promise.reject(new Error('网络断了')); } return realFetch.apply(this, arguments); };
+    const r0 = rows();
+    try {
+      await ${postStatus('blocked', '读不到')}; await new Promise((r) => setTimeout(r, 1200));
+      const warn = b.querySelector('.session-history-list > .usage-warn'), kept = r0.filter((x) => x.isConnected).length, n1 = rows().length;
+      await ${postStatus('working', '又读到了')}; await new Promise((r) => setTimeout(r, 1500));
+      return { burst, spread, frames: seen.length, tops, failed, kept, n0: r0.length, n1, warn: warn ? warn.textContent : null, warnAfter: !!b.querySelector('.session-history-list > .usage-warn'), top: rows()[0] ? rows()[0].textContent : null };
+    } finally { window.fetch = realFetch; }
+  })()`);
+  check(`(3) r10600: a burst of three statuses of THIS conversation is ONE history fetch after it settles (${p3 && p3.burst} for ${p3 && p3.frames} frames ${p3 && p3.spread} ms apart; frames spread past the 300 ms settle may make two, never one a frame), the three entries on top`,
+    !!p3 && p3.frames === 3 && (p3.spread < 250 ? p3.burst === 1 : p3.burst >= 1 && p3.burst <= 2) && ['一', '二', '三'].every((w) => String(p3.tops).includes(w)), p3);
+  check('(3) r10600: a refresh that FAILS keeps what was shown (every row the same element, none emptied) and says so above them; the next answered refresh takes the words away and patches both entries in',
+    !!p3 && p3.failed === 1 && p3.kept === p3.n0 && p3.n1 === p3.n0 && /网络断了/.test(String(p3.warn)) && gateOf(!p3.warnAfter) && /又读到了/.test(String(p3.top)), p3);
+  // ── RED CONTROL (r10600 (1)): TODAY'S ROAD planted on a copy (every settled broadcast a whole draw, every draw a history fetch), served
+  // as its own page's bundle — the same busy scene counts today's fetches and draws ──
+  {
+    const SP_REL = 'src/lib/session-props.js', spSrc = fs.readFileSync(path.join(repo, SP_REL), 'utf8');
+    const A1 = 'const draw = due.force || !s || (due.draw && viewSig() !== lastViewSig);', A2 = 'if (!hist.shown && !hist.ctl) fetchHistory();';
+    check('control: the two lines the RED swaps back are in the window module exactly once each', spSrc.split(A1).length === 2 && spSrc.split(A2).length === 2);
+    const MUT = mutantCopies('task-detail-sprops-today', repo);
+    const today = await buildPatchedBundle(MUT, SP_REL, spSrc.replace(A1, 'const draw = due.force || !s || due.draw || due.status || due.jobs;').replace(A2, 'fetchHistory();'), 'today-road');
+    for (const row of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 1, label: 'r10600 RED ' })) check(row.name, verdictOf(row.pass), row.detail);
+    const R = await newPage(1100, 900, false, { bundle: today });
+    const rs = await R.ev(`(async () => { const s = { backend: 'claude', sessionId: 'aaaaaaaa-3333-4000-8000-000000000003', backendSessionId: 'aaaaaaaa-3333-4000-8000-000000000003', cwd: ${JSON.stringify(H('work/ir'))}, name: '属性窗口', status: 'live', webuiId: 'sess-props-1', webuiMode: 'chat', startedAt: Date.now() - 3600e3, pid: 4242, auth: { source: 'subscription' } };
+      window.__spw = app.openSessionProps(s); for (let i = 0; i < 40 && !document.querySelector('.session-props .session-history-item'); i++) await new Promise((r) => setTimeout(r, 150)); return !!document.querySelector('.session-props .session-history-item'); })()`);
+    const red = rs === true ? await R.ev(BUSY(12)) : null;
+    console.log(`  · TODAY'S ROAD (the RED, ${R.served()}× the patched bundle served${R.fulfillErr() ? ', a fulfill failed: ' + R.fulfillErr() : ''}): the same busy scene — history fetches ${red && red.fetches}, whole draws ${red && red.draws}`);
+    check(`RED CONTROL (r10600 (1)): today's road planted on a copy — the same busy scene makes ${red && red.fetches} history fetches and ${red && red.draws} whole draws`, R.served() >= 1 && !!red && red.fetches >= 6 && red.draws >= 6, { served: R.served(), red });
+    try { await send('Target.closeTarget', { targetId: R.target }); } catch { }
+  }
   // NEGATIVE CONTROL: the same window with the body's class taken off — the 2.369.348 shape — fails the same measures
   const ctl = await D.ev(`(async () => { const b = ${SPB}; b.className = ''; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const root = window.__spw.content.querySelector('.session-props'); const c = window.__spw.content.getBoundingClientRect();

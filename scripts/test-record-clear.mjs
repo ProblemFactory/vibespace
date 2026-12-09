@@ -489,11 +489,15 @@ const paintHolderFailures = (src) => {
 const propsGuardFailures = (src) => {
   const bad = [];
   const guard = (src.split("if (root.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') {")[1] || '').split('\n    }\n')[0];
-  if (!guard || !/const nv = root\.querySelector\('\.sp-now-value'\);\s*if \(nv\) \{ const h = nowHtml\(s\); if \(nv\.innerHTML !== h\) nv\.innerHTML = h; \}/.test(guard) || !/const hl = root\.querySelector\('\.session-history-list'\);\s*if \(hl\) fillHistory\(hl, s\);\s*return;/.test(guard)) bad.push('the select guard returns without repainting the status (Now + history)');
+  // r10600 (lane card-door-in-chat): the guard repaints the «Now» line in place; the HISTORY is no longer the guard's: a status of
+  // THIS conversation repaints the Now line and refetches the history on its own road, whatever has the focus (a select included)
+  if (!guard || !/const nv = root\.querySelector\('\.sp-now-value'\);\s*if \(nv\) \{ const h = nowHtml\(s\); if \(nv\.innerHTML !== h\) nv\.innerHTML = h; \}\s*return;/.test(guard)) bad.push('the select guard returns without repainting the status (the Now line)');
   if (/document\.activeElement\.tagName === 'SELECT'\) return;/.test(src)) bad.push('a bare select guard still returns with nothing repainted');
-  if (!/<span class="session-detail-value sp-now-value" style="flex:1">\$\{nowHtml\(s\)\}<\/span>/.test(src) || !/\n    fillHistory\(histList, s\);\n/.test(src)) bad.push('the whole render does not draw through the same nowHtml / fillHistory');
-  // verify r6: BOTH handlers — the answer's and the failure's (the r5 pin matched either, so dropping the answer's guard kept it green)
-  if ((src.match(/if \(!histList\.isConnected \|\| histList\._fill !== my\) return;/g) || []).length !== 2 || !/\}\)\.then\(d => \{\s*if \(!histList\.isConnected \|\| histList\._fill !== my\) return;/.test(src)) bad.push('an earlier history fetch can paint over a later one');
+  if (!/if \(msg\.type === 'session-status-updated'\) \{ if \(typeof msg\.seq === 'number' && !statusNamesMe\(msg\)\) return; due\.status = true; soon\(\); return; \}/.test(src)
+    || !/if \(due\.status && s\) \{ const nv = root\.querySelector\('\.sp-now-value'\); if \(nv\) \{ const h = nowHtml\(s\); if \(nv\.innerHTML !== h\) nv\.innerHTML = h; \} fetchHistory\(\); \}/.test(src)) bad.push('a status of this conversation does not repaint the Now line and refetch the history');
+  if (!/<span class="session-detail-value sp-now-value" style="flex:1">\$\{nowHtml\(s\)\}<\/span>/.test(src) || !/\n    stSec\.appendChild\(histEl\(\)\);\n/.test(src)) bad.push('the whole render does not draw through the same nowHtml / history list');
+  // verify r6 / r10600: ONE fetch in flight — a newer need aborts the read before it; an older answer never paints
+  if (!/if \(hist\.ctl\) \{ try \{ hist\.ctl\.abort\(\); \} catch \{ \} \}/.test(src) || !/\}\)\.then\(\(d\) => \{ if \(my !== hist\.gen\) return; hist\.last = d \|\| \{\}; paintHistory\(\); \}\)/.test(src)) bad.push('an earlier history fetch can paint over a later one');
   return bad;
 };
 {
@@ -505,6 +509,11 @@ const propsGuardFailures = (src) => {
   const PRE = M.write(SP_REL, SP_SRC.slice(0, g0) + "if (root.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;\n" + SP_SRC.slice(g1), 'props-guard-skips-status');
   const bad = propsGuardFailures(fs.readFileSync(PRE, 'utf8'));
   ok(verdictOf(bad.some((b) => /bare select guard|without repainting/.test(b))), 'NEGATIVE CONTROL: the pre-r5 select guard (Session Properties returns, nothing repainted) fails the check', bad);
+  // r10600: the status road cut on a copy (a status of this conversation ignored) fails the check too
+  const ST = "if (msg.type === 'session-status-updated') { if (typeof msg.seq === 'number' && !statusNamesMe(msg)) return; due.status = true; soon(); return; }";
+  ok(SP_SRC.split(ST).length === 2, 'the status road is present once (the control cuts exactly it)');
+  const badSt = propsGuardFailures(fs.readFileSync(M.write(SP_REL, SP_SRC.replace(ST, "if (msg.type === 'session-status-updated') return;"), 'props-status-road-cut'), 'utf8'));
+  ok(verdictOf(badSt.some((b) => /does not repaint the Now line and refetch the history/.test(b))), 'NEGATIVE CONTROL (r10600): a copy whose status road returns with nothing done fails the check', badSt);
 }
 
 // verify r5 (LOW, seen by the client census): the arrival toast ON SCREEN kept the item's words for its whole life (up to the

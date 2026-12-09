@@ -566,9 +566,11 @@ try {
   MUT.write(JP, mutated, 'interact-own-id-only', { esm: true });
   const SPP = 'src/lib/session-props.js';
   const ssrc = fs.readFileSync(path.join(repo, SPP), 'utf8');
-  const FILL = "    }).then(d => {\n      if (!histList.isConnected || histList._fill !== my) return;\n";
-  check('CONTROL: the anchor (Session Properties\' latest-fill guard on the answer) is present once', ssrc.split(FILL).length === 2);
-  const smut = ssrc.replace(FILL, "    }).then(d => {\n      if (!histList.isConnected) return;\n");
+  // r10600: ONE read in flight — the RED cuts both the abort of the read before and the generation guard, so a read begun before the
+  // clear and answered after it paints last again
+  const FILL = "    }).then((d) => { if (my !== hist.gen) return; hist.last = d || {}; paintHistory(); })", ABORT = "    if (hist.ctl) { try { hist.ctl.abort(); } catch { } }\n";
+  check('CONTROL: the anchors (Session Properties\' latest-need guard on the answer, and its abort of the read before) are present once', ssrc.split(FILL).length === 2 && ssrc.split(ABORT).length === 2);
+  const smut = ssrc.replace(FILL, "    }).then((d) => { hist.last = d || {}; paintHistory(); })").replace(ABORT, '');
   MUT.write(SPP, smut, 'props-any-fill-paints', { esm: true });
   // …and the sidebar's change guard as before r5 ② (a named clear that leaves the statuses map equal is dropped): the
   // status history entry that is not the current status is cleared LAST so this stays visible (verify r6 — a clear

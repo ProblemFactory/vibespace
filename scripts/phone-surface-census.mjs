@@ -515,7 +515,7 @@ export const EXCUSED_BY_FILE_WORDS = Object.freeze([
   "menu:reply-pictures:replyPictures>btn.onclick",
   "menu:session-lifecycle:installSessionLifecycle>showBillingSwitcher",
   "menu:session-lifecycle:installSessionLifecycle>showBillingSwitcher#2",
-  "menu:session-props:openSessionProps>fillHistory>(cb of then)>histMenu",
+  "menu:session-props:openSessionProps>histMenu",
   "menu:sidebar-mounts:installSidebarMounts>_showEditMountDialog>pick.onclick",
   "menu:sidebar-mounts:installSidebarMounts>_wireGmailLabelsPicker>btn.onclick",
   "menu:sidebar-mounts:installSidebarMounts>_wireSharedDrivePicker>btn.onclick",
