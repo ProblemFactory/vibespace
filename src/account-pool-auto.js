@@ -98,6 +98,7 @@ const { bucketCounts, bucketStatesSpend, RESET_GRACE_SEC, nowSecOf, resetLanded,
 const { familyOfScopedBucket } = require('./model-family.js');
 const { observationText } = require('./cli-caps.js'); // PURE: lane cli-self-measure — what the hub's own check of a new CLI saw, in words
 const { capsOf } = require('./backend-caps.js'); // PURE: the harness row states its prompt-cache TTL (cacheTtlSecFor)
+const { classifyAuthFailure } = require('./auth-failure-words.js'); // PURE (主开发 r10755): the CLI's auth-failure words, MOVED there as they stood so the device bundle carries them without this file; exported below as before — the SAME function
 
 const SWITCH_THRESHOLD_PCT = 5;
 // PER-BUCKET-KIND thresholds (2.268.2, user-designed: what matters is
@@ -2252,30 +2253,6 @@ function projectionCrossing(cache, burn, nowSec, { hot = false } = {}) {
     if (!best || inSec < best.inSec) best = { inSec: Math.round(inSec), label, kind, remaining: rem, line, pctPerMin: Math.round(pctPerMin * 100) / 100, band: hot ? 'soft' : 'hard', resetsAt: reset }; // resetsAt = the window the crossing is in (0 = unknown) — the auto-cli memory's key half
   }
   return best;
-}
-
-// ── auth-failure classification (2.335.0, owner report: a banned/expired/
-// out-of-credit account never triggered a pool switch — the engine only spoke
-// QUOTA). Pure: given the CLI's own error surface (api_retry status/message or
-// an error result text), is this an AUTH-CLASS failure the pool should route
-// around? 401 is also what a mid-refresh race looks like, so a lone first-
-// attempt 401 does NOT qualify — the CLI retries, and attempt ≥2 means the
-// refresh already had its chance. Explicit ban/credit/disabled messages
-// qualify immediately regardless of status.
-const AUTH_FAIL_RE = /oauth.*(revoked|invalid|expired)|token.*(revoked|expired)|authentication[_ ]error|credit balance|organization.*(disabled|suspended)|account.*(disabled|suspended|banned)|invalid.*api.?key|forbidden/i;
-// A message-ONLY qualification (no status code) additionally needs API-layer
-// context in the text — error-result records carry a whole turn's failure
-// text, and an agent's own tooling could legitimately print "authentication
-// error" about some third-party system. Real CLI API failures embed
-// "API Error: 4xx" / "Anthropic" / "OAuth" alongside the reason.
-const API_CTX_RE = /\bapi\b|anthropic|oauth|\b40[13]\b|claude\.ai/i;
-function classifyAuthFailure({ status, message, attempt } = {}) {
-  const msg = String(message || '');
-  if (AUTH_FAIL_RE.test(msg) && (status != null || API_CTX_RE.test(msg))) return true;
-  const st = Number(status);
-  if (st === 403) return true; // never a refresh race — an authenticated, refused identity
-  if (st === 401) return (attempt || 0) >= 2;
-  return false;
 }
 
 // ── quotaVerdict (2.369.0, owner-designed: "在账户系统里统一管理这个信息

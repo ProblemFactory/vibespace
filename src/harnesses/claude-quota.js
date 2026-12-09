@@ -22,7 +22,7 @@ const { capsOf } = require('../backend-caps.js');
 const quotaModel = require('../quota-model.js');
 const { ClaudeCodeAdapter } = require('../adapters/claude-code.js');
 const { parseRateLimitEvent } = require('../rate-limit-capture.js');
-const { classifyAuthFailure } = require('../account-pool-auto.js');
+const { classifyAuthFailure } = require('../auth-failure-words.js'); // the pool's own classifier, moved (主开发 r10755): the device bundle carries it without the pool's decisions
 
 // ── `claude -p /usage` output parser (2.327.0, user-verified channel) ──
 // The CLI's own /usage panel is the ONLY quota source that carries ALL THREE
@@ -417,7 +417,7 @@ module.exports = { projectReset, WEEK_SEC, unscopedWeeklyTypes: UNSCOPED_WEEKLY_
   // a person's press included — src/server/cli-usage-door.js reads it as the vendor's row for any account of this harness
   readsRow: 'accounts.onDemandQuotaRefresh',
   probe: capsOf('claude').quotaProbe, // 'cli-usage': the `claude -p /usage` auto-cli rung (usage-routes refreshViaCliPanel)
-  classifyAuthFailure,               // account-pool-auto's Anthropic-wording classifier, verbatim
+  classifyAuthFailure,               // the pool's Anthropic-wording classifier (src/auth-failure-words.js), the same function the pool exports
   classifyServeFailure, SERVE_CENSUS, // a LAPSED subscription (durable) vs a transient auth failure (the 10-min mark)
   // THE RESET-CREDIT SEMANTICS (src/reset-credit.js, design-reset-credits §1): an
   // Anthropic reset REFILLS IN PLACE (the weekly deadline does not move). A fact

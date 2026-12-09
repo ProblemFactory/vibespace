@@ -281,6 +281,9 @@ const PURE = new Set(['src/line-bound.js' /* row B-54e3 (主开发 r9237): THE o
   // credential file, this decides what the numbers MEAN; pool decisions + accounts
   // + the watcher all consume it, so it must stay dependency-free
   'src/login-expiry.js',
+  // THE CLI's AUTH-FAILURE WORDS (主开发 r10755, lane bl-accounts): classifyAuthFailure and its two patterns, MOVED from the pool file
+  // as they stood so the device's Claude quota hook carries them without the pool's decisions (§107 holds the move and the input list)
+  'src/auth-failure-words.js',
   // THE RESUME LADDER (B-6b6d): "the conversation's own value wins on a resume,
   // the instance default is a NEW-session default" — ONE decision for the spawn
   // (ws-create) and for what the client is allowed to send (session-lifecycle).
@@ -8604,6 +8607,31 @@ await section(async () => {
   const red107 = (body107 + '\n').split(GUARD107).length === 2 ? ask107((body107 + '\n').replace(GUARD107, ''), '/bundle/agy-cards-worker.js') : null;
   ok(!!none107 && none107.out === null && none107.asked.length === 0 && !!hub107 && hub107.asked.join() === '/hub/src/safe-fs.js' && !!red107 && red107.asked.length === 1,
     `§107 r2660 (B): a machine without the worker's script never reaches the pool's require (asked ${none107 && none107.asked.length} times, null back); the hub's checkout asks it once; RED (the existence line cut): that machine asks it (${red107 && red107.asked.length})`, { none107, hub107, red107 });
+  // 主开发 r10752 / r10755 (lane bl-accounts): THE HUB's POOL DECISIONS NEVER RIDE THE DEVICE BUNDLE. src/account-pool-auto.js (109517 bytes
+  // of esbuild's output at 2.369.439 and at the train's ec93ba89f) rode it for ONE name, the Claude quota hook's classifyAuthFailure
+  // (src/harnesses/claude-quota.js; the rate limit capture reaches it through that hook). The classifier and its two patterns MOVED, as
+  // they stood, into the PURE src/auth-failure-words.js; the pool requires it back and exports the SAME function. Read from this build's
+  // own input list. RED CONTROL: the hook's line pointed back at the pool puts the pool file back in the list. And the moved text is the
+  // release's own, byte for byte: its sha256 is the 23 lines' in src/account-pool-auto.js at 2.369.439 (660648051, 1628 bytes).
+  const QSRC107 = read('src/harnesses/claude-quota.js') || '', QLINE107 = "const { classifyAuthFailure } = require('../auth-failure-words.js');";
+  const qCtl107 = QSRC107.split(QLINE107).length === 2 ? await esbuild107.build({ entryPoints: [path.join(REPO, 'src/agentd/agentd.js')], absWorkingDir: REPO, bundle: true, platform: 'node', external: ext107, preserveSymlinks: /--preserve-symlinks/.test(flags107), write: false, metafile: true, logLevel: 'silent',
+    plugins: [{ name: 'quota-hook-asks-the-pool', setup(b) { b.onLoad({ filter: /[\\/]src[\\/]harnesses[\\/]claude-quota\.js$/ }, () => ({ contents: QSRC107.replace(QLINE107, "const { classifyAuthFailure } = require('../account-pool-auto.js');"), loader: 'js' })); } }] }) : null;
+  const qCtlIn107 = qCtl107 ? Object.keys(qCtl107.metafile.inputs) : [];
+  const hasPool107 = (list) => list.some((k) => /(^|\/)src\/account-pool-auto\.js$/.test(k));
+  ok(!hasPool107(in107) && gateOf(in107.some((k) => /(^|\/)src\/auth-failure-words\.js$/.test(k))) && verdictOf(hasPool107(qCtlIn107)),
+    `§107 r10755: the device bundle carries src/auth-failure-words.js but NOT src/account-pool-auto.js, the hub's pool decisions — the bundle is ${size107} bytes, ${in107.length} inputs; RED CONTROL: the quota hook's line pointed back at the pool puts it back in the build's input list (${qCtl107 ? (hasPool107(qCtlIn107) ? 'it is there' : 'it is NOT there') : 'no control build: the hook\'s line moved'})`, in107.filter((k) => /account-pool|auth-failure/.test(k)));
+  const AFW_SRC107 = read('src/auth-failure-words.js') || '', AFW_FROM107 = AFW_SRC107.indexOf('// ── auth-failure classification'), AFW_FN107 = AFW_SRC107.indexOf('function classifyAuthFailure(');
+  const AFW_END107 = AFW_FN107 >= 0 ? AFW_SRC107.indexOf('  return false;\n}\n', AFW_FN107) : -1;
+  const moved107 = AFW_FROM107 >= 0 && AFW_END107 > AFW_FROM107 ? AFW_SRC107.slice(AFW_FROM107, AFW_END107 + '  return false;\n}\n'.length) : '';
+  const movedSha107 = crypto.createHash('sha256').update(moved107).digest('hex');
+  const AFW107 = req107('../src/auth-failure-words.js'), APA107 = req107('../src/account-pool-auto.js'), QHOOK107 = req107('../src/harnesses/claude-quota.js');
+  ok(gateOf(movedSha107 === '4aa4798833156be926dbf854a0976dcacbf61d5ab4632d6b7a29ce82dd1b778f') && !(read('src/account-pool-auto.js') || '').includes('const AUTH_FAIL_RE')
+    && typeof AFW107.classifyAuthFailure === 'function' && APA107.classifyAuthFailure === AFW107.classifyAuthFailure && QHOOK107.classifyAuthFailure === AFW107.classifyAuthFailure,
+    `§107 r10755: the moved classifier is the 2.369.439 release's own text byte for byte (${Buffer.byteLength(moved107)} bytes, sha256 ${movedSha107.slice(0, 12)}…), the pool keeps no twin of it, and the pool's export, the quota hook's and the new file's are ONE function object`, { movedSha107 });
+  // the whole input list, printed for the unit's line (r10755: «line any second rider of the hub's money or pool code by name»)
+  const RIDER107 = /(^|\/)src\/(?:account-pool-auto|accounts|spend-[\w-]+|stash-summary|usage-routes|usage-pool[\w-]*|pool-[\w-]+|plan-names|resume-account|server\/[\w/-]+)\.js$/;
+  console.log(`  · §107 r10755: the device bundle's money or pool riders by name: ${in107.filter((k) => RIDER107.test(k)).join(', ') || 'none'}`);
+  console.log(`  · §107 r10755: the device bundle's ${in107.length} inputs, its whole list: ${in107.slice().sort().join(' ')}`);
   // r1636 / r1651 (the paired machine's folder listing — THE MACHINE COLLECTS, THE HUB SHAPES): the device bundle carries the folder
   // field's collector, its three disk ops and the few path facts they read — NOT the hub's shaper (src/server/dir-slice.js), the
   // candidates' ranking and the verdict's words (src/path-candidates.js), nor the SafeFs worker (src/safe-fs-worker.js: xlsx, csv)
