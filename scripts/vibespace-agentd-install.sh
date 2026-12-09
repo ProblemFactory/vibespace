@@ -750,33 +750,42 @@ WantedBy=default.target
 UNIT_EOF
 }
 
-# THE TAKE-OVER's CURE, ITS READ-BACK AND ITS ONE LINE (B-43ba, 主开发 r10399): the unit's file written again (write_systemd_unit), its
-# manager told to read it again — never a restart — and only the RUNNING unit's own answer counts as cured: its kill mode, by the
-# manager's show. A shell that lacks the manager's runtime folder's name (some remote logins) names it for these calls when the folder
-# plainly exists, and tries once more. When the write, the re-read or the read-back fails, ONE plain line says so BEFORE the stop:
-# this re-install ends the machine's conversations, and why. Then the take-over goes on (the person ran the command).
+# THE TAKE-OVER's CURE, ITS READ-BACK AND ITS ONE LINE (B-43ba, 主开发 r10399, r10402): the unit's file written again (write_systemd_unit),
+# its manager told to read it again — never a restart — and only the RUNNING unit's own answer counts as cured: its kill mode, by the
+# manager's show (KillMode=process: the ONE definition, src/agentd/reexec.js curedOf). A shell that lacks the manager's runtime folder's
+# name (some remote logins) names it for these calls when the folder plainly exists, and tries once more. The read-back runs whatever
+# the write did (a cured machine whose file cannot be written now is told nothing). ONE line, BEFORE the stop, only of an agent that
+# runs INSIDE its unit (its own control group, read first; outside, it is ended alone and its conversations live — nothing is said;
+# unreadable counts as inside, said with MAY): WILL only on the manager's own reading of another kill mode, MAY where it did not answer.
 vs_runtime_dir() { echo "/run/user/$(id -u)"; }
+vs_agent_cgroup() { grep '^0::' "/proc/$1/cgroup" 2>/dev/null || true; }   # $1 = the agent's pid → its unified control-group line
 vs_unit_mode() {   # $1 = the unit → its kill mode as the running manager reads it after a re-read; on failure its own error words, status 1
   local out
   out=$(systemctl --user daemon-reload 2>&1) || { printf '%s\n' "$out" | tail -n 1; return 1; }
   out=$(systemctl --user show -p KillMode --value "$1" 2>&1) || { printf '%s\n' "$out" | tail -n 1; return 1; }
   printf '%s\n' "$out" | tail -n 1
 }
-cure_unit_before_stop() {   # $1 = the key
-  local unit="vibespace-device-$1.service" mode="" ok=1 why="" rt=""
+cure_unit_before_stop() {   # $1 = the key, $2 = the pid of the agent the take-over saw
+  local unit="vibespace-device-$1.service" mode="" ok=1 wrote=1 rt="" cg="" inside=unknown verb="" why=""
   KEY=$1
-  if ! write_systemd_unit 2>/dev/null; then
-    why="its file could not be written"
-  else
-    mode=$(vs_unit_mode "$unit") || ok=0
-    if [ "$mode" != process ] && [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-      rt=$(vs_runtime_dir)
-      if [ -d "$rt" ]; then ok=1; mode=$(export XDG_RUNTIME_DIR="$rt"; vs_unit_mode "$unit") || ok=0; fi
-    fi
-    if [ "$mode" = process ]; then return 0; fi
-    if [ "$ok" = 0 ]; then why="its service manager did not answer: ${mode:-no words}"; else why="its service manager still reads KillMode=${mode:-nothing}"; fi
+  cg=$(vs_agent_cgroup "${2:-}")
+  if [ -n "$cg" ]; then case "$cg" in */"$unit") inside=yes;; *) inside=no;; esac; fi
+  write_systemd_unit 2>/dev/null || wrote=0
+  mode=$(vs_unit_mode "$unit") || ok=0
+  if [ "$mode" != process ] && [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    rt=$(vs_runtime_dir)
+    if [ -d "$rt" ]; then ok=1; mode=$(export XDG_RUNTIME_DIR="$rt"; vs_unit_mode "$unit") || ok=0; fi
   fi
-  echo "→ This re-install will END the conversations running on this machine: the agent's service setting could not be fixed first ($why)."
+  if [ "$mode" = process ]; then return 0; fi    # cured: the running unit's own reading, whatever the write did
+  if [ "$inside" = no ]; then return 0; fi       # its agent runs outside the unit: it is ended alone, its conversations live
+  if [ "$ok" = 1 ]; then
+    verb=WILL; why="its service manager still reads KillMode=${mode:-nothing}"
+    if [ "$wrote" = 0 ]; then why="$why, and its file could not be written"; fi
+    if [ "$inside" = unknown ]; then verb=MAY; why="$why; whether the agent runs under that setting could not be read"; fi
+    echo "→ This re-install $verb END the conversations running on this machine: the agent's service setting could not be fixed first ($why)."
+  else
+    echo "→ This re-install MAY END the conversations running on this machine: the agent's service setting could not be checked from this shell (its service manager did not answer: ${mode:-no words})."
+  fi
   return 0
 }
 
@@ -817,7 +826,7 @@ if [ -f "$ROOT/state/agentd.lock" ]; then
         # never restarted here — so the stop below ends the agent only and its conversations live (measured: a running unit obeys
         # its re-read file at once). Stopped first, the old text ended every conversation of this machine at a re-run of this command.
         if command -v systemctl >/dev/null 2>&1 && [ -f "$HOME/.config/systemd/user/vibespace-device-$KEY0.service" ] && [ -n "${NODE_BIN:-}" ]; then
-          cure_unit_before_stop "$KEY0"   # r10399: read back; anything but cured is said in one line, before the stop
+          cure_unit_before_stop "$KEY0" "$OLDPID"   # r10399, r10402: read back; said in one line, before the stop, only of an agent inside its unit
         fi
         command -v systemctl >/dev/null 2>&1 && systemctl --user stop "vibespace-device-$KEY0.service" 2>/dev/null || true
         rc=0; end_seen "$OLDPID" "$SEEN_START" || rc=$?   # r8020: SIGTERM, the wait, SIGKILL — each only while it is still the process seen

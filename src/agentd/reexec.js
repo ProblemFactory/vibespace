@@ -124,6 +124,11 @@ function supervisorOf({ env = {}, pid = 0, cgroupText = '', unit = '' } = {}) {
 // text it ends with the main anyway; under a text a person changed nothing is guessed) AND ActiveState=activating with SubState=
 // auto-restart (a start is scheduled). Any read missing or anything else ⇒ STAY: staying is the measured loop, every conversation
 // kept; leaving with no start coming is a machine with no agent. → { ask: whether the unit's state is worth reading, verdict, why }
+// B-43ba (主开发 r10402 R3): THE ONE DEFINITION OF «CURED», PURE — shared by the hub's cure (road (i)), the installer's read-back
+// (scripts/vibespace-agentd-install.sh cure_unit_before_stop compares the same word) and the hand-back: its manager reads
+// KillMode=process. OOMPolicy is written but NEVER required at a read-back (a manager too old to know the key answers nothing for it).
+const CURED_KILL_MODE = 'process';
+function curedOf(show) { return !!show && typeof show === 'object' && show.KillMode === CURED_KILL_MODE; }
 function handBackVerdict({ env = {}, pid = 0, cgroupText = '', unit = '', show = null } = {}) {
   const sep = String((env && env.SYSTEMD_EXEC_PID) || '');
   if (!/^[0-9]+$/.test(sep)) return { ask: false, verdict: 'stay', why: 'no SYSTEMD_EXEC_PID: its manager cannot say whether it is its unit\'s process' };
@@ -131,7 +136,7 @@ function handBackVerdict({ env = {}, pid = 0, cgroupText = '', unit = '', show =
   const own = /^0::(.*)$/m.exec(String(cgroupText || ''));
   if (!unit || !own || !own[1].endsWith('/' + unit)) return { ask: false, verdict: 'stay', why: 'it is not inside the installer\'s unit for its root' };
   if (!show || typeof show !== 'object') return { ask: true, verdict: 'stay', why: 'its unit\'s state was not read' };
-  const need = [['Restart', 'always'], ['KillMode', 'process'], ['ActiveState', 'activating'], ['SubState', 'auto-restart']];
+  const need = [['Restart', 'always'], ['KillMode', CURED_KILL_MODE], ['ActiveState', 'activating'], ['SubState', 'auto-restart']];   // curedOf's word
   const off = need.filter(([k, v]) => show[k] !== v);
   if (off.length) return { ask: true, verdict: 'stay', why: `its unit reads ${off.map(([k]) => `${k}=${show[k] === undefined ? '?' : show[k]}`).join(', ')}` };
   return { ask: true, verdict: 'leave', why: 'a successor under its unit (Restart=always, KillMode=process) with a start of the unit scheduled (activating, auto-restart)' };
@@ -139,4 +144,4 @@ function handBackVerdict({ env = {}, pid = 0, cgroupText = '', unit = '', show =
 /** a manager's `show -p …` answer → { Name: value } (PURE) */
 function parseShow(text) { const o = {}; for (const l of String(text || '').split('\n')) { const i = l.indexOf('='); if (i > 0) o[l.slice(0, i)] = l.slice(i + 1).trim(); } return o; }
 
-module.exports = { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf, handBackVerdict, parseShow };
+module.exports = { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf, handBackVerdict, parseShow, curedOf, CURED_KILL_MODE };

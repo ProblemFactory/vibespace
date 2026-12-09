@@ -1390,7 +1390,7 @@ function beginUpgrade(mux, { version, size, sig = null, localProof = null }, { d
           let cgroupText = ''; if (process.platform === 'linux') { try { cgroupText = fs.readFileSync('/proc/self/cgroup', 'utf-8'); } catch { } }
           const sup = supervisorOf({ env: { VIBESPACE_SUPERVISED: process.env.VIBESPACE_SUPERVISED, SYSTEMD_EXEC_PID: process.env.SYSTEMD_EXEC_PID }, pid: process.pid, cgroupText, unit: `vibespace-device-${require('./self-retire.js').keyOf(ROOT)}.service` });
           if (sup.by) handOverLog(`upgrade hand-over: supervised (${sup.by === 'mark' ? 'the installer\'s mark' : 'the manager\'s SYSTEMD_EXEC_PID in its unit'}) — this agent exits and its supervisor starts ${version}`);
-          handOver({ server, log, exit: exitDaemon, supervised: !!sup.by, release: () => { try { fs.unlinkSync(LOCK); } catch { } try { fs.unlinkSync(SOCK); } catch { } }, stay: () => {
+          handOver({ server, log, exit: exitDaemon, supervised: !!sup.by, release: letGoForRestart, stay: () => {
             // B-147f: the successor did not start — THIS daemon stays (the upgrade's files stay in place: `current` names the new
             // bundle, so the next start of any kind runs it; the hub sees the old version and asks again). ONE ATTEMPT — its lock, then
             // its socket — and ANY failure of it is ONE named exit, 75 (round w59hqoiqb MUST 2): the lock's is a throw (handOver says it
@@ -3576,6 +3576,10 @@ if (SOCK_PICK && SOCK_PICK.via !== 'natural') {
 // lane win-upgrade-pipe: a busy address is RETRIED (250 ms, ≤ 15 s) while the singleton lock names this pid — the
 // previous daemon of a self-upgrade may still hold a Windows named pipe (src/agentd/reexec.js listenWithRetry)
 const lockIsOurs = () => { try { return fs.readFileSync(LOCK, 'utf-8').trim() === String(process.pid); } catch { return false; } };
+// B-43ba (主开发 r10402 (a)): ONE let-go before an exit a supervisor's start follows (the supervised hand-over's release, the hand-back),
+// in ONE order — the socket first, THE LOCK LAST and only while it is this agent's own: once the lock is gone the next start may come at
+// any moment, and a socket removed after that could be the next agent's
+function letGoForRestart() { try { fs.unlinkSync(SOCK); } catch { } if (lockIsOurs()) { try { fs.unlinkSync(LOCK); } catch { } } }
 // a LISTENING server's error ends the daemon (the boot's road, and a stay's once it listens again — B-147f)
 function serverFatal(e) { log('server error: ' + e.message); process.exit(1); }
 // B-43ba (主开发 r10388 (2b), r10399): A SUCCESSOR UNDER THE INSTALLER's UNIT HANDS BACK (reexec.js handBackVerdict decides). Asked ONCE,
@@ -3593,7 +3597,8 @@ function handBackCheck() {
       const v = handBackVerdict({ env, pid: process.pid, cgroupText, unit, show: err ? null : parseShow(stdout) });
       if (v.verdict === 'leave') {
         handOverLog(`hand-back: ${v.why} — this agent lets go of its lock and exits; its unit's scheduled start takes over`);
-        try { server.close(); } catch { } try { fs.unlinkSync(LOCK); } catch { } try { fs.unlinkSync(SOCK); } catch { }
+        try { server.close(); } catch { }
+        letGoForRestart();
         exitDaemon(0); return;
       }
       if (Date.now() - t0 < 10000) { const t = setTimeout(tick, 1000); t.unref?.(); return; }

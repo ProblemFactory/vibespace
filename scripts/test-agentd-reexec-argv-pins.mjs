@@ -42,7 +42,7 @@ console.log('(f) agentd.js wires the hand-over and the listen (source pins)');
   const src = fs.readFileSync(path.join(repo, 'src/agentd/agentd.js'), 'utf-8');
   // lane win-device-boot-hidden: THE re-exec spawn lives in startSuccessor (one site); the self-upgrade calls it INSIDE
   // handOver, the console self-heal calls it before any listener exists (the console step precedes the singleton)
-  const ho = src.indexOf('handOver({ server, log, exit: exitDaemon, supervised: !!sup.by, release: () => { try { fs.unlinkSync(LOCK); } catch { } try { fs.unlinkSync(SOCK); } catch { } }, stay: () => {'), sp = src.indexOf("startSuccessor(reExecArgv(path.join(dir, path.basename(process.argv[1] || 'agentd.js')))", ho), ho2 = src.indexOf('          } });', ho);
+  const ho = src.indexOf('handOver({ server, log, exit: exitDaemon, supervised: !!sup.by, release: letGoForRestart, stay: () => {'), sp = src.indexOf("startSuccessor(reExecArgv(path.join(dir, path.basename(process.argv[1] || 'agentd.js')))", ho), ho2 = src.indexOf('          } });', ho);
   const def = src.indexOf('function startSuccessor(argv, env) {'), heal = src.indexOf('reExec: () => { if (startSuccessor(reExecArgv('), listen = src.indexOf('listenWithRetry(server, SOCK');
   check('agentd.js: the self-upgrade starts its successor INSIDE handOver (close first) through startSuccessor — the ONE re-exec spawn; the console self-heal starts its successor before any listener exists; no bare exitDaemon(0) after a spawn', ho > 0 && sp > ho && sp < ho2 && (src.match(/spawn\(process\.execPath, argv, \{/g) || []).length === 1 && src.indexOf('spawn(process.execPath, argv, {') > def && def > 0 && heal > 0 && heal < listen && !/child\.unref\(\);\n\s*exitDaemon\(0\);/.test(src));
   check('agentd.js: the listen goes through listenWithRetry gated by the singleton lock; the exit-on-any-error handler is gone', src.includes('listenWithRetry(server, SOCK, { log, lockIsOurs,') && /const lockIsOurs = \(\) => \{ try \{ return fs\.readFileSync\(LOCK/.test(src) && !src.includes("server.on('error', (e) => { log('server error: ' + e.message); process.exit(1); });") && !src.includes('server.listen(SOCK'));
@@ -105,13 +105,18 @@ console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its 
   const hb = src.indexOf('function handBackCheck() {'), hbEnd = src.indexOf('\n}\n', hb), HB = hb > 0 ? src.slice(hb, hbEnd) : '';
   check('agentd.js asks it ONCE after the boot\'s listen; only a verdict that asks reaches the manager; each show off the loop (execFile, 3 s at most), ten seconds in all; LEAVE lets go of the lock and the socket before its exit 0',
     src.includes('  handBackCheck();   // B-43ba (2b)') && (src.match(/handBackCheck\(\)/g) || []).length === 2 && HB.includes("if (!handBackVerdict({ env, pid: process.pid, cgroupText, unit }).ask) return;")
-    && /execFile\('systemctl', \['--user', 'show',[^\n]*\{ timeout: 3000, env: spawnEnv\(\) \}/.test(HB) && HB.includes('Date.now() - t0 < 10000') && /fs\.unlinkSync\(LOCK\);[^\n]*fs\.unlinkSync\(SOCK\);\n\s*exitDaemon\(0\)/.test(HB));
+    && /execFile\('systemctl', \['--user', 'show',[^\n]*\{ timeout: 3000, env: spawnEnv\(\) \}/.test(HB) && HB.includes('Date.now() - t0 < 10000') && /letGoForRestart\(\);\n\s*exitDaemon\(0\)/.test(HB));
+  // r10402 (a): ONE let-go, ONE order — the socket first, the lock LAST and only while it is this agent's own; the supervised hand-over's release is the same helper
+  check('r10402 (a): letGoForRestart lets go of the socket first and the lock LAST, only while lockIsOurs(); the supervised hand-over and the hand-back both use it',
+    src.includes("function letGoForRestart() { try { fs.unlinkSync(SOCK); } catch { } if (lockIsOurs()) { try { fs.unlinkSync(LOCK); } catch { } } }") && src.includes('release: letGoForRestart, stay: () => {') && (src.match(/letGoForRestart\(\);/g) || []).length === 1);
+  check('R3: ONE definition of «cured» — curedOf: the manager reads KillMode=process; OOMPolicy never required (a manager too old to know it answers nothing); the hand-back reads the same word',
+    R.CURED_KILL_MODE === 'process' && R.curedOf({ KillMode: 'process' }) === true && R.curedOf({ KillMode: 'process', OOMPolicy: '' }) === true && R.curedOf({ KillMode: 'control-group', OOMPolicy: 'continue' }) === false && R.curedOf(null) === false && fs.readFileSync(path.join(repo, 'src/agentd/reexec.js'), 'utf-8').includes("['KillMode', CURED_KILL_MODE]"));
   // RED: the verdict without the kill-mode guard (r10399's «one guard more») leaves under the OLD text, where it would end with the main anyway
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const { anchored } = await import('./scratch.mjs');
   const M = mutantCopies('b43ba-handback', repo);
   const RS = fs.readFileSync(path.join(repo, 'src/agentd/reexec.js'), 'utf-8');
-  const RED = M.load('src/agentd/reexec.js', anchored(RS, "['Restart', 'always'], ['KillMode', 'process'], ['ActiveState', 'activating']", "['Restart', 'always'], ['ActiveState', 'activating']", 'the kill-mode guard taken away'), 'no-killmode');
+  const RED = M.load('src/agentd/reexec.js', anchored(RS, "['Restart', 'always'], ['KillMode', CURED_KILL_MODE], ['ActiveState', 'activating']", "['Restart', 'always'], ['ActiveState', 'activating']", 'the kill-mode guard taken away'), 'no-killmode');
   const red = RED.handBackVerdict({ env: { SYSTEMD_EXEC_PID: '4100' }, pid: 4242, cgroupText: CG(UNIT), unit: UNIT, show: { ...GOOD, KillMode: 'control-group' } });
   check('RED (the kill-mode guard taken away): under the OLD text (KillMode=control-group) the successor would LEAVE — the leg above is red on it', red.verdict === 'leave');
 }
