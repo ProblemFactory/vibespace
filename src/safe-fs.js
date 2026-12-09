@@ -670,7 +670,10 @@ class SafeFs {
     // B-dc3f (1) r3172: COUNTED until the thread has really exited (terminate()'s promise settles at the exit; a thread stuck in the
     // kernel never settles it) — stats().ending; each exit tells onWorkerEnded's hooks
     this._ending++;
-    const ended = () => { this._ending = Math.max(0, this._ending - 1); for (const f of this._endedHooks) { try { f(); } catch {} } };
+    // 主开发 r10792 L3 (the rescue): each hook is told WHICH call the ended worker was running ({ op, payload }: the caller's own payload
+    // object) — a caller holding a file's state until that call's thread really exits knows it is its own; a hook that takes no argument reads none
+    const endedCall = running ? { op: running.op, payload: running.payload } : null;
+    const ended = () => { this._ending = Math.max(0, this._ending - 1); for (const f of this._endedHooks) { try { f(endedCall); } catch {} } };
     try { Promise.resolve(w?.terminate?.()).then(ended, ended); } catch { ended(); }
     // B-3b03 follow-up (the coordinator's law): a worker ended AT ITS DEADLINE started and took a call — it comes back at the
     // FIRST step (500 ms), never up the ladder: the ladder (1 s, 2 s … 30 s) is for a worker that cannot START. A dead path that
@@ -685,7 +688,7 @@ class SafeFs {
     return { poolSize: this.poolSize, alive, inflight, restarts: this._restarts, timeouts: this._timeouts, ending: this._ending };
   }
 
-  /** B-dc3f (1) r3172: fn() at each exit of a worker this pool ended at its deadline → the unsubscribe */
+  /** B-dc3f (1) r3172: fn({ op, payload }) at each exit of a worker this pool ended at its deadline — the call it was running (r10792) → the unsubscribe */
   onWorkerEnded(fn) { if (typeof fn !== 'function') return () => {}; this._endedHooks.add(fn); return () => this._endedHooks.delete(fn); }
 
   close() {

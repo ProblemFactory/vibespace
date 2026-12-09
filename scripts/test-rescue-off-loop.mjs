@@ -29,7 +29,22 @@
 //   R2 the backup whole by its count — RED: a short copy taken as the backup;  R3 the rewrite's own bound — RED: the card stays «Rescuing»
 //   ⑧ every answer of the holder check through the seam, one table (each «no answer» never nobody); ⑨ the page's half of «the end reaches
 //      every card», as behaviour: told once, only where it was seen — RED (each rule cut): a fresh page told, the presser told twice
-// THE TIER: fast, standing on the precedent of test-first-ask-children (a fast row that starts the hub's starter and a placed slow child)
+// THE FOLLOW's FOLLOW (主开发 r10792, its SHORT round), ⑩ — each a leg with its red:
+//   THE MUST the end of a mark never waits on a cleanup — a rewrite hung and its removal hung: the mark ends at the bound, another
+//      conversation's press is taken — RED (this tip's shape, a copy: the removal awaited at the bound): the card stays «Rescuing», the press refused
+//   P1/P2 nothing of a rescue against its folder on the hub's shared pool: presses on a file whose step is held make NO call there (a seam
+//      counts them), refused by name; another file's press taken — RED (this tip's press road, a copy): each press a call there. THE CAP,
+//      through a REAL thread held in the kernel (a FIFO no one writes): at the cap another conversation's press refused with the count;
+//      under it taken; the thread's exit heard (the pool's hook): one look, told once on the card
+//   L1 a sync held past the bound, then released: no rename, the transcript as it was — RED (the word not read, the worker's copy): the
+//      rename lands after the person was told; a healthy swap never stopped by the word. L2 the swap's words say what to do; the rename
+//      already in flight lands and the late look says so. R1 a rescue's temp is its own (`wx` — RED: the old `w` cuts another's)
+//   R2 a press refused before any mark leaves nothing on the page — RED: the page walks at every poll and a later end goes untold
+//   R3 the busy words name the conversation and its latest end. R4 a fault of the starter ends the marks of what it held — RED: «still not ended»
+// THE SPLIT BY MEASURE (主开发 r10920, the road of r10875): the whole suite read 19600 / 19572 ms alone and QUIET at b84eed930; a clock
+// commit placed the seconds. What starts a real program or holds a real bound for seconds — ①, ③ (with M2 and R3's busy words), ④, and
+// ⑩'s cap through a kernel-held thread and L1 / L2's held sync — moved VERBATIM to the heavy test-rescue-off-loop-real; the rest stays here:
+// in-process, its holds the seams' own (a step held until released, a bound of a few hundred ms)
 // Run: node scripts/test-rescue-off-loop.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -72,47 +87,8 @@ const standIn = (body) => { const bin = fs.mkdtempSync(path.join(tmp, 'bin-')); 
 const withPath = async (p, fn) => { process.env.PATH = p; try { return await fn(); } finally { process.env.PATH = PATH0; } };
 const nobody = async () => ({ started: true, code: 1, stdout: '', stderr: '' });
 const W = require(path.join(REPO, RW_REL));
+const isTmp = (n) => /\.rescue-tmp(-\d+)?$/.test(n);   // r10792 R1: a rescue's temp has a name of its own (a hub before it: the one shared name)
 const inPlace = (wm = W, wrap = null) => async (op, q) => { const m = typeof wm === 'string' ? require(wm) : wm; if (wrap) { const v = await wrap(op, q); if (v !== undefined) return v; } return m.runOp(op, q).result; };
-
-console.log('① the holder check — through the hub\'s starter, its tool a stand-in');
-{
-  const NOBODY = standIn('exit 1'), HOLDER = standIn('echo 4242; exit 0'), SLOW = standIn('sleep 5'), EMPTY = fs.mkdtempSync(path.join(tmp, 'bin-empty-'));
-  const a = scene(), ra = await withPath(`${NOBODY}${path.delimiter}${PATH0}`, () => tryRescue(a));
-  ok(!ra.err && !!ra.r && ra.r.replaced === 1 && !left(a).some((n) => n.endsWith('.rescue-tmp') || n.endsWith('.stage')), `nobody (fuser's own exit 1) → rescued (${ra.err ? ra.err.message : `replaced ${ra.r.replaced}`})`);
-  const b = scene(), rb = await withPath(`${HOLDER}${path.delimiter}${PATH0}`, () => tryRescue(b));
-  ok(!!rb.err && rb.err.code === 'holder' && /a process is still writing this transcript — terminate the session first, then rescue \(process 4242/.test(rb.err.message) && fs.readFileSync(b.fp, 'utf8') === b.bytes && !left(b).length,
-    'a holder (exit 0, its pid) → refused as today, named — nothing made', rb.err && rb.err.message);
-  const c = scene(), rc = await withPath(EMPTY, () => tryRescue(c));
-  ok(!!rc.err && rc.err.code === 'holder-tool-absent' && /this machine has no fuser — the rescue needs it/.test(rc.err.message) && /shipped image carries it; a bare install may not/.test(rc.err.message) && !/pressing Rescue again may answer/.test(rc.err.message) && !left(c).length,
-    'the tool ABSENT → refused by its name, what the rescue needs it for and where it comes from — one sentence, its own cause', rc.err && rc.err.message);
-  const d = scene(), t0 = Date.now(), rd = await withPath(`${SLOW}${path.delimiter}${PATH0}`, () => tryRescue(d, { bounds: { holderMs: 300 } })), took = Date.now() - t0;
-  ok(!!rd.err && rd.err.code === 'holder-no-answer' && /fuser did not answer within 0\.3 s and was ended at its bound/.test(rd.err.message) && /pressing Rescue again may answer/.test(rd.err.message) && !left(d).length,
-    `past its bound → refused, said so, pressing again may answer (answered in ${took} ms, said and not judged: the refusal names its bound)`, rd.err && rd.err.message);
-  // a tool that never ended at its bound (a storage folder): the seam's answer with no late exit — the file's next press is refused at once
-  const e = scene(); let late = null; let asked = 0;
-  const stuckAsk = async (bin, args, o) => { asked++; late = o.onLateExit; return { started: true, timedOut: true, code: null, signal: 'SIGKILL' }; };
-  const e1 = await tryRescue(e, { ask: stuckAsk }), e2 = await tryRescue(e, { ask: stuckAsk });
-  if (late) late();
-  const e3 = await tryRescue(e, { ask: nobody });
-  ok(!!e1.err && e1.err.code === 'holder-no-answer' && !!e2.err && e2.err.code === 'holder-stuck' && /has still not ended/.test(e2.err.message) && asked === 1 && !e3.err && e3.r.replaced === 1,
-    'a tool that did not end at its bound: the next press is refused at once (no second stuck tool); its late exit → the next press asks again and rescues', JSON.stringify({ e1: e1.err && e1.err.message, e2: e2.err && e2.err.message, asked, e3: e3.err && e3.err.message }));
-  // 主开发 r10557 M1: A TOOL THAT DID DIE AT ITS BOUND — through the REAL starter (a stand-in that outlasts its bound and is ended there —
-  // `exec`: the tool itself, no shell child left holding its pipes, which would be a tool still running, truly): the next press asks again;
-  // and the starter's own order through the seam (its time-out and the tool's end in ONE read: onTimeout, then the late exit)
-  const DIES = standIn('exec sleep 5');
-  const f = scene(), f1 = await withPath(`${DIES}${path.delimiter}${PATH0}`, () => tryRescue(f, { bounds: { holderMs: 300 } }));
-  await sleep(800);
-  const f2 = await withPath(`${NOBODY}${path.delimiter}${PATH0}`, () => tryRescue(f));
-  ok(!!f1.err && f1.err.code === 'holder-no-answer' && !f2.err && f2.r.replaced === 1, `r10557 M1 (the real starter): a tool ended at its bound — the next press asks again and rescues (${f2.err ? f2.err.message : 'rescued'})`, JSON.stringify({ f1: f1.err && f1.err.message, f2: f2.err && f2.err.message }));
-  const oneRead = async (bin, args, o) => { try { o.onTimeout?.(4242); } catch { } try { o.onLateExit?.(); } catch { } return { started: true, timedOut: true, code: null, signal: 'SIGKILL', stdout: '' }; };
-  const OLD_ORDER = MR.write(TS_REL, anchored(anchored(TSS, "  const markStuck = () => { if (!mark && !ended) { mark = { at: Date.now() }; STUCK.set(fp, mark); } };", "  const markStuck = () => { STUCK.set(fp, { at: Date.now() }); };", 'the mark only where its end has not come'),
-    "onTimeout: markStuck, onLateExit: () => { ended = true; if (mark && STUCK.get(fp) === mark) STUCK.delete(fp); },", "onLateExit: () => { STUCK.delete(fp); },", 'the mark heard in its order'), 'mark-after-the-wait');
-  const svcOld = require(OLD_ORDER).createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
-  const g = scene(), g1 = await tryRescue(g, { ask: oneRead }), g2 = await tryRescue(g, { ask: nobody });
-  const h = scene(), h1 = await tryRescue(h, { ask: oneRead }, svcOld), h2 = await tryRescue(h, { ask: nobody }, svcOld);
-  ok(!!g1.err && g1.err.code === 'holder-no-answer' && !g2.err && !!h2.err && h2.err.code === 'holder-stuck' && /has still not ended/.test(h2.err.message),
-    'r10557 M1 (the starter\'s one read, through the seam): the time-out and the tool\'s end heard in their order — the next press asks again — RED (this tip\'s order, a copy): the file refused for ten minutes as «has still not ended», untrue', JSON.stringify({ g2: g2.err && g2.err.message, h2: h2.err && h2.err.message }));
-}
 
 console.log('② the hub\'s own pid — left out only where it READS the file');
 {
@@ -128,73 +104,6 @@ console.log('② the hub\'s own pid — left out only where it READS the file');
   const rc = await withPath(P, () => tryRescue(c, { call: inPlace(W, async (op) => (op === 'ownOpen' ? { known: false, why: 'this machine keeps no record of its open files (/proc)' } : undefined)) })); fs.closeSync(fdC);
   ok(!!rc.err && rc.err.code === 'hub-holds-unknown' && /could not tell whether for reading or for writing/.test(rc.err.message) && /pressing Rescue again may answer/.test(rc.err.message),
     'where it cannot tell (no /proc — the seam) → a holder too, said so', rc.err && rc.err.message);
-}
-
-console.log('③ one rescue of a file at a time — and its end on every card');
-{
-  const a = scene(1024 * 1024);
-  const first = tryRescue(a, { ask: nobody, piece: 64 * 1024, paceMs: 100 });
-  await sleep(150);
-  const view1 = TSM.rescuesView(), second = await tryRescue(a, { ask: nobody });
-  const done = await first, view2 = TSM.rescuesView();
-  ok(!!second.err && second.err.code === 'rescue-running' && /a rescue of this transcript is already running/.test(second.err.message) && !done.err,
-    'a second press while one runs is refused by name; the first ends whole', JSON.stringify({ second: second.err && second.err.message, first: done.err && done.err.message }));
-  ok(!!view1[a.cid] && view1[a.cid].state === 'running' && !!view2[a.cid] && view2[a.cid].state === 'ended' && view2[a.cid].outcome && view2[a.cid].outcome.ok === true && view2[a.cid].outcome.replaced === 1,
-    'the view every page\'s sessions answer carries: running, then ended WITH its outcome (each card leaves «Rescuing» with it)', JSON.stringify({ view1: view1[a.cid], view2: view2[a.cid] }));
-  const svcOf = (rel) => require(rel).createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
-  const ONE_CUT = MR.write(TS_REL, anchored(TSS, "    if (on && on.state === 'running') throw refused(", "    if (false) throw refused(", 'one rescue of a file at a time'), 'two-of-one-file');
-  const svc1 = svcOf(ONE_CUT), c = scene(512 * 1024);
-  const cFirst = tryRescue(c, { ask: nobody, piece: 64 * 1024, paceMs: 80 }, svc1);
-  await sleep(150);
-  const cSecond = await tryRescue(c, { ask: nobody }, svc1); await cFirst;
-  ok(!cSecond.err || cSecond.err.code !== 'rescue-running', `RED (the one-at-a-time guard cut, a copy): a second press of the same file runs beside the first (${cSecond.err ? cSecond.err.message : 'it ran'})`);
-  // 主开发 r10557 M2: ONE RESCUE AT A TIME ON THIS HUB — two conversations, the second's bound shorter than the first's paced copy (the
-  // REAL pool, its one worker): the second is refused by name; the first ends whole and true
-  const d1 = scene(512 * 1024), d2 = scene(64 * 1024), small = { floorMs: 0, bytesPerMs: Infinity, guardMs: 200 };
-  const dFirst = tryRescue(d1, { ask: nobody, piece: 64 * 1024, paceMs: 80 });
-  await sleep(200);
-  const dSecond = await tryRescue(d2, { ask: nobody, bounds: small }), dDone = await dFirst;
-  ok(!!dSecond.err && dSecond.err.code === 'rescue-busy' && /another conversation's transcript is being rescued/.test(dSecond.err.message) && !dDone.err && dDone.r.replaced === 1 && fs.readFileSync(d2.fp, 'utf8') === d2.bytes,
-    'r10557 M2: another conversation\'s press while a rescue runs is refused by name; the first ends whole and true', JSON.stringify({ second: dSecond.err && dSecond.err.message, first: dDone.err && dDone.err.message }));
-  const BUSY_CUT = MR.write(TS_REL, anchored(TSS, '    if (other) throw refused(', '    if (false) throw refused(', 'one rescue at a time on this hub'), 'two-at-once');
-  const svc2 = svcOf(BUSY_CUT), e1s = scene(512 * 1024), e2s = scene(64 * 1024);
-  const eFirst = tryRescue(e1s, { ask: nobody, piece: 64 * 1024, paceMs: 80 }, svc2);
-  await sleep(200);
-  const eSecond = await tryRescue(e2s, { ask: nobody, bounds: small }, svc2), eDone = await eFirst;
-  ok(!!eDone.err && fs.readFileSync(e1s.fp, 'utf8') === e1s.bytes, `RED (the guard cut, a copy): the second's bound, counted while it waits on the one worker, ends the FIRST's healthy copy — told «${eDone.err ? eDone.err.message.slice(0, 120) : 'nothing'}»`, JSON.stringify({ first: eDone.err && eDone.err.message, second: eSecond.err && eSecond.err.message }));
-}
-
-console.log('④ what a hub ended in the middle of a rescue leaves');
-const CHILD = path.join(tmp, 'mid-copy.cjs');
-fs.writeFileSync(CHILD, [
-  "'use strict';",
-  '// a hub ended in the middle of a rescue\'s copy (test-rescue-off-loop ④): this child rescues with a paced copy; its parent ends it (SIGKILL)',
-  'const [ts, home, cid] = process.argv.slice(2);',
-  'process.env.HOME = home;',
-  'const svc = require(ts).createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });',
-  "svc.rescue({ sessionId: cid, cwd: '/tmp/x', backend: 'claude' }, { maxLineBytes: 4096, ask: async () => ({ started: true, code: 1, stdout: '' }), piece: 64 * 1024, paceMs: 200 }).then(() => process.stdout.write('ENDED\\n'), (e) => process.stdout.write('FAILED ' + e.message + '\\n'));",
-  '',
-].join('\n'));
-async function midCopy(s) {
-  const c = spawn(process.execPath, [CHILD, path.join(REPO, TS_REL), HOME, s.cid], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let staged = null;
-  for (let k = 0; k < 150 && !staged; k++) { await sleep(40); staged = left(s).find((n) => /\.pre-rescue-\d+\.stage$/.test(n) && fs.statSync(path.join(PROJ, n)).size > 0) || null; }
-  try { c.kill('SIGKILL'); } catch { }
-  await new Promise((r) => c.on('close', r));
-  return staged;
-}
-{
-  const a = scene(1024 * 1024), staged = await midCopy(a);
-  fs.writeFileSync(path.join(PROJ, path.basename(a.fp) + '.rescue-tmp'), 'half a rewrite');   // a temp of a rescue ended in its rewrite
-  const before = left(a), r = await tryRescue(a, { ask: nobody }), after = left(a);
-  const backup = after.find((n) => /\.pre-rescue-\d+$/.test(n));
-  ok(!!staged && before.includes(staged) && before.includes(path.basename(a.fp) + '.rescue-tmp'), `the child ended while its backup was STAGED (${staged}); a temp of an unended rescue stands beside it too`, JSON.stringify(before));
-  ok(!r.err && r.r.replaced === 1 && !after.some((n) => n.endsWith('.stage') || n.endsWith('.rescue-tmp')) && !!backup && fs.readFileSync(path.join(PROJ, backup), 'utf8') === a.bytes && r.r.backup === path.join(PROJ, backup),
-    'the next rescue removes both BY THEIR NAMES before its own work, never takes one for its backup (its own is whole), never refuses', JSON.stringify({ err: r.err && r.err.message, after }));
-  const b = scene(1024 * 1024), stagedB = await midCopy(b);
-  const KEEPS = MR.write(RW_REL, anchored(RWS, "  for (const n of leftoverNames(fp, names)) {", "  for (const n of []) {", 'the leftovers removed by their names'), 'leftovers-kept');
-  const rb = await tryRescue(b, { ask: nobody, call: inPlace(KEEPS) });
-  ok(!!stagedB && left(b).includes(stagedB), `RED (the worker's removal cut): the stage of the ended rescue still stands after the next (${stagedB})`, JSON.stringify(left(b)));
 }
 
 console.log('⑤ a full disk during the copy — and the bound by size, through a seam');
@@ -222,7 +131,7 @@ console.log('⑥ the whole-bytes law at the swap');
 {
   const growing = (s) => { let n = 0; return async () => { if (++n === 2) fs.appendFileSync(s.fp, '{"type":"user","late":true}\n'); return { started: true, code: 1, stdout: '' }; }; };
   const a = scene(), r = await tryRescue(a, { ask: growing(a) }), now = fs.readFileSync(a.fp, 'utf8');
-  ok(!!r.err && r.err.code === 'RESCUE_MOVED' && /\(the file is \d+ bytes now\) — nothing was replaced, the transcript is as it was/.test(r.err.message) && now.endsWith('"late":true}\n') && !left(a).some((n) => n.endsWith('.rescue-tmp')),
+  ok(!!r.err && r.err.code === 'RESCUE_MOVED' && /\(the file is \d+ bytes now\) — nothing was replaced, the transcript is as it was/.test(r.err.message) && now.endsWith('"late":true}\n') && !left(a).some(isTmp),
     'a file grown between the rewrite and the swap (its holder check before the swap) is not replaced — its late line kept', r.err && r.err.message);
   const NOLAW = MR.write(RW_REL, anchored(RWS, "  if (st.size !== at.size || st.ino !== at.ino || st.dev !== at.dev) throw", "  if (false) throw", 'the swap\'s whole-bytes check'), 'no-law');
   const b = scene(), rb = await tryRescue(b, { ask: growing(b), call: inPlace(NOLAW) }), nowB = fs.readFileSync(b.fp, 'utf8');
@@ -239,7 +148,7 @@ console.log('⑧ the follow\'s data laws (主开发 r10557 R1 / R2 / R3)');
     try { return (typeof m === 'string' ? require(m) : m).runOp(op, q).result; } finally { fs.fsyncSync = f0; }
   });
   const a = scene(), ra = await tryRescue(a, { ask: nobody, call: appendInSync(a, W) }), nowA = fs.readFileSync(a.fp, 'utf8');
-  const A0 = '  let h = null; const closeFaults = [];\n', B0 = '  // 主开发 r10557 R1: THE LAST LOOK', C0 = '  try { fs.renameSync(tmp, fp); }';
+  const A0 = '  let h = null;\n', B0 = '  // 主开发 r10557 R1: THE LAST LOOK', C0 = '  try { fs.renameSync(tmp, fp); }';
   const ia = RWS.indexOf(A0), ib = RWS.indexOf(B0), ic = RWS.indexOf(C0);
   const BEFORE_SYNC = MR.write(RW_REL, RWS.slice(0, ia) + RWS.slice(ib, ic) + RWS.slice(ia, ib) + RWS.slice(ic), 'look-before-the-sync');
   const b = scene(), rb = await tryRescue(b, { ask: nobody, call: appendInSync(b, BEFORE_SYNC) }), nowB = fs.readFileSync(b.fp, 'utf8');
@@ -258,20 +167,20 @@ console.log('⑧ the follow\'s data laws (主开发 r10557 R1 / R2 / R3)');
   const dBackup = left(d).find((n) => /\.pre-rescue-\d+$/.test(n));
   ok(!!rc.err && rc.err.code === 'RESCUE_SHORT' && /its backup was copied short/.test(rc.err.message) && !left(c).length && fs.readFileSync(c.fp, 'utf8') === c.bytes && !rd.err && !!dBackup && fs.statSync(path.join(PROJ, dBackup)).size < d.bytes.length,
     'r10557 R2: a backup copied short of the size it read is a failed backup, said, removed, the transcript as it was — RED (the count cut, a copy): the short copy taken as the backup', JSON.stringify({ rc: rc.err && rc.err.message, rd: rd.err && rd.err.message, dBackup }));
-  // R3: the rewrite's own bound — its read hung (a stream that never ends): ended at the bound, said, the mark ended
-  const { PassThrough } = await import('node:stream');
-  const hang = (s) => { const c0 = fs.createReadStream; let held = null; fs.createReadStream = (p, o) => { if (p === s.fp) { held = new PassThrough(); return held; } return c0(p, o); }; return { restore: () => { fs.createReadStream = c0; }, release: () => { if (held) held.end(); } }; };
-  const e = scene(), he = hang(e); let re;
-  try { re = await tryRescue(e, { ask: nobody, bounds: { rewriteMs: 300 } }); } finally { he.restore(); }
+  // R3: the rewrite's own bound — its step held (r10792 P1: the rewrite is the worker's; a seam holds it): ended at the bound, said, the mark ended
+  const holdOp = (opName) => { let go = null; const call = inPlace(W, async (op) => (op === opName ? new Promise((res, rej) => { go = { res, rej }; }) : undefined)); return { call, release: (v) => { if (go) go.rej(Object.assign(new Error('released'), { code: 'RELEASED' })); else if (v) v(); } }; };
+  const e = scene(), he = holdOp('rewrite');
+  const re = await tryRescue(e, { ask: nobody, call: he.call, bounds: { rewriteMs: 300 } });
   const ve = TSM.rescuesView()[e.cid];
-  ok(!!re.err && re.err.code === 'RESCUE_REWRITE_BOUND' && /its rewrite did not end within its bound/.test(re.err.message) && !!ve && ve.state === 'ended' && !left(e).some((n) => n.endsWith('.rescue-tmp')) && fs.readFileSync(e.fp, 'utf8') === e.bytes,
-    'r10557 R3: a rewrite whose read hangs ends at its own bound — said, the temp removed, the transcript as it was, its mark ENDED (no card left «Rescuing»)', JSON.stringify({ re: re.err && re.err.message, ve }));
-  const NO_BOUND = MR.write(TS_REL, anchored(TSS, '      await Promise.race([work, new Promise((res, rej) => { rewriteTimer = setTimeout(() => rej(overBound), rewriteMs); })]);', '      await work;', 'the rewrite\'s own bound'), 'rewrite-unbounded');
+  ok(!!re.err && re.err.code === 'RESCUE_REWRITE_BOUND' && /its rewrite did not end within its bound/.test(re.err.message) && !!ve && ve.state === 'ended' && !left(e).some(isTmp) && fs.readFileSync(e.fp, 'utf8') === e.bytes,
+    'r10557 R3: a rewrite whose step is held ends at its own bound — said, the transcript as it was, its mark ENDED (no card left «Rescuing»)', JSON.stringify({ re: re.err && re.err.message, ve }));
+  he.release(); await sleep(50);
+  const NO_BOUND = MR.write(TS_REL, anchored(TSS, "    try { rw = await ctx.step('rewrite', 'rewrite', {", "    try { rw = await ((n, op, q) => ctx.run(op, q, {}))('rewrite', 'rewrite', {", 'the rewrite\'s own bound'), 'rewrite-unbounded');
   const TSNB = require(NO_BOUND), svcNB = TSNB.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
-  const f = scene(), hf = hang(f), pf = tryRescue(f, { ask: nobody, bounds: { rewriteMs: 300 } }, svcNB);
+  const f = scene(), hf = holdOp('rewrite'), pf = tryRescue(f, { ask: nobody, call: hf.call, bounds: { rewriteMs: 300 } }, svcNB);
   await sleep(1000);
   const vf = TSNB.rescuesView()[f.cid];
-  hf.release(); await pf; hf.restore();
+  hf.release(); await pf;
   ok(!!vf && vf.state === 'running', `RED (the bound cut, a copy): a second after its bound the rewrite still waits — the card still «Rescuing» (${vf ? vf.state : 'none'})`);
 }
 
@@ -333,12 +242,37 @@ console.log('⑨ every answer of the holder check, one table — and the page\'s
     ok(A.marked && A.left && A.seenTold === 1 && A.seenTwice === 1 && fresh === 0 && pressMarked && mine === 0 && freshR === 1 && mineR === 1,
       `the page's half, as behaviour: a card shown running says «Rescuing», then leaves it with its outcome told ONCE (${A.seenTold}, again ${A.seenTwice}); a fresh page told nothing (${fresh}); the presser's page leaves the telling to its press's reply (${mine}) — RED (each rule cut, a copy): the fresh page told (${freshR}), the presser told by the list too (${mineR})`, JSON.stringify({ A, fresh, pressMarked, mine, freshR, mineR }));
   } finally { if (doc0 === undefined) delete globalThis.document; else globalThis.document = doc0; }
+  // r10792 R2: A PRESS REFUSED BEFORE ANY MARK LEAVES NOTHING BEHIND ON THE PAGE — no entry walked at every poll, none swallowing a later end
+  const KEEPS_CUT = anchored(RMS, "  if (marked === false) { own.delete(sid); if (!(latest[sid] && latest[sid].state === 'running')) seen.delete(sid); }\n  else if (toldHere)", "  if (toldHere)", 'a refused press leaves nothing');
+  const D = await pageOf(RMS, 'page-d'), DR = await pageOf(KEEPS_CUT, 'page-d-red');
+  let walks = 0;
+  globalThis.document = { createElement: () => ({ className: '', textContent: '' }), querySelectorAll: () => { walks++; return cardsNow; } };
+  const sid2 = 'aaaaaaaa-0000-0000-0000-000000000002', run2 = { [sid2]: { state: 'running', since: Date.now() } };
+  const end2 = { [sid2]: { state: 'ended', since: Date.now(), endedAt: Date.now() + 120000, outcome: { ok: true, replaced: 1, skipped: 0, sizeBefore: 2 * 1048576, sizeAfter: 1048576 } } };
+  const refusedThenLater = async (M) => {
+    let n = 0; M._setToastForTest(() => { n++; });
+    cardsNow = [mkCard(sid2)];
+    M.noteOwnRescue(sid2); M.endOwnRescue(sid2, true, { marked: false });   // the press refused before any mark (rescue-busy)
+    walks = 0; M.applyRescues({}); M.applyRescues({}); const idleWalks = walks;   // two polls with no rescue known anywhere
+    M.applyRescues(run2); M.applyRescues(end2);   // a later rescue of that card, seen running here, ends
+    return { idleWalks, told: n };
+  };
+  try {
+    const g = await refusedThenLater(D), gr = await refusedThenLater(DR);
+    ok(g.idleWalks === 0 && g.told === 1 && gr.idleWalks > 0 && gr.told === 0,
+      `r10792 R2: a press refused before any mark leaves nothing on the page — no walk at the polls after (${g.idleWalks}), a later rescue seen running is told (${g.told}) — RED (the entry kept, a copy): every poll walks the page (${gr.idleWalks}) and the later end is never told (${gr.told})`);
+  } finally { if (doc0 === undefined) delete globalThis.document; else globalThis.document = doc0; }
 }
 
 console.log('⑦ the pieces by text');
 {
   const body = TSS.slice(TSS.indexOf('  async function rescue(ref'), TSS.indexOf('  /** lane chat-attachments-persist (the cut)'));
   ok(body.length > 2000 && !/\bfs\.\w+Sync\(/.test(body) && !/\bexecFileSync\(/.test(body), 'the rescue\'s own code on the loop makes no synchronous call (the sync-fs census rows its worker\'s)');
+  ok(!/\bfs\.promises\./.test(body) && !/create(Read|Write)Stream\(/.test(body) && !/\bfs\.(stat|lstat|open|read|unlink|rename|access)\(/.test(body),
+    'r10792 P1: the rescue\'s own code asks NOTHING of the hub\'s shared file pool — every look, the rewrite and every removal are its worker\'s steps');
+  const CS = fs.readFileSync(path.join(REPO, 'src/server/child-starter.js'), 'utf8');
+  ok(/else \{ pending\.delete\(id\); try \{ q\.onLost\?\.\(why\); \} catch \{ \} \}/.test(CS) && /onLost: o\.onLost \|\| null/.test(CS),
+    'r10792 R4: a fault of the starter tells each child it still awaited that its end is LOST (onLost) — never onLateExit, the word of a child that really ended');
   ok(!/require\(['"]\.\/transcript-rescue-worker/.test(TSS) && !/require\(['"]\.\/server\/child-starter/.test(TSS) && /const RESCUE_WORKER = path\.join\(__dirname, 'transcript-rescue-worker\.js'\);/.test(TSS) && /const STARTER = path\.join\(__dirname, 'server', 'child-starter\.js'\);/.test(TSS),
     '(v) the device agent\'s bundle carries neither the rescue\'s worker nor the hub\'s starter: both asked by a COMPUTED path (esbuild follows only a literal)');
   ok(!/rescue/.test(fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8')), '(v) the device agent names no rescue: its road is as it was');
@@ -347,6 +281,85 @@ console.log('⑦ the pieces by text');
     'the presser\'s page says a reply that never arrived — before any field of it is read (never a TypeError)');
   const SB = fs.readFileSync(path.join(REPO, 'src/lib/sidebar.js'), 'utf8'), RT = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
   ok(/applyRescues\(rescuesAnswer\)/.test(SB) && /const rv = transcripts\.rescues\(\)/.test(RT) && /markRescue\(card, s\.sessionId\)/.test(SC), 'every page\'s card reads the rescues its sessions answer carries (the route, the poll, the card)');
+}
+console.log('⑩ the follow\'s follow (主开发 r10792): the must, the shared pool, the late landing, the four required');
+{
+  const svcOf = (rel) => require(rel).createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
+  /** a seam whose `ops` never answer until released (each release: the hub hears its step's late end) */
+  const held = (ops, then = {}) => { const gos = []; const call = inPlace(W, async (op, q) => (ops.includes(op) ? new Promise((res, rej) => { gos.push({ op, q, res, rej }); }) : undefined)); return { call, gos, release: () => { for (const g of gos.splice(0)) { if (then[g.op]) { try { g.res(then[g.op](g.q)); } catch (e) { g.rej(e); } } else g.rej(Object.assign(new Error('released'), { code: 'RELEASED' })); } } }; };
+  // THE MUST: a rewrite hung, and a removal that never answers — the mark ends at the bound; another conversation's press is taken.
+  // RED (this tip's shape, a copy: the temp's removal AWAITED at the rewrite's bound, with no bound): the card stays «Rescuing», the press refused
+  {
+    const a = scene(), g = scene(), h = held(['rewrite', 'remove']);
+    const t0 = Date.now(), ra = await tryRescue(a, { ask: nobody, call: h.call, bounds: { rewriteMs: 300 } }), took = Date.now() - t0;
+    const va = TSM.rescuesView()[a.cid], rg = await tryRescue(g, { ask: nobody });
+    ok(!!ra.err && ra.err.code === 'RESCUE_REWRITE_BOUND' && !!va && va.state === 'ended' && !rg.err && rg.r.replaced === 1,
+      `r10792 THE MUST: the end of a mark never waits on a cleanup — a rewrite hung ends at its bound (${took} ms), the mark ENDED, another conversation's press taken and rescued (${rg.err ? rg.err.message : 'rescued'})`, JSON.stringify({ ra: ra.err && ra.err.message, va }));
+    h.release(); await sleep(100);
+    const AWAITED = MR.write(TS_REL, anchored(TSS, "      if (e && (e.atBound || e.safeFsTimeout)) throw refused(`rescue: its rewrite did not end within its bound", "      if (e && (e.atBound || e.safeFsTimeout)) await ctx.run('remove', { names: [tmp] }, {});\n      if (e && (e.atBound || e.safeFsTimeout)) throw refused(`rescue: its rewrite did not end within its bound", 'the removal never awaited at the bound'), 'removal-awaited');
+    const TSA = require(AWAITED), svcA = svcOf(AWAITED), b = scene(), c = scene(), hr = held(['rewrite', 'remove']);
+    const pb = tryRescue(b, { ask: nobody, call: hr.call, bounds: { rewriteMs: 300 } }, svcA);
+    await sleep(1000);
+    const vb = TSA.rescuesView()[b.cid], rc = await tryRescue(c, { ask: nobody }, svcA);
+    hr.release(); await sleep(50); hr.release(); await pb;
+    ok(!!vb && vb.state === 'running' && !!rc.err && rc.err.code === 'rescue-busy',
+      `RED (this tip's shape, a copy: the removal awaited at the bound): a second past the bound the card still «Rescuing» (${vb ? vb.state : 'none'}), another conversation's press refused (${rc.err ? rc.err.code : 'taken'})`);
+  }
+  // P1 / P2: presses on a file whose step is held make NO call on the hub's shared file pool (a seam counts every call against the folder);
+  // each is refused by name; another file's press is taken; its late end heard → one look, told once. RED (this tip's press road, a copy):
+  // every press a call there
+  const counted = async (fn) => {
+    const n = { calls: 0 }, under = (x) => typeof x === 'string' && x.startsWith(PROJ);
+    const P0 = { ...fs.promises }, F0 = { stat: fs.stat, lstat: fs.lstat, open: fs.open, read: fs.read, unlink: fs.unlink, rename: fs.rename, createReadStream: fs.createReadStream, createWriteStream: fs.createWriteStream };
+    for (const k of ['stat', 'lstat', 'open', 'readFile', 'unlink', 'rename', 'access']) fs.promises[k] = (...x) => { if (under(x[0])) n.calls++; return P0[k](...x); };
+    for (const k of Object.keys(F0)) fs[k] = (...x) => { if (under(x[0])) n.calls++; return F0[k](...x); };
+    try { await fn(); } finally { Object.assign(fs.promises, P0); Object.assign(fs, F0); }
+    return n.calls;
+  };
+  {
+    const a = scene(), g = scene(), h = held(['backup']), quick = { floorMs: 200, bytesPerMs: Infinity, guardMs: 0 };
+    const ra = await tryRescue(a, { ask: nobody, call: h.call, bounds: quick });
+    let presses = [];
+    const calls = await counted(async () => { for (let k = 0; k < 4; k++) presses.push(await tryRescue(a, { ask: nobody, call: inPlace(W) })); });
+    const rg = await tryRescue(g, { ask: nobody });
+    h.release(); await sleep(150);
+    const va = TSM.rescuesView()[a.cid], ra2 = await tryRescue(a, { ask: nobody });
+    ok(!!ra.err && ra.err.code === 'backup-no-answer' && calls === 0 && presses.every((x) => x.err && x.err.code === 'rescue-pending' && x.err.marked === false && /last rescue step \(its backup, at \d\d:\d\d:\d\d UTC\) has not returned/.test(x.err.message)) && !rg.err
+      && !!va && !!va.outcome && /answered late — nothing of it was written/.test(va.outcome.late || '') && !ra2.err && ra2.r.replaced === 1,
+      `r10792 P1/P2 + L3: four presses on a file whose step is held — refused by name, ${calls} call(s) on the hub's shared pool; another file's press taken; the step's late end heard — told once (${va && va.outcome && va.outcome.late}); then the file rescued`, JSON.stringify({ ra: ra.err && ra.err.message, p: presses.map((x) => x.err && x.err.code), rg: rg.err && rg.err.message }));
+    const POOLED = MR.write(TS_REL, anchored(anchored(TSS, "    const fp = await localTranscriptPathAsync(r);\n    const before = ", "    const fp = await localTranscriptPathAsync(r);\n    await fs.promises.stat(fp).catch(() => null);   // this tip's press road: a look on the shared pool before any guard\n    const before = ", 'no call on the shared pool before the guards'), '    if (pend) throw before(', '    if (false) throw before(', 'the held file\'s presses refused'), 'press-on-the-pool');
+    const svcP = svcOf(POOLED), b = scene(), hb = held(['backup']);
+    await tryRescue(b, { ask: nobody, call: hb.call, bounds: quick }, svcP);
+    const callsR = await counted(async () => { for (let k = 0; k < 4; k++) await tryRescue(b, { ask: nobody, call: hb.call, bounds: quick }, svcP); });
+    hb.release(); await sleep(100);
+    ok(callsR >= 4, `RED (this tip's press road, a copy): the same four presses ask the hub's shared pool ${callsR} time(s) — on a dead folder each holds a thread for good`);
+  }
+  // R1: A RESCUE's TEMP IS ITS OWN — the worker opens its temp `wx`: a name that stands (another rescue's) is never opened or cut. RED (the
+  // old shared road's `w`, a copy): the other's temp cut
+  {
+    const s = scene(), other = s.fp + '.rescue-tmp-1', st = fs.statSync(s.fp), at = { size: st.size, dev: st.dev, ino: st.ino };
+    fs.writeFileSync(other, 'another rescue\'s rewrite, still being written');
+    let e1 = null; try { W.runOp('rewrite', { fp: s.fp, tmp: other, at, maxLineBytes: 4096 }); } catch (e) { e1 = e; }
+    const kept = fs.readFileSync(other, 'utf8');
+    const OPEN_W = require(MR.write(RW_REL, anchored(RWS, "    try { out = fs.openSync(tmp, 'wx', 0o600); made = true; }", "    try { out = fs.openSync(tmp, 'w', 0o600); made = true; }", 'the temp opened wx'), 'temp-opened-w'));
+    try { OPEN_W.runOp('rewrite', { fp: s.fp, tmp: other, at, maxLineBytes: 4096 }); } catch { }
+    const cut = fs.existsSync(other) ? fs.readFileSync(other, 'utf8') : '(removed)';
+    try { fs.unlinkSync(other); } catch { }
+    ok(!!e1 && e1.code === 'EEXIST' && kept === 'another rescue\'s rewrite, still being written' && cut !== kept,
+      `r10792 R1: a rescue's temp is its own — another rescue's temp is never opened (${e1 && e1.code}), it stands as it was — RED (the old \`w\`, a copy): it is cut (${JSON.stringify(cut.slice(0, 30))})`);
+  }
+  // R4: A FAULT OF THE STARTER ENDS THE MARKS OF WHAT IT HELD — a tool past its bound whose end the starter can no longer hear (onLost): the
+  // next press asks again. RED (this tip, a copy: no onLost asked): «has still not ended», untrue
+  {
+    const lostAsk = async (bin, args, o) => { try { o.onTimeout?.(4242); } catch { } setTimeout(() => { try { o.onLost?.('the starter ended'); } catch { } }, 20); return { started: true, timedOut: true, code: null, signal: 'SIGKILL', stdout: '' }; };
+    const a = scene(), a1 = await tryRescue(a, { ask: lostAsk }); await sleep(60);
+    const a2 = await tryRescue(a, { ask: nobody });
+    const NO_LOST = svcOf(MR.write(TS_REL, anchored(TSS, 'onLateExit: ends, onLost: ends,', 'onLateExit: ends,', 'the lost end heard'), 'lost-unheard'));
+    const b = scene(), b1 = await tryRescue(b, { ask: lostAsk }, NO_LOST); await sleep(60);
+    const b2 = await tryRescue(b, { ask: nobody }, NO_LOST);
+    ok(!!a1.err && a1.err.code === 'holder-no-answer' && !a2.err && a2.r.replaced === 1 && !!b2.err && b2.err.code === 'holder-stuck' && /has still not ended/.test(b2.err.message),
+      'r10792 R4: a tool whose end the starter lost (its fault) leaves no «still not ended» mark — the next press asks again and rescues — RED (no onLost, a copy): refused as «has still not ended», untrue', JSON.stringify({ a2: a2.err && a2.err.message, b2: b2.err && b2.err.message }));
+  }
 }
 for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass === true, x.name + (x.pass ? '' : ' — ' + x.detail));
 fs.rmSync(tmp, { recursive: true, force: true });

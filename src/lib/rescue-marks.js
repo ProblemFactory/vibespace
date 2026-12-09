@@ -10,6 +10,7 @@ let latest = {};            // the hub's last word: sessionId → { state, since
 const own = new Map();      // sessionId → { at, replied } — a press made on THIS page
 const told = new Set();     // `${sessionId}|${endedAt}` outcomes this page has told
 const seen = new Set();     // 主开发 r10557 (small): the rescues THIS page saw running (or pressed) — an end is told only where it was seen
+const endTold = new Set();  // 主开发 r10792 L3: the rescues whose END this page told (its reply or the list) — a late word (which file stands) is told there, once
 let toast = (text, o) => showToast(text, o);
 /** the suite's seam (test-rescue-off-loop): the page's toasts counted without a browser */
 export function _setToastForTest(fn) { toast = typeof fn === 'function' ? fn : (text, o) => showToast(text, o); }
@@ -17,6 +18,7 @@ export function _setToastForTest(fn) { toast = typeof fn === 'function' ? fn : (
 /** the words of a rescue's outcome — the presser's toast and every other page's (one place) */
 export function rescueOutcomeWords(o) {
   if (!o || typeof o !== 'object') return { say: tr('The rescue ended — its outcome was not sent'), type: 'error' };
+  if (o.late) return { say: String(o.late), type: o.lateOk ? 'info' : 'error' };   // r10792 L3: the late look's word (the hub's, as the refusal words are)
   if (!o.ok) return { say: String(o.error || tr('The rescue did not finish — its error was not sent')), type: 'error' };
   const nr = o.notRead && Number(o.notRead.records) > 0 ? o.notRead : null, freed = Math.round((Number(o.sizeBefore) - Number(o.sizeAfter)) / 1048576);
   const n = (Number(o.replaced) || 0) + (Number(o.skipped) || 0);
@@ -44,8 +46,15 @@ const patchAll = (root) => { for (const card of (root || document).querySelector
 
 /** THIS page pressed Rescue on `sid`: its card says «Rescuing» at once (before the hub's next answer) */
 export function noteOwnRescue(sid) { own.set(sid, { at: Date.now(), replied: false }); seen.add(sid); patchAll(); }
-/** its POST answered (`told`: the outcome was shown from that reply) — or never arrived (`told` false: the list's copy tells it) */
-export function endOwnRescue(sid, toldHere) { const o = own.get(sid); if (!o) return; if (toldHere) o.replied = true; else own.delete(sid); patchAll(); }
+/** its POST answered (`told`: the outcome was shown from that reply) — or never arrived (`told` false: the list's copy tells it).
+ *  主开发 r10792 R2: a press the hub refused BEFORE any mark (`marked: false`) leaves NOTHING behind on this page — no entry walked at
+ *  every poll, none that would swallow the end of a later rescue this page sees running */
+export function endOwnRescue(sid, toldHere, { marked = true } = {}) {
+  const o = own.get(sid); if (!o) return;
+  if (marked === false) { own.delete(sid); if (!(latest[sid] && latest[sid].state === 'running')) seen.delete(sid); }
+  else if (toldHere) o.replied = true; else own.delete(sid);
+  patchAll();
+}
 
 /** the hub's sessions answer arrived: its `rescues` (or none) — marks moved, and each ended rescue's outcome told ONCE on this page */
 export function applyRescues(rescues, root) {
@@ -64,9 +73,12 @@ export function applyRescues(rescues, root) {
     const o = own.get(sid);
     if (o && !o.replied) continue;   // this page's own press, its reply not here yet: the reply tells it (or, never arriving, the list's next copy)
     told.add(k);
+    // r10792 L3: a LATE word (a step that had not returned, heard to end: which file stands) is told ONCE where this page told that end
+    if (r.outcome && r.outcome.lateAt) { if (endTold.delete(sid)) { const lw = rescueOutcomeWords(r.outcome); toast(lw.say, { type: lw.type, duration: 9000 }); } continue; }
     const wasSeen = seen.delete(sid);
-    if (o && o.replied && o.at <= Number(r.endedAt)) { own.delete(sid); continue; }   // this page's own press: its reply told it
+    if (o && o.replied && o.at <= Number(r.endedAt)) { own.delete(sid); endTold.add(sid); continue; }   // this page's own press: its reply told it
     if (!wasSeen) continue;   // never shown running on this page: nothing to tell
+    endTold.add(sid);
     const w = rescueOutcomeWords(r.outcome);
     toast(w.say, { type: w.type, duration: 9000 });
   }
