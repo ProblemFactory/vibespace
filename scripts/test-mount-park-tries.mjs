@@ -12,8 +12,7 @@
 //   (g) a restart keeps the park's ladder (persisted)
 //   (h) ONE For-you item across the tries (the real producer over the real store), its words naming the next try
 //   (i) every step of a try is a child with its deadline, and no synchronous call touches the mount point
-//   the start road (r7242): (s1) src/server/cwd-wait.js refuses a PARKED storage whether its folder stands or not; (s2) ws-create's
-//   ONE send carries the parked mark; (s3) the REAL page says the door's own sentence where the person started, with the row's door
+//   the start road (r7242), (s1)–(s3): scripts/test-mount-park-start-road.mjs (split, 主开发 r10627: the only legs that bundle the page)
 //   «limited» (主开发 r7275 / r7276): (L0) the two frames by name; (L1) a throttle is no strike, no teardown, no park, said once;
 //   (L2) one frame alone is today's; (L3) the 30-min bound; (L4) no backend check, no new listing while limited; (L5) the episode's
 //   end (no level asked: r10014 (A)); (L6) an unknown profile is today's
@@ -30,7 +29,9 @@ import { pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, tick, S, T, DOC, hub, loadHandler, pageOn, loadLifecycle } from './layout-dup-world.mjs';
+
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
@@ -206,59 +207,6 @@ console.log('REDs of the ladder, each a copy of src/mounts.js');
   const afterReconnect = async (M, tag) => { const L = await ladder(M, tag); await quiet(async () => { const R = L.R; R.at(30); R.st.hung = false; await R.mm.reconnect('od'); R.at(10); R.st.hung = true; await R.sweep(); await R.sweep(); }); return L.R.rec().parked; };
   const ln = await afterReconnect(MM, 'reset-live'), rn = await afterReconnect(copyMM(NORESET, 'no-reset'), 'no-reset');
   ok(ln && ln.n === 1 && rn && rn.n === 3, `(e) a Reconnect inside the probation resets the count: the next wedge parks at step ${ln && ln.n}; RED (the Reconnect not resetting, in a copy): step ${rn && rn.n}`);
-}
-
-console.log('(s1)–(s3) the start road: a conversation is never started in the bare folder of a parked storage');
-{
-  const NEXT = Date.UTC(2026, 11, 1, 10, 7, 0), MP = '/srv/vs-park/od';
-  const mgr = { parkedAt: (p) => (p === MP || String(p).startsWith(MP + '/')) ? { id: 'od', name: 'OneDrive', mp: MP, n: 2, nextAt: NEXT, trying: false, stopped: null } : null, shadowedBy: () => null, pathOf: () => MP };
-  const CWSRC = read('src/server/cwd-wait.js');
-  const judge = (CW) => { CW.register({ mounts: mgr }); const w = CW.verdict(MP + '/proj', { missing: false }); return { w, words: w ? CW.downWords(MP + '/proj', w) : '' }; };
-  const live = judge(require(path.join(REPO, 'src/server/cwd-wait.js')));
-  const DOOR = require(path.join(REPO, 'src/mount-door.js'));
-  ok(live.w && live.w.why === 'mount_down' && live.w.parked && live.w.parked.at === NEXT && live.words.startsWith(DOOR.parkedSentence('OneDrive', { nextAt: NEXT })),
-    `(s1) the folder STANDS (a bare directory) and its storage is parked: refused — mount_down, the parked mark, the door's own sentence («${live.words}»)`);
-  const NOPARK = anchored(CWSRC, "  const pk = parkedOf(cwd);\n  if (pk) return { why: 'mount_down', root: pk.mp || null, name: String(pk.name || ''), parked: { at: Number(pk.nextAt) || 0, trying: !!pk.trying, stopped: pk.stopped || null } };\n", '', 'the parked storage refused');
-  const red = judge(require(MC.write('src/server/cwd-wait.js', NOPARK, 'no-park')));
-  ok(red.w === null, `RED (the release's verdict, in a copy): ${JSON.stringify(red.w)} — the conversation starts in the bare folder`);
-  // (s2) ws-create's ONE send carries the mark (a pin of the send, its plant checked)
-  const WS = read('src/ws-create.js'), SEND = /code: w\.why, cwd, waitsFor: w\.name, \.\.\.\(w\.held \? \{ held: true \} : \{\}\), \.\.\.\(w\.parked \? \{ parked: w\.parked \} : \{\}\), message: w\.why === 'vault_locked' \? CW\.lockedWords\(cwd, w\) : CW\.downWords\(cwd, w\)/;
-  const planted = anchored(WS, '...(w.parked ? { parked: w.parked } : {}), ', '', 'the parked mark sent');
-  ok(SEND.test(WS) && !SEND.test(planted), '(s2) ws-create\'s refusal send carries the parked mark beside the door\'s words; RED (the release\'s send, in a copy): the pin goes red');
-  // (s3) THE PAGE (the REAL session-lifecycle on the stand-in hub): the door's sentence where the person started it, with the row's door
-  const toasts = [];
-  globalThis.__edbeToast = (tag) => (m, o = {}) => { toasts.push({ tag, m: String(m), o }); return { remove() {} }; };
-  const SRC = read('src/lib/session-lifecycle.js');
-  const seamed = (src, tag) => loadLifecycle(anchored(src, 'showToast(', `globalThis.__edbeToast(${JSON.stringify(tag)})(`, tag, { count: 'any' }));
-  const page = (install) => {
-    const H = hub(loadHandler(), DOC({ 'desk-v': [] }), { alive: [S, T] });
-    const P = pageOn(H, install, 'desk-v', { attachMs: 60000 });
-    class Life {} install(Life);
-    for (const k of ['resumeSession', 'createSession', '_openMountsAt', '_windowPending', '_snapshotWinBounds', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin', '_respawnAfterExit']) if (Life.prototype[k]) P.app[k] = Life.prototype[k].bind(P.app);
-    Object.assign(P.app, { isMobile: false, _getBackendSessionDefaults: () => ({}), _viewIntoWindow: () => null });
-    P.app.sidebar.getSessionConfig = () => ({}); P.app.sidebar._getSessionTasks = () => [];
-    P.creates = [];
-    P.app.ws.request = (m, cb, o = {}) => { if (m && m.type === 'create') P.creates.push({ m, cb, o }); return () => {}; };
-    return P;
-  };
-  const refuse = async (inst, tag) => {
-    const P = page(inst);
-    P.app.resumeSession('fade0000-0000-4000-8000-00000000edbe', MP + '/proj', 'Conv on OneDrive', { backend: 'claude', backendSessionId: 'fade0000-0000-4000-8000-00000000edbe' });
-    await tick(20);
-    const c = P.creates[0];
-    if (!c) return null;
-    c.cb({ type: 'error', reqId: c.m.reqId, code: 'mount_down', cwd: c.m.cwd, waitsFor: 'OneDrive', parked: { at: NEXT, trying: false, stopped: null }, message: live.words });
-    await tick(5);
-    return toasts.find((x) => x.tag === tag && x.o && x.o.type === 'error') || null;
-  };
-  const SPY = anchored(SRC, "parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, t)", "parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, (k, p) => { (globalThis.__edbeParams = globalThis.__edbeParams || []).push(p || {}); return t(k, p); })", 'the words\' params seen');   // the cure (r7301 S7): the name handed, never an unfilled «{name}»
-  const t = await refuse(await seamed(SPY, 'edbe-live'), 'edbe-live');
-  // the rig's t() hands the dictionary form back unfilled: the key itself proves the sentence chosen
-  ok((globalThis.__edbeParams || []).some((p) => p.name === 'OneDrive') && t && /^“(?:OneDrive|\{name\})” is reconnecting by itself \(its listing kept hanging\) — the next try is at .+; press Connect on its row to try now\.$/.test(t.m) && t.o.action && t.o.action.label === 'Show in Remote',
-    `(s3) where the person started it: «${t && t.m}», with the row's door «${t && t.o.action && t.o.action.label}»`);
-  const NOWORDS = anchored(SRC, "msg.code === 'mount_down' && msg.parked ? parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, t)\n          : ", '', 'the parked words');
-  const tr = await refuse(await seamed(NOWORDS, 'edbe-red'), 'edbe-red');
-  ok(tr && !/reconnecting by itself/.test(tr.m) && /not mounted right now/.test(tr.m), `RED (the page without the parked words, in a copy): «${tr && tr.m}»`);
 }
 
 console.log('the wedge\'s evidence (r7243; r10014 (A): strike one keeps its stacks and asks no level): strike two, BEFORE the teardown, the daemon\'s own account in ONE 0600 file');
@@ -802,5 +750,7 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
 }
 
 // the hung root check's legs (R1)–(R18): scripts/test-mount-root-check.mjs (主开发 r9882 (2): split for the fast bound, legs unchanged)
+// the start road's legs (s1)–(s3): scripts/test-mount-park-start-road.mjs (主开发 r10627: split for the fast bound — the only legs here that
+// bundled the page (two esbuild bundles of session-lifecycle, the hub's ws-handler, the page world); legs unchanged)
 
 report();
