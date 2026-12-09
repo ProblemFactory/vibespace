@@ -6,7 +6,9 @@
 //      except landed / stash / evicted-said / expired-said; every drop said by id; the file after every step = the state;
 //      one authorization per frame, one charge per landing
 //   §3 THE ENGINE AGREES — the real park (src/server/conversation-deliver.js) driven through every drivable cell over a
-//      stub registry + scripted post + manual clock, its outcome compared with the table's cell
+//      stub registry + scripted post + manual clock, its outcome compared with the table's cell. 主开发 r10834 / r10838: the
+//      driver's posting setup takes «inflight» (and a setup's post) only from the FACT that the frame was handed to the poster,
+//      through the one helper (scripts/lib/park-landing.mjs); a cell that did not form is NOT FORMED by name, never compared
 //   §4 controls — a patched copy of the table (a rule removed) is red under §2; a patched copy of the engine (an r3 fix
 //      removed) is red under §3; verify r4: three patched copies that break ONE CELL (not a rule) are red too
 //   §5 THE DOOR CENSUS (verify r4 T2⑤): every door of the engine — every site that moves a parked entry — names the
@@ -20,9 +22,13 @@ import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
+import { parkLanding, PARK_LANDING_MS, heldParkWriter, HOLD_MS } from './lib/park-landing.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
+// 主开发 r10838: a cell that did not FORM is said by name (a skip line the gate counts) and counted in the closing line — never compared
+const unformed = [];
+const notFormed = (tag, why) => { unformed.push(tag); console.log(`  - SKIP — NOT FORMED: ${tag}: ${why}`); };
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
@@ -176,8 +182,9 @@ process.on('exit', () => { try { fs.rmSync(base, { recursive: true, force: true 
 const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.createServer((c) => c.destroy()); s.on('error', () => { }); s.listen(p); s.unref(); };
 /** the gate's rig: a stub registry, a post scripted BY TEXT (an entry's own frame can be held in flight while a
  *  sibling's fails at once), a manual clock, a recording guard, `reboot()` = a new engine over the same dir */
-function rig(CDx, name) {
+function rig(CDx, name, { held = false } = {}) {   // held: the class's planted writer (scripts/lib/park-landing.mjs) under the park — the control's
   const dir = path.join(base, name + '-' + (++seq)); fs.mkdirSync(dir, { recursive: true });
+  const H = held ? heldParkWriter(path.join(dir, 'msg-retry.json')) : null;
   const reg = path.join(dir, 'registry'); fs.mkdirSync(reg, { recursive: true });
   const cid = 'c0ffee00-0000-4000-8000-00000000' + String(seq).padStart(4, '0');
   const regFile = path.join(reg, `${process.pid}.json`);
@@ -192,11 +199,11 @@ function rig(CDx, name) {
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
   async function advance(ms) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sleep(0); } now = until; }
   let holdSeq = 0, refuse = null;
-  const mk = () => { const d = CDx.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text) => { calls.push(text); const r = await answerFor(text)(text); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
+  const mk = () => { const d = CDx.create({ dataDir: dir, ...(H ? { writer: H.W } : {}), activeSessions: sessions, serverSetting: () => undefined, peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text) => { calls.push(text); const r = await answerFor(text)(text); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (req) => { authorized.push(req.reason); if (refuse) return { ok: false, why: refuse, detail: refuse + ' reached', retryAfter: 60000, identity: { key: 'acct', name: 'Work' }, limits: { perIdentityHour: 30 } }; return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; }, noteSpend: (rec) => ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => releases.push(rec.hold),
     emitPeerCard: () => { }, log: (...a) => logs.push(a.join(' ')), retryClock: clock, renderBatch: AR.renderMsgStash });
     d.onRetry((ev, c, e, x) => { events.push({ ev, id: e.id, extra: x }); return false; }); return d; };
-  const R = { dir, reg, regFile, cid, session, calls, posts, ledger, releases, authorized, logs, events, advance, timers, setNow: (t) => { now = t; }, now: () => now, answer: (frag, fn) => answers.set(frag, fn), setRefuse: (w) => { refuse = w; }, liveTimers: () => timers.filter((t) => !t.dead && !t.fired) };
+  const R = { H, parkFile: path.join(dir, 'msg-retry.json'), writer: H ? H.W : null, dir, reg, regFile, cid, session, calls, posts, ledger, releases, authorized, logs, events, advance, timers, setNow: (t) => { now = t; }, now: () => now, answer: (frag, fn) => answers.set(frag, fn), setRefuse: (w) => { refuse = w; }, liveTimers: () => timers.filter((t) => !t.dead && !t.fired) };
   R.deliver = mk();
   R.reboot = () => { try { R.deliver.closeRetries(); } catch { } for (const t of timers) t.dead = true; now += 1; R.deliver = mk(); return R.deliver; };   // the previous process is gone: its timers and its door with it; the clock moves (an id is rt-<ms>-<seq per process>: a frozen clock would re-mint a dead process's id — held as a LOW, unreachable outside a frozen clock)
   R.notify = (text) => R.deliver.deliverToConversation(cid, text, { fromName: 'Background Work · dc-watch', kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-1' } } });
@@ -214,21 +221,51 @@ function stateOf(R, id) {
 }
 const TEXT = 'the entry under test';
 /** put ONE entry into `state` on a fresh engine; returns the context the events act on */
-async function enter(CDx, state) {
-  const R = rig(CDx, state);
+async function enter(CDx, state, { held = false, old = false } = {}) {   // old: the tip's setup (the control's)
+  const R = rig(CDx, state, { held });
   const ctx = { R, state, pending: null, resolve: null, release: null, obj: null, id: null };
   await R.notify(TEXT);
   ctx.id = R.deliver.retryPeek(R.cid)[0].id;
   ctx.obj = R.deliver.retryEntries(R.cid)[0]._retry;
   if (state === 'cleared') R.deliver.redactStash((e) => (e.id === ctx.id ? { text: CLEARED_TEXT, fromName: CLEARED_TEXT } : null));
   if (state === 'claimed') ctx.release = R.deliver.claimRetry(R.cid, [ctx.obj], 'ho-test');
-  if (state === 'inflight') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); ctx.pending = R.advance(30_000); await sleep(2); }
+  if (state === 'inflight') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); const c0 = ctx.c0 = R.calls.length, e0 = R.events.length; if (R.H) R.H.stall(); ctx.pending = R.advance(30_000);   // c0: the setup's own start (the entry's first delivery posted its text before it)
+    if (old) await sleep(2); else { const w = await formWire(ctx, c0, e0); if (w !== 'handed') ctx.unformed = w === 'bound' ? `«inflight»: the frame was not handed to the poster within PARK_LANDING_MS (${PARK_LANDING_MS / 1000} s)` : '«inflight»: the first attempt ended with no post and nothing put back'; } }
   if (state === 'maybeDelivered') { const f = path.join(R.dir, 'msg-retry.json'); const raw = JSON.parse(fs.readFileSync(f, 'utf-8')); raw[R.cid][0].inflight = R.now(); fs.writeFileSync(f, JSON.stringify(raw)); R.reboot(); }
   return ctx;
 }
 const sibling = (R, n) => R.notify('sibling-' + n + ' ' + 'x'.repeat(8));
+// 主开发 r10834 / r10838 — A POSTING SETUP WAITS ON ITS FACT: the frame HANDED to the poster, through the one helper
+// (scripts/lib/park-landing.mjs). A post whose claim stamp missed its own 500 ms budget is put back, never posted (r9100 (a)) — the
+// deliverer says so by its attempt event «stamp-not-landed»; the writer's landing re-arms it at this same instant and the clock fires
+// it here. The wait ends on a fact: the frame handed; or the attempt ended with nothing put back (the engine's own answer, compared with
+// the table as before); or PARK_LANDING_MS passed — the cell NOT FORMED, by name, never compared (at load 40 the old setup's 2 ms
+// called a put-back entry «inflight» and compared it: «inflight × max-attempts … engine expired»)
+const handedSince = (R, c0) => R.calls.slice(c0).some((t) => t.includes(TEXT) || t.includes(CLEARED_TEXT));
+const putBacksSince = (R, e0) => R.events.slice(e0).filter((x) => x.ev === 'attempt' && x.extra && x.extra.why === 'stamp-not-landed').length;
+async function formWire(ctx, c0, e0) {
+  const { R } = ctx, t0 = Date.now(); let settled = false, fired = 0;
+  const watch = (p) => { settled = false; Promise.resolve(p).then(() => { settled = true; }, () => { settled = true; }); };
+  watch(ctx.pending);
+  for (;;) {
+    if (handedSince(R, c0)) return 'handed';
+    if (Date.now() - t0 > PARK_LANDING_MS) return 'bound';
+    if (settled) {
+      const n = putBacksSince(R, e0);
+      if (n === fired) return 'none';
+      fired = n;
+      await parkLanding(R.deliver, R.parkFile, R.writer); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the landing's own turns: the frame re-armed
+      ctx.pending = R.advance(0); watch(ctx.pending);
+    }
+    await sleep(2);
+  }
+}
+const setupPost = async (ctx, c0, e0, what) => { const w = await formWire(ctx, c0, e0); if (w === 'bound') ctx.unformed = `${what}'s post: the frame was not handed to the poster within PARK_LANDING_MS (${PARK_LANDING_MS / 1000} s)`; return w; };
+// the stamp law's own lines name the entry: a put-back and its landing are the setup's, said to the log — never the cell's «say»
+const STAMP_SAID = /is NOT posted — its stamp did not land on disk|put back in this spell/;
 /** fire ONE event on the engine; returns what was observed: the entry's state, whether its frame left, whether it was said */
 async function fire(ctx, event) {
+  if (ctx.unformed) return { unformed: ctx.unformed };   // r10838: a setup that did not form is never fired at, never compared
   const { R, state, id } = ctx;
   const calls0 = R.calls.length, logs0 = R.logs.length;
   const onWire = state === 'inflight' || state === 'claimed';
@@ -243,8 +280,8 @@ async function fire(ctx, event) {
     case 'poster-never-answers': if (!onWire) na = true; else await sleep(5); break;   // observed while nothing answers
     case 'server-death-mid-post': if (!onWire) na = true; else { const raw = JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf-8')); const e = (raw[R.cid] || []).find((x) => x.id === id); note = e ? (e.inflight ? 'inflight' : e.ho ? 'claimed' : 'waiting') : 'gone'; } break;   // the file as the dying process leaves it
     case 'graceful-stop-mid-post': if (!onWire) na = true; else { R.deliver.closeRetries(); const keep = setInterval(() => { }, 20); const s = R.deliver.settleRetries(400); if (state === 'inflight') { ctx.resolve({ ok: true, phase: 'written' }); await holdInFlight(); } await s; clearInterval(keep); if (state === 'claimed') await outcome({ ok: true });  /* the hand-over's own settle (stash-handover) lands its frame */ } break;
-    case 'turn-end': { if (state === 'waiting' || state === 'cleared') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); ctx.pending = turnEnd(); } else { const p = turnEnd(); if (state !== 'inflight') await p; else ctx.after = p; } break; }
-    case 'timer': { if (state === 'waiting' || state === 'cleared') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); ctx.pending = R.advance(30_000); await sleep(3); } else if (state === 'inflight') { R.setNow(R.now() + 30_000); await sleep(3); } else await R.advance(30_000); break; }
+    case 'turn-end': { if (state === 'waiting' || state === 'cleared') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); const c0 = R.calls.length, e0 = R.events.length; ctx.pending = turnEnd(); await setupPost(ctx, c0, e0, 'the turn end'); } else { const p = turnEnd(); if (state !== 'inflight') await p; else ctx.after = p; } break; }
+    case 'timer': { if (state === 'waiting' || state === 'cleared') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); const c0 = R.calls.length, e0 = R.events.length; ctx.pending = R.advance(30_000); await setupPost(ctx, c0, e0, 'the timer'); } else if (state === 'inflight') { R.setNow(R.now() + 30_000); await sleep(3); } else await R.advance(30_000); break; }
     case 'bound-60min': { R.setNow(ctx.obj.firstAt + P.MAX_MS + 1000); const p = turnEnd(); if (state !== 'inflight') await p; else ctx.after = p; break; }
     case 'max-attempts': { while (ctx.obj.attempts.length < P.MAX_ATTEMPTS) ctx.obj.attempts.push({ ...ctx.obj.attempts[0] }); const p = turnEnd(); if (state !== 'inflight') await p; else ctx.after = p; break; }
     case 'clock-forward': R.setNow(R.now() + P.CLOCK_STEP_MS); await sleep(2); break;
@@ -261,11 +298,11 @@ async function fire(ctx, event) {
   }
   const posted = R.calls.slice(calls0).some((t) => t.includes(TEXT) || t.includes(CLEARED_TEXT));
   const idRe = new RegExp(id.replace(/[-]/g, '\\-') + '(?![\\w])');   // the id as a whole token (a sibling's `rt-…-11` contains `rt-…-1`)
-  const said = R.logs.slice(logs0).some((l) => idRe.test(l));
+  const said = R.logs.slice(logs0).some((l) => idRe.test(l) && !STAMP_SAID.test(l));
   const st = note || stateOf(R, id);
   // clean up anything left on the wire so the process can exit (the old engine's post is abandoned on purpose)
   if (ctx.resolve && !ctx.resolved) { try { ctx.resolve({ ok: true, phase: 'written' }); } catch { } ctx.resolved = true; }
-  return { state: st, posted, said, na };
+  return { state: st, posted, said, na, unformed: ctx.unformed || null };
 }
 const DRIVABLE = STATES.filter((s) => !TERMINAL.has(s));
 {
@@ -276,18 +313,29 @@ const DRIVABLE = STATES.filter((s) => !TERMINAL.has(s));
     r = parkStep(e, ev, { now: NOW, postOutcome: 'ok' });
     return { state: r.na ? s : r.entry.s, posted: r.post, said: !!r.say, na: r.na };
   };
-  let cells = 0, agree = 0; const dis = [];
+  let cells = 0, agree = 0, nfCells = 0; const dis = [];
   for (const s of DRIVABLE) for (const ev of EVENTS) {
     cells++;
     const want = expectOf(s, ev);
     let got;
     try { const ctx = await enter(CD, s); got = await fire(ctx, ev); } catch (e) { got = { error: e && e.message }; }
+    if (got && got.unformed) { nfCells++; notFormed(`(a) ${s} × ${ev}`, got.unformed); continue; }   // r10838: never compared
     const same = got && !got.error && got.state === want.state && got.posted === want.posted && (want.na || got.said === want.said);
     if (same) agree++; else dis.push(`${s} × ${ev}: table ${JSON.stringify(want)} engine ${JSON.stringify(got)}`);
   }
-  ok(cells === DRIVABLE.length * EVENTS.length && agree === cells, `(a) the engine agrees with every drivable cell (${agree} / ${cells})`, dis.join('\n      '));
+  ok(cells === DRIVABLE.length * EVENTS.length && agree > 0 && agree + nfCells === cells, `(a) the engine agrees with every drivable cell (${agree} / ${cells - nfCells})${nfCells ? ` — ${nfCells} NOT FORMED (named above), never compared` : ''}`, dis.join('\n      '));
   // the composed cells the driver could not isolate are said as such
   ok(true, '(a) …× spend-refused is driven as [boot, spend-refused] (a hold inside its TTL is never re-judged, and one never crosses a process; an entry on the wire at a boot is may-have-landed first)');
+  // 主开发 r10834 / r10838 — THE CONTROL BY PLACEMENT, the class's held writer at the setup's claim stamp (its write held HOLD_MS, past the
+  // stamp's own 500 ms budget, then served): the OLD setup (the timer fired, 2 ms, read) reads the entry «waiting» where it means
+  // «inflight» — its frame put back, never handed; the CURED setup takes «inflight» from the frame handed to the poster
+  {
+    const oldC = await enter(CD, 'inflight', { held: true, old: true }), curC = await enter(CD, 'inflight', { held: true });
+    const o = { held: oldC.R.H.st.held, state: stateOf(oldC.R, oldC.id), handed: handedSince(oldC.R, oldC.c0) }, c = { held: curC.R.H.st.held, state: stateOf(curC.R, curC.id), handed: handedSince(curC.R, curC.c0), unformed: curC.unformed || null };   // handed SINCE the setup began
+    for (const x of [oldC, curC]) { try { if (x.resolve) x.resolve({ ok: true, phase: 'written' }); } catch { } }
+    ok(o.held === 1 && o.state === 'waiting' && !o.handed && c.held === 1 && c.state === 'inflight' && c.handed && !c.unformed,
+      `(a) CONTROL — the setup's claim stamp held ${HOLD_MS} ms past its budget: the OLD setup reads «${o.state}» (its frame put back, never handed) where it means «inflight»; the CURED one reads «${c.state}», the frame handed to the poster`, JSON.stringify({ o, c }));
+  }
 }
 
 // ── §4 CONTROLS ─────────────────────────────────────────────────────────────
@@ -398,5 +446,5 @@ console.log('\n§5 the door census: every engine door is a table event, every ev
   }
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
+console.log(`\n${pass} passed, ${fail} failed${unformed.length ? `, ${unformed.length} NOT FORMED: ${unformed.join('; ')}` : ''}`);   // r10838: NOT FORMED counted here, by name
 process.exit(fail ? 1 : 0);

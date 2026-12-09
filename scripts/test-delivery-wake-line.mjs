@@ -38,6 +38,7 @@ import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { spellLanding, spellWatch, unformedTail } from './lib/park-landing.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -74,7 +75,7 @@ const AGENT = { stopReason: 'ended', stoppedAt: T0 - 60e3, endedBy: { kind: 'age
 let seq = 0;
 
 /** the rig: the REAL ladder + park + hand-over + line + start; ONE manual clock for the park; `live` = the conversations running */
-function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = null, kept = {}, grants = {}, archived = new Set(), cap = null, limit = null, reopenHold = null, facts = {}, stated = {}, limitOf = null, refuseHandOver = false, already = new Set(), jobs = null, mod = DWO, postHook = null, backendOf = {}, rows = null, held = {}, cli = {}, tick = 0, clock = null, lineBound = null, shMod = SH, noMember = null, writer = null, t0 = null } = {}) {
+function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = null, kept = {}, grants = {}, archived = new Set(), cap = null, limit = null, reopenHold = null, facts = {}, stated = {}, limitOf = null, refuseHandOver = false, already = new Set(), jobs = null, mod = DWO, postHook = null, backendOf = {}, rows = null, held = {}, cli = {}, tick = 0, clock = null, lineBound = null, shMod = SH, noMember = null, writer = null, t0 = null, landings = true } = {}) {
   const dataDir = dir || path.join(ROOT, name + '-' + (++seq));
   fs.mkdirSync(dataDir, { recursive: true });
   const c = { now: t0 || T0, timers: [] };   // r10993: `t0` = a process that starts later (a hub that was down)
@@ -154,7 +155,12 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
     log,
   });
   R.deliver.registerEndedWake((cid, e) => R.orch.onEndedWake(cid, e));
-  R.settle = async () => { for (let i = 0; i < 4; i++) { await R.deliver.settleRetries(3000); await sleep(2); } };
+  // 主开发 r10820 / r10825: THE SETTLE TAKES THE PARK's LANDING (record 3631's law, ONE text: scripts/lib/park-landing.mjs). A frame whose
+  // stamp missed its own 500 ms budget is NOT posted — put back; the writer's landing re-arms it at that same instant, and the clock's loop
+  // below fires it. So after the posts in flight settle, WHILE the park's write is at the writer: its landing and the landing's own turns,
+  // under the helper's named bound (PARK_LANDING_MS), which says what it saw. `landings: false` = the old settle
+  const parkFile = path.join(dataDir, 'msg-retry.json'), spellOpen = spellWatch(R.logs);   // r10947: the landing waited ONLY while a stamp spell stands open
+  R.settle = async () => { for (let i = 0; i < 4; i++) { await R.deliver.settleRetries(3000); if (landings) await spellLanding(R.deliver, parkFile, writer, spellOpen, { what: 'the settle' }); await sleep(2); } };
   R.advanceTo = async (to) => {
     for (;;) {
       c.timers.sort((x, y) => x.at - y.at);
@@ -1373,5 +1379,5 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   } else twin('r10993-late-marks + r10993-first-in-flight');
 }
 
-console.log(`\n${counts.pass} passed, ${counts.fail} failed`);
+console.log(`\n${counts.pass} passed, ${counts.fail} failed${unformedTail()}`);   // r10947: a landing NOT FORMED is counted here
 process.exit(counts.fail ? 1 : 0);

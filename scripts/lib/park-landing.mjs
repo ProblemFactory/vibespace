@@ -1,0 +1,114 @@
+// scripts/lib/park-landing.mjs — THE PARK's LANDING LAW, ONE TEXT (主开发 r10825). Moved WHOLE out of scripts/lib/notify-retry-rigs.mjs
+// (record 3631's cure, r10614 / r10615; the rigs module imports it from here and hands it on): every suite that fires the deliverer's
+// retry timers on a manual clock, or settles its retries, takes the park's landing through THIS file — never a copy of the law. The
+// class (r10825): test-notify-retry and test-notify-retry-landing (through the rigs), test-delivery-wake-line, test-park-step (r10838:
+// its posting setup), test-spend-held-lift, the three paced suites (through scripts/lib/paced-wake-rig.mjs), test-msg-retry-held. The
+// census of the class stands in test-notify-retry-landing: a suite that settles the deliverer's retries without this file is NAMED.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// 主开发 r10614 / r10615 — THE MANUAL CLOCK NEVER RUNS PAST THE PARK's WRITE IN FLIGHT. A post whose claim stamp did not land within
+// its own budget (STAMP_BUDGET_MS, 500 ms) is put back, never posted, and the writer's LANDING sends it at the same instant (主开发 r9100 (a)
+// / r9153). Twice in one hour on machine 1 (b1ed254a0-20261209071020-both, leg (d); d43379c2a-20261209070931-both, S31) the park's
+// writes took 3 to 10 s, and the rigs' manual clock leapt past a stamp still in flight: the ladder shifted, and S31's turn end
+// handed over what the park's own timer had put back. So, after each fired timer, WHILE the park's write is at the writer: its
+// landing (the deliverer's own word, whenRetryOnDisk), then the landing's own turns (the spell ends and re-arms its frames at that
+// same instant) — under a NAMED bound that says what it saw at it. A fast disk waits for nothing. Where a leg needs the posts too
+// (S31's two waits), the posts in flight settled after it (the deliverer's settleRetries), under the same bound.
+export const PARK_LANDING_MS = 30000;
+export const SWG = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+/** 主开发 r10713: the landing waits' own tally — how many fired timers asked, how many found the park's write still at the writer and
+ *  waited, and their milliseconds in all (said by each file at its end: what the cure costs, measured, never inferred from silence) */
+export const landingStats = { asked: 0, waited: 0, ms: 0 };
+export async function parkLanding(deliver, parkFile, writer = null) {
+  landingStats.asked++;
+  if (!(writer || SWG()).pending(parkFile)) return true;
+  landingStats.waited++;
+  const t0 = Date.now(), landed = await deliver.whenRetryOnDisk({ timeoutMs: PARK_LANDING_MS });
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the landing's own turn: setImmediate(endStampSpell) runs
+  landingStats.ms += Date.now() - t0;
+  if (!landed) console.log(`  · the park's write was still in flight at the ${PARK_LANDING_MS / 1000} s bound (${Date.now() - t0} ms after the fired timer): the clock goes on`);
+  return landed;
+}
+export async function parkSettled(deliver, parkFile, writer = null) {
+  const landed = await parkLanding(deliver, parkFile, writer), n = await deliver.settleRetries(PARK_LANDING_MS);
+  if (n < 0) console.log(`  · ${-n} post(s) of the park still in flight at the ${PARK_LANDING_MS / 1000} s bound`);
+  return landed && n >= 0;
+}
+/** THE CONTROL's PLANTED STALL (主开发 r10615): a writer whose NEXT write of the PARK, once armed (stall()), is held in flight for
+ *  `holdMs` (past the stamp's own 500 ms budget) and then lands by itself; every other write of the park lands at once (a disk that
+ *  stalls, then serves), every other store through the real writer. The stall a loaded disk made, PLACED, never loaded. */
+export const HOLD_MS = 600;
+export function heldParkWriter(parkFile, holdMs = HOLD_MS) {
+  const real = SWG(), st = { owed: null, armed: false, stalling: false, soon: false, waiters: [], steps: [], held: 0, landed: 0 };
+  const land = () => {
+    const o = st.owed; if (!o) return; st.owed = null;
+    try { fs.writeFileSync(parkFile, o.produce(), { mode: 0o600 }); st.landed++; if (o.onWritten) o.onWritten(true); } catch (e) { if (o.onWritten) o.onWritten(false, e); }
+    for (const w of st.waiters.splice(0)) w(true);
+    for (const s of st.steps.splice(0)) { try { s(); } catch { } }
+  };
+  const W = {
+    dirty(file, opts) {
+      if (file !== parkFile) return real.dirty(file, opts);
+      st.owed = opts;
+      if (st.armed && !st.stalling) { st.armed = false; st.stalling = true; st.held++; setTimeout(() => { st.stalling = false; land(); }, holdMs); }
+      else if (!st.stalling && !st.soon) { st.soon = true; setImmediate(() => { st.soon = false; if (!st.stalling) land(); }); }
+    },
+    pending(file) { return file === parkFile ? !!st.owed : real.pending(file); },
+    durable(file, o = {}) {
+      if (file !== parkFile) return real.durable(file, o);
+      if (!st.owed) return Promise.resolve(true);
+      return new Promise((res) => { const t = setTimeout(() => res(false), Number(o.timeoutMs) || 3000); st.waiters.push((v) => { clearTimeout(t); res(v); }); });
+    },
+    flushSync(names, o) {
+      const rest = (names || []).filter((f) => f !== parkFile), r = rest.length ? real.flushSync(rest, o) : { written: [], left: [], ms: 0 };
+      if ((names || []).includes(parkFile) && st.owed && !st.stalling) land();   // a disk that serves: the flush lands it now
+      const mine = (names || []).includes(parkFile) && st.owed ? [{ file: parkFile, name: 'msg-retry.write', why: 'held in flight by the control (a planted stall)' }] : [];
+      return { ...r, left: [...((r && r.left) || []), ...mine] };
+    },
+    afterLanding(file, step, o) {
+      if (file !== parkFile) return real.afterLanding(file, step, o);
+      if (!st.owed) return Promise.resolve({ landed: true, value: step() });
+      return new Promise((res) => st.steps.push(() => res({ landed: true, value: step() })));
+    },
+  };
+  return { W, st, stall: () => { st.armed = true; } };
+}
+
+// ── 主开发 r10947 — THE NARROWER FORM. A settle waits for the park's landing ONLY WHILE A STAMP SPELL STANDS OPEN: the law never asked more
+// (every other write at the writer changes nothing the clock reads; in the paced suites, waiting on each of them cost three seconds and
+// bought nothing). The deliverer SAYS when a spell opens (stampNotLanded) and when it ends (endStampSpell): THE TWO PHRASES STAND HERE ONCE,
+// and test-notify-retry-landing reads the deliverer's own source for them — a moved word is red BY NAME there, never a quiet pass; and a
+// copy of this watcher blind to the opening phrase lets the clock leap past a put-back there (the law's own red). The wait has ONE named
+// bound (PARK_LANDING_MS); past it the landing is NOT FORMED, said by name, counted in the closing line of the suite (unformedTail /
+// closingLog).
+export const SPELL_OPENS = 'is NOT posted — its stamp did not land on disk';
+export const SPELL_ENDS = 'put back in this spell';
+/** over a suite's own log lines (the array its deliverer logs into) → () => a spell open NOW, read from where it last read */
+export function spellWatch(logs, { opens = SPELL_OPENS, ends = SPELL_ENDS } = {}) {
+  let i = 0, open = false;
+  return () => { for (; i < logs.length; i++) { const l = String(logs[i]); if (l.includes(opens)) open = true; else if (l.includes(ends)) open = false; } return open; };
+}
+export const spellStats = { asked: 0, waited: 0, ms: 0 };
+const unformed = [];
+export const unformedTail = () => (unformed.length ? `, ${unformed.length} NOT FORMED: ${unformed.join('; ')}` : '');
+/** a checker's log (scripts/lib/check.mjs checker({ log })): its closing line carries the NOT FORMED count */
+export const closingLog = (l) => console.log(unformed.length && /^\n(?:ALL PASS \(\d+|\d+ FAILED \(\d+ passed)\)$/.test(l) ? `${l.slice(0, -1)}${unformedTail()})` : l);
+/** the settle's landing, narrowed → 'none' (no spell open: nothing to wait for) | 'landed' | 'bound' (NOT FORMED, said here by name) */
+export async function spellLanding(deliver, parkFile, writer, spellOpen, { what = 'a settle' } = {}) {
+  spellStats.asked++;
+  if (!spellOpen()) return 'none';
+  spellStats.waited++; const t0 = Date.now();
+  const landed = await parkLanding(deliver, parkFile, writer);
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the landing's own turns even when nothing was pending: the spell's end re-arms its frames
+  spellStats.ms += Date.now() - t0;
+  if (landed && !spellOpen()) return 'landed';
+  const tag = `the park's landing (${what})`;
+  unformed.push(tag);
+  console.log(`  - SKIP — NOT FORMED: ${tag}: a stamp spell still stood open at PARK_LANDING_MS (${PARK_LANDING_MS / 1000} s) — the clock goes on past its put-back`);
+  return 'bound';
+}

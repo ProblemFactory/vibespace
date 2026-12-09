@@ -15,10 +15,12 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { pacedRig } from './lib/paced-wake-rig.mjs';
+import { closingLog } from './lib/park-landing.mjs';   // r10947: a landing NOT FORMED is counted in the closing line
 import { checker, verdictOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CK = checker();   // the one helper (scripts/lib/check.mjs); the moved calls keep their words: each condition passes verdictOf
+const CK = checker({ log: closingLog });   // the one helper (scripts/lib/check.mjs); the moved calls keep their words: each condition passes verdictOf
 const ok = (c, n, e) => CK.ok(verdictOf(c), n, e);
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
@@ -50,55 +52,7 @@ for (let n = 11; n <= 34; n++) NAMES[cidOf(n)] = 'm' + n;   // the wide legs' me
 let seq = 0;
 
 /** the rig: the REAL engine, store, ladder and park; a stub inbox; ONE manual clock for the park, the pace and the records */
-function rig(name, { refuse = new Set(), peerOf = null, post = null, guard = null, hosts = null, GE = GE0, DELIVER = DELIVER0, dir = null, shared = null, heldRetry = null } = {}) {
-  const dataDir = dir || path.join(ROOT, name + '-' + (++seq));
-  fs.mkdirSync(dataDir, { recursive: true });
-  const c = shared || { now: T0, timers: [] };
-  const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + Math.max(0, ms), fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
-  const sessions = new Map();
-  const roster = Object.entries(NAMES).map(([cid, n]) => ({ cid, name: n, groups: ['tg1'], reachability: null }));
-  for (const r of roster) sessions.set('w-' + r.name, { claudeSessionId: r.cid, backendSessionId: r.cid, name: r.name, mode: 'chat', backend: 'claude', _isStreaming: false, _turnStateSeen: true });
-  const R = { c, dataDir, sessions, posts: [], cards: [], auths: [], notes: [], releases: [], logs: [], answers: [], refuse, hostPosts: [], audit: [] };
-  const log = (...a) => R.logs.push(a.join(' '));
-  const quiet = { info: log, warn: log, log };
-  R.deliver = DELIVER.create({
-    dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log, renderBatch: AR.renderMsgStash,
-    peerMsg: {
-      findPeer: peerOf || ((cid) => ({ name: cid, socketPath: '/dev/null' })),
-      postToPeer: post || (async (peer, text) => { const a = R.answers.length ? R.answers.shift() : { ok: true, phase: 'written' }; const out = typeof a === 'function' ? await a(text) : a; if (out.ok) R.posts.push({ cid: peer.name, text }); return out; }),
-      postChannelEvent: async () => ({ ok: false }),
-    },
-    getHosts: () => hosts, getConvIndex: () => (hosts ? { ownerHost: () => 'h1' } : null),
-    emitPeerCard: (cid, card) => { R.cards.push({ cid, ...card }); return true; },
-    authorizeSpend: (q) => { R.auths.push({ reason: q.reason, cid: q.cid }); if (guard) return guard.authorize(q); return refuse.has(q.cid) ? { ok: false, why: 'hour-cap', detail: 'hour cap reached', limits: { perIdentityHour: 1 } } : { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: 'h' + R.auths.length }; },
-    noteSpend: (q) => { R.notes.push(q); if (guard) guard.note(q); }, releaseSpend: (q) => { R.releases.push(q); if (guard) guard.release(q); },
-  });
-  R.store = createChannelStore({ dir: path.join(dataDir, 'channels'), log: quiet, ...(heldRetry ? { heldRetry } : {}) });
-  R.todos = new UserTodoManager({ dataDir, now: () => c.now });
-  R.eng = GE.create({ store: R.store, deliver: R.deliver, broadcast: () => { }, now: () => c.now, paceClock: () => c.now, roster: () => roster, groupSetting: () => 'none', log: quiet, userTodos: R.todos });
-  R.settle = async () => { await R.deliver.settleRetries(2000); await sleep(1); await R.deliver.settleRetries(2000); };
-  /** move the clock to `to`, firing every timer in its order */
-  R.advanceTo = async (to) => {
-    for (;;) {
-      c.timers.sort((x, y) => x.at - y.at);
-      const t = c.timers[0];
-      if (!t || t.at > to) break;
-      c.timers.shift();
-      c.now = Math.max(c.now, t.at);
-      t.fn();
-      await R.settle();
-    }
-    c.now = to;
-    await R.settle();
-  };
-  R.at = (ms) => R.advanceTo(T0 + ms);
-  R.group = async (nm, by, members) => { const r = await R.eng.create({ by, name: nm, members, quiet: true }); if (!r.ok) throw new Error('create: ' + JSON.stringify(r)); return r.group.id; };
-  R.say = (gid, from, text, extra = {}) => R.eng.post({ group: gid, from, text, mayWake: R.eng.pacerFor(from), ...extra });
-  R.owed = (cid) => R.deliver.retryPeek(cid).filter((e) => e.held && e.held.why === 'paced');
-  R.turn = async (cid) => { const rep = R.eng.reportsForTurn(cid, { budget: 4000 }); await R.eng.commitReports(cid, rep.marks); await R.settle(); return rep; };
-  R.close = () => { try { R.deliver.closeRetries(); R.deliver.flush(); } catch { } try { R.store.close(); } catch { } };
-  return R;
-}
+const rig = pacedRig({ ROOT, T0, NAMES });   // 主开发 r10825: the ONE rig of the three paced suites (scripts/lib/paced-wake-rig.mjs) — its settle takes the park's landing by construction
 
 /** a leg that throws is a red line by name, never the end of the run (on the base's archive copy the doors do not exist) */
 const leg = async (n, fn) => { try { await fn(); } catch (e) { CK.ok(false, `leg ${n} threw — ${(e && e.message) || e}`); } };

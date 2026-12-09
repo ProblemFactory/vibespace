@@ -23,73 +23,10 @@ let seq = 5000;
 export const base = path.join(scratchDir('ntr'), 'owner-rigs'); fs.rmSync(base, { recursive: true, force: true }); fs.mkdirSync(base, { recursive: true });
 export const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.createServer((c) => c.destroy()); s.on('error', () => { }); s.listen(p); s.unref(); };
 
-// 主开发 r10614 / r10615 — THE MANUAL CLOCK NEVER RUNS PAST THE PARK's WRITE IN FLIGHT. A post whose claim stamp did not land within
-// its own budget (STAMP_BUDGET_MS, 500 ms) is put back, never posted, and the writer's LANDING sends it at the same instant (主开发 r9100 (a)
-// / r9153). Twice in one hour on machine 1 (b1ed254a0-20261209071020-both, leg (d); d43379c2a-20261209070931-both, S31) the park's
-// writes took 3 to 10 s, and the rigs' manual clock leapt past a stamp still in flight: the ladder shifted, and S31's turn end
-// handed over what the park's own timer had put back. So, after each fired timer, WHILE the park's write is at the writer: its
-// landing (the deliverer's own word, whenRetryOnDisk), then the landing's own turns (the spell ends and re-arms its frames at that
-// same instant) — under a NAMED bound that says what it saw at it. A fast disk waits for nothing. Where a leg needs the posts too
-// (S31's two waits), the posts in flight settled after it (the deliverer's settleRetries), under the same bound.
-export const PARK_LANDING_MS = 30000;
-export const SWG = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter();
-/** 主开发 r10713: the landing waits' own tally — how many fired timers asked, how many found the park's write still at the writer and
- *  waited, and their milliseconds in all (said by each file at its end: what the cure costs, measured, never inferred from silence) */
-export const landingStats = { asked: 0, waited: 0, ms: 0 };
-export async function parkLanding(deliver, parkFile, writer = null) {
-  landingStats.asked++;
-  if (!(writer || SWG()).pending(parkFile)) return true;
-  landingStats.waited++;
-  const t0 = Date.now(), landed = await deliver.whenRetryOnDisk({ timeoutMs: PARK_LANDING_MS });
-  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the landing's own turn: setImmediate(endStampSpell) runs
-  landingStats.ms += Date.now() - t0;
-  if (!landed) console.log(`  · the park's write was still in flight at the ${PARK_LANDING_MS / 1000} s bound (${Date.now() - t0} ms after the fired timer): the clock goes on`);
-  return landed;
-}
-export async function parkSettled(deliver, parkFile, writer = null) {
-  const landed = await parkLanding(deliver, parkFile, writer), n = await deliver.settleRetries(PARK_LANDING_MS);
-  if (n < 0) console.log(`  · ${-n} post(s) of the park still in flight at the ${PARK_LANDING_MS / 1000} s bound`);
-  return landed && n >= 0;
-}
-/** THE CONTROL's PLANTED STALL (主开发 r10615): a writer whose NEXT write of the PARK, once armed (stall()), is held in flight for
- *  `holdMs` (past the stamp's own 500 ms budget) and then lands by itself; every other write of the park lands at once (a disk that
- *  stalls, then serves), every other store through the real writer. The stall a loaded disk made, PLACED, never loaded. */
-export const HOLD_MS = 600;
-export function heldParkWriter(parkFile, holdMs = HOLD_MS) {
-  const real = SWG(), st = { owed: null, armed: false, stalling: false, soon: false, waiters: [], steps: [], held: 0, landed: 0 };
-  const land = () => {
-    const o = st.owed; if (!o) return; st.owed = null;
-    try { fs.writeFileSync(parkFile, o.produce(), { mode: 0o600 }); st.landed++; if (o.onWritten) o.onWritten(true); } catch (e) { if (o.onWritten) o.onWritten(false, e); }
-    for (const w of st.waiters.splice(0)) w(true);
-    for (const s of st.steps.splice(0)) { try { s(); } catch { } }
-  };
-  const W = {
-    dirty(file, opts) {
-      if (file !== parkFile) return real.dirty(file, opts);
-      st.owed = opts;
-      if (st.armed && !st.stalling) { st.armed = false; st.stalling = true; st.held++; setTimeout(() => { st.stalling = false; land(); }, holdMs); }
-      else if (!st.stalling && !st.soon) { st.soon = true; setImmediate(() => { st.soon = false; if (!st.stalling) land(); }); }
-    },
-    pending(file) { return file === parkFile ? !!st.owed : real.pending(file); },
-    durable(file, o = {}) {
-      if (file !== parkFile) return real.durable(file, o);
-      if (!st.owed) return Promise.resolve(true);
-      return new Promise((res) => { const t = setTimeout(() => res(false), Number(o.timeoutMs) || 3000); st.waiters.push((v) => { clearTimeout(t); res(v); }); });
-    },
-    flushSync(names, o) {
-      const rest = (names || []).filter((f) => f !== parkFile), r = rest.length ? real.flushSync(rest, o) : { written: [], left: [], ms: 0 };
-      if ((names || []).includes(parkFile) && st.owed && !st.stalling) land();   // a disk that serves: the flush lands it now
-      const mine = (names || []).includes(parkFile) && st.owed ? [{ file: parkFile, name: 'msg-retry.write', why: 'held in flight by the control (a planted stall)' }] : [];
-      return { ...r, left: [...((r && r.left) || []), ...mine] };
-    },
-    afterLanding(file, step, o) {
-      if (file !== parkFile) return real.afterLanding(file, step, o);
-      if (!st.owed) return Promise.resolve({ landed: true, value: step() });
-      return new Promise((res) => st.steps.push(() => res({ landed: true, value: step() })));
-    },
-  };
-  return { W, st, stall: () => { st.armed = true; } };
-}
+// the clock's landing waits (r10615) and the control's planted writer: ONE text of the law in scripts/lib/park-landing.mjs (主开发 r10825),
+// imported here and handed on (this module's suites import them from here, as before)
+import { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats } from './park-landing.mjs';
+export { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats };
 /** a rig: a stub registry dir (the REAL findPeer over it), a scripted post, a live-session map, a recording guard,
  *  a manual clock for the park's timers */
 export function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000, writer = null } = {}) {
@@ -107,7 +44,7 @@ export function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_
   // the manual clock: `now` is read by the park, timers fire when the test advances it
   let now = now0; const timers = [];
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn, id: timers.length }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  async function advance(ms, { landings = true } = {}) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (landings) await parkLanding(deliver, path.join(dir, 'msg-retry.json'), writer); await sleep(0); } now = until; }   // r10615: never past the park's write in flight (landings: false = the old form, the control's)
+  async function advance(ms, { landings = true } = {}) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (typeof landings === 'function') await landings(); else if (landings) await parkLanding(deliver, path.join(dir, 'msg-retry.json'), writer); await sleep(0); } now = until; }   // r10615: never past the park's write in flight (landings: false = the old form, the control's)
   let holdSeq = 0, refuse = null, throwAuth = false;
   const deliver = CD.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined,
     peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text, o) => { const r = await answer(p, text, o); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
