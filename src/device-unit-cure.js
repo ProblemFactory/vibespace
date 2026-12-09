@@ -159,7 +159,9 @@ function cureLine({ key, accepted, cured } = {}) {
   ].join('\n');
 }
 
-/** STEP 2's answer → { cured, why: 'cured' | 'changed' | 'write' | 'silent' | 'readback' | 'unread', read, oom, restart, reload } */
+/** STEP 2's answer → { cured, why: 'cured' | 'changed' | 'write' | 'silent' | 'readback' | 'unread', read, oom, restart, reload }.
+ *  Only the standard output's own VS-CURE lines are read: a line on the error stream (sync_file's note on a machine with no data-only
+ *  sync, a manager's own words) never turns a verdict. */
 function readBackVerdict(text) {
   const { lines } = parseRead(text);
   if (!lines.length) return { cured: false, why: 'unread' };

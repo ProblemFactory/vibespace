@@ -148,6 +148,23 @@ try {
       const cut = UC.verdictOfRead(insideOf(String(r1.stdout).replace('\nVS-CURE-FILE-END', 'VS-CURE-FILE-END')));
       check(`B-43ba door, RED (${label}): a reply one byte short at the file's end is HELD «not a text an installer wrote» — the legs above see a door that does not carry the bytes whole`, cut.act === 'hold' && cut.why === 'text', JSON.stringify(cut).slice(0, 200));
     }
+    // 主开发 r10464 (1): A MACHINE WHOSE SYNC HAS NO DATA-ONLY FORM — a stand-in sync first on THIS run's path (handed with the run, the
+    // agent's own environment untouched), its help without the form: the helper says so on the error stream, the write lands, the
+    // verdict reads cured (the error stream never turns a verdict); the stand-in is never asked a data-only sync
+    {
+      const NOSYNC = path.join(DOOR_SC, 'nosync');
+      fs.mkdirSync(NOSYNC, { recursive: true });
+      fs.writeFileSync(path.join(NOSYNC, 'sync'), ['#!/bin/sh', 'case "$1" in --help) echo "Usage: sync [FILE]..."; echo "Synchronize cached writes to persistent storage"; exit 0;; esac', 'printf \'%s\\n\' "$*" >> "$SC_DIR/sync-calls"', 'exit 0'].join('\n') + '\n', { mode: 0o755 });
+      const run = (line, ms) => dm._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], env: { PATH: `${NOSYNC}:${DOOR_BIN}:${process.env.PATH}` }, timeoutMs: ms, waitMs: ms + 5000, by: 'system:unit-cure' }, { asked: null });
+      fs.writeFileSync(FILE, PLANTED); fs.chmodSync(FILE, 0o640);
+      await run('systemctl --user daemon-reload', 10000);
+      const v = UC.verdictOfRead(insideOf((await run(UC.readLine(), 10000)).stdout));
+      const r2 = await run(UC.cureLine(v), 20000);
+      const b = UC.readBackVerdict(r2.stdout);
+      const asked = (() => { try { return fs.readFileSync(path.join(DOOR_SC, 'sync-calls'), 'utf-8'); } catch { return ''; } })();
+      check('B-43ba door, a machine whose sync has NO data-only form: the helper says so on the error stream, the cured text lands byte for byte, the verdict reads cured — and that sync is never asked a data-only sync',
+        v.act === 'cure' && /no data-only sync/.test(String(r2.stderr || '')) && b.cured === true && fs.readFileSync(FILE, 'utf-8') === CURED && !/(^|\s)-d(\s|$)/m.test(asked), JSON.stringify({ stderr: String(r2.stderr || '').slice(0, 300), b, asked: asked.slice(0, 200) }));
+    }
   }
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
