@@ -42,6 +42,9 @@ const WORDS = Object.freeze({
   waiting: { text: i18nKey('{label}: waiting for your approval'), detail: i18nKey('Open it for the approval page and the code. What the page asks is the vendor’s, not VibeSpace’s.') },
   ended: { text: i18nKey('{label}: the sign-in ended — renew again'), detail: i18nKey('Open it for what the tool said.') },
   notSeen: { text: i18nKey('{label}: VibeSpace restarted during this sign-in — its end was not seen'), detail: i18nKey('Open it to check the connection or to sign in again.') },
+  // U3 (主开发 r10733): an agent's report through the connection door — the hub's words, never the command's
+  unsure: { text: i18nKey('{label}: a run of the tool ended with an error — check its sign-in'), detail: i18nKey('A conversation’s run through VibeSpace’s command ended with an error, and the last reading cannot tell whether the sign-in still holds. Open it to check or to renew.') },
+  asked: { text: i18nKey('{label}: a conversation asks you to renew the sign-in'), detail: i18nKey('It asked through VibeSpace’s command. Open it to check the connection or to renew.') },
 });
 
 function create({ store, userTodos = null, serverSetting = () => undefined, starter = () => require('./child-starter.js').childStarter(),
@@ -301,7 +304,27 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   // r7123: «…and when it reads, it is asked» — the pass an unread store skipped runs once at its lift, after the tray has read too
   if (typeof store.onLifted === 'function') store.onLifted(() => { if (!skippedPass) return; skippedPass = false; if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, "the start's skipped pass, at the store's lift"); else notSeen(); });
 
-  return { read, signIn, stop, afterEdit, afterRemoved, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };
+  /** U3 (主开发 r10733) — AN AGENT's REPORT through the connection door (src/server/connection-door.js; its verdict judged there):
+   *  `failed` = its command exited non-zero, `request` = it asks the person to look. ONE status read at most a minute (read 'agent');
+   *  THE ONE CARD (law 6: this engine's own card road — filed or redrawn, never a second) when the reading is not «signed in» (a
+   *  request: always) and no sign-in of the connection is running; a failed run's conversation joins the waiters (the store's own
+   *  door, law 5 — U5 wakes them). Its words are the hub's; nothing of the command reaches it (law 3). → { ok, state, carded, waiting } */
+  async function agentReport(id, { kind = 'failed', conversation = null } = {}) {
+    const row = store.get(String(id));
+    if (!row) return refused('no_such_connection', 'no connection by that id');
+    const r = await read(row.id, 'agent');
+    const now0 = store.get(row.id);
+    if (!now0) return refused('no_such_connection', 'no connection by that id');
+    const reading = r && r.ok && r.reading ? r.reading : now0.lastReading;
+    const state = reading ? reading.signedIn : 'unknown';
+    const phase = state === false ? 'needed' : kind === 'request' ? 'asked' : state === true ? null : 'unsure';
+    const l = live.get(row.id), signing = !!(l && (l.child || l.phase === 'starting' || ALIVE.includes(l.phase)));
+    if (phase && !signing) card(now0, phase);
+    const waiting = kind === 'failed' && !!phase && !!conversation && typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true;
+    return { ok: true, state: state === true ? 'signed in' : state === false ? 'signed out' : 'unknown', carded: !!phase, waiting };
+  }
+
+  return { read, signIn, stop, afterEdit, afterRemoved, agentReport, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };
 }
 
 module.exports = { create, CARD_TYPE, SIGN_IN_BOUND_MS, RUN_BOUND_MS, STOP_GRACE_MS, AGENT_READ_MS, KEEP_LINES };

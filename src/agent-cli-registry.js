@@ -65,7 +65,7 @@ const STANDING_RULES = Object.freeze([
   },
 ]);
 
-const GATES = Object.freeze(['status', 'ask', 'task', 'jobs', 'channels', 'always']);
+const GATES = Object.freeze(['status', 'ask', 'task', 'jobs', 'channels', 'connections', 'always']);   // connections: row B-2565 U3 — open with Connections' switch
 /** the byte caps test-cli-registry holds the rendered teaching to (every gate open, the widest shape; RED past them):
  *  · sessionStart — the section with its trailer, measured 2 561 B (three groups, read reach) + the 164 B test-prompt-budget
  *    ③ leaves that shape under its 7 168 B: a paragraph past it is the budget's red too, named here first; lane
@@ -153,6 +153,10 @@ const ROWS = Object.freeze([
   {
     name: 'vibespace-exit', topic: 'exit', manual: 'exit-manual.md', gate: 'always', teach: null,
     summary: 'borrow a paired machine\'s network for one command, or run a command ON it: only machines the user opened to you',
+  },
+  {
+    name: 'vibespace-connection', topic: 'connection', manual: 'connection-manual.md', gate: 'connections', teach: null,   // row B-2565 U3 (主开发 r10733)
+    summary: 'run a tool the user declared in Connections (it holds its own sign-in) for this conversation, judged at every call',
   },
   {
     name: 'vibespace-remote', topic: 'remote', manual: 'remote-manual.md', gate: 'always', teach: null,
