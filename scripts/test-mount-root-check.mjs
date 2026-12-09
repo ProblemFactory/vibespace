@@ -6,7 +6,7 @@
 //   (R1) the owner's scene — limited, the path blocked before the
 //   door is asked, one ask a sweep, the stacks kept; (R2) unanswered, its bound, the teardown's cause, the notice; (R3) a silent door is
 //   dead as today; (R4) a held check is one check; (R5) its CPU over the interval; (R6) the remount at the next sweep; (R7) never over a
-//   daemon not yet gone (R7b the real kill's record; R7c the park's own try; R7d a person's Connect — B-a391, r10633); (R8) «Disconnect and Connect» work while blocked; (R9) one ask on the root road;
+//   daemon not yet gone (R7b the real kill's record; R7c the park's own try; R7d a person's Connect — B-a391, r10633; R7e «held» no success on an automatic road, r10669); (R8) «Disconnect and Connect» work while blocked; (R9) one ask on the root road;
 //   (R10) every outcome of the fresh ask; (R11) the block has no gap; (R12) no pool thread on the hung road; (R13) the evidence's own keep;
 //   (R14) one writer a file; (R15) the hold ends with the mount down (R15b out of the table; R15c a Connect's own hold stands; R15d a
 //   Disconnect's failed unmount still ends it); (R16) a dropped verdict lifts only its own hold (R16b a newer one stands; R16c no entry
@@ -255,6 +255,20 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   ok(PR.said === 'held' && PR.held === 0 && PR.code === 'liveness_remountHeld' && PR.error === LIVENESS.wordsFor('remountHeld', 'en', {}) && PR.desired === 'mounted'
     && PR.door && PR.door.ok === false && PR.door.code === 'liveness_remountHeld' && PR.heldAfterDoor === 0 && PR.after === 1 && PRr.held === 1,
     `(R7d) a person's Connect, a killed daemon standing ⇒ «${PR.said}», ${PR.held} starts, answered with the row's wait («${PR.error.slice(0, 70)}…», ${PR.code}), the record wanted (${PR.desired}); the For-you Reconnect the same (${PR.door && PR.door.code}, ${PR.heldAfterDoor} starts); ended ⇒ the sweep connects (${PR.after}); RED (today's road, a copy): ${PRr.held} start — a second daemon over the standing one`);
+  // (R7e) r10669: «held» IS NO SUCCESS ON AN AUTOMATIC ROAD — a kill that lands between the sweep reconnect's own hold check and its
+  // connect (here: inside the clearing pair's window, the stand-in starter's fusermount) makes the connect answer 'held'; the reconnect's
+  // count of tries stays (it is cleared only on a connect). RED (24908b75b's line, a copy: any truthy reply clears it)
+  const autoHeld = (M, tag) => quiet(async () => {
+    const R = rig(M, tag); R.st.mounted = false; R.st.hung = false;
+    rc.fuse = async () => { standing(R); };
+    try { await R.sweep(); } finally { rc.fuse = null; }
+    const st = R.mm._reconnects?.get('od');
+    return { starts: R.st.mounts, kept: !!st, attempts: st ? st.attempts : 0, code: (R.mm.list().find((x) => x.id === 'od') || {}).errorCode };
+  });
+  const CLEARS = copyMM(anchored(MOUNTS_SRC, "    if (ok && ok !== 'held') this._reconnects.delete(m.id);", '    if (ok) this._reconnects.delete(m.id);', 'the count cleared only on a connect'), 'r10669-clears');   // stale-pins: kept (the copy restores 24908b75b's line, as the RED)
+  const AH = await autoHeld(MM, 'root-autoheld'), AHr = await autoHeld(CLEARS, 'root-autoheld-rel');
+  ok(AH.starts === 0 && AH.kept && AH.attempts === 1 && AH.code === 'liveness_remountHeld' && AHr.starts === 0 && !AHr.kept,
+    `(R7e) the sweep's reconnect, a kill landing in the clearing pair's window: ${AH.starts} starts, the reply «held» (the row ${AH.code}), the count of tries KEPT (${AH.attempts}); RED (24908b75b's line, a copy): the count cleared for nothing (${AHr.kept ? 'kept' : 'cleared'})`);
 
   // (R7b) the RECORD the hold reads is written by the REAL kill: _killMountDaemon over a stand-in /proc (the scene's own folder) and a
   // stand-in kill — the identity it signalled is kept by its mount point, standing while its stat line says so, forgotten at a zombie.
