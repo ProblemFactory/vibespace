@@ -45,6 +45,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { scratchDir, scratchHome } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { NONE_BODY } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -109,7 +110,7 @@ const HARN = require(path.join(REPO, 'src/harnesses'));
 const SS = require(path.join(REPO, 'src/session-store.js'));
 
 /** A scratch data dir + fake fuser / pgrep (`body` = their shell line) first on PATH. */
-function world(tag, body = 'exit 1') {
+function world(tag, body = NONE_BODY) {
   const d = scratchDir('dsk-' + tag);
   const bin = path.join(d, 'bin'); fs.mkdirSync(bin, { recursive: true });
   for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -221,7 +222,7 @@ await section('§3 THE READ-BACK — the kept metas are /api/sessions rows, and 
 await section('§4 THE RE-PROBE takes the same road — a socket the boot could not ask, settled dead later, is kept STOPPED', async () => {
   const W = world('reprobe');
   const flag = path.join(W.d, 'dead-now');
-  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(W.bin, b), `#!/bin/sh\nif [ -f "${flag}" ]; then exit 1; fi\nexec sleep 3\n`, { mode: 0o755 });
+  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(W.bin, b), `#!/bin/sh\nif [ -f "${flag}" ]; then\n${NONE_BODY}\nfi\nexec sleep 3\n`, { mode: 0o755 });
   const sock = W.add(1, { ...AGY_META, backendSessionId: UUID(4), name: 'Asked later' });
   const notes = [], active = new Map();
   const A = api(W, { notes, active });

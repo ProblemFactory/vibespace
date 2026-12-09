@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, anchored, landingWriter } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 
 const require = createRequire(import.meta.url);
 // the hub's transcript trees are read under HOME (the one judge proves a transcript absent only where they were read whole): a scratch
@@ -396,7 +397,7 @@ console.log('⑦ THE TABLE (主开发 r8367): every state of a conversation, eac
   const J = (o) => JSON.stringify(o);
   const d = path.join(ROOT, 'table'), bin = path.join(d, 'bin'), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers'), CHAT = path.join(d, 'chat-attachments');
   for (const x of [bin, SOCK, META, BUF, CHAT]) fs.mkdirSync(x, { recursive: true });
-  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\nexit 1\n', { mode: 0o755 });   // every socket dead at the reboot (test-dead-socket-keeps-chat-meta's stand-in)
+  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), NONE_FAKE, { mode: 0o755 });   // every socket dead at the reboot (test-dead-socket-keeps-chat-meta's stand-in)
   // each conversation's transcript where its CLI writes it (this suite's HOME) — for the states whose transcript is HERE
   const transcript = (tx, cwd) => { const pd = path.join(HOME, '.claude', 'projects', SS.cwdToProjectDir(cwd)); fs.mkdirSync(pd, { recursive: true }); fs.writeFileSync(path.join(pd, tx + '.jsonl'), J({ type: 'user', sessionId: tx, cwd, timestamp: '2026-12-03T09:00:00.000Z', message: { role: 'user', content: 'hello' } }) + '\n'); };
   const STATES = [

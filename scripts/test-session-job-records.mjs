@@ -34,6 +34,7 @@ import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -155,7 +156,7 @@ const UUID = (n) => `a9e10000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 function world(tag) {
   const d = path.join(D, tag), W = { d, bin: path.join(d, 'bin'), SOCK: path.join(d, 'sockets'), META: path.join(d, 'meta'), BUF: path.join(d, 'buffers'), deletes: [] };
   for (const x of [W.bin, W.SOCK, W.META, W.BUF]) fs.mkdirSync(x, { recursive: true });
-  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(W.bin, b), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(W.bin, b), NONE_FAKE, { mode: 0o755 });
   W.add = (n) => { const sock = `cw-${n}-${1793300000000 + n}`; fs.writeFileSync(path.join(W.SOCK, sock), ''); fs.writeFileSync(path.join(W.META, sock + '.json'), JSON.stringify({ webuiSessionId: 'sess-' + sock.slice(3), createdAt: 1793300000000, name: `Kept ${n}`, cwd: '/srv/u/kiln', backend: 'antigravity', mode: 'chat', backendSessionId: UUID(n), accountId: 'agy-e0e0e0e0e0e0' })); return sock; };
   W.copy = (s) => path.join(W.META, s + '.json.stopped');
   return W;

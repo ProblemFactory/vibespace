@@ -32,6 +32,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { WALK_FORM } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -206,7 +207,7 @@ try {
   {
     const signals = []; process.kill = (pid, sig) => { if (sig !== 0 && sig !== undefined) signals.push([pid, sig]); return realKill(pid, sig); };
     const termsTo = (pid) => signals.filter(([q, s]) => q === pid && s === 'SIGTERM').length;
-    fs.writeFileSync(path.join(ROOT, 'bin', 'fuser'), `#!/bin/sh\nd=${JSON.stringify(ROOT)}\nfor a; do last=$a; done\nm=$(cat "$d/mode-$(basename "$0")-$(basename "$last")" 2>/dev/null || cat "$d/mode-$(basename "$last")" 2>/dev/null || echo dead)\ncase "$m" in\n  alive) cat "$d/holders-$(basename "$last")" 2>/dev/null || cat "$d/alive-pid"; exit 0;;\n  blind) echo "Cannot stat file $last: No such file or directory" >&2; exit 1;;\n  err2) exit 2;;\nesac\nexit 1\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(ROOT, 'bin', 'fuser'), `#!/bin/sh\n${WALK_FORM}\nd=${JSON.stringify(ROOT)}\nfor a; do last=$a; done\nm=$(cat "$d/mode-$(basename "$0")-$(basename "$last")" 2>/dev/null || cat "$d/mode-$(basename "$last")" 2>/dev/null || echo dead)\ncase "$m" in\n  alive) cat "$d/holders-$(basename "$last")" 2>/dev/null || cat "$d/alive-pid"; exit 0;;\n  blind) echo "Cannot stat file $last: No such file or directory" >&2; exit 1;;\n  err2) exit 2;;\nesac\nexit 1\n`, { mode: 0o755 });
     fs.copyFileSync(path.join(ROOT, 'bin', 'fuser'), path.join(ROOT, 'bin', 'pgrep')); fs.chmodSync(path.join(ROOT, 'bin', 'pgrep'), 0o755);
     const mode = (name, m) => fs.writeFileSync(path.join(ROOT, `mode-${name}`), m);
     const PATH0 = process.env.PATH; process.env.PATH = path.join(ROOT, 'bin') + ':' + PATH0;

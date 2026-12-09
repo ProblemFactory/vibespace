@@ -7,7 +7,8 @@
 //     what it wrote before the timer is the answer's out; an answer given during a held loop stays the child's own; one
 //     console line per (bin, socket basename). CONTROL: the old runChild (a scratch copy) is still pending at 5 s (RED).
 //   ② probeSockets has a CAP: a fake `fuser` + `pgrep` that never die ⇒ it settles at the cap, `unanswered` names every
-//     socket and its open question, probeFacts says `N unanswered (fuser cw-…)`. CONTROL: no cap ⇒ pending at cap + 5 s (RED).
+//     socket and its open question (r10686: ONE walk in flight for all — fuser), probeFacts says `N unanswered (fuser cw-…)`.
+//     CONTROL: no cap (the race cut, and the walk's bound no longer stopped at the cap's moment) ⇒ pending at cap + 5 s (RED).
 //   ③ restoreSessions never asks itself: over a scratch data dir the unanswered sockets are adopted probe-pending (alive),
 //     nothing is retired or killed — an undecided duplicate set included; the deferred re-probe (the fakes now answering)
 //     settles alive (the mark clears) / dead (the shared dead-socket retire) / the duplicate's loser (the shared duplicate
@@ -22,7 +23,8 @@
 //     text names starterP at its four asking calls (a remote member's fuser reverted ⇒ 3).
 //   ③d (a pair decided by each socket's own program) MOVED word for word into scripts/test-boot-probes-pairs.mjs (主开发 r5537).
 //   ④ THE CENSUS: src/server/boot-restore.js holds no sync child (execFileSync / spawnSync / execSync) — a planted one is RED.
-// The fakes: `fuser` / `pgrep` read a mode file per (tool,) socket basename (hang = TERM ignored, never answers — the
+// The fakes: `fuser` / `pgrep` read a mode file per (tool,) socket basename (r10686: the boot's ONE walk answered through WALK_FORM,
+// scripts/lib/probe-walk-fakes.mjs — each name asked of the fake in its single form; one that hangs hangs the walk) (hang = TERM ignored, never answers — the
 // D-state stand-in; alive; dead) (B-b2d3 step 2: no fd scan is asked any more — its fake `cut` left with it). The legs that wait run side by
 // side (the two controls, three probe passes): ~7 s. Run: node scripts/test-boot-probes.mjs
 import fs from 'node:fs';
@@ -33,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { WALK_FORM } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -66,7 +69,7 @@ PIDS = path.join(ROOT, 'pids');
 const realBin = (b) => process.env.PATH.split(':').map((d) => path.join(d, b)).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return true; } catch { return false; } });
 const REAL_FUSER = realBin('fuser');   // B-b2d3 step 2 (③d (a)): the kernel's own answer for one socket's file, read before the fakes go on PATH
 const HANG = (what) => `echo "$$ ${what}" >> "$d/pids"; trap '' TERM; exec sleep 60`; // <pid> <socket basename or cut>
-fs.writeFileSync(path.join(ROOT, 'bin', 'fuser'), `#!/bin/sh\nd=${JSON.stringify(ROOT)}\nfor a; do last=$a; done\nm=$(cat "$d/mode-$(basename "$0")-$(basename "$last")" 2>/dev/null || cat "$d/mode-$(basename "$last")" 2>/dev/null || cat "$d/mode" 2>/dev/null || echo hang)\ncase "$m" in\n  alive) cat "$d/alive-pid"; exit 0;;\n  dead) exit 1;;\nesac\n${HANG('$(basename "$last")')}\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(ROOT, 'bin', 'fuser'), `#!/bin/sh\n${WALK_FORM}\nd=${JSON.stringify(ROOT)}\nfor a; do last=$a; done\nm=$(cat "$d/mode-$(basename "$0")-$(basename "$last")" 2>/dev/null || cat "$d/mode-$(basename "$last")" 2>/dev/null || cat "$d/mode" 2>/dev/null || echo hang)\ncase "$m" in\n  alive) cat "$d/alive-pid"; exit 0;;\n  dead) exit 1;;\nesac\n${HANG('$(basename "$last")')}\n`, { mode: 0o755 });
 fs.copyFileSync(path.join(ROOT, 'bin', 'fuser'), path.join(ROOT, 'bin', 'pgrep')); fs.chmodSync(path.join(ROOT, 'bin', 'pgrep'), 0o755);
 const mode = (name, m) => fs.writeFileSync(path.join(ROOT, name ? `mode-${name}` : 'mode'), m); // name = '<socket>' or '<tool>-<socket>' or 'cut'
 mode(null, 'hang');
@@ -145,8 +148,8 @@ try {
   // ── what waits starts first and runs beside the rest: the two controls (each must still be PENDING at its mark) and three probe passes ──
   const oldK = ignorer('old'), oldP = OLD.runChild('sh', oldK.args, 600), oldT0 = Date.now();
   const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
-  const RACE = /await Promise\.race\(\[Promise\.all\(\[drain\(\), drain\(\), drain\(\), drain\(\), readsDone\]\), new Promise\(\(r\) => \{ cap = setTimeout\(\(\) => \{ out\.capped = true; r\(\); \}, capMs\); \}\)\]\);/;   // unit 2 of (g): the reads ride the same race
-  const NOCAP = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, RACE, 'await Promise.all([drain(), drain(), drain(), drain(), readsDone]);', "src/server/boot-restore.js"), 'no-cap'));
+  const RACE = /await Promise\.race\(\[Promise\.all\(\[drain\(\), drain\(\), drain\(\), drain\(\), readsDone, walked\]\), new Promise\(\(r\) => \{ cap = setTimeout\(\(\) => \{ out\.capped = true; r\(\); \}, capMs\); \}\)\]\);/;   // unit 2 of (g): the reads ride the same race
+  const NOCAP = require(M.write('src/server/boot-restore.js', editAnchor(editAnchor(brSrc, RACE, 'await Promise.all([drain(), drain(), drain(), drain(), readsDone, walked]);', "src/server/boot-restore.js"), 'const until = Date.now() + capMs;', 'const until = Infinity;', 'src/server/boot-restore.js'), 'no-cap'));   // r10686: the one walk's bound stops at the cap's moment — the copy takes that away too (the walk's own 20 s is past the mark)
   const B = instance(NOCAP, dataDir('nocap')); for (let i = 31; i <= 42; i++) B.add(i);
   const bP = B.api.probeSockets(), bT0 = Date.now();
   const A = instance(BR, dataDir('cap')); for (let i = 1; i <= 12; i++) A.add(i);
@@ -204,7 +207,7 @@ try {
     // CAP - 5: a Node timer may fire up to 1 ms early against Date.now() (monotonic ms truncation vs the wall clock) — the hosted runner measured 1499 ms on a 1500 ms cap (ci/int277)
     ok(gateOf(aOut.capped) && aMs >= CAP - 5 && aMs < CAP + TLS.KILL_AFTER_MS, `twelve sockets whose fuser + pgrep never die: probeSockets settles at the cap (${aMs} ms, cap ${CAP})`);
     const qs = [...aOut.unanswered.values()];
-    ok(aOut.unanswered.size === 12 && qs.filter((q) => q === 'fuser').length === 4 && qs.filter((q) => q === 'not asked').length === 8, `unanswered names every socket with its open question (4 fuser in flight, 8 not asked)`, [...aOut.unanswered]);
+    ok(aOut.unanswered.size === 12 && qs.filter((q) => q === 'fuser').length === 12, `unanswered names every socket with its open question (fuser — ONE walk in flight for all twelve, r10686)`, [...aOut.unanswered]);
     const facts = A.api.probeFacts(aOut);
     ok(!!facts && facts.unanswered === 12 && verdictOf(/^12 unanswered \(fuser cw-\d+-\d+, fuser cw-\d+-\d+, fuser cw-\d+-\d+, \+9\)$/.test(facts.note)), `the boot trace's restore-probes facts: ${facts && facts.note}`, facts);
     ok(verdictOf(RACE.test(brSrc)), 'CONTROL setup: the cap\'s race is where the no-cap copy cuts it');
@@ -251,7 +254,7 @@ try {
   console.log('② (cont.) past the cap nothing more is asked; CONTROL no cap');
   {
     const n = askedA();
-    ok(n === askedAtCap && n === 4, `${n - askedAtCap} probe child(ren) for those twelve sockets after the cap — only the 4 fusers in flight at it ever ran (their chains stop at the next question)`);
+    ok(n === askedAtCap && n === 1, `${n - askedAtCap} probe child(ren) for those twelve sockets after the cap — only the ONE walk in flight at it ever ran (r10686: no second rung after a walk with no answer)`);
     const r = await settledBy(bP, Math.max(0, CAP + 5000 - (Date.now() - bT0)));
     ok(r === null, `CONTROL no cap (the race cut from a copy): the same twelve sockets are still PENDING at cap + 5 s — the listener would wait (RED)`, r && { unanswered: r.v.unanswered.size });
   }
@@ -269,7 +272,7 @@ try {
     const PATH0 = process.env.PATH; process.env.PATH = path.join(ROOT, 'empty'); fs.mkdirSync(process.env.PATH);
     const G = instance(BR, dataDir('giveup')); const g1 = G.add(90);
     let tallies = [];
-    try { const p = await G.api.probeSockets(); ok(p.unanswered.get(g1.sock) === 'pgrep' && !p.capped, `the probe: fuser + pgrep ENOENT ⇒ unanswered (${p.unanswered.get(g1.sock)}), not dead`); await logged(async () => G.api.restoreSessions()); for (let i = 0; i < 5; i++) tallies.push(await G.api.reprobePending()); }
+    try { const p = await G.api.probeSockets(); ok(p.unanswered.get(g1.sock) === 'fuser' && !p.capped, `the probe: fuser ENOENT ⇒ unanswered (${p.unanswered.get(g1.sock)}), not dead — a walk with no answer asks no second rung (r10686)`); await logged(async () => G.api.restoreSessions()); for (let i = 0; i < 5; i++) tallies.push(await G.api.reprobePending()); }
     finally { process.env.PATH = PATH0; }
     ok(tallies.length === 5 && gateOf(tallies.every((t) => t.open.join() === g1.sock)) && gateOf(G.activeSessions.has(g1.id)) && gateOf(fs.existsSync(g1.sockPath)) && verdictOf(fs.existsSync(g1.meta)), `five passes, ${g1.sock} never answered: still adopted, socket + meta in place`, tallies);
     ok(G.notes.filter((l) => /^re-probe \d\/5: 0 alive, 0 dead \(retired\), 0 duplicate \(retired\), 1 still unanswered$/.test(l)).length === 5

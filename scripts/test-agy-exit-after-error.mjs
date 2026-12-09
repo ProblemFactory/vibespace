@@ -34,6 +34,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -414,7 +415,7 @@ console.log('⑧ a restart\'s record never replaces it; a DEAD run\'s own fact r
     const h1 = hub(require(path.join(REPO, BR_REL)), d);
     if (earlier) await exitOnce(h1, sessionOf());
     fs.mkdirSync(bin, { recursive: true });
-    for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), NONE_FAKE, { mode: 0o755 });
     const sock = `cw-90${++seq}-1793900000000`, wid = 'sess-' + sock.slice(3);
     fs.writeFileSync(path.join(d, 'sockets', sock), '');
     fs.writeFileSync(path.join(d, 'meta', sock + '.json'), JSON.stringify({ webuiSessionId: wid, createdAt: 1793900000000, name: 'nf', cwd: '/w/proj', backend: 'antigravity', mode: 'chat', backendSessionId: CID }));
@@ -510,7 +511,7 @@ console.log('⑩ r7934: the re-probe\'s read has a bound and reads no meta on th
   // (1) + (2): a socket the boot's probe could not answer (pgrep's own fault, 3) is adopted WAITING; at the re-probe it is DEAD (fuser 1, pgrep
   // 1). Its run's own wrapper file: a FIFO nobody writes (a read that never settles — a hung data/ filesystem), or the file of that end
   const BIN_U = path.join(DIR, 'ten-bin-u'), BIN_D = path.join(DIR, 'ten-bin-d');
-  for (const [dir, pg] of [[BIN_U, 3], [BIN_D, 1]]) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'fuser'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); fs.writeFileSync(path.join(dir, 'pgrep'), `#!/bin/sh\nexit ${pg}\n`, { mode: 0o755 }); }
+  for (const [dir, pg] of [[BIN_U, 3], [BIN_D, 1]]) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'fuser'), NONE_FAKE, { mode: 0o755 }); fs.writeFileSync(path.join(dir, 'pgrep'), `#!/bin/sh\nexit ${pg}\n`, { mode: 0o755 }); }
   const BOUND = 300;   // the hub's bound is 2 s; create's deadFactsBoundMs (a suite's seam, as retireWaitMs) — the same road, a shorter wait
   const waitingOver = async (BRm, tag, { fifo = true } = {}) => {
     const d = path.join(DIR, tag);

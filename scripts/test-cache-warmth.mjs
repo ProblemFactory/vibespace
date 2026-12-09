@@ -64,6 +64,7 @@ import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { HELD_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -291,7 +292,7 @@ console.log('— ⑦ the stamp outlives a restart');
   const d = scratchDir('cwt-restore');
   const bin = path.join(d, 'bin'), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
   for (const x of [bin, SOCK, META, BUF]) fs.mkdirSync(x, { recursive: true });
-  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\necho 4242\nexit 0\n', { mode: 0o755 }); // every socket has an owner ⇒ alive
+  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), HELD_FAKE, { mode: 0o755 }); // every socket has an owner ⇒ alive
   const T0 = Date.now();
   const add = (n, meta) => { const sock = `cw-${n}-${1793300000000 + n}`; fs.writeFileSync(path.join(SOCK, sock), ''); fs.writeFileSync(path.join(META, sock + '.json'), JSON.stringify({ webuiSessionId: 'sess-' + sock.slice(3), createdAt: 1793300000000, cwd: '/srv/u', backend: 'claude', mode: 'chat', ...meta })); return 'sess-' + sock.slice(3); };
   const idStamped = add(1, { name: 'stamped', claudeSessionId: '11111111-1111-4111-8111-111111111111', lastRequestAt: T0 - 30 * 60e3, lastRequestMember: 'sub-member-a' });
