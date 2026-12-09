@@ -14,16 +14,17 @@
  *  - (e) ONE ceiling in bytes, the least recently used dropped first — by the hub's OWN record of use (the index), never a file's
  *    access time (r10160 e); no setting; a state unused for AGE_MS goes too (a file removed or replaced outside the hub never lives on);
  *  - (c) every act that takes a transcript out of a person's reach (the archive to its tomb, a removal, the Rescue) drops its kept
- *    state before it is said done (r10160, line 5 ruled) — and r10299 (3): NOTHING IS KEPT FOR IT AFTER: a state made from a pass that
+ *    state (r10160, line 5 ruled; r10553: started, never waited for) — and r10299 (3): NOTHING IS KEPT FOR IT AFTER: a state made from a pass that
  *    began before the drop (a walk still running, a held pass trimmed later, an item already queued) is never written, and while the
  *    conversation is out of reach (archived: the reach the user state says, `reachBy`) none is written or used. Lifted when it is back;
  *  - (f) a write that fails is said ONCE and none is tried again: the conversation works as with no kept state (r10160 f);
  *  - (g) r10299 (5): with the switch off NOTHING OF IT RUNS — `active` only once a switch road named the folder (dir()); the archive's
  *    drop asks it first; and nothing of it is synchronous on the loop: every file call here is a promise (the folder may sit on a
- *    network file system); the archive's door answer waits for ITS OWN drops' files to be gone, and r10389 (2) never past
- *    DROP_BOUND_MS (the store writer's own durable bound): past it the door says «not on disk», never «done» while the files may
- *    stand, and a drop past its bound holds no later answer; the Rescue's wait the same (dropWithin). Every wait it puts behind an
- *    answer is bounded (the line's list); none behind a start.
+ *    network file system). r10553: A PERSON's ANSWER NEVER STANDS BEHIND THE CLEANUP OF THIS CACHE — the archive's and the
+ *    Rescue's drops are started by their door and waited for by nothing; what the wait stood for is two facts: NEVER SERVED AFTER
+ *    (lookup: a row written before its conversation's last drop, or of a conversation out of reach, is never served) and GONE IN
+ *    THE END (a file a drop left — failed, held, never run — is removed by the sweep at the index's next load). No wait of it
+ *    stands behind an answer or a start.
  */
 const fs = require('fs');
 const path = require('path');
@@ -33,7 +34,6 @@ const CEILING = 256 * 1024 * 1024;   // law (e): 40 states of 1 GiB conversation
 const AGE_MS = 30 * 24 * 3600 * 1000;   // r10299: a state the hub has not used in thirty days goes (its record of use, never a file time)
 const INDEX = 'index.json';
 const NAME = /^[0-9a-f]{64}$/;
-const DROP_BOUND_MS = 60000;   // r10389 (2): the store writer's own durable bound (store-writer.js durableMs) — no answer waits on a drop longer
 const LAST_DROP_MAX = 4096;    // r10389 (5): the drop marks kept a life, the oldest let go past it (an archived one stays out of reach by the user state)
 
 let active = false;        // (g) a switch road named the folder in this life: only then does any of it run
@@ -45,7 +45,6 @@ const sayOnce = (k, msg) => { if (said.has(k)) return; said.add(k); console.warn
 const lastDrop = new Map();   // conv → when its states were last dropped: a state made from a pass begun before it is never written
 const writing = new Map();    // name → { conv, release } — a write handed, not landed: a drop forgets it and lets its buffer go
 let held = 0;                 // the bytes the producers here still name (a seam: 0 once every handed write took its buffer)
-let dropBound = DROP_BOUND_MS;
 let outOfReach = () => false; // (c) the user state's word: archived (or unknown) ⇒ out of reach (routes/persistence.js reachBy)
 let writerForTest = null, ceilingBytes = CEILING;
 const W = () => writerForTest || require('./store-writer').storeWriter();
@@ -94,7 +93,9 @@ function sweep(known) {
 function lookup(name) {
   if (!index) { load(); return null; }
   const v = index[name];
-  return v && !outNow(v.conv) ? { byte: v.byte, size: v.size, hash: v.hash } : null;
+  if (!v || outNow(v.conv)) return null;
+  if (v.conv && lastDrop.has(v.conv) && !(Number(v.writtenAt) > lastDrop.get(v.conv))) return null;   // r10553: NEVER SERVED AFTER its conversation's drop
+  return { byte: v.byte, size: v.size, hash: v.hash };
 }
 /** the same once the index is read (the first attach after a start is seeded too) */
 const lookupAsync = (name) => load().then(() => lookup(name));
@@ -182,44 +183,13 @@ async function drop(conv) {
   return names.length;
 }
 /** (c) THE ARCHIVE's DROP (routes/persistence.js writeUserState): nothing when no switch road ran in this life (g); else its rows go
- *  at once (in memory), the writer forgets them, the files go OFF the loop — the promise, with its `entry` (r10389 (2): settled when
- *  the files are gone, EXPIRED at the drop's bound) the archive's door answer waits on through whenDropped */
+ *  at once (in memory: never served after), the writer forgets them, the files go OFF the loop — STARTED, waited for by nothing
+ *  (r10553); a file it leaves goes at the next load's sweep → the promise (suites) */
 function dropArchived(conv) {
   if (!conv || !active) return null;
   noteDrop(conv);
   const go = () => { const names = namesOf(conv); return Promise.all(names.map(remove)).then(() => { if (names.length) writeIndex(); return names.length; }); };
-  const p = (index ? go() : load().then(go)).catch(() => 0);
-  p.entry = entryOf(p);
-  return p;
-}
-/** a drop in flight as a door sees it: done (its files gone) or expired (its bound passed first) — its waiters told once */
-function entryOf(p) {
-  const e = { done: false, expired: false, waiters: [] }, tell = () => { const ws = e.waiters.splice(0); for (const w of ws) { try { w(); } catch { } } };
-  const t = setTimeout(() => { if (e.done) return; e.expired = true; tell(); }, dropBound); if (t && t.unref) t.unref();
-  p.then(() => { clearTimeout(t); if (e.expired) return; e.done = true; tell(); });
-  return e;
-}
-/** r10389 (2): `fn(gone)` — true once every drop in `drops` (the entries ITS OWN write started) has its files gone; FALSE the moment
- *  one passes its bound (the door's «not on disk»: never «done» while the files may stand); at once, in this call, when none is in
- *  flight, and — the exit's flush answering inside itself — false at once while one is (`exiting`). Another write's drop never holds it */
-function whenDropped(drops, fn, { exiting = false } = {}) {
-  const live = (Array.isArray(drops) ? drops : []).filter(Boolean);
-  const verdict = () => (live.some((e) => e.expired) ? false : live.every((e) => e.done) ? true : null);
-  let v = verdict();
-  if (v === null && exiting) v = false;
-  if (v !== null) { fn(v); return; }
-  let said = false;
-  const go = () => { if (said) return; const x = verdict(); if (x === null) return; said = true; fn(x); };
-  for (const e of live) if (!e.done && !e.expired) e.waiters.push(go);
-}
-/** the Rescue's drop, waited for no longer than the bound → true when its files are gone, false past the bound (they go when the
- *  storage answers); with the switch off in this life: true at once, nothing run (r10389 (2), (3)) */
-function dropWithin(conv) {
-  if (!conv || !active) return Promise.resolve(true);
-  return new Promise((res) => {
-    const t = setTimeout(() => res(false), dropBound); if (t && t.unref) t.unref();
-    drop(conv).then(() => { clearTimeout(t); res(true); }, () => { clearTimeout(t); res(true); });
-  });
+  return (index ? go() : load().then(go)).catch(() => 0);
 }
 /** a state's name, as the worker names it (one formula: src/history-pass.js keptName) */
 const nameOf = (dev, ino, prefix, threadId) => require('./history-pass.js').keptName(dev, ino, prefix, threadId);
@@ -240,8 +210,7 @@ async function dropIfSame(name, marks, why) {
   if (v && (v.byte !== marks.byte || v.hash !== marks.hash)) return;
   await dropName(name, why);
 }
-module.exports = { dir, isActive, reachBy, load, lookup, lookupAsync, use, keep, drop, dropArchived, whenDropped, dropWithin, DROP_BOUND_MS, LAST_DROP_MAX, dropName, dropIfSame, nameOf, CEILING, AGE_MS,
+module.exports = { dir, isActive, reachBy, load, lookup, lookupAsync, use, keep, drop, dropArchived, LAST_DROP_MAX, dropName, dropIfSame, nameOf, CEILING, AGE_MS,
   _setDirForTest: (d) => { DIR = d; index = null; loading = null; broken = null; active = false; said.clear(); lastDrop.clear(); for (const w of writing.values()) w.release(); writing.clear(); },
-  _setDropBoundForTest: (n) => { dropBound = n == null ? DROP_BOUND_MS : n; },
   _setWriterForTest: (w) => { writerForTest = w || null; }, _setCeilingForTest: (n) => { ceilingBytes = n == null ? CEILING : n; },
   _stateForTest: () => ({ index, broken, said: [...said], active, lastDrop: new Map(lastDrop), writing: [...writing.keys()] }) };

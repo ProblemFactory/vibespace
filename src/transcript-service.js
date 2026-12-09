@@ -949,12 +949,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     fs.renameSync(tmp, fp);
     try { fs.chmodSync(fp, 0o600); } catch { }
-    // r10160 (line 5 ruled), r10389 (2): the Rescue rewrote the words — the conversation's kept states go before it answers, waited for no
-    // longer than the drop's bound (the store writer's own): past it the answer says so by name (keptLate — they go when the storage
-    // answers), never that they are gone; with the switch off in this life nothing of it runs
-    let keptLate = false;
-    try { keptLate = !(await keptSeed().dropWithin(r.sessionId)); } catch { keptLate = true; }
-    return { replaced, skipped, notRead, lines, sizeBefore, sizeAfter: fs.statSync(fp).size, backup, ...(keptLate ? { keptLate: true } : {}) };
+    // r10160 (line 5 ruled), r10553: the Rescue rewrote the words — the conversation's kept states' drop is STARTED and waited for by
+    // nothing (a cache: never served after — the read's own check —, gone in the end — the next load's sweep); switch off: nothing runs
+    try { keptSeed().drop(r.sessionId).catch(() => { }); } catch { }
+    return { replaced, skipped, notRead, lines, sizeBefore, sizeAfter: fs.statSync(fp).size, backup };
   }
 
   /** lane chat-attachments-persist (the cut): A PICTURE FROM THE RECORD IT CAME IN — `params` = {agent, key, n} (a place,
