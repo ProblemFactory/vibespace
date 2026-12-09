@@ -153,7 +153,7 @@ function setup(ctx) {
     // row B-422c (主开发 r1006): the transcript reader REFUSED (a pool failure) — said by name, never «no gap» (the page: a toast)
     const readerRefused = (e) => { const a = readerRefusedAnswer(e); return res.status(a.status).set('Retry-After', a.retryAfter).json(a.body); };
     // E1 (r7081 (b)): a cause is a CODE WORD (the page words it in its own sentence); the raw error words went to the journal
-    const SEAM_CAUSES = new Set(['device-unreachable', 'transcript-unreadable']);
+    const SEAM_CAUSES = new Set(['device-unreachable', 'transcript-unreadable', 'range-not-ready']);   // range-not-ready: an older page's calls' results still being read (主开发 r10571)
     const causeOf = (e) => (e && SEAM_CAUSES.has(e.code) ? e.code : null);   // r1243 / r1461: which door refused, when again (the pure answer below)
     if (refused) return readerRefused(refused);
     // 主开发 r10702 (c), law 1 at the search bar: a page ask that carries the road's mark (`file`) of ANOTHER file — an adopted fork, a

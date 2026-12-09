@@ -2322,6 +2322,18 @@ class MessageManager extends MessageWindow {
   /** unit 3: a word on one message's act came (its end state, or the wrapper's refusal) — the door's pending press is answered. */
   _noteAct(msgId) { const id = String(msgId || ''); if (!id) return; if (!this._acts) this._acts = new Map(); this._acts.set(id, (this._acts.get(id) || 0) + 1); }
 
+  /** 主开发 r10571 (d) (lane lg-rewind): a result whose call has NO card here — drawn on an older page (E1's slab, or a range's card above
+   *  the stamp) — is said to the page by the call's id, never dropped: the page completes that drawn card in place
+   *  (src/lib/chat-view-seek.js _editGapCard). The same words the card would take here (the completion below) */
+  _farResultEdit(tr, raw, pictureBase, pictureOrdinals) {
+    const split = splitToolResultContent(tr.content, pictureBase ? { ...pictureBase, n0: pictureOrdinals.get(tr) || 0 } : null), out = split.text;
+    this._emit({ op: 'edit', id: `${this.sessionId}:t:${tr.tool_use_id}`, fields: { farResult: {
+      toolCallId: tr.tool_use_id, output: out, status: tr.is_error ? 'error' : 'ok',
+      ...(Number.isFinite(Date.parse(raw.timestamp)) ? { resultAt: Date.parse(raw.timestamp) } : {}),
+      ...(split.images.length ? { images: split.images } : {}),
+      ...(tr.is_error && isStoppedRun(out) ? { stoppedWhileRunning: true } : {}),
+      ...(tr.is_error && isAgentCutOff(out) ? { agentCutOff: true } : {}) } } });
+  }
   _processUser(raw, emit) {
     this._finalizeStreaming(emit);
     const content = raw.message?.content;
@@ -2339,9 +2351,9 @@ class MessageManager extends MessageWindow {
     for (const tr of toolResults) {
       const toolUseId = tr.tool_use_id;
       const pending = this.pendingToolCalls.get(toolUseId);
-      if (!pending) continue;
+      if (!pending) { if (emit) this._farResultEdit(tr, raw, pictureBase, pictureOrdinals); continue; }   // 主开发 r10571 (d): its call is on an older page
       const existing = this.messageIndex.get(pending.msgId);
-      if (!existing) continue;
+      if (!existing) { if (emit) this._farResultEdit(tr, raw, pictureBase, pictureOrdinals); continue; }
 
       // BINARY NEVER ENTERS A CARD (2.369.35, owner: two windows frozen): a Read
       // of a PNG returns the image as a base64 block; stringifying it put a

@@ -147,6 +147,18 @@ function walkPass(fp, backend, { prefix, threadId, why }) {
   }), { attended: false, deadline: Date.now() });
 }
 /** a promise raced against a bound → its value, or undefined when the bound came first */
+/** THE SLAB's RESULTS (主开发 r10436 / r10571, lane lg-rewind): the tool calls a slab's own records leave open — a tool_use whose
+ *  tool_result is in none of them (a helper's sidechain records are no slab's) */
+function openCallsOf(records) {
+  const uses = [], done = new Set();
+  for (const rec of records) {
+    const c = rec && rec.message && Array.isArray(rec.message.content) ? rec.message.content : null; if (!c) continue;
+    for (const b of c) { if (!b) continue; if (b.type === 'tool_use' && typeof b.id === 'string') uses.push(b.id); else if (b.type === 'tool_result' && typeof b.tool_use_id === 'string') done.add(b.tool_use_id); }
+  }
+  return [...new Set(uses.filter((id) => !done.has(id)))];
+}
+/** «still being read»: the page refused by name, its Retry answered from what the column kept (src/lib/history-causes.js) */
+const notReadYet = () => Object.assign(new Error('the results of this page\'s calls are still being read'), { code: 'range-not-ready' });
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((res) => { t = setTimeout(() => res(undefined), Math.max(0, ms)); })]).finally(() => clearTimeout(t)); };
 /** 主开发 r9835 MUST TWO, r9990 MUST A: the BYTES the WORKER HOLDS NOW of this file's pass — its own 'status' answers the pass's byte
  *  place (the next line's start; it creates and touches nothing), asked inside `ms` (STATUS_MS at most); a pass not held, or no
@@ -637,6 +649,16 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *    (history-seam exitId) and `runCut` says it; `cutKey` (the stamp's own exit: the resident began inside a message) does the same
    *    to this slab's cards of that key.
    *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
+  /** the answering lines of a slab's open calls (src/transcript-folds.js resLines, in the folds worker: off the loop) → their records,
+   *  each carrying only the asked calls' tool_result blocks — inside RANGE_WAIT_MS, else refused by name (range-not-ready) */
+  async function slabResults(ref, fp, ids, from) {
+    let ans;
+    try { ans = await within(require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend || 'claude', { kind: 'resultLines', ids, from }), RANGE_WAIT_MS); }
+    catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; if (e && FILE_FAULTS.has(e.code)) throw readRefusal(e); throw notReadYet(); }
+    if (ans === undefined || !ans || !Array.isArray(ans.found)) throw notReadYet();   // past the page's own wait: the column goes on in the worker
+    return ans.found.filter((x) => x && x.rec && Number.isFinite(x.line)).sort((a, b) => a.line - b.line)
+      .map((x) => Object.defineProperty(x.rec, '__line', { value: x.line, enumerable: false, configurable: true, writable: true }));
+  }
   async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null } = {}) {
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
@@ -667,6 +689,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       const tail = SEAM.trailingRun(records);
       if (tail.n && !tail.whole) { to = lineOf(records[records.length - tail.n], toLine); records = records.slice(0, records.length - tail.n); }
     }
+    // THE SLAB's RESULTS (主开发 r10436 / r10571): a call this slab leaves open — its result past the slab's last line — is drawn WITH its
+    // result, as the whole conversion draws it. The folds worker's RESULT COLUMN names the answering line (read back there: never
+    // another call's) inside the page's own wait; past it, or the lane's own fault, the page is REFUSED by name — never a card
+    // «running…» for a call not looked for. A call no line of the file answers is drawn as the whole conversion draws it
+    const open = openCallsOf(records);
+    if (open.length) records = records.concat(await slabResults(ref, fp, open, to));
     const r = norm(ref);
     const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
     gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
