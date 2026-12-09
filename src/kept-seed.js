@@ -28,6 +28,9 @@
  *  - r10619: NEVER SERVED AFTER across a restart too (a drop's rows leave the index ON DISK first, its files go after); GONE IN THE END
  *    covers a dead write's temp; a state is served only for THE VERY CONTENT IT WAS BUILT FROM (its file's birth, checked by the worker;
  *    a row with no birth lives one life); no state of a name is written while its old file's removal is in flight.
+ *  - r10683: DEAD IS JUDGED BY THE LIFE, never by a process number (a container's hub comes back with the same one): the first load's
+ *    sweep of temps settles before this life hands its first write of a state, so every temp it finds is dead; a drop's files go once
+ *    ITS OWN write of the index has landed; a save by the hub's own editor drops the states of the conversation its file names.
  */
 const fs = require('fs');
 const path = require('path');
@@ -59,6 +62,9 @@ let LIFE = LIFE0;
 const unwatched = (v) => !(Number(v.born) > 0) && v.life !== LIFE;
 const TEMP = /^([0-9a-f]{64})\.tmp-(\d+)(-w)?$/;   // the store writer's temp of a state (src/store-writer-worker.js: <file>.tmp-<pid>[-w])
 let writerForTest = null, ceilingBytes = CEILING;
+let swept = false;    // r10683 THE MUST: this life's first load has swept the temps (load() answers only after it): no write of a state before
+let indexGen = 0;     // r10683 R2: each write of the index handed, numbered — a drop's files wait for a landing that carries ITS change
+const bornAgain = new Map();   // r10683 SMALL: a name refused «not this file» in this life → how many times (the birth that moves with every write)
 const W = () => writerForTest || require('./store-writer').storeWriter();
 const byRefOf = (b) => (writerForTest && writerForTest.byRef ? writerForTest.byRef([b]) : require('./store-writer').byRef([b]));
 const fileOf = (name) => path.join(DIR, name);
@@ -84,11 +90,11 @@ function reachBy(fn) { outOfReach = typeof fn === 'function' ? fn : () => false;
  *  sweeps, off the loop: rows out of reach or past AGE_MS, and — only when the index was READ (or is not there) — files it does not
  *  name (a kill between a state's landing and its index's write). An index that could not be read is UNKNOWN: no file is swept on it */
 function load() {
-  if (index) return Promise.resolve(index);
+  if (index && swept) return Promise.resolve(index);
   if (!loading) {
     active = true;
     loading = fs.promises.readFile(path.join(DIR, INDEX), 'utf8').then((t) => ({ ix: parseIndex(t), known: true }), (e) => ({ ix: {}, known: !!(e && e.code === 'ENOENT') })).catch(() => ({ ix: {}, known: false }))
-      .then(({ ix, known }) => { if (!index) index = ix; try { require('./store-reads').note(path.join(DIR, INDEX)); } catch { } sweep(known); return index; });   // a drop made meanwhile stands
+      .then(({ ix, known }) => { if (!index) index = ix; try { require('./store-reads').note(path.join(DIR, INDEX)); } catch { } return sweepTemps().then(() => { swept = true; sweep(known); return index; }); });   // a drop made meanwhile stands; r10683: the temps swept BEFORE the load answers
   }
   return loading;
 }
@@ -96,19 +102,22 @@ function sweep(known) {
   const now = Date.now(); let n = 0;
   for (const [name, v] of Object.entries(index)) if (outNow(v.conv) || now - v.usedAt > AGE_MS || unwatched(v)) { remove(name); n++; }
   if (n) writeIndex();
-  sweepTemps();   // r10619 (2): GONE IN THE END covers the temp of a write that died
   if (!known) return;   // the index unread: its keep list unknown — every file stays
   fs.promises.readdir(DIR).then((names) => {
     for (const name of names) if (NAME.test(name) && !index[name] && !writing.has(name)) fs.promises.unlink(fileOf(name)).catch(() => { });
   }, () => { });
 }
-/** r10619 (2): the store writer's temp of a state left by ANOTHER process (a write killed before its rename) — removed; this life's
- *  temps (a write in flight) stay. The writer removes such a temp only when the SAME name is written again, which never comes for a
- *  conversation dropped, rescued or aged out */
+/** r10619 (2) GONE IN THE END covers the temp of a write that died (the store writer's `<name>.tmp-<pid>[-w]`: it removes one only when
+ *  the SAME name is written again, which never comes for a conversation dropped, rescued or aged out). r10683 THE MUST — DEAD IS JUDGED
+ *  BY THE LIFE, NEVER BY A NUMBER: a container starts its hub as the first child of its init in a new number space, over a data folder
+ *  that persists, so the hub comes back with THE SAME process number in every life (read from the image's entry, not measured). The
+ *  clock-free form: this sweep runs at the life's first load and load() answers only once its unlinks have settled; a state is written
+ *  only by keep(), inside load()'s answer — so no write of THIS life is handed before the sweep's listing, and every temp it lists,
+ *  whatever its number, is a write of an earlier life or of another process that died. `writing` is asked too (a belt: empty then).
+ *  → its promise (never rejects) */
 function sweepTemps() {
-  fs.promises.readdir(DIR).then((names) => {
-    for (const n of names) { const t = TEMP.exec(n); if (t && Number(t[2]) !== process.pid && !writing.has(t[1])) fs.promises.unlink(fileOf(n)).catch(() => { }); }
-  }, () => { });
+  return fs.promises.readdir(DIR).then((names) => Promise.all(names.filter((n) => { const t = TEMP.exec(n); return !!t && !writing.has(t[1]); })
+    .map((n) => fs.promises.unlink(fileOf(n)).catch(() => { }))), () => { }).then(() => { }, () => { });
 }
 /** what is kept under a name: { byte (the state's checkpoint byte), size, hash } | null — read from the index as it stands */
 function lookup(name) {
@@ -123,14 +132,21 @@ function lookup(name) {
 }
 /** the same once the index is read (the first attach after a start is seeded too) */
 const lookupAsync = (name) => load().then(() => lookup(name));
+/** the index's write, handed (debounced unless `now`). r10683 R2: the writer keeps ONE slot a file — a later hand replaces its producer
+ *  and its landing's callback, and a write already in flight lands with the NEWEST callback — so the text is made when the write
+ *  starts (the index as it stands then) and the write records the number of the last change it carries (`wrote`): its landing lets go
+ *  only the drops that number covers. An older write in flight carries none of a later drop: its landing lets none of its files go */
 function writeIndex({ now = false } = {}) {
-  if (broken || !index) { drainAfterIndex(); return; }   // r10619 (1): no index to write — a drop's files go at once (a file gone is never served)
-  const file = path.join(DIR, INDEX), snap = JSON.stringify(index);
-  try { W().dirty(file, { name: 'kept-seed-index.write', produce: () => snap, mode: 0o600, makeDir: true, debounceMs: now ? 0 : 1000, onWritten: (ok, err) => { if (!ok) fail(err); drainAfterIndex(); } }); }
-  catch (e) { fail(e); drainAfterIndex(); }
+  if (broken || !index) { drainAfterIndex(Infinity); return; }   // r10619 (1): no index to write — a drop's files go at once (a file gone is never served)
+  const file = path.join(DIR, INDEX);
+  indexGen++;
+  let wrote = 0;
+  try { W().dirty(file, { name: 'kept-seed-index.write', produce: () => { wrote = indexGen; return JSON.stringify(index || {}); }, mode: 0o600, makeDir: true, debounceMs: now ? 0 : 1000, onWritten: (ok, err) => { if (!ok) { fail(err); drainAfterIndex(Infinity); return; } drainAfterIndex(wrote); } }); }
+  catch (e) { fail(e); drainAfterIndex(Infinity); }
 }
-/** r10619 (1): the index without a drop's rows has landed (or cannot be written): their files go now */
-function drainAfterIndex() { if (!afterIndex.size) return; const go = [...afterIndex.values()]; afterIndex.clear(); for (const g of go) g(); }
+/** r10619 (1) / r10683 R2: an index that carries a drop's change has landed (or none can be written: Infinity) — the files of every drop
+ *  it covers go now; a drop it does not cover waits for its own */
+function drainAfterIndex(upTo) { if (!afterIndex.size) return; for (const [n, a] of [...afterIndex]) if (a.gen <= upTo) { afterIndex.delete(n); a.go(); } }
 function fail(err) {
   if (!broken) broken = err || new Error('a kept seed write failed');
   sayOnce('write', `a kept state could not be written (${(err && (err.code || err.message)) || 'unknown'}) — none is written again until the hub restarts; conversations open as with no kept state`);
@@ -198,7 +214,7 @@ function remove(name, { later = false } = {}) {
   try { W().forget(file); } catch { }
   if (!later) return unlinkFile(name);
   let go; const p = new Promise((res) => { go = res; }).then(() => unlinkFile(name));
-  removing.set(name, p); afterIndex.set(name, go);
+  removing.set(name, p); afterIndex.set(name, { go, gen: indexGen + 1 });   // r10683 R2: the drop's own write is the next one handed
   return p;
 }
 /** a state's file unlinked (off the loop); while it is in flight no new state of the name is written (r10619 (4)) */
@@ -208,8 +224,9 @@ function unlinkFile(name) {
   return p;
 }
 /** r10619 (1): NEVER SERVED AFTER, ACROSS A RESTART TOO — a drop's rows leave the index ON DISK when the drop begins (its write handed
- *  at once); its files go once that index has landed, so a hub that restarts meanwhile reads an index without them (and its first
- *  load's sweep takes the files) → the files' removal (the count of states dropped) */
+ *  at once); its files go once THAT write of the index has landed (r10683 R2: an older write in flight lets none go), so a hub that
+ *  restarts meanwhile reads an index without them (and its first load's sweep takes the files). A life whose index write never lands
+ *  keeps the names refused (`removing`: no state of them is written) → the files' removal (the count of states dropped) */
 function dropNames(names) {
   if (!names.length) return Promise.resolve(0);
   const ps = names.map((n) => remove(n, { later: true }));
@@ -234,6 +251,19 @@ function dropArchived(conv) {
   const go = () => dropNames(namesOf(conv));
   return (index ? go() : load().then(go)).catch(() => 0);
 }
+/** r10683 R1: A SAVE BY THE HUB's OWN EDITOR (src/routes/files.js /api/file/write, either road) of a file — handed BEFORE the write.
+ *  A transcript is named by its conversation (the CLI's `<id>.jsonl`; a codex rollout ends in its thread's id, the hub's copy of a paired
+ *  machine's keeps it): every conversation id the file's name carries has its states dropped as a drop drops them — out of the index at
+ *  once (on disk first, the files after), and a state made from a pass begun before the save is never written. The name decides, never
+ *  the road of the save (in place or by rename). A name that carries no id drops nothing; another file that carries one costs one
+ *  unseeded open. Nothing when no switch road ran in this life (g). → the drops' promise | null */
+const CONV_IN_NAME = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+function savedOver(file) {
+  if (!active || typeof file !== 'string' || !file) return null;
+  const ids = [...new Set(path.basename(file).match(CONV_IN_NAME) || [])];
+  if (!ids.length) return null;
+  return Promise.all(ids.map((c) => dropArchived(c))).then((n) => n.reduce((a, b) => a + (Number(b) || 0), 0), () => 0);
+}
 /** a state's name, as the worker names it (one formula: src/history-pass.js keptName) */
 const nameOf = (dev, ino, prefix, threadId) => require('./history-pass.js').keptName(dev, ino, prefix, threadId);
 /** a state the worker found bad: dropped, said once a reason */
@@ -241,6 +271,10 @@ async function dropName(name, why) {
   if (!NAME.test(String(name))) return;
   await load();
   sayOnce(`bad:${why}`, `a kept state was dropped: ${why}`);
+  if (why === 'not-this-file') {   // r10683 SMALL: the same name (the same numbers) born again twice in a life — the birth moves with every write
+    const k = (bornAgain.get(name) || 0) + 1; bornAgain.delete(name); bornAgain.set(name, k); if (bornAgain.size > LAST_DROP_MAX) bornAgain.delete(bornAgain.keys().next().value);
+    if (k >= 2) sayOnce('born-moves', 'a kept state\'s file reports a new birth at every write (no birth call on this kernel, or a storage that reports a change time as birth): every resume is refused and the state written again — the kept seed gives nothing on this machine');
+  }
   await remove(name);
   writeIndex();
 }
@@ -253,8 +287,8 @@ async function dropIfSame(name, marks, why) {
   if (v && (v.byte !== marks.byte || v.hash !== marks.hash)) return;
   await dropName(name, why);
 }
-module.exports = { dir, isActive, reachBy, load, lookup, lookupAsync, use, keep, drop, dropArchived, LAST_DROP_MAX, dropName, dropIfSame, nameOf, CEILING, AGE_MS,
-  _setDirForTest: (d) => { DIR = d; index = null; loading = null; broken = null; active = false; said.clear(); lastDrop.clear(); for (const w of writing.values()) w.release(); writing.clear(); removing.clear(); afterIndex.clear(); },
+module.exports = { dir, isActive, reachBy, load, lookup, lookupAsync, use, keep, drop, dropArchived, savedOver, LAST_DROP_MAX, dropName, dropIfSame, nameOf, CEILING, AGE_MS,
+  _setDirForTest: (d) => { DIR = d; index = null; loading = null; broken = null; active = false; swept = false; bornAgain.clear(); said.clear(); lastDrop.clear(); for (const w of writing.values()) w.release(); writing.clear(); removing.clear(); afterIndex.clear(); },
   _setLifeForTest: (x) => { LIFE = x == null ? LIFE0 : String(x); },   // r10619 (3): another life of the hub, the same process
   _setWriterForTest: (w) => { writerForTest = w || null; }, _setCeilingForTest: (n) => { ceilingBytes = n == null ? CEILING : n; },
   _stateForTest: () => ({ index, broken, said: [...said], active, lastDrop: new Map(lastDrop), writing: [...writing.keys()], removing: [...removing.keys()], afterIndex: [...afterIndex.keys()] }) };

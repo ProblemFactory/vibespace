@@ -29,6 +29,7 @@ const HOME = scratch('range-identity');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.HOME = HOME;   // BEFORE the tree's modules load
 let pass = 0, fail = 0;
+const skipped = [];   // 主开发 r10683 R3: a leg not formed is COUNTED and named in the closing line, never a silent green
 const ok = (c, n, extra) => {
   if (typeof c !== 'boolean') throw new TypeError(`ok(cond, name): the condition of «${n}» is a ${typeof c}, not a boolean`);
   if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n); if (extra !== undefined) console.log('    ' + JSON.stringify(extra).slice(0, 2000)); }
@@ -2051,20 +2052,38 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     const RESTART_RED = srcCopy('src/kept-seed.js', [["  const ps = names.map((n) => remove(n, { later: true }));\n  writeIndex({ now: true });\n  return Promise.all(ps).then(() => names.length);\n",
       "  return Promise.all(names.map((n) => remove(n))).then(() => { writeIndex(); return names.length; });\n", '§28 (6a) the index written after the unlinks']]);
     const rs6 = await restartScene(KSq, 'n'), rs6r = await restartScene(RESTART_RED, 'r');
-    // (b) GONE IN THE END COVERS THE TEMP OF A WRITE THAT DIED: the store writer's temps of a state left by OTHER processes go at the
-    // first load — even with an index that cannot be read (no index names a temp); this life's own temp (a write in flight) stays.
-    // RED (the sweep of temps cut): they stay for good
+    // (b) GONE IN THE END COVERS THE TEMP OF A WRITE THAT DIED — r10683 THE MUST: DEAD IS JUDGED BY THE LIFE, NEVER BY A NUMBER (a
+    // container's hub comes back with the same process number): the store writer's temps of a state go at the first load, whatever their
+    // number — one under THIS process's own number too (a write of an earlier life with the same number) — even with an index that cannot
+    // be read (no index names a temp). REDS: the sweep of temps cut (they stay for good); this tip's rule, dead by the number (the temp under
+    // this process's number stays for good)
     const tempScene = async (K, tag) => {
       const d = path.join(KDQ, `temp-${tag}`); K._setDirForTest(d); K._setWriterForTest(SWQ); K.reachBy(() => false); fs.mkdirSync(d, { recursive: true });
-      const nm = hexQ(`temp-${tag}`), dead = path.join(d, `${nm}.tmp-999991`), deadW = path.join(d, `${nm}.tmp-999992-w`), mine = path.join(d, `${nm}.tmp-${process.pid}`);
+      const nm = hexQ(`temp-${tag}`), dead = path.join(d, `${nm}.tmp-999991`), deadW = path.join(d, `${nm}.tmp-999992-w`), mine = path.join(d, `${nm}.tmp-${process.pid}`);   // mine: an earlier life's, under this number
       for (const f of [dead, deadW, mine]) fs.writeFileSync(f, 'a temp');
       fs.writeFileSync(path.join(d, 'index.json'), '{ not an index');   // unread: its keep list unknown
       await K.load();
-      for (let i = 0; i < 100 && (fs.existsSync(dead) || fs.existsSync(deadW)); i++) await new Promise((r) => setTimeout(r, 20));   // the sweep is off the loop: waited on the files
+      for (let i = 0; i < 100 && (fs.existsSync(dead) || fs.existsSync(deadW) || fs.existsSync(mine)); i++) await new Promise((r) => setTimeout(r, 20));   // a red's sweep is off the load: waited on the files
       return { dead: fs.existsSync(dead), deadW: fs.existsSync(deadW), mine: fs.existsSync(mine) };
     };
-    const TEMP_RED = srcCopy('src/kept-seed.js', [['  sweepTemps();   // r10619 (2): GONE IN THE END covers the temp of a write that died\n', '', '§28 (6b) the sweep of temps cut']]);
-    const tp6 = await tempScene(KSq, 'n'), tp6r = await tempScene(TEMP_RED, 'r');
+    const TEMP_RED = srcCopy('src/kept-seed.js', [['return sweepTemps().then(() => { swept = true; sweep(known); return index; });', 'swept = true; sweep(known); return index;', '§28 (6b) the sweep of temps cut']]);
+    const NUMBER_RED = srcCopy('src/kept-seed.js', [['return !!t && !writing.has(t[1]); })', 'return !!t && Number(t[2]) !== process.pid && !writing.has(t[1]); })', '§28 (6b) dead judged by the number (this tip)']]);
+    const tp6 = await tempScene(KSq, 'n'), tp6r = await tempScene(TEMP_RED, 'r'), tp6n = await tempScene(NUMBER_RED, 'p');
+    // (b') NO WRITE OF THIS LIFE IS IN FLIGHT WHEN THE SWEEP LISTS THE FOLDER (the clock-free form, shown by the code's order): a life's
+    // first act is a keep() — its load, then its write — over a dead temp of the SAME name under this process's number: when the state's
+    // write is handed, the sweep has already taken that temp. RED (the load answering before its sweep settles): the write is handed with
+    // the dead temp still there (a sweep after it could not tell the two apart)
+    const orderScene = async (K, tag) => {
+      const d = path.join(KDQ, `order-${tag}`); fs.mkdirSync(d, { recursive: true }); K._setDirForTest(d); K.reachBy(() => false);
+      const a = itemQ(`order-${tag}`, 'c13', 64), dead = path.join(d, `${a.name}.tmp-${process.pid}`), seen = [];
+      fs.writeFileSync(dead, 'a write of an earlier life, under this number');
+      K._setWriterForTest({ dirty: (file, o) => { if (file === path.join(d, a.name)) seen.push(fs.existsSync(dead)); SWQ.dirty(file, o); }, forget: () => { }, byRef: SWQ.byRef });
+      K.keep([a]); await flushQ(); await K.load(); await flushQ();
+      for (let i = 0; i < 100 && fs.existsSync(dead); i++) await new Promise((r) => setTimeout(r, 20));
+      return { handed: seen.length, deadAtHand: seen[0], dead: fs.existsSync(dead), served: !!K.lookup(a.name) };
+    };
+    const ORDER_RED = srcCopy('src/kept-seed.js', [['return sweepTemps().then(() => { swept = true; sweep(known); return index; });', 'sweepTemps(); swept = true; sweep(known); return index;', '§28 (6b\') the load answering before its sweep settles']]);
+    const od6 = await orderScene(KSq, 'n'), od6r = await orderScene(ORDER_RED, 'r');
     // (c) THE VERY CONTENT IT WAS BUILT FROM: a kept state records its file's BIRTH; the transcript rewritten in a life the switch was off —
     // a NEW file (its own birth), the same bytes (the head the same, no shorter) — that took the old numbers again. THE PLANT, said: the
     // old state carried under the new file's numbers (the numbers a file system may give again cannot be made to come back here). Its
@@ -2084,6 +2103,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     };
     const BORN_RED = srcCopy('src/adapters/codex.js', [["    if (Number(f.born) > 0 && f.born !== st.birthtimeMs) return { keptBad: 'not-this-file' };\n", '', '§28 (6c) the birth check cut']]);
     const bn6 = await bornScene(CXq, 'n'), bn6r = await bornScene(BORN_RED, 'r');
+    if (bn6.made && bn6.formed === false) { skipped.push('§28 (6c) NOT FORMED (no birth on this file system)'); console.log(`  ⊘ SKIP §28 (6c) the birth check: NOT FORMED — this file system gives no birth (${bn6.b1} / ${bn6.b2}); the life rule stands for it, judged below`); }   // r10683 R3
     // (c') where the file system gives NO birth: a row does not outlive the life that wrote it (it could not watch a life the switch was
     // off) — swept at the next life's first load and never served; a row with a birth stays (the worker checks it at every resume).
     // RED (the life rule cut): the unwatched row is served in the next life
@@ -2122,12 +2142,74 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     const RACE_RED = srcCopy('src/kept-seed.js', [['      if (removing.has(it.name)) continue;   // r10619 (4): its old file\'s removal is queued or in flight — the next making writes it\n', '', '§28 (6d) the guard cut']]);
     const rc6 = await raceScene(KSq, 'n'), rc6r = await raceScene(RACE_RED, 'r');
     KSq._setLifeForTest(null);
+    // (e) r10683 R2: A DROP's FILES GO ONCE ITS OWN WRITE OF THE INDEX HAS LANDED. The writer keeps one slot a file (a later hand replaces
+    // the producer and the landing's callback; a write in flight lands with the newest callback) — a stand-in of that slot: an index
+    // write begun and in flight (the record of use), the archive's drop (its rows out, its own write handed behind it), the OLDER write
+    // lands — it still names the row: the file stays; the drop's own write lands: the file goes. RED (any landing lets them go, this
+    // tip): the file gone while the index on disk names its row
+    const slotWriter = () => {
+      const slots = new Map(), W = { forget: () => { }, byRef: SWQ.byRef,
+        dirty: (file, o) => { let s0 = slots.get(file); if (!s0) slots.set(file, (s0 = { flying: null, dirty: false })); if (o.produce) s0.produce = o.produce; if (o.onWritten) s0.onWritten = o.onWritten; s0.dirty = true; },
+        start: (file) => { const s0 = slots.get(file); if (!s0 || s0.flying !== null || !s0.dirty) return false; s0.dirty = false; s0.flying = s0.produce(); return true; },
+        land: (file) => { const s0 = slots.get(file); if (!s0 || s0.flying === null) return false; writeOf(file, s0.flying); s0.flying = null; if (s0.onWritten) s0.onWritten(true, null); return true; } };
+      return W;
+    };
+    const landScene = async (K, tag) => {
+      const d = path.join(KDQ, `land-${tag}`); K._setDirForTest(d); K._setWriterForTest(SWQ); const arch = new Set(); K.reachBy((c) => arch.has(c));
+      const a = itemQ(`land-${tag}`, 'c12', 64); K.keep([a]); await K.load(); await flushQ();
+      const SW = slotWriter(), IX = path.join(d, 'index.json'), rowOf = () => { try { return !!JSON.parse(fs.readFileSync(IX, 'utf8'))[a.name]; } catch { return null; } };
+      K._setWriterForTest(SW);
+      K.use(a.name); const begun = SW.start(IX);   // an index write begun, in flight
+      arch.add('c12'); K.dropArchived('c12'); await flushQ();   // the drop: its rows out, its own write handed behind the one in flight
+      SW.land(IX); await flushQ();   // the OLDER write lands
+      const o = { begun, olderRow: rowOf(), olderFile: fs.existsSync(path.join(d, a.name)) };
+      o.ownBegun = SW.start(IX); SW.land(IX); await flushQ();   // the drop's own write
+      o.ownRow = rowOf(); o.ownFile = fs.existsSync(path.join(d, a.name));
+      return o;
+    };
+    const LAND_RED = srcCopy('src/kept-seed.js', [['drainAfterIndex(wrote); } }); }', 'drainAfterIndex(Infinity); } }); }', '§28 (6e) any landing lets the files go (this tip)']]);
+    const ld6 = await landScene(KSq, 'n'), ld6r = await landScene(LAND_RED, 'r');
+    // (f) r10683 R1: A SAVE BY THE HUB's OWN EDITOR of a file the index names drops its rows — the conversation its name carries
+    // (`<id>.jsonl`), before the write, whatever the save's road: out of the index at once (on disk first, the file after), and a state
+    // made from a pass begun before the save is never written; with the switch off (no switch road in this life) nothing runs. RED (the
+    // editor's drop cut): the old state served after the save
+    const savedScene = async (K, tag) => {
+      const d = path.join(KDQ, `saved-${tag}`); K._setDirForTest(d); K._setWriterForTest(SWQ_LATER); K.reachBy(() => false);
+      const conv = 'e5e5aaaa-0000-4000-8000-0000000000c6', saved = path.join(KDQ, `projects-${tag}`, `${conv}.jsonl`);   // the transcript, named by its conversation
+      const off = { ret: K.savedOver(saved), active: K.isActive(), folder: fs.existsSync(d) };   // the switch off in this life: nothing
+      const a = itemQ(`saved-${tag}`, conv, 64); K.keep([a]); await K.load(); await flushQ();
+      const o = { off, before: !!K.lookup(a.name) };
+      const since = Date.now() - 1;   // a pass begun before the save
+      const p = K.savedOver(saved); o.started = p !== null; o.served = !!K.lookup(a.name); await flushQ(); if (p) await p;
+      K.keep([{ ...itemQ(`saved-${tag}`, conv, 64), since }]); await flushQ();   // that pass's state arrives after the save
+      let ix = null; try { ix = JSON.parse(fs.readFileSync(path.join(d, 'index.json'), 'utf8')); } catch { ix = null; }
+      o.rowOnDisk = !!(ix && ix[a.name]); o.file = fs.existsSync(path.join(d, a.name)); o.servedAfter = !!K.lookup(a.name); o.other = K.savedOver(path.join(KDQ, 'notes.txt'));
+      return o;
+    };
+    const SAVED_RED = srcCopy('src/kept-seed.js', [['function savedOver(file) {\n  if (!active', 'function savedOver(file) {\n  return null; if (!active', '§28 (6f) the editor\'s drop cut']]);
+    const sd6 = await savedScene(KSq, 'n'), sd6r = await savedScene(SAVED_RED, 'r');
+    const FR6 = read('src/routes/files.js');
+    const door6 = FR6.includes("    const p = remotePath(req.body.path), machine = String(R.host);   // the machine by its id: no hosts lookup on this road (the page words it without the name)\n    keptSaved(p);\n")
+      && FR6.includes("    const p = safePath(req.body.path);\n    keptSaved(p);\n    await FW.orderedWrite(`\\n${p}`, () => sfs(req).call('writeFile', { path: p, content }));\n")
+      && FR6.includes("const keptSaved = (p) => { try { require('../kept-seed').savedOver(String(p)); } catch { /* a cache: never a save's refusal */ } };");
+    // (g) r10683 SMALL: where the birth moves with every write, the journal says it ONCE by name — the same name born again twice
+    KSq._setDirForTest(path.join(KDQ, 'born-moves')); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false);
+    const bmName = hexQ('born-moves'); await KSq.dropName(bmName, 'not-this-file'); const bm1 = KSq._stateForTest().said.includes('born-moves');
+    await KSq.dropName(bmName, 'not-this-file'); const bm2 = KSq._stateForTest().said.includes('born-moves');
+    ok(!tp6n.dead && !tp6n.deadW && tp6n.mine && od6.handed === 1 && od6.deadAtHand === false && !od6.dead && od6.served && od6r.handed === 1 && od6r.deadAtHand === true,
+      `(6) THE MUST (r10683): DEAD IS JUDGED BY THE LIFE — a temp under THIS process's own number (an earlier life's) goes at the first load (${!tp6.mine}); RED (dead by the number, this tip): it stays (${tp6n.mine}). No write of this life is in flight when the sweep lists the folder: the life's first state handed after the sweep took a dead temp of its own name (there at the hand: ${od6.deadAtHand}; served ${od6.served}); RED (the load answering before its sweep settles): there at the hand (${od6r.deadAtHand})`, { tp6, tp6n, od6, od6r });
+    ok(ld6.begun && ld6.olderRow === true && ld6.olderFile && ld6.ownBegun && ld6.ownRow === false && !ld6.ownFile && ld6r.olderRow === true && !ld6r.olderFile,
+      `(6e) R2: A DROP's FILES GO ONCE ITS OWN INDEX WRITE HAS LANDED — an older write in flight lands still naming the row: the file stays (${ld6.olderFile}); the drop's own write lands: row ${ld6.ownRow}, file ${ld6.ownFile}; RED (any landing, this tip): the file gone while the index on disk names its row (${!ld6r.olderFile}, ${ld6r.olderRow})`, { ld6, ld6r });
+    ok(sd6.off.ret === null && sd6.off.active === false && !sd6.off.folder && sd6.before && sd6.started && !sd6.served && !sd6.servedAfter && !sd6.rowOnDisk && !sd6.file && sd6.other === null
+      && sd6r.before && sd6r.servedAfter && door6,
+      `(6f) R1: A SAVE BY THE HUB's OWN EDITOR (src/routes/files.js /api/file/write, both roads, before the write) of a transcript the index names: its conversation's state is never served after (at once ${!sd6.served}; after ${!sd6.servedAfter}), its row off the disk and its file gone (${!sd6.rowOnDisk}, ${!sd6.file}); a state of a pass begun before the save is never written; a name with no conversation id drops nothing; THE SWITCH OFF: nothing runs (${sd6.off.ret}, active ${sd6.off.active}); RED (the editor's drop cut): served after the save (${sd6r.servedAfter})`, { sd6, sd6r, door6 });
+    ok(!bm1 && bm2, `(6g) where the birth moves with every write, the journal says it once by name at the second refusal of one name (${bm1} → ${bm2})`);
     ok(rs6.file && !rs6.rowOnDisk && !rs6.served && rs6r.file && rs6r.rowOnDisk && rs6r.served
-      && !tp6.dead && !tp6.deadW && tp6.mine && tp6r.dead && tp6r.deadW
+      && !tp6.dead && !tp6.deadW && !tp6.mine && tp6r.dead && tp6r.deadW && tp6r.mine
       && bn6.made && (bn6.formed === false || (bn6.recorded && bn6.bad === 'not-this-file' && !bn6.seeded && bn6r.formed && bn6r.seeded))
       && J(lf6.before) === J([true, true]) && !lf6.a && !lf6.aFile && lf6.b && lf6.bFile && lf6r.a
       && !rc6.written && !rc6.row && !rc6.file && rc6.coherent && rc6r.written && !rc6r.coherent,
-      `(6) THE SMALL FOLLOW (r10619): (a) ACROSS A RESTART — the archive's unlink held for ever, the file on disk (${rs6.file}): the index on disk names its row ${rs6.rowOnDisk}, served in the next life ${rs6.served}; RED (the index written after the unlinks): ${rs6r.rowOnDisk}, served ${rs6r.served}. (b) A DEAD WRITE's TEMPS go at the first load, the index unread (${!tp6.dead && !tp6.deadW}), this life's own stays (${tp6.mine}); RED: they stay (${tp6r.dead && tp6r.deadW}). (c) THE VERY CONTENT: the state records its file's birth (${bn6.recorded}); the old state under a rewritten file's numbers ${bn6.formed === false ? 'NOT FORMED here (this file system gives no birth: the life rule below stands for it)' : `refused (${bn6.bad}), seeded ${bn6.seeded}; RED (the birth check cut): seeded ${bn6r.seeded}`}; with no birth, a row written in another life is swept and never served (${!lf6.a && !lf6.aFile}), one with a birth stays (${lf6.b}); RED: served (${lf6r.a}). (d) A NEW STATE WHILE ITS NAME's OLD FILE IS BEING REMOVED is not written (${!rc6.written}): row ${rc6.row}, file ${rc6.file}; RED: written ${rc6r.written}, then its file taken under its row (row ${rc6r.row}, file ${rc6r.file})`,
+      `(6) THE SMALL FOLLOW (r10619): (a) ACROSS A RESTART — the archive's unlink held for ever, the file on disk (${rs6.file}): the index on disk names its row ${rs6.rowOnDisk}, served in the next life ${rs6.served}; RED (the index written after the unlinks): ${rs6r.rowOnDisk}, served ${rs6r.served}. (b) A DEAD WRITE's TEMPS go at the first load, the index unread, whatever their number — this process's own too (${!tp6.dead && !tp6.deadW && !tp6.mine}); RED (the sweep cut): they stay (${tp6r.dead && tp6r.deadW && tp6r.mine}). (c) THE VERY CONTENT: the state records its file's birth (${bn6.recorded}); the old state under a rewritten file's numbers ${bn6.formed === false ? 'NOT FORMED here (this file system gives no birth: the life rule below stands for it)' : `refused (${bn6.bad}), seeded ${bn6.seeded}; RED (the birth check cut): seeded ${bn6r.seeded}`}; with no birth, a row written in another life is swept and never served (${!lf6.a && !lf6.aFile}), one with a birth stays (${lf6.b}); RED: served (${lf6r.a}). (d) A NEW STATE WHILE ITS NAME's OLD FILE IS BEING REMOVED is not written (${!rc6.written}): row ${rc6.row}, file ${rc6.file}; RED: written ${rc6r.written}, then its file taken under its row (row ${rc6r.row}, file ${rc6r.file})`,
       { rs6, rs6r, tp6, tp6r, bn6, bn6r, lf6, lf6r, rc6, rc6r });
     // the drop marks: one a conversation, the oldest let go past LAST_DROP_MAX (r10389 (5))
     KSq._setDirForTest(path.join(KDQ, 'marks')); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false); KSq.dir(); await KSq.load();
@@ -2213,5 +2295,6 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
   } finally { CXq.transcriptConvertAsync = realQ; resetQ(CXq); CXq._passesForTest(null, null); KSq._setWriterForTest(null); KSq._setCeilingForTest(null); KSq.reachBy(null); KSq._setDirForTest(KDQ); }
 }
 
-console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
+const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';   // R3: the closing line names every leg not formed
+console.log(fail ? `✗ ${fail} failed, ${pass} passed${skipTail}` : `ALL PASS (${pass}${skipTail})`);
 process.exit(fail ? 1 : 0);
