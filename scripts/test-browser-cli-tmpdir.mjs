@@ -43,7 +43,6 @@ export const TABLE = Object.freeze({
   'scripts/test-browser-hidden-paint.mjs': ['inherits', 'kenv ← BASE_ENV, a copy of process.env'],
   'scripts/test-browser-passkey-chrome.mjs': ['inherits', 'env ← BASE_ENV, a copy of process.env'],
   'scripts/test-browser-site-reset-chrome.mjs': ['inherits', 'env ← BASE_ENV, a copy of process.env'],
-  'scripts/test-vault-login-chrome.mjs': ['inherits', 'env ← BASE_ENV, a copy of process.env'],
   // no-run-dir
   'scripts/test-browser-backend.mjs': ['no-run-dir', 'cliEnv runs only backend / blocked (the CLI\'s own verbs)'],
   'scripts/test-browser-identity-census.mjs': ['no-run-dir', 'only the CLI\'s own verbs, and children (refused before the run directory)'],
