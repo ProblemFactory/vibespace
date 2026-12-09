@@ -495,8 +495,13 @@ function fill(en, j, t0) {
   const engF = path.join(wt, 'src/server/channels-engine.js'), engReal = fs.readFileSync(engF, 'utf8');
   const SPLIT = "    for (const rec of adapterRecords().adapters.slice()) loopTurn(() => { if (stopped) return; bootStep(`caps-rejudge ${rec.id}`, () => { rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });";
   const WHOLE = "    loopTurn(() => { if (stopped) return; bootStep('caps-rejudge', () => { for (const rec of adapterRecords().adapters.slice()) rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });";
-  check('control setup: the copy holds the split\'s line once', engReal.split(SPLIT).length === 2);
-  fs.writeFileSync(engF, engReal.replace(SPLIT, WHOLE));
+  // since the caps re-judge unit (主开发 r12087 / r12088) each re-judge's head is the index's count (O(1)), so the whole re-judge in ONE
+  // turn costs that turn nothing: the copy plants back the release's size probe too (a for-in over the whole index, once an account),
+  // the cost the split was made to keep apart — the red shows what the split and the count each keep under the law
+  const PROBE_NOW = "      const cnt = typeof store.index.count === 'function' ? store.index.count() : NaN;\n      const big = !(Number.isFinite(cnt) && cnt <= WALK.syncRows);\n";
+  const PROBE_RELEASE = "      let big = 0; for (const k in store.index.rows()) if (++big > WALK.syncRows) break;\n      big = big > WALK.syncRows;\n";
+  check('control setup: the copy holds the split\'s line once and the count\'s probe once', engReal.split(SPLIT).length === 2 && engReal.split(PROBE_NOW).length === 2);
+  fs.writeFileSync(engF, engReal.replace(SPLIT, WHOLE).replace(PROBE_NOW, PROBE_RELEASE));
   ctlStart('chan-red'); boot('chan-red');
   await ready();
   const trR = await traced((st) => st.some((s) => s.name === 'caps-rejudge'));
@@ -509,8 +514,8 @@ function fill(en, j, t0) {
   // r7457 (B): the red control keeps its STRUCTURE check everywhere (the plant took: ONE step «caps-rejudge», no account's own step);
   // its CLOCK (that one turn at or over the law) is judged on the box only, the same named skip on the hosted runner
   const perAcctR = ((trR && trR.steps) || []).filter((s) => /^caps-rejudge /.test(s.name));
-  check(`RED's plant took (the re-judge moved whole into ONE turn after start()): one step «caps-rejudge»${whole ? ` (${whole.ms} ms)` : ' NOT seen'}, ${perAcctR.length} account steps of its own`, !!whole && perAcctR.length === 0, { whole, perAcct: perAcctR.map((x) => x.name) });
-  const redClock = `RED (the re-judge moved whole into ONE turn after start()): its step ${whole ? whole.ms : '?'} ms, its turn ${redGap ? gapWords(redGap) : 'not seen'} — at or over the law: the split is what keeps it`;
+  check(`RED's plant took (the re-judge moved whole into ONE turn after start(), the release's probe back): one step «caps-rejudge»${whole ? ` (${whole.ms} ms)` : ' NOT seen'}, ${perAcctR.length} account steps of its own`, !!whole && perAcctR.length === 0, { whole, perAcct: perAcctR.map((x) => x.name) });
+  const redClock = `RED (the re-judge moved whole into ONE turn after start(), the release's walking size probe planted back): its step ${whole ? whole.ms : '?'} ms, its turn ${redGap ? gapWords(redGap) : 'not seen'} — at or over the law: the split and the count each keep it`;
   if (HOSTED) console.log(`  ⊘ SKIP: ${redClock} — NOT JUDGED on the hosted runner (GITHUB_ACTIONS=true): a red control's clock is judged on the box only, as its law (主开发 r7457 (B), the form of r2955); its plant is judged by its structure check above`);
   else check(redClock, !!whole && whole.ms >= LAW_MS && !!redGap && redGap.held >= LAW_MS, { whole, redGap });
   fs.rmSync(CH, { recursive: true, force: true }); fs.renameSync(SHAPE_CH, CH); fs.rmSync(STAND, { recursive: true, force: true });
