@@ -2,7 +2,8 @@
 // test-pod-release-call — row B-079b, unit K2 (主开发 r6837 / r6876 / r6903; design round 3, the owner's standing service): the
 // hub's ONE signed call to the fleet's release service (src/server/pod-update-engine.js afterConsentLanded, over K1's wire
 // src/pod-release-wire.js). FAST and in-process: a loopback express app for the person's page, an in-process fake service on
-// 127.0.0.1 that opens every request with the wire's own openRequest, a store writer whose answer a leg holds, an injected clock.
+// the run's own loopback address (主开发 r10826: never 127.0.0.1) that opens every request with the wire's own openRequest, a store
+// writer whose answer a leg holds, an injected clock.
 // Every seed is made at run time; every name is made up; nothing leaves the box (a stand-in resolver for the one name leg).
 // THE LEGS, each with its red control where one can bite:
 //   every closed answer (released, maybe, held, refused with each code) — the service sees who = the instance name, verified
@@ -29,6 +30,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import net from 'node:net';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
@@ -36,6 +38,22 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require('express');
+// 主开发 r10826: EACH RUN's STAND-INS LISTEN ON A LOOPBACK ADDRESS OF THE RUN's OWN, by construction — never 127.0.0.1. Linux answers the
+// whole of 127/8 on loopback; the address is drawn from this process's number p as 127.(64 + (p >> 16 & 63)).(p >> 8 & 255).(p & 255): no
+// two live runs share it, so an engine of another run still calling its own ended road (its port number handed again by the kernel to the
+// next listener, in any process) can never reach a stand-in of this run — the kit's red at load 46 («NO STRANGER … no world of this run»).
+// Every listen of the suite takes it (the stand-ins, the page's app, the refused connection's dead port). A bind there REFUSED is NOT
+// FORMED by name and counted in the closing line — never a silent fallback to 127.0.0.1
+const ownLoopback = (p, band = 64) => `127.${band + ((p >> 16) & 63)}.${(p >> 8) & 255}.${p & 255}`;
+const HOST = ownLoopback(process.pid);
+const unformed = [];
+const notFormed = (tag, why) => { unformed.push(tag); console.log(`  - SKIP — NOT FORMED: ${tag}: ${why}`); };
+const nfTail = () => (unformed.length ? `, ${unformed.length} NOT FORMED: ${unformed.join('; ')}` : '');
+/** listen at host:port → null, or the refusal's code (the server's own error, never thrown) */
+const listenAt = (server, port, host) => new Promise((resolve) => { const no = (e) => resolve((e && (e.code || e.message)) || 'refused'); server.once('error', no); server.listen(port, host, () => { server.off('error', no); resolve(null); }); });
+{ const probe = http.createServer(), why = await listenAt(probe, 0, HOST); if (!why) await new Promise((r) => probe.close(() => r()));
+  if (why) { notFormed(`the run's own loopback address ${HOST}`, `its bind was refused (${why}) — no stand-in of this run listens on 127.0.0.1 instead`); console.log(`\nALL PASS (0${nfTail()})`); process.exit(0); } }
+console.log(`  · r10826: this run's own loopback address ${HOST} (process ${process.pid}) — every listen of the suite takes it`);
 
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof n !== 'string') throw new TypeError(`ok(cond, name): the name is a ${typeof n} — the arguments are swapped`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 600) : '')); } };
@@ -83,7 +101,7 @@ const capture = () => { const lines = []; return { lines, log: { log: (...a) => 
 
 const services = [], open = [], leftOpen = [];   // r8667: a world still open when the next begins, by the line that began the next
 /** THE FAKE SERVICE: opens every request with the wire's own openRequest under the row's public key, then answers as told */
-async function serviceOf(mode = { state: 'released' }, { seed: worldSeed, apart } = {}) {   // `worldSeed`: a second address of the SAME world (the redirect leg's)
+async function serviceOf(mode = { state: 'released' }, { seed: worldSeed, apart, host = HOST, port = 0 } = {}) {   // `worldSeed`: a second address of the SAME world (the redirect leg's)
   // `connected` (主开发 r8326 / r8330): each connection the stand-in ACCEPTS — a fact that forms even when the engine's own limit ends
   // the request before the stand-in has read its body whole (`asked` counts only a body read to its end, on the same loop)
   // 主开发 r8667: EACH WORLD ITS OWN MARK — the stand-in's own seed (its road carries it), so an ask signed for ANOTHER world (an engine
@@ -111,8 +129,9 @@ async function serviceOf(mode = { state: 'released' }, { seed: worldSeed, apart 
     });
   });
   s.server.on('connection', (c) => { s.connected++; s.sockets.add(c); c.on('close', () => s.sockets.delete(c)); });
-  await new Promise((r) => s.server.listen(0, '127.0.0.1', r));
-  s.origin = `http://127.0.0.1:${s.server.address().port}`;
+  { const why = await listenAt(s.server, port, host);   // r10826: the run's own address; an explicit port (the control's) refused is the caller's NOT FORMED
+    if (why) { s.refused = `${host}:${port} ${why}`; if (port) return s; throw new Error(`the stand-in's bind at ${host}:0 was refused (${why}) after the run's own address formed`); } }
+  s.origin = `http://${host}:${s.server.address().port}`;
   s.road = { url: s.origin, key: seed };   // r8667: this world's own key
   // a held reply, written now; `read` counts each one the ENGINE has read: its connection closes only after the engine's end()
   // read the whole answer and handed it on (the engine and the stand-in share this process, so its answer() has run by then)
@@ -146,11 +165,11 @@ async function serve(o = {}) {
   const env = o.env || { ...CLUSTER_ENV };
   const eng = (o.mod || ENG).create({ app, dataDir, presets, env, appVersion: '2.400.0', broadcast: (m) => pushes.push(m), log: cap.log, now: () => clock.t,
     writer, readStamp: () => Promise.resolve({ version: '9.9.8' }), ...(o.kind ? { kind: o.kind } : {}), callLimits: { timeoutMs: 2000, retryMs: 40, jitterMs: 0, ...(o.limits || {}) } });
-  const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const srv = http.createServer(app); { const why = await listenAt(srv, 0, HOST); if (why) throw new Error(`the page's app bind at ${HOST}:0 was refused (${why}) after the run's own address formed`); }
   const port = srv.address().port;
   const call = (method, p, body, headers = {}) => new Promise((resolve, reject) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const req = http.request({ host: '127.0.0.1', port, method, path: p, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } }, (res) => {
+    const req = http.request({ host: HOST, port, method, path: p, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } }, (res) => {
       let b = ''; res.setEncoding('utf8'); res.on('data', (c) => { b += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { } resolve({ status: res.statusCode, body: j }); });
     });
     req.on('error', reject); if (data) req.write(data); req.end();
@@ -263,9 +282,9 @@ console.log('a hang, a name that does not resolve and a refused connection are u
   await named.post(CONSENT, { id: T.id });
   ok(await settled(named) && named.state() === 'unreached', 'a name that does not resolve (a stand-in resolver: nothing asks the network) is unreached', named.rel());
   await named.close();
-  const gone = http.createServer(); await new Promise((r) => gone.listen(0, '127.0.0.1', r));
+  const gone = http.createServer(); { const why = await listenAt(gone, 0, HOST); if (why) throw new Error(`the dead port's bind at ${HOST}:0 was refused (${why})`); }
   const port = gone.address().port; await new Promise((r) => gone.close(r));
-  const closed = await serve({ presets: presetsOf({ road: { url: `http://127.0.0.1:${port}`, key: SEED } }), limits: { retryMs: 5000 } });
+  const closed = await serve({ presets: presetsOf({ road: { url: `http://${HOST}:${port}`, key: SEED } }), limits: { retryMs: 5000 } });
   await closed.post(CONSENT, { id: T.id });
   ok(await settled(closed) && closed.state() === 'unreached', 'a refused connection is unreached', closed.rel());
   await closed.close();
@@ -384,7 +403,7 @@ console.log('a wish read from the file at the start makes NO call: it is late (r
 // ═══ NO ROAD, A LOCAL BOX, A PAUSED TARGET ═════════════════════════════════
 console.log('no road, a malformed road, a local box, a paused target: no call');
 {
-  for (const [what, road] of [['no road', null], ['a road with a path', { url: 'http://127.0.0.1:9/x', key: SEED }], ['a road with a short key', { url: 'http://127.0.0.1:9', key: SEED.slice(1) }]]) {
+  for (const [what, road] of [['no road', null], ['a road with a path', { url: `http://${HOST}:9/x`, key: SEED }], ['a road with a short key', { url: `http://${HOST}:9`, key: SEED.slice(1) }]]) {
     const s = await serve({ presets: presetsOf({ road }) });
     const c = await s.post(CONSENT, { id: T.id });
     await sleep(60);
@@ -559,11 +578,39 @@ console.log('r8715: every world ends before the next begins, and a stranger is a
     'RED control: an ask signed for world A at world B\'s address is a stranger, named with its stand-in, its sender\'s world and its time (the judge below bites)', named);
   for (const x of apart) await x.close();
 }
+console.log('主开发 r10826: THE CONTROL BY PLACEMENT — two stand-ins one after the other on ONE port number, the first\'s engine still calling');
+{ // each placement: stand-in A at `first` (port 0: its number P), an engine on A's road answered «held» (its retry armed; held and unreached
+  // alike arm one, every 40 ms here); A closes; stand-in B listens at `second` on the SAME number P. Each wait ends on a FACT under ONE named
+  // bound, PLACE_WAIT_MS: A's ask read, then TWO armings of the engine's retry after B listened (the engine asks its random() once per
+  // arming: the call between them began with B listening). ON ONE SHARED ADDRESS (both at the run's own, as every run once shared 127.0.0.1)
+  // B reads the first's ask as a STRANGER, named; EACH ON ITS RUN's OWN ADDRESS (A at this run's, B at a second address of this run's own,
+  // standing for another run's) the first's call is REFUSED at the connection and nothing reaches B. A bind refused, or a fact not seen
+  // within the bound, is that placement NOT FORMED, by name
+  const PLACE_WAIT_MS = 10000, TWIN = ownLoopback(process.pid, 128);
+  const doorAt = (port, host) => new Promise((r) => { const c = net.connect(port, host); c.once('connect', () => { c.destroy(); r('connected'); }); c.once('error', (e) => r(e.code || e.message)); });
+  const place = async (first, second) => { const apart = [];
+    const A = await serviceOf({ state: 'held' }, { apart, host: first });
+    let arms = 0; const s = await serve({ presets: presetsOf({ road: A.road }), limits: { random: () => { arms++; return 0; } } });
+    await s.post(CONSENT, { id: T.id });
+    if (!(await until(() => A.asked >= 1 && arms >= 1, PLACE_WAIT_MS))) { await s.close(); await A.close(); return { nf: `A's ask and the engine's first arming not seen within PLACE_WAIT_MS (${PLACE_WAIT_MS / 1000} s)` }; }
+    const P = A.server.address().port; await A.close();
+    const B = await serviceOf({ state: 'released' }, { apart, host: second, port: P });
+    if (B.refused) { await s.close(); return { nf: `B's bind refused at ${B.refused}` }; }
+    const arms0 = arms;
+    if (!(await until(() => arms >= arms0 + 2, PLACE_WAIT_MS))) { await s.close(); await B.close(); return { nf: `two armings after B listened not seen within PLACE_WAIT_MS (${PLACE_WAIT_MS / 1000} s)` }; }
+    const door = await doorAt(P, first), state = s.state(); await s.close(); await B.close();
+    return { P, door, state, B: { connected: B.connected, strangers: B.strangers, asked: B.asked }, named: strangersOf([B], [A, B]), sender: `${A.made} ${A.origin}` };
+  };
+  const shared = await place(HOST, HOST), own = await place(HOST, TWIN);
+  for (const [what, r] of [['the shared placement', shared], ['the own placement', own]]) if (r.nf) notFormed(`r10826 control, ${what}`, r.nf);
+  if (!shared.nf && !own.nf) ok(shared.B.strangers >= 1 && shared.named.some((x) => x.sender === shared.sender) && shared.door === 'connected' && own.B.connected === 0 && own.B.strangers === 0 && own.door === 'ECONNREFUSED' && own.state === 'unreached',
+    `r10826 CONTROL — two stand-ins one after the other on ONE port number, the first's engine still calling: on ONE shared address the second reads the first's ask as a STRANGER, named (${shared.named.length}, its sender the first's world); each on its run's own address the first's call is REFUSED at the connection (${own.door}) and nothing reaches the second (${own.B.connected} connection(s))`, { shared, own });
+}
 ok(leftOpen.length === 0, 'r8667: every world ENDS its engine before the next begins (none still open when a new one starts)', leftOpen);
 { const named = strangersOf(services);   // r8715: with every world ended first, a stranger can only be an engine still calling after its world ended
-  ok(named.length === 0, 'r8715: NO STRANGER — no ask signed for another world reached any stand-in (each named: its stand-in, its sender\'s world, ms since the stand-in was made)', named); }
+  ok(named.length === 0, 'r8715: NO STRANGER — no ask signed for another world reached any stand-in (each named: its stand-in, its sender\'s world, ms since the stand-in was made) — r10826: every stand-in listens on the run\'s own loopback address, drawn from its process number p as 127.(64 + p>>16).(p>>8 & 255).(p & 255), never 127.0.0.1', named); }
 for (const s of open) { try { await s.close(); } catch { } }
 for (const s of services) { try { await s.close(); } catch { } }
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 11 })) ok(row.pass, row.name, row.detail);
-console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
+console.log(fail ? `\n${fail} FAILED (${pass} passed${nfTail()})` : `\nALL PASS (${pass}${nfTail()})`);   // r10826: NOT FORMED counted here, by name
 process.exit(fail ? 1 : 0);
