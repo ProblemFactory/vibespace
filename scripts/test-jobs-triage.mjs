@@ -3467,5 +3467,58 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   ok(ENX.said === 0, 'CONTROL (unsaid, in a copy): the folder is left with no word (red)', ENX);
 }
 
+// ── B-574d's jobs slice, its LAST debt site (主开发 r10912): the engine's init makes the job-logs folder OFF THE LOOP — no synchronous mkdir
+// at init; the folder stands after it (waited for as a fact, bounded); a FILE planted where the folder goes: the init does not throw, the
+// engine is ready, and the failure is said once. RED: the release's synchronous mkdir at init, in a copy
+{
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const SWl = require(path.join(ROOT, 'src/store-writer.js')), MJl = mutantCopies('jobs-init-logs', ROOT), JSl = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
+  const initScene = async (Mod, tag, plant = false) => {
+    const d = mkDir('jobs-init-logs-' + tag), said = [], logs = path.join(d, 'job-logs');
+    fs.writeFileSync(path.join(d, 'jobs.json'), '[]');
+    if (plant) fs.writeFileSync(logs, 'not a folder');
+    const w = SWl.create({ log: { warn() { }, log() { }, error() { } }, graceMs: 5000 });
+    const oMk = fs.mkdirSync; let syncMk = 0, J = null, threw = null;
+    fs.mkdirSync = function (p, ...r) { if (path.resolve(String(p)) === path.resolve(logs)) syncMk++; return oMk.call(this, p, ...r); };
+    try { J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: (...x) => said.push(x.join(' ')), archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 } }); J.init(); }
+    catch (e) { threw = e.message; } finally { fs.mkdirSync = oMk; }
+    const isDir = () => { try { return fs.statSync(logs).isDirectory(); } catch { return false; } };
+    const failSaid = () => said.filter((l) => /the job-logs folder could not be made/.test(l)).length;
+    for (let i = 0; i < 400 && !(plant ? failSaid() > 0 : isDir()); i++) await nap(5);   // the fact, waited for (bound 2 s)
+    const out = { syncMk, threw, ready: !!(J && J.ready), dir: isDir(), failSaid: failSaid() };
+    try { J && J.shutdown(); } catch { } try { w.stop(); } catch { }
+    return out;
+  };
+  const LI = await initScene({ JobManager }, 'cure');
+  ok(LI.syncMk === 0 && LI.dir && LI.ready && !LI.threw, 'B-574d jobs slice, its last debt site (r10912): the engine\'s init makes the job-logs folder OFF THE LOOP — no synchronous mkdir at init; the folder stands after it', LI);
+  const LP = await initScene({ JobManager }, 'planted', true);
+  ok(LP.syncMk === 0 && LP.ready && !LP.threw && LP.failSaid === 1, 'a file planted where the job-logs folder goes: the init does not throw, the engine is ready, the failure said once (a start says its own)', LP);
+  const LOGS_A = "      fs.promises.mkdir(this.logsDir, { recursive: true }).catch(";
+  ok(JSl.split(LOGS_A).length === 2, 'control setup: the init\'s off-loop folder is found once');
+  const LX = await initScene(MJl.load('src/jobs.js', anchored(JSl, LOGS_A, "      fs.mkdirSync(this.logsDir, { recursive: true }); /* MUTANT: the release's synchronous mkdir */ Promise.resolve().catch(", 'init-logs-sync'), 'init-logs-sync'), 'red');
+  ok(LX.syncMk === 1, 'RED (the release\'s synchronous mkdir at init, in a copy): the init makes the folder on the loop (the law above bites)', LX);
+  // the init's synchronous mkdir had also made the engine's DATA folder (job-logs under it, recursive): a data folder that does not exist
+  // yet is now made by the lock's own write, on the writer's thread (makeDir) — a create asked AT ONCE after the init is not refused.
+  // RED: no makeDir — the lock's first write meets no folder (the off-loop mkdir and the writer's retry land it only later)
+  const freshScene = async (Mod, tag) => {
+    const root = mkDir('jobs-init-fresh-' + tag), d = path.join(root, 'not-made-yet'), wl = [], w = SWl.create({ log: { warn: (s) => wl.push(String(s)), log() { }, error() { } }, graceMs: 5000 });
+    let J = null, made = null;
+    try {
+      J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 } }); J.init();
+      // the fact waited for (bound 2 s): the lock's FIRST write answered — landed, or said not written by the writer — then a create at once
+      for (let i = 0; i < 400 && !fs.existsSync(path.join(d, 'jobs.lock')) && !wl.some((s) => /jobs-lock\.write not written/.test(s)); i++) await nap(5);
+      const r = J.create({ kind: 'task', name: 'made-up create', cmd: { argv: ['/bin/true'], cwd: root }, owner: {} }, { isUser: true });
+      made = { lock: fs.existsSync(path.join(d, 'jobs.lock')), created: !!(r && r.job), error: r && r.error ? String(r.error).slice(0, 80) : null };
+    } finally { try { J && J.shutdown(); } catch { } try { w.stop(); } catch { } }
+    return made;
+  };
+  const FR = await freshScene({ JobManager }, 'cure');
+  ok(FR.lock && FR.created, 'a data folder that does not exist yet: the lock\'s own write makes it on the writer\'s thread — a create asked at once after the init is taken, the lock on disk', FR);
+  const LOCK_A = "    this._writer().dirty(this.lockFile, { name: 'jobs-lock.write', produce: () => storeBytes(mine), urgent: true, makeDir: true });";
+  ok(JSl.split(LOCK_A).length === 2, 'control setup: the lock\'s write asking its folder is found once');
+  const FX = await freshScene(MJl.load('src/jobs.js', anchored(JSl, LOCK_A, "    this._writer().dirty(this.lockFile, { name: 'jobs-lock.write', produce: () => storeBytes(mine), urgent: true }); /* MUTANT: no makeDir */", 'init-lock-nodir'), 'init-lock-nodir'), 'red');
+  ok(!FX.created && /not on disk yet/.test(FX.error || ''), 'RED (the lock\'s write without makeDir, in a copy): the lock\'s first write meets no folder — the create asked at once is refused, «not on disk yet» (the law above bites)', FX);
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
