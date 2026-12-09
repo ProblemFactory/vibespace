@@ -16,6 +16,7 @@
  * 500. Its error output is READ (bounded) for the names it could not read: file-made strings, drawn as text where a person reads them.
  */
 const fs = require('fs');
+const { StringDecoder } = require('string_decoder');   // 主开发 r10848 R2: one decoder a stream
 
 const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'EISDIR']);
 // the headers a caller sets for the BODY it means to send — a status that sends none takes them off (r10528 R2)
@@ -35,35 +36,60 @@ function fileReader(fp, res) {
   return rs;
 }
 
-const ZIP_LEFT_OUT = 18, ZIP_SAID_MAX = 16 * 1024, ZIP_TAIL_MAX = 4 * 1024, ZIP_NAMES = 5, ZIP_NAME_MAX = 160;
-/** what zip's error output says it left out: { n, names } — a name from each «could not open for reading: X» / «name not matched: X»
- *  line of its kept HEAD, shown as it is (its trailing spaces kept, a name past ZIP_NAME_MAX cut and marked «…»); the count from its
- *  closing «skipped: N», which stands at the output's END — read from its kept TAIL, so it stays true past the head's bound (r10638);
- *  at least the names it gave, at least 1 (18 means one or more) */
-function zipLeftOut(head, tail = '') {
+const ZIP_LEFT_OUT = 18, ZIP_SAID_MAX = 16 * 1024, ZIP_NAMES = 5, ZIP_NAME_MAX = 160, ZIP_LINE_MAX = 4 * 1024;
+/** 主开发 r10848 R1 / r10854 — AS MEASURED (the system's Zip 3.0, July 5th 2008, its archive to its output): WITHOUT -q its error output
+ *  carries «  adding: NAME …» for EVERY file, «zip warning: could not open for reading: NAME» for each file it could not read, and at its
+ *  end «files/entries read: N (…)  skipped: N (…)»; WITH -q it carries only «zip warning: Permission denied», once a file — NO name, NO
+ *  count. So neither road passes the quiet switch, and what is KEPT of the error output is the program's WARNING lines and its closing
+ *  COUNT line only: a per-file line is read and dropped as it comes — the pipe is always drained, and nothing is bounded by their number */
+const ZIP_KEEP = /zip warning:|could not open for reading|name not matched|not readable|skipped:\s*\d+/;
+const lastCountOf = (text) => { const ks = [...String(text || '').matchAll(/skipped:\s*(\d+)/g)]; return ks.length ? Number(ks[ks.length - 1][1]) : null; };
+/** what zip's kept lines say it left out: { n, names } — a name from each «could not open for reading: X» / «name not matched: X» line,
+ *  shown as it is (its trailing spaces kept, a name past ZIP_NAME_MAX cut and marked «…»), the first ZIP_NAMES. r10854: A COUNT IS SAID
+ *  ONLY WHEN THE PROGRAM SAID IT — its closing «skipped: N» (`count`, else read from the text); none read (another program's shape, an
+ *  output cut short, the quiet shape): `n` is null and the notice says NO number */
+function zipLeftOut(text, count = undefined) {
   const names = [];
-  for (const line of String(head || '').split('\n')) {
+  for (const line of String(text || '').split('\n')) {
     const m = /(?:could not open for reading|name not matched|not readable)\s*:\s(.*)$/.exec(line.replace(/\r$/, ''));
     if (m && m[1] && names.length < 1000) names.push(m[1].length > ZIP_NAME_MAX ? m[1].slice(0, ZIP_NAME_MAX) + '…' : m[1]);
   }
-  const ks = [...String(tail || head || '').matchAll(/skipped:\s*(\d+)/g)], k = ks.length ? ks[ks.length - 1] : null;
-  const n = Math.max(1, names.length, k ? Number(k[1]) || 0 : 0);
-  return { n, names: names.slice(0, ZIP_NAMES) };
+  const k = count === undefined ? lastCountOf(text) : count;
+  return { n: Number.isFinite(k) && k > 0 ? k : null, names: names.slice(0, ZIP_NAMES) };
 }
-/** the zip's error output kept bounded: its HEAD (the names) and its rolling TAIL (the closing count) */
+/** the zip's error output, kept: its warning lines (bounded) and its closing count — through ONE decoder for the whole stream (r10848 R2:
+ *  a name of several bytes a letter split across two chunks stays whole); a per-file line is dropped as it comes */
 function zipSaid() {
-  let head = '', tail = '';
-  return { add(b) { const s = String(b); if (head.length < ZIP_SAID_MAX) head += s.slice(0, ZIP_SAID_MAX - head.length); tail = (tail + s).slice(-ZIP_TAIL_MAX); }, leftOut: () => zipLeftOut(head, tail) };
+  const dec = new StringDecoder('utf8');
+  let kept = '', part = '', count = null;
+  const take = (line) => {
+    if (!ZIP_KEEP.test(line)) return;   // a per-file line («  adding: …»): read and dropped
+    const k = /skipped:\s*(\d+)/.exec(line); if (k) count = Number(k[1]);   // the closing count, kept whatever the kept text's bound
+    if (kept.length < ZIP_SAID_MAX) kept += (line + '\n').slice(0, ZIP_SAID_MAX - kept.length);
+  };
+  const feed = (s) => { const lines = (part + s).split('\n'); part = lines.pop(); if (part.length > ZIP_LINE_MAX) part = part.slice(0, ZIP_LINE_MAX); for (const l of lines) take(l); };
+  return {
+    add(b) { feed(typeof b === 'string' ? b : dec.write(b)); },
+    leftOut() { feed(dec.end()); if (part) { take(part); part = ''; } return zipLeftOut(kept, count); },
+  };
 }
 
-/** the person's words for a finished zip that left files out (r10638): { key, params, text } — `key` the i18n key the page words, `text`
- *  its English filled in ONE pass with a function (a name holding «{n}» or «$&» is shown as it is); `lo.unnamed`: the machine that made
- *  it handed no error output (the device road) — files were left out, not which */
+/** the person's words for a finished zip that left files out (r10638, r10854): { key, params, text } — `key` the i18n key the page words,
+ *  `text` its English filled in ONE pass with a function (a name holding «{n}» or «$&» is shown as it is). A number only where the program
+ *  said one; names only where it named them; `lo.unnamed`: the machine that made it handed no error output (the device road) */
+const ZIP_WORDS = Object.freeze({
+  counted: 'The zip of «{name}» was downloaded without {n} file(s) it could not read: {names}',
+  countedAmong: 'The zip of «{name}» was downloaded without {n} file(s) it could not read, among them: {names}',
+  countedUnnamed: 'The zip of «{name}» was downloaded without {n} file(s) it could not read (the archive program did not name them)',
+  namedUncounted: 'The zip of «{name}» was downloaded without some files it could not read, among them: {names} (the archive program said no number)',
+  neither: 'The zip of «{name}» was downloaded without some files it could not read (the archive program named none and said no number)',
+  device: 'The zip of «{name}» was downloaded without some files it could not read (the machine that made it did not name them)',
+});
 function zipLeftOutWords(base, lo) {
-  const n = Number(lo && lo.n) || 1, names = ((lo && lo.names) || []).join(', ');
-  const key = lo && lo.unnamed ? 'The zip of «{name}» was downloaded without some files it could not read (the machine that made it did not name them)' : names ? 'The zip of «{name}» was downloaded without {n} file(s) it could not read: {names}' : 'The zip of «{name}» was downloaded without {n} file(s) it could not read (the archive program did not name them)';
-  const params = { name: String(base), n, names };
-  return { key, params, text: key.replace(/\{(name|names|n)\}/g, (m, k) => String(params[k])) };
+  const names = (lo && lo.names) || [], k = lo ? Number(lo.n) : NaN, n = Number.isFinite(k) && k > 0 ? k : null;
+  const key = lo && lo.unnamed ? ZIP_WORDS.device : n != null ? (names.length ? (n > names.length ? ZIP_WORDS.countedAmong : ZIP_WORDS.counted) : ZIP_WORDS.countedUnnamed) : (names.length ? ZIP_WORDS.namedUncounted : ZIP_WORDS.neither);
+  const params = { name: String(base), n: n == null ? '' : n, names: names.join(', ') };
+  return { key, params, text: key.replace(/\{(name|names|n)\}/g, (m, p) => String(params[p])) };
 }
 
 /** the zip download's end by its own law — attached BEFORE the caller touches the child's stdout (主开发 r9801 (4): a start that failed has
@@ -95,4 +121,4 @@ function zipReply(child, res, { base = 'archive', notice = null } = {}) {
   res.on('close', () => { try { child.kill(); } catch { } });
 }
 
-module.exports = { fileReader, zipReply, zipLeftOut, zipSaid, zipLeftOutWords, ZIP_LEFT_OUT };
+module.exports = { fileReader, zipReply, zipLeftOut, zipSaid, zipLeftOutWords, ZIP_WORDS, ZIP_LEFT_OUT };

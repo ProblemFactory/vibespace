@@ -407,7 +407,8 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
     };
     const sink = new Writable({ write(chunk, _enc, cb) { handle(chunk).then(() => cb(), cb); } });
     const gz = format === 'tar.gz';
-    try { await pipeline(fs.createReadStream(file), gz ? zlib.createGunzip() : zlibIn.createZstdDecompress(), sink); }
+    // 主开发 r10848 (the closed grammar): the decompressor is made BEFORE the reader — nothing but plain nodes stands between the reader and the pipeline that hears it
+    try { const unpack = gz ? zlib.createGunzip() : zlibIn.createZstdDecompress(); await pipeline(fs.createReadStream(file), unpack, sink); }
     catch (e) { if (e && /^(?:build_[a-z_]+|disk)$/.test(String(e.code || ''))) throw e; throw named('build_unpack_failed', `the kernel archive is not a readable ${gz ? 'tar.gz' : 'tar.zst'} (${clip(e && e.message, 160)})`); }
     const end = parser.end();
     if (!end.ok) throw named('build_unpack_failed', `the kernel archive is not a whole tar: ${end.why}`);

@@ -158,11 +158,13 @@ try {
     const streamClaims = (src) => {
       const at = (needle, from = 0) => src.indexOf(needle, from);
       const r0 = at('reader = fs.createReadStream(safePath(src));'), g = at('if (!reader) return res.status(503)', r0), rl = at("reader.on('error', () => { });", r0), rc = at('count(reader);', r0);
+      const rr = at("if (srcHost) reader.on('error', () => { });", g);   // 主开发 r10848 R4: the REMOTE reader's own listener (its child's stdout), pinned again
       const w0 = at("{ w = fs.createWriteStream(part, { flags: 'wx' });"), we = at("w.on('error', reject);", w0), wp = at('reader.pipe(w);', w0);
       const o0 = at('const outStream = fs.createWriteStream(outPath);'), oe = at("outStream.on('error'", o0), sp = at('const child = spawn(cmd, args', o0), cg = at('if (!child.stdout)', o0), cp = at('child.stdout.pipe(outStream);', o0);
       return {
         'a reader that never started is refused before any stream is made': r0 >= 0 && g > r0 && g < rc && at('createWriteStream(part', r0) > g && at('const w = spawn(', r0) > g,
-        'the local reader heard before it is counted or piped': rl > r0 && rl < rc,
+        'the local reader heard at its creation (its very next statement)': r0 >= 0 && rl === r0 + 'reader = fs.createReadStream(safePath(src)); '.length,
+        'the remote reader heard before it is counted or piped': rr > g && rr < rc,
         'the write stream heard before the pipe': w0 >= 0 && we > w0 && wp > we,
         'the archive entry out stream heard at its creation': o0 >= 0 && oe > o0 && oe < sp,
         'an archive reader that never started refused before its pipe': sp > 0 && cg > sp && cg < cp,
@@ -173,6 +175,7 @@ try {
       ['the reader guard removed', 'a reader that never started is refused before any stream is made', streamClaims(anchored(filesSrc, /\n {2}if \(!reader\) return res\.status\(503\)[^\n]*/, '', 'stream-guard'))],
       ['the write stream order reverted', 'the write stream heard before the pipe', streamClaims(anchored(filesSrc, "{ w = fs.createWriteStream(part, { flags: 'wx' }); w.on('error', reject); w.once('open', () => { made = true; }); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w);", "{ w = fs.createWriteStream(part, { flags: 'wx' }); w.once('open', () => { made = true; }); reader.pipe(w); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject);", 'stream-order'))],
       ['the out stream listener removed', 'the archive entry out stream heard at its creation', streamClaims(anchored(filesSrc, "  outStream.on('error', (e) => { outErr = outErr || e; });\n", '', 'stream-out'))],
+      ['the remote reader\'s listener removed', 'the remote reader heard before it is counted or piped', streamClaims(anchored(filesSrc, "  if (srcHost) reader.on('error', () => { });", '  ;', 'stream-remote-reader'))],
     ].map(([what, claim, r]) => [what, claim, r[claim] === false && Object.entries(r).filter(([k, v]) => k !== claim && !v).length === 0]);
     ok(Object.values(sGreen).every(Boolean) && sReds.every(([, , flipped]) => flipped),
       `the stream law on the copy and archive roads: ${Object.entries(sGreen).map(([k, v]) => `${k} ${v ? '✓' : '✗'}`).join(' · ')}; RED each flips only its own claim: ${sReds.map(([w, , f]) => `${w} ${f}`).join(' · ')}`, { sGreen, sReds });
