@@ -7787,6 +7787,8 @@ export default {
   "Agent update to {to} waits: the hub wrote the fixed setting there; its service manager did not confirm it.": "代理升级到 {to} 暂缓：Hub 已在那里写入修复后的设置，但它的服务管理器没有确认。",
   "Agent update to {to} waits: the hub sent the fix there and its answer did not come back, so the fixed setting may be written.": "代理升级到 {to} 暂缓：Hub 已把修复发到那里，但没有收到应答，修复后的设置可能已经写入。",
   "Its service manager has loaded no file for it, so the hub did not change it.": "它的服务管理器没有为它加载任何文件，所以 Hub 没有改动它。",
+  "Agent update to {to} waits: its service is set not to start the agent again by itself, so this update would leave the machine with no agent.": "代理升级到 {to} 暂缓：它的服务被设置为不会自行再次启动代理，所以这次升级会让那台机器没有代理。",
+  "Its service does not start the agent again by itself after the agent exits, so the hub did not change it.": "代理退出后，它的服务不会自行再次启动代理，所以 Hub 没有改动它。",
   "Its own allow list leaves commands off, so the hub could not read its setting.": "它自己的允许列表关闭了命令，所以 Hub 无法读取它的设置。",
   "To fix it by hand, run these lines on that machine (they never restart the agent):": "手动修复：在那台机器上运行下面几行（它们不会重启代理）：",
   "The update then goes at the agent's next connection. To make one now, restart the agent (once the show prints KillMode=process, a restart keeps its chat conversations; its terminal windows over a dial link end with it):": "之后升级会在代理下次连接时进行。要立即连接，请重启代理（显示 KillMode=process 之后，重启会保留它的聊天对话；它经拨入连接打开的终端窗口会随之结束）：",

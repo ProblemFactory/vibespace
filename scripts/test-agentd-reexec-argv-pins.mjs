@@ -63,6 +63,10 @@ console.log('(g) B-43ba (主开发 r10388 (2a)): a supervised agent hands over b
     S({ SYSTEMD_EXEC_PID: '4241' }) === null && S({ SYSTEMD_EXEC_PID: '4242' }, 4242, CG('gnome-terminal-server.service')) === null && S({}) === null
     && R.supervisorOf({ env: { SYSTEMD_EXEC_PID: '4242' }, pid: 4242, cgroupText: CG(UNIT), unit: '' }).by === null && S({ SYSTEMD_EXEC_PID: '0' }, 0) === null
     && S({ SYSTEMD_EXEC_PID: '4242' }, 4242, CG('vibespace-device-agentd.service.d')) === null);
+  // 主开发 r10955 M2: ONE meaning of inside — the older kind's systemd line names the unit as the unified one does (src/agentd/reexec.js insideUnitOf)
+  const CG1 = (u) => `1:name=systemd:/user.slice/user-1000.slice/user@1000.service/app.slice/${u}\n`;
+  check('r10955 M2: supervisorOf reads the ONE meaning of inside — the older kind\'s line alone naming the unit, with the manager\'s own number, is systemd; another unit\'s line of that kind is not',
+    S({ SYSTEMD_EXEC_PID: '4242' }, 4242, CG1(UNIT)) === 'systemd' && S({ SYSTEMD_EXEC_PID: '4242' }, 4242, CG1('gnome-terminal-server.service')) === null && R.insideUnitOf('', UNIT) === null);
   // handOver with stand-ins: a server whose close answers at once, a successor's start counted, the exit and the release recorded
   const run = (H, supervised, releaseThrows = false) => {
     const w = { spawned: 0, exits: [], released: 0, lines: [] };
@@ -109,8 +113,8 @@ console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its 
   const GOOD = { Restart: 'always', KillMode: 'process', ActiveState: 'activating', SubState: 'auto-restart' };
   const V = (o = {}) => R.handBackVerdict({ env: { SYSTEMD_EXEC_PID: '4100' }, pid: 4242, cgroupText: CG(UNIT), unit: UNIT, show: GOOD, ...o });
   check('a successor under its unit, every read agreeing (Restart=always, KillMode=process, activating, auto-restart) ⇒ LEAVE', V().verdict === 'leave' && V().ask === true);
-  check('nothing is ASKED of the manager unless it is a successor inside its root\'s unit: no SYSTEMD_EXEC_PID (too old to say), the unit\'s own process, another cgroup',
-    V({ env: {} }).ask === false && V({ env: {} }).verdict === 'stay' && V({ env: { SYSTEMD_EXEC_PID: '4242' } }).ask === false && V({ cgroupText: CG('gnome-terminal-server.service') }).ask === false && V({ unit: '' }).ask === false);
+  check('nothing is ASKED of the manager unless it may be a successor inside its root\'s unit: the unit\'s own process by its SYSTEMD_EXEC_PID, another cgroup (r10955 M1: a MISSING variable is asked, below)',
+    V({ env: { SYSTEMD_EXEC_PID: '4242' } }).ask === false && V({ cgroupText: CG('gnome-terminal-server.service') }).ask === false && V({ unit: '' }).ask === false);
   const offs = [['Restart', 'on-failure'], ['KillMode', 'control-group'], ['KillMode', 'mixed'], ['ActiveState', 'active'], ['ActiveState', 'failed'], ['SubState', 'running'], ['SubState', 'dead']];
   check(`STAY when any read differs — ${offs.map(([k, v]) => `${k}=${v}`).join(', ')} — each said by name`, offs.every(([k, v]) => { const x = V({ show: { ...GOOD, [k]: v } }); return x.verdict === 'stay' && x.why.includes(`${k}=${v}`); }));
   check('STAY when the unit\'s state was not read (a show that failed or timed out) or a read is missing', V({ show: null }).verdict === 'stay' && V({ show: { Restart: 'always', KillMode: 'process', ActiveState: 'activating' } }).verdict === 'stay');
@@ -120,6 +124,21 @@ console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its 
   check('agentd.js asks it ONCE after the boot\'s listen; only a verdict that asks reaches the manager; each show off the loop (execFile, 3 s at most), ten seconds in all; LEAVE lets go of the lock and the socket before its exit 0',
     src.includes('  handBackCheck();   // B-43ba (2b)') && (src.match(/handBackCheck\(\)/g) || []).length === 2 && HB.includes("if (!handBackVerdict({ env, pid: process.pid, cgroupText, unit }).ask) return;")
     && /execFile\('systemctl', \['--user', 'show',[^\n]*\{ timeout: 3000, env: spawnEnv\(\), windowsHide: true \}/.test(HB) && HB.includes('Date.now() - t0 < 10000') && /letGoForRestart\(\);\n\s*exitDaemon\(0\)/.test(HB));
+  // 主开发 r10955 M1 / M3: NO SYSTEMD_EXEC_PID (a manager that never set it; a successor's environment is the OLD agent's) — the hand-back
+  // ASKS its manager all the same and leaves on the manager's own word: the same four words AND the unit's MainPID not its own
+  const CGO = (u) => `1:name=systemd:/user.slice/user-1000.slice/user@1000.service/app.slice/${u}\n`;
+  const NV = (o = {}) => V({ env: {}, show: { ...GOOD, MainPID: '0' }, ...o });
+  check('r10955 M1: no SYSTEMD_EXEC_PID, inside its unit, a start scheduled, its MainPID none (0) ⇒ ASKED, then LEAVE; a main that is another process ⇒ LEAVE',
+    V({ env: {} }).ask === true && NV().ask === true && NV().verdict === 'leave' && NV({ show: { ...GOOD, MainPID: '5150' } }).verdict === 'leave');
+  check('r10955 M1: no SYSTEMD_EXEC_PID and its manager names IT the unit\'s main ⇒ STAY, marked its own (r10958 (2): the check ends at that answer, silent); no MainPID read, or not a number ⇒ STAY',
+    NV({ show: { ...GOOD, MainPID: '4242' } }).verdict === 'stay' && NV({ show: { ...GOOD, MainPID: '4242' } }).own === true && V({ env: {}, show: GOOD }).verdict === 'stay' && !V({ env: {}, show: GOOD }).own && NV({ show: { ...GOOD, MainPID: 'x' } }).verdict === 'stay');
+  check('r10955 M3: the same on a line of the OLDER kind only ⇒ LEAVE (one meaning of inside); that kind\'s line of another unit ⇒ nothing asked',
+    NV({ cgroupText: CGO(UNIT) }).verdict === 'leave' && NV({ cgroupText: CGO('gnome-terminal-server.service') }).ask === false);
+  check('r10955 M1: where the variable IS present, today\'s road — the show asks the same four in the same order (handBackProps), no MainPID asked or needed; absent, the fifth is MainPID',
+    JSON.stringify(R.handBackProps({ SYSTEMD_EXEC_PID: '4100' })) === JSON.stringify(['ActiveState', 'SubState', 'Restart', 'KillMode']) && JSON.stringify(R.handBackProps({})) === JSON.stringify(['ActiveState', 'SubState', 'Restart', 'KillMode', 'MainPID'])
+    && V({ show: { ...GOOD, MainPID: '4242' } }).verdict === 'leave');
+  check('r10955 / r10958 (2): handBackCheck builds its one show line from handBackProps(env), and a verdict marked its own ends the check silently',
+    HB.includes("execFile('systemctl', ['--user', 'show', ...handBackProps(env).flatMap((p) => ['-p', p]), unit], { timeout: 3000, env: spawnEnv(), windowsHide: true }") && HB.includes('      if (v.own) return;') && HB.indexOf('if (v.own) return;') < HB.indexOf("if (v.verdict === 'leave')"));
   // r10402 (a): ONE let-go, ONE order — the socket first, the lock LAST and only while it is this agent's own; the supervised hand-over's release is the same helper
   check('r10402 (a): letGoForRestart lets go of the socket first and the lock LAST, only while lockIsOurs(); the supervised hand-over and the hand-back both use it',
     src.includes("function letGoForRestart() { try { fs.unlinkSync(SOCK); } catch { } if (lockIsOurs()) { try { fs.unlinkSync(LOCK); } catch { } } }") && src.includes('release: letGoForRestart, stay: () => {') && (src.match(/letGoForRestart\(\);/g) || []).length === 1);
@@ -141,6 +160,51 @@ console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its 
   const RED = M.load('src/agentd/reexec.js', anchored(RS, "['Restart', 'always'], ['KillMode', CURED_KILL_MODE], ['ActiveState', 'activating']", "['Restart', 'always'], ['ActiveState', 'activating']", 'the kill-mode guard taken away'), 'no-killmode');
   const red = RED.handBackVerdict({ env: { SYSTEMD_EXEC_PID: '4100' }, pid: 4242, cgroupText: CG(UNIT), unit: UNIT, show: { ...GOOD, KillMode: 'control-group' } });
   check('RED (the kill-mode guard taken away): under the OLD text (KillMode=control-group) the successor would LEAVE — the leg above is red on it', red.verdict === 'leave');
+  // 主开发 r10967: THE EARLY END ENDS THE ORDINARY START — no variable, inside, its unit ACTIVE and RUNNING (a running main), the manager
+  // naming THIS process its main: marked its own (handBackCheck returns at once: nothing more asked, no stay line); RED: the follow's
+  // first tip (8e61771c6), whose own-test stood behind the four words — a plain stay, unmarked, and the check asks on for ten seconds
+  const RUN = { ...GOOD, ActiveState: 'active', SubState: 'running', MainPID: '4242' };
+  const ordinary = V({ env: {}, show: RUN });
+  const EARLY = "  if (!said && /^[0-9]+$/.test(main) && main === String(pid)) return { ask: true, verdict: 'stay', own: true, why: 'no SYSTEMD_EXEC_PID, and its manager names it its unit\\'s main process' };   // r10958 (2): the ordinary start there\n";
+  const LATE = M.load('src/agentd/reexec.js', anchored(RS, EARLY, '', 'the early own-test taken away (the order of 8e61771c6)'), 'own-behind-four');
+  const lateV = LATE.handBackVerdict({ env: {}, pid: 4242, cgroupText: CG(UNIT), unit: UNIT, show: RUN });
+  check('r10967: no variable, inside, its unit active and running, its manager naming IT the main ⇒ STAY marked its own, before the four words (handBackCheck ends there: nothing more asked, nothing written)',
+    ordinary.verdict === 'stay' && ordinary.own === true && V({ env: {}, show: { ...RUN, MainPID: '5150' } }).own === undefined && V({ show: RUN }).own === undefined);
+  check('RED (8e61771c6, the own-test behind the four words): the same ordinary start stays UNMARKED (its unit reads ActiveState=active) — the check asks on and writes its stay line; the leg above is red on it', lateV.verdict === 'stay' && lateV.own !== true && /ActiveState=active/.test(lateV.why));
+  // RED (this tip, 1a0d9c211): its first line STAYS wherever the variable is absent, and nothing is asked
+  const TIP = M.load('src/agentd/reexec.js', anchored(RS, "  if (said && sep === String(pid)) return", "  if (!said) return { ask: false, verdict: 'stay', why: 'no SYSTEMD_EXEC_PID' };\n  if (sep === String(pid)) return", 'this tip: no variable, STAY at the first line'), 'tip-first-line');
+  const tipV = TIP.handBackVerdict({ env: {}, pid: 4242, cgroupText: CG(UNIT), unit: UNIT, show: { ...GOOD, MainPID: '0' } });
+  check('RED (this tip, 1a0d9c211): with no SYSTEMD_EXEC_PID the successor stays at its first line and its manager is never asked — the M1 legs above are red on it', tipV.verdict === 'stay' && tipV.ask === false);
+  // 主开发 r10955 M3, THE WHOLE SCENE, in process over a STAND-IN MANAGER (no real manager is asked): a cured unit (Restart=always,
+  // KillMode=process) on a manager that sets no SYSTEMD_EXEC_PID. The OLD agent (pid 1000, the unit's main) hands its update over the
+  // release's way: its detached successor (pid 2000, kept in the unit's group by KillMode=process) takes the lock, the old one exits,
+  // and the manager schedules the unit's restart (activating, auto-restart, MainPID 0), starting a new main every five seconds. The
+  // successor's check reads the stand-in's show once a second for ten seconds (handBackVerdict, with the props handBackProps names);
+  // a new main meets the lock: refused, or takes it. Walked for 30 s.
+  const scene = (RM) => {
+    const lock = { holder: 1000 }, mgr = { active: 'active', sub: 'running', main: 1000 }, starts = [];
+    lock.holder = 2000; mgr.active = 'activating'; mgr.sub = 'auto-restart'; mgr.main = 0;   // the release's hand-over: the successor, then the old one's exit
+    let left = false;
+    for (let sec = 1; sec <= 30; sec++) {
+      if (sec <= 10 && !left) {
+        const props = RM.handBackProps ? RM.handBackProps({}) : ['ActiveState', 'SubState', 'Restart', 'KillMode'];
+        const all = { ActiveState: mgr.active, SubState: mgr.sub, Restart: 'always', KillMode: 'process', MainPID: String(mgr.main) };
+        const show = Object.fromEntries(props.map((p) => [p, all[p]]));
+        const v = RM.handBackVerdict({ env: {}, pid: 2000, cgroupText: CG(UNIT), unit: UNIT, show });
+        if (v.verdict === 'leave') { lock.holder = null; left = true; }   // letGoForRestart: the socket, then the lock; exit 0
+      }
+      if (sec % 5 === 0 && mgr.active === 'activating') {   // the unit's scheduled start: a new main
+        const pid = 3000 + sec;
+        if (lock.holder === null) { lock.holder = pid; mgr.active = 'active'; mgr.sub = 'running'; mgr.main = pid; starts.push([sec, pid, 'took the lock']); }
+        else starts.push([sec, pid, 'refused: already running']);   // it exits; the manager schedules the next start
+      }
+    }
+    return { left, holder: lock.holder, starts, refused: starts.filter((x) => /refused/.test(x[2])).length, mains: starts.filter((x) => /took/.test(x[2])).length };
+  };
+  const sc = scene(R), scR = scene(TIP);
+  check(`r10955 M3, THE WHOLE SCENE over a stand-in manager: after the push the successor hands back on the manager's word, ONE agent holds the lock (the unit's next main, ${sc.holder}) and the unit's start is not refused again — ${JSON.stringify(sc.starts)}`,
+    sc.left === true && sc.mains === 1 && sc.refused === 0 && sc.holder >= 3000 && sc.starts.length === 1);
+  check(`RED (this tip): the successor never hands back, so every start of the unit is refused at its lock, for good — ${scR.refused} starts refused in 30 s`, scR.left === false && scR.holder === 2000 && scR.mains === 0 && scR.refused === 6);
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

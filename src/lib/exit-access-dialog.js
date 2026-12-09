@@ -89,6 +89,8 @@ export function unitCureText(c, now = Date.now()) {
   // r10606 R1: WHATEVER THE HUB CHANGED ON THE MACHINE IS SAID ON ITS ROW
   if (hd.wrote === 'yes') return t('Agent update to {to} waits: the hub wrote the fixed setting there; its service manager did not confirm it.', { to });
   if (hd.wrote === 'sent') return t('Agent update to {to} waits: the hub sent the fix there and its answer did not come back, so the fixed setting may be written.', { to });
+  // r10955 S1: the cured kill mode under a Restart other than always — the update's exit would leave the machine with no agent
+  if (hd.why === 'restart') return t('Agent update to {to} waits: its service is set not to start the agent again by itself, so this update would leave the machine with no agent.', { to });
   if (hd.read && hd.read !== 'process') return hd.inside === null ? t('Agent update to {to} waits: its setting may end its conversations when it updates (KillMode={read}).', { to, read: hd.read }) : t('Agent update to {to} waits: its setting ends its conversations when it updates (KillMode={read}).', { to, read: hd.read });
   const UNREAD = { silent: t('its service manager did not answer'), door: t('its command door did not answer'), 'commands-off': t('its own allow list leaves commands off') };
   return t('Agent update to {to} waits: its setting could not be read ({why}).', { to, why: UNREAD[hd.why] || t('its answer could not be read') });
@@ -111,6 +113,7 @@ export function unitCureSteps(h) {
     write: t('The fixed setting could not be written.'),
     readback: t('After the fix its service manager still reads KillMode={read}.', { read: hd.read || '?' }),
     'not-loaded': t('Its service manager has loaded no file for it, so the hub did not change it.'),
+    restart: t('Its service does not start the agent again by itself after the agent exits, so the hub did not change it.'),   // r10955 S1
     'commands-off': t('Its own allow list leaves commands off, so the hub could not read its setting.'),
   };
   const hand = Array.isArray(hd.hand) && hd.hand.length ? [t('To fix it by hand, run these lines on that machine (they never restart the agent):'), ...hd.hand.map(String)] : [];

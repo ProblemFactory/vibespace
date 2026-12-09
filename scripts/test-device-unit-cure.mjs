@@ -93,13 +93,13 @@ const ROOT = '/home/u/.vibespace/agentd', KEY = 'agentd', UNIT = UC.unitOf(KEY),
 const vars = { key: KEY, root: ROOT, node: NODE };
 const FORM_B = UC.render(UC.ACCEPTED_FORMS[1].text, vars), FORM_A = UC.render(UC.ACCEPTED_FORMS[0].text, vars), CURED = UC.render(UC.CURED_FORM, vars);
 const HAND = FORM_B.replace('RestartSec=5\n', 'RestartSec=5\nKillMode=process\nOOMPolicy=continue\n');   // the owner's hand command: two lines, no mark
-function answer({ root = ROOT, key = KEY, cg = `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${UNIT}`, kill = 'control-group', fragment = FPATH, file = FORM_B, link = false, noRoot = false, silent = null, noManager = false } = {}) {
+function answer({ root = ROOT, key = KEY, cg = `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${UNIT}`, kill = 'control-group', restart = 'always', fragment = FPATH, file = FORM_B, link = false, noRoot = false, silent = null, noManager = false } = {}) {
   if (noRoot) return 'VS-CURE NO-ROOT\n';
   const L = [`VS-CURE ROOT ${root}`, `VS-CURE KEY ${key}`, `VS-CURE PATH ${FPATH}`];
   if (cg) L.push(`VS-CURE CG ${cg}`);
   if (noManager) L.push('VS-CURE NO-MANAGER');
   if (silent !== null) L.push(`VS-CURE SHOW-FAILED ${silent}`);
-  else L.push(`VS-CURE SHOW KillMode=${kill}`, 'VS-CURE SHOW Restart=always', `VS-CURE SHOW FragmentPath=${fragment}`, 'VS-CURE SHOW DropInPaths=');
+  else L.push(`VS-CURE SHOW KillMode=${kill}`, `VS-CURE SHOW Restart=${restart}`, `VS-CURE SHOW FragmentPath=${fragment}`, 'VS-CURE SHOW DropInPaths=');
   if (link) L.push('VS-CURE LINK');
   else if (file === null) L.push('VS-CURE NO-FILE');
   else return L.join('\n') + '\nVS-CURE FILE-BEGIN\n' + file + 'VS-CURE-FILE-END\n';
@@ -154,6 +154,34 @@ function answer({ root = ROOT, key = KEY, cg = `0::/user.slice/user-1000.slice/u
   let threw = 0; for (const bad of [{ key: 'a;b', accepted: 'x', cured: 'y' }, { key: KEY, accepted: "it's", cured: 'y' }, { key: KEY }]) { try { UC.cureLine(bad); } catch { threw++; } }
   ok(threw === 3, 'cureLine refuses a key that is not an installer key, a text with a single quote, a missing text');
   ok(UC.asksFirst('linux') && !UC.asksFirst('darwin') && !UC.asksFirst('win32'), 'only a Linux agent is read first (macOS and Windows: today\'s update)');
+  // 主开发 r10955 M2: «INSIDE THE UNIT» HAS ONE MEANING — the same group lines walked through the hub's read (verdictOfRead's inside) and
+  // the agent's hand-back (handBackVerdict asks its manager only from inside); RED: today's pair (the agent's unified-line-only test)
+  const RX = require('../src/agentd/reexec.js');
+  const SUCC = { Restart: 'always', KillMode: 'process', ActiveState: 'activating', SubState: 'auto-restart' };
+  const PU = `/user.slice/user-1000.slice/user@1000.service/app.slice/${UNIT}`, PO = '/user.slice/user-1000.slice/user@1000.service/app.slice/gnome-terminal-server.service';
+  const CGS = [['a unified line', [`0::${PU}`], true], ['a line of the older kind', [`1:name=systemd:${PU}`], true], ['both', [`1:name=systemd:${PU}`, `0::${PU}`], true],
+    ['neither', [], null], ['a unified line of another unit', [`0::${PO}`], false], ['a line of the older kind of another unit', [`1:name=systemd:${PO}`], false]];
+  const hubOf = (cgs) => UC.verdictOfRead(answer({ cg: cgs.length ? cgs.join('\nVS-CURE CG ') : '' })).inside;
+  const agentOf = (RM, cgs) => RM.handBackVerdict({ env: { SYSTEMD_EXEC_PID: '4100' }, pid: 4242, cgroupText: cgs.join('\n') + '\n', unit: UNIT, show: SUCC }).ask;
+  const walk = (RM) => CGS.map(([name, cgs, want]) => ({ name, hub: hubOf(cgs), agent: agentOf(RM, cgs), want }));
+  const m2 = walk(RX);
+  ok(m2.every((x) => (x.hub === true) === x.agent && (x.want === true) === x.agent && (x.want === null) === (x.hub === null)),
+    `r10955 M2: «inside the unit» has ONE meaning — ${CGS.length} sets of group lines walked through the hub's read and the agent's hand-back: inside on a unified line, on the older kind's line, on both; not read on neither; outside on another unit's (either kind)`, m2);
+  const MM2 = mutantCopies('unit-cure-inside', REPO);
+  const RX2 = MM2.load('src/agentd/reexec.js', anchored(read('src/agentd/reexec.js'), "  if (!unit || insideUnitOf(cgroupText, unit) !== true) return { ask: false, verdict: 'stay', why: 'it is not inside the installer\\'s unit for its root' };",
+    "  const own = /^0::(.*)$/m.exec(String(cgroupText || ''));\n  if (!unit || !own || !own[1].endsWith('/' + unit)) return { ask: false, verdict: 'stay', why: 'it is not inside the installer\\'s unit for its root' };", "today's agent test, the unified line only"), 'inside-today');
+  const m2r = walk(RX2);
+  ok(m2r.some((x) => x.name === 'a line of the older kind' && x.hub === true && x.agent === false), 'RED (today\'s pair): on the older kind\'s line alone the hub says inside and the agent outside — the leg above is red on it', m2r);
+  // 主开发 r10955 S1: «CURED» ASKS WHAT THE EXIT-ONLY ROAD NEEDS — the cured kill mode under any other Restart is HELD «restart», nothing written
+  const s1 = V({ kill: 'process', restart: 'on-failure' }), s1n = V({ kill: 'process', restart: 'no' }), s1a = V({ kill: 'process' });
+  const MS1 = mutantCopies('unit-cure-restart', REPO);
+  const S1RED = MS1.load('src/device-unit-cure.js', anchored(read('src/device-unit-cure.js'), "  if (curedOf(show)) return show.Restart === 'always' ? { act: 'none', why: 'cured', ...base, inside, read } : { act: 'hold', why: 'restart', ...base, inside, read };",
+    "  if (curedOf(show)) return { act: 'none', why: 'cured', ...base, inside, read };", 'the release form: cured on the kill mode alone'), 'cured-killmode-only');
+  const s1r = S1RED.verdictOfRead(answer({ kill: 'process', restart: 'on-failure' }));
+  ok(s1.act === 'hold' && s1.why === 'restart' && s1.read === 'process' && s1n.why === 'restart' && s1a.act === 'none' && s1a.why === 'cured'
+    && UC.HOLD_WHYS.includes('restart') && UC.NOT_INSTALLERS.includes('restart') && !UC.HAND_CURES.includes('restart') && /would leave the machine with no agent/.test(UC.logWords(s1)),
+    'r10955 S1: KillMode=process with Restart=on-failure (or no) is HELD «restart» — nothing written, the install command replaces the file, no hand lines, the journal line says why; with Restart=always: cured, nothing to do', { s1, s1n, s1a });
+  ok(s1r.act === 'none' && s1r.why === 'cured', 'RED (the release form, cured on the kill mode alone): that machine reads «cured» and its update goes — its exit would leave it with no agent; the leg above is red on it', s1r);
 }
 
 // ── ③ THE TWO LINES, run by a real sh over a stand-in manager ──
@@ -432,6 +460,13 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
     'R4 (r10606): after the hand lines the person is told the update goes at the agent\'s next connection, and the restart that makes one now; then «Or» the install command', sHand);
   ok(/the hub wrote the fixed setting there; its service manager did not confirm it/.test(D.unitCureText({ held: { why: 'readback', read: 'control-group', inside: true, to: '2.369.440', wrote: 'yes' } })) && /its answer did not come back, so the fixed setting may be written/.test(D.unitCureText({ held: { why: 'door', to: '2.369.440', wrote: 'sent' } })) && !/wrote|sent the fix/.test(D.unitCureText({ held: { why: 'text', read: 'control-group', inside: true, to: '2.369.440' } })),
     'R1 (r10606): the row\'s ONE sentence says what the hub wrote (or sent) — and nothing of it where it wrote nothing');
+  // r10955 S1: the «restart» hold on the row (rewrites, no hand lines) and in the words
+  w.onAgentUpgrade('cure', { hostKey: 'host-dial-r', machine: 'Box', state: 'held', why: 'restart', read: 'process', key: KEY, inside: true, to: '2.369.440' });
+  const rr = w.rowOf('host-dial-r').cure.held;
+  const sRe = D.unitCureSteps(rowOf(rr)).split('\n');
+  ok(rr.rewrites === true && !rr.hand && !rr.restart && /its service is set not to start the agent again by itself, so this update would leave the machine with no agent/.test(D.unitCureText({ held: rr }))
+    && /does not start the agent again by itself after the agent exits/.test(sRe[0]) && sRe.some((l) => /^Run the install command again on that machine: .*REPLACES this file/.test(l)) && !sRe.some((l) => /^To fix it by hand|^Or /.test(l)),
+    'r10955 S1: the row of a «restart» hold says the service will not start the agent again by itself; its steps: why, then the install command that replaces the file — no hand lines, no «Or»', { rr, sRe });
   const sbm = read('src/lib/sidebar-mounts.js'), mag = read('src/lib/manage-agents.js');
   const FOLD = "const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\\n'), { summary: 'details', mono: true }) : null;";
   ok(gateOf(sbm.includes(FOLD)) && gateOf(mag.includes(FOLD)), 'the steps live one press away, in the house fold (plain-words techFold, «Details»), on the sidebar row and in Manage Agents (no new control)');
@@ -462,5 +497,29 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
   const MH = mutantCopies('unit-cure-ssh', REPO);
   const swR = await sshLeg(MH.load('src/hosts.js', anchored(HSRC, WIRE, '', 'the ssh road\'s wiring taken away'), 'no-ssh-wire').HostManager, 'red');
   ok(swR.heard.length === 0, 'RED (that line taken away): the ssh road\'s hold never reaches the row — the leg above is red on it', swR.heard);
+  // 主开发 r10955 S2: THE DIAL ROAD's ROW WIRING, by behaviour (it was a census row): a hold said by a dial-road agent reaches the machine's
+  // row by the host's id and name; RED: dial-pairing.js without that line — the update waits and the row is silent
+  const DSRC = read('src/server/dial-pairing.js');
+  const DWIRE = "      onUnitCure: (facts) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('cure', { ...(facts || {}), hostKey: h ? h.id : 'host-dial-' + deviceId, machine: (h && h.name) || deviceId }); },\n";
+  const dialLeg = async (DPM, tag) => {
+    const dir = path.join(tmp, 'dial-row-' + tag); fs.mkdirSync(path.join(dir, 'agentd'), { recursive: true });
+    const heard = [];
+    const hostsStub = { findByDeviceId: (d) => (d === 'dev-studio' ? { id: 'host-studio', name: 'studio' } : null), onAgentUpgrade: (ev, f) => { heard.push([ev, f]); }, noteAct: () => { }, actGateFor: () => null };
+    const DP = DPM.create({ rootDir: REPO, AGENTD_DIR: path.join(dir, 'agentd'), agentdHostToken: () => 'vsht_x', getHosts: () => hostsStub, getMounts: () => null,
+      getMachineMounts: () => ({ onMachineUnpaired() { } }), getPortForwards: () => ({ onMachineUnpaired() { } }), getExitProxy: () => ({ onMachineUnpaired() { } }) });
+    DP.agentdDials.set('dev-studio', { write: () => true, on: () => { }, destroy: () => { } });   // the dialed-in link stands in
+    const orig = DMs.prototype.connect;
+    DMs.prototype.connect = async function () { return {}; };   // nothing is said over it
+    let dm = null; try { dm = await DP.deviceForDial('dev-studio'); } finally { DMs.prototype.connect = orig; }   // the dial road's own door
+    dm._saidUnitCure({ act: 'hold', why: 'text', key: KEY, read: 'control-group', inside: true }, '2.369.100', '2.369.440');
+    try { dm.stop(); } catch { }
+    return { heard: heard.filter(([ev]) => ev === 'cure') };
+  };
+  const dw = await dialLeg(require('../src/server/dial-pairing.js'), 'real');
+  ok(dw.heard.length === 1 && dw.heard[0][1].hostKey === 'host-studio' && dw.heard[0][1].machine === 'studio' && dw.heard[0][1].state === 'held' && dw.heard[0][1].why === 'text',
+    'r10955 S2: the DIAL road (dial-pairing deviceForDial): a hold its agent\'s read found reaches the row\'s door by the host\'s id and name — the row says why and what to do', dw.heard);
+  const MD = mutantCopies('unit-cure-dial', REPO);
+  const dwR = await dialLeg(MD.load('src/server/dial-pairing.js', anchored(DSRC, DWIRE, '', 'the dial road\'s wiring taken away'), 'no-dial-wire'), 'red');
+  ok(dwR.heard.length === 0, 'RED (that line taken away): the dial road\'s hold never reaches the row — the update waits and the row is silent; the leg above is red on it', dwR.heard);
 }
 report();

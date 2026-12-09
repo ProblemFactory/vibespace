@@ -950,7 +950,7 @@ function pidCmdline(pid) {
 // EVERY original flag (--dial/--dial-token/--host-token/…). Extracted to a
 // side-effect-free module so the regression test can import it without
 // executing the daemon.
-const { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf, handBackVerdict, parseShow } = require('./reexec');
+const { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf, handBackVerdict, handBackProps, parseShow } = require('./reexec');
 // lane win-device-boot-hidden: the daemon's OWN launch on Windows — the console look + the logon task (PURE rules + texts)
 const HS = require('./hidden-start.js');
 const LH = require('./lock-holder.js'); // B-8475: whose agent a live pid in the lock is
@@ -3593,8 +3593,9 @@ function handBackCheck() {
   if (!handBackVerdict({ env, pid: process.pid, cgroupText, unit }).ask) return;
   const t0 = Date.now();
   const tick = () => {
-    require('child_process').execFile('systemctl', ['--user', 'show', '-p', 'ActiveState', '-p', 'SubState', '-p', 'Restart', '-p', 'KillMode', unit], { timeout: 3000, env: spawnEnv(), windowsHide: true }, (err, stdout) => {   // windowsHide: every child of the daemon starts hidden (test-agentd-spawn-hide), a Linux-only read here
+    require('child_process').execFile('systemctl', ['--user', 'show', ...handBackProps(env).flatMap((p) => ['-p', p]), unit], { timeout: 3000, env: spawnEnv(), windowsHide: true }, (err, stdout) => {   // windowsHide: every child of the daemon starts hidden (test-agentd-spawn-hide), a Linux-only read here
       const v = handBackVerdict({ env, pid: process.pid, cgroupText, unit, show: err ? null : parseShow(stdout) });
+      if (v.own) return;   // r10958 (2): its manager names it the unit's own main — the ordinary start, said nothing, asked no more
       if (v.verdict === 'leave') {
         handOverLog(`hand-back: ${v.why} — this agent lets go of its lock and exits; its unit's scheduled start takes over`);
         try { server.close(); } catch { }

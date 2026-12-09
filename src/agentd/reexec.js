@@ -109,9 +109,20 @@ function listenWithRetry(server, addr, { onListening, onFatal, lockIsOurs = () =
 // road (a launchd job, a Windows logon task, a start by hand, a successor). → { by: 'mark' | 'systemd' | null }
 function supervisorOf({ env = {}, pid = 0, cgroupText = '', unit = '' } = {}) {
   if (env && env.VIBESPACE_SUPERVISED === '1') return { by: 'mark' };
-  const own = /^0::(.*)$/m.exec(String(cgroupText || ''));
-  if (unit && pid > 0 && env && String(env.SYSTEMD_EXEC_PID || '') === String(pid) && own && own[1].endsWith('/' + unit)) return { by: 'systemd' };
+  if (unit && pid > 0 && env && String(env.SYSTEMD_EXEC_PID || '') === String(pid) && insideUnitOf(cgroupText, unit) === true) return { by: 'systemd' };
   return { by: null };
+}
+
+// 主开发 r10955 M2: «INSIDE THE UNIT» HAS ONE MEANING, PURE — the hub's read (src/device-unit-cure.js insideOf: the shell's own group
+// lines, the read's CG marks) and this agent (supervisorOf, handBackVerdict: /proc/self/cgroup) judge the SAME lines: the unified line
+// («0::<path>») and the older kind's systemd line («<n>:name=systemd:<path>»); inside = one of them ends in «/<unit>». No such line ⇒
+// null (not read); lines that all name something else ⇒ false. → true | false | null
+const UNIT_GROUP_RE = /^(?:0::|\d+:name=systemd:)(.*)$/;
+function insideUnitOf(cgroup, unit) {
+  const lines = (Array.isArray(cgroup) ? cgroup : String(cgroup || '').split('\n')).map((l) => String(l).trim()).filter(Boolean);
+  const paths = lines.map((l) => UNIT_GROUP_RE.exec(l)).filter(Boolean).map((m) => m[1]);
+  if (!paths.length) return null;
+  return !!unit && paths.some((p) => p.endsWith('/' + unit));
 }
 
 // B-43ba (主开发 r10388 (2b), r10399): PURE — whether a SUCCESSOR that finds itself under the installer's unit, without being its process,
@@ -124,24 +135,38 @@ function supervisorOf({ env = {}, pid = 0, cgroupText = '', unit = '' } = {}) {
 // text it ends with the main anyway; under a text a person changed nothing is guessed) AND ActiveState=activating with SubState=
 // auto-restart (a start is scheduled). Any read missing or anything else ⇒ STAY: staying is the measured loop, every conversation
 // kept; leaving with no start coming is a machine with no agent. → { ask: whether the unit's state is worth reading, verdict, why }
+// 主开发 r10955 M1: A SUCCESSOR UNDER ITS UNIT HANDS BACK ON THE MANAGER's OWN WORD. Where SYSTEMD_EXEC_PID is ABSENT (the successor's
+// environment is the old agent's, and a manager that never set it there never will), the hand-back ASKS the manager all the same: whether
+// this process is the unit's own is the manager's to say — the unit's main process number (MainPID), which every manager answers. It
+// LEAVES only on the same four words AND a MainPID that is not its own (0, none, while a start is scheduled). Where the variable is
+// present, today's road (no MainPID asked or needed). Every doubt is STAY.
 // B-43ba (主开发 r10402 R3): THE ONE DEFINITION OF «CURED», PURE — shared by the hub's cure (road (i)), the installer's read-back
 // (scripts/vibespace-agentd-install.sh cure_unit_before_stop compares the same word) and the hand-back: its manager reads
 // KillMode=process. OOMPolicy is written but NEVER required at a read-back (a manager too old to know the key answers nothing for it).
 const CURED_KILL_MODE = 'process';
 function curedOf(show) { return !!show && typeof show === 'object' && show.KillMode === CURED_KILL_MODE; }
 function handBackVerdict({ env = {}, pid = 0, cgroupText = '', unit = '', show = null } = {}) {
-  const sep = String((env && env.SYSTEMD_EXEC_PID) || '');
-  if (!/^[0-9]+$/.test(sep)) return { ask: false, verdict: 'stay', why: 'no SYSTEMD_EXEC_PID: its manager cannot say whether it is its unit\'s process' };
-  if (sep === String(pid)) return { ask: false, verdict: 'stay', why: 'it is its unit\'s own process, not a successor' };
-  const own = /^0::(.*)$/m.exec(String(cgroupText || ''));
-  if (!unit || !own || !own[1].endsWith('/' + unit)) return { ask: false, verdict: 'stay', why: 'it is not inside the installer\'s unit for its root' };
+  const sep = String((env && env.SYSTEMD_EXEC_PID) || ''), said = /^[0-9]+$/.test(sep);
+  if (said && sep === String(pid)) return { ask: false, verdict: 'stay', why: 'it is its unit\'s own process, not a successor' };
+  if (!unit || insideUnitOf(cgroupText, unit) !== true) return { ask: false, verdict: 'stay', why: 'it is not inside the installer\'s unit for its root' };
   if (!show || typeof show !== 'object') return { ask: true, verdict: 'stay', why: 'its unit\'s state was not read' };
+  // r10967: no SYSTEMD_EXEC_PID and the manager names THIS process the unit's main — the ordinary start on such a manager (its unit
+  // reads active and running, so the four words below would answer first): marked its own BEFORE they are judged, nothing more asked
+  const main = String(show.MainPID === undefined ? '' : show.MainPID);
+  if (!said && /^[0-9]+$/.test(main) && main === String(pid)) return { ask: true, verdict: 'stay', own: true, why: 'no SYSTEMD_EXEC_PID, and its manager names it its unit\'s main process' };   // r10958 (2): the ordinary start there
   const need = [['Restart', 'always'], ['KillMode', CURED_KILL_MODE], ['ActiveState', 'activating'], ['SubState', 'auto-restart']];   // curedOf's word
   const off = need.filter(([k, v]) => show[k] !== v);
   if (off.length) return { ask: true, verdict: 'stay', why: `its unit reads ${off.map(([k]) => `${k}=${show[k] === undefined ? '?' : show[k]}`).join(', ')}` };
-  return { ask: true, verdict: 'leave', why: 'a successor under its unit (Restart=always, KillMode=process) with a start of the unit scheduled (activating, auto-restart)' };
+  // r10955 M1: no SYSTEMD_EXEC_PID — the manager's own word on whose process this is (its own was answered above)
+  if (!said && !/^[0-9]+$/.test(main)) return { ask: true, verdict: 'stay', why: `no SYSTEMD_EXEC_PID, and its unit's main process number was not read (MainPID=${main || '?'})` };
+  return { ask: true, verdict: 'leave', why: `a successor under its unit (Restart=always, KillMode=process) with a start of the unit scheduled (activating, auto-restart)${said ? '' : `; its manager names another main process (MainPID=${show.MainPID})`}` };
+}
+/** r10955 M1: the properties the hand-back asks its manager for — MainPID only where the agent's own environment cannot say (PURE) */
+function handBackProps(env = {}) {
+  const props = ['ActiveState', 'SubState', 'Restart', 'KillMode'];
+  return /^[0-9]+$/.test(String((env && env.SYSTEMD_EXEC_PID) || '')) ? props : [...props, 'MainPID'];
 }
 /** a manager's `show -p …` answer → { Name: value } (PURE) */
 function parseShow(text) { const o = {}; for (const l of String(text || '').split('\n')) { const i = l.indexOf('='); if (i > 0) o[l.slice(0, i)] = l.slice(i + 1).trim(); } return o; }
 
-module.exports = { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf, handBackVerdict, parseShow, curedOf, CURED_KILL_MODE };
+module.exports = { reExecArgv, repointCurrent, handOver, listenWithRetry, supervisorOf, handBackVerdict, handBackProps, insideUnitOf, parseShow, curedOf, CURED_KILL_MODE };

@@ -26,7 +26,7 @@
  * src/server/device-upgrade-watch.js cure.
  * Gate: scripts/test-device-unit-cure.mjs.
  */
-const { curedOf, parseShow, CURED_KILL_MODE } = require('./agentd/reexec.js');
+const { curedOf, parseShow, insideUnitOf, CURED_KILL_MODE } = require('./agentd/reexec.js');
 const { SYNC_FILE } = require('./install-slot.js');   // PURE: THAT FILE's data synced before its rename, never the machine (B-bcb8)
 
 // THE TEXTS A RELEASED INSTALLER WROTE (scripts/vibespace-agentd-install.sh's unit heredoc, its whole history: R2). Each is the heredoc's
@@ -100,9 +100,7 @@ const showFrom = (lines) => parseShow(lines.filter(([k]) => k === 'SHOW').map(([
 
 /** whether one of the shell's cgroup lines ends in the unit's own name → true | false | null (no line read) */
 function insideOf(lines, unit) {
-  const cg = lines.filter(([k]) => k === 'CG').map(([, v]) => v);
-  if (!cg.length) return null;
-  return cg.some((l) => { const p = l.slice(l.lastIndexOf(':') + 1).trim(); return p.endsWith('/' + unit); });
+  return insideUnitOf(lines.filter(([k]) => k === 'CG').map(([, v]) => v), unit);   // r10955 M2: the agent's own meaning (src/agentd/reexec.js)
 }
 
 /** the node the file's own start line names, when the line is the installer's shape for this root; else null */
@@ -117,7 +115,7 @@ function nodeOf(file, root) {
 /**
  * STEP 1's verdict (R1, R2) → { act: 'none' | 'cure' | 'hold', why, key?, unit?, read? (the manager's KillMode), inside?, accepted?, cured?, form?, words? }
  *   none: no-root | outside | no-manager | cured        cure: the accepted form's id in `form`
- *   hold: unread | key | silent | link | not-loaded | elsewhere | no-file | quote | text
+ *   hold: unread | key | silent | link | not-loaded | elsewhere | no-file | quote | text | restart (r10955 S1: the cured kill mode, Restart not always)
  */
 function verdictOfRead(text) {
   const { lines, file, cut } = parseRead(text);
@@ -137,7 +135,9 @@ function verdictOfRead(text) {
   const show = showFrom(lines);
   if (failed !== null || !show.KillMode) return { act: 'hold', why: 'silent', ...base, inside, words: String(failed || '').slice(0, 200) };
   const read = show.KillMode;
-  if (curedOf(show)) return { act: 'none', why: 'cured', ...base, inside, read };
+  // r10955 S1: «CURED» ASKS WHAT THE EXIT-ONLY ROAD NEEDS — the new agent's supervised hand-over is its exit alone, and only Restart=always
+  // starts it again: the cured kill mode under any other Restart is a HOLD of the person's-own-text kind (nothing written), never «cured»
+  if (curedOf(show)) return show.Restart === 'always' ? { act: 'none', why: 'cured', ...base, inside, read } : { act: 'hold', why: 'restart', ...base, inside, read };
   const hold = (why, extra = {}) => ({ act: 'hold', why, ...base, inside, read, ...extra });
   if (cut) return hold('unread');   // r10606 R6: an answer cut short is «not read», never «no file»
   if (lines.some(([k]) => k === 'LINK')) return hold('link');
@@ -210,6 +210,7 @@ const WHY_WORDS = Object.freeze({
   write: 'the cured text could not be written',
   readback: 'after the cure its service manager still reads another kill mode',
   'commands-off': "the machine's own allow list leaves commands off",
+  restart: "its unit reads the cured kill mode but its service is set not to start the agent again by itself (Restart is not always): an update's exit would leave the machine with no agent — not touched",   // r10955 S1
   door: 'its command door did not answer',
 });
 function logWords(v = {}) {
@@ -258,8 +259,8 @@ function restartLine(key) { return KEY_RE.test(String(key || '')) ? `systemctl -
 // r10606 R2: the holds where the hand lines cure — the file at the installer's place IS the file the manager reads (never a link, another
 // file, no file or one it has not loaded)
 const HAND_CURES = Object.freeze(['text', 'quote', 'changed', 'write', 'readback', 'silent']);
-const HOLD_WHYS = Object.freeze(['unread', 'key', 'silent', 'link', 'not-loaded', 'elsewhere', 'no-file', 'quote', 'text', 'changed', 'write', 'readback', 'commands-off', 'door']);
+const HOLD_WHYS = Object.freeze(['unread', 'key', 'silent', 'link', 'not-loaded', 'elsewhere', 'no-file', 'quote', 'text', 'changed', 'write', 'readback', 'commands-off', 'door', 'restart']);
 // the holds where the file is NOT the installer's: the install command REWRITES that file (r10421 (5)(d))
-const NOT_INSTALLERS = Object.freeze(['text', 'elsewhere', 'link', 'no-file']);
+const NOT_INSTALLERS = Object.freeze(['text', 'elsewhere', 'link', 'no-file', 'restart']);
 
 module.exports = { ACCEPTED_FORMS, CURED_FORM, CURED_KILL_MODE, KEY_RE, FIRST_UNIT_RELEASE, unitOf, render, readLine, parseRead, verdictOfRead, cureLine, readBackVerdict, asksFirst, predatesUnit, handLines, restartLine, HAND_CURES, HOLD_WHYS, NOT_INSTALLERS, WHY_WORDS, logWords };

@@ -7786,6 +7786,8 @@ export default {
   "Agent update to {to} waits: the hub wrote the fixed setting there; its service manager did not confirm it.": "エージェントの {to} への更新は保留中です：Hub は修正した設定をそこに書き込みましたが、サービスマネージャーが確認していません。",
   "Agent update to {to} waits: the hub sent the fix there and its answer did not come back, so the fixed setting may be written.": "エージェントの {to} への更新は保留中です：Hub は修正を送りましたが応答が返らなかったため、修正した設定が書き込まれている可能性があります。",
   "Its service manager has loaded no file for it, so the hub did not change it.": "サービスマネージャーがそのファイルを読み込んでいないため、Hub は変更していません。",
+  "Agent update to {to} waits: its service is set not to start the agent again by itself, so this update would leave the machine with no agent.": "エージェントの {to} への更新は保留中です：そのサービスはエージェントを自分で再起動しない設定のため、この更新でそのマシンにエージェントがいなくなります。",
+  "Its service does not start the agent again by itself after the agent exits, so the hub did not change it.": "エージェントが終了しても、そのサービスは自分でエージェントを再起動しないため、Hub は変更していません。",
   "Its own allow list leaves commands off, so the hub could not read its setting.": "このマシン自身の許可リストでコマンドがオフのため、Hub は設定を読み取れませんでした。",
   "To fix it by hand, run these lines on that machine (they never restart the agent):": "手動で直すには、そのマシンで次の行を実行してください（エージェントは再起動しません）：",
   "The update then goes at the agent's next connection. To make one now, restart the agent (once the show prints KillMode=process, a restart keeps its chat conversations; its terminal windows over a dial link end with it):": "その後、更新はエージェントの次の接続時に行われます。今すぐ接続させるには、エージェントを再起動してください（KillMode=process と表示された後なら、再起動してもチャットの会話は保たれます。ダイヤル接続で開いたターミナルウィンドウは一緒に終了します）：",
