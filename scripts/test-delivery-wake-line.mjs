@@ -69,7 +69,7 @@ const AGENT = { stopReason: 'ended', stoppedAt: T0 - 60e3, endedBy: { kind: 'age
 let seq = 0;
 
 /** the rig: the REAL ladder + park + hand-over + line + start; ONE manual clock for the park; `live` = the conversations running */
-function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = null, kept = {}, grants = {}, archived = new Set(), cap = null, limit = null, reopenHold = null, facts = {}, stated = {}, limitOf = null, refuseHandOver = false, already = new Set(), jobs = null, mod = DWO, postHook = null, backendOf = {}, rows = null, held = {}, cli = {}, tick = 0, clock = null, lineBound = null, shMod = SH, noMember = null } = {}) {
+function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = null, kept = {}, grants = {}, archived = new Set(), cap = null, limit = null, reopenHold = null, facts = {}, stated = {}, limitOf = null, refuseHandOver = false, already = new Set(), jobs = null, mod = DWO, postHook = null, backendOf = {}, rows = null, held = {}, cli = {}, tick = 0, clock = null, lineBound = null, shMod = SH, noMember = null, writer = null } = {}) {
   const dataDir = dir || path.join(ROOT, name + '-' + (++seq));
   fs.mkdirSync(dataDir, { recursive: true });
   const c = { now: T0, timers: [] };
@@ -78,7 +78,7 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
   const R = { c, dataDir, sessions, live, posts: [], notes: [], auths: [], probes: [], calls: [], reopens: [], lines: [], wakes: [], logs: [], inReopen: 0, maxInReopen: 0, kept, grants, archived, inboxAsks: [], slept: [], sleepGate: null, sockets: new Set(), registryReads: 0 };
   const log = (...a) => R.logs.push(a.join(' '));
   R.deliver = deliverMod.create({
-    dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log, renderBatch: AR.renderMsgStash,
+    dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log, renderBatch: AR.renderMsgStash, ...(writer ? { writer } : {}),
     peerMsg: {
       findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null' } : null),
       postToPeer: async (peer, text) => { R.posts.push({ cid: peer.name, text }); if (postHook) return postHook(peer.name, text); return { ok: true, phase: 'written' }; },
@@ -165,6 +165,42 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
   };
   R.framesTo = (cid) => R.posts.filter((p) => p.cid === cid);
   return R;
+}
+
+/** r10846 — THE LANDING HELPER (lane lg-store-writes; lane bl-tests-a's legs ⑱ and ㉔ read the cured answer through it): a writer
+ *  whose PARK writes the leg HOLDS at the writer (`hold()`: from the next write on) and LANDS (`land()`: the held bytes written, then the
+ *  deliverer's own landing word, onWritten — it ends a stamp spell), every other store through the real writer. A posting mark misses
+ *  its budget BY PLACEMENT, never by load, and nothing waits on the wall clock. → {W (the deliverer's `writer`), st, hold, land} */
+function heldPark(parkFile) {
+  const real = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+  const st = { holding: false, owed: null, held: 0, landed: 0, waiters: [], steps: [] };
+  const land = () => {
+    st.holding = false;
+    const o = st.owed; st.owed = null;
+    if (o) { let good = true; try { fs.writeFileSync(parkFile, o.produce(), { mode: 0o600 }); st.landed++; } catch (e) { good = false; if (o.onWritten) o.onWritten(false, e); } if (good && o.onWritten) o.onWritten(true); }
+    for (const w of st.waiters.splice(0)) w(true);
+    for (const f of st.steps.splice(0)) { try { f(); } catch { } }
+    return !!o;
+  };
+  const W = {
+    dirty(file, opts) { if (file !== parkFile) return real.dirty(file, opts); st.owed = opts; if (st.holding) { st.held++; return; } setImmediate(() => { if (!st.holding) land(); }); },
+    pending(file) { return file === parkFile ? !!st.owed : real.pending(file); },
+    durable(file, o = {}) {
+      if (file !== parkFile) return real.durable(file, o);
+      if (!st.owed) return Promise.resolve(true);
+      if (!st.holding) { land(); return Promise.resolve(true); }
+      // HELD past every bound by placement: the answer a held write gives at its bound («not landed»), given at the next turn — a
+      // wait on an unref'd timer here let the loop drain (gate 1 of r10846: «unsettled top-level await», rc 13, at the rig's settle)
+      return new Promise((res) => setImmediate(() => res(false)));
+    },
+    flushSync(names, o) {
+      const mine = (names || []).includes(parkFile), rest = (names || []).filter((f) => f !== parkFile), r = rest.length ? real.flushSync(rest, o) : { written: [], left: [], ms: 0 };
+      if (mine && st.owed && !st.holding) land();
+      return { ...r, left: [...((r && r.left) || []), ...(mine && st.owed ? [{ file: parkFile, name: 'msg-retry.write', why: 'held at the writer by the leg (a placed hold)' }] : [])] };
+    },
+    afterLanding(file, step, o) { if (file !== parkFile) return real.afterLanding(file, step, o); if (!st.owed) return Promise.resolve({ landed: true, value: step() }); return new Promise((res) => st.steps.push(() => res({ landed: true, value: step() }))); },
+  };
+  return { W, st, hold: () => { st.holding = true; }, land };
 }
 
 console.log('① a restart-ended conversation: the probe, then ONE resume, ONE frame, ONE ledger row, the seen line');
@@ -1041,6 +1077,95 @@ console.log('㉕ B-87fd (3) (A) follow\'s cure (主开发 r6490): a wake refused
   const wNow = WG.refusalWords(refused.code, refused), wOld = WG.refusalWords(refused.code);
   ok(callNow && !callOld && /place it in pool «Team pool»/.test(wNow), `r6570 5.: the resumed line hands its reply's facts to the words — «${wNow}»`, { callNow, callOld, wNow });
   ok(/«\?»/.test(wOld) && !/Team pool/.test(wOld), `r6570 5. RED: the call without its facts says «${wOld}»`, wOld);
+}
+
+console.log('㉖ r10846 THE STAMP LAW AT THE RESUME LINE (lane lg-store-writes): the conversation the wake ITSELF resumed is owed its words by that wake');
+{
+  // the scene, by a HELD WRITER at the posting mark (never by load): the reopen, the mark held past its budget («not-posted», the claim
+  // back, the window's words), the put-back; then the park lands and the next attempt runs
+  let n26 = 0;
+  const PARK = (dir) => path.join(dir, 'msg-retry.json');
+  const WAITS = /the message waits for its next turn \(sending anything starts it\)/;
+  const putBack = async (name, { deliverMod = DELIVER } = {}) => {
+    const X = cidOf(2600 + (++n26)), dir = path.join(ROOT, `${name}-${n26}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const HP = heldPark(PARK(dir));
+    const R = rig(name, { dir, kept: { [X]: RESTART }, writer: HP.W, deliverMod });
+    R.result(X, 'jb-s', 'nightly report', 'nightly report finished: 3 files');
+    for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // parked, and on disk (the writer serves)
+    HP.hold();   // the storage holds the park's writes from here: the posting mark cannot land in its budget
+    await R.at(10);
+    const e = R.deliver.endedEntries(X)[0] || null, ln = R.lines.length ? R.lines[R.lines.length - 1].line : null;
+    const at = { reopens: R.reopens.length, frames: R.framesTo(X).length, owed: R.deliver.endedEntries(X).length, mark: e && e.resumedAs ? { ...e.resumedAs } : null, stash: R.deliver.stashCount(X), said: !!ln && !!ln.refused && ln.refused.code === 'stamp-not-landed' && WAITS.test(ln.params.why), wakes: R.wakes.filter((w) => w.cid === X).map((w) => w.outcome) };
+    return { X, R, HP, dir, at };
+  };
+  const after = (R, X) => ({ reopens: R.reopens.length, frames: R.framesTo(X).length, words: R.framesTo(X).some((f) => f.text.includes('nightly report finished') && f.text.includes(D.FRAME_TAIL)), notes: R.notes.length, owed: R.deliver.endedEntries(X).length, stash: R.deliver.stashCount(X), wakes: R.wakes.filter((w) => w.cid === X).map((w) => w.outcome), last: R.lines.length ? R.lines[R.lines.length - 1].line.key : null });
+  const land = async (P, ms = 20) => { P.HP.land(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); await P.R.at(ms); return after(P.R, P.X); };
+
+  // (a) THE SCENE: the next attempt hands the frame to the session the wake resumed — no second reopen, ONE frame, ONE charge
+  const a = await putBack('r10846-a');
+  ok(a.at.reopens === 1 && a.at.frames === 0 && a.at.owed === 1 && !!a.at.mark && a.at.mark.sessionId === 'w-' + a.X && a.at.mark.tries === 1 && a.at.stash === 1 && a.at.said && a.at.wakes.length === 0,
+    '(a) the mark held past its budget: «not-posted» — no frame, the claim back (the words wait), the wake put back MARKED with the session its own reopen left live, the window says the inbox road\'s words', a.at);
+  const a2 = await land(a);
+  ok(a2.reopens === 1 && a2.frames === 1 && a2.words && a2.notes === 1 && a2.owed === 0 && a2.stash === 0 && a2.wakes.join() === 'delivered' && a2.last === 'Resumed {when} to deliver: {what}',
+    '(a) …the park lands: the next attempt HANDS THE FRAME OVER to that session — no second reopen, ONE frame with the words, ONE ledger row, the producers told «delivered», the window\'s line «Resumed … to deliver»', a2);
+  const NOMARK = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, 'if (r.sessionId) markResumed(e, r); ', '', 'r10846-no-mark'), 'r10846-no-mark');
+  const ax = await putBack('r10846-ax', { deliverMod: NOMARK }), ax2 = await land(ax);
+  ok(ax.at.reopens === 1 && !ax.at.mark && ax2.reopens === 1 && ax2.frames === 0 && ax2.owed === 0 && ax2.stash === 1 && ax2.wakes.join() === 'running',
+    '(a) RED (the tip before the cure, its mark never written): the next attempt ends the wake «running» — it carried nothing, the words wait in the strip, nothing starts that turn', { at: ax.at, after: ax2 });
+
+  // (b) THE RESTART BETWEEN: the mark is on disk with the park; a new process (the CLI survived) hands the frame over — no reopen there
+  const restart = async (name, strip) => {
+    const P = await putBack(name);
+    P.HP.land(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the park lands (the mark with it); the process ends here, hard
+    await P.R.deliver.whenStashOnDisk({ timeoutMs: 3000 });
+    const doc = JSON.parse(fs.readFileSync(PARK(P.dir), 'utf8')), onDisk = (doc[P.X] || []).some((x) => x && x.resumedAs && x.resumedAs.sessionId === 'w-' + P.X);
+    if (strip) { for (const x of doc[P.X] || []) delete x.resumedAs; fs.writeFileSync(PARK(P.dir), JSON.stringify(doc), { mode: 0o600 }); }
+    const R2 = rig(name + '-2', { dir: P.dir, kept: { [P.X]: RESTART } });
+    R2.sessions.set('w-' + P.X, { claudeSessionId: P.X, backendSessionId: P.X, name: 'resumed', mode: 'chat', backend: 'claude' }); R2.live.add(P.X);
+    await R2.at(10 * 60e3);
+    return { onDisk, ...after(R2, P.X) };
+  };
+  const b = await restart('r10846-b', false);
+  ok(b.onDisk && b.reopens === 0 && b.frames === 1 && b.words && b.notes === 1 && b.owed === 0 && b.stash === 0 && b.wakes.join() === 'delivered',
+    '(b) a RESTART between the put-back and the next attempt: the mark was on disk with the park — the next process hands the frame to the session that survived (no reopen there), ONE frame, «delivered»', b);
+  const bx = await restart('r10846-bx', true);
+  ok(bx.reopens === 0 && bx.frames === 0 && bx.stash === 1 && bx.wakes.join() === 'running', '(b) CONTROL (the same file with its mark taken out): the next process ends the wake «running» and carries nothing — the disk mark is what carries it', bx);
+
+  // (c) ANOTHER HAND BETWEEN (a person's message): «running», the words carried by THAT turn (its prompt hook drains them), no wake frame
+  const c1 = await putBack('r10846-c1');
+  const s1 = c1.R.sessions.get('w-' + c1.X); s1._isStreaming = true; c1.R.deliver.drainStash(c1.X);   // the person's turn runs, carrying the words
+  const c1a = await land(c1);
+  ok(c1a.reopens === 1 && c1a.frames === 0 && c1a.notes === 0 && c1a.stash === 0 && c1a.wakes.join() === 'running',
+    '(c) a person\'s message started a turn on the resumed conversation (in flight at the attempt): «running» — the words rode that turn, the wake posts nothing and charges nothing', c1a);
+  const c2 = await putBack('r10846-c2');
+  const s2 = c2.R.sessions.get('w-' + c2.X); s2._isStreaming = true; c2.R.deliver.drainStash(c2.X); s2._isStreaming = false;
+  await c2.R.deliver.noteTurnEnd(s2);   // that turn ENDED while the park was still held: the turn end's own attempt
+  const c2a = { owed: c2.R.deliver.endedEntries(c2.X).length, frames: c2.R.framesTo(c2.X).length, stash: c2.R.deliver.stashCount(c2.X), wakes: c2.R.wakes.filter((w) => w.cid === c2.X).map((w) => w.outcome) };
+  c2.HP.land(); await c2.R.at(20);
+  ok(c2a.owed === 0 && c2a.frames === 0 && c2a.stash === 0 && c2a.wakes.join() === 'running' && c2.R.reopens.length === 1 && c2.R.framesTo(c2.X).length === 0,
+    '(c) …and a turn that ENDED on it (the turn end\'s attempt): «running» at that end — no wake frame then or after the landing, one reopen in all', c2a);
+  const BLIND = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (why === 'turn-end') return 'a turn ended on it after its wake resumed it';\n", "    return null;\n", 'r10846-no-other-hand'), 'r10846-no-other-hand');
+  const cx = await putBack('r10846-cx', { deliverMod: BLIND });
+  const sx = cx.R.sessions.get('w-' + cx.X); sx._isStreaming = true; cx.R.deliver.drainStash(cx.X);
+  const cx2 = await land(cx);
+  ok(cx2.wakes.length === 1 && cx2.wakes[0] !== 'running', '(c) RED (the rung blind to another hand): the wake is not told «running» over a conversation a person\'s turn runs — it goes on to hand over and is answered otherwise', cx2);
+
+  // (d) THE BOUND: every posting mark misses (the storage holds) — at the bound the wake ends with the window's true words, never «running»
+  const bound = async (name, deliverMod = DELIVER) => {
+    const P = await putBack(name, { deliverMod });
+    await P.R.at(45 * 60e3);
+    const w = P.R.wakes.filter((x) => x.cid === P.X), last = P.R.lines.length ? P.R.lines[P.R.lines.length - 1].line : null;
+    const out = { reopens: P.R.reopens.length, frames: P.R.framesTo(P.X).length, owed: P.R.deliver.endedEntries(P.X).length, stash: P.R.deliver.stashCount(P.X), wakes: w.map((x) => `${x.outcome}:${x.code || ''}`), why: (w[0] && w[0].why) || null, window: !!last && !!last.refused && last.refused.code === 'stamp-not-landed' && WAITS.test(last.params.why) };
+    P.HP.land(); try { P.R.deliver.closeRetries(); } catch { }
+    return out;
+  };
+  const d = await bound('r10846-d');
+  ok(d.reopens === 1 && d.frames === 0 && d.owed === 0 && d.stash === 1 && d.wakes.join() === 'failed:stamp-not-landed' && /posting mark did not land on disk in 30 tries over \d+ min/.test(d.why || '') && WAITS.test(d.why || '') && d.window,
+    '(d) the bound (the park\'s 30 attempts from the wake\'s own resume): ended «failed» — the producers told what the window says (the message waits for its next turn; sending anything starts it), never «running»; one reopen in all', d);
+  const ENDLESS = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, 'const resumedSpent = (m) => (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS ||', 'const resumedSpent = (m) => false && (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS ||', 'r10846-no-bound'), 'r10846-no-bound');
+  const dx = await bound('r10846-dx', ENDLESS);
+  ok(dx.owed === 1 && dx.wakes.length === 0 && dx.reopens === 1, '(d) RED (no bound): 45 min on, the wake is still owed and still trying — nobody is told anything', dx);
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);
