@@ -1,7 +1,8 @@
 'use strict';
 // A STAND-IN STORE-WRITER THREAD for in-process suites (channel-store-off-loop: test-channel-store-loop-free and
 // test-channel-store-writer-laws). It runs the REAL writeJob (src/store-writer-worker.js) after the milliseconds named in
-// `<ctl>/hold-<basename>` (if that file exists); `<ctl>/fail-<basename>` = that file's write fails (EIO, the storage
+// `<ctl>/hold-<basename>` (if that file exists; the word «until» there = held until that file is REMOVED — a hold the suite lifts by a fact, never
+// a sleep; bounded at 60 s so a suite that never lifts it cannot hang its thread, 主开发 r10680); `<ctl>/fail-<basename>` = that file's write fails (EIO, the storage
 // refusing); `<ctl>/die-<basename>` = the thread EXITS as that file's write reaches it (once: the switch is removed — the writer's
 // thread lost in flight; the writer restarts it); `<ctl>/dieafter-<basename>` = the thread exits right AFTER that file's write, before
 // its answer (once: the file renamed, the reply lost); `<ctl>/rate-<basename>` = a SLOW STORAGE placed: that file's write takes that many ms
@@ -24,7 +25,7 @@ parentPort.on('message', (m) => {
   Atomics.store(S, 0, m.id); const t0 = process.hrtime.bigint(); let err = null, own = null; const was = m.ev === 'write' && fs.existsSync(m.file);
   const b = path.basename(m.file), hold = path.join(CTL, 'hold-' + b), die = path.join(CTL, 'die-' + b), dieAfter = path.join(CTL, 'dieafter-' + b);
   if (m.ev === 'write' && fs.existsSync(die)) { try { fs.unlinkSync(die); } catch { } process.exit(7); }
-  if (fs.existsSync(hold)) { try { fs.appendFileSync(path.join(CTL, 'applied-' + b), 'hold '); } catch { } let ms = 0; try { const seq = fs.readFileSync(hold, 'utf8').split(' ').filter(Boolean); ms = Number(seq[0]) || 0; if (seq.length > 1) fs.writeFileSync(hold, seq.slice(1).join(' ')); } catch { } Atomics.wait(Z, 0, 0, ms); }
+  if (fs.existsSync(hold)) { try { fs.appendFileSync(path.join(CTL, 'applied-' + b), 'hold '); } catch { } let ms = 0; try { const seq = fs.readFileSync(hold, 'utf8').split(' ').filter(Boolean); if (seq[0] === 'until') { const end = Date.now() + 60000; while (fs.existsSync(hold) && Date.now() < end) Atomics.wait(Z, 0, 0, 10); } else ms = Number(seq[0]) || 0; if (seq.length > 1) fs.writeFileSync(hold, seq.slice(1).join(' ')); } catch { } Atomics.wait(Z, 0, 0, ms); }
   if (fs.existsSync(path.join(CTL, 'fail-' + b))) { try { fs.appendFileSync(path.join(CTL, 'applied-' + b), 'fail '); } catch { } err = { code: 'EIO', message: 'the storage failed' }; }
   else if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } }
   else { try { own = (writeJob(m) || {}).own || null; } catch (e) { err = { code: e.code || null, message: e.message }; try { fs.unlinkSync(m.tmp); } catch { } } }
@@ -43,6 +44,8 @@ parentPort.on('message', (m) => {
     // a SEQUENCE of holds (r5209's leg): each write of the file takes the next number, the last one stays — holdSeq(base, [0, 400])
     holdSeq: (base, list) => fs.writeFileSync(path.join(ctl, 'hold-' + base), list.map((x) => String(Number(x) || 0)).join(' ')),
     unhold: (base) => { try { fs.unlinkSync(path.join(ctl, 'hold-' + base)); } catch { } },
+    // 主开发 r10680: a hold that stands until unhold(base) removes its file — the thread waits on the file, never on a clock (bound 60 s)
+    holdUntil: (base) => fs.writeFileSync(path.join(ctl, 'hold-' + base), 'until'),
     // r5729: a SLOW STORAGE placed for one file — its write takes `msPerMiB` per MiB written (0 or null = off); witnessed as 'rate:<ms>'
     rate: (base, msPerMiB) => { const f = path.join(ctl, 'rate-' + base); if (msPerMiB > 0) fs.writeFileSync(f, String(msPerMiB)); else try { fs.unlinkSync(f); } catch { } },
     die: (base) => fs.writeFileSync(path.join(ctl, 'die-' + base), '1'),
