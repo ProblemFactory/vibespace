@@ -1917,14 +1917,18 @@ function agentsGoText(auto, { t = defaultT } = {}) {
  *  else the message logs stay), then — WHATEVER the retention — the count of the files agents fetched through its api door. PURE: the dialog shows
  *  exactly this. `a` = the account's digest row (retention, auto), `provider` = its vendor's name. */
 function accountRemoveWords(a, { t = defaultT, provider = '' } = {}) {
+  const words = accountRemoveOwnWords(a, { t, provider });
+  // B-5ab4 unit 3 (主开发 r9356 (5); its train form): a mail account's archive of older mail is KEPT — said last, with its size, the same join
+  const kept = archiveKeptText(a, { t });
+  return kept ? t('{first} {then}', { first: words, then: kept }) : words;
+}
+/** the removal's own words (B-3774 (b): its retention's sentence, then the agents' files) — accountRemoveWords joins the archive's after them */
+function accountRemoveOwnWords(a, { t = defaultT, provider = '' } = {}) {
   const purge = !!(a && a.retention === 'purge-on-remove');
   const base = purge ? t('The account record, its conversation list AND its local copy go away: the saved messages, the fetched files and its ended outbox proposals are deleted from this server ({provider}\'s terms ask for it). Nothing is deleted on {provider}.', { provider }) : t('The account record and its conversation list go away (the message logs stay on disk). Nothing is deleted on {provider}.', { provider });
   const ag = agentsGoText(a && a.auto, { t });
   // the two sentences meet THROUGH THE DICTIONARY (主开发 r8780; the row browser-fit's join reads): en a space, zh and ja none after «。»
-  const words = ag ? t('{first} {then}', { first: base, then: ag }) : base;
-  // B-5ab4 unit 3 (主开发 r9356 (5); its train form): a mail account's archive of older mail is KEPT — said last, with its size, the same join
-  const kept = archiveKeptText(a, { t });
-  return kept ? t('{first} {then}', { first: words, then: kept }) : words;
+  return ag ? t('{first} {then}', { first: base, then: ag }) : base;
 }
 /** B-3774 (b) (主开发 r9198 must 2): a removal's warning that ALSO names the agents' files that stayed — each branch of the dialog's
  *  answer (a local copy left, the fetch times held, a journal owed) says it after its own words. Those words end with no stop, so the
