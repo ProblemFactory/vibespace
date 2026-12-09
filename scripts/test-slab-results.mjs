@@ -259,12 +259,14 @@ await leg('§4', async () => {
   // THE DEVICE's ROAD UNCHANGED (r10571 (f)): its agent's own slab asks none (no `results`), its live tail says no far result
   const n1 = pool.seen.length, dev = await svc.gapSlabAt(ref, fp, 0, to, { prefix: 'gap' });
   const AG = read('src/agentd/agentd.js'), RT = read('src/routes/sessions.js');
-  const agentSlab = (AG.match(/const sl = await svc\.gapSlabAt\([^\n]*?\}\);/) || [''])[0];
+  // road (B) (主开发 r10681): the machine's agent answers its slab by the shared gapSlabHere, which asks the column only when the hub asks
+  // `results` (an agent that names gap-results: scripts/test-slab-device-results.mjs)
+  const agentSlab = AG.includes("else if (m === 'gapSlab') result = await svc.gapSlabHere(ref, msg.params || {});") && TS_SRC.includes('const named = !!(p && p.results), t0 = Date.now();');
   const devFar = cardOf(dev.messages.map((m) => ({ ...m, id: m.id.replace(/^gap:/, `${PREFIX}:`) })), FAR);
-  ok(asksOf(pool, n1) === 0 && !!devFar && devFar.status === 'pending' && agentSlab.length > 0 && !/results/.test(agentSlab)
+  ok(asksOf(pool, n1) === 0 && !!devFar && devFar.status === 'pending' && agentSlab
     && AG.includes("t.mm = createMessageManager('claude', sid, { farResults: false });")
     && /cutKey, results: true, \.\.\.road\.opts \}\); \}/.test(RT) && TS_SRC.includes('ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });'),
-    'the device\'s road unchanged: the machine\'s agent asks its slab without `results` (no ask of the column) and its live tail says no far result; the hub\'s gap route asks with it, and E7\'s olderAt for a page it draws by E1');
+    'the device\'s road: a slab asked without `results` asks no column (and on the machine its agent asks one only when the hub asks results — road (B)), and its live tail says no far result; the hub\'s gap route asks with it, and E7\'s olderAt for a page it draws by E1');
   // E7's OLDER PAGE (olderAt): the column is asked only for a page E7 DRAWS by E1's slab (below the resident); inside it E1's answer is
   // refused by name (the page takes the road that can read) — a results' wait there would turn that refusal into the plain one
   const realConv = C.transcriptConvertAsync;
