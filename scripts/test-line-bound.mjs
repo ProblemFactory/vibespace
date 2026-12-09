@@ -74,7 +74,7 @@ try {
     `② a 40 KiB line fed in 512-byte chunks: held at most ${r2.heldMax} bytes (≤ ${B}), said once, never handed on — RED (the switch cut): held ${r2r.heldMax} bytes and handed on a ${r2r.longest}-byte line`);
   // ③ ONE NUMBER
   const CX = fs.readFileSync(path.join(REPO, 'src/adapters/codex.js'), 'utf-8'), TF = fs.readFileSync(path.join(REPO, 'src/transcript-folds.js'), 'utf-8');
-  const roads = ['src/session-store.js', 'src/transcript-service.js', 'src/usage-walker.js', 'src/usage-origin-backfill.js'];
+  const roads = ['src/session-store.js', 'src/transcript-rescue-worker.js', 'src/usage-walker.js', 'src/usage-origin-backfill.js'];   // the rescue's road: its worker since 主开发 r10792 P1
   const reads = roads.map((f) => { const t = fs.readFileSync(path.join(REPO, f), 'utf-8'); return { f, leaf: /require\('\.\/line-bound\.js'\)/.test(t) && /lineCarry\(\{ bound: /.test(t), own: /64 \* 1024 \* 1024/.test(t.split('\n').filter((l) => /LINE_BOUND|[Bb]ound\b/.test(l)).join('\n')) }; });
   ok(LB.LINE_BOUND === 64 * 1024 * 1024 && TF.split("const LINE_BOUND = require('./line-bound.js').LINE_BOUND;").length === 2 && CX.split('const LINE_BOUND = FOLDS.LINE_BOUND;').length === 2 && !/const LINE_BOUND = \d/.test(CX + TF) && reads.every((x) => x.leaf && !x.own),
     `③ ONE number (${LB.LINE_BOUND} bytes): transcript-folds.js reads its LINE_BOUND from the leaf and the codex adapter the folds'; the four roads take the leaf's number and carry, none spells its own (${reads.map((x) => path.basename(x.f)).join(', ')})`, J(reads));

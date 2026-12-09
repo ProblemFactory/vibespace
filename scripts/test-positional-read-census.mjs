@@ -42,6 +42,7 @@ const KEPT = {
   'src/ndjson-lines.js eachLine': [1, 'a stream: each chunk used as it comes, no length asked — the OTel usage stash or ledger ndjson'],
   'src/ndjson-lines.js eachLineSync': [1, 'a stream: each chunk used as it comes, no length asked — the OTel usage stash or ledger ndjson'],
   'src/server/auto-resume-workflow.js journalHeads': [1, 'a stream: each chunk used as it comes, no length asked — a workflow run\'s journal.jsonl, line heads'],
+  'src/transcript-rescue-worker.js rewrite': [1, 'a stream: the transcript read piece by piece (sequential) into the one line carry (src/line-bound.js), each piece consumed as it comes, to its end (a nought read); the bytes it carried are then compared with the size the rescue began with (r7308: RESCUE_SHORT_READ, nothing replaced) — 主开发 r10792 P1: the rewrite moved here from the hub\'s own stream'],
   'src/transcript-rescue-worker.js backup': [1, 'a stream: the transcript copied piece by piece (sequential) to its staged backup, each piece written as it comes, to its end (a nought read); the swap reads its size again before the name moves (r10125)'],
   'src/transcript-picture.js extend': [1, 'a stream: each chunk used as it comes, no length asked — a session transcript, picture index'],
   'src/usage-cold-walk.js readLineAt': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger shard line'],

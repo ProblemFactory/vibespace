@@ -106,7 +106,10 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
     stats.faults++;
     const p = proc; proc = null;
     if (p) { try { p.kill('SIGKILL'); } catch { } }   // the ONE we spawned and hold — by identity
-    for (const [id, q] of pending) { if (!q.settled) { stats.unknown++; settle(id, { unknown: true, why }); } else pending.delete(id); }
+    // 主开发 r10792 R4: a child that timed out and was still awaited (its late exit) is LOST with the starter — its end can no longer be heard.
+    // `onLost(why)` tells the caller so (a mark that waited for that end ends: it never says «still not ended» of a tool that is gone);
+    // `onLateExit` stays the word of a child that really ended, never said here
+    for (const [id, q] of pending) { if (!q.settled) { stats.unknown++; settle(id, { unknown: true, why }); } else { pending.delete(id); try { q.onLost?.(why); } catch { } } }
     if (!restarted) { restarted = true; return; }
     if (!direct) {
       direct = true; directAt = mono(); directSince = Date.now();
@@ -126,7 +129,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
     if (!o.wholeEnv) for (const [k, v] of Object.entries(o.envAdd || {})) if ((typeof v === 'string' || v === null) && (!SECRET_NAME.test(k) || PLAN_MARKS.has(k))) add[k] = v;   // null = the site's env lacks it (removed); a PLAN MARK kept by its whole name (below)
     return new Promise((resolve) => {
       const bound = (o.timeoutMs > 0 ? o.timeoutMs : NO_BOUND_MS) + guardMs;
-      const q = { resolve, settled: false, started: false, pid: 0, onTimeout: o.onTimeout || null, onLateExit: o.onLateExit || null, timer: null, detach: !!o.detach };
+      const q = { resolve, settled: false, started: false, pid: 0, onTimeout: o.onTimeout || null, onLateExit: o.onLateExit || null, onLost: o.onLost || null, timer: null, detach: !!o.detach };
       // its read (S): a timer runs before the loop reads its pipe — a hub held past the bound would fault a working starter; the
       // check waits one turn (setImmediate runs after the poll phase), so an answer already in the pipe is read first
       // + ONE more guard while the starter lives (its readers: a whole-box stall freezes both processes — the hub's timer fires on
