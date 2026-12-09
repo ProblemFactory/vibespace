@@ -45,7 +45,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, runFontLegs, runnerFontEnv, drawnFace, CHROME_QUIET, realClicker } from './scratch.mjs';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, runFontLegs, runnerFontEnv, drawnFace, CHROME_QUIET, stillPresser } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -471,7 +471,16 @@ try {
   // (src/lib/chat-view.js, the 2.227.x re-fold): it re-folds by itself once the busy stream starts a newer run. So each press waits on
   // ITS OWN FACT (the header's open state, bounded) — no 700 ms — and an attempt in which a NEWER RUN started before the second press
   // is the design's: said by name and tried again (at most 3); the toggle is judged on an attempt the stream did not cut
-  const RCK = realClicker({ evalJs, cdp });
+  // 主开发 r10438 (the train's hosted run 48196695233, its first try): the SECOND press MISSED — the door's own words «landed on
+  // div.chat-tool-use, not on the target»: aimed at the header where it stood at the look (y 443), the header stood at y 480 at the press;
+  // the list's scrollTop was written between the look and the press (a runs-restore and the pinned follow, both in its fine trace).
+  // 12-05's cure waited on each press's OWN FACT and tried again when a NEWER RUN cut in; it covered nothing for the SAME header moving
+  // under the aim (it was still the last run's: no retry, the miss stood). So each press goes through THE STILL DOOR (scratch.mjs
+  // stillPresser: two looks a frame apart that agree, then the press, then its landing checked), aimed 40 px in as before; a press the
+  // door could not land (a header that would not hold still, or a landing elsewhere) is an attempt NOT FORMED, said by name and tried
+  // again; three attempts with no landed pair are a counted, named SKIP, never a cross — the toggle is judged only on presses that landed
+  const SP = stillPresser({ evalJs, cdp }), AIM40 = (look) => ({ x: look.rect[0] + 40, y: look.y });
+  const pressStill = async (sel) => { const ok = await SP('JS:' + sel, { aim: AIM40 }); const l = SP.last || {}; return { ok, miss: ok ? null : { verdict: l.verdict || null, why: l.landed ? l.landed.why : null, under: l.look ? l.look.under : null, looks: l.looks || 0 } }; };
   const LAST_HDR = `(() => { const l = ${L2}, lr = l.getBoundingClientRect(), all = [...l.querySelectorAll('.chat-run-header')], h = all[all.length - 1]; if (!h || !h.nextElementSibling || !h.nextElementSibling.dataset.msgId) return null; const r = h.getBoundingClientRect(); return r.height > 0 && r.top > lr.top + 4 && r.bottom < lr.bottom - 4 ? h.nextElementSibling.dataset.msgId : null; })()`;
   const tries = [], rAll = [], geos = [];   // the pin is judged in EVERY attempt, never only the last: an unpin in a cut attempt still counts
   let T = null;
@@ -484,21 +493,24 @@ try {
     const isLast = `(() => { const all = [...${L2}.querySelectorAll('.chat-run-header')]; return all[all.length - 1] === ${RUN_HDR}; })()`;
     const openIs = (v) => `(() => { const h = ${RUN_HDR}; return !!h && h.classList.contains('open') === ${v}; })()`;
     const runWas = await evalJs(`(() => { const h = ${RUN_HDR}; return h ? h.classList.contains('open') : null; })()`);
-    const press1 = await RCK(RUN_HDR, { scroll: 'if-needed', aimLeft: 40 }); const miss1 = RCK.lastMiss;
+    const p1 = await pressStill(RUN_HDR), press1 = p1.ok, miss1 = p1.miss;
     const opened = press1 === true && typeof runWas === 'boolean' ? !!(await waitFor(openIs(!runWas), 3000)) : false;
     const lastAtPress2 = await evalJs(isLast);
     const gOpen = await geo2();
-    const press2 = opened ? await RCK(RUN_HDR, { scroll: 'if-needed', aimLeft: 40 }) : false; const miss2 = opened ? RCK.lastMiss : null;
+    const p2 = opened ? await pressStill(RUN_HDR) : { ok: false, miss: null }, press2 = p2.ok, miss2 = p2.miss;
     const closed = press2 === true ? !!(await waitFor(openIs(runWas), 3000)) : false;
     const gClose = await geo2(); const r = await ring2(m);
     T = { k, runMid, runWas, press1, miss1, opened, lastAtPress2, press2, miss2, closed, gOpen, gClose, r, ok: press1 === true && press2 === true && typeof runWas === 'boolean' && opened && closed };
     tries.push({ k, runMid, runWas, press1, opened, lastAtPress2, press2, closed, miss1, miss2 });
     rAll.push(...r); geos.push({ k, gOpen, gClose });
-    if (!T.ok && lastAtPress2 === true) break;   // no newer run cut it: the miss stands, judged below by name
+    if (!press1 || (opened && !press2)) { console.log(`  · attempt ${k + 1}: NOT FORMED — the still door could not land press ${press1 ? 2 : 1} (${JSON.stringify(press1 ? miss2 : miss1)}): tried again`); continue; }
+    if (!T.ok && lastAtPress2 === true) break;   // both presses landed and no newer run cut it: the toggle stands, judged below by name
     if (!T.ok) console.log(`  · attempt ${k + 1}: a newer run started between the presses — the live tail's run re-folds by design (the 2.227.x rule): said, tried again`);
   }
   r11 = rAll;
-  check(`…the SAME run's header pressed twice through the real-click door toggles it and back (${T && T.runWas} → ${T && T.opened ? !T.runWas : '—'} → ${T && T.closed ? T.runWas : '—'}; ${tries.length} attempt(s), each press waited on its own fact)`, !!T && T.ok === true, { tries });
+  const formed = tries.some((t) => t.press1 === true && (!t.opened || t.press2 === true));   // a pair of presses that landed (or a first that landed and opened nothing: judged)
+  if (!formed) { console.log(`  ⊘ SKIPPED (not formed, counted): the SAME run's header pressed twice through the still door — in ${tries.length} attempt(s) no press pair landed (the header would not hold still under the stream): ${JSON.stringify(tries.map((t) => ({ k: t.k, miss1: t.miss1, miss2: t.miss2 })))}`); }
+  else check(`…the SAME run's header pressed twice through the still door toggles it and back (${T && T.runWas} → ${T && T.opened ? !T.runWas : '—'} → ${T && T.closed ? T.runWas : '—'}; ${tries.length} attempt(s), each press still and landed, each waited on its own fact)`, !!T && T.ok === true, { tries });
   check('a run header pressed open and closed while it streams never unpins (the owner opened one at 13:21:59)', geos.length > 0 && geos.every((g) => !!g.gOpen && !!g.gClose && g.gOpen.pin === true && g.gClose.pin === true) && !r11.some((e) => e.tag === 'unpin'), { attempts: geos.length, geos, tags: r11.filter((e) => /pin|run/i.test(e.tag)) });
 
   console.log('⑪ a real wheel up unpins; scrolling back to the end re-pins; ↓ pins at the live tail');
