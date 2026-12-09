@@ -372,12 +372,12 @@ class UsageHoldRoad {
   _ingestIndex(shard) {
     let st = null; try { st = fs.statSync(shard); } catch { }
     let ix = this._ingestIx.get(shard);
-    if (!st) { if (!ix || ix.ino) this._ingestIx.set(shard, { ino: 0, size: 0, rids: new Set(), loading: null, over: false }); return true; }
+    if (!st) { if (!ix || ix.ino) this._ingestIx.set(shard, { ino: 0, size: 0, fileSize: 0, rids: new Set(), loading: null, over: false }); return true; }
     if (ix && !ix.loading && ((ix.ino && ix.ino !== st.ino) || st.size < ix.size)) ix = null; // rewritten: read it again
     if (!ix) { ix = { ino: st.ino, size: 0, rids: new Set(), loading: null, over: false }; this._ingestIx.set(shard, ix); }
     if (!ix.ino) ix.ino = st.ino;
     if (ix.loading) return false;
-    if (st.size === ix.size) return true;
+    if (st.size === ix.size) { ix.fileSize = st.size; return true; }   // r10917 S1: the shard's size at this read (beyond ix.size: a torn last line)
     // r8910 (record 3128's measure: a first batch's index read was 49 opens and 97 reads of the shard ON THE LOOP): the unread part is
     // read inline only when it is ONE read — a first read of at most a slice, or a later tail of at most the inline bound (the
     // walk's own appends between two batches); anything more is read OFF THE LOOP by the module's asynchronous reader, the month
@@ -388,6 +388,7 @@ class UsageHoldRoad {
       // ingest (its asynchronous twin below does the same), never an index missing the rows it did not read
       try { ix.size = this._readRids(shard, ix, ix.size, st.size); } catch (e) { (this._ixFails || (this._ixFails = new Map())).set(shard, { code: (e && e.code) || 'EREAD', at: Date.now() }); console.warn(`[usage] the ingest index of ${path.basename(shard)} could not be read: ${(e && e.message) || e} — read again at the next ingest`); this._ingestIx.delete(shard); return false; }   // r8950 (4) on this road too: said «could not be read», never «reading» for ever
       if (this._ixFails) this._ixFails.delete(shard);
+      ix.fileSize = st.size;   // r10917 S1: read to its last line end; a fragment past it makes the next append begin with a line end
       return true;
     }
     ix.loading = LD.eachLineAsync(shard, ix.size, (buf, a, b) => { const rid = LD.ridAt(buf, a, b); if (rid && rid.startsWith('h:') && !ix.over) { ix.rows = (ix.rows || 0) + 1; ix.rids.add(rid); if (ix.rids.size > LD.MAX_IDS) ix.over = true; } })

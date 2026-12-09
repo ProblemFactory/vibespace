@@ -900,8 +900,11 @@ class UsageHistory {
       // a stopped commit past it would come back twice). A shard rewritten since (another inode, or shorter) is left to the roads
       // above; a read that fails or comes short drops this walk, as the short-read law above does
       const unlanded = await this._unlandedRids(Object.keys(shardBuffers).map((sh) => path.basename(sh)));
+      // r10917 S4: the mark's own «said once» keys, in a set of their own (the cold tail road clears its set at every whole read): said once
+      // a cause, and again when a fault comes back after the mark read well
+      if (!(unlanded && unlanded.unread) && this._markSaidKeys) this._markSaidKeys.clear();
       if (unlanded && unlanded.unread) {
-        if (!(this._tailSaid ||= new Set()).has(`unlanded|${unlanded.cause}`)) { this._tailSaid.add(`unlanded|${unlanded.cause}`); console.warn(`[usage] the rows a stopped commit left were not read (${unlanded.unread}) — this walk appends nothing; the next scan walks again from the same cursors`); }
+        if (!(this._markSaidKeys ||= new Set()).has(unlanded.cause)) { this._markSaidKeys.add(unlanded.cause); console.warn(`[usage] the rows a stopped commit left were not read (${unlanded.unread}) — this walk appends nothing; the next scan walks again from the same cursors`); }
         return { added: 0, filesTouched, dropped: 'unlanded-unread' };
       }
       // A repair re-read the cursor store WHILE this walk was parked at a
@@ -954,7 +957,7 @@ class UsageHistory {
               keep.push(lines[i]); keptIds.push(rid);
             }
             if (keep.length) { appendedNow = true; const torn = this._commitNeedNl && this._commitNeedNl.delete(shard); const text = (torn ? '\n' : '') + keep.join('\n') + '\n';   // r10737 R2: a torn last line (a kill inside an append) never eats this row
- timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
+              timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
             slice++;
             const more = i < lines.length || si < order.length - 1;
             if (this._onCommitSlice) this._onCommitSlice({ slice, shard: path.basename(shard), last: !more });
@@ -964,6 +967,9 @@ class UsageHistory {
             }
           }
         }
+        // r10917 S2 (R2's edge): a shard whose last line is torn and to which this pass appended nothing (every row refused) gets its line
+        // end anyway — a torn tail that is a whole row lacking only its line end is counted once now, never left for a later append
+        if (this._commitNeedNl && this._commitNeedNl.size) for (const shard of [...this._commitNeedNl]) { this._commitNeedNl.delete(shard); appendedNow = true; timedSync('usage-shards.write', () => fs.appendFileSync(shard, '\n')); if (this._evCache) this._evCache.checkedAt = 0; }
       } catch (e) {   // B-6ded list 4: an append failed after others landed — what landed is known to the next walk's filter
         if (landed.length) { const p = this._partialRids || (this._partialRids = new Set()); for (const ids of landed) for (const rid of ids) if (rid) p.add(rid); }
         this._liftCaps();
@@ -1083,10 +1089,13 @@ class UsageHistory {
         if (e.ts >= lastTs) { lastTs = e.ts; lastRid = e.rid; }
       }
       if (!keep.length) continue;
-      const text = keep.map((e) => e.line).join('\n') + '\n';
+      // r10917 S1 (R2's law on this writer — the remote ingest and the hold drain both append here): a shard whose index stopped short of
+      // its end at its last read (a torn last line, a kill inside an append) gets a line end before these rows — never glued to the fragment
+      const torn = Number.isFinite(ix.fileSize) && ix.fileSize > ix.size;
+      const text = (torn ? '\n' : '') + keep.map((e) => e.line).join('\n') + '\n';
       timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); if (this._evCache) this._evCache.checkedAt = 0; // our own append ⇒ next _loadEvents re-checks (2.369.36 throttle)
       for (const e of keep) ix.rids.add(e.rid); ix.rows = (ix.rows || 0) + keep.length; // the index knows what it appended (and where the shard ends now)
-      try { const st = fs.statSync(shard); if (!ix.ino) ix.ino = st.ino; if (st.ino === ix.ino) ix.size = st.size; } catch { }
+      try { const st = fs.statSync(shard); if (!ix.ino) ix.ino = st.ino; if (st.ino === ix.ino) { ix.size = st.size; ix.fileSize = st.size; } } catch { }
       appended += keep.length;
     }
     if (appended) this._absorbStepped(); // usage-cpu U5: the host's rows taken a slice a turn (a reader before the end takes over within the bound)
@@ -1167,7 +1176,8 @@ class UsageHistory {
       const keepOld = was && Number.isInteger(was.size) && ((was.ino == null && was.size === 0) || (was.ino === ino && was.size <= size));
       if (!keepOld) shards[fn] = { size, ino };
     }
-    const mark = path.join(this.dir, COMMIT_MARK), gen = this._markGen = (this._markGen || 0) + 1;
+    // r10917 M1: the commit's generation has its OWN name — the hold road (its methods on this same prototype) keeps `_markGen` as its table
+    const mark = path.join(this.dir, COMMIT_MARK), gen = this._commitMarkGen = (this._commitMarkGen || 0) + 1;
     await this._markOp(() => renameSyncedAsync(mark + '.tmp', mark, JSON.stringify({ v: COMMIT_MARK_V, at: Date.now(), shards }), { where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) }));
     this._commitCaps = caps; this._commitNeedNl = needNl;
     return gen;
@@ -1189,7 +1199,7 @@ class UsageHistory {
    *  behind the landed cursors, so it refuses nothing the walk carries). */
   _clearUnlandedIf(gen) {
     return this._markOp(async () => {
-      if (gen == null || this._markGen !== gen) return;
+      if (gen == null || this._commitMarkGen !== gen) return;
       try { await fs.promises.unlink(path.join(this.dir, COMMIT_MARK)); } catch (e) { if (!(e && e.code === 'ENOENT') && !this._markSaid) { this._markSaid = true; console.warn(`[usage] the commit's mark could not be removed (${(e && e.code) || e}) — the next walk reads it again (said once)`); } }
     });
   }

@@ -46,6 +46,10 @@ ok(verdictOf(READERS.every((x) => DOORS.has(x.door) && RULES[x.rule])), 'every r
 ok(verdictOf(READERS.every((x) => !!CAPS[x.cap])), 'every reader says whether it honours the commit\'s cap (主开发 r10737 R5: capped / inherits / no-figure) — a new reader with no answer is red', READERS.filter((x) => !CAPS[x.cap]).map((x) => `#${x.n} ${x.fn}`));
 ok(READERS.filter((x) => x.cap === 'capped').map((x) => x.n).join() === '21' && verdictOf(READERS.filter((x) => x.n !== 21 && (x.door === 'cache' || x.door === 'cache+ring' || x.door === 'client')).every((x) => x.cap === 'inherits')), 'the cap is held at ONE read — the cache\'s load (#21 its rule, _loadSteps its read); every cache reader inherits it');
 ok(READERS.filter((x) => x.rule === 'counts-copies').map((x) => x.n).join() === '17', 'exactly one reader counts copies — #17, the growth alarm, on purpose');
+{   // 主开发 r10917 S4: the one capped read names, beside it, the road that runs the same read with no cap (the fold worker's) — read in that file
+  const capped = READERS.filter((x) => x.cap === 'capped'), worker = fs.readFileSync(path.join(REPO, 'src/usage-cold-worker.js'), 'utf8');
+  ok(capped.length === 1 && /src\/usage-cold-worker\.js op rebuild/.test(String(capped[0].uncapped || '')) && /_loadSteps/.test(worker) && /op === 'rebuild'/.test(worker), `the capped read (#${capped.map((x) => x.n).join()}) names the fold worker's uncapped road beside it (src/usage-cold-worker.js: its rebuild runs _loadSteps with no cap)`, capped.map((x) => x.uncapped || 'none'));
+}
 
 console.log('② the sites that name the shards');
 const r = scan(REPO);

@@ -127,6 +127,9 @@
 //     EIO is its first start again: kept, never set aside as «the disk's answer»), across starts and in one process; the
 //     live generation is decided first — the last _set-aside slot is the live set's, and a live set that cannot be moved
 //     fails the hold before anything of an older set is decided or said
+// 主开发 r10917 (lane hub-loop-stalls, the usage walk's commit in slices — its short round's one must):
+//   ㉘ ONE INSTANCE, ONE FIELD: a commit lands rows, then the hold road reads well a set whose read failed once — the mark goes, the
+//     held rows drain, each counted once; RED acd13ef5c's field (the commit's number under the road's own table's name, `_markGen`)
 // In-process, no server; sparse files for every big shape (fs.truncateSync / a write at an offset — no disk, no load).
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -3029,6 +3032,72 @@ await leg('㉗', async () => {
       got);
   }
 });
+// ── ㉘ 主开发 r10917 M3 (lane hub-loop-stalls): ONE INSTANCE, ONE FIELD. The usage walk's commit and the hold road run on ONE instance
+// (the road's methods join UsageHistory's prototype). acd13ef5c kept the commit's mark generation under the road's own name (`_markGen`,
+// the road's table of each set's failures): after any commit the road's handling of a set whose read failed once threw, and a paused
+// month's held rows never reached the ledger. THE SCENE, on one instance: a commit lands rows; then the road meets a set whose read
+// failed once (marked at an earlier start) and reads it well — the mark goes, the held rows drain, each counted once. RED: acd13ef5c's
+// field planted back on a copy.
+await leg('㉘', async () => {
+  console.log('㉘ ONE INSTANCE, ONE FIELD (r10917 M3): a commit lands rows, then the hold road reads well a set whose read failed once — its mark goes, the held rows drain, each counted once');
+  const { mutantCopies } = await import('./mutant-copy.mjs'), { anchored } = await import('./scratch.mjs');
+  const UH_SRC = fs.readFileSync(REPO + '/src/usage-history.js', 'utf8');
+  const TIP = mutantCopies('lwl-one-field', REPO).load('src/usage-history.js',
+    anchored(anchored(UH_SRC, 'gen = this._commitMarkGen = (this._commitMarkGen || 0) + 1', 'gen = this._markGen = (this._markGen || 0) + 1', "test-ledger-whole-law ㉘ acd13ef5c's field"),
+      'if (gen == null || this._commitMarkGen !== gen) return;', 'if (gen == null || this._markGen !== gen) return;', "test-ledger-whole-law ㉘ acd13ef5c's compare"), 'one-field-tip').UsageHistory;
+  const host = 'host-s', NOV = 800000, S1 = '11111111-2222-4333-8444-555555555555';
+  const seams = (uh) => { uh.shapeMaxBytes = 64 * KiB; uh.holdMaxBytes = 4 * KiB; uh.holdSegBytes = 1 * KiB; uh.dedupShard = (f) => { const p = new Promise(() => { }); uh._dedupJobs.set(f, p); return p; }; return uh; };
+  const die = (uh) => { for (const h of uh._holds.values()) h.io = new Promise(() => { }); uh._holds.clear(); const i = ALL_UH.indexOf(uh); if (i >= 0) ALL_UH.splice(i, 1); if (uh._inflight) uh._inflight.clear(); uh.onShape = null; };
+  const lines = (ids) => ids.map((i) => remote(i)).join('\n') + '\n';
+  // the walk's own requests: a month of their own (September), so the walk never meets the paused October shard
+  const tline = (k) => JSON.stringify({ type: 'assistant', requestId: `req_walk_${k}`, timestamp: new Date(Date.UTC(2026, 8, 12, 10, 0, 0) + k * 1000).toISOString(), cwd: '/srv/proj/a',
+    message: { id: `msg_walk_${k}`, model: 'claude-fable-5', usage: { input_tokens: 100 + k, output_tokens: 20 } } }) + '\n';
+  const scene = async (K, name) => {
+    const d = dirOf(name), sh = shardOf(d), heldDir = path.join(d, 'usage-history', '_held');
+    fs.writeFileSync(sh, Array.from({ length: 400 }, (_, i) => row(i)).join('\n') + '\n');
+    const todos = todosLife(d).todos();
+    const life = (C) => {   // a start: its own process (CODEX_HOME held to the scene's home while the instance reads it)
+      const prev = process.env.CODEX_HOME; process.env.CODEX_HOME = path.join(d, 'home', '.codex');
+      let uh; try { uh = seams(new C({ dataDir: d, homeDir: path.join(d, 'home') })); } finally { if (prev === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prev; }
+      if (!ALL_UH.includes(uh)) ALL_UH.push(uh);
+      return { uh, wired: LSN.wire({ usageHistory: uh, userTodos: todos, log: () => { }, reconcileAfterMs: null }) };
+    };
+    // AN EARLIER START: 48 rows of a paused month held (the oldest dropped past the hold's bound: its set file), then its set's read
+    // failed ONCE (an EIO: marked), and that start ended
+    const L1 = life(UsageHistory), ids = Array.from({ length: 48 }, (_, k) => 9300 + k);
+    for (let k = 0; k < 12; k++) await quiet(() => L1.uh.ingestRemoteEvents(host, 'S', lines(ids.slice(4 * k, 4 * k + 4))));
+    die(L1.uh);
+    const sets = fs.readdirSync(heldDir).filter((f) => f.endsWith('.dropped'));
+    for (const f of sets) fs.writeFileSync(path.join(heldDir, f) + '.unread', JSON.stringify({ unread: 'EIO', at: new Date().toISOString() }) + '\n');
+    // THIS START, ONE INSTANCE: a usage walk commits rows first …
+    const A = path.join(d, 'home', '.claude', 'projects', '-srv-proj-a'); fs.mkdirSync(A, { recursive: true });
+    for (let k = 1; k <= 6; k++) fs.appendFileSync(path.join(A, S1 + '.jsonl'), tline(k));
+    const L2 = life(K);
+    L2.uh._lastScanAt = 0;
+    const [walked] = await quiet(async () => { const r = L2.uh.scan(true); return r && typeof r.then === 'function' ? await r : r; });
+    const walkRows = fs.readdirSync(path.join(d, 'usage-history')).filter((f) => /^events-\d{4}-\d{2}\.ndjson$/.test(f)).reduce((n, f) => n + ridsOf(path.join(d, 'usage-history', f)).filter((r) => r.startsWith('req_walk_')).length, 0);
+    const field = typeof L2.uh._commitMarkGen === 'number' ? '_commitMarkGen' : typeof L2.uh._markGen === 'number' ? '_markGen, a number' : 'none';
+    // … then the hold road: this start's reconcile reads the hold whole — its set reads well now …
+    const [, said] = await quiet(async () => { L2.wired.reconcile(); await sleep(60); await settle(); });
+    const p0 = L2.uh.ingestPaused().find((p) => p.host === host && p.shard === SHARD) || {};
+    // … and the month back in shape: one more batch, and the held rows drain into the ledger
+    L2.uh.shapeMaxBytes = 2 * GiB;
+    const [, said2] = await quiet(() => L2.uh.ingestRemoteEvents(host, 'S', batchOf(NOV, 1)));
+    await sleep(60); await settle();
+    const led = ridsOf(sh).filter((r) => r.startsWith(`h:${host}:`));
+    const out = { sets: sets.length, walked: !!walked && !walked.error, walkRows, field, marks: fs.readdirSync(heldDir).filter((f) => f.endsWith('.unread')).length,
+      held: p0.held, paused: !!L2.uh.ingestPaused().find((p) => p.host === host && p.shard === SHARD), led: led.length, distinct: new Set(led).size,
+      threw: [...said, ...said2].filter((l) => /is not a function|TypeError/.test(l)).length };
+    die(L2.uh);
+    return out;
+  };
+  const g = await scene(UsageHistory, 'w28-cure');
+  ok(g.sets > 0 && g.walked && g.walkRows === 6 && g.field === '_commitMarkGen' && g.marks === 0 && g.held > 0 && !g.paused && g.led === g.held + 1 && g.distinct === g.led && g.threw === 0,
+    `㉘ one instance: the walk committed its ${g.walkRows} requests (the commit's generation ${g.field}); then the set marked at an earlier start read well — its mark gone (${g.marks} left), the ${g.held} held rows drained with the new one, each once (${g.led} rows, ${g.distinct} distinct)`, g);
+  const r = await scene(TIP, 'w28-tip');
+  ok(r.walked && r.field === '_markGen, a number' && (r.marks > 0 || r.led < r.held + 1), `㉘ RED (acd13ef5c's field: the commit's number under the road's table's name): the set's mark ${r.marks ? 'stays' : 'went'}, ${r.led} of ${r.held === undefined ? '?' : r.held + 1} rows reached the ledger${r.threw ? ` (the road said ${r.threw} TypeError line(s))` : ''}`, r);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true }); // after the last leg (r8: ⑲ ran after it and left its scratch behind)
 console.log('  · ' + legMs.join(' · '));
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
