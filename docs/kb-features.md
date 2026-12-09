@@ -1053,9 +1053,16 @@ impossible rather than a review promise.
   it holds, a line for that wrapper's owner). A press's words say what it
   does on its harness: where the harness row states that the remove of a
   frame hands its words back (`inputModes.frameRemove: 'handed-back'`:
-  Antigravity), the frame's ✕ says «Take it out of the queue — its words go
-  back to VibeSpace, not deleted (a later turn may bring them)»; a harness
-  that states nothing keeps «Remove». The strip draws no pencil on a frame's
+  Antigravity, and codex — 主开发 r10865: its wrapper deletes a removed peer
+  row from the app-server's queue and hands its words back by
+  `peer_message_result` ok:false, the hub re-stashing them as for agy), the
+  frame's ✕ says «Take it out of the queue — its words go back to VibeSpace,
+  not deleted (a later turn may bring them)»; a harness that states nothing
+  keeps «Remove». Claude's queue lists no peer's frame (its peers' words go to
+  the CLI's inbox); its 'system' rows are VibeSpace's own, whose remove drops
+  the row and its kept files and hands nothing back. OpenCode's wrapper would
+  hand a removed peer row back, but its row is stash-only and its wrapper
+  adverts no peer messages, so the ladder never writes it a frame. The strip draws no pencil on a frame's
   row (each wrapper that lists frames refuses that edit by name), and a
   person's own row keeps every press. A frame still «Queued» at a stated end
   says «The conversation ended before this message was handed to the agent»

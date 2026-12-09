@@ -538,7 +538,11 @@ const BACKEND_CAPS = {
     // shape dumped from the 0.153.4 schema and exercised against a live
     // app-server (the removal verb is `delete` with `queuedSubmissionId`;
     // there is NO `thread/queue/remove`).
-    inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'] },
+    // frameRemove (B-f3d9 U3's follow's tiny follow, 主开发 r10865 «a press's words say what it does ON EVERY HARNESS»): its queue's remove of
+    // a peer's frame hands the words back — data/bin/codex-chat-wrapper.js handleQueueOp's remove: the 'peer' row (noted WITH its words,
+    // :3218) is deleted from the app-server's queue (thread/queue/delete), then `peer_message_result` ok:false carries its words (:2579)
+    // → the hub's src/server/stdout/codex-events.js (:260-272) hands them back: noteHandedBack / restoreFrame / stashFor — read, not measured
+    inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'], frameRemove: 'handed-back' },
     // turn/started (+ turn_id) and turn/completed / turn_aborted / task_failed
     // are the app-server's own turn boundaries — already the only thing the
     // codex consumer flips _isStreaming on. No tool-granular set exists.

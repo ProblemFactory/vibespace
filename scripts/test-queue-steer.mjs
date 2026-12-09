@@ -105,7 +105,7 @@ console.log('— ① the capability row (backend-caps ⇄ client META)');
     ok(`${id}: queueOps ⇒ queue (nothing to operate on otherwise)`, !m.queueOps || verdictOf(m.queue), m);
   }
   ok('deriveInputModes IS the law (the same function the client mirror uses), and it drops a verb outside the closed set', JSON.stringify(deriveInputModes({ queue: true, queueVerbs: ['steer', 'teleport'] })) === shape(true, ['steer']));
-  ok('codex serves ALL SEVEN verbs (add/list/delete/update/reorder/start + turn/steer, every shape dumped from the 0.153.4 schema)', JSON.stringify(capsOf('codex').inputModes) === shape(true, ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all']), capsOf('codex').inputModes);
+  ok('codex serves ALL SEVEN verbs (add/list/delete/update/reorder/start + turn/steer, every shape dumped from the 0.153.4 schema)', JSON.stringify(capsOf('codex').inputModes) === JSON.stringify({ ...JSON.parse(shape(true, ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'])), frameRemove: 'handed-back' }), capsOf('codex').inputModes);   // B-f3d9 (主开发 r10865): its row declares that a frame's remove hands the words back
   ok('opencode (ACP v1) removes/reorders/edits its own local queue but cannot steer, and cannot start one early (that queue only exists while a prompt runs)', JSON.stringify(capsOf('opencode').inputModes) === shape(true, ['remove', 'reorder', 'edit']), capsOf('opencode').inputModes);
   // lane claude-steer-inject (2.369.361): «no steer — the CLI takes no input into a running turn» was MEASURED false on 2.1.308
   // (a frame written mid-tool is taken into the turn at the next tool result) — the row gains steer / steer-all and the
