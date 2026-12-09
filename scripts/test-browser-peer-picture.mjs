@@ -135,7 +135,7 @@ console.log('⑥ the one read\'s source; ⑦ the three codes in the asking side\
   const rows = P.PICTURE_CODES.map((c) => ({ c, key: keyOf(c) }));
   const inDict = (D, k) => D.includes(JSON.stringify(k) + ':') || D.includes(`'${k.replace(/'/g, "\\'")}':`);
   ok(rows.every((x) => x.key) && rows.every((x) => inDict(ZH, x.key) && inDict(JA, x.key)), `picture_busy, picture_too_large and picture_unreadable each have the asking side's own words in CODE_WORDS, with zh and ja — ${rows.map((x) => `${x.c} «${x.key}»`).join('; ')}`, rows);
-  ok(!/\bref\b|@e\d/.test(rows.find((x) => x.c === 'picture_too_large').key || 'ref'), 'picture_too_large names no ref form (2e is not stated yet)');
+  ok(!/\bref\b|@e\d/.test(rows.find((x) => x.c === 'picture_too_large').key || 'ref'), 'picture_too_large names no ref form: its bound is the whole capture\'s, judged before a part is cut from it (unit 2e)');
 }
 
 console.log('⑧ C3: the box in the capture\'s space; a closed shadow root, a frame — NOT TAKEN; a pan between the reads moved');
@@ -240,6 +240,53 @@ console.log('⑨ r9750: frames of every kind by the browser\'s own word; the sec
   ok(!redKinds.includes('textarea'), 'RED (a copy whose selector lost «textarea»): the runner\'s read misses the typed text area — ⑨ reads it (the source pin alone would not)', redKinds);
   const RED_D = MC.load('src/browser-peer-picture.js', anchored(PSRC, "for (const ob of root.querySelectorAll('object'))", 'for (const ob of [])', 'no fact D'), 'no-fact-d');
   ok(runRead(RED_D).frames.length === 0, 'RED (a copy whose read never asks an object\'s own window): the object holding a document is not counted — ⑨ reads it');
+}
+
+console.log('⑩ unit 2e (主开发 r10255, r10301 (2), r10432): ONE PART — its box against the visible window and the boxes the whole picture covers (THE ONE TABLE); still between the reads; its codes worded on the asking side, zh and ja');
+{
+  const WIN = { w: 585, h: 798 };   // measure (b): the layout metrics' own visible window (600 × 813 less the scroll bars)
+  const f = (x, y, w, h) => ({ x, y, w, h });
+  const cover = [f(14, 14, 185, 21), f(14, 160, 316, 37)];   // a text field; an editable region (measure (c)'s numbers)
+  const cases = [
+    ['a part apart from every field', f(157.36, 127, 47.86, 21), f(157.36, 127, 47.86, 21)],
+    ['the field itself (IS a covered field\'s box)', f(14, 14, 185, 21), 'picture_part_field'],
+    ['a field within the slack of its read', f(14.5, 13.5, 185, 21.5), 'picture_part_field'],
+    ['a link inside the editable region (INSIDE one)', f(158.95, 169, 71.16, 17), 'picture_part_field'],
+    ['a group that HOLDS a covered field', f(10, 10, 300, 60), f(10, 10, 300, 60)],
+    ['a button that MEETS a covered field\'s corner', f(176, 30, 108.61, 21), f(176, 30, 108.61, 21)],
+    ['half in the window at the bottom — cropped to what shows', f(20, 793, 208, 46), f(20, 793, 208, 5)],
+    ['past the right edge — cropped to what shows', f(500, 160, 208, 46), f(500, 160, 85, 46)],
+    ['wholly outside the window', f(20, 3000, 208, 46), 'picture_part_outside'],
+    ['above the window (scrolled past)', f(20, -60, 208, 46), 'picture_part_outside'],
+    ['a part with no box', f(20, 20, 0, 0), 'picture_part_outside'],
+  ];
+  const near = (a, b) => ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) < 0.01);
+  const bad = [];
+  for (const [label, box, want] of cases) {
+    const v = P.partVerdict({ box, win: WIN, cover });
+    const got = v.ok ? v.crop : v.code;
+    if (typeof want === 'string' ? got !== want : !(v.ok && near(v.crop, want))) bad.push([label, got]);
+  }
+  console.log(`  · ⑩ ${cases.map(([l, b]) => { const v = P.partVerdict({ box: b, win: WIN, cover }); return `${l} → ${v.ok ? `TAKEN ${v.crop.w.toFixed(2)}×${v.crop.h.toFixed(2)}` : v.code}`; }).join(' · ')}`);
+  ok(bad.length === 0, `each part judged (${cases.length}): IS or INSIDE a covered field ⇒ field; holds or meets one ⇒ taken (the field covered in the crop); half in ⇒ cut to the visible window; outside or no box ⇒ outside`, bad);
+  ok(P.partVerdict({ box: f(1, 1, 5, 5), win: { w: 0, h: 10 }, cover }).code === 'picture_unreadable' && P.partVerdict({ box: null, win: WIN, cover }).code === 'picture_unreadable', 'a window or a box not read: NOT TAKEN (never a crop of nothing)');
+  ok(P.partStill(f(1, 1, 10, 10), f(1.5, 0.5, 10.5, 10)) && !P.partStill(f(1, 1, 10, 10), f(3, 1, 10, 10)) && !P.partStill(f(1, 1, 10, 10), null), 'the part between the two reads: within boxSlackPx on every edge is still; past it, or gone, it moved');
+  // THE ONE TABLE (r10432): a part is judged by the rows the whole picture reads — a kind moved from shown to cover in a copy of the
+  // table changes BOTH verdicts alike: the whole picture covers it AND a part that is it is refused
+  const READ1 = { viewport: { w: 585, h: 798, scale: 1, x: 0, y: 0 }, dpr: 1, fields: [{ kind: 'input', type: 'checkbox', box: f(211, 16, 13, 13), open: false, invalid: false, focused: false }] };
+  const judge = (M) => { const v = M.readVerdict(READ1); const pv = M.partVerdict({ box: f(211, 16, 13, 13), win: WIN, cover: v.cover }); return { covered: v.cover.length, part: pv.ok ? 'TAKEN' : pv.code }; };
+  const SHOWN = "checkbox: { as: 'shown', why: 'a state, no text' },", COVERED = "checkbox: { as: 'cover', why: 'a state, no text' },";
+  const real = judge(P), moved = judge(MC.load('src/browser-peer-picture.js', anchored(PSRC, SHOWN, COVERED, 'checkbox to cover'), 'u2e-checkbox-cover'));
+  ok(real.covered === 0 && real.part === 'TAKEN' && moved.covered === 1 && moved.part === 'picture_part_field', 'THE ONE TABLE: the checkbox shown — the whole picture leaves it, its part is TAKEN; moved to cover in a copy — the whole picture covers it AND its part is refused (field), the two verdicts alike', { real, moved });
+  const SECOND = MC.load('src/browser-peer-picture.js', anchored(anchored(PSRC, SHOWN, COVERED, 'checkbox to cover'), '  for (const c0 of Array.isArray(cover) ? cover : []) {', '  for (const c0 of []) {', 'a part read by a second list'), 'u2e-second-list');
+  const sec = judge(SECOND);
+  ok(sec.covered === 1 && sec.part === 'TAKEN', 'RED (a part verdict that reads a second list, not the boxes the whole picture covers): the checkbox covered in the whole picture is TAKEN as a part — the two verdicts part ways; the leg above reads it', sec);
+  const PLs = src('src/peer-link.js'), ZH = src('src/lib/i18n-zh.js'), JA = src('src/lib/i18n-ja.js');
+  const keyOf = (code) => { const m = PLs.match(new RegExp(`\\n  ${code}: i18nKey\\('((?:[^'\\\\]|\\\\.)*)'\\)`)); return m ? m[1].replace(/\\'/g, "'") : null; };
+  const inDict = (D, k) => D.includes(JSON.stringify(k) + ':');
+  const rows = P.PART_CODES.map((c) => ({ c, key: keyOf(c) }));
+  ok(rows.length === 5 && rows.every((x) => x.key && inDict(ZH, x.key) && inDict(JA, x.key)) && /date, time, month, week, date-and-time or colour/.test(rows.find((x) => x.c === 'picture_part_not_found').key) && /whole view/.test(rows.find((x) => x.c === 'picture_part_not_found').key),
+    `the five part codes each have the asking side's own words with what to ask instead, zh and ja beside; the not-found sentence names the six kinds no ref finds and the whole view (r10301 (2)) — ${rows.map((x) => x.c).join(', ')}`, rows.filter((x) => !x.key || !inDict(ZH, x.key) || !inDict(JA, x.key)).map((x) => x.c));
 }
 
 fs.rmSync(DIR, { recursive: true, force: true });

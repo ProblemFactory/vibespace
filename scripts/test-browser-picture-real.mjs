@@ -429,7 +429,7 @@ console.log('⑦ C6 MEASURE — THE LOADING OBJECT (r10049 (3)): its answer held
   } finally { if (s) s.close(); t.close(); }
 }
 
-// ⑧ UNIT 2e, MEASURE (a) (主开发 r10255 (1), one at a time — its numbers to him before any product line stands on it): a ref's
+// ⑧ UNIT 2e, MEASURE (a) (主开发 r10255 (1), one at a time — its numbers to the coordinator before any product line stands on it): a ref's
 // role-and-name spec, built as the driver's interactive snapshot lists it (the page's accessibility tree: role, name, the nth of that
 // role-and-name in tree order — src/browser-verbs.js parseSnapshotRefs' own counting), resolved to its node by the PRODUCT's own
 // bounded lookup (src/server/browser-login-fill.js resolveSnapshotRef, the fills' on-demand road) — each field's own node, or which
@@ -477,7 +477,7 @@ console.log('⑧ unit 2e MEASURE (a) (r10255): a ref\'s role-and-name spec resol
   }
 }
 
-// ⑧ UNIT 2e, MEASURE (b) (主开发 r10255 (1), one at a time — its numbers to him before any product line stands on it): a part's box as
+// ⑧ UNIT 2e, MEASURE (b) (主开发 r10255 (1), one at a time — its numbers to the coordinator before any product line stands on it): a part's box as
 // the browser's own box model gives it (DOM.getBoxModel by the node's backend id: its border quad) against the page's own
 // getBoundingClientRect, at each device ratio this suite launches (1, 2, 1.5): in which units, from which edge, and whether the two
 // part ways when a part is half in the window, past its edge or outside it, or when the page is scrolled. A measure only: it says the
@@ -521,7 +521,7 @@ console.log('⑧ unit 2e MEASURE (b) (r10255): each part\'s box model against it
   }
 }
 
-// ⑧ UNIT 2e, MEASURE (c) (主开发 r10255 (1), one at a time — its numbers to him before any product line stands on it): A REF WHOSE BOX
+// ⑧ UNIT 2e, MEASURE (c) (主开发 r10255 (1), one at a time — its numbers to the coordinator before any product line stands on it): A REF WHOSE BOX
 // IS A FIELD's. Each part of /fieldrefs: its role-and-name spec as the driver's list counts it (the accessibility tree, the nth of a pair
 // in tree order — measure (a)'s counting), resolved by the PRODUCT's own lookup (resolveSnapshotRef), its node's box model (measure (b):
 // the rect's own numbers); the fields' boxes as the PRODUCT's own page read lists them (src/browser-peer-picture.js pictureReadSource,

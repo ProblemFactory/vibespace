@@ -409,9 +409,42 @@ await (async () => {
     'the hub\'s agent door hands a picture to its CLI as its bytes, outside markOut (never res.json: no text, no tab id to mark), before any text answer');
   const V = require(path.join(REPO, 'src/browser-verbs.js'));
   const slots = (w) => V.pathSlots(w).filter((x) => x.kind === 'write' && !x.prefix).map((x) => x.i);
-  ok(J(slots(['screenshot', 'shot.png'])) === '[1]' && J(slots(['screenshot'])) === '[]' && J(slots(['screenshot', '@e3'])) === '[]' && CLI.includes('peerArgv.splice(shot[0].i, 1);') && CLI.includes("fs.writeFileSync(out, Buffer.from(pr.picture, 'base64'))") && CLI.includes("if (shot && shot.length === 0) refuseLocally({ code: 'peer_picture_path'") && !/vs-peer-shot/.test(CLI) && CLI.indexOf('peerArgv.splice(shot[0].i, 1);') < CLI.indexOf("call('POST', '/api/agent/browser/peer-run', { handle, argv: peerArgv }"),
-    'the CLI strips the path word it judged (the write frame) BEFORE the ask — `screenshot shot.png` asks `screenshot`; a ref stays and is refused by the table — and writes the bytes at that path; no path given is refused here by name (peer_picture_path), no folder made under the temp folder');
+  ok(J(slots(['screenshot', 'shot.png'])) === '[1]' && J(slots(['screenshot'])) === '[]' && J(slots(['screenshot', '@e3'])) === '[]' && J(slots(['screenshot', '@e3', 'part.png'])) === '[2]' && CLI.includes('peerArgv.splice(shot[0].i, 1);') && CLI.includes("fs.writeFileSync(out, Buffer.from(pr.picture, 'base64'))") && CLI.includes("if (shot && shot.length === 0) refuseLocally({ code: 'peer_picture_path'") && !/vs-peer-shot/.test(CLI) && CLI.indexOf('peerArgv.splice(shot[0].i, 1);') < CLI.indexOf("call('POST', '/api/agent/browser/peer-run', { handle, argv: peerArgv }"),
+    'the CLI strips the path word it judged (the write frame) BEFORE the ask — `screenshot shot.png` asks `screenshot`, `screenshot @e3 part.png` asks `screenshot @e3` (unit 2e: one part, its ref kept) — and writes the bytes at that path; no path given is refused here by name (peer_picture_path), no folder made under the temp folder');
 })().catch((e) => ok(false, '⑨ the picture threw', e && (e.stack || e.message)));
+
+console.log('⑩ unit 2e (主开发 r10255 line 1, r10432): A PICTURE OF ONE PART — asked only of a side that states the form «ref»; an older side refused HERE by name, nothing asked; every part code worded by this side');
+await (async () => {
+  const PNGm = require(path.join(REPO, 'src/browser-peer-png.js')), PPm = require(path.join(REPO, 'src/browser-peer-picture.js'));
+  const PNG2 = PNGm.encode({ width: 2, height: 2, channels: 4, pixels: Buffer.alloc(16, 90) });
+  const PIC = () => ({ ok: true, status: 200, sent: true, cut: false, body: PNG2, headers: { 'content-type': 'image/png', [PL.PICTURE_HEADER]: PL.pictureHeader({ width: 2, height: 2, lease: 'kept', at: T }) } });
+  const asksOf = (R, ask) => R.sent.filter((x) => { try { return JSON.parse(x.body).ask === ask; } catch { return false; } }).length;
+  const Old = await linked({ answer: PAIRED({ verbs: ['read', 'screenshot'], forms: ['viewport'] }) });
+  const o1 = await run(Old, ['screenshot', '@e3']);
+  ok(!o1.ok && o1.code === 'peer_verb_refused' && /one part/.test(String(o1.error)) && asksOf(Old, 'browser.run') === 0 && asksOf(Old, 'status') === 1,
+    'a side that states only «viewport» is never asked a picture of one part — its status read once (C5), still no «ref»: refused HERE by name, nothing asked', { code: o1.code, runs: asksOf(Old, 'browser.run'), statuses: asksOf(Old, 'status') });
+  Old.answer = PIC;
+  const o2 = await run(Old, ['screenshot']);
+  ok(o2.ok === true, 'the same older side is still asked its viewport', { ok: o2.ok, code: o2.code });
+  const New = await linked({ answer: PAIRED({ verbs: ['read', 'screenshot'], forms: ['viewport', 'ref'] }) });
+  New.answer = PIC;
+  const n1 = await run(New, ['screenshot', '@e3']), s1 = New.sent[New.sent.length - 1] || {};
+  ok(n1.ok === true && J(JSON.parse(s1.body).argv) === J(['screenshot', '@e3']) && s1.bounds === 'picture' && s1.as === 'bytes', 'a side that states «ref» is asked the picture of one part, its ref whole, by the picture set in bytes mode', { ok: n1.ok, bounds: s1.bounds });
+  const unworded = PPm.PART_CODES.filter((c) => PL.wordsOf(c).key === PL.UNKNOWN_CODE_WORDS);
+  ok(PPm.PART_CODES.length === 5 && unworded.length === 0 && PPm.PART_CODES.every((c) => /nothing was sent/.test(PL.wordsOf(c).key)), 'every code a part is refused by has this side\'s own sentence, each saying nothing was sent and what to ask instead (never the unknown-code fallback)', { unworded });
+  const bad = [];
+  for (const c of PPm.PART_CODES) {
+    New.answer = () => ({ ok: false, status: 409, sent: true, cut: false, body: Buffer.from(J({ ok: false, v: 1, code: c })), headers: { 'content-type': 'application/json' } });
+    const r = await run(New, ['screenshot', '@e3']);
+    if (r.ok || r.code !== c || typeof r.error !== 'string' || !r.error.length || r.picture) bad.push([c, r.code]);
+  }
+  ok(bad.length === 0, 'the owning side\'s refusal of a part reaches the agent by its own code and this side\'s words, nothing handed on', bad);
+  const MUT = MC.load(CLIENT, anchored(CLIENT_SRC, " && (formOf(argv) !== 'ref' || r.forms.includes('ref'))", '', 'no ref form'), 'u2e-no-ref-form');
+  const M = await linked({ answer: PAIRED({ verbs: ['read', 'screenshot'], forms: ['viewport'] }), mod: MUT });
+  M.answer = PIC;
+  const m1 = await run(M, ['screenshot', '@e3']);
+  ok(m1.ok === true && asksOf(M, 'browser.run') === 1, 'RED (a client that does not judge the form «ref»): the older side IS asked a picture of one part — ⑩ reads it', { ok: m1.ok, runs: asksOf(M, 'browser.run') });
+})().catch((e) => ok(false, '⑩ the part picture threw', e && (e.stack || e.message)));
 
 console.log('⑨b row B-98ea unit 2d C5 (主开发 r9077 (2), r9191 (9)): A STATUS RE-READ IS AN ASK\'s STEP — inside a picture ask whose line lacks it, at most once a link in ten minutes');
 await (async () => {
