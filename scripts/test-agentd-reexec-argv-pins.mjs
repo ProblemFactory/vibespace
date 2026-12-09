@@ -105,7 +105,7 @@ console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its 
   const hb = src.indexOf('function handBackCheck() {'), hbEnd = src.indexOf('\n}\n', hb), HB = hb > 0 ? src.slice(hb, hbEnd) : '';
   check('agentd.js asks it ONCE after the boot\'s listen; only a verdict that asks reaches the manager; each show off the loop (execFile, 3 s at most), ten seconds in all; LEAVE lets go of the lock and the socket before its exit 0',
     src.includes('  handBackCheck();   // B-43ba (2b)') && (src.match(/handBackCheck\(\)/g) || []).length === 2 && HB.includes("if (!handBackVerdict({ env, pid: process.pid, cgroupText, unit }).ask) return;")
-    && /execFile\('systemctl', \['--user', 'show',[^\n]*\{ timeout: 3000, env: spawnEnv\(\) \}/.test(HB) && HB.includes('Date.now() - t0 < 10000') && /letGoForRestart\(\);\n\s*exitDaemon\(0\)/.test(HB));
+    && /execFile\('systemctl', \['--user', 'show',[^\n]*\{ timeout: 3000, env: spawnEnv\(\), windowsHide: true \}/.test(HB) && HB.includes('Date.now() - t0 < 10000') && /letGoForRestart\(\);\n\s*exitDaemon\(0\)/.test(HB));
   // r10402 (a): ONE let-go, ONE order — the socket first, the lock LAST and only while it is this agent's own; the supervised hand-over's release is the same helper
   check('r10402 (a): letGoForRestart lets go of the socket first and the lock LAST, only while lockIsOurs(); the supervised hand-over and the hand-back both use it',
     src.includes("function letGoForRestart() { try { fs.unlinkSync(SOCK); } catch { } if (lockIsOurs()) { try { fs.unlinkSync(LOCK); } catch { } } }") && src.includes('release: letGoForRestart, stay: () => {') && (src.match(/letGoForRestart\(\);/g) || []).length === 1);

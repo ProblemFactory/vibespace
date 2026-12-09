@@ -3593,7 +3593,7 @@ function handBackCheck() {
   if (!handBackVerdict({ env, pid: process.pid, cgroupText, unit }).ask) return;
   const t0 = Date.now();
   const tick = () => {
-    require('child_process').execFile('systemctl', ['--user', 'show', '-p', 'ActiveState', '-p', 'SubState', '-p', 'Restart', '-p', 'KillMode', unit], { timeout: 3000, env: spawnEnv() }, (err, stdout) => {
+    require('child_process').execFile('systemctl', ['--user', 'show', '-p', 'ActiveState', '-p', 'SubState', '-p', 'Restart', '-p', 'KillMode', unit], { timeout: 3000, env: spawnEnv(), windowsHide: true }, (err, stdout) => {   // windowsHide: every child of the daemon starts hidden (test-agentd-spawn-hide), a Linux-only read here
       const v = handBackVerdict({ env, pid: process.pid, cgroupText, unit, show: err ? null : parseShow(stdout) });
       if (v.verdict === 'leave') {
         handOverLog(`hand-back: ${v.why} — this agent lets go of its lock and exits; its unit's scheduled start takes over`);
