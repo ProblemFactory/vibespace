@@ -189,6 +189,7 @@ const agentFacts = (list) => Facts.mapFactStrings(list, { name: (v) => peerName(
 const { threadsOf: threadsRow, reactionsOf: reactionsRow, revisionsOf: revisionsRow, METHOD_GATES } = require('../channels/index.js');   // + lane message-facts: `factsOf` is declared by its gate
 const { searchRowOf } = require('../channels/index.js');   // design 010: the vendor's own search row (never a vendor name here)
 const OldMailRun = require('../old-mail-run.js');   // r9873 U2 (PURE): the older mails' run — the landing's form in one place (r10010 (1))
+const OldMailFiles = require('../old-mail-files.js');   // r9873 U3b: the older mails' run's files (its state, its owner's generations), through the store's one writer
 const SR = require('../channel-search.js');   // design 010 (PURE): the merge, the refusal table, the snippet bound
 // lane dc-channels-seams (rv-channels-core C11): the three families `create()` composes over ONE context object (the composition root)
 const ChannelsAccess = require('./channels-access.js');
@@ -6310,6 +6311,7 @@ function create(deps = {}) {
     if (why === 'disconnected' || why === 'removed') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
     if (why === 'removed') walkForget(id);   // U1's cure (r7111): a removed account's walk timer and memories go with it
     if (why === 'removed') autoForget(id);   // B-5ab4 unit 2 (r7503 (2)): nothing of the fetch by itself stays of a removed account
+    if (why === 'removed') OldMailFiles.createOldMailFiles({ dir: store.dir }).oldMailDrop(id).catch(() => { });   // r9873 U3b (主开发 r10434 line 2): a removed account drops the older mails' run's state and its owner marks at the removal
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
     if (why === 'removed') { firstKept.heads.delete(id); rowKept.by.delete(id); }   // 主开发 r7461 (lane bl-ci's r7458 table, rows 4 and 5): the first screen's kept heads and the per-account sums of a removed account go too — read over live accounts only, never kept
     if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);   // 2.369.429 (主开发 r7449 (B)): a removed account's kept sets go with its other per-account maps (since B-f37d A3 its removal touches the index by key, never the whole map)

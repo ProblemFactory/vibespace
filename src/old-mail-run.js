@@ -33,8 +33,8 @@ function keptBodyLanding(rec, html, fact) {
 //    person reads them. The order is never built from every mail at every step (r10434 (i): a cursor and the exceptions).
 //  · (主开发 r10584) the vendor's own 404 reaches the Gmail adapter's fault with its status inside the fault's detail: the caller hands
 //    THAT status over (classify reads `status`), or every deleted mail becomes a hold of the whole run. A «hub-not-found» hold carries no
-//    mark of its mail: if one mail repeats it, U3c ends or skips that mail after one hold. nextOf scans every open mail at every call:
-//    r10434 (i)'s cursor stands owed in U3b.
+//    mark of its mail: if one mail repeats it, U3c ends or skips that mail after one hold. r10434 (i)'s cursor: U3b's
+//    stepNext walks the store's order after the cursor in the first pass and the exception rows alone after it — nextOf only over the rows.
 
 /** the ENDS a mail can have (M3): its own, kept in the run's state; «kept» is no end — it is the cache's part itself */
 const ENDS = Object.freeze(['gone', 'plain-found', 'over', 'removed', 'outside', 'refused']);
@@ -292,6 +292,115 @@ function factOf({ plainInline = null } = {}) {
   return typeof plainInline === 'string' && plainInline.trim().length > 0 ? 'plain' : 'html';
 }
 
+// ── U3b (主开发 r10434 (i) (ii), lines 1 and 2): THE RUN's STATE — AS LARGE AS ITS EXCEPTIONS, NEVER AS LARGE AS THE MAILBOX ─────────────
+// One small file an account, named by the account's ID (never its address): <the channels folder>/<the account's id>/old-mail.json. A KEPT
+// mail has NO row (its own part's fact says it is kept); the place is a CURSOR (the last mail the first pass passed, in the store's own
+// order); a row exists only for a mail that struck or ended without a kept body. Passes after the first walk the ROWS alone (a fold over
+// the exceptions, never over the mailbox). The caller writes every state a step hands back, and an EXCEPTION (a strike, an end, a row's
+// restore, a clamp) is on disk BEFORE the next ask is chosen; a kept mail only moves the cursor (owed, never awaited): a restart re-offers
+// at most the mails kept since the last write, and the store's order gives none of them (kept is not owed) but the ONE ask in flight.
+const STATE_V = 1;
+const STATE_FILE = 'old-mail.json';
+const OWNER_PREFIX = 'old-mail.owner.';
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;   // a SAFE whole number: past 2^53 a pass + 1 is the same pass (the run would wait for ever)
+const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+/** THE STATE THE START WRITES (L10's ledger road, U3c): pass 1, the cursor before the first mail, no rows */
+function stateNew() { return { v: STATE_V, pass: 1, cursor: null, firstDone: false, kept: 0, written: false, rows: {}, row: null }; }
+/** line 1 — ONE READ of the state → {state} | {missing: true} (a missing state starts NOTHING: only the start writes one) | {hold:
+ *  'state-unreadable'} (a read that failed, a text that is no object, a top field not of its own kind — held by name, a person's to lift
+ *  (r10434 (iv)); never started afresh) | {ended: 'state-version'} (a version this build does not know reads as ENDED, r9715's table).
+ *  `read` = {value} (the parsed text) | {missing: true} | {error}. A mail's own row fails closed field by field (strikesOf, rowedOf,
+ *  hasEnd); the run's row is judged by afterOdd at its use. */
+function stateRead(read) {
+  if (!read || read.missing === true) return { missing: true };
+  if (read.error || !isPlain(read.value)) return { hold: 'state-unreadable' };
+  const v = read.value;
+  if (v.v !== STATE_V) return { ended: 'state-version' };
+  const ok = isCount(v.pass) && v.pass >= 1 && (v.cursor === null || (typeof v.cursor === 'string' && v.cursor !== '')) && typeof v.firstDone === 'boolean'
+    && isCount(v.kept) && typeof v.written === 'boolean' && isPlain(v.rows) && Object.values(v.rows).every(isPlain);
+  if (!ok) return { hold: 'state-unreadable' };
+  return { state: { v: STATE_V, pass: v.pass, cursor: v.cursor, firstDone: v.firstDone, kept: v.kept, written: v.written, rows: { ...v.rows }, row: v.row === undefined ? null : v.row } };
+}
+/** THE NEXT ASK, the cursor's form (r10434 (i); r10498: the order is never built from every mail at every step). `page` = the store's
+ *  next owed mails AFTER the cursor, in its own order, each {id, keptPart} (U3c's door: a mail with a kept part is not owed; the caller
+ *  gives a few, never the mailbox). → {ask: id, pass} | {firstDone: true} (the store has no owed mail after the cursor: the first pass is
+ *  over — write it, then step again) | nextOf's {wait} / {done} over the ROWS alone, with its `clamped` as ids. */
+function stepNext(state, { page = [], now = 0 } = {}) {
+  const st = state || stateNew();
+  if (st.firstDone !== true) {
+    const list = Array.isArray(page) ? page : [];
+    if (!list.length) return { firstDone: true };   // ONLY an empty page ends the first pass — a page whose mails are all passed by never does
+    let past = null;
+    for (const x of list) {
+      if (!x || typeof x.id !== 'string' || x.id === '') return { hold: 'store-error' };   // the store's order of the wrong kind: held, never guessed
+      const r = st.rows[x.id];
+      if (x.keptPart === true || (r && (hasEnd(r.end) || r.lastStrikePass === st.pass))) { past = x.id; continue; }   // kept, its end stands, or struck in this pass
+      return { ask: x.id, pass: st.pass, first: true };
+    }
+    return { advance: past };   // the cursor moves past them (written, not awaited) and the store gives the next page
+  }
+  const ids = Object.keys(st.rows);
+  const list = ids.map((id) => ({ id, mail: st.rows[id], end: st.rows[id].end }));
+  const v = nextOf(list, { pass: st.pass, now });
+  const clamped = (v.clamped || []).map((c) => ({ id: ids[c.index], mail: c.mail }));
+  if (v.ask !== undefined) return { ask: ids[v.ask], pass: v.pass, clamped };
+  return { ...v, clamped };
+}
+/** THE STATE AFTER ONE ASK (PURE): `id` = the mail asked; `out` = {kept: true} | {end: why} | {odd: afterOdd's verdict} | {hold} ; `pass`
+ *  = the ask's pass. → {state, land} — `land` true: an EXCEPTION, on disk BEFORE the next ask (the struck mail, the run's row, a row's
+ *  restore — ONE write); false: a kept mail, the cursor alone (owed, not awaited). In the first pass the cursor moves past the mail. A
+ *  HOLD (classify's) settles nothing: the state as it stood, the cursor unmoved — the mail is asked again when the hold lifts. */
+function stateAfter(state, { id, out = {}, pass = 1, first = false } = {}) {
+  if (!out || out.hold !== undefined) return { state, land: false };
+  const st = { ...state, rows: { ...state.rows } };
+  if (pass !== st.pass) st.pass = pass;
+  if (first === true) st.cursor = id;
+  if (out.skip === true) return { state: st, land: false };   // stepNext's advance: the cursor alone
+  // a kept mail and an end BREAK the run's row (no refusal); a kept mail lands its write only when it changes an exception — its own row
+  // gone, or a row broken (a restart must never bring back a row a kept mail broke: refused · kept · refused · refused holds nothing)
+  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += 1; st.row = null; return { state: st, land: !!state.rows[id] || state.row !== null }; }
+  if (out.end !== undefined) { st.rows[id] = { ...(st.rows[id] || {}), end: String(out.end) }; st.row = null; return { state: st, land: true }; }
+  const r = out.odd;
+  if (!r) return { state: st, land: false };
+  for (const [k, was] of Object.entries(r.restore || {})) st.rows[k] = was;
+  st.rows[id] = r.mail;
+  st.row = r.next === 'hold' ? null : (r.streak || null);
+  return { state: st, land: true };
+}
+/** the CLAMPED strike times a step handed back (stepNext's `clamped`, by id) written into the rows → {state, land} (r10498 (1): written
+ *  before the ask, so a wait never slides) */
+function stateClamped(state, clamped) {
+  const list = Array.isArray(clamped) ? clamped.filter((c) => c && typeof c.id === 'string' && state.rows[c.id]) : [];
+  if (!list.length) return { state, land: false };
+  const st = { ...state, rows: { ...state.rows } };
+  for (const c of list) st.rows[c.id] = c.mail;
+  return { state: st, land: true };
+}
+/** THE END over the exceptions: done when the first pass is over and every row has its end; the counts by name (kept = the state's count). */
+function stateEnd(state) {
+  const st = state || stateNew();
+  const e = endOf(Object.values(st.rows).map((m) => ({ end: m.end })), { written: st.written });
+  const done = st.firstDone === true && e.done;
+  return { done, write: done && st.written !== true, counts: { ...e.counts, kept: st.kept } };
+}
+/** line 2 — NEVER TWO RUNS ACROSS HUB PROCESSES: the owner is a GENERATION of marks, each an EXCLUSIVE create of
+ *  <account's folder>/old-mail.owner.<g> holding {pid, start, bootId} (the process and ITS start). `marks` = the generations read, each
+ *  {g, pid, start, bootId} or {g, unreadable: true}; `self` = this process's mark; `verdictOf(mark)` = src/proc-identity.js's verdict.
+ *  → {own: g} (the newest is ours) | {take: g + 1} (none, or the newest one's process is gone — its pid recycled, a zombie, another boot:
+ *  the exclusive create of the next generation; one taker wins, the other meets the file) | {hold: 'another-hub'} (a live owner, or one
+ *  this process cannot judge — never taken). Before EVERY ask the owner checks that no generation after its own exists. */
+function ownerVerdict(marks, { self = null, verdictOf = () => 'unknown' } = {}) {
+  const list = (Array.isArray(marks) ? marks : []).filter((m) => m && Number.isInteger(m.g) && m.g >= 1);
+  if (!list.length) return { take: 1 };
+  const top = list.reduce((a, b) => (b.g > a.g ? b : a));
+  if (top.unreadable === true) return { hold: 'another-hub' };
+  if (self && top.pid === self.pid && top.start === self.start && top.bootId === self.bootId) return { own: top.g };
+  let v;
+  try { v = verdictOf(top); } catch { v = 'unknown'; }
+  return v === 'gone' || v === 'pid-recycled' || v === 'zombie' ? { take: top.g + 1 } : { hold: 'another-hub' };
+}
+
 module.exports = { KEPT_BODY_PREFIX, keptBodyName, isKeptBodyName, keptBodyLanding,
   ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, UNREACHED_TODAY, REFUSE_AT, STRIKE_GAP_MS, STREAK_AT, COST, HUB_ASKS_PER_MIN,
-  hasEnd, strikesOf, rowedOf, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf };
+  hasEnd, strikesOf, rowedOf, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf,
+  STATE_V, STATE_FILE, OWNER_PREFIX, stateNew, stateRead, stepNext, stateAfter, stateClamped, stateEnd, ownerVerdict };

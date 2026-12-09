@@ -439,11 +439,13 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   const sharedRuns = (box) => { let run = 0, triples = 0; for (const k of [...box.kinds, '']) { if (k === 'shared') run++; else { triples += Math.floor(run / M.STREAK_AT); run = 0; } } return triples; };
   // L3, by each mail's own road: three asks a mail that ever answered odd (or is still owed), one another, plus a row a hold
   const bound = (t) => t.list.reduce((n, x) => n + (x.odd || !(x.keptPart || x.end) ? M.REFUSE_AT : 1), 0) + M.STREAK_AT * t.holds;
-  const judge = (mod, { plain = true, damaged = true } = {}) => {   // a red copy walks only the half its red is judged on
-    const fails = { a: [], b: [], c: [], d: [], ah: [], dh: [] }; let healthyHeld = 0, refusingHeld = 0, second = 0, refusing = 0;
+  const judge = (mod, { plain = true, damaged = true, walker = walk } = {}) => {   // a red copy walks only the half its red is judged on
+    const fails = { a: [], b: [], c: [], d: [], e: [], ah: [], dh: [], eh: [] }; let healthyHeld = 0, refusingHeld = 0, second = 0, refusing = 0;
+    const untrue = (t) => t.done && t.list.some((x) => !x.keptPart && !M.hasEnd(x.end));   // (e) a run that ENDS has every mail kept or ended
     boxes.forEach((box, i) => {
       if (plain) {
-        const t = walk(mod, box);
+        const t = walker(mod, box);
+        if (untrue(t)) fails.e.push(i);
         if (t.forEver || t.stuck) fails.a.push(i);
         const seen = new Set(), twice = t.rows.some((r) => r.ids.some((id) => (seen.has(id) ? true : (seen.add(id), false))));
         if (!box.acct) {
@@ -457,8 +459,9 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
         if (t.mailAsks > bound(t)) fails.d.push(i);
       }
       if (!damaged) return;
-      const h = walk(mod, box, { harm: true });   // the same mailbox with ONE field damaged at a drawn step: the two laws, whatever is read back
+      const h = walker(mod, box, { harm: true });   // the same mailbox with ONE field damaged at a drawn step: the two laws, whatever is read back
       if (h.forEver || h.stuck) fails.ah.push(i);
+      if (untrue(h)) fails.eh.push(i);
       if (h.mailAsks > bound(h)) fails.dh.push(i);
     });
     return { fails, healthyHeld, refusingHeld, second, refusing };
@@ -480,7 +483,148 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   ok(plainRoad.fails.c.length > 0, `RED (the plain road, no row rule): (c) breaks on ${plainRoad.fails.c.length} refusing mailboxes — walked to their end, every mail «refused»${show('c', plainRoad)}`);
   ok(loose.fails.ah.length + loose.fails.dh.length > 0, `RED (67303426e's count, read as it comes): a damaged count — a text, an object, a negative — is never judged three: ${loose.fails.ah.length} damaged runs walk for ever, ${loose.fails.dh.length} pass the bound${show('ah', loose)}`);
   ok(noughtW.fails.dh.length > 0 && noughtW.fails.dh.every((i) => boxes[i].harm.field === 'strikes' && boxes[i].harm.kind === 'nothing'), `RED (this commit's first form, a count of nothing read as nought — the walk's own find at its first run): ${noughtW.fails.dh.length} damaged runs pass the bound, each a count damaged to nothing${harms('dh', noughtW)}`);
+
+  // ⑫ U3b (主开发 r10434 (i), line 1): THE SAME 500 MAILBOXES IN THE CURSOR's FORM — the state as large as its exceptions is the run's ONLY
+  // memory (the cache keeps the kept parts: a kept mail is not owed); EVERY STEP reads it back from its text; at the drawn cut THE HUB
+  // RESTARTS and what was only owed is lost (an exception lands before the next ask, a kept mail's cursor is owed); then each walked again
+  // with the write of a drawn ask LOST (a stop between the ask and its write), and again with one field of the state damaged.
+  console.log('⑫ THE CURSOR\'s FORM (U3b): the state as large as its exceptions, read back from text at every step, a restart losing what was owed, a lost write, a damaged state');
+  const PAGE = 3;
+  const FIELDS_C = ['pass', 'cursor', 'firstDone', 'kept', 'written', 'rows', 'strikes', 'lastStrikeAt', 'lastStrikePass', 'end', 'rowed', 'row.ids', 'row.before', 'row.words'];
+  const MAIL_F = new Set(['strikes', 'lastStrikeAt', 'lastStrikePass', 'end', 'rowed']);
+  const walkC = (mod, box, { harm = false, lose = null, maxSteps = 900 } = {}) => {
+    const ids = box.kinds.map((_, i) => `m${i}`), kindOf = (id) => box.kinds[ids.indexOf(id)];
+    const kept = new Set(), oddIds = new Set(), rows = [], seq = [];
+    let owed = J(mod.stateNew()), landed = owed, last = mod.stateNew(), now = 0, mailAsks = 0, liveAsks = 0, holds = 0, refusing = !!box.acct;
+    let began = null, firstLeft = null, harmed = null, lost = null, maxRows = 0, maxBytes = 0, writes = 0, landings = 0;
+    const write = (st, land) => { owed = J(st); writes++; maxBytes = Math.max(maxBytes, Buffer.byteLength(owed)); if (land) { landed = owed; landings++; } };
+    const acctNow = () => box.acct && refusing && mailAsks >= box.acct.start;
+    const reply = (id) => (acctNow() ? { code: 'forbidden', status: 403, ...(box.acct.bare ? {} : { reason: ACCT }) }
+      : kindOf(id) === 'kept' ? { ok: true } : kindOf(id) === 'shared' ? { code: 'forbidden', status: 403 } : kindOf(id) === 'own' ? { code: 'forbidden', status: 403, reason: `own-${id}` } : kindOf(id) === 'gone' ? { status: 404 } : { status: 500 });
+    const firstOf = (st, id) => fresh({ mail: st.rows[id] || {} });
+    const out = (o) => ({ ...o, mailAsks, liveAsks, holds, rows, began, firstLeft, harmed, lost, maxRows, maxBytes, writes, landings,
+      list: ids.map((id) => ({ odd: oddIds.has(id), keptPart: kept.has(id), end: last.rows[id] ? last.rows[id].end : null })) });
+    for (let step = 0; step < maxSteps; step++) {
+      if (step === box.cut) owed = landed;   // A RESTART: what was only owed is lost
+      if (harm && step === box.harm.step) {   // a DAMAGED state on disk: one field, one wrong kind
+        const f = FIELDS_C[Math.floor(box.harm.pick * 1e6) % FIELDS_C.length], bad = JSON.parse(J({ v: WRONG[box.harm.kind] })).v, o = JSON.parse(owed);
+        if (f.startsWith('row.')) { o.row = o.row && typeof o.row === 'object' && !Array.isArray(o.row) ? o.row : { words: 'http-403', ids: [], before: {} }; o.row[f.slice(4)] = bad; harmed = f; }
+        else if (MAIL_F.has(f)) { const open = Object.keys(o.rows).filter((k) => !mod.hasEnd(o.rows[k].end)); if (open.length) { const k = open[Math.floor(box.harm.pick * open.length)]; o.rows[k][f] = bad; harmed = `${k}.${f}`; } }
+        else { o[f] = bad; harmed = f; }
+        owed = J(o); landed = owed;
+      }
+      const rd = mod.stateRead({ value: JSON.parse(owed) });   // EVERY STEP: the state read back from its text
+      if (!rd.state) return out({ held: rd.hold || rd.ended || 'missing' });
+      let st = rd.state; last = st; maxRows = Math.max(maxRows, Object.keys(st.rows).length);
+      const e = mod.stateEnd(st);
+      if (e.write) { st = { ...st, written: true }; write(st, true); last = st; }
+      if (e.done) return out({ done: true, counts: e.counts });
+      const from = st.cursor === null ? 0 : ids.indexOf(st.cursor) + 1;   // THE STORE's ORDER after the cursor, a page of three: owed = no kept part
+      const page = ids.slice(from).filter((id) => !kept.has(id)).slice(0, PAGE).map((id) => ({ id, keptPart: false }));
+      const v = mod.stepNext(st, { page, now });
+      if (v.hold) return out({ held: v.hold });
+      if (v.firstDone) { write({ ...st, firstDone: true }, false); continue; }
+      if (v.advance !== undefined) { write(mod.stateAfter(st, { id: v.advance, out: { skip: true }, pass: st.pass, first: true }).state, false); continue; }
+      const cl = mod.stateClamped(st, v.clamped);
+      if (cl.land) { st = cl.state; write(st, true); }
+      if (v.done) return out({ stuck: 'a done the end did not say' });
+      if (v.wait) { if (!(v.until > now)) return out({ stuck: true }); now = v.until; continue; }
+      const id = v.ask;
+      if (acctNow() && began === null) { began = mailAsks; firstLeft = ids.filter((y) => !kept.has(y) && !(st.rows[y] && mod.hasEnd(st.rows[y].end)) && firstOf(st, y)).length; }
+      seq.push({ id, first: firstOf(st, id) });
+      const c = mod.classify(reply(id)); mailAsks++; now += 10e3;
+      let o, r = null;
+      if (c.cls === 'ok') { kept.add(id); o = { kept: true }; }   // the landing is its own durable write: the part is kept before the state says so
+      else if (c.cls === 'end') o = { end: c.why };
+      else if (c.cls === 'hold') return out({ held: c.why });
+      else { oddIds.add(id); liveAsks++; now += 10e3; r = mod.afterOdd(st.rows[id] || {}, { liveOk: true, pass: v.pass, now, id, c, streak: mod.streakOf(st.row, c) }); o = { odd: r }; }
+      const a = mod.stateAfter(st, { id, out: o, pass: v.pass, first: v.first === true });
+      if (lose === mailAsks - 1) { lost = id; owed = landed; continue; }   // THE STOP between this ask and its write: nothing of it lands
+      write(a.state, a.land); last = a.state;
+      if (r && r.next === 'hold') {
+        holds++;
+        const rid = [...Object.keys(r.restore || {}), id], tail = seq.slice(-rid.length);
+        rows.push({ ids: rid, words: r.words, backToBack: tail.map((q) => q.id).join() === rid.join(), allFirst: tail.every((q) => q.first) });
+        if (box.acct && refusing && mailAsks - 1 >= box.acct.start) { if (box.acct.lifts) { refusing = false; continue; } return out({ held: r.why }); }
+        continue;
+      }
+    }
+    return out({ forEver: true });
+  };
+  const wc = judge(M, { walker: walkC });
+  const lostF = { a: [], d: [], e: [] }; let lostN = 0, maxRowsAll = 0, maxBytesAll = 0, writesAll = 0, landingsAll = 0, asksAll = 0;
+  boxes.forEach((box, i) => {
+    const t0 = walkC(M, box); maxRowsAll = Math.max(maxRowsAll, t0.maxRows); maxBytesAll = Math.max(maxBytesAll, t0.maxBytes); writesAll += t0.writes; landingsAll += t0.landings; asksAll += t0.mailAsks;
+    const t = walkC(M, box, { lose: Math.floor(box.harm.pick * box.kinds.length) });
+    if (t.lost !== null) lostN++;
+    if (t.forEver || t.stuck) lostF.a.push(i);
+    if (t.mailAsks > bound(t) + 1) lostF.d.push(i);
+    if (t.done && t.list.some((x) => !x.keptPart && !M.hasEnd(x.end))) lostF.e.push(i);
+  });
+  const none = (j, ks) => ks.every((k) => j.fails[k].length === 0);
+  console.log(`  · the cursor's form: ${BOXES} mailboxes, the state read back from text at every step, a restart at the drawn cut; ${asksAll} asks made ${writesAll} writes of the state, ${landingsAll} of them landed before the next ask (the exceptions); at most ${maxRowsAll} rows, ${maxBytesAll} bytes`);
+  ok(none(wc, ['a', 'ah']), `(a) in the cursor's form every run ENDS or HOLDS, the damaged ones too (${FIELDS_C.length} fields of the state × ${KINDS.length} wrong kinds)${show('a', wc)}${show('ah', wc)}${harms('ah', wc)}`, { a: wc.fails.a.slice(0, 5), damaged: wc.fails.ah.slice(0, 5) });
+  ok(none(wc, ['b', 'c']), `(b) and (c) hold in the cursor's form: a healthy mailbox held only by three first-met shared refusals back to back, once for every three (${wc.healthyHeld} holds); an account refusing for good held within three asks when three first-met mails follow (${wc.refusingHeld}), else its run ends (${wc.second})${show('b', wc)}${show('c', wc)}`, { b: wc.fails.b.slice(0, 5), c: wc.fails.c.slice(0, 5) });
+  ok(none(wc, ['d', 'dh']), `(d) in the cursor's form the asks never pass the plain road plus three a hold — after a restart that lost what was owed, and whatever state is read back${show('d', wc)}${show('dh', wc)}${harms('dh', wc)}`, { d: wc.fails.d.slice(0, 5), damaged: wc.fails.dh.slice(0, 5) });
+  ok(none(wc, ['e', 'eh']), `(e) THE END IS TRUE: a run that ends has every mail kept or ended — never a mail the cursor passed by unasked, the damaged ones too${show('e', wc)}${show('eh', wc)}${harms('eh', wc)}`, { e: wc.fails.e.slice(0, 5), damaged: wc.fails.eh.slice(0, 5) });
+  ok(lostN > 0 && lostF.a.length === 0 && lostF.d.length === 0 && lostF.e.length === 0, `A STOP BETWEEN AN ASK AND ITS WRITE (${lostN} mailboxes, the write of a drawn ask lost): the ONE ask in flight is asked again, never two — the asks stay within the plain road plus three a hold plus ONE, every run ends or holds, and its end is true`, lostF);
 }
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 38, label: '' })) ok(c.pass, c.name, c.detail);
+console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the run across hub processes, the size by arithmetic');
+{
+  // line 1: a missing state starts nothing; an unreadable one holds by name; a version this build does not know reads as ENDED
+  const good = { ...M.stateNew(), pass: 2, cursor: 'm4', firstDone: true, kept: 7, rows: { m2: { strikes: 1, lastStrikeAt: 5, lastStrikePass: 1 } } };
+  const reads = [[{ missing: true }, 'missing'], [{ error: { code: 'EIO' } }, 'hold'], [{ value: [] }, 'hold'], [{ value: 'x' }, 'hold'], [{ value: { ...good, v: 2 } }, 'ended'],
+    [{ value: { ...good, pass: 0 } }, 'hold'], [{ value: { ...good, pass: 1e300 } }, 'hold'], [{ value: { ...good, kept: 2 ** 53 } }, 'hold'], [{ value: { ...good, cursor: '' } }, 'hold'], [{ value: { ...good, cursor: 7 } }, 'hold'], [{ value: { ...good, kept: -1 } }, 'hold'],
+    [{ value: { ...good, firstDone: 'yes' } }, 'hold'], [{ value: { ...good, written: null } }, 'hold'], [{ value: { ...good, rows: [] } }, 'hold'], [{ value: { ...good, rows: { m2: 3 } } }, 'hold'],
+    [{ value: JSON.parse(J(good)) }, 'state']];
+  const kindOf = (v) => (v.missing ? 'missing' : v.hold ? 'hold' : v.ended ? 'ended' : v.state ? 'state' : '?');
+  const got = reads.map(([r]) => kindOf(M.stateRead(r)));
+  ok(got.every((k, i) => k === reads[i][1]) && M.stateRead({ value: { ...good, v: 2 } }).ended === 'state-version' && M.stateRead({ error: {} }).hold === 'state-unreadable',
+    `the state read back: missing starts nothing, a failed read or a top field not of its own kind HOLDS by name («state-unreadable»), a version this build does not know reads as ENDED, a good one is the state (${got.join(' ')})`);
+  const anyV = copy("  if (v.v !== STATE_V) return { ended: 'state-version' };", '', 'any version read as this one', 'state-any-version');
+  ok(!!anyV.stateRead({ value: { ...good, v: 2 } }).state, 'RED (a state of any version read as this one): a newer build\'s state walks on under this build\'s laws — the leg above would go red');
+  const unsafe = copy("const isCount = (n) => Number.isSafeInteger(n) && n >= 0;   // a SAFE whole number: past 2^53 a pass + 1 is the same pass (the run would wait for ever)", "const isCount = (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0;", 'a count past 2^53 read as a count (this unit\'s first draft)', 'pass-unsafe');
+  const huge = unsafe.stateRead({ value: { ...good, pass: 1e300 } });
+  const stuck = huge.state ? unsafe.stepNext({ ...huge.state, rows: { m2: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1e300 } } }, { now: 0 }) : null;
+  ok(!!huge.state && stuck && stuck.wait === 'set-aside' && unsafe.stepNext({ ...huge.state, rows: { m2: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1e300 } } }, { now: stuck.until }).wait === 'set-aside',
+    'RED (this unit\'s first draft: a pass past 2^53 read as a pass): pass + 1 IS the pass — a mail struck in it waits for ever, at every time (the run neither ends nor holds) — the leg above would go red');
+  // the cursor's page: only an EMPTY page ends the first pass; mails all passed by move the cursor
+  const st = { ...M.stateNew(), rows: { a: { end: 'gone' }, b: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 } } };
+  const passBy = M.stepNext(st, { page: [{ id: 'a' }, { id: 'b' }] }), empty = M.stepNext(st, { page: [] }), asks = M.stepNext(st, { page: [{ id: 'a' }, { id: 'c' }] }), bad = M.stepNext(st, { page: [{ id: 7 }] });
+  ok(passBy.advance === 'b' && empty.firstDone === true && asks.ask === 'c' && asks.first === true && bad.hold === 'store-error',
+    'the cursor\'s page: a page whose mails all have their end or struck in this pass MOVES THE CURSOR past them (never ends the pass); only an empty page ends the first pass; the store\'s order of the wrong kind holds', { passBy, empty, asks, bad });
+  const pageEnds = copy('    return { advance: past };   // the cursor moves past them (written, not awaited) and the store gives the next page', '    return { firstDone: true };', 'a page passed by ends the first pass (this unit\'s first draft)', 'page-ends-pass');
+  ok(pageEnds.stepNext(st, { page: [{ id: 'a' }, { id: 'b' }] }).firstDone === true, 'RED (this unit\'s first draft: a page passed by ends the first pass): every mail after those three would never be asked and the end line would count them — the leg above would go red');
+  // a kept mail BREAKS the run's row and that write LANDS (a restart never brings back a row a kept mail broke)
+  const rowed = { ...M.stateNew(), row: { words: 'http-403', ids: ['a'], before: { a: {} } }, rows: { a: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 } } };
+  const k = M.stateAfter(rowed, { id: 'b', out: { kept: true }, pass: 1, first: true }), plain = M.stateAfter(M.stateNew(), { id: 'c', out: { kept: true }, pass: 1, first: true });
+  const odd = M.stateAfter(M.stateNew(), { id: 'd', out: { odd: { mail: { strikes: 1, lastStrikeAt: 9, lastStrikePass: 1 }, next: 'aside', streak: null } }, pass: 1, first: true });
+  const held = M.stateAfter(rowed, { id: 'e', out: { hold: 'rate-minute' }, pass: 1, first: true });
+  ok(k.state.row === null && k.land === true && plain.land === false && plain.state.cursor === 'c' && plain.state.kept === 1 && !plain.state.rows.c && odd.land === true && odd.state.rows.d.strikes === 1 && held.state === rowed && held.land === false,
+    'the state after an ask: a kept mail has NO row and only moves the cursor (owed, not awaited) — unless it breaks a row, which LANDS; a strike lands before the next ask; a hold settles nothing (the cursor unmoved)', { k: [k.land, k.state.row], plain: [plain.land, plain.state.cursor], odd: odd.land });
+  const rowKept = copy('  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += 1; st.row = null; return { state: st, land: !!state.rows[id] || state.row !== null }; }',
+    '  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += 1; return { state: st, land: !!state.rows[id] }; }', 'a kept mail leaves the row standing, unlanded', 'kept-row');
+  const kr = rowKept.stateAfter(rowed, { id: 'b', out: { kept: true }, pass: 1, first: true });
+  ok(kr.state.row !== null && kr.land === false, 'RED (a kept mail that leaves the row standing, its write not landed): refused · kept · refused · refused would hold after a restart — the leg above would go red');
+  // line 2: the owner — the newest generation; a live owner or one this process cannot judge is never taken; a gone one is, by the NEXT generation
+  const self = { pid: 41, start: 'l900', bootId: 'b1' }, other = { pid: 52, start: 'l700', bootId: 'b1' };
+  const V = (w) => () => w;
+  const cases = [[[], 'same', 'take', 1], [[{ g: 3, ...self }], 'gone', 'own', 3], [[{ g: 2, ...other }], 'same', 'hold'], [[{ g: 2, ...other }], 'unknown', 'hold'],
+    [[{ g: 2, ...other }], 'gone', 'take', 3], [[{ g: 2, ...other }], 'pid-recycled', 'take', 3], [[{ g: 2, ...other }], 'zombie', 'take', 3], [[{ g: 2, unreadable: true }], 'gone', 'hold'],
+    [[{ g: 2, ...self }, { g: 3, ...other }], 'same', 'hold'], [[{ g: 4, ...other }], 'throws', 'hold']];
+  const ov = cases.map(([marks, w]) => M.ownerVerdict(marks, { self, verdictOf: w === 'throws' ? () => { throw new Error('x'); } : V(w) }));
+  ok(ov.every((v, i) => (cases[i][2] === 'hold' ? v.hold === 'another-hub' : v[cases[i][2]] === cases[i][3])),
+    'the owner of the run across hub processes: none → take the first generation; ours → own it; a live owner, one this process cannot judge, an unreadable mark, or a newer generation than ours → HOLD («another-hub», nothing asked); a gone one (another boot, its pid recycled, a zombie) → take the NEXT generation (an exclusive create: one taker wins)', ov);
+  const unknownGone = copy("  return v === 'gone' || v === 'pid-recycled' || v === 'zombie' ? { take: top.g + 1 } : { hold: 'another-hub' };", "  return v !== 'same' ? { take: top.g + 1 } : { hold: 'another-hub' };", 'an owner it cannot judge taken over', 'owner-unknown');
+  ok(unknownGone.ownerVerdict([{ g: 2, ...other }], { self, verdictOf: V('unknown') }).take === 3, 'RED (an owner this process cannot judge taken as gone): a second hub whose process table cannot be read takes a LIVE run — two runs — the leg above would go red');
+  // r10434 (i), BY ARITHMETIC: the state's size at 100 000 owed mails with one in a thousand an exception, every row in its largest form
+  const big = M.stateNew(); big.pass = 999999; big.cursor = 'f'.repeat(16); big.firstDone = true; big.kept = 99900; big.written = false;
+  for (let i = 0; i < 100; i++) big.rows[(0x18c2f00000000000n + BigInt(i) * 7919n).toString(16)] = { strikes: 3, lastStrikeAt: 1799999999999, lastStrikePass: 999999, end: 'refused', rowed: true };
+  big.row = { words: 'x'.repeat(64), ids: ['a'.repeat(16), 'b'.repeat(16)], before: { ['a'.repeat(16)]: { strikes: 2, lastStrikeAt: 1799999999999, lastStrikePass: 999999, rowed: true }, ['b'.repeat(16)]: { strikes: 2, lastStrikeAt: 1799999999999, lastStrikePass: 999999, rowed: true } } };
+  const bytes = Buffer.byteLength(JSON.stringify(big, null, 1)), small = Buffer.byteLength(JSON.stringify(M.stateNew(), null, 1));
+  console.log(`  · THE STATE BY ARITHMETIC: at 100 000 owed mails, one in a thousand an exception — 100 rows, each in its largest form, and a row of the run standing: ${bytes} bytes (a state with no row: ${small} bytes); one whole write per exception, landed before the next ask; a kept mail moves the cursor only (owed, not awaited)`);
+  ok(bytes <= 16 * 1024 && small <= 256, `the state is as large as its exceptions: ${bytes} bytes at 100 000 owed with 100 exceptions (≤ 16 KiB), ${small} bytes with none — never as large as the mailbox`);
+}
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 43, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();
