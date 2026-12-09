@@ -232,8 +232,9 @@ try {
       const reads = [], timers = [];
       const own = new Set(S1.ids.flatMap((id) => [path.join(S1.cache, id + '.json'), path.join(S1.cache, RL.windowSidecarName(id)), path.join(S1.cache, RL.apiWindowSidecarName(id))]));
       const saved = {};
-      for (const k of ['readFileSync', 'readdirSync', 'statSync', 'lstatSync', 'existsSync', 'readSync']) { saved[k] = fs[k]; fs[k] = function (p, ...a) { reads.push(`${k} ${typeof p === 'string' ? p : '#' + p}`); return saved[k].call(fs, p, ...a); }; }
-      saved.openSync = fs.openSync; fs.openSync = function (p, fl, ...a) { if (!fl || fl === 'r' || fl === 'rs') reads.push(`openSync ${p}`); return saved.openSync.call(fs, p, fl, ...a); };
+      const fds = new Map();   // a descriptor this run opened → its path (a readSync names the file it reads, never a bare number)
+      for (const k of ['readFileSync', 'readdirSync', 'statSync', 'lstatSync', 'existsSync', 'readSync']) { saved[k] = fs[k]; fs[k] = function (p, ...a) { reads.push(`${k} ${typeof p === 'string' ? p : fds.has(p) ? fds.get(p) : '#' + p}`); return saved[k].call(fs, p, ...a); }; }
+      saved.openSync = fs.openSync; fs.openSync = function (p, fl, ...a) { if (!fl || fl === 'r' || fl === 'rs') reads.push(`openSync ${p}`); const fd = saved.openSync.call(fs, p, fl, ...a); if (typeof p === 'string') fds.set(fd, p); return fd; };
       const st0 = global.setTimeout, si0 = global.setInterval;
       global.setTimeout = function (...a) { timers.push('setTimeout'); return st0.apply(this, a); }; global.setInterval = function (...a) { timers.push('setInterval'); return si0.apply(this, a); };
       try { await fn(); } finally { Object.assign(fs, saved); global.setTimeout = st0; global.setInterval = si0; }
