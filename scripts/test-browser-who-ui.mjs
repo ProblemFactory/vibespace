@@ -38,7 +38,9 @@
 //        decodeCode, a fresh vslk_ secret, its sha256 the proof). Each scene asserted by its words and shot as a PNG:
 //        S1 the name TYPED in its box at the mint and the code shown (20-*); S2 the standing link TICKED, its box checked and the
 //        hand-over sentence under it (21-*); S3 End link pressed, the link's row gone after the press (22-*); S4 the «not written»
-//        answer End link gives when the profiles' rows could not be cleared — A PLANT, said in its file name and its words:
+//        answer End link gives when the profiles' rows could not be cleared — A PLANT, said in its file name and its words
+//        (主开发 r10441 (a): each End's confirm pressed until the press lands, its reply read before its row, a reload named, the
+//        link's going read from the hub's own links door as well as from the page):
 //        data/grants.json written unparsable while the hub is down, the hub started again over it (24-*-PLANT). TWO SCENES NEED
 //        LANE B's commits (the browser route's four bracket helpers exported, resolveUseRows passing a {kind:'peer'} row): S2b the
 //        tick SAVED and read back (21b-*) and S5 a holder's newest commands in «Linked VibeSpaces» after three asks of its
@@ -786,6 +788,15 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       const linkNames = () => p3.ev(`[...document.querySelectorAll('.bprof-linked-row .bprof-linked-name')].map((e) => e.textContent)`);
       const endOf = (name, word) => `[...document.querySelectorAll('.bprof-linked-row')].filter((r) => (r.querySelector('.bprof-linked-name') || {}).textContent === ${J(name)}).map((r) => [...r.querySelectorAll('button')].find((b) => b.textContent === ${J(word)}))[0]`;
       const confirmOf = (word) => `[...document.querySelectorAll('button.btn-create')].filter((b) => b.textContent === ${J(word)}).pop()`;
+      // 主开发 r10441 (a) — THE END's LEG READS WHAT IT SAYS (2.369.438's own run read S4 zh red on its first try: the confirm never pressed,
+      // no End asked, the row «gone» by the page alone): the confirm's own button marked and pressed UNTIL THE PRESS LANDS (a press is
+      // dispatched only when its hit lands — never twice); the page marked, so a reload during the press is NAMED (a reload empties the page's
+      // rows and its record of answers); the link's going read from the HUB's own links door (the page's sign-in) as well as from the page
+      const pressConfirm = async (word) => !!(await until(async () => (await mark('end-ok', confirmOf(word))) && (await p3.click('[data-who-test="end-ok"]')), 5000, 100));
+      const docMark = (tag) => p3.ev(`(() => { window.__whoDoc = ${J(tag)}; return true; })()`);
+      const docIs = async (tag) => (await p3.ev(`window.__whoDoc === ${J(tag)}`)) === true;
+      const linksDoor = () => p3.ev(`fetch('/api/peer-link/links').then((r) => r.json()).then((j) => (j.links || []).map((l) => l.name)).catch(() => null)`);
+      const replyOf = async (n, re) => (await until(async () => { const a = await answersFrom(n, re); return a.length ? a : null; }, 8000, 100)) || [];
       const shotLinked = async (file) => { await p3.ev(`(() => { const l = document.querySelector('.bprof-linked'); if (l) l.scrollIntoView({ block: 'nearest' }); return true; })()`); await p3.frames(); await p3.shot(file, '.bprof-linked'); };
       const scrollTo = (sel, block) => p3.ev(`(() => { const e = ${sel}; if (e) e.scrollIntoView({ block: ${J(block)} }); return true; })()`);
 
@@ -920,16 +931,19 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         const before = await until(async () => { const n = await linkNames(); return n.includes(L.main) && n.includes(L.spare) ? n : null; }, 8000, 100);
         ok(linkedVerdict(!!before), `⑪ S3 ${lang}: before the press the section lists ${J(before)}`);
         await shotLinked(`22-${lang}-linked-end-before`);
+        await docMark(`S3-${lang}`);
         const n3 = await nAnswers();
         ok(linkedVerdict(await press('end', endOf(L.main, w('End link')))), `⑪ S3 ${lang}: «${w('End link')}» pressed on "${L.main}" (a real mouse)`);
         const ask3 = await until(() => p3.ev(`(() => { const b = ${confirmOf(w('End link'))}; const d = b && b.closest('.dialog'); const h = d && d.querySelector('.dialog-hint'); return b ? (h ? h.textContent : '') : null; })()`), 5000, 80);
         const nUsed = laneB.runs ? 1 : 0;   // the profiles its holders use here (lane B: Planner's tab in "work")
         ok(linkedVerdict(ask3 === w('{name} loses the use of {n} profile(s) here', { name: L.main, n: nUsed })), `⑪ S3 ${lang}: the confirm says "${ask3}"`);
-        ok(linkedVerdict(await press('end-ok', confirmOf(w('End link')))), `⑪ S3 ${lang}: the confirm's «${w('End link')}» pressed`);
+        ok(linkedVerdict(await pressConfirm(w('End link'))), `⑪ S3 ${lang}: the confirm's «${w('End link')}» pressed (its own button; the press landed)`);
+        const a3 = await replyOf(n3, new RegExp(`^POST /api/peer-link/links/${pr.link}/end$`));   // the reply first
+        const same3 = await docIs(`S3-${lang}`);
         const gone = await until(async () => { const n = await linkNames(); return !n.includes(L.main) && n.includes(L.spare) ? n : null; }, 8000, 100);
-        const a3 = await answersFrom(n3, new RegExp(`^POST /api/peer-link/links/${pr.link}/end$`));
-        ok(linkedVerdict(!!gone && a3.length === 1 && a3[0].status === 200 && !!a3[0].body && a3[0].body.ok === true),
-          `⑪ S3 ${lang}: End link answered ${a3[0] && a3[0].status} ${J(a3[0] && a3[0].body)}; the row "${L.main}" is gone after the press, "${L.spare}" stands (${J(gone)})`, { gone, a3 });
+        const door3 = await linksDoor();
+        ok(linkedVerdict(same3 && !!gone && a3.length === 1 && a3[0].status === 200 && !!a3[0].body && a3[0].body.ok === true && Array.isArray(door3) && !door3.includes(L.main) && door3.includes(L.spare)),
+          `⑪ S3 ${lang}: ${same3 ? '' : 'THE PAGE RELOADED during the press — '}End link answered ${a3[0] && a3[0].status} ${J(a3[0] && a3[0].body)}; the hub's links door lists ${J(door3)} — "${L.main}" ended there, "${L.spare}" stands; the page's rows ${J(gone)}`, { gone, a3, door3, same3 });
         await shotLinked(`22-${lang}-linked-end-row-gone`);
       }
 
@@ -997,16 +1011,19 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         ok(linkedVerdict(await openPanel2('.bprof-linked-row')), `⑪ S4 ${lang} (PLANT): «${w('Linked VibeSpaces')}» lists the links`);
         ok(linkedVerdict(!!(await until(async () => (await linkNames()).includes(L.spare), 8000, 100))), `⑪ S4 ${lang} (PLANT): "${L.spare}" stands`);
         await p3.ev(`document.querySelectorAll('.global-toast').forEach((t) => t.remove())`);
+        await docMark(`S4-${lang}`);
         const n4 = await nAnswers();
         ok(linkedVerdict(await press('end', endOf(L.spare, w('End link')))), `⑪ S4 ${lang} (PLANT): «${w('End link')}» pressed on "${L.spare}" (a real mouse)`);
-        ok(linkedVerdict(!!(await until(() => mark('end-ok', confirmOf(w('End link'))), 5000, 80)) && (await p3.click('[data-who-test="end-ok"]'))), `⑪ S4 ${lang} (PLANT): the confirm's «${w('End link')}» pressed`);
-        const toast = await until(() => p3.ev(`[...document.querySelectorAll('.global-toast .global-toast-body')].map((e) => e.textContent).find((x) => x.startsWith(${J(w('End link'))})) || null`), 8000, 80);
-        const a4 = await answersFrom(n4, new RegExp(`^POST /api/peer-link/links/${spare[lang]}/end$`));
+        ok(linkedVerdict(await pressConfirm(w('End link'))), `⑪ S4 ${lang} (PLANT): the confirm's «${w('End link')}» pressed (its own button; the press landed)`);
+        const a4 = await replyOf(n4, new RegExp(`^POST /api/peer-link/links/${spare[lang]}/end$`));   // the reply first
         const said = (a4[0] && a4[0].body && a4[0].body.error) || '';
+        const toast = await until(() => p3.ev(`[...document.querySelectorAll('.global-toast .global-toast-body')].map((e) => e.textContent).find((x) => x.startsWith(${J(w('End link'))})) || null`), 8000, 80);
+        const same4 = await docIs(`S4-${lang}`);
         const gone = await until(async () => !(await linkNames()).includes(L.spare), 8000, 100);
-        ok(linkedVerdict(a4.length === 1 && a4[0].status === 503 && !!a4[0].body && a4[0].body.code === 'not_written' && /could not be removed from the profiles/.test(said) && /the grants store could not be read/.test(said)
-          && toast === w('{what} — {reason}', { what: w('End link'), reason: said }) && !!gone),
-          `⑪ S4 ${lang} (PLANT): End link answered ${a4[0] && a4[0].status} ${a4[0] && a4[0].body && a4[0].body.code}; the page says "${toast}"; the row "${L.spare}" is gone (the link IS ended here)`, { a4, toast });
+        const door4 = await linksDoor();
+        ok(linkedVerdict(same4 && a4.length === 1 && a4[0].status === 503 && !!a4[0].body && a4[0].body.code === 'not_written' && /could not be removed from the profiles/.test(said) && /the grants store could not be read/.test(said)
+          && toast === w('{what} — {reason}', { what: w('End link'), reason: said }) && !!gone && Array.isArray(door4) && !door4.includes(L.spare)),
+          `⑪ S4 ${lang} (PLANT): ${same4 ? '' : 'THE PAGE RELOADED during the press — '}End link answered ${a4[0] && a4[0].status} ${a4[0] && a4[0].body && a4[0].body.code}; the page says "${toast}"; the hub's links door lists ${J(door4)} — the link "${L.spare}" is ended there, and its row is gone from the page`, { a4, toast, door4, same4 });
         await p3.frames();
         await p3.shot(`24-${lang}-end-not-written-PLANT`);
       }
