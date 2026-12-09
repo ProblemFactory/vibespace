@@ -227,19 +227,40 @@ console.log('§5 THE WIRING');
     'the attach answer says `historyAt` on every chat attach; the page says the word, reads the answer, and routes its older page to the road: the anchor first, by id');
 }
 
-console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a))');
+console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every ask counted, r10696)');
 {
-  // the check moves into the act: each AWAITED `this._gapFetch(` of the page's two seek files — an ask whose reply the page reads (the train's
-  // E4 walk ask `walk=1` is fire-and-forget: it starts the hub's walk, its reply is never read or judged) — is led by its `this._askRecord(` (taken as the ask is
-  // sent: the file it carries, the counts of redraws, jumps and forgets), and the judge reads that record alone — no mark of the view read
-  // after the wait. The scenes and the table's reds: test-history-at-chrome. RED: a copy with one record taken out (the census counts it)
+  // the check moves into the act: EVERY call of `this._gapFetch` in the page's two seek files — however its reply is read (awaited, through
+  // a then, or not at all) — is led by its `this._askRecord(` (taken as the ask is sent: the file it carries, the counts of redraws, jumps
+  // and forgets), and the judge reads that record alone — no mark of the view read after the wait. ONE ask stands outside, BY NAME
+  // (主开发 r10696): the train's E4 walk ask, its line pinned as WALK — `walk=1` starts the hub's walk of the conversation's pass (a walk in
+  // flight is joined) and no history answers it, so no reply of it is read or judged; that line in any other form counts as an ask. No ask
+  // goes around the census: every other mention of `this._gapFetch` is named (the walk's own guard, WALK_GUARD), and the raw ask
+  // `this._gapFetchOnce(` is called only inside `_gapFetch` itself. The scenes and the table's reds: test-history-at-chrome.
+  // REDS: one record taken out; one more ask read through a then (the awaited-only count read it as nothing); the walk ask awaited; the ask
+  // taken by an alias
   const SKs = read('src/lib/chat-view-seek.js'), CVs = read('src/lib/chat-view.js');
   const count = (t, re) => (t.match(re) || []).length;
-  const asks = count(SKs, /await this\._gapFetch\(/g) + count(CVs, /await this\._gapFetch\(/g), recs = count(SKs, /this\._askRecord(\?\.)?\(/g) + count(CVs, /this\._askRecord(\?\.)?\(/g);
+  const WALK = "    this._gapFetch(`/api/session-history-gap?${base}&walk=1${this._gapSidQ()}`).catch(() => { });\n";
+  const WALK_GUARD = "    if (!base || typeof this._gapFetch !== 'function') return;\n";
+  const census = (sk, cv) => {
+    const both = (re) => count(sk, re) + count(cv, re);
+    const calls = both(/\bthis\._gapFetch(\?\.)?\s*\(/g), walks = cv.split(WALK).length - 1, guards = cv.split(WALK_GUARD).length - 1;
+    return { calls, walks, guards, asks: calls - walks, recs: both(/this\._askRecord(\?\.)?\(/g), unnamed: both(/\bthis\._gapFetch\b/g) - calls - guards,
+      awaited: both(/await this\._gapFetch\(/g) };
+  };
+  const c = census(SKs, CVs);
+  const fetchBody = (CVs.split('  async _gapFetch(url) {\n')[1] || '').split('\n  }\n')[0];
+  const onces = count(SKs, /this\._gapFetchOnce\(/g) + count(CVs, /this\._gapFetchOnce\(/g), oncesInBody = count(fetchBody, /this\._gapFetchOnce\(/g);
   const cut = SKs.replace("      const rec = this._askRecord('up', this._atAskFile(markerEl));\n", '');
-  const recsCut = count(cut, /this\._askRecord(\?\.)?\(/g) + count(CVs, /this\._askRecord(\?\.)?\(/g);
-  ok(asks === 6 && recs === asks && recsCut === asks - 1 && /_atJudge\(rec, data, opts\) \{\n\s*if \(!this\._askStill\(rec, opts\)\) return 'stale';/.test(SKs) && !/const held = this\._atHeldFile\(markerEl\);/.test(SKs),
-    `every ask of the road carries its own record (${recs} records for ${asks} asks over the two seek files) and its reply is judged against it alone; RED: one record taken out — ${recsCut} for ${asks}`);
+  const recsCut = census(cut, CVs).recs;
+  const thenAsk = census(SKs, CVs.replace(WALK, WALK + "    this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}`).then((r) => { this._walkInfo = r; });\n"));
+  const walkAwaited = census(SKs, CVs.replace(WALK, WALK.replace('    this._gapFetch(', '    await this._gapFetch(')));
+  const alias = census(SKs, CVs.replace(WALK_GUARD, WALK_GUARD + '    const ask = this._gapFetch;\n'));
+  ok(c.calls === 7 && c.walks === 1 && c.guards === 1 && c.asks === 6 && c.recs === c.asks && c.unnamed === 0 && onces === 2 && oncesInBody === 2
+      && recsCut === c.asks - 1 && thenAsk.asks === c.asks + 1 && thenAsk.recs === c.recs && thenAsk.awaited === c.awaited
+      && walkAwaited.walks === 0 && walkAwaited.asks === c.asks + 1 && alias.unnamed === 1
+      && /_atJudge\(rec, data, opts\) \{\n\s*if \(!this\._askStill\(rec, opts\)\) return 'stale';/.test(SKs) && !/const held = this\._atHeldFile\(markerEl\);/.test(SKs),
+    `every ask of the road carries its own record (${c.recs} records for ${c.asks} asks — ${c.calls} calls over the two seek files, the walk ask outside by name; ${c.unnamed} other mentions unnamed; the raw ask ${oncesInBody} of ${onces} inside _gapFetch) and its reply is judged against it alone; REDS: one record taken out — ${recsCut} for ${c.asks}; one more ask read through a then — ${thenAsk.asks} asks for ${thenAsk.recs} records (the awaited-only count read ${thenAsk.awaited}, as before it); the walk ask awaited — ${walkAwaited.asks} asks; the ask taken by an alias — ${alias.unnamed} unnamed`);
 }
 
 report();
