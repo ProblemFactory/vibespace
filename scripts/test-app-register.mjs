@@ -321,6 +321,13 @@ sec('⑨ the ENGINE over the real machine half (int254): register → For-you pr
   ok(!(await entries()).some((e) => e.id === 'tool') && !(await apps9.refreshCatalog()).some((r) => r.app === 'tool') && verdictOf((await entries()).some((e) => e.id === r2.entryId)), 'the row left (JASP stays)');
   ok(eng.get(p4.id).state === 'done' && todos.get(it4[0].id).status === 'done', 'the remove proposal is done and its item resolved');
   const left9 = await witnessesSettled([apps9]);
+  // 主开发 r10929 / r10934: A SUITE NEVER REMOVES A FOLDER UNDER A WRITE OF THE PRODUCT's WRITER THAT IT STARTED. The run
+  // 73bef3d58-20261209214158-both (UTC, Node 22) printed «user-todos.write not written (ENOENT; attempt 1)» right after ⑩'s cross: this
+  // scene's For-you store (its data inside this scene's folder) still had a write at the writer when the folder went. Its OWN landing first
+  // (whenWritten: settled only once memory is on disk), under ONE named bound that says what it saw — FOUND beside that red, not its cause
+  const STORE_LANDING_MS = 30000, t9w = Date.now();
+  const landed9 = await Promise.race([todos.whenWritten().then(() => 'landed'), new Promise((r) => { const tm = setTimeout(() => r('bound'), STORE_LANDING_MS); if (tm.unref) tm.unref(); })]);
+  ok(landed9 === 'landed' && !todos.writeOwed(), `⑨'s end: its For-you store's own write landed before its folder is removed (${landed9} in ${Date.now() - t9w} ms; STORE_LANDING_MS ${STORE_LANDING_MS / 1000} s)`);
   ok(left9 === 0, `⑨'s end: the background listings its engine's installs and remove started are settled before its folder is removed (the machine half's own word) — still listing: ${left9}`);
   fs.rmSync(t9, { recursive: true, force: true });
 }
@@ -391,7 +398,12 @@ sec('⑩ rel254-verify-fixes: the OWNER routes over the real router (adopt-prefi
   ok(gateOf(row1) && gateOf(row1.changed) && row1.changedCode === 'needs_root' && row1.removable === false, `F4: the changed row is SHOWN with its reason (${row1 && row1.changed})`);
   const fr2 = await J('POST', '/api/desktop/apps/app.tool/remove', {});
   const RM_REFUSED = '[apps] remove tool refused (needs_root): nothing ran';
-  ok(fr2.status === 400 && fr2.j.code === 'needs_root' && gateOf(journal.slice(jr).includes(RM_REFUSED)) && !journal.slice(jr).some((l) => l.startsWith('[apps] remove tool: ran')) && !fs.readFileSync(ran, 'utf8').includes('-rf'), `F4 + N2: …its remove is refused by its code + journal line, nothing ran (${fr2.j && fr2.j.code} · ${JSON.stringify(journal.slice(jr))})`);
+  // 主开发 r10929 / r10934: EACH OF THE FIVE PARTS SAID BY NAME, the status with them — the run 73bef3d58-20261209214158-both (UTC, Node 22) read
+  // this leg false with its code and its journal right and no status in its words: the part that failed could not be named (cause not known)
+  { const ranNow = fs.existsSync(ran) ? fs.readFileSync(ran, 'utf8') : null;
+    const parts = { status: fr2.status === 400, code: fr2.j && fr2.j.code === 'needs_root', journalRefused: journal.slice(jr).includes(RM_REFUSED), noRunLine: !journal.slice(jr).some((l) => l.startsWith('[apps] remove tool: ran')), ranNoRf: ranNow !== null && !ranNow.includes('-rf') };
+    const said = Object.entries(parts).map(([k, v]) => `${k} ${v ? 'yes' : 'NO'}`).join(' · ');
+    ok(Object.values(parts).every((v) => v === true), `F4 + N2: …its remove is refused by its code + journal line, nothing ran — ${said} (status ${fr2.status}, code ${fr2.j && fr2.j.code}, journal ${JSON.stringify(journal.slice(jr))}, ran ${ranNow === null ? 'absent' : JSON.stringify(ranNow.slice(0, 120))})`); }
   // N2 (int255): the LAUNCH door itself, run in-process (desktop-serve over this machine half, NO display backend — nothing can start)
   const launchOf = async (D) => {
     const jl = journal.length;
