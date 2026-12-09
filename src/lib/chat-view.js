@@ -60,7 +60,7 @@ import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy
 import { stallVerdict, waitingOnUser } from '../turn-state.js'; // PURE (lane parked-ask-stall): the delivery-stall verdict + "is the turn waiting on the user"
 import { hasPendingHelperAsk, askState, isWaiting } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
 import { endedWaitLine } from './wake-grant-rows.js'; // the manager design's piece 7: an ended window's «n notices are waiting»
-import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
+import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote, stoppedReasonFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
 import { fineScrollEntry, pushFine, FINE_SCROLL_MS } from './scroll-forensics.js'; // lane run-open-jump (B-a7a9): the FINE scroll trace after a run toggle / the ↓ (PURE)
 import { NeedsCards, hiddenRecord } from './chat-needs-card.js'; // lane chat-needs-you-card: this conversation's own For-you items as cards in its chat + the «waiting for you · N» chip
 import { endLineWords } from './left-behind-line.js'; // B-69a7: a press's outcome said in place (the line never grows)
@@ -1467,6 +1467,7 @@ class ChatView {
         this._hideTyping();
         try { sessionStorage.removeItem('vs-rewind:' + sessionId); } catch { } // B-437e: the process that held the tab's waiting presses ended
         this._signinLive = false; // the wall's CLI is gone: a re-send resumes at once
+        this._mayRunEnd = false;   // B-f3d9 U2's follow (主开发 r10403 (6)): each exited frame says its own end — only its may-run branch below says none
         // THE THIRD EXIT of every "right now" claim this view holds — the
         // compaction stage, the harness's turn-state chip, the executing-tool
         // run set. One owner, because round 7 retired only the first of them.
@@ -1497,6 +1498,7 @@ class ChatView {
           // B-0bd4 U2 (主开发 r7574 (b)): NOT an end — the keeper could not prove the CLI's process on its machine; nothing was signalled.
           // The stopped row's own sentence (stopped-why), never «Session ended.» and never «crashed»
           this._renderers.appendSystem(stoppedWhyText('may-run', { mayRun: msg.mayRun }));
+          this._mayRunEnd = true;   // r10403 (6): NOT an end the hub states — a bubble still «Queued» stays «Queued» (`_endUnstated`)
           this._setReadOnly();
         } else {
           // Classified death detail (2.226.0): show WHY it died — "Session
@@ -1898,9 +1900,19 @@ class ChatView {
    *  stopped session's rebuild (a view built read-only, its history fed through `_onCreateMessage`) — a bubble still «Queued» on such a
    *  harness never reached the agent: «Not delivered» (the existing 'undelivered' state), drawn where it stands. → did it change */
   _queueEnded(msg) {
-    if (!this._readOnly || !msg || msg.queueState !== 'queued' || this._queuedAtEnd() !== 'not-delivered') return false;
+    if (!this._readOnly || !msg || msg.queueState !== 'queued' || this._queuedAtEnd() !== 'not-delivered' || this._endUnstated()) return false;
     msg.queueState = 'undelivered';
     return true;
+  }
+  /** B-f3d9 U2's follow (主开发 r10403 (6)): «NOT DELIVERED» ONLY AT AN END THE HUB STATES — never while the sign-in wall's CLI lives
+   *  (`_onSigninWall` turns the view read-only with `_signinLive` on), never at an exited frame's may-run mark (that branch sets
+   *  `_mayRunEnd`: the keeper could not prove the process, nothing was signalled — it may still write the message), and never in the
+   *  rebuild of a stopped row whose stop reason is that mark ('may-run'). No harness reaches it today; the row field is any harness's to
+   *  declare tomorrow. → true where this view's end is not stated */
+  _endUnstated() {
+    if (this._signinLive || this._mayRunEnd) return true;
+    const spec = this.winInfo?._openSpec || {};
+    return stoppedReasonFor(spec.backend, spec.backendSessionId, this.app?.sidebar?._allSessions) === 'may-run';
   }
   /** U2b (r10243 (2)): the running turn's wait facts the server put on a bubble still «Queued» (`queueWait` {since, subs} — the ACP
    *  normalizer's, from the records); the strip's head says them. null: none known — the head's words of before. */
@@ -1957,11 +1969,15 @@ class ChatView {
     if ((this._queueStatedAt || 0) > at) return;
     this._queueStatedAt = at;
     this._queue = Array.isArray(items) ? items : [];
-    if (known) this._reconcileQueueChips(this._queue, held);
+    // B-f3d9 U2's follow (主开发 r10403 (1)): A STATEMENT THAT BRINGS NO HELD WORD (`held` not a list: the drop-row road, a wrapper that
+    // writes no «written», an older hub's attach) KEEPS WHAT THE PAGE HOLDS — the bubbles it was told are being handed, still «Queued»
+    // here and not listed now (`_heldKept`); a list, even an empty one, is the hub's own word and replaces it
+    const heldNow = Array.isArray(held) ? held : this._heldKept();
+    if (known) this._reconcileQueueChips(this._queue, heldNow);
     // B-f3d9 U2a: a bubble the op names `held` is being HANDED to the agent (the wrapper took it off its list; its «written» is not
     // seen yet) — its chip offers no press: there is no row to steer, and «no longer queued — it already ran» would be untrue
     if (known) {
-      const h = new Set((Array.isArray(held) ? held : []).map((x) => String(x || '')).filter(Boolean)), was = this._queueHeld || new Set();
+      const h = new Set(heldNow.map((x) => String(x || '')).filter(Boolean)), was = this._queueHeld || new Set();
       this._queueHeld = h;
       if (h.size !== was.size || [...h].some((x) => !was.has(x))) this._refreshQueueChips();
     }
@@ -1970,6 +1986,15 @@ class ChatView {
     // A queue update is the ONLY event that can tell us the id of a message
     // the chord just sent (see _steerAfterSend).
     this._drainPendingSteers();
+  }
+
+  /** U2's follow (r10403 (1)): what the page holds as handed when a statement brings no held word — each bubble it was told is being
+   *  handed that still reads «Queued» here and is not listed in the rows just stated (one written, removed or listed again leaves). */
+  _heldKept() {
+    const was = this._queueHeld;
+    if (!was || !was.size) return [];
+    const listed = new Set((this._queue || []).map((it) => String(it?.msgId || '')).filter(Boolean));
+    return (this._messages || []).filter((m) => m?.queueState === 'queued' && was.has(this._msgIdOf(m)) && !listed.has(this._msgIdOf(m))).map((m) => this._msgIdOf(m));
   }
 
   /** Drop the 'Queued' chip from every rendered bubble the AUTHORITATIVE queue
@@ -2173,8 +2198,14 @@ class ChatView {
     if (!queued.size) return;   // nothing on screen claims a queue state
     for (const [id, el] of this._elements) {
       const msg = queued.get(id);
-      if (msg && el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._steerStops() });
+      if (msg && el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, this._handingWords(msg, { steerStops: this._steerStops() }));
     }
+  }
+
+  /** B-f3d9 U2's follow (主开发 r10403 (4)): A BUBBLE BEING HANDED SAYS A TRUE THING — the turn before has ended and its own prompt is in
+   *  its waits (the hub's `held`): no running turn to wait for, so its chip's words say it is being handed (`handing`), with no press. */
+  _handingWords(msg, words) {
+    return this._queueHeld && this._queueHeld.has(this._msgIdOf(msg)) ? { ...words, handing: true } : words;
   }
 
   /** The chip's ⚡ for THIS bubble: only where the harness steers AND its queue row may join the turn — claude marks a
@@ -2322,6 +2353,9 @@ class ChatView {
     if ('queue' in meta) this._setQueue(meta.queue, {
       known: ('queueKnown' in meta) ? meta.queueKnown !== false : true,
       at: rxAt,
+      // B-f3d9 U2's follow (主开发 r10403 (1)): the hub's held list (the bubbles being handed: off the wrapper's list, their «written»
+      // not read yet) — they keep their chip, with no press; a payload from before the field brings no word (the page keeps what it holds)
+      held: ('queueHeld' in meta) ? meta.queueHeld : null,
     });
     // Does the RUNNING wrapper serve the live style verb? Same shape as
     // queueSupported and the same reason (2.361.1/2.364.1): the harness caps
@@ -5630,7 +5664,7 @@ class ChatView {
     // the whole bubble (markdown, images, fold state) for a one-word badge.
     if ('queueState' in fields || 'settling' in fields || 'queueWait' in fields) {
       const el = this._elements.get(id);
-      if (el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._steerStops() });
+      if (el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, this._handingWords(msg, { steerStops: this._steerStops() }));
       this._chatInput?.setQueueWait?.(this._queueWaitNow());   // B-f3d9 U2b: the strip's head follows the running turn's facts
     }
 

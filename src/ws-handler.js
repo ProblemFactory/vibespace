@@ -2408,6 +2408,10 @@ function registerWsHandler(wss, ctx) {
                 // ALWAYS present so a reconnecting client can clear a stale
                 // strip; harnesses without a queue report [].
                 queue: session._normalizer?.queueState?.() || [],
+                // B-f3d9 U2's follow (主开发 r10403 (1)): …and the bubbles still «Queued» that list no longer names (being HANDED: off the
+                // wrapper's list, their «written» not read yet) — a page that attaches in that window keeps their chip, with no press; a
+                // manager that keeps no such list answers none
+                queueHeld: session._normalizer?.queueHeld?.() || [],
                 // …and whether the RUNNING wrapper actually publishes/serves a
                 // queue (its own sidecar advert), WHICH verbs it serves, and
                 // whether the `queue` above is a FACT or a guess — see

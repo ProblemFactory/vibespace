@@ -53,7 +53,10 @@
 //      wrapper killed outright (SIGKILL, by its own birth record) — the window turns read-only and the bubble reads «Not delivered»
 //      with this harness's stopped words («resume the conversation, then send it again»). The scene the steer cannot place by order:
 //      W1's «not_written» steered-over (a steer landing while the pushed message's prompt sits in its context / sign-in wait) — the fast
-//      legs (test-midturn-order §15) carry that record road.
+//      legs (test-midturn-order §15) carry that record road. ITS FOLLOW (主开发 r10403): the strip head's age read twice, some seconds
+//      apart (a named bound) — it advances; the stopped bubble's next step drawn in the open beside its chip, and its picture retaken.
+//      An attach inside the prompt's waits is not placed here either (the same window: no file holds it) — §15 carries it, by the page's
+//      real attach step.
 // Shots: $VS_MIDTURN_SHOTS (a dir), else the kit's $VS_UI_SHOTS_DIR/test-midturn-order-chrome — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, ⑩'s three
 //      (agy-before-landing, agy-chip-asks, agy-after-landing) and ⑪'s four (u2-pushed-waiting, u2-floating-again, u2-landed-at-written,
 //      u2-stopped-not-delivered).
@@ -724,7 +727,16 @@ else {
   const head0 = await ev(HEAD);
   ok(mPush.chipText === 'Queued' && WAITED.test(mPush.chipTitle || '') && /^1 queued — waiting for the running turn to end \(running [^)]+ · 1 subagent started\)$/.test(head0 || '') && u2At(pushed, 'U2M') === pushed.length - 1,
     '⑪ PUSHED, WAITING: the bubble is the last row, «Queued»; its title and the strip\'s head say the wait, the running turn\'s age and the one subagent start this turn showed — nothing about the agent being alive (RED at 9d272c0a0: «Waiting for the running turn to end — pressing it…», «1 queued — runs after this turn»)', { chip: mPush, head: head0 });
-  ok(verdictOf(await until(async () => (await ev(HEAD)) !== head0, 5000)), '⑪ …the one-second ticker moves the age while it waits', { before: head0, now: await ev(HEAD) });
+  // its follow (主开发 r10403 (3)): THE STRIP HEAD's AGE ADVANCES — the head is chat-input's queue strip (in its input area, the ChatInput's
+  // `element`), which chat-view appends into its own `_container`: the node the one-second ticker searches for `[data-wait-since]`. Read
+  // once, then the DOM waited on for another age within a named bound: the same words, a later age
+  const HEAD_AGE_BOUND_MS = 5000;   // five ticks of the one-second ticker
+  const HEAD_AGE = /^1 queued — waiting for the running turn to end \(running ([^)·]+?)(?: · 1 subagent started)?\)$/;
+  const ageOf = (h) => (HEAD_AGE.exec(h || '') || [])[1] || null;
+  const ageMoved = await until(async () => { const h = await ev(HEAD); return !!ageOf(h) && ageOf(h) !== ageOf(head0); }, HEAD_AGE_BOUND_MS);
+  const head1 = await ev(HEAD);
+  ok(verdictOf(ageMoved) && !!ageOf(head0) && !!ageOf(head1) && ageOf(head1) !== ageOf(head0),
+    '⑪ THE STRIP HEAD\'s AGE ADVANCES (r10403 (3)): read, then read again some seconds later — the same words, a later age (the head sits inside the container the one-second ticker searches)', { before: head0, after: head1, boundMs: HEAD_AGE_BOUND_MS });
   await shot('u2-pushed-waiting');
   // STEERED OVER: a second message, then the queue's steer on IT — the running turn is stopped (asked once), the steering message runs first
   await typeSend('U2N slow steer this one first');
@@ -782,9 +794,14 @@ else {
   const stoppedChip = await ev(`(() => { const el = ${bubbleOf('U2Q a message')}; const c = el && el.querySelector('[data-queue-state]'); return c ? { text: c.textContent.trim(), title: c.title } : null; })()`);
   ok(!!stoppedChip && stoppedChip.text === 'Not delivered' && stoppedChip.title === 'The conversation ended before the agent read this message — resume the conversation, then send it again',
     '⑪ …its words are this harness\'s true stopped words: «resume the conversation, then send it again» — no «dismiss it» (its wrapper serves no undelivered door) (RED at 9d272c0a0: «…or dismiss it»)', stoppedChip);
+  // its follow (主开发 r10403 (2)): THE NEXT STEP IN WORDS A TOUCH SCREEN SHOWS — beside the chip, in the open (a phone has no hover), no button
+  const nextStep = await ev(`(() => { const el = ${bubbleOf('U2Q a message')}; const n = el && el.querySelector(':scope > .chat-undelivered-next'); if (!n) return null; const r = n.getBoundingClientRect();
+    return { text: n.textContent.trim(), tag: n.tagName, shown: r.width > 0 && r.height > 0, buttons: n.querySelectorAll('button').length }; })()`);
+  ok(!!nextStep && nextStep.text === 'Resume the conversation, then send it again' && nextStep.shown === true && nextStep.tag === 'SPAN' && nextStep.buttons === 0,
+    '⑪ …and its next step is drawn in the open beside the chip: «Resume the conversation, then send it again» — small words a touch screen shows, no button (RED at 83dfd12e4: the way forward in the chip\'s hover alone)', nextStep);
   const v12 = await inView('U2Q a message');
   ok(!!v12 && v12.top >= 0 && v12.bottom >= 0, '⑪ …the stopped bubble is in the list\'s view for the picture', v12);
-  await shot('u2-stopped-not-delivered');
+  await shot('u2-stopped-not-delivered');   // r10403 (2): retaken — it shows the next step beside the chip
   fs.writeFileSync(U2K_HOLD, 'done\n');   // the killed wrapper's agy ends its held turn and leaves at its input's end
 }
 

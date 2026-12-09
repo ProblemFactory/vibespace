@@ -4568,6 +4568,8 @@ export default {
   "Waiting for the running turn to end ({facts})": "実行中のターンの終了を待機中（{facts}）",
   "Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now": "実行中のターンの終了を待機中（{facts}）—— 押すとそのターンを停止し、今すぐ送信します",
   "{n} queued — waiting for the running turn to end ({facts})": "{n} 件キュー待ち —— 実行中のターンの終了を待機中（{facts}）",
+  "Being handed to the agent": "エージェントに渡しています",
+  "Resume the conversation, then send it again": "会話を再開してから、もう一度送信してください",
   "The conversation ended before the agent read this message — resume the conversation, then send it again": "エージェントがこのメッセージを読む前に会話が終了しました — 会話を再開してから、もう一度送信してください",
   "Injected into the running turn": "実行中のターンに投入済み",
   "Removed from the queue — it will not run": "キューから削除 —— 実行されません",

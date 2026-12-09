@@ -4568,6 +4568,8 @@ export default {
   "Waiting for the running turn to end ({facts})": "正在等待当前这一轮结束（{facts}）",
   "Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now": "正在等待当前这一轮结束（{facts}）—— 点击会停止这一轮，并立即发送这条消息",
   "{n} queued — waiting for the running turn to end ({facts})": "{n} 条排队中 —— 正在等待当前这一轮结束（{facts}）",
+  "Being handed to the agent": "正在交给智能体",
+  "Resume the conversation, then send it again": "先恢复对话，再重新发送",
   "The conversation ended before the agent read this message — resume the conversation, then send it again": "智能体读到这条消息之前对话已结束 —— 先恢复对话，再重新发送",
   "Injected into the running turn": "已插入正在进行的这一轮",
   "Removed from the queue — it will not run": "已从队列移除 —— 不会运行",

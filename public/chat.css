@@ -1232,6 +1232,9 @@
   background: none; color: var(--text); font-family: inherit; cursor: pointer; }
 .chat-undelivered-act:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .chat-undelivered-act:disabled { opacity: 0.5; cursor: default; }
+/* B-f3d9 U2's follow (主开发 r10403 (2)): where a stopped «not delivered» bubble's way forward is the harness row's («resume, then send it
+   again»), it is said in the open beside the chip — small dim words in the acts' place, never a button (a phone has no hover) */
+.chat-undelivered-next { font-size: 10px; line-height: 1.4; color: var(--text-dim); white-space: normal; flex-shrink: 1; min-width: 0; max-width: 100%; }
 .chat-queue-chip-undelivered, .chat-queue-chip-unconfirmed, .chat-queue-chip-resent, .chat-queue-chip-dismissed { cursor: pointer; }
 /* r4: on a phone every chip goes under its bubble in bubble mode — a SHORT chip («Steered») no longer shares the row and
    pushes its bubble left of the other right-aligned bubbles */

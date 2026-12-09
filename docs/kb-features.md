@@ -991,6 +991,26 @@ impossible rather than a review promise.
   (`inputModes.queuedAtEnd: 'not-delivered'`: Antigravity), and its stopped
   words say «resume the conversation, then send it again», without «dismiss
   it». Claude's and Codex's chip, strip and stopped words are unchanged.
+  The age's clock is the WRAPPER's machine's (its turn's start is stamped
+  there: for a remote conversation, the paired machine), read against the
+  browser's clock — not the hub's; a skew between them shifts the age, never
+  below zero. OpenCode runs on the same manager: its waiting bubbles get the
+  same wait words wherever its wrapper stamps its turn's start (its stopped
+  view keeps «Queued»: its row declares no `queuedAtEnd`).
+  **Its follow (主开发 r10403):** a page that attaches, reconnects or opens
+  on a second device while a message is being handed (off the wrapper's list,
+  not yet written) still draws its «Queued» chip, with no press — the attach
+  carries the hub's held list, and a redraw that brings no such word keeps
+  what the page holds. That chip's words say «Being handed to the agent»,
+  never a running turn that has ended. A stopped «Not delivered» bubble whose
+  words are its row's («resume the conversation, then send it again») shows
+  them in the open beside the chip, small, no button — a touch screen has no
+  hover. Two Antigravity error lines in one live turn are each decided by the
+  turn's next record. «Not delivered» is stamped only at an end the hub
+  states: never at the may-run mark («Not stopped: … may still be running»),
+  never while the sign-in wall's CLI lives, never in a may-run row's rebuild.
+  A «not_written» why this hub does not know (a newer wrapper's) changes
+  nothing on the page and is named once in the hub's log.
   **Acceptance r4 (the same .363):** the Stop window and a turn the CLI owes
   wait for the CLI's own words — the follow-up's init (interrupted) or its idle —
   through the prompt hook the CLI runs first (the product's own waits on the hub

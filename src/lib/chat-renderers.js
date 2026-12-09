@@ -1050,7 +1050,7 @@ class ChatRenderers {
     return !!msg && ((msg.noticeKind === 'unknown-record' && msg.content?.[0]?.type === 'unknown_record') || (msg.noticeKind === 'unknown-fields' && msg.content?.[0]?.type === 'unknown_fields'));
   }
 
-  static applyQueueChip(el, msg, onSteer, acts = null, { steerStops = false } = {}) {
+  static applyQueueChip(el, msg, onSteer, acts = null, { steerStops = false, handing = false } = {}) {
     if (!el) return null;
     const prev = el.querySelector(':scope > .chat-queue-chip');
     if (prev) prev.remove();
@@ -1069,7 +1069,10 @@ class ChatRenderers {
     // B-f3d9 U2b (主开发 r10243 (2)): A WAIT SAYS WHAT THE STREAM WITNESSED — where the normalizer put the running turn's facts on the bubble
     // (`queueWait` {since, subs}: the ACP road, from its records) the title says the wait and its age (src/lib/wait-words.js), kept current
     // by the view's one ticker; claude / codex put none and keep their words (a pressable inject chip keeps them too)
-    const wait = state === 'queued' && !settling && msg?.queueWait && Number(msg.queueWait.since) > 0 && (steerStops || typeof onSteer !== 'function') ? msg.queueWait : null;
+    // its follow (主开发 r10403 (4)): A BUBBLE BEING HANDED (`handing`: the hub's `held` — the turn before ended, its own prompt is in its
+    // waits) waits for no running turn: it says it is being handed, and no ticker rewrites that
+    const handed = state === 'queued' && !settling && !!handing;
+    const wait = state === 'queued' && !settling && !handed && msg?.queueWait && Number(msg.queueWait.since) > 0 && (steerStops || typeof onSteer !== 'function') ? msg.queueWait : null;
     const waitPress = wait && steerStops && typeof onSteer === 'function' ? 'stop' : '';
     const label = settling ? (settling.running ? t('Held — the previous turn’s follow-up is running') : t('Held — the turn is settling')) : state === 'queued' ? t('Queued') : state === 'steered' ? t('Steered') : state === 'stopped' ? t('Started, then stopped') : state === 'undelivered' ? t('Not delivered') : state === 'unconfirmed' ? t('Not confirmed')
       : state === 'resent' ? t('Sent again') : state === 'dismissed' ? t('Removed, not delivered')
@@ -1082,6 +1085,7 @@ class ChatRenderers {
       ? (settling.running ? t('Claude is running a message you handed over as a turn of its own — this one runs after it')
         : settling.why === 'handover' ? t('The turn ended before Claude took a message you handed over — it runs that one first; this message waits for it, and goes if it does not start in time')
           : settling.hook ? t('The stopped turn is running its prompt hook — this message waits until the turn settles') : t('The stopped turn is settling — this message waits for it; if the turn does not answer in time it is delivered then'))
+      : handed ? t('Being handed to the agent')
       : wait ? waitChipTitle(wait, { press: waitPress })
       : state === 'queued'
       // B-f3d9 U1b (主开发 r9904): A CONTROL's WORDS NAME WHAT IT DOES ON THIS HARNESS — where the steer is a stop (the
@@ -1123,6 +1127,15 @@ class ChatRenderers {
         box.appendChild(b);
       }
       el.appendChild(box);
+    }
+    // B-f3d9 U2's follow (主开发 r10403 (2)): THE NEXT STEP IN WORDS A TOUCH SCREEN SHOWS — where the stopped words are the harness row's
+    // («resume the conversation, then send it again»: its wrapper serves no undelivered door) the way forward is drawn beside the chip, in
+    // the acts' place, small: a phone has no hover. No button. Claude's stopped road (its door) is unchanged
+    if (state === 'undelivered' && acts && acts.stopped && acts.noDoor) {
+      const next = document.createElement('span');
+      next.className = 'chat-undelivered-acts chat-undelivered-next';
+      next.textContent = t('Resume the conversation, then send it again');
+      el.appendChild(next);
     }
     return chip;
   }

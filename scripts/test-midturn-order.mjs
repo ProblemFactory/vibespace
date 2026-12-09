@@ -42,6 +42,12 @@
 //      the AGY_ERROR line worded by what the turn did next; turn_complete at a dead turn; the wait's words (the running turn's age by
 //      page-time `span`, a witnessed count only); a session that ended with a message still waiting — «Not delivered», the stopped
 //      words by the row's one fact. RED at 9d272c0a0 by name in each leg
+//   §15 its FOLLOW (主开发 r10403): (1) the held word survives an attach, a reconnect, a second device (the hub's held list on the attach;
+//      the page's real meta road and attach step), and a redraw that brings none keeps what the page holds (the drop-row road); (2) a
+//      stopped «Not delivered» says its next step in the open where the row's stopped words apply; (4) a bubble being handed says so;
+//      (5) two error notices in one live turn are each decided; (6) «Not delivered» only at an end the hub states (never at the may-run
+//      mark, the sign-in wall, a may-run row's rebuild); (7) an unknown why: one hub log line; (8) the zh and ja wait words say no life.
+//      RED at 83dfd12e4 (U2's tip) by name; where a leg is green there, the copy of the page that cuts its wiring is its RED
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1076,7 +1082,9 @@ await guard('§15 the session that ended with a message still waiting (U2b)', as
   const q1 = (/\n  _queuedAtEnd\(\) \{[^\n]*\}\n/.exec(cvs) || [''])[0];
   const a = cvs.indexOf('\n  _queueEnded(msg) {'), b = cvs.indexOf('\n  }\n', a);
   const ra = cvs.indexOf('\n  _setReadOnly() {'), rb = cvs.indexOf('\n  }\n', ra);
-  const V = q1 && a > 0 && ra > 0 ? new Function('getBackendMeta', `return class { ${q1} ${cvs.slice(a, b + 4)} ${cvs.slice(ra, rb + 4)} }`)(AM.getBackendMeta) : null;
+  const ea = cvs.indexOf('\n  _endUnstated() {'), eb = cvs.indexOf('\n  }\n', ea);   // its follow (r10403 (6)): the stamp asks it (absent on an older tree)
+  const SW = await import(path.join(REPO, 'src/lib/stopped-why.js'));
+  const V = q1 && a > 0 && ra > 0 ? new Function('getBackendMeta', 'stoppedReasonFor', `return class { ${q1} ${cvs.slice(a, b + 4)} ${ea > 0 && eb > ea ? cvs.slice(ea, eb + 4) : ''} ${cvs.slice(ra, rb + 4)} }`)(AM.getBackendMeta, SW.stoppedReasonFor) : null;
   const view = (backend, readOnly, msgs) => Object.assign(new V(), { _backendId: () => backend, _readOnly: readOnly, _messages: msgs, _chatInput: null, _showResumeBar() { }, _refreshQueueChips() { this.refreshed = true; } });
   const stopped = (backend) => { const mq = { id: 'q', role: 'user', webuiMsgId: 'w-q', queueState: 'queued' }, mk = { id: 'k', role: 'user', webuiMsgId: 'w-k', queueState: 'removed' }; const v = view(backend, false, [mq, mk]); v._setReadOnly(); return { q: mq.queueState, k: mk.queueState, ro: v._readOnly, refreshed: !!v.refreshed }; };
   const agy = gateOf(V) ? stopped('antigravity') : null, claude = V ? stopped('claude') : null, codex = V ? stopped('codex') : null;
@@ -1104,10 +1112,180 @@ await guard('§15 the session that ended with a message still waiting (U2b)', as
 await guard('§15 words: one zh row and one ja row each', () => {
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const KEYS = ['Antigravity noted an error (the turn went on): «{error}»', 'running {age}', 'running {age} · 1 subagent started', 'running {age} · {n} subagents started', 'Waiting for the running turn to end ({facts})',
-    'Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now', '{n} queued — waiting for the running turn to end ({facts})', 'The conversation ended before the agent read this message — resume the conversation, then send it again'];
+    'Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now', '{n} queued — waiting for the running turn to end ({facts})', 'The conversation ended before the agent read this message — resume the conversation, then send it again',
+    'Being handed to the agent', 'Resume the conversation, then send it again'];   // its follow (r10403 (4), (2))
   const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
   const missing = KEYS.flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
-  ok(missing.length === 0, 'every new word of U2 has ONE zh and ONE ja row (either quote style)', missing);
+  ok(missing.length === 0, 'every new word of U2 and its follow has ONE zh and ONE ja row (either quote style)', missing);
+});
+
+// ── §15 its FOLLOW (主开发 r10403 — record 3560 TAKEN, held at the pick for one follow), in the order a person sees it ──
+// Each RED is at 83dfd12e4 (U2's tip), by name; a leg green there names the copy of the page that cuts its wiring, run beside it.
+console.log('§15 its follow (r10403): the held word at an attach and at a redraw; the next step in the open; a bubble being handed; each error notice decided; an end the hub states; an unknown why said once; the zh and ja wait words');
+/** chat-view's REAL methods, lifted by their own text (`src`: the file, or a copy a control cut a line from); `names` = each method's head
+ *  as written (a name ending in «(» is the head's start: its parameters are not repeated here) — one absent on an older tree is left out
+ *  (the leg judges what the rest does); `params` = the module names they read */
+const liftCv = (src, names, params = {}, extra = '') => {
+  const parts = [];
+  for (const n of names) { const i = src.indexOf(n.endsWith('(') ? `\n  ${n}` : `\n  ${n} {`), j = i > 0 ? src.indexOf('\n  }\n', i) : -1; if (i > 0 && j > i) parts.push(src.slice(i, j + 4)); }
+  return parts.length ? new Function(...Object.keys(params), `return class { ${extra} ${parts.join(' ')} }`)(...Object.values(params)) : null;
+};
+const mkElF = () => { const kids = []; return { className: '', type: '', title: '', innerHTML: '', textContent: '', dataset: {}, disabled: false, onclick: null, children: kids, appendChild(c) { kids.push(c); c.parent = this; return c; }, remove() { const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); }, querySelector(sel) { const q = /^:scope > \.([\w-]+)$/.exec(sel); return q ? kids.find((k) => String(k.className).split(/\s+/).includes(q[1])) || null : null; } }; };
+/** a stand-in `document` for the renderer's elements while `fn` runs (as the legs above do) */
+const withDoc = async (fn) => { const hadDoc = 'document' in globalThis, doc = globalThis.document; globalThis.document = { createElement: () => mkElF() }; try { return await fn(); } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; } };
+const CV_QUEUE = ['_setQueue(', '_heldKept()', '_reconcileQueueChips(items, held = null)', '_clearQueueChip(msg)', '_queueChipSteer(msg)', '_msgIdOf(msg)'];
+const pageStubs = () => ({ sessionId: 's', _queue: [], _chatInput: null, _statusBar: null, _queueCaps() { return { steer: true }; }, _setQueueSupported() { }, _refreshQueueChips() { }, _drainPendingSteers() { }, _steerQueuedMessage() { }, _chipRead() { } });
+
+await guard('§15 follow (1) the held word: the meta road and a redraw with no held word', async () => {
+  const cvs = read('src/lib/chat-view.js'), BC = require(path.join(REPO, 'src/backend-caps.js'));
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  // the page's REAL meta road: `_onMeta`'s own queue step (its line, verbatim) over the real methods it calls
+  const pageOf = (src) => { const qLine = (/\n    if \(op\.subtype === 'queue'\) \{[^\n]*\n/.exec(src) || [null])[0]; return qLine ? liftCv(src, [...CV_QUEUE, '_dropQueueRow(id)'], { LEGACY_QUEUE_VERBS: BC.LEGACY_QUEUE_VERBS, ChatRenderers }, `_onMeta(op) {${qLine}  }`) : null; };
+  const mkPage = (P) => (P ? Object.assign(new P(), pageStubs(), { _messages: [{ id: 'M', role: 'user', webuiMsgId: 'm-m', queueState: 'queued' }, { id: 'X', role: 'user', webuiMsgId: 'm-x', queueState: 'queued' }] }) : null);
+  const states = (v) => (v ? v._messages.map((m) => m.queueState) : null);
+  const q = liveM(U_DRAINED(), 'mo-u2f-meta').metas.filter((o) => o.subtype === 'queue').pop() || null;   // the un-listing's op: M off the list, its «written» not read
+  const v = mkPage(pageOf(cvs));
+  if (v) v._onMeta(clone(q));
+  ok(gateOf(q) && S(q.items) === S([]) && S(q.held) === S(['m-m']) && gateOf(v) && S(states(v)) === S(['queued', null]) && v._queueChipSteer(v._messages[0]) === null,
+    'THE META ROAD, the page\'s REAL methods (`_onMeta`\'s queue step → `_setQueue` → `_reconcileQueueChips`; `_queueChipSteer`): the un-listing\'s op names M `held` — its chip stays, with NO press, and a chip nothing names is still retired (green at 83dfd12e4 too: its RED is the copy below)', { op: q, states: states(v) });
+  const CUT = 'this._setQueue(op.items, { held: op.held });';
+  const vc = cvs.split(CUT).length === 2 ? mkPage(pageOf(cvs.replace(CUT, 'this._setQueue(op.items);'))) : null;
+  if (vc) vc._onMeta(clone(q));
+  ok(gateOf(vc) && vc._messages[0].queueState === null, '…ITS RED: a copy of the page without `{ held: op.held }` retires M\'s «Queued» at the same op — the bubble looks landed though nothing was written', states(vc));
+  // THE DROP-ROW ROAD — every redraw that brings NO held word (`_dropQueueRow`: a «gone» row leaves): the page keeps what it holds
+  if (v) { v._queue = [{ id: 'q-y', msgId: 'm-y' }]; v._dropQueueRow('q-y'); }
+  ok(gateOf(v) && v._messages[0].queueState === 'queued' && v._queueChipSteer(v._messages[0]) === null,
+    '…A REDRAW WITH NO HELD WORD (the drop-row road) keeps what the page holds: M still «Queued», no press (RED at 83dfd12e4: `_setQueue` without held retires M\'s chip and empties the page\'s held list)', states(v));
+  // …and the hub's own word replaces it: M written (its edit took the chip off), then an op whose `held` is empty
+  if (v) { v._messages[0].queueState = null; v._onMeta({ op: 'meta', subtype: 'queue', items: [], supported: true, verbs: AGY_VERBS, held: [] }); }
+  ok(gateOf(v) && v._queueHeld instanceof Set && v._queueHeld.size === 0, '…and the hub\'s own word replaces it: an empty `held` (none is handed now) empties the page\'s list', v && [...(v._queueHeld || [])]);
+});
+
+await guard('§15 follow (1) the held word survives an attach, a reconnect, a second device', async () => {
+  // THE HUB's HALF: the ACP manager's REAL accessor, live and rebuilt after a restart, read into the attach payload. The hub's attach
+  // handler is inline in src/ws-handler.js's message switch (not liftable): its payload line is read by text. The chrome scene cannot place
+  // an attach in that window — it is the hub's context fetch and sign-in gate, which no file holds (⑪ names it) — so the page's half is here
+  const lv = liveM(U_DRAINED(), 'mo-u2f-at'), rb = createMessageManager('antigravity', 'mo-u2f-at'); rb.convertHistory(U_DRAINED().map(clone));
+  const none = ['claude', 'codex'].map((h) => createMessageManager(h, 'mo-u2f-none-' + h)).map((m) => (typeof m.queueHeld === 'function' ? m.queueHeld() : null) || []);
+  const ws = read('src/ws-handler.js'), at = ws.indexOf('const livePayload = {'), lp = at > 0 ? ws.slice(at, ws.indexOf('\n              };', at)) : '';
+  ok(typeof lv.mm.queueHeld === 'function' && S(lv.mm.queueHeld()) === S(['m-m']) && S(rb.queueHeld()) === S(['m-m']) && S(lv.mm.queueState()) === S([]) && none.every((x) => x.length === 0) && lp.includes('queueHeld: session._normalizer?.queueHeld?.() || [],'),
+    'THE ATTACH CARRIES THE HELD LIST: the ACP manager\'s `queueHeld()` names M (off the list, its «written» not read) — live, and rebuilt after a hub restart — and the attach payload carries it beside `queue`; a manager that keeps no such list answers none (RED at 83dfd12e4: no accessor, no field)', { live: lv.mm.queueHeld?.(), rebuilt: rb.queueHeld?.(), none, carried: lp.includes('queueHeld:') });
+  // THE PAGE's HALF: its REAL attach step (`_applyLiveMeta` — loadHistory and the re-attach hand it the `attached` payload)
+  const cvs = read('src/lib/chat-view.js'), BC = require(path.join(REPO, 'src/backend-caps.js'));
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const mkPage = (src) => { const P = liftCv(src, ['_applyLiveMeta(meta)', ...CV_QUEUE], { LEGACY_QUEUE_VERBS: BC.LEGACY_QUEUE_VERBS, ChatRenderers }); return P ? Object.assign(new P(), pageStubs(), { _messages: [{ id: 'M', role: 'user', webuiMsgId: 'm-m', queueState: 'queued' }] }) : null; };   // the attach's slab draws M as the normalizer holds it
+  const payload = { queueSupported: true, queueVerbs: AGY_VERBS, queue: lv.mm.queueState(), queueKnown: true, ...(typeof lv.mm.queueHeld === 'function' ? { queueHeld: lv.mm.queueHeld() } : {}) };
+  const v = mkPage(cvs);
+  if (v) v._applyLiveMeta(clone(payload));
+  ok(gateOf(v) && v._messages[0].queueState === 'queued' && v._queueChipSteer(v._messages[0]) === null,
+    'THE ATTACH SCENE, the page\'s REAL attach step: the payload\'s held list reaches `_setQueue`; M keeps «Queued», with no press — a reload, a reconnect or a second device in the prompt\'s waits draws what the hub knows (RED at 83dfd12e4: the attach retires M\'s chip — drawn as if it had gone in, though nothing was written)', v && v._messages[0]);
+  const HELD_LINE = "      held: ('queueHeld' in meta) ? meta.queueHeld : null,\n";
+  const vc = cvs.split(HELD_LINE).length === 2 ? mkPage(cvs.replace(HELD_LINE, '')) : null;
+  if (vc) vc._applyLiveMeta(clone(payload));
+  const older = { ...payload }; delete older.queueHeld;
+  const vo = mkPage(cvs);
+  if (vo) vo._applyLiveMeta(clone(older));
+  ok(gateOf(vc) && vc._messages[0].queueState === null && gateOf(vo) && vo._messages[0].queueState === null,
+    '…ITS RED: a copy of the page without the attach\'s held retires M\'s chip at the same payload — as an older hub\'s payload (no `queueHeld`) does on a fresh page: the reset of before', { cut: vc && vc._messages[0].queueState, older: vo && vo._messages[0].queueState });
+});
+
+await guard('§15 follow (2) the next step in the open · (4) a bubble being handed', async () => {
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const { undeliveredActsFor } = await import(path.join(REPO, 'src/lib/undelivered-acts.js'));
+  const cvs = read('src/lib/chat-view.js');
+  const r = await withDoc(() => {
+    const um = { id: 'u', role: 'user', webuiMsgId: 'w-u', queueState: 'undelivered', content: [{ type: 'text', text: 'the words' }] };
+    const draw = (facts) => {
+      const el = mkElF(), acts = undeliveredActsFor(um, facts);
+      ChatRenderers.applyQueueChip(el, um, null, acts); ChatRenderers.applyQueueChip(el, um, null, acts);   // drawn twice: an edit redraws it
+      const next = el.children.filter((c) => String(c.className).split(/\s+/).includes('chat-undelivered-next'));
+      return { kids: el.children.length, next: next.map((c) => c.textContent), button: next.some((c) => c.type === 'button' || typeof c.onclick === 'function'), title: el.children[0] ? el.children[0].title : null };
+    };
+    const chipOf = (words, wait) => ChatRenderers.applyQueueChip(mkElF(), { id: 'x', role: 'user', queueState: 'queued', ...(wait ? { queueWait: wait } : {}) }, null, null, words);
+    const handed = chipOf({ steerStops: true, handing: true }), handedFacts = chipOf({ steerStops: true, handing: true }, { since: T0, subs: 1 }), between = chipOf({ steerStops: true });
+    // the view's REAL redraw hands the word from the hub's held list (`_applyQueueChipsNow` → `_handingWords`)
+    const PV = liftCv(cvs, ['_applyQueueChipsNow()', '_queueChipSteer(msg)', '_handingWords(msg, words)', '_msgIdOf(msg)'], { ChatRenderers });
+    const elH = mkElF();
+    const pv = PV ? Object.assign(new PV(), { _elements: new Map([['H', elH]]), _messages: [{ id: 'H', role: 'user', webuiMsgId: 'm-h', queueState: 'queued' }], _queue: [], _queueHeld: new Set(['m-h']), _queueCaps() { return { steer: true }; }, _steerStops() { return true; }, _undeliveredActsOf: null }) : null;
+    if (pv) pv._applyQueueChipsNow();
+    return { noDoor: draw({ readOnly: true, noDoor: true }), door: draw({ readOnly: true }), handed: { title: handed.title, disabled: handed.disabled }, handedFacts: { title: handedFacts.title, ticker: 'waitSince' in handedFacts.dataset }, between: between.title,
+      view: elH.children[0] ? { title: elH.children[0].title, disabled: elH.children[0].disabled } : null };
+  });
+  ok(S(r.noDoor.next) === S(['Resume the conversation, then send it again']) && r.noDoor.kids === 2 && !r.noDoor.button && r.noDoor.title === 'The conversation ended before the agent read this message — resume the conversation, then send it again',
+    '(2) «NOT DELIVERED» SAYS ITS NEXT STEP IN WORDS A TOUCH SCREEN SHOWS: where the stopped words are the row\'s (no door), «Resume the conversation, then send it again» is drawn beside the chip — small words in the acts\' place, no button; drawn twice, still one (RED at 83dfd12e4: the way forward lives in the chip\'s hover alone)', r.noDoor);
+  ok(r.door.kids === 1 && r.door.next.length === 0, '(2) …claude\'s stopped road (its door) is unchanged: the chip alone, its words in its title', r.door);
+  ok(r.handed.title === 'Being handed to the agent' && r.handed.disabled === true && r.handedFacts.title === 'Being handed to the agent' && !r.handedFacts.ticker && r.between === 'Waiting for the running turn to end',
+    '(4) A BUBBLE HELD BETWEEN TURNS SAYS A TRUE THING: «Being handed to the agent», no press — never «Waiting for the running turn to end» of a turn that ended; a running turn\'s facts on it (its own prompt_start comes just before its «written») change nothing and no ticker rewrites it; a bubble not handed keeps its words (RED at 83dfd12e4: «Waiting for the running turn to end»)', r);
+  ok(gateOf(r.view) && r.view.title === 'Being handed to the agent' && r.view.disabled === true, '(4) …the view\'s REAL redraw hands that word from the held list the hub named (chat-view `_applyQueueChipsNow` → `_handingWords`) (RED at 83dfd12e4: its words name a running turn)', r.view);
+});
+
+await guard('§15 follow (5) two error notices in one live turn are each decided', async () => {
+  const E1 = { type: 'acp', kind: 'notice', level: 'error', text: 'Antigravity: model unavailable', noticeKind: 'agy-error' };
+  const E2 = { type: 'acp', kind: 'notice', level: 'error', text: 'Antigravity: quota nearly spent', noticeKind: 'agy-error' };
+  const turn = (after) => [SES(), A.preview('A go', 'm-a'), A.user('A go', 'm-a'), W.start(1, 'm-a'), W.written(1, 'm-a'), A.chunk(2, 'Working'), E1, E2, ...after];
+  const notices = (mm) => mm.messages.filter((m) => m.noticeKind === 'agy-error').map((m) => [m.status, m.content[0].text]);
+  const WENT = (w) => `Antigravity noted an error (the turn went on): «${w}»`;
+  const GOES = turn([A.chunk(4, 'Carrying on after them'), W.end(1)]), FAILS = turn([W.end(1, 'error', { message: 'model unavailable' })]);
+  const goes = liveM(GOES, 'mo-u2f-e1'), fails = liveM(FAILS, 'mo-u2f-e2');
+  ok(S(notices(goes.mm)) === S([['complete', WENT('model unavailable')], ['complete', WENT('quota nearly spent')]]),
+    'TWO NOTICES, THEN THE AGENT\'S OWN STREAM: each reads «Antigravity noted an error (the turn went on)» with its own words (RED at 83dfd12e4: the second took the first\'s place — the first kept «Error: Antigravity: model unavailable», as if the turn had failed)', notices(goes.mm));
+  ok(S(notices(fails.mm)) === S([['error', 'Error: Antigravity: model unavailable'], ['error', 'Error: Antigravity: quota nearly spent']]),
+    'TWO NOTICES, THEN A FAILED END: both keep the words they were drawn with (green at 83dfd12e4 too: a failed end reworded none there either)', notices(fails.mm));
+  ok(await liveIsRebuild(GOES, 'mo-u2f-e1') && await liveIsRebuild(FAILS, 'mo-u2f-e2'), '…live = rebuild: the same records in the same order decide the same words');
+});
+
+await guard('§15 follow (6) «Not delivered» only at an end the hub states', async () => {
+  const cvs = read('src/lib/chat-view.js');
+  const AM = await import(path.join(REPO, 'src/lib/agent-meta.js')), SW = await import(path.join(REPO, 'src/lib/stopped-why.js')), I18N = await import(path.join(REPO, 'src/lib/i18n.js'));
+  const q1 = (/\n  _queuedAtEnd\(\) \{[^\n]*\}\n/.exec(cvs) || [''])[0];
+  const V = q1 ? liftCv(cvs, ['_queueEnded(msg)', '_endUnstated()', '_setReadOnly()', '_onSigninWall(msg)'], { getBackendMeta: AM.getBackendMeta, stoppedReasonFor: SW.stoppedReasonFor }, q1) : null;
+  // the live handler's REAL `exited` branches (chat-view's constructor), lifted by their own text and called on the view
+  const xa = cvs.indexOf("\n      } else if (msg.type === 'exited' && msg.sessionId === sessionId) {"), xb = cvs.indexOf("\n      } else if (msg.type === 'lagged' && msg.sessionId === sessionId) {", xa);
+  const onExited = xa > 0 && xb > xa ? new Function('t', 'stoppedWhyText', 'exitedLineOf', 'sessionStorage', 'sessionId', 'msg', cvs.slice(xa + '\n      } else '.length, xb) + '\n      }') : null;
+  const page = (over = {}) => Object.assign(new V(), { _backendId: () => 'antigravity', _readOnly: false, _messages: [{ id: 'q', role: 'user', webuiMsgId: 'w-q', queueState: 'queued' }], _chatInput: null,
+    _showResumeBar() { }, _refreshQueueChips() { }, _hideTyping() { }, _retireLiveClaims() { }, _signInCard: null, _signInHost: null, _signinWall() { return 'terminal'; }, _showSignInCard() { }, _showLoginBar() { }, _renderers: { appendSystem() { } } }, over);
+  const exit = (frame) => { const p = page(); onExited.call(p, I18N.t, SW.stoppedWhyText, SW.exitedLineOf, { removeItem() { } }, 'sid-u2f', { type: 'exited', sessionId: 'sid-u2f', ...frame }); return { chip: p._messages[0].queueState, ro: p._readOnly }; };
+  const ready = gateOf(V) && gateOf(onExited);
+  const mayRun = ready ? exit({ mayRun: { pid: 4242 } }) : null, ended = ready ? exit({}) : null, gone = ready ? exit({ reason: 'process_gone' }) : null;
+  ok(gateOf(mayRun) && mayRun.ro && mayRun.chip === 'queued' && ended.chip === 'undelivered' && gone.chip === 'undelivered',
+    'THE EXITED FRAME\'s OWN WORD (its REAL branches, the view\'s live handler): a may-run mark — the keeper could not prove the process, nothing was signalled — turns the view read-only and leaves the bubble «Queued»; an end the frame states (a plain end, the ladder\'s process gone) says «Not delivered» (RED at 83dfd12e4: «Not delivered» right under its own «Not stopped»)', { mayRun, ended, gone });
+  const wall = gateOf(V) ? page() : null;
+  if (wall) wall._onSigninWall({ reason: 'not_logged_in' });
+  ok(gateOf(wall) && wall._readOnly === true && wall._messages[0].queueState === 'queued', '…the sign-in wall (its CLI alive, the view read-only) stamps nothing: «Queued» (RED at 83dfd12e4: «Not delivered»)', wall && wall._messages[0]);
+  const rebuildOf = (reason) => {
+    const p = page({ _readOnly: true, winInfo: { _openSpec: { backend: 'antigravity', backendSessionId: 'conv-u2f' } }, app: { sidebar: { _allSessions: [{ backend: 'antigravity', backendSessionId: 'conv-u2f', status: 'stopped', stopReason: reason, ...(reason === 'may-run' ? { mayRun: { pid: 4242 } } : {}) }] } } });
+    const m = { id: 'r', role: 'user', webuiMsgId: 'w-r', queueState: 'queued' };
+    return { stamped: p._queueEnded(m), chip: m.queueState };
+  };
+  const rbMay = gateOf(V) ? rebuildOf('may-run') : null, rbEnd = gateOf(V) ? rebuildOf('exited-by-itself') : null;
+  ok(gateOf(rbMay) && rbMay.stamped === false && rbMay.chip === 'queued' && rbEnd.chip === 'undelivered', '…the rebuild of a stopped row whose stop reason is may-run stamps nothing; a row whose end is stated is stamped (RED at 83dfd12e4: «Not delivered» on the may-run row)', { rbMay, rbEnd });
+});
+
+await guard('§15 follow (7) an unknown why from a newer wrapper: one hub log line', async () => {
+  const WHY = 'handed-to-a-newer-road';   // a why this hub does not know (a newer wrapper's)
+  const said = [], warn0 = console.warn;
+  let lv = null, n0 = 0, chip = null;
+  console.warn = (...a) => { said.push(a.map(String).join(' ')); };
+  try {
+    lv = liveM(U_DRAINED(), 'mo-u2f-why'); n0 = lv.ops.length + lv.metas.length;
+    lv.mm.processLive(clone(W.notWritten('m-m', WHY, 2)));
+    chip = byMsgId(lv.mm, 'm-m')?.queueState || null;
+    const rb = createMessageManager('antigravity', 'mo-u2f-why'); rb.convertHistory([...U_DRAINED(), W.notWritten('m-m', WHY, 2)].map(clone));
+  } finally { console.warn = warn0; }
+  const lines = said.filter((l) => l.includes(JSON.stringify(WHY)));
+  ok(lines.length === 1 && /not_written/.test(lines[0]) && chip === 'queued' && lv.ops.length + lv.metas.length === n0,
+    'AN UNKNOWN WHY: ONE hub log line names it — once, though the live view and a rebuild both read it — and the page is told nothing new (no op; the bubble keeps «Queued») (RED at 83dfd12e4: no line at all)', { lines, chip });
+});
+
+await guard('§15 follow (8) the zh and ja wait words say no life either', async () => {
+  const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
+  const WAIT_KEYS = ['running {age}', 'running {age} · 1 subagent started', 'running {age} · {n} subagents started', 'Waiting for the running turn to end', 'Waiting for the running turn to end ({facts})',
+    'Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now', '{n} queued — waiting for the running turn to end ({facts})', 'Being handed to the agent'];
+  const LIFE = { zh: /活着|存活|活跃|在线|正在工作|工作中|忙|思考|正在处理|处理中/, ja: /生き|稼働中|作業中|動作中|処理中|忙し|思考中|考え中|アクティブ|オンライン/ };
+  const rows = WAIT_KEYS.map((k) => ({ k, zh: ZH[k], ja: JA[k] }));
+  const bad = rows.filter((x) => typeof x.zh !== 'string' || typeof x.ja !== 'string' || LIFE.zh.test(x.zh) || LIFE.ja.test(x.ja) || /\b(alive|working|active|busy|thinking)\b/i.test(x.k));
+  ok(bad.length === 0, 'THE WAIT WORDS SAY NO LIFE IN ANY LANGUAGE: each English key and its zh and ja rows, read whole, say only the records\' facts — the age, the starts, the wait, the handing — never that the agent is alive, working or thinking (before, only the English keys were pinned)', bad.length ? bad : rows);
+  ok(LIFE.zh.test('智能体正在工作') && LIFE.ja.test('エージェントは作業中です'), '…the zh and ja readers catch a row that would say it (their control: two planted sentences)');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
