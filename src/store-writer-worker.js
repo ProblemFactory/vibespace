@@ -196,23 +196,39 @@ function setFolderMode(d, mode, fs) {
   try { fs.chmodSync(d, mode); }
   catch (e) { throw Object.assign(new Error(`its folder could not be set to mode ${mode.toString(8).padStart(4, '0')} (${(e && e.code) || 'an error'})`), { code: 'EFOLDERMODE', cause: (e && e.code) || null }); }
 }
-function makeFolderLevels(d, mode, fs, again = false) {
+function makeFolderLevels(d, mode, fs, again = false) {   // → true when it made `d` (r10513 F3: a folder that stood is told apart)
   try { fs.mkdirSync(d, { mode }); }
   catch (e) {
-    if (e && e.code === 'EEXIST') return;
+    if (e && e.code === 'EEXIST') return false;
     if (again || !e || e.code !== 'ENOENT' || path.dirname(d) === d) throw e;
     makeFolderLevels(path.dirname(d), mode, fs);
     return makeFolderLevels(d, mode, fs, true);   // its parent stands now: one more try, never a loop
   }
   setFolderMode(d, mode, fs);   // made here: its mode at once, before a child is made in it
+  return true;
+}
+/** r10513 F3: the device of the NEAREST level of `d` that stands (null: none read — the write's own error decides) */
+function nearestDev(d, fs) {
+  for (let p = d; ; p = path.dirname(p)) {
+    try { return String(fs.statSync(p, { bigint: true }).dev); }
+    catch (e) { if (!e || e.code !== 'ENOENT' || path.dirname(p) === p) return null; }
+  }
+}
+/** r10513 F3 (b): a folder that is the ROOT of another file system than its parent's (a share mounted at that very path) */
+function rootOfAnother(d, fs) {
+  try { return String(fs.statSync(d, { bigint: true }).dev) !== String(fs.statSync(path.dirname(d), { bigint: true }).dev); } catch { return false; }
 }
 function folderMode(m, fs) {
   if (m.dirMode == null) return;
   const dir = path.dirname(m.file), mode = Number(m.dirMode);
-  makeFolderLevels(dir, mode, fs);
-  // r10348 (2): THE FOLDER IS JUDGED BEFORE ITS MODE IS SET — with the writer's own reading of it (a store of it read it), another folder
-  // at the path (a share mounted over it) refuses this write (EFOLDER) BEFORE any mode is set: a folder the store does not own is never changed
-  if (m.folder && m.folder.dev != null) { let dirDev = null; try { dirDev = String(fs.statSync(dir, { bigint: true }).dev); } catch { dirDev = null; } if (dirDev != null) folderCheck(fs, m, null, dirDev); }
+  // r10348 (2) + r10513 F3 (a): THE FOLDER IS JUDGED BEFORE ANY LEVEL IS MADE AND BEFORE ITS MODE IS SET — with the writer's own reading of
+  // it (a store of it read it), the NEAREST level that stands is judged (folderCheck): another folder at the path, or a share mounted over a
+  // parent that hides it, refuses this write (EFOLDER) with nothing made and no mode set
+  const read = !!(m.folder && m.folder.dev != null);
+  if (read) { const d0 = nearestDev(dir, fs); if (d0 != null) folderCheck(fs, m, null, d0); }
+  const made = makeFolderLevels(dir, mode, fs);
+  // r10513 F3 (b): with NO reading of its own, the writer never sets a mode on a folder that stood as another file system's root
+  if (!read && !made && rootOfAnother(dir, fs)) throw Object.assign(new Error('its folder is the root of another file system and this writer has no reading of it — its mode is not set'), { code: 'EFOLDERMODE' });
   setFolderMode(dir, mode, fs);
 }
 /** B-574d FEATURE TWO's STANDING LAWS (主开发 r9666): A REMOVAL NEVER ENTERS ANOTHER FILE SYSTEM AND NEVER TAKES A FOLDER. The name is
@@ -334,7 +350,7 @@ function pieceJob(m, cur, fs = FS) {
     if (cur && cur.fd != null) { try { fs.closeSync(cur.fd); } catch (e) { dropped = (e && e.code) || 'EIO'; } try { fs.unlinkSync(cur.tmp); } catch { /* gone already */ } }
     cur = { id: m.id, tmp: m.tmp, fd: null, err: null, ms: 0, dropped };
     if (m.dirMode != null) { try { folderMode(m, fs); } catch (e) { cur.err = e; } }   // r10348 (3): THE FOLDER MODE ON THE PIECE ROAD, as writeJob's — refused by the same names (EFOLDERMODE, EFOLDER), nothing opened
-    sweepTemps(fs, m.file, m.tmp);   // B-f276 1b (r2 N3), as writeJob: + this road's own temp an earlier life of its thread left
+    if (!cur.err) sweepTemps(fs, m.file, m.tmp);   // B-f276 1b (r2 N3), as writeJob: + this road's own temp an earlier life of its thread left — r10513 F2: never in a folder just refused
     // B-f276 1b, as writeJob: a temp still a second name of the store (its removal failed) is never written through
     if (cur.err) { /* its folder refused (r10348 (3)): nothing opened */ }
     else if (LINKED.has(m.tmp) && !dropTemp(fs, m.tmp)) cur.err = Object.assign(new Error(`${m.tmp} is still a second name of ${m.file} (its removal failed) — not written through it`), { code: 'ETEMPLINKED' });

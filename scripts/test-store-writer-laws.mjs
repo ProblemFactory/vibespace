@@ -740,7 +740,7 @@ W.serve(port, S);
       };
       const m2 = modeRun(WK);
       ok(m2.code === 'EFOLDER' && m2.chmods === 0, `⑩ r10348 (2) THE FOLDER IS JUDGED BEFORE ITS MODE IS SET: a share mounted over the store's folder refuses the write (${m2.code}) and its mode is never set (${m2.chmods} chmod)`, m2);
-      const modeFirst = copyOf('src/store-writer-worker.js', 'mode-first', [['  if (m.folder && m.folder.dev != null) { let dirDev = null; try { dirDev = String(fs.statSync(dir, { bigint: true }).dev); } catch { dirDev = null; } if (dirDev != null) folderCheck(fs, m, null, dirDev); }\n', '']]);
+      const modeFirst = copyOf('src/store-writer-worker.js', 'mode-first', [['  if (read) { const d0 = nearestDev(dir, fs); if (d0 != null) folderCheck(fs, m, null, d0); }\n', '']]);
       const m2r = modeFirst ? modeRun(require(modeFirst)) : null;
       ok(gateOf(m2r) && m2r.chmods === 1, "⑩ r10348 (2) RED CONTROL (the mode set first): the mounted share's root was set to the store's mode before the write was refused", m2r);
       // (3) THE FOLDER MODE ON THE PIECE ROAD: a store that asks and writes over the piece size — its folder made exactly its mode
@@ -774,24 +774,23 @@ W.serve(port, S);
       const k4r = SWk ? await keysRun(SWk, 'keys-r') : null;
       ok(gateOf(k4r) && k4r.res && k4r.res.removed === true && !k4r.stays && k4r.said === 0, "⑩ r10348 (4) RED CONTROL (an unknown name counted as landed): the file went at once, nothing said", k4r);
       } else twin("r10348 (4): an unknown name counted as landed");
-      // (5) ONE BOUND FOR THE EXIT's REMOVALS TOGETHER, and the words at that bound: two removals each held 200 ms, the exit's bound
-      // a third of a 1.2 s grace (400 ms) shared — the second is still held at the bound and SAYS so (its word is the law's reading; the pass's time is printed, never judged). The thread is up before the exit
-      // (a first removal waited): its start is not the bound's
-      const exitRun = async (SWm, tag) => {
+      // (5) ONE BOUND FOR THE EXIT's REMOVALS TOGETHER — held by a FACT, never by holds against a clock (r10513): the writer's own clock
+      // is the leg's (create's `now`, one ms a reading, so a wait that never ends still ends at its bound), and the FIRST removal's answer
+      // moves it past the exit's bound ⇒ the second is never handed to the thread and says so (r10513 F4); its file stays
+      const exitRun = (SWm, tag) => {
         const dir = path.join(T10, tag); fs.mkdirSync(dir); const a = path.join(dir, 'a.lock'), b = path.join(dir, 'b.lock'); fs.writeFileSync(a, '1'); fs.writeFileSync(b, '1');
-        const st = standOf(dir, 'slow', { holdMs: 200 }); const w = SWm.create({ log: { warn() { } }, workerPath: st.path, graceMs: 1200 }); const ans = {};
-        const warm = await Promise.race([w.removeAfter(path.join(dir, 'warm.none')), sleep(4000).then(() => 'timeout')]);   // not a lock: never held
-        w.removeAfter(a, { answer: (r) => { ans.a = r; } }); w.removeAfter(b, { answer: (r) => { ans.b = r; } });
-        const t0 = Date.now(); w.exitFlush(); const ms = Date.now() - t0;
+        let vt = 1000; const w = SWm.create({ log: { warn() { } }, workerPath: REAL_WORKER, graceMs: 300, now: () => (vt += 1) }); const ans = {};
+        w.removeAfter(a, { answer: (r) => { ans.a = r; vt += 1000; } }); w.removeAfter(b, { answer: (r) => { ans.b = r; } });
+        w.exitFlush();
         try { w.stop(); } catch { }
-        return { warm, ms, a: ans.a || null, b: ans.b || null };
+        return { a: ans.a || null, b: ans.b || null, aGone: !fs.existsSync(a), bStays: fs.existsSync(b) };
       };
-      const e5 = await exitRun(SW, 'exit-g');
-      ok(!!e5.a && e5.a.removed === true && !!e5.b && e5.b.removed === false && e5.b.why === 'its removal was still held by the storage at the exit', `⑩ r10348 (5) ONE BOUND FOR THE EXIT's REMOVALS: two held removals took ${e5.ms} ms together (one bound of a third of the grace, shared); the second SAYS «${e5.b && e5.b.why}»`, e5);
+      const e5 = exitRun(SW, 'exit-g');
+      ok(!!e5.a && e5.a.removed === true && e5.aGone && !!e5.b && e5.b.removed === false && e5.b.why === "the exit's bound was spent before it was handed to its thread" && e5.bStays, `⑩ r10348 (5) + r10513 F4 ONE BOUND FOR THE EXIT's REMOVALS: the first removal's answer took the whole bound (the writer's clock, moved by that answer) — the second was never handed to the thread and SAYS «${e5.b && e5.b.why}», its file stays`, e5);
       const SWe = writerCopy('exit-fresh', [['exitRemoval(r, removalDeadline); }', 'exitRemoval(r, now() + syncBound); }']]);
       if (REDS) {
-      const e5r = SWe ? await exitRun(SWe, 'exit-r') : null;
-      ok(gateOf(e5r) && !!e5r.b && e5r.b.removed === true, `⑩ r10348 (5) RED CONTROL (a fresh third for each): the second removal waited past the shared bound (${e5r && e5r.ms} ms in all)`, e5r);
+      const e5r = SWe ? exitRun(SWe, 'exit-r') : null;
+      ok(gateOf(e5r) && !!e5r.b && e5r.b.removed === true && !e5r.bStays, '⑩ r10348 (5) RED CONTROL (a fresh third for each): the second removal was handed to the thread past the shared bound and removed', e5r);
       } else twin("r10348 (5): a fresh third of the grace for each");
       // (small) TWO REMOVALS OF ONE FILE: each answered once — the first removed, the second «absent»
       {
