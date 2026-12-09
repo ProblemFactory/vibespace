@@ -551,7 +551,13 @@ const starterP = (bin, args, ms) => {
 // process or file table), a signal ended it, its output passed the buffer, or the tool's own fault (pgrep 2 / 3) — the release read
 // all but the first two as «nobody owns it» and a LIVE socket could be retired
 const noAnswer = (r) => !(r.code === 0 || r.code === 1);
-const ownedP = async (sp, rung2, ask = () => { }, own = new Set(), run = runChildP) => { ask('fuser'); const r = await run('fuser', [sp], 2000); if (r.code === 0) return r.out.trim().length > 0; if (!rung2) return noAnswer(r) ? null : false; ask('pgrep'); const g = await run('pgrep', ['-f', sp], 2000); return noAnswer(g) ? null : g.code === 0 && g.out.split('\n').some((x) => x.trim() && !own.has(Number(x))); };
+// r10889 (T1, T3; lane hub-loop-stalls): A FIRST RUNG WITH NO ANSWER IS NO ANSWER — the second rung is asked only after the first answered
+// «nobody» (the one walk's law, carried to the re-probe and the ladder's reader). AND THE SECOND RUNG's «NONE» ONLY A CLEAN ONE: an exit of one
+// that comes with words on its error stream (the tool's usage text: a tool that does not know the flag; a start the starter refused) is
+// no answer. found (0) is read as it stands; a clean none prints nothing.
+const errOf = (r) => String((r && (r.stderr !== undefined ? r.stderr : r.err)) || '');
+const cleanNone = (r) => r.code !== 1 || !errOf(r).trim();
+const ownedP = async (sp, rung2, ask = () => { }, own = new Set(), run = runChildP) => { ask('fuser'); const r = await run('fuser', [sp], 2000); if (r.code === 0) return r.out.trim().length > 0; if (noAnswer(r)) return null; if (!rung2) return false; ask('pgrep'); const g = await run('pgrep', ['-f', sp], 2000); return noAnswer(g) || !cleanNone(g) ? null : g.code === 0 && g.out.split('\n').some((x) => x.trim() && !own.has(Number(x))); };
 // r10662 (b), r10686 (lane hub-loop-stalls): THE ONE WALK's two calls (the PURE reads of their answers: above create). A call's names
 // at most WALK_ARGS_BYTES (walkCalls: more is split, one walk a call, in turn — never two walks at once); each call's bound the walk's
 // own (ONE_WALK_MS; env VIBESPACE_ONE_WALK_MS for a suite) and never past the pass's cap (`until`): a call the cap leaves no time is
@@ -578,7 +584,7 @@ async function oneWalkPgrep(names, until, own = new Set(), run = runChildP) {
     const ms = Math.min(oneWalkMs(), until - Date.now());
     if (!(ms > 0)) break;
     const g = await run('pgrep', ['-a', '-f', call.map(ereQuote).join('|')], ms);
-    if (noAnswer(g)) continue;
+    if (noAnswer(g) || !cleanNone(g)) continue;   // r10889 (T3): a «none» with words on its error stream is no answer
     for (const [n, v] of pgrepHeld(g.code === 0 ? g.out : '', call, own)) got.set(n, v);
   }
   return got;
@@ -1227,12 +1233,9 @@ function locateOrDrop(sockFile, file, meta, id) {
  *  clients) → true (owned) / false (nobody: both tools' own clean «none») / null (NO answer — never «gone»). */
 async function socketOwnedNow(socketPath) {
   const own = new Set([...activeSessions.values()].map((s) => s && s.pty && s.pty.pid).filter(Boolean));
-  // BOTH rungs must ANSWER for a «nobody» here (r6510 (c)): ownedP lets pgrep's «none» stand after a fuser that gave no answer (the
-  // boot's own rule, unchanged); the ladder ENDS a session on this answer, so a fuser with no answer makes it NO answer
-  let fuserSilent = false;
-  const run = (bin, args, ms) => starterP(bin, args, ms).then((r) => { if (bin === 'fuser' && noAnswer(r)) fuserSilent = true; return r; });
-  const v = await ownedP(socketPath, true, () => { }, own, run);
-  return v === false && fuserSilent ? null : v;
+  // BOTH rungs must ANSWER for a «nobody» here (r6510 (c)) — ownedP's own rule since r10889 (T1): a fuser with no answer is no answer, its
+  // second rung never asked; the ladder ENDS a session on this answer
+  return ownedP(socketPath, true, () => { }, own, starterP);
 }
 /** The ladder's END (r6510 (1)): the session the hub found gone is recorded STOPPED as the boot's dead-socket road records it —
  *  `<sock>.json.stopped` (its name, account, groups: the whole record), kept in the stopped list (keepStopped) and asked of its
