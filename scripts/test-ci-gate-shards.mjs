@@ -182,7 +182,18 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
   // the hosted half: 7 shards (since 2026-11-12, int397 — six could not hold the 45-min limit), LPT over the checked-in runner times
   const tm = C.shardTimings(REPO);
   const hosted = plan.hosted;
-  ok(tm && hosted.filter((s) => s.name in tm).length >= hosted.length * 0.9, `scripts/fixtures/ci-shard-timings.json times the hosted set (${tm ? hosted.filter((s) => s.name in tm).length : 0} of ${hosted.length})`);
+  // THE TIME LAW (主开发 r10467 / r10574 / r10575, lane bl-ci — the train's own leg, carried to the hotfix line): a hosted suite's time is
+  // its runner time (scripts/fixtures/ci-shard-timings.json, refreshed from a hosted run's first green tries) OR its row's own «· N s»;
+  // a suite with NEITHER is red by name; NO COVERAGE COUNT is judged. The release's «≥ 0.9 of the hosted set» stood at its very edge
+  // (443 of 492), so ONE new hosted heavy suite turned every gate after its pick red. A new suite enters by its statement and takes its
+  // runner time at its first hosted run's refresh; a statement is read in its own form only (a why's other numbers are no time).
+  const stmtMs = (row) => { const m = /·\s*(\d+(?:\.\d+)?)\s*(ms|s|min)\b/.exec((row && row.why) || ''); return m ? Math.round(Number(m[1]) * (m[2] === 'ms' ? 1 : m[2] === 's' ? 1000 : 60000)) : null; };
+  const untimedOf = (set) => set.filter((s) => !(tm && typeof tm[s.name] === 'number') && stmtMs(s) === null).map((s) => s.name);
+  const inFile = tm ? hosted.filter((s) => typeof tm[s.name] === 'number').length : 0, noTime = untimedOf(hosted);
+  ok(!!tm && noTime.length === 0, `every hosted suite has a time on the runner — scripts/fixtures/ci-shard-timings.json's, or its row's own «· N s» (${inFile} of ${hosted.length} in the file, ${hosted.length - inFile} by their statement)${noTime.length ? ` — NO TIME, red by name: ${noTime.join(', ')}` : ''}`);
+  const newStated = { name: 'test-zz-new-stated', tier: 'heavy', why: 'slow: planted · 12 s' }, newBare = { name: 'test-zz-new-bare', tier: 'heavy', why: 'slow: planted — 12 checks, 3 runs' };
+  ok(untimedOf([...hosted, newStated]).length === 0 && JSON.stringify(untimedOf([...hosted, newBare])) === JSON.stringify(['test-zz-new-bare']),
+    'CONTROL: a NEW hosted suite with its row\'s «· N s» and no runner time is timed — never red for having no history; one with neither is red BY NAME (its «12 checks, 3 runs» is no time)');
   const lp = C.shardPlan(hosted, 7, { sourceOf: srcOf, timings: tm || {} });
   const fnv = C.shardPlan(hosted, 7, { sourceOf: srcOf });
   const loadOf = (sh) => sh.reduce((a, s) => a + (tm && tm[s.name] || 0), 0);
