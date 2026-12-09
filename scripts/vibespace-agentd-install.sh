@@ -764,7 +764,7 @@ UNIT_EOF
 vs_runtime_dir() { echo "/run/user/$(id -u)"; }
 vs_agent_cgroup() { grep '^0::' "/proc/$1/cgroup" 2>/dev/null || true; }   # $1 = the agent's pid → its unified control-group line
 vs_unit_mode() {  # daemon-reload then show -p KillMode "$1" — the plain property, its name stripped (r10606 (4): every manager knows this form;
-                  # --value is younger than some); on failure: the last line of its own words, status 1
+                  # the value-only flag is younger than some); on failure: the last line of its own words, status 1
   local out
   out=$(systemctl --user daemon-reload 2>&1) || { printf '%s\n' "$out" | tail -n 1; return 1; }
   out=$(systemctl --user show -p KillMode "$1" 2>&1) || { printf '%s\n' "$out" | tail -n 1; return 1; }
