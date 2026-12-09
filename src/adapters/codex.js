@@ -1304,8 +1304,20 @@ function transcriptFolds(fp, backend, q = {}, sent = null) {
   // only that line's tool_result blocks of the asked ids leave the worker (no other words of the line)
   if (kind === 'resultLines') {
     const r = _folds.resLines(plainJsonlPath(fp), Array.isArray(q.ids) ? q.ids : [], Number(q.from) || 0);
-    const found = r.found.map((x) => ({ id: x.id, line: x.line, rec: { type: x.rec.type, uuid: x.rec.uuid, timestamp: x.rec.timestamp, message: { role: (x.rec.message && x.rec.message.role) || 'user', content: x.rec.message.content.filter((b) => !!b && b.type === 'tool_result' && b.tool_use_id === x.id) } } }));
-    return { found, open: r.open, unread: r.unread, scannedTo: r.scannedTo };
+    // r10682 R3: the asked block alone leaves the worker, WITH its own picture ordinal (`__n0`: the pictures before it in its record, the
+    // converter's own count) and the record's place (its session, its agent) — a card never names another block's picture
+    const found = r.found.map((x) => {
+      const content = x.rec.message && Array.isArray(x.rec.message.content) ? x.rec.message.content : [];
+      let n = 0, mine = null;
+      for (const b of content) {
+        if (!b || typeof b !== 'object') continue;
+        if (b.type === 'image') n++;
+        else if (b.type === 'tool_result') { if (!mine && b.tool_use_id === x.id) mine = { ...b, __n0: n }; if (Array.isArray(b.content)) for (const cc of b.content) if (cc && cc.type === 'image') n++; }
+      }
+      return { id: x.id, line: x.line, rec: { type: x.rec.type, uuid: x.rec.uuid, timestamp: x.rec.timestamp, ...(typeof x.rec.sessionId === 'string' ? { sessionId: x.rec.sessionId } : {}),
+        ...(typeof x.rec.agentId === 'string' ? { agentId: x.rec.agentId } : {}), message: { role: (x.rec.message && x.rec.message.role) || 'user', content: mine ? [mine] : [] } } };
+    });
+    return { found, open: r.open, unread: r.unread, short: r.short, scannedTo: r.scannedTo };
   }
   if (kind === 'idLines') { const lines = _folds.idLines(plainJsonlPath(fp), String(q.uuid || '')); return { lines: lines.slice(), ...(lines.long ? { long: lines.long } : {}), ...(lines.unjudged ? { unjudged: lines.unjudged } : {}) }; }   // E4: the id column — a uuid's own lines, verified
   throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });

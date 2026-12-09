@@ -327,7 +327,7 @@ function pictureOrdinalsOf(raw) {
   for (const b of content) {
     if (!b || typeof b !== 'object') continue;
     if (b.type === 'image') n++;
-    else if (b.type === 'tool_result') { out.set(b, n); if (Array.isArray(b.content)) for (const c of b.content) if (c && c.type === 'image') n++; }
+    else if (b.type === 'tool_result') { if (Number.isInteger(b.__n0) && b.__n0 >= 0) n = b.__n0; out.set(b, n); if (Array.isArray(b.content)) for (const c of b.content) if (c && c.type === 'image') n++; }   // __n0: a block handed alone keeps its record's count (src/adapters/codex.js resultLines, 主开发 r10682 R3)
   }
   return out;
 }

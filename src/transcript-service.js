@@ -159,6 +159,9 @@ function openCallsOf(records) {
 }
 /** «still being read»: the page refused by name, its Retry answered from what the column kept (src/lib/history-causes.js) */
 const notReadYet = () => Object.assign(new Error('the results of this page\'s calls are still being read'), { code: 'range-not-ready' });
+/** r10682 R6: ONE ASK IN FLIGHT A FILE — fp → { key, p }: a press for the same page (its line, its calls) JOINS the ask that goes on;
+ *  another page's ask waits for it to end (never two drivers of one file's column in one lane) */
+const RES_ASKS = new Map();
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((res) => { t = setTimeout(() => res(undefined), Math.max(0, ms)); })]).finally(() => clearTimeout(t)); };
 /** 主开发 r9835 MUST TWO, r9990 MUST A: the BYTES the WORKER HOLDS NOW of this file's pass — its own 'status' answers the pass's byte
  *  place (the next line's start; it creates and touches nothing), asked inside `ms` (STATUS_MS at most); a pass not held, or no
@@ -653,10 +656,20 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  each carrying only the asked calls' tool_result blocks — inside the page's own wait (RANGE_WAIT_MS unless a leg places it), else
    *  refused by name (range-not-ready) */
   async function slabResults(ref, fp, ids, from, waitMs = RANGE_WAIT_MS) {
+    const key = `${from}:${ids.join(',')}`, cur = RES_ASKS.get(fp);
+    let p;
+    if (cur && cur.key === key) p = cur.p;   // r10682 R6: the second press joins the first
+    else {
+      const before = cur ? cur.p.then(() => { }, () => { }) : Promise.resolve();
+      p = before.then(() => require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend || 'claude', { kind: 'resultLines', ids, from }));
+      const entry = { key, p }; RES_ASKS.set(fp, entry);
+      p.then(() => { }, () => { }).then(() => { if (RES_ASKS.get(fp) === entry) RES_ASKS.delete(fp); });
+    }
     let ans;
-    try { ans = await within(require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend || 'claude', { kind: 'resultLines', ids, from }), waitMs); }
+    try { ans = await within(p, waitMs); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; if (e && FILE_FAULTS.has(e.code)) throw readRefusal(e); throw notReadYet(); }
     if (ans === undefined || !ans || !Array.isArray(ans.found)) throw notReadYet();   // past the page's own wait: the column goes on in the worker
+    if (Array.isArray(ans.short) && ans.short.length) throw notReadYet();   // r10682 R2: a line that came back short is NOT READ — the page refused by name, never «running»
     return ans.found.filter((x) => x && x.rec && Number.isFinite(x.line)).sort((a, b) => a.line - b.line)
       .map((x) => Object.defineProperty(x.rec, '__line', { value: x.line, enumerable: false, configurable: true, writable: true }));
   }

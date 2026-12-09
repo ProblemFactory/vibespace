@@ -2,7 +2,7 @@
 // test-slab-results.mjs — THE SLAB's RESULTS (lane lg-rewind; 主开发 r10436 / r10571): an older page drawn by E1's slab (the hub's
 // gapSlabAt, its local road — every older page of a load whose resident is unseeded, and every older page with history.rangeCards off)
 // draws a call whose result lies past the slab's last line WITH that result, as the whole conversion draws it. The folds worker's RESULT
-// COLUMN (src/transcript-folds.js resScan / resLines) names the answering line, read back there; the hub asks it inside the page's own
+// COLUMN (src/transcript-folds.js resStep / resLines) names the answering line, read back there; the hub asks it inside the page's own
 // wait. Every scene is a made-up transcript written at run time in this run's scratch HOME (never a real one); every pool a STAND-IN in
 // this process that runs the reader's own ops as src/transcript-worker.js runs them (src/adapters/codex.js pagedOp), its pages handed
 // small and each ask's time PLACED (a fixed wait before each ask: never made by load); each red planted in a copy and judged on its
@@ -15,6 +15,10 @@
 //      page's patch in place) + REDs
 //   §6 PAST THE BOUND (r10571 (e)): refused by name; the Retry answered from what was scanned + RED (the column begun again)
 //   §7 NOT A RESIDENT HISTORY (r10571 (a)): the column's road — the fold lane, never the hub's process; what it keeps
+//   THE FOLLOW (主开发 r10682): §8 THE WALK — at the worker's ceiling no op throws, whatever folds a file holds (THE MUST) + RED;
+//   §9 a short read refuses the page by name (R2) + RED; §10 a card never names another call's picture (R3) + RED; §11 the scan stops
+//   where the ask is answered (R4) + RED; §12 one ask in flight a file (R6) + RED; §13 the branches no leg read (a gap card's own-id
+//   edit + RED, a line past the bound), and the skip counted where the closing line is read (R1)
 import './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,14 +54,16 @@ const loadAt = (file, src) => { const mod = { exports: {} }; new Function('requi
 // a copy of the reader over a COPY of the folds module (its red planted there): the copy's `require('../transcript-folds.js')` reads it
 const codexOver = (foldsSrc) => { globalThis.__foldsCopy = loadAt(FOLDS_PATH, foldsSrc); return loadAt(CX_PATH, anchored(CX_SRC, "const FOLDS = require('../transcript-folds.js');", 'const FOLDS = globalThis.__foldsCopy;', 'the reader over a copy of the folds')); };
 // the column's own first line, the anchor of two planted reds
-const RES_NEW = 'const c = s.res || (s.res = { to: 0, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null });';
+const RES_NEW = 'c = s.res = { from: start, to: start, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null }; account(s); }';
 
 // a STAND-IN transcript pool in this process: it runs a reader's own ops as the worker runs them (its page included); each ask waits a
-// PLACED time first (`waitMs`); `seen` = every ask; `inflight` = the asks not answered yet
+// PLACED time first (`waitMs`); `seen` = every ask (with its driver's stamp, `call`); `inflight` = the asks not answered yet; `resMax` =
+// the most result-column asks in flight at once
 const poolOf = (X, { waitMs = 0 } = {}) => {
-  const p = { seen: [], inflight: 0, call: async (op, payload) => {
-    p.seen.push({ op, kind: payload && payload.q ? payload.q.kind : null });
-    p.inflight++;
+  const p = { seen: [], inflight: 0, res: 0, resMax: 0, call: async (op, payload) => {
+    const kind = payload && payload.q ? payload.q.kind : null;
+    p.seen.push({ op, kind, call: payload ? payload.call : null });
+    p.inflight++; if (kind === 'resultLines') { p.res++; p.resMax = Math.max(p.resMax, p.res); }
     try {
       if (waitMs) await sleep(waitMs);
       const run = (q) => {
@@ -66,7 +72,7 @@ const poolOf = (X, { waitMs = 0 } = {}) => {
         throw new Error('the stand-in runs no ' + op);
       };
       return (payload && payload.page && !payload.__paged ? X.pagedOp(payload, run) : run(payload)).result;
-    } finally { p.inflight--; }
+    } finally { p.inflight--; if (kind === 'resultLines') p.res--; }
   } };
   return p;
 };
@@ -130,7 +136,7 @@ const pool = poolOf(C);
 C._setTranscriptPoolForTest(pool);
 
 try {
-console.log('§1 THE COLUMN (src/transcript-folds.js resScan / resLines: every «"tool_use_id":"<id>"» a line\'s bytes carry, as its hash and its line)');
+console.log('§1 THE COLUMN (src/transcript-folds.js resStep / resLines: every «"tool_use_id":"<id>"» a line\'s bytes carry, as its hash and its line)');
 await leg('§1', () => {
   const c = sceneA();
   // lines longer than a read's window (handed small here: 1 KiB): the id at byte 850–1050 of its line, astride the first window's edge
@@ -183,7 +189,7 @@ await leg('§2', async () => {
   const r = F.resLines(fp, [MINE], c.mark.otherResult);
   ok(FOLDS.hash32(MINE) === FOLDS.hash32(OTHER) && r.found.length === 1 && r.found[0].line === c.mark.mineResult,
     `two ids of ONE mark (found in a search of ${tried}: ${MINE} / ${OTHER}): asked for ${MINE.slice(-6)}, the column names lines ${c.mark.otherResult} (the other call's result), ${c.mark.side} (a helper's own answer) and ${c.mark.mineResult}; each is read back and only its own answer is taken (line ${r.found[0] && r.found[0].line})`, r.found.map((x) => x.line));
-  const RED = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'if (answers(rec, id)) { hit = { id, line: k, rec }; break; }', 'if (rec) { hit = { id, line: k, rec }; break; }', 'the read-back removed'));
+  const RED = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'if (answers(rec, id)) found.set(id, { id, line: k, rec });', 'if (rec) found.set(id, { id, line: k, rec });', 'the read-back removed'));
   const red = RED.create().resLines(fp, [MINE], c.mark.otherResult);
   ok(red.found.length === 1 && red.found[0].line === c.mark.otherResult, `RED CONTROL — the read-back removed: the line of the OTHER call's result is taken for this call's (line ${red.found[0] && red.found[0].line})`);
   const slab = await svc.gapSlabAt(ref, fp, 0, c.mark.otherResult, { prefix: PREFIX, results: true }), whole = wholeOf(fp);
@@ -194,7 +200,8 @@ await leg('§2', async () => {
 console.log('§3 ONE FILE AS IT STANDS (r10571 (c)): a transcript replaced or cut drops the column with the file\'s whole state; an append extends it');
 await leg('§3', () => {
   // the planted red: a column kept by the file's NAME across a drop (never by the file as it stands)
-  const KEPT = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, RES_NEW, 'const kept = (globalThis.__resKept ||= new Map()); const c = s.res || (s.res = kept.get(s.fp) || { to: 0, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null }); kept.set(s.fp, c);', 'a column kept by the name'));
+  const KEPT = loadAt(FOLDS_PATH, anchored(anchored(FOLDS_SRC, '    let c = s.res;\n', '    const kept = (globalThis.__resKept ||= new Map()); let c = s.res || kept.get(s.fp); if (c) s.res = c;\n', 'a column kept by the name'),
+    'account(s); }   // its first size counted when made\n', 'account(s); } kept.set(s.fp, c);   // its first size counted when made\n', 'a column kept by the name (its keeping)'));
   const run = (M, tag) => {
     const out = {};
     // A RESCUE's SWAP: another file renamed over the name (another inode) — the far result now earlier, in other words
@@ -353,10 +360,10 @@ await leg('§6', async () => {
   ok(g.first.code === 'range-not-ready' && /still being read/.test(String(words)) && read('src/routes/sessions.js').includes("const SEAM_CAUSES = new Set(['device-unreachable', 'transcript-unreadable', 'range-not-ready']);"),
     `past the page's own wait (placed: 30 ms; the column's ${g.n} lines in pages of ${PAGE.bytes / KiB} KiB, each ask ${WAIT} ms) the page is refused BY NAME (${g.first.code}) — never a card «running…»: the route answers its code and the page says «${words}» with its Retry`, g.first);
   const far = g.second.slab ? cardOf(g.second.slab.messages, FAR) : null;
-  ok(g.settled && g.columnTo === g.n && !!far && far.status === 'complete' && g.secondAsks === 1 && g.secondBytes < g.size / 8,
-    `the Retry is answered from what the column scanned (the refused ask went on in the worker to line ${g.columnTo}): one ask, ${g.secondBytes} bytes read of a ${g.size}-byte file, the far call drawn with its result (${far && far.status}; the first press saw ${g.firstAsks} ask${g.firstAsks === 1 ? '' : 's'} begin before its wait ended)`, { settled: g.settled, to: g.columnTo, asks: g.secondAsks, bytes: g.secondBytes, second: g.second.code || 'drawn' });
+  ok(g.settled && g.columnTo > c.mark.farResult && !!far && far.status === 'complete' && g.secondAsks === 1 && g.secondBytes < g.size / 8,
+    `the Retry is answered from what the column scanned (the refused ask went on in the worker to its answer, line ${c.mark.farResult}: the column to ${g.columnTo}): one ask, ${g.secondBytes} bytes read of a ${g.size}-byte file, the far call drawn with its result (${far && far.status}; the first press saw ${g.firstAsks} ask${g.firstAsks === 1 ? '' : 's'} begin before its wait ended)`, { settled: g.settled, to: g.columnTo, asks: g.secondAsks, bytes: g.secondBytes, second: g.second.code || 'drawn' });
   // RED: a column BEGUN AGAIN at each ask (dropped when an ask is answered): the Retry pages the file from its first line again
-  const X = codexOver(anchored(FOLDS_SRC, '    return { found, open, unread, scannedTo: c.to };\n', '    s.res = null; return { found, open, unread, scannedTo: c.to };\n', 'the column begun again'));
+  const X = codexOver(anchored(FOLDS_SRC, '    return { found: want.filter((id) => found.has(id)).map((id) => found.get(id)), open, unread, short: [...shortIds], scannedTo: c.to };\n', '    s.res = null; return { found: want.filter((id) => found.has(id)).map((id) => found.get(id)), open, unread, short: [...shortIds], scannedTo: c.to };\n', 'the column begun again'));
   const r = await bound(X, 'r');
   ok(r.first.code === 'range-not-ready' && r.settled && r.secondAsks > 4 && r.secondBytes > r.size / 2,
     `RED CONTROL — the column begun again at each ask: the Retry pages the file from its first line again (${r.secondAsks} asks, ${r.secondBytes} bytes of ${r.size})`, { asks: r.secondAsks, bytes: r.secondBytes, first: r.first, settled: r.settled });
@@ -366,13 +373,258 @@ console.log('§7 NOT A RESIDENT HISTORY (r10571 (a)): the column lives in the fo
 await leg('§7', () => {
   const ask = TS_SRC.slice(TS_SRC.indexOf('  async function slabResults('), TS_SRC.indexOf('  async function gapSlabAt('));
   const hubSrcs = ['src/transcript-service.js', 'src/routes/sessions.js', 'src/normalizers.js', 'src/message-manager.js', 'src/ws-handler.js'].map((f) => [f, read(f)]);
-  const inHub = hubSrcs.filter(([, t]) => /\bresLines\(|\bresScan\(/.test(t)).map(([f]) => f);
-  const resScan = FOLDS_SRC.slice(FOLDS_SRC.indexOf('  function resScan(s, ent) {'), FOLDS_SRC.indexOf('  const answers = '));
+  const inHub = hubSrcs.filter(([, t]) => /\bresLines\(|\bresStep\(|\bresScan\(/.test(t)).map(([f]) => f);
+  const resScan = FOLDS_SRC.slice(FOLDS_SRC.indexOf('  function resStep(s, ent, c, fd) {'), FOLDS_SRC.indexOf('  function status(fp) {'));
   ok(/require\('\.\/adapters\/codex\.js'\)\.transcriptFoldsAsync\(fp, norm\(ref\)\.backend \|\| 'claude', \{ kind: 'resultLines', ids, from \}\)/.test(ask) && inHub.length === 0
     && CX_SRC.includes("FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp)") && FOLDS_SRC.includes("const FOLD_OPS = new Set(['gapInfo', 'lineRange', 'userTurns', 'folds']);"),
     'the hub asks the column through its fold op (src/adapters/codex.js transcriptFoldsAsync → the file\'s fold lane, a worker of the transcript pool); no hub source builds or reads it');
   ok(resScan.includes(RES_NEW) && !/toString\('(latin1|utf8)', a, e\)\)(?!, k\))/.test(resScan.replace("add(hash32(v.toString('latin1', a, e)), k)", '')) && FOLDS_SRC.includes('+ (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 : 0);'),
     'what it keeps for each result: the id\'s 32-bit mark and its line (two typed arrays, 8 bytes an entry — no words, no record), counted in the worker\'s budget with the file\'s other folds (evicted least recently used first)');
+});
+
+// ── THE FOLLOW (主开发 r10682) ──
+// a reader copy (X) answers the hub's result asks through its own stand-in; C itself through the suite's
+const withReader = async (X, fn) => {
+  if (X === C) return fn(pool);
+  const realAsk = C.transcriptFoldsAsync, P = poolOf(X);
+  X._setTranscriptPoolForTest(P); C.transcriptFoldsAsync = X.transcriptFoldsAsync;
+  try { return await fn(P); } finally { C.transcriptFoldsAsync = realAsk; X._setTranscriptPoolForTest(null); }
+};
+// the eviction's in-pass test: now, this tip's (e3d534d18: a pending list read of every fold), and a column held by its cursor alone
+const INPASS_NOW = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0)) || (!!s.res && s.res.busy === true);';
+const INPASS_TIP = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids, s.res].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0));';
+const INPASS_CURSOR = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids, s.res].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || (Array.isArray(f.pend) && f.pend.length > 0) || f.ri >= 0));';
+const NOBODY = 'toolu_01E5f00000000000000000';   // a call no line of any scene answers: its ask follows the column to the file's end
+
+console.log('§8 THE WALK (主开发 r10682, THE MUST): at the worker\'s ceiling the least recently used file goes and no op throws, whatever folds it holds');
+await leg('§8', () => {
+  const ROWS = ['turns', 'cuts', 'ids', 'res'], STATES = ['absent', 'pass', 'finished'];
+  // A FOLD ADDED LATER ENTERS THE WALK BY ITS ROW: every fold the store counts (countOf) and every fold the in-pass test reads is a row
+  const between = (a, b) => { const i = FOLDS_SRC.indexOf(a), j = i < 0 ? -1 : FOLDS_SRC.indexOf(b, i); return j < 0 ? '' : FOLDS_SRC.slice(i, j); };
+  const namesIn = (text, re, not) => [...new Set([...text.matchAll(re)].map((m) => m[1]))].filter((x) => !not.includes(x)).sort();
+  const counted = namesIn(between('  const countOf = (s) =>', '  function account(s)'), /\(s\.(\w+) \? /g, ['off']);
+  const passRead = namesIn(between('  const inPass = (s) =>', '  const held = (s) =>'), /\bs\.(\w+)/g, ['done', 'entry']);
+  ok(J(counted) === J([...ROWS].sort()) && J(passRead) === J([...ROWS].sort()) && FOLDS_SRC.includes(INPASS_NOW),
+    `the walk's rows are every fold a file holds — the folds the store counts (${counted.join(', ')}) and the folds the in-pass test reads (${passRead.join(', ')}): a fold added later enters the walk by its row, or this leg is red`, { counted, passRead });
+  const OLD = write('h-walk-old', sceneA({ fillers: 30 }).recs), OTHERS = [write('h-walk-o1', sceneA({ fillers: 6 }).recs), write('h-walk-o2', sceneA({ fillers: 6 }).recs)];
+  const THIRD = write('h-walk-third', sceneA({ fillers: 4 }).recs), want3 = refLine(linesOf(THIRD), FAR);
+  const TINY = { bytes: 1, ms: 3600000, chunk: KiB };   // a page spent by its first window: the fold stays IN A PASS
+  const fold = {
+    turns: (F, fp) => F.turns(fp, { backend: 'claude', cand: (r) => !!r && r.type === 'user', judge: (r, k) => ({ line: k }) }),
+    cuts: (F, fp) => F.cuts(fp),
+    ids: (F, fp) => F.idLines(fp, U(1)),
+    res: (F, fp) => F.resLines(fp, [NOBODY]),   // finished: followed to the file's end
+  };
+  const combos = [];
+  for (let i = 0; i < 81; i++) combos.push(Object.fromEntries(ROWS.map((r, k) => [r, STATES[Math.floor(i / 3 ** k) % 3]])));
+  // one combination: the old file's folds made first (least recently used), two other files indexed, then an op on a third under a
+  // budget of the old file's and the third's own counted bytes (a dry store measures them) — the other files push the store over it
+  const walkOne = (X, combo, shift) => {
+    const make = (budget) => {
+      const F = X.create({ budget });
+      F.index(OLD);   // the line index whole first: the folds' own states are the walk's
+      for (const r of ROWS) {
+        if (combo[r] === 'finished') fold[r](F, OLD);
+        else if (combo[r] === 'pass') X.paged(F, { page: TINY }, () => ({ result: fold[r](F, OLD) }));
+      }
+      for (const o of OTHERS) F.index(o);
+      return F;
+    };
+    const third = (F) => X.paged(F, {}, () => ({ result: F.resLines(THIRD, [FAR]) }));
+    const D = make(1e12); third(D);
+    const budget = D.status(OLD).counted + D.status(THIRD).counted;
+    const F = make(budget), st = F.status(OLD), lines = st.indexed.lines;
+    const formed = ROWS.every((r) => (combo[r] === 'absent' ? st[r] === null : combo[r] === 'pass' ? !!st[r] && st[r].to < lines : !!st[r] && st[r].to === lines));
+    const before = F.bytes();
+    let out = null, threw = null;
+    X._setForTest({ clockShift: shift });   // the minute of a pass in flight passed (the clock moved, never waited)
+    try { out = third(F); } catch (e) { threw = (e && e.message) || String(e); } finally { X._setForTest({ clockShift: 0 }); }
+    const r = out && out.result;
+    return { combo: ROWS.map((k) => `${k}:${combo[k]}`).join(' '), res: combo.res, formed, threw, answered: !!r && Array.isArray(r.found) && r.found.length === 1 && r.found[0].line === want3,
+      oldGone: !F.has(OLD), before, bytes: F.bytes(), budget };
+  };
+  const good = (g) => g.formed && !g.threw && g.answered && g.oldGone && g.bytes <= g.budget;
+  const green = combos.map((cb) => walkOne(FOLDS, cb, 61000)), bad = green.filter((g) => !good(g));
+  ok(bad.length === 0, `all ${green.length} combinations of the four folds (absent, in a pass, finished) on the least recently used file, the store pushed over its budget by two other files: an op on a third file answers, the old file is dropped and the bytes fall under the budget (e.g. ${green[80].combo}: ${green[80].before} → ${green[80].bytes} bytes, budget ${green[80].budget})`, bad.slice(0, 4));
+  const RED = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, INPASS_NOW, INPASS_TIP, 'this tip\'s in-pass test'));
+  const red = combos.map((cb) => walkOne(RED, cb, 61000)), threw = red.filter((g) => g.threw);
+  ok(threw.length > 0 && threw.every((g) => g.res === 'finished' && !g.oldGone && !g.answered),
+    `RED CONTROL — this tip's in-pass test (a pending list read of every fold): ${threw.length} of ${red.length} combinations throw, each with a finished column («${threw[0] && threw[0].threw}»), the op's answer lost and the old file kept`, red.filter((g) => g.res === 'finished').map((g) => [g.combo, !!g.threw]).slice(0, 9));
+  // A COLUMN AT REST NEVER HOLDS ITS FILE: its ask answered mid-file (the scan stopped there), the file goes at the ceiling inside its minute
+  const atRest = (X) => {
+    X._setForTest({ chunk: KiB });
+    try {
+      const make = (budget) => { const F = X.create({ budget }); F.index(OLD); const r = F.resLines(OLD, [NEAR]); for (const o of OTHERS) F.index(o); return { F, r }; };
+      const d = make(1e12); X.paged(d.F, {}, () => ({ result: d.F.resLines(THIRD, [FAR]) }));
+      const budget = d.F.status(OLD).counted + d.F.status(THIRD).counted - 1;   // the old file's and the third's bytes are one more than it
+      const { F, r } = make(budget), st = F.status(OLD);
+      X.paged(F, {}, () => ({ result: F.resLines(THIRD, [FAR]) }));
+      return { found: r.found.length, to: st.res.to, lines: st.indexed.lines, oldGone: !F.has(OLD), bytes: F.bytes(), budget };
+    } finally { X._setForTest({ chunk: null }); }
+  };
+  const a = atRest(FOLDS), ar = atRest(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, INPASS_NOW, INPASS_CURSOR, 'a column held by its cursor')));
+  ok(a.found === 1 && a.to < a.lines && a.oldGone && a.bytes <= a.budget, `a column at rest (its ask answered at line ${a.to} of ${a.lines}: the scan stopped there) never holds its file — dropped at the ceiling inside its minute, the bytes under the budget`, a);
+  ok(ar.found === 1 && ar.to < ar.lines && !ar.oldGone && ar.bytes > ar.budget, `RED CONTROL — a column held by its cursor (not at the file's end): the file is kept for a scan no one runs, the bytes over the budget (${ar.bytes} > ${ar.budget})`, ar);
+  // A SCAN IN FLIGHT IS HELD within its minute: the next page goes on where it stopped (two pages in turn never undo each other)
+  const inFlight = (X) => {
+    const make = (budget) => { const F = X.create({ budget }); F.index(OLD); X.paged(F, { page: TINY }, () => ({ result: fold.res(F, OLD) })); for (const o of OTHERS) F.index(o); return F; };
+    const D = make(1e12); X.paged(D, {}, () => ({ result: D.resLines(THIRD, [FAR]) }));
+    const budget = D.status(OLD).counted + D.status(THIRD).counted - 1;
+    const F = make(budget), to0 = F.status(OLD).res.to;
+    X.paged(F, {}, () => ({ result: F.resLines(THIRD, [FAR]) }));
+    const kept = F.has(OLD), builds0 = F.stats.builds;
+    X.paged(F, { page: TINY }, () => ({ result: fold.res(F, OLD) }));
+    const st = F.status(OLD);
+    return { kept, to0, to1: st.res ? st.res.to : -1, rebuilt: F.stats.builds - builds0 };   // -1: no column yet (the file's index began again)
+  };
+  const f = inFlight(FOLDS), fr = inFlight(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, '    } catch (e) { paging = !!e && e.code === MORE; throw e; } finally { c.busy = paging; fs.closeSync(fd); }\n', '    } catch (e) { paging = !!e && e.code === MORE; throw e; } finally { c.busy = false; fs.closeSync(fd); }\n', 'a scan in flight never marked')));
+  ok(f.kept && f.rebuilt === 0 && f.to1 > f.to0, `a scan in flight (a page spent at line ${f.to0}) is held at the ceiling within its minute, and its next page goes on from there (to ${f.to1}), the file not built again`, f);
+  ok(!fr.kept && fr.rebuilt === 1 && fr.to1 < fr.to0, `RED CONTROL — a scan in flight never marked: the file is dropped between two pages and its next page begins it all again (the file built again: ${fr.rebuilt}; its index paged first)`, fr);
+});
+
+console.log('§9 NOT READ IS NEVER «RUNNING» (r10682 R2): a line read back SHORT refuses the page by name; a line past the bound stays as the whole draws it');
+await leg('§9', async () => {
+  const c = sceneA(), fp = write('i-short', c.recs), L = linesOf(fp), to = c.mark.nearResult + 1;
+  const at = L.slice(0, c.mark.farResult).reduce((a, l) => a + Buffer.byteLength(l) + 1, 0), len = Buffer.byteLength(L[c.mark.farResult]) + 1;
+  const press = async () => { try { return { slab: await svc.gapSlabAt(ref, fp, 0, to, { prefix: PREFIX, results: true }) }; } catch (e) { return { code: (e && e.code) || String(e) }; } };
+  // the file changed between the scan and the read-back: the answering line's read ends where the line begins (as a cut file's read)
+  const shortRead = (X) => withReader(X, async () => {
+    X.transcriptFolds(fp, 'claude', { kind: 'resultLines', ids: [NOBODY], from: 0 });   // the column whole first: no window is read under the cut
+    const realRead = fs.readSync;
+    fs.readSync = function (fd, buf, off, n, pos) { return typeof pos === 'number' && pos >= at && pos < at + len ? 0 : realRead.apply(fs, arguments); };
+    let first; try { first = await press(); } finally { fs.readSync = realRead; }
+    return { first, retry: await press() };
+  });
+  const g = await shortRead(C), gFar = g.retry.slab ? cardOf(g.retry.slab.messages, FAR) : null;
+  ok(g.first.code === 'range-not-ready' && !!gFar && gFar.status === 'complete',
+    `the answering line read back short (the file changed under the read): the page is refused BY NAME (${g.first.code}: «still being read», its Retry), never drawn «running…»; the Retry draws it (${gFar && gFar.status})`, g.first);
+  const r = await shortRead(codexOver(anchored(FOLDS_SRC, 'catch (e) { if (e && e.code === SHORT) { shortIds.add(id); continue; } throw e; }', 'catch (e) { if (e && e.code === SHORT) { past.get(id).push(k); continue; } throw e; }', 'a short read put with the unread (this tip)')));
+  const rFar = r.first.slab ? cardOf(r.first.slab.messages, FAR) : null;
+  ok(!r.first.code && !!rFar && rFar.status === 'pending', `RED CONTROL — a short read put with the lines past the bound (this tip): the page is drawn, the finished call «running…» with nothing said (${rFar && rFar.status})`, r.first.code || 'drawn');
+  // THE UNREAD PATH, as R2 leaves it: a candidate past the LINE BOUND is never read — the call stays as the whole conversion draws such
+  // a line (its result «not read»: the call «running…»), the page drawn, never refused
+  const u = sceneA({ farWords: 'z'.repeat(3000) }), fpU = write('i-past-bound', u.recs), toU = u.mark.nearResult + 1;
+  FOLDS._setForTest({ line: 2048 });
+  try {
+    const col = C.transcriptFolds(fpU, 'claude', { kind: 'resultLines', ids: [FAR], from: toU });
+    const slab = await svc.gapSlabAt(ref, fpU, 0, toU, { prefix: PREFIX, results: true }), far = cardOf(slab.messages, FAR);
+    ok(J(col.unread) === J([{ id: FAR, lines: [u.mark.farResult] }]) && J(col.short) === '[]' && col.found.length === 0 && !!far && far.status === 'pending',
+      `a result line past the line bound (${linesOf(fpU)[u.mark.farResult].length} bytes against a bound handed at 2048) is never read (unread: line ${u.mark.farResult}) — the page drawn, the call «running…», as the whole conversion leaves a line it does not read`, col);
+  } finally { FOLDS._setForTest({ line: null }); }
+});
+
+console.log('§10 A CARD NEVER NAMES ANOTHER CALL\'S PICTURE (r10682 R3): one record answers two asked calls, a picture in each');
+await leg('§10', async () => {
+  const P1 = 'toolu_01E5d00000000000000001', P2 = 'toolu_01E5d00000000000000002', c = maker();
+  const pic = (t, data) => [{ type: 'text', text: t }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data } }];
+  c.person('two shots', 'p1'); c.call(P1, 'shot one', 'c1'); c.call(P2, 'shot two', 'c2');
+  for (let i = 0; i < 6; i++) { c.text(`a note ${i}`); c.call(fill(100 + i), `echo ${i}`); c.result(fill(100 + i), `${i}`); }
+  c.raw({ ...c.base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: P1, type: 'tool_result', content: pic('one', 'iVBORw0KGgoAAAA1') }, { tool_use_id: P2, type: 'tool_result', content: pic('two', 'iVBORw0KGgoBBBBBBBB2') }] } }, 'both');
+  c.text('both taken', 'last');
+  const fp = write('j-pictures', c.recs), whole = wholeOf(fp);
+  const viewOf = (msgs) => [P1, P2].map((id) => { const m = cardOf(msgs, id), b = m && m.content && m.content[0]; return { id: id.slice(-1), status: m && m.status, output: b ? b.output : null, pics: b && Array.isArray(b.images) ? b.images.map((x) => x.place || null) : null }; });
+  const drawn = (X) => withReader(X, async () => viewOf((await svc.gapSlabAt(ref, fp, 0, c.mark.c2 + 1, { prefix: PREFIX, results: true })).messages));
+  const g = await drawn(C), w = viewOf(whole);
+  ok(J(g) === J(w) && !!w[0].pics && !!w[1].pics && w[0].pics[0].n === 0 && w[1].pics[0].n === 1 && w[0].pics[0].key === w[1].pics[0].key && g.every((x) => x.status === 'complete'),
+    `one record answering both asked calls (line ${c.mark.both}), a picture in each: each card carries its own words and names its own picture (${g[0].pics && g[0].pics[0].n}, ${g[1].pics && g[1].pics[0].n} in the record), as the whole conversion draws them`, { slab: g, whole: w });
+  const r = await drawn(loadAt(CX_PATH, anchored(CX_SRC, 'if (!mine && b.tool_use_id === x.id) mine = { ...b, __n0: n };', 'if (!mine && b.tool_use_id === x.id) mine = { ...b };', 'the block handed without its ordinal')));
+  ok(!!r[1].pics && r[1].pics[0].n === w[0].pics[0].n, `RED CONTROL — the block handed alone without its ordinal: the second call's card names picture ${r[1].pics && r[1].pics[0].n}, the FIRST call's`, r);
+});
+
+console.log('§11 A PAGE IS NOT HELD FOR WHAT IT DID NOT ASK (r10682 R4): the scan stops where the ask is answered');
+await leg('§11', () => {
+  const CALL = 'toolu_01E5e00000000000000001', c = maker();
+  c.person('one ask, then a long session', 'p1'); c.call(CALL, 'date', 'call'); c.result(CALL, 'Wed Dec  9', 'res');
+  for (let i = 0; i < 400; i++) { c.text(`a note ${i} of a long session`); c.call(fill(200 + i), `echo ${i}`); c.result(fill(200 + i), `${i}`); }
+  c.text('the end', 'last');
+  const fp = write('k-next-line', c.recs), size = fs.statSync(fp).size, WIN = 4 * KiB;
+  // the page ends between the call and its result (almost every upward page): the result is the slab's next line, `from` the slab's end
+  const bytesFor = (M) => {
+    M._setForTest({ chunk: WIN });
+    try { const F = M.create(); F.index(fp); const b0 = F.stats.bytesRead, r = F.resLines(fp, [CALL], c.mark.call + 1); return { found: r.found.map((x) => x.line), bytes: F.stats.bytesRead - b0, to: F.status(fp).res.to }; }
+    finally { M._setForTest({ chunk: null }); }
+  };
+  const g = bytesFor(FOLDS), lineLen = Buffer.byteLength(linesOf(fp)[c.mark.res]) + 1;
+  ok(J(g.found) === J([c.mark.res]) && g.bytes <= WIN + lineLen && g.to < c.mark.last,
+    `an ask whose result is the slab's next line reads ${g.bytes} bytes of a ${size}-byte file (one window of ${WIN} bytes and the line read back, ${lineLen}): bounded by the answer's place, never by the file — the column stays at line ${g.to}`, g);
+  const r = bytesFor(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'if (want.every((id) => found.has(id) || shortIds.has(id)) || c.to >= ent.totalLines) break;', 'if (c.to >= ent.totalLines) break;', 'the scan to the file\'s end before any answer (this tip)')));
+  ok(J(r.found) === J([c.mark.res]) && r.bytes > size * 0.9, `RED CONTROL — the scan to the file's end before it answers (this tip): ${r.bytes} bytes of ${size} for the same answer`, r);
+});
+
+console.log('§12 ONE ASK IN FLIGHT A FILE (r10682 R6): a second press of the page joins the ask that goes on; another page\'s ask waits for it');
+await leg('§12', async () => {
+  const c = sceneA({ fillers: 300 }), PAGE = { bytes: 4 * KiB, ms: 60000, chunk: 4 * KiB }, WAIT = 4;
+  // the asks end when none is in flight twice in a row (a driver's end and the next one's start are one turn apart)
+  const settle = async (P) => { await sleep(10); for (let k = 0; k < 600; k++) { if (P.inflight === 0) { await sleep(50); if (P.inflight === 0) return true; } await sleep(25); } return false; };
+  const run = async (T, tag) => {
+    const S = serviceOf(T), P = poolOf(C, { waitMs: WAIT });
+    C._setTranscriptPoolForTest(P); C._setPageForTest(PAGE);
+    try {
+      const fp = write(`l-one-ask-${tag}`, c.recs);
+      await S.gapSlabAt(ref, fp, 0, c.mark.nearResult + 1, { prefix: PREFIX });   // the line index first (no `results`: no column asked)
+      const press = async (to, waitMs) => { try { return { slab: await S.gapSlabAt(ref, fp, 0, to, { prefix: PREFIX, results: true, rangeWaitMs: waitMs }) }; } catch (e) { return { code: (e && e.code) || String(e) }; } };
+      const a0 = P.seen.length;
+      // two presses of ONE page at once (its line, its open call), then — while its ask goes on — one of another page (its end one line
+      // earlier: two open calls)
+      const [a, b] = await Promise.all([press(c.mark.nearResult + 1, 30), press(c.mark.nearResult + 1, 30)]);
+      const d = await press(c.mark.nearCall + 1, 30);
+      const settled = await settle(P);
+      const drivers = new Set(P.seen.slice(a0).filter((x) => x.op === 'folds' && x.kind === 'resultLines').map((x) => x.call)).size;
+      const retry = await press(c.mark.nearResult + 1, 60000), far = retry.slab ? cardOf(retry.slab.messages, FAR) : null;
+      return { refused: [a.code, b.code, d.code], settled, drivers, resMax: P.resMax, far: far ? far.status : retry.code };
+    } finally { C._setPageForTest(null); C._setTranscriptPoolForTest(pool); }
+  };
+  const g = await run(TSM, 'g');
+  ok(g.refused.every((x) => x === 'range-not-ready') && g.settled && g.drivers === 2 && g.resMax === 1 && g.far === 'complete',
+    `three presses past their wait (each refused by name): the second press of the same page joins the ask that goes on — ${g.drivers} drivers for the two pages, never two asks of the file's column in flight at once (${g.resMax}); the Retry draws the far call (${g.far})`, g);
+  const r1 = await run(loadAt(TS_PATH, anchored(TS_SRC, 'if (cur && cur.key === key) p = cur.p;', 'if (false) p = cur.p;', 'no join')), 'r1');
+  ok(r1.drivers === 3, `RED CONTROL — no join: each press adds a driver in the file's lane (${r1.drivers} for three presses)`, r1);
+  const r2 = await run(loadAt(TS_PATH, anchored(TS_SRC, 'const before = cur ? cur.p.then(() => { }, () => { }) : Promise.resolve();', 'const before = Promise.resolve();', 'another page\'s ask not waiting')), 'r2');
+  ok(r2.resMax === 2, `RED CONTROL — another page's ask not waiting: two asks of one column in flight at once (${r2.resMax})`, r2);
+});
+
+console.log('§13 THE BRANCHES NO LEG READ (r10682 SMALL), AND A LEG NOT FORMED COUNTED IN THE CLOSING LINE (R1)');
+await leg('§13', () => {
+  // (a) A LIVE EDIT OF A GAP CARD BY ITS OWN ID (no far result: the card the page drew under that id, merged in place)
+  const methodOf = (src, head, end) => { const i = src.indexOf(head), j = i < 0 ? -1 : src.indexOf(end, i); return j < 0 ? null : src.slice(i, j) + end.replace(/,?\n$/, ''); };
+  const objOf = (...ms) => new Function(`return ({\n${ms.join(',\n')}\n});`)();
+  const seekText = methodOf(SK_SRC, '    _editGapCard(id, fields) {\n', '\n  },\n'), editText = methodOf(CV_SRC, '  _onEditMessage(id, fields) {\n', '\n  }\n');
+  const elOf = (msg) => ({ _rawMsg: msg, dataset: {}, isConnected: true, cls: new Set(['chat-gap-msg']), details: [{ open: false }], parent: null,
+    querySelectorAll(sel) { return sel === 'details' ? this.details : []; },
+    replaceWith(n) { const K = this.parent.kids, i = K.indexOf(this); K[i] = n; n.parent = this.parent; n.isConnected = true; this.isConnected = false; this.parent = null; } });
+  const page = (seek) => {
+    const list = { kids: [], querySelectorAll(sel) { return sel === '.chat-gap-msg' ? this.kids.filter((e) => e.cls.has('chat-gap-msg')) : []; } };
+    const said = (k) => ({ id: `${PREFIX}:a:${k}`, role: 'assistant', status: 'complete', content: [{ type: 'text', text: `the words ${k}` }] });
+    const mine = elOf(said('mine')), other = elOf(said('other'));
+    mine.dataset.gapId = mine._rawMsg.id; mine._gapMark = 'drawn'; mine.details[0].open = true; other.dataset.gapId = other._rawMsg.id;
+    for (const e of [other, mine]) { e.parent = list; list.kids.push(e); }
+    const view = Object.assign(objOf(seek, editText), { _messageList: list, _messages: [], _renderGapMsg: (m) => elOf(m), _trace: () => { } });
+    view._onEditMessage(mine._rawMsg.id, { content: [{ type: 'text', text: 'the words edited' }] });
+    return { mine, other, now: list.kids[1] };
+  };
+  const g = page(seekText);
+  ok(!!seekText && !!editText && g.now !== g.mine && g.now._rawMsg.content[0].text === 'the words edited' && g.now._rawMsg.id === g.mine._rawMsg.id && g.now.dataset.gapId === g.mine.dataset.gapId && g.now._gapMark === 'drawn' && g.now.details[0].open === true && g.other._rawMsg.content[0].text === 'the words other',
+    `a live edit of a drawn gap card by its own id: the card is redrawn in place with the edit («${g.now._rawMsg.content[0].text}»), its id, mark and opened part kept; another card untouched`);
+  const gr = page(anchored(seekText, "if (String(old.dataset.gapId || '') !== String(id)) continue;", 'continue;', 'the own-id branch cut'));
+  ok(gr.now === gr.mine && gr.now._rawMsg.content[0].text === 'the words mine', 'RED CONTROL — the own-id branch cut: the edit is dropped, the drawn card keeps its old words');
+  // (b) THE COLUMN's FIRST SIZE IS COUNTED WHEN IT IS MADE (a page spent before its first doubling, or before the ask ends)
+  const fp = write('m-first-size', sceneA({ fillers: 30 }).recs);
+  const firstSize = (M) => {
+    const F = M.create(); F.index(fp); const c0 = F.status(fp).counted;
+    const out = M.paged(F, { page: { bytes: 1, ms: 3600000, chunk: KiB } }, () => ({ result: F.resLines(fp, [NOBODY]) }));
+    return { more: !!(out && out.result && out.result.__foldMore), grew: F.status(fp).counted - c0 };
+  };
+  const s0 = firstSize(FOLDS), s1 = firstSize(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'account(s); }   // its first size counted when made', '}   // its first size counted when made', 'the first size counted only at the ask\'s end')));
+  ok(s0.more && s0.grew === 2 * 1024 * 4 + 64, `the column's first size is counted when it is made: a page spent mid-scan leaves ${s0.grew} bytes counted (its two arrays and their frame)`, s0);
+  ok(s1.more && s1.grew === 0, `RED CONTROL — the first size counted only at the ask's end: the column a page left in flight is uncounted (${s1.grew})`, s1);
+  // (c) R1: A SKIP IS NEVER A GREEN — test-ax-budget ④f's NOT FORMED enters the tally and its closing line names it
+  const AX = read('scripts/test-ax-budget.mjs');
+  ok(AX.includes('else if (seededNever) { skipped.push(`④f NOT FORMED (no open of ${opens} seeded)`);') && AX.includes("const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';")
+    && AX.includes('console.log(failed ? `\\n${failed} FAILED (${passed} passed${skipTail})` : `\\nALL PASS (${passed}${skipTail})`);'),
+    'test-ax-budget ④f NOT FORMED is counted and named in the suite\'s closing line («ALL PASS (N, 1 skipped: ④f NOT FORMED …)»), never a silent green');
+  const HS = read('scripts/test-history-seam-heavy.mjs');
+  ok(HS.includes("if (!formed) { skipped.push('③ NOT FORMED (this runner reads every mode)');") && HS.includes('console.log(counts.fail ? `\\n${counts.fail} FAILED (${counts.pass} passed${skipTail})` : `\\nALL PASS (${counts.pass}${skipTail})`);') && !/\nreport\(\);/.test(HS),
+    'the same for this chain\'s other NOT FORMED: test-history-seam-heavy ③ (a runner that reads every mode) is counted and named in its closing line');
 });
 } finally { C._setTranscriptPoolForTest(null); C._setPageForTest(null); }
 

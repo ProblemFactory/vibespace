@@ -110,6 +110,7 @@ const PROJ = path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-
 const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
 let failed = 0, passed = 0;
+const skipped = [];   // 主开发 r10682 R1: a leg not formed is COUNTED and named in the closing line, never a silent green
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pct = (d, of) => (of > 0 ? `${(100 * d / of).toFixed(1)} %` : 'n/a');
@@ -763,7 +764,7 @@ if (T2 && census) {
     // E1's landing are ④'s own, and E1's older pages draw every call with its result (test-slab-results)
     const seededNever = !!o?.ok && opens >= SEED_OPENS && firstRoads.length === opens && firstRoads.every((x) => x === 'unseeded');
     if (!o?.ok) check('④f the second landing place: history.rangeCards said ON and the fixture window opened', false, JSON.stringify({ said, o }));
-    else if (seededNever) console.log(`  ⊘ SKIP ④f: NOT FORMED — no open of ${opens} was seeded (each open's first page-up road ${JSON.stringify(firstRoads)}: the attach's seed past its bound on this runner, 主开发 r10436), so the range's landing place cannot form; ④f's three legs are not judged — ④c and ④d at E1's landing are ④'s own`);
+    else if (seededNever) { skipped.push(`④f NOT FORMED (no open of ${opens} seeded)`); console.log(`  ⊘ SKIP ④f: NOT FORMED — no open of ${opens} was seeded (each open's first page-up road ${JSON.stringify(firstRoads)}: the attach's seed past its bound on this runner, 主开发 r10436), so the range's landing place cannot form; ④f's three legs are not judged — ④c and ④d at E1's landing are ④'s own`); }
     else {
       const R1 = await measure('range cards ON, teleport + 1 slab', { band: true });
       const q2 = await gapPageUp();
@@ -832,5 +833,6 @@ if (T2 && census) {
 }
 
 ws.close();
-console.log(failed ? `\n${failed} FAILED (${passed} passed)` : `\nALL PASS (${passed})`);
+const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';   // R1: the closing line names every leg not formed
+console.log(failed ? `\n${failed} FAILED (${passed} passed${skipTail})` : `\nALL PASS (${passed}${skipTail})`);
 process.exit(failed ? 1 : 0);
