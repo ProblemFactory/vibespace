@@ -931,11 +931,11 @@ function keptPush(e, why) {
   const k = e.keptKey, name = HP.keptName(k.dev, k.ino, k.prefix, k.threadId), last = KEPT_AT.get(name);
   if (last && (now - last.at < KEEP_GAP_MS || !((e.byte || 0) > last.byte))) return false;   // the file's last state: inside the gap, or nothing new
   const head = crypto.createHash('sha1').update(e.head).digest('hex');
-  const buf = HP.keptOf(e.pass, { dev: k.dev, ino: k.ino, head, size: e.size, byte: e.byte || 0 });
+  const buf = HP.keptOf(e.pass, { dev: k.dev, ino: k.ino, born: k.born || 0, head, size: e.size, byte: e.byte || 0 });
   if (!buf) return false;
   const ab = buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength ? buf.buffer : buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
   const cp = e.pass.checkpoints[e.pass.checkpoints.length - 1];
-  KEPT_OUT.push({ name, conv: k.threadId, prefix: k.prefix, size: e.size, byte: cp.start, hash: cp.hashAt, why, since: e.madeAt, bytes: ab.byteLength, ab });
+  KEPT_OUT.push({ name, conv: k.threadId, prefix: k.prefix, size: e.size, byte: cp.start, hash: cp.hashAt, why, since: e.madeAt, born: k.born || 0, bytes: ab.byteLength, ab });
   e.keptAt = now; e.keptByte = e.byte || 0;
   KEPT_AT.delete(name); KEPT_AT.set(name, { at: now, byte: e.byte || 0 }); if (KEPT_AT.size > 4096) KEPT_AT.delete(KEPT_AT.keys().next().value);
   return true;
@@ -947,6 +947,7 @@ function keptSeedOf({ q, keep, st, key, head, prefix, threadId, inputs, fp }) {
   const HP = require(HISTORY_PASS), name = q.kept.name;
   if (!/^[0-9a-f]{64}$/.test(name) || name !== HP.keptName(st.dev, st.ino, prefix, threadId)) return { keptBad: 'not-this-file' };
   let held = KEPT_HELD.get(key);
+  if (held && held.born > 0 && held.born !== st.birthtimeMs) held = null;   // r10619 (3): another file under the same numbers
   if (!held || held.dev !== st.dev || held.ino !== st.ino || st.size < held.size) {
     KEPT_HELD.delete(key);
     let buf, fdk;
@@ -961,8 +962,11 @@ function keptSeedOf({ q, keep, st, key, head, prefix, threadId, inputs, fp }) {
     if (!k.state) return { keptBad: k.bad };
     const f = k.state.file, h = crypto.createHash('sha1').update(head).digest('hex');
     if (String(f.dev) !== String(st.dev) || String(f.ino) !== String(st.ino) || f.head !== h || st.size < f.size) return { keptBad: 'not-this-file' };
+    // r10619 (3): THE VERY CONTENT IT WAS BUILT FROM — a file rewritten (a new file: its birth) that took the old numbers again, its
+    // head the same and no shorter, is another file; a state made where the file system gives no birth lives one life (kept-seed.js)
+    if (Number(f.born) > 0 && f.born !== st.birthtimeMs) return { keptBad: 'not-this-file' };
     k.pass.inputs = inputs;
-    held = { dev: st.dev, ino: st.ino, size: f.size, line: k.state.cp.line, byte: k.state.cp.start, hash: k.state.cp.hashAt, pass: k.pass, bytes: buf.length, at: Date.now() };
+    held = { dev: st.dev, ino: st.ino, born: Number(f.born) > 0 ? f.born : 0, size: f.size, line: k.state.cp.line, byte: k.state.cp.start, hash: k.state.cp.hashAt, pass: k.pass, bytes: buf.length, at: Date.now() };
     KEPT_HELD.set(key, held);
   }
   held.at = Date.now();
@@ -1026,7 +1030,7 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
     keptRoad = !e && kind === 'seed' && !!keep && !!(q.kept && typeof q.kept.name === 'string');   // the KEPT SEED's resume: no pass held, a kept state named
     if (!e && !keptRoad) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), hashed: !!(keep && (keptFrom || st.size >= (Number(keep.floor) || 0))) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, byte: 0, at: Date.now(), madeAt: Date.now() }; PASSES.set(key, e); }
     if (e && e.pass.hash && e.keptDir === undefined && keep) {   // a new hashed pass: the resumed state it replaces is let go, its checkpoint WANTED (its digest taken as the walk passes it)
-      e.keptDir = keep.dir; e.keptKey = { dev: st.dev, ino: st.ino, prefix, threadId };
+      e.keptDir = keep.dir; e.keptKey = { dev: st.dev, ino: st.ino, born: Number(st.birthtimeMs) > 0 ? st.birthtimeMs : 0, prefix, threadId };   // born: r10619 (3)
       const kh = KEPT_HELD.get(key); if (kh && kh.dev === st.dev && kh.ino === st.ino) e.pass.want(kh.byte); KEPT_HELD.delete(key);
     }
     if (e && e.pass.hash && keptFrom && (e.byte || 0) <= keptFrom.byte) e.pass.want(keptFrom.byte);
