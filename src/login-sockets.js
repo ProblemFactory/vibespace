@@ -46,6 +46,9 @@ function create({ endMs = END_MS } = {}) {
     let t = null; const fin = () => { if (t === null) return; clearTimeout(t); t = null; try { socket.destroy(); } catch { /* gone already */ } };
     t = setTimeout(fin, endMs); if (typeof t.unref === 'function') t.unref();   // the wait has its bound
     try { socket.once('finish', fin); socket.once('close', fin); socket.end(); } catch { fin(); }   // what the hub wrote before the revoke goes out whole
+    // A WRITE AFTER THE END (主开发 r10338 (b)): a road that writes to this socket after end() meets «write after end» — the socket errors and
+    // is destroyed early, before its bound, and what still waited is lost. Harmless on a sign-out (it owes the page no 4401); it cannot
+    // happen on the lock's road (the 4401 is written BEFORE the revoke, nothing after it)
   }
   function revokeOne(digest) {
     const s = digest ? byDigest.get(digest) : null;
