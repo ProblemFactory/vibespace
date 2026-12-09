@@ -16,7 +16,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { renameSynced } = require('./fd-close.js');   // B-574d «usage-ledger-repairs» (lane nl-migrations): the one synced replace
+const { renameSynced, renameSyncedAsync } = require('./fd-close.js');   // B-574d «usage-ledger-repairs» (lane nl-migrations): the one synced replace
 const os = require('os');
 const crypto = require('crypto');
 const { globalUsageKeyOf } = require('./backend-caps.js'); // PURE: the machine login's ledger key per harness
@@ -64,6 +64,9 @@ const EH = require('./server/exit-hook.js'); // THE exit hook: a fold worker asl
 // round 4 (true words 6): a re-walk over a COLD ledger reads the tails of the shards it appends to — at least 256 KB, twice
 // what it appends, at most 4 MB a shard (the rows a killed walk appended are the last ones)
 const TAIL_DEDUP_MIN = 256 * 1024, TAIL_DEDUP_MAX = 4 * 1024 * 1024;
+// r10634 (9) (lane hub-loop-stalls): THE COMMIT IN SLICES — a walk's rows go to their shards at most COMMIT_SLICE_BYTES a turn,
+// and COMMIT_MARK keeps, before the first slice, each shard's size and inode since the cursors last landed (_walkAndAppend)
+const COMMIT_SLICE_BYTES = 1024 * 1024, COMMIT_MARK = 'commit-unlanded.json';
 const DEFAULT_PRICING = {
   // Fable 5 — $10/$50 (2× Opus; Mythos-class). NOTE: Fable uses a newer tokenizer
   // (~30% more tokens per unit of English text), so effective $/word is higher.
@@ -358,11 +361,15 @@ class UsageHistory {
   // which holds the yield shut to prove no reader sees a half-walked ledger.
   constructor({ dataDir, homeDir = os.homedir(), resolveAccount = () => null,
     scanBudgetBytes = SCAN_BUDGET_BYTES, scanYield = () => new Promise((r) => setImmediate(() => setImmediate(r))), paused = () => false,
+    commitSliceBytes = COMMIT_SLICE_BYTES, onCommitSlice = null,
     firstLoadInWorker = false }) {
     this.firstLoadInWorker = !!firstLoadInWorker; // ledger-boot-load: the hub's ledger takes its first load in the fold worker
     holdRoadInstall(); // r11: the hold road (src/usage-hold-road.js) joins the prototype with the first instance — below the class
     this._scanBudgetBytes = scanBudgetBytes;
     this._scanYield = scanYield;
+    this._commitSliceBytes = commitSliceBytes;   // r10634 (9): the commit's slice (a suite passes a small one)
+    this._onCommitSlice = typeof onCommitSlice === 'function' ? onCommitSlice : null;   // a suite's seam: called after each slice landed (a throw = a stop there)
+    this._commitCaps = null;   // r10634 (9): while a commit's slices run, shard name → its size before them: a reader reads no further
     // lane fuse-canary-notice (B-b327): `paused(roots)` = the mount-health gate (src/server/mount-health-watch.js) —
     // true while the mount under any of the walk's roots is wedged: a timed scan does not start, a walk in flight stops at
     // its next yield (cursors untouched, nothing appended: the next scan redoes it). A forced scan is never paused.
@@ -775,10 +782,11 @@ class UsageHistory {
       const meta = await this._metaMapAsync();
       this._lastMetaMap = meta; // reused by aggregate() for session-name labels
       const attrib = this._attribMap();
-      const shardBuffers = {}; // shardPath → [lines]
+      const shardBuffers = {}, shardRids = {}; // shardPath → [lines] · their request ids, kept as each row is built (r10634 (9): the commit never parses a row again)
       const push = (ev) => {
         const shard = this._shardFor(ev.ts);
         (shardBuffers[shard] = shardBuffers[shard] || []).push(JSON.stringify(ev));
+        (shardRids[shard] = shardRids[shard] || []).push(ev.rid ? String(ev.rid) : null);
         added++;
       };
       // ── ONE WALK (2.297.0, the twin-killer): the local ledger walk IS
@@ -884,6 +892,16 @@ class UsageHistory {
         if (!(this._tailSaid ||= new Set()).has(tailCause)) { this._tailSaid.add(tailCause); console.warn(`[usage] a shard's tail was not read (${tailUnread}) — this walk appends nothing; the next scan walks again from the same cursors (said once while this cause stands)`); }
         return { added: 0, filesTouched, dropped: 'tail-unread' };
       }
+      // r10634 (9): A COMMIT THAT STOPPED BETWEEN TWO SLICES (a kill, a stop) left COMMIT_MARK — each shard's size and inode before
+      // the first slice of every commit since the cursors last landed. Its rows are EXACTLY the bytes after that size: read here off
+      // the loop, a slice a turn, and their request ids refused at the commit (the cold tail road above reads at most TAIL_DEDUP_MAX —
+      // a stopped commit past it would come back twice). A shard rewritten since (another inode, or shorter) is left to the roads
+      // above; a read that fails or comes short drops this walk, as the short-read law above does
+      const unlanded = await this._unlandedRids();
+      if (unlanded && unlanded.unread) {
+        if (!(this._tailSaid ||= new Set()).has(`unlanded|${unlanded.cause}`)) { this._tailSaid.add(`unlanded|${unlanded.cause}`); console.warn(`[usage] the rows a stopped commit left were not read (${unlanded.unread}) — this walk appends nothing; the next scan walks again from the same cursors`); }
+        return { added: 0, filesTouched, dropped: 'unlanded-unread' };
+      }
       // A repair re-read the cursor store WHILE this walk was parked at a
       // budget point (reloadCursors after a migration): the walk advanced the
       // map the repair replaced, so writing it back would resurrect what the
@@ -905,21 +923,52 @@ class UsageHistory {
       // B-6ded list 4: the rows a commit that did not complete DID append (one shard written, the next refused). The walk
       // after it re-reads their bytes, and a warm cache has not loaded them (our append only marks it for a re-check), so
       // this set is how the filter knows them until a commit completes — on the cold road the shards' tails know them too
-      const partial = this._partialRids || null;
-      const refuses = partial ? (id) => partial.has(id) || !!(knows && knows(id)) : knows;
-      if (refuses) for (const shard of Object.keys(shardBuffers)) shardBuffers[shard] = shardBuffers[shard].filter((l) => { let rid = null; try { rid = JSON.parse(l).rid; } catch { } if (rid && refuses(rid)) { reAppended++; return false; } return true; });
-      added -= reAppended;
-      if (reAppended) console.log(`[usage-history] the walk met ${reAppended} request${reAppended === 1 ? '' : 's'} the ledger already holds (a re-walk after a lost cursor write${tailRids ? ' — the ledger cold: its shards\' tails read' : ''}) — not appended again`);
-      this._lastReWalked = reAppended;
+      const partial = this._partialRids || null, stopped = unlanded && unlanded.ids && unlanded.ids.size ? unlanded.ids : null;
+      const refuses = partial || stopped ? (id) => (partial && partial.has(id)) || (stopped && stopped.has(id)) || !!(knows && knows(id)) : knows;
+      // r10634 (9) (lane hub-loop-stalls — at 80 live conversations the boot's longest named hold was this commit's ONE turn, its
+      // filter JSON-parsing every row again for its id): THE COMMIT IN SLICES. The filter reads the ids kept as each row was built;
+      // the rows go to their shards at most COMMIT_SLICE_BYTES a turn, each slice ONE synchronous append as before (a dedup's
+      // catch-up and rename, one step of their own, meet a slice whole or not at all). Before the first slice COMMIT_MARK keeps each
+      // shard's size since the cursors last landed (a stop between two slices: the next walk reads exactly what landed, above);
+      // while the slices run a reader of the ledger reads each shard only up to its size before them (_commitCaps — NO HALF LEDGER:
+      // the rows appear at the cursor write, as before); the cursors land after the last slice, then the mark goes
+      const sliceBytes = Math.max(1, Number(this._commitSliceBytes) || COMMIT_SLICE_BYTES);
+      const order = Object.keys(shardBuffers).filter((sh) => shardBuffers[sh].length);
       const landed = [];
+      if (order.length) {
+        await this._markUnlanded(order, unlanded && unlanded.mark);   // written and synced OFF the loop, landed before the first slice
+        if (this._cursors !== cursorsAtStart) { this._liftCaps(); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }
+      }
       try {
-        for (const [shard, lines] of Object.entries(shardBuffers)) {
-          if (lines.length) { appendedNow = true; const text = lines.join('\n') + '\n'; timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); landed.push(lines); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks (2.369.36 throttle)
+        let slice = 0;
+        for (let si = 0; si < order.length; si++) {
+          const shard = order[si], lines = shardBuffers[shard], rids = shardRids[shard] || [];
+          for (let i = 0; i < lines.length;) {
+            const keep = [], keptIds = []; let seen = 0;
+            for (; i < lines.length && (seen === 0 || seen + lines[i].length + 1 <= sliceBytes); i++) {
+              seen += lines[i].length + 1;
+              const rid = rids[i];
+              if (rid && refuses && refuses(rid)) { reAppended++; continue; }
+              keep.push(lines[i]); keptIds.push(rid);
+            }
+            if (keep.length) { appendedNow = true; const text = keep.join('\n') + '\n'; timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
+            slice++;
+            const more = i < lines.length || si < order.length - 1;
+            if (this._onCommitSlice) this._onCommitSlice({ slice, shard: path.basename(shard), last: !more });
+            if (more) {
+              await this._scanYield();
+              if (this._cursors !== cursorsAtStart) { this._liftCaps(); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }   // a repair reloaded the cursor store mid-commit: the mark stays, the next walk refuses what landed
+            }
+          }
         }
       } catch (e) {   // B-6ded list 4: an append failed after others landed — what landed is known to the next walk's filter
-        if (landed.length) { const p = this._partialRids || (this._partialRids = new Set()); for (const ls of landed) for (const l of ls) { try { const rid = JSON.parse(l).rid; if (rid) p.add(rid); } catch { } } }
+        if (landed.length) { const p = this._partialRids || (this._partialRids = new Set()); for (const ids of landed) for (const rid of ids) if (rid) p.add(rid); }
+        this._liftCaps();
         throw e;
       }
+      added -= reAppended;
+      if (reAppended) console.log(`[usage-history] the walk met ${reAppended} request${reAppended === 1 ? '' : 's'} the ledger already holds (a re-walk after a lost cursor write${tailRids ? ' — the ledger cold: its shards\' tails read' : ''}${stopped ? ' — a stopped commit\'s rows read' : ''}) — not appended again`);
+      this._lastReWalked = reAppended;
       // r5919 (1) (the pace unit): THE CURSORS AT THEIR PACE — a kill before they land costs a RE-WALK, never a second count:
       // the next walk's commit drops every row whose request id the ledger holds (warm: its ids; cold: each shard's tail, read
       // above), and behind any gap the readers' id dedup keeps the first copy (_take). Round 2's «the cursors are the writer's
@@ -927,6 +976,7 @@ class UsageHistory {
       this._cursors = walk.cursors;
       this._partialRids = null; // a commit completed: what an earlier one left half-done is in the shards and behind the cursors
       this._writeCursors(deadFacts);
+      await this._clearUnlanded();   // r10634 (9): the cursors handed to the writer — every row since the mark is behind them; the readers read on
       if (appendedNow) await this._absorbStepped(); // usage-cpu U5: the rows it appended are in the cache, taken a slice a turn, before the scan settles
       this._lastScan = Date.now();
     } catch (e) {
@@ -1092,6 +1142,67 @@ class UsageHistory {
     try { text = fs.readFileSync(this.cursorsFile, 'utf-8'); obj = JSON.parse(text) || {}; } catch { text = null; obj = {}; }
     this._cursorsJson = text;
     return obj;
+  }
+  /** r10634 (9): THE MARK of a commit in flight — each shard's size and inode before its first slice (a shard the mark already
+   *  names keeps its older entry: the rows since the cursors last landed), written whole and synced OFF the loop (renameSyncedAsync)
+   *  before any slice — a failed write throws: nothing of the pass is appended; the readers' caps set. */
+  async _markUnlanded(order, prev) {
+    const shards = { ...((prev && prev.shards) || {}) }, caps = new Map();
+    for (const sh of order) {
+      const fn = path.basename(sh); let st = null;
+      try { st = await fs.promises.stat(sh); } catch { st = null; }
+      const size = st && st.isFile() ? st.size : 0, ino = st && st.isFile() ? st.ino : null;
+      caps.set(fn, size);
+      const was = shards[fn];
+      // a shard the mark already names keeps its older entry: the same file grown since, or one that did not exist then (size 0, no
+      // inode: every byte in it came after the cursors last landed — read from 0, whatever inode it has now)
+      const keepOld = was && Number.isInteger(was.size) && ((was.ino == null && was.size === 0) || (was.ino === ino && was.size <= size));
+      if (!keepOld) shards[fn] = { size, ino };
+    }
+    const mark = path.join(this.dir, COMMIT_MARK);
+    await renameSyncedAsync(mark + '.tmp', mark, JSON.stringify({ at: Date.now(), shards }), { where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) });
+    this._commitCaps = caps;
+  }
+  _liftCaps() { this._commitCaps = null; if (this._evCache) this._evCache.checkedAt = 0; }
+  /** r10634 (9): the commit's end — the readers read on, and the mark goes (OFF the loop, awaited: the next walk never meets a removal
+   *  in flight). A stop after the last slice and before the paced cursor write lands is the release's own window (r5919: a re-walk,
+   *  the readers' id dedup keeps the first copy). */
+  async _clearUnlanded() {
+    this._liftCaps();
+    try { await fs.promises.unlink(path.join(this.dir, COMMIT_MARK)); } catch (e) { if (!(e && e.code === 'ENOENT') && !this._markSaid) { this._markSaid = true; console.warn(`[usage] the commit's mark could not be removed (${(e && e.code) || e}) — the next walk reads it again (its rows are in the ledger: refused)`); } }
+  }
+  /** r10634 (9): the rows a stopped commit left — null (no mark) | { ids: Set, mark } | { unread, cause } (a read that failed or came
+   *  short: the walk is dropped). Each named shard's bytes after its marked size, read off the loop a slice a turn (a row cut by a
+   *  slice's edge is carried whole to the next); a shard gone, rewritten (another inode) or shorter is left to the other roads. */
+  async _unlandedRids() {
+    let mark = null;
+    try { mark = JSON.parse(await fs.promises.readFile(path.join(this.dir, COMMIT_MARK), 'utf8')); } catch (e) { if (e && e.code === 'ENOENT') return null; mark = null; }
+    if (!mark || typeof mark !== 'object' || !mark.shards || typeof mark.shards !== 'object') return { ids: new Set(), mark: null };   // an unreadable mark: the other roads judge, a new one is written
+    const ids = new Set(), step = Math.max(4096, Number(this._commitSliceBytes) || COMMIT_SLICE_BYTES);
+    const { StringDecoder } = require('string_decoder');
+    for (const [fn, at] of Object.entries(mark.shards)) {
+      if (!/^events-\d{4}-\d{2}\.ndjson$/.test(fn) || !at || !Number.isInteger(at.size) || at.size < 0) continue;
+      let fh = null;
+      try {
+        fh = await fs.promises.open(path.join(this.dir, fn), 'r');
+        const st = await fh.stat();
+        if (!st.isFile() || (at.ino != null && st.ino !== at.ino) || st.size < at.size) continue;
+        const buf = Buffer.alloc(Math.min(step, Math.max(1, st.size - at.size))), dec = new StringDecoder('utf8');
+        let pos = at.size, carry = '';
+        while (pos < st.size) {
+          const want = Math.min(buf.length, st.size - pos);
+          const { bytesRead } = await fh.read(buf, 0, want, pos);
+          if (!(bytesRead > 0)) return { unread: `${fn}: ${pos - at.size} of ${st.size - at.size} bytes`, cause: `${fn}|short` };
+          pos += bytesRead;
+          const parts = (carry + dec.write(buf.subarray(0, bytesRead))).split('\n'); carry = parts.pop();
+          for (const l of parts) { if (!l) continue; try { const r = JSON.parse(l).rid; if (r) ids.add(String(r)); } catch { } }
+          if (pos < st.size && typeof this._scanYield === 'function') await this._scanYield();
+        }
+        carry += dec.end(); if (carry) { try { const r = JSON.parse(carry).rid; if (r) ids.add(String(r)); } catch { } }
+      } catch (e) { if (!(e && e.code === 'ENOENT')) return { unread: `${fn}: ${(e && e.code) || (e && e.message) || e}`, cause: `${fn}|${(e && e.code) || 'error'}` }; }
+      finally { if (fh) { const h = fh; fh = null; try { await h.close(); } catch (e) { console.warn(`[usage] ${fn}: the stopped commit's read handle did not close (${(e && e.code) || e})`); } } }
+    }
+    return { ids, mark };
   }
   _writeCursors(deadFacts) {   // deadFacts: the walk's sliced prune pass (undefined = not run ⇒ the hourly sync prune when due)
     const now = Date.now();
@@ -1447,7 +1558,9 @@ class UsageHistory {
         const why = `${fn} was rewritten (${st.size < consumed ? 'it shrank' : mark.ino !== st.ino ? 'another file' : st.size === consumed ? 'same size, a new mtime' : 'bytes before its old end changed'})`;
         if (this._rebuildInWorker(why, c)) continue; yield* this._loadSteps(chunkBytes, trimBatch); return; // B-748f: the worker rebuilds, this pass keeps the old rows of it; no whole cache yet ⇒ the first load starts over
       }
-      if (st.size === consumed) continue;
+      const capAt = this._commitCaps ? this._commitCaps.get(fn) : undefined;   // r10634 (9): a commit's slices in flight — its rows appear at its cursor write (NO HALF LEDGER)
+      const lim = capAt !== undefined && capAt < st.size ? Math.max(capAt, consumed) : st.size;
+      if (lim === consumed) continue;
       if (!pass.seen) { // the first new bytes of this pass: slide the window (hourly, never under a walk), order the id indexes
         pass.seen = new Set();
         if (!c.walking && (c.cutoff === -Infinity || Date.now() - this._ledgerWindowMs() > c.cutoff + 3600e3)) this._trimOwed(c);
@@ -1458,13 +1571,13 @@ class UsageHistory {
       // (which still never yields). A slice with no whole line in it is a row longer than a slice (read once, its own
       // bytes, ≤ LINE_MAX_BYTES), an unfinished last row (it waits for its newline), or bytes that are no row at all
       // (no newline within LINE_MAX_BYTES: skipped, said once per shard)
-      for (let from = consumed, step = stepped ? chunkBytes : (this.tailStepBytes || TAIL_STEP_BYTES); from < st.size;) {   // tailStepBytes: a suite's slice size (test-usage-trim §6)
-        const to = Math.min(st.size, from + step);
+      for (let from = consumed, step = stepped ? chunkBytes : (this.tailStepBytes || TAIL_STEP_BYTES); from < lim;) {   // tailStepBytes: a suite's slice size (test-usage-trim §6)
+        const to = Math.min(lim, from + step);
         let end = this._consumeRange(c, fn, fp, st, from, to, consumed, pass);
         if (end === from) {
-          const nl = this._nextNewline(fp, to, Math.min(st.size, from + LINE_MAX_BYTES));
+          const nl = this._nextNewline(fp, to, Math.min(lim, from + LINE_MAX_BYTES));
           if (nl >= 0) end = this._consumeRange(c, fn, fp, st, from, nl + 1, consumed, pass);
-          else if (st.size - from > LINE_MAX_BYTES) end = this._skipRange(c, fn, fp, st, from, from + LINE_MAX_BYTES, consumed);
+          else if (lim - from > LINE_MAX_BYTES) end = this._skipRange(c, fn, fp, st, from, from + LINE_MAX_BYTES, consumed);
           if (end === from) break; // an unfinished last row (or bytes that moved under the read): the next pass reads on from here
         }
         from = end;
