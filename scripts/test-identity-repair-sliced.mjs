@@ -157,7 +157,7 @@ try {
       if (seed === 11) ok(counts.restamped > 0 && counts.confirmed > 0 && counts.stamped > 0 && counts.replaced + counts.emptied > 0 && counts.stripped > 0 && counts.readmitted > 0 && counts.noEvidence > 0, 'the generated store reaches every kind of verdict (restamped, confirmed, stamped, replaced or emptied, stripped, readmitted, no evidence)', counts);
     }
     const S = store('diff-red', 11);
-    const BAD = copyWith([["    if (r) { const k = r.accountId || '__global__';", "    if (r) { const k = r.identityKey || r.accountId || '__global__';"]], 'grouped-by-stream');
+    const BAD = copyWith([["  for (const f of files) await walk(f.rows, (r) => r.accountId || '__global__', byKey);", "  for (const f of files) await walk(f.rows, (r) => r.identityKey || r.accountId || '__global__', byKey);"]], 'grouped-by-stream');
     const A = copyStore(S, 'diff-red-sync'), B = copyStore(S, 'diff-red-bad');
     await syncRoad(A); await slicedRoad(B, { rowsATurn: 3 }, BAD);
     ok(diffOf(filesOf(A), filesOf(B)).length > 0, 'RED (a copy whose grouping walk keys an anchor row by its stream\'s identity): the files differ — the differential sees a grouping that is not the judgement\'s');
