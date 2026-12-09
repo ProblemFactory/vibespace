@@ -109,7 +109,7 @@ const connectScene = async (proto, via) => {
   let t = Date.UTC(2026, 11, 8, 12, 0, 0);
   const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _freshAfresh: proto._freshAfresh, _errors: new Map(), _nowMs: () => t,
     _probeBackendAccess: async (m) => { calls.push(m.id); return 'ok'; }, _probeBackendRead: async (m) => { readCalls.push(m.id); return 'ok'; }, _probeMountpoint: async () => 'ok',
-    _state: { mounts: [{ id: OD.id }] }, _notify: () => { }, _save: () => { }, _mountInner: async () => true };
+    _state: { mounts: [{ id: OD.id }] }, isMounted: () => false, _connectHeld: proto._connectHeld, _killedStanding: proto._killedStanding, pathOf: () => '/mp', _notify: () => { }, _save: () => { }, _mountInner: async () => true };
   const marks = [];
   const sweep = async () => { await proto._accessErrorFor.call(self, OD, '/mp', 'ok'); marks.push(`${calls.length}/${readCalls.length}`); };
   await sweep(); t += 5 * 60e3; await sweep();
@@ -282,7 +282,7 @@ const limitedScene = async (proto) => {
     let t = Date.UTC(2026, 11, 9, 3, 0, 0); const calls = [];
     const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _freshAfresh: proto._freshAfresh, _errors: new Map(), _nowMs: () => t,
       _probeBackendAccess: async () => { calls.push(1); return calls.length === 1 ? 'limited' : 'ok'; }, _probeBackendRead: async () => 'ok', _probeMountpoint: async () => 'ok',
-      _state: { mounts: [{ id: OD.id }] }, _notify: () => { }, _save: () => { }, _mountInner: async () => true };
+      _state: { mounts: [{ id: OD.id }] }, isMounted: () => false, _connectHeld: proto._connectHeld, _killedStanding: proto._killedStanding, pathOf: () => '/mp', _notify: () => { }, _save: () => { }, _mountInner: async () => true };
     const w0 = console.warn; console.warn = () => { };
     try {
       await proto._accessErrorFor.call(self, OD, '/mp', 'ok');   // «limited»: the episode opens

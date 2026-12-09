@@ -1217,8 +1217,9 @@ app.delete('/api/mounts/shares/:id', async (req, res) => {
 app.post('/api/mounts/:id/mount', async (req, res) => {
   try {
     const ok = await mounts.mount(req.params.id);
-    // 'starting' = the daemon lives and rebuilds its cache index — the row says so
-    res.json({ success: ok === 'starting' || ok, starting: ok === 'starting', mounts: mounts.list() });
+    // 'starting' = the daemon lives and rebuilds its cache index — the row says so; 'held' (B-a391, r10633) = a daemon the hub killed
+    // has not ended yet: nothing started, the press answered with the row's wait words, the storage connects by itself after it
+    res.json({ success: ok === 'starting' || ok === 'held' || ok, starting: ok === 'starting', held: ok === 'held', mounts: mounts.list() });
   } catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }   // B-af94: a coded refusal keeps its code
 });
 // B-5ce7: the parked mount's Reconnect door (the For-you row `mount-reconnect` declares it — {ok, state} as the row's said words read)

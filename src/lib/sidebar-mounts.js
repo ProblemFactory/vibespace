@@ -758,6 +758,7 @@ export function installSidebarMounts(Sidebar) {
           if (m.disconnecting) showToast(tr('Connects once the disconnect has finished'));   // its follow (r1890 (4)): the press is held by the hub until the disconnect ends — said, never a silent wait
           const r = await mmApi(`/api/mounts/${m.id}/mount`, { method: 'POST' });
           if (!r.success) throw new Error(tr('Couldn’t connect — hover the status dot for details'));
+          if (r.held) showToast(mountErrorText((r.mounts || []).find((x) => x.id === m.id) || m));   // B-a391 (r10633): held — the hub's own wait words, at once
         }, 'mounts-icon-accent'));
       }
       // Share a folder FROM this connection — S3 (STS/service-account link) or
@@ -838,6 +839,7 @@ export function installSidebarMounts(Sidebar) {
           try {
             const r = await mmApi(`/api/mounts/${m.id}/mount`, { method: 'POST' });
             if (!r.success) throw new Error(tr('Couldn’t connect — hover the status dot for details'));
+            if (r.held) showToast(mountErrorText((r.mounts || []).find((x) => x.id === m.id) || m));   // B-a391 (r10633): held — the hub's own wait words, at once
           } catch (err2) { showToast(err2.message || 'Failed', { type: 'error' }); }
           this._renderMounts();
         };

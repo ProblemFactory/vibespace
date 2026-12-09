@@ -23,7 +23,7 @@
 //   «a hung root check whose door answers» (主开发 r9711 / r9714 / r9718): (R1) the owner's scene — limited, the path blocked before the
 //   door is asked, one ask a sweep, the stacks kept; (R2) unanswered, its bound, the teardown's cause, the notice; (R3) a silent door is
 //   dead as today; (R4) a held check is one check; (R5) its CPU over the interval; (R6) the remount at the next sweep; (R7) never over a
-//   daemon not yet gone (R7b the real kill's record); (R8) «Disconnect and Connect» work while blocked; (R9) one ask on the root road;
+//   daemon not yet gone (R7b the real kill's record; R7c the park's own try; R7d a person's Connect — B-a391, r10633; R7e «held» no success on an automatic road, r10669); (R8) «Disconnect and Connect» work while blocked; (R9) one ask on the root road;
 //   (R10) every outcome of the fresh ask; (R11) the block has no gap; (R12) no pool thread on the hung road; (R13) the evidence's own keep
 // Each with its RED, a copy through anchored(). Run: node scripts/test-mount-park-tries.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
@@ -909,7 +909,8 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const ended = (R) => { R.mm._killedAt = new Map([[mpOf(R), [{ pid: process.pid, starttime: -1 }]]]); };
   const HOLD = [{ how: 'refused' }, { at: 0.9 }, { at: 1, heal: true, plant: standing }, { at: 1 }, { at: 1, plant: ended }];
   const R7 = await rootScene(MM, 'root-hold', HOLD);
-  const NOHOLD = copyMM(anchored(MOUNTS_SRC, '    if (!this._killedStanding(mp)) { this._heldSaid?.delete(mp); return false; }', '    { this._heldSaid?.delete(mp); return false; }', 'the hold'), 'r9711-nohold');
+  // the hold out = the release's roads: no hold on the remount roads, and (B-a391, r10633) none on the connect a remount road asks either
+  const NOHOLD = copyMM(anchored(anchored(MOUNTS_SRC, '    if (!this._killedStanding(mp)) { this._heldSaid?.delete(mp); return false; }', '    { this._heldSaid?.delete(mp); return false; }', 'the hold'), "    { const hm = this._state.mounts.find((x) => x.id === id); if (hm && !this.isMounted(hm) && this._connectHeld(hm)) return 'held'; }\n", '', "the Connect's hold"), 'r9711-nohold');
   const R7r = await rootScene(NOHOLD, 'root-hold-rel', HOLD.slice(0, 3));
   const deadWords = LIVENESS.wordsFor('dead', 'en', { N: 2 });
   const KEEPLESS = copyMM(anchored(MOUNTS_SRC, 'const vars = LIVENESS.HELD_CAUSES.includes(key) ? { ...(c.params || {}), cause: key } : {};', 'const vars = {};', 'the cause kept'), 'r9782-causeless');
@@ -931,6 +932,40 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const PH = await parkHold(MM, 'root-parkhold'), PHr = await parkHold(NOHOLD, 'root-parkhold-rel');
   ok(PH.held === 0 && PH.code === 'liveness_remountHeld' && PH.after === 1 && PHr.held === 1,
     `(R7c) the park's own try, due, a killed daemon standing ⇒ ${PH.held} tries (the row: ${PH.code}); ended ⇒ ${PH.after}; RED (the hold out, a copy): ${PHr.held} — the try over the standing daemon`);
+  // (R7d) B-a391 (主开发 r9782 (1) / r10633): …and A PERSON's CONNECT — NEVER A SECOND DAEMON BESIDE ONE THAT STANDS, whoever asks. The
+  // storage disconnected (the person's word), a daemon this hub killed at its mount point still standing (this very process's identity):
+  // the press starts nothing and is answered at once ('held', the row's wait words, the record wanted again); the For-you Reconnect door
+  // the same (the row's own words, never «checking»); once that process has ended, the sweep's first check connects. RED (today's road,
+  // a copy without the Connect's hold): the press starts a second daemon over the standing one
+  const pressHold = (M, tag) => quiet(async () => {
+    const R = rig(M, tag); R.st.mounted = false; R.st.hung = false; R.rec().desired = 'unmounted';
+    standing(R);
+    const said = await R.mm.mount('od');
+    const row = R.mm.list().find((x) => x.id === 'od') || {}, held = R.st.mounts, desired = R.rec().desired;
+    const door = await R.mm.reconnect('od');
+    const heldAfterDoor = R.st.mounts;
+    ended(R); R.at(1); await R.sweep();
+    return { said, held, code: row.errorCode, error: String(row.error || ''), desired, door, heldAfterDoor, after: R.st.mounts };
+  });
+  const PRESS_FREE = copyMM(anchored(MOUNTS_SRC, "    { const hm = this._state.mounts.find((x) => x.id === id); if (hm && !this.isMounted(hm) && this._connectHeld(hm)) return 'held'; }\n", '', "the Connect's hold"), 'a391-pressfree');
+  const PR = await pressHold(MM, 'root-presshold'), PRr = await pressHold(PRESS_FREE, 'root-presshold-rel');
+  ok(PR.said === 'held' && PR.held === 0 && PR.code === 'liveness_remountHeld' && PR.error === LIVENESS.wordsFor('remountHeld', 'en', {}) && PR.desired === 'mounted'
+    && PR.door && PR.door.ok === false && PR.door.code === 'liveness_remountHeld' && PR.heldAfterDoor === 0 && PR.after === 1 && PRr.held === 1,
+    `(R7d) a person's Connect, a killed daemon standing ⇒ «${PR.said}», ${PR.held} starts, answered with the row's wait («${PR.error.slice(0, 70)}…», ${PR.code}), the record wanted (${PR.desired}); the For-you Reconnect the same (${PR.door && PR.door.code}, ${PR.heldAfterDoor} starts); ended ⇒ the sweep connects (${PR.after}); RED (today's road, a copy): ${PRr.held} start — a second daemon over the standing one`);
+  // (R7e) r10669: «held» IS NO SUCCESS ON AN AUTOMATIC ROAD — a kill that lands between the sweep reconnect's own hold check and its
+  // connect (here: inside the clearing pair's window, the stand-in starter's fusermount) makes the connect answer 'held'; the reconnect's
+  // count of tries stays (it is cleared only on a connect). RED (24908b75b's line, a copy: any truthy reply clears it)
+  const autoHeld = (M, tag) => quiet(async () => {
+    const R = rig(M, tag); R.st.mounted = false; R.st.hung = false;
+    rc.fuse = async () => { standing(R); };
+    try { await R.sweep(); } finally { rc.fuse = null; }
+    const st = R.mm._reconnects?.get('od');
+    return { starts: R.st.mounts, kept: !!st, attempts: st ? st.attempts : 0, code: (R.mm.list().find((x) => x.id === 'od') || {}).errorCode };
+  });
+  const CLEARS = copyMM(anchored(MOUNTS_SRC, "    if (ok && ok !== 'held') this._reconnects.delete(m.id);", '    if (ok) this._reconnects.delete(m.id);', 'the count cleared only on a connect'), 'r10669-clears');   // stale-pins: kept (the copy restores 24908b75b's line, as the RED)
+  const AH = await autoHeld(MM, 'root-autoheld'), AHr = await autoHeld(CLEARS, 'root-autoheld-rel');
+  ok(AH.starts === 0 && AH.kept && AH.attempts === 1 && AH.code === 'liveness_remountHeld' && AHr.starts === 0 && !AHr.kept,
+    `(R7e) the sweep's reconnect, a kill landing in the clearing pair's window: ${AH.starts} starts, the reply «held» (the row ${AH.code}), the count of tries KEPT (${AH.attempts}); RED (24908b75b's line, a copy): the count cleared for nothing (${AHr.kept ? 'kept' : 'cleared'})`);
 
   // (R7b) the RECORD the hold reads is written by the REAL kill: _killMountDaemon over a stand-in /proc (the scene's own folder) and a
   // stand-in kill — the identity it signalled is kept by its mount point, standing while its stat line says so, forgotten at a zombie.

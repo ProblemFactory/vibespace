@@ -1398,6 +1398,9 @@ class MountManager {
     // B-5ce7: a connect ends a PARK — the automatic roads (restore, the sweep's reconnect) never call mount() for a parked
     // record, so a mount() here is the person's (the Reconnect door, Connect, an edit, a re-authorization)
     { const pm = this._state.mounts.find((x) => x.id === id); if (pm && pm.parked && via !== 'parkTry') this._unpark(pm, 'reconnect'); if (pm && via === 'person' && pm.ladder) { delete pm.ladder; this._save(); } if (pm) { try { this._forgetHeldProbes(this.pathOf(pm)); } catch { } } }   // B-edbe: a person's Reconnect resets the count
+    // B-a391 (主开发 r9782 (1) / r10633): NEVER A SECOND DAEMON BESIDE ONE THAT STANDS on the same mount point and cache, whoever asks —
+    // a person's press included: a daemon this hub killed there that has not ended yet holds the connect (`_connectHeld`), answered at once
+    { const hm = this._state.mounts.find((x) => x.id === id); if (hm && !this.isMounted(hm) && this._connectHeld(hm)) return 'held'; }
     // One connect in flight per record — the watchdog's auto-reconnect must
     // never race a user-initiated connect (or itself).
     // A second connect JOINS the one in flight (2.369.213: one daemon per
@@ -2565,6 +2568,7 @@ class MountManager {
     const ok = await this.mount(id);
     const row = this.list().find((x) => x.id === id);
     const coded = (r) => (r && r.errorCode ? { code: r.errorCode, params: r.errorParams || {} } : {});   // B-af94 (its read): the For-you Reconnect words the row's code
+    if (ok === 'held' && row && row.error) return { ok: false, error: row.error, ...coded(row) };   // B-a391 (r10633): held — the row's own wait words, never «checking»
     if (!(ok || (row && row.mounted))) return row && row.error ? { ok: false, error: row.error, ...coded(row) } : { ok: false, error: MW.wordsFor('storage_not_connected'), code: 'storage_not_connected', params: {} };
     // 'pass' ONLY on THIS connect's own answer — the mount's first check said alive at or after the press (round 2 of the cure:
     // a verdict from before the press, or none at all, is 'checking'; the sweep's verdicts are never deleted — the cache
@@ -2731,6 +2735,20 @@ class MountManager {
     return true;
   }
 
+  /** B-a391 (主开发 r10633): a connect over a daemon this hub killed that still stands is HELD — the press is answered at once with the
+   *  wait (the row's `remountHeld` words, its teardown's cause kept; said again for a press unless the row says the wait already), the
+   *  record stays wanted, and the remount hold's own road (the sweep's reconnect) connects it at its first check after that process
+   *  ends. Never refused, never silent, no new number: what that road does with a process that never ends is the press's too. */
+  _connectHeld(m) {
+    let mp; try { mp = this.pathOf(m); } catch { return false; }
+    if (!this._killedStanding(mp)) return false;
+    const c = this._errorCodes?.get(m.id);
+    if (!(c && c.words === this._errors.get(m.id) && c.code === MW.LIVE + 'remountHeld')) this._heldSaid?.delete(mp);
+    this._remountHeld(m, mp);
+    if (m.desired !== 'mounted') { m.desired = 'mounted'; this._save(); }
+    return true;
+  }
+
   async _maybeAutoRemount(m) {
     if (m.parked) return this._parkTry(m);   // B-5ce7 + B-edbe: a parked mount is never in the remount loop — it is tried by its own ladder
     const mp = this.pathOf(m);
@@ -2762,7 +2780,9 @@ class MountManager {
       await S.run('fusermount', ['-uz', mp], { timeoutMs: 10000, envAdd }).catch(() => null);
     }
     const ok = await this.mount(m.id, { via: 'auto' }).catch(() => false);   // B-edbe: an automatic road — never resets a ladder
-    if (ok) this._reconnects.delete(m.id); // mount() already cleared the error
+    // r10669: «held» is no success on an AUTOMATIC road — a kill that lands between this road's own hold check and its connect (the
+    // clearing pair's window) answers 'held'; the count of tries is cleared only on a connect
+    if (ok && ok !== 'held') this._reconnects.delete(m.id); // mount() already cleared the error
   }
 
   // ── CephFS (native kernel mount; deployment-provisioned all-flash storage) ──
