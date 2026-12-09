@@ -67,7 +67,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, stillPresser } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -1044,25 +1044,67 @@ else await (async () => {
     const act9 = await ev('return { id: wm.activeWindowId, live: wm.activeWindowId == null || wm.windows.has(wm.activeWindowId), ids: [...wm.windows.keys()] };');
     ok(verdictOf(act9.live), 'L9 after the reload wm.activeWindowId names a LIVE window (v2 verify r1 ⑦: applyPosition re-keyed the windows but not the active id — it pointed at nothing)', S(act9));
 
+    // THE TOAST PRESS (主开发 r10518 / r10525 — the release 2.369.439's own hosted run, its first try: L7c (tabs) read the state the drop
+    // left, whole, after the Undo's press. The leg pressed by coordinates read ONCE, with no look at where the press landed and no read
+    // of the toasts after it, so a press that MISSED and an Undo whose guard REFUSED (tab-group.js undoSplit: «Nothing to undo any
+    // more — the group changed») printed the same two crosses. The toast stack is placed again one frame after a child of <body> comes
+    // or goes and clear of every composer (utils.js), and this drop lays the panes out again a frame later.) Every toast press of
+    // L7–L7d now goes through THE STILL DOOR (scratch.mjs stillPresser: two looks that agree, the press, where it LANDED) and the
+    // toasts on the page are read right after it. An attempt whose press the door could not land is NOT FORMED, said by name and
+    // made again from its scene (at most 3; three are a counted SKIP). After a press that LANDED, the leg waits on the press's own
+    // fact (TOAST_ACT_MS, the bound named in its red); a landed press whose fact never came is RED with the toasts after the press
+    // and at the bound — that red goes to the coordinator before any cure (r10525: then it is the product's)
+    const toastActs = (text) => ev(`const t = [...document.querySelectorAll('.global-toast')].find((x) => (x.querySelector('.global-toast-body')?.textContent || '').includes(${S(text)})); return t ? [...t.querySelectorAll('.global-toast-action')].map((a) => ({ label: a.textContent, r: rect(a) })) : null;`);
+    const TOAST_ACT_MS = 3000;
+    const SPt = stillPresser({ evalJs: (x) => ev(`return ${x};`), cdp: (m, p) => P1.send(m, p) });
+    const toastActSel = (text, i) => `JS:(() => { const t = [...document.querySelectorAll('.global-toast')].find((x) => (x.querySelector('.global-toast-body')?.textContent || '').includes(${S(text)})); return t ? t.querySelectorAll('.global-toast-action')[${i}] || null : null; })()`;
+    const toastsOnPage = () => ev(`return [...document.querySelectorAll('.global-toast')].map((t) => ({ body: (t.querySelector('.global-toast-body')?.textContent || '').slice(0, 120), acts: [...t.querySelectorAll('.global-toast-action')].map((a) => a.textContent) }));`);
+    /** Up to 3 attempts: `run()` builds the scene, makes the drop and names the toast's action ({ text, i, label }, or null when no
+     *  toast offers it — then nothing is pressed and the leg's own checks judge what stands). → { press, skipped }: `press` =
+     *  { toasts } (read right after a press that LANDED), null when nothing was pressed */
+    const viaDoor = async (name, run) => {
+      const misses = [];
+      for (let k = 0; k < 3; k++) {
+        const act = await run();
+        if (!act) return { press: null, skipped: false };
+        const landed = await SPt(toastActSel(act.text, act.i), { timeoutMs: 3000 });
+        const l = SPt.last || {}, toasts = await toastsOnPage();
+        if (landed) return { press: { toasts }, skipped: false };
+        const why = l.landed ? l.landed.why : `${l.verdict} after ${l.waitedMs} ms (under its point: ${l.look && l.look.under})`;
+        misses.push(why);
+        console.log(`  · ${name} attempt ${k + 1}: NOT FORMED — the still door could not land the press on «${act.label}» (${why}; the toasts after it: ${S(toasts)}): made again from its scene`);
+        await clearToasts();
+      }
+      console.log(`  ⊘ SKIPPED (not formed, counted): ${name} — in 3 attempts the still door landed no press on the toast's action: ${S(misses)}`);
+      return { press: null, skipped: true };
+    };
+    /** After the press: wait (≤ TOAST_ACT_MS) on `fact` (→ true once the press's effect stands). → what a red prints beside its
+     *  reading ({} once it stood): whether a press landed, the toasts right after it and at the bound */
+    const actFact = async (via, fact) => {
+      if (await until(fact, TOAST_ACT_MS)) return {};
+      return { pressLanded: !!via.press, boundMs: TOAST_ACT_MS, toastsAfterPress: via.press ? via.press.toasts : null, toastsAtBound: await toastsOnPage() };
+    };
+
     // L7 — window.mergeDropLayout = split: the merge drop lands side by side at once; Undo puts the window back; Unsplit keeps the group
     const mergeScene = () => ev(`document.getElementById('global-toasts')?.remove(); for (const w of [...wm.windows.values()]) { if (w.type !== 'chat') wm.closeWindow(w.id); } for (const w of chats()) { if (w._tabChain) wm._detachFromChain(w._tabChain, w.id); } const Cw = bySid(${S(sidC)}); if (Cw && !Cw.isMinimized) wm.minimize(Cw.id); /* a detached C sits exactly on A (the host rect) — its icon would be the drop target */ const A = bySid(${S(sidA)}), B = bySid(${S(sidB)}); A.element.style.left = '20px'; A.element.style.top = '20px'; A.element.style.width = '640px'; A.element.style.height = '480px'; B.element.style.left = '720px'; B.element.style.top = '260px'; B.element.style.width = '460px'; B.element.style.height = '380px'; A._isSnapped = false; B._isSnapped = false; B._preSnapBounds = null; wm._captureGridBounds(A); wm._captureGridBounds(B); wm.focusWindow(B.id); return new Promise((res) => setTimeout(() => res({ a: rect(A.element), b: rect(B.element), bTitle: rect(B.titleSpan), aIcon: rect(A.titleBar.querySelector('.window-icon-stack')) }), 300));`);
     const mergeDrag = async (g) => { const from = centre(g.bTitle), to = centre(g.aIcon); await mouse('mouseMoved', from.x, from.y); await mouse('mousePressed', from.x, from.y, { button: 'left', clickCount: 1 }); for (let i = 1; i <= 14; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 14, from.y + (to.y - from.y) * i / 14, { button: 'left', buttons: 1 }); await sleep(35); } await mouse('mouseReleased', to.x, to.y, { button: 'left', clickCount: 1 }); await sleep(350); };
     await ev(`app.settings.set('window.mergeDropLayout', 'split'); return true;`);
-    let g7 = await mergeScene();
-    await mergeDrag(g7);
-    const s7 = await v2(P1);
-    const t7 = await ev(`const t = [...document.querySelectorAll('.global-toast')].find((x) => (x.querySelector('.global-toast-body')?.textContent || '').includes('Side by side')); return t ? [...t.querySelectorAll('.global-toast-action')].map((a) => ({ label: a.textContent, r: rect(a) })) : null;`);
+    let g7 = null, s7 = null, t7 = null, grouped7 = null;
+    const via7 = await viaDoor('L7 Undo', async () => { g7 = await mergeScene(); await mergeDrag(g7); s7 = await v2(P1); t7 = await toastActs('Side by side'); grouped7 = await toastWith('Grouped as tabs'); return t7 && t7[0] ? { text: 'Side by side', i: 0, label: t7[0].label } : null; });
     ok(s7.layout === 'split' && S(s7.pair) === S([sidA, sidB]), 'L7 mergeDropLayout = split: B dropped on A\'s icon stack lands side by side AT ONCE, the dragged B on the RIGHT', S(s7));
-    ok(gateOf(t7) && S(t7.map((a) => a.label)) === S(['Undo', 'Unsplit']) && !(await toastWith('Grouped as tabs')), 'L7 the toast offers Undo and Unsplit (no "Grouped as tabs" offer)', S(t7));
-    if (t7) await click(centre(t7[0].r));
-    const u7 = await ev(`const A = bySid(${S(sidA)}), B = bySid(${S(sidB)}); return { aChain: !!A._tabChain, bChain: !!B._tabChain, a: rect(A.element), b: rect(B.element), bDisp: getComputedStyle(B.element).display };`);
-    ok(!u7.aChain && !u7.bChain && u7.bDisp === 'flex' && gateOf(sameRect(u7.b, g7.b, 2)) && verdictOf(sameRect(u7.a, g7.a, 2)), 'L7 Undo ⇒ B is its own window again at the rect it had BEFORE the drag (±2 px), A unmoved', S({ before: g7, after: u7 }));
-    g7 = await mergeScene();
-    await mergeDrag(g7);
-    const t7b = await ev(`const t = [...document.querySelectorAll('.global-toast')].find((x) => (x.querySelector('.global-toast-body')?.textContent || '').includes('Side by side')); return t ? [...t.querySelectorAll('.global-toast-action')].map((a) => ({ label: a.textContent, r: rect(a) })) : null;`);
-    if (t7b) await click(centre(t7b[1].r));
-    const s7b = await v2(P1);
-    ok(gateOf(s7b.chain) && s7b.layout === 'tabs' && s7b.order.length === 2, 'L7 Unsplit ⇒ the two stay GROUPED, as tabs', S(s7b));
+    ok(gateOf(t7) && S(t7.map((a) => a.label)) === S(['Undo', 'Unsplit']) && !grouped7, 'L7 the toast offers Undo and Unsplit (no "Grouped as tabs" offer)', S(t7));
+    if (!via7.skipped) {
+      const read7 = () => ev(`const A = bySid(${S(sidA)}), B = bySid(${S(sidB)}); return { aChain: !!A._tabChain, bChain: !!B._tabChain, a: rect(A.element), b: rect(B.element), bDisp: getComputedStyle(B.element).display };`);
+      let u7 = await read7();
+      const w7 = await actFact(via7, async () => { u7 = await read7(); return !u7.aChain && !u7.bChain && u7.bDisp === 'flex' && sameRect(u7.b, g7.b, 2) && sameRect(u7.a, g7.a, 2); });
+      ok(!u7.aChain && !u7.bChain && u7.bDisp === 'flex' && gateOf(sameRect(u7.b, g7.b, 2)) && verdictOf(sameRect(u7.a, g7.a, 2)), 'L7 Undo ⇒ B is its own window again at the rect it had BEFORE the drag (±2 px), A unmoved', S({ before: g7, after: u7, ...w7 }));
+    }
+    const via7b = await viaDoor('L7 Unsplit', async () => { g7 = await mergeScene(); await mergeDrag(g7); const t = await toastActs('Side by side'); return t && t[1] ? { text: 'Side by side', i: 1, label: t[1].label } : null; });
+    if (!via7b.skipped) {
+      let s7b = await v2(P1);
+      const w7b = await actFact(via7b, async () => { s7b = await v2(P1); return !!s7b.chain && s7b.layout === 'tabs' && s7b.order.length === 2; });
+      ok(gateOf(s7b.chain) && s7b.layout === 'tabs' && s7b.order.length === 2, 'L7 Unsplit ⇒ the two stay GROUPED, as tabs', S({ ...s7b, ...w7b }));
+    }
     await ev(`app.settings.set('window.mergeDropLayout', 'tabs'); return true;`);
     g7 = await mergeScene();
     await mergeDrag(g7);
@@ -1074,7 +1116,6 @@ else await (async () => {
     // (A the host; `split` ⇒ [A | B] through the programmatic bind — silent), C free where B stood.
     const triScene = (split) => mergeScene().then(() => ev(`const A = bySid(${S(sidA)}), B = bySid(${S(sidB)}), Cw = bySid(${S(sidC)}); wm.createTabChain(A, B); ${split ? `wm.bindSplit(A, B, { side: 'right', focus: 'anchor' });` : ''} if (Cw.isMinimized) wm.restore(Cw.id); Cw.element.style.left = '720px'; Cw.element.style.top = '260px'; Cw.element.style.width = '460px'; Cw.element.style.height = '380px'; Cw._isSnapped = false; Cw._preSnapBounds = null; wm._captureGridBounds(Cw); wm.focusWindow(Cw.id); document.getElementById('global-toasts')?.remove(); return new Promise((res) => setTimeout(() => { const t = (id) => rect([...A.titleBar.querySelectorAll('.tab-item')].find((x) => x.dataset.winId === id)); res({ tA: t(A.id), tB: t(B.id), c: rect(Cw.element), cTitle: rect(Cw.titleSpan) }); }, 350));`));
     const barDrag = async (from, to) => { await mouse('mouseMoved', from.x, from.y); await mouse('mousePressed', from.x, from.y, { button: 'left', clickCount: 1 }); for (let i = 1; i <= 14; i++) { await mouse('mouseMoved', from.x + (to.x - from.x) * i / 14, from.y + (to.y - from.y) * i / 14, { button: 'left', buttons: 1 }); await sleep(35); } await mouse('mouseReleased', to.x, to.y, { button: 'left', clickCount: 1 }); await sleep(400); };
-    const toastActs = (text) => ev(`const t = [...document.querySelectorAll('.global-toast')].find((x) => (x.querySelector('.global-toast-body')?.textContent || '').includes(${S(text)})); return t ? [...t.querySelectorAll('.global-toast-action')].map((a) => ({ label: a.textContent, r: rect(a) })) : null;`);
     // L7b — mergeDropLayout = split: C dropped BETWEEN A and B lands side by side; the toast's Unsplit puts C back
     // at the slot it was dropped on (= the tabs setting's result). As shipped it went to the END: [A, B, C].
     await ev(`app.settings.set('window.mergeDropLayout', 'tabs'); return true;`);
@@ -1084,13 +1125,14 @@ else await (async () => {
     const ref7 = await v2(P1);
     ok(gateOf(ref7.chain) && ref7.layout === 'tabs' && S(ref7.order) === S([sidA, sidC, sidB]), 'L7b (reference) under `tabs` C dropped between A and B lands at that slot: [A, C, B]', S(ref7));
     await ev(`app.settings.set('window.mergeDropLayout', 'split'); return true;`);
-    g7t = await triScene(false);
-    await barDrag(centre(g7t.cTitle), slot(g7t));
-    const s7d = await v2(P1), t7d = await toastActs('Side by side');
+    let s7d = null, t7d = null;
+    const via7d = await viaDoor('L7b Unsplit', async () => { g7t = await triScene(false); await barDrag(centre(g7t.cTitle), slot(g7t)); s7d = await v2(P1); t7d = await toastActs('Side by side'); return t7d && t7d[1] ? { text: 'Side by side', i: 1, label: t7d[1].label } : null; });
     ok(s7d.layout === 'split' && S(s7d.left) === S([sidA, sidC]) && S(s7d.right) === S([sidB]) && S(s7d.pair) === S([sidC, sidB]) && gateOf(t7d) && S(t7d.map((a) => a.label)) === S(['Undo', 'Unsplit']), 'L7b under `split` the same drop lands side by side WHERE IT WAS DROPPED — C beside B on its left, [A, C | B] (inc-mv4q1u6b-ksyh; as shipped C went alone to the RIGHT), the toast offers Undo / Unsplit', S({ s7d, t7d }));
-    if (t7d) await click(centre(t7d[1].r));
-    const u7d = await v2(P1);
-    ok(u7d.layout === 'tabs' && S(u7d.order) === S(ref7.order), `L7b the toast's Unsplit returns C to the slot it was DROPPED on — ${S(u7d.order.map((x) => x === sidA ? 'A' : x === sidB ? 'B' : 'C'))}, the tabs setting's own result (as shipped: C last)`, S({ got: u7d.order, want: ref7.order }));
+    if (!via7d.skipped) {
+      let u7d = await v2(P1);
+      const w7d = await actFact(via7d, async () => { u7d = await v2(P1); return u7d.layout === 'tabs' && S(u7d.order) === S(ref7.order); });
+      ok(u7d.layout === 'tabs' && S(u7d.order) === S(ref7.order), `L7b the toast's Unsplit returns C to the slot it was DROPPED on — ${S((u7d.order || []).map((x) => x === sidA ? 'A' : x === sidB ? 'B' : 'C'))}, the tabs setting's own result (as shipped: C last)`, S({ got: u7d.order, want: ref7.order, ...w7d }));
+    }
     // the badge menu's plain Unsplit ("left then right") agrees: the split never moved C (inc-mv4q1u6b-ksyh)
     g7t = await triScene(false);
     await barDrag(centre(g7t.cTitle), slot(g7t));
@@ -1110,15 +1152,17 @@ else await (async () => {
     // the toast says so and offers Undo — C back at its pre-drag rect, the split back to [A | B]. As shipped: silent.
     for (const mode of ['tabs', 'split']) {
       await ev(`app.settings.set('window.mergeDropLayout', ${S(mode)}); return true;`);
-      const g = await triScene(true);
-      await barDrag(centre(g.cTitle), { x: g.tA.right - 3, y: g.tA.top + g.tA.height / 2 });
-      const s7e = await v2(P1), t7e = await toastActs('Side by side');
+      let g = null, s7e = null, t7e = null;
+      const via7e = await viaDoor(`L7c (${mode}) Undo`, async () => { g = await triScene(true); await barDrag(centre(g.cTitle), { x: g.tA.right - 3, y: g.tA.top + g.tA.height / 2 }); s7e = await v2(P1); t7e = await toastActs('Side by side'); return t7e && t7e[0] ? { text: 'Side by side', i: 0, label: t7e[0].label } : null; });
       ok(s7e.layout === 'split' && S(s7e.left) === S([sidA, sidC]) && S(s7e.pair) === S([sidC, sidB]), `L7c (${mode}) C dropped on the LEFT half joins it and is shown there: left [A, C], pair [C, B]`, S(s7e));
       ok(gateOf(t7e) && S(t7e.map((a) => a.label)) === S(['Undo']), `L7c (${mode}) …and a toast names the new pair with an Undo (as shipped: no toast at all)`, S(t7e));
-      if (t7e) await click(centre(t7e[0].r));
-      const u7e = await ev(`const Cw = bySid(${S(sidC)}); return { cChain: !!Cw._tabChain, c: rect(Cw.element), cDisp: getComputedStyle(Cw.element).display };`), a7e = await v2(P1);
-      ok(!u7e.cChain && u7e.cDisp === 'flex' && verdictOf(sameRect(u7e.c, g.c, 2)), `L7c (${mode}) Undo ⇒ C is its own window again at the rect it had BEFORE the drag (±2 px)`, S({ before: g.c, after: u7e.c }));
-      ok(a7e.layout === 'split' && S(a7e.left) === S([sidA]) && S(a7e.right) === S([sidB]) && S(a7e.pair) === S([sidA, sidB]), `L7c (${mode}) …and the split is back to [A | B] as it was before the drop`, S(a7e));
+      if (!via7e.skipped) {
+        const read7e = () => ev(`const Cw = bySid(${S(sidC)}); return { cChain: !!Cw._tabChain, c: rect(Cw.element), cDisp: getComputedStyle(Cw.element).display };`);
+        let u7e = await read7e(), a7e = await v2(P1);
+        const w7e = await actFact(via7e, async () => { u7e = await read7e(); a7e = await v2(P1); return !u7e.cChain && u7e.cDisp === 'flex' && sameRect(u7e.c, g.c, 2) && a7e.layout === 'split' && S(a7e.left) === S([sidA]) && S(a7e.right) === S([sidB]) && S(a7e.pair) === S([sidA, sidB]); });
+        ok(!u7e.cChain && u7e.cDisp === 'flex' && verdictOf(sameRect(u7e.c, g.c, 2)), `L7c (${mode}) Undo ⇒ C is its own window again at the rect it had BEFORE the drag (±2 px)`, S({ before: g.c, after: u7e.c, ...w7e }));
+        ok(a7e.layout === 'split' && S(a7e.left) === S([sidA]) && S(a7e.right) === S([sidB]) && S(a7e.pair) === S([sidA, sidB]), `L7c (${mode}) …and the split is back to [A | B] as it was before the drop`, S({ ...a7e, ...w7e }));
+      }
       await clearToasts();
     }
     // L7d — that Undo restores the split's layout from BEFORE the drop (sides, order, pair), not just "C out": a split
@@ -1126,26 +1170,32 @@ else await (async () => {
     // [A, D | B], pair [A, B]. The detach alone would show D — the tab now at C's old slot.
     const l7d = async (neuter) => {
       await ev(`app.settings.set('window.mergeDropLayout', 'tabs'); app.settings.set('window.openLinkPlacement', 'window'); return true;`);
+      let g = null, b = null, d = null;
+      const via = await viaDoor(`L7d${neuter ? ' CONTROL' : ''} Undo`, async () => {
+      if (neuter) await ev('if (wm.__rcl) { wm._restoreChainLayout = wm.__rcl; delete wm.__rcl; } return true;');   // each attempt's scene as the first's: the neuter only from the drag on
       await triScene(true);
       await openFrom(P1, sidA, path.join(ROOT, 'notes.txt'));
       await until(() => ev(`return [...wm.windows.values()].some((w) => w.type === 'editor');`), 8000); await sleep(300);
-      const g = await ev(`const A = bySid(${S(sidA)}), Cw = bySid(${S(sidC)}); const D = [...wm.windows.values()].find((w) => w.type === 'editor'); const ch = A._tabChain; wm.addToTabChain(ch, D, { side: 'left', index: 1 }); wm.switchTab(ch, ch.tabs.indexOf(A.id)); wm.focusWindow(Cw.id); document.getElementById('global-toasts')?.remove(); return new Promise((res) => setTimeout(() => { const t = (id) => rect([...A.titleBar.querySelectorAll('.tab-item')].find((x) => x.dataset.winId === id)); res({ tA: t(A.id), tD: t(D.id), c: rect(Cw.element), cTitle: rect(Cw.titleSpan) }); }, 350));`);
-      const b = await v2(P1);
+      g = await ev(`const A = bySid(${S(sidA)}), Cw = bySid(${S(sidC)}); const D = [...wm.windows.values()].find((w) => w.type === 'editor'); const ch = A._tabChain; wm.addToTabChain(ch, D, { side: 'left', index: 1 }); wm.switchTab(ch, ch.tabs.indexOf(A.id)); wm.focusWindow(Cw.id); document.getElementById('global-toasts')?.remove(); return new Promise((res) => setTimeout(() => { const t = (id) => rect([...A.titleBar.querySelectorAll('.tab-item')].find((x) => x.dataset.winId === id)); res({ tA: t(A.id), tD: t(D.id), c: rect(Cw.element), cTitle: rect(Cw.titleSpan) }); }, 350));`);
+      b = await v2(P1);
       if (neuter) await ev('wm.__rcl = wm._restoreChainLayout; wm._restoreChainLayout = () => {}; return true;');
       await barDrag(centre(g.cTitle), { x: (g.tA.right + g.tD.left) / 2, y: g.tA.top + g.tA.height / 2 });
-      const d = await v2(P1), tt = await toastActs('Side by side');
-      if (tt) await click(centre(tt[0].r));
+      d = await v2(P1); const tt = await toastActs('Side by side');
+      return tt && tt[0] ? { text: 'Side by side', i: 0, label: tt[0].label } : null;
+      });
+      // the press's own fact, common to the plain Undo and its CONTROL: C is out of the group (the detach); what the layout is then, the checks judge
+      const w = via.skipped ? {} : await actFact(via, () => ev(`return !bySid(${S(sidC)})._tabChain;`));
       const u = await v2(P1);
-      if (neuter) await ev('wm._restoreChainLayout = wm.__rcl; delete wm.__rcl; return true;');
+      if (neuter) await ev('if (wm.__rcl) { wm._restoreChainLayout = wm.__rcl; delete wm.__rcl; } return true;');
       await ev(`app.settings.set('window.openLinkPlacement', 'split'); return true;`);
       await clearToasts();
-      return { b, d, u, c: g.c, cAfter: await ev(`const Cw = bySid(${S(sidC)}); return { chain: !!Cw._tabChain, r: rect(Cw.element) };`) };
+      return { b, d, u, c: g.c, skipped: via.skipped, w, cAfter: await ev(`const Cw = bySid(${S(sidC)}); return { chain: !!Cw._tabChain, r: rect(Cw.element) };`) };
     };
     const r7d = await l7d(false);
     ok(S(r7d.b.left) === S([sidA, 'editor:notes.txt']) && S(r7d.b.pair) === S([sidA, sidB]) && S(r7d.d.left) === S([sidA, sidC, 'editor:notes.txt']) && S(r7d.d.pair) === S([sidC, sidB]), 'L7d the scene: [A, D | B] with D hidden; C dropped between A and D ⇒ left [A, C, D], pair [C, B]', S({ b: r7d.b.left, d: r7d.d }));
-    ok(!r7d.cAfter.chain && gateOf(sameRect(r7d.cAfter.r, r7d.c, 2)) && S(r7d.u.left) === S([sidA, 'editor:notes.txt']) && S(r7d.u.right) === S([sidB]) && S(r7d.u.pair) === S([sidA, sidB]), 'L7d Undo ⇒ C back at its rect, and the split exactly as before the drop: [A, D | B], pair [A, B] (D hidden again)', S({ u: r7d.u, cAfter: r7d.cAfter }));
+    if (!r7d.skipped) ok(!r7d.cAfter.chain && gateOf(sameRect(r7d.cAfter.r, r7d.c, 2)) && S(r7d.u.left) === S([sidA, 'editor:notes.txt']) && S(r7d.u.right) === S([sidB]) && S(r7d.u.pair) === S([sidA, sidB]), 'L7d Undo ⇒ C back at its rect, and the split exactly as before the drop: [A, D | B], pair [A, B] (D hidden again)', S({ u: r7d.u, cAfter: r7d.cAfter, ...r7d.w }));
     const c7d2 = await l7d(true);
-    ok(S(c7d2.u.pair) === S(['editor:notes.txt', sidB]), 'L7d CONTROL: with the restore of the before-layout neutered the same Undo leaves D shown (pair [D, B]) — the detach alone does not undo the drop', S(c7d2.u));
+    if (!c7d2.skipped) ok(S(c7d2.u.pair) === S(['editor:notes.txt', sidB]), 'L7d CONTROL: with the restore of the before-layout neutered the same Undo leaves D shown (pair [D, B]) — the detach alone does not undo the drop', S({ ...c7d2.u, ...c7d2.w }));
     await ev(`for (const w of [...wm.windows.values()]) if (w.type === 'editor') wm.closeWindow(w.id); app.settings.set('window.mergeDropLayout', 'tabs'); return true;`);
     // ── 13 · inc-muiq348r-jwb5 (2026-09-26, the owner on an Android phone: "我在手机上怎么切换不到 vibespace 大开发
     //    这个 session？"): a window the user NAMES is revealed AS ITSELF — a tab group's HOST is switched to (its row in
