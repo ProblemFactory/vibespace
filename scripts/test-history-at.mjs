@@ -229,12 +229,13 @@ console.log('§5 THE WIRING');
 
 console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a))');
 {
-  // the check moves into the act: each `this._gapFetch(` of the page's two seek files is led by its `this._askRecord(` (taken as the ask is
+  // the check moves into the act: each AWAITED `this._gapFetch(` of the page's two seek files — an ask whose reply the page reads (the train's
+  // E4 walk ask `walk=1` is fire-and-forget: it starts the hub's walk, its reply is never read or judged) — is led by its `this._askRecord(` (taken as the ask is
   // sent: the file it carries, the counts of redraws, jumps and forgets), and the judge reads that record alone — no mark of the view read
   // after the wait. The scenes and the table's reds: test-history-at-chrome. RED: a copy with one record taken out (the census counts it)
   const SKs = read('src/lib/chat-view-seek.js'), CVs = read('src/lib/chat-view.js');
   const count = (t, re) => (t.match(re) || []).length;
-  const asks = count(SKs, /this\._gapFetch\(/g) + count(CVs, /this\._gapFetch\(/g), recs = count(SKs, /this\._askRecord(\?\.)?\(/g) + count(CVs, /this\._askRecord(\?\.)?\(/g);
+  const asks = count(SKs, /await this\._gapFetch\(/g) + count(CVs, /await this\._gapFetch\(/g), recs = count(SKs, /this\._askRecord(\?\.)?\(/g) + count(CVs, /this\._askRecord(\?\.)?\(/g);
   const cut = SKs.replace("      const rec = this._askRecord('up', this._atAskFile(markerEl));\n", '');
   const recsCut = count(cut, /this\._askRecord(\?\.)?\(/g) + count(CVs, /this\._askRecord(\?\.)?\(/g);
   ok(asks === 6 && recs === asks && recsCut === asks - 1 && /_atJudge\(rec, data, opts\) \{\n\s*if \(!this\._askStill\(rec, opts\)\) return 'stale';/.test(SKs) && !/const held = this\._atHeldFile\(markerEl\);/.test(SKs),
