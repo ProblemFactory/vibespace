@@ -10560,6 +10560,7 @@ export default {
   "The figure was read at {at}.": "这个数字读取于 {at}。",
   "The walks after it could not be read ({why}).": "之后的几次扫描都没能读取（{why}）。",
   "{n} walks in a row gave no figure ({why}).": "连续 {n} 次扫描都没有得到数字（{why}）。",
+  "The latest walk gave no figure ({why}).": "最近一次扫描没有给出数字（{why}）。",
   "The last reading: about {used} of {limit} GB at {at}.": "上一次读数：{at} 时大约用了 {limit} GB 中的 {used} GB。",
   "VibeSpace no longer watches the disk outside the home: no limit is handed to this instance": "VibeSpace 不再监看主目录之外的磁盘：这个实例没有拿到上限",
   "This item was filed by an earlier start of this instance. Without a limit nothing is walked and nothing more is said here.": "这一条是这个实例之前的一次启动留下的。没有上限时不会扫描，这里也不会再说什么。",

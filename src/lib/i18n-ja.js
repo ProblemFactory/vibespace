@@ -10559,6 +10559,7 @@ export default {
   "The figure was read at {at}.": "この数値は {at} に読み取ったものです。",
   "The walks after it could not be read ({why}).": "その後の走査は読み取れませんでした（{why}）。",
   "{n} walks in a row gave no figure ({why}).": "{n} 回続けて走査で数値が得られませんでした（{why}）。",
+  "The latest walk gave no figure ({why}).": "最新の走査は数値を返しませんでした（{why}）。",
   "The last reading: about {used} of {limit} GB at {at}.": "最後の読み取り：{at} に {limit} GB のうち約 {used} GB。",
   "VibeSpace no longer watches the disk outside the home: no limit is handed to this instance": "VibeSpace はホームの外のディスクをもう監視しません：このインスタンスには上限が渡されていません",
   "This item was filed by an earlier start of this instance. Without a limit nothing is walked and nothing more is said here.": "この項目はこのインスタンスの以前の起動が出したものです。上限がないので走査は行わず、ここでこれ以上は何も伝えません。",
