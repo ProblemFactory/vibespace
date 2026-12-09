@@ -60,7 +60,7 @@ const childWalk = makeChildWalk();
 
 function create({ env = process.env, getUserTodos = () => null, log = console, walk = childWalk, startMs = containerStartMs, now = Date.now, root = '/' } = {}) {
   const limit = DP.limitOf(env);
-  let timer = null, inflight = null, last = null, since = null, stopped = false;
+  let timer = null, inflight = null, since = null, stopped = false;
   const todosOf = () => { try { return (getUserTodos && getUserTodos()) || null; } catch { return null; } };
   // M1 (主开发 r10492): THE EPISODE IS THE STORE's — this watch's items are found by their OWN keys, never by their words
   function found(key) {
@@ -99,43 +99,32 @@ function create({ env = process.env, getUserTodos = () => null, log = console, w
     };
     return { start() { if (!t && !stopped) { t = setTimeout(settle, DP.CADENCE.firstMs); t.unref?.(); } }, stop() { stopped = true; if (t) clearTimeout(t); t = null; }, settle, tick: () => Promise.resolve(null), state: () => ({ limit: null, walks: 0 }) };
   }
-  // r10579: EVERYTHING THE WATCH CARRIES FROM ONE WALK TO THE NEXT is the step's ONE state value (DP.diskNext); beside it only the
-  // words' material — the last reading and the reason the latest walk gave none — which decide nothing
-  let walks = 0, notRead = null, state = DP.DISK_START;
+  // r10579 + r10603: EVERYTHING THE WATCH CARRIES FROM ONE WALK TO THE NEXT is the step's ONE state value and the words' material
+  // (DP.diskAct's `mem`: the last measured reading, the reason the latest walk gave none) — the whole walk is PURE (DP.diskAct); this
+  // shell reads the store, hands it in, and applies the ops it gets back
+  let walks = 0, state = DP.DISK_START, mem = DP.MEM_START;
   const arm = (ms) => { if (stopped) return; if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = null; tick(); }, ms); timer.unref?.(); };
-  const folders = (byTop) => Object.entries(byTop || {}).map(([path, bytes]) => ({ path, bytes }));
-  const unreadOf = (r) => (r && r.unread > 0 ? { count: r.unread, tops: (r.unreadTops || []).map((x) => x[0]) } : null);
-  // THE ONE ITEM's WORDS — what is known now: the last figure and its time (this life's reading, else the item's own mark), and that
-  // the latest walk could not read when it could not; its own MARK beside them (r10579: never a decision by its English words)
-  function wordsNow(blind, mark) {
-    const nr = blind ? notRead : null;
-    const fig = last ? { pct: (last.used / limit) * 100, used: last.used, at: last.at, folders: folders(last.byTop), unread: unreadOf(last) }
-      : mark && Number.isFinite(mark.pct) ? { pct: mark.pct, used: (mark.pct / 100) * limit, at: Number.isFinite(mark.at) ? mark.at : null, folders: [], unread: null } : null;
-    const w = fig ? DP.diskItem({ pct: fig.pct, used: fig.used, limit, folders: fig.folders, at: fig.at, unread: fig.unread, notRead: nr })
-      : DP.unreadItem({ why: (nr && nr.why) || 'no answer', walks: state.run, last: null });
-    return { ...w, facts: { diskMark: { pct: fig ? Math.round(fig.pct * 10) / 10 : null, at: fig ? fig.at : null, blind: !!blind } } };
-  }
-  // ONE WALK's answer → THE STEP → the store: the watch decides nothing beside it
   function act(w) {
-    const read = !!(w && w.ok), pct = read ? (w.bytes / limit) * 100 : null;
-    if (read) {
-      if (unreadOf(w) && (!last || last.unread !== w.unread)) log.warn?.(`[disk] ${w.unread} folder(s) outside the home could not be read — the figure leaves them out`);   // R1 (r10492)
-      notRead = null;
-      last = { used: w.bytes, limit, at: now(), byTop: w.byTop, unread: w.unread || 0, unreadTops: w.unreadTops || [] };
-    } else {   // LAW 2: a walk not read — said with the last reading and its time
-      notRead = { why: (w && w.why) || 'no answer', at: now() };
-      log.warn?.(`[disk] ${DP.notReadLine({ why: notRead.why, last })}`);
-    }
+    const read = !!(w && w.ok);
+    if (read && w.unread > 0 && (!mem.last || mem.last.unread !== w.unread)) log.warn?.(`[disk] ${w.unread} folder(s) outside the home could not be read — the figure leaves them out`);   // R1 (r10492)
+    if (!read) log.warn?.(`[disk] ${DP.notReadLine({ why: (w && w.why) || 'no answer', last: mem.last })}`);   // LAW 2: a walk not read — its reason, the last reading and its time
     const store = storeAnswers() ? 'answers' : 'held';
     const it = store === 'answers' ? found(DP.ITEM_KEY) : null;
     const item = !it ? 'none' : it.status === 'open' ? 'open' : it.status === 'done' && it.resolvedBy === 'agent' ? 'none' : 'ended';
-    const mark = it && it.facts && it.facts.diskMark && typeof it.facts.diskMark === 'object' ? it.facts.diskMark : null;
-    const was = state.ep, d = DP.diskNext(state, { walk: DP.walkKind(read, pct), pct, store, item, mark });
-    state = d.state;
-    if (d.act === 'file' || d.act === 'redraw') { const id = fileKeyed(DP.ITEM_KEY, wordsNow(d.blind, mark)); if (d.act === 'file') state = DP.diskFiled(state, !!id); if (d.act === 'file') log.warn?.(`[disk] the disk outside the home is told (${d.blind ? 'its figure cannot be read' : `past ${DP.DISK_ON_PCT}% of its limit`}) — For-you item ${id ? 'filed' : 'NOT filed'}`); }
-    else if (d.act === 'resolve' || d.act === 'end-quiet') endItem(it);
-    if (was === 'unknown' && state.ep !== 'unknown' && it) log.warn?.(`[disk] the item of an earlier start: ${d.act === 'resolve' || d.act === 'end-quiet' ? 'ended (nothing calls for it)' : item === 'open' ? 'adopted' : 'left as its person left it'}`);
-    return d;
+    const mark = item !== 'none' && it.facts && it.facts.diskMark && typeof it.facts.diskMark === 'object' ? it.facts.diskMark : null;   // never the mark of an item the watch resolved
+    const answer = read ? { ok: true, used: w.bytes, limit, at: now(), byTop: w.byTop, unread: w.unread || 0, unreadTops: w.unreadTops || [] } : { ok: false, why: w && w.why, at: now() };
+    const endedAt = item === 'ended' && Number.isFinite(it.resolvedAt) ? it.resolvedAt : null;   // when its person ended it (the store's stamp)
+    const was = state.ep, r = DP.diskAct(state, mem, answer, { store, item, mark, endedAt });
+    state = r.state; mem = r.mem;
+    for (const op of r.ops) {
+      if (op.op === 'file' || op.op === 'redraw') {
+        const id = fileKeyed(DP.ITEM_KEY, op.words);
+        state = DP.diskFiled(state, !!id, op.fact);   // a redraw's outcome too: the item stands for its fact once the words landed
+        if (op.op === 'file') { log.warn?.(`[disk] the disk outside the home is told (${op.fact === 'blind' ? 'its figure cannot be read' : `past ${DP.DISK_ON_PCT}% of its limit`}) — For-you item ${id ? 'filed' : 'NOT filed'}`); }
+      } else if (op.op === 'end') endItem(it);
+    }
+    if (was === 'unknown' && state.ep !== 'unknown' && it) log.warn?.(`[disk] the item of an earlier start: ${r.d.act === 'resolve' || r.d.act === 'end-quiet' ? 'ended (nothing calls for it)' : item === 'open' ? 'adopted' : r.d.act === 'file' ? 'opened again (another fact calls)' : 'left as its person left it'}`);
+    return r.d;
   }
   function tick() {
     if (inflight || stopped) return inflight || Promise.resolve(null);
@@ -143,7 +132,7 @@ function create({ env = process.env, getUserTodos = () => null, log = console, w
       walks++;
       const read = !!(w && w.ok);
       act(w);
-      arm(DP.nextWaitMs({ used: last && last.used, limit, lastWalkMs: w && w.ms, read }));
+      arm(DP.nextWaitMs({ used: mem.last && mem.last.used, limit, lastWalkMs: w && w.ms, read }));
       return w;
     }).finally(() => { inflight = null; });
     return inflight;
@@ -153,7 +142,7 @@ function create({ env = process.env, getUserTodos = () => null, log = console, w
     stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; },
     tick,
     step: act,   // one walk's answer acted on at once — a suite drives sequences of events through the same road (r10579)
-    state: () => ({ limit, walks, since, last: last ? { used: last.used, at: last.at, unread: last.unread } : null, notRead, ...state }),
+    state: () => ({ limit, walks, since, last: mem.last ? { used: mem.last.used, at: mem.last.at, unread: mem.last.unread } : null, notRead: mem.notRead, ...state }),
   };
 }
 
