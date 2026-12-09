@@ -192,8 +192,12 @@ const bar = await barOf(path.join(REPO, 'src/lib/chat-status-bar.js'));
     'antigravity: the turn\'s own time (1m01s) and its spend in the title', a['turn-time']);
   // W2's follow (主开发 r10383 (4)): the conversation's FIRST result closed no turn — no turn time yet, and the absence is still SAID
   const fu = bar('antigravity', { model: 'gemini-4-argon-high' }, { ...um.data, turnMs: 0, turn: null, unattributed: { input: 40, output: 3, thinking: 0, cacheRead: 0, total: 43, calls: null } });
-  ok(gateOf(fu['turn-time']) && verdictOf(/^No turn has closed yet; a result that closed no turn spent 43 tokens — counted in the conversation's total, given to no turn$/.test(fu['turn-time'].title)),
+  ok(gateOf(fu['turn-time']) && verdictOf(/^No turn time yet; a result that closed no turn spent 43 tokens — counted in the conversation's total, given to no turn$/.test(fu['turn-time'].title)),
     'antigravity, W2\'s follow (r10383 (4)): with NO turn time yet a result that closed no turn is still SAID — its own door, the spend (43) in its title', fu['turn-time']);
+  // the tiny follow (主开发 r10468 (2)): another conversation's result — its tokens are that conversation's: said so, no figure
+  const ff = bar('antigravity', { model: 'gemini-4-argon-high' }, { ...um.data, turn: null, unattributed: { foreign: true } });
+  ok(gateOf(ff['turn-time']) && verdictOf(/then a result that named another conversation closed no turn — its tokens are that conversation's, not counted here$/.test(ff['turn-time'].title)),
+    'antigravity, the tiny follow (r10468 (2)): a result naming another conversation is said with NO figure — its tokens are that conversation\'s, not counted here', ff['turn-time']);
   ok(!a.unreported, 'antigravity reports all five — no «not reported» chip', a.unreported);
   const u = bar('antigravity', { model: 'gemini-9-ultra-high' }, um.data);
   ok(gateOf(u['ctx-unknown']) && u['ctx-unknown'].text === '90k/window unknown' && gateOf(/window is unknown \(it is not in this harness's window table\)/.test(u['ctx-unknown'].title)) && !u.ctx,

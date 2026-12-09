@@ -83,6 +83,7 @@
 //                                   agy-harness-fixes-2; the head is the owner's report, the tail a stand-in naming
 //                                   permissions.allow, as agy's soft-deny lines do)
 //       text naming `stray`       → after the turn's result, ANOTHER result ERROR "interrupted" from this same process
+//       text naming `sigerr`      → when its input closes, an AGY_ERROR line on stderr first (W2's tiny follow: a replaced process's late words)
 //       otherwise                 → agent_response deltas "Antigravity (<model>, <mode>): <text>", a checkpoint, result SUCCESS
 //     USAGE (lane agy-status-bar-facts) = the MEASURED semantics: every model call (one per agent_response, one more per
 //     tool step) counts input / cache_read (the previous call's context) / output, and result.usage is the CONVERSATION'S
@@ -261,6 +262,9 @@ async function turn(text) {
   if (/\bbulk\b/.test(text)) { const chunk = 'x'.repeat(4000); for (let k = 0; k < 300; k++) out({ event: 'step_update', step_update: { conversation_id: cid, step_index: step++, state: 'DONE', step_type: 'agent_response', text_delta: chunk } }); }
   // W2: the stray result spends 43 tokens of its own (an unmatched spend a leg can count once)
   if (/\bstray\b/.test(text)) setTimeout(() => { run.input += 40; run.output += 3; out({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'interrupted', duration_seconds: 0, num_turns: turns, usage: running() } }); }, 80);
+  // W2's tiny follow (r10468 (3)): «sigerr» — when its input closes (a Stop's restart), this process writes an AGY_ERROR line first: the
+  // late words of a process replaced while its turn was still open (they are said only if the turn-open mark was cleared)
+  if (/\bsigerr\b/.test(text)) process.stdin.once('end', () => { try { process.stderr.write('AGY_ERROR: {"short_error":"INTERNAL (code 500): a stopped process\'s late words","status":"INTERNAL","code":500,"retryable":false}\n'); } catch { } });
   // lane queued-is-not-woke: the 2026-11-11 incident's shape — a run_command step goes ACTIVE and NOTHING follows (no DONE,
   // no result); the process stays alive and idle, reading stdin: a turn that never ends (Stop restarts the process)
   if (/\bstuck\b/.test(text)) { const i = step++; modelCall(i); out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'node driver.mjs' } } } }); await new Promise(() => { }); }

@@ -1351,13 +1351,13 @@ export class ChatStatusBar {
       if (tu && tu.total != null) tip += ' \u00B7 ' + t('it spent {total} tokens (in {inp}, cached {cached}, out {out}){calls}', { total: fmtK(tu.total || 0), inp: fmtK(tu.input || 0), cached: fmtK(tu.cacheRead || 0), out: fmtK(tu.output || 0), calls: !tu.calls ? '' : tu.calls === 1 ? t(' over one model call') : t(' over {n} model calls', { n: tu.calls }) });
       // W2 (r10251): THE PER-TURN ROW's THIRD STATE — a result that closed no turn: its spend is in the total, the absence SAID here
       const un = this._statusUnattributed;
-      if (un) tip += ' \u00B7 ' + (un.total != null ? t('then a result that closed no turn spent {total} tokens — counted in the conversation\'s total, given to no turn', { total: fmtK(un.total || 0) }) : t('then a result that closed no turn — its tokens are counted in the conversation\'s total, given to no turn'));
+      if (un) tip += ' \u00B7 ' + (un.foreign ? t('then a result that named another conversation closed no turn — its tokens are that conversation\'s, not counted here') : un.total != null ? t('then a result that closed no turn spent {total} tokens — counted in the conversation\'s total, given to no turn', { total: fmtK(un.total || 0) }) : t('then a result that closed no turn — its tokens are counted in the conversation\'s total, given to no turn'));
       inDoor('turn-time', 'chat-status-dim', tip, `${UI_ICONS.clock}${escHtml(this._fmtElapsed(this._statusTurnMs))}`);
     }
     // W2's follow (主开发 r10383 (4)): THE ABSENCE IS SAID EVEN WITH NO TURN TIME YET — the conversation's first result closed no turn
     else if (facts.duration && this._statusUnattributed) {
       const un = this._statusUnattributed;
-      const tip = un.total != null ? t('No turn has closed yet; a result that closed no turn spent {total} tokens — counted in the conversation\'s total, given to no turn', { total: fmtK(un.total || 0) }) : t('No turn has closed yet; a result that closed no turn — its tokens are counted in the conversation\'s total, given to no turn');
+      const tip = un.foreign ? t('No turn time yet; a result that named another conversation closed no turn — its tokens are that conversation\'s, not counted here') : un.total != null ? t('No turn time yet; a result that closed no turn spent {total} tokens — counted in the conversation\'s total, given to no turn', { total: fmtK(un.total || 0) }) : t('No turn time yet; a result that closed no turn — its tokens are counted in the conversation\'s total, given to no turn');
       inDoor('turn-time', 'chat-status-dim', tip, `${UI_ICONS.clock}${escHtml('—')}`);
     }
     // WHAT THIS HARNESS DOES NOT REPORT — said once, never a blank (the facts row's missing keys)

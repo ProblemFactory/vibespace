@@ -1958,6 +1958,9 @@ console.log('— ㉕ B-f3d9 W2 (主开发 r9903 / r10251): a result\'s match, BY
   // transcript turn given as the spend no turn takes (the line the must cured)
   const KEEP_NOTFINAL = mut('notfinal', "    const unmatched = !p || !p.dispatched ? 'no-written-prompt'", "    const unmatched = st === 'WAITING' || st === 'RUNNING' ? 'not-final'\n      : !p || !p.dispatched ? 'no-written-prompt'");
   const NO_OTHERCONV = mut('nootherconv', "      : r.conversation_id && meta.sessionId && String(r.conversation_id) !== String(meta.sessionId) ? 'another-conversation' : null;", '      : null;');
+  // the tiny follow (r10468): the foreign total taken as this conversation's (the branch cut); the turn-open mark cleared by ANY result
+  const NO_FOREIGN = mut('noforeign', "    const foreign = unmatched === 'another-conversation';", '    const foreign = false;');
+  const TURN_CLEAR_ANY = mut('turnclearany', '    const r = ev.result || {};\n', '    const r = ev.result || {};\n    if (from) turnOpenOn.delete(from);\n');
   const USAGE_TURN = mut('usageturn', 'unattributed: d ? { ...d, calls: null } : {} });', 'unattributed: u.turn ? { ...u.turn } : {} });');
   const NO_ID = mut('noid', "record('user', { msgId: frameId,", "record('user', { msgId: '',");   // today's peer «user» record: no id
   // the measured conversation: the 1.5.25 replay's result names it, so a scene that writes a measured line resumes it (as ㉓'s and ㉔'s do)
@@ -1993,15 +1996,19 @@ console.log('— ㉕ B-f3d9 W2 (主开发 r9903 / r10251): a result\'s match, BY
     const queuedUser = w.all('user', (r) => !!r.peer)[1] || {};
     return { idle, queued: { item: item.msgId, user: queuedUser.msgId } };
   }, { AGY_STUB_SLOW_MS: '1200' }, wrapper);
-  const otherconvScene = (name, wrapper) => plain(name, async (w) => {   // the turn's own result names ANOTHER conversation: unmatched, the turn stays open until a Stop
-    w.send({ type: 'chat-input', text: 'an otherconv one', msgId: 'oc' });
-    await w.until(() => w.find('result_unmatched') || w.find('prompt_end'), 8000, 'the result read');
+  const otherconvScene = (name, wrapper) => plain(name, async (w) => {   // a plain turn; then one whose own result names ANOTHER conversation: unmatched, open until a Stop — its process writes late words as it ends («sigerr»)
+    w.send({ type: 'chat-input', text: 'a plain one', msgId: 'oc0' });
+    await w.until(() => w.find('prompt_end') && w.all('usage').length >= 1, 8000, 'the plain turn, and its usage');
+    w.send({ type: 'chat-input', text: 'an otherconv sigerr one', msgId: 'oc' });
+    await w.until(() => w.find('result_unmatched') || w.all('prompt_end').length >= 2, 8000, 'the result read');
     await new Promise((r) => setTimeout(r, 400));   // a BOUND, not a proof: an absence read after it (r10383 (5))
     const endsBefore = w.all('prompt_end').length;
     w.send({ type: 'interrupt' });
     await w.until(() => w.all('prompt_end').length > endsBefore, 8000, 'the Stop ends the turn').catch(() => null);
+    await new Promise((r) => setTimeout(r, 600));   // a BOUND for the stopped process's late words (said within it, or never)
     const qs = w.all('queue_changed');
-    return { unmatched: w.all('result_unmatched').map((r) => [r.why, r.conversation]), endsBefore, stopEnds: w.all('prompt_end').slice(endsBefore).map((r) => r.stopReason), waiting: qs.length ? (qs[qs.length - 1].items || []).length : 0 };
+    return { unmatched: w.all('result_unmatched').map((r) => [r.why, r.conversation]), endsBefore, stopEnds: w.all('prompt_end').slice(endsBefore).map((r) => r.stopReason), waiting: qs.length ? (qs[qs.length - 1].items || []).length : 0,
+      usage: w.all('usage').map((r) => ({ total: r.total || null, un: r.unattributed || null })), late: w.all('notice', (r) => r.noticeKind === 'agy-error').length };
   }, {}, wrapper);
   const notfinalScene = (name, wrapper) => plain(name, async (w) => {   // a RUNNING result before the turn's own (r10383 (2): judged like any status)
     w.send({ type: 'chat-input', text: 'a notfinal one', msgId: 'nf' });
@@ -2009,7 +2016,7 @@ console.log('— ㉕ B-f3d9 W2 (主开发 r9903 / r10251): a result\'s match, BY
     const end = w.find('prompt_end') || {};
     return { unmatched: w.all('result_unmatched').map((r) => [r.why, r.status]), ends: w.all('prompt_end').map((r) => r.stopReason), endStatus: end.error ? end.error.status : null };
   }, {}, wrapper);
-  const [S1, S2, S2R, S3, S3R, S4, S4R, S5, S5R, S6, TX, TXR] = await Promise.all([
+  const [S1, S2, S2R, S3, S3R, S4, S4R, S5, S5R, S6, TX, TXR, S3F, S3T] = await Promise.all([
     plain('one', async (w) => {   // the one written prompt: its result closes it; agy's input step after the write is its «seen»
       w.send({ type: 'chat-input', text: 'measured1525 w2 one', msgId: 'w2a' });
       await w.until(() => w.find('prompt_end'), 8000, 'its turn');
@@ -2025,6 +2032,7 @@ console.log('— ㉕ B-f3d9 W2 (主开发 r9903 / r10251): a result\'s match, BY
       return { recs: w.all('step_error'), start: (w.find('prompt_start') || {}).promptId, notices: w.all('notice').map((r) => String(r.text || '')) };
     }),
     strayScene('straytx', WRAPPER, { AGY_STUB_TRANSCRIPT: '1' }), strayScene('straytxr', USAGE_TURN, { AGY_STUB_TRANSCRIPT: '1' }),
+    otherconvScene('otherconvf', NO_FOREIGN), otherconvScene('otherconvt', TURN_CLEAR_ANY),
   ]);
   door.close();
   ok('W2 ONE WRITTEN PROMPT: its own result closes it (end_turn), nothing unmatched; agy\'s input step after the write is its witness «seen» — tied by ORDER, its prompt\'s id', !S1.err && S1.ends.join() === 'end_turn' && S1.unmatched === 0 && S1.seen.length === 1 && S1.seen[0].promptId === S1.start && S1.seen[0].tiedBy === 'order', S1);
@@ -2038,8 +2046,12 @@ console.log('— ㉕ B-f3d9 W2 (主开发 r9903 / r10251): a result\'s match, BY
   ok('W2\'s follow (主开发 r10383 (1)), WITH A TRANSCRIPT: the spend given to no turn is the move of the running total (43), never the transcript\'s turn', !TX.err && tx.delta === 43 && tx.un === tx.delta, tx);
   ok('RED CONTROL — the transcript turn given as that spend (9c9ae63af): it says the last turn\'s spend again', !TXR.err && txr.un !== null && txr.un !== txr.delta, txr);
   ok('RED CONTROL — a MUTANT (a result closes the active prompt, written or not): the stand-in\'s second result ENDS the waiting line in its wait (an error end), and the line is then STARTED and written after its own end — said by nothing', !S2R.err && S2R.says.length === 0 && S2R.ends[1] === 'error' && S2R.endedThenStarted === true && S2R.written === 1, S2R);
-  ok('W2 ANOTHER CONVERSATION\'s result: unmatched by name (another-conversation, the id it named), it closes nothing — the turn stays open; the person\'s Stop then ENDS it (cancelled) and leaves nothing waiting (r10383 (5))', !S3.err && S3.unmatched.length === 1 && S3.unmatched[0][0] === 'another-conversation' && S3.unmatched[0][1] === 'ffffffff-0000-4000-8000-00000000ffff' && S3.endsBefore === 0 && S3.stopEnds.join() === 'cancelled' && S3.waiting === 0, S3);
-  ok('RED CONTROL — the another-conversation clause cut: the same result CLOSES the turn before any Stop', !S3R.err && S3R.endsBefore === 1 && S3R.unmatched.length === 0, S3R);
+  ok('W2 ANOTHER CONVERSATION\'s result: unmatched by name (another-conversation, the id it named), it closes nothing — the turn stays open; the person\'s Stop then ENDS it (cancelled) and leaves nothing waiting (r10383 (5))', !S3.err && S3.unmatched.length === 1 && S3.unmatched[0][0] === 'another-conversation' && S3.unmatched[0][1] === 'ffffffff-0000-4000-8000-00000000ffff' && S3.endsBefore === 1 && S3.stopEnds.join() === 'cancelled' && S3.waiting === 0, S3);
+  ok('THE FOREIGN TOTAL (the tiny follow, 主开发 r10468 (2)): another conversation\'s result gives NO figure to no turn (said «not counted here») and the total kept for the next turn stays the plain turn\'s', !S3.err && S3.usage.length === 2 && JSON.stringify(S3.usage[1].total) === JSON.stringify(S3.usage[0].total) && !!S3.usage[1].un && S3.usage[1].un.foreign === true && S3.usage[1].un.total === undefined, S3.usage);
+  ok('RED CONTROL — the foreign branch cut (9b8c844f9): the other conversation\'s total becomes this one\'s and its difference a spend given to no turn', !S3F.err && S3F.usage.length === 2 && JSON.stringify(S3F.usage[1].total) !== JSON.stringify(S3F.usage[0].total) && !!S3F.usage[1].un && typeof S3F.usage[1].un.total === 'number', S3F.usage);
+  ok('THE TURN-OPEN MARK (r10383 (3), its red asked by r10468 (3)): an unmatched result leaves the turn open on its process — the Stop\'s restart arms no late error, and the stopped process\'s late words are said nowhere', !S3.err && S3.late === 0, { late: S3.late });
+  ok('RED CONTROL — the mark cleared by ANY result (a mutant): the same late words are said as a notice (the stopped process «replaced after its turn»)', !S3T.err && S3T.late === 1, { late: S3T.late });
+  ok('RED CONTROL — the another-conversation clause cut: the same result CLOSES the turn before any Stop', !S3R.err && S3R.endsBefore === 2 && S3R.unmatched.length === 0, S3R);
   ok('W2\'s follow (主开发 r10383 (2)), RUNNING — NO vendor sentence names it not final and no run measured it: the release\'s behaviour stands — it ENDS the written turn as an error with its words; the turn\'s own result after it closes nothing (no-written-prompt)', !S4.err && S4.ends.join() === 'error' && S4.endStatus === 'RUNNING' && S4.unmatched.length === 1 && S4.unmatched[0].join() === 'no-written-prompt,SUCCESS', S4);
   ok('RED CONTROL — 9c9ae63af\'s not-final rung put back: RUNNING closes nothing, the turn waits for its own result (left open it would wait for a Stop)', !S4R.err && S4R.ends.join() === 'end_turn' && S4R.unmatched.some((u) => u[0] === 'not-final'), S4R);
   ok('W2 ONE ID PER FRAME: a peer\'s frame carries ONE id — its «user» record, its prompt start, its «written»; a queued one\'s queue item the same — the prefix the one constant (src/agy-frame-id.js)', !S5.err && FRAME_ID.isPeerFrameId(S5.idle.user) && S5.idle.written === S5.idle.user && S5.idle.start === S5.idle.user && FRAME_ID.isPeerFrameId(S5.queued.user) && S5.queued.item === S5.queued.user && S5.queued.user !== S5.idle.user, S5);
