@@ -167,25 +167,37 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // THE LEFTOVER UNIT (主开发 r10175 (3)): A DROP AT THE CAP IS A WAITING FACT — per conversation two halves: the AGENT's ({n, from (≤3
   // names), oldestTs} — ONE line in its next injection, taken under that turn's confirm) and the PERSON's ({n} — a count on the strip,
   // taken when the strip is opened). Only the 30-entry cap's drops: the held-entries cap keeps its own words. A receipt keeps its event.
+  // r10645 R5: THE DROP IS TOLD ONCE AND TRUE — the agent's half counts its drops (`seq`) under an identity of its own (`since`); a line
+  // tells up to a number of them, and its confirm takes only past what an earlier confirm took (a second answer that composed the same
+  // line takes nothing); the drops counted after a line are then said by their COUNT ALONE (`anon`: their names and time were never kept
+  // apart from the ones told) until a line tells them whole
+  let dropMint = 0;
   function noteDropped(cid, gone) {
     if (!cid || !gone || !gone.length) return;
     const oldest = Math.min(...gone.map((e) => Number(e && e.ts) || Date.now()));
     const d = dropped[cid] || (dropped[cid] = { agent: null, person: null });
-    const a = d.agent || { n: 0, from: [], oldestTs: oldest };
-    a.n += gone.length; a.oldestTs = Math.min(Number(a.oldestTs) || oldest, oldest);
-    for (const e of gone) { const nm = String((e && (e.fromName || e.source)) || 'unknown').slice(0, 80); if (!a.from.includes(nm) && a.from.length < 3) a.from.push(nm); }
+    const a = d.agent || { n: 0, from: [], oldestTs: oldest, seq: 0, since: `${Date.now().toString(36)}-${(++dropMint).toString(36)}` };
+    a.n += gone.length; a.seq = (Number(a.seq) || 0) + gone.length;
+    if (!a.anon) {
+      a.oldestTs = Math.min(Number(a.oldestTs) || oldest, oldest);
+      for (const e of gone) { const nm = String((e && (e.fromName || e.source)) || 'unknown').slice(0, 80); if (!a.from.includes(nm) && a.from.length < 3) a.from.push(nm); }
+    }
     a.cap = STASH_CAP;   // the line names the cap from here — never a number typed twice
     d.agent = a;
     d.person = { n: ((d.person && Number(d.person.n)) || 0) + gone.length, cap: STASH_CAP };
   }
   /** the drop fact of ONE conversation — a copy: { agent: {n, from, oldestTs} | null, person: {n} | null } | null */
   const droppedOf = (cid) => (dropped[cid] ? JSON.parse(JSON.stringify(dropped[cid])) : null);
-  /** the agent's line was CARRIED (its turn confirmed): exactly the count told leaves — a drop counted since it was told stays */
+  /** the agent's line was CARRIED (its turn confirmed): exactly the drops told leave — a drop counted since it was told stays (r10645 R5:
+   *  by its count alone); a confirm of a line of another half, or of a line an earlier confirm already took, takes nothing */
   function takeDroppedAgent(cid, told) {
     const d = dropped[cid];
-    if (!d || !d.agent || !told || !(Number(told.n) > 0)) return false;
-    d.agent.n -= Number(told.n);
-    if (d.agent.n <= 0) d.agent = null;
+    if (!d || !d.agent || !told || !(Number(told.upTo) > 0) || told.since !== d.agent.since) return false;
+    const a = d.agent, upTo = Number(told.upTo);
+    if (!(upTo > (Number(a.takenTo) || 0))) return false;
+    const left = (Number(a.seq) || 0) - upTo;
+    if (left <= 0) d.agent = null;
+    else { a.n = left; a.takenTo = upTo; a.anon = true; a.from = []; a.oldestTs = null; }
     if (!d.agent && !d.person) delete dropped[cid];
     flush('a drop at the cap told to its conversation');
     return true;

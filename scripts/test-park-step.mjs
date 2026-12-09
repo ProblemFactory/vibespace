@@ -377,7 +377,9 @@ console.log('\n§5 the door census: every engine door is a table event, every ev
   const unclaimed = EVENTS.filter((ev) => !claimed.has(ev));
   ok(unclaimed.length === 0, '(c) every table event has a door (' + claimed.size + ' / ' + EVENTS.length + ')', unclaimed.join(', '));
   // the `via` a take can carry — grep-derived over the engine and its two callers — each must be an event
-  const VIA_EVENT = { message: 'post-ok', 'hand-over': 'post-ok', prompt: 'prompt-take' };
+  // r10645 R1 (B-ea39's leftover): `vibespace-msg stash` takes a parked delivery in the agent's OWN turn (read in its tool result, taken at
+  // the confirm after the print) — the park's prompt-take step: delivered, no post, its retry cancelled
+  const VIA_EVENT = { message: 'post-ok', 'hand-over': 'post-ok', prompt: 'prompt-take', pull: 'prompt-take' };
   const vias = new Set([...(CDS + ARS + SHS).matchAll(/via: '([a-z-]+)'/g)].map((m) => m[1]));
   ok(vias.size >= 3 && verdictOf([...vias].every((v) => VIA_EVENT[v] && EVENTS.includes(VIA_EVENT[v]))), '(d) every via a take carries (' + [...vias].join(', ') + ') is a table event', [...vias].filter((v) => !VIA_EVENT[v]).join(', '));
   // a TERMINAL record is never written again: a landed and a stashed entry, snapshotted, then every door run over the park

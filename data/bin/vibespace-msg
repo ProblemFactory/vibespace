@@ -333,6 +333,8 @@ const deliveryClause = (rows) => {
     if (res._neterr) { console.error('vibespace-msg: server unreachable (' + res._neterr + ')'); process.exit(3); }
     let j = {};
     try { j = await res.json(); } catch { }
+    // r10645: the route never answers 404 (a bad token is 401) — a 404, or an answer with no text, is a VibeSpace older than this verb
+    if (res.status === 404 || (res.ok && typeof j.text !== 'string')) { console.error('vibespace-msg: this VibeSpace is older than the verb «vibespace-msg stash» — what waits for this conversation rides its next turn'); process.exit(1); }
     if (j.error || !res.ok) refused(j, res.status);
     console.log(String(j.text || ''));   // printed FIRST — the confirm below is sent only after it
     if (typeof j.delivery === 'string') await CC.call(API + '/api/agent/prompt-context/carried', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify({ delivery: j.delivery }) }).catch(() => null);

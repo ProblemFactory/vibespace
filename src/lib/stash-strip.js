@@ -106,8 +106,18 @@ export function createStashStrip({ sessionId }) {
   el.append(more, list);
   const det = { open: false, key: '' };
   const drawMore = () => { setText(more, det.open ? t('Hide details') : t('Details')); more.setAttribute('aria-expanded', det.open ? 'true' : 'false'); list.hidden = !det.open; };
-  // r10175 (3): opening Details is the person seeing the strip — the count of the drops at the cap leaves (the server's own word after)
-  const seenDrops = () => { if (!(Number(st.summary && st.summary.dropped) > 0)) return; fetchJson(`/api/sessions/${encodeURIComponent(sessionId)}/stash/dropped-seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => { }); };
+  // r10175 (3): opening Details is the person seeing the strip — the count of the drops at the cap leaves (the server's own word after);
+  // r10645: a drop that arrives while Details is OPEN is seen then (set() below); a clear that fails is said — once for that count
+  const seen = { busy: false, failedAt: 0 };
+  const seenDrops = () => {
+    const n = Number(st.summary && st.summary.dropped) || 0;
+    if (!(n > 0) || seen.busy || seen.failedAt === n) return;
+    seen.busy = true;
+    fetchJson(`/api/sessions/${encodeURIComponent(sessionId)}/stash/dropped-seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => {
+      seen.busy = false;
+      if (r && r.error) { seen.failedAt = n; showToast(t('The dropped notices could not be marked seen: {why}', { why: r.error }), { type: 'error' }); } else seen.failedAt = 0;
+    });
+  };
   more.addEventListener('click', (ev) => { ev.stopPropagation(); det.open = !det.open; drawMore(); if (det.open) seenDrops(); });
   const drawList = (summary) => {
     const key = previewDigest(summary);
@@ -154,6 +164,7 @@ export function createStashStrip({ sessionId }) {
     st.summary = key ? summary : null;
     if (!key) { el.hidden = true; return; }
     drawList(summary);
+    if (det.open && dropped > 0) seenDrops();   // r10645: seen as it arrives — Details is open
     const w = stashSummaryWords(summary, t, { billed, inFlight, held, reachable, now: Date.now(), armed, midTurn, groupPress, kept });   // `now`: a retrying notice names its next attempt relative to this device's clock
     setText(head, w.head);
     setText(parts, w.parts.length ? ': ' + w.parts.join(', ') : '');   // kept alone: no parts to list
