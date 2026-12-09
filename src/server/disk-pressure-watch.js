@@ -60,7 +60,7 @@ const childWalk = makeChildWalk();
 
 function create({ env = process.env, getUserTodos = () => null, log = console, walk = childWalk, startMs = containerStartMs, now = Date.now, root = '/' } = {}) {
   const limit = DP.limitOf(env);
-  let timer = null, inflight = null, state = null, itemId = null, last = null, since = null, stopped = false;
+  let timer = null, inflight = null, itemId = null, last = null, since = null, stopped = false;
   const todosOf = () => { try { return (getUserTodos && getUserTodos()) || null; } catch { return null; } };
   // M1 (主开发 r10492): THE EPISODE IS THE STORE's — this watch's items are found by their OWN keys, never by their words
   function found(key) {
@@ -86,58 +86,74 @@ function create({ env = process.env, getUserTodos = () => null, log = console, w
       todos.setStatus(cur.id, 'done', 'agent'); return true;
     } catch (e) { log.warn?.(`[disk] an item was not resolved — ${e && e.message}`); return false; }
   }
+  // r10552 R1: A STORE NOT READ IS NOT AN EMPTY STORE — none yet, or held unread (B-44f3): nothing is adopted, filed or resolved
+  // against it; the decision waits for a store that answers
+  const storeAnswers = () => { const todos = todosOf(); try { return !!todos && !(typeof todos.isHeldUnread === 'function' && todos.isHeldUnread()); } catch { return false; } };
   if (!limit) {   // LAW 1: no limit handed — no walk, no item; M1: an item an earlier start left is resolved ONCE, in true words
     let t = null;
-    const settle = () => { t = null; let n = 0; for (const key of [DP.ITEM_KEY, DP.UNREAD_KEY]) if (endItem(found(key), DP.leftoverWords())) n++; if (n) log.warn?.(`[disk] no limit is handed: ${n} item(s) of an earlier start resolved`); return n; };
+    const settle = () => {
+      if (t) clearTimeout(t); t = null;
+      if (!storeAnswers()) { if (!stopped) { t = setTimeout(settle, DP.CADENCE.firstMs); t.unref?.(); } return 0; }   // R1: it waits for a store that answers
+      let n = 0; for (const key of [DP.ITEM_KEY, DP.UNREAD_KEY]) if (endItem(found(key), DP.leftoverWords())) n++;
+      if (n) log.warn?.(`[disk] no limit is handed: ${n} item(s) of an earlier start resolved`); return n;
+    };
     return { start() { if (!t && !stopped) { t = setTimeout(settle, DP.CADENCE.firstMs); t.unref?.(); } }, stop() { stopped = true; if (t) clearTimeout(t); t = null; }, settle, tick: () => Promise.resolve(null), state: () => ({ limit: null, walks: 0 }) };
   }
-  let walks = 0, notRead = null, notReadRun = 0, adopted = false, ended = false, drawnPct = null, unreadTold = false;
+  // what this process holds between walks: the episode (unknown until its first read walk against a store that answers), the blind
+  // and read runs, whether this blind spell was told, the figure the item was drawn at and whether it carries the not-read sentence
+  let walks = 0, notRead = null, ep = 'unknown', run = 0, readRun = 0, told = false, drawnPct = null, drawnBlind = false;
   const arm = (ms) => { if (stopped) return; if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = null; tick(); }, ms); timer.unref?.(); };
   const folders = (byTop) => Object.entries(byTop || {}).map(([path, bytes]) => ({ path, bytes }));
   const unreadOf = (r) => (r && r.unread > 0 ? { count: r.unread, tops: (r.unreadTops || []).map((x) => x[0]) } : null);
   const itemOf = (pct, extra = {}) => DP.diskItem({ pct, used: last.used, limit, folders: folders(last.byTop), at: last.at, unread: unreadOf(last), ...extra });
-  function readWalk(w) {
-    if (unreadOf(w) && (!last || last.unread !== w.unread)) log.warn?.(`[disk] ${w.unread} folder(s) outside the home could not be read — the figure leaves them out`);   // R1
-    notRead = null; notReadRun = 0;
-    last = { used: w.bytes, limit, at: now(), byTop: w.byTop, unread: w.unread || 0, unreadTops: w.unreadTops || [] };
-    const pct = (w.bytes / limit) * 100;
-    if (!adopted) {   // M1: the FIRST READ walk after a start adopts the episode's item it finds, or ends it
-      adopted = true;
-      const it = found(DP.ITEM_KEY), v = DP.startVerdict(it, pct);
-      if (v === 'adopt-open' || v === 'adopt-dismissed') { state = { on: true, episode: 1, since: it.createdAt || last.at, peak: pct }; itemId = it.id; ended = v === 'adopt-dismissed'; drawnPct = null; log.warn?.(`[disk] the episode's item of an earlier start is ${ended ? 'left as its person ended it' : 'adopted'}`); }
-      else if (v === 'end') { endItem(it); log.warn?.('[disk] the episode\'s item of an earlier start is resolved: the figure is under the off line'); }
-    }
-    endItem(found(DP.UNREAD_KEY)); unreadTold = false;   // R2 (c): a walk that reads ends the blind spell's item (one an earlier start filed too)
-    const r = DP.diskStep(state, { used: w.bytes, limit, at: last.at });
-    state = r.state;
-    if (r.open) { ended = false; itemId = fileKeyed(DP.ITEM_KEY, itemOf(r.pct)); drawnPct = itemId ? r.pct : null; log.warn?.(`[disk] the disk outside the home passed ${DP.DISK_ON_PCT}% of its limit (episode ${state.episode}) — For-you item ${itemId ? 'filed' : 'NOT filed'}`); }
-    else if (r.close) { if (itemId) endItem({ id: itemId }); itemId = null; ended = false; drawnPct = null; }
-    else if (state.on && !ended) {
-      const cur = itemId ? itemNow(itemId) : null;
-      if (itemId && (!cur || cur.status !== 'open')) ended = true;   // its person ended it: never opened again inside its episode
-      else if (!itemId) { itemId = fileKeyed(DP.ITEM_KEY, itemOf(r.pct)); drawnPct = itemId ? r.pct : null; }   // R4: a filing that failed is tried again
-      else if (cur && (drawnPct === null || Math.abs(r.pct - drawnPct) >= DP.REDRAW_STEP_PCT)) { if (fileKeyed(DP.ITEM_KEY, itemOf(r.pct))) drawnPct = r.pct; }   // R3: the figure redrawn
-    }
+  // the store's words for the table: the episode's item (by this process's id, else by its key — an item of this episode its person
+  // cleared reads as ended) and the blind spell's item
+  function itemState() {
+    const it = itemId ? itemNow(itemId) : found(DP.ITEM_KEY);
+    if (!it) return { state: itemId ? 'ended' : 'none', it: null };
+    if (it.status === 'open' && !it.clearedAt) return { state: drawnBlind || /The walks after it could not be read/.test(String(it.detail || '')) ? 'open-blind' : 'open', it };
+    if (it.status === 'done' && it.resolvedBy === 'agent') return { state: 'none', it };
+    return { state: 'ended', it };
   }
-  function blindWalk(w) {   // LAW 2: a walk not read — said with the last reading and its time; the episode neither opens nor closes
-    notRead = { why: (w && w.why) || 'no answer', at: now() };
-    notReadRun++;
-    log.warn?.(`[disk] ${DP.notReadLine({ why: notRead.why, last })}`);
-    // R2 (b): inside an open episode the item says its figure's time and that the walks after it were not read
-    if (state && state.on && itemId && !ended && last) { const cur = itemNow(itemId); if (cur && cur.status === 'open') fileKeyed(DP.ITEM_KEY, itemOf((last.used / limit) * 100, { notRead })); else ended = true; }
-    // R2 (c): NOT_READ_TELL walks in a row with no figure — the person is told ONCE, by one item of its own key
-    if (notReadRun >= DP.NOT_READ_TELL && !unreadTold) {
-      unreadTold = true;
-      const prev = found(DP.UNREAD_KEY);
-      if (!prev || prev.status === 'open' || prev.resolvedBy === 'agent') fileKeyed(DP.UNREAD_KEY, DP.unreadItem({ why: notRead.why, walks: notReadRun, last }));   // one its person ended in this spell stays as they left it
+  function unreadState() {
+    const u = found(DP.UNREAD_KEY);
+    return !u ? { state: 'none', it: null } : u.status === 'open' ? { state: 'open', it: u } : u.status === 'done' && u.resolvedBy === 'agent' ? { state: 'none', it: u } : { state: 'ended', it: u };
+  }
+  // ONE WALK's answer → THE TABLE (DP.diskDecide) → the store: the watch decides nothing beside it
+  function act(w) {
+    const read = !!(w && w.ok), pct = read ? (w.bytes / limit) * 100 : null;
+    if (read) {
+      if (unreadOf(w) && (!last || last.unread !== w.unread)) log.warn?.(`[disk] ${w.unread} folder(s) outside the home could not be read — the figure leaves them out`);   // R1 (r10492)
+      run = 0; readRun++; notRead = null;
+      last = { used: w.bytes, limit, at: now(), byTop: w.byTop, unread: w.unread || 0, unreadTops: w.unreadTops || [] };
+    } else {   // LAW 2: a walk not read — said with the last reading and its time
+      readRun = 0; run++; notRead = { why: (w && w.why) || 'no answer', at: now() };
+      log.warn?.(`[disk] ${DP.notReadLine({ why: notRead.why, last })}`);
     }
+    const store = storeAnswers() ? 'answers' : 'held';
+    const ist = store === 'answers' ? itemState() : { state: 'none', it: null }, ust = store === 'answers' ? unreadState() : { state: 'none', it: null };
+    const d = DP.diskDecide({ walk: DP.walkKind(read, pct), ep, item: ist.state, store, runAt: !read && run >= DP.NOT_READ_TELL && !told, unread: ust.state,
+      readEnough: read && readRun >= DP.READ_RUN_RESOLVE, moved: drawnPct === null || (read && Math.abs(pct - drawnPct) >= DP.REDRAW_STEP_PCT) });
+    if (store !== 'answers') return d;
+    const was = ep; ep = d.ep;
+    if (ist.it && ep === 'on' && !itemId) itemId = ist.it.id;   // the item found at the start is this episode's (adopted, or left as its person left it)
+    if (d.episode === 'file' || d.episode === 'redraw') { const id = fileKeyed(DP.ITEM_KEY, itemOf(pct)); if (id) { itemId = id; drawnPct = pct; drawnBlind = false; } }
+    else if (d.episode === 'redraw-blind') { if (fileKeyed(DP.ITEM_KEY, itemOf((last.used / limit) * 100, { notRead }))) drawnBlind = true; }
+    else if (d.episode === 'resolve') { if (endItem(ist.it)) { itemId = null; drawnPct = null; drawnBlind = false; } }   // a refused close is tried again at the next read walk
+    else if (d.episode === 'end-quiet') { endItem(ist.it); itemId = null; drawnPct = null; drawnBlind = false; }
+    if (d.episode === 'file') log.warn?.(`[disk] the disk outside the home passed ${DP.DISK_ON_PCT}% of its limit — For-you item ${itemId ? 'filed' : 'NOT filed'}`);
+    if (was === 'unknown' && ep !== 'unknown' && ist.it) log.warn?.(`[disk] the episode's item of an earlier start: ${d.episode === 'resolve' || d.episode === 'end-quiet' ? 'ended (the figure is under the off line)' : d.episode === 'redraw' ? 'adopted' : 'left as its person left it'}`);
+    if (d.unread === 'file') { if (fileKeyed(DP.UNREAD_KEY, DP.unreadItem({ why: notRead.why, walks: run, last }))) told = true; }
+    else if (d.unread === 'resolve' || d.unread === 'end-quiet') endItem(ust.it);
+    if (read && readRun >= DP.READ_RUN_RESOLVE) told = false;   // the blind spell is over: a later one is told again
+    return d;
   }
   function tick() {
     if (inflight || stopped) return inflight || Promise.resolve(null);
     inflight = walk(root, since).then((w) => {
       walks++;
       const read = !!(w && w.ok);
-      if (read) readWalk(w); else blindWalk(w);
+      act(w);
       arm(DP.nextWaitMs({ used: last && last.used, limit, lastWalkMs: w && w.ms, read }));
       return w;
     }).finally(() => { inflight = null; });
@@ -147,7 +163,7 @@ function create({ env = process.env, getUserTodos = () => null, log = console, w
     start() { if (timer || stopped) return; since = startMs(); if (since === null) { log.warn?.('[disk] the container\'s start was not read (/proc/1/stat) — the disk outside the home is not walked'); return; } arm(DP.CADENCE.firstMs); },
     stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; },
     tick,
-    state: () => ({ limit, walks, since, last: last ? { used: last.used, at: last.at, unread: last.unread } : null, notRead, notReadRun, episode: state ? { ...state } : null, itemId, ended, drawnPct }),
+    state: () => ({ limit, walks, since, last: last ? { used: last.used, at: last.at, unread: last.unread } : null, notRead, run, readRun, told, ep, itemId, drawnPct, drawnBlind }),
   };
 }
 
