@@ -11,8 +11,9 @@
 // script itself once a name in the single form and printing the answers back in the walk's form. A name the single form leaves
 // hanging hangs the whole call (one walk); an exit that is neither 0 nor 1 ends the call with that exit (the tool's own fault).
 
-/** every name: no process (fuser: each name its line on stderr, exit 1; pgrep: nothing, exit 1) */
-export const NONE_BODY = String.raw`for a; do case "$a" in -*) ;; *) printf '%s:\n' "$a" >&2;; esac; done
+/** every name: no process (fuser: each name its line on stderr, exit 1; pgrep: nothing, exit 1 — r10889 T3 reads a pgrep «none» with words on
+ *  its error stream as NO answer, as a tool's usage text is: one body serves both files, so it says the names only when it runs as fuser) */
+export const NONE_BODY = String.raw`case "$(basename "$0")" in fuser) for a; do case "$a" in -*) ;; *) printf '%s:\n' "$a" >&2;; esac; done;; esac
 exit 1`;
 
 /** every name: held by pid 4242 (fuser: each name its line and a row; the PIDs on stdout — the single form's «4242»; pgrep -a: a line
