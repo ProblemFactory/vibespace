@@ -22,7 +22,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
+import { measureEnd } from './lib/measure-end.mjs';   // 主开发 r10665: the law for a measure's end (stop its writers, then remove, then say)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10356 (D)): the one scrub
 const require = createRequire(import.meta.url);
 const WT = process.env.WT || new URL('..', import.meta.url).pathname;
@@ -46,12 +47,8 @@ const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter
   if (real) BASE_ENV.PATH = `${path.dirname(real)}:${BASE_ENV.PATH || ''}`;
 }
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
-let cleaned = false;
-function cleanup() {
-  if (cleaned) return; cleaned = true;
-  try { endRootedProcesses(ROOT); } catch { /* none */ }
-  try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ }
-}
+const started = { servers: [] };   // r10665: what this run starts that writes under its root
+const cleanup = measureEnd(ROOT, { name: 'measure-hidden-window-cpu', started, writer: path.join(WT, 'src/store-writer.js') });
 process.on('exit', cleanup);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(130); });
 let ver = null; try { ver = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: kenv }).trim(); } catch { /* none */ }
@@ -78,6 +75,7 @@ const PAGE = `<!doctype html><title>HWC synthetic dashboard</title><style>body{m
 const FRAME = `<!doctype html><style>body{margin:0}.b{height:20px;margin:4px;background:#fc9;animation:w 1s ease-in-out infinite alternate}@keyframes w{from{width:10%}to{width:90%}}</style><div class=b></div><div class=b></div><p id=t>0</p>
 <script>let n=0;(function f(){document.getElementById('t').textContent='tick '+(++n);requestAnimationFrame(f)})();</script>`;
 const srv = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(req.url === '/frame' ? FRAME : PAGE); }).listen(PORT, '127.0.0.1');
+started.servers.push(srv);
 const URL0 = `http://127.0.0.1:${PORT}/`;
 
 // ── the flag sets ──

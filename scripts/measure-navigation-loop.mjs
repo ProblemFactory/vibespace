@@ -20,7 +20,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
+import { measureEnd } from './lib/measure-end.mjs';   // 主开发 r10665: the law for a measure's end (stop its writers, then remove, then say)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10391 (1)): the one scrub
 const require = createRequire(import.meta.url);
 const WT = process.env.WT || new URL('..', import.meta.url).pathname;
@@ -39,8 +40,8 @@ for (const d of [path.join(KH, '.agent-browser'), KXD, KT]) fs.mkdirSync(d, { re
 // and socket folder ride every start; the driver's home is the run's own. Read with a stand-in driver by test-measure-scripts-scrub.
 const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: KT, runnerNames: false });
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
-let cleaned = false;
-function cleanup() { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { /* none */ } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ } }
+const started = { servers: [] };   // r10665: what this run starts that writes under its root
+const cleanup = measureEnd(ROOT, { name: 'measure-navigation-loop', started, writer: path.join(WT, 'src/store-writer.js') });
 process.on('exit', cleanup);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(130); });
 
@@ -78,12 +79,14 @@ const srv = http.createServer((req, res) => {
   if (u.startsWith('/slow')) { setTimeout(() => res.end(html('Slow page', '<p>slow')), 3000); return; }
   return res.end(html('Other ' + u, '<p>other'));
 }).listen(PORT, '127.0.0.1');
+started.servers.push(srv);
 const U = (p) => `http://127.0.0.1:${PORT}${p}`;
 const P = (s) => String(s == null ? '' : s).split(String(PORT)).join('<P>');
 
 const quiet = { log() { }, warn() { }, error() { } };
 const KA = 'bk-00005e7a';
 const kk = Kk.create({ dataDir: path.join(ROOT, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KA]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3 });
+started.keeper = kk;
 const report = { version: ver, at: new Date().toISOString(), fixtures: {} };
 const cfg = kk.configFileFor({ ephemeral: false });
 function run(pairs, args, { timeout = 60000 } = {}) {

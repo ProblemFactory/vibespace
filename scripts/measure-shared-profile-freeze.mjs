@@ -18,7 +18,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, freePorts, endRootedProcesses } from './scratch.mjs';
+import { scratch, freePort, freePorts } from './scratch.mjs';
+import { measureEnd } from './lib/measure-end.mjs';   // 主开发 r10665: the law for a measure's end (stop its writers, then remove, then say)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10391 (1)): the one scrub
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -31,8 +32,8 @@ const ONLY = String(process.argv[3] || 'spin,ask,hang').split(',');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ROOT = scratch('bspfreeze');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-let cleaned = false;
-const cleanup = () => { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { /* */ } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* */ } };
+const started = { servers: [], stops: [] };   // r10665: what this run starts that writes under its root
+const cleanup = measureEnd(ROOT, { name: 'measure-shared-profile-freeze', started, writer: new URL('../src/store-writer.js', import.meta.url).pathname });
 process.on('exit', cleanup);
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => { cleanup(); process.exit(130); });
 const KT = path.join(ROOT, 't'); fs.mkdirSync(KT, { recursive: true, mode: 0o700 });   // the run's own temp folder, declared once
@@ -63,6 +64,7 @@ const pages = http.createServer((req, res) => {
   if (u.pathname === '/ask') return res.end(PAGE.ask);
   res.end(PAGE.light(u.searchParams.get('t') || 'LIGHT'));
 }).listen(PORT, '127.0.0.1');
+started.servers.push(pages);
 const SITE1 = (p) => `http://127.0.0.1:${PORT}${p}`, SITE2 = (p) => `http://localhost:${PORT}${p}`;
 
 // ── the TAP: one per conversation; every CDP call its daemon sends, the target its session rode, the answer's ms ──
@@ -116,8 +118,10 @@ const live = new Set(Object.values(W).map((w) => w.key));
 const MEDIATE = process.env.MEDIATE === '1'; // the CONTROL road: the profile shared 'instance' (each lease its own scoped url, the mediator)
 const SCOPE = process.env.SCOPE === '1'; // THE FIX: the proxy in this process, the profile shared 'owner' (the default) — the scope road
 const mediator = MEDIATE || SCOPE ? require('../src/server/cdp-mediator.js').create({ log: quiet }) : null;
+if (mediator) started.stops.push(['its mediator', () => mediator.shutdown()]);
 if (mediator) await mediator.listen();
 const kk = K.create({ ...(mediator ? { mediator } : {}), dataDir: path.join(ROOT, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv, cmd: REAL_AB, execFileImpl: timedExec }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log: jl, warn: jl, error: jl, info: jl }, install: false });
+started.keeper = kk;
 const prof = kk.createProfile({ label: 'Work', ...(MEDIATE ? { sharing: 'instance' } : {}) }, { owner: { kind: 'instance', id: null } });
 console.log(`  road: ${MEDIATE ? 'MEDIATED (sharing instance — a scoped url per lease)' : SCOPE ? 'SCOPE (sharing owner + the proxy: each agent lease its own url)' : 'cooperative (sharing owner, no proxy — the raw url)'}; profile sharing=${prof.sharing}`);
 // C browses on its MANAGED ephemeral browser (the keeper's — its own spawn pairs, the production shape: the dialog watch on it)
@@ -142,6 +146,7 @@ app.use((req, res, next) => { // the /resolve answer's CDP endpoint re-pointed a
 app.use(R.router);
 const srv = http.createServer(app);
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+started.servers.push(srv); started.stops.push(['its dialogs', () => dialogs.shutdown()]);
 const API = `http://127.0.0.1:${srv.address().port}`;
 const PASSWD = path.join(ROOT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
 const verbs = []; // {who, args, at, ms, code, tail}

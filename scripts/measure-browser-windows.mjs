@@ -33,7 +33,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
+import { measureEnd } from './lib/measure-end.mjs';   // 主开发 r10665: the law for a measure's end (stop its writers, then remove, then say)
 import { idOf } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process by its pid AND its start time
 import { tiedUnder, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
 const require = createRequire(import.meta.url);
@@ -63,14 +64,9 @@ const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter
 }
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 if (MODE === 'hidden') { delete kenv.DISPLAY; delete kenv.WAYLAND_DISPLAY; }
-let cleaned = false;
 let mediator = null;
-function cleanup() {
-  if (cleaned) return; cleaned = true;
-  try { mediator && mediator.shutdown(); } catch { /* none */ }
-  try { endRootedProcesses(ROOT); } catch { /* none */ }
-  try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ }
-}
+const started = { servers: [], stops: [['its mediator', () => mediator && mediator.shutdown()]] };   // r10665: what this run starts that writes under its root
+const cleanup = measureEnd(ROOT, { name: 'measure-browser-windows', started, writer: path.join(WT, 'src/store-writer.js') });
 process.on('exit', cleanup);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(130); });
 
@@ -89,6 +85,7 @@ const srv = http.createServer((req, res) => {
   const m = /^\/anim\?(\w+)/.exec(req.url || '');
   return res.end(ANIM(m ? m[1] : 'x'));
 }).listen(PORT, '127.0.0.1');
+started.servers.push(srv);
 const U = (tag) => `http://127.0.0.1:${PORT}/anim?${tag}`;
 
 const quiet = { log() { }, warn() { }, error() { } };
@@ -97,6 +94,7 @@ mediator = MED.create({ log: quiet });
 await mediator.listen();
 const setting = (k) => (MODE === 'hidden' && k === 'browser.headed' ? 'yes' : undefined);
 const kk = Kk.create({ dataDir: path.join(ROOT, 'data'), homeDir: KH, env: () => kenv, serverSetting: setting, liveKeys: () => new Set([KA, KB, KC, KD]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, mediator });
+started.keeper = kk;
 const report = { measured: new Date().toISOString(), agentBrowser: ver, chrome: chromeVer, mode: MODE, steps: {} };
 const cfg = kk.configFileFor({ ephemeral: false });
 function run(pairs, args, { timeout = 90000 } = {}) {
