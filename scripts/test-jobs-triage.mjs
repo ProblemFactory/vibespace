@@ -1698,6 +1698,35 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     const r3 = await remScene(u2copy("    if (W && typeof W.removeAfter === 'function') { W.removeAfter(this.lockFile,", "    if (W) { try { fs.unlinkSync(this.lockFile); } catch { } return; } if (W && typeof W.removeAfter === 'function') { W.removeAfter(this.lockFile,", 'the lock\'s removal', 'release-lock-unlink'), 'red-lock');
     ok(r3.lock.length === 0, 'RED (the release\'s road: the lock unlinked on the loop) — removed before the store\'s landing could be awaited (the law above bites)', r3);
   }
+  {
+    // r10513 §4 / r10524 — THE CONTRACT WITH THE WRITER (B-574d unit two's train form, 主开发 r10678): the engine names in removeAfter's
+    // «after» only the stores it HANDED the writer in this life. An engine whose job notifications never changed: the lock is GONE after
+    // the hub's exit. On the REAL store writer (its own thread), in the hub's exit order (beginExit, the rank-0 pass, the engine's
+    // shutdown, the last pass — server.js). The scene's witness: what the engine handed the writer (its notifications never).
+    // RED: the form before the contract (both names, always) — the writer refuses a name it keeps no store of: the lock stays
+    const exitScene = async (JMod, tag) => {
+      const d = u2world('exit-' + tag, u2task('jb-0574d2c1'));
+      const w = SWu4.create({ log: { warn() { }, log() { }, error() { } }, graceMs: 5000 }), handed = [], dirty0 = w.dirty;
+      w.dirty = (f, o) => { handed.push(path.basename(f)); return dirty0(f, o); };   // a witness only: the writer's own door runs
+      const J = new JMod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 } });
+      const lock = path.join(d, 'jobs.lock');
+      let gone = null;
+      try {
+        J.init();
+        J._save({ storeOnly: true });   // jobs.json changed in this life; its notifications never
+        w.beginExit(); w.exitFlush({ only: 'rank0' });
+        J.shutdown();
+        w.exitFlush({ debtMs: 0 });
+        gone = !fs.existsSync(lock);
+      } finally { try { w.stop(); } catch { } }
+      return { handed: [...new Set(handed)], ready: !!J.ready, gone };
+    };
+    const c1 = await exitScene({ JobManager }, 'cure');
+    ok(gateOf(c1.ready && c1.handed.includes('jobs.json') && !c1.handed.includes('job-notifications.json')) && c1.gone === true,
+      'r10513 §4 / r10524 THE CONTRACT: an engine whose notifications never changed in this life names only what it handed the writer — on the real writer, in the hub\'s exit order, the lock is GONE after the exit', c1);
+    const c2 = await exitScene(u2copy("    const after = [this.file, this.notifsFile].filter((f) => this._handed && this._handed.has(f));\n", "    const after = [this.file, this.notifsFile];\n", 'the lock\'s «after»: both names, always', 'after-both'), 'red');
+    ok(gateOf(c2.ready && !c2.handed.includes('job-notifications.json')) && c2.gone === false, 'RED (the form before the contract: both names always) — the writer refuses a name it keeps no store of, and the lock STAYS after the exit (the law above bites)', c2);
+  }
   // ── 主开发 r10007 — unit 2's FOLLOW (the full round wf_65a04cfc-2db): two musts, four required, three of money and the machine ──
   // the spec's write HELD by the storage (the record lands): what a start waiting on its spec meets; unstall = the storage answers
   const u2stallSpec = (rec) => {
@@ -3181,7 +3210,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   console.log(`  ⊙ the loop's longest turn with ${STALL} ms placed in each main-thread rename / fsync, a sweep that moves ${AL.onDisk} records: ${AL.gap} ms`);
   const CALL_A = "    let bytes, W;\n    try { bytes = storeBytes(arr); W = this._writer(); } catch (e) { return { ok: false, error: e.message }; }\n";
   ok(JSRC.split(CALL_A).length === 2, 'control setup: the archive\'s hand-off is found once');
-  const atCall = MJb.load('src/jobs.js', anchored(JSRC, CALL_A, "    try { writeJsonAtomic(this.archiveFile, arr); this.archive = arr; if (onLanded) onLanded(); if (answer) answer({ ok: true }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }   // MUTANT: the release's write at the call\n    let bytes, W;\n", 'archive-at-call'), 'archive-at-call');
+  const atCall = MJb.load('src/jobs.js', anchored(JSRC, CALL_A, "    try { { const tmp = this.archiveFile + '.tmp-' + process.pid; fs.writeFileSync(tmp, storeBytes(arr)); fs.renameSync(tmp, this.archiveFile); } this.archive = arr; if (onLanded) onLanded(); if (answer) answer({ ok: true }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }   // MUTANT: the release's write at the call\n    let bytes, W;\n", 'archive-at-call'), 'archive-at-call');
   const ALX = await archLoop(atCall, 'atcall');
   console.log(`  ⊙ the red's own figure: the release's write at the call ${ALX.gap} ms; the tree ${AL.gap} ms`);
   ok(AL.onDisk > 0 && AL.gap * 2 < ALX.gap, `the loop no longer waits for the archive: the longest turn ${AL.gap} ms — under half of the red's own ${ALX.gap} ms; the archive on disk`, { tree: AL, atCall: ALX });

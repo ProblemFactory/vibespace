@@ -71,11 +71,6 @@ const LS = require('./job-logs-sweep.js'); // lane job-logs-sweep: what a record
 const storeBytes = (obj) => JSON.stringify(obj, (k, v) => (k.startsWith('_') ? undefined : v), 1);
 /** B-b14a: a promise bounded to `ms` — past it the answer is null (the read itself runs on; its answer is not used) */
 const withinMs = (p, ms) => new Promise((resolve, reject) => { const t = setTimeout(() => resolve(null), ms); t.unref?.(); Promise.resolve(p).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); }); });
-function writeJsonAtomic(file, obj) {
-  const tmp = file + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, storeBytes(obj));
-  fs.renameSync(tmp, file);
-}
 /** The per-conversation notification cap (30): the oldest UNCLAIMED entries fall off; an entry stamped `ho` is being
  *  handed over and leaves by that hand-over's own drain (channel-jump verify r4 — the ladder's store has the same
  *  rule, conversation-deliver `capUnclaimed`). The store may exceed the cap by the claimed count while one is in flight. */
@@ -412,6 +407,8 @@ class JobManager {
     this._waitingStartsEnd();   // 主开发 r9737 (B-574d unit 2, line 7): a start still WAITING FOR THE DISK is taken back BEFORE the exit's flush
     if (this._lockHold) { this._lockHold.stop(); this._lockHold = null; } this._lockLanding = null; if (this._exitHolds) { for (const e of this._exitHolds.values()) e.hold.stop(); this._exitHolds.clear(); } if (this._stampHolds) { for (const e of this._stampHolds.values()) e.hold.stop(); this._stampHolds.clear(); }   // B-f276 (s1126): the holds end with the engine
     if (this._keepOutOff) { this._keepOutOff(); this._keepOutOff = null; } this._unreadStopped = true; for (const w of ['store', 'archive']) { if (this._unreadT[w]) clearTimeout(this._unreadT[w]); this._unreadT[w] = null; } if (this._notifsT) { clearTimeout(this._notifsT); this._notifsT = null; } this._logsNoteAtExit(); try { if (this._dirty) this._save({ paced: true }); } catch { } this._unlockAfterStore(); this._logsStop(); }
+  /** r10524: a store this engine handed the writer in this life (jobs.json, its notifications) — the lock's removal waits only for these */
+  _handedNote(file) { (this._handed || (this._handed = new Set())).add(file); }
   /** THE LOCK GOES AFTER THE STORE LANDS (lane lg-store-writes U4; 主开发 r9665, B-574d unit 2: on the writer's thread): the exit's store
    *  bytes are the writer's (its exit flush, after this) — the lock is removed by the writer (removeAfter) once jobs.json and its
    *  notifications hold them, never before (an engine taking the lock in between would read the older store). AT THE HUB'S EXIT a store
@@ -424,7 +421,10 @@ class JobManager {
     // sees its pid dead and takes it); never on the loop. A writer with no such door (a suite's stand-in) removes it off the loop
     let W = null, exiting = false; try { W = this._writer(); exiting = typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { }
     if (W && !exiting && (W.pending(this.file) || W.pending(this.notifsFile))) { this._onDisk(this.file, 'the store at shutdown'); this._onDisk(this.notifsFile, 'the notifications at shutdown'); }   // a shutdown outside the hub's exit (a suite's engine): they land now, as the release landed them
-    if (W && typeof W.removeAfter === 'function') { W.removeAfter(this.lockFile, { after: [this.file, this.notifsFile] }).then((r) => { if (r && !r.removed && r.why !== 'absent') this.d.log(`[jobs] the engine lock stays (${r.why}) — the next start sees its pid dead and takes it`); }, () => { }); return; }
+    // r10513 §4 / r10524 (THE CONTRACT WITH THE WRITER): «after» names only the stores this engine HANDED the writer in this life — a
+    // store that never changed owes nothing, and the writer refuses a name it keeps no store of (an unknown store never counts as landed)
+    const after = [this.file, this.notifsFile].filter((f) => this._handed && this._handed.has(f));
+    if (W && typeof W.removeAfter === 'function') { W.removeAfter(this.lockFile, { after }).then((r) => { if (r && !r.removed && r.why !== 'absent') this.d.log(`[jobs] the engine lock stays (${r.why}) — the next start sees its pid dead and takes it`); }, () => { }); return; }
     fs.promises.unlink(this.lockFile).catch(() => { });
   }
   // 主开发 r9737 (B-574d unit 2): the U4/U5 cure 2's road (a start refused at the bound made again when the store lands) is GONE — a
@@ -929,10 +929,12 @@ class JobManager {
         // an act is URGENT by the writer's own flag (the U4/U5 cure: no durable() asked here — its 60 s timer and promise
         // served no answer; the route that answers waits through persisted())
         W.dirty(this.file, { name: 'jobs.write', ...(paced ? {} : { rank: 0, urgent: true }), produce: () => this._recordsBytes(), onWritten: (ok, e) => this._storeWritten(ok, e) });
+        this._handedNote(this.file);
       }
       if (storeOnly) return;
       if (!this._notifsUnread) {   // the B-f276 remainder: a held notifications file is never written over
         W.dirty(this.notifsFile, { name: 'jobs-notifs.write', ...(paced ? {} : { rank: 0, urgent: true }), produce: () => this._notifsBytes() });
+        this._handedNote(this.notifsFile);
       }
       this._dirty = false;
     } catch (e) { this.d.log('[jobs] save failed:', e.message); }
@@ -2301,7 +2303,7 @@ class JobManager {
    *  written over. */
   _notifsUrgent() {
     if (this.readOnly || this._notifsUnread) return;
-    try { this._writer().dirty(this.notifsFile, { name: 'jobs-notifs.write', rank: 0, urgent: true, produce: () => this._notifsBytes() }); } catch (e) { this.d.log('[jobs] notifs save failed:', e.message); }
+    try { this._writer().dirty(this.notifsFile, { name: 'jobs-notifs.write', rank: 0, urgent: true, produce: () => this._notifsBytes() }); this._handedNote(this.notifsFile); } catch (e) { this.d.log('[jobs] notifs save failed:', e.message); }
   }
   _stashNotif(cid, job, ev, reason, { stampLast = true, held = null, mark = false, park = null } = {}) {
     const q = this.pendingNotifs.get(cid) || [];
@@ -2603,7 +2605,7 @@ class JobManager {
     // lane lg-store-writes U4: the notifications' bytes go through the store writer — and a claim, a drain, a restore is ON DISK
     // before what follows (verify r2's exactly-once law: the hand-over's stamp is on disk in both stores before the post
     // leaves; a drained entry is never delivered twice after a kill) — _onDisk waits for this one file's write
-    try { const W = this._writer(); W.dirty(this.notifsFile, { name: 'jobs-notifs.write', rank: 0, produce: () => this._notifsBytes() }); return this._onDisk(this.notifsFile, 'the notifications (a claim, a drain)'); } catch (e) { this.d.log('[jobs] notifs save failed:', e.message); return { ok: false, why: e.message }; }
+    try { const W = this._writer(); W.dirty(this.notifsFile, { name: 'jobs-notifs.write', rank: 0, produce: () => this._notifsBytes() }); this._handedNote(this.notifsFile); return this._onDisk(this.notifsFile, 'the notifications (a claim, a drain)'); } catch (e) { this.d.log('[jobs] notifs save failed:', e.message); return { ok: false, why: e.message }; }
   }
   /** `step` once the notifications as they are NOW are on disk (lane lg-store-writes, the moved2 cure 2: a stash hand-over drops
    *  its kept copy of the originals only on their put-back's landing — _ride) */
