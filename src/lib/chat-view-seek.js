@@ -117,6 +117,7 @@ export function installChatSeek(ChatView) {
       if (this._atJudge(rec, data) === 'moved') { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:moved', {}); this._atMovedRow(); return; }
       const msgs = data?.messages || [];
       if (Number.isFinite(data?.totalLines) && this._gapBounds) this._gapBounds.totalLines = data.totalLines;
+      if (!msgs.length && this._atRoadEnded && data && data.gap === null) { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:ended', {}); this._atEndedRow(); return; }   // 主开发 r10462 (1)
       if (!msgs.length) { this._gapDownIdleUntil = Date.now() + 3000; this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return; } // reached file end (for now)
       const appended = [];
       for (const msg of msgs) {
@@ -453,7 +454,7 @@ export function installChatSeek(ChatView) {
     // 主开发 r9822 (g) — its scene N, read on r10016's dry pick: the sentinel's wait (an info answer with no start, a failed page, a final
     // row) holds for EVERY automatic caller, the observer's too (it fired just after the answer and asked again at once); a press asks
     // at once. Under the switch alone — the switch off, the release's road
-    if (auto && this._historyAt === true && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }
+    if (auto && (this._historyAt === true || markerEl._gapRetryAt === Infinity) && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }   // r10462 (4): after a final row nothing asks by itself
     markerEl._gapLoading = true;
     const epoch0 = markerEl._gapEpoch || 0, jumps0 = this._gapJumps || 0;   // r9479 (5): what an info await is checked against
     const origLabel = btn ? btn.textContent : '';
@@ -845,7 +846,12 @@ export function installChatSeek(ChatView) {
     /** 主开发 r10339 LAW (2), as its table read it (JUP x HAO at be4e38d2a): the road ended under a jumped view of a conversation the hub holds
      *  WHOLE — the release keeps no gap there (it reads such a conversation by index, from its latest messages, and never jumps in it), so
      *  the ask without the word is answered none and no Retry can read: the row says so, final, its press the one that reads */
-    _atEndedRow() { this._showHistoryStatus(t('Couldn\'t load earlier messages here: this view was opened by a setting that has since been turned off — go to the latest messages to read the whole conversation'), { kind: 'error', final: true, retry: () => this._scrollBtn?.click(), retryLabel: t('Go to the latest messages') }); },   // its press IS the ↓ press (a named door of test-conversation-needs ⑩g: no new jump entry)
+    _atEndedRow() { this._showHistoryStatus(t('This view was opened by a setting that has since been turned off, so it can\'t load more here — go to the latest messages to read the whole conversation'), { kind: 'error', final: true, retry: () => this._scrollBtn?.click(), retryLabel: t('Go to the latest messages') }); },   // its press IS the ↓ press (a named door of test-conversation-needs ⑩g: no new jump entry)
+    /** 主开发 r10462 (1) (2): THE HUB SAID THE ROAD IS OFF (any door's reply, _gapFetch) — the page's word ends at once and the mark that the road
+     *  ended here stands until an attach says the road is on; → whether this ask goes again without the word (an older page keeps its own road) */
+    _atRoadOff(url) { this._historyAt = false; this._atRoadEnded = true; this._trace?.('atRoad:off', {}); return !/[?&](before|endLine)=/.test(String(url)); },
+    /** 主开发 r10462 (3): a live window that holds every message of the conversation — no row stands beside it (a jump there lands by time) */
+    _atShowsWhole() { return !this._teleported && this._windowStart === 0 && (this._messages || []).length >= (this._total || 0); },
     /** r9421 (a): the row's code word (src/history-at.js rowCode) */
     _atRowCode(code, why) { return rowCode(code, why); },
 
@@ -1037,7 +1043,9 @@ export function installChatSeek(ChatView) {
       this._gapMinimapActive = false; this._gapMapFile = null;
       // 主开发 r10339 (5): a sentence a person reads is true — a probe already in flight (two quick clicks after a move) is WAITED for, never
       // read as «could not be drawn»; and the outcome has a bound: past it the page says the map has not answered yet (true then)
-      const mapDrawn = await Promise.race([(async () => { await this._initGapMinimap({ press: true, mapOnly: true }); if (this._gapMinimapLoading && this._gapMinimapWait) await this._gapMinimapWait; return true; })(), new Promise((res) => setTimeout(() => res(false), this._mapSayMs || 15000))]);
+      let mapBound = null;
+      const mapDrawn = await Promise.race([(async () => { await this._initGapMinimap({ press: true, mapOnly: true }); if (this._gapMinimapLoading && this._gapMinimapWait) await this._gapMinimapWait; return true; })(), new Promise((res) => { mapBound = setTimeout(() => res(false), this._mapSayMs || 15000); })]);
+      clearTimeout(mapBound);   // r10462 (5): the bound's timer ends with its race
       if (this._disposed || !still({ jumps: false })) { this._lastTeleportRefused = true; return null; }   // a redraw meanwhile drew its own map, or a newer jump was asked: nothing more to say
       this._showHistoryStatus(!mapDrawn ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap has not answered yet') : this._gapMinimapActive ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again') : t('Couldn\'t jump there: this conversation\'s saved history moved, and the minimap could not be drawn again'), { kind: 'error', autoHideMs: 8000 });
       this._lastTeleportRefused = true;
@@ -1046,7 +1054,12 @@ export function installChatSeek(ChatView) {
     const msgs = data?.messages || [];
     if (!msgs.length) {
       this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' });   // r9484: a file with no gap answers {gap: null} — nothing drawn
-      if (this._atRoadEnded && data && data.gap === null && this._atEndedRow) { this._atEndedRow(); this._lastTeleportRefused = true; return null; }   // r10339: a jump after the road ended there says why it lands nowhere
+      if (this._atRoadEnded && data && data.gap === null && this._atEndedRow) {   // r10339 / 主开发 r10462 (1) (3): the road ended — said, true where it stands
+        if (!this._teleported && this._atShowsWhole?.()) { this._lastTeleportRefused = false; return null; }   // the view shows the whole conversation: the jump lands by time, no row
+        if (this._teleported) this._atEndedRow();
+        else this._showHistoryStatus(t('Couldn\'t jump there: the setting this jump used has been turned off — scroll up to read the earlier messages'), { kind: 'error', autoHideMs: 8000 });
+        this._lastTeleportRefused = true; return null;
+      }
       this._lastTeleportRefused = false; return null;
     }
     this._gapJumps = (this._gapJumps || 0) + 1;   // r9479 (5): the view is replaced — an await that crossed it schedules nothing
