@@ -3259,15 +3259,29 @@ class HostManager {
     // the stamp the slot stays legacy forever and every later poll re-runs the
     // whole-file scan. `adopted` additionally marks bytes we VERIFIED rather
     // than fetched (the over-cap exception), for anyone reading the meta later.
-    const stampVerified = (remotePath, size, mtime) => {
+    // r10899 THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (lane lg-rewind): the machine's file's identity as its stat tells it — its
+    // number (a decimal string) and its birth in whole seconds, each only where the machine gives it (an older agent, a stat form with
+    // neither: none, and today's rule stands). The copy's record keeps the identity its bytes came from; ANOTHER one is another file at
+    // the path (renamed over it, made anew): never a delta onto the old bytes nor the old bytes served for it — the whole fetch, on
+    // both rungs, and what the slab rung saw reaches the ssh rung (`observed.replaced`)
+    const fileIdOf = (ino, bornS) => {
+      const i = /^[1-9][0-9]{0,19}$/.test(String(ino || '')) ? String(ino) : null, b = Number(bornS) > 0 ? Math.floor(Number(bornS)) : null;
+      return i || b ? { ...(i ? { ino: i } : {}), ...(b ? { born: b } : {}) } : null;
+    };
+    const otherFile = (fid) => !!(fid && meta && ((fid.ino && typeof meta.ino === 'string' && meta.ino !== fid.ino) || (fid.born && Number(meta.born) > 0 && Number(meta.born) !== fid.born)));
+    // what the record says after this fetch: a whole one the identity it just read (none = none); a delta or a verified hold keeps
+    // what this stat did not say
+    const idAfter = (fid, whole) => { const k = whole ? {} : (meta || {}); const ino = (fid && fid.ino) || k.ino, born = (fid && fid.born) || k.born; return { ino: ino || undefined, born: born || undefined }; };
+    const idNews = (fid) => !!(fid && meta && ((fid.ino && meta.ino !== fid.ino) || (fid.born && Number(meta.born) !== fid.born)));
+    const stampVerified = (remotePath, size, mtime, fid = null) => {
       const adopt = !sameRemote(remotePath);
-      if (!adopt && !legacyMeta() && exactMeta()) return;                   // already ours, already current-schema, already an exact-size claim
+      if (!adopt && !legacyMeta() && exactMeta() && !idNews(fid)) return;                   // already ours, already current-schema, already an exact-size claim
       try {
         // the short-circuit that got here compared meta.size, the remote size
         // AND the file's own size, so stamping `sizeExact` is a verified fact,
         // not a promise — and it shrinks the marker-less population (the only
         // one the over-stamp heal can ever run on) by one slot per poll.
-        meta = { ...(meta || {}), size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}) };
+        meta = { ...(meta || {}), size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}), ...idAfter(fid, false) };
         fs.writeFileSync(metaPath, JSON.stringify(meta));
       } catch { }
     };
@@ -3412,7 +3426,7 @@ class HostManager {
     // a diagnosis, and neither is advice that cannot work (this suffix is
     // reachable ONLY when the remote is past the cap, so deleting the cache
     // just destroys the last copy and fails identically).
-    const cacheFault = (localSize, verified) => (!verified ? 'the cached copy could not be verified (bytes from another file, or spliced)'
+    const cacheFault = (localSize, verified, replaced = false) => (replaced ? 'another file now stands at its path on that machine (the one this copy was made from was replaced)' : !verified ? 'the cached copy could not be verified (bytes from another file, or spliced)'
       : (meta && localSize > 0 && !heldStampedBytes(localSize) ? `the cached copy holds ${localSize} bytes where the last fetch stamped ${stampedSize()} (it grew outside this cache's own writers, so it is no longer a prefix of the remote${healNote()})` : ''));
     const tooLarge = (n, fault) => new Error(`remote transcript too large (${(n / 1048576) | 0}MB)`
       + (fault && fs.existsSync(cachePath) ? ` — and ${fault}, so there is no prefix to grow from; the remote is past the ${(maxBytes / 1048576) | 0}MB fetch cap and cannot be re-fetched whole (deleting the cache would not help)` : ''));
@@ -3420,7 +3434,7 @@ class HostManager {
     // when the cache already holds a prefix we fetch ONLY [cachedSize, size)
     // via read-range instead of re-pulling the whole file (the remote-jsonl
     // whole-file cache's biggest cost). Any failure → legacy ssh path below.
-    const observed = { moved: false };      // what the slab rung learns about the SLOT, read by the ssh rung (see the append refusal below)
+    const observed = { moved: false, replaced: false };      // what the slab rung learns about the SLOT (and, r10899, about the machine's FILE), read by the ssh rung (see the append refusal below)
     if (this.dataPlaneOn?.() || h.transport === 'dial') {
       try {
         const dm = await this.deviceBounded(id);
@@ -3432,7 +3446,7 @@ class HostManager {
         const remotePath = find.stdout.trim();
         if (!remotePath) return fs.existsSync(cachePath) ? cachePath : null;
         const st = await dm.fsStat(remotePath);
-        const size = st.stat.size, mtime = Math.floor(st.stat.mtimeMs / 1000);
+        const size = st.stat.size, mtime = Math.floor(st.stat.mtimeMs / 1000), fid = fileIdOf(st.stat.ino, Number(st.stat.born) / 1000);   // r10899: the agent's identity, where it says one
         // r7308 (the short-read law, lane card-door-in-chat): an agent that does not COUNT its read (no `read-range-counted`: it pads a
         // short read with zeros) is never trusted beyond what still stands — its bytes are landed only when the file's size and time
         // after the read are the ones stated before it; else «not read» (the ssh rung, the next poll)
@@ -3443,8 +3457,9 @@ class HostManager {
         // size/mtime match would serve the stump FOREVER (the self-heal only
         // triggers when the remote file changes) — and the bytes must have come
         // from the SAME remote file (see the cache-slot note above)
-        const usable = cacheUsable(remotePath, size);   // ONE verdict per poll AND per rung: the whole-file scan behind it is memoized against the bytes it judged (round 7)
-        if (meta && meta.size === size && meta.mtime === mtime && usable && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { stampVerified(remotePath, size, mtime); return cachePath; }
+        const replaced = otherFile(fid); if (replaced) observed.replaced = true;
+        const usable = !replaced && cacheUsable(remotePath, size);   // ONE verdict per poll AND per rung: the whole-file scan behind it is memoized against the bytes it judged (round 7)
+        if (meta && meta.size === size && meta.mtime === mtime && usable && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { stampVerified(remotePath, size, mtime, fid); return cachePath; }
         // B-0248 unit 4: no mkdir here (a round trip on the loop each fetch): the whole copy's folder is made by the store writer (makeDir); a delta and the heal paths write only into a copy that is there
         let localSize = 0;
         try { localSize = fs.statSync(cachePath).size; } catch { }
@@ -3469,7 +3484,7 @@ class HostManager {
         // instead of suddenly erroring (a 45MB real session was on track)
         const deltaSlab = canDelta && localSize > 0 && localSize <= size && !!meta;
         const fetchBytes = deltaSlab ? size - localSize : size;
-        if (fetchBytes > maxBytes) throw tooLarge(fetchBytes, cacheFault(localSize, usable));
+        if (fetchBytes > maxBytes) throw tooLarge(fetchBytes, cacheFault(localSize, usable, replaced));
         let grewSlab = deltaSlab;
         if (deltaSlab && size > localSize) {
           // append-only delta — the slab win
@@ -3509,7 +3524,7 @@ class HostManager {
           await this._landCacheWhole(cachePath, whole.data, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
           dropScanMemo();
         }
-        await this._landCacheMeta(metaPath, JSON.stringify(nextMeta({ size, mtime, slab: true, remotePath }, { whole: !grewSlab })), id);
+        await this._landCacheMeta(metaPath, JSON.stringify(nextMeta({ size, mtime, slab: true, remotePath, ...idAfter(fid, !grewSlab) }, { whole: !grewSlab })), id);
         return cachePath;
       } catch (e2) {
         // A CACHE VERDICT IS NOT A TRANSPORT FAILURE (round 5): the moved-slot
@@ -3528,7 +3543,7 @@ class HostManager {
     // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only «<digits> <digits>» taken, wc the size's fallback (its time then 0);
     // A FORM's FAILURE IS NEVER THE MACHINE's: the probe always ends 0 — `_ssh` rejects any other end and the catch below reads that as
     // «host unreachable» (a minute's down memo, the stale transcript served). «Nothing found» ends 0 too: it reaches «gone remotely» below
-    const probe = `f=$(find ${root} ${findExpr} 2>/dev/null | sort | head -1); if [ -n "$f" ]; then vs_v=$(stat -c '%s %Y' -- "$f" 2>/dev/null); case $vs_v in ""|*[!0-9' ']*) vs_v=$(stat -f '%z %m' -- "$f" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9' ']*) vs_n=$(wc -c 2>/dev/null < "$f") && vs_v="$(($vs_n)) 0" || vs_v= ;; esac; [ -n "$vs_v" ] && printf '%s\\n%s\\n' "$vs_v" "$f"; fi; exit 0`;
+    const probe = `f=$(find ${root} ${findExpr} 2>/dev/null | sort | head -1); if [ -n "$f" ]; then vs_v=$(stat -c '%s %Y' -- "$f" 2>/dev/null); case $vs_v in ""|*[!0-9' ']*) vs_v=$(stat -f '%z %m' -- "$f" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9' ']*) vs_n=$(wc -c 2>/dev/null < "$f") && vs_v="$(($vs_n)) 0" || vs_v= ;; esac; vs_i=$(stat -c '%i %W %Z' -- "$f" 2>/dev/null); case $vs_i in ""|*[!0-9' '-]*) vs_i=$(stat -f '%i %B %c' -- "$f" 2>/dev/null) ;; esac; case $vs_i in ""|*[!0-9' '-]*) vs_i= ;; esac; [ -n "$vs_v" ] && printf '%s\\n%s\\n%s\\n' "$vs_v" "$f" "$vs_i"; fi; exit 0`;
     let out;
     try {
       out = (await this._ssh(h, probe, { timeoutMs: 15000 })).toString().trim();
@@ -3545,9 +3560,12 @@ class HostManager {
     if (!out) return fs.existsSync(cachePath) ? cachePath : null; // gone remotely — keep stale cache if any
     const [sizeMtime, remotePath] = [out.split('\n')[0], out.split('\n')[1]];
     const [size, mtime] = sizeMtime.split(' ').map(Number);
+    // r10899: the probe's identity form, its own third line (`%i %W %Z`, or BSD's `%i %B %c`; a stat with neither: no line) — the
+    // birth only where it is one (before the change time; GNU's 0, BSD's -1: none)
+    const [inoS, bornS, ctimeS] = String(out.split('\n')[2] || '').split(' '), fidSsh = fileIdOf(inoS, Number(bornS) > 0 && Number(bornS) < Number(ctimeS) ? Number(bornS) : 0);
     // same stump-integrity + same-remote-file + cache-bytes checks as the slab path above
-    const usableSsh = cacheUsable(remotePath, size);
-    if (meta && meta.size === size && meta.mtime === mtime && usableSsh && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { stampVerified(remotePath, size, mtime); return cachePath; }
+    const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
+    if (meta && meta.size === size && meta.mtime === mtime && usableSsh && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
     let localSizeSsh = 0;
     try { localSizeSsh = fs.statSync(cachePath).size; } catch { }
     // the same one-time over-stamp heal as the slab rung (round 6) — and this
@@ -3576,7 +3594,7 @@ class HostManager {
     // still carries the foreign append long after the race that wrote it).
     const canDeltaSsh = usableSsh && !this._slotMovedEarlier(observed) && !isZstPath(remotePath) && !cacheIsCompressed() && localSizeSsh > 0 && localSizeSsh <= size && !!meta && heldStampedBytes(localSizeSsh);
     const fetchBytesSsh = canDeltaSsh ? size - localSizeSsh : size;
-    if (fetchBytesSsh > maxBytes) throw tooLarge(fetchBytesSsh, cacheFault(localSizeSsh, usableSsh));
+    if (fetchBytesSsh > maxBytes) throw tooLarge(fetchBytesSsh, cacheFault(localSizeSsh, usableSsh, replacedSsh));
     // B-0248 unit 4: no mkdir here (a round trip on the loop each fetch): the whole copy's folder is made by the store writer (makeDir); a delta and the heal paths write only into a copy that is there
     let stampSize = size;
     let grewSsh = false;
@@ -3629,7 +3647,7 @@ class HostManager {
       // so it has no such gap.
       stampSize = buf.length;
     }
-    await this._landCacheMeta(metaPath, JSON.stringify(nextMeta({ size: stampSize, mtime, remotePath }, { whole: !grewSsh })), id);
+    await this._landCacheMeta(metaPath, JSON.stringify(nextMeta({ size: stampSize, mtime, remotePath, ...idAfter(fidSsh, !grewSsh) }, { whole: !grewSsh })), id);
     return cachePath;
   }
 
