@@ -1246,6 +1246,10 @@
 /* lane claude-steer-inject: handed = on its way into the running turn (the accent, dashed: not read yet); kept = Stop came first */
 .chat-queue-chip-handed { color: var(--accent); border-color: var(--accent); border-style: dashed; }
 .chat-queue-chip-removed { text-decoration: line-through; }
+/* B-f3d9 U3 (主开发 r10543): a frame's card wears its chip as a state mark only — under the card's words (the card is a block, not a bubble),
+   and its handed-back words «Not delivered — handed back to VibeSpace» are read, never struck through */
+.chat-queue-chip-frame { margin: 6px 0 0; }
+.chat-queue-chip-frame.chat-queue-chip-removed { text-decoration: none; }
 /* B-5a4d's root: undelivered = a dead wrapper had handed it and the CLI never took it — send it again */
 .chat-queue-chip-undelivered { color: var(--red); border-color: var(--red); }
 /* B-5a4d root, unit 1: unconfirmed = its CLI died with no word on its fate */

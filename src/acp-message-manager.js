@@ -49,10 +49,19 @@
  *                                 its «written», at the head of the turn whose
  *                                 prompt_start names it (the first such record
  *                                 takes the landing off the un-listing for good);
- *                                 a «not_written» says its fate by its why
+ *                                 a «not_written» says its fate by its why; a
+ *                                 frame's card (a `peer` record that names its
+ *                                 id, U3) rides the same road and, left
+ *                                 unwritten, was handed back
  *   notice                      → system card (level error → error status); an
  *                                 AGY_ERROR inside a live turn is worded by what
  *                                 the turn did next (U2a)
+ *   step_error                  → B-f3d9 U3 (主开发 r10543): ONE dim line where
+ *                                 it stands — a step agy marked as an error and
+ *                                 gave no words for; error steps with nothing
+ *                                 drawn between share it (its count); its tail
+ *                                 «the turn went on» by U2's one rule; never
+ *                                 the turn's failure
  *
  * Also exports AcpSessionMessages — the store-side reader (raw/tail/slice/
  * wrapperMeta/chatStatus/taskState/isStreaming) over the live buffer: an ACP
@@ -66,10 +75,29 @@ const path = require('path');
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
 const { groupOf: groupCardOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
+const { notWrittenWhyOf } = require('./agy-not-written.js'); // PURE (B-f3d9 W2): THE CLOSED LIST of a «not_written» why — read here, never typed twice (U3: the fate map below covers exactly its READ list)
 
 function asArray(v) { return Array.isArray(v) ? v : []; }
 /** B-f3d9 U2a (主开发 r10243 (3)): the agent's OWN stream going on — a record of one of these says a turn went on after an error it noted. */
 const GOES_ON = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan']);
+/** B-f3d9 U3 (主开发 r10543 line 6): THE WHY → FATE MAP of a PERSON's line that leaves unwritten — ONE map, keyed by exactly the whys
+ *  src/agy-not-written.js READS (NOT_WRITTEN_READ: the seven made and the older eighth; test-midturn-order §16 pins the keys equal); no
+ *  why is typed anywhere else on this road. 'removed' ⇒ the existing «Removed»; 'put-back' ⇒ nothing here (the put-back's own record,
+ *  queue_dropped by Stop or by 'exit', stamps the bubble and says its toast — its words are back in the input box); 'waits-again' ⇒ the
+ *  wrapper lists it again under its own id. A FRAME's card takes none of these: it was handed back, whatever its why (`_processNotWritten`). */
+const NOT_WRITTEN_FATE = Object.freeze({
+  removed: 'removed',
+  stop: 'put-back', exit: 'put-back', 'exit-while-sending': 'put-back',
+  'steered-over': 'waits-again', 'not-signed-in': 'waits-again', 'not-running': 'waits-again',
+  'ended-before-written': 'waits-again',   // an older record's why (W2 no longer makes it) — kept: older journals and older running wrappers hold it (主开发 r10284)
+});
+/** B-f3d9 U3 (主开发 r10543 line 2): THE ERROR-STEP LINE's block — its English words (the history's and a search's; the page words the facts
+ *  in the reader's language, src/lib/notice-words.js stepErrorWords) and its facts {n: the error steps it stands for, wentOn: its tail}.
+ *  The words say only what the record says: a step marked as an error, no details given. */
+function stepErrorBlock(n, wentOn) {
+  const said = n === 1 ? 'Antigravity marked a step as an error — no details given' : `Antigravity marked ${n} steps as errors — no details given`;
+  return { type: 'system_info', text: wentOn ? `${said} — the turn went on` : said, stepError: { n, wentOn: !!wentOn } };
+}
 function toTs(value) {
   if (!value) return Date.now();
   const t = typeof value === 'number' ? value : Date.parse(value);
@@ -219,6 +247,8 @@ class AcpMessageManager extends MessageWindow {
     this._agyErrorOpen = [];              // U2a (r10243 (3)): the AGY_ERROR notices drawn inside the live turn whose words wait for the turn's next record [{id, words}] — its follow (主开发 r10403 (5)): EVERY one open, each decided by the same rule
     this._turnSince = null;               // U2b (r10243 (2)): the running turn's prompt_start `ts` (ms) — the wait's age is counted from it
     this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
+    this._stepErrorRun = null;            // B-f3d9 U3 (主开发 r10543 line 2 (a)): the error-step line still open to the next error step {id, promptId, n} — `_processStepError`
+    this._stepErrorsSeen = new Set();     // U3: `${sessionId}:${step}` of every error step drawn — one line per step
   }
 
   // Content-derived ids (R0): rebuild reproduces the same ids for the same
@@ -319,7 +349,8 @@ class AcpMessageManager extends MessageWindow {
       case 'written': return this._processWritten(record, emit);
       case 'not_written': return this._processNotWritten(record, emit);
       // U2a (r10243 (3)): the agent's own stream going on decides an AGY_ERROR notice drawn earlier in this turn — before its own card
-      case 'update': if (this._agyErrorOpen.length && GOES_ON.has(record.update && record.update.sessionUpdate)) this._agyErrorDecide(true, emit); return this._processUpdate(record.update || {}, emit, !!record.replay);
+      // U3 (主开发 r10543 line 2 (a)): …and it closes an error-step run — the turn went on: a later error step draws a line of its own
+      case 'update': if (GOES_ON.has(record.update && record.update.sessionUpdate)) { this._stepErrorRun = null; if (this._agyErrorOpen.length) this._agyErrorDecide(true, emit); } return this._processUpdate(record.update || {}, emit, !!record.replay);
       case 'permission_request': return this._processPermissionRequest(record, emit);
       case 'permission_resolved': return this._resolvePermission(String(record.requestId), record.outcome === 'selected' && /^allow/.test(record.optionKind || '') ? 'allowed' : 'denied', emit, record.optionId || null);
       case 'queued_input': {
@@ -336,6 +367,7 @@ class AcpMessageManager extends MessageWindow {
       case 'queue_op_result': return this._processQueueOpResult(record, emit);
       case 'queue_dropped': return this._processQueueDropped(record, emit); // lane stop-refills-composer: Stop's put-back (the base's one method)
       case 'notice': return this._processNotice(record, emit);
+      case 'step_error': return this._processStepError(record, emit);   // B-f3d9 U3 (主开发 r10543 line 2): W2's error step — one small dim line in its turn
       case 'subagent': return this._processSubagent(record, emit);
       // `sub` = a SUBAGENT's own step (lane agy-subagent-cards): never the parent's card — its virtual session
       // sub-<subId> draws it (src/server/acp-subagents.js reads the same journal), so it falls to the default below
@@ -414,26 +446,29 @@ class AcpMessageManager extends MessageWindow {
   }
 
   /** «not_written» {queueId, msgId, promptId, why} — W1's leaving record. B-f3d9 U2a (主开发 r10243): THE FATE BY ITS WHY, in true
-   *  words, no new chip state (test-channel-touch's census). THE WHY → FATE MAP (W1's closed list, data/bin/agy-wrapper.js NOT_WRITTEN):
+   *  words, no new chip state (test-channel-touch's census), by THE WHY → FATE MAP (`NOT_WRITTEN_FATE`, keyed by exactly the whys
+   *  src/agy-not-written.js reads — U3, 主开发 r10543 line 6):
    *    · removed ⇒ the existing «Removed» (its queue_op_result says the same — idempotent);
    *    · stop / exit / exit-while-sending ⇒ nothing here: the put-back's own record (queue_dropped, by Stop or by 'exit') stamps the
    *      bubble and says its toast — its words are back in the input box;
    *    · steered-over / ended-before-written / not-signed-in / not-running ⇒ the wrapper lists it again under its own id: it WAITS
    *      AGAIN — «Queued», afloat below every card drawn since, until its «written».
-   *  A peer frame, a nudge or a retry (msgId null) keeps its own road (peer_result); an unknown why claims nothing. */
+   *  U3 (主开发 r10543 line 5): A FRAME THAT LEAVES UNWRITTEN WAS HANDED BACK — when the card the msgId names is a frame's (its own
+   *  originKind 'peer-message': its record's `peer`), the wrapper handed its words back to the hub, whatever the why (peerBack; a frame is
+   *  never listed again): the existing 'removed' state, which the renderer words for a frame's card «Not delivered — handed back to
+   *  VibeSpace». A frame with no id (an older wrapper), a nudge or a retry keeps its own road (peer_result); an unknown why
+   *  (`notWrittenWhyOf` null: a newer wrapper's) claims nothing and is named once in the hub's log. */
   _processNotWritten(rec, emit) {
     this._writtenRoad = true;
     const msgId = rec.msgId ? String(rec.msgId) : '';
     if (!msgId) return;
-    switch (rec.why) {
-      case 'removed': this._stampQueueChip(msgId, 'removed', emit); return;
-      case 'stop': case 'exit': case 'exit-while-sending': return;   // the put-back's own words (queue_dropped + its toast)
-      case 'steered-over':
-      case 'ended-before-written':   // an older record's why (W2 no longer makes it) — kept: older journals and older running wrappers hold it (主开发 r10284)
-      case 'not-signed-in':
-      case 'not-running': this._waitAgain(msgId, emit); return;
-      default: this._noteUnknownWhy(rec.why); return;   // its follow (主开发 r10403 (7)): a newer wrapper's why — one hub log line; the page says nothing new
-    }
+    const fate = notWrittenWhyOf(rec.why) === null ? null : NOT_WRITTEN_FATE[rec.why] || null;
+    if (!fate) { this._noteUnknownWhy(rec.why); return; }   // its follow (主开发 r10403 (7)): a newer wrapper's why — one hub log line; the page says nothing new
+    const id = this.userMessageIds.get(msgId), card = id ? this.messageIndex.get(id) : null;
+    if (card && card.originKind === 'peer-message') { this._stampQueueChip(msgId, 'removed', emit); return; }   // U3: a frame — handed back, whatever its why
+    if (fate === 'removed') this._stampQueueChip(msgId, 'removed', emit);
+    else if (fate === 'waits-again') this._waitAgain(msgId, emit);
+    // 'put-back': the put-back's own words (queue_dropped + its toast)
   }
   /** A put-back's bubble WAITS AGAIN (U2a): afloat once more — a bubble an earlier road had landed floats again too — wearing «Queued»,
    *  the running turn's facts on it. The chip is said again even when it already read «Queued»: a page that retired it by its own reading
@@ -620,6 +655,13 @@ class AcpMessageManager extends MessageWindow {
       if (via) msg.peerVia = via;
       const cr = channelRefOf(rec.peer.channel);   // B-c127: the channel notice's conversation (its name is the card's link)
       if (cr) msg.peerChannel = cr;
+      // B-f3d9 U3 (主开发 r10543 line 3, law 4): A FRAME's CARD LANDS AT ITS «written» — a `peer` record that names its frame's id (W2: ONE
+      // id on its `user` record, its queue item, its prompt_start and «written» / «not_written») registers the card as a person's bubble is
+      // registered; U1's and U2's roads carry it from there (listed ⇒ afloat below every card drawn since; its «written» ⇒ the head of the
+      // turn whose prompt_start names it). By the record, never by the id's form or a version: a record with no id (an older wrapper) is
+      // drawn at its arrival, as before
+      const frameId = typeof rec.msgId === 'string' ? rec.msgId : '';
+      if (frameId) { msg.webuiMsgId = frameId; this.userMessageIds.set(frameId, msg.id); if (this._turnLive) this._turnBubbles.add(msg.id); }
       this._lastPromptText = text;
       if (emit) this._emit({ op: 'create', message: msg });
       return;
@@ -737,10 +779,45 @@ class AcpMessageManager extends MessageWindow {
       const msg = this.messageIndex.get(o.id);
       if (!msg) continue;
       const b = msg.content && msg.content[0] ? msg.content[0] : { type: 'system_info' };
-      const content = [{ ...b, text: `Antigravity noted an error (the turn went on): «${o.words}»`, agyError: { words: o.words, wentOn: true } }];
+      // U3 (主开发 r10543 line 2): EACH ENTRY ITS OWN DECIDED WORDS — an error step's line takes its tail (its count kept); an AGY_ERROR
+      // notice its own sentence with the vendor's words
+      const content = o.stepError ? [stepErrorBlock((b.stepError && b.stepError.n) || 1, true)] : [{ ...b, text: `Antigravity noted an error (the turn went on): «${o.words}»`, agyError: { words: o.words, wentOn: true } }];
       msg.content = content; msg.status = 'complete';
       if (emit) this._emit({ op: 'edit', id: msg.id, fields: { content, status: 'complete' } });
     }
+  }
+
+  /** AN ERROR STEP IS ONE SMALL LINE IN ITS TURN (B-f3d9 U3, 主开发 r10543 line 2) — W2's «step_error» {sessionId, step, promptId, at}: agy
+   *  marked a step of its stream as an error and gave NO words. ONE DIM LINE where it stands in the stream (the normal create road: above
+   *  any afloat bubble), in the house form of a quiet line — a system notice with no level, as an 'info' notice is drawn (`_processNotice`
+   *  → the renderer's plain system line; its own words: chat-renderers renderSystemMsg 'agy-step-error'): never a card, no alarm colour, no
+   *  toast, no tray item, and NEVER the turn's failure (status complete, no level: no prompt_end status, no error card, no count moves).
+   *  (a) IT NEVER FLOODS A TURN — «NOTHING DRAWN BETWEEN», read at ONE place, here, when the next error step comes: the open line is still
+   *  the last card placed (`_lastPlaced`: any card created since stands below it; a bubble afloat is not placed, one that landed is), for
+   *  the same written prompt, still undecided, and no record of the agent's own stream came since (GOES_ON closes the run at its
+   *  dispatch). Then the step joins the line, which carries the count (one edit op). Records that draw nothing (usage, seen, a queue
+   *  listing) leave the run open. ITS TAIL BY U2's ONE RULE: the line joins the open list (`_agyErrorOpen`) — the turn going on ⇒ «… — the
+   *  turn went on»; a turn that ends failed keeps it as drawn. promptId null (no written prompt open on it): drawn, never decided. One
+   *  line per (sessionId, step): a second record of a step already drawn draws nothing. Live = rebuild: the same records, the same line. */
+  _processStepError(rec, emit) {
+    const step = Number.isInteger(rec.step) ? rec.step : null;
+    if (step !== null) {
+      const key = `${rec.sessionId || ''}:${step}`;
+      if (this._stepErrorsSeen.has(key)) return;
+      this._stepErrorsSeen.add(key);
+    }
+    const promptId = rec.promptId ? String(rec.promptId) : null;
+    const run = this._stepErrorRun, line = run ? this.messageIndex.get(run.id) : null;
+    if (line && run.promptId === promptId && this._lastPlaced() === line && (promptId === null || this._agyErrorOpen.some((o) => o.id === line.id))) {
+      run.n++;
+      line.content = [stepErrorBlock(run.n, false)];
+      if (emit) this._emit({ op: 'edit', id: line.id, fields: { content: line.content, status: 'complete' } });   // a status rides it: the page redraws a complete system line only then
+      return;
+    }
+    const msg = this._create({ role: 'system', status: 'complete', content: [stepErrorBlock(1, false)], noticeKind: 'agy-step-error' });
+    this._stepErrorRun = { id: msg.id, promptId, n: 1 };
+    if (promptId && this._turnLive) this._agyErrorOpen.push({ id: msg.id, stepError: true });
+    if (emit) this._emit({ op: 'create', message: msg });
   }
 
   /** THE SUBAGENT CARD (lane agy-subagent-cards — the owner 2026-10-21: «使用子代理的时候怎么没有子代理卡片查看细节»): the
@@ -1108,4 +1185,4 @@ class AcpSessionMessages {
 AcpMessageManager._seenUnknownUpdates = new Set();
 AcpMessageManager._seenUnknownWhys = new Set();   // B-f3d9 U2's follow (r10403 (7)): the unknown «not_written» whys this process has said once
 
-module.exports = { AcpMessageManager, AcpSessionMessages, parseAcpBufferRecords, collapseKindOf, toolNameOf, statusOf };
+module.exports = { AcpMessageManager, AcpSessionMessages, parseAcpBufferRecords, collapseKindOf, toolNameOf, statusOf, NOT_WRITTEN_FATE };   // U3: the fate map, for its pin (its keys = NOT_WRITTEN_READ)

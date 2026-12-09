@@ -57,9 +57,15 @@
 //      apart (a named bound) — it advances; the stopped bubble's next step drawn in the open beside its chip, and its picture retaken.
 //      An attach inside the prompt's waits is not placed here either (the same window: no file holds it) — §15 carries it, by the page's
 //      real attach step.
+// B-f3d9 U3 (主开发 r10543): ⑫ A FRAME's CARD AT ITS «written» · AN ERROR STEP's LINE — the fixture agy behind the REAL agy-wrapper, a turn held by
+//      the leg's own file ($AGY_STUB_SLOW_GATE, the 'mto-u3-' folder): the owner's own group road (the page's own requests: a group of that
+//      one conversation made quietly, then a post with a wake) hands the busy wrapper a peer's frame through the delivery ladder; the card
+//      waits afloat below the held turn's cards, «Queued» with the wait's words and no press, and after the release lands at the head of its
+//      own turn; a reload draws the same. Then the stand-in's measured 1.5.25 replay (its error step between two read_file steps) on a
+//      conversation the launcher pins to the measured id ('mto-u3e-': its result names it) draws ONE small dim line with its tail.
 // Shots: $VS_MIDTURN_SHOTS (a dir), else the kit's $VS_UI_SHOTS_DIR/test-midturn-order-chrome — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, ⑩'s three
-//      (agy-before-landing, agy-chip-asks, agy-after-landing) and ⑪'s four (u2-pushed-waiting, u2-floating-again, u2-landed-at-written,
-//      u2-stopped-not-delivered).
+//      (agy-before-landing, agy-chip-asks, agy-after-landing), ⑪'s four (u2-pushed-waiting, u2-floating-again, u2-landed-at-written,
+//      u2-stopped-not-delivered) and ⑫'s three (u3-frame-afloat, u3-frame-landed, u3-error-step).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -307,8 +313,11 @@ fs.writeFileSync(launcher, `#!/bin/sh\ncase "$1" in --version) echo "2.1.312 (Cl
 const AGY_HOLD = path.join(scratchDir('mto-agy-hold'), 'turn-done');
 // ⑪ (B-f3d9 U2): each of its two conversations holds its slow turns on a file of its own, chosen by the conversation's folder (agy's cwd)
 const U2_HOLD = path.join(scratchDir('mto-u2-hold'), 'turn-done'), U2K_HOLD = path.join(scratchDir('mto-u2k-hold'), 'turn-done');
+// ⑫ (B-f3d9 U3): the frame's conversation holds its slow turn on a file of its own ('mto-u3-'); the error step's conversation speaks the
+// MEASURED conversation's id ('mto-u3e-': the stand-in's measured 1.5.25 replay names it in its result, so the order closes that turn)
+const U3_HOLD = path.join(scratchDir('mto-u3-hold'), 'turn-done'), MEASURED_CID = '00000001-0000-4000-8000-000000000001';
 const agyLauncher = path.join(scratchDir('mto-agy-bin'), 'agy');
-fs.writeFileSync(agyLauncher, `#!${process.execPath}\nconst c = process.cwd();\nprocess.env.AGY_STUB_SLOW_GATE = c.includes('mto-u2k-') ? ${S(U2K_HOLD)} : c.includes('mto-u2-') ? ${S(U2_HOLD)} : ${S(AGY_HOLD)};\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
+fs.writeFileSync(agyLauncher, `#!${process.execPath}\nconst c = process.cwd();\nprocess.env.AGY_STUB_SLOW_GATE = c.includes('mto-u3-') ? ${S(U3_HOLD)} : c.includes('mto-u2k-') ? ${S(U2K_HOLD)} : c.includes('mto-u2-') ? ${S(U2_HOLD)} : ${S(AGY_HOLD)};\nif (c.includes('mto-u3e-')) process.env.AGY_STUB_CID = ${S(MEASURED_CID)};\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
 const [PORT, CDP_PORT] = await freePorts(2);
 let journal = '';
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...envNoBus } = process.env;   // a scratch hub never reaches the desktop bus
@@ -803,6 +812,116 @@ else {
   ok(!!v12 && v12.top >= 0 && v12.bottom >= 0, '⑪ …the stopped bubble is in the list\'s view for the picture', v12);
   await shot('u2-stopped-not-delivered');   // r10403 (2): retaken — it shows the next step beside the chip
   fs.writeFileSync(U2K_HOLD, 'done\n');   // the killed wrapper's agy ends its held turn and leaves at its input's end
+}
+
+// ── ⑫ B-f3d9 U3 (主开发 r10543): A FRAME's CARD AT ITS «written»; AN ERROR STEP's LINE — pictures for the owner ──
+// (i) THE FRAME: the fixture agy behind the REAL agy-wrapper on this hub, a turn HELD by the leg's own file (U3_HOLD — never a margin of
+// seconds). The hub's own road for a peer's frame, the owner's: the page's own requests make a group of that one conversation (quiet:
+// nobody is woken by its making) and post into it WITH a wake — the groups engine wakes the member through the delivery ladder (kind
+// 'peer'; rung 1.5, the wrapper's live lane: the ladder draws no card of its own there), and the busy wrapper queues the frame under its
+// ONE id (W2). (ii) THE ERROR STEP: the stand-in's measured 1.5.25 replay (its `measured1525` word: scripts/fixtures/antigravity-stream-
+// 1.5.25-subagents.ndjson, line 25 an error_message step between two read_file steps) on a conversation the launcher pins to the measured id.
+console.log('⑫ (B-f3d9 U3) Antigravity: a peer\'s frame handed while a turn is held waits afloat with no press, then lands at its «written»; the measured error step draws one small dim line with its tail');
+await load('en');
+const cwd7 = scratchDir('mto-u3-cwd'), cwd8 = scratchDir('mto-u3e-cwd');
+atExit.push(() => { try { fs.writeFileSync(U3_HOLD, 'done\n'); } catch { } for (const root of [cwd7, cwd8]) { try { endRootedProcesses(root); } catch { } } });
+// THE ROWS of a U3 window, top to bottom: the person's message by its tag, a frame's card ('frame' — the wrapper's peer record, registered by
+// its id; a card the hub itself draws for a peer has no id: 'peer-card', judged apart), the subagent's row, the error step's line
+// ('step-error', its words and whether it is drawn dim), an error card, each answer by the tag it echoes (after the wrapper's context
+// block); the chip's state, words, title and whether it can be pressed
+const U3_ROWS = `(() => { const v = window.__mto; const byId = new Map((v._messages || []).map((m) => [m.id, m]));
+  return [...v._messageList.children].filter((el) => el.dataset && el.dataset.msgId && byId.has(el.dataset.msgId)).map((el) => { const m = byId.get(el.dataset.msgId);
+    const t = (m.content || []).map((b) => (b.type === 'text' || b.type === 'system_info' ? b.text : '')).join(' ').replace(/<vibespace-context>[\\s\\S]*?<\\/vibespace-context>/g, '');
+    const tag = (/\\bU3[TFE]\\b/.exec(t) || [null])[0], chip = el.querySelector('[data-queue-state]'), line = m.noticeKind === 'agy-step-error';
+    const label = m.originKind === 'peer-message' ? (m.webuiMsgId ? 'frame' : 'peer-card') : m.role === 'user' ? (tag || 'user') : m.role === 'tool' ? ((m.backendMeta && m.backendMeta.title === 'invoke_subagent') || (m.taskInfo && m.taskInfo.subId) ? 'spawn' : 'tool')
+      : m.role === 'assistant' ? (tag ? 'said:' + tag : 'said') : line ? 'step-error' : m.role === 'system' && m.status === 'error' ? 'error' : null;
+    return label && { label, ...(line ? { words: el.textContent.trim(), dim: el.classList.contains('chat-system-notification') && !el.classList.contains('chat-harness-notice-high') && !el.classList.contains('chat-harness-notice-immediate') } : {}),
+      chip: chip ? chip.dataset.queueState : null, chipText: chip ? chip.textContent.trim() : null, chipTitle: chip ? chip.title : null, chipPress: chip ? !chip.disabled && typeof chip.onclick === 'function' : null };
+  }).filter(Boolean); })()`;
+const u3Rows = () => ev(U3_ROWS);
+const u3At = (o, l) => (o || []).findIndex((r) => r.label === l);
+const u3LastAt = (o, l) => (o || []).map((r) => r.label).lastIndexOf(l);
+const u3Tags = (o) => (o || []).map((r) => r.label + (r.chip ? `[${r.chip}]` : ''));
+const u3Core = (o) => (o || []).filter((r) => r.label !== 'peer-card');   // the order judged: the frame among the turn's own cards
+/** the card a row-picker names, brought into the list's view; → its place in that view (null: no such card) */
+const cardInView = (pick) => ev(`(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => ${pick}).pop(); const el = m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id); if (!el) return null;
+  el.scrollIntoView({ block: 'center' }); const a = el.getBoundingClientRect(), b = v._messageList.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0 }; })()`);
+const FRAME_PICK = `x.originKind === 'peer-message' && !!x.webuiMsgId`, LINE_PICK = `x.noticeKind === 'agy-step-error'`;
+ctl2.send(S({ type: 'create', backend: 'antigravity', mode: 'chat', cwd: cwd7, reqId: 'c7', name: 'midturn agy u3', sessionName: 'midturn agy u3', cols: 80, rows: 24 }));   // sessionName: the hub's own name field (src/ws-create.js) — ⑫ finds the conversation on the groups roster by it
+await until(() => frames.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === 'c7'), 20000);
+const created7 = frames.find((m) => m.type === 'created' && m.reqId === 'c7') || null;
+if (!ok(!!created7, '⑫ an Antigravity chat (the fixture agy behind the REAL agy-wrapper, its slow turn held by the leg\'s own file)', S(frames.filter((m) => m.reqId === 'c7')).slice(0, 400))) { /* the legs below say why */ }
+else {
+  OPEN = { sid: created7.sessionId, name: 'midturn agy u3', cwd: cwd7, backend: 'antigravity' };
+  ok(verdictOf((await open()).ok), '⑫ its window opened live');
+  await typeSend('U3T subagent slow a turn the frame waits behind');
+  ok(verdictOf(await until(async () => u3At(await u3Rows(), 'spawn') >= 0 && (await streaming()), 15000)), '⑫ the turn runs: it started a subagent, then works on (held)', u3Tags(await u3Rows()));
+  // THE OWNER's ROAD: the conversation's id from the groups roster (the live sessions the owner may add), a group of it made quietly, then
+  // the owner's post with a wake (the consent echo: one wake) — each the page's own request, the owner's door
+  const ROSTER_BOUND_MS = 20000;
+  // A GROUP NEEDS TWO AGENTS (the groups engine: «too-few-members»): the held conversation and ONE other live conversation of this hub —
+  // the other is never woken (its notify is the default 'next-turn'; the post @-picks the held conversation alone: ONE wake). The other's id
+  // is ONE conversation's alone: the claude stand-in answers one fixed id for each of its chats, and a member named by an id three
+  // sessions share is refused as «ambiguous»
+  let cid7 = null, other7 = null, rosterSeen = null;
+  await until(async () => { const r = await ev(`fetch('/api/channel-groups/roster').then((x) => x.json()).catch(() => null)`); rosterSeen = r && Array.isArray(r.sessions) ? r.sessions.map((x) => ({ name: x && x.name, cid: !!(x && x.cid) })) : r; const all = r && Array.isArray(r.sessions) ? r.sessions : []; const one = all.find((x) => x && x.name === 'midturn agy u3'); cid7 = one ? one.cid : null; const seen = new Map(); for (const x of all) if (x && x.cid) seen.set(x.cid, (seen.get(x.cid) || 0) + 1); const two = cid7 ? all.find((x) => x && x.cid && x.cid !== cid7 && seen.get(x.cid) === 1) : null; other7 = two ? two.cid : null; return !!cid7 && !!other7; }, ROSTER_BOUND_MS, 250);
+  const post = (url, body) => ev(`fetch(${S(url)}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${S(S(body))} }).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) })).catch((e) => ({ status: 0, error: String(e) }))`);
+  const made = cid7 && other7 ? await post('/api/channel-groups', { name: 'u3 frames', members: [cid7, other7], quiet: true, expectWakes: 0 }) : null;
+  const gid = made && made.body && made.body.group ? made.body.group.id : null;
+  ok(!!cid7 && gateOf(!!made && made.status === 200) && !!gid, '⑫ the owner\'s group road: the held conversation is on the roster by its id, and a group of it and one other live conversation (a group needs two agents) is made quietly (no wake at its making)', { cid: cid7, other: other7, made, boundMs: ROSTER_BOUND_MS, roster: cid7 && other7 ? undefined : rosterSeen });
+  const posted = gid ? await post(`/api/channel-groups/${encodeURIComponent(gid)}/post`, { text: '@agy U3F a word for the held agent', mentions: [{ id: cid7, start: 0, end: 4 }], expectWakes: 1 }) : null;
+  ok(gateOf(!!posted && posted.status === 200), '⑫ …the owner posts into it, @-picking the held conversation alone (ONE wake): the groups engine hands it a peer\'s frame through the delivery ladder, and the busy wrapper queues it', posted);
+  const FRAME_BOUND_MS = 20000;
+  const afloat = await until(async () => { const o = u3Core(await u3Rows()); const f = o[u3At(o, 'frame')]; return !!f && f.chip === 'queued' && u3At(o, 'frame') === o.length - 1; }, FRAME_BOUND_MS);
+  const before = u3Core(await u3Rows()), fr = before[u3At(before, 'frame')] || {};
+  console.log(`  AFLOAT: ${u3Tags(before).join(' · ')}`);
+  ok(verdictOf(afloat) && u3At(before, 'frame') > u3LastAt(before, 'spawn') && u3At(before, 'said:U3T') < 0 && fr.chipText === 'Queued' && fr.chipPress === false && /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started\)$/.test(fr.chipTitle || ''),
+    '⑫ THE FRAME WAITS AFLOAT: the peer\'s card is the LAST row, below the held turn\'s cards, «Queued» with the wait\'s words (the turn\'s age, its one subagent start) and NO press — the chip a state mark only (RED at c480c91d0: the card stands inside the running turn, no chip)', { rows: u3Tags(before), chip: fr, boundMs: FRAME_BOUND_MS });
+  const vA = await cardInView(FRAME_PICK);
+  ok(!!vA && vA.shown && vA.top >= 0 && vA.bottom >= 0, '⑫ …the waiting frame is in the list\'s view for the picture', vA);
+  await shot('u3-frame-afloat');
+  // THE RELEASE: only now does the held turn end — the wrapper drains the frame; its prompt_start and «written» name its id
+  fs.writeFileSync(U3_HOLD, 'done\n');
+  ok(verdictOf(await until(async () => u3At(await u3Rows(), 'said:U3F') >= 0 && !(await streaming()), 60000)), '⑫ the held turn ended and the frame ran as the next turn', u3Tags(await u3Rows()));
+  const landedAll = await u3Rows(), landed = u3Core(landedAll), g = u3At(landed, 'frame');
+  console.log(`  LANDED: ${u3Tags(landedAll).join(' · ')}`);
+  ok(g >= 0 && g === u3At(landed, 'said:U3T') + 1 && u3At(landed, 'said:U3F') > g && !landed[g].chip,
+    '⑫ THE FRAME LANDED AT ITS «written»: at the HEAD of its own turn — right below the held turn\'s answer, above its own, no chip (RED at c480c91d0: it stays inside the turn it arrived in, above that turn\'s answer)', u3Tags(landed));
+  const vL = await cardInView(FRAME_PICK);
+  ok(!!vL && vL.shown && vL.top >= 0 && vL.bottom >= 0, '⑫ …the picture shows the landing: the frame stands inside the list\'s view', vL);
+  await shot('u3-frame-landed');
+  const live12 = S(u3Tags(landedAll));
+  await load('en');
+  ok(verdictOf((await open()).ok), '⑫ the window after a reload');
+  ok(verdictOf(await until(async () => S(u3Tags(await u3Rows())) === live12, 15000)), '⑫ …a reload draws the same order (live = rebuild)', { reload: u3Tags(await u3Rows()), live: JSON.parse(live12) });
+}
+// (ii) THE MEASURED ERROR STEP — its own conversation, pinned to the measured id by the launcher
+ctl2.send(S({ type: 'create', backend: 'antigravity', mode: 'chat', cwd: cwd8, reqId: 'c8', name: 'midturn agy u3 error step', cols: 80, rows: 24 }));
+await until(() => frames.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === 'c8'), 20000);
+const created8 = frames.find((m) => m.type === 'created' && m.reqId === 'c8') || null;
+if (!ok(!!created8, '⑫ a second Antigravity chat, on the measured conversation\'s id (the replay\'s result names it)', S(frames.filter((m) => m.reqId === 'c8')).slice(0, 400))) { /* the legs below say why */ }
+else {
+  OPEN = { sid: created8.sessionId, name: 'midturn agy u3 error step', cwd: cwd8, backend: 'antigravity' };
+  ok(verdictOf((await open()).ok), '⑫ its window opened live');
+  await typeSend('U3E measured1525 the measured turn');
+  const STEP_BOUND_MS = 30000;
+  // THE TURN DRAWN WHOLE before the live order is read: the measured replay's own answer, then the stand-in's own reply, which comes
+  // AFTER the replay's result has ended the turn (so «not streaming» alone can hold between the two — a first read fell there once,
+  // at 2c93a3414, and the reload then held one answer more than that read)
+  const told = await until(async () => { const o = await u3Rows(); const at = u3At(o, 'step-error'), r = o[at]; return !!r && /— the turn went on$/.test(r.words || '') && o.slice(at + 1).filter((x) => /^said/.test(x.label)).length >= 2 && !(await streaming()); }, STEP_BOUND_MS);
+  const rowsE = await u3Rows(), lineE = rowsE[u3At(rowsE, 'step-error')] || {}, atE = u3At(rowsE, 'step-error');
+  console.log(`  ERROR STEP: ${u3Tags(rowsE).join(' · ')}`);
+  ok(verdictOf(told) && rowsE.filter((r) => r.label === 'step-error').length === 1 && lineE.words === 'Antigravity marked a step as an error — no details given — the turn went on' && lineE.dim === true,
+    '⑫ THE MEASURED ERROR STEP draws ONE small dim line — «Antigravity marked a step as an error — no details given — the turn went on»: its words only what the record says, its tail once the agent\'s answer went on (RED at c480c91d0: no line — the step said nowhere)', { rows: u3Tags(rowsE), line: lineE, boundMs: STEP_BOUND_MS });
+  ok(atE > u3LastAt(rowsE, 'tool') && atE < u3LastAt(rowsE, 'said') && u3At(rowsE, 'error') < 0,
+    '⑫ …where the step stands in the stream — below the read_file cards it followed, above the answer after it — and never the turn\'s failure: no error card in the turn', u3Tags(rowsE));
+  const vE = await cardInView(LINE_PICK);
+  ok(!!vE && vE.shown && vE.top >= 0 && vE.bottom >= 0, '⑫ …the line is drawn (not folded away) and in the list\'s view for the picture', vE);
+  await shot('u3-error-step');
+  const liveE = S(u3Tags(rowsE));
+  await load('en');
+  ok(verdictOf((await open()).ok), '⑫ the error step\'s window after a reload');
+  ok(verdictOf(await until(async () => S(u3Tags(await u3Rows())) === liveE, 15000)), '⑫ …a reload draws the same line in the same place (live = rebuild)', { reload: u3Tags(await u3Rows()), live: JSON.parse(liveE) });
 }
 
 ok(pageErrors.length === 0, 'no page exceptions', pageErrors.slice(0, 3));

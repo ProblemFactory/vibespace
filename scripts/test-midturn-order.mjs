@@ -48,7 +48,13 @@
 //      (5) two error notices in one live turn are each decided; (6) «Not delivered» only at an end the hub states (never at the may-run
 //      mark, the sign-in wall, a may-run row's rebuild); (7) an unknown why: one hub log line; (8) the zh and ja wait words say no life.
 //      RED at 83dfd12e4 (U2's tip) by name; where a leg is green there, the copy of the page that cuts its wiring is its RED
-import './scratch.mjs';
+//   §16 B-f3d9 U3 (主开发 r10543): over W2's records — an error step is ONE small dim line in its turn (its words only the record's; a run
+//      with nothing drawn between shares one line, its count said; its tail «— the turn went on» by U2's one rule; promptId null never
+//      decided; one line a step; never the turn's failure); a frame's card (its record's `peer` + its one id) waits afloat, «Queued» with
+//      no press, and lands at its «written»; written at once nothing moves; an older wrapper's frame keeps its place; left unwritten for
+//      any why it was handed back («Not delivered — handed back to VibeSpace»); still «Queued» at a stated end, «Not delivered» with no
+//      next step; the fate map's keys = the closed list's READ. RED at c480c91d0, each by the copy of the manager or the page that cuts it
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -607,8 +613,8 @@ await guard('§14 chip (U1b)', async () => {
   } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; }
   ok(chips.stop === 'Waiting for the running turn to end — pressing it stops that turn and sends this now' && chips.join === chips.none && gateOf(/injects it now/.test(chips.none)), 'the queued chip says the TRUE thing on its harness: where the steer is a stop, pressing it stops the running turn and sends this now; claude / codex keep their inject words (RED: «steering it injects it now» on every harness)', chips);
   const ci = read('src/lib/chat-input.js'), cvs = read('src/lib/chat-view.js'), cr = read('src/lib/chat-renderers.js');
-  ok(gateOf(/\.\.\.\(caps\.steerJoinsTurn === false \? \{ steerJoinsTurn: false \} : \{\}\)/.test(ci)) && cvs.split('{ steerStops: this._steerStops() }').length === 4 && cr.split('this._queueChipWords())').length === 3,   // r10469: the view's renderer hook `queueChipFor` hands the same words (two redraws + the hook)
-    '…the composer\'s copy of the caps carries the fact, and every chip draw hands the words its harness\'s fact (chat-view\'s two redraws through `_steerStops()` — the harness row\'s fact, r10099 (4) — the renderer\'s two first draws)');
+  ok(gateOf(/\.\.\.\(caps\.steerJoinsTurn === false \? \{ steerJoinsTurn: false \} : \{\}\)/.test(ci)) && cvs.split('{ steerStops: this._steerStops() }').length === 4 && cr.split('this._queueChipWords())').length === 4,   // r10469: the view's renderer hook `queueChipFor` hands the same words (two redraws + the hook); U3 (r10543): a frame's first draw (`_frameChip`) is the renderer's third
+    '…the composer\'s copy of the caps carries the fact, and every chip draw hands the words its harness\'s fact (chat-view\'s two redraws through `_steerStops()` — the harness row\'s fact, r10099 (4) — the renderer\'s two first draws and a frame\'s, U3)');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const KEYS = ['Waiting for the running turn to end — pressing it stops that turn and sends this now', 'Stop the running turn and send this now', 'Stop the running turn and send this now?', 'This agent takes no new message during a turn: sending it now stops the running turn (what it already did stays) and runs this message first.', 'Stop and send'];
   const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
@@ -815,15 +821,16 @@ await guard('§14 words (r10099 (4))', async () => {
 });
 
 await guard('§14 residual (the wrapper\'s half, r10099 (6))', () => {
-  // NAMED, NOT BUILT HERE: a notification queued BESIDE a person's message. The wrapper writes the peer `user` record with msgId ''
-  // and lists it with no msgId (data/bin/agy-wrapper.js publishQueue / its peer-message case), so no chip can join it and it never
-  // floats: it is drawn where it ARRIVED — above the person's afloat bubble — though the agent takes it AFTER that message
+  // AN OLDER WRAPPER's FRAME: a notification queued BESIDE a person's message, its peer `user` record with msgId '' and its item with no
+  // msgId (a wrapper before W2), so no chip can join it and it never floats: it is drawn where it ARRIVED — above the person's afloat
+  // bubble — though the agent takes it AFTER that message. Since W2 a frame carries ONE id and U3 floats its card (§16 (4)); this road stays
+  // the older wrapper's, by the record
   const P_REC = { type: 'acp', kind: 'user', msgId: '', content: [{ type: 'text', text: 'P the nightly job finished' }], peer: { name: 'Background Work · nightly', body: null, kind: 'notification' } };
   const Q_MP = { type: 'acp', kind: 'queue_changed', items: [{ id: 'q-m-m', msgId: 'm-m', preview: 'm-m', text: 'm-m', ts: 1, kind: 'user', from: null }, { id: 'q-p', msgId: '', preview: 'Message from Background Work · nightly', ts: 2, kind: 'peer', from: 'Background Work · nightly' }], turn_id: 'p1-4242', verbs: AGY_VERBS, fresh: true };
   const { mm } = liveA([...SCENE(), P_REC, Q_MP]);
   const m = mm.messages.find((x) => x.webuiMsgId === 'm-m');
   ok(gateOf(m) && S(aOrder(mm).slice(-2)) === S(['P', 'M[queued]']) && S(mm.afloatIds()) === S([m.id]),
-    'RESIDUAL — the wrapper\'s unit turns this red when it cures it (lane bl-windows: the peer frame\'s shared id): TODAY a notification queued after the person\'s message is drawn where it arrived, ABOVE the person\'s afloat bubble, though the agent takes it after', aOrder(mm));
+    'RESIDUAL — AN OLDER WRAPPER\'s FRAME (msgId \'\', before W2\'s one id; §16 (4) floats a frame that names its id): a notification queued after the person\'s message is drawn where it arrived, ABOVE the person\'s afloat bubble, though the agent takes it after', aOrder(mm));
 });
 
 // ── §15 B-f3d9 U2 (主开发 r10243 — «YES, as written, one unit, a FULL round»): THE PAGE's OTHER HALF ──
@@ -1318,6 +1325,246 @@ await guard('§15 follow 2 (r10469) a first draw and the press read the held wor
   console.warn = (...x) => warns.push(x.join(' '));
   try { createMessageManager('antigravity', 'mo-u2f2-c')._noteUnknownWhy('zz-one-past-the-cap'); } finally { console.warn = ow; seen.clear(); for (const x of keep) seen.add(x); }
   ok(warns.length === 0, '(3) the unknown whys a process names once are capped at 64 by construction — one past the cap writes no line (RED at a58c2aa83: no cap)', warns);
+});
+
+// ── §16 B-f3d9 U3 (主开发 r10543 — «GO, with these rulings by your line numbers»): AN ERROR STEP's LINE · A FRAME's CARD AT ITS «written» ──
+// The records are W2's, exactly as data/bin/agy-wrapper.js writes them: «step_error» {sessionId, step, promptId, at} (no words); a peer's /
+// a notification's frame carries ONE id (src/agy-frame-id.js — its prefix read from there, never typed here) on its `user` record (with
+// `peer`), its queue item (kind 'peer', no text), its prompt_start / «written», and its «not_written». Every RED is at c480c91d0 (the form:
+// the train tip, W2's four, the U2 chain), run here by the copy that cuts the exact line this unit added (`mutantAcp`, a page copy).
+console.log('§16 B-f3d9 U3: an error step is one small line in its turn (a run shares it, its tail by U2\'s rule); a frame\'s card waits afloat and lands at its «written», its chip a state mark only; handed back; the closed list from its one place');
+const FRAME_ID = require(path.join(REPO, 'src/agy-frame-id.js')), NWL = require(path.join(REPO, 'src/agy-not-written.js'));
+const FID = (n) => `${FRAME_ID.PEER_FRAME_ID_PREFIX}4242-${n}`;   // minted as the wrapper mints it (W2: ONE constant — read, never typed)
+const U3 = {
+  frame: (msgId, text, name = 'session B', kind = 'peer') => ({ type: 'acp', kind: 'user', msgId, content: [{ type: 'text', text }], peer: { name, body: text, kind } }),
+  // the wrapper's whole queue at a change, [msgId, kind] a row — a frame's row carries no text (publishQueue), a person's its words
+  queue: (turn, ...rows) => ({ type: 'acp', kind: 'queue_changed', items: rows.map(([m, k]) => ({ id: 'q-' + (m || 'x'), msgId: m, preview: m || 'Message from session B', ...(k === 'user' ? { text: m } : {}), ts: 1, kind: k, from: k === 'user' ? null : 'session B' })), turn_id: turn ? `p${turn}-4242` : null, verbs: AGY_VERBS, fresh: true }),
+  queued: () => ({ type: 'acp', kind: 'peer_result', ok: true, mode: 'queued' }),
+  step: (step, n) => ({ type: 'acp', kind: 'step_error', sessionId: ACID, step, promptId: n ? `p${n}-4242` : null, at: T0 + step }),
+  seen: (n) => ({ type: 'acp', kind: 'seen', promptId: `p${n}-4242`, tiedBy: 'order', step: 0 }),
+  usage: () => ({ type: 'acp', kind: 'usage', sessionId: ACID, total: { input: 10, output: 5, thinking: 0, cacheRead: 0, total: 15 }, turn: { input: 10, output: 5, thinking: 0, cacheRead: 0, total: 15 }, last: null, durationSeconds: 1 }),
+  info: (text) => ({ type: 'acp', kind: 'notice', level: 'info', text, noticeKind: 'subagents' }),
+};
+const u3Label = (m) => (m.noticeKind === 'agy-step-error' ? `err:${m.content[0].stepError.n}${m.content[0].stepError.wentOn ? '+' : ''}` : aLabel(m));
+const u3Order = (mm) => mm.messages.filter((m) => !isInit(m)).map(u3Label);
+const stepLines = (mm) => mm.messages.filter((m) => m.noticeKind === 'agy-step-error');
+/** A COPY OF THE MANAGER with one line cut or changed (a leg's RED: the line this unit added, taken back) — built from the file's own text
+ *  over the real modules beside it; its edit through scripts/scratch.mjs anchored(): a line gone or doubled THROWS by the control's name */
+const mutantAcp = (cut, put = '', name = '§16 a U3 leg\'s RED copy of the manager') => {
+  const file = path.join(REPO, 'src/acp-message-manager.js'), src = fs.readFileSync(file, 'utf8');
+  const mod = { exports: {} };
+  new Function('require', 'module', 'exports', '__dirname', '__filename', anchored(src, cut, () => put, name))((x) => require(x.startsWith('.') ? path.join(REPO, 'src', x) : x), mod, mod.exports, path.join(REPO, 'src'), file);
+  return mod.exports.AcpMessageManager;
+};
+function liveWith(Ctor, records, id) {
+  const mm = new Ctor(id);
+  const ops = [], metas = []; mm.onOp((o) => (o.op === 'meta' ? metas : ops).push(o));
+  for (const r of records) mm.processLive(clone(r));
+  return { mm, ops, metas };
+}
+const E_HEAD = () => [SES(), A.preview('A go', 'm-a'), A.user('A go', 'm-a'), W.start(1, 'm-a'), W.written(1, 'm-a'), A.chunk(2, 'Working')];
+const STEP_CASE = "      case 'step_error': return this._processStepError(record, emit);   // B-f3d9 U3 (主开发 r10543 line 2): W2's error step — one small dim line in its turn\n";
+
+await guard('§16 (1) one error step: one dim line in its turn (U3 line 2)', async () => {
+  const GOES = [...E_HEAD(), U3.step(3, 1), A.chunk(4, 'Carrying on'), W.end(1)];
+  const FAILS = [...E_HEAD(), U3.step(3, 1), W.end(1, 'error', { message: 'model unavailable' })];
+  const NULLP = [...E_HEAD(), W.end(1), U3.step(5, null), W.start(2), W.written(2), A.chunk(6, 'Next turn'), W.end(2)];
+  const TWICE = [...E_HEAD(), U3.step(3, 1), U3.step(3, 1), A.chunk(4, 'Carrying on'), W.end(1)];
+  const goes = liveM(GOES, 'mo-u3-e1'), line = stepLines(goes.mm)[0] || null;
+  const made = goes.ops.filter((o) => !!line && o.op === 'create' && o.message.id === line.id), tailed = goes.ops.filter((o) => !!line && o.op === 'edit' && o.id === line.id);
+  ok(gateOf(line) && S(u3Order(goes.mm)) === S(['A', 'said:Working', 'err:1+', 'said:Carrying o']) && line.role === 'system' && line.status === 'complete' && line.content[0].text === 'Antigravity marked a step as an error — no details given — the turn went on'
+    && made.length === 1 && made[0].message.status === 'complete' && tailed.length === 1 && tailed[0].fields.status === 'complete',
+    'ONE ERROR STEP ⇒ ONE DIM LINE where it stands (a system line, status complete: «Antigravity marked a step as an error — no details given»), created once; the agent\'s own stream going on gives it its tail «— the turn went on» in ONE edit op (U2\'s rule: the line joined the open list) (RED at c480c91d0: no line — the kind fell to the switch\'s default)', { order: u3Order(goes.mm), line: line && line.content });
+  const fails = liveM(FAILS, 'mo-u3-e2'), fl = stepLines(fails.mm)[0] || null;
+  ok(gateOf(fl) && fl.status === 'complete' && fl.content[0].text === 'Antigravity marked a step as an error — no details given' && S(u3Order(fails.mm)) === S(['A', 'said:Working', 'err:1', 'sys:Error: mod']),
+    '…A TURN THAT ENDS FAILED keeps the line\'s words as drawn, and the turn\'s own error card stands below it (the line is never that card)', u3Order(fails.mm));
+  const np = liveM(NULLP, 'mo-u3-e3'), nl = stepLines(np.mm)[0] || null;
+  ok(gateOf(nl) && nl.content[0].text === 'Antigravity marked a step as an error — no details given' && S(u3Order(np.mm)) === S(['A', 'said:Working', 'err:1', 'said:Next turn']),
+    '…promptId null (no written prompt open on it): the line is drawn and NEVER decided — a later turn going on gives it no tail (no turn to decide by)', u3Order(np.mm));
+  const tw = liveM(TWICE, 'mo-u3-e4'), tl = stepLines(tw.mm);
+  ok(tl.length === 1 && tl[0].content[0].stepError.n === 1 && S(u3Order(tw.mm)) === S(['A', 'said:Working', 'err:1+', 'said:Carrying o']) && tw.ops.filter((o) => o.op === 'create' && o.message.noticeKind === 'agy-step-error').length === 1,
+    '…ONE LINE PER (sessionId, step): a second record of a step already drawn draws nothing — never a second line, never a count of 2', tl.map((m) => m.content[0]));
+  ok(await liveIsRebuild(GOES, 'mo-u3-e1') && await liveIsRebuild(FAILS, 'mo-u3-e2') && await liveIsRebuild(NULLP, 'mo-u3-e3') && await liveIsRebuild(TWICE, 'mo-u3-e4'), '…live = rebuild: convertHistory and convertHistoryAsync draw the same lines, words and statuses for each');
+  const RED = mutantAcp(STEP_CASE), red = RED ? liveWith(RED, GOES, 'mo-u3-e1r') : null;
+  ok(gateOf(red) && stepLines(red.mm).length === 0 && S(u3Order(red.mm)) === S(['A', 'said:Working', 'said:Carrying o']), '…its RED, run here: the manager with the record\'s case cut (c480c91d0\'s switch) draws NO line — the error step said nowhere', red && u3Order(red.mm));
+  const NW = await import(path.join(REPO, 'src/lib/notice-words.js'));
+  const fill = (k, p) => k.replace(/\{(\w+)\}/g, (x, n) => (p && n in p ? String(p[n]) : x));
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const drawn = line ? await withDoc(() => { const r = ChatRenderers.prototype.renderSystemMsg.call(Object.create(ChatRenderers.prototype), line); return r && r.el ? { cls: r.el.className, html: r.el.innerHTML } : null; }) : null;
+  ok(NW.stepErrorWords({ n: 1 }, fill) === 'Antigravity marked a step as an error — no details given' && NW.stepErrorWords({ n: 3 }, fill) === 'Antigravity marked 3 steps as errors — no details given' && !!line && NW.stepErrorWords({ n: 1, wentOn: true }, fill) === line.content[0].text
+    && gateOf(drawn) && /\bchat-system-notification\b/.test(drawn.cls) && !/chat-harness-notice|chat-msg-error/.test(drawn.cls) && drawn.html.includes('Antigravity marked a step as an error — no details given — the turn went on'),
+    '…THE PAGE words it in the reader\'s language from its facts (src/lib/notice-words.js stepErrorWords: the record\'s English is the same sentence) and draws it in the house form of a quiet line — `chat-system-notification` (dim, small), no alarm class', drawn);
+});
+
+await guard('§16 (2) a run of error steps shares ONE line, its count said; something drawn between ends it (U3 line 2 (a))', async () => {
+  const ROW3 = [...E_HEAD(), U3.step(3, 1), U3.seen(1), U3.step(4, 1), U3.usage(), W.queue(1), U3.step(5, 1), A.chunk(6, 'After them'), W.end(1)];
+  const r3 = liveM(ROW3, 'mo-u3-r3'), l3 = stepLines(r3.mm)[0] || null;
+  const edits = r3.ops.filter((o) => !!l3 && o.op === 'edit' && o.id === l3.id);
+  ok(gateOf(l3) && stepLines(r3.mm).length === 1 && S(u3Order(r3.mm)) === S(['A', 'said:Working', 'err:3+', 'said:After them']) && l3.content[0].text === 'Antigravity marked 3 steps as errors — no details given — the turn went on' && edits.length === 3 && edits.every((o) => o.fields.status === 'complete'),
+    'THREE ERROR STEPS IN A ROW ⇒ ONE LINE carrying 3 — records that draw nothing between them (a «seen», a usage record, a queue listing) leave the run open; the count rides one edit op a step, the tail one more (RED at c480c91d0: no line; the join cut: three lines)', { order: u3Order(r3.mm), text: l3 && l3.content[0].text, edits: edits.length });
+  const BETWEEN = [...E_HEAD(), U3.step(3, 1), A.chunk(4, 'Between them'), U3.step(5, 1), W.end(1)];
+  const bw = liveM(BETWEEN, 'mo-u3-bw');
+  ok(S(u3Order(bw.mm)) === S(['A', 'said:Working', 'err:1+', 'said:Between th', 'err:1+']), '…A CHUNK BETWEEN TWO ⇒ TWO LINES: the agent\'s own stream going on closes the run (and gives the first its tail); the second is decided by the turn\'s own end', u3Order(bw.mm));
+  const CARD = [...E_HEAD(), U3.step(3, 1), U3.info('Antigravity started 1 subagent'), U3.step(4, 1), W.end(1)];
+  const cd = liveM(CARD, 'mo-u3-cd');
+  ok(stepLines(cd.mm).length === 2, '…ANY CARD DRAWN BETWEEN (a notice) ends it too: two lines, the notice between them', u3Order(cd.mm));
+  const AFLOAT = [...E_HEAD(), U3.step(3, 1), ...SENT(), U3.step(4, 1)];
+  const af = liveM(AFLOAT, 'mo-u3-af'), m = byMsgId(af.mm, 'm-m');
+  ok(gateOf(m) && S(u3Order(af.mm)) === S(['A', 'said:Working', 'err:2', 'M[queued]']) && S(af.mm.afloatIds()) === S([m.id]),
+    '…A BUBBLE AFLOAT IS NOT DRAWN BETWEEN: a message pushed meanwhile waits BELOW the line, and the next error step joins it (never two lines standing together) — «nothing drawn between» is the line still being the last card placed', u3Order(af.mm));
+  ok(await liveIsRebuild(ROW3, 'mo-u3-r3') && await liveIsRebuild(BETWEEN, 'mo-u3-bw') && await liveIsRebuild(CARD, 'mo-u3-cd') && await liveIsRebuild(AFLOAT, 'mo-u3-af', { statuses: false }), '…live = rebuild for each');
+  const JOIN = "    if (line && run.promptId === promptId && this._lastPlaced() === line && (promptId === null || this._agyErrorOpen.some((o) => o.id === line.id))) {\n";
+  const RED = mutantAcp(JOIN, '    if (false) {\n'), red = RED ? liveWith(RED, ROW3, 'mo-u3-r3r') : null;
+  ok(gateOf(red) && stepLines(red.mm).length === 3, '…its RED, run here: the join cut — THREE lines flood the turn', red && u3Order(red.mm));
+});
+
+await guard('§16 (3) the line is never the turn\'s failure (U3 line 2)', async () => {
+  const lv = liveM(E_HEAD(), 'mo-u3-nf'), st0 = S(lv.mm.status()), n0 = lv.ops.length, k0 = lv.metas.length;
+  lv.mm.processLive(clone(U3.step(3, 1)));
+  const said = lv.ops.slice(n0), metas = lv.metas.slice(k0), st1 = S(lv.mm.status());
+  for (const r of [A.chunk(4, 'Done'), W.end(1)]) lv.mm.processLive(clone(r));
+  const errs = lv.mm.messages.filter((m) => m.status === 'error'), ends = lv.metas.filter((o) => o.subtype === 'turn_complete');
+  ok(said.length === 1 && said[0].op === 'create' && said[0].message.status === 'complete' && metas.length === 0 && st0 === st1 && errs.length === 0 && ends.length === 1 && !lv.mm.messages.some((m) => /^Error:/.test(textOf(m))),
+    'THE LINE IS NOT THE TURN\'s FAILURE: the error step says ONE create (status complete, no level) and no meta — the status the bar reads does not move; an end_turn after it draws no error card and the turn ends as it ended (one turn_complete) (RED: a copy that draws the line as an error card)', { said: said.map((o) => o.op), metas: metas.map((o) => o.subtype), errs: errs.map(textOf) });
+  const LINE = "    const msg = this._create({ role: 'system', status: 'complete', content: [stepErrorBlock(1, false)], noticeKind: 'agy-step-error' });\n";
+  const RED = mutantAcp(LINE, LINE.replace("status: 'complete'", "status: 'error'")), red = RED ? liveWith(RED, [...E_HEAD(), U3.step(3, 1)], 'mo-u3-nfr') : null;
+  ok(gateOf(red) && red.mm.messages.some((m) => m.status === 'error'), '…its RED, run here: the line drawn as an error card — the leg reads a failed turn', red && red.mm.messages.filter((m) => m.status === 'error').map(textOf));
+});
+
+await guard('§16 (4) a frame listed while a turn runs floats below its later cards and lands at its «written» (U3 line 3, law 4)', async () => {
+  const scene = (kind, F) => ({
+    head: [SES(), A.preview('A start a reviewer', 'm-a'), A.user('A start a reviewer', 'm-a'), W.start(1, 'm-a', null, 0), W.written(1, 'm-a', null, 0), A.chunk(2, 'Starting a reviewer'), A.spawn(3), A.sub(3, 's1'),
+      U3.frame(F, 'F the frame\'s words', kind === 'notification' ? 'Background Work · nightly' : 'session B', kind), U3.queue(1, [F, 'peer']), U3.queued(), A.chunk(5, 'The reviewer reported')],
+    land: [W.end(1), U3.queue(null), W.start(2, F, 'q-' + F, 60), W.written(2, F, 'q-' + F, 60), A.chunk(19, 'reply to the frame'), W.end(2)],
+  });
+  const MID = ['A', 'said:Starting a', 'sub:s1', 'said:The review', 'F[queued]'], END = ['A', 'said:Starting a', 'sub:s1', 'said:The review', 'F', 'said:reply to t'];
+  const res = {};
+  for (const kind of ['peer', 'notification']) {
+    const F = FID(kind === 'peer' ? 1 : 2), { head, land } = scene(kind, F);
+    const lv = liveM(head, 'mo-u3-f-' + kind), f = byMsgId(lv.mm, F);
+    const mid = { order: u3Order(lv.mm), afloat: !!f && S(lv.mm.afloatIds()) === S([f.id]), wait: !!(f && f.queueWait && f.queueWait.subs === 1), frame: !!f && f.originKind === 'peer-message' && f.peerVia === kind };
+    for (const r of land) lv.mm.processLive(clone(r));
+    res[kind] = { mid, end: u3Order(lv.mm), chip: f ? f.queueState : undefined, replay: S(replayA(lv.ops)) === S(idsOf(lv.mm)), same: await liveIsRebuild([...head, ...land], 'mo-u3-f-' + kind) };
+  }
+  ok(['peer', 'notification'].every((k) => S(res[k].mid.order) === S(MID) && res[k].mid.afloat && res[k].mid.wait && res[k].mid.frame),
+    'A FRAME LISTED WHILE A TURN RUNS waits AFLOAT, «Queued», below every card the turn draws since — the text after it stands above it — with U2\'s wait facts on it (the turn\'s age, its one subagent start); a peer\'s frame and a notification\'s frame alike, by the record\'s `peer` (RED at c480c91d0: drawn where it arrived, inside the running turn, no chip)', { peer: res.peer.mid, notification: res.notification.mid });
+  ok(['peer', 'notification'].every((k) => S(res[k].end) === S(END) && res[k].chip === null && res[k].replay && res[k].same),
+    '…and it LANDS AT ITS «written»: at the head of the turn whose prompt_start names it — right below the turn it waited behind, above its own answer, no chip; a client replaying the ops holds the order; live = rebuild', { peer: res.peer.end, notification: res.notification.end });
+  const REG = "      if (frameId) { msg.webuiMsgId = frameId; this.userMessageIds.set(frameId, msg.id); if (this._turnLive) this._turnBubbles.add(msg.id); }\n";
+  const RED = mutantAcp(REG), sc = scene('peer', FID(1)), red = RED ? liveWith(RED, [...sc.head, ...sc.land], 'mo-u3-fr') : null;
+  ok(gateOf(red) && S(u3Order(red.mm)) === S(['A', 'said:Starting a', 'sub:s1', 'F', 'said:The review', 'said:reply to t']),
+    '…its RED, run here: the registration cut (c480c91d0\'s peer branch) — the frame stands INSIDE the running turn with the turn\'s later text below it, and the turn that took it opens with no card at its head', red && u3Order(red.mm));
+});
+
+await guard('§16 (5) a frame written at once (agy idle): nothing moves — the control', async () => {
+  const F = FID(3), IDLE = [SES(), U3.frame(F, 'F written at once'), W.start(1, F, null, 0), W.written(1, F, null, 0), A.chunk(2, 'reply to the frame'), W.end(1)];
+  const lv = liveM(IDLE, 'mo-u3-idle'), f = byMsgId(lv.mm, F);
+  ok(gateOf(f) && S(u3Order(lv.mm)) === S(['F', 'said:reply to t']) && !f.queueState && !lv.ops.some((o) => o.op === 'move') && lv.mm.afloatIds().length === 0 && await liveIsRebuild(IDLE, 'mo-u3-idle'),
+    'A FRAME WRITTEN AT ONCE (agy idle — its `user` record, its prompt_start and «written» back to back): already at its turn\'s head — its id registered, no chip, no move op, nothing afloat; live = rebuild (the control: green at c480c91d0 too)', { order: u3Order(lv.mm), chip: f && f.queueState });
+});
+
+await guard('§16 (6) the frame\'s chip is a state mark only; a person\'s keeps its press (U3 line 4)', async () => {
+  const cvs = read('src/lib/chat-view.js'), F = FID(1);
+  const NEW_RET = "    return row && (row.steerable === false || (typeof row.kind === 'string' && row.kind !== '' && row.kind !== 'user')) ? null : (m) => this._steerQueuedMessage(m);\n";
+  const OLD_RET = "    return row && row.steerable === false ? null : (m) => this._steerQueuedMessage(m);\n";
+  const EXTRA = "_queueCaps() { return { steer: true }; } _msgIdOf(m) { return String(m.webuiMsgId || ''); } _steerQueuedMessage() { }";
+  const QS = liftCv(cvs, ['_queueChipSteer(msg)'], {}, EXTRA), QR = liftCv(anchored(cvs, NEW_RET, () => OLD_RET, '§16 (6) the press guard as c480c91d0 had it'), ['_queueChipSteer(msg)'], {}, EXTRA);
+  // the rows as the wrappers list them: agy's frame ('peer', no text), a person's line ('user'), and a row that carries no kind
+  const rows = [{ id: 'q-f', msgId: F, preview: 'Message from session B', ts: 1, kind: 'peer', from: 'session B' }, { id: 'q-m', msgId: 'm-m', preview: 'm', text: 'm', ts: 1, kind: 'user', from: null }, { id: 'q-x', msgId: 'm-x', preview: 'x' }];
+  const ask = (C) => { const v = Object.assign(new C(), { _queue: rows, _queueHeld: new Set() }); return { frame: v._queueChipSteer({ webuiMsgId: F, originKind: 'peer-message' }), person: v._queueChipSteer({ webuiMsgId: 'm-m' }), bare: v._queueChipSteer({ webuiMsgId: 'm-x' }) }; };
+  const now = QS ? ask(QS) : null, base = QR ? ask(QR) : null;
+  ok(gateOf(now) && now.frame === null && typeof now.person === 'function' && typeof now.bare === 'function' && gateOf(base) && typeof base.frame === 'function',
+    'THE PAGE\'s REAL `_queueChipSteer` (lifted): a queue row whose OWN kind is present and not \'user\' (the frame\'s \'peer\') offers NO press; a person\'s row (\'user\') keeps its press, and so does a row that carries no kind (RED, run here: the same view with c480c91d0\'s line put back offers the frame a press)', { now: now && { frame: now.frame, person: typeof now.person, bare: typeof now.bare }, base: base && typeof base.frame });
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const r = await withDoc(() => {
+    const wait = { since: T0, subs: 1 }, press = () => { };
+    const fm = { id: 'f', role: 'user', originKind: 'peer-message', peerVia: 'peer', webuiMsgId: F, queueState: 'queued', queueWait: wait };
+    const pm = { id: 'p', role: 'user', webuiMsgId: 'm-m', queueState: 'queued', queueWait: wait };
+    const fc = ChatRenderers.applyQueueChip(mkElF(), fm, press, null, { steerStops: true }), pc = ChatRenderers.applyQueueChip(mkElF(), pm, press, null, { steerStops: true });
+    // THE FIRST DRAW (an attach, a rebuild): the renderer's own draw of a frame's card wears the chip at once — a state mark only
+    const self = Object.assign(Object.create(ChatRenderers.prototype), { _queueChipFor: () => ({ steer: press, words: { steerStops: true } }) });
+    const el = mkElF(); ChatRenderers.prototype._frameChip.call(self, el, fm);
+    const bare = mkElF(); ChatRenderers.prototype._frameChip.call(self, bare, { ...fm, queueState: null });
+    return { frame: { queued: fc.innerHTML.includes('Queued'), title: fc.title, disabled: fc.disabled, press: typeof fc.onclick }, person: { title: pc.title, disabled: pc.disabled, press: typeof pc.onclick },
+      first: el.children[0] ? { state: el.children[0].dataset.queueState, disabled: el.children[0].disabled, title: el.children[0].title } : null, none: bare.children.length };
+  });
+  const WAITS = /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started\)$/;
+  ok(r.frame.queued && WAITS.test(r.frame.title) && r.frame.disabled === true && r.frame.press !== 'function' && /— pressing it stops that turn and sends this now$/.test(r.person.title) && r.person.disabled === false && r.person.press === 'function',
+    '…THE RENDERER reads the card\'s own originKind: a frame\'s chip wears «Queued» with U2\'s wait words and NO press even where a press is handed (on the live road the chip\'s edit lands before the queue op that lists its row); a person\'s chip keeps its press and its words (RED at c480c91d0: the frame\'s chip takes the press it is handed — the person\'s control shows that road)', r);
+  const cr = read('src/lib/chat-renderers.js');
+  ok(gateOf(r.first) && r.first.state === 'queued' && r.first.disabled === true && WAITS.test(r.first.title) && r.none === 0 && cr.includes('return this._frameChip(this._renderVibespaceNotice(msg, rawText), msg);') && cr.includes('return this._frameChip(this._renderPeerMsg(msg, rawText), msg);'),
+    '…THE FIRST DRAW: a frame\'s card drawn while already «Queued» (an attach, a rebuild) wears its chip at once, with no press — both of the renderer\'s frame draws (`_renderPeerMsg`, `_renderVibespaceNotice`) go through `_frameChip`; a card with no queue state draws none (RED at c480c91d0: neither draw put a chip on the card — the view\'s `_applyQueueChipsNow` reached it only at a later refresh)', r.first);
+});
+
+await guard('§16 (7) a frame that leaves unwritten was handed back — every why the list reads (U3 line 5)', async () => {
+  const F = FID(1);
+  const head = [SES(), A.preview('A go', 'm-a'), A.user('A go', 'm-a'), W.start(1, 'm-a'), W.written(1, 'm-a'), A.chunk(2, 'Working'), U3.frame(F, 'F the frame\'s words'), U3.queue(1, [F, 'peer']), U3.queued()];
+  const leave = (why) => [W.notWritten(F, why, why === 'removed' || why === 'stop' || why === 'exit' ? null : 2), U3.queue(1)];
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const wordsOf = (msg) => withDoc(() => { const c = ChatRenderers.applyQueueChip(mkElF(), msg, null, null, { steerStops: true }); return c ? { label: c.innerHTML.replace(/<[^>]*>/g, '').trim(), title: c.title } : null; });
+  const said = {};
+  for (const why of NWL.NOT_WRITTEN_READ) {
+    const recs = [...head, ...leave(why)], lv = liveM(recs, 'mo-u3-nw-' + why), f = byMsgId(lv.mm, F);
+    said[why] = { chip: f ? f.queueState : undefined, words: f ? await wordsOf(f) : null, same: await liveIsRebuild(recs, 'mo-u3-nw-' + why, { statuses: false }) };
+  }
+  const HANDED = 'Not delivered — handed back to VibeSpace';
+  ok(Object.keys(said).length === 8 && Object.values(said).every((x) => x.chip === 'removed' && !!x.words && x.words.label === HANDED && x.words.title === HANDED && x.same),
+    'EACH OF THE SEVEN MADE WHYS AND THE OLDER EIGHTH (read from src/agy-not-written.js), on a frame\'s card: the existing \'removed\' state, worded «Not delivered — handed back to VibeSpace» — never «Queued» for good, never «Removed»; live = rebuild', said);
+  const FRAME_LINE = "    if (card && card.originKind === 'peer-message') { this._stampQueueChip(msgId, 'removed', emit); return; }   // U3: a frame — handed back, whatever its why\n";
+  const RED = mutantAcp(FRAME_LINE), stuck = [];
+  if (RED) for (const why of NWL.NOT_WRITTEN_READ) { const f = byMsgId(liveWith(RED, [...head, ...leave(why)], 'mo-u3-nwr-' + why).mm, F); if (f && f.queueState === 'queued') stuck.push(why); }
+  ok(gateOf(RED) && stuck.length === 7 && !stuck.includes('removed'), '…its RED, run here: the registration kept, the frame\'s fate cut — seven of the eight leave the card «Queued» for good (the put-back\'s and the wait-again\'s roads are a person\'s line\'s)', stuck);
+});
+
+await guard('§16 (8) an older wrapper\'s frame (no id) is drawn at its arrival — the control', async () => {
+  const OLD = [SES(), A.preview('A start a reviewer', 'm-a'), A.user('A start a reviewer', 'm-a'), W.start(1, 'm-a', null, 0), W.written(1, 'm-a', null, 0), A.chunk(2, 'Starting a reviewer'), A.spawn(3), A.sub(3, 's1'),
+    U3.frame('', 'F the frame\'s words'), U3.queue(1, ['', 'peer']), U3.queued(), A.chunk(5, 'The reviewer reported'), W.end(1), U3.queue(null), W.start(2, null, 'q-x', 60), W.written(2, null, 'q-x', 60), A.chunk(19, 'reply to the frame'), W.end(2)];
+  const lv = liveM(OLD, 'mo-u3-old'), f = lv.mm.messages.find((m) => m.originKind === 'peer-message') || null;
+  ok(gateOf(f) && !f.webuiMsgId && !f.queueState && S(u3Order(lv.mm)) === S(['A', 'said:Starting a', 'sub:s1', 'F', 'said:The review', 'said:reply to t']) && !lv.ops.some((o) => o.op === 'move' && o.id === f.id) && await liveIsRebuild(OLD, 'mo-u3-old'),
+    'AN OLDER WRAPPER\'s FRAME (its `user` record\'s msgId \'\', its row\'s none): today\'s road EXACTLY — drawn at its arrival, no id registered, no chip, nothing floats; by the record, never a version (the control: green at c480c91d0 too)', { order: u3Order(lv.mm) });
+});
+
+await guard('§16 (9) a frame still «Queued» when the session\'s end is stated: «Not delivered», no next step, no acts (U3 line 5)', async () => {
+  const F = FID(1);
+  const AM = await import(path.join(REPO, 'src/lib/agent-meta.js')), SW = await import(path.join(REPO, 'src/lib/stopped-why.js'));
+  const cvs = read('src/lib/chat-view.js'), q1 = (/\n  _queuedAtEnd\(\) \{[^\n]*\}\n/.exec(cvs) || [''])[0];
+  const V = q1 ? liftCv(cvs, ['_queueEnded(msg)', '_endUnstated()', '_setReadOnly()'], { getBackendMeta: AM.getBackendMeta, stoppedReasonFor: SW.stoppedReasonFor }, q1) : null;
+  const fm = { id: 'f', role: 'user', originKind: 'peer-message', peerVia: 'peer', webuiMsgId: F, queueState: 'queued', content: [{ type: 'text', text: 'F the frame\'s words' }] };
+  const pm = { id: 'p', role: 'user', webuiMsgId: 'm-q', queueState: 'queued', content: [{ type: 'text', text: 'Q the person\'s words' }] };
+  const v = V ? Object.assign(new V(), { _backendId: () => 'antigravity', _readOnly: false, _messages: [fm, pm], _chatInput: null, _showResumeBar() { }, _refreshQueueChips() { } }) : null;
+  if (v) v._setReadOnly();
+  // …and the dead turn's road (the next process's `session`: no end said on the wire) stamps a listed frame the same
+  const dead = liveM([SES(), A.preview('A go', 'm-a'), A.user('A go', 'm-a'), W.start(1, 'm-a'), W.written(1, 'm-a'), A.chunk(2, 'Working'), U3.frame(F, 'F the frame\'s words'), U3.queue(1, [F, 'peer']), SES()], 'mo-u3-dead');
+  const { undeliveredActsFor } = await import(path.join(REPO, 'src/lib/undelivered-acts.js'));
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const draw = (msg, facts) => withDoc(() => { const el = mkElF(); const c = ChatRenderers.applyQueueChip(el, msg, null, undeliveredActsFor(msg, facts)); return { kids: el.children.length, label: c ? c.innerHTML.replace(/<[^>]*>/g, '').trim() : null, title: c ? c.title : null }; });
+  const act = () => { };
+  const fStop = await draw(fm, { readOnly: true, noDoor: true }), fLive = await draw(fm, { live: true, advertised: true, act }), pStop = await draw(pm, { readOnly: true, noDoor: true });
+  ok(gateOf(v) && fm.queueState === 'undelivered' && pm.queueState === 'undelivered' && byMsgId(dead.mm, F)?.queueState === 'undelivered',
+    'A FRAME STILL «Queued» AT A STATED END (the exited frame\'s `_setReadOnly`, lifted) — and at a dead turn\'s end — reads «Not delivered», as a person\'s bubble does', { frame: fm.queueState, person: pm.queueState, dead: byMsgId(dead.mm, F)?.queueState });
+  ok(fStop.kids === 1 && fStop.label === 'Not delivered' && fStop.title === 'The conversation ended before the agent read this message' && fLive.kids === 1 && fLive.title === fStop.title && pStop.kids === 2 && pStop.title === 'The conversation ended before the agent read this message — resume the conversation, then send it again',
+    '…on a frame\'s card it says «Not delivered» with NO next step and NO acts, stopped view or live — a peer\'s words are not the person\'s to send again (the control beside it: a person\'s bubble keeps «…resume the conversation, then send it again» and its next step) (RED at c480c91d0: the same draw gives the frame the person\'s words and next step)', { fStop, fLive, pStop });
+});
+
+await guard('§16 (10) the closed list from its one place: the fate map\'s keys are NOT_WRITTEN_READ (U3 line 6)', async () => {
+  const { NOT_WRITTEN_FATE } = require(path.join(REPO, 'src/acp-message-manager.js'));
+  const covers = (fate, list) => !!fate && S(Object.keys(fate).sort()) === S([...list].sort()) && Object.values(fate).every((x) => x === 'removed' || x === 'put-back' || x === 'waits-again');
+  const src = read('src/acp-message-manager.js'), a = src.indexOf('\n  _processNotWritten(rec, emit) {'), b = a > 0 ? src.indexOf('\n  }\n', a) : -1, body = a > 0 && b > a ? src.slice(a, b) : '';
+  ok(covers(NOT_WRITTEN_FATE, NWL.NOT_WRITTEN_READ) && /notWrittenWhyOf\(rec\.why\) === null/.test(body) && /NOT_WRITTEN_FATE\[rec\.why\]/.test(body) && !/case '/.test(body) && /require\('\.\/agy-not-written\.js'\)/.test(src),
+    'ONE FATE MAP keyed by why — removed / the put-back\'s own words / waits again — covers EXACTLY src/agy-not-written.js\'s NOT_WRITTEN_READ (the manager requires it); `_processNotWritten` types no why (no `case`), reads the map, and an unknown why is `notWrittenWhyOf(why) === null` (RED at c480c91d0: eight whys typed in a switch, the module unread)', Object.keys(NOT_WRITTEN_FATE || {}));
+  // ITS RED, run here: a why added to a COPY of the module only — the map no longer covers the list
+  const msrc = read('src/agy-not-written.js'), ANCHOR = 'const NOT_WRITTEN_MADE = Object.freeze([', mod = { exports: {} };
+  new Function('module', 'exports', anchored(msrc, ANCHOR, () => ANCHOR + "'a-why-added-to-the-module-only', ", '§16 (10) a why added to a copy of the module only'))(mod, mod.exports);
+  ok(Array.isArray(mod.exports.NOT_WRITTEN_READ) && mod.exports.NOT_WRITTEN_READ.length === NWL.NOT_WRITTEN_READ.length + 1 && !covers(NOT_WRITTEN_FATE, mod.exports.NOT_WRITTEN_READ),
+    '…its RED, run here: a why added to a copy of the module only — the map no longer covers the list, and this leg\'s reader says so', mod.exports.NOT_WRITTEN_READ);
+});
+
+await guard('§16 words: one zh row and one ja row each', () => {
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  const KEYS = ['Antigravity marked a step as an error — no details given', 'Antigravity marked {n} steps as errors — no details given', '{words} — the turn went on', 'Not delivered — handed back to VibeSpace', 'The conversation ended before the agent read this message'];
+  const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
+  const missing = KEYS.flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
+  ok(missing.length === 0, 'every new person-visible word of U3 has ONE zh and ONE ja row (either quote style)', missing);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
