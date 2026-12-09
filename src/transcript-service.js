@@ -933,11 +933,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const tmp = fp + '.rescue-tmp';
     const input = fs.createReadStream(fp);   // r7308: kept — the bytes it carried are counted before the swap
     input.on('error', () => { });   // 主开发 r9884 (1): the READ side holds its errors from its creation too — a read still in flight when the rescue ends it fails where nobody hears it once the loop has left (the iteration hears its fault through its own)
+    let outFault = null;
     const out = fs.createWriteStream(tmp, { mode: 0o600 });
     // 主开发 r9799 / r9801 (a hotfix — one person's Rescue took the whole hub down): THE TEMP WRITER's ERRORS ARE HELD FROM ITS CREATION.
     // A write the disk refuses (full, failing), or one still in flight when the rescue ends its stream, emitted an 'error' no one heard:
     // in the hub that is server.js's uncaughtException exit — every person's sessions down. Held, it ends the rescue as said below
-    let outFault = null; out.on('error', (e) => { outFault = outFault || e; });
+    out.on('error', (e) => { outFault = outFault || e; });
     let lines = 0, replaced = 0, skipped = 0;
     const notRead = { records: 0, bytes: 0 };
     const carry = lineCarry({ bound: rescueLineBound });

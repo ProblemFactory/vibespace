@@ -271,11 +271,11 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
    *  listener — the backpressure wait reuses them (never a listener per chunk). A failed write rejects the step that waits or the
    *  next write / the end; the stream never emits an 'error' nobody hears (the hub's uncaughtException exit). */
   function fileWriter(dest) {
-    const ws = io.createWriteStream(dest, { flags: 'wx', mode: 0o600 });
     let failed = null, waiter = null, closed = false, onClose = null, fed = 0;
-    const err = () => failed || ws.errored || null; // the stream's own error is set the moment it is destroyed, before 'error' is emitted
     const settle = (e) => { const w = waiter; waiter = null; if (w) { if (e) w.reject(e); else w.resolve(); } };
+    const ws = io.createWriteStream(dest, { flags: 'wx', mode: 0o600 });
     ws.on('error', (e) => { failed = failed || e || new Error('write failed'); settle(failed); });
+    const err = () => failed || ws.errored || null; // the stream's own error is set the moment it is destroyed, before 'error' is emitted
     ws.on('drain', () => settle(null));
     // round 3: and ONE 'close' listener — 'finish' comes BEFORE fs.close runs, and a close can fail (an NFS bind reports ENOSPC /
     // EIO there, close-to-open): the 'error' it emits is heard above, the end waits for it here

@@ -2,12 +2,10 @@
 // test-stream-error-census — 主开发 r9799 / r9801 (4), lane bl-scratch. AN UNHEARD STREAM ERROR IS THE WHOLE HUB DOWN: a stream the hub's
 // own process makes emits 'error' with no listener ⇒ server.js's uncaughtException exit — every person's sessions end. The rescue's temp
 // writer (src/transcript-service.js) did it on a load red; this census holds the CLASS, so a new one without a listener is red at the gate.
-//   ① every `createWriteStream(` of the hub's process holds its error FROM ITS CREATION: a listener on its variable on its own line or within
-//      the next few lines, or it is an argument of a pipeline (which holds every stream's error) — one named row for a factory that only
-//      hands the call on
-//   ② EVERY `createReadStream(` is judged (主开发 r10041 (b): the census fails toward RED where it cannot follow a name): held by a listener
-//      on its own line or the next few, a pipeline, or its own `for await` — never `createReadStream(x).pipe(res)`; a
-//      creation it cannot judge is RED until its row is written (a stream handed through a helper is a row by name)
+//   ① every write stream of the hub's process (`createWriteStream(`, `new WriteStream(`) and ② EVERY read stream (`createReadStream(`,
+//      `new ReadStream(`) is HEARD FROM ITS FIRST MOMENT (主开发 r10638, THE LAW): its error listener in the same statement as its
+//      creation, or by THE VERY NEXT STATEMENT of the same block — nothing between; a pipeline or its own `for await` hears it too. A
+//      creation the census cannot judge is RED until its row (r10041 (b): the census fails toward RED where it cannot follow a name)
 //   ③ every child whose stdin is written or ended holds that stdin's error (EPIPE: a child that died) — `<child>.stdin.on('error'` in its
 //      file (a bare `stdin` handed in as a parameter: `stdin.on('error'`), or a named row
 //   ④ every `.pipe(` is counted per file, EXACT: each row names what holds both ends (a pipe forwards no error) — a new pipe reds its row
@@ -15,16 +13,27 @@
 //   ⑤ no dead row; RED CONTROLS over scratch sources: each rule reds its own fault and passes its held form
 // THE SCOPE: server.js and every src/ file — but the device agent's own process (src/agentd/agentd.js, its attach command, and the
 // modules only it loads), whose exit is not the hub's; the agent's modules the hub loads (its client, mux, socket, file helpers) are in
-// THE JUDGE OF ① AND ② (主开发 r10528 M1 — the second round found the next shape by hand, so the proof changed shape): ON ACORN's SYNTAX
-// TREE, A CREATION IS CALLED HELD ONLY IN A FORM IT CAN NAME; EVERY OTHER FORM IS RED UNTIL ITS ROW. The forms: an `error` link on the
-// creation's OWN chain (nothing before it but its own listener links: each hands back the stream; a `.pipe(` hands back its destination);
-// an argument of `pipeline(`; its own `for await`; or a NAME given the creation itself (a declarator's init, an assignment's right — nothing
-// after its call but its own listener links) with an `error` listener on that very name (its text whole: `rs`, `res`, `x.s` never hold `s`)
-// in the creation's OWN function, unconditional, after it and before any wait or return, the name not given anything else in between. NO
-// COMMENT IS EVER CODE (the parser drops them); A FILE THE PARSER CANNOT READ IS RED. A false red costs a row; a false green costs the hub.
-// ⑧ THE WALK proves it: programs BUILT from parts, each one's truth known by construction (held only when the listener is on the made stream
-// itself, attached in the same function before any wait) — the census never says held where the truth is not (its red where the truth is
-// held is said, with the count); its RED COPIES: this follow's text judge (a named pipe passes) and the class tip's (no left bound).
+// THE JUDGE OF ① AND ② (主开发 r10528 M1, r10638): ON ACORN's SYNTAX TREE, A CREATION IS CALLED HELD ONLY IN A FORM IT CAN NAME; EVERY
+// OTHER FORM IS RED UNTIL ITS ROW. The forms: an `error` link on the creation's OWN chain (nothing before it but its own listener links:
+// each hands back the stream; a `.pipe(` hands back its destination); an argument of `pipeline(`; its own `for await`; or THE VERY NEXT
+// STATEMENT: the creation given a name in its own statement (the declaration whose LAST declarator it is, or the expression statement its
+// assignment is), and the next statement of the same block hearing that very name (its text whole: `rs`, `res`, `x.s` never hold `s`) —
+// an `error` link on its chain, its `for await`, a pipeline handed it, or the executor of a `new Promise` whose FIRST act is such a link.
+// NOTHING BETWEEN: no flow is judged, so nothing can be skipped (a throw, a return, a wait, a break, a continue, a for-await, a loop
+// around the creation, a later declarator, a call it is an argument of — each is between, each RED); the previous judge's exemptions (a
+// return in the catch of the creation's own try, a listener later in the same run) are gone. AND NEVER TAKEN OFF: a listener the file can
+// take off again holds nothing — read FILE-WIDE, never by the stream's name (a stream handed on under any other name is the same stream):
+// `removeAllListeners` (no event, 'error', or one not written as a string) or `listeners` / `rawListeners` ('error') anywhere takes any
+// listener off; `off` / `removeListener` ('error') anywhere takes off any listener but one written in place as an arrow (held by no name)
+// or a pipeline's or a for-await's own. NO COMMENT IS EVER CODE (the parser drops them); A FILE THE PARSER CANNOT READ IS RED. A false red
+// costs a row; a false green costs the hub.
+// ⑧ THE WALK proves it, on ONE question — IS ANYTHING BETWEEN (r10638): programs BUILT from parts (makes × follows × places, and the shapes
+// one statement cannot make: a loop around the creation, a continue or a break between, a later declarator, a creation inside a call or a
+// function), each one's truth known by construction and independent of the judge — held only when the stream is heard with nothing
+// between and no listener of it is taken off. The census never says held where the truth is not (its red where the truth is held is
+// said, with the count). ITS RED COPIES: the previous flow judge (ffd842211 — the readers' shapes pass it: a throw, a for-await, a
+// continue, a break, a loop around the creation, a listener taken off, a statement between), this follow's text judge (a named pipe
+// passes) and the class tip's (no left bound).
 // ③ (a child's stdin) and ④ (pipes) are judged on the text as before: a stdin is held by a listener whose own function holds the write (acorn's
 // spans), never by another function's child of that name; a stream constructor named without its call (an alias, a seam's key, a renamed
 // destructure, a computed name) is red until its row
@@ -39,6 +48,10 @@
 //     the pipe and its row names both ends); one never piped is not judged
 //   · a line reader (readline) — it hands its input's error to its interface: no holder here (the hub has none)
 //   · a stream handed through a helper, a renamed variable, a conditional's branch — judged where its creation is seen: RED until its row
+//   · the two public constructors are judged as creations (`new fs.ReadStream(p)`, `new WriteStream(p)`, a bare or a member name); a
+//     constructor under ANOTHER name (`const RS = fs.ReadStream; new RS(p)`) is not seen (the hub has none: none to judge)
+//   · a listener taken off from ANOTHER module (a helper of another file handed the stream) or by a reflective call (a computed method
+//     name, `EventEmitter.prototype.off.call(s, …)`) — not read: the removals are read in the stream's own file, by their method's name
 //   · ④ counts pipes per file: swapping one pipe for another keeps its count — the row's words are read at the change, not by this judge
 // Run: node scripts/test-stream-error-census.mjs
 import './scratch.mjs';
@@ -71,7 +84,7 @@ const WRITE_ROWS = [
 ];
 // ② a read stream the census cannot follow, by name: [file, the line's text, why]
 const READ_ROWS = [
-  ['src/routes/files.js', '} else reader = fs.createReadStream(safePath(src));', 'the copy\'s LOCAL reader: its listener stands below (`reader.on(\'error\', …)`, before any wait), after a return the census cannot read — `if (!reader)`, taken only when a REMOTE reader did not start (a stream made here is never falsy); 主开发 r10528 M1: a false red costs a row'],
+  ['src/server/desktop-webrtc.js', "fs.createReadStream(file).on('error', reject)", 'the digest\'s reader (主开发 r10638: a listener the file can take off holds nothing): its listener is the executor\'s own `reject`, on its own chain, and never taken off — the file\'s one removal is the UDP socket\'s bind wait (`sock.removeListener(\'error\', rej)`); removals are read file-wide, so a handler written by name in such a file is a row'],
 ];
 // ③ a child whose stdin is written without a listener in its file: [file, child, why] — none today
 const STDIN_ROWS = [];
@@ -172,14 +185,94 @@ const isFnNode = (n) => /Function/.test(n.type);
 const fnOfNode = (n) => { for (let q = n._p; q; q = q._p) if (isFnNode(q)) return q; return null; };
 const ancestorOf = (a, n) => { for (let q = n; q; q = q._p) if (q === a) return true; return false; };
 const LISTEN = ['on', 'once', 'addListener', 'prependListener'];
-const STREAM_KIND = new Map([['createReadStream', 'reads'], ['createWriteStream', 'writes']]);   // a Map: a callee named like an object's own key (toString) is no kind
+const STREAM_KIND = new Map([['createReadStream', 'reads'], ['createWriteStream', 'writes']]);
+const CTOR_KIND = new Map([['ReadStream', 'reads'], ['WriteStream', 'writes']]);   // `new fs.ReadStream(p)` / `new fs.WriteStream(p)`   // a Map: a callee named like an object's own key (toString) is no kind
 const calleeName = (c) => (c && c.type === 'Identifier' ? c.name : c && c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' ? c.property.name : null);
 const isPipelineCall = (x) => !!x && x.type === 'CallExpression' && calleeName(x.callee) === 'pipeline';
 /** `<obj>.on|once|addListener|prependListener(<event>, …)` → the event ('' when not a string literal); null when `call` is no listener link on obj */
 const linkOf = (call, obj) => (call && call.type === 'CallExpression' && call.callee === obj._p && obj._p.type === 'MemberExpression' && obj._p.object === obj && !obj._p.computed && LISTEN.includes(obj._p.property.name)
   ? (call.arguments[0] && call.arguments[0].type === 'Literal' ? String(call.arguments[0].value) : '') : null);
+/** a call chain of listener links rooted at `name` → the handlers of its `error` links (null: no such chain, or no error link):
+ *  `name.on('data', f).on('error', g)` → [g] */
+function errorLinksOn(e, name, src) {
+  const hs = [];
+  while (e && e.type === 'CallExpression' && e.callee.type === 'MemberExpression' && !e.callee.computed && LISTEN.includes(e.callee.property.name)) {
+    if (e.arguments[0] && e.arguments[0].type === 'Literal' && e.arguments[0].value === 'error') hs.push(e.arguments[1] || null);
+    e = e.callee.object;
+  }
+  return hs.length && !!e && src(e) === name ? hs : null;
+}
+const INTERNAL = { internal: true };   // the listeners a pipeline or a for-await attach: reachable by no name of the file's
+/** r10638: does statement `s` hear `name` as a whole → its hearers' handlers (null: it does not) — a listener chain on it, its own
+ *  for-await, a pipeline handed it, or the executor of a `new Promise` whose FIRST act is such a listener (an executor runs where its
+ *  Promise is made) */
+function hearersIn(s, name, src) {
+  const unwrap = (e) => (e && e.type === 'AwaitExpression' ? e.argument : e);
+  if (s.type === 'ForOfStatement') return s.await && src(s.right) === name ? [INTERNAL] : null;
+  const exprs = s.type === 'ExpressionStatement' ? [s.expression] : s.type === 'VariableDeclaration' ? s.declarations.map((d) => d.init) : [];
+  for (const e0 of exprs) {
+    const e = unwrap(e0);
+    if (!e) continue;
+    const hs = errorLinksOn(e, name, src);
+    if (hs) return hs;
+    if (isPipelineCall(e) && e.arguments.some((a) => src(a) === name)) return [INTERNAL];
+    if (e.type === 'NewExpression' && e.callee.type === 'Identifier' && e.callee.name === 'Promise' && e.arguments[0] && /Function/.test(e.arguments[0].type)) {
+      const b = e.arguments[0].body, first = b.type === 'BlockStatement' ? b.body[0] : { type: 'ExpressionStatement', expression: b };
+      const hx = first && first.type === 'ExpressionStatement' ? errorLinksOn(first.expression, name, src) : null;
+      if (hx) return hx;
+    }
+  }
+  return null;
+}
+/** r10638 — CAN THE FILE TAKE THE LISTENER OFF AGAIN? Read FILE-WIDE, never by the stream's name (a stream handed on under any other name,
+ *  or a helper's parameter, is the same stream): a call of `removeAllListeners` (no event, 'error', or one not written as a string) or of
+ *  `listeners` / `rawListeners` ('error' or not a string: the handlers read back) anywhere in the file takes ANY listener off; a call of
+ *  `off` / `removeListener` ('error' or not a string) anywhere takes off any listener but one WRITTEN IN PLACE AS AN ARROW (held by no name:
+ *  only the first two reach it) or a pipeline's or a for-await's own. A false red costs a row */
+function takenOff(hearers, nodes) {
+  const evMay = (a) => !a || a.type !== 'Literal' || a.value === 'error';   // none, 'error', or an event not written as a string
+  const meth = (n) => (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' ? (!n.callee.computed ? n.callee.property.name : n.callee.property.type === 'Literal' ? String(n.callee.property.value) : null) : null);
+  let anyOff = false;
+  for (const n of nodes) {
+    const m = meth(n);
+    if (m === 'removeAllListeners' && evMay(n.arguments[0])) return true;
+    if ((m === 'listeners' || m === 'rawListeners') && n.arguments.length && evMay(n.arguments[0])) return true;
+    if ((m === 'off' || m === 'removeListener') && n.arguments.length && evMay(n.arguments[0])) anyOff = true;
+  }
+  return anyOff && hearers.every((h) => !h || (!h.internal && h.type !== 'ArrowFunctionExpression'));
+}
 /** the creation `c` → how it is held ('' : not in a form the census can name) */
 function heldOnTree(c, nodes, text) {
+  const src = (n) => text.slice(n.start, n.end);
+  const held = (how, hearers) => (takenOff(hearers, nodes) ? '' : how);   // r10638: a listener the file can take off again holds nothing
+  let cur = c;
+  for (;;) {   // its OWN chain: listener links only (each hands back the stream itself)
+    const ev = linkOf(cur._p && cur._p._p, cur);
+    if (ev === null) break;
+    if (ev === 'error') return held('its own chain', [cur._p._p.arguments[1] || null]);
+    cur = cur._p._p;
+  }
+  const par = cur._p;
+  if (isPipelineCall(par) && par.arguments.includes(cur)) return held('a pipeline', [INTERNAL]);
+  if (par && par.type === 'ForOfStatement' && par.await && par.right === cur) return held('its own for await', [INTERNAL]);
+  const nameNode = par && par.type === 'VariableDeclarator' && par.init === cur && par.id.type === 'Identifier' ? par.id
+    : par && par.type === 'AssignmentExpression' && par.operator === '=' && par.right === cur && (par.left.type === 'Identifier' || par.left.type === 'MemberExpression') ? par.left : null;
+  if (!nameNode) return '';
+  const name = src(nameNode);
+  // 主开发 r10638 — THE FOURTH FORM STOPS JUDGING FLOW: a stream is heard from its first moment — by THE VERY NEXT STATEMENT of the same
+  // block, on the name the creation was given. Nothing between: no flow to judge, no stop to forget, no statement that can throw.
+  // The creation's OWN statement: the declaration whose LAST declarator it is, or the expression statement its assignment is — nothing of
+  // that statement runs after the creation (a later declarator, a call it is an argument of, a function it sits in are each between)
+  const stmt = par.type === 'VariableDeclarator' ? (par._p && par._p.type === 'VariableDeclaration' && par._p.declarations[par._p.declarations.length - 1] === par ? par._p : null)
+    : par._p && par._p.type === 'ExpressionStatement' ? par._p : null;
+  const host = stmt && stmt._p, body = host && (host.type === 'BlockStatement' || host.type === 'Program' || host.type === 'StaticBlock') ? host.body : host && host.type === 'SwitchCase' ? host.consequent : null;
+  if (!body) return '';
+  const next = body[body.indexOf(stmt) + 1], hearers = next ? hearersIn(next, name, src) : null;
+  return hearers ? held('the very next statement', hearers) : '';
+}
+/** THE PREVIOUS FOURTH FORM (ffd842211, a flow judge: «its name, in its own run, before any wait or return») — kept ONLY as the walk's red
+ *  copy (主开发 r10638: three rounds found the next hole in it) */
+function heldByFlow(c, nodes, text) {
   const src = (n) => text.slice(n.start, n.end);
   let cur = c;
   for (;;) {   // its OWN chain: listener links only (each hands back the stream itself)
@@ -217,17 +310,17 @@ function heldOnTree(c, nodes, text) {
   return '';
 }
 /** ①② over one file: { writes, reads, sites, unread } — a file with a creation that the parser cannot read is RED */
-function judgeAst(file, text) {
+function judgeAst(file, text, held = heldOnTree) {
   const out = { writes: [], reads: [], sites: { writes: 0, reads: 0 }, unread: null };
-  if (!/create(Read|Write)Stream/.test(text)) return out;
+  if (!/create(Read|Write)Stream|(Read|Write)Stream\(/.test(text)) return out;
   const ast = parseAst(text);
   if (!ast) { out.unread = `${file}: the parser cannot read it — RED (a creation it cannot read is never called held)`; return out; }
   const nodes = nodesOfAst(ast), lines = text.split('\n');
   for (const n of nodes) {
-    const kind = n.type === 'CallExpression' ? STREAM_KIND.get(calleeName(n.callee)) : null;
+    const kind = n.type === 'CallExpression' ? STREAM_KIND.get(calleeName(n.callee)) : n.type === 'NewExpression' ? CTOR_KIND.get(calleeName(n.callee)) : null;   // r10638: the two public constructors are doors too
     if (!kind) continue;
     out.sites[kind]++;
-    if (heldOnTree(n, nodes, text)) continue;
+    if (held(n, nodes, text)) continue;
     const ln = text.slice(0, n.start).split('\n').length, line = lines[ln - 1];
     if ((kind === 'reads' ? READ_ROWS : WRITE_ROWS).some(([f, key]) => f === file && line.includes(key))) continue;
     out[kind].push(`${file}:${ln} ${line.trim().slice(0, 110)}${kind === 'reads' && /createReadStream\([^;]*?\)\.pipe\(/.test(line) ? ' (piped with no listener)' : ''}`);
@@ -235,8 +328,8 @@ function judgeAst(file, text) {
   return out;
 }
 /** the census's whole judge of one file: ①② on the tree, ③, the aliases and ④ on the text */
-function judgeAll(file, text) {
-  const t0 = judgeText(file, text), a = judgeAst(file, text);
+function judgeAll(file, text, held = heldOnTree) {
+  const t0 = judgeText(file, text), a = judgeAst(file, text, held);
   return { writes: a.writes, reads: a.reads, stdins: t0.stdins, aliases: t0.aliases, unread: a.unread, sites: { writes: a.sites.writes, reads: a.sites.reads, stdins: t0.sites.stdins }, pipes: t0.pipes };
 }
 // ③ (+ ①② as THIS FOLLOW's text judge — kept only as the walk's red copy, r10528 M1) over one file's text → the faults found
@@ -317,10 +410,11 @@ ok(c17.stdins.length === 1 && c17b.stdins.length === 0, '⑤ r10134 (b): a child
 const c19 = red("function f(p) {\n  const s = fs.createReadStream(p);\n  s.on('error', g);\n}\n}\n");
 ok(!!c19.unread, '⑤ r10528 M1: a file the parser cannot read is RED by name (never a creation called held)', JSON.stringify(c19.unread));
 ok(c18.aliases.length === 1 && c18b.aliases.length === 1 && c18c.aliases.length === 1, '⑤ (b): an ALIAS, a renamed destructure and a computed name of a stream constructor are RED until their row', JSON.stringify({ c18: c18.aliases, c18b: c18b.aliases, c18c: c18c.aliases }));
-// ⑧ THE WALK (主开发 r10528 M1): programs BUILT from parts, each one's TRUTH known by construction — HELD only when the listener is on the
-// made stream itself, attached in the same function before any wait. How the stream is made × what follows its call × where the listener
-// stands; THE ASSERTION: the census never says held where the truth is not (its red where the truth is held is said, with the count).
-// ITS RED COPIES: this follow's text judge (a named pipe passes) and the class tip's (no left bound: a neighbour's name passes)
+// ⑧ THE WALK (主开发 r10528 M1; its ONE question since r10638: IS ANYTHING BETWEEN the creation and its listener): programs BUILT from parts,
+// each one's TRUTH known by construction — HELD only when the stream is heard in its own statement (an error link on its own chain, a
+// pipeline, its own for-await) or by THE VERY NEXT STATEMENT on its name, its listener never taken off again. THE ASSERTION: the census never
+// says held where the truth is not. ITS RED COPIES: the previous flow judge (ffd842211: a throw, a for-await, a loop between pass), this
+// follow's text judge (a named pipe passes) and the class tip's (no left bound: a neighbour's name passes)
 console.log('⑧ the walk — built shapes, each with its truth by construction');
 {
   const MAKES = [   // [kind, the lines before, the statement (its call text filled), the stream's name (null: none)]
@@ -331,6 +425,7 @@ console.log('⑧ the walk — built shapes, each with its truth by construction'
     ['destructured', "const { createReadStream, createWriteStream } = require('fs');\n", (call, fo) => `const s = ${call.replace(/^fs\./, '')}${fo};`, 's'],
     ['destructured, renamed', "const { createReadStream: openR, createWriteStream: openW } = require('fs');\n", (call, fo) => `const s = ${call.replace(/^fs\.createReadStream/, 'openR').replace(/^fs\.createWriteStream/, 'openW')}${fo};`, 's'],
     ['an alias', 'const mkR = fs.createReadStream, mkW = fs.createWriteStream;\n', (call, fo) => `const s = ${call.replace(/^fs\.createReadStream/, 'mkR').replace(/^fs\.createWriteStream/, 'mkW')}${fo};`, 's'],
+    ['a constructor', '', (call, fo) => `const s = ${call.replace(/^fs\.create(Read|Write)Stream/, 'new fs.$1Stream')}${fo};`, 's'],
   ];
   const FOLLOWS = [   // [kind, text after its call, an error link on its own chain?, a pipe (the name then is the destination's)?]
     ['nothing', '', false, false],
@@ -344,16 +439,31 @@ console.log('⑧ the walk — built shapes, each with its truth by construction'
     ['a chain over three lines with a pipe', "\n  .on('data', f)\n  .pipe(res)\n  .on('error', g)", false, true],
   ];
   const near = (N) => (N === 's' ? ['rs', 'res', 'x.s', 'ss'] : ['oo.s', 's', 'p.o.s', 'o.ss']);
-  const WHERES = (N) => [   // [kind, the code after the statement, does it hold?]
+  const WHERES = (N) => [   // [kind, the code after the statement, is it heard with NOTHING between (and never taken off)?, are ALL its error listeners taken off (its own chain's too)?]
     ['no listener', '', false],
-    ['the same line', ` ${N}.on('error', h);`, true],
-    ['a later line', `\nx();\n${N}.on('error', h);`, true],
-    ['a later line, once', `\nx();\n${N}.once('error', h);`, true],
+    ['the next statement, the same line', ` ${N}.on('error', h);`, true],
+    ['the next line', `\n${N}.on('error', h);`, true],
+    ['the next line, once', `\n${N}.once('error', h);`, true],
+    ['the next line, a data link then an error link', `\n${N}.on('data', f).on('error', h);`, true],
+    ['the next statement, a Promise\'s executor first hearing it', `\nconst w = new Promise((_, rej) => ${N}.on('error', rej));`, true],
+    ['a statement between', `\nx();\n${N}.on('error', h);`, false],
+    ['a declaration between', `\nconst y = x();\n${N}.on('error', h);`, false],
+    ['a throw between', `\nif (!k) throw new Error('x');\n${N}.on('error', h);`, false],
+    ['a for-await between', `\nfor await (const b of q) { }\n${N}.on('error', h);`, false],
     ['after a wait', `\nawait x();\n${N}.on('error', h);`, false],
     ['the same line after a wait', ` await x(); ${N}.on('error', h);`, false],
     ['after a return', `\nif (k) return;\n${N}.on('error', h);`, false],
+    ['taken off again (off)', `\n${N}.on('error', h);\n${N}.off('error', h);`, false],
+    ['taken off again (removeListener)', `\n${N}.on('error', h);\nx(); ${N}.removeListener('error', h);`, false],
+    ['every listener taken off', `\n${N}.on('error', h);\n${N}.removeAllListeners();`, false, true],
+    ['its error listeners taken off', `\n${N}.on('error', h);\nx(); ${N}.removeAllListeners('error');`, false, true],
+    ['taken off under another name', `\n${N}.on('error', h);\nconst t = ${N}; t.off('error', h);`, false],
+    ['taken off by a helper', `\n${N}.on('error', h);\ndrop(${N});\nfunction drop(z) { z.removeListener('error', h); }`, false],
+    ['an arrow listener read back and taken off', `\n${N}.on('error', (e) => g(e));\n${N}.off('error', ${N}.listeners('error')[0]);`, false],
+    ['an arrow listener, another emitter\'s taken off', `\n${N}.on('error', (e) => g(e));\nq.once('error', h); q.off('error', h);`, true],
+    ['its data listeners taken off', `\n${N}.on('error', h);\n${N}.removeAllListeners('data');`, true],
+    ['the wait-for-open idiom (heard, then taken off)', `\nawait new Promise((ok, no) => { ${N}.once('error', no); ${N}.once('open', () => { ${N}.off('error', no); ok(); }); });`, false],
     ['inside a callback', `\nq.then(() => { ${N}.on('error', h); });`, false],
-    ['inside a Promise\'s executor', `\nconst w = new Promise((_, rej) => ${N}.on('error', rej));`, true],
     ['inside an executor, after its return', `\nconst w = new Promise((ok) => { if (k) return ok(); ${N}.on('error', h); });`, false],
     ['inside a timer', `\nsetTimeout(() => ${N}.on('error', h), 0);`, false],
     ['in another function', `\nfunction later() { ${N}.on('error', h); }`, false],
@@ -367,26 +477,50 @@ console.log('⑧ the walk — built shapes, each with its truth by construction'
     ['a block comment over lines', `\n/*\n${N}.on('error', h);\n*/`, false],
     ['a string', `\nlog("${N}.on('error', h)");`, false],
   ];
+  // the shapes a single statement cannot make: a loop around the creation, a later declarator, a creation inside a call or a function
+  const EXTRA = (call) => { const cf = call.replace('(p)', '(f)'); return [
+    ['a continue between, in a loop', `for (const f of fs_) { const s = ${cf}; if (k) continue; s.on('error', h); }`, false],
+    ['a break between, in a loop', `for (const f of fs_) { const s = ${cf}; if (k) break; s.on('error', h); }`, false],
+    ['a loop around the creation, the listener after it', `let s;\nfor (const f of fs_) s = ${cf};\ns.on('error', h);`, false],
+    ['in a loop, heard by the next statement', `for (const f of fs_) { const s = ${cf}; s.on('error', h); }`, true],
+    ['a later declarator between', `const s = ${call}, t = x();\ns.on('error', h);`, false],
+    ['its own chain\'s listener taken off by its name', `const s = ${call}.on('error', f);\ns.off('error', f);`, false],
+    ['its own chain\'s listener taken off through a helper', `const s = ${call}.on('error', f);\nfunction drop(z) { z.removeListener('error', f); }\ndrop(s);`, false],
+    ['a pipeline\'s listeners taken off', `const s = ${call};\npipeline(s, res, f);\ns.removeAllListeners('error');`, false],
+    ['made inside a call\'s argument', `let s;\nuse(s = ${call});\ns.on('error', h);`, false],
+    ['made inside a function, the listener outside it', `let s;\nconst open = () => (s = ${call});\ns.on('error', h);`, false],
+  ]; };
   const CALLS = [['reads', 'fs.createReadStream(p)'], ['writes', 'fs.createWriteStream(p)']];
   let shapes = 0, truthHeld = 0, saidHeld = 0, redWhereHeld = 0;
-  const falseNew = [], falseTip = [], falseClass = [];
+  const falseNew = [], falseFlow = [], falseTip = [], falseClass = [];
   const saysHeld = (j, kind) => !j.unread && !j.aliases.length && j.sites[kind] === 1 && j[kind].length === 0;
-  for (const [kind, call] of CALLS) for (const [mk, pre, stmt, N0] of MAKES) for (const [fk, fo, ownErr, piped] of FOLLOWS) for (const [wk, where, wHolds] of WHERES(N0 || 's')) {
-    const src = `async function run(p, res, o, q, k, f, g, h, other) {\n${pre}${stmt(call, fo)}${where}\n}\n`;
-    const truth = ownErr || (!!N0 && !piped && wHolds);
+  const judgeShape = (kind, shape, src, truth) => {
     shapes++; if (truth) truthHeld++;
     const now = saysHeld(judgeAll('walk/shape.js', src), kind);
     if (now) saidHeld++;
     if (truth && !now) redWhereHeld++;
-    const shape = `${kind} · ${mk} · ${fk} · ${wk}`;
     if (now && !truth) falseNew.push(`${shape}\n${src}`);
+    if (!truth && saysHeld(judgeAll('walk/shape.js', src, heldByFlow), kind)) falseFlow.push(shape);
     const legacy = (o) => { const j = judgeText('walk/shape.js', src, o); return !j.aliases.length && j.sites[kind] === 1 && j[kind].length === 0; };
     if (!truth && legacy({ leftBound: true })) falseTip.push(shape);
     if (!truth && legacy({ leftBound: false })) falseClass.push(shape);
+  };
+  const wrap = (body) => `async function run(p, res, o, q, k, f, g, h, other, fs_, use, x, pipeline) {\n${body}\n}\n`;
+  for (const [kind, call] of CALLS) {
+    for (const [mk, pre, stmt, N0] of MAKES) for (const [fk, fo, ownErr, piped] of FOLLOWS) for (const [wk, where, wHolds, strips] of WHERES(N0 || 's')) {
+      // the name is the stream only when it was given the creation and no pipe hands back the destination; then a place that strips its
+      // error listeners strips its own chain's too
+      const isIt = !!N0 && !piped;
+      judgeShape(kind, `${kind} · ${mk} · ${fk} · ${wk}`, wrap(`${pre}${stmt(call, fo)}${where}`), isIt && strips ? false : ownErr || (isIt && wHolds));
+    }
+    for (const [ek, body, truth] of EXTRA(call)) judgeShape(kind, `${kind} · ${ek}`, wrap(body), truth);
   }
-  console.log(`  · ${shapes} shapes built (${CALLS.length} kinds × ${MAKES.length} makes × ${FOLLOWS.length} follows × ${WHERES('s').length} places): the truth holds in ${truthHeld}; the census says held in ${saidHeld}, red where the truth is held in ${redWhereHeld} (a false red costs a row)`);
-  ok(shapes >= 2000 && falseNew.length === 0, `⑧ THE WALK: over ${shapes} built shapes the census never says held where the truth is not (${falseNew.length})`, falseNew.slice(0, 3).join('\n---\n'));
-  ok(falseTip.some((s) => / · named · a pipe · (the same line|a later line)$/.test(s)), `⑧ RED COPY — this follow's text judge says held where the truth is not in ${falseTip.length} shapes, the named pipe among them (e.g. «${falseTip.find((s) => /a pipe/.test(s)) || 'none'}»)`);
+  console.log(`  · ${shapes} shapes built (${CALLS.length} kinds × (${MAKES.length} makes × ${FOLLOWS.length} follows × ${WHERES('s').length} places + ${EXTRA('x(p)').length} loop and call shapes)): the truth holds in ${truthHeld}; the census says held in ${saidHeld}, red where the truth is held in ${redWhereHeld} (a false red costs a row)`);
+  ok(shapes >= 4000 && falseNew.length === 0, `⑧ THE WALK: over ${shapes} built shapes the census never says held where the truth is not (${falseNew.length})`, falseNew.slice(0, 3).join('\n---\n'));
+  const READERS = ['a throw between', 'a for-await between', 'a continue between, in a loop', 'a break between, in a loop', 'a loop around the creation', 'taken off again (off)', 'a statement between'];
+  ok(READERS.every((w) => falseFlow.some((s) => s.includes(w))),
+    `⑧ RED COPY — the previous flow judge (ffd842211) says held where the truth is not in ${falseFlow.length} shapes, each of the readers' shapes among them (${READERS.map((w) => `${w}: ${falseFlow.filter((s) => s.includes(w)).length}`).join(' · ')})`, READERS.filter((w) => !falseFlow.some((s) => s.includes(w))).join(' | '));
+  ok(falseTip.some((s) => / · named · a pipe · (the next statement, the same line|the next line)$/.test(s)), `⑧ RED COPY — this follow's text judge says held where the truth is not in ${falseTip.length} shapes, the named pipe among them (e.g. «${falseTip.find((s) => /a pipe/.test(s)) || 'none'}»)`);
   ok(falseClass.some((s) => /another name «rs»/.test(s)), `⑧ RED COPY — the class tip's text judge (no left bound) says held where the truth is not in ${falseClass.length} shapes, a neighbour's name among them (e.g. «${falseClass.find((s) => /another name/.test(s)) || 'none'}»)`);
 }
 // ⑥ THE CURES' OWN LEGS where they form cheaply, each judged in a CHILD so its red can die (主开发 r10041 (a): the failure of THAT pull or
@@ -396,7 +530,7 @@ console.log('⑧ the walk — built shapes, each with its truth by construction'
 // child for the zip). Said, not formed here (the census holds them): the usage door's stdin is only ended, through a door of many parts;
 // the picture's decoder never errors on its own; the tunnel's socket faults only on a live link
 const MR = mutantCopies('stream-error-legs', REPO), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stream-legs-'));
-const CHILD_A = path.join(tmp, 'pull.cjs'), CHILD_B = path.join(tmp, 'thread.cjs'), CHILD_C = path.join(tmp, 'duplex.cjs'), CHILD_D = path.join(tmp, 'reply.cjs'), CHILD_E = path.join(tmp, 'zip.cjs');
+const CHILD_A = path.join(tmp, 'pull.cjs'), CHILD_B = path.join(tmp, 'thread.cjs'), CHILD_C = path.join(tmp, 'duplex.cjs'), CHILD_D = path.join(tmp, 'reply.cjs'), CHILD_E = path.join(tmp, 'zip.cjs'), CHILD_F = path.join(tmp, 'remote-zip.cjs');
 // a stand-in reply (r10528 R1 / R2): a Writable with the reply's header calls, its status, its end and its cut
 const STAND_IN = "const { Writable } = require('stream');\nfunction standIn({ slow = false } = {}) {\n  const h = {};\n  const r = new Writable({ autoDestroy: false, write(c, e, cb) { r.headersSent = true; r.bytes += c.length; if (!slow) cb(); } });\n  Object.assign(r, { bytes: 0, headersSent: false, statusCode: 200, ended: false, cut: false, body: '' });\n  r.setHeader = (k, v) => { h[k.toLowerCase()] = v; }; r.removeHeader = (k) => { delete h[k.toLowerCase()]; }; r.headers = () => ({ ...h });\n  const end0 = r.end.bind(r); r.end = (b, ...a) => { r.ended = true; r.headersSent = true; if (typeof b === 'string') r.body = b; return typeof b === 'string' ? end0(...a) : end0(b, ...a); };\n  const d0 = r.destroy.bind(r); r.destroy = (...a) => { r.cut = true; return d0(...a); };\n  return r;\n}\nconst out = (v) => setImmediate(() => process.stdout.write(JSON.stringify(v) + '\\n'));\n";
 fs.writeFileSync(CHILD_D, "'use strict';\n// the file reply's own leg (test-stream-error-census, 主开发 r10528 R2): the helper alone, a stand-in reply\nconst [mod, dir, scene] = process.argv.slice(2);\nconst { fileReader } = require(mod);\nconst fs = require('fs'), path = require('path');\n" + STAND_IN
@@ -407,7 +541,19 @@ fs.writeFileSync(CHILD_E, "'use strict';\n// the zip download's legs (test-strea
   + "const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = () => { child.killed = true; };\nconst res = standIn(); res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', \"attachment; filename*=UTF-8''proj.zip\");\nlet told = null;\nzipReply(child, res, { base: 'proj', notice: (b, lo) => { told = { b, lo }; } });\nif (scene !== 'nostart') child.stdout.pipe(res, { end: false });\nconst done = () => setTimeout(() => out({ status: res.statusCode, ended: res.ended, cut: res.cut, bytes: res.bytes, told, headers: res.headers(), body: res.body }), 150);\n"
   + "if (scene === 'leftout') { child.stdout.write(Buffer.from('PK the archive')); child.stderr.write('\\tzip warning: could not open for reading: proj/secret.txt\\nzip warning: Not all files were readable\\n  files/entries read:  2 (12 bytes)  skipped:  1 (0 bytes)\\n'); setTimeout(() => { child.emit('close', 18, null); done(); }, 80); }\n"
   + "else if (scene === 'signal') { child.stdout.write(Buffer.from('PK a part')); setTimeout(() => { child.emit('close', null, 'SIGKILL'); done(); }, 80); }\n"
-  + "else if (scene === 'nostart') { child.emit('error', Object.assign(new Error('spawn zip ENOENT'), { code: 'ENOENT' })); done(); }\n");
+  + "else if (scene === 'nostart') { child.emit('error', Object.assign(new Error('spawn zip ENOENT'), { code: 'ENOENT' })); done(); }\n"
+  // r10638: its OUTPUT's fault is a cut (the two pipes heard); its error output past the kept bound still counts what it left out
+  + "else if (scene === 'outfault') { child.stdout.write(Buffer.from('PK a part')); setTimeout(() => { child.stdout.destroy(Object.assign(new Error('read EIO'), { code: 'EIO' })); done(); }, 80); }\n"
+  + "else if (scene === 'many') { child.stdout.write(Buffer.from('PK the archive')); for (let i = 0; i < 300; i++) child.stderr.write(`\\tzip warning: could not open for reading: proj/a-folder-of-many-files/file-${String(i).padStart(3, '0')}-${'x'.repeat(48)}.txt\\n`); child.stderr.write('zip warning: Not all files were readable\\n  files/entries read:  9 (99 bytes)  skipped:  300 (0 bytes)\\n'); setTimeout(() => { child.emit('close', 18, null); done(); }, 120); }\n");
+// 主开发 r10638 — THE ZIP LAW ON THE OTHER TRANSPORT: a remote folder's zip, on the ssh road (a stand-in ssh child) and the dial road (a stand-in
+// device), after its first byte: 18 = a finished archive, delivered and the person told; a link that drops = a cut, destroyed
+fs.writeFileSync(CHILD_F, "'use strict';\n// the remote zip's legs (test-stream-error-census, 主开发 r10638): the zip law on the other transport — the ssh road and the dial road\nconst [mod, road, scene] = process.argv.slice(2);\nconst { RemoteFs } = require(mod);\nconst { EventEmitter } = require('events'), { PassThrough } = require('stream');\n" + STAND_IN
+  + "const res = standIn(); res.on('error', () => { });   // the server's own socket listener: a reply destroyed with its reason\nres.status = (c) => { res.statusCode = c; return res; }; res.json = (o) => res.end(JSON.stringify(o));\n"
+  + "let told = null; const notice = (b, lo) => { told = { b, lo }; };\nconst done = () => setTimeout(() => out({ ended: res.ended, cut: res.cut, bytes: res.bytes, told }), 150);\nconst m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport: road }), dataPlaneOn: () => false });\n"
+  + "if (road === 'ssh') {\n  const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = () => { child.killed = true; };\n  m._spawn = () => child;\n  m.downloadZipTo('m1', '/home/u/proj', res, { notice });\n  child.stdout.write(Buffer.from('PK the archive'));\n"
+  + "  if (scene === 'leftout') child.stderr.write('\\tzip warning: could not open for reading: proj/secret.txt\\nzip warning: Not all files were readable\\n  files/entries read:  2 (12 bytes)  skipped:  1 (0 bytes)\\n');\n"
+  + "  setTimeout(() => { child.emit('close', scene === 'leftout' ? 18 : 255, null); done(); }, 80);   // 255: ssh's own end when its link drops\n"
+  + "} else {\n  m._dev = async () => ({ runStream: async (c, a, { onData }) => { onData(Buffer.from('PK the archive')); return scene === 'leftout' ? { code: 18 } : { code: undefined, error: 'device link lost' }; } });\n  m.downloadZipTo('m1', '/home/u/proj', res, { notice });\n  done();\n}\n");
 fs.writeFileSync(CHILD_A, "'use strict';\n// the remote pull's leg (test-stream-error-census, 主开发 r10041 (a), r10134 (f)): a pull whose LOCAL file cannot be written (its path a folder: EISDIR) — on the ssh road, or on the dial road\nconst [mod, dir, road] = process.argv.slice(2);\nconst { RemoteFs } = require(mod);\nconst { spawn } = require('child_process');\nconst m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport: road === 'dial' ? 'dial' : 'ssh' }), dataPlaneOn: () => false });\nm._spawn = () => spawn('sh', ['-c', 'printf abc'], { stdio: ['ignore', 'pipe', 'pipe'] });\nm._dev = async () => ({ runStream: async (c, a, { onData }) => { onData(Buffer.from('abc')); return { code: 0 }; } });   // the dial road: a device that answers its bytes\nconst out = (v) => setImmediate(() => process.stdout.write(JSON.stringify(v) + '\\n'));\nm._streamCmdToFile('m1', 'cat x', dir, 1024, { what: 'the file' }).then((r) => out({ ok: true, size: r && r.size }), (e) => out({ err: String(e && e.message), status: (e && e.status) || null }));\n");
 fs.writeFileSync(CHILD_B, "'use strict';\n// the codex thread read's leg (test-stream-error-census, 主开发 r10041 (a)): its app-server died — a write to its stdin breaks (EPIPE)\nconst [mod] = process.argv.slice(2);\nconst cp = require('child_process'), { EventEmitter } = require('events'), { PassThrough, Writable } = require('stream');\ncp.spawn = () => { const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.pid = 4242; c.kill = () => true;\n  c.stdin = new Writable({ write(ch, enc, cb) { setImmediate(() => cb(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))); } }); return c; };\nconst T = require(mod);\nconst out = (v) => setImmediate(() => process.stdout.write(JSON.stringify(v) + '\\n'));\nT.readThreadViaAppServer('t1', { codexCmd: 'codex', timeoutMs: 3000 }).then(() => out({ ok: true }), (e) => out({ err: String(e && e.message), code: (e && e.code) || null }));\n");
 fs.writeFileSync(CHILD_C, "'use strict';\n// port-forward's duplex leg (test-stream-error-census, 主开发 r10134 (f)): a remote handle whose write throws — the duplex's error is held from its creation\nconst [mod] = process.argv.slice(2);\nconst { PortForwardManager } = require(mod);\nconst fake = { hosts: { deviceBounded: async () => ({ tcpForward: async () => ({ write() { throw Object.assign(new Error('the link is gone'), { code: 'EPIPE' }); }, close() { } }) }) } };\nconst out = (v) => setImmediate(() => process.stdout.write(JSON.stringify(v) + '\\n'));\nPortForwardManager.prototype._remoteSocket.call(fake, 'h1', 80).then((d) => { d.write('x'); setTimeout(() => out({ alive: true, destroyed: d.destroyed }), 50); }, (e) => out({ err: String(e && e.message) }));\n");
@@ -469,6 +615,50 @@ const FR_PROMISE = MR.write('src/server/file-reply.js', anchored(FR_SRC, 'functi
   const nh = (x) => (x.v && x.v.headers) || {};
   ok(ns.code === 0 && !!ns.v && ns.v.status === 500 && ns.v.ended === true && !('content-disposition' in nh(ns)) && /did not start \(ENOENT\)/.test(ns.v.body) && !!nsr.v && nsr.v.status === 500 && 'content-disposition' in nh(nsr),
     `⑥ r10528 R1 THE ZIP: a program that NEVER STARTS answers a 500 before any header, its reason said («${ns.v && ns.v.body}»), no attachment — RED (its headers kept, a copy): the 500 carries the attachment (${nh(nsr)['content-disposition']})`, JSON.stringify({ ns: ns.v, nsr: nsr.v }));
+  // r10638: THE TWO PIPES OF THE ZIP CHILD HEARD — its output's fault is a cut (RED: that listener cut, the child dies); THE COUNT PAST THE
+  // KEPT BOUND — 300 names left out, their lines past the 16 KiB head, the closing «skipped: 300» read from the kept tail (RED: the head only)
+  const Z_OUT_DEAF = MR.write('src/server/file-reply.js', anchored(FR, "  if (child.stdout) child.stdout.on('error', (e) => fail(`the zip of ${base} was cut: its output failed (${(e && (e.code || e.message)) || 'error'})`));\n", '', 'the zip\'s output heard'), 'zip-out-deaf');
+  const Z_HEAD = MR.write('src/server/file-reply.js', anchored(FR, 'leftOut: () => zipLeftOut(head, tail)', 'leftOut: () => zipLeftOut(head)', 'the count read from the tail'), 'zip-head-only');
+  const of = await inChild(CHILD_E, [FRM, 'outfault']), ofr = await inChild(CHILD_E, [Z_OUT_DEAF, 'outfault']);
+  ok(of.code === 0 && !!of.v && of.v.cut === true && of.v.ended === false && !ofr.hung && ofr.code !== 0 && /EIO/.test(ofr.tail),
+    `⑥ r10638 THE ZIP's OUTPUT HEARD: a fault of the program's output after the first byte is a CUT (destroyed) — RED (that listener cut): the child dies (${ofr.hung ? 'HUNG' : ofr.code})`, JSON.stringify({ of: of.v, ofr: { code: ofr.code, tail: ofr.tail.slice(-120) } }));
+  const mn = await inChild(CHILD_E, [FRM, 'many']), mnr = await inChild(CHILD_E, [Z_HEAD, 'many']);
+  const lon = (x) => (x.v && x.v.told && x.v.told.lo) || {};
+  ok(mn.code === 0 && !!mn.v && mn.v.ended === true && lon(mn).n === 300 && (lon(mn).names || []).length === 5 && /file-000-/.test((lon(mn).names || [])[0] || '') && !!mnr.v && lon(mnr).n !== 300,
+    `⑥ r10638 THE COUNT PAST THE KEPT BOUND: 300 files left out, their lines past the 16 KiB head — told ${lon(mn).n} (the closing «skipped:» from the kept tail), the first 5 named — RED (the head only): told ${lon(mnr).n}`, JSON.stringify({ mn: lon(mn).n, mnr: lon(mnr).n }));
+}
+// ⑥ 主开发 r10638 — THE ZIP LAW ON THE OTHER TRANSPORT (src/remote-fs.js downloadZipTo): a remote folder's zip after its first byte — 18 is a
+// finished archive, DELIVERED and the person told (the ssh road names them from the program's error output; the device road hands none: told
+// files were left out, not which); a link that drops (ssh's own 255, the device's «link lost») is a CUT, destroyed. RED: the release's road
+// (a copy): every end after a byte ends the reply — the cut answered as whole, nobody told
+{
+  const RFSM = path.join(REPO, 'src/remote-fs.js');
+  const R_SSH = MR.write('src/remote-fs.js', anchored(RFS, '      if (zip && wrote && code !== 0) {   // r10638: after its first byte, by the program\'s own law', '      if (false) {', 'the ssh road\'s zip law'), 'remote-zip-ssh-release');
+  const R_DIAL = MR.write('src/remote-fs.js', anchored(RFS, '      if (zip && wrote && (r.code !== 0 || r.error || r.truncated || r.timedOut)) {   // r10638: the zip\'s end by the program\'s own law', '      if (false) {', 'the dial road\'s zip law'), 'remote-zip-dial-release');
+  const st = (x) => (x.v ? `${x.v.cut ? 'destroyed' : x.v.ended ? 'ended' : 'open'}${x.v.told ? `, told ${x.v.told.lo.unnamed ? 'some, unnamed' : `${x.v.told.lo.n}: ${x.v.told.lo.names.join(', ')}`}` : ', nobody told'}` : `the child ${x.hung ? 'HUNG' : `ended ${x.code}`}`);
+  const sl = await inChild(CHILD_F, [RFSM, 'ssh', 'leftout']), sc = await inChild(CHILD_F, [RFSM, 'ssh', 'link']), slr = await inChild(CHILD_F, [R_SSH, 'ssh', 'leftout']), scr = await inChild(CHILD_F, [R_SSH, 'ssh', 'link']);
+  ok(!!sl.v && sl.v.ended === true && sl.v.cut === false && sl.v.bytes > 0 && !!sl.v.told && sl.v.told.b === 'proj' && JSON.stringify(sl.v.told.lo.names) === '["proj/secret.txt"]' && !!sc.v && sc.v.cut === true && sc.v.told === null
+    && !!slr.v && slr.v.told === null && !!scr.v && scr.v.ended === true && scr.v.cut === false,
+    `⑥ r10638 THE REMOTE ZIP, THE SSH ROAD: 18 after its first byte → ${st(sl)}; its link dropped (255) → ${st(sc)} — RED (the release's road): 18 → ${st(slr)}; the link dropped → ${st(scr)}`, JSON.stringify({ sl: sl.v, sc: sc.v, slr: slr.v, scr: scr.v, tails: [sl.tail, sc.tail] }));
+  const dl = await inChild(CHILD_F, [RFSM, 'dial', 'leftout']), dc = await inChild(CHILD_F, [RFSM, 'dial', 'link']), dlr = await inChild(CHILD_F, [R_DIAL, 'dial', 'leftout']), dcr = await inChild(CHILD_F, [R_DIAL, 'dial', 'link']);
+  ok(!!dl.v && dl.v.ended === true && dl.v.cut === false && dl.v.bytes > 0 && !!dl.v.told && dl.v.told.lo.unnamed === true && !!dc.v && dc.v.cut === true && dc.v.told === null
+    && !!dlr.v && dlr.v.told === null && !!dcr.v && dcr.v.ended === true && dcr.v.cut === false,
+    `⑥ r10638 THE REMOTE ZIP, THE DIAL ROAD: 18 after its first byte → ${st(dl)}; the device's link lost → ${st(dc)} — RED (the release's road): 18 → ${st(dlr)}; the link lost → ${st(dcr)}`, JSON.stringify({ dl: dl.v, dc: dc.v, dlr: dlr.v, dcr: dcr.v, tails: [dl.tail, dc.tail] }));
+}
+// ⑥ 主开发 r10638 — NAMES SHOWN AS THEY ARE: the notice's words filled in ONE pass by a function (a folder named «a{n}b$&c», a file «x$1y» or
+// «{names}» shown as written), a name with trailing spaces kept, a name past the bound cut and MARKED «…». RED: the chained string replaces
+// (a copy: «$&» and «{n}» inside a name are read as patterns); the cut unmarked (a copy). Pure functions: judged here, nothing to die
+{
+  const reqC = createRequire(import.meta.url), FRM = path.join(REPO, 'src/server/file-reply.js');
+  const W_CHAIN = MR.write('src/server/file-reply.js', anchored(FR_SRC, 'text: key.replace(/\\{(name|names|n)\\}/g, (m, k) => String(params[k]))', "text: key.replace('{name}', params.name).replace('{n}', String(params.n)).replace('{names}', params.names)", 'the words filled in one pass'), 'zip-words-chained');
+  const W_CUT = MR.write('src/server/file-reply.js', anchored(FR_SRC, "m[1].length > ZIP_NAME_MAX ? m[1].slice(0, ZIP_NAME_MAX) + '…' : m[1]", 'm[1].slice(0, ZIP_NAME_MAX)', 'a cut name marked'), 'zip-cut-unmarked');
+  const words = (mod) => reqC(mod).zipLeftOutWords('a{n}b$&c', { n: 2, names: ['x$1y', '{names}'] }).text;
+  const want = 'The zip of «a{n}b$&c» was downloaded without 2 file(s) it could not read: x$1y, {names}';
+  const long = 'proj/' + 'n'.repeat(300), said = `zip warning: could not open for reading: proj/odd name  \r\nzip warning: could not open for reading: ${long}\n`;
+  const names = (mod) => reqC(mod).zipLeftOut(said).names;
+  const nw = names(FRM), nr = names(W_CUT);
+  ok(words(FRM) === want && words(W_CHAIN) !== want && nw[0] === 'proj/odd name  ' && nw[1].length === 161 && nw[1].endsWith('…') && !nr[1].endsWith('…'),
+    `⑥ r10638 NAMES SHOWN AS THEY ARE: «${words(FRM)}»; a name's trailing spaces kept, a name past ${nw[1].length - 1} characters cut and marked «…» — RED (the chained replaces): «${words(W_CHAIN)}»; (the cut unmarked): «…${nr[1].slice(-6)}»`, JSON.stringify({ nw, nr: nr.map((s) => s.slice(-8)) }));
 }
 // ⑦ r10134 (f): THE PINS where a leg is not formed cheaply — each said in its own words
 {

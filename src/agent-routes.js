@@ -2452,8 +2452,8 @@ app.get('/api/agent/channels/attachment', async (req, res) => {
     res.setHeader('Content-Length', String(size));
     res.setHeader('X-VibeSpace-Attachment', encodeURIComponent(JSON.stringify({ mime: r.mime || null, bytes: size, from: r.from || null, conversation: r.conversation || null, source: r.source === 'vendor' ? 'vendor' : 'archive' })));
     const st = fh.createReadStream();
-    fh = null;   // the stream owns (and closes) it now
     st.on('error', () => res.destroy());
+    fh = null;   // the stream owns (and closes) it now
     st.pipe(res);
   } catch (e) {
     if (fh) fh.close().catch(() => {});
@@ -2905,8 +2905,8 @@ app.get('/api/agent/channels/api/file', async (req, res) => {
     res.setHeader('Content-Length', String(size));
     res.setHeader('X-VibeSpace-Attachment', encodeURIComponent(JSON.stringify({ mime: kf.mime || null, bytes: size, name: kf.name || null, source: 'api' })));
     const st = fh.createReadStream();
-    fh = null;   // the stream owns (and closes) it now
     st.on('error', () => res.destroy());
+    fh = null;   // the stream owns (and closes) it now
     st.pipe(res);
   } catch (e) {
     if (fh) fh.close().catch((ce) => console.warn(`[agent-routes] a kept api file's read handle did not close (${(ce && ce.code) || 'failed'})`));   // a failed close is said (the fd-close census)

@@ -110,6 +110,7 @@ function homeFromOutput(out) {
 
 /** r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a remote file read short is «not read», named */
 const RSW = require('./read-stood-whole.js');   // r7522 (1): an older agent's read, judged by one rule
+const { zipSaid } = require('./server/file-reply.js');   // 主开发 r10638: the zip's error output kept bounded (its head, its tail) — loaded with this module, never at a request
 const notReadWhole = (p, got, size) => Object.assign(new Error(`${p}: ${got} of ${size} bytes read — not read whole; nothing was shown or saved, open it again`), { code: 'not_read_whole', notRead: true, status: 409 });
 
 class RemoteFs {
@@ -708,17 +709,21 @@ class RemoteFs {
   }
 
   // Stream a folder as a zip (download-zip)
-  downloadZipTo(id, dirPath, res) {
+  // 主开发 r10638 (R1's twin on the other transport): the zip of a remote folder ends by the program's OWN law, as the local road's
+  // (src/server/file-reply.js zipReply) — after its first byte, 0 is whole; 18 is a FINISHED archive with unreadable files skipped:
+  // delivered, and the person told (`notice`, the route's: how many and the first names, where its error output reaches the hub);
+  // any other end, a signal or a link that drops is a CUT, destroyed — never a short archive answered as whole
+  downloadZipTo(id, dirPath, res, { notice = null } = {}) {
     const parent = path.posix.dirname(dirPath), base = path.posix.basename(dirPath);
     res.setHeader('Content-Type', 'application/zip');
     const zipName = contentDisposition((base || 'archive') + '.zip', 'attachment'); // both forms, ASCII (a CJK folder name threw here)
     if (zipName) res.setHeader('Content-Disposition', zipName);
     if (this._host(id)?.transport === 'dial') {
-      this._win(id, 'zip').then(() => this._devStreamTo(id, 'sh', ['-c', `cd ${shq(parent)} && zip -r - ${shq(base)}`], res, { notFoundOnFail: true, zip: true }),
+      this._win(id, 'zip').then(() => this._devStreamTo(id, 'sh', ['-c', `cd ${shq(parent)} && zip -r - ${shq(base)}`], res, { notFoundOnFail: true, zip: { base: base || 'archive', notice } }),
         (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e.status || 502).json({ error: e.message }); } }); // a Windows machine: refused by name
       return;
     }
-    this._streamChild(this._spawn(id, `cd ${shq(parent)} && zip -r - ${shq(base)}`), res, { zip: true });
+    this._streamChild(this._spawn(id, `cd ${shq(parent)} && zip -r - ${shq(base)}`), res, { zip: { base: base || 'archive', notice } });
   }
 
   // A spawned command's stdout → an HTTP response (the ssh downloads). The
@@ -732,23 +737,29 @@ class RemoteFs {
   // stdout blocks the remote `cat` forever: every aborted <video> seek on a
   // remote file left one behind). `beforeBody` names the response just before
   // the first byte, or at a successful empty end.
-  // B-a1c5 L1 (the ssh road): after its first byte the reply ends clean only on the child's own clean end (0; a zip's 18, a FINISHED
-  // archive with unreadable files skipped); ssh's 255 (a link that dropped), a signal, a cat that failed: destroyed
-  _streamChild(child, res, { beforeBody = null, zip = false } = {}) {
+  _streamChild(child, res, { beforeBody = null, zip = null } = {}) {
     let wrote = false, done = false;
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
+    const said = zip ? zipSaid() : null;   // r10638: the zip's error output kept (its head, its tail)
     child.stdout.once('data', () => { wrote = true; name(); }); // registered BEFORE the pipe: runs ahead of its first write
+    if (zip) child.stdout.on('error', () => { if (done) return; done = true; try { res.destroy(); } catch { } });   // r10638: the zip child's two pipes heard — its output's fault is a cut
     child.stdout.pipe(res, { end: false });
-    child.stderr.on('data', () => {});
+    if (zip) child.stderr.on('error', () => { });
+    child.stderr.on('data', (b) => { if (said) said.add(b); });
     child.on('error', (e) => {
       if (done) return; done = true;
       if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(502).json({ error: String((e && e.message) || e) }); }
-      else { try { res.destroy(); } catch { } }   // B-a1c5 L1: a child that failed after bytes is a cut
+      else if (zip) { try { res.destroy(); } catch { } }   // r10638: a zip cut after its first byte is never answered as whole
+      else { try { res.end(); } catch { } }
     });
     child.on('close', (code, signal) => {
       if (done) return; done = true;
       if (code !== 0 && !wrote && !res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(404).end(); return; }
-      if (wrote && !(code === 0 || (zip && code === 18 && !signal))) { try { res.destroy(); } catch { } return; }   // B-a1c5 L1
+      if (zip && wrote && code !== 0) {   // r10638: after its first byte, by the program's own law
+        if (code === 18 && !signal) { res.end(); if (typeof zip.notice === 'function') { try { zip.notice(zip.base, said.leftOut()); } catch { } } return; }
+        try { res.destroy(); } catch { }   // a link that dropped (ssh's own 255), a signal, any other end: a cut
+        return;
+      }
       name(); res.end();
     });
     res.on('close', () => { if (!done) { try { child.kill('SIGTERM'); } catch { } } });
@@ -758,37 +769,20 @@ class RemoteFs {
   // Same contract as _streamChild: `beforeBody` before the first byte (or at a
   // successful empty end); a failure before any byte withdraws the caller's
   // name + type (404 when notFoundOnFail, else 502) — never a named empty file.
-  async _devStreamTo(id, cmd, args, res, { notFoundOnFail = false, beforeBody = null, zip = false } = {}) {
+  async _devStreamTo(id, cmd, args, res, { notFoundOnFail = false, beforeBody = null, zip = null } = {}) {
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
     const unname = () => { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); };
     try {
       const dm = await this._dev(id);
       if (!dm) throw new Error('device offline');
-      // B-a1c5 (主开发 r11053) L2: the reply PACES the machine (the client's paced form) — a piece is taken when the reply's write
-      // answers true, else at its drain (one wait for the pieces behind it); L3: a reply that has closed holds nothing — nothing is
-      // written after the close, what still arrives is taken at once (credited and dropped) until the program's end or a bound
-      let wrote = false, gone = false, drained = null;
-      res.once('close', () => { gone = true; });
-      const take = (b) => {
-        if (gone || res.destroyed) return true;
-        if (!wrote) name(); wrote = true;
-        let fit = true; try { fit = res.write(b); } catch { return true; }
-        if (fit) return true;
-        return drained || (drained = new Promise((ok) => { const go = () => { drained = null; res.off('drain', go); res.off('close', go); ok(); }; res.on('drain', go); res.on('close', go); }));
-      };
-      const r = await dm.runStream(cmd, args, { paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy });
-      // L1: the reply ends clean ONLY on the program's own clean end with every byte it sent received (exit 0, no error word, no short
-      // count; a zip's 18 is a FINISHED archive, the program's own law, r10638). Any other end — the clock, a lost link, a short count,
-      // silence, a reply that took nothing, a program that failed — with NO byte written is the door's refusal by name (its «not found»
-      // where the caller asked for it, else its other refusal: never a named empty file, r11070 (b)); after a byte it DESTROYS the reply
-      const clean = !r.error && !r.truncated && (r.code === 0 || (zip && r.code === 18));
-      if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail ? res.status(404).end() : res.status(502).json({ error: r.error || `the program ended with ${r.code}` }); }
-      if (!clean && wrote) {
-        if (r.untaken) console.warn(`[remote-fs] a download from ${this._host(id)?.name || id} was ended: ${r.error} — its reply was destroyed`);   // L5, said once
-        try { res.destroy(new Error(r.error || `the program ended with ${r.code}`)); } catch { }
+      let wrote = false;
+      const r = await dm.runStream(cmd, args, { onData: (b) => { if (!wrote) name(); wrote = true; try { res.write(b); } catch {} }, by: this._actBy });
+      if (r.code !== 0 && !wrote && notFoundOnFail && !res.headersSent) { unname(); return res.status(404).end(); }
+      if (zip && wrote && (r.code !== 0 || r.error || r.truncated || r.timedOut)) {   // r10638: the zip's end by the program's own law
+        if (r.code === 18 && !r.error && !r.truncated && !r.timedOut) { res.end(); if (typeof zip.notice === 'function') { try { zip.notice(zip.base, { n: 0, names: [], unnamed: true }); } catch { } } return; }   // the device's run hands no error output: the person is told files were left out, not which
+        try { res.destroy(new Error('the zip was cut')); } catch { }   // a link that dropped, a cut stream, any other end: never a short archive as whole
         return;
       }
-      if (gone) return;
       if (!wrote) name();
       res.end();
     } catch (e) {
@@ -819,8 +813,9 @@ class RemoteFs {
   // local-parser previews (xlsx/docx/csv) that have no remote library.
   async _streamCmdToFile(id, cmd, outPath, cap, { timeoutMs = 120000, what = 'file', exitZero = false } = {}) {   // exitZero (r11079 (g)): a program whose ONLY clean end is 0 (cat)
     const h = this._host(id);
+    let wsFault = null;
     const ws = fs.createWriteStream(outPath);
-    let wsFault = null; ws.on('error', (e) => { wsFault = wsFault || e; });   // 主开发 r9801 (4): the local file's write errors held from its creation (unheard, the hub's uncaughtException exit)
+    ws.on('error', (e) => { wsFault = wsFault || e; });   // 主开发 r9801 (4): the local file's write errors held from its creation (unheard, the hub's uncaughtException exit)
     let written = 0;
     if (h?.transport === 'dial') {
       const dm = await this._dev(id);
