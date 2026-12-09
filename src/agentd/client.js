@@ -1497,7 +1497,7 @@ class DeviceManager {
     const donePromise = new Promise((res, rej) => { resolveP = res; rejectP = rej; });
     donePromise.catch(() => {});
     const cleanup = () => { clearTimeout(stall); conn.sessions.delete(chan); };
-    const bumpStall = () => { clearTimeout(stall); stall = setTimeout(() => { cleanup(); rejectP(new Error('transcript-op stalled')); }, 30000); };
+    const bumpStall = () => { clearTimeout(stall); stall = setTimeout(() => { cleanup(); rejectP(Object.assign(new Error('transcript-op stalled'), { code: 'transcript-op-stalled' })); }, 30000); };   // r10710: by its code (the slab's results road says it as «still being read»)
     const maybeFinish = () => {
       if (!doneSeen) return;
       const t = sentDone != null ? (sending != null ? Math.min(sentDone, sending) : sentDone) : sending;
