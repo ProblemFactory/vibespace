@@ -550,10 +550,20 @@ async function pipedSsoRemoval(siMod) {
   const W = await pw();
   const A = await W.login(), B = await W.login(); const a1 = W.sock(A), b1 = W.sock(B);
   const opened = (await Promise.all([a1.open, b1.open])).every(Boolean);
-  a1.ws.send(JSON.stringify({ op: 'signin-ended', ended: [digestP(B)] }));
+  const LINE = JSON.stringify({ op: 'signin-ended', ended: [digestP(B)] });
+  a1.ws.send(LINE);
   const r = { opened, bStays: await answers(b1, 'p-page-line-b'), aStays: await answers(a1, 'p-page-line-a'), lines: W.endedLines().length };
   await W.close();
   ok(r.opened && r.bStays && r.aStays && r.lines === 0, 'U2 (r10224 (18)) a «signin-ended» line written from a PAGE (on its own connection, channel bytes through the relay) ends nothing: only the link\'s control side is heard', r);
+  // ITS RED (主开发 r10338 (a)): the SAME bytes the page wrote, fed to the sign-in door (as the link's interface side hands a line) — B's
+  // socket ends and A's stays: the «ends nothing» above is the door's (channel bytes never reach it), not a line too weak to end anything
+  const W2 = await pw();
+  const A2 = await W2.login(), B2 = await W2.login(); const a2 = W2.sock(A2), b2 = W2.sock(B2);
+  const opened2 = (await Promise.all([a2.open, b2.open])).every(Boolean);
+  W2.hear(JSON.parse(LINE.split(digestP(B)).join(digestP(B2))));
+  const red = { opened: opened2, bGone: await gone(b2, 'p-page-line-red-b'), aStays: await answers(a2, 'p-page-line-red-a') };
+  await W2.close();
+  ok(red.opened && red.bGone && red.aStays, 'U2 (r10224 (18)) RED «the page\'s bytes fed to the sign-in door» (r10338 (a)): the same line, heard as the link\'s control side hands it, ends B\'s socket and leaves A\'s', red);
 }
 // (10) «SAID ONCE», TOLD APART FROM «SAID EVERY TIME»: an older interface re-joins (a second hello-ack) — one journal line still
 {
