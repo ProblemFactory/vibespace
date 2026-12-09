@@ -1,0 +1,161 @@
+// FROZEN: the release 2.369.439 (660648051) — its passkey hook, installHook of src/browser-passkey.js, verbatim, for row B-23e3
+// road (ii)'s follow (lane bl-tests-chrome, 主开发 r10547 M1): after an update the hub re-arms the hooks standing in open pages, and
+// they are THIS code. scripts/test-browser-passkey-first-doc puts it into a stand-in realm and asks it «reached»: the release's
+// control answers a verb it does not know with the number 0 (its last line), and the watch must never read that as a fact.
+// Never edited: a new release's hook is a new file.
+function installHook(G, cfg) {
+  'use strict';
+  // lane passkey-binding-isolated (B-7c9a): the hook NEVER holds a privileged global binding — on a live-document re-arm a
+  // page polling global names grabbed the arm binding and could forge trace / card events (§2.8 residual). It reports by
+  // dispatching a per-profile SECRET-named CustomEvent on `document` (natives captured here, before any page script); the
+  // real `Runtime.addBinding` binding lives only in an ISOLATED WORLD (installReporter), off the page's main-world global
+  // for good, and that reporter forwards the event's detail to it.
+  if (!G.CredentialsContainer || !G.AbortController || !G.CustomEvent || !G.document || !G.EventTarget) return false;
+  const proto = G.CredentialsContainer.prototype;
+  const CE = G.CustomEvent, doc = G.document, dispatch = G.EventTarget.prototype.dispatchEvent, chan = String(cfg.chan || '');
+  if (typeof dispatch !== 'function' || !chan) return false;
+  const send = (payload) => { try { dispatch.call(doc, new CE(chan, { detail: payload, bubbles: false })); } catch (e) { /* the reporter's world went */ } };
+  // taken here — in a new document before any page script — so `retake` and the reports never use what a page replaced later
+  const gopd = G.Object.getOwnPropertyDescriptor, defp = G.Object.defineProperty, enc = G.JSON.stringify;
+  const AC = G.AbortController, AS = G.AbortSignal;
+  const nowMs = G.Date && typeof G.Date.now === 'function' ? G.Date.now.bind(G.Date) : () => 0; // acceptance r1: a pending ceremony's age (`pending`)
+  const reg = new Map();
+  let seq = 0, tell = send, key = String(cfg.key || '');
+  let busy = null;      // hold mode: a released ceremony in flight (+ the watch's drain) — a later one of this document queues behind it
+  // (acceptance r2 of lane passkey-browse-yourself: never behind one the watch PASSED — `pass` = handed to Chrome as is, no key loaded:
+  //  the person's AUTOFILL get, open as long as the page is. Acceptance r3, MEASURED on real Chrome: Chrome takes ONE WebAuthn request
+  //  per page at a time — a modal get while an autofill get is open is refused with OperationError in ~20 ms and the autofill one
+  //  stays open. So the hook OWNS the autofill request it passes on (its own signal is in the native call) and ends it when a request
+  //  that is not an autofill one starts on the page — `supersede` below)
+  let drainedFn = null;
+  const say = (o) => { try { tell(enc(o)); } catch (e) { /* the watch went */ } };
+  const err = (name, msg) => { try { return new G.DOMException(msg, name); } catch (e) { const x = new Error(msg); x.name = name; return x; } };
+  const both = (a, b) => {
+    if (AS && typeof AS.any === 'function') return AS.any([a, b]);
+    const c = new AC();
+    const relay = (s) => () => { if (!c.signal.aborted) c.abort(s.reason); };
+    for (const s of [a, b]) { if (s.aborted) { relay(s)(); break; } s.addEventListener('abort', relay(s), { once: true }); }
+    return c.signal;
+  };
+  const rpOf = (kind, pk) => { try { const v = kind === 'create' ? (pk.rp && pk.rp.id) : pk.rpId; return typeof v === 'string' && v ? v : String((G.location && G.location.hostname) || ''); } catch (e) { return ''; } };
+  const b64u = (v) => { try { const u = v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array(v.buffer, v.byteOffset, v.byteLength); let b = ''; for (let i = 0; i < u.length && i < 1024; i++) b += String.fromCharCode(u[i]); return G.btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return ''; } };
+  const fields = (kind, pk, mediation) => {
+    const o = {};
+    try { o.uv = String((kind === 'create' ? pk.authenticatorSelection && pk.authenticatorSelection.userVerification : pk.userVerification) || 'preferred'); } catch (e) { /* */ }
+    try { if (kind === 'get' && Array.isArray(pk.allowCredentials)) o.allow = pk.allowCredentials.slice(0, 20).map((c) => b64u(c && c.id)).filter(Boolean); } catch (e) { /* */ }
+    try { if (kind === 'create' && pk.user) o.user = { name: String(pk.user.name || '').slice(0, 64), displayName: String(pk.user.displayName || '').slice(0, 64) }; } catch (e) { /* */ }
+    try { o.origin = String(G.location.origin || ''); } catch (e) { /* */ }
+    if (mediation === 'conditional') o.mediation = 'conditional';
+    return o;
+  };
+  /** Acceptance r3 of lane passkey-browse-yourself (Chrome refuses a second WebAuthn request while an autofill one is open —
+   *  measured): a request that is not an autofill one ENDS this document's open autofill requests first — a held one is rejected
+   *  in-page (never sent to Chrome), one in flight is aborted through the hook's own signal; the page's conditional promise rejects
+   *  with AbortError, as the WebAuthn spec has a page do itself. → the native settles the new request waits for (bounded).
+   *  Called at the request's call, its start and its release (r5: an autofill one that started while it was held). */
+  const supersede = () => { const out = []; for (const r of reg.values()) if (r.cond && !r.ctl.signal.aborted) { r.superseded = true; r.ctl.abort(); if (r.native) out.push(r.native); } return out; };
+  /** The watch's verbs on a held ceremony (through `ctl` only). */
+  const control = (verb, id) => {
+    if (verb === 'cancel') { let n = 0; for (const r of reg.values()) if (!r.ctl.signal.aborted) { r.cancelled = true; r.ctl.abort(); n++; } return n; }
+    if (verb === 'drained') { const f = drainedFn; drainedFn = null; if (f) f(); return 1; }
+    // acceptance r1 of lane passkey-browse-yourself (rule 4): what this document is ALREADY waiting on — a re-armed watch (a new
+    // socket, a restarted hub) records it with its age, so a page waiting since before the arm is said too
+    // acceptance r2: the FULL start event the live road said (mediation, origin, allow …) — an autofill get stays an autofill get
+    if (verb === 'pending') { const out = []; for (const [n, r] of reg) if (!r.ctl.signal.aborted && out.length < 8) out.push({ ...(r.start || { ev: 'start', id: n, kind: r.kind, rpId: r.rp }), age: Math.max(0, nowMs() - r.at), held: !!r.held }); return out; }
+    const r = reg.get(Number(id));
+    if (!r || !r.held) return 0;
+    if (verb === 'wait') { r.arm(); return 1; }
+    if (verb === 'refuse') { r.fail(err('NotAllowedError', 'The operation either timed out or was not allowed.'), 'refused'); return 1; }
+    if (verb === 'release' || verb === 'pass') { r.release(verb === 'pass'); return 1; } // acceptance r2: `pass` holds no queue (above)
+    return 0;
+  };
+  const mine = {}; // kind → our wrapper + the native slot's flags (what `retake` puts back)
+  /** The page's own function in our slot ⇒ ours back; a slot the page made non-configurable stays the page's (said, not fought). */
+  const retake = () => {
+    const out = { displaced: [], kept: [] };
+    for (const kind of ['get', 'create']) {
+      const m = mine[kind];
+      let d = null; try { d = m ? gopd(proto, kind) : null; } catch (e) { d = null; }
+      if (!m || (d && d.value === m.fn)) continue;
+      out.displaced.push(kind);
+      try { if (d && !d.configurable) throw new Error('fixed'); defp(proto, kind, { value: m.fn, writable: m.writable, enumerable: m.enumerable, configurable: m.configurable }); } catch (e) { out.kept.push(kind); }
+    }
+    return out;
+  };
+  /** THE CONTROL — reachable only through the private field (the watch's CDP call; `this` there = this function). `rebind`
+   *  = a re-arm: the new binding + the new key (reaching `ctl` IS the proof — the old key is not needed and dies here). */
+  const ctl = function (k, verb, a, b) {
+    if (verb === 'rebind') { if (typeof b === 'string' && b) key = b; return retake(); } // lane passkey-binding-isolated: send is a stable CustomEvent dispatch; a re-arm only re-keys + retakes
+    if (typeof k !== 'string' || !k || k !== key) return -2;
+    return control(String(verb), a);
+  };
+  const wrap = (kind) => {
+    const desc = gopd(proto, kind);
+    if (!desc || typeof desc.value !== 'function') return;
+    const native = desc.value;
+    const hooked = { [kind](...args) {
+      const opts = args[0];
+      let pk = null, mediation = null, callerSignal = null;
+      try { pk = opts && typeof opts === 'object' ? opts.publicKey : null; mediation = opts && opts.mediation; callerSignal = opts && opts.signal ? opts.signal : null; } catch (e) { pk = null; }
+      if (!pk || typeof pk !== 'object' || (mediation === 'conditional' && !cfg.hold)) return Reflect.apply(native, this, args);
+      const id = ++seq;
+      const ctl = new AC();
+      const rec = { ctl, cancelled: false, held: false, kind, rp: rpOf(kind, pk), at: nowMs(), start: null, cond: mediation === 'conditional', native: null, superseded: false };
+      const signal = callerSignal ? both(callerSignal, ctl.signal) : ctl.signal;
+      const pass = [Object.create(opts, { signal: { value: signal, enumerable: true } }), ...args.slice(1)];
+      const ended = (e) => (rec.cancelled ? 'cancelled' : ((callerSignal && callerSignal.aborted) || rec.superseded ? 'aborted-by-page' : (e ? 'error' : 'ok'))); // acceptance r3: an autofill request the page's next one ended = the page's own move
+      if (!cfg.hold) {
+        rec.start = { ev: 'start', id, kind, rpId: rec.rp };
+        reg.set(id, rec);
+        say(rec.start);
+        const done = (outcome, name) => { reg.delete(id); say({ ev: 'end', id, outcome, name }); };
+        let p;
+        try { p = Reflect.apply(native, this, pass); } catch (e) { done('error', e && e.name); throw e; }
+        Promise.resolve(p).then(() => done('ok'), (e) => done(ended(e), String((e && e.name) || 'Error')));
+        return p;
+      }
+      // lane passkey-store-core: HOLD — the native call waits for the watch's verdict (the store's key is loaded into the
+      // tab's empty authenticator only on `release`); no verdict in cfg.holdMs ⇒ rejected in-page (P0 ④: never the native call)
+      const self = this;
+      const ending = rec.cond ? [] : supersede(); // acceptance r3: ONE request per page — the open autofill one ends first (above)
+      return new Promise((resolve, reject) => {
+        let timer = null;
+        const done = (outcome, name) => { if (!reg.has(id)) return; reg.delete(id); if (timer) clearTimeout(timer); say({ ev: 'end', id, outcome, name }); };
+        rec.fail = (e, outcome) => { if (!rec.held) return; rec.held = false; done(outcome, e && e.name); reject(e); };
+        rec.arm = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => rec.fail(err('NotAllowedError', 'The operation either timed out or was not allowed.'), 'error'), Number(cfg.holdMs) || 1500); };
+        rec.release = (plain = false) => {
+          rec.held = false; if (timer) clearTimeout(timer);
+          let settle = null; const mine = new Promise((r) => { settle = r; }); if (!plain) busy = mine;
+          const after = () => { if (plain) return settle(); /* it held no queue — nor the watch's drain of the one that does */ new Promise((r) => { drainedFn = r; setTimeout(r, 300); }) /* the watch serializes a tab's ceremonies itself; this only spares a dead watch's page */.then(() => { if (busy === mine) busy = null; settle(); }); };
+          const go = () => {
+            let p;
+            try { p = Reflect.apply(native, self, pass); } catch (e) { done('error', e && e.name); reject(e); after(); return; }
+            rec.native = Promise.resolve(p).then(() => {}, () => {}); // acceptance r3: what a later request waits for once it ended this one
+            Promise.resolve(p).then((v) => { done('ok'); resolve(v); after(); }, (e) => { done(ended(e), String((e && e.name) || 'Error')); reject(e); after(); });
+          };
+          // acceptance r3: Chrome's own request ended before this one is made (the autofill request it superseded settles at once
+          // on its abort; the bound only spares a page whose native never settles)
+          if (!rec.cond) ending.push(...supersede()); // r5 (acceptance r4 minor 2): an autofill request that started while this one was HELD (the watch's verdict pending) ends too
+          if (ending.length) Promise.race([Promise.all(ending), new Promise((r) => setTimeout(r, 1000))]).then(go); else go();
+        };
+        signal.addEventListener('abort', () => rec.fail(signal.reason && typeof signal.reason === 'object' ? signal.reason : err('AbortError', 'The operation was aborted.'), rec.cancelled ? 'cancelled' : 'aborted-by-page'), { once: true });
+        const start = () => {
+          if (signal.aborted) { reject(signal.reason && typeof signal.reason === 'object' ? signal.reason : err('AbortError', 'The operation was aborted.')); return; }
+          if (!rec.cond) ending.push(...supersede()); // acceptance r3: an autofill request that started while this one queued ends too
+          rec.held = true; rec.start = { ev: 'start', id, kind, rpId: rec.rp, ...fields(kind, pk, mediation) }; reg.set(id, rec);
+          say(rec.start);
+          rec.arm();
+        };
+        if (busy) busy.then(start, start); else start();
+      });
+    } }[kind];
+    mine[kind] = { fn: hooked, writable: desc.writable, enumerable: desc.enumerable, configurable: desc.configurable };
+    defp(proto, kind, { value: hooked, writable: desc.writable, enumerable: desc.enumerable, configurable: desc.configurable });
+  };
+  // THE STAMP first (no stamp ⇒ no wrapper: a held ceremony nobody can release would hang the page): `ctl` in a private
+  // field of the prototype — the base constructor returns the prototype itself, so the field lands on it
+  try { class Base { constructor(o) { return o; } } class Stamp extends Base { #vsPasskeyCtl; constructor(o) { super(o); this.#vsPasskeyCtl = ctl; } } new Stamp(proto); } catch (e) { return false; }
+  wrap('get'); wrap('create');
+  if (typeof cfg.expose === 'function') cfg.expose(ctl); // PURE tests only — the injected cfg is JSON (never a function)
+  return true;
+}

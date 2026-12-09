@@ -5,11 +5,13 @@
 // kept through a navigation: the hook's verbs, the watch's road at a commit, one reporter a document, the reporter-stands state). With
 // them came the fake realm and the fake CDP world's helper block WHOLE (sock2 / world2 and the helpers they read; the block's helpers
 // read each other). The checker: the suite's own ok(), guarded — a swapped call (a name that is not a string) throws.
+// ROAD (ii) and its FOLLOW (主开发 r10547): the late mark believed only on what the hub did or on this version's own answer — the
+// release 2.369.439's own hook (scripts/fixtures/passkey-hook-release-439.txt, frozen) stands in for an older one.
 // In-process, no network, no real browser.
 import { createRequire } from 'module';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
@@ -517,12 +519,23 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
   // LAW (4): the age is the one the document's own realm read («reached at N ms»); a hook the new-document script put in answers none
   {
     const DSR = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8'), MR = mutantCopies('browser-passkey-road-two', REPO);
-    const roadLeg = async (modPath, { reached = 137 } = {}) => {
+    // r10547 M1: this version's hook answers «reached» in its own shape (PK.REACHED_SHAPE); `late: false` = a hook the new-document script
+    // put in before any page script
+    const tag = (ms, late = true) => ({ v: PK.REACHED_SHAPE, late, ms });
+    // the arm over the fake world: `fresh` = no hook found in the live document (the hub puts it in itself: pkReach's fresh install);
+    // `hook` = a stand-in hook's verbs (the release's own, below); `between` = a commit heard while the arm asks the page (r10547 R1)
+    const armLate = async (modPath, { reached = tag(137), fresh = false, hook = null, between = false } = {}) => {
       const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
-      X.world.hook = (args) => { const v = args[1]; return v === 'reached' ? reached : v === 'pending' ? [] : 1; };
+      if (fresh) X.world.docSlots = [];
+      X.world.hook = hook || ((args) => { const v = args[1]; if (v === 'pending' && between) setTimeout(() => X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/moved', loaderId: 'L8' } } }), 0); return v === 'reached' ? reached : v === 'pending' ? [] : 1; });
+      const evs = []; X.D.onChange((ev) => evs.push(ev));
       await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
       const e = X.w().targets.get('T1');
       await until2(() => (X.D._reporterOn(PID, 'T1') === true ? true : null), 1000);
+      return { X, e, evs };
+    };
+    const roadLeg = async (modPath, opts = {}) => {
+      const { X, e } = await armLate(modPath, opts);
       const log = X.f.log;
       const iRep = log.findIndex((m) => m.method === 'Runtime.evaluate' && /function installReporter\(/.test(String(m.params.expression)));
       const iPend = log.findIndex((m) => m.method === 'Runtime.callFunctionOn' && verbOf(m) === 'pending');
@@ -531,15 +544,15 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
       await until2(() => (e.pk.loaderOf && e.pk.loaderOf.get('T1') === 'L9' ? true : null), 1000);
       const afterNav = X.D.passkeyIn(PID, null, { late: true });
       X.D.shutdown();
-      return { marked: e.pk.late ? e.pk.late.ms : null, quiet: quiet.state, said: said.state, why: said.why || null, reachedMs: said.reachedMs, text: PK.passkeyBlock(said).text || null, cancel: { state: cancel.state, text: cancel.text }, order: iRep >= 0 && iPend > iRep, afterNav: afterNav.state };
+      return { lateSet: !!e.pk.late, marked: e.pk.late ? e.pk.late.ms : null, quiet: quiet.state, said: said.state, saidV: said, why: said.why || null, reachedMs: said.reachedMs, text: PK.passkeyBlock(said).text || null, cancel: { state: cancel.state, text: cancel.text }, order: iRep >= 0 && iPend > iRep, afterNav: afterNav.state };
     };
     const rd = await roadLeg(null);
-    ok(rd.marked === 137 && rd.quiet === 'none' && rd.said === 'unknown' && rd.why === PK.FIRST_UNSEEN && rd.reachedMs === 137 && /^The first 137 ms of this page were not watched, so a passkey request made then would show no banner and no Cancel\./.test(String(rd.text)) && rd.cancel.state === 'unknown' && rd.cancel.text === rd.text && rd.afterNav === 'none',
+    ok(rd.marked === 137 && rd.quiet === 'none' && rd.said === 'unknown' && rd.why === PK.FIRST_UNSEEN && rd.reachedMs === 137 && /^The first 137 ms of a page in this browser were not watched, so a passkey request made then would show no banner and no Cancel\./.test(String(rd.text)) && rd.cancel.state === 'unknown' && rd.cancel.text === rd.text && rd.afterNav === 'none',
       'B-23e3 ROAD (ii) (r9787 (1), (4); r10225 (1)-(3)) A DOCUMENT THE HOOK REACHED LATE: the tab\'s current document is marked with the age the hook read at its entry (137 ms); the status and cancel say the unknown form in its own words (never «none», never that a request existed); a verb\'s block that prints nothing for none prints nothing (no stuck page); a commit to a new document ends the mark (no lapse)', rd);
     ok(rd.order === true, 'B-23e3 ROAD (ii) (r9787 (2)) THE PENDING LIST IS READ AFTER THE REPORTER IS IN (the arm\'s reach, by the command log)', rd);
-    const born = await roadLeg(null, { reached: null });
+    const born = await roadLeg(null, { reached: tag(null, false) });
     ok(born.marked === null && born.said === 'none', 'B-23e3 ROAD (ii) (r9787 (4)): a hook the new-document script put in answers no age, and its document is never marked — «none» stays true there', born);
-    const noMark = await roadLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, '    if (doc) e.pk.late = { doc, ms: Math.max(0, Math.round(Number(ms))) };\n', '', 'road: no mark'), 'road-no-mark'));
+    const noMark = await roadLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, '    e.pk.late = { doc: doc0, ms: PK.reachedMsOf(ms) };\n', '', 'road: no mark'), 'road-no-mark'));
     ok(noMark.said === 'none' && noMark.cancel.text === PK.NONE_TEXT, 'B-23e3 ROAD (ii) RED «the mark cut»: the late document is said as «none» — by the status and by cancel\'s words', noMark);
     const readEarly = await roadLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, '    if (arm) {\n      await pkArmReporter(w, e, ctx, sid);', "    if (arm) {\n      await call(w, 'Runtime.callFunctionOn', { objectId: f.ctl, functionDeclaration: PK.CTL_FN, arguments: [{ value: e.pk.key }, { value: 'pending' }, { value: 0 }], returnByValue: true }, sid);   // RED: the list read before the reporter\n      await pkArmReporter(w, e, ctx, sid);", 'road: read early'), 'road-read-early'));
     ok(readEarly.order === false, 'B-23e3 ROAD (ii) RED «the list read before the reporter»: the command log shows the pending read ahead of the reporter\'s put', readEarly);
@@ -563,6 +576,107 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     ok(el.listed && el.holding && el.pending === 0, 'B-23e3 ROAD (ii) (r9787 (2)) NO RECORD THAT NEVER ENDS: an ask named by the pending list whose end was heard before the list was recorded leaves no pending record', el);
     const elRed = await endLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, "      if (e.pk.endedEarly && e.pk.endedEarly.has(`${p.ctx}:${ev.id}`)) continue;   // …nor one whose end was heard before it was recorded\n", '', 'road: end forgotten'), 'road-end-forgotten'));
     ok(elRed.pending === 1, 'B-23e3 ROAD (ii) RED «the early end forgotten»: the list makes a pending record whose end already came — it never ends', elRed);
+
+    // ── ROAD (ii)'s FOLLOW (主开发 r10547, its FULL round's must and laws) ──
+    // M1 — THE MARK STANDS ON WHAT THE HUB ITSELF DID, OR ON AN ANSWER ONLY THIS VERSION'S HOOK GIVES. After an update the hub re-arms
+    // the hooks standing in open pages: they are the OLDER release's code. THE STAND-IN FOR AN OLDER VERSION IS THAT VERSION'S OWN CODE —
+    // the release 2.369.439's installHook, frozen as a fixture, put into a stand-in realm; the watch's verbs reach its own ctl (the
+    // re-key a real re-arm does through REARM_FN is the fake world's own answer, so the leg hands the hook its own key)
+    const OLD_HOOK = fs.readFileSync(path.join(REPO, 'scripts/fixtures/passkey-hook-release-439.txt'), 'utf8');
+    const oldInstall = new Function(`${OLD_HOOK}\nreturn installHook;`)();
+    const ANY_LINE = '      if (putLate || (got && got.late)) pkMarkLate(e, ctx, doc0, got && got.late ? got.ms : null);\n';
+    const oldLeg = async (modPath) => {
+      const r = fakeRealm(); const put = oldInstall(r.G, r.cfg);
+      const own = typeof r.box.ctl === 'function' ? r.box.ctl(r.cfg.key, 'reached', 0) : 'no ctl';
+      const leg = await roadLeg(modPath, { hook: (args) => r.box.ctl(r.cfg.key, args[1], args[2]) });
+      return { put, own, ...leg, saidV: undefined };
+    };
+    const old = await oldLeg(null);
+    ok(old.put === true && old.own === 0 && old.lateSet === false && old.said === 'none' && old.cancel.text === PK.NONE_TEXT,
+      'B-23e3 ROAD (ii) FOLLOW (r10547 M1): the release 2.369.439\'s OWN hook (frozen) answers «reached» with 0, a verb it does not know; a re-arm that finds it standing marks nothing — the status and cancel say «none», as true of a document hooked from its start', old);
+    const oldRed = await oldLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, ANY_LINE, "      { const ms = a && a.result && a.result.result ? a.result.result.value : null; if (typeof ms === 'number' && Number.isFinite(ms)) pkMarkLate(e, ctx, doc0, ms); }   // RED: road (ii) as lined — any number read as an age\n", 'road: any number an age'), 'road-any-number'));
+    ok(oldRed.marked === 0 && oldRed.said === 'unknown' && /^The first 0 ms of a page in this browser were not watched/.test(String(oldRed.text)),
+      'B-23e3 ROAD (ii) FOLLOW RED «road (ii) as lined» (r10547 M1): the old hook\'s 0 is read as an age — a document hooked from its start is said «The first 0 ms … were not watched»', oldRed);
+    // M1, the hub's own half: where the hub ITSELF put the hook into a running document, the mark needs no answer (the age an ornament)
+    const fr = await roadLeg(null, { fresh: true });
+    const frNoAge = await roadLeg(null, { fresh: true, reached: tag(null) });   // a clock the page broke: no age
+    const frLost = await roadLeg(null, { fresh: true, reached: 1 });   // an answer not in the shape (lost on the way): the hub still knows
+    ok(fr.lateSet && fr.marked === 137 && frNoAge.lateSet && frNoAge.marked === null && /^The start of a page in this browser was not watched, so a passkey request made then would show no banner and no Cancel\./.test(String(frNoAge.text)) && frNoAge.cancel.text === frNoAge.text && frLost.lateSet === true && frLost.said === 'unknown',
+      'B-23e3 ROAD (ii) FOLLOW (r10547 M1): the hub\'s OWN install into a running document is marked late by what the hub did — with the age the page\'s clock gave (137 ms), with none when it gave none (the no-age words, status and cancel alike), and when the answer is not in the shape at all', { fr, frNoAge, frLost });
+    const frRed = await roadLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, ANY_LINE, '      if (got && got.late) pkMarkLate(e, ctx, doc0, got.ms);   // RED: the mark only on the page\'s answer\n', 'road: only on the answer'), 'road-only-answer'), { fresh: true, reached: 1 });
+    ok(frRed.lateSet === false && frRed.said === 'none', 'B-23e3 ROAD (ii) FOLLOW RED «the mark only on the answer» (r10547 M1): the hub\'s own late install goes unmarked when the page\'s answer is lost — «none» said of a document whose start nobody watched', frRed);
+    // THE HOOK'S OWN HALF: the real installHook in a stand-in realm, late and not, then the verb through its keyed channel; a clock
+    // the page broke (NaN, a throw) gives no age and the hook still goes in
+    const half = (late, now) => { const r = fakeRealm(); if (now) r.G.performance = { now }; const put = PK.installHook(r.G, { ...r.cfg, late }); const ans = r.box.ctl(r.cfg.key, 'reached', 0); return { put, ans, read: PK.reachedOf(ans), wrongKey: r.box.ctl('x'.repeat(32), 'reached', 0) }; };
+    const hLate = half(true, () => 1234.4), hBorn = half(false, () => 99), hNaN = half(true, () => NaN), hThrow = half(true, () => { throw new Error('a page broke its clock'); });
+    ok(hLate.put === true && hLate.ans.v === PK.REACHED_SHAPE && hLate.read.late === true && hLate.read.ms === 1234 && hBorn.read.late === false && hBorn.read.ms === null && hNaN.put === true && hNaN.read.late === true && hNaN.read.ms === null && hThrow.put === true && hThrow.read.late === true && hThrow.read.ms === null && hLate.wrongKey === -2 && PK.reachedOf(0) === null && PK.reachedOf(1234) === null && PK.reachedOf(null) === null,
+      'B-23e3 ROAD (ii) FOLLOW (r10547): THE HOOK\'S OWN HALF — the real installHook put in late answers «reached» in this version\'s shape with its realm\'s age (1234 ms), one put in by the new-document script answers late:false; a clock the page broke (NaN, a throw) gives no age and the hook still goes in; the verb answers only its key; a bare number (an older hook\'s) reads as nothing', { hLate, hBorn, hNaN, hThrow });
+    const pkSrc2 = fs.readFileSync(path.join(REPO, 'src/browser-passkey.js'), 'utf8');
+    const PKold = mutantCopies('browser-passkey-clock', REPO).load('src/browser-passkey.js', anchored(pkSrc2, "  if (cfg.late) { try { const n = G.performance && typeof G.performance.now === 'function' ? Number(G.performance.now()) : NaN; reachedAt = n >= 0 && n < 1e12 ? Math.round(n) : null; } catch (e) { reachedAt = null; } }\n", "  if (cfg.late) reachedAt = G.performance && typeof G.performance.now === 'function' ? Math.max(0, Math.round(G.performance.now())) : null;   // RED: road (ii) as lined\n", 'hook: the clock read bare'), 'hook-clock-bare');
+    let thrown = null; try { const r = fakeRealm(); r.G.performance = { now: () => { throw new Error('a page broke its clock'); } }; PKold.installHook(r.G, { ...r.cfg, late: true }); } catch (err) { thrown = String(err && err.message); }
+    ok(thrown === 'a page broke its clock', 'B-23e3 ROAD (ii) FOLLOW RED «the clock read bare» (road (ii) as lined): a page whose clock throws aborts the hook\'s install — no hook at all on that document', { thrown });
+    // R1 — the mark goes on the document that was reached: its id is taken before the asks; a commit heard between them is a new document
+    const r1 = await roadLeg(null, { between: true });
+    ok(r1.lateSet === false && r1.said === 'none', 'B-23e3 ROAD (ii) FOLLOW (r10547 R1): a commit heard while the arm asks the page — the reached document is gone, and the NEW one (hooked from its start) is never marked', r1);
+    const r1Red = await roadLeg(MR.write('src/server/browser-dialogs.js', anchored(DSR, '    if (!(e.pk.loaderOf && e.pk.loaderOf.get(String(fid)) === doc0)) return;   // r10547 R1: a commit came between the reach and here — never on the new document\n', '    doc0 = (e.pk.loaderOf && e.pk.loaderOf.get(String(fid))) || doc0;   // RED: the document read after the asks (road (ii) as lined)\n', 'road: read after the asks'), 'road-read-after'), { between: true });
+    ok(r1Red.lateSet === true && r1Red.said === 'unknown', 'B-23e3 ROAD (ii) FOLLOW RED «the document read after the asks» (r10547 R1): the new document, hooked from its start, is marked late', r1Red);
+    // R2 — a cancel still cancels what can be cancelled: an autofill get passed to Chrome (it waits for nobody, so the verdict is «none»)
+    // is cancelled as the release did; the late words come only when nothing was there to cancel
+    const r2Leg = async (modPath) => {
+      const sent = [];
+      const { X, e } = await armLate(modPath, { hook: (args) => { const v = args[1]; sent.push(v); return v === 'reached' ? tag(137) : v === 'pending' ? [] : 1; } });
+      X.say({ ev: 'start', id: 9, kind: 'get', rpId: 'site.example', origin: 'https://site.example', mediation: 'conditional' });
+      await until2(() => (e.pk.records.some((x) => x.n === 9 && x.outcome === 'pending') ? true : null), 1000);
+      const status = X.D.passkeyIn(PID, null, { late: true });
+      const c = await X.D.cancelPasskey({ profileId: PID });
+      const c2 = await X.D.cancelPasskey({ profileId: PID });
+      X.D.shutdown();
+      return { status: status.state, n: c.n, text: c.text, cancels: sent.filter((v) => v === 'cancel').length, then: { n: c2.n, state: c2.state || null, text: c2.text } };
+    };
+    const r2 = await r2Leg(null);
+    ok(r2.status === 'unknown' && r2.n === 1 && r2.cancels === 1 && /^Cancelled the page's passkey request \(site\.example\)/.test(String(r2.text)) && r2.then.n === 0 && r2.then.state === 'unknown' && r2.then.text === PK.lateText(137),
+      'B-23e3 ROAD (ii) FOLLOW (r10547 R2): on a late document a cancel still cancels what the hook holds (an autofill get passed to Chrome) and says so; the late words only when nothing was there to cancel', r2);
+    const r2Red = await r2Leg(MR.write('src/server/browser-dialogs.js', anchored(DSR, "    const v = passkeyIn(pid, scopeFor(t));\n    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', text: PK.UNKNOWN_TEXT };\n", "    const v = passkeyIn(pid, scopeFor(t), { late: true });   // RED: road (ii) as lined — the late words before the loop\n    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', ...(v.why ? { why: v.why } : {}), text: v.why === PK.FIRST_UNSEEN ? PK.passkeyBlock(v).text : PK.UNKNOWN_TEXT };\n", 'road: cancel words first'), 'road-cancel-first'));
+    ok(r2Red.n === 0 && r2Red.cancels === 0 && r2Red.text === PK.lateText(137), 'B-23e3 ROAD (ii) FOLLOW RED «road (ii) as lined» (r10547 R2): the late words come before the loop — the autofill get the release cancelled is left open', r2Red);
+    // R3 + THE ROADS THAT SAY THE LATE FORM: a verb's block and the person's line on a STUCK page; the line read again where its inputs
+    // move — the stuck verdict, and the tab's commit; the status route's text; the person's words in zh and ja
+    const r3Leg = async (modPath) => {
+      const { X, e, evs } = await armLate(modPath);
+      const at = { profileId: PID, browserKey: CK, sessionId: 's-c' };
+      const fact0 = X.D.passkeyFactOf(at), block0 = X.D.factFor({ ...at, consume: false });
+      const n0 = evs.length;
+      for (let i = 0; i < 3; i++) X.D.noteOutcome(PID, { state: 'timeout', browserKey: CK });
+      const told = evs.slice(n0);
+      const fact1 = X.D.passkeyFactOf(at), block1 = X.D.factFor({ ...at, consume: false });
+      const n1 = evs.length;
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/next', loaderId: 'L9' } } });
+      await until2(() => (e.pk.loaderOf && e.pk.loaderOf.get('T1') === 'L9' ? true : null), 1000);
+      const atCommit = evs.slice(n1), fact2 = X.D.passkeyFactOf(at);
+      X.D.shutdown();
+      const pkOf = (f) => (f && f.passkey ? f.passkey : null);
+      return { fact0: fact0 ? (pkOf(fact0) ? pkOf(fact0).why || pkOf(fact0).state : 'fact') : null, block0: block0 && block0.passkey ? block0.passkey.state : null,
+        stuckTold: told.some((ev) => ev.kind === 'stuck') && told.some((ev) => ev.kind === 'passkey' && ev.targetId === 'T1'),
+        person: pkOf(fact1) ? { why: pkOf(fact1).why || null, ms: pkOf(fact1).reachedMs, block: pkOf(fact1) } : null,
+        verb: block1 && block1.passkey ? { why: block1.passkey.why || null, text: block1.passkey.text || null } : null,
+        commitTold: atCommit.some((ev) => ev.kind === 'passkey' && ev.targetId === 'T1'), fact2: fact2 ? (pkOf(fact2) ? pkOf(fact2).why || pkOf(fact2).state : 'fact') : null };
+    };
+    const r3 = await r3Leg(null);
+    const fillT = (tab) => (s0, p0) => String(tab[s0] || s0).replace(/\{(\w+)\}/g, (m, k) => (p0 && p0[k] !== undefined ? String(p0[k]) : m));
+    const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+    const en = r3.person ? PK.passkeyWords(r3.person.block).line : null, zh = r3.person ? PK.passkeyWords(r3.person.block, fillT(ZH)).line : null, ja = r3.person ? PK.passkeyWords(r3.person.block, fillT(JA)).line : null;
+    ok(r3.fact0 === null && r3.block0 === 'none' && !!r3.person && r3.person.why === PK.FIRST_UNSEEN && r3.person.ms === 137 && !!r3.verb && r3.verb.why === PK.FIRST_UNSEEN && r3.verb.text === PK.lateText(137) && r3.stuckTold === true && r3.commitTold === true && r3.fact2 === null,
+      'B-23e3 ROAD (ii) FOLLOW (r10547 R3; the owed legs): a late document says nothing in a verb\'s block or to the person while its page answers; once the page is STUCK the verb\'s block and the person\'s line say the late form — the watch tells the tab again at the stuck verdict\'s change, and again at the commit that ends the mark, where the line goes', r3);
+    ok(en === 'The first 137 ms of a page in this browser were not watched, so a passkey request made then would show no banner and no Cancel. If a page seems stuck, go to another page or close its tab.' && typeof zh === 'string' && zh !== en && zh.includes('137') && /页面/.test(zh) && typeof ja === 'string' && ja !== en && ja.includes('137') && /ページ/.test(ja),
+      'B-23e3 ROAD (ii) FOLLOW (r10547 R4; the owed legs): the person\'s words name no «this page» — «a page in this browser», in en, zh and ja (each its own table\'s words, the age kept)', { en, zh, ja });
+    const r3Red = await r3Leg(MR.write('src/server/browser-dialogs.js', anchored(anchored(DSR, "    if (ev && (ev.kind === 'stuck' || ev.kind === 'held' || ev.kind === 'held-cleared')) lateTold(ev.profileId);\n", '', 'road: no re-read at stuck'), " if (wasLate !== !!lateNow(e)) emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: PK.passkeyVerdict(e.pk.records, now()).state });", '', 'road: no re-read at commit'), 'road-no-reread'));
+    ok(r3Red.stuckTold === false && r3Red.commitTold === false, 'B-23e3 ROAD (ii) FOLLOW RED «road (ii) as lined» (r10547 R3): nothing tells the late tab again — a live view keeps the line it drew at its hello after the page moved on or turned stuck', r3Red);
+    // THE STATUS ROUTE's TEXT (src/routes/browser.js passkeyStatusReply): the block's own words — its RED the release's text for unknown
+    const RB = require(path.join(REPO, 'src/routes/browser.js'));
+    const RT = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
+    const routeText = RB.passkeyStatusReply(rd.saidV, null).text;
+    const RBold = mutantCopies('browser-route-status', REPO).load('src/routes/browser.js', anchored(RT, "v.state === 'unknown' ? (PK.passkeyBlock(v).text || PK.UNKNOWN_TEXT)", "v.state === 'unknown' ? PK.UNKNOWN_TEXT /* RED: the release's text */", 'route: unknown text'), 'route-unknown-text');
+    const routeOld = RBold.passkeyStatusReply(rd.saidV, null).text;
+    ok(routeText === PK.lateText(137) && routeOld === PK.UNKNOWN_TEXT, 'B-23e3 ROAD (ii) FOLLOW (the owed legs): the status route says a late document\'s own words (its RED: the release\'s text says «started before VibeSpace could watch» of it)', { routeText, routeOld });
   }
 }
 
