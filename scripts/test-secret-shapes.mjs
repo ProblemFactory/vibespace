@@ -737,25 +737,41 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
   const PAIRS = { '(': ')', '[': ']', '{': '}', '「': '」', '『': '』', '（': '）', '【': '】', '〔': '〕', '〈': '〉', '《': '》', '«': '»', '‘': '’', '“': '”' };
   // every opener class, glued to the value — and the marks that come with a blank (`=> `, `:= `, `- `, `( `: the value is the NEXT word)
   const OPENERS = ['', 'a', '7', '已', 'é', 'Ж', '٣', 'Ｘ', ...'!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~', ...'「『（【〔〈《«‘“，、。：；！？', '=> ', ':= ', '- ', '( ', ': ', '「 '];
-  const rnd = (n, alpha) => Array.from(crypto.randomBytes(n), (x) => alpha[x % alpha.length]).join('');
+  // r10676 (主开发: A GATE READS THE SAME LINES AT EVERY RUN — a red of this suite under a lane's gate is then that lane's): the corpus's
+  // values come from a SEEDED draw (as the suite's two other generators do), never from crypto.randomBytes. THE SEARCH FOR NEW LINES IS
+  // ITS OWN RUN, BY WORD, outside every gate: `--search-seeds <count> [--from <n>]` walks that many seeds (from the one after the gate's),
+  // each a whole corpus, and its closing line names the seeds walked, the lines read and the leaks by their seed; `--seed <n>` draws one
+  // seed's lines again — a line found there is planted as a fixed leg (r10676 THE VERY LINE below)
+  const argWord = (name) => { const i = process.argv.indexOf(name); return i > 1 ? (process.argv[i + 1] ?? '') : null; };
+  const intWord = (name, dflt) => { const x = argWord(name); if (x === null) return dflt; const good = /^\d{1,9}$/.test(x); if (!good) ok(false, `the word ${name} takes a whole number of at most 9 digits (handed ${JSON.stringify(x)})`); return good ? Number(x) : dflt; };
+  const GATE_SEED = 10676, SEED = intWord('--seed', GATE_SEED);
+  const seededDraw = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  let draw = seededDraw(SEED);
+  const rnd = (n, alpha) => Array.from({ length: n }, () => alpha[Math.floor(draw() * alpha.length)]).join('');
+  console.log(`      the draw: seed ${SEED} (${SEED === GATE_SEED ? 'the gate\'s fixed seed' : 'handed in by --seed'})`);
+  // r10676: an opener of letters or digits of ANOTHER script, glued — the group's seed reads past it, so a GROUPED shape's later groups
+  // are musts behind it too
+  const OTHER_GLUED_RE = /^(?:(?![A-Za-z0-9])[\p{L}\p{M}\p{N}])+$/u;
   const LET = 'abcdefghijklmnopqrstuvwxyz', UP = LET.toUpperCase(), MIX = LET + UP + '0123456789';
   // the core of a value and the tokens that must never stay where the line rule hid them (`w` / `groups`: only when the value's first
-  // chunk is what the shape says — no opener glued in front)
+  // chunk is what the shape says — no opener glued in front; r10676: a `grouped` shape's, behind an opener of another script too)
   const SHAPES = [
     () => { const v = 'Xk9' + rnd(9, MIX); return { core: v, must: [v] }; },
-    () => { const v = crypto.randomBytes(16).toString('hex'); return { core: v, must: [v] }; },
+    () => { const v = rnd(32, '0123456789abcdef'); return { core: v, must: [v] }; },   // r10676: seeded (was crypto.randomBytes(16) in hex)
     () => { const w = 'Pz' + rnd(6, LET); return { core: `${w} horse battery`, must: [w] }; },     // a passphrase: its FIRST word (the said cost: its later plain words stay)
     () => { const v = 'Q7' + rnd(14, MIX); return { core: `Bot ${v}`, must: [v] }; },               // a scheme nobody listed, then the value
     () => { const v = rnd(8, MIX) + '#9'; return { core: `@${v}`, must: [v] }; },                  // an @ that is no mention
     () => { const w = rnd(7, LET); return { core: `Bearer ${w}`, must: [], w: [w] }; },             // a scheme word, then a plain-looking value
     () => { const w = rnd(7, LET); return { core: `password ${w}`, must: [], w: [w] }; },           // a credential word, then a plain-looking value
     () => { const v = rnd(6, LET) + rnd(6, UP); return { core: `x ${v}`, must: [v] }; },           // a letters-only token of mixed case, after the value
-    () => { const g = [0, 1, 2, 3].map(() => rnd(4, LET)); return { core: g.join(' '), must: [g[0]], w: g.slice(1) }; },   // an app password: four groups
-    () => { const g = [0, 1, 2, 3].map(() => rnd(4, UP + '234567')); return { core: g.join(' '), must: [g[0]], w: g.slice(1) }; },   // a TOTP key in groups
+    () => { const g = [0, 1, 2, 3].map(() => rnd(4, LET)); return { core: g.join(' '), must: [g[0]], w: g.slice(1), grouped: true }; },   // an app password: four groups
+    () => { const g = [0, 1, 2, 3].map(() => rnd(4, UP + '234567')); return { core: g.join(' '), must: [g[0]], w: g.slice(1), grouped: true }; },   // a TOTP key in groups
     // B-34c8 round w7azupbri: a TWO-group code whose second group is lowercase letters with a prose mark, and an app code with a comma
     // INSIDE — after a STRONG head every group is a must-hide (`strongOnly`: after a session word the prose exception may keep them)
-    () => { const g = [rnd(2, '0123456789') + rnd(2, LET), rnd(4, LET)]; return { core: `${g[0]} ${g[1]}.`, must: [g[0]], w: [g[1]], strongOnly: true }; },
-    () => { const g = [0, 1, 2, 3].map(() => rnd(4, LET)); return { core: `${g[0]} ${g[1]}, ${g[2]} ${g[3]}`, must: [g[0]], w: g.slice(1), strongOnly: true }; },
+    () => { const g = [rnd(2, '0123456789') + rnd(2, LET), rnd(4, LET)]; return { core: `${g[0]} ${g[1]}.`, must: [g[0]], w: [g[1]], strongOnly: true, grouped: true }; },
+    () => { const g = [0, 1, 2, 3].map(() => rnd(4, LET)); return { core: `${g[0]} ${g[1]}, ${g[2]} ${g[3]}`, must: [g[0]], w: g.slice(1), strongOnly: true, grouped: true }; },
+    // r10676 (the sibling, by reading): a credential word of 4–8 letters, then an app password — the word itself was the group's seed
+    () => { const g = [0, 1, 2, 3].map(() => rnd(4, LET)); return { core: `password ${g.join(' ')}`, must: [], w: g, scene: 'word-seed' }; },
   ];
   const strongH = (h) => !/session/i.test(h);   // the corpus's heads: «session» and «test-session-schema» are the weak ones
   const TAILS = [   // what follows: plain words; secrets after a stop, a bracket, a plain word; a SECOND head in every spelling it has
@@ -813,13 +829,13 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
     for (const op of ops) for (const closed of PAIRS[op.trim()] ? [false, true] : [false]) for (const h of HEADS) for (const sep of SEPS) {
       if (stopAtFirst && leaks.length) return { leaks, loose, lines, nonIdem };
       const sh = SHAPES[n0 % SHAPES.length](), tl = TAILS[(n0 * 7 + 3) % TAILS.length](); n0++;
-      const must = [...sh.must, ...tl.must, ...(sh.w && op === '' && (!sh.strongOnly || strongH(h)) ? sh.w : [])];
-      one(h + sep + op + sh.core + (closed ? PAIRS[op.trim()] : '') + (h.startsWith('`') ? '`' : '') + tl.t, op, must, {});
+      const must = [...sh.must, ...tl.must, ...(sh.w && (op === '' || (sh.grouped && OTHER_GLUED_RE.test(op))) && (!sh.strongOnly || strongH(h)) ? sh.w : [])];   // r10676: a grouped shape's later groups behind an opener of another script too
+      one(h + sep + op + sh.core + (closed ? PAIRS[op.trim()] : '') + (h.startsWith('`') ? '`' : '') + tl.t, op, must, {}, [], sh.scene || '');
     }
     for (const sh0 of only ? [] : SHAPES) for (const tlf of TAILS) for (const h of HEADS) {   // the product of shapes × tails on every head, no opener
       if (stopAtFirst && leaks.length) return { leaks, loose, lines, nonIdem };
       const sh = sh0(), tl = tlf();
-      one(h + ': ' + sh.core + (h.startsWith('`') ? '`' : '') + tl.t, '', [...sh.must, ...tl.must, ...(sh.w && (!sh.strongOnly || strongH(h)) ? sh.w : [])], {});
+      one(h + ': ' + sh.core + (h.startsWith('`') ? '`' : '') + tl.t, '', [...sh.must, ...tl.must, ...(sh.w && (!sh.strongOnly || strongH(h)) ? sh.w : [])], {}, [], sh.scene || '');
     }
     // a MEMBER's mention under a `:` head is kept (the caller names its members) — and every secret after it is still hidden
     for (const h of !only || only === 'mentions' ? HEADS : []) for (const sep of [':', ': ']) for (const tlf of TAILS) { const tl = tlf(), L = `${h}${sep}@beta${tl.t}`; one(L, '@', tl.must, { mentions: ['beta'] }, ['@beta']); if (!stopAtFirst && !SSx.redactSecrets(L, { message: true, mentions: ['beta'] }).text.includes('@beta')) leaks.push({ L: L + ' (the member\'s @ was lost)', op: '@', mo: '' }); }   // r6: the member's @ survives too
@@ -865,6 +881,45 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
     const c1 = leakedIn(lo, real, must), c2 = leakedIn(lo, contains, ['zzpasswordqq']);
     ok(gateOf(c1) && verdictOf(c2), 'r632 CONTROLS: a real piece of the value standing in the output is a leak, and so is a value that merely CONTAINS a fixed word — the judge can still go red', J({ realPiece: c1, containsFixedWord: c2 }));
     console.log('      ' + J({ realPiece: c1, containsFixedWord: c2 }));
+  }
+  // r10676 THE VERY LINE, planted (主开发 r10676: a box-zone red of another lane's gate, drawn by this corpus — its value stays in the
+  // kit's log and is built here from pieces): a quoted strong head, a separator with a blank, an app password whose FIRST group stands
+  // glued behind a CJK letter, a tail with a second head and its value. The message mode hides all four groups, as the line rule does.
+  // CONTROLS (red): today's two seeds compiled back in give the very output the log shows, three groups in clear; a real group standing
+  // in the output is a leak. Why the judge saw it only then: behind an opener a grouped shape's later groups were no must, and the draw
+  // gave the first two groups the same four letters (the first group's must found the second) — the corpus now holds them as musts
+  // behind every opener of another script, so every gate reads the class. Then THE SIBLING (a credential word as the seed) and THE SEED
+  // AFTER A CREDENTIAL WORD, each with its own red control
+  {
+    const F = 'src/secret-shapes.js', R = REDACTED;
+    const SEED_LINE = '      group = keep || takeNext ? null : seedOf(chunk); groupN = group ? 1 : 0;', TAKE_LINE = '      if (takeNext && !group) { group = seedOf(chunk); groupN = group ? 1 : 0; }', NEXT_LINE = '      else if (group && groupAt(chunk, weak ? groupN : 2) === group) groupN++;';
+    ok(SRC.split(SEED_LINE).length === 2 && SRC.split(TAKE_LINE).length === 2 && SRC.split(NEXT_LINE).length === 2, 'the r10676 controls find their three lines');
+    const TODAY = M.load(F, editAnchor(editAnchor(editAnchor(SRC, SEED_LINE, '      group = keep ? null : groupOf(chunk); groupN = group ? 1 : 0;', F), TAKE_LINE, '      if (takeNext && !group) { group = groupOf(chunk); groupN = 0; }', F), NEXT_LINE, NEXT_LINE.replace('else if', 'if'), F), 'r10676-today');   // stale-pins: kept (the OLD lines are the mutant compiled back in, never an anchor)
+    const gs = ['ux' + 'll', 'ux' + 'll', 'ka' + 'eg', 'ni' + 'qn'], v = 'R5' + 'Lwhs' + 'ByeAp2', w = 'tril' + 'dau';
+    const L = `"password"= 已${gs[0]} ${gs.slice(1).join(' ')} id=7,password=${v} hi ${w}x9`, must = [...gs, v, w];
+    const lo = SS.redactSecrets(L).text, mo = SS.redactSecrets(L, { message: true }).text, moT = TODAY.redactSecrets(L, { message: true }).text;
+    const facts = { lineHidesAll: gs.every((x) => !lo.includes(x)), leaked: leakedIn(lo, mo, must), groupsStand: gs.filter((x) => mo.includes(x)).length, plainKept: mo.includes(' hi '),
+      todayAsLogged: moT === `"password"= ${R} ${gs.slice(1).join(' ')} ${R},password=${R} hi ${R}`, todayLeaked: leakedIn(lo, moT, gs.slice(1)) };
+    console.log('      ' + J({ mo, moToday: moT, ...facts }));
+    ok(facts.lineHidesAll && !facts.leaked && facts.groupsStand === 0 && facts.plainKept, 'r10676 THE VERY LINE: the message mode hides all four groups of an app password glued behind a CJK letter, as the line rule does (the plain word after the tail\'s value stays)');
+    ok(facts.todayAsLogged && facts.todayLeaked, 'RED CONTROL (today\'s seeds compiled back in — the first chunk read whole): the planted line comes out as the kit\'s log shows it, three groups in clear');
+    ok(leakedIn(lo, mo + ' ' + gs[2], must), 'r10676 CONTROL: a real group of the value standing in the output is a leak — the judge can still go red');
+    // THE CLASS through the corpus: the read-past compiled back out (the first chunk's seed read whole) ⇒ the corpus's first leak stands
+    // behind an opener of another script; the sibling compiled back out (a credential word seeds) ⇒ its first leak is of «word-seed»
+    const G = M.load(F, editAnchor(SRC, SEED_LINE, SEED_LINE.replace('seedOf(chunk)', 'groupOf(chunk)'), F), 'r10676-glued');
+    const W = M.load(F, editAnchor(SRC, SEED_LINE, SEED_LINE.replace('keep || takeNext ?', 'keep ?'), F), 'r10676-word');
+    const rG = judge(G, { stopAtFirst: true }), rW = judge(W, { stopAtFirst: true });
+    const firstOf = (x) => (x.leaks[0] ? { L: x.leaks[0].L, op: x.leaks[0].op, scene: x.leaks[0].scene } : null);
+    console.log('      ' + J({ glued: firstOf(rG), word: firstOf(rW) }));
+    ok(rG.leaks.length > 0 && OTHER_GLUED_RE.test(rG.leaks[0].op), 'RED CONTROL (the seed reads the first chunk whole again): the corpus\'s first leak stands behind an opener of another script');
+    ok(rW.leaks.length > 0 && rW.leaks[0].scene === 'word-seed', 'RED CONTROL (a credential word seeds the group again): the corpus\'s first leak is of the scene «word-seed»');
+    // THE SEED AFTER A CREDENTIAL WORD reads past the glued opener too: a scheme word, then four groups glued behind a CJK letter
+    const d = [0, 1, 2, 3].map(() => rnd(4, LET)), L3 = `"password"= Bearer 已${d.join(' ')}`;
+    const T = M.load(F, editAnchor(SRC, TAKE_LINE, TAKE_LINE.replace('seedOf(chunk)', 'groupOf(chunk)'), F), 'r10676-take');
+    const lo3 = SS.redactSecrets(L3).text, mo3 = SS.redactSecrets(L3, { message: true }).text, mo3T = T.redactSecrets(L3, { message: true }).text;
+    console.log('      ' + J({ mo3, mo3Control: mo3T }));
+    ok(d.every((x) => !lo3.includes(x)) && !leakedIn(lo3, mo3, d), 'r10676 THE SEED AFTER A CREDENTIAL WORD: a scheme word, then four groups glued behind a CJK letter — all four hidden, as the line rule does');
+    ok(leakedIn(lo3, mo3T, d.slice(1)), 'RED CONTROL (the seed after a credential word reads its chunk whole again): its later groups stand in clear');
   }
   // r5 (the read's F1): a message mode that FAILS is the line rule — never the partial text a throw left (a control throws on purpose)
   { const TH = M.load('src/secret-shapes.js', editAnchor(editAnchor(SRC, 'function messageValue(text, s, e, {', 'function messageValue(text, s, e, {', "src/secret-shapes.js"), "  let out = '', i = s, first = !later,", "  if (text.includes('THROWME')) throw new Error('control'); let out = '', i = s, first = !later,", "src/secret-shapes.js"), 'throws');
@@ -962,6 +1017,20 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
   const ST = M.load('src/secret-shapes.js', editAnchor(SRC, '/*msg-step*/', 'globalThis.__msgSteps = (globalThis.__msgSteps || 0) + 1;', "src/secret-shapes.js", 'join'), 'steps');
   const HOSTILE = ['password: ' + 'a'.repeat(100000), 'token: x ' + '"\''.repeat(50000), 'token: x ' + 'token: ('.repeat(8000), 'key: ' + 'x9 '.repeat(20000), 'secret: x' + '「'.repeat(60000), 'token: a9 ' + '.'.repeat(60000) + 'x', 'token: x @' + '!'.repeat(60000) + 'x', 'token: (' + 'a'.repeat(60000), 'token: x ' + '{"a":'.repeat(12000)];
   const steps = HOSTILE.map((t) => { globalThis.__msgSteps = 0; ST.redactSecrets(t, { message: true, mentions: ['beta'] }); return { len: Math.min(t.length, INPUT_MAX), n: globalThis.__msgSteps }; });
+  // r10676 THE SEARCH FOR NEW LINES, BY WORD (no gate hands a word): `--search-seeds <count> [--from <n>]`, each seed a whole corpus
+  const WALK = intWord('--search-seeds', 0);
+  if (WALK > 10000) ok(false, `the word --search-seeds walks at most 10000 seeds a run (handed ${WALK})`);
+  else if (WALK > 0) {
+    const from = intWord('--from', GATE_SEED + 1), bySeed = {}, firsts = []; let lines = 0;
+    for (let sd = from; sd < from + WALK; sd++) {
+      draw = seededDraw(sd);
+      const x = judge(SS); lines += x.lines;
+      if (x.leaks.length || x.loose.length || x.nonIdem.length) { bySeed[sd] = { leaks: x.leaks.length, loose: x.loose.length, nonIdem: x.nonIdem.length }; firsts.push(`seed ${sd}: ${x.leaks[0] ? J(x.leaks[0].L + ' ⇒ ' + x.leaks[0].mo) : J(x.loose[0] || x.nonIdem[0])}`); }
+    }
+    draw = seededDraw(SEED);
+    for (const f of firsts) console.log('      ' + f);
+    ok(Object.keys(bySeed).length === 0, `THE SEARCH BY WORD (--search-seeds): ${WALK} seeds walked (${from}..${from + WALK - 1}), ${lines} lines read, leaks by seed ${J(bySeed)} — draw any one again with --seed <n>`);
+  }
   ok(gateOf(steps.every((x) => x.n <= 6 * x.len)) && verdictOf(steps.every((x) => x.n > 1000)), `LINEAR BY COUNT: ${steps.map((x) => `${x.n} steps / ${x.len} chars`).join(' · ')} — each ≤ 6 × its length, each loop seen`);
 }
 

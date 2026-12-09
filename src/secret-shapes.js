@@ -176,6 +176,16 @@ const KV_OPEN = new Set([...' \t\n\r,;{([:/=`"\'*<'].map((ch) => ch.charCodeAt(0
 function headAt(text, p, e) { HEAD_AT.lastIndex = p; const h = HEAD_AT.exec(text); return h && HEAD_AT.lastIndex <= e && holderName(h[3]) ? h : null; }
 // r4 (F2): a GROUPED secret — an app password's four groups, a TOTP key's groups: a first chunk of 4–8 of one class, then chunks of its shape
 const groupOf = (c) => (/^[a-z0-9]{4,8}$/.test(c) ? `l${c.length}` : /^[A-Z0-9]{4,8}$/.test(c) ? `u${c.length}` : null);
+// r10676 (lane lg-vault-file; the suite's random draw under another lane's gate): THE GROUP's SEED IS THE VALUE's OWN FIRST GROUP.
+// The rule that let a grouped secret's later groups stand: the seed read the value's FIRST chunk WHOLE — a CJK letter glued before an
+// app password's first group made it no group shape, so the group ended after that chunk and its three later groups passed as plain
+// words, where the line rule hides them (the second head in the tail and the blank after the separator took no part: the tail's head
+// hid its own value). Its sibling, by reading: a credential or scheme word of 4–8 letters as that first chunk («password», «token»)
+// was itself the seed, so the value after it never seeded its group. Now letters or digits of ANOTHER script glued before an ASCII run
+// are read past, and after a credential or scheme word the value seeds. The limit, said: an ASCII letter or digit glued in front reads
+// as one longer group, and a same-length plain word right after such a value is the group's (the group rule's stated cost)
+const GLUED_OTHER_RE = /^(?:(?![A-Za-z0-9])[\p{L}\p{M}\p{N}])+(?=[A-Za-z0-9])/u;
+const seedOf = (c) => groupOf(c) || (c.length <= 64 ? groupOf(c.replace(GLUED_OTHER_RE, '')) : null);
 // cure 2 (the test machine's run of the cure at dcdd8d590): a LATER chunk is of the group without its trailing prose marks — the last
 // group before a comma («zwhp orlo ufnb qmjf, auth: …») stayed in clear
 // B-34c8 (1): stripped only when the chunk is NO plain word («5678,» of a split code) or the group already holds two chunks («qmjf,», an
@@ -235,12 +245,12 @@ function messageValue(text, s, e, { sepColon = false, mentions = null, twin = ''
       else if (!OPENS_VALUE_RE.test(chunk)) return null;   // THE LAW: an opener with no rule here ⇒ the line rule (cure 2: a letter or a digit of any script is one)
       const w = chunk.length <= 40 ? chunk.replace(EDGE_TAIL_RE, '').toLowerCase() : '';
       takeNext = !keep && (AUTH_SCHEMES.has(w) || SECRET_WORDS.has(w));
-      group = keep ? null : groupOf(chunk); groupN = group ? 1 : 0;
+      group = keep || takeNext ? null : seedOf(chunk); groupN = group ? 1 : 0;   // r10676: past a glued opener of another script; a credential word seeds nothing (its value does)
       glued = !keep; prose = weak && !keep && OTHER_SCRIPT_RE.test(chunk);
     } else {
       keep = keeps(chunk, chunk);
-      if (takeNext && !group) { group = groupOf(chunk); groupN = 0; }   // r5: a group seeded by the value after a credential word too
-      if (group && groupAt(chunk, weak ? groupN : 2) === group) groupN++; else { group = null; groupN = 0; }   // round w7azupbri: the base's strip after a strong head
+      if (takeNext && !group) { group = seedOf(chunk); groupN = group ? 1 : 0; }   // r5: a group seeded by the value after a credential word too (r10676: past a glued opener of another script — the seed is the group's first chunk)
+      else if (group && groupAt(chunk, weak ? groupN : 2) === group) groupN++; else { group = null; groupN = 0; }   // round w7azupbri: the base's strip after a strong head
       // a head glued behind a CJK stop (no opener the main scan reads): its value is the next chunk
       takeNext = chunk.length <= 82 && (((chunk.endsWith(':') || chunk.endsWith('=')) && holderName(chunk.slice(0, -1).replace(/^[^A-Za-z_]+/, ''))) || ((chunk === ':' || chunk === '=') && !!prevWord && holderName(prevWord)));
       prevWord = chunk.length <= 82 ? chunk.replace(/^[^A-Za-z_]+|[^A-Za-z0-9_]+$/g, '') : '';   // r8 (the test machine's first corpus run): the last WORD seen, masked or kept — «…，password : x» masks x
