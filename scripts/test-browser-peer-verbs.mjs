@@ -37,9 +37,12 @@ console.log('① every allowed row of the first unit is TAKEN');
   const bad = ALLOWED.filter((c) => !takes(W(c)));
   ok(bad.length === 0, `${ALLOWED.length} allowed commands are taken`, bad.map((c) => [c, PV.peerVerdict(W(c)).why]));
   ok(Object.keys(PV.ROWS).length === 25 && JSON.stringify(PV.offeredVerbs()) === JSON.stringify(Object.keys(PV.ROWS)), `the table holds ${Object.keys(PV.ROWS).length} verbs (the first unit's text verbs and unit 2d's viewport picture), the list a side states (offeredVerbs)`);
-  // row B-98ea unit 2d C4a: the viewport picture takes NO word — a path, a ref (unit 2e), a flag: each refused
-  const shots = ['screenshot out.png', 'screenshot /tmp/x.png', 'screenshot @e3', 'screenshot --full', 'screenshot --annotate'].map((c) => [c, PV.peerVerdict(W(c))]);
-  ok(shots.every(([, v]) => !v.ok) && !Object.prototype.hasOwnProperty.call(PV.NEVER, 'screenshot'), 'screenshot is a row (the viewport, no argument): a path word, a ref and every flag refused; it left NEVER', shots.map(([c, v]) => [c, v.why]));
+  // row B-98ea unit 2d C4a: the viewport picture; unit 2e (主开发 r10255 / r10432): ONE optional word, a part by its REF («@eN») — a path,
+  // a selector, a ref without its at-sign, two refs, a flag: each refused
+  const shots = ['screenshot out.png', 'screenshot /tmp/x.png', 'screenshot div.card', 'screenshot e3', 'screenshot @e3 @e4', 'screenshot @e3 out.png', 'screenshot --full', 'screenshot --annotate'].map((c) => [c, PV.peerVerdict(W(c))]);
+  const oneRef = ['screenshot', 'screenshot @e3', 'screenshot @e12'].map((c) => [c, PV.peerVerdict(W(c))]);
+  ok(shots.every(([, v]) => !v.ok) && oneRef.every(([, v]) => v.ok) && !Object.prototype.hasOwnProperty.call(PV.NEVER, 'screenshot'), 'screenshot is a row: the viewport, or ONE part by its ref (unit 2e); a path word, a selector, a bare ref, two refs and every flag refused; it left NEVER', { refused: shots.map(([c, v]) => [c, v.ok ? 'TAKEN' : v.why]), taken: oneRef.map(([c, v]) => [c, v.ok]) });
+  ok(PV.peerVerdict(W('screenshot div.card')).why === PV.PART_REF_WHY, 'unit 2e: a selector is refused by the part\'s own sentence (its ref from «snapshot -i»)', PV.peerVerdict(W('screenshot div.card')).why);
 }
 
 console.log('② every NEVER verb is refused by name');

@@ -14,9 +14,9 @@ parentPort.on('message', (msg) => {
   if (!msg || typeof msg !== 'object' || msg.type !== 'take') return;
   let n = 0;
   const noteCapture = (targetId) => { const id = ++n; parentPort.postMessage({ type: 'claim', id, targetId }); return (ok) => parentPort.postMessage({ type: 'claimed', id, ok: !!ok }); };
-  T.bracketRun({ url: msg.url, targetId: msg.targetId, WebSocketImpl: require('ws').WebSocket, noteCapture }).then((r) => {
+  T.bracketRun({ url: msg.url, targetId: msg.targetId, ...(msg.part ? { part: msg.part } : {}), WebSocketImpl: require('ws').WebSocket, noteCapture }).then((r) => {   // unit 2e: one part, by message
     if (!r || !r.ok) { parentPort.postMessage({ type: 'done', seq: msg.seq, result: r || { ok: false, code: 'picture_unreadable', why: 'read_failed' } }); return; }
     const bytes = new Uint8Array(r.png.buffer, r.png.byteOffset, r.png.byteLength).slice();
-    parentPort.postMessage({ type: 'done', seq: msg.seq, result: { ok: true, ratio: r.ratio, cover: r.cover }, png: bytes }, [bytes.buffer]);
+    parentPort.postMessage({ type: 'done', seq: msg.seq, result: { ok: true, ratio: r.ratio, cover: r.cover, ...(r.crop ? { crop: r.crop } : {}) }, png: bytes }, [bytes.buffer]);
   }, () => parentPort.postMessage({ type: 'done', seq: msg.seq, result: { ok: false, code: 'picture_unreadable', why: 'read_failed' } }));
 });

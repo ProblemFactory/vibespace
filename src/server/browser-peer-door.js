@@ -50,7 +50,7 @@ function pictureNumbers(d) {
   return Object.entries(d).filter(([k, v]) => /^[A-Za-z]{1,16}$/.test(k) && typeof v === 'number' && Number.isFinite(v)).slice(0, 12).map(([k, v]) => `${k} ${v}`).join(', ');
 }
 /** the codes a picture's refusal crosses with (every other the keeper answers is picture_unreadable; its own code said on this side) */
-const PICTURE_ANSWERS = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'peer_profile_kind', 'scope_unavailable', 'grant_ended']);   // r9750 (f): the keeper's own refusal by its name
+const PICTURE_ANSWERS = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'peer_profile_kind', 'scope_unavailable', 'grant_ended', ...require('../browser-peer-picture.js').PART_CODES]);   // unit 2e: a part refused by its own name crosses (the asking side words it)   // r9750 (f): the keeper's own refusal by its name
 /** 主开发 r7996 (1): THE VAULT's FILL FENCE BY THE PERSON's ROAD's OWN VERDICT (src/routes/browser.js liveFillRefusal): the re-check after a
  *  lift, then the live fill's verdict with the verb, its arguments and the fill's frame — reading verbs refused while a fill stands, acting
  *  verbs as the person's road has them (a wait for a text refused, a click inside a fill's frame refused). → true when it refuses */
@@ -178,7 +178,8 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     if (!h.ok) return no(h.code, h.cap ? { cap: h.cap } : {});
     const bk = h.browserKey;
     told.bk = bk;   // r9069 (2): the note is taken in run() once the answer stands — never here, before it exists
-    const pictured = argv[0] === 'screenshot';   // row B-98ea 2d C4a: the viewport picture (the verb table judged it: no argument)
+    const pictured = argv[0] === 'screenshot';   // row B-98ea 2d C4a: the viewport picture (the verb table judged it)
+    const partRef = pictured && typeof argv[1] === 'string' ? argv[1] : null;   // unit 2e (r10255): one part by its ref (the table judged its shape)
     if (pictured) told.picture = true;
     if (busy.has(bk)) return no('busy');
     busy.add(bk);
@@ -243,7 +244,11 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       // row B-98ea unit 2d C4a: THE PICTURE — the keeper's capture on the holder's scoped road (C3), never the driver's own screenshot (its
       // file is the driver's, on this machine); the lease, the link and the row read again before the bytes leave; synchronous from there
       if (pictured) {
-        let pic = null; try { pic = await k.pictureForLease(profileId, bk, { since: at }); } catch { pic = null; }
+        // unit 2e (主开发 r10255 line 2, r10433): ONE PART — its spec read from the holder's snapshot as THIS door noted it, for the tab the
+        // keeper's road takes (the fill's own adoption: the epoch read here, before that road reads the tab); no dialogs ⇒ no snapshot
+        const dw0 = partRef ? D() : null;
+        const part = partRef ? { ref: partRef, specOf: dw0 && typeof dw0.pictureRefFor === 'function' && ft && ft.ok ? dw0.pictureRefFor(ft, partRef) : () => ({ ok: false, why: 'no_snapshot' }) } : null;
+        let pic = null; try { pic = await k.pictureForLease(profileId, bk, { since: at, ...(part ? { part } : {}) }); } catch { pic = null; }
         try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(pic && pic.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
         try { if (typeof engine.noteCommand === 'function') engine.noteCommand(bk, { verb, at, ok: !!(pic && pic.ok) }); } catch { /* its row's last commands */ }
         try { await r.dialogAnswerFor(k, f, profileId, { arm: false, outcome: 'ok', ended: true }); armed = false; } catch { /* the watch's own words */ }
@@ -254,6 +259,17 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
         return { ok: true, v: 1, picture: pic.png, line: { width: pic.width, height: pic.height, lease: h.created ? 'new' : 'kept', at } };
       }
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });
+      // unit 2e (主开发 r10255 (2)): THE HOLDER's SNAPSHOT NOTED at this door by ONE reader of the driver's reply — the local command line's
+      // own (src/browser-verbs.js parseSnapshotRefs, the reader that feeds the person's own fill), bounded as it is; a reply it cannot read
+      // notes an EMPTY list (the slot replaced: a picture of a part then refused by name, never an older snapshot's refs). The tree crosses
+      // as before (peerReply, below). The note waits on nothing but the watch's own slot (no read, no spawn)
+      if (argv[0] === 'snapshot' && x && x.ok) {
+        const nt = r.dialogTargetFor(k, f, profileId), dn = D();
+        if (nt && nt.ok && dn && typeof dn.noteSnapshot === 'function') {
+          let refs = []; try { const pr = require('../browser-verbs.js').parseSnapshotRefs(String(x.stdout || '')); refs = Array.isArray(pr) ? pr : []; } catch { refs = []; }
+          try { await dn.noteSnapshot(nt, { parsedRefs: refs.slice(0, 16384), since: at }); } catch { /* the watch's own words */ }
+        }
+      }
       // 主开发 r7319 (should): the audit line of a linked command goes through THE STORE WRITER, off the loop (a stranger's door drives it)
       try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
       try { if (typeof engine.noteCommand === 'function') engine.noteCommand(bk, { verb, at, ok: !!(x && x.ok) }); } catch { /* its row's last commands (主开发 r7022) */ }

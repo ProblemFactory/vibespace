@@ -41,6 +41,10 @@ const LOAD_STATES = Object.freeze(['load', 'domcontentloaded', 'networkidle']);
 // a row: `args` = the kinds of its positional words in order (a trailing `?` = optional, `+` = one or more), `flags` = its own flags
 // and their arity (0 = none, 1 = one value), `sub` = a verb whose first word picks the row (get, is, tab, dialog, keyboard)
 const SEL = 'sel', TEXT = 'text', URL_ = 'url';
+/** unit 2e (主开发 r10255 / r10432): a picture of ONE PART names it by the ref the holder's interactive snapshot gave it — the driver's
+ *  at-sign form «@eN» — never a CSS selector or a path (the owning side resolves the ref by the snapshot it noted, then reads it back) */
+const PART_REF = /^@e\d{1,6}$/;
+const PART_REF_WHY = 'a picture of one part names it by its ref from the page\'s interactive snapshot («@e3» — run «snapshot -i» first), never a selector or a path';
 const ROWS = Object.freeze({
   open: { args: [URL_] },
   tab: { sub: { new: { args: [URL_] }, list: { args: [] } } },
@@ -58,9 +62,10 @@ const ROWS = Object.freeze({
   back: { args: [] }, forward: { args: [] }, reload: { args: [] },
   dialog: { sub: { accept: { args: [`${TEXT}?`] }, dismiss: { args: [] } } },
   wait: { args: [`${TEXT}?`], flags: { '--text': 1, '--url': 1, '--load': 1 } },
-  // row B-98ea unit 2d C4a (主开发 r9191): THE VIEWPORT PICTURE, no argument (unit 2e adds one part by its ref); never the driver's own
-  // screenshot — the owning door takes it on the holder's scoped road, covers every field and sends its bytes by their own road
-  screenshot: { args: [] },
+  // row B-98ea unit 2d C4a (主开发 r9191): THE VIEWPORT PICTURE; never the driver's own screenshot — the owning door takes it on the
+  // holder's scoped road, covers every field and sends its bytes by their own road. Unit 2e (主开发 r10255 / r10432): ONE optional word,
+  // a part by its REF from the holder's interactive snapshot («@eN», the driver's at-sign) — never a selector, never a path
+  screenshot: { args: ['ref?'] },
 });
 /** Verbs refused BY NAME with their reason (every other unknown verb: «not offered to a linked VibeSpace»). */
 const NEVER = Object.freeze({
@@ -140,6 +145,7 @@ function argWhy(kind, w) {
   if (PATHISH.test(w) && kind !== URL_) return `«${w.slice(0, 40)}» is shaped like a path or a local address`;
   if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : hostOf(w) === null ? UNPARSED_WHY : localHost(w) ? LOCAL_WHY : null;
   if (kind === 'key') return KEY.test(w) ? null : `«${w.slice(0, 20)}» is not a key offered through a linked VibeSpace (one key, no modifier)`;
+  if (kind === 'ref') return PART_REF.test(w) ? null : PART_REF_WHY;   // unit 2e (r10255): one part of the picture, by its ref only
   return null;   // a selector, an @ref or a text: any word that is not a flag and not a path
 }
 
@@ -349,4 +355,4 @@ function peerReply(argv, out) {
   return { ok: true, out: JSON.stringify({ ...j, data: { ...d, snapshot: t.listing, ...(d.refs == null ? {} : { refs: t.refs }) } }) };
 }
 
-module.exports = { PICTURE_TEXT_WHY, ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, peerReply, treeOf, refLine, VALUE_MARK, FIELD_ROLES, TREE_STATES, TREE_FORM_WHY, REPLY_RULES, TREE_ON_LOOP_MAX, HTML_WHY, offeredVerbs, isFlag };
+module.exports = { PICTURE_TEXT_WHY, PART_REF, PART_REF_WHY, ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, peerReply, treeOf, refLine, VALUE_MARK, FIELD_ROLES, TREE_STATES, TREE_FORM_WHY, REPLY_RULES, TREE_ON_LOOP_MAX, HTML_WHY, offeredVerbs, isFlag };

@@ -176,7 +176,10 @@ PAGE VERBS (your own browser, or the attachment you name):
   vibespace-browser screenshot <path> [--annotate] · pdf <path> · eval "<js to READ the page>"
     (a linked VibeSpace's profile, --profile peer:<link>/<profile>: screenshot <file.png> — the viewport; every form field's box is
      covered, what the page draws outside its fields is the page's; a frame of any kind, an open list, a page that moved: not taken;
-     its limits: an editor that draws its own text, a page that echoes what was typed, a field that came and went during the take)
+     its limits: an editor that draws its own text, a page that echoes what was typed, a field that came and went during the take;
+     screenshot @eN <file.png> — ONE PART by its ref from that profile's «snapshot -i»: a named part only, read back first; a field,
+     or a part inside one, is never pictured; a part outside the window: scroll it into view first; a date, time, month, week,
+     date-and-time or colour field is never found by its ref — ask for the whole view)
                                                   (files are written under the project, ${TEMP_DIR} or ~/Downloads only)
   vibespace-browser tab list|new [url]|close [id]|<id> · back · forward · reload · wait <ms|@ref> · scroll down 600
                                                   (YOUR tabs only: on a shared profile another conversation's or the
@@ -849,7 +852,8 @@ async function runPage(c) {
     if (shot && typeof pr.picture === 'string') {
       const out = shotPath;
       try { fs.writeFileSync(out, Buffer.from(pr.picture, 'base64')); } catch (e) { console.error(`the linked page's picture could not be written at ${out} (${(e && e.code) || 'error'}) [write_failed]`); process.exit(1); }
-      console.log(`${out} — the linked page's viewport, ${pr.width}×${pr.height}: every form field's box covered; what the page draws outside its fields is the page's`);
+      const partOf = peerArgv.find((w) => /^@e\d{1,6}$/.test(String(w))) || null;   // unit 2e: one part by its ref (the verb table's own shape)
+      console.log(partOf ? `${out} — one part of the linked page (${partOf}), ${pr.width}×${pr.height}: every form field inside it covered; what the page draws outside its fields is the page's` : `${out} — the linked page's viewport, ${pr.width}×${pr.height}: every form field's box covered; what the page draws outside its fields is the page's`);
       process.exit(0);
     }
     if (typeof pr.out === 'string' && pr.out) console.log(pr.out);

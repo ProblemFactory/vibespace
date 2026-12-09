@@ -6022,6 +6022,28 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     noteActiveTarget(w.profileId, target && target.browserKey, e.targetId);
     return { ok: true, refs: e.snapshotRefs };
   }
+  /** UNIT 2e (row B-98ea, lane lg-vault-file; 主开发 r10255 line 2, r10433): THE REF OF A PICTURE OF ONE PART, by the fill's own
+   *  adoption (snapshotForFill) — the conversation's NEWEST snapshot, only when it is of THE TAB the picture takes (`targetId`: the
+   *  keeper's own read), the tab epoch the same before that read (taken HERE, when the door asks) and after it, the tab not navigated
+   *  since the snapshot, and the ref one that snapshot names. No read of the page here. → (targetId) → { ok: true, spec: { ref, role,
+   *  name, nth } } | { ok: false, why: no_snapshot | stale | no_ref } — never an older snapshot, never a guess */
+  function pictureRefFor(target, ref) {
+    const pid = String((target && target.profileId) || ''), bk = target && target.browserKey;
+    const ep0 = tabEpochOf(pid, bk).seq, key = String(ref || '');
+    return (targetId) => {
+      const w = watches.get(pid);
+      if (!w || w.state !== 'open') return { ok: false, why: 'no_snapshot' };
+      const e = pickScopedTabFor(w, target, { targetId: String(targetId || '') });
+      if (!e) return { ok: false, why: 'stale' };
+      const sv = snapshotForFill(w, target, e, { ep0, ep1: tabEpochOf(pid, bk).seq });
+      if (!sv.ok) return { ok: false, why: 'stale' };
+      const refs = sv.refs;
+      if (!refs || !refs.specs) return { ok: false, why: 'no_snapshot' };
+      if ((refs.navSeq ?? 0) !== (e.navSeq || 0)) return { ok: false, why: 'stale' };
+      const sp = refs.specs.get(key);
+      return sp ? { ok: true, spec: { ref: sp.ref, role: sp.role, name: sp.name, nth: sp.nth } } : { ok: false, why: 'no_ref' };
+    };
+  }
   /** B-21cc (r2849 (5)): the tab a snapshot's frame note may describe WITHOUT a read — the conversation's only tab in scope, else the
    *  tab its last tab ack (or the fill's own read) named while no mover came after it; else none: silent rather than wrong. */
   function rememberedTabOf(target) {
@@ -6749,7 +6771,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     personWindows, personPromptStateOf, // B-b56d (the owner's ruling B, 2026-11-18): the person's own windows hook a sign-in; what they say beside it
     setPermission, permissionsOf, // lane browser-ui-prompts-r2: every permission decided ahead; the agent's per-origin flip
     answerSurface, surfacesIn, blockingOn, surfaceById, blockOf, kernelFactOf, // lane browser-surfaces: a kernel's surfaces — the answer door, the list, the relay's drop, the owner's card, the readers' block
-    fillVaultField, precheckVaultFill, checkLoginChannelFor, noteSnapshot, moveTab, rememberedTabOf, snapshotSlotOf, tabMovesOf /* B-21cc (r2849, r2992) */, otherSiteFramesFor /* B-5f2e */, liveFillVerdictFor, liveFillOnTarget, fencedTargetsFor, allowVerbInFlight, noteActiveTab, noteActiveTarget, hasScrubSecrets, scrubOutput, scrubText, scrubCdpFrame, scrubCdpFrameAsync, endScrubWorkers, scrubWorkerFacts /* 主开发 r2445: the frame scrub's worker */, _recordScrubSecret: recordScrubSecret, _recordCredSigs: recordProfileCredSigs, _endProfileFences: clearProfileLoginFencesOnStop /* the frame scrub's legs: made-up values, a profile's end */, loginFenceStats, hasPostLiftGuard, recheckPostLift, recheckPostLiftFor, // lane browser-login r22..r29
+    fillVaultField, precheckVaultFill, checkLoginChannelFor, noteSnapshot, pictureRefFor /* unit 2e (r10433) */, moveTab, rememberedTabOf, snapshotSlotOf, tabMovesOf /* B-21cc (r2849, r2992) */, otherSiteFramesFor /* B-5f2e */, liveFillVerdictFor, liveFillOnTarget, fencedTargetsFor, allowVerbInFlight, noteActiveTab, noteActiveTarget, hasScrubSecrets, scrubOutput, scrubText, scrubCdpFrame, scrubCdpFrameAsync, endScrubWorkers, scrubWorkerFacts /* 主开发 r2445: the frame scrub's worker */, _recordScrubSecret: recordScrubSecret, _recordCredSigs: recordProfileCredSigs, _endProfileFences: clearProfileLoginFencesOnStop /* the frame scrub's legs: made-up values, a profile's end */, loginFenceStats, hasPostLiftGuard, recheckPostLift, recheckPostLiftFor, // lane browser-login r22..r29
     passkeyFactOf, // lane passkey-browse-yourself: ONE passkey fact per live view (his browsing window reads it from its relay)
     _reporterOn: reporterOn,   // 主开发 r10081 (b): the suites' read, in this process only
     shutdown: () => { disposed = true; try { unlistenLetGo(); } catch { /* */ } for (const r of rearms.values()) if (r.t) clearTimeout(r.t); rearms.clear(); shutdown(); try { unsubFenceRefSource?.(); } catch { /* */ } try { unsubProfileDrop?.(); } catch { /* */ } try { unsubLease?.(); } catch { /* */ } try { unsubVaultOpen?.(); } catch { /* */ } try { unsubVaultLock?.(); } catch { /* */ } }, _watches: watches };

@@ -22,6 +22,11 @@
  * (browser-picture-take-worker.js, its heap bound PICTURE_BOUNDS.workerHeapMb.take); the hub's loop receives the PNG's bytes and the
  * boxes only. A suite that hands its own stand-in socket runs the same bracket in process (a socket class cannot cross into a worker).
  * The capture claims its frame for every live watch of the tab (browser-viewport.js noteCapture, B-4de8), from the worker by message.
+ * UNIT 2e (主开发 r10255, r10301 (2), r10432, r10433): A PICTURE OF ONE PART — the ref's spec (role, name, nth: the holder's snapshot as the
+ * owning side noted it) resolved ON THIS SESSION by the fill's own lookup (browser-login-fill.js resolveRefOnSession: a name, never the
+ * generic role; the top frame only) and READ BACK on it (readBackRef: its own role and name) before the bracket; its box model read in
+ * BOTH reads (partVerdict: a field's box or inside one ⇒ field, by THE ONE TABLE the cover reads; outside the visible window ⇒ outside;
+ * moved between the reads ⇒ once more, then NOT TAKEN); the page's whole law judged first, unchanged; cover first, then the crop.
  * → {ok:true, png, width, height, ratio, painted} | {ok:false, code, why?}; never throws.
  */
 const path = require('path');
@@ -100,15 +105,39 @@ async function readPage(cdp, sid, contextId, clock) {
 /** both reads' boxes, each padded by boxSlackPx (a box that moved within the slack is covered where either read saw it) */
 const padded = (boxes) => boxes.map((b) => { const s = P.PICTURE_BOUNDS.boxSlackPx; return { x: b.x - s, y: b.y - s, w: b.w + 2 * s, h: b.h + 2 * s }; });
 
-/** ONE BRACKET: read, capture, read. → {ok:true, png, header, ratio, cover} | {ok:false, code?, why?, again?} */
-async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, events, standing = () => 0 }) {
+/** the taker's call as the fill's lookup reads a socket's answer: {result} | {timeout} | {tooLarge} | {error} */
+const sendOf = (cdp, sid, ms = SETUP_MS) => async (method, params) => { const r = await cdp.call(method, params, sid, ms); return r.ok ? { result: r.result } : r.why === 'slow' ? { timeout: true } : r.why === 'too_large' ? { tooLarge: true } : { error: { message: String(r.why || 'cdp error') } }; };
+/** unit 2e: THE PART's box in a read's own space — its node's border quad (DOM.getBoxModel by its backend id: measure (b), the rect's own
+ *  numbers, CSS px from the window's top left), the visual viewport's offset taken off as every field's box is → a box | null (no box:
+ *  the part draws nothing — outside) */
+async function partBox(cdp, sid, bid, read, ms) {
+  const bm = await cdp.call('DOM.getBoxModel', { backendNodeId: bid }, sid, ms);
+  if (!bm.ok) return bm.why === 'slow' ? { slow: true } : null;
+  const q = bm.result && bm.result.model && Array.isArray(bm.result.model.border) ? bm.result.model.border.map(Number) : null;
+  if (!q || q.length !== 8 || !q.every(Number.isFinite)) return null;
+  const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]], vx = Number(read && read.viewport && read.viewport.x) || 0, vy = Number(read && read.viewport && read.viewport.y) || 0;
+  return { x: Math.min(...xs) - vx, y: Math.min(...ys) - vy, w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+}
+/** unit 2e: the part judged on one read — its box against the visible window and the read's covered boxes (THE ONE TABLE) */
+async function partOn(cdp, sid, bid, read, cover, left) {
+  const box = await partBox(cdp, sid, bid, read, left());
+  if (box && box.slow) return unreadable('slow');
+  if (!box) return no('picture_part_outside');
+  const pv = P.partVerdict({ box, win: { w: read.viewport.w, h: read.viewport.h }, cover });
+  return pv.ok ? { ok: true, box, crop: pv.crop } : pv.code === 'picture_unreadable' ? unreadable(pv.why || 'read_failed') : no(pv.code);
+}
+
+/** ONE BRACKET: read, capture, read. → {ok:true, png, header, ratio, cover, crop?} | {ok:false, code?, why?, again?} */
+async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, events, standing = () => 0, partNode = null }) {
   const t0 = clock(), left = () => Math.max(1, P.PICTURE_BOUNDS.wholeMs - (clock() - t0));
   const mark = events.length;   // the browser's frame and target events from read 1's start
   const a = await readPage(cdp, sid, contextId, clock);
   if (!a.ok) return unreadable(a.why);
   a.read.targets = standing();   // C6 fact C (r10078): the frame targets attached and standing — another site's document is in no frame tree
   const v = P.readVerdict(a.read);
-  if (!v.ok) return unreadable(v.why);
+  if (!v.ok) return unreadable(v.why);   // THE PAGE's LAW WHOLE, before any part (r10255 line 4)
+  const pa = partNode ? await partOn(cdp, sid, partNode, a.read, v.cover, left) : null;
+  if (pa && !pa.ok) return pa;
   const m = await cdp.call('Page.getLayoutMetrics', {}, sid, left());
   if (!m.ok) return unreadable(m.why === 'slow' ? 'slow' : 'read_failed');
   const done = noteCapture(targetId);
@@ -131,12 +160,19 @@ async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, 
   const bv = P.bracketVerdict(a.read, b.read, { wholeMs: clock() - t0, readsMs: [a.ms, b.ms] });
   if (!bv.ok) return { ...unreadable(bv.why), ...(bv.why === 'moved' || bv.why === 'frame' ? { again: true } : {}) };
   if (events.length > mark) return { ...unreadable('frame'), again: true };   // the browser's own word: a frame came, went or navigated
-  return { ok: true, png, header: h, ratio: rv.ratio, cover: padded([...v.cover, ...vb.cover]) };
+  let crop = null;
+  if (partNode) {
+    const pb = await partOn(cdp, sid, partNode, b.read, vb.cover, left);
+    if (!pb.ok) return pb;
+    if (!P.partStill(pa.box, pb.box)) return { ...unreadable('moved'), again: true };   // r10255 line 5: the part moved between the reads
+    crop = pa.crop;
+  }
+  return { ok: true, png, header: h, ratio: rv.ratio, cover: padded([...v.cover, ...vb.cover]), ...(crop ? { crop } : {}) };
 }
 
 /** THE SOCKET's WORK, whole: open, attach, the domains, the world, the brackets, let go. Run in the take's worker (the hub's road) or in
  *  process (a suite's stand-in socket). → {ok:true, png, ratio, cover} | {ok:false, code, why?} */
-async function bracketRun({ url, targetId, WebSocketImpl, clock = () => Date.now(), noteCapture = () => () => {} } = {}) {
+async function bracketRun({ url, targetId, part = null, WebSocketImpl, clock = () => Date.now(), noteCapture = () => () => {} } = {}) {
   let cdp = null, sid = null;
   const events = [], frameSessions = new Set();   // the frame targets attached and STANDING (C6 fact C); a detach counts only when its attach did (a worker's carries no kind)
   const onEvent = (m) => {
@@ -164,13 +200,23 @@ async function bracketRun({ url, targetId, WebSocketImpl, clock = () => Date.now
     const w = await cdp.call('Page.createIsolatedWorld', { frameId, worldName: WORLD, grantUniveralAccess: false }, sid, SETUP_MS);
     const contextId = w.ok && w.result ? w.result.executionContextId : null;
     if (!contextId) return unreadable('read_failed');
+    // unit 2e: THE PART, found and confirmed ON THIS SESSION before the bracket — the fill's own lookup and its read-back (one function each)
+    let partNode = null;
+    if (part) {
+      const LF = require('./browser-login-fill.js'), send = sendOf(cdp, sid);
+      const rr = await LF.resolveRefOnSession(send, { parsedRef: part.spec || null, topFrameId: frameId });
+      if (!rr.ok) return rr.code === 'login_ref_unconfirmed' ? no('picture_part_unconfirmed', rr.why) : rr.why === 'not_found' ? no('picture_part_not_found') : unreadable(rr.why === 'ax_timeout' ? 'slow' : 'read_failed');
+      const rb = await LF.readBackRef(send, rr.entry.backendNodeId, part.spec);
+      if (!rb.ok) return no('picture_part_unconfirmed', rb.why);
+      partNode = rr.entry.backendNodeId;
+    }
     let r = null;
     for (let i = 0; i < ATTEMPTS; i++) {
-      r = await bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, events, standing: () => frameSessions.size });
+      r = await bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, events, standing: () => frameSessions.size, partNode });
       if (r.ok || !r.again) break;
     }
     if (!r.ok) { const { again, ...out } = r; return out; }
-    return { ok: true, png: r.png, ratio: r.ratio, cover: r.cover };
+    return { ok: true, png: r.png, ratio: r.ratio, cover: r.cover, ...(r.crop ? { crop: r.crop } : {}) };
   } catch {
     return unreadable('read_failed');
   } finally {
@@ -183,7 +229,7 @@ async function bracketRun({ url, targetId, WebSocketImpl, clock = () => Date.now
 
 /** THE HUB's ROAD: the socket's work in ONE worker a picture, bounded whole (PICTURE_BOUNDS.takeMs), its heap bounded; the frame claims
  *  answered here by message. → the bracketRun answer (png a Buffer) */
-function inWorker({ url, targetId }, { workerFile = null, claimOf, timeoutMs = P.PICTURE_BOUNDS.takeMs } = {}) {
+function inWorker({ url, targetId, part = null }, { workerFile = null, claimOf, timeoutMs = P.PICTURE_BOUNDS.takeMs } = {}) {
   return new Promise((resolve) => {
     let w = null, done = false, timer = null;
     const claims = new Map();
@@ -200,7 +246,7 @@ function inWorker({ url, targetId }, { workerFile = null, claimOf, timeoutMs = P
     });
     w.on('error', () => end(unreadable('read_failed')));
     w.on('exit', () => end(unreadable('read_failed')));
-    w.postMessage({ type: 'take', seq: 1, url, targetId });
+    w.postMessage({ type: 'take', seq: 1, url, targetId, ...(part ? { part } : {}) });
   });
 }
 
@@ -225,14 +271,14 @@ function createTaker({ WebSocketImpl = null, cover = null, noteCapture = null, c
     try {
       let rd = null; try { rd = typeof road === 'function' ? await road() : null; } catch { rd = null; }
       if (!rd || !rd.ok) return rd && rd.code ? rd : unreadable('read_failed');
-      const { url, targetId } = rd;
+      const { url, targetId, part = null } = rd;
       if (!url || !targetId) return unreadable('read_failed');
-      const r = await run({ url, targetId });
+      const r = await run({ url, targetId, ...(part ? { part } : {}) });
       if (!r || !r.ok) return r || unreadable('read_failed');
       // 2c's premise: the paused verdict held at the ask's start only — THE INPUT STATE READ AFTER THE CAPTURE
       let gone = true; try { gone = !!(await interrupted()); } catch { gone = true; }
       if (gone) return no('browser_interrupted');
-      const c = await coverOf()(r.png, r.cover, r.ratio);
+      const c = await coverOf()(r.png, r.cover, r.ratio, r.crop ? { crop: r.crop } : {});   // unit 2e: COVER FIRST, then the crop (in the cover's worker)
       if (!c || !c.ok) return no((c && c.code) || 'picture_unreadable', (c && c.why) || null);
       return { ok: true, png: c.png, width: c.width, height: c.height, ratio: r.ratio, painted: c.painted };
     } catch (e) {
