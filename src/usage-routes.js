@@ -1909,6 +1909,7 @@ app.post('/api/usage/repair-identity', async (req, res) => {
   let settled = null; try { settled = await accounts.signinFactsNow(null); } catch { }
   const rep = await repairIdentityAnchors('manual', { since: settled && settled.since });   // r10705: off one turn, one repair at a time — a press waits for the one in flight, then runs
   if (rep && rep.error) { if (rep.changed) { try { reloadRateLimitCache(rep); } catch { } } return res.status(500).json({ error: 'identity repair failed: ' + rep.error, code: 'repair-failed' }); }   // B-574d (F6): what landed is applied first
+  if (rep && (rep.notFinished || rep.notRead)) { if (rep.changed) { try { reloadRateLimitCache(rep); } catch { } } return res.status(503).json({ error: rep.notRead ? `identity repair: its ${rep.notRead} could not be read — no account was judged; it reads again at the next run` : 'identity repair: it did not finish within its bound — what it finished stands; the next run goes on', code: rep.notRead ? 'repair-not-read' : 'repair-not-finished' }); }   // r10901 F2 / F3: the press is told, what landed applied first
   try { reloadRateLimitCache(rep); } catch { }   // r2430: the repair's verdict for the machine login's reading outranks memory
   try { for (const k of Object.keys(_onDemandUsageAt)) delete _onDemandUsageAt[k]; } catch { }
   // the folders this press could NOT compare (not read inside the person's bound, or unreadable) are NAMED in its reply (round

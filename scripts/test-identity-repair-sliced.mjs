@@ -20,10 +20,22 @@
 //      account half written between two turns.
 //   ⑤ ONE REPAIR AT A TIME: a boot's run and a person's press started together — every turn of the press after the boot's last,
 //      each answered with its own report. RED a copy without the queue: their turns interleave.
-//   ⑥ NO TIMER, NO SYNCHRONOUS READ BUT THE COMPARE's: in a sliced run no timer is armed and every synchronous read is one of an
-//      account's own three files (its usage-cache file, its window stamp, its apiwin sidecar). RED the synchronous road: the anchors
-//      and the archive read synchronously.
+//   ⑥ ONE TIMER, NO SYNCHRONOUS READ BUT THE COMPARE's: in a sliced run the one timer armed is the run's own bound (r10901 F3) and
+//      every synchronous read is one of an account's own three files (its usage-cache file, its window stamp, its apiwin sidecar).
+//      RED the synchronous road: the anchors and the archive read synchronously.
 //   ⑦ THE THREE CALLERS AWAIT THE REPORT (server.js: the boot's and the hourly; src/usage-routes.js: a person's press).
+// The follow (主开发 r10901, lane hub-loop-stalls):
+//   ⑧ NOT READ IS NEVER EMPTY (F2): an anchors file there and unreadable (the fault placed at the reader) ends the run «not read»
+//      with no account judged and no file moved, said once by its kind — on both roads. RED a copy skipping the file (the release).
+//   ⑨ ONE NAMED BOUND A RUN (F3): a read that never answers — the run ends «not finished» at its bound, the next run runs behind it,
+//      the late step writes nothing once released; two presses behind a run in flight share the one next run. RED a copy without the
+//      word read before each account's turn: the late steps go on.
+//   ⑩ THE CHUNKED READ GIVES THE WHOLE READ's ROWS (F5): a 7-byte chunk over wide characters, no last newline, an empty file, a line
+//      that does not parse, a line longer than a chunk — byte-equal with the synchronous road.
+//   ⑪ THE ROW BOUND IS THIS SUITE's NUMBER (F5): the lines parsed in one turn against ROWS_BOUND. RED a copy raising the constant.
+//   ⑫ THE GROUPING WALK HAS ITS OWN BOUND (F5): two rows a turn — the turns owed, counted. RED a walk placing a list in one turn.
+//   ⑬ PREFETCHED ROWS GOING STALE ARE READ AGAIN (F5): a file appended after the prefetch is read again. RED never stale.
+//   ⑭ THE HORIZON BEFORE THE SORT (F4): rows older than the horizon dropped before the sort — byte-equal with the release's sort.
 // Run: node scripts/test-identity-repair-sliced.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,6 +59,7 @@ const BT = require(path.join(REPO, 'src/server/boot-trace.js'));
 const copyWith = (pairs, tag) => { let t = SRC; for (const [a, b] of pairs) { const n = t.split(a).length - 1; ok(n === 1, `ANCHOR (src/reading-repair.js, ${tag}): ${JSON.stringify(a).slice(0, 100)} — found ${n} times, one meant`); t = t.replace(a, b); } return require(M.write('src/reading-repair.js', t, tag)); };
 const quiet = async (fn) => { const o = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = w; } };
 const NOW = 1795000000000, H = 3600, NOWS = NOW / 1000;
+const ROWS_BOUND = 2000, RUN_BOUND = 120000;   // r10901 F5: the row bound and the run's bound, written HERE (a product constant raised is red)
 const clockHeld = async (fn) => { const d0 = Date.now; Date.now = () => NOW; try { return await fn(); } finally { Date.now = d0; } };   // the writers stamp the clock: both roads read the same one
 
 // ── a generated store: eight accounts, one of each kind, under a seed ──
@@ -96,6 +109,7 @@ const copyStore = (S, tag) => { const to = path.join(ROOT, tag, 'data'); fs.rmSy
 const filesOf = (S) => { const out = {}; for (const d of ['usage-cache', 'archive']) { const p = path.join(S.dataDir, d); for (const f of fs.readdirSync(p).sort()) out[d + '/' + f] = fs.readFileSync(path.join(p, f), 'utf8'); } return out; };
 const diffOf = (a, b) => { const ks = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort(); return ks.filter((k) => a[k] !== b[k]); };
 const repNoMs = (rep) => JSON.stringify({ ...rep, ms: 0 });
+const until = async (cond, bound = 10000) => { for (let n = 0; !cond() && n < bound / 10; n++) await new Promise((r) => setTimeout(r, 10)); return cond(); };   // a wait on a FACT (r10901 F5), its bound only a safety net
 const syncRoad = (S, mod = RR) => clockHeld(() => quiet(() => mod.repairSidecarsByApiPhase({ dataDir: S.dataDir, accounts: S.accounts, id: 'identity-repair:boot', now: NOW })));
 const slicedRoad = (S, extra = {}, mod = RR) => clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: S.dataDir, accounts: S.accounts, id: 'identity-repair:boot', now: NOW, ...extra })));
 
@@ -201,10 +215,10 @@ try {
     ok(sx.halves.length === 0, `at every account's turn start, every account's three files are all as before or all as after (${S.ids.length} accounts, ${S.ids.length} looks)`, { halves: sx.halves });
     console.log(`  · the windows the caches state, at every look: ${startDoubles} stated by two caches at once (the store's own foreign snapshots before their turn; none is made by a turn)`);
     const SPLIT = copyWith([["    if (next) { delete next.ownWindow; _writeCacheAtomic(cacheDir, key, next, ownTomb, { sevenDay: api, scopedAll: api }); }",
-      "    if (next) { delete next.ownWindow; const n2 = next; setTimeout(() => _writeCacheAtomic(cacheDir, key, n2, ownTomb, { sevenDay: api, scopedAll: api }), 200); }"]], 'cache-write-later');
+      "    if (next) { delete next.ownWindow; const n2 = next; global.__lateOwed = (global.__lateOwed || 0) + 1; setTimeout(() => { try { _writeCacheAtomic(cacheDir, key, n2, ownTomb, { sevenDay: api, scopedAll: api }); } finally { global.__lateLanded = (global.__lateLanded || 0) + 1; } }, 200); }"]], 'cache-write-later');
     const Z = copyStore(S, 'half-red'), sz = scan(Z); await slicedRoad(Z, sz.opts, SPLIT);
     ok(sz.halves.length > 0, `RED (a copy whose cache write lands after the next turns): an account half written between two turns (${[...new Set(sz.halves)].length} account(s))`);
-    await new Promise((r) => setTimeout(r, 300));   // the red copy's late writes land in its own folder before the next leg
+    await until(() => (global.__lateLanded || 0) === (global.__lateOwed || 0));   // r10901 F5: the red copy's late writes have LANDED (a fact, never a sleep) before the next leg
   }
 
   console.log('⑤ ONE REPAIR AT A TIME — a boot\'s run and a person\'s press started together');
@@ -220,12 +234,12 @@ try {
     };
     const cure = await run2(RR);
     ok(!cure.interleaved && cure.a.id === 'identity-repair:boot' && cure.b.id === 'identity-repair:manual' && cure.b.identities.length === S.ids.length, `the press's every turn after the boot's last (${cure.order.length} turns); each answered with its own report — the press never refused`, { order: cure.order.join(' ').slice(0, 300) });
-    const NOQ = copyWith([["  const run = _apiPhaseChain.then(() => _repairSidecarsSliced(opts));", "  const run = _repairSidecarsSliced(opts);"]], 'no-queue');
+    const NOQ = copyWith([["function repairSidecarsByApiPhaseSliced(opts = {}) {\n", "function repairSidecarsByApiPhaseSliced(opts = {}) {\n  return _boundedRun(opts);   // RED: no queue\n"]], 'no-queue');
     const red = await run2(NOQ);
     ok(red.interleaved, 'RED (a copy without the queue): the boot\'s and the press\'s turns interleave');
   }
 
-  console.log('⑥ NO TIMER, NO SYNCHRONOUS READ BUT THE COMPARE\'s');
+  console.log('⑥ ONE TIMER (THE RUN\'s BOUND), NO SYNCHRONOUS READ BUT THE COMPARE\'s');
   {
     const S = store('reads', 11);
     const watch = async (fn, S1) => {
@@ -236,14 +250,14 @@ try {
       for (const k of ['readFileSync', 'readdirSync', 'statSync', 'lstatSync', 'existsSync', 'readSync']) { saved[k] = fs[k]; fs[k] = function (p, ...a) { reads.push(`${k} ${typeof p === 'string' ? p : fds.has(p) ? fds.get(p) : '#' + p}`); return saved[k].call(fs, p, ...a); }; }
       saved.openSync = fs.openSync; fs.openSync = function (p, fl, ...a) { if (!fl || fl === 'r' || fl === 'rs') reads.push(`openSync ${p}`); const fd = saved.openSync.call(fs, p, fl, ...a); if (typeof p === 'string') fds.set(fd, p); return fd; };
       const st0 = global.setTimeout, si0 = global.setInterval;
-      global.setTimeout = function (...a) { timers.push('setTimeout'); return st0.apply(this, a); }; global.setInterval = function (...a) { timers.push('setInterval'); return si0.apply(this, a); };
+      global.setTimeout = function (...a) { timers.push('setTimeout ' + a[1]); return st0.apply(this, a); }; global.setInterval = function (...a) { timers.push('setInterval'); return si0.apply(this, a); };
       try { await fn(); } finally { Object.assign(fs, saved); global.setTimeout = st0; global.setInterval = si0; }
       const foreign = reads.filter((x) => !own.has(x.slice(x.indexOf(' ') + 1)));
       return { reads, foreign, timers };
     };
     const X = copyStore(S, 'reads-cure');
     const cure = await watch(() => slicedRoad(X), X);
-    ok(cure.foreign.length === 0 && cure.timers.length === 0 && cure.reads.length > 0, `a sliced run: ${cure.reads.length} synchronous reads, every one an account's own three files; ${cure.timers.length} timer(s) armed`, { foreign: cure.foreign.slice(0, 6), timers: cure.timers });
+    ok(cure.foreign.length === 0 && cure.timers.join() === 'setTimeout ' + RUN_BOUND && cure.reads.length > 0, `a sliced run: ${cure.reads.length} synchronous reads, every one an account's own three files; its ONE timer the run's own bound (r10901 F3: ${cure.timers.join(', ')})`, { foreign: cure.foreign.slice(0, 6), timers: cure.timers });
     const Y = copyStore(S, 'reads-sync');
     const red = await watch(() => syncRoad(Y), Y);
     ok(red.foreign.some((x) => x.includes('usage-anchors')) && red.foreign.some((x) => x.includes('readings-window-mismatch')), `RED (the synchronous road): the anchors and the archive read synchronously (${red.foreign.length} reads outside the accounts' files)`);
@@ -254,6 +268,166 @@ try {
     const srv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), routes = fs.readFileSync(path.join(REPO, 'src/usage-routes.js'), 'utf8'), eng = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
     ok(srv.includes("const rep = await repairIdentityAnchors('boot',") && srv.includes("const rep = await repairIdentityAnchors('hourly',") && routes.includes("const rep = await repairIdentityAnchors('manual',")
       && /async function repairIdentityAnchors\(/.test(eng) && eng.includes('await repairSidecarsByApiPhaseSliced('), 'the boot\'s and the hourly (server.js) and a person\'s press (src/usage-routes.js) await the report of the one sliced road (src/server/usage-pool-engine.js)');
+  }
+
+  console.log('⑧ NOT READ IS NEVER EMPTY (r10901 F2) — evidence there and unreadable ends the run, no account judged; both roads');
+  {
+    const S = store('notread', 11);
+    const base = fs.readdirSync(S.anchors).filter((f) => f.endsWith('.ndjson')).sort()[0];
+    const EACCES = () => Object.assign(new Error('EACCES: a placed refusal'), { code: 'EACCES' });
+    let target = null;
+    const faulted = async (X, fn) => {   // the fault planted AT THE READER: that one anchors file of the copy refuses to open (both roads' readers)
+      target = path.join(X.anchors, base);
+      const o = fs.promises.open, r = fs.readFileSync, lines = [];
+      fs.promises.open = async function (f, ...a) { if (String(f) === target) throw EACCES(); return o.call(this, f, ...a); };
+      fs.readFileSync = function (f, ...a) { if (String(f) === target) throw EACCES(); return r.call(this, f, ...a); };
+      const w = console.warn; console.warn = (...a) => lines.push(a.join(' '));
+      try { return { rep: await fn(), lines }; } finally { fs.promises.open = o; fs.readFileSync = r; console.warn = w; }
+    };
+    const runOf = (mod, road) => async (X) => clockHeld(() => (road === 'sync' ? mod.repairSidecarsByApiPhase : mod.repairSidecarsByApiPhaseSliced)({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:boot', now: NOW }));
+    for (const road of ['sliced', 'sync']) {
+      await runOf(RR, road)(copyStore(S, 'notread-clean-' + road));   // a run that reads its evidence: the «said once» starts over
+      const X = copyStore(S, 'notread-' + road), before = filesOf(X);
+      const a = await faulted(X, () => runOf(RR, road)(X)), b = await faulted(X, () => runOf(RR, road)(X));
+      const said = [...a.lines, ...b.lines].filter((l) => /could not read its anchor files/.test(l));
+      ok(a.rep.notRead === 'anchor files' && Object.values(a.rep.counts || {}).every((v) => !v) && diffOf(before, filesOf(X)).length === 0 && said.length === 1 && !said[0].includes(base),
+        `the ${road} road: an anchors file THERE and unreadable — the run ends «not read» (anchor files), no account judged, no file moved; said ONCE over two runs, by its kind (never the file's name)`, { notRead: a.rep.notRead, counts: a.rep.counts, moved: diffOf(before, filesOf(X)), said });
+    }
+    const SKIP = copyWith([["    let got = null; try { got = await _readNdjsonOff(fp, read); } catch (e) { absentOrNotRead(e, fp, 'anchor files'); continue; }", "    let got = null; try { got = await _readNdjsonOff(fp, read); } catch (e) { MR.absentOr(e, fp); continue; }"]], 'unreadable-skipped');
+    const Z = copyStore(S, 'notread-red'), zr = await faulted(Z, () => runOf(SKIP, 'sliced')(Z));
+    ok(!zr.rep.notRead, `RED (a copy skipping the unreadable file, the release's road): the run judges on thinner evidence (notRead ${zr.rep.notRead || 'none'})`);
+  }
+
+  console.log('⑨ ONE NAMED BOUND A RUN (r10901 F3) — a read that never answers: the run ends «not finished», the chain goes on, a late step writes nothing');
+  {
+    const S = store('bound', 23);
+    const base = fs.readdirSync(S.anchors).filter((f) => f.endsWith('.ndjson')).sort()[0];
+    const scene = async (mod, tag) => {
+      const X = copyStore(S, 'bound-' + tag), o = fs.promises.open, target = path.join(X.anchors, base);
+      let held = null;   // ONE open of that file that never answers until released
+      fs.promises.open = async function (f, ...a) { if (String(f) === target && !held) { return new Promise((res, rej) => { held = { go: () => o.call(this, f, ...a).then(res, rej) }; }); } return o.call(this, f, ...a); };
+      let lateSteps = 0, lateNexts = 0, released = false;
+      const first = clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:hourly', now: NOW, boundMs: 300,
+        step: (name, fn, key) => { if (released && key) lateSteps++; return fn(); }, next: () => { if (released) lateNexts++; return new Promise((r) => setImmediate(r)); } })));
+      const r1 = await first;
+      fs.promises.open = o;
+      const r2 = await clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:manual', now: NOW })));
+      const atR2 = filesOf(X);
+      released = true; if (held) held.go();
+      await until(() => lateNexts > 0);   // the late run has come back to its next account turn
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+      return { r1, r2, lateSteps, moved: diffOf(atR2, filesOf(X)) };
+    };
+    const cure = await scene(RR, 'cure');
+    ok(cure.r1 && cure.r1.notFinished === true && cure.r2 && !cure.r2.notFinished && cure.r2.id === 'identity-repair:manual',
+      `a run whose read never answered ended «not finished» at its bound (300 ms placed), and the next run ran to its end behind it — the chain goes on`, { r1: cure.r1 && { notFinished: cure.r1.notFinished }, r2: cure.r2 && { notFinished: cure.r2.notFinished, id: cure.r2.id } });
+    ok(cure.lateSteps === 0 && cure.moved.length === 0, `a step of the ended run that answers LATE writes nothing: ${cure.lateSteps} account turn(s) after its bound, ${cure.moved.length} file(s) moved`, { lateSteps: cure.lateSteps, moved: cure.moved });
+    const NOWORD = copyWith([["    if (state.over) return { ...R.report, ms: Date.now() - t0, notFinished: true };   // r10901 F3: past the bound — this late step writes nothing\n", ""]], 'late-step-writes');
+    const red = await scene(NOWORD, 'red');
+    ok(red.lateSteps > 0, `RED (a copy that does not read the word before each account's turn): the ended run's late steps go on — ${red.lateSteps} account turn(s) after its bound`, { lateSteps: red.lateSteps, moved: red.moved.length });
+    // WAITING PRESSES SHARE ONE NEXT RUN: two presses behind a run in flight get the same run
+    {
+      const X = copyStore(S, 'bound-join'); let gate = null, same = false;
+      const holdNext = () => new Promise((r) => { if (!gate) gate = r; else setImmediate(r); });
+      const [r0, ra, rb] = await clockHeld(() => quiet(async () => {   // ONE held clock and ONE quiet scope over the three (a nested pair would restore the other's)
+        const p0 = RR.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:hourly', now: NOW, next: holdNext });
+        await until(() => !!gate);   // the first run is in flight (held at its first account's turn)
+        const pa = RR.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:manual-a', now: NOW }), pb = RR.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:manual-b', now: NOW });
+        same = pa === pb;
+        if (gate) gate();
+        return Promise.all([p0, pa, pb]);
+      }));
+      ok(same && ra === rb && ra.id === 'identity-repair:manual-b' && r0.id === 'identity-repair:hourly', `two presses behind a run in flight JOIN the one next run (one promise, one report — the latest press's roster: ${ra && ra.id})`, { same, a: ra && ra.id, b: rb && rb.id });
+    }
+  }
+
+  console.log('⑩ THE CHUNKED READ GIVES THE WHOLE READ\'s ROWS (r10901 F5) — a chunk of a few bytes over every edge shape');
+  {
+    const S = store('edges', 37);
+    const f = path.join(S.anchors, fs.readdirSync(S.anchors).filter((x) => x.endsWith('.ndjson')).sort()[0]);
+    const rows = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const wide = (r, i) => ({ ...r, note: 'é中𝄞'.repeat(1 + (i % 3)) });   // characters of two, three and four bytes, met at every edge by a 7-byte chunk
+    const longRow = { ...rows[0], note: 'x'.repeat(300) };   // a line longer than a chunk
+    fs.writeFileSync(f, [...rows.map(wide).map((x) => JSON.stringify(x)), 'not json at all', JSON.stringify(longRow)].join('\n'));   // a line that does not parse, NO last newline
+    fs.writeFileSync(path.join(S.anchors, 'anchors-org_empty.ndjson'), '');   // an empty file
+    const A = copyStore(S, 'edges-sync'), B = copyStore(S, 'edges-sliced');
+    const ra = await syncRoad(A), rb = await slicedRoad(B, { chunkBytes: 7, rowsATurn: 3 });
+    const d = diffOf(filesOf(A), filesOf(B));
+    ok(d.length === 0 && repNoMs(ra) === repNoMs(rb), `a 7-byte chunk, three rows a turn: every file byte-equal with the whole read's road and the same report (wide characters across edges, no last newline, an empty file, a line that does not parse, a line longer than a chunk)`, { differ: d });
+  }
+
+  console.log('⑪ THE ROW BOUND IS THE SUITE\'s NUMBER (r10901 F5)');
+  {
+    const S = store('rowsbound', 41, { accounts: 2 });
+    const big = []; for (let i = 0; i < 5000; i++) big.push(JSON.stringify({ ts: at(30 - i / 400), fetchedAt: at(30 - i / 400), source: 'rate-limit-event', accountId: S.ids[i % 2], identityKey: 'org_rb', buckets: { fiveHour: { u: 0.2, resetsAt: NOWS + H }, sevenDay: { u: (i % 50) / 100, resetsAt: S.W[i % 2] } } }));
+    fs.writeFileSync(path.join(S.anchors, 'anchors-org_rb.ndjson'), big.join('\n') + '\n');
+    const most = async (mod, tag) => {
+      const X = copyStore(S, 'rowsbound-' + tag), T = { on: false, armed: false, n: 0, per: new Map() }, parse0 = JSON.parse;
+      JSON.parse = function (...a) { if (T.on) { if (!T.armed) { T.armed = true; setImmediate(() => { T.armed = false; T.n++; }); } T.per.set(T.n, (T.per.get(T.n) || 0) + 1); } return parse0.apply(this, a); };
+      T.on = true; try { await clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:boot', now: NOW }))); } finally { T.on = false; JSON.parse = parse0; }
+      return Math.max(0, ...T.per.values());
+    };
+    const cure = await most(RR, 'cure');
+    ok(RR.ANCHOR_ROWS_A_TURN === ROWS_BOUND && cure <= ROWS_BOUND + 32, `at most ${cure} lines parsed in one turn — the bound written in this suite (${ROWS_BOUND}), and the turn's own reads of an account's three files`, { cure, constant: RR.ANCHOR_ROWS_A_TURN });
+    const RAISED = copyWith([["const ANCHOR_ROWS_A_TURN = 2000;\n", "const ANCHOR_ROWS_A_TURN = 50000;\n"]], 'row-bound-raised');
+    const red = await most(RAISED, 'red');
+    ok(red > ROWS_BOUND + 32, `RED (a copy that raises the product's constant): ${red} lines parsed in one turn`);
+  }
+
+  console.log('⑫ THE GROUPING WALK HAS ITS OWN BOUND (r10901 F5)');
+  {
+    const S = store('walkbound', 43);
+    const quietSteps = async (mod, tag) => {   // the turns that parse nothing and name no account: the walk's, and a read's last batch when it found no line left
+      const X = copyStore(S, 'walkbound-' + tag), parse0 = JSON.parse; let parses = 0, steps = 0;
+      JSON.parse = function (...a) { parses++; return parse0.apply(this, a); };
+      try {
+        await clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:boot', now: NOW, rowsATurn: 2,
+          step: (name, fn, key) => { const p0 = parses; const r = fn(); if (!key && parses === p0) steps++; return r; } })));
+      } finally { JSON.parse = parse0; }
+      return steps;
+    };
+    const rowsOf = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter((l) => { if (!l) return false; try { return !!JSON.parse(l); } catch { return false; } }).length; } catch { return 0; } };
+    const lists = [...fs.readdirSync(S.anchors).filter((f) => /^anchors-.*\.ndjson$/.test(f)).map((f) => rowsOf(path.join(S.anchors, f))), rowsOf(path.join(S.archive, 'readings-window-mismatch.ndjson'))].filter((n) => n > 0);
+    const owed = lists.reduce((t, n) => t + Math.ceil(n / 2) - 1, 0);   // a list of n rows, two a turn: ceil(n/2) turns where the whole list would take one
+    const cure = await quietSteps(RR, 'cure');
+    const WHOLE = copyWith([["const end = Math.min(list.length, i + rowsATurn);", "const end = list.length;"]], 'walk-unbounded');
+    const red = await quietSteps(WHOLE, 'red');
+    ok(owed > 0 && cure - red === owed, `the walk places its rows two a turn (rowsATurn 2) over ${lists.length} lists: ${cure - red} turns more than a walk placing each list in one turn — ceil(n/2) − 1 a list, ${owed} owed`, { cure, red, owed, lists });
+    ok(red < cure, `RED (a copy whose walk places a whole list in one turn): ${red} quiet turns where the bound takes ${cure}`);
+  }
+
+  console.log('⑬ PREFETCHED ROWS GOING STALE ARE READ AGAIN (r10901 F5)');
+  {
+    const S = store('stale', 47);
+    const parsesAfterAppend = async (mod, tag, append) => {
+      const X = copyStore(S, 'stale-' + tag), parse0 = JSON.parse; let parses = 0;
+      await quiet(() => mod.prefetchAnchorRows(X.anchors));
+      if (append) { const f = path.join(X.anchors, fs.readdirSync(X.anchors).sort()[0]); const last = fs.readFileSync(f, 'utf8').trim().split('\n').pop(); fs.appendFileSync(f, last + '\n'); }
+      const lines = new Set(); for (const f of fs.readdirSync(X.anchors)) for (const l of fs.readFileSync(path.join(X.anchors, f), 'utf8').split('\n')) if (l) lines.add(l);
+      JSON.parse = function (...a) { if (typeof a[0] === 'string' && lines.has(a[0])) parses++; return parse0.apply(this, a); };   // the anchors' own lines only
+      try { await clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:boot', now: NOW }))); } finally { JSON.parse = parse0; }
+      return parses;
+    };
+    const kept = await parsesAfterAppend(RR, 'kept', false), cure = await parsesAfterAppend(RR, 'cure', true);
+    ok(kept === 0 && cure > 0, `the prefetch taken whole while its files stand (${kept} anchor rows parsed again); a file appended after the prefetch is read again (${cure} parsed)`, { kept, cure });
+    const BLIND = copyWith([["if (st.size !== f.size || st.mtimeMs !== f.mtimeMs) { same = false; break; }", "void st;"]], 'prefetch-never-stale');
+    const red = await parsesAfterAppend(BLIND, 'red', true);
+    ok(red === 0, `RED (a copy that never finds the prefetch stale): the appended file is not read again (${red} parsed)`);
+  }
+
+  console.log('⑭ THE HORIZON BEFORE THE SORT (r10901 F4) — the outcome the release\'s, row for row');
+  {
+    const S = store('horizon', 53);
+    for (const f of fs.readdirSync(S.anchors)) {   // the same rows, half of them aged past the horizon (twenty days and more)
+      const fp = path.join(S.anchors, f), rows = fs.readFileSync(fp, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      const aged = rows.map((r, i) => (i % 2 ? r : { ...r, ts: r.ts - 20 * 86400e3, fetchedAt: r.fetchedAt - 20 * 86400e3 }));
+      fs.writeFileSync(fp, aged.map((x) => JSON.stringify(x)).join('\n') + '\n');
+    }
+    const SORT_ALL = copyWith([["  const mine = recent.sort((a, b) => (a.fetchedAt || 0) - (b.fetchedAt || 0));\n  let prev = lastOld;\n",
+      "  const mine = (anchorRows || []).filter((r) => r && (r.accountId || '__global__') === key).sort((a, b) => (a.fetchedAt || 0) - (b.fetchedAt || 0));\n  let prev = null;   // the release's sort of every row\n"]], 'sort-every-row');
+    const A = copyStore(S, 'horizon-release'), B = copyStore(S, 'horizon-cure');
+    const ra = await slicedRoad(A, {}, SORT_ALL), rb = await slicedRoad(B);
+    ok(diffOf(filesOf(A), filesOf(B)).length === 0 && repNoMs(ra) === repNoMs(rb), `rows older than the horizon dropped BEFORE the sort (the newest of them kept as the first change's comparison): every file byte-equal with the release's sort of every row, the same report`, { differ: diffOf(filesOf(A), filesOf(B)) });
   }
 } catch (e) {
   fail++; console.error('  ✗ the suite threw: ' + ((e && e.stack) || e));

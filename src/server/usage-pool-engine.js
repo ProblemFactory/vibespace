@@ -1857,13 +1857,23 @@ function noteOatFileGen(session) {
 // Memoised for one tick of the producers (a turn writes ~20 readings and each
 // would otherwise re-read every sidecar).
 const OWN_WINDOW_TTL_MS = 5000;
-let _ownWinAt = 0, _ownWin = null;
+let _ownWinAt = 0, _ownWin = null, _ownWinKeys = new Set();   // _ownWinKeys: the keys the memo was built over (a cache file or the roster)
 // B-6a92 r5 (主开发 r677, ruled in 2) — NO NEW DISK READ ON THE LOOP: a roster account with no cache file (known only by its
 // stamp) is asked of the disk ONCE; from then on its stamp is the one its ONE writer last wrote (window-stamp.js
 // onStampWritten), so a miss of the memo above never re-reads it
 const _stampOnly = new Map();
 const holdStamp = (key, w) => { _stampOnly.delete(key); _stampOnly.set(key, w && typeof w === 'object' ? w : null); if (_stampOnly.size > 512) _stampOnly.delete(_stampOnly.keys().next().value); };
-windowStamp.onStampWritten((dir, key, w) => { try { if (_stampOnly.has(key) && path.resolve(dir) === path.resolve(USAGE_CACHE_DIR)) holdStamp(key, w); } catch { } });
+// r10901 F1 (lane hub-loop-stalls): WHAT A TURN WROTE, THE NEXT TURN's READERS SEE — the guard's memo of an account follows its stamp
+// in the very turn that wrote it (the identity repair writes one account a turn: live traffic between two of its turns is judged by
+// the repaired stamp, never by the one from before the run); the rest of the memo is untouched, and a key the memo was not built over
+// (no cache file, not on the roster) never enters it. ONE hearer an engine (the writer's bound).
+windowStamp.onStampWritten((dir, key, w) => {
+  try {
+    if (path.resolve(dir) !== path.resolve(USAGE_CACHE_DIR)) return;
+    if (_stampOnly.has(key)) holdStamp(key, w);
+    if (_ownWin && _ownWinKeys.has(key)) { if (w && typeof w === 'object' && (w.sevenDay || w.fiveHour || (w.scoped && Object.keys(w.scoped).length))) _ownWin[key] = w; else delete _ownWin[key]; }
+  } catch { }
+});
 function establishedWindows() {
   const now = Date.now();
   if (_ownWin && now - _ownWinAt < OWN_WINDOW_TTL_MS) return _ownWin;
@@ -1888,7 +1898,7 @@ function establishedWindows() {
     const w = _stampOnly.get(key);
     if (named(w)) out[key] = w;
   }
-  _ownWin = out; _ownWinAt = now;
+  _ownWin = out; _ownWinAt = now; _ownWinKeys = new Set([...keys, ...rosterOnly]);
   return out;
 }
 // ── THE API-DERIVED WINDOW of an account (B-855a, 2026-09-17) ───────────────

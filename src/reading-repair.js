@@ -6,9 +6,9 @@
 // the identity the CLI cached in its config dir at SPAWN. A pool hot switch
 // re-points the credential link and the running CLI re-reads it, so after any
 // switch a session's readings were filed under the account it STARTED on. On
-// this instance the visible symptom was a member whose login was WIPED on
-// 2026-09-03T05:55Z still receiving limit-banner marks and Fable-bucket
-// readings on 09-07 — five days of another account's numbers. The silent
+// a real store the visible symptom was a member whose login was WIPED still
+// receiving limit-banner marks and Fable-bucket readings days later —
+// another account's numbers. The silent
 // symptom is worse and has no visible tell: between two logged-in members the
 // numbers simply land on the wrong one, poisoning both panels, both anchor
 // streams and the learned rates.
@@ -256,6 +256,19 @@ function _cacheFromAnchor(anchor, prev, window = null) {
 // fallback (a file whose size or time moved since the prefetch) reads the folder again the same way, off the loop; the
 // synchronous _readAnchorFiles stays for the one-shot migration and the other repairs.
 const ANCHOR_ROWS_A_TURN = 2000;
+// r10901 F2 (lane hub-loop-stalls): NOT READ IS NEVER EMPTY — the repair's evidence (its anchor files, its mismatch archive) ABSENT is no
+// evidence; THERE and unreadable ends the run with NO account judged, said once by its kind (never a file's name), read again at the next
+// run — on both roads. A judgement over thinner evidence could restamp or empty a reading.
+const EVIDENCE_NOT_READ = 'evidence-not-read';
+const isAbsent = (e) => !!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'));   // migration-reads' own rule
+const notReadErr = (kind, e) => Object.assign(new Error(`the identity repair's ${kind} could not be read (${(e && e.code) || 'error'})`), { code: EVIDENCE_NOT_READ, kind });
+const absentOrNotRead = (e, what, kind) => { if (isAbsent(e)) return; MR.absentOr(e, what); throw notReadErr(kind, e); };
+const _notReadSaid = new Set();
+/** a run that could not read its evidence: its report (no account judged), said once per kind until a run reads it */
+function _notReadReport(R, e) {
+  if (!_notReadSaid.has(e.kind)) { _notReadSaid.add(e.kind); console.warn(`[usage-repair] the identity repair could not read its ${e.kind} — no account judged; it reads again at the next run (said once until a run reads it)`); }
+  return { ...R.report, notRead: e.kind };
+}
 const ANCHOR_CHUNK_BYTES = 1 << 20;
 const nextTurn = () => new Promise((r) => setImmediate(r));
 const { readExact } = require('./read-exact.js');
@@ -311,7 +324,7 @@ async function prefetchAnchorRows(anchorsDir, { next = nextTurn, rowsATurn = ANC
  *  still the size + mtime it was read at (each stat'd off the loop); else every file read again by _readNdjsonOff. */
 async function _anchorFilesOff(anchorsDir, read) {
   let names = [];
-  try { names = (await fs.promises.readdir(anchorsDir)).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch (e) { MR.absentOr(e, 'usage-anchors'); return []; }
+  try { names = (await fs.promises.readdir(anchorsDir)).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch (e) { absentOrNotRead(e, 'usage-anchors', 'anchor files'); return []; }
   const pre = _prefetched; _prefetched = null;
   if (pre && pre.dir === anchorsDir && pre.files.length === names.length && names.every((n, i) => n === pre.names[i])) {
     let same = true;
@@ -321,17 +334,17 @@ async function _anchorFilesOff(anchorsDir, read) {
   const files = [];
   for (const fn of names) {
     const fp = path.join(anchorsDir, fn);
-    let got = null; try { got = await _readNdjsonOff(fp, read); } catch (e) { MR.absentOr(e, fp); continue; }
+    let got = null; try { got = await _readNdjsonOff(fp, read); } catch (e) { absentOrNotRead(e, fp, 'anchor files'); continue; }
     if (got) files.push({ file: fp, name: fn, rows: got.rows });
   }
   return files;
 }
 /** Every anchor record across every anchors-*.ndjson (used both for the repair
  *  and to find a surviving reading to restore a cache from). */
-function _readAnchorFiles(anchorsDir) {
+function _readAnchorFiles(anchorsDir, { strict = false } = {}) {   // strict: the repair's own read (r10901 F2) — there and unreadable throws
   const files = [];
   let names = [];
-  try { names = fs.readdirSync(anchorsDir).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch (e) { MR.absentOr(e, 'usage-anchors'); return files; }
+  try { names = fs.readdirSync(anchorsDir).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch (e) { if (strict) absentOrNotRead(e, 'usage-anchors', 'anchor files'); else MR.absentOr(e, 'usage-anchors'); return files; }
   const pre = _prefetched; _prefetched = null;
   if (pre && pre.dir === anchorsDir && pre.files.length === names.length && names.every((n, i) => n === pre.names[i])
     && pre.files.every((f) => { try { const st = fs.statSync(f.file); return st.size === f.size && st.mtimeMs === f.mtimeMs; } catch { return false; } })) {
@@ -339,7 +352,7 @@ function _readAnchorFiles(anchorsDir) {
   }
   for (const fn of names) {
     const fp = path.join(anchorsDir, fn);
-    let txt = ''; try { txt = fs.readFileSync(fp, 'utf-8'); } catch (e) { MR.absentOr(e, fp); continue; }
+    let txt = ''; try { txt = fs.readFileSync(fp, 'utf-8'); } catch (e) { if (strict) absentOrNotRead(e, fp, 'anchor files'); else MR.absentOr(e, fp); continue; }
     const rows = [];
     for (const line of txt.split('\n')) {
       if (!line) continue;
@@ -643,15 +656,15 @@ function findJournal(dataDir) {
 
 // ── ④ THE WINDOW REPAIR (inc-mts8a8mr-ulmm, 2026-09-08) ─────────────────────
 // The 2026-09-07 repair could only act where a member's own credential file
-// DATED its death — on this instance that was ONE member (`members:1` in the
+// DATED its death — on a real store that was very few members (by the
 // migration's own log), so every entry mis-filed BETWEEN TWO LOGGED-IN members
 // survived it, invisible by construction: that is the "silent half" its own
 // header names.
 //
 // The reading itself carries the evidence that repair lacked. A weekly reset is
-// an account property — measured over this instance's whole corpus (6 634
-// anchors, 30 days, 7 live subscriptions) each identity has exactly ONE weekly
-// reset phase, stable across the period, and the seven are all distinct; a roll
+// an account property — read over a real store's whole corpus, each identity
+// has exactly ONE weekly reset phase, stable across the period, and the
+// phases are all distinct; a roll
 // moves `resetsAt` by exactly one week, so the PHASE survives it. An entry
 // whose weekly phase is not its stream's is therefore provably not that
 // account's, whatever the account's login was doing at the time.
@@ -661,7 +674,7 @@ function findJournal(dataDir) {
 // dir are one decision — and only with enough of them to be a fact rather than
 // a coincidence. Candidates for RE-FILING are further restricted to identities
 // whose account is still on the roster: a removed subscription cannot receive
-// readings, and on this instance one removed account shares userP's weekly
+// readings, and on a real store a removed account shared a live account's weekly
 // phase, which would make every genuinely re-filable entry ambiguous.
 const MIN_OWN_READINGS = 5;   // fewer than this is a coincidence, not a window
 const OWN_DOMINANCE = 0.9;    // a stream whose own panel readings disagree with themselves establishes nothing
@@ -704,23 +717,22 @@ function _dominant(hist) {
  *  on-demand readings. `roster` (account ids) decides who may RECEIVE a
  *  re-filed entry; every stream is still a SUBJECT of the check.
  *
- *  THE SCOPED HALF IS EVIDENCE TOO (r4, reproduced on a copy of this instance).
+ *  THE SCOPED HALF IS EVIDENCE TOO (r4, reproduced on a copy of a real store).
  *  The first spelling established only `{sevenDay, fiveHour:null, scoped:{}}` —
  *  it THREW AWAY the model-scoped weekly buckets, which are the other half of
  *  what a reading states about itself. That is not a smaller check, it is a
- *  BLIND one: 444 of this instance's anchors carry a foreign 7d ON TOP OF the
+ *  BLIND one: anchors of a real store carry a foreign 7d ON TOP OF the
  *  stream's OWN Fable bucket (the shape a mis-keyed statusline write makes —
  *  it rewrites {5h,7d} from its payload and PRESERVES the file's existing
- *  scopedWeekly), so deciding on the 7d alone moved 443 records — Fable bucket
+ *  scopedWeekly), so deciding on the 7d alone moved those records — Fable bucket
  *  and all — onto an account whose Fable window they contradict, and
  *  `repairCachesByWindow` then rebuilt a cache from one of them. The repair
  *  was manufacturing the 2.305.0 scoped-bucket misattribution it exists to
  *  clean up.
- *  Measured on the same corpus, a scoped weekly is exactly as much of an
+ *  Read on the same corpus, a scoped weekly is exactly as much of an
  *  account fingerprint as the 7d: every identity's own on-demand Fable phase
- *  is its own 7d phase (32340/32400, 532740/532800, 320340/320400/320399,
- *  143940/144000/143999, 557999/558000, 579540/579600, 493140/493200 — every
- *  cluster inside the ±120 s tolerance), and the seven are distinct. So each
+ *  is its own 7d phase (every cluster inside the ±120 s tolerance), and the
+ *  phases are distinct. So each
  *  scoped bucket gets the SAME evidence-led treatment as the 7d: its own
  *  histogram over the stream's own panel readings, and it establishes nothing
  *  unless it clears MIN_OWN_READINGS and OWN_DOMINANCE on its own. */
@@ -773,8 +785,8 @@ function _bucketVerdict(ident, bucketWindow, allWindows) {
 /** WHY THIS BUCKET DID NOT TRAVEL. `decideReadingTarget`'s own `reason` answers
  *  "does this bucket belong to the stream it is sitting in" — a DIFFERENT
  *  question, so quoting it here would file a line saying "window matches the
- *  target" under a bucket that was dropped (measured on this instance: 443 of
- *  444 drop lines said exactly that). A reason string is an assertion about the
+ *  target" under a bucket that was dropped (on a real store nearly every
+ *  drop line said exactly that). A reason string is an assertion about the
  *  system, and the assertion this line makes is about the DESTINATION. */
 function _dropReason(v, dest, ident) {
   if (!v) return `states no weekly window, so it cannot be shown to be ${dest}'s`;
@@ -789,8 +801,8 @@ function _dropReason(v, dest, ident) {
  *  drop line, `bucketsArchived: 0`, counted as a WHOLE re-file, and the
  *  placeholder reason `'window'` in the journal and the archive. That shape is
  *  ordinary: `vibespace-usage` writes `{u: 0}` with no window for an absent
- *  bucket and `maybeRecord` keeps the utilization, and 2392 of this instance's
- *  7106 anchors carry an undated primary bucket beside a dated scoped one.
+ *  bucket and `maybeRecord` keeps the utilization, and on a real store
+ *  many anchors carry an undated primary bucket beside a dated scoped one.
  *  An undated bucket can be neither confirmed nor refused, so it RIDES ALONG
  *  while the record stays — but moving it is a positive claim about an account
  *  it cannot be shown to belong to, which is the whole class of defect this
@@ -816,7 +828,7 @@ function _primaryDrops(prim, dest, ident, buckets) {
  *  `extractPairs` pairs on the explicit chain, so an unchained record teaches
  *  nothing and breaks nothing (it is data, kept, never a forged pair).
  *
- *  PER BUCKET, NEVER WHOLESALE (r4, reproduced on a copy of this instance).
+ *  PER BUCKET, NEVER WHOLESALE (r4, reproduced on a copy of a real store).
  *  An anchor is a snapshot of a usage-cache FILE, and that file is written by
  *  more than one producer: the statusline rewrites {5h, 7d} from its own
  *  payload and PRESERVES whatever `scopedWeekly` the file already held (it has
@@ -891,7 +903,7 @@ function repairAnchorsByWindow({ anchorsDir, archiveDir, anchorFiles, windows, i
           // refused ("no evidence ⇒ no refusal"), so it stays while the record
           // stays — but MOVING it is a positive claim about an account it
           // cannot be shown to belong to, and this whole class of defect is
-          // made of exactly those claims. 705 scoped entries on this instance
+          // made of exactly those claims. Scoped entries on a real store
           // carry no `resetsAt`, and `bucketRemaining` still reads their
           // utilization, so they are money.
           if (dest === ident) keptScoped.push(s);
@@ -1010,16 +1022,16 @@ function _recordAgreesWholly(r, window) {
 }
 
 /** EVERY usage-cache FILE THE PRODUCT ACCEPTS, resolved to the identity whose
- *  readings it holds (r5, reproduced on a copy of this instance's stores).
+ *  readings it holds (r5, reproduced on a copy of a real store's files).
  *
  *  r4 keyed the cache half on ONE account per stream — `w.accountId`, the most
  *  frequent `accountId` among the stream's rows — and that is not the same
  *  question as "which cache files are this identity's". An org-merged login
  *  surfaces as BOTH `__global__.json` (the machine login) and the named
  *  subscription, and `usageIdentityGroups` puts them in ONE group precisely
- *  because they are one quota; on this instance `usage-cache/__global__.json`
- *  carries the same `orgUuid` as its named sibling and that identity's stream
- *  holds 47 rows keyed to it. Being invisible here had three consequences, all
+ *  because they are one quota; on a real store `usage-cache/__global__.json`
+ *  carried the same `orgUuid` as its named sibling, and that identity's stream
+ *  held rows keyed to it. Being invisible here had three consequences, all
  *  silent: it was never repaired, so a foreign window in it survived the
  *  migration; it was never SEEDED, so `guardReadingTarget` — whose `windows`
  *  map is keyed by CACHE FILE NAME — had no entry for `__global__` and was
@@ -1113,8 +1125,8 @@ function identityCacheKeys(cacheDir, windows, { accounts = null } = {}) {
  *  be "the newest record whose 7d is ours", which after the wholesale re-file
  *  was frequently a record carrying ANOTHER member's Fable bucket — and
  *  `_cacheFromAnchor` copied it, `resetsAt` and `scopedFetchedAt` and all, over
- *  this account's own. Measured on a copy of this instance's stores AFTER the
- *  r3 migration, the `best` for one of the seven members was exactly such a row
+ *  this account's own. On a copy of a real store's files after the
+ *  r3 migration, the `best` for a member was exactly such a row
  *  (`refiledFrom` naming the other member). So `best` is now chosen only among
  *  records ALL of whose judgeable weekly buckets agree, and `_cacheFromAnchor`
  *  filters on the window as a second, independent barrier. */
@@ -1189,7 +1201,7 @@ function repairCachesByWindow({ cacheDir, archiveDir, windows, accounts = null, 
 }
 
 /** THE `__global__` KEY HAS A SECOND SNAPSHOT, AND IT IS NOT IN THE DIRECTORY
- *  (r6, reproduced end to end on a copy of this instance's stores with the real
+ *  (r6, reproduced end to end on a copy of a real store's files with the real
  *  `setupUsage()` and the real `/api/usage` route).
  *
  *  `repairCachesByWindow` walks the usage-cache DIRECTORY. But the machine
@@ -1208,10 +1220,10 @@ function repairCachesByWindow({ cacheDir, archiveDir, windows, accounts = null, 
  *        if (!_rateLimitCache || (u.fetchedAt > (_rateLimitCache.fetchedAt||0)))
  *          { _rateLimitCache = u; writeUsageCache(); }
  *
- *  Measured on a copy of this instance's stores, one frozen snapshot, only the
+ *  On a copy of a real store's files, one frozen snapshot, only the
  *  repair changed: after the r5 migration `usage-cache/__global__.json` and the
- *  named sub are clean (0.53 @ phase 1789142340) while `data/usage-cache.json`
- *  still carries the stranger's 0.93 @ 1789491600 with the newest `fetchedAt`,
+ *  named sub are clean while `data/usage-cache.json`
+ *  still carries the stranger's reading with the newest `fetchedAt`,
  *  and the REAL `/api/usage` then serves 0.93 on BOTH rows — the machine login
  *  from `_rateLimitCache`, and the named subscription because the same-account
  *  merge hands the freshest of the pair to both. The migration is one-shot and
@@ -1340,7 +1352,7 @@ function repairByWindow({ dataDir, roster = null, accounts = null, id = 'reading
 // agrees wholly, and the own readings the polluted sidecar refused are written
 // back through the ONE write path.
 //
-// EVIDENCE, and why each source is one (measured on this instance 2026-09-17):
+// EVIDENCE, and why each source is one (read on a real store):
 //   (a) an anchor written by the `rate-limit-event` producer whose 7-day bucket
 //       MOVED against the previous anchor of the same account. An anchor is a
 //       snapshot of the whole cache file and a five-hour-only event re-anchors
@@ -1360,7 +1372,7 @@ function repairByWindow({ dataDir, roster = null, accounts = null, id = 'reading
 // SCOPED BUCKETS ARE JUDGED ON THE 7d PHASE. The API states no `seven_day_fable`
 // (the storm essay's measured vocabulary), so the model cap has no API witness
 // of its own; but every identity's own Fable phase IS its own 7d phase (r4,
-// 7 of 7 clusters on this instance), so a scoped bucket agrees iff its reset is
+// every cluster of a real store), so a scoped bucket agrees iff its reset is
 // in the 7d phase. The stamped sidecar spells that rule out per bucket name.
 const API_PHASE_MIN_ROWS = 3;
 const API_PHASE_DOMINANCE = 0.6;
@@ -1373,9 +1385,9 @@ function _dominantAt(hist, minRows, dominance) {
   if (top.n < minRows || top.n / total < dominance) return null;
   return { phase, resetsAt: top.resetsAt, n: top.n, total };
 }
-function _readNdjson(f) {
+function _readNdjson(f, { strict = null } = {}) {   // strict: the kind a repair names when it cannot read (r10901 F2)
   const out = [];
-  let txt = ''; try { txt = fs.readFileSync(f, 'utf-8'); } catch (e) { MR.absentOr(e, f); return out; }
+  let txt = ''; try { txt = fs.readFileSync(f, 'utf-8'); } catch (e) { if (strict) absentOrNotRead(e, f, strict); else MR.absentOr(e, f); return out; }
   for (const l of txt.split('\n')) { if (!l) continue; try { out.push(JSON.parse(l)); } catch { } }
   return out;
 }
@@ -1396,8 +1408,16 @@ function apiPhaseFor({ key, anchorRows, mismatchRows, apiwin = null, now = Date.
   // `.apiwin-` is NOT a source (final verifier): it is the witness this repair
   // is judging, and counting it let one poisoned live entry vote for itself.
   const sources = { changed: 0, archived: 0, skipped: 0, named: 0 };
-  const mine = (anchorRows || []).filter((r) => r && (r.accountId || '__global__') === key).sort((a, b) => (a.fetchedAt || 0) - (b.fetchedAt || 0));
-  let prev = null;
+  // r10901 F4: THE HORIZON BEFORE THE SORT — only the rows inside the horizon are sorted, with the newest row before it kept as the
+  // first one's comparison (a change is judged against the row before it, whatever its age): the outcome is the release's, row for row
+  const recent = []; let lastOld = null;
+  for (const r of (anchorRows || [])) {
+    if (!r || (r.accountId || '__global__') !== key) continue;
+    if (now - (r.fetchedAt || 0) <= horizonMs) recent.push(r);
+    else if (!lastOld || (r.fetchedAt || 0) >= (lastOld.fetchedAt || 0)) lastOld = r;
+  }
+  const mine = recent.sort((a, b) => (a.fetchedAt || 0) - (b.fetchedAt || 0));
+  let prev = lastOld;
   for (const r of mine) {
     const sd = r.buckets && r.buckets.sevenDay;
     if (r.source === 'rate-limit-event' && sd && Number(sd.resetsAt) > 0 && prev && now - (r.fetchedAt || 0) <= horizonMs) {
@@ -1576,8 +1596,12 @@ function _archiveMoves(R, archived, threw) {
 function repairSidecarsByApiPhase(opts = {}) {
   const t0 = Date.now();
   const R = _apiPhaseRun(opts);
-  const anchorRows = _readAnchorFiles(path.join(opts.dataDir, 'usage-anchors')).flatMap((f) => f.rows);
-  const mismatchRows = _readNdjson(path.join(R.archiveDir, 'readings-window-mismatch.ndjson'));
+  let anchorRows, mismatchRows;
+  try {   // r10901 F2: the evidence there and unreadable ends the run, no account judged
+    anchorRows = _readAnchorFiles(path.join(opts.dataDir, 'usage-anchors'), { strict: true }).flatMap((f) => f.rows);
+    mismatchRows = _readNdjson(path.join(R.archiveDir, 'readings-window-mismatch.ndjson'), { strict: 'mismatch archive' });
+  } catch (e) { if (e && e.code === EVIDENCE_NOT_READ) { R.report.ms = Date.now() - t0; return _notReadReport(R, e); } throw e; }
+  _notReadSaid.clear();
   const archived = [];
   let threw = false;
   try { for (const key of R.ids) R.account(key, anchorRows, mismatchRows, FILES_NOW, archived); }
@@ -1603,20 +1627,49 @@ function repairSidecarsByApiPhase(opts = {}) {
  *    after it, never refused.
  *  Seams for a suite: `rowsATurn` and `chunkBytes` (the bound), `next` (the wait between two turns), `step(name, fn, key?)` (every
  *  turn of the repair, named — an account's with its key). → the report */
-let _apiPhaseChain = Promise.resolve();
+// r10901 F3 (lane hub-loop-stalls): A RUN ENDS UNDER ONE NAMED BOUND, AND A LATE STEP GOES NO FURTHER. A read that never answered held the
+// chain for good — every later run and every press waited behind it and nobody was told. At IDENTITY_RUN_MS a run ends «not finished»
+// (its report says so: what landed before the bound stands, each account wholly repaired or untouched), the journal says it once, and
+// the chain goes on; a step of that run that answers after the bound reads ONE word before each account's turn and writes nothing.
+// A call that arrives while a run is in flight JOINS the ONE next run (every waiting press shares it; the latest caller's roster).
+const IDENTITY_RUN_MS = 120000;
+let _apiPhaseChain = Promise.resolve(), _apiPhaseNext = null, _apiPhaseInFlight = 0, _boundSaid = false;
 function repairSidecarsByApiPhaseSliced(opts = {}) {
-  const run = _apiPhaseChain.then(() => _repairSidecarsSliced(opts));
-  _apiPhaseChain = run.then(() => { }, () => { });
-  return run;
+  if (_apiPhaseNext && _apiPhaseInFlight) { _apiPhaseNext.opts = opts; return _apiPhaseNext.promise; }   // a run in flight: JOIN the one next run
+  const slot = { opts };
+  slot.promise = _apiPhaseChain.then(() => {
+    if (_apiPhaseNext === slot) _apiPhaseNext = null;
+    _apiPhaseInFlight++;
+    return _boundedRun(slot.opts).finally(() => { _apiPhaseInFlight--; });
+  });
+  _apiPhaseNext = slot;
+  _apiPhaseChain = slot.promise.then(() => { }, () => { });
+  return slot.promise;
 }
-async function _repairSidecarsSliced(opts) {
+function _boundedRun(opts) {
+  const boundMs = Number.isFinite(opts.boundMs) && opts.boundMs > 0 ? opts.boundMs : IDENTITY_RUN_MS;
+  const state = { over: false, R: null };
+  let tm = null;
+  const bound = new Promise((resolve) => { tm = setTimeout(() => { state.over = true; resolve(null); }, boundMs); if (tm && tm.unref) tm.unref(); });
+  const work = _repairSidecarsSliced(opts, state).finally(() => clearTimeout(tm));
+  return Promise.race([work, bound]).then((rep) => {
+    if (rep) { if (!rep.notFinished) _boundSaid = false; return rep; }
+    if (!_boundSaid) { _boundSaid = true; console.warn(`[usage-repair] an identity repair did not finish within ${boundMs} ms — ended «not finished», the next run is free to start (said once until a run finishes)`); }
+    return { ...(state.R ? state.R.report : {}), ms: boundMs, notFinished: true };
+  });
+}
+async function _repairSidecarsSliced(opts, state = { over: false, R: null }) {
   const { rowsATurn = ANCHOR_ROWS_A_TURN, chunkBytes = ANCHOR_CHUNK_BYTES, next = nextTurn, step = (name, fn) => fn() } = opts;
   const t0 = Date.now();
-  const R = _apiPhaseRun(opts);
+  const R = state.R = _apiPhaseRun(opts);
   const read = { rowsATurn, chunkBytes, next, step };
-  const files = await _anchorFilesOff(path.join(opts.dataDir, 'usage-anchors'), read);
-  const mmFile = path.join(R.archiveDir, 'readings-window-mismatch.ndjson');
-  let mm = null; try { mm = await _readNdjsonOff(mmFile, read); } catch (e) { MR.absentOr(e, mmFile); }
+  let files, mm = null;
+  try {   // r10901 F2: the evidence there and unreadable ends the run, no account judged
+    files = await _anchorFilesOff(path.join(opts.dataDir, 'usage-anchors'), read);
+    const mmFile = path.join(R.archiveDir, 'readings-window-mismatch.ndjson');
+    try { mm = await _readNdjsonOff(mmFile, read); } catch (e) { absentOrNotRead(e, mmFile, 'mismatch archive'); }
+  } catch (e) { if (e && e.code === EVIDENCE_NOT_READ) { R.report.ms = Date.now() - t0; return _notReadReport(R, e); } throw e; }
+  _notReadSaid.clear();
   // THE GROUPING WALK, a row bound a turn: each row under its account (anchors: the account apiPhaseFor tests; mismatch rows: their key)
   const byKey = new Map(), mmByKey = new Map();
   const place = (map, k, r) => { let l = map.get(k); if (!l) map.set(k, (l = [])); l.push(r); };
@@ -1630,6 +1683,7 @@ async function _repairSidecarsSliced(opts) {
   await walk(mm ? mm.rows : [], (x) => x.key, mmByKey);
   for (const key of R.ids) {
     await next();
+    if (state.over) return { ...R.report, ms: Date.now() - t0, notFinished: true };   // r10901 F3: past the bound — this late step writes nothing
     step('identity-repair', () => {   // ONE TURN: the account's three files read, judged, written, its moves archived — no wait between
       const archived = [];
       let threw = false;

@@ -475,9 +475,9 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
     const wG = usageWrite.writeCacheObject({ cacheDir: cacheM, key: '__global_codex__', obj: cxSnap(22, tG), source: 'codex-rate-limits', backend: 'codex' });
     const atOf = (f) => { try { const o = JSON.parse(fs.readFileSync(f, 'utf8')); return Number((o && o.claude ? o.claude : o).fetchedAt) || 0; } catch { return 0; } };
     const xaAt = () => atOf(usageWrite.cacheFileFor(cacheM, XA));
-    const mkUsage = async (setup = setupUsage, at = { dir: cacheM, file: machineFile }) => {   // setup: the real road, or a named copy's (the mutants below); at: its folder
+    const mkUsage = async (setup = setupUsage, at = { dir: cacheM, file: machineFile }, repOf = null) => {   // setup: the real road, or a named copy's (the mutants below); at: its folder; repOf: the repair's report (r10906 legs)
       const r = {}, out = {};
-      await quiet(async () => setup({ app: { get: (p, h) => { r['GET ' + p] = h; }, post: (p, h) => { r['POST ' + p] = h; }, put() { }, delete() { }, use() { }, locals: {} }, accounts: amM, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), USAGE_CACHE_FILE: at.file, USAGE_CACHE_DIR: at.dir, CODEX_SESSIONS_DIR: path.join(MD, 'codex-sessions'), META_DIR: path.join(MD, 'data', 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(MD, 'data', 'session-buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: '/nonexistent/claude', repairIdentityAnchors: (why, o = {}) => { out.repairSince = o.since; return { counts: { restamped: 0 }, ms: 0, identities: [] }; } }));
+      await quiet(async () => setup({ app: { get: (p, h) => { r['GET ' + p] = h; }, post: (p, h) => { r['POST ' + p] = h; }, put() { }, delete() { }, use() { }, locals: {} }, accounts: amM, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), USAGE_CACHE_FILE: at.file, USAGE_CACHE_DIR: at.dir, CODEX_SESSIONS_DIR: path.join(MD, 'codex-sessions'), META_DIR: path.join(MD, 'data', 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(MD, 'data', 'session-buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: '/nonexistent/claude', repairIdentityAnchors: (why, o = {}) => { out.repairSince = o.since; return repOf ? repOf() : { counts: { restamped: 0 }, ms: 0, identities: [] }; } }));
       return { usage: () => quiet(() => new Promise((resolve) => r['GET /api/usage']({ headers: {}, query: {} }, { json: resolve, status() { return this; } }))), r, get repairSince() { return out.repairSince; } };
     };
     const X = await mkUsage();   // its first pass (at setup) DECIDES: A on both harnesses
@@ -522,6 +522,22 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
     const fRed = await pressOf(await mkUsage(noList.setupUsage));
     ck('(f) the press NAMES the folders it could not compare inside its bound (Merge A: not read yet; Merge Cx A: unreadable), never a folder it read', judgeF(fCure), JSON.stringify(fCure && fCure.notCompared));
     ck('(f) RED CONTROL — the copy whose reply drops the list: the judge reads it red', !judgeF(fRed) && !!(fRed && fRed.success === true), JSON.stringify(fRed && fRed.notCompared));
+    // (g) r10901 F2 / F3, r10906 — THE PRESS IS TOLD: a run that could not read its evidence (no account judged) and a run that did not
+    // finish inside its bound each answer the press with its own closed code; the words name the KIND, never a file's or an account's
+    // name; where a run is BOTH, «not read» wins. RED: the copy without that one line answers success for both
+    const pressAs = async (inst) => { amM.signinFactsNow = async () => ({ since: 4444, facts: new Map() }); try { return await new Promise((resolve) => { const res = { code: 200, status(c) { this.code = c; return this; }, json: (b) => resolve({ code: res.code, b }) }; inst.r['POST /api/usage/repair-identity']({ headers: {}, body: {} }, res); }); } finally { delete amM.signinFactsNow; } };
+    const NOT_READ = () => ({ counts: {}, ms: 0, identities: [], notRead: 'anchor files' });
+    const NOT_FIN = () => ({ counts: { restamped: 1 }, ms: 0, identities: [], notFinished: true });
+    const BOTH = () => ({ counts: {}, ms: 0, identities: [], notRead: 'mismatch archive', notFinished: true });
+    const gRead = await pressAs(await mkUsage(setupUsage, undefined, NOT_READ)), gFin = await pressAs(await mkUsage(setupUsage, undefined, NOT_FIN)), gBoth = await pressAs(await mkUsage(setupUsage, undefined, BOTH));
+    ck('(g) a run that could NOT READ its evidence: the press is answered 503 «repair-not-read», its words name the kind (anchor files), no file and no account',
+      gRead.code === 503 && gRead.b && gRead.b.code === 'repair-not-read' && /anchor files could not be read/.test(gRead.b.error) && !/\/|sub-|@/.test(gRead.b.error), JSON.stringify(gRead));
+    ck('(g) a run that did NOT FINISH inside its bound: the press is answered 503 «repair-not-finished» (what it finished stands)', gFin.code === 503 && gFin.b && gFin.b.code === 'repair-not-finished' && /did not finish within its bound/.test(gFin.b.error), JSON.stringify(gFin));
+    ck('(g) a run that is BOTH: «not read» wins (no account was judged)', gBoth.code === 503 && gBoth.b && gBoth.b.code === 'repair-not-read' && /mismatch archive/.test(gBoth.b.error), JSON.stringify(gBoth));
+    const PRESS_LINE = usrc.split('\n').find((l) => l.includes("rep.notFinished || rep.notRead") && l.includes("'repair-not-read'")) || 'the press line is not found';
+    const noAnswer = M8.load('src/usage-routes.js', anchored(usrc, PRESS_LINE + '\n', '', 'the press told of a run not read / not finished'), 'no-press-answer');
+    const rRead = await pressAs(await mkUsage(noAnswer.setupUsage, undefined, NOT_READ)), rFin = await pressAs(await mkUsage(noAnswer.setupUsage, undefined, NOT_FIN));
+    ck('(g) RED CONTROL — the copy without that line answers both as a success: the person is told nothing', rRead.code === 200 && rRead.b && rRead.b.success === true && rFin.code === 200 && rFin.b && rFin.b.success === true, JSON.stringify({ rRead, rFin }));
     // (c) NAMED MUTANTS of the two «undecided merges nothing» gates: the leg's own scene rebuilt (the seeds, a first pass that
     // DECIDES and keeps the links, A's sign-in made unreadable, A's newer reading, the undecided pass); each copy drops ONE gate and
     // that harness merges — the same judge reads each red

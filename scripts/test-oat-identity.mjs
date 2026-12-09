@@ -1790,6 +1790,43 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     let RAN = null; try { entry.exports = rrBare2; RAN = await rsScene('ENOSPC', null); } finally { entry.exports = realRR; }
     ok(RAN.errText.includes('ENOSPC') && !RAN.changed && !RAN.rowRestamped, 'RED (anchored copy: follow 2\'s finally — the append\'s error thrown bare): the pass that restamped is handed on as unchanged, its row lost — (b3) goes red', RAN);
   });
+  // ── §9f3 主开发 r10901 F1 (lane hub-loop-stalls): WHAT A TURN WROTE, THE NEXT TURN's READERS SEE ──
+  // the guard's memo of an account (establishedWindows, its few seconds) follows the stamp its ONE writer lands, in the turn that wrote
+  // it — the identity repair writes one account a turn, and a reading between two of its turns is judged by the repaired stamp; the
+  // memo is not rebuilt for it, the other accounts' rows stay as they were, and a key the memo was not built over (no cache file, not
+  // on the roster) never enters it. REDs (anchored copies): the hearer without the memo's line — the memo serves the stamp from before;
+  // the hearer without the key test — a stray key enters the memo
+  await guard9(async () => {
+    const { anchored } = await import('./scratch.mjs');
+    const ENG_SRC = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
+    const WS = require(path.join(REPO, 'src/window-stamp.js'));   // THE ONE writer (the engine's own module: the require cache's)
+    const mkWith = (w, mod) => mod.create({ app: { get() { }, post() { }, put() { }, delete() { }, patch() { }, use() { }, locals: {} }, rootDir: path.dirname(path.dirname(w.cd)), USAGE_CACHE_DIR: w.cd, activeSessions: new Map(),
+      wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { }, serverSetting: () => undefined, getAccounts: () => w.a, getHosts: () => null,
+      getUsageHistory: () => null, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => null, getQuotaProbe: () => null, getUserTodos: () => w.td });
+    const scene = (mod) => {
+      const w = world(), done = quiet();
+      try {
+        const A = w.a.createSubscription({ name: 'Work' }).id, B = w.a.createSubscription({ name: 'Other' }).id, stray = 'sub-on-no-roster';
+        w.writeCache(A, W_A); w.stamp(A, { sevenDay: W_A, producer: 'login' }); w.writeCache(B, W_B); w.stamp(B, { sevenDay: W_B, producer: 'login' });
+        const eng = mkWith(w, mod);
+        const m0 = eng.establishedWindows(), a0 = m0[A] ? m0[A].sevenDay : null, b0 = m0[B];   // the memo warm
+        const wrote = WS.writeWindowStamp(w.cd, A, { sevenDay: W_X, fiveHour: null, scoped: {}, at: Date.now(), source: 'repair' }, 'repair:login')
+          && WS.writeWindowStamp(w.cd, stray, { sevenDay: W_C, fiveHour: null, scoped: {}, at: Date.now(), source: 'repair' }, 'repair:login');
+        const m1 = eng.establishedWindows();
+        // a reading of Work's on the repaired window, arriving before the next turn: the guard's own verdict over the memo it reads
+        const verdict = readingLag.decideReadingTarget({ key: A, readingWindow: { sevenDay: W_X, fiveHour: null, scoped: {} }, windows: m1 }).action;
+        return { wrote, rebuilt: m1 !== m0, a0, a1: m1[A] ? m1[A].sevenDay : null, verdict, bKept: m1[B] === b0 && !!b0, stray: Object.prototype.hasOwnProperty.call(m1, stray) };
+      } finally { done(); }
+    };
+    const C = scene(engMod);
+    ok(C.wrote && !C.rebuilt && C.a0 === W_A && C.a1 === W_X && C.verdict === 'write' && C.bKept && !C.stray,
+      'r10901 F1: a stamp landed by its ONE writer inside the memo\'s window is what the guard reads next — a reading on the repaired window is written, never set aside; the memo follows it in the same turn (not rebuilt), the other account\'s row untouched, a key on no roster kept out', C);
+    const MEMO = "    if (_ownWin && _ownWinKeys.has(key)) { if (w && typeof w === 'object' && (w.sevenDay || w.fiveHour || (w.scoped && Object.keys(w.scoped).length))) _ownWin[key] = w; else delete _ownWin[key]; }\n";
+    const RN = scene(compileAs('src/server/usage-pool-engine.js', anchored(ENG_SRC, MEMO, '', 'the memo follows the stamp')));
+    ok(RN.a1 === W_A && RN.verdict !== 'write', 'RED (anchored copy: the hearer without the memo\'s line — this tip\'s): the guard reads the stamp from BEFORE the write until the memo expires, and the reading on the repaired window is set aside', RN);
+    const RK = scene(compileAs('src/server/usage-pool-engine.js', anchored(ENG_SRC, '    if (_ownWin && _ownWinKeys.has(key)) {', '    if (_ownWin) {', 'the memo\'s own keys')));
+    ok(RK.stray === true, 'RED (anchored copy: the hearer without the key test): a key on no roster enters the memo', RK);
+  });
   // ── §9g THE LOW ROADS (verify r3 L-R1 / L-R2 / L-R3) ──
   await guard9(async () => {
     const w = world(), am9 = w.a, done = quiet();
