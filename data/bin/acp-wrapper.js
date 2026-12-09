@@ -171,7 +171,9 @@ const meta = {
   // reports an EMPTY queue it merely guessed. The per-PROCESS skew law again:
   // an older wrapper answers an unknown verb with a VISIBLE error notice
   // (`unknown-verb` below), so the server must not ask one.
-  caps: { frameFile: true, peerMessage: false, inputQueue: true, queueVerbs: ACP_QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true },
+  // peerAsk (主开发 r10175 (4)): this wrapper makes the PEER ASK (B-ea39 — a turn it did not get typed asks the hub for what waits:
+  // fetchContextPrefix('peer')), so its conversation's notices ride the next turn of any origin; an older wrapper (no word) — typed turns only
+  caps: { frameFile: true, peerMessage: false, inputQueue: true, queueVerbs: ACP_QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true, peerAsk: true },
   queue: [],
 };
 { const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record

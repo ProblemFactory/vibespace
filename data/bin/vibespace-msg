@@ -89,6 +89,7 @@ const MSG_FLAGS = {
   send: { valued: ['--at', '--file'], multi: ['--artifact'], bare: ['--wake', '--await', '--yes', '--compact-first', '--again'], eq: ['--again'] },
   dispatch: { valued: ['--file'], bare: ['--yes', '--again', '--wake', '--compact-first'], eq: ['--again'] },
   read: { valued: ['--before', '--limit'] },
+  stash: {},   // r10175 (1): the pull
   group: { valued: ['--context'], bare: ['--quiet', '--yes'] },
 };
 if (TX && typeof TX.flagLaw === 'function' && args[0] !== '--help' && args[0] !== '-h') {
@@ -169,6 +170,8 @@ const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Grou
           (a message is ONE argument: a word after it ⇒ exit 2, nothing sent) — at most 16 KB (the route's bound); it answers sent: N characters
           The secret belt: a value written as a secret (a credential-named NAME=value or NAME: value, a known token) is stored as
           «redacted» (in a sentence the value only; a header or a key block to its line end); the answer says how many spans it changed and names each head.
+  vibespace-msg stash                             ← the messages that wait for THIS conversation (your injection names how many it left):
+        read them now, in this turn — taken once printed; nothing else is read, no turn starts
   vibespace-msg dispatch <agent> --file brief.md | --text - | "text"   ← hand a WORKER its next brief: compacted first if idle, then woken (ONE billed turn)
         = send <agent> --wake --compact-first "text". Waits for the compaction (≤ 3 min); says whether it compacted and why not.
           Compacts only a worker in a Task Group you both belong to, idle, with no owner input for 10 min; the compaction
@@ -321,6 +324,18 @@ const deliveryClause = (rows) => {
     if (r.delivered) console.log(`delivered (${r.lane}${r.machine ? ' via ' + r.machine : ''}) to "${r.peerName || to}" — if they reply, it arrives as a peer message in this conversation`);
     if (r.delivered || r.stashed) console.log('  ' + TX.sentLine(r, text));
     else console.log(`not delivered now (${r.reason}) — ${r.note || 'queued for their next turn'}`);
+    return;
+  }
+  if (verb === 'stash') {
+    // r10175 (1): ROAD «ONE PULL» — the hub renders and CLAIMS them for this answer; once printed, the CLI confirms (the hook's own idiom:
+    // the confirm route takes exactly what was handed); a print that never happened is never confirmed, and they wait
+    const res = await CC.call(API + '/api/agent/msg/stash', { method: 'GET', headers: { Authorization: 'Bearer ' + TOKEN, 'X-VibeSpace-Confirm': '1' } }).catch((e) => ({ _neterr: e.message }));
+    if (res._neterr) { console.error('vibespace-msg: server unreachable (' + res._neterr + ')'); process.exit(3); }
+    let j = {};
+    try { j = await res.json(); } catch { }
+    if (j.error || !res.ok) refused(j, res.status);
+    console.log(String(j.text || ''));   // printed FIRST — the confirm below is sent only after it
+    if (typeof j.delivery === 'string') await CC.call(API + '/api/agent/prompt-context/carried', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify({ delivery: j.delivery }) }).catch(() => null);
     return;
   }
   if (verb === 'read') {

@@ -180,7 +180,7 @@ const SENT = {
 const VERDICTS = {
   'msg send': ['one-text', 'msg', ['send', 'g-1'], ['--wake'], '/api/agent/msg/send', SENT.msg, 'a message to an agent or a group'],
   'msg dispatch': ['one-text', 'msg', ['dispatch', 'worker-1'], [], '/api/agent/msg/dispatch', SENT.dispatch, 'a brief (also --file <path>, as before)'],
-  'msg list': ['no-text', 'the sessions you can message'], 'msg group list': ['no-text', 'your groups'], 'msg read': ['no-text', 'a group id + --before / --limit'],
+  'msg list': ['no-text', 'the sessions you can message'], 'msg group list': ['no-text', 'your groups'], 'msg read': ['no-text', 'a group id + --before / --limit'], 'msg stash': ['no-text', 'nothing — its own conversation\'s waiting messages, read now (r10175 (1))'],
   'msg group create': ['members', 'a name + members — a stray word is a MEMBER the server refuses by name (not-found / unreachable), nothing posted; --context is a flag'],
   'msg group invite': ['members', 'members — the same: a stray word is a member the server refuses by name'],
   'msg group leave': ['no-text', 'a group id'], 'msg group kick': ['no-text', 'a group id + a member'], 'msg group archive': ['no-text', 'a group id'], 'msg group notify': ['no-text', 'a group id + a mode the server checks'],

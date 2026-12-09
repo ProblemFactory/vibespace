@@ -157,12 +157,48 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const takeReserved = (o) => {
     const sl = o && o.__slots && typeof o.__slots === 'object' && !Array.isArray(o.__slots) ? o.__slots : {};
     const ta = o && Number.isFinite(o.__tornAt) ? o.__tornAt : null;
+    const dr = o && o.__dropped && typeof o.__dropped === 'object' && !Array.isArray(o.__dropped) ? o.__dropped : {};   // r10175 (3): the drops at the cap
     if (o) for (const k of Object.keys(o)) if (!isConvName(k)) delete o[k];   // every reserved name out — never a conversation
-    return { sl, ta };
+    return { sl, ta, dr };
   };
-  let slots = {}, tornAt = null;
-  { const r = takeReserved(stash); slots = r.sl; tornAt = r.ta; }
-  const stashBody = () => JSON.stringify(Object.keys(slots).length || tornAt != null ? { ...stash, ...(Object.keys(slots).length ? { __slots: slots } : {}), ...(tornAt != null ? { __tornAt: tornAt } : {}) } : stash);
+  let slots = {}, tornAt = null, dropped = {};
+  { const r = takeReserved(stash); slots = r.sl; tornAt = r.ta; dropped = r.dr; }
+  const stashBody = () => JSON.stringify(Object.keys(slots).length || tornAt != null || Object.keys(dropped).length ? { ...stash, ...(Object.keys(slots).length ? { __slots: slots } : {}), ...(tornAt != null ? { __tornAt: tornAt } : {}), ...(Object.keys(dropped).length ? { __dropped: dropped } : {}) } : stash);
+  // THE LEFTOVER UNIT (主开发 r10175 (3)): A DROP AT THE CAP IS A WAITING FACT — per conversation two halves: the AGENT's ({n, from (≤3
+  // names), oldestTs} — ONE line in its next injection, taken under that turn's confirm) and the PERSON's ({n} — a count on the strip,
+  // taken when the strip is opened). Only the 30-entry cap's drops: the held-entries cap keeps its own words. A receipt keeps its event.
+  function noteDropped(cid, gone) {
+    if (!cid || !gone || !gone.length) return;
+    const oldest = Math.min(...gone.map((e) => Number(e && e.ts) || Date.now()));
+    const d = dropped[cid] || (dropped[cid] = { agent: null, person: null });
+    const a = d.agent || { n: 0, from: [], oldestTs: oldest };
+    a.n += gone.length; a.oldestTs = Math.min(Number(a.oldestTs) || oldest, oldest);
+    for (const e of gone) { const nm = String((e && (e.fromName || e.source)) || 'unknown').slice(0, 80); if (!a.from.includes(nm) && a.from.length < 3) a.from.push(nm); }
+    a.cap = STASH_CAP;   // the line names the cap from here — never a number typed twice
+    d.agent = a;
+    d.person = { n: ((d.person && Number(d.person.n)) || 0) + gone.length, cap: STASH_CAP };
+  }
+  /** the drop fact of ONE conversation — a copy: { agent: {n, from, oldestTs} | null, person: {n} | null } | null */
+  const droppedOf = (cid) => (dropped[cid] ? JSON.parse(JSON.stringify(dropped[cid])) : null);
+  /** the agent's line was CARRIED (its turn confirmed): exactly the count told leaves — a drop counted since it was told stays */
+  function takeDroppedAgent(cid, told) {
+    const d = dropped[cid];
+    if (!d || !d.agent || !told || !(Number(told.n) > 0)) return false;
+    d.agent.n -= Number(told.n);
+    if (d.agent.n <= 0) d.agent = null;
+    if (!d.agent && !d.person) delete dropped[cid];
+    flush('a drop at the cap told to its conversation');
+    return true;
+  }
+  /** the person opened the strip: the count leaves (the agent's line, if not yet told, stays) */
+  function seenDropped(cid) {
+    const d = dropped[cid];
+    if (!d || !d.person) return false;
+    d.person = null;
+    if (!d.agent) delete dropped[cid];
+    flush('a drop at the cap seen on the strip');
+    return true;
+  }
   // A CLAIM THE PREVIOUS PROCESS DID NOT SETTLE (channel-jump verify r2, 2026-09-27): an entry stamped `ho:<id>` was
   // being handed over when the server stopped. The shutdown path WAITS for a hand-over in flight (server.js
   // `stashView.settle`), so a stamp here means the process died mid-post (SIGKILL / OOM) inside the socket
@@ -413,6 +449,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // memory) never evict an entry the gate keeps
     if (q.filter((e) => e && !e.ho).length > STASH_CAP) gateQueue(cid, { write: false });
     const evicted = capUnclaimed(q, cid);
+    // r10175 (3): the 30-entry cap's drops (after the held cap's own, which capUnclaimed puts first) become a waiting fact — noted
+    // BEFORE the write below, so the fact lands with the queue it was taken from (a take-back undoes it)
+    const droppedBefore = dropped[cid] ? JSON.parse(JSON.stringify(dropped[cid])) : null;
+    noteDropped(cid, evicted.slice(Number(evicted.heldCap) || 0));
     // AN ENTRY WHOSE PRODUCER TRACKS ITS FATE IS DURABLE BEFORE THE PRODUCER IS TOLD (verify r3, 2026-09-27):
     // a `ref` means somebody records "stored for the next message" off the `stashed` event below — under the
     // 500 ms debounce a SIGKILL / OOM inside that window left the outbox saying `stashed` over a file without
@@ -433,6 +473,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const stored = flush();
     if (!stored && entry.ref && !stashHold.held() && !stashInFlight) {
       q.splice(0, q.length, ...before);   // the take-back: the entry out, whatever the cap dropped back in its place
+      if (droppedBefore) dropped[cid] = droppedBefore; else delete dropped[cid];   // r10175 (3): nothing was dropped after all
       if (!q.length) delete stash[cid];
       stashChanged(cid);
       throw new Error(`the stash could not be written to disk (${path.basename(stashFile)}) — the entry was not stored`);
@@ -768,6 +809,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const x of released) { releasedAtBoot.push(x); log(`[deliver] ${x.cid}: ${claimedWords(x.ids)}`); }
     stash = read;
     slots = { ...r.sl, ...slots };
+    for (const [c, d] of Object.entries(r.dr || {})) if (!dropped[c]) dropped[c] = d;   // r10175 (3): memory's own drop facts win
     tornAt = facts && facts.setAside ? Date.now() : (r.ta != null ? r.ta : tornAt);
     liftingNow = true;
     let ok = false;
@@ -3009,6 +3051,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
     deliverToConversation, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
+    droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     stashEntries, stashKeptCount, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
     // r3003 (a): the stash's hold — its facts (null: read), the person's words, a torn lift's copy and its instant, one read again
     stashHeld: () => { const h = heldHold(); return h ? h.held() : null; }, stashUnreadWords: () => { const h = heldHold(); return h ? h.words() : null; }, stashTorn: () => stashHold.torn(), stashTornAt: () => tornAt, stashReadAgain, stashRefusal: (what) => (heldHold() || stashHold).refusal(what),

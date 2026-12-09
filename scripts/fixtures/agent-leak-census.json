@@ -190,6 +190,7 @@
     "GET /api/agent/jobs-docs",
     "GET /api/agent/msg/groups",
     "GET /api/agent/msg/peers",
+    "GET /api/agent/msg/stash",
     "GET /api/agent/pages",
     "GET /api/agent/prompt-context",
     "GET /api/agent/remote/audit",

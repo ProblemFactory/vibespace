@@ -112,7 +112,9 @@ const meta = {
   // a STOP + a new billed turn, never codex's free fold into the running turn: said explicitly, so the verb list above
   // can never make a mid-turn notification look free (src/server/wrapper-files.js wrapperCaps: explicit beats derived).
   // receipts (lane human-cli r4): the receipts road below — the person's CLI sends here only while it can be told a torn line
-  caps: { frameFile: true, peerMessage: true, notificationSteer: false, inputQueue: true, queueVerbs: QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true },
+  // peerAsk (主开发 r10175 (4)): this wrapper makes the PEER ASK (B-ea39 — a turn it did not get typed asks the hub for what waits:
+  // fetchContextPrefix('peer')), so its conversation's notices ride the next turn of any origin; an older wrapper (no word) — typed turns only
+  caps: { frameFile: true, peerMessage: true, notificationSteer: false, inputQueue: true, queueVerbs: QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true, peerAsk: true },
   queue: [],
 };
 { const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record

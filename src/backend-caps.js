@@ -603,6 +603,7 @@ const BACKEND_CAPS = {
     peerDelivery: 'stash-only',
     compactEnd: null,      // ACP v1 has no compaction verb we send or observe
     frameFile: true,
+    contextAsk: 'wrapper',   // r10175 (4): its WRAPPER asks the hub for a turn's context (fetchContextPrefix) — a hook harness's hook does it on every turn
     initialPrompt: 'argv',   // 主开发 r9062 (4): a create's initial prompt rides the CLI's start (its adapter's args) — a reset mark's start bound to it is spent at its bind
     // ACP v1 has no queue verb, so the WRAPPER owns the queue (promptQueue) —
     // a plain local array, which makes remove/reorder/edit cheap array ops it
@@ -662,6 +663,7 @@ const BACKEND_CAPS = {
     peerDelivery: 'rpc-queue',
     compactEnd: null,
     frameFile: true,
+    contextAsk: 'wrapper',   // r10175 (4): its WRAPPER asks the hub for a turn's context (fetchContextPrefix) — a hook harness's hook does it on every turn
     initialPrompt: 'argv',   // 主开发 r9062 (4): a create's initial prompt rides the CLI's start (its adapter's args) — a reset mark's start bound to it is spent at its bind
     // queuedAtEnd (B-f3d9 U2b, 主开发 r10243 (1)): agy-wrapper holds the mid-turn queue in its own memory, writes nothing of it when it is
     // killed outright (SIGKILL, OOM — W1's NAMED, NOT BUILT) and advertises no undelivered acts (its caps: no `undeliveredActs`)
