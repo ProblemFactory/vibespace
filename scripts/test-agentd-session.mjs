@@ -245,7 +245,7 @@ if (!fs.existsSync('/proc/self/environ')) {
     check(`${n} is READ by the agent's closure and NEVER kept: DAEMON_ENV_KEEP lacks it and daemonEnv drops it — ${why}`, gateOf(readByDaemonTier.has(n)) && !DAEMON_ENV_KEEP.has(n) && !AGENT_ENV_KEEP.has(n) && !(n in daemonEnv({ ...process.env, [n]: '1' })), `read ${readByDaemonTier.has(n)} · kept ${DAEMON_ENV_KEEP.has(n)} · handed down ${n in daemonEnv({ ...process.env, [n]: '1' })}`);
     aside(n);
   }
-  check(`every name the set-aside table holds is READ by the agent's closure (${setAside.map(([n]) => n).join(', ')}) — a row for a name nothing reads is a row for nothing`, setAside.length === 5 && verdictOf(setAside.every(([, r]) => r)), setAside.filter(([, r]) => !r).map(([n]) => n).join(',') || `${setAside.length} rows`);
+  check(`every name the set-aside table holds is READ by the agent's closure (${setAside.map(([n]) => n).join(', ')}) — a row for a name nothing reads is a row for nothing`, setAside.length === 6 /* B-43ba: + VIBESPACE_SUPERVISED, the product's mark (read by supervisorOf, never handed on) */ && verdictOf(setAside.every(([, r]) => r)), setAside.filter(([, r]) => !r).map(([n]) => n).join(',') || `${setAside.length} rows`);
   const missing = [...readByDaemonTier].filter((n) => !DAEMON_ENV_KEEP.has(n));
   const extra = [...DAEMON_ENV_KEEP].filter((n) => !AGENT_ENV_KEEP.has(n) && !readByDaemonTier.has(n));
   check(`DAEMON_ENV_KEEP = AGENT_ENV_KEEP ∪ every VIBESPACE_* the daemon tier reads (${[...readByDaemonTier].sort().join(', ')})`, !missing.length && !extra.length, `missing: ${missing.join(',') || '-'} extra: ${extra.join(',') || '-'}`);
