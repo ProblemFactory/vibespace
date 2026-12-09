@@ -17787,6 +17787,8 @@ export default {
   "Link another VibeSpace…": "別の VibeSpace をリンク…",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "{name}, a linked VibeSpace · added from {from} at {time} · the name is its own": "{name}（リンクされた VibeSpace）· {time} に {from} から追加 · 名前は相手自身のもの",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "All conversations of {name}": "{name} のすべての会話",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "The linked VibeSpaces could not be read just now": "リンクされた VibeSpace を今は読み取れませんでした",   // 主开发 r10441 (b) (lane bl-vault): not read is never empty
+  "The linked VibeSpaces could not be read just now — the list below is from the last read that answered": "リンクされた VibeSpace を今は読み取れませんでした — 下の一覧は最後に応答のあった読み取りのものです",   // 主开发 r10441 (b) (lane bl-vault)
   "Linked VibeSpaces": "リンクされた VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "added from {from} at {time} · the name is its own": "{time} に {from} から追加 · 名前は相手自身のもの",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "last used {time}": "最終使用 {time}",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words

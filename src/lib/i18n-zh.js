@@ -17788,6 +17788,8 @@ export default {
   "Link another VibeSpace…": "关联另一个 VibeSpace…",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "{name}, a linked VibeSpace · added from {from} at {time} · the name is its own": "{name}，一个关联的 VibeSpace · 于 {time} 从 {from} 添加 · 名字是它自己起的",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "All conversations of {name}": "{name} 的所有对话",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "The linked VibeSpaces could not be read just now": "关联的 VibeSpace 暂时无法读取",   // 主开发 r10441 (b) (lane bl-vault): not read is never empty
+  "The linked VibeSpaces could not be read just now — the list below is from the last read that answered": "关联的 VibeSpace 暂时无法读取——下面的列表来自上一次有回应的读取",   // 主开发 r10441 (b) (lane bl-vault)
   "Linked VibeSpaces": "关联的 VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "added from {from} at {time} · the name is its own": "于 {time} 从 {from} 添加 · 名字是它自己起的",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "last used {time}": "上次使用 {time}",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
