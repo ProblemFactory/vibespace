@@ -1478,8 +1478,14 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const back = world({ reuse: v }); back.sessions.set('a', { ...s, _isStreaming: true });
         back.eng.markTryRecover();
         const backRow = (back.eng.markTryRowFor(v.M) || {}).kind || null;   // read now: the row's ONE record is the store's (r8829), the next world writes it
+        // 主开发 r10918 (lane hub-loop-stalls): ITS CONVERSATION's ROAD INTO THE LIVE SET STILL OPEN (listed under its socket's name while its
+        // files are read; a paired machine's before its machine answered) — the try is NOT judged: its record kept, its row «trying»; the
+        // boot's recovery hands it back to be judged when that road closes. RED this tip's recovery (no road): «no answer» at once — the
+        // world below, the conversation not back, judged with no road
+        const open = world({ reuse: v }); const held = open.eng.markTryRecover({ roadOf: (sid) => (sid === 'a' ? 'files' : null) }) || [];
+        const roadOpen = { held: J(held), owed: J([v.M]), row: (open.eng.markTryRowFor(v.M) || {}).kind || null, kept: !!(RCS.at(v.dataDir).tryOf(v.M) || {}).sentAt };
         const gone = world({ reuse: v }); gone.eng.markTryRecover();
-        extra.restart = { tried, back: backRow, gone: (gone.eng.markTryRowFor(v.M) || {}).kind || null };
+        extra.restart = { tried, back: backRow, roadOpen, gone: (gone.eng.markTryRowFor(v.M) || {}).kind || null };
       }
     }
     { // the undo while the try is out: the store's withdraw ends it — its answer confirms nothing and moves nothing; no undo once served
@@ -1492,11 +1498,12 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         extra.undo = { claim: st.get(v.M), row: (v.eng.markTryRowFor(v.M) || {}).kind || null, servedPresses: AW.markTryRowWords({ kind: 'served', title: 'x', at: 1 }, { name: 'Home' }).presses.length };
       }
     }
-    ck(`mark try THE NAMED CELLS (r8808 (11), r8810 (b)): both marked, only the cap refused ⇒ «failed» with the undo (the week stands); a part not marked refused ⇒ said as that, the try not spent (its record cleared: a person's press tries again); «all limits» with the stored five-hour used up ⇒ served confirms the five-hour too and the pool reads M usable; a restart mid-try ⇒ awaited again / «no answer»; an undo mid-try ⇒ no claim, nothing confirmed; no undo once served (${J(extra)})`,
+    ck(`mark try THE NAMED CELLS (r8808 (11), r8810 (b)): both marked, only the cap refused ⇒ «failed» with the undo (the week stands); a part not marked refused ⇒ said as that, the try not spent (its record cleared: a person's press tries again); «all limits» with the stored five-hour used up ⇒ served confirms the five-hour too and the pool reads M usable; a restart mid-try whose conversation's road into the live set is still open ⇒ not judged, its record kept and its row «trying» (主开发 r10918; red: this tip's recovery ⇒ «no answer» at once); a restart mid-try ⇒ awaited again / «no answer»; an undo mid-try ⇒ no claim, nothing confirmed; no undo once served (${J(extra)})`,
       !!extra.capRefused && extra.capRefused.row === 'failed' && extra.capRefused.partsStand === true && J(extra.capRefused.pressed) === J(['undo'])
       && !!extra.otherPart && extra.otherPart.row === 'refused-other' && extra.otherPart.record === null
       && !!extra.fiveHour && extra.fiveHour.before === false && extra.fiveHour.after === true && J(extra.fiveHour.confirmed) === J(['plan:5h', 'plan:7d'])
       && !!extra.restart && extra.restart.tried && extra.restart.back === 'trying' && extra.restart.gone === 'no-answer'
+      && extra.restart.roadOpen.held === extra.restart.roadOpen.owed && extra.restart.roadOpen.row === 'trying' && extra.restart.roadOpen.kept
       && !!extra.undo && extra.undo.claim === null && extra.undo.row === null && extra.undo.servedPresses === 0);
     // THE REDS (r8808 (11)): each a patched copy of the real engine; the table (or its named cell) reads each one
     const redCell = async (tag, swaps, cell, judge) => { const E = engRed(tag, swaps); const got = E ? await cellRun(cell, E) : null; return { tag, got, red: !!got && judge(got) }; };

@@ -1663,7 +1663,52 @@ function applyWrapperRead(session, id, meta, { sessionMode, savedBuffer, wrapper
  *  registration's, nothing written since) — r1236: a catch-up that fed text reads on from ITS end, never the registration's */
 const restoreFenceOf = (rb0, cu) => (rb0 && rb0.fence && !(cu && cu.skipped) && !(cu && cu.text && !cu.rb) ? { rb: cu && cu.text ? cu.rb : rb0, read: restoreCatchUp } : null);
 
+// 主开发 r10903 / r10918 (lane hub-loop-stalls): THE ROADS INTO THE LIVE SET — a remover that reads the live set judges a conversation
+// only once THAT conversation's own road into it is closed. A survivor of this hub: at the restore's last batch (finish), and — one
+// listed under its socket's name while its files are read — at its own late registration (registered, ended, stopped; never while it
+// stays listed because its socket could not be looked at). A paired machine's conversation (its record kept as `<sock>.json.orphan`):
+// at that machine's own answer at the re-adoption (re-adopted; its keeper gone, said by the machine) or the hub's own fact (kept stopped
+// by its mark; a record no road brings back) — never the link's word, never a missing mark. A machine that does not answer (down, timed
+// out, unknown, a dial machine's, past the re-adoption's cap, hosts.json held) keeps ONLY its own conversations open, for the life of
+// this process: the next start asks again. Not known (the restore did not reach its last batch, the orphan records not listed): every
+// road open — the removers remove nothing.
+const roads = { done: false, late: new Map(), orphans: new Map(), orphanSock: new Map(), hear: [], listing: null, unlisted: null };   // late / orphans: conversation id → its browser key (or null)
+/** the road of conversation `id` into the live set: null = closed (a remover may judge it) | 'restore' | 'files' | 'machine' */
+function roadOf(id) { return !roads.done ? 'restore' : roads.late.has(id) ? 'files' : roads.orphans.has(id) ? 'machine' : null; }
+/** → {done, ids, keys}: the conversations (and their browser keys) whose road is open; done false = not known yet (every road open) */
+function openRoads() { return { done: roads.done, ids: new Set([...roads.late.keys(), ...roads.orphans.keys()]), keys: new Set([...roads.late.values(), ...roads.orphans.values()].filter(Boolean)) }; }
+/** fn(ids): roads closed — `ids` the conversations, null = the restore's own (every road but the open ones) */
+function onRoadClosed(fn) { if (typeof fn === 'function') roads.hear.push(fn); }
+const tellClosed = (ids) => { for (const fn of roads.hear) { try { fn(ids); } catch (e) { console.warn(`[boot-restore] a remover waiting on a road failed: ${(e && e.message) || e}`); } } };
+function closeRoad(id) { if (!id) return; const a = roads.late.delete(id), b = roads.orphans.delete(id); if ((a || b) && roads.done) tellClosed([id]); }
+/** → a promise of {done, why}: the roads known (the restore's last batch ran and the orphan records were listed), or why not */
+let roadsKnownSettle = null;
+const roadsKnown = new Promise((r) => { roadsKnownSettle = r; });
+function whenRoadsKnown() { return roadsKnown; }
+const roadsNotKnown = (why) => { if (roads.done || !roadsKnownSettle) return; const s = roadsKnownSettle; roadsKnownSettle = null; console.warn(`[boot-restore] the roads into the live set are not known (${why}) — every remover that reads the live set removes nothing this start`); s({ done: false, why }); };
+// the restore's last batch ran: the orphan records listed OFF the loop (each one's conversation id and browser key), then the roads are known
+function restoreRoadsDone() {
+  if (roads.done || roads.listing) return;
+  roads.listing = (async () => {
+    let names = [];
+    try { names = (await fs.promises.readdir(META_DIR)).filter((f) => f.endsWith('.json.orphan')); } catch (e) { if (!(e && e.code === 'ENOENT')) roads.unlisted = `the records' folder could not be listed (${(e && e.code) || 'an error'})`; }
+    for (const f of names) {
+      const sock = f.slice(0, -'.json.orphan'.length); let m = null;
+      try { m = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch (e) { if (e && e.code === 'ENOENT') continue; m = null; }   // gone since the listing: no road; unreadable: its road stays open
+      const id = (m && typeof m.webuiSessionId === 'string' && m.webuiSessionId) || (sock.startsWith('cw-') ? 'sess-' + sock.slice(3) : sock);
+      roads.orphans.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); roads.orphanSock.set(f, id);
+    }
+  })().catch((e) => { roads.unlisted = (e && e.message) || 'an error'; }).then(() => {
+    if (roads.unlisted) { roadsNotKnown(roads.unlisted); return; }
+    roads.done = true; tellClosed(null);
+    if (roadsKnownSettle) { const s = roadsKnownSettle; roadsKnownSettle = null; s({ done: true, why: null }); }
+  });
+}
+const orphanIdOf = (f, meta) => roads.orphanSock.get(f) || (meta && typeof meta.webuiSessionId === 'string' && meta.webuiSessionId) || (f.startsWith('cw-') ? 'sess-' + f.slice(3).replace(/\.json\.orphan$/, '') : f.replace(/\.json\.orphan$/, ''));
 function restoreSessions() {
+  try { return restoreSessionsBody(); } catch (e) { roadsNotKnown(`the restore threw: ${(e && e.message) || e}`); throw e; }
+}
+function restoreSessionsBody() {
   ensureDir(SOCKETS_DIR);
   ensureDir(BUFFERS_DIR);
   const P = probed || { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map() }; probed = null; probing = null; // the probes answer THIS restore only (none ran: every socket is unanswered)
@@ -1681,7 +1726,7 @@ function restoreSessions() {
   };
   runKeptNow = P.runKept || null;   // B-882d's wider gap: the dead sockets' own kept copies this probe read (a run-time record stands)
   const sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-'));
-  if (!sockets.length) return;
+  if (!sockets.length) { restoreRoadsDone(); return; }   // r10918: no survivor — the restore's last batch is this one
 
   console.log(`  Found ${sockets.length} existing session(s), reconnecting...`);
   // Dial-session bridges live in THIS process — recreate them on the SAME
@@ -1907,6 +1952,7 @@ function restoreSessions() {
     const listed = sessionFromMeta({ name: meta.name || sockFile, cwd: meta.cwd }, { mode: 'terminal', pty: null, name: meta.name || sockFile, buffer: '', _remoteState: { state: 'files-reading', at: Date.now() } });
     listed._metaUnread = { sock: sockFile, socketPath, why: 'files', id: meta.webuiSessionId || null, name: meta.name || null, remote: !!meta.host }; listed._webuiId = sockFile;   // r6695 (3) (6): its record WAS read — its name, where it ran and the id its own wrapper files carry
     activeSessions.set(sockFile, listed);
+    roads.late.set(meta.webuiSessionId || sockFile, (typeof meta.browserKey === 'string' && meta.browserKey) || null);   // r10918: its road open until its own registration
     broadcastActiveSessions();   // the list's ONE notify point (test-architecture §104a): the listing enters the list
     console.log(`  ⏳ ${sockFile}: its wrapper's files are still being read (past the probes' ${P.capMs || PROBE_CAP_MS} ms) — LISTED under its socket's name (never attached, nothing of it removed); registered when its own read lands`);
     asked.landed.then(() => lateInHand(socketPath, meta, sockFile)).then((pre) => loopTurn(() => step('restore-late', () => lateRegister(sockFile, listed, meta, pre))));
@@ -1917,7 +1963,12 @@ function restoreSessions() {
     let pin = null; try { pin = await pinInHand(meta, sockFile); } catch { pin = null; }
     return { sockOk, sockErr, pin };
   }
+  // r10918: ITS ROAD CLOSES when its late registration ends any way but «stays listed» (registered under its id, ended, stopped, replaced)
   function lateRegister(sockFile, listed, meta, pre) {
+    const roadId = (listed._metaUnread && listed._metaUnread.id) || sockFile;
+    try { lateRegisterNow(sockFile, listed, meta, pre); } finally { if (activeSessions.get(sockFile) !== listed || listed._exitAsked) closeRoad(roadId); }
+  }
+  function lateRegisterNow(sockFile, listed, meta, pre) {
     if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;   // stopped (or replaced) while its files were read — a Stop in flight too (its end awaits the process reader before the listing leaves): nothing to register
     // r6829 / r6937 (3): a socket whose look failed with another error than «not there» (an input-output error of a flaky mount) STAYS
     // LISTED — nothing ended, nothing removed — said ONCE here; what ends that listing is a person's Stop or the next start
@@ -2025,6 +2076,7 @@ function restoreSessions() {
   deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer
   runKeptNow = null;   // B-882d's wider gap: the same for their kept copies
   finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
+  restoreRoadsDone();   // r10918: the restore's last batch ran — its roads closed but a late survivor's own and a paired machine's (listed off the loop)
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
   sayDead();
   if (pendingProbes.size) {
@@ -2141,12 +2193,13 @@ function restoreSessions() {
   // not yet whole then (src/server/tls.js says the same).
   const it = registerEach();
   if (sockets.length <= REGISTER_BATCH) { while (!it.next().done) { } regTurns.n = 1; finish(); return; }
-  const oneBatch = () => {
+  const oneBatchNow = () => {
     const t0 = performance.now(); let n = 0, done = false;
     while (n < REGISTER_BATCH) { if (it.next().done) { done = true; break; } n++; }
     const ms = performance.now() - t0; regTurns.n++; if (ms > regTurns.longest) regTurns.longest = ms;
     if (done) finish(); else loopTurn(() => step('restore-batch', oneBatch), { first: true });   // the later batches named in the boot trace
   };
+  const oneBatch = () => { try { oneBatchNow(); } catch (e) { roadsNotKnown(`a registration batch threw: ${(e && e.message) || e}`); throw e; } };   // r10918: a batch that throws leaves the roads not known
   oneBatch();
 }
 
@@ -2286,6 +2339,7 @@ restoreAgentdPipeSessions().catch((e) => console.warn('[restore] agentd pipe sca
 //    /proc/<pid>/environ and the new `ssh -R` binds the SAME port, so the
 //    agent tools' back-tunnel heals completely.
 async function readoptOrphanKeeperSessions() {
+  if (roads.listing) await roads.listing.catch(() => { });   // r10918: its answers close the roads the listing opened
   const marked = await keepOrphanMarks();   // 主开发 r7941 (3): FIRST — a mark needs no machine, no listener and no hosts read
   await require('./agent-listener.js').ready(); // lane lg-remote-hardening (D8b): a re-adopted session's -R ends at the door, never the hub's port for its life
   let files = [];
@@ -2298,15 +2352,16 @@ async function readoptOrphanKeeperSessions() {
   const { execFile } = require('child_process');
   const sshOut = (h, script) => new Promise((resolve) => {
     execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],
-      { env: hosts.sshEnv(), timeout: 15000, maxBuffer: 256 * 1024 }, (err, out) => resolve(err ? null : String(out || '')));
+      { env: hosts.sshEnv(), timeout: 15000, maxBuffer: 256 * 1024 }, (err, out) => resolve(err ? { out: null, code: err.killed ? null : err.code } : { out: String(out || ''), code: 0 }));   // r10918: the probe's own exit (3 / 4: the machine says its keeper is gone)
   });
   let adopted = 0;
   for (const f of files) {
     if (adopted >= 8) break; // per-boot cap — a huge orphan pile shouldn't storm hosts
+    if (marked.has(f)) closeRoad(orphanIdOf(f, null));   // r10918: kept stopped by its mark — the hub's own fact closes its road
     if (marked.has(f)) continue;   // r7941 (3): kept STOPPED with its mark — never re-adopted (an attach would only say the mark again)
     let meta = null;
     try { meta = JSON.parse(fs.readFileSync(path.join(META_DIR, f), 'utf-8')); } catch { continue; }
-    if (!meta?.host || !meta.keeperSid || meta.mode !== 'chat' || (meta.backend || 'claude') !== 'claude') continue;
+    if (!meta?.host || !meta.keeperSid || meta.mode !== 'chat' || (meta.backend || 'claude') !== 'claude') { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: no road brings it back
     const h = hosts.get?.(meta.host);
     if (!h || h.transport === 'dial') continue; // dial pipe re-adopt is a separate path
     // A live session already tracking this conversation wins — never double up
@@ -2314,14 +2369,14 @@ async function readoptOrphanKeeperSessions() {
     for (const [, s] of activeSessions) {
       if (meta.claudeSessionId && (s.claudeSessionId === meta.claudeSessionId || s.backendSessionId === meta.claudeSessionId)) { dup = true; break; }
     }
-    if (dup) continue;
+    if (dup) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: it is live already
     // Liveness probe: keeper meta → childPid alive → baked VIBESPACE_API port
     const probe = `K="$HOME/.vibespace/run/${meta.keeperSid}.json"; [ -e "$K" ] || exit 3; `
       + `P=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$K" | head -1); `
       + `[ -n "$P" ] && kill -0 "$P" 2>/dev/null || exit 4; echo "PID=$P"; `
       + `tr '\\0' '\\n' < /proc/$P/environ 2>/dev/null | grep '^VIBESPACE_API=' | head -1`;
-    const out = await sshOut(h, probe);
-    if (!out || !out.includes('PID=')) continue; // host down or claude gone — leave the orphan for a later boot
+    const said = await sshOut(h, probe), out = said.out;
+    if (!out || !out.includes('PID=')) { if (said.code === 3 || said.code === 4) closeRoad(orphanIdOf(f, meta)); continue; } // host down or claude gone — leave the orphan for a later boot; r10918: only the machine's own «gone» (3, 4) closes its road
     const rport = Number((/VIBESPACE_API=http:\/\/127\.0\.0\.1:(\d+)/.exec(out) || [])[1]) || null;
 
     // sockName DERIVED from the id (2.304.0 root fix — one identity, not two;
@@ -2375,6 +2430,7 @@ async function readoptOrphanKeeperSessions() {
     try { session._normalizer.seedCost(costSeedOf(meta.costKept, '')); } catch { } // 2.369.402: the kept cost fold (no buffer here)
     session._normalizer.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op }));
     activeSessions.set(id, session); oweRestoredPin(session);
+    closeRoad(orphanIdOf(f, meta));   // r10918: re-adopted — live again, under its NEW id (a remover keyed by the old one never meets it again)
     require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
     session._webuiId = id; // per-session pool link key (plan C) — the id the session is registered under
     session._spawnModel = meta.spawnModel || null; session._pickedModel = meta.pickedModel || null; session._pickedModelAt = meta.pickedModelAt || 0; Object.assign(session, require('./model-ask.js').hydratedFacts(meta)); session._servedViaFallback = restoredFallback(meta); // plan C model ladder survives restarts — and so does the classifier reroute (r3 §7)
@@ -2399,6 +2455,7 @@ async function readoptOrphanKeeperSessions() {
   liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
+    roadOf, openRoads, onRoadClosed, whenRoadsKnown,   // 主开发 r10918: the roads into the live set (each remover's fact)
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)

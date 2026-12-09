@@ -180,6 +180,12 @@ console.log('③ past the cap: listed, registered when its own read lands; a res
     ok(!one.attached.includes(sock) && !one.attached.includes(one.ids[0].id) && one.attached.length === 1, `the listed survivor is NEVER attached while it is read (attaches: ${one.attached.join(', ')})`);
     const kept = () => fs.existsSync(path.join(one.SOCK, sock)) && fs.existsSync(path.join(one.META, sock + '.json')) && fs.existsSync(fifo) && fs.existsSync(path.join(one.BUF, one.ids[0].id + '.buf'));
     ok(kept(), 'NOTHING OF IT REMOVED: its socket, its record, its side file and its history all stay');
+    // 主开发 r10918 (lane hub-loop-stalls): ITS ROAD INTO THE LIVE SET IS OPEN while it is listed — a remover that reads the live set judges
+    // it by nothing yet; the fast one's is closed (the restore's last batch ran)
+    const known = await within(one.api.whenRoadsKnown(), 5000);
+    const roadListed = one.api.roadOf(one.ids[0].id), roadFast = one.api.roadOf(one.ids[1].id), openNow = one.api.openRoads();
+    ok(known && known.done === true && roadListed === 'files' && roadFast === null && openNow.ids.has(one.ids[0].id) && !openNow.ids.has(one.ids[1].id),
+      `r10918: the roads known once the restore's last batch ran — the listed survivor's road OPEN («${roadListed}»), the registered one's closed`, { known, roadListed, roadFast, open: [...openNow.ids] });
     // THE RESTART while it is listed: a second start (its own boot-restore) over the same folders, the first one's read still out
     const second = M.write(BR_REL, BR_SRC, 'restart', { same: true });
     const two = sceneOf('cap-one', [], { mod: second });   // the same folders (no new survivors written)
@@ -189,6 +195,7 @@ console.log('③ past the cap: listed, registered when its own read lands; a res
     ok(regOne && one.attached.includes(one.ids[0].id) && one.attached.filter((x) => x === one.ids[0].id).length === 1, `ITS OWN READ LANDED (${served} served): registered in full under its id in a turn of its own, the listing gone, attached once`, [...one.active.keys()]);
     const s1 = one.active.get(one.ids[0].id);
     ok(!!s1 && s1.buffer === 'the slow one\n' && s1._metaUnread === undefined, 'registered with its own history (the fold of its own read), no longer a listing');
+    ok(one.api.roadOf(one.ids[0].id) === null && !one.api.openRoads().ids.has(one.ids[0].id), 'r10918: registered under its own id — its road closed (the removers may judge it now)');
     await r2;
     const regTwo = await until(() => two.active.has(one.ids[0].id), 5000);
     ok(regTwo && kept(), 'A RESTART WHILE IT WAS LISTED LOSES NOTHING: the second start registers it in full (its files all there)', [...two.active.keys()]);

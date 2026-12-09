@@ -3370,8 +3370,9 @@ class AccountManager {
   dropSessionPoolLink(poolId, sessKey) { try { fs.unlinkSync(this.sessionPoolLinkPath(poolId, sessKey)); } catch { } if (this._clearUnplaced(poolId, sessKey)) this._save(); }
   /** Boot reconciliation: unlink per-session links whose session no longer
    *  exists — a leaked link is a billing pointer nobody can see or move. */
-  sweepSessionPoolLinks(liveKeys) {
+  sweepSessionPoolLinks(liveKeys, { open = null } = {}) {   // open(key): 主开发 r10918 — that conversation's road into the live set is still open: judged by nobody yet, kept
     const root = path.join(this.dataDir, 'pool-links');
+    const comes = (k) => { try { return !!(open && open(k)); } catch { return true; } };   // a road that cannot be told is open
     let dropped = 0;
     // r3137 (2): while any conversation's record is UNREAD (src/server/session-meta-verdict.js) the sweep cannot tell which link that
     // record names — it removes NOTHING (the next start sweeps again)
@@ -3381,7 +3382,7 @@ class AccountManager {
       for (const poolId of fs.readdirSync(root)) {
         const dir = path.join(root, poolId);
         let entries = []; try { entries = fs.readdirSync(dir); } catch { continue; }
-        for (const k of entries) if (!liveKeys.has(k) && !SMV.namedByTorn(k)) { try { fs.unlinkSync(path.join(dir, k)); dropped++; } catch { } }   // (r3141: a link a kept torn record names is kept)
+        for (const k of entries) if (!liveKeys.has(k) && !SMV.namedByTorn(k) && !comes(k)) { try { fs.unlinkSync(path.join(dir, k)); dropped++; } catch { } }   // (r3141: a link a kept torn record names is kept; r10918: so is one whose conversation's road is open)
         try { if (!fs.readdirSync(dir).length) fs.rmdirSync(dir); } catch { }
       }
     } catch { }
@@ -3392,7 +3393,7 @@ class AccountManager {
     try { PinRecord.sweep(this.dataDir, (key) => { try { fs.statSync(path.join(this.dataDir, 'session-meta', key + '.json')); return true; } catch (e) { return !(e && e.code === 'ENOENT'); } }); } catch { }
     // (q-055 M2) an UNPLACED mark of a conversation that no longer exists goes with it
     let cleared = false;
-    for (const p of this._state.accounts) for (const k of Object.keys((p && p.unplaced && p.unplaced.links) || {})) if (!liveKeys.has(k)) cleared = this._clearUnplaced(p.id, k) || cleared;
+    for (const p of this._state.accounts) for (const k of Object.keys((p && p.unplaced && p.unplaced.links) || {})) if (!liveKeys.has(k) && !comes(k)) cleared = this._clearUnplaced(p.id, k) || cleared;
     if (cleared) this._save();
     this._linksAgainstRecord();   // B-87fd (3), r6642 (2): the check at a start
     return dropped;

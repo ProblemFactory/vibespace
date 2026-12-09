@@ -420,7 +420,7 @@ const { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patch
 });
 // ── Boot restore (src/server/boot-restore.js, decomposition #7) ──
 // migrations + restoreSessions + R6 pipe re-open + keeper re-adoption.
-const { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
+const { roadOf, openRoads, onRoadClosed, whenRoadsKnown, migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,   // r10918: the roads into the live set — each remover's fact
   readoptOrphanKeeperSessions, probeSockets, probeFacts, stoppedSessions, keepEnded, endFactsBefore, keptRecordOf, consumeKeptOf, // stoppedSessions: the kept metas read back (lane dead-socket-keeps-chat-meta); keepEnded: an end on purpose (lane end-obeys-verdict); keptRecordOf: one ended conversation's record (the resume verb reads it); consumeKeptOf: at a turn end (B-a5a4 (2))
 } = require('./src/server/boot-restore.js').create({
   rootDir: __dirname, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
@@ -1283,7 +1283,7 @@ let autoCliLoop = null;   // B-574d (主开发 r5143): the auto-cli loop, made b
 const { resumeRoad, resumeLine, settingHolds, decisionEngine, mounts, plugins, dialBridge, graduateHostToDial, createSessionMessages, browserKeeper, bootBrowserKeeper, browserStream, browserHandback, browserTrace, browserKeys, browserDialogs, bootEngineDistribution, pluginLoader,
   vault: fillVault, vaultTotp: fillTotp, // B-47aa U1: the window fill reads the vault at the person's press
 } = require('./src/server/mounts-plugins-wiring.js').create({
-  app, server: hub, rootDir: __dirname, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, integrations: integrationsWiring.store, getJobs: () => jobsWiring.getJobs(), jobsWiring,
+  app, server: hub, rootDir: __dirname, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, integrations: integrationsWiring.store, getJobs: () => jobsWiring.getJobs(), jobsWiring, openRoads, whenRoadsKnown,   // r10918: the keeper's lease drop on the roads' fact
   listSources: () => ({ autoResume, stashView, sysinfo, stoppedSessions }), // lane conversation-facts: conversations.list's in-memory sources // + lane jobs-browser: a job browses as its owner conversation // + agent browser P4 second half (§7.5): the key consumer's store
   auth, wss, WS_OPEN, syncStores, agentdDialDevices, deliveryWakeDeps: () => ({ spendGuard, identityOf: fireIdentityFor, noMemberOf, quotaVerdictFor, usageCacheKeyFor, getStashHandover: () => stashView, jobGrantOf: (id) => { try { return jobsWiring.jm.wakeGrantOf(id); } catch { return { granted: false }; } }, jobs: () => jobsWiring.jm }), getAccounts: () => accounts, getChannels: () => channelsWiring.channels, // + lane vault-contents-window: the Vault window lists these two stores
   bcastAll: (...a) => bcastAll(...a), serverNotice: (...a) => serverNotice(...a), // + agent browser P1: the keeper's runaway/ceiling notices
@@ -1334,7 +1334,7 @@ const { setupUsage } = require('./src/usage-routes');
 const usage = setupUsage({ app, accounts, hosts, spendGuard, usageHistory, heldFiveHourFor, markTryRowFor, markTryWithdrawn, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, claimPressTest, onMemberReadingFresh, CLAUDE_CMD, cliCmds });
 // THE OWNER's RULING OF 2026-12-03 (主开发 r8808 (7)): a reset mark's try sent before this start — its conversation back and running ⇒ its answer is
 // awaited again; else the row says «no answer» with one press (never a spent mark nobody tells). Once, after the conversations came back.
-{ const t = setTimeout(() => { try { markTryRecover(); } catch (e) { console.warn('[reset-claim] the boot\'s try recovery failed:', e && e.message); } }, 90e3); if (t.unref) t.unref(); }
+{ const t = setTimeout(() => { let held = []; try { held = markTryRecover({ roadOf }) || []; } catch (e) { console.warn('[reset-claim] the boot\'s try recovery failed:', e && e.message); } if (held.length) onRoadClosed(() => { if (held.length) { try { held = markTryRecover({ roadOf, only: held }) || []; } catch { } } }); }, 90e3); if (t.unref) t.unref(); }   // r10918: a try whose conversation's road is open waits for it
 
 // ── auto-cli quota refresh loop (2.329.0; src/server/auto-cli-loop.js since
 // quota r2 — its pacing state persists in data/auto-cli-state.json). One
@@ -1481,7 +1481,7 @@ const appsWiring = require('./src/server/apps-wiring.js').install({ app, access:
 require('./src/server/artifact-registry.js').configure({ activeSessions: () => activeSessions, deliver, sessionMeta: () => ({ readSessionMeta, writeSessionMeta }), pages: () => publishedPages, designs: () => designEngine, jobs: jobsWiring.getJobs, ports: () => portForwards, instanceUrl, toSession: (s, sid, m) => broadcastToSession(s, sid, m), hosts: () => hosts, asks: (s, id) => require('./src/agent-routes/status.js').asksOf(userTodos, s, id, sessionStatusKey), log: console }).mount(app); require('./src/server/search-index.js').wire({ app, rootDir: __dirname, activeSessions, buffersDir: BUFFERS_DIR }); // lane global-search: the search index (its routes + the backfill, 60 s after boot); lane artifacts-model: the deliverable rows' registry (ownerOf / noteEdit — the doc-window contract)
 // P9 window targets (design-agent-browser-v2 §4.9 / §6.6): ONE wiring — the RFB bridge's input policy IS the engine's lease verdict, the routes (user + agent) and the shared handback announcer ride the same engine (src/server/window-live-wiring.js)
 const { desktopStream, windowEngine, boot: bootWindowLeases, shutdown: shutdownWindowLeases } = require('./src/server/window-live-wiring.js').install({
-  app, auth, vnc, keeper: desktopKeeper, DESKTOP_SINGLETON_ID, dataDir: path.join(__dirname, 'data'), env: () => require('./src/ws-handler').agentEnv(), activeSessions: () => activeSessions, serverSetting: (k) => serverSetting(k), broadcast: (m) => bcastAll(m), browserHandback,
+  app, auth, vnc, keeper: desktopKeeper, DESKTOP_SINGLETON_ID, dataDir: path.join(__dirname, 'data'), env: () => require('./src/ws-handler').agentEnv(), activeSessions: () => activeSessions, roadOf, serverSetting: (k) => serverSetting(k), broadcast: (m) => bcastAll(m), browserHandback,
   vault: fillVault, vaultTotp: fillTotp, userTodos, sessionStatusKey, // B-47aa U1: the window fill (the person types from the vault into a shared app window)
   netemEnabled: process.env.VIBESPACE_DESKTOP_NETEM === '1', access: desktopAccess, deliver, browserStream, groupsOf: (s, id) => { const a = { sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }; return tasks.isHeldUnread() ? tasks.groupIdsForGrant(a, 'window') : tasks.memberIds(a); }, lineageOf: (ids) => tasks.grantGroupsOf(ids).inherited, groupNameOf: (id) => tasks.lineageNameOf(id) }); // P8-2 D21 (c) validation slice: a dev-only latency/bit-rate injector on the xpra relay, never on by default; lane E: the gated ladder (the window request's wake) + Task Group membership asked at verb time (reach)
 desktopKeeper.adoptAll().then(() => desktopKeeper.start()).catch((e) => console.warn('[desktop] boot adoption failed:', e.message)); browserKeeper?.setOtherHolders?.(() => desktopKeeper.liveRecords().filter((r) => !require('./src/desktop-apps').isDisplayForBrowser(r)).map((r) => ({ id: r.id, label: r.label || r.appId || r.id, kind: 'desktop-app' }))); browserKeeper?.setDisplaySessions?.(desktopKeeper); // takeover C3 (D2): the ONE ceiling (CONCURRENT_CAP) counts the live desktop apps beside every browser (lane one-browser-b1: never a browser's own display session — that browser is counted); the attach road's display sessions are the desktop keeper's
@@ -1665,7 +1665,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   setTimeout(() => { try { bridgeWatch.bootSweep(); bridgeWatch.start(); } catch (e) { console.warn('[bridge] boot sweep failed:', e.message); } }, 1500); // AFTER the restore's attaches connected: end a dead server's orphaned attach clients, then watch (lane-dead-bridge)
   // Plan C boot reconciliation: a per-session pool link whose session did not
   // survive the restart is a billing pointer nobody can see or move — unlink.
-  try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys())); if (n) console.log(`[pool] swept ${n} orphaned per-session link(s)`); } catch { }
+  whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys()), { open: (k) => !!roadOf(k) }); if (n) console.log(`[pool] swept ${n} orphaned per-session link(s)`); } catch { } });   // r10918: on the roads' fact — a conversation whose road is open is kept; not known: nothing removed (said by the restore)
   // B-1525 second half: consume the .orphan metas the dead-socket cleanup
   // preserved — remote keeper sessions whose claude is STILL ALIVE on its
   // host come back LIVE by themselves (no manual surgery). Runs even on a
@@ -1684,7 +1684,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   setTimeout(() => {
     const cutoff = Date.now() - 7 * 86400000;
     // <id>.buf / <id>.json / <id>.json.<pid>.tmp (a wrapper killed between its sidecar temp and the rename, ci358-reds round 2) — src/server/wrapper-files.js
-    let swept = require('./src/server/wrapper-files.js').sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive: (id) => activeSessions.has(id) || require('./src/server/session-meta-verdict.js').keeps(id) });
+    let swept = require('./src/server/wrapper-files.js').sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive: (id) => activeSessions.has(id) || require('./src/server/session-meta-verdict.js').keeps(id) || !!roadOf(id) });   // r10918: a conversation whose road into the live set is open is kept
     // data/agentd/session-*.json attach configs (0600, vsht_ host token +
     // full spawn command) — the kill-path unlink needs the live session, so
     // pod recreation leaked one per dial/agentd session forever (audit
@@ -1693,7 +1693,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
     try {
       for (const fn of fs.readdirSync(AGENTD_DIR)) {
         const m = fn.match(/^session-(.+)\.json$/);
-        if (!m || activeSessions.has(m[1]) || require('./src/server/session-meta-verdict.js').keeps(m[1])) continue;
+        if (!m || activeSessions.has(m[1]) || require('./src/server/session-meta-verdict.js').keeps(m[1]) || roadOf(m[1])) continue;   // r10918: its road open — kept
         try {
           const st = fs.statSync(path.join(AGENTD_DIR, fn));
           if (st.mtimeMs > cutoff) continue;

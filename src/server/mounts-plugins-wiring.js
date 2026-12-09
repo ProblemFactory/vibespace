@@ -67,7 +67,7 @@ function hubSocketBase() {
  *  read of an environment: { socketDirBase } where the hub was handed a judged base, else {} (unset: the create is handed nothing and the
  *  release's place stands, byte for byte). src/ws-create.js reads it at a conversation's first browser use. */
 function browserEnvSocketPlace() { const j = hubSocketBaseMemo; return j && j.base ? { socketDirBase: j.base, remoteSocketDirBase: require('../browser-profiles.js').SOCKET_DIR_BASE } : {}; }   // r9983 (g): a hub-local path never reaches a paired machine's shell
-function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES,
+function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, openRoads = null, whenRoadsKnown = null,   // r10918: the roads into the live set
   auth, wss, WS_OPEN, bcastAll, serverSetting, mountTokens, persistenceRouter, instanceUrl,
   hosts, agentdDials, agentdDialDevices = null, agentdHostToken, agentdMintDialPair, deviceForDial, lockOutDialHolder = () => false,
   ensureAgentdOnHost, getPortForwards, onMountsUpdated, activeSessions, getTelemetry = null, serverNotice = null, broadcastActiveSessions = null,
@@ -1442,7 +1442,11 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       userTodos, // lane H verify r5: the ONE For-you notice (origin browser) when a profile's browser keeps closing (the heal budget)
       access: browserAccess, hostKnown: (h) => browserAccess.hostKnown(h),
       integrations: () => integrations, keys: browserBackend, mediator: cdpMediator,
-      liveKeys: () => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean)),
+      // 主开发 r10918 (lane hub-loop-stalls): a conversation whose road into the live set is still open carries its key too (judged by
+      // nothing yet: a survivor listed under its socket's name, a paired machine's before its machine answered); not known at all ⇒ every
+      // lease and handle the keeper holds is carried (`holdersKnown`) — nothing dropped on a live set that is not whole
+      liveKeys: () => { const out = new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean)); try { if (typeof openRoads === 'function') for (const k of openRoads().keys) out.add(k); } catch { } return out; },
+      holdersKnown: () => { try { return typeof openRoads !== 'function' || !!openRoads().done; } catch { return false; } },
       // lane jobs-browser: a RUNNING job carries its browser handle (its lease outlives its owner conversation until the job ends)
       jobName: (jobId) => { try { const jm = getJobs ? getJobs() : null; const j = jm && jm.jobs && typeof jm.jobs.get === 'function' ? jm.jobs.get(String(jobId)) : null; return j ? require('../job-model.js').labelVia(jm)(j) || null : null; } catch { return null; } }, // accept-fixes-strip F8: the live view names a job's tab
       // r3571: while the jobs engine cannot say (absent, not loaded yet, its start failed) or the ask throws, the answer is UNKNOWN and
@@ -1880,6 +1884,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // lane engine-spi-egress L3 round 3: a boot migration that marks records for THIS boot (the one that moves the removed anti-bot
       // backend's records — STEPPED when its proof's hash streams) is waited for first: the order law — nothing is adopted before it judged
       let gate = null; try { gate = require('./migrations.js').beforeBrowserBoot(); } catch { gate = null; }
+      if (typeof whenRoadsKnown === 'function') gate = Promise.all([Promise.resolve(gate).catch(() => null), whenRoadsKnown()]);   // r10918: its lease drop judges on the roads' fact (known, or said not known)
       // B-f276 r3 (S7): a restored conversation's owed pin — owed BEFORE the boot (judged first in it, the registry loaded after the gate)
       queueMicrotask(() => { try { for (const [, s] of activeSessions) if (s && s._browserKey && s._browserPinOwed) browserKeeper.owePin?.(s._browserKey, { ...s._browserPinOwed, restored: true }); } catch (e) { console.warn('[browser] restored owed pins —', e && e.message); } });   // after the hook below, before the boot
       let heldBoot = false;
