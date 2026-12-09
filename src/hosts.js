@@ -248,6 +248,10 @@ const SSH_BASE_OPTS = [
  *  forever — the exact corruption the refusal exists to prevent). So the verdict
  *  travels as a CODE the fallback re-throws, never as a message nobody reads. */
 const SLOT_MOVED = 'ESLOTMOVED';
+// r10899 (b): THE FILE ON THE MACHINE WAS REPLACED AND IS TOO LARGE TO FETCH WHOLE — the copy stands as it was (never grown from the
+// old bytes) and the refusal is TERMINAL on every rung (the ssh rung cannot fetch it whole either, and a rung that cannot be reached
+// must not serve that copy as an answer); the fetch notes the cause «replaced», and the window's load draws the copy SAYING so
+const COPY_REPLACED = 'ECOPYREPLACED';
 const slotMovedError = (msg) => Object.assign(new Error(msg), { code: SLOT_MOVED });
 // 主开发 r8097 (2): ONLY A TRANSPORT's FAILURE IS «THE MACHINE DID NOT ANSWER». The hub's own write of the copy failing (a full or
 // read-only disk, a folder it may not write) is the hub's — `unwritten`; a copy that could not be taken whole (past the fetch cap, a
@@ -255,6 +259,7 @@ const slotMovedError = (msg) => Object.assign(new Error(msg), { code: SLOT_MOVED
 const HUB_WRITE_CODES = new Set(['ENOSPC', 'EDQUOT', 'EROFS', 'EACCES', 'EPERM', 'EIO', 'EMFILE', 'ENFILE']);
 const HUB_FILE_CALLS = /^(open|write|writev|pwrite|rename|mkdir|ftruncate|fsync|fdatasync|close|copyfile|unlink|utime|futime|symlink|link)$/;
 function fetchFailCause(e) {
+  if (e && e.code === COPY_REPLACED) return 'replaced';   // r10899 (b): the copy no longer mirrors its file, and cannot be fetched whole
   if (e && (e.code === SLOT_MOVED || /^remote transcript too large/.test(String(e.message || '')))) return 'unreadable';
   if (e && HUB_WRITE_CODES.has(e.code) && typeof e.syscall === 'string' && HUB_FILE_CALLS.test(e.syscall)) return 'unwritten';
   return 'unreachable';
@@ -2964,7 +2969,7 @@ class HostManager {
    *  on every rung, and degrading it handed the ssh rung the moved file to
    *  compute a fresh offset from. Extracted as a method for the usual reason:
    *  a test can neuter it and show the pre-fix silent swallow. */
-  _isTerminalFetchError(e) { return !!e && e.code === SLOT_MOVED; }
+  _isTerminalFetchError(e) { return !!e && (e.code === SLOT_MOVED || e.code === COPY_REPLACED); }   // r10899 (b): a replaced file past the cap, on every rung
   /** DID AN EARLIER RUNG WATCH THIS SLOT MOVE? (B-7638 round 5) — in-window
    *  knowledge that must not die with the rung that learned it. The slab rung
    *  can see the movement and then fail for an unrelated reason (its own whole
@@ -3426,10 +3431,10 @@ class HostManager {
     // a diagnosis, and neither is advice that cannot work (this suffix is
     // reachable ONLY when the remote is past the cap, so deleting the cache
     // just destroys the last copy and fails identically).
-    const cacheFault = (localSize, verified, replaced = false) => (replaced ? 'another file now stands at its path on that machine (the one this copy was made from was replaced)' : !verified ? 'the cached copy could not be verified (bytes from another file, or spliced)'
+    const cacheFault = (localSize, verified) => (!verified ? 'the cached copy could not be verified (bytes from another file, or spliced)'
       : (meta && localSize > 0 && !heldStampedBytes(localSize) ? `the cached copy holds ${localSize} bytes where the last fetch stamped ${stampedSize()} (it grew outside this cache's own writers, so it is no longer a prefix of the remote${healNote()})` : ''));
-    const tooLarge = (n, fault) => new Error(`remote transcript too large (${(n / 1048576) | 0}MB)`
-      + (fault && fs.existsSync(cachePath) ? ` — and ${fault}, so there is no prefix to grow from; the remote is past the ${(maxBytes / 1048576) | 0}MB fetch cap and cannot be re-fetched whole (deleting the cache would not help)` : ''));
+    const tooLarge = (n, fault, replaced = false) => (replaced ? Object.assign(new Error(`the file of this conversation on that machine was replaced, and the new one is too large to fetch whole (${(n / 1048576) | 0}MB, past the ${(maxBytes / 1048576) | 0}MB fetch cap) — the copy here is the old file's, left as it stood`), { code: COPY_REPLACED }) : new Error(`remote transcript too large (${(n / 1048576) | 0}MB)`
+      + (fault && fs.existsSync(cachePath) ? ` — and ${fault}, so there is no prefix to grow from; the remote is past the ${(maxBytes / 1048576) | 0}MB fetch cap and cannot be re-fetched whole (deleting the cache would not help)` : '')));
     // CS data-plane: INCREMENTAL slab sync — transcripts are append-only, so
     // when the cache already holds a prefix we fetch ONLY [cachedSize, size)
     // via read-range instead of re-pulling the whole file (the remote-jsonl
@@ -3484,7 +3489,7 @@ class HostManager {
         // instead of suddenly erroring (a 45MB real session was on track)
         const deltaSlab = canDelta && localSize > 0 && localSize <= size && !!meta;
         const fetchBytes = deltaSlab ? size - localSize : size;
-        if (fetchBytes > maxBytes) throw tooLarge(fetchBytes, cacheFault(localSize, usable, replaced));
+        if (fetchBytes > maxBytes) throw tooLarge(fetchBytes, cacheFault(localSize, usable), replaced);
         let grewSlab = deltaSlab;
         if (deltaSlab && size > localSize) {
           // append-only delta — the slab win
@@ -3560,9 +3565,12 @@ class HostManager {
     if (!out) return fs.existsSync(cachePath) ? cachePath : null; // gone remotely — keep stale cache if any
     const [sizeMtime, remotePath] = [out.split('\n')[0], out.split('\n')[1]];
     const [size, mtime] = sizeMtime.split(' ').map(Number);
-    // r10899: the probe's identity form, its own third line (`%i %W %Z`, or BSD's `%i %B %c`; a stat with neither: no line) — the
-    // birth only where it is one (before the change time; GNU's 0, BSD's -1: none)
-    const [inoS, bornS, ctimeS] = String(out.split('\n')[2] || '').split(' '), fidSsh = fileIdOf(inoS, Number(bornS) > 0 && Number(bornS) < Number(ctimeS) ? Number(bornS) : 0);
+    // r10899: the probe's identity form, its own third line (`%i %W %Z`, or BSD's `%i %B %c`; a stat with neither: no line), read by
+    // ONE CLOSED SHAPE (r10924 (c)): three numbers, one space apart, and nothing else — any other answer (another tool, a locale's
+    // words, an error text) says NONE, never a number read out of words; the birth only where it is one (before the change time;
+    // GNU's 0, BSD's -1: none)
+    const idM = /^([1-9][0-9]{0,19}) (-1|0|[1-9][0-9]{0,15}) ([0-9]{1,16})$/.exec(String(out.split('\n')[2] || ''));
+    const fidSsh = idM ? fileIdOf(idM[1], Number(idM[2]) > 0 && Number(idM[2]) < Number(idM[3]) ? Number(idM[2]) : 0) : null;
     // same stump-integrity + same-remote-file + cache-bytes checks as the slab path above
     const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
     if (meta && meta.size === size && meta.mtime === mtime && usableSsh && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
@@ -3594,7 +3602,7 @@ class HostManager {
     // still carries the foreign append long after the race that wrote it).
     const canDeltaSsh = usableSsh && !this._slotMovedEarlier(observed) && !isZstPath(remotePath) && !cacheIsCompressed() && localSizeSsh > 0 && localSizeSsh <= size && !!meta && heldStampedBytes(localSizeSsh);
     const fetchBytesSsh = canDeltaSsh ? size - localSizeSsh : size;
-    if (fetchBytesSsh > maxBytes) throw tooLarge(fetchBytesSsh, cacheFault(localSizeSsh, usableSsh, replacedSsh));
+    if (fetchBytesSsh > maxBytes) throw tooLarge(fetchBytesSsh, cacheFault(localSizeSsh, usableSsh), replacedSsh);
     // B-0248 unit 4: no mkdir here (a round trip on the loop each fetch): the whole copy's folder is made by the store writer (makeDir); a delta and the heal paths write only into a copy that is there
     let stampSize = size;
     let grewSsh = false;

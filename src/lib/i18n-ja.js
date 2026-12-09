@@ -3786,6 +3786,8 @@ export default {
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "検索を完了できませんでした：このハブはこの会話の履歴のコピーを保存できませんでした —— Enter キーでもう一度試せます",
   "This hub could not save its copy of this conversation's history — try again in a moment.": "このハブはこの会話の履歴のコピーを保存できませんでした。少し後でもう一度お試しください。",
   "This hub could not save its copy of this conversation's history, so it is not loaded. Trying again at {time}.": "このハブはこの会話の履歴のコピーを保存できなかったため、読み込まれていません。{time} に再試行します。",
+  "The file of this conversation on its machine was replaced, and the new one is too large to fetch whole — this is this hub's last copy, as it stood before.": "この会話のマシン上のファイルが置き換えられ、新しいファイルは大きすぎて丸ごと取得できません。これはこのハブの最後のコピーで、置き換え前のままです。",   // r10924 (b): the copy no longer mirrors its file
+  "The file of this conversation on its machine was replaced, and the new one is too large to fetch whole — what shows here is this hub's last copy, as it stood before, and it no longer matches that file. Trying again at {time}.": "この会話のマシン上のファイルが置き換えられ、新しいファイルは大きすぎて丸ごと取得できません。ここに表示されているのはこのハブの最後のコピー（置き換え前のまま）で、そのファイルとはもう一致しません。{time} に再試行します。",   // r10924 (b): the copy no longer mirrors its file
   "The search could not finish — press Enter to try again": "検索を完了できませんでした —— Enter キーでもう一度試せます",
   "Couldn't load messages received while offline": "オフライン中に受信したメッセージを読み込めませんでした",
   "Couldn't load more messages": "これ以上メッセージを読み込めませんでした",
