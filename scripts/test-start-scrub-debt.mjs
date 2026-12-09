@@ -87,6 +87,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [10, 6, 8],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice chat and harness (a) (queue-steer, claude-steer-chrome, claude-wrapper-queue, harness-honesty)
     [6, 2, 5],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice chat and harness (b) (permission-rules, opencode-s9, graduate-dial, init-frame)
     [1, 0, 1],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice window and the rest (window-drag-ui, window-dialog, window-target, sync-fs-guard-server, vault-focus-pin-kernel)
+    [0, 0, 0],   // 2026-12-09, lane bl-tests-a, 主开发 r10213 (d) / r10532: test-browser-tier3-chrome's Chrome starts through the one scrub (measured first: box row 2905) — its row leaves; the lane's first-law block is empty
   ]),
 });
 // THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising
