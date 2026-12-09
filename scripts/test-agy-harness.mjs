@@ -307,6 +307,18 @@ console.log('— ㉖ B-f3d9 W2 (主开发 r10251 / r10283 / r10383 (5)): THE PUR
 }
 
 
+console.log('— ㉗ B-f3d9\'s last piece (主开发 r10886): the steer notice says what a steer does on this harness, true for whoever reads it');
+{
+  const wsrc = fs.readFileSync(WRAPPER, 'utf8');
+  const WORDS = 'Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.';
+  const noticeOf = (src) => { const m = /notice\('info', '([^']*)', 'steer-restart'\)/.exec(src); return m ? m[1] : null; };
+  const holds = (src) => noticeOf(src) === WORDS && !/\byour?\b/i.test(noticeOf(src));
+  ok('THE STEER NOTICE (data/bin/agy-wrapper.js handleQueueOp «steer»): it says what happens on this harness — the running turn stopped, what it did stays, the steered message runs now on the same conversation — in words true for whoever reads it (no «you», no «your»: an older page could still steer a peer\'s frame)', holds(wsrc), noticeOf(wsrc));
+  const tip = anchored(wsrc, 'and the steered message runs now on the same conversation.', 'and your message runs now on the same conversation.', "the tip 2622614ca's words");
+  ok('RED, run here (the tip\'s words, a copy through anchored()): «… and your message runs now …» — the pin above reads it false', noticeOf(tip) !== null && !holds(tip), noticeOf(tip));
+}
+
+
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
 {
   const OWN = fs.readFileSync(path.join(REPO, FILES.fast), 'utf8'), OTHER = fs.readFileSync(path.join(REPO, FILES.heavy), 'utf8');
