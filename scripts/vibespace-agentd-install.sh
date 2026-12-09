@@ -729,9 +729,11 @@ vs_hub_teardown() { # $1 = the folder's name, guarded before this file's blocks 
 # conversations it started — measured on a test machine (systemd 259): today's text ended every conversation at each of them, and
 # at every agent update. VIBESPACE_SUPERVISED=1 is the product's own mark (the hub's run.sh precedent): a supervisor starts this
 # agent again, so its update hands over by exit only (src/agentd/reexec.js supervisorOf). $KEY, $ROOT and $NODE_BIN are the caller's.
-write_systemd_unit() {
+write_systemd_unit() {   # r10606 (5): written BESIDE its name and renamed — a write cut short (a full disk) is never what the manager reads
+  local f t
   mkdir -p "$HOME/.config/systemd/user"
-  cat > "$HOME/.config/systemd/user/vibespace-device-$KEY.service" <<UNIT_EOF
+  f="$HOME/.config/systemd/user/vibespace-device-$KEY.service"; t="$f.vs-new.$$"
+  cat > "$t" <<UNIT_EOF
 [Unit]
 Description=VibeSpace device agent ($KEY)
 [Service]
@@ -748,6 +750,8 @@ StandardError=append:$ROOT/state/agentd.out
 [Install]
 WantedBy=default.target
 UNIT_EOF
+  [ $? -eq 0 ] || { rm -f "$t"; return 1; }
+  mv -f "$t" "$f" || { rm -f "$t"; return 1; }
 }
 
 # THE TAKE-OVER's CURE, ITS READ-BACK AND ITS ONE LINE (B-43ba, 主开发 r10399, r10402): the unit's file written again (write_systemd_unit),
@@ -759,11 +763,12 @@ UNIT_EOF
 # unreadable counts as inside, said with MAY): WILL only on the manager's own reading of another kill mode, MAY where it did not answer.
 vs_runtime_dir() { echo "/run/user/$(id -u)"; }
 vs_agent_cgroup() { grep '^0::' "/proc/$1/cgroup" 2>/dev/null || true; }   # $1 = the agent's pid → its unified control-group line
-vs_unit_mode() {   # $1 = the unit → its kill mode as the running manager reads it after a re-read; on failure its own error words, status 1
+vs_unit_mode() {  # daemon-reload then show -p KillMode "$1" — the plain property, its name stripped (r10606 (4): every manager knows this form;
+                  # --value is younger than some); on failure: the last line of its own words, status 1
   local out
   out=$(systemctl --user daemon-reload 2>&1) || { printf '%s\n' "$out" | tail -n 1; return 1; }
-  out=$(systemctl --user show -p KillMode --value "$1" 2>&1) || { printf '%s\n' "$out" | tail -n 1; return 1; }
-  printf '%s\n' "$out" | tail -n 1
+  out=$(systemctl --user show -p KillMode "$1" 2>&1) || { printf '%s\n' "$out" | tail -n 1; return 1; }
+  case "$out" in *KillMode=*) printf '%s\n' "$out" | sed -n 's/^KillMode=//p' | tail -n 1 ;; *) printf '%s\n' "$out" | tail -n 1; return 1 ;; esac
 }
 cure_unit_before_stop() {   # $1 = the key, $2 = the pid of the agent the take-over saw
   local unit="vibespace-device-$1.service" mode="" ok=1 wrote=1 rt="" cg="" inside=unknown verb="" why=""
@@ -843,7 +848,9 @@ if [ -f "$ROOT/state/agentd.lock" ]; then
           echo "  If the machine stays offline, clear the stuck mount (or reboot) and re-run this command."
           exit 0
         fi
-        rm -f "$ROOT/state/agentd.lock"
+        # r10606 (1): the lock is removed only while it names the process this take-over ended — an update landing in the gap leaves its
+        # successor alive under the cured text, and the lock it holds is its own (two agents on one root otherwise)
+        if [ "$(head -c 64 "$ROOT/state/agentd.lock" 2>/dev/null | tr -cd '0-9')" = "$OLDPID" ]; then rm -f "$ROOT/state/agentd.lock"; fi
         ;;
       "")
         # can't verify — leave it alone (the new daemon's ps check handles a

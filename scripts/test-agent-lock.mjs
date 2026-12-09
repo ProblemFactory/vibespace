@@ -505,24 +505,31 @@ launchctl() { :; }; systemctl() { :; }
     const LINE = /This re-install (WILL|MAY) END the conversations running on this machine: the agent's service setting could not be (fixed first|checked from this shell) \(([^)\n]*)\)/;
     // the stand-in manager: `answer` = what its show says (a kill mode), `fails` = it answers no call (no runtime folder named), `needsRt`
     // = it answers only once XDG_RUNTIME_DIR is named; every call recorded; the stop also writes STOP-CALLED to the output (the order)
-    const SYSTEMCTL = ({ answer = 'process', fails = false, needsRt = false }) => `systemctl() { echo "systemctl $* [rt=\${XDG_RUNTIME_DIR:-}]" >> "$TBL/.log"; if [ "\${2:-}" = stop ]; then echo STOP-CALLED; fi; if ${fails ? 'true' : 'false'} || { ${needsRt ? 'true' : 'false'} && [ -z "\${XDG_RUNTIME_DIR:-}" ]; }; then echo "Failed to connect to bus: No medium found" >&2; return 1; fi; if [ "\${2:-}" = show ]; then echo "${answer}"; fi; return 0; }\n`;
+    // r10606 (4): the show answers as a real manager's `show -p KillMode` does — «KillMode=<mode>» (the read strips the name); `succ`: an
+    // update's successor takes the lock at the stop (it names another process: 4194399)
+    const SYSTEMCTL = ({ answer = 'process', fails = false, needsRt = false, succ = false }) => `systemctl() { echo "systemctl $* [rt=\${XDG_RUNTIME_DIR:-}]" >> "$TBL/.log"; if [ "\${2:-}" = stop ]; then echo STOP-CALLED; ${succ ? 'echo 4194399 > "$ROOT/state/agentd.lock"; ' : ''}fi; if ${fails ? 'true' : 'false'} || { ${needsRt ? 'true' : 'false'} && [ -z "\${XDG_RUNTIME_DIR:-}" ]; }; then echo "Failed to connect to bus: No medium found" >&2; return 1; fi; if [ "\${2:-}" = show ]; then echo "KillMode=${answer}"; fi; return 0; }\n`;
     // `cg`: the agent's own control group as vs_agent_cgroup reads it — inside its unit, outside it (a bare start beside a stale file), or
     // unreadable; `writeFails`: the unit's file cannot be written now (a full disk)
     const CGS = { inside: '0::/user.slice/user-1000.slice/user@1000.service/app.slice/vibespace-device-root.service', outside: '0::/user.slice/user-1000.slice/session-3.scope', unreadable: '' };
-    const cureScene = (tag, takeover, man = {}, { rt = false, cg = 'inside', writeFails = false } = {}) => {
+    const cureScene = (tag, takeover, man = {}, { rt = false, cg = 'inside', writeFails = false, noFile = false, noCmd = false, noNode = false } = {}) => {
       const D = path.join(T, tag); fs.mkdirSync(D, { recursive: true });
       const TBL = path.join(D, 'tbl'); fs.mkdirSync(TBL); fs.writeFileSync(path.join(TBL, String(P)), 'l100');
       fs.writeFileSync(path.join(TBL, '.cmd'), '/usr/bin/node /x/agentd.js vibespace-device\n');
       const H = path.join(D, 'home'), R = path.join(D, 'root'), U = path.join(H, '.config', 'systemd', 'user', 'vibespace-device-root.service');
       fs.mkdirSync(path.join(R, 'state'), { recursive: true }); fs.writeFileSync(path.join(R, 'state', 'agentd.lock'), String(P));
-      fs.mkdirSync(path.dirname(U), { recursive: true }); fs.writeFileSync(U, OLD_TEXT);
+      fs.mkdirSync(path.dirname(U), { recursive: true }); if (!noFile) fs.writeFileSync(U, OLD_TEXT);
       const RT = path.join(D, 'rt'); if (rt) fs.mkdirSync(RT);
-      const STUBBED = STUBS.replace('launchctl() { :; }; systemctl() { :; }', 'launchctl() { :; }\n' + SYSTEMCTL(man)) + `vs_agent_cgroup() { echo ${JSON.stringify(CGS[cg])}; }\n` + (writeFails ? 'write_systemd_unit() { return 1; }\n' : '');
+      const SWAPPED = STUBS.replace('launchctl() { :; }; systemctl() { :; }', 'launchctl() { :; }\n' + SYSTEMCTL(man));
+      // r10606 (2): THE STAND-IN MANAGER IS IN PLACE BEFORE ANYTHING RUNS — a drifted anchor would hand the scene the REAL user manager
+      if (SWAPPED === STUBS || !SWAPPED.includes('systemctl() { echo "systemctl $*')) { ok(`r10606 (2) ${tag}: the stand-in manager is in place before the scene runs — NOT IN PLACE: the scene is not run`, false); return { out: '', err: '', status: -1, log: [], unit: '', verb: null, said: null, lines: -1, lineAt: -1, stopAt: -1, lock: null, lockNames: null }; }
+      // `noCmd`: no manager command (as on macOS, or a host whose init is not systemd) — `command -v systemctl` answers nothing
+      const STUBBED = SWAPPED + `vs_agent_cgroup() { echo ${JSON.stringify(CGS[cg])}; }\n` + (writeFails ? 'write_systemd_unit() { return 1; }\n' : '') + (noCmd ? 'command() { if [ "$1" = -v ] && [ "$2" = systemctl ]; then return 1; fi; builtin command "$@"; }\n' : '');
       const fF = file(`${tag}-fns.sh`, FNS), fK = file(`${tag}-k.sh`, KILLFNS), fW = file(`${tag}-w.sh`, WRITE + CUREFNS), fT = file(`${tag}-to.sh`, takeover);
-      const r = spawnSync('bash', ['-c', `set -euo pipefail; unset XDG_RUNTIME_DIR; HOME=${JSON.stringify(H)}; TBL=${JSON.stringify(TBL)}; NODE_BIN=/usr/bin/node; . ${JSON.stringify(fF)}; . ${JSON.stringify(fK)}; . ${JSON.stringify(fW)}; . ${JSON.stringify(fT)}; ${STUBBED}vs_runtime_dir() { echo ${JSON.stringify(RT)}; }\n${ENDS}\nROOT=${JSON.stringify(R)}; ALLOW=; take_over_agent; echo "RETURNED"`], { encoding: 'utf8' });
+      const r = spawnSync('bash', ['-c', `set -euo pipefail; unset XDG_RUNTIME_DIR; HOME=${JSON.stringify(H)}; TBL=${JSON.stringify(TBL)}; NODE_BIN=${noNode ? '' : '/usr/bin/node'}; . ${JSON.stringify(fF)}; . ${JSON.stringify(fK)}; . ${JSON.stringify(fW)}; . ${JSON.stringify(fT)}; ${STUBBED}vs_runtime_dir() { echo ${JSON.stringify(RT)}; }\n${ENDS}\nROOT=${JSON.stringify(R)}; ALLOW=; take_over_agent; echo "RETURNED"`], { encoding: 'utf8' });
       const log = (() => { try { return fs.readFileSync(path.join(TBL, '.log'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } })();
       const out = r.stdout || '', said = LINE.exec(out);
-      return { out, err: r.stderr, status: r.status, log, unit: fs.readFileSync(U, 'utf8'), verb: said ? said[1] : null, said: said ? said[3] : null, lines: (out.match(/This re-install (?:WILL|MAY) END/g) || []).length, lineAt: said ? out.indexOf(said[0]) : -1, stopAt: out.indexOf('STOP-CALLED') };
+      const lockFile = path.join(R, 'state', 'agentd.lock');
+      return { out, err: r.stderr, status: r.status, log, unit: (() => { try { return fs.readFileSync(U, 'utf8'); } catch { return null; } })(), verb: said ? said[1] : null, said: said ? said[3] : null, lines: (out.match(/This re-install (?:WILL|MAY) END/g) || []).length, lineAt: said ? out.indexOf(said[0]) : -1, stopAt: out.indexOf('STOP-CALLED'), lock: fs.existsSync(lockFile), lockNames: (() => { try { return fs.readFileSync(lockFile, 'utf8').trim(); } catch { return null; } })() };
     };
     const at = (x, re) => x.log.findIndex((l) => re.test(l));
     ok('the installer writes its systemd unit in ONE function — KillMode=process and OOMPolicy=continue after RestartSec=5, the mark VIBESPACE_SUPERVISED=1 — the install calls it, and the take-over cures through cure_unit_before_stop',
@@ -530,7 +537,7 @@ launchctl() { :; }; systemctl() { :; }
       && verdictOf(SH.includes('  write_systemd_unit   # B-43ba') && (SH.match(/<<UNIT_EOF/g) || []).length === 1) && gateOf(TAKEOVER.includes(CURE)) && gateOf(CUREFNS.includes('cure_unit_before_stop() {')));
     const c = cureScene('cure-ok', TAKEOVER);
     ok(`(3 iii) CURED: the file rewritten, the manager told to read it again, the RUNNING unit's kill mode read back «process» — THEN the stop; never a restart; NOTHING said (${JSON.stringify(c.log)})`,
-      gateOf(at(c, /daemon-reload/) >= 0 && at(c, /show -p KillMode --value vibespace-device-root\.service/) > at(c, /daemon-reload/) && at(c, /stop vibespace-device-root\.service/) > at(c, /show -p KillMode/))
+      gateOf(at(c, /daemon-reload/) >= 0 && at(c, /show -p KillMode vibespace-device-root\.service$|show -p KillMode vibespace-device-root\.service \[/) > at(c, /daemon-reload/) && at(c, /stop vibespace-device-root\.service/) > at(c, /show -p KillMode/))
       && verdictOf(c.unit.includes('KillMode=process\nOOMPolicy=continue\n') && c.unit.includes('VIBESPACE_SUPERVISED=1')) && !c.log.some((l) => / restart /.test(l)) && c.lines === 0 && c.status === 0 && /RETURNED/.test(c.out), c);
     const w = cureScene('cure-write-fails', TAKEOVER, {}, { writeFails: true });
     ok(`r10402 (c): THE WRITE FAILS but the running unit already reads «process» (a cured machine, a full disk now): the read-back still runs — NOTHING said (${JSON.stringify(w.log)})`,
@@ -556,6 +563,24 @@ launchctl() { :; }; systemctl() { :; }
     const rReload = at(cR, /daemon-reload/), rStop = at(cR, /stop vibespace-device-root\.service/);
     ok(`RED (the release's order): the stop comes first, the unit's old text untouched — on a machine the stop ends every conversation (${JSON.stringify(cR.log)})`,
       RELEASE_ORDER !== TAKEOVER && rStop >= 0 && (rReload < 0 || rReload > rStop) && cR.unit === OLD_TEXT, cR);
+    // r10606 (1): AN UPDATE LANDING DURING THE RE-INSTALL — its successor takes the lock at the stop (the cured text ends the main only): the
+    // take-over removes the lock ONLY while it names the process it ended. Its red: the release's bare removal
+    const sc = cureScene('cure-successor-lock', TAKEOVER, { succ: true });
+    ok(`r10606 (1): an update's successor took the lock during the take-over — its lock is KEPT (it names 4194399, not the agent ended): one agent on the root, never two`, sc.lock === true && sc.lockNames === '4194399' && sc.status === 0 && /RETURNED/.test(sc.out), sc);
+    const GUARD = '        if [ "$(head -c 64 "$ROOT/state/agentd.lock" 2>/dev/null | tr -cd \'0-9\')" = "$OLDPID" ]; then rm -f "$ROOT/state/agentd.lock"; fi\n';
+    const BARE = TAKEOVER.replace(GUARD, '        rm -f "$ROOT/state/agentd.lock"\n');
+    const scR = cureScene('cure-successor-lock-red', BARE, { succ: true });
+    ok('RED (the release\'s bare removal): the successor\'s lock is removed — a new main would take the root beside it', BARE !== TAKEOVER && scR.lock === false, scR);
+    const sl = cureScene('cure-own-lock', TAKEOVER);
+    ok('r10606 (1): the lock that names the agent ended is removed, as before', sl.lock === false, sl);
+    // r10606 (7): THE CURE CALL's GUARDS — no manager command (as on macOS), no unit file, no node: nothing asked of a manager, nothing said
+    const g1 = cureScene('cure-guard-no-cmd', TAKEOVER, { answer: 'control-group' }, { noCmd: true }), g2 = cureScene('cure-guard-no-file', TAKEOVER, { answer: 'control-group' }, { noFile: true }), g3 = cureScene('cure-guard-no-node', TAKEOVER, { answer: 'control-group' }, { noNode: true });
+    const asked = (x) => x.log.some((l) => / (daemon-reload|show) /.test(l));
+    ok(`r10606 (7): the cure call's guards — no manager command (${JSON.stringify(g1.log)}), no unit file, no node: NO reload, NO show, NO line; the take-over goes on`,
+      !asked(g1) && !asked(g2) && !asked(g3) && g1.lines === 0 && g2.lines === 0 && g3.lines === 0 && g1.status === 0 && g2.status === 0 && g3.status === 0 && g2.unit === null && !g1.log.some((l) => / stop /.test(l)), { g1, g2, g3 });
+    // the WILL line together with a failed write (r10606 page, lens three)
+    const ww = cureScene('cure-old-mode-write-fails', TAKEOVER, { answer: 'control-group' }, { writeFails: true });
+    ok(`WILL with a failed write: the manager reads the old mode and the file could not be written — both said in the one line («${ww.said}»)`, ww.verb === 'WILL' && /still reads KillMode=control-group, and its file could not be written/.test(ww.said || '') && ww.lines === 1, ww);
   }
 }
 console.log('§6 B-a40d THE HUB\'s TEARDOWN (主开发 r8747 / r8749): ONE text, ONE send; its own guard first; the agent by its birth record, each conversation by its meta');

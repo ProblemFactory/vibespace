@@ -84,6 +84,20 @@ console.log('(g) B-43ba (主开发 r10388 (2a)): a supervised agent hands over b
   const RED = M.load('src/agentd/reexec.js', anchored(RS, (RS.match(BRANCH) || [''])[0], '', 'the supervised branch taken away'), 'release-form');
   const red = run(RED.handOver, true);
   check('RED (the release\'s hand-over): told it is supervised, it still starts a detached successor and exits — the successor then meets its supervisor\'s restarts at the lock', red.spawned === 1 && red.released === 0);
+  // r10606 (3): THE LINE THAT DECIDES THE SUPERVISED ROAD (agentd.js, the update's start): the agent's own cgroup line read, the supervisor's
+  // answer built from the mark and the manager's own number for its installer-named unit, and handed to handOver. Its red: the same
+  // reading over a copy that no longer asks (sup = { by: null }), and over one that drops the mark from what it reads
+  const AG = fs.readFileSync(path.join(repo, 'src/agentd/agentd.js'), 'utf-8');
+  const SUPLINE = "const sup = supervisorOf({ env: { VIBESPACE_SUPERVISED: process.env.VIBESPACE_SUPERVISED, SYSTEMD_EXEC_PID: process.env.SYSTEMD_EXEC_PID }, pid: process.pid, cgroupText, unit: `vibespace-device-${require('./self-retire.js').keyOf(ROOT)}.service` });";
+  const decides = (src) => src.split(SUPLINE).length === 2 && src.includes("let cgroupText = ''; if (process.platform === 'linux') { try { cgroupText = fs.readFileSync('/proc/self/cgroup', 'utf-8'); } catch { } }\n          " + SUPLINE) && src.includes('handOver({ server, log, exit: exitDaemon, supervised: !!sup.by, release: letGoForRestart, stay: ');
+  check('r10606 (3): the update\'s start decides the supervised road by ONE line — its own cgroup line read, supervisorOf asked with the mark and the manager\'s own number for its installer-named unit, its answer handed to handOver', decides(AG));
+  const cut1 = AG.replace(SUPLINE, 'const sup = { by: null };'), cut2 = AG.replace('{ env: { VIBESPACE_SUPERVISED: process.env.VIBESPACE_SUPERVISED, SYSTEMD_EXEC_PID:', '{ env: { SYSTEMD_EXEC_PID:');
+  check('RED (that line cut to «sup = { by: null }», or the mark dropped from what it reads): the leg above reads false on each', cut1 !== AG && cut2 !== AG && !decides(cut1) && !decides(cut2));
+  // r10606 (6): THE AGENT's OWN ENVIRONMENT DROPS THE MARK — in a FAST suite too: the hub's local agent (spawned through daemonEnv by a hub that
+  // runs under run.sh, which exports the mark) must never take the exit-only road with nothing to start it again
+  const AE = req(path.join(repo, 'src/agent-env.js'));
+  check('r10606 (6): VIBESPACE_SUPERVISED is in neither keep set, and daemonEnv and agentEnv drop it — no child of the hub or of the agent inherits the mark',
+    !AE.DAEMON_ENV_KEEP.has('VIBESPACE_SUPERVISED') && !AE.AGENT_ENV_KEEP.has('VIBESPACE_SUPERVISED') && !('VIBESPACE_SUPERVISED' in AE.daemonEnv({ PATH: '/usr/bin', VIBESPACE_SUPERVISED: '1' })) && !('VIBESPACE_SUPERVISED' in AE.agentEnv({ PATH: '/usr/bin', VIBESPACE_SUPERVISED: '1' })));
 }
 
 console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its root\'s unit HANDS BACK only when every read agrees — handBackVerdict, PURE');
@@ -117,7 +131,7 @@ console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its 
   const um = SH.indexOf('vs_unit_mode() {'), UM = um > 0 ? SH.slice(um, SH.indexOf('\n}\n', um)) : '';
   const cu = SH.indexOf('cure_unit_before_stop() {'), CU = cu > 0 ? SH.slice(cu, SH.indexOf('\n}\n', cu)) : '';
   check(`R3: the installer's read-back reads the same word — vs_unit_mode asks the manager for KillMode alone (no OOMPolicy), cure_unit_before_stop compares it with «${R.CURED_KILL_MODE}», and write_systemd_unit writes KillMode=${R.CURED_KILL_MODE}`,
-    UM.includes('show -p KillMode --value "$1"') && !UM.includes('OOMPolicy') && CU.includes(`if [ "$mode" = ${R.CURED_KILL_MODE} ]; then return 0; fi`) && CU.includes(`[ "$mode" != ${R.CURED_KILL_MODE} ]`) && !/"\$mode" !?= (?!process\b)[a-z-]+/.test(CU)
+    UM.includes('show -p KillMode "$1"') && !UM.includes('--value') && UM.includes("sed -n 's/^KillMode=//p'") && !UM.includes('OOMPolicy') && CU.includes(`if [ "$mode" = ${R.CURED_KILL_MODE} ]; then return 0; fi`) && CU.includes(`[ "$mode" != ${R.CURED_KILL_MODE} ]`) && !/"\$mode" !?= (?!process\b)[a-z-]+/.test(CU)
     && SH.includes(`RestartSec=5\nKillMode=${R.CURED_KILL_MODE}\nOOMPolicy=continue\n`));
   // RED: the verdict without the kill-mode guard (r10399's «one guard more») leaves under the OLD text, where it would end with the main anyway
   const { mutantCopies } = await import('./mutant-copy.mjs');
