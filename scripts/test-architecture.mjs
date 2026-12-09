@@ -8568,7 +8568,12 @@ await section(async () => {
   // NAMED AGAIN AND NOW ORDERED: src/account-pool-auto.js (109.5 KB, unchanged) rides the device bundle for one hook alone; its split is a
   // unit of this train (r10752). At the cut the base is restated to the signed size and THE MARGIN RETURNS TO 0.02 (2 %); past 3 % before
   // the cut is a new stop and a new reading.
-  const RELEASE_BUNDLE_BYTES = 5571992, DEVICE_BUNDLE_MARGIN = 0.03;
+  // 主开发 r10928 (§107's own words: the coordinator's to rule): THE BLOCK'S 3 % ENDS — THE MARGIN RETURNS TO 0.02 (2 %), its stop 5683431.
+  // The pool split boarded (record 3700, lane bl-accounts): src/account-pool-auto.js (109517 bytes) rides the device bundle no more, the one
+  // thing the hook needed from it (classifyAuthFailure, as it stood) now src/auth-failure-words.js (811 bytes). The train's tip defa269cb
+  // builds 5592407 bytes, +20415 over 2.369.439's signed 5571992 (+0.37 %), 91024 under the stop (the integrator's reading of both builds'
+  // metafiles: int361/logs/train439/bundle107/bundle107-660648051-defa269cb.tsv). Past 2 % before the cut is a new stop and a new reading.
+  const RELEASE_BUNDLE_BYTES = 5571992, DEVICE_BUNDLE_MARGIN = 0.02;
   ok(verdictOf(strips107), '§107 build:agentd strips the device bundle (scripts/agentd-bundle-strip.mjs) right after esbuild writes it to a side name, renaming it into data/bin/vibespace-agentd.js, and before agentd-release.mjs hashes it', script107);
   const r107 = await build107(ext107);
   const got107 = libs107(r107), extra107 = got107.filter((l) => !Object.hasOwn(DEVICE_LIBS, l));
