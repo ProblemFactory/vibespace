@@ -295,10 +295,80 @@ console.log('④b the hello end to end (the real Mux): the read IN FRONT of the 
   const P = require('../src/hub-act-policy.js');
   const st1 = P.standingOf({ by: 'system:device-upgrade', machine: 'box1', kind: 'upgrade', cure: true }), st0 = P.standingOf({ by: 'system:device-upgrade', machine: 'box1', kind: 'upgrade' });
   ok(gateOf(st1.detail.includes("Before it updates, the hub checks and fixes the agent's service setting so that the update does not end the machine's conversations.")) && !st0.detail.includes('Before it updates') && st1.text === st0.text && st1.i18n.detail.length === 3 && st0.i18n.detail.length === 2, 'the update\'s card says it in ONE sentence, only for an update that carries cure; its title unchanged (the same standing item)', st1.detail);
+  // r10430 THE LAW: AFTER ANY WAIT, A CONTINUATION ACTS ONLY ON A HANDSHAKE STILL OPEN; the send before the ok ENDS WITH ITS LINE; the
+  // agent's own refusal is taken by its name. Each scene: a fake agent whose line DIES during the read (or the cure's second line);
+  // the hub's own loop dials again and the second agent is already at the version — its link must be left alone
+  const dial = async (DM, plan, { waitAfter = 150, onNext = null } = {}) => {
+    const conns = [];
+    let cur = null;
+    const srv = net.createServer((sock) => {
+      const me = { ops: [], i: conns.length }; conns.push(me);
+      const beh = plan[Math.min(me.i, plan.length - 1)];
+      let runs = 0;
+      const mux = new Mux(sock, {
+        onControl: (m) => {
+          me.ops.push(m.op);
+          if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: beh.from, capabilities: [], platform: 'linux' });
+          if (m.op === 'run-cmd') beh.run(m, mux, sock, ++runs);
+          if (m.op === 'upgrade') mux.control({ op: 'upgrade-failed', code: 'test', error: 'not here' });
+        },
+        onData: (chan, buf) => mux.credit(chan, buf.length), onDead: () => { },
+      });
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const next = () => new Promise((res, rej) => { const c = net.connect(srv.address().port, '127.0.0.1'); c.on('connect', () => { cur = c; res(c); }); c.on('error', rej); });
+    await next();
+    if (onNext) onNext(next);
+    const facts = [], begun = [], acts = [];
+    const dm = new DM({ dataDir: path.join(tmp, `dial-${++n}`), bundlePath: sb, version: '1.1.1', log: () => { }, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => cur }, onAct: (l) => acts.push(l), onUnitCure: (f) => facts.push(f), onUpgradeBegin: (a, b) => begun.push([a, b]), machine: 'box1' });
+    const t0 = Date.now();
+    let conn = null; try { conn = await Promise.race([dm.connect(), sleep(6000).then(() => null)]); } catch { conn = null; }
+    const ms = Date.now() - t0;
+    await sleep(waitAfter);
+    const live = dm._conn;
+    const tries = dm._ledgerRead('9.9.9').tries;
+    try { dm.stop(); } catch { } try { cur.destroy(); } catch { } srv.close();
+    return { conns, facts, begun, acts, conn, live, tries, ms, next };
+  };
+  // the first agent's line DIES at its `at`-th run (1: the read, 2: the cure's second line); the hub's next socket is made first (its loop
+  // dials again after its back-off), and that agent is already at the version
+  const atVersion = { from: '9.9.9', run: () => { } };
+  const scene = (DM, at, opts = {}) => {
+    const holder = {};
+    const first = { from: '2.369.100', run: (m, mux, sock, k) => {
+      if (k < at) { mux.control({ op: 'cmd-result', id: m.id, code: 0, stdout: answer({ cg: `0::/user.slice/user@1000.service/app.slice/${UNIT}` }), stderr: '', timedOut: false }); return; }
+      (holder.next ? holder.next() : Promise.resolve()).then(() => sock.destroy(), () => sock.destroy());
+    } };
+    return dial(DM, [first, atVersion], { ...opts, onNext: (f) => { holder.next = f; } });
+  };
+  const judgeDied = (r) => r.conn !== null && !!r.live && !!r.live.info && r.live.info.daemonVersion === '9.9.9' && r.facts.length === 0 && r.begun.length === 0 && r.tries === 0 && !r.conns[0].ops.includes('ok') && !r.conns[0].ops.includes('upgrade') && r.acts.some((l) => l.op === 'run-cmd' && l.code === 'link-lost');
+  const d1 = await scene(DeviceManager, 1);
+  ok(judgeDied(d1) && d1.conns[0].ops.join() === 'hello,run-cmd' && d1.conns[1].ops.join() === 'hello,ok', 'r10430: the line DIES during the read — the read ends WITH it (its act line «link-lost»), no link opened on it, no try counted, no update begun, no row fact; the hub\'s next dial opens its own link, left alone', { conns: d1.conns, facts: d1.facts, tries: d1.tries, acts: d1.acts.map((l) => [l.op, l.code]) });
+  const d2 = await scene(DeviceManager, 2);
+  ok(judgeDied(d2) && d2.conns[0].ops.join() === 'hello,run-cmd,run-cmd' && d2.conns[1].ops.join() === 'hello,ok', 'r10430: the line DIES during the cure\'s second line — the same: nothing of that handshake acts, the next dial\'s link left alone', { conns: d2.conns, facts: d2.facts, tries: d2.tries });
+  // THE REDS: a copy of the client WITHOUT the law (no gate, the read ending only by its own timer — shortened here to 900 ms)
+  const MM = mutantCopies('unit-cure-client', REPO);
+  const csrc = read('src/agentd/client.js');
+  let m1 = anchored(csrc, 'then((v) => { if (settled) return; this._saidUnitCure(v,', 'then((v) => { this._saidUnitCure(v,', 'the continuation\'s guard taken away');
+  m1 = anchored(m1, '(e) => { if (settled) return; this._saidUnitCure({', '(e) => { this._saidUnitCure({', 'the failure branch\'s guard taken away');
+  m1 = anchored(m1, "off = gate && gate.onEnd ? gate.onEnd(() => { done(); said({ ok: false, code: 'link-lost' }); reject(lost()); }) : null;", 'off = null;', 'the read no longer ends with its line');
+  m1 = anchored(m1, '{ waitMs: ms + 5000, gate }', '{ waitMs: 900, gate }', 'its wait shortened');
+  const RED1 = MM.load('src/agentd/client.js', m1, 'no-law').DeviceManager;
+  const r1 = await scene(RED1, 1, { waitAfter: 1200 });
+  ok(!judgeDied(r1) && r1.facts.length > 0, 'RED (the law taken away): the read\'s late timer writes a row fact for a decided handshake (and opens a link on its dead line) — the leg above is red on it', { facts: r1.facts, live: r1.live && r1.live.info && r1.live.info.daemonVersion });
+  // the agent's OWN refusal (its list changed since the greeting): op-refused under the read's id — taken by its name, at once
+  const refuses = { from: '2.369.100', run: (m, mux) => mux.control({ op: 'op-refused', id: m.id, code: 'op-not-allowed', flag: 'run', error: 'this machine\'s allow list leaves run off' }) };
+  const f1 = await dial(DeviceManager, [refuses]);
+  ok(f1.conn !== null && f1.facts.length === 1 && f1.facts[0].why === 'commands-off' && f1.conns[0].ops.join() === 'hello,run-cmd,ok' && f1.ms < 800, 'the agent\'s own refusal of the read is taken BY ITS NAME at once — commands off, the link opens as it is (never read as silence)', { facts: f1.facts, ms: f1.ms, ops: f1.conns[0].ops });
+  let m2 = anchored(csrc, "(m.op === 'cmd-result' || m.op === 'op-refused') && m.id === id", "m.op === 'cmd-result' && m.id === id", 'the refusal no longer taken');
+  m2 = anchored(m2, '{ waitMs: ms + 5000, gate }', '{ waitMs: 900, gate }', 'its wait shortened');
+  const RED2 = MM.load('src/agentd/client.js', m2, 'refusal-as-silence').DeviceManager;
+  const f2 = await dial(RED2, [refuses]);
+  ok(f2.facts.length === 1 && f2.facts[0].why === 'door' && f2.ms >= 900, 'RED (the refusal not taken): it is read as the door\'s silence, after the whole wait — the leg above is red on it', { facts: f2.facts, ms: f2.ms });
   // THE PINS (R5): every door that makes a running agent update itself is reached only past the read's verdict on Linux
   const src = read('src/agentd/client.js');
   const calls = (re) => (src.match(re) || []).length;
-  ok(gateOf(src.includes("const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && !UC.predatesUnit(msg.daemonVersion)")) && gateOf(src.includes('this._cureBeforeOk(mux, msg, pol).then((v) => { this._saidUnitCure(v, msg.daemonVersion, expected); if (v.act === \'hold\') openLink(); else pushNow(); }'))
+  ok(gateOf(src.includes("const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && !UC.predatesUnit(msg.daemonVersion)")) && gateOf(src.includes('this._cureBeforeOk(mux, msg, pol, gate).then((v) => { if (settled) return; this._saidUnitCure(v, msg.daemonVersion, expected); if (v.act === \'hold\') openLink(); else pushNow(); }'))
     && calls(/this\._upgrade\(mux/g) === 2 && calls(/pushNow\(\)/g) === 2 && calls(/this\._askUpgrade\(/g) === 1 && gateOf(src.includes('return (cure ? this._unitCure(')),
   'R5: the hello\'s push (pushNow, after the read when cureFirst) and the allowed ask (after its read) are the only two pushes; the read runs before either');
 }

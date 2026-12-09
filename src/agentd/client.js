@@ -500,7 +500,10 @@ class DeviceManager {
       if (identErr && identErr.code === 'vault_locked') return reject(identErr);
       const sock = this._openTransport();
       let settled = false, keepStream = false;
-      const fail = (e) => { if (!settled) { settled = true; if (!keepStream) { try { sock.destroy(); } catch { } } else { keptMuxOf.set(sock, mux); try { sock.removeListener?.('error', fail); } catch { } } reject(e || new Error('connect failed')); } };
+      // B-43ba road (i) (r10430): the acts sent BEFORE this hello's ok (its unit's read) END WITH THE HANDSHAKE — a line that dies
+      // fails the hello at once, and each of them is ended then, never by its own timer later
+      const beforeOk = new Set();
+      const fail = (e) => { if (!settled) { settled = true; if (!keepStream) { try { sock.destroy(); } catch { } } else { keptMuxOf.set(sock, mux); try { sock.removeListener?.('error', fail); } catch { } } reject(e || new Error('connect failed')); }  for (const end of beforeOk) { try { end(e); } catch { } } beforeOk.clear(); };
       sock.on('error', fail);
       const timer = setTimeout(() => fail(new Error('handshake timeout')), 8000);
       // unit 4's cure r2: the Mux a refused handshake KEPT on this dialed stream (it answered the device's heartbeat) leaves
@@ -700,8 +703,11 @@ class DeviceManager {
               if (this._refusedLine({ op: 'upgrade', version: expected, from: msg.daemonVersion || undefined, by: BY_UPGRADE }, DP.verdict(pol, { op: 'upgrade' }, { machine: this._machineName(), platform: msg.platform }), null, { hello: true })) this._log(`[agentd] daemon ${msg.daemonVersion} ≠ ${expected} — its allow list leaves "upgrade" off; using it as-is (${DP.remedyOf({ machine: this._machineName(), allow: pol.allow, flag: 'upgrade', platform: msg.platform })})`);
             } else if (msg.daemonVersion !== expected && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected) && !held) {
               if (cureFirst) {   // B-43ba road (i): the read (and the cure) FIRST, before the ok — then the push, or the link as it is
-                this._cureBeforeOk(mux, msg, pol).then((v) => { this._saidUnitCure(v, msg.daemonVersion, expected); if (v.act === 'hold') openLink(); else pushNow(); },
-                  (e) => { this._saidUnitCure({ act: 'hold', why: 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200) }, msg.daemonVersion, expected); openLink(); });
+                // r10430 THE LAW: AFTER ANY WAIT, A CONTINUATION ACTS ONLY ON A HANDSHAKE STILL OPEN — once it is decided (failed, or a
+                // later dial took its place), nothing of it opens a link, pushes, counts a try or writes a row
+                const gate = { open: () => !settled, onEnd: (end) => { beforeOk.add(end); return () => beforeOk.delete(end); } };
+                this._cureBeforeOk(mux, msg, pol, gate).then((v) => { if (settled) return; this._saidUnitCure(v, msg.daemonVersion, expected); if (v.act === 'hold') openLink(); else pushNow(); },
+                  (e) => { if (settled) return; this._saidUnitCure({ act: 'hold', why: 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200) }, msg.daemonVersion, expected); openLink(); });
                 return;
               }
               pushNow();
@@ -1122,8 +1128,8 @@ class DeviceManager {
       this._helloFoldEnd(req, gen0);   // B-0194: allowed — its refusals' count said first
       if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the update was allowed but its link is gone — the next hello asks again'); return; }
       return (cure ? this._unitCure(DP.reportOf(this._conn.info && this._conn.info.policy), (line, ms) => this._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + 5000, by: BY_UNIT_CURE }, { asked: g })) : Promise.resolve(null)).then((v) => {
+      if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello asks again'); return; }   // r10430: nothing of a gone link writes a row
       if (v) { this._saidUnitCure(v, from, expected); if (v.act === 'hold') return; }
-      if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello asks again'); return; }
       const led = this._ledgerRead(expected); led.tries += 1; this._ledgerWrite(expected, led);
       try { this._onUpgradeBegin?.(from, expected, { platform }); } catch { }
       return this._upgrade(mux, { from, asked: g }).then((done) => {
@@ -1143,21 +1149,28 @@ class DeviceManager {
    *  byte for byte a released installer's ⇒ the cured text written, the manager told to read it (never a restart), read back: only a
    *  cured reading lets the update go. Anything else ⇒ the update WAITS this hello, said on the row and in the log. One act line per
    *  run, by its own asker name. */
-  _cureBeforeOk(mux, info, pol) {
-    return this._unitCure(pol, (line, ms) => this._sendBeforeOk(mux, info, { op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, by: BY_UNIT_CURE }, { waitMs: ms + 5000 }));
+  _cureBeforeOk(mux, info, pol, gate = null) {
+    return this._unitCure(pol, (line, ms) => this._sendBeforeOk(mux, info, { op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, by: BY_UNIT_CURE }, { waitMs: ms + 5000, gate }));
   }
   /** ONE act sent before the hello's ok (the update's own road, as _upgrade's send): its reply taken off the hello's line by its own
-   *  id (a string — never a number the opened link's ids can reach), its answer cap judged, ONE audit line whatever its end */
-  _sendBeforeOk(mux, info, payload, { waitMs = 20000, asked = null } = {}) {
+   *  id (a string — never a number the opened link's ids can reach), its answer cap judged, ONE audit line whatever its end. It ENDS
+   *  WITH ITS LINE (r10430): a handshake already decided sends nothing; one decided while it waits ends it at once (`gate.onEnd`). The
+   *  agent's own refusal (its list changed since the greeting: `op-refused` under the same id) is taken by its name, never as silence. */
+  _sendBeforeOk(mux, info, payload, { waitMs = 20000, asked = null, gate = null } = {}) {
     const id = `unit-cure-${(this._beforeOkSeq = (this._beforeOkSeq || 0) + 1)}`, t0 = Date.now();
     const said = (fields) => { try { this._act(payload, { ...fields, ms: Date.now() - t0, ...askFacts(asked) }); } catch { } };
+    const lost = () => Object.assign(new Error('device link lost during the handshake'), { code: 'link-lost', linkLost: true });
+    if (gate && !gate.open()) return Promise.reject(lost());   // the handshake is decided: nothing is sent
     return new Promise((resolve, reject) => {
       const orig = mux.onControl;
-      const done = () => { clearTimeout(timer); if (mux.onControl === hook) mux.onControl = orig; };
+      let off = null;
+      const done = () => { clearTimeout(timer); if (off) off(); if (mux.onControl === hook) mux.onControl = orig; };
       const timer = setTimeout(() => { done(); said({ ok: false, code: 'timeout' }); reject(Object.assign(new Error(`${payload.op} timeout`), { code: 'request-timeout', timedOut: true })); }, waitMs);
+      off = gate && gate.onEnd ? gate.onEnd(() => { done(); said({ ok: false, code: 'link-lost' }); reject(lost()); }) : null;
       const hook = (m, bytes) => {
-        if (!(m && m.op === 'cmd-result' && m.id === id)) return orig(m, bytes);
+        if (!(m && (m.op === 'cmd-result' || m.op === 'op-refused') && m.id === id)) return orig(m, bytes);
         done();
+        if (m.op === 'op-refused') { said({ ok: false, code: m.code || 'op-refused' }); return reject(Object.assign(new Error(String(m.error || 'refused by the device')), { code: m.code || 'op-refused', flag: m.flag || null })); }
         const cap = AC.capOf(payload.op, info && info.capabilities);
         if (Number(bytes) > cap) { said({ ok: false, code: 'answer-too-large' }); return reject(Object.assign(new Error(`its answer to ${payload.op} is over the ${AC.sizeOf(cap)} it may answer`), { code: 'answer-too-large' })); }
         said({ ...DA.answerOf(m), outHead: DA.outHeadOf(m) });
@@ -1170,7 +1183,8 @@ class DeviceManager {
   /** the two lines through `run(line, ms)` → the verdict: { act: 'none' | 'hold', why, did?, key?, read?, inside?, words? } */
   async _unitCure(pol, run) {
     if (!DP.allows(pol, DP.flagOf({ op: 'run-cmd', cmd: 'sh', args: [] }))) return { act: 'hold', why: 'commands-off' };   // the machine's own list leaves commands off
-    const refused = (e, extra = {}) => ({ act: 'hold', why: 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200), ...extra });
+    // the agent's own list refusing the run (op-not-allowed, said by the agent itself) is commands-off, by its name; anything else the door's
+    const refused = (e, extra = {}) => ({ act: 'hold', why: e && e.code === 'op-not-allowed' ? 'commands-off' : 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200), ...extra });
     let r;
     try { r = await run(UC.readLine(), 10000); } catch (e) { return refused(e); }
     const v = UC.verdictOfRead(String((r && r.stdout) || ''));
