@@ -18426,7 +18426,8 @@ export default {
   "Still running. VibeSpace leaves them alone — End one here if it is yours.": "まだ実行中です。VibeSpace はそのままにします — あなたのものなら、ここで終了できます。",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)
   "A conversation's browser": "会話のブラウザー",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)
   "A browser of a profile this VibeSpace does not have": "この VibeSpace にないプロフィールのブラウザー",   // 主开发 r10448 (5): never «can no longer name» of a browser this hub never named (lane bl-vault)
-  "It belongs to another VibeSpace: it carries that VibeSpace's own mark.": "別の VibeSpace のブラウザーです：その VibeSpace 自身の印が付いています。",   // 主开发 r10448 (5) (lane bl-vault)
+  "It carries a VibeSpace mark other than the one this VibeSpace holds now — whose browser it is could not be told.": "この VibeSpace が今持っている印とは別の VibeSpace の印が付いています — 誰のブラウザーかは判断できませんでした。",   // 主开发 r10448 (5) / r10631 S4 (lane bl-vault): what the hub cannot know is never «another VibeSpace's mark»
+  "This list changed — nothing was ended; open it again to see what it holds now": "この一覧は変わりました — 何も終了していません。今の内容を見るには開き直してください",   // 主开发 r10631 S5 (lane bl-vault): the list's «changed» answer, worded
   "VibeSpace could not tell whether it started this browser — it may be from before an update, or another VibeSpace's.": "VibeSpace はこのブラウザーを自分が起動したか判断できませんでした — 更新前のものか、別の VibeSpace のものかもしれません。",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)
   "Nothing shows VibeSpace started it: it may be your own browser or another program's.": "VibeSpace が起動した形跡はありません：あなた自身のブラウザーか、別のプログラムのものかもしれません。",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)
   "End this browser?": "このブラウザーを終了しますか？",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)

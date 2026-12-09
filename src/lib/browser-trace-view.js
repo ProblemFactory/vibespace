@@ -1190,7 +1190,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     // row B-456e U1 (r9826 (4)): THE PERSON's END of a browser set aside — ONE confirm that says whose it may be, then the owner's door
     'end-held': async (r) => {
       const h = heldOf(r.id) || {};
-      const whose = h.whose === 'another' && h.other ? t('It may belong to the VibeSpace at {folder}.', { folder: String(h.other) }) : h.whose === 'another' ? t("It belongs to another VibeSpace: it carries that VibeSpace's own mark.") : h.whose === 'pending' ? t('It may belong to the VibeSpace this data folder was copied from, or be this one\'s from before a move.') : h.whose === 'program' ? t('It carries no VibeSpace launch mark: it may be your own browser or another program\'s.') : t('VibeSpace could not prove which VibeSpace started it.');
+      const whose = h.whose === 'another' && h.other ? t('It may belong to the VibeSpace at {folder}.', { folder: String(h.other) }) : h.whose === 'another' ? t("It carries a VibeSpace mark other than the one this VibeSpace holds now — whose browser it is could not be told.") : h.whose === 'pending' ? t('It may belong to the VibeSpace this data folder was copied from, or be this one\'s from before a move.') : h.whose === 'program' ? t('It carries no VibeSpace launch mark: it may be your own browser or another program\'s.') : t('VibeSpace could not prove which VibeSpace started it.');
       const yes = await showConfirmDialog({ title: t('End the browser of {label}?', { label: String(r.label || r.id) }), message: [whose, t('Its processes are ended by their identity; its tabs close, the logins in its folder stay. Nothing else is touched.')].join(' '), confirmText: t('End it') });
       if (!yes) return;
       const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/end-held`, jsonInit('POST'), t('Could not end the browser'));
@@ -1331,7 +1331,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   /** 主开发 r10248 (2), row B-456e: whose a listed browser may be — plain words, as far as it is known (no «mark», no number) */
   function unprovenWhose(e) {
     if (e && e.whose === 'another' && e.other) return t('It may belong to the VibeSpace at {folder}.', { folder: String(e.other) });
-    if (e && e.whose === 'another') return t("It belongs to another VibeSpace: it carries that VibeSpace's own mark.");   // 主开发 r10448 (5): its own command line carries another hub's id
+    if (e && e.whose === 'another') return t("It carries a VibeSpace mark other than the one this VibeSpace holds now — whose browser it is could not be told.");   // 主开发 r10448 (5) / r10631 S4: its own command line carries an id that is not the one this folder holds now — said as far as it is known (a gone hub's, or this folder's own id lost with its file, cannot be told apart)
     if (e && e.whose === 'program') return t("Nothing shows VibeSpace started it: it may be your own browser or another program's.");
     return t("VibeSpace could not tell whether it started this browser — it may be from before an update, or another VibeSpace's.");
   }
@@ -1346,7 +1346,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     end.onclick = async () => {
       const yes = await showConfirmDialog({ title: t('End this browser?'), message: [unprovenWhose(e), t('Its processes are ended by their identity; its tabs close, the logins in its folder stay. Nothing else is touched.')].join(' '), confirmText: t('End it') });
       if (!yes) return;
-      const res = await act(`/api/browser/unproven/${encodeURIComponent(String(e.token || ''))}/end`, jsonInit('POST'), t('Could not end the browser'));
+      const res = await act(`/api/browser/unproven/${encodeURIComponent(String(e.token || ''))}/end`, jsonInit('POST'), t('Could not end the browser'), (r) => (r && r.code === 'list_changed' ? t('This list changed — nothing was ended; open it again to see what it holds now') : null));   // 主开发 r10631 S5: the code, in the page's own words
       const rs = res ? String(res.result || '') : '';
       const notEnded = rs === 'unproven' ? t('Not ended — that process number now belongs to another process') : rs === 'survived' ? t('Not ended — the browser did not exit') : null;
       if (res) showToast(notEnded || (rs === 'gone' ? t('That browser had already exited — nothing to end') : t('Ended that browser')), { duration: notEnded ? 6000 : 4000 });

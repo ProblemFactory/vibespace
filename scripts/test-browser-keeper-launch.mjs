@@ -744,7 +744,11 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
     fs.mkdirSync(RD, { recursive: true });
     if (spawnSync('tar', ['-x', '-C', RD], { input: tarball }).status === 0) {
       fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(RD, 'node_modules'));
-      RK = require(path.join(RD, 'src/server/browser-keeper.js')); RF = require(path.join(RD, 'src/browser-facts.js'));
+      RF = require(path.join(RD, 'src/browser-facts.js'));
+      // 主开发 r10631, THE FENCE: the release's keeper reads its OWN facts module — its whole-table reads (the marked-browser walk, the daemon
+      // census) see only this run's processes (none of the machine's), on THAT module object; its ends are recorded, never made
+      { const relMarked = RF.markedBrowsers; RF.markedBrowsers = async (...a) => (await relMarked(...a)).filter(() => false); RF.daemonRows = async () => []; }
+      RK = require(path.join(RD, 'src/server/browser-keeper.js'));
     }
   } catch { RK = null; }
   if (!RK) console.log(`  ⊘ SKIP r10448 (b) on the attach road — the release's own tree (${REL_SHA}) could not be read from this checkout's git: named, never green by absence`);
@@ -752,7 +756,7 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
     const relFlush = () => { try { require(path.join(RD, 'src/store-writer.js')).storeWriter().flushSync(); } catch { } };
     const updScene = async (Knew, tag) => {
       const DU = path.join(S, `data-upd-${tag}`); fs.mkdirSync(DU, { recursive: true });
-      const mkU = (Kmod, Fm) => Kmod.create({ dataDir: DU, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: Fm.createBrowserRuntime({ env: rtEnv }), facts: Fm.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE });
+      const mkU = (Kmod, Fm) => Kmod.create({ daemonTable: async () => [], endIdentity: async () => 'unproven', dataDir: DU, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: Fm.createBrowserRuntime({ env: rtEnv }), facts: Fm.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE });
       setMode('ok');
       let kR = mkU(RK, RF);
       const pU = kR.createProfile({ label: `Upd ${tag}` }, { owner: { kind: 'instance', id: null } });

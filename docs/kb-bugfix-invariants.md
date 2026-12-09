@@ -11727,11 +11727,26 @@ INVARIANTS:
   real path: by its words when they name this folder (its configured path, or its real path resolved once at the keeper's start), else
   by the real path of the folder it names. Every read of a path another process names is OFF THE LOOP and BOUNDED (the keeper's path
   reads: a read not answered in 2 s counts as not read — never proven; none under a storage mount); until read, such a record is this
-  hub's to act on by NO identity, and the boot and every start wait for the reads. A record SET ASIDE after the reads carries no path mark (its held field alone tells whose it is): the reads' close holds again only a record still waiting, never one the reads proved another's. THE LIMIT: no file is held open on this road, so a
+  hub's to act on by NO identity, and the boot and every start wait for the reads. A read NOT ANSWERED (its bound passed, or a storage
+  root refused before the call) is «not read» — never «no» — and its record is held «not proven», never named another VibeSpace's (主开发
+  r10631 S1). «BOUNDED» IS THE WAIT, not the read: a call that hangs on a path that is no storage root keeps ONE pool thread until the
+  system answers it — one per distinct folder or file the records name; the hub's pool holds 32 (server.js UV_THREADPOOL_SIZE), so that
+  many hung paths would hold every file call of the hub's process. The records are proven again before the reads' close even when no read
+  ran (r10631 S3: a record every read skipped is judged by what is known now). A folder plainly MOVED (the machine read its old place:
+  no such folder there) — a config under its old path is this folder's own (r10631 S2); never the person's word over a place that
+  holds one. A record SET ASIDE after the reads carries no path mark (its held field alone tells whose it is): the reads' close holds again only a record still waiting, never one the reads proved another's. THE LIMIT: no file is held open on this road, so a
   data folder MOVED while its daemons run, a COPY then put in its old place, and an update: an UNSTAMPED driver record is told apart by
   neither hub — the copy is judged a copy and adopts nothing unstamped; the moved one finds its daemon naming the old place, now the
   copy's, and sets it aside as that VibeSpace's — so both set it aside, each with the person's End (it needs a move, a copy in the old
-  place and an update, all while the daemons run). A STAMPED record is told apart by its stamp. A RECORD WITH NO RECORDED START cannot
+  place and an update, all while the daemons run). A STAMPED record is told apart by its stamp. THE SAME EVIDENCE stands in two more cells,
+  judged alike (主开发 r10639): held «not proven», never another's, no folder named the hub cannot know, its End behind the confirm —
+  (a) a browser a folder started during a DOUBT, stamped with the id it then shared, read after a restart by that folder judged a copy
+  at its load (its process names the copy's own folder, as a moved original's from before its move would); (b) an UNSTAMPED browser
+  naming a folder judged a copy at its load (a downgrade). So under a copy a record stamped with the id it SHARED (`prior` in its id
+  file, kept in every later life) is told by its own process facts, never by that stamp: another folder's ⇒ that VibeSpace's, its
+  folder named; this folder's, or not read ⇒ «not proven». A held record's folder comes from its own facts only (never «copied
+  from»), and a hold decided by a kind the next start may not share (a copy at its load, the doubt, the away) is WRITTEN: as «mine»
+  the next start would adopt what may be the other hub's browser. A RECORD WITH NO RECORDED START cannot
   stand ready where a machine reads process starts: the release's own writer (src/server/browser-keeper.js at .438, the three
   launch sites: rec.starttime = launchStart(pid), and a null start with starts readable marks the launch FAILED) — it stands only on a
   machine with no process facts, where the proof adopts it once, as the release did (a limit already said).
@@ -11739,17 +11754,24 @@ INVARIANTS:
   refused and kept (keepHolder; the scan's keep — every hit, not only the first) and (b) the start's scan's finds: a Chrome carrying a
   launch mark, NO hub id, no live daemon above it, no record of this registry naming it by number and start, its folder under this user's
   ~/.agent-browser or this data folder. A browser carrying ANOTHER VibeSpace's id that stands in no door's way is NOT listed — by the start's
-  scan, nor by the scan by a conversation's mark (r10448 (4)) — (a person with
+  scan, nor by the scan by a conversation's mark (r10448 (4); that half has its own leg and red, r10631 S6) — (a person with
   two hubs never sees the other's healthy browsers offered an End); one this hub proves by its record never is (the update scene: the list
   empty, nothing said). AN EMPTY LIST SHOWS NOTHING AT ALL. The scan runs ONCE at the installed keeper's start — bounded, off the loop, it
   SIGNALS NOTHING, no timer repeats it; a suite's keeper scans when a leg asks. Each row: whose it may be in plain words, «End it…» behind a
   confirm that names whose, the End by number AND start (endProcess), its handle a token (no process number in any view or answer) —
   never reused across a restart (r10448 (2): a run's own letters before its count; a press on another run's name answers «this list
-  changed» and ends nothing). THE WORDS SAY WHAT WAS READ (r10448 (5)): a holder whose own command line carries another hub's id is said
-  as another VibeSpace's; «could not tell» only where nothing told; a row whose mark names no profile here is «a browser of a profile this
+  changed» — so does a name from before the update, u and its count, r10631 S5 — in the page's own words, and ends nothing). THE WORDS
+  SAY WHAT WAS READ (r10448 (5); r10631 S4): a holder whose own command line carries another hub's id is said as another VibeSpace's;
+  a mark that is not the one this folder holds NOW, whose hub cannot be told, is said as such — never «another VibeSpace's mark» of what
+  the hub cannot know (a gone hub's id; this folder's own id lost with its file; with this folder's own id unread no id is another's); «could not tell» only where nothing told; a row whose mark names no profile here is «a browser of a profile this
   VibeSpace does not have». A record set aside is released only over identities READ dead (r10448 (1): an empty list proves nothing).
-  The list is the net of a rarer order too (r10248 (3): line 6, a third kind of proof, NOT BUILT): a browser started during the doubt
-  whose own witness does not prove it here after the answer «copy» keeps the old mark on its record (not this hub's) — refused and kept
+  THE OWN HAND closes r10248 (3)'s rarer order (主开发 r10631 (1)): WHAT A HUB STARTED IN THIS LIFE IT KNOWS BY ITS OWN HAND — each local
+  launch site notes the identity it started (the driver's daemon, the attach road's Chrome; test-browser-keeper's census names a site
+  that forgets), and at the answer «a copy» those are restamped with the new id WITHOUT asking the machine. The machine's proof (an
+  environment, an open file, a path) is for what an EARLIER life or ANOTHER hub left, and only that: at «a copy» the records the load
+  held pending are judged by their own process facts, read off the loop — this folder's ⇒ released and restamped; another place's ⇒
+  that VibeSpace's, its folder named from its own facts; not read ⇒ held «not proven». Before it the list was the net of that order
+  (r10248 (3): line 6): a browser started during the doubt whose own witness did not prove it here after the answer «copy» keeps the old mark on its record (not this hub's) — refused and kept
   at the first door it meets (a start, the heal, the reaper's folder pass) and listed there with its End. A retired conversation, or a
   restart, no longer takes a leaked Chrome's door away: the scan finds it again (no record of this registry names it any more).
 - **What one ordinary hub no longer ends by itself:** only browsers launched BEFORE the update (no switch) — and, after it, one started

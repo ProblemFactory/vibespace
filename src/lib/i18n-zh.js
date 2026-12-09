@@ -18427,7 +18427,8 @@ export default {
   "Still running. VibeSpace leaves them alone — End one here if it is yours.": "它们仍在运行。VibeSpace 不会动它们——如果是你的，可以在这里结束它。",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)
   "A conversation's browser": "一个对话的浏览器",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)
   "A browser of a profile this VibeSpace does not have": "一个这个 VibeSpace 没有的配置的浏览器",   // 主开发 r10448 (5): never «can no longer name» of a browser this hub never named (lane bl-vault)
-  "It belongs to another VibeSpace: it carries that VibeSpace's own mark.": "它属于另一个 VibeSpace：它带着那个 VibeSpace 自己的标记。",   // 主开发 r10448 (5) (lane bl-vault)
+  "It carries a VibeSpace mark other than the one this VibeSpace holds now — whose browser it is could not be told.": "它带着一个 VibeSpace 标记，但不是这个 VibeSpace 现在持有的那个——无法判断它是谁的浏览器。",   // 主开发 r10448 (5) / r10631 S4 (lane bl-vault): what the hub cannot know is never «another VibeSpace's mark»
+  "This list changed — nothing was ended; open it again to see what it holds now": "这个列表已经变了——没有结束任何浏览器；请重新打开它，查看它现在的内容",   // 主开发 r10631 S5 (lane bl-vault): the list's «changed» answer, worded
   "VibeSpace could not tell whether it started this browser — it may be from before an update, or another VibeSpace's.": "VibeSpace 无法判断这个浏览器是不是它启动的——它可能来自更新之前，或属于另一个 VibeSpace。",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)
   "Nothing shows VibeSpace started it: it may be your own browser or another program's.": "没有迹象表明是 VibeSpace 启动了它：它可能是你自己的浏览器，或另一个程序的。",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)
   "End this browser?": "结束这个浏览器？",   // row B-456e merged unit, 主开发 r10248 (2): THE LIST (lane bl-vault)

@@ -32,6 +32,18 @@ const PI = require('../src/proc-identity.js');
 const LIMITS = require('../src/keeper-limits.js');
 const SW = require('../src/store-writer.js');
 const { ok, report } = checker();
+// 主开发 r10725: A THROW NEVER ENDS THIS SUITE IN SILENCE. Each named block runs through hmBlock: a throw there is a named red (what
+// could not be built, and that the legs after it in that block did not run), and the suite goes on; an unexpected throw anywhere else
+// still ends the process, and its exit line names every block not reached. The close says what did not run
+const hmAhead = new Set(['D4 conversation scan (r10631 S6)', 'THE UPDATE SCENE, the driver road (r10448 (b))', 'THE WALK, the proof table as data (r10631 (2))']), hmNotRun = [];
+let hmClosed = false;
+process.on('exit', () => { if (!hmClosed) console.log(`✗ test-hub-mark ENDED BY A THROW (the error above): every leg after the last line printed did not run — of its named blocks: ${[...hmAhead].join(' · ') || 'none ahead'}`); });
+const hmBlock = async (name, fn, fin = null) => {
+  hmAhead.delete(name);
+  try { await fn(); }
+  catch (e) { hmNotRun.push(name); ok(false, `${name} COULD NOT BE BUILT — it threw «${String((e && e.message) || e).slice(0, 200)}»: the legs after that line in it did not run`, String((e && e.stack) || e).split('\n').slice(0, 4).join(' | ')); }
+  finally { if (fin) { try { fin(); } catch { /* the block's own restore */ } } }
+};
 const REPO = new URL('..', import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -281,7 +293,7 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const idB = idOf(B.D); B.k.shutdown(); flush();
   const clB = JSON.parse(fs.readFileSync(claimOf(idB), 'utf8')); fs.writeFileSync(claimOf(idB), JSON.stringify({ ...clB, start: -1 }));
   const DM2 = path.join(ROOT, `moved-${++seq}`); fs.renameSync(B.D, DM2);
-  const noMove = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    if (r.answer === 'gone') { hubSay('moved',", "    if (false) { hubSay('moved',", 'the move'), 'nomove');
+  const noMove = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    if (r.answer === 'gone') { hub.movedFrom = hub.oldPath; hubSay('moved',", "    if (false) { hub.movedFrom = hub.oldPath; hubSay('moved',", 'the move'), 'nomove');   // 主开发 r10631 S2: the move's line names its old place
   const kR = noMove.create ? mk(noMove, DM2) : null; if (kR) await kR.boot(); const recR = kR ? kR._reg().browsers[B.p.id] : null;
   ok(!(recR && !recR.held && recR.state === 'ready'), 'RED (a move never proven): the moved hub leaves its own running browser set aside — the move row is red on it', { held: recR && recR.held && recR.held.whose });
   if (kR) { try { await kR.endHeld(B.p.id); } catch { } kR.shutdown(); } flush();
@@ -650,6 +662,8 @@ const ID1 = HM.mintHubId(), ID2 = HM.mintHubId();
 const realScan = BF.keeperMarkedBrowsers;
 const ownPids = () => new Set(holders.map((c) => c.pid));
 BF.keeperMarkedBrowsers = async (o) => (await realScan(o)).filter((h) => ownPids().has(h.pid));
+const realMarked = BF.markedBrowsers;   // 主开发 r10631: the conversation's scan door too (scanDoor's walk) — THIS run's own processes only
+BF.markedBrowsers = async (...a) => (await realMarked(...a)).filter((h) => ownPids().has(h.pid));
 const freshKeeper = async (Kmod, tag) => { const D = path.join(ROOT, `m-${tag}-${++seq}`); fs.mkdirSync(D, { recursive: true }); const k = mk(Kmod, D); await k._facts.probeVersion(); k.list(); return { D, k }; };
 const waitGone = async (pid, ms = 2500) => { for (let t = 0; t < ms && alive(pid); t += 50) await sleep(50); return !alive(pid); };
 // ── THE SWITCH AT A SETTLED HUB: this hub's id beside the profile's mark proves the holder; another id or none does not (refused, kept, listed) ──
@@ -880,8 +894,8 @@ const doubtStartScene = async (Kmod, tag) => {
 {
   const DS = await doubtStartScene(K, 'r');
   ok(DS.kind0 === 'doubt' && DS.started === true && DS.hub0 === DS.idA && DS.answered && !!DS.idNew && DS.idNew !== DS.idA && DS.hub1 === DS.idNew && !DS.held && DS.alive,
-    '主开发 r10448 (7), owed since r10242: a browser this hub started DURING THE DOUBT (stamped with the shared id) is restamped with the copy\'s own id when the person answers «copy» — by its own daemon naming THIS folder\'s config, never by a clock — and runs on', DS);
-  const noWitness = MU.load('src/server/browser-keeper.js', anchored(kSrc, '    if (cfg && facts.configHere(cfg) === true) return true;', '    if (false) return true;   /* RED: no witness of the doubt\'s own browser */', 'the doubt\'s witness'), 'ds-no-witness');
+    '主开发 r10448 (7), owed since r10242: a browser this hub started DURING THE DOUBT (stamped with the shared id) is restamped with the copy\'s own id when the person answers «copy» — by the hub\'s OWN HAND (it started it in this life: 主开发 r10631 (1)), never by a clock or a question to the machine — and runs on', DS);
+  const noWitness = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      if (rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); }', '      /* RED: the hub\'s own hand forgotten at the answer */', 'the own hand at «copy»'), 'ds-no-witness');   // 主开发 r10631 (1)
   const DSr = await doubtStartScene(noWitness, 'r-red');
   ok(DSr.hub1 === DSr.idA, 'RED (no witness of the doubt\'s own browser) — it keeps the shared id after «copy»: a browser this hub started is the original\'s by its stamp; the restamp leg is red on it', DSr);
 }
@@ -923,6 +937,33 @@ const emptyHeldScene = async (Kmod, tag) => {
   const EHr = await emptyHeldScene(everyNothing, 'e-red');
   ok(EHr.held === false, 'RED (an every over nothing, as the merged unit stood) — the record with no identity is released at the next load; the (1) leg is red on it', EHr);
 }
+// ── 主开发 r10631 S6: D4's CONVERSATION HALF, a leg of its own — the conversation's scan (its daemon gone, the browser found by the
+// conversation's own mark) lists NO browser carrying a hub id, as the start's scan does; one carrying none is listed for the person's End.
+// RED: the skip cut — the browser carrying another hub's id is listed by this hub's scan ──
+const convScanScene = async (Kmod, tag) => {
+  const D = path.join(ROOT, `d4-${tag}-${++seq}`); fs.mkdirSync(D, { recursive: true });
+  let k = mk(K, D); await k._facts.probeVersion(); await k.boot(); const hubId = k.hubMark().id; k.shutdown(); flush();
+  const id = `bp-d4${(seq % 0xffffff).toString(16).padStart(6, '0')}`, key = BP.mintBrowserKey((0xd4000000 + seq).toString(16)), mark = `vs-d4-${seq}`;
+  const t = spawn('true'); await new Promise((r) => t.on('exit', r));   // its daemon: a number read dead
+  const regF = path.join(D, 'browser-profiles.json'); let doc = {}; try { doc = JSON.parse(fs.readFileSync(regF, 'utf8')); } catch { doc = {}; }
+  doc.profiles = [...(doc.profiles || []), BP.newProfileRecord({ id, label: `(ephemeral) D4 ${tag}`, dir: null, ephemeral: true, owner: { kind: 'conversation', id: key }, now: Date.now() - 60e3 })];
+  doc.browsers = { ...(doc.browsers || {}), [id]: { profileId: id, state: 'ready', pid: t.pid, starttime: 1, mark, hub: hubId, ns: `vs-${key}`, startedAt: Date.now() - 60e3 } };
+  fs.writeFileSync(regF, JSON.stringify(doc));
+  const other = HM.mintHubId();
+  const hA = await holderOf(path.join(ROOT, `d4h-a-${seq}`), mark, null, [BP.hubMarkArg(other)]);   // carries ANOTHER hub's id beside the mark
+  const hB = await holderOf(path.join(ROOT, `d4h-b-${seq}`), mark, null);                          // carries the mark and no hub id
+  k = mk(Kmod, D); await k._facts.probeVersion(); await k.boot();
+  const out = { listed: k.unprovenBrowsers().length, aliveA: alive(hA.pid), aliveB: alive(hB.pid) };
+  k.shutdown(); flush(); hA.kill(); hB.kill();
+  return out;
+};
+await hmBlock('D4 conversation scan (r10631 S6)', async () => {
+  const C4 = await convScanScene(K, 'c');
+  ok(C4.listed === 1 && C4.aliveA && C4.aliveB, '主开发 r10631 S6, D4\'s CONVERSATION HALF: a conversation whose daemon is gone, its browsers found by its own mark — the one carrying ANOTHER hub\'s id is not listed by this hub\'s scan (and left running), the one carrying no id is listed once for the person\'s End', C4);
+  const noSkip = MU.load('src/server/browser-keeper.js', anchored(kSrc, "      if (B.hubMarksOf(h.cmdline || '').length) continue;\n", '', 'the conversation scan\'s hub-id skip'), 'd4-no-skip');
+  const C4r = await convScanScene(noSkip, 'c-red');
+  ok(C4r.listed === 2, 'RED (the conversation scan\'s hub-id skip cut) — the browser carrying another hub\'s id is listed by this hub\'s scan with an End; the D4 conversation leg is red on it', C4r);
+});
 // ── 主开发 r10448 (b): THE UPDATE SCENE IN A PERSON's OWN ORDER — THE DRIVER ROAD. Start, use, restart, use under THE RELEASE itself (its own
 // tree, read from git into this run's scratch — 2.369.436's, 7a58503bd, an ancestor of this unit: the hotfixes .437 and .438 change none
 // of the 120 files the release's keeper loads, so it IS the keeper a person on .438 runs; its keeper writes the record and the config, unstamped, as it does), then THE
@@ -931,6 +972,11 @@ const emptyHeldScene = async (Kmod, tag) => {
 // browser alive and answering. RED: the time clause restored (the config's change time after the daemon's start — the fact it tripped on) ──
 const REL_SHA = '7a58503bd0b512ac30e1f9b109271d56b2d579c7';   // 2.369.436: its keeper's files are .438's, byte for byte
 const REL_DIR = path.join(ROOT, 'release-436');
+// 主开发 r10693's question to the readers: does the release's keeper read the machine's table by any road other than the two fenced? Read
+// from its tree (every file its require graph loads, each /proc listing): two more, both in cli-identity — readChildPids (a parent index,
+// via a browser's usage read) and sessionIndex (the display keeper's sessions) — fenced here on the release's own module object; the
+// marker census of the display keeper is reached only through its own display sessions (not this road). Every read is COUNTED
+const relReads = { markedBrowsers: 0, daemonRows: 0, readChildPids: 0, sessionIndex: 0 };
 const releaseKeeper = (() => {
   try {
     const tarball = execFileSync('git', ['-C', REPO, 'archive', '--format=tar', REL_SHA, 'src', 'package.json'], { maxBuffer: 256 << 20, env: gitEnvFrom(process.env), stdio: ['ignore', 'pipe', 'ignore'] });
@@ -938,15 +984,27 @@ const releaseKeeper = (() => {
     const x = spawnSync('tar', ['-x', '-C', REL_DIR], { input: tarball });
     if (x.status !== 0) return null;
     fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(REL_DIR, 'node_modules'));
+    // 主开发 r10631, A MUST OF THE LEG's OWN FENCE: the release's keeper requires ITS OWN facts module (this folder's copy, never the
+    // suite's): its whole-table reads — the marked-browser walk, the daemon census — are fenced on THAT module object to this run's own
+    // processes, as the tip's keepers are (it reads them at call time: `F.markedBrowsers`, `F.daemonRows`); its ends are recorded, never made
+    const RF0 = require(path.join(REL_DIR, 'src/browser-facts.js'));
+    const relMarked = RF0.markedBrowsers;
+    RF0.markedBrowsers = async (...a) => { relReads.markedBrowsers++; return (await relMarked(...a)).filter((h) => ownPids().has(h.pid)); };
+    RF0.daemonRows = async () => { relReads.daemonRows++; return []; };
+    const RC0 = require(path.join(REL_DIR, 'src/cli-identity.js'));
+    RC0.readChildPids = () => { relReads.readChildPids++; return []; };   // a pid's children: none of the machine's (a usage read sees no tree)
+    RC0.sessionIndex = () => { relReads.sessionIndex++; return { root: '/proc', at: Date.now(), bySid: new Map() }; };
     return require(path.join(REL_DIR, 'src/server/browser-keeper.js'));
   } catch { return null; }
 })();
 const relFlush = () => { try { require(path.join(REL_DIR, 'src/store-writer.js')).storeWriter().flushSync(); } catch { } flush(); };
 const PAGES = { pageAsk: async () => ({ list: true, pages: [{ targetId: 'T0000001', url: 'https://app.example/', answered: true, reached: true }] }) };   // its page answers, as a live browser's does
+const relEnds = [];   // every end the release's keeper would make: recorded, never made (its census sees no row anyway)
+const relMk = (D) => mk(releaseKeeper, D, { ...PAGES, endIdentity: async (pid) => { relEnds.push(pid); return 'unproven'; } });
 const updateDriverScene = async (Knew, tag) => {
   const D = path.join(ROOT, `upd-drv-${tag}-${++seq}`); fs.mkdirSync(D, { recursive: true });
   // 1. START, under the release
-  let kR = mk(releaseKeeper, D, PAGES); await kR._facts.probeVersion(); await kR.boot();
+  let kR = relMk(D); await kR._facts.probeVersion(); await kR.boot();
   const P = kR.createProfile({ label: `Upd ${tag}` }, { owner: { kind: 'instance', id: null } });
   await kR.start(P.id);
   const r1 = { ...(kR._reg().browsers[P.id] || {}) }, t1 = Date.now();
@@ -955,7 +1013,7 @@ const updateDriverScene = async (Knew, tag) => {
   try { await kR.start(P.id); } catch { }
   kR.shutdown(); relFlush();
   // 3. RESTART, under the release: the daemon outlives it, the boot's first call rewrites its config — and 4. USE again
-  kR = mk(releaseKeeper, D, PAGES); await kR._facts.probeVersion(); await kR.boot();
+  kR = relMk(D); await kR._facts.probeVersion(); await kR.boot();
   try { await kR.start(P.id); } catch { }
   const r3 = { ...(kR._reg().browsers[P.id] || {}) };
   kR.shutdown(); relFlush();
@@ -971,7 +1029,7 @@ const updateDriverScene = async (Knew, tag) => {
   return out;
 };
 if (!releaseKeeper) console.log(`  ⊘ SKIP 主开发 r10448 (b), THE UPDATE SCENE on the driver road — the release's own tree (${REL_SHA}) could not be read from this checkout's git: named, never green by absence`);
-else {
+else await hmBlock('THE UPDATE SCENE, the driver road (r10448 (b))', async () => {
   const UD = await updateDriverScene(K, 'u');
   ok(UD.release.stamp === null && UD.release.state3 === 'ready' && UD.release.samePid && UD.rewritten === true && UD.kind === 'mine' && UD.state === 'ready' && UD.stamped && !UD.held && UD.listed === 0 && UD.said === 0 && UD.filed === 0 && UD.alive,
     '主开发 r10448 (b) THE UPDATE SCENE, THE DRIVER ROAD, in a person\'s own order: started, used, restarted and used under THE RELEASE (its record unstamped, its config rewritten by the boot\'s first call after the daemon started), then the update — the browser is this hub\'s by its recorded process naming this folder\'s config: adopted, stamped, the list EMPTY, nothing set aside, nothing said, alive and answering', UD);
@@ -982,8 +1040,274 @@ else {
   const timeK = MU.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(timeFile)})`, 'the keeper asks the one mark'), 'upd-time');
   const UDr = await updateDriverScene(timeK, 'u-red');
   ok(UDr.held === true || UDr.listed > 0, 'RED (the time clause restored, as the merged unit stood) — the config the hub itself rewrote at the run\'s first call is «newer» than the daemon: the person\'s own long-lived browser is SET ASIDE at the update; the update leg is red on it', UDr);
+  console.log(`  · the release keeper's whole-table reads in this scene, each fenced to this run's processes (主开发 r10693): ${Object.entries(relReads).map(([k, v]) => `${k} ${v}`).join(' · ')}; its ends recorded, never made: ${relEnds.length}`);
+});
+// ══ 主开发 r10631 (2) THE PROOF TABLE IS DATA — THE WALK. Every cell built with stand-ins, the truth known by construction: the ROAD (driver,
+// attach) × WHO REALLY STARTED IT (this hub in this life · this hub in an earlier life with the id · the release before the id · another
+// folder's hub · a copy's launch seen by its original · nobody alive · the readers' rows: a config naming no data folder, a path read not
+// answered) × WHAT THE HUB IS (mine, new, a copy at the load, the doubt, away, a plain move) × WHAT COMES NEXT (the load, a restart; in the
+// doubt the answers «a copy» / «mine», each then a restart). Each cell is judged against the truth the leg built, never the product's
+// words; every combination of the table is built or collapsed by name with its reason (printed). The readers' three rows (r10631 page):
+// (i) no-folder, (ii) unanswered, (iii) a record stamped with THIS id under the doubt (the earlier-id·doubt cells).
+// REDS, each on its own cell: this tip's must, r10448 M1, r10448 M2 ══
+const walkSPK = require('../src/storage-path.js'), walkDA = require('../src/desktop-apps.js');
+const walkBin = path.join(ROOT, 'walk-bin'); fs.mkdirSync(walkBin, { recursive: true });
+const walkStore = path.join(ROOT, 'walk-store');   // planted as a STORAGE root for one cell at a time (row (ii)): a path under it is never read
+// the attach road's stand-ins (test-browser-keeper-launch's, cut to what the walk needs; no X, no real browser): a fake Chrome serving its
+// /json/version and writing its NEW DevToolsActivePort; a fake display keeper with the five methods
+fs.writeFileSync(path.join(walkBin, 'google-chrome'), `#!${process.execPath}
+const http = require('http'), fs = require('fs'), path = require('path');
+const udd = (process.argv.slice(2).find((a) => a.startsWith('--user-data-dir=')) || '').slice(16);
+process.on('SIGTERM', () => process.exit(0));
+const srv = http.createServer((q, r) => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ Browser: 'Chrome/154.0.8037.57', webSocketDebuggerUrl: 'ws://127.0.0.1:' + srv.address().port + '/devtools/browser/walk-0001' })); });
+srv.listen(0, '127.0.0.1', () => setTimeout(() => { if (udd) fs.writeFileSync(path.join(udd, 'DevToolsActivePort'), srv.address().port + '\\n/devtools/browser/walk-0001\\n'); }, 15));
+`, { mode: 0o755 });
+const walkDisplays = new Map(); let walkDn = 0;
+const walkDK = {
+  facts: async () => ({ bins: { xpra: '/usr/bin/xpra', xauth: '/usr/bin/xauth' } }),
+  launchDisplay: async (body) => { const id = `da-walk-${++walkDn}`; const r = { id, kind: walkDA.DISPLAY_FOR_BROWSER, forBrowser: body.forBrowser, state: 'ready', display: ':' + (300 + walkDn), label: walkDA.displayForBrowserLabel(body.label) }; walkDisplays.set(id, r); return { ...r }; },
+  x11EnvFor: (id) => (walkDisplays.has(id) ? { DISPLAY: walkDisplays.get(id).display, XAUTHORITY: path.join(ROOT, `walk-xauth-${id}`) } : null),
+  stop: async (id) => { const r = walkDisplays.get(id); walkDisplays.delete(id); return r ? { ...r, state: 'exited' } : null; },
+  liveRecords: () => [...walkDisplays.values()],
+};
+const walkAttachEnv = () => ({ PATH: `${walkBin}:${PATH_ENV}`, HOME, FAKE_AB_STATE: AB, FAKE_AB_VERSION: '0.38.2' });   // the driver the attach road was measured on
+// a process this run started, by its number AND its start: a number alone is never ended (its start is read again first)
+const walkSame = (pid, start) => Number.isInteger(pid) && pid > 0 && start != null && String(PI.starttimeOf(pid)) === String(start);
+const walkEnds = await import('./lib/ends-by-identity.mjs');   // the kill law in a suite: by pid AND start, read again at the signal
+const walkKill = (pid, start) => { const now = walkSame(pid, start) ? walkEnds.idOf(pid) : null; if (now && String(now.starttime) === String(start)) walkEnds.endId(now, 'SIGKILL'); };
+const walkIds = (rec) => { const r = rec || {}, h = r.held || {}; return [[r.pid, r.starttime], [r.browser && r.browser.pid, r.browser && r.browser.starttime], [h.pid, h.starttime], [h.browser && h.browser.pid, h.browser && h.browser.starttime]].filter(([p, s]) => Number.isInteger(p) && p > 0 && s != null).map(([pid, start]) => ({ pid, start })); };
+const walkLiveHolder = (c) => (!!c && Number.isInteger(c.pid) && (c.walkStart !== undefined ? walkSame(c.pid, c.walkStart) : c.exitCode === null && c.signalCode === null));
+/** a browser the PRODUCT launched in a cell is this run's own: the scans may see it (ownPids), the exit ends it by number and start */
+const walkHold = (x) => { if (x && !holders.some((c) => c.pid === x.pid && walkLiveHolder(c))) holders.push({ pid: x.pid, walkStart: x.start, kill: () => walkKill(x.pid, x.start) }); };
+// the walk's scans read THIS run's own processes only: the scan is handed a /proc of its own (one link per live process this run started) —
+// the machine's whole table is never walked; the suite's own wrappers come back at the walk's end
+const walkSuiteScan = BF.keeperMarkedBrowsers, walkSuiteMarked = BF.markedBrowsers;
+const walkProcRoot = () => { const d = path.join(ROOT, `walk-proc-${++seq}`); fs.mkdirSync(d, { recursive: true }); for (const c of holders) if (walkLiveHolder(c)) { try { fs.symlinkSync(`/proc/${c.pid}`, path.join(d, String(c.pid))); } catch { } } return d; };
+BF.keeperMarkedBrowsers = async () => (await realScan({ procRoot: walkProcRoot() })).filter((h) => ownPids().has(h.pid));
+BF.markedBrowsers = async (v) => (await realMarked(v, { procRoot: walkProcRoot() })).filter((h) => ownPids().has(h.pid));
+/** a driver daemon's stand-in: a `sleep` whose environment names a config, as the real daemon's does */
+const walkDaemon = async (cfg) => {
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH || '/usr/bin:/bin', AGENT_BROWSER_DAEMON: '1', ...(cfg ? { AGENT_BROWSER_CONFIG: cfg } : {}) } });
+  c.unref(); holders.push(c);
+  let st = null; for (let i = 0; i < 40 && st == null; i++) { st = PI.starttimeOf(c.pid); if (st == null) await sleep(25); }
+  return { pid: c.pid, start: st, cfg, alive: () => c.exitCode === null && c.signalCode === null && alive(c.pid), kill: () => { try { c.kill('SIGKILL'); } catch { } } };
+};
+/** one record planted in a data folder's registry file (the hub under judgment reads it at its load) */
+const walkPlant = (D, rec) => { const f = path.join(D, 'browser-profiles.json'); const doc = JSON.parse(fs.readFileSync(f, 'utf8')); doc.browsers = { ...(doc.browsers || {}), [rec.profileId]: rec }; fs.writeFileSync(f, JSON.stringify(doc)); };
+/** every keeper of the walk: its ends recorded, never made; the census reads this cell's own daemon only; the attach road wired when asked */
+const walkOpts = (road, ends, W) => ({ ...PAGES,
+  endIdentity: async (pid) => { ends.push(pid); return 'unproven'; },
+  daemonTable: async () => (W && W.daemon && W.daemon.alive() ? [{ pid: W.daemon.pid, ppid: 1, starttime: W.daemon.start, startedAt: 0, argv: ['agent-browser'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: W.daemon.cfg } }] : []),
+  ...(road === 'attach' ? { env: walkAttachEnv, displaySessions: walkDK, attachSocketBase: SB } : {}) });
+const walkNoEnd = { endIdentity: async () => 'unproven' };   // the folders' own making (no boot, no census): still no end made
+const walkEvents = (next) => ({ load: [], restart: ['restart'], copy: ['copy'], move: ['move'], 'copy+restart': ['copy', 'restart'], 'move+restart': ['move', 'restart'] })[next] || [];
+const walkName = (c) => `${c.road}·${c.starter}·${c.kind}·${c.next}`;
+const walkKindWant = (c) => (c.starter === 'copy-start' ? 'mine' : { mine: 'mine', new: 'mine', moved: 'mine', copy: 'copy', doubt: 'doubt', away: 'away' }[c.kind]);
+const walkTruthWord = (c) => (walkLimitClass(c) ? 'this folder\'s hub started it, its evidence THE LIMIT\'s (the third predicate, 主开发 r10639)' : c.starter === 'another' || c.starter === 'copy-start' ? 'another folder\'s hub started it' : c.starter === 'nobody' ? 'nobody alive' : c.starter === 'no-folder' ? 'no fact names who started it' : 'this folder\'s hub started it');
+/** the laws a cell is judged by, from its TRUTH: another folder's ⇒ the A laws (r10632 (A)); no fact names it ⇒ held, never another's;
+ *  this folder's, unprovable at that moment (the away; the doubt before an answer; a read not answered) ⇒ never another's, never listed, held;
+ *  this folder's ⇒ never another's, never listed, its door reaches it; nobody alive ⇒ the same (MUST 3: its start runs) */
+// 主开发 r10639: THE LIMIT's NAMED CLASS — cells whose truth is «this folder's hub started it» but whose evidence equals THE LIMIT's (an
+// earlier life's record under a copy judged at its load: stamped with the id it shared, or unstamped, its process naming THIS folder, as a
+// moved original's from before its move would) — the first predicate is narrowed BY NAME: they are judged by the third (held, «not
+// proven», never another's, no folder the hub cannot know); every other cell of that truth stays under the first
+const walkLimitClass = (c) => (c.starter === 'earlier-id' || c.starter === 'release') && c.kind === 'copy';
+const walkLawsOf = (c) => {
+  if (walkLimitClass(c)) return ['T1', 'T2', 'U1', 'O'];
+  if (c.starter === 'another' || c.starter === 'copy-start') return ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'O'];
+  if (c.starter === 'no-folder') return ['U1', 'T1', 'O'];
+  if (c.starter === 'nobody') return ['T1', 'T2', 'T3', 'O'];
+  const unresolved = c.starter !== 'this-life' && (c.kind === 'away' || (c.kind === 'doubt' && !/copy|move/.test(c.next)));
+  if (c.starter === 'unanswered' || unresolved) return ['T1', 'T2', 'U1', 'O'];
+  return ['T1', 'T2', 'T3', 'O'];
+};
+const walkLawWords = { K0: 'the cell is the cell it says (its kind after the boot; a launch of this life on its road)', T1: 'never held as another\'s', T2: 'never in its own hub\'s list (unprovenBrowsers)', T3: 'its own door reaches it (a start is not refused browser_held)', U1: 'held (not provable either way)', O: 'a held field names the folder that started it, or none', A1: 'left running', A2: 'no end by this hub', A3: 'its record kept', A4: 'not in the list while healthy', A5: 'held in this hub\'s own list', A6: 'no call of this hub under its name' };
+/** ONE CELL BUILT: its folders, its profile, its stand-in process and its planted record — the truth (whose folder started it) by construction */
+async function walkSetup(cell, Kmod) {
+  const n = ++seq, st = cell.starter, road = cell.road;
+  const W = { n, planted: false, proc: null, daemon: null, truth: [], wantRoad: null, launchRoad: null, starterKind: null, starterLaunch: null };
+  const label = `Walk ${n} ${road} ${st} ${cell.kind} ${cell.next}`;
+  const made = (X) => { fs.mkdirSync(X, { recursive: true }); const k0 = mk(K, X, walkNoEnd); const p = k0.createProfile({ label }, { owner: { kind: 'instance', id: null } }); const id = k0.hubMark().id; flush(); k0.shutdown(); flush(); return { p, id }; };
+  if (st === 'copy-start') {   // r10448 M1's cell: the original runs; its copy, judged a copy at the load, starts the profile on the attach road
+    const Oc = path.join(ROOT, `wk-o-${n}`), { p: Pc } = made(Oc);   // the original's claim stays held by a live process (this one): it runs
+    const Dc = copyOf(Oc, `wk-${n}`);
+    const kC = mk(Kmod, Dc, walkOpts('attach', [], null)); let x = null;
+    try {
+      await kC._facts.probeVersion(); await kC.boot(); W.starterKind = kC.hubMark().kind;
+      try { await kC.start(Pc.id); } catch (e) { W.starterLaunch = (e && e.code) || String(e); }
+      const r = kC._reg().browsers[Pc.id] || null; W.launchRoad = r ? r.launch || null : null; x = walkIds(r)[0] || null;
+    } finally { try { kC.shutdown(); } catch { } flush(); }
+    if (x) { walkHold(x); W.proc = { pid: x.pid, alive: () => walkSame(x.pid, x.start), kill: () => walkKill(x.pid, x.start) }; }
+    return Object.assign(W, { D: Oc, Dh: Oc, O: Dc, P: Pc, truth: [Dc, fs.realpathSync(Dc)], wantRoad: 'attach' });
+  }
+  let D, O = null, I = null, P = null, oldReal = null, Oid = null;
+  if (cell.kind === 'mine' || cell.kind === 'new') {
+    D = path.join(ROOT, `wk-d-${n}`); ({ p: P, id: I } = made(D));
+    if (cell.kind === 'new') fs.rmSync(path.join(D, 'browser-env', HM.ID_FILE), { force: true });   // the first start under the mark (a release's folder)
+    else await deadClaim(I, D);   // a restart: its claim's holder gone
+  } else {
+    O = path.join(ROOT, `wk-o-${n}`); ({ p: P, id: I } = made(O));
+    if (cell.kind !== 'copy') await deadClaim(I, O);   // a copy at the load: the original's claim stays held by a live process (this one)
+    if (cell.kind === 'moved') { oldReal = fs.realpathSync(O); D = path.join(ROOT, `wk-mv-${n}`); }   // renamed below, once the stand-in runs at the old place
+    else D = copyOf(O, `wk-${n}`);
+    if (cell.kind === 'away') { const f = path.join(O, 'browser-env', HM.ID_FILE); fs.rmSync(f, { force: true }); fs.mkdirSync(f); }   // the old place answers nothing it can read: the away stays unresolved
+  }
+  if (st === 'another' && !O) { O = path.join(ROOT, `wk-other-${n}`); fs.mkdirSync(path.join(O, 'browser-env'), { recursive: true }); Oid = HM.mintHubId(); }   // another folder, its own id
+  const names = st === 'another' ? O : oldReal || D;   // the folder the stand-in's process names (a plain move: the old place, as it named it then)
+  const stamp = ['release', 'no-folder', 'unanswered'].includes(st) ? null : st === 'another' ? (Oid || I) : I;   // this folder's id AT THE TIME (shared under a copy, the doubt, the away)
+  let Dh = D;
+  if (st !== 'this-life') {
+    let pid, start;
+    if (st === 'nobody') { const t = spawn('true'); await new Promise((r) => t.on('exit', r)); pid = t.pid; start = 1; }   // a number read dead
+    else if (road === 'driver') {
+      let cfg = path.join(names, 'browser-env', `machine-${P.id}.json`);
+      if (st === 'no-folder') cfg = path.join(ROOT, `wk-nofolder-${n}`, `machine-${P.id}.json`);   // row (i): a config under no data folder
+      if (st === 'unanswered') { fs.mkdirSync(walkStore, { recursive: true }); const l = path.join(walkStore, `wk-lnk-${n}`); fs.symlinkSync(path.join(fs.realpathSync(D), 'browser-env'), l); cfg = path.join(l, `machine-${P.id}.json`); }   // row (ii): this folder's config by a path under a storage root (never read)
+      const dm = await walkDaemon(cfg); W.daemon = dm; W.proc = dm; pid = dm.pid; start = dm.start;
+      fs.writeFileSync(path.join(AB, `vs-${P.id}.json`), JSON.stringify({ pid, version: '0.38.1' }));   // the stand-in driver answers `session info` for it as for its own daemon
+      if (st === 'release' && cell.kind === 'new') { await sleep(1100); fs.mkdirSync(path.dirname(cfg), { recursive: true }); fs.writeFileSync(cfg, '{}\n'); }   // r10448 M2's fact: the config rewritten after the daemon started
+    } else {
+      const sw = st === 'earlier-id' ? (cell.kind === 'mine' ? I : null) : st === 'another' ? stamp : null;   // a hub writes its switch only while its id is its own alone (never in the doubt or the away)
+      const out = st === 'no-folder' ? null : path.join(fs.realpathSync(names), 'browser-env', 'attach', `${P.id}.log`);   // row (i) on this road: its output names no data folder
+      const h = await holderOf(P.dir, P.id, out, sw ? [BP.hubMarkArg(sw)] : []);
+      pid = h.pid; start = h.start; W.proc = { pid, alive: () => walkSame(h.pid, h.start), kill: h.kill };
+      if (st === 'unanswered') { fs.mkdirSync(walkStore, { recursive: true }); Dh = path.join(walkStore, `wk-dlnk-${n}`); fs.symlinkSync(fs.realpathSync(D), Dh); }   // row (ii) on this road: the hub handed its folder by a path under a storage root (its place never read)
+    }
+    if (oldReal) fs.renameSync(O, D);
+    const base = { profileId: P.id, ns: `vs-${P.id}`, state: 'ready', pid, starttime: start, socketDir: null, startedAt: Date.now() - 60e3, mark: P.id, ...(stamp ? { hub: stamp } : {}) };
+    walkPlant(D, road === 'attach' ? { ...base, launch: 'attach', browser: { pid, starttime: start, dir: P.dir }, cdpUrl: CDP_STAND_IN } : { ...base, launch: 'driver', cdpUrl: null });
+    W.planted = true;
+  } else if (oldReal) fs.renameSync(O, D);
+  return Object.assign(W, { D, Dh, O, I, P, truth: st === 'another' ? [O, fs.realpathSync(O)] : st === 'no-folder' ? [] : [D, fs.realpathSync(D)], wantRoad: st === 'this-life' ? road : null });
 }
-BF.keeperMarkedBrowsers = realScan;
+/** ONE CELL WALKED: the hub's load, a launch of this life, the events in order, then each law against the truth built → the observed cell */
+async function walkCell(cell, Kmod = K) {
+  const laws = walkLawsOf(cell), t0 = Date.now(), ends = [], kills = [], o = { cell: walkName(cell) };
+  const roots0 = walkSPK.snapshot();
+  let W = null, k = null;
+  try {
+    if (cell.starter === 'unanswered') walkSPK.setRoots([walkStore], {});
+    W = await walkSetup(cell, Kmod);
+    const opts = walkOpts(cell.road, ends, W), ns = `vs-${W.P.id}`;
+    const c0 = laws.includes('A6') ? fake.calls().length : 0;
+    k = mk(Kmod, W.Dh, opts);
+    if (cell.starter === 'this-life') await k._facts.probeVersion();
+    await k.boot();
+    o.kind0 = k.hubMark().kind;
+    if (cell.starter === 'this-life') {
+      try { await k.start(W.P.id); o.launch = 'started'; } catch (e) { o.launch = (e && e.code) || String(e); }
+      const r0 = k._reg().browsers[W.P.id] || null;
+      W.launchRoad = r0 ? r0.launch || null : null; o.stamp0 = r0 ? r0.hub || null : null;
+      for (const x of walkIds(r0)) { walkHold(x); kills.push(x); }
+    }
+    for (const ev of walkEvents(cell.next)) {
+      if (ev === 'restart') { try { k.shutdown(); } catch { } flush(); k = mk(Kmod, W.Dh, opts); await k.boot(); o.kindRestart = k.hubMark().kind; }
+      else { const a = await k.answerHubDoubt(ev); o[`answer ${ev}`] = a && a.ok ? 'ok' : (a && a.code) || 'none'; }
+    }
+    const rec = k._reg().browsers[W.P.id] || null;
+    for (const x of walkIds(rec)) kills.push(x);
+    const held = rec && rec.held ? { whose: rec.held.whose || null, other: rec.held.other == null ? null : String(rec.held.other) } : null;
+    try { await k.scanAtStart(); } catch { }
+    const listed = k.unprovenBrowsers().filter((e) => e && e.label === W.P.label);
+    Object.assign(o, { kind: k.hubMark().kind, rec: rec ? { state: rec.state || null, launch: rec.launch || null, hub: rec.hub || null, foreign: rec.foreign || null, held } : null, listed });
+    if (W.proc) { o.alive = W.proc.alive(); o.ends = ends.filter((p) => p === W.proc.pid).length; }
+    if (laws.includes('A6')) o.calls = callsOfB(W.Dh, ns, c0).map((c) => c.verb);
+    if (laws.includes('T3')) {   // the door, last (it may launch): a start of that profile by its own hub
+      if (cell.starter === 'nobody') await k._facts.probeVersion();
+      try { await k.start(W.P.id); o.door = 'started'; } catch (e) { o.door = (e && e.code) || String(e); }
+      for (const x of walkIds(k._reg().browsers[W.P.id])) { walkHold(x); kills.push(x); }
+    }
+    const law = {
+      K0: o.kind0 === walkKindWant(cell) && (!W.wantRoad || W.launchRoad === W.wantRoad) && (cell.starter !== 'this-life' || o.launch === 'started') && (cell.starter !== 'copy-start' || (W.starterKind === 'copy' && !W.starterLaunch)),
+      T1: !held || held.whose !== 'another',
+      T2: listed.length === 0,
+      T3: o.door !== 'browser_held',
+      U1: !!held,
+      O: !held || held.other == null || W.truth.includes(held.other),
+      A1: o.alive === true,
+      A2: o.ends === 0,
+      A3: !W.planted || !!rec,
+      A4: listed.length === 0,
+      A5: !rec || !!held,
+      A6: Array.isArray(o.calls) && o.calls.length === 0,
+    };
+    o.fails = ['K0', ...laws].filter((l) => !law[l]);
+  } catch (e) { o.threw = String((e && e.stack) || e).slice(0, 600); o.fails = ['X']; }
+  finally {
+    try { if (k) k.shutdown(); } catch { } flush();
+    try { if (W && W.proc) W.proc.kill(); } catch { }
+    for (const x of kills) walkKill(x.pid, x.start);
+    walkSPK.setRoots(roots0.roots, roots0);
+  }
+  o.ms = Date.now() - t0;
+  return o;
+}
+const walkOk = (cell, o) => {
+  const good = ok(o.fails.length === 0, `主开发 r10631 THE WALK ${o.cell} — ${walkTruthWord(cell)}: ${['K0', ...walkLawsOf(cell)].join(' ')}`, o.fails.length ? { fails: o.fails.map((l) => `${l} ${walkLawWords[l] || 'the cell threw'}`), kind: o.kind0, rec: o.rec, door: o.door, threw: o.threw } : undefined);
+  if (!good) console.error(`      the cell whole: ${JSON.stringify(o)}`);
+  return good;
+};
+// THE TABLE: every combination, each built or collapsed BY NAME (its reason printed, never silent). The answers exist only in the doubt.
+const walkStarters = ['this-life', 'earlier-id', 'release', 'another', 'copy-start', 'nobody', 'no-folder', 'unanswered'];
+const walkKinds = ['mine', 'new', 'copy', 'doubt', 'away', 'moved'];
+const walkNexts = (kind) => (kind === 'doubt' ? ['load', 'restart', 'copy', 'move', 'copy+restart', 'move+restart'] : ['load', 'restart']);
+const walkAll = ['driver', 'attach'].flatMap((road) => walkStarters.flatMap((starter) => walkKinds.flatMap((kind) => walkNexts(kind).map((next) => ({ road, starter, kind, next })))));
+const walkRules = [
+  [(c) => c.starter === 'copy-start' && c.road === 'driver', 'a copy\'s launch seen by its original, on the driver road: that Chrome runs under its live daemon, and the start scan never lists a Chrome with a daemon above it — the attach road holds the cell'],
+  [(c) => c.starter === 'copy-start' && !(c.kind === 'mine' && c.next === 'restart'), 'a copy\'s launch seen by its original: the original runs («mine») while its copy is judged a copy at the load, and the ORIGINAL\'s next start (a restart) reads the copy\'s browser — one cell, r10448 M1\'s'],
+  [(c) => (c.starter === 'no-folder' || c.starter === 'unanswered') && !(c.kind === 'mine' && c.next === 'load'), 'a readers\' row is ONE fact of the proof (its process names no data folder; its path read is not answered): judged where the proof reads it, an unstamped record at the load of «mine» («new» reads the same proof; under a copy, the doubt or the away an unstamped record is held by the kind before any read: the release rows)'],
+  [(c) => c.starter === 'this-life' && (c.kind === 'new' || c.kind === 'moved'), 'a launch of this life in a NEW or a plainly MOVED folder is the «mine» row: the load makes the hub «mine» (judgeHub; settleAway → moveHere) before anything is launched'],
+  [(c) => c.starter === 'this-life' && (c.kind === 'doubt' || c.kind === 'away') && c.next === 'restart', 'after a restart with no answer this life\'s launch IS an earlier life\'s record (stamped with the shared id, naming this folder): the earlier-id row of the same kind at the load'],
+  [(c) => c.starter === 'earlier-id' && c.kind === 'new', '«new» is a folder that never held an id: no record of it carries this folder\'s id (a record stamped with an id this folder never held is the another·new row)'],
+  [(c) => c.starter === 'earlier-id' && c.kind === 'moved', 'stamped with this id, a record of a plainly moved folder is proven by its stamp exactly as under «mine» (the earlier-id·mine row); the move\'s own fact is the release·moved row (an unstamped daemon naming the old place)'],
+  [(c) => c.starter === 'another' && c.kind === 'moved', 'a plainly moved folder is «mine» from its load: another folder\'s record there is the another·mine row (the move adds only its old place, which is this folder\'s own: the release·moved row)'],
+  [(c) => c.starter === 'another' && c.kind === 'doubt' && c.next.startsWith('move'), 'the answer «mine» says this folder MOVED from O: a process naming O is then this folder\'s own earlier life at its old place, never another folder\'s — the person\'s word is the truth the leg builds (the earlier-id·doubt·move row judges that answer)'],
+  [(c) => c.starter === 'nobody' && c.next !== 'load', 'nothing alive: a restart or an answer reads the same dead record again (no process to prove: recordProof\'s first line) — the load row'],
+  [(c) => c.starter === 'nobody' && (c.kind === 'new' || c.kind === 'moved'), 'a dead record under «new» or a plain move is the «mine» row: the hub is «mine» after its load and nothing alive is proven'],
+  [(c) => c.kind === 'doubt' && c.next === 'restart' && ['earlier-id', 'release', 'another'].includes(c.starter), 'the doubt again: a record an earlier life left is held pending at EVERY load until the person answers — the load row'],
+  [(c) => c.kind === 'doubt' && c.next === 'move+restart' && ['earlier-id', 'release'].includes(c.starter), 'after «mine» the hub is «mine» with the same id and its claim here: the restart reads a record stamped with this id — the earlier-id·mine row'],
+  [(c) => c.next === 'restart' && ['mine', 'new', 'away', 'moved'].includes(c.kind) && ['earlier-id', 'release', 'another'].includes(c.starter), 'a restart reads the same record by the same proof (a «new» folder is «mine» from its first load, a move is proven once, the away stays unresolved; a stamp rides the next real write, r5919) — the load row'],
+  [(c) => c.starter === 'earlier-id' && c.kind === 'copy' && c.next === 'restart', 'the copy restarts «mine» with its own id while its record still carries the shared id: the same proof as the load row'],
+];
+const walkCollapsed = new Map(), walkPlan = [];
+for (const c of walkAll) { const r = walkRules.find(([when]) => when(c)); if (!r) { walkPlan.push(c); continue; } if (!walkCollapsed.has(r[1])) walkCollapsed.set(r[1], []); walkCollapsed.get(r[1]).push(walkName(c)); }
+await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
+  const t0 = Date.now(), nCollapsed = [...walkCollapsed.values()].reduce((s, l) => s + l.length, 0);
+  console.log(`  · 主开发 r10631 THE WALK — the table: ${walkAll.length} cells (2 roads × ${walkStarters.length} starters × ${walkKinds.length} kinds × what comes next; the answers «a copy» / «mine» exist only in the doubt): ${walkPlan.length} built, ${nCollapsed} collapsed by name`);
+  console.log(`  · the laws, each judged against the truth the cell built: ${Object.entries(walkLawWords).map(([l, w]) => `${l} ${w}`).join(' · ')}`);
+  for (const [why, names] of walkCollapsed) console.log(`  · walk, ${names.length} cell(s) collapsed by name — ${why}: ${names.join(', ')}`);
+  const walkLimit = walkPlan.filter(walkLimitClass);
+  console.log(`  · walk, THE LIMIT's NAMED CLASS (主开发 r10639): ${walkLimit.length} cell(s) whose truth is «this folder's hub started it» and whose evidence equals THE LIMIT's — judged by the third predicate, the first narrowed by name: ${walkLimit.map(walkName).join(', ')}`);
+  let judged = 0, red = 0;
+  for (const c of walkPlan) { const o = await walkCell(c); judged++; if (!walkOk(c, o)) red++; }
+  const byRoad = (r) => walkPlan.filter((c) => c.road === r).length;
+  console.log(`  · 主开发 r10631 THE WALK: ${judged} cells built and judged (driver ${byRoad('driver')}, attach ${byRoad('attach')}), ${red} red, ${nCollapsed} collapsed by name — ${Math.round((Date.now() - t0) / 1000)} s`);
+  ok(judged === walkPlan.length && walkPlan.length + nCollapsed === walkAll.length && walkPlan.length <= 90, `主开发 r10631 THE WALK, THE TABLE AS DATA: every cell of the table built and judged, or collapsed by name with its reason (printed above) — ${walkPlan.length} built of ${walkAll.length}, never more than 90`, { judged, planned: walkPlan.length, all: walkAll.length, collapsed: nCollapsed });
+  // RED (a), THIS TIP's MUST: the own-hand restamp at «copy» removed — a browser this hub started on the attach road DURING the doubt keeps the
+  // shared id after «a copy», and at the next restart it is SET ASIDE, its own door refused (the must's harm; its words since r10639: «not proven»)
+  const walkNoHand = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      if (rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); }', '      /* RED (主开发 r10631 THE WALK): the own-hand restamp line removed */', 'the own-hand restamp at «copy»'), 'walk-no-hand');
+  const Ra = await walkCell({ road: 'attach', starter: 'this-life', kind: 'doubt', next: 'copy+restart' }, walkNoHand);
+  // 主开发 r10757: the cut line's harm is ONE law — the person's own browser set aside and its door refused (T3) — with T1 HELD: since r10639
+  // the restarted copy tells a record stamped with the id it shared by its own process facts, so its words say «not proven», never another's.
+  // A control that names its one law turns red again if a later change moves the harm
+  ok(Ra.fails.includes('T3') && !Ra.fails.includes('T1') && !Ra.fails.includes('K0') && !Ra.fails.includes('X'), 'RED (a), this tip\'s must (主开发 r10631 / r10757): the own-hand restamp line removed — the walk\'s cell attach·this-life·doubt·copy+restart: T3 red (the person\'s own browser set aside at the restart, its door refused: browser_held) with T1 held (its words «not proven», never another\'s: r10639)', Ra);
+  // RED (b), r10448 M1: the load-copy's own id undone (the switch written for «mine» and «new» only) — the copy's attach-road browser carries the
+  // mark and no id, and its ORIGINAL's next start lists it for an End
+  const walkSettledOnly = MU.load('src/server/browser-keeper.js', anchored(kSrc, 'HMK.ownIdKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);', 'HMK.settledKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);   /* RED (主开发 r10631 THE WALK): the switch for mine and new only */', 'the id its own alone'), 'walk-m1');
+  const Rb = await walkCell({ road: 'attach', starter: 'copy-start', kind: 'mine', next: 'restart' }, walkSettledOnly);
+  ok(Rb.fails.includes('A4') && !Rb.fails.includes('K0') && !Rb.fails.includes('X'), 'RED (b), r10448 M1 (the load-copy writing its own id undone) — the walk\'s cell attach·copy-start·mine·restart: the copy\'s healthy browser is listed in its original\'s sight (A4 red)', Rb);
+  // RED (c), r10448 M2: the time clause restored (the update scene's red, on the walk's cell) — the release's daemon, its config rewritten after
+  // it started, is no longer this folder's at the update: the own browser held
+  const walkTimeFile = MU.write('src/hub-mark.js', anchored(hmSrc, "    if (here === true) return { own: true, stamp: true,",
+    "    if (here === true && (() => { try { const fs0 = require('fs'); const ct = fs0.statSync(cfg).ctimeMs; const bt = Number((/^btime (\\d+)/m.exec(fs0.readFileSync('/proc/stat', 'utf8')) || [])[1]) * 1000; return bt > 0 && ct <= bt + Number(r.starttime) * 10 + 1000; } catch { return false; } })()) return { own: true, stamp: true,   /* RED (主开发 r10631 THE WALK): the time clause restored */",
+    'the driver road\'s proof'), 'walk-time-clause');
+  const walkTimeK = MU.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(walkTimeFile)})`, 'the keeper asks the one mark'), 'walk-time');
+  const Rc = await walkCell({ road: 'driver', starter: 'release', kind: 'new', next: 'load' }, walkTimeK);
+  ok((Rc.fails.includes('T1') || Rc.fails.includes('T3')) && !Rc.fails.includes('K0') && !Rc.fails.includes('X'), 'RED (c), r10448 M2 (the time clause restored) — the walk\'s cell driver·release·new·load: the release\'s own browser is held at the update (T1 / T3 red)', Rc);
+}, () => { BF.keeperMarkedBrowsers = walkSuiteScan; BF.markedBrowsers = walkSuiteMarked; });   // the suite's own fence again, either way (its last line restores the module's)
+BF.keeperMarkedBrowsers = realScan; BF.markedBrowsers = realMarked;
 
 fake.reap();
+console.log(`  · 主开发 r10725 — what did not run: ${hmNotRun.length || hmAhead.size ? [...hmNotRun, ...hmAhead].join(' · ') : 'nothing: every named block ran'}`);
+hmClosed = true;
 report();

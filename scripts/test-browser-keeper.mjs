@@ -354,6 +354,23 @@ const pairCensus = (files) => {
   ok(plantedAsk.filter(([r, t]) => /vibespace-hub|\bHUB_MARK\b|\bhubSwitch\(|\bhubMarksOf\(/.test(t) && /^src\/(routes\/|agent-routes|auth)/.test(r)).length === 1, 'CONTROL (planted): a route that takes the id as who asks is found by the same search — RED');
 }
 
+// ── 主开发 r10631 (1): WHAT A HUB STARTED IN THIS LIFE IT KNOWS BY ITS OWN HAND — every local launch site notes the identity it started
+// (both roads, and a road added later): a place where a record takes the identity it launched (`rec.starttime = await launchStart(`)
+// notes it within its next lines, or the census names it ──
+{
+  const handCensus = (text) => {
+    const out = [];
+    for (const m of text.matchAll(/rec\.starttime = await launchStart\(/g)) {
+      let end = m.index; for (let n = 0; n < 4 && end >= 0; n++) end = text.indexOf('\n', end + 1);
+      if (!/\bnoteHandStart\(rec\)/.test(text.slice(m.index, end < 0 ? text.length : end))) out.push(text.slice(m.index, m.index + 90));
+    }
+    return out;
+  };
+  const sites = (ks.match(/rec\.starttime = await launchStart\(/g) || []).length;
+  ok(sites >= 3 && handCensus(ks).length === 0, `主开发 r10631 (1) THE OWN HAND's CENSUS: every launch site that records the identity it started (${sites}: the conversation's and the named start's daemons, the attach road's Chrome) notes it by the hub's own hand`, handCensus(ks));
+  ok(handCensus("      rec.pid = r.pid; rec.starttime = await launchStart(r.pid);\n      rec.socketDir = so.dir;\n      commit();\n").length === 1, 'CONTROL (planted): a launch site that records its identity and does not note it is named by the same census');
+}
+
 fs.rmSync(S, { recursive: true, force: true });
 console.log(`\n${fail ? '✗' : '✓'} test-browser-keeper: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
