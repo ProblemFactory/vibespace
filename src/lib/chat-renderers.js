@@ -807,7 +807,7 @@ class ChatRenderers {
    * @param {HTMLElement} opts.messageList - Message list DOM element
    * @param {Function} [opts.onPermissionResolve] - Called when a permission is resolved (allow/deny)
    */
-  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null }) {
+  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null }) {
     // Is THIS collab card the one the next row would coalesce into, on a turn
     // that is still streaming? Only the VIEW knows (it owns the streaming flag
     // and the message list), and the answer decides live age vs frozen span.
@@ -821,6 +821,7 @@ class ChatRenderers {
     this._onQueueChipClick = onQueueChipClick || null; // clicking a 'queued' chip steers that message (live windows only)
     this._getQueueCaps = getQueueCaps || null; // the VIEW's queue capability (harness row ∧ running wrapper); absent = view-only ⇒ inert chip
     this._undeliveredActsOf = undeliveredActsOf || null; // B-5a4d root unit 3 (r4682 M2): the VIEW's answer — what a «not delivered» chip offers (src/lib/undelivered-acts.js)
+    this._queueChipFor = queueChipFor || null; // B-f3d9 U2's follow 2 (r10469 (1)): the VIEW's answer for a queue chip {steer, words} — the redraw road's own
     this.ws = ws;
     this.sessionId = sessionId;
     this.app = app;
@@ -1000,7 +1001,10 @@ class ChatRenderers {
       : parts;
 
     this.wrapMsg(el, 'user', t('You'), textHtml);
-    ChatRenderers.applyQueueChip(el, msg, this._canSteerQueue() ? this._onQueueChipClick : null, this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, this._queueChipWords());
+    // B-f3d9 U2's follow 2 (主开发 r10469 (1)): THE FIRST DRAW READS THE VIEW's ONE ANSWER — a bubble being handed (the hub's held word)
+    // offers no press and says the handing words on every road that draws it; a view that gives no answer keeps the road of before
+    const q = this._queueChipFor ? this._queueChipFor(msg) : null;
+    ChatRenderers.applyQueueChip(el, msg, q ? q.steer : (this._canSteerQueue() ? this._onQueueChipClick : null), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, q ? q.words : this._queueChipWords());
     return el;
   }
 
@@ -1017,7 +1021,10 @@ class ChatRenderers {
       // B-51dd: the pictures the reply carried — the plain bubble's own media card (a picture alone is a reply)
       + content.filter((b) => b && b.type === 'image' && !b.gone && b.data).map((b) => imageMediaHtml({ dataUrl: `data:${b.mediaType || 'image/png'};base64,${b.data}`, mediaType: b.mediaType || 'image/png', name: t('Image') })).join('');
     this.wrapMsg(el, 'user', t('You'), html);
-    ChatRenderers.applyQueueChip(el, msg, this._canSteerQueue() ? this._onQueueChipClick : null, this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, this._queueChipWords());
+    // B-f3d9 U2's follow 2 (主开发 r10469 (1)): THE FIRST DRAW READS THE VIEW's ONE ANSWER — a bubble being handed (the hub's held word)
+    // offers no press and says the handing words on every road that draws it; a view that gives no answer keeps the road of before
+    const q = this._queueChipFor ? this._queueChipFor(msg) : null;
+    ChatRenderers.applyQueueChip(el, msg, q ? q.steer : (this._canSteerQueue() ? this._onQueueChipClick : null), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, q ? q.words : this._queueChipWords());
     return el;
   }
 

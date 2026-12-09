@@ -653,6 +653,9 @@ class ChatView {
       // there is exactly one definition of "can steer".
       onQueueChipClick: (msg) => this._steerQueuedMessage(msg),
       getQueueCaps: () => this._queueCaps(),
+      // B-f3d9 U2's follow 2 (主开发 r10469 (1)): the renderer's FIRST draw asks the same two things the redraw road asks — may it be
+      // pressed (`_queueChipSteer`: a bubble being handed may not) and the words (`_handingWords`)
+      queueChipFor: (msg) => ({ steer: this._queueChipSteer(msg), words: this._handingWords(msg, { steerStops: this._steerStops() }) }),
       // live sub-agent traffic (2026-09-07): only the view knows whether a
       // collab card is still the one the next row lands in on a live turn
       peerFold: { isOpen: (id) => this._peerOpen.has(id), set: (id, open, el) => this._setPeerOpen(id, open, el) },
@@ -2278,6 +2281,9 @@ class ChatView {
     // Liveness FIRST: a disconnected window would otherwise blame the message
     // ("it already ran") for what is really a dead socket.
     if (!this._queueOpsLive()) return;
+    // B-f3d9 U2's follow 2 (r10469 (1)): a bubble being handed (the hub's held word) has no row because it is being written — never
+    // «it already ran»; its chip offers no press, and a press drawn before the held word came does nothing
+    if (this._queueHeld && this._queueHeld.has(this._msgIdOf(msg))) return;
     const mine = (this._queue || []).find((it) => it.msgId && this._msgIdOf(msg) === it.msgId);
     if (!mine) {
       // Same verdict as the wrapper's 'gone', reached locally: this bubble has

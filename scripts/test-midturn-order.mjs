@@ -607,7 +607,7 @@ await guard('§14 chip (U1b)', async () => {
   } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; }
   ok(chips.stop === 'Waiting for the running turn to end — pressing it stops that turn and sends this now' && chips.join === chips.none && gateOf(/injects it now/.test(chips.none)), 'the queued chip says the TRUE thing on its harness: where the steer is a stop, pressing it stops the running turn and sends this now; claude / codex keep their inject words (RED: «steering it injects it now» on every harness)', chips);
   const ci = read('src/lib/chat-input.js'), cvs = read('src/lib/chat-view.js'), cr = read('src/lib/chat-renderers.js');
-  ok(gateOf(/\.\.\.\(caps\.steerJoinsTurn === false \? \{ steerJoinsTurn: false \} : \{\}\)/.test(ci)) && cvs.split('{ steerStops: this._steerStops() }').length === 3 && cr.split('this._queueChipWords())').length === 3,
+  ok(gateOf(/\.\.\.\(caps\.steerJoinsTurn === false \? \{ steerJoinsTurn: false \} : \{\}\)/.test(ci)) && cvs.split('{ steerStops: this._steerStops() }').length === 4 && cr.split('this._queueChipWords())').length === 3,   // r10469: the view's renderer hook `queueChipFor` hands the same words (two redraws + the hook)
     '…the composer\'s copy of the caps carries the fact, and every chip draw hands the words its harness\'s fact (chat-view\'s two redraws through `_steerStops()` — the harness row\'s fact, r10099 (4) — the renderer\'s two first draws)');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const KEYS = ['Waiting for the running turn to end — pressing it stops that turn and sends this now', 'Stop the running turn and send this now', 'Stop the running turn and send this now?', 'This agent takes no new message during a turn: sending it now stops the running turn (what it already did stays) and runs this message first.', 'Stop and send'];
@@ -784,8 +784,8 @@ await guard('§14 words (r10099 (4))', async () => {
   const VS = vLine ? new Function('getBackendMeta', `return class { ${vLine} }`)(AM.getBackendMeta) : null;
   const vWords = (backend) => { if (!VS) return null; const v = new VS(); v._backendId = () => backend; return v._steerStops(); };
   const facts = { rAgy: rWords('antigravity', NO), rAgyNone: rWords('antigravity', null), rClaude: rWords('claude', NO), rCodex: rWords('codex', NO), vAgy: vWords('antigravity'), vClaude: vWords('claude'), vCodex: vWords('codex') };
-  ok(facts.rAgy === true && facts.rAgyNone === true && facts.rClaude === false && facts.rCodex === false && facts.vAgy === true && facts.vClaude === false && facts.vCodex === false && cvs.split('{ steerStops: this._steerStops() }').length === 3,
-    '…and the fact rides where no live caps do (a view-only window): the renderer\'s first draws and chat-view\'s two redraws read the harness row\'s `steerJoinsTurn: false`, never only the caps (RED at ba92f295a: they read the caps alone — a view-only window\'s carry nothing, so the inject words)', facts);
+  ok(facts.rAgy === true && facts.rAgyNone === true && facts.rClaude === false && facts.rCodex === false && facts.vAgy === true && facts.vClaude === false && facts.vCodex === false && cvs.split('{ steerStops: this._steerStops() }').length === 4,   // r10469: two redraws + the renderer's hook `queueChipFor`
+    '…and the fact rides where no live caps do (a view-only window): the renderer\'s first draws and chat-view\'s two redraws (and since r10469 its renderer hook) read the harness row\'s `steerJoinsTurn: false`, never only the caps (RED at ba92f295a: they read the caps alone — a view-only window\'s carry nothing, so the inject words)', facts);
   // the composer's own words for sending into a running turn: the ≤768px steer button (its own _updateSendModes over a button stand-in)
   const btn = () => { const attrs = {}; return { title: 'Send now — inject into the running turn', attrs, classList: { toggle() { } }, setAttribute(k, v) { attrs[k] = v; } }; };
   const steerBtn = (caps) => { const ci = Object.assign(Object.create(ChatInput.prototype), { _isStreaming: true, _queueCaps: caps, _steerBtn: btn(), _holdBtn: null, _sendHint: null }); ci._updateSendModes(); return { title: ci._steerBtn.title, aria: ci._steerBtn.attrs['aria-label'] || null }; };
@@ -1286,6 +1286,38 @@ await guard('§15 follow (8) the zh and ja wait words say no life either', async
   const bad = rows.filter((x) => typeof x.zh !== 'string' || typeof x.ja !== 'string' || LIFE.zh.test(x.zh) || LIFE.ja.test(x.ja) || /\b(alive|working|active|busy|thinking)\b/i.test(x.k));
   ok(bad.length === 0, 'THE WAIT WORDS SAY NO LIFE IN ANY LANGUAGE: each English key and its zh and ja rows, read whole, say only the records\' facts — the age, the starts, the wait, the handing — never that the agent is alive, working or thinking (before, only the English keys were pinned)', bad.length ? bad : rows);
   ok(LIFE.zh.test('智能体正在工作') && LIFE.ja.test('エージェントは作業中です'), '…the zh and ja readers catch a row that would say it (their control: two planted sentences)');
+});
+
+await guard('§15 follow 2 (r10469) a first draw and the press read the held word; the dead turn\'s op; the cap', async () => {
+  const cr2 = read('src/lib/chat-renderers.js'), cv2 = read('src/lib/chat-view.js');
+  // (1) THE FIRST DRAW: the renderer's own draw line, lifted and run over a stand-in `this` and a capturing applyQueueChip
+  const HEAD = '    const q = this._queueChipFor ? this._queueChipFor(msg) : null;\n', at = cr2.indexOf(HEAD), end = at >= 0 ? cr2.indexOf('\n', cr2.indexOf('ChatRenderers.applyQueueChip(', at)) : -1;
+  const DRAW = at >= 0 && end > at ? new Function('ChatRenderers', 'el', 'msg', cr2.slice(at, end + 1)) : null;
+  const drawWith = (self) => { let got = null; DRAW.call(self, { applyQueueChip: (el, m, onSteer, acts, words) => { got = { onSteer, words }; } }, {}, { webuiMsgId: 'm-h' }); return got; };
+  const press = () => { };
+  const base = { _canSteerQueue: () => true, _onQueueChipClick: press, _undeliveredActsOf: null, _queueChipWords: () => ({ steerStops: true }) };
+  const held = DRAW ? drawWith({ ...base, _queueChipFor: () => ({ steer: null, words: { steerStops: true, handing: true } }) }) : null;
+  const noAnswer = DRAW ? drawWith({ ...base, _queueChipFor: null }) : null;
+  ok(gateOf(DRAW) && cr2.split(HEAD).length === 3 && held.onSteer === null && held.words.handing === true && noAnswer.onSteer === press && noAnswer.words.handing === undefined,
+    'A FIRST DRAW READS THE HELD WORD: both of the renderer\'s own chip draws ask the view (`queueChipFor`) — a bubble being handed is drawn with no press and the handing words; a view with no answer keeps the road of before (RED at a58c2aa83: the first draw passes the press, so a redraw inside the hand-over window wears a pressable chip)', { held, noAnswer: noAnswer && { press: noAnswer.onSteer === press } });
+  ok(/queueChipFor: \(msg\) => \(\{ steer: this\._queueChipSteer\(msg\), words: this\._handingWords\(msg, \{ steerStops: this\._steerStops\(\) \}\) \}\),/.test(cv2),
+    '…the view\'s answer IS the redraw road\'s own two questions (`_queueChipSteer`, `_handingWords`) — one definition');
+  // (1) THE PRESS: `_steerQueuedMessage`, lifted, over a held bubble and a bubble with no row
+  const a = cv2.indexOf('\n  _steerQueuedMessage(msg) {'), b = cv2.indexOf('\n  }\n', a);
+  const SQ = a > 0 && b > a ? new Function('t', `return class { ${cv2.slice(a, b + 4)} }`)((k) => k) : null;   // its words go through t(): handed the key itself
+  const run = (msg) => { const said = [], cleared = [], sent = []; Object.assign(new SQ(), { _queueCaps: () => ({ steer: true }), _queueOpsLive: () => true, _queue: [], _queueHeld: new Set(['m-h']), _msgIdOf: (m) => m.webuiMsgId, _clearQueueChip: (m) => cleared.push(m.webuiMsgId), _renderers: { appendSystem: (x) => said.push(x) }, _sendQueueOp: (...x) => sent.push(x) })._steerQueuedMessage(msg); return { said, cleared, sent }; };
+  const ph = SQ ? run({ webuiMsgId: 'm-h', queueState: 'queued' }) : null, pg = SQ ? run({ webuiMsgId: 'm-gone', queueState: 'queued' }) : null;
+  ok(gateOf(SQ) && ph.said.length === 0 && ph.cleared.length === 0 && ph.sent.length === 0 && S(pg.said) === S(['That message is no longer queued — it already ran.']) && S(pg.cleared) === S(['m-gone']),
+    '…and the PRESS reads it too: a press on a bubble being handed says nothing and moves nothing — never «it already ran» of a message being written; a bubble with no row and no held word keeps today\'s words (RED at a58c2aa83: «That message is no longer queued — it already ran.» and the chip retired)', { held: ph, gone: pg });
+  // (2) THE DEAD TURN's queue op carries the held list (empty)
+  const d = liveM([SES(), ...SCENE(), SES()], 'mo-u2f2-d'), dq = d.metas.filter((o) => o.subtype === 'queue').pop() || null;
+  ok(gateOf(dq) && Array.isArray(dq.held) && dq.held.length === 0 && Array.isArray(dq.items) && dq.items.length === 0, '(2) the dead turn\'s queue op carries the held list too — empty (every bubble its queue held was just said «Not delivered») (RED at a58c2aa83: no `held`)', dq);
+  // (3) THE CAP on the unknown whys a process says once
+  const C = createMessageManager('antigravity', 'mo-u2f2-c').constructor, seen = C._seenUnknownWhys, keep = new Set(seen), warns = [], ow = console.warn;
+  for (let k = 0; seen.size < 64; k++) seen.add('zz-fill-' + k);
+  console.warn = (...x) => warns.push(x.join(' '));
+  try { createMessageManager('antigravity', 'mo-u2f2-c')._noteUnknownWhy('zz-one-past-the-cap'); } finally { console.warn = ow; seen.clear(); for (const x of keep) seen.add(x); }
+  ok(warns.length === 0, '(3) the unknown whys a process names once are capped at 64 by construction — one past the cap writes no line (RED at a58c2aa83: no cap)', warns);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

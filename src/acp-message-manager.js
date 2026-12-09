@@ -576,7 +576,8 @@ class AcpMessageManager extends MessageWindow {
     this._landEndedTurn(null);
     const listed = this._afloat.filter((m) => m.queueState === 'queued' && m.webuiMsgId).map((m) => String(m.webuiMsgId));
     for (const msgId of new Set([...listed, ...this._queuedMsgIds])) this._stampQueueChip(msgId, 'undelivered', emit);
-    if (this._queue.length) { this._queue = []; if (emit) this._emit({ op: 'meta', subtype: 'queue', items: [], supported: true, verbs: this._queueVerbs || null }); }
+    // r10469 (2): its op carries the held list too (empty: every bubble the dead queue held was just said «Not delivered»)
+    if (this._queue.length) { this._queue = []; if (emit) this._emit({ op: 'meta', subtype: 'queue', items: [], supported: true, verbs: this._queueVerbs || null, held: [] }); }
     // record 3509's round, point (6) (B-f3d9 U2a): A TURN ENDED — as a prompt_end says it: the page's turn epoch moves and its typing stops
     if (emit) this._emit({ op: 'meta', subtype: 'turn_complete', data: { cost: 0, modelUsage: null } });
   }
@@ -859,6 +860,7 @@ class AcpMessageManager extends MessageWindow {
   _noteUnknownWhy(why) {
     const key = String(why == null ? '(none)' : why).slice(0, 48);
     if (AcpMessageManager._seenUnknownWhys.has(key)) return;
+    if (AcpMessageManager._seenUnknownWhys.size >= 64) return;   // r10469 (3): a cap by construction (the wrapper's whys are a closed list)
     AcpMessageManager._seenUnknownWhys.add(key);
     try { console.warn(`[${this._logTag}] «not_written» with a why this hub does not know: ${JSON.stringify(key)} — nothing changed (a newer wrapper's why; add it to acp-message-manager._processNotWritten's map)`); } catch { }
   }
