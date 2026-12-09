@@ -164,6 +164,12 @@ class DeviceManager {
     // B-c632: REPEATED REFUSALS FOLD (`_foldCount`) — `${op}\0${by}\0${summary}\0${argv hash}` → the open fold of one act's
     // refusals; `_clock` = the folds' time (a test injects one: the hour is never a loaded runner's gaps)
     this._folds = new Map(); this._foldSayMs = FOLD_SAY_MS; this._clock = Date.now;
+    // B-43ba road (i) (r10606 L5): the unit's read and its cure each run under the agent's own bound (its run-cmd timeoutMs), the hub
+    // waiting `wait` more for the answer. THE WINDOW in front of the ok (every caller waiting on this connection waits through it) is
+    // at most 4 + 1 + 8 + 1 = 14 s before the push — within the shortest bound a create waits on a machine with: the CLI-location ask
+    // (src/server/remote-cli.js, 12 s + 2 s; the folder of a create with none, src/hosts.js homeDir, 15 s). A slower read or cure is the
+    // door's silence: held this hello, said. (A suite scales these, as _foldSayMs.)
+    this._unitCureMs = { read: 4000, cure: 8000, wait: 1000 };
     this._policyOps = new Set();   // B-2fa8: the ops with a fold of the list's own refusal open (an allowed check of another op computes no key)
     // lane device-bundle-signing (design q-042 D2): an upgrade this hub WILL NOT push (its build is not the signed release)
     // or one the DEVICE refused (its signature did not check) — the same door (device-upgrade-watch `refused`)
@@ -1127,7 +1133,7 @@ class DeviceManager {
       }
       this._helloFoldEnd(req, gen0);   // B-0194: allowed — its refusals' count said first
       if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the update was allowed but its link is gone — the next hello asks again'); return; }
-      return (cure ? this._unitCure(DP.reportOf(this._conn.info && this._conn.info.policy), (line, ms) => this._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + 5000, by: BY_UNIT_CURE }, { asked: g })) : Promise.resolve(null)).then((v) => {
+      return (cure ? this._unitCure(DP.reportOf(this._conn.info && this._conn.info.policy), (line, ms) => this._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + this._unitCureMs.wait, by: BY_UNIT_CURE }, { asked: g })) : Promise.resolve(null)).then((v) => {
       if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello asks again'); return; }   // r10430: nothing of a gone link writes a row
       if (v) { this._saidUnitCure(v, from, expected); if (v.act === 'hold') return; }
       const led = this._ledgerRead(expected); led.tries += 1; this._ledgerWrite(expected, led);
@@ -1150,7 +1156,7 @@ class DeviceManager {
    *  cured reading lets the update go. Anything else ⇒ the update WAITS this hello, said on the row and in the log. One act line per
    *  run, by its own asker name. */
   _cureBeforeOk(mux, info, pol, gate = null) {
-    return this._unitCure(pol, (line, ms) => this._sendBeforeOk(mux, info, { op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, by: BY_UNIT_CURE }, { waitMs: ms + 5000, gate }));
+    return this._unitCure(pol, (line, ms) => this._sendBeforeOk(mux, info, { op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, by: BY_UNIT_CURE }, { waitMs: ms + this._unitCureMs.wait, gate }));
   }
   /** ONE act sent before the hello's ok (the update's own road, as _upgrade's send): its reply taken off the hello's line by its own
    *  id (a string — never a number the opened link's ids can reach), its answer cap judged, ONE audit line whatever its end. It ENDS
@@ -1159,8 +1165,8 @@ class DeviceManager {
   _sendBeforeOk(mux, info, payload, { waitMs = 20000, asked = null, gate = null } = {}) {
     const id = `unit-cure-${(this._beforeOkSeq = (this._beforeOkSeq || 0) + 1)}`, t0 = Date.now();
     const said = (fields) => { try { this._act(payload, { ...fields, ms: Date.now() - t0, ...askFacts(asked) }); } catch { } };
-    const lost = () => Object.assign(new Error('device link lost during the handshake'), { code: 'link-lost', linkLost: true });
-    if (gate && !gate.open()) return Promise.reject(lost());   // the handshake is decided: nothing is sent
+    const lost = (notSent = false) => Object.assign(new Error('device link lost during the handshake'), { code: 'link-lost', linkLost: true, ...(notSent ? { notSent: true } : {}) });
+    if (gate && !gate.open()) return Promise.reject(lost(true));   // the handshake is decided: nothing is sent
     return new Promise((resolve, reject) => {
       const orig = mux.onControl;
       let off = null;
@@ -1178,25 +1184,31 @@ class DeviceManager {
         return resolve(m);
       };
       mux.onControl = hook;
-      try { mux.control({ ...payload, id }); } catch (e) { done(); said({ ok: false, code: (e && e.code) || 'request-not-sent' }); reject(e); }
+      try { mux.control({ ...payload, id }); } catch (e) { done(); said({ ok: false, code: (e && e.code) || 'request-not-sent' }); reject(Object.assign(e && typeof e === 'object' ? e : new Error(String(e)), { notSent: true })); }
     });
   }
-  /** the two lines through `run(line, ms)` → the verdict: { act: 'none' | 'hold', why, did?, key?, read?, inside?, words? } */
+  /** the two lines through `run(line, ms)` → the verdict: { act: 'none' | 'hold', why, did?, key?, read?, inside?, words?, wrote? }
+   *  (r10606 R1: WHATEVER THE HUB CHANGED ON THE MACHINE IS SAID ON ITS ROW — `wrote: 'yes'` the cured text was renamed onto the file
+   *  and its manager did not confirm it; `wrote: 'sent'` the cure line went and its answer did not come back, so the file may be
+   *  written: a line never sent (refused by name, a decided handshake, never put on the line) writes nothing and says nothing) */
   async _unitCure(pol, run) {
     if (!DP.allows(pol, DP.flagOf({ op: 'run-cmd', cmd: 'sh', args: [] }))) return { act: 'hold', why: 'commands-off' };   // the machine's own list leaves commands off
     // the agent's own list refusing the run (op-not-allowed, said by the agent itself) is commands-off, by its name; anything else the door's
     const refused = (e, extra = {}) => ({ act: 'hold', why: e && e.code === 'op-not-allowed' ? 'commands-off' : 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200), ...extra });
     let r;
-    try { r = await run(UC.readLine(), 10000); } catch (e) { return refused(e); }
+    try { r = await run(UC.readLine(), this._unitCureMs.read); } catch (e) { return refused(e); }
     const v = UC.verdictOfRead(String((r && r.stdout) || ''));
     if (v.act !== 'cure') return v;
-    try { r = await run(UC.cureLine(v), 20000); } catch (e) { return refused(e, { key: v.key, read: v.read, inside: v.inside }); }
+    const NOT_SENT = ['op-not-allowed', 'op-refused', 'request-not-sent', 'control-line-too-large', 'act_without_by'];
+    const sentOf = (e) => !(e && (e.notSent || e.stage === 'gate' || NOT_SENT.includes(e.code)));
+    try { r = await run(UC.cureLine(v), this._unitCureMs.cure); } catch (e) { return refused(e, { key: v.key, read: v.read, inside: v.inside, ...(sentOf(e) ? { wrote: 'sent' } : {}) }); }
     const b = UC.readBackVerdict(String((r && r.stdout) || ''));
-    return b.cured ? { act: 'none', why: 'cured', did: true, key: v.key, read: b.read, inside: v.inside } : { act: 'hold', why: b.why, key: v.key, read: b.read || v.read, inside: v.inside };
+    const wrote = b.written ? 'yes' : b.why === 'unread' ? 'sent' : null;   // an answer it could not read: the line ran, its words lost
+    return b.cured ? { act: 'none', why: 'cured', did: true, key: v.key, read: b.read, inside: v.inside } : { act: 'hold', why: b.why, key: v.key, read: b.read || v.read, inside: v.inside, ...(wrote ? { wrote } : {}) };
   }
   /** what the read found → the machine's row (onUnitCure) and the log */
   _saidUnitCure(v, from, expected) {
-    const facts = { state: v.act === 'hold' ? 'held' : v.did ? 'cured' : 'fine', why: v.why, read: v.read || null, key: v.key || null, inside: v.inside === undefined ? null : v.inside, to: expected, ...(v.words ? { words: v.words } : {}) };
+    const facts = { state: v.act === 'hold' ? 'held' : v.did ? 'cured' : 'fine', why: v.why, read: v.read || null, key: v.key || null, inside: v.inside === undefined ? null : v.inside, to: expected, ...(v.words ? { words: v.words } : {}), ...(v.wrote === 'yes' || v.wrote === 'sent' ? { wrote: v.wrote } : {}) };
     try { this._onUnitCure?.(facts); } catch { }
     if (v.act === 'hold') this._log(`[agentd] daemon ${from} ≠ ${expected} — the update WAITS: ${UC.logWords(v)}`);
     else if (v.did) this._log(`[agentd] ${this._machineName() || 'the machine'}: the hub cured its agent's unit ${UC.unitOf(v.key)} (read back KillMode=${v.read})`);

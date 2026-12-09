@@ -35,7 +35,11 @@
  *   held    the update WAITS (never pushed): the row's line says why and what the manager read, with the hand command; a repeat at
  *           a later hello is counted on the same record (its count, its last time), said in the log only when the why changes;
  *   cured   the hub wrote the cured text and read it back — a FACT kept on the row with its time (`did`), never retracted;
- *   fine    nothing to do (outside its unit, or already cured) — the held line goes.
+ *   fine    nothing to do (outside its unit, or already cured) — the held line goes; a fine hello with nothing held writes no file
+ *           and repaints nothing (r10606).
+ *   What the hub CHANGED on the machine is said on the row while it waits (r10606 R1, `wrote`: 'yes' the cured text written and its
+ *   manager did not confirm it; 'sent' the cure went and its answer did not come back) — kept across the holds until the hold goes.
+ *   The hand lines are served only for a hold they cure (r10606 R2, UC.HAND_CURES).
  *   No tray item and no toast (R7): the machine's own row and the hub's log. Kept in the same record (`cures`).
  * A FIRST TRUST (fix r2, verify-r1 RED-2): `trusted` — a device that trusted NO release key pinned the key set of the first
  *   validly signed release: ONE URGENT item per (device, keys) naming the fingerprints, never retracted; no row change.
@@ -45,7 +49,7 @@ const path = require('path');
 const SR = require('../store-read.js');   // B-f276 (lane lg-remote-hardening, 主开发 r4718): device-upgrades.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold: a failed read held, never read as a first run
 const XS = require('../exit-shell.js');
-const UC = require('../device-unit-cure.js');   // B-43ba road (i): the hand command's four lines, served with the row (the client never loads the module)
+const UC = require('../device-unit-cure.js');   // B-43ba road (i): the hand lines and the restart, served with the row (the client never loads the module)
 
 const INBOX_KEY = 'machines'; // the panel's jump lands on Manage Agents → Machines (src/lib/user-todos-actions.js)
 const RESOLVED_BY = 'system';
@@ -122,7 +126,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   const file = path.join(dataDir, 'device-upgrades.json');
   let ledger = {}; // hostKey → { machine, from, to, at, lost, itemId, text }
   let gone = {}; // hostKey → { machine, to, at (the upgrade began), pending, filedFor, itemId, text } (lane win-upgrade-pipe)
-  let cures = {}; // hostKey → { held: { why, read, key, inside, to, words, at, n, last } | null, did: { at, key, read } | null } (B-43ba road (i))
+  let cures = {}; // hostKey → { held: { why, read, key, inside, to, words, wrote, at, n, last } | null, did: { at, key, read } | null } (B-43ba road (i))
   // B-f276 THE STORE-READ LAW (主开发 r4718, slice machine-watch-ledgers, lane lg-remote-hardening; login-expiry.json's form): the release
   // read ANY failed read or torn bytes as a first run — the next upgrade event filed its For-you item again, lost the ids of the items it
   // retracts (a stuck, refused or never-came-back item left open for good) and the deadlines it arms, and saved that over the file. Now
@@ -228,22 +232,25 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   function cureRowOf(hostKey) {
     const c = cures[String(hostKey || '')];
     if (!c || (!c.held && !c.did)) return null;
-    const hand = c.held && c.held.key ? UC.handLines(c.held.key) : null;
-    return { ...(c.held ? { held: { ...c.held, ...(hand ? { hand } : {}), rewrites: UC.NOT_INSTALLERS.includes(c.held.why) } } : {}), ...(c.did ? { did: { ...c.did } } : {}) };
+    const hand = c.held && c.held.key && UC.HAND_CURES.includes(c.held.why) ? UC.handLines(c.held.key) : null;   // r10606 R2: only where they cure
+    return { ...(c.held ? { held: { ...c.held, ...(hand ? { hand, restart: UC.restartLine(c.held.key) } : {}), rewrites: UC.NOT_INSTALLERS.includes(c.held.why) } } : {}), ...(c.did ? { did: { ...c.did } } : {}) };
   }
   const CURE_STATES = new Set(['held', 'cured', 'fine']);
   const clip = (v, n = 200) => (v == null ? null : String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n));
   /** B-43ba road (i) (R7): what the hub's read of the machine's unit found at a hello whose update was due — the row's own line */
-  function cure({ hostKey, machine, state, why = null, read = null, key = null, inside = null, to = null, words = null } = {}) {
+  function cure({ hostKey, machine, state, why = null, read = null, key = null, inside = null, to = null, words = null, wrote = null } = {}) {
     const k = String(hostKey || '').slice(0, 160);
     if (!k || !CURE_STATES.has(state)) return null;
     if (heldNow('a unit cure', () => cure(arguments[0]))) return { held: true };
     const prev = cures[k] || { held: null, did: null }, at = now(), m = nameOf(machine);
+    if (state === 'fine' && !prev.held) return { row: rowOf(k) };   // r10606 (small): nothing to do and nothing held — no file written, no repaint
     const next = { held: prev.held, did: prev.did };
     if (state === 'held') {
-      const same = prev.held && prev.held.why === why && prev.held.read === clip(read, 40) && prev.held.to === verOf(to);
-      next.held = same ? { ...prev.held, n: (prev.held.n || 1) + 1, last: at } : { why: clip(why, 40), read: clip(read, 40), key: clip(key, 120), inside: inside === true ? true : null, to: verOf(to) || null, words: clip(words), at, n: 1, last: at };
-      if (!same) log(`[device-upgrade] ${m}: its agent update WAITS — its unit was not cured (${why}${read ? `, KillMode=${read}` : ''}) — said on the machine's row`);
+      // r10606 R1: what the hub wrote stays said until the hold goes ('yes' outranks 'sent'; a later hold that wrote nothing keeps it)
+      const w = wrote === 'yes' || (prev.held && prev.held.wrote === 'yes') ? 'yes' : wrote === 'sent' || (prev.held && prev.held.wrote === 'sent') ? 'sent' : null;
+      const same = prev.held && prev.held.why === why && prev.held.read === clip(read, 40) && prev.held.to === verOf(to) && (prev.held.wrote || null) === w;
+      next.held = same ? { ...prev.held, n: (prev.held.n || 1) + 1, last: at } : { why: clip(why, 40), read: clip(read, 40), key: clip(key, 120), inside: inside === true ? true : null, to: verOf(to) || null, words: clip(words), wrote: w, at, n: 1, last: at };
+      if (!same) log(`[device-upgrade] ${m}: its agent update WAITS — its unit was not cured (${why}${read ? `, KillMode=${read}` : ''}${w === 'yes' ? '; the hub wrote the cured text, its manager did not confirm it' : w === 'sent' ? '; the hub sent the cure, its answer did not come back' : ''}) — said on the machine's row`);
     } else {
       next.held = null;
       if (state === 'cured') { next.did = { at, key: clip(key, 120), read: clip(read, 40) }; log(`[device-upgrade] ${m}: the hub cured its agent's unit (read back KillMode=${read}) — kept on the machine's row`); }

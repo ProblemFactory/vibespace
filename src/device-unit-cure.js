@@ -47,7 +47,12 @@ const unitOf = (key) => `vibespace-device-${key}.service`;
 const render = (text, { key, root, node }) => String(text).split('$KEY').join(key).split('$ROOT').join(root).split('$NODE_BIN').join(node);
 // the manager's runtime folder named when this shell lacks it (some remote logins), as the installer's own take-over does
 const RUNTIME = '[ -n "${XDG_RUNTIME_DIR:-}" ] || { D="/run/user/$(id -u)"; [ -d "$D" ] && export XDG_RUNTIME_DIR="$D"; }';
-const showOf = (props) => `S=$(systemctl --user show ${props.map((p) => `-p ${p}`).join(' ')} "$U" 2>&1) && printf '%s\\n' "$S" | sed 's/^/${MARK} SHOW /' || printf '${MARK} SHOW-FAILED %s\\n' "$(printf '%s' "$S" | tail -n 1)"`;
+// r10606 R5: THE ERROR STREAM NEVER TURNS A VERDICT — the show's own standard output alone is marked, and only the keys it asked (a manager's
+// word on its error stream, an equals sign in it or not, is never read as a property); a failed show says its last error line apart
+const showOf = (props) => {
+  const ps = props.map((p) => `-p ${p}`).join(' ');
+  return `if S=$(systemctl --user show ${ps} "$U" 2>/dev/null); then printf '%s\\n' "$S" | grep -E '^(${props.join('|')})=' | sed 's/^/${MARK} SHOW /'; else E=$(systemctl --user show ${ps} "$U" 2>&1 >/dev/null | tail -n 1); printf '${MARK} SHOW-FAILED %s\\n' "$E"; fi`;
+};
 
 /** STEP 1's line: what runs, what the manager reads, and the file's bytes. Reads only; writes nothing. */
 function readLine() {
@@ -63,19 +68,24 @@ function readLine() {
     // the shell's OWN control group: the agent's (run-cmd starts it as the agent's child); cgroup v2's line, else v1's systemd line
     `grep -E '^0::|:name=systemd:' /proc/self/cgroup 2>/dev/null | sed 's/^/${MARK} CG /'`,
     RUNTIME,
+    // r10606 THE MUST: a machine with no service manager says so — no unit can end a conversation there. ITS TEST IS THE INSTALLER's OWN
+    // (scripts/vibespace-agentd-install.sh: a unit is written only where the command is there AND its user manager answers)
+    `command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 || echo '${MARK} NO-MANAGER'`,
     showOf(['KillMode', 'Restart', 'FragmentPath', 'DropInPaths']),
     `if [ -L "$F" ]; then echo '${MARK} LINK'; elif [ -f "$F" ]; then echo '${MARK} FILE-BEGIN'; cat "$F"; echo '${FILE_END}'; else echo '${MARK} NO-FILE'; fi`,
   ].join('\n');
 }
 
-/** the door's answer → { lines: [[word, rest]], file: exact bytes | null } */
+/** the door's answer → { lines: [[word, rest]], file: exact bytes | null, cut: the file begun and never ended (an answer cut short) } */
 function parseRead(text) {
   const s = String(text || '');
-  let file = null, head = s;
+  let file = null, head = s, cut = false;
   const b = s.indexOf(`${MARK} FILE-BEGIN\n`);
   if (b >= 0) {
     const e = s.lastIndexOf(FILE_END);
-    if (e > b) { file = s.slice(b + `${MARK} FILE-BEGIN\n`.length, e); head = s.slice(0, b); }
+    head = s.slice(0, b);
+    if (e > b) file = s.slice(b + `${MARK} FILE-BEGIN\n`.length, e);
+    else cut = true;   // r10606 R6
   }
   const lines = [];
   for (const l of head.split('\n')) {
@@ -83,7 +93,7 @@ function parseRead(text) {
     const rest = l.slice(MARK.length + 1), sp = rest.indexOf(' ');
     lines.push(sp < 0 ? [rest, ''] : [rest.slice(0, sp), rest.slice(sp + 1)]);
   }
-  return { lines, file };
+  return { lines, file, cut };
 }
 const firstOf = (lines, w) => { const x = lines.find(([k]) => k === w); return x ? x[1] : null; };
 const showFrom = (lines) => parseShow(lines.filter(([k]) => k === 'SHOW').map(([, v]) => v).join('\n'));
@@ -106,11 +116,11 @@ function nodeOf(file, root) {
 
 /**
  * STEP 1's verdict (R1, R2) → { act: 'none' | 'cure' | 'hold', why, key?, unit?, read? (the manager's KillMode), inside?, accepted?, cured?, form?, words? }
- *   none: no-root | outside | cured        cure: the accepted form's id in `form`
- *   hold: unread | key | silent | elsewhere | link | no-file | quote | text
+ *   none: no-root | outside | no-manager | cured        cure: the accepted form's id in `form`
+ *   hold: unread | key | silent | link | not-loaded | elsewhere | no-file | quote | text
  */
 function verdictOfRead(text) {
-  const { lines, file } = parseRead(text);
+  const { lines, file, cut } = parseRead(text);
   if (!lines.length) return { act: 'hold', why: 'unread' };
   if (lines.some(([k]) => k === 'NO-ROOT')) return { act: 'none', why: 'no-root' };
   const key = firstOf(lines, 'KEY'), root = firstOf(lines, 'ROOT'), filePath = firstOf(lines, 'PATH');
@@ -119,13 +129,20 @@ function verdictOfRead(text) {
   const inside = insideOf(lines, unit);
   // R1: an agent outside its installer-named unit is ended alone by any stop of that unit — nothing to do, beside any file
   if (inside === false) return { act: 'none', why: 'outside', ...base, inside };
+  // r10606 THE MUST: WHERE NO SERVICE MANAGER EXISTS THERE IS NO UNIT THAT CAN END A CONVERSATION — no group line naming the unit and no
+  // manager by the installer's own test: not of this kind, asked nothing more than on the release, its update goes (doubt holds only
+  // where a manager could be: a group line inside the unit is never overruled by this line)
+  if (inside !== true && lines.some(([k]) => k === 'NO-MANAGER')) return { act: 'none', why: 'no-manager', ...base, inside };
   const failed = firstOf(lines, 'SHOW-FAILED');
   const show = showFrom(lines);
   if (failed !== null || !show.KillMode) return { act: 'hold', why: 'silent', ...base, inside, words: String(failed || '').slice(0, 200) };
   const read = show.KillMode;
   if (curedOf(show)) return { act: 'none', why: 'cured', ...base, inside, read };
   const hold = (why, extra = {}) => ({ act: 'hold', why, ...base, inside, read, ...extra });
+  if (cut) return hold('unread');   // r10606 R6: an answer cut short is «not read», never «no file»
   if (lines.some(([k]) => k === 'LINK')) return hold('link');
+  // r10606 R7: NOTHING IS CHANGED WHERE THE MANAGER READS NO FILE OF THIS UNIT (an empty path: it has not loaded it)
+  if (!show.FragmentPath) return hold('not-loaded');
   const real = firstOf(lines, 'REAL');
   if (show.FragmentPath && show.FragmentPath !== filePath && show.FragmentPath !== real) return hold('elsewhere', { fragment: show.FragmentPath.slice(0, 300) });
   if (file === null) return hold('no-file');
@@ -147,7 +164,7 @@ function cureLine({ key, accepted, cured } = {}) {
   if (typeof accepted !== 'string' || typeof cured !== 'string' || /'/.test(accepted + cured)) throw new Error('cureLine: a text is missing or holds a single quote');
   return [
     SYNC_FILE,
-    `U=${sq(unitOf(key))}; F="$HOME/.config/systemd/user/$U"; T="$F.vs-cure"`,
+    `U=${sq(unitOf(key))}; F="$HOME/.config/systemd/user/$U"; T="$F.vs-cure.$$"`,   // r10606 R8: the temp is THIS run's own
     `O=${sq(accepted)}`,
     `N=${sq(cured)}`,
     // THE SECOND CHECK (R4), in the same line: the file is the text step 1 read, byte for byte (a trailing x keeps its last line ends)
@@ -159,7 +176,8 @@ function cureLine({ key, accepted, cured } = {}) {
   ].join('\n');
 }
 
-/** STEP 2's answer → { cured, why: 'cured' | 'changed' | 'write' | 'silent' | 'readback' | 'unread', read, oom, restart, reload }.
+/** STEP 2's answer → { cured, why: 'cured' | 'changed' | 'write' | 'silent' | 'readback' | 'unread', written, read, oom, restart, reload }
+ *  (`written`: the cured text was renamed onto the file — r10606 R1: what the hub changed on the machine is said on its row).
  *  Only the standard output's own VS-CURE lines are read: a line on the error stream (sync_file's note on a machine with no data-only
  *  sync, a manager's own words) never turns a verdict. */
 function readBackVerdict(text) {
@@ -168,7 +186,7 @@ function readBackVerdict(text) {
   if (lines.some(([k]) => k === 'CHANGED')) return { cured: false, why: 'changed' };
   if (lines.some(([k]) => k === 'WRITE-FAILED')) return { cured: false, why: 'write' };
   const show = showFrom(lines), reload = lines.some(([k]) => k === 'RELOADED') ? 'ok' : (firstOf(lines, 'RELOAD-FAILED') || 'failed').slice(0, 200);
-  const facts = { read: show.KillMode || null, oom: show.OOMPolicy || null, restart: show.Restart || null, reload };
+  const facts = { written: lines.some(([k]) => k === 'WRITTEN'), read: show.KillMode || null, oom: show.OOMPolicy || null, restart: show.Restart || null, reload };
   if (firstOf(lines, 'SHOW-FAILED') !== null || !show.KillMode) return { cured: false, why: 'silent', ...facts };
   return curedOf(show) ? { cured: true, why: 'cured', ...facts } : { cured: false, why: 'readback', ...facts };
 }
@@ -180,6 +198,7 @@ const WHY_WORDS = Object.freeze({
   silent: 'its service manager did not answer',
   elsewhere: "its service manager reads the unit from another file than the installer's",
   link: "the unit's file is a link, not the installer's file",
+  'not-loaded': "its service manager has not loaded the unit's file",
   'no-file': "the unit's file is not where the installer writes it",
   quote: "the agent's folder or node holds a quote or a line end",
   text: 'the file is not a text a VibeSpace installer wrote (a person\'s own edit?) — not touched',
@@ -192,7 +211,9 @@ const WHY_WORDS = Object.freeze({
 function logWords(v = {}) {
   const unit = v.key ? unitOf(v.key) : 'its unit';
   const fate = v.read && v.read !== CURED_KILL_MODE ? `${unit} reads KillMode=${v.read} (an update ${v.inside === true ? 'would end' : 'may end'} its conversations); ` : '';
-  return `${fate}${WHY_WORDS[v.why] || v.why}${v.words ? ` (${v.words})` : ''}${v.fragment ? ` (${v.fragment})` : ''} — fix it by hand or run the install command again`;
+  // r10606 R1: what the hub changed on the machine is said
+  const wrote = v.wrote === 'yes' ? '; the hub WROTE the cured text there and its service manager did not confirm it' : v.wrote === 'sent' ? '; the hub SENT the cure and its answer did not come back (the file may be written)' : '';
+  return `${fate}${WHY_WORDS[v.why] || v.why}${v.words ? ` (${v.words})` : ''}${v.fragment ? ` (${v.fragment})` : ''}${wrote} — fix it by hand or run the install command again`;
 }
 
 /** the hub asks first only for a Linux agent (a systemd user unit is a Linux install; macOS and Windows: today's update) */
@@ -209,21 +230,31 @@ function predatesUnit(version) {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
   return false;
 }
-/** THE HAND COMMAND (R7, r10421 (5)(b)): the four measured shell lines, copyable as written — the file named, the two lines added
- *  after RestartSec=5 only when absent, the manager told to read its files again (never a restart), its show (must print
- *  KillMode=process). Measured by scripts/test-device-unit-cure.mjs ③ and by the measure's part K on a real manager. */
+/** THE HAND COMMAND (R7, r10421 (5)(b), r10606 R2): shell lines copyable as written that LEAVE THE FILE THE HUB WOULD LEAVE — the device
+ *  root line before the agent root line when absent, the mark after it when absent, the two lines after RestartSec=5 when absent (a
+ *  released form becomes the cured text byte for byte; a person's own lines are kept) — each edit following a link, never replacing it
+ *  (`sed --follow-symlinks`); then the manager told to read its files again (never a restart) and its show (must print KillMode=process).
+ *  Measured by scripts/test-device-unit-cure.mjs ③ (both released forms and a link, under a real sh). Served only where they cure. */
 function handLines(key) {
   if (!KEY_RE.test(String(key || ''))) return null;
   const unit = unitOf(key);
   return [
     `F="$HOME/.config/systemd/user/${unit}"`,
-    `grep -qx 'KillMode=process' "$F" || sed -i 's/^RestartSec=5$/RestartSec=5\\nKillMode=process\\nOOMPolicy=continue/' "$F"`,
+    `grep -q '^Environment=VIBESPACE_DEVICE_ROOT=' "$F" || sed -i --follow-symlinks 's/^Environment=VIBESPACE_AGENTD_ROOT=\\(.*\\)$/Environment=VIBESPACE_DEVICE_ROOT=\\1\\n&/' "$F"`,
+    `grep -qx 'Environment=VIBESPACE_SUPERVISED=1' "$F" || sed -i --follow-symlinks 's/^Environment=VIBESPACE_AGENTD_ROOT=.*$/&\\nEnvironment=VIBESPACE_SUPERVISED=1/' "$F"`,
+    `grep -qx 'KillMode=process' "$F" || sed -i --follow-symlinks 's/^RestartSec=5$/&\\nKillMode=process\\nOOMPolicy=continue/' "$F"`,
     'systemctl --user daemon-reload',
     `systemctl --user show -p KillMode ${unit}`,
   ];
 }
-const HOLD_WHYS = Object.freeze(['unread', 'key', 'silent', 'elsewhere', 'link', 'no-file', 'quote', 'text', 'changed', 'write', 'readback', 'commands-off', 'door']);
+/** r10606 R4: AFTER THE HAND LINES, WHAT BRINGS THE UPDATE — the agent's next connection; the existing door that makes one now is the
+ *  agent's own restart (served after the hand lines only: once its manager reads KillMode=process a restart ends no chat conversation) */
+function restartLine(key) { return KEY_RE.test(String(key || '')) ? `systemctl --user restart ${unitOf(key)}` : null; }
+// r10606 R2: the holds where the hand lines cure — the file at the installer's place IS the file the manager reads (never a link, another
+// file, no file or one it has not loaded)
+const HAND_CURES = Object.freeze(['text', 'quote', 'changed', 'write', 'readback', 'silent']);
+const HOLD_WHYS = Object.freeze(['unread', 'key', 'silent', 'link', 'not-loaded', 'elsewhere', 'no-file', 'quote', 'text', 'changed', 'write', 'readback', 'commands-off', 'door']);
 // the holds where the file is NOT the installer's: the install command REWRITES that file (r10421 (5)(d))
 const NOT_INSTALLERS = Object.freeze(['text', 'elsewhere', 'link', 'no-file']);
 
-module.exports = { ACCEPTED_FORMS, CURED_FORM, CURED_KILL_MODE, KEY_RE, FIRST_UNIT_RELEASE, unitOf, render, readLine, parseRead, verdictOfRead, cureLine, readBackVerdict, asksFirst, predatesUnit, handLines, HOLD_WHYS, NOT_INSTALLERS, WHY_WORDS, logWords };
+module.exports = { ACCEPTED_FORMS, CURED_FORM, CURED_KILL_MODE, KEY_RE, FIRST_UNIT_RELEASE, unitOf, render, readLine, parseRead, verdictOfRead, cureLine, readBackVerdict, asksFirst, predatesUnit, handLines, restartLine, HAND_CURES, HOLD_WHYS, NOT_INSTALLERS, WHY_WORDS, logWords };

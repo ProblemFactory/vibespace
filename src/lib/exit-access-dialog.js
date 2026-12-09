@@ -86,13 +86,18 @@ export function unitCureText(c, now = Date.now()) {
   if (!c) return '';
   if (!c.held) return c.did && c.did.at && now - c.did.at < WEEK_MS ? t('The hub fixed this machine\'s agent setting ({when}).', { when: agoText(c.did.at, t) }) : '';
   const hd = c.held, to = hd.to || '?';
+  // r10606 R1: WHATEVER THE HUB CHANGED ON THE MACHINE IS SAID ON ITS ROW
+  if (hd.wrote === 'yes') return t('Agent update to {to} waits: the hub wrote the fixed setting there; its service manager did not confirm it.', { to });
+  if (hd.wrote === 'sent') return t('Agent update to {to} waits: the hub sent the fix there and its answer did not come back, so the fixed setting may be written.', { to });
   if (hd.read && hd.read !== 'process') return hd.inside === null ? t('Agent update to {to} waits: its setting may end its conversations when it updates (KillMode={read}).', { to, read: hd.read }) : t('Agent update to {to} waits: its setting ends its conversations when it updates (KillMode={read}).', { to, read: hd.read });
   const UNREAD = { silent: t('its service manager did not answer'), door: t('its command door did not answer'), 'commands-off': t('its own allow list leaves commands off') };
   return t('Agent update to {to} waits: its setting could not be read ({why}).', { to, why: UNREAD[hd.why] || t('its answer could not be read') });
 }
-/** …and its STEPS, one press away in the row's existing Details fold: why, the four measured hand lines (copyable as written, served
- *  by the server with the row), then the install command — which fixes the setting BEFORE it stops the agent (a terminal conversation
- *  over a dial link lives in the agent's own process and ends at any agent exit), and REWRITES a file that is not the installer's. */
+/** …and its STEPS, one press away in the row's existing Details fold: why, the measured hand lines (copyable as written, served by
+ *  the server with the row, ONLY for a hold they cure: r10606 R2), what then brings the update and the restart that makes it now
+ *  (r10606 R4), then the install command — which fixes the setting BEFORE it stops the agent (a terminal conversation over a dial link
+ *  lives in the agent's own process and ends at any agent exit), and REWRITES a file that is not the installer's. A refusal names its
+ *  door (r10606 R3: commands off — the install command, which allows them); no step begins with «Or» with nothing before it. */
 export function unitCureSteps(h) {
   const c = h && h.agentUpgrade && h.agentUpgrade.cure, hd = c && c.held;
   if (!hd) return '';
@@ -105,12 +110,18 @@ export function unitCureSteps(h) {
     changed: t('Its file changed while the hub was fixing it, so nothing was written.'),
     write: t('The fixed setting could not be written.'),
     readback: t('After the fix its service manager still reads KillMode={read}.', { read: hd.read || '?' }),
+    'not-loaded': t('Its service manager has loaded no file for it, so the hub did not change it.'),
+    'commands-off': t('Its own allow list leaves commands off, so the hub could not read its setting.'),
   };
-  const hand = Array.isArray(hd.hand) && hd.hand.length ? [t('To fix it by hand, run these four lines on that machine (they never restart the agent):'), ...hd.hand.map(String)] : [];
-  const install = hd.rewrites
-    ? t('Or run the install command again on that machine: it fixes the setting before it stops the agent, and it REPLACES this file with the installer\'s own text.')
-    : t('Or run the install command again on that machine: it fixes the setting before it stops the agent.');
-  return [TAILS[hd.why] || '', ...hand, install].filter(Boolean).join('\n');
+  const hand = Array.isArray(hd.hand) && hd.hand.length ? [t('To fix it by hand, run these lines on that machine (they never restart the agent):'), ...hd.hand.map(String)] : [];
+  const restart = hand.length && hd.restart ? [t('The update then goes at the agent\'s next connection. To make one now, restart the agent (once the show prints KillMode=process, a restart keeps its chat conversations):'), String(hd.restart)] : [];
+  const or = hand.length > 0;
+  const install = hd.why === 'commands-off'
+    ? t('Run the install command again on that machine (its Pairing command allows commands): it fixes the setting before it stops the agent.')
+    : hd.rewrites
+      ? (or ? t('Or run the install command again on that machine: it fixes the setting before it stops the agent, and it REPLACES this file with the installer\'s own text.') : t('Run the install command again on that machine: it fixes the setting before it stops the agent, and it REPLACES this file with the installer\'s own text.'))
+      : (or ? t('Or run the install command again on that machine: it fixes the setting before it stops the agent.') : t('Run the install command again on that machine: it fixes the setting before it stops the agent.'));
+  return [TAILS[hd.why] || '', ...hand, ...restart, install].filter(Boolean).join('\n');
 }
 function upgradeLineOf(u) {
   if (!u || !u.from || !u.to) return '';

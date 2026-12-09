@@ -129,7 +129,14 @@ try {
     const verbs = (c) => c.split(' ')[1];
     const viaRequest = (line, ms) => dm._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + 5000, by: 'system:unit-cure' }, { asked: null });
     const viaBeforeOk = (line, ms) => dm._sendBeforeOk(dm._conn.mux, dm._conn.info, { op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, by: 'system:unit-cure' }, { waitMs: ms + 5000 });
-    for (const [label, run] of [['the opened link\'s one send point (_request)', viaRequest], ['the send before the hello\'s ok (_sendBeforeOk)', viaBeforeOk]]) {
+    // r10606: THE AGENT's OWN PATH decides which manager command the door reaches — its node folder stands first, and where that folder
+    // holds a manager command the legs below would ask a REAL manager to read its files again. Proved first, through the door itself:
+    // the command must resolve inside this run's scratch folder, else both roads are skipped BY NAME (PARTIAL)
+    const where = String(((await viaRequest('command -v systemctl', 10000)) || {}).stdout || '').trim();
+    const ours = where.startsWith(DOOR_SC + path.sep) || where.startsWith(DOOR_HOME + path.sep);
+    if (!ours) console.log(`  ⊘ SKIP B-43ba door, both roads (PARTIAL): the agent's own PATH finds the manager command at ${where || 'nothing'}, outside this run's scratch folder — the legs would ask a REAL manager; not run`);
+    else console.log(`  · B-43ba door: the agent's own PATH reaches the stand-in manager inside this run's scratch folder (${where})`);
+    for (const [label, run] of ours ? [['the opened link\'s one send point (_request)', viaRequest], ['the send before the hello\'s ok (_sendBeforeOk)', viaBeforeOk]] : []) {
       fs.writeFileSync(FILE, PLANTED); fs.chmodSync(FILE, 0o640);
       await run('systemctl --user daemon-reload', 10000);
       fs.rmSync(path.join(DOOR_SC, 'calls'), { force: true });
@@ -137,7 +144,7 @@ try {
       const p = UC.parseRead(r1.stdout);
       const word = (w) => (p.lines.find(([k]) => k === w) || [])[1];
       check(`B-43ba door, ${label}: the REAL door carries the read's ${UC.readLine().split('\n').length} lines and hands back the file's bytes WHOLE (${PLANTED.length} bytes), the agent's own root and its installer key`, r1.code === 0 && p.file === PLANTED && word('KEY') === KEY && word('ROOT') === ROOT && word('PATH') === FILE, String(r1.stdout).slice(0, 900) + ' / ' + String(r1.stderr || '').slice(0, 300));
-      check(`B-43ba door, ${label}: the read asked the manager ONE show, nothing else`, calls().length === 1 && verbs(calls()[0]) === 'show', JSON.stringify(calls()));
+      check(`B-43ba door, ${label}: the read asked the manager whether it answers (the installer's own test) and ONE show, nothing else`, calls().length === 2 && verbs(calls()[0]) === 'show-environment' && verbs(calls()[1]) === 'show', JSON.stringify(calls()));
       const v = UC.verdictOfRead(insideOf(r1.stdout));
       check(`B-43ba door, ${label}: the verdict over that reply (its cgroup line the unit's): CURE, the released form`, v.act === 'cure' && v.form === 'device-root' && v.accepted === PLANTED, JSON.stringify(v).slice(0, 300));
       fs.rmSync(path.join(DOOR_SC, 'calls'), { force: true });
