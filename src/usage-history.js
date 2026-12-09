@@ -66,7 +66,8 @@ const EH = require('./server/exit-hook.js'); // THE exit hook: a fold worker asl
 const TAIL_DEDUP_MIN = 256 * 1024, TAIL_DEDUP_MAX = 4 * 1024 * 1024;
 // r10634 (9) (lane hub-loop-stalls): THE COMMIT IN SLICES — a walk's rows go to their shards at most COMMIT_SLICE_BYTES a turn,
 // and COMMIT_MARK keeps, before the first slice, each shard's size and inode since the cursors last landed (_walkAndAppend)
-const COMMIT_SLICE_BYTES = 1024 * 1024, COMMIT_MARK = 'commit-unlanded.json';
+const COMMIT_SLICE_BYTES = 1024 * 1024, COMMIT_MARK = 'commit-unlanded.json', COMMIT_MARK_V = 1;
+const { readExact } = require('./read-exact.js');
 const DEFAULT_PRICING = {
   // Fable 5 — $10/$50 (2× Opus; Mythos-class). NOTE: Fable uses a newer tokenizer
   // (~30% more tokens per unit of English text), so effective $/word is higher.
@@ -746,8 +747,9 @@ class UsageHistory {
    *  is handed back every `scanBudgetBytes`) and scan() returns its PROMISE of
    *  `{added, filesTouched}` — which is also what `scanSettled()` answers until
    *  the next scan starts. NO HALF LEDGER: nothing of a walk is visible before
-   *  it settles — events are buffered and appended to the shards once, at the
-   *  end, beside the cursor write — and a reader that must see the freshest
+   *  it settles — events are buffered and appended to the shards at the end,
+   *  in slices (r10634 (9)), each reader capped at the sizes before them until
+   *  the cursor write — and a reader that must see the freshest
    *  ledger (the /api/usage-stats route, the pool odometer, the popup's rid
    *  lookups) calls scan() then AWAITS scanSettled(). The promise never
    *  rejects: a failed walk logs and answers `{added: 0, filesTouched: 0, error}`. */
@@ -897,7 +899,7 @@ class UsageHistory {
       // the loop, a slice a turn, and their request ids refused at the commit (the cold tail road above reads at most TAIL_DEDUP_MAX —
       // a stopped commit past it would come back twice). A shard rewritten since (another inode, or shorter) is left to the roads
       // above; a read that fails or comes short drops this walk, as the short-read law above does
-      const unlanded = await this._unlandedRids();
+      const unlanded = await this._unlandedRids(Object.keys(shardBuffers).map((sh) => path.basename(sh)));
       if (unlanded && unlanded.unread) {
         if (!(this._tailSaid ||= new Set()).has(`unlanded|${unlanded.cause}`)) { this._tailSaid.add(`unlanded|${unlanded.cause}`); console.warn(`[usage] the rows a stopped commit left were not read (${unlanded.unread}) — this walk appends nothing; the next scan walks again from the same cursors`); }
         return { added: 0, filesTouched, dropped: 'unlanded-unread' };
@@ -914,8 +916,7 @@ class UsageHistory {
       const deadFacts = Date.now() - (this._cursorsPrunedAt || 0) >= CURSOR_PRUNE_MS ? await this._deadCursorsSliced(walk.cursors) : undefined;
       if (this._cursors !== cursorsAtStart) return { added: 0, filesTouched, dropped: 'cursors-reloaded' };
 
-      // THE ONE COMMIT POINT — synchronous, so no reader interleaves between
-      // the shard appends and the cursor write. B-6ded: the walk advanced its OWN copies of the cursors (src/usage-walker.js);
+      // THE COMMIT (r10634 (9): in slices, below — no reader sees a slice before the cursor write: the readers' cap). B-6ded: the walk advanced its OWN copies of the cursors (src/usage-walker.js);
       // they become this ledger's map only below, once every row is in its shard — a walk the mount gate stopped, one that
       // threw, or an append that failed leaves `_cursors` as the walk found it, and the next walk re-reads those bytes
       let appendedNow = false, reAppended = 0;
@@ -931,12 +932,13 @@ class UsageHistory {
       // catch-up and rename, one step of their own, meet a slice whole or not at all). Before the first slice COMMIT_MARK keeps each
       // shard's size since the cursors last landed (a stop between two slices: the next walk reads exactly what landed, above);
       // while the slices run a reader of the ledger reads each shard only up to its size before them (_commitCaps — NO HALF LEDGER:
-      // the rows appear at the cursor write, as before); the cursors land after the last slice, then the mark goes
+      // the rows appear at the cursor write, as before); the mark goes when cursors that hold this commit have LANDED (r10737 R4)
       const sliceBytes = Math.max(1, Number(this._commitSliceBytes) || COMMIT_SLICE_BYTES);
       const order = Object.keys(shardBuffers).filter((sh) => shardBuffers[sh].length);
       const landed = [];
+      let markGen = null;
       if (order.length) {
-        await this._markUnlanded(order, unlanded && unlanded.mark);   // written and synced OFF the loop, landed before the first slice
+        markGen = await this._markUnlanded(order, unlanded && unlanded.mark);   // written and synced OFF the loop, landed before the first slice
         if (this._cursors !== cursorsAtStart) { this._liftCaps(); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }
       }
       try {
@@ -951,7 +953,8 @@ class UsageHistory {
               if (rid && refuses && refuses(rid)) { reAppended++; continue; }
               keep.push(lines[i]); keptIds.push(rid);
             }
-            if (keep.length) { appendedNow = true; const text = keep.join('\n') + '\n'; timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
+            if (keep.length) { appendedNow = true; const torn = this._commitNeedNl && this._commitNeedNl.delete(shard); const text = (torn ? '\n' : '') + keep.join('\n') + '\n';   // r10737 R2: a torn last line (a kill inside an append) never eats this row
+ timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
             slice++;
             const more = i < lines.length || si < order.length - 1;
             if (this._onCommitSlice) this._onCommitSlice({ slice, shard: path.basename(shard), last: !more });
@@ -975,15 +978,17 @@ class UsageHistory {
       // next write» bought only a shorter re-walk (test-store-writer ⑦ reads both)
       this._cursors = walk.cursors;
       this._partialRids = null; // a commit completed: what an earlier one left half-done is in the shards and behind the cursors
+      if (markGen != null) this._markCommittedGen = markGen;   // r10737 R4: the cursor write that holds this commit removes its mark when it LANDS
       this._writeCursors(deadFacts);
-      await this._clearUnlanded();   // r10634 (9): the cursors handed to the writer — every row since the mark is behind them; the readers read on
+      this._liftCaps();   // the readers read on: every row of the pass is in its shard, the cursors handed to the writer
+      if (markGen != null && this._cursorsJson === JSON.stringify(this._cursors)) await this._clearUnlandedIf(markGen);   // already on disk (nothing owed)
       if (appendedNow) await this._absorbStepped(); // usage-cpu U5: the rows it appended are in the cache, taken a slice a turn, before the scan settles
       this._lastScan = Date.now();
     } catch (e) {
       if (e && e.paused) return { added: 0, filesTouched: 0, paused: true }; // the mount-health gate stopped it mid-walk (the cursors as it found them)
       console.error('[usage-history] scan failed:', e && e.message);
       return { added: 0, filesTouched, error: String((e && e.message) || e) };
-    } finally { this._scanning = false; }
+    } finally { this._scanning = false; if (this._commitCaps) this._liftCaps(); }   // r10737 R3: never left capped, whatever road the walk took
     return { added, filesTouched, reWalked: this._lastReWalked || 0 };
   }
 
@@ -1147,37 +1152,58 @@ class UsageHistory {
    *  names keeps its older entry: the rows since the cursors last landed), written whole and synced OFF the loop (renameSyncedAsync)
    *  before any slice — a failed write throws: nothing of the pass is appended; the readers' caps set. */
   async _markUnlanded(order, prev) {
-    const shards = { ...((prev && prev.shards) || {}) }, caps = new Map();
+    const shards = { ...((prev && prev.shards) || {}) }, caps = new Map(), needNl = new Set();
     for (const sh of order) {
       const fn = path.basename(sh); let st = null;
       try { st = await fs.promises.stat(sh); } catch { st = null; }
       const size = st && st.isFile() ? st.size : 0, ino = st && st.isFile() ? st.ino : null;
       caps.set(fn, size);
+      if (size > 0 && !(await this._endsInLine(sh, size))) needNl.add(sh);   // r10737 R2: its first slice begins with a line end
       const was = shards[fn];
       // a shard the mark already names keeps its older entry: the same file grown since, or one that did not exist then (size 0, no
-      // inode: every byte in it came after the cursors last landed — read from 0, whatever inode it has now)
+      // inode: every byte in it came after the cursors last landed — read from 0, whatever inode it has now). A shard of ANOTHER
+      // file since (another inode, or shorter: a dedup's rename, a migration at a start) takes the new size (r10737 R6: its rows
+      // may stand twice in the FILE, never in a figure — the readers keep the first row of an id, the dedup's next pass the copy)
       const keepOld = was && Number.isInteger(was.size) && ((was.ino == null && was.size === 0) || (was.ino === ino && was.size <= size));
       if (!keepOld) shards[fn] = { size, ino };
     }
-    const mark = path.join(this.dir, COMMIT_MARK);
-    await renameSyncedAsync(mark + '.tmp', mark, JSON.stringify({ at: Date.now(), shards }), { where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) });
-    this._commitCaps = caps;
+    const mark = path.join(this.dir, COMMIT_MARK), gen = this._markGen = (this._markGen || 0) + 1;
+    await this._markOp(() => renameSyncedAsync(mark + '.tmp', mark, JSON.stringify({ v: COMMIT_MARK_V, at: Date.now(), shards }), { where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) }));
+    this._commitCaps = caps; this._commitNeedNl = needNl;
+    return gen;
   }
-  _liftCaps() { this._commitCaps = null; if (this._evCache) this._evCache.checkedAt = 0; }
-  /** r10634 (9): the commit's end — the readers read on, and the mark goes (OFF the loop, awaited: the next walk never meets a removal
-   *  in flight). A stop after the last slice and before the paced cursor write lands is the release's own window (r5919: a re-walk,
-   *  the readers' id dedup keeps the first copy). */
-  async _clearUnlanded() {
-    this._liftCaps();
-    try { await fs.promises.unlink(path.join(this.dir, COMMIT_MARK)); } catch (e) { if (!(e && e.code === 'ENOENT') && !this._markSaid) { this._markSaid = true; console.warn(`[usage] the commit's mark could not be removed (${(e && e.code) || e}) — the next walk reads it again (its rows are in the ledger: refused)`); } }
+  /** r10737 R2: does the shard's last byte (at `size` − 1) end a line? Read off the loop through the counted reader; a byte not read is
+   *  «no» (an empty line is the cheaper error: every reader skips one) */
+  async _endsInLine(file, size) {
+    let fh = null;
+    try { fh = await fs.promises.open(file, 'r'); const b = Buffer.alloc(1); return (await readExact(fh, b, 0, 1, size - 1)) === 1 && b[0] === 10; }
+    catch { return false; }
+    finally { if (fh) { const h = fh; fh = null; try { await h.close(); } catch (e) { console.warn(`[usage] ${path.basename(file)}: its read handle did not close (${(e && e.code) || e})`); } } }
   }
-  /** r10634 (9): the rows a stopped commit left — null (no mark) | { ids: Set, mark } | { unread, cause } (a read that failed or came
-   *  short: the walk is dropped). Each named shard's bytes after its marked size, read off the loop a slice a turn (a row cut by a
-   *  slice's edge is carried whole to the next); a shard gone, rewritten (another inode) or shorter is left to the other roads. */
-  async _unlandedRids() {
-    let mark = null;
-    try { mark = JSON.parse(await fs.promises.readFile(path.join(this.dir, COMMIT_MARK), 'utf8')); } catch (e) { if (e && e.code === 'ENOENT') return null; mark = null; }
-    if (!mark || typeof mark !== 'object' || !mark.shards || typeof mark.shards !== 'object') return { ids: new Set(), mark: null };   // an unreadable mark: the other roads judge, a new one is written
+  /** the mark's writes and its removals, one at a time (a removal never lands over a newer commit's write) */
+  _markOp(fn) { const run = (this._markChain || Promise.resolve()).then(fn); this._markChain = run.then(() => { }, () => { }); return run; }
+  _liftCaps() { this._commitCaps = null; this._commitNeedNl = null; if (this._evCache) this._evCache.checkedAt = 0; }
+  /** r10737 R4: THE MARK GOES WHEN THE CURSORS HAVE LANDED — removed for commit `gen` only while no later commit has written the mark
+   *  since (its own landing removes it then): a stop between the last slice and the cursor write is covered as every other stop.
+   *  OFF the loop, through the mark's own queue; a removal that fails is said once (the next walk reads the mark: what it names is
+   *  behind the landed cursors, so it refuses nothing the walk carries). */
+  _clearUnlandedIf(gen) {
+    return this._markOp(async () => {
+      if (gen == null || this._markGen !== gen) return;
+      try { await fs.promises.unlink(path.join(this.dir, COMMIT_MARK)); } catch (e) { if (!(e && e.code === 'ENOENT') && !this._markSaid) { this._markSaid = true; console.warn(`[usage] the commit's mark could not be removed (${(e && e.code) || e}) — the next walk reads it again (said once)`); } }
+    });
+  }
+  async _unlandedRids(passShards = []) {
+    let raw = null, mark = null;
+    try { raw = await fs.promises.readFile(path.join(this.dir, COMMIT_MARK), 'utf8'); }
+    catch (e) { if (e && e.code === 'ENOENT') return null; return { unread: `${COMMIT_MARK}: ${(e && e.code) || (e && e.message) || e}`, cause: `mark|${(e && e.code) || 'error'}` }; }   // r10737 R1: NOT READ IS NEVER «NO MARK» — the walk is dropped, said, tried again
+    try { mark = JSON.parse(raw); } catch { mark = null; }
+    if (!mark || typeof mark !== 'object' || mark.v !== COMMIT_MARK_V || !mark.shards || typeof mark.shards !== 'object') {
+      // r10737 R1: a mark READ that is no mark (torn, another shape or version) cannot heal by reading again — said ONCE by name, and
+      // THE WIDEST REFUSAL: every id this pass's shards hold, read from their first byte (and the next mark keeps them so, until landed)
+      if (!this._markShapeSaid) { this._markShapeSaid = true; console.warn(`[usage] ${COMMIT_MARK} was read but is no commit mark of this release (${!mark || typeof mark !== 'object' ? 'its bytes do not parse' : `version ${JSON.stringify(mark.v)}`}) — this walk refuses every request id its shards already hold (said once)`); }
+      mark = { v: COMMIT_MARK_V, shards: Object.fromEntries(passShards.map((fn) => [fn, { size: 0, ino: null }])) };
+    }
     const ids = new Set(), step = Math.max(4096, Number(this._commitSliceBytes) || COMMIT_SLICE_BYTES);
     const { StringDecoder } = require('string_decoder');
     for (const [fn, at] of Object.entries(mark.shards)) {
@@ -1215,8 +1241,8 @@ class UsageHistory {
     // last write costs a re-walk of the files past the written cursors (the ledger's dedup makes a re-walk idempotent)
     this._cursorsOwed = json;
     require('./store-writer.js').storeWriter().dirty(this.cursorsFile, { name: 'usage-cursors.write', memory: true,   // store-timing's row (the writer records under it); r6051 (1): its producer keeps memory (_cursorsWriting) — the owed() door never runs it
-      produce: () => { const t = this._cursorsOwed; this._cursorsWriting = t; return t == null || t === this._cursorsJson ? null : t; },
-      onWritten: (ok) => { if (ok) { this._cursorsJson = this._cursorsWriting; if (this._cursorsOwed === this._cursorsWriting) this._cursorsOwed = null; } } });
+      produce: () => { const t = this._cursorsOwed; this._cursorsWriting = t; this._cursorsWritingGen = this._markCommittedGen; if (t != null && t === this._cursorsJson) this._clearUnlandedIf(this._cursorsWritingGen); return t == null || t === this._cursorsJson ? null : t; },   // r10737 R4: the commits this text holds
+      onWritten: (ok) => { if (ok) { this._cursorsJson = this._cursorsWriting; if (this._cursorsOwed === this._cursorsWriting) this._cursorsOwed = null; this._clearUnlandedIf(this._cursorsWritingGen); } } });   // r10737 R4: LANDED — the mark of the commits it holds goes
     return true;
   }
   /** the cursors written NOW, on this thread (a caller that reads the file next — a suite) */
