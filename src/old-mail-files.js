@@ -1,0 +1,80 @@
+'use strict';
+/**
+ * r9873 U3b (lane lg-providers; 主开发 r10434 (i) and (ii), lines 1 and 2): THE OLDER MAILS' RUN's FILES in an account's own folder under
+ * the channels folder — its STATE (old-mail.json: src/old-mail-run.js's shape, as large as its exceptions) and its OWNER's generations
+ * (old-mail.owner.<g>: a process and its start), NAMED BY THE ACCOUNT's ID (the channel store's own segment of it), never its address.
+ * Inside the account's folder, so a purge of the account takes them. Every write goes through the hub's ONE store writer (handed in:
+ * src/store-writer.js — its thread makes the account's folder); every read is async (L4). The driver (src/server/old-mail-engine.js)
+ * is handed these doors; the engine's removal drops them.
+ */
+const fs = require('fs');
+const path = require('path');
+const OMR = require('./old-mail-run.js');
+
+/** `dir` = the channels folder; `writer()` = the store writer (the hub's ONE: src/store-writer.js — a suite hands its own); `segOf(id)` =
+ *  the channel store's own segment of an account id (its safeSeg — the account's folder, the one a purge takes) */
+function createOldMailFiles({ dir, writer = () => require('./store-writer.js').storeWriter(), segOf = (id) => require('./channel-store.js').safeSeg(id) } = {}) {
+  const W = () => writer();
+  const stateFile = (id) => path.join(dir, segOf(id), OMR.STATE_FILE);
+  const ownerFile = (id, g) => path.join(dir, segOf(id), `${OMR.OWNER_PREFIX}${g}`);
+  const held = new Map();   // file → the state the writer owes or wrote (this process's own truth); null = dropped
+  /** ONE READ of the run's state → {value} | {missing: true} | {error: {code}} — stateRead judges it. The state this process handed
+   *  the writer is its own truth (a write owed answers as written); the first read is the file's. */
+  async function oldMailRead(id) {
+    const file = stateFile(id);
+    if (held.has(file)) { const v = held.get(file); return v === null ? { missing: true } : { value: JSON.parse(JSON.stringify(v)) }; }
+    let text;
+    try { text = await fs.promises.readFile(file, 'utf-8'); } catch (e) { return e && e.code === 'ENOENT' ? { missing: true } : { error: { code: (e && e.code) || 'EIO' } }; }
+    try { return { value: JSON.parse(text) }; } catch { return { error: { code: 'torn' } }; }
+  }
+  /** the state handed to the writer WHOLE (0600, atomic). `land` true: an EXCEPTION — → the writer's durable promise (true: on disk;
+   *  the run asks nothing more until it is); false: owed (a kept mail's cursor) — → true at once */
+  function oldMailWrite(id, state, { land = false } = {}) {
+    const file = stateFile(id);
+    held.set(file, JSON.parse(JSON.stringify(state)));
+    W().dirty(file, { name: 'channels-old-mail.write', produce: () => { const v = held.get(file); return v ? JSON.stringify(v, null, 1) : null; }, mode: 0o600, makeDir: true, ...(land === true ? { rank: 0 } : {}) });
+    return land === true ? W().durable(file) : Promise.resolve(true);
+  }
+  /** the owner's generations, read → [{g, pid, start, bootId} | {g, unreadable: true}] (the account's folder missing: none) */
+  async function oldMailOwners(id) {
+    const folder = path.join(dir, segOf(id));
+    let names;
+    try { names = await fs.promises.readdir(folder); } catch (e) { return e && e.code === 'ENOENT' ? [] : [{ g: Number.MAX_SAFE_INTEGER, unreadable: true }]; }
+    const out = [];
+    for (const n of names) {
+      if (!n.startsWith(OMR.OWNER_PREFIX)) continue;
+      const g = Number(n.slice(OMR.OWNER_PREFIX.length));
+      if (!Number.isSafeInteger(g) || g < 1) continue;
+      try { const v = JSON.parse(await fs.promises.readFile(path.join(folder, n), 'utf-8')); out.push(v && typeof v === 'object' ? { g, pid: v.pid, start: v.start, bootId: v.bootId } : { g, unreadable: true }); } catch (e) { if (!e || e.code !== 'ENOENT') out.push({ g, unreadable: true }); }
+    }
+    return out;
+  }
+  /** TAKE generation `g` of the run's owner: an EXCLUSIVE create through the writer — one taker wins; another's write meets the file
+   *  (EEXIST, never retried, never written over). → true: this process owns generation g */
+  async function oldMailTake(id, g, mark) {
+    const file = ownerFile(id, g);
+    const bytes = JSON.stringify({ pid: mark.pid, start: mark.start, bootId: mark.bootId });
+    W().dirty(file, { name: 'channels-old-mail-owner.write', produce: () => bytes, mode: 0o600, makeDir: true, exclusive: true, urgent: true, rank: 0 });
+    return W().durable(file);
+  }
+  /** is there a generation AFTER `g` (another process took the run)? — one stat, before EVERY ask; a stat that fails but for «missing»
+   *  says yes (fail closed: the run holds) */
+  async function oldMailOwnerAfter(id, g) {
+    try { await fs.promises.stat(ownerFile(id, g + 1)); return true; } catch (e) { return !(e && e.code === 'ENOENT'); }
+  }
+  /** the account REMOVED (line 2): its run's state and every owner mark dropped — owed writes forgotten first, then the files unlinked */
+  async function oldMailDrop(id) {
+    held.set(stateFile(id), null);
+    const folder = path.join(dir, segOf(id));
+    let names = [];
+    try { names = await fs.promises.readdir(folder); } catch { }
+    for (const n of [OMR.STATE_FILE, ...names.filter((x) => x.startsWith(OMR.OWNER_PREFIX))]) {
+      try { W().forget(path.join(folder, n)); } catch { }
+      try { await fs.promises.unlink(path.join(folder, n)); } catch { }
+    }
+    return true;
+  }
+  return { oldMailRead, oldMailWrite, oldMailOwners, oldMailTake, oldMailOwnerAfter, oldMailDrop };
+}
+
+module.exports = { createOldMailFiles };

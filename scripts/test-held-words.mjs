@@ -246,6 +246,7 @@ const LEFT_ALONE = [
   ['not', 'a usage walk dropped because the rows a stopped commit left (the bytes after its mark) could not be read whole — the walk\'s own result word (src/usage-history.js scan `dropped`, beside tail-unread), walked again at the next scan; no route answers it, no list hold', ['unlanded-unread']],
   ['own', 'row B-5ab4\'s chain follow (主开发 r6836 (2)): a page of a conversation\'s message log that could not be read (an error, a short read, a log rewritten under both reads) — the window\'s own sentence words it once («Older messages could not be read just now — scroll up again to try once more», src/lib/channel-words.js) and marks no start; no list is held (the next scroll reads again)', ['page-unreadable']],
   ['own', 'B-5ab4 unit 2\'s form (主开发 r7808 (2)): a person\'s open of a file over the release\'s bound while the disk\'s free space could not be read — refused by its own cause in its own words («the disk\'s free space could not be read just now … another try may pass»); never remembered, no list is held', ['disk-unread']],
+  ['own', 'r9873 U3b (lane lg-providers, 主开发 r10434 line 1): the older mails\' run\'s state that could not be read (src/old-mail-run.js stateRead) — the run HOLDS by that name and asks nothing; the account\'s page says it in its own line (U3c), never a held list', ['state-unreadable']],
 ];
 const LEFT = new Map(LEFT_ALONE.flatMap(([kind, why, codes]) => codes.map((c) => [c, { kind, why }])));
 function endingsOf(sources, pattern) {
