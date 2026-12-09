@@ -159,6 +159,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
    *  fetch that fails says so where the list stands and keeps what was shown (not read is never empty). Only the first draw and a
    *  status of THIS conversation fetch it (a history entry is a record's words; the store's broadcast is the refetch). */
   const hist = { el: null, shown: false, ctl: null, gen: 0, last: null, menu: null, key: refKey };
+  let closed = false;   // r10732 R1: the window's work ends with the window (no settle, no read, no draw after its close)
   const histRows = new Map();   // an entry's key (its kind + its time) → its row element, for the window's life
   let drawnJobsKey = null;   // r10600: the owned jobs the last draw showed (their memo's key)
   const histKeyOf = (h) => `${h && h.event === 'vcs' ? 'vcs' : 'status'}|${h && h.at}`;
@@ -167,7 +168,9 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   // a row's menu (right-click / long-press): Clear content… — the one confirm dialog; the store's broadcast (session-status-updated)
   // refetches the history, which patches the row; …and the row's ⋯ (verify r2: the verb had no visible door) opens the same menu under it
   const clearable = (h) => !!h && !isCleared(h) && !!(h.reason || h.detail || h.branch);
-  const histMenu = (h, x, y) => { const el = showContextMenu(x, y, [{ label: t('Clear content…'), action: () => { clearRecords([{ kind: 'status', sessionKey: hist.key, id: String(h.at), at: h.at, words: h.reason || h.branch || '' }]); } }]); hist.menu = { k: h._vsKey || histKeyOf(h), el }; };
+  const histMenu = (h, x, y) => { const el = showContextMenu(x, y, [{ label: t('Clear content…'), action: () => { clearRecords([{ kind: 'status', sessionKey: hist.key, id: String(h.at), at: h.at, words: h.reason || h.branch || '' }]); } }]); hist.menu = { k: h._vsKey || histKeyOf(h), el }; letGo(el); };
+  /** r10732 R4: a row held only by its open menu is let go when the menu closes with no act (Escape, a press elsewhere) */
+  const letGo = (el) => { if (!el) return; const mo = new MutationObserver(() => { if (el.isConnected) return; mo.disconnect(); if (hist.menu && hist.menu.el === el) hist.menu = null; if (!closed && hist.el && hist.el.isConnected) paintHistory(); }); mo.observe(el.parentNode || document.body, { childList: true }); };
   const rowEntry = (el) => { const li = el && el.closest && el.closest('.session-history-item'); return li ? li._h || null : null; };
   const moreBtn = (h) => (clearable(h) ? `<button type="button" class="session-history-more" title="${escHtml(t('More actions'))}" aria-label="${escHtml(t('More actions'))}">⋯</button>` : '');
   const fillRow = (li, h) => {
@@ -218,7 +221,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   const histHeld = (li) => li.matches(':hover') || li.contains(document.activeElement) || (!!hist.menu && !!hist.menu.el && hist.menu.el.isConnected && hist.menu.k === li._k);
   const paintHistory = () => {
     const d = hist.last, el = histEl();
-    if (!d) return;
+    if (!d || closed) return;
     el.style.minHeight = '';
     hist.key = d.key || refKey;   // the key the entries sit under — a "Clear content…" addresses an entry by it + its time
     const list = (d.history || []).slice(-20).reverse(), today = new Date().toDateString();
@@ -228,15 +231,23 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const want = new Set(list.map((h) => h._vsKey));
     // an entry that truly goes closes its open menu: the menu never acts on an entry that is gone
     if (hist.menu && hist.menu.el && hist.menu.el.isConnected && !want.has(hist.menu.k)) { hist.menu.el.remove(); hist.menu = null; }
-    for (const [k, li] of [...histRows]) if (!want.has(k)) { li.remove(); histRows.delete(k); }
+    for (const [k, li] of [...histRows]) if (!want.has(k)) { if (li._held) li._held.abort(); li.remove(); histRows.delete(k); }
     const seq = list.map((h) => {
       const k = h._vsKey, sig = histSig(h, today);
       let li = histRows.get(k);
       if (li && li._sig === sig) return li;
-      if (li && histHeld(li)) {
-        if (!li._held) { li._held = true; const again = () => { li._held = false; if (el.isConnected) paintHistory(); }; li.addEventListener('mouseleave', again, { once: true }); li.addEventListener('focusout', again, { once: true }); }
+      // r10732 R4: a CLEARED entry is never held (the words leave the screen at once — that is what the clear is for), and its open
+      // menu closes (it no longer offers a clear of what is cleared)
+      if (isCleared(h) && hist.menu && hist.menu.k === k && hist.menu.el && hist.menu.el.isConnected) { hist.menu.el.remove(); hist.menu = null; }
+      if (li && !isCleared(h) && histHeld(li)) {
+        if (!li._held) {   // ONE pair of once-listeners a row: the half that did not fire ends with the other (r10732 small)
+          const ac = new AbortController(); li._held = ac;
+          const again = () => { ac.abort(); li._held = null; if (!closed && el.isConnected) paintHistory(); };
+          li.addEventListener('mouseleave', again, { once: true, signal: ac.signal }); li.addEventListener('focusout', again, { once: true, signal: ac.signal });
+        }
         return li;
       }
+      if (li && li._held) { li._held.abort(); li._held = null; }
       if (!li) { li = document.createElement('div'); li._k = k; histRows.set(k, li); }
       fillRow(li, h); li._sig = sig;
       return li;
@@ -251,7 +262,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   };
   const fetchHistory = () => {
     const s = findSession();
-    if (!s) return;
+    if (!s || closed) return;
     // ONE fetch in flight: a newer need takes the place of the read before it (aborted — its answer, if one still comes, is dropped)
     if (hist.ctl) { try { hist.ctl.abort(); } catch { } }
     const ctl = hist.ctl = new AbortController(), my = hist.gen = hist.gen + 1;
@@ -287,15 +298,25 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     if (!el) return;
     try { el.focus({ preventScroll: true }); if (f.range && typeof el.setSelectionRange === 'function') el.setSelectionRange(f.range[0], f.range[1]); } catch { }
   };
-  // r10600: what the window SHOWS from the broadcasts that reach it — this conversation's row (but its turn, which it never draws),
-  // the accounts, its name and config, the Task Groups it lists — equal at the settle ⇒ nothing is drawn and nothing fetched
+  // r10600: what the window SHOWS from the broadcasts that reach it — equal at the settle ⇒ nothing is drawn and nothing fetched.
+  // r10732 (主开发's round of r10600): IT COVERS WHAT THE DRAW READS — every value the draw reads from outside the window (the app's
+  // caches, the side bar's data, a setting, the person's account tails) is named here, or has a row in the census that says why not
+  // (scripts/test-record-clear.mjs, r10732: a new read with no row is red) — never a list a reader keeps by hand
+  const SIG_SETTINGS = ['accounts.shipSubscriptionToRemote', 'agents.allowGroupManagement', 'agents.jobNotify'];
   let lastViewSig = null;
   const viewSig = () => {
     const s = findSession();
     if (!s) return null;
     const { turn: _turn, ...row } = s;
     const groups = (sidebar._tasks || []).filter((g) => !g.archived).map((g) => [g.id, g.title, g.jobNotify ?? null, app.sidebar?.getTaskColor ? app.sidebar.getTaskColor(g) : null]);
-    try { return JSON.stringify([row, app._accounts?.accounts || [], sidebar.getCustomName(s) || '', sidebar.getSessionConfig?.(s) || {}, groups, (sidebar._getSessionTasks?.(s) || []).map((x) => x.id), (sidebar._getSessionTaskGroups?.(s) || []).map((x) => x.id), !!sidebar._tasksUnread]); } catch { return `unread ${Date.now()}`; }
+    const rHost = s.host || null;   // a conversation on a paired machine: its account check's answer lands in the page's caches
+    try {
+      return JSON.stringify([row, (app._accounts?.accounts || []).map((a) => [a, badgeTail(a)]), sidebar.getCustomName(s) || '', sidebar.getSessionConfig?.(s) || {}, groups,
+        (sidebar._getSessionTasks?.(s) || []).map((x) => x.id), (sidebar._getSessionTaskGroups?.(s) || []).map((x) => x.id), !!sidebar._tasksUnread,
+        SIG_SETTINGS.map((k) => app.settings?.get?.(k) ?? null), app._browserProfiles || null,
+        rHost ? [app._hostVerdicts?.[rHost] || null, app._hostAcctWarmState?.[rHost] || null, app._hostOwnUsage?.[rHost]?.orgEmail || null, app._hostOwnEmailKnown?.[rHost] || null,
+          app._hostSubsKnown?.[rHost] || null, (sidebar._hostsData?.hosts || []).find((x) => x && x.id === rHost) || null] : null]);
+    } catch { return `unread ${Date.now()}`; }
   };
   const render = () => {
     const s = findSession();
@@ -1132,7 +1153,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   // Debounced (audit round-2, high): 'active-sessions' fires every 5s poll +
   // every broadcast — an open Properties window re-rendered its whole body
   // (plus a /api/session-todos fetch) each time. 300ms trailing-edge coalesce.
-  let renderTimer = null;
+  let renderTimer = null, burstAt = 0;
   const statusNamesMe = (msg) => {
     const s = findSession();
     const mine = new Set([refKey, s && s.webuiId ? 'webui:' + s.webuiId : null].filter(Boolean));
@@ -1143,15 +1164,18 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   // they moved; every other kind draws the window only when what it shows moved (viewSig)
   const due = { draw: false, status: false, jobs: false, force: false };
   const settle = () => {
-    renderTimer = null;
+    renderTimer = null; burstAt = 0;
+    if (closed) return;
     const s = findSession();
+    if (s && s.host) app._warmHostAccountCache?.(s.host);   // r10732: the check the first draw starts is asked again at every settle (where the old draw asked it): its retry lives
     if (due.status && s) { const nv = root.querySelector('.sp-now-value'); if (nv) { const h = nowHtml(s); if (nv.innerHTML !== h) nv.innerHTML = h; } fetchHistory(); }
     if (due.jobs && s) { const conv = s.backendSessionId || s.claudeSessionId || ''; ownedJobs(conv, () => { if (root.isConnected && (ownedJobsMemo.get(conv)?.key ?? null) !== drawnJobsKey) render(); }); }
     const draw = due.force || !s || (due.draw && viewSig() !== lastViewSig);
     due.draw = due.status = due.jobs = due.force = false;
     if (draw) render();
   };
-  const soon = () => { clearTimeout(renderTimer); renderTimer = setTimeout(settle, 300); };
+  // r10732 R2: a burst that never pauses still settles — the trailing wait is bounded (2 s from the burst's first arrival)
+  const soon = () => { const now = Date.now(); if (!burstAt) burstAt = now; clearTimeout(renderTimer); renderTimer = setTimeout(settle, Math.max(0, Math.min(300, burstAt + 2000 - now))); };
   const onMsg = (msg) => {
     // G2 (verify r1): the owned-jobs list follows every job change (a clear's jobs-updated included) — dropped, re-asked
     if (msg.type === 'jobs-updated') { dropOwnedJobs(); due.jobs = true; soon(); return; }
@@ -1180,7 +1204,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   }, { signal: winInfo._listenerCtl?.signal });
   if (winInfo.element && !winInfo.element.hasAttribute('tabindex')) winInfo.element.tabIndex = -1; // focusable, so a click in it gives it the key
   const prevClose = winInfo.onClose;
-  winInfo.onClose = () => { app.ws.offGlobal(onMsg); try { winInfo._mayUse?.destroy(); } catch { } prevClose?.(); };
+  winInfo.onClose = () => { closed = true; clearTimeout(renderTimer); if (hist.ctl) { try { hist.ctl.abort(); } catch { } } app.ws.offGlobal(onMsg); try { winInfo._mayUse?.destroy(); } catch { } prevClose?.(); };   // r10732 R1
   return winInfo;
 }
 
