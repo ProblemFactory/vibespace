@@ -164,8 +164,12 @@ await leg('§1', () => {
 
 console.log('§2 READ BACK (r10571 (b)): a line the column names is read before it is drawn — a shared mark is «not found there», the next candidate is read');
 await leg('§2', async () => {
+  // tool ids varied in EVERY position (a fixed xorshift stream: the same ids each run) — ids that differ only in a short tail under
+  // one prefix almost never share a 32-bit FNV-1a mark (the first gate's red: none in 400000), ids of the real shape do (about 82000)
+  const ALPHA = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'; let xs = 0x2545f491;
+  const nextId = () => { let id = 'toolu_01'; for (let k = 0; k < 22; k++) { xs ^= xs << 13; xs ^= xs >>> 17; xs ^= xs << 5; id += ALPHA[(xs >>> 0) % 62]; } return id; };
   const marks = new Map(); let pair = null, tried = 0;
-  for (let i = 0; i < 400000 && !pair; i++) { const id = 'toolu_01E5d' + i.toString(36).padStart(15, '0'); tried++; const h = FOLDS.hash32(id), o = marks.get(h); if (o) pair = [o, id]; else marks.set(h, id); }
+  for (let i = 0; i < 400000 && !pair; i++) { const id = nextId(); tried++; const h = FOLDS.hash32(id), o = marks.get(h); if (o && o !== id) pair = [o, id]; else marks.set(h, id); }
   if (!pair) { ok(false, `two tool ids of one mark found within ${tried} ids`); return; }
   const [MINE, OTHER] = pair, c = maker();
   c.person('two calls whose ids share one mark', 'p1');
