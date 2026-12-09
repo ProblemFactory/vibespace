@@ -5,11 +5,13 @@
 // control that proves it stands here, over the same rigs (scripts/lib/notify-retry-rigs.mjs, imported by both files — nothing copied).
 // A planted writer holds the park's NEXT write in flight past the stamp's own 500 ms budget, then serves: the OLD form (the manual
 // clock leaping, S31's 8 ms sleeps) reads the two reds of 2026-12-09; the CURED form reads what a fast disk reads.
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
-import { rig, ownerRig, NOTIFY, OK_R4, eng, base, parkLanding, parkSettled, heldParkWriter, HOLD_MS, landingStats } from './lib/notify-retry-rigs.mjs';
+import { rig, ownerRig, NOTIFY, OK_R4, eng, base, parkLanding, parkSettled, heldParkWriter, HOLD_MS, landingStats, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats } from './lib/notify-retry-rigs.mjs';
+import { unformedTail } from './lib/park-landing.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AR = require(path.join(REPO, 'src/agent-routes.js'));
@@ -55,8 +57,56 @@ const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
   const so = await s31(false), sc = await s31(true);
   ok(so.held === 1 && sc.held === 1 && so.engine.posts === 0 && sc.engine.posts === 1 && sc.engine.charges === 1 && JSON.stringify(sc.ledger) === JSON.stringify(['peer-message', 'job-notification']),
     `r10615 CONTROL (S31): one park write held ${HOLD_MS} ms past the stamp's budget — the OLD 8 ms sleeps read the park's own post ${so.engine.posts}, its ledger ${JSON.stringify(so.ledger)} (the turn end's hand-over took it); the CURED waits read post ${sc.engine.posts}, charge ${sc.engine.charges}, ledger ${JSON.stringify(sc.ledger)} — the table's`, { so, sc });
+  // 主开发 r10947 (b) — THE NARROWER FORM's OWN RED: the same ladder, its settle's landing in the narrower form (waited ONLY while the
+  // deliverer says a stamp spell stands open) reads as the cured one; a copy of the watcher BLIND to the spell (its opening phrase moved, as
+  // a moved word of the deliverer would leave it) lets the clock leap past the put-back again — red
+  const ladderN = async (blind) => {
+    const name = `held-ladder-narrow${blind ? '-blind' : ''}`, dir = path.join(scratchDir('ntr'), name), parkFile = path.join(dir, 'msg-retry.json'), H = heldParkWriter(parkFile);
+    const R = rig(name, { dataDir: dir, writer: H.W });
+    await NOTIFY(R); await parkLanding(R.deliver, parkFile, H.W);
+    const open = spellWatch(R.logs, blind ? { opens: 'a phrase the deliverer never says' } : {});
+    const t0 = R.now(), ats = [];
+    R.setAnswer(async () => { ats.push(+((R.now() - t0) / 60000).toFixed(2)); return MISS(); });
+    H.stall();
+    await R.advance(4 * 60 * 1000, { landings: () => spellLanding(R.deliver, parkFile, H.W, open, { what: `the ladder${blind ? ', blind' : ''}` }) });
+    return { ats, held: H.st.held };
+  };
+  const ln = await ladderN(false), lb = await ladderN(true);
+  ok(ln.held === 1 && lb.held === 1 && JSON.stringify(ln.ats) === want && JSON.stringify(lb.ats) !== want,
+    `r10947 (b) THE LAW's RED: the narrower landing (only while a stamp spell stands open) reads the ladder at ${JSON.stringify(ln.ats)} as a fast disk does; a copy BLIND to the spell (its opening phrase moved) reads ${JSON.stringify(lb.ats)} — the clock leapt past the put-back`, { ln, lb });
+}
+
+// 主开发 r10947 (a) — THE WORDS ARE PINNED: the two phrases the narrower landing reads stand ONCE in scripts/lib/park-landing.mjs; the
+// deliverer's own source holds each — a moved word is red BY NAME here, never a quiet pass. CONTROL: a planted source with its opening phrase
+// moved is named
+{
+  const CDS = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
+  const missing = (src) => [['the spell opens', SPELL_OPENS], ['the spell ends', SPELL_ENDS]].filter(([, w]) => !src.includes(w)).map(([n, w]) => `${n} («${w}»)`);
+  const m0 = missing(CDS), mPlant = missing(CDS.split(SPELL_OPENS).join('is not posted: its stamp is not on disk'));
+  ok(m0.length === 0 && mPlant.length === 1 && /the spell opens/.test(mPlant[0]),
+    `r10947 (a): the two phrases the narrower landing reads stand in src/server/conversation-deliver.js — ${m0.length ? `MOVED: ${m0.join(', ')}` : '«' + SPELL_OPENS + '» and «' + SPELL_ENDS + '», both there'}; CONTROL (a planted source, its opening phrase moved): named ${mPlant.join(', ')}`, m0);
+}
+
+// 主开发 r10825 — THE CLASS's CENSUS: every suite that SETTLES the deliverer's retries (its code calls settleRetries) takes the park's
+// landing through the ONE helper, scripts/lib/park-landing.mjs — its own import of it, or of a lib module that imports it — never a copy
+// of the law and never without it. One that does not is NAMED (red). CONTROL: a planted settle with no helper is named; one through a rig
+// module that imports the helper is not.
+{
+  const SCRIPTS = path.join(REPO, 'scripts'), HELPER = 'park-landing.mjs';
+  const codeOf = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '')).join('\n');   // block and whole-line comments out
+  const libText = (rel) => { try { return fs.readFileSync(path.join(SCRIPTS, rel), 'utf8'); } catch { return ''; } };
+  const importsOf = (t) => [...t.matchAll(/from\s+['"](\.\.?\/[^'"]+)['"]/g)].map((m) => m[1]);
+  const viaHelper = (t, here, seen = new Set()) => importsOf(t).some((imp) => { const rel = path.posix.normalize(path.posix.join(path.posix.dirname(here), imp)); if (path.posix.basename(rel) === HELPER) return true; if (seen.has(rel) || !rel.startsWith('lib/')) return false; seen.add(rel); return viaHelper(libText(rel), rel, seen); });
+  const settles = (t) => t.includes('settleRetries(') && /\.settleRetries\(/.test(codeOf(t));
+  const suites = fs.readdirSync(SCRIPTS).filter((f) => /^test-.*\.mjs$/.test(f)).map((f) => ({ f, t: fs.readFileSync(path.join(SCRIPTS, f), 'utf8') })).filter((x) => settles(x.t));
+  const named = suites.filter((x) => !viaHelper(x.t, x.f)).map((x) => x.f);
+  const bare = 'const d = DELIVER.create({});\nawait d.settleRetries(2000);\n', viaRig = "import { rig } from './lib/notify-retry-rigs.mjs';\nawait R.deliver.settleRetries(2000);\n";
+  const ctl = { bare: settles(bare) && !viaHelper(bare, 'test-planted.mjs'), viaRig: settles(viaRig) && viaHelper(viaRig, 'test-planted.mjs') };
+  ok(named.length === 0 && suites.length > 0 && ctl.bare && ctl.viaRig,
+    `r10825 CENSUS: ${suites.length} suite(s) settle the deliverer's retries (${suites.map((x) => x.f.replace(/\.mjs$/, '')).join(', ')}) — ${named.length ? `NAMED, with no helper: ${named.join(', ')}` : 'every one through the ONE helper, scripts/lib/park-landing.mjs'}; CONTROL: a planted settle with no helper is ${ctl.bare ? 'named' : 'NOT named'}, one through a rig module that imports it is ${ctl.viaRig ? 'not' : 'NAMED'}`, named);
 }
 
 console.log(`\n  · the park landing waits (r10615): ${landingStats.waited} of ${landingStats.asked} fired timers found the park's write at the writer and waited, ${landingStats.ms} ms in all`);
-console.log(`\n${pass} passed, ${fail} failed`);
+console.log(`  · the narrower landings (r10947): ${spellStats.waited} of ${spellStats.asked} asks found a stamp spell open and waited, ${spellStats.ms} ms in all`);
+console.log(`\n${pass} passed, ${fail} failed${unformedTail()}`);
 process.exit(fail ? 1 : 0);

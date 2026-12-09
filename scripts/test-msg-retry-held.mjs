@@ -26,13 +26,14 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // §113's order (主开发 r1845): the first import after node's own
 import { mutantCopies } from './mutant-copy.mjs';
+import { spellLanding, spellWatch, closingLog } from './lib/park-landing.mjs';   // 主开发 r10825 / r10947: the park's landing after each fired timer, ONE text — only while a stamp spell stands open
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ROOT = scratchDir('mr-held');
-const { ok, report } = checker();
+const { ok, report } = checker({ log: closingLog });   // r10947: a landing NOT FORMED is counted in the closing line
 const DELIVER0 = require(path.join(REPO, 'src/server/conversation-deliver.js'));
 const K0 = require(path.join(REPO, 'src/server/desktop-app-keeper.js'));
 const D = require(path.join(REPO, 'src/desktop-display.js'));
@@ -50,7 +51,7 @@ const tick = () => new Promise((z) => setImmediate(z));
 
 let wn = 0;
 /** one deliverer over a scratch data/: `failBoot` = the start's read fails by that code, `asideFails` = the start's set-aside refused */
-function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false, dir = null, posts = null, c: c0 = null, dead = [], writer = null } = {}) {
+function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false, dir = null, posts = null, c: c0 = null, dead = [], writer = null, landings = true } = {}) {
   const dataDir = dir || path.join(ROOT, `w${++wn}`); fs.mkdirSync(dataDir, { recursive: true });
   const file = path.resolve(path.join(dataDir, 'msg-retry.json'));
   if (text != null) fs.writeFileSync(file, text);
@@ -66,12 +67,13 @@ function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false
                  postToPeer: async (peer, text) => { if (!posts) return { ok: false }; posts.push({ cid: peer.name, text }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
       retryClock: { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + ms, fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } } });
   } finally { fs.readFileSync = realRead; fs.renameSync = realRename; }
+  const spellOpen = spellWatch(logs);   // r10947: the deliverer's own words, read for a stamp spell
   const park = (cid, key) => d.parkOwedWake(cid, { producer: 'test-held', key, retryInMs: 60_000, text: 'a wake held for the pace', meta: { k: key } });
   const settle = async () => { for (let i = 0; i < 4; i++) { const p = d._retryReading(); if (p) await p; await tick(); } };
   const onDisk = () => (fs.existsSync(file) ? realRead(file, 'utf8') : null);
   const asides = () => fs.readdirSync(dataDir).filter((f) => f.startsWith('msg-retry.json.corrupt-')).length;
   /** the manual clock moved to `to`, every timer fired in its order, each attempt settled */
-  const advanceTo = async (to) => { for (;;) { c.timers.sort((x, y) => x.at - y.at); const t = c.timers[0]; if (!t || t.at > to) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await d.settleRetries(2000); await tick(); } c.now = to; await d.settleRetries(2000); await tick(); };
+  const advanceTo = async (to) => { for (;;) { c.timers.sort((x, y) => x.at - y.at); const t = c.timers[0]; if (!t || t.at > to) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await d.settleRetries(2000); if (landings) await spellLanding(d, file, writer, spellOpen, { what: 'the main clock' }); await tick(); } c.now = to; await d.settleRetries(2000); if (landings) await spellLanding(d, file, writer, spellOpen, { what: 'the main clock' }); await tick(); };   // r10825: the park's landing (`landings: false` = a leg whose writer refuses on purpose)
   return { d, c, file, dataDir, logs, park, settle, onDisk, asides, advanceTo };
 }
 /** the last run's file: ONE paced wake owed to A (the money case: it was promised a wake) */
@@ -495,7 +497,7 @@ console.log('⑬ 主开发 r9100 (a), THE MONEY POINT: a post whose stamp did no
     const sdir = path.join(ROOT, `ws${++wn}`); fs.mkdirSync(sdir, { recursive: true });
     const S = STAND.make(sdir), wr = SW.create({ log: () => { }, workerPath: S.path, now: () => 1e9 });
     const posts = [];
-    const w = world(DL, { writer: wr, posts });
+    const w = world(DL, { writer: wr, posts, landings: false });   // r10825: its storage REFUSES on purpose — the leg reads the put-back itself
     try {
       w.d.registerOwedWake('test-held', { render: () => ({ text: 'the words of the wake', kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
       w.park(A, 'k-m1');   // parked and on disk: the storage answers
