@@ -4249,6 +4249,58 @@ export function standInRead(code, program) {
   const other = hits.filter((m) => !spans.some(([a, z]) => m.index >= a && m.index + m[0].length <= z)).map((m) => `line ${code.slice(0, m.index).split('\n').length} «${m[0]}»`);
   return { mentions: hits.length, other };
 }
+// A DECLARATION HOLDS ONLY IN A SUITE WHOSE EVERY START IS THE NODE BINARY ITSELF (主开发 r10884, lane bl-ci). A read of the key is one of
+// the fact's forms wherever it stands, so a read handed to a start (spawn(bins.xpra, …), or kept in a name and the name started) would
+// pass as a fact. No flow is judged: every child-process start of the code (comments stripped, strings kept, so a stand-in's own script
+// text is read too) is read in the forms the tree's start readers know — spawn, spawnSync, execFile, execFileSync, execSync and fork
+// called bare or as a member, exec called bare or on a child_process binding, and a name bound to one of them from child_process — and a
+// start whose program is not the node binary itself makes every declaration of that row a problem, which drops nothing. The node
+// binary: fork with no execPath of its own, or a spawn / spawnSync / execFile / execFileSync whose first argument is process.execPath.
+// exec and execSync hand a shell a line: never the node binary. A start name handed on as a value (promisify(execFile), const run =
+// spawn) is a start whose program is not read: the same problem. Toward red: a function of the suite's own named like a start, or a
+// method so named, is read as a start.
+const START_CALLS = Object.freeze(['spawn', 'spawnSync', 'execFile', 'execFileSync', 'execSync', 'exec', 'fork']);
+/** PURE: the call whose «(» stands at i → { first: its first argument's text, all: every argument's text } (quotes and brackets kept
+ *  whole; a heuristic, not a parser — a mis-read gives a first argument that is not process.execPath, toward red). */
+const callArgs = (text, i) => {
+  let d = 0, q = null, first = null;
+  for (let j = i + 1; j < text.length; j++) {
+    const c = text[j];
+    if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; }
+    if (c === "'" || c === '"' || c === '`') q = c;
+    else if (c === '(' || c === '[' || c === '{') d++;
+    else if (c === ')' || c === ']' || c === '}') { if (d === 0) return { first: (first ?? text.slice(i + 1, j)).trim(), all: text.slice(i + 1, j) }; d--; }
+    else if (c === ',' && d === 0 && first === null) first = text.slice(i + 1, j);
+  }
+  return { first: (first ?? text.slice(i + 1)).trim(), all: text.slice(i + 1) };
+};
+/** PURE: every child-process start of a suite's code (comments stripped) → { starts: [{ line, call, first, node }], handed: ['line N
+ *  «name»'] } — node: the program is the node binary itself; handed: a start name handed on as a value, its program unread. */
+export function startsRead(code) {
+  const text = String(code || ''), NAME = '[A-Za-z_$][\\w$]*', CP = `['"\`](?:node:)?child_process['"\`]`;
+  const names = new Map(START_CALLS.map((n) => [n, n])), spaces = new Set(), esc = (s) => s.replace(/\$/g, '\\$');
+  const bind = (list, sep) => { for (const part of list.split(',')) { const [a, b] = part.split(sep).map((s) => s.trim()); if (START_CALLS.includes(a)) names.set(b || a, a); } };
+  const IMPORT = new RegExp(`\\bimport\\s+(?:(${NAME})\\s*,?\\s*)?(?:\\*\\s*as\\s+(${NAME})\\s*)?(?:\\{([^}]*)\\}\\s*)?from\\s*${CP}`, 'g');
+  const REQUIRE = new RegExp(`\\b(?:const|let|var)\\s+(?:(${NAME})|\\{([^}]*)\\})\\s*=\\s*(?:require|await\\s+import)\\s*\\(\\s*${CP}\\s*\\)`, 'g');
+  for (const m of text.matchAll(IMPORT)) { if (m[1]) spaces.add(m[1]); if (m[2]) spaces.add(m[2]); if (m[3]) bind(m[3], /\s+as\s+/); }
+  for (const m of text.matchAll(REQUIRE)) { if (m[1]) spaces.add(m[1]); if (m[2]) bind(m[2], ':'); }
+  const starts = [], at = new Set(), lineOf = (i) => text.slice(0, i).split('\n').length;
+  const take = (i, open, call) => {
+    if (at.has(open) || /\bfunction\s*\*?\s*$/.test(text.slice(Math.max(0, i - 12), i))) return;   // a definition is no start
+    at.add(open);
+    const { first, all } = callArgs(text, open);
+    const node = call === 'fork' ? !/\bexecPath\s*:/.test(all) : call === 'exec' || call === 'execSync' ? false : first === 'process.execPath';
+    starts.push({ line: lineOf(i), call, first: first.replace(/\s+/g, ' ').slice(0, 60), node });
+  };
+  const bare = [...names.keys()].map(esc).join('|');
+  for (const m of text.matchAll(new RegExp(`(?<![\\w$.])(${bare})\\s*\\(`, 'g'))) take(m.index, m.index + m[0].length - 1, names.get(m[1]));
+  for (const m of text.matchAll(new RegExp(`\\.\\s*(${START_CALLS.filter((n) => n !== 'exec').join('|')})\\s*\\(`, 'g'))) take(m.index, m.index + m[0].length - 1, m[1]);
+  const owners = [...[...spaces].map((s) => `(?<![\\w$.])${esc(s)}`), `require\\s*\\(\\s*${CP}\\s*\\)`].join('|');
+  for (const m of text.matchAll(new RegExp(`(?:${owners})\\s*\\.\\s*exec\\s*\\(`, 'g'))) take(m.index, m.index + m[0].length - 1, 'exec');
+  const rest = text.replace(IMPORT, (s) => s.replace(/[^\n]/g, ' ')).replace(REQUIRE, (s) => s.replace(/[^\n]/g, ' '));
+  const handed = [...rest.matchAll(new RegExp(`(?:[(,=:]|\\breturn)\\s*(${bare})(?=\\s*[,)};\\]])`, 'g'))].map((m) => `line ${lineOf(m.index)} «${m[1]}»`);
+  return { starts, handed };
+}
 /** PURE over one row + its suite source: { host, derived, declared, programs, mentions, standIn, problems }. */
 export function hostOf(row, source) {
   const raw = source || '', code = stripComments(raw);
@@ -4264,6 +4316,8 @@ export function hostOf(row, source) {
       else if (r.other.length) found.push(`declares '${prog}' a stand-in's fact, but its code names it otherwise: ${r.other.slice(0, 4).join(', ')}${r.other.length > 4 ? ` (+${r.other.length - 4})` : ''} — the verdict stands`);
       else standIn.push(prog);
     }
+    const sr = startsRead(code), notNode = [...sr.starts.filter((s) => !s.node).map((s) => `line ${s.line} «${s.call}(${s.first}…»`), ...sr.handed];   // r10884
+    if (notNode.length) found.push(`declares a stand-in's fact (${list.join(', ')}), but its code starts what is not the node binary itself: ${notNode.slice(0, 4).join(', ')}${notNode.length > 4 ? ` (+${notNode.length - 4})` : ''} — a declaration holds only in a suite whose every start is the node binary (r10884)`);
     if (found.length) { problems.push(...found); standIn.length = 0; }
   }
   const hits = named.filter((p) => !standIn.includes(p.program));

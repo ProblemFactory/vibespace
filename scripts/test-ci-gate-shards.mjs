@@ -151,6 +151,32 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
     ok([inStart, inProbe, asValue].every((v) => v.host === 'desktop' && !v.standIn.length && v.problems.some((x) => /names it otherwise/.test(x)))
       && /names it nowhere/.test(none.problems.join()) && /without a standInWhy/.test(noWhy.problems.join()) && noWhy.host === 'desktop' && /no desktop program/.test(notDesk.problems.join()),
       'CONTROL: the same word in a start, in a probe, as a call\'s value keeps the verdict desktop AND makes the declaration a problem; a declaration the code names nowhere, one with no standInWhy (which drops nothing), one naming no desktop program — each a problem'); }
+  // A DECLARATION HOLDS ONLY WHERE EVERY START IS THE NODE BINARY ITSELF (主开发 r10884, lane bl-ci): a read of the key handed to a start
+  // had every mention in a fact's form, so it passed; now every start of the code is read, and one whose program is not the node binary
+  // itself makes the declaration a problem. Planted both ways, every start word and module name ASSEMBLED from pieces.
+  { const SI = { standIn: [XP], standInWhy: 'a stand-in display keeper is handed bins.' + XP + ' as a fact; nothing starts it' };
+    const SP = ['sp', 'awn'].join(''), SPS = SP + 'Sync', EF = ['exec', 'File'].join(''), EX = ['ex', 'ec'].join(''), FK = ['fo', 'rk'].join('');
+    const CPM = ['node:child', 'process'].join('_'), NODE = ['process', 'execPath'].join('.'), read = `f.bins.${XP}`;
+    const FACT = `const keeper = K.create({ facts: async () => ({ bins: { ${XP}: '/usr/bin/${XP}' } }) });\nconst f = await keeper.facts();\n`;
+    const straightCode = FACT + `${SP}(${read}, ['--start']);\n`, namedCode = FACT + `const bin = ${read};\n${SPS}(bin, []);\n`;
+    const straight = H(straightCode, SI), named = H(namedCode, SI);
+    const inForms = C.standInRead(straightCode, XP).other.length === 0 && C.standInRead(namedCode, XP).other.length === 0;
+    const notNode = (v) => v.host === 'desktop' && !v.standIn.length && v.problems.some((x) => /not the node binary itself/.test(x));
+    ok(inForms && notNode(straight) && notNode(named) && !straight.problems.some((x) => /names it otherwise/.test(x)),
+      `A START WHOSE PROGRAM IS NOT THE NODE BINARY (r10884): a read of the key handed straight to a start, or kept in a name and the name started — every mention in a fact's form (${inForms}) — keeps the verdict (${straight.host} / ${named.host}) and makes the declaration a problem`);
+    const holds = H(FACT + `${SP}(${NODE}, [stub]);\n${SPS}(${NODE}, ['-e', '0']);\n${FK}(path.join(dir, 'keeper.mjs'), []);\n`, SI);
+    ok(holds.host === 'hosted' && !holds.problems.length && holds.standIn.join() === XP,
+      `HELD: a suite of stand-ins whose every start is the node binary itself (a ${SP} and a ${SPS} of ${NODE}, a ${FK}) keeps its declaration — ${holds.host}`);
+    const others = [
+      H(FACT + `import { ${SP} as run } from '${CPM}';\nrun(${read});\n`, SI),
+      H(FACT + `import * as cp from '${CPM}';\ncp.${EF}(${read}, []);\n`, SI),
+      H(FACT + `const cp = require('${CPM}');\ncp.${EX}(${NODE} + ' keeper.mjs');\n`, SI),
+      H(FACT + `const run = promisify(${EF});\nawait run(${read});\n`, SI),
+      H(FACT + `${FK}('keeper.mjs', [], { execPath: ${read} });\n`, SI),
+    ];
+    const bare = H(straightCode);
+    ok(others.every(notNode) && bare.host === 'desktop' && !bare.problems.length,
+      `CONTROL: each other start form makes the declaration a problem — a name bound from child_process, a member ${EF}, an ${EX} of a line naming ${NODE} (a shell, never the node binary), a start name handed on, a ${FK} with an execPath of its own; with no declaration the same code is desktop with no problem, as today`); }
   for (const [n, h] of [['test-desktop-xpra-window-open', 'desktop'], ['test-opencode-s9', 'binary'], ['test-node-bootstrap', 'binary'], ['test-channels-i18n', 'hosted'], ['test-toast-pass-through', 'hosted']]) {
     ok(plan.verdicts.get(n) && plan.verdicts.get(n).host === h, `CONTROL: ${n} is ${h} (${plan.verdicts.get(n) && (plan.verdicts.get(n).programs.join(',') || 'names none it runs')})`);
   }
