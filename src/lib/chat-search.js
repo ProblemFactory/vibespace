@@ -299,11 +299,14 @@ class ChatSearch {
         }
         if (!failed && data && data.superseded) failed = 'superseded';   // another search of this conversation (another window) took its place at the hub
         if (failed) { S.failed = failed; break; }
+        // 主开发 r10742 (2): THE SEARCH IS OF ONE FILE FROM ITS FIRST PAGE ON — a view that holds no mark takes the mark of the file its first
+        // page was answered from (the answer names it) and sends it with every later page
+        if (!S.file && data && typeof data.file === 'string' && data.file) S.file = data.file;
         for (const h of Array.isArray(data && data.hits) ? data.hits : []) {
           const k = h && h.id ? cardKeyOf(h.id) || String(h.id) : null;
           if (!h || (k && seen.has(k))) continue;   // a card whose words span an ask's edge comes again: the first is kept
           if (k) seen.add(k);
-          this._serverSearchResults.push(h);
+          this._serverSearchResults.push(S.file ? { ...h, file: S.file } : h);   // 主开发 r10742 (1): each hit names the file its line belongs to — its jump carries that mark
         }
         // MUST 1 (主开发 r9484): `more` with no number to go on from = ASK THE FIRST PAGE AGAIN (the hub's search lane keeps the line index it
         // built). Its spans are said MEANWHILE, never kept once a page walks; at most AGAIN_MAX asks in a row, then they stay said and Enter

@@ -221,7 +221,7 @@ try {
 console.log('§5 THE WIRING');
 {
   const RT = read('src/routes/sessions.js'), WS = read('src/ws-handler.js'), WJ = read('src/lib/ws.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js');
-  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(at && atWhy && olderAsk\) return res\.json\(\{ refused: 'history-at-off', why: atWhy \}\);/.test(RT) && /always: \(at && !atWhy\) \|\| \(pageAsk && !!fileQ && !ref\.host\), mark: \(at && !atWhy\) \|\| !!fileQ \}\);/.test(RT) && /older = await transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
+  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(at && atWhy && olderAsk\) return res\.json\(\{ refused: 'history-at-off', why: atWhy \}\);/.test(RT) && /always: \(at && !atWhy\) \|\| \(pageAsk && !ref\.host\), mark: \(at && !atWhy\) \|\| !!fileQ \|\| pageAsk \}\);/.test(RT) && /older = await transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
     'the route: `at=1` checks the three facts first — an OLDER page of a closed road refused by name, its probe and teleport answered as the release answers them (r9361) — asks the gap for every file on an open road, and answers the older page through the service\'s olderAt');
   ok(/historyAt: historyAtFor\(data, session, serverSetting\), /.test(WS) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at'];")
     && /this\._historyAt = msg\.historyAt === true;/.test(CV) && /if \(!index && this\._historyAtOn\(\) && !this\._teleported\) \{ const s = this\._installSeekSentinel\(\); return this\._loadEarlierGap\(s, null, \{ via: 'history-at' \}\); \}/.test(CV)
