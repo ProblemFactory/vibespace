@@ -46,6 +46,9 @@
 //      PRODUCT's taker (its worker, a real socket, the real cover worker) takes it through that grant; this suite's own read of the
 //      fields' boxes on the browser's own endpoint (never the taker's) and the picture's pixels: every pixel of each field's box is the
 //      cover's; the calls the scope road let through are said. A picture not taken is RED with its reason (a scene that cannot form).
+//   ⑧b UNIT 2e (主开发 r10255 line 10, r10432) — ONE PART through a real scope grant: the real driver's «snapshot -i» read by the
+//      owning door's ONE reader, the part found and read back on the taker's session; a part apart TAKEN at its own size, a field's
+//      own ref refused (picture_part_field), a part over a field's corner TAKEN with that field's pixels inside the crop the cover's.
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -154,6 +157,7 @@ const srv = http.createServer((q, r) => {
   if (q.url.startsWith('/soon-url')) { r.end('<!doctype html><title>soon</title><p id="s">soon</p><script>setTimeout(()=>{location.replace(\'/page\');},3000);</script>'); return; }
   if (q.url.startsWith('/soon-load')) { r.end('<!doctype html><title>soon</title><script>setTimeout(()=>{location.replace(\'/slow\');},800);</script>'); return; }
   if (q.url.startsWith('/fields')) { r.end(FIELDS); return; }   // ⑤
+  if (q.url.startsWith('/part')) { r.end('<!doctype html><title>part</title><style>input,textarea{margin:8px;color:#e00;background:#ffe;font:18px sans-serif}button{font:16px sans-serif}</style><p id="qw">The page\'s own words</p><input id="qname" aria-label="Part name"><textarea id="qnote" aria-label="Part note"></textarea><br><button id="qapart">Apart</button><button id="qover" style="position:absolute;margin:0">Over the note</button><script>const t = document.getElementById(\'qnote\').getBoundingClientRect(), o = document.getElementById(\'qover\'); o.style.left = (t.right + scrollX - 24) + \'px\'; o.style.top = (t.bottom + scrollY - 12) + \'px\';</script>'); return; }   // ⑧b (unit 2e)
   if (q.url.startsWith('/picture')) { r.end('<!doctype html><title>picture</title><style>input,textarea,select{margin:8px;color:#e00;background:#ffe;font:18px sans-serif}</style><p id="pw">The page\'s own words</p><input id="pname"><input id="ppw" type="password"><textarea id="pnote"></textarea><select id="psel"><option>one choice</option></select>'); return; }   // ⑧ (unit 2d's follow)
   if (q.url.startsWith('/frame-field')) { r.end(FRAME_FIELD); return; }   // ⑤ r8239 (iv)
   if (q.url.startsWith('/reads')) { r.end(READS); return; }   // ⑥ r8474
@@ -639,6 +643,54 @@ try {
       const wv = img && words ? notGrey(words) : { bad: 0, all: 0 };
       ok(wv.all > 0 && wv.bad > wv.all / 2, `⑧ the page's own words beside them are NOT covered (${wv.bad} of ${wv.all} pixels not grey)`, wv);
     } finally { try { med.revoke({ profileId: prof.id, browserKey: 'bk-0000p1c7' }); } catch { /* gone */ } }
+  }
+  // ── ⑧b UNIT 2e (主开发 r10255 line 10, r10301 (2), r10432): ONE PART through the same kind of REAL scope grant — the real driver's own
+  // «snapshot -i» read by the owning door's ONE reader (parseSnapshotRefs), the part found and read back on the TAKER's session (the fill's
+  // lookup and read-back), the field inside a part's crop covered pixel by pixel; a field's own ref refused ──
+  console.log('⑧b unit 2e: one part by its ref — the real driver\'s list, the taker\'s own lookup and read-back through a REAL scope grant; a field\'s ref refused; a field inside a part\'s crop covered pixel by pixel');
+  {
+    const WS = require('ws').WebSocket, PNGm = require('../src/browser-peer-png.js'), PTm = require('../src/server/browser-picture-take.js'), Vb = require('../src/browser-verbs.js');
+    const MEDm = require('../src/server/cdp-mediator.js'), Mm = require('../src/browser-mediation.js');
+    await ab(['open', `${ORIGIN}/part`]);
+    for (const [sel, v] of [['#qname', 'Typed Part Name'], ['#qnote', 'a typed part note']]) await ab(['fill', sel, v]);
+    const sn = await ab(['snapshot', '-i']);
+    const refs = Vb.parseSnapshotRefs(String((sn && sn.out) || ''));
+    const pick = (role, name) => refs.find((x) => x.role === role && x.name === name) || null;
+    const apart = pick('button', 'Apart'), over = pick('button', 'Over the note'), field = pick('textbox', 'Part name');
+    console.log(`  · ⑧b the real driver's interactive list, read by the door's one reader: ${refs.map((x) => `${x.ref} «${x.role}» «${x.name.slice(0, 20)}» nth ${x.nth}`).join(' · ') || 'NOTHING'}`);
+    ok(!!apart && !!over && !!field, '⑧b the premise: the real driver\'s own list names the three parts (two buttons, a named text field) by the door\'s one reader', { apart, over, field });
+    const tl = await ab(['tab', 'list', '--json']);
+    const tabs = (tl.json && tl.json.data && Array.isArray(tl.json.data.tabs)) ? tl.json.data.tabs : [];
+    const tid = String((tabs.find((t) => t && t.active) || {}).targetId || '');
+    const med = MEDm.create({ log: quiet });
+    try {
+      const g = await med.grantFor({ profileId: prof.id, browserKey: 'bk-0000p2e1', upstream: rec.cdpUrl, targetIds: [tid], mode: Mm.SCOPE_MODE });
+      const take = (spec) => PTm.createTaker({ log: quiet, noteCapture: () => () => {} }).take({ road: async () => ({ ok: true, url: g.url, targetId: tid, ...(spec ? { part: { spec } } : {}) }) });
+      const rA = apart ? await take(apart) : null, rF = field ? await take(field) : null, rO = over ? await take(over) : null;
+      // this suite's OWN read of the boxes, on the browser's own endpoint (a session of its own, let go after)
+      const raw = new WS(rec.cdpUrl, { maxPayload: 64 * 1024 * 1024 }); await new Promise((res, rej) => { raw.once('open', res); raw.once('error', rej); });
+      let n = 0; const pend = new Map();
+      raw.on('message', (d) => { const m = JSON.parse(String(d)); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+      const call = (method, params = {}, sessionId) => new Promise((res) => { const id = ++n; pend.set(id, res); raw.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params })); });
+      const sid = ((await call('Target.attachToTarget', { targetId: tid, flatten: true })).result || {}).sessionId;
+      const bx = await call('Runtime.evaluate', { expression: `(() => Object.fromEntries(['qname', 'qnote', 'qapart', 'qover'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return [id, { x: q.left, y: q.top, w: q.width, h: q.height }]; })))()`, returnByValue: true }, sid);
+      const B = (bx.result && bx.result.result && bx.result.result.value) || {};
+      try { await call('Target.detachFromTarget', { sessionId: sid }); } catch { /* let go */ } raw.close();
+      const said = (r) => (!r ? 'not asked' : r.ok ? `TAKEN ${r.width}×${r.height}, ratio ${r.ratio}` : `NOT TAKEN ${r.code}${r.why ? ' (' + r.why + ')' : ''}`);
+      console.log(`  · ⑧b MEASURE through the real scope grant: Apart ${said(rA)} (its rect ${B.qapart ? `${B.qapart.w}×${B.qapart.h}` : '?'}) · the text field's own ref ${said(rF)} · Over the note ${said(rO)} (its rect ${B.qover ? `${B.qover.w}×${B.qover.h}` : '?'})`);
+      const sizeOf = (r, b) => !!r && r.ok && !!b && Math.abs(r.width - b.w * r.ratio) <= 2 && Math.abs(r.height - b.h * r.ratio) <= 2;
+      ok(sizeOf(rA, B.qapart), '⑧b a part apart from every field: TAKEN through the real scope grant — the picture the part\'s own size (its rect × the ratio, the edge rounded outward)', { r: said(rA), rect: B.qapart });
+      ok(!!rF && !rF.ok && rF.code === 'picture_part_field', '⑧b a field\'s own ref (the typed text field): NOT TAKEN, by its own name (picture_part_field) — never a picture of a cover alone', said(rF));
+      // the part laid over the note's corner: the note's box INSIDE its crop is the cover's grey, pixel by pixel (cover first, then crop)
+      const img = rO && rO.ok ? PNGm.decode(rO.png) : null;
+      let bad = 0, all = 0;
+      if (img && B.qover && B.qnote) {
+        const c = B.qover, f = B.qnote, x0 = Math.max(c.x, f.x), y0 = Math.max(c.y, f.y), x1 = Math.min(c.x + c.w, f.x + f.w), y1 = Math.min(c.y + c.h, f.y + f.h);
+        const cx = Math.floor(c.x * rO.ratio), cy = Math.floor(c.y * rO.ratio);
+        for (let y = Math.ceil(y0 * rO.ratio); y < Math.floor(y1 * rO.ratio); y++) for (let x = Math.ceil(x0 * rO.ratio); x < Math.floor(x1 * rO.ratio); x++) { const px = x - cx, py = y - cy; if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue; all++; const o = (py * img.width + px) * img.channels; if (JSON.stringify([...img.pixels.subarray(o, o + 4)]) !== JSON.stringify([...PNGm.COVER_RGBA])) bad++; }
+      }
+      ok(!!img && sizeOf(rO, B.qover) && all > 0 && bad === 0, `⑧b a part that MEETS a field (a button laid over the note's corner): TAKEN, and every pixel of the note's box inside its crop is the cover's grey (${all - bad} of ${all})`, { r: said(rO), all, bad });
+    } finally { try { med.revoke({ profileId: prof.id, browserKey: 'bk-0000p2e1' }); } catch { /* gone */ } }
   }
 } catch (e) {
   ok(false, 'the run did not throw', String((e && e.stack) || e));

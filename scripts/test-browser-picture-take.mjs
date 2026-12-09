@@ -344,4 +344,63 @@ console.log('⑧ the keeper: the grant\'s url only, the current tab by its own s
   ok(/\n {4}pictureForLease,/.test(K), 'the keeper exports pictureForLease (the door\'s road, C4)');
 }
 
+console.log('⑫ unit 2e (主开发 r10255, r10301 (2), r10432): ONE PART on the taker\'s OWN session — found by the fill\'s lookup and read back before the bracket, its box in BOTH reads, the page\'s law first, cover then crop');
+{
+  const SPEC = { ref: '@e1', role: 'button', name: 'Go', nth: 0 };
+  const quad = (b) => [b.x, b.y, b.x + b.w, b.y, b.x + b.w, b.y + b.h, b.x, b.y + b.h];
+  /** a stand-in that answers the part's road: the lookup's root (its own world's evaluate), the query, the read-back, the box per read */
+  const partChrome = ({ boxes = [{ x: 60, y: 20, w: 30, h: 10 }], found = [{ backendDOMNodeId: 42, role: { value: 'button' }, name: { value: 'Go' } }], back = { role: 'button', name: 'Go' }, reads, childFrames } = {}) => {
+    let bm = 0;
+    return chrome({ ...(reads ? { reads } : {}), ...(childFrames ? { childFrames } : {}), on: {
+      'Runtime.evaluate': (m, st) => (m.params && m.params.objectGroup === '__vs_login_ax__' ? { result: { type: 'object', objectId: 'root-1' } } : { result: { type: 'object', value: (reads || [READ()])[Math.min(st.evals++, (reads || [READ()]).length - 1)] } }),
+      'DOM.enable': () => ({}), 'Runtime.releaseObjectGroup': () => ({}),
+      'Accessibility.queryAXTree': () => ({ nodes: found }),
+      'Accessibility.getPartialAXTree': (m) => ({ nodes: back ? [{ backendDOMNodeId: m.params.backendNodeId, role: { value: back.role }, name: { value: back.name } }] : [] }),
+      'DOM.getBoxModel': () => { const b = boxes[Math.min(bm++, boxes.length - 1)]; return b ? { model: { border: quad(b) } } : { error: 'Could not compute box model.' }; },
+    } });
+  };
+  const partRoad = (spec = SPEC) => road({ part: { spec } });
+  const sess = (c, method) => c.calls.filter((x) => x.method === method && x.sessionId === 'S1').length;
+  // the green road: taken, the crop handed to the cover, one socket, the lookup and the read-back on the taker's own session
+  const c1 = partChrome(); const g = taker(c1); const r1 = await g.t.take({ road: partRoad() });
+  const cov = g.seen.covers[0] || {};
+  ok(r1.ok === true && c1.sockets.length === 1 && sess(c1, 'Accessibility.queryAXTree') >= 1 && sess(c1, 'Accessibility.getPartialAXTree') === 1 && sess(c1, 'DOM.getBoxModel') === 2 && sess(c1, 'Page.captureScreenshot') === 1,
+    'a part apart from every field: TAKEN — ONE socket (the taker\'s), the fill\'s lookup and its read-back on that session before the bracket, the box read in both reads, one capture', { ok: r1.ok, sockets: c1.sockets.length, methods: c1.methods() });
+  const covers = [];
+  const cc = partChrome(); const tc = PT.createTaker({ WebSocketImpl: cc.WS, clock: () => cc.T, log: { warn() {}, log() {} }, noteCapture: () => () => {}, cover: async (png, boxes, ratio, o) => { covers.push({ boxes, ratio, o }); return { ok: true, png, painted: 1, width: 30, height: 10 }; } });
+  const rc = await tc.take({ road: partRoad() });
+  ok(rc.ok && covers.length === 1 && JSON.stringify(covers[0].o) === JSON.stringify({ crop: { x: 60, y: 20, w: 30, h: 10 } }) && covers[0].boxes.length === 2,
+    'the cover is handed every field\'s box of both reads (the whole picture\'s, padded) AND the crop: cover first, then the crop, in its worker', covers[0] && covers[0].o);
+  // each refusal, by its own code — and NOTHING captured when the part is refused on the first read
+  const bad = [];
+  for (const [label, o, spec, want, captures] of [
+    ['the part IS the password field', { boxes: [{ x: 10, y: 10, w: 30, h: 8 }] }, SPEC, 'picture_part_field', 0],
+    ['the part lies inside the password field', { boxes: [{ x: 12, y: 11, w: 10, h: 5 }] }, SPEC, 'picture_part_field', 0],
+    ['the part is below the window', { boxes: [{ x: 20, y: 3000, w: 10, h: 10 }] }, SPEC, 'picture_part_outside', 0],
+    ['the part draws no box', { boxes: [null] }, SPEC, 'picture_part_outside', 0],
+    ['the part has no name', {}, { ...SPEC, name: '' }, 'picture_part_unconfirmed', 0],
+    ['the part is of the generic role', {}, { ...SPEC, role: 'generic' }, 'picture_part_unconfirmed', 0],
+    ['the part reads back as another part', { back: { role: 'button', name: 'Other' } }, SPEC, 'picture_part_unconfirmed', 0],
+    ['the part is not on the page', { found: [] }, SPEC, 'picture_part_not_found', 0],
+    ['the part moved between the reads (each bracket)', { boxes: [{ x: 60, y: 20, w: 30, h: 10 }, { x: 64, y: 20, w: 30, h: 10 }, { x: 60, y: 20, w: 30, h: 10 }, { x: 64, y: 20, w: 30, h: 10 }] }, SPEC, 'picture_unreadable', 2],
+  ]) {
+    const c = partChrome(o); const { t, seen } = taker(c); const r = await t.take({ road: partRoad(spec) });
+    const shots = sess(c, 'Page.captureScreenshot');
+    if (r.ok || r.code !== want || shots !== captures || seen.covers.length !== 0) bad.push([label, r.code, r.why, shots]);
+    if (label.startsWith('the part has no name') && c.calls.some((x) => x.method === 'Accessibility.queryAXTree')) bad.push([label, 'a query was asked']);
+  }
+  ok(bad.length === 0, 'each part refused by its own code — a field or inside one, outside the window, no box, no name, the generic role, read back as another, not on the page (nothing captured, nothing covered); moved in both brackets: NOT TAKEN (moved) after once more', bad);
+  const half = partChrome({ boxes: [{ x: 80, y: 50, w: 40, h: 20 }] }); const hc = [];
+  const th = PT.createTaker({ WebSocketImpl: half.WS, clock: () => half.T, log: { warn() {}, log() {} }, noteCapture: () => () => {}, cover: async (png, boxes, ratio, o) => { hc.push(o); return { ok: true, png, painted: 0, width: 20, height: 10 }; } });
+  const rh = await th.take({ road: partRoad() });
+  ok(rh.ok && JSON.stringify(hc[0]) === JSON.stringify({ crop: { x: 80, y: 50, w: 20, h: 10 } }), 'a part half in the window: cropped to what shows (the read\'s own window, 100 × 60)', hc[0]);
+  // THE PAGE's LAW FIRST: a page with a child frame is refused whole (frame) — never a part code
+  const fr = partChrome({ childFrames: [{ frame: { id: 'F2' } }] }); const tf = taker(fr); const rf = await tf.t.take({ road: partRoad() });
+  ok(!rf.ok && rf.code === 'picture_unreadable' && rf.why === 'frame' && sess(fr, 'Page.captureScreenshot') === 0, 'the page\'s whole law before the part: a page holding a frame is NOT TAKEN (frame), as 2d refuses it', rf);
+  // RED: a copy of the taker without the read-back — the part that reads back as another part is pictured
+  const NOBACK = MC.load('src/server/browser-picture-take.js', anchored(TSRC, "      const rb = await LF.readBackRef(send, rr.entry.backendNodeId, part.spec);\n      if (!rb.ok) return no('picture_part_unconfirmed', rb.why);\n", '', 'no read-back'), 'u2e-no-read-back');
+  const cr = partChrome({ back: { role: 'button', name: 'Other' } }); const tr = taker(cr, { Mod: NOBACK }); const rr = await tr.t.take({ road: partRoad() });
+  ok(rr.ok === true, 'RED (a taker copy with no read-back): the part that reads back as another part is pictured — the leg above reads it', { ok: rr.ok, code: rr.code });
+}
+
 report();

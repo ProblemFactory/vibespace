@@ -604,7 +604,7 @@ await (async () => {
   ok(rgr.ok === true && Buffer.isBuffer(rgr.picture), 'RED (a door that does not read the lease again after the capture): the bytes of a page whose lease was taken away leave — ⑰ reads it', { ok: rgr.ok });
   const codes = [];
   for (const c of ['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'scope_unavailable', 'grant_ended', 'browser_no_cdp', 'not_attached']) { const wc = world({ picture: { ok: false, code: c, why: 'moved' } }); const rc = await shot(wc); codes.push([c, rc.code, rc.why || null]); }
-  ok(codes.every(([c, got, why]) => got === (PD.PICTURE_ANSWERS.includes(c) ? c : 'picture_unreadable') && why === null) && PD.PICTURE_ANSWERS.length === 7,
+  ok(codes.every(([c, got, why]) => got === (PD.PICTURE_ANSWERS.includes(c) ? c : 'picture_unreadable') && why === null) && PD.PICTURE_ANSWERS.length === 12 && require('../src/browser-peer-picture.js').PART_CODES.every((c) => PD.PICTURE_ANSWERS.includes(c)),   // unit 2e: + the five part codes
     `the keeper's refusal crosses by its closed code (${PD.PICTURE_ANSWERS.join(', ')}); any other is picture_unreadable — the why never crosses`, codes);
   // 主开发 r9999 (3): A RATIO REFUSAL's NUMBERS reach this side's own warn line — numbers only, each by its name; a word the detail
   // carries (never numbers) is not said; the answer keeps only the code
@@ -650,5 +650,46 @@ await (async () => {
     'the header\'s reader refuses one past its bound, one not base64url, one not an object');
   ok(PVm.peerReply(SHOT, 'a text').ok === false && PVm.peerReply(SHOT, 'a text').why === PVm.PICTURE_TEXT_WHY, 'the verb table\'s rule: a picture\'s reply never crosses as text');
 })().catch((e) => ok(false, '⑰ the picture threw', e && (e.stack || e.message)));
+
+console.log('⑱ unit 2e (主开发 r10255 (2), r10433): the holder\'s snapshot NOTED at this door by the command line\'s own reader; a picture of ONE PART asks the keeper with its ref and the note\'s reader for the tab it takes');
+await (async () => {
+  const DSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const SNAP = JSON.stringify({ success: true, data: { snapshot: '- button "Go" [ref=e1]\n- textbox "Name" [ref=e2]', refs: { e1: { role: 'button', name: 'Go' }, e2: { role: 'textbox', name: 'Name' } } }, error: null });
+  const noteOf = (w) => { const noted = []; w.dialogs.noteSnapshot = async (t, o) => { noted.push({ t, o }); return { ok: true, count: (o.parsedRefs || []).length }; }; return noted; };
+  const snap = (w, mod = PD) => doorOf(w, mod).run({ link: LINK, conversation: CONV, profile: PID, argv: ['snapshot', '-i'] });
+  const w1 = world({ out: SNAP }); const n1 = noteOf(w1); await snap(w1);
+  const want = JSON.stringify([{ ref: '@e1', role: 'button', name: 'Go', nth: 0 }, { ref: '@e2', role: 'textbox', name: 'Name', nth: 0 }]);
+  ok(n1.length === 1 && JSON.stringify(n1[0].o.parsedRefs) === want && n1[0].o.since === clock && n1[0].t && n1[0].t.browserKey === 'bk-5eed0001' && w1.asked.exec.length === 1,
+    'a linked «snapshot -i» that ran: its refs noted for the holder\'s tab by the command line\'s OWN reader (parseSnapshotRefs: role, name, nth), since the ask began — the tree crosses as before', n1.map((x) => x.o));
+  const w2 = world({ out: 'nothing a reader can read' }); const n2 = noteOf(w2); await snap(w2);
+  ok(n2.length === 1 && JSON.stringify(n2[0].o.parsedRefs) === '[]', 'a reply the reader cannot read notes an EMPTY list — the slot replaced, so a picture of a part is refused by name, never an older snapshot\'s refs', n2.map((x) => x.o));
+  const w3 = world({ out: SNAP, execFailed: true }); const n3 = noteOf(w3); await snap(w3);
+  ok(n3.length === 0, 'a snapshot that did not run notes nothing', n3.length);
+  const NONOTE = MC4(DSRC, "      if (argv[0] === 'snapshot' && x && x.ok) {", "      if (false) {", 'u2e-no-note');
+  const w4 = world({ out: SNAP }); const n4 = noteOf(w4); await snap(w4, NONOTE);
+  ok(n4.length === 0, 'RED (a door copy without the note): the holder\'s snapshot is never noted — a picture of a part would find no snapshot; the leg above reads it', n4.length);
+  // A PICTURE OF ONE PART: the keeper asked with the ref and the reader of the note, for the tab its road takes
+  const PNG8 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const w5 = world({ picture: { ok: true, png: PNG8, width: 30, height: 10, ratio: 1, painted: 0 } });
+  const refAsked = []; w5.dialogs.pictureRefFor = (t, ref) => { refAsked.push({ t, ref }); return (tid) => ({ ok: true, spec: { ref, role: 'button', name: 'Go', nth: 0, tid } }); };
+  const a5 = await doorOf(w5).run({ link: LINK, conversation: CONV, profile: PID, argv: ['screenshot', '@e1'] });
+  const o5 = (w5.asked.picture[0] || {}).o || {};
+  const sp5 = o5.part && typeof o5.part.specOf === 'function' ? o5.part.specOf('TAB0001') : null;
+  ok(a5.ok && a5.line.width === 30 && o5.since === clock && o5.part && o5.part.ref === '@e1' && refAsked.length === 1 && refAsked[0].ref === '@e1' && refAsked[0].t.browserKey === 'bk-5eed0001' && sp5 && sp5.ok && sp5.spec.tid === 'TAB0001' && w5.asked.exec.length === 0,
+    'a picture of one part: the keeper\'s capture asked with the ref and the note\'s reader (its epoch read at the ask), which answers for the tab the keeper\'s road takes — no driver call', { part: o5.part && o5.part.ref, spec: sp5 });
+  const w6 = world({ picture: { ok: true, png: PNG8, width: 30, height: 10, ratio: 1, painted: 0 } });
+  await doorOf(w6).run({ link: LINK, conversation: CONV, profile: PID, argv: ['screenshot', '@e1'] });
+  const o6 = (w6.asked.picture[0] || {}).o || {}, sp6 = o6.part && typeof o6.part.specOf === 'function' ? o6.part.specOf('TAB0001') : null;
+  ok(!!sp6 && sp6.ok === false && sp6.why === 'no_snapshot', 'a side with no reader of the note: the part has no snapshot — refused by name on the keeper\'s road, never a guess', sp6);
+  const w7 = world({ picture: { ok: true, png: PNG8, width: 100, height: 60, ratio: 1, painted: 0 } });
+  await doorOf(w7).run({ link: LINK, conversation: CONV, profile: PID, argv: ['screenshot'] });
+  ok(!((w7.asked.picture[0] || {}).o || {}).part, 'the viewport asks no part (2d\'s road unchanged)');
+  const bad = [];
+  for (const c of require('../src/browser-peer-picture.js').PART_CODES) {
+    const w = world({ picture: { ok: false, code: c } }); const r = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ['screenshot', '@e1'] });
+    if (r.ok || r.code !== c) bad.push([c, r.code]);
+  }
+  ok(bad.length === 0, 'each part refusal crosses by its own code (the asking side words it) — never folded into picture_unreadable', bad);
+})().catch((e) => ok(false, '⑱ the part picture threw', e && (e.stack || e.message)));
 
 report();

@@ -98,5 +98,28 @@ console.log('④ the road: ONE worker a picture, its deadline, the memory census
   ok(/\btrackWorker\(/.test(site) && site.includes(".ev === 'memory') return;") && /parentPort\.on\('message', \(msg\) => \{\s*if \(answerMemory\(msg, parentPort\)\) return;/.test(wk) && PC.COVER_MS === 3000, 'the memory census\'s three marks: the worker is tracked, its memory answer skipped by the hub, answered FIRST in the worker\'s loop; the deadline 3 s');
 }
 
+console.log('⑤ unit 2e (主开发 r10255 line 8): ONE PART — COVER FIRST, THEN THE CROP: the crop in device pixels rounded outward, clamped; the field inside it covered, the picture the crop\'s size; through the worker too');
+{
+  const W = 12, H = 10, px = picture(W, H, 4, 11), png = writePng({ width: W, height: H, channels: 4, pixels: px, filters: [0, 1, 4] });
+  const GREY = PNG.COVER_RGBA.join();
+  const at = (img, x, y) => [...img.pixels.subarray((y * img.width + x) * img.channels, (y * img.width + x) * img.channels + img.channels)].join();
+  const field = { x: 3, y: 3, w: 2, h: 2 }, crop = { x: 2, y: 2, w: 5, h: 4 };
+  const r = PNG.coverPng(png, [field], 1, crop), back = r.ok ? PNG.decode(r.png) : null;
+  const fieldGrey = !!back && [[1, 1], [2, 1], [1, 2], [2, 2]].every(([x, y]) => at(back, x, y) === GREY);
+  const restKept = !!back && [[0, 0], [4, 3], [3, 0]].every(([x, y]) => at(back, x, y) === [...px.subarray(((y + 2) * W + x + 2) * 4, ((y + 2) * W + x + 2) * 4 + 4)].join());
+  ok(r.ok && r.width === 5 && r.height === 4 && !!back && back.width === 5 && back.height === 4 && fieldGrey && restKept, 'a part of 5 × 4 cut from a covered 12 × 10: the field inside it grey at its own place, every other pixel the capture\'s own', { ok: r.ok, w: r.width, h: r.height, fieldGrey, restKept });
+  ok(JSON.stringify(PNG.deviceCrop({ x: 1.2, y: 1.2, w: 2.5, h: 2.5 }, 2, 100, 100)) === JSON.stringify({ x: 2, y: 2, w: 6, h: 6 }) && JSON.stringify(PNG.deviceCrop({ x: 98, y: 0, w: 10, h: 1 }, 1, 100, 100)) === JSON.stringify({ x: 98, y: 0, w: 2, h: 1 }) && PNG.deviceCrop({ x: 200, y: 0, w: 5, h: 5 }, 1, 100, 100) === null,
+    'the crop × the ratio rounded OUTWARD (1.2 at ×2 ⇒ 2, 3.7 ⇒ 8), clamped to the picture; nothing of it inside ⇒ none (the part outside, by name)');
+  const out = PNG.coverPng(png, [], 1, { x: 50, y: 50, w: 5, h: 5 });
+  ok(!out.ok && out.code === 'picture_part_outside', 'a crop with nothing inside the capture: NOT TAKEN, outside by name — never an empty picture', out);
+  const PSRC = src('src/browser-peer-png.js');
+  const CUT_FIRST = MC.load('src/browser-peer-png.js', anchored(PSRC, "  const painted = paint(img, deviceBoxes(boxes, ratio));\n  let leaves = img;\n  if (crop) { const c = deviceCrop(crop, ratio, img.width, img.height); if (!c) return { ok: false, code: 'picture_part_outside' }; leaves = cut(img, c); }\n",
+    "  let leaves = img;\n  if (crop) { const c = deviceCrop(crop, ratio, img.width, img.height); if (!c) return { ok: false, code: 'picture_part_outside' }; leaves = cut(img, c); }\n  const painted = paint(leaves, deviceBoxes(boxes, ratio));\n", 'crop before the cover'), 'u2e-crop-first');
+  const rr = CUT_FIRST.coverPng(png, [field], 1, crop), bb = rr.ok ? CUT_FIRST.decode(rr.png) : null;
+  ok(!!bb && !(at(bb, 1, 1) === GREY), 'RED (a copy that cuts the crop BEFORE the cover): the field\'s boxes land in the wrong place — its first pixel inside the part is NOT grey; the leg above reads it', bb && at(bb, 1, 1));
+  const w = await PC.coverPicture(png, [field], 1, { crop }), wb = w.ok ? PNG.decode(w.png) : null;
+  ok(w.ok && w.width === 5 && w.height === 4 && !!wb && at(wb, 1, 1) === GREY, 'the hub\'s road: the worker covers, then cuts (its crop by message)', { ok: w.ok, w: w.width, h: w.height });
+}
+
 fs.rmSync(DIR, { recursive: true, force: true });
 report();
