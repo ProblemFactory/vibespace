@@ -602,7 +602,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return { found: want.filter((id) => found.has(id)).map((id) => found.get(id)), open, unread, short: [...shortIds], scannedTo: c.to };
   }
 
-  /** E7 STEP THREE (主开发 r10702, law 2 and his law 1): THE KEYS OF THE APPENDED LINES, READ BACK — for the cards a conversation holds
+  /** E7 STEP THREE (主开发 r10702: law 2, and the coordinator's law 1): THE KEYS OF THE APPENDED LINES, READ BACK — for the cards a conversation holds
    *  with no line, each asked by its OWN key (`keys`: [{k:'u', v: uuid} | {k:'t', v: a tool_use id} | {k:'m', v: a message id, b: the
    *  card's block {type, len, head}}]), the lines from `from` to the end are walked for those keys' raw needles only (no column: the
    *  walk answers and forgets — nothing kept with the file's size), and each candidate line is PARSED and kept only when its record
@@ -643,7 +643,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
             spend(got); stats.bytesRead += got;
             for (let i = 0; i < needles.length; i++) if (v.indexOf(needles[i]) !== -1) note(i, j);
             if (p + got >= a + len) break;
-            p += Math.max(1, got - keep);
+            p = p + Math.max(1, got - keep);   // keysAt's own step (the windows overlap by its longest needle)
           }
           P.probe = null; P.to = j + 1; continue;
         }
