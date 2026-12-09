@@ -95,14 +95,12 @@ const AGENT = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
 const agentOp = async (method, dref, params = {}) => {
   const ref = { backend: dref.backend, sessionId: dref.sessionId, cwd: dref.cwd };
   if (method === 'gapInfo') { const g = await devSvc.gapInfo(ref); return { gap: g.gap, hasFile: !!g.fp }; }
-  if (method === 'gapSlab') { const g = await devSvc.gapInfo(ref); if (!g.fp) return { messages: [] };
-    if (params.snap) { const sl = await devSvc.gapSlabAt(ref, g.fp, Number(params.fromLine) || 0, Number(params.toLine) || 0, { prefix: 'gap', snapEnd: !!params.snapEnd, totalLines: Number(params.totalLines) || Infinity, cutKey: typeof params.cutKey === 'string' ? params.cutKey : null }); return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut }; }
-    return { messages: await devSvc.gapSlab(ref, g.fp, Number(params.fromLine) || 0, Number(params.toLine) || 0) }; }
+  if (method === 'gapSlab') return devSvc.gapSlabHere(ref, params || {});   // the agent's one dispatch (主开发 r10681: the machine's answer lives in the shared module)
   if (method === 'fullTurnmap') { const g = await devSvc.gapInfo(ref); return { turns: g.fp ? await devSvc.fullTurnmap(ref, g.fp) : [], ...(g.gap || {}) }; }
   throw new Error(`the agent answers no op ${method} here`);
 };
-ok(AGENT.includes("else if (msg.params?.snap) { const sl = await svc.gapSlabAt(ref, g.fp, Number(msg.params?.fromLine) || 0, Number(msg.params?.toLine) || 0, { prefix: 'gap', snapEnd: !!msg.params?.snapEnd, totalLines: Number(msg.params?.totalLines) || Infinity, cutKey: typeof msg.params?.cutKey === 'string' ? msg.params.cutKey : null }); result = { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut }; }"),
-  'the device road\'s agent here answers as src/agentd/agentd.js answers a hub that asks the run-snapped slab (its arm, word for word)');
+ok(AGENT.includes("else if (m === 'gapSlab') result = await svc.gapSlabHere(ref, msg.params || {});"),
+  'the device road\'s agent here answers as src/agentd/agentd.js answers a hub that asks the run-snapped slab (its one dispatch, word for word: the shared module\'s gapSlabHere)');
 const devHosts = { fetchTranscript: async () => FP, deviceBounded: async () => ({ transcriptOp: agentOp, connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap'] } }) }) };   // an agent of THIS unit
 // THE RELEASE's AGENT (主开发 r8119): no 'gap-snap' — its ceiling the line after size − TAIL (no run rule), its slab the release's (it
 // knows no `snap`); the hub must never ask it the gap: its own road on its own copy (here the same bytes: FP)

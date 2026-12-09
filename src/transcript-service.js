@@ -69,6 +69,27 @@ const HAT = require('./history-at.js');   // PURE (E7 step one, 主开发 r9141)
 /** E1 (主开发 r7081 hold (b)): a paired machine that did not answer is a CAUSE, never an empty answer — a CODE WORD the page words
  *  in its own sentence; the machine's raw words went to the journal (tryDevice's warn), never to the page. */
 const deviceRefusal = () => Object.assign(new Error('the paired machine did not answer this read'), { code: 'device-unreachable' });
+/** THE SLAB's RESULTS ON A PAIRED MACHINE (主开发 r10681, lane lg-rewind) — law 2, ONE WAIT HANDED DOWN: the page's own wait is the
+ *  machine's (the hub hands it; the agent takes it), never added to another, and never past the transcript op's own stall bound
+ *  (src/agentd/client.js transcriptOp: 30 s with no chunk) less the answer's way back (5 s) */
+const DEVICE_STALL_MS = 30000, DEVICE_WAIT_MAX = DEVICE_STALL_MS - 5000;
+const deviceWaitOf = (ms) => Math.min(Number(ms) > 0 ? Number(ms) : RANGE_WAIT_MS, DEVICE_WAIT_MAX);
+/** law 3, WHAT A PERSON IS TOLD IS TRUE: the causes a machine says BY NAME as its slab's answer — the page's own words for each
+ *  (src/routes/sessions.js: range-not-ready and transcript-unreadable its seam causes, the reader's refusal its own answer); any
+ *  other failure of the machine's read is its history not read (transcript-unreadable), its words to the agent's journal.
+ *  «device unreachable» stays only where the machine was not reached */
+const NAMED_CAUSES = new Set(['range-not-ready', 'transcript-unreadable', 'transcript_reader_restarting']);
+function namedRefusal(e, why = null) {
+  const code = e && NAMED_CAUSES.has(e.code) ? e.code : 'transcript-unreadable';
+  if (!(e && NAMED_CAUSES.has(e.code))) console.warn(`[transcript] a slab on this machine could not be read: ${(e && (e.code || e.message)) || e}`);
+  return { refused: code, ...(why ? { why } : {}), ...(code === 'transcript_reader_restarting' ? { readerCause: e.readerCause || null, why: e.why || why || null, retryAt: Number(e.retryAt) || null } : {}) };
+}
+/** the hub's side of law 3: a machine's named refusal → that cause, thrown as the local road throws it */
+function deviceCause(a) {
+  const code = NAMED_CAUSES.has(a && a.refused) ? a.refused : 'transcript-unreadable';
+  return Object.assign(new Error(`the paired machine could not answer this read (${code}${a && a.why ? `: ${a.why}` : ''})`), { code },
+    code === 'transcript_reader_restarting' ? { readerCause: (a && a.readerCause) || null, why: (a && a.why) || null, storageHung: false, readerGone: false, retryAt: Number(a && a.retryAt) || Date.now() + 2000 } : {});
+}
 /** E1: a local read of the transcript that failed is a cause too (a slab is never answered empty in its place); its words → the journal. */
 /** E7 STEP TWO (主开发 r9479 (1), law 1 — A POSITION NAMES ITS FILE): THE MARK of the file a gap answer read — ONE opaque value the page
  *  only compares for equality and hands back: a short hash over the conversation id the PAGE NAMED (the route's ref) and the file's device and inode
@@ -300,7 +321,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // conversation of another machine), ONE more ask hands them (first: never cut by the cap) and they are remembered for that
   // conversation's next reads (per machine: 4 ids, 256 conversations); a failed second ask leaves the first answer
   const sentMore = new Map();
-  async function tryDevice(r, method, params) {
+  async function tryDevice(r, method, params, capParams = null) {   // capParams { cap, params }: added only for an agent that names `cap`
     if (!r.host || !hosts?.deviceBounded) return undefined;
     if (liveWithHistory(r)) return undefined; // server-owned overlay wins
     try {
@@ -312,6 +333,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // cut rule) — an older agent is never asked what its capabilities say it cannot do: the hub takes its own road on its own copy
       // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree
       if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;
+      if (capParams && caps.includes(capParams.cap)) params = { ...(params || {}), ...capParams.params };   // r10681 law 1: never asked of an agent without the word
       const dref = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd };
       if (!SENT_OPS.has(method) || !caps.includes('sent-rows')) return await dm.transcriptOp(method, dref, params || {});
       const SPh = require('./sent-provenance.js'), key = `${r.host}\n${r.sessionId}`;
@@ -675,6 +697,22 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       .map((x) => { const blk = x.rec.message && Array.isArray(x.rec.message.content) ? x.rec.message.content[0] : null; if (blk && typeof blk === 'object' && Number.isInteger(x.n0) && x.n0 >= 0) blk[N0] = x.n0;
         return Object.defineProperty(x.rec, '__line', { value: x.line, enumerable: false, configurable: true, writable: true }); });
   }
+  /** THE MACHINE's OWN ANSWER to a hub's slab ask (src/agentd/agentd.js gapSlab; E1 主开发 r8097, THE SLAB's RESULTS r10681): `snap` the
+   *  run-snapped slab, else the release's (an older hub); `results` (asked only by a hub that read 'gap-results') — its open calls'
+   *  results inside the handed wait (`waitMs`), and every cause BY NAME as the answer ({ refused }): a throw here reaches the hub as a
+   *  failed op, which it can only say as «device unreachable». Without `results` the answer is the agent's as it stood */
+  async function gapSlabHere(ref, p = {}) {
+    const named = !!(p && p.results);
+    let g;
+    try { g = await gapInfo(ref); } catch (e) { if (!named) throw e; return namedRefusal(e); }
+    if (!g.fp) return named ? { refused: 'transcript-unreadable', why: 'not on this machine' } : { messages: [] };   // r10681 law 3: never an empty page in a cause's place
+    if (!p.snap) return { messages: await gapSlab(ref, g.fp, Number(p.fromLine) || 0, Number(p.toLine) || 0) };
+    try {
+      const sl = await gapSlabAt(ref, g.fp, Number(p.fromLine) || 0, Number(p.toLine) || 0, { prefix: 'gap', snapEnd: !!p.snapEnd, totalLines: Number(p.totalLines) || Infinity, cutKey: typeof p.cutKey === 'string' ? p.cutKey : null,
+        ...(named ? { results: true, rangeWaitMs: deviceWaitOf(p.waitMs) } : {}) });
+      return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut };
+    } catch (e) { if (!named) throw e; return namedRefusal(e); }
+  }
   async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false } = {}) {
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
@@ -687,8 +725,13 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (isDeviceHandle(fp)) {
       // r8097: the machine's agent reads the RUN-SNAPPED slab (`snap`: its lines start at a run start, as the hub's), and answers the
       // lines it really covers; an older agent answers the release's lines, as asked
-      const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, ...(snapEnd ? { snapEnd: 1 } : {}), ...(Number.isFinite(totalLines) ? { totalLines } : {}), ...(cutKey ? { cutKey } : {}) });
+      // THE SLAB's RESULTS ON A PAIRED MACHINE (主开发 r10681): `results` asked only of an agent that names 'gap-results', with the page's
+      // own wait handed down (one wait); its refusal comes back BY NAME and is thrown as that cause — «device unreachable» only where
+      // the machine was not reached (no answer at all). An agent without the word: the old slab, the older agent's road
+      const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, ...(snapEnd ? { snapEnd: 1 } : {}), ...(Number.isFinite(totalLines) ? { totalLines } : {}), ...(cutKey ? { cutKey } : {}) },
+        results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) } } : null);
       if (!viaDev) throw deviceRefusal();
+      if (viaDev.refused) throw deviceCause(viaDev);
       return { messages: viaDev.messages || [], fromLine: Number.isFinite(viaDev.fromLine) ? viaDev.fromLine : fromLine, toLine: Number.isFinite(viaDev.toLine) ? viaDev.toLine : toLine, runCut: viaDev.runCut || null, ...(cards ? { cards } : {}) };
     }
     let records = [];
@@ -1096,7 +1139,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }
@@ -1105,5 +1148,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { createTranscriptService, gatedRead, fileMark, withMark, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { createTranscriptService, gatedRead, fileMark, withMark, deviceWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };
