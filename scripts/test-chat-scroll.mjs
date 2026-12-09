@@ -72,7 +72,8 @@ const STDIN_LOG = path.join(stubDir, 'stdin.ndjson');
 const fontsDir = scratch('chat-scroll-fonts');
 const FONT_ENV = FONT === 'dejavu' ? runnerFontEnv(fontsDir) : {};
 const NTH_FILE = path.join(stubDir, 'nth'); // the stub's chat-process counter: the 2nd chat (⑪) gets its own conversation id and script
-let failed = 0, passed = 0;
+let failed = 0, passed = 0, skipped = 0;
+const skip = (n) => { skipped++; console.log('  ⊘ SKIPPED ' + n); };   // 主开发 r10616: a counted skip in the suite's own count (its last line says it)
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -509,7 +510,7 @@ try {
   }
   r11 = rAll;
   const formed = tries.some((t) => t.press1 === true && (!t.opened || t.press2 === true));   // a pair of presses that landed (or a first that landed and opened nothing: judged)
-  if (!formed) { console.log(`  ⊘ SKIPPED (not formed, counted): the SAME run's header pressed twice through the still door — in ${tries.length} attempt(s) no press pair landed (the header would not hold still under the stream): ${JSON.stringify(tries.map((t) => ({ k: t.k, miss1: t.miss1, miss2: t.miss2 })))}`); }
+  if (!formed) { skip(`(not formed, counted): the SAME run's header pressed twice through the still door — in ${tries.length} attempt(s) no press pair landed (the header would not hold still under the stream): ${JSON.stringify(tries.map((t) => ({ k: t.k, miss1: t.miss1, miss2: t.miss2 })))}`); }
   else check(`…the SAME run's header pressed twice through the still door toggles it and back (${T && T.runWas} → ${T && T.opened ? !T.runWas : '—'} → ${T && T.closed ? T.runWas : '—'}; ${tries.length} attempt(s), each press still and landed, each waited on its own fact)`, !!T && T.ok === true, { tries });
   check('a run header pressed open and closed while it streams never unpins (the owner opened one at 13:21:59)', geos.length > 0 && geos.every((g) => !!g.gOpen && !!g.gClose && g.gOpen.pin === true && g.gClose.pin === true) && !r11.some((e) => e.tag === 'unpin'), { attempts: geos.length, geos, tags: r11.filter((e) => /pin|run/i.test(e.tag)) });
 
@@ -585,5 +586,5 @@ try {
   failed++;
   console.error('✗ the suite threw: ' + (e && e.stack || e));
 }
-console.log(`\n${failed ? `${failed} FAILED (${passed} passed)` : `ALL PASS (${passed})`}`);
+console.log(`\n${failed ? `${failed} FAILED (${passed} passed)` : `ALL PASS (${passed})`}${skipped ? ` · ${skipped} skipped` : ''}`);
 process.exit(failed ? 1 : 0);

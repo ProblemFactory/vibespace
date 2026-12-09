@@ -503,7 +503,7 @@ try {
     if (!has && !kept) { console.log(`  · attempt ${k + 1}: NOT FORMED — the list was redrawn under the press (the row it marked is gone): tried again`); await dropMenu(P1); await P1.waitFor(`!!${rowAt}`, 8000); continue; }
     formed = true; menuSeen = has ? true : await menuLabels(P1);
   }
-  if (!formed) console.log(`  ⊘ SKIPPED (not formed, counted): a right-click on the history row — in 3 attempts the row never stood through a press (the list redrawn at each broadcast)`);
+  if (!formed) skip(`(not formed, counted): a right-click on the history row — in 3 attempts the row never stood through a press (the list redrawn at each broadcast)`);   // 主开发 r10616: the suite's own count
   else check('a right-click on it offers "Clear content…" (the row stood through the press; the entry waited on as a fact)', menuSeen === true, menuSeen);
   await dropMenu(P1);
   // 主开发 r11318 (the release 2.369.441's own hosted run, its first try at load 0.9 to 1.7, three crosses: the right-click above, THE
