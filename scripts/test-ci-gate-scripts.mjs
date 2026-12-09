@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// THE RELEASE GATE'S OWN GATE, PART 9 OF 9 — THE WALL-CLOCK CENSUS (row B-54a9, 主开发 r2572 (6) carried out by r4734, lane bl-ci,
+// THE RELEASE GATE'S OWN GATE, PART 9 OF 10 — THE WALL-CLOCK CENSUS (row B-54a9, 主开发 r2572 (6) carried out by r4734, lane bl-ci,
 // 2026-11-26; re-formed on the train 2.369.423 by 主开发 r5621, 2026-11-28). r2572 (6) ruled: if the census alone still read over ten seconds after its items (3) and (5), it becomes a fast suite
 // of its own, with a pin in test-ci-gate that the suite exists and holds it. §2e is here, keeping its number, so the tree's notes
 // «test-ci-gate §2e» find it in this file. Its first form moved THE ONE PASS with all four of its readers (§2e, §2k, §2m, §2p) and
@@ -7,7 +7,8 @@
 // fallback holds: §2e alone here, on its own parse of the fast suites (its census's own road), and the pass stays in test-ci-gate
 // for the other three. §2e's text is its base copy but for three lines that read the pass (gone: each row is read here on its own
 // parse) and one comment, and the pass's guard leg, which stays with the pass. test-ci-gate §1 pins that this file is a fast row
-// and holds §2e, and that test-ci-gate holds the pass and §2k / §2m / §2p and not §2e. What the parts share is scripts/ci-gate-kit.mjs.
+// and holds §2e, that the pass and §2k / §2m / §2p are the tenth part's (test-ci-gate-pass, r10428), and that test-ci-gate holds none of
+// them. What the parts share is scripts/ci-gate-kit.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import './scratch.mjs';   // THE ORDER (r1857): scratch.mjs is the first import after node's own
