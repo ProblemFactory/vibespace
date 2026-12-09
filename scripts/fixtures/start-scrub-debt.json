@@ -220,8 +220,6 @@
    "scripts/test-window-reveal-desktop-ui.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-worktree-userchan-ui.mjs": {"hub": 1, "chrome": 1}
   },
-  "bl-tests-a": {
-   "scripts/test-browser-tier3-chrome.mjs": {"hub": 0, "chrome": 1}
-  }
+  "bl-tests-a": {}
  }
 }

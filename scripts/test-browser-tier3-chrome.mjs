@@ -20,6 +20,7 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10213 (d)): the one scrub
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 
@@ -77,6 +78,7 @@ async function main() {
   if (!chrome) return skip('no google-chrome / chromium on PATH');
   if (!xvfb) return skip('Xvfb not on PATH');
   if (!process.env.DBUS_SESSION_BUS_ADDRESS) return skip('no session bus (DBUS_SESSION_BUS_ADDRESS unset) — the AT-SPI registry lives on it');
+  if (!process.argv.includes('--private-bus')) return skip('no PRIVATE session bus (dbus-run-session not on PATH) — this Chrome is never handed the session\'s own bus (主开发 r10213 (3))');
   const a11y = await WT.probeA11y({ wallMs: 10000 });
   if (!a11y.ok) return skip(`the AT-SPI helper cannot run here: ${a11y.why}`);
   // our own X server — a REAL X server the browser draws on
@@ -92,8 +94,16 @@ async function main() {
   // accessibility bridge on (what a screen reader would cause), a scratch
   // profile so nothing of the user's is touched
   const udd = path.join(dir, 'chrome-profile'); fs.mkdirSync(udd, { recursive: true });
-  const cenv = { ...xenv, ACCESSIBILITY_ENABLED: '1', GTK_MODULES: 'gail:atk-bridge', HOME: path.join(dir, 'home') };
-  fs.mkdirSync(cenv.HOME, { recursive: true });
+  // 主开发 r10213 (d) / r10532 (B-1279): THE CHROME STARTS THROUGH THE ONE SCRUB — measured first (the bus measure, box row 2905: a Chrome so
+  // started lands on the private a11y bus in 1.3 s). driverEnv over the runner's env (its roots: this suite's folder and the private
+  // session's own base; a temp folder of its own), then ONLY the six the measure showed are needed: its display, its X authority, the
+  // PRIVATE session bus, the bridge's two switches, and a home of its own. The env's names, before and after, are printed.
+  const chromeHome = path.join(dir, 'home'), chromeTmp = path.join(dir, 'tmp'), busBase = path.dirname(process.env.XDG_RUNTIME_DIR || dir);
+  for (const d of [chromeHome, chromeTmp]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  const cenv = { ...driverEnv(process.env, { roots: [dir, busBase], tmp: chromeTmp }), DISPLAY: display, XAUTHORITY: authFile, DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS, ACCESSIBILITY_ENABLED: '1', GTK_MODULES: 'gail:atk-bridge', HOME: chromeHome };
+  { const before = [...new Set([...Object.keys(xenv), 'ACCESSIBILITY_ENABLED', 'GTK_MODULES', 'HOME'])], after = Object.keys(cenv);
+    console.log(`  · r10213 (d) the Chrome's env, names BEFORE (${before.length}): ${before.join(' ')}`); console.log(`  · r10213 (d) the Chrome's env, names AFTER  (${after.length}): ${after.join(' ')}`);
+    console.log(`  · r10213 (d) dropped: ${before.filter((k) => !after.includes(k)).join(' ') || 'none'} · added: ${after.filter((k) => !before.includes(k)).join(' ') || 'none'}`); }
   const argv = [...CHROME_QUIET, ...CHROME_STORE, `--user-data-dir=${udd}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-dev-shm-usage', '--no-sandbox', '--window-size=900,700', '--force-renderer-accessibility', 'about:blank'];
   const ch = spawn(chrome, argv, { env: cenv, stdio: ['ignore', 'ignore', 'pipe'], detached: true });
   groups.add(ch.pid);

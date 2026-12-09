@@ -43,7 +43,7 @@ const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
 if (!REAL_AB) { console.log('SKIP: no real driver past the shim'); process.exit(0); }
 const ver = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: KT, home: path.join(ROOT, 'vh') }) }).trim();   // r10391: a home of the run's own, never the caller's
-let chromeVer = '?'; try { chromeVer = execFileSync('google-chrome', ['--version'], { encoding: 'utf8' }).trim(); } catch { /* */ }
+let chromeVer = '?'; try { chromeVer = execFileSync('google-chrome', ['--version'], { encoding: 'utf8', env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: KT, home: path.join(ROOT, 'vh') }) }).trim(); } catch { /* */ }   // r10445: the run's own env (a home of the run's own), as the windows measure's
 console.log(`driver ${REAL_AB} (${ver}); ${chromeVer}; spin ${SPIN_MS} ms`);
 const T0 = Date.now(); const rel = (t) => ((t - T0) / 1000).toFixed(1);
 
