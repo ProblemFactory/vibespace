@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { READERS, SITES, CACHE, DOORS, RULES, scan } from './ledger-reader-census.mjs';
+import { READERS, SITES, CACHE, DOORS, RULES, CAPS, scan } from './ledger-reader-census.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
@@ -43,6 +43,8 @@ ok(READERS.length === 20 && new Set(READERS.map((x) => x.n)).size === 20 && verd
 const gone = READERS.filter((x) => { try { return !hasFn(read(x.file), x.fn); } catch { return true; } });
 ok(!gone.length, `every reader's function is in its file (${READERS.length - gone.length} of ${READERS.length})`, gone.map((x) => `#${x.n} ${x.file} ${x.fn}`));
 ok(verdictOf(READERS.every((x) => DOORS.has(x.door) && RULES[x.rule])), 'every reader names its door and its rule about a repeated request id', READERS.filter((x) => !DOORS.has(x.door) || !RULES[x.rule]).map((x) => x.n));
+ok(verdictOf(READERS.every((x) => !!CAPS[x.cap])), 'every reader says whether it honours the commit\'s cap (主开发 r10737 R5: capped / inherits / no-figure) — a new reader with no answer is red', READERS.filter((x) => !CAPS[x.cap]).map((x) => `#${x.n} ${x.fn}`));
+ok(READERS.filter((x) => x.cap === 'capped').map((x) => x.n).join() === '21' && verdictOf(READERS.filter((x) => x.door === 'cache' || x.door === 'cache+ring' || x.door === 'client').every((x) => x.cap === 'inherits')), 'the cap is held at ONE read — the cache\'s load (#21 its rule, _loadSteps its read); every cache reader inherits it');
 ok(READERS.filter((x) => x.rule === 'counts-copies').map((x) => x.n).join() === '17', 'exactly one reader counts copies — #17, the growth alarm, on purpose');
 
 console.log('② the sites that name the shards');

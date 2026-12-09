@@ -3,7 +3,7 @@
 // hub at 40 / 80 live conversations: the boot's longest named hold was the usage walk's first commit after a start — ONE turn over
 // every row of the pass, its refusal filter JSON-parsing every row again for its id (107 / 198 ms). The commit
 // now reads the ids kept as each row was built and lands the rows at most `commitSliceBytes` a turn, a mark
-// (usage/commit-unlanded.json) keeping each shard's size since the cursors last landed. The legs, each beside its RED:
+// (usage-history/commit-unlanded.json) keeping each shard's size since the cursors last landed. The legs, each beside its RED:
 //   ① ONE TURN BOUNDED WHATEVER THE ROWS: the bytes appended to the shards in one loop turn, counted (a lazy turn mark armed at each
 //      append: nothing spins) — at most one slice (and one row past it); RED the release's commit planted back: ONE turn holds all.
 //   ② NO ROW PARSED AGAIN AT THE COMMIT: the ledger rows JSON-parsed while a cold first walk commits — 0; RED the release's: every row.
@@ -14,7 +14,22 @@
 //      mark's read: rows twice.
 //   ④ NO HALF LEDGER BETWEEN TWO SLICES: a reader of the ledger at every slice boundary sees the rows before the commit, never part
 //      of it; all of them after the cursor write; RED the reader without its cap: part of the pass between two slices.
-//   ⑤ TWO STOPS IN A ROW, then a whole walk: the mark spans both (a shard it names keeps its older size) — every request once.
+//   ⑤ TWO STOPS IN A ROW, then a whole walk: the mark spans both (a shard it names keeps its older size) — every request once; RED the
+//      older entry dropped.
+//   ③b (主开发 r10737) THREE MORE STOPS: BEFORE the first slice (the mark alone on disk), AFTER the last before the cursor write LANDS
+//      (R4: the mark goes when the cursors landed — RED the mark removed at the hand-over: rows twice), INSIDE an append (R2: a torn
+//      last line never eats the next row — RED the slice without its leading line end: a request lost to every reader).
+//   ⑥ R1 A MARK NOT READ (an I/O fault) is never «no mark»: the walk dropped by name, nothing appended; RED read as none: rows twice.
+//   ⑦ R1 A MARK READ THAT IS NO MARK (torn bytes; another version): said once by name, the widest refusal — every request once;
+//      RED taken as no mark: rows twice.
+//   ⑧ R3 THE READERS NEVER LEFT CAPPED: the cursors' hand-over throws — the cap lifted, the next read sees the pass; RED capped.
+//   ⑨ THE MARK's WRITE FAILS ⇒ nothing appended; RED the failure swallowed: rows with no mark under them.
+//   ⑩ THE CURSORS RELOADED between two slices ⇒ the mark stays, the next walk refuses what landed; RED the mark removed on that road.
+//   ⑪ A READ OF A MARKED SHARD THAT COMES SHORT ⇒ the walk dropped by name; RED a short read taken as the end: rows twice.
+//   ⑫ R6 A SHARD OF ANOTHER FILE SINCE THE MARK (a rename over it): its entry left to the other roads — rows may stand twice in the
+//      FILE, never in a figure (the cache keeps the first row of an id): every request once in the cache, the totals the leg's own.
+//   ⑬ AN APPEND THAT FAILS AFTER SOME SLICES: the landed ids kept without a parse — the next walk adds each request once; RED kept none.
+//   THE TRUTH IS THE LEG's OWN (r10737): the totals are the sum of the requests the leg generated, never the product's unsliced run.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -41,6 +56,17 @@ const smallTail = (src) => cut(src, TAIL, 'const TAIL_DEDUP_MIN = 512, TAIL_DEDU
 const UH_SMALL = M.load('src/usage-history.js', smallTail(SRC), 'small-tail').UsageHistory;
 const UH_NOMARK = M.load('src/usage-history.js', cut(smallTail(SRC), '      const unlanded = await this._unlandedRids();\n', '      const unlanded = null;   // RED ③: the mark never read\n', 'no mark read'), 'no-mark-read').UsageHistory;
 const UH_RELEASE = M.load('src/usage-history.js', releaseCommit(SRC), 'release-commit').UsageHistory;
+const small = smallTail(SRC);
+const UH_DROPOLD = M.load('src/usage-history.js', cut(small, "      if (!keepOld) shards[fn] = { size, ino };", "      shards[fn] = { size, ino };   // RED ⑤: the older entry dropped", 'drop older'), 'drop-older').UsageHistory;
+const UH_HANDOVER = M.load('src/usage-history.js', cut(small, "      if (markGen != null && this._cursorsJson === JSON.stringify(this._cursors)) await this._clearUnlandedIf(markGen);", "      if (markGen != null) await this._clearUnlandedIf(markGen);   // RED R4: the mark removed at the hand-over", 'mark at hand-over'), 'mark-at-handover').UsageHistory;
+const UH_NONL = M.load('src/usage-history.js', cut(small, 'const torn = this._commitNeedNl && this._commitNeedNl.delete(shard);', 'const torn = false;   // RED R2', 'no line end'), 'no-line-end').UsageHistory;
+const UH_UNREADNONE = M.load('src/usage-history.js', cut(small, "return { unread: `${COMMIT_MARK}: ${(e && e.code) || (e && e.message) || e}`, cause: `mark|${(e && e.code) || 'error'}` }; }", 'return null; }   // RED R1: not read taken as no mark', 'unread as none'), 'unread-as-none').UsageHistory;
+const UH_SHAPENONE = M.load('src/usage-history.js', cut(small, "      mark = { v: COMMIT_MARK_V, shards: Object.fromEntries(passShards.map((fn) => [fn, { size: 0, ino: null }])) };", '      return { ids: new Set(), mark: null };   // RED R1: no mark of this shape taken as none', 'shape as none'), 'shape-as-none').UsageHistory;
+const UH_CAPPED = M.load('src/usage-history.js', cut(SRC, '    } finally { this._scanning = false; if (this._commitCaps) this._liftCaps(); }', '    } finally { this._scanning = false; }   // RED R3', 'left capped'), 'left-capped').UsageHistory;
+const UH_SWALLOW = M.load('src/usage-history.js', cut(small, "{ where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) }));", "{ where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) })).catch(() => { });   // RED ⑨: the mark's failure swallowed", 'mark failure swallowed'), 'mark-swallowed').UsageHistory;
+const UH_RELOADCLEAR = M.load('src/usage-history.js', cut(small, "              if (this._cursors !== cursorsAtStart) { this._liftCaps(); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }", "              if (this._cursors !== cursorsAtStart) { this._liftCaps(); await this._clearUnlandedIf(this._markGen); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }   // RED ⑩", 'reload clears'), 'reload-clears').UsageHistory;
+const UH_SHORTEND = M.load('src/usage-history.js', cut(small, "          if (!(bytesRead > 0)) return { unread: `${fn}: ${pos - at.size} of ${st.size - at.size} bytes`, cause: `${fn}|short` };", '          if (!(bytesRead > 0)) break;   // RED ⑪: a short read taken as the end', 'short as end'), 'short-as-end').UsageHistory;
+const UH_NOPARTIAL = M.load('src/usage-history.js', cut(small, '        if (landed.length) { const p = this._partialRids || (this._partialRids = new Set()); for (const ids of landed) for (const rid of ids) if (rid) p.add(rid); }', '        // RED ⑬: what landed is kept by nobody', 'no partial'), 'no-partial').UsageHistory;
 const UH_NOCAP = M.load('src/usage-history.js', cut(SRC, "      const lim = capAt !== undefined && capAt < st.size ? Math.max(capAt, consumed) : st.size;\n", '      const lim = st.size;   // RED ④: the reader without its cap\n', 'no reader cap'), 'no-reader-cap').UsageHistory;
 
 const S1 = '11111111-2222-4333-8444-555555555555', S2 = '66666666-7777-4888-8999-aaaaaaaaaaaa';
@@ -55,6 +81,8 @@ const shards = (h) => fs.readdirSync(h.dir).filter((f) => /^events-\d{4}-\d{2}\.
 const ledger = (h) => { const ids = []; let sum = 0; for (const f of shards(h)) for (const l of fs.readFileSync(path.join(h.dir, f), 'utf8').split('\n')) { if (!l) continue; const r = JSON.parse(l); ids.push(r.rid); sum += r.i || 0; } return { lines: ids.length, distinct: new Set(ids).size, sum, shards: shards(h).length }; };
 const J = JSON.stringify;
 const N = 120;
+const EXPECT = (n) => { let s = 0; for (let k = 1; k <= n; k++) s += 100 + k; return s; };   // THE TRUTH IS THE LEG's OWN: each request k carries input_tokens 100 + k
+const seen = (h) => { const ids = []; let sum = 0, torn = 0; for (const f of shards(h)) for (const l of fs.readFileSync(path.join(h.dir, f), 'utf8').split('\n')) { if (!l) continue; let r = null; try { r = JSON.parse(l); } catch { torn++; continue; } ids.push(r.rid); sum += r.i || 0; } const first = new Map(); for (let i = 0; i < ids.length; i++) if (!first.has(ids[i])) first.set(ids[i], i); return { lines: ids.length, distinct: new Set(ids).size, sum, torn }; };   // what a reader of the lines can see
 const quiet = async (fn) => { const e0 = console.error, l0 = console.log; console.error = () => { }; console.log = () => { }; try { return await fn(); } finally { console.error = e0; console.log = l0; } };
 
 console.log('① ONE TURN BOUNDED WHATEVER THE ROWS: the bytes appended to the shards in one loop turn');
@@ -86,7 +114,7 @@ const stopAt = async (UH, b) => {
   const sc = scene(); plant(sc, 1, N);
   const h1 = open(sc, UH, { onSlice: ({ slice }) => { if (slice === b) throw Object.assign(new Error('stopped at a slice boundary'), { stopped: true }); } });
   const r1 = await quiet(() => walk(h1));
-  const mark = fs.existsSync(path.join(sc.data, 'usage', 'commit-unlanded.json')) || fs.existsSync(path.join(h1.dir, 'commit-unlanded.json'));
+  const mark = fs.existsSync(path.join(h1.dir, 'commit-unlanded.json'));
   const h2 = open(sc, UH);   // the restart: a new instance, its ledger cold
   const r2 = await quiet(() => walk(h2));
   return { b, stopped: !!(r1 && r1.error), mark, after: ledger(h2), reWalked: r2 && r2.reWalked };
@@ -94,7 +122,7 @@ const stopAt = async (UH, b) => {
 {
   const g = [], r = [];
   for (let b = 1; b < SLICES; b++) { g.push(await stopAt(UH_SMALL, b)); r.push(await stopAt(UH_NOMARK, b)); }
-  const good = g.filter((x) => x.stopped && x.mark && x.after.lines === N && x.after.distinct === N && x.after.sum === whole.sum && x.after.shards === whole.shards);
+  const good = g.filter((x) => x.stopped && x.mark && x.after.lines === N && x.after.distinct === N && x.after.sum === EXPECT(N) && x.after.shards === whole.shards);
   ok(SLICES >= 6 && whole.distinct === N && whole.shards === 2 && good.length === SLICES - 1, `a stop at each of the ${SLICES - 1} slice boundaries of a ${N}-request pass over two shards (the mark left, the cursors unmoved), then a restart's walk: ${good.length} of ${SLICES - 1} hold every request once with the unsliced totals (${whole.sum})`, g.filter((x) => !good.includes(x)).slice(0, 3));
   const twice = r.filter((x) => x.after.lines > x.after.distinct);
   ok(twice.length > 0, `RED (the mark never read; the same small tail window): rows TWICE after a stop at ${twice.length} of ${SLICES - 1} boundaries (the most: ${Math.max(0, ...twice.map((x) => x.after.lines - x.after.distinct))} rows) — the tail road alone does not know what a stopped commit landed`, r.slice(0, 2));
@@ -129,7 +157,130 @@ console.log('⑤ TWO STOPS IN A ROW, then a whole walk: the mark spans both');
   await quiet(() => walk(open(sc, UH_SMALL, stopper(3))));
   const h3 = open(sc, UH_SMALL); await quiet(() => walk(h3));
   const led = ledger(h3);
-  ok(led.lines === N && led.distinct === N && led.sum === whole.sum, `a stop at slice 2, a restart that stops at slice 3, a restart that walks whole: ${led.lines} rows, ${led.distinct} distinct of ${N}, the totals the unsliced pass's (${led.sum})`, led);
+  ok(led.lines === N && led.distinct === N && led.sum === EXPECT(N), `a stop at slice 2, a restart that stops at slice 3, a restart that walks whole: ${led.lines} rows, ${led.distinct} distinct of ${N}, the totals the leg's own (${led.sum})`, led);
+  const sc2 = scene(); plant(sc2, 1, N);
+  await quiet(() => walk(open(sc2, UH_DROPOLD, stopper(2)))); await quiet(() => walk(open(sc2, UH_DROPOLD, stopper(3))));
+  const h4 = open(sc2, UH_DROPOLD); await quiet(() => walk(h4)); const red = ledger(h4);
+  ok(red.lines > red.distinct, `RED (the older entry dropped at the second stop): ${red.lines - red.distinct} rows twice`, red);
+}
+
+const stop = (why) => Object.assign(new Error(why), { stopped: true });
+const markOf = (sc) => path.join(sc.data, 'usage-history', 'commit-unlanded.json');
+const stopAtSlice = (b) => ({ onSlice: ({ slice }) => { if (slice === b) throw stop('stopped at a slice boundary'); } });
+
+console.log('③b THREE MORE STOPS: before the first slice, after the last before the cursors land, inside an append');
+{
+  // BEFORE the first slice: the mark alone on disk, nothing appended
+  { const sc = scene(); plant(sc, 1, N); const h1 = open(sc, UH_SMALL); const m0 = h1._markUnlanded; h1._markUnlanded = async function (...a) { await m0.apply(this, a); throw stop('stopped before the first slice'); };
+    const r1 = await quiet(() => walk(h1)); const alone = fs.existsSync(markOf(sc)) && shards(h1).every((f) => fs.statSync(path.join(h1.dir, f)).size === 0);
+    const h2 = open(sc, UH_SMALL); await quiet(() => walk(h2)); const led = ledger(h2);
+    ok(!!(r1 && r1.error) && alone && led.distinct === N && led.lines === N && led.sum === EXPECT(N), `a stop BEFORE the first slice (the mark on disk, ${alone ? 'nothing' : 'something'} appended), then a restart: every request once, the totals the leg's own (${led.sum})`, { r1, led }); }
+  // AFTER the last slice, before the cursor write lands (a kill then): the mark stays until cursors that hold the commit LAND
+  const afterLast = async (UH) => { const sc = scene(); plant(sc, 1, N); const h1 = open(sc, UH); h1._writeCursors = () => true;   // handed, never landed
+    await quiet(() => walk(h1)); await new Promise(setImmediate); const left = fs.existsSync(markOf(sc));
+    const h2 = open(sc, UH); await quiet(() => walk(h2)); return { left, led: ledger(h2) }; };
+  const g = await afterLast(UH_SMALL), r = await afterLast(UH_HANDOVER);
+  ok(g.left && g.led.lines === N && g.led.distinct === N && g.led.sum === EXPECT(N), `a stop AFTER the last slice before the cursors landed: the mark still on disk, the restart's walk adds each request once (${g.led.lines} rows)`, g);
+  ok(r.led.lines > r.led.distinct, `RED (the mark removed at the hand-over — the release's window): ${r.led.lines - r.led.distinct} rows twice after that stop`, r);
+  // INSIDE an append (a kill mid-write): a torn last line; the next life's first slice on that shard begins with a line end
+  const inside = async (UH) => { const sc = scene(); plant(sc, 1, N); const h1 = open(sc, UH); const A1 = fs.appendFileSync; let n = 0;
+    fs.appendFileSync = function (f, data, ...rest) { if (/events-\d{4}-\d{2}\.ndjson$/.test(String(f)) && ++n === 2) { const t = String(data); A1.call(this, f, t.slice(0, Math.floor(t.length / 2)), ...rest); throw stop('killed inside an append'); } return A1.call(this, f, data, ...rest); };
+    try { await quiet(() => walk(h1)); } finally { fs.appendFileSync = A1; }
+    const h2 = open(sc, UH); await quiet(() => walk(h2)); return seen(h2); };
+  const gi = await inside(UH_SMALL), ri = await inside(UH_NONL);
+  ok(gi.torn === 1 && gi.distinct === N && gi.sum === EXPECT(N), `a stop INSIDE an append (half a slice written, its last line torn), then a restart: the torn line stands alone, every request once to a reader (${gi.distinct} of ${N}, the totals the leg's own)`, gi);
+  ok(ri.distinct < N, `RED (the slice without its leading line end): the next row joins the torn line — ${N - ri.distinct} request(s) lost to every reader`, ri);
+}
+
+console.log('⑥ R1 A MARK NOT READ is never «no mark»');
+{
+  const run = async (UH) => { const sc = scene(); plant(sc, 1, N); await quiet(() => walk(open(sc, UH, stopAtSlice(2))));
+    const before = shards(open(sc, UH)).map((f) => fs.statSync(path.join(sc.data, 'usage-history', f)).size).join(',');
+    const RF = fs.promises.readFile, said = [], w0 = console.warn;
+    fs.promises.readFile = function (f, ...a) { if (String(f).endsWith('commit-unlanded.json')) return Promise.reject(Object.assign(new Error('EIO: i/o error'), { code: 'EIO' })); return RF.call(this, f, ...a); };
+    const h2 = open(sc, UH); let r2; console.warn = (...x) => said.push(x.join(' '));
+    try { r2 = await walk(h2); } finally { fs.promises.readFile = RF; console.warn = w0; }
+    const after = shards(h2).map((f) => fs.statSync(path.join(h2.dir, f)).size).join(',');
+    const h3 = open(sc, UH); await quiet(() => walk(h3)); return { r2, same: before === after, said: said.filter((l) => l.includes('commit-unlanded.json')).length, led: ledger(h3) }; };
+  const g = await run(UH_SMALL), r = await run(UH_UNREADNONE);
+  ok(g.r2 && g.r2.dropped === 'unlanded-unread' && g.same && g.said === 1 && g.led.lines === N && g.led.distinct === N, `the mark's read fails (EIO): the walk dropped by name (${g.r2 && g.r2.dropped}), nothing appended, said once; the next walk adds each request once`, g);
+  ok(r.led.lines > r.led.distinct, `RED (not read taken as no mark): ${r.led.lines - r.led.distinct} rows twice`, r);
+}
+
+console.log('⑦ R1 A MARK READ THAT IS NO MARK — said once, the widest refusal');
+{
+  for (const [what, bytes] of [['torn bytes', '{"v":1,"at":12,"shar'], ['another version', JSON.stringify({ v: 2, at: 1, shards: {} })]]) {
+    const run = async (UH) => { const sc = scene(); plant(sc, 1, N); await quiet(() => walk(open(sc, UH, stopAtSlice(2)))); fs.writeFileSync(markOf(sc), bytes);
+      const said = [], w0 = console.warn; console.warn = (...x) => said.push(x.join(' ')); const h2 = open(sc, UH);
+      try { await walk(h2); } finally { console.warn = w0; } return { said: said.filter((l) => l.includes('is no commit mark')).length, led: ledger(h2) }; };
+    const g = await run(UH_SMALL), r = await run(UH_SHAPENONE);
+    ok(g.said === 1 && g.led.lines === N && g.led.distinct === N && g.led.sum === EXPECT(N), `a mark of ${what}: said once by name, the widest refusal — every request once (${g.led.lines} rows)`, g);
+    ok(r.led.lines > r.led.distinct, `RED (${what} taken as no mark): ${r.led.lines - r.led.distinct} rows twice`, r);
+  }
+}
+
+console.log('⑧ R3 THE READERS NEVER LEFT CAPPED — the cursors\' hand-over throws');
+{
+  const run = async (UH) => { const sc = scene(); plant(sc, 1, 40); const h = open(sc, UH); await quiet(() => walk(h)); plant(sc, 41, 40 + N);
+    const w0 = h._writeCursors; h._writeCursors = function () { throw new Error('the hand-over threw'); };
+    const r = await quiet(() => walk(h)); h._writeCursors = w0; if (h._evCache) h._evCache.checkedAt = 0; h._loadEvents();
+    let k = 0; for (let i = 1; i <= 40 + N; i++) if (h.ledgerKnowsId('req_' + i)) k++; return { r, capped: !!h._commitCaps, k }; };
+  const g = await run(UsageHistory), r = await run(UH_CAPPED);
+  ok(g.r && !!g.r.error && !g.capped && g.k === 40 + N, `the hand-over threw (${g.r && g.r.error}): the cap lifted at the walk's end, the next read sees the pass (${g.k} of ${40 + N})`, g);
+  ok(r.capped && r.k < 40 + N, `RED (no lift at the walk's end): the readers stay capped — ${r.k} of ${40 + N} seen`, r);
+}
+
+console.log('⑨ THE MARK\'s WRITE FAILS ⇒ nothing appended');
+{
+  const run = async (UH) => { const sc = scene(); plant(sc, 1, N); const h = open(sc, UH); fs.mkdirSync(h.dir, { recursive: true }); fs.mkdirSync(markOf(sc) + '.tmp', { recursive: true });   // the mark's temp cannot be written
+    const r = await quiet(() => walk(h)); return { r, rows: shards(h).reduce((a, f) => a + fs.statSync(path.join(h.dir, f)).size, 0), mark: fs.existsSync(markOf(sc)) }; };
+  const g = await run(UsageHistory), r = await run(UH_SWALLOW);
+  ok(g.r && !!g.r.error && g.rows === 0 && !g.mark, `the mark's write failed: the walk ends with its error, nothing appended (${g.rows} bytes)`, g);
+  ok(r.rows > 0 && !r.mark, `RED (the mark's failure swallowed): ${r.rows} bytes appended with no mark under them`, r);
+}
+
+console.log('⑩ THE CURSORS RELOADED BETWEEN TWO SLICES ⇒ the mark stays, the next walk refuses what landed');
+{
+  const run = async (UH) => { const sc = scene(); plant(sc, 1, N); let h1 = null; h1 = open(sc, UH, { onSlice: ({ slice }) => { if (slice === 2) h1.reloadCursors(); } });
+    const r1 = await quiet(() => walk(h1)); const left = fs.existsSync(markOf(sc)); const h2 = open(sc, UH); await quiet(() => walk(h2)); return { r1, left, led: ledger(h2) }; };
+  const g = await run(UH_SMALL), r = await run(UH_RELOADCLEAR);
+  ok(g.r1 && g.r1.dropped === 'cursors-reloaded' && g.left && g.led.lines === N && g.led.distinct === N, `a repair reloaded the cursors between two slices: the walk dropped (${g.r1 && g.r1.dropped}), the mark stays; the next walk adds each request once`, g);
+  ok(r.led.lines > r.led.distinct, `RED (the mark removed on that road): ${r.led.lines - r.led.distinct} rows twice`, r);
+}
+
+console.log('⑪ A READ OF A MARKED SHARD THAT COMES SHORT ⇒ the walk dropped by name');
+{
+  // the stopped commit's read comes short (its reads > 1 KiB); the cold tail window (at most 1 KiB here) and a line end's one byte read whole
+  const run = async (UH) => { const sc = scene(); plant(sc, 1, N); await quiet(() => walk(open(sc, UH, stopAtSlice(2))));
+    const O = fs.promises.open; fs.promises.open = async function (f, ...a) { const fh = await O.call(this, f, ...a); if (/events-\d{4}-\d{2}\.ndjson$/.test(String(f))) { const rd = fh.read.bind(fh); fh.read = (buf, off, len, pos) => (len > 1024 ? Promise.resolve({ bytesRead: 0, buffer: buf }) : rd(buf, off, len, pos)); } return fh; };
+    const h2 = open(sc, UH); let r2; try { r2 = await quiet(() => walk(h2)); } finally { fs.promises.open = O; }
+    const h3 = open(sc, UH); await quiet(() => walk(h3)); return { r2, led: ledger(h3) }; };
+  const g = await run(UH_SMALL), r = await run(UH_SHORTEND);
+  ok(g.r2 && g.r2.dropped === 'unlanded-unread' && g.led.lines === N && g.led.distinct === N, `a marked shard's read came short: the walk dropped by name (${g.r2 && g.r2.dropped}); the next walk adds each request once`, g);
+  ok(r.led.lines > r.led.distinct, `RED (a short read taken as the end): ${r.led.lines - r.led.distinct} rows twice`, r);
+}
+
+console.log('⑫ R6 A SHARD OF ANOTHER FILE SINCE THE MARK — twice in the FILE at most, never in a figure');
+{
+  const sc = scene(); plant(sc, 1, N); await quiet(() => walk(open(sc, UH_SMALL, stopAtSlice(3))));
+  const dir = path.join(sc.data, 'usage-history');
+  for (const f of fs.readdirSync(dir).filter((x) => /^events-\d{4}-\d{2}\.ndjson$/.test(x))) { const p = path.join(dir, f), t = fs.readFileSync(p); fs.writeFileSync(p + '.new', t); fs.renameSync(p + '.new', p); }   // another file under the name
+  const h2 = open(sc, UH_SMALL); await quiet(() => walk(h2));
+  const file = ledger(h2), h3 = open(sc, UsageHistory); h3._loadEvents(); const ev = (h3._evCache && h3._evCache.events) || [];
+  const sum = ev.reduce((a, e) => a + (e.i || 0), 0), ids = new Set(ev.map((e) => e.rid));
+  ok(ev.length === N && ids.size === N && sum === EXPECT(N), `the cache (every figure's door) holds each request once, the totals the leg's own (${sum}); the FILE holds ${file.lines} rows for ${file.distinct} requests (said in the kb: a copy the dedup's next pass takes)`, { cache: ev.length, file });
+}
+
+console.log('⑬ AN APPEND THAT FAILS AFTER SOME SLICES — the landed ids kept without a parse');
+{
+  const run = async (UH) => { const sc = scene(); plant(sc, 1, N); const h = open(sc, UH); await quiet(() => walk(h)); plant(sc, N + 1, 2 * N);
+    const A1 = fs.appendFileSync; let n = 0; fs.appendFileSync = function (f, ...a) { if (/events-\d{4}-\d{2}\.ndjson$/.test(String(f)) && ++n === 3) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); return A1.call(this, f, ...a); };
+    const P0 = JSON.parse; let parsed = 0; JSON.parse = function (t, ...x) { if (typeof t === 'string' && t.startsWith('{"rid":"req_')) parsed++; return P0.call(this, t, ...x); };
+    let r1; try { r1 = await quiet(() => walk(h)); } finally { fs.appendFileSync = A1; JSON.parse = P0; }
+    await quiet(() => walk(h)); return { r1, parsed, led: ledger(h) }; };
+  const g = await run(UH_SMALL), r = await run(UH_NOPARTIAL);
+  ok(g.r1 && !!g.r1.error && g.parsed === 0 && g.led.lines === 2 * N && g.led.distinct === 2 * N, `the third append failed (${g.r1 && g.r1.error}): what landed is kept by id without a parse (${g.parsed} rows parsed); the next walk adds each request once`, g);
+  ok(r.led.lines > r.led.distinct, `RED (what landed kept by nobody): ${r.led.lines - r.led.distinct} rows twice`, r);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

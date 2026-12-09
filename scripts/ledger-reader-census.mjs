@@ -20,6 +20,13 @@ import { createRequire } from 'node:module';
 import { walk, scopeOf } from './sync-fs-census.mjs';
 import { filesOf } from './loop-child-census.mjs';
 
+// 主开发 r10737 R5 (lane hub-loop-stalls): THE COMMIT's CAP LAW, a column — while a local commit's slices run, a reader that makes a figure
+// reads each shard only up to its size before them (NO HALF LEDGER: the pass appears at the cursor write). Each reader says which:
+export const CAPS = {
+  'capped': 'reads the shards through the capped load (src/usage-history.js _loadSteps: each shard up to the commit\'s cap while its slices run)',
+  'inherits': 'reads the cache, whose load is capped — a commit\'s rows appear in it at the cursor write',
+  'no-figure': 'makes no figure a person reads from the rows it sees: a one-shot migration, the dedup\'s own steps (they rewrite, first row of an id wins), the growth alarm (a commit adds rows, never copies), the remote ingest\'s own ids (a local commit writes no h: id)',
+};
 export const DOORS = new Set(['cache', 'cache+ring', 'client', 'shards', 'shards-sampled', 'hold-files', 'ingest-index']);
 export const RULES = {
   'inherits': 'reads the cache, which keeps the FIRST row of each request id (src/usage-history.js _take)',
@@ -30,26 +37,26 @@ export const RULES = {
   'counts-copies': 'COUNTS copies ON PURPOSE — the growth alarm (rows / distinct ids over 2 from 64 MiB, a shard over 2 GiB)',
 };
 export const READERS = [
-  { n: 1, file: 'src/usage-history.js', fn: 'aggregateAsync', door: 'cache', rule: 'inherits', sees: 'GET /api/usage-stats → the Usage window: totals, charts, sessions, splits' },
-  { n: 2, file: 'src/lib/usage-window.js', fn: 'exportCsv', door: 'client', rule: 'inherits', sees: 'the Usage window\'s CSV export (built from #1\'s answer)' },
-  { n: 3, file: 'src/usage-history.js', fn: 'eventForRid', door: 'cache', rule: 'inherits', sees: 'GET /api/usage-stats/rid-info → the message popup' },
-  { n: 4, file: 'src/usage-anchors.js', fn: '_addRow', door: 'cache', rule: 'inherits', sees: 'the ledger cost between two times (costBetweenMulti)' },
-  { n: 5, file: 'src/usage-estimator.js', fn: '_costFn', door: 'cache+ring', rule: 'larger-wins', sees: 'the estimate and burn → «est now», the burn-aware probe, the pool' },
-  { n: 6, file: 'src/usage-anchors.js', fn: 'costBetweenMulti', door: 'cache', rule: 'inherits', sees: 'the pool engine\'s anchor costSince (src/server/usage-pool-engine.js) → the learned rates' },
-  { n: 7, file: 'src/server/usage-pool-engine.js', fn: 'darkSources', door: 'cache', rule: 'inherits', sees: 'the dark-machine taint in the pool\'s pick (newest times, accounts)' },
-  { n: 8, file: 'src/usage-history.js', fn: 'ledgerKnowsId', door: 'cache', rule: 'yes-no', sees: 'the live ring\'s exclusion; the local commit\'s filter' },
-  { n: 9, file: 'src/usage-history.js', fn: 'cacheCensus', door: 'cache', rule: 'inherits', sees: 'the memory / Diagnostics census' },
-  { n: 11, file: 'src/usage-origin-backfill.js', fn: 'backfillUsageOrigin', door: 'shards', rule: 'alike', sees: 'stamps origin on every row (a migration)' },
-  { n: 12, file: 'src/ledger-slot-backfill.js', fn: 'backfillLedgerBySlot', door: 'shards', rule: 'alike', sees: 're-keys or archives pooled rows (a migration)' },
-  { n: 13, file: 'src/usage-history.js', fn: '_maybeRebakeAttribution', door: 'shards', rule: 'alike', sees: 're-attributes rows (once)' },
-  { n: 14, file: 'src/fixture-ledger-purge.js', fn: 'purgeFixtureLedger', door: 'shards', rule: 'alike', sees: 'drops every test-fixture row (its notice counts copies of fixture rows)' },
-  { n: 15, file: 'src/codex-fork-ledger-purge.js', fn: 'purgeCodexForkReplays', door: 'shards', rule: 'first-wins', sees: 'removes codex fork-replay rows' },
-  { n: 16, file: 'src/usage-ledger-dedup.js', fn: 'dedupSteps', door: 'shards', rule: 'first-wins', sees: 'the dedup job / migration — its notice «N repeated rows removed» (true)' },
-  { n: 17, file: 'src/usage-ledger-dedup.js', fn: 'shapeOf', door: 'shards-sampled', rule: 'counts-copies', sees: 'the growth alarm → the pause, its For-you notice, the Usage window\'s ledger note' },
-  { n: 18, file: 'src/usage-hold-road.js', fn: '_readRids', door: 'shards', rule: 'first-wins', sees: 'the remote ingest\'s id index (a set of h: ids)' },
-  { n: 19, file: 'src/usage-hold-road.js', fn: '_holdAppend', door: 'hold-files', rule: 'first-wins', sees: 'rows held for a paused month; the drain goes through #20' },
-  { n: 20, file: 'src/usage-history.js', fn: '_appendRemote', door: 'ingest-index', rule: 'first-wins', sees: 'a remote machine\'s events (the ledger\'s ids AND the batch\'s own set)' },
-  { n: 21, file: 'src/usage-history.js', fn: '_take', door: 'cache', rule: 'first-wins', sees: 'THE RULE every cache reader inherits: a row whose id the cache holds is dropped' },
+  { n: 1, file: 'src/usage-history.js', fn: 'aggregateAsync', door: 'cache', rule: 'inherits', sees: 'GET /api/usage-stats → the Usage window: totals, charts, sessions, splits' , cap: 'inherits' },
+  { n: 2, file: 'src/lib/usage-window.js', fn: 'exportCsv', door: 'client', rule: 'inherits', sees: 'the Usage window\'s CSV export (built from #1\'s answer)' , cap: 'inherits' },
+  { n: 3, file: 'src/usage-history.js', fn: 'eventForRid', door: 'cache', rule: 'inherits', sees: 'GET /api/usage-stats/rid-info → the message popup' , cap: 'inherits' },
+  { n: 4, file: 'src/usage-anchors.js', fn: '_addRow', door: 'cache', rule: 'inherits', sees: 'the ledger cost between two times (costBetweenMulti)' , cap: 'inherits' },
+  { n: 5, file: 'src/usage-estimator.js', fn: '_costFn', door: 'cache+ring', rule: 'larger-wins', sees: 'the estimate and burn → «est now», the burn-aware probe, the pool' , cap: 'inherits' },
+  { n: 6, file: 'src/usage-anchors.js', fn: 'costBetweenMulti', door: 'cache', rule: 'inherits', sees: 'the pool engine\'s anchor costSince (src/server/usage-pool-engine.js) → the learned rates' , cap: 'inherits' },
+  { n: 7, file: 'src/server/usage-pool-engine.js', fn: 'darkSources', door: 'cache', rule: 'inherits', sees: 'the dark-machine taint in the pool\'s pick (newest times, accounts)' , cap: 'inherits' },
+  { n: 8, file: 'src/usage-history.js', fn: 'ledgerKnowsId', door: 'cache', rule: 'yes-no', sees: 'the live ring\'s exclusion; the local commit\'s filter' , cap: 'inherits' },
+  { n: 9, file: 'src/usage-history.js', fn: 'cacheCensus', door: 'cache', rule: 'inherits', sees: 'the memory / Diagnostics census' , cap: 'inherits' },
+  { n: 11, file: 'src/usage-origin-backfill.js', fn: 'backfillUsageOrigin', door: 'shards', rule: 'alike', sees: 'stamps origin on every row (a migration)' , cap: 'no-figure' },
+  { n: 12, file: 'src/ledger-slot-backfill.js', fn: 'backfillLedgerBySlot', door: 'shards', rule: 'alike', sees: 're-keys or archives pooled rows (a migration)' , cap: 'no-figure' },
+  { n: 13, file: 'src/usage-history.js', fn: '_maybeRebakeAttribution', door: 'shards', rule: 'alike', sees: 're-attributes rows (once)' , cap: 'no-figure' },
+  { n: 14, file: 'src/fixture-ledger-purge.js', fn: 'purgeFixtureLedger', door: 'shards', rule: 'alike', sees: 'drops every test-fixture row (its notice counts copies of fixture rows)' , cap: 'no-figure' },
+  { n: 15, file: 'src/codex-fork-ledger-purge.js', fn: 'purgeCodexForkReplays', door: 'shards', rule: 'first-wins', sees: 'removes codex fork-replay rows' , cap: 'no-figure' },
+  { n: 16, file: 'src/usage-ledger-dedup.js', fn: 'dedupSteps', door: 'shards', rule: 'first-wins', sees: 'the dedup job / migration — its notice «N repeated rows removed» (true)' , cap: 'no-figure' },
+  { n: 17, file: 'src/usage-ledger-dedup.js', fn: 'shapeOf', door: 'shards-sampled', rule: 'counts-copies', sees: 'the growth alarm → the pause, its For-you notice, the Usage window\'s ledger note' , cap: 'no-figure' },
+  { n: 18, file: 'src/usage-hold-road.js', fn: '_readRids', door: 'shards', rule: 'first-wins', sees: 'the remote ingest\'s id index (a set of h: ids)' , cap: 'no-figure' },
+  { n: 19, file: 'src/usage-hold-road.js', fn: '_holdAppend', door: 'hold-files', rule: 'first-wins', sees: 'rows held for a paused month; the drain goes through #20' , cap: 'no-figure' },
+  { n: 20, file: 'src/usage-history.js', fn: '_appendRemote', door: 'ingest-index', rule: 'first-wins', sees: 'a remote machine\'s events (the ledger\'s ids AND the batch\'s own set)' , cap: 'no-figure' },
+  { n: 21, file: 'src/usage-history.js', fn: '_take', door: 'cache', rule: 'first-wins', sees: 'THE RULE every cache reader inherits: a row whose id the cache holds is dropped' , cap: 'capped' },
 ];
 // every scope that names the shards → the reader it is (n) or why it is no reader (a string); its site count
 export const SITES = [
