@@ -498,6 +498,7 @@ const propsGuardFailures = (src) => {
   if (!/<span class="session-detail-value sp-now-value" style="flex:1">\$\{nowHtml\(s\)\}<\/span>/.test(src) || !/\n    stSec\.appendChild\(histEl\(\)\);\n/.test(src)) bad.push('the whole render does not draw through the same nowHtml / history list');
   // verify r6 / r10600: ONE fetch in flight — a newer need aborts the read before it; an older answer never paints
   if (!/if \(hist\.ctl\) \{ try \{ hist\.ctl\.abort\(\); \} catch \{ \} \}/.test(src) || !/\}\)\.then\(\(d\) => \{ if \(my !== hist\.gen\) return; hist\.last = d \|\| \{\}; paintHistory\(\); \}\)/.test(src)) bad.push('an earlier history fetch can paint over a later one');
+  if (!/\.catch\(\(e\) => \{[\s\S]{0,400}?if \(my !== hist\.gen \|\| \(e && e\.name === 'AbortError'\)\) return;/.test(src)) bad.push('the failure of a read a newer one overtook can still say its failure (r10732 R3: the generation on BOTH handlers)');
   return bad;
 };
 {
@@ -514,6 +515,86 @@ const propsGuardFailures = (src) => {
   ok(SP_SRC.split(ST).length === 2, 'the status road is present once (the control cuts exactly it)');
   const badSt = propsGuardFailures(fs.readFileSync(M.write(SP_REL, SP_SRC.replace(ST, "if (msg.type === 'session-status-updated') return;"), 'props-status-road-cut'), 'utf8'));
   ok(verdictOf(badSt.some((b) => /does not repaint the Now line and refetch the history/.test(b))), 'NEGATIVE CONTROL (r10600): a copy whose status road returns with nothing done fails the check', badSt);
+}
+
+// r10732 (lane card-door-in-chat, 主开发's round of r10600): SESSION PROPERTIES' SIGNATURE COVERS WHAT ITS DRAW READS. The window draws
+// only when its signature (viewSig) moves, so EVERY value the draw reads from outside the window — the app's caches, the side bar's data,
+// a setting, a helper handed the app, the person's account tails — moves it: named in viewSig, or a ROW here that says why not. A new read
+// with no row is red; a row no read carries is red (the table stays whole). Read from the source, never a list a reader keeps by hand.
+const SIG_ROWS = {
+  'app._oatDialog': "a person's press opens the long-lived token's dialog (no value drawn)",
+  'app._warmHostAccountCache': 'an act — the account check, asked again at every settle; its answer lands in the host caches the signature covers',
+  'app.browserPinSummaryHtml': "its words are app._browserProfiles (covered) and the row's browserFact (the row is covered whole)",
+  'app.openBrowserLive': "a person's press (no value drawn)",
+  'app.openBrowserReplay': "a person's press (no value drawn)",
+  'app.openJobs': "a person's press (no value drawn)",
+  'app.restartConversationInPlace': "a person's press (no value drawn)",
+  'app.showBrowserProfilePicker': "a person's press (no value drawn)",
+  'app.wm': 'the window manager: the draw sets its title through it (no value read)',
+  'helper:mountMayUse': '«What it may use» repaints its own section on its own subscription',
+  'helper:settingsDoor': 'a door to a setting: its words are fixed (no value read)',
+  'helper:startBarOf': "the «At its start» section reads the chat view's status bar: its own event (vs-start-facts) draws the window",
+  'sidebar._allSessions': "findSession()'s source: the row it finds is in the signature whole (but its turn, never drawn)",
+  'sidebar._getSessionStateKey': "the row's key (a fact of the row, covered)",
+  'sidebar._showSessionStatusPopover': "a person's press (no value drawn)",
+  'sidebar._taskBind': "a person's press (the write comes back as tasks-updated, its groups covered)",
+  'sidebar._taskUnbind': "a person's press (the write comes back as tasks-updated, its groups covered)",
+  'sidebar.getSessionStatus': 'the status record: its own road (a status of this conversation repaints the Now line in place)',
+  'sidebar.setSessionConfig': "a person's press (the write comes back as user-state, its config covered)",
+};
+const sigCensus = (src) => {
+  const s0 = src.indexOf('export function openSessionProps('), s1 = src.indexOf('  // Debounced (audit round-2', s0);
+  const body = src.slice(s0, s1), v0 = body.indexOf('  const viewSig = () => {'), v1 = body.indexOf('\n  };', v0), ss = body.indexOf('  const SIG_SETTINGS = ');
+  if (s0 < 0 || s1 < 0 || v0 < 0 || v1 < 0 || ss < 0) return { reads: [], uncovered: ['(the census cannot find the window, its signature or SIG_SETTINGS)'], deadRows: [] };
+  const sig = body.slice(v0, v1) + body.slice(ss, body.indexOf('\n', ss));
+  const draw = (body.slice(body.indexOf(') {\n') + 3, v0) + body.slice(v1)).replace(/\/\/[^\n]*/g, '');
+  const reads = new Set();
+  for (const m of draw.matchAll(/\b(app|sidebar)\??\.([A-Za-z_$][\w$]*)/g)) reads.add(`${m[1]}.${m[2]}`);
+  for (const m of draw.matchAll(/\bapp\??\.sidebar\??\.([A-Za-z_$][\w$]*)/g)) reads.add(`sidebar.${m[1]}`);
+  for (const m of draw.matchAll(/settings\??\.get\??\.?\(\s*'([^']+)'/g)) reads.add(`setting:${m[1]}`);
+  for (const m of draw.matchAll(/\b([A-Za-z_$][\w$]*)\(\s*app\b/g)) if (!/^(String|Number|Boolean|JSON|Object|Array)$/.test(m[1])) reads.add(`helper:${m[1]}`);
+  for (const m of draw.matchAll(/\b(badgeTail|tailOf)\(/g)) reads.add(`tails:${m[1]}`);
+  const covered = (r) => (r.startsWith('setting:') ? sig.includes(`'${r.slice(8)}'`) : r.startsWith('tails:') ? sig.includes(`${r.slice(6)}(`)
+    : !r.startsWith('helper:') && new RegExp(`\\b${r.split('.')[0]}\\??\\.${r.split('.')[1].replace(/\$/g, '\\$')}\\b`).test(sig));
+  return { reads: [...reads].sort(), uncovered: [...reads].filter((r) => !covered(r) && !(r in SIG_ROWS)).sort(), deadRows: Object.keys(SIG_ROWS).filter((k) => !reads.has(k) || covered(k)) };
+};
+{
+  const SP_REL = 'src/lib/session-props.js', SP_SRC = fs.readFileSync(path.join(ROOT, SP_REL), 'utf8');
+  const c0 = sigCensus(SP_SRC);
+  console.log(`    the draw's outside reads: ${c0.reads.length} — ${c0.reads.filter((r) => !(r in SIG_ROWS)).length} in the signature, ${Object.keys(SIG_ROWS).length} with a row`);
+  ok(c0.reads.length >= 30 && c0.uncovered.length === 0, `r10732: every value Session Properties' draw reads from outside the window moves its signature or has a row that says why not (${c0.reads.length} reads)`, c0.uncovered);
+  ok(c0.deadRows.length === 0, 'r10732: no row outlives its read (and no row stands for a read the signature covers)', c0.deadRows);
+  // the census BITES: a new cache read in the draw, a covered name cut from the signature, a new setting — each red by name
+  const DRAW_AT = '    const rHost = s.host || null;\n    const rTransport';
+  ok(SP_SRC.split(DRAW_AT).length === 2, 'control: the line the plants go before is in the draw once');
+  const plant1 = sigCensus(SP_SRC.replace(DRAW_AT, '    const zz = app._zzPlantedCache;\n' + DRAW_AT)).uncovered;
+  ok(verdictOf(plant1.includes('app._zzPlantedCache')), 'NEGATIVE CONTROL: a new cache read in the draw with no row is red by name', plant1);
+  const SIG_HV = 'rHost ? [app._hostVerdicts?.[rHost] || null, ';
+  ok(SP_SRC.split(SIG_HV).length === 2, 'control: the host verdicts are named in the signature once');
+  const cut2 = sigCensus(SP_SRC.replace(SIG_HV, 'rHost ? [null, ')).uncovered;
+  ok(verdictOf(cut2.includes('app._hostVerdicts')), 'NEGATIVE CONTROL: the host verdicts cut from the signature are red by name (the must of r10732: a greyed «On resume» that never clears)', cut2);
+  const plant3 = sigCensus(SP_SRC.replace(DRAW_AT, "    const zz = app.settings?.get?.('zz.plantedSetting');\n" + DRAW_AT)).uncovered;
+  ok(verdictOf(plant3.includes('setting:zz.plantedSetting')), 'NEGATIVE CONTROL: a new setting read in the draw is red by its key', plant3);
+  // R3: the generation judged on BOTH handlers — the failure's too
+  const CATCH_GUARD = "      if (my !== hist.gen || (e && e.name === 'AbortError')) return;";
+  ok(SP_SRC.split(CATCH_GUARD).length === 2 && propsGuardFailures(SP_SRC).length === 0, 'r10732 R3: the failure handler judges its generation (a read a newer one overtook says no failure)');
+  const badCatch = propsGuardFailures(SP_SRC.replace(CATCH_GUARD, "      if (e && e.name === 'AbortError') return;"));
+  ok(verdictOf(badCatch.some((b) => /failure of a read a newer one overtook/.test(b))), 'NEGATIVE CONTROL (r10732 R3): the failure handler without its generation fails the check', badCatch);
+  // R1, R2, R4, the small one, and the account check asked again — each pinned, each pin bitten by a cut copy
+  const PINS = [
+    ['R1 the window\'s work ends with the window (the settle cleared, the read in flight ended, no draw after the close)', "winInfo.onClose = () => { closed = true; clearTimeout(renderTimer); if (hist.ctl) { try { hist.ctl.abort(); } catch { } }", "winInfo.onClose = () => { "],
+    ['R1 …a settle after the close does nothing', '    renderTimer = null; burstAt = 0;\n    if (closed) return;', '    renderTimer = null; burstAt = 0;'],
+    ['R2 a burst that never pauses still settles (the trailing wait bounded at 2 s from its first arrival)', 'Math.min(300, burstAt + 2000 - now)', '300'],
+    ['R4 a row held only by its open menu is let go when the menu closes with no act', 'hist.menu = { k: h._vsKey || histKeyOf(h), el }; letGo(el); };', 'hist.menu = { k: h._vsKey || histKeyOf(h), el }; };'],
+    ['R4 a cleared entry is never held', 'if (li && !isCleared(h) && histHeld(li)) {', 'if (li && histHeld(li)) {'],
+    ['R4 …and its open menu closes (no clear of what is cleared)', 'if (isCleared(h) && hist.menu && hist.menu.k === k && hist.menu.el && hist.menu.el.isConnected) { hist.menu.el.remove(); hist.menu = null; }', ''],
+    ['one pair of once-listeners a row (the half that did not fire ends with the other)', "li.addEventListener('mouseleave', again, { once: true, signal: ac.signal });", "li.addEventListener('mouseleave', again, { once: true });"],
+    ['the account check the first draw starts is asked again at every settle (its retry lives)', '    if (s && s.host) app._warmHostAccountCache?.(s.host);', ''],
+  ];
+  for (const [name, pin, cut] of PINS) {
+    ok(SP_SRC.split(pin).length === 2, `r10732 ${name}`);
+    ok(!SP_SRC.replace(pin, cut).includes(pin), `NEGATIVE CONTROL: cutting it ("${pin.slice(0, 40)}…") fails the pin`);
+  }
 }
 
 // verify r5 (LOW, seen by the client census): the arrival toast ON SCREEN kept the item's words for its whole life (up to the

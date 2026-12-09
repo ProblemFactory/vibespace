@@ -635,6 +635,108 @@ try {
     check(`RED CONTROL (r10600 (1)): today's road planted on a copy — the same busy scene makes ${red && red.fetches} history fetches and ${red && red.draws} whole draws`, R.served() >= 1 && !!red && red.fetches >= 6 && red.draws >= 6, { served: R.served(), red });
     try { await send('Target.closeTarget', { targetId: R.target }); } catch { }
   }
+  // ════ r10732 (主开发's round of r10600): THE MUST — whatever the draw reads moves the signature. A conversation on a PAIRED machine:
+  // the account check's answer held, then landed, then ONE broadcast from elsewhere — the «On resume» options are no longer «检查中…»;
+  // a FAILED check is asked again at the next settle. RED: this tip's signature (bd99d9afa's, which names none of the host caches) ════
+  const PAIRED_S = `{ backend: 'claude', sessionId: 'aaaaaaaa-3333-4000-8000-000000000071', backendSessionId: 'aaaaaaaa-3333-4000-8000-000000000071', cwd: '/srv/paired', name: '配对的机器', status: 'live', webuiId: 'sess-paired-1', webuiMode: 'chat', host: 'h-paired-1', startedAt: Date.now() - 600e3, auth: { source: 'subscription' } }`;
+  const PAIRED_LEG = (fail) => `(async () => {
+    const HOST = 'h-paired-1', ACCT = 'acct-paired-sub', wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const keepAcc = app._accounts, keepSess = [...(app.sidebar._webuiSessions || [])], rf = window.fetch;
+    app._accounts = { ...(keepAcc || {}), accounts: [...((keepAcc && keepAcc.accounts) || []).filter((a) => a.id !== ACCT), { id: ACCT, type: 'subscription', name: '配对订阅', backend: 'claude' }] };
+    for (const k of ['_hostAcctWarmState', '_hostAcctWarmAt', '_hostAcctWarmErrAt', '_hostVerdicts', '_hostSubsKnown', '_hostOwnEmailKnown']) if (app[k]) delete app[k][HOST];
+    const H = { asked: 0, q: [] };
+    window.fetch = function (u) { if (String(u).includes('/api/hosts/' + HOST + '/accounts-status')) { H.asked++; return new Promise((res) => H.q.push(res)); } return rf.apply(this, arguments); };
+    const answer = (ok) => { const res = H.q.shift(); if (res) res(new Response(JSON.stringify(ok ? { hostSubs: [ACCT], subscription: { email: 'p@x' }, verdicts: { [ACCT]: { usable: true, how: 'host-held' } } } : { error: '机器没有回答' }), { status: ok ? 200 : 502, headers: { 'content-type': 'application/json' } })); return !!res; };
+    const optOf = () => { const w = window.__spwP; const sel = w && [...w.content.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === ACCT)); const o = sel && [...sel.options].find((x) => x.value === ACCT); return o ? { text: o.textContent, disabled: o.disabled } : null; };
+    const relayOther = () => { const sessions = [...keepSess, { id: 'busy-agent-9', sessionId: 'busy-agent-9', sessionKey: 'webui:busy-agent-9', backend: 'claude', cwd: '/tmp', name: '别处', status: 'live', mode: 'chat', turn: 'running' }]; ${relayBroadcastJs("{ type: 'active-sessions', sessions }", 'app.ws.globalHandlers')} };
+    try {
+      window.__spwP = app.openSessionProps(${PAIRED_S});
+      for (let i = 0; i < 50 && !optOf(); i++) await wait(100);
+      const first = optOf(), asked0 = H.asked;
+      // the window's own work at its open (its owned jobs, its browser sessions) lands and draws it WHOLE, reading the caches anew; a
+      // paired machine's check answers after that local work in life, so its answer stays held until the window is quiet: the same
+      // select for 1200 ms (bound 10 s, said in the result). An answer released before that rides the open's own draw (the first red)
+      const selOf = () => { const w = window.__spwP; return (w && [...w.content.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === ACCT))) || null; };
+      let lastSel = selOf(), still = 0, openDraws = 0; const q0 = Date.now();
+      while (still < 1200 && Date.now() - q0 < 10000) { await wait(100); const cur = selOf(); if (cur !== lastSel) { openDraws++; lastSel = cur; still = 0; } else still += 100; }
+      const quiet = { quiet: still >= 1200, openDraws, ms: Date.now() - q0 }, held = optOf();
+      if (!${fail}) {
+        answer(true); await wait(400); const landed = optOf();
+        relayOther(); await wait(1000);
+        return { first, asked0, quiet, held, landed, after: optOf(), asked: H.asked };
+      }
+      answer(false); await wait(400); relayOther(); await wait(1000); const failed = optOf();
+      app._hostAcctWarmErrAt[HOST] = 0;   // the failed check's 15 s spent (the leg's clock, never the person's)
+      relayOther(); await wait(1000); const asked2 = H.asked, retrying = optOf();
+      const landed = answer(true); await wait(400); relayOther(); await wait(1000);
+      return { first, asked0, quiet, held, failed, asked2, retrying, landed, after: optOf() };
+    } finally {
+      window.fetch = rf; app._accounts = keepAcc;
+      try { app.wm.closeWindow(window.__spwP.id); } catch { }
+      ${relayBroadcastJs("{ type: 'active-sessions', sessions: keepSess }", 'app.ws.globalHandlers')}
+    }
+  })()`;
+  const heldOut = (r) => !!r && !!r.quiet && r.quiet.quiet === true && !!r.held && /检查中/.test(r.held.text) && r.held.disabled === true;   // the window quiet, the answer still out
+  const mustOk = await D.ev(PAIRED_LEG(false));
+  check(`r10732 THE MUST: a conversation on a paired machine — «On resume» drawn «检查中…» while the account check is out (${mustOk && mustOk.first && mustOk.first.text}); its answer lands, ONE broadcast from elsewhere, and the option is usable (${mustOk && mustOk.after && mustOk.after.text})`,
+    !!mustOk && !!mustOk.first && /检查中/.test(mustOk.first.text) && mustOk.first.disabled === true && mustOk.asked0 === 1 && heldOut(mustOk) && !!mustOk.after && !/检查中|可用性未知/.test(mustOk.after.text) && mustOk.after.disabled === false, mustOk);
+  const mustFail = await D.ev(PAIRED_LEG(true));
+  check(`r10732: a FAILED account check is said («${mustFail && mustFail.failed && mustFail.failed.text}»), asked again at the next settle (${mustFail && mustFail.asked2} asks), and its answer lands usable`,
+    heldOut(mustFail) && !!mustFail.failed && /可用性未知/.test(mustFail.failed.text) && mustFail.asked2 === 2 && gateOf(mustFail.landed) && !!mustFail.after && mustFail.after.disabled === false && !/检查中|可用性未知/.test(mustFail.after.text), mustFail);
+  {
+    const SP_REL = 'src/lib/session-props.js', spSrc = fs.readFileSync(path.join(repo, SP_REL), 'utf8');
+    const NEW_HEAD = '    const rHost = s.host || null;   // a conversation on a paired machine', CATCH = "    } catch { return `unread ${Date.now()}`; }";
+    const OLD_RET = "    try { return JSON.stringify([row, app._accounts?.accounts || [], sidebar.getCustomName(s) || '', sidebar.getSessionConfig?.(s) || {}, groups, (sidebar._getSessionTasks?.(s) || []).map((x) => x.id), (sidebar._getSessionTaskGroups?.(s) || []).map((x) => x.id), !!sidebar._tasksUnread]); } catch { return `unread ${Date.now()}`; }";
+    const WARM = '    if (s && s.host) app._warmHostAccountCache?.(s.host);';
+    const i0 = spSrc.indexOf(NEW_HEAD), i1 = spSrc.indexOf(CATCH, i0);
+    check('control: the signature this follow wrote and the settle\'s ask are in the window module once each (the RED swaps them back)', i0 > 0 && i1 > i0 && spSrc.split(NEW_HEAD).length === 2 && spSrc.split(WARM).length === 2);
+    const MUTM = mutantCopies('task-detail-sprops-must', repo);
+    const thisTip = await buildPatchedBundle(MUTM, SP_REL, (spSrc.slice(0, i0) + OLD_RET + spSrc.slice(i1 + CATCH.length)).replace(WARM, ''), 'bd99d9afa-sig');
+    for (const row of copiesCensus(MUTM.files, MUTM.dir, repo, { minCopies: 1, label: 'r10732 RED ' })) check(row.name, verdictOf(row.pass), row.detail);
+    const RM = await newPage(1100, 900, false, { bundle: thisTip });
+    const red = await RM.ev(PAIRED_LEG(false));
+    check(`RED CONTROL (r10732): this tip's signature (no host cache in it) on a patched bundle — the window quiet after its open (${red && red.quiet && red.quiet.openDraws} draws of its own), the answer landed and a broadcast came, and the option still says «${red && red.after && red.after.text}»`, RM.served() >= 1 && heldOut(red) && !!red.after && /检查中/.test(red.after.text) && red.after.disabled === true, { served: RM.served(), red });
+    try { await send('Target.closeTarget', { targetId: RM.target }); } catch { }
+  }
+  // ── r10732 R1: THE WINDOW'S WORK ENDS WITH THE WINDOW — a settle pending at the close reads nothing and draws nothing ──
+  const r1 = await D.ev(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const w2 = app.openSessionProps({ backend: 'claude', sessionId: 'aaaaaaaa-3333-4000-8000-000000000072', backendSessionId: 'aaaaaaaa-3333-4000-8000-000000000072', cwd: '/srv/r1', name: '关窗', status: 'live', webuiId: 'sess-r1', webuiMode: 'chat', startedAt: Date.now() - 600e3 });
+    await wait(1500); const key = w2._sessionPropsKey; let seen = 0; const tap = (m) => { if (m && m.type === 'session-status-updated' && JSON.stringify(m).includes(key)) seen++; }; app.ws.onGlobal(tap);
+    await fetch('/api/session-status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionKey: key, state: 'working', reason: '关窗前' }) });
+    for (let i = 0; i < 40 && !seen; i++) await wait(10);
+    const f0 = window.__spFetch; app.wm.closeWindow(w2.id); await wait(1200); app.ws.offGlobal(tap);
+    return { seen, fetchesAfterClose: window.__spFetch - f0 };
+  })()`);
+  check(`r10732 R1: a settle pending when the window closes reads nothing (${r1 && r1.fetchesAfterClose} history fetches after the close; the status's broadcast seen ${r1 && r1.seen}×)`, !!r1 && r1.seen >= 1 && r1.fetchesAfterClose === 0, r1);
+  // ── r10732 R2: A BURST THAT NEVER PAUSES STILL SETTLES — frames every 150 ms for 3.6 s, a status of THIS conversation at its start:
+  // the history read comes inside the bound (2 s and a settle), never after the burst ends ──
+  const r2 = await D.ev(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), keepSess = [...(app.sidebar._webuiSessions || [])];
+    let at = 0; const rf = window.fetch, t0 = performance.now();
+    window.fetch = function (u) { if (!at && String(u).includes('/api/session-status/history')) at = Math.round(performance.now() - t0); return rf.apply(this, arguments); };
+    try {
+      await fetch('/api/session-status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionKey: ${SPKEY}, state: 'review', reason: '不停的一阵' }) });
+      for (let k = 0; k < 24; k++) { const sessions = [...keepSess, { id: 'busy-agent-8', sessionId: 'busy-agent-8', sessionKey: 'webui:busy-agent-8', backend: 'claude', cwd: '/tmp', name: '不停', status: 'live', mode: 'chat', turn: k % 2 ? 'running' : 'idle' }]; ${relayBroadcastJs("{ type: 'active-sessions', sessions }", 'app.ws.globalHandlers')} await wait(150); }
+      const burst = Math.round(performance.now() - t0); await wait(800);
+      return { at, burst };
+    } finally { window.fetch = rf; ${relayBroadcastJs("{ type: 'active-sessions', sessions: keepSess }", 'app.ws.globalHandlers')} }
+  })()`);
+  check(`r10732 R2: a burst that never pauses (frames every 150 ms for ${r2 && r2.burst} ms) still settles — the history read at ${r2 && r2.at} ms, inside the bound, before the burst ended`, !!r2 && r2.at > 0 && r2.at < 2800 && r2.at < r2.burst, r2);
+  // ── r10732 R4: A CLEARED ENTRY IS NEVER HELD — a row with the keyboard on its ⋯ and its menu open, its entry cleared from another
+  // device: the words leave the screen at once and the menu closes (it offered a clear of what is cleared) ──
+  const r4 = await D.ev(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), b = ${SPB};
+    const li = [...b.querySelectorAll('.session-history-list .session-history-item')].find((x) => x._h && x.querySelector('.session-history-more'));
+    if (!li) return { formed: false };
+    const more = li.querySelector('.session-history-more'); more.focus();
+    const q = li.getBoundingClientRect(); li.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: q.left + 20, clientY: q.top + 4 }));
+    const menu0 = document.querySelectorAll('.context-menu').length, at = li._h.at;
+    const r = await (await fetch('/api/records/clear', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'status', sessionKey: ${SPKEY}, id: String(at) }) })).json().catch(() => null);
+    await wait(1500);
+    return { formed: true, menu0, cleared: !!(r && r.ok), rowCleared: li.classList.contains('rc-row-cleared'), focusOn: document.activeElement === more || li.contains(document.activeElement), menu1: document.querySelectorAll('.context-menu').length, same: li.isConnected };
+  })()`);
+  check('r10732 R4: a cleared entry is never held — the row under the keyboard and its open menu shows the cleared words at once, and the menu closes', !!r4 && gateOf(r4.formed) && gateOf(r4.cleared) && r4.menu0 === 1 && gateOf(r4.rowCleared) && r4.menu1 === 0 && gateOf(r4.same), r4);
   // NEGATIVE CONTROL: the same window with the body's class taken off — the 2.369.348 shape — fails the same measures
   const ctl = await D.ev(`(async () => { const b = ${SPB}; b.className = ''; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const root = window.__spw.content.querySelector('.session-props'); const c = window.__spw.content.getBoundingClientRect();
