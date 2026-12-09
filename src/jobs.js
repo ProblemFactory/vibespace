@@ -361,7 +361,9 @@ class JobManager {
   _copies() { return this.__copies || (this.__copies = HOLD.copiesOf({ file: this.file, prefix: path.basename(asideOf(this.file)).replace(/\d+$/, ''), log: (m) => { try { this.d.log(m); } catch { } } })); }
   init({ lockRead = null } = {}) {   // lockRead: the lock hold's lift (B-f276 s1126) — its answer, never a second read on the loop
     try {
-      fs.mkdirSync(this.logsDir, { recursive: true });
+      // B-574d's jobs slice, its last debt site (主开发 r10912): the job-logs folder is made OFF THE LOOP — nothing waits on it (a start
+      // makes its own run folder, and says so to its person when it cannot); a folder that cannot be made is said once
+      fs.promises.mkdir(this.logsDir, { recursive: true }).catch((e) => { try { this.d.log(`[jobs] the job-logs folder could not be made (${(e && e.code) || e}) — each start makes its own run folder and says so if it cannot`); } catch { } });
       const lock = this._takeLock(lockRead);
       if (lock && lock.state === 'landing') { this._holdForLockLanding(lock); return; }   // 主开发 r9737 (d): its write past the bound — HELD read-only, loaded at its landing
       if (lock && typeof lock === 'object') { this._holdForLock(lock); return; }   // B-f276 (s1126): HELD — nothing loaded, nothing written
@@ -504,7 +506,7 @@ class JobManager {
     // its records): landed ⇒ taken, the boot goes on; past the bound ⇒ the engine HOLDS read-only, every door by name, and loads at the
     // lock's landing (_holdForLockLanding)
     const mine = { pid: process.pid, starttime: readStarttime(process.pid), at: now() };
-    this._writer().dirty(this.lockFile, { name: 'jobs-lock.write', produce: () => storeBytes(mine), urgent: true });
+    this._writer().dirty(this.lockFile, { name: 'jobs-lock.write', produce: () => storeBytes(mine), urgent: true, makeDir: true });   // r10912: the engine's first write makes its data folder on the writer's thread when it is missing (the init's synchronous mkdir of job-logs had made it as a side effect)
     const on = this._lockOnDisk();
     return on.ok ? true : { state: 'landing', why: on.why, mine };
   }
