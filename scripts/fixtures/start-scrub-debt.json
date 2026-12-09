@@ -173,21 +173,7 @@
    "scripts/test-worktree-userchan-ui.mjs": {"hub": 1, "chrome": 1}
   },
   "bl-tests-a": {},
-  "lg-vault-file": {
-   "scripts/test-browser-geo-hold-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-browser-geo-hold-measure.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-connection-sign-in-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-desktop-signin-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-mac-ard-signin-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-machine-card-fold-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-masked-note-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-one-card-vault-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-vault-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-vault-job-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-vault-paste-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-vault-totp-add-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-window-fill-panel-chrome.mjs": {"hub": 0, "chrome": 1}
-  },
+  "lg-vault-file": {},
   "bl-jobs": {}
  }
 }

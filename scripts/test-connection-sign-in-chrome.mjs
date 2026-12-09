@@ -26,6 +26,11 @@ import { startChrome } from './cdp-page-target.mjs';   // §47h THE BROWSER DOOR
 import { buildClientBundleApi } from './client-bundle.mjs';   // each tree's client built as the product builds its own
 import { checker } from './lib/check.mjs';
 import * as FX from './fixtures/connection-standin.mjs';   // the premises, read by this suite's fast twin too (test-connection-engine ⑩)
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 second slice (主开发 r10926, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 second slice (主开发 r10926, lane lg-vault-file): the starts' own temp folder
+// B-1279 second slice (主开发 r10926, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-connection-sign-in-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -99,7 +104,7 @@ const CDP_PORT = await freePort();
 // the browser through the door (test-architecture §47h): its launcher keeps the browser's last lines, its waiter applies the law
 const started = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
   '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'],
-{ suite: 'test-connection-sign-in-chrome', polls: 120, everyMs: 250, env: { ...process.env, HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: '' } });
+{ suite: 'test-connection-sign-in-chrome', polls: 120, everyMs: 250, env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: '' } });
 const WebSocket = require('ws');
 const target = started.target;
 if (!target) { ok(false, 'the browser exposed a CDP page target (the door said what it saw)', 'its line above names what it last saw'); report(); }

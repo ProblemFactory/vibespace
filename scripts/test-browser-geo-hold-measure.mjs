@@ -25,6 +25,11 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endRootedProcesses } from './scratch.mjs';
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { checker } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 second slice (主开发 r10926, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 second slice (主开发 r10926, lane lg-vault-file): the starts' own temp folder
+// B-1279 second slice (主开发 r10926, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-browser-geo-hold-measure'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const WS = require('ws');
 const ATL = require('../src/server/browser-attach-launch.js');
@@ -83,7 +88,7 @@ async function chrome(prefs = null) {
   const tag = `c${++nC}`, udd = path.join(ROOT, tag), home = path.join(ROOT, `${tag}-home`);
   fs.mkdirSync(path.join(udd, 'Default'), { recursive: true, mode: 0o700 }); fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   if (prefs) fs.writeFileSync(path.join(udd, 'Default', 'Preferences'), J(prefs));
-  const child = launchChrome(CHROME, ['--headless=new', `--user-data-dir=${udd}`, '--remote-debugging-port=0', '--no-first-run', ...CHROME_QUIET, ...CHROME_STORE, PROXY, 'about:blank'], { env: { ...BASE_ENV, HOME: home, TMPDIR: home }, stdio: 'ignore' }); await waitPortFile(udd, { child, polls: 60 });
+  const child = launchChrome(CHROME, ['--headless=new', `--user-data-dir=${udd}`, '--remote-debugging-port=0', '--no-first-run', ...CHROME_QUIET, ...CHROME_STORE, PROXY, 'about:blank'], { env: { ...driverEnv(BASE_ENV, { runnerNames: false, tmp: SCRUB_TMP }), HOME: home }, stdio: 'ignore' }); await waitPortFile(udd, { child, polls: 60 });
   const pf = path.join(udd, 'DevToolsActivePort');
   for (let i = 0; i < 300 && !ATL.readPortFile(pf).text; i++) await sleep(50);
   const txt = ATL.readPortFile(pf).text;
