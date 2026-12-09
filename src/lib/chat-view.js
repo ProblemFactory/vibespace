@@ -4351,15 +4351,18 @@ class ChatView {
     if (this._gapMinimapActive) return;
     // 主开发 r10016 (a): a probe in flight blocks another only while its RECORD stands — a redraw's forget made it stale (its answer writes
     // nothing: a gone window's start never seeds the new one); the switch off: the release's latch
-    if (this._gapMinimapLoading && this._askStill(this._gapMinimapLoading, { jumps: false })) return;
-    const rec = this._askRecord('probe');
+    // a stand-in view with no record (test-history-search reads this method out of the tree) is read as the switch off, by its `?.` calls —
+    // as the teleport's (r10016's stand-in cure, 3e368f2a5)
+    const still = (r, o) => !this._askStill || this._askStill(r, o);
+    if (this._gapMinimapLoading && still(this._gapMinimapLoading, { jumps: false })) return;
+    const rec = this._askRecord?.('probe') || { door: 'probe', on: false };
     this._gapMinimapLoading = rec;
     let probeDone; this._gapMinimapWait = new Promise((res) => { probeDone = res; });   // 主开发 r10339 (5): a probe in flight can be waited for (a refused jump's outcome waits for it)
     try {
       const base = this._gapQueryBase();
       if (!base) return;
       const r = await this._gapFetch(`/api/session-history-gap?${base}&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? '&press=1' : ''}`);   // E7 (history-at): the turn map by line for every file
-      if (!this._askStill(rec, { jumps: false })) { this._trace?.('probe:stale', {}); return; }   // r10016 (a): a redraw / forget crossed it — nothing written
+      if (!still(rec, { jumps: false })) { this._trace?.('probe:stale', {}); return; }   // r10016 (a): a redraw / forget crossed it — nothing written
       // A FAILED probe must not latch: _gapMinimapActive stays false, so the
       // next caller re-probes instead of leaving a huge session without its
       // whole-conversation minimap + seek sentinel forever.
