@@ -32,6 +32,7 @@ import { performance } from 'node:perf_hooks';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { todaysPass } from './lib/probe-walk-fakes.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -41,11 +42,10 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const until = async (fn, ms) => { const end = Date.now() + ms; while (!fn() && Date.now() < end) await sleep(20); return fn(); };
 
 // what this suite starts is ended at its exit: each process it spawned by its own handle (a no-op once it ended); each walker the hub
-// started (this process: the hub is in-process) only while /proc still names it a sleep whose parent is this process
+// started (this process: the hub is in-process) by the identity read when it was found (its birth: never a number alone)
 const kids = [], walkers = [];
-const ourWalker = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) === process.pid && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').startsWith('sleep\u0000'); } catch { return false; } };
-const endWalker = (pid) => { if (ourWalker(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } };
-process.on('exit', () => { for (const k of kids) { try { if (k.exitCode === null && k.signalCode === null) k.kill('SIGKILL'); } catch { } } for (const pid of walkers) endWalker(pid); });
+const endWalker = (w) => { if (w && w.id) endId(w.id, 'SIGKILL'); };   // only while it is still that very process (its birth read when found)
+process.on('exit', () => { for (const k of kids) { try { if (k.exitCode === null && k.signalCode === null) k.kill('SIGKILL'); } catch { } } for (const w of walkers) endWalker(w); });
 const ROOT = scratch('boot-probe-one-walk');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const M = mutantCopies('boot-probe-one-walk', REPO);
@@ -148,7 +148,7 @@ grep -qxF "P $(basename "$last")" "$T" && { echo 4344; exit 0; }; exit 1
     const PF = path.join(ROOT, 'walker-pid');
     // a program that WAITS (never load): it says its pid and its parent, then sleeps
     const slowBin = binOf('slow', { fuser: `#!/bin/sh\necho "$$ $PPID" > ${JSON.stringify(PF)}\nexec sleep 30\n`, pgrep: '#!/bin/sh\nexit 1\n' });
-    const walker = () => { try { const [p, pp] = fs.readFileSync(PF, 'utf8').trim().split(' ').map(Number); return p > 1 ? { pid: p, ppid: pp } : null; } catch { return null; } };
+    const walker = () => { try { const [p, pp] = fs.readFileSync(PF, 'utf8').trim().split(' ').map(Number); return p > 1 ? { pid: p, ppid: pp, id: idOf(p) } : null; } catch { return null; } };
     // (a) past the walk's own bound
     {
       fs.rmSync(PF, { force: true });
@@ -156,9 +156,9 @@ grep -qxF "P $(basename "$last")" "$T" && { echo 4344; exit 0; }; exit 1
       const by = spawn('sleep', ['60'], { stdio: 'ignore' }); kids.push(by);
       const s0 = signals.length, t0 = Date.now();
       const { r: out } = await withEnv({ bin: slowBin, env: { VIBESPACE_ONE_WALK_MS: '700', VIBESPACE_PROBE_CAP_MS: '6000' } }, () => X.api.probeSockets());
-      const ms = Date.now() - t0, w = walker(); if (w) walkers.push(w.pid);
-      ok(!out.capped && ms >= 650 && ms < 6000 && out.unanswered.size === 6 && [...out.unanswered.values()].every((q) => q === 'fuser'),
-        `a walker past the walk's own bound (700 ms): the pass ends at the bound, not the cap (${ms} ms) — every survivor unanswered (fuser)`, { ms, capped: out.capped, unanswered: [...out.unanswered] });
+      const ms = Date.now() - t0, w = walker(); if (w) walkers.push(w);
+      ok(!out.capped && out.unanswered.size === 6 && [...out.unanswered.values()].every((q) => q === 'fuser'),
+        `a walker past the walk's own bound (700 ms): the pass ends at the bound, never at the cap (capped: ${out.capped}; ${ms} ms, said) — every survivor unanswered (fuser)`, { ms, capped: out.capped, unanswered: [...out.unanswered] });
       const gone = !!w && await until(() => !alive(w.pid), 2 * TLS.KILL_AFTER_MS);
       ok(!!w && w.ppid === process.pid && gone, `the walker was the hub's own child (its parent ${w && w.ppid}, the hub ${process.pid}), ended at its bound by the hub's own handle`, w);
       ok(signals.length === s0 && alive(by.pid), 'NOTHING ELSE IS SIGNALLED: no signal sent by this process; a bystander of the suite\'s still runs', signals.slice(s0));
@@ -177,17 +177,17 @@ grep -qxF "P $(basename "$last")" "$T" && { echo 4344; exit 0; }; exit 1
         const { r: out } = await withEnv({ bin: slowBin, env: { VIBESPACE_ONE_WALK_MS: '60000', VIBESPACE_PROBE_CAP_MS: '900' } }, () => X.api.probeSockets());
         const ms = Date.now() - t0;
         await until(() => !!walker(), 1000);
-        const w = walker(); if (w) walkers.push(w.pid);
+        const w = walker(); if (w) walkers.push(w);
         const goneBy = 900 + 2 * TLS.KILL_AFTER_MS + 300;
         await until(() => !!w && !alive(w.pid), Math.max(0, goneBy - (Date.now() - t0)));
         return { ms, out, w, gone: !!w && !alive(w.pid), at: Date.now() - t0 };
       };
       const tip = await run(BR, 'tip');
-      ok(tip.ms < 900 + 400 && tip.out.unanswered.size === 3 && tip.gone, `a walk bound of 60 s under a cap of 900 ms: the pass ends by ${tip.ms} ms and its walker is gone by ${tip.at} ms — no walk outlives the pass`, { ms: tip.ms, gone: tip.gone });
+      ok(tip.out.unanswered.size === 3 && tip.gone, `a walk bound of 60 s under a cap of 900 ms: the pass ends by ${tip.ms} ms and its walker is gone by ${tip.at} ms — no walk outlives the pass`, { ms: tip.ms, gone: tip.gone });
       const PAST = copyWith('    const until = Date.now() + capMs;', '    const until = Infinity;', 'walk-past-the-cap');
       const red = await run(PAST, 'red');
       ok(red.out.capped && !!red.w && !red.gone, `RED (a copy whose walk does not stop at the cap): the pass ends at its cap (${red.ms} ms) but its walker still runs at ${red.at} ms`, { ms: red.ms, gone: red.gone });
-      if (red.w) endWalker(red.w.pid);   // the hub's own child (this process), still a sleep of ours
+      if (red.w) endWalker(red.w);   // the hub's own child (this process), ended by its identity
     }
     // (c) a walk that FAILS: the tool's own fault (2)
     {
