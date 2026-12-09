@@ -72,6 +72,12 @@ const { obscure: rcloneObscure } = require('./rclone-obscure.js'); // lane mount
  *  the caller's RCLONE_CONFIG_* — never the hub's whole env (its tokens, an agent conversation's, a cloud key) in a mount
  *  daemon that lives for days (detached, it survives server restarts). */
 const rcloneEnv = (cfg = {}) => serviceEnv(process.env, { keep: RCLONE_ENV_KEEP, egress: true, add: cfg });
+// 主开发 r10405 (the ten lines of r10379): A PROVIDER's RATE REFUSAL IS NOT A DEAD SIGN-IN. Each word from the provider's own published page, as
+// rclone v1.69.3 prints it (one attempt: --low-level-retries 1): Google Drive answers its rate with 403 — userRateLimitExceeded, rateLimitExceeded,
+// dailyLimitExceeded, sharingRateLimitExceeded («googleapi: Error 403: User Rate Limit Exceeded, userRateLimitExceeded»); the others with 429 / 503 / 509
+// (OneDrive / Graph activityLimitReached, throttledRequest, TooManyRequests; Dropbox too_many_requests, too_many_write_operations; Box
+// rate_limit_exceeded; a token endpoint's «429 Too Many Requests»). The fresh checks read it FIRST: «limited», never «denied»
+const RATE_REFUSAL = /\b(?:userRateLimitExceeded|rateLimitExceeded|dailyLimitExceeded|sharingRateLimitExceeded|activityLimitReached|throttledRequest|TooManyRequests|too_many_requests|too_many_write_operations|rate_limit_exceeded)\b|Rate Limit Exceeded|Too Many Requests|\b429\b/i;
 const PROBE_OUT_MAX = 1024 * 1024;   // B-323e: a probe's output bound — the old road's (execFile's default maxBuffer; past it the child was ended and the answer read no proof)
 const LIVENESS = require('./mount-liveness.js');
 const { SYNC_FILE } = require('./install-slot.js');   // B-bcb8 slice 2 (主开发 r5972): THAT FILE's data synced, never the machine — the tree's one helper
@@ -1531,7 +1537,15 @@ class MountManager {
   // 主开发 r10334: THE FRESH CHECKS' TWO CLOCKS (src/mounts.js _accessErrorFor) — the access check, the read check — while they answer
   static FRESH = Object.freeze({ accessMs: 30 * 60e3, readMs: 60 * 60e3 });
   /** r10379: the two clocks of ONE storage forgotten — its next sweep checks (the connect road's first act) */
-  _freshAfresh(id) { this._oauthProbeAt?.delete(id); this._oauthReadAt?.delete(id); }
+  _freshAfresh(id) { this._oauthProbeAt?.delete(id); this._oauthReadAt?.delete(id); this._oauthLimited?.delete(id); }
+  /** r10405: a fresh check refused by the provider's RATE — both clocks restarted at `now` (the next check waits the access clock, no
+   *  urgent road), the episode kept (`_oauthLimited`), ONE journal line at its start */
+  _freshLimited(m, now) {
+    const lim = (this._oauthLimited ??= new Map());
+    if (!lim.has(m.id)) console.warn(`[mounts] ${m.id}: the fresh check was refused by the provider's rate limit — the next check in ${Math.round(MountManager.FRESH.accessMs / 60e3)} min`);
+    lim.set(m.id, now);
+    (this._oauthProbeAt ??= new Map()).set(m.id, now); (this._oauthReadAt ??= new Map()).set(m.id, now);
+  }
   static PARK_BLOCK_MS = 10 * 365 * 24 * 3600e3;   // B-5ce7: a parked mount's path stays blocked until its park ends (_unpark unblocks it)
 
   /** Watch a spawned/adopted daemon until its fuse mount exists. A quick
@@ -1816,11 +1830,12 @@ class MountManager {
       if (r.code === 0) { this._adoptProbed(m, env); return 'ok'; }   // B-e40d: an answer on a spent token proves the client ITS env carried
       const s = String(r.stderr || '');
       if (/ETIMEDOUT/.test(s)) return 'hung';
+      if (RATE_REFUSAL.test(s)) return 'limited';   // r10405: a provider's RATE refusal is not a dead sign-in — it wins over the words below
       // "unauthenticated"/"invalid_grant"/"InvalidAuthenticationToken" are
       // the OAuth-refresh-token death phrasings (rclone onedrive / Google /
       // MS Graph) — a real OneDrive incident failed every read with
       // "unauthenticated: Unauthenticated" and matched NOTHING here.
-      if (/401|403|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Access Denied|expired|Forbidden|SignatureDoesNotMatch|InvalidAccessKeyId|no longer valid/i.test(s)) return 'denied';
+      if (/\b401\b|\b403\b|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Access Denied|expired|Forbidden|SignatureDoesNotMatch|InvalidAccessKeyId|no longer valid/i.test(s)) return 'denied';   // r10405: the bare numbers bounded (an id's «…403…» is no refusal)
       // A NON-auth lsf failure is NOT a revocation — SMB especially fails
       // to enumerate the server root while the mounted share lists fine
       // (real report: a working NAS mount kept flashing "access denied").
@@ -1855,7 +1870,8 @@ class MountManager {
         if (!r2 || r2.unknown || !r2.started) return 'unknown';
         if (r2.code === 0 && !r2.timedOut) return 'ok';
         const s = String(r2.stderr || '');
-        if (/401|403|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Forbidden/i.test(s)) return 'denied';
+        if (RATE_REFUSAL.test(s)) return 'limited';   // r10405: the access check's rule
+        if (/\b401\b|\b403\b|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Forbidden/i.test(s)) return 'denied';
         return 'unknown';
       });
     });
@@ -2336,16 +2352,29 @@ class MountManager {
       const last = (this._oauthProbeAt ??= new Map()).get(m.id) || 0;
       const lastRead = (this._oauthReadAt ??= new Map()).get(m.id) || 0;
       const showingAuthErr = /re-authorize|downloads are rejected/i.test(this._errors.get(m.id) || '');
+      // 主开发 r10405: A RATE REFUSAL IS «limited», NEVER A SIGN-IN — the provider asked the hub to slow: no sign-in words, NO URGENT ROAD
+      // (both clocks restarted at that answer; the next check waits the access clock even while an error shows), an error already
+      // showing stays (no proof either way — the row shows what an unknown answer shows), one journal line an episode. A connect still
+      // checks at once (`_freshAfresh` forgets the episode too)
+      const limitedAt = this._oauthLimited?.get(m.id);
+      if (limitedAt != null && now - limitedAt < MountManager.FRESH.accessMs) return undefined;
       const urgent = health === 'error' || showingAuthErr;
       if (urgent || now - last >= MountManager.FRESH.accessMs) {
         this._oauthProbeAt.set(m.id, now);
         const acc = await this._probeBackendAccess(m);
+        // limited: the banner as an unknown answer leaves it — a showing error stays, a mountpoint that failed is no proof either way;
+        // otherwise what an unknown answer shows at a healthy mountpoint (null), never the sign-in words
+        if (acc === 'limited') { this._freshLimited(m, now); return showingAuthErr || health === 'error' ? undefined : null; }
+        if (acc === 'ok' || acc === 'denied') this._oauthLimited?.delete(m.id);   // a proof either way ends the episode
         if (acc === 'denied') return this._accessErrorMsg(m);
         if (acc === 'ok' && (urgent || now - lastRead >= MountManager.FRESH.readMs)) {
           // Listing fine ≠ reads fine (the OneDrive incident passed lsf while
           // every download 401'd) — verify an actual 1-byte read too, on its own (slower) clock.
           this._oauthReadAt.set(m.id, now);
           const rd = await this._probeBackendRead(m);
+          // r10405: a read refused by the rate is no proof downloads work — a showing «downloads are rejected» stays; a showing sign-in
+          // error was proven gone by the access check above (as an unknown read clears it today)
+          if (rd === 'limited') { this._freshLimited(m, now); if (/downloads are rejected/i.test(this._errors.get(m.id) || '')) return undefined; }
           if (rd === 'denied') return 'connected but file downloads are rejected while listings work — disconnect and reconnect the mount to pick up the updated rclone; if it persists, check the account';
           if (showingAuthErr) return null; // recovered — clear it
         }
@@ -2366,6 +2395,7 @@ class MountManager {
       const acc = await this._probeBackendAccess(m);
       if (acc === 'ok') return null;
       if (acc === 'unanswered') return undefined;   // B-323e: the starter gave no answer — no proof, the banner stands as it is
+      if (acc === 'limited') return undefined;   // r10405: the provider's rate refusal — no proof, never the sign-in words
       return this._accessErrorMsg(m); // persistently broken → honest message
     }
     return null; // healthy + not revocable → definitely fine

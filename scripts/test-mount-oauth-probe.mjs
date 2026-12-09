@@ -146,6 +146,58 @@ const urgentScene = async (proto) => {
   ok(`RED (a copy whose read condition drops «urgent»): ${JSON.stringify(UR)} — the words cleared with no download proven, and the leg above sees it`, UR.reads === 1 && UR.cleared && !(UR.said && UR.reads === 2 && UR.cleared));
 }
 
+// ── 2e. 主开发 r10405 (the ten lines of r10379): A PROVIDER's RATE REFUSAL IS «limited», NEVER A SIGN-IN. The phrasings as rclone v1.69.3
+// prints them, each provider's word from its own published page (Google Drive sends its rate as 403; the others 429 / 503 / 509).
+const probeSelf = (answers) => { const q = [...answers]; return { _rcloneFor: () => ({ env: {}, remote: 'VS:' }), _rcloneFlagsReady: async () => { },
+  _rcloneSupportsAcceptEncodingFlag: () => false, _adoptProbed: () => { }, _state: { mounts: [] }, _rcloneProbeRun: async () => q.shift() }; };
+const refused = (stderr) => ({ started: true, code: 1, stdout: '', stderr });
+const accessSays = (proto, stderr) => proto._probeBackendAccess.call(probeSelf([refused(stderr)]), { id: 'gd', type: 'drive' });
+const readSays = (proto, stderr) => proto._probeBackendRead.call(probeSelf([{ started: true, code: 0, stdout: 'a.txt\n', stderr: '' }, refused(stderr)]), { id: 'gd', type: 'drive' });
+const RATE_SAYS = ['googleapi: Error 403: User Rate Limit Exceeded, userRateLimitExceeded', 'googleapi: Error 403: Rate Limit Exceeded, rateLimitExceeded',
+  'googleapi: Error 403: Daily Limit Exceeded, dailyLimitExceeded', 'googleapi: Error 403: Rate Limit Exceeded, sharingRateLimitExceeded',
+  'activityLimitReached: throttledRequest: The app or user has been throttled.', 'TooManyRequests: Please retry again later.',
+  'too_many_requests/...', 'Error "rate_limit_exceeded" (429): Request rate limit exceeded, please try again later', 'oauth2: cannot fetch token: 429 Too Many Requests'];
+const DENIED_SAYS = ['googleapi: Error 401: Invalid Credentials, authError', 'googleapi: Error 403: The user does not have sufficient permissions for this file., insufficientFilePermissions',
+  'accessDenied: The caller does not have permission to perform the action.', "couldn't fetch token: invalid_grant: maybe token expired? - try refreshing with \"rclone config reconnect VS:\""];
+const ID_SAYS = 'directory not found: item 01ABC4031XYZ';   // its only «403» inside an id
+const limitedScene = async (proto) => {
+  let t = Date.UTC(2026, 11, 9, 0, 0, 0); const calls = []; const warns = [];
+  const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _freshLimited: proto._freshLimited, _errors: new Map([[OD.id, 'its sign-in has expired — re-authorize it']]), _nowMs: () => t,
+    _probeBackendAccess: async (m) => { calls.push(m.id); return 'limited'; }, _probeBackendRead: async () => 'ok', _probeMountpoint: async () => 'ok' };
+  const w0 = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  const said = [];
+  try { for (const step of [0, 1, 29, 1]) { t += step * 60e3; said.push(await proto._accessErrorFor.call(self, OD, '/mp', 'ok')); } } finally { console.warn = w0; }
+  return { calls: calls.length, said, kept: self._errors.get(OD.id), warns: warns.length };
+};
+{
+  const R = await Promise.all(RATE_SAYS.map((x) => accessSays(P, x)));
+  ok(`the access check reads each provider's rate refusal as «limited» (${RATE_SAYS.length}): ${R.join(' ')}`, R.every((v) => v === 'limited'));
+  const D = await Promise.all(DENIED_SAYS.map((x) => accessSays(P, x)));
+  ok(`…and a real refusal still as «denied» (Drive's 401 authError and 403 insufficientFilePermissions, Graph's 403 accessDenied, a refused refresh): ${D.join(' ')}`, D.every((v) => v === 'denied'));
+  const I = await accessSays(P, ID_SAYS);
+  ok(`…and a «403» inside an id is no refusal: ${I}`, I === 'unknown');
+  const RR = await readSays(P, RATE_SAYS[0]), RD = await readSays(P, DENIED_SAYS[0]);
+  ok(`the read check the same: a rate refusal «limited», a real one «denied» — ${RR} / ${RD}`, RR === 'limited' && RD === 'denied');
+  const L = await limitedScene(P);
+  ok(`a sign-in error SHOWING and the check answers «limited»: the words stay, no urgent road — the next check waits the access clock (checks at 0, +1, +30, +31 min: ${L.calls}), ONE journal line for the episode (${L.warns}) — ${JSON.stringify(L.said)}`,
+    L.calls === 2 && L.said.every((x) => x === undefined) && /re-authorize/.test(L.kept || '') && L.warns === 1);
+  const firstAcc = async (word) => P._accessErrorFor.call({ _revocable: P._revocable, _oauthBacked: P._oauthBacked, _accessErrorMsg: P._accessErrorMsg, _freshLimited: P._freshLimited, _errors: new Map(), _nowMs: () => Date.UTC(2026, 11, 9, 1, 0, 0),   // past the access clock: the first check runs
+    _probeBackendAccess: async () => { firstCalls.push(word); return word; }, _probeBackendRead: async () => 'ok', _probeMountpoint: async () => 'ok' }, OD, '/mp', 'ok');
+  const firstCalls = [];
+  const FL = await firstAcc('limited'), FU = await firstAcc('unknown');
+  ok(`a person's FIRST Connect whose first check answers «limited» shows what an unknown answer shows (${FL} / ${FU}: no banner, the row as its mountpoint answers) — never the sign-in words; both checks ran (${firstCalls.join(' ')})`, FL === FU && FL === null && firstCalls.join() === 'limited,unknown');
+  const MC5 = mutantCopies('mount-oauth-rate', REPO);
+  const NORATE = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), "if (RATE_REFUSAL.test(s)) return 'limited';   // r10405: a provider's RATE refusal", "if (false) return 'limited';   // r10405: a provider's RATE refusal", 'the rate word first'), 'no-rate')).MountManager;
+  const NR = await accessSays(NORATE.prototype, RATE_SAYS[0]);
+  ok(`RED (a copy without the rate word first): Drive's 403 rate refusal reads «${NR}» — the sign-in words, and the leg above sees it`, NR === 'denied');
+  const UNB = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), "if (/\\b401\\b|\\b403\\b|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Access Denied|expired", "if (/401|403|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Access Denied|expired", 'the bounded numbers'), 'unbounded')).MountManager;   // stale-pins: kept (the copy restores the unbounded numbers, as the RED)
+  const UI = await accessSays(UNB.prototype, ID_SAYS);
+  ok(`RED (a copy with the bare numbers unbounded): an id's «403» reads «${UI}»`, UI === 'denied');
+  const NOHOLD = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), '      if (limitedAt != null && now - limitedAt < MountManager.FRESH.accessMs) return undefined;\n', '', 'the hold'), 'no-hold')).MountManager;
+  const NH = await limitedScene(NOHOLD.prototype);
+  ok(`RED (a copy without the hold): the urgent road checks at every sweep while the provider refuses (${NH.calls} checks)`, NH.calls > L.calls);
+}
+
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──
 // The REAL incident passed `lsf` — token refresh, listings and uploads all
 // worked while every download 401'd (pinned rclone 1.65.2 vs Microsoft's
@@ -179,14 +231,14 @@ const urgentScene = async (proto) => {
   ok('the binary is gitignored (never tracked again)', gateOf(/^data\/bin\/rclone$/m.test(read('.gitignore'))) && verdictOf(/^data\/bin\/rclone-dl\.zip$/m.test(read('.gitignore'))));
   ok('a missing binary is reinstalled at boot when mounts need it (B-323e: asked of the starter; only a NO installs)', verdictOf(/if \(needsRclone\) this\.rcloneAvailable\(\)\.then\(\(has\) => \{[\s\S]{0,400}if \(has !== false\) return;[\s\S]{0,300}installRclone\(\)/.test(src)));
   ok('…and restore() wires it', verdictOf(/async restore\(\)\s*{\s*\n\s*this\.maybeUpgradePinnedRclone\(\)/.test(src)));
-  ok('the read probe classifies the OAuth-death phrasings too', verdictOf(/_probeBackendRead[\s\S]{0,1400}401\|403\|Unauthorized\|unauthenticated\|invalid_grant/.test(src)));
+  ok('the read probe classifies the OAuth-death phrasings too', verdictOf(/_probeBackendRead[\s\S]{0,1600}\\b401\\b\|\\b403\\b\|Unauthorized\|unauthenticated\|invalid_grant/.test(src)));   // r10405: the bare numbers bounded
 }
 
 // ── 3. phrasing pins across the chain ──
 {
   const src = read('src/mounts.js');
   ok("probe classifies rclone's OAuth-death phrasings as denied (unauthenticated / invalid_grant / InvalidAuthenticationToken)",
-    verdictOf(/401\|403\|Unauthorized\|unauthenticated\|invalid_grant\|InvalidAuthenticationToken/.test(src)));
+    verdictOf(/\\b401\\b\|\\b403\\b\|Unauthorized\|unauthenticated\|invalid_grant\|InvalidAuthenticationToken/.test(src)));   // r10405: the bare numbers bounded
   // 2.368.7 (same incident, second half): an EIO-wedged daemon SURVIVES
   // `fusermount -uz`, so the re-auth bounce stacked a fresh daemon on top of
   // the dead-token one and changed nothing (4 leaked daemons found on the
