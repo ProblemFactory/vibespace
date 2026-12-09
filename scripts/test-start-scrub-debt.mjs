@@ -13,7 +13,8 @@
 // own block and its own ratchet line, so two lanes' slices pick in either order with nothing computed at the pick.
 // RED: a file above its row, or a file with a start outside and no row (a NEW start outside the scrub); a file below its row, a row
 // whose file has none or is gone (lower or remove the row in the commit that cures it); a block of another lane than the two, or
-// a file in two blocks; a lane's ratchet [rows, hub, chrome] that rises, or whose last entry is not that lane's totals, or a lane
+// a file in two blocks; a lane's ratchet [rows, hub, chrome] that rises other than by a MOVE (r10904: below), or whose last entry is
+// not that lane's totals, or a lane
 // with a block and no ratchet (or the reverse). THE TWO WAYS OUT of a start outside (主开发 r9481): a START goes through the one
 // scrub; a PLANT (a text a leg reads) is built at run time from pieces, so the file's text holds no start — the judge never skips a
 // literal (a child program written as a template and run is a real start).
@@ -74,7 +75,8 @@ const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TABLE_REL = 'scripts/fixtures/start-scrub-debt.json';
 const LANES = Object.freeze(['bl-ci', 'bl-tests-a', 'lg-vault-file']);
-// THE RATCHET of the table's totals [rows, hub starts, Chrome starts], one entry appended at each lowering, NEVER rising (the over
+// THE RATCHET of the table's totals [rows, hub starts, Chrome starts], one entry appended at each lowering, NEVER rising but by a MOVE
+// (主开发 r10904: rows leave one lane's block for another's, every count as it stood, both entries naming the move — ratchetMoves) (the over
 // ratchet's form, scripts/test-ci-gate.mjs)
 // ONE RATCHET A LANE (主开发 r9477 (2b)), an entry a line; each lane appends ONE lower entry in the commit that lowers its rows
 const SCRUB_DEBT_RATCHET = Object.freeze({
@@ -83,6 +85,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [252, 127, 241],   // 2026-12-06, lane bl-ci, 主开发 r9481: the five plant-text suites' starts built at run time from pieces — their rows gone
     [212, 82, 218],   // 2026-12-06, lane bl-ci, 主开发 r9477 (4) / r9519: S1 — forty suites' hub and browser starts through the one scrub (driverEnv over the base each start took; the names set after it as they were) — their rows gone
     [204, 78, 205],   // 2026-12-09, lane bl-ci, 主开发 r10850: eight rows move to lane lg-vault-file's block, every count as it stood (8 rows, 4 hub, 13 Chrome) — nothing cured, nothing counted anew
+    [191, 75, 192, { move: 'r10904', to: 'lg-vault-file' }],   // 2026-12-09, lane bl-ci, 主开发 r10904: thirteen rows move to lane lg-vault-file's block, every count as it stood (13 rows, 3 hub, 13 Chrome) — a MOVE, named on both lanes' entries
   ]),
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
@@ -99,9 +102,10 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
   'lg-vault-file': Object.freeze([
     [8, 4, 13],   // 2026-12-09, set by lane bl-ci for lane lg-vault-file, 主开发 r10850: the lane's first entry — eight rows moved in from lane bl-ci's block, every count as it stood
     [0, 0, 0],   // 2026-12-09, lane lg-vault-file, 主开发 r10864: the slice — the eight suites' four hub and thirteen Chrome starts through the one scrub, each naming its suite's own temp folder (scratchDir, 0700): the lane's block is empty
+    [13, 3, 13, { move: 'r10904', from: 'bl-ci' }],   // 2026-12-09, set by lane bl-ci for lane lg-vault-file, 主开发 r10904: thirteen rows moved in from lane bl-ci's block, every count as it stood — a RISE BY A MOVE (the two blocks' sums equal before and after)
   ]),
 });
-// THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising
+// THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising but by a MOVE (the same form)
 const SCRUB_TEMP_RATCHET = Object.freeze({
   'bl-ci': Object.freeze([
     [0, 0],   // 2026-12-07, lane bl-ci, 主开发 r9623: the lane's first entry — every start of its suites names its own folder (S1's follow; test-boot-keeps-version and test-update-road cured with the census)
@@ -382,6 +386,33 @@ const startsNoTemp = (s) => {
   }
   return out;
 };
+// A RISE ONLY BY A MOVE (主开发 r10904, lane bl-ci): one lane's rows may LEAVE its block for another lane's in one commit, every count as
+// it stood, so the giving lane's entry falls by exactly what the taking lane's entry rises: the two blocks' sums are equal before and
+// after. Both entries NAME the move as their last element, the giver's { move: '<id>', to: '<lane>' } and the taker's { move: '<id>',
+// from: '<lane>' }. That one form may rise. Any other rise stays red, and so does a move named once or more than twice, crossed (from
+// and to not each other), first in its lane (nothing before it to move from), or not exact (a count changed on the way). Both laws'
+// ratchets are read by it.
+const nums = (e) => e.filter((v) => typeof v === 'number');
+const moveOf = (e) => { const t = e[e.length - 1]; return t && typeof t === 'object' && typeof t.move === 'string' ? t : null; };
+const entryWord = (e) => nums(e).join('/') + (moveOf(e) ? ` (move ${moveOf(e).move} ${moveOf(e).from ? 'from ' + moveOf(e).from : 'to ' + moveOf(e).to})` : '');
+/** PURE: a ratchet { lane → [[…counts, move?], …] } → its findings: each rise that is not a move, each move that is not exact */
+const ratchetMoves = (ratchet) => {
+  const bad = [], byId = new Map();
+  for (const [lane, R] of Object.entries(ratchet)) (R || []).forEach((e, i) => {
+    const t = moveOf(e), d = i ? nums(e).map((v, j) => v - nums(R[i - 1])[j]) : null;
+    if (t) { if (!byId.has(t.move)) byId.set(t.move, []); byId.get(t.move).push({ lane, i, t, d }); }
+    else if (d && d.some((x) => x > 0)) bad.push(`lane ${lane}: entry ${i} rises: ${nums(R[i - 1]).join('/')} → ${nums(e).join('/')} — a rise that is not a move`);
+  });
+  for (const [id, at] of byId) {
+    const taker = at.filter((x) => x.t.from), giver = at.filter((x) => x.t.to);
+    if (at.length !== 2 || taker.length !== 1 || giver.length !== 1) { bad.push(`move ${id}: named by ${at.map((x) => `lane ${x.lane} entry ${x.i}`).join(', ')} — a move is named once by the lane it leaves (to:) and once by the lane it enters (from:)`); continue; }
+    const [a] = taker, [g] = giver;
+    if (a.t.from !== g.lane || g.t.to !== a.lane) bad.push(`move ${id}: lane ${a.lane} says from ${a.t.from}, lane ${g.lane} says to ${g.t.to} — not each other`);
+    else if (!a.d || !g.d) bad.push(`move ${id}: lane ${!a.d ? a.lane : g.lane}'s first entry — a move needs an entry before it in both lanes`);
+    else if (a.d.length !== g.d.length || a.d.some((x, j) => x < 0 || x !== -g.d[j])) bad.push(`move ${id}: lane ${a.lane} rises ${a.d.join('/')}, lane ${g.lane} falls ${g.d.map((x) => -x).join('/')} — a move carries every count as it stood (the two blocks' sums equal before and after)`);
+  }
+  return bad;
+};
 /** the second law's verdict, pure: counted { file → {n, at} }, blocks { lane → { file → {n} } }, exists(file), ratchet { lane → [[rows, n], …] } */
 const findingsTemp = (counted, blocks, exists, ratchet) => {
   const above = [], below = [], standing = [], lanes = [], ratchetBad = [], rows = {}, totals = {};
@@ -404,10 +435,10 @@ const findingsTemp = (counted, blocks, exists, ratchet) => {
     const R = ratchet[lane], T = totals[lane];
     if (!R || !R.length) { ratchetBad.push(`lane ${lane}: a block and no ratchet`); continue; }
     if (!T) { ratchetBad.push(`lane ${lane}: a ratchet and no block`); continue; }
-    for (let i = 1; i < R.length; i++) if (R[i].some((v, j) => v > R[i - 1][j])) ratchetBad.push(`lane ${lane}: entry ${i} rises: ${R[i - 1].join('/')} → ${R[i].join('/')}`);
     const last = R[R.length - 1];
-    if (last.join('/') !== T.join('/')) ratchetBad.push(`lane ${lane}: its last entry ${last.join('/')} is not its block's totals ${T.join('/')} (rows / starts)`);
+    if (nums(last).join('/') !== T.join('/')) ratchetBad.push(`lane ${lane}: its last entry ${nums(last).join('/')} is not its block's totals ${T.join('/')} (rows / starts)`);
   }
+  ratchetBad.push(...ratchetMoves(ratchet));
   return { above, below, standing, lanes, ratchetBad, totals };
 };
 /** the census's verdict, pure: counted { file → {hub, chrome, at} }, blocks { lane → { file → {hub, chrome} } }, exists(file), ratchet
@@ -433,10 +464,10 @@ const findingsOf = (counted, blocks, exists, ratchet) => {
     const R = ratchet[lane], T = totals[lane];
     if (!R || !R.length) { ratchetBad.push(`lane ${lane}: a block and no ratchet`); continue; }
     if (!T) { ratchetBad.push(`lane ${lane}: a ratchet and no block`); continue; }
-    for (let i = 1; i < R.length; i++) if (R[i].some((v, j) => v > R[i - 1][j])) ratchetBad.push(`lane ${lane}: entry ${i} rises: ${R[i - 1].join('/')} → ${R[i].join('/')}`);
     const last = R[R.length - 1];
-    if (last.join('/') !== T.join('/')) ratchetBad.push(`lane ${lane}: its last entry ${last.join('/')} is not its block's totals ${T.join('/')} (rows / hub / Chrome)`);
+    if (nums(last).join('/') !== T.join('/')) ratchetBad.push(`lane ${lane}: its last entry ${nums(last).join('/')} is not its block's totals ${T.join('/')} (rows / hub / Chrome)`);
   }
+  ratchetBad.push(...ratchetMoves(ratchet));
   return { above, below, lanes, ratchetBad, totals, rows };
 };
 
@@ -454,7 +485,7 @@ console.log(`B-1279 THE DEBT OF STARTS OUTSIDE THE ONE SCRUB: ${FILES.length} su
 ok(F.above.length === 0, `no NEW start outside the one scrub: every file at or under its row of ${TABLE_REL}, none without a row`, F.above);
 ok(F.below.length === 0, 'every row is its file\'s count: a cured file\'s row is lowered (or removed) in the commit that cures it', F.below);
 ok(F.lanes.length === 0, `every row stands in its lane's ONE block (${LANES.join(', ')}), no file in two: each lane lowers only its own lines`, F.lanes);
-ok(F.ratchetBad.length === 0, `each lane's totals only FALL: SCRUB_DEBT_RATCHET ${Object.entries(SCRUB_DEBT_RATCHET).map(([l, R]) => `${l} ${R.map((e) => e.join('/')).join(' → ')}`).join('; ')} — each ends at its block's totals`, F.ratchetBad);
+ok(F.ratchetBad.length === 0, `each lane's totals only FALL: SCRUB_DEBT_RATCHET ${Object.entries(SCRUB_DEBT_RATCHET).map(([l, R]) => `${l} ${R.map(entryWord).join(' → ')}`).join('; ')} — each ends at its block's totals`, F.ratchetBad);
 
 // ── THE SECOND LAW AT THIS TREE ──
 const noTemp = {};
@@ -468,7 +499,7 @@ console.log(`  · members taken on their word at a start through the scrub (U4's
 for (const x of MEMBERS_AT) console.log(`      ${x}`);
 ok(FT.above.length === 0, `no NEW start through the scrub without a temp folder of its own: every file at or under its row of ${TABLE_REL}'s noTemp part, none without a row`, FT.above);
 ok(FT.below.length === 0 && FT.lanes.length === 0, `every noTemp row's file stands, in its lane's ONE block (${LANES.join(', ')})`, [...FT.below, ...FT.lanes]);
-ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_RATCHET ${Object.entries(SCRUB_TEMP_RATCHET).map(([l, R]) => `${l} ${R.map((e) => e.join('/')).join(' → ')}`).join('; ')} — each ends at its block's totals`, FT.ratchetBad);
+ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_RATCHET ${Object.entries(SCRUB_TEMP_RATCHET).map(([l, R]) => `${l} ${R.map(entryWord).join(' → ')}`).join('; ')} — each ends at its block's totals`, FT.ratchetBad);
 { // THE SECOND LAW's PLANTS (built here from pieces, like the first law's)
   const SP2 = ['sp', 'awn'].join(''), SV2 = ['server', 'js'].join('.'), CR2 = ['CHR', 'OME'].join(''), RT2 = ['createBrowser', 'Runtime'].join('');
   const OSTMP = ['os', 'tmpdir()'].join('.'), ENVTMP = ['process', 'env', 'TMPDIR'].join('.');   // the runner's own folder, built from pieces
@@ -630,6 +661,27 @@ ok(!g0.above.length && !g0.below.length && !g0.lanes.length && !g0.ratchetBad.le
 ok(gNew.above.length === 1 && gNew.above[0].includes('PLANT is built at run time from pieces') && gUp.above.length === 1 && gUp.above[0].includes('START goes through the one scrub') && gCured.below.length === 1 && gGone.below.length === 1
   && gLane.lanes.length === 1 && gTwice.lanes.length === 1 && gRise.ratchetBad.length === 1 && gStale.ratchetBad.length === 1 && gNoRatchet.ratchetBad.length === 1,
   'RED (planted): a new file with a start and no row, a file above its row (each red naming the two ways out), a cured file whose row stands, a row whose file is gone, a block of another lane, a file in two blocks, a lane\'s ratchet that rises, one whose last entry is not its block\'s totals, a lane with a block and no ratchet — each a finding', { gNew, gUp, gCured, gGone, gLane, gTwice, gRise, gStale, gNoRatchet });
+// A RISE ONLY BY A MOVE (主开发 r10904, lane bl-ci), planted: lane bl-ci held both files ([2, 1, 2]) and lane bl-tests-a none ([0, 0, 0]);
+// test-b leaves bl-ci's block for bl-tests-a's, its counts as they stood, so the blocks after are plantBlocks. Each red is ONE finding.
+{ const TO = { move: 'm1', to: 'bl-tests-a' }, FROM = { move: 'm1', from: 'bl-ci' };
+  const mv = (before, giver, taker) => findingsOf(plantCount, plantBlocks, there, { 'bl-ci': [before, giver], 'bl-tests-a': taker });
+  const gMove = mv([2, 1, 2], [1, 1, 0, TO], [[0, 0, 0], [1, 0, 2, FROM]]);
+  const reds = {
+    bare: mv([2, 1, 2], [1, 1, 0], [[0, 0, 0], [1, 0, 2]]),                                        // the same numbers, the move named nowhere
+    once: mv([2, 1, 2], [1, 1, 0], [[0, 0, 0], [1, 0, 2, FROM]]),                                  // named by the lane it enters alone
+    crossed: mv([2, 1, 2], [1, 1, 0, TO], [[0, 0, 0], [1, 0, 2, { move: 'm1', from: 'someone' }]]),   // from and to not each other
+    inexact: mv([2, 1, 3], [1, 1, 0, TO], [[0, 0, 0], [1, 0, 2, FROM]]),                           // the giver lost a Chrome start on the way
+    first: mv([2, 1, 2], [1, 1, 0, TO], [[1, 0, 2, FROM]]),                                        // the taker's first entry: nothing to move from
+  };
+  const words = { bare: /a rise that is not a move/, once: /named once by the lane it leaves/, crossed: /not each other/, inexact: /every count as it stood/, first: /needs an entry before it/ };
+  const tB = { 'bl-ci': {}, 'bl-tests-a': { 'scripts/test-b.mjs': { n: 2 } } }, tC = { 'scripts/test-b.mjs': { n: 2, at: ['driver:4', 'chrome:9'] } };
+  const tMove = findingsTemp(tC, tB, there, { 'bl-ci': [[1, 2], [0, 0, { move: 'm2', to: 'bl-tests-a' }]], 'bl-tests-a': [[0, 0], [1, 2, { move: 'm2', from: 'bl-ci' }]] });
+  const tBare = findingsTemp(tC, tB, there, { 'bl-ci': [[1, 2], [0, 0]], 'bl-tests-a': [[0, 0], [1, 2]] });
+  ok(!gMove.ratchetBad.length && !gMove.below.length && !gMove.above.length && !tMove.ratchetBad.length,
+    'GREEN (planted, r10904): a MOVE — rows leave one lane\'s block for another\'s, every count as it stood, both entries naming it: the taking lane\'s entry RISES, the two blocks\' sums equal before and after (both laws\' ratchets)', { gMove, tMove });
+  const miss = Object.entries(reds).filter(([k, f]) => !(f.ratchetBad.length === 1 && words[k].test(f.ratchetBad[0])));
+  ok(!miss.length && tBare.ratchetBad.length === 1 && /a rise that is not a move/.test(tBare.ratchetBad[0]),
+    'RED (planted, r10904): the same rise with the move named nowhere, named by one lane alone, crossed, not exact (a count changed on the way), or the taker\'s first entry — each ONE finding by its own words; the second law\'s bare rise too', Object.fromEntries(miss.map(([k, f]) => [k, f.ratchetBad]))); }
 // ── THE SUITE's OWN NAMES THROUGH THE SCRUB (主开发 r9676, lane bl-ci): a hub started through the one scrub posts its content-policy
 // reports to its SUITE's file (scripts/scratch.mjs sets it at import), exactly as a hub started the old way did — whatever the start
 // filtered first. A «suite» child sets the file as the harness does, starts a stand-in HUB through the scrub in the two forms the
