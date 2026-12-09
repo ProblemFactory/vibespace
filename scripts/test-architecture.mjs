@@ -8766,6 +8766,7 @@ await section(async () => {
 await section(async () => {
   console.log('\n§110 the hub\'s temp folders are its own (B-3767)');
   const ROWS110 = [
+    ["src/disk-pressure.js", "[/^\\/tmp$/, i18nKey(", "read", "B-0a39 (主开发 r10492): the recipe's pattern for the pod's own /tmp top folder as the walk names it — a judgment of a name; nothing is made or read there"],
     ["src/x-display-leftovers.js", "const X_ROOT = '/tmp';", "system", "the X servers' own place (X fixes /tmp/.X11-unix and /tmp/.X<n>-lock); the helper removes only a display its caller started, by its recorded number (lane bl-windows, r7311)"],
     ["data/bin/acp-wrapper.js", "bufferFile || '/tmp/acp-wrapper'", "by-hand", "the log beside the buffer; /tmp only when the wrapper is started by hand with no buffer (the hub always hands one)"],
     ["data/bin/agy-wrapper.js", "'agy-wrapper.log'", "by-hand", "the same: the log beside the buffer"],
