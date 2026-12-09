@@ -121,7 +121,7 @@ function create({ env = process.env, getUserTodos = () => null, log = console, w
         const id = fileKeyed(DP.ITEM_KEY, op.words);
         state = DP.diskFiled(state, !!id, op.fact);   // a redraw's outcome too: the item stands for its fact once the words landed
         if (op.op === 'file') { log.warn?.(`[disk] the disk outside the home is told (${op.fact === 'blind' ? 'its figure cannot be read' : `past ${DP.DISK_ON_PCT}% of its limit`}) — For-you item ${id ? 'filed' : 'NOT filed'}`); }
-      } else if (op.op === 'end') endItem(it);
+      } else if (op.op === 'end') { const ended = endItem(it); state = DP.diskEnded(state, ended); if (!ended && r.d.act === 'refile') break; }   // r10684: a refile files the new fact's item only once the old one ENDED (a refused end: tried again at the next walk)
     }
     if (was === 'unknown' && state.ep !== 'unknown' && it) log.warn?.(`[disk] the item of an earlier start: ${r.d.act === 'resolve' || r.d.act === 'end-quiet' ? 'ended (nothing calls for it)' : item === 'open' ? 'adopted' : r.d.act === 'file' ? 'opened again (another fact calls)' : 'left as its person left it'}`);
     return r.d;

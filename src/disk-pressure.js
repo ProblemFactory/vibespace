@@ -94,13 +94,13 @@ function reasonWords(why) {
 }
 /** the For-you item of an episode: { text, detail, i18n } — `folders` = [{ path, bytes }] (the walk's by-top-folder figure) */
 const atWords = (at) => `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-/** the figure's item: { text, detail, i18n } — its visible line says the figure WITH ITS TIME (r10603: never an old figure as today's);
- *  `call` — what calls for the item ('figure': the episode; 'blind': the figure cannot be read) — chooses its last line (r10603 law 2) */
-function diskItem({ pct, used, limit, folders = [], at = null, unread = null, notRead = null, call = 'figure' } = {}) {
-  const P = Math.round(Number(pct) || 0), T = Number.isFinite(at) ? atWords(at) : null;
-  const text = T ? `The disk outside the home: ${P}% used at ${T} — about ${gb(used)} of the ${gb(limit)} GB its cluster allows this instance` : `The disk outside the home: ${P}% used — about ${gb(used)} of the ${gb(limit)} GB its cluster allows this instance`;
-  const head = T ? { key: i18nKey('The disk outside the home: {pct}% used at {at} — about {used} of the {limit} GB its cluster allows this instance'), params: { pct: P, at: T, used: gb(used), limit: gb(limit) } }
-    : { key: i18nKey('The disk outside the home: {pct}% used — about {used} of the {limit} GB its cluster allows this instance'), params: { pct: P, used: gb(used), limit: gb(limit) } };
+/** the FIGURE's item: { text, detail, i18n } — its visible line says the figure WITH ITS TIME (r10603: never an old figure as today's),
+ *  on every draw (r10684: an item's line says the fact it stands for, for its whole life); its last line the figure's own. A figure
+ *  is always handed with its time (diskAct: this life's reading or the item's own mark, each timed) */
+function diskItem({ pct, used, limit, folders = [], at = null, unread = null, notRead = null } = {}) {
+  const P = Math.round(Number(pct) || 0), T = atWords(at);
+  const text = `The disk outside the home: ${P}% used at ${T} — about ${gb(used)} of the ${gb(limit)} GB its cluster allows this instance`;
+  const head = { key: i18nKey('The disk outside the home: {pct}% used at {at} — about {used} of the {limit} GB its cluster allows this instance'), params: { pct: P, at: T, used: gb(used), limit: gb(limit) } };
   const lines = [], rows = [];
   const say = (line, key, params) => { lines.push(line); rows.push(params ? { key, params } : { key }); };
   say('A pod over its limit is ended by its cluster, with every conversation in it.', i18nKey('A pod over its limit is ended by its cluster, with every conversation in it.'));
@@ -122,27 +122,31 @@ function diskItem({ pct, used, limit, folders = [], at = null, unread = null, no
   if (Number.isFinite(at)) { lines.push(''); say(`The figure was read at ${new Date(at).toISOString()}.`, i18nKey('The figure was read at {at}.'), { at: new Date(at).toISOString() }); }
   if (notRead && notRead.why) say(`The walks after it could not be read (${String(notRead.why).slice(0, 200)}).`, i18nKey('The walks after it could not be read ({why}).'), { why: reasonWords(notRead.why) });
   lines.push('');
-  if (call === 'blind') say(`VibeSpace removes nothing here. This item resolves itself once ${READ_RUN_RESOLVE} walks in a row read and the figure is below ${DISK_OFF_PCT}%.`, i18nKey('VibeSpace removes nothing here. This item resolves itself once {n} walks in a row read and the figure is below {off}%.'), { n: READ_RUN_RESOLVE, off: DISK_OFF_PCT });
-  else say(`VibeSpace removes nothing here. This item resolves itself when the figure falls below ${DISK_OFF_PCT}%.`, i18nKey('VibeSpace removes nothing here. This item resolves itself when the figure falls below {off}%.'), { off: DISK_OFF_PCT });
+  say(`VibeSpace removes nothing here. This item resolves itself when the figure falls below ${DISK_OFF_PCT}%.`, i18nKey('VibeSpace removes nothing here. This item resolves itself when the figure falls below {off}%.'), { off: DISK_OFF_PCT });
   return { text: text.slice(0, TEXT_MAX), detail: lines.join('\n').slice(0, DETAIL_MAX), i18n: { text: head, detail: rows } };
 }
 
-/** the item while the figure cannot be read (r10603 law 2: its visible line LEADS with «cannot be read now»; law 3: the last reading as
- *  it was MEASURED — its used, its own limit and its time — never rebuilt) → { text, detail, i18n } */
-function unreadItem({ why, walks = NOT_READ_TELL, last = null, call = 'blind' } = {}) {
+/** the BLIND fact's item (r10603 law 2; r10684: its line says the blind fact on EVERY draw, for its whole life — never a plain figure
+ *  line): while the latest walk did not read, it LEADS with «cannot be read now»; once a walk reads again and the spell is not over, it
+ *  says the readings have been failing, with the latest figure and its time; the last reading as it was MEASURED — its used, its own
+ *  limit and its time — never rebuilt (law 3). Its last line says truly when it goes (R1: two reads in a row at any figure, or sooner
+ *  when the figure is past the warning line — then an item of the figure stands in its place). `read`: the latest walk read → { text, detail, i18n } */
+function unreadItem({ why, walks = NOT_READ_TELL, last = null, read = false } = {}) {
   const w = String(why || 'no answer').slice(0, 200), lines = [], rows = [];
   const say = (line, key, params) => { lines.push(line); rows.push(params ? { key, params } : { key }); };
   const prev = last && Number.isFinite(Number(last.used)) && Number(last.limit) > 0 && Number.isFinite(last.at);
   const P = prev ? Math.round((Number(last.used) / Number(last.limit)) * 100) : null;
-  const text = prev ? `The disk outside the home cannot be read now — the last reading: ${P}% at ${atWords(last.at)}` : 'The disk outside the home cannot be read now — how close this instance is to its cluster\'s limit is not known';
-  const head = prev ? { key: i18nKey('The disk outside the home cannot be read now — the last reading: {pct}% at {at}'), params: { pct: P, at: atWords(last.at) } } : { key: i18nKey(text) };
-  if (walks > 0) say(`${walks} walks in a row gave no figure (${w}).`, i18nKey('{n} walks in a row gave no figure ({why}).'), { n: walks, why: reasonWords(w) });
+  let text, head;
+  if (read && prev) { text = `The disk outside the home: its readings have been failing — the latest: ${P}% at ${atWords(last.at)}`; head = { key: i18nKey('The disk outside the home: its readings have been failing — the latest: {pct}% at {at}'), params: { pct: P, at: atWords(last.at) } }; }
+  else if (prev) { text = `The disk outside the home cannot be read now — the last reading: ${P}% at ${atWords(last.at)}`; head = { key: i18nKey('The disk outside the home cannot be read now — the last reading: {pct}% at {at}'), params: { pct: P, at: atWords(last.at) } }; }
+  else { text = 'The disk outside the home cannot be read now — how close this instance is to its cluster\'s limit is not known'; head = { key: i18nKey(text) }; }
+  if (read && prev) say(`The latest walk read it, after walks that gave no figure (${w}).`, i18nKey('The latest walk read it, after walks that gave no figure ({why}).'), { why: reasonWords(w) });
+  else if (walks > 0) say(`${walks} walks in a row gave no figure (${w}).`, i18nKey('{n} walks in a row gave no figure ({why}).'), { n: walks, why: reasonWords(w) });
   if (prev) say(`The last reading: about ${gb(last.used)} of ${gb(last.limit)} GB at ${new Date(last.at).toISOString()}.`, i18nKey('The last reading: about {used} of {limit} GB at {at}.'), { used: gb(last.used), limit: gb(last.limit), at: new Date(last.at).toISOString() });
   else say('No walk has read it since VibeSpace last started.', i18nKey('No walk has read it since VibeSpace last started.'));   // r10552 R3: what this hub knows
   say('A pod over its limit is ended by its cluster, with every conversation in it.', i18nKey('A pod over its limit is ended by its cluster, with every conversation in it.'));
   lines.push('');
-  if (call === 'blind') say(`VibeSpace removes nothing here. This item resolves itself once ${READ_RUN_RESOLVE} walks in a row read and the figure is below ${DISK_OFF_PCT}%.`, i18nKey('VibeSpace removes nothing here. This item resolves itself once {n} walks in a row read and the figure is below {off}%.'), { n: READ_RUN_RESOLVE, off: DISK_OFF_PCT });
-  else say(`VibeSpace removes nothing here. This item resolves itself when the figure falls below ${DISK_OFF_PCT}%.`, i18nKey('VibeSpace removes nothing here. This item resolves itself when the figure falls below {off}%.'), { off: DISK_OFF_PCT });
+  say(`VibeSpace removes nothing here. This item goes away once ${READ_RUN_RESOLVE} walks in a row read the disk — sooner when a walk reads it while its figure is past the warning line (on at ${DISK_ON_PCT}%, off below ${DISK_OFF_PCT}%), and an item about that figure takes its place.`, i18nKey('VibeSpace removes nothing here. This item goes away once {n} walks in a row read the disk — sooner when a walk reads it while its figure is past the warning line (on at {on}%, off below {off}%), and an item about that figure takes its place.'), { n: READ_RUN_RESOLVE, on: DISK_ON_PCT, off: DISK_OFF_PCT });
   return { text: text.slice(0, TEXT_MAX), detail: lines.join('\n').slice(0, DETAIL_MAX), i18n: { text: head, detail: rows } };
 }
 /** M1: the true words a leftover item is resolved with when the watch is handed no limit */
@@ -184,21 +188,29 @@ function diskNext(state, { walk, pct = null, store = 'answers', known = false, i
   else if (read && ep === 'unknown' && (walk === 'under' || walk === 'over')) ep = walk === 'over' ? 'on' : 'off';   // the figure alone decides these, store or not
   let cover = s.cover;
   if (cover && cover !== 'gone' && !factCalls(cover, ep, blindOn, run)) cover = 'gone';   // its fact stopped calling, whatever the store
-  const words = (f) => ({ fact: f, visible: run >= NOT_READ_TELL || !(known || read) ? 'cannot' : 'figure', call: ep === 'on' && run < NOT_READ_TELL && !blindOn ? 'figure' : 'blind' });
+  // r10684 THE LINE SAYS THE FACT THE ITEM STANDS FOR, ON EVERY DRAW: the blind fact's line «cannot be read now» while the latest walk did
+  // not read, «its readings have been failing — the latest …» once one read again; the figure's line its figure with its time
+  const words = (f) => ({ fact: f, visible: f === 'blind' ? (read ? 'failing' : 'cannot') : 'figure', call: f || 'figure' });
   const onAtOf = (e) => (e === 'on' ? (s.ep === 'off' ? at : s.onAt) : null);   // the episode turned on from off HERE: its time; on since a start: null
   if (store !== 'answers') return { state: { ...s, ep, run, readRun, blindOn, cover, onAt: onAtOf(ep), blindAt }, act: 'none', ...words(factOf(ep === 'unknown' ? 'off' : ep, blindOn, run)) };   // R1: nothing adopted, filed or resolved
   // the first read walk adopts what it finds: between the lines, only an item that stood for the FIGURE carries an episode on
   if (read && ep === 'unknown') ep = walk === 'over' || (walk === 'between' && item !== 'none' && (!mark || mark.fact === 'figure')) ? 'on' : 'off';
+  else if (!read && ep === 'unknown' && item !== 'none' && mark && mark.fact === 'figure') ep = 'on';   // r10684: an item found standing for the figure carries its episode, at a walk that did not read too — until a read says otherwise
   const fact = factOf(ep, blindOn, run), w = words(fact), onAt = onAtOf(ep);
   let act = 'none';
   if (!fact) {   // nothing calls: an item ends at a walk that READ — never at one that did not
     if (read) { act = item === 'open' ? 'resolve' : item === 'ended' ? 'end-quiet' : 'none'; cover = 'gone'; }   // gone: a refused end never leaves a cover behind
   } else if (item === 'open') {
-    if (mark && mark.fact === fact) cover = fact;   // the item stands for the fact now; a redraw to another fact covers it once it lands (diskFiled)
-    const moved = !mark || !Number.isFinite(mark.pct) || (read && Math.abs(pct - mark.pct) >= REDRAW_STEP_PCT);
-    if (!mark || mark.fact !== fact || mark.visible !== w.visible || mark.call !== w.call || mark.lastRead !== read || (read && w.visible === 'figure' && moved)) act = 'redraw';   // its words: what is known now
+    if (mark && mark.fact && mark.fact !== fact) {   // r10684: the fact an item stands for changes ONLY by its END and another filing
+      act = 'refile';   // its end is the watch's own, never its person's clearing: once it LANDS the cover is gone (diskEnded); the new item covers its fact once it lands (diskFiled)
+    }
+    else {
+      if (mark && mark.fact === fact) cover = fact;   // the item stands for the fact now
+      const moved = !mark || !Number.isFinite(mark.pct) || (read && Math.abs(pct - mark.pct) >= REDRAW_STEP_PCT);
+      if (!mark || mark.visible !== w.visible || mark.call !== w.call || mark.lastRead !== read || (read && w.visible !== 'cannot' && moved)) act = 'redraw';   // its words: what is known now, of ITS fact
+    }
   } else if (item === 'ended') {
-    // its person's end covers the fact it stood for while that fact calls — judged BY TIME: an end at or after the call began (the
+    // its person's end covers the fact its line said (by construction the item's own: r10684) while that fact calls — judged BY TIME: an end at or after the call began (the
     // episode's turn-on, the spell's start) is this call's; an episode on since a start takes an end found then (an episode spans
     // lives, a blind spell never does)
     const after = (t) => Number.isFinite(endedAt) && Number.isFinite(t) && endedAt >= t;
@@ -209,6 +221,9 @@ function diskNext(state, { walk, pct = null, store = 'answers', known = false, i
   } else if (cover !== fact) act = 'file';   // none: filed (again after a refusal); one this call filed or saw and gone since was its person's clearing
   return { state: { ep, run, readRun, blindOn, cover, onAt, blindAt }, act, ...w };
 }
+/** an end's outcome (the watch's resolve, or a refile's end), handed back: once it landed no item of this call stands — its cover is gone;
+ *  a refused one leaves the item standing for its fact */
+function diskEnded(state, ok) { const s = { ...DISK_START, ...(state || {}) }; return ok ? { ...s, cover: 'gone' } : s; }
 /** a filing's or a redraw's outcome, handed back into the one state value: the item stands for `fact` in this call once it landed; a refused one is asked again */
 function diskFiled(state, ok, fact) { const s = { ...DISK_START, ...(state || {}) }; return ok ? { ...s, cover: fact } : s; }
 const MEM_START = Object.freeze({ last: null, notRead: null });
@@ -225,12 +240,13 @@ function diskAct(state, mem, answer, view) {
   const pct = read ? (answer.used / answer.limit) * 100 : null;
   const d = diskNext(state, { walk: walkKind(read, pct), pct, store: (view && view.store) || 'answers', known: !!reading, item: (view && view.item) || 'none', mark: view && view.mark, at: Number.isFinite(at) ? at : null, endedAt: view && Number.isFinite(view.endedAt) ? view.endedAt : null });
   const ops = [];
-  if (d.act === 'file' || d.act === 'redraw') {
+  if (d.act === 'file' || d.act === 'redraw' || d.act === 'refile') {
     const rpct = reading ? (reading.used / reading.limit) * 100 : null;
     const base = d.visible === 'figure' && reading
-      ? diskItem({ pct: rpct, used: reading.used, limit: reading.limit, folders: Object.entries(reading.byTop || {}).map(([path, bytes]) => ({ path, bytes })), at: reading.at, unread: reading.unread > 0 ? { count: reading.unread, tops: (reading.unreadTops || []).map((x) => x[0]) } : null, notRead: nm.notRead, call: d.call })
-      : unreadItem({ why: nm.notRead && nm.notRead.why, walks: d.state.run, last: reading, call: d.call });
-    ops.push({ op: d.act, fact: d.fact, words: { ...base, facts: { diskMark: { fact: d.fact, visible: d.visible, call: d.call, lastRead: read, pct: rpct === null ? null : Math.round(rpct * 10) / 10, used: reading ? reading.used : null, limit: reading ? reading.limit : null, at: reading ? reading.at : null } } } });
+      ? diskItem({ pct: rpct, used: reading.used, limit: reading.limit, folders: Object.entries(reading.byTop || {}).map(([path, bytes]) => ({ path, bytes })), at: reading.at, unread: reading.unread > 0 ? { count: reading.unread, tops: (reading.unreadTops || []).map((x) => x[0]) } : null, notRead: nm.notRead })
+      : unreadItem({ why: (nm.notRead || m.notRead || {}).why, walks: d.state.run, last: reading, read: d.visible === 'failing' });
+    if (d.act === 'refile') ops.push({ op: 'end' });   // r10684: another fact calls — the item ENDS, and the one for the fact calling now is filed (the watch files it only once the end landed)
+    ops.push({ op: d.act === 'refile' ? 'file' : d.act, fact: d.fact, words: { ...base, facts: { diskMark: { fact: d.fact, visible: d.visible, call: d.call, lastRead: read, pct: rpct === null ? null : Math.round(rpct * 10) / 10, used: reading ? reading.used : null, limit: reading ? reading.limit : null, at: reading ? reading.at : null } } } });
   } else if (d.act === 'resolve' || d.act === 'end-quiet') ops.push({ op: 'end' });
   return { state: d.state, mem: nm, ops, d };
 }
@@ -241,4 +257,4 @@ function notReadLine({ why, last = null } = {}) {
   return `the disk outside the home was not read (${String(why || 'no answer').slice(0, 200)}) — ${prev}`;
 }
 
-module.exports = { limitOf, nextWaitMs, diskItem, notReadLine, recipeOf, unreadItem, leftoverWords, walkKind, diskNext, diskFiled, diskAct, factOf, DISK_START, MEM_START, atWords, reasonWords, READ_RUN_RESOLVE, REST_TOP, DISK_ON_PCT, DISK_OFF_PCT, WALK_TIMEOUT_MS, CADENCE, TOP_FOLDERS, LIMIT_FLOOR, NOT_READ_TELL, REDRAW_STEP_PCT, ITEM_KEY };
+module.exports = { limitOf, nextWaitMs, diskItem, notReadLine, recipeOf, unreadItem, leftoverWords, walkKind, diskNext, diskFiled, diskEnded, diskAct, factOf, DISK_START, MEM_START, atWords, reasonWords, READ_RUN_RESOLVE, REST_TOP, DISK_ON_PCT, DISK_OFF_PCT, WALK_TIMEOUT_MS, CADENCE, TOP_FOLDERS, LIMIT_FLOOR, NOT_READ_TELL, REDRAW_STEP_PCT, ITEM_KEY };
