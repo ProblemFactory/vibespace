@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { anchored, deadUrl } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
+import { anchored, deadUrl, scratchDir } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
 // THE CAPTURE ON THE HOLDER's SCOPED ROAD (row B-98ea unit 2d, C3, lane lg-vault-file, 主开发 r9191 (3), (6), (7)) —
 // src/server/browser-picture-take.js and the keeper's pictureForLease. Fast, in-process: a stand-in CDP socket (the ws shape) answers
 // as the lease's scoped url would, the bracket's clock is the suite's own (no wall clock is judged):
@@ -401,6 +401,39 @@ console.log('⑫ unit 2e (主开发 r10255, r10301 (2), r10432): ONE PART on the
   const NOBACK = MC.load('src/server/browser-picture-take.js', anchored(TSRC, "      const rb = await LF.readBackRef(send, rr.entry.backendNodeId, part.spec);\n      if (!rb.ok) return no('picture_part_unconfirmed', rb.why);\n", '', 'no read-back'), 'u2e-no-read-back');
   const cr = partChrome({ back: { role: 'button', name: 'Other' } }); const tr = taker(cr, { Mod: NOBACK }); const rr = await tr.t.take({ road: partRoad() });
   ok(rr.ok === true, 'RED (a taker copy with no read-back): the part that reads back as another part is pictured — the leg above reads it', { ok: rr.ok, code: rr.code });
+}
+
+console.log('⑬ unit 2e\'s follow (主开发 r10646 R3, R4): a part under a pinch refused by name on the taker\'s road; the worker\'s message CARRIES the part and its crop; a part asked never comes back as the whole picture');
+{
+  const SPEC = { ref: '@e1', role: 'button', name: 'Go', nth: 0 };
+  const quad = (b) => [b.x, b.y, b.x + b.w, b.y, b.x + b.w, b.y + b.h, b.x, b.y + b.h];
+  // R3: a read whose visual viewport is panned (an offset of its own): the part refused (zoomed), nothing captured
+  const panned = READ(); panned.viewport = { ...panned.viewport, x: 12 };
+  const cz = chrome({ reads: [panned], on: {
+    'Runtime.evaluate': (m, st) => (m.params && m.params.objectGroup === '__vs_login_ax__' ? { result: { type: 'object', objectId: 'root-1' } } : { result: { type: 'object', value: panned } }),
+    'DOM.enable': () => ({}), 'Runtime.releaseObjectGroup': () => ({}),
+    'Accessibility.queryAXTree': () => ({ nodes: [{ backendDOMNodeId: 42, role: { value: 'button' }, name: { value: 'Go' } }] }),
+    'Accessibility.getPartialAXTree': (m) => ({ nodes: [{ backendDOMNodeId: m.params.backendNodeId, role: { value: 'button' }, name: { value: 'Go' } }] }),
+    'DOM.getBoxModel': () => ({ model: { border: quad({ x: 70, y: 20, w: 20, h: 10 }) } }),
+  } });
+  const tz = taker(cz); const rz = await tz.t.take({ road: road({ part: { spec: SPEC } }) });
+  ok(!rz.ok && rz.code === 'picture_part_zoomed' && cz.calls.filter((x) => x.method === 'Page.captureScreenshot').length === 0 && tz.seen.covers.length === 0, 'a part where the visual viewport has an offset of its own (a pinch): NOT TAKEN, by its own name (picture_part_zoomed) — nothing captured, nothing covered', rz);
+  // R4: THE WORKER's MESSAGE — a stand-in worker file that answers what it was handed: the part crossed ⇒ a crop back
+  const WD = scratchDir('picture-take-u2e');
+  const echo = path.join(WD, 'echo-take-worker.js'), drop = path.join(WD, 'drop-take-worker.js');
+  const body = (keep) => `const { parentPort } = require('worker_threads'); parentPort.on('message', (msg) => { if (!msg || msg.type !== 'take') return; parentPort.postMessage({ type: 'done', seq: msg.seq, result: { ok: true, ratio: 1, cover: [], ${keep ? "...(msg.part && msg.part.spec ? { crop: { x: 1, y: 1, w: 2, h: 2 }, saw: msg.part.spec.ref } : {})" : ''} }, png: [] }); });`;
+  fs.writeFileSync(echo, body(true)); fs.writeFileSync(drop, body(false));
+  const viaWorker = async (file, Mod = PT) => { const covers = []; const t = Mod.createTaker({ log: { warn() {}, log() {} }, noteCapture: () => () => {}, workerFile: file, cover: async (png, boxes, ratio, o) => { covers.push(o); return { ok: true, png: Buffer.from([1]), painted: 0, width: 2, height: 2 }; } }); const r = await t.take({ road: road({ part: { spec: SPEC } }) }); return { r, covers }; };
+  const e1 = await viaWorker(echo);
+  ok(e1.r.ok === true && e1.covers.length === 1 && JSON.stringify(e1.covers[0]) === JSON.stringify({ crop: { x: 1, y: 1, w: 2, h: 2 } }), 'the hub\'s road: the part crosses to the take\'s worker by its message and the crop comes back to the cover — cover first, then the crop', e1.covers);
+  const d1 = await viaWorker(drop);
+  ok(!d1.r.ok && d1.r.code === 'picture_unreadable' && d1.covers.length === 0, 'a part asked whose answer carries no crop: NOT TAKEN — never the whole picture handed back as if it were the part', d1.r);
+  const NOGUARD = MC.load('src/server/browser-picture-take.js', anchored(TSRC, "      if (part && !r.crop) return unreadable('read_failed');   // r10646 R4: a part asked never comes back as the whole picture unsaid\n", '', 'no part guard'), 'u2e-no-part-guard');
+  const g1 = await viaWorker(drop, NOGUARD);
+  ok(g1.r.ok === true && g1.covers.length === 1 && JSON.stringify(g1.covers[0]) === '{}', 'RED (a taker without the guard): a part ask comes back as the WHOLE picture, unsaid — the leg above reads it', { ok: g1.r.ok, cover: g1.covers[0] });
+  const WK = src('src/server/browser-picture-take-worker.js');
+  ok(WK.includes('...(msg.part ? { part: msg.part } : {})') && WK.includes('...(r.crop ? { crop: r.crop } : {})') && TSRC.includes("w.postMessage({ type: 'take', seq: 1, url, targetId, ...(part ? { part } : {}) });"), 'the real worker file hands the message\'s part to the bracket and its crop back; the hub posts the part (the lines this leg\'s stand-in stands for)');
+  fs.rmSync(WD, { recursive: true, force: true });
 }
 
 report();

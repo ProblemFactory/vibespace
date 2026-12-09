@@ -249,7 +249,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
 
   /** row B-98ea unit 2d C5: the stored line states the picture — its verb and the form this side asks (the viewport); unit 2e (主开发
    *  r10255 line 1): a picture of ONE PART (a ref word) is asked only of a side that states «ref» too — an older side is never asked it */
-  const formOf = (argv) => (Array.isArray(argv) && argv.length > 1 ? 'ref' : 'viewport');
+  const formOf = (argv) => (Array.isArray(argv) && argv.slice(1).some((w) => PV.PART_REF.test(String(w))) ? 'ref' : 'viewport');   // r10646: by the word's own shape (one source), never the count of words
   const statesPicture = (r, argv = null) => r.verbs.includes('screenshot') && (Array.isArray(r.forms) ? r.forms : []).includes('viewport') && (formOf(argv) !== 'ref' || r.forms.includes('ref'));
   const statusReadAt = new Map();   // link id → the instant this side last read its status (memory only: a restart may read once more)
   /** 主开发 r9077 (2) / r9191 (9): A STATUS RE-READ IS AN ASK's STEP, NEVER A TIMER's — only inside an agent's own picture ask whose verb or

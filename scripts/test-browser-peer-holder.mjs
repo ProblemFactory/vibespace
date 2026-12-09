@@ -302,6 +302,22 @@ console.log('⑦b unit 2d C3: the picture\'s road in the REAL keeper — the gra
   const rq = rg.asked[0] || null;
   ok(!!rq && rq.r.ok && rq.r.url !== GRANT && /^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\//.test(String(rq.r.url)), 'RED (a road that hands the browser\'s own endpoint): the picture would be taken over the whole tab set, outside any view', rq);
   rg.w.k.shutdown();
+  // unit 2e's follow (主开发 r10646 R1): THE REAL KEEPER's road for ONE PART — the note's reader is asked for THE TAB this road takes (its
+  // own current tab), its spec handed to the taker; a reader that answers stale is refused BY NAME on the road, nothing captured
+  {
+    const asked2 = [], seenTabs = [];
+    const w2 = await scopeWorld(K, 'picture-part', { tabs: [{ targetId: TABH, active: true, url: 'about:blank', title: '' }], pictureTaker: takerOf(asked2) });
+    const a2 = await tryAttach(w2.k, { profileId: w2.local.id, browserKey: HOLDER, peer: FACTS });
+    const lease2 = w2.k._reg().leases.find((l) => l && l.profileId === w2.local.id && l.browserKey === HOLDER);
+    if (lease2) lease2.targetId = TABH;
+    const SPEC = { ref: '@e3', role: 'button', name: 'Go', nth: 0 };
+    await w2.k.pictureForLease(w2.local.id, HOLDER, { part: { ref: '@e3', specOf: (tid) => { seenTabs.push(tid); return { ok: true, spec: SPEC }; } } });
+    await w2.k.pictureForLease(w2.local.id, HOLDER, { part: { ref: '@e9', specOf: (tid) => { seenTabs.push(tid); return { ok: false, why: 'stale' }; } } });
+    const okd = asked2[0] && asked2[0].r, st = asked2[1] && asked2[1].r;
+    ok(a2.ok && !!okd && okd.ok === true && okd.targetId === TABH && JSON.stringify(okd.part) === JSON.stringify({ spec: SPEC }) && !!st && st.ok === false && st.code === 'picture_part_stale' && st.why === 'stale' && asked2[1].gone === null && JSON.stringify(seenTabs) === JSON.stringify([TABH, TABH]),
+      'unit 2e (r10646 R1): the real keeper\'s road asks the note\'s reader for the tab it takes (its current tab) and hands the part\'s spec to the taker; a stale answer is refused by name on the road (picture_part_stale) — nothing to capture', { asked: asked2.map((x) => x.r), seenTabs });
+    w2.k.shutdown();
+  }
 }
 
 console.log('⑧ the linked door over the REAL keeper (主开发 r7319 M1): browser.profiles, and every keeper member the door calls is an export');

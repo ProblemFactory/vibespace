@@ -845,6 +845,8 @@ async function runPage(c) {
     const shot = peerArgv[V.verbAt(peerArgv)] === 'screenshot' ? V.pathSlots(peerArgv).filter((x) => x.kind === 'write' && !x.prefix) : null;
     let shotPath = null;
     if (shot && shot.length === 0) refuseLocally({ code: 'peer_picture_path', error: 'a linked VibeSpace\'s picture is written where you name it — `screenshot <file.png> --profile peer:…` (under the project, the temp folder or ~/Downloads); nothing was asked' }, 2);
+    // unit 2e's follow (r10646 small): the ref and the file turned («screenshot <file.png> @eN») — refused HERE with the right order, nothing asked
+    if (shot && shot.length === 1 && typeof V.PEER_PART_REF === 'object' && V.PEER_PART_REF.test(String(shot[0].word))) refuseLocally({ code: 'peer_picture_order', error: 'a picture of one part names the ref FIRST, then the file — `screenshot @eN <file.png> --profile peer:…`; nothing was asked' });
     if (shot && shot.length === 1) { const rw = resolveWord(shot[0].word); if (!rw.ok) refuseLocally({ code: 'write_path_refused', error: `\`${String(shot[0].word).slice(0, 120)}\` could not be resolved (${rw.error}); nothing was asked` }); shotPath = rw.path; peerArgv.splice(shot[0].i, 1); }
     const pr = await call('POST', '/api/agent/browser/peer-run', { handle, argv: peerArgv }, { soft: true, ms: PEER_RUN_WAIT_MS });
     // the hub's own words: a refusal names what did not run, a lost answer says the outcome is unknown
@@ -852,7 +854,7 @@ async function runPage(c) {
     if (shot && typeof pr.picture === 'string') {
       const out = shotPath;
       try { fs.writeFileSync(out, Buffer.from(pr.picture, 'base64')); } catch (e) { console.error(`the linked page's picture could not be written at ${out} (${(e && e.code) || 'error'}) [write_failed]`); process.exit(1); }
-      const partOf = peerArgv.find((w) => /^@e\d{1,6}$/.test(String(w))) || null;   // unit 2e: one part by its ref (the verb table's own shape)
+      const partOf = peerArgv.find((w) => !!V.PEER_PART_REF && V.PEER_PART_REF.test(String(w))) || null;   // unit 2e: one part by its ref (r10646: the ONE shape, src/browser-verbs.js)
       console.log(partOf ? `${out} — one part of the linked page (${partOf}), ${pr.width}×${pr.height}: every form field inside it covered; what the page draws outside its fields is the page's` : `${out} — the linked page's viewport, ${pr.width}×${pr.height}: every form field's box covered; what the page draws outside its fields is the page's`);
       process.exit(0);
     }

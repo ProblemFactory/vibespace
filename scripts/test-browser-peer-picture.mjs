@@ -270,6 +270,13 @@ console.log('⑩ unit 2e (主开发 r10255, r10301 (2), r10432): ONE PART — it
   console.log(`  · ⑩ ${cases.map(([l, b]) => { const v = P.partVerdict({ box: b, win: WIN, cover }); return `${l} → ${v.ok ? `TAKEN ${v.crop.w.toFixed(2)}×${v.crop.h.toFixed(2)}` : v.code}`; }).join(' · ')}`);
   ok(bad.length === 0, `each part judged (${cases.length}): IS or INSIDE a covered field ⇒ field; holds or meets one ⇒ taken (the field covered in the crop); half in ⇒ cut to the visible window; outside or no box ⇒ outside`, bad);
   ok(P.partVerdict({ box: f(1, 1, 5, 5), win: { w: 0, h: 10 }, cover }).code === 'picture_unreadable' && P.partVerdict({ box: null, win: WIN, cover }).code === 'picture_unreadable', 'a window or a box not read: NOT TAKEN (never a crop of nothing)');
+  // r10646 R3: WHAT WAS NOT MEASURED IS NOT SERVED — a pinch (the visual viewport's scale not one, or its offset not nought): refused by name
+  const viewOf = (view) => { const v = P.partVerdict({ box: f(157.36, 127, 47.86, 21), win: WIN, cover, ...(view === undefined ? {} : { view }) }); return v.ok ? 'TAKEN' : v.code; };
+  const views = [[{ scale: 2, x: 0, y: 0 }, 'picture_part_zoomed'], [{ scale: 1, x: 12, y: 0 }, 'picture_part_zoomed'], [{ scale: 1, x: 0, y: 30 }, 'picture_part_zoomed'], [{ scale: 1, x: 0, y: 0 }, 'TAKEN'], [undefined, 'TAKEN']];
+  ok(views.every(([v, want]) => viewOf(v) === want), 'a part under a pinch (scale 2, or an offset of the visual viewport) is refused by name (picture_part_zoomed); at scale one and offset nought it is taken; no view handed is judged at nought', views.map(([v]) => [v, viewOf(v)]));
+  const NOZOOM = MC.load('src/browser-peer-picture.js', anchored(PSRC, "  if (view && (Number(view.scale) !== 1 || (Number(view.x) || 0) !== 0 || (Number(view.y) || 0) !== 0)) return { ok: false, code: 'picture_part_zoomed' };\n", '', 'no zoom check'), 'u2e-no-zoom');
+  const nz = NOZOOM.partVerdict({ box: f(157.36, 127, 47.86, 21), win: WIN, cover, view: { scale: 2, x: 0, y: 0 } });
+  ok(nz.ok === true, 'RED (a verdict without the pinch check): a part under scale 2 is cut where measure (b) never read — the leg above reads it', nz);
   ok(P.partStill(f(1, 1, 10, 10), f(1.5, 0.5, 10.5, 10)) && !P.partStill(f(1, 1, 10, 10), f(3, 1, 10, 10)) && !P.partStill(f(1, 1, 10, 10), null), 'the part between the two reads: within boxSlackPx on every edge is still; past it, or gone, it moved');
   // THE ONE TABLE (r10432): a part is judged by the rows the whole picture reads — a kind moved from shown to cover in a copy of the
   // table changes BOTH verdicts alike: the whole picture covers it AND a part that is it is refused
@@ -285,7 +292,7 @@ console.log('⑩ unit 2e (主开发 r10255, r10301 (2), r10432): ONE PART — it
   const keyOf = (code) => { const m = PLs.match(new RegExp(`\\n  ${code}: i18nKey\\('((?:[^'\\\\]|\\\\.)*)'\\)`)); return m ? m[1].replace(/\\'/g, "'") : null; };
   const inDict = (D, k) => D.includes(JSON.stringify(k) + ':');
   const rows = P.PART_CODES.map((c) => ({ c, key: keyOf(c) }));
-  ok(rows.length === 5 && rows.every((x) => x.key && inDict(ZH, x.key) && inDict(JA, x.key)) && /date, time, month, week, date-and-time or colour/.test(rows.find((x) => x.c === 'picture_part_not_found').key) && /whole view/.test(rows.find((x) => x.c === 'picture_part_not_found').key),
+  ok(rows.length === 6 && rows.every((x) => x.key && inDict(ZH, x.key) && inDict(JA, x.key)) && /date, time, month, week, date-and-time or colour/.test(rows.find((x) => x.c === 'picture_part_not_found').key) && /whole view/.test(rows.find((x) => x.c === 'picture_part_not_found').key),
     `the five part codes each have the asking side's own words with what to ask instead, zh and ja beside; the not-found sentence names the six kinds no ref finds and the whole view (r10301 (2)) — ${rows.map((x) => x.c).join(', ')}`, rows.filter((x) => !x.key || !inDict(ZH, x.key) || !inDict(JA, x.key)).map((x) => x.c));
 }
 

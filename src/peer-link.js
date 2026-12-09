@@ -223,6 +223,7 @@ const CODE_WORDS = Object.freeze({
   picture_part_field: i18nKey('That part is a field, or lies inside one — a picture never shows what a field holds, so nothing was sent. Ask for the whole view («screenshot <file.png>»), or for a part that holds the field'),
   picture_part_outside: i18nKey('That part is outside the page\'s window — nothing was sent. Scroll it into view («scrollintoview @eN»), then ask again'),
   picture_part_stale: i18nKey('The page changed since the snapshot that named that part, or no snapshot was taken there — nothing was sent. Take «snapshot -i» again, then ask'),
+  picture_part_zoomed: i18nKey('That page is zoomed in (a pinch) — a picture of one part is not taken while it is, so nothing was sent. Ask for the whole view («screenshot <file.png>»)'),   // r10646 R3: a pinch, not measured, not served
   peer_needs_owner: i18nKey('This step needs the owner of that VibeSpace; it cannot be asked for from here'),
   too_old: i18nKey('That VibeSpace is too old to link'),
   v_unknown: i18nKey('That VibeSpace speaks another version of the link'),

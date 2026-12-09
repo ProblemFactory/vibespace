@@ -43,7 +43,7 @@ const LOAD_STATES = Object.freeze(['load', 'domcontentloaded', 'networkidle']);
 const SEL = 'sel', TEXT = 'text', URL_ = 'url';
 /** unit 2e (主开发 r10255 / r10432): a picture of ONE PART names it by the ref the holder's interactive snapshot gave it — the driver's
  *  at-sign form «@eN» — never a CSS selector or a path (the owning side resolves the ref by the snapshot it noted, then reads it back) */
-const PART_REF = /^@e\d{1,6}$/;
+const PART_REF = BV.PEER_PART_REF;   // r10646: one source, src/browser-verbs.js (the command reads the same)
 const PART_REF_WHY = 'a picture of one part names it by its ref from the page\'s interactive snapshot («@e3» — run «snapshot -i» first), never a selector or a path';
 const ROWS = Object.freeze({
   open: { args: [URL_] },
