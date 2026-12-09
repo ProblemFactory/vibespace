@@ -217,7 +217,7 @@ jobs:
   # EIGHT shards since 2026-12-07 (主开发 r9739 / r9742, lane bl-ci — THE SHARD LAW): the train's hosted run 47773300761 lost
   # heavy 4/7 and 7/7 to the 60-min cut (no verdict, no log). By the runner's own first tries four of the seven shards could not
   # hold setup + suites + one more try of their longest inside 60 min (61.1 to 63.0 min); seven packed by need would reach 59.9,
-  # eight reach 54.6. The shards are packed by that need (ci.mjs heavyShardPlan) and test-ci-gate-shards holds every one inside
+  # eight reach 54.6. The shards are packed by that need (ci.mjs heavyShardPlan) and test-ci-gate-hosts holds every one inside
   # this job's bound. The parked structural cure named under timeout-minutes below (an eighth shard) is this.
   # SEVEN shards since 2026-11-12 (int397 seam, the coordinator's ruling): the .397 prep mirror
   # (Actions run 43213079096) lost heavy 1/6 and 4/6 to the 45-min limit, each with one suite in
@@ -265,7 +265,7 @@ jobs:
     # 111 s inside it, and a cancelled shard hides every suite it had not yet run. 60 holds the slowest green shard (40 min)
     # plus a retried red of about 8 min plus setup. The structural cure (an eighth shard, or a trimmed tier) is a parked row.
     # THE SHARD LAW (r9742, 2026-12-07): every shard's need (setup + its suites over the lanes + its serial group + its longest once
-    # more) fits inside this bound; test-ci-gate-shards STATES the 60 in its own text, so a moved bound is a moved census line, never a
+    # more) fits inside this bound; test-ci-gate-hosts STATES the 60 in its own text, so a moved bound is a moved census line, never a
     # silent one. The suite step reads this bound and the job's start (the first step) and ends itself 3 min before it (OUT OF TIME, red).
     # The need is a packing ESTIMATE, not an upper bound (a red retried at once, a try run to its hang budget, three reds): that stop is its backstop.
     timeout-minutes: 60
