@@ -229,7 +229,7 @@ await leg('§5', async () => {
     return { drawn: !r.refused && !!cardOf(r.messages, FAR) && cardOf(r.messages, FAR).status === 'complete', inFlight: T._resAsksForTest().size };
   };
   const g = await run(TSM), r = await run(loadAt(TS_PATH, anchored(TS_SRC, 'if (RES_ASKS.get(fp) === entry) RES_ASKS.delete(fp);', '{ }', 'an ask kept after it settled')));
-  ok(g.drawn && g.inFlight === 0 && FOLDS_SRC.includes('+ (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 : 0);'),
+  ok(g.drawn && g.inFlight === 0 && FOLDS_SRC.includes('+ (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) : 0);'),
     `on the agent's road an answered ask leaves nothing behind (asks in flight: ${g.inFlight}); what stays is the column alone — two typed arrays, 8 bytes an entry, no words (src/transcript-folds.js)`, g);
   ok(r.drawn && r.inFlight === 1, `RED CONTROL — an ask kept after it settled: its answer (the found records, their words) stays in the agent (${r.inFlight})`, r);
 });
