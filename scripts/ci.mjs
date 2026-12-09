@@ -4225,20 +4225,57 @@ export const HOST_PROGRAMS = Object.freeze([
   { program: 'rclone', host: 'binary', re: RUNS('rclone', `|['"\`]/dev/fuse['"\`]`) },
 ]);
 export const isSelfHosted = (host) => host === 'desktop' || host === 'binary';
-/** PURE over one row + its suite source: { host, derived, declared, programs, mentions, problems }. */
+// A STAND-IN's FACT (主开发 r10695, lane bl-ci): a suite of stand-ins can name a display program only as a FACT it hands a stand-in —
+// the KEY of a facts object (`bins: { xpra: '/usr/bin/xpra' }`), a read of that key, the path literal that is that key's value — and
+// the bare word reads it as a desktop row though its code starts nothing. A row may DECLARE such programs: `standIn: ['xpra', …]` with
+// a `standInWhy`. THE LAW: a suite is a desktop row by what its code can start or reach; a stand-in's fact is declared and PROVEN, never
+// guessed. hostOf drops a declared program from the verdict ONLY where EVERY mention of it in the code (comments stripped, as above) is
+// one of those three forms, read mechanically; ANY other mention — a start in any form the programs are judged by, a probe, a value
+// handed to a call, a string, a template, a pattern — keeps the verdict AND makes the declaration a problem, as does a declaration the
+// code names nowhere or one with no standInWhy; a declaration with a problem drops nothing. NO DECLARATION, NOTHING CHANGES.
+const STANDIN_WORDS = Object.freeze({ xpra: 'xpra', Xvfb: 'Xvfb', x11vnc: 'x11vnc|Xvnc|Xtigervnc', libreoffice: 'libreoffice|soffice' });
+/** PURE: a declared stand-in program over a suite's code (comments stripped) → { mentions, other: ['line N «word»'] }, or null for a
+ *  program that is no desktop program of the census (only a desktop program's bare word can be a stand-in's fact). */
+export function standInRead(code, program) {
+  const p = HOST_PROGRAMS.find((x) => x.program === program);
+  if (!p || !STANDIN_WORDS[program]) return null;
+  const w = `(?:${STANDIN_WORDS[program]})`, spans = [];
+  for (const re of [
+    new RegExp(`[{,]\\s*(['"]?)${w}\\1\\s*:\\s*(['"])[^'"\\n]*\\/${w}\\2`, 'g'),   // the key, with the path literal that is its value
+    new RegExp(`[{,]\\s*(['"]?)${w}\\1\\s*:(?!:)`, 'g'),                              // a key of an object literal
+    new RegExp(`\\.${w}(?![\\w$])|\\[\\s*(['"])${w}\\1\\s*\\]`, 'g'),                 // a read of that key
+  ]) for (const m of code.matchAll(re)) spans.push([m.index, m.index + m[0].length]);
+  const hits = [...code.matchAll(new RegExp(p.re.source, 'g'))];
+  const other = hits.filter((m) => !spans.some(([a, z]) => m.index >= a && m.index + m[0].length <= z)).map((m) => `line ${code.slice(0, m.index).split('\n').length} «${m[0]}»`);
+  return { mentions: hits.length, other };
+}
+/** PURE over one row + its suite source: { host, derived, declared, programs, mentions, standIn, problems }. */
 export function hostOf(row, source) {
   const raw = source || '', code = stripComments(raw);
-  const hits = HOST_PROGRAMS.filter((p) => p.re.test(code));
+  const named = HOST_PROGRAMS.filter((p) => p.re.test(code));
+  const problems = [], standIn = [];
+  if (row && row.standIn !== undefined) {   // r10695: a stand-in's fact, declared and proven
+    const list = Array.isArray(row.standIn) ? row.standIn : [row.standIn], found = [];
+    if (!(row.standInWhy && String(row.standInWhy).trim())) found.push(`declares a stand-in's fact (${list.join(', ')}) without a standInWhy (what stand-in, handed what)`);
+    for (const prog of list) {
+      const r = standInRead(code, prog);
+      if (!r) found.push(`standIn '${prog}' is no desktop program of the census (${Object.keys(STANDIN_WORDS).join(' / ')})`);
+      else if (!r.mentions) found.push(`declares '${prog}' a stand-in's fact, but its code names it nowhere — a stale declaration`);
+      else if (r.other.length) found.push(`declares '${prog}' a stand-in's fact, but its code names it otherwise: ${r.other.slice(0, 4).join(', ')}${r.other.length > 4 ? ` (+${r.other.length - 4})` : ''} — the verdict stands`);
+      else standIn.push(prog);
+    }
+    if (found.length) { problems.push(...found); standIn.length = 0; }
+  }
+  const hits = named.filter((p) => !standIn.includes(p.program));
   const derived = hits.some((p) => p.host === 'desktop') ? 'desktop' : hits.length ? 'binary' : 'hosted';
   const declared = row && row.host !== undefined ? row.host : null;
-  const problems = [];
   if (declared !== null && !HOSTS.includes(declared)) problems.push(`host '${declared}' is none of ${HOSTS.join(' / ')}`);
   else if (declared === 'hosted' && derived !== 'hosted') problems.push(`declares host 'hosted' over its derived '${derived}' (${hits.map((p) => p.program).join(', ')}) — a declaration moves a suite toward the self-hosted side only`);
   else if (declared !== null && !(row.hostWhy && String(row.hostWhy).trim())) problems.push(`declares host '${declared}' without a hostWhy (what it reaches, through what)`);
   // what the text MENTIONS but the code does not run — the design census's extra names, read back as a reason
   const mentions = HOST_PROGRAMS.filter((p) => !hits.includes(p) && new RegExp(`\\b(?:${p.program === 'x11vnc' ? 'x11vnc|Xvnc|Xtigervnc' : p.program === 'libreoffice' ? 'libreoffice|soffice' : p.program})\\b`).test(raw)).map((p) => p.program);
   const host = problems.length || declared === null ? derived : declared;
-  return { host, derived, declared, why: declared !== null ? String(row.hostWhy || '') : '', programs: hits.map((p) => p.program), mentions, problems };
+  return { host, derived, declared, why: declared !== null ? String(row.hostWhy || '') : '', programs: hits.map((p) => p.program), mentions, standIn, problems };
 }
 /** PURE: the heavy tier cut by host — { desktop, binary, hosted, self, verdicts: Map(name → hostOf), problems }. */
 export function hostPlan(suites, { sourceOf = () => '' } = {}) {
