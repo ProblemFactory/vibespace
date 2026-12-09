@@ -2518,8 +2518,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (have) return have;
     const ft = await call(w, 'Page.getFrameTree', {}, e.sid);
     const lo = pkLoaderIn(ft && ft.result && ft.result.frameTree, String(fid));
-    if (e.pk.loaderOf && e.pk.loaderOf.get(String(fid))) return null;   // a commit heard meanwhile
-    if (lo) (e.pk.loaderOf || (e.pk.loaderOf = new Map())).set(String(fid), lo);
+    const meanwhile = e.pk.loaderOf && e.pk.loaderOf.get(String(fid));
+    if (meanwhile && meanwhile !== lo) return null;   // a commit heard meanwhile: a DIFFERENT document (r10648 (2): the same value written by a second arm of the tab is no commit)
+    if (lo && !meanwhile) (e.pk.loaderOf || (e.pk.loaderOf = new Map())).set(String(fid), lo);
     return lo || null;
   }
   /** `doc0` = the document the reach found (pkTabDoc); `ms` = its age as its own realm read it (null: not known — the words with none) */
@@ -2535,6 +2536,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   function pkPendingAgain(w, e) {
     let n = 0;
     for (const p of e.pk.againQ.splice(0)) {
+      if (!e.pk.ctxs.has(Number(p.ctx))) continue;   // 主开发 r10648 (3): a context that is gone (its document went: destroyed, cleared) holds no ask — a record made there could never end
       const ev = PK.parseEvent(JSON.stringify({ ...p, ev: 'start' }));
       if (!ev || e.pk.records.some((r) => r.n === ev.id && r.ctx === p.ctx)) continue;   // B-23e3 road (ii) (r9787 (2)): ANY record of it in this document, ended or not — never a second one whose end was spent
       if (e.pk.endedEarly && e.pk.endedEarly.has(`${p.ctx}:${ev.id}`)) continue;   // …nor one whose end was heard before it was recorded
