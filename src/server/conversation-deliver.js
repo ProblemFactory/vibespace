@@ -1664,11 +1664,23 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const TF = require('./turn-facts.js');   // the ONE turn fact (a terminal-mode session publishes none: unknown, never «a turn runs»)
     return TF.turnKnown(s) && TF.turnOf(s) !== 'idle' ? 'a turn runs on it' : null;
   }
-  /** r10846 L1 — THE MARK: the line answered «not-posted» after the wake's own reopen of `r.sessionId`; written on the entry (the park's
-   *  next write carries it, and no posting mark lands without it), each miss counted (L2's bound), with its window line's facts */
-  function markResumed(e, r) {
-    const was = e.resumedAs && e.resumedAs.sessionId === String(r.sessionId) ? e.resumedAs : null;
-    e.resumedAs = { sessionId: String(r.sessionId), at: was ? Number(was.at) || clock.now() : clock.now(), tries: (was ? Number(was.tries) || 0 : 0) + 1, rule: r.rule || null, grantBy: r.grantBy || null, jobs: Array.isArray(r.jobs) ? r.jobs.slice(0, ENDED_METAS) : [] };
+  /** r10846 L1 — THE MARK (r10937 F1: one mark, one meaning): the wake's OWN reopen of `r.sessionId`, on the entry — written at the
+   *  reopen's ANSWER (markEndedResumed, the start's seam) and again at a «not-posted» answer (`miss`: counted for L2's bound); the park's
+   *  next write carries it and no posting mark lands without it. `at` (the wake's own first resume) and the misses are CARRIED when a
+   *  later reopen marks another session (r10937 F2 (b)); the window line's facts ride with it */
+  function markResumed(e, r, { miss = false } = {}) {
+    const was = e.resumedAs || null;
+    e.resumedAs = { sessionId: String(r.sessionId), at: was ? Number(was.at) || clock.now() : clock.now(), tries: (was ? Number(was.tries) || 0 : 0) + (miss ? 1 : 0), rule: r.rule || (was && was.rule) || null, grantBy: r.grantBy || (was && was.grantBy) || null, jobs: Array.isArray(r.jobs) ? r.jobs.slice(0, ENDED_METAS) : (was && was.jobs) || [] };
+  }
+  /** r10937 — THE RESUME IS THE WAKE'S FROM THE MOMENT THE REOPEN ANSWERS: the start's seam (delivery-wake startOne → seams.markResumed)
+   *  marks the entry in flight with the session its reopen answered and hands the park's next write; a stop after that write landed
+   *  reads the mark at the next boot (the again road owes the words); a stop before it is the window that remains. → true when marked */
+  function markEndedResumed(cid, facts) {
+    const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight);
+    if (!e || !facts || !facts.sessionId) return false;
+    markResumed(e, facts);
+    handRetry();
+    return true;
   }
   /** r10846 L2 — the road's BOUND: the park's own two judges, counted from the wake's own resume (RETRY_MAX_ATTEMPTS marks missed, RETRY_MAX_MS) */
   const resumedSpent = (m) => (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS || clock.now() - (Number(m.at) || 0) >= RETRY_MAX_MS;
@@ -1685,8 +1697,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const held = [...ends, ...waiting].filter((e) => e.away && e.away.hostId);
     if (held.length && !localSessionFor(cid)) { judgeAway(cid, held[0].away.hostId, [...ends, ...waiting]); return; }
     // r10846 — THE STAMP LAW AT THE RESUME LINE (主开发): a conversation the WAKE ITSELF resumed is owed its words by that wake. While only
-    // its own reopen made it live (the entry's `resumedAs`), the attempt hands the frame to THAT session (delivery-wake handOverAgain:
-    // never a second reopen); «it runs again» only where ANOTHER HAND made it run (otherHandOf) — the mark leaves then, durably
+    // its own reopen made it live (the entry's `resumedAs`), the attempt hands the frame to THAT session (delivery-wake startAgain:
+    // never a second reopen while it lives); «it runs again» only where ANOTHER HAND made it run (otherHandOf) — the mark leaves then
     let own = ends.find((x) => x.resumedAs && x.resumedAs.sessionId) || null;
     const other = own ? otherHandOf(cid, own.resumedAs, why) : null;
     if (own && other) { log(`[deliver] ${cid}: the conversation its wake resumed as ${own.resumedAs.sessionId} runs by another hand (${other}) — the words ride that hand's turns`); for (const x of ends) delete x.resumedAs; own = null; handRetry(); }
@@ -1708,7 +1720,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // LOOK AGAIN (主开发 12:46Z): the wake joined a resume already in the line (a key's) — its answer was no delivery's; the
         // next attempt finds it running (the words ride its next turn) or puts it on the line anew. Bounded: the third ends it.
         if (r && r.outcome === 'again' && (e.agains = (Number(e.agains) || 0) + 1) < 3) { e.nextAt = clock.now(); handRetry(); scheduleRetry(); return; }
-        if (r && r.outcome === 'not-posted') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); if (r.sessionId) markResumed(e, r); stampNotLanded(cid, [e], 'the resume line\'s hand-over'); return; }   // r9100 (a): its posting mark did not land — never handed over; r10846: the wake's OWN resume marked (its next attempt hands over to that session)
+        if (r && r.outcome === 'not-posted') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); if (r.sessionId) markResumed(e, r, { miss: true }); stampNotLanded(cid, [e], 'the resume line\'s hand-over'); return; }   // r9100 (a): its posting mark did not land — never handed over; r10846: the wake's OWN resume marked (its next attempt hands over to that session)
         // the stores chain's two roads (主开发 02:59Z): refused ONLY because the boot's re-adoption of the machines' left-running conversations has
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
@@ -1731,6 +1743,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function markEndedPosting(cid) {
     const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight);
     if (!e) return false;
+    // r10937 F3: the LAST DOOR before the frame asks the same reader of another hand — a turn that started after the rung judged (a
+    // boot before the live sessions were adopted, a person's message during the inbox wait): its words ride that turn, no frame, no charge
+    if (e.resumedAs && e.resumedAs.sessionId && otherHandOf(cid, e.resumedAs, null)) return 'another-hand';
     e.posting = clock.now();
     if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the resume line\'s posting mark', STAMP_FLUSH) && !retryHeld)) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over — a stamp that waits (the answer lane); r9100 (a): the line does not hand over
     return true;
@@ -3109,7 +3124,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     queuedFileState: () => queued.fileState(), onQueuedFileState: (fn) => queued.onFileState(fn), queuedSetAside: () => queued.setAside(),   // B-e3fe follow-up: an unread msg-queued.json is said in For you, with the person's «set it aside»
     noteProcessGone, noteAttached, sweepQueued,   // round 2: the wrapper gone ⇒ the HUB hands back; a (re)attach ⇒ the hub ASKS for the queue
     parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, wakeBlock, fellOwed, fellOwedPart,
-    parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, endedEntries, endedAnswerOf, stashCids, retryWaitingCount, markEndedPosting,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
+    parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, endedEntries, endedAnswerOf, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
       // lane paced-wake-retry: a wake the pace refused is owed — parked for the window's end
     onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, retryTake, registerRetryJudge, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
     _unsettledCount: (cid) => (unsettled.get(cid) || []).length,
