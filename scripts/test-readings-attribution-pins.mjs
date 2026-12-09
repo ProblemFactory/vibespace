@@ -403,7 +403,7 @@ const code = (f) => read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test
     ok('§19 ⓪ …and the identity gate runs BEFORE the write and returns false on a refusal', body.indexOf('if (idv.refused) {') > 0 && body.indexOf('if (idv.refused) {') < body.indexOf('usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: merged') && /if \(idv\.refused\) \{[\s\S]{0,1600}?return false;/.test(body));
   }
 {
-    ok('§19 ⑨ …and the standing repair runs HOURLY too (server.js; its anchors read off the loop first since B-1319), quiet unless it changed something', /setInterval\(\(\) => \{ (?:require\('\.\/src\/reading-repair\.js'\)\.prefetchAnchorRows\(path\.join\(__dirname, 'data', 'usage-anchors'\)\)\.then\(\(\) => accounts\.signinFactsSettled\(\)\.catch\(\(\) => \(\{\}\)\)\)\.then\(\(settled\) => \{ )?try \{ const rep = repairIdentityAnchors\('hourly', \{ since: settled && settled\.since \}\)/.test(read('server.js')) && /if \(why !== 'hourly' \|\| changed\)/.test(read('src/server/usage-pool-engine.js')));
+    ok('§19 ⑨ …and the standing repair runs HOURLY too (server.js; its anchors read off the loop first since B-1319), quiet unless it changed something', /setInterval\(\(\) => \{ (?:require\('\.\/src\/reading-repair\.js'\)\.prefetchAnchorRows\(path\.join\(__dirname, 'data', 'usage-anchors'\)\)\.then\(\(\) => accounts\.signinFactsSettled\(\)\.catch\(\(\) => \(\{\}\)\)\)\.then\((?:async )?\(settled\) => \{ )?try \{ const rep = (?:await )?repairIdentityAnchors\('hourly', \{ since: settled && settled\.since \}\)/.test(read('server.js')) && /if \(why !== 'hourly' \|\| changed\)/.test(read('src/server/usage-pool-engine.js')));
 }
 {
   // the wiring pins: registered once, run at every boot after the one-shots, exported, routed

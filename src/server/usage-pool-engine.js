@@ -2122,15 +2122,19 @@ function apiWitnessEligibility(session, slot, key) {
 // it every hour); the pass that succeeds again says so once. The guard reads what is on disk after a failure as after a success (the
 // finally's warm drops the memo): a file the failed pass did not land is never taken as repaired
 let _identityRepairFailing = false;
-function repairIdentityAnchors(why = 'boot', { since } = {}) {
+// 主开发 r10703 / r10705 (lane hub-loop-stalls): THE REPAIR LEAVES ONE TURN — src/reading-repair.js repairSidecarsByApiPhaseSliced: the
+// anchors read off the loop a row bound a turn, ONE ACCOUNT A TURN, one repair at a time (a person's press waits for the one in
+// flight, then runs). → a promise of the report the release returned (its three callers await it: the boot's and the hourly in
+// server.js, the person's press in src/usage-routes.js)
+async function repairIdentityAnchors(why = 'boot', { since } = {}) {
   let list = [];   // B-6a92 r7: in scope for the finally's warm (read below, on the decision road)
   try {
-    const { repairSidecarsByApiPhase } = require('../reading-repair.js');
+    const { repairSidecarsByApiPhaseSliced } = require('../reading-repair.js');
     // the rows it keys on are the DECISION road's (B-360d): its callers settle the sign-in facts first and hand the settle's
     // `since` (boot and hourly: the timer's settle; the person's press: read now within the person's bound) — a row not
     // confirmed carries no email and is never grouped by one
     list = (accounts.decisionList && accounts.decisionList(since != null ? { since } : {}).accounts) || [];
-    const rep = repairSidecarsByApiPhase({ dataDir: path.join(rootDir, 'data'), accounts: list, id: 'identity-repair:' + why, ownIdsOf: rowOwnAccountIds });   // B-6a92 r8: the row's own group is the row (r5264: the ONE notion)
+    const rep = await repairSidecarsByApiPhaseSliced({ dataDir: path.join(rootDir, 'data'), accounts: list, id: 'identity-repair:' + why, ownIdsOf: rowOwnAccountIds });   // B-6a92 r8: the row's own group is the row (r5264: the ONE notion)
     _ownWin = null; _ownWinAt = 0;
     const c = rep.counts || {};
     const changed = !!(c.restamped || c.replaced || c.emptied || c.stripped || c.readmitted || c.stamped);

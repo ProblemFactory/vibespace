@@ -247,25 +247,84 @@ function _cacheFromAnchor(anchor, prev, window = null) {
   return out;
 }
 
-// THE ANCHORS READ OFF THE LOOP (B-1319): the boot's identity repair read the 22 anchor files (34 MB on production)
-// and parsed them in the listen callback — 133 ms in a lane, 0.27–1.5 s in production boots. prefetchAnchorRows reads
-// them through fs.promises, one file parsed per tick; the next _readAnchorFiles of that folder takes them ONCE, and only
-// while every file is still the size + mtime it was read at (else it reads the folder itself, as before).
+// THE ANCHORS READ OFF THE LOOP (B-1319): the boot's identity repair read the anchor files (their count and size measured on a
+// real store by the coordinator) and parsed them in the listen callback — 133 ms in a lane. prefetchAnchorRows reads them through
+// fs.promises; the next read of that folder takes them ONCE, and only while every file is still the size + mtime it was read at.
+// 主开发 r10703 / r10705 (lane hub-loop-stalls): A ROW BOUND A TURN — a file is read ANCHOR_CHUNK_BYTES at a time through one
+// handle and AT MOST ANCHOR_ROWS_A_TURN of its lines are parsed a turn (a line cut by a chunk's edge carried whole; a line JSON
+// does not parse skipped, as the synchronous readers skip it), so no file's size holds a turn. The sliced identity repair's own
+// fallback (a file whose size or time moved since the prefetch) reads the folder again the same way, off the loop; the
+// synchronous _readAnchorFiles stays for the one-shot migration and the other repairs.
+const ANCHOR_ROWS_A_TURN = 2000;
+const ANCHOR_CHUNK_BYTES = 1 << 20;
+const nextTurn = () => new Promise((r) => setImmediate(r));
+const { readExact } = require('./read-exact.js');
 let _prefetched = null;
-async function prefetchAnchorRows(anchorsDir, { next = () => new Promise((r) => setImmediate(r)) } = {}) {
+/** THE ROWS OF ONE ndjson FILE, OFF THE LOOP, A ROW BOUND A TURN → { rows, size, mtimeMs } (the size and time its handle stated
+ *  before the read) | null (absent); another failure throws (each caller's own rule). The rows are the synchronous readers' rows:
+ *  each non-empty line JSON-parsed, a line that does not parse skipped. A turn parses at most `rowsATurn` lines of the chunk in hand
+ *  (`step` names that turn for a suite's trace; `next` is the wait between two turns); a chunk is `chunkBytes` read at a time. */
+async function _readNdjsonOff(file, { rowsATurn = ANCHOR_ROWS_A_TURN, chunkBytes = ANCHOR_CHUNK_BYTES, next = nextTurn, step = (name, fn) => fn() } = {}) {
+  let fh;
+  try { fh = await fs.promises.open(file, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
+  try {
+    const st = await fh.stat();
+    const rows = [], buf = Buffer.alloc(Math.max(1, Math.min(chunkBytes, st.size || 1)));
+    let carry = null, pos = 0, chunk = null, at = 0;
+    const batch = () => {   // ONE TURN: at most rowsATurn whole lines of the chunk in hand → true when a full batch left lines behind
+      let n = 0;
+      for (let nl = chunk.indexOf(10, at); nl >= 0; nl = chunk.indexOf(10, at)) {
+        if (nl > at) { try { rows.push(JSON.parse(chunk.toString('utf8', at, nl))); } catch { } n++; }
+        at = nl + 1;
+        if (n >= rowsATurn) return true;
+      }
+      return false;
+    };
+    for (;;) {
+      const bytesRead = await readExact(fh, buf, 0, buf.length, pos);   // the counted reader (the short-read law): the count it read
+      if (!bytesRead) break;
+      pos += bytesRead;
+      chunk = carry ? Buffer.concat([carry, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead);
+      carry = null; at = 0;
+      while (step('identity-repair', batch)) await next();
+      if (at < chunk.length) carry = Buffer.from(chunk.subarray(at));   // a copy: the read buffer is used again
+    }
+    if (carry && carry.length) step('identity-repair', () => { try { rows.push(JSON.parse(carry.toString('utf8'))); } catch { } });
+    return { rows, size: st.size, mtimeMs: st.mtimeMs };
+  } finally { try { await fh.close(); } catch (e) { console.warn(`[usage-repair] ${path.basename(file)}: its read handle did not close (${(e && e.code) || e})`); } }
+}
+async function prefetchAnchorRows(anchorsDir, { next = nextTurn, rowsATurn = ANCHOR_ROWS_A_TURN, chunkBytes = ANCHOR_CHUNK_BYTES, step } = {}) {
   const files = [];
   let names = [];
   try { names = (await fs.promises.readdir(anchorsDir)).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch { _prefetched = null; return 0; }
   for (const fn of names) {
     const fp = path.join(anchorsDir, fn);
-    let st, txt; try { st = await fs.promises.stat(fp); txt = await fs.promises.readFile(fp, 'utf-8'); } catch { continue; }
-    const rows = [];
-    for (const line of txt.split('\n')) { if (!line) continue; let r; try { r = JSON.parse(line); } catch { continue; } rows.push(r); }
-    files.push({ file: fp, name: fn, rows, size: st.size, mtimeMs: st.mtimeMs });
+    let got = null; try { got = await _readNdjsonOff(fp, { rowsATurn, chunkBytes, next, step }); } catch { continue; }
+    if (!got) continue;   // gone since the folder was listed: skipped, as a failed read was
+    files.push({ file: fp, name: fn, rows: got.rows, size: got.size, mtimeMs: got.mtimeMs });
     await next();
   }
   _prefetched = { dir: anchorsDir, names, files };
   return files.length;
+}
+/** THE SLICED REPAIR's READ OF THE FOLDER (_readAnchorFiles' twin, off the loop): the prefetched rows, ONCE, while every file is
+ *  still the size + mtime it was read at (each stat'd off the loop); else every file read again by _readNdjsonOff. */
+async function _anchorFilesOff(anchorsDir, read) {
+  let names = [];
+  try { names = (await fs.promises.readdir(anchorsDir)).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch (e) { MR.absentOr(e, 'usage-anchors'); return []; }
+  const pre = _prefetched; _prefetched = null;
+  if (pre && pre.dir === anchorsDir && pre.files.length === names.length && names.every((n, i) => n === pre.names[i])) {
+    let same = true;
+    for (const f of pre.files) { try { const st = await fs.promises.stat(f.file); if (st.size !== f.size || st.mtimeMs !== f.mtimeMs) { same = false; break; } } catch { same = false; break; } }
+    if (same) return pre.files.map(({ file, name, rows }) => ({ file, name, rows }));
+  }
+  const files = [];
+  for (const fn of names) {
+    const fp = path.join(anchorsDir, fn);
+    let got = null; try { got = await _readNdjsonOff(fp, read); } catch (e) { MR.absentOr(e, fp); continue; }
+    if (got) files.push({ file: fp, name: fn, rows: got.rows });
+  }
+  return files;
 }
 /** Every anchor record across every anchors-*.ndjson (used both for the repair
  *  and to find a surviving reading to restore a cache from). */
@@ -1367,12 +1426,9 @@ function apiPhaseFor({ key, anchorRows, mismatchRows, apiwin = null, now = Date.
 
 /** THE standing identity repair. Same contract as the other two: archive,
  *  never destroy; every archived row carries a reason; idempotent; atomic. */
-function repairSidecarsByApiPhase({ dataDir, roster = null, accounts = null, id = 'sidecars-by-api-phase', now = Date.now(), horizonMs = API_PHASE_HORIZON_MS, readmitMs = READMIT_HORIZON_MS, ownIdsOf = null } = {}) {
-  const t0 = Date.now();
+function _apiPhaseRun({ dataDir, roster = null, accounts = null, id = 'sidecars-by-api-phase', now = Date.now(), horizonMs = API_PHASE_HORIZON_MS, readmitMs = READMIT_HORIZON_MS, ownIdsOf = null } = {}) {
   const cacheDir = path.join(dataDir, 'usage-cache');
   const archiveDir = path.join(dataDir, 'archive');
-  const anchorRows = _readAnchorFiles(path.join(dataDir, 'usage-anchors')).flatMap((f) => f.rows);
-  const mismatchRows = _readNdjson(path.join(archiveDir, 'readings-window-mismatch.ndjson'));
   const { captureRateLimitEvent } = require('./rate-limit-capture.js');
   // WHO: the current roster's claude subscriptions — a pool holds no quota of
   // its own, a codex login has a different producer, a removed account cannot
@@ -1383,25 +1439,24 @@ function repairSidecarsByApiPhase({ dataDir, roster = null, accounts = null, id 
   ids = (ids || []).filter((k) => { const a = rec(k); return !a || oauthUsageAccount(a); });
   const nameOf = (k) => (rec(k) && rec(k).name) || k;
   const report = { id, at: now, ms: 0, identities: [], counts: { evidence: 0, noEvidence: 0, stamped: 0, restamped: 0, confirmed: 0, kept: 0, replaced: 0, emptied: 0, stripped: 0, readmitted: 0 } };   // 2.369.423: the same-instant count is gone with its skips
-  const archived = [];
   // 2.369.422 hotfix (主开发 r5407 / r5410): NO ROW IS SKIPPED BECAUSE ITS PHASE IS ANOTHER ACCOUNT'S INSTANT — the vendor states a
   // weekly reset on the hour, so two honest accounts share one; the repair seeds, restamps and confirms as it did at 2.369.418
-  let threw = false;
-  try {
-  for (const key of ids) {
+  /** ONE ACCOUNT's judgement and writes: the release's loop body word for word, its three reads of the account's own files handed
+   *  in (`files`), its moves archived into `archived`, `return` where the loop went on */
+  function account(key, anchorRows, mismatchRows, files, archived) {
     const apiwinPath = path.join(cacheDir, apiWindowSidecarName(key));
-    const apiwin = _readCacheJson(apiwinPath);
+    const apiwin = files.apiwin(apiwinPath);
     let own = null; try { own = typeof ownIdsOf === 'function' ? ownIdsOf(key) : null; } catch { own = null; }   // B-6a92 r8: the row's own identity group
     const ev = apiPhaseFor({ key, anchorRows, mismatchRows, apiwin, now, horizonMs, own });
     const row = { key, name: nameOf(key), apiPhase: null, resetsAt: null, n: 0, of: ev.total, sources: ev.sources, sidecar: 'no-evidence', sidecarWas: null, apiwin: 'kept', cache: 'kept', readmitted: 0 };
     report.identities.push(row);
-    if (!ev.top) { report.counts.noEvidence++; continue; }
+    if (!ev.top) { report.counts.noEvidence++; return; }
     report.counts.evidence++;
     const api = ev.top.resetsAt;
     row.apiPhase = ev.top.phase; row.resetsAt = api; row.n = ev.top.n;
     const cacheFile = _usageWrite.cacheFileFor(cacheDir, key);
-    const cur = _readCacheJson(cacheFile);
-    const sc = windowStamp.readWindowStamp(cacheDir, key);
+    const cur = files.cur(cacheFile);
+    const sc = files.sc(cacheDir, key);
     // every scoped bucket this account is known to hold is judged on the 7d phase
     const names = new Set();
     for (const n of Object.keys((sc && sc.scoped) || {})) names.add(String(n).toLowerCase());
@@ -1435,7 +1490,7 @@ function repairSidecarsByApiPhase({ dataDir, roster = null, accounts = null, id 
       row.apiwin = apiwin ? 'restamped' : 'stamped';
     }
     // ② THE CACHE SNAPSHOT — what the roster row and the pool read
-    if (!cur) { row.cache = 'absent'; continue; }
+    if (!cur) { row.cache = 'absent'; return; }
     const snap = windowOf(cur);
     let next = null, ownTomb = null;
     if (snap.sevenDay && weeklyNear(snap.sevenDay, api) === false) {
@@ -1506,13 +1561,85 @@ function repairSidecarsByApiPhase({ dataDir, roster = null, accounts = null, id 
     if (row.readmitted) archived.push({ migration: id, at: now, store: 'usage-cache', key, action: 'readmitted', count: row.readmitted, newest: cands[cands.length - 1].at,
       reason: `${row.readmitted} slot-verified rate-limit reading(s) of the last ${Math.round(readmitMs / 3600e3)} h, archived by the guard against a sidecar that was not this account's, written back — their window is ${nameOf(key)}'s API-derived window ${windowFingerprint(apiWindow)}` });
   }
-  } catch (e) { threw = true; if (e && typeof e === 'object') e.report = report; throw e; }   // B-574d (F6): the pass's report so far rides the error (what landed)
-  finally {   // B-574d (F5): what was moved is archived even when a later write throws; (主开发 r5013 (a)) the append's own failure never replaces the pass's error and report
-    try { _appendArchive(archiveDir, 'readings-foreign-usage-cache.ndjson', archived); }
-    catch (ae) { if (!threw) { if (ae && typeof ae === 'object') ae.report = report; throw ae; } console.warn(`[usage-repair] the archive of what the failed pass moved could not be appended (${(ae && ae.code) || 'error'})`); }
+  return { cacheDir, archiveDir, report, ids, account };
+}
+/** the account's three files read where the judgement asks them (the release's own readers, through the cache module) */
+const FILES_NOW = Object.freeze({ apiwin: (f) => _readCacheJson(f), cur: (f) => _readCacheJson(f), sc: (cacheDir, key) => windowStamp.readWindowStamp(cacheDir, key) });
+/** one account's archived moves, appended in its own turn — what was moved is archived even when a later write throws (B-574d (F5));
+ *  (主开发 r5013 (a)) the append's own failure never replaces the pass's error and report */
+function _archiveMoves(R, archived, threw) {
+  try { _appendArchive(R.archiveDir, 'readings-foreign-usage-cache.ndjson', archived); }
+  catch (ae) { if (!threw) { if (ae && typeof ae === 'object') ae.report = R.report; throw ae; } console.warn(`[usage-repair] the archive of what the failed pass moved could not be appended (${(ae && ae.code) || 'error'})`); }
+}
+/** THE standing identity repair, SYNCHRONOUS (the one-shot migration's and the suites' road): every row read here, every account
+ *  in this one turn — as the release ran it. */
+function repairSidecarsByApiPhase(opts = {}) {
+  const t0 = Date.now();
+  const R = _apiPhaseRun(opts);
+  const anchorRows = _readAnchorFiles(path.join(opts.dataDir, 'usage-anchors')).flatMap((f) => f.rows);
+  const mismatchRows = _readNdjson(path.join(R.archiveDir, 'readings-window-mismatch.ndjson'));
+  const archived = [];
+  let threw = false;
+  try { for (const key of R.ids) R.account(key, anchorRows, mismatchRows, FILES_NOW, archived); }
+  catch (e) { threw = true; if (e && typeof e === 'object') e.report = R.report; throw e; }   // B-574d (F6): the pass's report so far rides the error (what landed)
+  finally { _archiveMoves(R, archived, threw); }
+  R.report.ms = Date.now() - t0;
+  return R.report;
+}
+/** 主开发 r10703 / r10705 / r10707 (lane hub-loop-stalls): THE STANDING IDENTITY REPAIR OFF ONE TURN — the boot's, the hourly and a
+ *  person's press (src/server/usage-pool-engine.js repairIdentityAnchors). The same judgement (the run above), the same report:
+ *  - the anchors and the mismatch archive read OFF the loop, a row bound a turn (_anchorFilesOff, _readNdjsonOff);
+ *  - THE GROUPING WALK: every anchor row and every mismatch row placed under its account ONCE, a row bound a turn — each account's
+ *    judgement then walks its own rows only (the release filtered every row for every account; the rows and their order are the
+ *    same: a row's account as apiPhaseFor tests it, the files' order);
+ *  - ONE ACCOUNT A TURN: its three small files (its usage-cache file, its window stamp, its apiwin sidecar) read in that turn through
+ *    the cache module, the one judgement, its writes and its archived moves — the compare and the write are one turn, NO WAIT
+ *    BETWEEN: what the account's files hold when the turn reads them is what the turn judges and writes over; nothing of the repair
+ *    reads synchronously on the loop but these three files of the account it writes (主开发 r10707). Nothing else moves between two
+ *    turns: an account's writes name only its own files (its stamp, its sidecar, its cache file, its readmitted readings — its own
+ *    key alone), so after each turn the state is true by itself. The status line's own command (data/bin/vibespace-usage, outside
+ *    the hub) can still land between that read and the rename, AS IT CAN TODAY: the window is neither widened nor closed here.
+ *  - ONE REPAIR AT A TIME: a call waits for the one in flight, then runs — a person's press is answered by a repair that began at or
+ *    after it, never refused.
+ *  Seams for a suite: `rowsATurn` and `chunkBytes` (the bound), `next` (the wait between two turns), `step(name, fn, key?)` (every
+ *  turn of the repair, named — an account's with its key). → the report */
+let _apiPhaseChain = Promise.resolve();
+function repairSidecarsByApiPhaseSliced(opts = {}) {
+  const run = _apiPhaseChain.then(() => _repairSidecarsSliced(opts));
+  _apiPhaseChain = run.then(() => { }, () => { });
+  return run;
+}
+async function _repairSidecarsSliced(opts) {
+  const { rowsATurn = ANCHOR_ROWS_A_TURN, chunkBytes = ANCHOR_CHUNK_BYTES, next = nextTurn, step = (name, fn) => fn() } = opts;
+  const t0 = Date.now();
+  const R = _apiPhaseRun(opts);
+  const read = { rowsATurn, chunkBytes, next, step };
+  const files = await _anchorFilesOff(path.join(opts.dataDir, 'usage-anchors'), read);
+  const mmFile = path.join(R.archiveDir, 'readings-window-mismatch.ndjson');
+  let mm = null; try { mm = await _readNdjsonOff(mmFile, read); } catch (e) { MR.absentOr(e, mmFile); }
+  // THE GROUPING WALK, a row bound a turn: each row under its account (anchors: the account apiPhaseFor tests; mismatch rows: their key)
+  const byKey = new Map(), mmByKey = new Map();
+  const place = (map, k, r) => { let l = map.get(k); if (!l) map.set(k, (l = [])); l.push(r); };
+  const walk = async (list, keyOf, map) => {
+    for (let i = 0; i < list.length;) {
+      step('identity-repair', () => { const end = Math.min(list.length, i + rowsATurn); for (; i < end; i++) { const r = list[i]; if (r) place(map, keyOf(r), r); } });
+      if (i < list.length) await next();
+    }
+  };
+  for (const f of files) await walk(f.rows, (r) => r.accountId || '__global__', byKey);
+  await walk(mm ? mm.rows : [], (x) => x.key, mmByKey);
+  for (const key of R.ids) {
+    await next();
+    step('identity-repair', () => {   // ONE TURN: the account's three files read, judged, written, its moves archived — no wait between
+      const archived = [];
+      let threw = false;
+      try { R.account(key, byKey.get(key) || [], mmByKey.get(key) || [], FILES_NOW, archived); }
+      catch (e) { threw = true; if (e && typeof e === 'object') e.report = R.report; throw e; }
+      finally { _archiveMoves(R, archived, threw); }
+    }, key);   // a suite's seam reads which account's turn it is
   }
-  report.ms = Date.now() - t0;
-  return report;
+  R.report.ms = Date.now() - t0;
+  return R.report;
 }
 
-module.exports = { prefetchAnchorRows, repairReadings, deathMarkers, isForeign, backfillFromJournal, findJournal, repairUsageCaches, repairAnchors, repairAttribution, sessionKeysFor, _sessionKeyMap, repairByWindow, establishedWindows, _writeCacheAtomic, identityCacheKeys, repairAnchorsByWindow, repairCachesByWindow, repairGlobalFile, _cacheFromAnchor, _recordAgreesWholly, _primaryDrops, MIN_OWN_READINGS, OWN_DOMINANCE, repairSidecarsByApiPhase, apiPhaseFor, namedOthers, API_PHASE_MIN_ROWS, API_PHASE_DOMINANCE, API_PHASE_HORIZON_MS, READMIT_HORIZON_MS, ORG_FIELDS };
+module.exports = { prefetchAnchorRows, repairSidecarsByApiPhaseSliced, ANCHOR_ROWS_A_TURN, ANCHOR_CHUNK_BYTES, _readNdjsonOff, repairReadings, deathMarkers, isForeign, backfillFromJournal, findJournal, repairUsageCaches, repairAnchors, repairAttribution, sessionKeysFor, _sessionKeyMap, repairByWindow, establishedWindows, _writeCacheAtomic, identityCacheKeys, repairAnchorsByWindow, repairCachesByWindow, repairGlobalFile, _cacheFromAnchor, _recordAgreesWholly, _primaryDrops, MIN_OWN_READINGS, OWN_DOMINANCE, repairSidecarsByApiPhase, apiPhaseFor, namedOthers, API_PHASE_MIN_ROWS, API_PHASE_DOMINANCE, API_PHASE_HORIZON_MS, READMIT_HORIZON_MS, ORG_FIELDS };

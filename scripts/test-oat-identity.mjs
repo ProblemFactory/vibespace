@@ -1385,7 +1385,7 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     const RR = 'const MIN_OWN_READINGS = 5;';
     const BLIND = "'use strict';\nconst fs = require('fs'), path = require('path');\nconst GLOB = 'data/*.json'; // every cache file\nfunction restampBlind(dir, key) { fs.writeFileSync(path.join(dir, '.window-' + key), '{}'); }\n/** a doc comment closes the fake span here */\nmodule.exports = { GLOB, restampBlind };\n";
     const plants = [
-      ['r3: a second writer in the standing repair (its own atomic write — the F-R2 shape)', 'src/reading-repair.js › repairSidecarsByApiPhase', (f) => plantIn(f, 'src/reading-repair.js', '    const sc = windowStamp.readWindowStamp(cacheDir, key);', "    const sc = windowStamp.readWindowStamp(cacheDir, key);\n    _writeAtomic(path.join(cacheDir, require('./reading-lag.js').windowSidecarName(key)), JSON.stringify({ sevenDay: 1 }));")],
+      ['r3: a second writer in the standing repair (its own atomic write — the F-R2 shape)', 'src/reading-repair.js › account', (f) => plantIn(f, 'src/reading-repair.js', '    const sc = files.sc(cacheDir, key);', "    const sc = files.sc(cacheDir, key);\n    _writeAtomic(path.join(cacheDir, require('./reading-lag.js').windowSidecarName(key)), JSON.stringify({ sevenDay: 1 }));")],
       ['r3: a literal `.window-` path built by hand', 'src/usage-routes.js › refreshViaCliPanel', (f) => plantIn(f, 'src/usage-routes.js', "      const windowStamp = require('./window-stamp.js');", "      const windowStamp = require('./window-stamp.js'); const hand = path.join(USAGE_CACHE_DIR, '.window-' + key); void hand;")],
       ['r3: a template literal `.window-${key}`', 'src/server/usage-pool-engine.js › establishedWindows', (f) => plantIn(f, 'src/server/usage-pool-engine.js', 'function establishedWindows() {', 'function establishedWindows() {\n  void `.window-${0}`;')],
       ['r3: an aliased name (no call)', 'src/weekly-lanes-unfold.js › establishedWeekly', (f) => plantIn(f, 'src/weekly-lanes-unfold.js', 'function establishedWeekly(cacheDir, key) {', 'function establishedWeekly(cacheDir, key) {\n  const nm = readingLag.windowSidecarName; void nm;')],
@@ -1626,7 +1626,7 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
       turns(eng, w.envSess(A), W_A, 1);
       const confirmed = w.st(A);
       seedAnchors(w, A, W_A); seedAnchors(w, B, W_B); seedAnchors(w, C, W_C2); // C's API evidence moved (a renewal the panel never saw)
-      const rep = eng.repairIdentityAnchors('hourly');
+      const rep = await eng.repairIdentityAnchors('hourly');
       const scA = w.sidecar(A), scB = w.sidecar(B), scC = w.sidecar(C);
       const rowOf = (k) => rep.identities.find((x) => x.key === k)?.sidecar;
       ok(rowOf(A) === 'confirmed' && scA.producer === 'repair:login' && scA.login?.sevenDay === W_A && scA.login.producer === 'login' && scA.seededBy === 'identity-repair:hourly',
@@ -1700,7 +1700,7 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
       wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { }, serverSetting: () => undefined, getAccounts: () => w.a, getHosts: () => null,
       getUsageHistory: () => null, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => null, getQuotaProbe: () => null, getUserTodos: () => w.td });
     // one pass of the hourly repair, its fs counted under the data folder; `code`: the answer of the witness temp's sync
-    const pass = (eng, w, A, code) => {
+    const pass = async (eng, w, A, code) => {
       const dd = path.dirname(w.cd), tail = path.sep + readingLag.apiWindowSidecarName(A) + '.tmp', o = fs.openSync, sy = fs.fsyncSync, rn = fs.renameSync, wf = fs.writeFileSync, cl = fs.closeSync, fds = new Set(), warnPrev = console.warn;
       const under = (p) => String(p).startsWith(dd + path.sep);
       const cnt = { opens: 0, syncs: 0, renames: 0, writes: 0 }, warned = [];
@@ -1711,12 +1711,12 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
       fs.closeSync = function (fd) { fds.delete(fd); return cl.call(fs, fd); };   // a number is forgotten at its close: a later file never inherits the refusal
       console.warn = (...a) => { warned.push(a.map(String).join(' ')); };
       let rep = null;
-      try { rep = eng.repairIdentityAnchors('hourly'); } finally { fs.openSync = o; fs.fsyncSync = sy; fs.renameSync = rn; fs.writeFileSync = wf; fs.closeSync = cl; console.warn = warnPrev; }
+      try { rep = await eng.repairIdentityAnchors('hourly'); } finally { fs.openSync = o; fs.fsyncSync = sy; fs.renameSync = rn; fs.writeFileSync = wf; fs.closeSync = cl; console.warn = warnPrev; }
       const temps = fs.readdirSync(w.cd).filter((n) => n.endsWith('.tmp')).length;
       return { rep, cnt, warned, temps, witness: w.sidecar(A, 'apiwin'), failSaid: warned.filter((l) => l.includes('identity repair failed')).length };
     };
     const fact = (x) => (x ? JSON.stringify({ sevenDay: x.sevenDay ?? null, producer: x.producer ?? null, seededBy: x.seededBy ?? null }) : 'null');   // the window as the guard judges it
-    const scene = (mod, tag) => {
+    const scene = async (mod, tag) => {
       const w = world(), am9 = w.a, done = quiet(); void tag;
       try {
         const A = am9.createSubscription({ name: 'Work' }).id;
@@ -1724,12 +1724,12 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
         seedAnchors(w, A, W_A);
         const eng = mkWith(w, mod);
         const memo0 = fact(eng.establishedWindows()[A]);   // the guard's memo, warmed before the passes
-        const f1 = pass(eng, w, A, 'EIO'), seen1 = fact(eng.establishedWindows()[A]), disk1 = fact(w.sidecar(A)), f2 = pass(eng, w, A, 'EIO');
-        const s3 = pass(eng, w, A, null), q4 = pass(eng, w, A, null);
+        const f1 = await pass(eng, w, A, 'EIO'), seen1 = fact(eng.establishedWindows()[A]), disk1 = fact(w.sidecar(A)), f2 = await pass(eng, w, A, 'EIO');
+        const s3 = await pass(eng, w, A, null), q4 = await pass(eng, w, A, null);
         return { f1, f2, s3, q4, memo0, seen1, disk1 };
       } finally { done(); }
     };
-    const R = scene(engMod, 'real');
+    const R = await scene(engMod, 'real');
     ok(R.f1.rep && R.f1.rep.error && R.f1.witness === null && R.f1.temps === 0 && R.f1.failSaid === 1 && R.f2.rep.error && R.f2.failSaid === 0,
       'B-574d (b) the hourly road: the witness\'s sync REFUSED (EIO) — the pass fails by its caller\'s road, NO witness on disk (the old state), no temp; said ONCE a failing stretch (the second failing pass says nothing)', { f1: [R.f1.rep && R.f1.rep.error, R.f1.failSaid, R.f1.witness, R.f1.temps], f2: R.f2.failSaid });
     ok(R.seen1 === R.disk1 && R.disk1 !== R.memo0, 'B-574d (b) …and the guard reads what is ON DISK after the failed pass (its memo dropped: the window as the disk has it, never as the failed pass meant it)', { seen: R.seen1, disk: R.disk1, memo0: R.memo0 });
@@ -1739,20 +1739,20 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
       'B-574d (a) AN AGREEING SET WRITES NOTHING: the hourly pass over what the last one wrote opens nothing for writing, syncs nothing, renames nothing, leaves no temp', R.q4.cnt);
     // the REDs
     const FLAG = "    if (!_identityRepairFailing) console.warn('[usage] identity repair failed:', e.message, '— said once until a pass succeeds');\n";
-    const RF = scene(compileAs('src/server/usage-pool-engine.js', anchored(ENG_SRC, FLAG, "    console.warn('[usage] identity repair failed:', e.message, '— said once until a pass succeeds');   // MUTANT: no stretch\n", 'the failing stretch')), 'flag-cut');
+    const RF = await scene(compileAs('src/server/usage-pool-engine.js', anchored(ENG_SRC, FLAG, "    console.warn('[usage] identity repair failed:', e.message, '— said once until a pass succeeds');   // MUTANT: no stretch\n", 'the failing stretch')), 'flag-cut');
     ok(RF.f2.failSaid === 1, 'RED (anchored copy: the stretch\'s flag cut): the second failing pass says it again — (b)\'s «once a failing stretch» goes red', { f1: RF.f1.failSaid, f2: RF.f2.failSaid });
     const WARM = '  try { _ownWin = null; _ownWinAt = 0; establishedWindows(); } catch { }';
-    const RM = scene(compileAs('src/server/usage-pool-engine.js', anchored(ENG_SRC, WARM, '  try { establishedWindows(); } catch { }', 'the memo dropped after a pass')), 'memo-kept');
+    const RM = await scene(compileAs('src/server/usage-pool-engine.js', anchored(ENG_SRC, WARM, '  try { establishedWindows(); } catch { }', 'the memo dropped after a pass')), 'memo-kept');
     ok(RM.seen1 !== RM.disk1, 'RED (anchored copy: the guard\'s memo kept over the failed pass): the guard serves what the pass meant, not the disk — (b)\'s read goes red', { seen: RM.seen1, disk: RM.disk1 });
     const AGREE = '    if (!apiwin || !(Number(apiwin.sevenDay) > 0) || weeklyNear(apiwin.sevenDay, api) === false) {';
     const rrMut = compileAs('src/reading-repair.js', anchored(RR_SRC, AGREE, '    if (true) {', 'the witness written only on a disagreement'));
     const entry = require.cache[RRpath], realRR = entry.exports;
-    let RA = null; try { entry.exports = rrMut; RA = scene(engMod, 'always-writes'); } finally { entry.exports = realRR; }
+    let RA = null; try { entry.exports = rrMut; RA = await scene(engMod, 'always-writes'); } finally { entry.exports = realRR; }
     ok(RA.q4.cnt.syncs > 0 || RA.q4.cnt.renames > 0, 'RED (anchored copy: the witness written on every pass): the agreeing pass writes and syncs — (a) goes red', RA.q4.cnt);
     // (b2) the slice's own read (F5, F6): a pass that RESTAMPS a window and THEN has its witness write refused — what it moved is archived (the
     // archive in a finally) and its rows ride the failure, handed on as changed (a verdict it wrote is applied). RED (anchored copy): the
     // archive written only when the loop finished
-    const rsScene = (appendCode = null, witnessCode = 'EIO') => {   // follow 3 (b3): null = the witness lands
+    const rsScene = async (appendCode = null, witnessCode = 'EIO') => {   // follow 3 (b3): null = the witness lands
       const w = world(), am9 = w.a, done = quiet();
       try {
         const C = am9.createSubscription({ name: 'Moved' }).id, W_C2 = slot(2, 20);
@@ -1761,31 +1761,31 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
         const eng = mkWith(w, engMod);
         // (主开发 r5013 (a)) the archive's append refused as well (placed for that one archive): the pass's OWN error and report must stand
         const ap0 = fs.appendFileSync; if (appendCode) fs.appendFileSync = function (p, ...a) { if (String(p).endsWith('readings-foreign-usage-cache.ndjson')) throw Object.assign(new Error(`${appendCode}: a placed refusal of the append`), { code: appendCode, syscall: 'write' }); return ap0.call(this, p, ...a); };
-        let f; try { f = pass(eng, w, C, witnessCode); } finally { fs.appendFileSync = ap0; }
+        let f; try { f = await pass(eng, w, C, witnessCode); } finally { fs.appendFileSync = ap0; }
         let arch = []; try { arch = fs.readFileSync(path.join(path.dirname(w.cd), 'archive', 'readings-foreign-usage-cache.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { }
         return { errText: (f.rep && f.rep.error) || '', err: !!(f.rep && f.rep.error), changed: !!(f.rep && f.rep.changed), rowRestamped: ((f.rep && f.rep.identities) || []).some((x) => x.key === C && x.sidecar === 'restamped'), stamped: (w.sidecar(C) || {}).sevenDay === W_C2, archived: arch.some((x) => x.key === C && x.action === 'restamped'), witness: f.witness };
       } finally { done(); }
     };
-    const RS = rsScene();
+    const RS = await rsScene();
     ok(RS.err && RS.stamped && RS.archived && RS.changed && RS.rowRestamped && RS.witness === null,
       'B-574d (b2) a pass that RESTAMPED a window before its witness write was refused: the restamp is ARCHIVED (the old window kept), its row rides the failure and the pass is handed on as changed (the verdict applied), no witness on disk', RS);
     const FIN = "    try { _appendArchive(archiveDir, 'readings-foreign-usage-cache.ndjson', archived); }\n    catch (ae) { if (!threw) { if (ae && typeof ae === 'object') ae.report = report; throw ae; } console.warn(`[usage-repair] the archive of what the failed pass moved could not be appended (${(ae && ae.code) || 'error'})`); }\n";
     const rrFin = compileAs('src/reading-repair.js', anchored(RR_SRC, "  finally {   // B-574d (F5): what was moved is archived even when a later write throws; (主开发 r5013 (a)) the append's own failure never replaces the pass's error and report\n" + FIN + '  }\n', "  finally { }\n  _appendArchive(archiveDir, 'readings-foreign-usage-cache.ndjson', archived);   // MUTANT: archived only when the loop finished\n", 'the archive in a finally'));
-    let RSM = null; try { entry.exports = rrFin; RSM = rsScene(); } finally { entry.exports = realRR; }
+    let RSM = null; try { entry.exports = rrFin; RSM = await rsScene(); } finally { entry.exports = realRR; }
     ok(RSM.stamped && !RSM.archived, 'RED (anchored copy: the archive only when the loop finished): the restamped window\'s old value is lost — (b2) goes red', RSM);
-    const RA2 = rsScene('ENOSPC');
+    const RA2 = await rsScene('ENOSPC');
     ok(RA2.err && RA2.errText.includes('EIO') && !RA2.errText.includes('ENOSPC') && RA2.changed && RA2.rowRestamped, 'B-574d (b2, 主开发 r5013 (a)) the archive\'s append refused TOO (ENOSPC): the pass\'s OWN error (the witness\'s EIO) and its report stand — the append\'s failure never replaces them', RA2);
     const rrBare = compileAs('src/reading-repair.js', anchored(RR_SRC, FIN, "    _appendArchive(archiveDir, 'readings-foreign-usage-cache.ndjson', archived);   // MUTANT: the append unwrapped\n", 'the append wrapped'));
-    let RAM = null; try { entry.exports = rrBare; RAM = rsScene('ENOSPC'); } finally { entry.exports = realRR; }
+    let RAM = null; try { entry.exports = rrBare; RAM = await rsScene('ENOSPC'); } finally { entry.exports = realRR; }
     ok(RAM.errText.includes('ENOSPC') && !RAM.changed, 'RED (anchored copy: the append unwrapped in the finally): its ENOSPC replaces the pass\'s own error and report — (b2)\'s r5013 (a) goes red', RAM);
     // (b3) B-574d follow 3 (the round's G3 (a)): a pass that SUCCEEDED (its witness landed) and whose archive append is then refused hands
     // its report on too — its restamp is applied (changed, its row), the append's own error the pass's failure. RED (anchored copy): follow
     // 2's finally — the append's error thrown bare, the pass handed on as «unchanged»
-    const RA3 = rsScene('ENOSPC', null);
+    const RA3 = await rsScene('ENOSPC', null);
     ok(RA3.err && RA3.errText.includes('ENOSPC') && RA3.changed && RA3.rowRestamped && RA3.stamped, 'B-574d follow 3 (b3) a pass that succeeded, its archive\'s append refused (ENOSPC): the append\'s error is the pass\'s failure AND its report rides it — handed on as changed, its restamped row with it (the verdict it wrote is applied)', RA3);
     const FIN2 = "    catch (ae) { if (!threw) { if (ae && typeof ae === 'object') ae.report = report; throw ae; } console.warn(";
     const rrBare2 = compileAs('src/reading-repair.js', anchored(RR_SRC, FIN2, "    catch (ae) { if (!threw) throw ae; console.warn(", 'the report rides the append\'s error'));   // stale-pins: kept — follow 2's catch in the RED copy on purpose
-    let RAN = null; try { entry.exports = rrBare2; RAN = rsScene('ENOSPC', null); } finally { entry.exports = realRR; }
+    let RAN = null; try { entry.exports = rrBare2; RAN = await rsScene('ENOSPC', null); } finally { entry.exports = realRR; }
     ok(RAN.errText.includes('ENOSPC') && !RAN.changed && !RAN.rowRestamped, 'RED (anchored copy: follow 2\'s finally — the append\'s error thrown bare): the pass that restamped is handed on as unchanged, its row lost — (b3) goes red', RAN);
   });
   // ── §9g THE LOW ROADS (verify r3 L-R1 / L-R2 / L-R3) ──
