@@ -943,6 +943,10 @@ console.log('㉔ B-f276 1a (lane bl-windows): an ended wake whose stash holds on
   const secondRun = async (deliverMod, tag) => {
     const X = cidOf(43);
     const R = rig(`kept1a-second-${tag}`, { kept: { [X]: RESTART }, deliverMod });
+    // 主开发 r10929 / r10934: the leg SAYS ITS ROAD — the hand-over's own answer (outcome and code), read where the resume line calls it, beside
+    // what the wake was told (the run 73bef3d58-20261209214158-both read «reopens 1, carried 0» with its posting mark LANDED: cause not known)
+    const hos = [], realHo = R.view.handOverWake;
+    R.view.handOverWake = async (...a) => { let ho = null; try { ho = await realHo.apply(R.view, a); return ho; } finally { hos.push({ ok: !!(ho && ho.ok), code: (ho && ho.code) || null, delivered: (ho && ho.delivered) || 0, why: ho && ho.why ? String(ho.why).slice(0, 160) : null }); } };
     R.deliver.registerStashGate((cid, e) => (e && e.about && e.about.keys && e.about.keys[0] === 'held/c1' ? { keep: true } : null));   // held for the whole scene
     R.deliver.stashFor(X, { source: 'channel', kind: 'notification', fromName: 'Ops', text: 'the kept receipt', about: { keys: ['held/c1'] } });
     R.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', reason: 'done', meta: { jobId: 'jb-k1', jobName: 'nightly', wake: 'result' } });
@@ -950,7 +954,8 @@ console.log('㉔ B-f276 1a (lane bl-windows): an ended wake whose stash holds on
     const before = R.reopens.length;
     R.result(X, 'jb-k2', 'second', 'the second result: 2 files');
     await R.at(3600e3 + 2 * 60e3);
-    const out = { before, reopens: R.reopens.length, carried: R.framesTo(X).filter((f) => f.text.includes('the second result')).length, keptCarried: R.framesTo(X).filter((f) => f.text.includes('the kept receipt')).length, wentBack: R.logs.filter((l) => /the clock went back/.test(l)).length };
+    const out = { before, reopens: R.reopens.length, carried: R.framesTo(X).filter((f) => f.text.includes('the second result')).length, keptCarried: R.framesTo(X).filter((f) => f.text.includes('the kept receipt')).length, wentBack: R.logs.filter((l) => /the clock went back/.test(l)).length,
+      told: R.wakes.filter((w) => w.cid === X).map((w) => ({ outcome: w.outcome, code: w.code || null, why: w.why ? String(w.why).slice(0, 160) : null })), handOver: hos };   // r10934: the road, named
     R.deliver.closeRetries();
     return out;
   };
