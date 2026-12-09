@@ -267,7 +267,7 @@ const linkedWorld = async (routesMod, cache) => {
 {
   // the three callers hand the reload their report (r2933 lens 3: the hourly and the person's road had no pin)
   const SV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
-  ok(!!(SV.includes("const rep = repairIdentityAnchors('boot', { since: settled && settled.since }); usage.reloadRateLimitCache?.(rep);") && SV.includes('if (rep && rep.changed) usage.reloadRateLimitCache?.(rep);') && ROUTES_SRC.includes('  try { reloadRateLimitCache(rep); } catch { }')), 'PIN: the boot\'s, the hourly and the person\'s identity repair each hand their report to the reload');
+  ok(!!(SV.includes("const rep = await repairIdentityAnchors('boot', { since: settled && settled.since }); usage.reloadRateLimitCache?.(rep);") && SV.includes('if (rep && rep.changed) usage.reloadRateLimitCache?.(rep);') && ROUTES_SRC.includes('  try { reloadRateLimitCache(rep); } catch { }')), 'PIN: the boot\'s, the hourly and the person\'s identity repair each hand their report to the reload');
 }
 // ═══ ⑧ r3016: A VERDICT IS NEVER LOST; at a start the copy is judged; the linked row itself ═══
 console.log('\n— ⑧ a verdict is never lost (held with a kept reply; no reply yet), a start judges the copy, the linked row itself leaves');
