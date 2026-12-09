@@ -828,12 +828,13 @@ await section('§12 THE RE-ATTACH LADDER\'s END (主开发 r6507 / r6510) — bo
     ok(none === false && ownerF === true && ownerG === true && onlyOwn === false && silentF === null && silentG === null && verdictOf(asked.every((b) => b === 'fuser' || b === 'pgrep')),
       '§12 THE RUNGS (the restore\'s own ownedP, through the hub\'s starter): both tools\' clean «none» ⇒ nobody (false); fuser naming a holder, or pgrep naming a process that is not one of this hub\'s own attach clients ⇒ owned (true); pgrep naming only this hub\'s own attach client ⇒ nobody; a fuser with NO answer, or a pgrep with no answer ⇒ NO answer (null) — never «gone»',
       { none, ownerF, ownerG, onlyOwn, silentF, silentG });
-    // RED: the boot's own rule (ownedP alone) reads a silent fuser + pgrep's «none» as nobody — the ladder would END a session on it
-    const BRX = require(MUTX.write('src/server/boot-restore.js', editAnchor(read('src/server/boot-restore.js'), '  return v === false && fuserSilent ? null : v;\n', '  return v;\n', 'src/server/boot-restore.js'), 'ladder-ownedp-alone'));
+    // RED: the release's two rungs (ownedP let pgrep's «none» stand after a silent fuser — r10889 T1 carried law 1 into ownedP itself) read a
+    // silent fuser + pgrep's «none» as nobody — the ladder would END a session on it
+    const BRX = require(MUTX.write('src/server/boot-restore.js', editAnchor(read('src/server/boot-restore.js'), 'if (noAnswer(r)) return null; if (!rung2) return false;', 'if (!rung2) return noAnswer(r) ? null : false;', 'src/server/boot-restore.js'), 'ladder-release-two-rungs'));
     const AX = BRX.create({ rootDir: W.d, PORT: 0, BUFFERS_DIR: W.BUF, META_DIR: W.META, SOCKETS_DIR: W.SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => {}, setupSessionPty: () => {}, readSessionMeta: () => null, writeSessionMeta: () => {}, deleteSessionMeta: () => {}, broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => {} });
     void AX; table = { fuser: { timedOut: true }, pgrep: { code: 1, stdout: '' } };
     const redSilent = await OPS.provide({}).socketOwnedNow(sp);
-    ok(redSilent === false, '§12 RED CONTROL (a copy: ownedP\'s answer alone — the boot\'s rule): a fuser with no answer and pgrep\'s «none» read NOBODY — a live session the ladder could end', redSilent);
+    ok(redSilent === false, '§12 RED CONTROL (a copy: the release\'s two rungs — pgrep\'s «none» standing after a silent fuser): a fuser with no answer and pgrep\'s «none» read NOBODY — a live session the ladder could end', redSilent);
     api(W);   // the real instance provides its parts again (a later create replaces the copy's)
   } finally { CS.setChildStarter(null); }
   // (1) THE RECORD — the session left the live list first (the stopped list's live check reads it), then the record is kept

@@ -317,19 +317,26 @@ try {
         mute = m; let t; try { t = await logged(async () => M3.X.api.reprobePending()); } finally { mute = null; process.env.PATH = P0; }
         noReply.push({ kind, t: t.r, asked: rec.slice(q), said: t.lines.filter((l) => l.startsWith('[child] ') && l.includes("through the hub's starter")) });
       }
-      ok(gateOf(noReply.every((x) => x.t.open.length === 4 && !x.t.alive.length && !x.t.dead.length && !x.t.duplicate.length && x.asked.length === 8)) && signals.length === s0 && gateOf(socks.every((x) => fs.existsSync(x.sockPath) && fs.existsSync(x.meta))) && direct.length === d0,
-        `NO REPLY is never evidence — ${noReply.map((x) => x.kind).join(' / ')}: each pass asks its eight, leaves all four pending, retires nothing, signals nothing, starts nothing here`, noReply.map((x) => ({ kind: x.kind, t: x.t, asked: x.asked.length })));
+      // r10889 (T1, lane hub-loop-stalls): the second rung is asked only after the first answered «nobody» — a pass whose first rung gets no
+      // reply asks four (one a socket); the pass where fuser answers its clean none asks the second rung too (eight)
+      const askedOf = (x) => (x.kind === 'fuser none, pgrep 3' ? 8 : 4);
+      ok(gateOf(noReply.every((x) => x.t.open.length === 4 && !x.t.alive.length && !x.t.dead.length && !x.t.duplicate.length && x.asked.length === askedOf(x))) && signals.length === s0 && gateOf(socks.every((x) => fs.existsSync(x.sockPath) && fs.existsSync(x.meta))) && direct.length === d0,
+        `NO REPLY is never evidence — ${noReply.map((x) => x.kind).join(' / ')}: each pass asks its first rung of the four (the second only after a clean «nobody»: ${noReply.map((x) => x.asked.length).join(' / ')}), leaves all four pending, retires nothing, signals nothing, starts nothing here`, noReply.map((x) => ({ kind: x.kind, t: x.t, asked: x.asked.length })));
       const said = noReply[0].said, WORD = { silence: 'none in 2000 ms', EAGAIN: 'EAGAIN', overflow: 'OVERFLOW', reject: 'REJECTED' };
-      ok(said.length === 8 && gateOf(socks.every((x) => ['fuser', 'pgrep'].every((p) => said.some((l) => l.startsWith(`[child] ${p} ${x.sock}: no answer through the hub's starter (${WORD[KIND_OF[x.sock]]}) — no answer, never a kill`)))))
-        && verdictOf(noReply.slice(1).every((x) => !x.said.length)), `…and SAID by its kind, once per (program, socket) — ${said.length} lines on the first pass (silence / EAGAIN / OVERFLOW / REJECTED), none again`, noReply.map((x) => x.said));
+      ok(said.length === 4 && gateOf(socks.every((x) => said.some((l) => l.startsWith(`[child] fuser ${x.sock}: no answer through the hub's starter (${WORD[KIND_OF[x.sock]]}) — no answer, never a kill`)))) && !said.some((l) => l.startsWith('[child] pgrep '))
+        && verdictOf(noReply.slice(1).every((x) => (x.kind === 'fuser none, pgrep 3' ? x.said.length === 4 && x.said.every((l) => l.startsWith('[child] pgrep ')) : !x.said.length))),
+        `…and SAID by its kind, once per (program, socket) — ${said.length} lines on the first pass (silence / EAGAIN / OVERFLOW / REJECTED: the first rung's; the second never asked), none again but the second rung's own the first time it is asked (fuser none, pgrep 3)`, noReply.map((x) => x.said));
       ok(gateOf(noReply[4].asked.every((x) => !('envAdd' in x.o))) && verdictOf(noReply[0].asked.every((x) => x.o.envAdd && x.o.envAdd.PATH === process.env.PATH)), 'no PATH in the hub\'s env ⇒ no PATH sent (the starter\'s own) — never an empty one', noReply[4].asked.map((x) => x.o));
       // (f) RED (r4793): the tip da7320225's reading — through runViaStarter's table — reads an output past the buffer, a run that rejects
       // and an end with neither a number nor a signal as exit 1, «nobody owns it»: three live sockets retired as dead
       const TIP3 = C3.tip, TIPKIND = { [TIP3.over.sock]: 'overflow', [TIP3.rej.sock]: 'reject', [TIP3.noexit.sock]: 'no-exit' };
       mute = (cmd, args) => kindAnswer(TIPKIND[sockOf(args)], cmd);
       let tipT; try { tipT = await logged(async () => TIP3.X.api.reprobePending()); } finally { mute = null; }
-      ok(tipT.r.dead.slice().sort().join() === [TIP3.over.sock, TIP3.rej.sock, TIP3.noexit.sock].sort().join() && ![TIP3.over, TIP3.rej, TIP3.noexit].some((x) => fs.existsSync(x.sockPath)),
-        `RED: the tip's reading through runViaStarter's table — an output past the buffer, a run that rejects, an end with no number and no signal each read as «nobody owns it»: ${tipT.r.dead.length} sockets retired as dead`, tipT.r);
+      // r10889 (T3, lane hub-loop-stalls): the second rung's «none» counts only when it is a clean one — the rejected run's exit 1 carries the
+      // rejection's words on its error stream, so its «none» is no answer even through that table; the two silent misreads still retire
+      ok(tipT.r.dead.slice().sort().join() === [TIP3.over.sock, TIP3.noexit.sock].sort().join() && ![TIP3.over, TIP3.noexit].some((x) => fs.existsSync(x.sockPath))
+        && tipT.r.open.includes(TIP3.rej.sock) && fs.existsSync(TIP3.rej.sockPath),
+        `RED: the tip's reading through runViaStarter's table — an output past the buffer and an end with no number and no signal each read as «nobody owns it»: ${tipT.r.dead.length} sockets retired as dead (the rejected run's words keep its own «none» no answer since r10889 T3: open)`, tipT.r);
       // (b) THE STARTER ANSWERS — every question asked of it, none started from this process; their bounds, buffer and PATH as runChild's
       const v = await husk(M3.dOld), q0 = rec.length, d1 = direct.length;
       const b = await logged(async () => M3.X.api.reprobePending());

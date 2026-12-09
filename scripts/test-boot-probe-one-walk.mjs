@@ -8,13 +8,16 @@
 //      planted back (scripts/lib/probe-walk-fakes.mjs todaysPass): one walk a survivor and a second one for each not held (32).
 //   ② NO ANSWER RETIRES NOBODY: (a) a placed SLOW WALKER (a fuser that waits — never load) past the walk's own bound: every survivor
 //      unanswered, adopted alive and probe-pending, none retired; the walker was the hub's own child, ended at its bound by the hub's
-//      handle, and nothing else was signalled (a bystander of the suite's still runs; no signal from this process). (b) THE CEILING
+//      handle, and nothing else was ended (the bystander alive — what that witness proves: the walker is ended through the child's own
+//      handle) — RED (r10889 T2) a copy reading a call with no answer as «nobody»: live sockets retired. (b) THE CEILING
 //      UNDER THE PASS's CAP: a bound past the cap ends at the cap's moment — RED a copy whose walk does not stop at the cap: the walker
-//      outlives the pass. (c) A walk that FAILS (the tool's own fault, 2): every survivor unanswered, no second rung asked. (d) A walk
+//      outlives the pass. (c) A walk that FAILS (the tool's own fault, 2): every survivor unanswered, no second rung asked — RED the same
+//      copy: retired. (d) A walk
 //      that LEAVES NAMES OUT: those survivors unanswered and kept, the named ones settled — RED a copy reading a left-out name as
 //      «nobody»: live sockets retired.
 //   ③ A NAME's VERDICT BY AN EXACT COMPARISON OF THAT NAME: (a) the PURE reads (fuserBlocks, pgrepHeld) over placed answers — a name
-//      that begins another, a word of the tool's own, a name left out, this hub's own attach clients; (b) THE REAL TOOLS over sockets
+//      that begins another, a word of the tool's own, a name left out, this hub's own attach clients — RED (r10889 T2) a one-point copy
+//      whose block opens on a name that only BEGINS the line (the whole name and its colon dropped); (b) THE REAL TOOLS over sockets
 //      whose folder holds a dot, a plus, a bracket and a blank: a file this process holds (fuser), a process whose command line names a
 //      socket exactly (pgrep), and a DECOY whose command line only the raw pattern of a third socket would match — alive, alive, dead.
 //      RED today's pass over the same scene: the true holder missed (its raw pattern reads the plus and the bracket) and the decoy taken.
@@ -22,6 +25,11 @@
 //      whose name is not printable ASCII: no walk started, every survivor unanswered, said once.
 //   ⑤ THE ANSWER's SIZE: a placed answer of the measure's shape (56 names, 52 rows) and of 2 000 names — its bytes and its read,
 //      PRINTED (never judged).
+//   ⑥ (r10889 T1) LAW 1 IN THE RE-PROBE: a survivor the pass left pending is asked again after the listen; a first rung with NO answer
+//      is no answer there too — its socket stays pending (asked again at the re-probe's own next turn), never retired on the second rung's
+//      «none». RED the release's two rungs planted back (the second rung's «none» stands after a silent first): retired.
+//   ⑦ (r10889 T3) THE SECOND RUNG's «NONE» ONLY A CLEAN ONE: a pgrep that exits 1 with its usage text (a tool that does not know the flag)
+//      is no answer — in the walk and in the re-probe; RED a copy taking it as «none»: retired.
 // Run: node scripts/test-boot-probe-one-walk.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -144,6 +152,7 @@ grep -qxF "P $(basename "$last")" "$T" && { echo 4344; exit 0; }; exit 1
   }
 
   console.log('② NO ANSWER RETIRES NOBODY');
+  const NOANS_NOBODY = copyWith('    if (noAnswer(r)) continue;\n    for (const [n, v] of fuserBlocks(', '    if (noAnswer(r)) { for (const n of call) got.set(n, false); continue; }\n    for (const [n, v] of fuserBlocks(', 'no-answer-read-as-nobody');
   {
     const PF = path.join(ROOT, 'walker-pid');
     // a program that WAITS (never load): it says its pid and its parent, then sleeps
@@ -161,12 +170,19 @@ grep -qxF "P $(basename "$last")" "$T" && { echo 4344; exit 0; }; exit 1
         `a walker past the walk's own bound (700 ms): the pass ends at the bound, never at the cap (capped: ${out.capped}; ${ms} ms, said) — every survivor unanswered (fuser)`, { ms, capped: out.capped, unanswered: [...out.unanswered] });
       const gone = !!w && await until(() => !alive(w.pid), 2 * TLS.KILL_AFTER_MS);
       ok(!!w && w.ppid === process.pid && gone, `the walker was the hub's own child (its parent ${w && w.ppid}, the hub ${process.pid}), ended at its bound by the hub's own handle`, w);
-      ok(signals.length === s0 && alive(by.pid), 'NOTHING ELSE IS SIGNALLED: no signal sent by this process; a bystander of the suite\'s still runs', signals.slice(s0));
+      ok(signals.length === s0 && alive(by.pid), 'NOTHING ELSE IS ENDED: the bystander of the suite\'s still runs (what this witness proves — the walker is ended through the child\'s own handle, which no signal of this process carries)', signals.slice(s0));
       const t = await withEnv({}, () => X.api.restoreSessions());
       const pend = X.api.probePending();
       ok(X.activeSessions.size === 6 && socks.every((s) => pend.has(s.sock) && fs.existsSync(s.sockPath) && fs.existsSync(s.meta)) && !t.lines.some((l) => /Dead socket/.test(l)),
         'NONE RETIRED: all six adopted alive and probe-pending (asked again after the listen), every socket and record in place', { live: X.activeSessions.size, pend: [...pend.keys()] });
       by.kill('SIGKILL');
+      // RED (r10889 T2): a copy reading a call with NO answer as «nobody» for its names — the second rung then reads its «none»
+      const R = instance(NOANS_NOBODY, path.join(ROOT, 'slow-red')); const rs = [1, 2, 3].map((n) => R.add(n));
+      fs.rmSync(PF, { force: true });
+      await withEnv({ bin: slowBin, env: { VIBESPACE_ONE_WALK_MS: '700', VIBESPACE_PROBE_CAP_MS: '6000' } }, () => R.api.probeSockets());
+      const rw = walker(); if (rw) walkers.push(rw);
+      await withEnv({}, () => R.api.restoreSessions());
+      ok(rs.every((x) => !fs.existsSync(x.sockPath)), `RED (a copy reading a call with no answer as «nobody»): the walker past its bound, and every live socket retired (${rs.filter((x) => !fs.existsSync(x.sockPath)).length} of 3)`);
     }
     // (b) the walk's bound is a ceiling UNDER the pass's cap: a bound past the cap ends at the cap's moment
     {
@@ -198,6 +214,10 @@ grep -qxF "P $(basename "$last")" "$T" && { echo 4344; exit 0; }; exit 1
       await withEnv({}, () => X.api.restoreSessions());
       ok(out.unanswered.size === 4 && calls(LOG).join() === 'fuser' && X.activeSessions.size === 4 && socks.every((s) => fs.existsSync(s.sockPath)),
         'a walk that FAILS (exit 2): every survivor unanswered and adopted, no second rung asked, nothing retired', { unanswered: [...out.unanswered], calls: calls(LOG) });
+      const R = instance(NOANS_NOBODY, path.join(ROOT, 'fault-red')); const rs = [1, 2, 3, 4].map((n) => R.add(n));
+      await withEnv({ bin }, () => R.api.probeSockets());
+      await withEnv({}, () => R.api.restoreSessions());
+      ok(rs.every((x) => !fs.existsSync(x.sockPath)), `RED (the same copy: a failed walk read as «nobody»): every socket retired (${rs.filter((x) => !fs.existsSync(x.sockPath)).length} of 4)`);
     }
     // (d) a walk that LEAVES NAMES OUT: the named settle, the rest stay
     {
@@ -229,6 +249,12 @@ exit 1
     const fb = W.fuserBlocks ? W.fuserBlocks(text, [A, AX, B, C]) : new Map();
     ok(fb.get(AX) === true && fb.get(A) === false && fb.get(B) === true && !fb.has(C),
       'fuserBlocks: each name by its WHOLE name and colon (a name that begins another is not taken for it), a row on its line or under it, a word of the tool\'s own owns no row, a name with no line of its own: no entry (no answer)', Object.fromEntries(fb));
+    {   // RED (r10889 T2): ONE POINT of the rule — the block opens on the first name that only BEGINS the line (the whole name and its colon dropped)
+      const HEAD = "if (line && !/^\\s/.test(line)) for (let c = line.indexOf(':'); c > 0; c = line.indexOf(':', c + 1)) { const nx = line[c + 1]; if ((nx === undefined || nx === ' ' || nx === '\\t') && want.has(line.slice(0, c))) head = line.slice(0, c); }";
+      const BEGINS = copyWith(HEAD, "if (line && !/^\\s/.test(line)) for (const n of want) if (head === null && line.startsWith(n)) head = n;", 'name-only-begins-the-line');
+      const rb = BEGINS.oneWalk.fuserBlocks(text, [A, AX, B, C]);
+      ok(rb.get(A) === true && !rb.has(AX), `RED (a block opened on a name that only begins the line): ${A.slice(-17)} read as held by the row of ${AX.slice(-19)}, which gets no entry`, Object.fromEntries(rb));
+    }
     const ph = W.pgrepHeld ? W.pgrepHeld(`4242 dtach -A ${A} -Ez sh\n 77 dtach -a ${B}\n4243 sleep 61 /d/aXb/sockets/cw-3-1760480003000\n`, [A, B, C], new Set([77])) : new Map();
     ok(ph.get(A) === true && ph.get(B) === false && ph.get(C) === false, 'pgrepHeld: a line holding the name\'s own characters (never a line of this hub\'s own attach clients; a line only a pattern would read is none)', Object.fromEntries(ph));
     ok(W.ereQuote && W.ereQuote('/a.b+[c] (d)|e*?^$\\') === '/a\\.b\\+\\[c\\] \\(d\\)\\|e\\*\\?\\^\\$\\\\', 'ereQuote: every mark the pattern would read quoted', W.ereQuote && W.ereQuote('/a.b+[c] (d)|e*?^$\\'));
@@ -286,6 +312,50 @@ exit 1
       const yes = [...got.values()].filter(Boolean).length;
       ok(got.size === count && yes === held, `${count} names, ${held} held: the answer ${Buffer.byteLength(s.err)} bytes on stderr and ${Buffer.byteLength(s.out)} on stdout, read in ${ms.toFixed(2)} ms (one pass over its lines)`, { size: got.size, yes });
     }
+  }
+
+  console.log('⑥ LAW 1 IN THE RE-PROBE (r10889 T1): a first rung with no answer is no answer after the listen too');
+  {
+    // fuser's own fault (2) at every ask — the walk's and the re-probe's; pgrep's clean «none»
+    const bin = binOf('reprobe-silent', { fuser: '#!/bin/sh\necho "fuser: a fault of its own" >&2\nexit 2\n', pgrep: '#!/bin/sh\nexit 1\n' });
+    const scene = async (BRm, tag) => {
+      const X = instance(BRm, path.join(ROOT, 'reprobe-' + tag)); const socks = [1, 2].map((n) => X.add(n));
+      await withEnv({ bin }, () => X.api.probeSockets());
+      await withEnv({}, () => X.api.restoreSessions());
+      const pend0 = [...X.api.probePending().keys()].sort().join();
+      const { r: tally } = await withEnv({ bin }, () => X.api.reprobePending());
+      return { X, socks, pend0, tally, kept: socks.filter((x) => fs.existsSync(x.sockPath)).length, pend1: [...X.api.probePending().keys()].sort().join() };
+    };
+    const tip = await scene(BR, 'tip');
+    ok(tip.pend0 === tip.socks.map((x) => x.sock).sort().join() && tip.tally && tip.tally.dead.length === 0 && tip.tally.open.length === 2 && tip.kept === 2 && tip.pend1 === tip.pend0,
+      `the pass left both pending; the re-probe's first rung gave NO answer: both stay adopted and pending (open ${tip.tally && tip.tally.open.length}, dead ${tip.tally && tip.tally.dead.length}) — asked again at the re-probe's own next turn, never faster`, { pend0: tip.pend0, tally: tip.tally, kept: tip.kept });
+    const RELEASE = copyWith('if (noAnswer(r)) return null; if (!rung2) return false;', 'if (!rung2) return noAnswer(r) ? null : false;', 'release-two-rungs');
+    const red = await scene(RELEASE, 'red');
+    ok(red.tally && red.tally.dead.length === 2 && red.kept === 0, `RED (the release's two rungs planted back: the second rung's «none» stands after a silent first): both retired at the re-probe (dead ${red.tally && red.tally.dead.length}, kept ${red.kept})`, { tally: red.tally });
+  }
+
+  console.log('⑦ THE SECOND RUNG\'s «NONE» ONLY A CLEAN ONE (r10889 T3)');
+  {
+    // fuser: nobody holds any (the walk's blocks with no rows; a single ask exits 1 silently); pgrep: its usage text and exit 1
+    const bin = binOf('usage', {
+      fuser: '#!/bin/sh\nif [ "$1" = -a ]; then shift 2; for n; do printf \'%s:\\n\' "$n" >&2; done; exit 1; fi\nexit 1\n',
+      pgrep: '#!/bin/sh\necho "pgrep: invalid option -- \'a\'" >&2\necho "Usage: pgrep [-flnovx] PATTERN" >&2\nexit 1\n',
+    });
+    const scene = async (BRm, tag) => {
+      const X = instance(BRm, path.join(ROOT, 'usage-' + tag)); const socks = [1, 2, 3].map((n) => X.add(n));
+      const { r: out } = await withEnv({ bin }, () => X.api.probeSockets());
+      await withEnv({}, () => X.api.restoreSessions());
+      const kept1 = socks.filter((x) => fs.existsSync(x.sockPath)).length;
+      const { r: tally } = await withEnv({ bin }, () => X.api.reprobePending());
+      return { out, kept1, tally, kept2: socks.filter((x) => fs.existsSync(x.sockPath)).length };
+    };
+    const tip = await scene(BR, 'tip');
+    ok(tip.out.unanswered.size === 3 && [...tip.out.unanswered.values()].every((q) => q === 'pgrep') && tip.kept1 === 3,
+      `the walk: a pgrep that exits 1 with its usage text is NO answer — all three unanswered (pgrep), kept (${tip.kept1})`, { unanswered: [...tip.out.unanswered] });
+    ok(tip.tally && tip.tally.dead.length === 0 && tip.tally.open.length === 3 && tip.kept2 === 3, `the re-probe: the same second rung is no answer there too — all three open, kept (${tip.kept2})`, tip.tally);
+    const RAW = copyWith('    if (noAnswer(g) || !cleanNone(g)) continue;', '    if (noAnswer(g)) continue;', 'usage-text-as-none');
+    const red = await scene(RAW, 'red');
+    ok(red.kept1 === 0, `RED (a copy taking the usage text's exit as «none»): every socket retired by the walk (kept ${red.kept1})`);
   }
 } catch (e) {
   fail++; console.error('  ✗ the suite threw: ' + ((e && e.stack) || e));
