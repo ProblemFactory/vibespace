@@ -80,7 +80,7 @@ try {
     const s2 = wd.state(), notReadLine = lg.lines.find((l) => /was not read/.test(l)) || '', statusesAt2 = todos.statuses.length;
     await wd.tick();
     const s3 = wd.state(); wd.stop();
-    ok(todos.items.length === 1 && todos.items[0].k === W.INBOX_KEY && todos.items[0].origin === 'server' && /^The disk outside the home is 75% used — about 15\.0 of the 20\.0 GB its cluster allows this instance$/.test(todos.items[0].text) && s1.ep === 'on',
+    ok(todos.items.length === 1 && todos.items[0].k === W.INBOX_KEY && todos.items[0].origin === 'server' && /^The disk outside the home: 75% used at 2026-12-08 20:01 UTC — about 15\.0 of the 20\.0 GB its cluster allows this instance$/.test(todos.items[0].text) && s1.ep === 'on',
       'at 75 % ONE item opens: about 15.0 of the 20.0 GB its cluster allows this instance', { text: todos.items[0] && todos.items[0].text, s1 });
     ok(/^\[disk\] the disk outside the home was not read \(no answer in 120 s\) — the last reading: about 15\.0 of 20\.0 GB at 2026-12-08T20:01:00\.000Z$/.test(notReadLine) && s2.last.used === 15 * G && s2.notRead.why === 'no answer in 120 s' && s2.ep === 'on' && statusesAt2 === 0 && !/\b0\.0 GB\b/.test(notReadLine),
       'LAW 2: a walk NOT READ is said with its reason, the last reading and its time — the figure kept, never a nought, the episode neither opened nor closed', { notReadLine, s2 });
@@ -155,10 +155,10 @@ try {
     const openOnes = (store) => disk(store).filter((i) => i.status === 'open');
     // FRESH POD × NOTHING: the episode opens ONE item, by its own key
     const s1 = storeAt('fresh'); await start(s1, { pcts: [75] });
-    ok(openOnes(s1).length === 1 && openOnes(s1)[0].itemKey === DP.ITEM_KEY && /is 75% used/.test(openOnes(s1)[0].text), 'fresh pod × nothing: ONE item opens, filed by its own key', disk(s1).map((i) => [i.itemKey, i.status, i.text]));
+    ok(openOnes(s1).length === 1 && openOnes(s1)[0].itemKey === DP.ITEM_KEY && /: 75% used/.test(openOnes(s1)[0].text), 'fresh pod × nothing: ONE item opens, filed by its own key', disk(s1).map((i) => [i.itemKey, i.status, i.text]));
     // HUB RESTART × AN OPEN ITEM, at a higher figure: no second item — the one item is adopted and its figure redrawn. RED: filed with no key
     const s2 = storeAt('restart'); await start(s2, { pcts: [72] }); await start(s2, { pcts: [78] });
-    ok(disk(s2).length === 1 && openOnes(s2).length === 1 && /is 78% used/.test(openOnes(s2)[0].text), 'hub restart × an open item at 72 %, the next start reads 78 %: NO second item — the one item adopted, its figure redrawn', disk(s2).map((i) => [i.status, i.text]));
+    ok(disk(s2).length === 1 && openOnes(s2).length === 1 && /: 78% used/.test(openOnes(s2)[0].text), 'hub restart × an open item at 72 %, the next start reads 78 %: NO second item — the one item adopted, its figure redrawn', disk(s2).map((i) => [i.status, i.text]));
     const nokey = copyOf('nokey', { 'src/server/disk-pressure-watch.js': [["todos.add(INBOX_KEY, { itemKey: key, origin: 'server',", "todos.add(INBOX_KEY, { origin: 'server',"]] });
     const s2r = storeAt('restart-red'); await start(s2r, { pcts: [72], mod: nokey.W }); await start(s2r, { pcts: [78], mod: nokey.W });
     ok(openOnes(s2r).length === 2, 'RED (filed by its words, no key, in a copy): the restart files a SECOND item beside the first, which nothing resolves (the law above bites)', disk(s2r).map((i) => [i.status, i.text]));
@@ -170,7 +170,7 @@ try {
     ok(afterBlind === 1 && openOnes(s3).length === 0 && disk(s3)[0].status === 'done' && disk(s3)[0].resolvedBy === 'agent', 'rebuilt pod × an open item, the new layer at 3 %: a walk NOT read resolves nothing; the first READ walk resolves the item', { afterBlind, items: disk(s3).map((i) => [i.status, i.resolvedBy]) });
     const blindStart = copyOf('noadopt', { 'src/server/disk-pressure-watch.js': [["    const it = store === 'answers' ? found(DP.ITEM_KEY) : null;", '    const it = null;']] });
     const s3r = storeAt('rebuilt-red'); await start(s3r, { pcts: [75] }); await start(s3r, { pcts: [3], mod: blindStart.W });
-    ok(openOnes(s3r).length === 1 && /is 75% used/.test(openOnes(s3r)[0].text), 'RED (no look at the store at the start, in a copy): the rebuilt pod at 3 % leaves «75 % used … resolves itself below 60 %» open for good (the law above bites)');
+    ok(openOnes(s3r).length === 1 && /: 75% used/.test(openOnes(s3r)[0].text), 'RED (no look at the store at the start, in a copy): the rebuilt pod at 3 % leaves «75 % used … resolves itself below 60 %» open for good (the law above bites)');
     // LIMIT CHANGED (a rebuilt pod with a raised limit) × AN OPEN ITEM: 15 GB of the new 40 GB is under the off line — resolved
     const s4 = storeAt('limit-changed'); await start(s4, { pcts: [75] }); await start(s4, { limit: String(40 * G), pcts: [0], used: 15 * G });
     ok(openOnes(s4).length === 0 && disk(s4)[0].status === 'done', 'limit changed × an open item: 15 GB of a raised 40 GB limit reads 37.5 % — the item resolves', disk(s4).map((i) => [i.status, i.text]));
@@ -183,18 +183,18 @@ try {
     // LIMIT REMOVED × A DISMISSED ITEM: left as its person left it (not redrawn, not reopened) and marked ended by the watch, so no
     // later start takes it for a live episode
     const s5d = storeAt('limit-removed-dismissed'); await start(s5d, { pcts: [75] }); s5d.setStatus(disk(s5d)[0].id, 'dismissed', 'user'); await start(s5d, { limit: null });
-    ok(openOnes(s5d).length === 0 && disk(s5d)[0].status === 'done' && disk(s5d)[0].resolvedBy === 'agent' && /is 75% used/.test(disk(s5d)[0].text), 'limit removed × a dismissed item: not reopened, not redrawn — marked ended by the watch', disk(s5d).map((i) => [i.status, i.resolvedBy, i.text]));
+    ok(openOnes(s5d).length === 0 && disk(s5d)[0].status === 'done' && disk(s5d)[0].resolvedBy === 'agent' && /: 75% used/.test(disk(s5d)[0].text), 'limit removed × a dismissed item: not reopened, not redrawn — marked ended by the watch', disk(s5d).map((i) => [i.status, i.resolvedBy, i.text]));
     // HUB RESTART × A DISMISSED ITEM, the figure still over the off line: the episode goes on and the item is NEVER opened again inside
     // it. RED: a start verdict blind to its person's hand
     const s6 = storeAt('dismissed'); await start(s6, { pcts: [75] }); s6.setStatus(disk(s6)[0].id, 'dismissed', 'user'); const w6 = await start(s6, { pcts: [80, 90] });
     ok(openOnes(s6).length === 0 && disk(s6)[0].status === 'dismissed' && w6.state().ep === 'on', 'hub restart × an item its person dismissed, the figure at 80 then 90 %: the episode goes on, the item is never opened again inside it', disk(s6).map((i) => [i.status, i.text]));
-    const deafToPerson = copyOf('person-blind', { 'src/disk-pressure.js': [["  } else if (item === 'ended') seen = true;", '  } else if (false) seen = true;']] });
+    const deafToPerson = copyOf('person-blind', { 'src/disk-pressure.js': [["    if (mark && mark.fact === fact && (cover === fact || thisCall)) cover = fact;", '    if (false) cover = fact;']] });
     const s6r = storeAt('dismissed-red'); await start(s6r, { pcts: [75] }); s6r.setStatus(disk(s6r)[0].id, 'dismissed', 'user'); await start(s6r, { pcts: [80], mod: deafToPerson.W });
     ok(openOnes(s6r).length === 1, 'RED (the start blind to its person\'s dismissal, in a copy): the dismissed item is opened again inside its own episode (the law above bites)');
     // REBUILT POD × A DISMISSED ITEM under the off line: its episode is over (ended by the watch); the next crossing opens it again
     const s7 = storeAt('dismissed-over'); await start(s7, { pcts: [75] }); s7.setStatus(disk(s7)[0].id, 'dismissed', 'user'); await start(s7, { pcts: [20] });
     const endedBy = disk(s7)[0].resolvedBy; await start(s7, { pcts: [76] });
-    ok(endedBy === 'agent' && openOnes(s7).length === 1 && disk(s7).length === 1 && /is 76% used/.test(openOnes(s7)[0].text), 'rebuilt pod × a dismissed item under the off line: its episode ends; the next crossing is a new episode — the same one item opens again', { endedBy, items: disk(s7).map((i) => [i.status, i.text]) });
+    ok(endedBy === 'agent' && openOnes(s7).length === 1 && disk(s7).length === 1 && /: 76% used/.test(openOnes(s7)[0].text), 'rebuilt pod × a dismissed item under the off line: its episode ends; the next crossing is a new episode — the same one item opens again', { endedBy, items: disk(s7).map((i) => [i.status, i.text]) });
     for (const s of stores) s.stop();
   }
 
@@ -237,7 +237,7 @@ try {
     const epOf = (st) => st.items.find((i) => i.itemKey === DP.ITEM_KEY) || { detail: '' }, saysBlind = (st) => /The walks after it could not be read/.test(epOf(st).detail);
     const sb = todosStub(), rb = await runWatch(sb, [readW(15), blindW(), readW(15.2)], W, (st) => ({ blind: saysBlind(st), lines: epOf(st).detail.split('\n') }));
     ok(rb.seen[1].blind && rb.seen[1].lines.includes('The figure was read at 2026-12-09T04:01:00.000Z.') && rb.seen[1].lines.includes('The walks after it could not be read (no answer in 120 s).') && !rb.seen[2].blind && sb.items.length === 1, '(b) inside an open episode the item says its figure\'s time and that the walks after it were not read; M1: the first walk that READS takes the sentence away (a 1-point move, under the redraw step)', rb.seen.map((x) => x && x.blind));
-    const stale = copyOf('blind-stays', { 'src/disk-pressure.js': [['    if (!mark || mark.blind !== !read || (read && moved)) act = \'redraw\';', '    if (!mark || (!read && mark.blind !== true) || (read && moved)) act = \'redraw\';']] });
+    const stale = copyOf('blind-stays', { 'src/disk-pressure.js': [['mark.lastRead !== read ||', '(!read && mark.lastRead !== read) ||']] });
     const sbr = todosStub(), rbr = await runWatch(sbr, [readW(15), blindW(), readW(15.2)], stale, (st) => saysBlind(st));
     ok(rbr.seen[2] === true, 'RED (only the step rule, in a copy): after the walk that read, the item still says the walks after its figure could not be read (the law above bites)');
     // (c) ONE item of its own key for a blind watch with no episode — after NOT_READ_TELL blind walks in a row, never a second; resolved by
@@ -251,8 +251,8 @@ try {
     ok(unOf(sf).length === 1 && rf.seen.slice(2).every((s) => s === 'open') && sf.statuses.length === 0, '(c) it does not flap: a walk that reads once in four leaves the one item open — never resolved, never filed anew', rf.seen);
     // ONE ITEM FOR ONE FACT: inside an open episode, blind walks file no blind item — the episode's item already says it
     const se = todosStub(); await runWatch(se, [readW(15), blindW(), blindW(), blindW(), blindW()]);
-    ok(se.items.length === 1 && saysBlind(se), 'ONE item: four blind walks inside an open episode — the one item says the walks were not read; nothing beside it', se.items.map((i) => i.itemKey));
-    const mute = copyOf('blind-mute', { 'src/disk-pressure.js': [["  const calls = ep === 'on' || blindOn;", "  const calls = ep === 'on';"]] });
+    ok(se.items.length === 1 && /^The disk outside the home cannot be read now — the last reading: 75% at /.test(se.items[0].text), 'ONE item: four blind walks inside an open episode — at the named run its VISIBLE line says the figure cannot be read now, the last reading with its time (r10603 law 2); nothing beside it', se.items.map((i) => i.text));
+    const mute = copyOf('blind-mute', { 'src/disk-pressure.js': [["function factOf(ep, blindOn, run) { return run >= NOT_READ_TELL ? 'blind' : ep === 'on' ? 'figure' : blindOn ? 'blind' : null; }", "function factOf(ep, blindOn, run) { return ep === 'on' ? 'figure' : null; }"]] });
     const sr = todosStub(); await runWatch(sr, [blindW(), blindW(), blindW(), blindW()], mute);
     ok(sr.items.length === 0, 'RED (the blind fact not a call of its own, in a copy): four walks with no figure and nobody told (the law above bites)');
     // (d) THE REPLY BOUNDED BY ITS SHAPE: 100 files written straight into the root — the largest 64 kept, the rest summed under one name
@@ -267,17 +267,17 @@ try {
   {
     const mk = (st, pcts, mod = W) => { const q = pcts.map((p) => ({ ok: true, bytes: p / 100 * 20 * G, byTop: {}, ms: 600 })); return mod.create({ env: { VIBESPACE_DISK_LIMIT: String(20 * G) }, getUserTodos: () => st, log: logStub(), walk: () => Promise.resolve(q.shift()), startMs: () => 1 }); };
     const s3 = todosStub(), w3 = mk(s3, [72, 78, 80]); await w3.tick(); await w3.tick(); const at78 = s3.items[0].text; await w3.tick(); w3.stop();
-    ok(s3.items.length === 1 && /is 78% used/.test(at78) && /is 78% used/.test(s3.items[0].text), 'R3: the one item is redrawn when the figure moves 5 points (72 → 78 %), not for less (80 %)', s3.items.map((i) => i.text));
-    const still = copyOf('no-redraw', { 'src/disk-pressure.js': [['    if (!mark || mark.blind !== !read || (read && moved)) act = \'redraw\';', '    if (!mark || mark.blind !== !read) act = \'redraw\';']] });
+    ok(s3.items.length === 1 && /: 78% used/.test(at78) && /: 78% used/.test(s3.items[0].text), 'R3: the one item is redrawn when the figure moves 5 points (72 → 78 %), not for less (80 %)', s3.items.map((i) => i.text));
+    const still = copyOf('no-redraw', { 'src/disk-pressure.js': [[" || (read && w.visible === 'figure' && moved)) act = 'redraw';", ") act = 'redraw';"]] });
     const s3r = todosStub(), w3r = mk(s3r, [72, 95], still.W); await w3r.tick(); await w3r.tick(); w3r.stop();
-    ok(/is 72% used/.test(s3r.items[0].text), 'RED (the figure of the opening walk kept, in a copy): at 95 % the item still says «is 72 % used» (the law above bites)');
+    ok(/: 72% used/.test(s3r.items[0].text), 'RED (the figure of the opening walk kept, in a copy): at 95 % the item still says «is 72 % used» (the law above bites)');
     const s4 = todosStub({ failAdds: 1 }), w4 = mk(s4, [75, 76]); await w4.tick(); const after1 = s4.items.length; await w4.tick(); w4.stop();
     ok(after1 === 0 && s4.items.length === 1 && s4.items[0].status === 'open', 'R4: a filing refused (the list held unread) is tried again at the next walk while the episode is on', { after1, n: s4.items.length });
-    const once = copyOf('no-retry', { 'src/disk-pressure.js': [['function diskFiled(state, ok) { return { ...DISK_START, ...(state || {}), seen: !!ok }; }', 'function diskFiled(state, ok) { return { ...DISK_START, ...(state || {}), seen: true }; }']] });
+    const once = copyOf('no-retry', { 'src/disk-pressure.js': [['return ok ? { ...s, cover: fact } : s; }', 'return { ...s, cover: fact }; }']] });
     const s4r = todosStub({ failAdds: 1 }), w4r = mk(s4r, [75, 76, 77], once.W); for (let i = 0; i < 3; i++) await w4r.tick(); w4r.stop();
     ok(s4r.items.length === 0, 'RED (no second try, in a copy): one refused filing leaves the whole episode untold (the law above bites)');
     const s5 = todosStub(), w5 = mk(s5, [75, 85, 95]); await w5.tick(); s5.setStatus('i1', 'dismissed', 'user'); await w5.tick(); await w5.tick(); w5.stop();
-    ok(s5.items.length === 1 && s5.items[0].status === 'dismissed' && /is 75% used/.test(s5.items[0].text), 'an item its person dismissed is never opened again (nor redrawn) inside its episode', s5.items.map((i) => [i.status, i.text]));
+    ok(s5.items.length === 1 && s5.items[0].status === 'dismissed' && /: 75% used/.test(s5.items[0].text), 'an item its person dismissed is never opened again (nor redrawn) inside its episode', s5.items.map((i) => [i.status, i.text]));
     let calls = 0, done; const gate = new Promise((z) => { done = z; });
     const w6 = W.create({ env: { VIBESPACE_DISK_LIMIT: String(20 * G) }, getUserTodos: () => todosStub(), log: logStub(), walk: () => { calls++; return gate; }, startMs: () => 1 });
     const a = w6.tick(), b = w6.tick(); done({ ok: true, bytes: G, byTop: {}, ms: 1 }); await a; await b; w6.stop();
@@ -308,87 +308,156 @@ try {
     ok(keys.length >= 30 && miss.length === 0 && new Set(whys.map((w) => DP.reasonWords(w).key)).size === whys.length && DP.reasonWords('no answer in 120 s').params.s === 120, 'every word a person reads — the head «Storage», the line key, the sum row (r10552), the folders not read, the times, the blind item, the leftover, and each reason a walk gives no figure, its own key — has zh and ja', miss);
   }
 
-  console.log('⑬ THE STEP (主开发 r10552, r10579): one state value; sequences of events from every start, each trace against the laws');
+  console.log('⑬ THE WALK (主开发 r10552, r10579, r10603): one pure walk; every state reached from every start, the laws judged on what is shown');
   {
-    // r10579: THE LEG WALKS SEQUENCES, NOT ROWS — from every start, every sequence of events up to a named length, through the real
-    // watch's own road (its `step`, the step function and the mapping to the store), each trace judged against the laws after every
-    // event; the POSITIVE laws first. A stand-in store with the For-you store's identity (a re-file reopens; a cleared item leaves no
-    // match; a filing can be refused; the store can be held unread for a walk)
-    const LIM = 20 * G, PCT = { under: 20, between: 65, over: 80 }, EVENTS = ['under', 'between', 'over', 'blind', 'end', 'clear', 'fail', 'restart', 'hold'];
-    const modelStore = () => { const items = []; const S = { items, failNext: false, held: false,
-      isHeldUnread: () => S.held,
-      add: (k, it) => { if (S.failNext) { S.failNext = false; throw new Error('refused'); } const same = items.find((x) => x.itemKey === it.itemKey && !x.clearedAt); if (same) { Object.assign(same, it, { status: 'open', resolvedBy: null }); return { id: same.id }; } const id = 'i' + (items.length + 1); items.push({ ...it, sessionKey: k, id, status: 'open', createdAt: items.length + 1 }); return { id }; },
-      get: (id) => items.find((x) => x.id === id) || null, itemsWithKeyPrefix: (pre) => items.filter((x) => String(x.itemKey).startsWith(pre)).map((x) => ({ ...x })),
-      redrawItem: (pred, w) => { const x = items.find((i) => i.status === 'open' && pred(i)); if (x) Object.assign(x, { text: w.text, detail: w.detail }); return { ok: !!x }; },
-      setStatus: (id, s, by = 'user') => { const x = items.find((i) => i.id === id); if (x) { x.status = s; x.resolvedBy = by; } } }; return S; };
-    const STARTS = {
-      'a fresh pod': () => [],
-      'a hub restart over an open item': () => [{ itemKey: DP.ITEM_KEY, sessionKey: W.INBOX_KEY, id: 'old', status: 'open', createdAt: 0, text: 'x', detail: '', facts: { diskMark: { pct: 75, at: 1, blind: false } } }],
-      'a hub restart over an item its person dismissed': () => [{ itemKey: DP.ITEM_KEY, sessionKey: W.INBOX_KEY, id: 'old', status: 'dismissed', resolvedBy: 'user', createdAt: 0, text: 'x', detail: '' }],
-      'a store held at the start': () => null,
+    // r10603 THE PROOF — THE WALK HAS NO LENGTH. The whole walk is pure (DP.diskAct: the step, the words, the ops); the leg runs it over
+    // a model of the For-you store's identity and KEEPS ITS OWN ACCOUNT of the history the laws speak of (the truth by construction —
+    // never read back from the step). From every start it reaches every (step state, words' material, store, account) it can, under
+    // every event, until a round reaches nothing new; the laws are judged on WHAT IS SHOWN: the stored item's visible line, its last
+    // line, its status, who ended it and the fact it stood for then. A store held, a filing refused and an end refused ride ON the walk
+    // they touch (a walk event's variant), so no pending flag widens the states. THE TWO UNBOUNDED VALUES: the step's onAt and blindAt (times)
+    // — every event is one tick of the walk's own clock, and the key holds each only by its order against the item's end time (the step
+    // compares nothing else: a later end is after it, a later turn-on or spell after the end). Bounds: run ≤ 3, readRun ≤ 2, the figures 20 / 65 / 80 %,
+    // a cleared item leaves the model (the store keeps no trace of it). The limit changed between two starts: its own leg below (law 3).
+    const N = DP.NOT_READ_TELL, R = DP.READ_RUN_RESOLVE, LIM = 20 * G, PCT = { under: 20, between: 65, over: 80 };
+    const WALKS = ['under', 'between', 'over', 'blind'], MODS = ['', 'held', 'failAdd', 'refuse'];
+    const EVENTS = [...WALKS.flatMap((w) => MODS.map((m) => (m ? `${w}/${m}` : w))), 'end', 'clear', 'restart'];
+    const CANNOT = /^The disk outside the home cannot be read now/;
+    const BLIND_LAST = 'VibeSpace removes nothing here. This item resolves itself once {n} walks in a row read and the figure is below {off}%.';
+    const FIG_LAST = 'VibeSpace removes nothing here. This item resolves itself when the figure falls below {off}%.';
+    const lastKey = (w) => { const rows = (w.i18n && w.i18n.detail) || []; return (rows[rows.length - 1] || {}).key; };
+    const MARK75 = { fact: 'figure', visible: 'figure', call: 'figure', lastRead: true, pct: 75, used: 15 * G, limit: LIM, at: 1 };
+    const START = {
+      'a fresh pod': () => ({ item: null, acc: {} }),
+      'a hub restart over an open item': () => ({ item: { status: 'open', by: null, cannot: false, last: FIG_LAST, mark: MARK75 }, acc: { figureOver: true } }),
+      'a hub restart over an item its person dismissed': () => ({ item: { status: 'dismissed', by: 'user', cannot: false, last: FIG_LAST, mark: MARK75, endedAt: 0 }, acc: { figureOver: true, cover: { fact: 'figure', by: 'end', gone: false, lost: false } } }),
+      'a store held at the start': () => ({ item: null, acc: {}, heldStart: true }),
     };
-    const run = (startName, events, mod = { W, DP }) => {
-      const store = modelStore(), seed = STARTS[startName](); if (seed) store.items.push(...seed); else store.held = true;
-      const mk = () => mod.W.create({ env: { VIBESPACE_DISK_LIMIT: String(LIM) }, getUserTodos: () => store, log: { warn() {} }, walk: () => Promise.resolve(null), startMs: () => 1, now: ((t) => () => (t += 60000))(0) });
-      // ended: whose hand ended the item inside its call — 'dismissed' (it stays the person's until the watch ends the call: done by the
-      // watch) or 'cleared' (no trace in the store: in this life until the call ends; a restart forgets it — named, not built)
-      let w = mk(), blindRun = 0, ended = seed && seed[0] && seed[0].status === 'dismissed' ? 'dismissed' : null, heldNext = !seed;
-      const fails = [];
-      const mine = () => store.items.filter((x) => x.itemKey === DP.ITEM_KEY && !x.clearedAt), openOnes = () => mine().filter((x) => x.status === 'open');
-      for (const [n, e] of events.entries()) {
-        if (e === 'end') { const o = openOnes()[0]; if (o) { store.setStatus(o.id, 'dismissed', 'user'); ended = 'dismissed'; } continue; }
-        // a clear claims THIS call only when the item was this call's (open, or ended by its person) and this life's watch had seen it;
-        // a clear in a life that never walked since its start is the case named, not built (the store keeps no trace of a cleared item)
-        if (e === 'clear') { const o = mine()[0]; if (o) { const thisCall = o.status === 'open' || (o.status === 'dismissed' && o.resolvedBy === 'user'); o.clearedAt = 1; ended = thisCall && w.state().seen ? 'cleared' : null; } continue; }
-        if (e === 'fail') { store.failNext = true; continue; }
-        if (e === 'restart') { w.stop(); w = mk(); blindRun = 0; if (ended === 'cleared') ended = null; continue; }
-        if (e === 'hold') { heldNext = true; continue; }
-        store.held = heldNext; heldNext = false;
-        const before = JSON.stringify(store.items), wasOpen = openOnes().map((x) => x.id);
-        let refused = false; const add0 = store.add; store.add = (k, it) => { try { return add0(k, it); } catch (err) { refused = true; throw err; } };
-        const read = e !== 'blind';
-        w.step(read ? { ok: true, bytes: PCT[e] / 100 * LIM, byTop: {}, ms: 1 } : { ok: false, why: 'no answer in 120 s', ms: 1 });
-        store.add = add0;
-        const answers = !store.held; store.held = false;
-        blindRun = read ? 0 : blindRun + 1;
-        if (ended === 'dismissed' && !mine().some((x) => x.status === 'dismissed')) ended = null;   // the watch ended the call (done by it)
-        if (ended === 'cleared' && answers && w.state().seen === false) ended = null;   // the call ended in this life
-        const personEnded = !!ended;
-        const open = openOnes(), mark = open[0] && open[0].facts && open[0].facts.diskMark;
-        const law = (name, ok) => { if (!ok) fails.push(`${name} — at event ${n + 1} (${e})`); };
-        if (!answers) { law('L6 nothing touched while the store is held', JSON.stringify(store.items) === before); continue; }
-        law('P1 after the named run of walks that did not read, something a person can see says the figure cannot be read', !(blindRun >= DP.NOT_READ_TELL) || personEnded || refused || (open.length === 1 && mark && mark.blind === true));
-        law('P2 over the line on a walk that read, an item is open', e !== 'over' || personEnded || refused || open.length === 1);
-        law('L1 never two open items', open.length <= 1);
-        law('L2 never an item resolved on a walk that did not read', read || wasOpen.every((id) => openOnes().some((x) => x.id === id)));
-        law('L3 never the not-read words after a walk that read', !read || refused || !open.length || !mark || mark.blind === false);
-        law('L4 an item its person ended is not opened again inside its call', !personEnded || !open.length);
+    const fresh = (s) => ({ clock: 0, state: DP.DISK_START, mem: DP.MEM_START, item: s.item, heldStart: !!s.heldStart,
+      acc: { blindRun: 0, readRun: 0, blindSpell: false, figureOver: false, cover: null, epEndLost: false, ...s.acc } });
+    const clone = (n) => ({ clock: n.clock + 1, state: n.state, mem: n.mem, item: n.item && { ...n.item }, heldStart: n.heldStart, acc: { ...n.acc, cover: n.acc.cover && { ...n.acc.cover } } });
+    const cls = (pct) => (pct == null ? null : pct >= DP.DISK_ON_PCT ? 'o' : pct >= DP.DISK_OFF_PCT ? 'b' : 'u');
+    const rel = (n, t) => (t == null ? null : n.item && Number.isFinite(n.item.endedAt) ? (n.item.endedAt >= t ? 'ended-after' : 'ended-before') : 'since');
+    const keyOf = (n) => JSON.stringify([{ ...n.state, onAt: rel(n, n.state.onAt), blindAt: rel(n, n.state.blindAt) }, n.mem.last ? cls((n.mem.last.used / n.mem.last.limit) * 100) : null, !!n.mem.notRead, n.item && [n.item.status, n.item.by, n.item.mark && [n.item.mark.fact, n.item.mark.visible, n.item.mark.call, n.item.mark.lastRead, cls(n.item.mark.pct)]], n.acc, n.heldStart]);
+    // one event on a copy of the node → { node, fails } — the laws judged after every walk the store answered
+    const step = (n0, ev, D = DP) => {
+      const n = clone(n0), fails = [], a = n.acc, it = n.item, [e, mod] = ev.split('/');
+      const coverGone = () => { if (a.cover && !a.cover.gone && (a.cover.fact === 'figure' ? !a.figureOver : !a.blindSpell)) a.cover.gone = true; };
+      // the person ends or clears the item: it covers the fact it stood for — a clear only when this life's watch had seen it (else the
+      // case named, not built: the store keeps no trace of a cleared item)
+      const calling = (f) => (f === 'figure' ? a.figureOver : a.blindSpell);   // the truth: does that fact call now
+      // an end made while the store still shows an episode whose end it never showed (the named class) is lost to the next walk's eyes too
+      if (e === 'end') { if (it && it.status === 'open') { it.status = 'dismissed'; it.by = 'user'; it.endedAt = n.clock; const f = it.mark && it.mark.fact; a.cover = { fact: f, by: 'end', gone: !calling(f), lost: f === 'figure' && a.epEndLost }; } return { node: n, fails }; }
+      if (e === 'clear') { if (it) { const thisCall = (it.status === 'open' || it.by === 'user') && it.mark && n.state.cover === it.mark.fact; a.cover = thisCall ? { fact: it.mark.fact, by: 'clear', gone: !calling(it.mark.fact), lost: it.mark.fact === 'figure' && a.epEndLost } : (it.by === 'user' ? null : a.cover); n.item = null; } return { node: n, fails }; }
+      if (e === 'restart') {
+        n.state = DP.DISK_START; n.mem = DP.MEM_START; a.blindRun = 0; a.readRun = 0; a.blindSpell = false; n.heldStart = false;
+        if (a.cover && a.cover.by === 'clear') a.cover = null;   // NAMED, NOT BUILT: the store keeps no trace of a cleared item
+        // NAMED, NOT BUILT: the episode's end the store never SHOWED (read only by walks whose store was held, or its resolve or redraw
+        // refused), then a restart — the store still shows an item standing for the figure: the next life cannot tell it from a live
+        // episode (it keeps a person's dismissal of it, and judges between the lines by its fact). A blind spell never spans two lives.
+        const showsFigure = !!(n.item && n.item.status !== 'done' && n.item.mark && n.item.mark.fact === 'figure');
+        if (!a.figureOver && showsFigure) a.epEndLost = true;
+        if (a.cover && a.cover.gone && a.cover.fact === 'figure' && showsFigure && n.item.by === 'user') a.cover.lost = true;
+        coverGone();
+        return { node: n, fails };
       }
-      w.stop();
-      return fails;
+      // a walk
+      const read = e !== 'blind', held = mod === 'held' || n.heldStart; n.heldStart = false;
+      a.blindRun = read ? 0 : Math.min(N, a.blindRun + 1); a.readRun = read ? Math.min(R, a.readRun + 1) : 0;
+      if (!read && a.blindRun >= N) a.blindSpell = true; if (read && a.readRun >= R) a.blindSpell = false;
+      if (e === 'over') a.figureOver = true; if (e === 'under') a.figureOver = false;
+      if (e === 'over' || e === 'under') a.epEndLost = false;   // the step reads the episode from the figure itself, store or not
+      coverGone();
+      const used = read ? (PCT[e] / 100) * LIM : null;
+      const item = !it ? 'none' : it.status === 'open' ? 'open' : it.status === 'done' && it.by === 'agent' ? 'none' : 'ended';
+      const view = held ? { store: 'held' } : { store: 'answers', item, mark: item !== 'none' ? it.mark : null, endedAt: item === 'ended' ? it.endedAt : null };
+      const before = JSON.stringify(n.item), wasStatus = it && it.status;
+      const r = D.diskAct(n.state, n.mem, read ? { ok: true, used, limit: LIM, at: n.clock } : { ok: false, why: 'no answer in 120 s', at: n.clock }, view);
+      n.state = r.state; n.mem = { last: r.mem.last ? { used: r.mem.last.used, limit: r.mem.last.limit, at: 1, byTop: {}, unread: 0, unreadTops: [] } : null, notRead: r.mem.notRead ? { why: 'no answer in 120 s', at: 1 } : null };
+      let refused = false;
+      for (const op of r.ops) {
+        if (op.op === 'file' || op.op === 'redraw') {
+          if (mod === 'failAdd') { refused = true; n.state = D.diskFiled(n.state, false, op.fact); continue; }
+          const reopened = !!(n.item && n.item.status !== 'open' && n.item.by === 'user');
+          if ((reopened || (!n.item && a.cover && a.cover.by === 'clear')) && a.cover && !a.cover.gone && !a.cover.lost && op.fact === a.cover.fact) fails.push('L6 a person\'s end covers the fact it was made on: the item opened again for that fact');
+          if (reopened || !n.item) a.cover = null;   // the item is the watch's again
+          const lk = lastKey(op.words);
+          if (!a.epEndLost && lk !== (a.blindSpell || !a.figureOver ? BLIND_LAST : FIG_LAST)) fails.push(`L4 the last line follows what calls (${a.blindSpell ? 'the blind fact' : 'the episode'})`);
+          n.item = { status: 'open', by: null, cannot: CANNOT.test(op.words.text), last: lk, mark: op.words.facts.diskMark };
+          n.state = D.diskFiled(n.state, true, op.fact);
+        } else if (op.op === 'end') {
+          if (mod === 'refuse') { refused = true; continue; }
+          if (n.item) { n.item.status = 'done'; n.item.by = 'agent'; }
+          a.cover = null;
+        }
+      }
+      if (held) { if (JSON.stringify(n.item) !== before || r.ops.length) fails.push('L7 nothing is touched while the store is held'); return { node: n, fails }; }
+      const open = n.item && n.item.status === 'open' ? n.item : null;
+      const kept = n.item && n.item.by === 'user' ? n.item : null;
+      // a person's end or clear covers its own fact while it calls; one made on an episode the next life could not tell from a live one
+      // (the named class) stands while what the person left stands (their ended item, or no item after their clear)
+      const exempt = (fact) => !!a.cover && a.cover.fact === fact && (!a.cover.gone || (a.cover.lost && (a.cover.by === 'clear' ? !n.item : !!kept && !!kept.mark && kept.mark.fact === fact)));
+      if (!refused) {
+        if (a.blindRun >= N && !exempt('blind') && !(open && open.cannot)) fails.push('P1 after the named run of walks that did not read, the line a person sees says the figure cannot be read now');
+        if (e === 'over' && !exempt('figure') && !open) fails.push('P2 over the line on a walk that read, an item is open');
+        if (read && open && open.cannot) fails.push('L3 after a walk that read, no line says the figure cannot be read now');
+        if (read && !a.figureOver && !a.blindSpell && !a.epEndLost && n.item && n.item.status !== 'done') fails.push('L8 a walk that read with nothing calling leaves no item standing (an open one resolved, one its person ended marked ended)');
+      }
+      if (!read && wasStatus && wasStatus !== 'done' && n.item && n.item.status === 'done') fails.push('L2 never an item ended on a walk that did not read');
+      return { node: n, fails };
     };
-    // every sequence up to the named length from every start
-    const LEN = 4; let traces = 0; const bad = [];
-    const seqs = (n) => (n === 0 ? [[]] : seqs(n - 1).flatMap((s) => EVENTS.map((e) => [...s, e])));
-    const allSeqs = [1, 2, 3, 4].flatMap((n) => seqs(n));
-    const byLaw = new Map();   // every law that failed: how many traces, and the first one whole
-    for (const start of Object.keys(STARTS)) for (const s of allSeqs) { traces++; const f = run(start, s); if (f.length) bad.push(1); for (const x of f) { const k = x.split(' — ')[0], c = byLaw.get(k) || { traces: 0, first: { start, trace: s.join(' → '), at: x } }; c.traces++; byLaw.set(k, c); } }
-    console.log(`    the walk of sequences: ${traces} traces (${Object.keys(STARTS).length} starts × every sequence of up to ${LEN} of ${EVENTS.length} events), each judged after every event`);
-    ok(bad.length === 0, `every trace from every start keeps every law — the positive laws first (P1 told, P2 open), then L1–L6 (${traces} traces)`, [...byLaw.entries()].map(([law, c]) => ({ law, ...c })));
-    // THE TWO MUSTS OF THE ROUND, AS NAMED TRACES, and their red copies
+    const CAP = 200000, LETTER = Object.fromEntries(EVENTS.map((e, i) => [e, String.fromCharCode(97 + i)]));
+    const words = (s) => [...s].map((c) => EVENTS[c.charCodeAt(0) - 97]).join(' → ');
+    const explore = (D = DP) => {
+      const seen = new Set(), byLaw = new Map(); let rounds = 0, edges = 0, capped = false, frontier = [];
+      for (const [name, mk] of Object.entries(START)) { const n = fresh(mk()); const k = keyOf(n); if (!seen.has(k)) { seen.add(k); frontier.push({ n, start: name, trace: '' }); } }
+      while (frontier.length && !capped) {
+        rounds++; const next = [];
+        for (const { n, start, trace } of frontier) for (const e of EVENTS) {
+          edges++; const { node, fails } = step(n, e, D), t = trace + LETTER[e];
+          for (const f of fails) { const c = byLaw.get(f) || { traces: 0, first: `${start}: ${words(t)}` }; c.traces++; byLaw.set(f, c); }
+          const k = keyOf(node); if (!seen.has(k)) { seen.add(k); next.push({ n: node, start, trace: t }); if (seen.size >= CAP) capped = true; }
+        }
+        frontier = next;
+      }
+      return { states: seen.size, rounds, edges, byLaw, capped, frontier: frontier.length };
+    };
+    const runTrace = (start, events, D = DP) => { let n = fresh(START[start]()); const out = []; for (const e of events) { const r = step(n, e, D); out.push(...r.fails); n = r.node; } return out; };   // a named trace, through the same step
+    const all = explore();
+    console.log(`    the walk with no length: ${all.states} states reached from ${Object.keys(START).length} starts under ${EVENTS.length} events (${all.edges} steps judged), the last round reaching nothing new (${all.rounds} rounds)`);
+    ok(!all.capped, `the walk reached its fixpoint under the cap of ${CAP} states (${all.states} states, ${all.rounds} rounds, ${all.frontier} still to walk)`, { states: all.states, rounds: all.rounds, frontier: all.frontier });
+    for (const [law, c] of all.byLaw) console.log(`    ✗ ${law} — ${c.traces} traces; the first: ${c.first}`);
+    ok(all.byLaw.size === 0, `every state reached keeps every law — the positive first (P1 told, P2 open), then L2–L8 (${all.states} states)`, all.byLaw.size);
+    // THE MUSTS AS NAMED TRACES, each green here and failing on its red copy (this tip's own code)
+    const A = ['a fresh pod', ['blind', 'blind', 'blind', 'end', 'over']], B = ['a fresh pod', ['over', 'under', 'blind', 'blind', 'blind']];
     const M1 = ['a hub restart over an open item', ['blind', 'blind', 'blind']], M2 = ['a fresh pod', ['blind', 'blind', 'blind', 'over', 'blind', 'under', 'blind', 'blind', 'blind']];
-    ok(run(...M1).length === 0 && run(...M2).length === 0, 'M1 (r10579): a restart with the earlier start\'s item open, then three blind walks — the item says the figure cannot be read; M2: blind ×3, over, blind, under, blind ×3 — the last spell is told too');
-    const m1Red = copyOf('m1-red', { 'src/disk-pressure.js': [["  const calls = ep === 'on' || blindOn;", "  const calls = ep === 'on' || (blindOn && item === 'none');"], ['    else if (item === \'open\' && mark && mark.blind !== true) act = \'redraw\';', '']] });
-    ok(run(...M1, m1Red).some((f) => f.startsWith('P1')), 'RED (this tip\'s M1 in a copy: blindness told only when no item stands): the named trace fails P1 (the law above bites)', run(...M1, m1Red));
-    const m2Red = copyOf('m2-red', { 'src/disk-pressure.js': [["  const calls = ep === 'on' || blindOn;", "  const calls = ep === 'on';"]] });
-    ok(run(...M2, m2Red).some((f) => f.startsWith('P1')), 'RED (this tip\'s M2 in a copy: blindness not a call of its own once an episode has passed): the named trace fails P1 (the law above bites)', run(...M2, m2Red));
+    ok([A, B, M1, M2].every((x) => runTrace(...x).length === 0), 'r10603 A (not read ×3, the person ends it, a read over the line: an item is open) and B (an episode over, then the walks cannot read: the line says so now), and r10579 M1, M2 — each a named trace, green');
+    const aRed = copyOf('a-red', { 'src/disk-pressure.js': [["    if (mark && mark.fact === fact && (cover === fact || thisCall)) cover = fact;", '    if (true) cover = fact;']] }).DP;
+    ok(runTrace(...A, aRed).some((f) => f.startsWith('P2')), 'RED (this tip\'s A in a copy: a person\'s end covers every fact): the named trace fails P2 (the law above bites)', runTrace(...A, aRed));
+    const bRed = copyOf('b-red', { 'src/disk-pressure.js': [["visible: run >= NOT_READ_TELL || !(known || read) ? 'cannot' : 'figure'", "visible: !(known || read) ? 'cannot' : 'figure'"]] }).DP;
+    ok(runTrace(...B, bRed).some((f) => f.startsWith('P1')) && runTrace(...M1, bRed).some((f) => f.startsWith('P1')), 'RED (this tip\'s B in a copy: the visible line keeps the old figure while the walks cannot read): the named traces fail P1 (the law above bites)', runTrace(...B, bRed));
+    // LAW 3 — A FIGURE SHOWN WAS MEASURED, with its own limit and time — over every reading a walk can hand in, under either limit, every
+    // mark an item can carry (its own limit), every walk: what the words carry is this life's reading or the item's own mark, never a
+    // share of one with the other limit; and the limit changed between two starts, then blind ×3: the last reading as it was measured
+    const LIMS = [20 * G, 40 * G], readings = LIMS.flatMap((l) => [20, 65, 80].map((p) => ({ used: (p / 100) * l, limit: l, at: 7 })));
+    let law3 = 0, law3bad = [];
+    for (const lim of LIMS) for (const last of [null, ...readings]) for (const mk of [null, ...readings.map((x) => ({ ...MARK75, used: x.used, limit: x.limit, pct: (x.used / x.limit) * 100, at: 5 }))]) for (const wk of ['blind', 'under', 'over']) for (const st of [DP.DISK_START, { ...DP.DISK_START, ep: 'on' }, { ...DP.DISK_START, run: N - 1, blindOn: true }]) {
+      const ans = wk === 'blind' ? { ok: false, why: 'x', at: 9 } : { ok: true, used: (PCT[wk] / 100) * lim, limit: lim, at: 9 };
+      const r = DP.diskAct(st, { last, notRead: null }, ans, { store: 'answers', item: mk ? 'open' : 'none', mark: mk });
+      for (const op of r.ops) if (op.words) { law3++; const m = op.words.facts.diskMark, src = r.mem.last || (mk && { used: mk.used, limit: mk.limit }); if (Number.isFinite(m.used) && !(src && m.used === src.used && m.limit === src.limit)) law3bad.push({ lim, last, mk: mk && [mk.used, mk.limit], wk, m: [m.used, m.limit] }); }
+    }
+    // the limit changed between two starts: a new life under 40 GB, blind ×3 over the earlier start's item (15.0 of 20.0 GB) — its words
+    // say the last reading as measured, never 15 GB of 40 or 75 % of 40 GB
+    let lst = DP.DISK_START, lmem = DP.MEM_START, lw = null;
+    for (let i = 0; i < N; i++) { const r = DP.diskAct(lst, lmem, { ok: false, why: 'x', at: 9 }, { store: 'answers', item: 'open', mark: MARK75 }); lst = r.state; lmem = r.mem; if (r.ops[0] && r.ops[0].words) lw = r.ops[0].words; }
+    ok(law3 > 50 && law3bad.length === 0 && !!lw && /^The disk outside the home cannot be read now — the last reading: 75% at /.test(lw.text) && lw.facts.diskMark.used === 15 * G && lw.facts.diskMark.limit === 20 * G, `law 3: ${law3} writings over every reading, mark and limit carry the figure as measured (its own limit); a start under a changed limit, blind ×3 over the earlier reading: «${lw && lw.text}»`, law3bad.slice(0, 3));
     // R1 ON THE WATCH: a store held at the start — the first read walk adopts nothing and resolves nothing; once it answers, the next does
     const held = todosStub(); held.items.push({ k: W.INBOX_KEY, sessionKey: W.INBOX_KEY, itemKey: DP.ITEM_KEY, id: 'old', status: 'open', text: 'The disk outside the home is 75% used — about 15.0 of the 20.0 GB its cluster allows this instance', detail: '' });
     let isHeld = true; held.isHeldUnread = () => isHeld;
     const q = [{ ok: true, bytes: 0.03 * 20 * G, byTop: {}, ms: 600 }, { ok: true, bytes: 0.03 * 20 * G, byTop: {}, ms: 600 }];
     const wh = W.create({ env: { VIBESPACE_DISK_LIMIT: String(20 * G) }, getUserTodos: () => held, log: logStub(), walk: () => Promise.resolve(q.shift()), startMs: () => 1 });
     await wh.tick(); const whileHeld = [held.items[0].status, wh.state().ep]; isHeld = false; await wh.tick(); wh.stop();
-    ok(whileHeld[0] === 'open' && whileHeld[1] === 'unknown' && held.items[0].status === 'done' && held.items[0].resolvedBy === 'agent', 'R1: a store held at the start — the first read walk (3 %) adopts and resolves nothing; the first read walk against a store that answers resolves the leftover', { whileHeld, now: held.items[0].status });
+    ok(whileHeld[0] === 'open' && whileHeld[1] === 'off' && held.items[0].status === 'done' && held.items[0].resolvedBy === 'agent', 'R1: a store held at the start — the first read walk (3 %) adopts and resolves nothing (the step only learns the episode is off); the first read walk against a store that answers resolves the leftover', { whileHeld, now: held.items[0].status });
     const dheld = todosStub(); dheld.items.push({ k: W.INBOX_KEY, sessionKey: W.INBOX_KEY, itemKey: DP.ITEM_KEY, id: 'old', status: 'open', text: 'x', detail: '' }); let dIsHeld = true; dheld.isHeldUnread = () => dIsHeld;
     const wd = W.create({ env: {}, getUserTodos: () => dheld, log: logStub() });
     const n0 = wd.settle(), held0 = dheld.items[0].status; dIsHeld = false; const n1 = wd.settle(); wd.stop();
