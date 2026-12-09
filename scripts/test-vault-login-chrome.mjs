@@ -29,7 +29,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs } from './scratch.mjs';
-import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9983 (e) (B-1279): its keeper on the run's own short socket folder
+import { socketPlaces, driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9983 (e) (B-1279): its keeper on the run's own short socket folder; r10392: every start through THE ONE SCRUB
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { startLoginPages } from './fixtures/login-pages.mjs';
@@ -87,9 +87,18 @@ async function until(fn, ms = 6000, step = 25) {
   }
 }
 
-const BASE_ENV = Object.fromEntries(
-  Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'DBUS_SESSION_BUS_ADDRESS')
-);
+// 主开发 r10392 (B-1279, lane bl-ci's print: a driver start outside the one scrub is counted by no law): EVERY START of this suite —
+// the driver's version ask, each world's keeper runtime and facts, the command's own child — takes its environment from THE ONE
+// SCRUB (scripts/lib/keeper-record-ends.mjs driverEnv): a temp folder, a runtime folder and a home of the run's own under the
+// suite's scratch root, the run's own socket folder (VIBESPACE_BROWSER_SOCKET_BASE), the runner's names dropped; the session's bus,
+// displays, runtime and temp folder never handed (the keeper launches headless: no display is the run's). Each world then sets its
+// OWN home and runtime folder after the scrub, as before. No debt row.
+const ROOT = scratch('vlogin-chrome');
+fs.rmSync(ROOT, { recursive: true, force: true });
+fs.mkdirSync(ROOT, { recursive: true });
+const RUN_TMP = path.join(ROOT, 'run-tmp'), RUN_XDG = path.join(ROOT, 'run-xr'), RUN_HOME = path.join(ROOT, 'run-home');
+for (const d of [RUN_TMP, RUN_XDG, RUN_HOME]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const BASE_ENV = driverEnv({ ...process.env }, { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG, home: RUN_HOME, runnerNames: false });
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
 let ver = null;
 try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
@@ -129,9 +138,6 @@ window.__mountVaultRows();`,
 }).outputFiles[0].text;
 const VAULT_UI_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Vault Web Logins UI</title></head><body><div id="rows"></div><script>${VAULT_UI_BUNDLE}</script></body></html>`;
 
-const ROOT = scratch('vlogin-chrome');
-fs.rmSync(ROOT, { recursive: true, force: true });
-fs.mkdirSync(ROOT, { recursive: true });
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return;
@@ -236,7 +242,7 @@ async function world(tag) {
   if (fs.existsSync(hostBrowsers) && !fs.existsSync(localBrowsers)) {
     try { fs.symlinkSync(hostBrowsers, localBrowsers); } catch { }
   }
-  const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
+  const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, TMPDIR: RUN_TMP };   // r10392: the run's own temp folder named LAST (the scrub judge reads the last setter)
   const KEY = 'bk-0000f1a1';
   const live = new Set([KEY]);
   const logs = [], traced = [], audited = [];
@@ -248,7 +254,7 @@ async function world(tag) {
   med.setLoginFence = (f) => { lastFence = f; return origSetLoginFence(f); };
   const kk = Kk.create({ ...socketPlaces(),   // 主开发 r9983 (e): the run's own short socket folder, both places
     dataDir: KD, homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live,
-    runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }),
+    runtime: Ff.createBrowserRuntime({ env: kenv, tmpDir: RUN_TMP }), facts: Ff.createBrowserFacts({ env: kenv }),
     log: { log: (l) => logs.push(String(l)), warn: (l) => logs.push(String(l)), error: (l) => logs.push(String(l)) },
     install: false, tickMs: 3600e3, mediator: med,
   });
@@ -340,7 +346,7 @@ async function world(tag) {
   noteOwn();
   const PASSWD = path.join(W, 'passwd.cjs');
   fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
-  const env = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: apiUrl, VIBESPACE_SESSION_TOKEN: TOKEN, VIBESPACE_SESSION_CWD: W };
+  const env = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: apiUrl, VIBESPACE_SESSION_TOKEN: TOKEN, VIBESPACE_SESSION_CWD: W, TMPDIR: RUN_TMP };   // r10392 (B-2241 too): the command's own child gets the run's own temp folder
   const cli = (args, { timeoutMs = 45000 } = {}) => new Promise((resolve) => {
     const c = spawn(process.execPath, ['--require', PASSWD, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env, cwd: W });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
