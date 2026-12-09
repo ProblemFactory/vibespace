@@ -1766,10 +1766,10 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
 
     // (c) THE HOOKS, pinned: the archive's write drops at once before it is handed on; the Rescue drops after its swap, before it answers
     const PRS = read('src/routes/persistence.js'), TSS = read('src/transcript-service.js');
-    ok(/const next = normalizeUserState\(data\);\n {4}keptLast\(keptDropArchived\(prev, next\)\);/.test(PRS) && /KS\.dropArchived\(/.test(PRS) && /if \(!KS\.isActive\(\)\) return null;/.test(PRS)
-      && /userStateHold\.after = \(answer, o\) => \{ const drops = keptLast\(\); after0\(\(ok\) => \(ok \? KS\.whenDropped\(drops, answer, \{ exiting: keptExiting\(\) \}\) : answer\(false\)\), o\); \};/.test(PRS)
-      && /fs\.renameSync\(tmp, fp\);\n {4}try \{ fs\.chmodSync\(fp, 0o600\); \} catch \{ \}\n(?: {4}\/\/[^\n]*\n)+ {4}let keptLate = false;\n {4}try \{ keptLate = !\(await keptSeed\(\)\.dropWithin\(r\.sessionId\)\); \} catch \{ keptLate = true; \}/.test(TSS),
-      '(c) THE HOOKS: the archive (writeUserState drops the archived conversation\'s kept states off the loop, only once a switch road ran in this life; the answer asked after THAT write waits for its own drops, bounded, false past the bound, at once inside the exit\'s flush: its hold\'s after()) and the Rescue (after its swap, bounded: named keptLate past it)');
+    ok(/const next = normalizeUserState\(data\);\n {4}keptDropArchived\(prev, next\);/.test(PRS) && /KS\.dropArchived\(/.test(PRS)
+      && /if \(!added\.length\) return;\n {4}let KS = null; try \{ KS = require\('\.\.\/kept-seed\.js'\); \} catch \{ return; \}\n {4}if \(!KS\.isActive\(\)\) return;/.test(PRS) && !/userStateHold\.after\s*=/.test(PRS)
+      && /fs\.renameSync\(tmp, fp\);\n {4}try \{ fs\.chmodSync\(fp, 0o600\); \} catch \{ \}\n(?: {4}\/\/[^\n]*\n)+ {4}try \{ keptSeed\(\)\.drop\(r\.sessionId\)\.catch\(\(\) => \{ \}\); \} catch \{ \}\n/.test(TSS),
+      '(c) THE HOOKS (r10553): the archive (writeUserState STARTS the newly archived conversation\'s drop, waited for by nothing — the feature is touched only when a conversation was newly archived, and nothing runs unless a switch road ran in this life) and the Rescue (after its swap: started, never awaited)');
 
     // (g) WITH THE SWITCH OFF NOTHING IS KEPT AND THE FOLDER IS NEVER MADE: the attach's walk and seed ask the lane nothing; RED: a copy
     // that walks without the switch asks with the kept folder
@@ -1963,7 +1963,8 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       const w = SWR.create({ log: { log() { }, warn() { }, error() { } } });
       K._setDirForTest(path.join(KDQ, `reach-${tag}`)); K._setWriterForTest(w); K.reachBy(() => false); K.dir();
       const names = [];
-      const refs = ((n) => { const items = [1, 2].map((i) => itemQ(`reach-${tag}-${i}`, `r${i}`, n)); for (const it of items) names.push(it.name); const r = items.map((it) => new WeakRef(it.ab)); K.keep(items); return r; })(1 << 20);
+      // r10553: the copy road (1 MiB) and the PIECES road real states take (one item above store-writer.js PIECE_BYTES)
+      const refs = (() => { const items = [[1, 1 << 20], [2, 1 << 20], [3, SWR.PIECE_BYTES + (1 << 20)]].map(([i, n]) => itemQ(`reach-${tag}-${i}`, `r${i}`, n)); for (const it of items) names.push(it.name); const r = items.map((it) => new WeakRef(it.ab)); K.keep(items); return r; })();
       let landed = false;
       for (let i = 0; i < 400 && !landed; i++) { await new Promise((r) => setTimeout(r, 20)); const ix = K._stateForTest().index || {}; landed = names.every((n) => !!ix[n]); }
       await flushQ(); gcQ(); await new Promise((r) => setTimeout(r, 30)); gcQ(); await new Promise((r) => setTimeout(r, 30));
@@ -1971,46 +1972,59 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     };
     const REACH_RED = srcCopy('src/kept-seed.js', [['      writeState(meta, Buffer.from(it.ab));   // a view of the transferred buffer: nothing copied here\n', '      writeState({ ...meta, item: it }, Buffer.from(it.ab));\n', '§28 (4) the landing\'s callback names the item (the tip)']]);
     const h4 = await reachScene(KSq, 'n'), h4r = await reachScene(REACH_RED, 'r');
-    ok(h4.landed && h4.onDisk && h4.of === 2 && h4.reached === 0 && h4r.landed && h4r.reached === 2,
-      `(4) ON DISK, NOT IN MEMORY, BY REACH: two states of 1 MiB landed through a real store writer (on disk: ${h4.onDisk}); after a forced collection ${h4.reached} of ${h4.of} buffers can still be reached — RED (the tip's landing callback naming the item): ${h4r.reached} of ${h4r.of} still reached`, { h4, h4r });
+    ok(h4.landed && h4.onDisk && h4.of === 3 && h4.reached === 0 && h4r.landed && h4r.reached === 3,
+      `(4) ON DISK, NOT IN MEMORY, BY REACH: three states landed through a real store writer — two of 1 MiB (the copy road), one of ${Math.round((SWR.PIECE_BYTES + (1 << 20)) / 1048576)} MiB (the pieces road, above its ${Math.round(SWR.PIECE_BYTES / 1048576)} MiB) (on disk: ${h4.onDisk}); after a forced collection ${h4.reached} of ${h4.of} buffers can still be reached — RED (the tip's landing callback naming the item): ${h4r.reached} of ${h4r.of} still reached`, { h4, h4r });
     KSq._setWriterForTest(SWQ);
 
-    // ── (5) WITH THE SWITCH OFF NOTHING OF IT RUNS; WITH IT ON NOTHING OF IT IS SYNCHRONOUS ON THE LOOP, AND NO ANSWER STANDS BEHIND A WAIT
-    // WITHOUT A BOUND (r10389 (2), (3)): a life no switch road named the folder in — the archive's drop, the Rescue's and a plain drop run
-    // nothing; ON — the archive's drop takes its rows at once with no synchronous file call; its unlink HELD FOR EVER: the answer waiting
-    // on it comes back refused (false) within the bound, an unrelated write's answer is not held, inside the exit's flush the answer is
-    // given at once, a later answer on the expired drop at once (false); the Rescue's bounded drop likewise; none in flight: at once.
-    // RED: no bound — the answer never comes
+    // ── (5) WITH THE SWITCH OFF NOTHING OF IT RUNS; WITH IT ON NOTHING OF IT IS SYNCHRONOUS ON THE LOOP; A PERSON's ANSWER NEVER STANDS
+    // BEHIND THE CLEANUP OF THIS CACHE (r10553): the drops are started by their door and waited for by nothing. NEVER SERVED AFTER: the
+    // unlink held for ever, the archived conversation's state still on disk — the read never serves it, archived nor back in reach
+    // before a new state is kept; RED: the feature's own record and the read's checks cut (the drop leaves its row) — served. GONE IN
+    // THE END: an unlink the storage refused leaves the file; the index's next load (a new life, the same folder) sweeps it; RED: a
+    // sweep that removes nothing. THE LIST OF WAITS IS EMPTY: the user-state door and the Rescue name no promise of the kept seed
     KSq._setDirForTest(path.join(KDQ, 'off'));
-    const offDrop = KSq.dropArchived(SID), offRescue = await KSq.dropWithin(SID), offPlain = await KSq.drop(SID), offActive = KSq.isActive();
+    const offDrop = KSq.dropArchived(SID), offPlain = await KSq.drop(SID), offActive = KSq.isActive();
     const SYNC5 = Object.keys(fs).filter((k) => /Sync$/.test(k) && typeof fs[k] === 'function'), real5 = new Map(SYNC5.map((k) => [k, fs[k]]));
-    const boundScene = async (K, tag) => {
-      K._setDirForTest(path.join(KDQ, `bound-${tag}`)); K._setWriterForTest(SWQ); K.reachBy(() => false); K._setDropBoundForTest(150);
-      const a = itemQ(`bound-${tag}-a`, 'c5', 64), b = itemQ(`bound-${tag}-b`, 'c6', 64); K.keep([a, b]); await K.load(); await flushQ();
-      const on = fs.existsSync(path.join(K.dir(), a.name));
+    const servedScene = async (K, tag) => {
+      K._setDirForTest(path.join(KDQ, `served-${tag}`)); K._setWriterForTest(SWQ); const arch = new Set(); K.reachBy((c) => arch.has(c));
+      const a = itemQ(`served-${tag}`, 'c5', 64); K.keep([a]); await K.load(); await flushQ();
+      const o = { before: !!K.lookup(a.name), sync: 0, rowGone: null, onDisk: null, archived: 'x', back: 'x' };
       const ulk = fs.promises.unlink; fs.promises.unlink = () => new Promise(() => { });   // the storage never answers
-      const o = { on, sync: 0, atOnce: null, rowAtOnce: null, answered: null, waited: undefined, ms: null, other: null, exit: null, late: null, rescue: null };
       try {
-        let p = null;
-        try { for (const k of SYNC5) fs[k] = function (...x) { o.sync++; return real5.get(k).apply(this, x); }; K.whenDropped(null, (g) => { o.atOnce = g; }); p = K.dropArchived('c5'); o.rowAtOnce = !K._stateForTest().index[a.name]; }
+        try { for (const k of SYNC5) fs[k] = function (...x) { o.sync++; return real5.get(k).apply(this, x); }; arch.add('c5'); K.dropArchived('c5'); o.rowGone = !(K._stateForTest().index || {})[a.name]; }
         finally { for (const k of SYNC5) fs[k] = real5.get(k); }
-        const t0 = Date.now();
-        K.whenDropped([p.entry], (g) => { o.answered = g; o.ms = Date.now() - t0; });
-        o.waited = o.answered;   // asked: no answer yet (the unlink holds)
-        K.whenDropped(null, (g) => { o.other = g; });   // an unrelated write's answer, asked while the drop still waits
-        K.whenDropped([p.entry], (g) => { o.exit = g; }, { exiting: true });   // inside the exit's flush
-        const r6 = K.dropWithin('c6');
-        await new Promise((r) => setTimeout(r, 600));
-        K.whenDropped([p.entry], (g) => { o.late = g; });
-        o.rescue = await Promise.race([r6, new Promise((r) => setTimeout(() => r('none'), 400))]);
-      } finally { fs.promises.unlink = ulk; K._setDropBoundForTest(null); }
+        await flushQ();
+        o.onDisk = fs.existsSync(path.join(K.dir(), a.name));
+        o.archived = !!K.lookup(a.name);
+        arch.delete('c5'); o.back = !!K.lookup(a.name);   // back in reach, no new state kept yet
+      } finally { fs.promises.unlink = ulk; }
       return o;
     };
-    const NOBOUND = srcCopy('src/kept-seed.js', [['  const t = setTimeout(() => { if (e.done) return; e.expired = true; tell(); }, dropBound); if (t && t.unref) t.unref();\n', '  const t = null;\n', '§28 (5) a drop with no bound (the tip)']]);
-    const b5 = await boundScene(KSq, 'n'), b5r = await boundScene(NOBOUND, 'r');
-    ok(offDrop === null && offRescue === true && offPlain === 0 && !offActive && b5.on && b5.atOnce === true && b5.rowAtOnce && b5.sync === 0 && b5.answered === false && b5.waited === null
-      && b5.other === true && b5.exit === false && b5.late === false && b5.rescue === false && b5r.answered === null,
-      `(5) THE SWITCH OFF: in a life no switch road named the folder in, the archive's drop ${offDrop}, the Rescue's ${offRescue} at once, a plain drop ${offPlain} (active ${offActive}); ON: rows at once (${b5.rowAtOnce}), ${b5.sync} synchronous file call(s); the unlink held for ever — no answer when asked (${b5.waited === null}), then «${b5.answered}» (not on disk) after the bound (150 ms; it took ${b5.ms} ms, printed, not judged); an unrelated answer at once «${b5.other}»; inside the exit's flush at once «${b5.exit}»; asked after the bound «${b5.late}»; the Rescue's drop «${b5.rescue}» (keptLate); none in flight: at once «${b5.atOnce}» — RED (no bound): the answer ${b5r.answered === null ? 'never came' : b5r.answered}`, { b5, b5r });
+    const SERVED_RED = srcCopy('src/kept-seed.js', [['  if (index) delete index[name];\n', '', "§28 (5) the drop leaves its row"],
+      ['  if (!v || outNow(v.conv)) return null;\n', '  if (!v) return null;\n', "§28 (5) the read's reach check cut"],
+      ['  if (v.conv && lastDrop.has(v.conv) && !(Number(v.writtenAt) > lastDrop.get(v.conv))) return null;   // r10553: NEVER SERVED AFTER its conversation\'s drop\n', '', "§28 (5) the read's drop check cut"]]);
+    const sv = await servedScene(KSq, 'n'), svr = await servedScene(SERVED_RED, 'r');
+    const goneScene = async (K, tag) => {
+      const d = path.join(KDQ, `gone-${tag}`); K._setDirForTest(d); K._setWriterForTest(SWQ); K.reachBy(() => false);
+      const a = itemQ(`gone-${tag}`, 'c7', 64); K.keep([a]); await K.load(); await flushQ();
+      const ulk = fs.promises.unlink; fs.promises.unlink = () => Promise.reject(Object.assign(new Error('the storage refused'), { code: 'EIO' }));
+      try { await K.dropArchived('c7'); } finally { fs.promises.unlink = ulk; }
+      const left = fs.existsSync(path.join(d, a.name));
+      K._setDirForTest(d); K._setWriterForTest(SWQ); K.reachBy(() => false);   // a new life, the same folder
+      await K.load();
+      for (let i = 0; i < 100 && fs.existsSync(path.join(d, a.name)); i++) await new Promise((r) => setTimeout(r, 20));   // the sweep is off the loop: waited on the file
+      return { left, gone: !fs.existsSync(path.join(d, a.name)) };
+    };
+    const NOSWEEP = srcCopy('src/kept-seed.js', [['  if (!known) return;   // the index unread: its keep list unknown — every file stays\n', '  return;\n', '§28 (5) the sweep removes nothing']]);
+    const gn = await goneScene(KSq, 'n'), gr = await goneScene(NOSWEEP, 'r');
+    const PRS5 = read('src/routes/persistence.js'), TSS5 = read('src/transcript-service.js');
+    const waitsOf = (door, rescue) => [/userStateHold\.after\s*=/.test(door), /whenDropped|dropWithin|keptLast/.test(door), /await\s+keptSeed\(\)/.test(rescue), /dropWithin|keptLate/.test(rescue)].filter(Boolean).length;
+    const TIP_DOOR = "    userStateHold.after = (answer, o) => { const drops = keptLast(); after0((ok) => (ok ? KS.whenDropped(drops, answer, { exiting: keptExiting() }) : answer(false)), o); }; }\n";
+    const TIP_RESCUE = "    try { keptLate = !(await keptSeed().dropWithin(r.sessionId)); } catch { keptLate = true; }\n";
+    const w0 = waitsOf(PRS5, TSS5), wRed = waitsOf(PRS5 + TIP_DOOR, TSS5 + TIP_RESCUE);
+    ok(offDrop === null && offPlain === 0 && !offActive && sv.before && sv.sync === 0 && sv.rowGone && sv.onDisk && !sv.archived && !sv.back && svr.onDisk && svr.archived && svr.back
+      && gn.left && gn.gone && gr.left && !gr.gone && w0 === 0 && wRed === 4,
+      `(5) THE SWITCH OFF: in a life no switch road named the folder in, the archive's drop ${offDrop}, a drop ${offPlain} (active ${offActive}); ON, the drop STARTED and waited for by nothing: its row at once (${sv.rowGone}), ${sv.sync} synchronous file call(s); NEVER SERVED AFTER — its unlink held for ever, the file on disk (${sv.onDisk}): served archived ${sv.archived}, back in reach ${sv.back} — RED (the record and the read's checks cut): served ${svr.archived}/${svr.back}; GONE IN THE END — an unlink refused left the file (${gn.left}), the next load swept it (${gn.gone}) — RED (no sweep): gone ${gr.gone}; THE LIST OF WAITS behind an answer or a start: ${w0} — RED (this tip's door and Rescue): ${wRed}`, { sv, svr, gn, gr });
     // the drop marks: one a conversation, the oldest let go past LAST_DROP_MAX (r10389 (5))
     KSq._setDirForTest(path.join(KDQ, 'marks')); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false); KSq.dir(); await KSq.load();
     for (let i = 0; i < KSq.LAST_DROP_MAX + 5; i++) KSq.dropArchived(`m${i}`);
