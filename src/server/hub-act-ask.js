@@ -149,7 +149,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     if (userTodos && P.background(P.byKindOf(by))) {
       // lane ledger-dedup-law F3: the subject's ONE standing item — filed now (no end), the act held the usual 60 s
       let st = standing.get(v.dk);
-      if (!st) { st = { askId: standingIdOf(v.dk), dk: v.dk, hostId, machine, kind: v.kind, by, consequence: P.consequenceOf(by, v.kind), count: 0, firstAt: askedAt, lastAt: askedAt, todoId: null, state: 'open', seenAt: 0, answeredBy: null, writtenAt: 0, timer: null, summary }; standing.set(v.dk, st); }
+      if (!st) { st = { askId: standingIdOf(v.dk), dk: v.dk, hostId, machine, kind: v.kind, by, consequence: P.consequenceOf(by, v.kind), cure: !!(payload && payload.cure), count: 0, firstAt: askedAt, lastAt: askedAt, todoId: null, state: 'open', seenAt: 0, answeredBy: null, writtenAt: 0, timer: null, summary }; standing.set(v.dk, st); }
       st.state = 'open'; st.summary = summary;
       k.askId = st.askId; k.standing = st;
       asks.set(k.askId, k); byKey.set(v.dk, k.askId);
@@ -402,6 +402,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
   function bump(st, payload) {
     st.count++; st.lastAt = now();
     try { st.summary = DA.summaryOf(payload); } catch { }
+    if (payload && payload.cure) st.cure = true;   // B-43ba road (i): a Linux agent's update — its card says the hub fixes the setting first
     if (st.state === 'seen' && now() - st.seenAt >= STANDING_REMIND_MS) { st.state = 'open'; writeStanding(st, { force: true }); return; }
     if (st.state === 'open') writeStanding(st);
   }
@@ -415,7 +416,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       return true;
     }
     if (st.timer) { try { timers.clear(st.timer); } catch { } st.timer = null; }
-    const w = P.standingOf({ by: st.by, machine: st.machine, kind: st.kind, count: held ? Math.max(1, st.count + 1) : Math.max(1, st.count), lastAt: st.lastAt, consequence: st.consequence, summary: st.summary || '' });
+    const w = P.standingOf({ by: st.by, machine: st.machine, kind: st.kind, count: held ? Math.max(1, st.count + 1) : Math.max(1, st.count), lastAt: st.lastAt, consequence: st.consequence, summary: st.summary || '', cure: !!st.cure });
     st.consequence = w.consequence;
     try {
       const it = userTodos.add(INBOX_KEY, {

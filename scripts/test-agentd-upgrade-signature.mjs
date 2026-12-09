@@ -171,14 +171,14 @@ try {
   const hubBundle = path.join(hb, 'agentd.js');
   fs.writeFileSync(hubBundle, '/* hub bundle */ module.exports = { VERSION: "9.9.9" };\n');
   const hubManifest = path.join(hb, 'agentd.manifest.json');
-  // a fake daemon over the REAL Mux: answers hello at 0.0.1, records upgrade lines, answers with `answer(m)`. It says darwin (B-43ba
-  // road (i)): a LINUX agent's update is read first over the open link (scripts/test-device-unit-cure.mjs ④b) — this suite's subject is
-  // the signature, so its daemon keeps the hello's push before `ok`
+  // a fake daemon over the REAL Mux: answers hello at 0.0.1, records upgrade lines, answers with `answer(m)`. B-43ba road (i): a LINUX
+  // agent's update is read first, in front of the hello's ok (scripts/test-device-unit-cure.mjs ④b) — this agent answers that read with
+  // no root (nothing to do: the update goes), so every leg below judges its subject THROUGH that road
   let lines = [], answer = () => ({ op: 'upgrade-done' }), answered = 0;
   const srv = net.createServer((sock) => {
     let expect = 0, got = 0, last = null;
     const mux = new Mux(sock, {
-      onControl: (m) => { if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: '0.0.1', capabilities: [], platform: 'darwin' }); if (m.op === 'upgrade') { lines.push(m); last = m; expect = m.size; got = 0; } },
+      onControl: (m) => { if (m.op === 'run-cmd') mux.control({ op: 'cmd-result', id: m.id, code: 0, stdout: 'VS-CURE NO-ROOT\n', stderr: '', timedOut: false }); if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: '0.0.1', capabilities: [], platform: 'linux' }); if (m.op === 'upgrade') { lines.push(m); last = m; expect = m.size; got = 0; } },
       onData: (chan, buf) => { got += buf.length; mux.credit(chan, buf.length); if (expect && got >= expect) { expect = 0; mux.control(answer(last)); answered++; } },
       onDead: () => {},
     });

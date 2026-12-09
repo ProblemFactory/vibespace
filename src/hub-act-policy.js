@@ -160,10 +160,13 @@ const STANDING_DETAIL_WHO = i18nKey('Asked by {by} — its last act: {summary}. 
 // lane ledger-dedup-law r9: THE STANDING ITEM IS A NOTICE — no Allow once / Always / Deny on it (r8 drew them: the decision
 // row's buttons on a subject's standing state); its way out is the machine's Hub automation, where the notice opens
 const STANDING_DETAIL_HOW = i18nKey('To let {by} act on {machine}, set its Hub automation to Always allow (open this notice: Machines → {machine} → Who can use it). Until then each of its acts is refused at once and counted here; ✓ hides this for a day.');
+// B-43ba road (i) (主开发 r10421 (2)): an update to a Linux agent carries `cure` — ONE consent: its card says the hub fixes the agent's
+// service setting first, and its Allow covers the read, the cure and the push (src/agentd/client.js _askUpgrade)
+const STANDING_DETAIL_CURE = i18nKey("Before it updates, the hub checks and fixes the agent's service setting so that the update does not end the machine's conversations.");
 /** Which consequence a standing subject names: VibeSpace's usage harvest ⇒ `usage`; a device-agent update ⇒ `upgrade`. */
 const consequenceOf = (by, kind) => (String(by || '').startsWith('system:usage-harvest') ? 'usage' : kind === 'upgrade' ? 'upgrade' : 'other');
 /** THE STANDING ITEM's words → {text, detail, i18n}. `count` = refusals so far, `lastAt` = the last one (ms). */
-function standingOf({ by, machine = '', kind = 'run', count = 1, lastAt = 0, consequence = null, summary = '' } = {}) {
+function standingOf({ by, machine = '', kind = 'run', count = 1, lastAt = 0, consequence = null, summary = '', cure = false } = {}) {
   const k = KINDS.includes(kind) ? kind : 'run';
   const c = consequence === 'usage' || consequence === 'upgrade' || consequence === 'other' ? consequence : consequenceOf(by, k);
   const p = { machine: fold(machine, 80) || 'a machine', who: whoOf(by), by: byKindOf(by) ? String(by).slice(0, 120) : 'nobody named', summary: fold(summary, 240) || k, count: Math.max(1, Math.floor(Number(count) || 1)), last: hhmm(lastAt) };
@@ -171,8 +174,8 @@ function standingOf({ by, machine = '', kind = 'run', count = 1, lastAt = 0, con
   return {
     consequence: c,
     text: fill(title, p),
-    detail: [fill(STANDING_DETAIL_WHO, p), fill(STANDING_DETAIL_HOW, p)].join('\n'),
-    i18n: { text: { key: title, params: { machine: p.machine, who: p.who } }, detail: [{ key: STANDING_DETAIL_WHO, params: { by: p.by, summary: p.summary, count: p.count, last: p.last } }, { key: STANDING_DETAIL_HOW, params: { machine: p.machine, by: p.by } }] },
+    detail: [fill(STANDING_DETAIL_WHO, p), ...(cure && c === 'upgrade' ? [STANDING_DETAIL_CURE] : []), fill(STANDING_DETAIL_HOW, p)].join('\n'),
+    i18n: { text: { key: title, params: { machine: p.machine, who: p.who } }, detail: [{ key: STANDING_DETAIL_WHO, params: { by: p.by, summary: p.summary, count: p.count, last: p.last } }, ...(cure && c === 'upgrade' ? [{ key: STANDING_DETAIL_CURE, params: {} }] : []), { key: STANDING_DETAIL_HOW, params: { machine: p.machine, by: p.by } }] },
   };
 }
 const hhmm = (t) => { const d = new Date(Number(t) || 0); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`; };

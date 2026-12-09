@@ -56,7 +56,7 @@ import { deviceLocale } from './i18n.js';
 import { overageState, spendControlState } from '../spend-authorizer.js'; // the ONE overage / spend-control verdict (PURE)
 import { dialRowState } from '../dial-facts.js'; // lane-pairing ③: THE one dial state (the machine row, this card, the pairing sheet)
 import { dialStateText, dialHistoryLine, dialHistoryText } from './dial-address-picker.js';
-import { openExitAccessDialog, exitSummaryText, exitCodeWords, agentUpgradeText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
+import { openExitAccessDialog, exitSummaryText, exitCodeWords, agentUpgradeText, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { signinChipHtml } from './machine-signin-chip.js'; // lane desktop-vnc-remember: the Machines card's 「登录已记住」
 import { runtimeLineEl, runtimeFixEl } from './machine-runtime-line.js'; // lane device-node-version: the node its agent runs on + 「运行时过旧」
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list
@@ -3615,6 +3615,8 @@ export function installManageAgents(App, ctx = {}) {
           const rtl = runtimeLineEl(h.runtime, { dial: isDialDev });
           sum.appendChild(rtl.el);
           det.appendChild(sum);
+          // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away — inside the machine's own fold, a Details of the failure line's form
+          { const cs = unitCureSteps(h); if (cs) { const more = document.createElement('details'); more.className = 'mounts-errline-details'; const sm = document.createElement('summary'); sm.textContent = t('Details'); const pre = document.createElement('pre'); pre.textContent = cs; more.append(sm, pre); det.appendChild(more); } }
           // lane-pairing ③⑥: two human-triggered tools per machine — its dial history (the device's own record, the
           // `dial-status` op; never fetched on render) and "Who can use it…" (the exit dialog)
           {

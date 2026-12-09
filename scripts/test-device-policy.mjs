@@ -191,9 +191,10 @@ console.log('— ⑤ the hello-ack: never push an upgrade the device\'s list lea
     const srv = net.createServer((sock) => {
       const mux = new Mux(sock, {
         onControl: (m) => {
-          // darwin (B-43ba road (i)): a LINUX agent's update is read first over the open link (scripts/test-device-unit-cure.mjs ④b);
-          // this leg's subject is the allow list's verdict on the push
-          if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: '0.0.1', capabilities: [], platform: 'darwin', policy });
+          // B-43ba road (i): a LINUX agent's update is read first, in front of the hello's ok (scripts/test-device-unit-cure.mjs ④b) —
+          // this agent answers that read with no root (nothing to do), so the allow list's verdict is judged THROUGH that road
+          if (m.op === 'run-cmd') mux.control({ op: 'cmd-result', id: m.id, code: 0, stdout: 'VS-CURE NO-ROOT\n', stderr: '', timedOut: false });
+          if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: '0.0.1', capabilities: [], platform: 'linux', policy });
           if (m.op === 'upgrade') { upgrades++; mux.control({ op: 'upgrade-failed', code: 'test', error: 'not here' }); }
         },
         onData: (chan, buf) => mux.credit(chan, buf.length), onDead: () => { },

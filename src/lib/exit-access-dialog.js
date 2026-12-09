@@ -77,15 +77,25 @@ export function agentUpgradeText(h) {
   const u = h && h.agentUpgrade;
   return [upgradeLineOf(u), unitCureText(u && u.cure)].filter(Boolean).join(' · ');
 }
-/** B-43ba road (i) (主开发 r10402 (C) R7, R8): the machine's own line for the hub's read of its agent's unit before an update
- *  (`agentUpgrade.cure`, src/server/device-upgrade-watch.js): the update that WAITS and why, with the hand command (the two lines,
- *  the re-read, the read-back), or what the hub did, with its time. A conversation is said to end only where the manager's reading
- *  was read inside the agent's unit («may» where its control group was not read). '' when there is nothing to say. */
-export function unitCureText(c) {
+/** B-43ba road (i) (主开发 r10402 (C) R7, R8; r10421 (5)): the machine's ONE short sentence for the hub's read of its agent's unit before
+ *  an update (`agentUpgrade.cure`, src/server/device-upgrade-watch.js): the update that WAITS and why — or what the hub did, for a
+ *  week (the lasting record is the machine's activity list: the audit's lines by `system:unit-cure`). A conversation is said to end
+ *  only where the manager's reading was read inside the agent's unit («may» where its control group was not read). '' otherwise. */
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+export function unitCureText(c, now = Date.now()) {
   if (!c) return '';
-  if (!c.held) return c.did ? t('The hub fixed this machine\'s agent setting ({when}, read back: KillMode={read}).', { when: c.did.at ? agoText(c.did.at, t) : '', read: c.did.read || 'process' }) : '';
+  if (!c.held) return c.did && c.did.at && now - c.did.at < WEEK_MS ? t('The hub fixed this machine\'s agent setting ({when}).', { when: agoText(c.did.at, t) }) : '';
   const hd = c.held, to = hd.to || '?';
-  const UNREAD = { silent: t('its service manager did not answer'), door: t('its command door did not answer'), asked: t('Hub automation on this machine did not allow it'), 'commands-off': t('its own allow list leaves commands off') };
+  if (hd.read && hd.read !== 'process') return hd.inside === null ? t('Agent update to {to} waits: its setting may end its conversations when it updates (KillMode={read}).', { to, read: hd.read }) : t('Agent update to {to} waits: its setting ends its conversations when it updates (KillMode={read}).', { to, read: hd.read });
+  const UNREAD = { silent: t('its service manager did not answer'), door: t('its command door did not answer'), 'commands-off': t('its own allow list leaves commands off') };
+  return t('Agent update to {to} waits: its setting could not be read ({why}).', { to, why: UNREAD[hd.why] || t('its answer could not be read') });
+}
+/** …and its STEPS, one press away in the row's existing Details fold: why, the four measured hand lines (copyable as written, served
+ *  by the server with the row), then the install command — which fixes the setting BEFORE it stops the agent (a terminal conversation
+ *  over a dial link lives in the agent's own process and ends at any agent exit), and REWRITES a file that is not the installer's. */
+export function unitCureSteps(h) {
+  const c = h && h.agentUpgrade && h.agentUpgrade.cure, hd = c && c.held;
+  if (!hd) return '';
   const TAILS = {
     text: t('Its file is not one a VibeSpace installer wrote, so the hub did not change it.'),
     elsewhere: t('Its service manager reads it from another file, so the hub did not change it.'),
@@ -96,11 +106,11 @@ export function unitCureText(c) {
     write: t('The fixed setting could not be written.'),
     readback: t('After the fix its service manager still reads KillMode={read}.', { read: hd.read || '?' }),
   };
-  const head = hd.read && hd.read !== 'process'
-    ? (hd.inside === null ? t('Agent update to {to} waits: this machine\'s agent runs under a setting that may end its conversations when the agent updates or restarts (KillMode={read}).', { to, read: hd.read }) : t('Agent update to {to} waits: this machine\'s agent runs under a setting that ends its conversations when the agent updates or restarts (KillMode={read}).', { to, read: hd.read }))
-    : t('Agent update to {to} waits: the setting this machine\'s agent runs under could not be read ({why}).', { to, why: UNREAD[hd.why] || t('its answer could not be read') });
-  const hand = hd.key ? t('Fix it by hand: in ~/.config/systemd/user/vibespace-device-{key}.service, under [Service] after RestartSec=5, add the two lines KillMode=process and OOMPolicy=continue, run systemctl --user daemon-reload, and check that systemctl --user show -p KillMode vibespace-device-{key}.service prints KillMode=process. Do not restart it.', { key: hd.key }) : '';
-  return [head, TAILS[hd.why] || '', hand, t('Or run the install command again on that machine: it fixes the setting first and keeps the conversations.')].filter(Boolean).join(' ');
+  const hand = Array.isArray(hd.hand) && hd.hand.length ? [t('To fix it by hand, run these four lines on that machine (they never restart the agent):'), ...hd.hand.map(String)] : [];
+  const install = hd.rewrites
+    ? t('Or run the install command again on that machine: it fixes the setting before it stops the agent, and it REPLACES this file with the installer\'s own text.')
+    : t('Or run the install command again on that machine: it fixes the setting before it stops the agent.');
+  return [TAILS[hd.why] || '', ...hand, install].filter(Boolean).join('\n');
 }
 function upgradeLineOf(u) {
   if (!u || !u.from || !u.to) return '';

@@ -17,7 +17,7 @@ import { dialRowState, pairNameVerdict, pairNameShown, deviceIdOf, commandOsOf, 
  *  the one row state read where a surface would otherwise call it live. */
 const dialLinkRefused = (h) => { const r = dialRowState(h); return !!(r && /^(?:auth-fail|greeting-refused|key-refused)$/.test(r.state)); };
 import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, generateConsequenceText } from './dial-address-picker.js'; // lane-pairing ①③: the address choice + the state's words
-import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
+import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
 import { pushRowState, driveFateText, remountToastText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
@@ -1454,6 +1454,8 @@ export function installSidebarMounts(Sidebar) {
         // lane device-upgrade-stuck: the agent's failed update stays on the row until the device reports the version
         const up = agentUpgradeText(h);
         if (up) { const ul = document.createElement('div'); ul.className = 'mounts-path mounts-exit-line mounts-agent-stuck'; ul.textContent = up; row.appendChild(ul); }
+        // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away, in the row's existing Details fold (the failure line's own)
+        { const cs = unitCureSteps(h); if (cs) { const more = document.createElement('details'); more.className = 'mounts-errline-details'; const sm = document.createElement('summary'); sm.textContent = tr('Details'); const pre = document.createElement('pre'); pre.textContent = cs; more.append(sm, pre); row.appendChild(more); } }
         if (h.dialHealth) row.appendChild(secondDialerLine(h.dialHealth)); // lane host-stale-dialer (B-6136)
       }
       // Surface a FAILED probe in the row itself (real report: red dot with

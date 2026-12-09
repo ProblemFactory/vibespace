@@ -188,6 +188,14 @@ const insideOf = (text) => `VS-CURE CG 0::/user.slice/user@1000.service/app.slic
   const RED = M.load('src/device-unit-cure.js', anchored(src, '[ "$(cat "$F"; printf x)" != "\\${O}x" ]', 'false', 'the second check taken away'), 'no-second-check');
   sh(RED.cureLine(v2));
   ok(fs.readFileSync(RFILE, 'utf-8') === UC.render(UC.CURED_FORM, rvars), 'RED (the second check taken away): the person\'s edit is WRITTEN OVER — the leg above is red on it');
+  // THE FOUR HAND LINES (r10421 (5)(b)), run AS WRITTEN by a real sh over the stand-in manager: the two lines added after RestartSec=5
+  // only when absent, the re-read, the show — and run again, nothing doubled
+  fs.writeFileSync(RFILE, B); sh('systemctl --user daemon-reload'); fs.rmSync(path.join(SC, 'calls'), { force: true });
+  const HL = UC.handLines(RKEY), WANT = B.replace('RestartSec=5\n', 'RestartSec=5\nKillMode=process\nOOMPolicy=continue\n');
+  const h1 = sh(HL.join('\n')), afterOne = fs.readFileSync(RFILE, 'utf-8'), c1 = calls();
+  const h2 = sh(HL.join('\n'));
+  ok(HL.length === 4 && h1.status === 0 && gateOf(/^KillMode=process$/m.test(h1.stdout)) && afterOne === WANT && c1.length === 2 && c1[0] === '--user daemon-reload' && gateOf(/^--user show -p KillMode /.test(c1[1])) && fs.readFileSync(RFILE, 'utf-8') === WANT && gateOf(/^KillMode=process$/m.test(h2.stdout)),
+    'THE FOUR HAND LINES, run as written: the two lines after RestartSec=5, the re-read (never a restart), the show prints KillMode=process; run again, nothing doubled', { out: h1.stdout, err: h1.stderr, c1 });
   // the manager that still reads another mode after the write: held, what it read kept
   fs.writeFileSync(RFILE, B); sh('systemctl --user daemon-reload'); fs.writeFileSync(path.join(SC, 'stuck'), '');
   const v3 = UC.verdictOfRead(insideOf(sh(UC.readLine()).stdout));
@@ -202,56 +210,39 @@ const insideOf = (text) => `VS-CURE CG 0::/user.slice/user@1000.service/app.slic
   ok(UC.verdictOfRead(nr.stdout).why === 'no-root', 'no root in its environment: NO-ROOT, read by the real line');
 }
 
-// ── ④ THE HELLO ──
-console.log('④ the hello: an update due to a Linux agent waits for the read, over the open link');
+// ── ④ THE READ's VERDICT through a scripted door (the hub's _unitCure: what each answer makes of the update) ──
+console.log('④ the read through a scripted door: the update goes, or waits, said');
 {
   const { DeviceManager } = require('../src/agentd/client.js');
   const bundle = path.join(tmp, 'bundle.js'); fs.writeFileSync(bundle, '// a bundle\n');
-  const world = (answers, { held = null, pol = null } = {}) => {
-    const facts = [], pushed = [], asked = [], runs = [];
-    const dm = new DeviceManager({ dataDir: path.join(tmp, 'dm' + Math.random().toString(36).slice(2, 8)), bundlePath: bundle, version: '2.369.440', log: () => { }, transport: { kind: 'stream' }, onUnitCure: (f) => facts.push(f) });
-    const mux = { control: () => { } };
-    dm._conn = { mux, info: { platform: 'linux' }, pending: new Map() };
-    dm.connect = async () => dm._conn;
-    dm.runCmd = async (cmd, args, opts) => { runs.push({ cmd, args, by: opts && opts.by }); const a = answers.shift(); if (a instanceof Error) throw a; return { code: 0, stdout: a || '' }; };
-    dm._upgrade = async (m, o) => { pushed.push(o); return {}; };
-    dm._askUpgrade = (from) => { asked.push(from); };
-    const sock = { destroy: () => { } };
-    return { dm, facts, pushed, asked, runs, go: () => dm._cureThenUpdate('2.369.438', { mux, sock, platform: 'linux', held, pol }) };
-  };
   const curedBack = 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=process\nVS-CURE SHOW OOMPolicy=continue\nVS-CURE SHOW Restart=always\n';
-  const w1 = world([answer({ cg: '0::/user.slice/session-2.scope' })]); await w1.go();
-  ok(w1.runs.length === 1 && w1.runs[0].by === 'system:unit-cure' && w1.pushed.length === 1 && w1.facts[0].state === 'fine' && w1.facts[0].why === 'outside', 'outside its unit: ONE read, then the update pushed over the open link; the row told «fine»', { runs: w1.runs, facts: w1.facts });
-  const w2 = world([answer(), curedBack]); await w2.go();
-  ok(w2.runs.length === 2 && w2.pushed.length === 1 && w2.facts[0].state === 'cured' && w2.facts[0].read === 'process' && w2.facts[0].key === KEY, 'inside, a released form: read, cured, read back — THEN the update pushed; the row keeps what the hub did', w2.facts);
-  const w3 = world([answer({ file: 'a person\'s own text\nExecStart=x\n' })]); await w3.go();
-  ok(w3.runs.length === 1 && w3.pushed.length === 0 && w3.asked.length === 0 && w3.facts[0].state === 'held' && w3.facts[0].why === 'text' && w3.facts[0].read === 'control-group' && w3.facts[0].to === '2.369.440', 'a person\'s edit: the update WAITS — never pushed this hello; the row told why, what the manager read, and the version held', w3.facts);
-  const w4 = world([answer(), 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=control-group\n']); await w4.go();
-  ok(w4.pushed.length === 0 && w4.facts[0].state === 'held' && w4.facts[0].why === 'readback', 'written but read back uncured: the update waits', w4.facts);
+  const scene = async (answers, pol = null) => {
+    const facts = [], runs = [];
+    const dm = new DeviceManager({ dataDir: path.join(tmp, 'dm' + Math.random().toString(36).slice(2, 8)), bundlePath: bundle, version: '2.369.440', log: () => { }, transport: { kind: 'stream' }, onUnitCure: (f) => facts.push(f) });
+    const run = async (line, ms) => { runs.push({ line, ms }); const x = answers.shift(); if (x instanceof Error) throw x; return { code: 0, stdout: x || '' }; };
+    const v = await dm._unitCure(pol, run);
+    dm._saidUnitCure(v, '2.369.438', '2.369.440');
+    return { v, facts, runs };
+  };
+  const w1 = await scene([answer({ cg: '0::/user.slice/session-2.scope' })]);
+  ok(w1.runs.length === 1 && w1.runs[0].ms === 10000 && w1.v.act === 'none' && w1.facts[0].state === 'fine' && w1.facts[0].why === 'outside', 'outside its unit: ONE read (10 s at most), nothing to do — the update goes; the row told «fine»', w1.facts);
+  const w2 = await scene([answer(), curedBack]);
+  ok(w2.runs.length === 2 && w2.runs[1].ms === 20000 && w2.v.act === 'none' && w2.v.did === true && w2.facts[0].state === 'cured' && w2.facts[0].read === 'process' && w2.facts[0].key === KEY, 'inside, a released form: read, cured, read back — the update goes; the row keeps what the hub did', w2.facts);
+  const w3 = await scene([answer({ file: 'a person\'s own text\nExecStart=x\n' })]);
+  ok(w3.runs.length === 1 && w3.v.act === 'hold' && w3.facts[0].state === 'held' && w3.facts[0].why === 'text' && w3.facts[0].read === 'control-group' && w3.facts[0].to === '2.369.440' && w3.facts[0].inside === true, 'a person\'s edit: the update WAITS; the row told why, what the manager read inside the unit, and the version held', w3.facts);
+  const w4 = await scene([answer(), 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=control-group\n']);
+  ok(w4.v.act === 'hold' && w4.facts[0].why === 'readback' && w4.facts[0].inside === true, 'written but read back uncured: the update waits (and the row still knows it was read inside)', w4.facts);
   const DP = require('../src/device-policy.js');
   const noRun = DP.reportOf({ allow: ['upgrade'], source: 'install' });
-  const w5 = world([], { pol: noRun }); await w5.go();
-  ok(!!noRun && !DP.allows(noRun, 'run') && w5.runs.length === 0 && w5.pushed.length === 0 && w5.facts[0].why === 'commands-off', 'the machine\'s own list leaves commands off: nothing run, the update waits, said (R6)', w5.facts);
-  const w6 = world([Object.assign(new Error('refused'), { code: 'ask_expired' })]); await w6.go();
-  ok(w6.pushed.length === 0 && w6.facts[0].why === 'asked', 'the hub\'s act gate refuses the read (cluster automation unanswered): the update waits, said', w6.facts);
-  const w7 = world([Object.assign(new Error('run-cmd timeout'), { code: 'request-timeout' })]); await w7.go();
-  ok(w7.pushed.length === 0 && w7.facts[0].why === 'door' && gateOf(/timeout/.test(w7.facts[0].words)), 'a door that does not answer: the update waits, its words kept', w7.facts);
-  const w8 = world([answer({ cg: '0::/x/session-1.scope' })], { held: 'ask' }); await w8.go();
-  ok(w8.asked.length === 1 && w8.pushed.length === 0, 'nothing to do and the hub\'s gate ASKS the owner: the ask goes (never a push past it)');
-  const w9 = world([answer({ cg: '0::/x/session-1.scope' })]); w9.dm.runCmd = async (c, a, o) => { w9.runs.push(o); w9.dm._conn = null; return { code: 0, stdout: answer({ cg: '0::/x/session-1.scope' }) }; }; await w9.go();
-  ok(w9.pushed.length === 0, 'the link gone while the read ran: nothing pushed (the next hello reads again)');
-  // THE PINS: the hello holds the push; every door that makes a running agent update itself is reached only past the verdict (R5)
-  const src = read('src/agentd/client.js');
-  ok(gateOf(src.includes("const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && msg.daemonVersion !== expected && led.tries <= 2 && DP.allows(pol, 'upgrade') && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected);"))
-    && gateOf(src.includes('this._mayPush(msg.daemonVersion, expected) && !held && !cureFirst) {')) && src.includes("if (cureFirst) this._cureThenUpdate(msg.daemonVersion, { mux, sock, platform: msg.platform, held, pol });"),
-  'the hello: an update due to a Linux agent is never pushed before `ok` — the read runs over the open link first');
-  const calls = (re) => (src.match(re) || []).length;
-  ok(calls(/this\._upgrade\(mux/g) === 3 && calls(/this\._askUpgrade\(/g) === 2 && calls(/this\._pushOverLink\(/g) === 1 && calls(/this\._cureThenUpdate\(/g) === 1,
-    'R5\'s census: the agent is pushed an update at three places only — the hello (past !cureFirst), an allowed ask, and _pushOverLink (reached only from the read\'s verdict); the ask is entered only past it on Linux', { up: calls(/this\._upgrade\(mux/g), ask: calls(/this\._askUpgrade\(/g) });
+  const w5 = await scene([], noRun);
+  ok(!!noRun && !DP.allows(noRun, 'run') && w5.runs.length === 0 && w5.facts[0].why === 'commands-off', 'the machine\'s own list leaves commands off: nothing run, the update waits, said (R6)', w5.facts);
+  const w7 = await scene([Object.assign(new Error('run-cmd timeout'), { code: 'request-timeout' })]);
+  ok(w7.v.act === 'hold' && w7.facts[0].why === 'door' && gateOf(/request-timeout/.test(w7.facts[0].words)), 'a door that does not answer: the update waits, its words kept', w7.facts);
+  ok(UC.predatesUnit('2.161.9') && UC.predatesUnit('2.150.0') && !UC.predatesUnit('2.162.0') && !UC.predatesUnit('2.369.438') && !UC.predatesUnit('3.0.0') && !UC.predatesUnit('') && !UC.predatesUnit('dev'), 'an agent older than the installer\'s first unit (2.162.0) is never read; an unread version is read (r10421 (4))');
 }
 
-// ── ④b THE HELLO, END TO END over the real Mux: a fake agent that says its platform, answers run-cmd as scripted, records its ops ──
-console.log('④b the hello end to end (the real Mux): a Linux agent\'s update waits for the read; another platform\'s is pushed before ok');
+// ── ④b THE HELLO, END TO END over the real Mux: a fake agent that says its platform and version, answers run-cmd as scripted ──
+console.log('④b the hello end to end (the real Mux): the read IN FRONT of the ok, the update in the release\'s place');
 {
   const { DeviceManager } = require('../src/agentd/client.js');
   const { Mux, PROTO_VERSION } = require('../src/agentd/mux.js');
@@ -259,14 +250,14 @@ console.log('④b the hello end to end (the real Mux): a Linux agent\'s update w
   const sb = path.join(tmp, 'signed-bundle.js'); fs.writeFileSync(sb, 'module.exports = { VERSION: "9.9.9" };\n');
   { const k = SIG.generateKeyPair({ crypto }); fs.writeFileSync(path.join(tmp, 'signed-bundle.manifest.json'), JSON.stringify(SIG.sign(k.privateKeyPem, fs.readFileSync(sb), '9.9.9', { crypto }))); }   // a throwaway release key: the push is this hub's to make
   let n = 0;
-  const e2e = async (platform, stdout) => {
-    const ops = [], acts = [], facts = [];
+  const e2e = async ({ platform = 'linux', from = '2.369.100', answers = [], actGate = null, settleMs = 1500 } = {}) => {
+    const ops = [], acts = [], facts = [], runs = [];
     const srv = net.createServer((sock) => {
       const mux = new Mux(sock, {
         onControl: (m) => {
           ops.push(m.op);
-          if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: '0.0.1', capabilities: [], platform });
-          if (m.op === 'run-cmd') mux.control({ op: 'cmd-result', id: m.id, code: 0, stdout, stderr: '', timedOut: false });
+          if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: from, capabilities: [], platform });
+          if (m.op === 'run-cmd') { runs.push(m); const a = answers.shift(); mux.control({ op: 'cmd-result', id: m.id, code: 0, stdout: a == null ? '' : a, stderr: '', timedOut: false }); }
           if (m.op === 'upgrade') mux.control({ op: 'upgrade-failed', code: 'test', error: 'not here' });
         },
         onData: (chan, buf) => mux.credit(chan, buf.length), onDead: () => { },
@@ -274,18 +265,42 @@ console.log('④b the hello end to end (the real Mux): a Linux agent\'s update w
     });
     await new Promise((r) => srv.listen(0, '127.0.0.1', r));
     const s = await new Promise((res, rej) => { const c = net.connect(srv.address().port, '127.0.0.1'); c.on('connect', () => res(c)); c.on('error', rej); });
-    const dm = new DeviceManager({ dataDir: path.join(tmp, `e2e-${++n}`), bundlePath: sb, version: '1.1.1', log: () => { }, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s }, onAct: (l) => acts.push(l), onUnitCure: (f) => facts.push(f), machine: 'box1' });
-    await Promise.race([dm.connect().catch(() => null), sleep(2500)]);
-    await until(() => ops.includes('upgrade'), 1500);
+    const dm = new DeviceManager({ dataDir: path.join(tmp, `e2e-${++n}`), bundlePath: sb, version: '1.1.1', log: () => { }, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s }, onAct: (l) => acts.push(l), onUnitCure: (f) => facts.push(f), machine: 'box1', ...(actGate ? { actGate } : {}) });
+    let connected = null;
+    await Promise.race([dm.connect().then(() => { connected = true; }, () => { connected = false; }), sleep(2500)]);
+    await until(() => ops.includes('upgrade'), settleMs);
     try { dm.stop(); } catch { } try { s.destroy(); } catch { } srv.close();
-    return { ops, acts, facts };
+    return { ops, acts, facts, runs, connected };
   };
-  const a = await e2e('linux', 'VS-CURE NO-ROOT\n');
-  ok(a.ops.join() === 'hello,ok,run-cmd,upgrade' && a.facts[0].state === 'fine' && verdictOk(a.acts), 'a Linux agent: the hello\'s ok FIRST, then the read through its run-cmd (one act line, system:unit-cure), then the push over that link', { ops: a.ops, facts: a.facts });
-  const h = await e2e('linux', answer({ file: 'a person\'s own text\nExecStart=x\n' }));
-  ok(h.ops.join() === 'hello,ok,run-cmd' && h.facts[0].state === 'held' && h.facts[0].why === 'text', 'a Linux agent whose unit is a person\'s edit: read, and NO push — the link kept, the update waits', { ops: h.ops, facts: h.facts });
-  const d = await e2e('darwin', '');
-  ok(d.ops[0] === 'hello' && d.ops[1] === 'upgrade' && !d.ops.includes('run-cmd') && d.facts.length === 0, 'a macOS agent: the push before ok, as before — nothing read', d.ops);
+  const curedBack = 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=process\n';
+  const a = await e2e({ answers: ['VS-CURE NO-ROOT\n'] });
+  ok(a.ops.join() === 'hello,run-cmd,upgrade' && a.facts[0].state === 'fine' && a.acts.some((l) => l.op === 'run-cmd' && l.by === 'system:unit-cure' && l.ok === true), 'a Linux agent: the read through its run-cmd IN FRONT of the ok (one act line, system:unit-cure), then the push in the release\'s place — before any ok', { ops: a.ops, facts: a.facts });
+  ok(a.connected === false, '…and the hello ends as the release\'s push ends (here the fake agent refuses the bundle: the push\'s own refusal branch, as ever)');
+  const c = await e2e({ answers: [answer({ cg: `0::/user.slice/user@1000.service/app.slice/${UNIT}` }), curedBack] });
+  ok(c.ops.join() === 'hello,run-cmd,run-cmd,upgrade' && c.facts[0].state === 'cured' && c.runs.length === 2 && gateOf(/^U='vibespace-device-agentd\.service'/.test(String(c.runs[1].args[1]))), 'inside its unit, a released form: read, CURED, read back — all before the ok — then the push', { ops: c.ops, facts: c.facts });
+  const h = await e2e({ answers: [answer({ file: 'a person\'s own text\nExecStart=x\n' })] });
+  ok(h.ops.join() === 'hello,run-cmd,ok' && h.connected === true && h.facts[0].state === 'held' && h.facts[0].why === 'text', 'a person\'s edit: read, NO push — the link opens on the agent as it is (the ok after the read), the update waits', { ops: h.ops, facts: h.facts });
+  const d = await e2e({ platform: 'darwin' });
+  ok(d.ops.join() === 'hello,upgrade' && d.facts.length === 0, 'a macOS agent: the push before the ok, as before — nothing read', d.ops);
+  const o = await e2e({ from: '2.150.0' });
+  ok(o.ops.join() === 'hello,upgrade' && o.facts.length === 0, 'a Linux agent older than the installer\'s first unit: never read, the push as before (r10421 (4))', o.ops);
+  // THE ASKED UPDATE (r10421 (2)): ONE consent — the update's own card first (its request carries `cure`), and its Allow covers the read
+  const asked = [];
+  const askGate = (answer2) => ({ verdict: () => ({ verdict: 'ask' }), check: async (req) => { asked.push(req); await sleep(50); return answer2; } });
+  const k1 = await e2e({ answers: ['VS-CURE NO-ROOT\n'], actGate: askGate({ ok: true, ask: 'allowed', answeredBy: 'human:0123456789ab' }) });
+  const readLine = k1.acts.find((l) => l.op === 'run-cmd');
+  ok(k1.ops.join() === 'hello,ok,run-cmd,upgrade' && asked.length === 1 && asked[0].op === 'upgrade' && asked[0].cure === true && !!readLine && readLine.ask === 'allowed' && readLine.answeredBy === 'human:0123456789ab', 'an ASKED update: the link opens, ONE card (the update\'s, carrying cure), its Allow covers the read — nothing run before it — then the push; the read\'s act line carries that answer', { ops: k1.ops, asked, readLine });
+  const k2 = await e2e({ answers: ['VS-CURE NO-ROOT\n'], actGate: askGate({ ok: false, code: 'hub_act_denied', ask: 'denied' }) });
+  ok(k2.ops.join() === 'hello,ok' && k2.runs.length === 0, 'the update denied: nothing run on the machine, no push', k2.ops);
+  const P = require('../src/hub-act-policy.js');
+  const st1 = P.standingOf({ by: 'system:device-upgrade', machine: 'box1', kind: 'upgrade', cure: true }), st0 = P.standingOf({ by: 'system:device-upgrade', machine: 'box1', kind: 'upgrade' });
+  ok(gateOf(st1.detail.includes("Before it updates, the hub checks and fixes the agent's service setting so that the update does not end the machine's conversations.")) && !st0.detail.includes('Before it updates') && st1.text === st0.text && st1.i18n.detail.length === 3 && st0.i18n.detail.length === 2, 'the update\'s card says it in ONE sentence, only for an update that carries cure; its title unchanged (the same standing item)', st1.detail);
+  // THE PINS (R5): every door that makes a running agent update itself is reached only past the read's verdict on Linux
+  const src = read('src/agentd/client.js');
+  const calls = (re) => (src.match(re) || []).length;
+  ok(gateOf(src.includes("const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && !UC.predatesUnit(msg.daemonVersion)")) && gateOf(src.includes('this._cureBeforeOk(mux, msg, pol).then((v) => { this._saidUnitCure(v, msg.daemonVersion, expected); if (v.act === \'hold\') openLink(); else pushNow(); }'))
+    && calls(/this\._upgrade\(mux/g) === 2 && calls(/pushNow\(\)/g) === 2 && calls(/this\._askUpgrade\(/g) === 1 && gateOf(src.includes('return (cure ? this._unitCure(')),
+  'R5: the hello\'s push (pushNow, after the read when cureFirst) and the allowed ask (after its read) are the only two pushes; the read runs before either');
 }
 
 // ── ⑤ THE ROW ──
@@ -313,15 +328,22 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
   await w.whenWritten?.();
   const w2 = W.create({ dataDir: wd, tickMs: 0, log: () => { } });
   ok(!!w2.rowOf('host-dial-a') && w2.rowOf('host-dial-a').cure.did.at === t, 'the hub\'s act outlives a restart (data/device-upgrades.json, `cures`)');
-  // the client's words (src/lib/exit-access-dialog.js unitCureText) — read as text: a conversation ends only on a reading inside the unit
+  const hr = w2.rowOf('host-dial-a');
+  w.onAgentUpgrade('cure', { hostKey: 'host-dial-e', machine: 'Box', state: 'held', why: 'text', read: 'control-group', key: KEY, inside: true, to: '2.369.440' });
+  const he = w.rowOf('host-dial-e').cure.held;
+  w.onAgentUpgrade('cure', { hostKey: 'host-dial-f', machine: 'Box', state: 'held', why: 'readback', read: 'control-group', key: KEY, inside: true, to: '2.369.440' });
+  ok(JSON.stringify(he.hand) === JSON.stringify(UC.handLines(KEY)) && he.rewrites === true && w.rowOf('host-dial-f').cure.held.rewrites === false && !!hr, 'the row serves the four hand lines with the hold, and whether the install command REWRITES a file that is not the installer\'s');
+  // the client's words (src/lib/exit-access-dialog.js unitCureText / unitCureSteps) — read as text
   const dlg = read('src/lib/exit-access-dialog.js');
-  const fn = dlg.slice(dlg.indexOf('export function unitCureText('), dlg.indexOf('function upgradeLineOf('));
-  ok(fn.length > 0 && gateOf(/hd\.read && hd\.read !== 'process'\s*\n\s*\? \(hd\.inside === null \? t\('Agent update to \{to\} waits: this machine\\'s agent runs under a setting that may end its conversations/.test(fn)) && (fn.match(/that ends its conversations/g) || []).length === 1 && (fn.match(/that may end its conversations/g) || []).length === 1,
-    'R8: «ends its conversations» only on a kill mode the manager READ inside the unit; «may» where its control group was not read; an unread setting claims nothing', fn.slice(0, 300));
-  ok(fn.includes('add the two lines KillMode=process and OOMPolicy=continue, run systemctl --user daemon-reload, and check that systemctl --user show -p KillMode vibespace-device-{key}.service prints KillMode=process. Do not restart it.') && fn.includes('Or run the install command again on that machine'), 'the hand command on the row is the measured one: the two lines, the re-read, the read-back, no restart (R7)');
+  const fn = dlg.slice(dlg.indexOf('const WEEK_MS = '), dlg.indexOf('function upgradeLineOf('));
+  ok(fn.length > 0 && gateOf(/if \(hd\.read && hd\.read !== 'process'\) return hd\.inside === null \? t\('Agent update to \{to\} waits: its setting may end its conversations/.test(fn)) && (fn.match(/its setting ends its conversations/g) || []).length === 1 && (fn.match(/its setting may end its conversations/g) || []).length === 1,
+    'R8: ONE short sentence — «ends its conversations» only on a kill mode read inside the unit; «may» without the cgroup line; an unread setting claims nothing', fn.slice(0, 300));
+  ok(!fn.includes('keeps the conversations') && fn.includes('it fixes the setting before it stops the agent.') && fn.includes('it REPLACES this file with the installer\\\'s own text.') && fn.includes('now - c.did.at < WEEK_MS'), 'the install command fixes the setting BEFORE it stops the agent (never «keeps the conversations»: a terminal conversation ends at any agent exit), it replaces a file not the installer\'s, and the «fixed» fact leaves the row after a week (r10421 (5))');
+  const sbm = read('src/lib/sidebar-mounts.js'), mag = read('src/lib/manage-agents.js');
+  ok(gateOf(sbm.includes("const cs = unitCureSteps(h); if (cs) { const more = document.createElement('details'); more.className = 'mounts-errline-details';")) && gateOf(mag.includes("const cs = unitCureSteps(h); if (cs) { const more = document.createElement('details'); more.className = 'mounts-errline-details';")), 'the steps live one press away, in the row\'s existing Details fold, on the sidebar row and in Manage Agents (no new control)');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  const keys = [...fn.matchAll(/t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
+  const keys = [...fn.matchAll(/t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'")).concat(["Before it updates, the hub checks and fixes the agent's service setting so that the update does not end the machine's conversations."]);
   const missing = keys.filter((k) => !zh.includes(JSON.stringify(k)) || !ja.includes(JSON.stringify(k)));
-  ok(keys.length >= 19 && missing.length === 0, `every one of the row's ${keys.length} sentences has its zh and ja`, missing);
+  ok(keys.length >= 20 && missing.length === 0, `every one of the row's and the card's ${keys.length} sentences has its zh and ja`, missing);
 }
 report();

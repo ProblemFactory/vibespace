@@ -45,6 +45,7 @@ const path = require('path');
 const SR = require('../store-read.js');   // B-f276 (lane lg-remote-hardening, 主开发 r4718): device-upgrades.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold: a failed read held, never read as a first run
 const XS = require('../exit-shell.js');
+const UC = require('../device-unit-cure.js');   // B-43ba road (i): the hand command's four lines, served with the row (the client never loads the module)
 
 const INBOX_KEY = 'machines'; // the panel's jump lands on Manage Agents → Machines (src/lib/user-todos-actions.js)
 const RESOLVED_BY = 'system';
@@ -226,7 +227,8 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   function cureRowOf(hostKey) {
     const c = cures[String(hostKey || '')];
     if (!c || (!c.held && !c.did)) return null;
-    return { ...(c.held ? { held: { ...c.held } } : {}), ...(c.did ? { did: { ...c.did } } : {}) };
+    const hand = c.held && c.held.key ? UC.handLines(c.held.key) : null;
+    return { ...(c.held ? { held: { ...c.held, ...(hand ? { hand } : {}), rewrites: UC.NOT_INSTALLERS.includes(c.held.why) } } : {}), ...(c.did ? { did: { ...c.did } } : {}) };
   }
   const CURE_STATES = new Set(['held', 'cured', 'fine']);
   const clip = (v, n = 200) => (v == null ? null : String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n));

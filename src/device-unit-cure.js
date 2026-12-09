@@ -182,7 +182,6 @@ const WHY_WORDS = Object.freeze({
   write: 'the cured text could not be written',
   readback: 'after the cure its service manager still reads another kill mode',
   'commands-off': "the machine's own allow list leaves commands off",
-  asked: "the hub's automation on this machine did not allow the read",
   door: 'its command door did not answer',
 });
 function logWords(v = {}) {
@@ -193,6 +192,33 @@ function logWords(v = {}) {
 
 /** the hub asks first only for a Linux agent (a systemd user unit is a Linux install; macOS and Windows: today's update) */
 const asksFirst = (platform) => platform === 'linux';
-const HOLD_WHYS = Object.freeze(['unread', 'key', 'silent', 'elsewhere', 'link', 'no-file', 'quote', 'text', 'changed', 'write', 'readback', 'commands-off', 'asked', 'door']);
+// THE INSTALLER's FIRST UNIT came with 2.162.0 (d8b6a88db). An agent older than that was never started by an installer's unit — and an
+// agent never runs older than the installer that started it (an update lands forward only) — so it is never read: today's update.
+// Every agent from 2.162.0 on has the command door (run-cmd, read at d8b6a88db) and takes an op once its hello is authed.
+const FIRST_UNIT_RELEASE = '2.162.0';
+const verParts = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(v || '')); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; };
+/** true only for a version the grammar reads AND that is older than the installer's first unit (an unread version is read: false) */
+function predatesUnit(version) {
+  const a = verParts(version), b = verParts(FIRST_UNIT_RELEASE);
+  if (!a) return false;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+}
+/** THE HAND COMMAND (R7, r10421 (5)(b)): the four measured shell lines, copyable as written — the file named, the two lines added
+ *  after RestartSec=5 only when absent, the manager told to read its files again (never a restart), its show (must print
+ *  KillMode=process). Measured by scripts/test-device-unit-cure.mjs ③ and by the measure's part K on a real manager. */
+function handLines(key) {
+  if (!KEY_RE.test(String(key || ''))) return null;
+  const unit = unitOf(key);
+  return [
+    `F="$HOME/.config/systemd/user/${unit}"`,
+    `grep -qx 'KillMode=process' "$F" || sed -i 's/^RestartSec=5$/RestartSec=5\\nKillMode=process\\nOOMPolicy=continue/' "$F"`,
+    'systemctl --user daemon-reload',
+    `systemctl --user show -p KillMode ${unit}`,
+  ];
+}
+const HOLD_WHYS = Object.freeze(['unread', 'key', 'silent', 'elsewhere', 'link', 'no-file', 'quote', 'text', 'changed', 'write', 'readback', 'commands-off', 'door']);
+// the holds where the file is NOT the installer's: the install command REWRITES that file (r10421 (5)(d))
+const NOT_INSTALLERS = Object.freeze(['text', 'elsewhere', 'link', 'no-file']);
 
-module.exports = { ACCEPTED_FORMS, CURED_FORM, CURED_KILL_MODE, KEY_RE, unitOf, render, readLine, parseRead, verdictOfRead, cureLine, readBackVerdict, asksFirst, HOLD_WHYS, WHY_WORDS, logWords };
+module.exports = { ACCEPTED_FORMS, CURED_FORM, CURED_KILL_MODE, KEY_RE, FIRST_UNIT_RELEASE, unitOf, render, readLine, parseRead, verdictOfRead, cureLine, readBackVerdict, asksFirst, predatesUnit, handLines, HOLD_WHYS, NOT_INSTALLERS, WHY_WORDS, logWords };

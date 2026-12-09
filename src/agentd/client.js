@@ -49,7 +49,6 @@ process.on('exit', () => { for (const s of HELLO_FOLDS.values()) for (const f of
 const askFacts = (g) => (g && g.ask ? { ask: g.ask, ...(g.answeredBy ? { answeredBy: g.answeredBy } : {}) } : {});
 const BY_UPGRADE = 'system:device-upgrade'; // the hub's version-drift rule pushes a new agent (no person, no agent asked)
 const BY_UNIT_CURE = 'system:unit-cure'; // B-43ba road (i): the hub reads (and cures) a paired machine's unit before that update
-const ASK_REFUSALS = new Set(['hub_act_denied', 'ask_expired', 'ask_unfiled', 'ask_standing']); // the hub's own act gate said no (src/hub-act-policy.js)
 const SIG = require('../agentd-signature.js'); // design q-042 D2: the release record a pushed bundle must carry
 const UC = require('../device-unit-cure.js'); // B-43ba road (i): the unit's cure before an update (PURE: the two lines, their verdicts)
 const DP = require('../device-policy.js'); // lane device-allow-flags: the device's OWN allow list — asked here first, decided there
@@ -575,10 +574,118 @@ class DeviceManager {
             // int316: the owner is asked only about an update this hub WOULD push — the device's own list allows `upgrade`
             // (device-allow-flags) and this build is the signed release (device-bundle-signing: an unsigned one is never asked)
             const held = msg.daemonVersion !== expected && led.tries <= 2 && DP.allows(pol, 'upgrade') && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected) ? this._upgradeHeld(msg.daemonVersion) : null;
-            // B-43ba ROAD (i) (主开发 r10402 (C)): an update this hello WOULD push (or ask the owner about) to a paired LINUX agent waits
-            // for its unit's read — over THIS link, once it opens (_cureThenUpdate): a unit that ends every conversation at the update is
-            // cured first, or the update waits, said on the row. The hub's own local agent is never under an installer's unit.
-            const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && msg.daemonVersion !== expected && led.tries <= 2 && DP.allows(pol, 'upgrade') && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected);
+            // B-43ba ROAD (i) (主开发 r10402 (C), r10421 (1)): an update this hello WOULD push (or ask the owner about) to a paired LINUX agent
+            // waits for its unit's read. An update pushed now: the read and the cure run IN FRONT of the hello's ok (_cureBeforeOk), and the
+            // update keeps the release's place (before ok); a held machine's link opens on the agent as it is. An update ASKED: the read and
+            // the cure ride its Allow, over the open link (_askUpgrade). The hub's own local agent is never under an installer's unit; an
+            // agent older than the installer's first unit (2.162.0) never ran under one.
+            const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && !UC.predatesUnit(msg.daemonVersion) && msg.daemonVersion !== expected && led.tries <= 2 && DP.allows(pol, 'upgrade') && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected);
+            const openLink = () => {
+              if (msg.daemonVersion === expected) { this._ledgerWrite(expected, { tries: 0, gaveUp: false }); try { this._onVersionMatch?.(expected); } catch { } }
+              mux.control({ op: 'ok' });
+              settled = true;
+              const sessions = new Map(); // chan → { onData, onExit }
+              const pending = new Map();  // id → resolve (fs/discovery/cmd/tcp acks)
+              this._conn = { mux, info: msg, sessions, pending, nextChan: 2, nextId: 1 };
+              try { this._onDeviceKey?.('linked', {}); } catch { } // lane lg-remote-hardening: a link that opened clears an earlier key refusal on the card
+              // route byte-channel data + session control to the session handlers.
+              // A handler may set manualCredit and credit as it truly consumes
+              // (backpressure for socket-piping consumers).
+              mux.onData = (chan, buf) => {
+                const s = sessions.get(chan);
+                s?.onData?.(buf);
+                if (!s?.manualCredit) mux.credit(chan, buf.length);
+              };
+              mux.onWritable = (chan) => { sessions.get(chan)?.onWritable?.(); };
+              const prevControl = mux.onControl;
+              mux.onControl = (m, bytes) => {
+                if (m.op === 'line-refused') { this._lineRefused(m); return; }   // lane lg-remote-hardening (D8): a push the agent refused by name
+                if (m.op === 'fs-result' || m.op === 'discovery-result' || m.op === 'discovery-watching' || m.op === 'usage-events-watching' || m.op === 'session-events-watching' || m.op === 'cmd-result' || m.op === 'probe-result' || m.op === 'secret-result' || m.op === 'quota-result' || m.op === 'sysinfo-result' || m.op === 'dir-collect-result' /* r1636 */ || m.op === 'dir-collect-end-result' /* r1633 */ || m.op === 'desktop-apps-list-result' || m.op === 'design-fs-result' || m.op === 'dial-status-result' || m.op === 'proc-list-result' || m.op === 'left-behind-result' /* B-69a7 */ || m.op === 'settings-merge-result' /* B-e7c0 */ || m.op === 'left-behind-end-result' /* B-69a7 (b) */ || m.op === 'opencode-serve-result' || m.op === 'browser-serve-result' || m.op === 'desktop-serve-result' || m.op === 'window-track-result' || m.op === 'window-untrack-result' || m.op === 'window-pin-result' || m.op === 'display-facts-result' || m.op === 'remoteapp-facts-result' || m.op === 'stream-offer-result' || m.op === 'stream-answer-result' || m.op === 'stream-stop-result' || m.op === 'stream-stats-result' || m.op === 'input-events-result' || m.op === 'stream-facts-result' || m.op === 'stream-windows-result' || m.op === 'settings-open-result' || m.op === 'desktop-grab-result' || m.op === 'desktop-input-result' || m.op === 'stream-mic-result' || m.op === 'stream-audio-result' || m.op === 'peer-post-result' || m.op === 'peer-state-result' || m.op === 'pool-orders-ok' || m.op === 'tcp-open' || m.op === 'listen-open' || m.op === 'serve-folder-result' || m.op === 'kill-result' /* B-0bd4 U0 */ || m.op === 'serve-socks-result' || m.op === 'op-refused') {
+                  const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m, bytes); }
+                  if (m.op === 'tcp-open' && !m.error) return; // channel stays live
+                  return;
+                }
+                // reverse forward: the daemon accepted a device-local connection
+                // on a listener we registered — pipe it to our local target
+                if (m.op === 'tcp-accept') { this._onTcpAccept(m); return; }
+                if (m.op === 'fs-done') { sessions.get(m.chan)?.onDone?.(m); return; }
+                if (m.op === 'stream-start') { const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m, bytes); } return; }
+                // stream-exit rides the control channel and can OVERTAKE queued
+                // stdout (same class as the fs-done truncation) — a handler that
+                // sets onExitMsg keeps its registration and settles itself once
+                // the counted bytes landed; legacy handlers keep the old delete.
+                if (m.op === 'stream-exit') {
+                  const h = sessions.get(m.chan);
+                  if (h?.onExitMsg) { h.onExitMsg(m); return; }
+                  sessions.delete(m.chan); h?.onExit?.(m.code, m.error); return;
+                }
+                if (m.op === 'tcp-close') { const h = sessions.get(m.chan); sessions.delete(m.chan); try { mux.forget(m.chan); } catch { } h?.onClose?.(); return; }   // cs M1: the channel's send state goes with it
+                if (m.op === 'discovery-dirty') { this._onDiscoveryDirty?.(); return; }
+                if (m.op === 'usage-events') { this._onUsageEvents?.(m); return; }
+                if (m.op === 'session-events') { this._onSessionEvents?.(m); return; } // step-2 dark stream (unsolicited push branch — the three-touch rule)
+                if (m.op === 'window-rect') { this._windowWatches?.get(m.wid)?.push(m.result); return; } // lane machine-app-crop: a followed window's change (unsolicited push branch)
+                if (m.op === 'pool-orders-executed') { this._onPoolOrdersExecuted?.(m.events || [], m.reportAck || null); return; }   // (r1225) no agent sends it today; if one does, its ack names its own report
+                if (m.op === 'stream-ice' || m.op === 'stream-stats') { const f = this._streamWatches?.get(m.sid); if (m.ended) this._streamWatches?.delete(m.sid); try { f?.(m); } catch { } return; } // lane stream-p1a-transport: a stream session's candidates / numbers (unsolicited push branch)
+                if (m.op === 'session-open' || m.op === 'pipe-session-open') { sessions.get(m.chan)?.onOpen?.(m); return; }
+                if (m.op === 'session-exit') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onExit?.(m.code); return; }
+                if (m.op === 'session-error') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onError?.(m.error); return; }
+                prevControl(m);
+              };
+              mux.onDead = (why) => {
+                if (/^control-line-too-large/.test(String(why || ''))) { try { this._log(`[agentd] ${this._machineName() || 'the machine'}: the link ended — ${String(why).slice(0, 200)}`); } catch { } }   // B-7f0b D8: said by name
+                if (this._transport.kind === 'stream') keptMuxOf.set(sock, mux); // unit 4's cure r3: a dead link's Mux leaves the stream at the next handshake on it
+                // Tear down local sockets we opened for reverse-forward accepts
+                // (mirrors the daemon's own onDead). Without this, each accepted
+                // /dav connection's socket + its listeners leak on every link
+                // drop — the reconnect self-heal re-listens but never reconciles
+                // the stale sockets (review finding, client.js:206).
+                // ALSO fire onExit: pty/pipe session handles wire onExit, not
+                // onClose — a daemon re-exec (self-upgrade) otherwise left the
+                // server holding a silently-dead pty shim, so the detach-path
+                // auto-reattach never ran and local terminals froze/blanked
+                // until a page reload (real report, 3× in one evening).
+                for (const s of sessions.values()) { try { s.onClose?.(); } catch { } try { s.onExit?.(-1); } catch { } }
+                sessions.clear();
+                // FAIL EVERY IN-FLIGHT REQUEST NOW (lane C2 fix, 2026-09-25): a
+                // request already written to THIS mux can never be answered — a
+                // re-dial is a NEW connection with its own pending map — yet each
+                // one used to wait out its own timeoutMs (desktop-serve 60 s,
+                // browser-serve 90 s) while the device was back in ~110 ms. The
+                // reply shape carries `linkLost` so _request names it by code.
+                for (const r of pending.values()) { try { r({ error: 'device link lost', linkLost: true }); } catch { } }
+                pending.clear();
+                this._conn = null;
+                this._log('[agentd] connection lost');
+              };
+              resolve(this._conn);
+              try { this.probeSandbox(); } catch { }   // lane lg-providers (主开发 r6246 (B)): the machine's command-sandbox fact is asked when its link comes up, never at a create
+              if (held === 'ask') this._askUpgrade(msg.daemonVersion, { mux, sock, platform: msg.platform }); // lane hub-act-ask
+              // self-heal reverse forwards: re-own each registered device port
+              for (const [port] of this._reverseForwards) {
+                this._request({ op: 'tcp-listen', port }).catch(() => { });
+              }
+              // re-arm the discovery watch (R4: it also drives the push-
+              // triggered usage harvest) — the daemon-side watch survives, but
+              // a RESTARTED daemon starts unwatched; idempotent either way
+              if (this._onDiscoveryDirty) this._request({ op: 'discovery-watch' }).catch(() => { });
+              if (this._onUsageEvents) this._request({ op: 'usage-events-watch' }).catch(() => { });
+              if (this._onSessionEvents) this._request({ op: 'session-events-watch' }).catch(() => { }); // session-brain step 2 re-arm
+              for (const w of this._windowWatches?.values() || []) w.rearm(); // lane machine-app-crop: a followed window is followed again (and re-pinned)
+              for (const sid of [...(this._streamWatches?.keys() || [])]) this._rearmStream(sid); // lane stream-p1a-transport: a stream outlives a link blip (its media never rode it) — this link owns its pushes again
+            };
+            // version drift → stream the new bundle (self-upgrade) BEFORE the ok, then reconnect (the release's place)
+            const pushNow = () => {
+              led.tries += 1; this._ledgerWrite(expected, led);
+              this._helloFoldEnd({ op: 'upgrade', version: expected, from: msg.daemonVersion || undefined, by: BY_UPGRADE });   // B-0194: the update goes — its refusals' count said first
+              this._log(`[agentd] daemon ${msg.daemonVersion} ≠ ${expected} — upgrading (attempt ${led.tries}/3)`);
+              try { this._onUpgradeBegin?.(msg.daemonVersion, expected, { platform: msg.platform }); } catch { }
+              this._upgrade(mux, { from: msg.daemonVersion }).then((done) => {
+                this._trusted(done, msg.daemonVersion, expected);
+                settled = true;
+                try { sock.destroy(); } catch { }
+                setTimeout(() => resolve(this._connectLoop()), 700); // re-exec window
+              }).catch((e) => { this._refused(e, msg.daemonVersion, expected, led); fail(e); });
+            };
             if (msg.daemonVersion !== expected && led.tries > 2) {
               if (!led.gaveUp) {
                 led.gaveUp = true; this._ledgerWrite(expected, led);
@@ -591,112 +698,16 @@ class DeviceManager {
               // anyway); the link is kept as-is (capability-gated), said once per link, one refused line in the audit
               // B-0194: at every hello — said at once, then counted with the refusal's per-device fold (its journal line rides it)
               if (this._refusedLine({ op: 'upgrade', version: expected, from: msg.daemonVersion || undefined, by: BY_UPGRADE }, DP.verdict(pol, { op: 'upgrade' }, { machine: this._machineName(), platform: msg.platform }), null, { hello: true })) this._log(`[agentd] daemon ${msg.daemonVersion} ≠ ${expected} — its allow list leaves "upgrade" off; using it as-is (${DP.remedyOf({ machine: this._machineName(), allow: pol.allow, flag: 'upgrade', platform: msg.platform })})`);
-            } else if (msg.daemonVersion !== expected && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected) && !held && !cureFirst) {
-              led.tries += 1; this._ledgerWrite(expected, led);
-              this._helloFoldEnd({ op: 'upgrade', version: expected, from: msg.daemonVersion || undefined, by: BY_UPGRADE });   // B-0194: the update goes — its refusals' count said first
-              // version drift → stream the new bundle (self-upgrade), then reconnect
-              this._log(`[agentd] daemon ${msg.daemonVersion} ≠ ${expected} — upgrading (attempt ${led.tries}/3)`);
-              try { this._onUpgradeBegin?.(msg.daemonVersion, expected, { platform: msg.platform }); } catch { }
-              this._upgrade(mux, { from: msg.daemonVersion }).then((done) => {
-                this._trusted(done, msg.daemonVersion, expected);
-                settled = true;
-                try { sock.destroy(); } catch { }
-                setTimeout(() => resolve(this._connectLoop()), 700); // re-exec window
-              }).catch((e) => { this._refused(e, msg.daemonVersion, expected, led); fail(e); });
-              return;
-            }
-            if (msg.daemonVersion === expected) { this._ledgerWrite(expected, { tries: 0, gaveUp: false }); try { this._onVersionMatch?.(expected); } catch { } }
-            mux.control({ op: 'ok' });
-            settled = true;
-            const sessions = new Map(); // chan → { onData, onExit }
-            const pending = new Map();  // id → resolve (fs/discovery/cmd/tcp acks)
-            this._conn = { mux, info: msg, sessions, pending, nextChan: 2, nextId: 1 };
-            try { this._onDeviceKey?.('linked', {}); } catch { } // lane lg-remote-hardening: a link that opened clears an earlier key refusal on the card
-            // route byte-channel data + session control to the session handlers.
-            // A handler may set manualCredit and credit as it truly consumes
-            // (backpressure for socket-piping consumers).
-            mux.onData = (chan, buf) => {
-              const s = sessions.get(chan);
-              s?.onData?.(buf);
-              if (!s?.manualCredit) mux.credit(chan, buf.length);
-            };
-            mux.onWritable = (chan) => { sessions.get(chan)?.onWritable?.(); };
-            const prevControl = mux.onControl;
-            mux.onControl = (m, bytes) => {
-              if (m.op === 'line-refused') { this._lineRefused(m); return; }   // lane lg-remote-hardening (D8): a push the agent refused by name
-              if (m.op === 'fs-result' || m.op === 'discovery-result' || m.op === 'discovery-watching' || m.op === 'usage-events-watching' || m.op === 'session-events-watching' || m.op === 'cmd-result' || m.op === 'probe-result' || m.op === 'secret-result' || m.op === 'quota-result' || m.op === 'sysinfo-result' || m.op === 'dir-collect-result' /* r1636 */ || m.op === 'dir-collect-end-result' /* r1633 */ || m.op === 'desktop-apps-list-result' || m.op === 'design-fs-result' || m.op === 'dial-status-result' || m.op === 'proc-list-result' || m.op === 'left-behind-result' /* B-69a7 */ || m.op === 'settings-merge-result' /* B-e7c0 */ || m.op === 'left-behind-end-result' /* B-69a7 (b) */ || m.op === 'opencode-serve-result' || m.op === 'browser-serve-result' || m.op === 'desktop-serve-result' || m.op === 'window-track-result' || m.op === 'window-untrack-result' || m.op === 'window-pin-result' || m.op === 'display-facts-result' || m.op === 'remoteapp-facts-result' || m.op === 'stream-offer-result' || m.op === 'stream-answer-result' || m.op === 'stream-stop-result' || m.op === 'stream-stats-result' || m.op === 'input-events-result' || m.op === 'stream-facts-result' || m.op === 'stream-windows-result' || m.op === 'settings-open-result' || m.op === 'desktop-grab-result' || m.op === 'desktop-input-result' || m.op === 'stream-mic-result' || m.op === 'stream-audio-result' || m.op === 'peer-post-result' || m.op === 'peer-state-result' || m.op === 'pool-orders-ok' || m.op === 'tcp-open' || m.op === 'listen-open' || m.op === 'serve-folder-result' || m.op === 'kill-result' /* B-0bd4 U0 */ || m.op === 'serve-socks-result' || m.op === 'op-refused') {
-                const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m, bytes); }
-                if (m.op === 'tcp-open' && !m.error) return; // channel stays live
+            } else if (msg.daemonVersion !== expected && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected) && !held) {
+              if (cureFirst) {   // B-43ba road (i): the read (and the cure) FIRST, before the ok — then the push, or the link as it is
+                this._cureBeforeOk(mux, msg, pol).then((v) => { this._saidUnitCure(v, msg.daemonVersion, expected); if (v.act === 'hold') openLink(); else pushNow(); },
+                  (e) => { this._saidUnitCure({ act: 'hold', why: 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200) }, msg.daemonVersion, expected); openLink(); });
                 return;
               }
-              // reverse forward: the daemon accepted a device-local connection
-              // on a listener we registered — pipe it to our local target
-              if (m.op === 'tcp-accept') { this._onTcpAccept(m); return; }
-              if (m.op === 'fs-done') { sessions.get(m.chan)?.onDone?.(m); return; }
-              if (m.op === 'stream-start') { const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m, bytes); } return; }
-              // stream-exit rides the control channel and can OVERTAKE queued
-              // stdout (same class as the fs-done truncation) — a handler that
-              // sets onExitMsg keeps its registration and settles itself once
-              // the counted bytes landed; legacy handlers keep the old delete.
-              if (m.op === 'stream-exit') {
-                const h = sessions.get(m.chan);
-                if (h?.onExitMsg) { h.onExitMsg(m); return; }
-                sessions.delete(m.chan); h?.onExit?.(m.code, m.error); return;
-              }
-              if (m.op === 'tcp-close') { const h = sessions.get(m.chan); sessions.delete(m.chan); try { mux.forget(m.chan); } catch { } h?.onClose?.(); return; }   // cs M1: the channel's send state goes with it
-              if (m.op === 'discovery-dirty') { this._onDiscoveryDirty?.(); return; }
-              if (m.op === 'usage-events') { this._onUsageEvents?.(m); return; }
-              if (m.op === 'session-events') { this._onSessionEvents?.(m); return; } // step-2 dark stream (unsolicited push branch — the three-touch rule)
-              if (m.op === 'window-rect') { this._windowWatches?.get(m.wid)?.push(m.result); return; } // lane machine-app-crop: a followed window's change (unsolicited push branch)
-              if (m.op === 'pool-orders-executed') { this._onPoolOrdersExecuted?.(m.events || [], m.reportAck || null); return; }   // (r1225) no agent sends it today; if one does, its ack names its own report
-              if (m.op === 'stream-ice' || m.op === 'stream-stats') { const f = this._streamWatches?.get(m.sid); if (m.ended) this._streamWatches?.delete(m.sid); try { f?.(m); } catch { } return; } // lane stream-p1a-transport: a stream session's candidates / numbers (unsolicited push branch)
-              if (m.op === 'session-open' || m.op === 'pipe-session-open') { sessions.get(m.chan)?.onOpen?.(m); return; }
-              if (m.op === 'session-exit') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onExit?.(m.code); return; }
-              if (m.op === 'session-error') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onError?.(m.error); return; }
-              prevControl(m);
-            };
-            mux.onDead = (why) => {
-              if (/^control-line-too-large/.test(String(why || ''))) { try { this._log(`[agentd] ${this._machineName() || 'the machine'}: the link ended — ${String(why).slice(0, 200)}`); } catch { } }   // B-7f0b D8: said by name
-              if (this._transport.kind === 'stream') keptMuxOf.set(sock, mux); // unit 4's cure r3: a dead link's Mux leaves the stream at the next handshake on it
-              // Tear down local sockets we opened for reverse-forward accepts
-              // (mirrors the daemon's own onDead). Without this, each accepted
-              // /dav connection's socket + its listeners leak on every link
-              // drop — the reconnect self-heal re-listens but never reconciles
-              // the stale sockets (review finding, client.js:206).
-              // ALSO fire onExit: pty/pipe session handles wire onExit, not
-              // onClose — a daemon re-exec (self-upgrade) otherwise left the
-              // server holding a silently-dead pty shim, so the detach-path
-              // auto-reattach never ran and local terminals froze/blanked
-              // until a page reload (real report, 3× in one evening).
-              for (const s of sessions.values()) { try { s.onClose?.(); } catch { } try { s.onExit?.(-1); } catch { } }
-              sessions.clear();
-              // FAIL EVERY IN-FLIGHT REQUEST NOW (lane C2 fix, 2026-09-25): a
-              // request already written to THIS mux can never be answered — a
-              // re-dial is a NEW connection with its own pending map — yet each
-              // one used to wait out its own timeoutMs (desktop-serve 60 s,
-              // browser-serve 90 s) while the device was back in ~110 ms. The
-              // reply shape carries `linkLost` so _request names it by code.
-              for (const r of pending.values()) { try { r({ error: 'device link lost', linkLost: true }); } catch { } }
-              pending.clear();
-              this._conn = null;
-              this._log('[agentd] connection lost');
-            };
-            resolve(this._conn);
-            try { this.probeSandbox(); } catch { }   // lane lg-providers (主开发 r6246 (B)): the machine's command-sandbox fact is asked when its link comes up, never at a create
-            if (cureFirst) this._cureThenUpdate(msg.daemonVersion, { mux, sock, platform: msg.platform, held, pol }); // B-43ba road (i): the unit first; then the push or the ask
-            else if (held === 'ask') this._askUpgrade(msg.daemonVersion, { mux, sock, platform: msg.platform }); // lane hub-act-ask
-            // self-heal reverse forwards: re-own each registered device port
-            for (const [port] of this._reverseForwards) {
-              this._request({ op: 'tcp-listen', port }).catch(() => { });
+              pushNow();
+              return;
             }
-            // re-arm the discovery watch (R4: it also drives the push-
-            // triggered usage harvest) — the daemon-side watch survives, but
-            // a RESTARTED daemon starts unwatched; idempotent either way
-            if (this._onDiscoveryDirty) this._request({ op: 'discovery-watch' }).catch(() => { });
-            if (this._onUsageEvents) this._request({ op: 'usage-events-watch' }).catch(() => { });
-            if (this._onSessionEvents) this._request({ op: 'session-events-watch' }).catch(() => { }); // session-brain step 2 re-arm
-            for (const w of this._windowWatches?.values() || []) w.rearm(); // lane machine-app-crop: a followed window is followed again (and re-pinned)
-            for (const sid of [...(this._streamWatches?.keys() || [])]) this._rearmStream(sid); // lane stream-p1a-transport: a stream outlives a link blip (its media never rode it) — this link owns its pushes again
+            openLink();
             return;
           }
           if (msg.op === 'auth-fail') {
@@ -1094,7 +1105,10 @@ class DeviceManager {
    *  THIS link (the daemon takes `upgrade` any time after hello), then the link is dropped and dialed again (the re-exec). */
   _askUpgrade(from, { mux, sock, platform } = {}) {
     const expected = this._expectedVersion(), gen0 = this._helloGenNow();   // the generation this ask began in (its answer lands later)
-    const req = { op: 'upgrade', version: expected, from: from || undefined, by: BY_UPGRADE };
+    // B-43ba road (i) (r10421 (2)): a Linux agent's update carries `cure` — its card says the hub checks and fixes the agent's service
+    // setting first, and its Allow covers the read, the cure and the push (nothing is run on the machine before it)
+    const cure = this._transport.kind !== 'local' && UC.asksFirst(platform) && !UC.predatesUnit(from);
+    const req = { op: 'upgrade', version: expected, from: from || undefined, by: BY_UPGRADE, ...(cure ? { cure: true } : {}) };
     // B-0194: while the standing item refuses this update (its fold open, not stale) a hello's ask is a repeat — no «waits» line
     const k = this._foldKey(DA.keyOf(req), req.by, DA.summaryOf(req)), hs = this._helloStore(false), open = this._helloKey ? (hs ? hs.get(k) : null) : this._folds.get(k);
     if (!(open && open.code === 'ask_standing' && this._clock() - open.lastAt < this._foldSayMs)) this._log(`[agentd] daemon ${from} ≠ ${expected} — the update waits for the owner's answer (For you)`);
@@ -1107,6 +1121,9 @@ class DeviceManager {
       }
       this._helloFoldEnd(req, gen0);   // B-0194: allowed — its refusals' count said first
       if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the update was allowed but its link is gone — the next hello asks again'); return; }
+      return (cure ? this._unitCure(DP.reportOf(this._conn.info && this._conn.info.policy), (line, ms) => this._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + 5000, by: BY_UNIT_CURE }, { asked: g })) : Promise.resolve(null)).then((v) => {
+      if (v) { this._saidUnitCure(v, from, expected); if (v.act === 'hold') return; }
+      if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello asks again'); return; }
       const led = this._ledgerRead(expected); led.tries += 1; this._ledgerWrite(expected, led);
       try { this._onUpgradeBegin?.(from, expected, { platform }); } catch { }
       return this._upgrade(mux, { from, asked: g }).then((done) => {
@@ -1114,52 +1131,60 @@ class DeviceManager {
         try { sock.destroy(); } catch { }
         setTimeout(() => { this.connect().catch(() => { }); }, 700); // the re-exec window, as at hello
       }, (e) => { this._refused(e, from, expected, led); throw e; }); // int316: a signature the device refused gives up at once, as at hello
+      });
     }).catch((e) => this._log(`[agentd] the allowed update did not land: ${e && e.message}`));
   }
-  /** B-43ba ROAD (i) (主开发 r10402 (C); the owner's answer of 2026-12-08): THE UNIT's CURE BEFORE AN UPDATE. A paired Linux agent this
-   *  hello would update is read first, over the opened link, by two sh lines through its own command door (src/device-unit-cure.js;
-   *  `system:unit-cure`, an act like any: the machine's own list and the hub's act gate judge it). Outside its installer's unit, or its
-   *  manager already reading the cured kill mode ⇒ the update goes as today (pushed over this link, or asked). Inside, not cured, its
-   *  file byte for byte a released installer's ⇒ the cured text written, the manager told to read it (never a restart), read back:
-   *  only a cured reading lets the update go. Anything else ⇒ the update WAITS this hello — never pushed — said on the machine's row
-   *  and in the log with what was read. Once per hello (R6): nothing is tried on a timer. */
-  _cureThenUpdate(from, { mux, sock, platform, held = null, pol = null } = {}) {
-    const expected = this._expectedVersion();
-    return this._unitCure(pol).catch((e) => ({ act: 'hold', why: 'door', words: String((e && e.message) || e).slice(0, 200) })).then((v) => {
-      const facts = { state: v.act === 'hold' ? 'held' : v.did ? 'cured' : 'fine', why: v.why, read: v.read || null, key: v.key || null, inside: v.inside === undefined ? null : v.inside, to: expected, ...(v.words ? { words: v.words } : {}) };
-      try { this._onUnitCure?.(facts); } catch { }
-      if (v.act === 'hold') { this._log(`[agentd] daemon ${from} ≠ ${expected} — the update WAITS: ${UC.logWords(v)}`); return null; }
-      if (v.did) this._log(`[agentd] ${this._machineName() || 'the machine'}: the hub cured its agent's unit ${UC.unitOf(v.key)} (read back KillMode=${v.read})`);
-      if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello reads it again'); return null; }
-      if (held === 'ask') return this._askUpgrade(from, { mux, sock, platform });
-      return this._pushOverLink(from, { mux, sock, platform });
-    }).catch((e) => this._log(`[agentd] the unit's read did not finish: ${e && e.message}`));
+  /** B-43ba ROAD (i) (主开发 r10402 (C), r10421): THE UNIT's CURE BEFORE AN UPDATE. A paired Linux agent this hub would update is read by
+   *  two sh lines through its own command door (src/device-unit-cure.js; `system:unit-cure`). THE CURE RIDES THE UPDATE's OWN VERDICT
+   *  (r10421 (2)): no gate and no card of its own — an update pushed at the hello is read IN FRONT of the hello's ok (_cureBeforeOk:
+   *  the release's place for the push is kept, and nothing of the hub holds a link that is about to go); an update ASKED is read after
+   *  its card's Allow, over the open link (_askUpgrade). The machine's own allow list stays the machine's (commands off: held, said).
+   *  Outside its installer's unit, or the manager already reading the cured kill mode ⇒ the update goes. Inside, not cured, its file
+   *  byte for byte a released installer's ⇒ the cured text written, the manager told to read it (never a restart), read back: only a
+   *  cured reading lets the update go. Anything else ⇒ the update WAITS this hello, said on the row and in the log. One act line per
+   *  run, by its own asker name. */
+  _cureBeforeOk(mux, info, pol) {
+    return this._unitCure(pol, (line, ms) => this._sendBeforeOk(mux, info, { op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, by: BY_UNIT_CURE }, { waitMs: ms + 5000 }));
   }
-  /** the two lines through run-cmd → the verdict: { act: 'none' | 'hold', why, did?, key?, read?, words? } */
-  async _unitCure(pol) {
+  /** ONE act sent before the hello's ok (the update's own road, as _upgrade's send): its reply taken off the hello's line by its own
+   *  id (a string — never a number the opened link's ids can reach), its answer cap judged, ONE audit line whatever its end */
+  _sendBeforeOk(mux, info, payload, { waitMs = 20000, asked = null } = {}) {
+    const id = `unit-cure-${(this._beforeOkSeq = (this._beforeOkSeq || 0) + 1)}`, t0 = Date.now();
+    const said = (fields) => { try { this._act(payload, { ...fields, ms: Date.now() - t0, ...askFacts(asked) }); } catch { } };
+    return new Promise((resolve, reject) => {
+      const orig = mux.onControl;
+      const done = () => { clearTimeout(timer); if (mux.onControl === hook) mux.onControl = orig; };
+      const timer = setTimeout(() => { done(); said({ ok: false, code: 'timeout' }); reject(Object.assign(new Error(`${payload.op} timeout`), { code: 'request-timeout', timedOut: true })); }, waitMs);
+      const hook = (m, bytes) => {
+        if (!(m && m.op === 'cmd-result' && m.id === id)) return orig(m, bytes);
+        done();
+        const cap = AC.capOf(payload.op, info && info.capabilities);
+        if (Number(bytes) > cap) { said({ ok: false, code: 'answer-too-large' }); return reject(Object.assign(new Error(`its answer to ${payload.op} is over the ${AC.sizeOf(cap)} it may answer`), { code: 'answer-too-large' })); }
+        said({ ...DA.answerOf(m), outHead: DA.outHeadOf(m) });
+        return m.error ? reject(replyError(m)) : resolve(m);
+      };
+      mux.onControl = hook;
+      try { mux.control({ ...payload, id }); } catch (e) { done(); said({ ok: false, code: (e && e.code) || 'request-not-sent' }); reject(e); }
+    });
+  }
+  /** the two lines through `run(line, ms)` → the verdict: { act: 'none' | 'hold', why, did?, key?, read?, inside?, words? } */
+  async _unitCure(pol, run) {
     if (!DP.allows(pol, DP.flagOf({ op: 'run-cmd', cmd: 'sh', args: [] }))) return { act: 'hold', why: 'commands-off' };   // the machine's own list leaves commands off
-    const run = (line) => this.runCmd('sh', ['-c', line], { timeoutMs: 20000, waitMs: 30000, by: BY_UNIT_CURE });
-    const refused = (e, extra = {}) => ({ act: 'hold', why: ASK_REFUSALS.has(e && e.code) ? 'asked' : 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200), ...extra });
+    const refused = (e, extra = {}) => ({ act: 'hold', why: 'door', words: String((e && (e.code || e.message)) || e).slice(0, 200), ...extra });
     let r;
-    try { r = await run(UC.readLine()); } catch (e) { return refused(e); }
+    try { r = await run(UC.readLine(), 10000); } catch (e) { return refused(e); }
     const v = UC.verdictOfRead(String((r && r.stdout) || ''));
     if (v.act !== 'cure') return v;
-    try { r = await run(UC.cureLine(v)); } catch (e) { return refused(e, { key: v.key, read: v.read, inside: v.inside }); }
+    try { r = await run(UC.cureLine(v), 20000); } catch (e) { return refused(e, { key: v.key, read: v.read, inside: v.inside }); }
     const b = UC.readBackVerdict(String((r && r.stdout) || ''));
     return b.cured ? { act: 'none', why: 'cured', did: true, key: v.key, read: b.read, inside: v.inside } : { act: 'hold', why: b.why, key: v.key, read: b.read || v.read, inside: v.inside };
   }
-  /** the update pushed over the OPEN link (an allowed ask's road): the ledger's try counted, then the re-exec window and a fresh dial */
-  _pushOverLink(from, { mux, sock, platform } = {}) {
-    const expected = this._expectedVersion(), req = { op: 'upgrade', version: expected, from: from || undefined, by: BY_UPGRADE };
-    const led = this._ledgerRead(expected); led.tries += 1; this._ledgerWrite(expected, led);
-    this._helloFoldEnd(req);   // B-0194: the update goes — its refusals' count said first
-    this._log(`[agentd] daemon ${from} ≠ ${expected} — upgrading over the open link (attempt ${led.tries}/3)`);
-    try { this._onUpgradeBegin?.(from, expected, { platform }); } catch { }
-    return this._upgrade(mux, { from }).then((done) => {
-      this._trusted(done, from, expected);
-      try { sock.destroy(); } catch { }
-      setTimeout(() => { this.connect().catch(() => { }); }, 700); // the re-exec window, as at hello
-    }, (e) => { this._refused(e, from, expected, led); throw e; }).catch((e) => this._log(`[agentd] the update did not land: ${e && e.message}`));
+  /** what the read found → the machine's row (onUnitCure) and the log */
+  _saidUnitCure(v, from, expected) {
+    const facts = { state: v.act === 'hold' ? 'held' : v.did ? 'cured' : 'fine', why: v.why, read: v.read || null, key: v.key || null, inside: v.inside === undefined ? null : v.inside, to: expected, ...(v.words ? { words: v.words } : {}) };
+    try { this._onUnitCure?.(facts); } catch { }
+    if (v.act === 'hold') this._log(`[agentd] daemon ${from} ≠ ${expected} — the update WAITS: ${UC.logWords(v)}`);
+    else if (v.did) this._log(`[agentd] ${this._machineName() || 'the machine'}: the hub cured its agent's unit ${UC.unitOf(v.key)} (read back KillMode=${v.read})`);
   }
   /** An act without a `by`: refused in-process, said in the journal and the audit, never sent. */
   _refuseAct(payload) {
