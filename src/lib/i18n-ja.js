@@ -10566,6 +10566,7 @@ export default {
   "its answer held no figure": "応答に数値がありません",
   "its answer did not read": "応答を読み取れません",
   "the walk ended with an error ({error})": "走査がエラーで終了しました（{error}）",
+  "VibeSpace removes nothing here. This item resolves itself once {n} walks in a row read and the figure is below {off}%.": "VibeSpace はここにあるものを何も削除しません。{n} 回続けて走査が読み取れ、数値が {off}% を下回ると、この項目は自動的に解決します。",
   "VibeSpace removes nothing here. This item resolves itself when the figure falls below {off}%.": "VibeSpace はここにあるものを何も削除しません。数値が {off}% を下回るとこの項目は自動的に解決します。",
   "File watches": "ファイル監視",
   "The system’s limit of file watches is reached — VibeSpace follows files more slowly until it is raised": "システムのファイル監視数が上限に達しました — 上限を上げるまで、VibeSpace によるファイルの追跡は遅くなります",

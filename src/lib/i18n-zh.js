@@ -10567,6 +10567,7 @@ export default {
   "its answer held no figure": "它的回应里没有数字",
   "its answer did not read": "它的回应无法解读",
   "the walk ended with an error ({error})": "扫描出错结束（{error}）",
+  "VibeSpace removes nothing here. This item resolves itself once {n} walks in a row read and the figure is below {off}%.": "VibeSpace 不会删除这里的任何内容。连续 {n} 次扫描都读到、并且数字低于 {off}% 时，这一条会自动结束。",
   "VibeSpace removes nothing here. This item resolves itself when the figure falls below {off}%.": "VibeSpace 不会删除这里的任何内容。数字降到 {off}% 以下时，这一条会自动结束。",
   "File watches": "文件监视",
   "The system’s limit of file watches is reached — VibeSpace follows files more slowly until it is raised": "系统的文件监视数量已到上限——在调高之前，VibeSpace 跟踪文件会慢一些",
