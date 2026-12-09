@@ -159,8 +159,8 @@ ok(lv.port.code === 'another_port' && lv.withPortNone.code === 'another_port' &&
     'an internationalised name (its punycode is another host), a redirect-looking query or path naming the declared host on another host: refused; a path naming another host on the declared host is the declared host', [idn.code, redir.code, redir2.code, pathOk.ok]); }
 { const portless = M.load('src/connection-model.js', edit(MODEL, "  if ((wantPort ? wantPort[1] : '') !== port) return", "  if (false) return", 'src/connection-model.js'), 'portless');
   ok(portless.linkVerdict('https://gate.example.test:8443/x', { approvalHost: HOST }).ok === true, 'RED: with the port compare out of a copy of the model, another port of the same name is admitted (the port legs above can fail)'); }
-ok(CM.useLine({ at: 1, conversation: 'c1', connection: 'cn-0123456789ab', verdict: 'used', head: 'x'.repeat(500), by: 'job' }).head.length === CM.LIMITS.head && CM.useLine({ at: 1, conversation: 'c1', connection: 'cn-0123456789ab', verdict: 'maybe' }) === null && CM.REFUSALS.length === 6,
-  'the use line: a cut head, a closed verdict and caller; the six runtime refusals closed');
+ok(JSON.stringify(Object.keys(CM.useLine({ at: 1, conversation: 'c1', connection: 'cn-0123456789ab', verdict: 'used', head: 'x'.repeat(500), by: 'job' }))) === JSON.stringify(['at', 'connection', 'conversation', 'job', 'verdict']) && CM.useLine({ at: 1, conversation: 'c1', connection: 'cn-0123456789ab', verdict: 'maybe' }) === null && CM.useLine({ at: 1, connection: 'cn-0123456789ab', verdict: 'used' }) === null && CM.REFUSALS.length === 6,
+  'the use line (U4, 主开发 r10857 (8)): when, which connection, the conversation or the job, the verdict by its code — NO word of the command (a head handed in is dropped), a closed verdict, a caller; the six runtime refusals closed');
 
 // ── ③ ONE GRANT ROW, ONE VERDICT, ONE WRITER ──
 console.log('③ the grant door `connection`');

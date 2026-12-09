@@ -16,6 +16,7 @@ import { pathField } from './path-field.js'; // lane path-field: the first chat'
 import { loadHomeFolders, recentLocalCwds, paintFolderChips } from './folder-chips.js'; // lane door-day-one-landing: the folder chips' painter (the New Session dialog's too)
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card inline in the tour's connect step
 import { openFrontendsDialog } from './frontends-dialog.js'; // row B-3dc8 P2 U2a: «Paired frontends…» (the Settings row's door)
+import { openConnectionsDialog } from './connections-dialog.js'; // row B-2565 U4: «Connections…» (the Settings row's door)
 import { capsOf } from '../backend-caps.js'; // PURE (lane signin-card-real-screen): the harness whose subscriptions the card signs in — its declared oauthUsage row, never an id
 /** a set-password refusal in a person's words: a HELD sign-in file (B-dc3f) says why and the way out (the server's own words, in
  *  the asked language) — never its bare code; any other refusal is the server's error, as before */
@@ -652,6 +653,9 @@ export function installSetupFlows(App) {
 
     /** row B-3dc8 P2 U2a: «Paired frontends…» — the list and «Add a frontend» (src/lib/frontends-dialog.js; the Settings row frontends.pairing's door) */
     _openFrontends() { return openFrontendsDialog(); },
+
+    /** row B-2565 U4: «Connections…» — the declared connections, who may use each, the record (src/lib/connections-dialog.js; the Connections switch row's door in Settings) */
+    _openConnections() { return openConnectionsDialog(this); },
 
     async _openDiagnostics() {
     const [d, c, ci, bt, csp, rt, reg, ch, lh] = await Promise.all([

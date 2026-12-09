@@ -929,6 +929,7 @@ const SETTINGS_SCHEMA = {
     type: 'boolean', default: false,
     label: t('Connections (command-line tools with their own sign-in)'),
     description: t('ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in. OFF (the default): nothing can be declared, changed or removed.'),
+    door: 'connections',   // settings-ui.js SETTINGS_DOORS: «Connections…» on the row's own line (row B-2565 U4, 主开发 r10857)
     category: t('Integration'), liveApply: true,
   },
   'frontends.pairing': {   // row B-3dc8 P2 U2a (lane bl-tests-chrome, 主开发 r8764): the switch of the frontends' pairing, and the door to their list

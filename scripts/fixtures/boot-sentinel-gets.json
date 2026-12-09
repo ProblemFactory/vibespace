@@ -179,6 +179,7 @@
   "/api/cli-copies",
   "/api/config/export-info",
   "/api/connections",
+  "/api/connections/record",
   "/api/csp-reports",
   "/api/custom-themes",
   "/api/design",

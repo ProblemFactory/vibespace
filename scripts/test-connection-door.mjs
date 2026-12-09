@@ -298,7 +298,7 @@ try {
   const ME5 = M.load('src/server/connection-engine.js', anchored(esrc, "        if (it && it.action && ((it.action.phase === phase && it.text === filing.text && it.detail === filing.detail) || (phase === 'needed' && it.action.phase === 'askedOut'))) return true;   // R5: it says the same (a request's «signed out» card already says what «needed» says)\n", "", 'the same words'), 'redraw-each');
   ENG = mkEngine(ME5); await readNow(SIGNED_OUT); tick(); await D.failed(cid0, A); tick(); await D.failed(cid0, A);
   ok(ENG.todos.redraws >= 2, 'RED CONTROL (a redraw each time): every report saves and broadcasts a card that did not change', ENG.todos.redraws);
-  const MD6 = M.load('src/server/connection-door.js', anchored(dsrc, "      return engine.agentReport(v.row.id, { kind: 'request', conversation: conversationOf(c), conversationName: conversationNameOf(c) });", "      return engine.agentReport(v.row.id, { kind: 'request' });", 'who asks'), 'no-name');
+  const MD6 = M.load('src/server/connection-door.js', anchored(dsrc, "      const r = await engine.agentReport(v.row.id, { kind: 'request', conversation: conversationOf(c), conversationName: conversationNameOf(c) });", "      const r = await engine.agentReport(v.row.id, { kind: 'request' });", 'who asks'), 'no-name');
   ENG = mkEngine(); await readNow(SIGNED_IN); tick(); await mkDoor(MD6).request(cid0, A);
   ok(cardsOf(ENG.todos).length === 1 && !/standin-wa/.test(cardsOf(ENG.todos)[0].text), 'RED CONTROL (no name handed): the card cannot say who asks');
   // R5: the person closes the card — an agent's ask does not bring it back inside the bound; a changed reading ends the bound

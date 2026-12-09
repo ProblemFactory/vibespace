@@ -49,7 +49,9 @@ const READING = Object.freeze(['signedIn', 'signedOut', 'expiresAt', 'account', 
 /** How an expiry field states its instant: an ISO text, or a number of seconds or of milliseconds since the epoch. */
 const INSTANT_UNITS = Object.freeze(['iso', 's', 'ms']);
 const BY = Object.freeze(['agent', 'job']);
-const VERDICTS = Object.freeze(['used', 'requested', ...REFUSALS]);
+/** U4 (r10857 (8)): the door's other refusals a JUDGED ask can meet — each a record line's verdict by its code */
+const RECORD_REFUSALS = Object.freeze(['store_unreadable', 'grants_unreadable', 'value_held_back', 'unavailable']);
+const VERDICTS = Object.freeze(['used', 'requested', ...REFUSALS, ...RECORD_REFUSALS]);
 /** What may produce a reading: an edit of any of these makes the last reading another command's (主开发 r6784 (4)). */
 const READING_SOURCES = Object.freeze(['command', 'verbs', 'statusReading', 'env']);
 
@@ -251,11 +253,14 @@ function approvalOf(line, decl) {
   return { link: v.ok ? v.url : null, code: rest[2], address: rest[0].slice(0, LIMITS.word * 2), refusal: v.ok ? null : v.code };
 }
 
-/** ONE use line's shape (the audit ring is a later unit's): when, which conversation, which connection, the verdict, a cut
- *  head of the command line (never its output), and whether an agent or a job asked. */
-function useLine({ at: t, conversation, connection, verdict, head = '', by = 'agent' } = {}) {
-  if (!Number.isFinite(t) || !str(conversation) || !ID_RE.test(str(connection)) || !VERDICTS.includes(verdict) || !BY.includes(by)) return null;
-  return { at: t, conversation: str(conversation).slice(0, LIMITS.word), connection, verdict, head: str(head).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, LIMITS.head), by };
+/** ONE line of the record of use (U4, 主开发 r10857 (8)): when, which connection, which conversation (its id) or job (its id), the
+ *  verdict by its code (VERDICTS). NO word of the command (U3's law: none reaches the hub) and no name (the hub's own names are read
+ *  live where the record is drawn). → the line, or null (a field out of its shape) */
+function useLine({ at: t, connection, conversation = null, job = null, verdict } = {}) {
+  if (!Number.isFinite(t) || !ID_RE.test(str(connection)) || !VERDICTS.includes(verdict)) return null;
+  const c = conversation == null ? '' : str(conversation).slice(0, LIMITS.word), j = job == null ? '' : str(job).slice(0, LIMITS.word);
+  if (!c && !j) return null;
+  return { at: t, connection, conversation: c || null, job: j || null, verdict };
 }
 
 /** The list's row for the person's own page: the declaration, its last reading, how many conversations wait, and the declared names
@@ -270,6 +275,6 @@ function idOf(bytes) { const h = Array.from(bytes || [], (b) => (b & 255).toStri
 
 module.exports = {
   KIND, LIMITS, REFUSALS, DECLARE_REFUSALS, LINK_REFUSALS, DECLARED, RUNTIME, VERBS, READING, INSTANT_UNITS, BY, VERDICTS, READING_SOURCES, ID_RE,
-  SHELLS, LAUNCHERS, ENV_REFUSED, ENV_REFUSED_PREFIXES, ENV_HUB_PREFIXES, HELD_WHY, declaredName, declaredValues,
+  SHELLS, LAUNCHERS, ENV_REFUSED, ENV_REFUSED_PREFIXES, ENV_HUB_PREFIXES, HELD_WHY, RECORD_REFUSALS, declaredName, declaredValues,
   validateDeclaration, declaredOf, readingKept, readStatus, linkVerdict, approvalOf, useLine, publicRow, idOf, hostOf,
 };

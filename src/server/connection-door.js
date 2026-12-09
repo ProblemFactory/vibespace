@@ -48,7 +48,7 @@ const WAY = Object.freeze({
 const HUB_ONLY = 'this conversation runs on a paired machine; a connection\'s tool runs on the VibeSpace machine';
 const STATE = (lr) => (!lr ? 'unknown' : lr.signedIn === true ? 'signed in' : lr.signedIn === false ? 'signed out' : 'unknown');
 
-function create({ app = null, activeSessions, getStore, getEngine = () => null, getGrants, getJobs = () => null, groupsOf = null, lineageOf = null,
+function create({ app = null, activeSessions, getStore, getEngine = () => null, getGrants, getJobs = () => null, getRecord = () => null, groupsOf = null, lineageOf = null,
   serverSetting = () => undefined, env = process.env, log = console } = {}) {
   const on = () => { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } };
   const bearerOf = (req) => String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
@@ -120,6 +120,22 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
   const conversationOf = (c) => addressableId(c.s) || null;
   /** the conversation's name as THIS hub holds it (the sidebar's) — never a word the agent sent (r10800 R4) */
   const conversationNameOf = (c) => String((c.s && (c.s.name || c.s.webuiName)) || c.id || '');
+  /** U4 (主开发 r10857 (8)) — THE RECORD: ONE line a run or a request of a KNOWN caller (one the door judged): the connection, the
+   *  conversation or job (ids — the names are read live where the record is drawn), the verdict by its code. Never a word of the
+   *  command (none reaches here); a record that cannot write never changes the answer. */
+  const noteOf = (verdict, connectionId, c) => {
+    try { const rec = getRecord(); if (rec && CM.ID_RE.test(String(connectionId || ''))) rec.note({ connection: String(connectionId), conversation: conversationOf(c), job: c && c.job ? c.job.id : null, verdict }); }
+    catch (e) { log.warn(`[connections] the record line was not noted: ${e && e.message}`); }
+  };
+  /** a run's ONE ask: the verdict, `approval_needed` only when the reading SAYS signed out, else the hand-out */
+  function runAnswer(id, c) {
+    const v = judge(id, c);
+    if (!v.ok) return v;
+    if (v.row.lastReading && v.row.lastReading.signedIn === false) return no('approval_needed', 'its last reading says it is signed out');
+    const h = handOut(v.row);
+    if (h.held) return no('value_held_back', `the value VibeSpace holds for «${h.held.join('», «')}» reads as a secret, so it is never handed to a run`);
+    return { ok: true, connection: fieldsOf(v.row), env: h.env };
+  }
 
   const api = {
     /** the connections open to this caller (each judged now) */
@@ -133,15 +149,8 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
       return { ok: true, connections: out };
     },
     status(id, c) { const v = judge(id, c); return v.ok ? { ok: true, connection: fieldsOf(v.row) } : v; },
-    /** a run's ONE ask: the verdict, `approval_needed` only when the reading SAYS signed out, else the declared plain names */
-    run(id, c) {
-      const v = judge(id, c);
-      if (!v.ok) return v;
-      if (v.row.lastReading && v.row.lastReading.signedIn === false) return no('approval_needed', 'its last reading says it is signed out');
-      const h = handOut(v.row);
-      if (h.held) return no('value_held_back', `the value VibeSpace holds for «${h.held.join('», «')}» reads as a secret, so it is never handed to a run`);
-      return { ok: true, connection: fieldsOf(v.row), env: h.env };
-    },
+    /** a run's ONE ask (runAnswer) and its record line: `used`, or the refusal's own code */
+    run(id, c) { const a = runAnswer(id, c); noteOf(a.ok ? 'used' : a.code, id, c); return a; },
     /** after the command's non-zero exit: judged again; the engine reads (≤ 1 a minute), a card only where it SAYS signed out, a waiter */
     async failed(id, c) {
       const v = judge(id, c);
@@ -153,10 +162,12 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
     /** the agent asks the person to look: the ONE card, naming the conversation that asks; nobody waits */
     async request(id, c) {
       const v = judge(id, c);
-      if (!v.ok) return v;
+      if (!v.ok) { noteOf(v.code, id, c); return v; }
       const engine = getEngine();
-      if (!engine || typeof engine.agentReport !== 'function') return no('unavailable', 'the connection engine is not ready — retry shortly');
-      return engine.agentReport(v.row.id, { kind: 'request', conversation: conversationOf(c), conversationName: conversationNameOf(c) });
+      if (!engine || typeof engine.agentReport !== 'function') { noteOf('unavailable', v.row.id, c); return no('unavailable', 'the connection engine is not ready — retry shortly'); }
+      const r = await engine.agentReport(v.row.id, { kind: 'request', conversation: conversationOf(c), conversationName: conversationNameOf(c) });
+      noteOf(r && r.ok ? 'requested' : (r && r.code) || 'unavailable', v.row.id, c);
+      return r;
     },
   };
 

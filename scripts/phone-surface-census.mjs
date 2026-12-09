@@ -168,6 +168,7 @@ export const OPENERS = {
   'dialog:account-models-dialog': { open: `M['account-models'].openAccountModelsDialog({ accountId: FX.A, name: 'Work Max' })`, mods: ['src/lib/account-models.js'] },
   'dialog:peer-link-add': { open: `const h = document.createElement('div'); document.body.appendChild(h); M['browser-peer-links'].mountLinkedVibeSpaces(h); h.querySelector('.peer-links-add').click()`, mods: ['src/lib/browser-peer-links.js'] },   // row B-98ea lane B: the paste dialog, from the «Linked VibeSpaces» rows (no link is needed to open it)
   'dialog:frontends-dialog': { open: `M['frontends-dialog'].openFrontendsDialog()`, mods: ['src/lib/frontends-dialog.js'] },   // row B-3dc8 P2 U2a: «Paired frontends…», the Settings row frontends.pairing's door (no frontend is needed to open it)
+  'dialog:connections-dialog': { open: `M['connections-dialog'].openConnectionsDialog()`, mods: ['src/lib/connections-dialog.js'] },   // row B-2565 U4: «Connections…», the Settings row connections.cliLogins's door (no connection is needed to open it)
   'dialog:browser-new-profile:openNewProfileDialog': { open: `M['browser-new-profile'].openNewProfileDialog(app, {})`, mods: ['src/lib/browser-new-profile.js'] },
   'dialog:resume-stopped-dialog': { open: `M['bulk-resume'].openResumeStoppedDialog(app, {})`, mods: ['src/lib/bulk-resume.js'] },
   'dialog:chan-group-new-dialog': { open: `M['channel-group-dialogs'].showGroupMembersDialog(app, {})`, mods: ['src/lib/channel-group-dialogs.js'] },
@@ -310,6 +311,8 @@ export const EXCUSE_BY_FILE = {
 export const EXCUSES = {
   'dialog:pool-terminal-move-dialog': 'needs a pool whose terminal conversation keeps billing paid overage and its For-you notice — opened by «Move now…» on that item (B-ca30 unit 2); test-pool-pin-all-chrome draws it (§P2–§P4), on a phone too',
   'dialog:connection-sign-in': 'needs a declared connection and its live sign-in (row B-2565 U2) — the seeded hub declares none (its switch is off by default); opened by the For-you card\'s door',
+  'dialog:connection-who-dialog': 'needs a declared connection (row B-2565 U4) — the seeded hub declares none (its switch is off by default); opened by «Choose…» on its row of the Connections dialog',
+  'dialog:connection-form-dialog': 'needs the Connections switch on (row B-2565 U4) — the seeded hub has it off by default; opened by «Declare a connection…» or «Edit…» in the Connections dialog',
   'dialog:browser-env-dialog': 'needs an agent-browser profile record — the seeded hub has none (the keeper is never started)',   // B-9584 U3: «Environment…»
   'dialog:static:dialog-fork': 'needs a conversation to fork (the page\'s own fork dialog)',
   'dialog:static:dialog-grid': 'no phone door: the desk\'s «add a grid» (src/phone-doors.js PHONE_TWINS btn-add-grid: none)',

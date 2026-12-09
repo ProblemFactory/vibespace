@@ -79,6 +79,9 @@ export const CENSUS = [
   ['browser-peer-links.js', 'input', 'text', 'row B-98ea lane B (主开发 r7199 (d)): the name a person types for this VibeSpace at the pairing (text: a person\'s)'],
   ['browser-peer-links.js', 'textarea', 'text', 'row B-98ea lane B: the link code a person pastes into «Add a linked VibeSpace» (text: a person\'s)'],
   ['frontends-dialog.js', 'input', 'text+control', 'row B-3dc8 P2 U2a: «Paired frontends…» — a frontend\'s name here and its request limit a minute, typed by the person (text and a number box)'],
+  ['connections-dialog.js', 'input', 'text', 'row B-2565 U4: «Connections…» — a connection\'s declared fields and its plain names, typed by the person'],
+  ['connections-dialog.js', 'select', 'choice', 'row B-2565 U4: how a connection\'s expiry field states the time (an ISO time, seconds, milliseconds)'],
+  ['connections-dialog.js', 'textarea', 'text', 'row B-2565 U4: a connection\'s commands after a sign-in, one a line'],
   ['browser-environment-dialog.js', 'textarea', 'text', 'B-9584 U3: the sites that may read the place, one address a line (text: a person\'s)'],
   ['browser-exit-dialog.js', 'input', 'text', 'the exit check: «Check the exit…» — the check address (when none is set), the public address, the country and the time zone read or typed (text: a person\'s, never driven by an agent)'],
   ['browser-proxy-field.js', 'input', 'text', 'B-8b87: a browser profile\'s proxy — its address, a new login\'s user name and password (text: typed, never driven by an agent; the password goes to the vault\'s own route at once)'],
@@ -442,7 +445,7 @@ function kindsOf(c, helpers) {
       if (m[1] && L.dflt) names.push(m[1]);
       if (m[2]) for (const part of m[2].split(',')) { const p = part.trim().split(/\s+as\s+/); if (p[0].trim() === L.name) names.push((p[1] || p[0]).trim()); }
     }
-    if (new RegExp('new\\s+(?:' + names.map(esc).join('|') + ')\\(').test(c)) kinds.push(L.kind);
+    if (names.length && new RegExp('new\\s+(?:' + names.map(esc).join('|') + ')\\(').test(c)) kinds.push(L.kind);   // no name: no constructor (an empty list matched any «new (» — row B-2565 U4's find)
   }
   byHelpers.set(hk, kinds);
   return kinds;
@@ -551,6 +554,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     probe('p12.js', "const d = document.createElement(exp ? 'details' : 'div'); const s = '<summary>x</summary>'; d.setAttribute('contenteditable', 'true'); d.setAttribute('tabindex', '0');\n", ['details', 'contenteditable', 'tabindex']);
     probe('p14.js', "import { Editor as TE } from '@tiptap/core';\nconst e = new TE({ element: host });\n", ['tiptap']);
     probe('p15.js', "const e = new Editor({});\n", []); // an `Editor` imported from nowhere (or elsewhere) is nobody's surface
+    probe('p16.js', "const w = t('The words that renew (if they differ)');\n", []); // a word that ends in «new» before a parenthesis is no constructor (row B-2565 U4's find: it read as Tiptap)
     probe('p13.js', "// <input> here\n/* <textarea> */ const x = 1; /* <select>\n<iframe> */\nconst re = /<canvas>/; const s = \"// <details>\";\n", ['canvas', 'details']); // a regex literal and a string are code; the comments are not
   }
 

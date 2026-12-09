@@ -370,6 +370,7 @@ const ROUTES = {
   'GET /api/session-status/history': 'reads',
   'GET /api/agent/task-context': 'reads',               // the SessionStart injection (Activity lines, the jobs digest, the held job notifications)
   'GET /api/agent/prompt-context': 'reads',             // the per-turn injection (Activity deltas, the jobs updates ring, the override notices, the group reports — folded)
+  'GET /api/connections/record': 'meta',               // row B-2565 U4: the record of use — ids and verdict codes on disk; the names (a conversation's, a job's LABEL by jm.labelOf) read live, never a record's words
   'GET /api/may-use': 'meta',                           // unit what-it-may-use: Session Properties' «What it may use» — Task Group NAMES (its membership) and a job's LABEL (jm.labelOf), never a record's words
   'GET /api/agent/stop-check': 'meta',                  // the Stop nudge: fixed words + the status entry's TIME
   'GET /api/agent/task': 'reads',
