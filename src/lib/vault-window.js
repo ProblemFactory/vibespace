@@ -46,6 +46,7 @@ import { totpNote } from './vault-totp-row.js';   // r3275 (4): the two-step gra
 import { fileExtras, showFileAddDialog, keptLineWords, removeKeptFiles } from './vault-file-row.js'; // lane lg-vault-file (B-0830): a FILE's row — its name, size, kind, the passphrase it needs + Download; 文件…
 import { addOrderOf, familyOf } from '../vault-kinds.js'; // PURE: THE KIND REGISTRY (lane vault-entry-description: familyOf — which kinds carry a name and a description) — which 添加… doors must exist, in its order (scripts/test-vault-kinds-census.mjs)
 import { buttonsOf } from '../foryou-actions.js'; // B-ef1b: a band item's DECLARED buttons (the registry's words; runAction runs them)
+import { movedLine, controlKey } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
 import { inboxModel } from './user-todos-actions.js'; // lane vault-window-v2: 「需要你」 = For you's own items (one store, one set of answers)
 import { showSecretAddDialog, showSecretPasteDialog, showWordsEditDialog } from './vault-paste-box.js'; // lane vault-paste-request: 「其他密钥或密码…」 + an agent's paste request answered here (THE box, as a dialog)
 
@@ -713,7 +714,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       const b = btnEl(bt ? t(bt.label) : answer, `vw-band-btn${(buttonsOf((item.action && item.action.type) || '') || [])[0] === bt ? ' vw-primary' : ''}`);
       if (bt && bt.title) b.title = t(bt.title);
       b.dataset.door = door;
-      b.onclick = async () => { await inbox.runAction(item, answer); };
+      b.onclick = async () => { const k = controlKey(b); if (inbox.isWorking(item.id, k)) return; await inbox.trackWorking(item.id, k, inbox.runAction(item, answer)); };   // r10911: it says it works until its answer
       return b;
     }
     const upd = !!(item && item.action && item.action.update);   // B-ab6c (主开发 r5287 must 3): an UPDATE ask says the card's own words — one ask, one set of words
@@ -721,15 +722,16 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       : { allow: t('Allow'), once: t('Allow once'), always: t('Always for this conversation'), deny: upd ? t('It still works') : t('Deny'), unlock: t('Unlock…'), renew: t('Renew…'), ack: t('Got it'), open: t('Open the row'), paste: upd ? t('Change password') : t('Paste and save…') }[door];
     const b = btnEl(label, `vw-band-${door}${door === 'once' || door === 'allow' || door === 'unlock' || door === 'paste' ? ' vw-primary' : ''}${door === 'deny' ? ' vw-del' : ''}`);
     b.dataset.door = door;
-    b.onclick = async () => {
+    const press = async () => {
       if (door === 'paste') { showSecretPasteDialog(inbox, item, { words: inbox.wordsOf(item), detail: inbox.detailOf(item) }); return; }   // lane vault-paste-request: THE paste box (the store resolves the item — the band follows)
       if (door === 'once' || door === 'always' || door === 'deny' || door === 'allow') { await inbox.runAction(item, door); return; }   // allow: lane vault-entry-description (an agent's proposal of an entry's words)   // THE tray's own answer (src/lib/user-todos-actions.js)
       if (door === 'unlock') { showUnlock(); return; }
-      if (door === 'ack') { await inbox.setStatus(item.id, 'done'); return; }
+      if (door === 'ack') { await inbox.setStatus(item.id, 'done', { shown: item.rowShown || null }); return; }   // r10866: the copy THIS row drew (its closure's)
       const entry = item.action && item.action.entry;
       if (door === 'renew') { const x = [...rowEls.values()].find((y) => y.row.entry === entry); if (!(x && (await doRenew(x.row)))) focusRow(entry); return; }
       if (entry) focusRow(entry); else inbox.jump(item.sessionKey, item);
     };
+    b.onclick = async () => { const k = controlKey(b); if (inbox.isWorking(item.id, k)) return; await inbox.trackWorking(item.id, k, press()); };   // r10911: a press in flight says it works; a second press of it does nothing
     return b;
   }
   function drawBand() {
@@ -739,7 +741,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     bandN.textContent = String(total);
     const want = [];
     for (const it of items) {
-      const sigB = JSON.stringify([it.id, it.text, it.i18n, it.action, it.urgency]);
+      const sigB = JSON.stringify([it.id, it.text, it.i18n, it.action, it.urgency, it.rowShown || null]);   // r10866: the row is rebuilt from the copy it presses with — whatever moved in it
       let r = bandEls.get(it.id);
       if (!r || r.sig !== sigB) {
         const el = vwEl('div', 'vw-band-row');
@@ -763,6 +765,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
         r = { el, sig: sigB };
         bandEls.set(it.id, r);
       }
+      movedLine(r.el.querySelector(':scope > .vw-band-words'), inbox.movedOf && inbox.movedOf(it.id) ? inbox.movedWords() : '', 'vw-band-moved');   // r10866: its one line
       want.push(r.el);
     }
     for (const id of [...bandEls.keys()]) if (!items.some((i) => i.id === id)) bandEls.delete(id);

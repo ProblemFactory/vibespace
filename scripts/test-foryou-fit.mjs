@@ -127,7 +127,7 @@ const caught = Object.entries(M).filter(([k, f]) => { const m = f(NC); return m 
 check(`③d CONTROL: the reader's five behaviour mutants, planted in a copy, each turn its leg red (${caught.join(' ')})`, caught.length === 5, caught);
 // ③f THE .400 MERGED-TIP READ'S TWO CODE MINORS (B-d23d):
 //   (i) the For-you window's tip loop walks only the option BUTTONS — the row's «Reply:» label is no option
-const tipLoop = (x) => /for \(const o of c\.opts\.querySelectorAll\('\.iw-opt'\)\) \{ o\.disabled = sending; o\.title =/.test(x) && !/for \(const o of c\.opts\.children\)/.test(x);
+const tipLoop = (x) => /for \(const o of c\.opts\.querySelectorAll\('\.iw-opt'\)\) \{ o\.disabled = false; o\.title =/.test(x) && !/for \(const o of c\.opts\.children\)/.test(x);
 check('③f the For-you window gives a reply\'s tip (and the sending lock) to its option BUTTONS only — never to the row\'s «Reply:» label', verdictOf(tipLoop(IW)));
 check('③f CONTROL: the loop over every child of the options row (cdfed28ee\'s) is refused', !tipLoop(IW.replace("for (const o of c.opts.querySelectorAll('.iw-opt'))", 'for (const o of c.opts.children)')));
 //   (ii) the open strip watches its COLUMN: a bar inserted below after the open (the resume bar, the sign-in card, a sub-agent

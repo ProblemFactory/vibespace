@@ -938,7 +938,7 @@ console.log('§9 readNotices + POST /api/user-todos/notices/read-all · unread (
   m.stop(); m.flush();
   const rsrc = read('src/routes/user-todos-reply.js');
   const body = (rsrc.match(/function registerResolveManyRoute[\s\S]*?\n\}\n/) || [''])[0];
-  ok(gateOf(/const noticesDoor = \(read\) => \(req, res\) => \{\n {4}const fail[^\n]*\n {4}try \{\n {6}if \(isAgentBearer\(req\)\) return fail\(403, 'agent_forbidden'/.test(body)) && gateOf(/userTodos\.readNotices\(ids, read, 'user'\)/.test(body))
+  ok(gateOf(/const noticesDoor = \(read\) => \(req, res\) => \{\n {4}const fail[^\n]*\n {4}try \{\n {6}if \(isAgentBearer\(req\)\) return fail\(403, 'agent_forbidden'/.test(body)) && gateOf(/userTodos\.readNotices\(ids, read, 'user', \{ shown: shownMapOf\(req\.body && req\.body\.shown\) \}\)/.test(body))
     && gateOf(/app\.post\('\/api\/user-todos\/notices\/read-all', noticesDoor\(true\)\);/.test(body)) && verdictOf(/app\.post\('\/api\/user-todos\/notices\/unread', noticesDoor\(false\)\);/.test(body)), 'wiring: both doors refuse an agent token FIRST and write through the store\'s ONE readNotices');
 }
 
@@ -1160,13 +1160,13 @@ console.log('§10b the reply boxes take a picture (wiring census, both surfaces 
   const src = Object.fromEntries(Object.entries(files).map(([k, f]) => [k, read(f)]));
   const judge = ({ panel, win, act, rp, row, cr, lay, card }) => ({
     panelBox: /const key = i\.sessionKey;[^\n]*\n\s+const pics = replyPictures\(\{ box, ta, id: i\.id, store: model\.pictures, t, backend: \(\) => backendOfKey\(key\) \}\);/.test(panel) && /box\.append\(pics\.input, pics\.camera\.input\);/.test(panel),
-    panelSend: /const pics = chip \? \[\] : \(model\.pictures\.get\(id\) \|\| \[\]\);/.test(panel) && /if \(\(!body && !pics\.length\) \|\| row\.dataset\.sending === '1'\) return;/.test(panel) && /const sent = await model\.postReply\(id, body, replyOpts\);/.test(panel),
+    panelSend: /const pics = chip \? \[\] : \(model\.pictures\.get\(id\) \|\| \[\]\);/.test(panel) && /if \(!body && !pics\.length\) return;   \/\/ r10911/.test(panel) && /const sent = await model\.postReply\(id, body, replyOpts\);/.test(panel),
     chipSays: /t\('\{label\} sent — the \{n\} picture\(s\) in the reply box were not sent'/.test(panel) && /t\('\{label\} sent — the \{n\} picture\(s\) in the reply box were not sent'/.test(win),
     overlayInside: /#record-clear-dialog, \.chat-img-overlay'\)/.test(panel),
     noFoldWipe: !/model\.pictures\.delete\(/.test(panel),
     winBox: /const pics = replyPictures\(\{ box: reply, ta, id, store: model\.pictures, t, backend: \(\) => \{ const it = model\.byId\(id\); return backendOfKey\(it && it\.sessionKey\); \} \}\);/.test(win) && /reply\.append\(pics\.btn, pics\.input, pics\.camera\.input\);/.test(win),
-    winSend: /const pics = chip \? \[\] : \(model\.pictures\.get\(c\.id\) \|\| \[\]\);/.test(win) && /model\.postReply\(c\.id, body, \{ pictures: pics \}\)/.test(win) && /if \(st\.cur && \(model\.pictures\.get\(st\.cur\.id\) \|\| \[\]\)\.length\) \{ sendReply\(txt\); return; \}/.test(win),
-    model: /const pictures = new Map\(\);/.test(act) && /boardOf, drafts, pictures,/.test(act) && /body: JSON\.stringify\(images \? \{ text, images \} : \{ text \}\)/.test(act) && /if \(images\) dropSentPictures\(pictures, id, pics\);/.test(act) && /r\.code === 'bad_image' && r\.picture \? pictureRefusalText\(\[r\.picture\], t\)/.test(act),
+    winSend: /const pics = chip \? \[\] : \(model\.pictures\.get\(c\.id\) \|\| \[\]\);/.test(win) && /model\.postReply\(c\.id, body, \{ pictures: pics, shown \}\)/.test(win) && /if \(st\.cur && \(model\.pictures\.get\(st\.cur\.id\) \|\| \[\]\)\.length\) \{ sendReply\(txt\); return; \}/.test(win),
+    model: /const pictures = new Map\(\);/.test(act) && /boardOf, drafts, pictures,/.test(act) && /body: JSON\.stringify\(\{ text, \.\.\.\(images \? \{ images \} : \{\}\), \.\.\.\(shown \? \{ shown \} : \{\}\) \}\)/.test(act) && /if \(images\) dropSentPictures\(pictures, id, pics\);/.test(act) && /r\.code === 'bad_image' && r\.picture \? pictureRefusalText\(\[r\.picture\], t\)/.test(act),
     door: /import \{ createImageDoor, refusalText, heldOf \} from '\.\/image-attach\.js';/.test(rp) && /held: \(\) => heldOf\(list\(\)\),/.test(rp) && /if \(!cd \|\| \(cd\.getData && cd\.getData\('text\/plain'\)\)\) return;/.test(rp) && /it\.kind === 'file'/.test(rp)
       && /box\.addEventListener\('drop', \(e\) => \{[\s\S]{0,160}e\.preventDefault\(\); e\.stopPropagation\(\);/.test(rp) && /input\.accept = 'image\/\*';\s*input\.multiple = true;/.test(rp) && /const camera = cameraDoor\(\(shot\) => door\.add\(\[shot\]\)\);/.test(rp),
     identity: /setList\(list\(\)\.filter\(\(q\) => q !== p\)\)/.test(rp) && /const redrawAll = \(id\) => \{ sweep\(\); for \(const e of \[\.\.\.\(boxesOf\.get\(id\) \|\| \[\]\)\]\) e\.paint\(\); \};/.test(rp) && /filter\(\(p\) => !\(sent \|\| \[\]\)\.includes\(p\)\)/.test(rp),
@@ -1359,6 +1359,139 @@ console.log('§10c a reply box that LEAVES the page leaves the picture registry 
   } finally {
     if (hadDoc) globalThis.document = docWas; else delete globalThis.document;
   }
+}
+
+// ── §12 A PRESS SAYS WHAT IT SAW (主开发 r10866 / r10869, lane card-door-in-chat) ─────────────────────────────────────────
+// a page that has not repainted (a phone that wakes, a tab not redrawn) must never act on an item that moved since its row drew it:
+// every press carries the digest of the copy its row DREW (`rowShown`, the tray's form `r1:` — src/ask-shown.js), and the door judges it
+console.log('§12a PURE — the tray\'s digest (r1), the bounds, the page\'s form unchanged');
+const AS12 = require(path.join(REPO, 'src/ask-shown.js'));
+{
+  const base = { id: 'ut-0123456789', status: 'open', createdAt: 1, text: 'Which branch?', detail: 'A or B', i18n: null, options: ['A', 'B'], action: null, kind: 'action', urgency: 'normal', expiresAt: null };
+  const d0 = AS12.rowShownDigest(base);
+  ok(verdictOf(/^r1:[0-9a-f]{16}:\d+$/.test(d0)) && AS12.shownHolds(base, d0) && !AS12.shownHolds({ ...base, text: 'Which tag?' }, d0), 'the tray\'s form r1:<16 hex>:<length>, judged by shownHolds against the item as it stands', d0);
+  const still = AS12.ROW_SHOWN_FIELDS.filter((k) => AS12.rowShownDigest({ ...base, [k]: k === 'id' ? 'ut-9876543210' : { moved: k } }) === d0);
+  ok(still.length === 0 && AS12.ROW_SHOWN_FIELDS.length === 17, `every field a row draws moves it (${AS12.ROW_SHOWN_FIELDS.join(', ')})`, still);
+  const bound = ['reasks', 'reaskedAt', 'urgency', 'expiresAt'].filter((k) => AS12.rowShownDigest({ ...base, [k]: 'moved' }) !== d0);
+  ok(bound.length === 0, 'THE BOUNDS (r10866): a re-ask of the same words, an urgency or an end time that moved never moves it', bound);
+  const out = Object.keys(AS12.ROW_SHOWN_OUTSIDE).filter((k) => AS12.rowShownDigest({ ...base, [k]: 'moved' }) !== d0 || AS12.ROW_SHOWN_FIELDS.includes(k) || !String(AS12.ROW_SHOWN_OUTSIDE[k]).trim());
+  ok(out.length === 0, 'no field outside it moves it, none is both in and out, each outside row says why', out);
+  ok(AS12.shownHolds(base, AS12.askShownDigest(base)) && !AS12.shownHolds(base, AS12.askShownDigest({ ...base, detail: 'C' })) && AS12.shownHolds(base, null) && AS12.shownHolds(base, undefined), 'the one-card page\'s form (q1) is judged as before; no carried word holds (an older page, a script)');
+  const memo = AS12.rowShownMemo(), it = { ...base }, m1 = memo(it);
+  it.detail = 'A, B or C'; const m2 = memo(it);
+  ok(m1 === d0 && m2 === AS12.rowShownDigest(it) && m2 !== d0 && memo(it) === m2, 'the store\'s memo follows an item changed IN PLACE (the store changes its items in place)', [m1, m2]);
+  const map = AS12.shownMapOf({ a: 'r1:x', b: 7, c: '' });
+  ok(gateOf(map) && map.size === 1 && map.get('a') === 'r1:x' && AS12.shownMapOf(null) === null && AS12.shownMapOf(['r1:x']) === null && AS12.shownMapOf({}) === null, 'a batch\'s carried words: the string ones, else none (today\'s batch)');
+}
+console.log('§12b THE CENSUS — every field of the store\'s items a row\'s draw reads is in the digest or has its row (a planted read is red)');
+{
+  // THE UNIVERSE: the fields the store writes on an item (add()'s literal + every write in src/user-todos.js), the snapshot's preview
+  // mark (previewOf) and the clear's stamps (src/record-clear.js applyClear); THE READS: `.<field>` in every file a row's draw reads
+  const census = (storeSrc, clearSrc, draws, fields, outside) => {
+    const lit = ((storeSrc.match(/ {4}const item = \{\n([\s\S]*?)\n {4}\};/) || ['', ''])[1]).split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n');
+    const uni = new Set();
+    for (const m of lit.matchAll(/(?:^\s*|,\s*|\{\s*)([a-zA-Z_]\w*)(?=\s*(?::|,|\}))/gm)) uni.add(m[1]);
+    for (const m of storeSrc.matchAll(/\b(?:existing|item|it)\.(\w+)\s*=(?!=)/g)) uni.add(m[1]);
+    for (const m of ((storeSrc.match(/function previewOf\(item\) \{([\s\S]*?)\n\}/) || ['', ''])[1]).matchAll(/\b(\w+): true/g)) uni.add(m[1]);
+    for (const m of clearSrc.matchAll(/\brecord\.(\w+)\s*=(?!=)/g)) uni.add(m[1]);
+    const read = new Set([...uni].filter((k) => draws.some((s) => new RegExp(`\\.${k}\\b`).test(s))));
+    const covered = new Set([...fields, ...Object.keys(outside)]);
+    return { uni, read, uncovered: [...read].filter((k) => !covered.has(k)).sort(), dead: [...covered].filter((k) => !read.has(k)).sort() };
+  };
+  const storeSrc = read('src/user-todos.js'), clearSrc = read('src/record-clear.js'), draws = AS12.ROW_SHOWN_DRAWS.map(read);
+  const c = census(storeSrc, clearSrc, draws, AS12.ROW_SHOWN_FIELDS, AS12.ROW_SHOWN_OUTSIDE);
+  ok(c.uni.size >= 30 && c.read.size >= 25 && gateOf(c.uni.has('i18n')) && verdictOf(c.uni.has('clearedAt') && c.uni.has('detailTruncated')), `the universe: ${c.uni.size} fields the store, its preview and the clear write; ${c.read.size} of them read by the ${AS12.ROW_SHOWN_DRAWS.length} draw files`, [...c.read].sort());
+  ok(c.uncovered.length === 0, 'every field a row reads is in the digest or has its row saying why', c.uncovered);
+  ok(c.dead.length === 0, 'no row names a field nothing draws (a digest field no row reads would refuse a press for nothing seen)', c.dead);
+  const planted = census(storeSrc + '\n        existing.zzMood = mood;\n', clearSrc, [...draws, 'const m = it.zzMood;'], AS12.ROW_SHOWN_FIELDS, AS12.ROW_SHOWN_OUTSIDE);
+  ok(planted.uncovered.length === 1 && planted.uncovered[0] === 'zzMood', 'RED CONTROL: a new field the store writes and a row reads, with no row — red BY NAME', planted.uncovered);
+  const cut = census(storeSrc, clearSrc, draws, AS12.ROW_SHOWN_FIELDS.filter((k) => k !== 'i18n'), AS12.ROW_SHOWN_OUTSIDE);
+  ok(cut.uncovered.length === 1 && cut.uncovered[0] === 'i18n', 'RED CONTROL: the translation cut from the digest (a zh / ja page\'s words) — red BY NAME', cut.uncovered);
+  const deadRow = census(storeSrc, clearSrc, draws, AS12.ROW_SHOWN_FIELDS, { ...AS12.ROW_SHOWN_OUTSIDE, zzNobody: 'planted' });
+  ok(deadRow.dead.length === 1 && deadRow.dead[0] === 'zzNobody', 'RED CONTROL: a row for a field nothing reads — dead, by name', deadRow.dead);
+}
+console.log('§12c the store — the snapshot\'s stamps, the doors judge the tray\'s form, the batches leave a moved id as it is');
+{
+  const { m } = mkStore();
+  const a = m.add('claude:s12', { origin: 'agent', text: 'Deploy now?', detail: 'the build is green', options: ['Yes', 'No'] });
+  const long = m.add('claude:s12', { origin: 'agent', text: 'a long one', detail: 'x'.repeat(3000) });
+  m.setStatus(long.id, 'done', 'user');
+  const snap = m.snapshot(), sa = snap.open.find((i) => i.id === a.id), sl = snap.resolved.find((i) => i.id === long.id);
+  ok(gateOf(sa) && sa.rowShown === AS12.rowShownDigest(m.get(a.id)) && gateOf(sl) && verdictOf(sl.detailTruncated === true && sl.rowShown === AS12.rowShownDigest(m.get(long.id))), 'every snapshot item rides with rowShown of the WHOLE item (a resolved row\'s 300-character preview carries the whole one\'s)', [sa && sa.rowShown, sl && sl.rowShown]);
+  ok(m.get(a.id).rowShown === undefined && sa !== m.get(a.id), '…on a COPY: the stored item never carries it');
+  const drawn = sa.rowShown;
+  m.add('claude:s12', { origin: 'agent', text: 'Deploy now?', detail: 'the build is green', options: ['Yes', 'No'] });   // the same words again: a re-ask
+  m.add('claude:s12', { origin: 'agent', text: 'Deploy now?', detail: 'the build is green', options: ['Yes', 'No'], urgency: 'high' });
+  ok(m.get(a.id).reasks >= 1 && m.get(a.id).urgency === 'high' && AS12.shownHolds(m.get(a.id), drawn), 'THE BOUNDS at the store: a re-ask of the same words and an urgency that moved — the drawn copy still holds', { reasks: m.get(a.id).reasks, urgency: m.get(a.id).urgency });
+  m.add('claude:s12', { origin: 'agent', text: 'Deploy now?', detail: 'the build is RED — roll back?', options: ['Roll back', 'Leave it'] });   // refiled: new words under the same id
+  let threw = null; try { m.setStatus(a.id, 'done', 'user', { shown: drawn }); } catch (e) { threw = e; }
+  ok(gateOf(threw) && threw.code === 'changed_since_shown' && m.get(a.id).status === 'open', 'a press carrying the drawn copy of a REFILED item: changed_since_shown, nothing changed', threw && threw.code);
+  const now0 = m.snapshot().open.find((i) => i.id === a.id).rowShown;
+  ok(m.setStatus(a.id, 'done', 'user', { shown: now0 }).status === 'done', '…the item as it stands now: the press lands');
+  const ids = ['x', 'y', 'z'].map((w) => m.add('claude:s12b', { origin: 'agent', text: 'batch ' + w }).id);
+  const shown = new Map(ids.map((id) => [id, m.snapshot().open.find((i) => i.id === id).rowShown]));
+  m.add('claude:s12b', { origin: 'agent', text: 'batch y', detail: 'refiled with a detail' });
+  const r = m.setStatusMany(ids, 'dismissed', 'user', { shown });
+  ok(r.moved.length === 1 && r.moved[0] === ids[1] && r.changed.length === 2 && m.get(ids[1]).status === 'open', '«Mark all seen» with what it drew: the moved one left as it is, named; the rest applied', r);
+  const ns = ['n1', 'n2'].map((w) => m.add('accounts', { origin: 'spend', kind: 'notice', text: 'notice ' + w }).id);
+  const nshown = new Map(ns.map((id) => [id, m.snapshot().open.find((i) => i.id === id).rowShown]));
+  m.add('accounts', { origin: 'spend', kind: 'notice', text: 'notice n2', detail: 'new words' });
+  const rn = m.readNotices(ns, true, 'user', { shown: nshown });
+  ok(rn.moved.length === 1 && rn.moved[0] === ns[1] && rn.changed.length === 1 && m.get(ns[1]).status === 'open', '«Mark all read» the same: the moved notice left as it is, named', rn);
+  ok(m.setStatusMany(['nope'], 'done', 'user').moved.length === 0 && Array.isArray(m.readNotices(['nope'], true, 'user').moved), 'no carried words: as before (an empty moved)');
+  m.stop(); m.flush();
+}
+console.log('§12d the doors over a fake express — the batches answer `moved`, the read-all its `shownAfter`, the item read judges, the reply refuses');
+{
+  const R2 = require(path.join(REPO, 'src/routes/user-todos-reply.js'));
+  const routes = {};
+  const app = { post: (p, h) => { routes['POST ' + p] = h; }, get: (p, h) => { routes['GET ' + p] = h; } };
+  const { m } = mkStore();
+  let sent = 0;
+  R2.registerResolveManyRoute(app, { userTodos: m });
+  R2.registerItemReadRoute(app, { userTodos: m });
+  R2.registerUserTodoReplyRoutes(app, { userTodos: m, activeSessions: new Map(), sendUserInput: () => { sent++; return { ok: true, msgId: 'x' }; }, sessionStatusKey: () => null });
+  const call = async (key, { body = {}, params = {}, query = {} } = {}) => { const h = routes[key]; let status = 200, json = null; await h({ params, body, query, headers: {} }, { headersSent: false, status(c) { status = c; return this; }, json(j) { json = j; return this; } }); return { status, json }; };
+  const drawnOf = (id) => m.snapshot().open.find((i) => i.id === id).rowShown;
+  const ids = ['p', 'q'].map((w) => m.add('claude:s12d', { origin: 'agent', text: 'route ' + w }).id), sh = Object.fromEntries(ids.map((id) => [id, drawnOf(id)]));
+  m.add('claude:s12d', { origin: 'agent', text: 'route q', detail: 'refiled' });
+  const rm = await call('POST /api/user-todos/resolve-many', { body: { ids, status: 'dismissed', shown: sh } });
+  ok(rm.status === 200 && JSON.stringify(rm.json.moved) === JSON.stringify([ids[1]]) && rm.json.changed === 1, 'resolve-many {ids, status, shown} ⇒ {…, moved: [the refiled id]}, the rest applied', rm.json);
+  const ns = ['a', 'b'].map((w) => m.add('accounts', { origin: 'spend', kind: 'notice', text: 'route notice ' + w }).id), nsh = Object.fromEntries(ns.map((id) => [id, drawnOf(id)]));
+  m.add('accounts', { origin: 'spend', kind: 'notice', text: 'route notice b', detail: 'refiled' });
+  const ra = await call('POST /api/user-todos/notices/read-all', { body: { ids: ns, shown: nsh } });
+  ok(ra.status === 200 && JSON.stringify(ra.json.moved) === JSON.stringify([ns[1]]) && JSON.stringify(ra.json.changed) === JSON.stringify([ns[0]]) && ra.json.shownAfter[ns[0]] === AS12.rowShownDigest(m.get(ns[0])), 'notices/read-all ⇒ {…, moved, shownAfter: each read notice as THIS press left it}', ra.json);
+  const ua = await call('POST /api/user-todos/notices/unread', { body: { ids: [ns[0]], shown: ra.json.shownAfter } });
+  ok(ua.status === 200 && ua.json.changed.length === 1 && m.get(ns[0]).status === 'open', '…its Undo with those words: back open', ua.json);
+  const one = m.add('claude:s12d', { origin: 'agent', text: 'a grant ask' }).id, d1 = drawnOf(one);
+  const g1 = await call('GET /api/user-todos/:id', { params: { id: one }, query: { shown: d1 } });
+  m.add('claude:s12d', { origin: 'agent', text: 'a grant ask', detail: 'now for another profile' });
+  const g2 = await call('GET /api/user-todos/:id', { params: { id: one }, query: { shown: d1 } });
+  const g3 = await call('GET /api/user-todos/:id', { params: { id: one } });
+  ok(g1.json.holds === true && g2.json.holds === false && g3.json.holds === undefined && g3.json.rowShown === AS12.rowShownDigest(m.get(one)) && m.get(one).status === 'open', 'GET :id?shown= judges (holds true, then false once refiled) with NOTHING written; without it, rowShown only', [g1.json.holds, g2.json.holds]);
+  const rp = await call('POST /api/user-todos/:id/reply', { params: { id: one }, body: { text: 'Yes', shown: d1 } });
+  ok(rp.status === 409 && rp.json.code === 'changed_since_shown' && sent === 0 && m.get(one).status === 'open', 'a reply (a chip\'s label) carrying the drawn copy of a refiled item ⇒ 409 changed_since_shown, NOTHING sent', rp.json);
+  m.stop(); m.flush();
+}
+console.log('§12e the setting press names its item — judged BEFORE the value (src/routes/setting-holds.js)');
+{
+  const SH = require(path.join(REPO, 'src/routes/setting-holds.js'));
+  const routes = {};
+  const app = { post: (p, h) => { routes['POST ' + p] = h; }, get: (p, h) => { routes['GET ' + p] = h; } };
+  const { m } = mkStore();
+  const takes = [];
+  SH.registerSettingHoldRoutes(app, { holds: { take: async (b) => { takes.push(b); return { ok: true }; }, list: () => [], end: async () => ({ ok: true }) }, userTodos: m });
+  const page = { 'sec-fetch-site': 'same-origin' };   // the owner's own page: the stated site decides alone (src/write-origin.js pageVerdict)
+  const press = async (body) => { let status = 200, json = null; await routes['POST /api/setting-holds/press']({ body, headers: page, socket: {} }, { status(c) { status = c; return this; }, json(j) { json = j; return this; } }); return { status, json }; };
+  const it = m.add('claude:s12e', { origin: 'agent', text: 'raise the ceiling to 20?' }).id, d = m.snapshot().open.find((i) => i.id === it).rowShown;
+  const p0 = await press({ key: 'k', value: 20, shown: 10 });
+  const p1 = await press({ key: 'k', value: 20, shown: 10, item: it, itemShown: d });
+  m.add('claude:s12e', { origin: 'agent', text: 'raise the ceiling to 20?', detail: 'no — to 50 now' });
+  const p2 = await press({ key: 'k', value: 20, shown: 10, item: it, itemShown: d });
+  const p3 = await press({ key: 'k', value: 20, shown: 10, item: 'ut-gone000000', itemShown: d });
+  ok(p0.status === 200 && p1.status === 200 && takes.length === 2, 'no item named (an older page) and an item that holds: the value is taken', [p0.status, p1.status]);
+  ok(p2.status === 409 && p2.json.code === 'changed_since_shown' && p3.status === 409 && p3.json.gone === true && takes.length === 2, 'a refiled item and a gone one: 409 changed_since_shown, the value NEVER taken', [p2.json, p3.json]);
+  m.stop(); m.flush();
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

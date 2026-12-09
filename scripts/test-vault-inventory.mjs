@@ -103,7 +103,7 @@ console.log('①b THE PAGE\'S XSS RULE — src/lib/vault-window.js');
   // the 「需要你」 band is For you's view, never a second queue: its items come from the inbox model's store and its answers go
   // through the model's own verbs (runAction / setStatus) — a band that kept its own list is caught
   const bandFrom = /const \{ items, total \} = bandItemsOf\(\(inbox\.todos && inbox\.todos\.open\) \|\| \[\]\);/;
-  const bandAnswers = /await inbox\.runAction\(item, door\)/.test(src) && /await inbox\.setStatus\(item\.id, 'done'\)/.test(src);
+  const bandAnswers = /await inbox\.runAction\(item, door\)/.test(src) && /await inbox\.setStatus\(item\.id, 'done', \{ shown: item\.rowShown \|\| null \}\)/.test(src);
   const ownList = (s) => /(?:bandItems|bandQueue|bandState)\s*(?:=|\.push)/.test(s);
   ok(gateOf(bandFrom.test(src)) && gateOf(bandAnswers) && !ownList(src) && verdictOf(ownList(src + '\nst.bandItems = [];')), 'the band reads For you\'s open items (inboxModel) and answers through its verbs — no list of its own (CONTROL: a planted own list is caught)');
   // the reveal's reason is the 显示 button's help, never a sentence beside the value (the owner's confusion note 2026-10-20)

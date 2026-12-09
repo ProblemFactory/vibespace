@@ -266,7 +266,7 @@ const settingHolds = require('./setting-holds.js').create({ dataDir: path.join(r
   userTodos, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null) });
 if (typeof persistenceRouter.onSettingsLift === 'function') persistenceRouter.onSettingsLift(() => settingHolds.atLift());   // B-225b R11: the owed returns land first at the lift
 settingHolds.start().catch((e) => console.log('[setting-holds] start failed:', e && e.message));
-require('../routes/setting-holds.js').registerSettingHoldRoutes(app, { holds: settingHolds });
+require('../routes/setting-holds.js').registerSettingHoldRoutes(app, { holds: settingHolds, userTodos });   // r10866: a For-you row's press is judged on its item first
 app.locals.settingHolds = settingHolds;   // the agent's ask route judges a lasting change against a live hold (law A)
 let loginMayUseFn = null;   // B-ab6c: set once «what it may use» is built below — an update ask names only a login its conversation may use
 require('../routes/vault.js').registerVaultRoutes(app, { vault, activeSessions, getJobs, contents: vaultContents, who: (req) => require('../auth.js').Auth.signInHandle(req), run: vaultRun, paste: vaultPaste, loginMayUse: (caller, name) => (loginMayUseFn ? loginMayUseFn(caller, name) : Promise.resolve(false)),

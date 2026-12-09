@@ -21,6 +21,8 @@
  *       send_failed 500. A refusal resolves nothing.
  *     B-3dc8 (the one-card page): changed_since_shown 409 — the press carried a `shown` that is not the item as it stands (judged
  *       before any send or reopen); reply_in_flight 409 — a reply to this item is still being sent (one at a time; r6423 MUST 2).
+ *       r10866 (A PRESS SAYS WHAT IT SAW): the tray, the For-you window and the chat's needs card carry the digest of the copy their
+ *       row DREW (`r1:` — src/ask-shown.js rowShownDigest, stamped on the snapshot as `rowShown`), a typed reply and a chip alike.
  *     A CONVERSATION THAT ENDED IS REOPENED (lane inbox-reply-dead-session, userW inc-mvfuzlom-nwav 2026-10-19:
  *       「在 inbox 里面回复 session 的时候, 如果那个 session 已经挂了, 就回不了了.」): with the `reopen` dep wired
  *       (src/server/inbox-reopen.js) a reply whose verdict is `no_live_session` RESUMES the item's conversation by
@@ -31,8 +33,9 @@
  *       (no transcript, the CLI missing, an account that cannot serve…), the item still open. A live session's
  *       path is untouched.
  *
- *   POST /api/user-todos/resolve-many   {ids: string[] (1..200), status: 'dismissed'|'done'} → {ok, changed, unknown, decisions}
- *                                        (`decisions` = the open DECISION rows it passed by — lane wake-approve-card r2)
+ *   POST /api/user-todos/resolve-many   {ids: string[] (1..200), status: 'dismissed'|'done', shown?: {id: digest}} → {ok, changed, unknown, decisions, moved}
+ *                                        (`decisions` = the open DECISION rows it passed by — lane wake-approve-card r2; r10866: `shown`
+ *                                        = what the page drew of each id — an id whose item moved since is left as it is, named in `moved`)
  *     → {ok:true, changed: n, unknown: [id…]} — "Mark all seen" on a group head
  *       (design-user-inbox-reply §4 d, chunk 4): the store's setStatusMany,
  *       resolvedBy 'user', ONE save + ONE broadcast; an unknown id is named, the
@@ -41,8 +44,8 @@
  *       server.js registers it BEFORE `POST /api/user-todos/:id` — Express
  *       matches in order, and after it `resolve-many` would read as an item id.
  *
- *   POST /api/user-todos/notices/read-all   {ids: string[] (1..1000)}  ·  POST /api/user-todos/notices/unread {ids}
- *     → {ok:true, changed: [id…], already: n, refused: [id…], unknown: [id…]} — «Mark all read» on the notices
+ *   POST /api/user-todos/notices/read-all   {ids: string[] (1..1000), shown?: {id: digest}}  ·  POST /api/user-todos/notices/unread {ids, shown?}
+ *     → {ok:true, changed: [id…], already: n, refused: [id…], unknown: [id…], moved: [id…]} — «Mark all read» on the notices
  *       (lane inbox-fyi-mark-all): the store's readNotices — every open NOTICE among the ids done in ONE save + ONE
  *       broadcast, an id already resolved left as it is (idempotent), an ask refused by id; `unread` is its 5 s Undo
  *       (exactly the `changed` ids back open, as they were) | {error, code}: agent_forbidden 403 · too_many / bad_ids 400.
@@ -59,7 +62,7 @@ const { checkReplyText, composeReply, replyVerdict } = require('../inbox-reply.j
 const { judgeImageBase64, refusalVars, REFUSAL_WORDS, REPLY_WORDS } = require('../image-attach-rule.js'); // B-51dd: THE picture rule — the page's door asked it, the route asks it again
 const { imageLimitsOf, harnessOfRecord } = require('../backend-caps.js');   // batch 20 cure: judged with the HARNESS of the conversation the reply goes to
 const { conversationOfKey } = require('../inbox-reopen.js');   // …a reopened one's harness is its key's
-const { askPageView, shownHolds } = require('../ask-shown.js');   // B-3dc8 U1: what the one-card page's card shows (its digest, its chips, its kind)
+const { askPageView, shownHolds, rowShownDigest, shownMapOf } = require('../ask-shown.js');   // B-3dc8 U1: what the one-card page's card shows (its digest, its chips, its kind); r10866: what a tray row draws
 
 const STATUS = Object.freeze({
   agent_forbidden: 403, not_found: 404, 'todos-unread': 503,   // B-44f3: For you held unread — refused by name
@@ -218,8 +221,8 @@ function registerResolveManyRoute(app, { userTodos }) {
       if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === 'string' && x)) return fail(400, 'bad_ids', 'ids must be a non-empty array of item ids');
       if (ids.length > RESOLVE_MANY_MAX) return fail(400, 'too_many', `at most ${RESOLVE_MANY_MAX} ids per request (got ${ids.length})`);
       if (!RESOLVE_MANY_STATUSES.includes(status)) return fail(400, 'bad_status', `status must be one of ${RESOLVE_MANY_STATUSES.join('/')}`);
-      const r = userTodos.setStatusMany(ids, status, 'user');
-      return answerDurable(res, { ok: true, changed: r.changed.length, unknown: r.unknown, decisions: r.decisions || [] });   // lane wake-approve-card r2: a decision row stays until decided
+      const r = userTodos.setStatusMany(ids, status, 'user', { shown: shownMapOf(req.body && req.body.shown) });   // r10866: what the page drew of each
+      return answerDurable(res, { ok: true, changed: r.changed.length, unknown: r.unknown, decisions: r.decisions || [], moved: r.moved || [] });   // lane wake-approve-card r2: a decision row stays until decided
     } catch (e) { if (e && e.code === 'todos-unread') return fail(503, e.code, e.message); fail(500, 'failed', e.message); }   // B-44f3: held — by name
   });
   // «Mark all read» (lane inbox-fyi-mark-all): POST /api/user-todos/notices/read-all {ids} — every open NOTICE among the
@@ -232,28 +235,33 @@ function registerResolveManyRoute(app, { userTodos }) {
       const { ids } = req.body || {};
       if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === 'string' && x)) return fail(400, 'bad_ids', 'ids must be a non-empty array of item ids');
       if (ids.length > NOTICES_READ_MAX) return fail(400, 'too_many', `at most ${NOTICES_READ_MAX} ids per request (got ${ids.length})`);
-      const r = userTodos.readNotices(ids, read, 'user');
-      return answerDurable(res, { ok: true, changed: r.changed, already: r.already.length, refused: r.refused, unknown: r.unknown });
+      const r = userTodos.readNotices(ids, read, 'user', { shown: shownMapOf(req.body && req.body.shown) });   // r10866: what the page drew of each
+      const shownAfter = {};   // r10866: each changed notice as THIS press left it — its Undo carries them
+      for (const id of r.changed) { const it = userTodos.get(id); if (it) shownAfter[id] = rowShownDigest(it); }
+      return answerDurable(res, { ok: true, changed: r.changed, already: r.already.length, refused: r.refused, unknown: r.unknown, moved: r.moved || [], shownAfter });
     } catch (e) { if (e && e.code === 'todos-unread') return fail(503, e.code, e.message); fail(500, 'failed', e.message); }   // B-44f3: held — by name
   };
   app.post('/api/user-todos/notices/read-all', noticesDoor(true));
   app.post('/api/user-todos/notices/unread', noticesDoor(false));
 }
 
-/** GET /api/user-todos/:id → {item, shown, chips, page} — ONE item WHOLE, whatever its status (B-3dc8 U1: + what the one-card page's card shows) (2026-09-27, the
+/** GET /api/user-todos/:id[?shown=<digest>] → {item, shown, chips, page, rowShown, holds?} — ONE item WHOLE, whatever its status (B-3dc8 U1: + what the one-card page's card shows) (2026-09-27, the
  *  For-you window's verify round). The snapshot every client receives carries a RESOLVED
  *  item's detail as a 300-char preview (`detailTruncated: true`, src/user-todos.js previewOf)
  *  so history never grows the broadcast; the window fetches the whole record here when it
  *  shows one (src/lib/user-todos-actions.js ensureDetail). Cookie-only like the routes above
  *  — an agent token is refused by name (an agent reads its OWN items through
- *  `vibespace-ask show`); an unknown id is 404 `not_found`. */
+ *  `vibespace-ask show`); an unknown id is 404 `not_found`.
+ *  r10866: + `rowShown` (what a tray row draws of it — a row patched from this read keeps it) and, with `?shown=`, `holds`: the
+ *  item's own door JUDGES a carried digest, nothing written — the browser grant asks it BEFORE its profile write (r10869). */
 function registerItemReadRoute(app, { userTodos }) {
   app.get('/api/user-todos/:id', (req, res) => {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'the user\'s inbox is read with the user\'s cookie — an agent token reads its own items through vibespace-ask show', code: 'agent_forbidden' });
     if (userTodos.isHeldUnread?.()) return res.status(503).json({ error: userTodos.unreadRefusal('reading an item'), code: 'todos-unread' });   // B-44f3: unread, never «not found»
     const item = userTodos.get(String(req.params.id));
     if (!item) return res.status(404).json({ error: 'item not found', code: 'not_found' });
-    res.json({ item, ...askPageView(item, { vaultState: req.app && req.app.locals && req.app.locals.vaultState }) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door) — U3 r6531 D: the owner's read says whether the vault is locked
+    const q = req.query && typeof req.query.shown === 'string' && req.query.shown ? req.query.shown : null;
+    res.json({ item, ...askPageView(item, { vaultState: req.app && req.app.locals && req.app.locals.vaultState }), rowShown: rowShownDigest(item), ...(q ? { holds: shownHolds(item, q) } : {}) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door) — U3 r6531 D: the owner's read says whether the vault is locked
   });
 }
 
