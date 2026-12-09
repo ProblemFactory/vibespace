@@ -19,9 +19,12 @@
 //   ⑧ r10118 (lane lg-store-writes) THE BOOT READS NO RECORD ON THE LOOP — the probe reads each survivor's record OFF the loop (the
 //     same verdict, in socket order) and the restore takes it in hand: its dial-bridge pass, its dedup pass, the registration and a held
 //     member read nothing on the loop. A slow disk is PLANTED (a stall placed in one record's read, never load): the registration's
-//     order and verdicts (a torn record listed unread) are today's; no read runs on the loop; the loop's longest hold, measured on the
-//     boot trace's own tick and bound (boot-trace.js TICK_MS / HOLD_MS), stays under the hold line. RED: the release's road (the probe's
-//     read on the loop, nothing in hand) ⇒ the same order, every record read 4 times on the loop, the planted stall a hold.
+//     order and verdicts (a torn record listed unread) are today's; no read runs on the loop; THE PLANTED STALL WAITS OFF THE LOOP — the
+//     loop turns during it (r10424: proved by the loop's turns, never by a clock under another machine's load). r10424 THE PROBE's STARTS
+//     YIELD: each of its program starts COUNTED by its loop turn (none of the programs there: each start fails at once) — at most four asks
+//     (eight starts) a turn. The loop's longest hold (the boot trace's own tick) is PRINTED and judged only against the boot's law (250 ms).
+//     RED: the release's road (the probe's read on the loop, nothing in hand) ⇒ the same order, every record read 4 times on the loop, no
+//     turn during the stall; the tip's probe with no turn between its asks ⇒ one turn holds all its starts (the hold grows with the count).
 //   ⑨ r10140 THE DEVICE PIPE SESSIONS' RESTORE READS ITS FOLDER OFF THE LOOP — a real meta folder holds a hundred thousand records and
 //     more (a class); create()'s scan read and parsed every one in one turn before the listen. A SMALL folder through the SEAM
 //     (pipeScanReads 8, onPipeScanTurn): 40 records, 3 of them pipe sessions ⇒ no loop turn handles more than 8, no record is read
@@ -41,6 +44,10 @@ let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof n !== 'string') throw new TypeError('ok(cond, name): the name is not a string — the arguments are swapped'); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n      ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 1500) : '')); } return !!c; };
 const ROOT = scratch('boot-restore-batches');
 const M = mutantCopies('boot-restore-batches', REPO);
+// ⑧ r10424: each program start of the boot probe COUNTED by its loop turn — child_process.execFile wrapped HERE; ⑧ loads src/server/tls.js
+// afresh (runChild takes execFile at its load). It records only while ⑧'s scene asks (TURNS.on) and always calls the real one
+const CPm = require('node:child_process'), execFile0 = CPm.execFile, TURNS = { on: false, n: 0, starts: [] };
+CPm.execFile = function (...a) { if (TURNS.on) TURNS.starts.push(TURNS.n); return execFile0.apply(this, a); };
 const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 const LT = require(path.join(REPO, 'src/server/loop-turns.js'));
 const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
@@ -193,6 +200,9 @@ try {
   {
     const BT = require(path.join(REPO, 'src/server/boot-trace.js')), SMV = require(path.join(REPO, 'src/server/session-meta-verdict.js'));
     const STALL = BT.HOLD_MS + 20, nap = new Int32Array(new SharedArrayBuffer(4));
+    const LAW_MS = 250;   // the boot's law (test-boot-loop-hold LAW_MS): no step holds the loop 250 ms or more
+    delete require.cache[require.resolve(path.join(REPO, 'src/server/tls.js'))];   // r10424: the probe's runChild loads afresh, over the counted execFile
+    const spin = () => { TURNS.n++; if (TURNS.on) setImmediate(spin); };   // one count a loop turn (its check phase)
     const scene8 = async (BRm, tag) => {
       const d = dataDir(tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
       const metaFile = (x) => path.join(META, x + '.json');
@@ -205,9 +215,9 @@ try {
       }
       const SLOW = socks[2];   // THE PLANTED SLOW DISK: this one record's read stalls (never load)
       const verdict = (x) => { try { return JSON.parse(fs.readFileSync(metaFile(x), 'utf8')); } catch (e) { return e && e.code === 'ENOENT' ? {} : SMV.unreadMeta({ code: 'corrupt' }); } };
-      let onLoop = 0;
-      const readOnLoop = (x) => { onLoop++; if (x === SLOW) Atomics.wait(nap, 0, 0, STALL); return verdict(x); };
-      const readOff = async (x) => { if (x === SLOW) await new Promise((r) => setTimeout(r, STALL)); return { m: verdict(x), seq: 0 }; };
+      let onLoop = 0; const stallTurns = [];   // r10424: the loop's turns during each wait of the planted stall
+      const readOnLoop = (x) => { onLoop++; if (x === SLOW) { const k0 = TURNS.n; Atomics.wait(nap, 0, 0, STALL); stallTurns.push(TURNS.n - k0); } return verdict(x); };
+      const readOff = async (x) => { if (x === SLOW) { const k0 = TURNS.n; await new Promise((r) => setTimeout(r, STALL)); stallTurns.push(TURNS.n - k0); } return { m: verdict(x), seq: 0 }; };
       const activeSessions = new Map();
       const api = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
         activeSessions, sessionCounterRef: { value: 0 }, attachToDtach: (id, sp, s) => { s.pty = null; }, setupSessionPty: () => { },
@@ -220,21 +230,27 @@ try {
       const tick = setInterval(() => { const t = performance.now(); maxHold = Math.max(maxHold, t - last - BT.TICK_MS); last = t; }, BT.TICK_MS);
       const path0 = process.env.PATH, cap0 = process.env.VIBESPACE_PROBE_CAP_MS;
       process.env.PATH = path.join(d, 'no-bin'); process.env.VIBESPACE_PROBE_CAP_MS = '1500';   // the probe's own questions fail at once: no program starts
+      TURNS.starts = []; TURNS.on = true; setImmediate(spin);
       try { await api.probeSockets(); } finally { process.env.PATH = path0; if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
       const atRestore = onLoop;
       api.restoreSessions();
       await new Promise((r) => setTimeout(r, 4 * BT.TICK_MS));
-      clearInterval(tick);
+      clearInterval(tick); TURNS.on = false;
+      const perTurn = new Map(); for (const t of TURNS.starts) perTurn.set(t, (perTurn.get(t) || 0) + 1);
       const rows = [...activeSessions.entries()];
-      return { order: rows.map(([k]) => k).join(' '), unread: rows.filter(([, s]) => s._metaUnread).map(([k]) => k).join(' '), names: rows.map(([, s]) => s.name).join('|'), live: rows.length, onLoop, atRestore, maxHold: Math.round(maxHold), torn: socks[4] };
+      return { order: rows.map(([k]) => k).join(' '), unread: rows.filter(([, s]) => s._metaUnread).map(([k]) => k).join(' '), names: rows.map(([, s]) => s.name).join('|'), live: rows.length, onLoop, atRestore, maxHold: Math.round(maxHold), torn: socks[4], starts: TURNS.starts.length, maxStarts: Math.max(0, ...perTurn.values()), turnsWithStarts: perTurn.size, stallTurns };
     };
     const offSrc = "    const offRead = readSessionMetaOff || (async (x) => ({ m: readSessionMeta(x), seq: null }));";
     const BRr = require(M.write('src/server/boot-restore.js', anchored(brSrc, offSrc, "    const offRead = async (x) => ({ m: readSessionMeta(x), seq: null });   // RED: the release's road — the probe's read on the loop, nothing in hand", 'r10118-meta-on-loop'), 'r10118-meta-on-loop'));
-    const { r: [g8, r8] } = await logged(async () => [await scene8(BR, 'meta-off'), await scene8(BRr, 'meta-on')]);
+    const BRy = require(M.write('src/server/boot-restore.js', anchored(brSrc, '{ try { await a(); } catch { } await askTurn(); } };', '{ try { await a(); } catch { } } };', 'r10424-no-ask-turn'), 'r10424-no-ask-turn'));
+    const { r: [g8, r8, y8] } = await logged(async () => [await scene8(BR, 'meta-off'), await scene8(BRr, 'meta-on'), await scene8(BRy, 'no-turn')]);
     ok(g8.live === 10 && g8.order === r8.order && g8.names === r8.names && g8.unread === g8.torn && r8.unread === r8.torn, `the registration's order and verdicts are today's with a slow disk planted: ${g8.live} survivors in the same order, the torn record ${g8.torn} listed unread on both roads`, { g8, r8 });
     ok(g8.onLoop === 0, `NO RECORD READ ON THE LOOP: the probe read each off it and the restore took it in hand — ${g8.onLoop} read(s) on the loop (the dial-bridge pass, the dedup pass, the registration)`, g8);
-    ok(g8.maxHold < BT.HOLD_MS, `the boot's own measure: the loop's longest hold ${g8.maxHold} ms, under the hold line (${BT.HOLD_MS} ms) — the planted stall of ${STALL} ms waited OFF the loop`, g8);
-    ok(r8.onLoop >= 4 * 10 && r8.maxHold >= BT.HOLD_MS, `RED (the release's road: the probe's read on the loop, nothing in hand) ⇒ ${r8.onLoop} reads on the loop (${r8.atRestore} by the probe, the rest by the restore's passes), the planted stall a hold of ${r8.maxHold} ms`, r8);
+    ok(g8.stallTurns.length === 1 && g8.stallTurns[0] >= 1, `THE PLANTED STALL WAITS OFF THE LOOP: the loop turned ${g8.stallTurns.join(', ')} time(s) during its ${STALL} ms (counted, never a clock)`, g8);
+    ok(g8.starts === 2 * 10 && g8.maxStarts <= 2 * 4, `THE PROBE's STARTS YIELD: ${g8.starts} program starts (two a survivor, none of the programs there, each failing at once) over ${g8.turnsWithStarts} loop turns, at most ${g8.maxStarts} in one (four asks a turn)`, g8);
+    ok(y8.starts === 2 * 10 && y8.maxStarts === y8.starts, `RED (the tip's probe with no turn between its asks): ONE loop turn held all ${y8.maxStarts} of its ${y8.starts} starts — the hold grows with the count`, y8);
+    ok(g8.maxHold < LAW_MS, `the boot's own measure, judged only against the boot's law: the loop's longest hold ${g8.maxHold} ms, under ${LAW_MS} ms (printed; the boot trace's hold line ${BT.HOLD_MS} ms is its record, never this leg's verdict)`, g8);
+    ok(r8.onLoop >= 4 * 10 && r8.stallTurns.length >= 1 && r8.stallTurns.every((n) => n === 0) && r8.maxHold >= BT.HOLD_MS, `RED (the release's road: the probe's read on the loop, nothing in hand) ⇒ ${r8.onLoop} reads on the loop (${r8.atRestore} by the probe, the rest by the restore's passes), the planted stall a hold of ${r8.maxHold} ms, the loop never turned during it (${r8.stallTurns.join(', ')})`, r8);
   }
 
   console.log('⑨ r10140 the device pipe sessions\' restore reads its folder off the loop, at most its bound a turn (a small folder through the seam)');

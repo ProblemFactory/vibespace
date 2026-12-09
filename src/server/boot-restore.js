@@ -457,6 +457,14 @@ const cardWords = (r, i, all) => {
 const pairWords = (kept) => `two cards of one conversation: ${kept.map(cardWords).join(' and ')} — both kept: each one's program runs or is not proven ended, and none is ended because of a pair; end the one you meant`;
 const dedupKey = (m) => `${m.backend || 'claude'}:${m.host || 'local'}:${m.claudeSessionId}`; // dedupWebuiSockets' own key
 const runChildP = (bin, args, ms) => require('./tls.js').runChild(bin, args, ms);
+// r10424 (主开发; the train's hosted red in test-boot-restore-batches ⑧): A START THAT FAILS AT ONCE ANSWERS IN THE SAME TURN — runChild's
+// execFile of a program not on the PATH reports ENOENT on a nextTick — so the boot probe's four drains chained EVERY start of the pass
+// into one loop turn. Measured alone on the first test machine (probe bef74ba13, node 24): one to two ms a start, two starts a survivor,
+// the hold growing with the count (16 to 20 ms at 10 survivors, 157 ms at 40, 351 ms at 160: past the boot's 250 ms law near a hundred);
+// with the programs there, never more than four starts a turn (at most 6.3 ms at 10, 40 and 160). So each ask now gives the loop a
+// turn before its drain's next: at most four asks (eight starts) share a turn, whatever the count. The re-probe's rungs run through
+// the child starter, each answered by its own message (a turn each), and need none
+const askTurn = () => new Promise((r) => setImmediate(r));
 // B-323e's remainder (lane nl-starts): THE RE-PROBE'S questions (the ladder below is a TIMER of the hub's — and the duplicate retire's
 // fuser of the loser's own socket it reaches) ride the hub's starter (src/server/child-starter.js), never a fork of the hub: the same program, args, bound and
 // runChild's 4 MiB; the hub's PATH of the moment rides the request (runChild's child inherited it; none set ⇒ the starter's own). The
@@ -598,7 +606,7 @@ function probeSockets() {
     // B-b2d3 step 2: each member of a LOCAL duplicate pair — its program read from its wrapper's side file (programOf), first in line
     const pairs = new Map(); for (const { sockFile, m } of metas) if (!m.host && m.claudeSessionId) { const k = dedupKey(m); if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push({ sockFile, m }); }
     for (const g of pairs.values()) if (g.length > 1) for (const { sockFile, m } of g) asks.unshift(async () => answer(out.programs, sockFile, await programOf(m.webuiSessionId, path.join(SOCKETS_DIR, sockFile))));
-    const drain = async () => { for (let a; !closed && (a = asks.shift());) { try { await a(); } catch { } } };
+    const drain = async () => { for (let a; !closed && (a = asks.shift());) { try { await a(); } catch { } await askTurn(); } };   // r10424: a turn between two asks (askTurn)
     let cap = null;
     await Promise.race([Promise.all([drain(), drain(), drain(), drain(), readsDone]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);
     clearTimeout(cap); closed = true;
