@@ -49,6 +49,7 @@ import { performance } from 'node:perf_hooks';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -75,7 +76,7 @@ const CID = 'a1b2c3d4-0000-4000-8000-00000000b882';
 const KEY = `antigravity:${CID}`;
 // the fake probes: fuser and pgrep that answer «nobody» (exit 1) — the socket is DEAD; pgrep's own fault (3): no answer (adopted waiting)
 const BIN_D = path.join(DIR, 'bin-dead'), BIN_U = path.join(DIR, 'bin-unanswered');
-for (const [dir, pg] of [[BIN_D, 1], [BIN_U, 3]]) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'fuser'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); fs.writeFileSync(path.join(dir, 'pgrep'), `#!/bin/sh\nexit ${pg}\n`, { mode: 0o755 }); }
+for (const [dir, pg] of [[BIN_D, 1], [BIN_U, 3]]) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'fuser'), NONE_FAKE, { mode: 0o755 }); fs.writeFileSync(path.join(dir, 'pgrep'), `#!/bin/sh\nexit ${pg}\n`, { mode: 0o755 }); }
 const withPath = async (bin, fn) => { const p0 = process.env.PATH; process.env.PATH = bin + ':' + p0; try { return await fn(); } finally { process.env.PATH = p0; } };
 /** a hub over real folders (its meta reads and writes are the files') — the module's live instance is the LAST create() of that module */
 const hubFs = (BRm, d, extra = {}) => {

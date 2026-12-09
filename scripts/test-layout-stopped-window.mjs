@@ -76,6 +76,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { scratchDir, scratchHome, landingWriter, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const LIB = path.join(REPO, 'src/lib');
@@ -466,7 +467,7 @@ await section('§3 A DEAD LOCAL SESSION IS A STOPPED SESSION — the real boot-r
   const d = scratchDir('lsw-boot');
   const home = scratchHome('lsw-home', fs);
   const bin = path.join(d, 'bin'); fs.mkdirSync(bin, { recursive: true });
-  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); // «nobody holds it»: every socket is dead
+  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), NONE_FAKE, { mode: 0o755 }); // «nobody holds it»: every socket is dead
   const SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
   for (const x of [SOCK, META, BUF]) fs.mkdirSync(x, { recursive: true });
   const env0 = { PATH: process.env.PATH, HOME: process.env.HOME };

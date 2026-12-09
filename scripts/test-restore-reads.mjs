@@ -31,6 +31,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { HELD_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -48,7 +49,7 @@ const until = async (fn, ms) => { const end = Date.now() + ms; for (;;) { const 
 const sceneOf = (tag, survivors, { mod = path.join(REPO, BR_REL), seed = null, backfillMs = undefined } = {}) => {
   const d = path.join(DIR, tag), bin = path.join(d, 'bin'), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
   for (const x of [bin, SOCK, META, BUF]) fs.mkdirSync(x, { recursive: true });
-  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\necho 4242\nexit 0\n', { mode: 0o755 });
+  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), HELD_FAKE, { mode: 0o755 });
   const ids = [];
   survivors.forEach((sv, i) => {
     const n = i + 1, sock = `cw-${n}-${1793300000000 + n}`, id = 'sess-' + sock.slice(3);

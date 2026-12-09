@@ -23,9 +23,11 @@
 //     loop turns during it: an immediate armed at its start runs before it ends (r10424: proved by the loop's turns, never by a clock
 //     under another machine's load). r10424 THE PROBE's STARTS YIELD: each of its program starts COUNTED by its loop turn (none of the
 //     programs there: each start fails at once) — at most four asks (eight starts) a turn; the count is LAZY (r10457): one turn mark armed
-//     at a start, nothing spins. The loop's longest hold (the boot trace's own tick) is PRINTED, never judged (r10457).
+//     at a start, nothing spins. The loop's longest hold (the boot trace's own tick) is PRINTED, never judged (r10457). r10686 (lane
+//     hub-loop-stalls): the pass is ONE WALK now — one start for the ten (fuser not there: no answer, no second rung).
 //     RED: the release's road (the probe's read on the loop, nothing in hand) ⇒ the same order, every record read 4 times on the loop, no
-//     turn during the stall; the tip's probe with no turn between its asks ⇒ one turn holds all its starts (the hold grows with the count).
+//     turn during the stall; today's pass planted back ⇒ two starts a survivor; and with no turn between its asks ⇒ one turn holds all
+//     its starts (the hold grows with the count).
 //   ⑨ r10140 THE DEVICE PIPE SESSIONS' RESTORE READS ITS FOLDER OFF THE LOOP — a real meta folder holds a hundred thousand records and
 //     more (a class); create()'s scan read and parsed every one in one turn before the listen. A SMALL folder through the SEAM
 //     (pipeScanReads 8, onPipeScanTurn): 40 records, 3 of them pipe sessions ⇒ no loop turn handles more than 8, no record is read
@@ -42,6 +44,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { NONE_FAKE, todaysPass } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -153,7 +156,7 @@ try {
     // every socket dead: a fake fuser and pgrep that find no process (exit 1), the probes answer dead; each retire unlinks its socket
     // (a sync meta write and a rename for a remote one) — real work, counted in its batch. RED: a retire not counted ⇒ all 40 in one turn
     const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
-    for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(BIN, b), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(BIN, b), NONE_FAKE, { mode: 0o755 });
     const PATH0 = process.env.PATH; process.env.PATH = BIN + ':' + PATH0;
     try {
       const deadRun = async (BRm, tag) => {
@@ -260,14 +263,20 @@ try {
     };
     const offSrc = "    const offRead = readSessionMetaOff || (async (x) => ({ m: readSessionMeta(x), seq: null }));";
     const BRr = require(M.write('src/server/boot-restore.js', anchored(brSrc, offSrc, "    const offRead = async (x) => ({ m: readSessionMeta(x), seq: null });   // RED: the release's road — the probe's read on the loop, nothing in hand", 'r10118-meta-on-loop'), 'r10118-meta-on-loop'));
-    const BRy = require(M.write('src/server/boot-restore.js', anchored(brSrc, '{ try { await a(); } catch { } await askTurn(); } };', '{ try { await a(); } catch { } } };', 'r10424-no-ask-turn'), 'r10424-no-ask-turn'));
-    const { r: [g8, r8, y8] } = await logged(async () => [await scene8(BR, 'meta-off'), await scene8(BRr, 'meta-on'), await scene8(BRy, 'no-turn')]);
+    // r10686 (lane hub-loop-stalls): the boot's pass is ONE WALK now — today's pass (one fuser a survivor, then its pgrep) planted back is
+    // the count's RED, and the same pass with no turn between its asks the RED of r10424's yield (the law it was written for)
+    const TP = todaysPass(brSrc);
+    ok(TP.found, 'the RED copies: the one walk\'s block and its place in the race are each found once (scripts/lib/probe-walk-fakes.mjs todaysPass)', { found: TP.found });
+    const BRt = require(M.write('src/server/boot-restore.js', TP.text, 'r10686-todays-pass'));
+    const BRy = require(M.write('src/server/boot-restore.js', anchored(TP.text, '{ try { await a(); } catch { } await askTurn(); } };', '{ try { await a(); } catch { } } };', 'r10424-no-ask-turn'), 'r10424-no-ask-turn'));
+    const { r: [g8, r8, t8, y8] } = await logged(async () => [await scene8(BR, 'meta-off'), await scene8(BRr, 'meta-on'), await scene8(BRt, 'todays-pass'), await scene8(BRy, 'no-turn')]);
     ok(g8.live === 10 && g8.order === r8.order && g8.names === r8.names && g8.unread === g8.torn && r8.unread === r8.torn, `the registration's order and verdicts are today's with a slow disk planted: ${g8.live} survivors in the same order, the torn record ${g8.torn} listed unread on both roads`, { g8, r8 });
     ok(g8.onLoop === 0, `NO RECORD READ ON THE LOOP: the probe read each off it and the restore took it in hand — ${g8.onLoop} read(s) on the loop (the dial-bridge pass, the dedup pass, the registration)`, g8);
     ok(g8.stallTurned.length === 1 && g8.stallTurned[0] === true, `THE PLANTED STALL WAITS OFF THE LOOP: the loop turned during its ${STALL} ms — an immediate armed at its start ran before it ended (${g8.stallTurned.join(', ')}; never a clock)`, g8);
-    ok(g8.starts === 2 * 10 && g8.maxStarts <= 2 * 4, `THE PROBE's STARTS YIELD: ${g8.starts} program starts (two a survivor, none of the programs there, each failing at once) over ${g8.turnsWithStarts} loop turns, at most ${g8.maxStarts} in one (four asks a turn)`, g8);
-    ok(y8.starts === 2 * 10 && y8.maxStarts === y8.starts, `RED (the tip's probe with no turn between its asks): ONE loop turn held all ${y8.maxStarts} of its ${y8.starts} starts — the hold grows with the count`, y8);
-    console.log(`  · the boot's own measure, PRINTED, never judged (r10457: the law is judged by the starts a turn): the loop's longest hold ${g8.maxHold} ms (the boot trace's tick; its hold line ${BT.HOLD_MS} ms, the boot's law 250 ms); with no turn between the asks ${y8.maxHold} ms`);
+    ok(g8.starts === 1 && g8.maxStarts <= 2 * 4, `THE PROBE's STARTS: ${g8.starts} program start for ten survivors — ONE walk (r10686; fuser not there: no answer for any, so no second rung), over ${g8.turnsWithStarts} loop turn(s)`, g8);
+    ok(t8.starts === 2 * 10 && t8.maxStarts <= 2 * 4, `RED (today's pass planted back): ${t8.starts} program starts — two a survivor, the count growing with the survivors; at most ${t8.maxStarts} in one turn (r10424's four asks a turn)`, t8);
+    ok(y8.starts === 2 * 10 && y8.maxStarts === y8.starts, `RED (today's pass with no turn between its asks): ONE loop turn held all ${y8.maxStarts} of its ${y8.starts} starts — the hold grows with the count`, y8);
+    console.log(`  · the boot's own measure, PRINTED, never judged (r10457: the law is judged by the starts a turn): the loop's longest hold ${g8.maxHold} ms (the boot trace's tick; its hold line ${BT.HOLD_MS} ms, the boot's law 250 ms); today's pass ${t8.maxHold} ms; with no turn between its asks ${y8.maxHold} ms`);
     ok(r8.onLoop >= 4 * 10 && r8.stallTurned.length >= 1 && r8.stallTurned.every((x) => x === false), `RED (the release's road: the probe's read on the loop, nothing in hand) ⇒ ${r8.onLoop} reads on the loop (${r8.atRestore} by the probe, the rest by the restore's passes); the loop never turned during the planted stall (${r8.stallTurned.join(', ')}; a hold of ${r8.maxHold} ms, printed)`, r8);
   }
 

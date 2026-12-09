@@ -209,6 +209,60 @@ function afterErrorCarried(deadMeta, earlierMeta) {
   const prev = Number.isInteger(e.count) && e.count >= 1 ? e.count : null;
   return { ...deadMeta, afterError: { ...a, count: prev == null ? null : prev + 1, carried: true } };
 }
+// r10662 (b), r10686 (lane hub-loop-stalls, 主开发): ONE WALK FOR ALL SURVIVORS. fuser reads every process's descriptors, so its time
+// grows with the machine's table, and the boot asked it once a survivor: the pass walked the whole table once a survivor (on a placed
+// table of 10 414 tasks and 230 438 descriptors, machine 1, 2026-12-09: 715 ms for ONE socket, 11.8 s for the pass over 56). The
+// installed tool takes every name in ONE call (psmisc fuser 23.7, its manual: «name ...»; -a shows every name given; -v one row a
+// process using it; the PIDs alone on stdout, everything else on stderr) and walks once: 756 ms for the 56 there — about 3.3 ms a
+// thousand descriptors. So the boot's pass asks ONE fuser over every socket and ONE pgrep over those no process holds.
+// ONE_WALK_MS, 20 s, is a CEILING under the pass's own cap (PROBE_CAP_MS), from that measure on a placed table (about six million
+// descriptors at that pace) — never a promise about any real hub. NO ANSWER RETIRES NOBODY: a walk that fails, passes its bound or
+// leaves a name out answers nothing for those names — each is adopted alive, probe-pending, and asked again after the listen (the
+// re-probe, one socket a question, as before)
+const ONE_WALK_MS = 20000;
+const WALK_ARGS_BYTES = 64 * 1024;   // one call's names (fuser's arguments; pgrep's one pattern): half the kernel's 128 KiB an argument
+/** a name a walk carries: printable ASCII only (the tools print a name and a command line as they stand; a line break would cut a
+ *  line, a byte outside ASCII may be printed otherwise) — any other is left out BY NAME, unanswered */
+const walkable = (n) => typeof n === 'string' && /^[\x20-\x7e]+$/.test(n);
+/** PURE: names → { calls: [[name …] …] — each call at most `bytes` of sizeOf, in the names' order — left: the names no call carries
+ *  (not walkable; one alone past `bytes`) }: a list the call cannot carry is SPLIT, or left by name — never cut in silence */
+function walkCalls(names, sizeOf, bytes = WALK_ARGS_BYTES) {
+  const calls = [], left = [];
+  let cur = [], used = 0;
+  for (const n of names) {
+    const sz = walkable(n) ? sizeOf(n) : Infinity;
+    if (!(sz <= bytes)) { left.push(n); continue; }
+    if (cur.length && used + sz > bytes) { calls.push(cur); cur = []; used = 0; }
+    cur.push(n); used += sz;
+  }
+  if (cur.length) calls.push(cur);
+  return { calls, left };
+}
+/** PURE: fuser -a -v's stderr read back → Map name → true (a row: a process uses it) | false (its line, no row). A NAME's VERDICT BY
+ *  AN EXACT COMPARISON OF THAT NAME: a line opens a name's block only when it begins with the WHOLE name and its colon, then a blank or
+ *  the line's end (the longest such name, should one name begin another); an indented line under it is one process. A name with no
+ *  line of its own has NO entry: no answer for it */
+function fuserBlocks(text, names) {
+  const want = new Set(names), got = new Map();
+  let cur = null;
+  for (const line of String(text || '').split('\n')) {
+    let head = null;
+    if (line && !/^\s/.test(line)) for (let c = line.indexOf(':'); c > 0; c = line.indexOf(':', c + 1)) { const nx = line[c + 1]; if ((nx === undefined || nx === ' ' || nx === '\t') && want.has(line.slice(0, c))) head = line.slice(0, c); }
+    if (head !== null) { cur = head; if (!got.has(cur)) got.set(cur, false); if (line.slice(head.length + 1).trim()) got.set(cur, true); continue; }
+    if (cur !== null && /^\s+\S/.test(line)) got.set(cur, true);
+    else if (line.trim()) cur = null;   // a line of the tool's own that opens no name (a word, an error): no row of any
+  }
+  return got;
+}
+/** an ERE quoting every mark the pattern would read (pgrep -f's pattern is POSIX extended): the name matched as its own characters */
+const ereQuote = (x) => String(x).replace(/[.[\](){}*+?|^$\\]/g, '\\$&');
+/** PURE: pgrep -a's lines («pid command line») read back → Map name → true (a printed command line holds the name's OWN characters,
+ *  never a line of `own`) | false. The pattern only narrows what is printed: the verdict is the name itself, compared */
+function pgrepHeld(text, names, own = new Set()) {
+  const lines = [];
+  for (const l of String(text || '').split('\n')) { const t = l.replace(/^\s+/, ''), sp = t.indexOf(' '), pid = Number(sp > 0 ? t.slice(0, sp) : t); if (t && Number.isInteger(pid) && pid > 0 && !own.has(pid)) lines.push(sp > 0 ? t.slice(sp + 1) : ''); }
+  return new Map(names.map((n) => [n, lines.some((cmd) => cmd.includes(n))]));
+}
 /** B-882d: the live instance's keeper of an exit after the vendor's error (set by create(); the teardown reaches it here) */
 let liveKeepExitedAfterError = null;
 let liveMarkAfterErrorStart = null;
@@ -498,6 +552,37 @@ const starterP = (bin, args, ms) => {
 // all but the first two as «nobody owns it» and a LIVE socket could be retired
 const noAnswer = (r) => !(r.code === 0 || r.code === 1);
 const ownedP = async (sp, rung2, ask = () => { }, own = new Set(), run = runChildP) => { ask('fuser'); const r = await run('fuser', [sp], 2000); if (r.code === 0) return r.out.trim().length > 0; if (!rung2) return noAnswer(r) ? null : false; ask('pgrep'); const g = await run('pgrep', ['-f', sp], 2000); return noAnswer(g) ? null : g.code === 0 && g.out.split('\n').some((x) => x.trim() && !own.has(Number(x))); };
+// r10662 (b), r10686 (lane hub-loop-stalls): THE ONE WALK's two calls (the PURE reads of their answers: above create). A call's names
+// at most WALK_ARGS_BYTES (walkCalls: more is split, one walk a call, in turn — never two walks at once); each call's bound the walk's
+// own (ONE_WALK_MS; env VIBESPACE_ONE_WALK_MS for a suite) and never past the pass's cap (`until`): a call the cap leaves no time is
+// never started. The child is the hub's own (runChild: TERM at its bound, KILL a second later — that child alone). A call with no
+// answer (its bound, a failed start, an exit that is neither found nor none, an output past the buffer) answers NOTHING for its names
+const oneWalkMs = () => Number(process.env.VIBESPACE_ONE_WALK_MS) || ONE_WALK_MS;
+/** ONE fuser -a -v a call over every name: Map name → true | false for the names an answer printed; a name not in it is unanswered */
+async function oneWalkFuser(names, until, run = runChildP) {
+  const got = new Map();
+  for (const call of walkCalls(names, (n) => Buffer.byteLength(n) + 1).calls) {
+    const ms = Math.min(oneWalkMs(), until - Date.now());
+    if (!(ms > 0)) break;   // the pass's cap: the rest unanswered
+    const r = await run('fuser', ['-a', '-v', ...call], ms);
+    if (noAnswer(r)) continue;
+    for (const [n, v] of fuserBlocks(r.stderr !== undefined ? r.stderr : r.err, call)) got.set(n, v);
+  }
+  return got;
+}
+/** ONE pgrep -a -f a call over the names no process holds (the second rung; an alternation of the names, each quoted — it only narrows
+ *  what is printed): Map name → true | false (pgrepHeld: the name's own characters in a printed line), unanswered as above */
+async function oneWalkPgrep(names, until, own = new Set(), run = runChildP) {
+  const got = new Map();
+  for (const call of walkCalls(names, (n) => Buffer.byteLength(ereQuote(n)) + 1).calls) {
+    const ms = Math.min(oneWalkMs(), until - Date.now());
+    if (!(ms > 0)) break;
+    const g = await run('pgrep', ['-a', '-f', call.map(ereQuote).join('|')], ms);
+    if (noAnswer(g)) continue;
+    for (const [n, v] of pgrepHeld(g.code === 0 ? g.out : '', call, own)) got.set(n, v);
+  }
+  return got;
+}
 /** unit 2 of (g): ONE survivor's read, asked (by the start's drains, or at once with `now`) → { start, landed, R } — `R` the fold once it
  *  landed (a read that failed folds as unread files, as the release's catch), `landed` resolves then; the read keyed by the record's id
  *  (none recorded: the socket's name — the files are found by the dtach master's argv, as the release's minted id found them) */
@@ -601,14 +686,42 @@ function probeSockets() {
     const readDrain = async () => { for (let a; (a = readQ.shift());) { try { await a(); } catch { } } };   // never stopped by the cap: a read still out lands later
     const readsDone = Promise.all([readDrain(), readDrain(), readDrain(), readDrain()]);
     const answer = (map, key, v) => { if (!closed) map.set(key, v); };
-    const asks = sockets.map((sockFile) => async () => { const v = await ownedP(path.join(SOCKETS_DIR, sockFile), true, (q) => { if (closed) throw new Error('past the cap'); asking.set(sockFile, q); }); if (v === false) { const f = await deadFactsOf(widOf(metaOf.get(sockFile))); answer(out.deadFacts, sockFile, f); answer(out.runKept, sockFile, await runKeptOf(sockFile)); } answer(out.alive, sockFile, v); });   // B-882d: a dead socket's run's own facts, read here, off the loop — its «dead» answered only WITH them (a read the cap cut: unanswered, the re-probe reads them)
-    for (const { sockFile, m } of metas) if (m.host) asks.push(async () => answer(out.remoteAlive, sockFile, await ownedP(path.join(SOCKETS_DIR, sockFile), false)));
+    // r10662 (b), r10686: ONE WALK — one fuser over every socket (its block: a local socket's first rung, a remote one's own answer as
+    // before), then one pgrep over every socket no process holds (the second rung, as before); each socket's verdict read from its own line. A dead socket's run's own facts are read with
+    // it, off the loop — its «dead» answered only WITH them (a read the cap cut: unanswered, the re-probe reads them), as before
+    const remote = new Set(metas.filter(({ m }) => m.host).map(({ sockFile }) => sockFile));
+    const until = Date.now() + capMs;   // the pass's cap (its timer starts below): no walk outlives it
+    const pathOf = (sf) => path.join(SOCKETS_DIR, sf);
+    const walked = (async () => {
+      for (const sf of sockets) asking.set(sf, 'fuser');
+      const left = walkCalls(sockets.map(pathOf), (n) => Buffer.byteLength(n) + 1).left;
+      if (left.length) console.warn(`[boot] ${left.length} socket(s) no walk can carry (a name outside printable ASCII, or one past a call's ${WALK_ARGS_BYTES} bytes): unanswered, asked one at a time after the listen (${left.slice(0, 3).map((n) => path.basename(n)).join(', ')}${left.length > 3 ? ', …' : ''})`);
+      const fu = await oneWalkFuser(sockets.map(pathOf), until);
+      if (closed) return;
+      const none = [];
+      for (const sf of sockets) {
+        const v = fu.get(pathOf(sf));
+        if (v === undefined) continue;   // no answer for it: unanswered (alive, asked again)
+        if (remote.has(sf)) answer(out.remoteAlive, sf, v);
+        if (v === true) answer(out.alive, sf, true); else none.push(sf);
+      }
+      if (!none.length) return;
+      for (const sf of none) asking.set(sf, 'pgrep');
+      const pg = await oneWalkPgrep(none.map(pathOf), until);
+      if (closed) return;
+      const dead = [];
+      for (const sf of none) { const v = pg.get(pathOf(sf)); if (v === true) answer(out.alive, sf, true); else if (v === false) dead.push(sf); }   // undefined: no answer
+      let at = 0;   // B-882d: each dead socket's run's own facts and kept copy, four reads at a time (the release's drains), «dead» only WITH them
+      const factDrain = async () => { for (let i; !closed && (i = at++) < dead.length;) { const sf = dead[i]; const f = await deadFactsOf(widOf(metaOf.get(sf))); answer(out.deadFacts, sf, f); answer(out.runKept, sf, await runKeptOf(sf)); answer(out.alive, sf, false); } };
+      await Promise.all([factDrain(), factDrain(), factDrain(), factDrain()]);
+    })().catch(() => { });
+    const asks = [];
     // B-b2d3 step 2: each member of a LOCAL duplicate pair — its program read from its wrapper's side file (programOf), first in line
     const pairs = new Map(); for (const { sockFile, m } of metas) if (!m.host && m.claudeSessionId) { const k = dedupKey(m); if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push({ sockFile, m }); }
     for (const g of pairs.values()) if (g.length > 1) for (const { sockFile, m } of g) asks.unshift(async () => answer(out.programs, sockFile, await programOf(m.webuiSessionId, path.join(SOCKETS_DIR, sockFile))));
     const drain = async () => { for (let a; !closed && (a = asks.shift());) { try { await a(); } catch { } await askTurn(); } };   // r10424: a turn between two asks (askTurn)
     let cap = null;
-    await Promise.race([Promise.all([drain(), drain(), drain(), drain(), readsDone]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);
+    await Promise.race([Promise.all([drain(), drain(), drain(), drain(), readsDone, walked]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);
     clearTimeout(cap); closed = true;
     for (const sockFile of sockets) if (out.alive.get(sockFile) == null) out.unanswered.set(sockFile, asking.get(sockFile) || 'not asked');
     for (const g of pairs.values()) if (g.length > 1) for (const { sockFile } of g) if (!out.programs.has(sockFile) && !out.unanswered.has(sockFile)) out.unanswered.set(sockFile, 'program');   // not read by the cap: unknown (kept)
@@ -2355,5 +2468,6 @@ module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldO
   followHolder: (...a) => (liveFollowHolder ? liveFollowHolder(...a) : Promise.resolve(false)),
   keptRecordOf: (...a) => (liveKeptRecordOf ? liveKeptRecordOf(...a) : Promise.resolve(null)) };   // B-4373 slice 1a: the move's judge reads the last wrapper's id from it // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)
+Object.assign(module.exports, { oneWalk: { ONE_WALK_MS, WALK_ARGS_BYTES, walkCalls, fuserBlocks, pgrepHeld, ereQuote } });   // r10686: the one walk's PURE reads (test-boot-probe-one-walk)
 Object.assign(module.exports, { STOP_MAY_RUN, mayRunRecordOf, keepMayRunNow: (sockFile, meta, mark) => (liveKept ? liveKept.keepMayRun(sockFile, meta, mark) : Promise.resolve(null)),
   dropMayRunNow: (backend, id) => (liveKept ? liveKept.dropMayRunOf(backend, id) : Promise.resolve(null)) });   // r7941 (4): the spawn's road at an admitted Resume
