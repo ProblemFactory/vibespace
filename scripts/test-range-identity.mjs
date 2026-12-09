@@ -2032,7 +2032,8 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     for (const n of [nOrphan, nOld, nArch, nLive]) fs.writeFileSync(path.join(KDS, n), 'x');
     fs.writeFileSync(path.join(KDS, 'index.json'), JSON.stringify({ [nOld]: { conv: 'o', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 - KSq.AGE_MS - 1000 }, [nArch]: { conv: 'arch', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 }, [nLive]: { conv: 'live', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 } }));
     KSq._setDirForTest(KDS); KSq._setWriterForTest(SWQ); KSq.reachBy((c) => c === 'arch');
-    const firstLook = await KSq.lookupAsync(nLive); await flushQ(); await flushQ();
+    const firstLook = await KSq.lookupAsync(nLive);
+    for (let i = 0; i < 200 && [nOrphan, nOld, nArch].some((n) => fs.existsSync(path.join(KDS, n))); i++) await new Promise((r) => setTimeout(r, 20));   // the sweep's unlinks are off the loop: waited on the files themselves
     const leftS = [nOrphan, nOld, nArch, nLive].map((n) => fs.existsSync(path.join(KDS, n)));
     ok(!!firstLook && J(leftS) === J([false, false, false, true]), `THE FIRST LOAD: the first lookup after a start reads the index first (found: ${!!firstLook}); swept off the loop — a file the index does not name, a row unused past ${Math.round(KSq.AGE_MS / 86400000)} days, a row out of reach: left ${J(leftS)} (orphan, old, archived, live)`);
 
