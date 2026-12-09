@@ -30,6 +30,7 @@ import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the 
 import { createImageDoor, refusalText, heldOf } from './image-attach.js'; // B-c9ed: THE picture door — every picture judged by THE rule when it is handed
 import { lateFocus, startNow } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
 import { imageLimitsOf } from '../backend-caps.js'; // batch 20 cure: the numbers a picture is judged by are its conversation's HARNESS row
+import { queueRowSteerable } from '../queue-chips.js'; // PURE — B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the strip's and the chip's
 
 /** THE CAMERA DOOR (lane phone-take-photo, owner 2026-11-09 «为啥我在手机上添加图片的时候不能拍照»): Android Chrome opens an
  *  image-only file input in its system PHOTO PICKER — a gallery with no camera in it — so a phone sheet that offers
@@ -1874,7 +1875,7 @@ export class ChatInput {
 
   setQueue(items, caps) {
     this._queue = Array.isArray(items) ? items : [];
-    if (caps) this._queueCaps = { queue: !!caps.queue, steer: !!caps.steer, queueOps: !!caps.queueOps, queueVerbs: Array.isArray(caps.queueVerbs) ? caps.queueVerbs.slice() : [], notifSteerMissing: !!caps.notifSteerMissing, ...(caps.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}), ...(caps.steerJoinsTurn === false ? { steerJoinsTurn: false } : {}) };   // B-f3d9 U1b: «its steer is a stop» rides
+    if (caps) this._queueCaps = { queue: !!caps.queue, steer: !!caps.steer, queueOps: !!caps.queueOps, queueVerbs: Array.isArray(caps.queueVerbs) ? caps.queueVerbs.slice() : [], notifSteerMissing: !!caps.notifSteerMissing, ...(caps.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}), ...(caps.steerJoinsTurn === false ? { steerJoinsTurn: false } : {}), ...(caps.frameRemove === 'handed-back' ? { frameRemove: 'handed-back' } : {}) };   // B-f3d9 U1b: «its steer is a stop» rides; U3's follow (r10778): «a frame's remove hands its words back» rides too
     if (caps && this._stashArgs) this.setStash(...this._stashArgs);   // B-02a3: the door changed — the strip's group press follows it
     // A row that left the queue cannot still be pending/refused/edited — the
     // republish IS the outcome (a spinner outliving its row is a lie).
@@ -2242,7 +2243,9 @@ export class ChatInput {
         }
         if (e.key !== 'Enter') return;
         e.preventDefault();
-        if (this._queueHas('steer')) this._dispatchQueueOp('steer', id);
+        // B-f3d9 U3's follow (主开发 r10778): Enter steers only a row THE ONE GATE lets the person steer (src/queue-chips.js
+        // `queueRowSteerable` — the ⚡'s and the chip's): a frame's row, a row its wrapper marks not steerable, steers nothing
+        if (this._queueHas('steer') && queueRowSteerable(this._queue.find((it) => String(it.id || '') === String(id || '')))) this._dispatchQueueOp('steer', id);
       };
     });
     if (this._queueHas('reorder')) this._bindQueueDrag(strip);
@@ -2377,8 +2380,9 @@ export class ChatInput {
         ? `<button type="button" class="chat-queue-all" data-queue-op="run-all" title="${escHtml(t('Run the whole queue now, without waiting for the current turn'))}">${UI_ICONS.playAll}<span>${escHtml(t('Run all now'))}</span></button>`
         : ''
     }${
-      // a row the wrapper marks `steerable: false` (claude: a command, a frame VibeSpace typed) has no ⚡ and joins no «all»
-      has('steer-all') && items.filter((it) => it.steerable !== false).length > 1
+      // a row the wrapper marks `steerable: false` (claude: a command, a frame VibeSpace typed) has no ⚡ and joins no «all» — B-f3d9 U3's
+      // follow (主开发 r10778): nor does a row whose own kind is not the person's (a peer's frame): THE ONE GATE (src/queue-chips.js)
+      has('steer-all') && items.filter((it) => queueRowSteerable(it)).length > 1
         ? `<button type="button" class="chat-queue-all" data-queue-op="steer-all" title="${escHtml(t('Inject every queued message into the running turn, in order'))}">${UI_ICONS.bolt}<span>${escHtml(t('Steer all'))}</span></button>`
         : ''
     }</div>`;
@@ -2411,10 +2415,17 @@ export class ChatInput {
       const runNow = has('run-now') ? btn('run-now', it.id, UI_ICONS.play, t('Run this one now')) : '';
       // B-f3d9 U1b: a control's words name what it does on THIS harness — where the steer is a stop (`steerJoinsTurn: false`)
       // the ⚡ says so (the press asks once: chat-view `_sendQueueOp`)
-      const steer = has('steer') && it.steerable !== false ? btn('steer', it.id, UI_ICONS.bolt, caps.steerJoinsTurn === false ? t('Stop the running turn and send this now') : t('Steer now — the agent sees it at its next reply')) : '';
+      // B-f3d9 U3's follow (主开发 r10778): the ⚡ only where THE ONE GATE lets the person steer the row (the chip asks the same one)
+      const steer = has('steer') && queueRowSteerable(it) ? btn('steer', it.id, UI_ICONS.bolt, caps.steerJoinsTurn === false ? t('Stop the running turn and send this now') : t('Steer now — the agent sees it at its next reply')) : '';
+      // B-f3d9 U3's follow (主开发 r10778 «a press's words say what it does on this harness»): where the harness row STATES that the
+      // remove of a peer's frame hands its words back (`frameRemove: 'handed-back'` — agy: its wrapper takes the frame out of the queue and
+      // hands its words back to VibeSpace, which may bring them with a later turn), a frame's ✕ says so — it is not deleted. A harness that
+      // states nothing keeps «Remove»; never read from the kind alone
+      const handsBack = caps.frameRemove === 'handed-back' && it.kind === 'peer';
       const remove = has('remove')
         ? (notif
           ? btn('remove', it.id, UI_ICONS.close, t('Remove — it is delivered with the next prompt instead, without a billed turn'), 'chat-queue-btn-remove chat-queue-btn-suggest')
+          : handsBack ? btn('remove', it.id, UI_ICONS.close, t('Take it out of the queue — its words go back to VibeSpace, not deleted (a later turn may bring them)'), 'chat-queue-btn-remove')
           : btn('remove', it.id, UI_ICONS.close, t('Remove'), 'chat-queue-btn-remove'))
         : '';
       const stateAttr = st?.state ? ` data-queue-state="${escHtml(st.state)}"` : '';

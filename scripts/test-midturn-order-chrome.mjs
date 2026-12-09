@@ -63,9 +63,15 @@
 //      waits afloat below the held turn's cards, «Queued» with the wait's words and no press, and after the release lands at the head of its
 //      own turn; a reload draws the same. Then the stand-in's measured 1.5.25 replay (its error step between two read_file steps) on a
 //      conversation the launcher pins to the measured id ('mto-u3e-': its result names it) draws ONE small dim line with its tail.
+//      ITS FOLLOW (主开发 r10778 / r10779 R5): (a) the landed card's picture is framed on the layout's own clock — brought into view, let
+//      settle on a DOM condition (its place, the list's scroll and height still for some frames), checked, shot, checked again; (b) the
+//      strip's row for the waiting frame: no ⚡, no pencil, its ✕ titled with what it does here (its words go back to VibeSpace, not
+//      deleted); (iii) ONE scene that PRESSES that ✕ — on its OWN held agy conversation ('mto-u3r-': its own hold file, its own group of
+//      it and one other live conversation; the groups pacer allows one owner wake per target per 30 s) — the card then reads «Not
+//      delivered — handed back to VibeSpace», not struck through (its computed text-decoration judged).
 // Shots: $VS_MIDTURN_SHOTS (a dir), else the kit's $VS_UI_SHOTS_DIR/test-midturn-order-chrome — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, ⑩'s three
 //      (agy-before-landing, agy-chip-asks, agy-after-landing), ⑪'s four (u2-pushed-waiting, u2-floating-again, u2-landed-at-written,
-//      u2-stopped-not-delivered) and ⑫'s three (u3-frame-afloat, u3-frame-landed, u3-error-step).
+//      u2-stopped-not-delivered) and ⑫'s five (u3-frame-afloat, u3-strip-frame-row, u3-frame-landed, u3-error-step, u3-frame-handed-back).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -316,8 +322,10 @@ const U2_HOLD = path.join(scratchDir('mto-u2-hold'), 'turn-done'), U2K_HOLD = pa
 // ⑫ (B-f3d9 U3): the frame's conversation holds its slow turn on a file of its own ('mto-u3-'); the error step's conversation speaks the
 // MEASURED conversation's id ('mto-u3e-': the stand-in's measured 1.5.25 replay names it in its result, so the order closes that turn)
 const U3_HOLD = path.join(scratchDir('mto-u3-hold'), 'turn-done'), MEASURED_CID = '00000001-0000-4000-8000-000000000001';
+// ⑫ (iii) (U3's follow, 主开发 r10779 R5 (c)): the conversation whose waiting frame the person takes out holds its slow turn on a file of its own ('mto-u3r-')
+const U3R_HOLD = path.join(scratchDir('mto-u3r-hold'), 'turn-done');
 const agyLauncher = path.join(scratchDir('mto-agy-bin'), 'agy');
-fs.writeFileSync(agyLauncher, `#!${process.execPath}\nconst c = process.cwd();\nprocess.env.AGY_STUB_SLOW_GATE = c.includes('mto-u3-') ? ${S(U3_HOLD)} : c.includes('mto-u2k-') ? ${S(U2K_HOLD)} : c.includes('mto-u2-') ? ${S(U2_HOLD)} : ${S(AGY_HOLD)};\nif (c.includes('mto-u3e-')) process.env.AGY_STUB_CID = ${S(MEASURED_CID)};\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
+fs.writeFileSync(agyLauncher, `#!${process.execPath}\nconst c = process.cwd();\nprocess.env.AGY_STUB_SLOW_GATE = c.includes('mto-u3-') ? ${S(U3_HOLD)} : c.includes('mto-u3r-') ? ${S(U3R_HOLD)} : c.includes('mto-u2k-') ? ${S(U2K_HOLD)} : c.includes('mto-u2-') ? ${S(U2_HOLD)} : ${S(AGY_HOLD)};\nif (c.includes('mto-u3e-')) process.env.AGY_STUB_CID = ${S(MEASURED_CID)};\nrequire(${S(path.join(REPO, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
 const [PORT, CDP_PORT] = await freePorts(2);
 let journal = '';
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...envNoBus } = process.env;   // a scratch hub never reaches the desktop bus
@@ -823,8 +831,8 @@ else {
 // 1.5.25-subagents.ndjson, line 25 an error_message step between two read_file steps) on a conversation the launcher pins to the measured id.
 console.log('⑫ (B-f3d9 U3) Antigravity: a peer\'s frame handed while a turn is held waits afloat with no press, then lands at its «written»; the measured error step draws one small dim line with its tail');
 await load('en');
-const cwd7 = scratchDir('mto-u3-cwd'), cwd8 = scratchDir('mto-u3e-cwd');
-atExit.push(() => { try { fs.writeFileSync(U3_HOLD, 'done\n'); } catch { } for (const root of [cwd7, cwd8]) { try { endRootedProcesses(root); } catch { } } });
+const cwd7 = scratchDir('mto-u3-cwd'), cwd8 = scratchDir('mto-u3e-cwd'), cwd9 = scratchDir('mto-u3r-cwd');
+atExit.push(() => { for (const hold of [U3_HOLD, U3R_HOLD]) { try { fs.writeFileSync(hold, 'done\n'); } catch { } } for (const root of [cwd7, cwd8, cwd9]) { try { endRootedProcesses(root); } catch { } } });
 // THE ROWS of a U3 window, top to bottom: the person's message by its tag, a frame's card ('frame' — the wrapper's peer record, registered by
 // its id; a card the hub itself draws for a peer has no id: 'peer-card', judged apart), the subagent's row, the error step's line
 // ('step-error', its words and whether it is drawn dim), an error card, each answer by the tag it echoes (after the wrapper's context
@@ -847,6 +855,42 @@ const u3Core = (o) => (o || []).filter((r) => r.label !== 'peer-card');   // the
 const cardInView = (pick) => ev(`(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => ${pick}).pop(); const el = m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id); if (!el) return null;
   el.scrollIntoView({ block: 'center' }); const a = el.getBoundingClientRect(), b = v._messageList.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0 }; })()`);
 const FRAME_PICK = `x.originKind === 'peer-message' && !!x.webuiMsgId`, LINE_PICK = `x.noticeKind === 'agy-step-error'`;
+// U3's FOLLOW (主开发 r10778 / r10779 R5): the strip's words for a frame's ✕ where the harness states its remove hands the words back, and
+// the card's words once it did
+const HANDS_BACK_WORDS = 'Take it out of the queue — its words go back to VibeSpace, not deleted (a later turn may bring them)', HANDED_WORDS = 'Not delivered — handed back to VibeSpace';
+/** THE PICTURE's FRAMING (R5 (a)): the card a row-picker names, brought into the list's view once the tail pin is idle, then the layout let
+ *  SETTLE — its place, the list's scroll and its height the same on SETTLE_STILL frames in a row (the layout's own clock: never a margin of
+ *  seconds; SETTLE_FRAMES its named bound), re-aimed (≤ SETTLE_AIMS) when the list moved it out of view meanwhile. → its place in that view
+ *  and whether it settled (null: no such card) */
+const SETTLE_FRAMES = 600, SETTLE_STILL = 5, SETTLE_AIMS = 3;
+const cardSettled = (pick) => ev(`(async () => { const v = window.__mto; const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const find = () => { const m = (v._messages || []).filter((x) => ${pick}).pop(); return m ? [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id) || null : null; };
+  const look = (el) => { const a = el.getBoundingClientRect(), b = v._messageList.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0, st: Math.round(v._messageList.scrollTop), sh: v._messageList.scrollHeight, pin: !!v._fsbActive }; };
+  let aims = 0, still = 0, prev = null, n = 0, el = null;
+  for (; n < ${SETTLE_FRAMES}; n++) {
+    await frame(); el = find(); if (!el) { prev = null; still = 0; continue; }
+    const now = look(el);
+    if (!now.pin && aims < ${SETTLE_AIMS} && (aims === 0 || now.top < 0 || now.bottom < 0)) { el.scrollIntoView({ block: 'center' }); aims++; prev = null; still = 0; continue; }
+    still = prev && !now.pin && now.top === prev.top && now.st === prev.st && now.sh === prev.sh ? still + 1 : 0; prev = now;
+    if (still >= ${SETTLE_STILL}) break;
+  }
+  return el && prev ? { top: prev.top, bottom: prev.bottom, shown: prev.shown, settled: still >= ${SETTLE_STILL}, aims, frames: n } : null; })()`);
+/** the same card's place in the list's view NOW, nothing moved (the look right after the shot) */
+const cardNow = (pick) => ev(`(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => ${pick}).pop(); const el = m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id); if (!el) return null;
+  const a = el.getBoundingClientRect(), b = v._messageList.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0 }; })()`);
+const shownIn = (x) => !!x && x.shown === true && x.top >= 0 && x.bottom >= 0;   // a place read by cardSettled / cardNow: drawn, inside the list's view
+/** THE STRIP's ROW of the window's frame (R5 (b)): the row its queue lists under the frame card's own id (the view's `_queue`) */
+const STRIP_FRAME_ROW = `(() => { const v = window.__mto; const f = (v._messages || []).filter((x) => ${FRAME_PICK}).pop(); const it = f && (v._queue || []).find((q) => q && q.msgId === f.webuiMsgId);
+  return it ? [...v._container.querySelectorAll('.chat-queue-item')].find((e) => e.dataset.queueId === String(it.id)) || null : null; })()`;
+/** …and what it offers: a ⚡, a pencil, the ✕ and its words, whether the ✕ takes a press, whether the row is on the screen */
+const stripFrame = () => ev(`(() => { const v = window.__mto, row = ${STRIP_FRAME_ROW}; if (!row) return { found: false, rows: v._container.querySelectorAll('.chat-queue-item').length };
+  const it = (v._queue || []).find((q) => q && String(q.id) === row.dataset.queueId) || {}, b = (op) => row.querySelector('[data-queue-op="' + op + '"]'), rm = b('remove'), r = row.getBoundingClientRect();
+  return { found: true, kind: it.kind || null, steer: !!b('steer'), edit: !!b('edit'), remove: !!rm, removeTitle: rm ? rm.title : null, removeAria: rm ? rm.getAttribute('aria-label') : null, removeEnabled: !!rm && !rm.disabled, shown: r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight }; })()`);
+/** the frame card's chip and how its words are drawn (R5 (c)): its state, words and title, and the computed text-decoration-line of the
+ *  chip, its words and the card */
+const frameChipDrawn = () => ev(`(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => ${FRAME_PICK}).pop(); const el = m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id); const chip = el && el.querySelector('.chat-queue-chip'); if (!chip) return null;
+  const line = (x) => getComputedStyle(x).textDecorationLine, span = chip.querySelector('span');
+  return { state: chip.dataset.queueState || null, text: chip.textContent.trim(), title: chip.title, frame: chip.classList.contains('chat-queue-chip-frame'), chip: line(chip), words: span ? line(span) : null, card: line(el) }; })()`);
 ctl2.send(S({ type: 'create', backend: 'antigravity', mode: 'chat', cwd: cwd7, reqId: 'c7', name: 'midturn agy u3', sessionName: 'midturn agy u3', cols: 80, rows: 24 }));   // sessionName: the hub's own name field (src/ws-create.js) — ⑫ finds the conversation on the groups roster by it
 await until(() => frames.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === 'c7'), 20000);
 const created7 = frames.find((m) => m.type === 'created' && m.reqId === 'c7') || null;
@@ -880,6 +924,14 @@ else {
   const vA = await cardInView(FRAME_PICK);
   ok(!!vA && vA.shown && vA.top >= 0 && vA.bottom >= 0, '⑫ …the waiting frame is in the list\'s view for the picture', vA);
   await shot('u3-frame-afloat');
+  // (b) THE STRIP's ROW FOR THE WAITING FRAME (U3's follow, 主开发 r10778 / r10779 R5 (b)): no ⚡ (no Steer press), no pencil, and the ✕
+  // titled with what it does on this harness — read as text
+  const STRIP_BOUND_MS = 10000;
+  let sf = null;
+  const listedRow = await until(async () => { sf = await stripFrame(); return !!sf && sf.found; }, STRIP_BOUND_MS);
+  ok(verdictOf(listedRow) && sf.kind === 'peer' && sf.steer === false && sf.edit === false && sf.remove === true && sf.removeTitle === HANDS_BACK_WORDS && sf.removeAria === HANDS_BACK_WORDS && sf.shown === true,
+    '⑫ (b) THE STRIP\'s ROW FOR THE WAITING FRAME: no ⚡ and no pencil; its ✕ says what it does here — «' + HANDS_BACK_WORDS + '» (its title and its label, read as text) (RED at 262be2181: a ⚡ «Stop the running turn and send this now», and «Remove»)', { row: sf, boundMs: STRIP_BOUND_MS });
+  await shot('u3-strip-frame-row');
   // THE RELEASE: only now does the held turn end — the wrapper drains the frame; its prompt_start and «written» name its id
   fs.writeFileSync(U3_HOLD, 'done\n');
   ok(verdictOf(await until(async () => u3At(await u3Rows(), 'said:U3F') >= 0 && !(await streaming()), 60000)), '⑫ the held turn ended and the frame ran as the next turn', u3Tags(await u3Rows()));
@@ -887,9 +939,14 @@ else {
   console.log(`  LANDED: ${u3Tags(landedAll).join(' · ')}`);
   ok(g >= 0 && g === u3At(landed, 'said:U3T') + 1 && u3At(landed, 'said:U3F') > g && !landed[g].chip,
     '⑫ THE FRAME LANDED AT ITS «written»: at the HEAD of its own turn — right below the held turn\'s answer, above its own, no chip (RED at c480c91d0: it stays inside the turn it arrived in, above that turn\'s answer)', u3Tags(landed));
-  const vL = await cardInView(FRAME_PICK);
-  ok(!!vL && vL.shown && vL.top >= 0 && vL.bottom >= 0, '⑫ …the picture shows the landing: the frame stands inside the list\'s view', vL);
+  // (a) THE FRAMING (U3's follow, 主开发 r10779 R5 (a)): the card brought into view and the layout let settle on a DOM condition (no margin of
+  // seconds), checked; the shot; checked again — both judged (262be2181's picture caught the list scrolled to the frame's own answer by a
+  // late layout between its one check and the shot)
+  const vL = await cardSettled(FRAME_PICK);
+  ok(shownIn(vL) && vL.settled === true, '⑫ …the picture shows the landing: the frame brought into the list\'s view and the layout settled there (its place, the list\'s scroll and height still for ' + SETTLE_STILL + ' frames)', vL);
   await shot('u3-frame-landed');
+  const vL2 = await cardNow(FRAME_PICK);
+  ok(shownIn(vL2) && !!vL && vL2.top === vL.top, '⑫ …and it is still there right after the shot (the same place): the picture shows the card', { atShot: vL, after: vL2 });
   const live12 = S(u3Tags(landedAll));
   await load('en');
   ok(verdictOf((await open()).ok), '⑫ the window after a reload');
@@ -922,6 +979,54 @@ else {
   await load('en');
   ok(verdictOf((await open()).ok), '⑫ the error step\'s window after a reload');
   ok(verdictOf(await until(async () => S(u3Tags(await u3Rows())) === liveE, 15000)), '⑫ …a reload draws the same line in the same place (live = rebuild)', { reload: u3Tags(await u3Rows()), live: JSON.parse(liveE) });
+}
+
+// (iii) THE FRAME's ✕ PRESSED (U3's follow, 主开发 r10779 R5 (c)) — its OWN held agy conversation: its own name, its own hold file ('mto-u3r-'),
+// its own group (the groups pacer allows one owner wake per target per 30 s, so a second frame to (i)'s conversation inside that time is
+// refused). The person presses the waiting frame's ✕ in the strip; the wrapper takes it out of the queue and hands its words back
+ctl2.send(S({ type: 'create', backend: 'antigravity', mode: 'chat', cwd: cwd9, reqId: 'c9', name: 'midturn agy u3 handback', sessionName: 'midturn agy u3 handback', cols: 80, rows: 24 }));
+await until(() => frames.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === 'c9'), 20000);
+const created9 = frames.find((m) => m.type === 'created' && m.reqId === 'c9') || null;
+if (!ok(!!created9, '⑫ (iii) a third Antigravity chat, its own slow turn held by its own file', S(frames.filter((m) => m.reqId === 'c9')).slice(0, 400))) { /* the legs below say why */ }
+else {
+  OPEN = { sid: created9.sessionId, name: 'midturn agy u3 handback', cwd: cwd9, backend: 'antigravity' };
+  ok(verdictOf((await open()).ok), '⑫ (iii) its window opened live');
+  await typeSend('U3T slow a turn whose waiting frame is taken out');
+  ok(verdictOf(await until(async () => u3At(await u3Rows(), 'U3T') >= 0 && (await streaming()), 15000)), '⑫ (iii) the turn runs (held)', u3Tags(await u3Rows()));
+  // its own group: the held conversation and ONE other live conversation whose id is seen once on the roster (as (i)'s)
+  const ROSTER9_BOUND_MS = 20000;
+  let cid9 = null, other9 = null, roster9 = null;
+  await until(async () => { const r = await ev(`fetch('/api/channel-groups/roster').then((x) => x.json()).catch(() => null)`); roster9 = r && Array.isArray(r.sessions) ? r.sessions.map((x) => ({ name: x && x.name, cid: !!(x && x.cid) })) : r; const all = r && Array.isArray(r.sessions) ? r.sessions : []; const one = all.find((x) => x && x.name === 'midturn agy u3 handback'); cid9 = one ? one.cid : null; const seen = new Map(); for (const x of all) if (x && x.cid) seen.set(x.cid, (seen.get(x.cid) || 0) + 1); const two = cid9 ? all.find((x) => x && x.cid && x.cid !== cid9 && seen.get(x.cid) === 1) : null; other9 = two ? two.cid : null; return !!cid9 && !!other9; }, ROSTER9_BOUND_MS, 250);
+  const post9 = (url, body) => ev(`fetch(${S(url)}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${S(S(body))} }).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) })).catch((e) => ({ status: 0, error: String(e) }))`);
+  const made9 = cid9 && other9 ? await post9('/api/channel-groups', { name: 'u3 handback', members: [cid9, other9], quiet: true, expectWakes: 0 }) : null;
+  const gid9 = made9 && made9.body && made9.body.group ? made9.body.group.id : null;
+  ok(!!cid9 && gateOf(!!made9 && made9.status === 200) && !!gid9, '⑫ (iii) its own group, made quietly: the held conversation (by its id on the roster) and one other live conversation', { cid: cid9, other: other9, made: made9, boundMs: ROSTER9_BOUND_MS, roster: cid9 && other9 ? undefined : roster9 });
+  const posted9 = gid9 ? await post9(`/api/channel-groups/${encodeURIComponent(gid9)}/post`, { text: '@agy U3F a word the person takes back out', mentions: [{ id: cid9, start: 0, end: 4 }], expectWakes: 1 }) : null;
+  ok(gateOf(!!posted9 && posted9.status === 200), '⑫ (iii) …the owner posts into it, @-picking the held conversation alone (ONE wake): the busy wrapper queues the frame', posted9);
+  const FRAME9_BOUND_MS = 20000, STRIP9_BOUND_MS = 10000, HANDBACK_BOUND_MS = 20000;
+  const waits9 = await until(async () => { const o = u3Core(await u3Rows()); const f = o[u3At(o, 'frame')]; return !!f && f.chip === 'queued'; }, FRAME9_BOUND_MS);
+  // the ✕ is pressed only once it takes a press (the row listed, the ✕ enabled): a DOM condition, a named bound
+  let row9 = null;
+  const ready9 = await until(async () => { row9 = await stripFrame(); return !!row9 && row9.found && row9.removeEnabled; }, STRIP9_BOUND_MS);
+  ok(verdictOf(waits9) && verdictOf(ready9) && row9.steer === false && row9.edit === false && row9.removeTitle === HANDS_BACK_WORDS,
+    '⑫ (iii) the frame waits «Queued», and its strip row offers the ✕ alone, titled with what it does here (no ⚡, no pencil)', { rows: u3Tags(await u3Rows()), row: row9, boundMs: [FRAME9_BOUND_MS, STRIP9_BOUND_MS] });
+  const pressed9 = await realClick(`(${STRIP_FRAME_ROW})?.querySelector('[data-queue-op="remove"]')`);
+  ok(gateOf(pressed9), '⑫ (iii) THE PERSON PRESSES THE FRAME\'s ✕ — a real click, aimed inside the found row\'s ✕ (the door\'s answer judged)', { pressed: pressed9, miss: realClick.lastMiss, reaimed: realClick.reaimed });
+  let drawn9 = null;
+  const handed9 = await until(async () => { drawn9 = await frameChipDrawn(); return !!drawn9 && drawn9.state === 'removed' && !(await stripFrame()).found; }, HANDBACK_BOUND_MS);
+  console.log(`  HANDED BACK: ${u3Tags(await u3Rows()).join(' · ')}`);
+  ok(verdictOf(handed9) && drawn9.text === HANDED_WORDS && drawn9.title === HANDED_WORDS && drawn9.frame === true,
+    '⑫ (iii) THE CARD READS «Not delivered — handed back to VibeSpace» (its words and its title): the wrapper took the frame out of the queue and handed its words back; its row left the strip', { chip: drawn9, boundMs: HANDBACK_BOUND_MS });
+  ok(!!drawn9 && drawn9.chip === 'none' && drawn9.words === 'none' && drawn9.card === 'none',
+    '⑫ (iii) …NOT STRUCK THROUGH: the computed text-decoration-line of the chip, its words and the card is «none» (a frame handed back is read, never «Removed»)', drawn9);
+  const vH = await cardSettled(FRAME_PICK);
+  ok(shownIn(vH) && vH.settled === true, '⑫ (iii) …the handed-back card brought into the list\'s view, the layout settled there', vH);
+  await shot('u3-frame-handed-back');
+  const vH2 = await cardNow(FRAME_PICK);
+  ok(shownIn(vH2) && !!vH && vH2.top === vH.top, '⑫ (iii) …and still there right after the shot: the picture shows the card', { atShot: vH, after: vH2 });
+  // the release: the held turn ends (the words handed back wait for a later turn, which the leg does not start)
+  fs.writeFileSync(U3R_HOLD, 'done\n');
+  ok(verdictOf(await until(async () => !(await streaming()), 60000)), '⑫ (iii) the held turn ended', u3Tags(await u3Rows()));
 }
 
 ok(pageErrors.length === 0, 'no page exceptions', pageErrors.slice(0, 3));

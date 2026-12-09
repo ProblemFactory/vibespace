@@ -397,6 +397,12 @@ function deriveInputModes(row) {
     // conversation, then send it again». Carried only where a row says so: a missing key is the harness's own road (claude: its wrapper
     // says each fate and serves the door; codex)
     ...(row && row.queuedAtEnd === 'not-delivered' ? { queuedAtEnd: 'not-delivered' } : {}),
+    // DECLARED, never derived (B-f3d9 U3's follow, 主开发 r10778 «a press's words say what it does on this harness»): what the queue's
+    // REMOVE of a peer's frame is on this harness — 'handed-back': its wrapper takes the frame out of the queue and hands its words back
+    // to VibeSpace (its `peer_result` ok:false), which may bring them with a later turn, or not at all where the stash drops them; it is
+    // NOT deleted. The strip's ✕ on a frame's row says so (src/lib/chat-input.js queueStripHtml, its one reader). Carried only where a
+    // row says so: a missing key keeps the strip's «Remove»
+    ...(row && row.frameRemove === 'handed-back' ? { frameRemove: 'handed-back' } : {}),
   });
 }
 // sidecarFacts names which of the conversation's facts its WRAPPER keeps in its sidecar (lane conversation-facts, majordomo
@@ -667,7 +673,9 @@ const BACKEND_CAPS = {
     initialPrompt: 'argv',   // 主开发 r9062 (4): a create's initial prompt rides the CLI's start (its adapter's args) — a reset mark's start bound to it is spent at its bind
     // queuedAtEnd (B-f3d9 U2b, 主开发 r10243 (1)): agy-wrapper holds the mid-turn queue in its own memory, writes nothing of it when it is
     // killed outright (SIGKILL, OOM — W1's NAMED, NOT BUILT) and advertises no undelivered acts (its caps: no `undeliveredActs`)
-    inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'reorder', 'edit'], steerJoinsTurn: false, queuedAtEnd: 'not-delivered' },
+    // frameRemove (B-f3d9 U3's follow, 主开发 r10778): its queue's remove of a peer's frame hands the words back (data/bin/agy-wrapper.js
+    // handleQueueOp: `leave(dropped, 'removed')` then `peerBack` → the hub's noteHandedBack / restoreFrame / stashFor) — read, not measured
+    inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'reorder', 'edit'], steerJoinsTurn: false, queuedAtEnd: 'not-delivered', frameRemove: 'handed-back' },
     turnState: 'authoritative',
     inProgressTools: false,
     responseStyle: { live: false, closed: true, values: [] },
@@ -1002,7 +1010,8 @@ function doorCapsOf(inputModes, servedVerbs) {
   const verbs = (row.queueVerbs || []).filter((v) => !Array.isArray(servedVerbs) || servedVerbs.includes(v));
   // B-f3d9 U1b (主开发 r9904): the row's DECLARED «its steer is a stop» (`steerJoinsTurn: false` — agy: the running turn is
   // stopped and the message runs first) rides to the doors that word the steer and ask before it; absent = a steer that joins
-  return { queue: !!row.queue, steer: verbs.includes('steer'), queueOps: verbs.length > 0, queueVerbs: verbs, ...(row.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}), ...(row.steerJoinsTurn === false ? { steerJoinsTurn: false } : {}) };
+  // B-f3d9 U3's follow (主开发 r10778): the row's DECLARED «a frame's remove hands its words back» rides to the strip that words its ✕
+  return { queue: !!row.queue, steer: verbs.includes('steer'), queueOps: verbs.length > 0, queueVerbs: verbs, ...(row.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}), ...(row.steerJoinsTurn === false ? { steerJoinsTurn: false } : {}), ...(row.frameRemove === 'handed-back' ? { frameRemove: 'handed-back' } : {}) };
 }
 
 module.exports = { SEND_DOOR_TABLE, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,

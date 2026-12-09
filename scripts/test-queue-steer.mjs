@@ -336,12 +336,15 @@ console.log('— ⑤ the client strip (DOM-free render of the REAL ChatInput)');
     { id: 'q1', msgId: 'm1', preview: 'first one', text: 'first one', ts: 1, kind: 'user' },
     { id: 'q2', msgId: '', preview: 'ping', ts: 2, kind: 'peer', from: 'session B' },
   ];
+  // B-f3d9 U3's follow (主开发 r10778, ONE gate — src/queue-chips.js queueRowSteerable): a peer's frame takes no ⚡ and joins no «Steer
+  // all», so «Steer all» is shown over a second line of the person's own
+  const MINE2 = { id: 'q3', msgId: 'm3', preview: 'second of mine', text: 'second of mine', ts: 3, kind: 'user' };
   const CODEX_CAPS = derive({ queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'] });
   const full = ChatInput.queueStripHtml(items, CODEX_CAPS);
   ok('the strip heads with the count and what happens next', verdictOf(/2 queued — runs after this turn/.test(full)), full.slice(0, 200));
   ok('one row per item, each carrying its app-server id', (full.match(/class="chat-queue-item"/g) || []).length === 2 && gateOf(/data-queue-id="q1"/.test(full)) && verdictOf(/data-queue-id="q2"/.test(full)));
-  ok('steer + remove buttons per row when the harness can steer', (full.match(/data-queue-op="steer"/g) || []).length === 2 && (full.match(/data-queue-op="remove"/g) || []).length === 2);
-  ok('"Steer all" appears only when MORE THAN ONE is queued', gateOf(/data-queue-op="steer-all"/.test(full)) && !/data-queue-op="steer-all"/.test(ChatInput.queueStripHtml([items[0]], CODEX_CAPS)));
+  ok('a steer button on the person\'s row where the harness can steer — a peer\'s frame takes none (B-f3d9 U3\'s follow: ONE gate) — and a remove button on every row', (full.match(/data-queue-op="steer"/g) || []).length === 1 && gateOf(/data-queue-op="steer" data-queue-id="q1"/.test(full)) && (full.match(/data-queue-op="remove"/g) || []).length === 2);
+  ok('"Steer all" appears only when MORE THAN ONE row may be steered (a peer\'s frame is not counted)', gateOf(/data-queue-op="steer-all"/.test(ChatInput.queueStripHtml([...items, MINE2], CODEX_CAPS))) && !/data-queue-op="steer-all"/.test(full) && !/data-queue-op="steer-all"/.test(ChatInput.queueStripHtml([items[0]], CODEX_CAPS)));
   ok('a peer message is LISTED and LABELLED (hiding it would misstate what runs next)', verdictOf(/class="chat-queue-from">session B</.test(full)));
   const noSteer = ChatInput.queueStripHtml(items, derive({ queue: true, queueVerbs: ['remove'] }));
   ok('a harness that cannot steer offers ONLY remove — no steer button, no Steer all', !/data-queue-op="steer/.test(noSteer) && (noSteer.match(/data-queue-op="remove"/g) || []).length === 2);
@@ -358,9 +361,10 @@ console.log('— ⑤ the client strip (DOM-free render of the REAL ChatInput)');
   // is one the server will honour.
   const CTRL = { remove: 'data-queue-op="remove"', steer: 'data-queue-op="steer"', 'steer-all': 'data-queue-op="steer-all"', reorder: 'data-queue-drag=', edit: 'data-queue-op="edit"', 'run-now': 'data-queue-op="run-now"', 'run-all': 'data-queue-op="run-all"' };
   for (const verb of Object.keys(CTRL)) {
-    const withIt = ChatInput.queueStripHtml(items, derive({ queue: true, queueVerbs: [verb] }));
+    const withIt = ChatInput.queueStripHtml(verb === 'steer-all' ? [...items, MINE2] : items, derive({ queue: true, queueVerbs: [verb] }));
     const without = ChatInput.queueStripHtml(items, derive({ queue: true, queueVerbs: ['remove'].filter((v) => v !== verb) }));
-    // 'steer-all' needs >1 item to show, which `items` has; every other verb
+    // 'steer-all' needs >1 row the person may steer to show (B-f3d9 U3's
+    // follow: the peer's frame is not one — MINE2 is); every other verb
     // renders per row.
     ok(`'${verb}' declared ⇒ its control is rendered`, verdictOf(withIt.includes(CTRL[verb])), withIt.slice(0, 260));
     ok(`'${verb}' NOT declared ⇒ NO such control anywhere (never a button whose frame the ws layer refuses)`, !without.includes(CTRL[verb]), without.slice(0, 260));
@@ -3507,7 +3511,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
         const claudeHead = await evaljs(`(() => { window.__ci.setQueue(window.__items, ${CLAUDE_VERBS}); const s = document.querySelector('.chat-queue-strip'); return { hidden: s.classList.contains('hidden'), runAll: !!document.querySelector('[data-queue-op="run-all"]'), steerAll: !!document.querySelector('[data-queue-op="steer-all"]'), runNow: document.querySelectorAll('[data-queue-op="run-now"]').length, steers: document.querySelectorAll('[data-queue-op="steer"]').length, grips: document.querySelectorAll('.chat-queue-grip').length, edits: document.querySelectorAll('[data-queue-op="edit"]').length, removes: document.querySelectorAll('[data-queue-op="remove"]').length }; })()`);
         // lane claude-steer-inject (2.369.361): claude's wrapper serves steer / steer-all — the ⚡ per held row hands it to the
         // running turn, «inject all» in the header; still no run-all / run-now
-        ok(`claude (2.369.361): the strip shows grips, ✎ edit (peer excluded), ✕ remove, a ⚡ per row and «inject all» — and NO run-all / run-now (${JSON.stringify(claudeHead)})`, !claudeHead.hidden && !claudeHead.runAll && gateOf(claudeHead.steerAll) && claudeHead.runNow === 0 && claudeHead.steers === 3 && claudeHead.grips === 3 && claudeHead.edits === 2 && claudeHead.removes === 3);
+        ok(`claude (2.369.361): the strip shows grips, ✎ edit (peer excluded), ✕ remove, a ⚡ per row of the person's (B-f3d9 U3's follow: the peer's frame takes none — ONE gate) and «inject all» — and NO run-all / run-now (${JSON.stringify(claudeHead)})`, !claudeHead.hidden && !claudeHead.runAll && gateOf(claudeHead.steerAll) && claudeHead.runNow === 0 && claudeHead.steers === 2 && claudeHead.grips === 3 && claudeHead.edits === 2 && claudeHead.removes === 3);
       }
       // STOP PUTS THE DROPPED QUEUE BACK (lane stop-refills-composer, owner 2026-10-24): the server's draft op carries
       // `prepended`; the REAL ChatInput over the REAL StateSync lands only its prefix, in front of the LIVE box

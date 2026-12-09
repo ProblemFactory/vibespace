@@ -247,8 +247,9 @@ class AcpMessageManager extends MessageWindow {
     this._agyErrorOpen = [];              // U2a (r10243 (3)): the AGY_ERROR notices drawn inside the live turn whose words wait for the turn's next record [{id, words}] — its follow (主开发 r10403 (5)): EVERY one open, each decided by the same rule
     this._turnSince = null;               // U2b (r10243 (2)): the running turn's prompt_start `ts` (ms) — the wait's age is counted from it
     this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
-    this._stepErrorRun = null;            // B-f3d9 U3 (主开发 r10543 line 2 (a)): the error-step line still open to the next error step {id, promptId, n} — `_processStepError`
+    this._stepErrorRun = null;            // B-f3d9 U3 (主开发 r10543 line 2 (a)): the error-step line still open to the next error step {id, promptId, n, turn} — `_processStepError`
     this._stepErrorsSeen = new Set();     // U3: `${sessionId}:${step}` of every error step drawn — one line per step
+    this._turnNo = 0;                     // U3's follow (主开发 r10779 R4): moved at every prompt_start, prompt_end and dead turn's end — an error-step line is joined only inside the turn it was opened in
   }
 
   // Content-derived ids (R0): rebuild reproduces the same ids for the same
@@ -603,6 +604,7 @@ class AcpMessageManager extends MessageWindow {
    *    and put the words back into the input box (the base's `_processQueueDropped`). */
   _endDeadTurn(emit) {
     this._turnLive = false;
+    this._turnNo++;   // U3's follow (r10779 R4): a turn ended — an error-step line of it is joined no more
     this._agyErrorDecide(false, emit);   // U2a: a notice still waiting for its turn's next record keeps its words — that turn never said
     this._turnSince = null; this._turnSubStarts.clear();   // U2b: no turn runs now
     this._finalizeStreaming(emit);
@@ -621,6 +623,7 @@ class AcpMessageManager extends MessageWindow {
    *  and its subagent starts are counted from none. */
   _processPromptStart(rec, emit) {
     this._turnLive = true;
+    this._turnNo++;   // U3's follow (r10779 R4): a new turn — no error-step line of another one is joined in it
     this._turnBubbles.clear();
     this._agyErrorOpen = [];
     const t = Date.parse(rec && rec.ts ? String(rec.ts) : '');
@@ -695,6 +698,7 @@ class AcpMessageManager extends MessageWindow {
 
   _processPromptEnd(rec, emit) {
     this._turnLive = false;
+    this._turnNo++;   // U3's follow (r10779 R4): the turn ended — an error-step line of it is joined no more
     const reason = rec.stopReason || 'end_turn';
     // U2a (r10243 (3)): THE AGY_ERROR NOTICE's WORDS at the turn's own end — 'end_turn' went on after it; any other end keeps the
     // notice as drawn (a turn that ends failed keeps its own error card, below)
@@ -794,7 +798,7 @@ class AcpMessageManager extends MessageWindow {
    *  toast, no tray item, and NEVER the turn's failure (status complete, no level: no prompt_end status, no error card, no count moves).
    *  (a) IT NEVER FLOODS A TURN — «NOTHING DRAWN BETWEEN», read at ONE place, here, when the next error step comes: the open line is still
    *  the last card placed (`_lastPlaced`: any card created since stands below it; a bubble afloat is not placed, one that landed is), for
-   *  the same written prompt, still undecided, and no record of the agent's own stream came since (GOES_ON closes the run at its
+   *  the same written prompt IN THE SAME TURN (U3's follow, r10779 R4: `_turnNo`), still undecided, and no record of the agent's own stream came since (GOES_ON closes the run at its
    *  dispatch). Then the step joins the line, which carries the count (one edit op). Records that draw nothing (usage, seen, a queue
    *  listing) leave the run open. ITS TAIL BY U2's ONE RULE: the line joins the open list (`_agyErrorOpen`) — the turn going on ⇒ «… — the
    *  turn went on»; a turn that ends failed keeps it as drawn. promptId null (no written prompt open on it): drawn, never decided. One
@@ -807,7 +811,10 @@ class AcpMessageManager extends MessageWindow {
       this._stepErrorsSeen.add(key);
     }
     const promptId = rec.promptId ? String(rec.promptId) : null;
-    const run = this._stepErrorRun, line = run ? this.messageIndex.get(run.id) : null;
+    // U3's follow (主开发 r10779 R4 «two turns never share one line»): the run is joined only inside the turn it was opened in — a
+    // prompt_start, a prompt_end or a dead turn's end between (a turn that placed no card and streamed nothing) closes it, a null
+    // promptId's run too
+    const run = this._stepErrorRun && this._stepErrorRun.turn === this._turnNo ? this._stepErrorRun : null, line = run ? this.messageIndex.get(run.id) : null;
     if (line && run.promptId === promptId && this._lastPlaced() === line && (promptId === null || this._agyErrorOpen.some((o) => o.id === line.id))) {
       run.n++;
       line.content = [stepErrorBlock(run.n, false)];
@@ -815,7 +822,7 @@ class AcpMessageManager extends MessageWindow {
       return;
     }
     const msg = this._create({ role: 'system', status: 'complete', content: [stepErrorBlock(1, false)], noticeKind: 'agy-step-error' });
-    this._stepErrorRun = { id: msg.id, promptId, n: 1 };
+    this._stepErrorRun = { id: msg.id, promptId, n: 1, turn: this._turnNo };
     if (promptId && this._turnLive) this._agyErrorOpen.push({ id: msg.id, stepError: true });
     if (emit) this._emit({ op: 'create', message: msg });
   }
