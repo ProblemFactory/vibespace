@@ -255,6 +255,26 @@ try {
     const mute = copyOf('blind-mute', { 'src/disk-pressure.js': [["function factOf(ep, blindOn, run) { return run >= NOT_READ_TELL ? 'blind' : ep === 'on' ? 'figure' : blindOn ? 'blind' : null; }", "function factOf(ep, blindOn, run) { return ep === 'on' ? 'figure' : null; }"]] });
     const sr = todosStub(); await runWatch(sr, [blindW(), blindW(), blindW(), blindW()], mute);
     ok(sr.items.length === 0, 'RED (the blind fact not a call of its own, in a copy): four walks with no figure and nobody told (the law above bites)');
+    // r10830 T1 — THE WATCH's OWN REFILE ROAD, over a store: not read three walks, then a read over the upper limit — ONE item, open, its
+    // line the figure's (the blind item ENDED, the figure's filed in its place); and with the store refusing that end ONCE, the blind line
+    // stands at that walk (never redrawn into the figure) and the next walk refiles. RED: the watch without its stop at a refused end
+    const refuseOnce = (st) => { let armed = false; const s0 = st.setStatus; st.arm = () => { armed = true; }; st.setStatus = (id, s, by) => { if (armed) { armed = false; throw new Error('a made-up refusal of the store'); } return s0(id, s, by); }; return st; };
+    const headOf = (st) => { const x = unOf(st)[0]; return (x && x.i18n && x.i18n.text && x.i18n.text.key) || ''; };
+    const BLIND_HEAD = /cannot be read now|readings have been failing/, FIG_HEAD_RE = /used at \{at\}/;
+    const rfl = todosStub(); await runWatch(rfl, [blindW(), blindW(), blindW(), readW(16)]);
+    ok(unOf(rfl).length === 1 && unOf(rfl)[0].status === 'open' && FIG_HEAD_RE.test(headOf(rfl)) && /: 80% used at /.test(unOf(rfl)[0].text) && rfl.statuses.some(([, s]) => s === 'done'),
+      'r10830 T1: the watch\'s own refile road — three walks not read, then a read over the upper limit: ONE item, open, the figure\'s line (the blind item ended, the figure\'s filed in its place)', { items: unOf(rfl).map((i) => [i.status, String(i.text).slice(0, 60)]), statuses: rfl.statuses });
+    let k1 = 0; const rs = refuseOnce(todosStub());
+    const rr = await runWatch(rs, [blindW(), blindW(), blindW(), readW(16), readW(16)], W, (st) => { if (++k1 === 3) st.arm(); return headOf(st); });
+    ok(BLIND_HEAD.test(rr.seen[3] || '') && FIG_HEAD_RE.test(rr.seen[4] || '') && unOf(rs).length === 1 && unOf(rs)[0].status === 'open',
+      'T1 with the store refusing that end once: the blind line stands at that walk (never redrawn into the figure), the next walk ends it and files the figure\'s', rr.seen);
+    const noStop = copyOf('refile-no-stop', { 'src/server/disk-pressure-watch.js': [["if (!ended && r.d.act === 'refile') break; }", '}']] });
+    let k2 = 0; const rs2 = refuseOnce(todosStub());
+    const rr2 = await runWatch(rs2, [blindW(), blindW(), blindW(), readW(16), readW(16)], noStop, (st) => { if (++k2 === 3) st.arm(); return headOf(st); });
+    ok(FIG_HEAD_RE.test(rr2.seen[3] || ''), 'RED (the watch without its stop at a refused end, in a copy): at that walk the blind item is redrawn into the figure\'s line, never ended (the law above bites)', rr2.seen);
+    // r10830 T3 — AN OPEN ITEM WITH NO MARK (one an older tip drew): the fact its line says is not known — ended and filed anew, never redrawn
+    const nm = DP.diskAct(DP.DISK_START, DP.MEM_START, { ok: true, used: 0.8 * 20 * G, limit: 20 * G, at: Date.UTC(2026, 11, 9, 5, 0, 0) }, { store: 'answers', item: 'open', mark: null });
+    ok(nm.ops.map((o) => o.op).join() === 'end,file' && nm.ops[1].fact === 'figure', 'r10830 T3: an open item with no mark, a read over the line: ended, and the figure\'s filed — the law total', nm.ops.map((o) => [o.op, o.fact]));
     // (d) THE REPLY BOUNDED BY ITS SHAPE: 100 files written straight into the root — the largest 64 kept, the rest summed under one name
     const flat = path.join(SCR, 'flat'); fs.mkdirSync(flat, { recursive: true }); const since = Date.now() - 60000;
     for (let i = 0; i < 100; i++) fs.writeFileSync(path.join(flat, `f${String(i).padStart(3, '0')}`), 'x'.repeat(4096 * (1 + (i % 5))));
@@ -273,7 +293,7 @@ try {
     ok(/: 72% used/.test(s3r.items[0].text), 'RED (the figure of the opening walk kept, in a copy): at 95 % the item still says «is 72 % used» (the law above bites)');
     const s4 = todosStub({ failAdds: 1 }), w4 = mk(s4, [75, 76]); await w4.tick(); const after1 = s4.items.length; await w4.tick(); w4.stop();
     ok(after1 === 0 && s4.items.length === 1 && s4.items[0].status === 'open', 'R4: a filing refused (the list held unread) is tried again at the next walk while the episode is on', { after1, n: s4.items.length });
-    const once = copyOf('no-retry', { 'src/disk-pressure.js': [['return ok ? { ...s, cover: fact } : s; }', 'return { ...s, cover: fact }; }']] });
+    const once = copyOf('no-retry', { 'src/disk-pressure.js': [['return ok && fact ? { ...s, cover: fact } : s; }', 'return { ...s, cover: fact }; }']] });
     const s4r = todosStub({ failAdds: 1 }), w4r = mk(s4r, [75, 76, 77], once.W); for (let i = 0; i < 3; i++) await w4r.tick(); w4r.stop();
     ok(s4r.items.length === 0, 'RED (no second try, in a copy): one refused filing leaves the whole episode untold (the law above bites)');
     const s5 = todosStub(), w5 = mk(s5, [75, 85, 95]); await w5.tick(); s5.setStatus('i1', 'dismissed', 'user'); await w5.tick(); await w5.tick(); w5.stop();
@@ -435,10 +455,11 @@ try {
         if ((reopened || (op.op === 'file' && !n.item && a.cover && a.cover.by === 'clear')) && a.cover && !a.cover.gone && !a.cover.lost && says === a.cover.fact) fails.push('L6 a person\'s end covers the line it was made on: an item opened again saying that fact');
         if (op.op === 'file') a.cover = reopened || !n.item || n.item.status === 'done' ? null : a.cover;   // the item is the watch's again
         const lk = lastKey(op.words);
-        if (!a.epUnknown && lk !== (calls() === 'blind' ? BLIND_LAST : FIG_LAST)) fails.push(`L4 the last line follows what calls (${calls() || 'nothing'})`);
-        if (op.op === 'file') n.item = { status: 'open', by: null, head: dw.head, pct: dw.pct, atMs, last: lk, mark: op.words.facts.diskMark, filedFor: a.epUnknown ? says : calls(), seen: true };   // in the named class the next life files by what it can know
-        else if (n.item) Object.assign(n.item, { head: dw.head, pct: dw.pct, atMs, last: lk, mark: op.words.facts.diskMark, seen: true });
-        n.state = D.diskFiled(n.state, true, op.fact);
+        if (JUDGED) JUDGED.L4[a.epUnknown ? 1 : 0]++;
+        if (!a.epUnknown && lk !== ((calls() || says) === 'blind' ? BLIND_LAST : FIG_LAST)) fails.push(`L4 the last line follows what calls (${calls() || 'nothing'})`);   // nothing calling: the item awaiting its resolve keeps its own fact's
+        if (op.op === 'file') n.item = { status: 'open', by: null, head: dw.head, pct: dw.pct, atMs, last: lk, mark: op.words.facts.diskMark, filedFor: a.epUnknown ? says : calls(), seen: takes(says), inClass: a.epUnknown };   // in the named class the next life files by what it can know
+        else if (n.item) Object.assign(n.item, { head: dw.head, pct: dw.pct, atMs, last: lk, mark: op.words.facts.diskMark }, takes(says) ? { seen: true, inClass: a.epUnknown } : {});   // a draw is the watch taking the item as its call only when its line says THE fact calling (r10830 T2b's draw covers nothing)
+        n.state = D.diskFiled(n.state, true, op.covers === false ? null : op.fact);
       }
       if (held) { if (JSON.stringify(n.item) !== before || r.ops.length) fails.push('L7 nothing is touched while the store is held'); return { node: n, fails }; }
       if (n.item && n.item.status === 'open' && takes(SAYS[n.item.head])) { n.item.seen = true; n.item.inClass = a.epUnknown; }   // this life's watch saw it standing for THE fact calling (inside the named class: not knowably)
@@ -448,20 +469,24 @@ try {
       const kept = n.item && n.item.by === 'user' ? n.item : null;
       const exempt = (fact) => !!a.cover && a.cover.fact === fact && (!a.cover.gone || (a.cover.lost && (a.cover.by === 'clear' ? !n.item : !!kept && SAYS[kept.head] === fact)));
       // r10684 L9 — THE MUST's OWN LAW: an item's line says the fact the leg's own history says it was filed for, at every state
+      if (JUDGED && n.item && n.item.status !== 'done') JUDGED.L9[a.epUnknown ? 1 : 0]++;
       if (n.item && n.item.status !== 'done' && !a.epUnknown && SAYS[n.item.head] !== n.item.filedFor) fails.push('L9 an item\'s line says the fact it was filed for, on every draw');
       if (!refused) {
         if (a.blindRun >= N && !exempt('blind') && !(open && CANNOT_HEADS.includes(open.head))) fails.push('P1 after the named run of walks that did not read, the line a person sees says the figure cannot be read now');
         if (e === 'over' && !exempt('figure') && !(open && SAYS[open.head] === 'figure')) fails.push('P2 over the line on a walk that read, an item saying the figure is open');
         if (read && open && CANNOT_HEADS.includes(open.head)) fails.push('L3 after a walk that read, no line says the figure cannot be read now');
+        if (!read && open && open.head === FAILING_HEAD) fails.push('L10 the «failing» line is shown only after a walk that read');
         if (read && !a.figureOver && !a.blindSpell && !a.epUnknown && n.item && n.item.status !== 'done') fails.push('L8 a walk that read with nothing calling leaves no item standing (an open one resolved, one its person ended marked ended)');
       }
-      const refiled = r.ops.some((o, i) => o.op === 'end' && r.ops.slice(i + 1).some((x) => x.op === 'file'));   // an end the watch follows by a filing in the same walk: another fact calls (r10684), never a resolve
+      const refiled = !!(prev && calls() && calls() !== SAYS[prev.head]) || a.epUnknown;   // r10830 T2a: by the leg's own truth — another fact calls than the one the shown line said (a refile, never a resolve); inside the named class not knowable
       if (!read && !refiled && wasStatus && wasStatus !== 'done' && n.item && n.item.status === 'done') fails.push('L2 never an item resolved on a walk that did not read');
       return { node: n, fails };
     };
     const CAP = 200000, LETTER = Object.fromEntries(EVENTS.map((e, i) => [e, String.fromCharCode(97 + i)]));
     const words = (s) => [...s].map((c) => EVENTS[c.charCodeAt(0) - 97]).join(' → ');
+    let JUDGED = null;   // r10830 T2c: where the laws the named class may skip were judged, and where skipped
     const explore = (D = DP) => {
+      JUDGED = { L4: [0, 0], L9: [0, 0] };
       const seen = new Set(), byLaw = new Map(); let rounds = 0, edges = 0, capped = false, frontier = [];
       for (const [name, mk] of Object.entries(START)) { const n = fresh(mk()); const k = keyOf(n); if (!seen.has(k)) { seen.add(k); frontier.push({ n, start: name, trace: '' }); } }
       while (frontier.length && !capped) {
@@ -473,14 +498,17 @@ try {
         }
         frontier = next;
       }
-      return { states: seen.size, rounds, edges, byLaw, capped, frontier: frontier.length };
+      const judged = JUDGED; JUDGED = null;
+      return { states: seen.size, rounds, edges, byLaw, capped, frontier: frontier.length, judged };
     };
     const runTrace = (start, events, D = DP) => { let n = fresh(START[start]()); const out = []; for (const e of events) { const r = step(n, e, D); out.push(...r.fails); n = r.node; } return out; };   // a named trace, through the same step
     const all = explore();
     console.log(`    the walk with no length: ${all.states} states reached from ${Object.keys(START).length} starts under ${EVENTS.length} events (${all.edges} steps judged), the last round reaching nothing new (${all.rounds} rounds) — its bound: ${CAP} states (it fails by name past it)`);
     ok(!all.capped, `the walk reached its fixpoint under the cap of ${CAP} states (${all.states} states, ${all.rounds} rounds, ${all.frontier} still to walk)`, { states: all.states, rounds: all.rounds, frontier: all.frontier });
     for (const [law, c] of all.byLaw) console.log(`    ✗ ${law} — ${c.traces} traces; the first: ${c.first}`);
-    ok(all.byLaw.size === 0, `every state reached keeps every law — the positive first (P1 told, P2 open), then L2–L9 (${all.states} states)`, all.byLaw.size);
+    console.log(`    L4 judged at ${all.judged.L4[0]} draws, skipped at ${all.judged.L4[1]} inside the named class; L9 judged at ${all.judged.L9[0]} walks, skipped at ${all.judged.L9[1]}`);
+    ok(all.judged.L4[0] > 0 && all.judged.L9[0] > 0, 'r10830 T2c: L4 and L9, which the named class may skip, were each judged somewhere (a law judged only where it cannot fail would be no reading)', all.judged);
+    ok(all.byLaw.size === 0, `every state reached keeps every law — the positive first (P1 told, P2 open), then L2–L10 (${all.states} states)`, all.byLaw.size);
     // THE MUSTS AS NAMED TRACES, each green here and failing on its red copy (this tip's own code)
     const A = ['a fresh pod', ['blind', 'blind', 'blind', 'end', 'over']], B = ['a fresh pod', ['over', 'under', 'blind', 'blind', 'blind']];
     const M1 = ['a hub restart over an open item', ['blind', 'blind', 'blind']], M2 = ['a fresh pod', ['blind', 'blind', 'blind', 'over', 'blind', 'under', 'blind', 'blind', 'blind']];
