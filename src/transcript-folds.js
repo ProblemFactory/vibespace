@@ -602,6 +602,88 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return { found: want.filter((id) => found.has(id)).map((id) => found.get(id)), open, unread, short: [...shortIds], scannedTo: c.to };
   }
 
+  /** E7 STEP THREE (主开发 r10702, law 2 and his law 1): THE KEYS OF THE APPENDED LINES, READ BACK — for the cards a conversation holds
+   *  with no line, each asked by its OWN key (`keys`: [{k:'u', v: uuid} | {k:'t', v: a tool_use id} | {k:'m', v: a message id, b: the
+   *  card's block {type, len, head}}]), the lines from `from` to the end are walked for those keys' raw needles only (no column: the
+   *  walk answers and forgets — nothing kept with the file's size), and each candidate line is PARSED and kept only when its record
+   *  carries that very key: u → its own top-level uuid; t → a tool_use block of its message with that id; m → its message's id AND a
+   *  content block of the same type, length and head (no order of records is assumed: a message whose blocks two records could hold
+   *  is found twice). → { lines: {i: line} for a key ONE line holds, twice: [i], long: [i] (a candidate past the long bound under a
+   *  page: not parsed here, no line), unjudged: [i] (past the line bound), total, fid } — or FOLD_MORE under a page (its cursor kept by
+   *  the ask's own signature until the ask ends) */
+  function keysAt(fp, { from = 0, fromByte = null, ino = null, keys = [] } = {}) {
+    fp = keyOf(fp);
+    const ks = (Array.isArray(keys) ? keys : []).slice(0, KEYS_MAX).map((x) => ({ k: x && x.k, v: String((x && x.v) || '').slice(0, 200), b: x && x.b && typeof x.b === 'object' ? x.b : null }))
+      .filter((x) => (x.k === 'u' || x.k === 't' || x.k === 'm') && x.v);
+    const ent = index(fp), s = sets.get(fp), total = ent.totalLines, offs = ent.offsets, size = ent.size;
+    // THE FILE'S MARK (law 1): a stamp's inode that is not this file's — the file under the hub's resident moved (an adopted fork, a
+    // replaced file) — places NOTHING; `fromByte` = the stamp's byte (its first kept line), else `from` (a line)
+    if (ino != null && String(ino) !== String(s.ino)) return { moved: true, total, fid: { dev: s.dev, ino: s.ino } };
+    const byLine = Number.isFinite(fromByte) && fromByte >= 0 ? upper(offs, fromByte - 0.5, 0, total) : (Number.isInteger(from) ? from : 0);
+    const start = Math.max(0, Math.min(byLine, total));
+    const sig = JSON.stringify([start, ks]);
+    let P = s.keysPass && s.keysPass.sig === sig ? s.keysPass : null;
+    if (!P) P = s.keysPass = { sig, to: start, cand: new Map() };
+    const needles = ks.map((x) => Buffer.from(x.k === 'u' ? `"uuid":"${x.v}"` : `"id":"${x.v}"`));
+    const endOf = (k) => (k + 1 < total ? offs[k + 1] : size);
+    const note = (i, k) => { const l = P.cand.get(i) || []; if (!l.includes(k)) l.push(k); P.cand.set(i, l); };
+    const fd = fs.openSync(s.fp, 'r');
+    try {
+      while (ks.length && P.to < total) {   // the raw needles' walk: windows of whole lines from the cursor
+        if (pageSpent()) throw more(offs[P.to], size);
+        const b = chunkBuf(), a = offs[P.to];
+        let j = P.to; while (j < total && endOf(j) - a <= b.length) j++;
+        if (j === P.to) {   // one line longer than a window: its bytes in windows (a page spent mid-line goes on from its cursor)
+          const len = endOf(j) - a, keep = Math.max(...needles.map((x) => x.length)) - 1;
+          for (let p = P.probe && P.probe.line === j ? P.probe.p : a; ;) {
+            if (p > a && pageSpent()) { P.probe = { line: j, p }; throw more(p, a + len); }
+            const want = Math.min(b.length, a + len - p), got = readFully(fd, b, p, want);
+            if (got < want) throw short('a long line', p, want, got);
+            const v = got === b.length ? b : b.subarray(0, got);
+            spend(got); stats.bytesRead += got;
+            for (let i = 0; i < needles.length; i++) if (v.indexOf(needles[i]) !== -1) note(i, j);
+            if (p + got >= a + len) break;
+            p += Math.max(1, got - keep);
+          }
+          P.probe = null; P.to = j + 1; continue;
+        }
+        const L = endOf(j - 1) - a, got = readFully(fd, b, a, L); spend(got); stats.bytesRead += got;
+        if (got < L) throw short('a window of lines (the keys)', a, L, got);
+        const v = got === b.length ? b : b.subarray(0, got);
+        for (let i = 0; i < needles.length; i++) for (let q = v.indexOf(needles[i]); q !== -1; q = v.indexOf(needles[i], q + 1)) note(i, upper(offs, a + q, P.to, j) - 1);
+        P.to = j;
+      }
+      const out = { lines: {}, twice: [], long: [], unjudged: [], total, fid: { dev: s.dev, ino: s.ino } };
+      const recs = new Map();   // each candidate line parsed ONCE for every key it may carry (this ask's own, dropped with it)
+      const recOf = (k) => {
+        if (recs.has(k)) return recs.get(k);
+        const len = endOf(k) - offs[k];
+        let r;
+        if (len > _seam.line) r = UNJ;
+        else if (_page && len > longBound()) r = LONG;
+        else { const text = lineText(fd, ent, k, null, 0); if (text === null) r = UNJ; else { try { r = JSON.parse(text.trim()); } catch { r = null; } } }
+        recs.set(k, r);
+        return r;
+      };
+      for (let i = 0; i < ks.length; i++) {
+        const x = ks[i], held = [];
+        let long = false, unj = false;
+        for (const k of (P.cand.get(i) || []).sort((p, q) => p - q)) {
+          const rec = recOf(k);
+          if (rec === UNJ) { unj = true; continue; }
+          if (rec === LONG) { long = true; continue; }
+          if (carriesKey(rec, x)) held.push(k);
+        }
+        if (held.length === 1 && !long && !unj) out.lines[i] = held[0];
+        else if (held.length > 1) out.twice.push(i);
+        else if (long) out.long.push(i);
+        else if (unj) out.unjudged.push(i);
+      }
+      s.keysPass = null;   // the ask ended: nothing of it kept
+      return out;
+    } finally { fs.closeSync(fd); }
+  }
+
   function status(fp) {
     fp = keyOf(fp);
     let heap = null; if (readHeap) { try { heap = liveHeap(); } catch { } }   // a fold worker's own heap as law 5 judges it (r7410: the LIVE heap)
@@ -613,12 +695,28 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
       ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}), bytes: s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
-  return { index, turns, cuts, idLines, resLines, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
+  return { index, turns, cuts, idLines, resLines, keysAt, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
 }
 
 /** ONE PAGE of a fold op (transcript-worker.js runOp's head, via codex.js pagedOp): `run()` under the payload's page; FOLD_MORE ⇒
  *  the internal marker `__foldMore` (the driver asks again); a turn list carrying UNJUDGED crosses as `__turns` (a structured clone
  *  drops an array's own field). Never an error: «fold_more» reaches no page, no agent and no older caller (r7106 (1)). */
+/** E7 step three (keysAt's read-back, PURE): does this RECORD carry the card's own key — u: its top-level uuid; t: a tool_use block of its
+ *  message with that id; m: its message's id and a content block of the card's type with the same text length and head (`b`) */
+const KEYS_MAX = 256;
+const UNJ = Symbol('unjudged'), LONG = Symbol('long');   // keysAt's two marks of a candidate line it could not parse here
+function blockText(bl) { return bl && typeof bl === 'object' ? (typeof bl.text === 'string' ? bl.text : typeof bl.thinking === 'string' ? bl.thinking : null) : null; }
+function carriesKey(rec, x) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec) || !x) return false;
+  if (x.k === 'u') return rec.uuid === x.v;
+  const m = rec.message && typeof rec.message === 'object' ? rec.message : null, content = m && Array.isArray(m.content) ? m.content : [];
+  if (x.k === 't') return content.some((bl) => bl && bl.type === 'tool_use' && bl.id === x.v);
+  if (x.k !== 'm' || !m || m.id !== x.v) return false;
+  const b = x.b;
+  if (!b) return false;   // a message's card is placed only by its block (several records share a message id)
+  return content.some((bl) => { const t = blockText(bl); return !!bl && bl.type === b.type && t !== null && t.length === b.len && t.slice(0, String(b.head || '').length) === String(b.head || ''); });
+}
+
 function paged(store, payload, run) {
   const p = payload.page || PAGE, prev = _page, before = store.bytes();
   _page = { bytes: Math.max(1, Number(p.bytes) || PAGE.bytes), ms: Math.max(1, Number(p.ms) || PAGE.ms), t0: clock(), used: 0,

@@ -106,6 +106,27 @@ function setup(ctx) {
   //   ?...&search=q&page=1[&before=L][&asker=<hex>] -> E5: a page of hits newest first (every file of the hub's own; a paired machine's the old way)
   //   ?...&fullturnmap=1        -> every user turn in TIME coordinates for the minimap
 
+  // E7 STEP THREE (主开发 r10702 (a) / r10868) — THE HUB's AT-NEED PLACING: `sid` = a page's hub session (a live conversation of this hub),
+  // `ids` = the cards (16 at most). The hub places what it can by each card's key READ BACK in the fold worker (src/server/card-lines.js —
+  // the same placing as the turn's end; its `lines` op reaches every page) and answers `{ lines: {<asked id>: {id, line}}, said }` — `id`
+  // the card's id after a re-key; an id it could not place is absent. No page asks it today: a held card keeps the index road (every
+  // card the hub's list holds lies at or past the resident's start); step four's window drawn by line is its asker
+  router.get('/api/session-card-lines', async (req, res) => {
+    const sid = typeof req.query.sid === 'string' ? req.query.sid : '';
+    const ids = String(req.query.ids || '').split(',').filter(Boolean).slice(0, 16);
+    const session = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) || null : null;
+    if (!session || !ids.length) return res.json({ lines: {}, said: session ? 'no-ids' : 'no-session' });
+    let r = null;
+    try { r = await require('../server/card-lines.js').place(session, { ids }); } catch { r = { said: 'not-read', rekeys: [] }; }
+    const moved = new Map((r && Array.isArray(r.rekeys) ? r.rekeys : []).map((x) => [x.from, x.to]));
+    const mm = session._normalizer, lines = {};
+    for (const id of ids) {
+      const now = moved.get(id) || id, card = mm && mm.messageIndex ? mm.messageIndex.get(now) : null;
+      if (card && Number.isInteger(card.srcLine)) lines[id] = { id: now, line: card.srcLine };
+    }
+    return res.json({ lines, said: (r && r.said) || null });
+  });
+
   router.get('/api/session-history-gap', async (req, res) => {
     const { backend, backendSessionId, claudeSessionId, cwd } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;

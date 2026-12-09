@@ -398,7 +398,7 @@ function claudeSideEffects(session, sid, msg) {
     if (msg.type === 'system' && msg.subtype === 'code_change_published') notePublishedChange(session, sid, msg);
     if (msg.type === 'system' && msg.subtype === 'session_title_changed') noteSessionTitle(session, sid, msg); // lane session-title-record
     if (msg.type === 'system' && msg.subtype === 'session_writes_lost') noteWritesLost(session, sid, msg); // lane cli-2-1-319-records r2
-    if (msg.type === 'result' && msg.is_error === true) { try { noteModelRefusal(session, sid, msg); } catch { } }   // B-e243 (r12808 F4): the parse calls the SAME consumer (an error result only)
+    if (msg.type === 'result') { try { require('./card-lines.js').turnEnded(session); } catch { } }   // E7 step three: the parse's twin — the turn's cards learn their file lines (src/server/card-lines.js)
     openerFed = true; try { noteTurnOpener(session, msg, 'device'); } catch { }   // B-d868: who started the turn — the ONE opener, fed the records the parse has not seen
     // lane artifacts-model: the deliverable rows — the parse makes the SAME call (the row moves once per call id)
     if (msg.type === 'assistant' || msg.type === 'user') { try { require('./artifact-registry.js').observe(session, msg); } catch { } } // lane artifacts-handover: + a helper's end
