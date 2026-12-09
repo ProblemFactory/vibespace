@@ -365,6 +365,51 @@ const limitedScene = async (proto) => {
   const NFR = await noRootFile(EP_READ_ONLY.prototype), BE = broken(EP_READ_ONLY.freshVerdict);
   ok(`a storage with no file at its root, throttled twice over two hours (the access refused, answering, answering, refused, answering; every read «unknown»): ${NF.lines} journal lines, the episode ${NF.open ? 'open' : 'closed'} at the end`, NF.lines === 2 && !NF.open);
   ok(`RED (b3ebc3d68's table): ${NFR.lines} line, the episode ${NFR.open ? 'open' : 'closed'} for good — and the walk names it (${BE.length} rows, e.g. ${String(BE[0]).slice(0, 100)})`, NFR.lines === 1 && NFR.open && BE.length > 0 && BE.every((b) => /stayed open/.test(b)));
+
+  // 主开发 r10955 — THE HUNG-LISTING ROAD's HOLD WHILE AN EPISODE HOLDS (r10551; the owner's decision of 2026-12-09, «A»): inside the
+  // thirty minutes after the provider's rate refusal a listing that hangs asks the provider nothing (the road's fresh ask held: «skipped»),
+  // the wedge chain does not advance and nothing is disconnected; past the thirty minutes the same hang is asked about and counts again:
+  // strike one, then the wedge's teardown. A REAL MountManager in a scratch dir over the REAL liveness road (_probeLiveness →
+  // _livenessApply); the listing, the daemon's door and the provider are stand-ins (no rclone, no socket), the teardown's own acts counted.
+  // RED: the direct ask put back (the road asking the provider itself, as before r10551): asked inside the episode, the chain counts, the
+  // mount is disconnected inside the thirty minutes
+  const hungInEpisode = async (MMx, tag) => {
+    const { scratch } = await import('./scratch.mjs');
+    const dataDir = scratch(`mount-oauth-hold-${tag}`);
+    fs.rmSync(dataDir, { recursive: true, force: true }); fs.mkdirSync(dataDir, { recursive: true });
+    const T0 = Date.UTC(2026, 11, 9, 9, 0, 0), n = { asks: 0, unmounts: 0, kills: 0, parks: 0 }, seen = [];
+    let t = T0;
+    const mm = new MMx({ dataDir, broadcast: () => {} });
+    mm._clockNow = () => t; mm.isMounted = () => true; mm._daemonPids = async () => []; mm._kindOf = () => 'mount';
+    mm._probeMountpoint = async (mp, ms, verb) => verb === 'attr' ? { health: 'ok', ms: 4 } : { health: 'hung', ms };   // the root answers, the listing hangs
+    mm._rcStacks = async () => ({ ok: false, error: 'no control socket: a stand-in', ms: 0 });   // no door, no pacer: never the daemon's own «limited»
+    mm._probeBackendAccess = async () => { n.asks++; return 'ok'; };   // the provider, when asked, answers
+    mm._wedgeStrikeOne = async () => true; mm._wedgeEvidence = async () => null;
+    mm.unmount = async () => { n.unmounts++; }; mm._killMountDaemon = async () => { n.kills++; return []; }; mm._park = () => { n.parks++; };
+    const rec = { id: OD.id, name: 'OneDrive', type: 'onedrive', desired: 'mounted', customPath: path.join(dataDir, 'mnt', 'od') };
+    mm._state.mounts.push(rec);
+    const w0 = console.warn; console.warn = () => { };
+    try {
+      mm._freshLimited(rec, T0);   // the episode opens: a fresh check refused by the provider's rate (r10405)
+      for (const min of [1, 5, 10, 20, 29, 31, 32]) {
+        t = T0 + min * 60e3;
+        const asks0 = n.asks, down0 = n.unmounts + n.kills, v = await mm._probeLiveness(rec, mm.pathOf(rec));
+        seen.push({ min, asked: n.asks - asks0, verdict: v.verdict, wedged: mm._liveness?.get(rec.id)?.state?.wedged ?? 0, teardown: !!v.teardown, down: n.unmounts + n.kills - down0 });
+      }
+    } finally { console.warn = w0; fs.rmSync(dataDir, { recursive: true, force: true }); }
+    const inside = seen.filter((s) => s.min < 30), after = seen.filter((s) => s.min > 30);
+    return { seen, inside, after, n, said: seen.map((s) => `${s.min} min: ${s.verdict}${s.asked ? ' (asked)' : ''} wedged ${s.wedged}${s.down ? ' DISCONNECTED' : ''}`).join(' · ') };
+  };
+  const HE = await hungInEpisode(MountManager, 'held');
+  ok(`a listing that hangs while an episode holds: the provider never asked, the wedge count stays 0, nothing disconnected, for the thirty minutes — ${HE.said}`,
+    HE.inside.length === 5 && HE.inside.every((s) => s.asked === 0 && s.verdict === 'slow' && s.wedged === 0 && !s.teardown && s.down === 0));
+  ok(`…and past the thirty minutes the same hang counts again: asked, strike one, then the wedge's teardown (the mount disconnected and parked: ${HE.n.unmounts} unmount, ${HE.n.kills} kill, ${HE.n.parks} park)`,
+    HE.after.length === 2 && HE.after.every((s) => s.asked === 1) && HE.after[0].verdict === 'slow' && HE.after[0].wedged === 1 && !HE.after[0].teardown
+      && HE.after[1].verdict === 'wedged' && HE.after[1].teardown && HE.after[1].down === 2 && HE.n.unmounts === 1 && HE.n.kills === 1 && HE.n.parks === 1);
+  const DIRECT = require(MC6.write('src/mounts.js', anchored(read('src/mounts.js'), '        const said = await this._freshAsk(m);', '        const said = await this._probeBackendAccess(m);', 'the hung-listing road asks the provider itself'), 'direct-ask')).MountManager;   // stale-pins: kept (the copy puts back the road's direct ask, as the RED)
+  const HD = await hungInEpisode(DIRECT, 'direct');
+  ok(`RED (the direct ask put back): inside the thirty minutes the provider asked ${HD.inside.filter((s) => s.asked).length} times, the chain counted and the mount was disconnected — ${HD.said}`,
+    HD.inside.some((s) => s.asked > 0) && HD.inside.some((s) => s.wedged > 0) && HD.inside.some((s) => s.teardown && s.down > 0));
 }
 
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──
