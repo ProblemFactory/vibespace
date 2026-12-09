@@ -65,16 +65,18 @@ const fs = require('fs');
 const { writeJob } = require(${JSON.stringify(path.join(REPO, 'src/store-writer-worker.js'))});
 const S = new Int32Array(workerData.sab), Z = new Int32Array(new SharedArrayBuffer(4));
 const delay = Number(process.env.VS_SLOW_MS || 0);
+let KTID = null; try { KTID = Number(require('path').basename(fs.readlinkSync('/proc/thread-self'))); } catch { KTID = null; }   // r10675 (5): this thread's own kernel id (a driver names its state by it)
 parentPort.on('message', (m) => {
   if (!m || (m.ev !== 'write' && m.ev !== 'unlink')) return;
   Atomics.store(S, 0, m.id);
   const t0 = process.hrtime.bigint(); let err = null;
   if (delay) Atomics.wait(Z, 0, 0, delay);   // the storage takes its time — on THIS thread
+  const th = process.hrtime.bigint();   // r10675 (5): the hold ended, the REAL write begins
   if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } } else try { writeJob(m); } catch (e) { err = { code: e.code || null, message: e.message }; }
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   // r1584: ITS OWN MARK — the storage time of each job, with its thread and kind (whole / append), so section 4 counts what
   // touched the storage at once (process.hrtime is the process's one clock: comparable across both lanes' threads)
-  if (process.env.VS_SLOW_MARKS) fs.appendFileSync(process.env.VS_SLOW_MARKS, JSON.stringify({ tid: threadId, ev: m.ev, append: !!m.append, t0: String(t0), t1: String(process.hrtime.bigint()) }) + '\\n');
+  if (process.env.VS_SLOW_MARKS) fs.appendFileSync(process.env.VS_SLOW_MARKS, JSON.stringify({ tid: threadId, ktid: KTID, ev: m.ev, append: !!m.append, t0: String(t0), th: String(th), t1: String(process.hrtime.bigint()) }) + '\\n');
   Atomics.store(S, 2, err ? 2 : 1); Atomics.add(S, 1, 1); Atomics.store(S, 0, 0); Atomics.notify(S, 0);
   parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err });
 });
@@ -434,7 +436,7 @@ if (mode === 'scene') {
         }
         if (lineAt == null && /\[store-write\] exit(?: after the crash)?: [\d.]+ s after/.test(buf)) {
           lineAt = now;
-          if (onLine) { try { onLine(); } catch { } }
+          if (onLine) { try { onLine(ch.pid); } catch { } }   // r10675 (5): the child's pid — the leg reads that child's own threads
           if (cpuAfterLine) { timers.push(setTimeout(() => { const a = ticks(ch.pid); timers.push(setTimeout(() => { cpu = { at100: a, at1100: ticks(ch.pid) }; }, 1000)); }, 100)); }
         }
       };
@@ -468,10 +470,17 @@ if (mode === 'scene') {
         `E1: ${what} — EVERY store on disk and code 0, equal to master by the same driver (the tree ${t.ms} ms, master ${m.ms} ms; nothing «NOT written»)`, { t: { ...t, out: t.out.slice(-600) }, m: { ...m, out: '' } });
     }
     // E2 — AFTER A CRASH WITH NO STOP ASKED, THE KEEPER IS THE MANAGER: one full grace from the crash, never sooner
+    // r10675 (5) THE SCENE PLACES ITSELF: the stand-in marks each job (taken, its hold ended, its REAL write ended) with its thread's
+    // kernel id, and at the keeper's word (a red: the grace spent) the driver reads each thread of its OWN child — its state and its
+    // wait channel, nothing else read — so a held write is placed in the stand-in's hold, in the disk, or off the CPU by its own numbers
     { const sc = { grace: 9000, unmoved: 3, unmovedMs: 1000, movedMs: 1000 };
-      const t = await runScene({ ...sc, road: 'crash' }), m = await runScene({ ...sc, road: 'crash', side: 'master' });
-      say(`a slow crash exit (6 s of stores, grace 9 s): the tree ${brief(t)}; master ${brief(m)}`);
-      ok(gateOf(eq(t, m)) && t.code === 1 && t.moved.length === 3 && t.unmoved === 3 && !keeperLines(t).length, `E2: a crash, the exit slow but shorter than the grace (6 s of stores, grace 9 s) FINISHES by itself — every store on disk, code 1, equal to master (the tree ${t.ms} ms, master ${m.ms} ms)`, { t, m: { ...m, out: '' } }); }
+      const marks2 = path.join(ROOT, 'e2-marks.ndjson'); fs.rmSync(marks2, { force: true }); let atWord = null;
+      const threadsOf = (pid) => { let tids = []; try { tids = fs.readdirSync(`/proc/${pid}/task`); } catch { return []; } return tids.map((tid) => { let st = null, wchan = null; try { const x = fs.readFileSync(`/proc/${pid}/task/${tid}/stat`, 'utf8'); st = x.slice(x.lastIndexOf(')') + 2).split(' ')[0] || null; } catch { } try { wchan = fs.readFileSync(`/proc/${pid}/task/${tid}/wchan`, 'utf8').trim() || null; } catch { } return { tid: Number(tid), st, wchan }; }); };
+      const t = await runScene({ ...sc, road: 'crash' }, { env: { VS_SLOW_MARKS: marks2 }, onLine: (pid) => { atWord = threadsOf(pid); } }), m = await runScene({ ...sc, road: 'crash', side: 'master' });
+      const jobs = (fs.existsSync(marks2) ? fs.readFileSync(marks2, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []).map((x) => ({ ktid: x.ktid, holdMs: Math.round(Number(BigInt(x.th) - BigInt(x.t0)) / 1e6), writeMs: Math.round(Number(BigInt(x.t1) - BigInt(x.th)) / 1e6) }));
+      const writer = jobs.length ? jobs[0].ktid : null;
+      say(`a slow crash exit (6 s of stores, grace 9 s): the tree ${brief(t)}; master ${brief(m)}; the thread's jobs, hold / its real write: ${jobs.map((j) => `${j.holdMs} / ${j.writeMs} ms`).join(', ') || 'none ended'}${atWord ? `; AT THE KEEPER's WORD, each thread of the child (id state wait): ${atWord.map((x) => `${x.tid}${x.tid === writer ? ' (the writer)' : ''} ${x.st} ${x.wchan || '-'}`).join(', ')}` : ''}`);
+      ok(gateOf(eq(t, m)) && t.code === 1 && t.moved.length === 3 && t.unmoved === 3 && !keeperLines(t).length, `E2: a crash, the exit slow but shorter than the grace (6 s of stores, grace 9 s) FINISHES by itself — every store on disk, code 1, equal to master (the tree ${t.ms} ms, master ${m.ms} ms)`, { t, m: { ...m, out: '' }, jobs, atWord, writer }); }
     { const t = await runScene({ grace: 3000, road: 'crash', moved: 2, unmoved: 1, hang: true, movedMs: 50 }, { tag: 'crash-hung' });
       const l = keeperLines(t)[0] || '';
       ok(t.sig === 'SIGKILL' && !t.killedByDriver && t.ms >= 3000 && t.ms < 3000 + 1500 && keeperLines(t).length === 1
