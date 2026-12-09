@@ -909,10 +909,13 @@ export function installSidebarMounts(Sidebar) {
         // B-edbe «limited»: a CONNECTED row whose words are the sweep's own verdict (slow, busy, limited by its provider…) did connect —
         // its words stand alone; «Couldn’t connect:» heads only a row that is not connected
         const swept = m.mounted && /^liveness_/.test(String(m.errorCode || ''));
-        err.textContent = (swept ? '' : tr('Couldn’t connect:') + ' ') + mountErrorText(m).slice(0, 300);   // B-af94: the hub's code, in the reader's language
-        // 主开发 r7607: those words are no failure — drawn in the theme's WARNING text colour under the row's green dot; the error red
-        // stays for a row that is not connected
-        if (swept) err.classList.add('mounts-errline-warn');
+        // B-a391 (主开发 r9789 (1) / r10627): a HELD remount (the daemon the hub killed has not ended yet; the row not connected) is a
+        // WAIT, not a failure — its line (the teardown's cause first, the wait beside it) as a wait: no «Couldn’t connect:» head
+        const asWait = swept || String(m.errorCode || '') === 'liveness_remountHeld';
+        err.textContent = (asWait ? '' : tr('Couldn’t connect:') + ' ') + mountErrorText(m).slice(0, 300);   // B-af94: the hub's code, in the reader's language
+        // 主开发 r7607: those words are no failure — drawn in the theme's WARNING text colour (under the row's green dot, or a held
+        // remount's wait); the error red stays for a row that is not connected and not waiting
+        if (asWait) err.classList.add('mounts-errline-warn');
         err.title = mountErrorText(m);
         // Dead Google OAuth token (invalid_grant: revoked/expired) — offer the
         // guided re-authorization right where the failure is visible.
