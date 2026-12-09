@@ -1049,8 +1049,8 @@ impossible rather than a review promise.
   strip alike: a peer's frame and a notification's frame have no ⚡ in the
   strip, Enter on their focused row steers nothing (it had no gate before),
   and «Steer all» does not count them — on every harness that lists frames
-  (codex's peer rows too; its wrapper's «Steer all» still steers every row
-  it holds, a line for that wrapper's owner). A press's words say what it
+  (codex's peer rows too; its wrapper's «Steer all» asks the same rule since
+  r10886, a frame left where it stands). A press's words say what it
   does on its harness: where the harness row states that the remove of a
   frame hands its words back (`inputModes.frameRemove: 'handed-back'`:
   Antigravity, and codex — 主开发 r10865: its wrapper deletes a removed peer

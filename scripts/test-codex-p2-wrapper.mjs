@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { stopWrapper } from './scratch.mjs';
+import { stopWrapper, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -525,11 +525,12 @@ ok(verdictOf(ops.some((o) => o.op === 'edit' && o.id === mcpCard?.id && o.fields
 // each leg drives its OWN wrapper against its own stub — reaching these states
 // from the main stub would poison every assertion above.
 console.log('— ②d Stop, round 2: the refused delete, the mid-sweep republish, the wedged app-server');
-const spawnStub = (tag, stubBody) => {
+// `wrapper` (⑪, B-f3d9's last piece): a COPY of the wrapper a leg wrote (a red control, or the wrapper as it is with no src/ beside it)
+const spawnStub = (tag, stubBody, { wrapper = path.join(REPO, 'data/bin/codex-chat-wrapper.js') } = {}) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), `vs-cxp2-${tag}-`));
   const sid = `sess-${tag}-1700000000009`;
   const b = path.join(d, sid + '.buf'), mt = path.join(d, sid + '.json'), rl = path.join(d, 'rpc.jsonl');
-  const proc = spawn(process.execPath, [path.join(REPO, 'data/bin/codex-chat-wrapper.js'), b, mt, process.execPath, '-e', stubSrc(stubBody.replace(/__RPCLOG__/g, JSON.stringify(rl)))], {
+  const proc = spawn(process.execPath, [wrapper, b, mt, process.execPath, '-e', stubSrc(stubBody.replace(/__RPCLOG__/g, JSON.stringify(rl)))], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, CODEX_WEBUI_CWD: d, VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1' },
   });
@@ -2350,6 +2351,118 @@ process.stdin.on('data', (d) => {
     ok(pmeta()?.threadId === 'th-resync', '…and the unknown verb is dropped SILENTLY (the wrapper is still alive) — which is why the server asks only a wrapper that adverts it');
     await stopWrapper(pp, { dir: pd });
   }
+}
+
+// ── ⑪ «STEER ALL» ASKS THE ONE GATE (B-f3d9's last piece, 主开发 r10886) ─────
+// The wrapper's own op over a queue of the person's row, a peer's frame and the person's second row: the person's two are
+// steered (their turn/steer calls, in queue order), the frame is NOT — it stays queued in its place, never deleted — and the
+// per-item results and `done` speak of the two. Then frames alone: nothing is steered, and ONE result says so in the page's
+// words. The REDs run here, each a copy of the wrapper through anchored() (scripts/scratch.mjs): the gate's line taken back
+// (the loop of the tip 2622614ca) steers the frame too. The copies stand two folders deep in a dir of their own, so their
+// `../../src` is that dir's — absent: the wrapper copied AS IT IS shows the FAIL-CLOSED road (no gate ⇒ nothing steered, said
+// by name); its RED, a fallback that steers every row, steers the frame.
+console.log('— ⑪ steer-all steers only the rows the one gate lets the person steer (B-f3d9, 主开发 r10886)');
+const STUB_GATE = `
+const fs = require('fs');
+let b = ''; let queue = []; let qseq = 0; let activeTurn = null;
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+const changed = () => send({ method: 'thread/queue/changed', params: { threadId: 'th-gate' } });
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => {
+  b += d; let i;
+  while ((i = b.indexOf('\\n')) !== -1) {
+    const line = b.slice(0, i); b = b.slice(i + 1);
+    if (!line.trim()) continue;
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.id === undefined || !m.method) continue;
+    fs.appendFileSync(__RPCLOG__, line + '\\n');
+    if (m.method === 'thread/start') { send({ id: m.id, result: { thread: { id: 'th-gate' } } }); continue; }
+    // the first turn never ends by itself: every steer below lands in it
+    if (m.method === 'turn/start') { activeTurn = 'turn-1'; send({ id: m.id, result: { turn: { id: activeTurn } } }); send({ method: 'turn/started', params: { turn: { id: activeTurn } } }); continue; }
+    if (m.method === 'thread/queue/add') { const q = { id: 'q' + (++qseq), input: m.params.input, clientUserMessageId: m.params.clientUserMessageId }; queue.push(q); send({ id: m.id, result: { queuedSubmission: q } }); changed(); continue; }
+    if (m.method === 'thread/queue/list') { send({ id: m.id, result: { data: queue.slice(), nextCursor: null } }); continue; }
+    if (m.method === 'thread/queue/delete') {
+      const at = queue.findIndex((q) => q.id === m.params.queuedSubmissionId);
+      if (at < 0) { send({ id: m.id, result: { deleted: false } }); continue; }
+      queue.splice(at, 1); send({ id: m.id, result: { deleted: true } }); changed(); continue;
+    }
+    if (m.method === 'turn/steer') {
+      if (m.params.expectedTurnId !== activeTurn) { send({ id: m.id, error: { code: -32600, message: 'expected active turn id ' + m.params.expectedTurnId + ' but found ' + activeTurn } }); continue; }
+      send({ id: m.id, result: { turnId: activeTurn } }); continue;
+    }
+    send({ id: m.id, result: {} });
+  }
+});
+`;
+{
+  const REAL = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
+  const GATE_LINE = "    const mine = typeof gate === 'function' ? data.filter((q) => gate(listed.get(asString(q?.id)))) : [];\n";
+  const cdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-gatecopy-'));
+  const copyAt = (name, text) => { const f = path.join(cdir, name, 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
+  const TIP = copyAt('tip', anchored(REAL, GATE_LINE, '    const mine = data;\n', 'the tip 2622614ca: the gate\'s line taken back'));
+  const BARE = copyAt('bare', REAL);
+  const OPEN = copyAt('open', anchored(REAL, GATE_LINE, "    const mine = typeof gate === 'function' ? data.filter((q) => gate(listed.get(asString(q?.id)))) : data;\n", 'a fallback that steers every row'));
+  const noSrc = !fs.existsSync(path.join(cdir, 'src'));
+  const gateScene = async (X) => {
+    const rows = () => X.lastQueue().map((it) => ({ id: it.id, kind: it.kind, msgId: it.msgId }));
+    const steers = () => X.rpc().filter((m) => m.method === 'turn/steer').map((m) => ({ cid: m.params.clientUserMessageId, input: JSON.stringify(m.params.input) }));
+    const allOps = () => X.ops().filter((r) => r.op === 'steer-all');
+    const f = { ready: await waitFor(() => X.meta()?.threadId === 'th-gate', 15000) };
+    X.send({ type: 'chat-input', text: 'go', msgId: 'g0' });
+    f.running = await waitFor(() => X.meta()?.activeTurnId === 'turn-1');
+    // (1) the person's row, a peer's frame, the person's second row — each waited for, so the queue's order is the sending order
+    X.send({ type: 'chat-input', text: 'mine one', msgId: 'g1' });
+    f.queued = await waitFor(() => X.lastQueue().length === 1);
+    X.send({ type: 'peer-message', text: 'a peer frame', fromName: 'session B' });
+    f.queued = f.queued && await waitFor(() => X.lastQueue().length === 2);
+    X.send({ type: 'chat-input', text: 'mine two', msgId: 'g2' });
+    f.queued = f.queued && await waitFor(() => X.lastQueue().length === 3);
+    f.before = rows();
+    X.send({ type: 'queue-op', op: 'steer-all' });
+    f.answered = await waitFor(() => allOps().length === 1, 15000);
+    f.result = allOps()[0] || null;
+    f.settled = await waitFor(() => X.lastQueue().length === 3 - (f.result?.ok === true ? f.result.done : 0));
+    f.perItem = X.ops().filter((r) => r.batch === 'steer-all').map((r) => ({ id: r.id, ok: r.ok, msg_id: r.msg_id }));
+    f.steers = steers();
+    f.deletes = X.rpc().filter((m) => m.method === 'thread/queue/delete').map((m) => m.params.queuedSubmissionId);
+    f.after = rows();
+    // (2) a second frame, then «Steer all» again over what is left
+    X.send({ type: 'peer-message', text: 'a second frame', fromName: 'session C' });
+    f.queued2 = await waitFor(() => X.lastQueue().length === f.after.length + 1);
+    f.before2 = rows();
+    X.send({ type: 'queue-op', op: 'steer-all' });
+    f.answered2 = await waitFor(() => allOps().length === 2, 15000);
+    f.result2 = allOps()[1] || null;
+    f.settled2 = await waitFor(() => X.lastQueue().length === f.before2.length - (f.result2?.ok === true ? f.result2.done : 0));
+    f.steers2 = steers().slice(f.steers.length);
+    f.after2 = rows();
+    return f;
+  };
+  const G = spawnStub('gate', STUB_GATE), T = spawnStub('gate-tip', STUB_GATE, { wrapper: TIP }), B = spawnStub('gate-bare', STUB_GATE, { wrapper: BARE }), O = spawnStub('gate-open', STUB_GATE, { wrapper: OPEN });
+  const [g, t, bare, open] = await Promise.all([G, T, B, O].map(gateScene));
+  await Promise.all([G, T, B, O].map((X) => X.stop()));
+  fs.rmSync(cdir, { recursive: true, force: true });
+  const ran = (x) => x.ready && x.running && x.queued && x.answered && x.settled && x.queued2 && x.answered2 && x.settled2;
+  const frame = g.before.find((r) => r.kind === 'peer') || null;
+  const peerIn = (list) => list.some((st) => st.input.includes('a peer frame'));
+  ok(ran(g) && JSON.stringify(g.before.map((r) => r.kind)) === JSON.stringify(['user', 'peer', 'user']) && JSON.stringify(g.before.map((r) => r.msgId)) === JSON.stringify(['g1', '', 'g2']),
+    `the REAL wrapper against the gate stub: a turn runs and three rows wait, as this wrapper lists them — the person's, a peer's frame, the person's (${JSON.stringify(g.before)})`, JSON.stringify(g));
+  ok(JSON.stringify(g.steers.map((st) => st.cid)) === JSON.stringify(['g1', 'g2']) && g.steers[0].input.includes('mine one') && g.steers[1].input.includes('mine two') && !peerIn(g.steers),
+    `THE GATE: «Steer all» steers the person's two rows, in queue order (turn/steer g1, then g2), and never the frame between them (${JSON.stringify(g.steers)})`);
+  ok(frame !== null && !g.deletes.includes(frame.id) && JSON.stringify(g.after) === JSON.stringify([frame]),
+    `…the frame is LEFT WHERE IT STANDS: never deleted, still queued under its own id, its kind 'peer' (${JSON.stringify(g.after)})`, JSON.stringify({ deletes: g.deletes }));
+  ok(g.result?.ok === true && g.result.done === 2 && JSON.stringify(g.perItem) === JSON.stringify([{ id: g.before[0]?.id, ok: true, msg_id: 'g1' }, { id: g.before[2]?.id, ok: true, msg_id: 'g2' }]),
+    `…and the results speak of the steered rows only: one per steered row, then {done: 2} (${JSON.stringify(g.result)})`, JSON.stringify(g.perItem));
+  const said = g.result2 ? CodexMessageManager.queueOpFailureText(g.result2) : '';
+  ok(g.result2?.ok === false && g.result2.reason === 'frames-only' && g.steers2.length === 0 && g.before2.length === 2 && g.before2.every((r) => r.kind === 'peer') && JSON.stringify(g.after2) === JSON.stringify(g.before2) && /not yours to steer/.test(said),
+    `FRAMES ALONE (an older page's «Steer all»): nothing is steered, both frames stay, and ONE result says so — the page's card reads «${said}»`, JSON.stringify({ result: g.result2, steers: g.steers2 }));
+  ok(ran(t) && t.steers.length === 3 && peerIn(t.steers) && t.result?.done === 3 && t.after.length === 0 && t.result2?.ok === true && t.result2.done === 1 && t.steers2.some((st) => st.input.includes('a second frame')),
+    `RED, run here (a copy through anchored(): the gate's line taken back — the tip's loop): the frame is steered too (3 steers, {done: 3}, the queue empty), and a frame alone is steered ({done: 1}) (${JSON.stringify(t.steers.map((st) => st.cid))})`, JSON.stringify({ result: t.result, result2: t.result2 }));
+  const closed = bare.result ? CodexMessageManager.queueOpFailureText(bare.result) : '';
+  ok(noSrc && ran(bare) && bare.result?.ok === false && bare.result.reason === 'no-gate' && bare.steers.length === 0 && bare.deletes.length === 0 && JSON.stringify(bare.after) === JSON.stringify(bare.before) && bare.result2?.reason === 'no-gate' && bare.steers2.length === 0,
+    `FAIL CLOSED: the wrapper copied AS IT IS, no src/ beside it, cannot ask the gate — it steers NOTHING, deletes nothing, every row stays, and ONE result says why («${closed}»)`, JSON.stringify({ result: bare.result, steers: bare.steers }));
+  ok(ran(open) && open.steers.length === 3 && peerIn(open.steers) && open.result?.done === 3,
+    `RED, run here (a copy through anchored(): a fallback that steers every row when the gate cannot load): the frame is steered (${JSON.stringify(open.steers.map((st) => st.cid))})`, JSON.stringify(open.result));
 }
 
 await stopWrapper(w, { dir });

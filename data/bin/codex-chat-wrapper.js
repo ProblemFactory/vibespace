@@ -2601,8 +2601,27 @@ async function handleQueueOp(msg) {
     // the rest keep their relative order and still run after the turn. Stops at
     // the first failure — a review turn refuses ALL of them, and pushing on
     // would just print the same refusal N times.
+    // B-f3d9's last piece (主开发 r10886): ONLY the rows THE ONE GATE lets the person steer — src/queue-chips.js
+    // `queueRowSteerable`, asked of each row AS THIS WRAPPER LISTS IT (queueItemsFrom: its kind from queueMeta). A frame's row
+    // (a peer's words are not the person's to steer, whoever asks) is LEFT WHERE IT STANDS: not steered, its place kept; the
+    // per-item results and `done` speak of the steered rows only. Required here and GUARDED, as this wrapper's other src
+    // modules are: a copy with no src/ beside it steers NOTHING and says so (it fails closed, the rule typed nowhere here).
+    let gate = null; try { gate = require(path.join(__dirname, '..', '..', 'src', 'queue-chips.js')).queueRowSteerable; } catch { gate = null; }
+    const listed = new Map(queueItemsFrom(data).map((row) => [row.id, row]));
+    const mine = typeof gate === 'function' ? data.filter((q) => gate(listed.get(asString(q?.id)))) : [];
+    if (data.length && !mine.length) {
+      // NOTHING MAY BE STEERED (an older page's «Steer all» over frames alone, or no gate): ONE result, no per-item one before it
+      const reason = typeof gate === 'function' ? 'frames-only' : 'no-gate';
+      const detail = reason === 'frames-only'
+        ? 'every queued message was sent by another agent or by VibeSpace, not yours to steer — they stay queued and run after this turn'
+        : 'this wrapper could not load its steer rule (src/queue-chips.js), so it steers nothing — every message stays queued and runs after this turn';
+      log(`steer-all steered nothing (${reason}): ${detail}`);
+      emitTaskEvent('queue_op_result', { op, id, ok: false, reason, detail });
+      await refreshQueue();
+      return;
+    }
     let done = 0;
-    for (const item of data) {
+    for (const item of mine) {
       const r = await steerOne(item);
       emitTaskEvent('queue_op_result', { ...r, op: 'steer', batch: 'steer-all' });
       if (!r.ok) {
@@ -2613,7 +2632,7 @@ async function handleQueueOp(msg) {
         // "review" — so a compact turn was refused twice, once wrongly
         // (round-1 review). The abort stays in the journal, where an operator
         // reading the wrapper log wants it.
-        log(`steer-all aborted after ${done}/${data.length}: ${r.reason}${r.detail ? ' — ' + r.detail : ''}`);
+        log(`steer-all aborted after ${done}/${mine.length}: ${r.reason}${r.detail ? ' — ' + r.detail : ''}`);
         await refreshQueue();
         return;
       }

@@ -1414,7 +1414,9 @@ function handleQueueOp(msg) {
     const [moved] = promptQueue.splice(idx, 1);
     promptQueue.unshift(moved);
     record('queue_op_result', { op, id, ok: true, msg_id: moved.opts?.msgId || '' }); publishQueue();
-    if (stopRunningTurn('steer', moved.id)) notice('info', 'Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and your message runs now on the same conversation.', 'steer-restart');
+    // its words (B-f3d9's last piece, 主开发 r10886): what a steer does on this harness, true for whoever reads it — an older page
+    // could still steer a peer's frame, so the message is «the steered message», never «your message»
+    if (stopRunningTurn('steer', moved.id)) notice('info', 'Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.', 'steer-restart');
     return;
   }
   if (op === 'reorder') {
