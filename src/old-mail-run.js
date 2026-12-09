@@ -29,9 +29,12 @@ function keptBodyLanding(rec, html, fact) {
 
 /** the ENDS a mail can have (M3): its own, kept in the run's state; «kept» is no end — it is the cache's part itself */
 const ENDS = Object.freeze(['gone', 'plain-found', 'over', 'removed', 'outside', 'refused']);
+/** r10434 (U3a, line 3): THE STATE's SIDE FAILS CLOSED — any end the state holds, even a name this build does not know (a typo, a name
+ *  a newer build wrote), is an END: the mail is never asked again, and the end line counts it under its own name. */
+function hasEnd(end) { return typeof end === 'string' && end !== ''; }
 /** the HOLDS (M3): the run stops where it is and asks nothing; none counts against a mail */
 const HOLDS = Object.freeze(['vault-locked', 'signin-dead', 'scope-narrowed', 'refresh-failed', 'rate-minute', 'rate-day', 'account-changed',
-  'pace-abort', 'store-error', 'disk-low', 'limit-set', 'history-bounded', 'vendor-refused']);
+  'pace-abort', 'store-error', 'disk-low', 'limit-set', 'history-bounded', 'account-unanswered', 'account-refused']);
 /** r10363 (3): THE PROVIDER's QUOTA AND RATE REASONS — each a HOLD, never a strike; each name as the provider's own published pages spell
  *  it (exact case): Gmail's «Resolve errors» page (403, domain usageLimits: rateLimitExceeded, userRateLimitExceeded, dailyLimitExceeded;
  *  domainPolicy), Google Calendar's error page (403, usageLimits: quotaExceeded), the APIs' ErrorReason enum (RATE_LIMIT_EXCEEDED,
@@ -39,7 +42,13 @@ const HOLDS = Object.freeze(['vault-locked', 'signin-dead', 'scope-narrowed', 'r
  *  legacy errors' reasons, the ErrorInfo reasons, the status name), a string or a list. */
 const RATE_MINUTE_REASONS = Object.freeze(['rateLimitExceeded', 'userRateLimitExceeded', 'RATE_LIMIT_EXCEEDED', 'RESOURCE_EXHAUSTED']);
 const RATE_DAY_REASONS = Object.freeze(['dailyLimitExceeded', 'quotaExceeded', 'RESOURCE_QUOTA_EXCEEDED']);
-const SCOPE_REASONS = Object.freeze(['insufficientPermissions', 'forbidden', 'domainPolicy']);
+/** r10434 (U3a, line 4, point 7): the scope row keeps only names a Google page gives for an ACCOUNT's reach — domainPolicy (Gmail's page)
+ *  and ACCESS_TOKEN_SCOPE_INSUFFICIENT (the ErrorReason enum: «the provided access token doesn't have at least one of the acceptable
+ *  scopes»). insufficientPermissions and forbidden are dropped: Gmail's page names neither, and the one Google page that spells both
+ *  (Cloud Storage's status codes) gives ONE resource's access — they take M4's road like any refusal no row names. */
+const SCOPE_REASONS = Object.freeze(['domainPolicy', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT']);
+/** r10434 (iii): the same unnamed refusal on this many DIFFERENT mails in a row, while the account answers, is the account's */
+const STREAK_AT = 3;
 /** M4 (r10280 (1)): an ODD answer counts against a mail only when a live read of the account followed it, once a pass, and at least
  *  STRIKE_GAP_MS after the one before (a bad minute at the vendor never ends a mail for good); at the third the mail ends «refused» */
 const REFUSE_AT = 3, STRIKE_GAP_MS = 15 * 60e3;
@@ -52,12 +61,16 @@ const HUB_ASKS_PER_MIN = 6;
  *  holds a part under its reserved name WITH its fact (r10363 (5): a part with no fact — a landing cut short — is not kept: owed; a part
  *  trimmed later is no longer there: owed again); `end` = its own end, if any */
 function owedOf({ maybe = false, keptPart = false, end = null } = {}) {
-  return maybe === true && keptPart !== true && !ENDS.includes(end);
+  return maybe === true && keptPart !== true && !hasEnd(end);
 }
 
 /** M3 — THE ONE TABLE: a reply → {cls: 'ok' | 'end' | 'hold' | 'odd', why}. `answer` = {ok: true} | {end: name} (judged by the caller from
- *  the reply: no formatted part → 'plain-found', past the byte bound → 'over', …) | {hold: name} (the hub's own door) | {status, reason}
- *  (the vendor's HTTP answer) | {error} (no answer: a transport failure). The vendor's OWN 404 for that id is «gone» — never the hub's. */
+ *  the reply: no formatted part → 'plain-found', past the byte bound → 'over', …) | {hold: name} (the hub's own door) | {code, status,
+ *  reason} (the vendor's answer: `code` = the ADAPTER's own judgement, its ChannelError code — 'not-found', 'auth-expired', 'rate-limited',
+ *  'forbidden', 'transport', 'vendor-error' — handed over, never re-typed (r10434, line 4)) | {error} (no answer: a transport failure).
+ *  An ABSENT field and a NULL one are both absent (r10434, line 3: a caller that fills defaults turns nothing into a hold). The vendor's
+ *  OWN 404 for that id is «gone» — never the hub's. A refusal (a 403, the adapter's «forbidden») that no row names — no reason, or a
+ *  reason no row holds — goes M4's road (odd, marked `refusal`, with its own `words`): the account's live read decides (r10431 (4)). */
 function classify(answer) {
   const a = answer && typeof answer === 'object' ? answer : {};
   if (a.ok === true) return { cls: 'ok', why: 'ok' };
@@ -65,19 +78,21 @@ function classify(answer) {
   if (typeof a.hold === 'string' && HOLDS.includes(a.hold)) return { cls: 'hold', why: a.hold };
   // r10363 (2) FAIL CLOSED: a hold or an end the table does not know (a typo, a new hub-side hold with no row, «refused» handed in as an
   // answer) is a HOLD by name — never an odd answer that would strike every mail for a hub-side reason
-  if (a.hold !== undefined) return { cls: 'hold', why: 'unknown-hold', name: String(a.hold) };
-  if (a.end !== undefined) return { cls: 'hold', why: 'unknown-end', name: String(a.end) };
-  const st = Number(a.status), reasons = (Array.isArray(a.reason) ? a.reason : [a.reason]).filter((r) => typeof r === 'string' && r !== '');
+  if (a.hold != null) return { cls: 'hold', why: 'unknown-hold', name: String(a.hold) };
+  if (a.end != null) return { cls: 'hold', why: 'unknown-end', name: String(a.end) };
+  const st = Number(a.status), code = typeof a.code === 'string' ? a.code : '';
+  const reasons = (Array.isArray(a.reason) ? a.reason : [a.reason]).filter((r) => typeof r === 'string' && r !== '');
   const any = (names) => reasons.some((r) => names.includes(r));
-  if (st === 404) return { cls: 'end', why: 'gone' };
-  if (st === 401) return { cls: 'hold', why: 'signin-dead' };
-  if (st === 429 || st === 403) {   // r10363 (3): the provider's quota and rate refusals are holds, a refusal with no reason too
+  if (code === 'not-found' || st === 404) return { cls: 'end', why: 'gone' };
+  if (code === 'auth-expired' || st === 401) return { cls: 'hold', why: 'signin-dead' };
+  if (code === 'rate-limited' || st === 429 || st === 403) {   // r10363 (3): the provider's quota and rate refusals are holds
     if (any(RATE_DAY_REASONS)) return { cls: 'hold', why: 'rate-day' };
-    if (st === 429 || any(RATE_MINUTE_REASONS)) return { cls: 'hold', why: 'rate-minute' };
-    if (any(SCOPE_REASONS)) return { cls: 'hold', why: 'scope-narrowed' };
-    if (reasons.length === 0) return { cls: 'hold', why: 'vendor-refused' };
+    if (code === 'rate-limited' || st === 429 || any(RATE_MINUTE_REASONS)) return { cls: 'hold', why: 'rate-minute' };
   }
-  return { cls: 'odd', why: Number.isFinite(st) && st > 0 ? `http-${st}` : 'no-answer' };   // a 5xx, a transport failure, any other answer
+  const refused = code === 'forbidden' || st === 403;
+  if (refused && any(SCOPE_REASONS)) return { cls: 'hold', why: 'scope-narrowed' };
+  if (refused) return { cls: 'odd', why: 'refused', refusal: true, words: reasons.join(' · ') };   // r10431 (4): M4's road, the live read decides
+  return { cls: 'odd', why: code === 'transport' ? 'no-answer' : Number.isFinite(st) && st > 0 ? `http-${st}` : 'no-answer' };   // a 5xx, a transport failure, any other answer
 }
 
 /** M4 (主开发 r10363 (1)) — MAY THIS MAIL BE ASKED NOW? THREE SEPARATE VISITS MEAN THREE ASKS: a mail set aside after its strike is NOT
@@ -86,25 +101,50 @@ function classify(answer) {
 function mayAsk(mail, { pass = 0, now = 0 } = {}) {
   const m = mail || {};
   if (m.lastStrikeAt === null || m.lastStrikeAt === undefined) return { go: true };
-  const until = Number(m.lastStrikeAt) + STRIKE_GAP_MS;
+  const at = Math.min(Number(m.lastStrikeAt), Number(now));   // r10434 (U3a, line 1): a strike time later than now (a clock set back) counts as now
+  const until = at + STRIKE_GAP_MS;
   if (m.lastStrikePass === pass) return { wait: 'set-aside', until, why: 'same-pass' };
   if (Number(now) < until) return { wait: 'set-aside', until, why: 'gap' };
   return { go: true };
 }
 
+/** r10434 (U3a, line 1): THE CLAMP the caller writes back (U3b, at the state's load and whenever a verdict met one): a strike time later
+ *  than now becomes now, so a clock set back holds a mail at most one gap — never for as long as the clock was set back. → the mail */
+function clampFuture(mail, now = 0) {
+  const m = mail || {};
+  if (m.lastStrikeAt === null || m.lastStrikeAt === undefined || !(Number(m.lastStrikeAt) > Number(now))) return m;
+  return { ...m, lastStrikeAt: Number(now) };
+}
+
+/** r10434 (iii) — THE ROW OF UNNAMED REFUSALS: classify's answer for the ask just made → the row as it stands after it (null: broken). Only
+ *  an unnamed refusal (classify's `refusal`) keeps a row; any other answer — kept, an end, a hold, any other odd reply — breaks it. */
+function streakOf(streak, c) {
+  return c && c.cls === 'odd' && c.refusal === true ? (streak || null) : null;
+}
+
 /** M4 — AFTER AN ODD ANSWER and the live read the run asked for it: `mail` = {strikes, lastStrikeAt, lastStrikePass}; `liveOk` = the live
- *  read answered; `pass` = the walk's pass; `now` = the placed instant → {mail, next: 'hold' | 'aside' | 'refused', notBefore?}. A failed
- *  live read is a HOLD (the account does not reply now) and counts nothing. A strike counts only where mayAsk let the ask go (once a pass,
- *  STRIKE_GAP_MS after the one before); struck, the mail is set ASIDE until `notBefore` — nextOf never hands it out before then. */
-function afterOdd(mail, { liveOk = false, pass = 0, now = 0 } = {}) {
+ *  read answered; `pass` = the walk's pass; `now` = the placed instant; `id` = the mail's id; `c` = classify's answer; `streak` = the row
+ *  streakOf left → {mail, next: 'hold' | 'aside' | 'refused', notBefore?, why?, words?, restore?, streak}. A failed live read is a HOLD
+ *  («account-unanswered») and counts nothing. A strike counts only where mayAsk let the ask go (once a pass, STRIKE_GAP_MS after the one
+ *  before); struck, the mail is set ASIDE until `notBefore` — nextOf never hands it out before then. r10434 (iii): THE SAME UNNAMED REFUSAL
+ *  ON THREE DIFFERENT MAILS IN A ROW, while the account answers, is the ACCOUNT's: the run HOLDS («account-refused», by the refusal's own
+ *  `words`), the third mail is not struck, and `restore` hands back the row's earlier mails as they stood before their strikes (the caller
+ *  writes them: the streak's strikes are not counted). */
+function afterOdd(mail, { liveOk = false, pass = 0, now = 0, id = null, c = null, streak = null } = {}) {
   const m = { strikes: 0, lastStrikeAt: null, lastStrikePass: null, ...(mail || {}) };
-  if (liveOk !== true) return { mail: m, next: 'hold' };
+  if (liveOk !== true) return { mail: m, next: 'hold', why: 'account-unanswered', streak: null };
+  const refusal = c && c.cls === 'odd' && c.refusal === true;
+  const key = String(id), words = refusal ? String(c.words || '') : '';
+  const same = refusal && streak && streak.words === words && !streak.ids.includes(key);
+  const row = refusal ? (same ? streak : { words, ids: [], before: {} }) : null;
+  if (row && row.ids.length + 1 >= STREAK_AT) return { mail: m, next: 'hold', why: 'account-refused', words, restore: row.before, streak: null };
   const counts = mayAsk(m, { pass, now }).go === true;
-  if (!counts) return { mail: m, next: 'aside', notBefore: Number(m.lastStrikeAt) + STRIKE_GAP_MS };
+  if (!counts) return { mail: m, next: 'aside', notBefore: Math.min(Number(m.lastStrikeAt), Number(now)) + STRIKE_GAP_MS, streak: row };
   const strikes = m.strikes + 1;
   const out = { ...m, strikes, lastStrikeAt: Number(now), lastStrikePass: pass };
-  if (strikes >= REFUSE_AT) return { mail: { ...out, end: 'refused' }, next: 'refused' };
-  return { mail: out, next: 'aside', notBefore: Number(now) + STRIKE_GAP_MS };
+  const next = row ? { words, ids: [...row.ids, key], before: { ...row.before, [key]: m } } : null;
+  if (strikes >= REFUSE_AT) return { mail: { ...out, end: 'refused' }, next: 'refused', streak: next };
+  return { mail: out, next: 'aside', notBefore: Number(now) + STRIKE_GAP_MS, streak: next };
 }
 
 /** M5 — THE PLACE KEPT for a restart: in the walk's order, the first mail with neither its part kept nor an end of its own; a mail passed
@@ -112,7 +152,7 @@ function afterOdd(mail, { liveOk = false, pass = 0, now = 0 } = {}) {
  *  length when every mail has its end) */
 function placeOf(order) {
   const list = Array.isArray(order) ? order : [];
-  for (let i = 0; i < list.length; i++) { const x = list[i] || {}; if (!(x.keptPart === true || ENDS.includes(x.end))) return i; }
+  for (let i = 0; i < list.length; i++) { const x = list[i] || {}; if (!(x.keptPart === true || hasEnd(x.end))) return i; }
   return list.length;
 }
 /** M4 + M5 (主开发 r10363 (1)) — THE NEXT ASK: `order` = the set in the walk's order, each {keptPart, end, mail}; `pass` = the walk's pass
@@ -121,15 +161,21 @@ function placeOf(order) {
  *  NOTHING, until the earliest of them may be asked (the module's own time, never a caller's pause) | {done: true} — every mail has its end */
 function nextOf(order, { pass = 0, now = 0 } = {}) {
   const list = Array.isArray(order) ? order : [];
-  const open = (x) => !(x.keptPart === true || ENDS.includes(x.end));
-  const owed = list.map((x0, i) => ({ x: x0 || {}, i })).filter(({ x }) => open(x));
-  if (owed.length === 0) return { done: true };
+  const open = (x) => !(x.keptPart === true || hasEnd(x.end));
+  let owed = 0;
   for (const p of [pass, pass + 1]) {
-    const askable = ({ x }) => mayAsk(x.mail, { pass: p, now }).go === true;
-    const hit = owed.find(askable);
-    if (hit) return { ask: hit.i, pass: p };
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i] || {};
+      if (!open(x)) continue;
+      owed++;
+      if (mayAsk(x.mail, { pass: p, now }).go === true) return { ask: i, pass: p };
+    }
+    if (owed === 0) return { done: true };
   }
-  return { wait: 'set-aside', until: Math.min(...owed.map(({ x }) => mayAsk(x.mail, { pass: pass + 1, now }).until)) };
+  // r10434 (U3a, line 3): the earliest time by a FOLD, never a spread — a very large owed set cannot throw
+  let until = Infinity;
+  for (let i = 0; i < list.length; i++) { const x = list[i] || {}; if (open(x)) until = Math.min(until, mayAsk(x.mail, { pass: pass + 1, now }).until); }
+  return { wait: 'set-aside', until };
 }
 /** M5 — THE END: written only when EVERY mail of the set has its own end (a kept part, found gone, found plain, refused, over, removed,
  *  outside) — never «still owed»; written ONCE (`written` = the run's state says it was). → {done, write, counts} */
@@ -139,7 +185,7 @@ function endOf(order, { written = false } = {}) {
   for (const x0 of Array.isArray(order) ? order : []) {
     const x = x0 || {};
     if (x.keptPart === true) counts.kept++;
-    else if (ENDS.includes(x.end)) counts[x.end]++;
+    else if (hasEnd(x.end)) counts[x.end] = (counts[x.end] || 0) + 1;
     else done = false;
   }
   return { done, write: done && written !== true, counts };
@@ -175,11 +221,13 @@ function coverageOf(scope, threadLabels) {
  *  read among them). `running` = the account the run is on now (null: none); `runningHeld` = that account's run is HELD now (r10363 (4):
  *  a held account GIVES UP the one running place, so one account on a long hold — a sign-in dead, a limit set, a query scope — never
  *  makes every other account wait for good); `asksLastMinute` = the hub's asks of this run in the last 60 s (the caller counts on its
- *  clock). → {go: true} | {wait: why} */
+ *  clock). → {go: true, running} | {wait: why}. r10434 (U3a, line 2): every go NAMES the running account, and the caller writes it —
+ *  the account let in while the running one is held BECOMES the running one, and the held one, when its hold lifts, waits behind it:
+ *  never two accounts at once. */
 function hubVerdict({ account = null, running = null, runningHeld = false, asksLastMinute = 0 } = {}) {
   if (running !== null && running !== account && runningHeld !== true) return { wait: 'another-account' };
   if (Number(asksLastMinute) >= HUB_ASKS_PER_MIN) return { wait: 'hub-minute' };
-  return { go: true };
+  return { go: true, running: account };
 }
 
 /** L1's FACT, derived from the vendor's reply of now (PURE): a NON-EMPTY plain part carried INLINE gives «plain» (the old ingest kept it
@@ -190,5 +238,5 @@ function factOf({ plainInline = null } = {}) {
 }
 
 module.exports = { KEPT_BODY_PREFIX, keptBodyName, isKeptBodyName, keptBodyLanding,
-  ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, REFUSE_AT, STRIKE_GAP_MS, COST, HUB_ASKS_PER_MIN,
-  owedOf, classify, mayAsk, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf };
+  ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, REFUSE_AT, STRIKE_GAP_MS, STREAK_AT, COST, HUB_ASKS_PER_MIN,
+  hasEnd, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf };
