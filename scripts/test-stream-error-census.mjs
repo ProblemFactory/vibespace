@@ -66,6 +66,12 @@
 //     no holder — red until its row; a pipeline reached through a helper is not followed
 //   · the readers' two other limits are CLOSED: a computed element compared by its text (a computed member is no plain node, and a receiver
 //     is the name exactly); a handler read back through the events module (getEventListeners: a read-back, taken off file-wide)
+//   · 主开发 r10953 T6, each left with its why: A PLAIN NODE THAT CAN THROW AND CANNOT WAIT — a name read before its declaration (the temporal
+//     dead zone), a member of nothing, a handler name that holds no function, the pipeline's own check of its arguments, the callback form
+//     called without its callback: each throws at once, in the creation's own statement or the next, with no wait between — a throw the
+//     caller sees, never a stream left running unheard past a turn; judging them would need the values, which a census of the text has
+//     not. A FUNCTION ARGUMENT THE PIPELINE ITSELF CALLS AT ONCE (a generator stage): the pipeline has attached before it runs. THE CALLEE
+//     OF THE NEXT STATEMENT's PIPELINE: read as a name by its import (G6), never evaluated as a value
 // Run: node scripts/test-stream-error-census.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -292,9 +298,16 @@ const TEMPLATES = Object.freeze([
   { id: 'next-link', what: 'the very next statement of its block: an error link on its name', positions: ['a link of its own chain in its statement', 'an earlier declarator of the hearing declaration', 'the receiver the link stands on', "an earlier link's argument", "the error link's handler"] },
   { id: 'next-pipeline', what: "the very next statement of its block: a pipeline handed its name (the stream module's own)", positions: ['a link of its own chain in its statement', 'an earlier declarator of the hearing declaration', 'a pipeline argument before the name', 'a pipeline argument after the name'] },
   { id: 'next-for-await', what: 'the very next statement of its block: a for-await over its name', positions: ['a link of its own chain in its statement'] },
-  { id: 'next-executor', what: "the very next statement of its block: a new Promise whose executor's FIRST act is an error link on its name", positions: ['a link of its own chain in its statement', 'an earlier declarator of the hearing declaration', 'another argument of the Promise', 'the receiver the link stands on', "an earlier link's argument", "the error link's handler"] },
+  { id: 'next-executor', what: "the very next statement of its block: a new Promise whose executor's FIRST act is an error link on its name", positions: ['a link of its own chain in its statement', 'an earlier declarator of the hearing declaration', 'another argument of the Promise', "the executor's parameters", 'the receiver the link stands on', "an earlier link's argument", "the error link's handler"] },
 ]);
-const HANDLER = "the error link's handler", RECEIVER = 'the receiver the link stands on';
+const HANDLER = "the error link's handler", RECEIVER = 'the receiver the link stands on', PARAMS = "the executor's parameters";
+// 主开发 r10953 (THE TINY FOLLOW, every rule refuses MORE): T1 the executor a plain function — a generator is no template; its parameters a
+// NAMED POSITION (a default, a pattern or a rest is not plain; a parameter carrying the stream's own name is not plain: the link would
+// stand on the resolver). T2 every link's LISTENER SLOT is a handler (a literal or a creation there throws before the error link attaches).
+// THIS_FOLLOW is off only inside heldAtTip, the red copy of the tip before it (d8b36e933)
+let THIS_FOLLOW = true;
+const LISTENER_SLOT = new WeakSet(), SHADOW = { type: "a parameter carrying the stream's name" };
+const slotArgs = (links) => { for (const l of links) if (l.arguments[1]) LISTENER_SLOT.add(l.arguments[1]); return links.flatMap((l) => l.arguments); };
 /** G3 — PLAIN, A CLOSED LIST: a name, a member of names (not computed), a literal, a function or arrow expression (not called), a counted
  *  stream creation (its callee and arguments plain: G3's question, decided — each is held by the same pipeline; ITS LIMITS says what a throw
  *  of its making leaves), a conditional of these. Anything else — an await, a yield, any other call or new, a sequence, an assignment, a
@@ -342,7 +355,7 @@ function linkOnName(e, name, src) {
   if (!ch || src(ch.receiver) !== name) return null;
   const k = ch.links.findIndex(isErrorLink);
   if (k < 0) return null;
-  return { at: { [RECEIVER]: [], "an earlier link's argument": ch.links.slice(0, k).flatMap((l) => l.arguments), [HANDLER]: ch.links[k].arguments.slice(1) }, hearers: [ch.links[k].arguments[1]] };
+  return { at: { [RECEIVER]: [], "an earlier link's argument": slotArgs(ch.links.slice(0, k)), [HANDLER]: ch.links[k].arguments.slice(1) }, hearers: [ch.links[k].arguments[1]] };
 }
 /** the hearing expression of the next statement (an expression statement's, or a declarator's init) → { id, at, hearers } | null */
 function hearingOf(e, name, src, nodes) {
@@ -354,9 +367,12 @@ function hearingOf(e, name, src, nodes) {
     if (i >= 0) return { id: 'next-pipeline', at: { 'a pipeline argument before the name': u.arguments.slice(0, i), 'a pipeline argument after the name': u.arguments.slice(i + 1) }, hearers: [INTERNAL] };
   }
   if (u && u.type === 'NewExpression' && u.callee.type === 'Identifier' && u.callee.name === 'Promise' && u.arguments[0] && (u.arguments[0].type === 'ArrowFunctionExpression' || u.arguments[0].type === 'FunctionExpression')) {
-    const b = u.arguments[0].body, first = b.type === 'BlockStatement' ? (b.body[0] && b.body[0].type === 'ExpressionStatement' ? b.body[0].expression : null) : b;
+    const ex = u.arguments[0];
+    if (THIS_FOLLOW && ex.generator) return null;   // r10953 T1: a generator as the executor — its body never runs: no template
+    const b = ex.body, first = b.type === 'BlockStatement' ? (b.body[0] && b.body[0].type === 'ExpressionStatement' ? b.body[0].expression : null) : b;
     const x = first ? linkOnName(first, name, src) : null;
-    if (x) return { id: 'next-executor', at: { 'another argument of the Promise': u.arguments.slice(1), ...x.at }, hearers: x.hearers };
+    const params = THIS_FOLLOW ? { [PARAMS]: ex.params.map((q) => (q.type === 'Identifier' && q.name === name ? SHADOW : q)) } : {};   // r10953 T1: a named position
+    if (x) return { id: 'next-executor', at: { 'another argument of the Promise': u.arguments.slice(1), ...params, ...x.at }, hearers: x.hearers };
   }
   return null;
 }
@@ -369,10 +385,10 @@ function grammarOf(c, nodes, text) {
     const ev = linkOf(cur._p && cur._p._p, cur);
     if (ev === null) break;
     const link = cur._p._p;
-    if (ev === 'error') return isErrorLink(link) ? { id: 'own-chain', at: { "an earlier link's argument": own.flatMap((l) => l.arguments), [HANDLER]: link.arguments.slice(1) }, hearers: [link.arguments[1]] } : null;
+    if (ev === 'error') return isErrorLink(link) ? { id: 'own-chain', at: { "an earlier link's argument": slotArgs(own), [HANDLER]: link.arguments.slice(1) }, hearers: [link.arguments[1]] } : null;
     own.push(link); cur = link;
   }
-  const ownArgs = own.flatMap((l) => l.arguments), par = cur._p;
+  const ownArgs = slotArgs(own), par = cur._p;
   if (par && par.type === 'CallExpression' && par.arguments.includes(cur) && streamPipeline(par, nodes)) {
     const i = par.arguments.indexOf(cur);
     return { id: 'pipeline', at: { 'a link of its own chain before it is handed on': ownArgs, 'a pipeline argument before it': par.arguments.slice(0, i), 'a pipeline argument after it': par.arguments.slice(i + 1) }, hearers: [INTERNAL] };
@@ -406,9 +422,11 @@ function grammarOf(c, nodes, text) {
 function heldOnTree(c, nodes, text) {
   const g = grammarOf(c, nodes, text);
   if (!g) return '';
-  for (const [pos, list] of Object.entries(g.at)) if (!list.every(pos === HANDLER ? handlerNode : plainNode)) return '';
+  for (const [pos, list] of Object.entries(g.at)) if (!list.every((n) => (pos === HANDLER || (THIS_FOLLOW && LISTENER_SLOT.has(n)) ? handlerNode : plainNode)(n))) return '';
   return takenOff(g.hearers, nodes) ? '' : g.id;
 }
+/** THE RED COPY OF THE TIP BEFORE THIS FOLLOW (d8b36e933, r10953): its judge, the tiny follow's rules off */
+const heldAtTip = (c, nodes, text) => { THIS_FOLLOW = false; try { return heldOnTree(c, nodes, text); } finally { THIS_FOLLOW = true; } };
 /** THE PREVIOUS FOURTH FORM (ffd842211, a flow judge: «its name, in its own run, before any wait or return») — kept ONLY as the walk's red
  *  copy (主开发 r10638: three rounds found the next hole in it) */
 function heldByFlow(c, nodes, text) {
@@ -548,6 +566,11 @@ ok(c16.writes.length === 1 && c16b.stdins.length === 1, '⑤ r10134 (b): a liste
 ok(c17.stdins.length === 1 && c17b.stdins.length === 0, '⑤ r10134 (b): a child\'s stdin is held by a listener in ITS OWN function (or one holding it) — another function\'s child of that name is RED', JSON.stringify({ c17: c17.stdins, c17b: c17b.stdins }));
 const c19 = red("function f(p) {\n  const s = fs.createReadStream(p);\n  s.on('error', g);\n}\n}\n");
 ok(!!c19.unread, '⑤ r10528 M1: a file the parser cannot read is RED by name (never a creation called held)', JSON.stringify(c19.unread));
+// 主开发 r10953 T5: THE TWO REDS THAT WERE MISSING — a local function named like the stream module's pipeline (and a re-export under that
+// name) holds nothing; a file that asks for a stream's error listeners (getEventListeners) turns a named-handler listener red
+const c20 = red("function pipeline(a, b) { return a.pipe(b); }\nconst s = fs.createReadStream(p);\nawait pipeline(s, res);\n"), c20b = red("const { pipeline } = require('./my-streams');\nawait pipeline(fs.createReadStream(p), res);\n");
+const c21 = red("const s = fs.createReadStream(p);\ns.on('error', onErr);\nconst ls = getEventListeners(s, 'error');\n"), c21b = red("const s = fs.createReadStream(p);\ns.on('error', onErr);\n");
+ok(c20.reads.length === 1 && c20b.reads.length === 1 && c21.reads.length === 1 && c21b.reads.length === 0, '⑤ r10953 T5: a LOCAL function named pipeline and a pipeline RE-EXPORTED from another module hold nothing — RED; a named handler in a file that ASKS for the stream\'s error listeners — RED (its held twin passes)', JSON.stringify({ c20: c20.reads, c20b: c20b.reads, c21: c21.reads, c21b: c21b.reads }));
 ok(c18.aliases.length === 1 && c18b.aliases.length === 1 && c18c.aliases.length === 1, '⑤ (b): an ALIAS, a renamed destructure and a computed name of a stream constructor are RED until their row', JSON.stringify({ c18: c18.aliases, c18b: c18b.aliases, c18c: c18c.aliases }));
 // ⑧ THE WALK (主开发 r10528 M1; its ONE question since r10638: IS ANYTHING BETWEEN the creation and its listener): programs BUILT from parts,
 // each one's TRUTH known by construction — HELD only when the stream is heard in its own statement (an error link on its own chain, a
@@ -666,6 +689,9 @@ console.log('⑧ the walk — built shapes, each with its truth by construction'
 // list, one built shape with truth «not held»; every template with only plain nodes (each plain kind in turn), «held». Its truth is its own
 // (it builds the shape; it never asks the judge's functions). Counts printed by template and position; a template or a position with no
 // shape built fails by name. ITS RED COPY (G5): this tip's judge, which passes the readers' shapes of this round
+// 主开发 r10953 (THE TINY FOLLOW): the executor's parameters are a position (T1: a default, a pattern, the stream's own name; a generator as
+// the executor its own shape), every link's listener slot a handler (T2: a literal or a creation there), every shape READ (T3), the judge's
+// positions read back against the data (T4) — each new shape RED in the red copy of the tip before (d8b36e933)
 console.log('⑨ the grammar\'s walk — every template, every position, every node kind that is not plain');
 {
   const NONPLAIN = [   // [kind, the snippet at an argument or a declarator ('g' stands for the plain value it wraps)]
@@ -683,26 +709,42 @@ console.log('⑨ the grammar\'s walk — every template, every position, every n
     'next-link': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nconst z1 = ${x[D]}, a1 = ${x[R]}.on('data', ${x[E]}).on('error', ${x[H]});`,
     'next-pipeline': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nconst z1 = ${x[D]}, a1 = await pipeline(${x['a pipeline argument before the name']}, s, ${x['a pipeline argument after the name']});`,
     'next-for-await': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nfor await (const c of s) { use(c); }`,
-    'next-executor': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nconst z1 = ${x[D]}, w1 = new Promise(async (ok, no) => { ${x[R]}.on('data', ${x[E]}).on('error', ${x[H]}); }, ${x['another argument of the Promise']});`,
+    'next-executor': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nconst z1 = ${x[D]}, w1 = new Promise(${x.__gen ? 'function* ' : 'async '}(${x[PARAMS]})${x.__gen ? '' : ' =>'} { ${x[R]}.on('data', ${x[E]}).on('error', ${x[H]}); }, ${x['another argument of the Promise']});`,
   };
   const ARG_POSITIONS = new Set([E, H, 'a pipeline argument before it', 'a pipeline argument after it', 'a pipeline argument before the name', 'a pipeline argument after the name', 'another argument of the Promise', 'a link of its own chain before it is handed on', 'a link of its own chain before the loop takes it', 'a link of its own chain in its statement']);
   const INSIDE_EXECUTOR = (tid, pos) => tid === 'next-executor' && (pos === R || pos === E || pos === H);
   const wrap = (body) => `const fs = require('fs');\nconst { pipeline } = require('stream/promises');\nasync function* run(p, q, o, k, f, g, h, x, X, tag, xs, y, a, b, i, use) {\n${body}\n}\n`;
-  const fill = (tpl, over) => Object.fromEntries(tpl.positions.map((pos) => [pos, over[pos] !== undefined ? over[pos] : pos === R ? 's' : pos === H ? 'h' : 'g']));
-  const says = (src, held) => { const j = judgeAll('walk/grammar.js', src, held); return !j.unread && j.sites.reads === 1 && j.reads.length === 0; };
-  const counts = {}, falseHeld = [], heldUnsaid = [], redFalse = [], skipped = [], noShape = [];
+  const fill = (tpl, over) => Object.fromEntries(tpl.positions.map((pos) => [pos, over[pos] !== undefined ? over[pos] : pos === R ? 's' : pos === H ? 'h' : pos === PARAMS ? 'ok, no' : 'g']));
+  // r10953 T3: A SHAPE THAT DOES NOT PARSE IS NOT A PASSED SHAPE — every built shape the judge read (never «unread»)
+  const unread = new Set();
+  const says = (src, held) => { const j = judgeAll('walk/grammar.js', src, held); if (j.unread) unread.add(src); return !j.unread && j.sites.reads === 1 && j.reads.length === 0; };
+  // r10953 T2: every link's LISTENER SLOT is a handler — the positions BUILD fills with a link's listener; T1: the executor's parameters
+  // take parameter fillers (a default that calls, an array pattern, the stream's own name), and the generator is its own shape
+  const LISTENER_POS = new Set([E, 'a link of its own chain before it is handed on', 'a link of its own chain before the loop takes it', 'a link of its own chain in its statement']);
+  const PARAM_NONPLAIN = [['a parameter with a default that calls', 'ok = x(), no'], ['an array pattern', '[ok], no'], ["a parameter carrying the stream's own name", 's, no']];
+  const counts = {}, falseHeld = [], heldUnsaid = [], redFalse = [], skipped = [], noShape = [], tipHeld = [], tipUnsaid = [];
+  const atTip = (shape, src) => { tipHeld.push(shape); if (!says(src, heldAtTip)) tipUnsaid.push(shape); };   // each T1 / T2 shape: the tip before said held
   let built = 0;
   for (const tpl of TEMPLATES) {
     const B = BUILD[tpl.id];
     if (!B) { noShape.push(`${tpl.id} (no builder)`); continue; }
     counts[tpl.id] = { held: 0 };
     for (const [pk, ps, fnable] of PLAINS) {   // «held»: every position plain (the handler: a plain node that can be a function)
-      const over = {}; for (const pos of tpl.positions) if (pos !== R) over[pos] = pos === H && !fnable ? 'h' : ps;
+      const over = {}; for (const pos of tpl.positions) if (pos !== R && pos !== PARAMS) over[pos] = (pos === H || LISTENER_POS.has(pos)) && !fnable ? 'h' : ps;
       const src = wrap(B(fill(tpl, over))); built++; counts[tpl.id].held++;
       if (!says(src, heldOnTree)) heldUnsaid.push(`${tpl.id} · all plain (${pk})\n${src}`);
     }
     for (const pos of tpl.positions) {
       counts[tpl.id][pos] = 0;
+      if (pos === PARAMS) {   // r10953 T1: the parameter list, its own fillers
+        for (const [nk, snip] of PARAM_NONPLAIN) { const src = wrap(B(fill(tpl, { [pos]: snip }))); built++; counts[tpl.id][pos]++; const shape = `${tpl.id} · ${pos} · ${nk}`; if (says(src, heldOnTree)) falseHeld.push(`${shape}\n${src}`); atTip(shape, src); }
+        continue;
+      }
+      if (LISTENER_POS.has(pos)) for (const [pk, ps, fnable] of PLAINS) {   // r10953 T2: a plain node that can be no function, at a listener slot
+        if (fnable) continue;
+        const src = wrap(B(fill(tpl, { [pos]: ps }))); built++; counts[tpl.id][pos]++; const shape = `${tpl.id} · ${pos} · ${pk} at a listener slot`;
+        if (says(src, heldOnTree)) falseHeld.push(`${shape}\n${src}`); atTip(shape, src);
+      }
       for (const [nk, snip] of NONPLAIN) {
         if (nk === 'a spread' && !ARG_POSITIONS.has(pos)) { skipped.push(`${tpl.id} · ${pos} · a spread (no argument there)`); continue; }
         if (nk === 'a yield' && INSIDE_EXECUTOR(tpl.id, pos)) { skipped.push(`${tpl.id} · ${pos} · a yield (the language refuses one inside the executor's own function)`); continue; }
@@ -715,9 +757,24 @@ console.log('⑨ the grammar\'s walk — every template, every position, every n
       if (!counts[tpl.id][pos]) noShape.push(`${tpl.id} · ${pos}`);
     }
   }
+  {   // r10953 T1: A GENERATOR AS THE EXECUTOR is no template (its body never runs)
+    const tpl = TEMPLATES.find((t) => t.id === 'next-executor'), x = fill(tpl, {}); x.__gen = true;
+    const src = wrap(BUILD['next-executor'](x)), shape = 'next-executor · a generator as the executor'; built++;
+    if (says(src, heldOnTree)) falseHeld.push(`${shape}\n${src}`); atTip(shape, src);
+  }
+  // r10953 T4: THE DATA IS READ BOTH WAYS — the positions the judge names for a template are exactly that template's positions in the data
+  const drift = [];
+  for (const tpl of TEMPLATES) {
+    const text = wrap(BUILD[tpl.id](fill(tpl, {}))), nodes = nodesOfAst(parseAst(text)), c = nodes.find((n) => n.type === 'CallExpression' && creationKind(n) === 'reads');
+    const g = c ? grammarOf(c, nodes, text) : null, judged = g ? Object.keys(g.at).sort() : [], data = [...tpl.positions].sort();
+    if (!g || g.id !== tpl.id || JSON.stringify(judged) !== JSON.stringify(data)) drift.push(`${tpl.id}: the judge ${g ? `${g.id} [${judged.join(' | ')}]` : 'no template'} · the data [${data.join(' | ')}]`);
+  }
   console.log(`  · ${built} shapes built over ${TEMPLATES.length} templates and ${TEMPLATES.reduce((n, x) => n + x.positions.length, 0)} positions; ${skipped.length} not buildable (said): ${[...new Set(skipped.map((s) => s.replace(/^.* · /, '')))].join('; ')}`);
   for (const tpl of TEMPLATES) console.log(`  · ${tpl.id} (${tpl.what}): held ${counts[tpl.id] ? counts[tpl.id].held : 0}; ${tpl.positions.map((pos) => `${pos} ${counts[tpl.id] ? counts[tpl.id][pos] : 0}`).join(' · ')}`);
   ok(noShape.length === 0, `⑨ G4: every template and every position of the grammar has shapes built (${TEMPLATES.length} templates)`, noShape.join(' | '));
+  ok(unread.size === 0, `⑨ r10953 T3: every built shape was READ by the judge — none unread, so none counted as a refused shape (${unread.size} unread)`, [...unread].slice(0, 2).join('\n---\n'));
+  ok(drift.length === 0, `⑨ r10953 T4: THE DATA READ BOTH WAYS — the positions the judge names for each of the ${TEMPLATES.length} templates are exactly the data's`, drift.join(' | '));
+  ok(tipHeld.length > 0 && tipUnsaid.length === 0, `⑨ r10953 T1 + T2 RED COPY — the tip before (d8b36e933) says held in each of the ${tipHeld.length} new shapes (the executor's parameters, a generator as the executor, a literal or a creation at a listener slot); this judge in none (above)`, tipUnsaid.join(' | '));
   ok(falseHeld.length === 0, `⑨ G4 THE GRAMMAR's WALK: over ${built} built shapes the census never says held where a position between holds a node that is not plain (${falseHeld.length})`, falseHeld.slice(0, 3).join('\n---\n'));
   ok(heldUnsaid.length === 0, `⑨ G4: every template with only plain nodes is called held — each plain kind in each template (${TEMPLATES.length * PLAINS.length})`, heldUnsaid.slice(0, 3).join('\n---\n'));
   const READERS = ["own-chain · an earlier link's argument · an await", 'pipeline · a pipeline argument after it · an await', 'next-pipeline · a pipeline argument before the name · an await', 'next-link · an earlier declarator of the hearing declaration · an await'];
