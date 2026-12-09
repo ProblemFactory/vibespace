@@ -2608,16 +2608,22 @@ console.log('\n⑮ a storage mount\'s own OAuth client, borrowed by a Gmail acco
     for (let i = 0; i < 60; i++) { let st_ = null; try { st_ = e.oauthStatus(flow.flowId); } catch { return null; } if (st_.done) return st_; await sleep(10); }
     return null;
   };
+  // r10483 (主开发): A WAIT IS ON A FACT WITH A NAMED BOUND — this part read the account's record a FIXED 40 or 60 ms after an act; at
+  // hotfix 439's hosted run (heavy 4/7) the engine had not yet written the ended re-authorize at 40 ms. Each read below waits until the
+  // record ON DISK says the fact it judges (or FACT_MS passes: then the leg is red with what it read), never a sleep
+  const FACT_MS = 5000;
+  const readRec = (dir, id) => { try { return recOf(dir, id) || null; } catch { return null; } };
+  const untilRec = async (dir, id, fact) => { const t0 = Date.now(); let r = readRec(dir, id); while (!fact(r) && Date.now() - t0 < FACT_MS) { await sleep(10); r = readRec(dir, id); } return r; };
   const eSaid = mkCfm(ENG, path.join(ROOT, 'cfm-said'));
   const sS = await eSaid.startOAuth({ kind: 'gmail', fromMount: P }); await landOn(eSaid, sS.flow, 'code-said');
   const kS = (await eSaid.connect('gmail', { flowId: sS.flowId, fromMount: P, name: 'said' })).adapter.id;
-  await sleep(40);
+  await untilRec(path.join(ROOT, 'cfm-said'), kS, (r) => !!(r && r.auth && r.auth.tokenEnc));   // the connect's record landed
   const raS = await eSaid.reauthorize(kS, {});
   const baseAt = recOf(path.join(ROOT, 'cfm-said'), kS).lastAuthAt; const fr0 = frames.length;
   // lane gmail-connect-wall: pending Gmail begins supersede each other now (one per kind) — the cap is reached with other
   // running flows on the engine's own consent machine (distinct ids, nothing listens), as many as the cap holds
   for (let i = 0; i < OLMOD.MAX_RUNNING_FLOWS; i++) await eSaid.oauth.begin({ id: `cap-filler-${i}`, mode: 'paste', label: 'filler', buildConsentUrl: () => 'https://consent.example.test/', exchange: async () => ({ ok: true }) });
-  await sleep(40);
+  await untilRec(path.join(ROOT, 'cfm-said'), kS, (r) => !!r && /ended to keep the number of open sign-ins/.test(r.lastAuthError || '') && r.lastAuthAt !== baseAt && frames.length > fr0);   // the ended re-authorize written and said
   const recS = recOf(path.join(ROOT, 'cfm-said'), kS); const cardS = eSaid.digest().adapters.find((a) => a.id === kS);
   ok(eSaid.oauth.status(raS.flow.flowId).cancelled === OLMOD.CAUSE_OVER_LIMIT && gateOf(/ended to keep the number of open sign-ins/.test(recS.lastAuthError || '')) && recS.lastAuthAt !== baseAt && cardS.flow === null && frames.length > fr0 && !!(recS.auth && recS.auth.tokenEnc), `verify r4: a re-authorize ended by the cap is SAID on the account (lastAuthError "${recS.lastAuthError}", lastAuthAt moved, ${frames.length - fr0} frame(s)), its token kept`);
   // (13) a vendor error that ECHOES the secret we sent — through the rebind (pending) path, the record's own flow and the
@@ -2627,13 +2633,14 @@ console.log('\n⑮ a storage mount\'s own OAuth client, borrowed by a Gmail acco
   const eEcho = ENG.create({ dataDir: path.join(ROOT, 'cfm-echo'), env: {}, broadcast: (m) => frames.push(m), fetch: fetchG, log: capLog, mountClients, userTodos: inboxR4 }); engines.push(eEcho);
   const sE = await eEcho.startOAuth({ kind: 'gmail', fromMount: P }); await landOn(eEcho, sE.flow, 'code-echo');
   const kE = (await eEcho.connect('gmail', { flowId: sE.flowId, fromMount: P, name: 'echo' })).adapter.id;
-  await sleep(40);
+  await untilRec(path.join(ROOT, 'cfm-echo'), kE, (r) => !!(r && r.auth && r.auth.tokenEnc));   // the connect's record landed
   // item 7 (store-writer follow-up): the disk census reads AFTER the owner's flush — the rebind's refusal is 60 ms old here,
   // and a copy of the secret the act put in the channels index would land half a second later
   const whereIs = (sec) => ({ frames: frames.filter((f) => JSON.stringify(f).includes(sec)).length, disk: (() => { const hits = unlandedUnder(path.join(ROOT, 'cfm-echo')); const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const q = path.join(d, f.name); if (f.isDirectory()) walk(q); else if (fs.readFileSync(q, 'latin1').includes(sec)) hits.push(path.relative(ROOT, q)); } }; walk(path.join(ROOT, 'cfm-echo')); return hits; })(), logs: logs.filter((l) => l.includes(sec)).length, inbox: todosR4.filter((x) => JSON.stringify(x).includes(sec)).length });
   frames.length = 0; logs.length = 0; echoSecret = true;
   const rbE = await eEcho.reauthorize(kE, { fromMount: D });   // the rebind: its consent under D's client, refused with an echo of D's secret
-  await landOn(eEcho, rbE.flow, 'code-echo-d'); await sleep(60);
+  await landOn(eEcho, rbE.flow, 'code-echo-d');
+  await untilRec(path.join(ROOT, 'cfm-echo'), kE, (r) => !!r && /\[client_secret withheld\]/.test(r.lastAuthError || ''));   // the rebind's refusal written (the census below flushes the rest)
   // item 7 (store-writer follow-up): the census looks for the secret this rebind SENT, read off the fake vendor's own record
   // of the exchange — mount D's client was edited twice above (r3: the edited, then the third secret), so DSEC (its first
   // secret) never rode this flow and a census for it could not see the echo land anywhere (measured: the third secret in
@@ -2641,8 +2648,10 @@ console.log('\n⑮ a storage mount\'s own OAuth client, borrowed by a Gmail acco
   const sentD = String(((calls.filter((c) => c.form && c.form.code === 'code-echo-d').pop() || {}).form || {}).client_secret || '');
   const wD = whereIs(sentD || DSEC); const recE1 = recOf(path.join(ROOT, 'cfm-echo'), kE);
   ok(sentD.length >= 8 && wD.frames === 0 && wD.disk.length === 0 && wD.logs === 0 && wD.inbox === 0 && verdictOf(/\[client_secret withheld\] was rejected \(fake vendor echo\)/.test(recE1.lastAuthError || '')), `verify r4 (rebind): the vendor's echo of the borrowed secret is WITHHELD by value — no frame, no file, no log line carries it; the vendor's other words stay ("${recE1.lastAuthError}")`, JSON.stringify({ sent: sentD ? `${sentD.slice(0, 7)}… (${sentD.length} chars)` : 'NO client_secret recorded for code-echo-d', ...wD }));
+  const atP = (readRec(path.join(ROOT, 'cfm-echo'), kE) || {}).lastAuthAt;
   const rsE = await eEcho.reauthorize(kE, { fromMount: P });   // the record's own flow (same id: the secret re-copied in place)
-  await landOn(eEcho, rsE.flow, 'code-echo-p'); await sleep(60);
+  await landOn(eEcho, rsE.flow, 'code-echo-p');
+  await untilRec(path.join(ROOT, 'cfm-echo'), kE, (r) => !!r && r.lastAuthAt !== atP && /\[client_secret withheld\]/.test(r.lastAuthError || ''));   // this flow's own refusal written
   const wP = whereIs(CSEC);
   ok(wP.frames === 0 && wP.disk.length === 0 && wP.logs === 0 && verdictOf(/\[client_secret withheld\]/.test(recOf(path.join(ROOT, 'cfm-echo'), kE).lastAuthError || '')), 'verify r4 (the record\'s own flow): the same — withheld everywhere', JSON.stringify(wP));
   echoSecret = false;
