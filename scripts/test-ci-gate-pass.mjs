@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// THE RELEASE GATE'S OWN GATE, PART 10 OF 10 — THE ONE PASS AND ITS THREE READERS (主开发 r10415 / r10428, lane bl-ci, 2026-12-09).
+// THE RELEASE GATE'S OWN GATE, PART 10 OF 11 — THE ONE PASS AND ITS THREE READERS (主开发 r10415 / r10428, lane bl-ci, 2026-12-09).
 // test-ci-gate read about 9 s alone on three tips, one UTC reading at 11.5 s, against a row stale at 6.9 s. A never-lined probe
 // (e4d32be92) read where the seconds went. §2 tier hygiene's own legs took about 1.6 s. THE ONE PASS — the acorn pass over every
 // script under scripts/ (1991 at a389b3e3d) for §2k, §2m and §2p — took 4159 / 4201 ms; the section profile charged it to §2, since

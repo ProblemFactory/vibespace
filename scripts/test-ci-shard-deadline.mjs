@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // test-ci-shard-deadline — THE SHARD LAW's moving parts (主开发 r9739 / r9742 (7) / (10), lane bl-ci, 2026-12-07), end to end: a hosted
 // heavy shard ENDS INSIDE its job's bound by its own word, and the runner-time refresh lowers a time only on two readings. Its pure law
-// (the packing by need, the census against the bound) is test-ci-gate-shards §8c; here the CLI runs, each a child of its own, all at once:
+// (the packing by need, the census against the bound) is test-ci-gate-hosts §8c; here the CLI runs, each a child of its own, all at once:
 //   · the job's deadline, pure, the clock handed in: start / second try / stop, and the running reading's one line;
 //   · on stub repositories (the real ci.mjs, a `node -e 0` build, a ci.yml stating the bound, the job's start handed in as VS_CI_JOB_T0):
 //     past the stop — no build, no suite, OUT OF TIME (exit 1, red, never green); a PLACED slow suite (its runner time in the stub's own

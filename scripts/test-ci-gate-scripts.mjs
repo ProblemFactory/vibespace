@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// THE RELEASE GATE'S OWN GATE, PART 9 OF 10 — THE WALL-CLOCK CENSUS (row B-54a9, 主开发 r2572 (6) carried out by r4734, lane bl-ci,
+// THE RELEASE GATE'S OWN GATE, PART 9 OF 11 — THE WALL-CLOCK CENSUS (row B-54a9, 主开发 r2572 (6) carried out by r4734, lane bl-ci,
 // 2026-11-26; re-formed on the train 2.369.423 by 主开发 r5621, 2026-11-28). r2572 (6) ruled: if the census alone still read over ten seconds after its items (3) and (5), it becomes a fast suite
 // of its own, with a pin in test-ci-gate that the suite exists and holds it. §2e is here, keeping its number, so the tree's notes
 // «test-ci-gate §2e» find it in this file. Its first form moved THE ONE PASS with all four of its readers (§2e, §2k, §2m, §2p) and
