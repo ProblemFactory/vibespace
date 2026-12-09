@@ -95,6 +95,13 @@
 //      conversation RESUMES through the real create path (the stub echoes --resume's id and logs that run's stdin
 //      apart), the reply is its FIRST user input, the conversation is live under ONE session, its window opens on
 //      the page showing the reply, the toast says so, the item is resolved by the reply
+// 主开发 r10866 / r10869 (lane card-door-in-chat) — A PRESS SAYS WHAT IT SAW:
+//   ㉒ after ㉑: a page that did not repaint presses on the copy its row DREW — ✓, its Undo, ✕, ↺, a typed reply, a chip (the
+//      page holding the refiled item but not its paint), the setting press, «Mark all seen», «Mark all read», the browser grant:
+//      each REFUSED on an item refiled since (nothing changed, sent, applied or granted), the row / head says ONE line, its control
+//      lands; RED A (today's model, no digest) and RED B (today's panel: the chip's label off the list) land on the refiled items
+//      r10911: a press whose answer is held says it works (aria-busy, «Working…»), a second press of it sends nothing, another row's
+//      ✓ lands meanwhile, the answer ends it; RED B (today's panel) says nothing and posts twice
 // Requires google-chrome (SKIP without). Run: node scripts/test-inbox-reply-ui.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -104,6 +111,7 @@ import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, vncEnv, takeCspReports, realClicker, CHROME_STORE, relayBroadcastJs, CHROME_QUIET } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { buildPatchedBundle } from './pairing-ui-harness.mjs';   // ㉒: today's road, a patched client bundle served to this page
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -1131,6 +1139,320 @@ try {
     check('the item is resolved by the reply (the reply kept on it)', verdictOf(store21.resolved.some((i) => i.id === HOSTILE_ID && i.resolvedBy === 'reply' && i.reply && i.reply.text === REOPEN_REPLY)), store21.resolved.find((i) => i.id === HOSTILE_ID));
     check('no uncaught page exceptions through the reopen', pageErrors.length === 0, pageErrors.slice(0, 3));
     try { if (wid) liveWs.send(JSON.stringify({ type: 'kill', sessionId: wid })); } catch {}
+  }
+
+  // ── ㉒ A PRESS SAYS WHAT IT SAW (主开发 r10866 / r10869, lane card-door-in-chat) ──
+  // a page that did not repaint (a phone that wakes, a tab not redrawn) presses on the copy its row DREW: every door is asked with
+  // that copy's digest and refuses an item that moved since — nothing changed, sent or applied — and the row says ONE line in its
+  // place. Each door: the stale press refused, then its control (the item as it stands) landing; then the SAME scenarios on TODAY's
+  // road (a patched bundle that sends no digest — RED A; today's panel, whose chip reads its label off the list at the press — RED B)
+  // land on the refiled item: the legs can go red.
+  console.log('㉒ a press says what it saw: every For-you door refuses a press on an item that moved since its row drew it (and its RED on today\'s road)');
+  {
+    const S = (x) => JSON.stringify(x);
+    const MOVED = 'This changed since you looked — nothing was done; read it again';
+    const itemOf = async (id) => { const s = await storeNow(); return s.open.find((i) => i.id === id) || s.resolved.find((i) => i.id === id) || null; };
+    const post = async (url, body) => (await fetch(`http://127.0.0.1:${PORT}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const clearTray = async () => { const s = await storeNow(); const ids = s.open.map((i) => i.id); for (let k = 0; k < ids.length; k += 200) await post('/api/user-todos/resolve-many', { ids: ids.slice(k, k + 200), status: 'dismissed' }); };
+    // THE STALE PAGE: the page keeps back the store's broadcasts (its row stays as it was drawn) while the item is refiled on the hub
+    const HOLD = `(() => { const w = app.ws; if (!w.__d0) { w.__d0 = w._dispatch.bind(w); w._dispatch = (d) => { if (window.__hold && d && d.type === 'user-todos-updated') return; w.__d0(d); }; } window.__hold = true; return true; })()`;
+    const RELEASE = `(() => { window.__hold = false; return true; })()`;
+    const openTray = async () => { if (await evalJs(`document.getElementById('user-todos-popup').classList.contains('hidden') === false`)) return true; await evalJs(`document.getElementById('taskbar-user-todos').click(); true`); return waitFor(`document.getElementById('user-todos-popup').classList.contains('hidden') === false`, 5000); };
+    const rowReady = (id, extra = '') => waitFor(`(() => { const r = document.querySelector(${S(rowSel(id))}); return !!r && !!r.dataset.shown${extra ? ` && !!r.querySelector(${S(extra)})` : ''}; })()`, 8000);
+    const click = (sel) => evalJs(`(() => { const e = document.querySelector(${S(sel)}); if (!e) return false; e.click(); return true; })()`);
+    const lineOn = (id) => waitFor(`((document.querySelector(${S(rowSel(id) + ' .ut-moved')}) || {}).textContent || '') === ${S(MOVED)}`, 6000);
+    const rowSays = (id, w) => waitFor(`((document.querySelector(${S(rowSel(id))}) || {}).textContent || '').includes(${S(w)})`, 6000);
+    const boot = async () => { await evalJs(RELEASE).catch(() => {}); await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await waitApp(); await sleep(1200); return openTray(); };
+    const pageJson = (url, method, body) => evalJs(`fetch(${S(url)}, { method: ${S(method)}, headers: { 'Content-Type': 'application/json' }, body: ${S(JSON.stringify(body))} }).then((r) => r.json()).catch((e) => ({ error: String(e) }))`);
+    const getUse = (pid) => evalJs(`fetch(${S('/api/browser/profiles/' + encodeURIComponent(pid) + '/use')}).then((r) => r.json())`);
+    const mineIn = (u) => !!(u && u.use && u.use.mode === 'only' && (u.use.who || []).some((w) => w.kind === 'session' && w.sessionId === sid));
+    const lastFrame = () => { const f = stdinFrames(); return f.length ? f[f.length - 1] : ''; };
+    // ONE SCENARIO per door — `today`: the press is expected to LAND on the refiled item (the RED); else refused, then its control lands
+    const D = {};
+    D.done = async (tag, today) => {
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const id = (await fileItem(token, { text: `S22${tag} ship the patch now?`, detail: 'the build is green', urgency: 'high' })).item.id;
+      await rowReady(id, '.ut-done');
+      await evalJs(HOLD);
+      await fileItem(token, { text: `S22${tag} ship the patch now?`, detail: 'NEW: the build went red — roll back?', urgency: 'high' });
+      await sleep(400);
+      const pressed = await click(rowSel(id) + ' .ut-done');
+      await sleep(900);
+      const st = (await itemOf(id)).status;
+      if (today) return { id, pressed, landed: st === 'done' };
+      const line = await lineOn(id), words = await rowSays(id, 'NEW: the build went red');
+      await evalJs(RELEASE);
+      const ctl = await click(rowSel(id) + ' .ut-done');
+      const ok2 = await waitFor(`fetch('/api/user-todos').then((r) => r.json()).then((d) => d.todos.resolved.some((i) => i.id === ${S(id)} && i.status === 'done'))`, 6000);
+      return { id, pressed, refused: st === 'open', line, words, control: ctl && ok2 };
+    };
+    D.undo = async (id, today) => {   // the ✓'s Undo toast: another client re-stamped the item since (done → dismissed); the Undo carries what ITS press left
+      // the ✓'s toast is up and its own read of the item as the ✓ left it (the Undo's digest) has landed BEFORE the other client acts
+      const toast = await waitFor(`[...document.querySelectorAll('#global-toasts .global-toast button')].some((x) => x.textContent.trim() === 'Undo')`, 6000);
+      await sleep(1500);
+      await post('/api/user-todos/resolve-many', { ids: [id], status: 'dismissed' });
+      await sleep(500);
+      const pressed = await evalJs(`(() => { const b = [...document.querySelectorAll('#global-toasts .global-toast button')].reverse().find((x) => x.textContent.trim() === 'Undo'); if (!b) return false; b.click(); return true; })()`);
+      await sleep(1000);
+      const st = (await itemOf(id)).status;
+      return today ? { toast, pressed, landed: st === 'open' } : { toast, pressed, refused: st === 'dismissed' };
+    };
+    D.dismiss = async (tag, today) => {
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const id = (await fileItem(token, { text: `S22${tag} drop the cache?`, detail: 'it is 2 GB', urgency: 'high' })).item.id;
+      const ready = await rowReady(id, '.ut-dismiss');
+      await evalJs(HOLD);
+      await fileItem(token, { text: `S22${tag} drop the cache?`, detail: 'NEW: it holds the only copy of the logs', urgency: 'high' });
+      await sleep(400);
+      const pressed = await click(rowSel(id) + ' .ut-dismiss');
+      await sleep(900);
+      const st = (await itemOf(id)).status;
+      if (today) return { id, ready, pressed, landed: st === 'dismissed' };
+      const line = await lineOn(id);
+      await evalJs(RELEASE);
+      return { id, pressed, refused: st === 'open', line };
+    };
+    D.reopen = async (tag, today) => {   // a resolved row's ↺: another client re-stamped it since (done → dismissed)
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const id = (await fileItem(token, { text: `S22${tag} rotate the key?`, urgency: 'high' })).item.id;
+      const ready = await rowReady(id, '.ut-done');
+      await click(rowSel(id) + ' .ut-done');
+      const ready2 = await rowReady(id, '.ut-reopen');
+      await sleep(400);
+      await evalJs(HOLD);
+      await post('/api/user-todos/resolve-many', { ids: [id], status: 'dismissed' });
+      await sleep(400);
+      const pressed = await click(rowSel(id) + ' .ut-reopen');
+      await sleep(900);
+      const st = (await itemOf(id)).status;
+      await evalJs(RELEASE);
+      return today ? { id, ready, ready2, pressed, landed: st === 'open' } : { id, ready, ready2, pressed, refused: st === 'dismissed' };
+    };
+    D.reply = async (tag, today) => {
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const id = (await fileItem(token, { text: `S22${tag} which region?`, detail: 'eu or us', urgency: 'high' })).item.id;
+      await rowReady(id, '.ut-reply-btn');
+      await click(rowSel(id) + ' .ut-reply-btn');
+      await waitFor(`!!document.querySelector(${S(rowSel(id) + ' .ut-reply textarea')})`, 4000);
+      const WORDS = `S22${tag} eu, please`;
+      await evalJs(`(() => { const ta = document.querySelector(${S(rowSel(id) + ' .ut-reply textarea')}); ta.focus(); ta.value = ${S(WORDS)}; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await evalJs(HOLD);
+      await fileItem(token, { text: `S22${tag} which region?`, detail: 'NEW: eu is closed — us or asia?', urgency: 'high' });
+      await sleep(400);
+      const before = stdinFrames().length;
+      const pressed = await click(rowSel(id) + ' .ut-reply-send');
+      await sleep(1500);
+      const sent = stdinFrames().length > before;
+      if (today) return { id, pressed, landed: sent };
+      const line = await lineOn(id), kept = (await evalJs(`(document.querySelector(${S(rowSel(id) + ' .ut-reply textarea')}) || {}).value || ''`)) === WORDS;
+      await evalJs(RELEASE);
+      const ctl = await click(rowSel(id) + ' .ut-reply-send');
+      const got = ctl && await waitFrames(before + 1, 6000) && lastFrame().endsWith(WORDS);
+      return { id, pressed, refused: !sent, line, kept, control: got };
+    };
+    // the chip: the page HOLDS the refiled item in its list but has not repainted (the list changed, no draw) — the person sees Alpha
+    D.chip = async (tag, today) => {
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const id = (await fileItem(token, { text: `S22${tag} which build?`, urgency: 'high', options: ['Alpha', 'Beta'] })).item.id;
+      await rowReady(id, '.ut-opt');
+      await evalJs(HOLD);
+      await fileItem(token, { text: `S22${tag} which build?`, urgency: 'high', options: ['Gamma', 'Delta'] });
+      await sleep(400);
+      const swapped = await evalJs(`(async () => { const d = await (await fetch('/api/user-todos')).json(); const nw = d.todos.open.find((i) => i.id === ${S(id)}); const t = app._inboxModel.todos; const k = t.open.findIndex((i) => i.id === ${S(id)}); if (k < 0 || !nw) return false; t.open[k] = nw; return true; })()`);
+      const shown = await evalJs(`[...document.querySelectorAll(${S(rowSel(id) + ' .ut-opt')})].map((c) => c.textContent.trim())`);
+      const before = stdinFrames().length;
+      const pressed = await click(rowSel(id) + ' .ut-opt[data-idx="0"]');
+      await sleep(1500);
+      const sent = stdinFrames().length > before ? lastFrame().split('\n\n').pop() : null;
+      await evalJs(RELEASE);
+      return { id, swapped, shown, pressed, sent, refused: sent === null, line: today ? false : await lineOn(id) };
+    };
+    // a LOWER (no «until») of one ceiling under its default, proposed, then proposed again lower — each run its own ceiling (a lowered
+    // one would make the next run's first proposal a raise, which needs an «until»)
+    D.setting = async (tag, today, { KEY, hi, lo }) => {
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const id = (await fileItem(token, { text: `S22${tag} lower the ceiling`, urgency: 'high', propose: `${KEY}=${hi}` })).item.id;
+      const ready = await rowReady(id, '.ut-action-setting');
+      await evalJs(HOLD);
+      await fileItem(token, { text: `S22${tag} lower the ceiling`, urgency: 'high', propose: `${KEY}=${lo}` });
+      await sleep(1000);   // the press arm (ARM_MS 700): the button sat still
+      const before = stdinFrames().length;
+      const pressed = await click(rowSel(id) + ' .ut-action-setting');
+      await sleep(1800);
+      const f = stdinFrames().length > before ? lastFrame() : '';
+      if (today) return { id, ready, pressed, landed: new RegExp(`to ${hi}\\b`).test(f) };
+      const line = await lineOn(id);
+      await evalJs(RELEASE);
+      await rowReady(id, '.ut-action-setting');
+      await sleep(1000);
+      const ctl = await click(rowSel(id) + ' .ut-action-setting');
+      const got = ctl && await waitFrames(before + 1, 8000) && new RegExp(`to ${lo}\\b`).test(lastFrame());
+      return { id, pressed, refused: !f, line, control: got };
+    };
+    D.seenAll = async (tag, today) => {   // «Mark all seen» on ONE band: one of its two rows refiled since the band was drawn
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const a = (await fileItem(token, { text: `S22${tag} seen one`, urgency: 'normal' })).item.id;
+      const b = (await fileItem(token, { text: `S22${tag} seen two`, urgency: 'normal' })).item.id;
+      await rowReady(a); await rowReady(b);
+      const sa = await waitFor(`(() => { const g = document.querySelector(${S(rowSel(a))})?.closest('.ut-band'); const x = g && g.querySelector(':scope > .ut-band-bar > .ut-seen-all'); return !!x && x.style.display !== 'none' && g.contains(document.querySelector(${S(rowSel(b))})); })()`, 6000);
+      await evalJs(HOLD);
+      await fileItem(token, { text: `S22${tag} seen two`, urgency: 'normal', detail: 'NEW: this one now needs your word' });
+      await sleep(400);
+      const pressed = await evalJs(`(() => { const g = document.querySelector(${S(rowSel(a))}).closest('.ut-band'); g.querySelector(':scope > .ut-band-bar > .ut-seen-all').click(); return true; })()`);
+      await sleep(1200);
+      const [ia, ib] = [await itemOf(a), await itemOf(b)];
+      await evalJs(RELEASE);
+      if (today) return { pressed, sa, landed: ia.status === 'dismissed' && ib.status === 'dismissed' };
+      const line = await waitFor(`[...document.querySelectorAll('#user-todos-popup .ut-band-moved')].some((x) => x.textContent === '1 changed since you looked — left as they are; read them again')`, 6000);
+      return { pressed, sa, refused: ia.status === 'dismissed' && ib.status === 'open', line };
+    };
+    D.readAll = async (tag, today) => {   // «Mark all read» on the notices: one refiled since the head chose the ids
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const n1 = (await fileItem(token, { text: `S22${tag} notice one`, kind: 'notice' })).item.id;
+      const n2 = (await fileItem(token, { text: `S22${tag} notice two`, kind: 'notice' })).item.id;
+      await openNotices();
+      await evalJs(`(() => { const c = [...document.querySelectorAll('#user-todos-popup .ut-chips > .ut-chip')].find((x) => (x.dataset.origin || x.dataset.o) === 'all'); if (c && !c.classList.contains('on')) c.click(); return true; })()`);
+      const ready = (await rowReady(n1)) && (await rowReady(n2));
+      await sleep(300);
+      await evalJs(HOLD);
+      await fileItem(token, { text: `S22${tag} notice two`, kind: 'notice', detail: 'NEW: the disk is at 98 %' });
+      await sleep(400);
+      const pressed = await click('#user-todos-popup .ut-read-all');
+      await sleep(1200);
+      const [i1, i2] = [await itemOf(n1), await itemOf(n2)];
+      await evalJs(RELEASE);
+      if (today) return { ready, pressed, landed: i1.status === 'done' && i2.status === 'done' };
+      const line = await waitFor(`((document.querySelector('#user-todos-popup .ut-notices-moved') || {}).textContent || '') === '1 changed since you looked — left as they are; read them again'`, 6000);
+      return { pressed, refused: i1.status === 'done' && i2.status === 'open', line };
+    };
+    D.grant = async (tag, today) => {   // r10869: the heaviest allowing press — the item's door asked FIRST, nothing written on a moved item
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const task = await pageJson('/api/tasks', 'POST', { title: `S22${tag} vendor group` });
+      const taskId = task && (task.task?.id || task.id);
+      const label = `S22${tag} Lark`;
+      const prof = await pageJson('/api/browser/profiles', 'POST', { label, use: { mode: 'only', who: [{ kind: 'task', id: taskId }] } });
+      const pid = prof && prof.profile && prof.profile.id;
+      const id = (await fileItem(token, { text: `S22${tag} share ${label} with me`, urgency: 'high', grant: `browser:${label}` })).item.id;
+      await rowReady(id, '.ut-action-grant');
+      await evalJs(HOLD);
+      await fileItem(token, { text: `S22${tag} share ${label} with me`, urgency: 'high', grant: `browser:${label}`, detail: 'NEW: only for the next hour' });
+      await sleep(1000);   // the press arm
+      const before = stdinFrames().length;
+      const pressed = await click(rowSel(id) + ' .ut-action-grant');
+      await sleep(1800);
+      const granted = mineIn(await getUse(pid)), told = stdinFrames().length > before;
+      await evalJs(RELEASE);
+      if (today) return { pid, pressed, landed: granted && told };
+      return { pid, pressed, refused: !granted && !told, line: await lineOn(id) };
+    };
+    // 主开发 r10911 — A PRESS THAT WAITS FOR ITS ANSWER SHOWS THAT IT WAITS: X's ✓ answer HELD (the page's own fetch holds that one POST);
+    // the control says it works (aria-busy, «Working…»); a second press of it sends nothing more; another row's ✓ taken meanwhile; the
+    // answer ends it — never a clock of the page's own
+    D.working = async (tag, today) => {
+      await openTray();   // the tray open (a toast's press — the Undo — is an outside click: it closed the popup)
+      const x = (await fileItem(token, { text: `S22${tag} hold my answer`, urgency: 'high' })).item.id;
+      const y = (await fileItem(token, { text: `S22${tag} the other one`, urgency: 'high' })).item.id;
+      await rowReady(x, '.ut-done'); await rowReady(y, '.ut-done');
+      await evalJs(`(() => { const f0 = window.__f22 || (window.__f22 = window.fetch); window.__held22 = []; window.__posts22 = 0; window.fetch = function (u, o) { if (String(u) === ${S('/api/user-todos/' + encodeURIComponent(x))} && o && o.method === 'POST') { window.__posts22++; return new Promise((res) => window.__held22.push(() => res(f0.call(window, u, o)))); } return f0.apply(window, arguments); }; return true; })()`);
+      const p1 = await click(rowSel(x) + ' .ut-done');
+      await sleep(300);
+      const busy = await evalJs(`(() => { const b = document.querySelector(${S(rowSel(x) + ' .ut-done')}); return !!b && b.getAttribute('aria-busy') === 'true' && b.classList.contains('ut-working') && b.title === 'Working…'; })()`);
+      await click(rowSel(x) + ' .ut-done');   // a second press of the SAME control while it works
+      await sleep(300);
+      const posts = await evalJs('window.__posts22');
+      const other = await click(rowSel(y) + ' .ut-done');   // ANOTHER control, taken meanwhile
+      const yDone = await waitFor(`fetch('/api/user-todos').then((r) => r.json()).then((d) => d.todos.resolved.some((i) => i.id === ${S(y)} && i.status === 'done'))`, 6000);
+      const stillBusy = await evalJs(`((document.querySelector(${S(rowSel(x) + ' .ut-done')}) || { getAttribute: () => null }).getAttribute('aria-busy')) === 'true'`);
+      await evalJs(`(() => { for (const r of window.__held22 || []) r(); window.__held22 = []; window.fetch = window.__f22; return true; })()`);
+      const ended = await waitFor(`!document.querySelector(${S(rowSel(x) + ' [aria-busy="true"]')})`, 6000);
+      const xDone = await waitFor(`fetch('/api/user-todos').then((r) => r.json()).then((d) => d.todos.resolved.some((i) => i.id === ${S(x)} && i.status === 'done'))`, 6000);
+      return { p1, busy, posts, other, yDone, stillBusy, ended, xDone, today };
+    };
+
+    await clearTray();
+    check('setup: the tray cleared of earlier legs, a fresh page, the tray open', verdictOf(await boot()));
+    const done = await D.done('a', false);
+    check('㉒ ✓ on a REFILED item from a page that did not repaint: REFUSED — the item stays open, its row redrawn as it stands with ONE line in its place (no toast, no dialog)', gateOf(done.pressed) && gateOf(done.refused) && gateOf(done.line) && verdictOf(done.words), done);
+    check('…its control: ✓ again on the row as it stands now — done', verdictOf(done.control), done);
+    const undo = await D.undo(done.id, false);
+    check('㉒ the Undo of that ✓ after another client re-stamped the item: REFUSED (it carried the item as ITS press left it) — the item stays dismissed', gateOf(undo.pressed) && verdictOf(undo.refused), undo);
+    const dis = await D.dismiss('a', false);
+    check('㉒ ✕ on a refiled item: REFUSED, the item stays open, the row says its line', gateOf(dis.pressed) && gateOf(dis.refused) && verdictOf(dis.line), dis);
+    const reo = await D.reopen('a', false);
+    check('㉒ ↺ on a resolved row another client re-stamped since: REFUSED — it stays dismissed', gateOf(reo.pressed) && verdictOf(reo.refused), reo);
+    const rep = await D.reply('a', false);
+    check('㉒ a typed reply to a refiled question: NOTHING sent, the box keeps the words, the row says its line', gateOf(rep.pressed) && gateOf(rep.refused) && gateOf(rep.line) && verdictOf(rep.kept), rep);
+    check('…its control: send again on the question as it stands — the conversation reads the words', verdictOf(rep.control), rep);
+    const chip = await D.chip('a', false);
+    check('㉒ THE CHIP (r10866 (2)): the page holds the refiled item (Gamma / Delta) but its row still shows Alpha / Beta — the press on «Alpha» sends NOTHING (neither Alpha to a question that moved nor Gamma, never seen), the row says its line', gateOf(chip.swapped) && gateOf(JSON.stringify(chip.shown).includes('Alpha')) && gateOf(chip.pressed) && gateOf(chip.refused) && verdictOf(chip.line), chip);
+    const set = await D.setting('a', false, { KEY: 'spend.unattendedPerIdentityHour', hi: 12, lo: 7 });
+    check('㉒ the setting press on a proposal refiled lower (12 → 7): judged BEFORE the value — nothing applied, nothing told, the row says its line', gateOf(set.pressed) && gateOf(set.refused) && verdictOf(set.line), set);
+    check('…its control: the row redrawn (7), pressed — 7 applied and told', verdictOf(set.control), set);
+    const seen = await D.seenAll('a', false);
+    check('㉒ «Mark all seen» on a band one of whose rows was refiled: the other dismissed, the refiled one LEFT OPEN — the band\'s head says «1 changed since you looked»', gateOf(seen.sa) && gateOf(seen.pressed) && gateOf(seen.refused) && verdictOf(seen.line), seen);
+    const ra = await D.readAll('a', false);
+    check('㉒ «Mark all read» with one notice refiled: the other read, the refiled one LEFT OPEN — the notices\' head says its line', gateOf(ra.pressed) && gateOf(ra.refused) && verdictOf(ra.line), ra);
+    const gr = await D.grant('a', false);
+    check('㉒ THE BROWSER GRANT (r10869) on a refiled ask: the item\'s door asked first — NO profile write, nothing told, the row says its line', !!gr.pid && gateOf(gr.pressed) && gateOf(gr.refused) && verdictOf(gr.line), gr);
+    const wk = await D.working('a', false);
+    check('㉒ r10911 A PRESS THAT WAITS SHOWS THAT IT WAITS: ✓ with its answer held — the control says it works (aria-busy, «Working…»), a second press of it sends nothing more (ONE POST), ANOTHER row\'s ✓ is taken meanwhile and lands, and the answer ends it (no clock of the page\'s own)', gateOf(wk.p1) && gateOf(wk.busy) && wk.posts === 1 && gateOf(wk.other) && gateOf(wk.yDone) && gateOf(wk.stillBusy) && gateOf(wk.ended) && verdictOf(wk.xDone), wk);
+    check('㉒ no uncaught page exceptions through the doors', pageErrors.length === 0, pageErrors.slice(0, 3));
+
+    // THE REDS — today's road on a patched bundle (outside the checkout, scripts/mutant-copy.mjs), served to this page by interception
+    const MUT = mutantCopies('inbox-reply-ui-22', repo);
+    const ACT = 'src/lib/user-todos-actions.js', PAN = 'src/lib/user-todos-panel.js';
+    const actSrc = fs.readFileSync(path.join(repo, ACT), 'utf8'), panSrc = fs.readFileSync(path.join(repo, PAN), 'utf8');
+    let todayA = actSrc;   // RED A — the model carries no digest anywhere (today's bodies; the grant writes without asking)
+    for (const [from, to] of [
+      ['JSON.stringify(shown ? { status, shown } : { status })', 'JSON.stringify({ status })'],
+      ['...(images ? { images } : {}), ...(shown ? { shown } : {}) })', '...(images ? { images } : {}) })'],
+      ["post('read-all', shown ? { ids: list, shown } : { ids: list })", "post('read-all', { ids: list })"],
+      [', ...(itemShown ? { item: rec.id, itemShown } : {}) };', ' };'],
+      ['    if (itemShown) {\n      const chk = await fetchJson(', '    if (false) {\n      const chk = await fetchJson('],
+    ]) { check(`RED A anchor (${ACT}): ${from.slice(0, 60)}`, todayA.split(from).length === 2); todayA = todayA.replace(from, to); }
+    let todayB = panSrc;   // RED B — today's panel: the chip reads its label off the list at the press; no digest on a reply or a band's batch
+    for (const [from, to] of [
+      ['      const rec = drawn;   // r10866: the label THIS chip drew', '      const rec = byId(id);   // TODAY: the list at the press'],
+      ["shown: row.dataset.shown || null };   // r10866: what the row drew", 'shown: null };'],
+      ["status: 'dismissed', ...(ids.shown && Object.keys(ids.shown).length ? { shown: ids.shown } : {}) })", "status: 'dismissed' })"],
+      ['    const track = (p) => (own ? model.trackWorking(id, key, p) : p);', '    const track = (p) => p;   // TODAY: no press says it works'],
+      ['    if (own && model.isWorking(id, key)) { e.preventDefault(); e.stopPropagation(); return; }\n', ''],
+    ]) { check(`RED B anchor (${PAN}): ${from.slice(0, 60)}`, todayB.split(from).length === 2); todayB = todayB.replace(from, to); }
+    const serve = async (bundleText) => {
+      const body = Buffer.from(bundleText).toString('base64');
+      const on = (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (m.method !== 'Fetch.requestPaused') return; const rid = m.params.requestId; if (/\/bundle\.js(\?|$)/.test(m.params.request.url)) cdp('Fetch.fulfillRequest', { requestId: rid, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }], body }).catch(() => {}); else cdp('Fetch.continueRequest', { requestId: rid }).catch(() => {}); };
+      sock.on('message', on);
+      await cdp('Fetch.enable', { patterns: [{ urlPattern: '*bundle.js*', requestStage: 'Request' }] });
+      const up = await boot();
+      return { up, off: async () => { await cdp('Fetch.disable'); sock.off('message', on); } };
+    };
+    const bundleA = await buildPatchedBundle(MUT, ACT, todayA, 'today-model');
+    const bundleB = await buildPatchedBundle(MUT, PAN, todayB, 'today-panel');
+    for (const row of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 2, label: '㉒ ' })) check(row.name, verdictOf(row.pass), row.detail);
+    await clearTray();
+    const A = await serve(bundleA);
+    const marked = await evalJs(`!!document.querySelector('#user-todos-popup')`);
+    check('RED A: the page booted on today\'s model (served by interception)', gateOf(A.up) && verdictOf(marked));
+    const fresh = async () => { await clearTray(); await boot(); };   // each scenario on its own fresh page — today's bundle stays served (the interception holds across a load)
+    const rDone = await D.done('r', true), rUndo = await D.undo(rDone.id, true);
+    await fresh(); const rDis = await D.dismiss('r', true);
+    await fresh(); const rReo = await D.reopen('r', true);
+    await fresh(); const rRep = await D.reply('r', true);
+    await fresh(); const rSet = await D.setting('r', true, { KEY: 'spend.unattendedPerIdentityDay', hi: 120, lo: 70 });
+    await fresh(); const rRa = await D.readAll('r', true);
+    await fresh(); const rGr = await D.grant('r', true);
+    check('RED A (today\'s road): the same stale presses LAND on the refiled items — ✓ done, its Undo reopens, ✕ dismissed, ↺ reopens, the reply sent, the OLD proposal (120) applied, both notices read, the profile granted', [rDone, rUndo, rDis, rReo, rRep, rSet, rRa, rGr].every((x) => x && x.landed === true), { rDone, rUndo, rDis, rReo, rRep, rSet, rRa, rGr });
+    await A.off();
+    await clearTray();
+    const B = await serve(bundleB);
+    check('RED B: the page booted on today\'s panel', verdictOf(B.up));
+    const rChip = await D.chip('r', true), rSeen = await D.seenAll('r', true), rWork = await D.working('r', true);
+    check('RED B (today\'s panel): the chip drawn «Alpha» SENDS «Gamma» — an option the person never saw, as their own word', rChip.sent === 'Gamma', rChip);
+    check('RED B: «Mark all seen» dismisses the refiled row too', rSeen.landed === true, rSeen);
+    check('RED B (r10911, today\'s panel): the held ✓ says nothing (no aria-busy) and a second press posts AGAIN', rWork.busy === false && rWork.posts === 2, rWork);
+    await B.off();
+    await clearTray();
+    check('after the REDs: the real bundle back', verdictOf(await boot()));
   }
 
   try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid })); await sleep(500); liveWs.close(); } catch {}

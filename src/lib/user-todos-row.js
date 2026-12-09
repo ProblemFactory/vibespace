@@ -946,9 +946,11 @@ export function applyLive(el, item, ctx) {
   const busy = el.dataset.sending === '1';
   el.querySelectorAll(':scope > .ut-body > .ut-opts > .ut-opt').forEach((c) => {
     const label = rowOptions(item, ctx)[Number(c.dataset.idx)] || '';
-    c.disabled = busy;
+    c.disabled = false;   // r10911: every other control stays free while a reply is in flight (its send says it works)
     c.title = rs.enabled ? t('Reply with "{label}"', { label }) : box.reopen ? t('Reopen and send "{label}"', { label }) : why;
   });
+  movedLine(el.querySelector(':scope > .ut-body'), ctx && ctx.movedOf && item && ctx.movedOf(item.id) ? ctx.movedWords() : '', 'ut-moved');
+  if (item && ctx && ctx.isWorking) paintWorking(el, item.id, ctx.isWorking, ctx.workingWords ? ctx.workingWords() : '');   // r10911: the press in flight, again after a repaint
   const note = el.querySelector(':scope > .ut-body > .ut-reply > .ut-reply-why');
   if (note) {
     if (note.textContent !== why) note.textContent = why;
@@ -959,7 +961,7 @@ export function applyLive(el, item, ctx) {
   // a box on a row that has since RESOLVED still sends (a reply to a resolved
   // item is accepted, D1.4)
   if (send) {
-    send.disabled = busy;
+    send.disabled = false;   // r10911: the send's own press says it works (the model's working state); a second press of it does nothing
     send.title = t(box.sendTitle);
     send.setAttribute('aria-label', box.reopen ? t(box.send) : send.title);
     // an ended conversation's send READS "Reopen and send" (its words beside the icon)
@@ -967,6 +969,49 @@ export function applyLive(el, item, ctx) {
     if (box.reopen && !lb) { lb = document.createElement('span'); lb.className = 'ut-reply-send-label'; send.append(lb); }
     if (lb) { const w = box.reopen ? t(box.send) : ''; if (lb.textContent !== w) lb.textContent = w; lb.style.display = w ? '' : 'none'; }
     send.dataset.reopen = box.reopen ? '1' : '';
+  }
+}
+
+/** r10866 (主开发, lane card-door-in-chat — A PRESS SAYS WHAT IT SAW): the copy a row DREW — every press of it acts on this copy and
+ *  carries its `rowShown` (the hub's stamp, src/ask-shown.js), never the list read again at the press. Set at the row's paint only
+ *  (renderRow / patchRow), never by a live patch. */
+export function stampDrawn(el, item) {
+  el._utItem = item || null;
+  if (item && item.rowShown) el.dataset.shown = item.rowShown; else delete el.dataset.shown;
+}
+/** What a press of `el` (a row, or any node inside one) DREW: {item, shown} — the row's own copy, or null when it holds none. */
+export function drawnOf(node) {
+  const row = node && node.closest ? node.closest('[data-shown], .ut-item, .iw-row, .iw-item') : null;
+  return row && row._utItem ? { item: row._utItem, shown: row.dataset.shown || null } : null;
+}
+/** r10866: ONE line in `box`'s own note place, in the page's language, while `words` say it (a press refused because the item moved
+ *  since its row drew it); gone when empty. TEXT only. */
+export function movedLine(box, words, cls) {
+  if (!box || typeof box.querySelector !== 'function') return;   // a small DOM (a suite's): nothing to draw into
+  let ml = box.querySelector(`:scope > .${cls}`);
+  if (!words) { if (ml) ml.remove(); return; }
+  if (!ml) { ml = document.createElement('div'); ml.className = cls; ml.setAttribute('role', 'status'); const reply = box.querySelector(':scope > .ut-reply'); box.insertBefore(ml, reply || null); }
+  if (ml.textContent !== words) ml.textContent = words;
+}
+
+/** 主开发 r10911 (A PRESS THAT WAITS FOR ITS ANSWER SHOWS THAT IT WAITS): a control's identity on its row — its own classes and its
+ *  answer — so a repaint that rebuilt the node finds it again. */
+export function controlKey(btn) {
+  if (!btn || !btn.dataset) return '';
+  const cls = typeof btn.className === 'string' ? btn.className : String((typeof btn.getAttribute === 'function' && btn.getAttribute('class')) || '');   // a small DOM's classList may not iterate
+  return cls.split(/\s+/).filter(Boolean).filter((c) => /^(ut|iw|vw)-/.test(c) && c !== 'ut-working').sort().join('.') + '|' + (btn.dataset.answer || btn.dataset.act || btn.dataset.door || '') + '|' + (btn.dataset.idx || '');
+}
+/** r10911: the working state of every control under `root` (a row, a pane) for item `id` — `isWorking(id, key)` names the press in
+ *  flight: marked, said busy to assistive tools, «Working…» in the page's language; every other control untouched (free). */
+export function paintWorking(root, id, isWorking, words) {
+  if (!root || typeof root.querySelectorAll !== 'function' || typeof isWorking !== 'function') return;
+  for (const b of root.querySelectorAll('button') || []) {
+    if (!b || !b.classList || typeof b.classList.toggle !== 'function' || typeof b.classList.contains !== 'function' || typeof b.setAttribute !== 'function') continue;   // a small DOM (a suite's): nothing to mark
+    const on = !!isWorking(id, controlKey(b));
+    if (on === b.classList.contains('ut-working')) continue;
+    b.classList.toggle('ut-working', on);
+    if (on) { b.setAttribute('aria-busy', 'true'); b.dataset.titleWas = b.title || ''; b.title = words || ''; }
+    else { b.removeAttribute('aria-busy'); if (b.dataset.titleWas !== undefined) { b.title = b.dataset.titleWas; delete b.dataset.titleWas; } }
   }
 }
 
@@ -982,6 +1027,7 @@ export function renderRow(entry, ctx) {
   el.innerHTML = p.dot + `<div class="ut-body">${p.actions}${p.body}</div>`;
   if (!entry.resolved && isSecretAsk(entry.item)) el.querySelector(':scope > .ut-body').append(secretBoxEl(entry.item));   // lane vault-paste-request: the paste box (DOM nodes)
   el.dataset.sig = p.sig;
+  stampDrawn(el, entry.item);   // r10866: what this paint drew
   if (p.deadline) armDeadlines(); // r7 addendum: the line counts down from now
   applyLive(el, entry.item, ctx);
   return el;
@@ -1029,6 +1075,7 @@ export function patchRow(el, entry, ctx) {
     // (lane key-instance-scope: a re-render keeps the owner's pick — r11: drawn from the item's pick, reachPickOf, never re-read off this copy)
     el.dataset.sig = p.sig;
   } else patchVolatile(el, p); // r14: the same row a minute on — its words in place, its buttons the same nodes (their press arm kept)
+  stampDrawn(el, entry.item);   // r10866: what this paint drew (its words above are this copy's)
   if (p.deadline) armDeadlines();
   applyLive(el, entry.item, ctx);
   return el;

@@ -937,7 +937,11 @@ class UserTodoManager {
   // first (an item with option chips is answerable in one click — design-user-
   // inbox-reply D3f, every client agrees because the store sorts), then newest.
   snapshot() {
-    const open = this._state.items.filter((i) => i.status === 'open').sort(openOrder);
+    // r10866 (A PRESS SAYS WHAT IT SAW): every item rides as a COPY with `rowShown` — the digest of what its row draws, of the WHOLE
+    // item (taken before a resolved one's preview cut): the row keeps it at its paint and every press carries it back (src/ask-shown.js)
+    if (!this._rowShown) this._rowShown = require('./ask-shown.js').rowShownMemo();   // as setStatus reads its judge; the hash per item only when it moved
+    const rowOf = (i) => ({ ...i, rowShown: this._rowShown(i) });
+    const open = this._state.items.filter((i) => i.status === 'open').sort(openOrder).map(rowOf);
     // The resolved tail: the newest 15 (the popup's "Recently resolved" shows 6)
     // PLUS everything resolved in the last hour, ≤ 250 (chunk 4): an OPEN popup
     // keeps a row resolved while it was open in its slot only while the row is
@@ -948,7 +952,7 @@ class UserTodoManager {
     const resolved = this._state.items.filter((i) => i.status !== 'open')
       .sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0))
       .filter((i, k) => k < RESOLVED_TAIL || (now - (i.resolvedAt || 0)) < RESOLVED_RECENT_MS)
-      .slice(0, RESOLVED_SNAPSHOT_MAX);
+      .slice(0, RESOLVED_SNAPSHOT_MAX).map(rowOf);
     // a resolved item's detail rides as a PREVIEW (previewOf): the tail is history, and
     // 250 × 8 000 chars per broadcast is not a price every client pays for it
     // lane inbox-decision-group: the LLM plugin's tray sections ride the snapshot ONLY while its switch is on
@@ -1345,15 +1349,18 @@ class UserTodoManager {
    *  every client). An invalid status throws by name before anything changes.
    *  A DECISION ROW is passed by (lane wake-approve-card r2): it stays until decided or expired — its id is listed in
    *  `decisions` (the page says «N decisions left for you»), never closed by a bulk verb.
-   *  @returns {{changed: string[], unknown: string[], decisions: string[]}} */
-  setStatusMany(ids, status, by = 'user') {
+   *  r10866: `shown` (a Map id → the digest of the copy the page drew, src/ask-shown.js shownMapOf) — an id whose item MOVED since is
+   *  left exactly as it is and named in `moved`; the rest still applies (an id with no carried word: as before).
+   *  @returns {{changed: string[], unknown: string[], decisions: string[], moved: string[]}} */
+  setStatusMany(ids, status, by = 'user', { shown = null } = {}) {
     this._refuseUnread('changing items');   // B-44f3
     if (!STATUSES.includes(status)) throw new Error(`status must be one of ${STATUSES.join('/')}`);
-    const changed = [], unknown = [], went = [], decisions = [];
+    const changed = [], unknown = [], went = [], decisions = [], moved = [];
     const now = this._now();
     for (const id of new Set(Array.isArray(ids) ? ids : [])) {
       const item = this._state.items.find((i) => i.id === id);
       if (!item) { unknown.push(id); continue; }
+      if (shown && shown.has(id) && !require('./ask-shown.js').shownHolds(item, shown.get(id))) { moved.push(id); continue; }   // r10866: never closed unseen
       if (decisionRefusal(item, status, by)) { if (item.status === 'open') decisions.push(id); continue; }
       if (producerRefusal(item, status, by)) continue;   // B-627b follow 4 (r7057 (1)): «Mark all seen» passes by a notice only its producer closes
       const h = hideOf(item, status, by);   // r3: «Mark all seen» HIDES a pointer (never «done»)
@@ -1366,7 +1373,7 @@ class UserTodoManager {
       if (wasOpen && status !== 'open') went.push(item);
     }
     if (changed.length) { this._save(); this._notify(); this._emitStatus(went, by, true); }
-    return { changed, unknown, decisions };
+    return { changed, unknown, decisions, moved };
   }
 
   /** «Mark all read» on the notices (lane inbox-fyi-mark-all, the owner 2026-10-22: a notice asks nothing, so confirming
@@ -1375,14 +1382,17 @@ class UserTodoManager {
    *  touched (`refused`: an ask is answered on its own), an unknown id is reported. `read` false = THE UNDO: a notice
    *  this door resolved (done by `by`) comes back open AS IT WAS — its expiry and judgement kept, unlike a hand reopen;
    *  one another door resolved meanwhile (expired, withdrawn) stays resolved. ONE save + ONE broadcast however many
-   *  went; the status listeners hear a batch. @returns {{changed: string[], already: string[], refused: string[], unknown: string[]}} */
-  readNotices(ids, read = true, by = 'user') {
+   *  went; the status listeners hear a batch. r10866: `shown` (a Map id → the digest of the copy the page drew) — a notice that MOVED
+   *  since is left as it is and named in `moved`, the rest still applies.
+   *  @returns {{changed: string[], already: string[], refused: string[], unknown: string[], moved: string[]}} */
+  readNotices(ids, read = true, by = 'user', { shown = null } = {}) {
     this._refuseUnread('marking notices read');   // B-44f3
-    const changed = [], already = [], refused = [], unknown = [], went = [];
+    const changed = [], already = [], refused = [], unknown = [], went = [], moved = [];
     const now = this._now();
     for (const id of new Set(Array.isArray(ids) ? ids : [])) {
       const item = this._state.items.find((i) => i.id === id);
       if (!item) { unknown.push(id); continue; }
+      if (shown && shown.has(id) && !require('./ask-shown.js').shownHolds(item, shown.get(id))) { moved.push(id); continue; }   // r10866: never read unseen
       if (item.kind !== 'notice') { refused.push(id); continue; }
       if (read ? item.status !== 'open' : !(item.status === 'done' && item.resolvedBy === by)) { already.push(id); continue; }
       if (read) { item.status = 'done'; item.resolvedAt = now; item.resolvedBy = by; }
@@ -1390,7 +1400,7 @@ class UserTodoManager {
       changed.push(id); went.push(item);
     }
     if (changed.length) { this._save(); this._notify(); this._emitStatus(went, by, true); }
-    return { changed, already, refused, unknown };
+    return { changed, already, refused, unknown, moved };
   }
 
   /** A PRODUCER'S ANSWER to its own OPEN items (lane exit-item-heal): each id still open becomes done with

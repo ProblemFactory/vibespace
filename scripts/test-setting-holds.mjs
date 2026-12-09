@@ -266,7 +266,7 @@ console.log('⑥ the wiring and the words (pins)');
   ok(gateOf(/const propose = opt\('propose'\), until = opt\('until'\);/.test(cli)) && verdictOf(/--propose <row>=<value> \[--until 22:00\|6h\|90m\]/.test(cli)), 'vibespace-ask: --propose / --until, and its usage teaches them');
   ok(fa.ACTION_IDENTITY['setting-change'] === 'key', 'the For-you action census has its row (setting-change, identity = the row)');
   ok(gateOf(/'setting-holds\.write': row\('write', 'setting-holds', 'src\/server\/setting-holds\.js', \['save'\]\)/.test(read('src/timed-sync.js'))) && verdictOf(/W\(\)\.dirty\(file, \{ name: 'setting-holds\.write'/.test(read('src/server/setting-holds.js'))), 'the hold store writes through the store writer (its store-timing row)');
-  ok(gateOf(/registerSettingHoldRoutes\(app, \{ holds: settingHolds \}\)/.test(read('src/server/mounts-plugins-wiring.js'))) && verdictOf(/settingHolds\.start\(\)/.test(read('src/server/mounts-plugins-wiring.js'))), 'the hub wires the store (started at boot) and its door');
+  ok(gateOf(/registerSettingHoldRoutes\(app, \{ holds: settingHolds, userTodos \}\)/.test(read('src/server/mounts-plugins-wiring.js'))) && verdictOf(/settingHolds\.start\(\)/.test(read('src/server/mounts-plugins-wiring.js'))), 'the hub wires the store (started at boot) and its door');
 }
 
 console.log('⑦ THE CHECK\'S LAWS (主开发 2026-11-15 20:29Z) — A: a live hold\'s «before» is the row\'s lasting value; B: a hold is live only while the row holds its value; the smalls');
@@ -462,7 +462,7 @@ console.log('⑧ THE CARD\'S WORDS against what the press sends — the REAL row
   // B-0a33 (owed 08:03Z): a same-value press over a row holding no number — the hub answers presentNone; the press hands the card NO said 0
   // (the page kept it a moment as the row's present value: «Now: 0» where the row says «none»)
   ok(verdictOf(/if \(r && !r\.presentNone && Number\.isFinite\(num\(r\.present\)\)\) noteSettingPresent\(key, num\(r\.present\)\);/.test(acts)), 'a press the hub answers over a row holding no number (presentNone) never hands the card a said 0 — the card keeps «none»');
-  ok(gateOf(/const body = \{ key, value: card\.value, shown: showed, \.\.\.\(Number\.isFinite\(num\(a\.untilRel\)\) \? \{ untilRel: num\(a\.untilRel\) \} : Number\.isFinite\(num\(a\.untilAt\)\) \? \{ untilAt: num\(a\.untilAt\) \} : \{\}\) \};/.test(acts)) && verdictOf(/const p = \{ value, time: at != null \? untilClock\(at, t, \{ now \}\) : '', span: rel != null \? spanWords\(rel, t\) : '' \};/.test(read('src/lib/user-todos-row.js'))),
+  ok(gateOf(/const body = \{ key, value: card\.value, shown: showed, \.\.\.\(Number\.isFinite\(num\(a\.untilRel\)\) \? \{ untilRel: num\(a\.untilRel\) \} : Number\.isFinite\(num\(a\.untilAt\)\) \? \{ untilAt: num\(a\.untilAt\) \} : \{\}\), \.\.\.\(itemShown \? \{ item: rec\.id, itemShown \} : \{\}\) \};/.test(acts)) && verdictOf(/const p = \{ value, time: at != null \? untilClock\(at, t, \{ now \}\) : '', span: rel != null \? spanWords\(rel, t\) : '' \};/.test(read('src/lib/user-todos-row.js'))),
     'the press\'s body is the card\'s value and the action\'s untilRel / untilAt as is; the button\'s words fill from the SAME value and stretch');
   // words-10: each button key says its verb in zh and ja (a «Lower» that said 提高 was green before)
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');

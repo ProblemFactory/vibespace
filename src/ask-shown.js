@@ -56,9 +56,75 @@ function askPageView(item, { vaultState = null } = {}) {
     ...(closed ? { end } : {}),
   };
 }
-/** A press that carries `shown` is judged against the item as it stands: true when absent (the app's own card) or equal. */
+// THE TRAY's FORM (主开发 r10866, lane card-door-in-chat — A PRESS SAYS WHAT IT SAW): every press of the tray, the For-you window,
+// the chat's needs card and the vault window that ends, answers or acts on an item carries the digest of the copy its row was DRAWN
+// from (the hub stamps `rowShown` on every item of the snapshot, from the WHOLE item; the row keeps it at its paint), and the door
+// judges it before any act. It reaches wider than the page's form: what a re-file of an open item can move (src/user-todos.js add)
+// and a row draws. A field of the store's items that a row's draw reads (ROW_SHOWN_DRAWS) is in ROW_SHOWN_FIELDS or has its
+// ROW_SHOWN_OUTSIDE row saying why; a row nothing reads is dead (test-inbox-reply §12: the census, its planted read red). The bounds of r10866: a re-ask of the same words, an urgency or an end time that moved never refuses a press.
+// the files a row's draw reads an item in (the census's list — test-inbox-reply §12)
+const ROW_SHOWN_DRAWS = Object.freeze(['src/lib/user-todos-row.js', 'src/lib/user-todos-panel.js', 'src/lib/user-todos-actions.js', 'src/lib/user-todos-layout.js', 'src/lib/inbox-window.js',
+  'src/lib/inbox-window-layout.js', 'src/lib/chat-needs-card.js', 'src/lib/vault-window.js', 'src/foryou-actions.js', 'src/ask-options.js', 'src/attention-model.js']);
+const ROW_SHOWN_FIELDS = Object.freeze(['id', 'status', 'createdAt', 'text', 'detail', 'i18n', 'options', 'action', 'card', 'facts', 'artifacts', 'kind', 'open', 'clearedAt', 'about', 'cwd', 'hostId']);
+const ROW_SHOWN_OUTSIDE = Object.freeze({
+  reasks: 'the same words asked again: the question did not move (r10866 bound)',
+  reaskedAt: 'when the same words were asked again (r10866 bound)',
+  urgency: 'where the row stands in the tray, not what it says (r10866 bound)',
+  expiresAt: 'its end time; an item that ended is its status (r10866 bound)',
+  judged: 'the judge\'s rank: the order of the rows, not their words',
+  sessionKey: 'the conversation it belongs to: an item never moves to another under its id (the store files by it)',
+  sessionName: 'the conversation\'s name frozen at file time: a re-file never moves it',   // ui-words: not a head — the census's reason a field is outside the digest
+  origin: 'its producer: kept on a re-file (the store sets it only when absent)',
+  jobId: 'its job: a re-file matches by it, never moves it',
+  resolvedAt: 'when it ended: the status says whether it is open',
+  resolvedBy: 'how it ended: the status says whether it is open (a re-stamp of an ended item asks nothing new)',
+  resolvedFact: 'the end its producer recorded: the status says whether it is open',
+  reply: 'the reply that answered it: written only with its end (the status)',
+  detailTruncated: 'the snapshot\'s preview mark, not the item\'s: the digest is of the WHOLE item',
+  by: 'who filed it: set at its filing, a re-file never moves it',
+  plugin: 'which plugin filed it: set at its filing, a re-file never moves it',
+  endedBy: 'its producer\'s end of an episode the person already resolved (markEnded): the person\'s word stands — the status says whether it is open',
+  endedAt: 'when its producer ended that episode (markEnded): the status says whether it is open',
+});
+function fnv32back(str, seed) {
+  let h = seed >>> 0;
+  for (let i = str.length - 1; i >= 0; i--) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+/** The fields a tray row draws, in a fixed order (each as the item holds it, null when absent). */
+function rowShownFields(item) {
+  const i = item || {};
+  return ['r1', ...ROW_SHOWN_FIELDS.map((k) => (i[k] === undefined ? null : i[k]))];
+}
+const digestOfCanon = (canon) => `r1:${fnv32(canon, 0x811c9dc5)}${fnv32back(canon, 0x9747b28c)}:${canon.length}`;
+/** The digest of what a tray row draws — the hub's stamp on the snapshot, the press's carried word, the door's judge. */
+function rowShownDigest(item) { return digestOfCanon(JSON.stringify(rowShownFields(item))); }
+/** The store's stamp at every snapshot (a sweep reads it every few seconds): the canonical words are built natively each time and
+ *  the hash runs again only for an item whose words moved since (per stored object — the store changes its items in place). */
+function rowShownMemo() {
+  const memo = new WeakMap();
+  return (item) => {
+    if (!item || typeof item !== 'object') return rowShownDigest(item);
+    const canon = JSON.stringify(rowShownFields(item)), m = memo.get(item);
+    if (m && m.canon === canon) return m.digest;
+    const digest = digestOfCanon(canon);
+    memo.set(item, { canon, digest });
+    return digest;
+  };
+}
+/** A press that carries `shown` is judged against the item as it stands: true when absent (the app's own card before the tray's
+ *  form, a script) or equal — the page's form (`q1:`) by askShownDigest, the tray's (`r1:`) by rowShownDigest. */
 function shownHolds(item, shown) {
-  return shown === undefined || shown === null || String(shown) === askShownDigest(item);
+  if (shown === undefined || shown === null) return true;
+  const s = String(shown);
+  return s.startsWith('r1:') ? s === rowShownDigest(item) : s === askShownDigest(item);
+}
+/** A batch press's carried words (`{id: digest}`) → a Map of the string ones, or null (none carried: today's batch). */
+function shownMapOf(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const m = new Map();
+  for (const [k, v] of Object.entries(raw)) if (typeof v === 'string' && v) m.set(k, v);
+  return m.size ? m : null;
 }
 
-module.exports = { askShownFields, askShownDigest, isPagePlainAsk, askPageView, shownHolds };
+module.exports = { askShownFields, askShownDigest, isPagePlainAsk, askPageView, shownHolds, ROW_SHOWN_FIELDS, ROW_SHOWN_OUTSIDE, ROW_SHOWN_DRAWS, rowShownFields, rowShownDigest, rowShownMemo, shownMapOf };

@@ -18298,4 +18298,7 @@ export default {
   "It fetched what this account's Mailbox setting covered then: {what}.": "它抓取了这个账号「邮箱范围」设置当时所涵盖的邮件：{what}。",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
   "A new fetch takes what this account's Mailbox setting covers now: {what}; to fetch more, widen that setting first — what is kept is skipped.": "新的抓取会取这个账号「邮箱范围」设置现在所涵盖的邮件：{what}；要抓取更多，请先放宽该设置——已保存的内容会被跳过。",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
   "{n} threads could not be read": "{n} 个会话没能读取",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
+  "This changed since you looked — nothing was done; read it again": "这一条在你看过之后已经变了——什么都没有做；请重新读一遍",   // r10866 (lane card-door-in-chat): a press refused because its item moved since its row drew it
+  "{n} changed since you looked — left as they are; read them again": "{n} 条在你看过之后已经变了——保持原样；请重新读一遍",   // r10866 (lane card-door-in-chat): a press refused because its item moved since its row drew it
+  "{label}: this conversation may use it now — but the agent could not be told: {why}": "{label}：这个对话现在可以使用了——但没能告诉 agent：{why}",   // r10866 (lane card-door-in-chat): a press refused because its item moved since its row drew it
 };

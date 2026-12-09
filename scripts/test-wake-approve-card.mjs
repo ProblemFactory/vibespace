@@ -1739,7 +1739,7 @@ try {
   const A = read('src/lib/user-todos-actions.js'), SJ = read('server.js'), RR = read('src/routes/user-todos-reply.js');
   ok(/const ROW_DOORS = \{[^\n]*\bvault: \(\) => \{ try \{ window\.dispatchEvent\(new CustomEvent\('vs-vault-door'\)\); \} catch \{ \} \}/.test(A) && /go\.onclick = \(\) => window\.dispatchEvent\(new CustomEvent\(VAULT_DOOR_EVENT\)\);/.test(read('src/lib/vault-unlock.js')) && /const VAULT_DOOR_EVENT = 'vs-vault-door';/.test(read('src/lib/vault-unlock.js')),
     'the door opens THE strip\'s door: the row\'s opener and the strip\'s «Unlock…» dispatch the same vault door event');
-  ok(/userTodos\.setStatus\(req\.params\.id, req\.body\?\.status, 'user'/.test(SJ) && /userTodos\.setStatusMany\(ids, status, 'user'\)/.test(RR), 'the person\'s doors pass \'user\' — so the store, not the page, judges the closer (an older page\'s ✓ / ✕ / «Mark all seen» meet the same refusal)');
+  ok(/userTodos\.setStatus\(req\.params\.id, req\.body\?\.status, 'user'/.test(SJ) && /userTodos\.setStatusMany\(ids, status, 'user', \{ shown: shownMapOf\(req\.body && req\.body\.shown\) \}\)/.test(RR), 'the person\'s doors pass \'user\' — so the store, not the page, judges the closer (an older page\'s ✓ / ✕ / «Mark all seen» meet the same refusal)');
 } catch (e) { ok(false, '㉓ threw on this tree: ' + ((e && e.stack) || e)); }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -112,12 +112,12 @@ const STATE_LEDGER = {
   'src/lib/channel-api-dialog.js': 1, 'src/lib/channel-filter-editor.js': 2, 'src/lib/channel-group-dialogs.js': 1, 'src/lib/channel-outbox.js': 1,
   'src/lib/channel-webhook.js': 1, 'src/lib/chat-renderers.js': 2, 'src/lib/desktop-app-launcher.js': 14, 'src/lib/desktop-app-window.js': 1,
   'src/lib/desktop-picker.js': 1, 'src/lib/doc-window-ui.js': 2, 'src/lib/docx-viewer.js': 1, 'src/lib/file-explorer.js': 1,
-  'src/lib/inbox-window.js': 3, 'src/lib/integrations-window.js': 1, 'src/lib/learn-card.js': 1, 'src/lib/machine-desktop-handover.js': 1,
+  'src/lib/inbox-window.js': 1, /* r10911: the window's chips and send are free while a reply is in flight (a press in flight says it works) */ 'src/lib/integrations-window.js': 1, 'src/lib/learn-card.js': 1, 'src/lib/machine-desktop-handover.js': 1,
   'src/lib/machine-desktop.js': 6, 'src/lib/manage-agents.js': 2, 'src/lib/mounts-dialog.js': 4, 'src/lib/plugins-ui.js': 1,
   'src/lib/principal-picker.js': 3, 'src/lib/refresh-live.js': 1, 'src/lib/reset-credit-dialog.js': 1, 'src/lib/session-card.js': 2,
   'src/lib/session-props.js': 1, 'src/lib/settings-ui.js': 2, 'src/lib/sidebar-mounts.js': 5, 'src/lib/sidebar-rail.js': 1,
   'src/lib/sidebar-workbench.js': 1, 'src/lib/stash-strip.js': 2, 'src/lib/task-detail.js': 4, 'src/lib/task-log.js': 2,
-  'src/lib/terminal.js': 2, 'src/lib/user-todos-panel.js': 3, 'src/lib/user-todos-row.js': 2, 'src/lib/utils.js': 2,
+  'src/lib/terminal.js': 2, 'src/lib/user-todos-panel.js': 3, 'src/lib/utils.js': 2,
   'src/lib/voice-teach-ui.js': 6, 'src/lib/window-share.js': 1, 'src/lib/workflow-detail.js': 1
 };
 console.log('② A BUTTON WORKS, OR IT SAYS WHY WHEN PRESSED (the state-derived `.disabled =` ledger only shrinks)');

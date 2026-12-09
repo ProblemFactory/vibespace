@@ -32,6 +32,7 @@ import { registerMenuItem } from './contributions.js';
 import { REACH_CHOICES, reachWord, reachTitle } from './automation-reach.js'; // lane key-instance-scope: an automation card's reach choices in the pane
 import { inboxModel, actionWords, mountProposalRows, proposalPressOf, heldWords } from './user-todos-actions.js'; // THE store + the verbs (one implementation with the popup)
 import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, isNotice, noticeGroups, noticeReadAll, tabCounts, originOf, ORIGIN_LABELS } from './user-todos-layout.js'; // PURE: the popup's order, notices, counts; «Mark all read»'s ids
+import { movedLine, controlKey, paintWorking } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
 import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endCodeOf, appCardHtml, askChipEls, linkifyInto, plainOf, grantAskOf, proposalCardOf, proposalCardEls, optionWords, wordsHtml, runFactsHtml, armDeadlines, hubNow, hubClock, settingCardOf, settingCardEls, patchSettingVolatile } from './user-todos-row.js'; // THE keyed reconciler + the row words (r7: the run card's facts, its deadline's ticker)
 import { TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
 import { closersOf, doorOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf } from '../foryou-actions.js';
@@ -198,6 +199,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
   };
   const patchListRow = (el, e) => {
     const p = rowSig(e);
+    el._utItem = e.item; if (e.item.rowShown) el.dataset.shown = e.item.rowShown; else delete el.dataset.shown;   // r10866: what this paint drew
     const on = e.item.id === st.selected;
     const cls = 'iw-row' + (e.resolved ? ' iw-row-resolved' : '') + (e.notice ? ' iw-row-notice' : '') + (e.item.clearedAt ? ' iw-row-cleared' : '') + (on ? ' on' : '');
     if (el.className !== cls) el.className = cls;
@@ -212,6 +214,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       el.append(dot, b);
       el.dataset.sig = p.sig;
     }
+    movedLine(el.querySelector(':scope > .iw-row-body'), model.movedOf(e.item.id) ? model.movedWords() : '', 'iw-row-moved');   // r10866: its one line
     if (el.getAttribute('aria-selected') !== String(on)) el.setAttribute('aria-selected', String(on));
   };
   const listRow = (e) => {
@@ -267,6 +270,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
   /** «Mark all read»: shown on the Notices tab only; disabled — with its reason as the title — when nothing listed is open. */
   const patchReadAll = (ids) => {
     st.readIds = ids || [];
+    st.readShown = model.drawnShownOf(st.readIds);   // r10866: what THIS render drew of them
     const disp = ids ? '' : 'none';
     if (readAll.style.display !== disp) readAll.style.display = disp;
     const off = !st.readIds.length || readAll.dataset.busy === '1';
@@ -333,14 +337,18 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     reply.append(pics.btn, pics.input, pics.camera.input);
     const actions = mk('div', 'iw-actions');
     const arts = mk('div', 'iw-arts'); // lane foryou-attachments: the ask's --artifact chips, under the question
+    const moved = mk('div', 'iw-moved'); // r10866: the ONE line of a press refused because the item moved since this pane drew it
+    moved.setAttribute('role', 'status');
+    moved.style.display = 'none';
     el.append(head, title, dl, arts, opts, detail, cutLine, replied, reach, reply, actions); // ONE ORDER (lane ui-phone-and-fit pick 0, 主开发 13:34Z): the question, its options, then the detail
+    title.after(moved);   // r10866: the line sits under the question
     const setting = mk('div', 'iw-setting'); // lane setting-doors pick 2: a proposed change's box (THE row's — its press is the action row's), under the question
     setting.style.display = 'none';
     dl.after(setting);
     const proposal = mk('div', 'iw-proposal'); // lane login-request-card (piece 3b): THE proposal card (THE row's, as nodes — its presses are the action row's)
     proposal.style.display = 'none';
     dl.after(proposal);
-    return { el, id, dot, sess, ld, nm, board, meta, title, dl, setting, proposal, arts, detail, cutLine, replied, opts, reach, reply, ta, why, pics, actions, sig: {} };
+    return { el, id, dot, sess, ld, nm, board, meta, title, moved, dl, setting, proposal, arts, detail, cutLine, replied, opts, reach, reply, ta, why, pics, actions, sig: {}, drawn: null };
   };
   /** A previewed detail (a resolved item's snapshot carries 300 chars): load the rest ONCE
    *  through the model; a failure lands on the pane as its sentence, never silently. */
@@ -463,14 +471,15 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     c.why.style.display = whyTxt ? '' : 'none';
     c.why.dataset.reopen = box.reopen ? '1' : '';
     // only the option BUTTONS — the row also holds its «Reply:» label (pick 0), which is no option and takes no reply's tip
-    for (const o of c.opts.querySelectorAll('.iw-opt')) { o.disabled = sending; o.title = v.reply.enabled ? t('Reply with "{label}"', { label: o.textContent }) : box.reopen ? t('Reopen and send "{label}"', { label: o.textContent }) : whyTxt; }
+    for (const o of c.opts.querySelectorAll('.iw-opt')) { o.disabled = false; o.title = v.reply.enabled ? t('Reply with "{label}"', { label: o.textContent }) : box.reopen ? t('Reopen and send "{label}"', { label: o.textContent }) : whyTxt; }   // r10911: the chips stay free while a reply is in flight (its own press says it works)
     const rb = c.actions.querySelector('[data-act="reply"]');
     if (rb) {
-      rb.disabled = sending;
+      rb.disabled = false;   // r10911: its own press says it works (the working state); a second press of it does nothing
       rb.title = t(box.sendTitle);
       const lb = rb.querySelector('.iw-act-label');
       if (lb && lb.textContent !== t(box.send)) lb.textContent = t(box.send);
     }
+    paintWorking(c.el, c.id, model.isWorking, model.workingWords());   // r10911: the press in flight, again after a repaint
   };
   const renderPane = () => {
     const id = st.selected;
@@ -625,6 +634,11 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     // (a helper's ask is answered on its card, a job item in the job panel: itemView's `why`)
     if (!v.reply.show) { if (c.why.parentNode !== c.el) c.el.insertBefore(c.why, c.actions); }
     else if (c.why.parentNode !== c.reply) c.reply.prepend(c.why); // above the box (lane inbox-reply-dead-session)
+    // r10866 (A PRESS SAYS WHAT IT SAW): the copy THIS paint drew — the pane's every press acts on it and carries its digest
+    c.drawn = it; if (it.rowShown) c.el.dataset.shown = it.rowShown; else delete c.el.dataset.shown;
+    const mvW = model.movedOf(it.id) ? model.movedWords() : '';
+    if (c.moved.textContent !== mvW) c.moved.textContent = mvW;
+    c.moved.style.display = mvW ? '' : 'none';
     patchBoardPane();
     patchLivePane();
   };
@@ -728,22 +742,22 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const want = it && readOnSight(it) && paneOnScreen() ? it.id : null;
     if (want === readFor) return; // the same notice still on screen: its clock runs on (a broadcast does not restart it)
     clearTimeout(readClock); readClock = null; readFor = want;
-    if (want) readClock = setTimeout(() => { readClock = null; const cur = model.byId(want); if (st.selected === want && cur && readOnSight(cur) && paneOnScreen()) model.setStatus(want, 'done'); else readFor = null; }, NOTICE_READ_MS);
+    if (want) readClock = setTimeout(() => { readClock = null; const cur = model.byId(want); if (st.selected === want && cur && readOnSight(cur) && paneOnScreen()) model.setStatus(want, 'done', { shown: st.cur && st.cur.id === want ? st.cur.el.dataset.shown || null : null }); else readFor = null; }, NOTICE_READ_MS);   // r10866: the notice as the pane drew it
   }
   /** ‹ back from a notice that asks nothing: it was read — marked at once, whatever its clock says. */
   const readOnBack = () => {
     const it = st.cur ? model.byId(st.cur.id) : null;
     if (!it || !readOnSight(it)) return;
     clearTimeout(readClock); readClock = null; readFor = it.id;
-    model.setStatus(it.id, 'done');
+    model.setStatus(it.id, 'done', { shown: st.cur.el.dataset.shown || null });   // r10866: the notice as the pane drew it
   };
   /** «Mark all read»: the ids the last render listed, ONE request (THE model's verb — the Undo toast is its). */
   const readAllPress = async () => {
     const ids = st.readIds.slice();
     if (!ids.length || readAll.dataset.busy === '1') return;
-    readAll.dataset.busy = '1'; readAll.disabled = true;
-    await model.readNotices(ids);
-    delete readAll.dataset.busy;
+    readAll.dataset.busy = '1'; readAll.disabled = true; readAll.setAttribute('aria-busy', 'true'); readAll.classList.add('ut-working');   // r10911
+    await model.readNotices(ids, { shown: st.readShown || null, head: 'notices' });   // r10866: what the render that listed them drew
+    delete readAll.dataset.busy; readAll.removeAttribute('aria-busy'); readAll.classList.remove('ut-working');
     render();
   };
 
@@ -778,7 +792,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
   // ── the verbs (THE model's; the same routes the popup calls) ──
   const sendReply = async (text, { chip = false } = {}) => {
     const c = st.cur;
-    if (!c || sending) return;
+    if (!c) return;   // r10911: a second press of the SAME control is the working state's; another control stays free
     const body = String(text || '').trim();
     const pics = chip ? [] : (model.pictures.get(c.id) || []);   // B-51dd: the box's pictures ride its send (an option chip sends its label only)
     if (!body && !pics.length) return;
@@ -787,14 +801,17 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const wasOpen = it.status === 'open';
     sending = true; patchLivePane();
     const held = chip ? (model.pictures.get(c.id) || []).length : 0;   // B-51dd: an option chip sends its label only — said, when the box holds pictures
-    const ok = await (pics.length ? model.postReply(c.id, body, { pictures: pics }) : held ? model.postReply(c.id, body, { sentToast: t('{label} sent — the {n} picture(s) in the reply box were not sent', { label: body, n: held }) }) : model.postReply(c.id, body));
+    const shown = c.el.dataset.shown || null;   // r10866: what the pane drew
+    const ok = await (pics.length ? model.postReply(c.id, body, { pictures: pics, shown }) : held ? model.postReply(c.id, body, { shown, sentToast: t('{label} sent — the {n} picture(s) in the reply box were not sent', { label: body, n: held }) }) : model.postReply(c.id, body, { shown }));
     sending = false;
     if (ok && !chip && st.cur === c) { c.ta.value = ''; c.pics.draw(); }
     patchLivePane();
     if (ok && wasOpen) advance(c.id);
   };
-  const act = async (a, id) => {
-    const it = model.byId(id);
+  const act = async (a, id, drawnRow = null) => {
+    // r10866 (A PRESS SAYS WHAT IT SAW): a press acts on the copy its row or pane DREW and carries its digest — never the list read again
+    const d = drawnRow || (st.cur && st.cur.id === id ? { item: st.cur.drawn, shown: st.cur.el.dataset.shown || null } : null);
+    const it = d && d.item ? d.item : null, shown = d ? d.shown : null;
     if (!it) return;
     if (a === 'reply') {
       // an empty box: the button puts the cursor where the reply goes instead of doing nothing (verify round)
@@ -825,9 +842,9 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       const rs = model.replyState(it);
       showContextMenu(r.left, r.bottom, [
         ...(rs.show && it.status === 'open' ? [{ label: t('Reply'), action: () => { st.replyOpen = id; renderPane(); if (st.cur && !st.cur.ta.disabled) st.cur.ta.focus(); } }] : []),
-        { label: t('Mark done'), action: () => act('done', id) },
-        { label: tc('inbox', 'Dismiss'), action: () => act('dismiss', id) },
-        { label: t('Copy'), action: () => act('copy', id) },
+        { label: t('Mark done'), action: () => act('done', id, d) },   // r10866: the copy the menu's pane drew
+        { label: tc('inbox', 'Dismiss'), action: () => act('dismiss', id, d) },
+        { label: t('Copy'), action: () => act('copy', id, d) },
         ...model.menuFor(id),
       ]);
       return;
@@ -848,7 +865,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       // lane controls-that-lie: the grant an ask names, performed — a pane shown a moment ago is not a press on what the user read
       const pv = pressVerdict({ since: st.armId === id ? st.armAt : null, now: performance.now() });
       if (!pv.ok) { showToast(t('That button moved under the pointer just now — read it, then press it again')); return; }
-      if (await model.runAction(it, 'grant')) advance(id);
+      if (await model.runAction(it, 'grant', { itemShown: shown })) advance(id);   // r10869: the item's door asked first
       return;
     }
     if (a === 'setting-press') {
@@ -856,7 +873,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       const pv = pressVerdict({ since: st.armId === id ? st.armAt : null, now: performance.now() });
       if (!pv.ok) { showToast(t('That button moved under the pointer just now — read it, then press it again')); return; }
       const b = st.cur && st.cur.id === id ? st.cur.actions.querySelector('[data-act="setting-press"]') : null;
-      if (await model.runAction(it, 'setting', { shown: b ? b.dataset.shown : undefined })) advance(id);
+      if (await model.runAction(it, 'setting', { shown: b ? b.dataset.shown : undefined, itemShown: shown })) advance(id);   // r10866: the item judged before the value
       return;
     }
     if (a.startsWith('btn:')) { const b = btnOf(it, a); if (b && await model.runAction(it, b.answer) && b.door !== 'jump' && b.door !== 'connect') advance(id); return; }   // B-8edd: a door that opens a dialog keeps the item selected   // a row's declared button (lane queued-is-not-woke)
@@ -886,8 +903,8 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       if (await model.runAction(it, a === 'exit-allow' ? 'allow' : 'deny')) advance(id);
       return;
     }
-    if (a === 'reopen') { await model.setStatus(id, 'open'); return; }
-    if (a === 'done' || a === 'dismiss' || a === 'hide') { if (await model.setStatus(id, a === 'done' ? 'done' : 'dismissed')) advance(id); } // r3: Hide = the store's hide (a pointer's 'dismissed' by the person)
+    if (a === 'reopen') { await model.setStatus(id, 'open', { shown }); return; }
+    if (a === 'done' || a === 'dismiss' || a === 'hide') { if (await model.setStatus(id, a === 'done' ? 'done' : 'dismissed', { shown })) advance(id); } // r3: Hide = the store's hide (a pointer's 'dismissed' by the person)
   };
 
   // ── events (all bound to this window's life: the listener controller's signal) ──
@@ -923,13 +940,13 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     if (e.target.closest('.iw-sess')) { const it = model.byId(c.id); if (it) model.jump(it.sessionKey, it); return; }
     const opt = e.target.closest('.iw-opt');
     if (opt) {
-      const it = model.byId(c.id);
+      const it = c.drawn;   // r10866: the label THIS pane drew — the drawn copy's option at its index, never the list's now
       const label = it ? model.optionsFor(it)[Number(opt.dataset.idx)] : null; // lane foryou-honest: explicit, else the detail's parsed option
-      if (label && !opt.disabled) sendReply(label, { chip: true });
+      if (label && !opt.disabled) { const k = controlKey(opt); if (!model.isWorking(c.id, k)) model.trackWorking(c.id, k, sendReply(label, { chip: true })); }   // r10911
       return;
     }
     const b = e.target.closest('.iw-act');
-    if (b && !b.disabled) act(b.dataset.act, c.id);
+    if (b && !b.disabled) { const k = controlKey(b); if (!model.isWorking(c.id, k)) model.trackWorking(c.id, k, act(b.dataset.act, c.id)); }   // r10911: it says it works until its answer
   }, { signal });
   // A ROW'S / THE ITEM'S MENU (right-click; a touch long-press is a contextmenu too): "Clear content…"
   // (2026-09-28) through THE model's verb — the one confirm dialog; the store's broadcast repaints

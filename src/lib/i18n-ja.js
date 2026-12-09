@@ -18297,4 +18297,7 @@ export default {
   "It fetched what this account's Mailbox setting covered then: {what}.": "このアカウントの「メールボックス」設定が当時対象としていたメールを取得しました：{what}。",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
   "A new fetch takes what this account's Mailbox setting covers now: {what}; to fetch more, widen that setting first — what is kept is skipped.": "新しい取得では、このアカウントの「メールボックス」設定が今対象とするメールを取得します：{what}。もっと取得するには、先にその範囲を広げてください。保存済みのものは飛ばします。",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
   "{n} threads could not be read": "{n} 件のスレッドを読み込めませんでした",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
+  "This changed since you looked — nothing was done; read it again": "あなたが見た後に変わりました — 何も行われていません。もう一度読んでください",   // r10866 (lane card-door-in-chat): a press refused because its item moved since its row drew it
+  "{n} changed since you looked — left as they are; read them again": "{n} 件はあなたが見た後に変わりました — そのままにしてあります。もう一度読んでください",   // r10866 (lane card-door-in-chat): a press refused because its item moved since its row drew it
+  "{label}: this conversation may use it now — but the agent could not be told: {why}": "{label}：この会話で使えるようになりました — ただしエージェントに伝えられませんでした：{why}",   // r10866 (lane card-door-in-chat): a press refused because its item moved since its row drew it
 };

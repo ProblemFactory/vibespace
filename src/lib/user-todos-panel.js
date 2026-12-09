@@ -32,7 +32,7 @@ import { rowOf as attentionRow, toastWorthy, PARKED, FOLD_HEAD, settingsPolicy, 
 import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, badgeOf, bandLayout, bandEntries, inboxBadgeFor, miniInboxEntries, noticeGroups, noticeChips, noticeFilterFor, tabCounts, NOTICE_FILTER_KEY, HISTORY_SEEN_KEY, noticeReadAll, openCount, sessionMark, firstLine } from './user-todos-layout.js'; // PURE: the append-only order while the popup is open (inc-mtw02kbq-kj96) — the notices' groups and the bands' slots (lane foryou-folds); notices split (2.369.118); notices by origin + the tab counts (B-328d)
 import { inboxModel, tierCounts, actionWords, mountProposalRows, proposalPressOf, heldWords } from './user-todos-actions.js'; // THE client model (§9): the store, the live facts (the running dot + the reply verdict, D1.5/D1.7), the words, every verb — shared with the For-you window
 import { trayWhere } from './user-todos-layout.js'; // lane S3: the new-item toast names the corner the tray sits in on this device
-import { renderRow, patchRow, applyLive, replyBoxEl, reconcileKeyed, agoText as agoTextOf, reachFor, pickReach, forgetReachPicks } from './user-todos-row.js'; // THE row renderer (one spelling of a row; keyed patching keeps a reply box alive)
+import { renderRow, patchRow, applyLive, replyBoxEl, reconcileKeyed, agoText as agoTextOf, reachFor, pickReach, forgetReachPicks, controlKey } from './user-todos-row.js'; // THE row renderer (one spelling of a row; keyed patching keeps a reply box alive)
 import { anchorFixedPopup, copyText, createPopover, escHtml, fetchJson, getToastHistory, isTouchDevice, onOutsidePress, showContextMenu, showToast, stripLegacyRecordToasts, uiScale, chromeAvoidRects, frontRects, seenAt, toastDeskSpot, placeToastsSoon, MODAL_OPEN_EVENT, markTyped } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { fyLinkMenu } from './internal-link-door.js'; // lane login-request-card piece 1: a link of the scheme in an item's words — «Go» · «Copy link»
@@ -157,7 +157,7 @@ export function installUserTodos(app) {
     else model.openLink(it, fy.dataset.fy, fy.dataset.ref, { x: e.clientX, y: e.clientY, el: fy });
     return true;
   };
-  const setStatus = (id, status) => model.setStatus(id, status);
+  const setStatus = (id, status, o) => model.setStatus(id, status, o);   // r10866: `o.shown` = what the pressed row drew
 
   // the row words (ago / expires / who resolved it) live with THE row renderer
   const agoText = (ts) => agoTextOf(ts, t);
@@ -443,7 +443,7 @@ export function installUserTodos(app) {
       if (nm.textContent !== word) nm.textContent = word;
       const n = bar.querySelector(':scope > .ut-band-n');
       if (n.textContent !== String(b.openCount)) n.textContent = String(b.openCount);
-      open.set(String(b.band), b.openIds);
+      const ids = b.openIds.slice(); ids.shown = model.drawnShownOf(ids); open.set(String(b.band), ids);   // r10866: what THIS paint drew of them
       const sa = bar.querySelector(':scope > .ut-seen-all');
       if (sa) { const show = b.openIds.length >= 2 ? '' : 'none'; if (sa.style.display !== show) sa.style.display = show; }
       // lane attention-predicate-shared (decision 4): A BAND SWITCHED OFF IS SAID, ONCE — on band 5's head, where its rows now sit
@@ -453,6 +453,10 @@ export function installUserTodos(app) {
         if (!note) { note = mk('div', 'ut-band-off'); bar.after(note); }
         if (note.textContent !== offWords) note.textContent = offWords;
       } else if (note) note.remove();
+      // r10866: a «Mark all seen» that left moved rows as they are says ONE line on its head until its next press
+      const mvN = model.batchMovedOf('band:' + b.band), mvWords = mvN ? model.batchMovedWords(mvN) : '';
+      let mv = g.querySelector(':scope > .ut-band-moved');
+      if (mvWords) { if (!mv) { mv = mk('div', 'ut-band-moved'); mv.setAttribute('role', 'status'); (note || bar).after(mv); } if (mv.textContent !== mvWords) mv.textContent = mvWords; note = mv; } else if (mv) mv.remove();   // the head the rows follow
       reconcileRows(g, b.entries.map((e) => ({ ...e, band: b.band })), note || bar);
       // THE FOLD (decision 1) IS A TOGGLE IN ITS OWN SLOT (lane attention-predicate-shared — the owner 2026-10-19, 「很容易误触」):
       // the bar's right end holds it for the whole open — 「还有 N 条 — 展开」 ⇄ 「收起」, one fixed width; 「全部标为已看」 keeps its own
@@ -565,6 +569,12 @@ export function installUserTodos(app) {
     // «Mark all read»: closed, the head counts every open notice — the press covers them all; open, the section in force
     const ra = nBox.querySelector(':scope > .ut-read-all');
     ra._ids = noticeReadAll(notices, open ? noticeFilter : 'all');
+    ra._shown = model.drawnShownOf(ra._ids);   // r10866: what THIS paint drew of them
+    { // r10866: a «Mark all read» that left moved notices as they are says ONE line beside it until its next press
+      const n = model.batchMovedOf('notices'), w = n ? model.batchMovedWords(n) : '';
+      let mv = nBox.querySelector(':scope > .ut-notices-moved');
+      if (w) { if (!mv) { mv = mk('div', 'ut-notices-moved'); mv.setAttribute('role', 'status'); ra.after(mv); } if (mv.textContent !== w) mv.textContent = w; } else if (mv) mv.remove();
+    }
     const off = !ra._ids.length || ra.dataset.busy === '1';
     if (ra.disabled !== off) ra.disabled = off;
     const title = ra._ids.length ? t('Mark the {n} notices listed here read (Undo for 5 s)', { n: ra._ids.length }) : t('No unread notices here');
@@ -575,9 +585,9 @@ export function installUserTodos(app) {
   const readAllNotices = async (ra) => {
     const ids = Array.isArray(ra._ids) ? ra._ids.slice() : [];
     if (!ids.length || ra.dataset.busy === '1') return;
-    ra.dataset.busy = '1'; ra.disabled = true;
-    await model.readNotices(ids);
-    delete ra.dataset.busy;
+    ra.dataset.busy = '1'; ra.disabled = true; ra.setAttribute('aria-busy', 'true'); ra.classList.add('ut-working');   // r10911: it says it works
+    await model.readNotices(ids, { shown: ra._shown || null, head: 'notices' });
+    delete ra.dataset.busy; ra.removeAttribute('aria-busy'); ra.classList.remove('ut-working');
     ra.disabled = !(Array.isArray(ra._ids) && ra._ids.length);
   };
   const setNoticeFilter = (origin) => {
@@ -676,14 +686,14 @@ export function installUserTodos(app) {
     const id = row.dataset.id;
     const body = String(text || '').trim();
     const pics = chip ? [] : (model.pictures.get(id) || []);   // B-51dd: the box's pictures ride its send (an option chip sends its label only)
-    if ((!body && !pics.length) || row.dataset.sending === '1') return;
+    if (!body && !pics.length) return;   // r10911: a second press of the SAME control is the working state's; another control stays free
     row.dataset.sending = '1';
     const item0 = byId(id);
     if (item0) applyLive(row, item0, rowCtx);
     // THE model's POST: both outcomes reach the user as a toast (no silent
     // failures); on a failure the box keeps its text
     const held = chip ? (model.pictures.get(id) || []).length : 0;   // B-51dd: an option chip sends its label only — said, when the box holds pictures
-    const replyOpts = pics.length ? { pictures: pics } : held ? { sentToast: t('{label} sent — the {n} picture(s) in the reply box were not sent', { label: body, n: held }) } : {};
+    const replyOpts = { ...(pics.length ? { pictures: pics } : held ? { sentToast: t('{label} sent — the {n} picture(s) in the reply box were not sent', { label: body, n: held }) } : {}), shown: row.dataset.shown || null };   // r10866: what the row drew
     const sent = await model.postReply(id, body, replyOpts);
     delete row.dataset.sending;
     if (sent && !chip) { const box = row.querySelector(':scope > .ut-body > .ut-reply'); if (box) foldBox(box, { sent: true }); }
@@ -999,9 +1009,13 @@ export function installUserTodos(app) {
     const bEl = btnEl.closest('.ut-band');
     const ids = (bEl && (home && home.contains(bEl) ? H.open : bandOpen).get(bEl.dataset.band)) || []; // the band where it was pressed (the popup's, or the phone page's)
     if (!ids.length || btnEl.dataset.busy === '1') return;
-    btnEl.dataset.busy = '1'; btnEl.disabled = true;
-    const r = await fetchJson('/api/user-todos/resolve-many', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, status: 'dismissed' }) });
-    delete btnEl.dataset.busy; btnEl.disabled = false;
+    btnEl.dataset.busy = '1'; btnEl.disabled = true; btnEl.setAttribute('aria-busy', 'true'); btnEl.classList.add('ut-working');   // r10911: it says it works
+    const head = 'band:' + (bEl && bEl.dataset.band);
+    model.clearBatchMoved(head);
+    // r10866: each id with what the band's paint drew of it — a moved one is left as it is and named (`moved`), the rest applies
+    const r = await fetchJson('/api/user-todos/resolve-many', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...ids], status: 'dismissed', ...(ids.shown && Object.keys(ids.shown).length ? { shown: ids.shown } : {}) }) });
+    delete btnEl.dataset.busy; btnEl.disabled = false; btnEl.removeAttribute('aria-busy'); btnEl.classList.remove('ut-working');
+    if (r && Array.isArray(r.moved) && r.moved.length) model.noteBatchMoved(head, r.moved.length);
     if (r && r.code === 'todos-not-on-disk') showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 });   // B-0248: dismissed in memory, its write not on disk yet
     else if (!r || !r.ok) showToast(t('Could not update {n} items: {why}', { n: ids.length, why: r && r.error ? r.error : t('server unreachable') }), { type: 'error' });
     // lane wake-approve-card r2: a DECISION row is passed by — it stays until you Approve or Deny it (or it expires); said, never silent
@@ -1050,13 +1064,21 @@ export function installUserTodos(app) {
    *  already IN that session's window (`mini` ⇒ no jump). */
   function rowClick(e, item, { mini = false, expand = false } = {}) {
     const id = item.dataset.id;
+    // r10866 (A PRESS SAYS WHAT IT SAW): every press below acts on the copy THIS row drew and carries its digest — never the list
+    // read again at the press (a page that has the refiled item but not its paint would send words nobody saw)
+    const drawn = item._utItem || null, shown = item.dataset.shown || null;
+    // 主开发 r10911: A PRESS THAT WAITS FOR ITS ANSWER SHOWS THAT IT WAITS — the pressed control is drawn working until its press settles
+    // (the model's working state, every surface); a second press of THAT control while it works does nothing; every other one is free
+    const ctl = e.target.closest('button'), own = ctl && item.contains(ctl) ? ctl : null, key = own ? controlKey(own) : '';
+    if (own && model.isWorking(id, key)) { e.preventDefault(); e.stopPropagation(); return; }
+    const track = (p) => (own ? model.trackWorking(id, key, p) : p);
     // lane foryou-honest: a folded row's trailing door — its conversation in ONE tap (the phone's first screen keeps decision 5's jump)
     if (e.target.closest('.ut-go')) { const rec = byId(id); if (rec) jump(rec.sessionKey, rec); return; }
     // lane ui-needs-a-button pick 6: a pointer's DOOR its registry row declares («Open the Outbox») — THE door (model.jump)
     if (e.target.closest('.ut-door')) { const rec = byId(id); if (rec) jump(rec.sessionKey, rec); return; }
     // the reply box is a place to type, never a jump
     const sendBtn = e.target.closest('.ut-reply-send');
-    if (sendBtn) { if (!sendBtn.disabled) { const ta = item.querySelector(':scope > .ut-body > .ut-reply textarea'); sendReply(item, ta ? ta.value : ''); } return; }
+    if (sendBtn) { if (!sendBtn.disabled) { const ta = item.querySelector(':scope > .ut-body > .ut-reply textarea'); track(sendReply(item, ta ? ta.value : '')); } return; }
     if (e.target.closest('.ut-reply')) return;
     // lane vault-paste-request: the PASTE box is a place to type — its own presses (存入保险库 / 拒绝 / 解锁… / 设置第二密码…), never a jump
     const sbox = e.target.closest('.ut-secret');
@@ -1074,9 +1096,9 @@ export function installUserTodos(app) {
     }
     const chip = e.target.closest('.ut-opt');
     if (chip) {
-      const rec = byId(id);
+      const rec = drawn;   // r10866: the label THIS chip drew — the drawn copy's option at its index, never the list's now
       const label = rec ? model.optionsFor(rec)[Number(chip.dataset.idx)] : null; // lane foryou-honest: the chip's own label (explicit, else the detail's parsed option)
-      if (label && !chip.disabled) sendReply(item, label, { chip: true });
+      if (label && !chip.disabled) track(sendReply(item, label, { chip: true }));
       return;
     }
     const rb = e.target.closest('.ut-reply-btn');
@@ -1096,7 +1118,7 @@ export function installUserTodos(app) {
       return;
     }
     if (e.target.closest('.ut-action-reset')) {
-      model.runAction(todos.open.find((i) => i.id === id)); // THE producer's verb (the model maps the type)
+      model.runAction(todos.open.find((i) => i.id === id)); // THE producer's verb (the model maps the type) — it opens the reset dialog, which acts on its own fresh read
       return;
     }
     const appBtn = e.target.closest('.ut-action-app');
@@ -1104,7 +1126,7 @@ export function installUserTodos(app) {
       // design 009: the card's Install INSTALLS (the card shows the progress in place) — an Install that appeared or moved
       // under the pointer a moment ago is not the one the user read (the exit ask's V1 rule); Try again is the same click;
       // Open starts the app; Not now declines. An item filed before the card (no view) opens THE install dialog, as before.
-      const rec = byId(id);
+      const rec = drawn;   // r10866: the card THIS row drew
       const ans = appBtn.dataset.answer;
       if (ans === 'install' && rec && rec.card) {
         armExitButtons();
@@ -1113,7 +1135,7 @@ export function installUserTodos(app) {
       }
       if ((ans === 'install' && !(rec && rec.card)) || ans === 'open') hidePopup('answer');
       appBtn.disabled = true;
-      Promise.resolve(model.runAction(rec, ans)).finally(() => { appBtn.disabled = false; });
+      Promise.resolve(track(model.runAction(rec, ans))).finally(() => { appBtn.disabled = false; });
       return;
     }
     const moreBtn = e.target.closest('.ut-more');
@@ -1125,8 +1147,8 @@ export function installUserTodos(app) {
       const r = moreBtn.getBoundingClientRect();
       showContextMenu(r.left, r.bottom, [
         ...(rs.show && rs.enabled ? [{ label: t('Reply'), action: () => openBox(item) }] : []),
-        { label: t('Mark done'), action: () => setStatus(id, 'done') },
-        { label: tc('inbox', 'Dismiss'), action: () => setStatus(id, 'dismissed') },
+        { label: t('Mark done'), action: () => setStatus(id, 'done', { shown }) },
+        { label: tc('inbox', 'Dismiss'), action: () => setStatus(id, 'dismissed', { shown }) },
         { label: t('Copy'), action: () => { copyText([model.wordsOf(rec), model.recordOf ? model.recordOf(rec) : model.detailOf(rec)].filter(Boolean).join('\n\n')); showToast(t('Copied')); } },   // r3 (lane owner-press-attended): the RECORD — a fold said whole
         ...model.menuFor(id),
       ]);
@@ -1140,7 +1162,7 @@ export function installUserTodos(app) {
       const pv = pressVerdict({ since: setBtn._armSince ?? null, now: performance.now() });
       if (!pv.ok) { showToast(t('That button moved under the pointer just now — read it, then press it again'), { type: 'warn' }); return; }
       setBtn.disabled = true;
-      Promise.resolve(model.runAction(todos.open.find((i) => i.id === id), 'setting', { shown: setBtn.dataset.shown })).finally(() => { setBtn.disabled = false; });
+      Promise.resolve(track(model.runAction(drawn, 'setting', { shown: setBtn.dataset.shown, itemShown: shown }))).finally(() => { setBtn.disabled = false; });   // r10866: the item judged before the value
       return;
     }
     const propBtn2 = e.target.closest('.ut-action-endprop');
@@ -1153,7 +1175,7 @@ export function installUserTodos(app) {
       const { go, terminate, wakeTicks, grant, drawn } = proposalPressOf(propBtn2.closest('.ut-proposal-card'), propBtn2.dataset.answer);
       if (go && !terminate.length) { showToast(t('Tick the conversations to terminate first')); return; }
       propBtn2.disabled = true;
-      Promise.resolve(model.runAction(todos.open.find((i) => i.id === id), 'proposal', { terminate, wakeTicks, drawn, ...(grant ? { grant } : {}) })).finally(() => { propBtn2.disabled = false; });
+      Promise.resolve(track(model.runAction(item._utItem, 'proposal', { terminate, wakeTicks, drawn, ...(grant ? { grant } : {}) }))).finally(() => { propBtn2.disabled = false; });
       return;
     }
     const grantBtn = e.target.closest('.ut-action-grant');
@@ -1164,7 +1186,7 @@ export function installUserTodos(app) {
       const pv = pressVerdict({ since: grantBtn._armSince ?? null, now: performance.now() });
       if (!pv.ok) { showToast(t('That button moved under the pointer just now — read it, then press it again'), { type: 'warn' }); return; }
       grantBtn.disabled = true;
-      Promise.resolve(model.runAction(todos.open.find((i) => i.id === id), 'grant')).finally(() => { grantBtn.disabled = false; });
+      Promise.resolve(track(model.runAction(drawn, 'grant', { itemShown: shown }))).finally(() => { grantBtn.disabled = false; });   // r10869: the item's door asked first
       return;
     }
     const propBtn = e.target.closest('.ut-action-proposal');
@@ -1182,7 +1204,7 @@ export function installUserTodos(app) {
         if (!pv.ok) { showToast(t('That Approve moved under the pointer just now — read it, then press it again'), { type: 'warn' }); return; }
       }
       propBtn.disabled = true;
-      Promise.resolve(model.runAction(todos.open.find((i) => i.id === id), propBtn.dataset.answer)).finally(() => { propBtn.disabled = false; });
+      Promise.resolve(track(model.runAction(drawn, propBtn.dataset.answer))).finally(() => { propBtn.disabled = false; });   // r10866: the proposal THIS row drew (its own shown)
       return;
     }
     const exitBtn = e.target.closest('.ut-action-exit');
@@ -1197,14 +1219,14 @@ export function installUserTodos(app) {
       // lane key-instance-scope: an automation card's answer carries the REACH the owner picked (absent = opened) — r11: THE
       // ITEM'S pick (user-todos-row.js reachFor), never read off this copy: the card, the dock, the tray and the phone send one;
       // r12: a copy with no pick (the dock) shows these same words beside its answers — a press point never sends a scope it does not show
-      const rec = todos.open.find((i) => i.id === id), reach = reachFor(rec);
+      const rec = drawn, reach = reachFor(rec);   // r10866: the ask THIS row drew (its askId)
       exitBtn.disabled = true;
-      Promise.resolve(model.runAction(rec, exitBtn.dataset.answer, reach ? { reach } : {})).finally(() => { exitBtn.disabled = false; });
+      Promise.resolve(track(model.runAction(rec, exitBtn.dataset.answer, reach ? { reach } : {}))).finally(() => { exitBtn.disabled = false; });
       return;
     }
-    if (e.target.closest('.ut-done')) model.resolveOne(id, 'done'); // lane foryou-honest (P3-2): ONE toast with Undo for 6 s (the ↺ road)
-    else if (e.target.closest('.ut-dismiss')) model.resolveOne(id, 'dismissed');
-    else if (e.target.closest('.ut-reopen')) setStatus(id, 'open');
+    if (e.target.closest('.ut-done')) track(model.resolveOne(id, 'done', { shown })); // lane foryou-honest (P3-2): ONE toast with Undo for 6 s (the ↺ road)
+    else if (e.target.closest('.ut-dismiss')) track(model.resolveOne(id, 'dismissed', { shown }));
+    else if (e.target.closest('.ut-reopen')) track(setStatus(id, 'open', { shown }));
     else {
       // the mini inbox and the chat's needs cards live in this session's own window — nothing to jump to; but an item whose
       // answer is its own DOOR (an access request's channel conversation, the vault's dialog — model.isDoor) opens it, as

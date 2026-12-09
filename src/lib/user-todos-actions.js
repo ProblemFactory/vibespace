@@ -51,7 +51,7 @@ import { titleWords } from '../channel-api-card.js'; // PURE (lane card-grammar-
 import { postSecretAnswer, answerJobSecrets } from './vault-paste-box.js'; // lane vault-paste-request: a paste request's answer (the value rides ONE body, never a toast)
 import { refusalText as pictureRefusalText } from './image-attach.js'; // B-51dd: a picture the route refused — the picture door's own words
 import { dropSentPictures } from './reply-pictures.js'; // B-51dd: a sent reply removes exactly the pictures it carried, and every box showing the item redraws
-import { noteHubClock, settingCardOf, noteSettingPresent, untilClock, proposalTicksOf, PROPOSAL_TICKS } from './user-todos-row.js'; // lane wake-approve-card r8: THE hub clock a card's countdown counts by (every snapshot — the broadcast, the GETs — carries the server's `now`; setTodos notes it)
+import { noteHubClock, settingCardOf, noteSettingPresent, untilClock, proposalTicksOf, PROPOSAL_TICKS, paintWorking } from './user-todos-row.js'; // lane wake-approve-card r8: THE hub clock a card's countdown counts by (every snapshot — the broadcast, the GETs — carries the server's `now`; setTodos notes it)
 import { isPointer, clockWords, headWordOf, doorOf, arrivalWords } from '../foryou-actions.js'; // PURE (lane wake-approve-card r3): a pointer hides — its ✕ is «Hide», no Undo; r4: an expired ask's end in words; lane ui-needs-a-button pick 6: the door a row declares
 import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
@@ -321,14 +321,40 @@ export function inboxModel(app) {
     showToast(t('Not found: {path}', { path: String(ref) }), { type: 'error', history: { m: t('A link in an item was not found'), ref: { kind: 'todo', id: item && item.id } } });
     return false;
   };
-  /** ✓ / ✕ / ↺ → POST /api/user-todos/:id. Resolves true on success. */
-  const setStatus = async (id, status) => {
+  // r10866 (主开发, lane card-door-in-chat — A PRESS SAYS WHAT IT SAW): every press that ends, answers or acts on an item carries
+  // `shown` — the digest of the copy its row DREW (the snapshot's `rowShown`, kept on the row at its paint; never read again at the
+  // press). A door that finds the item moved refuses `changed_since_shown` with nothing changed, sent or applied: the row says ONE
+  // line in its own note place (movedOf) until its next press — no toast, no dialog — and the page reads the list again at once.
+  const moved = new Map();   // item id → when its last press here was refused as moved
+  const batchMoved = new Map();   // a batch's head (a band, the notices head) → how many ids it left as they are
+  const movedWords = () => t('This changed since you looked — nothing was done; read it again');   // the row's one line (its words, said once)
+  const pressed = (id) => { if (moved.delete(id)) emit('todos', todos); };
+  const refusedMoved = (ids) => {
+    for (const id of [].concat(ids)) moved.set(id, Date.now());
+    const g0 = gen;   // the list read again: a page that slept, a tab not yet repainted, draws the item as it stands
+    fetchJson('/api/user-todos').then((d) => { if (gen === g0 && d?.todos) setTodos(d.todos); else emit('todos', todos); });
+  };
+  // 主开发 r10911 — A PRESS THAT WAITS FOR ITS ANSWER SHOWS THAT IT WAITS: the presses in flight (`${id}|${control}`), drawn working at
+  // every paint of every surface (user-todos-row.js paintWorking); a second press of the same control does nothing; the state ends
+  // when the press's own promise settles — its answer, a refusal or the link's loss — never on a clock of the page's own
+  const working = new Set();
+  const workingWords = () => t('Working…');
+  const isWorking = (id, key) => working.has(`${id}|${key}`);
+  const paintWorkingNow = (id) => { try { for (const r of document.querySelectorAll(`[data-id="${CSS.escape(String(id))}"]`)) paintWorking(r, id, isWorking, workingWords()); } catch { } };
+  const trackWorking = (id, key, p) => { const k = `${id}|${key}`; working.add(k); paintWorkingNow(id); return Promise.resolve(p).finally(() => { working.delete(k); paintWorkingNow(id); }); };
+  /** What a paint draws of `ids` NOW ({id: digest}) — a batch's head keeps it beside the ids it chose at the same paint. */
+  const drawnShownOf = (ids) => { const o = {}; for (const id of ids || []) { const it = byId(id); if (it && it.rowShown) o[id] = it.rowShown; } return o; };
+  /** ✓ / ✕ / ↺ → POST /api/user-todos/:id {status, shown}. Resolves the item as the hub left it (truthy) on success; false when
+   *  refused (a moved item: its row's line; any other refusal: a toast). */
+  const setStatus = async (id, status, { shown = null } = {}) => {
+    pressed(id);
     // fetchJson never throws (returns null / the parsed {error} body) — check
     // the success flag or the failure is a silent no-op.
-    const r = await fetchJson(`/api/user-todos/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+    const r = await fetchJson(`/api/user-todos/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(shown ? { status, shown } : { status }) });
+    if (r && r.code === 'changed_since_shown') { refusedMoved(id); return false; }   // r10866: nothing changed — said on the row
     if (r && r.code === 'todos-not-on-disk') { showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return true; }   // B-0248: the change stands; its write is not on disk yet — said, never «could not»
     if (!r || !r.success) { showToast(t('Could not update the item') + (r?.error ? `: ${r.error}` : ''), { type: 'error' }); return false; }
-    return true;
+    return r.item || true;
   };
   /** Does `jump` open the item's own DOOR (a job's form, a plugin's sheet, Manage Agents, a channel, the Outbox, the vault) rather than its
    *  conversation? (jump's own early returns, in its order) — a tray row's body tap still opens a door; only a jump to the
@@ -338,31 +364,38 @@ export function inboxModel(app) {
     || ['vault-unlock', 'vault-use-failed', 'vault-rotate', 'vault-policy-approved', 'vault-store-refused', 'vault-grant-stale'].includes(item?.action?.type));
   /** ✓ / ✕ ON AN ITEM (lane foryou-honest, the stress evaluation's P3-2: one press decided it — no toast, the ↺ two screens
    *  away): the status POST, then ONE toast with Undo for 6 s — the ↺ road (status open) on the same item. */
-  const resolveOne = async (id, status) => {
+  const resolveOne = async (id, status, { shown = null } = {}) => {   // r10866: `shown` = what the pressed row drew
     const hide = isPointer(byId(id)); // lane wake-approve-card r3: A POINTER HIDES — said as such, no Undo (it comes back by itself while it is open)
-    const ok = await setStatus(id, status);
+    const ok = await setStatus(id, status, { shown });
     if (ok && hide) { showToast(t('Hidden — nothing was decided; it comes back while it is still open'), { duration: 6000 }); return ok; }
-    if (ok) showToast(status === 'done' ? t('Marked done') : t('Dismissed'), { duration: 6000, actions: [{ label: t('Undo'), run: () => setStatus(id, 'open') }] });
+    // the Undo is a press too: it carries the item as THIS press left it — the item's own door read once at this press's answer, never
+    // the list read at the Undo's own press
+    const afterP = ok ? fetchJson(`/api/user-todos/${encodeURIComponent(id)}`).then((r) => (r && typeof r.rowShown === 'string' ? r.rowShown : null)) : null;
+    if (ok) showToast(status === 'done' ? t('Marked done') : t('Dismissed'), { duration: 6000, actions: [{ label: t('Undo'), run: async () => setStatus(id, 'open', { shown: await afterP }) }] });
     return ok;
   };
   /** THE CHIPS OF AN ITEM (PURE askOptions over the words this device shows): the agent's options, else its detail's. */
   const optionsFor = (i) => askOptions(i, detailOf(i));
+  /** r10866: a batch press left `n` moved ids as they are — ONE line on its head (batchMovedOf) until its next press; the list read again. */
+  const noteBatchMoved = (head, n) => { batchMoved.set(head, n); refusedMoved([]); };
   /** «Mark all read» (lane inbox-fyi-mark-all) — THE notices' bulk verb (the window's notices tab, the popup's and the
    *  phone page's notices head): ONE POST for every id (PURE noticeReadAll chose them) ⇒ the store's ONE write + ONE
    *  broadcast, so every count drops in the same tick on every client; then a 5 s Undo toast that brings exactly the
    *  notices this press read back open (…/unread). A failure is said by name. Resolves the ids it read (null = refused). */
-  const readNotices = async (ids) => {
+  const readNotices = async (ids, { shown = null, head = 'notices' } = {}) => {   // r10866: `shown` = {id: digest} its head's paint chose
     const list = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string' && x) : [];
     if (!list.length) return [];
+    if (batchMoved.delete(head)) emit('todos', todos);
     const post = (door, body) => fetchJson(`/api/user-todos/notices/${door}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const r0 = await post('read-all', { ids: list });
+    const r0 = await post('read-all', shown ? { ids: list, shown } : { ids: list });
     const r = r0 && r0.code === 'todos-not-on-disk' ? { ...r0, ok: true } : r0;   // B-0248: read in memory, its write not on disk yet — said below, the Undo still offered
     if (r0 && r0.code === 'todos-not-on-disk') showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 });
     if (!r || !r.ok) { showToast(t('Could not update {n} items: {why}', { n: list.length, why: r && r.error ? r.error : t('server unreachable') }), { type: 'error' }); return null; }
     const read = Array.isArray(r.changed) ? r.changed : [];
+    if (Array.isArray(r.moved) && r.moved.length) noteBatchMoved(head, r.moved.length);   // r10866: left as they are — said on the head
     if (read.length) {
       showToast(t('{n} notices marked read', { n: read.length }), { duration: 5000, actions: [{ label: t('Undo'), run: async () => {
-        const u = await post('unread', { ids: read });
+        const u = await post('unread', r.shownAfter ? { ids: read, shown: r.shownAfter } : { ids: read });   // r10866: as THIS press left them
         if (u && u.code === 'todos-not-on-disk') { showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return; }
         if (!u || !u.ok) showToast(t('Could not update {n} items: {why}', { n: read.length, why: u && u.error ? u.error : t('server unreachable') }), { type: 'error' });
       } }] });
@@ -386,12 +419,13 @@ export function inboxModel(app) {
    *  the typing path, quoted. Both outcomes reach the user as a toast; resolves
    *  true when the reply was sent (the caller then clears its box + draft). A
    *  reply to a conversation that ENDED reopens it (`reopened` — its window opens here). */
-  const postReply = async (id, text, { sentToast = null, failWords = null, pictures: pics = null } = {}) => {   // `failWords(why)` (lane setting-doors pick 2): a press that changed something says it beside the failure   // `sentToast` (lane controls-that-lie): a grant's own words replace «Reply sent»; `pictures` (B-51dd): the box's pictures ride the reply
+  const postReply = async (id, text, { sentToast = null, failWords = null, pictures: pics = null, shown = null, movedSaid = null } = {}) => {   // r10866: `shown` = the row's paint; `movedSaid` = what a press that already changed something says beside a moved refusal   // `failWords(why)` (lane setting-doors pick 2): a press that changed something says it beside the failure   // `sentToast` (lane controls-that-lie): a grant's own words replace «Reply sent»; `pictures` (B-51dd): the box's pictures ride the reply
     // fetchJson never throws — a null (network) or an {error, code} body is a
     // FAILURE the user must see (no silent failures); the box keeps its text (and its pictures)
     const images = Array.isArray(pics) && pics.length ? pics.map((p) => ({ mediaType: p.mediaType, base64: p.base64, name: p.name })) : null;
     const at = app._openStartNow?.();   // B-c87d r671: a reopen's start is THIS press, read before the reply's network wait
-    const r = await fetchJson(`/api/user-todos/${encodeURIComponent(id)}/reply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(images ? { text, images } : { text }) });
+    pressed(id);
+    const r = await fetchJson(`/api/user-todos/${encodeURIComponent(id)}/reply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, ...(images ? { images } : {}), ...(shown ? { shown } : {}) }) });
     if (r && r.ok) {
       replyFailures.delete(id); drafts.delete(id); if (images) dropSentPictures(pictures, id, pics);
       if (r.reopened) { showToast(t('Reopened the conversation and sent your reply')); openReopened(r, at); }
@@ -404,6 +438,9 @@ export function inboxModel(app) {
     // B-3dc8 r6502 (g): the route could not place the failure (the send was called; its fate unknown) — never «could not reply», which
     // invites a second send: the app's own words, look at the conversation first; the box keeps the text
     // r6552 (8): the caller's own failure words carry it (a press that changed something says so), and the box's note keeps it after the toast
+    // r10866: nothing was sent — the row says so in its own place (the box keeps the text); a press that already changed something
+    // (a setting, a grant) says that too, by its own words
+    if (r && r.code === 'changed_since_shown') { refusedMoved(id); const said = movedSaid || failWords; if (said) showToast(said(movedWords()), { type: 'warn', duration: 12000 }); return false; }
     if (r && r.mayHaveSent) { const may = t('It may have been sent — look at the conversation before sending again.'); replyFailures.set(id, { code: 'may_have_sent', why: may }); showToast(failWords ? failWords(may, { mayHaveSent: true }) : may, { type: 'warn', duration: 12000 }); return false; }
     const why = r && r.code === 'bad_image' && r.picture ? pictureRefusalText([r.picture], t) : r && r.words && r.words.key ? t(r.words.key, r.words.params || {}) : r && r.i18n && r.i18n.key ? t(r.i18n.key, i18nParams(r.i18n)) : r && r.error ? t(r.error) : t('server unreachable');   // B-a5a4 follow-up r2: a refusal naming an account (its i18n); batch 20's: a picture by its harness's numbers, a reopen's words
     replyFailures.set(id, { code: (r && r.code) || 'unreachable', why });
@@ -426,9 +463,18 @@ export function inboxModel(app) {
    *  words): «Who can use it» gains the asking conversation through the owner's OWN door — the dialog's fresh GET + its
    *  whole-list PATCH with the `base` it read (src/lib/browser-who-dialog.js) — and ONLY THEN the agent is answered on the
    *  reply road (the item resolves `by your reply`, the words in it are `grantReplyText`'s). A refusal is said by name and
-   *  the item stays open; nothing is typed to the agent before the grant landed. Resolves true when both ran. */
-  const grantBrowser = async (rec) => {
+   *  the item stays open; nothing is typed to the agent before the grant landed. Resolves true when both ran.
+   *  主开发 r10869 (A PRESS SAYS WHAT IT SAW — the heaviest allowing press): THE ORDER TURNED — the item's own door is asked FIRST
+   *  with what the row drew (GET /api/user-todos/:id?shown=, judged, nothing written); only on its yes the profile write, then
+   *  the closing reply on the same drawn copy. A moved item: nothing written, its row redrawn with the one line. */
+  const grantBrowser = async (rec, { itemShown = null } = {}) => {
     const pid = String(rec.action.profileId || ''), label = String(rec.action.label || pid);
+    pressed(rec.id);
+    if (itemShown) {
+      const chk = await fetchJson(`/api/user-todos/${encodeURIComponent(rec.id)}?shown=${encodeURIComponent(itemShown)}`);
+      if (chk && chk.holds === false) { refusedMoved(rec.id); return false; }
+      if (!chk || chk.holds !== true) { showToast(t('Could not change who can use it') + ' — ' + ((chk && chk.error && t(chk.error)) || t('server unreachable')), { type: 'error', duration: 9000 }); return false; }   // not judged: nothing written
+    }
     const live = sessionFor(rec.sessionKey);
     const sid = live && live.webuiId ? String(live.webuiId) : '';
     let plan = null;
@@ -448,6 +494,8 @@ export function inboxModel(app) {
       return false;
     }
     return postReply(rec.id, grantReplyText({ label, profileId: pid, already: !!plan.already }), {
+      shown: itemShown,   // r10866: the closing reply judged on the same drawn copy
+      movedSaid: (why) => t('{label}: this conversation may use it now — but the agent could not be told: {why}', { label, why }),   // r10866: the grant DID land: said with it
       sentToast: plan.already ? t('{label} was already open to this conversation — the agent was told', { label }) : t('{label}: this conversation may use it now — the agent was told', { label }),
     });
   };
@@ -458,14 +506,16 @@ export function inboxModel(app) {
    *  by itself; any other refusal ⇒ the hub's words, the item stays open; 200 ⇒ the agent is answered on the reply road with what
    *  was done (the item resolves «by your reply»). A press of the owner's page (fetchJson from the page — its own marks, never a
    *  bearer). Resolves true when both ran. */
-  const pressSetting = async (rec, { shown } = {}) => {
+  const pressSetting = async (rec, { shown, itemShown = null } = {}) => {   // r10866: `itemShown` = what the row drew of the item — judged BEFORE the value
     const card = settingCardOf(rec, t);
     if (!card) return false;
     const num = (v) => (v === null || v === undefined || v === '' || typeof v === 'boolean' ? NaN : Number(v));   // ask-setting's NUM: an absent field is NO number (Number(null) is 0)
     const a = rec.action, key = card.key;
     const showed = Number.isFinite(num(shown)) ? num(shown) : card.now;
-    const body = { key, value: card.value, shown: showed, ...(Number.isFinite(num(a.untilRel)) ? { untilRel: num(a.untilRel) } : Number.isFinite(num(a.untilAt)) ? { untilAt: num(a.untilAt) } : {}) };
+    const body = { key, value: card.value, shown: showed, ...(Number.isFinite(num(a.untilRel)) ? { untilRel: num(a.untilRel) } : Number.isFinite(num(a.untilAt)) ? { untilAt: num(a.untilAt) } : {}), ...(itemShown ? { item: rec.id, itemShown } : {}) };
+    pressed(rec.id);
     const r = await fetchJson('/api/setting-holds/press', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (r && r.code === 'changed_since_shown') { refusedMoved(rec.id); return false; }   // r10866: nothing applied — said on the row
     if (!(r && r.ok)) {
       if (r && !r.presentNone && Number.isFinite(num(r.present))) noteSettingPresent(key, num(r.present));   // the card follows the hub's present value — never a 0 the hub said for a row holding no number (B-0a33, owed 08:03Z: the card keeps «none»)
       if (r && r.code === 'moved') { showToast(t('It changed meanwhile — look again'), { type: 'warn', duration: 9000 }); return false; }   // B-7a51: a refused press — the person's failed act never yields
@@ -493,6 +543,7 @@ export function inboxModel(app) {
       ? `${value > showed ? 'Set' : 'Lowered'} ${key} to ${value} until ${clockOf(untilAt)} (then ${noBack ? 'none — no number, every turn nobody typed refused' : back}; ${new Date(untilAt).toISOString().slice(0, 16)}Z)`
       : `${value > showed ? 'Set' : 'Lowered'} ${key} to ${value}`;
     return postReply(rec.id, text, {
+      shown: itemShown,   // r10866: the closing reply judged on the same drawn copy
       sentToast: untilAt != null ? t('{label}: {value} until {time}, then {back} — the agent was told', { label: card.label, value, time: untilClock(untilAt, t), back })
         : t('{label}: {value} from now on — the agent was told', { label: card.label, value }),
       // the row DID change: a reply that failed says both (the check's words-8), never a plain failure
@@ -527,7 +578,7 @@ export function inboxModel(app) {
   /** A PRODUCER'S ACTION (design-reset-credits p2): the client maps the item's
    *  `action.type` to a verb it owns. Today: the reset-credit confirm dialog. */
   const runAction = async (rec, answer = null, extra = {}) => {   // `extra.reach` (lane key-instance-scope): an automation card's picked reach
-    if (rec && rec.action && rec.action.type === 'browser-grant') return grantBrowser(rec);
+    if (rec && rec.action && rec.action.type === 'browser-grant') return grantBrowser(rec, extra);   // r10869: `extra.itemShown` = the row's paint
     if (rec && isSettingChange(rec.action)) return pressSetting(rec, extra);   // lane setting-doors pick 2: the change an ask proposes, in ONE press (`extra.shown` = the value the pressed button drew)
     if (rec && isProposal(rec.action)) return pressProposal(rec, extra);   // lane login-request-card (piece 3b): the person's own Terminate over the ticked rows / «Keep all» / the wake ticks
     if (rec && rec.action && rec.action.type === 'browser-takeover') {
@@ -952,6 +1003,13 @@ export function inboxModel(app) {
     /** lane setting-doors pick 2: every surface draws its rows again on the snapshot it holds — a fact a row reads that is no item's
      *  changed (a proposed change's value NOW, a hold): the app calls it on the settings store's change and the holds' broadcast */
     redraw() { if (loaded) emit('todos', todos); },
+    /** r10866 (A PRESS SAYS WHAT IT SAW): a row whose last press was refused because its item moved says ONE line in its own note
+     *  place until its next press (`movedOf`, its words `movedWords`); a batch head the same (`batchMovedOf` → how many it left). */
+    movedOf: (id) => moved.has(id), movedWords,
+    batchMovedOf: (head) => batchMoved.get(head) || 0, batchMovedWords: (n) => t('{n} changed since you looked — left as they are; read them again', { n }),
+    noteBatchMoved, drawnShownOf, clearBatchMoved: (head) => { if (batchMoved.delete(head)) emit('todos', todos); },
+    /** r10911: a press in flight — `trackWorking(id, controlKey, promise)` marks it on every surface until it settles; `isWorking` the guard. */
+    isWorking, trackWorking, workingWords,
     /** THE row renderer's context (src/lib/user-todos-row.js) — the words,
      *  names and the live verdict; a surface passes it (or a copy with its flags) */
     rowCtx: { t, nameFor, wordsOf, detailOf, foldOf, replyState, optionsOf: optionsFor, lang: resolveLang },
@@ -969,6 +1027,8 @@ export function inboxModel(app) {
     },
   };
   model.rowCtx.replyBox = replyBox; // the row's box (lane inbox-reply-dead-session): never disabled — the fact said, an ended conversation reopened
+  model.rowCtx.movedOf = (id) => moved.has(id); model.rowCtx.movedWords = movedWords;
+  model.rowCtx.isWorking = isWorking; model.rowCtx.workingWords = workingWords;   // r10911: every repaint draws the press in flight   // r10866: the row's one line (user-todos-row.js movedLine)
   app._inboxModel = model;
   return model;
 }
