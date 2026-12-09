@@ -22,7 +22,8 @@ import { checker } from './lib/check.mjs';
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
-const { ok, report } = checker();
+const { ok, counts } = checker();
+const skipped = [];   // 主开发 r10682 R1: a leg not formed is COUNTED and named in the closing line, never a silent green
 const ROOT = scratch('history-seam-heavy');
 const home = path.join(ROOT, 'home');
 fs.mkdirSync(home, { recursive: true });
@@ -195,7 +196,7 @@ ok(foreign.status === 200 && none.status === 200 && [foreign, none].every((x) =>
   const SID2 = 'e2e2e2e2-1111-4222-8333-444444444444', FP2 = path.join(PROJ, SID2 + '.jsonl');
   fs.copyFileSync(FP, FP2); fs.chmodSync(FP2, 0o000);
   let formed = false; try { fs.closeSync(fs.openSync(FP2, 'r')); } catch (e) { formed = e.code === 'EACCES'; }   // 主开发 r8097 (4): a plant that cannot form is SAID
-  if (!formed) console.log('  ⊘ SKIP ③ the unreadable transcript: NOT FORMED — this runner reads every mode; ③ is not judged');
+  if (!formed) { skipped.push('③ NOT FORMED (this runner reads every mode)'); console.log('  ⊘ SKIP ③ the unreadable transcript: NOT FORMED — this runner reads every mode; ③ is not judged'); }
   if (formed) {
   const base2 = base.replace(SID, SID2);
   const ask = async (b) => { const r = await fetch(b + '&fullturnmap=1'); return { status: r.status, json: await r.json().catch(() => null) }; };
@@ -219,4 +220,6 @@ ok(foreign.status === 200 && none.status === 200 && [foreign, none].every((x) =>
   fs.chmodSync(FP2, 0o600);
 }
 server.close(); serverD.close(); serverO.close(); serverT.close();
-report();
+const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';   // R1: the closing line names every leg not formed
+console.log(counts.fail ? `\n${counts.fail} FAILED (${counts.pass} passed${skipTail})` : `\nALL PASS (${counts.pass}${skipTail})`);
+process.exit(counts.fail ? 1 : 0);
