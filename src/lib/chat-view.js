@@ -5277,6 +5277,8 @@ class ChatView {
         this._onMeta(op);
       } else if (op.op === 'move') {
         this._onMoveMessage(op);
+      } else if (op.op === 'lines') {
+        this._onLinesOp(op);
       }
     } catch (e) {
       this._seqPoisoned = true;
@@ -5472,6 +5474,34 @@ class ChatView {
    *  it waited, or back where it rode a tool result. `from` / `to` are its indices in the server's list (after the move).
    *  Both inside the window this view holds ⇒ moved in place; both outside ⇒ only the window's bounds shift when the card
    *  crossed it; one in, one out ⇒ the slab is re-read (never a guessed position). */
+  /** E7 STEP THREE (主开发 r10702; src/server/card-lines.js): ONE op a landing — `lines` {id: line}: a card this view holds learns its
+   *  file line (the slab's own `dataset.line`, so a jump by line finds it); `rekeys` [{from, to}]: a card keyed by its own bytes'
+   *  hash takes its record's key (law 3) — every map of this view that holds the old id moves with it (never two ids for one card).
+   *  A card this view does not hold: nothing (its next load carries the new id and line). */
+  _onLinesOp(op) {
+    for (const r of Array.isArray(op.rekeys) ? op.rekeys : []) this._rekeyCard(r && r.from, r && r.to);
+    for (const [id, line] of Object.entries(op.lines && typeof op.lines === 'object' ? op.lines : {})) {
+      if (!Number.isInteger(line) || line < 0) continue;
+      const msg = this._messages.find((m) => m.id === id);
+      if (msg) msg.srcLine = line;
+      const el = this._elements.get(id);
+      if (el && el.dataset) el.dataset.line = String(line);
+    }
+  }
+  _rekeyCard(from, to) {
+    if (!from || !to || from === to || this._messages.some((m) => m.id === to)) return;
+    const msg = this._messages.find((m) => m.id === from);
+    if (msg) msg.id = to;
+    for (const k of Object.keys(this)) {   // every Map / Set this view keys by a card id (the elements, the rendered ids, the live heads, the pending patches…)
+      const x = this[k];
+      if (x instanceof Map) { if (x.has(from)) { const v = x.get(from); x.delete(from); x.set(to, v); } }
+      else if (x instanceof Set) { if (x.has(from)) { x.delete(from); x.add(to); } }
+    }
+    const el = this._elements.get(to);
+    if (el && el.dataset && el.dataset.msgId === from) el.dataset.msgId = to;
+    for (const a of this._pendingAsks || []) if (a && a.msgId === from) a.msgId = to;
+  }
+
   _onMoveMessage(op) {
     const id = op && op.id, from = Number(op && op.from), to = Number(op && op.to);
     if (!id || !Number.isInteger(from) || !Number.isInteger(to) || from === to) return;

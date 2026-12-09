@@ -1321,6 +1321,7 @@ function transcriptFolds(fp, backend, q = {}, sent = null) {
     return { found, open: r.open, unread: r.unread, short: r.short, scannedTo: r.scannedTo };
   }
   if (kind === 'idLines') { const lines = _folds.idLines(plainJsonlPath(fp), String(q.uuid || '')); return { lines: lines.slice(), ...(lines.long ? { long: lines.long } : {}), ...(lines.unjudged ? { unjudged: lines.unjudged } : {}) }; }   // E4: the id column — a uuid's own lines, verified
+  if (kind === 'keysAt') return _folds.keysAt(plainJsonlPath(fp), { from: Number(q.from) || 0, fromByte: Number.isFinite(q.fromByte) ? q.fromByte : null, ino: q.ino != null ? q.ino : null, keys: Array.isArray(q.keys) ? q.keys : [] });   // E7 step three: the keys of the appended lines, read back
   throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });
 }
 async function transcriptFoldsAsync(fp, backend, q = {}, sent = null) { return poolRead('folds', { fp, backend, q, sent }); }

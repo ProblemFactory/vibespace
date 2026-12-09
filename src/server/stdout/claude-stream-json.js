@@ -1594,6 +1594,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           if (msg.type === 'input_handover' && Array.isArray(msg.msg_ids) && !msg.msg_ids.length && typeof msg.state === 'string' && session._groupHandover && typeof session._groupHandover.said === 'function') { try { session._groupHandover.said(msg.state); } catch { } }
           if (msg.type === 'result') { try { require('../model-ask.js').noteRefusal(session, msg, { readSessionMeta, writeSessionMeta }); } catch { } }   // the API's 404 naming the ask: the pressing page says it once (round 15: it writes nothing a person set)
           if (msg.type === 'result') { try { noteTurnEnd?.(session, msg); } catch { } }
+          if (msg.type === 'result') { try { require('../card-lines.js').turnEnded(session); } catch { } }   // E7 step three (主开发 r10702 (a)): the turn's cards learn their file lines — in the fold worker, fire-and-forget; the device feed's twin: session-brain claudeSideEffects
           // THE LIVE LOGIN WALL (lane signin-card-real-screen, real 2.1.308): the CLI no longer DIES not-logged-in —
           // it answers each turn with a synthetic «Not logged in · Please run /login» record and waits, so the death
           // classifier (classifyCliDeath, untouched) never ran and the chat never showed the card. The PURE table
