@@ -721,22 +721,33 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   const { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
   const WF = require(path.join(REPO, 'src/server/wrapper-files.js'));
   const BUF = path.join(mk(), 'session-buffers'); fs.mkdirSync(BUF, { recursive: true });
-  // the release 660648051's agy caps (data/bin/agy-wrapper.js:115 there) — and e4b4ba270^'s, the same literal: no field tells them apart
-  const REL = { frameFile: true, peerMessage: true, notificationSteer: false, inputQueue: true, queueVerbs: ['remove', 'steer'], permissionRules: true, queueResync: true, receipts: true };
+  // r10701: THE CAPS FROM THE WRAPPERS' OWN BYTES — today's (data/bin) and the release 660648051's (by git, as the tree's other legs read a
+  // release), each wrapper its own: the caps literal of its meta, evaluated with its verb list named
+  const capsOfSrc = (src) => { const m = String(src || '').match(/\n  caps: (\{[^\n]*\}),\n/); return m ? new Function('QUEUE_VERBS', 'ACP_QUEUE_VERBS', `return (${m[1]});`)(['remove', 'steer'], ['remove']) : null; };
+  const relSrc = (f) => { try { return require('node:child_process').execFileSync('git', ['show', '660648051:' + f], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { return ''; } };
+  const NOW_AGY = capsOfSrc(fs.readFileSync(path.join(REPO, 'data/bin/agy-wrapper.js'), 'utf8')), NOW_ACP = capsOfSrc(fs.readFileSync(path.join(REPO, 'data/bin/acp-wrapper.js'), 'utf8'));
+  const REL_AGY = capsOfSrc(relSrc('data/bin/agy-wrapper.js')), REL_ACP = capsOfSrc(relSrc('data/bin/acp-wrapper.js'));
   const side = (id, caps) => fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ caps, queue: [] }));
-  side('w-rel', REL); side('w-new', { ...REL, peerAsk: true }); side('w-stated', { ...REL, peerAsk: false });
+  const { peerAsk: _w, ...NOW_BARE } = NOW_AGY || {};
+  side('w-new', NOW_AGY); side('w-stated', { ...NOW_BARE, peerAsk: false }); side('w-acp-stated', { ...NOW_ACP, peerAsk: false });
+  if (REL_AGY) side('w-rel', REL_AGY); if (REL_ACP) side('w-rel-acp', REL_ACP);
   const read = (id) => WF.wrapperCaps(BUF, id, null);   // no socket: a missing file is never looked for in /proc
-  const v = { rel: SH.typedOnlyOf(capsOf('antigravity'), read('w-rel')), relAcp: SH.typedOnlyOf(capsOf('opencode'), read('w-rel')), neu: SH.typedOnlyOf(capsOf('antigravity'), read('w-new')),
-    stated: SH.typedOnlyOf(capsOf('antigravity'), read('w-stated')), statedAcp: SH.typedOnlyOf(capsOf('opencode'), read('w-stated')), hook: SH.typedOnlyOf(capsOf('claude'), read('w-stated')),
-    unread: SH.typedOnlyOf(capsOf('antigravity'), read('w-none')), notHeld: SH.typedOnlyOf(capsOf('antigravity'), WF.heldWrapperCaps(BUF, 'w-stated')) };
-  ok(v.rel === false && v.relAcp === false && v.neu === false && v.stated === true && v.statedAcp === true && v.hook === false && v.unread === false && v.notHeld === false
-    && read('w-rel').peerAsk === null && read('w-new').peerAsk === true && read('w-stated').peerAsk === false && read('w-none').peerAsk === null && WF.heldWrapperCaps(BUF, 'w-stated') === null,
-    'r10645 THE MUST — A SENTENCE ON WHAT IS KNOWN: the release\'s side file (no word: null) is NOT told «typed only», on agy nor acp; the word that says the ask is not; only caps that STATE `peerAsk: false` are; a hook harness, an unread side file and a copy never held say nothing (R6: the held copy only — a side file on disk is never read for it)', v);
+  const v = { neu: SH.typedOnlyOf(capsOf('antigravity'), read('w-new')), stated: SH.typedOnlyOf(capsOf('antigravity'), read('w-stated')), statedAcp: SH.typedOnlyOf(capsOf('opencode'), read('w-acp-stated')),
+    hook: SH.typedOnlyOf(capsOf('claude'), read('w-stated')), unread: SH.typedOnlyOf(capsOf('antigravity'), read('w-none')), notHeld: SH.typedOnlyOf(capsOf('antigravity'), WF.heldWrapperCaps(BUF, 'w-stated')) };
+  ok(!!NOW_AGY && !!NOW_ACP && NOW_AGY.peerAsk === true && NOW_ACP.peerAsk === true && v.neu === false && v.stated === true && v.statedAcp === true && v.hook === false && v.unread === false && v.notHeld === false
+    && read('w-new').peerAsk === true && read('w-stated').peerAsk === false && read('w-none').peerAsk === null && WF.heldWrapperCaps(BUF, 'w-stated') === null,
+    'r10645 THE MUST — A SENTENCE ON WHAT IS KNOWN (today\'s wrappers\' own bytes): the word that says the ask is not told «typed only»; only caps that STATE `peerAsk: false` are (agy\'s and acp\'s own caps each); a hook harness, an unread side file and a copy never held say nothing (R6: the held copy only)', v);
+  if (!REL_AGY || !REL_ACP) console.log('  - SKIP r10645 the release\'s own side files: the release 660648051 is not in this clone (its history is not here)');   // said by name, never counted as a pass
+  else {
+    const rv = { agy: SH.typedOnlyOf(capsOf('antigravity'), read('w-rel')), acp: SH.typedOnlyOf(capsOf('opencode'), read('w-rel-acp')) };
+    ok(rv.agy === false && rv.acp === false && read('w-rel').peerAsk === null && read('w-rel-acp').peerAsk === null && !('peerAsk' in REL_AGY) && !('peerAsk' in REL_ACP) && REL_ACP.peerMessage === false,
+      'r10645 THE MUST — the release 660648051\'s OWN side files (each wrapper\'s caps read from its bytes there, by git: no word) are NOT told «typed only», on agy nor acp — those wrappers make the peer ask', rv);
+  }
   const shsrc = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8');
   const law = "  return !!row && row.contextAsk === 'wrapper' && !!wc && wc.reason === 'ok' && !!wc.frameFile && wc.peerAsk === false;\n";
   const SHR = M.load('src/server/stash-handover.js', anchored(shsrc, law, "  return !!row && row.contextAsk === 'wrapper' && !!wc && wc.reason !== 'no-sidecar' && !!wc.frameFile && !wc.peerAsk;\n", 'r10645 the stated word'), 'missing-word-as-cannot');
-  ok(SHR.typedOnlyOf(capsOf('antigravity'), read('w-rel')) === true && SHR.typedOnlyOf(capsOf('opencode'), read('w-rel')) === true,
-    'RED CONTROL (6e47fec58\'s verdict — a missing word read as «cannot»): the release\'s own wrappers, which make the peer ask, are told «typed only» — false on every such conversation until it restarts');
+  if (REL_AGY && REL_ACP) ok(SHR.typedOnlyOf(capsOf('antigravity'), read('w-rel')) === true && SHR.typedOnlyOf(capsOf('opencode'), read('w-rel-acp')) === true,
+    'RED CONTROL (6e47fec58\'s verdict — a missing word read as «cannot»): the release\'s own wrappers (their bytes, by git), which make the peer ask, are told «typed only» — false on every such conversation until it restarts');
   const tw = (x, q) => (q ? x.replace(/\{(\w+)\}/g, (_, k) => q[k]) : x);
   const sum = (typedOnly) => ({ count: 2, items: [{ kind: 'peer', n: 2, from: ['Agent Two'] }], ...(typedOnly ? { typedOnly: true } : {}) });
   const wOld = S.stashSummaryWords(sum(true), tw, { reachable: true }), wNew = S.stashSummaryWords(sum(false), tw, { reachable: true }), wNone = S.stashSummaryWords(sum(true), tw, { reachable: false });
@@ -792,8 +803,25 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   const f6b = D6.droppedOf(CA);
   ok(!!f6 && !!f6.agent && f6.agent.n === 1 && f6.agent.anon === true && gone6 === null && !!f6b.agent && f6b.agent.n === 1 && f6b.agent.from.join() === 'Ada' && f6b.agent.since !== f6.agent.since,
     'r10645 R5 TOLD ONCE: two answers composed the same line and both confirmed — the second takes nothing, so the drop counted between them is still told (by its count); a late confirm of a line of an earlier half takes nothing from the new one', { f6: f6 && f6.agent, f6b: f6b.agent });
+  // r10701: A RECORD THE UNIT ALONE WROTE (no «since», no sequence) — its line is told once, and a drop counted after it extends it rightly
+  const dirU = mk();
+  fs.writeFileSync(path.join(dirU, 'msg-stash.json'), JSON.stringify({ ...BEFORE, __dropped: { [CA]: { agent: { n: 2, from: ['Ada'], oldestTs: 1000, cap: 30 }, person: { n: 2, cap: 30 } } } }));
+  const DU = CD.create(deps(dirU)), sU = [];
+  const lU = AR.dropLineFor(DU, CA, { stage: (k, a) => sU.push(a) });
+  sU[0]();
+  const fU = DU.droppedOf(CA);
+  ok(/^\(2 older messages were dropped before reaching you/.test(lU) && !!fU && fU.agent === null && !!fU.person && fU.person.n === 2,
+    'r10701: a drop record the unit alone wrote (no «since») — its line is told, and its confirm takes it (a missing mark compares as none): never told again at every injection', { lU, fU });
+  const csrcU = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
+  const cmpNew = "    if (!d || !d.agent || !told || !(Number(told.upTo) > 0) || (told.since || null) !== (d.agent.since || null)) return false;   // r10701: a missing mark is none\n";
+  const CDU = M.load('src/server/conversation-deliver.js', anchored(csrcU, cmpNew, "    if (!d || !d.agent || !told || !(Number(told.upTo) > 0) || told.since !== d.agent.since) return false;\n", 'r10701 the missing mark'), 'since-less-never-taken');
+  const dirU2 = mk();
+  fs.writeFileSync(path.join(dirU2, 'msg-stash.json'), JSON.stringify({ ...BEFORE, __dropped: { [CA]: { agent: { n: 2, from: ['Ada'], oldestTs: 1000, cap: 30 }, person: { n: 2, cap: 30 } } } }));
+  const DU2 = CDU.create(deps(dirU2)), sU2 = [];
+  AR.dropLineFor(DU2, CA, { stage: (k, a) => sU2.push(a) }); sU2[0]();
+  ok(!!DU2.droppedOf(CA).agent && DU2.droppedOf(CA).agent.n === 2, 'RED CONTROL (9a602bbf6\'s compare — a missing «since» against null): the confirm takes nothing, so the same line is told at every injection', DU2.droppedOf(CA));
   const csrc5 = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
-  const newTake = "    if (!d || !d.agent || !told || !(Number(told.upTo) > 0) || told.since !== d.agent.since) return false;\n    const a = d.agent, upTo = Number(told.upTo);\n    if (!(upTo > (Number(a.takenTo) || 0))) return false;\n    const left = (Number(a.seq) || 0) - upTo;\n    if (left <= 0) d.agent = null;\n    else { a.n = left; a.takenTo = upTo; a.anon = true; a.from = []; a.oldestTs = null; }\n";
+  const newTake = "    if (!d || !d.agent || !told || !(Number(told.upTo) > 0) || (told.since || null) !== (d.agent.since || null)) return false;   // r10701: a missing mark is none\n    const a = d.agent, upTo = Number(told.upTo);\n    if (!(upTo > (Number(a.takenTo) || 0))) return false;\n    const left = (Number(a.seq) || 0) - upTo;\n    if (left <= 0) d.agent = null;\n    else { a.n = left; a.takenTo = upTo; a.anon = true; a.from = []; a.oldestTs = null; }\n";
   const oldTake = "    if (!d || !d.agent || !told || !(Number(told.n) > 0)) return false;\n    d.agent.n -= Number(told.n);\n    if (d.agent.n <= 0) d.agent = null;\n";
   const CD5 = M.load('src/server/conversation-deliver.js', anchored(csrc5, newTake, oldTake, 'r10645 the take by sequence'), 'drop-subtracted-twice');
   const DR5 = CD5.create(deps(mk())), rA = [], rB = [];
@@ -939,8 +967,10 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   ok(missing.length === 0 && ['zh', 'ja'].every((l) => words[l].every((w, i) => w.head !== words.en[i].head && w.noButton !== words.en[i].noButton && /30/.test(w.head) === /30/.test(words.en[i].head))),
     'LEG OWED (r10645): the drop-only strip in zh and ja — every key translated with its placeholders, the cap said where the English says it', { missing, zh: words.zh.map((w) => w.head), ja: words.ja.map((w) => w.head) });
   const strip = fs.readFileSync(path.join(REPO, 'src/lib/stash-strip.js'), 'utf8');
-  ok(/if \(det\.open && dropped > 0\) seenDrops\(\);/.test(strip) && /if \(r && r\.error\) \{ seen\.failedAt = n; showToast\(t\('The dropped notices could not be marked seen: \{why\}'/.test(strip) && !/stash\/dropped-seen[^\n]*\.catch\(\(\) => \{ \}\)/.test(strip),
-    'SMALL (r10645): a drop that arrives while Details is open is marked seen then; a clear that fails is said (once for that count), never dropped in silence');
+  ok(/if \(det\.open && dropped > 0\) \{ if \(inFront\(\)\) seenDrops\(\); else \{ det\.open = false; drawMore\(\); \} \}/.test(strip) && /if \(!key\) \{ el\.hidden = true; if \(det\.open\) \{ det\.open = false; drawMore\(\); \} return; \}/.test(strip)
+    && /document\.visibilityState === 'visible'/.test(strip) && /getComputedStyle\(el\)\.visibility === 'visible'/.test(strip) && /if \(det\.open\) seenDrops\(true\);/.test(strip) && /\(!press && seen\.failedAt === n\)/.test(strip)
+    && /if \(r && r\.error\) \{ seen\.failedAt = n; showToast\(t\('The dropped notices could not be marked seen: \{why\}'/.test(strip) && !/stash\/dropped-seen[^\n]*\.catch\(\(\) => \{ \}\)/.test(strip),
+    'SMALL (r10645 / r10701): a drop\'s count is never cleared unseen — Details closes with the strip, and with Details open a new drop is marked seen only in front of a person (else Details closes); a clear that fails is said, and the person\'s own press tries again');
 }
 
 report();

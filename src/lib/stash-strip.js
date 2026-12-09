@@ -107,18 +107,21 @@ export function createStashStrip({ sessionId }) {
   const det = { open: false, key: '' };
   const drawMore = () => { setText(more, det.open ? t('Hide details') : t('Details')); more.setAttribute('aria-expanded', det.open ? 'true' : 'false'); list.hidden = !det.open; };
   // r10175 (3): opening Details is the person seeing the strip — the count of the drops at the cap leaves (the server's own word after);
-  // r10645: a drop that arrives while Details is OPEN is seen then (set() below); a clear that fails is said — once for that count
+  // r10645 / r10701: a drop that arrives while Details is OPEN is seen only where a person can see it (set() below); a clear that fails is
+  // said — the automatic road once for that count, the person's own press (`press`) every time
   const seen = { busy: false, failedAt: 0 };
-  const seenDrops = () => {
+  const seenDrops = (press = false) => {
     const n = Number(st.summary && st.summary.dropped) || 0;
-    if (!(n > 0) || seen.busy || seen.failedAt === n) return;
+    if (!(n > 0) || seen.busy || (!press && seen.failedAt === n)) return;
     seen.busy = true;
     fetchJson(`/api/sessions/${encodeURIComponent(sessionId)}/stash/dropped-seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => {
       seen.busy = false;
       if (r && r.error) { seen.failedAt = n; showToast(t('The dropped notices could not be marked seen: {why}', { why: r.error }), { type: 'error' }); } else seen.failedAt = 0;
     });
   };
-  more.addEventListener('click', (ev) => { ev.stopPropagation(); det.open = !det.open; drawMore(); if (det.open) seenDrops(); });
+  more.addEventListener('click', (ev) => { ev.stopPropagation(); det.open = !det.open; drawMore(); if (det.open) seenDrops(true); });
+  /** r10701: THE STRIP IN FRONT OF A PERSON — drawn (no hidden or invisible ancestor), this page visible and focused */
+  const inFront = () => { try { return el.isConnected && !el.hidden && document.visibilityState === 'visible' && (typeof document.hasFocus !== 'function' || document.hasFocus()) && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible'; } catch { return false; } };
   const drawList = (summary) => {
     const key = previewDigest(summary);
     if (key === det.key) return;
@@ -162,9 +165,8 @@ export function createStashStrip({ sessionId }) {
     if (key === st.key) return;
     st.key = key;
     st.summary = key ? summary : null;
-    if (!key) { el.hidden = true; return; }
+    if (!key) { el.hidden = true; if (det.open) { det.open = false; drawMore(); } return; }   // r10701: the open state does not outlive the strip
     drawList(summary);
-    if (det.open && dropped > 0) seenDrops();   // r10645: seen as it arrives — Details is open
     const w = stashSummaryWords(summary, t, { billed, inFlight, held, reachable, now: Date.now(), armed, midTurn, groupPress, kept });   // `now`: a retrying notice names its next attempt relative to this device's clock
     setText(head, w.head);
     setText(parts, w.parts.length ? ': ' + w.parts.join(', ') : '');   // kept alone: no parts to list
@@ -186,6 +188,9 @@ export function createStashStrip({ sessionId }) {
     if (noBtn.title !== w.title) noBtn.title = w.title;
     if (el.title !== w.line) el.title = w.line;
     el.hidden = false;
+    // r10701: A DROP's COUNT IS NEVER CLEARED UNSEEN — with Details open it is marked seen only here, in front of a person; on any other page
+    // (a background tab, another device's) Details closes, so «open Details to mark it seen» is true and the person's own press marks it
+    if (det.open && dropped > 0) { if (inFront()) seenDrops(); else { det.open = false; drawMore(); } }
   }
   return { el, set, state: () => ({ key: st.key, hidden: el.hidden, detailsOpen: det.open }) };
 }
