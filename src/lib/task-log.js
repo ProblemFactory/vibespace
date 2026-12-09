@@ -134,6 +134,13 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     }
     state.blFocus = hit ? { where: hit[0], id: fid, sel: typeof act.selectionStart === 'number' ? [act.selectionStart, act.selectionEnd] : null } : null;
   };
+  /** r10466: what a Backlog row SHOWS (its words, status, priority, attribution and the chips' names, the session filter's mark) — equal ⇒ its element stays as it is */
+  const blRowSig = (it) => JSON.stringify([it.id, it.text, it.detail || '', it.status || 'open', normalizePriority(it.priority), it.addedBy || '', it.addedAt || 0, it.claimedBy || [], it.resolvedBy || '', it.resolvedAt || 0,
+    state.session || '', [it.addedBy, ...(it.claimedBy || []), it.resolvedBy].filter(Boolean).map((k) => sessionLabel(k))]);
+  /** …and what the whole tab shows (the rows in their order and the view's own filters) — equal ⇒ a broadcast changes nothing in it */
+  const blListSig = (shown) => JSON.stringify([state.statusFilter, state.session || '', state.search, shown.map(blRowSig)]);
+  /** r10466 (2): a row that truly goes (done or dropped elsewhere, or removed) while its menu stands: the menu closes */
+  const closeGoneMenu = (items2) => { const m = state.blMenu; if (!m || !m.el || !m.el.isConnected) return; const now = items2.find((x) => x.id === m.id); if (!now || (now.status || 'open') !== m.status) { m.el.remove(); state.blMenu = null; } };
   const blEdits = () => state.blEdits || (state.blEdits = new Map());   // row id → its open editor's draft (opened values + what is typed)
   const clip80 = (v) => { const x = String(v || ''); return x.length > 80 ? x.slice(0, 79) + '…' : x; };
   const render = () => {
@@ -550,12 +557,16 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     done: { icon: '✓', label: t('Done') },
     dropped: { icon: '⊘', label: t('Dropped') },
   });
+  /** the Backlog rows this view shows: its status filter, its session filter, its search — one predicate for the whole build and the patch */
+  const blKeep = (it) => (state.statusFilter === 'all' || it.status === state.statusFilter)
+    && (!state.session || it.addedBy === state.session || it.resolvedBy === state.session)
+    && (matches(it.text) || matches(it.detail));
+  /** r10466 (row B: the Backlog tab keyed): does the row the person acted from still stand as they saw it — there, and in the status it
+   *  had (a row done, dropped or removed on another device is gone for that act: its menu never acts on it, never on another row) */
+  const rowStands = (it) => { const now = (task.backlog || []).find((b) => b && it && b.id === it.id); return !!now && (now.status || 'open') === (it.status || 'open'); };
   const renderBacklog = (body) => {
     const items = (task.backlog || []).map((b, i) => ({ ...b, _i: i }));
-    const visible = sortBacklog(items).filter((it) =>
-      (state.statusFilter === 'all' || it.status === state.statusFilter)
-      && (!state.session || it.addedBy === state.session || it.resolvedBy === state.session)
-      && (matches(it.text) || matches(it.detail)));
+    const visible = sortBacklog(items).filter((it) => blKeep(it));
     if (!visible.length && !items.length) { body.innerHTML = `<div class="empty-hint">${escHtml(t('Nothing parked — backlog holds non-immediate items: deferred decisions, future work'))}</div>`; }
 
     // B-0248 step 3 (r1436, the lost claim): a press writes ONE ROW, by its id — the fields `fn` changed on a copy of the row
@@ -604,6 +615,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const PRIO_LABEL = () => ({ high: t('High'), normal: t('Normal'), low: t('Low') });
     const setPriority = (it, p) => {
       if (normalizePriority(it.priority) === p) return;
+      if (!rowStands(it)) return;   // r10466 (2): the row went (done / dropped / removed elsewhere) while its menu stood open
       patchItem(it, (b) => ({ ...b, priority: p }));
     };
     const prioChip = (p) => {
@@ -688,10 +700,14 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       if (!draft) ti.focus();
     };
 
-    const addItemRow = (it) => {
+    const addItemRow = (it, into = null) => {
       const isExp = !!it.detail;
       const meta = STATUS_META()[it.status] || STATUS_META().open;
-      const row = document.createElement(isExp ? 'details' : 'div');
+      // r10466 (3): an edit from another device PATCHES the row — the same element filled again (an expanded detail stays expanded);
+      // a row that gains or loses its detail changes its element's kind (div ⇄ details), the one case drawn anew
+      const reuse = !!into && into.tagName === (isExp ? 'DETAILS' : 'DIV');
+      const row = reuse ? into : document.createElement(isExp ? 'details' : 'div');
+      if (reuse) row.replaceChildren();
       row.className = 'task-log-row task-log-bl' + (it.status !== 'open' ? ' resolved' : '') + (isExp ? ' task-log-exp' : '');
       row.dataset.blId = it.id || '';
       const line = document.createElement(isExp ? 'summary' : 'div');
@@ -761,10 +777,11 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       line.addEventListener('contextmenu', (e) => {
         e.preventDefault(); e.stopPropagation();
         const cur = normalizePriority(it.priority);
-        showContextMenu(e.clientX, e.clientY, [
+        state.blMenu = { id: it.id, status: it.status || 'open', el: null };   // r10466 (2): a row that goes while this menu stands closes it
+        state.blMenu.el = showContextMenu(e.clientX, e.clientY, [
           { label: t('Priority'), children: PRIORITIES.map((p) => ({ label: (p === cur ? '✓ ' : '\u2003') + PRIO_LABEL()[p], action: () => setPriority(it, p) })) },
           { separator: true },
-          { label: t('Edit text and detail'), action: () => editForm(it, row) },
+          { label: t('Edit text and detail'), action: () => { if (rowStands(it) && row.isConnected) editForm(it, row); } },
         ]);
       });
       row.appendChild(line);
@@ -780,13 +797,13 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const open = visible.filter((i) => i.status === 'open');
     const resolved = visible.filter((i) => i.status !== 'open');
     if (open.length) {
-      const h = document.createElement('div'); h.className = 'task-log-day';
+      const h = document.createElement('div'); h.className = 'task-log-day'; h.dataset.blHead = 'open';
       h.innerHTML = `<span>${escHtml(tc('status', 'Open'))}</span><span class="task-log-day-n">${open.length}</span>`;
       body.appendChild(h);
       for (const it of open) body.appendChild(addItemRow(it));
     }
     if (resolved.length) {
-      const h = document.createElement('div'); h.className = 'task-log-day';
+      const h = document.createElement('div'); h.className = 'task-log-day'; h.dataset.blHead = 'resolved';
       h.innerHTML = `<span>${escHtml(t('Resolved'))}</span><span class="task-log-day-n">${resolved.length}</span>`;
       body.appendChild(h);
       for (const it of resolved) body.appendChild(addItemRow(it));
@@ -883,6 +900,53 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       if (el) { el.focus(); if (f.sel && typeof el.setSelectionRange === 'function') { try { el.setSelectionRange(f.sel[0], f.sel[1]); } catch { } } }
     }
     wireChips(body);
+    for (const el of body.querySelectorAll(':scope > .task-log-bl')) { const it = visible.find((x) => x.id === el.dataset.blId); if (it) el._blSig = blRowSig(it); }
+    body._blSig = blListSig(visible);
+    body._blPaint = (b) => paintRows(b);   // r10466: the broadcast's patch, over the rows this build drew
+    // r10466: the patch of the rows this build drew (THE same closures — patchItem, editForm, the menu): a broadcast's road
+    const paintRows = (b) => {
+      const items2 = (task.backlog || []).map((x, i) => ({ ...x, _i: i }));
+      const shown = sortBacklog(items2).filter(blKeep);
+      const wrap = b.querySelector(':scope > .task-log-addwrap');
+      const forms = new Map([...b.querySelectorAll(':scope > .task-log-edit[data-bl-id]')].map((f) => [f.dataset.blId, f]));
+      const shownIds = new Set(shown.map((x) => x.id));
+      // what this patch does not keep in place goes the whole road (the drafts' own handling, r1699 / r1886): an editor whose row went or
+      // hides, a kept editor whose row shows again, an empty list
+      if (!wrap || !shown.length || [...forms.keys()].some((id) => !shownIds.has(id)) || [...blEdits().keys()].some((id) => shownIds.has(id) && !forms.has(id))) return false;
+      closeGoneMenu(items2);
+      const sig = blListSig(shown);
+      if (b._blSig === sig) return true;   // r10466 (law 2): a delta that changes nothing of the backlog changes nothing in the tab
+      const rows = new Map([...b.querySelectorAll(':scope > .task-log-bl')].map((r) => [r.dataset.blId, r]));
+      const head = (which, n, words) => {
+        let h = b.querySelector(`:scope > .task-log-day[data-bl-head="${which}"]`);
+        if (!h) { h = document.createElement('div'); h.className = 'task-log-day'; h.dataset.blHead = which; h.append(document.createElement('span'), Object.assign(document.createElement('span'), { className: 'task-log-day-n' })); }
+        if (h.firstElementChild.textContent !== words) h.firstElementChild.textContent = words;
+        if (h.lastElementChild.textContent !== String(n)) h.lastElementChild.textContent = String(n);
+        return h;
+      };
+      let held = false;
+      const nodeOf = (it) => {
+        if (forms.has(it.id)) return forms.get(it.id);   // law 3: an open editor is never replaced; what came meanwhile shows when it closes
+        const r = rows.get(it.id), rs = blRowSig(it);
+        if (r && r._blSig === rs) return r;
+        // law 3: a row under the pointer, the focus or its open menu stays as it is until it is left (its press keeps its element)
+        if (r && (r.matches(':hover') || r.contains(document.activeElement) || (state.blMenu && state.blMenu.id === it.id && state.blMenu.el && state.blMenu.el.isConnected))) { held = true; if (!r._blHold) { r._blHold = true; r.addEventListener('mouseleave', () => { r._blHold = false; if (b.isConnected) paintRows(b); }, { once: true }); } return r; }
+        const n = addItemRow(it, r || null); n._blSig = rs; return n;
+      };
+      const open2 = shown.filter((x) => x.status === 'open'), done2 = shown.filter((x) => x.status !== 'open');
+      const seq = [];
+      if (open2.length) seq.push(head('open', open2.length, tc('status', 'Open')), ...open2.map(nodeOf));
+      if (done2.length) seq.push(head('resolved', done2.length, t('Resolved')), ...done2.map(nodeOf));
+      seq.push(wrap);
+      const keep = new Set(seq);
+      for (const el of [...b.children]) if (!keep.has(el)) el.remove();
+      // law 4: a change of order MOVES the elements (never makes them anew); an open editor is never moved (the rest go around it)
+      let prev = null;
+      for (const el of seq) { if (!el.classList.contains('task-log-edit')) { const at = prev ? prev.nextSibling : b.firstChild; if (at !== el) b.insertBefore(el, at); } prev = el; }
+      wireChips(b);
+      b._blSig = held ? null : sig;
+      return true;
+    };
   };
 
   // Session chips filter the view on click; claim × buttons strip a claim.
@@ -942,6 +1006,20 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       if ((task.archiveClearedAt || 0) !== older.clearedAt) { older.clearedAt = task.archiveClearedAt || 0; older.gen++; if (older.list.length) loadOlder(older.list.length); }
     }
     const body = root.querySelector('.task-log-body');
+    // r10466 (row B, the Backlog tab keyed): a broadcast PATCHES the Backlog tab's rows by their id — never emptied; one that changes
+    // nothing of the backlog changes nothing there; the whole road stays for what the patch does not keep in place (paintRows says)
+    if (task && body && state.tab === 'backlog') {
+      const blKeys = [...new Set((task.backlog || []).flatMap((b) => [b.addedBy, b.resolvedBy]).filter(Boolean))].sort().join('\u0000');
+      if (root.dataset.blSessKeys !== undefined && root.dataset.blSessKeys !== blKeys && document.activeElement?.classList?.contains('task-log-sessfilter') !== true) { render(); return; }
+      root.dataset.blSessKeys = blKeys;
+      onTitle?.(task.title);
+      const bcounts = root.querySelectorAll('.task-log-tabs .task-log-count');
+      const blist = task.backlog || [];
+      const bwant = [`${blist.filter((b) => b.status === 'open').length}/${blist.length}`, String((task.progress || []).length)];
+      bcounts.forEach((c, i) => { if (bwant[i] !== undefined && c.textContent !== bwant[i]) c.textContent = bwant[i]; });
+      if (typeof body._blPaint === 'function' && body._blPaint(body)) return;
+      render(); return;
+    }
     if (!task || state.tab !== 'activity' || !body) { render(); return; }
     const sessKeys = [...new Set((task.progress || []).map((p) => p.session).filter(Boolean))].sort().join('\u0000');
     if (root.dataset.sessKeys !== undefined && root.dataset.sessKeys !== sessKeys && document.activeElement?.classList?.contains('task-log-sessfilter') !== true) { render(); return; }

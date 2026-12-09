@@ -30,7 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, realClicker } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -321,31 +321,113 @@ try {
       !!filled && filled.value === 'Vault Password' && gateOf(filled.focus) && filled.marks === 'off true true' && !!left && gateOf(left.same) && gateOf(left.blurred) && !left.focus && left.value === 'Vault Password' && fillRows === 0 && !!typedSaved, { tries, filled, left, fillRows });
     check('B-b589: the person\'s TYPED words in that box still save when the box is left (no Enter), as before', !!typedSaved, { typedSaved });
   }
-  // B-0248 step 3 follow (r1699 (8)): WHAT WAS TYPED SURVIVES A REBUILD. Every tasks-updated of the group (here: a note another writer
-  // files) rebuilds the Backlog tab whole; an open editor and the add box keep their words and the caret, and a box the rebuild
-  // removed saves NOTHING on its blur (the release wiped both, and a blur on a removed box could park a half-typed row)
+  // B-0248 step 3 follow (r1699 (8)) → r10466 (row B, lane card-door-in-chat): WHAT WAS TYPED SURVIVES A GROUP UPDATE — and since r10466 the
+  // update REBUILDS NOTHING: an Activity line another writer files changes nothing of the backlog, so the open editor and the add box are
+  // THE SAME elements (never detached), their words and caret where they were, and no add is handed (the release drew a NEW form and box)
   const EMB = `(${W(ir.id)}).element.querySelector('.task-log-embedded')`;
   const edPressed = await D.ev(`(() => { const r = [...${EMB}.querySelectorAll('.task-log-bl')].find((x) => /季度会前对齐数字口径/.test(x.textContent)); const b = r && [...r.querySelectorAll('.task-log-blbtn')].find((x) => x.textContent === '✎'); if (b) b.click(); return !!b; })()`);
   await until(() => D.ev(`!!${EMB}.querySelector('.task-log-edit[data-bl-id] input')`), 5000);
   await typeInto(D, `JS:${EMB}.querySelector('.task-log-edit[data-bl-id] input')`, '季度会前对齐数字口径（重建时打的字）');
-  await D.ev(`(() => { ${EMB}.querySelector('.task-log-edit[data-bl-id]').__vsMark = 1; return true; })()`);   // the rebuild draws a NEW form
+  await D.ev(`(() => { ${EMB}.querySelector('.task-log-edit[data-bl-id]').__vsMark = 1; return true; })()`);   // r10466: THE SAME form after the line
   await api('POST', `/api/tasks/${ir.id}/progress`, { note: '另一处写入的记录（重建）' });
-  const edKept = await until(() => D.ev(`(() => { const f = ${EMB}.querySelector('.task-log-edit[data-bl-id]'); if (!f || f.__vsMark) return null; return { text: f.querySelector('input').value, focus: document.activeElement === f.querySelector('input') }; })()`), 10000);
-  check('an OPEN EDITOR keeps what was typed across a rebuild a group update causes (a new form, the same words, the caret back)', edPressed === true && !!edKept && edKept.text === '季度会前对齐数字口径（重建时打的字）' && verdictOf(edKept.focus), { edPressed, edKept });
+  // the FACT waited on: the page's mirror holds the line (the view's handler runs on the same broadcast), then two frames
+  const lineIn = (note) => until(() => D.ev(`(app.sidebar._taskById(${JSON.stringify(ir.id)}).progress || []).some((p) => p.note === ${JSON.stringify(note)})`), 10000);
+  const frames2 = () => D.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+  await lineIn('另一处写入的记录（重建）'); await frames2();
+  const edKept = await D.ev(`(() => { const f = ${EMB}.querySelector('.task-log-edit[data-bl-id]'); if (!f) return null; return { same: f.__vsMark === 1, text: f.querySelector('input').value, focus: document.activeElement === f.querySelector('input') }; })()`);
+  check('an OPEN EDITOR across an Activity line another writer files: THE SAME form, never detached (r10466), what was typed and the caret where they were', edPressed === true && !!edKept && gateOf(edKept.same === true) && edKept.text === '季度会前对齐数字口径（重建时打的字）' && verdictOf(edKept.focus), { edPressed, edKept });
   await D.ev(`(() => { const f = ${EMB}.querySelector('.task-log-edit[data-bl-id]'); const c = f && [...f.querySelectorAll('button')].find((b) => b.classList.contains('task-detail-btn')); if (c) c.click(); return !!c; })()`);   // Cancel: the editor closes, nothing written
   await until(() => D.ev(`!${EMB}.querySelector('.task-log-edit')`), 5000);   // a DOM query in the page, not a pin on the source — stale-pins: kept
   await typeInto(D, `JS:${EMB}.querySelector('.task-log-add')`, '重建时打在添加框的字');
   // the FACT a removed box saved nothing waits on (r1886 (5)): every add the page hands its store is counted from here — a blur's save
   // with no pointer down runs inside the removal itself (afterPointerUp), so a re-drawn box seen means any such save was already handed
   await D.ev(`(() => { window.__vsBlAdds = 0; const sb = app.sidebar, orig = sb._taskUpdate; sb._taskUpdate = function (id, patch, o) { if (patch && patch.backlogAdd) window.__vsBlAdds++; return orig.call(this, id, patch, o); }; return true; })()`);
-  await D.ev(`(() => { ${EMB}.querySelector('.task-log-add').__vsMark = 1; return true; })()`);
+  await D.ev(`(() => { ${EMB}.querySelector('.task-log-add').__vsMark = 1; return true; })()`);   // r10466: THE SAME box after the line
   await api('POST', `/api/tasks/${ir.id}/progress`, { note: '另一处写入的记录（重建 2）' });
-  const addKept = await until(() => D.ev(`(() => { const a = ${EMB}.querySelector('.task-log-add'); if (!a || a.__vsMark) return null; return { text: a.value, focus: document.activeElement === a }; })()`), 10000);
-  const handed = await D.ev('window.__vsBlAdds');   // the fact: no add was handed through the re-draw
+  await lineIn('另一处写入的记录（重建 2）'); await frames2();
+  const addKept = await D.ev(`(() => { const a = ${EMB}.querySelector('.task-log-add'); if (!a) return null; return { same: a.__vsMark === 1, text: a.value, focus: document.activeElement === a }; })()`);
+  const handed = await D.ev('window.__vsBlAdds');   // the fact: no add was handed across the line
   const addRows = ((await groupOf(ir.id)).backlog || []).filter((b) => /重建时打在添加框的字/.test(b.text)).length;
-  check('the ADD BOX keeps what was typed across a rebuild (the caret back), and the box the rebuild removed saved NOTHING on its blur (no add handed to the store, none stored)', !!addKept && addKept.text === '重建时打在添加框的字' && gateOf(addKept.focus) && handed === 0 && addRows === 0, { addKept, handed, addRows });
+  check('the ADD BOX across an Activity line: THE SAME box, never detached (r10466), what was typed and the caret where they were, and NOTHING handed to the store (none stored)', !!addKept && gateOf(addKept.same === true) && addKept.text === '重建时打在添加框的字' && gateOf(addKept.focus) && handed === 0 && addRows === 0, { addKept, handed, addRows });
   await D.ev(`(() => { const a = ${EMB}.querySelector('.task-log-add'); a.value = ''; return true; })()`);   // left empty: the next steps leave the tab (a blur parks a box that holds words)
   await shot(D.S, 'desk-backlog.png');
+  // ── r10466 (row B, lane card-door-in-chat): THE BACKLOG TAB IS PATCHED IN PLACE BY ITS ID — the log window on the same group. Three more
+  //    rows from «another device» (the hub's own routes); every row marked; the facts waited on are the page's mirror holding the change
+  //    (the view's handler runs on the same broadcast), then two frames ──
+  {
+    const J = (v) => JSON.stringify(v);
+    const ids = {};
+    for (const [k, text, pr] of [['A', '对账：A 行', 'normal'], ['B', '对账：B 行', 'normal'], ['C', '对账：C 行', 'low']]) {
+      const r = await api('PATCH', `/api/tasks/${ir.id}`, { backlogAdd: { text, status: 'open', priority: pr, addedBy: 'user', addedAt: Date.now() } });
+      ids[k] = (((r && r.task && r.task.backlog) || []).find((b) => b.text === text) || {}).id || null;
+    }
+    await D.ev(`(app.openTaskLog(${J(ir.id)}, { tab: 'backlog' }), true)`);
+    const LW = `[...app.wm.windows.values()].find((w) => w._taskLogId === ${J(ir.id)})`, LB = `(${LW}).element.querySelector('.task-log-body')`;
+    const rowOf = (id) => `[...${LB}.querySelectorAll('.task-log-bl')].find((r) => r.dataset.blId === ${J(id)})`;
+    const formed = await until(() => D.ev(`!!(${LW}) && ${LB}.querySelectorAll('.task-log-bl').length >= 4`), 10000);
+    const mark = () => D.ev(`(() => { const rs = [...${LB}.querySelectorAll('.task-log-bl')]; rs.forEach((r) => { r.__vsRow = 1; }); return rs.length; })()`);
+    const kept = () => D.ev(`(() => { const rs = [...${LB}.querySelectorAll('.task-log-bl')]; return { n: rs.length, same: rs.filter((r) => r.__vsRow === 1).length, order: rs.map((r) => r.dataset.blId) }; })()`);
+    const inMirror = (cond) => until(() => D.ev(`(() => { const t = app.sidebar._taskById(${J(ir.id)}); return !!t && (${cond}); })()`), 10000);
+    check('r10466 setup: three more rows from another device, the log window open on the Backlog tab', !!formed && Object.values(ids).every(Boolean), ids);
+    // (1) an Activity line of THIS group while the Backlog tab is open — and its RED: the release's whole road (setTab redraws the tab)
+    const n1 = await mark();
+    await api('POST', `/api/tasks/${ir.id}/progress`, { note: 'r10466：本组的一条活动记录' });
+    await inMirror(`(t.progress || []).some((p) => p.note === 'r10466：本组的一条活动记录')`); await frames2();
+    const k1 = await kept();
+    check(`(1) r10466: an Activity line of THIS group while the Backlog tab is open — the ${n1} rows are THE SAME elements (${k1.same}/${k1.n}), nothing rebuilt`, n1 >= 4 && k1.n === n1 && k1.same === n1, k1);
+    await D.ev(`((${LW})._taskLogSetTab('backlog'), true)`); await frames2();
+    const r1 = await kept();
+    check('RED CONTROL (1): the same tab through the whole road the release\'s refresh took (setTab draws it whole) — every row a NEW element', r1.n === n1 && r1.same === 0, r1);
+    // (2) an edit from another device PATCHES its row
+    await mark();
+    await api('PATCH', `/api/tasks/${ir.id}`, { backlogRow: { id: ids.A, set: { text: '对账：A 行（另一台设备改过）' } } });
+    await inMirror(`(t.backlog || []).some((b) => b.id === ${J(ids.A)} && /另一台设备改过/.test(b.text))`); await frames2();
+    const a2 = await D.ev(`(() => { const r = ${rowOf(ids.A)}; const n = r && r.querySelector('.task-log-note'); return r ? { same: r.__vsRow === 1, text: n ? n.textContent : null } : null; })()`);
+    check('(2) r10466: an edit from another device PATCHES its row — the same element, the new words drawn', !!a2 && gateOf(a2.same === true) && /另一台设备改过/.test(String(a2.text)), a2);
+    // (3) a row whose editor is open HERE: the box in use is never detached; what came from the other device shows when it closes
+    const edOpen = await D.ev(`(() => { const r = ${rowOf(ids.B)}; const b = r && [...r.querySelectorAll('.task-log-blbtn')].find((x) => x.textContent === '✎'); if (b) b.click(); return !!b; })()`);
+    await until(() => D.ev(`!!${LB}.querySelector('.task-log-edit[data-bl-id=' + ${J(J(ids.B))} + '] input')`), 5000);
+    await typeInto(D, `JS:${LB}.querySelector('.task-log-edit[data-bl-id=' + ${J(J(ids.B))} + '] input')`, '对账：B 行（这里正在改）');
+    await D.ev(`(() => { ${LB}.querySelector('.task-log-edit[data-bl-id=' + ${J(J(ids.B))} + ']').__vsForm = 1; return true; })()`);
+    await api('PATCH', `/api/tasks/${ir.id}`, { backlogRow: { id: ids.B, set: { text: '对账：B 行（另一台设备改过）' } } });
+    await inMirror(`(t.backlog || []).some((b) => b.id === ${J(ids.B)} && /另一台设备改过/.test(b.text))`); await frames2();
+    const e3 = await D.ev(`(() => { const f = ${LB}.querySelector('.task-log-edit[data-bl-id=' + ${J(J(ids.B))} + ']'); const i = f && f.querySelector('input'); return f ? { same: f.__vsForm === 1, text: i.value, focus: document.activeElement === i } : null; })()`);
+    check('(3) r10466: another device edits a row whose editor is open HERE — the editor is THE SAME form (never detached), what is typed and the caret where they were', edOpen === true && !!e3 && gateOf(e3.same === true) && e3.text === '对账：B 行（这里正在改）' && verdictOf(e3.focus), { edOpen, e3 });
+    await D.ev(`(() => { const f = ${LB}.querySelector('.task-log-edit[data-bl-id=' + ${J(J(ids.B))} + ']'); const c = f && [...f.querySelectorAll('button')].find((x) => x.classList.contains('task-detail-btn')); if (c) c.click(); return !!c; })()`);   // Cancel
+    const b3 = await until(() => D.ev(`(() => { const r = ${rowOf(ids.B)}; const n = r && r.querySelector('.task-log-note'); return n && /另一台设备改过/.test(n.textContent) ? n.textContent : null; })()`), 5000);
+    check('(3) …and when it closes (Cancel) the row shows what came from the other device', !!b3, b3);
+    // (4) a change of order MOVES the elements
+    await mark();
+    const o4 = (await kept()).order;
+    await api('PATCH', `/api/tasks/${ir.id}`, { backlogRow: { id: ids.C, set: { priority: 'high' } } });
+    await inMirror(`(t.backlog || []).some((b) => b.id === ${J(ids.C)} && b.priority === 'high')`); await frames2();
+    const k4 = await kept();
+    check('(4) r10466: a change of order (a priority from another device) MOVES the elements — C first now, every row the same element', k4.order[0] === ids.C && o4[0] !== ids.C && k4.n === o4.length && k4.same === k4.n, { o4, k4 });
+    // (5) a row that truly goes (done on another device) while its menu stands open: the menu closes
+    await D.ev(`(() => { const l = ${rowOf(ids.A)}.querySelector('.task-log-blline'); const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 30, clientY: b.top + 8 })); return true; })()`);   // the menu opened (set-up: a contextmenu event on the row's line)
+    const m5a = await D.ev(`[...document.querySelectorAll('.context-menu')].filter((m) => m.isConnected && m.getClientRects().length).length`);
+    await api('PATCH', `/api/tasks/${ir.id}`, { backlogRow: { id: ids.A, set: { status: 'done', resolvedBy: 'user', resolvedAt: Date.now() }, expect: { status: 'open' } } });
+    await inMirror(`(t.backlog || []).some((b) => b.id === ${J(ids.A)} && b.status === 'done')`); await frames2();
+    const m5b = await D.ev(`[...document.querySelectorAll('.context-menu')].filter((m) => m.isConnected && m.getClientRects().length).length`);
+    check('(5) r10466: a row done on another device while its menu stands open — the menu CLOSES (it never acts on a row that is gone)', m5a === 1 && m5b === 0, { m5a, m5b });
+    // (6) THE PRESS: a press on a row's ✓ whose row is rewritten in its own mousedown (a mirror change through the view's own road) TAKES;
+    //     RED: the same press with the tab drawn whole in its mousedown (the release's refresh) does not
+    const realClick = realClicker({ evalJs: D.ev, cdp: (m, pr) => D.S(m, pr) });
+    const DONE = `[...(${rowOf(ids.B)}).querySelectorAll('.task-log-blbtn')].find((x) => x.textContent === '✓')`;
+    const plant = (road) => D.ev("(() => { document.addEventListener('mousedown', () => { const t = app.sidebar._taskById(" + J(ir.id) + "); const b = (t.backlog || []).find((x) => x.id === " + J(ids.B) + "); if (b) b.text = b.text + ' ·'; " + road + " }, { capture: true, once: true }); return true; })()");
+    const statusOf = async (id) => (((await groupOf(ir.id)).backlog || []).find((b) => b.id === id) || {}).status;
+    await plant("app.sidebar._afterTasksChange({ type: 'tasks-updated', local: true, refetch: true });");
+    const p6 = await realClick(`(${DONE})`);
+    const took6 = await until(async () => (await statusOf(ids.B)) === 'done', 8000);
+    check('(6) r10466: a press on a row\'s ✓ whose row is REWRITTEN in its own mousedown (the view\'s own patch) TAKES — the row held under the pointer, the press kept its element', gateOf(p6 === true) && verdictOf(!!took6), { pressed: p6, miss: realClick.lastMiss, status: await statusOf(ids.B) });
+    await api('PATCH', `/api/tasks/${ir.id}`, { backlogRow: { id: ids.B, set: { status: 'open', resolvedBy: null, resolvedAt: null }, expect: { status: 'done' } } });
+    await inMirror(`(t.backlog || []).some((b) => b.id === ${J(ids.B)} && b.status === 'open')`); await frames2();
+    await plant(`((${LW})._taskLogSetTab('backlog'));`);
+    const p6r = await realClick(`(${DONE})`);
+    const took6r = await until(async () => (await statusOf(ids.B)) === 'done', 3000);
+    check('RED CONTROL (6): the same press with the tab drawn WHOLE in its mousedown (the release\'s refresh) — the press is lost, the row stays open', !took6r && (await statusOf(ids.B)) === 'open', { pressed: p6r, status: await statusOf(ids.B) });
+    await D.ev(`(() => { const w = ${LW}; if (w) app.wm.closeWindow(w.id); document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
+  }
   // 活动记录 — the viewer, its note box (Enter)
   await press(D, IN(ir.id, '.task-detail-tabs .sidebar-subtab[data-tab="activity"]'));
   await until(() => D.ev(`!!(${W(ir.id)}).element.querySelector('.task-log-embedded .task-log-progadd')`), 5000);

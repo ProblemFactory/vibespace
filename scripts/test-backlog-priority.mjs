@@ -678,6 +678,33 @@ console.log('(8) the page\'s backlog by row (B-0248 step 3, r1436 / r1443)');
   check('zh + ja carry the Backlog tab\'s ten new sentences', verdictOf(K8s.every((k) => zh8.includes(k) && ja8.includes(k))), K8s.filter((k) => !zh8.includes(k) || !ja8.includes(k)).join(' | '));
 }
 
+// ── (9) r10466 (row B, lane card-door-in-chat): THE BACKLOG TAB IS PATCHED BY A BROADCAST, never emptied — the For-you panel's law.
+// DOM-bound like (7) and (8): source pins over the comment-stripped file, each one proven to BITE by a cut copy; the browser legs (the
+// rows the same elements across an Activity line, a row edited / reordered / gone elsewhere, the press across a rewrite with its red) are
+// heavy scripts/test-task-detail-chrome.mjs's Backlog scene.
+console.log('(9) the Backlog tab patched in place (r10466)');
+{
+  const TL9 = strip(fs.readFileSync(path.join(REPO, 'src/lib/task-log.js'), 'utf8'));
+  const pins9 = {
+    'a broadcast on the Backlog tab PATCHES its rows (the whole road only where the patch says it cannot keep them)': (src) => /if \(task && body && state\.tab === 'backlog'\) \{/.test(src) && /if \(typeof body\._blPaint === 'function' && body\._blPaint\(body\)\) return;/.test(src),
+    'a delta that changes nothing of the backlog changes nothing in the tab': (src) => /if \(b\._blSig === sig\) return true;/.test(src) && /const blListSig = \(shown\) => JSON\.stringify\(\[state\.statusFilter, state\.session \|\| '', state\.search, shown\.map\(blRowSig\)\]\);/.test(src),
+    'an open editor is never replaced and never moved (the rows go around it)': (src) => /if \(forms\.has\(it\.id\)\) return forms\.get\(it\.id\);/.test(src) && /if \(!el\.classList\.contains\('task-log-edit'\)\) \{ const at = prev \? prev\.nextSibling : b\.firstChild; if \(at !== el\) b\.insertBefore\(el, at\); \}/.test(src),
+    'a row under the pointer, the focus or its open menu stays as it is until it is left': (src) => /r\.matches\(':hover'\) \|\| r\.contains\(document\.activeElement\) \|\| \(state\.blMenu && state\.blMenu\.id === it\.id/.test(src) && /r\.addEventListener\('mouseleave', \(\) => \{ r\._blHold = false; if \(b\.isConnected\) paintRows\(b\); \}, \{ once: true \}\);/.test(src),
+    'an edit from another device fills THE SAME row element (a changed kind of row, div ⇄ details, drawn anew)': (src) => /const reuse = !!into && into\.tagName === \(isExp \? 'DETAILS' : 'DIV'\);/.test(src) && /const n = addItemRow\(it, r \|\| null\);/.test(src),
+    'a row that goes while its menu stands closes the menu; the menu acts only on a row that still stands': (src) => /closeGoneMenu\(items2\);/.test(src) && /if \(!now \|\| \(now\.status \|\| 'open'\) !== m\.status\) \{ m\.el\.remove\(\); state\.blMenu = null; \}/.test(src) && /if \(!rowStands\(it\)\) return;/.test(src) && /action: \(\) => \{ if \(rowStands\(it\) && row\.isConnected\) editForm\(it, row\); \}/.test(src),
+  };
+  for (const [name, fn] of Object.entries(pins9)) check(`pin: ${name}`, verdictOf(fn(TL9)));
+  const cuts9 = [
+    ['a broadcast on the Backlog tab PATCHES its rows (the whole road only where the patch says it cannot keep them)', ["if (typeof body._blPaint === 'function' && body._blPaint(body)) return;", '']],
+    ['a delta that changes nothing of the backlog changes nothing in the tab', ['if (b._blSig === sig) return true;', '']],
+    ['an open editor is never replaced and never moved (the rows go around it)', ['if (forms.has(it.id)) return forms.get(it.id);', '']],
+    ['a row under the pointer, the focus or its open menu stays as it is until it is left', ["r.matches(':hover') || r.contains(document.activeElement) || (state.blMenu && state.blMenu.id === it.id", "false && (state.blMenu && state.blMenu.id === it.id"]],
+    ['an edit from another device fills THE SAME row element (a changed kind of row, div ⇄ details, drawn anew)', ['const n = addItemRow(it, r || null);', 'const n = addItemRow(it, null);']],
+    ['a row that goes while its menu stands closes the menu; the menu acts only on a row that still stands', ['closeGoneMenu(items2);', '']],
+  ];
+  for (const [name, [x, y]] of cuts9) { const bad = TL9.replace(x, y); check(`negative control: cutting "${x.slice(0, 40)}" fails the pin "${name.slice(0, 40)}…"`, bad !== TL9 && !pins9[name](bad)); }
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error(`\n${failed} FAILED (${passed} passed)`); process.exit(1); }
 console.log(`\nALL PASS (${passed})`);
