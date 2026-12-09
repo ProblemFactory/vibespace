@@ -21,6 +21,9 @@
 //   (K) lane passkey-sink: THE KERNEL LEG — the fake kernel as the browser (no Chrome, no agent-browser: it runs before their
 //       SKIPs): register / sign-in over the real store file + key file, the signature verified against the sealed key, cancel
 //       ⇒ NotAllowedError; three mutant controls (UV always true · the count not advanced · the request not re-checked) RED
+//   (R) B-23e3 THE RACE ON THE OWED ROAD (主开发 r10785, r10891): a same-origin popup's first page held until its arm is OWED, then
+//       released — its commit remembered, the same arm goes on at the browser's answer; its ask's REPORTS PER EVENT counted — once
+//       (judged where formed); the mark at the put cut (its puts said); the release's drop (red: the popup's ask is not seen)
 // SKIPs by name without a real agent-browser at the tree's declared floor or newer, or without an Xvfb. Zero vendor calls, no real site; the scratch root, its
 // daemons, Xvfbs and Chromes are ended by this run's own root.
 import fs from 'node:fs';
@@ -617,13 +620,14 @@ const EARLY = (tag) => `<!doctype html><title>PK ${tag}</title><script>${CALL}.t
 // 1.5 s later (Chrome's own bound is minutes) and closes itself; the opener is a page of the same origin
 const POPPER = '<!doctype html><title>PK popper</title><div id=out>popper</div>';
 const LATE = (tag, ms, go = false) => `<!doctype html><title>PK ${tag}</title><script>var ac=new AbortController();function ask(){setTimeout(function(){ac.abort();},1500);fetch('/r?t=${tag}&k=asked&v='+Date.now());navigator.credentials.get({publicKey:{challenge:new Uint8Array(32),rpId:'localhost',timeout:60000,userVerification:'preferred'},signal:ac.signal}).then(function(){fetch('/r?t=${tag}&k=pk&v=ok');},function(e){fetch('/r?t=${tag}&k=pk&v='+((e&&e.name)||'Error'));}).then(function(){setTimeout(function(){window.close();},50);});}${go ? 'var gt=setInterval(function(){if(window.__vsGo){clearInterval(gt);ask();}},20);' : ms === 0 ? 'ask();' : `setTimeout(ask,${ms});`}</script><div id=out>${tag}</div>`;
+const RACE_HOLD = { on: false, wait: [] };   // B-23e3 THE RACE (r10785): the race popup's page, held until the leg releases it
 const pages = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (u.pathname === '/r') { LOG.push({ at: Date.now(), t: u.searchParams.get('t'), k: u.searchParams.get('k'), v: u.searchParams.get('v') }); res.writeHead(204); return res.end(); }
   res.setHeader('content-type', 'text/html; charset=utf-8');
   if (u.pathname.startsWith('/early')) return res.end(EARLY(u.pathname.slice(1)));
   if (u.pathname === '/popper') return res.end(POPPER);   // B-23e3 shape A
-  if (u.pathname === '/late') { const go = u.searchParams.get('ms') === 'go', ms = Math.max(0, Math.min(2000, Number(u.searchParams.get('ms')) || 0)); return res.end(LATE(String(u.searchParams.get('tag') || 'late').replace(/[^\w-]/g, ''), ms, go)); }   // r10006 (R3): ms=go asks only when the leg says so
+  if (u.pathname === '/late') { const go = u.searchParams.get('ms') === 'go', ms = Math.max(0, Math.min(2000, Number(u.searchParams.get('ms')) || 0)), tag = String(u.searchParams.get('tag') || 'late').replace(/[^\w-]/g, ''); if (tag === 'race' && RACE_HOLD.on) { RACE_HOLD.wait.push(() => res.end(LATE(tag, ms, go))); return; } return res.end(LATE(tag, ms, go)); }   // r10006 (R3): ms=go asks only when the leg says so
   return res.end(PAGE(u.pathname.slice(1) || 'pk'));
 });
 const PORT = await freePort(); await new Promise((r) => pages.listen(PORT, '127.0.0.1', r));
@@ -636,7 +640,8 @@ const realApply = PK.applyEvent;
 const SEEN_HOLD = { end: null, held: [] };
 // (r4579: `PK_MUT.fn` — a COPY of the product's apply put in its place for one red, below; the real one otherwise)
 const PK_MUT = { fn: null };
-PK.applyEvent = (recs, ev, o) => { const s = { at: Date.now(), ...ev }; if (SEEN_HOLD.end && ev && ev.ev === 'end') SEEN_HOLD.held.push(s); else SEEN.push(s); return (PK_MUT.fn || realApply)(recs, ev, o); };
+PK.applyEvent = (recs, ev, o) => { const s = { at: Date.now(), ...ev, tab: o && o.tab, ctx: o && o.ctx };   // r10785: its tab and context (the race's count per event)
+   if (SEEN_HOLD.end && ev && ev.ev === 'end') SEEN_HOLD.held.push(s); else SEEN.push(s); return (PK_MUT.fn || realApply)(recs, ev, o); };
 // THE PRODUCT's OWN VERDICT OF AN END (r4579, the round's must): passkeyChanged (src/server/browser-dialogs.js) emits the verdict at
 // every start and every APPLIED end — a ceremony's start says «pending», its end once applied says «none». «Never passkey_open» is read
 // only after that «none» (the code is said from a timer, ~3 s after the start, and only while the record is still pending)
@@ -659,7 +664,8 @@ async function world(tag, { Dmod = D } = {}) {
   const sessions = new Map([['sess-' + tag, { agentToken: TOKEN, _browserKey: KEY, _browserVariant: 'D', _browserEnv: null, name: 'Chat ' + tag, cwd: W }]]);
   const events = [];
   const coverLog = [];   // B-1279 (主开发 r9008): the press guard's own line for each read (row B-8b15: its state and its time), kept for the telling leg
-  const dialogs = Dmod.create({ keeper: kk, log: { warn() { }, log: (m) => { if (/^\[browser-cover\]/.test(String(m))) coverLog.push({ at: Date.now(), m: String(m).slice(0, 300) }); } }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + tag });
+  const journal = [];   // 主开发 r10837 (A): the watch's own journal lines (its warn), kept — a scene that does not form says what the watch said
+  const dialogs = Dmod.create({ keeper: kk, log: { warn: (m) => { if (journal.length < 200) journal.push({ at: Date.now(), m: String(m).slice(0, 2000) }); }, log: (m) => { if (/^\[browser-cover\]/.test(String(m))) coverLog.push({ at: Date.now(), m: String(m).slice(0, 300) }); } }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + tag });
   dialogs.onChange((e) => { if (e.kind === 'passkey') events.push({ at: Date.now(), state: e.state }); });
   kk.setStuckSource((bk) => dialogs.stuckForKey(bk));
   const R = require('../src/routes/browser.js');
@@ -703,7 +709,7 @@ async function world(tag, { Dmod = D } = {}) {
   };
   // 主开发 r9176 (c): a leg may hand the world's routes (and the keeper's stuck source) a dialogs of its own, then this one back
   const swapDialogs = (d) => { kk.setStuckSource((bk) => d.stuckForKey(bk)); R.setup({ keeper: kk, activeSessions: sessions, dialogs: d, tasksForSession: () => [] }); };
-  return { tag, kk, prof, KEY, cli, dialogs, swapDialogs, events, coverLog, jsonList, chrome, close };
+  return { tag, kk, prof, KEY, cli, dialogs, swapDialogs, events, coverLog, journal, jsonList, chrome, close };
 }
 /** 主开发 r9176 (c): THE PRODUCT's OWN PAIRING on a world's tab — the world's dialogs wires no passkey store, so its watch pairs nothing
  *  and the door (src/server/browser-dialogs.js tabLetGo) has nothing to bring back. Here a dialogs of the leg's own wires a passkey FILE
@@ -1300,6 +1306,102 @@ try {
       ok(!!jr && judge(jr), jr ? words : `${words.split(':')[0]}: NOT FORMED — no /popper page (open exit ${ro.code})`, jr);
       await wr.close();
     }
+  }
+  // B-23e3 THE RACE ON THE OWED ROAD (主开发 r10145 / r10161, r10785, r10853; r10891: «reshape it on that road and say what it now
+  // measures»). A same-origin popup's first page is HELD by this suite's server until the watch says that popup's arm is OWED (one of its
+  // four calls unanswered within its bound: rows 2917/2918 read a held first load leaving the arm without an answer), then released: the
+  // popup commits while the arm is owed (the commit remembered), the browser answers, and the SAME arm goes on — the product's own road,
+  // no test copy. The popup's ask is sent once the hub says this arm's reporter stands on its document; its REPORTS PER EVENT are counted
+  // (by tab, context, kind and id; the hook's own seq is the id). Three worlds:
+  //   GREEN (the product) — judged FORMED (owed; the commit heard while the arm was out and remembered; the arm ended ARMED; the reporter
+  //     stands; the ask ended) and, where formed, ONE report an event (r10853: a double there is the product's red). The owed call, the
+  //     door's answer and the tab's cause while owed, the remembered road's answer and the puts on the popup's frame are SAID.
+  //   MEASURE (the mark at the put cut) — formed as GREEN; its puts on the popup's frame and its reports per event SAID: r10145's
+  //     question (does Chrome make a second named world for a second put?) is read only where two puts went to that frame.
+  //   RED «the release: dropped at the bound» (the owed mode cut) — judged: the popup's arm ends UNARMED at its bound, and its ask is NOT
+  //     seen (no report): the finding the owed arm cures, on a real Chrome.
+  // A step that does not come is NOT FORMED by name, with the opener's answer, the arm's own journal line and what the watch saw
+  {
+    const MARK_LINE = '    if (mark && at.get(String(fid)) === mark) return false;\n';
+    const OWED_OPT = '{ owed: { tid: e.targetId, on: () => pkArmOwed(w, e, method) } }';
+    const markCut = editAnchor(dsrc, MARK_LINE, '    /* MEASURE: no mark at the put */\n', 'src/server/browser-dialogs.js');
+    const dropped = editAnchor(dsrc, OWED_OPT, '{} /* RED: the release — dropped at the bound */', 'src/server/browser-dialogs.js');
+    const reportsOf = (tab, after) => {
+      const by = new Map();
+      for (const x of SEEN) if (x.at >= after && x.tab === tab && (x.ev === 'start' || x.ev === 'end')) { const k = `${x.ctx}|${x.ev}|${x.id}`; by.set(k, (by.get(k) || 0) + 1); }
+      const n = [...by.values()];
+      return { events: n.length, max: n.length ? Math.max(...n) : 0, starts: [...by.entries()].filter(([k]) => k.includes('|start|')).reduce((a, [, v]) => a + v, 0), counts: Object.fromEntries(by) };
+    };
+    const raceRun = async (tag, text, { red = false } = {}) => {
+      let W = null;
+      try { W = await world(tag, text ? { Dmod: MUT.load('src/server/browser-dialogs.js', text, tag) } : {}); } catch (e) { return { notFormed: `the keeper could not launch a browser here: ${e && e.message}` }; }
+      let out = null, onMsg = null, wt = null;
+      try {
+        const ro = await W.cli(['open', U('/popper')]);
+        const pop = await cdpPage(W, /\/popper$/);
+        if (!pop) return { notFormed: `no /popper page (open exit ${ro.code})` };
+        wt = W.dialogs._watches.get(W.prof.id);
+        const puts = []; const send0 = wt.ws.send.bind(wt.ws);
+        // each reporter put the watch sends, with its ROAD: «arm» while the tab's arm is out (the reach's own put), «after» once it ended
+        wt.ws.send = (raw) => { try { const m = JSON.parse(raw); if (m.method === 'Page.createIsolatedWorld') { const x = [...wt.targets.values()].find((y) => y.sid === m.sessionId); puts.push({ sid: m.sessionId, frameId: m.params && m.params.frameId, road: x && x.pk && x.pk.arming ? 'arm' : 'after' }); } } catch { /* */ } return send0(raw); };
+        RACE_HOLD.on = true; RACE_HOLD.wait = [];
+        const t0 = Date.now();
+        // the opener TOUCHES the popup's empty document (r10801: a document nobody scripted has no main-world context yet)
+        const op = await pop.send('Runtime.evaluate', { expression: "(function () { var p = window.open('/late?ms=go&tag=race', '_blank'); try { p.__vsRace = 1; } catch (e) { return 'opened, not touched: ' + e; } return 'opened'; })()", userGesture: true, returnByValue: true });
+        const opener = op && op.result && op.result.result ? String(op.result.result.value) : `no answer (${JSON.stringify(op && (op.error || op.result && op.result.exceptionDetails) || null).slice(0, 200)})`;
+        const tabOf = () => [...wt.targets.values()].find((x) => x.opener === pop.id) || null;
+        // the page held until the popup's arm is OWED — or, on the release's copy (RED), until its arm ENDED at the bound
+        const atOwed = await until(() => { const x = tabOf(); return x && (red ? (x.pk.armDone && !x.pk.arming ? x : null) : x.pk.armOwed ? x : null); }, 20000);
+        const t = atOwed || tabOf();
+        const owedCall = t && t.pk.armOwed ? t.pk.armOwed.method : null;
+        const door = t && atOwed && !red ? await Promise.race([W.dialogs.whenArmed(W.prof.id, t.targetId, { ms: 60000 }), sleep(1000).then(() => ({ waited: true }))]) : null;
+        const lv = W.dialogs.passkeyIn(W.prof.id, null, { late: true }), cause = lv.why || lv.state;   // what the tab says while held: «arm-owed» (the release: no cause)
+        // every main-frame commit of the popup heard, with whether its arm was out then and the commit REMEMBERED (keptOwed)
+        const commits = [];
+        onMsg = (d) => { try { const m = JSON.parse(String(d)); const f = m.method === 'Page.frameNavigated' && m.params && m.params.frame; if (t && f && m.sessionId === t.sid && String(f.id) === String(t.targetId) && !f.parentId) commits.push({ arming: !!t.pk.arming, owed: !!t.pk.armOwed, kept: !!t.pk.keptOwed }); } catch { /* */ } };
+        if (t) wt.ws.on('message', onMsg);   // after the watch's own listener: its state as the watch left it
+        RACE_HOLD.on = false; for (const f of RACE_HOLD.wait.splice(0)) f();   // the page goes now: it commits while the arm is owed
+        const committed = t ? await until(() => (commits.length ? commits[0] : null), 15000) : null;
+        const armEnded = t ? await until(() => (t.pk.armDone && !t.pk.arming ? true : null), 15000) : null;
+        const armed = !!(t && t.pk.armed);
+        const road = t && t.pk.keptRun ? await Promise.race([Promise.resolve(t.pk.keptRun).catch(() => ({ threw: true })), sleep(10000).then(() => ({ late: true }))]) : null;
+        const lateMs = t && t.pk.late ? t.pk.late.ms : undefined;   // the reach put the hook into the running document (road (ii)): its age
+        const stands = t && !red ? await until(() => (W.dialogs._reporterOn(W.prof.id, t.targetId) === true ? true : null), 10000) : null;
+        const jp = t ? await cdpPage(W, /\/late\?ms=go&tag=race/) : null;
+        const go = !!jp && (red || !!stands);
+        if (go) await jp.send('Runtime.evaluate', { expression: 'window.__vsGo = 1, true' });
+        const end = go ? await until(() => last('race', 'pk', t0), 8000) : null;
+        await sleep(300);   // a second report of the end, if one comes, lands
+        const rep = t ? reportsOf(t.targetId, t0) : null;
+        const mine = t ? puts.filter((x) => x.sid === t.sid && String(x.frameId) === String(t.targetId)) : [];
+        const anyTab = t || null;
+        const look = anyTab ? { url: String(anyTab.url || '').slice(0, 60), armed: !!anyTab.pk.armed, arming: !!anyTab.pk.arming, armDone: !!anyTab.pk.armDone, owed: anyTab.pk.armOwed ? anyTab.pk.armOwed.method : null, ctxs: [...anyTab.pk.ctxs], frames: [...anyTab.pk.frameOf.entries()].slice(0, 6).map(([c, f]) => [c, String(f) === String(anyTab.targetId) ? 'main' : String(f).slice(0, 8)]), ctl: anyTab.pk.ctl.size, commits } : { pop: String(pop.id).slice(0, 8), tabs: [...wt.targets.values()].map((x) => ({ id: String(x.targetId).slice(0, 8), opener: x.opener ? String(x.opener).slice(0, 8) : null, url: String(x.url || '').slice(0, 40) })) };
+        const notFormed = !t ? 'no popup tab was tracked' : red
+          ? (!atOwed ? 'the popup\'s arm never ended within 20 s (the release\'s copy ends it at its bound)' : armed ? 'the popup\'s arm ARMED within its bound — its held first load did not leave a call unanswered (no race on this Chrome)' : !jp ? 'no race popup page' : !end ? 'the popup\'s ask never ended (8 s)' : null)
+          : (!atOwed ? 'the popup\'s arm was never OWED within 20 s (every arm call answered while its first load was held, or the arm ended first)' : !committed ? 'the popup never committed within 15 s of the release' : !(committed.arming && committed.kept) ? `the popup's commit was not remembered while its arm was owed (${JSON.stringify(committed)})` : !armEnded ? 'the browser never answered the owed call within 15 s of the release (the tab said its cause meanwhile)' : !armed ? 'the owed arm ended UNARMED' : !stands ? 'the hub never said this arm\'s reporter stands on the popup\'s document (10 s)' : !jp ? 'no race popup page' : !end ? 'the popup\'s ask never ended (8 s)' : null);
+        const armLine = (W.journal.find((x) => /did not arm on a tab|got no answer within/.test(x.m)) || {}).m || null;   // r10837 (A): the arm's own journal line, whole
+        out = { notFormed, opener, owedCall, door: door ? (door.waited ? 'waited' : `${door.armed ? 'armed' : 'not armed'}${door.owed ? ', owed' : ''}: ${door.why || ''}`) : null, cause, ...(notFormed ? { look } : {}), armLine, road: road ? (road.owed ? 'still owed' : road.late ? 'late' : road.threw ? 'threw' : road.outer === 1 && road.stale === 1 ? 'ran (a second put asked)' : JSON.stringify(road).slice(0, 80)) : 'none', lateMs, puts: mine.length, armPut: mine.some((x) => x.road === 'arm'), afterPut: mine.some((x) => x.road === 'after'), end: end ? end.v : null, ...(rep || {}) };
+        if (jp) jp.close();
+        pop.close();
+      } finally { if (wt && onMsg) { try { wt.ws.off('message', onMsg); } catch { /* */ } } RACE_HOLD.on = false; for (const f of RACE_HOLD.wait.splice(0)) f(); await W.close(); }
+      return out;
+    };
+    const sayWhy = (name, x) => { if (x && x.notFormed) say(`THE RACE ${name} (a READING): the opener said «${x.opener || '-'}»; the arm's own journal line: ${x.armLine || 'none (the watch said nothing of this arm)'}; the watch saw ${JSON.stringify(x.look || null)}`); };
+    const sayRoad = (x) => `the owed call ${x.owedCall || '-'}; the door said «${x.door || '-'}»; the tab said «${x.cause}» while owed; the remembered commit's road: ${x.road}; ${x.lateMs !== undefined ? `the reach put the hook into the running document (late, ${x.lateMs === null ? 'age unknown' : x.lateMs + ' ms'})` : 'the document was hooked from its start'}; ${x.puts} reporter put(s) on the popup's frame (${[x.armPut ? 'the arm\'s reach' : '', x.afterPut ? 'after the arm' : ''].filter(Boolean).join(' and ') || 'none'})`;
+    const g = await raceRun('race-green', null);
+    sayWhy('GREEN', g);
+    ok(!!g && !g.notFormed, g && g.notFormed ? `THE RACE GREEN (r10891): NOT FORMED — ${g.notFormed}` : "THE RACE GREEN (r10891): FORMED — the popup's first page held until its arm was OWED, its commit remembered while the arm was out, the browser's answer took the SAME arm on to ARMED, its reporter stands", g);
+    if (g && !g.notFormed) say(`B-23e3 THE RACE, GREEN, ITS ROAD (r10891): ${sayRoad(g)}`);
+    // r10853: where the GREEN world FORMS it runs the product's own road on a real Chrome — an event reported more than once is the product's red
+    if (g && !g.notFormed) ok(g.max === 1 && g.starts === 1, `B-23e3 THE RACE, GREEN (r10785, r10853): the product on the owed road — every event of the popup's ask is reported ONCE (${g.starts} start(s), ${g.events} event(s), the most reports of one event ${g.max})`, g);
+    const m = await raceRun('race-mark-cut', markCut);
+    sayWhy('MEASURE', m);
+    ok(!!m && !m.notFormed, m && m.notFormed ? `THE RACE MEASURE (r10145): NOT FORMED — ${m.notFormed}` : 'THE RACE MEASURE (r10145): FORMED — the mark at the put cut, the popup\'s arm owed and gone on to ARMED', m);
+    say(`B-23e3 THE RACE, MEASURED (r10145, r10891): the mark at the put cut — ${!m || m.notFormed ? `NOT FORMED: ${m && m.notFormed}` : `${sayRoad(m)}; ${m.puts >= 2 ? (m.max >= 2 ? `Chrome made a SECOND named world: ${m.max} reports per event` : "Chrome REUSED the frame's named world: the reporter's own refusal of a second install kept ONE report per event") : `one put: r10145's question is not asked on this road (${m.max} report(s) per event)`}`}`);
+    const r = await raceRun('race-dropped', dropped, { red: true });
+    sayWhy('RED', r);
+    ok(!!r && !r.notFormed, r && r.notFormed ? `THE RACE RED «the release: dropped at the bound» (r10891): NOT FORMED — ${r.notFormed}` : "THE RACE RED «the release: dropped at the bound» (r10891): FORMED — the popup's arm ended at its bound while its first page was held", r);
+    if (r && !r.notFormed) ok(r.starts === 0 && r.events === 0, `B-23e3 THE RACE RED «the release: dropped at the bound» (r10891): the popup's arm ended UNARMED (the tab told «${r.cause}»), and its ask was NOT seen — ${r.events} event(s) reported (the page's own end: ${r.end})`, r);
   }
 } catch (e) { ok(false, 'the suite threw', String(e && e.stack)); }
 sayEnd(theEnd(holdWorlds));
