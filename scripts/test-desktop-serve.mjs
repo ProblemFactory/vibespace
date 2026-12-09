@@ -541,8 +541,29 @@ console.log('§8 lane C2 — the bridge\'s ONE change: streamEndpointFor');
   ok(mHalf.refs === 1 && mHalf.rel === 0, `CONTROL: the pre-fix bridge (release only on the ws close, a destroyed-only guard) LEAKS that reference (refs ${mHalf.refs}, releases ${mHalf.rel})`, mHalf);
   const fixP = "    socket.on('error', parkedError);\n", fixQ = "      socket.removeListener('error', parkedError); // ws attaches its own, synchronously, at the top of handleUpgrade\n";
   ok(sSrc.split(fixP).length === 2 && sSrc.split(fixQ).length === 2, 'CONTROL setup (F1): the parked socket\'s error listener is attached once and handed to ws once');
-  const Srst = MUT.load('src/server/desktop-stream.js', editAnchor(editAnchor(sSrc, fixP, '\n', "src/server/desktop-stream.js"), fixQ, '\n', "src/server/desktop-stream.js"), 'parkedrst');
-  const mRst = await racing(Srst, 'rst');
+  // 主开发 r10478: THIS control's escape is REAL and the suite's OWN — so it runs in a CHILD of the suite (the scene above word for word, the
+  // pre-fix copy by its path): the suite's process carries no uncaught error, and the harness's uncaught line (scripts/egress-sampler.cjs's
+  // uncaughtExceptionMonitor, the suite's process only — it says every uncaught error, a trapped one too) no longer stands in every run
+  const SrstPath = MUT.write('src/server/desktop-stream.js', editAnchor(editAnchor(sSrc, fixP, '\n', "src/server/desktop-stream.js"), fixQ, '\n', "src/server/desktop-stream.js"), 'parkedrst');
+  const rstScene = path.join(root, 'rst-scene.cjs');
+  fs.writeFileSync(rstScene, [
+    "const http = require('http'), net = require('net'); const Sm = require(process.argv[2]); const quiet = { log() { }, warn() { }, error() { } };",
+    '(async () => {',
+    '  let refs = 0, rel = 0;',
+    "  const b = Sm.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'xpra', port: 1, hostId: 'host-x' }), forwardPort: () => new Promise((r) => { refs++; setTimeout(() => r({ localPort: 1, close: () => { rel++; } }), 250); }), log: quiet });",
+    '  const hs = http.createServer((q, r) => r.end());',
+    "  hs.on('upgrade', (req, sock, head) => b.handleUpgrade(req, sock, head, Sm.upgradeId(new URL(req.url, 'http://x').pathname)));",
+    "  await new Promise((r) => hs.listen(0, '127.0.0.1', r));",
+    "  const c = net.connect(hs.address().port, '127.0.0.1'); c.on('error', () => { }); await new Promise((r) => c.once('connect', r));",
+    "  c.write('GET /api/desktop/da-abc/stream?viewer=v1 HTTP/1.1\\r\\nHost: x\\r\\nConnection: Upgrade\\r\\nUpgrade: websocket\\r\\nSec-WebSocket-Version: 13\\r\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\nSec-WebSocket-Protocol: binary\\r\\n\\r\\n');",
+    '  await new Promise((r) => setTimeout(r, 40));',
+    "  const uncaught = []; const trap = (e) => uncaught.push(String((e && (e.code || e.message)) || e)); process.on('uncaughtException', trap);",
+    '  c.resetAndDestroy(); await new Promise((r) => setTimeout(r, 450));',
+    "  process.removeListener('uncaughtException', trap); c.destroy(); hs.close();",
+    '  process.stdout.write(JSON.stringify({ refs, rel, uncaught }) + "\\n"); process.exit(0);',
+    '})();',
+  ].join('\n'));
+  const mRst = await new Promise((res) => { const ch = require('child_process').spawn(process.execPath, [rstScene, SrstPath], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = '', e = ''; ch.stdout.on('data', (d) => { o += d; }); ch.stderr.on('data', (d) => { e += d; }); const wall = setTimeout(() => ch.kill('SIGKILL'), 15000); ch.on('exit', (code) => { clearTimeout(wall); try { res({ ...JSON.parse(o.trim().split('\n').pop()), child: code }); } catch { res({ refs: -1, rel: -1, uncaught: [], child: code, err: e.slice(-300) }); } }); });
   ok(verdictOf(mRst.uncaught.some((x) => /ECONNRESET/.test(x))), `CONTROL: the pre-fix bridge (no listener while parked) lets the reset escape as an uncaught ${JSON.stringify(mRst.uncaught)} — the hub's exit`, mRst);
   // (§8's relay pins: MOVED to the fast scripts/test-desktop-serve-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
 }
@@ -905,6 +926,14 @@ console.log('§10 lane C2 — desktop-access: the picker rows (no connect ladder
   fs.writeFileSync(path.join(shimDir, 'setsid'), `#!/bin/sh\nsleep 0.3\nexec ${realBin('setsid')} "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(shimDir, 'flock'), `#!/bin/sh\nr=$(od -An -N2 -tu2 /dev/urandom | tr -d ' '); sleep $(printf '0.%03d' $((r % 60)))\nexec ${realBin('flock')} "$@"\n`, { mode: 0o755 });
   const envWide = { ...process.env, PATH: `${shimDir}:${process.env.PATH}` };
+  // 主开发 r10478: THE LOCK CONTROL's RACE IS PLACED, not hoped for (at hotfix 439's desktop run one trial's five starts came one after
+  // another: 4, 2, 1 runners). In the copy with no lock every start that finds no recorded runner reaches `setsid` — the control's own
+  // stand-in holds it there (an arrival file in the trial's own hold folder) until all five starts of that trial are in, then execs the
+  // real one: no runner and no pidfile exists while any start checks, so the race forms by construction. Bounded (5 s): a trial whose
+  // five did not all arrive is NOT FORMED — counted and named below, never a cross.
+  const ctlShim = path.join(root, 'bin-ctl-hold'); fs.mkdirSync(ctlShim, { recursive: true });
+  fs.writeFileSync(path.join(ctlShim, 'setsid'), `#!/bin/sh\nH="$VS_M4_HOLD"; : > "$H/in.$$"; i=0\nwhile [ "$(ls "$H" | grep -c '^in\\.')" -lt 5 ] && [ $i -lt 500 ]; do sleep 0.01; i=$((i+1)); done\nexec ${realBin('setsid')} "$@"\n`, { mode: 0o755 });
+  const ctlTrial = (i) => { const hold = path.join(root, `m4-hold-${i}`); fs.mkdirSync(hold, { recursive: true }); return { hold, env: { ...process.env, PATH: `${ctlShim}:${process.env.PATH}`, VS_M4_HOLD: hold } }; };
   const five = async (Mod, tag, { env = process.env, prep = null } = {}) => {
     const st = path.join(root, `st-m4-${tag}`); fs.mkdirSync(st, { recursive: true });
     const runs = path.join(root, `m4-${tag}.runs`);
@@ -1088,7 +1117,7 @@ console.log('§10 lane C2 — desktop-access: the picker rows (no connect ladder
     batches(20, 10, (i) => five(M, `wide-${i}`, { env: envWide })),
     batches(10, 5, (i) => five(M, `killed-${i}`, { prep: killedPrev })),
     killedLauncher, heldLeg, l3Leg, l1Leg, l4Leg,
-    batches(3, 3, (i) => five(AppsNoFlock, `ctl-${i}`, { env: envWide })),
+    batches(3, 3, (i) => { const c = ctlTrial(i); return five(AppsNoFlock, `ctl-${i}`, { env: c.env }).then((r) => ({ ...r, arrived: fs.readdirSync(c.hold).filter((n) => /^in\./.test(n)).length })); }),   // r10478: the race held, not hoped for
     launch(AppsNoSetsidCheck, ['sh', '-c', 'echo never'], path.join(root, 'st-l5-pre'), 'start', { env: envNoSetsid, killAfter: 1500 }),
     launch(AppsNoFlockCheck, ['sh', '-c', 'echo never'], path.join(root, 'st-noflock-pre'), 'start', { env: envNoFlock, killAfter: 3000 }),
     runner(AppsNoRefuse, 'l8pre'),
@@ -1135,7 +1164,9 @@ console.log('§10 lane C2 — desktop-access: the picker rows (no connect ladder
   ok(gateOf(l4.pre.killed) && l4.pre.ms >= AT_ONCE_MS - EARLY_MS && !/the install did not start/.test(l4.pre.out) && gateOf(/does not hold the install lock/.test(l4.pre.runnerLog)) && !l4.pre.pidfile && !l4.pre.exitfile && l4.pre.polls > l4.fx.polls,
   `CONTROL: the pidfile wait without the runner's life as its bound is still polling at the ${AT_ONCE_MS} ms bound (${l4.pre.polls} polls, killed at ${l4.pre.ms} ms — its answer cannot come before the ${PID_WAIT.capMs} ms cap) for a runner whose refusal is long in its log`,
   { killed: l4.pre.killed, ms: l4.pre.ms, polls: l4.pre.polls, fxPolls: l4.fx.polls, runnerLog: l4.pre.runnerLog.slice(-200), out: l4.pre.out.slice(-200) });
-  ok(f5ctl.length === 3 && verdictOf(f5ctl.every((r) => r.runners > 1)), `CONTROL: the launcher (and the runner's re-assertion) with \`flock -n 9\` replaced by \`true\` ⇒ ${f5ctl.map((r) => r.runners).join(', ')} runners per five starts — apt-gets beside each other`, f5ctl);
+  { const formed = f5ctl.filter((r) => r.arrived === 5), notFormed = f5ctl.filter((r) => r.arrived !== 5);   // r10478: a scene that did not form is a counted, named skip
+    if (notFormed.length) console.log(`  - SKIP (counted: ${notFormed.length} of ${f5ctl.length}) the lock control's trial(s) NOT FORMED — fewer than five starts reached the hold within its bound (${notFormed.map((r) => r.arrived).join(', ')} arrived): no race was held, so none is judged`);
+    ok(f5ctl.length === 3 && formed.length > 0 && verdictOf(formed.every((r) => r.runners > 1)), `CONTROL: the launcher (and the runner's re-assertion) with \`flock -n 9\` replaced by \`true\`, its five starts HELD until all were in ⇒ ${formed.map((r) => r.runners).join(', ')} runners per five starts in the ${formed.length} formed trial(s) of ${f5ctl.length} — apt-gets beside each other`, f5ctl); }
   ok(verdictOf(grd.ran), 'CONTROL: a runner without the re-assertion runs while another process holds the lock', { ran: grd.ran, code: grd.code });
   ok(l5pre.code === 125 && !/setsid \(util-linux\)/.test(l5pre.out) && verdictOf(/setsid: (command )?not found/.test(l5pre.out)), `CONTROL: without the setsid check the refusal is the shell's bare "setsid: not found" (${l5pre.ms} ms — since r5 L4 the pidfile wait ends with the runner's life; before, 10 s), never the package to install`, l5pre);
   ok(!/util-linux/.test(lfpre.out) && verdictOf(/flock exit 127/.test(lfpre.out)), 'CONTROL: without the flock check the refusal is a bare exit code (flock exit 127), never the package to install', lfpre);
