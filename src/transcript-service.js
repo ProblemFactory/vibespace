@@ -873,7 +873,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const want = HAT.olderLines({ anchorLine, endLine, count }), toLine = Math.min(want.toLine, total), fromLine = Math.min(want.fromLine, toLine);
     const at = anchorLine != null ? { anchorLine } : {};
     if (fromLine >= toLine) return { messages: [], fromLine: 0, toLine: 0, cards: 'range', ...at };
-    const slab = await gapSlabAt(ref, fp, fromLine, toLine, { prefix, snapEnd: false, totalLines: total, cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: true });   // r10299 (1): the resident's own kept marks, on this road too
+    // THE SLAB's RESULTS (主开发 r10571): the column is asked only for a page this road DRAWS by E1's slab (below the resident) — inside
+    // it E1's answer is refused below, and a results' wait there would turn that named refusal into the page's plain one
+    const slab = await gapSlabAt(ref, fp, fromLine, toLine, { prefix, snapEnd: false, totalLines: total, cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });   // r10299 (1): the resident's own kept marks, on this road too
     if (slab.cards !== 'range' && toLine > ceilLine) return { refused: 'range-not-ready', why: slab.cards || 'slab', ...at };
     return { messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, cards: slab.cards || 'range', ...at };
   }
