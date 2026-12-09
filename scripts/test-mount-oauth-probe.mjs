@@ -104,7 +104,7 @@ const timeline = async (proto) => {
 // sweep after the connect checks nothing. And the URGENT read: while «downloads are rejected» shows, the read check runs at EVERY
 // sweep, inside its 60 min clock, and only a proven download clears the words; RED (a copy whose read condition drops «urgent»): the
 // words clear with no download proven.
-const connectScene = async (proto) => {
+const connectScene = async (proto, via) => {
   const calls = [], readCalls = [];
   let t = Date.UTC(2026, 11, 8, 12, 0, 0);
   const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _freshAfresh: proto._freshAfresh, _errors: new Map(), _nowMs: () => t,
@@ -113,7 +113,7 @@ const connectScene = async (proto) => {
   const marks = [];
   const sweep = async () => { await proto._accessErrorFor.call(self, OD, '/mp', 'ok'); marks.push(`${calls.length}/${readCalls.length}`); };
   await sweep(); t += 5 * 60e3; await sweep();
-  await proto.mount.call(self, OD.id);   // the person's Reconnect, 6 min into the window
+  await proto.mount.call(self, OD.id, ...(via ? [{ via }] : []));   // the person's Reconnect (no via), or an automatic connect, 6 min into the window
   t += 60e3; await sweep();
   return marks.join(' ');
 };
@@ -130,9 +130,15 @@ const urgentScene = async (proto) => {
   const C = await connectScene(P);
   ok(`a connect starts both clocks afresh: access/read probes at 0, +5 min, then after a Reconnect at +6 min — ${C}`, C === '1/1 1/1 2/2');
   const MC4 = mutantCopies('mount-oauth-connect', REPO);
-  const KEEP = require(MC4.write('src/mounts.js', anchored(read('src/mounts.js'), '    this._freshAfresh(id);\n', '', 'the connect road starts the clocks afresh'), 'keeps-clocks')).MountManager;
+  const KEEP = require(MC4.write('src/mounts.js', anchored(read('src/mounts.js'), "    if (via === 'person') this._freshAfresh(id);\n", '', 'the connect road starts the clocks afresh'), 'keeps-clocks')).MountManager;
   const CR = await connectScene(KEEP.prototype);
   ok(`RED (a copy whose mount() keeps the clocks): ${CR} — the leg above sees it`, CR !== C);
+  // r10407: AN AUTOMATIC CONNECT KEEPS THE CLOCKS — the sweep's reconnect, a parked mount's own try (and the boot's restore, via 'auto')
+  const CA = await connectScene(P, 'auto'), CT = await connectScene(P, 'parkTry');
+  ok(`an automatic connect inside the window keeps the clocks: the sweep after it checks nothing — auto ${CA}, a park's try ${CT}`, CA === '1/1 1/1 1/1' && CT === '1/1 1/1 1/1');
+  const EVERY = require(MC4.write('src/mounts.js', anchored(read('src/mounts.js'), "    if (via === 'person') this._freshAfresh(id);\n", '    this._freshAfresh(id);\n', 'only a press restarts the clocks'), 'every-connect')).MountManager;   // stale-pins: kept (the copy restores d07ef13d6's every-connect line, as the RED)
+  const CAR = await connectScene(EVERY.prototype, 'auto');
+  ok(`RED (a copy where every connect restarts the clocks): an automatic connect is followed by both checks at once (${CAR}) — the leg above sees it`, CAR === '1/1 1/1 2/2');
   const U = await urgentScene(P);
   ok(`while «downloads are rejected» shows, the next sweep reads again inside its clock and a proven download clears it — ${JSON.stringify(U)}`, U.said && U.reads === 2 && U.cleared);
   const NOURG = require(MC4.write('src/mounts.js', anchored(read('src/mounts.js'), "if (acc === 'ok' && (urgent || now - lastRead >= MountManager.FRESH.readMs)) {", "if (acc === 'ok' && (now - lastRead >= MountManager.FRESH.readMs)) {", 'the urgent read'), 'no-urgent-read')).MountManager;

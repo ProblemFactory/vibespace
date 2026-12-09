@@ -1331,10 +1331,13 @@ class MountManager {
   // B-edbe: `via` 'person' (a press, an edit, a re-authorization) | 'auto' (restore, the sweep's reconnect) | 'parkTry' (a parked
   // mount's own try) — only the person's connect ends a park and resets its ladder
   async mount(id, { via = 'person' } = {}) {
-    // 主开发 r10379 (A2's required follow): A CONNECT CHECKS AT ONCE — a press is attended, never counted against a timer: every connect
-    // (a person's Connect or Reconnect, an edit, a re-authorization, and the automatic roads alike) starts the fresh checks' two clocks
-    // (MountManager.FRESH) afresh for this storage, so the first sweep after it runs the access check and, if it answers, the read check
-    this._freshAfresh(id);
+    // 主开发 r10379 / r10407 (A2's required follow): A PERSON's PRESS CHECKS AT ONCE; AN AUTOMATIC CONNECT KEEPS THE CLOCKS. A press is
+    // attended, never counted against a timer: a person's Connect or Reconnect, an edit, a re-authorization (via 'person') starts the fresh
+    // checks' two clocks (MountManager.FRESH) afresh for this storage, so the first sweep after it checks. The sweep's own reconnect, a
+    // parked mount's own try and the boot's restore (via 'auto' / 'parkTry') keep them, as the release did: a throttling provider that keeps
+    // a mount hanging is not sent the checks again at each reconnect. (The boot's first sweep checks every storage as before: its clocks
+    // start empty.)
+    if (via === 'person') this._freshAfresh(id);
     { const dj = this._pressJoins?.get(id); if (dj) await dj.catch(() => { }); }   // its follow (r1890 (1)): bounded by that road itself — the trio (10 s each), the daemon's wait (8 looks 0.5 s apart, each a bounded walk) and its end; a throw in it answers by what is known, so it always settles   // B-323e (r1501 (8)): a Disconnect in flight ends first — its daemon wait would kill a new one
     // B-5ce7: a connect ends a PARK — the automatic roads (restore, the sweep's reconnect) never call mount() for a parked
     // record, so a mount() here is the person's (the Reconnect door, Connect, an edit, a re-authorization)
