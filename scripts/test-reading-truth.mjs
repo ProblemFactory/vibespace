@@ -40,6 +40,7 @@ const MUT = mutantCopies('reading-truth', REPO);
 const FX = JSON.parse(read('scripts/fixtures/reading-truth-episode.json'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quiet = (fn) => { const o = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return fn(); } finally { console.log = o; console.warn = w; } };
+const quietA = async (fn) => { const o = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = w; } };   // r10705: the identity repair is a promise now (off one turn)
 // B-6a92 r8 (the round's should): ONE stand-in HOME for the whole suite — no leg reads the runner's own home (the panel's reads of
 // the machine's own login around the probe included); a leg that needs a home login seeds its own under this one
 process.env.HOME = endScratchAtExit(fs.mkdtempSync(path.join(TMP_ROOTS[0], FIXTURE_CWD_PREFIX + 'rtruth-home-')));
@@ -543,7 +544,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   const gRep = repairOver(G);
   const gRow = ((gRep && gRep.identities) || []).find((r) => r.key === G.V) || {};
   const G2 = held(realEng, { again: G });
-  quiet(() => G2.eng.repairIdentityAnchors('boot'));
+  await quietA(() => G2.eng.repairIdentityAnchors('boot'));
   ok('B-6a92 THE REPAIR (the must): the standing identity repair counts NONE of the readings the guard found to name Orin as Vela\'s evidence', !!gRow.sources && gRow.sources.named >= 3 && gRow.sources.archived === 0, gRow);
   ok('2.369.422 RESTATED (the repair over r560\'s scene): after the standing repair and a restart nothing is held or «unknown»', !sideOf((await G.usage()), G.V) && !sideOf((await G2.usage()), G2.V) && !(G2.eng.apiDerivedWindow(G2.V, { witness: true }) || {}).foreign, gRow);
   // THE HELD ROW'S DOOR (ruled in 1): the person's ⟳ on Vela — the /usage panel through Vela's OWN credential (a stand-in CLI that
@@ -749,7 +750,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   // member's stamp (Vela: no cache file) is never read again. PREMISES: the counter sees the sidecar's own road; the memo WAS crossed
   const T0 = held(realEng, { ownReading: false });
   const T = held(realEng, { again: T0 });
-  quiet(() => T.eng.repairIdentityAnchors('boot'));
+  await quietA(() => T.eng.repairIdentityAnchors('boot'));
   const SIDE = [readingLag.windowSidecarName(''), readingLag.apiWindowSidecarName('')];
   const realRead = fs.readFileSync, realNow = Date.now, seen = [];
   let phase = 'poll';
@@ -778,7 +779,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     const asked = () => { try { return fs.readFileSync(asks, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
     // THE OLDER RECORD AS IT ARRIVES: Vela's anchor and witness on `v` with NO hold in its kept file; Orin's on roP — then THE START
     const panelStampOf = (sevenDay, ageMs) => J({ sevenDay, fiveHour: null, scoped: {}, at: Date.now() - ageMs, source: 'on-demand', verifiedAt: Date.now() - ageMs, verifiedBy: 'cli-org', producer: 'login' });   // a panel's: rounded to the hour
-    const arrive = (engMod, { v, vProven = false, oProven = false, logins = null, vNone = false, rowOrg = null, routesMod = null, vStampJ = null, vWitJ = null, oStampJ = null, oWitJ = null, cli = binCount } = {}) => {
+    const arrive = async (engMod, { v, vProven = false, oProven = false, logins = null, vNone = false, rowOrg = null, routesMod = null, vStampJ = null, vWitJ = null, oStampJ = null, oWitJ = null, cli = binCount } = {}) => {
       const A0 = held(realEng, { ro: roP, logins, rowOrg });
       const d = A0.cacheDir;
       if (vNone) for (const f of [readingLag.windowSidecarName(A0.V), readingLag.apiWindowSidecarName(A0.V)]) fs.rmSync(path.join(d, f), { force: true });
@@ -787,7 +788,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       fs.writeFileSync(path.join(d, readingLag.apiWindowSidecarName(A0.O)), oWitJ || witOf(roP, 3600e3));
       const A = held(engMod, { again: A0, cli, routesMod });
       const said = [], o = console.log, w = console.warn; console.log = (...a) => said.push(a.join(' ')); console.warn = () => { };
-      try { A.eng.repairIdentityAnchors('boot'); } finally { console.log = o; console.warn = w; }
+      try { await A.eng.repairIdentityAnchors('boot'); } finally { console.log = o; console.warn = w; }
       A.saidHeld = said.filter((l) => /window held|window hold released/.test(l));   // (A): a hold formed OR released at the start is said — none here
       return A;
     };
@@ -795,29 +796,29 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     const heldOn = async (X) => { const u = await X.usage(); return { v: (X.wit() || {}).foreign || null, o: (witO(X) || {}).foreign || null, vu: sideOf(u, X.V), ou: sideOf(u, X.O) }; };
     const placedR = (r) => !!(r && typeof r === 'object' && !r.held && r.sevenDay && Number.isFinite(r.sevenDay.utilization));
     // (1) HONEST NEIGHBOURS — seconds apart, and inside the reading-match tolerance: nobody held
-    const N1 = arrive(realEng, { v: roP + 7 }), N2 = arrive(realEng, { v: roP + 90 });
+    const N1 = await arrive(realEng, { v: roP + 7 }), N2 = await arrive(realEng, { v: roP + 90 });
     const n1 = await heldOn(N1), n2 = await heldOn(N2);
     ok('B-6a92 r2543 HONEST NEIGHBOURS: two accounts\' weekly windows 7 s apart, and 90 s apart (inside the 120 s a reading is matched with), hold NOBODY at the start — nearness is not the fault', !n1.v && !n1.o && !n1.vu && !n1.ou && !n2.v && !n2.o && !n2.vu && !n2.ou, { n1, n2 });
     // (2) THE SAME INSTANT, NEITHER PROVEN: nobody held at the start, the start says no hold, it asks no read
-    const P2 = arrive(realEng, { v: roP }), p2 = await heldOn(P2);
+    const P2 = await arrive(realEng, { v: roP }), p2 = await heldOn(P2);
     ok('2.369.422 RESTATED (r2561\'s scene): two rows on ONE instant, neither proven — at the start NOBODY is held, nothing «unknown», the start says no hold and asks no read', !p2.v && !p2.o && !p2.vu && !p2.ou && P2.saidHeld.length === 0 && asked() === 0, { p2, said: P2.saidHeld, asked: asked() });
     // (3) a proven row and an unproven one on one instant: nobody held — and the readings on it FILE
-    const Q1 = arrive(realEng, { v: roP, oProven: true }), q1 = await heldOn(Q1);
+    const Q1 = await arrive(realEng, { v: roP, oProven: true }), q1 = await heldOn(Q1);
     ok('2.369.422 RESTATED (r2543\'s scene): a proven row and an unproven one on one instant — nobody is held', !q1.v && !q1.o && !q1.vu && !q1.ou, q1);
     await run6(Q1);
     const q1b = await heldOn(Q1), q1own = Q1.own();
     ok('2.369.422 RESTATED (r2543\'s agreeing readings): six readings on the shared instant FILE on Vela (its own window) and nothing is held', !q1b.v && !q1b.vu && !!q1own && !!q1own.sevenDay && q1own.sevenDay.utilization === 0.81 && q1own.sevenDay.resetsAt === Q1.RO, { q1b, own: q1own && q1own.sevenDay });
     // (4) an anchor the ring writes onto another account's instant: not held
-    const W5 = arrive(realEng, { vNone: true, oProven: true });
+    const W5 = await arrive(realEng, { vNone: true, oProven: true });
     await run6(W5); await sleep(5);
     const w5 = await heldOn(W5), w5st = W5.stamp();
     ok('2.369.422 RESTATED (r2543\'s anchor written): the ring stamps Vela (no window of its own) on Orin\'s instant and NOTHING holds it', !!w5st && w5st.sevenDay === roP && !w5.v && !w5.vu, { w5, st: w5st });
     // (5) THE PANEL ROUNDS: two honest rows anchored by panel reads on one hour — nobody held
-    const PH = arrive(realEng, { vStampJ: panelStampOf(roP, 60e3), vWitJ: witOf(roP + 10, 60e3), oStampJ: panelStampOf(roP, 3600e3), oWitJ: witOf(roP + 40, 3600e3) });
+    const PH = await arrive(realEng, { vStampJ: panelStampOf(roP, 60e3), vWitJ: witOf(roP + 10, 60e3), oStampJ: panelStampOf(roP, 3600e3), oWitJ: witOf(roP + 40, 3600e3) });
     const ph = await heldOn(PH);
     ok('B-6a92 r2688 THE PANEL ROUNDS: two honest rows anchored by panel reads on one hour (their events 30 s apart) hold NOBODY', !ph.v && !ph.o && !ph.vu && !ph.ou, ph);
     // (6) THE POOL: both rows of a pair on one instant read WITH their numbers, no held mark
-    const PP = arrive(realEng, { v: roP }), ppV = PP.eng.poolReadCache(null)(PP.V), ppO = PP.eng.poolReadCache(null)(PP.O);
+    const PP = await arrive(realEng, { v: roP }), ppV = PP.eng.poolReadCache(null)(PP.V), ppO = PP.eng.poolReadCache(null)(PP.O);
     ok('2.369.422 RESTATED (r2688\'s pool): both rows of a pair on one instant read WITH their numbers — no held mark, the pool may place on both', gateOf(placedR(ppV)) && verdictOf(placedR(ppO)), { ppV, ppO });
     // (r2855, small) A ROUNDED INSTANT NEVER TAKES THE EXACT LABEL THROUGH A KEPT VALUE: Vela's witness holds a lift's panel week
     // (source own-panel); a run of scoped events only (the week kept) leaves its label the panel's — the standing check never
@@ -839,7 +840,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     // r3630 (the pool's held mark for a file that cannot be read, not a clock): the notice names the cause it has
     {
       const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
-      const poolWorld = (engMod, { wall = true, unread = null } = {}) => {
+      const poolWorld = async (engMod, { wall = true, unread = null } = {}) => {
         const root = endScratchAtExit(fs.mkdtempSync(path.join(TMP_ROOTS[0], FIXTURE_CWD_PREFIX + 'rtruth-si-pool-')));
         const dataDir = path.join(root, 'data'), am = new AccountManager({ dataDir });
         if (!am.poolSupported()) return null;
@@ -870,7 +871,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         });
         eng.usageEstimator.burnFor = () => ({});
         eng.usageEstimator.predictVerdict = () => ({ state: 'on', n: 99 });
-        quiet(() => eng.repairIdentityAnchors('boot'));   // the start's warm (2.369.422: no clock hold — Hale is held only by its own unread file)
+        await quietA(() => eng.repairIdentityAnchors('boot'));   // the start's warm (2.369.422: no clock hold — Hale is held only by its own unread file)
         const sid = 'si-pool-conv';
         const sx = { backend: 'claude', mode: 'chat', host: null, _webuiId: sid, claudeSessionId: 'cid-' + sid, _accountId: P, name: 'conv', cwd: root, sockName: 'cw-' + sid, buffer: '', createdAt: Date.now(), pty: { write() { } },
           _spawnModel: 'claude-fable-5-1', _lastPtyDataAt: Date.now() - 70 * 60e3, _lastRequestAt: Date.now() - 70 * 60e3, _isStreaming: false, _turnState: 'idle' };
@@ -884,13 +885,13 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         quiet(() => eng.maybePoolAutoSwitchForPool(P, { force: true }));
         return { on: am.poolCurrentFor(P, sid), H, M, heldAtStart, heldAtMove, walledH: !!(walled && walled.has(H)), notices };
       };
-      if (!poolWorld(realEng, { wall: false })) ok('B-6a92 r3630 — SKIP: pools unsupported on this platform', true);
+      if (!(await poolWorld(realEng, { wall: false }))) ok('B-6a92 r3630 — SKIP: pools unsupported on this platform', true);
       else {
         // r3630 (round wnv7929nx's must): the escape rides EVERY held cause (the chooser's one predicate), so the notice names the cause it
         // HAS — a member held only because its usage file cannot be read is never said to be on another account's instant (the wrong fix)
-        const PU = poolWorld(realEng, { unread: 'after' }), PS = poolWorld(realEng, { unread: 'before' });
+        const PU = await poolWorld(realEng, { unread: 'after' }), PS = await poolWorld(realEng, { unread: 'before' });
         const engAlways = require(MUT.write(ENG, anchored(esrc, "heldWhy: ds.escape === 'held-walled' ? heldWallWhy(curFor, readCache) : null", "heldWhy: ds.escape === 'held-walled' ? \"held on another account's weekly instant\" : null", 'b6a92-r3630-cause-always'), 'b6a92-r3630-cause-always'));   // stale-pins: kept (the red control puts the unconditional clause back; B-9369: through the move's builder, its `heldWhy`)
-        const PUx = poolWorld(engAlways, { unread: 'after' });
+        const PUx = await poolWorld(engAlways, { unread: 'after' });
         const noteOf = (w) => (w && w.notices.find((t) => /answered it with a limit while its own numbers are unknown/.test(t))) || null;
         const unreadNote = noteOf(PU), startedNote = noteOf(PS), unreadNoteX = noteOf(PUx);
         const SAME = /another account's weekly instant/;
@@ -902,7 +903,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       }
       // (r2923 4) THE REMOVAL'S JOURNAL SAYS THE TRUE REASON: the removed default's only other listed member is held — the parking pick
       // passes it over, the default stays, and the line names the hold (never «no member is signed in and active»)
-      const rmWorld = (engMod, { unread = false } = {}) => {
+      const rmWorld = async (engMod, { unread = false } = {}) => {
         const root = endScratchAtExit(fs.mkdtempSync(path.join(TMP_ROOTS[0], FIXTURE_CWD_PREFIX + 'rtruth-si-rm-')));
         const dataDir = path.join(root, 'data'), am = new AccountManager({ dataDir });
         if (!am.poolSupported()) return null;
@@ -916,16 +917,16 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         else for (const k of [H, Z]) { fs.writeFileSync(path.join(cacheDir, readingLag.windowSidecarName(k)), stampOf(INST, 60e3, false)); fs.writeFileSync(path.join(cacheDir, readingLag.apiWindowSidecarName(k)), witOf(INST, 60e3)); }
         const eng = engMod.create({ app: { get() { }, post() { }, put() { }, patch() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: new Map(), wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
           serverNotice() { }, serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null, recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter }, getAutoResume: () => null, getQuotaProbe: () => null });
-        quiet(() => eng.repairIdentityAnchors('boot'));
+        await quietA(() => eng.repairIdentityAnchors('boot'));
         // an older record as it arrives (a boot before the first sweep): the pool lists Hale only, its default still Dara
         am.get(P).members = [H];
         const said = [], o = console.log, w = console.warn; console.log = (...a) => said.push(a.join(' ')); console.warn = () => { };
         try { eng.memberRemoved(P, [D]); } finally { console.log = o; console.warn = w; }
         return said.filter((l) => /removed-member evict .*\/default/.test(l));
       };
-      const rmU = rmWorld(realEng, { unread: true });
+      const rmU = await rmWorld(realEng, { unread: true });
       const engRmSame = require(MUT.write(ENG, anchored(esrc, "if (heldForPool(m.id)) return false; const r = rcH(m.id); return !!(r && typeof r === 'object' && typeof r.held === 'string');", 'return false;', 'b6a92-r3630-rm-unread'), 'b6a92-r3630-rm-unread'));
-      const rmUx = rmWorld(engRmSame, { unread: true });
+      const rmUx = await rmWorld(engRmSame, { unread: true });
       if (rmU) {
         ok('B-6a92 r3630 THE REMOVAL\'S JOURNAL COUNTS ANY HELD MARK: the only other listed member\'s usage file cannot be read — the default stays and the line says so in its own words (1 whose usage reading could not be read), never «another account\'s weekly instant» nor «signed in and active»',
           !!rmU && rmU.length === 1 && gateOf(/stays — no member the pool lists can take it: 1 whose usage reading could not be read/.test(rmU[0])) && !/weekly instant|is signed in and active/.test(rmU[0]), rmU);
@@ -1003,7 +1004,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   // hour, Vela's anchor unproven (a panel's), Orin's proven (its own read) — the owner's shape. Then the start, one reading each
   const measured = async (engMod) => {
     const W = held(engMod, { rv: HOUR, ro: HOUR, logins: { V: VELA, O: ORIN }, oStamp: { verifiedBy: 'own-panel' } });
-    quiet(() => W.eng.repairIdentityAnchors('boot'));
+    await quietA(() => W.eng.repairIdentityAnchors('boot'));
     const heldV = foreignOf(W, W.V), heldO = foreignOf(W, W.O), poolV0 = poolOf(W, W.V), poolO0 = poolOf(W, W.O);
     W.reading(0.37, HOUR); await sleep(3); W.readingO(0.53, HOUR); await sleep(3);
     const v = W.own() || {}, o = W.ownO() || {}, u = await W.usage();
@@ -1018,7 +1019,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   // ② A PHASE MOVE ONTO ONE NEW WHOLE HOUR (a plan change, the vendor re-binning): both rows move onto it — Orin's ring first (nobody holds it), then Vela's (now Orin's hour)
   const turned = async (engMod) => {
     const W = held(engMod, { rv: HOUR, ro: HOUR, logins: { V: VELA, O: ORIN }, oStamp: { verifiedBy: 'own-panel' } });
-    quiet(() => W.eng.repairIdentityAnchors('boot'));
+    await quietA(() => W.eng.repairIdentityAnchors('boot'));
     for (let i = 0; i < 4; i++) { W.readingO(0.11, NEXT_HOUR); await sleep(3); }
     const went = [];
     for (let i = 0; i < 4; i++) { const u = 0.21 + i / 100; W.reading(u, NEXT_HOUR); await sleep(3); const v = (W.own() || {}).sevenDay || {}, o = (W.ownO() || {}).sevenDay || {}; went.push(v.utilization === u ? 'Vela' : o.utilization === u ? 'Orin' : 'archived'); }
@@ -1250,7 +1251,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     fs.writeFileSync(f0, J({ ...w0, foreign: { names: [W0.O], phase: HOUR, at: Date.now() - 3600e3, n: 0, by: 'same-instant' } }));
     const W = mNoRel ? held(mNoRel, { again: W0 }) : null;
     const said = [];   // the release's failure is a warning: both streams are read here (hush keeps the log only)
-    if (W) { const o = console.log, w = console.warn; console.log = (...x) => said.push(x.join(' ')); console.warn = (...x) => said.push(x.join(' ')); try { W.eng.repairIdentityAnchors('boot'); } finally { console.log = o; console.warn = w; } }
+    if (W) { const o = console.log, w = console.warn; console.log = (...x) => said.push(x.join(' ')); console.warn = (...x) => said.push(x.join(' ')); try { await W.eng.repairIdentityAnchors('boot'); } finally { console.log = o; console.warn = w; } }
     const fileHeld0 = !!(W && (W.wit() || {}).foreign), memHeld = W ? foreignOf(W, W.V) : 'none', u = W ? await W.usage() : null;
     if (W) { W.reading(0.37, HOUR); await sleep(3); }
     const fileHeld1 = !!(W && (W.wit() || {}).foreign);
@@ -1274,7 +1275,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     const relSrc = RELB.every(([a]) => esrcB.split(a).length === 2) ? RELB.reduce((t, [a, b]) => t.split(a).join(b), esrcB) : null;
     const mRelB = relSrc ? require(MUT.write(ENG, relSrc, 'b423-release-refile')) : null;
     ok('2.369.423 (B) SETUP: the release\'s rule plants back whole (five anchors, each once) — the reds below can fail', !!mRelB);
-    const mkB = (engMod) => { const W = held(engMod, { rv: HB, ro: NB, logins: { V: VELA, O: ORIN }, oStamp: { verifiedBy: 'own-panel' } }); quiet(() => W.eng.repairIdentityAnchors('boot')); return W; };
+    const mkB = async (engMod) => { const W = held(engMod, { rv: HB, ro: NB, logins: { V: VELA, O: ORIN }, oStamp: { verifiedBy: 'own-panel' } }); await quietA(() => W.eng.repairIdentityAnchors('boot')); return W; };
     const convB = (W, id, extra = {}) => { const c = { backend: 'claude', mode: 'chat', host: null, _webuiId: id, claudeSessionId: 'cid-' + id, _accountId: W.V, pty: { write() { } }, name: id, ...extra }; W.sessions.set(id, c); return c; };
     const evB = (W, sess) => (u) => quiet(() => W.eng.recordRateLimitEvent(sess, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: u, resetsAt: NB } }));
     const filedB = async (W, push, n = 8, base = 0.40) => {
@@ -1293,17 +1294,17 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       'turn-pinned, slot validated': (W) => { const c = convB(W, 'b-a3'); c._turnReadingSlot = { key: W.V, slotOk: true, at: Date.now() }; return evB(W, c); },
     };
     for (const [road, mk] of Object.entries(ROADS_A)) {
-      const W = mkB(realEng), r = await filedB(W, mk(W));
-      const Wr = mRelB ? mkB(mRelB) : null, rr = Wr ? await filedB(Wr, mk(Wr)) : null;
+      const W = (await mkB(realEng)), r = await filedB(W, mk(W));
+      const Wr = mRelB ? (await mkB(mRelB)) : null, rr = Wr ? await filedB(Wr, mk(Wr)) : null;
       console.log(`    road (a), ${road}: ${r.rows} (re-anchored at ${r.reAt}); the release: ${rr && rr.rows}`);
       ok(`2.369.423 (B) ROAD (a), ${road}: Vela's phase moved onto Orin's hour — NONE of eight readings under Orin; the first three archived, Vela re-anchors at the third by its own ring, the rest Vela's (no person's press)`, r.underOrin === 0 && r.reAt === 3 && r.rows === 'aaaVVVVV', r);
       ok(`2.369.423 (B) RED CONTROL (the release's rule, in a copy), road (a), ${road}: eight of eight filed under Orin — the leg above can fail`, !!rr && rr.underOrin === 8, rr);
     }
     {
-      const W = mkB(realEng), c = convB(W, 'b-a4'); c._turnReadingSlot = { key: W.V, slotOk: false, at: Date.now() };
+      const W = (await mkB(realEng)), c = convB(W, 'b-a4'); c._turnReadingSlot = { key: W.V, slotOk: false, at: Date.now() };
       const r = await filedB(W, evB(W, c));
       const r2 = await filedB(W, evB(W, convB(W, 'b-a4v')), 4, 0.60);   // then a conversation of Vela's own with a validated slot
-      const Wr = mRelB ? mkB(mRelB) : null; let rr = null;
+      const Wr = mRelB ? (await mkB(mRelB)) : null; let rr = null;
       if (Wr) { const cr = convB(Wr, 'b-a4'); cr._turnReadingSlot = { key: Wr.V, slotOk: false, at: Date.now() }; rr = await filedB(Wr, evB(Wr, cr)); }
       console.log(`    road (a), a slot NOT validated: ${r.rows}, then a validated one: ${r2.rows} (re-anchored at ${r2.reAt}); the release: ${rr && rr.rows}`);
       ok('2.369.423 (B) ROAD (a), a slot NOT validated: none under Orin, all archived (no ring candidate), and the row re-anchors at its first validated readings of its own — the release\'s rule for such a slot', r.underOrin === 0 && r.rows === 'aaaaaaaa' && r2.underOrin === 0 && r2.reAt === 3, { r, r2 });
@@ -1311,7 +1312,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     }
     // ROAD (b): the ⟳'s first rung asks Vela's live conversation (control:get_usage); its answer names Orin's hour
     const roadB = async (engMod) => {
-      const W = mkB(engMod), wrote = []; W.s.pty = { write: (x) => wrote.push(x) };
+      const W = (await mkB(engMod)), wrote = []; W.s.pty = { write: (x) => wrote.push(x) };
       const got = [];
       for (let i = 1; i <= 3; i++) {
         const u = 0.70 + i / 100, p = W.eng.probeUsageForAccountKey(W.V, { detailed: true });
@@ -1333,12 +1334,12 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     // ROAD (c) — your scene six: a codex row whose leftover stamp stands on the hour Vela's claude row moved off, its readings on Orin's
     // hour: a harness whose stamps nothing writes has no guard — every reading filed under the codex row, none elsewhere, none archived
     const roadC = async (engMod) => {
-      const W = mkB(engMod);
+      const W = (await mkB(engMod));
       const cx = { backend: 'codex', mode: 'chat', host: null, _webuiId: 'b-cx', claudeSessionId: null, _accountId: null, pty: { write() { } }, name: 'cx' };
       W.sessions.set('b-cx', cx);
       fs.writeFileSync(path.join(W.cacheDir, '__global_codex__.json'), J({ fetchedAt: Date.now() - 3600e3, source: 'codex', sevenDay: { utilization: 0.1, resetsAt: HB } }));
       fs.writeFileSync(path.join(W.cacheDir, readingLag.windowSidecarName('__global_codex__')), J({ at: Date.now(), source: 'on-demand', sevenDay: HB }));
-      quiet(() => W.eng.repairIdentityAnchors('hourly'));   // the established-window memo dropped: the guard reads the folder as it is now
+      await quietA(() => W.eng.repairIdentityAnchors('hourly'));   // the established-window memo dropped: the guard reads the folder as it is now
       const arch = path.join(W.root, 'data', 'archive', 'readings-window-mismatch.ndjson');
       const archN = () => { try { return fs.readFileSync(arch, 'utf8').split('\n').filter((l) => /codex:/.test(l)).length; } catch { return 0; } };
       const rows = [];
@@ -1380,13 +1381,13 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     // r5575 (5) — A CODEX ACCOUNT ROW (the harness reader's second branch: a row by its record), its leftover stamp on the hour Vela
     // left, its readings on Orin's hour: all its own, none under Orin, none archived; red: the release's guard over every harness
     const roadCA = async (engMod) => {
-      const W = mkB(engMod);
+      const W = (await mkB(engMod));
       const cxId = W.am.createCodexSubscription({ name: 'Cora' }).id;
       const cx = { backend: 'codex', mode: 'chat', host: null, _webuiId: 'b-cxa', claudeSessionId: null, _accountId: cxId, pty: { write() { } }, name: 'cxa' };
       W.sessions.set('b-cxa', cx);
       fs.writeFileSync(path.join(W.cacheDir, cxId + '.json'), J({ fetchedAt: Date.now() - 3600e3, source: 'codex', sevenDay: { utilization: 0.1, resetsAt: HB } }));
       fs.writeFileSync(path.join(W.cacheDir, readingLag.windowSidecarName(cxId)), J({ at: Date.now(), source: 'on-demand', sevenDay: HB }));
-      quiet(() => W.eng.repairIdentityAnchors('hourly'));
+      await quietA(() => W.eng.repairIdentityAnchors('hourly'));
       const arch = path.join(W.root, 'data', 'archive', 'readings-window-mismatch.ndjson');
       const rows = [];
       for (let i = 1; i <= 8; i++) {
@@ -1408,7 +1409,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     // Orin, and the re-pin alone is what moves it (the release without its re-pin line keeps it)
     const RELB_NOPIN = RELB.slice(0, 4), relNoPin = RELB_NOPIN.every(([a]) => esrcB.split(a).length === 2) ? RELB_NOPIN.reduce((t, [a, b]) => t.split(a).join(b), esrcB) : null;
     const mRelNoPin = relNoPin ? require(MUT.write(ENG, relNoPin, 'b423-release-no-repin')) : null;
-    const pinAfter = async (engMod) => { const W = mkB(engMod), c = convB(W, 'b-pin'); evB(W, c)(0.33); await sleep(3); let k = null; try { k = W.eng.readingSlotFor(c).key; } catch { k = null; } return { pin: k === W.V ? 'Vela' : k === W.O ? 'Orin' : String(k) }; };
+    const pinAfter = async (engMod) => { const W = (await mkB(engMod)), c = convB(W, 'b-pin'); evB(W, c)(0.33); await sleep(3); let k = null; try { k = W.eng.readingSlotFor(c).key; } catch { k = null; } return { pin: k === W.V ? 'Vela' : k === W.O ? 'Orin' : String(k) }; };
     const pn = await pinAfter(realEng), pnr = mRelB ? await pinAfter(mRelB) : null, pnc = mRelNoPin ? await pinAfter(mRelNoPin) : null;
     console.log(`    the turn's pin after a reading of Orin's hour: ${J(pn)}; the release: ${J(pnr)}; the release without its re-pin line: ${J(pnc)}`);
     ok('2.369.423 (B) r5575 (5) THE RE-PIN: after an archived reading the turn\'s pin is still the row\'s own (no window re-pins the turn)', pn.pin === 'Vela', pn);
@@ -1417,10 +1418,10 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     // guard's table holds claude rows alone); red: that one call put back to every harness's windows
     const ONE_H = "windows: establishedWindowsOf(hk), groupOf: windowGroupOf", mAllH = esrcB.split(ONE_H).length === 2 ? require(MUT.write(ENG, esrcB.split(ONE_H).join("windows: establishedWindows(), groupOf: windowGroupOf"), 'b423-all-harness-table')) : null;   // stale-pins: kept (the red puts the release table back)
     const oneH = async (engMod) => {
-      const W = mkB(engMod), XB = NB + 5 * 3600;
+      const W = (await mkB(engMod)), XB = NB + 5 * 3600;
       fs.writeFileSync(path.join(W.cacheDir, '__global_codex__.json'), J({ fetchedAt: Date.now() - 3600e3, source: 'codex', sevenDay: { utilization: 0.1, resetsAt: XB } }));
       fs.writeFileSync(path.join(W.cacheDir, readingLag.windowSidecarName('__global_codex__')), J({ at: Date.now(), source: 'on-demand', sevenDay: XB }));
-      quiet(() => W.eng.repairIdentityAnchors('hourly'));
+      await quietA(() => W.eng.repairIdentityAnchors('hourly'));
       quiet(() => W.eng.recordRateLimitEvent(convB(W, 'b-oneh'), { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.37, resetsAt: XB } }));
       await sleep(3);
       let last = null; try { const ls = fs.readFileSync(path.join(W.root, 'data', 'archive', 'readings-window-mismatch.ndjson'), 'utf8').split('\n').filter(Boolean); last = JSON.parse(ls[ls.length - 1]); } catch { last = null; }

@@ -1907,7 +1907,7 @@ app.post('/api/usage/repair-identity', async (req, res) => {
   // a PERSON's press (B-360d follow, 主开发 r1574): the sign-in facts read now within the person's bound, its reads at the head of
   // the keeper's queue — never the timer's unbounded settle
   let settled = null; try { settled = await accounts.signinFactsNow(null); } catch { }
-  const rep = repairIdentityAnchors('manual', { since: settled && settled.since });
+  const rep = await repairIdentityAnchors('manual', { since: settled && settled.since });   // r10705: off one turn, one repair at a time — a press waits for the one in flight, then runs
   if (rep && rep.error) { if (rep.changed) { try { reloadRateLimitCache(rep); } catch { } } return res.status(500).json({ error: 'identity repair failed: ' + rep.error, code: 'repair-failed' }); }   // B-574d (F6): what landed is applied first
   try { reloadRateLimitCache(rep); } catch { }   // r2430: the repair's verdict for the machine login's reading outranks memory
   try { for (const k of Object.keys(_onDemandUsageAt)) delete _onDemandUsageAt[k]; } catch { }
