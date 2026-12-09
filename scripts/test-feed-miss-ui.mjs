@@ -53,7 +53,7 @@ function tree(tag, sha = null) {
 }
 async function boot(t, port) {
   const srv = spawn(process.execPath, ['server.js'], { cwd: t.wt, stdio: 'ignore', env: { ...process.env, ...VNC_ENV, PORT: String(port), HOME: t.home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_CHANNELS_FAKE_CONVS: '3', VIBESPACE_CHANNELS_FAKE_FEED: '1', VIBESPACE_INTEGRATION_FAKE_APIKEY: 'fake_feed_miss' } });
-  procs.push(srv);
+  procs.push(srv); srv.startedAt = Date.now();   // r10444: a pass of THIS server is one written after its start
   for (let i = 0; i < 160; i++) { try { await fetch(`http://127.0.0.1:${port}/api/home`); return srv; } catch { await sleep(250); } }
   return null;
 }
@@ -61,10 +61,12 @@ const adaptersFile = (t) => path.join(t.wt, 'data/channels/adapters.json');
 /** Wait for the fake account's row to exist (the first boot writes it), stop the server, seed `feed`, write the memo. */
 async function seed(t, port, srv, feedOf, memoRows) {
   let seeded = false, rowsSeen = null;
-  for (let i = 0; i < 120; i++) { try { const d = JSON.parse(fs.readFileSync(adaptersFile(t), 'utf-8')); const rows = Array.isArray(d) ? d : d.adapters; rowsSeen = rows; if (rows.some((r) => r.id === 'fake-poll' && r.lastOkAt && r.feed && r.feed.lastOkAt)) { seeded = true; break; } } catch {} await sleep(250); }
+  for (let i = 0; i < 120; i++) { try { const d = JSON.parse(fs.readFileSync(adaptersFile(t), 'utf-8')); const rows = Array.isArray(d) ? d : d.adapters; rowsSeen = rows; if (rows.some((r) => r.id === 'fake-poll' && Number(r.lastOkAt) >= (srv.startedAt || 0) && r.feed && Number(r.feed.lastOkAt) >= (srv.startedAt || 0) && r.feed.lastOkAt)) { seeded = true; break; } } catch {} await sleep(250); }
   if (!seeded) markTimedOut(rowsSeen, 120 * 250, "seed (the fake poll's rows persisted)");   // a wait that runs out says so: what follows reads an unseeded state (r1372; test-ci-gate §2p)
-  await sleep(1500);   // the account's first pass persisted (its sign-in, its rows)
-  srv.kill('SIGKILL'); await sleep(500);
+  // r10444: the account's pass of THIS server persisted is the fact waited on above (its lastOkAt and its feed's, written after this
+  // server's start: a second seed reads no stale row the first wrote) — no 1500 ms; the kill waits on the process's own exit
+  const exited = await new Promise((res) => { if (srv.exitCode !== null || srv.signalCode) return res(true); const t = setTimeout(() => res(false), 10000); srv.once('exit', () => { clearTimeout(t); res(true); }); srv.kill('SIGKILL'); });
+  if (!exited) markTimedOut(null, 10000, 'the seeded server\'s exit after its kill');
   try { endRootedProcesses(t.wt); } catch {}
   const d = JSON.parse(fs.readFileSync(adaptersFile(t), 'utf-8'));
   const rows = Array.isArray(d) ? d : d.adapters;
@@ -93,14 +95,16 @@ roots.push(chromeDir);
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' });
 procs.push(chrome);
 const WebSocket = require('ws');
-for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
+let chromeUp = false;
+for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); chromeUp = true; break; } catch { await sleep(250); } }
+if (!chromeUp) markTimedOut(null, 120 * 250, 'Chrome (its CDP /json)');   // r10444: a fall-through named
 /** The account reads as signed in once its first pass after a (re)start learned it — the page opens after that. */
 async function connected(port) {
   for (let i = 0; i < 240; i++) { try { const j = await (await fetch(`http://127.0.0.1:${port}/api/channels/adapters/fake-poll/view`)).json(); if (j.adapter && j.adapter.auth && j.adapter.auth.state === 'connected' && j.adapter.feed) return true; } catch {} await sleep(250); }
   return false;
 }
 async function page(port) {
-  await connected(port);
+  if (!(await connected(port))) markTimedOut(null, 240 * 250, 'the account read connected (its view)');   // r10444: a fall-through named
   const t = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(t.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((res) => ws.on('open', res));
@@ -109,21 +113,28 @@ async function page(port) {
   // THE ACCOUNT CARD is drawn for a VENDOR account (adapterView `connectable` — Lark, Gmail, Slack); the fake is a source.
   // Zero vendor calls: the SERVER's own fake-poll row (its feed view computed from the seeded row + memo) reaches the REAL
   // client marked as a Lark account — the one field the harness changes, on every /api/channels* answer
+  // 主开发 r10438 / r10444 (the train's hosted first try: «no feed line» after 90 s, the server connected and measuring): THE DEBUG FIRST —
+  // the interception counts what it paused and answered and KEEPS its own failures (it swallowed them), and the «no feed line» print
+  // carries them with the account's `connectable` and `vendor` as the page read them: the next red tells the product from the suite
+  const icpt = { paused: 0, fulfilled: 0, fails: [] };
   const asLark = async (p) => {
+    icpt.paused++;
     const b = await cdp('Fetch.getResponseBody', { requestId: p.requestId });
     let body = b.result ? (b.result.base64Encoded ? Buffer.from(b.result.body, 'base64').toString('utf-8') : b.result.body) : '';
-    try { const j = JSON.parse(body); const fix = (a) => { if (a && a.id === 'fake-poll') { a.connectable = true; a.vendor = 'Lark'; } }; (j.adapters || []).forEach(fix); if (j.adapter) fix(j.adapter); body = JSON.stringify(j); } catch {}
+    try { const j = JSON.parse(body); const fix = (a) => { if (a && a.id === 'fake-poll') { a.connectable = true; a.vendor = 'Lark'; } }; (j.adapters || []).forEach(fix); if (j.adapter) fix(j.adapter); body = JSON.stringify(j); } catch (e) { icpt.fails.push(`a body that is not JSON (${p.request && p.request.url ? String(p.request.url).slice(-60) : '?'}): ${String((e && e.message) || e).slice(0, 60)}`); }
     await cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.responseStatusCode || 200, responseHeaders: (p.responseHeaders || []).filter((h) => !/^(content-length|content-encoding)$/i.test(h.name)), body: Buffer.from(body, 'utf-8').toString('base64') });
   };
-  ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method === 'Fetch.requestPaused') asLark(m.params).catch(() => {}); });
+  ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method === 'Fetch.requestPaused') asLark(m.params).then(() => { icpt.fulfilled++; }, (e) => { if (icpt.fails.length < 20) icpt.fails.push(String((e && e.message) || e).slice(0, 120)); }); });
   await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels*', requestStage: 'Response' }] });
   const evaljs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result.result.value; };
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}" });
   await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/` });
-  for (let i = 0; i < 160; i++) { try { if (await evaljs('!!(window.app && window.app.wm && window.app.sidebar)')) break; } catch {} await sleep(250); }
-  return { cdp, evaljs, close: () => { try { ws.close(); } catch {} fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t.id}`).catch(() => {}); } };
+  let appUp = false;
+  for (let i = 0; i < 160; i++) { try { if (await evaljs('!!(window.app && window.app.wm && window.app.sidebar)')) { appUp = true; break; } } catch {} await sleep(250); }
+  if (!appUp) markTimedOut(null, 160 * 250, 'the page\'s app ready');   // r10444: a fall-through named
+  return { icpt, cdp, evaljs, close: () => { try { ws.close(); } catch {} fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t.id}`).catch(() => {}); } };
 }
 /** The fake account's card: its notes, the feed line's text / warn / title, and a PNG of the line with its tooltip drawn. */
 async function card(p, png) {
@@ -152,10 +163,10 @@ async function card(p, png) {
       await new Promise((r) => setTimeout(r, 250));
     }
     const sec = document.querySelector('.rail-panel-channels .chan-sec[data-adapter="fake-poll"]');
-    let dg = null; try { const j = await (await fetch('/api/channels')).json(); const a = (j.adapters || []).find((x) => x.id === 'fake-poll'); dg = a ? { auth: a.auth, feed: a.feed ? { state: a.feed.state } : null, txt: sec ? sec.textContent.slice(0, 400) : null, kids: sec ? [...sec.children].map((c) => c.className).slice(0, 12) : null } : Object.keys(j); } catch (e) { dg = String(e); }
+    let dg = null; try { const j = await (await fetch('/api/channels')).json(); const a = (j.adapters || []).find((x) => x.id === 'fake-poll'); dg = a ? { auth: a.auth, feed: a.feed ? { state: a.feed.state } : null, connectable: a.connectable === true, vendor: a.vendor || null, txt: sec ? sec.textContent.slice(0, 400) : null, kids: sec ? [...sec.children].map((c) => c.className).slice(0, 12) : null } : Object.keys(j); } catch (e) { dg = String(e); }
     return { dg, missing: true, secs: [...document.querySelectorAll('.rail-panel-channels .chan-sec[data-adapter]')].map((x) => x.dataset.adapter), notes: sec ? [...sec.querySelectorAll('.chan-sec-note')].map((n) => n.textContent.trim()) : null };
   })()`);
-  if (r && r.missing) { console.log('  · no feed line: ' + JSON.stringify(r)); return null; }
+  if (r && r.missing) { console.log('  · no feed line: ' + JSON.stringify({ ...r, intercept: p.icpt || null })); return null; }
   if (r && png) {
     await p.cdp('Page.bringToFront');
     const s = await p.cdp('Page.captureScreenshot', { format: 'png', clip: { ...r.clip, scale: 1 } });
