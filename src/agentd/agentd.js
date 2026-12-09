@@ -86,7 +86,13 @@ const FS_ACTIONS = {
   stat: (m) => {
     const f = require('fs'), st = f.statSync(m.path);
     let link = null; try { link = f.lstatSync(m.path).isSymbolicLink(); } catch { }   // B-437e: whether the path IS a link (the kept copy never keeps one)
-    return { ok: true, stat: { size: st.size, mtimeMs: st.mtimeMs, isDir: st.isDirectory(), mode: st.mode, link } };
+    // r10899 THE FILE's IDENTITY, only GAINED (an older hub reads none of it): read AFTER the size and time, so a file replaced between
+    // the two reads is told as another file, never as the old one grown. `ino` its number whole (a decimal string: a Windows file id
+    // passes 2^53), where the system gives one; `born` its birth in milliseconds only where it IS one — before its last change (a birth
+    // the change time stands in for, as where the kernel has no birth call, or none at all, is not told)
+    let ino = null, born = null;
+    try { const b = f.statSync(m.path, { bigint: true }); if (b.ino > 0n) ino = String(b.ino); if (b.birthtimeNs > 0n && b.birthtimeNs < b.ctimeNs) born = Number(b.birthtimeNs / 1000000n); } catch { }
+    return { ok: true, stat: { size: st.size, mtimeMs: st.mtimeMs, isDir: st.isDirectory(), mode: st.mode, link, ...(ino ? { ino } : {}), ...(born ? { born } : {}) } };
   },
   list: (m) => {
     const f = require('fs'), pt = require('path');

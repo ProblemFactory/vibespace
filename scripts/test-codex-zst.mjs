@@ -25,6 +25,10 @@
 //      (typed verdict + the movement outliving its rung + "grow only what we
 //      stamped"), the fallback logs whatever it does swallow VERBATIM, and the
 //      whole `cat` stamps the bytes it fetched — pre-fix repro + leg isolation
+//   ⑧ (主开发 r10899) THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH: the agent's stat says the
+//      file's number and its birth; a replacement of the same size or longer is fetched whole on
+//      either rung; a stat with no identity keeps today's rule; a shorter file as today; what the
+//      slab rung saw reaches the ssh rung — each leg with its red
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -2040,6 +2044,179 @@ console.log('⑧ the zst cache and the ssh control folder are judged before use 
     if (prevT === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = prevT;
     try { fs.rmSync(T, { recursive: true, force: true }); } catch { }
   }
+}
+console.log('— ⑧ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 r10899): the machine\'s file\'s identity, on both rungs');
+{
+  const { HostManager } = require(path.join(REPO, 'src/hosts.js'));
+  const HSRC7 = read('src/hosts.js');
+  const AGSRC7 = read('src/agentd/agentd.js');
+  // THE AGENT's OWN STAT (src/agentd/agentd.js FS_ACTIONS.stat, built from its text: what a machine answers), its `require` handed
+  const statOf = (src, req = require) => { const i = src.indexOf('  stat: (m) => {'), j = src.indexOf('\n  },', i); return new Function('require', `return (${src.slice(i + '  stat: '.length, j + 4)});`)(req); };   // eslint-disable-line no-new-func
+  const AG_GAIN = ', ...(ino ? { ino } : {}), ...(born ? { born } : {})';
+  const agentStat = statOf(AGSRC7), releaseStat = statOf(editAnchor(AGSRC7, AG_GAIN, '', 'src/agentd/agentd.js'));
+  const plant = (pairs, label) => mutantCopies(`codex-zst-identity-${label}`, REPO).load('src/hosts.js', pairs.reduce((t, [a, b]) => editAnchor(t, a, b, 'src/hosts.js'), HSRC7), label).HostManager;
+  // RED (the identity not compared): both rungs read the copy by its path alone, as before this unit
+  const NoId = plant([["        const replaced = otherFile(fid); if (replaced) observed.replaced = true;\n", "        const replaced = false;\n"],
+    ['    const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh', '    const replacedSsh = false, usableSsh']], 'not-compared');
+  // RED (a missing identity read as another file): an older agent's every growth a whole fetch, its replacement no longer as the kb says
+  const NoneIsOther = plant([['    const otherFile = (fid) => !!(fid && meta && (', '    const otherFile = (fid) => !!(meta && (!fid || ']], 'none-is-other');
+  // RED (the identity alone decides, the size rule gone): a file cut in place under the same identity is grown from, not fetched whole
+  const NoSize = plant([['const deltaSlab = canDelta && localSize > 0 && localSize <= size && !!meta;', 'const deltaSlab = canDelta && localSize > 0 && !!meta;'],
+    ['localSizeSsh > 0 && localSizeSsh <= size && !!meta', 'localSizeSsh > 0 && !!meta']], 'no-size-rule');
+  // RED (the slab rung's sight not handed down): the ssh rung reads the path alone after the slab rung saw another file
+  const NoHand = plant([['    const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh', '    const replacedSsh = otherFile(fidSsh), usableSsh']], 'not-handed');
+
+  console.log('  ⑧0 the agent\'s stat says the file\'s identity, and only gains');
+  {
+    const p = path.join(home, 'stat7.txt');
+    fs.writeFileSync(p, 'x'); await sleep(30); fs.appendFileSync(p, 'y');
+    const a = agentStat({ path: p }).stat, rel = releaseStat({ path: p }).stat, b = fs.statSync(p, { bigint: true });
+    const bornReal = b.birthtimeNs > 0n && b.birthtimeNs < b.ctimeNs;
+    ok(a.ino === String(b.ino) && (bornReal ? a.born === Number(b.birthtimeNs / 1000000n) : !('born' in a)), `LEG ⑧0: on this machine's own files the agent says the file's number whole (${a.ino}) and its birth only where it is one (${bornReal ? `this file system gives one: ${a.born}` : 'this file system gives none: no birth said'})`, a);
+    ok(['size', 'mtimeMs', 'isDir', 'mode', 'link'].every((k) => a[k] === rel[k]) && Object.keys(rel).length === 5, 'LEG ⑧0: the answer only GAINS fields — the release\'s five said the same (an older hub reads what it knows)', { a, rel });
+    ok(verdictOf(!('ino' in rel) && !('born' in rel)), 'RED ⑧0 (the release\'s stat): no identity in the answer', rel);
+    // the systems' shapes, handed by a stand-in fs: a Windows file id past 2^53; a birth the change time stands in for; none at all
+    const big = (o) => ({ size: 5n, mtimeMs: 1000n, isDirectory: () => false, mode: 33188n, ino: 0n, birthtimeNs: 0n, ctimeNs: 9000000000n, ...o });
+    const num = { size: 5, mtimeMs: 1000.5, isDirectory: () => false, mode: 33188 };
+    const fsLike = (b2) => ({ statSync: (q, o) => (o && o.bigint ? b2 : { ...num, ino: Number(b2.ino) }), lstatSync: () => ({ isSymbolicLink: () => false }) });
+    const ask = (src, b2) => statOf(src, (n) => (n === 'fs' ? fsLike(b2) : require(n)))({ path: '/x' }).stat;
+    const WIN = 0x7fff000000012345n;   // NTFS: the record number low, its sequence high — past 2^53
+    const w = ask(AGSRC7, big({ ino: WIN, birthtimeNs: 5000000000n }));
+    const fb = ask(AGSRC7, big({ ino: 77n, birthtimeNs: 9000000000n })), none = ask(AGSRC7, big({ ino: 0n, birthtimeNs: 0n }));
+    ok(w.ino === '9223090561878139717' && w.born === 5000 && fb.ino === '77' && !('born' in fb) && !('ino' in none) && !('born' in none),
+      'LEG ⑧0: a file id past 2^53 is said whole (9223090561878139717); a birth equal to the change time (a kernel with no birth call stands the change time in) is not said; a number 0 and no birth: nothing said', { w, fb, none });
+    const PLAIN = statOf(editAnchor(AGSRC7, "const b = f.statSync(m.path, { bigint: true });", 'const b = f.statSync(m.path);', 'src/agentd/agentd.js'), (n) => (n === 'fs' ? fsLike(big({ ino: WIN, birthtimeNs: 5000000000n })) : require(n)));
+    let pr = null; try { pr = PLAIN({ path: '/x' }).stat; } catch (e) { pr = { thrown: String(e && e.message || e) }; }
+    ok(verdictOf(pr.ino !== '9223090561878139717'), `RED ⑧0 (a plain stat for the number): the file id past 2^53 is not said whole (${JSON.stringify(pr.ino || pr.thrown || null)})`, pr);
+    const FALLBACK = statOf(editAnchor(AGSRC7, 'b.birthtimeNs > 0n && b.birthtimeNs < b.ctimeNs', 'b.birthtimeNs > 0n', 'src/agentd/agentd.js'), (n) => (n === 'fs' ? fsLike(big({ ino: 77n, birthtimeNs: 9000000000n })) : require(n)));
+    ok(verdictOf(FALLBACK({ path: '/x' }).stat.born === 9000), 'RED ⑧0 (any birth told): the change time standing in for a birth is said as one — a birth that moves with every write');
+  }
+
+  // THE MACHINE: this machine's own files under the suite's HOME; the slab rung asks the agent's own stat above, the ssh rung runs
+  // its own probe, tail and cat through this machine's sh — the real commands, no ssh
+  const proj = path.join(home, '.claude', 'projects', '-work-identity');
+  fs.mkdirSync(proj, { recursive: true });
+  const line7 = (tag, i) => JSON.stringify({ type: 'user', uuid: `${tag}-${String(i).padStart(4, '0')}`, message: { role: 'user', content: `file ${tag}, line ${i}` } }) + '\n';
+  const body7 = (tag, n) => Buffer.from(Array.from({ length: n }, (_, i) => line7(tag, i)).join(''));
+  const replaceAt = (p, bytes, t) => { const tmp = p + '.new'; fs.writeFileSync(tmp, bytes); fs.utimesSync(tmp, t, t); fs.renameSync(tmp, p); };
+  const sh7 = (cmd) => execFileSync('sh', ['-c', cmd], { env: { ...process.env, HOME: home }, maxBuffer: 64 * 1024 * 1024 });
+  const noIdLine = (out, cmd) => (cmd.includes("stat -c '%i %W %Z'") ? Buffer.from(out.toString().split('\n').slice(0, 2).join('\n') + '\n') : out);
+  const asked7 = [];
+  const dd7 = (tag) => { const d = path.join(home, 'hostdata7', tag); fs.mkdirSync(d, { recursive: true }); return d; };
+  const slabHost = (HM, tag, { statFn = agentStat, ssh = null } = {}) => {
+    const hm = new HM({ dataDir: dd7(tag) });
+    hm._state.hosts.push({ id: 'hd7', name: 'D7', transport: 'dial' });   // dial ⇒ the slab rung (the device's data plane)
+    hm._ssh = ssh || (async () => { throw new Error('the ssh rung: not taken on a slab-rung leg'); });
+    hm.deviceBounded = async () => ({
+      runCmd: async (cmd, args) => ({ stdout: sh7(args[args.length - 1]).toString(), stderr: '', code: 0 }),
+      fsStat: async (q) => statFn({ path: q }),
+      fsReadRange: async (q, off, len) => { asked7.push(['read', off]); const fd = fs.openSync(q, 'r'); try { const b = Buffer.alloc(len); return { data: b.subarray(0, fs.readSync(fd, b, 0, len, off)), counted: true }; } finally { fs.closeSync(fd); } },
+    });
+    return hm;
+  };
+  const sshHost = (HM, tag, { identity = true } = {}) => {
+    const hm = new HM({ dataDir: dd7(tag) });
+    hm._state.hosts.push({ id: 'hs7', name: 'S7' });   // no transport ⇒ the ssh rung
+    hm._ssh = async (h, cmd) => { asked7.push([/^cat /.test(cmd) ? 'cat' : /^tail -c \+/.test(cmd) ? 'tail' : 'probe', 0]); const out = sh7(cmd); return identity ? out : noIdLine(out, cmd); };
+    return hm;
+  };
+  const RUNGS = [['the slab rung', 'hd7', (HM, tag, o) => slabHost(HM, tag, o && o.older ? { statFn: releaseStat } : {})],
+    ['the ssh rung', 'hs7', (HM, tag, o) => sshHost(HM, tag, o && o.older ? { identity: false } : {})]];
+  const inoOf = (p) => String(fs.statSync(p, { bigint: true }).ino);
+  const metaOf7 = (c) => JSON.parse(fs.readFileSync(c + '.meta', 'utf8'));
+  let k7 = 0;
+  const sid7 = () => `77777777-0000-4000-8000-${String(++k7).padStart(12, '0')}`;
+  const pair = async (rung, mk, Red, tag, o) => {   // a fresh conversation at file A, copied by this hub and by the red hub
+    const sid = sid7(), p = path.join(proj, sid + '.jsonl');
+    return { sid, p, hm: mk(HostManager, `${tag}-${k7}`, o), red: mk(Red, `${tag}-red-${k7}`, o) };
+  };
+  const fetch2 = async (x, hid) => [await x.hm.fetchTranscript(hid, 'claude', x.sid), await x.red.fetchTranscript(hid, 'claude', x.sid)];
+
+  for (const [rung, hid, mk] of RUNGS) {
+    console.log(`  ⑧ on ${rung}`);
+    {   // ⑧a A REPLACEMENT OF THE SAME SIZE
+      const x = await pair(rung, mk, NoId, 'same');
+      const A = body7('A', 40), B = body7('B', 40);
+      fs.writeFileSync(x.p, A); fs.utimesSync(x.p, 1000, 1000);
+      const [c0, r0] = await fetch2(x, hid);
+      const inoA = inoOf(x.p);
+      ok(gateOfGuard(fs.readFileSync(c0).equals(A) && fs.readFileSync(r0).equals(A)) && metaOf7(c0).ino === inoA, `fixture (${rung}): both copies hold file A, and this hub's record its number (${inoA})`, metaOf7(c0));
+      replaceAt(x.p, B, 2000);
+      ok(gateOfGuard(B.length === A.length && !B.equals(A) && inoOf(x.p) !== inoA), `fixture (${rung}): another file of the SAME SIZE renamed over the path (number ${inoOf(x.p)})`);
+      const [c1, r1] = await fetch2(x, hid);
+      ok(fs.readFileSync(c1).equals(B) && metaOf7(c1).ino === inoOf(x.p), `LEG ⑧a (${rung}): a replacement of the same size is fetched WHOLE — the copy is the new file, its record the new number`, metaOf7(c1));
+      ok(verdictOf(fs.readFileSync(r1).equals(A)), `RED ⑧a (${rung}, the identity not compared): nothing fetched — the copy keeps the OLD file's bytes under the new time`);
+    }
+    {   // ⑧b A LONGER REPLACEMENT
+      const x = await pair(rung, mk, NoId, 'longer');
+      const A = body7('A', 40), B = body7('B', 70);
+      fs.writeFileSync(x.p, A); fs.utimesSync(x.p, 1000, 1000);
+      await fetch2(x, hid);
+      replaceAt(x.p, B, 2000);
+      asked7.length = 0;
+      const [c1, r1] = await fetch2(x, hid);
+      ok(fs.readFileSync(c1).equals(B), `LEG ⑧b (${rung}): a longer replacement is fetched WHOLE — the copy is the new file, never its tail on the old prefix`, asked7);
+      ok(verdictOf(fs.readFileSync(r1).equals(Buffer.concat([A, B.subarray(A.length)]))), `RED ⑧b (${rung}, the identity not compared): the new file's bytes past the old size appended to the OLD prefix`);
+    }
+    {   // ⑧c AN AGENT (a stat) THAT SAYS NO IDENTITY: today's rule, the kb's sentence true
+      const x = await pair(rung, mk, NoneIsOther, 'older', { older: true });
+      const A = body7('A', 40), B = body7('B', 40);
+      fs.writeFileSync(x.p, A); fs.utimesSync(x.p, 1000, 1000);
+      const [c0, r0] = await fetch2(x, hid);
+      ok(gateOfGuard(fs.readFileSync(c0).equals(A) && fs.readFileSync(r0).equals(A)) && !('ino' in metaOf7(c0)), `fixture (${rung}): an answer with no identity — the record keeps none`, metaOf7(c0));
+      const more = Buffer.from(line7('A', 40));
+      fs.appendFileSync(x.p, more); fs.utimesSync(x.p, 1500, 1500);
+      asked7.length = 0;
+      const c1 = await x.hm.fetchTranscript(hid, 'claude', x.sid);
+      const grewByDelta = rung === 'the slab rung' ? asked7.length === 1 && asked7[0][0] === 'read' && asked7[0][1] === A.length : asked7.some((a) => a[0] === 'tail') && !asked7.some((a) => a[0] === 'cat');
+      ok(fs.readFileSync(c1).equals(Buffer.concat([A, more])) && grewByDelta, `LEG ⑧c (${rung}): with no identity said, a growth is still a delta from the copy's size (no whole fetch)`, asked7);
+      asked7.length = 0;
+      const r1 = await x.red.fetchTranscript(hid, 'claude', x.sid);
+      const redWhole = rung === 'the slab rung' ? asked7.some((a) => a[0] === 'read' && a[1] === 0) : asked7.some((a) => a[0] === 'cat');
+      ok(verdictOf(fs.readFileSync(r1).equals(Buffer.concat([A, more])) && redWhole), `RED ⑧c (${rung}, a missing identity read as another file): the growth is fetched whole`, asked7);
+      const Aplus = Buffer.concat([A, more]), Bsame = Buffer.concat([B, Buffer.from(line7('B', 40))]);
+      replaceAt(x.p, Bsame, 2000);
+      ok(gateOfGuard(Bsame.length === Aplus.length), 'fixture: the replacement is of the same size');
+      const c2 = await x.hm.fetchTranscript(hid, 'claude', x.sid), r2 = await x.red.fetchTranscript(hid, 'claude', x.sid);
+      ok(fs.readFileSync(c2).equals(Aplus), `LEG ⑧c (${rung}): with no identity said, a replacement of the same size is NOT seen — the copy keeps the old bytes, as the kb says for an agent that does not say the identity`);
+      ok(verdictOf(fs.readFileSync(r2).equals(Bsame)), `RED ⑧c (${rung}, a missing identity read as another file): the copy no longer is what the kb says`);
+    }
+    {   // ⑧d THE SHORTER CASE, AS TODAY — a shorter file, replaced or cut in place under the same identity, is fetched whole
+      const x = await pair(rung, mk, NoSize, 'shorter');
+      const A = body7('A', 40), B = body7('B', 10);
+      fs.writeFileSync(x.p, A); fs.utimesSync(x.p, 1000, 1000);
+      await fetch2(x, hid);
+      replaceAt(x.p, B, 2000);
+      const [c1] = await fetch2(x, hid);
+      ok(fs.readFileSync(c1).equals(B), `LEG ⑧d (${rung}): a SHORTER replacement is fetched whole, as today`);
+      const inoB = inoOf(x.p);
+      fs.truncateSync(x.p, line7('B', 0).length * 4); fs.utimesSync(x.p, 3000, 3000);
+      ok(gateOfGuard(inoOf(x.p) === inoB), `fixture (${rung}): the file cut IN PLACE — the same number`);
+      const cut = fs.readFileSync(x.p);
+      const [c2, r2] = await fetch2(x, hid);
+      ok(fs.readFileSync(c2).equals(cut), `LEG ⑧d (${rung}): a file cut in place under the SAME identity is fetched whole — the identity never replaces the size rule`);
+      ok(verdictOf(!fs.readFileSync(r2).equals(cut)), `RED ⑧d (${rung}, the identity alone decides): the copy keeps bytes the machine's file no longer has`);
+    }
+  }
+
+  console.log('  ⑧e what the slab rung saw reaches the ssh rung');
+  {   // a replaced file past the fetch cap: the slab rung refuses the whole fetch, the ssh rung (its stat saying no identity) must not grow the old prefix
+    const sshNoId = async (h, cmd) => { asked7.push([/^cat /.test(cmd) ? 'cat' : /^tail -c \+/.test(cmd) ? 'tail' : 'probe', 0]); return noIdLine(sh7(cmd), cmd); };
+    const sid = sid7(), p = path.join(proj, sid + '.jsonl');
+    const hm = slabHost(HostManager, `hand-${k7}`, { ssh: sshNoId }), red = slabHost(NoHand, `hand-red-${k7}`, { ssh: sshNoId });
+    const A = body7('A', 40), B = body7('B', 70);
+    fs.writeFileSync(p, A); fs.utimesSync(p, 1000, 1000);
+    const cache = await hm.fetchTranscript('hd7', 'claude', sid), cacheR = await red.fetchTranscript('hd7', 'claude', sid);
+    replaceAt(p, B, 2000);
+    const CAP = B.length - 1;
+    ok(gateOfGuard(CAP >= B.length - A.length && CAP < B.length), `fixture: a delta would fit the cap (${B.length - A.length} of ${CAP}), the whole file does not (${B.length})`);
+    let err = null, err2 = null;
+    try { await hm.fetchTranscript('hd7', 'claude', sid, { maxBytes: CAP }); } catch (e) { err = String(e && e.message || e); }
+    ok(fs.readFileSync(cache).equals(A) && /another file now stands at its path/.test(err || ''), 'LEG ⑧e: the slab rung saw another file and the ssh rung (no identity in its stat) does not grow the old prefix — «too large», naming the replaced file; the copy stands as it was', err);
+    try { await red.fetchTranscript('hd7', 'claude', sid, { maxBytes: CAP }); } catch (e) { err2 = String(e && e.message || e); }
+    ok(verdictOf(fs.readFileSync(cacheR).equals(Buffer.concat([A, B.subarray(A.length)]))), 'RED ⑧e (the slab rung\'s sight not handed down): the ssh rung appended the new file\'s tail to the OLD prefix', err2);
+  }
+  ok(verdictOf(/'test-codex-zst'/.test(read('scripts/ci.mjs'))), '⑧ rides this suite\'s row in the release gate');
 }
 try { fs.rmSync(home, { recursive: true, force: true }); } catch {}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
