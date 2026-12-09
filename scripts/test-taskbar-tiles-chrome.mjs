@@ -37,6 +37,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs'; // ①'s RED CONTROL: the patched copy lives outside the checkout
 import { buildPatchedBundle } from './pairing-ui-harness.mjs'; // …built into a client bundle the control page is served
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs'; // 主开发 r10607: the Chrome starts through THE ONE SCRUB (test-start-scrub-debt's two laws)
 const VNC_ENV = await vncEnv();
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,7 +45,8 @@ const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const [PORT, CDP_PORT] = await freePorts(2);
 const root = mintRoot('tiles-chrome'), wt = path.join(root, 't'), fakeHome = path.join(root, 'home'), chromeHome = path.join(root, 'chrome-home'), profile = path.join(root, 'chrome-profile');
-for (const d of [fakeHome, chromeHome, profile]) fs.mkdirSync(d, { recursive: true });
+const chromeTmp = path.join(root, 'chrome-tmp');   // r10607: the browser's own temp folder, under the run's root (the scrub's second law)
+for (const d of [fakeHome, chromeHome, profile, chromeTmp]) fs.mkdirSync(d, { recursive: true });
 const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-taskbar-tiles-chrome') : null;
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 let failed = 0, passed = 0;
@@ -70,7 +72,7 @@ execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_OPEN: '1' } });
 // the browser through THE DOOR (§47h: scripts/cdp-page-target.mjs startChrome — the launch and its page target's wait in one)
-const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${profile}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, polls: 40, everyMs: 250 });
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${profile}`, 'about:blank'], { env: driverEnv(process.env, { roots: [root], runnerNames: false, tmp: chromeTmp, home: chromeHome }), polls: 40, everyMs: 250 });
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch { }
   try { hub.stop(); } catch { }
