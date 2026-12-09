@@ -119,9 +119,9 @@ await leg('§1', async () => {
     `the machine's agent names 'gap-results' and, asked with it, draws the call whose result lies ${c.mark.farResult - c.mark.farCall} lines below the slab WITH that result, as the whole conversion draws it (${now.far && now.far.status}: «${now.far && now.far.block && String(now.far.block.output).split('\n')[0]}…»)`, { now, whole });
   ok(older.asked.length === 1 && !('results' in older.asked[0]) && !('waitMs' in older.asked[0]) && !!older.far && older.far.status === 'pending',
     `an agent that does not name the word is asked as today (no results, no wait): its slab, the far call «running…» — the older agent's road (${older.far && older.far.status})`, older);
-  const red = await ask(loadAt(TS_PATH, anchored(TS_SRC, 'if (capParams && caps.includes(capParams.cap)) params', 'if (capParams) params', 'the word not asked')), CAPS.filter((x) => x !== 'gap-results'));
+  const red = await ask(loadAt(TS_PATH, anchored(TS_SRC, 'if (capParams && caps.includes(capParams.cap)) {', 'if (capParams) {', 'the word not asked')), CAPS.filter((x) => x !== 'gap-results'));
   ok(red.asked.length === 1 && red.asked[0].results === 1, 'RED CONTROL — the word not asked: an older agent is asked for results its capabilities do not name', red.asked);
-  ok(TS_SRC.includes('      if (capParams && caps.includes(capParams.cap)) params = { ...(params || {}), ...capParams.params };') && TS_SRC.includes("results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) } } : null);")
+  ok(TS_SRC.includes('      if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }') && TS_SRC.includes("results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) }, late: 'range-not-ready' } : null);")
     && /capabilities: \[[^\]]*'gap-results'/.test(AG_SRC) && AG_SRC.includes("else if (m === 'gapSlab') result = await svc.gapSlabHere(ref, msg.params || {});"),
     'THE CAPABILITY GATE: the hub adds `results` to its slab ask only where the agent\'s hello-ack names gap-results; the agent answers its slab by the shared module (gapSlabHere)');
 });
@@ -129,8 +129,10 @@ await leg('§1', async () => {
 console.log('§2 ONE WAIT (r10681 law 2): the page\'s wait handed down, inside the transcript op\'s stall bound');
 await leg('§2', async () => {
   ok(TSM.DEVICE_STALL_MS === 30000 && TSM.DEVICE_WAIT_MAX === TSM.DEVICE_STALL_MS - 5000 && TSM.deviceWaitOf(10000) === 10000 && TSM.deviceWaitOf(60000) === TSM.DEVICE_WAIT_MAX && TSM.deviceWaitOf(0) === 10000
-    && CL_SRC.includes("stall = setTimeout(() => { cleanup(); rejectP(new Error('transcript-op stalled')); }, 30000); };"),
-    `the wait handed is the page's own (10 s → ${TSM.deviceWaitOf(10000)} ms), never past the op's stall bound less the answer's way back (60 s → ${TSM.deviceWaitOf(60000)} ms; the bound src/agentd/client.js transcriptOp's 30 s)`);
+    && CL_SRC.includes("stall = setTimeout(() => { cleanup(); rejectP(Object.assign(new Error('transcript-op stalled'), { code: 'transcript-op-stalled' })); }, 30000); };")
+    && TSM.agentWaitOf(10000, 0) === 10000 && TSM.agentWaitOf(10000, 20000) === 5000 && TSM.agentWaitOf(10000, 30000) === 0 && TSM.agentWaitOf(60000, 1000) === 24000
+    && TS_SRC.includes('...(named ? { results: true, rangeWaitMs: agentWaitOf(p.waitMs, Date.now() - t0) } : {})'),
+    `the wait handed is the page's own (10 s → ${TSM.deviceWaitOf(10000)} ms), never past the op's stall bound less the answer's way back (60 s → ${TSM.deviceWaitOf(60000)} ms; the bound src/agentd/client.js transcriptOp's 30 s); on the machine it is counted from the ask's receipt (10 s handed, 20 s spent on the slab's read → ${TSM.agentWaitOf(10000, 20000)} ms; 30 s spent → ${TSM.agentWaitOf(10000, 30000)}: refused at once) — the whole answer leaves inside the op's clock`);
   // the machine takes it: a page whose wait is 1 ms over a file whose column takes SEVERAL of the agent's pages (4 MiB of whole-line
   // windows a page: its loop turns between them, so the wait can come due) is refused BY NAME at that wait
   const c = sceneA(SIDS.big, { fillers: 5000, pad: 2800 }), fp = writeScene(SIDS.big, c.recs), to = c.mark.nearResult + 1, ref = refOf(SIDS.big);
@@ -141,7 +143,7 @@ await leg('§2', async () => {
   // RED (the wait not handed: the agent's own, the route's 10 s): on the agent's code path in this process, a fresh file in pages handed
   // small (64 KiB: its loop turns between them, as the agent's does)
   const cr = sceneA(SIDS.red, { fillers: 2000, pad: 200 }); writeScene(SIDS.red, cr.recs);
-  const AG = serviceOf(loadAt(TS_PATH, anchored(TS_SRC, '...(named ? { results: true, rangeWaitMs: deviceWaitOf(p.waitMs) } : {})', '...(named ? { results: true } : {})', 'the wait not handed')));
+  const AG = serviceOf(loadAt(TS_PATH, anchored(TS_SRC, '...(named ? { results: true, rangeWaitMs: agentWaitOf(p.waitMs, Date.now() - t0) } : {})', '...(named ? { results: true } : {})', 'the wait not handed')));
   let rr; C._setPageForTest(SMALL_PAGE);
   try { rr = await AG.gapSlabHere(refOf(SIDS.red, null), { snap: 1, fromLine: 0, toLine: cr.mark.nearResult + 1, results: 1, waitMs: 1 }); } finally { C._setPageForTest(null); }
   ok(!rr.refused && !!cardOf(rr.messages, FAR) && cardOf(rr.messages, FAR).status === 'complete', `RED CONTROL — the wait not handed: the agent waits its own (the route's 10 s) — a second wait behind the page's, the page drawn late (${rr.refused || 'drawn'})`);
@@ -165,6 +167,35 @@ await leg('§3', async () => {
   let red; C._setPageForTest(SMALL_PAGE);
   try { red = await pressOf(serviceOf(TSM, { deviceBounded: async () => link }), refOf(SIDS.five), handle, cb.mark.nearResult + 1, { rangeWaitMs: 1 }); } finally { C._setPageForTest(null); }
   ok(red.code === 'device-unreachable', `RED CONTROL — the agent's refusal thrown on the link (the release's handler): a machine that answered is said «device unreachable» (${red.code})`, red);
+});
+
+console.log('§3b THE MACHINE\'s WORDS, AN ASK WITHOUT snap, A LATE ANSWER (主开发 r10710 (i)–(iii))');
+await leg('§3b', async () => {
+  const c = sceneA(SIDS.a), to = c.mark.nearResult + 1, handle = (await hubOver(TSM, machine(null)).gapInfo(refOf(SIDS.a))).fp;
+  const answering = (fn) => ({ connect: async () => ({ info: { capabilities: CAPS } }), transcriptOp: async (m, r, p, info) => (m === 'gapSlab' ? fn(p) : dm.transcriptOp(m, r, p, info)) });
+  const throwOf = async (T, link) => { try { await serviceOf(T, { deviceBounded: async () => link }).gapSlabAt(refOf(SIDS.a), handle, 0, to, { prefix: 'gap', results: true }); return null; } catch (e) { return e; } };
+  // (i) the machine's «why» is its free text: bounded at the hub (plain text, WHY_MAX characters); the reader cause a code word or none
+  const LONG = '<b>' + 'x'.repeat(5000) + '\u2028\n\u0007 the end';
+  const wild = answering(async () => ({ refused: 'transcript_reader_restarting', why: LONG, readerCause: 'a cause with spaces', retryAt: Date.now() + 3600000 }));
+  const e = await throwOf(TSM, wild), body = e ? C.readerRefusedAnswer(e).body : null;
+  const plain = (t) => typeof t === 'string' && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(t);
+  ok(!!e && e.code === 'transcript_reader_restarting' && plain(e.why) && e.why.length === TSM.WHY_MAX && e.readerCause === null && e.retryAt <= Date.now() + 2000 && !!body && plain(body.error) && body.error.length <= 80 + TSM.WHY_MAX,
+    `the machine's words bounded at the hub: ${LONG.length} characters with line separators and controls become ${e && e.why && e.why.length} of plain text; a reader cause that is no code word is none; the retry time the hub's own (the route's 503 body carries ${body && body.error && body.error.length} characters; the page words the refusal by its code and cause, never this text)`, e && { why: e.why && e.why.slice(0, 40), cause: e.readerCause, error: body && body.error && body.error.length });
+  const er = await throwOf(loadAt(TS_PATH, anchored(TS_SRC, "const plainWhy = (w) => (typeof w === 'string' && w ?", "const plainWhy = (w) => (typeof w === 'string' && w ? w : null); const plainWhy0 = (w) => (typeof w === 'string' && w ?", 'the machine\'s words unbounded')), wild);
+  ok(!!er && typeof er.why === 'string' && er.why.length === LONG.length && C.readerRefusedAnswer(er).body.error.length > LONG.length, `RED CONTROL — the machine's words unbounded: the 503 body carries all ${er && er.why && er.why.length} characters, line separators and controls among them`);
+  // (ii) an ask with results and WITHOUT snap (the hub never asks so: its ask carries snap) is refused BY NAME on the agent
+  const AG = serviceOf(TSM), ns = await AG.gapSlabHere(refOf(SIDS.a, null), { results: 1, fromLine: 0, toLine: to });
+  const nsr = await serviceOf(loadAt(TS_PATH, anchored(TS_SRC, "    if (named && !p.snap) return { refused: 'transcript-unreadable', why: 'results are answered with the run-snapped slab only' };\n", '', 'an ask without snap answered'))).gapSlabHere(refOf(SIDS.a, null), { results: 1, fromLine: 0, toLine: to });
+  ok(ns.refused === 'transcript-unreadable' && !ns.messages && TS_SRC.includes("const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, "),
+    `an ask with results and without snap is refused BY NAME on the agent (${ns.refused}: «${ns.why}»), never answered with a slab that looked for none nor a thrown error; the hub's one ask carries snap (pinned)`);
+  ok(Array.isArray(nsr.messages) && !nsr.refused, 'RED CONTROL — an ask without snap answered: the plain slab comes back, its calls «running…» though results were asked (and a read error there would be thrown)');
+  // (iii) ONE WAIT: the hub's own clocks around the op ended on a machine this ask reached (a stall is said only once its answer came)
+  const late = (code) => answering(async () => { throw Object.assign(new Error(code), { code }); });
+  const s1 = await throwOf(TSM, late('transcript-op-stalled')), s2 = await throwOf(TSM, late('request-timeout')), s3 = await throwOf(TSM, late('ECONNRESET'));
+  const sr = await throwOf(loadAt(TS_PATH, anchored(TS_SRC, "(e.code === 'transcript-op-stalled' || e.code === 'request-timeout')", "(false)", 'a late answer not said')), late('transcript-op-stalled'));
+  ok(!!s1 && s1.code === 'range-not-ready' && !!s2 && s2.code === 'range-not-ready' && !!s3 && s3.code === 'device-unreachable',
+    `the op's own clock ended a moment before the machine's answer (its 30 s stall, said once the answer came; its ack's 60 s): the page reads «still being read» with its Retry (${s1 && s1.code}, ${s2 && s2.code}) — a link cut mid-op stays «device unreachable» (${s3 && s3.code})`);
+  ok(!!sr && sr.code === 'device-unreachable', `RED CONTROL — a late answer not said: a machine that answered after the op's clock is said «device unreachable» (${sr && sr.code})`);
 });
 
 console.log('§4 THE MACHINE\'s MEMORY (r10681 law 4): the column in the agent\'s folds, under the device\'s 32 MiB, paged by the device\'s page');
