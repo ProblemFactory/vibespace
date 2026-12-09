@@ -736,7 +736,7 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
   const SEPS = [':', '=', ': ', '= ', ' : '];
   const PAIRS = { '(': ')', '[': ']', '{': '}', '「': '」', '『': '』', '（': '）', '【': '】', '〔': '〕', '〈': '〉', '《': '》', '«': '»', '‘': '’', '“': '”' };
   // every opener class, glued to the value — and the marks that come with a blank (`=> `, `:= `, `- `, `( `: the value is the NEXT word)
-  const OPENERS = ['', 'a', '7', '已', 'é', 'Ж', '٣', 'Ｘ', ...'!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~', ...'「『（【〔〈《«‘“，、。：；！？', '=> ', ':= ', '- ', '( ', ': ', '「 '];
+  const OPENERS = ['', 'a', '7', '已', 'é', 'Ж', '٣', 'Ｘ', '已：', '已「', '已\u200f', '已\u200b', '已🔑', '已¥', ...'!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~', ...'「『（【〔〈《«‘“，、。：；！？', '=> ', ':= ', '- ', '( ', ': ', '「 '];
   // r10676 (主开发: A GATE READS THE SAME LINES AT EVERY RUN — a red of this suite under a lane's gate is then that lane's): the corpus's
   // values come from a SEEDED draw (as the suite's two other generators do), never from crypto.randomBytes. THE SEARCH FOR NEW LINES IS
   // ITS OWN RUN, BY WORD, outside every gate: `--search-seeds <count> [--from <n>]` walks that many seeds (from the one after the gate's),
@@ -748,10 +748,15 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
   const seededDraw = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
   let draw = seededDraw(SEED);
   const rnd = (n, alpha) => Array.from({ length: n }, () => alpha[Math.floor(draw() * alpha.length)]).join('');
-  console.log(`      the draw: seed ${SEED} (${SEED === GATE_SEED ? 'the gate\'s fixed seed' : 'handed in by --seed'})`);
+  // r10731 (6): EACH SECTION DRAWS FROM ITS OWN SEED — THE LAW's corpus from the gate's seed (or the one a run by word hands in), every
+  // other section (each control, each planted case) from a fixed seed of its own: a product change that moves where a control stops
+  // never reshuffles another section's lines, and a handed seed never moves a control (its verdict is the gate's)
+  const section = (k) => { draw = seededDraw(k === 1 ? SEED : GATE_SEED * 100 + k); };
+  console.log(`      the draw: seed ${SEED} for THE LAW's corpus (${SEED === GATE_SEED ? 'the gate\'s fixed seed' : 'handed in by --seed'}); every other section on its own fixed seed, the gate's whatever a run by word hands in`);
   // r10676: an opener of letters or digits of ANOTHER script, glued — the group's seed reads past it, so a GROUPED shape's later groups
-  // are musts behind it too
-  const OTHER_GLUED_RE = /^(?:(?![A-Za-z0-9])[\p{L}\p{M}\p{N}])+$/u;
+  // are musts behind it too; r10731: also behind those letters followed by what is not ASCII (a format mark, a symbol, a stop of that
+  // script — after a stop only under a strong head: after a session word the B-34c8 prose exception keeps them, as said)
+  const OTHER_GLUED_RE = /^(?:(?![A-Za-z0-9])[\p{L}\p{M}\p{N}])+[^\x00-\x7f]*$/u, OP_STOP_RE = /[、。，；：！？「」『』（）【】《》〈〉]/u;
   const LET = 'abcdefghijklmnopqrstuvwxyz', UP = LET.toUpperCase(), MIX = LET + UP + '0123456789';
   // the core of a value and the tokens that must never stay where the line rule hid them (`w` / `groups`: only when the value's first
   // chunk is what the shape says — no opener glued in front; r10676: a `grouped` shape's, behind an opener of another script too)
@@ -829,7 +834,10 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
     for (const op of ops) for (const closed of PAIRS[op.trim()] ? [false, true] : [false]) for (const h of HEADS) for (const sep of SEPS) {
       if (stopAtFirst && leaks.length) return { leaks, loose, lines, nonIdem };
       const sh = SHAPES[n0 % SHAPES.length](), tl = TAILS[(n0 * 7 + 3) % TAILS.length](); n0++;
-      const must = [...sh.must, ...tl.must, ...(sh.w && (op === '' || (sh.grouped && OTHER_GLUED_RE.test(op))) && (!sh.strongOnly || strongH(h)) ? sh.w : [])];   // r10676: a grouped shape's later groups behind an opener of another script too
+      // r10731: after a SESSION word, a stop behind other-script letters opens B-34c8's stated cost — ASCII behind it is a new word, judged
+      // as one: the shape's plain-looking pieces are no must there (a piece that is no plain word still is)
+      const weakStop = OP_STOP_RE.test(op) && !strongH(h);
+      const must = [...(weakStop ? sh.must.filter((t) => !plainT(t)) : sh.must), ...tl.must, ...(sh.w && (op === '' || (sh.grouped && OTHER_GLUED_RE.test(op) && (!OP_STOP_RE.test(op) || strongH(h)))) && (!sh.strongOnly || strongH(h)) ? sh.w : [])];   // r10676: a grouped shape's later groups behind an opener of another script too
       one(h + sep + op + sh.core + (closed ? PAIRS[op.trim()] : '') + (h.startsWith('`') ? '`' : '') + tl.t, op, must, {}, [], sh.scene || '');
     }
     for (const sh0 of only ? [] : SHAPES) for (const tlf of TAILS) for (const h of HEADS) {   // the product of shapes × tails on every head, no opener
@@ -862,6 +870,7 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
     if (!only || only === 'pre') { const w = rnd(7, LET); one(`auth: password ${w},token=${rnd(7, LET)}`, '', [w], {}, [], 'pre'); }   // the readers' own line
     return { leaks, loose, lines, nonIdem };
   };
+  section(1);
   const g = judge(SS);
   ok(g.lines > 5000 && g.leaks.length === 0, `THE LAW, a differential over ${g.lines} generated lines (every opener class × ${HEADS.length} heads × ${SEPS.length} separators, closed and open pairs; ${SHAPES.length} value shapes × ${TAILS.length} tails on every head — secrets after stops, brackets, plain words, a second head in 8 spellings, letters-only and grouped secrets; a member's mention after a CJK value, a stop, a credential word, «password» in prose; the piece before a glued inner head): where the line rule hides a token, the message mode hides it too${g.leaks.length ? ' — LEAKS: ' + g.leaks.slice(0, 4).map((x) => J(x.L + ' ⇒ ' + x.mo)).join(' · ') : ''}`);
   ok(g.loose.length === 0, `…and every chunk the message mode keeps beyond the line rule is a plain word by a STRICTER, independent rule (or the member's @)${g.loose.length ? ' — ' + g.loose.slice(0, 3).map(J).join(' · ') : ''}`);
@@ -891,8 +900,9 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
   // behind every opener of another script, so every gate reads the class. Then THE SIBLING (a credential word as the seed) and THE SEED
   // AFTER A CREDENTIAL WORD, each with its own red control
   {
+    section(3);
     const F = 'src/secret-shapes.js', R = REDACTED;
-    const SEED_LINE = '      group = keep || takeNext ? null : seedOf(chunk); groupN = group ? 1 : 0;', TAKE_LINE = '      if (takeNext && !group) { group = seedOf(chunk); groupN = group ? 1 : 0; }', NEXT_LINE = '      else if (group && groupAt(chunk, weak ? groupN : 2) === group) groupN++;';
+    const SEED_LINE = '      group = keep || takeNext ? null : seedOf(chunk); groupN = group ? 1 : 0;', TAKE_LINE = '      if ((takeNext || glued) && !group) { group = seedOf(chunk); groupN = group ? 1 : 0; }', NEXT_LINE = '      else if (group && groupAt(chunk, weak ? groupN : 2) === group) groupN++;';
     ok(SRC.split(SEED_LINE).length === 2 && SRC.split(TAKE_LINE).length === 2 && SRC.split(NEXT_LINE).length === 2, 'the r10676 controls find their three lines');
     const TODAY = M.load(F, editAnchor(editAnchor(editAnchor(SRC, SEED_LINE, '      group = keep ? null : groupOf(chunk); groupN = group ? 1 : 0;', F), TAKE_LINE, '      if (takeNext && !group) { group = groupOf(chunk); groupN = 0; }', F), NEXT_LINE, NEXT_LINE.replace('else if', 'if'), F), 'r10676-today');   // stale-pins: kept (the OLD lines are the mutant compiled back in, never an anchor)
     const gs = ['ux' + 'll', 'ux' + 'll', 'ka' + 'eg', 'ni' + 'qn'], v = 'R5' + 'Lwhs' + 'ByeAp2', w = 'tril' + 'dau';
@@ -921,6 +931,48 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
     ok(d.every((x) => !lo3.includes(x)) && !leakedIn(lo3, mo3, d), 'r10676 THE SEED AFTER A CREDENTIAL WORD: a scheme word, then four groups glued behind a CJK letter — all four hidden, as the line rule does');
     ok(leakedIn(lo3, mo3T, d.slice(1)), 'RED CONTROL (the seed after a credential word reads its chunk whole again): its later groups stand in clear');
   }
+  // r10731 THE SHORT ROUND's READERS, planted (each the same harm as the find, standing before the cure; built here from pieces): an app
+  // password behind letters of another script with (1) a STOP of that script between them, (2) a format mark or a symbol that is not
+  // ASCII between them, (3) a glued run past 64 characters. The message mode hides all four groups, as the line rule does; each rule
+  // compiled back out leaves the later groups of ITS OWN cases in clear (and of no other)
+  {
+    section(4);
+    const F = 'src/secret-shapes.js';
+    const ROWS = [
+      ['stop', 'a full-width colon', (g) => `password: 已：${g.join(' ')}`],
+      ['stop', 'an opening corner bracket', (g) => `password: 新的是「${g.join(' ')}`],
+      ['mark', 'a right-to-left mark', (g) => `password: 已\u200f${g.join(' ')}`],
+      ['mark', 'a zero-width space', (g) => `password: 已\u200b${g.join(' ')}`],
+      ['mark', 'an emoji', (g) => `password: 已🔑${g.join(' ')}`],
+      ['mark', 'a symbol of another script', (g) => `password: 已¥${g.join(' ')}`],
+      ['bound', 'a glued run of 70 letters', (g) => `password: ${'已'.repeat(70)}${g.join(' ')}`],
+    ].map(([kind, name, mk]) => { const g = [0, 1, 2, 3].map(() => rnd(4, LET)); return { kind, name, g, L: mk(g) }; });
+    const leaksOf = (SSx) => ROWS.filter((r) => { const lo = SS.redactSecrets(r.L).text; return leakedIn(lo, SSx.redactSecrets(r.L, { message: true }).text, r.g); }).map((r) => r.kind + ': ' + r.name);
+    const lineHides = ROWS.every((r) => { const lo = SS.redactSecrets(r.L).text; return r.g.every((x) => !lo.includes(x)); });
+    const now = leaksOf(SS);
+    ok(lineHides && now.length === 0, `r10731 THE READERS' CASES: an app password behind letters of another script with a stop, a format mark, an emoji, a symbol of another script, or a glued run of 70 letters between — all four groups hidden in each of ${ROWS.length}, as the line rule does${now.length ? ' — LEAKS: ' + now.join(' · ') : ''}`);
+    const GLUE_SEED = '      if ((takeNext || glued) && !group) {', READ_PAST = 'const GLUED_OTHER_RE = /^(?:(?![A-Za-z0-9])[\\p{L}\\p{M}\\p{N}]|(?![\\x00-\\x7f])[\\p{Cf}\\p{S}])+(?=[A-Za-z0-9])/u;', BOUND = "const seedOf = (c) => groupOf(c) || groupOf(lastOf(c, 64).replace(GLUED_OTHER_RE, ''));";
+    ok(SRC.split(GLUE_SEED).length === 2 && SRC.split(READ_PAST).length === 2 && SRC.split(BOUND).length === 2, 'the r10731 controls find their three lines');
+    const reds = {
+      stop: leaksOf(M.load(F, editAnchor(SRC, GLUE_SEED, '      if (takeNext && !group) {', F), 'r10731-no-glue-seed')),   // stale-pins: kept (the OLD line is the mutant compiled back in, never an anchor)
+      mark: leaksOf(M.load(F, editAnchor(SRC, READ_PAST, 'const GLUED_OTHER_RE = /^(?:(?![A-Za-z0-9])[\\p{L}\\p{M}\\p{N}])+(?=[A-Za-z0-9])/u;', F), 'r10731-letters-only')),   // stale-pins: kept (the OLD line is the mutant compiled back in, never an anchor)
+      bound: leaksOf(M.load(F, editAnchor(SRC, BOUND, "const seedOf = (c) => groupOf(c) || (c.length <= 64 ? groupOf(c.replace(GLUED_OTHER_RE, '')) : null);", F), 'r10731-whole-bound')),   // stale-pins: kept (the OLD line is the mutant compiled back in, never an anchor)
+    };
+    console.log('      ' + J(reds));
+    for (const k of ['stop', 'mark', 'bound']) ok(reds[k].length === ROWS.filter((r) => r.kind === k).length && reds[k].every((x) => x.startsWith(k + ':')), `RED CONTROL (r10731, the ${k} rule compiled out): exactly its own cases leave the later groups in clear — ${reds[k].join(' · ') || 'none'}`);
+    // r10731 (5): THE COST, SAID TRULY — three lines of made-up words as the readers read them (the kb quotes them): after a head that
+    // names a holder, a first chunk of another script glued to a short ASCII word seeds, and the same-length lower-case words after it
+    // are hidden to the first chunk of another shape; a stop of that script does not end it
+    const R = REDACTED;
+    const COST = [
+      ['session: 修好blorp frump 之后', `session: ${R} 之后`],
+      ['key: 改成zent， vork 然后', `key: ${R}， ${R} 然后`],
+      ['auth: password florp glimb trask', `auth: ${R}`],
+    ].map(([L, want]) => ({ L, want, o: SS.redactSecrets(L, { message: true }).text }));
+    console.log('      ' + J(COST.map((x) => x.o)));
+    ok(COST.every((x) => x.o === x.want), 'r10731 (5) THE COST AS THE KB SAYS IT: «修好blorp» seeds and hides «frump»; «zent» seeds and the stop does not end it («vork» hidden); after «password» the value «florp» seeds and hides «glimb» and «trask»');
+  }
+  section(5);
   // r5 (the read's F1): a message mode that FAILS is the line rule — never the partial text a throw left (a control throws on purpose)
   { const TH = M.load('src/secret-shapes.js', editAnchor(editAnchor(SRC, 'function messageValue(text, s, e, {', 'function messageValue(text, s, e, {', "src/secret-shapes.js"), "  let out = '', i = s, first = !later,", "  if (text.includes('THROWME')) throw new Error('control'); let out = '', i = s, first = !later,", "src/secret-shapes.js"), 'throws');
     const L = 'session: THROWME ghp_' + 'A'.repeat(36) + ' and Bearer ' + 'b'.repeat(30), a = TH.redactSecrets(L, { message: true }).text, b0 = TH.redactSecrets(L).text;
@@ -932,6 +984,7 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
     ok(SRC.split(GAP).length === 2, 'the control «the gap names nothing» finds its line');
     const s2 = []; M.load('src/secret-shapes.js', editAnchor(SRC, GAP, '}', "src/secret-shapes.js"), 'gap-unnamed').redactSecrets(L, { message: true, mentions: ['beta'], said: s2 });
     ok(!s2.includes('session:'), 'RED CONTROL (the gap names nothing): «session:» is missing from the answer — the leg above goes red', J(s2)); }
+  section(6);
   // RED CONTROLS: this round's musts compiled back in — each must find a leak OF ITS OWN SCENE (the opener of the line that leaked)
   const W1 = 'if (MESSAGE_STOPS.has(text.charCodeAt(j))) { if (first) return null;', W1B = '      if (ce < 0) return null;', W2 = 'else if (sepColon && isMention(chunk, mentions)) keep = true;';
   ok(SRC.split(W1).length === 2 && SRC.split(W1B).length === 2 && SRC.split(W2).length === 2, 'the three controls find their lines');
@@ -941,6 +994,7 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
   ok(r1b.leaks.length > 0 && verdictOf(PAIRS[r1b.leaks[0].op.trim()]), `RED CONTROL (must 1, its bracket half — an open pair stays in clear): the corpus finds it on a pair opener, e.g. ${J(r1b.leaks[0] ? r1b.leaks[0].L : '')}`);
   const r2 = judge(M.load('src/secret-shapes.js', editAnchor(SRC, W2, 'else if (chunk.charCodeAt(0) === 64) keep = true;', "src/secret-shapes.js"), 'must2'), { stopAtFirst: true });
   ok(r2.leaks.length > 0 && verdictOf(/(?:^|[:=] ?)@/.test(r2.leaks[0].L)), `RED CONTROL (must 2 — any @ value is a mention): the corpus finds it on an @ value, e.g. ${J(r2.leaks[0] ? r2.leaks[0].L : '')}`);
+  section(7);
   // cure 2's RED CONTROLS: each of its rules compiled back out — the corpus finds a leak OF ITS OWN SCENE (a control whose line is gone
   // fails by name, RULES 06:25Z)
   const c2 = (from, to, name) => { ok(SRC.split(from).length === 2, `the control «${name}» finds its line`); return M.load('src/secret-shapes.js', editAnchor(SRC, from, to, "src/secret-shapes.js"), name); };
@@ -956,6 +1010,7 @@ console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message 
     const rc = judge(SSc, { only }), hit = rc.leaks.find((x) => x.scene === scene);
     ok(!!hit, `RED CONTROL (${name}): the corpus finds a leak of its own scene «${scene}»${hit ? ', e.g. ' + J(hit.L + ' ⇒ ' + hit.mo) : ' — none found'}`);
   }
+  section(8);
   // B-34c8 (cure 2's readers, measured; 主开发: ONE backlog row): THE MEASURED CASES as corpus rows — each a group message with the
   // member set given — and THE OVER-MASK ORACLE: ordinary text beside a value keeps every word the STRICTER, independent rule (plainT)
   // calls plain, and with no head at all the line comes back as it was. Three were cured (groupAt, the glued rule after a value of

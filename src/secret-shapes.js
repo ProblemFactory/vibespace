@@ -184,8 +184,13 @@ const groupOf = (c) => (/^[a-z0-9]{4,8}$/.test(c) ? `l${c.length}` : /^[A-Z0-9]{
 // was itself the seed, so the value after it never seeded its group. Now letters or digits of ANOTHER script glued before an ASCII run
 // are read past, and after a credential or scheme word the value seeds. The limit, said: an ASCII letter or digit glued in front reads
 // as one longer group, and a same-length plain word right after such a value is the group's (the group rule's stated cost)
-const GLUED_OTHER_RE = /^(?:(?![A-Za-z0-9])[\p{L}\p{M}\p{N}])+(?=[A-Za-z0-9])/u;
-const seedOf = (c) => groupOf(c) || (c.length <= 64 ? groupOf(c.replace(GLUED_OTHER_RE, '')) : null);
+// r10731 (the short round's readers, the same harm by the CLASS): the read-past reads the format marks (a zero-width character, a
+// right-to-left mark) and the symbols that are not ASCII (an emoji, a symbol of another script) as it reads letters of another script;
+// a glued run longer than 64 characters is read by the chunk's LAST 64 (the bound kept, never the whole run); and a chunk glued to the
+// value through a stop of another script («已：» then the group) seeds where no group stands (the else branch below)
+const GLUED_OTHER_RE = /^(?:(?![A-Za-z0-9])[\p{L}\p{M}\p{N}]|(?![\x00-\x7f])[\p{Cf}\p{S}])+(?=[A-Za-z0-9])/u;
+const lastOf = (c, n) => { if (c.length <= n) return c; const t = c.slice(-n); return /^[\uDC00-\uDFFF]/.test(t) ? t.slice(1) : t; };   // never half a character
+const seedOf = (c) => groupOf(c) || groupOf(lastOf(c, 64).replace(GLUED_OTHER_RE, ''));
 // cure 2 (the test machine's run of the cure at dcdd8d590): a LATER chunk is of the group without its trailing prose marks — the last
 // group before a comma («zwhp orlo ufnb qmjf, auth: …») stayed in clear
 // B-34c8 (1): stripped only when the chunk is NO plain word («5678,» of a split code) or the group already holds two chunks («qmjf,», an
@@ -249,7 +254,7 @@ function messageValue(text, s, e, { sepColon = false, mentions = null, twin = ''
       glued = !keep; prose = weak && !keep && OTHER_SCRIPT_RE.test(chunk);
     } else {
       keep = keeps(chunk, chunk);
-      if (takeNext && !group) { group = seedOf(chunk); groupN = group ? 1 : 0; }   // r5: a group seeded by the value after a credential word too (r10676: past a glued opener of another script — the seed is the group's first chunk)
+      if ((takeNext || glued) && !group) { group = seedOf(chunk); groupN = group ? 1 : 0; }   // r5: a group seeded by the value after a credential word too (r10676: past a glued opener of another script — the seed is the group's first chunk; r10731 (1): a chunk glued through a stop seeds too)
       else if (group && groupAt(chunk, weak ? groupN : 2) === group) groupN++; else { group = null; groupN = 0; }   // round w7azupbri: the base's strip after a strong head
       // a head glued behind a CJK stop (no opener the main scan reads): its value is the next chunk
       takeNext = chunk.length <= 82 && (((chunk.endsWith(':') || chunk.endsWith('=')) && holderName(chunk.slice(0, -1).replace(/^[^A-Za-z_]+/, ''))) || ((chunk === ':' || chunk === '=') && !!prevWord && holderName(prevWord)));
