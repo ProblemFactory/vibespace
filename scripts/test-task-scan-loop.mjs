@@ -21,8 +21,9 @@
 //     planted back (an append, a split line, a mid-line trim, a kept map landing late; each guard's mutant RED)
 //  ⑦b (the cure) the position indexes the merges keep are counted in the transcript tails' census row (RED: cadb07780's row)
 // Runs in a CHILD with a fake HOME (findSessionJsonlPath resolves into a throwaway projects dir — never the real ~/.claude).
+//  ⑩ (主开发 r10844 / r10859) the child under ONE named bound, its output handed on as written; its control by placement
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,13 +31,46 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-if (!process.env.TASK_SCAN_LOOP_CHILD) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'task-scan-loop-'));
+// 主开发 r10844 / r10859 — THE CHILD UNDER ONE NAMED BOUND, ITS OUTPUT HANDED ON AS WRITTEN. Twice on the kit (runs
+// 0bbee6be1-20261209141459-both and 66eaa9233-20261209083937-both, the box zone) the child stood until the kit's own 600 s end and each
+// log held ONE line: the parent waited on a blocking call with no bound and handed the child's output on only when it returned, so no leg
+// was named. Now the child is started without blocking; every chunk it writes is handed on as it comes; the last section heading (a line
+// that begins with a circled number, ⑤b's 27 sub-legs each saying its own start) and the last line are kept; and ONE bound ends it by name:
+// «the child did not end within CHILD_BOUND_MS — the leg running: …, its last line: …», the child ended by the handle the parent holds,
+// its fake HOME removed, red. CHILD_BOUND_MS IS NO MEASURE OF THIS SUITE — its ordinary time is about 7 s; it only sits under the kit's
+// own end (600 s), so the suite speaks before the kit does. The cause of the two stands is not known (主开发 r10859).
+const CHILD_BOUND_MS = 480000;
+const HEADING = /^\s*(?:· )?[①-⑳]/;   // ① … ⑳ (⑤b's sub-legs: «  · ⑤b (n) …»)
+/** `file` run as a child under `boundMs`: its stdout and stderr written on to `out` / `err` as they come → { ended: 'exit' | 'bound' |
+ *  'error', code, heading, last } — at the bound the child is ended by the handle held here (SIGKILL) */
+function runChild(file, env, boundMs, { out = process.stdout, err = process.stderr, boundAt = null } = {}) {   // boundAt: a promise that IS the bound (the control's fact) instead of the clock
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let heading = null, last = null, done = false;
+    const rest = { out: '', err: '' };
+    let timer = null;
+    const take = (k, to) => (chunk) => { to.write(chunk); const lines = (rest[k] + chunk.toString('utf8')).split('\n'); rest[k] = lines.pop(); for (const l of lines) { if (l.trim()) last = l; if (HEADING.test(l)) heading = l.trim(); } };
+    child.stdout.on('data', take('out', out)); child.stderr.on('data', take('err', err));
+    const end = (r) => { if (done) return; done = true; if (timer) clearTimeout(timer); resolve({ heading, last, ...r }); };
+    const fire = () => { if (done) return; try { child.kill('SIGKILL'); } catch { } end({ ended: 'bound', code: null }); };
+    timer = boundAt ? null : setTimeout(fire, boundMs); if (boundAt) boundAt.then(fire, fire);
+    child.on('close', (code) => end({ ended: 'exit', code }));
+    child.on('error', (e) => end({ ended: 'error', code: null, last: String((e && e.message) || e) }));
+  });
+}
+const boundWords = (r, ms) => `r10859: the child did not end within CHILD_BOUND_MS (${ms / 1000} s — no measure of this suite, whose ordinary time is about 7 s) — the leg running: «${r.heading || 'no heading said yet'}», its last line: «${r.last || 'none'}» — the child ended by its handle`;
+/** the parent's whole road: the child run under the bound, its home removed whatever happened → { red, words } */
+async function underBound(file, home, boundMs, io) {
   try {
-    process.stdout.write(execFileSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, HOME: home, TASK_SCAN_LOOP_CHILD: home }, encoding: 'utf-8' }));
-  } catch (e) {
-    process.stdout.write(String(e.stdout || '')); process.stderr.write(String(e.stderr || e.message)); process.exitCode = 1;
+    const r = await runChild(file, { ...process.env, HOME: home, TASK_SCAN_LOOP_CHILD: home }, boundMs, io);
+    if (r.ended === 'bound') return { red: true, words: boundWords(r, boundMs), r };
+    return { red: r.ended !== 'exit' || r.code !== 0, words: r.ended === 'error' ? `r10859: the child could not be started (${r.last})` : '', r };
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+if (!process.env.TASK_SCAN_LOOP_CHILD) {
+  const v = await underBound(fileURLToPath(import.meta.url), fs.mkdtempSync(path.join(os.tmpdir(), 'task-scan-loop-')), CHILD_BOUND_MS);
+  if (v.words) { console.error(`  ✗ ${v.words}`); console.log('FAILED (1: the child, said above)'); }
+  if (v.red) process.exitCode = 1;
 } else {
   const require = createRequire(import.meta.url);
   const { mutantCopies } = await import('./mutant-copy.mjs');
@@ -342,6 +376,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const svcOf = (CSm) => createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s0) => new CSm.CodexSessionMessages(s0, undefined, { buffersDir: path.join(os.homedir(), 'buf') }), hosts: null });
       // a copy of the adapter and the store wired to THAT copy (one instance: the leg resets and reads the index the store asks)
       const copyPair = (tag, adCopySrc) => { const M = mutantCopies(tag, REPO); const ad = M.write('src/adapters/codex.js', adCopySrc, tag + '-ad'); return { AD: require(ad), CS: M.load('src/codex-session-store.js', anchored(csSrcA, "require('./adapters/codex')", `require(${JSON.stringify(ad)})`, tag + '-cs', { count: 'any' }), tag + '-cs') }; };
+      console.log('  · ⑤b (1) begins: THE STATUS ROAD, the row\'s own leg');   // r10859: the bound names the very sub-leg
       // (1) THE STATUS ROAD, the row's own leg: a conversation WITH a rollout, a FRESH index — status() and its page make 0
       // synchronous listings of the codex store on this thread FROM THE FIRST CALL, and answer its records (the model of its
       // turn_context, its words). RED: the release's synchronous find planted back (every lookup walks on this thread)
@@ -361,6 +396,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g1 = await statusRoad(AD, CS), r1p = copyPair('a60e-sync-find', anchored(adSrc, SYNC_BACK, SYNC_BACK.replace('!isMainThread', 'true'), 'a60e-sync-find')), r1 = await statusRoad(r1p.AD, r1p.CS);
       ok(g1.nSync === 0 && g1.model === 'gpt-stand-in-a60e' && g1.words && g1.walks === 1 && r1.nSync > 0 && r1.model === 'gpt-stand-in-a60e',
         `status() + its page of a codex conversation, a FRESH index over ${planted + 40} rollouts: ${g1.nSync} synchronous listings on this thread from the first call (${g1.walks} walk, off it), its model «${g1.model}» and its words read; RED (the release's sync find planted back): ${r1.nSync} listings`);
+      console.log('  · ⑤b (2) begins: N ASKERS IN ONE MOMENT ⇒ ONE WALK');   // r10859: the bound names the very sub-leg
       // (2) N ASKERS IN ONE MOMENT ⇒ ONE WALK: thirty conversations' lookups at once share one walk (its directories listed once);
       // RED: a copy where a lookup does not join the running walk ⇒ a walk an asker (and the late ones answer «not known yet»)
       const ids30 = Array.from({ length: 30 }, (_, i) => `ffffffff-0000-4000-8000-${String(i * 7).padStart(12, '0')}`);
@@ -375,6 +411,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g2 = await nAskers(AD), r2 = await nAskers(copyPair('a60e-no-share', anchored(adSrc, SHARE, '  const last = ROLLOUT_INDEX.last;\n', 'a60e-no-share')).AD);
       ok(g2.walks === 1 && g2.found === 30 && g2.nAsync > 0 && g2.nAsync <= g2.dirs && (r2.walks > 1 || r2.found < 30),
         `thirty askers in one moment: ${g2.walks} walk (${g2.nAsync} directory listings, off this thread), ${g2.found} of 30 found; RED (no shared walk): ${r2.walks} walks, ${r2.found} found`);
+      console.log('  · ⑤b (3) begins: A SYNC ASK DURING THE WALK ⇒');   // r10859: the bound names the very sub-leg
       // (3) A SYNC ASK DURING THE WALK ⇒ «NOT KNOWN YET», then the path at the next ask with no press — and a NEW conversation's
       // rollout written after a walk is never «none» for the length of the next one. RED: a copy whose «none» needs no walk begun
       // after the miss ⇒ the new conversation answers «none» at once
@@ -395,6 +432,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g3 = await lateRoad(AD), r3 = await lateRoad(copyPair('a60e-late-none', anchored(adSrc, NONE_RULE, '  if (last && last.ok) {', 'a60e-late-none')).AD);
       ok(g3.first.known === false && g3.first.fp === null && g3.next.fp === rfile && g3.fresh.known === false && g3.after.fp && g3.after.known && r3.fresh.known === true && r3.fresh.fp === null,
         `a sync ask during the walk: «not known yet» (known ${g3.first.known}), the next ask the path (${path.basename(String(g3.next.fp))}); a new conversation's rollout written after a walk: «not known yet» (known ${g3.fresh.known}) until the next walk finds it; RED («none» with no walk begun after the miss): «none» at once`);
+      console.log('  · ⑤b (4) begins: A WALK THAT FAILS');   // r10859: the bound names the very sub-leg
       // (4) A WALK THAT FAILS (a folder it cannot list) ⇒ «not known yet», never «none»; a name it READ before failing is still a
       // fact. RED: a copy that reads a failed walk's miss as «none»
       const failRoad = async (ADm) => {
@@ -411,6 +449,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g4 = await failRoad(AD), r4 = await failRoad(copyPair('a60e-failed-none', anchored(adSrc, NONE_RULE, '  if (last && last.startedAt >= missAt) {', 'a60e-failed-none')).AD);
       ok(g4.ok === false && g4.miss.known === false && g4.miss.fp === null && r4.miss.known === true,
         `a walk that cannot list a folder (ok ${g4.ok}): a thread it did not see is «not known yet» (known ${g4.miss.known}), never «none»; RED (a failed walk's miss read as «none»): known ${r4.miss.known}`);
+      console.log('  · ⑤b (5) begins: A MOVED ROLLOUT');   // r10859: the bound names the very sub-leg
       // (5) A MOVED ROLLOUT (another date folder): the kept path is asked again (existsSync), gone ⇒ looked up again — «not known
       // yet» on this thread, the new path from the walk begun after; RED (the kept path never asked again) ⇒ the old path
       const tid4 = 'eeeeeeee-0000-4000-8000-0000000a60e4', mdir2 = path.join(csess, '2026', '07', '03'); fs.mkdirSync(mdir2, { recursive: true });
@@ -425,6 +464,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const mv = await moved(AD), mvr = await moved(copyPair('a60e-no-still', anchored(adSrc, STILL, '  return k.fp;\n', 'a60e-no-still')).AD);
       ok(mv.m0 === mfile && mv.m1.known === false && mv.m2 === mfile2 && mv.n === 0 && mvr.m1.fp === mfile,
         `a MOVED rollout: kept, then gone ⇒ «not known yet» on this thread (known ${mv.m1.known}), the new path from the next walk (${path.basename(path.dirname(String(mv.m2)))}), ${mv.n} synchronous listings; RED (the kept path never asked again): the old path (${path.basename(path.dirname(String(mvr.m1.fp)))})`);
+      console.log('  · ⑤b (6) begins: AN AGED COMPRESSED ROLLOUT');   // r10859: the bound names the very sub-leg
       // (6) AN AGED COMPRESSED ROLLOUT: a kept .jsonl.zst, then a plain rollout of the thread in ANOTHER folder — at 59 s the .zst,
       // no walk asked; past its minute the .zst still answers and ONE walk is asked; the first walk begun after the minute decides:
       // the plain one. RED (no age rule) ⇒ the .zst for good
@@ -448,6 +488,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const ag = await aged(AD), agr = await aged(copyPair('a60e-no-age', anchored(adSrc, AGE, '    if (false) {   // a minute old: decided again\n', 'a60e-no-age')).AD);
       ok(adSrc.split('const CODEX_ZST_KEPT_MS = 60_000;').length === 2 && ag.first === zf5 && ag.before === zf5 && ag.wBefore === 0 && ag.past === zf5 && ag.wPast === 1 && ag.decided === pf5 && ag.n === 0 && agr.decided === zf5,
         `a kept .jsonl.zst: at 59 s kept (${ag.wBefore} walks asked), past its minute still the .zst with ${ag.wPast} walk asked, then the plain rollout in another folder (${path.basename(String(ag.decided))}), ${ag.n} synchronous listings; RED (no age rule): ${path.basename(String(agr.decided))} for good`);
+      console.log('  · ⑤b (7) begins: THE CAP');   // r10859: the bound names the very sub-leg
       // (7) THE CAP (CODEX_PATH_KEPT_MAX 4096, pinned; a copy scaled to 2): the oldest kept path goes first — answered by the index
       // again with no walk; RED (the copy without the drop) ⇒ three kept
       const CAPL = 'const CODEX_PATH_KEPT_MAX = 4096;', DROP = '  if (CODEX_PATH_KEPT.size > CODEX_PATH_KEPT_MAX) CODEX_PATH_KEPT.delete(CODEX_PATH_KEPT.keys().next().value);\n';
@@ -464,6 +505,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const cg = await capOf(copyPair('a60e-cap', cap2).AD), cr = await capOf(copyPair('a60e-cap-r', anchored(cap2, DROP, '', 'a60e-cap-no-drop')).AD);
       ok(adSrc.split(CAPL).length === 2 && cg.kept === 2 && cg.again.fp === capFiles[0] && cg.walked === 0 && cr.kept === 3,
         `the kept paths are bounded (4096; a copy scaled to 2): ${cg.kept} kept, the oldest answered by the index again (${cg.walked} walks); RED (no drop): ${cr.kept} kept`);
+      console.log('  · ⑤b (8) begins: THE SYNCHRONOUS ROAD ASKED IN A LOOP');   // r10859: the bound names the very sub-leg
       // (8) THE SYNCHRONOUS ROAD ASKED IN A LOOP (主开发 r1465: it keeps nothing on «not known yet» — what bounds it?): a reader
       // asked chatStatus() 200 times while the index's ONE walk hangs asks the index no more (it reads again only once the index
       // has MOVED — a walk ended: rolloutIndexEpoch), asks no second walk, lists nothing on this thread; the walk released, the ASYNC
@@ -495,6 +537,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
         try { return await fn(); } finally { fs.promises.readdir = real; }
       };
       const adCopy = (tag, src) => require(mutantCopies(tag, REPO).write('src/adapters/codex.js', src, tag));
+      console.log('  · ⑤b (9) begins: MUST 1');   // r10859: the bound names the very sub-leg
       // (9) MUST 1 — ONE WALK OF A ROOT, SHARED: a channels-style walk of the same root runs on SLOW storage; a lookup of a rollout
       // only THAT walk sees WAITS for it and answers the path (never «not known yet» at once); no stuck words within the bound;
       // the epoch moves once. RED: today's guard (an at-once «unknown» while another walk is out)
@@ -519,6 +562,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g9 = await foreign(AD), r9 = await foreign(adCopy('a60e-bounce', anchored(adSrc, OUT_NOW, OUT_THEN, 'a60e-bounce')));
       ok(OUT_NOW.length > 200 && g9.got.fp === fF && g9.got.known && g9.sweepSaw && g9.warned === 0 && g9.moved === 1 && r9.got.known === false,
         `a channels-style walk of the same root on slow storage: the lookup WAITED for it and read the path it saw (${path.basename(String(g9.got.fp))}), ${g9.warned} stuck lines, the epoch moved ${g9.moved}; RED (today's guard): «not known yet» at once (known ${r9.got.known})`);
+      console.log('  · ⑤b (10) begins: MUST 2');   // r10859: the bound names the very sub-leg
       // (10) MUST 2 — A FOLDER THAT CANNOT BE LISTED hides nothing after it: the index's walk goes on (the first folder below the root
       // refuses); every rollout elsewhere is found, those it could not see are «not known yet», none is «none». RED: the walk stops there
       const walkOn = async (A) => {
@@ -532,6 +576,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g10 = await walkOn(AD), r10 = await walkOn(adCopy('a60e-walk-stops', anchored(adSrc, WALK_ON, "      if (!st.ok || (late && !onDone)) { cut = late; return; }\n    }\n    // the cache:", 'a60e-walk-stops')));
       ok(g10.ok === false && g10.none === 0 && g10.unknown === 30 - g10.found && g10.found >= 10 && r10.found < g10.found,
         `one folder below the root cannot be listed (${path.relative(csess, String(g10.failed))}): the walk went on — ${g10.found} of 30 found, ${g10.unknown} «not known yet», ${g10.none} «none»; RED (the walk stops there): ${r10.found} found`);   // stale-pins: kept (a printed word, no pin)
+      console.log('  · ⑤b (11) begins: MUST 3');   // r10859: the bound names the very sub-leg
       // (11) MUST 3 — THE FLAG TRAVELS, FOLDED INTO LINE 411's DOOR (主开发 r2439): the service's status and page (the paired machine's
       // transcript ops ARE these) of a conversation whose rollout's folder cannot be listed say line 411's «not loaded» with the cause
       // «not known yet» (`notKnownYet`) on its page (r2743 (4): the status carries nothing new — no road read it); the page words that
@@ -550,6 +595,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       ok(!g11.st && g11.pg && !r11.pg && said === 2 && handed === 2,
         `a rollout «not known yet»: the service's status says nothing new (${!g11.st}), its page says the cause (${g11.pg}); the page words it in its own sentence (${said}: line 411's line, its toast); the HTTP roads hand the cause on (${handed}: the history pill's fetch, the resume's first page); RED (the page without the cause): ${r11.pg}`);
       AD._resetRolloutIndexForTests();
+      console.log('  · ⑤b (12) begins: ');   // r10859: the bound names the very sub-leg
       // (12) «none» NEVER STANDS OVER A COPY A FETCH WROTE: one exact look before «none» (the host folders the walk listed), and the
       // fetch's note (a host folder the walk never listed). RED: neither (the walk's minute-long «none»)
       const RR = path.join(HOME_FAKE, 'remote-root-a60e'); fs.mkdirSync(path.join(RR, 'host-y', 'codex'), { recursive: true });
@@ -568,6 +614,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g12 = await exactRoad(adCopy('a60e-rr', adRR)), r12 = await exactRoad(adCopy('a60e-rr-red', anchored(anchored(adRR, EXACT, '', 'a60e-no-exact'), NOTE, '', 'a60e-no-note')));
       ok(g12.y0.known && !g12.y0.fp && g12.y1.fp && g12.x0.known && !g12.x0.fp && g12.x1.fp && !r12.y1.fp && !r12.x1.fp,
         `a «none», then a fetch writes the copy: in a host folder the walk listed, the exact look finds it (${path.basename(String(g12.y1.fp))}); in one it never listed, the fetch's note (${path.basename(String(g12.x1.fp))}); RED (neither): «none» for both`);
+      console.log('  · ⑤b (13) begins: ONE WAIT A THREAD');   // r10859: the bound names the very sub-leg
       // (13) ONE WAIT A THREAD: while the one walk hangs, an awaited ask of a thread waits its bound ONCE; the next awaited ask of it,
       // nothing moved since, answers at once (an attach, a resume's three questions). RED: the second waits the bound again
       const LATE = '  if (ROLLOUT_INDEX.late.get(threadId) === ROLLOUT_INDEX.ended) return Promise.resolve(first);   // waited already, nothing moved since\n';
@@ -587,6 +634,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g13 = await oneWait(AD), r13 = await oneWait(adCopy('a60e-two-waits', anchored(adSrc, LATE, '', 'a60e-two-waits')));
       ok(!g13.a.known && !g13.b.known && g13.first >= ASK_BOUND * 0.8 && g13.second * 4 < g13.first && r13.second * 4 >= r13.first,   // the second against the first, measured in the run
         `while the walk hangs: the first awaited ask waited its bound (${g13.first} ms), the second answered at once (${g13.second} ms); RED (no memo): the second waited again (${r13.second} ms)`);
+      console.log('  · ⑤b (14) begins: A FAILED WALK IS ASKED AGAIN BY ITSELF');   // r10859: the bound names the very sub-leg
       // (14) A FAILED WALK IS ASKED AGAIN BY ITSELF (the status line never stays partial until a re-open): the walk fails once at a
       // folder; nobody asks; its retry (a short time here) walks, the epoch moves, the next read finds the rollout. RED: no retry
       const RETRY = '      if (!ROLLOUT_INDEX.retry) {\n';
@@ -605,6 +653,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       ok(!g14.a.known && g14.w1 === 1 && g14.walks === 2 && g14.ok && g14.b.fp === rfile && r14.walks === 1 && !r14.b.known,
         `a walk that failed once at a folder: «not known yet»; nobody asked, its retry walked (${g14.walks} walks), the next read found it (${path.basename(String(g14.b.fp))}); RED (no retry): ${r14.walks} walk, still «not known yet»`);
       AD._resetRolloutIndexForTests();
+      console.log('  · ⑤b (15) begins: the kept .jsonl.zst yields to its plain twin in the same folder, with ');   // r10859: the bound names the very sub-leg
       // (15) the kept .jsonl.zst yields to its plain twin in the same folder, with no walk (the round's should: its leg restored).
       // RED (no twin check) ⇒ the .zst stays
       const tid3 = 'eeeeeeee-0000-4000-8000-0000000a60e3', zfile = path.join(rdir, `rollout-2026-07-02T00-00-01-${tid3}.jsonl.zst`), pfile = zfile.slice(0, -'.zst'.length);
@@ -618,6 +667,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const tw = await twin(AD), twr = await twin(adCopy('a60e-no-twin', anchored(adSrc, TWIN, '', 'a60e-no-twin')));
       ok(tw.first === zfile && tw.got === pfile && tw.n === 0 && tw.w === 1 && twr.got === zfile,
         `a kept .jsonl.zst and then its plain twin: the plain wins (${path.basename(String(tw.got))}) with ${tw.n} listings and no walk; RED (no twin check): ${path.basename(String(twr.got))}`);
+      console.log('  · ⑤b (16) begins: THE CHANNELS\' LIVENESS FALLBACK');   // r10859: the bound names the very sub-leg
       // (16) THE CHANNELS' LIVENESS FALLBACK: a codex conversation of THIS machine (its session-meta here) whose rollout is «not known
       // yet» is NOT gone; once a walk begun after the miss found none, it is gone. RED: the release's fallback (gone at once)
       const tQ = 'eeeeeeee-0000-4000-8000-0000000a60f5', metaDir = path.join(HOME_FAKE, 'meta-a60e'); fs.mkdirSync(metaDir, { recursive: true });
@@ -633,6 +683,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g16 = await live(require(path.join(REPO, 'src/server/channels-wiring.js'))), r16 = await live(mutantCopies('a60e-gone-at-once', REPO).load('src/server/channels-wiring.js', anchored(cwSrc, FOUND, "  const found = findTranscript || ((cid) => !!(require('../session-store.js').findSessionJsonlPath(cid) || require('../adapters/codex.js').findCodexSessionJsonlPath(cid)));\n", 'a60e-gone-at-once'), 'gone-at-once'));   // stale-pins: kept (the red control plants the release's liveness fallback back)
       ok(FOUND.length > 60 && g16.before !== 'gone' && g16.after === 'gone' && r16.before === 'gone',
         `the channels' liveness fallback: a local codex conversation whose rollout is «not known yet» is ${g16.before} (never gone), after a walk that found none ${g16.after}; RED (the release's fallback): ${r16.before} at once`);
+      console.log('  · ⑤b (17) begins: THE THREAD/READ WARM starts no app-server for a rollout');   // r10859: the bound names the very sub-leg
       // (17) THE THREAD/READ WARM starts no app-server for a rollout «not known yet» (it may be there): the rollout's folder cannot be
       // listed ⇒ false, no codex started. RED: the warm that reads only the path (a codex app-server started)
       const hSrc = fs.readFileSync(path.join(REPO, 'src/harnesses/codex.js'), 'utf8'), WARM = '      if (got.fp || !got.known) return false;\n';
@@ -644,6 +695,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g17 = await warmRoad(require(path.join(REPO, 'src/harnesses/codex.js')), 'codex-warm-green'), r17 = await warmRoad(mutantCopies('a60e-warm', REPO).load('src/harnesses/codex.js', anchored(hSrc, WARM, '      if (got.fp) return false;\n', 'a60e-warm'), 'warm'), 'codex-warm-red');
       ok(g17.r === false && !g17.ran && r17.ran,
         `the thread/read warm, its rollout «not known yet»: ${g17.r}, no codex started; RED (the path alone read): a codex app-server started (${r17.ran})`);
+      console.log('  · ⑤b (18) begins: THE RESUME\'S FORK CHAIN, awaited');   // r10859: the bound names the very sub-leg
       // (18) THE RESUME'S FORK CHAIN, awaited: a forked thread's rollout written after the last walk — the resume's road (ws-create →
       // forkChainEnvAsync) carries its native parent; the synchronous road at the same moment would not. RED: the sync chain on that road
       const tP = 'eeeeeeee-0000-4000-8000-0000000a60f6', tC = 'eeeeeeee-0000-4000-8000-0000000a60f7', fC = path.join(rdir, `rollout-2026-07-02T00-00-31-${tC}.jsonl`);
@@ -655,6 +707,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       };
       const g18 = await chainRoad(require(path.join(REPO, 'src/resume-store.js'))), r18 = await chainRoad(mutantCopies('a60e-sync-chain', REPO).load('src/resume-store.js', anchored(rsSrc, ASYNC_CHAIN, 'st.forkChain(resumeId) : st.forkChain(resumeId)', 'a60e-sync-chain'), 'sync-chain'));
       ok(g18 === `${tP},${tC}` && r18 === tC, `the resume's fork chain (a rollout written after the last walk): «${g18}»; RED (the synchronous chain on that road): «${r18}»`);
+      console.log('  · ⑤b (19) begins: ROUND wlatrwrv3\'s MUST');   // r10859: the bound names the very sub-leg
       // (19) ROUND wlatrwrv3's MUST (主开发 r1953): A WALK THAT STOPPED AT ITS BOUND IS NEVER WHOLE — for itself and for everyone who
       // adopts it. Slow storage: the index's first walk fails once (a folder), tid2 is missed «not known yet»; a ONE-OFF walk (the
       // channels' sweep's shape) starts, its root's listing held past its bound (cut); while it is out the index (asked, in the leg's order), the channels'
@@ -698,6 +751,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const csSrcF = fs.readFileSync(path.join(REPO, 'src/codex-session-store.js'), 'utf8');
       const rdOf = (CSm, id) => new CSm.CodexSessionMessages({ backend: 'codex', backendSessionId: id, cwd, buffer: '' }, undefined, { buffersDir: path.join(os.homedir(), 'buf') });
       const reask = async (CSm, id) => { const rd = rdOf(CSm, id); await rd.rawAsync(); rd.raw(); return { notLoaded: rd.notLoaded || null, notKnown: !!rd.notLoadedNotKnown, notFound: !!rd.notFound }; };   // line 411's history-ask: readOffLoop (rawAsync), then raw()
+      console.log('  · ⑤b (20) begins: CONDITION 1');   // r10859: the bound names the very sub-leg
       // (20) CONDITION 1 — THE PAGE's RE-ASK NEVER WALKS: the index's ONE walk is OUT (its own warm, hanging), the rollout's folder refusing;
       // two re-asks then come (a reader's off-loop reads run one at a time, so the walk being out is what they meet): the index walks
       // once (no second walk while one is out), nothing is listed on the hub's loop, and each re-ask is answered line 411's «not loaded»
@@ -718,6 +772,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g20 = await reaskRoad(AD, CS), r20 = await reaskRoad(require(adJoinPath), csJoin);
       ok(g20.walks === 1 && g20.listed === 0 && g20.rs.every((x) => x.notLoaded === 'transcript_reader_restarting' && x.notKnown && !x.notFound) && r20.walks >= 2,
         `r2439 (1) the page's re-ask never walks: two re-asks while the one walk hangs — ${g20.walks} walk, ${g20.listed} listings on the loop, both answered «not loaded» · «not known yet» (${g20.rs.map((x) => x.notKnown).join(', ')}); RED (an index that walks per ask): ${r20.walks} walks`);
+      console.log('  · ⑤b (21) begins: CONDITION 2');   // r10859: the bound names the very sub-leg
       // (21) CONDITION 2 — IT ENDS. FOUND: a re-ask answered «not known yet» (the folder refused); the folder lists again and the index's
       // walk ends; the next re-ask reads the rollout — loaded, and the page is told ONCE (line 411's history-ready: the readable mark fires
       // once, a third read tells nobody). ABSENT: a thread with no rollout — «not known yet» while the folder refused, then the walk begun
@@ -746,6 +801,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
         && HR.endsNotFound({ historyNotFound: g21.a1.notFound }, true) && !HR.endsNotFound({ historyNotFound: g21.f1.notFound }, true) && !HR.endsNotFound({ historyNotFound: true }, false) && stop.act === 'cancel' && !stop.state.code
         && r21.a1.notLoaded && r21.a1.notKnown,
         `r2439 (2) it ends: found — loaded (${!g21.f1.notLoaded}), the page told ${g21.toldF} time(s); absent — loaded with its final word (notFound ${g21.a1.notFound}; the page's decision: the final word ${HR.endsNotFound({ historyNotFound: g21.a1.notFound }, true)}, its re-ask ${stop.act}); RED (absent kept «not known yet»): still «not loaded» (${!!r21.a1.notLoaded})`);
+      console.log('  · ⑤b (22) begins: CONDITION 3');   // r10859: the bound names the very sub-leg
       // (22) CONDITION 3 — THE WORDS: «not known yet: it fills in here by itself» in en, zh and ja, told apart from line 411's own causes
       // (a storage that hangs, the reader gone, the reader restarting), its final word «not found» in its own sentence; the unit's old
       // sentence (a person sent to open the conversation again) is gone from the page and the dictionaries; the storage's cause comes first
@@ -766,6 +822,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       ok(words.every((w) => typeof w === 'string' && w.length > 4) && apart && first && oldGone && CVS.includes("t('" + NFW + "')"),
         `r2439 (3) the words: «not known yet» and «not found» in zh and ja (${words.join(' · ')}), apart from line 411's three causes (${apart}), the storage's cause first, then this one, then line 411's others (${first}); the old sentence gone (${oldGone})`);
       // ── 主开发 r2743: LINE 513's REQUIRED SMALL
+      console.log('  · ⑤b (23) begins: ');   // r10859: the bound names the very sub-leg
       // (23) (1) THE SYNCHRONOUS ROAD NEVER RE-READS what the async road filled: a reader partial («not known yet»: tid2's folder refused),
       // the index then MOVED (the folder lists, a walk ended), a synchronous accessor asked: zero reads of the rollout on the loop.
       // RED: the moved form's guard (a partial reader re-read synchronously once the epoch moved)
@@ -787,6 +844,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g23 = await syncRoad(CS), r23 = await syncRoad(mutantCopies('a60e-sync-reread', REPO).load('src/codex-session-store.js', anchored(csSrcF, GUARD, '    if (this._all && (!this._partial || this._partialEpoch === rolloutIndexEpoch())) return;\n', 'a60e-sync-reread'), 'sync-reread'));   // stale-pins: kept (the red control: the moved form's guard)
       ok(g23.partial0 && g23.reads === 0 && r23.partial0 && r23.reads > 0,
         `r2743 (1) a partial reader, the epoch moved, a synchronous accessor: ${g23.reads} reads of the rollout on the loop; RED (the moved form's guard): ${r23.reads}`);
+      console.log('  · ⑤b (24) begins: ');   // r10859: the bound names the very sub-leg
       // (24) (2) THE LOADED MARK's PAIRS, one reader each. (a) NEVER LOADED WHILE THE STORAGE STILL REFUSES: a read «not known yet» (our
       // cause), then the index finds the rollout and the re-read meets line 411's storage refusal — «not loaded» with the storage's cause,
       // ours cleared. (b) NEVER «NOT LOADED» OVER A HISTORY THAT CAME IN: a read line 411's door refused (the pool's heap bound: its «not
@@ -826,6 +884,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       ok(g24.a.r1.nl && g24.a.r1.nk && g24.a.r2.nl && g24.a.r2.storage && !g24.a.r2.nk && g24.b.b1.nl && !g24.b.b1.storage && !g24.b.b2.nl
         && !r24.a.r2.nl && r24.b.b2.nl,   // r2873 (c): a red for EACH pair
         `r2743 (2) the loaded mark's pairs: (a) «not known yet», then the storage refuses the re-read — still «not loaded» with the storage's cause (${g24.a.r2.nl}, ${g24.a.r2.storage}), ours cleared (${!g24.a.r2.nk}); (b) the pool refused (line 411's «not loaded»), then the history came in — «not loaded» gone (${!g24.b.b2.nl}); RED (no fresh start): (a) loaded while the storage refused ${!r24.a.r2.nl}, (b) «not loaded» over the history ${r24.b.b2.nl}`);
+      console.log('  · ⑤b (25) begins: r2743');   // r10859: the bound names the very sub-leg
       // (25) r2743 (3) as r2873 (a) meant it — THE FINAL WORD, driven through the reader, the attach's one rule and the page's decision: a
       // whole walk finds a thread's rollout ABSENT (the reader's `notFound`); a conversation this hub started FRESH (`_bornHere`) gets no
       // final word on the live attach (it keeps «not known yet» and the re-ask); a restored / resumed one is TOLD «not found» — the page's
@@ -849,6 +908,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const wired = (WSH.split('\n').find((l) => l.includes("const livePayload = { type: 'attached'")) || '').includes("require('./codex-session-store.js').finalWordFor(sm, session)");
       ok(g25.notFound && !g25.pageFresh && g25.pageRestored && g25.stop === 'cancel' && wired && r25.notFound && !r25.pageRestored,
         `r2873 (a) the final word: absent after a whole walk (${g25.notFound}); a fresh conversation keeps «not known yet» (${!g25.pageFresh}); a restored one is told «not found», the line its final word (${g25.pageRestored}), the re-ask ${g25.stop}; the live attach asks the one rule (${wired}); RED (the moved small's rule): a restored one told ${r25.pageRestored}`);
+      console.log('  · ⑤b (26) begins: r2873');   // r10859: the bound names the very sub-leg
       // (26) r2873 (b) — A RE-READ THAT THROWS LEAVES THE MARKS AS THEY WERE: a reader «not loaded» · «not known yet» (the folder refused),
       // the index then moved, the re-read's worker read THROWS: the reader still says «not loaded» · «not known yet». RED: the catch that
       // does not put them back (a reused reader would read as loaded over its partial history)
@@ -869,6 +929,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const g26 = await throwRoad(CS), r26 = await throwRoad(csNoRestore);
       ok(g26.before.nl && g26.before.nk && g26.threw && g26.after.nl && g26.after.nk && r26.threw && !r26.after.nl,
         `r2873 (b) a re-read that throws: the reader still «not loaded» · «not known yet» (${g26.after.nl}, ${g26.after.nk}); RED (no marks put back): reads as loaded (${!r26.after.nl})`);
+      console.log('  · ⑤b (27) begins: r2873');   // r10859: the bound names the very sub-leg
       // (27) r2873 (d) — A FOLDER THAT CAN NEVER BE LISTED IS SAID, NEVER PROMISED FOR EVER: the index's walks fail three times in a row (the
       // folder refuses every listing): the reader's cause is 'folder', the page says «A folder of its saved history cannot be read.» (en / zh /
       // ja); before that, «not known yet». RED: an index whose walks never count as unreadable, the reader wired to it
@@ -1381,6 +1442,21 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       ok(w.said.length === 1 && w.said[0].includes('[tasks] aaaaaaaa-bbbb-cccc-dddd-0000000000a9: 1 record(s)') && w.st9.notRead && w.st9.notRead.records === 2 && (w.st9.todos || []).length === 1 && wr.said.length === 2,
         `⑨ two warms, each passing over one record: the kept state counts 2 and the task-state answer carries it (${J9(w.st9.notRead)}); the hub's log says it ONCE a conversation («${(w.said[0] || '').slice(0, 120)}») — RED (said at every warm): ${wr.said.length}`);
     } finally { for (const m of [SS, TailEvery, SaidEvery]) m._setTaskLineBoundForTest(null); }
+  }
+  // ⑩ 主开发 r10859 — THE CONTROL BY PLACEMENT: a PLANTED child (a section heading, a line, then a wait nothing opens) run through the
+  // parent's own road, its bound placed at a FACT (the child's last line handed on): it is ended by its handle there, the words name its leg
+  // and its last line, its home is gone
+  console.log('⑩ the child under ONE named bound (r10859): a planted child held past its bound — ended by its handle, its leg and last line named, its home gone');
+  {
+    const home = path.join(HOME_FAKE, 'planted-child'); fs.mkdirSync(home, { recursive: true });
+    const file = path.join(home, 'planted.mjs');
+    fs.writeFileSync(file, "console.log('⑤b (13) a planted leg'); console.log('  a line inside it'); setInterval(() => { }, 1000);\n");
+    // the bound here fires on a FACT — the planted child's last line handed on — under PLANTED_WAIT_MS, never a short clock racing node's own start
+    const PLANTED_WAIT_MS = 60000, seen = []; let saw = null; const sawLast = new Promise((r) => { saw = r; });
+    const sink = { write: (c) => { seen.push(String(c)); if (seen.join('').includes('a line inside it')) saw(); return true; } };
+    const t0 = Date.now(), v = await underBound(file, home, PLANTED_WAIT_MS, { out: sink, err: sink, boundAt: Promise.race([sawLast, new Promise((r) => { const tm = setTimeout(r, PLANTED_WAIT_MS); if (tm.unref) tm.unref(); })]) }), took = Date.now() - t0;
+    ok(v.red === true && v.r.ended === 'bound' && /the leg running: «⑤b \(13\) a planted leg»/.test(v.words) && /its last line: «  a line inside it»/.test(v.words) && seen.join('').includes('a planted leg') && !fs.existsSync(home) && took < PLANTED_WAIT_MS,
+      `⑩ a planted child held past its bound (here its last line handed on, the fact): «${v.words}» — its output handed on as written, its home gone (${took} ms)`, J9({ v: { red: v.red, ended: v.r.ended, heading: v.r.heading, last: v.r.last }, seen: seen.join('').slice(0, 200), home: fs.existsSync(home) }));
   }
   console.log(fail ? `FAILED (${fail})` : `task-scan-loop test passed (${pass})`);
   process.exit(fail ? 1 : 0);
