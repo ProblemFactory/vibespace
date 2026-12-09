@@ -123,7 +123,7 @@ async function partOn(cdp, sid, bid, read, cover, left) {
   const box = await partBox(cdp, sid, bid, read, left());
   if (box && box.slow) return unreadable('slow');
   if (!box) return no('picture_part_outside');
-  const pv = P.partVerdict({ box, win: { w: read.viewport.w, h: read.viewport.h }, cover });
+  const pv = P.partVerdict({ box, win: { w: read.viewport.w, h: read.viewport.h }, cover, view: { scale: read.viewport.scale, x: read.viewport.x, y: read.viewport.y } });   // r10646 R3: a pinch refused by name
   return pv.ok ? { ok: true, box, crop: pv.crop } : pv.code === 'picture_unreadable' ? unreadable(pv.why || 'read_failed') : no(pv.code);
 }
 
@@ -275,6 +275,7 @@ function createTaker({ WebSocketImpl = null, cover = null, noteCapture = null, c
       if (!url || !targetId) return unreadable('read_failed');
       const r = await run({ url, targetId, ...(part ? { part } : {}) });
       if (!r || !r.ok) return r || unreadable('read_failed');
+      if (part && !r.crop) return unreadable('read_failed');   // r10646 R4: a part asked never comes back as the whole picture unsaid
       // 2c's premise: the paused verdict held at the ask's start only — THE INPUT STATE READ AFTER THE CAPTURE
       let gone = true; try { gone = !!(await interrupted()); } catch { gone = true; }
       if (gone) return no('browser_interrupted');

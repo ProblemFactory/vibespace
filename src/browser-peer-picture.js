@@ -153,7 +153,7 @@ function readVerdict(read) {
  *  a read-back that differs or fails), was not found (Chrome's own roles of six input kinds are never found by a ref), is a field or
  *  lies inside one, is outside the window, or the snapshot that named it no longer stands for the tab (no snapshot, the tab changed or
  *  navigated, a ref it does not hold) */
-const PART_CODES = Object.freeze(['picture_part_unconfirmed', 'picture_part_not_found', 'picture_part_field', 'picture_part_outside', 'picture_part_stale']);
+const PART_CODES = Object.freeze(['picture_part_unconfirmed', 'picture_part_not_found', 'picture_part_field', 'picture_part_outside', 'picture_part_stale', 'picture_part_zoomed']);   // r10646 R3: + zoomed (a pinch: not measured, not served)
 /** ONE PART judged on ONE read (PURE): `box` the part's border box in the read's own space (the visual viewport's offset taken off, as
  *  every field's box is), `win` the window a person sees (the visual viewport's own width and height: the scroll bars taken — measure
  *  (b), r10432: a crop is clipped by the layout metrics' visible window, never by the page's inner size), `cover` the boxes readVerdict
@@ -161,10 +161,14 @@ const PART_CODES = Object.freeze(['picture_part_unconfirmed', 'picture_part_not_
  *  A part whose box IS a covered field's box or lies INSIDE one (within boxSlackPx) is refused (field); a part that holds or meets a
  *  covered field is taken, that field covered inside the crop as the whole picture covers it; a part with no box in the window is
  *  refused (outside); else the crop = the box cut to the window. → {ok:true, crop} | {ok:false, code} */
-function partVerdict({ box, win, cover } = {}) {
+function partVerdict({ box, win, cover, view = null } = {}) {
   const b = box && typeof box === 'object' ? { x: Number(box.x), y: Number(box.y), w: Number(box.w), h: Number(box.h) } : null;
   const W = Number(win && win.w), H = Number(win && win.h);
   if (!b || ![b.x, b.y, b.w, b.h].every(Number.isFinite) || !(W > 0) || !(H > 0)) return { ok: false, code: 'picture_unreadable', why: 'read_failed' };
+  // r10646 R3: WHAT WAS NOT MEASURED IS NOT SERVED — measure (b) read the box model against the window at three device ratios and two
+  // scroll places, never under a pinch: where the visual viewport's scale is not one or its offset not nought, a part is refused by name
+  // (the whole picture stands as 2d takes it). A view not handed (an older caller) is judged as one at nought
+  if (view && (Number(view.scale) !== 1 || (Number(view.x) || 0) !== 0 || (Number(view.y) || 0) !== 0)) return { ok: false, code: 'picture_part_zoomed' };
   const x0 = Math.max(0, b.x), y0 = Math.max(0, b.y), x1 = Math.min(W, b.x + b.w), y1 = Math.min(H, b.y + b.h);
   if (!(b.w > 0) || !(b.h > 0) || !(x1 > x0) || !(y1 > y0)) return { ok: false, code: 'picture_part_outside' };
   const s = PICTURE_BOUNDS.boxSlackPx;

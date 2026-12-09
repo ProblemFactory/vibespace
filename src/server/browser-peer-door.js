@@ -266,7 +266,10 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if (argv[0] === 'snapshot' && x && x.ok) {
         const nt = r.dialogTargetFor(k, f, profileId), dn = D();
         if (nt && nt.ok && dn && typeof dn.noteSnapshot === 'function') {
-          let refs = []; try { const pr = require('../browser-verbs.js').parseSnapshotRefs(String(x.stdout || '')); refs = Array.isArray(pr) ? pr : []; } catch { refs = []; }
+          // r10646 (THE MUST): THE TREE's OWN BOUND — nothing past PV.TREE_ON_LOOP_MAX is parsed on the hub's loop; past it the note is EMPTY,
+          // as for a reply the reader cannot read (the asker's tree is refused too_large by the same bound: it never saw those refs)
+          const raw = String(x.stdout || '');
+          let refs = []; if (Buffer.byteLength(raw, 'utf8') <= PV.TREE_ON_LOOP_MAX) { try { const pr = require('../browser-verbs.js').parseSnapshotRefs(raw); refs = Array.isArray(pr) ? pr : []; } catch { refs = []; } }
           try { await dn.noteSnapshot(nt, { parsedRefs: refs.slice(0, 16384), since: at }); } catch { /* the watch's own words */ }
         }
       }

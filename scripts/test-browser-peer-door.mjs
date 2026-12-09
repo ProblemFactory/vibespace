@@ -604,7 +604,7 @@ await (async () => {
   ok(rgr.ok === true && Buffer.isBuffer(rgr.picture), 'RED (a door that does not read the lease again after the capture): the bytes of a page whose lease was taken away leave — ⑰ reads it', { ok: rgr.ok });
   const codes = [];
   for (const c of ['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'scope_unavailable', 'grant_ended', 'browser_no_cdp', 'not_attached']) { const wc = world({ picture: { ok: false, code: c, why: 'moved' } }); const rc = await shot(wc); codes.push([c, rc.code, rc.why || null]); }
-  ok(codes.every(([c, got, why]) => got === (PD.PICTURE_ANSWERS.includes(c) ? c : 'picture_unreadable') && why === null) && PD.PICTURE_ANSWERS.length === 12 && require('../src/browser-peer-picture.js').PART_CODES.every((c) => PD.PICTURE_ANSWERS.includes(c)),   // unit 2e: + the five part codes
+  ok(codes.every(([c, got, why]) => got === (PD.PICTURE_ANSWERS.includes(c) ? c : 'picture_unreadable') && why === null) && PD.PICTURE_ANSWERS.length === 13 && require('../src/browser-peer-picture.js').PART_CODES.every((c) => PD.PICTURE_ANSWERS.includes(c)),   // unit 2e: + the five part codes
     `the keeper's refusal crosses by its closed code (${PD.PICTURE_ANSWERS.join(', ')}); any other is picture_unreadable — the why never crosses`, codes);
   // 主开发 r9999 (3): A RATIO REFUSAL's NUMBERS reach this side's own warn line — numbers only, each by its name; a word the detail
   // carries (never numbers) is not said; the answer keeps only the code
@@ -663,6 +663,14 @@ await (async () => {
     'a linked «snapshot -i» that ran: its refs noted for the holder\'s tab by the command line\'s OWN reader (parseSnapshotRefs: role, name, nth), since the ask began — the tree crosses as before', n1.map((x) => x.o));
   const w2 = world({ out: 'nothing a reader can read' }); const n2 = noteOf(w2); await snap(w2);
   ok(n2.length === 1 && JSON.stringify(n2[0].o.parsedRefs) === '[]', 'a reply the reader cannot read notes an EMPTY list — the slot replaced, so a picture of a part is refused by name, never an older snapshot\'s refs', n2.map((x) => x.o));
+  const PVd = require('../src/browser-peer-verbs.js');
+  // r10646 (THE MUST): THE TREE's OWN BOUND — a reply past PVd.TREE_ON_LOOP_MAX is never parsed on the hub's loop: the note is EMPTY
+  const BIG = JSON.stringify({ success: true, data: { snapshot: '- button "Go" [ref=e1]\n' + '- text "row"\n'.repeat(Math.ceil((PVd.TREE_ON_LOOP_MAX + 1024) / 13)), refs: { e1: { role: 'button', name: 'Go' }, e2: { role: 'textbox', name: 'Name' } } }, error: null });
+  const wB = world({ out: BIG }); const nB = noteOf(wB); await snap(wB);
+  ok(Buffer.byteLength(BIG) > PVd.TREE_ON_LOOP_MAX && nB.length === 1 && JSON.stringify(nB[0].o.parsedRefs) === '[]', `a reply past the tree's own bound (${PVd.TREE_ON_LOOP_MAX / 1024} KiB) is never parsed on the hub's loop: the note is EMPTY (a part from it refused stale by name; the asker's tree refused too_large by the same bound)`, nB.map((x) => x.o.parsedRefs.length));
+  const NOBOUND = MC4(DSRC, "          let refs = []; if (Buffer.byteLength(raw, 'utf8') <= PV.TREE_ON_LOOP_MAX) {", "          let refs = []; if (true) {", 'u2e-note-no-bound');
+  const wNB = world({ out: BIG }); const nNB = noteOf(wNB); await snap(wNB, NOBOUND);
+  ok(nNB.length === 1 && nNB[0].o.parsedRefs.length === 2, 'RED (a door copy that parses past the bound): the whole reply is parsed on the loop and its refs noted — the leg above reads it', nNB.map((x) => x.o.parsedRefs.length));
   const w3 = world({ out: SNAP, execFailed: true }); const n3 = noteOf(w3); await snap(w3);
   ok(n3.length === 0, 'a snapshot that did not run notes nothing', n3.length);
   const NONOTE = MC4(DSRC, "      if (argv[0] === 'snapshot' && x && x.ok) {", "      if (false) {", 'u2e-no-note');

@@ -1526,6 +1526,9 @@ function parseFillVaultArgs(argv) {
   return { ok: true, target: pos[1].trim(), spec, generate, user, wantsJson };
 }
 
+/** unit 2e (row B-98ea, r10646 small): THE ONE SHAPE of a part's ref in a linked «screenshot» — the driver's at-sign ref «@eN»; the
+ *  linked verb table (src/browser-peer-verbs.js PART_REF) and the command (data/bin/vibespace-browser) both read it here */
+const PEER_PART_REF = /^@e\d{1,6}$/;
 function parseSnapshotRefs(outText) {
   const raw = String(outText == null ? '' : outText);
   if (!raw.trim()) return [];
@@ -1653,7 +1656,7 @@ module.exports = {
   // lane L r5: the frame rule (exact path slots, the physical path, the daemon's directory)
   SECRET_COMPONENTS, IMAGE_PATH_RE, pathSlots, rewriteSlots, physicalPath, DAEMON_CWD_PREFIX, daemonCwdVerdict, ensureDaemonCwd, verbAt,
   // lane vault-login r22
-  hasVaultFillFlag, parseFillVaultArgs, parseSnapshotRefs,
+  hasVaultFillFlag, parseFillVaultArgs, parseSnapshotRefs, PEER_PART_REF,   // unit 2e's follow (r10646): the ONE shape of a part's ref (the peer table and the command read it here)
   // lane digit-zero: a fill / type / keyboard type read back; a key's code refused
   readBackPlan, keyNameVerdict,
   // B-fbbe (lane nl-mounts, r7903 / r7934): a browser we start always has a UTF-8 character type — THE ONE VERDICT

@@ -2054,6 +2054,68 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const f4 = w5d.rememberedTabOf(T);
     w5d.shutdown();
     ok(f0 === null && f1 === tidO && f2 === null && f3 === tidS && f4 === tidS, 'B-21cc (r2849 (5)): the snapshot\'s frame note is asked of a tab the watch knows WITHOUT a read — the last tab ack while no mover followed it, or the conversation\'s only tab; two tabs and no such ack, or a mover after it ⇒ none: silent rather than wrong', { f0, f1, f2, f3, f4 });
+    // UNIT 2e's FOLLOW (主开发 r10646 R1, R2): A PICTURE OF ONE PART READS THE HOLDER's SNAPSHOT BY THE FILL's OWN CONDITIONS, ON THESE
+    // REAL DIALOGS — the second law (a ref the holder did not see is refused, never resolved to another element) and the picture READS,
+    // never ADOPTS (a person's prepared fill lands after a linked picture)
+    {
+      const pr = (w, ref, tid, tgt = T) => w.pictureRefFor(tgt, ref)(tid);
+      const w7 = await worldD(Dm);
+      cur = { ok: true, targetId: tidS };
+      resetD(); await noteNow(w7, '@e5');
+      const fresh = pr(w7, '@e5', tidS), invented = pr(w7, '@e99', tidS);
+      await noteNow(w7, '@e6');
+      const older = pr(w7, '@e5', tidS), newer = pr(w7, '@e6', tidS);
+      const fl = await fillRef(w7, '@e6');   // the fill adopts the slot on tidS
+      const otherTab = pr(w7, '@e6', tidO), ownTab = pr(w7, '@e6', tidS);
+      resetD(); await noteNow(w7, '@e5');
+      fkD.navigate(tidS, SHOP + '?nav=1'); await sleepD(150);
+      const afterNav = pr(w7, '@e5', tidS);
+      fkD.navigate(tidS, SHOP); await sleepD(150); resetD();
+      await noteNow(w7, '@e5');
+      fkD.navigate(tidS, SHOP); await sleepD(150); resetD();   // a reload: the same address again
+      const afterReload = pr(w7, '@e5', tidS);
+      await noteNow(w7, '@e5');
+      await sleepD(3); w7.moveTab('tab-verb', { browserKey: T.browserKey });
+      const afterMove = pr(w7, '@e5', tidS);
+      await noteNow(w7, '@e5');
+      const asked = w7.pictureRefFor(T, '@e5'); await sleepD(3); w7.moveTab('tab-verb', { browserKey: T.browserKey });
+      const moverBetween = asked(tidS);   // a mover between the door's ask and the road's tab read
+      w7.shutdown();
+      const why = (x) => (x && x.ok ? 'OK' : x && x.why);
+      const got = { fresh: why(fresh), invented: why(invented), older: why(older), newer: why(newer), otherTab: why(otherTab), ownTab: why(ownTab), afterNav: why(afterNav), afterReload: why(afterReload), afterMove: why(afterMove), moverBetween: why(moverBetween) };
+      ok(fresh.ok && fresh.spec && fresh.spec.ref === '@e5' && fresh.spec.role === 'textbox' && fresh.spec.name === 'Password' && got.newer === 'OK' && got.ownTab === 'OK' && !!(fl && fl.ok)
+        && got.invented === 'no_ref' && got.older === 'no_ref' && got.otherTab === 'stale' && got.afterNav === 'stale' && got.afterReload === 'stale' && got.afterMove === 'stale' && got.moverBetween === 'stale',
+        'unit 2e (r10646 R1): THE SECOND LAW on the real dialogs — the holder\'s own newest ref on its own tab is read (its spec); a ref the holder did NOT see is refused, never resolved: one invented, an older snapshot\'s, another tab\'s (the slot adopted on its own), after a navigation, after a reload, after a tab move, and with a mover between the ask and the road\'s tab read', got);
+      // RED: the epoch check cut — the ref after a tab move is read as if the holder had seen it
+      const NOEPOCH = MD.load('src/server/browser-dialogs.js', anchored(bdD, "        if (s.epoch !== ep0 || ep0 !== ep1) return { ok: false, why: 'stale' };\n", '', 'no epoch'), 'u2e-no-epoch');
+      const wr = await worldD(NOEPOCH);
+      cur = { ok: true, targetId: tidS };
+      resetD(); await noteNow(wr, '@e5');
+      await sleepD(3); wr.moveTab('tab-verb', { browserKey: T.browserKey });
+      const rMove = pr(wr, '@e5', tidS);
+      wr.shutdown();
+      ok(!!(rMove && rMove.ok), 'RED (the epoch check cut): the ref of a snapshot taken before a tab move is read as the holder\'s — the leg above reads it', rMove);
+      // R2: THE PICTURE READS, IT NEVER ADOPTS — a fill prepared on tidS, a peer's picture of another conversation's snapshot there, the fill lands
+      const prep = async (Dmod) => {
+        const w = await worldD(Dmod);
+        cur = { ok: true, targetId: tidS };
+        const TP = { profileId: T.profileId, browserKey: 'bk-b21ccpeer' };
+        resetD(); await noteNow(w, '@e5');
+        const f0 = await fillRef(w, '@e5');   // the person's fill adopts its slot on tidS (prepared)
+        resetD();
+        await sleepD(3); await w.noteSnapshot(TP, { parsedRefs: REF('@e7'), since: Date.now() });
+        const peer = pr(w, '@e7', tidS, TP);   // the linked holder's picture of one part on the same tab
+        const f1 = await fillRef(w, '@e5');
+        const res = { f0: !!(f0 && f0.ok), peer: why(peer), f1: !!(f1 && f1.ok), landed: valOf(tidS) === PW_D };
+        resetD(); w.shutdown();
+        return res;
+      };
+      const r2 = await prep(Dm);
+      ok(r2.f0 && r2.peer === 'OK' && r2.f1 && r2.landed, 'unit 2e (r10646 R2): a person\'s fill prepared on a tab, a linked holder\'s picture of one part read on that same tab, the person\'s fill by its ref LANDS as prepared — the picture read the slot and wrote nothing a fill reads', r2);
+      const ADOPTS = MD.load('src/server/browser-dialogs.js', anchored(bdD, "      const ep1 = tabEpochOf(pid, bk).seq;\n      const s = snapSlots.get(slotKeyOf(pid, bk));\n", "      const ep1 = tabEpochOf(pid, bk).seq;\n      { const sv0 = snapshotForFill(w, target, e, { ep0, ep1 }); if (sv0.ok && sv0.refs && sv0.refs.specs) { const sp0 = sv0.refs.specs.get(key); if (sp0) return { ok: true, spec: { ref: sp0.ref, role: sp0.role, name: sp0.name, nth: sp0.nth } }; } }\n      const s = snapSlots.get(slotKeyOf(pid, bk));\n", 'adopting reader'), 'u2e-adopts');
+      const r2r = await prep(ADOPTS);
+      ok(r2r.peer === 'OK' && !r2r.f1 && !r2r.landed, 'RED (a reader that ADOPTS, as 66b90a635 did): the linked picture writes its refs on the tab and the person\'s prepared fill by its ref is refused — the leg above reads it', r2r);
+    }
     for (const r of copiesCensus(MD.files, MD.dir, REPO, { label: 'B-21cc r2849 controls: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   } finally {
     for (const w of wsD) { try { w.shutdown(); } catch { } }

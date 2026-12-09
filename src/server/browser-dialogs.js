@@ -6022,11 +6022,14 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     noteActiveTarget(w.profileId, target && target.browserKey, e.targetId);
     return { ok: true, refs: e.snapshotRefs };
   }
-  /** UNIT 2e (row B-98ea, lane lg-vault-file; 主开发 r10255 line 2, r10433): THE REF OF A PICTURE OF ONE PART, by the fill's own
-   *  adoption (snapshotForFill) — the conversation's NEWEST snapshot, only when it is of THE TAB the picture takes (`targetId`: the
-   *  keeper's own read), the tab epoch the same before that read (taken HERE, when the door asks) and after it, the tab not navigated
-   *  since the snapshot, and the ref one that snapshot names. No read of the page here. → (targetId) → { ok: true, spec: { ref, role,
-   *  name, nth } } | { ok: false, why: no_snapshot | stale | no_ref } — never an older snapshot, never a guess */
+  /** UNIT 2e (row B-98ea, lane lg-vault-file; 主开发 r10255 line 2, r10433, r10646 R1/R2): THE REF OF A PICTURE OF ONE PART — the
+   *  conversation's NEWEST snapshot, only for THE TAB the picture takes (`targetId`: the keeper's own read), by the fill's own conditions
+   *  (snapshotForFill's): ADOPTED — only on its own tab, the tab entry's refs being this very slot's, the tab not navigated since; PENDING —
+   *  the tab epoch the same when the door asks (taken HERE) and after the road read the tab, the tab one the note counted, not navigated
+   *  since. It READS and never ADOPTS (r10646 R2): nothing a fill reads is written — not the tab entry's refs, not the slot, not the active
+   *  target — so a linked asker's picture never makes a person's prepared fill fail. Its reach: the holder conversation's own slot and the
+   *  tabs of its lease. No read of the page. → (targetId) → { ok: true, spec: { ref, role, name, nth } } | { ok: false, why: no_snapshot |
+   *  stale | no_ref } — never an older snapshot, another tab's, one after a navigation, or one the asker invented */
   function pictureRefFor(target, ref) {
     const pid = String((target && target.profileId) || ''), bk = target && target.browserKey;
     const ep0 = tabEpochOf(pid, bk).seq, key = String(ref || '');
@@ -6035,12 +6038,22 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (!w || w.state !== 'open') return { ok: false, why: 'no_snapshot' };
       const e = pickScopedTabFor(w, target, { targetId: String(targetId || '') });
       if (!e) return { ok: false, why: 'stale' };
-      const sv = snapshotForFill(w, target, e, { ep0, ep1: tabEpochOf(pid, bk).seq });
-      if (!sv.ok) return { ok: false, why: 'stale' };
-      const refs = sv.refs;
-      if (!refs || !refs.specs) return { ok: false, why: 'no_snapshot' };
-      if ((refs.navSeq ?? 0) !== (e.navSeq || 0)) return { ok: false, why: 'stale' };
-      const sp = refs.specs.get(key);
+      const ep1 = tabEpochOf(pid, bk).seq;
+      const s = snapSlots.get(slotKeyOf(pid, bk));
+      if (!s) return { ok: false, why: 'no_snapshot' };
+      if (s.unknown) return { ok: false, why: 'stale' };
+      let specs = null;
+      if (s.tid) {
+        if (s.tid !== e.targetId) return { ok: false, why: 'stale' };
+        const r = e.snapshotRefs;
+        if (!r || r.seq !== s.seq || (r.navSeq ?? 0) !== (e.navSeq || 0)) return { ok: false, why: 'stale' };
+        specs = r.specs;
+      } else {
+        if (s.epoch !== ep0 || ep0 !== ep1) return { ok: false, why: 'stale' };
+        if (!s.navSeqs || !s.navSeqs.has(e.targetId) || s.navSeqs.get(e.targetId) !== (e.navSeq || 0)) return { ok: false, why: 'stale' };
+        specs = s.specs;
+      }
+      const sp = specs instanceof Map ? specs.get(key) : null;
       return sp ? { ok: true, spec: { ref: sp.ref, role: sp.role, name: sp.name, nth: sp.nth } } : { ok: false, why: 'no_ref' };
     };
   }

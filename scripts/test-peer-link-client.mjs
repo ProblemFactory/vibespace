@@ -431,7 +431,7 @@ await (async () => {
   const n1 = await run(New, ['screenshot', '@e3']), s1 = New.sent[New.sent.length - 1] || {};
   ok(n1.ok === true && J(JSON.parse(s1.body).argv) === J(['screenshot', '@e3']) && s1.bounds === 'picture' && s1.as === 'bytes', 'a side that states «ref» is asked the picture of one part, its ref whole, by the picture set in bytes mode', { ok: n1.ok, bounds: s1.bounds });
   const unworded = PPm.PART_CODES.filter((c) => PL.wordsOf(c).key === PL.UNKNOWN_CODE_WORDS);
-  ok(PPm.PART_CODES.length === 5 && unworded.length === 0 && PPm.PART_CODES.every((c) => /nothing was sent/.test(PL.wordsOf(c).key)), 'every code a part is refused by has this side\'s own sentence, each saying nothing was sent and what to ask instead (never the unknown-code fallback)', { unworded });
+  ok(PPm.PART_CODES.length === 6 && unworded.length === 0 && PPm.PART_CODES.every((c) => /nothing was sent/.test(PL.wordsOf(c).key)), 'every code a part is refused by has this side\'s own sentence, each saying nothing was sent and what to ask instead (never the unknown-code fallback)', { unworded });
   const bad = [];
   for (const c of PPm.PART_CODES) {
     New.answer = () => ({ ok: false, status: 409, sent: true, cut: false, body: Buffer.from(J({ ok: false, v: 1, code: c })), headers: { 'content-type': 'application/json' } });
@@ -439,6 +439,12 @@ await (async () => {
     if (r.ok || r.code !== c || typeof r.error !== 'string' || !r.error.length || r.picture) bad.push([c, r.code]);
   }
   ok(bad.length === 0, 'the owning side\'s refusal of a part reaches the agent by its own code and this side\'s words, nothing handed on', bad);
+  const BVm = require(path.join(REPO, 'src/browser-verbs.js')), PVm = require(path.join(REPO, 'src/browser-peer-verbs.js'));
+  const CLI2 = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
+  ok(PVm.PART_REF === BVm.PEER_PART_REF && CLIENT_SRC.includes("argv.slice(1).some((w) => PV.PART_REF.test(String(w)))") && !/argv\.length > 1 \? 'ref'/.test(CLIENT_SRC) && CLI2.includes('V.PEER_PART_REF.test(String(w))') && !CLI2.includes('/^@e\\d{1,6}$/'),   // stale-pins: kept (the old count rule's absence, checked on purpose)
+    'r10646: ONE SOURCE of a part\'s ref shape (src/browser-verbs.js PEER_PART_REF — the peer table\'s PART_REF is it, the command reads it); the asking side reads «a part» from that shape, never the count of words');
+  ok(CLI2.includes("code: 'peer_picture_order'") && /V\.PEER_PART_REF\.test\(String\(shot\[0\]\.word\)\)\) refuseLocally\(\{ code: 'peer_picture_order'/.test(CLI2) && JSON.stringify(BVm.pathSlots(['screenshot', 'part.png', '@e3']).filter((x) => x.kind === 'write' && !x.prefix).map((x) => x.word)) === '["@e3"]',
+    'r10646: «screenshot <file.png> @eN» (the two words turned) — the write frame takes the ref as the path, and the command refuses it HERE by name with the right order (peer_picture_order), nothing asked');
   const MUT = MC.load(CLIENT, anchored(CLIENT_SRC, " && (formOf(argv) !== 'ref' || r.forms.includes('ref'))", '', 'no ref form'), 'u2e-no-ref-form');
   const M = await linked({ answer: PAIRED({ verbs: ['read', 'screenshot'], forms: ['viewport'] }), mod: MUT });
   M.answer = PIC;
