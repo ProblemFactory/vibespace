@@ -35,9 +35,15 @@ const SHELLS = Object.freeze(['sh', 'ash', 'bash', 'dash', 'ksh', 'mksh', 'zsh',
 const LAUNCHERS = Object.freeze(['env', 'sudo', 'doas', 'su', 'nohup', 'setsid', 'nice', 'timeout', 'stdbuf', 'xargs', 'script', 'exec']);
 const ENV_REFUSED = Object.freeze(['PATH', 'NODE_OPTIONS']);
 const ENV_REFUSED_PREFIXES = Object.freeze(['LD_', 'DYLD_']);
+/** r10799 (主开发): VibeSpace's OWN names — its two prefixes — are never a tool's: refused at the write, by name. A path, a socket or a
+ *  config folder the tool needs (its config file's name, HOME) is what a connection is for: the declaration is the person's own and no
+ *  wall (law 2 — a plain command of the same user reads those files anyway). */
+const ENV_HUB_PREFIXES = Object.freeze(['VIBESPACE_', 'VS_']);
+/** r10800 / r10802 — why a declared name's value was held back at a hand-out (closed; the row's runtime fact `heldBack`) */
+const HELD_WHY = Object.freeze(['value_reads_as_secret']);
 /** The declared fields (a declaration carries nothing else); the runtime facts beside them, never from a request. */
 const DECLARED = Object.freeze(['kind', 'label', 'command', 'verbs', 'statusReading', 'approvalLine', 'approvalHost', 'env']);
-const RUNTIME = Object.freeze(['lastReading', 'waiters']);
+const RUNTIME = Object.freeze(['lastReading', 'waiters', 'heldBack']);
 const VERBS = Object.freeze(['status', 'signIn', 'renew', 'afterSignIn']);
 const READING = Object.freeze(['signedIn', 'signedOut', 'expiresAt', 'account', 'pendingLink']);
 /** How an expiry field states its instant: an ISO text, or a number of seconds or of milliseconds since the epoch. */
@@ -46,6 +52,24 @@ const BY = Object.freeze(['agent', 'job']);
 const VERDICTS = Object.freeze(['used', 'requested', ...REFUSALS]);
 /** What may produce a reading: an edit of any of these makes the last reading another command's (主开发 r6784 (4)). */
 const READING_SOURCES = Object.freeze(['command', 'verbs', 'statusReading', 'env']);
+
+/** THE ONE RULE FOR A DECLARED NAME (主开发 r10800 R2): the write, the status run, the sign-in run and the hand-out ask it — a name it
+ *  accepts is carried by all four (a cloud tool's profile name is exactly what a person declares) → null, or why not (the write says it) */
+function declaredName(n) {
+  if (typeof n !== 'string' || !ENV_RE.test(n)) return 'a plain environment name (letters, digits and _)';
+  if (secretName(n)) return `«${n}» names a secret: the hub hands a run no secret (a plain name only)`;
+  const u = n.toUpperCase();
+  if (ENV_REFUSED.includes(u) || ENV_REFUSED_PREFIXES.some((x) => u.startsWith(x))) return `«${n}» is the hub's to set: the run's PATH comes from your login shell, and a loader name changes what every program of the run loads`;
+  if (ENV_HUB_PREFIXES.some((x) => u.startsWith(x))) return `«${n}» is one of VibeSpace's own names (${ENV_HUB_PREFIXES.join(' / ')}): never a tool's`;
+  return null;
+}
+/** the declared names a run carries, each through declaredName, and their values as `env` (the hub's environment) holds them — a
+ *  name `env` lacks is left out (r10800 R2: the status run, the sign-in run and the hand-out read THIS) → { values: { NAME: value } } */
+function declaredValues(row, env) {
+  const values = {};
+  for (const n of (row && Array.isArray(row.env) ? row.env : [])) if (!declaredName(n) && env && Object.prototype.hasOwnProperty.call(env, n) && typeof env[n] === 'string') values[n] = env[n];
+  return { values };
+}
 
 const CTRL = /[\u0000-\u001f\u007f]/;
 const COMMAND_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;              // ONE plain program name: no path, no space (its path is the login shell's)
@@ -149,11 +173,7 @@ function validateDeclaration(input, { existing = null } = {}) {
   const host = hostOf(d.approvalHost); if (host.err) return host.err;
   const env = d.env === undefined || d.env === null ? [] : d.env;
   if (!Array.isArray(env) || env.length > LIMITS.env) return bad('env', `a list of at most ${LIMITS.env} plain names`);
-  for (const n of env) {
-    if (typeof n !== 'string' || !ENV_RE.test(n)) return bad('env', 'a plain environment name (letters, digits and _)');
-    if (secretName(n)) return bad('env', `«${n}» names a secret: the hub hands a run no secret (a plain name only)`);
-    if (ENV_REFUSED.includes(n.toUpperCase()) || ENV_REFUSED_PREFIXES.some((x) => n.toUpperCase().startsWith(x))) return bad('env', `«${n}» is the hub's to set: the run's PATH comes from your login shell, and a loader name changes what every program of the run loads`);
-  }
+  for (const n of env) { const why = declaredName(n); if (why) return bad('env', why); }   // THE ONE RULE (r10800 R2)
   const row = {
     kind: KIND, label: d.label, command: d.command, verbs,
     statusReading: { signedIn, signedOut, expiresAt, account: account.name, pendingLink: pendingLink.name },
@@ -238,16 +258,18 @@ function useLine({ at: t, conversation, connection, verdict, head = '', by = 'ag
   return { at: t, conversation: str(conversation).slice(0, LIMITS.word), connection, verdict, head: str(head).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, LIMITS.head), by };
 }
 
-/** The list's row for the person's own page: the declaration, its last reading and how many conversations wait. */
+/** The list's row for the person's own page: the declaration, its last reading, how many conversations wait, and the declared names
+ *  a hand-out held back (r10802: which name and why — NEVER the value; served with the row, drawn by U4's page) */
 function publicRow(row) {
   if (!row) return null;
-  return { id: row.id, ...declaredOf(row), lastReading: row.lastReading || null, waiting: Array.isArray(row.waiters) ? row.waiters.length : 0 };
+  return { id: row.id, ...declaredOf(row), lastReading: row.lastReading || null, waiting: Array.isArray(row.waiters) ? row.waiters.length : 0,
+    heldBack: Array.isArray(row.heldBack) ? row.heldBack.map((h) => ({ name: h.name, why: h.why, at: h.at })) : [] };
 }
 /** A fresh id from 6 random bytes the caller drew (PURE: the store hands the randomness). */
 function idOf(bytes) { const h = Array.from(bytes || [], (b) => (b & 255).toString(16).padStart(2, '0')).join(''); return /^[0-9a-f]{12}$/.test(h) ? `cn-${h}` : null; }
 
 module.exports = {
   KIND, LIMITS, REFUSALS, DECLARE_REFUSALS, LINK_REFUSALS, DECLARED, RUNTIME, VERBS, READING, INSTANT_UNITS, BY, VERDICTS, READING_SOURCES, ID_RE,
-  SHELLS, LAUNCHERS, ENV_REFUSED, ENV_REFUSED_PREFIXES,
+  SHELLS, LAUNCHERS, ENV_REFUSED, ENV_REFUSED_PREFIXES, ENV_HUB_PREFIXES, HELD_WHY, declaredName, declaredValues,
   validateDeclaration, declaredOf, readingKept, readStatus, linkVerdict, approvalOf, useLine, publicRow, idOf, hostOf,
 };

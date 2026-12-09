@@ -18,6 +18,10 @@
 //     wakes them). They live in the row (U1's runtime fact `waiters`, bounded by LIMITS.waiters): ONE writer (noteWaiter /
 //     noteArchived here), on the file through the store writer, the oldest leaving when it is full, and a conversation the person
 //     archived leaving every list (the sidebar's archive list, handed in at each user-state write — server.js onUserStateWrite).
+//   · r10800 / r10802 — THE HELD-BACK NAMES: the declared names whose value the door's hand-out held back (the value reads as a
+//     secret), and why — NEVER the value. ONE writer (noteHeldBack), once a name, through the store writer; an edit of the
+//     declaration clears it, and so does a hand-out whose values no longer read so. Served with the row (publicRow); no page draws it
+//     until U4's dialog.
 //   · A REMOVE drops the connection's grant rows FIRST, through the grants store's own writer, then the row (主开发 r6784 (5)): a
 //     failure of the grants leaves the row standing and says so — never a row gone with its grants left.
 const fs = require('fs');
@@ -37,7 +41,7 @@ class ConnectionsSync extends SyncStore {
   flush() { /* the store writer owns the file: nothing is pending here */ }
 }
 
-function create({ dataDir, wss = { clients: new Set() }, grants = null, writer = null, rand = () => crypto.randomBytes(6), log = console } = {}) {
+function create({ dataDir, wss = { clients: new Set() }, grants = null, writer = null, rand = () => crypto.randomBytes(6), log = console, now = () => Date.now() } = {}) {
   if (!dataDir) throw new Error('connections-store: dataDir is required');
   const FILE = path.join(dataDir, 'connections.json');
   const lifted = [];          // r7123: who is told after the store's load at a lift (the engine's skipped start pass)
@@ -64,7 +68,9 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       ? { signedIn: lr.signedIn, expiresAt: Number.isFinite(lr.expiresAt) ? lr.expiresAt : null, account: typeof lr.account === 'string' ? lr.account.slice(0, CM.LIMITS.account) : null, asOf: Number.isFinite(lr.asOf) ? lr.asOf : null }
       : null;
     const waiters = Array.isArray(r.waiters) ? r.waiters.filter((k) => typeof k === 'string' && k).slice(0, CM.LIMITS.waiters) : [];
-    return { id: r.id, ...v.row, lastReading, waiters };
+    const heldBack = Array.isArray(r.heldBack) ? r.heldBack.filter((h) => h && typeof h === 'object' && v.row.env.includes(h.name) && !CM.declaredName(h.name) && CM.HELD_WHY.includes(h.why))
+      .map((h) => ({ name: h.name, why: h.why, at: Number.isFinite(h.at) ? h.at : null })).slice(0, CM.LIMITS.env) : [];
+    return { id: r.id, ...v.row, lastReading, waiters, heldBack };
   }
   function load(doc) {
     for (const id of rows.keys()) sync.delete(id);
@@ -100,7 +106,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
 
   const api = {
     list: () => ({ connections: [...rows.values()].map(CM.publicRow), ...(unread() ? { unread: unread() } : {}), ...(kept.length ? { unreadable: kept.length } : {}) }),
-    get: (id) => { const r = rows.get(String(id)); return r ? { ...r, verbs: { ...r.verbs }, waiters: [...r.waiters] } : null; },
+    get: (id) => { const r = rows.get(String(id)); return r ? { ...r, verbs: { ...r.verbs }, waiters: [...r.waiters], heldBack: r.heldBack.map((h) => ({ ...h })) } : null; },
     /** A new declaration → its row, with no reading and no waiter yet. */
     declare(input) {
       if (!hold.writable('a declaration')) return Promise.resolve(heldRefusal());
@@ -109,7 +115,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       if (!v.ok) return Promise.resolve(v);
       const id = mintId();
       if (!id) return Promise.resolve({ ok: false, code: 'not_written', error: 'no fresh id could be drawn; nothing was written' });
-      const row = { id, ...v.row, lastReading: null, waiters: [] };
+      const row = { id, ...v.row, lastReading: null, waiters: [], heldBack: [] };
       rows.set(id, row); sync.set(id, mirror(row));
       return answer(row);
     },
@@ -120,7 +126,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       if (!was) return Promise.resolve({ ok: false, code: 'no_such_connection', error: 'no connection by that id' });
       const v = CM.validateDeclaration(input, { existing: was });
       if (!v.ok) return Promise.resolve(v);
-      const row = { id: was.id, ...v.row, lastReading: CM.readingKept(was, v.row) ? was.lastReading : null, waiters: was.waiters };
+      const row = { id: was.id, ...v.row, lastReading: CM.readingKept(was, v.row) ? was.lastReading : null, waiters: was.waiters, heldBack: [] };   // r10802: the declaration changed — what was held back goes
       rows.set(row.id, row); sync.set(row.id, mirror(row));
       return answer(row);
     },
@@ -156,6 +162,20 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       for (const r of rows.values()) { const keep = r.waiters.filter((c) => !gone.has(c)); if (keep.length !== r.waiters.length) { n += r.waiters.length - keep.length; r.waiters = keep; sync.set(r.id, mirror(r)); } }
       if (n) land();
       return n;
+    },
+    /** r10800 / r10802 — THE HELD-BACK NAMES, the door's hand-out's ONE writer: which declared name's value was held back and why —
+     *  NEVER the value; once a name (an entry standing with the same why is kept as it is, nothing written); [] = none held back now
+     *  (the value no longer reads as a secret) → true when the row changed */
+    noteHeldBack(id, list) {
+      const r = rows.get(String(id));
+      if (!r || !Array.isArray(list)) return false;
+      const was = new Map(r.heldBack.map((h) => [h.name, h]));
+      const next = list.filter((h) => h && r.env.includes(h.name) && CM.HELD_WHY.includes(h.why)).slice(0, CM.LIMITS.env)
+        .map((h) => { const o = was.get(h.name); return o && o.why === h.why ? o : { name: h.name, why: h.why, at: now() }; });
+      if (next.length === r.heldBack.length && next.every((h, k) => h === r.heldBack[k])) return false;
+      if (!hold.writable('a held-back name')) return false;
+      r.heldBack = next; sync.set(r.id, mirror(r)); land();
+      return true;
     },
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
     /** r7075: whether the store reads now, and the ids of the rows on disk it keeps unread — about these it says nothing */

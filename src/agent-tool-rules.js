@@ -94,6 +94,8 @@ const DESIGN_VERBS = Object.freeze(['new', 'add', 'check', 'sync', 'open', 'show
  *  user — uv / npm / flatpak) is held; `register` (lane app-register-model) DECLARES an app installed by other means — it
  *  executes nothing (the witness-match rule records it or files one For-you item). */
 const APP_VERBS = Object.freeze(['search', 'list', 'plan', 'install', 'remove', 'status', 'wait', 'register', 'docs', 'help']);
+/** vibespace-connection's pre-approved verbs (row B-2565 U3's follow, 主开发 r10800 R9): the reads and the ask — `run` is held */
+const CONNECTION_VERBS = Object.freeze(['list', 'status', 'request', 'help']);
 
 /** tool → the verbs pre-approved (null = every verb), the verbs held and why,
  *  and (`ask`) the held verbs the spawn ALSO names as ask rules — an ask rule
@@ -127,6 +129,10 @@ const AGENT_TOOL_RULES = Object.freeze([
     held: Object.freeze({ add: 'runs a user-level installer (uv / npm / an AppImage) as you, outside the approval the user gives in For you' }),
   }),
   Object.freeze({
+    tool: 'vibespace-connection', verbs: CONNECTION_VERBS, why: 'reads the connections the user opened to this conversation and asks the user to look at one — nothing runs',
+    held: Object.freeze({ run: 'runs an arbitrary command (`run <id> -- …`) as the child of a declared connection\'s tool, under the user\'s sign-in for that tool' }),
+  }),
+  Object.freeze({
     tool: 'vibespace-design', verbs: DESIGN_VERBS, why: 'drafts design artboards in the conversation\'s own folder and shows them in the Design window; publishing asks every time',
     held: Object.freeze({ publish: 'puts a design page under the user\'s name on this instance (--public = a link anyone can open) — it asks every time, like vibespace-page publish' }),
     ask: Object.freeze(['publish']),
@@ -146,7 +152,6 @@ const AGENT_TOOL_RULES = Object.freeze([
 /** `vibespace-*` agent tools that are never pre-approved, and why. */
 const HELD_TOOLS = Object.freeze({
   'vibespace-exit': 'runs an arbitrary command on another machine (`run <machine> -- …`), copies files to and from it (`pull` / `push`) or hands out its network',
-  'vibespace-connection': 'runs an arbitrary command (`run <id> -- …`) as the child of a declared tool\'s connection, under the user\'s sign-in for that tool',
   'vibespace-usage': 'the statusline command — the CLI runs it, never the agent',
   'vibespace-remote-keeper': 'the remote chat keeper — a VibeSpace process, never an agent verb',
   'vibespace-claude-subscription-login.mjs': 'the login helper — the user\'s act',

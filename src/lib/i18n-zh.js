@@ -17785,9 +17785,8 @@ export default {
   "Open it for what the tool said.": "打开它查看工具说了什么。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "{label}: VibeSpace restarted during this sign-in — its end was not seen": "{label}：这次登录进行中 VibeSpace 重启了——没有看到它的结束",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Open it to check the connection or to sign in again.": "打开它检查连接，或重新登录。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
-  "{label}: a run of the tool ended with an error — check its sign-in": "{label}：这个工具的一次运行以错误结束——请检查它的登录",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door
-  "A conversation’s run through VibeSpace’s command ended with an error, and the last reading cannot tell whether the sign-in still holds. Open it to check or to renew.": "一个对话通过 VibeSpace 的命令运行它时以错误结束，而上一次读取无法判断登录是否仍然有效。打开它检查或续期。",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door
-  "{label}: a conversation asks you to renew the sign-in": "{label}：一个对话请你续期登录",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door
+  "{label}: «{conversation}» asks you to renew the sign-in": "{label}：「{conversation}」请你续期登录",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door (r10800 R4: who asks)
+  "{label}: signed out — «{conversation}» asks you to sign in": "{label}：已退出登录——「{conversation}」请你登录",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door (r10800 R4: who asks, signed out)
   "It asked through VibeSpace’s command. Open it to check the connection or to renew.": "它是通过 VibeSpace 的命令提出的。打开它检查连接或续期。",   // row B-2565 «Connections» U3 (lane bl-windows): an agent's report through the connection door
   "Sign in…": "登录…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Open this connection’s sign-in: the approval page, the code, what the tool said, and its stop": "打开这个连接的登录：批准页面、验证码、工具的输出和停止按钮",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
