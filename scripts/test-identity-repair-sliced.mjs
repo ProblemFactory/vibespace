@@ -129,6 +129,20 @@ try {
     ok(cure.maxParses <= RR.ANCHOR_ROWS_A_TURN + 32 && cure.turns >= 46000 / RR.ANCHOR_ROWS_A_TURN, `THE BOUND: at most ${cure.maxParses} lines parsed in one turn (the bound ${RR.ANCHOR_ROWS_A_TURN}, and the turn's own reads of an account's three files), over ${cure.turns} turns — the file ${bytes} bytes`, cure);
     ok(red.maxParses >= 40000, `RED (the bound lifted: the file one chunk, every row one turn — the release's parse): ${red.maxParses} lines parsed in ONE turn`, red);
     console.log(`  · the loop's own trace, PRINTED, never judged (r10457: the law is judged by the lines a turn): the longest hold named 'identity-repair' — the cure ${cure.hold} ms, the release's parse ${red.hold} ms (the trace keeps a hold from 100 ms)`);
+    // 主开发 r10729: A PERSON's PRESS WAITS for the repair in flight, then runs its own — at this placed size, how long (printed)
+    {
+      const P = copyStore(S, 'bound-press');
+      const rowsOf = (dir) => fs.readdirSync(dir).reduce((n, f) => n + fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).length, 0);   // counted, never assumed
+      const t0 = performance.now(); let first = null;
+      await clockHeld(() => quiet(async () => {
+        await RR.prefetchAnchorRows(P.anchors);
+        const boot = RR.repairSidecarsByApiPhaseSliced({ dataDir: P.dataDir, accounts: P.accounts, id: 'identity-repair:boot', now: NOW });
+        const press = RR.repairSidecarsByApiPhaseSliced({ dataDir: P.dataDir, accounts: P.accounts, id: 'identity-repair:manual', now: NOW, step: (name, fn) => { if (first === null) first = performance.now(); return fn(); } });
+        const [, rp] = await Promise.all([boot, press]);
+        ok(rp && rp.id === 'identity-repair:manual' && rp.identities.length === P.ids.length, 'a press started with the boot\'s repair is answered by its own repair, after the boot\'s');
+      }));
+      console.log(`  · A PERSON's PRESS at this placed size (${rowsOf(P.anchors)} anchor rows, ${rowsOf(P.archive)} archive rows, ${P.ids.length} accounts): it waited ${Math.round((first ?? t0) - t0)} ms for the repair in flight, and was answered ${Math.round(performance.now() - t0)} ms after it was asked — printed, never judged`);
+    }
   }
 
   console.log('② THE OUTCOME UNCHANGED — the synchronous road and the sliced road over generated stores');
