@@ -6,11 +6,11 @@
  * converter hands each record its line), the live ones never did. Here a live card LEARNS its line from the transcript itself:
  *  · WHEN (r10702 (a)): at the TURN's END (the parse's `result`, and the device feed's twin) and AT NEED (a jump that meets a card
  *    with no line asks once, inside its own wait — routes/sessions.js `lines=1`). Never on a timer.
- *  · HOW (his law 1): the fold worker reads the keys of the lines past the resident's stamp (src/transcript-folds.js keysAt) and a
+ *  · HOW (主开发's law 1): the fold worker reads the keys of the lines past the resident's stamp (src/transcript-folds.js keysAt) and a
  *    line is placed ONLY when the record at it carries that very key, READ BACK by a parse — u: its top-level uuid; t: a tool_use
  *    block with that id; m: its message's id AND the card's own block (type, length, head). No order of the vendor's records is
  *    assumed: a key two lines carry, or none, places nothing.
- *  · NOTHING ON THE LOOP (his law 2): the walk and the parse run in the fold worker; the hub keeps a line on a card it already holds
+ *  · NOTHING ON THE LOOP (主开发's law 2): the walk and the parse run in the fold worker; the hub keeps a line on a card it already holds
  *    and no more (no column, no number of its own: the next walk starts past the highest line its cards hold, else at the stamp).
  *  · THE MARK (law 1): the stamp's inode is the file the resident was read from — a file that is not it (an adopted fork, a replaced
  *    file) places nothing. A PAIRED MACHINE's conversation places nothing (its road is closed since step one: the index road stays,
@@ -18,7 +18,7 @@
  *  · LAW 3, THE RE-KEY: a card keyed by its own bytes' hash (a typed prompt, `h:`) whose record lands is re-keyed to the record's
  *    key — the id a slab of the file gives it (`<prefix>:u:<uuid>`). A card whose answer a person still owes (a pending permission or
  *    ask) is left WHOLE, re-keyed at the first landing after it settles (r10702 (b): no alias, never two ids for one card).
- *  · ONE OP A LANDING (his law 4): `{op: 'lines', lines: {id: line}, rekeys: [{from, to}]}` through the conversation's normalizer —
+ *  · ONE OP A LANDING (主开发's law 4): `{op: 'lines', lines: {id: line}, rekeys: [{from, to}]}` through the conversation's normalizer —
  *    every page of the conversation gets it (the op ring); kb-api.md.
  * LAW 4, THE CARD KINDS: `kindOf` classes every card's key — FILE-BACKED (m:, u:, t:, a frame-stamped h:) or HUB-ONLY (s<seq>, an h:
  * with no record uuid, the fixed ids of the hub's own makers) — and test-card-lines holds every minting site to a row.

@@ -298,6 +298,7 @@
   "/api/search",
   "/api/search/status",
   "/api/self-update/status",
+  "/api/session-card-lines",
   "/api/session-history-gap",
   "/api/session-messages",
   "/api/session-options",

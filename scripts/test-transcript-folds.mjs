@@ -380,7 +380,7 @@ console.log('F14 the internal word');
     jsonlGapInfo: ['src/transcript-worker.js'], readJsonlLineRange: ['src/transcript-worker.js'],   // the ops' bodies (paged by runOp's head)
     scanJsonlUserTurns: ['src/adapters/codex.js', 'src/transcript-worker.js'],   // transcriptFolds' turnsIn; the userTurns op's body
     transcriptFolds: ['src/transcript-worker.js'],
-    jsonlGapInfoAsync: ['src/transcript-service.js'], readJsonlLineRangeAsync: ['src/transcript-service.js'], scanJsonlUserTurnsAsync: ['src/transcript-service.js'], transcriptFoldsAsync: ['src/transcript-service.js'],
+    jsonlGapInfoAsync: ['src/transcript-service.js'], readJsonlLineRangeAsync: ['src/transcript-service.js'], scanJsonlUserTurnsAsync: ['src/transcript-service.js'], transcriptFoldsAsync: ['src/server/card-lines.js', 'src/transcript-service.js'],
   };
   const found = {};
   for (const name of Object.keys(CALLERS)) found[name] = files.filter((f) => new RegExp(`(?:^|[^A-Za-z0-9_$])${name}\\(`, 'm').test(fs.readFileSync(path.join(REPO, f), 'utf8').replace(new RegExp(`(?:async )?function ${name}\\(`, 'g'), ''))).sort();
