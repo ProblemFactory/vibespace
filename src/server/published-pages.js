@@ -17,12 +17,12 @@
 // no frame-ancestor escape. Without that header this feature would be stored
 // XSS against the owner's own session. The canvas payload's own nested
 // preview iframes keep working (postMessage-only by design).
-const { readFault } = require('./read-refusal.js');   // B-a1c5 L7: a failed read into a reply, ONE listener
 const fs = require('fs');
 const FC = require('../fd-close.js');   // B-ddf3 unit 3 (r4634): a sync the file system does not do lands, said once (syncUnsupportedLands)
 const path = require('path');
 const DOOR = require('../mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const SR = require('../store-read.js');
+const { fileReader } = require('./file-reply.js');   // 主开发 r10528 (small): the file reply's helper loaded with this module — never read from disk on the hub's loop at a first request
 const HOLD = require('../store-read-hold.js');   // 主开发 r3005 (the content stores): published-pages.json under the store-read law
 const PAGES_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (v.pages === undefined || Array.isArray(v.pages)) && (v.gone === undefined || Array.isArray(v.gone));
 const HELD_CODE = 'pages_unread';
@@ -525,7 +525,7 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     res.setHeader('Content-Type', rec.mediaType);
     res.setHeader('Content-Length', String(st.size));
     res.setHeader('Content-Disposition', `${info.inline ? 'inline' : 'attachment'}; filename="${dispositionName(rec.name)}"`);
-    require('./file-reply.js').fileReader(fp, res).pipe(res);   // 主开发 r9801 (4): a public page whose file went between its stat and its open ends its answer, never the hub
+    fileReader(fp, res).pipe(res);   // 主开发 r9801 (4): a public page whose file went between its stat and its open ends its answer, never the hub
   }
 
   function serveRaw(req, res) {

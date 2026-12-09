@@ -11,6 +11,7 @@ const { execFileSync, spawn } = require('child_process');
 const { serviceEnv } = require('../agent-env.js');
 const { SYNC_FILE, SYNC_TREE } = require('../install-slot.js');   // B-bcb8 slice 1 (主开发 r5680): a copy's bytes synced on the machine it lands on — THAT file's data (a tree: its file system), never the machine
 const { childStarter } = require('../server/child-starter');   // the paste's clipboard reads start in the small process, never the hub (r1066)
+const { zipReply } = require('../server/file-reply.js');   // 主开发 r10528 R1: the zip download's end by the program's own law
 const multer = require('multer');
 
 const router = express.Router();
@@ -2586,13 +2587,13 @@ router.get('/api/download-zip', countWire, async (req, res) => {
   const base = path.basename(fp) || 'archive';
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(base)}.zip`);
-  const child = spawn('zip', ['-r', '-q', '-y', '-', base], { cwd: path.dirname(fp), stdio: ['ignore', 'pipe', 'ignore'] });
-  // 主开发 r10134 (d): a zip that fails — at its start, or ending non-zero after the headers went out — is never answered as whole: a 500
-  // before any header, else the reply DESTROYED (the client sees the cut). The pipe never ends the reply itself: the zip's own end does
-  child.on('error', () => { if (!res.headersSent) res.status(500).end(); else res.destroy(); });   // 主开发 r9801 (4): heard BEFORE its pipe is touched — a start that failed (a full file table) has no stdout
+  const child = spawn('zip', ['-r', '-q', '-y', '-', base], { cwd: path.dirname(fp), stdio: ['ignore', 'pipe', 'pipe'] });
+  // 主开发 r10528 R1 (its order r10134 (d) amended): the zip's end by ITS OWN law (src/server/file-reply.js zipReply) — its 18 is a FINISHED
+  // archive with files left out (delivered, the person told what it left out); any other non-zero end or a signal is a cut (destroyed, or
+  // a 500 with its reason before any header); heard BEFORE its pipe is touched (r9801 (4): a start that failed has no stdout). The pipe
+  // never ends the reply itself: the zip's own end does
+  zipReply(child, res, { base, notice: zipLeftOutNotice });
   if (child.stdout) child.stdout.pipe(res, { end: false });
-  child.on('close', (code) => { if (res.writableEnded || res.destroyed) return; if (code === 0) res.end(); else if (!res.headersSent) res.status(500).end(); else res.destroy(); });
-  res.on('close', () => { try { child.kill(); } catch {} });
 });
 
 // Extended properties: stat + optional recursive size/count for directories
@@ -2643,4 +2644,16 @@ router.__extractJournal = Object.freeze({
 // U7 (主开发 r7875 (1) / r8207 (10)): a file transfer IN FLIGHT is not quiet — a copy, a move or an extract running (this module's
 // own maps), an upload or a download (the count above; a resumable upload's piece and finish too, r8788); memory only, read by the pod update's quiet rule (src/server/pod-update-quiet-facts.js)
 router.transfersRunning = () => wireInFlight > 0 || [...transferOps.values(), ...extractOps.values()].some((o) => o && o.status === 'running');
+// 主开发 r10528 R1: a finished zip that left files out is SAID to the person — the hub's notice (a toast on every page of theirs, and its
+// history): how many, and the first names (file-made strings: the toast draws them as text). server.js hands its serverNotice here
+let fileNotice = null, zipSeq = 0;
+function zipLeftOutNotice(base, lo) {
+  if (typeof fileNotice !== 'function' || !lo) return;
+  const n = Number(lo.n) || 1, names = (lo.names || []).join(', ');
+  const key = names ? 'The zip of «{name}» was downloaded without {n} file(s) it could not read: {names}' : 'The zip of «{name}» was downloaded without {n} file(s) it could not read (the archive program did not name them)';
+  const text = key.replace('{name}', base).replace('{n}', String(n)).replace('{names}', names);
+  try { fileNotice(`zip-left-out-${Date.now()}-${++zipSeq}`, text, { level: 1, i18n: { key, params: { name: base, n, names } }, keep: false }); } catch { }
+}
+router.useNotice = (fn) => { fileNotice = typeof fn === 'function' ? fn : null; return router; };
+
 module.exports = router;

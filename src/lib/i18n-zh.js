@@ -2473,6 +2473,8 @@ export default {
   "Destination folder (under current directory)": "目标文件夹（位于当前目录下）",
   "Download": "下载",
   "Download as Zip": "下载为 Zip",
+  "The zip of «{name}» was downloaded without {n} file(s) it could not read: {names}": "«{name}» 的 zip 已下载，但缺少 {n} 个无法读取的文件：{names}",
+  "The zip of «{name}» was downloaded without {n} file(s) it could not read (the archive program did not name them)": "«{name}» 的 zip 已下载，但缺少 {n} 个无法读取的文件（打包程序没有列出它们的名字）",
   "Drop folders here": "将文件夹拖放到此处",
   "Duplicate": "创建副本",
   "Duplicate failed": "创建副本失败",
