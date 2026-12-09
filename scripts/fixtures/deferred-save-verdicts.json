@@ -1350,5 +1350,10 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > becomeCopy · dirty = true",
   "verdict": "none",
   "why": "the next start judges again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > readPaths · dirty = true",
+  "verdict": "none",
+  "why": "the next start judges again"
  }
 ]

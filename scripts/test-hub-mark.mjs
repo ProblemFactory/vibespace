@@ -17,9 +17,10 @@
 // conversation's own browser on the real driver: the box row (its file and fences in the unit's line).
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
+import { gitEnvFrom } from './git-env.mjs';   // 主开发 r10448 (b): the release's own tree, read from git
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
@@ -71,13 +72,17 @@ process.on('exit', () => { fake.reap(); for (const c of holders) { try { c.kill(
   const noTwice = M.load('src/hub-mark.js', anchored(src, "    if (holder === true && !self) return { kind: 'twice',", "    if (false) return { kind: 'twice',", 'one folder twice'), 'notwice');
   ok(noTwice.hubVerdict({ here, idDoc: { id, path: here }, claim: { path: here, pid: 9 }, holder: true }).kind === 'mine', 'RED (no twice): a second start of one folder reads as its own — the twice row is red on it');
   // THE PROOF of one record
-  const facts = (o = {}) => ({ procless: false, alive: (pid) => (o.alive && pid in o.alive ? o.alive[pid] : false) /* null = cannot be told, kept */, configOf: (pid) => (o.cfg || {})[pid] ?? null, outputOf: (pid) => (o.out || {})[pid] ?? null, sameConfig: (pid, f) => (o.same && pid in o.same ? o.same[pid] : String(f).startsWith('/d/here/browser-env/')), sameOutput: (pid, f) => (o.same && pid in o.same ? o.same[pid] : String(f).startsWith('/d/here/browser-env/')), namesHere: (f) => String(f).startsWith('/d/here/browser-env/'), ...(o.over || {}) });   // r10248 (1): «same» is the file's own fact (device + inode); the text only names
+  const facts = (o = {}) => ({ procless: false, alive: (pid) => (o.alive && pid in o.alive ? o.alive[pid] : false) /* null = cannot be told, kept */, configOf: (pid) => (o.cfg || {})[pid] ?? null, outputOf: (pid) => (o.out || {})[pid] ?? null, configHere: (f) => (o.here && f in o.here ? o.here[f] : String(f).startsWith('/d/here/browser-env/')), sameOutput: (pid, f) => (o.same && pid in o.same ? o.same[pid] : String(f).startsWith('/d/here/browser-env/')), namesHere: (f) => String(f).startsWith('/d/here/browser-env/'), ...(o.over || {}) });   // r10448: configHere / sameOutput → true | false | null (null: read off the loop at the start)   // r10248 (1): «same» is the file's own fact (device + inode); the text only names
   const P = (rec, kind, f, myId = id) => HM.recordProof(rec, { myId, kind, facts: f });
   const rows = [
     ['stamped with this hub', P({ hub: id, pid: 5 }, 'mine', facts({ alive: { 5: true } })), (v) => v.own && !v.stamp],
     ['stamped with another hub', P({ hub: 'hzzzzzzzzzz', pid: 5 }, 'mine', facts({ alive: { 5: true } })), (v) => !v.own && v.whose === 'another'],
     ['stamped with another hub, its processes gone: kept as read, never set aside (its stamp keeps every door off it)', P({ hub: 'hzzzzzzzzzz', pid: 5 }, 'mine', facts()), (v) => v.own && !v.stamp],
-    ['unstamped, no start recorded (its identity unreadable): its daemon\'s own fact decides', P({ pid: 5 }, 'mine', facts({ alive: { 5: null }, cfg: { 5: '/d/here/browser-env/m.json' } })), (v) => v.own && v.stamp],
+    ['r10448 M2: unstamped on the driver road, its start not recorded or not read: UNPROVEN — the recorded process must be read alive, number AND start', P({ pid: 5 }, 'mine', facts({ alive: { 5: null }, cfg: { 5: '/d/here/browser-env/m.json' } })), (v) => !v.own && v.whose === 'unproven'],
+    ['r10448 M2: unstamped, its daemon names a config by ANOTHER path, not read yet: this hub\'s to act on by NO identity (foreign path), read off the loop', P({ pid: 5 }, 'mine', facts({ alive: { 5: true }, cfg: { 5: '/link/browser-env/m.json' }, here: { '/link/browser-env/m.json': null } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
+    ['r10448 M2: that path READ — its folder IS this data folder by real path: proven, stamped (no file time asked)', P({ pid: 5 }, 'mine', facts({ alive: { 5: true }, cfg: { 5: '/link/browser-env/m.json' }, here: { '/link/browser-env/m.json': true } })), (v) => v.own && v.stamp],
+    ['r10448 (3): unstamped attach-road Chrome whose link names THIS folder, its file not read yet: no identity acted on (foreign path)', P({ pid: 5, launch: 'attach' }, 'mine', facts({ alive: { 5: true }, out: { 5: '/d/here/browser-env/attach/bp-1.log' }, same: { 5: null } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
+    ['r10448 (3): an attach-road link naming ANOTHER place is never followed to its file (words first): another\'s, sameOutput never asked', P({ pid: 5, launch: 'attach' }, 'mine', facts({ alive: { 5: true }, out: { 5: '/d/other/browser-env/attach/bp-1.log' }, over: { sameOutput: () => { throw new Error('followed a link naming another place'); } } })), (v) => !v.own && v.whose === 'another'],
     ['unstamped, its processes gone (nothing to prove): this hub\'s, stamped', P({ pid: 5 }, 'mine', facts()), (v) => v.own && v.stamp],
     ['unstamped and dead under a COPY: never stamped (the mark\'s door gets no copied record)', P({ pid: 5 }, 'copy', facts()), (v) => v.own && !v.stamp],
     ['unstamped, its daemon names THIS data folder\'s config: proven', P({ pid: 5 }, 'mine', facts({ alive: { 5: true }, cfg: { 5: '/d/here/browser-env/machine-bp-1.json' } })), (v) => v.own && v.stamp],
@@ -220,6 +225,12 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const B = await actsOfB(K, DB, A);
   ok(B.mark && B.mark.kind === 'mine' && B.held && B.held.whose === 'another' && [A.D, fs.realpathSync(A.D)].includes(B.held.other) && untouched(B),
     'A COPY WITH NO STAMP (release-shaped): its record is proven by the process — A\'s daemon names A\'s data folder\'s config, so it is ANOTHER VibeSpace\'s (its folder named), set aside; nothing of A\'s touched', B);
+  // 主开发 r10448 M2, found by this row at the follow's first heavy read: a record held after the path reads carries no path mark (the
+  // reads' close held every record still marked «path» again as «not read»: another VibeSpace's turned unproven, its folder unnamed)
+  const markKept = MK.load('src/server/browser-keeper.js', anchored(kSrc, '      delete rec.foreign;   // 主开发 r10448 M2: a set-aside record is told by its held field alone — a path mark left on it was held again «not read» by the path reads\' close, losing whose it is\n', '', 'the held record\'s path mark'), 'mark-kept');
+  const DBm = copyOf(A.D, 'unstamped-mark'); fs.rmSync(path.join(DBm, 'browser-env', HM.ID_FILE), { force: true }); fs.writeFileSync(path.join(DBm, 'browser-profiles.json'), JSON.stringify(doc));
+  const Rm = await actsOfB(markKept, DBm, A);
+  ok(!!Rm.held && Rm.held.whose === 'unproven' && Rm.held.other === null, 'RED (the path mark left on a held record) — the path reads\' close holds it again «not read»: another VibeSpace\'s turns unproven, its folder unnamed; the release-shaped copy row is red on it', Rm.held);
   const MH = mutantCopies('hub-mark-trust', REPO), hSrc = fs.readFileSync(path.join(REPO, 'src/hub-mark.js'), 'utf8');
   const trustFile = MH.write('src/hub-mark.js', anchored(hSrc, "    const cfg = facts.configOf(r.pid);\n", "    return { own: true, stamp: true, why: 'RED' };\n    const cfg = facts.configOf(r.pid);\n", 'the daemon\'s fact'), 'trust');
   const trustK = MK.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(trustFile)})`, 'the keeper asks the one mark'), 'trust');
@@ -408,7 +419,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
 }
 // MUST 2 (PURE): while the verdict is not settled, a dead record stamped with THIS id is foreign, as the unstamped one is
 {
-  const id = HM.mintHubId(), facts = { procless: false, alive: () => false, configOf: () => null, outputOf: () => null, sameConfig: () => false, sameOutput: () => false, namesHere: () => false };
+  const id = HM.mintHubId(), facts = { procless: false, alive: () => false, configOf: () => null, outputOf: () => null, configHere: () => false, sameOutput: () => false, namesHere: () => false };
   const v = HM.recordProof({ hub: id, pid: 5, starttime: 1 }, { myId: id, kind: 'doubt', facts });
   const w = HM.recordProof({ hub: id, pid: 5, starttime: 1 }, { myId: id, kind: 'mine', facts });
   ok(v.own === true && v.foreign === 'doubt' && w.foreign == null, 'MUST 2: in the doubt (and while away) a dead record stamped with this id is FOREIGN — the shared id proves nothing until a move is proven; under «mine» it is this hub\'s', { doubt: v, mine: w });
@@ -490,16 +501,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   const Rd = await stalled(over, 'dr');
   ok(Rd.kind === 'mine' && Rd.code == null, 'RED (the claim overwritten on EEXIST, as it stood) — both starts own the folder; the (d) leg is red on it', Rd);
 }
-// THE ONE DOOR's CENSUS (r10136): no call of either verdict, and no scan by the mark, outside the one door of a folder's holder
-{
-  const doorAt = kSrc.indexOf("  // ══ THE ONE DOOR OF A FOLDER's HOLDER"), doorEnd = kSrc.indexOf('  function reapOrphan(rec, seenBy) {');
-  const calls = (t) => [...t.matchAll(/\bB\.(?:profileLockVerdict|lockVerdict)\(|\bF\.markedBrowsers\(/g)].map((m) => m.index);
-  const outside = (t, a, b) => calls(t).filter((i) => i < a || i > b);
-  ok(doorAt > 0 && doorEnd > doorAt && calls(kSrc).length >= 4 && outside(kSrc, doorAt, doorEnd).length === 0, `THE ONE DOOR's CENSUS (r10136): every verdict of a folder's holder (${calls(kSrc).length} calls) and the scan by a conversation's mark live inside the one door that computes the holder's witness — none outside it`, { doorAt, doorEnd, outside: outside(kSrc, doorAt, doorEnd) });
-  const planted = kSrc.slice(0, doorAt) + '  const stray = (x) => B.profileLockVerdict(x);\n' + kSrc.slice(doorAt);
-  const pAt = planted.indexOf("  // ══ THE ONE DOOR OF A FOLDER's HOLDER"), pEnd = planted.indexOf('  function reapOrphan(rec, seenBy) {');
-  ok(outside(planted, pAt, pEnd).length === 1, 'RED CONTROL: a verdict asked outside the one door is counted — the census is red on it');
-}
+// THE ONE DOOR's CENSUS (r10136) runs in the FAST test-browser-keeper (主开发 r10448 (6): a lane's fast gate reads it)
 
 // MUST 5: THE ORPHAN DOOR — each folder's kind (held / another / unmarked / orphan), and a folder a live process holds is never set aside
 {
@@ -643,39 +645,7 @@ const ID1 = HM.mintHubId(), ID2 = HM.mintHubId();
   const noPair = MU.load('src/browser-profiles.js', anchored(bpSrc, '  const pair = sw ? [mark, sw] : [mark];', '  const pair = [mark];   /* RED: the mark without the switch */', 'the pair'), 'no-pair');
   ok(!String(noPair.launchTail(['--a'], 'bp-1', { hub: ID1 })).includes('--vibespace-hub'), 'RED (a tail that drops the switch) — the pair leg is red on it');
 }
-// ── r10240 (2): WHERE THE MARK RIDES, THE SWITCH RIDES — a census of every maker's call over src/ (a list with the mark and no switch is red) ──
-const pairCensus = (files) => {
-  const out = [];
-  for (const [rel, text] of files) {
-    for (const m of text.matchAll(/\b(generatedConfig(?:Parts)?|launchTail|attachArgv)\(/g)) {
-      const before = text.slice(Math.max(0, m.index - 12), m.index);
-      if (/function\s+$/.test(before)) continue;   // a definition, not a call
-      let i = m.index + m[0].length, d = 1; while (i < text.length && d > 0) { const c = text[i]; if (c === '(') d++; else if (c === ')') d--; i++; }
-      const call = text.slice(m.index, i), name = m[1];
-      const marks = name === 'launchTail' ? !/^launchTail\([^,]+,\s*null\b/.test(call) : /\bmark:/.test(call);
-      if (marks && !/\bhub\b/.test(call)) out.push(`${rel}: ${call.slice(0, 120)}`);
-    }
-  }
-  return out;
-};
-{
-  const srcFiles = (dir) => fs.readdirSync(path.join(REPO, dir)).filter((n) => n.endsWith('.js')).map((n) => [`${dir}/${n}`, fs.readFileSync(path.join(REPO, dir, n), 'utf8')]);
-  const all = [...srcFiles('src'), ...srcFiles('src/server'), ...srcFiles('src/routes')];
-  const bad = pairCensus(all);
-  const calls = all.reduce((n, [, t]) => n + (t.match(/\b(?:generatedConfig(?:Parts)?|launchTail|attachArgv)\(/g) || []).length, 0);
-  ok(bad.length === 0 && calls >= 8, `U3 THE PAIR's CENSUS (r10240 (2)): every list that carries the mark carries this hub's switch beside it — the generated and sanctioned configs, a sub-agent's file, an engine's args, the attach road, the conversation's own (${calls} calls read)`, bad);
-  ok(pairCensus([['src/zz-planted.js', "  cfg.args = B.launchTail(cfg.args, key, { quiet: true });\n  const av = AT.attachArgv({ profileDir: d, mark: B.keeperMarkArg(id) });"]]).length === 2, 'CONTROL (planted): a launch tail and an attach argv carrying the mark without the switch are each found — RED');
-  // r10240 (3): THE ID IS NO SECRET AND OPENS NOTHING — no reader of it takes it as proof of WHO ASKS: the parser's one caller is the
-  // keeper's door; no route, no auth, no agent door names the switch or the hub's switch id
-  const callsOf = (re) => all.filter(([, t]) => re.test(t)).map(([r]) => r);
-  const parserAt = callsOf(/\bhubMarksOf\(/), doorAt = kSrc.indexOf("  // ══ THE ONE DOOR OF A FOLDER's HOLDER"), doorEnd = kSrc.indexOf('  function reapOrphan(rec, seenBy) {');
-  const keeperCalls = [...kSrc.matchAll(/\bhubMarksOf\(/g)].map((m) => m.index);
-  const asks = callsOf(/vibespace-hub|\bHUB_MARK\b|\bhubSwitch\(|\bhubMarksOf\(/).filter((r) => /^src\/(routes\/|agent-routes|auth|server\/automation|server\/vault|write-origin)/.test(r));
-  ok(parserAt.every((r) => ['src/browser-profiles.js', 'src/server/browser-keeper.js', 'src/browser-facts.js'].includes(r)) && keeperCalls.length >= 1 && keeperCalls.every((i) => i > doorAt && i < doorEnd) && asks.length === 0,
-    'U3 THE ID OPENS NOTHING (r10240 (3)): its one parser is read by the keeper\'s door (and the start scan\'s reader), never by a route, an auth door, an agent\'s door or the vault — a search with its control below', { parserAt, asks });
-  const plantedAsk = [['src/routes/zz-planted.js', "router.get('/x', (req) => { if (B.hubMarksOf(req.headers['x-cmd']).includes(k.hubSwitch())) grant(); });"]];
-  ok(plantedAsk.filter(([r, t]) => /vibespace-hub|\bHUB_MARK\b|\bhubSwitch\(|\bhubMarksOf\(/.test(t) && /^src\/(routes\/|agent-routes|auth)/.test(r)).length === 1, 'CONTROL (planted): a route that takes the id as who asks is found by the same search — RED');
-}
+// THE PAIR's CENSUS (r10240 (2)) and THE ID OPENS NOTHING (r10240 (3)) run in the FAST test-browser-keeper (主开发 r10448 (6))
 // the start scan, in a suite: THIS run's own processes only (the test machine's whole table is never this suite's)
 const realScan = BF.keeperMarkedBrowsers;
 const ownPids = () => new Set(holders.map((c) => c.pid));
@@ -698,8 +668,8 @@ const swScene = async (Kmod, tag, which) => {
 {
   const own = await swScene(K, 'own', 'own'), other = await swScene(K, 'other', 'other'), none = await swScene(K, 'none', 'none');
   ok(own.settled && own.started && own.holderGone && own.listed.length === 0, 'U3 AFTER THE UPDATE: a holder carrying THIS hub\'s id beside the profile\'s mark is proven by its own command line — the start ENDS it (as the release did) and launches; nothing listed', own);
-  ok(!other.started && other.code === 'profile_locked' && !other.holderGone && other.endable && other.listed.length === 1 && !JSON.stringify(other.listed).match(/"pid"/) && other.end && other.end.result === 'ended' && other.goneAfterEnd,
-    'U3: a holder carrying ANOTHER id beside the mark proves nothing here — refused by name, left running, kept and LISTED (it stands in this hub\'s way; the list names no number), and the person\'s End ends exactly it', other);
+  ok(!other.started && other.code === 'profile_locked' && !other.holderGone && other.endable && other.listed.length === 1 && other.listed[0].whose === 'another' /* r10448 (5): said as another VibeSpace's */ && !JSON.stringify(other.listed).match(/"pid"/) && other.end && other.end.result === 'ended' && other.goneAfterEnd,
+    'U3: a holder carrying ANOTHER id beside the mark proves nothing here — refused by name, left running, kept and LISTED as ANOTHER VibeSpace\'s (主开发 r10448 (5): its own command line said so) (it stands in this hub\'s way; the list names no number), and the person\'s End ends exactly it', other);
   ok(!none.started && none.code === 'profile_locked' && !none.holderGone && none.mine && none.endable && /cannot prove it started/.test(none.words) && /End it from its row/.test(none.words) && !/\bpid\b/.test(none.words) && none.listed.length === 1 && none.goneAfterEnd,
     'U3 AN OLD MARK (no switch: a browser from before the update) is unproven, never own — refused with true words (r10240 (4): a VibeSpace browser this one cannot prove; the End offered where it is promised), kept, listed, ended by the press', none);
   const loose = MU.load('src/server/browser-keeper.js', anchored(kSrc, '    return hubs.length === 1 && hubs[0] === id && B.keeperMarksOf(h.cmdline).includes(String(mark));', '    return hubs.length === 1 && B.keeperMarksOf(h.cmdline).includes(String(mark));   /* RED: the id not compared */', 'the id compared'), 'id-loose');
@@ -728,7 +698,7 @@ const windowScene = async (Kmod, tag) => {
 {
   const W1 = await windowScene(K, 'w');
   ok(W1.kind === 'doubt' && W1.sameId && W1.switchB === null && W1.holderAlive === true, 'r10240 (1) THE WINDOW BEFORE THE ANSWER: the copy\'s hub in the doubt carries the original\'s id, writes no switch and believes none — its start meets the original\'s live browser carrying THE SAME id and ends NOTHING of it', W1);
-  const believes = MU.load('src/server/browser-keeper.js', anchored(kSrc, "  const hubSwitch = () => (typeof hubSwitchOf === 'function' ? (hubSwitchOf() || null) : HMK.settledKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);", "  const hubSwitch = () => (typeof hubSwitchOf === 'function' ? (hubSwitchOf() || null) : HMK.isHubId(hub.id) ? hub.id : null);   /* RED: the switch believed while unsettled */", 'the settled switch'), 'unsettled-believed');
+  const believes = MU.load('src/server/browser-keeper.js', anchored(kSrc, "  const hubSwitch = () => (typeof hubSwitchOf === 'function' ? (hubSwitchOf() || null) : HMK.ownIdKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);", "  const hubSwitch = () => (typeof hubSwitchOf === 'function' ? (hubSwitchOf() || null) : HMK.isHubId(hub.id) ? hub.id : null);   /* RED: the switch believed while unsettled */", 'the settled switch'), 'unsettled-believed');
   const W2 = await windowScene(believes, 'w-red');
   ok(W2.holderAlive === false, 'RED (the switch believed in that window) — the copy ENDS the original\'s browser; the window leg is red on it', W2);
 }
@@ -783,7 +753,7 @@ const loadScene = async (Kmod, tag, { outName = null, afterSpawn = null, rename 
   const removed = (f) => { fs.unlinkSync(f); fs.writeFileSync(f, 'a file put back at the same place\n'); };
   const LA = await loadScene(K, 'a', { afterSpawn: removed });
   ok(LA.held === 'unproven' && !LA.stamped && LA.holderAlive, 'r10248 (1), (A) THROUGH THE LOAD: a recorded Chrome holding a REMOVED file whose place was re-occupied is NOT this folder\'s (the same name, another file) — set aside unproven, never adopted, never stamped', LA);
-  const nameFacts = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    sameOutput: (pid, out) => { const place = placeOf(out); return !!place && sameFileStat(statOf(`/proc/${pid}/fd/1`), statOf(place)); },", "    sameOutput: (pid, out) => String(out).replace(/ \\(deleted\\)$/, '').startsWith(CONFIG_DIR + path.sep),   /* RED: a name, the kernel's word stripped */", 'the same output file'), 'load-name');
+  const nameFacts = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    sameOutput: (pid, out) => { const k = `${pid}|${out}`; return pathReads.outs.has(k) ? pathReads.outs.get(k) : null; },", "    sameOutput: (pid, out) => String(out).replace(/ \\(deleted\\)$/, '').startsWith(CONFIG_DIR + path.sep),   /* RED: a name, the kernel's word stripped */", 'the same output file'), 'load-name');
   const LAr = await loadScene(nameFacts, 'a-red', { afterSpawn: removed });
   ok(LAr.stamped === true && LAr.held === null, 'RED (the load proves by the NAME — the follow\'s fact) — the removed file\'s holder is adopted and stamped; the (A) load leg is red on it', LAr);
   const LN = await loadScene(K, 'named', { outName: 'x.log (deleted)' });
@@ -841,6 +811,177 @@ const doorScene = async (Kmod, tag) => {
   const noScan = MU.load('src/server/browser-keeper.js', anchored(kSrc, "        noteUnproven({ pid: h.pid, start: h.starttime, profileId: p ? p.id : null, mark,", "        if (false) noteUnproven({ pid: h.pid, start: h.starttime, profileId: p ? p.id : null, mark,", 'the start scan\'s listing'), 'no-scan');
   const DOr = await doorScene(noScan, 'c-red');
   ok(DOr.again === 0, 'RED (the list made from the doors alone, in memory) — after a restart the leak has no door; the (C) leg is red on it', DOr);
+}
+// ── 主开发 r10448 M1: A COPY JUDGED AT ITS LOAD WRITES AND BELIEVES ITS OWN ID — the original's next start lists nothing of its browsers ──
+const copyIdScene = async (Kmod, tag) => {
+  const { D: DA, k: kA } = await freshKeeper(K, 'cid-a-' + tag);   // the original, running (its claim held by this process)
+  const P = kA.createProfile({ label: `CID ${tag}` }, { owner: { kind: 'instance', id: null } }); flush();
+  const DB = copyOf(DA, 'cid-' + tag);
+  const kB = mk(Kmod, DB); await kB._facts.probeVersion(); kB.list();
+  const mB = kB.hubMark(), swB = kB.hubSwitch();
+  // the browser the copy starts carries what its launch tail writes (the product's one maker, the copy's own switch)
+  const tail = BP.launchTail([], P.id, { hub: swB, quiet: false });
+  const h = await holderOf(P.dir, P.id, null, tail.filter((x) => /^--vibespace-hub=/.test(String(x))));
+  kB.shutdown(); kA.shutdown(); flush();
+  const kA2 = mk(K, DA); await kA2.boot(); await kA2.scanAtStart();   // the original's next start (an update)
+  const out = { kind: mB.kind, swB, idB: mB.id, idA: kA2.hubMark().id, carried: !!swB && tail.includes(BP.hubMarkArg(swB)), listed: kA2.unprovenBrowsers().length, alive: alive(h.pid) };
+  h.kill(); kA2.shutdown(); flush();
+  return out;
+};
+{
+  const CI = await copyIdScene(K, 'm1');
+  ok(CI.kind === 'copy' && !!CI.swB && CI.swB === CI.idB && CI.idB !== CI.idA && CI.carried && CI.listed === 0 && CI.alive,
+    '主开发 r10448 M1: a copy judged «copy» at its LOAD writes ITS OWN fresh id beside the mark (it is that hub\'s alone) — the original\'s next start lists NOTHING of the copy\'s healthy browser, which runs on', CI);
+  const settledOnly = MU.load('src/server/browser-keeper.js', anchored(kSrc, 'HMK.ownIdKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);', 'HMK.settledKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);   /* RED: the switch for mine and new only */', 'the id its own alone'), 'm1-settled-only');
+  const CIr = await copyIdScene(settledOnly, 'm1-red');
+  ok(CIr.listed === 1, 'RED (the switch written for «mine» and «new» only, as the merged unit stood) — the load-copy\'s browser carries the mark and no id, and the original\'s start scan offers the person an End for it; the M1 leg is red on it', CIr);
+}
+
+// ── 主开发 r10448 (2): THE LIST's ROW NAMES ARE NOT REUSED ACROSS A RESTART — a page left open names run 1's row; run 2 answers «this list changed» ──
+const namesScene = async (Kmod, tag) => {
+  const { D, k } = await freshKeeper(Kmod, 'names-' + tag);
+  const dX = path.join(HOME, '.agent-browser', `names-${tag}-${++seq}`);
+  const X = await holderOf(dX, 'bk-0000a1a1');
+  await k.scanAtStart(); const t1 = (k.unprovenBrowsers()[0] || {}).token || null;
+  k.shutdown(); flush();
+  const k2 = mk(Kmod, D); await k2.boot(); await k2.scanAtStart();
+  const names2 = k2.unprovenBrowsers().map((e) => e.token);
+  const press = t1 ? await k2.endUnproven(t1) : null;
+  const out = { t1, names2, reused: names2.includes(t1), press, xAlive: alive(X.pid) };
+  X.kill(); k2.shutdown(); flush();
+  return out;
+};
+{
+  const NM = await namesScene(K, 'n');
+  ok(!!NM.t1 && NM.names2.length === 1 && !NM.reused && !!NM.press && NM.press.ok === false && NM.press.code === 'list_changed' && NM.xAlive,
+    '主开发 r10448 (2): the list\'s row names are never reused across a restart — the name a page shows from the last run names no row of this one: a press on it answers «this list changed» and ends nothing', NM);
+  const counted = MU.load('src/server/browser-keeper.js', anchored(kSrc, 'token: was ? was.token : `u${unprovenRun}${++unprovenSeq}`,', 'token: was ? was.token : `u${++unprovenSeq}`,   /* RED: a count from one each run */', 'the run-unique name'), 'names-counted');
+  const NMr = await namesScene(counted, 'n-red');
+  ok(NMr.reused === true, 'RED (row names counted from one each run, as the merged unit stood) — run 1\'s name names a row of run 2: a page left open over a restart Ends a row it never showed; the (2) leg is red on it', NMr);
+}
+
+// ── 主开发 r10448 (7) / r10242: A BROWSER STARTED DURING THE DOUBT is restamped by its OWN process facts when the person answers «copy» ──
+const doubtStartScene = async (Kmod, tag) => {
+  const A = await hubA('ds-' + tag);
+  const idA = idOf(A.D); A.k.shutdown(); flush();
+  const cl = JSON.parse(fs.readFileSync(claimOf(idA), 'utf8')); fs.writeFileSync(claimOf(idA), JSON.stringify({ ...cl, start: -1 }));   // its holder gone
+  const DB = copyOf(A.D, 'ds-' + tag);
+  const kB = mk(Kmod, DB); await kB._facts.probeVersion(); await kB.boot();
+  const kind0 = kB.hubMark().kind;
+  const Q = kB.createProfile({ label: `DS ${tag}` }, { owner: { kind: 'instance', id: null } });
+  let started = true; try { await kB.start(Q.id); } catch (e) { started = (e && e.code) || 'threw'; }
+  const r0 = { ...(kB._reg().browsers[Q.id] || {}) };
+  const ans = await kB.answerHubDoubt('copy');
+  const r1 = kB._reg().browsers[Q.id] || {};
+  const out = { kind0, started, hub0: r0.hub || null, idA, answered: !!(ans && ans.ok), idNew: kB.hubMark().id, hub1: r1.hub || null, held: !!r1.held, alive: !!(r1.pid && alive(r1.pid)) };
+  try { await kB.stop(Q.id); } catch { } kB.shutdown(); flush();
+  return out;
+};
+{
+  const DS = await doubtStartScene(K, 'r');
+  ok(DS.kind0 === 'doubt' && DS.started === true && DS.hub0 === DS.idA && DS.answered && !!DS.idNew && DS.idNew !== DS.idA && DS.hub1 === DS.idNew && !DS.held && DS.alive,
+    '主开发 r10448 (7), owed since r10242: a browser this hub started DURING THE DOUBT (stamped with the shared id) is restamped with the copy\'s own id when the person answers «copy» — by its own daemon naming THIS folder\'s config, never by a clock — and runs on', DS);
+  const noWitness = MU.load('src/server/browser-keeper.js', anchored(kSrc, '    if (cfg && facts.configHere(cfg) === true) return true;', '    if (false) return true;   /* RED: no witness of the doubt\'s own browser */', 'the doubt\'s witness'), 'ds-no-witness');
+  const DSr = await doubtStartScene(noWitness, 'r-red');
+  ok(DSr.hub1 === DSr.idA, 'RED (no witness of the doubt\'s own browser) — it keeps the shared id after «copy»: a browser this hub started is the original\'s by its stamp; the restamp leg is red on it', DSr);
+}
+
+// ── 主开发 r10448 (7) / r10242: THE START SCAN's HOME FILTER — a marked browser outside this user's ~/.agent-browser and this data folder is never listed ──
+const homeScene = async (Kmod, tag) => {
+  const { k } = await freshKeeper(Kmod, 'home-' + tag);
+  const inside = await holderOf(path.join(HOME, '.agent-browser', `home-in-${tag}-${++seq}`), 'bk-0000b2b2');
+  const outside = await holderOf(path.join(ROOT, `another-home-${tag}-${++seq}`, '.agent-browser', 'leak'), 'bk-0000b3b3');
+  await k.scanAtStart();
+  const out = { listed: k.unprovenBrowsers().length };
+  inside.kill(); outside.kill(); k.shutdown(); flush();
+  return out;
+};
+{
+  const HO = await homeScene(K, 'h');
+  ok(HO.listed === 1, '主开发 r10448 (7), owed since r10242: the start scan lists a marked browser in this user\'s ~/.agent-browser, and NOT one under another home (a scratch run, another user) — the home filter', HO);
+  const noHome = MU.load('src/server/browser-keeper.js', anchored(kSrc, "        if (!scanHomes.some((r) => d0 === r || String(d0).startsWith(r + path.sep))) continue;", "        /* RED: no home filter */", 'the home filter'), 'home-none');
+  const HOr = await homeScene(noHome, 'h-red');
+  ok(HOr.listed === 2, 'RED (no home filter) — another home\'s browser is offered the person\'s End; the home leg is red on it', HOr);
+}
+
+// ── 主开发 r10448 (1): A HELD RECORD IS NEVER RELEASED OVER AN EMPTY LIST OF IDS (an every over nothing is true) ──
+const emptyHeldScene = async (Kmod, tag) => {
+  const { D, k } = await freshKeeper(Kmod, 'eh-' + tag);
+  const P = k.createProfile({ label: `EH ${tag}` }, { owner: { kind: 'instance', id: null } });
+  k._reg().browsers[P.id] = { profileId: P.id, state: 'stopped', hub: k.hubMark().id, held: { why: 'set aside with no identity', whose: 'unproven', at: Date.now() } };
+  k.createProfile({ label: `eh commit ${tag}` }, { owner: { kind: 'instance', id: null } }); flush();   // the registry written
+  k.shutdown(); flush();
+  const k2 = mk(Kmod, D); await k2._facts.probeVersion(); k2.list();
+  const out = { held: !!(k2._reg().browsers[P.id] || {}).held };
+  k2.shutdown(); flush();
+  return out;
+};
+{
+  const EH = await emptyHeldScene(K, 'e');
+  ok(EH.held === true, '主开发 r10448 (1): a record set aside with NO identity to read stays set aside at the next load — released only over identities READ dead', EH);
+  const everyNothing = MU.load('src/server/browser-keeper.js', anchored(kSrc, '        const dead = ids.length > 0 && ids.every(', '        const dead = ids.every(', 'the empty list'), 'eh-every');
+  const EHr = await emptyHeldScene(everyNothing, 'e-red');
+  ok(EHr.held === false, 'RED (an every over nothing, as the merged unit stood) — the record with no identity is released at the next load; the (1) leg is red on it', EHr);
+}
+// ── 主开发 r10448 (b): THE UPDATE SCENE IN A PERSON's OWN ORDER — THE DRIVER ROAD. Start, use, restart, use under THE RELEASE itself (its own
+// tree, read from git into this run's scratch — 2.369.436's, 7a58503bd, an ancestor of this unit: the hotfixes .437 and .438 change none
+// of the 120 files the release's keeper loads, so it IS the keeper a person on .438 runs; its keeper writes the record and the config, unstamped, as it does), then THE
+// UPDATE: this tree's keeper over the same data folder. Every file is written by the product's own writer at the moment it writes it — the
+// config rewritten by the boot's first call of each run included; nothing is planted. The list EMPTY, nothing set aside, nothing said, the
+// browser alive and answering. RED: the time clause restored (the config's change time after the daemon's start — the fact it tripped on) ──
+const REL_SHA = '7a58503bd0b512ac30e1f9b109271d56b2d579c7';   // 2.369.436: its keeper's files are .438's, byte for byte
+const REL_DIR = path.join(ROOT, 'release-436');
+const releaseKeeper = (() => {
+  try {
+    const tarball = execFileSync('git', ['-C', REPO, 'archive', '--format=tar', REL_SHA, 'src', 'package.json'], { maxBuffer: 256 << 20, env: gitEnvFrom(process.env), stdio: ['ignore', 'pipe', 'ignore'] });
+    fs.mkdirSync(REL_DIR, { recursive: true });
+    const x = spawnSync('tar', ['-x', '-C', REL_DIR], { input: tarball });
+    if (x.status !== 0) return null;
+    fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(REL_DIR, 'node_modules'));
+    return require(path.join(REL_DIR, 'src/server/browser-keeper.js'));
+  } catch { return null; }
+})();
+const relFlush = () => { try { require(path.join(REL_DIR, 'src/store-writer.js')).storeWriter().flushSync(); } catch { } flush(); };
+const PAGES = { pageAsk: async () => ({ list: true, pages: [{ targetId: 'T0000001', url: 'https://app.example/', answered: true, reached: true }] }) };   // its page answers, as a live browser's does
+const updateDriverScene = async (Knew, tag) => {
+  const D = path.join(ROOT, `upd-drv-${tag}-${++seq}`); fs.mkdirSync(D, { recursive: true });
+  // 1. START, under the release
+  let kR = mk(releaseKeeper, D, PAGES); await kR._facts.probeVersion(); await kR.boot();
+  const P = kR.createProfile({ label: `Upd ${tag}` }, { owner: { kind: 'instance', id: null } });
+  await kR.start(P.id);
+  const r1 = { ...(kR._reg().browsers[P.id] || {}) }, t1 = Date.now();
+  await sleep(1100);   // a second of wall clock between the daemon's start and the calls that rewrite its config
+  // 2. USE: the person's next press — the keeper's own session of the profile (its config written for the call)
+  try { await kR.start(P.id); } catch { }
+  kR.shutdown(); relFlush();
+  // 3. RESTART, under the release: the daemon outlives it, the boot's first call rewrites its config — and 4. USE again
+  kR = mk(releaseKeeper, D, PAGES); await kR._facts.probeVersion(); await kR.boot();
+  try { await kR.start(P.id); } catch { }
+  const r3 = { ...(kR._reg().browsers[P.id] || {}) };
+  kR.shutdown(); relFlush();
+  const cfgFile = path.join(D, 'browser-env', `machine-${P.id}.json`);
+  let rewritten = null; try { rewritten = fs.statSync(cfgFile).ctimeMs > t1 + 1000; } catch { rewritten = null; }
+  // 5. THE UPDATE: this tree's keeper over the same data folder
+  const n0 = lines.length, f0 = tray.length;
+  const kN = mk(Knew, D, PAGES); await kN._facts.probeVersion(); await kN.boot(); await kN.scanAtStart();
+  const rN = kN._reg().browsers[P.id] || {};
+  const out = { release: { stamp: r1.hub || null, pid: r1.pid || null, state3: r3.state || null, samePid: !!r1.pid && r3.pid === r1.pid }, rewritten, kind: kN.hubMark().kind, state: rN.state || null, stamped: !!rN.hub && rN.hub === kN.hubMark().id, held: !!rN.held, listed: kN.unprovenBrowsers().length,
+    said: lines.slice(n0).filter((l) => /set aside|could not prove|the start's scan/.test(l)).length, filed: tray.length - f0, alive: !!(r1.pid && alive(r1.pid)) };
+  try { await kN.stop(P.id); } catch { } kN.shutdown(); flush();
+  return out;
+};
+if (!releaseKeeper) console.log(`  ⊘ SKIP 主开发 r10448 (b), THE UPDATE SCENE on the driver road — the release's own tree (${REL_SHA}) could not be read from this checkout's git: named, never green by absence`);
+else {
+  const UD = await updateDriverScene(K, 'u');
+  ok(UD.release.stamp === null && UD.release.state3 === 'ready' && UD.release.samePid && UD.rewritten === true && UD.kind === 'mine' && UD.state === 'ready' && UD.stamped && !UD.held && UD.listed === 0 && UD.said === 0 && UD.filed === 0 && UD.alive,
+    '主开发 r10448 (b) THE UPDATE SCENE, THE DRIVER ROAD, in a person\'s own order: started, used, restarted and used under THE RELEASE (its record unstamped, its config rewritten by the boot\'s first call after the daemon started), then the update — the browser is this hub\'s by its recorded process naming this folder\'s config: adopted, stamped, the list EMPTY, nothing set aside, nothing said, alive and answering', UD);
+  const MT = mutantCopies('hub-mark-time', REPO), hSrcT = fs.readFileSync(path.join(REPO, 'src/hub-mark.js'), 'utf8');
+  const timeFile = MT.write('src/hub-mark.js', anchored(hSrcT, "    if (here === true) return { own: true, stamp: true,",
+    "    if (here === true && (() => { try { const fs0 = require('fs'); const ct = fs0.statSync(cfg).ctimeMs; const bt = Number((/^btime (\\d+)/m.exec(fs0.readFileSync('/proc/stat', 'utf8')) || [])[1]) * 1000; return bt > 0 && ct <= bt + Number(r.starttime) * 10 + 1000; } catch { return false; } })()) return { own: true, stamp: true,   /* RED: the time clause restored */",
+    'the driver road\'s proof'), 'time-clause');
+  const timeK = MU.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(timeFile)})`, 'the keeper asks the one mark'), 'upd-time');
+  const UDr = await updateDriverScene(timeK, 'u-red');
+  ok(UDr.held === true || UDr.listed > 0, 'RED (the time clause restored, as the merged unit stood) — the config the hub itself rewrote at the run\'s first call is «newer» than the daemon: the person\'s own long-lived browser is SET ASIDE at the update; the update leg is red on it', UDr);
 }
 BF.keeperMarkedBrowsers = realScan;
 

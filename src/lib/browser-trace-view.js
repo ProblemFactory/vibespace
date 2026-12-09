@@ -1190,7 +1190,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     // row B-456e U1 (r9826 (4)): THE PERSON's END of a browser set aside — ONE confirm that says whose it may be, then the owner's door
     'end-held': async (r) => {
       const h = heldOf(r.id) || {};
-      const whose = h.whose === 'another' && h.other ? t('It may belong to the VibeSpace at {folder}.', { folder: String(h.other) }) : h.whose === 'pending' ? t('It may belong to the VibeSpace this data folder was copied from, or be this one\'s from before a move.') : h.whose === 'program' ? t('It carries no VibeSpace launch mark: it may be your own browser or another program\'s.') : t('VibeSpace could not prove which VibeSpace started it.');
+      const whose = h.whose === 'another' && h.other ? t('It may belong to the VibeSpace at {folder}.', { folder: String(h.other) }) : h.whose === 'another' ? t("It belongs to another VibeSpace: it carries that VibeSpace's own mark.") : h.whose === 'pending' ? t('It may belong to the VibeSpace this data folder was copied from, or be this one\'s from before a move.') : h.whose === 'program' ? t('It carries no VibeSpace launch mark: it may be your own browser or another program\'s.') : t('VibeSpace could not prove which VibeSpace started it.');
       const yes = await showConfirmDialog({ title: t('End the browser of {label}?', { label: String(r.label || r.id) }), message: [whose, t('Its processes are ended by their identity; its tabs close, the logins in its folder stay. Nothing else is touched.')].join(' '), confirmText: t('End it') });
       if (!yes) return;
       const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/end-held`, jsonInit('POST'), t('Could not end the browser'));
@@ -1331,10 +1331,11 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   /** 主开发 r10248 (2), row B-456e: whose a listed browser may be — plain words, as far as it is known (no «mark», no number) */
   function unprovenWhose(e) {
     if (e && e.whose === 'another' && e.other) return t('It may belong to the VibeSpace at {folder}.', { folder: String(e.other) });
+    if (e && e.whose === 'another') return t("It belongs to another VibeSpace: it carries that VibeSpace's own mark.");   // 主开发 r10448 (5): its own command line carries another hub's id
     if (e && e.whose === 'program') return t("Nothing shows VibeSpace started it: it may be your own browser or another program's.");
     return t("VibeSpace could not tell whether it started this browser — it may be from before an update, or another VibeSpace's.");
   }
-  function unprovenLabel(e) { return e && e.label ? String(e.label) : e && e.kind === 'conversation' ? t("A conversation's browser") : t('A browser this VibeSpace can no longer name'); }
+  function unprovenLabel(e) { return e && e.label ? String(e.label) : e && e.kind === 'conversation' ? t("A conversation's browser") : t('A browser of a profile this VibeSpace does not have'); }
   /** ONE ROW of THE LIST: its name, whose it may be, and «End it…» — the person's own press, behind a confirm that names whose it is */
   function unprovenRow(e) {
     const row = el('div', 'bprof-row bprof-unproven');

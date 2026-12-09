@@ -1120,7 +1120,8 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         let hk = null; try { hk = JSON.parse(window.__who.lastHK || 'null'); } catch { hk = null; }
         return { heads: heads.length, rows, text: sec ? sec.textContent : '', answered: !!hk, field: !!(hk && Object.prototype.hasOwnProperty.call(hk, 'unprovenBrowsers')), n: hk && Array.isArray(hk.unprovenBrowsers) ? hk.unprovenBrowsers.length : 0 };
       })()`);
-      const endAsks = () => p4.ev(`window.__who.calls.filter((c) => c.method === 'POST' && /\\/api\\/browser\\/unproven\\/u\\d+\\/end$/.test(c.url)).length`);
+      // 主开发 r10448 (2): a row's name is «u», this run's six letters, then its count (the route's own /^u[a-p]{6}\d{1,9}$/)
+      const endAsks = () => p4.ev(`window.__who.calls.filter((c) => c.method === 'POST' && /\\/api\\/browser\\/unproven\\/u[a-p]{6}\\d{1,9}\\/end$/.test(c.url)).length`);
       // the panel as the person opens it (each load is a fresh page: its housekeeping answer is this load's), its profile row standing
       const openPanel4 = async () => {
         await p4.ev(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } window.app.openBrowserProfiles(); return true; })()`);

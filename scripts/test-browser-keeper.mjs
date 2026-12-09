@@ -308,6 +308,52 @@ console.log('— B-346d: the child url cache key follows the browser\'s run');
   ok(verdictOf(/\{ name: 'test-browser-keeper-launch', tier: 'heavy',/.test(ci)), '§T the twin is a HEAVY row of the tier');
 }
 
+// ── 主开发 r10448 (6): THE PURE TEXT PINS OF ROW B-456e, in a FAST suite (a lane's fast gate reads them; they ran in the heavy
+// test-hub-mark before): THE ONE DOOR's CENSUS, THE PAIR's CENSUS, THE ID OPENS NOTHING — each with its planted control ──
+// THE ONE DOOR's CENSUS (r10136): no call of either verdict, and no scan by the mark, outside the one door of a folder's holder
+{
+  const doorAt = ks.indexOf("  // ══ THE ONE DOOR OF A FOLDER's HOLDER"), doorEnd = ks.indexOf('  function reapOrphan(rec, seenBy) {');
+  const calls = (t) => [...t.matchAll(/\bB\.(?:profileLockVerdict|lockVerdict)\(|\bF\.markedBrowsers\(/g)].map((m) => m.index);
+  const outside = (t, a, b) => calls(t).filter((i) => i < a || i > b);
+  ok(doorAt > 0 && doorEnd > doorAt && calls(ks).length >= 4 && outside(ks, doorAt, doorEnd).length === 0, `THE ONE DOOR's CENSUS (r10136): every verdict of a folder's holder (${calls(ks).length} calls) and the scan by a conversation's mark live inside the one door that computes the holder's witness — none outside it`, { doorAt, doorEnd, outside: outside(ks, doorAt, doorEnd) });
+  const planted = ks.slice(0, doorAt) + '  const stray = (x) => B.profileLockVerdict(x);\n' + ks.slice(doorAt);
+  const pAt = planted.indexOf("  // ══ THE ONE DOOR OF A FOLDER's HOLDER"), pEnd = planted.indexOf('  function reapOrphan(rec, seenBy) {');
+  ok(outside(planted, pAt, pEnd).length === 1, 'RED CONTROL: a verdict asked outside the one door is counted — the census is red on it');
+}
+// ── r10240 (2): WHERE THE MARK RIDES, THE SWITCH RIDES — a census of every maker's call over src/ (a list with the mark and no switch is red) ──
+const pairCensus = (files) => {
+  const out = [];
+  for (const [rel, text] of files) {
+    for (const m of text.matchAll(/\b(generatedConfig(?:Parts)?|launchTail|attachArgv)\(/g)) {
+      const before = text.slice(Math.max(0, m.index - 12), m.index);
+      if (/function\s+$/.test(before)) continue;   // a definition, not a call
+      let i = m.index + m[0].length, d = 1; while (i < text.length && d > 0) { const c = text[i]; if (c === '(') d++; else if (c === ')') d--; i++; }
+      const call = text.slice(m.index, i), name = m[1];
+      const marks = name === 'launchTail' ? !/^launchTail\([^,]+,\s*null\b/.test(call) : /\bmark:/.test(call);
+      if (marks && !/\bhub\b/.test(call)) out.push(`${rel}: ${call.slice(0, 120)}`);
+    }
+  }
+  return out;
+};
+{
+  const srcFiles = (dir) => fs.readdirSync(path.join(REPO, dir)).filter((n) => n.endsWith('.js')).map((n) => [`${dir}/${n}`, fs.readFileSync(path.join(REPO, dir, n), 'utf8')]);
+  const all = [...srcFiles('src'), ...srcFiles('src/server'), ...srcFiles('src/routes')];
+  const bad = pairCensus(all);
+  const calls = all.reduce((n, [, t]) => n + (t.match(/\b(?:generatedConfig(?:Parts)?|launchTail|attachArgv)\(/g) || []).length, 0);
+  ok(bad.length === 0 && calls >= 8, `U3 THE PAIR's CENSUS (r10240 (2)): every list that carries the mark carries this hub's switch beside it — the generated and sanctioned configs, a sub-agent's file, an engine's args, the attach road, the conversation's own (${calls} calls read)`, bad);
+  ok(pairCensus([['src/zz-planted.js', "  cfg.args = B.launchTail(cfg.args, key, { quiet: true });\n  const av = AT.attachArgv({ profileDir: d, mark: B.keeperMarkArg(id) });"]]).length === 2, 'CONTROL (planted): a launch tail and an attach argv carrying the mark without the switch are each found — RED');
+  // r10240 (3): THE ID IS NO SECRET AND OPENS NOTHING — no reader of it takes it as proof of WHO ASKS: the parser's one caller is the
+  // keeper's door; no route, no auth, no agent door names the switch or the hub's switch id
+  const callsOf = (re) => all.filter(([, t]) => re.test(t)).map(([r]) => r);
+  const parserAt = callsOf(/\bhubMarksOf\(/), doorAt = ks.indexOf("  // ══ THE ONE DOOR OF A FOLDER's HOLDER"), doorEnd = ks.indexOf('  function reapOrphan(rec, seenBy) {');
+  const keeperCalls = [...ks.matchAll(/\bhubMarksOf\(/g)].map((m) => m.index);
+  const asks = callsOf(/vibespace-hub|\bHUB_MARK\b|\bhubSwitch\(|\bhubMarksOf\(/).filter((r) => /^src\/(routes\/|agent-routes|auth|server\/automation|server\/vault|write-origin)/.test(r));
+  ok(parserAt.every((r) => ['src/browser-profiles.js', 'src/server/browser-keeper.js', 'src/browser-facts.js'].includes(r)) && keeperCalls.length >= 1 && keeperCalls.every((i) => i > doorAt && i < doorEnd) && asks.length === 0,
+    'U3 THE ID OPENS NOTHING (r10240 (3)): its one parser is read by the keeper\'s door (and the start scan\'s reader), never by a route, an auth door, an agent\'s door or the vault — a search with its control below', { parserAt, asks });
+  const plantedAsk = [['src/routes/zz-planted.js', "router.get('/x', (req) => { if (B.hubMarksOf(req.headers['x-cmd']).includes(k.hubSwitch())) grant(); });"]];
+  ok(plantedAsk.filter(([r, t]) => /vibespace-hub|\bHUB_MARK\b|\bhubSwitch\(|\bhubMarksOf\(/.test(t) && /^src\/(routes\/|agent-routes|auth)/.test(r)).length === 1, 'CONTROL (planted): a route that takes the id as who asks is found by the same search — RED');
+}
+
 fs.rmSync(S, { recursive: true, force: true });
 console.log(`\n${fail ? '✗' : '✓'} test-browser-keeper: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
