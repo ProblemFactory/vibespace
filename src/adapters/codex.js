@@ -1303,8 +1303,8 @@ function transcriptFolds(fp, backend, q = {}, sent = null) {
   // THE SLAB's RESULTS (主开发 r10571): the result column — each asked call's first answering line at or after `from`, read back here;
   // only that line's tool_result blocks of the asked ids leave the worker (no other words of the line)
   if (kind === 'resultLines') {
-    const r = _folds.resLines(plainJsonlPath(fp), Array.isArray(q.ids) ? q.ids : [], Number(q.from) || 0), asked = new Set(r.found.map((x) => x.id));
-    const found = r.found.map((x) => ({ id: x.id, line: x.line, rec: { type: x.rec.type, uuid: x.rec.uuid, timestamp: x.rec.timestamp, message: { role: (x.rec.message && x.rec.message.role) || 'user', content: x.rec.message.content.filter((b) => !!b && b.type === 'tool_result' && asked.has(b.tool_use_id) && b.tool_use_id === x.id) } } }));
+    const r = _folds.resLines(plainJsonlPath(fp), Array.isArray(q.ids) ? q.ids : [], Number(q.from) || 0);
+    const found = r.found.map((x) => ({ id: x.id, line: x.line, rec: { type: x.rec.type, uuid: x.rec.uuid, timestamp: x.rec.timestamp, message: { role: (x.rec.message && x.rec.message.role) || 'user', content: x.rec.message.content.filter((b) => !!b && b.type === 'tool_result' && b.tool_use_id === x.id) } } }));
     return { found, open: r.open, unread: r.unread, scannedTo: r.scannedTo };
   }
   if (kind === 'idLines') { const lines = _folds.idLines(plainJsonlPath(fp), String(q.uuid || '')); return { lines: lines.slice(), ...(lines.long ? { long: lines.long } : {}), ...(lines.unjudged ? { unjudged: lines.unjudged } : {}) }; }   // E4: the id column — a uuid's own lines, verified

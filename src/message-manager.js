@@ -486,6 +486,9 @@ class MessageManager extends MessageWindow {
     // lane chat-attachments-persist: the transcript this reader renders (createMessageManager's opts.threadId — a view, the
     // transcript API, a gap slab): a picture's place when its record names none
     this._placeTx = opts && typeof opts.threadId === 'string' && opts.threadId ? opts.threadId : null;
+    // 主开发 r10571 (d) / (f): a live result whose call has no card here is said to the page (farResult) — but by a device agent's own
+    // live tail (`farResults: false`, src/agentd/agentd.js): the device's road unchanged
+    this._farResults = !(opts && opts.farResults === false);
     this.pendingToolCalls = new Map();   // toolUseId → { msgId, block }
     // Task lifecycle needs its OWN index (2.368.15, owner: "基本每个对话都有
     // 已结束的后台任务显示为正在进行"): pendingToolCalls is the permission/
@@ -2351,9 +2354,9 @@ class MessageManager extends MessageWindow {
     for (const tr of toolResults) {
       const toolUseId = tr.tool_use_id;
       const pending = this.pendingToolCalls.get(toolUseId);
-      if (!pending) { if (emit) this._farResultEdit(tr, raw, pictureBase, pictureOrdinals); continue; }   // 主开发 r10571 (d): its call is on an older page
+      if (!pending) { if (emit && this._farResults) this._farResultEdit(tr, raw, pictureBase, pictureOrdinals); continue; }   // 主开发 r10571 (d): its call is on an older page
       const existing = this.messageIndex.get(pending.msgId);
-      if (!existing) { if (emit) this._farResultEdit(tr, raw, pictureBase, pictureOrdinals); continue; }
+      if (!existing) { if (emit && this._farResults) this._farResultEdit(tr, raw, pictureBase, pictureOrdinals); continue; }
 
       // BINARY NEVER ENTERS A CARD (2.369.35, owner: two windows frozen): a Read
       // of a PNG returns the image as a base64 block; stringifying it put a

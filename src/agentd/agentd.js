@@ -2667,7 +2667,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
                   const lines = t.buf.split('\n');
                   t.buf = lines.pop(); // partial tail carries over
                   if (!t.mm) {
-                    t.mm = createMessageManager('claude', sid);
+                    t.mm = createMessageManager('claude', sid, { farResults: false });   // 主开发 r10571 (f): no farResult edit from a device
                     t.mm.onOp((op) => t.ops.push(op));
                   }
                   for (const line of lines) {

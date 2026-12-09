@@ -1892,7 +1892,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     };
     const R1 = {};
     for (const road of ['gap', 'older']) for (const kind of ['same', 'changed', 'replaced']) R1[`${road}/${kind}`] = await scene({ M: CXq, T: TSq, road, kind, tag: `${road}-${kind}` });
-    const OLDER_RED = srcCopy('src/transcript-service.js', [['cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine });', 'cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, rangeWaitMs, ceilLine });', '§28 the older-page road hands no kept marks (the tip)']]);
+    const OLDER_RED = srcCopy('src/transcript-service.js', [['cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine', 'cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, rangeWaitMs, ceilLine', '§28 the older-page road hands no kept marks (the tip)']]);
     const DISK_RED = srcCopy('src/adapters/codex.js', [['        const got = keptFrom ? e.pass.digestAt(keptFrom.byte) : undefined, differs = got !== undefined && got !== keptFrom.hash;\n',
       '        const dk = (() => { try { const k = HP.keptParse(fs.readFileSync(path.join(keep.dir, HP.keptName(st.dev, st.ino, prefix, threadId)))); return k.state ? { byte: k.state.cp.start, hash: k.state.cp.hashAt } : null; } catch { return null; } })();\n'
       + '        const got = dk ? e.pass.digestAt(dk.byte) : undefined, differs = got !== undefined && got !== dk.hash;\n', '§28 the confirm reads the state on disk now (the tip)']]);
