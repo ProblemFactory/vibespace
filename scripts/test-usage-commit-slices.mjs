@@ -28,7 +28,9 @@
 //   ⑪ A READ OF A MARKED SHARD THAT COMES SHORT ⇒ the walk dropped by name; RED a short read taken as the end: rows twice.
 //   ⑫ R6 A SHARD OF ANOTHER FILE SINCE THE MARK (a rename over it): its entry left to the other roads — rows may stand twice in the
 //      FILE, never in a figure (the cache keeps the first row of an id): every request once in the cache, the totals the leg's own.
-//   ⑬ AN APPEND THAT FAILS AFTER SOME SLICES: the landed ids kept without a parse — the next walk adds each request once; RED kept none.
+//   ⑬ AN APPEND THAT FAILS AFTER SOME SLICES: the landed ids kept from the commit's own lists — the set is exactly the ids that landed,
+//      and no landed row is parsed from the failure to the walk's end; the next walk adds each request once (the mark's read refuses
+//      them too, R1: a parse off the loop, a slice a turn). RED kept by nobody: none of the landed ids kept.
 //   THE TRUTH IS THE LEG's OWN (r10737): the totals are the sum of the requests the leg generated, never the product's unsliced run.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -273,14 +275,22 @@ console.log('⑫ R6 A SHARD OF ANOTHER FILE SINCE THE MARK — twice in the FILE
 
 console.log('⑬ AN APPEND THAT FAILS AFTER SOME SLICES — the landed ids kept without a parse');
 {
+  // r10737 R1/R4: the first walk's mark may stand at the failing walk's start (its cursors not landed yet) — its read parses the
+  // first walk's rows by design; the leg counts only what is parsed FROM THE FAILURE to the walk's end, and only rows that landed
   const run = async (UH) => { const sc = scene(); plant(sc, 1, N); const h = open(sc, UH); await quiet(() => walk(h)); plant(sc, N + 1, 2 * N);
-    const A1 = fs.appendFileSync; let n = 0; fs.appendFileSync = function (f, ...a) { if (/events-\d{4}-\d{2}\.ndjson$/.test(String(f)) && ++n === 3) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); return A1.call(this, f, ...a); };
-    const P0 = JSON.parse; let parsed = 0; JSON.parse = function (t, ...x) { if (typeof t === 'string' && t.startsWith('{"rid":"req_')) parsed++; return P0.call(this, t, ...x); };
+    const at0 = Object.fromEntries(shards(h).map((f) => [f, fs.statSync(path.join(h.dir, f)).size]));
+    let failed = false; const seen = [];
+    const A1 = fs.appendFileSync; let n = 0; fs.appendFileSync = function (f, ...a) { if (/events-\d{4}-\d{2}\.ndjson$/.test(String(f)) && ++n === 3) { failed = true; throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); } return A1.call(this, f, ...a); };
+    const P0 = JSON.parse; JSON.parse = function (t, ...x) { if (failed && typeof t === 'string' && t.startsWith('{"rid":"')) { const m = /^\{"rid":"([^"]+)"/.exec(t); if (m) seen.push(m[1]); } return P0.call(this, t, ...x); };
     let r1; try { r1 = await quiet(() => walk(h)); } finally { fs.appendFileSync = A1; JSON.parse = P0; }
-    await quiet(() => walk(h)); return { r1, parsed, led: ledger(h) }; };
+    const kept = h._partialRids ? [...h._partialRids].map(String).sort() : [];
+    const landed = []; for (const f of shards(h)) { const b = fs.readFileSync(path.join(h.dir, f)); for (const l of b.subarray(at0[f] || 0).toString('utf8').split('\n')) if (l) landed.push(String(JSON.parse(l).rid)); }
+    landed.sort();
+    const parsedLanded = seen.filter((rid) => landed.includes(rid)).length;
+    await quiet(() => walk(h)); return { r1, kept: kept.length, landed: landed.length, same: JSON.stringify(kept) === JSON.stringify(landed), parsedLanded, led: ledger(h) }; };
   const g = await run(UH_SMALL), r = await run(UH_NOPARTIAL);
-  ok(g.r1 && !!g.r1.error && g.parsed === 0 && g.led.lines === 2 * N && g.led.distinct === 2 * N, `the third append failed (${g.r1 && g.r1.error}): what landed is kept by id without a parse (${g.parsed} rows parsed); the next walk adds each request once`, g);
-  ok(r.led.lines > r.led.distinct, `RED (what landed kept by nobody): ${r.led.lines - r.led.distinct} rows twice`, r);
+  ok(g.r1 && !!g.r1.error && g.landed > 0 && g.same && g.parsedLanded === 0 && g.led.lines === 2 * N && g.led.distinct === 2 * N, `the third append failed (${g.r1 && g.r1.error}): the ${g.landed} ids that landed kept from the commit's own lists (the set exactly theirs; ${g.parsedLanded} landed rows parsed from the failure on); the next walk adds each request once`, g);
+  ok(r.landed > 0 && r.kept === 0, `RED (what landed kept by nobody): none of the ${r.landed} landed ids kept (the next walk still adds each request once by the mark's read: ${r.led.lines} rows, ${r.led.distinct} requests)`, r);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
