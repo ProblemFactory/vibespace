@@ -735,7 +735,10 @@ function handleEvent(line, from = null) {
     const unmatched = !p || !p.dispatched ? 'no-written-prompt'
       : p.writtenOn !== from ? 'another-process'
       : r.conversation_id && meta.sessionId && String(r.conversation_id) !== String(meta.sessionId) ? 'another-conversation' : null;
-    if (r.usage && typeof r.usage === 'object') { meta.usage = { ...r.usage, at: Date.now() }; scheduleMeta(); noteTurnUsage(r, { unattributed: !!unmatched }); }
+    // the tiny follow (主开发 r10468 (2)): a result naming ANOTHER conversation carries THAT conversation's total — neither the figure given
+    // to no turn nor the total kept for the next turn takes it, nor the sidecar's own (older than W2; no measured road reaches it)
+    const foreign = unmatched === 'another-conversation';
+    if (r.usage && typeof r.usage === 'object') { if (!foreign) { meta.usage = { ...r.usage, at: Date.now() }; scheduleMeta(); } noteTurnUsage(r, { unattributed: !!unmatched, foreign }); }
     if (unmatched) {
       record('result_unmatched', { status: st, conversation: r.conversation_id ? String(r.conversation_id) : null, why: unmatched });
       log(`a result that closed no turn (${unmatched}): ${clip(st, 40)}${r.error ? ' — ' + clip(r.error, 200) : ''}`);
@@ -787,9 +790,11 @@ async function transcriptTail(conv) {
   } catch { return null; } finally { try { await fh?.close(); } catch { } }
 }
 /** One finished turn's `usage` record (serialized: two quick results never interleave their reads). */
-function noteTurnUsage(r, { unattributed = false } = {}) {
+function noteTurnUsage(r, { unattributed = false, foreign = false } = {}) {
   if (!TU) return;
   usageChain = usageChain.then(async () => {
+    // r10468 (2): another conversation's total — NO figure (the bar says its tokens are not counted here), the kept total UNMOVED
+    if (foreign) { record('usage', { sessionId: meta.sessionId, total: lastTotal, last: null, turn: null, durationSeconds: null, unattributed: { foreign: true } }); return; }
     const text = await transcriptTail(r.conversation_id || meta.sessionId);
     const named = meta.agy && meta.agy.model;
     const prev = lastTotal;
