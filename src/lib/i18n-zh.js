@@ -2479,6 +2479,7 @@ export default {
   "The zip of «{name}» was downloaded without {n} file(s) it could not read, among them: {names}": "«{name}» 的 zip 已下载，但缺少 {n} 个无法读取的文件，其中有：{names}",
   "The zip of «{name}» was downloaded without some files it could not read, among them: {names} (the archive program said no number)": "«{name}» 的 zip 已下载，但缺少一些无法读取的文件，其中有：{names}（打包程序没有说出数目）",
   "The zip of «{name}» was downloaded without some files it could not read (the archive program named none and said no number)": "«{name}» 的 zip 已下载，但缺少一些无法读取的文件（打包程序既没有列出名字，也没有说出数目）",
+  "The zip of «{name}» was downloaded without some files it could not read, among them: {names} (the archive program's count did not match the files it named)": "«{name}» 的 zip 已下载，但缺少一些无法读取的文件，其中有：{names}（打包程序说出的数目与它列出的文件不符）",
   "Drop folders here": "将文件夹拖放到此处",
   "Duplicate": "创建副本",
   "Duplicate failed": "创建副本失败",

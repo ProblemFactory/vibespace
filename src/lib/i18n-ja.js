@@ -2479,6 +2479,7 @@ export default {
   "The zip of «{name}» was downloaded without {n} file(s) it could not read, among them: {names}": "«{name}» の zip をダウンロードしましたが、読み取れなかった {n} 個のファイルが含まれていません。その中には：{names}",
   "The zip of «{name}» was downloaded without some files it could not read, among them: {names} (the archive program said no number)": "«{name}» の zip をダウンロードしましたが、読み取れなかったファイルがいくつか含まれていません。その中には：{names}（アーカイブプログラムは数を示しませんでした）",
   "The zip of «{name}» was downloaded without some files it could not read (the archive program named none and said no number)": "«{name}» の zip をダウンロードしましたが、読み取れなかったファイルがいくつか含まれていません（アーカイブプログラムは名前も数も示しませんでした）",
+  "The zip of «{name}» was downloaded without some files it could not read, among them: {names} (the archive program's count did not match the files it named)": "«{name}» の zip をダウンロードしましたが、読み取れなかったファイルがいくつか含まれていません。その中には：{names}（アーカイブプログラムが示した数は、名前を挙げたファイルと一致しませんでした）",
   "Drop folders here": "ここにフォルダをドロップ",
   "Duplicate": "複製",
   "Duplicate failed": "複製に失敗しました",
