@@ -1564,7 +1564,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       'B-21cc (round w41hvnm5h): a refusal after the judgment hands the tab it JUDGED (the frame sentence\'s only tab); an unreadable current tab judged none — no frame sentence', { r7: r7 && r7.code, j7, r8: r8 && r8.code, j8 });
     w5.shutdown();
     // RED: the release's snapshot note (the old pick) — the references land on the watch's entry, the OTHER tab; the fill by reference on the current one then fails
-    const snapRel = anchored(bdSrcC, '    snapSlots.set(slotKey, { seq, at, tid: null, epoch: ep.seq, navSeqs, specs, unknown: false });\n    return { ok: true, targetId: null, count: specs.size, pending: true };\n', '    { const e = pickScopedTabFor(w, target, { targetId }); if (!e || !e.sid) return { ok: false, count: 0 }; writeSnapshotRefs(w, e, specs, { seq, at }); snapSlots.set(slotKey, { seq, at, tid: e.targetId, epoch: null, navSeqs: null, specs: null, unknown: false }); return { ok: true, targetId: e.targetId, count: specs.size }; }\n', 'B-21cc control: the release\'s snapshot pick');
+    const snapRel = anchored(bdSrcC, '    snapSlots.set(slotKey, { seq, at, tid: null, epoch: ep.seq, navSeqs, specs, unknown: false });\n    return { ok: true, targetId: null, count: specs.size, pending: true, seq };   // r10717 (1): the slot\'s own sequence (the door hands it with a linked tree)\n', '    { const e = pickScopedTabFor(w, target, { targetId }); if (!e || !e.sid) return { ok: false, count: 0 }; writeSnapshotRefs(w, e, specs, { seq, at }); snapSlots.set(slotKey, { seq, at, tid: e.targetId, epoch: null, navSeqs: null, specs: null, unknown: false }); return { ok: true, targetId: e.targetId, count: specs.size }; }\n', 'B-21cc control: the release\'s snapshot pick');
     const DmSnap = MC.load('src/server/browser-dialogs.js', snapRel, 'release-snapshot-pick');
     const wS = await worldOn(DmSnap);
     curAnswer = { ok: true, targetId: tidS };
@@ -2039,32 +2039,40 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     // REAL DIALOGS — the second law (a ref the holder did not see is refused, never resolved to another element) and the picture READS,
     // never ADOPTS (a person's prepared fill lands after a linked picture)
     {
-      const pr = (w, ref, tid, tgt = T) => w.pictureRefFor(tgt, ref)(tid);
+      // r10717 (1): each read carries THE ASKER's OWN snapshot — the sequence of the note it took (`mine`: the newest one here)
+      let mine = null;
+      const noteMine = async (w, ref = '@e5', name = 'Password') => { const n = await noteNow(w, ref, name); mine = n && n.seq; return n; };
+      const pr = (w, ref, tid, tgt = T, sq = mine) => w.pictureRefFor(tgt, ref, sq)(tid);
       const w7 = await worldD(Dm);
       cur = { ok: true, targetId: tidS };
-      resetD(); await noteNow(w7, '@e5');
+      resetD(); await noteMine(w7, '@e5');
       const fresh = pr(w7, '@e5', tidS), invented = pr(w7, '@e99', tidS);
-      await noteNow(w7, '@e6');
+      await noteMine(w7, '@e6');
       const older = pr(w7, '@e5', tidS), newer = pr(w7, '@e6', tidS);
       const fl = await fillRef(w7, '@e6');   // the fill adopts the slot on tidS
       const otherTab = pr(w7, '@e6', tidO), ownTab = pr(w7, '@e6', tidS);
-      resetD(); await noteNow(w7, '@e5');
+      resetD(); await noteMine(w7, '@e5');
       fkD.navigate(tidS, SHOP + '?nav=1'); await sleepD(150);
       const afterNav = pr(w7, '@e5', tidS);
       fkD.navigate(tidS, SHOP); await sleepD(150); resetD();
-      await noteNow(w7, '@e5');
+      await noteMine(w7, '@e5');
       fkD.navigate(tidS, SHOP); await sleepD(150); resetD();   // a reload: the same address again
       const afterReload = pr(w7, '@e5', tidS);
-      await noteNow(w7, '@e5');
+      await noteMine(w7, '@e5');
       await sleepD(3); w7.moveTab('tab-verb', { browserKey: T.browserKey });
       const afterMove = pr(w7, '@e5', tidS);
-      await noteNow(w7, '@e5');
-      const asked = w7.pictureRefFor(T, '@e5'); await sleepD(3); w7.moveTab('tab-verb', { browserKey: T.browserKey });
+      await noteMine(w7, '@e5');
+      const asked = w7.pictureRefFor(T, '@e5', mine); await sleepD(3); w7.moveTab('tab-verb', { browserKey: T.browserKey });
       const moverBetween = asked(tidS);   // a mover between the door's ask and the road's tab read
+      // r10717 (1): TWO SNAPSHOTS SHARE A REF's NUMBER FOR DIFFERENT PARTS (the driver numbers each snapshot anew) — the asker's own, once a
+      // newer one replaced the slot, is refused stale by name (never the part the newer one gave that number); the newer one's own
+      // sequence reads ITS part; a read with no sequence is stale
+      resetD(); const nA = await noteNow(w7, '@e5', 'Password'); const nB = await noteNow(w7, '@e5', 'Search');
+      const sharedOld = pr(w7, '@e5', tidS, T, nA && nA.seq), sharedNew = pr(w7, '@e5', tidS, T, nB && nB.seq), noSeq = pr(w7, '@e5', tidS, T, null);
       w7.shutdown();
       const why = (x) => (x && x.ok ? 'OK' : x && x.why);
       const code = (x) => (x && x.ok ? 'OK' : `${x && x.code}: ${String((x && x.error) || '').slice(0, 120)}`);
-      const got = { fill: code(fl), freshSpec: fresh && fresh.spec, fresh: why(fresh), invented: why(invented), older: why(older), newer: why(newer), otherTab: why(otherTab), ownTab: why(ownTab), afterNav: why(afterNav), afterReload: why(afterReload), afterMove: why(afterMove), moverBetween: why(moverBetween) };
+      const got = { fill: code(fl), freshSpec: fresh && fresh.spec, fresh: why(fresh), invented: why(invented), older: why(older), newer: why(newer), otherTab: why(otherTab), ownTab: why(ownTab), afterNav: why(afterNav), afterReload: why(afterReload), afterMove: why(afterMove), moverBetween: why(moverBetween), sharedOld: why(sharedOld), sharedNew: sharedNew && sharedNew.ok ? sharedNew.spec.name : why(sharedNew), noSeq: why(noSeq) };
       ok(fresh.ok && fresh.spec && fresh.spec.ref === '@e5' && fresh.spec.role === 'textbox' && fresh.spec.name === 'Password' && got.newer === 'OK' && got.ownTab === 'OK' && !!(fl && fl.ok)
         && got.invented === 'no_ref' && got.older === 'no_ref' && got.otherTab === 'stale' && got.afterNav === 'stale' && got.afterReload === 'stale' && got.afterMove === 'stale' && got.moverBetween === 'stale',
         'unit 2e (r10646 R1): THE SECOND LAW on the real dialogs — the holder\'s own newest ref on its own tab is read (its spec); a ref the holder did NOT see is refused, never resolved: one invented, an older snapshot\'s, another tab\'s (the slot adopted on its own), after a navigation, after a reload, after a tab move, and with a mover between the ask and the road\'s tab read', got);
@@ -2072,11 +2080,20 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       const NOEPOCH = MD.load('src/server/browser-dialogs.js', anchored(bdD, "        if (s.epoch !== ep0 || ep0 !== ep1) return { ok: false, why: 'stale' };\n", '', 'no epoch'), 'u2e-no-epoch');
       const wr = await worldD(NOEPOCH);
       cur = { ok: true, targetId: tidS };
-      resetD(); await noteNow(wr, '@e5');
+      resetD(); await noteMine(wr, '@e5');
       await sleepD(3); wr.moveTab('tab-verb', { browserKey: T.browserKey });
       const rMove = pr(wr, '@e5', tidS);
       wr.shutdown();
       ok(!!(rMove && rMove.ok), 'RED (the epoch check cut): the ref of a snapshot taken before a tab move is read as the holder\'s — the leg above reads it', rMove);
+      ok(got.sharedOld === 'stale' && got.sharedNew === 'Search' && got.noSeq === 'stale', 'unit 2e (r10717 (1)): THE REF NAMES THE PART THE ASKER\'s OWN SNAPSHOT GAVE — two snapshots on one tab give @e5 to different parts: the first one\'s sequence is refused stale by name once the second replaced the slot (never the second\'s part), the second\'s reads its own part, none carried is stale', { sharedOld: got.sharedOld, sharedNew: got.sharedNew, noSeq: got.noSeq });
+      // RED: the sequence check cut — the asker's own @e5 is read as the part the NEWER snapshot gave that number
+      const NOSEQ = MD.load('src/server/browser-dialogs.js', anchored(bdD, "      if (String(s.seq) !== String(snap == null ? '' : snap)) return { ok: false, why: 'stale' };   // r10717 (1): the asker's own snapshot, or none\n", '', 'no seq'), 'u2e-no-seq');
+      const wq = await worldD(NOSEQ);
+      cur = { ok: true, targetId: tidS };
+      resetD(); const qA = await noteNow(wq, '@e5', 'Password'); await noteNow(wq, '@e5', 'Search');
+      const rq = wq.pictureRefFor(T, '@e5', qA && qA.seq)(tidS);
+      wq.shutdown();
+      ok(!!(rq && rq.ok && rq.spec && rq.spec.name === 'Search'), 'RED (the sequence check cut): the asker\'s own @e5 (a password field) is read as the part the NEWER snapshot gave that number (a search field) — the leg above reads it', rq);
       // R2: THE PICTURE READS, IT NEVER ADOPTS — a fill prepared on tidS, a peer's picture of another conversation's snapshot there, the fill lands
       const prep = async (Dmod) => {
         const w = await worldD(Dmod);
@@ -2085,8 +2102,8 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
         resetD(); await noteNow(w, '@e5');
         const f0 = await fillRef(w, '@e5');   // the person's fill adopts its slot on tidS (prepared)
         resetD();
-        await sleepD(3); await w.noteSnapshot(TP, { parsedRefs: REF('@e7'), since: Date.now() });
-        const peer = pr(w, '@e7', tidS, TP);   // the linked holder's picture of one part on the same tab
+        await sleepD(3); const nTP = await w.noteSnapshot(TP, { parsedRefs: REF('@e7'), since: Date.now() });
+        const peer = pr(w, '@e7', tidS, TP, nTP && nTP.seq);   // the linked holder's picture of one part on the same tab (its own snapshot)
         const f1 = await fillRef(w, '@e5');
         const res = { f0: !!(f0 && f0.ok), f0why: f0 && !f0.ok ? `${f0.code}: ${String(f0.error || '').slice(0, 120)}` : null, peer: why(peer), f1: !!(f1 && f1.ok), f1why: f1 && !f1.ok ? `${f1.code}: ${String(f1.error || '').slice(0, 120)}` : null, landed: valOf(tidS) === PW_D };
         resetD(); w.shutdown();

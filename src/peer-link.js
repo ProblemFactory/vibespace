@@ -118,6 +118,7 @@ function pairVerdict({ body, pending, now, hash, linkId, from = null } = {}) {
  * `offered` = the asks this side states. → `{ok:true, ask, conversation:{key, name}, profile?, argv?}` | `{ok:false, code, why?}`:
  * `bad_request`, `v_unknown`, `ask_unknown`, `peer_verb_refused` (with the verb table's why).
  */
+const SNAP_SEQ_RE = /^[1-9][0-9]{0,14}$/;   // r10717 (1): a snapshot's sequence as the door hands it (a string of digits)
 function askVerdict({ body, offered = ASKS } = {}) {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? body : null;
   if (!b) return { ok: false, code: 'bad_request' };
@@ -131,7 +132,10 @@ function askVerdict({ body, offered = ASKS } = {}) {
   if (!PROFILE_ID_RE.test(String(b.profile || ''))) return { ok: false, code: 'bad_request', why: 'no profile id' };
   const v = PV.peerVerdict(b.argv);
   if (!v.ok) return { ok: false, code: 'peer_verb_refused', why: v.why };
-  return { ok: true, ask: b.ask, conversation, profile: String(b.profile), argv: b.argv.slice() };
+  // r10717 (1): THE ASKER's OWN SNAPSHOT — the slot's sequence the door handed with that asker's last tree, carried by a picture of one
+  // part (the door compares it); any other shape is no sequence, and a part asked with none is refused stale by name there
+  const snap = typeof b.snap === 'string' && SNAP_SEQ_RE.test(b.snap) ? b.snap : null;
+  return { ok: true, ask: b.ask, conversation, profile: String(b.profile), argv: b.argv.slice(), ...(snap ? { snap } : {}) };
 }
 
 /** 主开发 r9071 (3): THE LINES BOTH SIDES READ — ONE PURE MAKER for each line the owning side writes and the asking side reads, its
@@ -222,7 +226,7 @@ const CODE_WORDS = Object.freeze({
   picture_part_not_found: i18nKey('That part was not found on the page — nothing was sent. A date, time, month, week, date-and-time or colour field is never found by its ref; ask for the whole view («screenshot <file.png>»)'),
   picture_part_field: i18nKey('That part is a field, or lies inside one — a picture never shows what a field holds, so nothing was sent. Ask for the whole view («screenshot <file.png>»), or for a part that holds the field'),
   picture_part_outside: i18nKey('That part is outside the page\'s window — nothing was sent. Scroll it into view («scrollintoview @eN»), then ask again'),
-  picture_part_stale: i18nKey('The page changed since the snapshot that named that part, or no snapshot was taken there — nothing was sent. Take «snapshot -i» again, then ask'),
+  picture_part_stale: i18nKey('The snapshot that named that part is no longer the newest there (the page changed, or another snapshot was taken since), or none was taken there — nothing was sent. Take «snapshot -i» again, then ask'),   // r10717 (1): a newer snapshot there is stale too
   picture_part_zoomed: i18nKey('That page is zoomed in (a pinch) — a picture of one part is not taken while it is, so nothing was sent. Ask for the whole view («screenshot <file.png>»)'),   // r10646 R3: a pinch, not measured, not served
   peer_needs_owner: i18nKey('This step needs the owner of that VibeSpace; it cannot be asked for from here'),
   too_old: i18nKey('That VibeSpace is too old to link'),
