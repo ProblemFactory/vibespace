@@ -2,6 +2,18 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.439 — 2026-12-08
+
+### Changed
+- Antigravity turns that a message or notice starts now carry what waited (from the conversation's next start), waiting up to 3 s and reading it first.
+- An instance's or Linux machine's memory figure no longer counts cache the system can take back; the bar shows it lighter; the chart marks old samples that did.
+- From their next start, Claude Code conversations VibeSpace starts leave no copy of uncommitted files in the temp folder after a Bash command changes files.
+- The cost: Bash changes are not shown and your hooks get no such list; the setting "Keep Claude Code's record of what a Bash command changed" keeps the record.
+- After idle a OneDrive storage sends at most 4 requests at once (it was 20), from its next connect; many reads right after idle start a few seconds slower.
+- A vault fill naming a field by its number is refused unless the field found reads back as the one named; the refusal says how to name it by a selector.
+- One oversized or damaged message on a live connection no longer ends the hub.
+- Not fixed yet: on a paired Linux machine running its agent as an installed service, an agent update still ends running conversations. A fix is coming.
+
 ## 2.369.438 — 2026-12-08
 
 ### Changed

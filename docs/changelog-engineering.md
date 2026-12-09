@@ -4,6 +4,36 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.439 — 2026-12-08
+
+### The hotfix: fifteen records on 2.369.438 (主开发 r10368, r10406)
+- THE RECORDS, picked onto the release 314efd39f commit by commit (rerere off), in record order, 17 commits. Record 3499 with
+  its follow 3512 (row B-ea39): a turn nobody typed carries what waits, from the conversation's next start; a peer ask reserves
+  nothing for what it never sends. Records 3521, 3539 and 3551 (row B-6ae9): an instance's or a Linux machine's memory figure no
+  longer counts file cache the system can take back (the device agent's environment keep list gains one name); a figure not read
+  is never shown as a healthy one; the older-figure note is true of both figures. Records 3532, 3533 and 3534 (row B-e351): live
+  sockets hold their errors from their creation, so one oversized or damaged message no longer ends the hub; the proxy's raw
+  upgrade is held; the census reads the syntax tree, by role; the page never re-sends a refused frame and never silences a
+  healthy request. Records 3546 and 3554 (row B-f72e): the node a stored value is typed into is read back as the node the ref
+  names before a byte is typed; the refusal keeps its name and says how to name the field by a selector. Record 3547 (row
+  B-0a39, the owner's word): Claude Code conversations started by VibeSpace make no Bash edit diff stores, from a conversation's
+  next start; one advanced setting keeps the record. Record 3549: a OneDrive storage's request cap saves up 4, not 20, from the
+  storage's next connect (the owner's word on the defaults, r10315). Tests only: 3526 (test-oat-mint-ui), 3540
+  (test-late-focus-chrome), 3545 (test-chat-frame-guard).
+- ONE MEETING: docs/kb-bugfix-invariants.md's index at record 3532, the unit's new entry added after the release's (the
+  integrator's standing kb class); both sides whole.
+- THE FAST TIER'S CAP FOLLOWS THE TABLE (r10404, r10417): 1114 rows and 3079617 ms at the candidate, 8144 ms over the release's
+  1112 rows; the two added rows test-live-socket-census (7300 ms) and test-claude-bash-edit-diff (844 ms) are the whole
+  difference. The cap by arithmetic on the release's: 3072000 + 7300 + 844 = 3080144 ms.
+- THE READINGS AT THE CANDIDATE b9f56bf00: the company scan clean commit by commit (18 commits) and over the whole range, and
+  again at the signed commit (20 commits); the eight gate suites alone green in both zones; test-ci-gate-deep,
+  test-ci-gate-tiers-deep and test-ci-gate-push-deep once on machine 1, green; the whole fast tier in both zones, 4455 suites, 0
+  red. The box rows the coordinator orders and the hosted run are read after these notes are written, before the push to master.
+- THE DEVICE BUNDLE: 5571992 bytes, 1857 more than 2.369.438's signed bundle (5570135, +0.033 %). Of its 689 inputs five
+  changed: src/adapters/claude-code.js, src/agent-env.js, src/harness-settings.js and src/sysinfo.js (records 3521, 3539 and
+  3547) and src/agentd/version.js (the version step). Signed for 2.369.439 (sha256 d861bec6…, key 634fa9b38a807bd4); section
+  107's base restated to 5571992 bytes, its margin 0.02.
+
 ## 2.369.438 — 2026-12-08
 
 ### The hotfix: two records on 2.369.437, for the owner's OneDrive mount (主开发 r10197)
