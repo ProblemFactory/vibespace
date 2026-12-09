@@ -2473,6 +2473,8 @@ export default {
   "Destination folder (under current directory)": "展開先フォルダ（現在のディレクトリ内）",
   "Download": "ダウンロード",
   "Download as Zip": "Zip としてダウンロード",
+  "The zip of «{name}» was downloaded without {n} file(s) it could not read: {names}": "«{name}» の zip をダウンロードしましたが、読み取れなかった {n} 個のファイルが含まれていません：{names}",
+  "The zip of «{name}» was downloaded without {n} file(s) it could not read (the archive program did not name them)": "«{name}» の zip をダウンロードしましたが、読み取れなかった {n} 個のファイルが含まれていません（アーカイブプログラムは名前を示しませんでした）",
   "Drop folders here": "ここにフォルダをドロップ",
   "Duplicate": "複製",
   "Duplicate failed": "複製に失敗しました",

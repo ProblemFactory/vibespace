@@ -542,7 +542,7 @@ try {
 // B-dc3f (1) H1 (r3030, round wefspq2j3): the network home's sign-in witness — its OWN one-worker pool, BUILT ONLY for a hub whose home is a
 // network mount (auth calls the factory then; every other hub starts no worker), its failure said by auth in its own words
 if (signinWitness) auth.attachWitnessPool(() => new SafeFs({ workerPath: path.join(__dirname, 'src', 'signin-witness-worker.js'), name: 'signin-witness', poolSize: 1, hungMs: 0 }));
-app.use(fileRoutes);
+app.use(fileRoutes.useNotice((...a) => serverNotice(...a)));   // 主开发 r10528 R1: a finished zip that left files out is said to the person (the hub's notice)
 
 // Browser proxy — full-rewriting web proxy via node-unblocker
 // Rewrites all URLs in HTML/CSS, injects JS to rewrite XHR/WebSocket, strips security headers

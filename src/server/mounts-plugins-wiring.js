@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
+const { fileReader } = require('./file-reply.js');   // 主开发 r10528 (small): the file reply's helper loaded with this module — never read from disk on the hub's loop at a first request
 const http = require('http');
 const { spawn, execFile, execFileSync } = require('child_process');
 const { SessionMessages } = require('../session-store');
@@ -921,7 +922,7 @@ app.get('/vibespace-node/:version/:file', async (req, res) => {
       catch (e) { return res.status(502).json({ error: e.code === 'upstream' ? String(e.message).replace(/^.*: /, 'upstream ') : e.message }); }
     }
     res.type(f.endsWith('.txt') ? 'text/plain' : 'application/octet-stream');
-    require('./file-reply.js').fileReader(dest, res).pipe(res);   // 主开发 r9801 (4): its read errors held — never the hub's exit
+    fileReader(dest, res).pipe(res);   // 主开发 r9801 (4): its read errors held — never the hub's exit
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
