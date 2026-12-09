@@ -37,8 +37,14 @@ const zipName = (os, arch) => `rclone-${VERSION}-${os}-${arch}.zip`;
 const zipEntry = (os, arch) => `rclone-${VERSION}-${os}-${arch}/rclone`;
 const urlOf = (name) => `https://downloads.rclone.org/${VERSION}/${name}`;
 const sumOf = (name) => (Object.prototype.hasOwnProperty.call(SUMS, name) ? SUMS[name] : null);
-const MISMATCH_EXIT = 8;   // a paired machine's install: the download did not match the digest (the old copy kept)
-const NO_TOOL_EXIT = 10;   // r10398 (3): a paired machine with no tool to compute a SHA-256 (sha256sum, shasum, python3) — its own words, nothing fetched
+// a paired machine's install: THE SCRIPT's OWN EXIT NUMBERS, in a range no tool it runs uses (主开发 r10520 (2): 8, 9 and 10 were also
+// curl's or unzip's own — a curl failure with 8 read as a final mismatch); the device road also reads the script's own sentence with them
+const MISMATCH_EXIT = 117;   // the download did not match the digest (the old copy kept)
+const NO_TOOL_EXIT = 118;   // r10398 (3): no tool to compute a SHA-256 (sha256sum, shasum, python3) — its own words, nothing fetched
+const NEED_UNZIP_EXIT = 119;   // no unzip, busybox or python3 to unpack with
+// r10520 (3): the machine's fetch is BOUNDED under the sweep's age (STALE_STAGE_MIN below), so no live install's fresh folder is ever
+// old enough to be swept; the unpack after it is short
+const MACHINE_FETCH_MAX_S = 300;
 // r10398 (4): a fresh folder older than this is a dead install's (a kill between its making and its removal): swept at the next install.
 // No live install's folder is that old — the fetch is bounded at 120 s, the unpack at 30 s
 const STALE_STAGE_MIN = 10, STALE_STAGE_MS = STALE_STAGE_MIN * 60e3;
@@ -56,7 +62,7 @@ function machineInstallScript({ home, url, want }) {
     + `if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then echo "no tool on this machine to check the download's SHA-256 (sha256sum, shasum or python3) — nothing fetched, the old copy is kept" >&2; exit ${NO_TOOL_EXIT}; fi; `
     + `mkdir -p "${bin}"; find "${bin}" -maxdepth 1 -type d -name '.rclone-new-*' -mmin +${STALE_STAGE_MIN} -exec rm -rf {} + 2>/dev/null || true; `
     + `T=$(mktemp -d "${bin}/.rclone-new-XXXXXX"); trap 'rm -rf "$T"' EXIT; cd "$T"; `
-    + `curl -fsSL -o r.zip '${url}'; `
+    + `curl -fsSL --max-time ${MACHINE_FETCH_MAX_S} -o r.zip '${url}'; `
     + `H=$( (sha256sum r.zip 2>/dev/null || shasum -a 256 r.zip 2>/dev/null || python3 -c "import hashlib;print(hashlib.sha256(open('r.zip','rb').read()).hexdigest())") | cut -d' ' -f1); `
     + `if [ -z "$H" ]; then echo "the download's SHA-256 could not be computed on this machine — nothing installed, the old copy is kept" >&2; exit ${NO_TOOL_EXIT}; fi; `
     + `if [ "$H" != '${want}' ]; then echo "the download did not match the vendor's published digest (got $H) — the old copy is kept" >&2; exit ${MISMATCH_EXIT}; fi; `
@@ -64,8 +70,8 @@ function machineInstallScript({ home, url, want }) {
     + `if command -v unzip >/dev/null 2>&1; then unzip -oj r.zip 'rclone-*/rclone' -d x >/dev/null; `
     + `elif command -v busybox >/dev/null 2>&1 && busybox unzip -h >/dev/null 2>&1; then busybox unzip -o r.zip -d u >/dev/null && cp u/rclone-*/rclone x/rclone; `
     + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil; zipfile.ZipFile('r.zip').extractall('u'); shutil.copy(glob.glob('u/rclone-*/rclone')[0],'x/rclone')"; `
-    + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit 9; fi; `
+    + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit ${NEED_UNZIP_EXIT}; fi; `
     + `chmod 755 x/rclone; sync_file x/rclone; mv -f x/rclone "${dst}"; "${dst}" version >/dev/null 2>&1 && echo OK`;
 }
 
-module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, NO_TOOL_EXIT, STALE_STAGE_MIN, STALE_STAGE_MS, machineInstallScript };
+module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, NO_TOOL_EXIT, NEED_UNZIP_EXIT, MACHINE_FETCH_MAX_S, STALE_STAGE_MIN, STALE_STAGE_MS, machineInstallScript };

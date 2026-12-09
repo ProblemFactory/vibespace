@@ -82,6 +82,14 @@ ok(UNKNOWN_M.every((k) => PIN.machineArch(k) === null) && UNKNOWN_H.every((k) =>
 const PIN_SRC = fs.readFileSync(path.join(REPO, 'src/rclone-pin.js'), 'utf8');
 const FALLBACK = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, "const machineArch = (unameM) => ownRow(MACHINE_ARCH, String(unameM || '').trim());", "const machineArch = (unameM) => ownRow(MACHINE_ARCH, String(unameM || '').trim()) || 'amd64';", 'the machine map'), 'fallback'));
 ok(FALLBACK.machineArch('riscv64') === 'amd64' && !UNKNOWN_M.every((k) => FALLBACK.machineArch(k) === null), '§2 RED: the release\'s amd64 fallback (a copy) ⇒ an unknown machine takes the amd64 zip — the leg above sees it');
+const FALLBACKH = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, "const hubArch = (nodeArch) => ownRow(HUB_ARCH, String(nodeArch || ''));", "const hubArch = (nodeArch) => ownRow(HUB_ARCH, String(nodeArch || '')) || 'amd64';", 'the hub map'), 'fallback-hub'));   // r10520 (4): the hub map's twin red
+ok(FALLBACKH.hubArch('ia32') === 'amd64' && !UNKNOWN_H.every((k) => FALLBACKH.hubArch(k) === null), '§2 RED (r10520): the amd64 fallback put back in the HUB\'s map (a copy) ⇒ an unknown hub takes the amd64 zip — the leg above sees it');
+// r10520 (3): THE MACHINE's FETCH IS BOUNDED UNDER THE SWEEP's AGE — no live install's fresh folder is old enough to be swept
+const fetchBound = (P) => { const m = P.machineInstallScript({ home: '/h', url: PIN.urlOf(PIN.zipName('linux', 'amd64')), want: 'a'.repeat(64) }).match(/curl [^;]*--max-time (\d+)/); return m ? Number(m[1]) : null; };
+const FB = fetchBound(PIN);
+ok(FB === PIN.MACHINE_FETCH_MAX_S && FB * 1000 + 60e3 < PIN.STALE_STAGE_MS, `§2 r10520: a paired machine's fetch is bounded (--max-time ${FB} s), a minute and more under the sweep's ${PIN.STALE_STAGE_MIN} min`);
+const UNBOUND = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, 'curl -fsSL --max-time ${MACHINE_FETCH_MAX_S} -o r.zip', 'curl -fsSL -o r.zip', 'the fetch bound'), 'unbound'));   // stale-pins: kept (the copy restores the unbounded fetch, as the RED)
+ok(fetchBound(UNBOUND) === null, '§2 RED (r10520): the fetch unbounded (a copy) ⇒ the leg above sees it');
 
 // ── the stand-in tools and the fixture zip ──
 const NEW_PROGRAM = '#!/bin/sh\necho "rclone v1.69.3 (the new copy)"\n', OLD_PROGRAM = '#!/bin/sh\necho "rclone v1.69.3 (the old copy)"\n';
@@ -239,6 +247,9 @@ const A7 = await machineRoad('armv7l');
 ok(A7.scripts.length === 1 && A7.scripts[0].includes(PIN.zipName('linux', 'arm-v7')) && A7.scripts[0].includes(PIN.SUMS[PIN.zipName('linux', 'arm-v7')]), `§4 r10398: a 32-bit ARM machine (armv7l) asks the arm-v7 zip with its digest`);
 const MX = await machineRoad('x86_64', { device: { code: PIN.MISMATCH_EXIT, out: "the download did not match the vendor's published digest (got abc) — the old copy is kept" } });
 ok(MX.code === 'rclone_install_host_failed' && /did not match/.test(MX.err || '') && MX.scripts.length === 0, `§4 r10398: a mismatch seen on the device road is final — no second fetch over ssh (${MX.scripts.length} ssh runs)`);
+const CX = await machineRoad('x86_64', { device: { code: 8, out: 'curl: (8) Weird server reply' } });
+const SX = await machineRoad('x86_64', { device: { code: PIN.MISMATCH_EXIT, out: 'some other program ended with this number' } });
+ok(CX.scripts.length === 1 && SX.scripts.length === 1, `§4 r10520: the script's own verdict only — a curl failure with ITS 8 (${CX.scripts.length} ssh run) and the script's number without its sentence (${SX.scripts.length}) fall back to ssh as before; the exit numbers ${PIN.MISMATCH_EXIT} / ${PIN.NO_TOOL_EXIT} / ${PIN.NEED_UNZIP_EXIT} are no tool's`);
 const OX = await machineRoad('x86_64', { device: { code: 1, out: 'the stream broke' } });
 ok(OX.scripts.length === 1, `§4 CONTROL: a device road that failed for another reason still falls back to ssh as the release did (${OX.scripts.length} ssh run) — the leg above can see a second fetch`);
 
@@ -273,21 +284,53 @@ async function pressScene(MMc) {
   mm.maybeUpgradePinnedRclone();
   await until(() => mm._pinNote);
   const before = mm.list()[0].program;
-  mm._installRcloneWork = async () => ({ version: PIN.VERSION, path: path.join(dir, 'bin', 'rclone') });
-  await mm.installRclone();   // the press: POST /api/mounts/rclone/install → installRclone()
-  const after = mm.list()[0].program;
   mm._installRcloneWork = async () => { throw new Error('unzip failed: the stand-in said no'); };
-  await mm.installRclone().catch(() => { });   // a press that fails
+  await mm.installRclone().catch(() => { });   // a press that fails (no program stands yet): its own reason on the line
   const failed = mm.list()[0].program;
+  mm._installRcloneWork = async () => ({ version: PIN.VERSION, path: path.join(dir, 'bin', 'rclone') });
+  await mm.installRclone();   // the press that lands: POST /api/mounts/rclone/install → installRclone()
+  const after = mm.list()[0].program;
   return { before, after, failed };
 }
 const PS = await pressScene(MM);
 ok(PS.before && PS.before.runs === null && /Could not resolve host/.test(PS.before.why || '') && PS.after === null,
   `§5 r10398: the self-heal failed («No mount program»), the person's press of «Install rclone» landed — the line is gone (${JSON.stringify(PS.before)} → ${JSON.stringify(PS.after)})`);
 ok(PS.failed && PS.failed.runs === null && PS.failed.pin === PIN.VERSION && /unzip failed/.test(PS.failed.why || ''), `§5 r10398: a press that fails says its own reason on the same line — ${JSON.stringify(PS.failed)}`);
-const NOCLEAR = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, 'const r = await this._installRcloneWork({ pin }); this._pinSay(null); return r;', 'const r = await this._installRcloneWork({ pin }); return r;', 'the install clears the line'), 'noclear')).MountManager;
+const NOCLEAR = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, 'this._pinLanded = true; this._pinSay(null); return r;', 'this._pinLanded = true; return r;', 'the install clears the line'), 'noclear')).MountManager;
 const RPS = await pressScene(NOCLEAR);
 ok(RPS.after !== null, `§5 RED: an install that does not clear the line (a copy) ⇒ «No mount program» after the press landed — ${JSON.stringify(RPS.after)}`);
+// r10520 (1): ONE INSTALL IN FLIGHT — the press during the self-heal JOINS it (two installs never side by side); A FAILED INSTALL NEVER
+// WRITES OVER A PROGRAM THAT STANDS (a press landed, then a later install fails: the line stays cleared). REDS (copies): the join cut;
+// the guard cut — «No mount program» over a program that stands
+const joinScene = async (MMc) => {
+  const dir = path.join(ROOT, `hub-join-${Math.random().toString(36).slice(2, 8)}`); fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+  const mm = new MMc({ dataDir: dir, broadcast: () => { } }); mm._state.mounts.push({ id: 'od', name: 'od', type: 'onedrive', desired: 'unmounted' });
+  let rel; const held = new Promise((res, rej) => { rel = rej; }); held.catch(() => { }); let works = 0;
+  mm._installRcloneWork = async () => { works++; return held; };
+  const healed = mm.installRclone({ runs: null }).catch((e) => e);   // the boot's self-heal, held in its fetch
+  const pressed = mm.installRclone().catch((e) => e);   // a person's press meanwhile
+  await new Promise((r) => setTimeout(r, 20));
+  rel(new Error('download failed: curl: (28) Operation timed out'));
+  const [a, b] = await Promise.all([healed, pressed]);
+  return { works, same: a === b, line: mm.list()[0].program };
+};
+const standScene = async (MMc) => {
+  const dir = path.join(ROOT, `hub-stand-${Math.random().toString(36).slice(2, 8)}`); fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+  const mm = new MMc({ dataDir: dir, broadcast: () => { } }); mm._state.mounts.push({ id: 'od', name: 'od', type: 'onedrive', desired: 'unmounted' });
+  mm._installRcloneWork = async () => ({ version: PIN.VERSION, path: path.join(dir, 'bin', 'rclone') });
+  await mm.installRclone();   // the press lands
+  mm._installRcloneWork = async () => { throw new Error('download failed: no space left on the disk'); };
+  await mm.installRclone({ runs: null }).catch(() => { });   // a later install of its own fails (the self-heal's run, a second press)
+  return mm.list()[0].program;
+};
+const J = await joinScene(MM), S = await standScene(MM);
+ok(J.works === 1 && J.same, `§5 r10520: a press during the self-heal JOINS it — one install, one outcome for both callers (works ${J.works}, the same answer ${J.same})`);
+ok(S === null, `§5 r10520: a press landed, then a later install failed — the line stays cleared over the program that stands (${JSON.stringify(S)})`);
+const NOJOIN = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, '    if (this._installing) return this._installing;\n', '', 'the join'), 'nojoin')).MountManager;
+const NOSTAND = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, 'catch (e) { if (!this._pinLanded) this._pinSay(', 'catch (e) { this._pinSay(', 'the guard'), 'nostand')).MountManager;   // stale-pins: kept (the copy restores the unguarded write, as the RED)
+const RJ = await joinScene(NOJOIN), RS = await standScene(NOSTAND);
+ok(RJ.works === 2, `§5 RED: the join cut (a copy) ⇒ two installs side by side (works ${RJ.works})`);
+ok(RS && RS.runs === null, `§5 RED: the guard cut (a copy) ⇒ «No mount program» written over the program that stands (${JSON.stringify(RS)})`);
 const WORDS = ["Its mount program is VibeSpace's own older copy {runs}: the pinned {pin} could not be installed — {why}", 'No mount program: the pinned {pin} could not be installed — {why}',
   'VibeSpace tries to install it again at its next start.', 'Press «Install rclone» on this page, or restart VibeSpace to try again.'];   // r10398 (4): the next step
 const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8'), page = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
