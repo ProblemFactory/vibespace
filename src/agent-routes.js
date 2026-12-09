@@ -220,7 +220,7 @@ function peerAskOf(req) { return !!(req && req.query) && req.query.turn === 'pee
 // keeps the OLDEST: its entries expire 60 min after their first miss, and a frame that kept the newest left the oldest —
 // the ones nearest the bound — parked for the next frame, where the bound dropped them to the stash (the one that
 // waited longest was the one that never rode a retry); the rest follow in the next frame, 30 s on, in time order.
-function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes = MSG_STASH_MAX_BYTES, keep = 'newest', heading = null } = {}) {   // the stash HAND-OVER (src/server/stash-handover.js) renders every entry at once under a larger budget
+function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes = MSG_STASH_MAX_BYTES, keep = 'newest', heading = null, restWords = null } = {}) {   // the stash HAND-OVER (src/server/stash-handover.js) renders every entry at once under a larger budget
   if (!entries || !entries.length) return { text: '', shown: [], rest: [] };
   const line = (e) => {
     const stamp = OF.when(Number(e.ts) || Date.now());   // B-7960 a: the owner's zone, named, the date kept (a drained stash is read later)
@@ -267,9 +267,11 @@ function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes 
     }
   }
   const rest = keep === 'oldest' ? entries.slice(shown.length) : entries.slice(0, entries.length - shown.length);
-  const held = rest.length ? (keep === 'oldest' ? `\n(${rest.length} newer message(s) follow in the next message)` : `\n(${rest.length} older message(s) held for your next turn)`) : '';
+  // r10645 R3: the PULL's own page names its rest as the verb run again (`restWords: 'pull'`); every other render keeps its words
+  const pullRest = restWords === 'pull' && rest.length ? `\n(${rest.length} more ${rest.length === 1 ? 'waits' : 'wait'} — run vibespace-msg stash again to read ${rest.length === 1 ? 'it' : 'them'})` : '';
+  const held = pullRest || (rest.length ? (keep === 'oldest' ? `\n(${rest.length} newer message(s) follow in the next message)` : `\n(${rest.length} older message(s) held for your next turn)`) : '');
   // r10175 (1): the rest is NAMED with the verb that reads it in this turn (the pull) — the held line's own words stay as they were
-  const pullWord = rest.length && keep !== 'oldest' ? '\n(read them now, in this turn: vibespace-msg stash)' : '';
+  const pullWord = rest.length && keep !== 'oldest' && !pullRest ? '\n(read them now, in this turn: vibespace-msg stash)' : '';
   const hints = [];
   if (shown.some((e) => !MSG_STASH_BLOCK_SOURCES.has(e.source) && stashKindOf(e) !== 'notification')) hints.push('reply to an agent with vibespace-msg send "<name>" "..." if a response is expected');
   // the naive-user pass (2026-09-28): a reaction digest is not a message — the reply hint only where a channel MESSAGE rides
@@ -365,31 +367,43 @@ function dropLineFor(deliver, cid, carry = null) {
   if (!deliver || !cid || typeof deliver.droppedOf !== 'function') return '';
   const d = deliver.droppedOf(cid), a = d && d.agent;
   if (!a || !(Number(a.n) > 0)) return '';
-  const told = { n: Number(a.n) };
+  const told = { n: Number(a.n), upTo: Number(a.seq) || Number(a.n), since: a.since || null };   // r10645 R5: up to which drop this line tells, of which half
   const from = (Array.isArray(a.from) ? a.from : []).map((x) => agentText(String(x), { kind: 'line', max: 80 })).join(', ');
-  const line = `(${told.n} older message${told.n === 1 ? ' was' : 's were'} dropped before reaching you — the list of what waits for this conversation keeps ${Number(a.cap) || 'a fixed number of'} entries${from ? `; from ${from}` : ''}; the oldest at ${OF.when(Number(a.oldestTs) || Date.now())})`;
+  // r10645 R5: a drop counted after an earlier line was told is said by its count alone (no names, no time — `anon`)
+  const line = `(${told.n} older message${told.n === 1 ? ' was' : 's were'} dropped before reaching you — the list of what waits for this conversation keeps ${Number(a.cap) || 'a fixed number of'} entries${from && !a.anon ? `; from ${from}` : ''}${Number(a.oldestTs) > 0 && !a.anon ? `; the oldest at ${OF.when(Number(a.oldestTs))}` : ''})`;
   const take = () => { deliver.takeDroppedAgent(cid, told); };
   if (carry) carry.stage('msg-dropped', take); else take();
   return line;
 }
 /** THE LEFTOVER UNIT (主开发 r10175 (1)): ROAD «ONE PULL» — what this conversation's injections LEFT of its OWN waiting messages, read in
- *  the SAME turn under the SAME confirm: rendered under the hand-over's budget (newest first; its rest named again), CLAIMED for this
- *  answer and TAKEN only at the CLI's confirm (it printed them); not confirmed, the claim's bound lapses and they wait. A door of its own
- *  for other parties' words: renderMsgStash's belt (a peer entry through agentText). Never starts a turn. → the text */
+ *  the SAME turn under the SAME confirm, CLAIMED for this answer and TAKEN only at the CLI's confirm (it printed them); not confirmed, the
+ *  claim's bound lapses and they wait. A door of its own for other parties' words: renderMsgStash's belt (a peer entry through agentText).
+ *  Never starts a turn. r10645: R1 what the injection COUNTED is what the pull reads — the retry park's parked deliveries beside the list's
+ *  (parkedOf, the drain's own set); R3 ONE SMALL PAGE: no harness's bound on a tool result is quoted in reach (docs/kb-bugfix-invariants.md),
+ *  so the page is one injection's own size (MSG_STASH_MAX_ENTRIES / _BYTES) and its rest is named with the verb run again. → the text */
 function pullStashText(deliver, cid, carry) {
   if (!deliver || !cid || typeof deliver.stashEntries !== 'function') return 'Nothing waits for this conversation now.';
-  const waiting = (deliver.stashEntries(cid) || []).filter((e) => !!e && typeof e === 'object' && !e.ho);   // a claimed entry is another delivery's
-  if (!waiting.length) return 'Nothing waits for this conversation now.';
-  const { HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES } = require('./server/stash-handover.js');   // the hand-over's budget: one size of carry (r10175 (2))
-  const pm = renderMsgStash(waiting, { maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES, heading: '### The messages that waited for this conversation (vibespace-msg stash)' });
-  const told = pm.shown;
+  const pulled = [...parkedOf(deliver, cid, false), ...(deliver.stashEntries(cid) || []).filter((e) => !!e && typeof e === 'object' && !e.ho)];   // a claimed entry is another delivery's
+  if (!pulled.length) return 'Nothing waits for this conversation now.';
+  const pm = renderMsgStash(pulled, { heading: '### The messages that waited for this conversation (vibespace-msg stash)', restWords: 'pull' });
+  const listTold = pm.shown.filter((e) => !e._retry), parkTold = pm.shown.filter((e) => e._retry);
   const take = () => {
-    const took = new Set(deliver.drainStash(cid, new Set(told)) || []);
-    for (const e of told) if (took.has(e)) deliver.emitPeerCard(cid, { fromName: e.fromName || null, text: e.text, kind: stashKindOf(e) });   // the person sees what the agent read
+    const took = new Set(deliver.drainStash(cid, new Set(listTold)) || []);
+    const tookParked = new Set((parkTold.length && typeof deliver.retryTake === 'function' ? deliver.retryTake(cid, new Set(parkTold), { via: 'pull' }) : []) || []);
+    for (const e of pm.shown) if (took.has(e) || tookParked.has(e._retry || e)) deliver.emitPeerCard(cid, { fromName: e.fromName || null, text: e.text, kind: stashKindOf(e) });   // the person sees what the agent read
   };
-  const claims = carry && typeof deliver.claimStash === 'function' ? carry.claim('msg-stash', () => deliver.claimStash(cid, told, TC.CLAIM_TAG), told) : null;
-  if (carry) carry.stage('msg-stash', take, { release: () => { if (typeof claims === 'function') claims(); } }); else take();
+  const claimed = !carry ? [] : [typeof deliver.claimStash === 'function' ? carry.claim('msg-stash', () => deliver.claimStash(cid, listTold, TC.CLAIM_TAG), listTold) : null,
+    parkTold.length && typeof deliver.claimRetry === 'function' ? carry.claim('msg-stash', () => deliver.claimRetry(cid, parkTold, TC.CLAIM_TAG), parkTold) : null];
+  if (carry) carry.stage('msg-stash', take, { release: () => claimed.forEach((r) => { if (typeof r === 'function') r(); }) }); else take();
   return pm.text;
+}
+/** r10645 R2: NOT READ IS NEVER EMPTY — the list held unread (its file could not be read) refuses the pull by name, as the hand-over
+ *  refuses; never «Nothing waits». → null | { code, status, error } */
+function pullRefusalOf(deliver) {
+  try {
+    if (deliver && typeof deliver.stashHeld === 'function' && deliver.stashHeld()) return { code: 'msg_stash_unread', status: 503, error: (typeof deliver.stashUnreadWords === 'function' && deliver.stashUnreadWords()) || 'the list of what waits for this conversation could not be read now — nothing is taken' };
+  } catch { }
+  return null;
 }
 /** The jobs notification digest for ONE injection, or '' — drained only when its whole budget fits. */
 function drainNotifsUnderCap(jm, deliver, cid, ahead, log = console.log, carry = null) {
@@ -2205,8 +2219,10 @@ app.get('/api/agent/msg/stash', function msgStashPullRoute(req, res) {
     const [s, id] = hit;
     const caller = jobsCaller(s, id), cid = caller && caller.conversationId;
     if (!deliver || !cid) return res.json({ success: true, text: 'Nothing waits for this conversation now.' });
+    const refusal = pullRefusalOf(deliver);   // r10645 R2: the list held unread — refused by name
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error, code: refusal.code });
     const carry = openCarry(s, { owner: sessionStatusKey(s, id), route: 'MsgPull', turn: 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
-    const text = pullStashText(deliver, cid, carry);
+    const text = carry.wrap(pullStashText(deliver, cid, carry));   // r10645 R4: a repeat says so — the «sent again» line every carry road carries
     const delivery = carry.close(text, () => { });
     res.json({ success: true, text, ...(delivery ? { delivery } : {}) });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -3424,7 +3440,7 @@ function browserSetLine(set) {
 
 
 module.exports = {
-  turnIsUserInitiated, GROUP_REPORT_BUDGET, setupAgentRoutes, renderMsgStash, drainStashUnderCap, dropLineFor, pullStashText, drainNotifsUnderCap, roomUnderCap, INLINE_CAP, INLINE_TAIL_MARGIN, JOBS_DIGEST_BUDGET, MSG_STASH_LINE_MAX, MSG_STASH_MAX_ENTRIES, MSG_STASH_MAX_BYTES, sessionToolsIntro, perTurnToolsLine, CHANNELS_REMINDER_SEG, fileToolsOf, browserIntroLine, AGENT_DOC_TOPICS, browserSetLine, stopNudgeReason, STOP_NUDGE_CLOSE, BROWSER_DIALOG_LINE,
+  turnIsUserInitiated, GROUP_REPORT_BUDGET, setupAgentRoutes, renderMsgStash, drainStashUnderCap, dropLineFor, pullStashText, pullRefusalOf, waitsLine, drainNotifsUnderCap, roomUnderCap, INLINE_CAP, INLINE_TAIL_MARGIN, JOBS_DIGEST_BUDGET, MSG_STASH_LINE_MAX, MSG_STASH_MAX_ENTRIES, MSG_STASH_MAX_BYTES, sessionToolsIntro, perTurnToolsLine, CHANNELS_REMINDER_SEG, fileToolsOf, browserIntroLine, AGENT_DOC_TOPICS, browserSetLine, stopNudgeReason, STOP_NUDGE_CLOSE, BROWSER_DIALOG_LINE,
   msgPeerRow, msgGroupsAnswer, msgReadAnswer, msgSendAnswer, msgGroupOpAnswer, msgRefusalAnswer, dispatchAnswer,   // lane peer-census verify r1 / r2: the msg answers' doors, the refusal's too (test-peer-text-census drives them)
   taskShowAnswer, taskItemAnswer, taskEntryAnswer, taskGroupBrief, contextIndexAnswer,   // verify r4 F1: the task answers' doors
   jobWhen, agentJobAccessVerdict, agentJobTaskVerdict, RUN_FROM_SCHEDULE };   // B-9407: the create's two verdicts (test-jobs-addressed §0b: their table, and the routes that call them) · lane agent-context-owner-facts (B-7960 a): a job view's instants as the hub's words (test-task-injection drives it)

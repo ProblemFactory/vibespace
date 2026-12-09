@@ -172,7 +172,9 @@ const DOORS = ['deliverToConversation(', 'stashFor(', 'stashSlot(', 'pushNotice(
   // ANOTHER agent reads them in `vibespace-vault list` / `uses`): src/vault-paste.js agentEntryWords, each word one belted piece
   'agentEntryWords(',
   // r10175 (1): THE PULL — `vibespace-msg stash`: the conversation's OWN waiting messages, read in the same turn
-  'pullStashText('];
+  'pullStashText(',
+  // r10645: THE DROP LINE — the names of the senders the stash's cap dropped (names a PEER chose), toward the agent at its injection's head
+  'dropLineFor('];
 const RULES = new Set(['bounded', 'folded', 'frame-inert', 're-judged-at-read']);
 const BELT = ['bounded', 'folded', 'frame-inert'];
 // THE TABLE — one row per (file, door). `rules`: the closed set above (+ `declared:<why>`); `pin`: a regex the file's
@@ -194,7 +196,8 @@ const TABLE = {
   // verify r1 F1: the three msg answers handed another agent's words on raw (a group's name, a member's / a peer's name,
   // a record's text, a peer's own status reason) and the CLI printed them line by line — a dangling opener + the next
   // line's `>` was live in the agent's tool result. Each is a door: judged where it leaves the store.
-  'src/agent-routes.js :: pullStashText(': { rules: ['re-judged-at-read', ...BELT], pin: /const pm = renderMsgStash\(waiting, \{ maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES,/, why: 'GET /api/agent/msg/stash (r10175 (1)): the conversation\'s own waiting entries through renderMsgStash — each peer entry judged where it leaves the store (agentText, block), a notification as VibeSpace\'s own frame' },
+  'src/agent-routes.js :: pullStashText(': { rules: ['re-judged-at-read', ...BELT], pin: /const pm = renderMsgStash\(pulled, \{ heading: '### The messages that waited for this conversation \(vibespace-msg stash\)', restWords: 'pull' \}\);/, why: 'GET /api/agent/msg/stash (r10175 (1)): the conversation\'s own waiting entries through renderMsgStash — each peer entry judged where it leaves the store (agentText, block), a notification as VibeSpace\'s own frame' },
+  'src/agent-routes.js :: dropLineFor(': { rules: BELT, pin: /\.map\(\(x\) => agentText\(String\(x\), \{ kind: 'line', max: 80 \}\)\)\.join\(', '\)/, why: 'the drop at the cap (r10175 (3), r10645): each sender the cap dropped is a name a PEER chose — through the belt (line, 80) before it reaches the agent at the injection\'s head' },
   'src/agent-routes.js :: msgReadAnswer(': { rules: BELT, pin: /text: agentText\(x\.text, \{ kind: 'block' \}\)/, why: 'GET /api/agent/msg/read: the group name and each record\'s author as a piece, each record\'s text as a block' },
   'src/agent-routes.js :: msgGroupsAnswer(': { rules: BELT, pin: /name: agentText\(g\.name, \{ kind: 'line', max: 200 \}\)/, why: 'GET /api/agent/msg/groups: every group name and member name as a piece' },
   'src/server/conversation-ops.js :: beltRow(': { rules: BELT, pin: /return \{ \.\.\.r, name: piece\(r\.name, 200\), cwd: piece\(r\.cwd, 400\),/, why: 'conversations.list (lane conversation-facts): ANOTHER conversation\'s name, folder and background task descriptions toward the calling agent, each a piece' },
@@ -837,7 +840,7 @@ const JUDGED_DOORS = {   // door → [file, a pin on its belt call]
   msgGroupsAnswer: ['src/agent-routes.js', /name: agentText\(g\.name, \{ kind: 'line', max: 200 \}\)/],
   msgReadAnswer: ['src/agent-routes.js', /text: agentText\(x\.text, \{ kind: 'block' \}\)/],
   // r10175 (1): `vibespace-msg stash` — the conversation's OWN waiting entries through renderMsgStash's belt (a peer entry agentText, block)
-  pullStashText: ['src/agent-routes.js', /const pm = renderMsgStash\(waiting, \{ maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES,/],
+  pullStashText: ['src/agent-routes.js', /const pm = renderMsgStash\(pulled, \{ heading: '### The messages that waited for this conversation \(vibespace-msg stash\)', restWords: 'pull' \}\);/],
   msgSendAnswer: ['src/agent-routes.js', /woke: msgNames\(r\.woke\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/],
   msgGroupOpAnswer: ['src/agent-routes.js', /members: r\.group\.members\.map\(\(m\) => \(\{ name: msgName\(m\.name\), notify: m\.notify \}\)\)/],
   msgRefusalAnswer: ['src/agent-routes.js', /error: agentText\(\(r && r\.error\) \|\| 'refused', \{ kind: 'line', max: 600 \}\)/],

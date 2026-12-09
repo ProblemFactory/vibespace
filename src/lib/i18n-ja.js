@@ -7429,6 +7429,7 @@ export default {
   "1 older notice was dropped — the list was full": "古い通知が 1 件破棄されました — リストが満杯でした",
   "{n} older notices were dropped — the list was full": "古い通知が {n} 件破棄されました — リストが満杯でした",
   "open Details to mark it seen": "「詳細」を開くと確認済みになります",
+  "The dropped notices could not be marked seen: {why}": "破棄された通知を確認済みにできませんでした: {why}",
   "What waits for this agent is a list with a fixed size; when it was full, the oldest notices were dropped — the agent is told in its next turn": "このエージェントを待つ通知のリストには上限があります。満杯になると最も古い通知が破棄され、エージェントには次のターンで伝えられます",
   "1 group message rides the next turn, after this one ends": "グループメッセージ 1 件は、このターンが終わった後の次のターンと一緒に届きます",
   "{n} group messages ride the next turn, after this one ends": "グループメッセージ {n} 件は、このターンが終わった後の次のターンと一緒に届きます",

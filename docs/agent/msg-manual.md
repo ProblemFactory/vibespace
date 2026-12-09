@@ -49,7 +49,7 @@ vibespace-msg group list                        # the groups you are in (id · m
 vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--yes]
 vibespace-msg dispatch <agent> --file brief.md | "text"   # = send <agent> --wake --compact-first "text"
 vibespace-msg read <group> [--before <ts>] [--limit N]
-vibespace-msg stash                             # the messages that wait for THIS conversation, read now (your injection names how many it left); taken once printed
+vibespace-msg stash                             # the messages that wait for THIS conversation, read now, one page at a time (your injection names how many it left; a page names how many more); taken once printed
 vibespace-msg group create <name> <member…> [--context "why"] [--quiet] [--yes]
 vibespace-msg group invite <group> <member…> [--context "why"] [--quiet] [--yes]
 vibespace-msg group leave <group>

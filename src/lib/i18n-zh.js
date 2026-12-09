@@ -7430,6 +7430,7 @@ export default {
   "1 older notice was dropped — the list was full": "1 条较早的通知被丢弃了——列表已满",
   "{n} older notices were dropped — the list was full": "{n} 条较早的通知被丢弃了——列表已满",
   "open Details to mark it seen": "打开「详情」即标记为已看",
+  "The dropped notices could not be marked seen: {why}": "无法把被丢弃的通知标记为已看：{why}",
   "What waits for this agent is a list with a fixed size; when it was full, the oldest notices were dropped — the agent is told in its next turn": "等待这个 agent 的通知列表有固定上限；列表满时最早的通知被丢弃——agent 会在它的下一轮得知",
   "1 group message rides the next turn, after this one ends": "1 条群消息随本轮结束后的下一轮送达",
   "{n} group messages ride the next turn, after this one ends": "{n} 条群消息随本轮结束后的下一轮送达",

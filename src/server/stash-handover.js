@@ -74,12 +74,14 @@ const HOLD = require('../store-read-hold.js');   // …and its hold (lane bl-job
 const { CLEARED_TEXT } = require('../record-clear.js');   // "Clear content…": the sentence a cleared record's copy reads
 const S = require('../stash-summary.js');
 const { capsOf, notificationDelivery } = require('../backend-caps.js');
-const WF = require('./wrapper-files.js');   // r10175 (4): the advert word — the side file's caps, through the one parse (capsOfMeta)
-/** r10175 (4): does THIS conversation's strip say «typed turns only»? Its harness row takes a turn's context through its WRAPPER's ask
- *  (`contextAsk: 'wrapper'` — agy, acp), and the side file that was READ (never «no side file»: not known, nothing said) names no peer
- *  ask (an older wrapper, from before B-ea39). PURE: the row and capsOfMeta's answer in, a boolean out. */
+const WF = require('./wrapper-files.js');   // r10175 (4): the advert word — the HELD copy of the side file's caps (r10645 R6: heldWrapperCaps)
+/** r10175 (4) / r10645 (the must): does THIS conversation's strip say «typed turns only»? A SENTENCE IS SAID ONLY ON WHAT IS KNOWN: its harness
+ *  row takes a turn's context through its WRAPPER's ask (`contextAsk: 'wrapper'` — agy, acp) AND its wrapper's caps STATE that it makes no
+ *  peer ask (`peerAsk: false`). A missing word says nothing: the release 2.369.439's wrappers make the peer ask and carry no word, and a
+ *  wrapper from before B-ea39 writes the very same caps — the hub cannot tell them apart, so neither is told «typed only». No copy held,
+ *  no sentence. PURE: the row and capsOfMeta's answer in, a boolean out. */
 function typedOnlyOf(row, wc) {
-  return !!row && row.contextAsk === 'wrapper' && !!wc && wc.reason !== 'no-sidecar' && !!wc.frameFile && !wc.peerAsk;
+  return !!row && row.contextAsk === 'wrapper' && !!wc && wc.reason === 'ok' && !!wc.frameFile && wc.peerAsk === false;
 }
 const { vibespaceNoticeText } = require('../notification-senders.js');   // the ladder heads every notification with it: the frame text the wrapper echoes is the HEADED one
 const GC = require('../group-card.js');   // lane group-report-card: a waiting group message as the summary reads an entry
@@ -143,13 +145,13 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   }
   /** Is there a live lane a hand-over could take at all? A harness whose notification lane is `stash` (opencode / a
    *  shell) has none — the strip offers no button for it (a button that always refuses is a greyed hint). */
-  /** r10175 (4): THE STRIP's SENTENCE, TRUE PER CONVERSATION — its harness takes a turn's context through its WRAPPER's ask (agy, acp)
-   *  and that wrapper's side file names no peer ask (an older wrapper, from before B-ea39): its notices ride TYPED turns until its next
-   *  start. No side file read (a remote wrapper, none yet) is not known: nothing is said. */
+  /** r10175 (4): THE STRIP's SENTENCE, TRUE PER CONVERSATION — said only where its wrapper STATES it makes no peer ask (r10645). It reads
+   *  the HELD copy of the caps and nothing else (r10645 R6: this runs at every list broadcast — never a file read on the loop): no copy
+   *  held, nothing is said. */
   function typedOnlyFor(s) {
     try {
       if (!s || !buffersDir || !s._webuiId || capsOf(s.backend).contextAsk !== 'wrapper') return false;
-      return typedOnlyOf(capsOf(s.backend), WF.wrapperCaps(buffersDir, s._webuiId, s.socketPath));
+      return typedOnlyOf(capsOf(s.backend), WF.heldWrapperCaps(buffersDir, s._webuiId));
     } catch { return false; }
   }
   function reachableFor(s) {
@@ -243,7 +245,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const since = typeof d.sincePost === 'function' ? d.sincePost(cid) : Infinity;
     if (since < floor) { schedule(() => { runArmed(cid, why, true).catch(() => { }); }, floor - since); return; }   // the floor: never two posts inside it
     if (deferred) {
-      if (!summaryFor(s)) return;                                     // drained meanwhile (a prompt, a click)
+      const sm = summaryFor(s);
+      if (!sm || (sm.dropped && !(Number(sm.count) > 0))) return;     // drained meanwhile (a prompt, a click); r10645: a drop alone is nothing to hand over
       if (s._isStreaming) { if (typeof d.armStashHandover === 'function') d.armStashHandover(cid, why); return; }   // a turn runs again: its own end runs this
     }
     const r = await handOver(wid, { auto: true });
