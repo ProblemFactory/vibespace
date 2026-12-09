@@ -4286,10 +4286,14 @@ async function revokeRun(EM, tag) {
   off += 7 * 3600e3;
   const tp = await inside('caps', () => eng.propose(AG, A, CID, { text: 'on it', replyTo: world.thread[0].vendorId, inThread: true }));
   out.propose = { code: tp.code || 'ok', created: !!(tp.proposal && tp.proposal.id), leaks: leaks(tp) };
-  const search0 = eng.store.search;
-  eng.store.search = async (...a) => { if (gates.search) await gates.search; return search0(...a); };
+  // B-5ab4 step 4 put an agent's search on the store's SLICE road (store.searchSlice; store.search stays the unsliced one): the gate holds
+  // BOTH roads, so the revoke lands while the search reads, whichever road it takes (the train form found the leg's gate on the old road)
+  const search0 = eng.store.search, slice0 = eng.store.searchSlice, roads = [];
+  eng.store.search = async (...a) => { roads.push('search'); if (gates.search) await gates.search; return search0(...a); };
+  eng.store.searchSlice = async (...a) => { roads.push('slice'); if (gates.search) await gates.search; return slice0(...a); };
   const sr = await inside('search', () => eng.searchFor(AG, 'secret'));
-  eng.store.search = search0;
+  eng.store.search = search0; eng.store.searchSlice = slice0;
+  out.searchRoads = roads.slice();
   out.search = { n: (sr.results || []).length, leaks: leaks(sr) };
   out.drafts = Object.values(eng.store.outbox.snapshot().proposals).filter((p) => p.draftedBy && p.draftedBy.id === 'agent-1').length;
   // proposals made WITH access, decided (and one withdrawn by the agent) AFTER the revoke: the receipts, status, withdraw
@@ -4339,7 +4343,7 @@ async function revokeRun(EM, tag) {
   ok(real.refresh.code === 'not-found' && !real.refresh.leaks, 'a revoke while the agent\'s REFRESH runs: the uniform not-found', JSON.stringify(real.refresh));
   ok(real.react.code === 'not-found' && !real.react.created && !real.react.leaks, 'a revoke while a reaction draft resolves the conversation\'s caps: NOTHING is created, the answer quotes nothing', JSON.stringify(real.react));
   ok(real.propose.code === 'not-found' && !real.propose.created && !real.propose.leaks && real.drafts === 0, `a revoke while a reply-in-thread draft resolves the caps: NOTHING is created (the agent's drafts: ${real.drafts})`, JSON.stringify(real.propose));
-  ok(real.search.n === 0 && !real.search.leaks, 'a revoke while the agent\'s SEARCH reads the logs: no hit from the revoked conversation', JSON.stringify(real.search));
+  ok(real.search.n === 0 && !real.search.leaks && real.searchRoads.length > 0, `a revoke while the agent's SEARCH reads the logs (held on its road: ${real.searchRoads.join(', ') || 'none'}): no hit from the revoked conversation`, JSON.stringify({ ...real.search, roads: real.searchRoads }));
   ok(gateOf(real.madeWithAccess.every(Boolean)) && gateOf(real.receipts.approved.every(Boolean)) && real.receipts.n === 2 && gateOf(real.receipts.fate) && !real.receipts.leaks, 'proposals decided AFTER the revoke: the drafter still hears the FATE of each (SENT, "a reaction") — never the title, the vendor message / thread id minted after the revoke, or the reason\'s words', JSON.stringify(real.receipts));
   ok(real.status.n >= 3 && gateOf(real.status.withheld) && !real.status.leaks, `\`status\` after the revoke: every proposal of that conversation is the fate only (accessRemoved, no title, no quote, no ids) — ${real.status.n} proposals`, JSON.stringify(real.status));
   ok(gateOf(real.withdraw.ok) && gateOf(real.withdraw.withheld) && !real.withdraw.leaks, 'the agent may still WITHDRAW its own draft after the revoke — the answer is the fate only', JSON.stringify(real.withdraw));
