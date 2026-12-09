@@ -2145,10 +2145,11 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
 
     // the first load: the index read before the first lookup (lookupAsync); rows out of reach or unused past AGE_MS and files the index
     // does not name (a kill between a state's landing and its index) go, off the loop
+    // r10619 (3): the live row carries its file's BIRTH (a row with none written in another life does not outlive it: §28 (6c))
     const KDS = path.join(KDQ, 'sweep'); fs.mkdirSync(KDS, { recursive: true });
     const [nOrphan, nOld, nArch, nLive] = ['orphan', 'old', 'arch', 'live'].map((t) => hexQ(`k28-sweep-${t}`)), now5 = Date.now();
     for (const n of [nOrphan, nOld, nArch, nLive]) fs.writeFileSync(path.join(KDS, n), 'x');
-    fs.writeFileSync(path.join(KDS, 'index.json'), JSON.stringify({ [nOld]: { conv: 'o', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 - KSq.AGE_MS - 1000 }, [nArch]: { conv: 'arch', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 }, [nLive]: { conv: 'live', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 } }));
+    fs.writeFileSync(path.join(KDS, 'index.json'), JSON.stringify({ [nOld]: { conv: 'o', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 - KSq.AGE_MS - 1000 }, [nArch]: { conv: 'arch', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5 }, [nLive]: { conv: 'live', bytes: 1, byte: 0, size: 1, hash: 'h', usedAt: now5, born: now5 - 5000 } }));
     KSq._setDirForTest(KDS); KSq._setWriterForTest(SWQ); KSq.reachBy((c) => c === 'arch');
     const firstLook = await KSq.lookupAsync(nLive);
     for (let i = 0; i < 200 && [nOrphan, nOld, nArch].some((n) => fs.existsSync(path.join(KDS, n))); i++) await new Promise((r) => setTimeout(r, 20));   // the sweep's unlinks are off the loop: waited on the files themselves
