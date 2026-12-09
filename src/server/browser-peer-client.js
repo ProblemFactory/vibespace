@@ -250,6 +250,14 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   /** row B-98ea unit 2d C5: the stored line states the picture — its verb and the form this side asks (the viewport); unit 2e (主开发
    *  r10255 line 1): a picture of ONE PART (a ref word) is asked only of a side that states «ref» too — an older side is never asked it */
   const formOf = (argv) => (Array.isArray(argv) && argv.slice(1).some((w) => PV.PART_REF.test(String(w))) ? 'ref' : 'viewport');   // r10646: by the word's own shape (one source), never the count of words
+  // r10717 (1): THE ASKER's OWN SNAPSHOT — the sequence the other side handed with this conversation's last tree of that profile (kept
+  // in memory only, bounded); a picture of one part carries it, so a ref names the part THIS asker's snapshot gave (a newer snapshot
+  // there — the holder's, another asker's — is refused stale by name). A snapshot answered with none, refused or lost forgets it
+  const snaps = new Map(), SNAPS_MAX = 512;
+  const snapKey = (r, conversation, profile) => `${r.id}\n${str(conversation && conversation.key, 200)}\n${String(profile || '')}`;
+  // an ask whose reply is a TREE by the verb table's own reply rule (one source; no verb named in this file's words)
+  const treeAsk = (what, argv) => { if (what !== 'browser.run' || !Array.isArray(argv)) return false; const pv = PV.peerVerdict(argv); const n = pv && pv.ok ? (pv.sub ? `${pv.verb} ${pv.sub}` : String(pv.verb || '')) : ''; return Object.prototype.hasOwnProperty.call(PV.REPLY_RULES, n) && PV.REPLY_RULES[n] === 'tree'; };
+  const keepSnap = (key, seq) => { snaps.delete(key); if (typeof seq !== 'string' || !/^[1-9][0-9]{0,14}$/.test(seq)) return; snaps.set(key, seq); if (snaps.size > SNAPS_MAX) snaps.delete(snaps.keys().next().value); };
   const statesPicture = (r, argv = null) => r.verbs.includes('screenshot') && (Array.isArray(r.forms) ? r.forms : []).includes('viewport') && (formOf(argv) !== 'ref' || r.forms.includes('ref'));
   const statusReadAt = new Map();   // link id → the instant this side last read its status (memory only: a restart may read once more)
   /** 主开发 r9077 (2) / r9191 (9): A STATUS RE-READ IS AN ASK's STEP, NEVER A TIMER's — only inside an agent's own picture ask whose verb or
@@ -293,7 +301,8 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     // row B-98ea unit 2d C5 (主开发 r9077 (2), r9191 (9)): a picture is asked only of a side whose line states the verb AND its form; a line
     // that lacks them is read again HERE, inside this agent's own ask (at most once a link in ten minutes) — never from the links list or a clock
     if (pictured && !statesPicture(r, argv)) { await rereadStatus(r, bearer, conversation); if (!statesPicture(r, argv)) return refused('peer_verb_refused', formOf(argv) === 'ref' ? `${r.name} did not state that it takes a picture of one part (an older VibeSpace): nothing was asked — ask for the whole view («screenshot <file.png>»)` : `${r.name} did not state that it takes a picture of its viewport: nothing was asked`); }
-    const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}) });
+    const sk = snapKey(r, conversation, profile), seqOut = pictured && formOf(argv) === 'ref' ? snaps.get(sk) : null;   // r10717 (1)
+    const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}), ...(seqOut ? { snap: seqOut } : {}) });
     let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, ...(pictured ? { bounds: 'picture', as: 'bytes' } : { bounds: what === 'browser.run' ? 'command' : 'reply' }), allowPrivate: privateMode() }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
     // row B-98ea unit 2d C4b: A PICTURE's ANSWER — its bytes and one header, judged before anything reaches the agent; a refusal is JSON text
     if (pictured && a && a.ok && Buffer.isBuffer(a.body)) { const pa = pictureAnswer(a); r.last = { at: now(), outcome: pa.ok ? 'answered' : pa.code }; sync.set(r.id, pub(r)); return pa.ok ? { ok: true, code: 0, out: null, picture: pa.picture, width: pa.width, height: pa.height, at: pa.at } : refused(pa.code, pa.error); }
@@ -302,6 +311,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     // the row's state: answered, the other side's refusal by a code the closed table knows, or this side's fence code
     const unreadable = !!(a && a.ok && !isObj(j));   // r7199 (c): a 2xx this side could not read (cut at its bound, or not JSON) — it ran there, or not
     r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : unreadable ? 'lost' : saidCode(isObj(j) ? j.code : null, null) || (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
+    if (treeAsk(what, argv)) keepSnap(sk, a && a.ok && isObj(j) && j.ok === true ? j.snap : null);   // r10717 (1): this asker's own snapshot
     if (a && a.code === 'lost') return refused('outcome_unknown', LOST_WORDS);
     if (unreadable) return refused('outcome_unknown', a.cut ? 'its answer passed the bound and was cut: the command may or may not have run there — look before you repeat it' : 'its answer could not be read: the command may or may not have run there — look before you repeat it');
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : LOST_WORDS);

@@ -5987,12 +5987,12 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       writeSnapshotRefs(w, e, specs, { seq, at });
       snapSlots.set(slotKey, { seq, at, tid: e.targetId, epoch: null, navSeqs: null, specs: null, unknown: false });
       noteActiveTarget(pid, target && target.browserKey, e.targetId);
-      return { ok: true, targetId: e.targetId, count: specs.size };
+      return { ok: true, targetId: e.targetId, count: specs.size, seq };
     }
     const ep = tabEpochOf(pid, target && target.browserKey);
     if (hasSince && (!since || ep.at >= since)) {
       snapSlots.set(slotKey, { seq, at, tid: null, epoch: null, navSeqs: null, specs: null, unknown: true });
-      return { ok: false, count: 0, code: 'tab_moved' };
+      return { ok: false, count: 0, code: 'tab_moved', seq };
     }
     const scope = scopeFor(target);
     const navSeqs = new Map();
@@ -6000,7 +6000,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     // unknown (-1: a fill there refuses by name), never as the document it is on by the time of the note
     for (const x of w.targets.values()) if (inScope(scope, x.targetId) && x.sid) navSeqs.set(x.targetId, hasSince && (Number(x.navAt) || 0) >= since ? -1 : (x.navSeq || 0));
     snapSlots.set(slotKey, { seq, at, tid: null, epoch: ep.seq, navSeqs, specs, unknown: false });
-    return { ok: true, targetId: null, count: specs.size, pending: true };
+    return { ok: true, targetId: null, count: specs.size, pending: true, seq };   // r10717 (1): the slot's own sequence (the door hands it with a linked tree)
   }
   /** B-21cc (r2849): the conversation's NEWEST snapshot, and only when it is of the tab the fill READ (`e`): the epoch the same
    *  before and after the fill's read and the slot's own, the tab in scope at the note and not navigated since ⇒ ADOPTED there (the
@@ -6029,8 +6029,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  since. It READS and never ADOPTS (r10646 R2): nothing a fill reads is written — not the tab entry's refs, not the slot, not the active
    *  target — so a linked asker's picture never makes a person's prepared fill fail. Its reach: the holder conversation's own slot and the
    *  tabs of its lease. No read of the page. → (targetId) → { ok: true, spec: { ref, role, name, nth } } | { ok: false, why: no_snapshot |
-   *  stale | no_ref } — never an older snapshot, another tab's, one after a navigation, or one the asker invented */
-  function pictureRefFor(target, ref) {
+   *  stale | no_ref } — never an older snapshot, another tab's, one after a navigation, or one the asker invented. r10717 (1): THE REF
+   *  NAMES THE PART THE ASKER's OWN SNAPSHOT GAVE — `snap` is the slot's sequence the door handed with the asker's tree; a slot another
+   *  snapshot replaced since (the holder's, another linked asker's: the driver numbers each snapshot anew) is refused stale by name,
+   *  never the part the NEWER snapshot gave that number; no sequence carried ⇒ stale */
+  function pictureRefFor(target, ref, snap = null) {
     const pid = String((target && target.profileId) || ''), bk = target && target.browserKey;
     const ep0 = tabEpochOf(pid, bk).seq, key = String(ref || '');
     return (targetId) => {
@@ -6042,6 +6045,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       const s = snapSlots.get(slotKeyOf(pid, bk));
       if (!s) return { ok: false, why: 'no_snapshot' };
       if (s.unknown) return { ok: false, why: 'stale' };
+      if (String(s.seq) !== String(snap == null ? '' : snap)) return { ok: false, why: 'stale' };   // r10717 (1): the asker's own snapshot, or none
       let specs = null;
       if (s.tid) {
         if (s.tid !== e.targetId) return { ok: false, why: 'stale' };

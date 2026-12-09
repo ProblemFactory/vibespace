@@ -131,7 +131,7 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     if (!v.ok) return res.status(v.code === 'ask_unknown' ? 404 : 400).json({ ok: false, v: 1, code: v.code, ...(v.why ? { why: v.why } : {}) });
     if (v.ask === 'status') return res.json(PL.statusLine({ limits: LIMITS }));   // 主开发 r9071: by its ONE maker
     if (v.ask === 'browser.profiles') return res.json(door.profiles({ link, conversation: v.conversation }));
-    const a = await door.run({ link, conversation: v.conversation, profile: v.profile, argv: v.argv });
+    const a = await door.run({ link, conversation: v.conversation, profile: v.profile, argv: v.argv, snap: v.snap || null });   // r10717 (1): a part's own snapshot
     // r9069 (2): THE HAND-BACK THE ANSWER CARRIES is not lost on the way — put back on the holder's record when the answer cannot be sent
     // (the asking side's socket already gone); when the socket closes before the answer is finished, its arrival is not known: one line
     // on the link says so (src/server/peer-link-engine.js noteUnknown)

@@ -445,6 +445,31 @@ await (async () => {
     'r10646: ONE SOURCE of a part\'s ref shape (src/browser-verbs.js PEER_PART_REF — the peer table\'s PART_REF is it, the command reads it); the asking side reads «a part» from that shape, never the count of words');
   ok(CLI2.includes("code: 'peer_picture_order'") && /V\.PEER_PART_REF\.test\(String\(shot\[0\]\.word\)\)\) refuseLocally\(\{ code: 'peer_picture_order'/.test(CLI2) && JSON.stringify(BVm.pathSlots(['screenshot', 'part.png', '@e3']).filter((x) => x.kind === 'write' && !x.prefix).map((x) => x.word)) === '["@e3"]',
     'r10646: «screenshot <file.png> @eN» (the two words turned) — the write frame takes the ref as the path, and the command refuses it HERE by name with the right order (peer_picture_order), nothing asked');
+  // r10717 (1): THE ASKER's OWN SNAPSHOT — the sequence the other side handed with this conversation's tree is carried by its next
+  // picture of one part (never by the viewport); a snapshot answered with none, or refused, forgets it; another conversation carries its own
+  const TREE = (seq) => () => ({ ok: true, status: 200, sent: true, cut: false, body: J({ ok: true, v: 1, exit: 0, out: '{"success":true,"data":{"snapshot":""},"error":null}', ...(seq ? { snap: seq } : {}), lease: 'kept', at: T }), headers: { 'content-type': 'application/json' } });
+  const lastSnap = (R) => { const b = JSON.parse((R.sent[R.sent.length - 1] || {}).body || '{}'); return Object.prototype.hasOwnProperty.call(b, 'snap') ? b.snap : 'none'; };
+  const seqWalk = async (mod) => {
+    const S = await linked({ answer: PAIRED({ verbs: ['snapshot', 'screenshot'], forms: ['viewport', 'ref'] }), ...(mod ? { mod } : {}) });
+    const w = {};
+    S.answer = TREE('4101'); w.tree = (await run(S, ['snapshot', '-i'])).ok;
+    S.answer = PIC; await run(S, ['screenshot', '@e3']); w.part = lastSnap(S);
+    await run(S, ['screenshot']); w.view = lastSnap(S);
+    await S.client.ask(LINK, 'browser.run', { conversation: { key: 'conv-made-up-2', name: 'Another' }, profile: PROFILE, argv: ['screenshot', '@e3'] }); w.other = lastSnap(S);
+    S.answer = TREE(null); await run(S, ['snapshot', '-i']);
+    S.answer = PIC; await run(S, ['screenshot', '@e3']); w.afterNone = lastSnap(S);
+    S.answer = TREE('4102'); await run(S, ['snapshot', '-i']);
+    S.answer = () => ({ ok: false, status: 409, sent: true, cut: false, body: J({ ok: false, v: 1, code: 'tree_too_large' }), headers: { 'content-type': 'application/json' } }); await run(S, ['snapshot', '-i']);
+    S.answer = PIC; await run(S, ['screenshot', '@e3']); w.afterRefused = lastSnap(S);
+    return w;
+  };
+  const sw = await seqWalk();
+  ok(sw.tree === true && sw.part === '4101' && sw.view === 'none' && sw.other === 'none' && sw.afterNone === 'none' && sw.afterRefused === 'none', 'r10717 (1): the sequence handed with this conversation\'s tree rides its next picture of one part (never the viewport, never another conversation\'s ask); a snapshot answered with none, or refused, forgets it — the other side then refuses the part stale by name', sw);
+  const NOSEQ = MC.load(CLIENT, anchored(CLIENT_SRC, ", ...(seqOut ? { snap: seqOut } : {})", '', 'no seq out'), 'u2e-client-no-seq');
+  const swr = await seqWalk(NOSEQ);
+  ok(swr.part === 'none', 'RED (a client that carries no sequence): the picture of one part names no snapshot of its own — the leg above reads it', swr);
+  // r10717 (4): a part's ref with no file — the same local refusal (peer_picture_path), its words the part's own form
+  ok(J(BVm.pathSlots(['screenshot', '@e3']).filter((x) => x.kind === 'write' && !x.prefix).map((x) => x.i)) === '[]' && CLI2.includes("'a picture of one part is written where you name it too — `screenshot @eN <file.png> --profile peer:…`"), 'r10717 (4): «screenshot @eN» with no file finds no path slot and is refused HERE (peer_picture_path) with the part\'s own form, nothing asked');
   const MUT = MC.load(CLIENT, anchored(CLIENT_SRC, " && (formOf(argv) !== 'ref' || r.forms.includes('ref'))", '', 'no ref form'), 'u2e-no-ref-form');
   const M = await linked({ answer: PAIRED({ verbs: ['read', 'screenshot'], forms: ['viewport'] }), mod: MUT });
   M.answer = PIC;

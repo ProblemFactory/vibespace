@@ -844,7 +844,8 @@ async function runPage(c) {
     const peerArgv = rest.map(String);
     const shot = peerArgv[V.verbAt(peerArgv)] === 'screenshot' ? V.pathSlots(peerArgv).filter((x) => x.kind === 'write' && !x.prefix) : null;
     let shotPath = null;
-    if (shot && shot.length === 0) refuseLocally({ code: 'peer_picture_path', error: 'a linked VibeSpace\'s picture is written where you name it — `screenshot <file.png> --profile peer:…` (under the project, the temp folder or ~/Downloads); nothing was asked' }, 2);
+    // r10717 (4): a part's ref with no file («screenshot @eN») — the same refusal, its words the part's own form
+    if (shot && shot.length === 0) refuseLocally({ code: 'peer_picture_path', error: peerArgv.some((w) => !!V.PEER_PART_REF && V.PEER_PART_REF.test(String(w))) ? 'a picture of one part is written where you name it too — `screenshot @eN <file.png> --profile peer:…` (under the project, the temp folder or ~/Downloads); nothing was asked' : 'a linked VibeSpace\'s picture is written where you name it — `screenshot <file.png> --profile peer:…` (under the project, the temp folder or ~/Downloads); nothing was asked' }, 2);
     // unit 2e's follow (r10646 small): the ref and the file turned («screenshot <file.png> @eN») — refused HERE with the right order, nothing asked
     if (shot && shot.length === 1 && typeof V.PEER_PART_REF === 'object' && V.PEER_PART_REF.test(String(shot[0].word))) refuseLocally({ code: 'peer_picture_order', error: 'a picture of one part names the ref FIRST, then the file — `screenshot @eN <file.png> --profile peer:…`; nothing was asked' });
     if (shot && shot.length === 1) { const rw = resolveWord(shot[0].word); if (!rw.ok) refuseLocally({ code: 'write_path_refused', error: `\`${String(shot[0].word).slice(0, 120)}\` could not be resolved (${rw.error}); nothing was asked` }); shotPath = rw.path; peerArgv.splice(shot[0].i, 1); }

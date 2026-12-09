@@ -164,7 +164,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       return ans;
     }
   }
-  async function runAsk({ link, conversation, profile: profileId, argv }, told = { bk: null }) {
+  async function runAsk({ link, conversation, profile: profileId, argv, snap = null }, told = { bk: null }) {
     const k = K(); if (!k) return no('browser_unavailable');
     armUse();
     const r = R(); if (!r) return no('peer_unavailable');   // this tree's browser route does not export its bracket
@@ -247,7 +247,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
         // unit 2e (主开发 r10255 line 2, r10433): ONE PART — its spec read from the holder's snapshot as THIS door noted it, for the tab the
         // keeper's road takes (the fill's own adoption: the epoch read here, before that road reads the tab); no dialogs ⇒ no snapshot
         const dw0 = partRef ? D() : null;
-        const part = partRef ? { ref: partRef, specOf: dw0 && typeof dw0.pictureRefFor === 'function' && ft && ft.ok ? dw0.pictureRefFor(ft, partRef) : () => ({ ok: false, why: 'no_snapshot' }) } : null;
+        const part = partRef ? { ref: partRef, specOf: dw0 && typeof dw0.pictureRefFor === 'function' && ft && ft.ok ? dw0.pictureRefFor(ft, partRef, snap) : () => ({ ok: false, why: 'no_snapshot' }) } : null;   // r10717 (1): with the asker's own snapshot's sequence
         let pic = null; try { pic = await k.pictureForLease(profileId, bk, { since: at, ...(part ? { part } : {}) }); } catch { pic = null; }
         try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(pic && pic.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
         try { if (typeof engine.noteCommand === 'function') engine.noteCommand(bk, { verb, at, ok: !!(pic && pic.ok) }); } catch { /* its row's last commands */ }
@@ -263,14 +263,19 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       // own (src/browser-verbs.js parseSnapshotRefs, the reader that feeds the person's own fill), bounded as it is; a reply it cannot read
       // notes an EMPTY list (the slot replaced: a picture of a part then refused by name, never an older snapshot's refs). The tree crosses
       // as before (peerReply, below). The note waits on nothing but the watch's own slot (no read, no spawn)
+      // r10717 (3): ONE TEXT FOR THE NOTE AND THE TREE — the reply TRIMMED, as peerReply measures it: past PV.TREE_ON_LOOP_MAX the note is
+      // EMPTY and the tree is refused tree_too_large below, before the scrub (never a tree that crosses with an empty note, whose parts would
+      // be refused stale for ever); the scrub's own change of length is peerReply's to judge, a refused tree hands no sequence
+      const treeText = argv[0] === 'snapshot' && x && x.ok ? String(x.stdout || '').trim() : '';
+      const treeOver = Buffer.byteLength(treeText, 'utf8') > PV.TREE_ON_LOOP_MAX;
+      let snapSeq = null;   // r10717 (1): the slot's own sequence this note wrote — handed with the tree, carried back by a picture of one part
       if (argv[0] === 'snapshot' && x && x.ok) {
         const nt = r.dialogTargetFor(k, f, profileId), dn = D();
         if (nt && nt.ok && dn && typeof dn.noteSnapshot === 'function') {
           // r10646 (THE MUST): THE TREE's OWN BOUND — nothing past PV.TREE_ON_LOOP_MAX is parsed on the hub's loop; past it the note is EMPTY,
           // as for a reply the reader cannot read (the asker's tree is refused too_large by the same bound: it never saw those refs)
-          const raw = String(x.stdout || '');
-          let refs = []; if (Buffer.byteLength(raw, 'utf8') <= PV.TREE_ON_LOOP_MAX) { try { const pr = require('../browser-verbs.js').parseSnapshotRefs(raw); refs = Array.isArray(pr) ? pr : []; } catch { refs = []; } }
-          try { await dn.noteSnapshot(nt, { parsedRefs: refs.slice(0, 16384), since: at }); } catch { /* the watch's own words */ }
+          let refs = []; if (!treeOver) { try { const pr = require('../browser-verbs.js').parseSnapshotRefs(treeText); refs = Array.isArray(pr) ? pr : []; } catch { refs = []; } }
+          try { const nr = await dn.noteSnapshot(nt, { parsedRefs: refs.slice(0, 16384), since: at }); if (nr && Number.isSafeInteger(nr.seq) && nr.seq > 0) snapSeq = String(nr.seq); } catch { /* the watch's own words */ }
         }
       }
       // 主开发 r7319 (should): the audit line of a linked command goes through THE STORE WRITER, off the loop (a stranger's door drives it)
@@ -284,6 +289,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if (!(k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) return no('grant_ended');
       if (!stands()) return ended();
       if (interrupted) return no('browser_interrupted');
+      if (treeOver) return no('tree_too_large');   // r10717 (3): the note's own text judged the tree — never scrubbed, never crossing
       const t = r.dialogTargetFor(k, f, profileId), dw = D();
       if (!t || !t.ok || !dw || typeof dw.scrubOutput !== 'function') return no('scrub_unchecked');
       let sc = null; try { sc = await dw.scrubOutput(t, { out: String((x && x.stdout) || ''), err: '' }); } catch { sc = null; }
@@ -301,7 +307,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       out = crosses.out;
       const total = Buffer.byteLength(out, 'utf8'), cut = total > OUT_MAX;
       if (cut) out = cutAt(out, OUT_MAX);
-      const answer = { ok: true, v: 1, exit: x && x.ok ? 0 : 1, out, ...(cut ? { cut: true, total } : {}), lease: h.created ? 'new' : 'kept', at };
+      const answer = { ok: true, v: 1, exit: x && x.ok ? 0 : 1, out, ...(cut ? { cut: true, total } : {}), ...(snapSeq ? { snap: snapSeq } : {}), lease: h.created ? 'new' : 'kept', at };   // r10717 (1): the tree's own snapshot
       return B.agentAnswerView(answer, { me: bk, foreign: r.foreignOf(f) });   // THE REPLY BELT: every conversation here is foreign to it
     } finally {
       // the dialog watch armed for this verb is ENDED on every road out (a prompt, a throw, an end) — never left armed

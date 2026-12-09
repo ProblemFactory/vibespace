@@ -49,6 +49,8 @@
 //   ⑧b UNIT 2e (主开发 r10255 line 10, r10432) — ONE PART through a real scope grant: the real driver's «snapshot -i» read by the
 //      owning door's ONE reader, the part found and read back on the taker's session; a part apart TAKEN at its own size, a field's
 //      own ref refused (picture_part_field), a part over a field's corner TAKEN with that field's pixels inside the crop the cover's.
+//      r10717 (2): a MEASURE line — do the driver's ref numbers repeat for different parts across two snapshots of one tab (one part
+//      added first between them)? Its positive control: two snapshots in a row with nothing between (SAME). Printed, never asserted.
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -690,6 +692,20 @@ try {
         for (let y = Math.ceil(y0 * rO.ratio); y < Math.floor(y1 * rO.ratio); y++) for (let x = Math.ceil(x0 * rO.ratio); x < Math.floor(x1 * rO.ratio); x++) { const px = x - cx, py = y - cy; if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue; all++; const o = (py * img.width + px) * img.channels; if (JSON.stringify([...img.pixels.subarray(o, o + 4)]) !== JSON.stringify([...PNGm.COVER_RGBA])) bad++; }
       }
       ok(!!img && sizeOf(rO, B.qover) && all > 0 && bad === 0, `⑧b a part that MEETS a field (a button laid over the note's corner): TAKEN, and every pixel of the note's box inside its crop is the cover's grey (${all - bad} of ${all})`, { r: said(rO), all, bad });
+      // r10717 (2): A MEASURE LINE — do the real driver's ref numbers REPEAT for different parts across two snapshots of one tab? Its
+      // positive control first (two snapshots in a row, nothing between: every number must name the same part), then the measure (one
+      // part added FIRST on the page between two snapshots). Each verdict word is computed from the printed pairs (r10540), never
+      // asserted: the fact the second law's sequence (the asker's own snapshot) rests on. Four more calls of the suite's own driver, as above
+      const listOf = async () => Vb.parseSnapshotRefs(String(((await ab(['snapshot', '-i'])) || {}).out || ''));
+      const pairsOf = (a, b) => a.filter((x) => b.some((y) => y.ref === x.ref)).map((x) => { const y = b.find((z) => z.ref === x.ref); return { ref: x.ref, was: `${x.role} «${x.name.slice(0, 20)}»`, now: `${y.role} «${y.name.slice(0, 20)}»`, same: x.role === y.role && x.name === y.name && x.nth === y.nth }; });
+      const sA = await listOf(), sB = await listOf();
+      await ab(['eval', "document.body.insertBefore(Object.assign(document.createElement('button'), { id: 'qadded', textContent: 'Added first' }), document.body.firstChild); true"]);
+      const sC = await listOf();
+      const ctl = pairsOf(sA, sB), mes = pairsOf(sB, sC), shown = (ps) => ps.map((p) => `${p.ref} ${p.was} → ${p.now}`).join(' · ') || 'NONE';
+      const ctlSame = ctl.filter((p) => p.same).length, mesOther = mes.filter((p) => !p.same).length, added = (sC.find((x) => x.name === 'Added first') || {}).ref || 'not listed';
+      console.log(`  · ⑧b MEASURE (r10717 (2)) — CONTROL, two snapshots in a row, nothing between: ${shown(ctl)} — ${ctl.length && ctlSame === ctl.length ? 'SAME' : 'NOT SAME'} for ${ctlSame} of ${ctl.length} numbers`);
+      console.log(`  · ⑧b MEASURE (r10717 (2)) — one part added FIRST between two snapshots: ${shown(mes)} — ${mesOther ? `the numbers REPEAT FOR DIFFERENT PARTS, ${mesOther} of ${mes.length}` : `no number names another part (${mes.length} compared)`}; the added part's ref ${added}`);
+      ok(ctl.length > 0 && ctlSame === ctl.length && mes.length > 0, '⑧b the measure formed (r10717 (2)): its positive control reads SAME for every number of two snapshots with nothing between, and the two snapshots around the added part share numbers to compare', { control: ctl.length, same: ctlSame, compared: mes.length });
     } finally { try { med.revoke({ profileId: prof.id, browserKey: 'bk-0000p2e1' }); } catch { /* gone */ } }
   }
 } catch (e) {

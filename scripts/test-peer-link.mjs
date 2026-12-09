@@ -87,6 +87,11 @@ console.log('③ THE ASK — one command of a linked conversation');
     && PL.askVerdict({ body: { ...ask, conversation: { key: '' } } }).code === 'bad_request' && PL.askVerdict({ body: { ...ask, profile: 'bp-XYZ' } }).code === 'bad_request' && PL.askVerdict({ body: 'x' }).code === 'bad_request',
     'another version, an ask nobody stated, a conversation with no key, a bad profile id and a non-object are refused by name');
   ok(PL.askVerdict({ body: { v: 1, ask: 'browser.profiles', conversation: { key: 'conv-b-1' } } }).ok && PL.askVerdict({ body: { v: 1, ask: 'status', conversation: { key: 'conv-b-1' } } }).ok, 'the list and the status asks need no profile and no words');
+  // r10717 (1): a picture of one part carries the asker's own snapshot — the slot's sequence as the door handed it (digits); any other
+  // shape is no sequence (the door then refuses the part stale by name), never a refusal of the ask itself
+  const part = { ...ask, argv: ['screenshot', '@e1'] }, seqOf = (x) => { const r = PL.askVerdict({ body: { ...part, snap: x } }); return r.ok ? (Object.prototype.hasOwnProperty.call(r, 'snap') ? r.snap : 'none') : r.code; };
+  const seqs = { good: seqOf('4101'), number: seqOf(4101), zero: seqOf('0'), letters: seqOf('41a'), long: seqOf('1'.repeat(16)), absent: (() => { const r = PL.askVerdict({ body: part }); return r.ok && !Object.prototype.hasOwnProperty.call(r, 'snap') ? 'none' : 'snap'; })() };
+  ok(seqs.good === '4101' && seqs.number === 'none' && seqs.zero === 'none' && seqs.letters === 'none' && seqs.long === 'none' && seqs.absent === 'none', 'r10717 (1): the ask carries a snapshot\'s sequence only in the door\'s own shape (a string of 1 to 15 digits, no leading zero); any other is no sequence, and the ask stands', seqs);
 }
 
 console.log('④b row B-98ea unit 2c: the paused words with their time (PURE pausedWords)');

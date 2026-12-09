@@ -655,7 +655,7 @@ console.log('⑱ unit 2e (主开发 r10255 (2), r10433): the holder\'s snapshot 
 await (async () => {
   const DSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
   const SNAP = JSON.stringify({ success: true, data: { snapshot: '- button "Go" [ref=e1]\n- textbox "Name" [ref=e2]', refs: { e1: { role: 'button', name: 'Go' }, e2: { role: 'textbox', name: 'Name' } } }, error: null });
-  const noteOf = (w) => { const noted = []; w.dialogs.noteSnapshot = async (t, o) => { noted.push({ t, o }); return { ok: true, count: (o.parsedRefs || []).length }; }; return noted; };
+  const noteOf = (w) => { const noted = []; w.dialogs.noteSnapshot = async (t, o) => { noted.push({ t, o }); return { ok: true, count: (o.parsedRefs || []).length, seq: 4100 + noted.length }; }; return noted; };
   const snap = (w, mod = PD) => doorOf(w, mod).run({ link: LINK, conversation: CONV, profile: PID, argv: ['snapshot', '-i'] });
   const w1 = world({ out: SNAP }); const n1 = noteOf(w1); await snap(w1);
   const want = JSON.stringify([{ ref: '@e1', role: 'button', name: 'Go', nth: 0 }, { ref: '@e2', role: 'textbox', name: 'Name', nth: 0 }]);
@@ -668,7 +668,7 @@ await (async () => {
   const BIG = JSON.stringify({ success: true, data: { snapshot: '- button "Go" [ref=e1]\n' + '- text "row"\n'.repeat(Math.ceil((PVd.TREE_ON_LOOP_MAX + 1024) / 13)), refs: { e1: { role: 'button', name: 'Go' }, e2: { role: 'textbox', name: 'Name' } } }, error: null });
   const wB = world({ out: BIG }); const nB = noteOf(wB); await snap(wB);
   ok(Buffer.byteLength(BIG) > PVd.TREE_ON_LOOP_MAX && nB.length === 1 && JSON.stringify(nB[0].o.parsedRefs) === '[]', `a reply past the tree's own bound (${PVd.TREE_ON_LOOP_MAX / 1024} KiB) is never parsed on the hub's loop: the note is EMPTY (a part from it refused stale by name; the asker's tree refused too_large by the same bound)`, nB.map((x) => x.o.parsedRefs.length));
-  const NOBOUND = MC4(DSRC, "          let refs = []; if (Buffer.byteLength(raw, 'utf8') <= PV.TREE_ON_LOOP_MAX) {", "          let refs = []; if (true) {", 'u2e-note-no-bound');
+  const NOBOUND = MC4(DSRC, "          let refs = []; if (!treeOver) {", "          let refs = []; if (true) {", 'u2e-note-no-bound');
   const wNB = world({ out: BIG }); const nNB = noteOf(wNB); await snap(wNB, NOBOUND);
   ok(nNB.length === 1 && nNB[0].o.parsedRefs.length === 2, 'RED (a door copy that parses past the bound): the whole reply is parsed on the loop and its refs noted — the leg above reads it', nNB.map((x) => x.o.parsedRefs.length));
   const w3 = world({ out: SNAP, execFailed: true }); const n3 = noteOf(w3); await snap(w3);
@@ -676,14 +676,40 @@ await (async () => {
   const NONOTE = MC4(DSRC, "      if (argv[0] === 'snapshot' && x && x.ok) {", "      if (false) {", 'u2e-no-note');
   const w4 = world({ out: SNAP }); const n4 = noteOf(w4); await snap(w4, NONOTE);
   ok(n4.length === 0, 'RED (a door copy without the note): the holder\'s snapshot is never noted — a picture of a part would find no snapshot; the leg above reads it', n4.length);
+  // r10717 (1): THE TREE's OWN SNAPSHOT — the slot's sequence the note wrote crosses WITH the tree (the asker carries it back with a
+  // picture of one part); a side whose note is not made hands none
+  const wq = world({ out: SNAP }); noteOf(wq); const aq = await snap(wq);
+  const wq0 = world({ out: SNAP }); const aq0 = await snap(wq0);
+  ok(aq.ok && aq.snap === '4101' && typeof aq.out === 'string' && aq.out.length > 0 && aq0.ok && !Object.prototype.hasOwnProperty.call(aq0, 'snap'), 'r10717 (1): a linked «snapshot -i»\'s tree crosses with the slot\'s own sequence its note wrote (a string of digits); with no note made, none is handed', { snap: aq.snap, none: aq0.snap });
+  const NOSNAP = MC4(DSRC, ", ...(snapSeq ? { snap: snapSeq } : {})", '', 'u2e-door-no-snap');
+  const wqr = world({ out: SNAP }); noteOf(wqr); const aqr = await snap(wqr, NOSNAP);
+  ok(aqr.ok && aqr.snap === undefined, 'RED (a door copy that hands no sequence): the tree crosses alone — the asker has no snapshot of its own to name, the leg above reads it', aqr.snap);
+  // r10717 (3): ONE TEXT FOR THE NOTE AND THE TREE — the reply TRIMMED, as peerReply measures it. A reply past the bound is refused
+  // tree_too_large at the door (its note EMPTY, the scrub never asked) even where the scrub would bring it under; a reply past it only by
+  // its trailing blanks is read whole (the tree crosses, its refs noted, its sequence handed)
+  const treeOf = (n) => JSON.stringify({ success: true, data: { snapshot: '- button "Go" [ref=e1]\n- text "a-vault-value"\n' + 'x'.repeat(n), refs: { e1: { role: 'button', name: 'Go' } } }, error: null });
+  const n0 = Buffer.byteLength(treeOf(0)), EDGE = treeOf(PVd.TREE_ON_LOOP_MAX + 2 - n0);   // 2 bytes over; the world's scrub takes 4 off
+  const scrubCount = (w) => { const s0 = w.dialogs.scrubOutput; const c = { n: 0 }; w.dialogs.scrubOutput = async (...a) => { c.n++; return s0(...a); }; return c; };
+  const wE = world({ out: EDGE }); const nE = noteOf(wE); const cE = scrubCount(wE); const aE = await snap(wE);
+  ok(Buffer.byteLength(EDGE) === PVd.TREE_ON_LOOP_MAX + 2 && !aE.ok && aE.code === 'tree_too_large' && nE.length === 1 && nE[0].o.parsedRefs.length === 0 && cE.n === 0 && aE.snap === undefined,
+    'r10717 (3): ONE TEXT — a reply 2 bytes past the bound (one the scrub would bring under it) is refused tree_too_large at the door: its note EMPTY, the scrub never asked, no sequence handed (never a tree that crosses with an empty note)', { code: aE.code, refs: nE.map((x) => x.o.parsedRefs.length), scrubbed: cE.n });
+  const TWOTEXTS = MC4(DSRC, "      if (treeOver) return no('tree_too_large');", '', 'u2e-two-texts');
+  const wE2 = world({ out: EDGE }); const nE2 = noteOf(wE2); const aE2 = await snap(wE2, TWOTEXTS);
+  ok(aE2.ok && nE2.length === 1 && nE2[0].o.parsedRefs.length === 0, 'RED (a door copy whose tree is judged on the scrubbed text alone): the tree crosses while its note is EMPTY — every part of it refused stale for ever, the leg above reads it', { ok: aE2.ok, refs: nE2.map((x) => x.o.parsedRefs.length) });
+  const TRAIL = SNAP + ' '.repeat(PVd.TREE_ON_LOOP_MAX);
+  const wT = world({ out: TRAIL }); const nT = noteOf(wT); const aT = await snap(wT);
+  ok(Buffer.byteLength(TRAIL) > PVd.TREE_ON_LOOP_MAX && aT.ok && aT.snap === '4101' && nT.length === 1 && nT[0].o.parsedRefs.length === 2, 'r10717 (3): a reply past the bound only by its trailing blanks is the tree peerReply reads — it crosses, its two refs noted, its sequence handed', { ok: aT.ok, code: aT.code, refs: nT.map((x) => x.o.parsedRefs.length) });
+  const RAWTEXT = MC4(DSRC, "String(x.stdout || '').trim() : '';", "String(x.stdout || '') : '';", 'u2e-raw-text');
+  const wT2 = world({ out: TRAIL }); const nT2 = noteOf(wT2); const aT2 = await snap(wT2, RAWTEXT);
+  ok(!aT2.ok && nT2.length === 1 && nT2[0].o.parsedRefs.length === 0, 'RED (a door copy that measures the raw reply): the same tree is refused and its note EMPTY by another text than peerReply\'s — the leg above reads it', { code: aT2.code, refs: nT2.map((x) => x.o.parsedRefs.length) });
   // A PICTURE OF ONE PART: the keeper asked with the ref and the reader of the note, for the tab its road takes
   const PNG8 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
   const w5 = world({ picture: { ok: true, png: PNG8, width: 30, height: 10, ratio: 1, painted: 0 } });
-  const refAsked = []; w5.dialogs.pictureRefFor = (t, ref) => { refAsked.push({ t, ref }); return (tid) => ({ ok: true, spec: { ref, role: 'button', name: 'Go', nth: 0, tid } }); };
-  const a5 = await doorOf(w5).run({ link: LINK, conversation: CONV, profile: PID, argv: ['screenshot', '@e1'] });
+  const refAsked = []; w5.dialogs.pictureRefFor = (t, ref, sq) => { refAsked.push({ t, ref, sq }); return (tid) => ({ ok: true, spec: { ref, role: 'button', name: 'Go', nth: 0, tid } }); };
+  const a5 = await doorOf(w5).run({ link: LINK, conversation: CONV, profile: PID, argv: ['screenshot', '@e1'], snap: '4101' });
   const o5 = (w5.asked.picture[0] || {}).o || {};
   const sp5 = o5.part && typeof o5.part.specOf === 'function' ? o5.part.specOf('TAB0001') : null;
-  ok(a5.ok && a5.line.width === 30 && o5.since === clock && o5.part && o5.part.ref === '@e1' && refAsked.length === 1 && refAsked[0].ref === '@e1' && refAsked[0].t.browserKey === 'bk-5eed0001' && sp5 && sp5.ok && sp5.spec.tid === 'TAB0001' && w5.asked.exec.length === 0,
+  ok(a5.ok && a5.line.width === 30 && o5.since === clock && o5.part && o5.part.ref === '@e1' && refAsked.length === 1 && refAsked[0].ref === '@e1' && refAsked[0].sq === '4101' && refAsked[0].t.browserKey === 'bk-5eed0001' && sp5 && sp5.ok && sp5.spec.tid === 'TAB0001' && w5.asked.exec.length === 0,
     'a picture of one part: the keeper\'s capture asked with the ref and the note\'s reader (its epoch read at the ask), which answers for the tab the keeper\'s road takes — no driver call', { part: o5.part && o5.part.ref, spec: sp5 });
   const w6 = world({ picture: { ok: true, png: PNG8, width: 30, height: 10, ratio: 1, painted: 0 } });
   await doorOf(w6).run({ link: LINK, conversation: CONV, profile: PID, argv: ['screenshot', '@e1'] });
