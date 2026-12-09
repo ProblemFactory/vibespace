@@ -766,7 +766,7 @@ function setup(ctx) {
       const { sessionId, cwd, backend } = req.body || {};
       if (!sessionId) return res.status(400).json({ error: 'sessionId required' });
       res.json(await transcripts.rescue({ sessionId: String(sessionId), cwd: String(cwd || ''), backend: backend || 'claude' }));
-    } catch (e) { res.status(e && e.code === 'rescue-running' ? 409 : 400).json({ error: e.message, ...(e && typeof e.code === 'string' ? { code: e.code } : {}) }); }   // r10125: a refusal keeps its code (the second press: 409)
+    } catch (e) { res.status(e && (e.code === 'rescue-running' || e.code === 'rescue-busy') ? 409 : 400).json({ error: e.message, ...(e && typeof e.code === 'string' ? { code: e.code } : {}) }); }   // r10125: a refusal keeps its code (the second press: 409)
   });
 
   router.post('/api/kill-pid', async (req, res) => {

@@ -76,6 +76,8 @@ function backup({ fp, to, boundMs, piece = PIECE, paceMs = 0 }) {
       pause(paceMs);
       if (Date.now() - t0 >= boundMs) throw coded(`its backup was not copied within its bound (${copied} of ${at.size} bytes in ${Math.round(boundMs / 1000)} s)`, 'RESCUE_BOUND', { stage: 'copy' });
     }
+    // 主开发 r10557 R2: THE BACKUP IS WHOLE BY ITS COUNT — a copy that ended short of the size it read at its start is a failed backup
+    if (copied < at.size) throw coded(`its backup was copied short (${copied} of ${at.size} bytes)`, 'RESCUE_SHORT', { stage: 'copy' });
     try { fs.fsyncSync(out); } catch (e) { e.stage = 'sync'; throw e; }   // B-ddf3: its bytes on disk before its name points at them
     fs.closeSync(out); out = null;
     try { fs.linkSync(stage, to); fs.unlinkSync(stage); }   // its name, never over one that stands (link(2) refuses a name that stands)
@@ -95,11 +97,13 @@ function backup({ fp, to, boundMs, piece = PIECE, paceMs = 0 }) {
 }
 
 function swap({ fp, tmp, at }) {
+  let h = null; const closeFaults = [];
+  try { h = fs.openSync(tmp, 'r+'); fs.fsyncSync(h); } catch (e) { e.stage = 'sync'; e.closeFaults = closeFaults; throw e; } finally { if (h != null) { try { fs.closeSync(h); } catch (ce) { closeFaults.push(`the rewritten transcript: ${ce.code || ce.message}`); } } }
+  // 主开发 r10557 R1: THE LAST LOOK IS THE LAST THING BEFORE THE RENAME — after the temp's sync (lines a writer appends during a long sync on a
+  // network folder would be replaced and in no backup): the file still the size it began with, and still that file
   let st = null;
   try { st = fs.statSync(fp); } catch (e) { throw coded(`the file is gone (${e.code || e.message})`, 'RESCUE_MOVED', { stage: 'law', sizeNow: -1 }); }
   if (st.size !== at.size || st.ino !== at.ino || st.dev !== at.dev) throw coded(st.ino !== at.ino || st.dev !== at.dev ? 'the file was replaced meanwhile' : `the file is ${st.size} bytes now`, 'RESCUE_MOVED', { stage: 'law', sizeNow: st.size });
-  let h = null; const closeFaults = [];
-  try { h = fs.openSync(tmp, 'r+'); fs.fsyncSync(h); } catch (e) { e.stage = 'sync'; e.closeFaults = closeFaults; throw e; } finally { if (h != null) { try { fs.closeSync(h); } catch (ce) { closeFaults.push(`the rewritten transcript: ${ce.code || ce.message}`); } } }
   try { fs.renameSync(tmp, fp); } catch (e) { e.stage = 'rename'; throw e; }
   try { fs.chmodSync(fp, 0o600); } catch { }
   let after = -1; try { after = fs.statSync(fp).size; } catch { after = -1; }

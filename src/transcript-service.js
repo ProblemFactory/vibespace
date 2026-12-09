@@ -77,6 +77,8 @@ const RESCUE_BOUNDS = Object.freeze({
   guardMs: 15000,                    // the pool's own deadline past the backup's bound (a worker stuck inside one read is ended by it)
   ownMs: 10000, swapMs: 60000,       // the hub's own opens; the swap (the temp's sync, its rename)
   endedKeepMs: 120000,               // an ended rescue's outcome stays in the sessions answer this long: every client's card leaves «Rescuing»
+  // 主开发 r10557 R3: the REWRITE between the backup and the swap has its own bound — by its size, the backup's law (copyBoundOf): a
+  // folder that dies under its read or its write ends the rescue there, said, its mark ended (never a card «Rescuing» until a restart)
 });
 const copyBoundOf = (size, b = RESCUE_BOUNDS) => Math.max(0, b.floorMs + Math.ceil(Math.max(0, Number(size) || 0) / b.bytesPerMs));
 let _rescuePool = null;
@@ -85,13 +87,15 @@ function rescuePool() {
   const hp = require('./hub-pool').hubPool(RESCUE_WORKER);
   if (!hp) return null;   // the device bundle: no rescue worker beside the code
   const { SafeFs } = hp;
-  _rescuePool = new SafeFs({ workerPath: path.join(__dirname, 'transcript-rescue-worker.js'), name: 'transcript-rescue', poolSize: 1, timeouts: { default: RESCUE_BOUNDS.swapMs } });
+  // r10557 M2: NO memory of a hung path (hungMs 0) — a rescue's next press is never refused by an earlier op's deadline; and ONE rescue
+  // runs at a time (rescue() below), so each op's bound counts from when its own work begins, never while it waits behind another's
+  _rescuePool = new SafeFs({ workerPath: path.join(__dirname, 'transcript-rescue-worker.js'), name: 'transcript-rescue', poolSize: 1, hungMs: 0, timeouts: { default: RESCUE_BOUNDS.swapMs } });
   return _rescuePool;
 }
 // ONE RESCUE OF A FILE AT A TIME (r10125 (iii)): a press while one runs is refused by name; its end stays readable (rescuesView) so
 // every client showing that card leaves «Rescuing» with the outcome — this process's, whatever service asked
 const RESCUES = new Map();   // fp → { state: 'running' | 'ended', since, sessionId, endedAt, outcome }
-const STUCK = new Map();     // fp → since: a fuser past its bound that has not ended yet
+const STUCK = new Map();     // fp → { at }: a fuser past its bound that has not ended yet (its own mark: only its own late end clears it)
 const hhmmss = (ms) => new Date(ms).toISOString().slice(11, 19);
 function rescuesView(now = Date.now(), keepMs = RESCUE_BOUNDS.endedKeepMs) {
   const out = {};
@@ -123,14 +127,18 @@ function noAnswerWords(r, b) {
  *  once — never a second stuck fuser — for `stuckForgetMs` at most */
 async function holdersOf(fp, { ask = null, b = RESCUE_BOUNDS } = {}) {
   const stuck = STUCK.get(fp);
-  if (stuck && Date.now() - stuck < b.stuckForgetMs) throw refused(`rescue: the last fuser asked about this transcript (at ${hhmmss(stuck)} UTC) has still not ended — the storage it reads does not answer; ${RESCUE_NOTHING}; pressing Rescue again once it has ended may answer`, 'holder-stuck');
+  if (stuck && Date.now() - stuck.at < b.stuckForgetMs) throw refused(`rescue: the last fuser asked about this transcript (at ${hhmmss(stuck.at)} UTC) has still not ended — the storage it reads does not answer; ${RESCUE_NOTHING}; pressing Rescue again once it has ended may answer`, 'holder-stuck');
   STUCK.delete(fp);
   const run = ask || ((bin, args, o) => require(STARTER).childStarter().run(bin, args, o));
-  let r = null;
-  try { r = await run('fuser', [fp], { timeoutMs: b.holderMs, capture: true, maxBuffer: 64 * 1024, onLateExit: () => { STUCK.delete(fp); }, ...(process.env.PATH != null ? { envAdd: { PATH: process.env.PATH } } : {}) }); }
+  // 主开发 r10557 M1: THE MARK AND ITS CLEARING ARE HEARD IN THE ORDER THEY HAPPEN. The starter calls onTimeout synchronously, before it reads
+  // its next line — the late exit may stand in the same read (src/server/child-starter.js settle): the mark is made THERE, and its late end
+  // clears only its own mark. A road that calls no onTimeout (the starter's old road) is marked after the answer — never once its end came
+  let r = null, mark = null, ended = false;
+  const markStuck = () => { if (!mark && !ended) { mark = { at: Date.now() }; STUCK.set(fp, mark); } };
+  try { r = await run('fuser', [fp], { timeoutMs: b.holderMs, capture: true, maxBuffer: 64 * 1024, onTimeout: markStuck, onLateExit: () => { ended = true; if (mark && STUCK.get(fp) === mark) STUCK.delete(fp); }, ...(process.env.PATH != null ? { envAdd: { PATH: process.env.PATH } } : {}) }); }
   catch (e) { r = { rejected: String((e && e.message) || e) || 'rejected' }; }
   r = r && typeof r === 'object' ? r : { unknown: true };
-  if (r.timedOut) STUCK.set(fp, Date.now());
+  if (r.timedOut) markStuck();
   if (r.started !== false && !r.unknown && !r.timedOut && !r.overflow && !r.rejected && (r.code === 0 || r.code === 1)) {
     if (r.code === 1) return [];
     const pids = (String(r.stdout || '').match(/\d+/g) || []).map(Number).filter((n) => n > 0);
@@ -1095,6 +1103,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const pool = call ? null : rescuePool();
     const run = call || (pool ? (op, q, o) => pool.call(op, q, o) : null);
     if (!run) throw refused('rescue: this process has no rescue worker (a device agent\'s bundle ships none) — the rescue runs on a hub; nothing was done', 'no-rescue-worker');
+    // 主开发 r10557 M2: ONE RESCUE AT A TIME ON THIS HUB — another conversation's rescue while one runs is refused by name (its bounds would
+    // count while it waited behind the first on the one worker, and end the first's healthy copy)
+    const other = [...RESCUES.entries()].find(([p, m]) => p !== fp && m.state === 'running');
+    if (other) throw refused(`rescue: another conversation's transcript is being rescued (since ${hhmmss(other[1].since)} UTC) — one rescue runs at a time on this hub; nothing was done by this press — press Rescue again when it ends`, 'rescue-busy');
     const on = RESCUES.get(fp);
     if (on && on.state === 'running') throw refused(`rescue: a rescue of this transcript is already running (since ${hhmmss(on.since)} UTC) — its end shows on this conversation's card when it ends; nothing was done by this press`, 'rescue-running');
     const mark = { state: 'running', since: Date.now(), sessionId: String((ref && ref.sessionId) || ''), endedAt: 0, outcome: null };
@@ -1126,6 +1138,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       saidCloses(P.closeFaults, fp);
       if (e && e.safeFsTimeout) throw refused(`rescue: its backup's copy did not answer within ${Math.round((boundMs + b.guardMs) / 1000)} s (the disk is not answering) — the copy was ended; nothing was replaced, the transcript is as it was. A next press removes what this one left and copies afresh`, 'backup-no-answer');
       if (code === 'ENOSPC') throw refused(`rescue: there is no room on this disk for its backup (ENOSPC, ${mb(P.copied)} of ${mb(st0.size)} copied) — the partial backup was removed; nothing was replaced, the transcript is as it was`, 'ENOSPC');
+      if (code === 'RESCUE_SHORT') throw refused(`rescue: its backup was copied short (${mb(P.copied)} of ${mb(st0.size)} — the file shrank or its read ended early) — a short copy is never taken as a backup; it was removed; nothing was replaced, the transcript is as it was`, 'RESCUE_SHORT');
       if (code === 'RESCUE_BOUND') throw refused(`rescue: its backup was not copied within its bound (${Math.round(boundMs / 1000)} s for ${mb(st0.size)}: ${mb(P.copied)} copied) — the partial backup was removed; nothing was replaced, the transcript is as it was; pressing Rescue again tries again`, 'backup-bound');
       if (P.stage === 'sync') throw refused(`rescue: its backup could not be put on disk (${code}) — nothing was replaced, the transcript is as it was`, code);
       throw refused(`rescue: its backup could not be made (${code}${P.stage === 'name' ? ': its name stands already' : ''}) — nothing was replaced, the transcript is as it was`, code);
@@ -1137,7 +1150,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const tmp = fp + '.rescue-tmp';
     const input = fs.createReadStream(fp);   // r7308: kept — the bytes it carried are counted before the swap
     input.on('error', () => { });   // 主开发 r9884 (1): the READ side holds its errors from its creation too — a read still in flight when the rescue ends it fails where nobody hears it once the loop has left (the iteration hears its fault through its own)
-    let outFault = null;
+    let outFault = null;   // 主开发 r10638 (the stream law): declared before the writer, so its listener is its very next statement
     const out = fs.createWriteStream(tmp, { mode: 0o600 });
     // 主开发 r9799 / r9801 (a hotfix — one person's Rescue took the whole hub down): THE TEMP WRITER's ERRORS ARE HELD FROM ITS CREATION.
     // A write the disk refuses (full, failing), or one still in flight when the rescue ends its stream, emitted an 'error' no one heard:
@@ -1171,12 +1184,27 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       else { skipped++; } // oversized AND unparseable/shape-unknown: dropping is safer than keeping poison
     };
     let at = 0;
+    // r10557 R3: THE REWRITE's OWN BOUND (by its size, the backup's law) — raced, because a read or a write hung on a dead folder never
+    // answers and a stream's destroy waits for it: at the bound the rescue ends HERE, said, the temp removed, its mark ended
+    const rewriteMs = b.rewriteMs != null ? b.rewriteMs : copyBoundOf(sizeBefore, b);
+    let rewriteTimer = null;
+    const overBound = refused(`rescue: its rewrite did not end within its bound (${Math.round(rewriteMs / 1000)} s for ${mb(sizeBefore)}) — the storage did not answer; the partial rewrite was removed; nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`, 'RESCUE_REWRITE_BOUND');
     try {
-      for await (const chunk of input) { const facts = carry.push(chunk, at); at += chunk.length; for (const f of facts) await one(f); }
-      for (const f of carry.end()) await one(f);   // the last line with no line end: the file's end ends it (the rescue refuses a written file)
-      await new Promise((res, rej) => out.end((e) => (e ? rej(wrote(e)) : res())));   // r9801: the end inside the try — a write fault at the end is this rescue's fault, said
-      if (outFault) throw wrote(outFault);
+      const work = (async () => {
+        for await (const chunk of input) { const facts = carry.push(chunk, at); at += chunk.length; for (const f of facts) await one(f); }
+        for (const f of carry.end()) await one(f);   // the last line with no line end: the file's end ends it (the rescue refuses a written file)
+        await new Promise((res, rej) => out.end((e) => (e ? rej(wrote(e)) : res())));   // r9801: the end inside the try — a write fault at the end is this rescue's fault, said
+        if (outFault) throw wrote(outFault);
+      })();
+      work.catch(() => { });   // a late fault of a rewrite already ended at its bound is heard here, never unhandled
+      await Promise.race([work, new Promise((res, rej) => { rewriteTimer = setTimeout(() => rej(overBound), rewriteMs); })]);
     } catch (e) {
+      if (e === overBound) {
+        try { out.destroy(); } catch { }
+        try { input.destroy(); } catch { }
+        await fs.promises.unlink(tmp).catch(() => { });
+        throw overBound;
+      }
       // r9291 (4): a read (or a write) that throws mid-stream leaves no temp behind — the transcript untouched, its backup kept, said;
       // r9801: never an uncaught error (the late completion of a write or a read in flight lands on their listeners above)
       try { out.destroy(); } catch { }
@@ -1184,7 +1212,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       try { input.destroy(); } catch { }
       const f = e, written = writeSide.has(e);   // r9884 (2): the words follow the error this catch RECEIVED — never whether the listener has already run
       throw Object.assign(new Error(`rescue: ${written ? 'the rewritten transcript could not be written' : 'the transcript could not be read to its end'} (${(f && f.message) || f}) — nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`), { code: (f && f.code) || 'EIO' });
-    }
+    } finally { clearTimeout(rewriteTimer); }
     // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE WHOLE-BYTES LAW, lane lg-rewind's r7287): a rewrite never puts its
     // temp in the transcript's place unless the bytes it carried are the WHOLE: the stream read exactly the size the rescue began
     // with (here), and the file still has that size — and is still that file — at the swap itself (the worker's swap, r10041 line 7:

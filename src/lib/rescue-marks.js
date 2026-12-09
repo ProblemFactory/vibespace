@@ -9,6 +9,10 @@ import { showToast } from './utils.js';
 let latest = {};            // the hub's last word: sessionId → { state, since, endedAt?, outcome? }
 const own = new Map();      // sessionId → { at, replied } — a press made on THIS page
 const told = new Set();     // `${sessionId}|${endedAt}` outcomes this page has told
+const seen = new Set();     // 主开发 r10557 (small): the rescues THIS page saw running (or pressed) — an end is told only where it was seen
+let toast = (text, o) => showToast(text, o);
+/** the suite's seam (test-rescue-off-loop): the page's toasts counted without a browser */
+export function _setToastForTest(fn) { toast = typeof fn === 'function' ? fn : (text, o) => showToast(text, o); }
 
 /** the words of a rescue's outcome — the presser's toast and every other page's (one place) */
 export function rescueOutcomeWords(o) {
@@ -39,7 +43,7 @@ export function markRescue(card, sid) {
 const patchAll = (root) => { for (const card of (root || document).querySelectorAll('.session-item-card')) markRescue(card, card._sessionId); };
 
 /** THIS page pressed Rescue on `sid`: its card says «Rescuing» at once (before the hub's next answer) */
-export function noteOwnRescue(sid) { own.set(sid, { at: Date.now(), replied: false }); patchAll(); }
+export function noteOwnRescue(sid) { own.set(sid, { at: Date.now(), replied: false }); seen.add(sid); patchAll(); }
 /** its POST answered (`told`: the outcome was shown from that reply) — or never arrived (`told` false: the list's copy tells it) */
 export function endOwnRescue(sid, toldHere) { const o = own.get(sid); if (!o) return; if (toldHere) o.replied = true; else own.delete(sid); patchAll(); }
 
@@ -49,14 +53,21 @@ export function applyRescues(rescues, root) {
   if (!Object.keys(next).length && !Object.keys(latest).length && !own.size) return;   // no rescue known, none pressed here: no walk of the page (every poll)
   latest = next;
   patchAll(root);
+  // 主开发 r10557 (small): A PAGE TELLS A RESCUE's END ONCE, AND ONLY WHERE IT WAS SEEN — its own press's reply tells it (the list's answer
+  // may come first: it waits for that reply); a card this page never showed running (a fresh load) tells nothing
   for (const [sid, r] of Object.entries(latest)) {
-    if (!r || r.state !== 'ended') continue;
+    if (!r) continue;
+    if (r.state === 'running') { seen.add(sid); continue; }
+    if (r.state !== 'ended') continue;
     const k = `${sid}|${r.endedAt}`;
     if (told.has(k)) continue;
-    told.add(k);
     const o = own.get(sid);
+    if (o && !o.replied) continue;   // this page's own press, its reply not here yet: the reply tells it (or, never arriving, the list's next copy)
+    told.add(k);
+    const wasSeen = seen.delete(sid);
     if (o && o.replied && o.at <= Number(r.endedAt)) { own.delete(sid); continue; }   // this page's own press: its reply told it
+    if (!wasSeen) continue;   // never shown running on this page: nothing to tell
     const w = rescueOutcomeWords(r.outcome);
-    showToast(w.say, { type: w.type, duration: 9000 });
+    toast(w.say, { type: w.type, duration: 9000 });
   }
 }
