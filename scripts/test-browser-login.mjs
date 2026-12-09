@@ -2035,26 +2035,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       ok(gateOf(tieNow.reached) && tieNow.got === null && gateOf(tieOld.reached) && tieOld.got === tidO, 'B-21cc (r2992 (5)): the remembered tab is judged by NUMBER — an ack and a mover in the SAME millisecond: the mover outranks the ack (none named); RED: judged by instants, the tie trusts the ack', { tieNow, tieOld });
     }
 
-    // (5) THE FRAME NOTE's TAB, WITHOUT A READ: the only tab, or the last ack no mover followed — else none (silent rather than wrong)
-    const w5d = await worldD(Dm);
-    await sleepD(3); w5d.moveTab('person-tab-act', { profileId: T.profileId }); // the world's own named notes left an ack: a mover after it
-    const f0 = w5d.rememberedTabOf(T);
-    await sleepD(3); w5d.noteActiveTab(T, tidO); const f1 = w5d.rememberedTabOf(T);
-    await sleepD(3); w5d.moveTab('person-tab-act', { profileId: T.profileId }); const f2 = w5d.rememberedTabOf(T);
-    await sleepD(3); w5d.noteActiveTab(T, tidS); const f3 = w5d.rememberedTabOf(T);
-    {
-      const staleSrc = anchored(bdD, '    return m && m.tid && Number.isInteger(m.moveSeq) && tabEpochOf(pid, target && target.browserKey).seq <= m.moveSeq && tabs.some((x) => x.targetId === m.tid) ? m.tid : null;', '    return m && m.tid && tabs.some((x) => x.targetId === m.tid) ? m.tid : null;', 'B-21cc control: the frame note\'s tab after a mover');
-      const w = await worldD(MD.load('src/server/browser-dialogs.js', staleSrc, 'frame-stale'));
-      await sleepD(3); w.noteActiveTab(T, tidO); await sleepD(3); w.moveTab('person-tab-act', { profileId: T.profileId });
-      const stale = w.rememberedTabOf(T);
-      w.shutdown();
-      ok(stale === tidO, 'RED CONTROL (r2849 (5)): the ack trusted after a mover names a tab the driver may have left — the frame note\'s leg below can go red', { stale });
-    }
-    fkD.closeTarget(tidO); await sleepD(80);
-    const f4 = w5d.rememberedTabOf(T);
-    w5d.shutdown();
-    ok(f0 === null && f1 === tidO && f2 === null && f3 === tidS && f4 === tidS, 'B-21cc (r2849 (5)): the snapshot\'s frame note is asked of a tab the watch knows WITHOUT a read — the last tab ack while no mover followed it, or the conversation\'s only tab; two tabs and no such ack, or a mover after it ⇒ none: silent rather than wrong', { f0, f1, f2, f3, f4 });
-    // UNIT 2e's FOLLOW (主开发 r10646 R1, R2): A PICTURE OF ONE PART READS THE HOLDER's SNAPSHOT BY THE FILL's OWN CONDITIONS, ON THESE
+    // UNIT 2e's FOLLOW (主开发 r10646 R1, R2) — placed BEFORE (5), which closes the second tab: A PICTURE OF ONE PART READS THE HOLDER's SNAPSHOT BY THE FILL's OWN CONDITIONS, ON THESE
     // REAL DIALOGS — the second law (a ref the holder did not see is refused, never resolved to another element) and the picture READS,
     // never ADOPTS (a person's prepared fill lands after a linked picture)
     {
@@ -2082,7 +2063,8 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       const moverBetween = asked(tidS);   // a mover between the door's ask and the road's tab read
       w7.shutdown();
       const why = (x) => (x && x.ok ? 'OK' : x && x.why);
-      const got = { fresh: why(fresh), invented: why(invented), older: why(older), newer: why(newer), otherTab: why(otherTab), ownTab: why(ownTab), afterNav: why(afterNav), afterReload: why(afterReload), afterMove: why(afterMove), moverBetween: why(moverBetween) };
+      const code = (x) => (x && x.ok ? 'OK' : `${x && x.code}: ${String((x && x.error) || '').slice(0, 120)}`);
+      const got = { fill: code(fl), freshSpec: fresh && fresh.spec, fresh: why(fresh), invented: why(invented), older: why(older), newer: why(newer), otherTab: why(otherTab), ownTab: why(ownTab), afterNav: why(afterNav), afterReload: why(afterReload), afterMove: why(afterMove), moverBetween: why(moverBetween) };
       ok(fresh.ok && fresh.spec && fresh.spec.ref === '@e5' && fresh.spec.role === 'textbox' && fresh.spec.name === 'Password' && got.newer === 'OK' && got.ownTab === 'OK' && !!(fl && fl.ok)
         && got.invented === 'no_ref' && got.older === 'no_ref' && got.otherTab === 'stale' && got.afterNav === 'stale' && got.afterReload === 'stale' && got.afterMove === 'stale' && got.moverBetween === 'stale',
         'unit 2e (r10646 R1): THE SECOND LAW on the real dialogs — the holder\'s own newest ref on its own tab is read (its spec); a ref the holder did NOT see is refused, never resolved: one invented, an older snapshot\'s, another tab\'s (the slot adopted on its own), after a navigation, after a reload, after a tab move, and with a mover between the ask and the road\'s tab read', got);
@@ -2106,7 +2088,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
         await sleepD(3); await w.noteSnapshot(TP, { parsedRefs: REF('@e7'), since: Date.now() });
         const peer = pr(w, '@e7', tidS, TP);   // the linked holder's picture of one part on the same tab
         const f1 = await fillRef(w, '@e5');
-        const res = { f0: !!(f0 && f0.ok), peer: why(peer), f1: !!(f1 && f1.ok), landed: valOf(tidS) === PW_D };
+        const res = { f0: !!(f0 && f0.ok), f0why: f0 && !f0.ok ? `${f0.code}: ${String(f0.error || '').slice(0, 120)}` : null, peer: why(peer), f1: !!(f1 && f1.ok), f1why: f1 && !f1.ok ? `${f1.code}: ${String(f1.error || '').slice(0, 120)}` : null, landed: valOf(tidS) === PW_D };
         resetD(); w.shutdown();
         return res;
       };
@@ -2116,6 +2098,25 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       const r2r = await prep(ADOPTS);
       ok(r2r.peer === 'OK' && !r2r.f1 && !r2r.landed, 'RED (a reader that ADOPTS, as 66b90a635 did): the linked picture writes its refs on the tab and the person\'s prepared fill by its ref is refused — the leg above reads it', r2r);
     }
+    // (5) THE FRAME NOTE's TAB, WITHOUT A READ: the only tab, or the last ack no mover followed — else none (silent rather than wrong)
+    const w5d = await worldD(Dm);
+    await sleepD(3); w5d.moveTab('person-tab-act', { profileId: T.profileId }); // the world's own named notes left an ack: a mover after it
+    const f0 = w5d.rememberedTabOf(T);
+    await sleepD(3); w5d.noteActiveTab(T, tidO); const f1 = w5d.rememberedTabOf(T);
+    await sleepD(3); w5d.moveTab('person-tab-act', { profileId: T.profileId }); const f2 = w5d.rememberedTabOf(T);
+    await sleepD(3); w5d.noteActiveTab(T, tidS); const f3 = w5d.rememberedTabOf(T);
+    {
+      const staleSrc = anchored(bdD, '    return m && m.tid && Number.isInteger(m.moveSeq) && tabEpochOf(pid, target && target.browserKey).seq <= m.moveSeq && tabs.some((x) => x.targetId === m.tid) ? m.tid : null;', '    return m && m.tid && tabs.some((x) => x.targetId === m.tid) ? m.tid : null;', 'B-21cc control: the frame note\'s tab after a mover');
+      const w = await worldD(MD.load('src/server/browser-dialogs.js', staleSrc, 'frame-stale'));
+      await sleepD(3); w.noteActiveTab(T, tidO); await sleepD(3); w.moveTab('person-tab-act', { profileId: T.profileId });
+      const stale = w.rememberedTabOf(T);
+      w.shutdown();
+      ok(stale === tidO, 'RED CONTROL (r2849 (5)): the ack trusted after a mover names a tab the driver may have left — the frame note\'s leg below can go red', { stale });
+    }
+    fkD.closeTarget(tidO); await sleepD(80);
+    const f4 = w5d.rememberedTabOf(T);
+    w5d.shutdown();
+    ok(f0 === null && f1 === tidO && f2 === null && f3 === tidS && f4 === tidS, 'B-21cc (r2849 (5)): the snapshot\'s frame note is asked of a tab the watch knows WITHOUT a read — the last tab ack while no mover followed it, or the conversation\'s only tab; two tabs and no such ack, or a mover after it ⇒ none: silent rather than wrong', { f0, f1, f2, f3, f4 });
     for (const r of copiesCensus(MD.files, MD.dir, REPO, { label: 'B-21cc r2849 controls: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   } finally {
     for (const w of wsD) { try { w.shutdown(); } catch { } }
