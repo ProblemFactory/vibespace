@@ -1506,7 +1506,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // reconcile, the adoption, the census and every door: a record that is another hub's, or not proven this hub's, is made a STOPPED
   // record there, its process identity set aside (`held`: the words and the person's End read it, no door does)
   const HMK = require('../hub-mark.js'), PIH = require('../proc-identity.js');
-  const hub = { kind: null, id: null, why: '', oldPath: null, here: null, claimFile: null, loadedAt: 0, said: new Set() };
+  const hub = { kind: null, id: null, priorId: null, movedFrom: null, why: '', oldPath: null, here: null, claimFile: null, loadedAt: 0, said: new Set() };
   const hubSay = (k, line) => { if (hub.said.has(k)) return; hub.said.add(k); log.warn?.(`[browser] ${line}`); };
   /** row B-456e U3 (主开发 r10240 (1)) and 主开发 r10448 M1: this hub's switch id — ONLY while that id is ITS OWN ALONE (hub-mark.js
    *  ownIdKind: «mine», «new», or a copy by either road — at its load it mints a fresh id); null otherwise: in the doubt, away or one
@@ -1539,36 +1539,55 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // the driver road (主开发 r10448 M2): the daemon holds no file of this folder open (its working folder is the user's private temp folder,
     // its socket in the short socket root); its environment NAMES a config — by these words when they name this folder (its configured
     // path, or its real path resolved once), else by the real path of the folder it names, read off the loop (null until read). No time
-    configHere: (cfg) => { const t = String(cfg == null ? '' : cfg); if (!t.startsWith('/') || path.normalize(t) !== t) return false; if (t.startsWith(CONFIG_DIR + path.sep) || (!!configDirReal && t.startsWith(configDirReal + path.sep))) return true; const d = path.dirname(t); return pathReads.dirs.has(d) ? pathReads.dirs.get(d) : null; },
+    configHere: (cfg) => { const t = String(cfg == null ? '' : cfg); if (!t.startsWith('/') || path.normalize(t) !== t) return false; if (t.startsWith(CONFIG_DIR + path.sep) || (!!configDirReal && t.startsWith(configDirReal + path.sep))) return true; if (hub.movedFrom && t.startsWith(path.join(hub.movedFrom, 'browser-env') + path.sep)) return true; const d = path.dirname(t); return pathReads.dirs.has(d) ? pathReads.dirs.get(d) : null; },   // 主开发 r10631 S2: a folder plainly MOVED — its old path is this folder's own, known to the hub
   };
   /** 主开发 r10448 M2 / (3): THE PATH READS a proof needs of a path another process names — the real path of the folder a daemon's config
    *  names, the file a Chrome's stdout holds open — made OFF THE LOOP and BOUNDED (each read races PATH_READ_MS; one not answered counts
    *  as not read: never proven), never under a storage mount; then the records proven again. Until then such a record is this hub's to
    *  act on by NO identity (foreign 'path'); the boot and every start wait for them (pathsReady). */
   const pathReads = { dirs: new Map(), outs: new Map() };
+  /** 主开发 r10631 (1) THE LAW: WHAT A HUB STARTED IN THIS LIFE IT KNOWS BY ITS OWN HAND — the identity each LOCAL launch site of this process
+   *  recorded (both roads: the driver's daemon, the attach road's Chrome; any road added later notes it the same way), by profile, never
+   *  asked of the machine (no environment, no open file, no path, no cache). Whatever this hub becomes in this life (a copy by the answer,
+   *  mine by the answer) its own launches go with it; the machine's proof is for what an EARLIER life or ANOTHER hub left, and only that */
+  const handStarts = new Map();
+  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); };
+  const byOwnHand = (rec) => { const o = rec && handStarts.get(rec.profileId); return !!o && rec.pid === o.pid && (rec.starttime == null ? null : String(rec.starttime)) === o.start; };
   const PATH_READ_MS = 2000;
   let pathsReady = Promise.resolve(), readingPaths = false;
-  const boundedRead = (pr) => { let tm = null; return Promise.race([Promise.resolve(pr).catch(() => null), new Promise((res) => { tm = setTimeout(() => res(null), PATH_READ_MS); if (tm && typeof tm.unref === 'function') tm.unref(); })]).finally(() => clearTimeout(tm)); };
+  // 主开发 r10631 S1: a read that was NOT ANSWERED (its bound passed, or a storage root refused before the call) is «not read» — null —
+  // never «no»: its record is then held «not proven», never named another VibeSpace's. The bound is the WAIT: a call that hangs on a
+  // path that is no storage root keeps its one pool thread until the system answers it (one per distinct folder or file, the kb says)
+  const boundedRead = (pr) => { let tm = null; return Promise.race([Promise.resolve(pr).then((v) => ({ v }), (e) => ({ e: e || new Error('failed') })), new Promise((res) => { tm = setTimeout(() => res(null), PATH_READ_MS); if (tm && typeof tm.unref === 'function') tm.unref(); })]).finally(() => clearTimeout(tm)); };
+  /** ONE path read a proof needs, either road, OFF THE LOOP and bounded; its answer kept (true / false / null = not read) → whether it read.
+   *  The attach road: the file the Chrome's stdout holds open, against the file at this folder's own place (removed there ⇒ not it).
+   *  The driver road: the real path of the folder the daemon's config names, against this folder's (gone ⇒ not it) */
+  async function readPathOf(pid, launch, facts = hubFactsOf()) {
+    if (!Number.isInteger(pid)) return false;
+    if (launch === 'attach') {
+      const out = facts.outputOf(pid), place = out ? placeOf(out) : null, key = `${pid}|${out}`;
+      if (!out || pathReads.outs.has(key)) return false;
+      if (!place || SPK.storageRootOf(place)) { pathReads.outs.set(key, null); return true; }
+      const a = await boundedRead(fs.promises.stat(`/proc/${pid}/fd/1`));
+      const b = a && a.v ? await boundedRead(fs.promises.stat(place)) : null;
+      pathReads.outs.set(key, !a || !a.v || !b ? null : b.e ? (b.e.code === 'ENOENT' ? false : null) : sameFileStat(a.v, b.v));
+      return true;
+    }
+    const cfg = facts.configOf(pid), d = cfg && String(cfg).startsWith('/') ? path.dirname(String(cfg)) : null;
+    if (!d || pathReads.dirs.has(d)) return false;
+    if (SPK.storageRootOf(d)) { pathReads.dirs.set(d, null); return true; }
+    const r = await boundedRead(fs.promises.realpath(d));
+    pathReads.dirs.set(d, !r ? null : r.e ? (r.e.code === 'ENOENT' ? false : null) : !!configDirReal && r.v === configDirReal);
+    return true;
+  }
   async function readPaths() {
     if (readingPaths) return; readingPaths = true;
     try {
-      const facts = hubFactsOf(); let read = 0;
-      for (const rec of Object.values(reg.browsers)) {
-        if (!rec || rec.foreign !== 'path' || !Number.isInteger(rec.pid)) continue;
-        if (rec.launch === 'attach') {
-          const out = facts.outputOf(rec.pid), place = out ? placeOf(out) : null, key = `${rec.pid}|${out}`;
-          if (!out || pathReads.outs.has(key)) continue;
-          const a = place && !SPK.storageRootOf(place) ? await boundedRead(fs.promises.stat(`/proc/${rec.pid}/fd/1`)) : null;
-          const b = a && place ? await boundedRead(fs.promises.stat(place)) : null;
-          pathReads.outs.set(key, sameFileStat(a, b)); read++;
-        } else {
-          const cfg = facts.configOf(rec.pid), d = cfg && String(cfg).startsWith('/') ? path.dirname(String(cfg)) : null;
-          if (!d || pathReads.dirs.has(d)) continue;
-          const real = SPK.storageRootOf(d) ? null : await boundedRead(fs.promises.realpath(d));
-          pathReads.dirs.set(d, !!real && !!configDirReal && real === configDirReal); read++;
-        }
-      }
-      if (read) proveRecords();
+      const facts = hubFactsOf();
+      for (const rec of Object.values(reg.browsers)) if (rec && rec.foreign === 'path' && Number.isInteger(rec.pid)) await readPathOf(rec.pid, rec.launch, facts);
+      // 主开发 r10631 S3: proven again before the close EVEN WHEN NO READ RAN — a record every read skipped (its process or its facts gone
+      // since the load) is judged by what is known now, never held for the rest of the run by default
+      proveRecords();
       // a record still waiting (its process gone, its facts unread) is set aside unproven: not read is never proven
       for (const rec of Object.values(reg.browsers)) if (rec && rec.foreign === 'path') { delete rec.foreign; HMK.holdRecord(rec, { why: 'its own process facts could not be read at this start: not read is never proven', whose: 'unproven', at: now() }); dirty = true; }
     } finally { readingPaths = false; }
@@ -1590,7 +1609,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // another folder with this id ⇒ this one is a COPY and takes its own mark (once)
       if (judging && e && (e.code === 'claim_held' || e.code === 'claim_lost') && e.holder) {
         if (e.holder.path === hub.here) { Object.assign(hub, { kind: 'twice', why: `this data folder is in use by VibeSpace pid ${e.holder.pid} (it claimed it at the same moment)` }); return false; }
-        if (hub.kind === 'mine') { const from = e.holder.path; Object.assign(hub, { kind: 'copy', id: HMK.mintHubId(), copiedFrom: from, why: `the VibeSpace at ${from} claimed this id at the same moment` }); writeIdDoc({ id: hub.id, path: hub.here }); return makeClaim(); }
+        if (hub.kind === 'mine') { const from = e.holder.path; Object.assign(hub, { kind: 'copy', priorId: hub.id, id: HMK.mintHubId(), copiedFrom: from, why: `the VibeSpace at ${from} claimed this id at the same moment` }); writeIdDoc({ id: hub.id, prior: hub.priorId, path: hub.here }); return makeClaim(); }
       }
       hubSay('claim-write', `the hub's claim could not be written under ${handedHome} (${e && e.message}) — its browsers work as the release; a copy of this data folder is not told apart`); return false; }
   }
@@ -1611,8 +1630,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const holder = claim ? hubFactsOf().alive(claim.pid, claim.start) : null;
     const v = HMK.hubVerdict({ here, idDoc, claim, holder, self: !!claim && claim.pid === process.pid });
     let id = v.id;
-    if (v.kind === 'new' || v.kind === 'copy') { id = HMK.mintHubId(); writeIdDoc({ id, path: here }); }
-    Object.assign(hub, { kind: v.kind === 'new' ? 'mine' : v.kind, id, why: v.why, oldPath: v.oldPath || null, copiedFrom: v.kind === 'copy' ? v.oldPath : null });
+    // 主开发 r10631: a COPY keeps, beside its fresh id, the id it SHARED with its original (`prior`) — a record stamped with that id is told by
+    // its own process facts in every later life, never by the shared stamp
+    const priorId = v.kind === 'copy' ? (idDoc && idDoc.id) || null : (idDoc && idDoc.prior) || null;
+    if (v.kind === 'new' || v.kind === 'copy') { id = HMK.mintHubId(); writeIdDoc({ id, path: here, ...(priorId && priorId !== id ? { prior: priorId } : {}) }); }
+    Object.assign(hub, { kind: v.kind === 'new' ? 'mine' : v.kind, id, priorId: priorId && priorId !== id ? priorId : null, why: v.why, oldPath: v.oldPath || null, copiedFrom: v.kind === 'copy' ? v.oldPath : null });
     if (hub.kind === 'mine' || hub.kind === 'copy') makeClaim({ judging: true });
     if (hub.kind === 'copy') hubSay('copy', `this data folder is a COPY of the VibeSpace at ${v.oldPath}, which runs: it takes its own mark (${id}) — none of that VibeSpace's browsers is adopted, signalled or closed here`);
     if (hub.kind === 'away') hubSay('away', `this data folder ${v.why}: its running browsers are held until the old place is read (nothing adopted, nothing ended)`);
@@ -1635,9 +1657,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now();
         released.push(rec.profileId);
       }
-      const v = HMK.recordProof(rec, { myId: hub.id, kind: hub.kind, facts });
+      const v = HMK.recordProof(rec, { myId: hub.id, kind: hub.kind, facts, priorId: hub.priorId || null });
       if (v.own) { if (v.stamp && hub.id && rec.hub !== hub.id) rec.hub = hub.id; if (v.foreign) rec.foreign = v.foreign; else delete rec.foreign; continue; }   // foreign: nothing alive, never this hub's to act on by identity   // r5919: a start writes nothing it only read — the stamp rides the next real write (the next start proves the same)
-      const other = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || hub.copiedFrom || null) : (hub.kind === 'copy' ? hub.copiedFrom : null);
+      // 主开发 r10631: the folder a held record names comes from ITS OWN facts only — never «the folder this one was copied from», which is
+      // false for a record this folder or a third hub started
+      const other = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || null) : null;
       delete rec.foreign;   // 主开发 r10448 M2: a set-aside record is told by its held field alone — a path mark left on it was held again «not read» by the path reads' close, losing whose it is
       HMK.holdRecord(rec, { why: v.why, whose: v.whose, other, at: now() });
       heldNow.push(rec.profileId);   // r5919: no write for it — the next start sets it aside again by the same facts
@@ -1645,6 +1669,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!readingPaths && Object.values(reg.browsers).some((r) => r && r.foreign === 'path')) pathsReady = readPaths().catch(() => { });   // r10448: off the loop
     if (released.length) hubSay('released:' + released.join(','), `${released.length} browser record(s) set aside before are released: nothing of them runs any more (${released.join(', ')}) — kept stopped; their next start runs`);
     if (heldNow.length) {   // its leases stay as read: a held browser is never started for them (browser_held, by name) — the conversation reads where the person decides
+      // 主开发 r10639 (doubt holds): a hold decided by a kind the next start may not share (a copy at its load, the doubt, the away) is WRITTEN,
+      // so the next start reads it held — as «mine» it would adopt what may be THE LIMIT's other hub's browser; a hold «mine» decides by
+      // facts the next start reads again stays unwritten (r5919)
+      if (hub.kind !== 'mine') dirty = true;
       hubSay('held:' + heldNow.join(','), `${heldNow.length} browser record(s) set aside at the load (not this VibeSpace's, or not proven): ${heldNow.join(', ')} — never adopted, signalled or closed here; the person decides on each row`);
     }
   }
@@ -1705,7 +1733,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   async function settleAway() {
     if (hub.kind !== 'away' || !hub.oldPath || !hub.id) return hub.kind;
     const r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) });   // r10133 (a): this folder's own id file, by device and inode
-    if (r.answer === 'gone') { hubSay('moved', `this data folder MOVED from ${hub.oldPath} (${r.why}): it keeps its mark ${hub.id}, and its held browsers are proven again`); moveHere(); }
+    if (r.answer === 'gone') { hub.movedFrom = hub.oldPath; hubSay('moved', `this data folder MOVED from ${hub.oldPath} (${r.why}): it keeps its mark ${hub.id}; a browser whose config names that old path is this folder's own, and its held browsers are proven again`); moveHere(); }   // 主开发 r10631 S2: only a move the machine proved (the old place holds no such folder) — never the person's word over a place that holds one
     else if (r.answer === 'holds') { hub.kind = 'doubt'; hub.why = r.why; hubSay('doubt', `THE DOUBT: ${r.why} — a copy of it, or the leftover of a move? Its running browsers are held (nothing adopted, nothing ended) until the person answers in For you`); fileDoubt(); }
     else { hub.why = r.why; hubSay('away-not-read', `${r.why}: its running browsers stay held; the next start reads it again`); }
     return hub.kind;
@@ -1732,7 +1760,12 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       try { await adoptAll(new Set(ids)); } finally { commit(); notify(); }
       return { ok: true, kind: hub.kind, released: ids.length };
     }
-    if (answer === 'copy') { hubSay('answer-copy', `the person answered «a copy»: this data folder takes its own mark; what it held stays the VibeSpace's at ${hub.oldPath}`); becomeCopy(); commit(); notify(); return { ok: true, kind: hub.kind, id: hub.id }; }
+    if (answer === 'copy') {
+      hubSay('answer-copy', `the person answered «a copy»: this data folder takes its own mark; what it held is judged by its own process facts`);
+      const released = await becomeCopy(); commit();
+      try { if (released.length) await adoptAll(new Set(released)); } finally { commit(); notify(); }
+      return { ok: true, kind: hub.kind, id: hub.id, released: released.length };
+    }
     return { ok: false, code: 'bad_answer', error: 'the answer is «move» or «copy»' };
   }
   /** THE PERSON's END of a record set aside (r9826 (4): a person can always end their own browser) — the owner's press only, behind its
@@ -1799,29 +1832,56 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     proveRecords();
   }
   function moveHere() { hub.kind = 'mine'; hub.oldPath = null; writeIdDoc({ id: hub.id, path: hub.here }); makeClaim(); releasePending(); }
-  /** «a copy»: this folder takes its own mark; what it held stays another VibeSpace's; what it started meanwhile is restamped */
-  function becomeCopy() {
+  /** «a copy»: this folder takes its own mark. What THIS LIFE started meanwhile is restamped by its own hand (主开发 r10631 (1)); what an
+   *  EARLIER life left and the load held pending is judged by its own process facts, read OFF THE LOOP and bounded: this folder's ⇒
+   *  released and restamped; another place's ⇒ that VibeSpace's (its folder named); not read ⇒ held «not proven». → the released ids */
+  async function becomeCopy() {
     const old = hub.id, from = hub.oldPath;
-    hub.id = HMK.mintHubId(); hub.kind = 'mine'; hub.copiedFrom = from; hub.oldPath = null;
-    writeIdDoc({ id: hub.id, path: hub.here }); makeClaim();
-    const facts = hubFactsOf(), restamped = [];
+    hub.id = HMK.mintHubId(); hub.kind = 'mine'; hub.copiedFrom = from; hub.oldPath = null; hub.priorId = old;
+    writeIdDoc({ id: hub.id, path: hub.here, prior: old }); makeClaim();
+    const facts = hubFactsOf(), restamped = [], released = [], earlier = [];
     for (const rec of Object.values(reg.browsers)) {
       if (!rec) continue;
-      if (rec.held && rec.held.whose === 'pending') { rec.held.whose = 'another'; rec.held.other = from; rec.held.why = `a copy of the VibeSpace at ${from} (the person's answer)`; continue; }
-      // r10133 (f): a browser this hub started DURING the doubt is this hub's BY ITS OWN WITNESS — its daemon's launch config, or its
-      // attach-road Chrome's own output file, under THIS data folder — never by a clock: restamped with the new mark, nothing ended
-      if (rec.hub === old && !rec.held && witnessedHere(rec, facts)) { rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); }
+      if (rec.held && rec.held.whose === 'pending') { earlier.push(rec); continue; }
+      if (rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); }
     }
-    if (restamped.length) hubSay('copy-restamped', `${restamped.length} browser(s) started here during the question are this VibeSpace's by their own process facts: ${restamped.join(', ')}`);
+    for (const rec of earlier) {
+      const w = await earlierWitness(rec, facts);
+      if (!rec.held || rec.held.whose !== 'pending') continue;   // judged meanwhile (an End pressed during the read)
+      if (w.own === true) { releaseHeldRecord(rec); rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); released.push(rec.profileId); continue; }
+      if (w.own === false) { rec.held.whose = 'another'; rec.held.other = w.other || null; rec.held.why = w.other ? `its own process names the VibeSpace at ${w.other} (the person answered «a copy»)` : 'its own process names no folder of this VibeSpace (the person answered «a copy»)'; continue; }
+      rec.held.whose = 'unproven'; rec.held.other = null; rec.held.why = 'its own process facts could not be read at the answer: not read is never proven';
+    }
+    if (restamped.length) hubSay('copy-restamped', `${restamped.length} browser(s) are this VibeSpace's — started by it in this life, or proven by their own process facts: ${restamped.join(', ')}`);
     dirty = true;
+    return released;
   }
-  /** a record's own process carries THIS data folder's witness (its daemon's launch config, or its attach Chrome's output file) */
-  function witnessedHere(rec, facts = hubFactsOf()) {
-    const cfg = Number.isInteger(rec.pid) && facts.alive(rec.pid, rec.starttime) === true ? facts.configOf(rec.pid) : null;
-    if (cfg && facts.configHere(cfg) === true) return true;   // r10448 M2: its daemon names THIS folder's config (by real path); no file time
-    const b = rec.browser && Number.isInteger(rec.browser.pid) ? rec.browser : null;
-    const out = b && facts.alive(b.pid, b.starttime) === true ? facts.outputOf(b.pid) : null;
-    return !!(out && facts.namesHere(out) && facts.sameOutput(b.pid, out) === true);   // r10448 (3): words first; the read off the loop
+  /** a held record back to the identity it was held over (the held-pending release's own steps) */
+  function releaseHeldRecord(rec) {
+    const h = rec.held; delete rec.held;
+    for (const k of HMK.HELD_FIELDS) if (h[k] !== undefined) rec[k] = h[k];
+    if (h.state !== undefined) rec.state = h.state;
+    if (h.endedAt !== undefined) rec.endedAt = h.endedAt; else delete rec.endedAt;
+  }
+  /** 主开发 r10631 (1): what an EARLIER life left (held pending at the load): its own process — the driver's daemon names a config, the attach
+   *  road's Chrome writes into a file — against THIS folder, its path read off the loop. → { own: true | false | null, other } */
+  async function earlierWitness(rec, facts = hubFactsOf()) {
+    const h = rec.held || {}, attach = rec.launch === 'attach';
+    const id = attach && h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null;
+    if (!id || facts.alive(id.pid, id.start) !== true) return { own: null, other: null };
+    if (attach) {
+      const out = facts.outputOf(id.pid);
+      if (out == null) return { own: null, other: null };
+      if (!facts.namesHere(out)) return { own: false, other: HMK.dataFolderOfLineage({ output: out }) };
+      if (facts.sameOutput(id.pid, out) === null) await readPathOf(id.pid, 'attach', facts);
+      const same = facts.sameOutput(id.pid, out);
+      return { own: same, other: null };
+    }
+    const cfg = facts.configOf(id.pid);
+    if (!cfg) return { own: null, other: null };
+    if (facts.configHere(cfg) === null) await readPathOf(id.pid, 'driver', facts);
+    const here = facts.configHere(cfg);
+    return { own: here, other: here === false ? HMK.dataFolderOfLineage({ config: cfg }) : null };
   }
   /** lane engine-args-string: line `n` of a config the keeper wrote (under CONFIG_DIR only) — the driver's refusal names its file + line */
   const ownConfigLine = (f, n) => { const r = path.resolve(String(f)); if (!r.startsWith(CONFIG_DIR + path.sep)) return null; try { return fs.readFileSync(r, 'utf8').split('\n')[n - 1] || null; } catch { return null; } };
@@ -4339,7 +4399,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // recorded process (the verdict's own compare), or (ii) its own process carries this hub's witness. The mark proves nothing (U3).
   /** 主开发 r10448 (5): does a holder's OWN command line carry a hub id that is NOT the one this folder holds — the door's reader of the one
    *  parser, for the words of whose it is (another VibeSpace's, said so). In the doubt the shared id is this folder's own: not another's */
-  function anotherIdOn(cmdline) { return B.hubMarksOf(cmdline || '').some((x) => x !== hub.id); }
+  function anotherIdOn(cmdline) { return !!hub.id && B.hubMarksOf(cmdline || '').some((x) => x !== hub.id); }   // 主开发 r10631 S4: with this folder's own id unread, no id is known to be another's
   /** (ii), 主开发 r10248 / r10240: THIS hub's id on the holder's OWN command line (the one parser, browser-profiles hubMarksOf) beside the
    *  mark it is judged for (the profile's id, a conversation's key) — believed ONLY while that id is this hub's own alone (hub-mark.js
    *  ownIdKind, 主开发 r10448 M1: «mine», «new», or a copy judged at its load with its fresh id; in the away, the doubt or one folder
@@ -5014,7 +5074,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         commit();
         throw namedError('launch_failed', rec.lastError);
       }
-      rec.pid = info.pid; rec.starttime = await launchStart(info.pid); rec.socketDir = info.socketDir;
+      rec.pid = info.pid; rec.starttime = await launchStart(info.pid); rec.socketDir = info.socketDir;   noteHandStart(rec);   // 主开发 r10631 (1): this life's own launch, by its own hand
       if (info.pid && rec.starttime == null && F.startsReadable()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = unrecordedLaunch(info.pid); commit(); throw namedError('launch_failed', rec.lastError); }
       // verify r2 (H1): an ADOPTED daemon runs the CLI it says; a launched one is cross-checked against its own answer
       if (adopted || !rec.cli || (info.version && info.version !== rec.cli.version)) { const cd = cliOfDaemon(info); rec.cli = cd || rec.cli || null; if (cd && cd.path) cliKeptByLaunch(rec); } // B-7a30: the daemon's own program (/proc/<pid>/exe) is its answer
@@ -6585,7 +6645,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         throw namedError(cls.code, cls.error, { provider: p.provider, action: cls.action || null });
       }
       const info = await rt.info(ns, { dir: p.dir });
-      rec.pid = info.pid; rec.starttime = await launchStart(info.pid); rec.socketDir = info.socketDir;
+      rec.pid = info.pid; rec.starttime = await launchStart(info.pid); rec.socketDir = info.socketDir;   noteHandStart(rec);   // 主开发 r10631 (1): this life's own launch, by its own hand
       if (info.pid && rec.starttime == null && F.startsReadable()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = unrecordedLaunch(info.pid); commit(); throw namedError('launch_failed', rec.lastError); }
       if (!rec.cli || (info.version && info.version !== rec.cli.version)) { const cd = cliOfDaemon(info); rec.cli = cd || rec.cli || null; if (cd && cd.path) cliKeptByLaunch(rec); } // verify r2 (H1): the daemon's own answer decides // B-7a30: the daemon's own program (/proc/<pid>/exe) is its answer
       captureBrowser(rec, p.dir); // r2 M1: the Chrome it launched on the profile dir — ended if this daemon dies
@@ -6989,6 +7049,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     rec.pid = r.pid; rec.starttime = await launchStart(r.pid);
     if (rec.starttime == null && F.startsReadable()) { try { r.child.kill('SIGKILL'); } catch { /* gone */ } sayNotStarted('launch_failed', unrecordedLaunch(r.pid)); await endDisplay(rec, 'its browser could not be identified'); throw failed('launch_failed', unrecordedLaunch(r.pid), {}, { said: true }); }
     rec.browser = { pid: r.pid, starttime: rec.starttime, dir: p.dir, devtoolsPort: r.port };
+    noteHandStart(rec);   // 主开发 r10631 (1): this life's own launch (the attach road's Chrome), by its own hand
     rec.socketDir = so.dir; rec.cdpPort = r.port; rec.cdpUrl = AT.cdpUrlOf(r.port, r.wsPath); rec.executable = exe;
     if (stockEnv && stockEnv.geolocation && stockEnv.geolocation.kind === 'place') await armGeo(p, rec, stockEnv.geolocation);   // B-9584 U2c: the place ADDED on top of the stored denial BEFORE the browser is anyone's (r1264: ahead of ready and the repoint; «blocked» is the stored denial alone)
     rec.state = 'ready';

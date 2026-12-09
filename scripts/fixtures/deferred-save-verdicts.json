@@ -1355,5 +1355,10 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > readPaths · dirty = true",
   "verdict": "none",
   "why": "the next start judges again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > proveRecords · dirty = true",
+  "verdict": "none",
+  "why": "a copy's hold outlives its restart"
  }
 ]

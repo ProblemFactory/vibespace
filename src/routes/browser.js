@@ -593,6 +593,8 @@ router.post('/api/browser/unproven/:token/end', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, HUB_MARK_IS_USERS)) return;
   const k = keeperOr503(res); if (!k) return;
+  // 主开发 r10631 S5: a name of the list from BEFORE the update (u and its count) is a list that changed, as a name of another run is
+  if (/^u\d{1,9}$/.test(String(req.params.token || ''))) return res.status(409).json({ ok: false, code: 'list_changed', error: 'this list changed — nothing was ended; open it again to see what it holds now' });
   if (!/^u[a-p]{6}\d{1,9}$/.test(String(req.params.token || ''))) return res.status(400).json({ error: 'bad token', code: 'bad-request' });   // 主开发 r10448 (2): a run's letters, then its count
   if (typeof k.endUnproven !== 'function') return res.status(503).json({ error: 'this keeper keeps no such list', code: 'unavailable' });
   try { const r = await k.endUnproven(req.params.token); res.status(r.ok ? 200 : 409).json(r.ok ? { ok: true, result: r.result, said: r.said } : { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
