@@ -4585,6 +4585,12 @@ export default {
   "Being handed to the agent": "正在交给智能体",
   "Resume the conversation, then send it again": "先恢复对话，再重新发送",
   "The conversation ended before the agent read this message — resume the conversation, then send it again": "智能体读到这条消息之前对话已结束 —— 先恢复对话，再重新发送",
+  // B-f3d9 U3 (主开发 r10543): an error step Antigravity gave no words for (one dim line, its run's count, its tail); a frame handed back; a frame not delivered at a stated end (no next step)
+  "Antigravity marked a step as an error — no details given": "Antigravity 把一个步骤标记为错误 —— 没有给出细节",
+  "Antigravity marked {n} steps as errors — no details given": "Antigravity 把 {n} 个步骤标记为错误 —— 没有给出细节",
+  "{words} — the turn went on": "{words} —— 这一轮继续进行了",
+  "Not delivered — handed back to VibeSpace": "未送达 —— 已交还给 VibeSpace",
+  "The conversation ended before the agent read this message": "智能体读到这条消息之前对话已结束",
   "Injected into the running turn": "已插入正在进行的这一轮",
   "Removed from the queue — it will not run": "已从队列移除 —— 不会运行",
   "Started, then stopped": "已开始，被停止",

@@ -2217,7 +2217,11 @@ class ChatView {
     if (!this._queueCaps().steer) return null;
     if (this._queueHeld && this._queueHeld.has(this._msgIdOf(msg))) return null;   // B-f3d9 U2a: being handed — no press (its title says the wait only)
     const row = (this._queue || []).find((it) => it.msgId && this._msgIdOf(msg) === it.msgId);
-    return row && row.steerable === false ? null : (m) => this._steerQueuedMessage(m);
+    // B-f3d9 U3 (主开发 r10543 line 4): THE CHIP IS A STATE MARK ONLY where its row is not a person's line — a row whose OWN `kind` is present
+    // and is not 'user' (agy's 'peer' frame, a 'system' row) offers no press; a row that carries no kind keeps its press (claude's and codex's
+    // rows say 'user' for a person's line). The card's own originKind is read by the renderer too (applyQueueChip): on the live road the
+    // chip's edit lands before the queue op that lists its row
+    return row && (row.steerable === false || (typeof row.kind === 'string' && row.kind !== '' && row.kind !== 'user')) ? null : (m) => this._steerQueuedMessage(m);
   }
 
   /** THE choke point for every queue action (strip buttons, row Enter, bubble

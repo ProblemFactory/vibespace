@@ -4585,6 +4585,12 @@ export default {
   "Being handed to the agent": "エージェントに渡しています",
   "Resume the conversation, then send it again": "会話を再開してから、もう一度送信してください",
   "The conversation ended before the agent read this message — resume the conversation, then send it again": "エージェントがこのメッセージを読む前に会話が終了しました — 会話を再開してから、もう一度送信してください",
+  // B-f3d9 U3 (主开发 r10543): an error step Antigravity gave no words for (one dim line, its run's count, its tail); a frame handed back; a frame not delivered at a stated end (no next step)
+  "Antigravity marked a step as an error — no details given": "Antigravity がステップを 1 件エラーとして記録しました —— 詳細はありません",
+  "Antigravity marked {n} steps as errors — no details given": "Antigravity がステップを {n} 件エラーとして記録しました —— 詳細はありません",
+  "{words} — the turn went on": "{words} —— ターンは続行しました",
+  "Not delivered — handed back to VibeSpace": "未配信 —— VibeSpace に戻されました",
+  "The conversation ended before the agent read this message": "エージェントがこのメッセージを読む前に会話が終了しました",
   "Injected into the running turn": "実行中のターンに投入済み",
   "Removed from the queue — it will not run": "キューから削除 —— 実行されません",
   "Started, then stopped": "開始後に停止",

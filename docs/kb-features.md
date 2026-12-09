@@ -1011,6 +1011,37 @@ impossible rather than a review promise.
   never while the sign-in wall's CLI lives, never in a may-run row's rebuild.
   A «not_written» why this hub does not know (a newer wrapper's) changes
   nothing on the page and is named once in the hub's log.
+  **U3 (主开发 r10543):** an error step Antigravity marks and gives no words
+  for is ONE small dim line where it stands in its turn — «Antigravity marked
+  a step as an error — no details given» — never a card and never the turn's
+  failure (no alarm colour, no toast, no error card, no count moves). Error
+  steps that stand in a row with nothing drawn between share ONE line with
+  their count («Antigravity marked 3 steps as errors — …»); a card drawn
+  between, or the agent's own stream going on, starts a new line, and a
+  message waiting below the line is not between. The line gets «— the turn
+  went on» by U2's rule when the turn goes on after it; a turn that then ends
+  failed keeps it as drawn; one with no prompt written open on it is drawn
+  and never decided. An Antigravity error line (AGY_ERROR) and an error step
+  in one turn make two lines: no measured run has both, and only their order
+  would tie them. A peer's message or a VibeSpace notice handed to
+  Antigravity (its frame carries one id since the wrapper's W2) lands like a
+  person's message: while the wrapper holds it, its card waits below every
+  card the running turn draws, «Queued» with the wait's words and no press —
+  the chip is a state mark only, a peer's words are not the person's to
+  steer — and at its «written» it lands at the head of its own turn. A frame
+  written at once stays where it is; an older wrapper's frame (no id) is
+  drawn where it arrived — the wrapper's half named in the follow above is
+  cured where the wrapper gives the frame its id. A frame that leaves
+  unwritten, for any reason, was handed back to VibeSpace: its card says
+  «Not delivered — handed back to VibeSpace», never «Removed» — and stops
+  there, because not every hand-back is sent again: the hub keeps at most 30
+  unclaimed waiting entries a conversation (the oldest fall off, never
+  delivered), and an entry whose disk write failed lives in memory only and
+  is gone at a restart; the page cannot see which road it takes. A frame
+  still «Queued» when the session's end is stated says «Not delivered», with
+  no next step and no acts — a peer's words are not the person's to send
+  again. The page reads the «not_written» whys from their one place
+  (src/agy-not-written.js).
   **Acceptance r4 (the same .363):** the Stop window and a turn the CLI owes
   wait for the CLI's own words — the follow-up's init (interrupted) or its idle —
   through the prompt hook the CLI runs first (the product's own waits on the hub

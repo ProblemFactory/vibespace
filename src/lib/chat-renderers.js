@@ -14,6 +14,7 @@ import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id 
 import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { poolMarkUnsavedWords } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
 import { agyErrorWentOnWords } from './notice-words.js'; // B-f3d9 U2a (主开发 r10243 (3)): an error inside a turn that went on, in the reader's language
+import { stepErrorWords } from './notice-words.js'; // B-f3d9 U3 (主开发 r10543 line 2): an error step Antigravity gave no words for, in the reader's language
 import { waitChipTitle } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age and the starts the stream showed
 import { track } from './telemetry-client.js';
 import { renderCodeBlock, rehighlightCodeBlock, stripAnsi, getHljsLanguages } from './highlight.js';
@@ -955,14 +956,14 @@ class ChatRenderers {
       // F3): the record's PATH says (`peerVia` — the ladder's own kind, or the
       // rung that named a transcript record); a peer is never a notice, however
       // it is named and whatever its first sentence says.
-      return this._renderVibespaceNotice(msg, rawText);
+      return this._frameChip(this._renderVibespaceNotice(msg, rawText), msg);   // B-f3d9 U3: a notification's frame wears its queue state from its first draw
     }
     if (msg.originKind === 'peer-message') {
       // Cross-session peer message (2.349.0, owner report: an announce woke
       // the agent but the chat showed NOTHING — "都不知道agent到底收到了什么").
       // Distinct card: labeled, sender-attributed, core text prominent (the
       // harness wrapper line + trailing guidance paragraph are trimmed).
-      return this._renderPeerMsg(msg, rawText);
+      return this._frameChip(this._renderPeerMsg(msg, rawText), msg);   // B-f3d9 U3: a peer's frame wears its queue state from its first draw
     }
     if (isNotification) {
       // B-3d90 (3): a scheduled wake-up says so — its words behind the expander, never a «You» bubble
@@ -1037,6 +1038,17 @@ class ChatRenderers {
   /** B-f3d9 U1b: the chip's words on THIS harness — its row declares its steer is a stop (`steerJoinsTurn: false`). r10099 (4): the
    *  live caps, else the harness row itself — a view-only window (no caps) still words the chip by its harness's fact. */
   _queueChipWords() { return { steerStops: this._getQueueCaps?.()?.steerJoinsTurn === false || getBackendMeta(this.backend)?.caps?.inputModes?.steerJoinsTurn === false }; }
+  /** B-f3d9 U3 (主开发 r10543 line 4): A FRAME's CARD WEARS ITS QUEUE STATE FROM ITS FIRST DRAW, as a person's bubble does since U2's follow 2 —
+   *  an attach or a rebuild that draws it while «Queued», handed back or not delivered draws its chip with it (neither `_renderPeerMsg` nor
+   *  `_renderVibespaceNotice` drew one; the view's `_applyQueueChipsNow` reaches it only at a later refresh). A state mark only — no press,
+   *  no acts (applyQueueChip reads the card's own originKind); its words the view's answer (`queueChipFor`: the handing word), else this
+   *  renderer's. → el */
+  _frameChip(el, msg) {
+    if (!el || !msg || !msg.queueState) return el;
+    const ask = this._queueChipFor ? this._queueChipFor(msg) : null;
+    ChatRenderers.applyQueueChip(el, msg, null, null, ask ? ask.words : this._queueChipWords());
+    return el;
+  }
 
   /** THE QUEUE CHIP on a user bubble — 'queued' (waiting behind the running
    *  turn, clickable to steer where the harness allows it), 'steered' (injected
@@ -1065,8 +1077,14 @@ class ChatRenderers {
     if (prevActs) prevActs.remove();
     const state = msg?.queueState;
     if (state !== 'queued' && state !== 'steered' && state !== 'removed' && state !== 'stopped' && state !== 'read' && state !== 'handed' && state !== 'kept' && state !== 'undelivered' && state !== 'unconfirmed' && state !== 'resent' && state !== 'dismissed') return null;
+    // B-f3d9 U3 (主开发 r10543 lines 4, 5, 9): A FRAME's CARD — its own originKind 'peer-message' (its record's `peer`), never a harness —
+    // wears its chip as a STATE MARK ONLY: no press (a peer's words are not the person's to steer) and no acts (nor to send again or
+    // dismiss); handed back ('removed') it says «Not delivered — handed back to VibeSpace», never «Removed»; «Not delivered» at a stated
+    // end names no next step
+    const frame = msg?.originKind === 'peer-message';
+    if (frame) { onSteer = null; acts = null; }
     const chip = document.createElement('button');
-    chip.className = `chat-queue-chip chat-queue-chip-${state}`;
+    chip.className = `chat-queue-chip chat-queue-chip-${state}${frame ? ' chat-queue-chip-frame' : ''}`;
     chip.type = 'button';
     chip.dataset.queueState = state;
     const icon = state === 'queued' ? UI_ICONS.clock : state === 'steered' || state === 'handed' ? UI_ICONS.bolt : state === 'stopped' || state === 'kept' || state === 'read' || state === 'resent' ? UI_ICONS.reply : UI_ICONS.close;
@@ -1083,7 +1101,7 @@ class ChatRenderers {
     const waitPress = wait && steerStops && typeof onSteer === 'function' ? 'stop' : '';
     const label = settling ? (settling.running ? t('Held — the previous turn’s follow-up is running') : t('Held — the turn is settling')) : state === 'queued' ? t('Queued') : state === 'steered' ? t('Steered') : state === 'stopped' ? t('Started, then stopped') : state === 'undelivered' ? t('Not delivered') : state === 'unconfirmed' ? t('Not confirmed')
       : state === 'resent' ? t('Sent again') : state === 'dismissed' ? t('Removed, not delivered')
-      : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : t('Removed');
+      : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed');
     // a countdown only while a timer exists, on THIS browser's clock (r6, the hub-clock law: ChatView turned the hub's `until`
     // into `localUntil` with the hub's `now` when the edit arrived; a restored page has no such pair and shows no seconds)
     const until = settling && !settling.running && Number(settling.localUntil) > 0 ? Number(settling.localUntil) : 0;
@@ -1099,19 +1117,19 @@ class ChatRenderers {
       // harness row's `steerJoinsTurn: false`, carried by the view's caps) the press ends the running turn: it says so, and
       // it asks once before it does (chat-view `_sendQueueOp`); claude and codex keep their inject words
       // r10099 (4): where the fact stands the title never promises an inject — and where no press is offered it says the wait only
-      ? (steerStops ? (typeof onSteer === 'function' ? t('Waiting for the running turn to end — pressing it stops that turn and sends this now') : t('Waiting for the running turn to end')) : t('Waiting behind the running turn — steering it injects it now, at the agent’s next reply'))
+      ? ((steerStops || frame) ? (typeof onSteer === 'function' ? t('Waiting for the running turn to end — pressing it stops that turn and sends this now') : t('Waiting for the running turn to end')) : t('Waiting behind the running turn — steering it injects it now, at the agent’s next reply'))
       : state === 'steered' ? t('Injected into the running turn')
         : state === 'stopped' ? t('It had already started when Stop cut it off — its words are back in the input box')
         // B-5a4d root unit 3: the words say the road that is open HERE — the two acts beside the chip (a live conversation whose agent
         // ends such a message), «resume, then …» in a stopped view, and the words of before where the agent started before the update
-        : state === 'undelivered' ? (acts && acts.resend ? t('The conversation ended before the agent read this message — send it again or dismiss it') : acts && acts.dismiss ? t('The conversation ended before the agent read this message — it has no words to send again: dismiss it, and attach what it carried to a new message') : acts && acts.stopped ? (acts.noDoor ? t('The conversation ended before the agent read this message — resume the conversation, then send it again') : t('The conversation ended before the agent read this message — resume the conversation, then send it again or dismiss it')) : t('The conversation ended before the agent read this message — send it again'))
+        : state === 'undelivered' ? (frame ? t('The conversation ended before the agent read this message') : acts && acts.resend ? t('The conversation ended before the agent read this message — send it again or dismiss it') : acts && acts.dismiss ? t('The conversation ended before the agent read this message — it has no words to send again: dismiss it, and attach what it carried to a new message') : acts && acts.stopped ? (acts.noDoor ? t('The conversation ended before the agent read this message — resume the conversation, then send it again') : t('The conversation ended before the agent read this message — resume the conversation, then send it again or dismiss it')) : t('The conversation ended before the agent read this message — send it again'))
         : state === 'unconfirmed' ? (acts && acts.dismiss ? t('The conversation ended while this message was being handed to the agent — it may not have reached it; dismiss it to take it off here') : acts && acts.stopped ? t('The conversation ended while this message was being handed to the agent — it may not have reached it; resume the conversation to dismiss it') : t('The conversation ended while this message was being handed to the agent — it may not have reached it'))
         : state === 'resent' ? t('You sent this message again — the new one is below')
         : state === 'dismissed' ? t('You removed this message — it was never delivered; it goes when the conversation is opened again')
           : state === 'handed' ? t('Handed to the running turn — the agent reads it at its next tool call')
             : state === 'kept' ? t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')
               : state === 'read' ? t('The agent read this message after the Stop, in a later request — sending it again would repeat it')
-              : t('Removed from the queue — it will not run');
+              : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed from the queue — it will not run');
     if (wait) { chip.dataset.waitSince = String(Number(wait.since)); chip.dataset.waitSubs = String(Math.max(0, Number(wait.subs) || 0)); chip.dataset.waitSays = 'chip'; chip.dataset.waitPress = waitPress; }   // U2b: the view's one ticker keeps the title's age current (wait-words sayWait)
     if (state === 'queued' && typeof onSteer === 'function') {
       chip.onclick = (e) => { e.stopPropagation(); onSteer(msg); };
@@ -2238,6 +2256,16 @@ class ChatRenderers {
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.info || ''} ${escHtml(agyErrorWentOnWords(msg.content[0].agyError, t))}</span>`;
       const room = msg.content[0].wallRoom;
       if (room) { const line = document.createElement('div'); line.className = 'chat-system chat-wall-room'; line.textContent = wallRoomLine(room); el.appendChild(line); }
+      return { el, sideEffect: null };
+    }
+    // B-f3d9 U3 (主开发 r10543 line 2): AN ERROR STEP Antigravity gave no words for — ONE small dim line of the conversation, in the house form
+    // of a quiet line (the plain system line at the end of this method: `chat-system-notification`, as an 'info' notice is drawn), never a
+    // card: no alarm colour, no alarm icon, no toast; its words only what the record says — its run's count and, once decided, its tail
+    // (src/lib/notice-words.js stepErrorWords)
+    if (msg.noticeKind === 'agy-step-error' && msg.content?.[0]?.stepError) {
+      const el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-system chat-system-notification';
+      el.innerHTML = `<span class="chat-system-text">${escHtml(stepErrorWords(msg.content[0].stepError, t))}</span>`;
       return { el, sideEffect: null };
     }
     // B-4373 unit C (主开发 r7362): THE CONVERSATION's POOL MARK NOT SAVED at its first frame — worded HERE, in the reader's language, from the

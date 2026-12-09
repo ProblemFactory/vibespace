@@ -99,6 +99,15 @@ export function agyErrorWentOnWords(agyError, t) {
   return t('Antigravity noted an error (the turn went on): «{error}»', { error: e });
 }
 
+/** B-f3d9 U3 (主开发 r10543 line 2): AN ERROR STEP — agy marked a step of its stream as an error and gave no words (W2's «step_error»): ONE dim
+ *  line, its words only what the record says — the count of a run of error steps with nothing drawn between, and «— the turn went on» once
+ *  the turn's next record said so (src/acp-message-manager.js `_processStepError` / `_agyErrorDecide`; its English text is the same). PURE */
+export function stepErrorWords(stepError, t) {
+  const n = Math.max(1, Math.floor(Number(stepError && stepError.n) || 1));
+  const said = n === 1 ? t('Antigravity marked a step as an error — no details given') : t('Antigravity marked {n} steps as errors — no details given', { n });
+  return stepError && stepError.wentOn ? t('{words} — the turn went on', { words: said }) : said;
+}
+
 /** B-4373 unit C (主开发 r7362 — left by unit B): A CONVERSATION's POOL MARK NOT SAVED at its CLI's first frame, in the reader's language
  *  from the record's own fact (its why; the hub's English text is the same — src/server/stdout/acp-events.js poolMarkUnsavedNotice). PURE */
 export function poolMarkUnsavedWords(mark, t) {
