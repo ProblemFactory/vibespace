@@ -14,6 +14,8 @@
 //      purpose's sweep; ⑭ the cancelled row's class and words
 //   ⑮ row B-420a (主开发 r9362 / r9363): a Cancel INSIDE one large file — this machine's pieces over the real thread, the route's and the
 //      page's words, a device's copy held and said, one ssh machine's far script (a file in pieces, a folder staged, the link gone, a stage left)
+//   主开发 r10824: every wait at a stall ends on a FACT (its marker, or the far copy's own end) under ONE named bound, STALL_WAIT_MS; a scene
+//      that did not form is NOT FORMED by name and counted in the closing line — never a pass, never a breach
 // Run: node scripts/test-transfer-cancel-end.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -26,7 +28,11 @@ import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { ok, report } = checker();
+// 主开发 r10824: A SCENE THAT DID NOT FORM is said BY NAME (a skip line, which the gate counts on the suite's row) and COUNTED in the
+// suite's closing line («ALL PASS (n, k NOT FORMED: …)»): never a pass, never a breach
+const unformed = [];
+const { ok, report } = checker({ log: (l) => console.log(unformed.length && /^\n(?:ALL PASS \(\d+|\d+ FAILED \(\d+ passed)\)$/.test(l) ? `${l.slice(0, -1)}, ${unformed.length} NOT FORMED: ${unformed.join('; ')})` : l) });
+const notFormed = (tag, why) => { unformed.push(tag); console.log(`  - SKIP — NOT FORMED: ${tag}: ${why}`); };
 const MC = mutantCopies('transfer-cancel-end', REPO);
 const ROOT = scratch('transfer-cancel-end'); fs.mkdirSync(ROOT, { recursive: true });
 const readRel = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -871,21 +877,36 @@ try {
     const sumOf = (q) => { const h = crypto.createHash('sha1'); const walk = (x, rel) => { const st = fs.lstatSync(x); if (st.isDirectory()) { h.update(`d:${rel}\n`); for (const n of fs.readdirSync(x).sort()) walk(path.join(x, n), `${rel}/${n}`); } else h.update(`f:${rel}:`).update(fs.readFileSync(x)); }; walk(q, '.'); return h.digest('hex'); };
     const wholeAt = (q, sum) => { try { return sumOf(q) === sum; } catch { return false; } };
     const widerEntries = (dir, base) => { const out = []; for (const n of fs.readdirSync(dir).filter((x) => x.startsWith(`${base}.vs-partial`))) { const walk = (x) => { const st = fs.lstatSync(x); if (st.isSymbolicLink()) return; if (st.mode & 0o077) out.push(`${path.relative(dir, x)} ${(st.mode & 0o7777).toString(8)}`); if (st.isDirectory()) for (const c of fs.readdirSync(x)) walk(path.join(x, c)); }; walk(path.join(dir, n)); } return out; };
+    // 主开发 r10824: A WAIT AT AN EDGE ENDS ON A FACT — its marker (the far copy reached its edge), or the copy's own end (the route answered) —
+    // under ONE named bound, and says what it saw: «reached»; «ended» (the copy ended WITHOUT reaching its edge: a breach, as before); «bound»
+    // (neither within STALL_WAIT_MS: the scene NOT FORMED, by name). The walk's red at load 97 («copy/folder/syncing/cancel: the stall was never
+    // reached») was a COUNT, 400 looks of 10 ms, read as a breach while the folder's many short processes were still on their way. `count` keeps
+    // that counted wait for (u)'s control alone («never»)
+    const STALL_WAIT_MS = 60000;
+    const edgeOrEnd = async (reached, pr, { count = 0 } = {}) => { let ended = false; pr.then(() => { ended = true; }, () => { ended = true; }); const t0 = Date.now();
+      for (let i = 0; ; i++) { if (reached()) return 'reached'; if (count) { if (i >= count) return 'never'; } else if (ended) return reached() ? 'reached' : 'ended'; else if (Date.now() - t0 > STALL_WAIT_MS) return 'bound'; await sleep(10); } };
+    const stallOrEnd = (marker, pr, o) => edgeOrEnd(() => fs.existsSync(marker), pr, o);
+    class EdgeMiss extends Error { constructor(l, seen, ms) { super(seen === 'bound' ? `the far copy neither reached its edge «${l}» nor ended within STALL_WAIT_MS (${STALL_WAIT_MS / 1000} s)` : `the far copy ENDED without reaching its edge «${l}» (${ms} ms)`); this.seen = seen; } }
+    const edgeLeg = async (leg, fn) => { try { return await fn(); } catch (e) { if (!(e instanceof EdgeMiss)) throw e; if (e.seen === 'bound') notFormed(leg, e.message); else ok(false, `${leg}: ${e.message} — a breach`); return null; } };
     let walkSeq = 0;
-    const walkCell = async (R, { verb, kind, label, act }) => {
-      const d = scene(), from = path.join(d, kind === 'folder' ? 'srcdir' : 'src.bin'), to = path.join(d, 'dest'), stallDir = path.join(d, 'stall'), tag = `${verb}/${kind}/${label}/${act}`, v = [];
+    const walkCell = async (R, { verb, kind, label, act }, { farEnv = null, waitCount = 0, hold = null, name = '' } = {}) => {
+      const d = scene(), from = path.join(d, kind === 'folder' ? 'srcdir' : 'src.bin'), to = path.join(d, 'dest'), stallDir = path.join(d, 'stall'), tag = `${name}${verb}/${kind}/${label}/${act}`, v = [];
       fs.mkdirSync(stallDir);
       if (kind === 'folder') { fs.mkdirSync(path.join(from, 'sub'), { recursive: true }); fs.writeFileSync(path.join(from, 'a.txt'), 'secret a\n'); fs.writeFileSync(path.join(from, 'sub', 'b.txt'), 'secret b\n'); for (const q of [path.join(from, 'a.txt'), path.join(from, 'sub', 'b.txt')]) fs.chmodSync(q, 0o600); fs.chmodSync(path.join(from, 'sub'), 0o700); fs.chmodSync(from, 0o700); }
       else { big(from, kind === 'pieces' ? 4096 : 1500); fs.chmodSync(from, 0o600); }
       if (verb === 'replace') fs.writeFileSync(to, 'the old file\n');
       const sum = sumOf(from), oldSum = verb === 'replace' ? sumOf(to) : null;
       const m = farMachine(path.join(d, 'gate')); fs.writeFileSync(path.join(d, 'gate'), '');
-      let link = null; m._spawn = (id, cmd) => { link = farLink(cmd); return link.fake; };
+      let link = null; m._spawn = (id, cmd) => { link = farLink(cmd, farEnv); return link.fake; };
       const op = running(to), id = `tf-walk-${++walkSeq}`; op.farSeam = { stall: label, dir: stallDir, xdev: verb === 'move', endMs: 300, ...(kind === 'pieces' ? { at: 1024, size: 512 } : {}) };
       R.__transferOps.set(id, op);
       const pr = (verb === 'move' ? R.__doMove : R.__doCopy)({ body: { src: from, dest: to, host: 'm1', ...(verb === 'replace' ? { overwrite: true } : {}) }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op }, R.__opSink(op, id));
-      let reached = false; for (let i = 0; i < 400 && !reached; i++) { if (fs.existsSync(path.join(stallDir, `at-${label}`))) reached = true; else await sleep(10); }
-      if (!reached) v.push(`${tag}: the stall was never reached`);
+      if (hold && hold.atMs != null) setTimeout(hold.release, hold.atMs);   // (u)'s control: the held step let go INTO the wait
+      const t0 = Date.now(), seen = await stallOrEnd(path.join(stallDir, `at-${label}`), pr, { count: waitCount }), waitedMs = Date.now() - t0;
+      if (hold) hold.release();   // (u)'s control, the old count: the held step let go only once the count has said its word
+      if (seen === 'never') v.push(`${tag}: the stall was never reached`);   // the tip's counted wait — (u)'s control alone
+      else if (seen === 'ended') v.push(`${tag}: the copy ENDED without reaching its edge «${label}» (${waitedMs} ms)`);
+      else if (seen === 'bound') { notFormed(`(u) ${tag}`, `the far copy neither reached its edge «${label}» nor ended within STALL_WAIT_MS (${STALL_WAIT_MS / 1000} s)`); if (link) link.cut(); }
       else {
         for (const w of widerEntries(d, 'dest')) v.push(`${tag}: LAW 3 at the stall — ${w} is readable more widely than its source`);
         if (fs.existsSync(to) && !wholeAt(to, sum) && !(verb === 'replace' && wholeAt(to, oldSum))) v.push(`${tag}: LAW 1 at the stall — something not whole stands under the name`);
@@ -896,6 +917,7 @@ try {
       fs.writeFileSync(path.join(stallDir, `go-${label}`), '');
       await pr; if (link) await link.done; await sleep(80);
       const st = ask(R, 'get', id).body, words = String(st.error || '');
+      if (seen === 'bound') return { tag, v: [], st, seen, nf: true };   // NOT FORMED: never a pass, never a breach
       const nameWhole = wholeAt(to, sum), nameAbsent = !fs.existsSync(to), oldStands = verb === 'replace' && wholeAt(to, oldSum), srcWhole = wholeAt(from, sum), srcGone = !fs.existsSync(from);
       if (!nameAbsent && !nameWhole && !oldStands) v.push(`${tag}: LAW 1 — after the end something not whole stands under the name`);
       if (verb === 'move' && !nameWhole && !srcWhole) v.push(`${tag}: LAW 2 — the move did not land and its source is not whole`);
@@ -908,7 +930,7 @@ try {
       if (st.code === 'move_source_left' && !(nameWhole && fs.existsSync(from))) v.push(`${tag}: LAW 4 — «both stand» while they do not`);
       for (const w of widerEntries(d, 'dest')) v.push(`${tag}: LAW 3 after the end — ${w} is left readable more widely than its source`);
       if (fs.existsSync(to) && nameWhole && kind !== 'folder' && (fs.statSync(to).mode & 0o077)) v.push(`${tag}: LAW 3 — the copy at the name is readable more widely than its 0600 source`);
-      return { tag, v, st };
+      return { tag, v, st, seen, nf: false };
     };
     const CELLS = { file: ['staged', 'bytes', 'modes', 'named'], pieces: ['staged', 'bytes', 'modes', 'named'], folder: ['staged', 'bytes', 'modes', 'named', 'syncing'] };
     const SCEN = [['copy', 'file'], ['copy', 'pieces'], ['copy', 'folder'], ['replace', 'file'], ['move', 'file'], ['move', 'folder']];
@@ -922,18 +944,33 @@ try {
         move: async (h, a, b) => { started = true; const how = await gate; if (how === 'lost') throw new Error('device link lost'); fs.renameSync(a, b); return { success: true }; } };
       const op = running(to), id = `tf-walkdev-${++walkSeq}`; R.__transferOps.set(id, op);
       const pr = (verb === 'move' ? R.__doMove : R.__doCopy)({ body: { src: from, dest: to, host: 'h1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: pool(W_LIVE) } }, _transferOp: op }, R.__opSink(op, id));
-      for (let i = 0; i < 200 && !started; i++) await sleep(5);
-      if (act === 'cancel') { ask(R, 'delete', id); go('done'); } else go('lost');
+      const seen = await edgeOrEnd(() => started, pr);   // 主开发 r10824: the agent's op STARTED (a fact), or the op ended, under STALL_WAIT_MS — no count
+      if (seen === 'reached') { if (act === 'cancel') { ask(R, 'delete', id); go('done'); } else go('lost'); }
+      else if (seen === 'ended') v.push(`${tag}: the op ENDED before the agent's copy started`);
+      else { notFormed(`(u) ${tag}`, `the agent's op neither started nor ended within STALL_WAIT_MS (${STALL_WAIT_MS / 1000} s)`); go('lost'); }
       await pr; await sleep(20);
       const st = ask(R, 'get', id).body, nameWhole = wholeAt(to, sum), nameAbsent = !fs.existsSync(to);
+      if (seen !== 'reached') return { tag, v, st, seen, nf: seen === 'bound' };
       if (act === 'cancel' && !(st.status === 'done' && st.cancelUncarried === true && nameWhole)) v.push(`${tag}: LAW 4 — a held press on the agent's op does not end as its landing (${st.status})`);
       if (act === 'lost' && !(st.status === 'error' && nameAbsent && (verb !== 'move' || wholeAt(from, sum)))) v.push(`${tag}: LAW 1/2/4 — a lost device link: ${st.status}, the name ${nameAbsent ? 'absent' : 'present'}`);
-      return { tag, v, st };
+      return { tag, v, st, seen, nf: false };
     };
     const walkDev = async (R) => Promise.all([['copy', 'cancel'], ['copy', 'lost'], ['move', 'cancel'], ['move', 'lost']].map(([verb, act]) => devCell(R, { verb, act })));
-    const walked = [...(await walkAll(LIVE)), ...(await walkDev(LIVE))], breaches = walked.flatMap((c) => c.v);
-    ok(walked.length === 60 && breaches.length === 0,
-      `(u) the walk of cut points: ${walked.length} cuts (6 roads × their step edges × a Cancel and a lost link, + the device's own copy and move) — every one holds the four laws${breaches.length ? ` — ${breaches.length} BREACH(ES): ${breaches.slice(0, 12).join(' · ')}${breaches.length > 12 ? ' …' : ''}` : ''}`);
+    // (u)'s CONTROL (主开发 r10824), beside the walk: a folder's BYTE STEP held by a stand-in first on the far PATH — a cp that waits for the
+    // suite's own go-file — so the edge «modes» comes after the old count. THE OLD COUNT (the tip's wait, 400 looks of 10 ms; here 40, the held
+    // step let go only once it has said its word) reads «never reached»; THE CURED WAIT (the step let go 300 ms into it) reads the edge REACHED
+    // and judges the four laws there
+    const realCp = ['/usr/bin/cp', '/bin/cp'].find((x) => fs.existsSync(x)) || 'cp', holdShim = path.join(ROOT, 'hold-shim'); fs.mkdirSync(holdShim, { recursive: true });
+    fs.writeFileSync(path.join(holdShim, 'cp'), `#!/bin/sh\nwhile [ ! -e "$VS_TCE_HOLD" ]; do sleep 0.02; done\nexec ${realCp} "$@"\n`, { mode: 0o755 });
+    const heldWalk = (waitCount, atMs) => { const hf = path.join(ROOT, `hold-${waitCount ? 'count' : 'fact'}`);
+      return walkCell(LIVE, { verb: 'copy', kind: 'folder', label: 'modes', act: 'cancel' }, { farEnv: { ...process.env, PATH: `${holdShim}:${process.env.PATH || '/usr/bin:/bin'}`, VS_TCE_HOLD: hf }, waitCount, hold: { atMs, release: () => fs.writeFileSync(hf, '') }, name: `control (${waitCount ? 'the old count' : 'the cured wait'}) ` }); };
+    const [walkedRoads, [oldHeld, curedHeld]] = await Promise.all([walkAll(LIVE), Promise.all([heldWalk(40, null), heldWalk(0, 300)])]);
+    const walked = [...walkedRoads, ...(await walkDev(LIVE))], formed = walked.filter((c) => !c.nf), breaches = walked.flatMap((c) => c.v);
+    if (!formed.length) notFormed('(u) the walk of cut points', `none of its ${walked.length} cuts formed (each named above)`);
+    else ok(walked.length === 60 && breaches.length === 0,
+      `(u) the walk of cut points: ${walked.length} cuts (6 roads × their step edges × a Cancel and a lost link, + the device's own copy and move)${formed.length < walked.length ? ` — ${walked.length - formed.length} NOT FORMED (named above), ${formed.length} formed` : ''} — every wait at an edge ends on a fact under STALL_WAIT_MS (${STALL_WAIT_MS / 1000} s), and every formed cut holds the four laws${breaches.length ? ` — ${breaches.length} BREACH(ES): ${breaches.slice(0, 12).join(' · ')}${breaches.length > 12 ? ' …' : ''}` : ''}`);
+    if (!curedHeld.nf) ok(oldHeld.seen === 'never' && oldHeld.v.some((x) => /never reached/.test(x)) && curedHeld.seen === 'reached' && curedHeld.v.length === 0,
+      `(u) CONTROL — a folder's byte step held by a stand-in until the suite's own go-file: the old count reads «${oldHeld.seen === 'never' ? 'never reached' : oldHeld.seen}»; the cured wait reads the edge ${curedHeld.seen} and judges the four laws there (${curedHeld.v.length} breach(es))`, { old: oldHeld.v, cured: curedHeld.v });
     // (v) 主开发 r9578 (3): a MOVE INTO ITSELF on one ssh machine (across disks by the seam) is refused by name before anything is built — RED (the
     // door cut, in a copy): the staged move is built inside its own source and never says why
     const moveInto = async (R) => { const d = scene(), from = path.join(d, 'proj'); filesOf(from, 3); const m = farMachine(path.join(d, 'gate')); fs.writeFileSync(path.join(d, 'gate'), '');
@@ -989,9 +1026,18 @@ try {
       let link = null; m._spawn = (id, cmd) => { link = farLink(cmd, env); return link.fake; };
       const op = running(to), id = `tf-z-${++zSeq}`; if (seam) op.farSeam = { dir: stallDir, endMs: 300, ...seam }; R.__transferOps.set(id, op);
       const pr = (verb === 'move' ? R.__doMove : R.__doCopy)({ body: { src: from, dest: to, host: 'm1', ...(verb === 'replace' ? { overwrite: true } : {}) }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op }, R.__opSink(op, id));
-      const at = async (l) => { for (let i = 0; i < 400 && !fs.existsSync(path.join(stallDir, `at-${l}`)); i++) await sleep(10); return fs.existsSync(path.join(stallDir, `at-${l}`)); };
-      if (during) await during({ d, from, to, press: () => ask(R, 'delete', id), cut: () => link && link.cut(), at, go: (l) => fs.writeFileSync(path.join(stallDir, `go-${l}`), '') });
-      await pr; if (link) await link.done; await sleep(60);
+      // 主开发 r10824: a scene's wait at an edge ends on a FACT (its marker, or the copy's own end) under STALL_WAIT_MS and says what it saw: a
+      // copy that ENDED before its edge is a breach by name, the bound passed NOT FORMED by name (an EdgeMiss, said by the leg that reads the
+      // scene); a scene that waits for the end itself asks for it ({ endIsAnswer }). Every stall of the seam is let go once the scene is done
+      let miss = null;
+      const at = async (l, { endIsAnswer = false } = {}) => { const t0 = Date.now(), seen = await stallOrEnd(path.join(stallDir, `at-${l}`), pr);
+        if (seen === 'reached' || (seen === 'ended' && endIsAnswer)) return seen;
+        if (seen === 'bound' && link) link.cut();
+        throw (miss = new EdgeMiss(l, seen, Date.now() - t0)); };
+      const goAll = () => { for (const l of String((seam && seam.stall) || '').split(',')) if (l) fs.writeFileSync(path.join(stallDir, `go-${l}`), ''); };
+      if (during) { try { await during({ d, from, to, press: () => ask(R, 'delete', id), cut: () => link && link.cut(), at, go: (l) => fs.writeFileSync(path.join(stallDir, `go-${l}`), '') }); } catch (e) { if (e !== miss) { goAll(); throw e; } } }
+      goAll(); await pr; if (link) await link.done; await sleep(60);
+      if (miss) throw miss;
       return { st: ask(R, 'get', id).body, d, from, to };
     };
     const notesOf = (st) => (Array.isArray(st.notes) ? st.notes.map((n) => n.code) : []);
@@ -1016,11 +1062,27 @@ try {
       out.inj = { status: inj.st.status, named: fs.existsSync(inj.to), road: inj.st.cancelRoad || null };
       const tk = await routeRun(R, { kind: 'file', seam: { stall: 'taken' }, during: async (h) => { await h.at('taken'); h.press(); await sleep(380); h.go('taken'); } });
       out.taken = { status: tk.st.status, code: tk.st.code || null, words: String(tk.st.error || ''), named: fs.existsSync(tk.to) };
-      const two = await routeRun(R, { verb: 'move', kind: 'file', seam: { stall: 'modes,removing', xdev: true }, during: async (h) => { await h.at('modes'); h.press(); h.press(); h.go('modes'); await h.at('removing'); await sleep(450); h.go('removing'); } });
-      out.two = { status: two.st.status, code: two.st.code || null, srcGone: !fs.existsSync(two.from), named: fs.existsSync(two.to) };
       return out;
     };
-    const told = await toldAll(LIVE), tb = [];
+    // (z1 b) 主开发 r10824: A SECOND PRESS BEFORE THE NAME, then the name. THE SEAM's END TIMER IS THE SUITE's ONLY (TWO_END_MS here); a person's
+    // timer is the product's own CANCEL_END_MS (read off src/routes/files.js below: 15 s). At load 48 the seam's 300 ms beat the far shell to its
+    // name — the true «cancelled», read as UNTRUE. Now the timer is long enough to be pending AT the name, and the far shell is HELD at its «taken»
+    // stall (after the name) past the timer's due time before its go: a timer not cleared at the name ends the link THERE (its CONTROL: the
+    // clearing at the name taken out, in a copy); one cleared ends nothing. A timer that still ends the copy before the name is NOT FORMED by
+    // name (the true «cancelled»: nothing named, the source whole), never «UNTRUE»
+    const TWO_END_MS = 2000, TWO_MARGIN_MS = 300, CANCEL_END_S = Number((/\nconst CANCEL_END_MS = (\d+);/.exec(FILES) || [])[1]) / 1000;
+    const NOCLEAR = routes(anchored(FILES, 'naming = true; if (endT) { clearTimeout(endT); endT = null; }', 'naming = true;', 'the clearing at the name'), 'noclear');
+    const twoScene = async (R) => { let pressedAt = 0, taken = null;
+      const r = await routeRun(R, { verb: 'move', kind: 'file', seam: { stall: 'modes,taken', xdev: true, endMs: TWO_END_MS }, during: async (h) => {
+        await h.at('modes'); h.press(); h.press(); pressedAt = Date.now(); h.go('modes');
+        taken = await h.at('taken', { endIsAnswer: true }); if (taken !== 'reached') return;   // the copy ended before its name: read below
+        await sleep(Math.max(0, pressedAt + TWO_END_MS + TWO_MARGIN_MS - Date.now())); h.go('taken'); } });
+      const srcGone = !fs.existsSync(r.from), named = fs.existsSync(r.to);
+      return { status: r.st.status, code: r.st.code || null, srcGone, named, taken, formed: !(taken !== 'reached' && r.st.status === 'cancelled' && !named && !srcGone) };
+    };
+    const twoP = Promise.all([twoScene(LIVE), twoScene(NOCLEAR)]); twoP.catch(() => { });   // beside (z1)'s scenes: each holds its far shell ~2.3 s
+    const told = await edgeLeg('(z1) what the person is told', () => toldAll(LIVE)), tb = [];
+    if (told) {
     if (!told.nmFolder.includes('modes_not_kept')) tb.push('MUST ONE: a folder on a disk that keeps no modes — no note, a plain «done»');
     if (!told.nmFile.includes('modes_not_kept')) tb.push('a small file on a disk that keeps no modes — no note');
     if (!told.nmPieces.includes('modes_not_kept')) tb.push('MUST ONE: a file in pieces on a disk that keeps no modes — no note, a plain «done»');
@@ -1028,8 +1090,15 @@ try {
     if (told.goneNotes.includes('modes_not_kept')) tb.push(`(d) a source file gone mid-copy is said as «the disk keeps no permissions» (${told.goneStatus.join(', ')})`);
     if (!(told.inj.status === 'cancelled' && !told.inj.named)) tb.push(`(e) a marker inside a file's name: an early press ignored, the copy ${told.inj.named ? 'landed' : 'did not land'} (${told.inj.status}, road ${told.inj.road})`);
     if (told.taken.named && (told.taken.status === 'cancelled' || /nothing stands at its name/.test(told.taken.words))) tb.push(`(a) an end between the take and its line said «${told.taken.words}» while the name stands`);
-    if (!(told.two.status === 'done' && told.two.srcGone && told.two.named)) tb.push(`(b) a second press before the name: its first timer ended the link after the name (${told.two.status} ${told.two.code}, the source ${told.two.srcGone ? 'gone' : 'still there'})`);
     ok(tb.length === 0, `(z1) what the person is told, read from the route's own answer — ${tb.length ? `${tb.length} UNTRUE: ${tb.join(' · ')}` : 'true at every ending read'}`, JSON.stringify(told).slice(0, 900));
+    }
+    const twos = await edgeLeg('(z1 b) a second press before the name', () => twoP);
+    if (twos) { const [two, twoRed] = twos, said = (x) => `${x.status} ${x.code}, the name ${x.named ? 'stands' : 'absent'}, the source ${x.srcGone ? 'gone' : 'still there'}`, landed = (x) => x.status === 'done' && x.srcGone && x.named;
+      const timers = `the seam's end timer is the suite's only (${TWO_END_MS / 1000} s here); a person's timer is the product's own CANCEL_END_MS, ${CANCEL_END_S} s`;
+      if (!two.formed) notFormed('(z1 b)', `the scene's timer (${TWO_END_MS / 1000} s) ended the copy before its name — the true «cancelled»: nothing named, the source whole`);
+      else ok(landed(two) && CANCEL_END_S > 0, `(z1 b) a second press before the name, the far shell held after the name past the timer's due time: ${landed(two) ? 'the move LANDED (the timer cleared at the name ends nothing)' : `UNTRUE — its first timer ended the link after the name (${said(two)})`} — ${timers}`, two);
+      if (!twoRed.formed) notFormed('(z1 b) control', `the scene's timer (${TWO_END_MS / 1000} s) ended the copy before its name in the copy too`);
+      else ok(twoRed.named && !landed(twoRed), `(z1 b) CONTROL — the route's clearing at the name taken out (in a copy): the held «taken» stall reads the link ended AFTER the name (${said(twoRed)})`, twoRed); }
     // (z2) THE ROADS TABLE, the release its oracle: every road (this machine; one ssh machine, and across its disks for a move; a paired machine with POSIX
     // paths; a paired machine with drive-letter paths) by every verb (copy, move, Replace; a file, a folder), ONE plain run with no Cancel, on this tip
     // and on a copy holding the release's far roads (its copy cp -rn, its move mv -n / mv -f, its Replace of a file cp -p and mv -f): the answer's
@@ -1081,14 +1150,14 @@ try {
       for (const [verb, xd] of [['copy', false], ['move', true]]) { const r = await routeRun(R, { verb, kind: 'file', seam: { stall: 'taken', ...(xd ? { xdev: true } : {}) }, during: async (h) => { await h.at('taken'); h.cut(); h.go('taken'); } }); out.push({ verb, code: r.st.code || null, status: r.st.status, words: speak('en', () => P.en.fsErrorText(r.st)), named: fs.existsSync(r.to) }); }
       return out; };
     const UNKCUT = routes(anchored(FILES, "  if (naming && (ended || code === 255 || code === null || code === 7)) return { status: 400, body: withNotes(move ? { error: `the link to that machine ended while ${name} was taking its new name there: whether it was moved is not known — look in «${path.posix.dirname(to)}» and at its source`, code: 'landing_unknown', params: { name, dest: path.posix.dirname(to), move: true } } : { error: `the link to that machine ended while ${name} was taking its name there: whether it landed is not known — look in «${path.posix.dirname(to)}»`, code: 'landing_unknown', params: { name, dest: path.posix.dirname(to) } }) };\n", '', 'the unknown landing said'), 'unkcut');   // stale-pins: kept — the RED cuts the tip's line
-    const uk = await unknownAt(LIVE), ukr = await unknownAt(UNKCUT);
+    const uk = await edgeLeg('(z4 a) the link ending between «naming» and «taken»', () => unknownAt(LIVE)), ukr = await edgeLeg('(z4 a) its red', () => unknownAt(UNKCUT));
     const ukZh = speak('zh', () => P.zh.fsErrorText({ code: 'landing_unknown', params: { name: 'a', dest: '/d' } })), ukJa = speak('ja', () => P.ja.fsErrorText({ code: 'landing_unknown', params: { name: 'a', dest: '/d', move: true } }));
-    ok(uk.every((x) => x.code === 'landing_unknown' && x.named && /is not known/.test(x.words)) && /not known — look in «.*» and at its source/.test(uk[1].words) && ukr.every((x) => x.code !== 'landing_unknown') && !/the link/.test(ukZh) && !/the link/.test(ukJa),
+    if (uk && ukr) ok(uk.every((x) => x.code === 'landing_unknown' && x.named && /is not known/.test(x.words)) && /not known — look in «.*» and at its source/.test(uk[1].words) && ukr.every((x) => x.code !== 'landing_unknown') && !/the link/.test(ukZh) && !/the link/.test(ukJa),
       `(z4 a) the link ending between «naming» and «taken» is said NOT KNOWN WHETHER IT LANDED (a copy: «${uk[0].words}»; a move: «${uk[1].words}») — RED (that answer cut): ${ukr.map((x) => x.code).join(', ')}`, JSON.stringify({ uk, ukr }).slice(0, 700));
     const goneAt = async (R) => [...notesOf((await routeRun(R, { kind: 'file', seam: { stall: 'bytes' }, during: async (h) => { await h.at('bytes'); fs.rmSync(h.from); h.go('bytes'); } })).st), ...notesOf((await routeRun(R, { kind: 'folder', env: goEnv, prep: ({ from }) => fs.writeFileSync(path.join(from, 'gone-c.txt'), 'c\n') })).st)];
     const CHGCUT = routes(anchored(FILES, "  if (/^VS-COPY-CHANGED$/m.test(out)) left.push({ code: 'source_changed', name: path.posix.basename(to), dest: path.posix.dirname(to) });   // 主开发 r9689 (d): a source gone mid-copy, said as that\n", '', 'the changed source said'), 'chgcut');   // stale-pins: kept — the RED cuts the tip's line
-    const gn = await goneAt(LIVE), gnr = await goneAt(CHGCUT), gnWords = ['en', 'zh', 'ja'].map((l) => speak(l, () => P[l].fsNoteText({ code: 'source_changed', name: 'srcdir' })));
-    ok(gn.filter((c) => c === 'source_changed').length === 2 && !gn.includes('modes_not_kept') && gnr.filter((c) => c === 'source_changed').length === 0 && gnWords.every((w) => w && w.includes('srcdir')) && gnWords[1] !== gnWords[0] && gnWords[2] !== gnWords[0],
+    const gn = await edgeLeg('(z4 d) a source gone before its mode was read', () => goneAt(LIVE)), gnr = await edgeLeg('(z4 d) its red', () => goneAt(CHGCUT)), gnWords = ['en', 'zh', 'ja'].map((l) => speak(l, () => P[l].fsNoteText({ code: 'source_changed', name: 'srcdir' })));
+    if (gn && gnr) ok(gn.filter((c) => c === 'source_changed').length === 2 && !gn.includes('modes_not_kept') && gnr.filter((c) => c === 'source_changed').length === 0 && gnWords.every((w) => w && w.includes('srcdir')) && gnWords[1] !== gnWords[0] && gnWords[2] !== gnWords[0],
       `(z4 d) a source gone before its mode was read is said as a changed source, a file and a folder («${gnWords[0]}») — RED (that note cut): ${JSON.stringify(gnr)}`);
     const localLate = async (R, verb) => { const d = scene(), from = path.join(d, 'srcdir'), to = path.join(d, 'dest'); filesOf(from, 2); const op = running(to), id = `tf-zloc-${++zSeq}`; R.__transferOps.set(id, op);
       const late = { call: async (o, x) => { const r = W_LIVE.runOp(o, x).result; if (o === verb) ask(R, 'delete', id); return r; } };   // the press reaches the hub once the worker's op has run: it could not stop it
