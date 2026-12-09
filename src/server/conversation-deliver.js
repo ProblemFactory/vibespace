@@ -177,6 +177,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const oldest = Math.min(...gone.map((e) => Number(e && e.ts) || Date.now()));
     const d = dropped[cid] || (dropped[cid] = { agent: null, person: null });
     const a = d.agent || { n: 0, from: [], oldestTs: oldest, seq: 0, since: `${Date.now().toString(36)}-${(++dropMint).toString(36)}` };
+    if (!(Number(a.seq) > 0)) a.seq = Number(a.n) || 0;   // r10701: a half the unit alone wrote (no sequence) counts from its own count
     a.n += gone.length; a.seq = (Number(a.seq) || 0) + gone.length;
     if (!a.anon) {
       a.oldestTs = Math.min(Number(a.oldestTs) || oldest, oldest);
@@ -192,7 +193,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  by its count alone); a confirm of a line of another half, or of a line an earlier confirm already took, takes nothing */
   function takeDroppedAgent(cid, told) {
     const d = dropped[cid];
-    if (!d || !d.agent || !told || !(Number(told.upTo) > 0) || told.since !== d.agent.since) return false;
+    if (!d || !d.agent || !told || !(Number(told.upTo) > 0) || (told.since || null) !== (d.agent.since || null)) return false;   // r10701: a missing mark is none
     const a = d.agent, upTo = Number(told.upTo);
     if (!(upTo > (Number(a.takenTo) || 0))) return false;
     const left = (Number(a.seq) || 0) - upTo;
