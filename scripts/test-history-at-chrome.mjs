@@ -179,7 +179,7 @@ const NAMED = [
   { d: 'JUP', col: 'ORDER', why: 'one older page at a time: the sentinel\'s latch', pins: [{ file: 'seek', text: 'if (!markerEl || markerEl._gapLoading) return;' }] },
   { d: 'LATER', col: 'ORDER', why: 'its latch is its automatic caller\'s (_maybeSeekLater); its own Retry calls it directly and skips the latch — the row stands 6 s, the automatic caller waits 5 s, so in that last second two can overlap, and law (1) decides it: the newer by its door\'s send count stands', pins: [{ file: 'seek', text: 'if (!this._teleported || this._gapDownLoading) return;' }, { file: 'seek', text: 'retry: () => { this._gapDownIdleUntil = 0; this._loadLaterGap(); },' }] },
   { d: 'INFO', col: 'ORDER', why: 'the start is asked from two places — the older page\'s own info ask and the road that can read (_atLearnStart, from _atGoBack) — both inside the older page\'s latch', pins: [{ file: 'seek', text: 'const recI = this._askRecord(\'info\');' }, { file: 'seek', text: 'const learned = await this._atLearnStart(auto);' }, { file: 'seek', text: 'if (!markerEl || markerEl._gapLoading) return;' }] },
-  { d: 'PRESS', col: 'ORDER', why: 'a probe in flight blocks another while its record stands', pins: [{ file: 'view', text: 'if (this._gapMinimapLoading && this._askStill(this._gapMinimapLoading, { jumps: false })) return;' }] },
+  { d: 'PRESS', col: 'ORDER', why: 'a probe in flight blocks another while its record stands', pins: [{ file: 'view', text: 'if (this._gapMinimapLoading && still(this._gapMinimapLoading, { jumps: false })) return;' }] },
 ];
 // the census over the axes → its reds (empty: every reply name and every door has a row, every door its order, every named why stands)
 const axesCensus = (axes, code) => {
