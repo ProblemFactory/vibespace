@@ -6,7 +6,8 @@
 // loop turn of its own after start()'s (src/server/loop-turns.js); nothing else of the start moves.
 //   ① start() walks the index for NO account's re-judge in its own turn; each account's re-judge is its own step, each in a loop turn of
 //     its own (the suite's own turn counter), never inside start(); the verdicts persisted are the release's, row for row (parity)
-//   ② RED: the release's start — no step of its own, the four size probes inside start()'s own turn
+//   ② RED: the release's start — no step of its own, every account's re-judge begun inside start()'s own turn (its head, the index's
+//     count since r12087 / r12088, read there once an account; the walk that head was is gone with the count)
 //   ③ RED: the re-judge moved whole into ONE turn apart — the four steps share one turn
 //   ④ a stop before the turns: no account's re-judge runs after it
 // The time each account takes is read at the channels scale by test-boot-loop-hold (heavy): a fast suite bounds no clock.
@@ -61,12 +62,14 @@ async function bootOf(EM, tag, { stopAfterStart = false } = {}) {
   let turn = 0, spinning = true;
   const spin = () => { turn++; if (spinning) setImmediate(spin); };   // one count a loop turn (the check phase runs once a turn)
   spin();
-  let inStart = false, walks = 0;
+  let inStart = false, walks = 0, heads = 0;
   const steps = [];
   const e = mkEng(EM, copyOf(tag), (name, fn) => { steps.push({ name, turn, inStart }); return fn(); });
   const ids = e.adapterRecords().adapters.map((r) => r.id);   // the stand-in's four and the engine's own built-in records (each re-judged at the boot)
   const ix = e.store.index, rows0 = ix.rows;
   ix.rows = function (...a) { if (inStart) walks++; return rows0.apply(this, a); };   // a walk of the whole index, counted in start()'s turn
+  const count0 = ix.count;   // a re-judge's head (r12087 / r12088: the index's own count, read first) — counted in start()'s turn
+  if (typeof count0 === 'function') ix.count = function (...a) { if (inStart) heads++; return count0.apply(this, a); };
   inStart = true;
   try { e.start(); } finally { inStart = false; }
   const turnAtStart = turn;
@@ -78,7 +81,7 @@ async function bootOf(EM, tag, { stopAfterStart = false } = {}) {
   const caps = capsOf(e), rejudged = rejudgedRows(e);
   spinning = false;
   try { if (!stopAfterStart) e.stop(); } catch { }
-  return { re, walks, turnAtStart, landed, caps, rejudged, ids, names: steps.map((s) => s.name) };
+  return { re, walks, heads, turnAtStart, landed, caps, rejudged, ids, names: steps.map((s) => s.name) };
 }
 
 const NEW = "    for (const rec of adapterRecords().adapters.slice()) loopTurn(() => { if (stopped) return; bootStep(`caps-rejudge ${rec.id}`, () => { rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });";
@@ -96,8 +99,8 @@ ok(cure.landed && cure.rejudged === ACCTS.length * ROWS, `…and every verdict r
 console.log('② RED: the release\'s start (every account re-judged inside start()\'s own turn)');
 const relEM = M.load('src/server/channels-engine.js', anchored(SRC, NEW, "    for (const rec of adapterRecords().adapters) rejudgeConvCaps(rec, 'boot').catch(() => {});", 'the release start'), 'release-start');   // stale-pins: kept — the release's start, planted back as the RED
 const rel = await bootOf(relEM, 'release');
-ok(rel.re.length === 0 && rel.walks - cure.walks === cure.ids.length,
-  `RED (the release's start, 43d894031): no step of its own, and ${rel.walks - cure.walks} more walks of the whole index inside start()'s own turn — one per account (${rel.walks} there, ${cure.walks} after the cure) — the legs of ① go red`, { release: rel.walks, cure: cure.walks, steps: rel.re });
+ok(rel.re.length === 0 && rel.heads - cure.heads === cure.ids.length,
+  `RED (the release's start, 43d894031): no step of its own, and ${rel.heads - cure.heads} more re-judges begun inside start()'s own turn — one per account, each its head read there (${rel.heads} there, ${cure.heads} after the cure; since the caps re-judge unit, r12087 / r12088, that head is the index's count, no walk) — the legs of ① go red`, { release: rel.walks, cure: cure.walks, steps: rel.re });
 ok(rel.landed && rel.caps === cure.caps, 'PARITY: the verdicts persisted after the turns are the release\'s, row for row');
 
 console.log('③ RED: the re-judge moved whole into ONE turn apart');
