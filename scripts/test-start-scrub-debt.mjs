@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// B-1279 (主开发 r9295 / r9296, lane bl-ci): THE DEBT OF STARTS OUTSIDE THE ONE SCRUB, ONE TABLE FOR BOTH LANES.
+// B-1279 (主开发 r9295 / r9296, lane bl-ci): THE DEBT OF STARTS OUTSIDE THE ONE SCRUB, ONE TABLE FOR EVERY LANE.
 // Every scripts/test-*.mjs and scripts/measure-*.mjs is read as TEXT (never run). A HUB START is a spawn / fork / execFile / execFileSync / spawnSync whose
 // first arguments name the script 'server.js' — a git command that only names the file (git -C, ls-files, grep, archive) is never
 // one; a CHROME START is a spawn / execFile / execFileSync / spawnSync of a Chrome binary name, or the shared starts launchChrome /
@@ -8,7 +8,8 @@
 // runner's own VIBESPACE_* / AGENT_BROWSER_* dropped, a home under the run's own folder) — directly, or by a name EVERY
 // declaration of which is one or spreads one: test-pid-identity's judge for the box rows it holds at zero (r8722 / r8939), as it
 // stands. The table scripts/fixtures/start-scrub-debt.json holds ONE ROW A FILE {hub, chrome}, in ONE BLOCK A LANE (r9477 (2b)): lane
-// bl-ci's block (its kit-only suites, and test-ci-gate.mjs), lane bl-tests-a's (its box-run ones) — a lane's slice touches only its
+// bl-ci's block (its kit-only suites, and test-ci-gate.mjs), lane bl-tests-a's (its box-run ones), lane lg-vault-file's (eight
+// suites moved in from bl-ci's block, 主开发 r10850) — a lane's slice touches only its
 // own block and its own ratchet line, so two lanes' slices pick in either order with nothing computed at the pick.
 // RED: a file above its row, or a file with a start outside and no row (a NEW start outside the scrub); a file below its row, a row
 // whose file has none or is gone (lower or remove the row in the commit that cures it); a block of another lane than the two, or
@@ -72,7 +73,7 @@ const VNC = ['vnc', 'Env'].join('');   // the harness's display helper (scripts/
 const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TABLE_REL = 'scripts/fixtures/start-scrub-debt.json';
-const LANES = Object.freeze(['bl-ci', 'bl-tests-a']);
+const LANES = Object.freeze(['bl-ci', 'bl-tests-a', 'lg-vault-file']);
 // THE RATCHET of the table's totals [rows, hub starts, Chrome starts], one entry appended at each lowering, NEVER rising (the over
 // ratchet's form, scripts/test-ci-gate.mjs)
 // ONE RATCHET A LANE (主开发 r9477 (2b)), an entry a line; each lane appends ONE lower entry in the commit that lowers its rows
@@ -81,6 +82,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [257, 147, 244],   // 2026-12-06, lane bl-ci, 主开发 r9477: the lane's first entry (record 3318's table read at the release; test-ci-gate.mjs's row moved in)
     [252, 127, 241],   // 2026-12-06, lane bl-ci, 主开发 r9481: the five plant-text suites' starts built at run time from pieces — their rows gone
     [212, 82, 218],   // 2026-12-06, lane bl-ci, 主开发 r9477 (4) / r9519: S1 — forty suites' hub and browser starts through the one scrub (driverEnv over the base each start took; the names set after it as they were) — their rows gone
+    [204, 78, 205],   // 2026-12-09, lane bl-ci, 主开发 r10850: eight rows move to lane lg-vault-file's block, every count as it stood (8 rows, 4 hub, 13 Chrome) — nothing cured, nothing counted anew
   ]),
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
@@ -93,6 +95,9 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [6, 2, 5],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice chat and harness (b) (permission-rules, opencode-s9, graduate-dial, init-frame)
     [1, 0, 1],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice window and the rest (window-drag-ui, window-dialog, window-target, sync-fs-guard-server, vault-focus-pin-kernel)
     [0, 0, 0],   // 2026-12-09, lane bl-tests-a, 主开发 r10213 (d) / r10532: test-browser-tier3-chrome's Chrome starts through the one scrub (measured first: box row 2905) — its row leaves; the lane's first-law block is empty
+  ]),
+  'lg-vault-file': Object.freeze([
+    [8, 4, 13],   // 2026-12-09, set by lane bl-ci for lane lg-vault-file, 主开发 r10850: the lane's first entry — eight rows moved in from lane bl-ci's block, every count as it stood
   ]),
 });
 // THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising
