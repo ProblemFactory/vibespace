@@ -7,6 +7,10 @@
 //       every later one a line (`at=1&endLine=`), each with the stamp's `sid`; every card drawn ONCE, the drawn ids the very ids the hub's
 //       own list holds (its index route, asked from this process); the window's first card never redrawn (the older pages only add
 //       above); the teleport's ask carries the `sid`. A picture at the first message (VS_UI_SHOTS_DIR).
+//   L — E7 STEP THREE (主开发 r10696 / r10702): a REAL turn (the page sends a line, the stand-in appends its reply to the file and prints
+//       it): at the turn's end the reply card learns its file line by its key read back (src/server/card-lines.js; the ONE `lines` op);
+//       from a view jumped to the file's top, a press on that held card goes BY THE WINDOW (the index road: the hub's list holds it)
+//       and lands on ITS OWN card by id. RED: the same press by its line — a jump read never draws a line the hub holds (r10868)
 //   F — opened with history.rangeCards OFF (the ONE rollback, r9141 (4)): its attach answer says `historyAt: false` and its older page is
 //       an index ask — the CONTROL that the wire's witness sees an index ask when one is made.
 //   G — its window's anchor rewritten in the page to a uuid no line holds: the hub says `anchor: 'unplaced'` and THAT page goes by index
@@ -128,6 +132,8 @@ for (const [k, n, title] of [['sa', 'e7d01e', 'Sierra searches a moved file'], [
 // 主开发 r10462 (2): THE MARK FOLLOWS THE HUB's WORD (its leg and red: 700 records, a jumped view) · (3) NO ROW BESIDE A WHOLE VIEW (its leg and red:
 // 40 records, the window at the conversation's first message)
 for (const [k, n, title, size] of [['mk', 'e7d020', 'Mike: the mark ends at an attach', 700], ['mkr', 'e7d021', 'Mike: the mark held', 700], ['wv', 'e7d022', 'Whiskey: the whole view', 40], ['wvr', 'e7d023', 'Whiskey: the whole view, no check', 40]]) { SIDS[k] = fixtureSid(n); TITLES[k] = title; HEX[k] = '6'; RECS[k] = many(SIDS[k], k, size, size > 100 ? 1 : 8); }
+// E7 step three (主开发 r10702): «ln» — 700 short records; its stand-in answers one line with a reply appended to the file (scene L)
+for (const [k, n, title, size] of [['ln', 'e7d030', 'Lima learns its lines', 700]]) { SIDS[k] = fixtureSid(n); TITLES[k] = title; HEX[k] = '6'; RECS[k] = many(SIDS[k], k, size, 1); }
 // 主开发 r10016 (b) THE TABLE: one 700-record conversation a cell — each door against each thing that can land during its wait — and one
 // a cell the red reading (today's judge) reads; an ADOPT cell's conversation is adopted by the stand-in under a new id whose file holds
 // other ids (its words «of x<key>»)
@@ -930,6 +936,42 @@ try {
     WV.whole === true && WV.ended === true && WV.historyAt === false && WV.landed === true && !WV.tele && (WV.rows || []).length === 0, WV);
   check(`WVr — RED CONTROL (the whole-view check planted away): the live view's sentence stands beside the whole conversation (${(WVr.rows || []).filter((t) => /the setting this jump used/.test(t)).length} said)`,
     WVr.whole === true && WVr.ended === true && (WVr.rows || []).some((t) => /the setting this jump used/.test(t)), WVr);
+
+  // ── L: E7 STEP THREE (主开发 r10696 / r10702 / r10868) — A LIVE CARD LEARNS ITS LINE; A HELD CARD's PRESS LANDS THROUGH THE WINDOW ──
+  // a REAL turn: the page sends a line, the stand-in appends its reply to «ln»'s file and prints it; at the turn's end the hub places the
+  // reply card's line by its key read back in the fold worker (src/server/card-lines.js) and its ONE `lines` op reaches the page — the
+  // card and its element say the file line of its record (the file held 700 lines before it: line 700). Then, from the view jumped to
+  // the file's top (a 600-line slab: the reply is not drawn), the press on that card — a card the hub's list HOLDS — goes BY THE WINDOW
+  // (the index road: exact in today's hybrid, r10868) and lands on ITS OWN card by id. RED: the same press by its line (the dropped
+  // jumps commit's road) lands on another card — a jump read never draws a line the hub holds (the step four's to change)
+  const LN = await open('ln');
+  let lnRead = null, lnPress = null, lnRed = null;
+  if (LN.S0) {
+    await P.ev(`(app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(LN.S0)}, text: 'one more line, please', msgId: 'ln-' + Date.now() }), true)`);
+    lnRead = await waitFor('the reply card learning its file line', () => P.ev(`(() => { const v = ${VIEW(LN.S0)}; const m = (v._messages || []).find((x) => String(x.id).endsWith(':m:msg_reply_1')); if (!m || !Number.isInteger(m.srcLine)) return null; const el = v._elements.get(m.id); return { id: m.id, line: m.srcLine, el: el && el.dataset ? el.dataset.line || null : null }; })()`), 30000, 200);
+    // the press, from the view jumped to the file's top: a held card goes BY THE WINDOW (the index road: the hub's list holds it, and a jump
+    // read never draws a line the hub holds — r10868), landed on ITS OWN card by id; RED: the same press by its line (the dropped road)
+    const pressWith = (road) => P.ev(`(async () => { const v = ${VIEW(LN.S0)}; const want = ${JSON.stringify(lnRead ? lnRead.id : '')};
+      const at = (v._messages || []).findIndex((m) => m.id === want), idx = at >= 0 ? v._windowStart + at : null;
+      let el = null, err = null;
+      try {
+        await v._seekTeleport(2);   // the view jumped elsewhere (the file's top): the reply card is not drawn
+        const drawnAfterJump = !!v._elements.get(want);
+        if (${JSON.stringify(road)} === 'window') { if (idx != null) await v.jumpToIndex(idx); el = v._elements.get(want) || null; }
+        else el = await v.jumpToFileMatch({ id: want, line: ${lnRead ? lnRead.line : -1} });
+        return { idx, drawnAfterJump, landed: el && el.dataset ? String(el.dataset.msgId || el.dataset.cardId || '') : '', teleported: !!v._teleported };
+      } catch (e) { err = String(e && e.message); }
+      return { idx, err };
+    })()`);
+    if (lnRead) { lnPress = await pressWith('window'); lnRed = await pressWith('line'); }
+  }
+  const LNL = RECS.ln.length;
+  check(`L (E7 step three): a real turn's reply card LEARNED ITS FILE LINE at the turn's end — ${lnRead ? `${lnRead.id.split(':').slice(1).join(':')} at line ${lnRead.line}, its element data-line ${lnRead.el}` : 'NOTHING learned'} (the file held ${LNL} lines before it)`,
+    !!lnRead && lnRead.line === LNL && lnRead.el === String(LNL), lnRead);
+  check(`L: from the view jumped to the file's top (the reply not drawn), the press on that held card goes BY THE WINDOW and lands on ITS OWN card by id — index ${lnPress && lnPress.idx}, landed on ${lnPress && lnPress.landed} (a held card's road, r10868)`,
+    !!lnPress && lnPress.drawnAfterJump === false && lnPress.idx != null && /:m:msg_reply_1$/.test(lnPress.landed || '') && lnPress.teleported === false, lnPress);
+  check(`L — RED CONTROL (the line road for a held card, the dropped commit's): the same press by its line lands on ANOTHER card (${lnRed && lnRed.landed}) — a jump read never draws a line the hub holds`,
+    !!lnRed && !!lnRed.landed && !/:m:msg_reply_1$/.test(lnRed.landed), lnRed);
 
   // ── F: the ONE rollback — history.rangeCards OFF: the attach says no road, the older page is an index ask (the witness's CONTROL) ──
   const off = await P.ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': false }) }).then((r) => r.ok)`);
