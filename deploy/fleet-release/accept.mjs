@@ -174,7 +174,8 @@ async function stepOpen(o, run) {
   let readOk = false, readWhy = 'no pod of the held workspace was listed', seenAt = null, refused = false;
   const user = pair.held.who;
   await waitUntilAsync(() => {
-    const pod = M.livePods(readPods(run, o.namespace, user) || []).find((x) => !(x.metadata || {}).deletionTimestamp);   // B-0a39 (D): an ended pod (Evicted) is not the instance's
+    const listed = readPods(run, o.namespace, user) || [], pod = M.livePods(listed).find((x) => !(x.metadata || {}).deletionTimestamp);   // B-0a39 (D): an ended pod (Evicted) is not the instance's
+    if (!pod && listed.length && !M.livePods(listed).length) readWhy = `only ended pods are listed (${listed.length})`;   // r10412: pods were listed — every one of them ended
     const r = pod ? run('kubectl', A.presetsReadArgv({ pod: pod.metadata.name, ns: o.namespace, mountPath: A.PRESETS_MOUNT }), { act: 'read the pod\'s fleet file' }) : null;
     if (r && r.ok) readOk = true; else if (pod) readWhy = r ? A.wordsOf(r.stderr || r.stdout || `exit ${r.code}`, 200) : 'not read';
     if (r && r.ok && A.seenIdOf(r.stdout) === o.id) seenAt = Date.now();
@@ -238,7 +239,7 @@ async function stepWatch(o, run) {
     if (stopAt === null) stopAt = t.stopAt;
     if (backAt === null && t.backAt !== null) backAt = t.backAt;
     if (pressAt === null) {
-      const pod = pods.find((x) => x && x.metadata) || null;
+      const pod = M.livePods(pods).find((x) => x && x.metadata) || null;   // B-0a39 (D) follow (r10412): the watch's read of the press too — never an ended pod's
       const f = pod ? run('kubectl', O.flagReadArgv({ pod: pod.metadata.name, ns: o.namespace }), { act: 'read the pod\'s flag' }) : null;
       if (f && f.ok) pressAt = A.pressAtOf(f.stdout, o.id);
     }

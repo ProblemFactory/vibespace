@@ -193,7 +193,7 @@ async function stage(o, run, fleet) {
     }
     if (a.act === 'awaitReady' || a.act === 'readPodBuiltFor') {
       const w = await waitUntilAsync(() => {
-        const pods = readPods(run, o.namespace, user) || [], words = pods.map(podWords);
+        const pods = M.livePods(readPods(run, o.namespace, user) || []), words = pods.map(podWords);   // B-0a39 (D) follow (r10412): an ended pod's reason word is not the instance's
         return { done: words.some((x) => x.ready && x.builtFor === o.id), reason: (words.find((x) => x.reason) || {}).reason || null };
       }, { deadlineMs: o.podWaitMinutes * 60000, everyMs: 5000 });
       if (!w.ok) finish(1, `STOPPED: the proving pod of ${P.shown(a.release)} did not come back on ${P.shown(o.id, 40)} in ${o.podWaitMinutes} min${w.last && w.last.reason ? ` (the kubelet says ${w.last.reason})` : ''} — no other release was touched`);
