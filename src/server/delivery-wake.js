@@ -71,6 +71,16 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     }
   }
 
+  /** THE CLAIM's answers that end a start before anything is posted — the line's start and the again road's (r10846), ONE text
+   *  → null: claimed */
+  function claimRefusal(claim) {
+    // B-f276 1a: nothing but KEPT entries (their reach cannot be judged now) — the wake stays owed and goes at the lift; never «nothing is waiting»
+    if (!claim.ok && claim.code === 'nothing_waiting' && Number(claim.kept) > 0) return { ok: false, outcome: 'held', code: 'kept', why: `${Number(claim.kept)} entr${Number(claim.kept) === 1 ? 'y waits' : 'ies wait'} for it whose reach cannot be judged now — it is resumed once they can be` };
+    // round wozyl97qk MUST 1 (the belt): the stash HELD (its file could not be read) — the wake stays owed and goes at the lift, never «failed»
+    if (!claim.ok && claim.code === 'msg_stash_unread') return { ok: false, outcome: 'held', code: 'held', why: String(claim.error || 'the messages waiting for conversations could not be read now').slice(0, 200) };
+    if (!claim.ok) return claim.code === 'nothing_waiting' ? { ok: false, outcome: 'refused', code: 'nothing_waiting', why: 'nothing is waiting for it any more' } : { ok: false, outcome: 'failed', code: claim.code, why: claim.error };
+    return null;
+  }
   /** the line's START for one owed wake (runs at its turn: at most two at a time hub-wide) */
   async function startOne(cid, entry, key, backend) {
     let facts = null;
@@ -126,11 +136,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // its claim may be empty — the frame then starts that turn and says who woke it
     const peer = (Array.isArray(entry.producers) ? entry.producers : [entry.producer]).includes('groups');
     const claim = sh.claimForWake(cid, { bare: peer });
-    // B-f276 1a: nothing but KEPT entries (their reach cannot be judged now) — the wake stays owed and goes at the lift; never «nothing is waiting»
-    if (!claim.ok && claim.code === 'nothing_waiting' && Number(claim.kept) > 0) return { ok: false, outcome: 'held', code: 'kept', why: `${Number(claim.kept)} entr${Number(claim.kept) === 1 ? 'y waits' : 'ies wait'} for it whose reach cannot be judged now — it is resumed once they can be` };
-    // round wozyl97qk MUST 1 (the belt): the stash HELD (its file could not be read) — the wake stays owed and goes at the lift, never «failed»
-    if (!claim.ok && claim.code === 'msg_stash_unread') return { ok: false, outcome: 'held', code: 'held', why: String(claim.error || 'the messages waiting for conversations could not be read now').slice(0, 200) };
-    if (!claim.ok) return claim.code === 'nothing_waiting' ? { ok: false, outcome: 'refused', code: 'nothing_waiting', why: 'nothing is waiting for it any more' } : { ok: false, outcome: 'failed', code: claim.code, why: claim.error };
+    { const no = claimRefusal(claim); if (no) return no; }   // the claim's own answers (claimRefusal: only KEPT entries, the stash held, nothing waiting)
     // B-882d (主开发 r7701 (2)): AT MOST ONCE, WHATEVER HAPPENS TO THE HUB — the one start after the vendor's error MARKS its record (durably)
     // first: a marked record that stands again answers «stopped again», however its run ended (a hub that was down sees no teardown). A
     // mark not on disk starts nothing (the message waits); a start that did not happen takes the mark back
@@ -161,11 +167,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // hand-over run OFF the line (handOverResumed) — a slow CLI on one machine never holds another conversation's resume by the bound.
     // A CLAIM TAKEN IS ALWAYS ENDED (主开发 04:07Z, the must): the rest STARTS HERE, whoever hears this answer — a start that answers after
     // the line's own bound (its answer dropped there) still hands over or gives the claim back by name; a throw gives it back
-    const rest = handOverResumed(cid, entry, { sh, claim, peer, r, g, deliveries, ended }).catch((e) => {
-      const why = `it was resumed as ${r.sessionId}, but its hand-over failed (${String((e && e.message) || e).slice(0, 160)}) — the message waits for its next turn`;
-      try { sh.releaseWake(cid, claim); log(`[delivery-wake] ${cid}: ${why}`); } catch { }   // the handler throws nothing: nobody may await a late rest
-      return { ok: false, outcome: 'failed', code: 'handover_failed', why, sessionId: r.sessionId };
-    }).then((x) => {
+    const grantBy = g.rule === 'granted' ? ((deliveries.find((d) => d && d.granted && ended.jobs.includes(String(d.jobId))) || {}).grantBy || null) : null;
+    const rest = handOverResumed(cid, entry, { sh, claim, peer, r, rule: g.rule, grantBy, jobs: ended.jobs || [] }).catch((e) => restFailed(cid, sh, claim, r, e)).then((x) => {
       // THE RECORD SAYS WHAT HAPPENED (主开发 2026-11-20 04:50Z): the line gave up on this start (its bound) and the park ended the wake
       // «failed» — the late rest writes its OWN end to the same record (delivered, or the miss by name): the last line a person reads is true
       if (late.has(entry)) { late.delete(entry); try { if (typeof seams.noteLateWake === 'function') seams.noteLateWake(cid, entry, x); } catch (e) { log(`[delivery-wake] ${cid}: the late start's end could not be recorded — ${(e && e.message) || e}`); } }
@@ -173,8 +176,17 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     });
     return { ok: true, outcome: 'resumed', sessionId: r.sessionId, rest };
   }
-  /** AFTER THE REOPEN, off the line (place-8): the wait for the resumed session's inbox, then ONE hand-over — or the claim back, said */
-  async function handOverResumed(cid, entry, { sh, claim, peer, r, g, deliveries, ended }) {
+  /** a rest that THREW: the claim given back, said (the handler throws nothing: nobody may await a late rest) */
+  function restFailed(cid, sh, claim, r, e) {
+    const why = `it was resumed as ${r.sessionId}, but its hand-over failed (${String((e && e.message) || e).slice(0, 160)}) — the message waits for its next turn`;
+    try { sh.releaseWake(cid, claim); log(`[delivery-wake] ${cid}: ${why}`); } catch { }
+    return { ok: false, outcome: 'failed', code: 'handover_failed', why, sessionId: r.sessionId };
+  }
+  /** r10846 L2: the words of a posting mark that did not land after the wake's own reopen — the inbox road's: the message waits */
+  const notPostedWhy = (sid) => `it was resumed as ${sid}, but its posting mark did not land on disk — the message waits for its next turn (sending anything starts it)`;
+  /** AFTER THE REOPEN, off the line (place-8): the wait for the resumed session's inbox, then ONE hand-over — or the claim back, said.
+   *  `rule` / `grantBy` / `jobs` = the window line's facts; `again` = the again road (r10846: the session the wake itself resumed) */
+  async function handOverResumed(cid, entry, { sh, claim, peer, r, rule, grantBy = null, jobs = [], again = false }) {
     // the kept record is NOT dropped here (主开发 2026-11-19 03:25Z, replacing MUST 2's drop): a reopen that answered is registration —
     // the copy goes at the hand-over turn's end (boot-restore consumeKeptOf) or by the stopped list's live check; a failed turn keeps it
     // THE HAND-OVER GOES TO THAT SESSION (place-8 — the law: a reopen that succeeded is never followed by «no live inbox» as an end):
@@ -182,7 +194,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const inbox = await inboxOpened(cid, r.sessionId);
     if (!inbox.ok) {
       sh.releaseWake(cid, claim);
-      const why = `it was resumed as ${r.sessionId}, but ${inbox.why} — the message waits for its next turn${inbox.code === 'inbox_not_open' ? ' (sending anything starts it, or end and resume it)' : inbox.code === 'no_mid_session' ? ' (sending anything starts it)' : ''}`;
+      const missed = again && inbox.code === 'inbox_gone' ? 'it ended before its words were handed over' : inbox.why;   // r10846: the again road's session had its inbox
+      const why = `it was resumed as ${r.sessionId}, but ${missed} — the message waits for its next turn${inbox.code === 'inbox_not_open' ? ' (sending anything starts it, or end and resume it)' : inbox.code === 'no_mid_session' ? ' (sending anything starts it)' : ''}`;
       const line = D.resumedRefusedLine(namesOf(entry), now(), { code: inbox.code, why });
       line.params.seconds = INBOX_WAIT_MS / 1000;   // the window's words name the bound (主开发 03:44Z condition 2)
       try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, line); } catch { }
@@ -193,15 +206,17 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     try { if (typeof seams.markPosting === 'function') marked = seams.markPosting(cid); } catch (e) { log(`[delivery-wake] ${cid}: the posting mark could not be written — ${(e && e.message) || e}`); }
     if (marked === 'not-landed') {   // 主开发 r9100 (a): the mark did not land on disk — the hand-over does not go (a hard kill inside it would post it again at the next start); the claim given back
       sh.releaseWake(cid, claim);
-      return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId };
+      // r10846 L2: the window says what the inbox road says (the words wait for its next turn; sending anything starts it) — the park
+      // marks the entry with THIS session and these facts (`resumedAs`) and its next attempt hands the frame to it: never a second reopen
+      try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, D.resumedRefusedLine(namesOf(entry), now(), { code: 'stamp-not-landed', why: notPostedWhy(r.sessionId) })); } catch { }
+      return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
     const ho = await sh.handOverWake(cid, claim, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}) });
     if (ho && ho.ok) {
       // RULE 3: the wake is SEEN — the window's line and the System panel's row read this fact (no For-you item per wake)
-      const grantBy = g.rule === 'granted' ? ((deliveries.find((d) => d && d.granted && ended.jobs.includes(String(d.jobId))) || {}).grantBy || null) : null;
-      const line = D.resumedLine(namesOf(entry), now(), { by: grantBy, afterError: g.rule === 'after-error-once' });   // B-882d
-      try { if (line && typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, { ...line, rule: g.rule, jobs: ended.jobs || [] }); } catch (e) { log(`[delivery-wake] ${cid}: the resumed line could not be set — ${(e && e.message) || e}`); }
-      return { ok: true, outcome: 'delivered', sessionId: r.sessionId, delivered: ho.delivered || 0, rule: g.rule || null };
+      const line = D.resumedLine(namesOf(entry), now(), { by: grantBy, afterError: rule === 'after-error-once' });   // B-882d
+      try { if (line && typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, { ...line, rule, jobs: jobs || [] }); } catch (e) { log(`[delivery-wake] ${cid}: the resumed line could not be set — ${(e && e.message) || e}`); }
+      return { ok: true, outcome: 'delivered', sessionId: r.sessionId, delivered: ho.delivered || 0, rule: rule || null };
     }
     // the hand-over refused or failed AFTER the resume: the now-live conversation says why (the words wait for its next turn)
     // B-95fc follow-up (主开发 r491): the paired machine could not READ its conversations' registry — said by name, not as a closed inbox
@@ -224,6 +239,23 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     return { ok: false, outcome: code === 'spend' ? 'refused' : 'failed', code, why, sessionId: r.sessionId };
   }
 
+  /** r10846 — THE STAMP LAW AT THE RESUME LINE (主开发): the wake's OWN reopen left the conversation live and its posting mark missed
+   *  (the park's «not-posted» put-back marked the entry `resumedAs`): the words are owed by THIS wake — handed to THAT session by the
+   *  same road (its inbox, the posting mark, then the frame; a mark that misses again puts it back again), with no place in the line,
+   *  no gate asked again (the hand-over's own door authorizes and charges the turn, once — the first attempt charged nothing) and
+   *  NEVER a second reopen. Asked only while no other hand made it run (the park's first rung, otherHandOf). */
+  async function handOverAgain(cid, entry) {
+    const m = entry.resumedAs;
+    const sh = getStashHandover();
+    if (!sh) return { ok: false, outcome: 'failed', why: 'the hand-over is not ready on this server' };
+    const peer = (Array.isArray(entry.producers) ? entry.producers : [entry.producer]).includes('groups');
+    const claim = sh.claimForWake(cid, { bare: peer });
+    const no = claimRefusal(claim);
+    if (no) return no;
+    const r = { sessionId: String(m.sessionId) };
+    return handOverResumed(cid, entry, { sh, claim, peer, r, rule: m.rule || undefined, grantBy: m.grantBy || null, jobs: Array.isArray(m.jobs) ? m.jobs : [], again: true }).catch((e) => restFailed(cid, sh, claim, r, e));
+  }
+
   /** the park's rung hands an owed wake here (src/server/conversation-deliver.js registerEndedWake) */
   /** B-0248 (c) r1092: the archived refusal's words — when the person's UN-ARCHIVE is owed and not on disk yet, said so (a person whose
    *  page shows it un-archived learns why a result waits) */
@@ -235,6 +267,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const archived = seams.isArchived(key);
     if (archived === null) return { outcome: 'refused', code: 'store_unread', why: 'the conversation list could not be read — whether it is archived is not known' };   // B-225b R3: UNKNOWN refuses by name (the words keep waiting)
     if (archived) return { outcome: 'refused', code: 'archived', why: archivedWhy(key, 'it is archived') };
+    if (entry && entry.resumedAs && entry.resumedAs.sessionId) return handOverAgain(cid, entry);   // r10846: the session its own reopen left live — no line, no second reopen
     const q = resumeLine.submit({ target: key, by: null, payload: { run: () => startOne(cid, entry, key, backend) } });
     if (!q.ok) return { outcome: 'refused', code: q.code, why: `the resume line refused it (${q.code}${q.count ? ', ' + q.count : ''})` };
     // JOINED a resume already in the line (a key's conversations.resume of the same conversation): its answer is the reopen's,

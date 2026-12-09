@@ -1653,9 +1653,28 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const metasOf = (x) => (Array.isArray(x.metas) ? x.metas : x.meta ? [x.meta] : []);
   /** every producer an owed wake carries (an entry written before `producers` existed names its one `producer`) */
   function mergeProducers(a, b) { const out = Array.isArray(a.producers) ? [...a.producers] : a.producer ? [a.producer] : []; for (const p of (Array.isArray(b.producers) ? b.producers : [b.producer])) if (p && !out.includes(p)) out.push(p); return out; }
+  /** r10846 L1 — WHO MADE IT RUN: the conversation a wake's OWN reopen resumed (`mark` = the entry's `resumedAs`, set at the line's
+   *  «not-posted» answer, on disk with the park) runs by ANOTHER HAND once a turn ended on it (this attempt is that turn's end — the
+   *  wake posted nothing), a turn runs on it now, or another session is live for it → those words; null: only the wake made it live */
+  function otherHandOf(cid, mark, why) {
+    if (why === 'turn-end') return 'a turn ended on it after its wake resumed it';
+    const s = localSessionFor(cid);
+    if (!s) return null;
+    if (activeSessions && activeSessions.get(String(mark.sessionId)) !== s) return 'another session runs it';
+    const TF = require('./turn-facts.js');   // the ONE turn fact (a terminal-mode session publishes none: unknown, never «a turn runs»)
+    return TF.turnKnown(s) && TF.turnOf(s) !== 'idle' ? 'a turn runs on it' : null;
+  }
+  /** r10846 L1 — THE MARK: the line answered «not-posted» after the wake's own reopen of `r.sessionId`; written on the entry (the park's
+   *  next write carries it, and no posting mark lands without it), each miss counted (L2's bound), with its window line's facts */
+  function markResumed(e, r) {
+    const was = e.resumedAs && e.resumedAs.sessionId === String(r.sessionId) ? e.resumedAs : null;
+    e.resumedAs = { sessionId: String(r.sessionId), at: was ? Number(was.at) || clock.now() : clock.now(), tries: (was ? Number(was.tries) || 0 : 0) + 1, rule: r.rule || null, grantBy: r.grantBy || null, jobs: Array.isArray(r.jobs) ? r.jobs.slice(0, ENDED_METAS) : [] };
+  }
+  /** r10846 L2 — the road's BOUND: the park's own two judges, counted from the wake's own resume (RETRY_MAX_ATTEMPTS marks missed, RETRY_MAX_MS) */
+  const resumedSpent = (m) => (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS || clock.now() - (Number(m.at) || 0) >= RETRY_MAX_MS;
   /** The attempt's first rung: a conversation that runs again leaves its owed wake (the next turn carries the words); else the
    *  oldest owed entry goes to the line (twins merge into it — ONE wake per conversation), marked in flight while there. */
-  function attemptEnded(cid) {
+  function attemptEnded(cid, why = null) {
     const ends = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && !x.waitsReadopt && !aside(x));   // a wake that waits for the re-adoption runs at its settle (readoptSettled); a held one (B-f276 1a) at the lift
     const waiting = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && x.waitsReadopt && !aside(x));   // …unless it runs again first (a person resumed it): then that is its answer too
     if (!ends.length && !waiting.length) return;
@@ -1665,11 +1684,19 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // never on the link's word alone and never on the absence of a mark; the hold stands from the entry's own `away` (durable)
     const held = [...ends, ...waiting].filter((e) => e.away && e.away.hostId);
     if (held.length && !localSessionFor(cid)) { judgeAway(cid, held[0].away.hostId, [...ends, ...waiting]); return; }
-    if (liveForWake(cid)) { for (const e of [...ends, ...waiting]) endEnded(e, { outcome: 'running', why: 'it runs again — its next turn carries the words' }); return; }
+    // r10846 — THE STAMP LAW AT THE RESUME LINE (主开发): a conversation the WAKE ITSELF resumed is owed its words by that wake. While only
+    // its own reopen made it live (the entry's `resumedAs`), the attempt hands the frame to THAT session (delivery-wake handOverAgain:
+    // never a second reopen); «it runs again» only where ANOTHER HAND made it run (otherHandOf) — the mark leaves then, durably
+    let own = ends.find((x) => x.resumedAs && x.resumedAs.sessionId) || null;
+    const other = own ? otherHandOf(cid, own.resumedAs, why) : null;
+    if (own && other) { log(`[deliver] ${cid}: the conversation its wake resumed as ${own.resumedAs.sessionId} runs by another hand (${other}) — the words ride that hand's turns`); for (const x of ends) delete x.resumedAs; own = null; handRetry(); }
+    if (!own && liveForWake(cid)) { for (const e of [...ends, ...waiting]) endEnded(e, { outcome: 'running', why: 'it runs again — its next turn carries the words' }); return; }
     if (!ends.length) return;
     if (!endedHook) return;   // the line is not wired yet (the boot): registerEndedWake schedules the attempt again
-    const [e, ...twins] = ends;
+    const [e, ...twins] = own ? [own, ...ends.filter((x) => x !== own)] : ends;
     for (const t of twins) { for (const x of t.senders) if (!e.senders.includes(x)) e.senders.push(x); e.producers = mergeProducers(e, t); e.metas = [...metasOf(e), ...metasOf(t)].slice(-ENDED_METAS); if (!e.cardText && t.cardText) { e.cardText = t.cardText; e.fromName = t.fromName || e.fromName; } e.deliveries = (Number(e.deliveries) || 1) + (Number(t.deliveries) || 1); removeRetry(t); }
+    // r10846 L2: BOUNDED, AND THE END IS TRUE — the producers told what the window says since the last miss (never «running»)
+    if (e.resumedAs && resumedSpent(e.resumedAs)) { const m = e.resumedAs, n = Number(m.tries) || 0; endEnded(e, { outcome: 'failed', code: 'stamp-not-landed', why: `it was resumed as ${m.sessionId}, but its posting mark did not land on disk in ${n} tr${n === 1 ? 'y' : 'ies'} over ${Math.round((clock.now() - (Number(m.at) || 0)) / 60000)} min — the message waits for its next turn (sending anything starts it)`, sessionId: m.sessionId }); return; }
     e.inflight = clock.now();
     e.attempts.push({ at: e.inflight, reason: 'handed to the resume line', phase: 'line', busy: null, late: 0, why: 'ended' });
     handRetry();
@@ -1681,7 +1708,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // LOOK AGAIN (主开发 12:46Z): the wake joined a resume already in the line (a key's) — its answer was no delivery's; the
         // next attempt finds it running (the words ride its next turn) or puts it on the line anew. Bounded: the third ends it.
         if (r && r.outcome === 'again' && (e.agains = (Number(e.agains) || 0) + 1) < 3) { e.nextAt = clock.now(); handRetry(); scheduleRetry(); return; }
-        if (r && r.outcome === 'not-posted') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); stampNotLanded(cid, [e], 'the resume line\'s hand-over'); return; }   // r9100 (a): its posting mark did not land — never handed over
+        if (r && r.outcome === 'not-posted') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); if (r.sessionId) markResumed(e, r); stampNotLanded(cid, [e], 'the resume line\'s hand-over'); return; }   // r9100 (a): its posting mark did not land — never handed over; r10846: the wake's OWN resume marked (its next attempt hands over to that session)
         // the stores chain's two roads (主开发 02:59Z): refused ONLY because the boot's re-adoption of the machines' left-running conversations has
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
@@ -1934,7 +1961,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (retryClosed) return;   // shutting down: no new post leaves (the ones in flight are waited for)
     asideHeld(cid);   // B-f276 1a: THE DOOR, before any road — a held wake is set aside (every road below passes over it)
     judgeRetries(cid);   // lane jobs-addressed-push r4: the turn end's and the timer's attempt ask each entry's producer first
-    attemptEnded(cid);   // piece 7: a wake owed to an ENDED conversation goes to the resume line (or leaves: it runs again)
+    attemptEnded(cid, why);   // piece 7: a wake owed to an ENDED conversation goes to the resume line (or leaves: it runs again); r10846: a turn's end is another hand's
     const tk = takenByList(cid);   // r10072 (1): a previous run's entry whose copy the list holds leaves as taken — before any fall or frame
     // a producer that never came up in a whole hour of this process: nothing here can send it — said, like every owed entry's end (D4)
     for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && unready(x) && clock.now() - boundStart(x) > RETRY_MAX_MS)) fellRetry(e, 'not-reachable', `nothing on this server can send it (its producer «${e.producer}» never came up)`, { expired: true });
@@ -1950,7 +1977,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     let all = (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.ho && !aside(e) && !unready(e));
     if (tk === null) {   // the list HELD: a previous run's entry is not posted before the list is read against it (the floor again)
       const wait = all.filter((e) => listUnchecked.has(e) && !isOwed(e));   // a plain entry only (an owed wake's producer reads its own store)
-      if (wait.length) { rescheduleMany(wait, clock.now() + RETRY_FLOOR_MS, 'floor'); all = all.filter((e) => !listUnchecked.has(e)); }
+      if (wait.length) { rescheduleMany(wait, clock.now() + RETRY_FLOOR_MS, 'floor'); all = all.filter((e) => !wait.includes(e)); }   // r10118 (1): only what was put back leaves this attempt (an owed wake goes on)
     }
     if (!all.length) return;
     const now = clock.now();
