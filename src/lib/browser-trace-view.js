@@ -58,7 +58,7 @@ import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 202
 import { humanStateLine, humanRefusalText } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the row's "You are browsing it" line (PURE)
 import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */ } from './browser-session-words.js'; // the words every session surface shares
 import { displayFactText } from './browser-display-words.js';
-import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
+import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
 import { createPasskeysSection, isPhoneWidth } from './browser-passkeys-view.js'; // lane passkey-ui: a profile's Passkeys table
 import { barLayout, chipLineLayout } from './live-bar-layout.js'; // design 015 §2b: a cell's line never wraps — what does not fit folds by width (the bar-fold rule) // lane headless-fallback: a browser that runs headless because the machine has no desktop session says so
 import { createTakeoverSection, takeoverWindowTitle } from './browser-takeover-queue.js'; // lane browser-takeover-queue: «Waiting for you» — the takeover requests, above Profiles
@@ -935,17 +935,23 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   const linkedHead = el('div', 'bprof-section-title', t('Linked VibeSpaces'));
   const linkedRows = el('div', 'bprof-linked-rows');
   const linkedAsking = el('div', 'bprof-linked-asking');
-  linked.append(linkedHead, linkedRows, linkedAsking);
+  const linkedUnread = el('div', 'bprof-linked-unread chat-status-dim');   // 主开发 r10441 (b): a read that did not answer, said in one line
+  linked.append(linkedHead, linkedUnread, linkedRows, linkedAsking);
   linked.style.display = 'none';
   body.appendChild(linked);
   async function loadLinked() {
     const r = await fetchJson('/api/peer-link/links');
     if (st.closed) return;
+    // 主开发 r10441 (b): NOT READ IS NEVER EMPTY — a read that did not answer keeps what was shown (its rows, the names the who cells
+    // read) and says so in one line; only a read that answered draws its list, hidden only when that list is empty
+    const lr = linkedReadOf(r, { hadRows: linkedRows.childElementCount > 0 });
+    linkedUnread.textContent = lr.read ? '' : lr.kept ? t('The linked VibeSpaces could not be read just now — the list below is from the last read that answered') : t('The linked VibeSpaces could not be read just now');
+    linked.style.display = lr.shown ? '' : 'none';
+    if (!lr.read) return;
     linkedRows.textContent = '';
-    const links = r && !r.error && Array.isArray(r.links) ? r.links : [];
-    linkNames.read = !!(r && !r.error && Array.isArray(r.links)); linkNames.byId = new Map(links.map((l) => [String(l.id), String(l.name || '')]));
+    const links = lr.links;
+    linkNames.read = true; linkNames.byId = new Map(links.map((l) => [String(l.id), String(l.name || '')]));
     for (const c of whoCells.values()) if (c && typeof c.again === 'function') c.again();   // r7853: every row's linked chips named again
-    linked.style.display = links.length ? '' : 'none';
     for (const l of links) {
       const row = el('div', 'bprof-linked-row');
       row.append(el('span', 'bprof-linked-name', String(l.name || '')), el('span', 'chat-status-dim', ' · ' + t('added from {from} at {time} · the name is its own', { from: String(l.from || '?'), time: stampAt(Number(l.at) || 0, { words: true }) }) + ' · ' + (l.lastUsedAt ? t('last used {time}', { time: stampAt(Number(l.lastUsedAt), { words: true }) }) : t('never used'))));

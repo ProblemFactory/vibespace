@@ -246,3 +246,12 @@ export function passkeyDeleteWords(row, x = {}) {
   const t = T(x);
   return { title: t('Delete the passkey for {site}?', { site: row.site }), message: row.user ? t('The passkey of {user} on {site} is deleted from this VibeSpace — signing in to {site} with it stops working; the site keeps its own record until you remove it there.', { user: row.user, site: row.site }) : t('The passkey on {site} is deleted from this VibeSpace — signing in to {site} with it stops working; the site keeps its own record until you remove it there.', { site: row.site }), confirm: t('Delete') };
 }
+/** 主开发 r10441 (b) — NOT READ IS NEVER EMPTY: what the «Linked VibeSpaces» section does with ONE read of the links. A read that
+ *  answered with a list draws exactly that list, the section shown only when it holds a link (an empty list is said only on a read that
+ *  answered empty). A read that did NOT answer (an error, no list) keeps what was shown and says in one line that the links could not
+ *  be read — never drawn as an empty list, never the section hidden. `hadRows`: rows of an earlier read stand in the section.
+ *  → {read, links, shown, kept}. PURE. */
+export function linkedReadOf(r, { hadRows = false } = {}) {
+  if (r && !r.error && Array.isArray(r.links)) return { read: true, links: r.links, shown: r.links.length > 0, kept: false };
+  return { read: false, links: null, shown: true, kept: !!hadRows };
+}

@@ -11,7 +11,7 @@
 //   ⑤ the grid: style.css's template = GRID (the minimums the stacked re-flow is judged by); orphanOrder;
 //   ⑥ words: every t() literal of the model has zh + ja; the module is PURE (no import, no DOM).
 // Run: node scripts/test-browser-panel-model.mjs
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47); 主开发 r10441 (b): ⑨'s red copy is an anchored edit
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -225,6 +225,30 @@ console.log('— ⑥ words and purity');
   ok(Lz.who.l1 === '旧版配置，没有名单' && M.rowMenu(P.personal, x(P.personal, {}, tz))[0].label === '录制屏幕' && verdictOf(M.rowFold(P.personal, x(P.personal, {}, tz)).map((f) => f.k).includes('目录')), 'zh: the legacy words, 录制屏幕, the fold\'s 目录');
   const tv = read('src/lib/browser-trace-view.js');
   ok(verdictOf(['Profile', 'State', 'Who can use it', 'Disk · records', 'Maintenance', 'How long records are kept', '{n} director(ies) · {size}', '{n} profile(s) · {size} on disk'].every((k) => tv.includes(`t('${k}'`) && k in zh && k in ja)), 'the view\'s new words (column titles, Maintenance, the ⓘ, the heads) have zh + ja');
+}
+
+console.log('— ⑨ 主开发 r10441 (b): NOT READ IS NEVER EMPTY — a read of the linked VibeSpaces that did not answer keeps what was shown');
+{
+  const R = (r, had) => M.linkedReadOf(r, { hadRows: had });   // the PURE model's (the trace view's load draws through it)
+  const two = { links: [{ id: 'pl-0000000a', name: 'Desk A' }, { id: 'pl-0000000b', name: 'Desk B' }] };
+  const got = { read2: R(two, false), readEmpty: R({ links: [] }, true), failedHad: R({ error: 'server unreachable' }, true), failedFirst: R({ error: 'HTTP 503' }, false), none: R(null, true) };
+  ok(got.read2.read && got.read2.shown && got.read2.links.length === 2 && got.readEmpty.read && !got.readEmpty.shown && got.readEmpty.links.length === 0
+    && !got.failedHad.read && got.failedHad.shown && got.failedHad.kept && got.failedHad.links === null && !got.failedFirst.read && got.failedFirst.shown && !got.failedFirst.kept && !got.none.read && got.none.shown,
+    '⑨ r10441 (b): a read that answered draws exactly its list (the section hidden only when that list is EMPTY); a read that did not answer keeps what was shown — the section stays and says so, never drawn as an empty list', got);
+  // the section's own load: through linkedReadOf, and a read that did not answer returns BEFORE the rows are cleared
+  const tv = read('src/lib/browser-trace-view.js');
+  const ll = tv.slice(tv.indexOf('  async function loadLinked() {'), tv.indexOf('  loadLinked();\n'));
+  ok(gateOf(ll.length > 200) && gateOf(/const lr = linkedReadOf\(r, \{ hadRows: linkedRows\.childElementCount > 0 \}\);/.test(ll)) && gateOf(/linked\.style\.display = lr\.shown \? '' : 'none';\n    if \(!lr\.read\) return;\n    linkedRows\.textContent = '';/.test(ll)) && verdictOf(!/linked\.style\.display = links\.length/.test(ll)),
+    '⑨ the section\'s load draws through linkedReadOf: a read that did not answer says its line and returns before the rows are cleared');
+  const k1 = 'The linked VibeSpaces could not be read just now', k2 = k1 + ' — the list below is from the last read that answered';
+  for (const [lang, d] of [['zh', zh], ['ja', ja]]) ok(!!d[k1] && !!d[k2] && d[k1] !== k1 && d[k2] !== k2 && !/\d/.test(d[k1] + d[k2]), `⑨ the line in ${lang}, worded (none falls back to English), no number`, { k1: d[k1], k2: d[k2] });
+  // RED: TODAY's FORM (主开发 r10441) — the failed read drawn as an empty list, the section hidden: a copy of the PURE model (it imports
+  // nothing), the one edit anchored, loaded from a data URL
+  const pm = read('src/lib/browser-panel-model.js');
+  const todaysSrc = anchored(pm, "  return { read: false, links: null, shown: true, kept: !!hadRows };\n", "  return { read: true, links: [], shown: false, kept: false };   /* RED: today's form — a failed read drawn as an empty list */\n", 'the read that did not answer');
+  const Mr = await import('data:text/javascript;base64,' + Buffer.from(todaysSrc).toString('base64'));
+  const red = Mr.linkedReadOf({ error: 'server unreachable' }, { hadRows: true });
+  ok(red.shown === false && red.read === true, 'RED (today\'s form: a failed read drawn as an empty list, the section hidden) — the ⑨ leg is red on it', red);
 }
 
 console.log('— ⑦ B-53df: the three RESTART doors say a refusal by its CODE (every code, in the device\'s words)');
