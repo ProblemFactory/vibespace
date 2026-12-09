@@ -605,7 +605,8 @@ router.post('/api/browser/profiles/:id/end-held', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.endHeld !== 'function') return res.status(503).json({ error: 'this keeper cannot end a browser set aside', code: 'unavailable' });
-  try { const r = await k.endHeld(req.params.id); res.status(r.ok ? 200 : 409).json(r.ok ? { ok: true, ended: (r.ended || []).map((x) => ({ result: x.result })), ...(typeof r.said === 'string' && r.said ? { said: r.said } : {}) } :   /* r10133 (g): no process number; the server's sentence kept */ { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
+  // 主开发 r10882, the sweep: the person's End rides its landing (an End that did not end everything is the person's hand: its mark on disk)
+  try { const r = await k.endHeld(req.params.id); if (r.ok) return landedOf(k).then((L) => res.json({ ok: true, ended: (r.ended || []).map((x) => ({ result: x.result })), ...(typeof r.said === 'string' && r.said ? { said: r.said } : {}), ...(L && L.landed ? {} : FINISHES) })); res.status(409).json(/* r10133 (g): no process number; the server's sentence kept */ { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
 });
 router.get('/api/browser/profiles', (req, res) => {
   if (refuseHost(req, res)) return;
@@ -817,7 +818,8 @@ router.post('/api/browser/profiles/:id/environment', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.setEnvironment !== 'function') return res.status(503).json({ error: 'a profile\'s environment cannot be set on this server', code: 'unavailable' });
-  try { const r = await k.setEnvironment(req.params.id, req.body && typeof req.body === 'object' ? req.body : {}); return res.status(r.ok ? 200 : ENV_STATUS[r.code] || 400).json(r); }
+  // 主开发 r10882, the sweep: the person's own setting rides its landing (read at the next start: a restart before the landing loses it)
+  try { const r = await k.setEnvironment(req.params.id, req.body && typeof req.body === 'object' ? req.body : {}); if (r.ok) return landedOf(k).then((L) => res.status(200).json({ ...r, ...(L && L.landed ? {} : FINISHES) })); return res.status(ENV_STATUS[r.code] || 400).json(r); }
   catch (e) { return res.status(500).json({ error: String((e && e.message) || e), code: 'error' }); }
 });
 router.post('/api/browser/profiles/:id/browse', async (req, res) => {

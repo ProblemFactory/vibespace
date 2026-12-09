@@ -400,6 +400,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   installTimeoutMs = null,
   podStartMs: podStartOpt = undefined /* B-079b N5b: this pod's own start (ms) — a suite's seam; undefined ⇒ read once from /proc on a pod, null elsewhere */,
   hubFacts = null /* row B-456e U1: a suite's process facts for the proof of a record (src/hub-mark.js recordProof) */,
+  answerBoundMs = null /* 主开发 r10882: a suite's own bound for the person's answer (its reads and its landing together); none: 15 s */,
   hubClaim = true /* row B-456e U1: false = a PRIVATE keeper (the legacy-adopt migration's) — not a hub: it writes no claim, whatever home it is handed */,
   claimStall = null /* r10133 (d): a suite's placed stall, called right before the claim's write (a rival start at that very moment) */ } = {}) {
   // row B-456e U1 (主开发 r9829 (1)): THE CLAIM's HOME is the one this keeper is HANDED — never a home read inside it (the default
@@ -992,15 +993,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  empty, writable registry: an empty registry here DELETES folders — the kept sweep, Housekeeping, a build's removal) */
   function loadFrom(read) {
     let rawDoc = null;
+    const a = SR.storeAnswer(read, { valid: REG_VALID });
+    // 主开发 r10882 (b): A STAGED ANSWER ON DISK IS COMPLETED BY THE START THAT READS IT — its id file and its claim BEFORE the hub's
+    // verdict (so the verdict reads the answer in force), its records after the read and before the proof (below)
+    if (!hub.kind && a.state === 'data') { const s0 = B.normalizeRegistry(a.value).hubAnswer || null; if (s0) stagedIdFirst(s0); }
     // row B-456e U1: the hub's verdict FIRST — one data folder started twice holds its registry unread, by name (r9829 (7))
     if (!hub.kind || hub.kind === 'twice') {
       judgeHub();
       if (hub.kind === 'twice') { reg = B.normalizeRegistry(null); holdRegistry({ code: 'store_in_use', why: hub.why, state: 'in-use' }); return; }
     }
-    const a = SR.storeAnswer(read, { valid: REG_VALID });
     if (a.state === 'data') { rawDoc = a.value; reg = B.normalizeRegistry(rawDoc); }
     else { reg = B.normalizeRegistry(null); if (a.state !== 'missing') holdRegistry(a); }
-    if (a.state === 'data') proveRecords();   // row B-456e U1: THE PROOF at the registry's read — before the witness pass, the reconcile, every door
+    if (a.state === 'data' && reg.hubAnswer) completeStagedAtLoad();
+    if (a.state === 'data') proveRecords({ load: true });   // row B-456e U1: THE PROOF at the registry's read — before the witness pass, the reconcile, every door
     // verify r7 (T1): one token ⇒ one entry — what the load's dedupe dropped is said (once) and in the ledger (each)
     { const dd = rawDoc && rawDoc.dirHosts ? B.dirHostsDeduped(rawDoc.dirHosts) : []; if (dd.length) { dirty = true; for (const x of dd) lineageLedger('deduped-at-load', { dir: x.key, keptAs: x.keptAs }); log.warn?.(`[browser] the launch-host lineage of ${dd.length === 1 ? dd[0].key : dd.length + ' directories'} dropped at load — the same marker token under another path (kept under ${dd.length === 1 ? dd[0].keptAs : 'the newest'})${dd.length === 1 ? '' : ' — each of: ' + dd.slice(0, 3).map((x) => x.key).join(', ') + (dd.length > 3 ? `, … +${dd.length - 3} more` : '')}`); } }
     // lane profile-lock-roll (L1): the hostname that WROTE the file (its last save, by whichever pod) — captured BEFORE this
@@ -1535,7 +1540,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // the attach road: the file its stdout holds OPEN (/proc/<pid>/fd/1 followed: the open file itself, removed or not) IS the file at
     // this folder's place now — a removed file never is (its inode left the place); a rename move keeps it (the link names the new place)
     // 主开发 r10448 (3): READ OFF THE LOOP (readPaths below, bounded) — null until read; asked only for a link whose words name this folder
-    sameOutput: (pid, out) => { const k = `${pid}|${out}`; return pathReads.outs.has(k) ? pathReads.outs.get(k) : null; },
+    sameOutput: (pid, out, start) => { const k = `${pid}|${start == null ? '' : start}|${out}`; return pathReads.outs.has(k) ? pathReads.outs.get(k) : null; },   // 主开发 r10773 R4: keyed by the number AND the start
     // the driver road (主开发 r10448 M2): the daemon holds no file of this folder open (its working folder is the user's private temp folder,
     // its socket in the short socket root); its environment NAMES a config — by these words when they name this folder (its configured
     // path, or its real path resolved once), else by the real path of the folder it names, read off the loop (null until read). No time
@@ -1551,10 +1556,18 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  asked of the machine (no environment, no open file, no path, no cache). Whatever this hub becomes in this life (a copy by the answer,
    *  mine by the answer) its own launches go with it; the machine's proof is for what an EARLIER life or ANOTHER hub left, and only that */
   const handStarts = new Map();
-  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); };
+  // 主开发 r10773 MUST 1: THE OWN HAND STAMPS AT THE HAND — the moment a launch site knows the identity it started, the record carries the id
+  // the hub holds AT THAT MOMENT, whatever the hub became while the launch was in flight (an answer «a copy» meanwhile included)
+  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) { handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); if (hub.id) { rec.hub = hub.id; delete rec.foreign; } } };
   const byOwnHand = (rec) => { const o = rec && handStarts.get(rec.profileId); return !!o && rec.pid === o.pid && (rec.starttime == null ? null : String(rec.starttime)) === o.start; };
   const PATH_READ_MS = 2000;
   let pathsReady = Promise.resolve(), readingPaths = false;
+  // 主开发 r10783: the holds THIS LOAD judges again whose read is owed (the hold stands meanwhile: the reads' close finishes the load's own
+  // judging), and the holds under a person's End (NOTHING IS RELEASED UNDER A PERSON's HAND: never judged while it runs, nor after)
+  const heldReading = new Set(), endingHeld = new Set();
+  const underPersonsEnd = (rec) => !!rec && (endingHeld.has(rec.profileId) || !!(rec.held && rec.held.ended));
+  /** a held record's own identity as a COPY (the record itself untouched until the verdict changes): what the one verdict judges again */
+  const heldProbe = (rec) => { const h = rec.held, p = { ...rec }; delete p.held; for (const k of HMK.HELD_FIELDS) if (h[k] !== undefined) p[k] = h[k]; return p; };
   // 主开发 r10631 S1: a read that was NOT ANSWERED (its bound passed, or a storage root refused before the call) is «not read» — null —
   // never «no»: its record is then held «not proven», never named another VibeSpace's. The bound is the WAIT: a call that hangs on a
   // path that is no storage root keeps its one pool thread until the system answers it (one per distinct folder or file, the kb says)
@@ -1562,10 +1575,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** ONE path read a proof needs, either road, OFF THE LOOP and bounded; its answer kept (true / false / null = not read) → whether it read.
    *  The attach road: the file the Chrome's stdout holds open, against the file at this folder's own place (removed there ⇒ not it).
    *  The driver road: the real path of the folder the daemon's config names, against this folder's (gone ⇒ not it) */
-  async function readPathOf(pid, launch, facts = hubFactsOf()) {
+  async function readPathOf(pid, launch, facts = hubFactsOf(), start = null) {
     if (!Number.isInteger(pid)) return false;
     if (launch === 'attach') {
-      const out = facts.outputOf(pid), place = out ? placeOf(out) : null, key = `${pid}|${out}`;
+      const out = facts.outputOf(pid), place = out ? placeOf(out) : null, key = `${pid}|${start == null ? '' : start}|${out}`;
       if (!out || pathReads.outs.has(key)) return false;
       if (!place || SPK.storageRootOf(place)) { pathReads.outs.set(key, null); return true; }
       const a = await boundedRead(fs.promises.stat(`/proc/${pid}/fd/1`));
@@ -1584,12 +1597,16 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (readingPaths) return; readingPaths = true;
     try {
       const facts = hubFactsOf();
-      for (const rec of Object.values(reg.browsers)) if (rec && rec.foreign === 'path' && Number.isInteger(rec.pid)) await readPathOf(rec.pid, rec.launch, facts);
+      // 主开发 r10773 R3: the reads run TOGETHER (a person's press waits on them: never one after another)
+      // 主开发 r10783: with them the holds this load judges again whose read is owed — read over their own identity, the hold standing
+      const owed = Object.values(reg.browsers).filter((rec) => rec && ((rec.foreign === 'path' && Number.isInteger(rec.pid)) || (rec.held && heldReading.has(rec.profileId)))).map((rec) => (rec.held ? heldProbe(rec) : rec));
+      await Promise.all(owed.filter((r) => Number.isInteger(r.pid)).map((r) => readPathOf(r.pid, r.launch, facts, r.starttime)));
       // 主开发 r10631 S3: proven again before the close EVEN WHEN NO READ RAN — a record every read skipped (its process or its facts gone
-      // since the load) is judged by what is known now, never held for the rest of the run by default
-      proveRecords();
-      // a record still waiting (its process gone, its facts unread) is set aside unproven: not read is never proven
-      for (const rec of Object.values(reg.browsers)) if (rec && rec.foreign === 'path') { delete rec.foreign; HMK.holdRecord(rec, { why: 'its own process facts could not be read at this start: not read is never proven', whose: 'unproven', at: now() }); dirty = true; }
+      // since the load) is judged by what is known now, never held for the rest of the run by default. 主开发 r10773 MUST 2: the close ASKS
+      // THE ONE VERDICT, told the reads are over — a record still waiting for its read is «not proven» by recordProof itself (written by
+      // proveRecords' own rule), never by a line of the keeper's own
+      proveRecords({ readsOver: true });
+      heldReading.clear();   // 主开发 r10783: the load's judging is over (a hold under a person's End was never judged: it stays the person's)
     } finally { readingPaths = false; }
   }
   function writeIdDoc(doc) {
@@ -1641,38 +1658,66 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** THE PROOF at the registry's read (law (1)): each local record is this hub's by its stamp, or by a fact its process carries (law
    *  (2)); else it is set aside, stopped (its leases stay: a held browser is never started for them). Run again after a move is proven (the held-pending records). */
-  function proveRecords() {
+  function proveRecords({ load = false, readsOver = false } = {}) {   // load: the registry's read; readsOver: the reads' close asks (主开发 r10773 / r10783)
     if (!hub.kind) return;
-    const facts = hubFactsOf(), heldNow = [], released = [];
+    const facts = hubFactsOf(), heldNow = [], released = [], provenNow = [], changedNow = [];
+    let stamped = false;
     for (const rec of Object.values(reg.browsers)) {
       if (!rec || typeof rec !== 'object' || !isLocalRec(rec)) continue;
       // r10133 MUST 3: A SET-ASIDE BROWSER ALWAYS HAS A DOOR THAT WORKS — judged again at every read of the registry: nothing of it alive
       // by its number AND start (each held identity told dead, never «cannot be told») ⇒ released, kept stopped as the release keeps a
       // record whose processes are gone, then proven like any record; anything alive or not told keeps it held (its End stays offered)
+      // 主开发 r10773 R2: a WRITTEN «pending» hold (the doubt's) is judged again at a load that is «mine» — the folder back at its own path
+      // (主开发 r10783: the LOAD's, before any door serves — never under a person's End)
+      if (load && rec.held && rec.held.whose === 'pending' && hub.kind === 'mine' && !underPersonsEnd(rec)) releaseHeldRecord(rec);
+      let was = null;   // 主开发 r10783: the hold this record carried INTO this load, judged again below
       if (rec.held) {
         const h = rec.held, ids = [Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null, h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : null].filter(Boolean);
         // 主开发 r10448 (1): released only over identities READ dead — an EMPTY list proves nothing (an every over nothing is true)
         const dead = ids.length > 0 && ids.every((x) => x.start != null && String(x.start) !== '' && facts.alive(x.pid, x.start) === false);
-        if (!dead) continue;
-        delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now();
-        released.push(rec.profileId);
+        if (dead) { delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now(); released.push(rec.profileId); }
+        else {
+          // 主开发 r10783 (A), ONE VERDICT AT EVERY LOAD — THE HELD BRANCH IS GONE: a hold is the memory of an earlier verdict, never a verdict
+          // of its own. At the LOAD, before any door serves, a hold whose every identity is READ (one alive) is judged again by the one verdict
+          // over this load's facts — a copy of the record back on its identity; the record is touched only when the verdict changes. A hold
+          // with no identity read stays as it is (r10448 (1)); a hold whose End the person pressed is the person's (nothing is released under
+          // a person's hand); between loads nothing is judged again — the reads' close only finishes the load's own judging of what it reads
+          const read = ids.length > 0 && ids.every((x) => x.start != null && String(x.start) !== '' && facts.alive(x.pid, x.start) !== null);
+          if (!read || underPersonsEnd(rec) || !(load || (readsOver && heldReading.has(rec.profileId)))) continue;
+          was = h;
+        }
       }
-      const v = HMK.recordProof(rec, { myId: hub.id, kind: hub.kind, facts, priorId: hub.priorId || null });
-      if (v.own) { if (v.stamp && hub.id && rec.hub !== hub.id) rec.hub = hub.id; if (v.foreign) rec.foreign = v.foreign; else delete rec.foreign; continue; }   // foreign: nothing alive, never this hub's to act on by identity   // r5919: a start writes nothing it only read — the stamp rides the next real write (the next start proves the same)
+      const v = HMK.recordProof(was ? heldProbe(rec) : rec, { myId: hub.id, kind: hub.kind, facts, priorId: hub.priorId || null, readsOver });
+      if (was) {
+        if (v.own && v.foreign) { if (v.foreign === 'path') heldReading.add(rec.profileId); continue; }   // its read off the loop first: the hold stands meanwhile
+        heldReading.delete(rec.profileId);
+        const other0 = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || null) : null;
+        // 主开发 r10783: A HOLD THE VERDICT STILL GIVES (the same whose, folder and reason) KEEPS ITS TIME AND ITS WORDS — nothing written, said
+        // or redrawn; a reason that changed is a change (its words would no longer be true)
+        if (!v.own && v.whose === was.whose && (was.other || null) === other0 && String(v.why || '') === was.why) continue;
+        releaseHeldRecord(rec);   // it ends or changes: said once below, and written
+      }
+      if (v.own) { if (v.stamp && hub.id && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; } if (v.foreign) rec.foreign = v.foreign; else delete rec.foreign; if (was) provenNow.push(rec.profileId); continue; }   // foreign: nothing alive, never this hub's to act on by identity   // r5919: a start writes nothing it only read — the stamp rides the next real write (the next start proves the same)
       // 主开发 r10631: the folder a held record names comes from ITS OWN facts only — never «the folder this one was copied from», which is
       // false for a record this folder or a third hub started
       const other = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || null) : null;
       delete rec.foreign;   // 主开发 r10448 M2: a set-aside record is told by its held field alone — a path mark left on it was held again «not read» by the path reads' close, losing whose it is
       HMK.holdRecord(rec, { why: v.why, whose: v.whose, other, at: now() });
-      heldNow.push(rec.profileId);   // r5919: no write for it — the next start sets it aside again by the same facts
+      (was ? changedNow : heldNow).push(rec.profileId);   // 主开发 r10783: every hold is WRITTEN — the next load judges it again by the one verdict, and while it gives the same it keeps its time
     }
     if (!readingPaths && Object.values(reg.browsers).some((r) => r && r.foreign === 'path')) pathsReady = readPaths().catch(() => { });   // r10448: off the loop
+    if (!readingPaths && heldReading.size) pathsReady = readPaths().catch(() => { });   // 主开发 r10783: a hold judged again waits for its read off the loop too
     if (released.length) hubSay('released:' + released.join(','), `${released.length} browser record(s) set aside before are released: nothing of them runs any more (${released.join(', ')}) — kept stopped; their next start runs`);
+    // 主开发 r10783: IT MOVES ONE WAY ONLY BY EVIDENCE, AND SAYS SO ONCE — a hold the verdict ends or changes is said once on the journal and
+    // written; a proof's stamp is WRITTEN, so a read not answered at a later load never takes back what this one proved
+    if (provenNow.length) hubSay('proven-again:' + provenNow.join(','), `${provenNow.length} browser record(s) set aside before are this VibeSpace's own by the one verdict at this load (their own facts): ${provenNow.join(', ')} — their hold ended`);
+    if (changedNow.length) hubSay('judged-again:' + changedNow.join(','), `${changedNow.length} browser record(s) set aside before are judged otherwise by the one verdict at this load: ${changedNow.join(', ')} — each row says what is known now`);
+    if (stamped || provenNow.length || changedNow.length) dirty = true;
     if (heldNow.length) {   // its leases stay as read: a held browser is never started for them (browser_held, by name) — the conversation reads where the person decides
-      // 主开发 r10639 (doubt holds): a hold decided by a kind the next start may not share (a copy at its load, the doubt, the away) is WRITTEN,
-      // so the next start reads it held — as «mine» it would adopt what may be THE LIMIT's other hub's browser; a hold «mine» decides by
-      // facts the next start reads again stays unwritten (r5919)
-      if (hub.kind !== 'mine') dirty = true;
+      // 主开发 r10783 (A): EVERY HOLD IS WRITTEN, whatever the kind — the next load judges it again by the one verdict over its own facts (the
+      // reason r10639 wrote the doubt's and the copy's holds, the next start as «mine» adopting the limit's browser, is now the verdict's own:
+      // the prior id is kept in every later life), and while the verdict gives the same hold it keeps its time and its words
+      dirty = true;
       hubSay('held:' + heldNow.join(','), `${heldNow.length} browser record(s) set aside at the load (not this VibeSpace's, or not proven): ${heldNow.join(', ')} — never adopted, signalled or closed here; the person decides on each row`);
     }
   }
@@ -1750,23 +1795,109 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     catch (e) { hubSay('doubt-file', `the doubt could not be filed in For you (${e && e.message}) — its browsers stay held`); }
   }
   /** the person's answer to the doubt (the owner's door only): 'move' | 'copy' → {ok, kind, released?} */
+  // 主开发 r10876 / r10879 / r10882 — AN ANSWER OF THE PERSON IS ACKNOWLEDGED ONLY WHEN IT IS ON DISK, and it is in force whole or not at
+  // all. (1) The reads first, the hub untouched. (2) The answer STAGED in the registry in one write, NOT IN FORCE: no door reads it (every
+  // reader reads the doubt as it stood). (3) INTO FORCE as the ONE step that rides that landing (applyStaged: the id file, the claim, the
+  // releases and the stamps together). (4) The reply under ONE named bound (ANSWER_BOUND_MS), the reads and the landing together; past it
+  // the person reads the true state. (5) A start that reads a staged answer completes it from what was staged (completeStagedAtLoad).
+  // (d) One staging at a time: a second answer waits for the first to be staged, then REPLACES it; a replaced answer is never applied.
+  const ANSWER_BOUND_MS = Number.isFinite(answerBoundMs) && answerBoundMs > 0 ? answerBoundMs : 15000;
+  const ANSWER_WORDS = Object.freeze({
+    reading: 'Not taken yet: this VibeSpace is still reading which of its browsers are its own. Nothing changed; asking again is safe.',
+    writing: 'Not taken yet: the answer is being written and the storage is slow. Nothing changed; it comes into force by itself once it is written, and asking again is safe (a new answer replaces it).',
+    replaced: 'A newer answer replaced this one before it was written — the newer one is the one that counts.',
+  });
+  let answerTurn = Promise.resolve(), answerSeq = 0;
   async function answerHubDoubt(answer) {
     ensureLoaded();
+    if (answer !== 'move' && answer !== 'copy') return { ok: false, code: 'bad_answer', error: 'the answer is «move» or «copy»' };
     if (hub.kind !== 'doubt') return { ok: false, code: 'no_doubt', error: 'there is no question standing about this data folder' };
-    if (answer === 'move') {
-      const ids = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending').map((r) => r.profileId);
-      hubSay('answer-move', `the person answered «a move»: this data folder keeps its mark ${hub.id}; ${ids.length} held browser(s) proven again`);
-      moveHere(); commit();
-      try { await adoptAll(new Set(ids)); } finally { commit(); notify(); }
-      return { ok: true, kind: hub.kind, released: ids.length };
+    const deadline = now() + ANSWER_BOUND_MS;
+    const turn = answerTurn.then(() => stageAnswer(answer, deadline)); answerTurn = turn.then(() => { }, () => { });
+    const st = await turn;
+    if (!st.ok) return st;
+    const L = await rideLanding(() => applyStaged(st.token), { what: 'the person\'s answer about this data folder', timeoutMs: Math.max(1, deadline - now()) });
+    if (!L || !L.landed) return { ok: false, code: 'answer_not_written', error: ANSWER_WORDS.writing };
+    if (!L.value || L.value.state !== 'applied') return { ok: false, code: 'answer_replaced', error: ANSWER_WORDS.replaced };
+    const released = L.value.released || [];
+    try { if (released.length) await adoptAll(new Set(released)); } finally { commit(); notify(); }
+    return { ok: true, kind: hub.kind, ...(answer === 'copy' ? { id: hub.id } : {}), released: released.length };
+  }
+  /** (1) + (2): the reads with the hub untouched, then THE ANSWER STAGED — per record it decides (by its identity) that record's result by
+   *  THE ONE VERDICT under the state the answer gives (recordProof, told the reads are over); written, never in force here */
+  async function stageAnswer(answer, deadline) {
+    if (hub.kind !== 'doubt') return { ok: false, code: 'no_doubt', error: 'there is no question standing about this data folder' };
+    const facts = hubFactsOf();
+    const pending = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending' && !underPersonsEnd(r)).map((r) => [r, heldProbe(r)]);
+    let timer = null;
+    const reads = Promise.all(pending.filter(([, p]) => Number.isInteger(p.pid)).map(([, p]) => readPathOf(p.pid, p.launch, facts, p.starttime)));
+    const closed = await Promise.race([reads.then(() => true, () => true), new Promise((r) => { timer = setTimeout(() => r(false), Math.max(1, deadline - now())); if (timer && timer.unref) timer.unref(); })]);
+    if (timer) clearTimeout(timer);
+    if (!closed) return { ok: false, code: 'answer_still_reading', error: ANSWER_WORDS.reading };
+    if (hub.kind !== 'doubt') return { ok: false, code: 'no_doubt', error: 'there is no question standing about this data folder' };   // an earlier answer came into force meanwhile
+    const old = hub.id, id = answer === 'copy' ? HMK.mintHubId() : old, prior = answer === 'copy' ? old : (hub.priorId || null);
+    const records = {};
+    for (const [rec, p] of pending) {
+      const v = HMK.recordProof(p, { myId: id, kind: 'mine', facts, priorId: prior, readsOver: true });
+      const other = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || null) : null;
+      records[rec.profileId] = { pid: Number.isInteger(p.pid) ? p.pid : null, start: p.starttime == null ? null : String(p.starttime), hub: v.own ? (v.stamp ? id : (p.hub || null)) : null, held: v.own ? null : { whose: v.whose, other, why: String(v.why || '') } };
     }
-    if (answer === 'copy') {
-      hubSay('answer-copy', `the person answered «a copy»: this data folder takes its own mark; what it held is judged by its own process facts`);
-      const released = await becomeCopy(); commit();
-      try { if (released.length) await adoptAll(new Set(released)); } finally { commit(); notify(); }
-      return { ok: true, kind: hub.kind, id: hub.id, released: released.length };
+    for (const rec of Object.values(reg.browsers)) if (answer === 'copy' && rec && rec.hub === old && !rec.held && byOwnHand(rec)) records[rec.profileId] = { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime), hub: id, held: null };   // the own hand (r10631 (1)): this life's launches take the answer's id
+    const token = `${Date.now().toString(36)}-${(++answerSeq).toString(36)}`;
+    reg.hubAnswer = { token, answer, id, prior, here: hub.here, from: answer === 'copy' ? (hub.oldPath || null) : null, at: now(), records };
+    dirty = true; commit();
+    hubSay(`answer-staged:${token}`, `the person answered «${answer === 'move' ? 'a move' : 'a copy'}»: staged in the registry (${Object.keys(records).length} record(s) decided) — in force once it is written`);
+    return { ok: true, token };
+  }
+  /** (3) THE ONE STEP INTO FORCE — run by the landing of the staged answer (or by a start that read it staged: atLoad). A replaced answer
+   *  (another token staged since) is never applied. The id file first (R7), the claim, then each record the answer decided whose identity
+   *  is still the one it decided on (never under a person's End), then the staged answer off the registry: the write that follows lands
+   *  them; a stop before it leaves the staged answer on disk, which the next start completes. → {state, released} */
+  function applyStaged(token, { atLoad = false } = {}) {
+    const s = reg.hubAnswer;
+    if (!s || (!atLoad && s.token !== token)) return { state: 'replaced', released: [] };
+    const old = hub.id;
+    writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) });
+    Object.assign(hub, { kind: 'mine', id: s.id, priorId: s.prior || null, oldPath: null, ...(s.answer === 'copy' ? { copiedFrom: s.from || null } : {}) });
+    if (!atLoad) makeClaim();
+    const released = [];
+    for (const [profileId, r] of Object.entries(s.records || {})) {
+      const rec = reg.browsers[profileId];
+      if (!rec || underPersonsEnd(rec)) continue;
+      const cur = rec.held ? { pid: rec.held.pid, start: rec.held.starttime } : { pid: rec.pid, start: rec.starttime };
+      if (r.pid != null && (cur.pid !== r.pid || String(cur.start == null ? '' : cur.start) !== String(r.start == null ? '' : r.start))) continue;   // another identity since: judged by the next load as any record
+      if (rec.held && rec.held.whose === 'pending') releaseHeldRecord(rec);
+      delete rec.foreign;
+      if (r.held) { if (!rec.held) HMK.holdRecord(rec, { why: r.held.why, whose: r.held.whose, other: r.held.other || null, at: now() }); }
+      else { if (r.hub) rec.hub = r.hub; if (!rec.held) released.push(profileId); }
     }
-    return { ok: false, code: 'bad_answer', error: 'the answer is «move» or «copy»' };
+    if (!atLoad && old && old !== s.id) for (const rec of Object.values(reg.browsers)) if (rec && rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = s.id; delete rec.foreign; }   // the own hand, to its end: a launch since the staging
+    delete reg.hubAnswer; dirty = true;
+    doubtItemDone(old);
+    hubSay(`answer-in-force:${s.token}`, `the person's answer «${s.answer === 'move' ? 'a move' : 'a copy'}» is IN FORCE${atLoad ? ' (completed at this start from what was staged)' : ''}: this VibeSpace holds ${s.id}; ${released.length} browser record(s) its own by the answer's verdict`);
+    return { state: 'applied', released };
+  }
+  /** (5), its first half: the id file and the claim of a staged answer, before the hub's verdict reads them — only this place's own staged
+   *  answer (a copy of this folder carrying another place's is never completed here: dropped at the read below) */
+  function stagedIdFirst(s) {
+    let here = dataDir; try { here = fs.realpathSync(dataDir); } catch { /* the path as handed */ }
+    if (!s || s.here !== here) return;
+    writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) });
+    hub.id = s.id; hub.here = here; makeClaim(); hub.id = null;
+  }
+  /** (5), its second half: the records of the staged answer, after the read and before the proof — what the stamp says is WHOSE a record
+   *  is; whether its browser still lives is judged by this start's ordinary facts (the proof and the reconcile), as for any record */
+  function completeStagedAtLoad() {
+    const s = reg.hubAnswer;
+    if (s && s.here === hub.here && hub.kind === 'mine' && hub.id === s.id) { applyStaged(null, { atLoad: true }); return; }
+    if (s && s.here !== hub.here) { delete reg.hubAnswer; dirty = true; hubSay('answer-not-here', `a staged answer of the data folder at ${s.here} was carried here (a copy of it): never completed here, dropped`); }
+  }
+  /** the doubt's For-you item, done once the answer is in force (its press may have read «not taken yet») */
+  function doubtItemDone(oldId) {
+    if (!oldId || !userTodos || typeof userTodos.idsWhere !== 'function' || typeof userTodos.setStatus !== 'function') return;
+    if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) { userTodos.whenRead(() => doubtItemDone(oldId), 'the doubt\'s item, done by its answer'); return; }   // For you held unread: done at its read
+    const key = `browser-hub-doubt:${oldId}`;
+    try { for (const id of userTodos.idsWhere((i) => i && i.status === 'open' && i.itemKey === key)) userTodos.setStatus(id, 'done', 'browser'); } catch (e) { log.warn?.(`[browser] the doubt's For-you item could not be marked done (${e && e.message}) — it stays open; a press on it answers that there is no question standing`); }
   }
   /** THE PERSON's END of a record set aside (r9826 (4): a person can always end their own browser) — the owner's press only, behind its
    *  confirm: what the held field names, each by pid + start checked again; nothing else. → {ok, ended: [{pid, result}]} */
@@ -1779,7 +1910,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const ids = [Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null, h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : null].filter(Boolean);
     // r10133 MUST 3 / (c): «unproven» (that number is no longer that process) counts as gone; a record with no recorded start answers
     // «unrecorded» — never «the number belongs to another process» — and keeps its End and its way on (close it there, or by hand)
-    for (const x of ids) { const r = x.start != null && String(x.start) !== '' ? await endProcess(x.pid, x.start, { termMs: 5000, site: 'the person\'s End of a browser set aside' }) : 'unrecorded'; ended.push({ pid: x.pid, result: r }); }
+    endingHeld.add(profileId); heldReading.delete(profileId);   // 主开发 r10783: NOTHING IS RELEASED UNDER A PERSON's HAND — no judging of this hold while its End runs
+    try { for (const x of ids) { const r = x.start != null && String(x.start) !== '' ? await endProcess(x.pid, x.start, { termMs: 5000, site: 'the person\'s End of a browser set aside' }) : 'unrecorded'; ended.push({ pid: x.pid, result: r }); } } finally { endingHeld.delete(profileId); }
     h.ended = { at: now(), result: ended.map((x) => `${x.pid}: ${x.result}`).join(', ') };
     log.warn?.(`[browser] ${profileId}: the person ENDED a browser set aside (${h.whose}${h.other ? `, ${h.other}` : ''}): ${h.ended.result}`);
     if (ended.every((x) => x.result === 'ended' || x.result === 'gone' || x.result === 'unproven')) { delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now(); rec.note = O.endedNote({ why: 'the person ended it (it was set aside)', at: now() }); }
@@ -1822,7 +1954,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function releasePending() {
     for (const rec of Object.values(reg.browsers)) {
       if (rec && rec.foreign === 'away') { delete rec.foreign; continue; }   // nothing alive and unsure while away: this hub's again once the move is proven
-      if (!rec || !rec.held || rec.held.whose !== 'pending') continue;
+      if (!rec || !rec.held || rec.held.whose !== 'pending' || underPersonsEnd(rec)) continue;   // 主开发 r10783: never under a person's End
       const h = rec.held; delete rec.held;
       for (const k of HMK.HELD_FIELDS) if (h[k] !== undefined) rec[k] = h[k];
       if (h.state !== undefined) rec.state = h.state;
@@ -1831,57 +1963,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     dirty = true;
     proveRecords();
   }
-  function moveHere() { hub.kind = 'mine'; hub.oldPath = null; writeIdDoc({ id: hub.id, path: hub.here }); makeClaim(); releasePending(); }
-  /** «a copy»: this folder takes its own mark. What THIS LIFE started meanwhile is restamped by its own hand (主开发 r10631 (1)); what an
-   *  EARLIER life left and the load held pending is judged by its own process facts, read OFF THE LOOP and bounded: this folder's ⇒
-   *  released and restamped; another place's ⇒ that VibeSpace's (its folder named); not read ⇒ held «not proven». → the released ids */
-  async function becomeCopy() {
-    const old = hub.id, from = hub.oldPath;
-    hub.id = HMK.mintHubId(); hub.kind = 'mine'; hub.copiedFrom = from; hub.oldPath = null; hub.priorId = old;
-    writeIdDoc({ id: hub.id, path: hub.here, prior: old }); makeClaim();
-    const facts = hubFactsOf(), restamped = [], released = [], earlier = [];
-    for (const rec of Object.values(reg.browsers)) {
-      if (!rec) continue;
-      if (rec.held && rec.held.whose === 'pending') { earlier.push(rec); continue; }
-      if (rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); }
-    }
-    for (const rec of earlier) {
-      const w = await earlierWitness(rec, facts);
-      if (!rec.held || rec.held.whose !== 'pending') continue;   // judged meanwhile (an End pressed during the read)
-      if (w.own === true) { releaseHeldRecord(rec); rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); released.push(rec.profileId); continue; }
-      if (w.own === false) { rec.held.whose = 'another'; rec.held.other = w.other || null; rec.held.why = w.other ? `its own process names the VibeSpace at ${w.other} (the person answered «a copy»)` : 'its own process names no folder of this VibeSpace (the person answered «a copy»)'; continue; }
-      rec.held.whose = 'unproven'; rec.held.other = null; rec.held.why = 'its own process facts could not be read at the answer: not read is never proven';
-    }
-    if (restamped.length) hubSay('copy-restamped', `${restamped.length} browser(s) are this VibeSpace's — started by it in this life, or proven by their own process facts: ${restamped.join(', ')}`);
-    dirty = true;
-    return released;
-  }
+  function moveHere() { hub.kind = 'mine'; hub.oldPath = null; writeIdDoc({ id: hub.id, path: hub.here, ...(hub.priorId ? { prior: hub.priorId } : {}) }); makeClaim(); releasePending(); }   // 主开发 r10773: a later move keeps the id it shared
   /** a held record back to the identity it was held over (the held-pending release's own steps) */
   function releaseHeldRecord(rec) {
     const h = rec.held; delete rec.held;
     for (const k of HMK.HELD_FIELDS) if (h[k] !== undefined) rec[k] = h[k];
     if (h.state !== undefined) rec.state = h.state;
     if (h.endedAt !== undefined) rec.endedAt = h.endedAt; else delete rec.endedAt;
-  }
-  /** 主开发 r10631 (1): what an EARLIER life left (held pending at the load): its own process — the driver's daemon names a config, the attach
-   *  road's Chrome writes into a file — against THIS folder, its path read off the loop. → { own: true | false | null, other } */
-  async function earlierWitness(rec, facts = hubFactsOf()) {
-    const h = rec.held || {}, attach = rec.launch === 'attach';
-    const id = attach && h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null;
-    if (!id || facts.alive(id.pid, id.start) !== true) return { own: null, other: null };
-    if (attach) {
-      const out = facts.outputOf(id.pid);
-      if (out == null) return { own: null, other: null };
-      if (!facts.namesHere(out)) return { own: false, other: HMK.dataFolderOfLineage({ output: out }) };
-      if (facts.sameOutput(id.pid, out) === null) await readPathOf(id.pid, 'attach', facts);
-      const same = facts.sameOutput(id.pid, out);
-      return { own: same, other: null };
-    }
-    const cfg = facts.configOf(id.pid);
-    if (!cfg) return { own: null, other: null };
-    if (facts.configHere(cfg) === null) await readPathOf(id.pid, 'driver', facts);
-    const here = facts.configHere(cfg);
-    return { own: here, other: here === false ? HMK.dataFolderOfLineage({ config: cfg }) : null };
   }
   /** lane engine-args-string: line `n` of a config the keeper wrote (under CONFIG_DIR only) — the driver's refusal names its file + line */
   const ownConfigLine = (f, n) => { const r = path.resolve(String(f)); if (!r.startsWith(CONFIG_DIR + path.sep)) return null; try { return fs.readFileSync(r, 'utf8').split('\n')[n - 1] || null; } catch { return null; } };
@@ -5074,7 +5162,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         commit();
         throw namedError('launch_failed', rec.lastError);
       }
-      rec.pid = info.pid; rec.starttime = await launchStart(info.pid); rec.socketDir = info.socketDir;   noteHandStart(rec);   // 主开发 r10631 (1): this life's own launch, by its own hand
+      rec.pid = info.pid; rec.starttime = await launchStart(info.pid); rec.socketDir = info.socketDir;   if (!adopted) noteHandStart(rec);   // 主开发 r10631 (1) / r10773 R1: noted only where this hand STARTED it (a daemon found answering is adopted, proven like any other)
       if (info.pid && rec.starttime == null && F.startsReadable()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = unrecordedLaunch(info.pid); commit(); throw namedError('launch_failed', rec.lastError); }
       // verify r2 (H1): an ADOPTED daemon runs the CLI it says; a launched one is cross-checked against its own answer
       if (adopted || !rec.cli || (info.version && info.version !== rec.cli.version)) { const cd = cliOfDaemon(info); rec.cli = cd || rec.cli || null; if (cd && cd.path) cliKeptByLaunch(rec); } // B-7a30: the daemon's own program (/proc/<pid>/exe) is its answer

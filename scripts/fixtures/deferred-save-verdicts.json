@@ -975,8 +975,11 @@
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > setEnvironment · commit()",
-  "verdict": "none",
-  "why": "read at the next start only"
+  "verdict": "waits",
+  "why": "the person's own setting answers once it landed (主开发 r10882, the sweep): it is read at the next start, which is exactly what a restart before the landing would lose",
+  "at": "src/routes/browser.js:if (r.ok) return landedOf(k).then((L) => res.status(200).json({ ...r, ...(L && L.landed ? {} : FINISHES) }));",
+  "branch": "src/routes/browser.js:...(L && L.landed ? {} : FINISHES)",
+  "stops": "the person's «saved»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > moveProxyPassword · save()",
@@ -1329,17 +1332,23 @@
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > answerHubDoubt · commit()",
   "verdict": "none",
-  "why": "the next start judges again"
+  "why": "the adoption only; boot adopts again"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > endHeld · dirty = true",
-  "verdict": "none",
-  "why": "the next start judges again"
+  "verdict": "waits",
+  "why": "the person's End answers once the record landed (主开发 r10882, the sweep): an End that did not end everything is the person's hand, its mark on disk before «ended»",
+  "at": "src/routes/browser.js:try { const r = await k.endHeld(req.params.id); if (r.ok) return landedOf(k).then((L) => res.json({ ok: true, ended:",
+  "branch": "src/routes/browser.js:...(L && L.landed ? {} : FINISHES)",
+  "stops": "the person's «ended»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > endHeld · commit()",
-  "verdict": "none",
-  "why": "the next start judges again"
+  "verdict": "waits",
+  "why": "the person's End answers once the record landed (主开发 r10882, the sweep): an End that did not end everything is the person's hand, its mark on disk before «ended»",
+  "at": "src/routes/browser.js:try { const r = await k.endHeld(req.params.id); if (r.ok) return landedOf(k).then((L) => res.json({ ok: true, ended:",
+  "branch": "src/routes/browser.js:...(L && L.landed ? {} : FINISHES)",
+  "stops": "the person's «ended»: it says it finishes on landing"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > releasePending · dirty = true",
@@ -1347,18 +1356,34 @@
   "why": "the next start judges again"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > becomeCopy · dirty = true",
-  "verdict": "none",
-  "why": "the next start judges again"
- },
- {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > readPaths · dirty = true",
-  "verdict": "none",
-  "why": "the next start judges again"
- },
- {
   "key": "browser-keeper · src/server/browser-keeper.js · create > proveRecords · dirty = true",
   "verdict": "none",
-  "why": "a copy's hold outlives its restart"
+  "why": "the next load judges it again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > stageAnswer · dirty = true",
+  "verdict": "rides",
+  "why": "the staged answer, not in force: its step into force (applyStaged) rides this landing, and the person's reply waits for it under one bound (主开发 r10882)",
+  "crash": "the doubt stands, or a start completes the staged answer",
+  "readers": "no door reads a staged answer; the reply waits its landing",
+  "at": "src/server/browser-keeper.js:const L = await rideLanding(() => applyStaged(st.token), { what: 'the person\\'s answer about this data folder'"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > stageAnswer · commit()",
+  "verdict": "rides",
+  "why": "the staged answer, not in force: its step into force (applyStaged) rides this landing, and the person's reply waits for it under one bound (主开发 r10882)",
+  "crash": "the doubt stands, or a start completes the staged answer",
+  "readers": "no door reads a staged answer; the reply waits its landing",
+  "at": "src/server/browser-keeper.js:const L = await rideLanding(() => applyStaged(st.token), { what: 'the person\\'s answer about this data folder'"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > applyStaged · dirty = true",
+  "verdict": "none",
+  "why": "a start completes the staged answer"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > completeStagedAtLoad · dirty = true",
+  "verdict": "none",
+  "why": "a copy's carried answer, dropped"
  }
 ]

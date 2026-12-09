@@ -354,23 +354,24 @@ const pairCensus = (files) => {
   ok(plantedAsk.filter(([r, t]) => /vibespace-hub|\bHUB_MARK\b|\bhubSwitch\(|\bhubMarksOf\(/.test(t) && /^src\/(routes\/|agent-routes|auth)/.test(r)).length === 1, 'CONTROL (planted): a route that takes the id as who asks is found by the same search — RED');
 }
 
-// ── 主开发 r10631 (1): WHAT A HUB STARTED IN THIS LIFE IT KNOWS BY ITS OWN HAND — every local launch site notes the identity it started
-// (both roads, and a road added later): a place where a record takes the identity it launched (`rec.starttime = await launchStart(`)
-// notes it within its next lines, or the census names it ──
+// ── 主开发 r10631 (1) / r10773 R5: WHAT A HUB STARTED IN THIS LIFE IT KNOWS BY ITS OWN HAND — THE CENSUS IS OVER THE LAUNCH CALLS THEMSELVES
+// (the driver's `rt.launch`, the attach road's `ATL.spawnChrome`, and any launcher added later under the same names): each is followed,
+// before the next launch call and within its own lines, by the note of its own hand (`noteHandStart(rec)`), or the census names it ──
 {
+  const LAUNCH = /await (?:rt\.launch|ATL\.spawnChrome)\(/g;
   const handCensus = (text) => {
-    const out = [];
-    for (const m of text.matchAll(/rec\.starttime = await launchStart\(/g)) {
-      let end = m.index; for (let n = 0; n < 4 && end >= 0; n++) end = text.indexOf('\n', end + 1);
-      if (!/\bnoteHandStart\(rec\)/.test(text.slice(m.index, end < 0 ? text.length : end))) out.push(text.slice(m.index, m.index + 90));
-    }
-    return out;
+    const at = [...text.matchAll(LAUNCH)].map((m) => m.index), out = [];
+    at.forEach((i, n) => {
+      let end = i; for (let l = 0; l < 60 && end >= 0; l++) end = text.indexOf('\n', end + 1);
+      const stop = Math.min(n + 1 < at.length ? at[n + 1] : text.length, end < 0 ? text.length : end);
+      if (!/\bnoteHandStart\(rec\)/.test(text.slice(i, stop))) out.push(text.slice(i, i + 90));
+    });
+    return { calls: at.length, missing: out };
   };
-  const sites = (ks.match(/rec\.starttime = await launchStart\(/g) || []).length;
-  ok(sites >= 3 && handCensus(ks).length === 0, `主开发 r10631 (1) THE OWN HAND's CENSUS: every launch site that records the identity it started (${sites}: the conversation's and the named start's daemons, the attach road's Chrome) notes it by the hub's own hand`, handCensus(ks));
-  ok(handCensus("      rec.pid = r.pid; rec.starttime = await launchStart(r.pid);\n      rec.socketDir = so.dir;\n      commit();\n").length === 1, 'CONTROL (planted): a launch site that records its identity and does not note it is named by the same census');
+  const H = handCensus(ks);
+  ok(H.calls >= 3 && H.missing.length === 0, `主开发 r10773 R5 THE OWN HAND's CENSUS, over the launch calls themselves: each of the ${H.calls} (the conversation's and the named start's rt.launch, the attach road's ATL.spawnChrome) is followed by the note of its own hand before the next`, H.missing);
+  ok(handCensus("        const r = await rt.launch(null, { idleMs: 1 });\n        rec.pid = r.pid; rec.starttime = await launchStart(r.pid);\n        commit();\n").missing.length === 1, 'CONTROL (planted): a launch call whose identity is recorded and never noted is named by the same census');
 }
-
 fs.rmSync(S, { recursive: true, force: true });
 console.log(`\n${fail ? '✗' : '✓'} test-browser-keeper: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

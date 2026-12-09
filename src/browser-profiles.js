@@ -1435,6 +1435,19 @@ function capFactsOf(f) {
   if (Array.isArray(f.initialGroupIds)) o.initialGroupIds = f.initialGroupIds.map((x) => s(x, 120)).filter(Boolean).slice(0, 50);
   return o;
 }
+/** row B-456e (主开发 r10882): a staged answer of the person about this data folder, its shape checked (a bad one is dropped: never applied) */
+function stagedHubAnswerOf(v) {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  const word = (x, n) => typeof x === 'string' && x.length > 0 && x.length <= n;
+  if (!o || !word(o.token, 64) || (o.answer !== 'move' && o.answer !== 'copy') || !word(o.id, 96) || !word(o.here, 4096) || !o.here.startsWith('/')) return null;
+  const recs = {};
+  for (const [k, r] of Object.entries(o.records && typeof o.records === 'object' && !Array.isArray(o.records) ? o.records : {})) {
+    if (!isProfileId(k) || !r || typeof r !== 'object') continue;
+    const held = r.held && typeof r.held === 'object' && (r.held.whose === 'another' || r.held.whose === 'unproven') ? { whose: r.held.whose, other: word(r.held.other, 4096) ? r.held.other : null, why: word(r.held.why, 4000) ? r.held.why : '' } : null;
+    recs[k] = { pid: Number.isInteger(r.pid) ? r.pid : null, start: r.start == null ? null : String(r.start), hub: word(r.hub, 96) ? r.hub : null, held };
+  }
+  return { token: o.token, answer: o.answer, id: o.id, prior: word(o.prior, 96) ? o.prior : null, here: o.here, from: word(o.from, 4096) ? o.from : null, at: Number.isFinite(Number(o.at)) ? Number(o.at) : 0, records: recs };
+}
 function normalizeRegistry(doc) {
   const d = doc && typeof doc === 'object' ? doc : {};
   const list = (v, pred) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && pred(x)) : []);
@@ -1474,6 +1487,9 @@ function normalizeRegistry(doc) {
     // lane profile-lock-roll (L1): the hostname of the machine that WROTE this file (stamped at every save) — the legacy
     // witness for a record from before the per-launch `host`: a lock naming it is a lock this registry's own keeper left
     host: typeof d.host === 'string' && d.host.trim() ? d.host.trim() : null,
+    // row B-456e (主开发 r10882): THE PERSON's ANSWER STAGED — written, NOT IN FORCE; read only by the keeper's answer (its step into force, a
+    // start's completion): every other reader reads the doubt as it stood. Kept only when present (a registry without one is unchanged)
+    ...((x) => (x ? { hubAnswer: x } : {}))(stagedHubAnswerOf(d.hubAnswer)),
     // verify r4 (S26b): the launch hosts per DIRECTORY — the lineage that outlives a retired record (bounded; the keeper prunes
     // directories that are gone at load)
     //  verify r5 (S35): the bound keeps the NEWEST by `at` (never the last by insertion order); (S32a) the inode witness rides along

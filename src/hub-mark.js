@@ -168,17 +168,27 @@ function settledKind(kind) { return kind === 'mine' || kind === 'new'; }
  *  (becomeCopy makes it «mine»). «doubt», «away» and «twice» write none and believe none: there the id is SHARED with another place.
  *  NOT the record's proof (settledKind decides that: a copy still adopts nothing unstamped). PURE. */
 function ownIdKind(kind) { return kind === 'mine' || kind === 'new' || kind === 'copy'; }
-/** 主开发 r10631: a record stamped with the id this folder SHARED with the one it was copied from (its prior id) is told by its own process
- *  facts, never by that stamp (both folders held it): another folder's ⇒ that VibeSpace's, its folder named; THIS folder's ⇒ NOT PROVEN —
- *  this folder's own from a doubt, or THE LIMIT's moved original's from before its move, which no fact here tells apart; not read ⇒ the
- *  path read off the loop (foreign 'path'), then not proven. PURE. */
-function sharedStampProof(r, facts, pidLive, browserLive) {
-  const why = 'stamped with the id this folder shared before it became a copy';
+/** 主开发 r10773 MUST 2 — THE ONE VERDICT, under a folder KNOWN a copy (judged a copy at its load, or by the person's answer; in every later
+ *  life by the id it shared, kept as `prior`): what an earlier life or another hub left, UNSTAMPED or stamped with that shared id, is told
+ *  by its own process facts, never by the stamp (both folders held it) — the load, the answer «a copy», the answer «mine» and the reads'
+ *  close all ask THIS function. The attach road: the link names THIS folder ⇒ THE SAME FILE decides (its Chrome holds open the file at this
+ *  folder's own place: a moved original's holds its file in the MOVED folder, so the same file tells the two apart — this folder's own);
+ *  another folder named ⇒ that VibeSpace's; none ⇒ not proven. The driver road: a config path cannot tell a moved original from this
+ *  folder's own earlier life (THE LIMIT, r10639) ⇒ «not proven», never adopted on words; another folder named ⇒ that VibeSpace's; none,
+ *  or not read ⇒ not proven (the path read off the loop first: foreign 'path'). PURE. */
+function copyFactsProof(r, facts, pidLive, browserLive) {
+  const why = isHubId(r.hub) ? 'stamped with the id this folder shared before it became a copy' : 'unstamped, under a copy';
+  if (facts.procless) return { own: false, whose: 'unproven', why: `${why}; no process facts on this machine: not proven` };
   if (r.launch === 'attach') {
-    const pid = r.browser && Number.isInteger(r.browser.pid) && browserLive === true ? r.browser.pid : pidLive === true ? r.pid : null;
-    const out = pid != null ? facts.outputOf(pid) : null;
+    const b = r.browser && Number.isInteger(r.browser.pid) && browserLive === true ? { pid: r.browser.pid, start: r.browser.starttime } : pidLive === true ? { pid: r.pid, start: r.starttime } : null;
+    const out = b ? facts.outputOf(b.pid) : null;
     if (out == null) return { own: false, whose: 'unproven', why: `${why}; its output could not be read: not read is never proven` };
-    if (typeof facts.namesHere === 'function' && facts.namesHere(out)) return { own: false, whose: 'unproven', why: `${why}, and it writes into THIS folder: this folder's own from a doubt, or a moved original's from before its move (the limit) — not proven` };
+    if (typeof facts.namesHere === 'function' && facts.namesHere(out)) {
+      const same = facts.sameOutput(b.pid, out, b.start);
+      if (same === null) return { own: true, stamp: false, foreign: 'path', why: `${why}; its output names this folder: the file it holds open is read off the loop at this start` };
+      if (same === true) return { own: true, stamp: true, why: `${why}; its Chrome holds open THE FILE at this folder's own place (a moved original's holds its file in the moved folder): this folder's own` };
+      return { own: false, whose: 'unproven', why: `${why}; its output names this folder, but the file it holds open is not the one here now: not proven` };
+    }
     return dataFolderOfLineage({ output: out }) ? { own: false, whose: 'another', lineage: { output: out }, why: `${why}; its Chrome writes into ${out}` } : { own: false, whose: 'unproven', why: `${why}; its output names no VibeSpace's data folder` };
   }
   if (pidLive !== true) return { own: false, whose: 'unproven', why: `${why}; its daemon's start was not recorded or could not be read` };
@@ -189,7 +199,7 @@ function sharedStampProof(r, facts, pidLive, browserLive) {
   if (here === true) return { own: false, whose: 'unproven', why: `${why}, and its daemon names THIS folder's config: this folder's own from a doubt, or a moved original's from before its move (the limit) — not proven` };
   return dataFolderOfLineage({ config: cfg }) ? { own: false, whose: 'another', lineage: { config: cfg }, why: `${why}; its daemon names ${cfg}` } : { own: false, whose: 'unproven', why: `${why}; its daemon's config names no VibeSpace's data folder` };
 }
-function recordProof(rec, { myId, kind, facts, priorId = null }) {
+function proofOf(rec, { myId, kind, facts, priorId = null }) {
   const r = rec || {};
   const hasPid = Number.isInteger(r.pid) && r.pid > 0, hasBrowser = !!(r.browser && Number.isInteger(r.browser.pid));
   const pidLive = hasPid ? facts.alive(r.pid, r.starttime) : false;
@@ -201,9 +211,11 @@ function recordProof(rec, { myId, kind, facts, priorId = null }) {
   // r10133 MUST 2: while the verdict is NOT settled (away, the doubt), a dead record stamped with THIS id is foreign too, as the unstamped
   // one is — the shared id proves nothing until a move is proven (releasePending lifts it) or the person answers
   if (pidLive === false && browserLive === false) return { own: true, stamp: settled && !isHubId(r.hub), foreign: (isHubId(r.hub) && r.hub !== myId) || !settled ? kind : null, why: 'its processes are gone: nothing to prove' };
-  if (isHubId(r.hub) && r.hub !== myId && isHubId(priorId) && r.hub === priorId) return sharedStampProof(r, facts, pidLive, browserLive);   // 主开发 r10631
+  const copy = kind === 'copy' || isHubId(priorId);   // 主开发 r10773: a folder KNOWN a copy — at its load, or by the answer (its prior id kept)
+  if (copy && isHubId(r.hub) && r.hub !== myId && r.hub === priorId) return copyFactsProof(r, facts, pidLive, browserLive);   // the shared stamp: by its facts
   if (isHubId(r.hub) && r.hub !== myId) return { own: false, whose: 'another', why: `stamped with another VibeSpace (${r.hub})` };
   if (isHubId(r.hub) && kind !== 'away') return { own: true, stamp: false, why: 'stamped with this hub' };
+  if (copy && !isHubId(r.hub)) return copyFactsProof(r, facts, pidLive, browserLive);   // 主开发 r10773: unstamped under a copy — the one verdict
   if (!settled) return kind === 'copy' ? { own: false, whose: 'unproven', why: 'a copy beside a live VibeSpace adopts nothing unstamped' } : { own: false, whose: 'pending', why: 'held while the old place is unsure (nothing is adopted until a move is proven or the person answers)' };
   if (facts.procless) return { own: true, stamp: true, why: 'no process facts on this machine: adopted as the release adopts it, once, and stamped (a limit, in the kb)' };
   if (pidLive === true || pidLive === null) {   // alive, or its identity unreadable (no start recorded): the process's own fact decides
@@ -212,7 +224,7 @@ function recordProof(rec, { myId, kind, facts, priorId = null }) {
       if (out == null) return { own: false, whose: 'unproven', why: 'its output could not be read: not read is never proven' };
       // 主开发 r10448 (3): judged by the link's own WORDS first — only a link naming this folder is followed to its file, and that read is
       // made off the loop (the keeper's path reads, bounded): until it is read the record is this hub's to act on by NO identity
-      const same = typeof facts.namesHere === 'function' && !facts.namesHere(out) ? false : facts.sameOutput(r.pid, out);
+      const same = typeof facts.namesHere === 'function' && !facts.namesHere(out) ? false : facts.sameOutput(r.pid, out, r.starttime);
       if (same === null) return { own: true, stamp: false, foreign: 'path', why: 'its output names this data folder: the file it holds open is read off the loop at this start' };
       if (same === true) return { own: true, stamp: true, why: 'its Chrome holds open the file at this data folder\'s own place (the same file, 主开发 r10248 (1))' };
       // r10133 (c): ANOTHER VibeSpace only when its output is a file under a data folder's browser-env; anything else (a pipe, a socket,
@@ -235,6 +247,13 @@ function recordProof(rec, { myId, kind, facts, priorId = null }) {
   }
   // its daemon gone (or unknown) and its Chrome alive: a driver-road Chrome carries no fact of its hub (the driver scrubs its env)
   return { own: false, whose: 'unproven', why: pidLive === null || browserLive === null ? 'its process cannot be told: unproven' : 'its Chrome runs with its daemon gone: no fact names its VibeSpace' };
+}
+/** 主开发 r10773 MUST 2 — ONE VERDICT, the reads' close too: a record the proof left waiting for its path read (foreign 'path') when the
+ *  reads are OVER (each answered, its bound passed, or a storage root refused) is «not proven» — said HERE, never by a line of a caller's
+ *  own (r10631 S1: not read is never proven). Whoever asks (the load, the answers, the reads' close) asks this one function. PURE. */
+function recordProof(rec, opts = {}) {
+  const v = proofOf(rec, opts);
+  return v.foreign === 'path' && opts.readsOver === true ? { own: false, whose: 'unproven', why: 'its own process facts could not be read at this start: not read is never proven' } : v;
 }
 
 /** The other data folder a lineage names: `<data>/browser-env/…` ⇒ `<data>`; else null. */

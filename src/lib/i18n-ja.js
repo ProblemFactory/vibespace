@@ -18395,6 +18395,9 @@ export default {
   "This VibeSpace takes its own mark; those browsers stay the other VibeSpace's": "この VibeSpace は自分のマークを持ちます。それらのブラウザーはもう一方の VibeSpace のものです",   // row B-456e U1 (lane bl-vault)
   "This VibeSpace takes its browsers back": "この VibeSpace がブラウザーを引き取りました",   // row B-456e U1 (lane bl-vault)
   "This VibeSpace keeps its own mark": "この VibeSpace は自分のマークを使います",   // row B-456e U1 (lane bl-vault)
+  "Not taken yet: this VibeSpace is still reading which of its browsers are its own. Nothing changed; asking again is safe.": "まだ反映されていません：この VibeSpace は、どのブラウザが自分のものかをまだ読み取っています。何も変わっていません。もう一度答えても安全です。",
+  "Not taken yet: the answer is being written and the storage is slow. Nothing changed; it comes into force by itself once it is written, and asking again is safe (a new answer replaces it).": "まだ反映されていません：回答を書き込み中で、ストレージが遅くなっています。何も変わっていません。書き込まれると自動的に反映されます。もう一度答えても安全です（新しい回答がこれを置き換えます）。",
+  "A newer answer replaced this one before it was written — the newer one is the one that counts.": "書き込まれる前に、より新しい回答がこの回答を置き換えました——新しい回答が有効です。",
   "The answer was not taken": "回答は受け付けられませんでした",   // row B-456e U1 (lane bl-vault)
   "Its VibeSpace: {folder}": "その VibeSpace：{folder}",   // row B-456e U1 (lane bl-vault)
   "Another VibeSpace's browser — set aside here; stop it there, or End it here when that VibeSpace is gone": "別の VibeSpace のブラウザー — ここでは保留中です。そちらで停止するか、その VibeSpace がもう無い場合はここで終了してください",   // row B-456e U1 (lane bl-vault)
