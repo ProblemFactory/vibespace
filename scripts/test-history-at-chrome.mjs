@@ -328,7 +328,9 @@ try {
   const rounds = await pageUp(E.S0, 'Question 1 of e:');
   const urls = (await asksOf(tE)) || [];
   const index = urls.filter((u) => u.includes('/api/session-messages') && /[?&]offset=/.test(u));
-  const gap = urls.filter((u) => u.includes('/api/session-history-gap') && !u.includes('fullturnmap=') && !u.includes('info=1'));
+  // the train's E4 walk ask (`walk=1`: fire-and-forget, it starts the hub's walk of the pass at the person's first turn toward older
+  // history — on the first wheel, before the first page) is no PAGE ask: the page road's order is judged without it
+  const gap = urls.filter((u) => u.includes('/api/session-history-gap') && !u.includes('fullturnmap=') && !u.includes('info=1') && !u.includes('walk=1'));
   const byId = gap.filter((u) => /[?&]at=1/.test(u) && /[?&]before=/.test(u)), byLine = gap.filter((u) => /[?&]at=1/.test(u) && /[?&]endLine=/.test(u));
   check(`E: REAL wheel gestures page it to its FIRST message (${rounds} rounds) with NO index ask on the wire (${index.length}); its older pages ask the road — ${byId.length} by the anchor's id, then ${byLine.length} by line — each with the stamp's sid`,
     Number.isInteger(rounds) && index.length === 0 && byId.length === 1 && byLine.length >= 1 && gap.indexOf(byId[0]) === 0 && gap.every((u) => /[?&]sid=/.test(u)), { rounds, index: index.slice(0, 3), gap: gap.slice(0, 4) });
@@ -938,7 +940,8 @@ try {
   const fIndex = await waitFor('F\'s older page', async () => { const u = await asksOf(tF); return (u || []).find((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)) || null; }, 30000, 200);
   const fRoad = ((await asksOf(tF)) || []).filter((u) => /[?&]at=1/.test(u));
   check(`F (the rollback, r9141 (4)): with history.rangeCards OFF (set: ${off}) the attach answer says historyAt ${F.ans && F.ans.historyAt} and the older page is an INDEX ask — the CONTROL: the wire's witness sees one when one is made`, off === true && !!F.ans && F.ans.historyAt === false && !!fIndex && fRoad.length === 0, { fIndex, fRoad });
-  const errs = String(hub.log() || '').split('\n').filter((l) => /TypeError|ReferenceError|history-at.*fail/.test(l));
+  // the scratch root's own name (`…/vs-history-at-…`) never reads as a failure of the road (a canary line naming a path under it)
+  const errs = String(hub.log() || '').split('\n').filter((l) => /TypeError|ReferenceError|history-at.*fail/.test(l.split(root).join('<root>')));
   check('the hub said no failure', errs.length === 0, errs.slice(0, 3));
 } catch (e) {
   failed++; console.error('  ✗ the suite threw: ' + String(e && e.stack || e).slice(0, 800));
