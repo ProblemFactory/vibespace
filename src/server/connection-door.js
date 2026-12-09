@@ -12,12 +12,18 @@
 //     tool's sign-in (the hub never reads it: U1's law), never a vault entry.
 //   · THE ASK CARRIES THE CONNECTION's ID AND NOTHING OF THE COMMAND (r10733 law 3): no route reads a body or a query field; the agent's
 //     command line never reaches the hub, a journal line or a card (the record of use is U4's, ruled there).
-//   · A RUN: the verdict, then — only when the last reading SAYS signed out — `approval_needed` (unknown never blocks); else the answer
-//     hands the declared plain names (their values as this hub holds them, the names U2's own runs keep: no secret-shaped name passes
-//     the model) for the CLI's own child. After the command's non-zero exit the CLI reports it (`failed`): judged again, one status read
-//     at most a minute (the engine's), the ONE card when the reading is not «signed in», and the conversation joins the waiters (U5
-//     wakes them). `request` files or reuses the one card and waits for nobody. NO TURN IS STARTED HERE (r10733: no spend reason).
+//   · A RUN: the verdict, then — only when the last reading SAYS signed out — `approval_needed` (unknown never blocks); else THE
+//     HAND-OUT (r10799 / r10802): the declared names through THE ONE RULE (CM.declaredValues — the write, U2's two runs and this ask it,
+//     r10800 R2), their values as this hub holds them; a VALUE the shapes module masks is NEVER handed — the run is refused by name
+//     (`value_held_back`: the conversation asks the user to change the declaration) and the names held back are noted on the row (the
+//     store's ONE writer, once a name, NEVER the value). After the command's non-zero exit the CLI reports it (`failed`): judged again,
+//     one status read at most a minute (the engine's), a card only where the reading SAYS signed out, and the conversation is noted
+//     among the waiters (nothing wakes them yet: U5). `request` files the one card naming the conversation that asks; nobody waits.
+//     A conversation on a paired machine gets ONE answer before the store is read, whatever the id (r10800 R8). NO TURN IS STARTED
+//     HERE (r10733: no spend reason).
 const GM = require('../grant-model.js');
+const CM = require('../connection-model.js');
+const SS = require('../secret-shapes.js');
 const R = require('../window-reach.js');
 const PRINCIPAL = require('../browser-job-principal.js');
 const { addressableId, liveForkPending } = require('../claude-lock-capture.js');
@@ -25,7 +31,7 @@ const { sameToken } = require('../pairing-token.js');
 
 const DOOR = 'connection';
 const STATUS = Object.freeze({ connections_off: 409, store_unreadable: 503, grants_unreadable: 503, no_such_connection: 404, connection_hub_only: 409,
-  not_granted: 403, approval_needed: 409, session_token_required: 401, unavailable: 503, job_not_running: 409, job_no_owner: 409, owner_not_running: 409 });
+  not_granted: 403, approval_needed: 409, value_held_back: 409, session_token_required: 401, unavailable: 503, job_not_running: 409, job_no_owner: 409, owner_not_running: 409 });
 /** what to do, per refusal — said with it (r10733 law 1) */
 const WAY = Object.freeze({
   connections_off: 'the user turns on «Connections» in Settings (Integration); nothing was run',
@@ -35,9 +41,11 @@ const WAY = Object.freeze({
   connection_hub_only: 'a connection\'s tool and its sign-in are on the VibeSpace machine: run it from a conversation on that machine',
   not_granted: 'the user chooses which conversations a connection serves: ask them to choose this one; nothing was run',
   approval_needed: 'its last reading says it is signed out: vibespace-connection request <id> asks the user to sign in; nothing was run',
+  value_held_back: 'ask the user to change the connection\'s declaration (that name, or the value VibeSpace runs with) — a value that reads as a secret is never handed; nothing was run',
   session_token_required: 'run it inside a VibeSpace conversation or a Background Work job',
   job_not_running: 'only a running job may ask', job_no_owner: 'create the job from a conversation', owner_not_running: 'the user resumes this job\'s conversation; the job\'s next call is judged again',
 });
+const HUB_ONLY = 'this conversation runs on a paired machine; a connection\'s tool runs on the VibeSpace machine';
 const STATE = (lr) => (!lr ? 'unknown' : lr.signedIn === true ? 'signed in' : lr.signedIn === false ? 'signed out' : 'unknown');
 
 function create({ app = null, activeSessions, getStore, getEngine = () => null, getGrants, getJobs = () => null, groupsOf = null, lineageOf = null,
@@ -82,11 +90,11 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
   /** THE VERDICT (r10733 law 1: at every call, failing closed) → { ok, row } | a refusal */
   function judge(connectionId, c) {
     if (!on()) return no('connections_off', 'Connections are off in this VibeSpace\'s settings');
+    if (c.s && c.s.host) return no('connection_hub_only', HUB_ONLY);   // r10800 R8: ONE answer for a paired machine, before the store is read, whatever the id
     const store = (() => { try { return getStore(); } catch { return null; } })();
     if (!store || (typeof store.readable === 'function' && store.readable() !== true)) return no('store_unreadable', 'the declared connections cannot be read right now');
     const row = store.get(String(connectionId || ''));
     if (!row) return no('no_such_connection', 'no connection by that id');
-    if (c.s && c.s.host) return no('connection_hub_only', 'this conversation runs on a paired machine; a connection\'s tool runs on the VibeSpace machine');
     const grants = (() => { try { return getGrants(); } catch { return null; } })();
     let rows = null;
     try { rows = grants && typeof grants.rowsFor === 'function' ? grants.rowsFor(DOOR, row.id) : null; } catch { rows = null; }
@@ -97,18 +105,31 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
   }
   /** the declared fields of a connection — never the tool's raw answer */
   const fieldsOf = (row) => { const lr = row.lastReading || null; return { id: row.id, label: row.label, state: STATE(lr), expiresAt: lr && Number.isFinite(lr.expiresAt) ? lr.expiresAt : null, asOf: lr && Number.isFinite(lr.asOf) ? lr.asOf : null }; };
-  /** the declared plain names handed to the CLI's child: their values as this hub holds them (U2's runs keep the same names) */
-  const namesOf = (row) => { const o = {}; for (const n of Array.isArray(row.env) ? row.env : []) if (Object.prototype.hasOwnProperty.call(env, n) && typeof env[n] === 'string') o[n] = env[n]; return o; };
+  /** a VALUE the tree's one shapes module masks (a word inside a URL, a pasted credential under a plain name); a judge that throws
+   *  holds the value back (failing closed) */
+  const masked = (v) => { try { return SS.redactSecrets(v, { runs: true }).redacted > 0 || SS.hasTokenShape(v); } catch { return true; } };
+  /** THE HAND-OUT (r10799 / r10800 / r10802): the declared names through THE ONE RULE, their values as this hub holds them; a value
+   *  that reads as a secret is NEVER handed, and the names held back are noted on the row (the store's ONE writer, once a name, NEVER
+   *  the value; none held back clears it) → { env } | { held: [names] } */
+  function handOut(row) {
+    const { values } = CM.declaredValues(row, env);
+    const held = Object.keys(values).filter((n) => masked(values[n]));
+    try { const st = getStore(); if (st && typeof st.noteHeldBack === 'function') st.noteHeldBack(row.id, held.map((name) => ({ name, why: CM.HELD_WHY[0] }))); } catch (e) { log.warn(`[connections] the held-back names could not be noted: ${e && e.message}`); }
+    return held.length ? { held } : { env: values };
+  }
   const conversationOf = (c) => addressableId(c.s) || null;
+  /** the conversation's name as THIS hub holds it (the sidebar's) — never a word the agent sent (r10800 R4) */
+  const conversationNameOf = (c) => String((c.s && (c.s.name || c.s.webuiName)) || c.id || '');
 
   const api = {
     /** the connections open to this caller (each judged now) */
     list(c) {
       if (!on()) return no('connections_off', 'Connections are off in this VibeSpace\'s settings');
+      if (c.s && c.s.host) return no('connection_hub_only', HUB_ONLY);   // r10800 R8: before the store is read
       const store = (() => { try { return getStore(); } catch { return null; } })();
       if (!store || (typeof store.readable === 'function' && store.readable() !== true)) return no('store_unreadable', 'the declared connections cannot be read right now');
       const out = [];
-      for (const r of (store.list().connections || [])) { const v = judge(r.id, c); if (v.ok) out.push(fieldsOf(v.row)); else if (v.code === 'grants_unreadable' || v.code === 'connection_hub_only') return v; }
+      for (const r of (store.list().connections || [])) { const v = judge(r.id, c); if (v.ok) out.push(fieldsOf(v.row)); else if (v.code === 'grants_unreadable') return v; }
       return { ok: true, connections: out };
     },
     status(id, c) { const v = judge(id, c); return v.ok ? { ok: true, connection: fieldsOf(v.row) } : v; },
@@ -117,23 +138,25 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
       const v = judge(id, c);
       if (!v.ok) return v;
       if (v.row.lastReading && v.row.lastReading.signedIn === false) return no('approval_needed', 'its last reading says it is signed out');
-      return { ok: true, connection: fieldsOf(v.row), env: namesOf(v.row) };
+      const h = handOut(v.row);
+      if (h.held) return no('value_held_back', `the value VibeSpace holds for «${h.held.join('», «')}» reads as a secret, so it is never handed to a run`);
+      return { ok: true, connection: fieldsOf(v.row), env: h.env };
     },
-    /** after the command's non-zero exit: judged again; the engine reads (≤ 1 a minute), the ONE card when not «signed in», a waiter */
+    /** after the command's non-zero exit: judged again; the engine reads (≤ 1 a minute), a card only where it SAYS signed out, a waiter */
     async failed(id, c) {
       const v = judge(id, c);
       if (!v.ok) return v;
       const engine = getEngine();
       if (!engine || typeof engine.agentReport !== 'function') return { ok: true, connection: fieldsOf(v.row), carded: false };
-      return engine.agentReport(v.row.id, { kind: 'failed', conversation: conversationOf(c) });
+      return engine.agentReport(v.row.id, { kind: 'failed', conversation: conversationOf(c), conversationName: conversationNameOf(c) });
     },
-    /** the agent asks the person to look: the ONE card (filed or reused); nobody waits */
+    /** the agent asks the person to look: the ONE card, naming the conversation that asks; nobody waits */
     async request(id, c) {
       const v = judge(id, c);
       if (!v.ok) return v;
       const engine = getEngine();
       if (!engine || typeof engine.agentReport !== 'function') return no('unavailable', 'the connection engine is not ready — retry shortly');
-      return engine.agentReport(v.row.id, { kind: 'request' });
+      return engine.agentReport(v.row.id, { kind: 'request', conversation: conversationOf(c), conversationName: conversationNameOf(c) });
     },
   };
 

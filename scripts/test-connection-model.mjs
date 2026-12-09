@@ -46,14 +46,14 @@ const DECL = Object.freeze({
   verbs: { status: ['standin-state', '--standin-object'], signIn: ['standin-enter', '--standin-quiet'], renew: ['standin-refresh', '--standin-hold'], afterSignIn: [['standin-pull']] },
   statusReading: { signedIn: { fields: ['standin_holder', 'standin_ticket'] }, signedOut: { exits: [3] }, expiresAt: { field: 'standin_until', unit: 'iso' }, account: 'standin_holder', pendingLink: 'standin_confirm' },
   approvalLine: { before: 'vs-standin-gate: kindly confirm the stand-in at', codeWord: 'standinkey' },
-  approvalHost: HOST, env: ['VS_STANDIN_SHELF'],
+  approvalHost: HOST, env: ['STANDIN_SHELF'],   // U3's follow (r10799): VS_ is the hub's own prefix
 });
 const decl = (o = {}) => JSON.parse(J({ ...DECL, ...o }));
 
 // ── ① NOTHING A TOOL SAYS OF ITSELF IS TYPED: the model's own literals ──
 console.log('① the model types nothing a tool says of itself');
 const SYNTAX = new Set(['string', 'number', 'object', 'boolean', 'function', 'undefined', 'https:', 'https://', 'cn-', '0', 'unknown']);
-const VOCAB = new Set([CM.KIND, ...CM.REFUSALS, ...CM.DECLARE_REFUSALS, ...CM.LINK_REFUSALS, ...CM.DECLARED, ...CM.RUNTIME, ...CM.VERBS, ...CM.READING, ...CM.INSTANT_UNITS, ...CM.BY, ...CM.VERDICTS, ...CM.READING_SOURCES, ...Object.keys(CM.LIMITS), ...CM.SHELLS, ...CM.LAUNCHERS, ...CM.ENV_REFUSED, ...CM.ENV_REFUSED_PREFIXES, 'fields', 'exits', 'field', 'unit', 'before', 'codeWord']);
+const VOCAB = new Set([CM.KIND, ...CM.REFUSALS, ...CM.DECLARE_REFUSALS, ...CM.LINK_REFUSALS, ...CM.DECLARED, ...CM.RUNTIME, ...CM.VERBS, ...CM.READING, ...CM.INSTANT_UNITS, ...CM.BY, ...CM.VERDICTS, ...CM.READING_SOURCES, ...Object.keys(CM.LIMITS), ...CM.SHELLS, ...CM.LAUNCHERS, ...CM.ENV_REFUSED, ...CM.ENV_REFUSED_PREFIXES, ...CM.ENV_HUB_PREFIXES, ...CM.HELD_WHY, 'fields', 'exits', 'field', 'unit', 'before', 'codeWord']);
 const PERIODS = new Set([60, 3600, 86400, 604800, 1440, 10080, 168, 60000, 3600000, 86400000, 604800000]);
 const NUMBERS_OK = new Set([...Object.values(CM.LIMITS), 255, 443, 1000, 65535]);
 function literalsOf(src) {

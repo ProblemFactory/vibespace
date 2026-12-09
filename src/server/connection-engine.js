@@ -16,8 +16,9 @@
 // the owner's cookie only; no file) — never the data folder, a journal line or the For-you store (its item holds hub words and the
 // connection's id). A press of «Open the approval page» is the person's own navigation: the hub fetches nothing from that address.
 // THE COMMAND is found by the person's login shell (src/server/cli-cmd.js askShell, through the starter): nothing found is
-// `tool_not_found` with the card, before any start. THE ENV: serviceEnv with the egress names, HOME, the XDG config / data / state /
-// cache names and the declared plain names KEPT BY NAME; PATH from the login shell's answer.
+// `tool_not_found` with the card, before any start. THE ENV: serviceEnv with the egress names, HOME and the XDG config / data / state /
+// cache names kept by name, the declared plain names BY VALUE through THE ONE RULE for a declared name (CM.declaredValues, 主开发
+// r10800 R2 — what the write accepts every run carries); PATH from the login shell's answer.
 const CM = require('../connection-model.js');
 const { serviceEnv } = require('../agent-env.js');
 
@@ -43,8 +44,8 @@ const WORDS = Object.freeze({
   ended: { text: i18nKey('{label}: the sign-in ended — renew again'), detail: i18nKey('Open it for what the tool said.') },
   notSeen: { text: i18nKey('{label}: VibeSpace restarted during this sign-in — its end was not seen'), detail: i18nKey('Open it to check the connection or to sign in again.') },
   // U3 (主开发 r10733): an agent's report through the connection door — the hub's words, never the command's
-  unsure: { text: i18nKey('{label}: a run of the tool ended with an error — check its sign-in'), detail: i18nKey('A conversation’s run through VibeSpace’s command ended with an error, and the last reading cannot tell whether the sign-in still holds. Open it to check or to renew.') },
-  asked: { text: i18nKey('{label}: a conversation asks you to renew the sign-in'), detail: i18nKey('It asked through VibeSpace’s command. Open it to check the connection or to renew.') },
+  asked: { text: i18nKey('{label}: «{conversation}» asks you to renew the sign-in'), detail: i18nKey('It asked through VibeSpace’s command. Open it to check the connection or to renew.') },
+  askedOut: { text: i18nKey('{label}: signed out — «{conversation}» asks you to sign in'), detail: i18nKey('Its last reading says it is signed out. Open it to sign in.') },
 });
 
 function create({ store, userTodos = null, serverSetting = () => undefined, starter = () => require('./child-starter.js').childStarter(),
@@ -63,16 +64,39 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
 
   // ── THE CARD: one For-you item a connection; its words the hub's (the label is the person's), never the tool's ──
   const openItemOf = (id) => { try { return (userTodos && userTodos.idsWhere ? userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE && i.action.connection === id) : [])[0] || null; } catch { return null; } };
-  function card(row, phase, params = {}) {
-    if (!userTodos || typeof userTodos.add !== 'function' || !row) return;
+  /** r10800 R5 — a card the PERSON closed is not filed again by an agent's ask inside this bound; another phase (a changed reading)
+   *  ends it. The newest closed card of the connection decides; the engine's and the tray's own closings are never the person's. */
+  const QUIET_MS = 10 * 60 * 1000;
+  const ENGINE_CLOSE = new Set([RESOLVED_SIGNED_IN, RESOLVED_GONE, 'expired']);
+  function closedLately(id, phase) {
+    try {
+      let last = null;
+      for (const iid of userTodos.idsWhere((i) => i.status !== 'open' && i.action && i.action.type === CARD_TYPE && i.action.connection === id)) {
+        const it = userTodos.get(iid);
+        if (it && (!last || (it.resolvedAt || 0) > (last.resolvedAt || 0))) last = it;
+      }
+      return !!last && !ENGINE_CLOSE.has(last.resolvedBy) && last.action.phase === phase && now() - (last.resolvedAt || 0) < QUIET_MS;
+    } catch { return false; }
+  }
+  /** → true when a card of this connection STANDS after the act (r10800 R6: what the command tells the agent is true). R5: no redraw,
+   *  save or broadcast where the open card already says the same; `agent` — an agent's ask never brings back what the person closed. */
+  function card(row, phase, params = {}, { agent = false } = {}) {
+    if (!userTodos || typeof userTodos.add !== 'function' || !row) return false;
     const w = WORDS[phase], p = { label: row.label, command: row.command, ...params };
     const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m));
     const filing = { action: { type: CARD_TYPE, connection: row.id, phase }, text: fill(w.text), detail: fill(w.detail), i18n: { text: { key: w.text, params: p }, detail: [{ key: w.detail, params: {} }] } };
     try {
       const open = openItemOf(row.id);
-      if (open) userTodos.redrawItem((i) => i.id === open, filing);
-      else userTodos.add(INBOX_KEY, { origin: 'login', kind: 'action', urgency: 'normal', by: 'agent', sessionName: 'Connections', itemKey: row.id, ...filing });
-    } catch (e) { log.warn(`[connections] the card could not be filed: ${e && e.message}`); }
+      if (open) {
+        const it = typeof userTodos.get === 'function' ? userTodos.get(open) : null;
+        if (it && it.action && ((it.action.phase === phase && it.text === filing.text && it.detail === filing.detail) || (phase === 'needed' && it.action.phase === 'askedOut'))) return true;   // R5: it says the same (a request's «signed out» card already says what «needed» says)
+        userTodos.redrawItem((i) => i.id === open, filing);
+        return true;
+      }
+      if (agent && closedLately(row.id, phase)) return false;   // R5: the person closed it a moment ago
+      userTodos.add(INBOX_KEY, { origin: 'login', kind: 'action', urgency: 'normal', by: 'agent', sessionName: 'Connections', itemKey: row.id, ...filing });
+      return !!openItemOf(row.id);
+    } catch (e) { log.warn(`[connections] the card could not be filed: ${e && e.message}`); return false; }
   }
   /** r7006: EVERY open card of a connection (whatever its phase) — closed through the tray's own road */
   function cardsClosed(id, by) {
@@ -97,12 +121,15 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     locating.set(row.id, p);
     return p;
   }
-  /** the run's env: the service list + the egress names, the XDG names and the declared plain names BY NAME, PATH from the shell */
-  const keepOf = (row) => [...XDG_KEEP, ...(row.env || [])].filter((n) => Object.prototype.hasOwnProperty.call(env, n));
+  /** the run's env: the service list + the egress names and the XDG names BY NAME; the DECLARED plain names BY VALUE, each through THE
+   *  ONE RULE for a declared name (CM.declaredValues — 主开发 r10800 R2: what the write accepts every run carries; serviceEnv's keep
+   *  shape guards the hub's own list, never the person's declaration); PATH from the shell */
+  const keepOf = () => XDG_KEEP.filter((n) => Object.prototype.hasOwnProperty.call(env, n));
+  const addOf = (row, shellPath) => ({ ...CM.declaredValues(row, env).values, ...(shellPath ? { PATH: shellPath } : {}) });
   /** ONE captured run through the hub's starter — its whole env BUILT HERE by the lawful builder (spawn-env-census WHOLE_ROWS names
    *  this function): the service list + the egress names, the XDG names and the declared plain names BY NAME, PATH from the shell */
   function capturedRun(file, argv, row, shellPath) {
-    const opts = { wholeEnv: true, env: serviceEnv(env, { egress: true, keep: keepOf(row), add: shellPath ? { PATH: shellPath } : {} }), timeoutMs: RUN_BOUND_MS, capture: true, maxBuffer: CM.LIMITS.answer };
+    const opts = { wholeEnv: true, env: serviceEnv(env, { egress: true, keep: keepOf(row), add: addOf(row, shellPath) }), timeoutMs: RUN_BOUND_MS, capture: true, maxBuffer: CM.LIMITS.answer };
     return Promise.resolve().then(() => starter().run(file, argv, opts));
   }
   const refused = (code, why) => ({ ok: false, code, error: why });
@@ -143,14 +170,14 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const changed = () => refused('connection_changed', 'the connection changed or was removed while VibeSpace read it: nothing was kept');
     const p = before.then(() => locate(row)).then(async (at) => {
       if (!sameRow(row)) return changed();
-      if (at.refusal) { notFound(row, at); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
+      if (at.refusal) { notFound(row, at); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell', {}, { agent: why === 'agent' }); return refused(at.refusal, at.why); }
       foundAgain(row.id);
       const r = await capturedRun(at.path, row.verbs.status, row, at.shellPath);
       if (!sameRow(row)) return changed();
       const s = r && !r.unknown && !r.timedOut && !r.overflow ? CM.readStatus(row, { exit: r.code, stdout: r.stdout }) : { signedIn: 'unknown', expiresAt: null, account: null, why: r && r.timedOut ? 'the status read passed its bound' : r && r.overflow ? 'the status answer passed its bound' : 'the status read gave no answer' };
       const reading = { signedIn: s.signedIn, expiresAt: s.expiresAt, account: s.account, asOf: now() };
       store.noteReading(row.id, reading);
-      if (s.signedIn === false && !live.get(row.id)?.child) card(row, 'needed');
+      if (s.signedIn === false && !live.get(row.id)?.child) card(row, 'needed', {}, { agent: why === 'agent' });
       return { ok: true, reading, why: s.why };
     }).finally(() => { if (reads.get(row.id) === p) reads.delete(row.id); });
     reads.set(row.id, p);
@@ -176,7 +203,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     if (at.refusal) { notFound(row, at); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
     let child;
     // THE ONE DIRECT START (scripts/start-triggers.mjs, a 'press' row): the person's press, its env built here by the lawful builder
-    try { child = childProcess.spawn(at.path, row.verbs[verbName], { env: serviceEnv(env, { egress: true, keep: keepOf(row), add: at.shellPath ? { PATH: at.shellPath } : {} }), cwd: homeOf(), stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { l.phase = 'ended'; setWhy(l, 'not_started', { code: (e && e.code) || 'error' }); show(row.id); card(row, 'ended'); return refused('not_started', l.why); }
+    try { child = childProcess.spawn(at.path, row.verbs[verbName], { env: serviceEnv(env, { egress: true, keep: keepOf(row), add: addOf(row, at.shellPath) }), cwd: homeOf(), stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { l.phase = 'ended'; setWhy(l, 'not_started', { code: (e && e.code) || 'error' }); show(row.id); card(row, 'ended'); return refused('not_started', l.why); }
     l.child = child; l.phase = 'waiting';
     child.on('error', (e) => { setWhy(l, 'not_started', { code: (e && e.code) || 'error' }); });   // FIRST, before any pipe is touched
     // r6944: ONE mirror broadcast a tick, however fast the tool prints
@@ -304,12 +331,15 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   // r7123: «…and when it reads, it is asked» — the pass an unread store skipped runs once at its lift, after the tray has read too
   if (typeof store.onLifted === 'function') store.onLifted(() => { if (!skippedPass) return; skippedPass = false; if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, "the start's skipped pass, at the store's lift"); else notSeen(); });
 
-  /** U3 (主开发 r10733) — AN AGENT's REPORT through the connection door (src/server/connection-door.js; its verdict judged there):
-   *  `failed` = its command exited non-zero, `request` = it asks the person to look. ONE status read at most a minute (read 'agent');
-   *  THE ONE CARD (law 6: this engine's own card road — filed or redrawn, never a second) when the reading is not «signed in» (a
-   *  request: always) and no sign-in of the connection is running; a failed run's conversation joins the waiters (the store's own
-   *  door, law 5 — U5 wakes them). Its words are the hub's; nothing of the command reaches it (law 3). → { ok, state, carded, waiting } */
-  async function agentReport(id, { kind = 'failed', conversation = null } = {}) {
+  /** U3 (主开发 r10733; r10800 R3–R6) — AN AGENT's REPORT through the connection door (src/server/connection-door.js; its verdict judged
+   *  there): `failed` = its command exited non-zero (that command need not be the tool at all), `request` = it asks the person to look.
+   *  ONE status read at most a minute (read 'agent' — the bound is this process's own memory: a restart allows one more read).
+   *  A CARD SAYS ONLY WHAT IS KNOWN: after a failed run a card only where the reading SAYS signed out (U2's own words), and the
+   *  conversation is noted among the waiters (nothing wakes it yet: U5); otherwise none — the agent is told the reading and keeps its
+   *  explicit door, request. A request files THE ONE CARD naming the conversation that asks (the hub's own name for it, never agent
+   *  text) — «signed out» when the reading says so. Never a redraw where the open card says the same; never a card the person just
+   *  closed (QUIET_MS). → { ok, state, carded: a card of this connection stands now, waiting } */
+  async function agentReport(id, { kind = 'failed', conversation = null, conversationName = null } = {}) {
     const row = store.get(String(id));
     if (!row) return refused('no_such_connection', 'no connection by that id');
     const r = await read(row.id, 'agent');
@@ -317,11 +347,11 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     if (!now0) return refused('no_such_connection', 'no connection by that id');
     const reading = r && r.ok && r.reading ? r.reading : now0.lastReading;
     const state = reading ? reading.signedIn : 'unknown';
-    const phase = state === false ? 'needed' : kind === 'request' ? 'asked' : state === true ? null : 'unsure';
+    const phase = kind === 'request' ? (state === false ? 'askedOut' : 'asked') : state === false ? 'needed' : null;
     const l = live.get(row.id), signing = !!(l && (l.child || l.phase === 'starting' || ALIVE.includes(l.phase)));
-    if (phase && !signing) card(now0, phase);
-    const waiting = kind === 'failed' && !!phase && !!conversation && typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true;
-    return { ok: true, state: state === true ? 'signed in' : state === false ? 'signed out' : 'unknown', carded: !!phase, waiting };
+    if (phase && !signing) card(now0, phase, phase === 'needed' ? {} : { conversation: String(conversationName || conversation || '').slice(0, CM.LIMITS.label) }, { agent: true });
+    const waiting = kind === 'failed' && state === false && !!conversation && typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true;
+    return { ok: true, state: state === true ? 'signed in' : state === false ? 'signed out' : 'unknown', carded: !!openItemOf(row.id), waiting };
   }
 
   return { read, signIn, stop, afterEdit, afterRemoved, agentReport, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };

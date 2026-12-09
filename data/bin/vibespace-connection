@@ -9,8 +9,9 @@
 // THE LAWS (r10733): THE GRANT FAILS CLOSED — no answer from the hub, an answer past its bound, a store not read, Connections off: the
 // command is NOT started, said by name with what to do. THE ASK CARRIES THE CONNECTION's ID AND NOTHING OF THE COMMAND: <cmd…> never
 // leaves this process. THE CHILD's WORLD: your own environment and the connection's declared plain names, nothing else of the hub's.
-// After a non-zero exit, ONE report (the hub reads the sign-in again, files the user's card when it is not signed in, and keeps this
-// conversation among those waiting for the approval); an unanswered report is said, and the command's own exit code stands.
+// After a non-zero exit, ONE report (the hub reads the sign-in again — at most once a minute — and files the user's card only where the
+// reading SAYS signed out; this conversation is noted, but nothing wakes it yet); an unanswered report is said, and the command's own
+// exit code stands. NO VERDICT, NO RUN by this command's own reading: only the door's own shape saying yes starts the child.
 // THE ONE CALL to the hub (src/cli-call.js in a checkout; its boot-time copy cli-call.js beside this file on a host).
 const CC = (() => {
   try { return require('node:fs').existsSync(require('node:path').join(__dirname, '..', '..', 'server.js')) ? require('../../src/cli-call.js') : require('./cli-call.js'); } catch { }
@@ -38,8 +39,12 @@ const USAGE = [
 async function ask(method, path) {
   try {
     const res = await CC.call(api + path, { method, headers: { Authorization: 'Bearer ' + token, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) }, ...(method === 'POST' ? { body: '{}' } : {}), onExpiry: 'throw' });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok, status: res.status, data };
+    const data = await res.json().catch(() => null);
+    // r10800 R1 — NO VERDICT, NO RUN, by this command's own reading: only the door's own shape saying yes is a yes; its shape saying
+    // no is a refusal by name; any other answer, whatever its status, is «not answered»
+    if (res.ok && data && data.ok === true) return { ok: true, status: res.status, data };
+    if (data && data.ok === false && typeof data.code === 'string') return { ok: false, status: res.status, data };
+    return { ok: false, expired: false, unanswered: `its answer was not VibeSpace's verdict (HTTP ${res.status})` };
   } catch (e) {
     const expired = !!(e && e.code === 'CLI_CALL_EXPIRED');
     return { ok: false, expired, unanswered: (expired && e.line) || `the hub could not be reached (${(e && e.code) || (e && e.message) || 'no answer'})` };
@@ -78,7 +83,7 @@ const when = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : 'never rea
     if (!args[1]) { console.error('usage: vibespace-connection request <id>'); process.exit(1); }
     const r = await ask('POST', '/api/agent/connection/' + enc(args[1]) + '/request');
     if (!r.ok) refusedExit(r);
-    console.log(r.data.carded ? 'the user has one card about this connection in their For you; nobody waits on it' : `its last reading says ${r.data.state || 'nothing'}: no card was filed`);
+    console.log(r.data.carded ? 'the user has one card about this connection in their For you; nobody waits on it' : `no card stands about it now (its last reading says ${r.data.state || 'unknown'}; a card the user closed a moment ago is not brought back)`);
     return;
   }
   if (verb === 'run') {
@@ -96,15 +101,16 @@ const when = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : 'never rea
     try { child = spawn(cmd[0], cmd.slice(1), { stdio: 'inherit', env: childEnv }); } catch (e) { console.error(`vibespace-connection: ${cmd[0]} could not be started (${(e && e.code) || 'error'})`); process.exit(127); }
     const pass = (sig) => { try { child.kill(sig); } catch { } };
     // signals pass through: a terminal's Ctrl+C already reaches the child (one foreground group) — sent again only with no terminal
-    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) process.on(sig, () => { if (sig !== 'SIGINT' || !process.stdin.isTTY) pass(sig); });
+    const onTty = require('node:tty').isatty(0);   // r10800 R10: read without opening this process's own input (the child holds it)
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) process.on(sig, () => { if (sig !== 'SIGINT' || !onTty) pass(sig); });
     child.on('error', (e) => { console.error(`vibespace-connection: ${cmd[0]} could not be started (${(e && e.code) || 'error'})`); process.exit(e && e.code === 'ENOENT' ? 127 : 126); });
     child.on('exit', async (code, signal) => {
-      const exitCode = Number.isInteger(code) ? code : 128 + ({ SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGKILL: 9, SIGTERM: 15 }[signal] || 1);
+      const exitCode = Number.isInteger(code) ? code : 128 + ((signal && require('node:os').constants.signals[signal]) || 1);   // r10800 R7: the signal's own number, every signal
       if (exitCode !== 0 && !signal) {
         // ONE report after a non-zero exit — the id only; unanswered, it is said and the command's exit code stands
         const f = await ask('POST', '/api/agent/connection/' + enc(id) + '/failed');
         if (f.unanswered) console.error(`vibespace-connection: the command exited ${exitCode}; the hub did not answer its report (${f.unanswered}), so the connection was not read again`);
-        else if (f.ok && f.data && f.data.carded) console.error(`vibespace-connection: the command exited ${exitCode}; the connection's last reading says ${f.data.state} — the user has one card about it in their For you${f.data.waiting ? ', and this conversation waits for the approval' : ''}`);
+        else if (f.ok && f.data) console.error(`vibespace-connection: the command exited ${exitCode}; the connection's last reading says ${f.data.state || 'unknown'}${f.data.carded ? ' — the user has one card about it in their For you' : ''}${f.data.waiting ? '; this conversation is noted, but nothing wakes it when the sign-in is renewed: check with status' : ''}`);
         else if (!f.ok && f.data && f.data.code) console.error(`vibespace-connection: the command exited ${exitCode}; its report was refused [${f.data.code}] — ${f.data.error || ''}`);
       }
       process.exit(exitCode);

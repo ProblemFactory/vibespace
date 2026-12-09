@@ -48,7 +48,7 @@ const fs = require('fs'), path = require('path');
 const SHELF = ${J(SHELF)}, verb = process.argv[2];
 const put = (n, v) => fs.writeFileSync(path.join(SHELF, n), typeof v === 'string' ? v : JSON.stringify(v));
 const has = (n) => fs.existsSync(path.join(SHELF, n));
-put('env-' + verb + '.json', { cwd: process.cwd(), PATH: process.env.PATH || null, HOME: process.env.HOME || null, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || null, VS_STANDIN_SHELF: process.env.VS_STANDIN_SHELF || null, secret: process.env.VS_STANDIN_TOKEN || null, hub: Object.keys(process.env).filter((k) => k.startsWith('VIBESPACE_')) });
+put('env-' + verb + '.json', { cwd: process.cwd(), PATH: process.env.PATH || null, HOME: process.env.HOME || null, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || null, STANDIN_SHELF: process.env.STANDIN_SHELF || null, secret: process.env.VS_STANDIN_TOKEN || null, hub: Object.keys(process.env).filter((k) => k.startsWith('VIBESPACE_')) });
 if (verb === 'standin-state') { if (has('state-fails')) process.exit(9); if (has('state-hold')) { const t0 = Date.now(); while (!has('state-release') && Date.now() - t0 < 10000) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } } if (has('approved')) { process.stdout.write(JSON.stringify({ standin_holder: 'standin-holder', standin_ticket: 'standin-t1' })); process.exit(0); } process.exit(3); }
 else if (verb === 'standin-pull') { if (has('pull-hold')) { const t0 = Date.now(); while (!has('pull-release') && Date.now() - t0 < 10000) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } } put('pulled', '1'); process.exit(has('pull-fails') ? 1 : 0); }
 else if (verb === 'standin-pull2') { put('pulled2', '1'); process.exit(0); }
@@ -66,11 +66,11 @@ const DECL = Object.freeze({
   verbs: { status: ['standin-state', '--standin-object'], signIn: ['standin-enter', '--standin-quiet'], renew: ['standin-refresh', '--standin-hold'], afterSignIn: [['standin-pull']] },
   statusReading: { signedIn: { fields: ['standin_holder', 'standin_ticket'] }, signedOut: { exits: [3] }, account: 'standin_holder' },
   approvalLine: { before: 'vs-standin-gate: kindly confirm the stand-in at', codeWord: 'standinkey' },
-  approvalHost: HOST, env: ['VS_STANDIN_SHELF'],
+  approvalHost: HOST, env: ['STANDIN_SHELF'],
 });
 const SHELL_PATH = [BIN, path.dirname(process.execPath), '/usr/bin', '/bin'].join(':');
 const FOUND = { kind: 'path', path: STANDIN, shellPath: SHELL_PATH, via: 'program' };
-const ENV = { ...process.env, HOME: dirOf('home'), XDG_CONFIG_HOME: dirOf('xdg'), VS_STANDIN_SHELF: SHELF, VS_STANDIN_TOKEN: ['planted', 'secret', 'value'].join('-'), VIBESPACE_STANDIN_MARK: '1' };
+const ENV = { ...process.env, HOME: dirOf('home'), XDG_CONFIG_HOME: dirOf('xdg'), STANDIN_SHELF: SHELF, VS_STANDIN_TOKEN: ['planted', 'secret', 'value'].join('-'), VIBESPACE_STANDIN_MARK: '1' };
 const shelf = (n) => path.join(SHELF, n);
 const touch = (n) => fs.writeFileSync(shelf(n), '1');
 const rm = (...ns) => { for (const n of ns) fs.rmSync(shelf(n), { force: true }); };
@@ -114,7 +114,7 @@ console.log('① the login shell finds the command · ② a status read rides th
   const r = await R.E.read(id), e = envSeen('standin-state');
   ok(!!(r.ok && r.reading.signedIn === false && R.runs.length === 1 && R.starts.length === 0 && R.runs[0].o.wholeEnv === true && R.runs[0].file === STANDIN), '② a status read is ONE captured run through the hub\'s starter (a whole env), never a direct start; the declared signed-out exit reads signed out', { r, runs: R.runs.length, starts: R.starts.length });
   ok(!!(e && e.PATH === SHELL_PATH), '① the run\'s PATH is the login shell\'s answer', e && e.PATH);
-  ok(!!(e && e.HOME === ENV.HOME && e.XDG_CONFIG_HOME === ENV.XDG_CONFIG_HOME && e.VS_STANDIN_SHELF === SHELF && e.secret === null && e.hub.length === 0), '③ the child keeps HOME, the XDG names and the declared plain name BY NAME — no secret-shaped name, no VIBESPACE_ name of the hub', e);
+  ok(!!(e && e.HOME === ENV.HOME && e.XDG_CONFIG_HOME === ENV.XDG_CONFIG_HOME && e.STANDIN_SHELF === SHELF && e.secret === null && e.hub.length === 0), '③ the child keeps HOME, the XDG names and the declared plain name BY NAME — no secret-shaped name, no VIBESPACE_ name of the hub', e);
   const c = card(R.todos);
   ok(!!(c && c.action.phase === 'needed' && c.status === 'open' && c.origin === 'login' && /signed out/.test(c.text)), '④ a reading that says signed out files the connection\'s ONE card', c && { phase: c.action.phase, text: c.text });
   const N = rig({ store, ask: { kind: 'none' } }); rm('env-standin-state.json');
@@ -134,9 +134,9 @@ console.log('① the login shell finds the command · ② a status read rides th
   const direct = rig({ store, mod: mutant('    return Promise.resolve().then(() => starter().run(file, argv, opts));', '    return Promise.resolve().then(() => childProcess.spawn(file, argv, { env: opts.env, stdio: \'ignore\' }) && starter().run(file, argv, opts));', 'direct-read') });
   await direct.E.read(id);
   ok(direct.starts.length === 1, '② RED: a copy whose status read also starts its program directly is counted (the leg above can fail)', direct.starts.length);
-  const unkept = rig({ store, mod: mutant('    const opts = { wholeEnv: true, env: serviceEnv(env, { egress: true, keep: keepOf(row),', '    const opts = { wholeEnv: true, env: serviceEnv(env, { egress: true, keep: [],', 'unkept') });
+  const unkept = rig({ store, mod: mutant('serviceEnv(env, { egress: true, keep: keepOf(row), add: addOf(row, shellPath) })', 'serviceEnv(env, { egress: true, keep: [], add: shellPath ? { PATH: shellPath } : {} })', 'unkept') });
   await unkept.E.read(id); const eU = envSeen('standin-state');
-  ok(!!(eU && eU.VS_STANDIN_SHELF === null && eU.XDG_CONFIG_HOME === null), '③ RED: a copy that keeps no name loses the declared plain name and the XDG names', eU); }
+  ok(!!(eU && eU.STANDIN_SHELF === null && eU.XDG_CONFIG_HOME === null), '③ RED: a copy that keeps no name loses the declared plain name and the XDG names', eU); }
 
 // ── ④ THE APPROVAL CARD · ⑤ APPROVED IS THE EXIT · ⑥ ONE CHILD, THE STOP, THE BOUND ──
 console.log('④ the approval card · ⑤ approved is the child\'s own exit 0 · ⑥ one child a connection');

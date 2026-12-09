@@ -18,6 +18,9 @@ vibespace-connection run <id> -- <cmd…>    ask once, then run <cmd…> here as
 vibespace-connection request <id>          ask the user to look at the connection (one card; waits for nobody)
 ```
 
+`list`, `status` and `request` are reads and an ask: they need no permission. `run` starts a command, so it
+asks the user each time unless they allowed that line.
+
 `list` and `status` answer the declared fields only: the id, the label, the state (`signed in`, `signed out` or
 `unknown`), the expiry when the tool states one, and when it was last read. What the tool itself printed is
 never handed to you.
@@ -27,47 +30,56 @@ never handed to you.
 - **One ask, at every run.** `run` asks VibeSpace whether this conversation may use the connection NOW; nothing
   is kept between runs. The ask carries the connection's id and nothing of your command: `<cmd…>` never leaves
   this process.
-- **No answer, no run.** A refusal, an answer that does not come within the call's bound, a VibeSpace it cannot
-  reach, Connections turned off, a list of connections or of grants VibeSpace cannot read right now: nothing is
+- **No answer, no run.** Only VibeSpace's own answer saying yes starts your command. A refusal, an answer that
+  does not come within the call's bound, a VibeSpace it cannot reach, an answer that is not VibeSpace's verdict,
+  Connections turned off, a list of connections or of grants VibeSpace cannot read right now: nothing is
   started, and the refusal says by name what to do.
 - **Signed out.** When the connection's last reading says it is signed out, `run` refuses `approval_needed`
   before anything starts; `vibespace-connection request <id>` asks the user to sign in. A reading that cannot
   tell (`unknown`) never blocks a run.
-- **Your command's world.** `<cmd…>` gets your own environment plus the connection's declared plain names, their
-  values as the VibeSpace machine holds them; nothing else of VibeSpace's. Your terminal, its output, its signals
-  and its exit code are yours (SIGTERM, SIGHUP and SIGQUIT pass to it; with no terminal, SIGINT too).
+- **Which names are handed.** Only the names the user DECLARED for the connection, and their values are VibeSpace's own: the values its own environment holds on the VibeSpace machine, not yours. A value that
+  reads as a secret (a credential inside a URL, a pasted key under a plain name) is NEVER handed: the run is
+  refused `value_held_back`, naming the name and never the value. Nothing was run: ask the user to change the
+  connection's declaration (that name, or the value VibeSpace runs with).
+- **Your command's world.** `<cmd…>` gets your own environment plus those declared names; nothing else of
+  VibeSpace's. Your terminal, its output, its signals and its exit code are yours (SIGTERM, SIGHUP and SIGQUIT
+  pass to it; with no terminal, SIGINT too).
 - **After a failure.** When the command exits non-zero (not by a signal), ONE report follows, again with the id
-  only: VibeSpace reads the sign-in again (at most once a minute per connection); when the reading is not
-  «signed in», it files ONE card in the user's For you (a later report redraws that card, never a second) and
-  keeps this conversation on the connection's waiting list. Nothing wakes you when it is renewed: check with
-  `status`. If VibeSpace does not answer the report, the command says so and your command's exit code stands.
-- **A request** (`request <id>`) files or redraws the same one card and adds nobody to the waiting list.
+  only: VibeSpace reads the sign-in again (at most once a minute per connection; that bound is VibeSpace's own
+  memory, so a restart allows one more read). A card goes to the user's For you ONLY where that reading SAYS
+  signed out; this conversation is then noted for the connection, but nothing wakes it when the sign-in is
+  renewed: check with `status`. Where the reading cannot tell, nothing is filed — a failed command need not be
+  the tool; if you believe the sign-in is the cause, `request` asks the user. If VibeSpace does not answer the
+  report, the command says so and your command's exit code stands.
+- **A request** (`request <id>`) files or redraws the connection's one card, naming THIS conversation (by
+  VibeSpace's own name for it), and adds nobody to any list. A card the user closed is not filed again by an
+  ask for ten minutes, unless the reading changed; the command then says that no card stands.
 
 ## A Background Work job
 
-Inside a job the command sends the job's own token; VibeSpace judges the job's conversation, at every call, no
+Inside a job the command sends the job's own bearer; VibeSpace judges the job's conversation, at every call, no
 wider. Refused by name: `owner_not_running` (the conversation is not running: the user resumes it),
 `job_not_running` (only a running job may ask), `job_no_owner`.
 
 ## A conversation on a paired machine
 
 A connection's tool and its sign-in are on the VibeSpace machine: a conversation running on a paired machine is
-refused `connection_hub_only`.
+refused `connection_hub_only`, whatever the id.
 
 ## Refusals
 
 `connections_off` · `store_unreadable` · `grants_unreadable` · `no_such_connection` · `not_granted` ·
-`approval_needed` · `connection_hub_only` · `session_token_required` · `owner_not_running` · `job_not_running` ·
-`job_no_owner` · `unavailable` — each printed as `refused [code] — why`, then `→ what to do`.
+`approval_needed` · `value_held_back` · `connection_hub_only` · `session_token_required` · `owner_not_running` ·
+`job_not_running` · `job_no_owner` · `unavailable` — each printed as `refused [code] — why`, then `→ what to do`.
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| your command's | `run`: the command's own exit code (128 + the signal's number when a signal ended it) |
+| your command's | `run`: the command's own exit code (128 + the signal's own number when a signal ended it, whichever signal) |
 | 0 | `list`, `status`, `request` answered |
 | 1 | refused by name (nothing was run), or a usage error |
 | 2 | not inside a VibeSpace conversation or a Background Work job, or a `--call-timeout` it cannot read; nothing was sent |
-| 3 | VibeSpace could not be reached; nothing was run |
+| 3 | VibeSpace could not be reached, or its answer was not its verdict; nothing was run |
 | 124 | VibeSpace did not answer within the call's bound (`--call-timeout 30s`, before `--`); nothing was run |
 | 126 / 127 | the command could not be started / was not found |
