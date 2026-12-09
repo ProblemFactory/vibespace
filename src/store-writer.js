@@ -215,7 +215,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);   // as onMessage (the round's should)
     if (m && m.ev === 'folder' && m.file) { folderReply(path.dirname(m.file), m.dev || null, m.found || null); return; }
     if (!m || !side.inflight || m.id !== side.inflight.id) return;
-    if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); if (f.removal) { settleRemoval(f.removal, removalOf(m.err)); schedule(); return; } const s = stores.get(f.name); if (s && s.forgotten) stores.delete(f.name); schedule(); return; }   // r10348 (1): a sidelined removal answered from its own reply
+    if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); const s = stores.get(f.name); if (s && s.forgotten) stores.delete(f.name); schedule(); return; }   // r10348 (1): a sidelined removal answered from its own reply
     if (m.ev !== 'written') return;
     const f = side.inflight; side.inflight = null;
     const s = stores.get(f.name);
@@ -261,7 +261,6 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function sideEnded(l, side) {
     const f = side.inflight; side.inflight = null;
     l.sidelined = (l.sidelined || []).filter((x) => x !== side);
-    if (f && f.removal && !f.removal.done) f.removal.posted = false;   // r10348 (1): its removal handed again to the lane's thread
     if (f) {
       const s0 = stores.get(f.name);
       if (s0 && f.append && !f.rewrite && !s0.forgotten) fail(s0, f.since, Object.assign(new Error('the sidelined thread stopped during the append'), { code: 'ETHREAD' }));
@@ -279,7 +278,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       const w = new Worker(workerPath || path.join(__dirname, 'store-writer-worker.js'), { workerData: { sab }, stdout: false, stderr: false });
       l.worker = w;
       try { require('./worker-memory.js').trackWorker(l === LW ? 'store-writer' : l === LA ? 'store-writer-append' : 'store-writer-answer', w); } catch { }   // the memory census (src/worker-memory.js)
-      w.on('message', (m) => onMessage(l, m));
+      w.on('message', (m) => { if (l.worker === w) onMessage(l, m); });   // r10513 F1: a lane hears only the thread it holds (a thread let go is heard by none)
       w.on('error', (e) => { if (l.worker === w) lost(l, `an error: ${(e && e.message) || e}`); });
       w.on('exit', (code) => { if (l.worker === w && !stopped) lost(l, `it exited (${code})`); });
       w.unref();
@@ -291,11 +290,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  (and a write there never claims the loop did not wait) */
   function lost(l, why) {
     l.worker = null;
-    requeueInflight(l);
     const t = now();
     while (l.restarts.length && t - l.restarts[0] > RESTART_WINDOW_MS) l.restarts.shift();
-    if (l.restarts.length < restartsMax) { l.restarts.push(t); say(`[store-write] the ${threadWord(l)} stopped (${why}) — restarted (${l.restarts.length} of ${restartsMax} this hour)`); schedule(); return; }
+    // r10513 F1: THE DECISION BEFORE THE HAND-BACK — requeueInflight schedules, and the removal queue it runs would start a thread past the
+    // limit and hand it the job (a thread no lane then hears): the lane decides between a restart and the main thread first, then hands back
+    if (l.restarts.length < restartsMax) { l.restarts.push(t); say(`[store-write] the ${threadWord(l)} stopped (${why}) — restarted (${l.restarts.length} of ${restartsMax} this hour)`); requeueInflight(l); return; }
     goMain(l, `the ${threadWord(l)} stopped ${l.restarts.length + 1} times within an hour (${why})`);
+    requeueInflight(l);
   }
   function goMain(l, why) {
     if (!l.mainOnly) say(l === LW ? `[store-write] ${why} — from now on every store is written ON THE MAIN THREAD (each write holds the loop for its whole time) until a restart`
@@ -562,19 +563,18 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   /** at the exit, in its own synchronous run: a removal handed to the thread is settled through the lane's shared cells (bounded) */
   function exitRemoval(r, deadline) {   // deadline: r10348 (5), ONE for every removal of this exit
     const l = LW;
-    const held = () => settleRemoval(r, { removed: false, why: 'its removal was still held by the storage at the exit' });
     const waitCells = (S, posted) => { while (S && Atomics.load(S, 1) < posted) { const rest = deadline - now(); if (rest <= 0) break; Atomics.wait(S, 1, Atomics.load(S, 1), Math.min(rest, 50)); } return !!S && Atomics.load(S, 1) >= posted; };
-    const side = (l.sidelined || []).find((x) => x.inflight && x.inflight.removal === r);
-    if (side) { if (!waitCells(side.S, side.posted)) { held(); return; } settleRemoval(r, Atomics.load(side.S, 2) === 2 ? removalOf({ code: jobErrorCode(side) }) : { removed: true, why: null }); return; }   // r10348 (1): its own thread's answer
     if (!r.posted) {
       if (l.mainOnly) { settleRemoval(r, { removed: false, why: 'no writer thread' }); return; }
       if (!l.worker && !startWorker(l)) { settleRemoval(r, { removed: false, why: l.mainOnly ? 'no writer thread' : 'its thread could not start at the exit' }); return; }   // r10348: a thread never started (or between two starts) is started now
       if (l.inflight) { settleRemoval(r, { removed: false, why: 'its lane was still held at the exit' }); return; }
+      if (deadline - now() <= 0) { settleRemoval(r, { removed: false, why: "the exit's bound was spent before it was handed to its thread" }); return; }   // r10513 F4: never posted past the shared bound
       postRemoval(l, r);
       if (r.done) return;
     }
-    if (!(l.inflight && l.inflight.removal === r)) { settleRemoval(r, { removed: false, why: 'its removal was lost with its thread' }); return; }   // r10348 (1): never another job's answer
-    if (!waitCells(l.S, l.posted)) { held(); return; }
+    // r10513 F4: «still held by the storage» only of a job its thread BEGAN (the thread's first cell names the job it runs); a thread that
+    // never began it (one started at the exit that did not come up, or one still on the job before) says so in its own words
+    if (!waitCells(l.S, l.posted)) { const f = l.inflight, began = !!(l.S && f && f.removal === r && Atomics.load(l.S, 0) === f.id); settleRemoval(r, { removed: false, why: began ? 'its removal was still held by the storage at the exit' : "its thread had not begun it by the exit's bound" }); return; }
     l.inflight = null;
     settleRemoval(r, Atomics.load(l.S, 2) === 2 ? removalOf({ code: jobErrorCode(l) }) : { removed: true, why: null });
   }
