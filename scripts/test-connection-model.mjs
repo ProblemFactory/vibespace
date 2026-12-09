@@ -263,7 +263,7 @@ const docs = () => {
   walk('src');
   const ROUTES = read('src/routes/connections.js');
   const DLG_SW = read('src/lib/connection-sign-in.js').match(/connections\.cliLogins/g) || [];   // U2 follow (r7170): the refused press's door to the switch — a Settings door's target, never a read
-  ok(row && J(readers.sort()) === J(['src/lib/connection-sign-in.js', 'src/lib/settings-schema.js', 'src/routes/connections.js', 'src/server/connection-engine.js']) && DLG_SW.length === 1 && read('src/lib/connection-sign-in.js').includes("settingsDoor(app, 'connections.cliLogins')") && /serverSetting\('connections\.cliLogins'\) === true/.test(ROUTES), '⑤ the switch is a schema row (boolean, default false) read on the server by serverSetting in the routes only', readers);
+  ok(row && J(readers.sort()) === J(['src/agent-routes.js', 'src/lib/connection-sign-in.js', 'src/lib/settings-schema.js', 'src/routes/connections.js', 'src/server/connection-door.js', 'src/server/connection-engine.js']) /* U3: + the agent door's verdict and the tool flag (its gate) — serverSetting both */ && DLG_SW.length === 1 && read('src/lib/connection-sign-in.js').includes("settingsDoor(app, 'connections.cliLogins')") && /serverSetting\('connections\.cliLogins'\) === true/.test(ROUTES), '⑤ the switch is a schema row (boolean, default false) read on the server by serverSetting in the routes only', readers);
   const CI = read('scripts/ci.mjs');
   const rows = [...CI.matchAll(/\{ name: 'test-connection-model', tier: '(\w+)'/g)].map((m) => m[1]);
   ok(J(rows) === J(['fast']), '⑥ this suite sits in exactly one tier: fast', rows);

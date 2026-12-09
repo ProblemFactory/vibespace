@@ -61,6 +61,8 @@
   "/api/agent/channels/search",
   "/api/agent/channels/status",
   "/api/agent/channels/watches",
+  "/api/agent/connection",
+  "/api/agent/connection/:id",
   "/api/agent/design/preview",
   "/api/agent/design/system",
   "/api/agent/design/systems",

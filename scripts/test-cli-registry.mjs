@@ -130,7 +130,7 @@ function rowProblems(rows = REG.ROWS) {
   return bad;
 }
 
-const T_ALL = (reach) => ({ status: true, ask: true, task: true, jobs: true, channels: reach });
+const T_ALL = (reach) => ({ status: true, ask: true, task: true, jobs: true, channels: reach, connections: true });   // + connections: row B-2565 U3's gate (the switch)
 const AR = require(path.join(REPO, 'src/agent-routes.js'));
 const { TaskGroupManager } = require(path.join(REPO, 'src/task-groups.js'));
 const fileTools = AR.fileToolsOf({ backend: 'claude' });
@@ -177,7 +177,7 @@ console.log('— ② the rows');
   ok(verdictOf(rowProblems(mutate('vibespace-exit', () => ({ summary: 'x'.repeat(2048) }))).some((p) => /vibespace-exit: summary 2048 B/.test(p))), 'MUTANT: a 2 KB summary ⇒ RED');
   ok(rowProblems(mutate('vibespace-page', () => ({ gate: 'pages' }))).length === 1 && rowProblems(mutate('vibespace-page', () => ({ manual: 'nope-manual.md' }))).length === 1, 'MUTANT: a gate the hook never evaluates, a manual not on disk ⇒ RED');
   const taught = REG.ROWS.filter((r) => r.teach).map((r) => r.topic), indexOnly = REG.ROWS.filter((r) => !r.teach).map((r) => r.topic);
-  ok(taught.join(' ') === 'status ask task jobs channels msg feedback index' && indexOnly.join(' ') === 'pages design exit remote window browser apps vault api' /* lane vault-e2e-password: + vibespace-vault; design q-046: + vibespace-api */, `taught rows: ${taught.join(' ')} · index-only: ${indexOnly.join(' ')} (no injected bytes for them)`);
+  ok(taught.join(' ') === 'status ask task jobs channels msg feedback index' && indexOnly.join(' ') === 'pages design exit connection remote window browser apps vault api' /* lane vault-e2e-password: + vibespace-vault; design q-046: + vibespace-api; row B-2565 U3: + vibespace-connection */, `taught rows: ${taught.join(' ')} · index-only: ${indexOnly.join(' ')} (no injected bytes for them)`);
 }
 
 console.log('— ③ the caps (every gate open, the widest shape)');
@@ -274,7 +274,7 @@ console.log('— ⑤ the index, the topics, the gates');
   const off = surf({ ...T4, status: false });
   ok(!/vibespace-status|status\|/.test(off) && REG.pointerTopics({ ...T4, status: false })[0] === 'ask', 'status toggled off ⇒ no vibespace-status in the section or the reminder, no `status` in the docs pointer');
   ok(REG.renderSessionStartTools({ status: false, ask: false, task: false, jobs: false }).length === 0 && REG.renderSessionStartTools({ status: false, ask: false, task: false, jobs: false, channels: 'read' }).length > 0, 'every toggle and the reach closed ⇒ no section (the msg pointer never rides alone); reach alone opens it');
-  ok(REG.pointerTopics(T_ALL('read')).join('|') === 'status|ask|task|jobs|channels|msg|feedback|pages|design|exit|remote|window|browser|apps|vault|api' /* design q-046: + api */, `the pointer, every gate open: vibespace-docs [${REG.pointerTopics(T_ALL('read')).join('|')}]`);
+  ok(REG.pointerTopics(T_ALL('read')).join('|') === 'status|ask|task|jobs|channels|msg|feedback|pages|design|exit|connection|remote|window|browser|apps|vault|api' /* design q-046: + api; row B-2565 U3: + connection */, `the pointer, every gate open: vibespace-docs [${REG.pointerTopics(T_ALL('read')).join('|')}]`);
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

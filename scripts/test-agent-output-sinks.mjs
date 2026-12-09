@@ -424,6 +424,7 @@ console.log('§5 THE BIN CENSUS — every agent CLI that can carry text to a sin
     'vibespace-design': 'no agent-text credential sink: a design canvas is drawings, not an agent’s prose output',
     'vibespace-exit': 'already belted upstream: exit output heads pass secret-shapes (exit-reach.js) — not this lane',
     'vibespace-remote': 'no agent-authored store sink: a remote shell’s output is the agent’s own read, not a shared store',
+    'vibespace-connection': 'no agent-text sink: the asks carry the connection’s id only (row B-2565 U3 law 3); its card’s words are the hub’s own (connection-engine WORDS)',
     'vibespace-window': 'no store sink: window targets are ids/rects, not agent prose',
     'vibespace-browser': 'no agent-text store sink: browser traces have their own redaction (browser-trace.js)',
     'vibespace-app': 'no agent-text store sink: app manifests/state are structured, not an agent’s prose',

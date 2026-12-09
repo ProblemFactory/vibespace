@@ -1435,7 +1435,9 @@ function stopNudgeEnabled() {
 function toolOn(name) { // 'Status' | 'Ask' | 'Task'
   try { return serverSetting('agents.tool' + name) !== false; } catch { return true; }
 }
-function enabledTools() { return { status: toolOn('Status'), ask: toolOn('Ask'), task: toolOn('Task'), jobs: toolOn('Jobs') }; }
+function enabledTools() { return { status: toolOn('Status'), ask: toolOn('Ask'), task: toolOn('Task'), jobs: toolOn('Jobs'), connections: connectionsOn() }; }
+/** row B-2565 U3 (主开发 r10733): the gate of `vibespace-connection` — open with the switch (connections.cliLogins, off by default) */
+function connectionsOn() { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } }
 function ctxInjectionOn() {
   try { return serverSetting('agents.contextInjection') !== false; } catch { return true; }
 }

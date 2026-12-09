@@ -14,6 +14,10 @@
 //     (主开发 r6825 law (i)); the mirror reaches only pages with the owner's cookie (/ws and /api/sync are page doors). The engine's
 //     reading enters through noteReading — a runtime door no route reaches (U1's ruling 4). The mirror's version is kept in the file
 //     (`syncVersion`, as the grants store keeps its own): a page never sees it go back after a restart.
+//   · U3 (主开发 r10733 law 5) — THE WAITERS: the conversations whose run met a sign-in not «signed in» and wait for its approval (U5
+//     wakes them). They live in the row (U1's runtime fact `waiters`, bounded by LIMITS.waiters): ONE writer (noteWaiter /
+//     noteArchived here), on the file through the store writer, the oldest leaving when it is full, and a conversation the person
+//     archived leaving every list (the sidebar's archive list, handed in at each user-state write — server.js onUserStateWrite).
 //   · A REMOVE drops the connection's grant rows FIRST, through the grants store's own writer, then the row (主开发 r6784 (5)): a
 //     failure of the grants leaves the row standing and says so — never a row gone with its grants left.
 const fs = require('fs');
@@ -131,6 +135,27 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       }
       rows.delete(was.id); live.delete(was.id); sync.delete(was.id);
       return land().then((landed) => (landed ? { ok: true, removed: was.id } : { ok: false, code: 'not_written', removed: was.id, error: 'removed, but not yet on disk: VibeSpace writes it again by itself' }));
+    },
+    /** U3 law 5: a conversation joins a connection's waiters (once; the oldest leaves at the bound) — on the file through the
+     *  writer; a store held unread writes nothing → true when it waits */
+    noteWaiter(id, conversation) {
+      const r = rows.get(String(id)), c = String(conversation || '');
+      if (!r || !c || c.length > CM.LIMITS.word || !hold.writable('a waiting conversation')) return false;
+      if (r.waiters.includes(c)) return true;
+      r.waiters.push(c);
+      while (r.waiters.length > CM.LIMITS.waiters) r.waiters.shift();
+      sync.set(r.id, mirror(r)); land();
+      return true;
+    },
+    /** U3 law 5: the sidebar's archive list (`<backend>:<conversation id>`, an older entry the bare id) — every archived
+     *  conversation leaves every connection's waiters → how many left */
+    noteArchived(list) {
+      const gone = new Set((Array.isArray(list) ? list : []).map((k) => { const s = String(k); return s.includes(':') ? s.slice(s.indexOf(':') + 1) : s; }).filter(Boolean));
+      if (!gone.size || !hold.writable('a waiting conversation')) return 0;
+      let n = 0;
+      for (const r of rows.values()) { const keep = r.waiters.filter((c) => !gone.has(c)); if (keep.length !== r.waiters.length) { n += r.waiters.length - keep.length; r.waiters = keep; sync.set(r.id, mirror(r)); } }
+      if (n) land();
+      return n;
     },
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
     /** r7075: whether the store reads now, and the ids of the rows on disk it keeps unread — about these it says nothing */

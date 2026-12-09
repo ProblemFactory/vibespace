@@ -455,6 +455,7 @@ export const ROWS = Object.freeze([
   ['data/bin/codex-chat-wrapper.js', 'cmd', 'upstream', 1, WRAPPER],
   ['data/bin/pty-wrapper.js', 'cmd', 'upstream', 1, WRAPPER + ' — a terminal session'],
   ['data/bin/agy-wrapper.js', 'cmd', 'upstream', 2, WRAPPER + " — Google's Antigravity CLI (agy, lane antigravity-harness): the wrapper is born with agentEnv + the named account's creds.spawnEnv; + its --version record probe (no network, measured)"],
+  ['data/bin/vibespace-connection', 'cmd[0]', 'upstream', 1, "an agent's CLI tool (row B-2565 U3): the declared tool's command as the CLI's own child — the agent's own env + the connection's declared plain names (their values as the hub holds them), nothing else of the hub's"],
   ['data/bin/vibespace-opencode-op', "'git'", 'probe', 1, "an agent's CLI tool (its env is the agent's): `git init` of the serve's scratch dir, 10 s"],
   ['data/bin/vibespace-opencode-op', 'CMD', 'upstream', 1, "opencode serve started by an agent's CLI tool: the agent's env (agentEnv)"],
   ['data/bin/vibespace-remote-keeper', 'process.execPath', 'upstream', 1, REMOTE + ' — the keeper re-execs itself as its daemon'],

@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// vibespace-connection — run a DECLARED connection's tool (a command-line tool that holds its own sign-in, which the user declared in
+// VibeSpace's Connections) through ONE VibeSpace command (row B-2565 «Connections», unit U3 «the agent's own run», 主开发 r10733).
+//   vibespace-connection list                  the connections open to THIS conversation: id, label, state, as of
+//   vibespace-connection status <id>           one connection's state as its last reading says it (signed in / signed out / unknown)
+//   vibespace-connection run <id> -- <cmd…>    ask the hub ONCE whether this conversation may use it, then run <cmd…> HERE as this
+//                                              command's own child: your terminal, its output, its signals and its exit code are yours
+//   vibespace-connection request <id>          ask the user to look at the connection (one card in their For you; waits for nobody)
+// THE LAWS (r10733): THE GRANT FAILS CLOSED — no answer from the hub, an answer past its bound, a store not read, Connections off: the
+// command is NOT started, said by name with what to do. THE ASK CARRIES THE CONNECTION's ID AND NOTHING OF THE COMMAND: <cmd…> never
+// leaves this process. THE CHILD's WORLD: your own environment and the connection's declared plain names, nothing else of the hub's.
+// After a non-zero exit, ONE report (the hub reads the sign-in again, files the user's card when it is not signed in, and keeps this
+// conversation among those waiting for the approval); an unanswered report is said, and the command's own exit code stands.
+// THE ONE CALL to the hub (src/cli-call.js in a checkout; its boot-time copy cli-call.js beside this file on a host).
+const CC = (() => {
+  try { return require('node:fs').existsSync(require('node:path').join(__dirname, '..', '..', 'server.js')) ? require('../../src/cli-call.js') : require('./cli-call.js'); } catch { }
+  try { return require('./cli-call.js'); } catch { return null; }
+})();
+if (!CC) { console.error('vibespace-connection: refused — this CLI\'s call helper (cli-call.js) is missing beside it, so it could not bound its wait; nothing was run — ask the user to reinstall the agent tools (Manage agents → the machine → Install)'); process.exit(2); }
+CC.cliStart({ tool: 'vibespace-connection', flags: ['--call-timeout'] });
+const api = process.env.VIBESPACE_API;
+const SESS = process.env.VIBESPACE_SESSION_TOKEN, JOBT = process.env.VIBESPACE_JOB_TOKEN;
+const token = SESS || JOBT;
+if (!api || !token) { console.error('vibespace-connection: not running inside a VibeSpace conversation or a Background Work job (missing env); nothing was run'); process.exit(2); }
+
+const args = process.argv.slice(2);
+const USAGE = [
+  'usage — a connection the user declared in Connections (a command-line tool holding its own sign-in):',
+  '  vibespace-connection list                  the connections open to THIS conversation (id, label, state, as of)',
+  '  vibespace-connection status <id>           one connection\'s state as its last reading says it',
+  '  vibespace-connection run <id> -- <cmd…>    ask the hub once, then run <cmd…> here as this command\'s own child',
+  '  vibespace-connection request <id>          ask the user to look at the connection (one card; waits for nobody)',
+  '  The user decides which conversations this command serves. A plain command that starts',
+  '  the tool by itself works where the tool and its sign-in are in reach: the choice decides only what THIS command does.',
+].join('\n');
+
+/** one bounded ask: → { ok, status, data } | { ok: false, unanswered: why } (never throws, never exits on its own) */
+async function ask(method, path) {
+  try {
+    const res = await CC.call(api + path, { method, headers: { Authorization: 'Bearer ' + token, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) }, ...(method === 'POST' ? { body: '{}' } : {}), onExpiry: 'throw' });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  } catch (e) {
+    const expired = !!(e && e.code === 'CLI_CALL_EXPIRED');
+    return { ok: false, expired, unanswered: (expired && e.line) || `the hub could not be reached (${(e && e.code) || (e && e.message) || 'no answer'})` };
+  }
+}
+function refusedExit(r) {
+  if (r.unanswered) { console.error(`vibespace-connection: nothing was run — the hub did not answer whether this conversation may use the connection (${r.unanswered}); run it again once the hub answers`); process.exit(r.expired ? 124 : 3); }
+  const d = r.data || {};
+  console.error(`vibespace-connection: refused [${d.code || 'error'}] — ${d.error || 'refused (HTTP ' + r.status + ')'}`);
+  if (d.hint) console.error('  → ' + d.hint);
+  process.exit(1);
+}
+const enc = (s) => encodeURIComponent(String(s));
+const when = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : 'never read');
+
+(async () => {
+  const verb = args[0];
+  if (!verb || verb === '--help' || verb === '-h' || verb === 'help') { console.log(USAGE); process.exit(verb ? 0 : 1); }
+  if (verb === 'list') {
+    const r = await ask('GET', '/api/agent/connection');
+    if (!r.ok) refusedExit(r);
+    const list = Array.isArray(r.data.connections) ? r.data.connections : [];
+    if (!list.length) { console.log('no connection is open to this conversation (the user chooses which conversations each connection serves)'); return; }
+    for (const c of list) console.log(`${c.id}  ${c.label} — ${c.state}${c.expiresAt ? ', until ' + when(c.expiresAt) : ''} (as of ${when(c.asOf)})`);
+    return;
+  }
+  if (verb === 'status') {
+    if (!args[1]) { console.error('usage: vibespace-connection status <id>'); process.exit(1); }
+    const r = await ask('GET', '/api/agent/connection/' + enc(args[1]));
+    if (!r.ok) refusedExit(r);
+    const c = r.data.connection || {};
+    console.log(`${c.id}  ${c.label} — ${c.state}${c.expiresAt ? ', until ' + when(c.expiresAt) : ''} (as of ${when(c.asOf)})`);
+    return;
+  }
+  if (verb === 'request') {
+    if (!args[1]) { console.error('usage: vibespace-connection request <id>'); process.exit(1); }
+    const r = await ask('POST', '/api/agent/connection/' + enc(args[1]) + '/request');
+    if (!r.ok) refusedExit(r);
+    console.log(r.data.carded ? 'the user has one card about this connection in their For you; nobody waits on it' : `its last reading says ${r.data.state || 'nothing'}: no card was filed`);
+    return;
+  }
+  if (verb === 'run') {
+    const id = args[1], dd = args.indexOf('--');
+    const cmd = dd > 1 ? args.slice(dd + 1) : [];
+    if (!id || dd !== 2 || !cmd.length) { console.error('usage: vibespace-connection run <id> -- <cmd…>'); process.exit(1); }
+    // THE ONE ASK — the connection's id only (law 3: <cmd…> never leaves this process); no verdict, no run (law 1)
+    const r = await ask('POST', '/api/agent/connection/' + enc(id) + '/run');
+    if (!r.ok) refusedExit(r);
+    const names = r.data && r.data.env && typeof r.data.env === 'object' ? r.data.env : {};
+    // THE CHILD's WORLD (law 7): this process's own environment + the connection's declared plain names — nothing else of the hub's
+    const childEnv = { ...process.env, ...Object.fromEntries(Object.entries(names).filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k) && typeof v === 'string')) };
+    const { spawn } = require('node:child_process');
+    let child;
+    try { child = spawn(cmd[0], cmd.slice(1), { stdio: 'inherit', env: childEnv }); } catch (e) { console.error(`vibespace-connection: ${cmd[0]} could not be started (${(e && e.code) || 'error'})`); process.exit(127); }
+    const pass = (sig) => { try { child.kill(sig); } catch { } };
+    // signals pass through: a terminal's Ctrl+C already reaches the child (one foreground group) — sent again only with no terminal
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) process.on(sig, () => { if (sig !== 'SIGINT' || !process.stdin.isTTY) pass(sig); });
+    child.on('error', (e) => { console.error(`vibespace-connection: ${cmd[0]} could not be started (${(e && e.code) || 'error'})`); process.exit(e && e.code === 'ENOENT' ? 127 : 126); });
+    child.on('exit', async (code, signal) => {
+      const exitCode = Number.isInteger(code) ? code : 128 + ({ SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGKILL: 9, SIGTERM: 15 }[signal] || 1);
+      if (exitCode !== 0 && !signal) {
+        // ONE report after a non-zero exit — the id only; unanswered, it is said and the command's exit code stands
+        const f = await ask('POST', '/api/agent/connection/' + enc(id) + '/failed');
+        if (f.unanswered) console.error(`vibespace-connection: the command exited ${exitCode}; the hub did not answer its report (${f.unanswered}), so the connection was not read again`);
+        else if (f.ok && f.data && f.data.carded) console.error(`vibespace-connection: the command exited ${exitCode}; the connection's last reading says ${f.data.state} — the user has one card about it in their For you${f.data.waiting ? ', and this conversation waits for the approval' : ''}`);
+        else if (!f.ok && f.data && f.data.code) console.error(`vibespace-connection: the command exited ${exitCode}; its report was refused [${f.data.code}] — ${f.data.error || ''}`);
+      }
+      process.exit(exitCode);
+    });
+    return;
+  }
+  console.error(USAGE);
+  process.exit(1);
+})();
