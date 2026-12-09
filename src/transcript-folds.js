@@ -492,7 +492,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
   function resScan(s, ent) {
     const c = s.res || (s.res = { to: 0, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null });
     if (c.to >= ent.totalLines) return c;
-    const offs = ent.offsets, total = ent.totalLines, size = ent.size, keep = RES_NEEDLE.length + RES_ID_MAX + 1;
+    const offs = ent.offsets, total = ent.totalLines, size = ent.size, lap = RES_NEEDLE.length + RES_ID_MAX + 1;   // the windows' overlap: an id begun in it is taken in the next window
     const endOf = (k) => (k + 1 < total ? offs[k + 1] : size);
     const add = (h, k) => {
       if (c.n === c.hash.length) { const h2 = new Uint32Array(c.hash.length * 2), l2 = new Uint32Array(c.line.length * 2); h2.set(c.hash); l2.set(c.line); c.hash = h2; c.line = l2; account(s); }
@@ -513,9 +513,9 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
             if (got < want) throw short('a long line (the result column)', p, want, got);
             const v = got === b.length ? b : b.subarray(0, got), last = p + got >= a + len;
             spend(got); stats.bytesRead += got;
-            for (let q = v.indexOf(RES_NEEDLE); q !== -1; q = v.indexOf(RES_NEEDLE, q + 1)) { if (!last && q >= got - keep) break; take(v, q, j); }
+            for (let q = v.indexOf(RES_NEEDLE); q !== -1; q = v.indexOf(RES_NEEDLE, q + 1)) { if (!last && q >= got - lap) break; take(v, q, j); }
             if (last) break;
-            p += Math.max(1, got - keep);
+            p += Math.max(1, got - lap);
           }
           c.probe = null; c.to = j + 1; continue;
         }
