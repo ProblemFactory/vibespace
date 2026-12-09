@@ -867,8 +867,9 @@ export function installChatSeek(ChatView) {
      *  converter's word for a result whose call has no card in the window) — a still-running card only; a part opened stays open */
     _editGapCard(id, fields) {
       if (!this._messageList || !fields) return 0;
-      const far = fields.farResult && typeof fields.farResult.toolCallId === 'string' ? fields.farResult : null;
       let n = 0;
+      try {
+      const far = fields.farResult && typeof fields.farResult.toolCallId === 'string' ? fields.farResult : null;
       for (const old of [...this._messageList.querySelectorAll('.chat-gap-msg')]) {
         const m = old._rawMsg; if (!m || !old.isConnected) continue;
         let next = null;
@@ -887,6 +888,7 @@ export function installChatSeek(ChatView) {
         [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
         old.replaceWith(el); n++;
       }
+      } catch (e) { this._trace?.('gapEdit:failed', { id: String(id), why: (e && e.message) || String(e) }); }   // never into the op loop: a throw there poisons the view's sequence
       return n;
   },
 

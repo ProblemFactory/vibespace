@@ -650,16 +650,17 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *    to this slab's cards of that key.
    *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
   /** the answering lines of a slab's open calls (src/transcript-folds.js resLines, in the folds worker: off the loop) → their records,
-   *  each carrying only the asked calls' tool_result blocks — inside RANGE_WAIT_MS, else refused by name (range-not-ready) */
-  async function slabResults(ref, fp, ids, from) {
+   *  each carrying only the asked calls' tool_result blocks — inside the page's own wait (RANGE_WAIT_MS unless a leg places it), else
+   *  refused by name (range-not-ready) */
+  async function slabResults(ref, fp, ids, from, waitMs = RANGE_WAIT_MS) {
     let ans;
-    try { ans = await within(require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend || 'claude', { kind: 'resultLines', ids, from }), RANGE_WAIT_MS); }
+    try { ans = await within(require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend || 'claude', { kind: 'resultLines', ids, from }), waitMs); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; if (e && FILE_FAULTS.has(e.code)) throw readRefusal(e); throw notReadYet(); }
     if (ans === undefined || !ans || !Array.isArray(ans.found)) throw notReadYet();   // past the page's own wait: the column goes on in the worker
     return ans.found.filter((x) => x && x.rec && Number.isFinite(x.line)).sort((a, b) => a.line - b.line)
       .map((x) => Object.defineProperty(x.rec, '__line', { value: x.line, enumerable: false, configurable: true, writable: true }));
   }
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false } = {}) {
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
@@ -692,9 +693,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // THE SLAB's RESULTS (主开发 r10436 / r10571): a call this slab leaves open — its result past the slab's last line — is drawn WITH its
     // result, as the whole conversion draws it. The folds worker's RESULT COLUMN names the answering line (read back there: never
     // another call's) inside the page's own wait; past it, or the lane's own fault, the page is REFUSED by name — never a card
-    // «running…» for a call not looked for. A call no line of the file answers is drawn as the whole conversion draws it
-    const open = openCallsOf(records);
-    if (open.length) records = records.concat(await slabResults(ref, fp, open, to));
+    // «running…» for a call not looked for. A call no line of the file answers is drawn as the whole conversion draws it. `results`:
+    // the HUB's callers alone (its gap route, E7's olderAt) — the device agent's own slab asks none (主开发 r10571 (f): its road unchanged)
+    const open = results ? openCallsOf(records) : [];
+    if (open.length) records = records.concat(await slabResults(ref, fp, open, to, rangeWaitMs));
     const r = norm(ref);
     const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
     gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
@@ -871,7 +873,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const want = HAT.olderLines({ anchorLine, endLine, count }), toLine = Math.min(want.toLine, total), fromLine = Math.min(want.fromLine, toLine);
     const at = anchorLine != null ? { anchorLine } : {};
     if (fromLine >= toLine) return { messages: [], fromLine: 0, toLine: 0, cards: 'range', ...at };
-    const slab = await gapSlabAt(ref, fp, fromLine, toLine, { prefix, snapEnd: false, totalLines: total, cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine });   // r10299 (1): the resident's own kept marks, on this road too
+    const slab = await gapSlabAt(ref, fp, fromLine, toLine, { prefix, snapEnd: false, totalLines: total, cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: true });   // r10299 (1): the resident's own kept marks, on this road too
     if (slab.cards !== 'range' && toLine > ceilLine) return { refused: 'range-not-ready', why: slab.cards || 'slab', ...at };
     return { messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, cards: slab.cards || 'range', ...at };
   }

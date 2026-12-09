@@ -490,7 +490,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
   const RES_NEEDLE = Buffer.from('"tool_use_id":"');
   const RES_ID_MAX = 128;   // a tool id's longest form kept (toolu_…, call_…); one longer is no id this column keeps
   function resScan(s, ent) {
-    const c = s.res || (s.res = { to: 0, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null, pend: [] });
+    const c = s.res || (s.res = { to: 0, n: 0, hash: new Uint32Array(1024), line: new Uint32Array(1024), probe: null });
     if (c.to >= ent.totalLines) return c;
     const offs = ent.offsets, total = ent.totalLines, size = ent.size, keep = RES_NEEDLE.length + RES_ID_MAX + 1;
     const endOf = (k) => (k + 1 < total ? offs[k + 1] : size);
