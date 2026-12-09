@@ -101,7 +101,7 @@ const READS = '\\??\\.(?:raw|chatStatus|activePendingPermissions|slice|tail|all|
 // parse itself stays: a refusal would turn a rare stall into a failed read (主开发 r1355 D)
 const SYNC_CALLERS = {
   'src/session-store.js|_ensureParsed': 'the claude reader\'s own parse — after the door a cache hit (the worker parsed the tail)',
-  'src/session-store.js|parseSessionJsonl': 'the claude parse\'s own tail read (an append folded in, or the cold read when the pool is down)',
+  'src/session-store.js|parseSessionJsonlAt': 'the claude parse\'s own tail read (an append folded in, or the cold read when the pool is down) — r10924 (b): the body under parseSessionJsonl, which only tags a copy that no longer mirrors its file',
   'src/session-store.js|warmOnce': 'the warm\'s inline fold of an append (≤ WARM_INLINE_APPEND_MAX) — the bytes the file grew by (the train moved it into warmOnce)',
   'src/codex-session-store.js|_ensureParsed': 'the codex reader\'s sync road — every product read takes the door first; said in the hub\'s log by name',
   'src/codex-session-store.js|parseCodexSessionJsonlAsync': 'the off-loop read\'s fallback when the worker failed (counted and said)',
