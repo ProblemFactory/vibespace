@@ -260,6 +260,7 @@ const insideOf = (text) => `VS-CURE CG 0::/user.slice/user@1000.service/app.slic
     await sleep(1200);   // the stand-in sync, the shell's own child, ends by itself
     return { started: !!started, tempThen, end, left: tempsOf(), same: fs.readFileSync(RFILE, 'utf-8') === B };
   };
+  fs.writeFileSync(RFILE, B); sh('systemctl --user daemon-reload');   // the manager reads the released form again (the legs above left it reading cured)
   const v4 = UC.verdictOfRead(insideOf(sh(UC.readLine()).stdout));
   const e4 = await endedAt(UC.cureLine(v4));
   const e5 = await endedAt(UC.cureLine(v4).split('\n').filter((l) => !l.startsWith('trap ')).join('\n'));
