@@ -141,7 +141,7 @@ const urgentScene = async (proto) => {
   ok(`RED (a copy where every connect restarts the clocks): an automatic connect is followed by both checks at once (${CAR}) — the leg above sees it`, CAR === '1/1 1/1 2/2');
   const U = await urgentScene(P);
   ok(`while «downloads are rejected» shows, the next sweep reads again inside its clock and a proven download clears it — ${JSON.stringify(U)}`, U.said && U.reads === 2 && U.cleared);
-  const NOURG = require(MC4.write('src/mounts.js', anchored(read('src/mounts.js'), "if (acc === 'ok' && (urgent || now - lastRead >= MountManager.FRESH.readMs)) {", "if (acc === 'ok' && (now - lastRead >= MountManager.FRESH.readMs)) {", 'the urgent read'), 'no-urgent-read')).MountManager;
+  const NOURG = require(MC4.write('src/mounts.js', anchored(read('src/mounts.js'), "if (access === 'ok' && (urgent || now - lastRead >= MountManager.FRESH.readMs)) {", "if (access === 'ok' && (now - lastRead >= MountManager.FRESH.readMs)) {", 'the urgent read'), 'no-urgent-read')).MountManager;
   const UR = await urgentScene(NOURG.prototype);
   ok(`RED (a copy whose read condition drops «urgent»): ${JSON.stringify(UR)} — the words cleared with no download proven, and the leg above sees it`, UR.reads === 1 && UR.cleared && !(UR.said && UR.reads === 2 && UR.cleared));
 }
@@ -187,15 +187,131 @@ const limitedScene = async (proto) => {
   const FL = await firstAcc('limited'), FU = await firstAcc('unknown');
   ok(`a person's FIRST Connect whose first check answers «limited» shows what an unknown answer shows (${FL} / ${FU}: no banner, the row as its mountpoint answers) — never the sign-in words; both checks ran (${firstCalls.join(' ')})`, FL === FU && FL === null && firstCalls.join() === 'limited,unknown');
   const MC5 = mutantCopies('mount-oauth-rate', REPO);
-  const NORATE = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), "if (RATE_REFUSAL.test(s)) return 'limited';   // r10405: a provider's RATE refusal", "if (false) return 'limited';   // r10405: a provider's RATE refusal", 'the rate word first'), 'no-rate')).MountManager;
+  const NORATE = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), "if (RATE_REFUSAL.test(said)) return 'limited';   // r10405: a provider's RATE refusal", "if (false) return 'limited';   // r10405: a provider's RATE refusal", 'the rate word first'), 'no-rate')).MountManager;
   const NR = await accessSays(NORATE.prototype, RATE_SAYS[0]);
   ok(`RED (a copy without the rate word first): Drive's 403 rate refusal reads «${NR}» — the sign-in words, and the leg above sees it`, NR === 'denied');
-  const UNB = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), "if (/\\b401\\b|\\b403\\b|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Access Denied|expired", "if (/401|403|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Access Denied|expired", 'the bounded numbers'), 'unbounded')).MountManager;   // stale-pins: kept (the copy restores the unbounded numbers, as the RED)
+  const UNB = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), "const ACCESS_DENIED = new RegExp(String.raw`${STATUS_AT('40[13]')}|", "const ACCESS_DENIED = new RegExp(String.raw`401|403|", 'the numbers as a status only'), 'unbounded')).MountManager;   // stale-pins: kept (the copy restores the unbounded numbers, as the RED)
   const UI = await accessSays(UNB.prototype, ID_SAYS);
   ok(`RED (a copy with the bare numbers unbounded): an id's «403» reads «${UI}»`, UI === 'denied');
-  const NOHOLD = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), '      if (limitedAt != null && now - limitedAt < MountManager.FRESH.accessMs) return undefined;\n', '', 'the hold'), 'no-hold')).MountManager;
+  const NOHOLD = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), '      const held = limitedAt != null && now - limitedAt < MountManager.FRESH.accessMs;\n', '      const held = false;\n', 'the hold'), 'no-hold')).MountManager;
   const NH = await limitedScene(NOHOLD.prototype);
   ok(`RED (a copy without the hold): the urgent road checks at every sweep while the provider refuses (${NH.calls} checks)`, NH.calls > L.calls);
+}
+
+// ── 2f. 主开发 r10551 (the rate refusal unit's short round, its two musts): THE ROW's VERDICT IS ONE PURE TABLE, WALKED WHOLE; THE
+// PREDICATE READS THE PROVIDER's WORDS, NEVER A NAME A PERSON GAVE. REDS: this tip's two faults (a throttle at a mountpoint that cannot be
+// listed left silent; the names read).
+{
+  const FV = MountManager.freshVerdict, ANS = ['skipped', 'ok', 'denied', 'limited', 'unknown'], SHOWS = ['none', 'signin', 'downloads', 'busy'], SAID = new Set(['signin', 'downloads', 'busy']);
+  const rowsOf = () => { const rows = []; for (const lists of [true, false]) for (const shows of SHOWS) for (const access of ANS) for (const rd of (access === 'ok' ? ANS : ['skipped'])) for (const episode of [false, true]) rows.push({ lists, shows, access, read: rd, episode }); return rows; };
+  const broken = (fv) => {
+    const out = [];
+    for (const x of rowsOf()) {
+      const v = fv(x), limited = x.access === 'limited' || (x.access === 'ok' && x.read === 'limited'), at = `${JSON.stringify(x)} → ${JSON.stringify(v)}`;
+      if (limited && v.words === 'signin' && x.shows !== 'signin') out.push(`«limited» brought the sign-in words: ${at}`);
+      if (!x.lists && !SAID.has(v.words)) out.push(`a mountpoint that cannot be listed got silence (its waiting jobs told it is back): ${at}`);
+      if (x.access === 'denied' && v.words !== 'signin') out.push(`«denied» without the sign-in words: ${at}`);
+      if (limited && !(v.restart === 'both' && v.episode === (x.episode ? 'keep' : 'open'))) out.push(`«limited» left a check due before the access clock: ${at}`);
+      const same = (k) => JSON.stringify(fv({ ...x, [k]: 'unknown' })) === JSON.stringify(fv({ ...x, [k]: 'skipped' }));
+      if (!same('access') || (x.access === 'ok' && !same('read'))) out.push(`an «unknown» answer changed what shows: ${at}`);
+    }
+    return out;
+  };
+  const ROWS = rowsOf().length, B = broken(FV);
+  ok(`THE TABLE WALKED WHOLE: ${ROWS} rows (lists × shows × access × read × an episode), each against the five laws — «limited» never brings the sign-in words; a mountpoint that cannot be listed never gets silence; «denied» always gives them; «limited» restarts both clocks; «unknown» changes nothing that shows — ${B.length} broken`, ROWS === 144 && B.length === 0, B.slice(0, 3));
+  const MC6 = mutantCopies('mount-oauth-table', REPO);
+  const SILENT = require(MC6.write('src/mounts.js', anchored(read('src/mounts.js'), "  const words = stands !== 'none' ? (lists ? 'keep' : stands) : !lists ? 'busy' : 'clear';", "  const words = stands !== 'none' ? (lists ? 'keep' : stands) : !lists ? (limited ? 'keep' : 'busy') : 'clear';", 'the busy words at a mountpoint that cannot be listed'), 'silent')).MountManager;   // stale-pins: kept (the copy restores this tip's silence, as the RED)
+  const BS = broken(SILENT.freshVerdict);
+  ok(`RED (a copy that leaves a throttle at an unlistable mountpoint silent, this tip's fault): the walk names it — ${BS.length} rows, e.g. ${String(BS[0]).slice(0, 120)}`, BS.length > 0 && BS.every((b) => /silence/.test(b)));
+
+  // THE MANAGER CALLS IT: a throttle at a mountpoint that cannot be listed says the busy words — at the first check, while the episode
+  // holds, at the next check — never the sign-in words, never nothing (a string: the waiting jobs are not told it is back)
+  const m1 = async (proto) => {
+    let t = Date.UTC(2026, 11, 9, 2, 0, 0); const calls = [];
+    const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _errors: new Map(), _nowMs: () => t,
+      _probeBackendAccess: async () => { calls.push(1); return 'limited'; }, _probeBackendRead: async () => 'ok', _probeMountpoint: async () => 'error' };
+    const said = [], w0 = console.warn; console.warn = () => { };
+    try { for (const step of [0, 1, 30]) { t += step * 60e3; const v = await proto._accessErrorFor.call(self, OD, '/mp', 'error'); said.push(v); if (typeof v === 'string') self._errors.set(OD.id, v); } } finally { console.warn = w0; }
+    return { said, calls: calls.length };
+  };
+  const M1 = await m1(P), M1R = await m1(SILENT.prototype);
+  ok(`a throttle at a mountpoint that cannot be listed: the busy words at the first check, while the episode holds, and at the next (checks ${M1.calls}) — never the sign-in words, never nothing: ${M1.said.map((x) => String(x).slice(0, 40)).join(' · ')}`,
+    M1.said.every((x) => typeof x === 'string' && /couldn.t be listed/.test(x) && !/re-authorize/.test(x)) && M1.calls === 2);
+  ok(`RED (the silent copy): the first check leaves the row silent (${String(M1R.said[0])}) — its waiting jobs would be told it is back`, M1R.said[0] === undefined || M1R.said[0] === null);
+
+  // THE PREDICATE ON BUILT OUTPUTS: each provider's refusal and each real denial, the storage's path and the read target built from EVERY
+  // word and number of both rules — the verdict is the refusal's own, whatever the name
+  const probeSelfR = (remote, answers) => { const q = [...answers]; return { _rcloneFor: () => ({ env: {}, remote }), _rcloneFlagsReady: async () => { },
+    _rcloneSupportsAcceptEncodingFlag: () => false, _adoptProbed: () => { }, _state: { mounts: [] }, _rcloneProbeRun: async () => q.shift() }; };
+  const WORDS_OF_RULES = ['userRateLimitExceeded', 'rateLimitExceeded', 'dailyLimitExceeded', 'sharingRateLimitExceeded', 'activityLimitReached', 'throttledRequest', 'TooManyRequests', 'too_many_requests', 'too_many_write_operations', 'rate_limit_exceeded', 'Rate Limit Exceeded', 'Too Many Requests', '429', '401', '403',
+    'Unauthorized', 'unauthenticated', 'invalid_grant', 'InvalidAuthenticationToken', 'AccessDenied', 'Access Denied', 'expired', 'Forbidden', 'SignatureDoesNotMatch', 'InvalidAccessKeyId', 'no longer valid'];
+  const NAMES = WORDS_OF_RULES.flatMap((w) => [w, `Project ${w}`, `Error ${w}`, `(${w})`, `${w} Unauthorized`]);
+  const PHRASES = [...RATE_SAYS.map((x) => [x, 'limited']), ...DENIED_SAYS.map((x) => [x, 'denied']), ['error listing: connection reset by peer', 'unknown']];
+  const stamp = '2026/12/09 05:00:00';
+  const accessBuilt = (proto, name, phrase) => proto._probeBackendAccess.call(probeSelfR(`VS:${name}`, [refused(`${stamp} ERROR : ${name}: error listing: ${phrase}\n${stamp} CRITICAL: Failed to create file system for "VS:${name}": failed to get root: ${phrase}\n`)]), { id: 'gd', type: 'drive' });
+  const readBuilt = (proto, name, phrase) => proto._probeBackendRead.call(probeSelfR(`VS:${name}`, [{ started: true, code: 0, stdout: `${name}.pdf\n`, stderr: '' }, refused(`${stamp} ERROR : ${name}.pdf: Failed to open: ${phrase}\n${stamp} Failed to cat with 1 errors: last error was: ${phrase}\n`)]), { id: 'gd', type: 'drive' });
+  const builtWalk = async (proto) => {
+    const wrong = []; let n = 0;
+    for (const [phrase, own] of PHRASES) for (const name of NAMES) {
+      n += 2;
+      const a = await accessBuilt(proto, name, phrase), r = await readBuilt(proto, name, phrase);
+      if (a !== own) wrong.push(`access «${name}» / «${phrase.slice(0, 40)}»: ${a} (its own: ${own})`);
+      if (r !== own) wrong.push(`read «${name}.pdf» / «${phrase.slice(0, 40)}»: ${r} (its own: ${own})`);
+    }
+    return { n, wrong };
+  };
+  const BW = await builtWalk(P);
+  ok(`THE PREDICATE ON BUILT OUTPUTS: ${PHRASES.length} phrasings × ${NAMES.length} names (every word and number of both rules, in a path and a file name) × both checks = ${BW.n} outputs — the verdict is the refusal's own, whatever the name (${BW.wrong.length} wrong)`, BW.n > 3000 && BW.wrong.length === 0, BW.wrong.slice(0, 3));
+  const READS_NAMES = require(MC6.write('src/mounts.js', anchored(anchored(read('src/mounts.js'), "function providerWords(out, names = []) {\n  let t = String(out || '');", "function providerWords(out, names = []) {\n  return String(out || '');\n  let t = String(out || '');", 'the names cut'), "|Rate Limit Exceeded|Too Many Requests|${STATUS_AT('429')}`", "|Rate Limit Exceeded|Too Many Requests|\\b429\\b`", 'the number as a status'), 'reads-names')).MountManager;   // stale-pins: kept (the copy restores this tip's predicate, as the RED)
+  const BWR = await builtWalk(READS_NAMES.prototype);
+  const deadRead = BWR.wrong.filter((x) => /its own: denied/.test(x) && /: limited/.test(x));
+  ok(`RED (a copy with this tip's predicate: the whole output judged, a bare 429): a DEAD sign-in reads «limited» for a name like «Project 429» (${deadRead.length} outputs, e.g. ${String(deadRead[0]).slice(0, 110)})`, deadRead.length > 0);
+
+  // A PERSON's CONNECT INSIDE AN EPISODE CHECKS AT ONCE (its red: the episode not forgotten)
+  const connectInEpisode = async (proto) => {
+    let t = Date.UTC(2026, 11, 9, 3, 0, 0); const calls = [];
+    const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _freshAfresh: proto._freshAfresh, _errors: new Map(), _nowMs: () => t,
+      _probeBackendAccess: async () => { calls.push(1); return calls.length === 1 ? 'limited' : 'ok'; }, _probeBackendRead: async () => 'ok', _probeMountpoint: async () => 'ok',
+      _state: { mounts: [{ id: OD.id }] }, _notify: () => { }, _save: () => { }, _mountInner: async () => true };
+    const w0 = console.warn; console.warn = () => { };
+    try {
+      await proto._accessErrorFor.call(self, OD, '/mp', 'ok');   // «limited»: the episode opens
+      t += 60e3; await proto.mount.call(self, OD.id);   // the person's Connect, a minute into it
+      t += 60e3; await proto._accessErrorFor.call(self, OD, '/mp', 'ok');   // the first sweep after it
+    } finally { console.warn = w0; }
+    return calls.length;
+  };
+  const CE = await connectInEpisode(P);
+  const KEEPS = require(MC6.write('src/mounts.js', anchored(read('src/mounts.js'), ' this._oauthLimited?.delete(id); }\n', ' }\n', 'the connect forgets the episode'), 'keeps-episode')).MountManager;
+  const CER = await connectInEpisode(KEEPS.prototype);
+  ok(`a person's Connect inside an episode checks at once (${CE} checks: the «limited» one and the one after the press); RED (a copy whose connect keeps the episode): ${CER}`, CE === 2 && CER === 1);
+
+  // ONE JOURNAL LINE AN EPISODE when only downloads are throttled (the access answering, the read refused by the rate) — over two hours
+  const onlyReads = async () => {
+    let t = Date.UTC(2026, 11, 9, 4, 0, 0); const warns = [];
+    const self = { _revocable: P._revocable, _oauthBacked: P._oauthBacked, _accessErrorMsg: P._accessErrorMsg, _errors: new Map(), _nowMs: () => t,
+      _probeBackendAccess: async () => 'ok', _probeBackendRead: async () => 'limited', _probeMountpoint: async () => 'ok' };
+    const w0 = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+    try { for (const step of [0, 30, 30, 30, 30]) { t += step * 60e3; await P._accessErrorFor.call(self, OD, '/mp', 'ok'); } } finally { console.warn = w0; }
+    return warns.length;
+  };
+  const OR = await onlyReads();
+  ok(`downloads alone throttled for two hours (the access answering, every read refused by the rate): ONE journal line for the episode (${OR})`, OR === 1);
+
+  // THE THREE MAPS FORGET A REMOVED STORAGE; THE REVOCABLE ROAD HOLDS TOO (a throttle leads to fewer asks)
+  const gone = { _oauthProbeAt: new Map([['od9', 1]]), _oauthReadAt: new Map([['od9', 1]]), _oauthLimited: new Map([['od9', 1]]), _freshAfresh: P._freshAfresh, _get: () => { throw new Error('stop here'); } };
+  await P.remove.call(gone, 'od9').catch(() => { });
+  ok('a removed storage: its two clocks and its episode are forgotten (remove() first)', !gone._oauthProbeAt.has('od9') && !gone._oauthReadAt.has('od9') && !gone._oauthLimited.has('od9'));
+  const rev = async () => {
+    let t = Date.UTC(2026, 11, 9, 5, 0, 0); const calls = [];
+    const self = { _revocable: () => true, _accessErrorMsg: P._accessErrorMsg, _freshHeld: P._freshHeld, _freshLimited: P._freshLimited, _errors: new Map(), _nowMs: () => t, _oauthBacked: P._oauthBacked,
+      _probeBackendAccess: async () => { calls.push(1); return 'limited'; } };
+    const w0 = console.warn; console.warn = () => { };
+    try { for (const step of [0, 1, 1]) { t += step * 60e3; await P._accessErrorFor.call(self, { id: 'imp1', origin: 'imported', type: 's3' }, '/mp', 'ok'); } } finally { console.warn = w0; }
+    return calls.length;
+  };
+  const RV = await rev();
+  ok(`an imported (revocable) storage refused by the rate: its checks hold too — 1 ask over three sweeps (${RV}), where every sweep asked before`, RV === 1);
 }
 
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──
@@ -231,14 +347,14 @@ const limitedScene = async (proto) => {
   ok('the binary is gitignored (never tracked again)', gateOf(/^data\/bin\/rclone$/m.test(read('.gitignore'))) && verdictOf(/^data\/bin\/rclone-dl\.zip$/m.test(read('.gitignore'))));
   ok('a missing binary is reinstalled at boot when mounts need it (B-323e: asked of the starter; only a NO installs)', verdictOf(/if \(needsRclone\) this\.rcloneAvailable\(\)\.then\(\(has\) => \{[\s\S]{0,400}if \(has !== false\) return;[\s\S]{0,300}installRclone\(\)/.test(src)));
   ok('…and restore() wires it', verdictOf(/async restore\(\)\s*{\s*\n\s*this\.maybeUpgradePinnedRclone\(\)/.test(src)));
-  ok('the read probe classifies the OAuth-death phrasings too', verdictOf(/_probeBackendRead[\s\S]{0,1600}\\b401\\b\|\\b403\\b\|Unauthorized\|unauthenticated\|invalid_grant/.test(src)));   // r10405: the bare numbers bounded
+  ok('the read probe classifies the OAuth-death phrasings too', verdictOf(/const READ_DENIED = new RegExp\(String\.raw`[^`]*Unauthorized\|unauthenticated\|invalid_grant\|InvalidAuthenticationToken/.test(src) && /_probeBackendRead[\s\S]{0,1800}READ_DENIED\.test\(said\)/.test(src)));   // r10551: the denied words read the provider's words only
 }
 
 // ── 3. phrasing pins across the chain ──
 {
   const src = read('src/mounts.js');
   ok("probe classifies rclone's OAuth-death phrasings as denied (unauthenticated / invalid_grant / InvalidAuthenticationToken)",
-    verdictOf(/\\b401\\b\|\\b403\\b\|Unauthorized\|unauthenticated\|invalid_grant\|InvalidAuthenticationToken/.test(src)));   // r10405: the bare numbers bounded
+    verdictOf(/const ACCESS_DENIED = new RegExp\(String\.raw`[^`]*Unauthorized\|unauthenticated\|invalid_grant\|InvalidAuthenticationToken/.test(src)));   // r10551: one rule, the provider's words only
   // 2.368.7 (same incident, second half): an EIO-wedged daemon SURVIVES
   // `fusermount -uz`, so the re-auth bounce stacked a fresh daemon on top of
   // the dead-token one and changed nothing (4 leaked daemons found on the
