@@ -862,6 +862,34 @@ export function installChatSeek(ChatView) {
     if (markerEl._isSeekSentinel) markerEl.remove();
   },
 
+    /** 主开发 r10571 (d) (lane lg-rewind): an edit for a card drawn on an OLDER page — never in this window's array. A result appended
+     *  later reaches it IN PLACE: a range's card by its own id (the whole's ids), E1's slab card by its CALL's id (fields.farResult: the
+     *  converter's word for a result whose call has no card in the window) — a still-running card only; a part opened stays open */
+    _editGapCard(id, fields) {
+      if (!this._messageList || !fields) return 0;
+      const far = fields.farResult && typeof fields.farResult.toolCallId === 'string' ? fields.farResult : null;
+      let n = 0;
+      for (const old of [...this._messageList.querySelectorAll('.chat-gap-msg')]) {
+        const m = old._rawMsg; if (!m || !old.isConnected) continue;
+        let next = null;
+        if (far) {
+          if (m.toolCallId !== far.toolCallId || m.status !== 'pending') continue;
+          const c0 = Array.isArray(m.content) && m.content[0] ? m.content[0] : {}, { toolCallId, ...res } = far;
+          next = { ...m, status: far.status === 'error' ? 'error' : 'complete', toolStatus: far.status,
+            content: [{ type: 'tool_result', toolCallId, toolName: c0.toolName || m.toolName, input: c0.input, ...res }] };
+        } else {
+          if (String(old.dataset.gapId || '') !== String(id)) continue;
+          next = { ...m, ...fields };
+        }
+        const el = this._renderGapMsg(next); if (!el) continue;
+        el.dataset.gapId = old.dataset.gapId || ''; el._gapMark = old._gapMark;
+        const opens = [...old.querySelectorAll('details')].map((d) => d.open);
+        [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
+        old.replaceWith(el); n++;
+      }
+      return n;
+  },
+
   /** The FOURTH path that builds an element for a message (round 3): a seek
    *  slab's records. Its elements deliberately never enter `this._elements`
    *  (they are outside the virtual window's accounting), which is exactly why
