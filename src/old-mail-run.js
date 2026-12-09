@@ -31,6 +31,10 @@ function keptBodyLanding(rec, html, fact) {
 //    the next ask: a restart inside a row leaves no strike that is never restored. hubVerdict and the write of `running` are ONE serialized
 //    step (two verdicts read against a stale running place would both say go). The hold's `words` are a vendor's text: escaped wherever a
 //    person reads them. The order is never built from every mail at every step (r10434 (i): a cursor and the exceptions).
+//  · (主开发 r10584) the vendor's own 404 reaches the Gmail adapter's fault with its status inside the fault's detail: the caller hands
+//    THAT status over (classify reads `status`), or every deleted mail becomes a hold of the whole run. A «hub-not-found» hold carries no
+//    mark of its mail: if one mail repeats it, U3c ends or skips that mail after one hold. nextOf scans every open mail at every call:
+//    r10434 (i)'s cursor stands owed in U3b.
 
 /** the ENDS a mail can have (M3): its own, kept in the run's state; «kept» is no end — it is the cache's part itself */
 const ENDS = Object.freeze(['gone', 'plain-found', 'over', 'removed', 'outside', 'refused']);
@@ -41,6 +45,18 @@ function hasEnd(end) { return end !== null && end !== undefined && end !== ''; }
 /** the HOLDS (M3): the run stops where it is and asks nothing; none counts against a mail */
 const HOLDS = Object.freeze(['vault-locked', 'signin-dead', 'scope-narrowed', 'refresh-failed', 'rate-minute', 'rate-day', 'account-changed',
   'pace-abort', 'store-error', 'disk-low', 'limit-set', 'history-bounded', 'account-unanswered', 'account-refused', 'hub-not-found']);
+/** r10584: THE STATE READ BACK FAILS CLOSED, EVERY FIELD — a value not of its own kind is read as ONE STEP FROM THE MAIL's END, never as
+ *  «first met» and never as nought (a count that fails open asks a mail at every pass for ever): a strike count that is not a whole
+ *  number ≥ 0 reads REFUSE_AT − 1 — nothing (null) among them, and a count LEFT OUT beside a strike's time or pass (the stepper writes
+ *  the three together); only a mail with no count and no strike at all is never struck (0). A «rowed» mark set to anything but false
+ *  (or left out) reads as marked — nothing (null) among them. */
+const struckOf = (m) => !!m && ((m.lastStrikeAt !== null && m.lastStrikeAt !== undefined) || (m.lastStrikePass !== null && m.lastStrikePass !== undefined));
+function strikesOf(m) {
+  const s = m && m.strikes;
+  if (s === undefined && !struckOf(m)) return 0;   // never struck: no count and no strike's time or pass
+  return typeof s === 'number' && Number.isInteger(s) && s >= 0 ? s : REFUSE_AT - 1;
+}
+function rowedOf(m) { const r = m && m.rowed; return r !== undefined && r !== false; }
 /** r10363 (3): THE PROVIDER's QUOTA AND RATE REASONS — each a HOLD, never a strike; each name as the provider's own published pages spell
  *  it (exact case): Gmail's «Resolve errors» page (403, domain usageLimits: rateLimitExceeded, userRateLimitExceeded, dailyLimitExceeded;
  *  domainPolicy), Google Calendar's error page (403, usageLimits: quotaExceeded), the APIs' ErrorReason enum (RATE_LIMIT_EXCEEDED,
@@ -152,23 +168,30 @@ function streakOf(streak, c) {
  *  `words`), the third mail is not struck, and `restore` hands back the row's earlier mails as they stood before their strikes (the caller
  *  writes them: the streak's strikes are not counted). */
 function afterOdd(mail, { liveOk = false, pass = 0, now = 0, id = null, c = null, streak = null } = {}) {
-  const m = clampFuture({ strikes: 0, lastStrikeAt: null, lastStrikePass: null, ...(mail || {}) }, now);   // r10498 (1): the clamp handed back
+  const m = clampFuture({ lastStrikeAt: null, lastStrikePass: null, ...(mail || {}) }, now);   // r10498 (1): the clamp handed back; a count left out stays out (strikesOf reads it)
   if (liveOk !== true) return { mail: m, next: 'hold', why: 'account-unanswered', streak: null };
   const refusal = c && c.cls === 'odd' && c.refusal === true;
   const key = id === null || id === undefined || id === '' ? null : String(id);   // r10498 (2): a mail with no id is never a key
   const words = refusal ? (String(c.words || '') || 'refused') : '';
-  const firstMet = !(Number(m.strikes) > 0) && m.rowed !== true;   // r10498 (L1, L2): met for the FIRST time, never in a row that held
-  const rowOk = !!(streak && typeof streak === 'object' && Array.isArray(streak.ids) && streak.before && typeof streak.before === 'object');   // a row read back without its list does not throw
+  const firstMet = strikesOf(m) === 0 && !rowedOf(m);   // r10498 (L1, L2): met for the FIRST time, never in a row that held
+  // a row read back is held to its KIND and its SIZE (r10584): words a text, fewer than STREAK_AT mails, each a distinct id, the states an object
+  const rowOk = !!(streak && typeof streak === 'object' && typeof streak.words === 'string' && Array.isArray(streak.ids) && streak.ids.length < STREAK_AT
+    && streak.ids.every((k) => typeof k === 'string' && k !== '') && new Set(streak.ids).size === streak.ids.length
+    && streak.before && typeof streak.before === 'object' && !Array.isArray(streak.before));
   const joins = refusal && firstMet && key !== null;
   const same = joins && rowOk && streak.words === words && !streak.ids.includes(key);
   const row = joins ? (same ? streak : { words, ids: [], before: {} }) : null;
   if (row && row.ids.length + 1 >= STREAK_AT) {   // the account's refusal: the row's earlier mails handed back as they stood, each on its own road from now on (L2)
-    const restore = {}; for (const k of row.ids) restore[k] = { ...(row.before[k] || {}), rowed: true };
+    const restore = {}; for (const k of row.ids) {   // only the mails the row truly names; a state of the wrong kind comes back one step from its end
+      if (!Object.prototype.hasOwnProperty.call(row.before, k)) continue;
+      const was = row.before[k];
+      restore[k] = was && typeof was === 'object' && !Array.isArray(was) ? { ...was, rowed: true } : { strikes: REFUSE_AT - 1, lastStrikeAt: null, lastStrikePass: null, rowed: true };
+    }
     return { mail: { ...m, rowed: true }, next: 'hold', why: 'account-refused', words, restore, streak: null };
   }
   const counts = mayAsk(m, { pass, now }).go === true;
   if (!counts) return { mail: m, next: 'aside', notBefore: strikeAtOf(m, now) + STRIKE_GAP_MS, streak: row };
-  const strikes = m.strikes + 1;
+  const strikes = strikesOf(m) + 1;   // r10584: a count of the wrong kind is one step from the end, never nought
   const out = { ...m, strikes, lastStrikeAt: Number(now), lastStrikePass: pass };
   const next = row ? { words, ids: [...row.ids, key], before: { ...row.before, [key]: m } } : null;
   if (strikes >= REFUSE_AT) return { mail: { ...out, end: 'refused' }, next: 'refused', streak: next };
@@ -271,4 +294,4 @@ function factOf({ plainInline = null } = {}) {
 
 module.exports = { KEPT_BODY_PREFIX, keptBodyName, isKeptBodyName, keptBodyLanding,
   ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, UNREACHED_TODAY, REFUSE_AT, STRIKE_GAP_MS, STREAK_AT, COST, HUB_ASKS_PER_MIN,
-  hasEnd, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf };
+  hasEnd, strikesOf, rowedOf, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf };

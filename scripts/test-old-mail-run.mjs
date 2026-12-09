@@ -49,6 +49,7 @@ const M = require(path.join(REPO, REL));
 const MUT = mutantCopies('old-mail-run', REPO);
 const copy = (a, b, what, tag) => MUT.load(REL, anchored(SRC, a, b, what), `omr-${tag}`);
 const J = (x) => JSON.stringify(x);
+const NOUGHT_LINE = "  if (s === undefined && !struckOf(m)) return 0;   // never struck: no count and no strike's time or pass";
 const STRIKE_AT_LINE = "  return typeof raw === 'number' && Number.isFinite(raw) && raw <= Number(now) ? raw : Number(now);";
 const ROW_LINE_W = '  if (row && row.ids.length + 1 >= STREAK_AT) {   // the account\'s refusal: the row\'s earlier mails handed back as they stood, each on its own road from now on (L2)';
 
@@ -221,7 +222,7 @@ console.log('③c (iii) the same unnamed refusal on three different mails in a r
   ok(walked.done && walked.counts.refused === order.length, `RED (today's form: no row rule): the mailbox is walked to its end and EVERY mail ends «refused» (${walked.counts && walked.counts.refused} of ${order.length}, ${walked.asks.filter((x) => x.id !== 'live').length} asks for nothing) — the leg above would go red`);
   const mixed = runScene(M, { order, answerOf: (id) => (id === 'm2' ? { code: 'forbidden', status: 403, reason: 'otherWords' } : answerOf(id)) });
   ok(mixed.held !== 'account-refused' || mixed.asks.filter((x) => x.id !== 'live').length > 3, 'a row is the SAME refusal: different words break it (no hold after m1, m2, m3)', { held: mixed.held });
-  const noRestore = runScene(copy('    const restore = {}; for (const k of row.ids) restore[k] = { ...(row.before[k] || {}), rowed: true };', '    const restore = {};', 'the row\'s strikes kept (no restore)', 'no-restore'), { order, answerOf });
+  const noRestore = runScene(copy("      restore[k] = was && typeof was === 'object' && !Array.isArray(was) ? { ...was, rowed: true } : { strikes: REFUSE_AT - 1, lastStrikeAt: null, lastStrikePass: null, rowed: true };", '      void was;', 'the row\'s strikes kept (no restore)', 'no-restore'), { order, answerOf });
   ok(noRestore.held === 'account-refused' && noRestore.list.some((x) => (x.mail && x.mail.strikes) > 0), 'RED (no restore): the row\'s earlier mails keep the strikes the account\'s refusal gave them — the leg above would go red');
 }
 console.log('③d (r10498, THE MUST) three mails refused on their own under the same words, scattered among kept mails: never the account\'s');
@@ -232,7 +233,7 @@ console.log('③d (r10498, THE MUST) three mails refused on their own under the 
   const per = [...alone].map((id) => t.asks.filter((x) => x.id === id).length);
   ok(t.done && !t.held && t.holds === 0 && t.counts.refused === 3 && t.counts.kept === 7 && per.every((n) => n === M.REFUSE_AT),
     `pass 1's kept mails break their row; in the later passes they are the only mails left, asked back to back — but none is met for the FIRST time (L1), so no row forms: each ends «refused» after its own ${M.REFUSE_AT} asks (${per.join(', ')}), the run ends`, { counts: t.counts, held: t.held });
-  const today = runScene(copy('  const firstMet = !(Number(m.strikes) > 0) && m.rowed !== true;   // r10498 (L1, L2): met for the FIRST time, never in a row that held', '  const firstMet = true;', 'any refusal joins the row (today\'s rule)', 'any-joins'), { order, answerOf, maxSteps: 400 });
+  const today = runScene(copy('  const firstMet = strikesOf(m) === 0 && !rowedOf(m);   // r10498 (L1, L2): met for the FIRST time, never in a row that held', '  const firstMet = true;', 'any refusal joins the row (today\'s rule)', 'any-joins'), { order, answerOf, maxSteps: 400 });
   ok(today.held === 'account-refused', `RED (today's row rule: any refusal joins): the three are held as the ACCOUNT's refusal in a later pass (${today.held}) — a healthy run held for good — the leg above would go red`);
 }
 console.log('③e a kept mail between refusals breaks the row: refused · kept · refused · refused never holds');
@@ -346,6 +347,16 @@ console.log('⑨ a strike time later than now (a clock set back) counts as now')
   ok(w.wait === 'set-aside' && w.until === now0 + M.STRIKE_GAP_MS && naN.mayAsk(odd, { pass: 2, now: now0 }).go === true, 'a strike time of the wrong type waits one gap from now; RED (today\'s form): NaN lets the gap pass — a mail struck pass after pass with no gap');
   const noId = M.afterOdd({}, { liveOk: true, pass: 1, now: 0, id: null, c: M.classify({ code: 'forbidden', status: 403 }), streak: { words: 'http-403', before: {} } });
   ok(noId.streak === null && noId.next === 'aside', 'a row read back without its list does not throw, and a mail with no id never joins a row (it goes its own road)', noId);
+  // r10584 (THE MUST): a strike count read back of the wrong kind is one step from the mail's end — never «first met», never nought
+  const odd5 = M.classify({ status: 500 }), struck = { lastStrikeAt: 0, lastStrikePass: 1 }, after = (mail) => M.afterOdd(mail, { liveOk: true, pass: 2, now: M.STRIKE_GAP_MS, id: 'm', c: odd5, streak: null });
+  const counts = ['2', { n: 1 }, -4, 1.5, null].map((bad) => after({ strikes: bad, ...struck })).concat([after({ ...struck }), after({ strikes: null })]), never = after({});
+  const marks = [[{ rowed: 'yes' }, true], [{ rowed: null }, true], [{ rowed: { a: 1 } }, true], [{ rowed: false }, false], [{}, false]].every(([m, want]) => M.rowedOf(m) === want);
+  ok(counts.every((r) => r.next === 'refused' && r.mail.strikes === M.REFUSE_AT) && never.next === 'aside' && never.mail.strikes === 1 && marks,
+    'a count read back as a text, an object, a negative, a fraction or NOTHING (null), or LEFT OUT beside a strike\'s time, is judged one step from the end: the next counted reply ends the mail «refused»; only a mail never struck (no count, no strike) is nought — a first strike; a «rowed» mark of any kind but false or left out is marked, nothing (null) among them', { counts: counts.map((r) => [r.next, r.mail.strikes]), never: [never.next, never.mail.strikes] });
+  const asIs = copy("  return typeof s === 'number' && Number.isInteger(s) && s >= 0 ? s : REFUSE_AT - 1;", '  return s;', 'the count read as it comes', 'count-as-is');
+  ok(asIs.afterOdd({ strikes: { n: 1 }, lastStrikeAt: 0, lastStrikePass: 1 }, { liveOk: true, pass: 2, now: M.STRIKE_GAP_MS, id: 'm', c: odd5 }).next !== 'refused', 'RED (67303426e\'s count, read as it comes): an object count is never judged three — the mail is asked at every pass for ever — the leg above would go red');
+  const nought = copy(NOUGHT_LINE, '  if (s === null || s === undefined) return 0;', 'nothing read as nought (this commit\'s first form)', 'count-nothing-nought');
+  ok(nought.afterOdd({ strikes: null, lastStrikeAt: 0, lastStrikePass: 1 }, { liveOk: true, pass: 2, now: M.STRIKE_GAP_MS, id: 'm', c: odd5 }).mail.strikes === 1, 'RED (this commit\'s first form, nothing read as nought): a count read back as null starts the mail\'s three asks over — the leg above would go red');
 }
 console.log('⑩ the earliest time by a fold over a very large owed set');
 {
@@ -358,24 +369,40 @@ console.log('⑩ the earliest time by a fold over a very large owed set');
   let redThrew = null; try { spread.nextOf(big, { pass: 1, now: 60e3 }); } catch (e) { redThrew = e; }
   ok(redThrew instanceof RangeError, `RED (today's form: a spread over the owed set): it throws (${redThrew ? redThrew.constructor.name : 'nothing'}) — the leg above would go red`);
 }
-console.log('⑪ THE WALK (主开发 r10498): many generated mailboxes through the pure stepper, the ask and the live read counted');
+console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated mailboxes through the pure stepper, the ask and the live read counted, a restart in the middle and a damaged state');
 {
-  const SEED = 0x5eed10498, BOXES = 500;
+  const SEED = 0x5eed10584, BOXES = 500;
   const rng = (a) => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const rnd = rng(SEED);
+  // r10584: each field of the state read back, in turn, replaced by each wrong kind
+  const FIELDS = ['strikes', 'lastStrikeAt', 'lastStrikePass', 'end', 'rowed', 'row.ids', 'row.before', 'row.words'];
+  const WRONG = { text: 'x', object: { a: 1 }, negative: -5, nothing: null, huge: 1e300, list: Array.from({ length: 50 }, (_, i) => `m${i}`) };
+  const KINDS = Object.keys(WRONG);
   const boxes = Array.from({ length: BOXES }, () => {
     const n = 3 + Math.floor(rnd() * 22), kinds = [];
     for (let i = 0; i < n; i++) { const r = rnd(); kinds.push(r < 0.55 ? 'kept' : r < 0.72 ? 'shared' : r < 0.82 ? 'own' : r < 0.9 ? 'gone' : 'odd'); }
-    return { kinds, acct: rnd() < 0.4 ? { start: Math.floor(rnd() * (n - M.STREAK_AT + 1)), lifts: rnd() < 0.5 } : null };
+    // r10584: the account's refusal starts ANYWHERE in the sequence of asks (later passes and the last mails among them), with words or none
+    const acct = rnd() < 0.4 ? { start: Math.floor(rnd() * M.REFUSE_AT * n), lifts: rnd() < 0.5, bare: rnd() < 0.3 } : null;
+    return { kinds, acct, cut: Math.floor(rnd() * 3 * n), harm: { step: Math.floor(rnd() * 3 * n), field: FIELDS[Math.floor(rnd() * FIELDS.length)], kind: KINDS[Math.floor(rnd() * KINDS.length)], pick: rnd() } };
   });
   const ACCT = 'bodiesBarredByPolicy';
-  const walk = (mod, box, maxSteps = 600) => {
-    let now = 0, pass = 1, written = false, streak = null, mailAsks = 0, liveAsks = 0, holds = 0, refusing = !!box.acct;
-    const list = box.kinds.map((k, i) => ({ id: `m${i}`, kind: k, keptPart: false, end: null, mail: {} })), rows = [], seq = [];
-    const reply = (x, k) => (box.acct && refusing && k >= box.acct.start ? { code: 'forbidden', status: 403, reason: ACCT }
+  const fresh = (x) => (x.mail.strikes === undefined ? (x.mail.lastStrikeAt === undefined || x.mail.lastStrikeAt === null) && (x.mail.lastStrikePass === undefined || x.mail.lastStrikePass === null) : x.mail.strikes === 0)
+    && (x.mail.rowed === undefined || x.mail.rowed === false);
+  const walk = (mod, box, { harm = false, maxSteps = 600 } = {}) => {
+    let now = 0, pass = 1, written = false, streak = null, mailAsks = 0, liveAsks = 0, holds = 0, refusing = !!box.acct, began = null, firstLeft = null, harmed = null;
+    let list = box.kinds.map((k, i) => ({ id: `m${i}`, kind: k, keptPart: false, end: null, mail: {}, odd: false }));
+    const rows = [], seq = [];
+    const acctNow = () => box.acct && refusing && mailAsks >= box.acct.start;
+    const reply = (x) => (acctNow() ? { code: 'forbidden', status: 403, ...(box.acct.bare ? {} : { reason: ACCT }) }
       : x.kind === 'kept' ? { ok: true } : x.kind === 'shared' ? { code: 'forbidden', status: 403 } : x.kind === 'own' ? { code: 'forbidden', status: 403, reason: `own-${x.id}` } : x.kind === 'gone' ? { status: 404 } : { status: 500 });
-    const out = (o) => ({ ...o, mailAsks, liveAsks, holds, rows, list });
+    const out = (o) => ({ ...o, mailAsks, liveAsks, holds, rows, list, began, firstLeft, harmed });
     for (let step = 0; step < maxSteps; step++) {
+      if (step === box.cut) { const back = JSON.parse(JSON.stringify({ list, streak, pass, now, written })); ({ list, streak, pass, now, written } = back); }   // a restart: the whole state through text and back
+      if (harm && step === box.harm.step) {   // a DAMAGED state: one field, one wrong kind
+        const bad = JSON.parse(JSON.stringify({ v: WRONG[box.harm.kind] })).v, f = box.harm.field;
+        if (f.startsWith('row.')) { streak = streak || { words: 'http-403', ids: [], before: {} }; streak[f.slice(4)] = bad; harmed = f; }
+        else { const open = list.filter((x) => !x.keptPart && !x.end); if (open.length) { const x = open[Math.floor(box.harm.pick * open.length)]; if (f === 'end') x.end = bad; else x.mail[f] = bad; harmed = `${x.id}.${f}`; } }
+      }
       const e = mod.endOf(list, { written });
       if (e.write) written = true;
       if (e.done) return out({ done: true, counts: e.counts });
@@ -384,20 +411,21 @@ console.log('⑪ THE WALK (主开发 r10498): many generated mailboxes through t
       if (v.wait) { if (!(v.until > now)) return out({ stuck: true }); now = v.until; continue; }
       pass = v.pass;
       const x = list[v.ask];
-      seq.push({ id: x.id, first: !((x.mail && x.mail.strikes) > 0) && !(x.mail && x.mail.rowed) });
-      const c = mod.classify(reply(x, mailAsks)); mailAsks++; now += 10e3;
+      if (acctNow() && began === null) { began = mailAsks; firstLeft = list.filter((y) => !y.keptPart && !y.end && fresh(y)).length; }   // the account's refusal begins: how many first-met mails it can still meet
+      seq.push({ id: x.id, first: fresh(x) });
+      const c = mod.classify(reply(x)); mailAsks++; now += 10e3;
       if (c.cls === 'ok') x.keptPart = true;
       else if (c.cls === 'end') x.end = c.why;
       else if (c.cls === 'hold') return out({ held: c.why });
       streak = mod.streakOf(streak, c);
       if (c.cls !== 'odd') continue;
-      liveAsks++; now += 10e3;
+      x.odd = true; liveAsks++; now += 10e3;
       const r = mod.afterOdd(x.mail, { liveOk: true, pass, now, id: x.id, c, streak });
       if (r.next === 'hold') {
         holds++;
         const ids = [...Object.keys(r.restore || {}), x.id], tail = seq.slice(-ids.length);
         rows.push({ ids, words: r.words, backToBack: tail.map((q) => q.id).join() === ids.join(), allFirst: tail.every((q) => q.first) });
-        for (const [id, was] of Object.entries(r.restore || {})) list.find((y) => y.id === id).mail = was;
+        for (const [id, was] of Object.entries(r.restore || {})) { const y = list.find((z) => z.id === id); if (y) y.mail = was; }
         x.mail = r.mail; streak = null;
         if (box.acct && refusing && mailAsks - 1 >= box.acct.start) { if (box.acct.lifts) { refusing = false; continue; } return out({ held: r.why }); }   // the account's own refusal: lifted by a person, or held for good
         continue;   // a row of the mails' own refusals: a person's act lifts it (r10434 (iv)) and the walk asks on
@@ -408,38 +436,51 @@ console.log('⑪ THE WALK (主开发 r10498): many generated mailboxes through t
     return out({ forEver: true });
   };
   // the run of three SHARED refusals met back to back on their first meeting — indistinguishable by any reply from the account's own
-  const backToBack = (box) => { let run = 0; for (const k of box.kinds) { run = k === 'shared' ? run + 1 : 0; if (run >= M.STREAK_AT) return true; } return false; };
-  const judge = (mod) => {
-    const fails = { a: [], b: [], c: [], d: [] }; let healthyHeld = 0, refusingHeld = 0;
+  const sharedRuns = (box) => { let run = 0, triples = 0; for (const k of [...box.kinds, '']) { if (k === 'shared') run++; else { triples += Math.floor(run / M.STREAK_AT); run = 0; } } return triples; };
+  // L3, by each mail's own road: three asks a mail that ever answered odd (or is still owed), one another, plus a row a hold
+  const bound = (t) => t.list.reduce((n, x) => n + (x.odd || !(x.keptPart || x.end) ? M.REFUSE_AT : 1), 0) + M.STREAK_AT * t.holds;
+  const judge = (mod, { plain = true, damaged = true } = {}) => {   // a red copy walks only the half its red is judged on
+    const fails = { a: [], b: [], c: [], d: [], ah: [], dh: [] }; let healthyHeld = 0, refusingHeld = 0, second = 0, refusing = 0;
     boxes.forEach((box, i) => {
-      const t = walk(mod, box);
-      if (t.forEver || t.stuck) fails.a.push(i);
-      const seen = new Set(), twice = t.rows.some((r) => r.ids.some((id) => (seen.has(id) ? true : (seen.add(id), false))));
-      if (!box.acct) {
-        if (t.holds) healthyHeld++;
-        if (!t.done || twice || t.rows.some((r) => !r.backToBack || !r.allFirst) || (t.holds > 0 && !backToBack(box))) fails.b.push(i);
-      } else if (!box.acct.lifts) {
-        if (t.held === 'account-refused') refusingHeld++;
-        if (t.held !== 'account-refused' || t.mailAsks - box.acct.start > M.STREAK_AT) fails.c.push(i);
+      if (plain) {
+        const t = walk(mod, box);
+        if (t.forEver || t.stuck) fails.a.push(i);
+        const seen = new Set(), twice = t.rows.some((r) => r.ids.some((id) => (seen.has(id) ? true : (seen.add(id), false))));
+        if (!box.acct) {
+          healthyHeld += t.holds;
+          if (!t.done || twice || t.rows.some((r) => !r.backToBack || !r.allFirst) || t.holds > sharedRuns(box)) fails.b.push(i);
+        } else if (!box.acct.lifts && t.began !== null) {
+          refusing++;
+          if (t.firstLeft >= M.STREAK_AT) { if (t.held === 'account-refused') refusingHeld++; if (t.held !== 'account-refused' || t.mailAsks - t.began > M.STREAK_AT) fails.c.push(i); }
+          else { second++; if (!t.done) fails.c.push(i); }   // THE SECOND LIMIT: fewer than three first-met mails left — they end «refused», the plain road's count, and no one is told
+        }
+        if (t.mailAsks > bound(t)) fails.d.push(i);
       }
-      const plain = t.list.reduce((n, x) => n + (x.end === 'refused' || !(x.keptPart || x.end) ? M.REFUSE_AT : 1), 0);
-      if (t.mailAsks > plain + M.STREAK_AT * t.holds) fails.d.push(i);
+      if (!damaged) return;
+      const h = walk(mod, box, { harm: true });   // the same mailbox with ONE field damaged at a drawn step: the two laws, whatever is read back
+      if (h.forEver || h.stuck) fails.ah.push(i);
+      if (h.mailAsks > bound(h)) fails.dh.push(i);
     });
-    return { fails, healthyHeld, refusingHeld };
+    return { fails, healthyHeld, refusingHeld, second, refusing };
   };
   const w = judge(M);
   const show = (k, j) => (j.fails[k].length ? ` — first failing mailbox, whole: ${J(boxes[j.fails[k][0]])}` : '');
-  const nHealthy = boxes.filter((b) => !b.acct).length, nRefusing = boxes.filter((b) => b.acct && !b.acct.lifts).length, nB2B = boxes.filter((b) => !b.acct && backToBack(b)).length;
-  console.log(`  · the walk: seed ${SEED}, ${BOXES} mailboxes of 3 to 24 mails (${nHealthy} healthy, ${nB2B} of them with ${M.STREAK_AT} shared refusals back to back; ${nRefusing} whose account refuses for good; the rest refuse and are lifted)`);
-  ok(w.fails.a.length === 0, `(a) every run ENDS or HOLDS — none walks for ever${show('a', w)}`, w.fails.a.slice(0, 5));
-  ok(w.fails.b.length === 0, `(b) no healthy mailbox is held but by ${M.STREAK_AT} of its own refusals under the same words met BACK TO BACK on their FIRST meeting (no reply tells them from the account's own: held ${w.healthyHeld} times in the ${nB2B} such mailboxes), never twice on the same mails, and every healthy run ENDS after the lift${show('b', w)}`, w.fails.b.slice(0, 5));
-  ok(w.fails.c.length === 0, `(c) a mailbox whose account refuses is HELD within ${M.STREAK_AT} asks of the refusal's start (${w.refusingHeld} of ${nRefusing}) — never walked to its end as «refused»${show('c', w)}`, w.fails.c.slice(0, 5));
-  ok(w.fails.d.length === 0, `(d) L3: the asks never pass the plain road (${M.REFUSE_AT} a refused or owed mail, 1 another) plus ${M.STREAK_AT} a hold${show('d', w)}`, w.fails.d.slice(0, 5));
-  const today = judge(copy('  const firstMet = !(Number(m.strikes) > 0) && m.rowed !== true;   // r10498 (L1, L2): met for the FIRST time, never in a row that held', '  const firstMet = true;', 'today\'s row rule', 'walk-today'));
-  const plainRoad = judge(copy(ROW_LINE_W, '  if (false) {', 'the plain road', 'walk-plain'));
-  ok(today.fails.b.length > 0, `RED (today's row rule): (b) breaks on ${today.fails.b.length} healthy mailboxes${show('b', today)}`);
+  const harms = (k, j) => (j.fails[k].length ? ` — EVERY failing damaged mailbox (field/kind): ${j.fails[k].map((i) => `${i}:${boxes[i].harm.field}/${boxes[i].harm.kind}`).join(' ')}` : '');
+  const nHealthy = boxes.filter((b) => !b.acct).length, nTriples = boxes.filter((b) => !b.acct).reduce((n, b) => n + sharedRuns(b), 0);
+  console.log(`  · the walk: seed ${SEED}, ${BOXES} mailboxes of 3 to 24 mails, each restarted once in the middle (its state through text and back) and walked again with one field of its state damaged at a drawn step (${FIELDS.length} fields × ${KINDS.length} wrong kinds); ${nHealthy} healthy (${nTriples} triples of shared refusals back to back); ${w.refusing} whose account refuses for good, its start anywhere in the asks (${w.second} of them past the rule's reach)`);
+  ok(w.fails.a.length === 0 && w.fails.ah.length === 0, `(a) every run ENDS or HOLDS — none walks for ever, the damaged ones too${show('a', w)}${show('ah', w)}${harms('ah', w)}`, { a: w.fails.a.slice(0, 5), damaged: w.fails.ah.slice(0, 5) });
+  ok(w.fails.b.length === 0, `(b) a healthy mailbox is held only by ${M.STREAK_AT} of its own refusals under the same words met BACK TO BACK on their FIRST meeting (no reply tells them from the account's own) — at most ONCE FOR EVERY THREE such mails (${w.healthyHeld} holds over ${nTriples} triples), never twice on the same mails, and every healthy run ENDS after the lift${show('b', w)}`, w.fails.b.slice(0, 5));
+  ok(w.fails.c.length === 0, `(c) in its true form: an account that refuses for good is HELD within ${M.STREAK_AT} asks of the refusal's start when at least ${M.STREAK_AT} first-met mails follow it (${w.refusingHeld}); else — THE SECOND LIMIT, ${w.second} mailboxes — its run ENDS with those mails «refused», the plain road's count and no more, and no one is told${show('c', w)}`, w.fails.c.slice(0, 5));
+  ok(w.fails.d.length === 0 && w.fails.dh.length === 0, `(d) L3, whatever state is read back: the asks never pass the plain road (${M.REFUSE_AT} a mail that answered odd or is owed, 1 another) plus ${M.STREAK_AT} a hold — the restarted and the damaged runs too${show('d', w)}${show('dh', w)}${harms('dh', w)}`, { d: w.fails.d.slice(0, 5), damaged: w.fails.dh.slice(0, 5) });
+  const today = judge(copy('  const firstMet = strikesOf(m) === 0 && !rowedOf(m);   // r10498 (L1, L2): met for the FIRST time, never in a row that held', '  const firstMet = true;', 'today\'s row rule', 'walk-today'), { damaged: false });
+  const plainRoad = judge(copy(ROW_LINE_W, '  if (false) {', 'the plain road', 'walk-plain'), { damaged: false });
+  const loose = judge(copy("  return typeof s === 'number' && Number.isInteger(s) && s >= 0 ? s : REFUSE_AT - 1;", '  return s;', 'the count read as it comes (this tip\'s form)', 'walk-count'), { plain: false });
+  const noughtW = judge(copy(NOUGHT_LINE, '  if (s === null || s === undefined) return 0;', 'nothing read as nought (this commit\'s first form)', 'walk-nothing'), { plain: false });
+  ok(today.fails.b.length > 0, `RED (r10498's form, any refusal joins): (b) breaks on ${today.fails.b.length} healthy mailboxes${show('b', today)}`);
   ok(plainRoad.fails.c.length > 0, `RED (the plain road, no row rule): (c) breaks on ${plainRoad.fails.c.length} refusing mailboxes — walked to their end, every mail «refused»${show('c', plainRoad)}`);
+  ok(loose.fails.ah.length + loose.fails.dh.length > 0, `RED (67303426e's count, read as it comes): a damaged count — a text, an object, a negative — is never judged three: ${loose.fails.ah.length} damaged runs walk for ever, ${loose.fails.dh.length} pass the bound${show('ah', loose)}`);
+  ok(noughtW.fails.dh.length > 0 && noughtW.fails.dh.every((i) => boxes[i].harm.field === 'strikes' && boxes[i].harm.kind === 'nothing'), `RED (this commit's first form, a count of nothing read as nought — the walk's own find at its first run): ${noughtW.fails.dh.length} damaged runs pass the bound, each a count damaged to nothing${harms('dh', noughtW)}`);
 }
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 34, label: '' })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 38, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();
