@@ -108,8 +108,23 @@ const worktrees = new Set();
 // the kill ended the old pid, installStale deleted the root, and the orphan — its bundle gone — grew to 45.7 GB when its
 // fs worker pool's respawns crashed (src/agentd/worker-pool.js is bounded since). scratch.mjs endDaemonsOf ends every
 // daemon whose own root env lies in the root, the re-exec child included, and leaves the dtach sessions alone.
+// 主开发 r10939 (a): THE LEFT-ALONE LINE IS FOR STRANGERS — said only of what NO root of this run owns. §4's daemon self-upgrades
+// under the restore; its SUCCESSOR (spawned detached by src/agentd/agentd.js startSuccessor, parent 1 once the old one exits) lives
+// on under daemons/e2e until the next boot, and every root walked before that one named it «left alone» (81 lines in a green run,
+// burying the one that would matter). The e2e root is walked FIRST, so its own daemon is ended before another root's scan sees it.
+// THE COUNT: a line said in one pass of the run's ends naming a daemon a LATER root of that same pass then ends — the run's own,
+// named as a stranger — is counted (ownNamed); the closing words judge it 0, red the moment the successor is named again.
+const E2E_ROOT = path.join(ROOT, 'daemons', 'e2e');
+const LEFT_RE = /^scratch: endDaemonsOf\(\): left pid (\d+) /;
+const ends = { passes: 0, strangers: 0, ownNamed: 0 };
 function killDaemons() {
-  for (const root of daemonRoots) { try { endDaemonsOf(root); } catch { } }
+  const said = [], ended = new Set(), write = process.stderr.write;
+  process.stderr.write = function (chunk, ...rest) { const m = LEFT_RE.exec(String(chunk)); if (m) said.push(Number(m[1])); return write.call(this, chunk, ...rest); };
+  try {
+    for (const root of [...daemonRoots].sort((x, y) => (y === E2E_ROOT) - (x === E2E_ROOT))) { try { for (const pid of endDaemonsOf(root)) ended.add(pid); } catch { } }
+  } finally { process.stderr.write = write; }
+  ends.passes++;
+  for (const pid of said) { if (ended.has(pid)) ends.ownNamed++; else ends.strangers++; }
 }
 function cleanup() {
   killDaemons();
@@ -1209,5 +1224,7 @@ console.log('— §7 a paired machine that cannot be reached never stops the hub
 console.log('\n§tree the patched copies never touch the tree');
 for (const r of copiesCensus(MUTR.files, MUTR.dir, REPO, { minCopies: 2, match: /session-stdout\.__\w+_control\.js/ })) ok(verdictOf(r.pass), '§tree ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 
+// r10939 (a): every pass of the daemon ends this run made before its closing words (the last, at its exit, comes after them)
+ok(ends.passes > 0 && ends.ownNamed === 0, `r10939 (a): «left alone» said only of strangers — ${ends.passes} passes of the run's daemon ends, ${ends.ownNamed} lines naming a daemon a root of this run then ended (must be 0), ${ends.strangers} naming a daemon no root of this run ended`);
 console.log(fail ? `\nFAIL (${fail} failed, ${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
