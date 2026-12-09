@@ -66,5 +66,11 @@ function moveVerdict({ from, to, start, end }) {
 }
 /** Where an index of the list lands after ONE card moved from → to (the minimap's markers follow their cards, r2 F3). */
 const movedIndex = (i, from, to) => (i === from ? to : to < from ? (i >= to && i < from ? i + 1 : i) : (i > from && i <= to ? i - 1 : i));
+/** THE ONE GATE OF A STEER (B-f3d9 U3's follow, 主开发 r10778): may the person steer this queue row? Asked by the bubble's chip
+ *  (src/lib/chat-view.js `_queueChipSteer`) AND by the strip (src/lib/chat-input.js: the ⚡, Enter on a focused row, the «Steer all»
+ *  count). It reads the row's OWN facts only, as its wrapper lists it: the wrapper's `steerable` word (false ⇒ no: claude's command, a
+ *  frame VibeSpace typed) and its `kind` — present and not 'user' ⇒ no (a peer's frame, a notification's frame: a peer's words are not
+ *  the person's to steer; a 'system' row VibeSpace typed). A row that carries no kind is a person's line (an older wrapper's). */
+const queueRowSteerable = (row) => !!row && row.steerable !== false && !(typeof row.kind === 'string' && row.kind !== '' && row.kind !== 'user');
 
-module.exports = { QUEUE_CHIPS, QUEUE_STATES, IN_TURN_STATES, placeOf, moveVerdict, movedIndex };
+module.exports = { QUEUE_CHIPS, QUEUE_STATES, IN_TURN_STATES, placeOf, moveVerdict, movedIndex, queueRowSteerable };

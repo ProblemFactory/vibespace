@@ -4590,7 +4590,9 @@ export default {
   "Antigravity marked {n} steps as errors — no details given": "Antigravity がステップを {n} 件エラーとして記録しました —— 詳細はありません",
   "{words} — the turn went on": "{words} —— ターンは続行しました",
   "Not delivered — handed back to VibeSpace": "未配信 —— VibeSpace に戻されました",
-  "The conversation ended before the agent read this message": "エージェントがこのメッセージを読む前に会話が終了しました",
+  // B-f3d9 U3's follow (主开发 r10779 R1, r10778): a frame's «Not delivered» says it was never handed in (never what the agent read); a frame's ✕ where the harness hands its words back
+  "The conversation ended before this message was handed to the agent": "このメッセージがエージェントに渡される前に会話が終了しました",
+  "Take it out of the queue — its words go back to VibeSpace, not deleted (a later turn may bring them)": "キューから取り出す —— 文面は VibeSpace に戻され、削除はされません（後のターンで届くことがあります）",
   "Injected into the running turn": "実行中のターンに投入済み",
   "Removed from the queue — it will not run": "キューから削除 —— 実行されません",
   "Started, then stopped": "開始後に停止",

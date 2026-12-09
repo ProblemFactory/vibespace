@@ -53,12 +53,21 @@
 //      decided; one line a step; never the turn's failure); a frame's card (its record's `peer` + its one id) waits afloat, «Queued» with
 //      no press, and lands at its «written»; written at once nothing moves; an older wrapper's frame keeps its place; left unwritten for
 //      any why it was handed back («Not delivered — handed back to VibeSpace»); still «Queued» at a stated end, «Not delivered» with no
-//      next step; the fate map's keys = the closed list's READ. RED at c480c91d0, each by the copy of the manager or the page that cuts it
+//      next step; the fate map's keys = the closed list's READ. RED at c480c91d0, each by the copy of the manager or the page that cuts it;
+//      its follow (主开发 r10779 R3): the renderer's two frame branches (no press and no acts; the frame's words) each RED in (6) and (9), by
+//      a copy of the renderer (an ES module, written outside the tree by scripts/mutant-copy.mjs) that cuts it
+//   §17 B-f3d9 U3's FOLLOW (主开发 r10778 + r10779): ONE gate for a steer (src/queue-chips.js `queueRowSteerable` — the row's own facts),
+//      asked by the chip and by the strip (the ⚡, Enter on a focused row, «Steer all»): a frame's row has neither; a frame's ✕ says what it
+//      does where the harness row states it (`frameRemove: 'handed-back'`: its words go back to VibeSpace, not deleted), «Remove» elsewhere;
+//      no pencil on a frame's row; a person's row keeps every press (the control); the frame's end title says it was never handed in; no
+//      hover on a «Queued» chip that takes no press; two turns never share one error-step line (the null-promptId edge closed by the turn
+//      the run was opened in). RED at 262be2181, each run in the leg by the copy that puts its line back
 import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';   // B-f3d9 U3's follow (主开发 r10779 R3): a page module's RED copy lives outside the tree
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -231,7 +240,7 @@ await guard('§8', () => {
     ok(gateOf(creates.every((x) => typeof x.at === 'number' && x.at >= 0)) && creates.length > 0, `${name}: each create placed above an afloat message carries {before, at}`, creates.map((x) => ({ before: x.before, at: x.at })));
   }
   const cv = read('src/lib/chat-view.js');
-  ok(gateOf(/import \{ moveVerdict \} from '\.\.\/queue-chips\.js';/.test(cv)) && gateOf(/\} else if \(op\.op === 'move'\) \{\n\s+this\._onMoveMessage\(op\);/.test(cv)) && verdictOf(/this\._onCreateMessage\(op\.message, op\.before \? op : null\);/.test(cv)),
+  ok(gateOf(/import \{ moveVerdict(?:, \w+)* \} from '\.\.\/queue-chips\.js';/.test(cv)) && gateOf(/\} else if \(op\.op === 'move'\) \{\n\s+this\._onMoveMessage\(op\);/.test(cv)) && verdictOf(/this\._onCreateMessage\(op\.message, op\.before \? op : null\);/.test(cv)),
     'chat-view routes `move` to _onMoveMessage and hands a create its {before, at}; the window rule is the PURE moveVerdict');
   ok(gateOf(/if \(beforeIdx >= 0 && beforeEl\.parentNode === this\._messageList\) this\._messageList\.insertBefore\(el, beforeEl\); else this\._messageList\.appendChild\(el\);/.test(cv)) && gateOf(/_reorderStale\(why\) \{[\s\S]{0,200}this\._seqPoisoned = true;[\s\S]{0,120}this\._reattach\(\);/.test(cv))
     && gateOf(/if \(this\._teleported\) \{ this\._moveInSlab\(op\); return; \}/.test(cv)) && gateOf(/if \(w\.kind === 'leave'\) \{/.test(cv)) && verdictOf(/if \(w\.kind === 'enter'\) \{/.test(cv)),
@@ -890,7 +899,7 @@ await guard('§15 written (U2a)', async () => {
   // …and a `held` bubble's chip offers NO press while it is being handed (chat-view `_queueChipSteer`, lifted): no row to steer, and the
   // press of before said «no longer queued — it already ran» of a message that had not run
   const c = cvs.indexOf('\n  _queueChipSteer(msg) {'), d = cvs.indexOf('\n  }\n', c);
-  const QS = c > 0 && d > c ? new Function(`return class { ${cvs.slice(c, d + 4)} _queueCaps() { return { steer: true }; } _msgIdOf(m) { return String(m.webuiMsgId || ''); } _steerQueuedMessage() { } }`)() : null;
+  const QS = c > 0 && d > c ? new Function('queueRowSteerable', `return class { ${cvs.slice(c, d + 4)} _queueCaps() { return { steer: true }; } _msgIdOf(m) { return String(m.webuiMsgId || ''); } _steerQueuedMessage() { } }`)(QC.queueRowSteerable) : null;   // U3's follow (r10778): the method asks THE ONE GATE (src/queue-chips.js)
   const sv = QS ? Object.assign(new QS(), { _queue: [{ id: 'q-x', msgId: 'm-x' }], _queueHeld: new Set(['m-m']) }) : null;
   ok(gateOf(sv) && sv._queueChipSteer({ webuiMsgId: 'm-m' }) === null && typeof sv._queueChipSteer({ webuiMsgId: 'm-x' }) === 'function',
     '…a `held` bubble\'s chip offers no press while it is handed (its title says the wait only); a listed bubble keeps its press (RED at 9d272c0a0: the held chip is pressable, and its press says «it already ran»)', sv && { held: sv._queueChipSteer({ webuiMsgId: 'm-m' }) });
@@ -1356,6 +1365,17 @@ const mutantAcp = (cut, put = '', name = '§16 a U3 leg\'s RED copy of the manag
   new Function('require', 'module', 'exports', '__dirname', '__filename', anchored(src, cut, () => put, name))((x) => require(x.startsWith('.') ? path.join(REPO, 'src', x) : x), mod, mod.exports, path.join(REPO, 'src'), file);
   return mod.exports.AcpMessageManager;
 };
+/** A COPY OF A PAGE MODULE (an ES module — src/lib/chat-renderers.js, src/lib/chat-input.js) with named lines cut or changed (B-f3d9 U3's
+ *  follow, 主开发 r10779 R3: a control that cannot go red is no control) — written OUTSIDE the tree by scripts/mutant-copy.mjs (its relative
+ *  imports rebased onto the real files, so it shares their loaded modules), each edit through scripts/scratch.mjs anchored(): a line gone
+ *  or doubled THROWS by the control's name. The renderer's one bare import ('marked') is resolved from this suite. → the copy's exports */
+const MUTP = mutantCopies('midturn-order', REPO);
+const mutantPage = async (rel, edits, name) => {
+  let src = read(rel);
+  for (const [cut, put] of edits) src = anchored(src, cut, () => put, name);
+  if (src.includes("import { marked } from 'marked';")) src = anchored(src, "import { marked } from 'marked';", () => `import { marked } from ${S(import.meta.resolve('marked'))};`, `${name}: its bare import resolved`);
+  return import(pathToFileURL(MUTP.write(rel, src, 'u3f', { esm: true })).href);
+};
 function liveWith(Ctor, records, id) {
   const mm = new Ctor(id);
   const ops = [], metas = []; mm.onOp((o) => (o.op === 'meta' ? metas : ops).push(o));
@@ -1465,10 +1485,11 @@ await guard('§16 (5) a frame written at once (agy idle): nothing moves — the 
 
 await guard('§16 (6) the frame\'s chip is a state mark only; a person\'s keeps its press (U3 line 4)', async () => {
   const cvs = read('src/lib/chat-view.js'), F = FID(1);
-  const NEW_RET = "    return row && (row.steerable === false || (typeof row.kind === 'string' && row.kind !== '' && row.kind !== 'user')) ? null : (m) => this._steerQueuedMessage(m);\n";
+  const NEW_RET = "    return row && !queueRowSteerable(row) ? null : (m) => this._steerQueuedMessage(m);\n";   // U3's follow (r10778): THE ONE GATE (src/queue-chips.js) — the rule U3 wrote here, moved there whole
   const OLD_RET = "    return row && row.steerable === false ? null : (m) => this._steerQueuedMessage(m);\n";
   const EXTRA = "_queueCaps() { return { steer: true }; } _msgIdOf(m) { return String(m.webuiMsgId || ''); } _steerQueuedMessage() { }";
-  const QS = liftCv(cvs, ['_queueChipSteer(msg)'], {}, EXTRA), QR = liftCv(anchored(cvs, NEW_RET, () => OLD_RET, '§16 (6) the press guard as c480c91d0 had it'), ['_queueChipSteer(msg)'], {}, EXTRA);
+  const GATE = { queueRowSteerable: QC.queueRowSteerable };
+  const QS = liftCv(cvs, ['_queueChipSteer(msg)'], GATE, EXTRA), QR = liftCv(anchored(cvs, NEW_RET, () => OLD_RET, '§16 (6) the press guard as c480c91d0 had it'), ['_queueChipSteer(msg)'], GATE, EXTRA);
   // the rows as the wrappers list them: agy's frame ('peer', no text), a person's line ('user'), and a row that carries no kind
   const rows = [{ id: 'q-f', msgId: F, preview: 'Message from session B', ts: 1, kind: 'peer', from: 'session B' }, { id: 'q-m', msgId: 'm-m', preview: 'm', text: 'm', ts: 1, kind: 'user', from: null }, { id: 'q-x', msgId: 'm-x', preview: 'x' }];
   const ask = (C) => { const v = Object.assign(new C(), { _queue: rows, _queueHeld: new Set() }); return { frame: v._queueChipSteer({ webuiMsgId: F, originKind: 'peer-message' }), person: v._queueChipSteer({ webuiMsgId: 'm-m' }), bare: v._queueChipSteer({ webuiMsgId: 'm-x' }) }; };
@@ -1494,6 +1515,12 @@ await guard('§16 (6) the frame\'s chip is a state mark only; a person\'s keeps 
   const cr = read('src/lib/chat-renderers.js');
   ok(gateOf(r.first) && r.first.state === 'queued' && r.first.disabled === true && WAITS.test(r.first.title) && r.none === 0 && cr.includes('return this._frameChip(this._renderVibespaceNotice(msg, rawText), msg);') && cr.includes('return this._frameChip(this._renderPeerMsg(msg, rawText), msg);'),
     '…THE FIRST DRAW: a frame\'s card drawn while already «Queued» (an attach, a rebuild) wears its chip at once, with no press — both of the renderer\'s frame draws (`_renderPeerMsg`, `_renderVibespaceNotice`) go through `_frameChip`; a card with no queue state draws none (RED at c480c91d0: neither draw put a chip on the card — the view\'s `_applyQueueChipsNow` reached it only at a later refresh)', r.first);
+  // ITS RED, RUN HERE (U3's follow, 主开发 r10779 R3): a copy of the renderer with the frame's line `if (frame) { onSteer = null; acts = null; }`
+  // cut — the same draw hands a frame's chip the press it is given
+  const CR6 = (await mutantPage('src/lib/chat-renderers.js', [['    if (frame) { onSteer = null; acts = null; }\n', '']], '§16 (6) the renderer without its frame line')).ChatRenderers;
+  const red6 = await withDoc(() => { const c = CR6.applyQueueChip(mkElF(), { id: 'f', role: 'user', originKind: 'peer-message', peerVia: 'peer', webuiMsgId: F, queueState: 'queued', queueWait: { since: T0, subs: 1 } }, () => { }, null, { steerStops: true }); return c ? { disabled: c.disabled, press: typeof c.onclick, title: c.title } : null; });
+  ok(gateOf(red6) && red6.press === 'function' && red6.disabled === false && /— pressing it stops that turn and sends this now$/.test(red6.title),
+    '…its RED, run here (主开发 r10779 R3): the renderer with the frame\'s line cut — the frame\'s chip takes the press it is handed and says the stop (a peer\'s words steered by the person); the asserts above read it red', red6);
 });
 
 await guard('§16 (7) a frame that leaves unwritten was handed back — every why the list reads (U3 line 5)', async () => {
@@ -1542,8 +1569,22 @@ await guard('§16 (9) a frame still «Queued» when the session\'s end is stated
   const fStop = await draw(fm, { readOnly: true, noDoor: true }), fLive = await draw(fm, { live: true, advertised: true, act }), pStop = await draw(pm, { readOnly: true, noDoor: true });
   ok(gateOf(v) && fm.queueState === 'undelivered' && pm.queueState === 'undelivered' && byMsgId(dead.mm, F)?.queueState === 'undelivered',
     'A FRAME STILL «Queued» AT A STATED END (the exited frame\'s `_setReadOnly`, lifted) — and at a dead turn\'s end — reads «Not delivered», as a person\'s bubble does', { frame: fm.queueState, person: pm.queueState, dead: byMsgId(dead.mm, F)?.queueState });
-  ok(fStop.kids === 1 && fStop.label === 'Not delivered' && fStop.title === 'The conversation ended before the agent read this message' && fLive.kids === 1 && fLive.title === fStop.title && pStop.kids === 2 && pStop.title === 'The conversation ended before the agent read this message — resume the conversation, then send it again',
+  ok(fStop.kids === 1 && fStop.label === 'Not delivered' && fStop.title === 'The conversation ended before this message was handed to the agent' && fLive.kids === 1 && fLive.title === fStop.title && pStop.kids === 2 && pStop.title === 'The conversation ended before the agent read this message — resume the conversation, then send it again',
     '…on a frame\'s card it says «Not delivered» with NO next step and NO acts, stopped view or live — a peer\'s words are not the person\'s to send again (the control beside it: a person\'s bubble keeps «…resume the conversation, then send it again» and its next step) (RED at c480c91d0: the same draw gives the frame the person\'s words and next step)', { fStop, fLive, pStop });
+  // ITS RED, RUN HERE (U3's follow, 主开发 r10779 R3): a copy of the renderer with the frame's words cut — its «Not delivered» title and its
+  // handed-back label and title — the same draws give a peer's frame a person's words: «… send it again», «Removed»
+  const CR9 = (await mutantPage('src/lib/chat-renderers.js', [
+    ["frame ? t('The conversation ended before this message was handed to the agent') : ", ''],
+    [" : frame ? t('Not delivered — handed back to VibeSpace') : t('Removed');", " : t('Removed');"],
+    [": frame ? t('Not delivered — handed back to VibeSpace') : t('Removed from the queue — it will not run');", ": t('Removed from the queue — it will not run');"],
+  ], '§16 (9) the renderer without the frame\'s words')).ChatRenderers;
+  const fU = { ...fm, queueState: 'undelivered' }, fR = { ...fm, queueState: 'removed' };
+  const red9 = await withDoc(() => {
+    const u = CR9.applyQueueChip(mkElF(), fU, null, undeliveredActsFor(fU, { readOnly: true, noDoor: true })), rm = CR9.applyQueueChip(mkElF(), fR, null, null, { steerStops: true });
+    return { undelivered: u ? u.title : null, removed: rm ? { label: rm.innerHTML.replace(/<[^>]*>/g, '').trim(), title: rm.title } : null };
+  });
+  ok(red9.undelivered === 'The conversation ended before the agent read this message — send it again' && gateOf(red9.removed) && red9.removed.label === 'Removed' && red9.removed.title === 'Removed from the queue — it will not run',
+    '…its RED, run here (主开发 r10779 R3): the renderer with the frame\'s words cut — a frame not delivered says «… send it again» (a peer\'s words are not the person\'s to send), and one handed back says «Removed» / «Removed from the queue — it will not run» (it was not deleted); the asserts above and (7)\'s read it red', red9);
 });
 
 await guard('§16 (10) the closed list from its one place: the fate map\'s keys are NOT_WRITTEN_READ (U3 line 6)', async () => {
@@ -1561,10 +1602,146 @@ await guard('§16 (10) the closed list from its one place: the fate map\'s keys 
 
 await guard('§16 words: one zh row and one ja row each', () => {
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  const KEYS = ['Antigravity marked a step as an error — no details given', 'Antigravity marked {n} steps as errors — no details given', '{words} — the turn went on', 'Not delivered — handed back to VibeSpace', 'The conversation ended before the agent read this message'];
+  const KEYS = ['Antigravity marked a step as an error — no details given', 'Antigravity marked {n} steps as errors — no details given', '{words} — the turn went on', 'Not delivered — handed back to VibeSpace'];   // U3's frame title left with its key (r10779 R1): §17 words its successor
   const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
   const missing = KEYS.flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
   ok(missing.length === 0, 'every new person-visible word of U3 has ONE zh and ONE ja row (either quote style)', missing);
+});
+
+// ── §17 B-f3d9 U3's FOLLOW (主开发 r10778: the strip, ruled; r10779: the round's R1 to R4) — ONE gate for a steer, the chip's and the
+// strip's; a frame's ✕ says what it does on this harness; no pencil where the wrapper refuses; a person's row keeps every press; the
+// frame's end title; no hover on a state mark; two turns never share one line. Each RED is at 262be2181, run in the leg by the copy that
+// puts its line back
+console.log('§17 B-f3d9 U3\'s follow: ONE gate for a steer (the chip and the strip); a frame\'s ✕ says what it does on this harness; no pencil where the wrapper refuses; a person\'s row keeps every press; the frame\'s end title; no hover on a state mark; two turns never share one line');
+const BC17 = require(path.join(REPO, 'src/backend-caps.js'));
+const HANDS_BACK = 'Take it out of the queue — its words go back to VibeSpace, not deleted (a later turn may bring them)';
+// the rows as agy's wrapper lists them (data/bin/agy-wrapper.js publishQueue): a peer's frame and a notification's frame (kind 'peer', no
+// words), a person's line ('user', its words) — and a second line of the person's, for «Steer all»
+const ROWS17 = {
+  frame: { id: 'q-f', msgId: FID(1), preview: 'Message from session B', ts: 1, kind: 'peer', from: 'session B' },
+  notice: { id: 'q-n', msgId: FID(2), preview: 'Message from Background Work · nightly', ts: 2, kind: 'peer', from: 'Background Work · nightly' },
+  person: { id: 'q-m', msgId: 'm-m', preview: 'M', text: 'M the mid-turn message', ts: 3, kind: 'user', from: null },
+  person2: { id: 'q-p', msgId: 'm-p', preview: 'P', text: 'P another line of mine', ts: 4, kind: 'user', from: null },
+};
+/** the page's caps road (chat-view `_queueCaps`: backend-caps doorCapsOf over the page's mirror of the harness row ∩ the verbs served) */
+const caps17 = async (h, served) => ({ ...BC17.doorCapsOf((await import(path.join(REPO, 'src/lib/agent-meta.js'))).getBackendMeta(h).caps.inputModes, served), notifSteerMissing: false });
+/** THE REAL STRIP over a stand-in element: ChatInput's own `setQueue` (its copy of the caps) → `_renderQueue` (the markup; each row's
+ *  Enter) — `enter(id)` presses Enter on that focused row; `ops` = what a press sent (the view's `_onQueueOp`) */
+const stripWorld = (CI, items, caps) => {
+  const strip = { _html: '', rows: [], classList: { add() { }, remove() { }, toggle() { } }, querySelector: () => null, querySelectorAll: (sel) => (sel === '.chat-queue-item' ? strip.rows : []) };
+  Object.defineProperty(strip, 'innerHTML', { get: () => strip._html, set: (v) => { strip._html = String(v); strip.rows = [...strip._html.matchAll(/<div class="chat-queue-item"[^>]*data-queue-id="([^"]*)"/g)].map((m) => ({ dataset: { queueId: m[1] }, onkeydown: null })); } });
+  const ops = [];
+  const ci = Object.assign(Object.create(CI.prototype), { _queueStrip: strip, _queue: [], _queueCaps: {}, _queueRowState: new Map(), _editingQueueId: null, _pendingEdit: null, _queueDrag: null, _queueWait: null, _onQueueOp: (op, id) => { ops.push(`${op}:${id}`); return true; }, _updateSendModes() { } });
+  ci.setQueue(items, caps);
+  const enter = (id) => { const row = strip.rows.find((r) => r.dataset.queueId === id); if (row && typeof row.onkeydown === 'function') row.onkeydown({ target: row, key: 'Enter', altKey: false, preventDefault() { } }); };
+  return { ci, ops, enter, html: () => strip._html };
+};
+/** one row's controls, read off the strip's markup: the ⚡'s title, a pencil, the ✕'s title */
+const controls17 = (html, id) => {
+  const r = (new RegExp(`<div class="chat-queue-item"[^>]*data-queue-id="${id}"[\\s\\S]*?</div>`).exec(html) || [''])[0];
+  return { steer: (/data-queue-op="steer"[^>]*title="([^"]*)"/.exec(r) || [])[1] || null, edit: /data-queue-op="edit"/.test(r), remove: (/data-queue-op="remove"[^>]*title="([^"]*)"/.exec(r) || [])[1] || null };
+};
+/** THE STRIP AS 262be2181 HAD IT — a copy of chat-input.js with its four lines put back: the ⚡'s gate `it.steerable !== false`, Enter on a
+ *  focused row with no gate, «Steer all» counting `it.steerable !== false`, and no frame's ✕ words */
+let stripTipP = null;
+const stripTip = () => (stripTipP = stripTipP || mutantPage('src/lib/chat-input.js', [
+  ["has('steer') && queueRowSteerable(it) ? btn('steer'", "has('steer') && it.steerable !== false ? btn('steer'"],
+  ["if (this._queueHas('steer') && queueRowSteerable(this._queue.find((it) => String(it.id || '') === String(id || '')))) this._dispatchQueueOp('steer', id);", "if (this._queueHas('steer')) this._dispatchQueueOp('steer', id);"],
+  ['items.filter((it) => queueRowSteerable(it)).length > 1', 'items.filter((it) => it.steerable !== false).length > 1'],
+  ["          : handsBack ? btn('remove', it.id, UI_ICONS.close, t('Take it out of the queue — its words go back to VibeSpace, not deleted (a later turn may bring them)'), 'chat-queue-btn-remove')\n", ''],
+], '§17 the strip as 262be2181 had it').then((m) => m.ChatInput));
+
+await guard('§17 (S1) ONE GATE: whether a queue row may be steered is asked of one function, by the chip and by the strip (主开发 r10778)', async () => {
+  const g = QC.queueRowSteerable;
+  const table = { frame: g(ROWS17.frame), notice: g(ROWS17.notice), typed: g({ id: 'q-s', kind: 'system', steerable: false }), system: g({ id: 'q-s2', kind: 'system' }), person: g(ROWS17.person), bare: g({ id: 'q-x', msgId: 'm-x', preview: 'x' }), command: g({ id: 'q-c', kind: 'user', text: '/cost', steerable: false }), none: g(null) };
+  ok(table.frame === false && table.notice === false && table.typed === false && table.system === false && table.person === true && table.bare === true && table.command === false && table.none === false,
+    'THE ONE GATE (src/queue-chips.js `queueRowSteerable`, PURE) reads the row\'s OWN facts: the wrapper\'s `steerable: false` ⇒ no; a kind that is present and is not \'user\' (a peer\'s frame, a notification\'s frame, a row VibeSpace typed) ⇒ no; a person\'s line, and a row that carries no kind, ⇒ yes', table);
+  const cv = read('src/lib/chat-view.js'), ci = read('src/lib/chat-input.js');
+  const calls = (src) => (src.match(/queueRowSteerable\(/g) || []).length;
+  ok(calls(cv) === 1 && cv.includes('    return row && !queueRowSteerable(row) ? null : (m) => this._steerQueuedMessage(m);\n') && calls(ci) === 3 && !/steerable !== false|kind !== 'user'/.test(cv + ci),
+    '…ASKED BY BOTH: the chip (chat-view `_queueChipSteer`, §16 (6) runs it) and the strip\'s three places — the ⚡, Enter on the focused row, the «Steer all» count; neither file restates the rule', { chip: calls(cv), strip: calls(ci) });
+  const { ChatInput } = await import(path.join(REPO, 'src/lib/chat-input.js'));
+  const agy = await caps17('antigravity', AGY_VERBS), cx = await caps17('codex', null);
+  const scene = (CI) => {
+    const a = stripWorld(CI, [ROWS17.person, ROWS17.frame, ROWS17.notice], agy);
+    for (const id of ['q-f', 'q-n', 'q-m']) a.enter(id);
+    const one = stripWorld(CI, [ROWS17.person, ROWS17.frame], cx), two = stripWorld(CI, [ROWS17.person, ROWS17.person2, ROWS17.frame], cx);
+    return { frame: controls17(a.html(), 'q-f').steer, notice: controls17(a.html(), 'q-n').steer, person: controls17(a.html(), 'q-m').steer, entered: a.ops.slice(), allOfOne: /data-queue-op="steer-all"/.test(one.html()), allOfTwo: /data-queue-op="steer-all"/.test(two.html()), codexFrame: controls17(one.html(), 'q-f').steer };
+  };
+  const now = scene(ChatInput), tip = scene(await stripTip());
+  ok(now.frame === null && now.notice === null && now.person === 'Stop the running turn and send this now' && S(now.entered) === S(['steer:q-m']),
+    'THE STRIP ON agy (its real `setQueue` → `_renderQueue`): a peer\'s frame and a notification\'s frame draw NO ⚡, and Enter on their focused row sends NOTHING; the person\'s row keeps its ⚡ (it names the stop) and Enter steers it', now);
+  ok(now.allOfOne === false && now.allOfTwo === true && now.codexFrame === null,
+    '…«Steer all» (codex serves it) counts only the rows the gate lets the person steer: the person\'s line and a frame ⇒ none drawn, two of the person\'s ⇒ drawn; codex\'s frame row has no ⚡ either (one gate, every harness)', now);
+  ok(tip.frame === 'Stop the running turn and send this now' && tip.notice === tip.frame && S(tip.entered) === S(['steer:q-f', 'steer:q-n', 'steer:q-m']) && tip.allOfOne === true && tip.codexFrame !== null,
+    '…its RED, run here: the strip as 262be2181 had it — the ⚡ is there for a \'peer\' row, Enter on a frame\'s row sends its steer (it had no gate at all), and «Steer all» counts the frame', tip);
+});
+
+await guard('§17 (S2, S3, S4) a press\'s words say what it does on this harness; no control that only refuses; a person\'s row keeps every press (主开发 r10778)', async () => {
+  const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+  const noField = (h) => !('frameRemove' in BC17.capsOf(h).inputModes) && !('frameRemove' in AM.getBackendMeta(h).caps.inputModes);
+  ok(BC17.capsOf('antigravity').inputModes.frameRemove === 'handed-back' && AM.getBackendMeta('antigravity').caps.inputModes.frameRemove === 'handed-back' && noField('claude') && noField('codex') && noField('opencode'),
+    'ONE ROW FIELD where the harness states its queue facts (beside `steerJoinsTurn`): agy\'s `inputModes.frameRemove: \'handed-back\'` — its wrapper\'s remove of a peer\'s frame hands the words back (the page\'s mirror equal, by the mirror law); claude, codex and opencode state nothing');
+  const agy = await caps17('antigravity', AGY_VERBS), cx = await caps17('codex', null), cl = await caps17('claude', ['remove', 'steer', 'steer-all', 'reorder', 'edit']);
+  const srv = BC17.doorCapsOf(BC17.capsOf('antigravity').inputModes, AGY_VERBS);
+  const { ChatInput } = await import(path.join(REPO, 'src/lib/chat-input.js'));
+  const w = stripWorld(ChatInput, [ROWS17.person, ROWS17.frame, ROWS17.notice], agy), wc = stripWorld(ChatInput, [ROWS17.person, ROWS17.frame], cx), wl = stripWorld(ChatInput, [ROWS17.person], cl);
+  const got = { carried: w.ci._queueCaps.frameRemove || null, server: srv.frameRemove || null, codexCaps: 'frameRemove' in cx, frame: controls17(w.html(), 'q-f'), notice: controls17(w.html(), 'q-n'), person: controls17(w.html(), 'q-m'), codexFrame: controls17(wc.html(), 'q-f'), codexPerson: controls17(wc.html(), 'q-m'), claudePerson: controls17(wl.html(), 'q-m') };
+  ok(got.carried === 'handed-back' && got.server === 'handed-back' && got.codexCaps === false && got.frame.remove === HANDS_BACK && got.notice.remove === HANDS_BACK && got.codexFrame.remove === 'Remove',
+    '(S2) THE FRAME\'s ✕ SAYS WHAT IT DOES ON agy — «' + HANDS_BACK + '» on a peer\'s frame and on a notification\'s: the fact rides from the row by the doors\' caps (backend-caps doorCapsOf, the page\'s and the server\'s) and the composer\'s own copy (ChatInput.setQueue); a harness that states nothing keeps «Remove» (codex\'s frame row)', got);
+  ok(got.frame.edit === false && got.notice.edit === false && got.codexFrame.edit === false,
+    '(S3) NO CONTROL THAT ONLY REFUSES: no pencil on a frame\'s row — each wrapper that lists frames refuses their edit by name (agy, codex, OpenCode), and the strip\'s canEdit draws none on a \'peer\' row (and, by reading, none on a row its wrapper sends no words for: claude\'s, agy\'s and OpenCode\'s \'system\' rows — no change was needed)', got);
+  ok(got.person.steer === 'Stop the running turn and send this now' && got.person.edit === true && got.person.remove === 'Remove' && got.codexPerson.steer === 'Steer now — the agent sees it at its next reply' && got.codexPerson.edit === true && got.codexPerson.remove === 'Remove' && got.claudePerson.steer === 'Steer now — the agent sees it at its next reply' && got.claudePerson.edit === true && got.claudePerson.remove === 'Remove',
+    '(S4) THE CONTROL: a person\'s own row keeps every press — the ⚡ where the harness steers (in its harness\'s words), the pencil, the ✕ with today\'s «Remove» — on agy, codex and claude', got);
+  const tip = stripWorld(await stripTip(), [ROWS17.person, ROWS17.frame], agy);
+  ok(controls17(tip.html(), 'q-f').remove === 'Remove', '(S2) …its RED, run here: the strip as 262be2181 had it says «Remove» on the frame\'s ✕ — as if its words were deleted', controls17(tip.html(), 'q-f'));
+  const ci = read('src/lib/chat-input.js'), page = ['src/lib/chat-view.js', 'src/lib/chat-renderers.js', 'src/lib/undelivered-acts.js'].map(read).join('\n');
+  ok(ci.includes("const handsBack = caps.frameRemove === 'handed-back' && it.kind === 'peer';") && ci.includes("...(caps.frameRemove === 'handed-back' ? { frameRemove: 'handed-back' } : {})") && (ci.match(/\.frameRemove\b/g) || []).length === 2 && !/frameRemove/.test(page),
+    '…declared on the harness row, read ONCE — the strip\'s ✕, by the fact AND a peer\'s frame (never the kind alone); the composer\'s copy carries it; no other page file names it');
+});
+
+await guard('§17 (R1) a title says only what the record says — the words: one zh row and one ja row each', () => {
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), cr = read('src/lib/chat-renderers.js');
+  const OLD = 'The conversation ended before the agent read this message', NEW = 'The conversation ended before this message was handed to the agent';
+  const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
+  const missing = [NEW, HANDS_BACK].flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
+  ok(missing.length === 0 && cr.includes(`frame ? t('${NEW}')`) && !cr.includes(`t('${OLD}')`) && row1(zh, OLD) === 0 && row1(ja, OLD) === 0,
+    'A FRAME NOT DELIVERED AT ITS END says it was not HANDED to the agent before the conversation ended — never what the agent read (a peer\'s message can reach the agent by its own tool); the new words have ONE zh and ONE ja row each, and U3\'s key, read by no one now, left with its rows', missing);
+});
+
+await guard('§17 (R2) a state mark does not look like a press: no hover where the «Queued» chip takes no press', () => {
+  const hovers = (css) => { const out = []; for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*\}/g)) for (const sel of m[1].split(',')) { const x = sel.trim(); if (/\.chat-queue-chip\b|\.chat-queue-chip-[\w-]+/.test(x) && /:hover\b/.test(x)) out.push(x); } return out; };
+  const judge = (css) => { const sels = hovers(css); return { sels, queued: sels.filter((x) => /\.chat-queue-chip-queued\b/.test(x)).length, painted: sels.filter((x) => !/:not\(:disabled\)/.test(x)) }; };
+  const css = read('public/chat.css'), now = judge(css);
+  const red = judge(anchored(css, '.chat-queue-chip-queued:not(:disabled):hover {', () => '.chat-queue-chip-queued:hover {', '§17 (R2) the hover rule of 262be2181'));
+  ok(now.queued >= 1 && now.painted.length === 0,
+    'EVERY HOVER OF A QUEUE CHIP paints only a chip that takes a press (`:not(:disabled)`): a frame\'s «Queued» and a person\'s held one are disabled — the same class — and paint none; the chip that takes a press keeps its hover', now);
+  ok(red.painted.length === 1 && /^\.chat-queue-chip-queued:hover$/.test(red.painted[0]), '…its RED, run here: the stylesheet with 262be2181\'s rule — this reader names the hover a disabled chip would paint', red);
+});
+
+await guard('§17 (R4) two turns never share one line (主开发 r10779 R4)', async () => {
+  // two turns in a row, each with an error step under its own written prompt, nothing drawn between them (an end_turn draws no card, and
+  // a prompt written with no `user` record places none): the line of the first is still the last card placed when the second step comes
+  const TWO = [...E_HEAD(), U3.step(3, 1), W.end(1), W.start(2), W.written(2), U3.step(5, 2), W.end(2)];
+  const two = liveM(TWO, 'mo-u3f-two');
+  ok(stepLines(two.mm).length === 2 && S(u3Order(two.mm)) === S(['A', 'said:Working', 'err:1+', 'err:1+']) && await liveIsRebuild(TWO, 'mo-u3f-two'),
+    'TWO TURNS IN A ROW, EACH WITH AN ERROR STEP (real promptIds), NOTHING DRAWN BETWEEN ⇒ TWO lines, each decided by its own turn\'s end; live = rebuild', u3Order(two.mm));
+  const RUN = '    const run = this._stepErrorRun && this._stepErrorRun.turn === this._turnNo ? this._stepErrorRun : null, line = run ? this.messageIndex.get(run.id) : null;\n';
+  const RUN_TIP = '    const run = this._stepErrorRun, line = run ? this.messageIndex.get(run.id) : null;\n';
+  const JOIN = "    if (line && run.promptId === promptId && this._lastPlaced() === line && (promptId === null || this._agyErrorOpen.some((o) => o.id === line.id))) {\n";
+  const NOTURN = mutantAcp(RUN + JOIN, RUN_TIP + '    if (line && this._lastPlaced() === line) {\n', '§17 (R4) a join that knows no turn of its own'), redTwo = NOTURN ? liveWith(NOTURN, TWO, 'mo-u3f-twor') : null;
+  ok(gateOf(redTwo) && stepLines(redTwo.mm).length === 1 && S(u3Order(redTwo.mm)) === S(['A', 'said:Working', 'err:2']),
+    '…its RED, run here: a join that reads no turn of its own (only «nothing drawn between») — the second turn\'s step joins the first turn\'s line: ONE line «2 steps» across two turns', redTwo && u3Order(redTwo.mm));
+  // THE NULL-promptId EDGE, CLOSED: a step with no written prompt open on it, a turn that placed no card and streamed nothing, another such
+  // step — the run remembers the turn it was opened in (`_turnNo`, moved at prompt_start / prompt_end / a dead turn's end)
+  const NULLX = [...E_HEAD(), W.end(1), U3.step(5, null), W.start(2), W.end(2), U3.step(6, null)];
+  const SAME = [...E_HEAD(), W.end(1), U3.step(5, null), U3.step(6, null)];
+  const nx = liveM(NULLX, 'mo-u3f-nullx'), sm = liveM(SAME, 'mo-u3f-same');
+  ok(stepLines(nx.mm).length === 2 && S(u3Order(nx.mm)) === S(['A', 'said:Working', 'err:1', 'err:1']) && stepLines(sm.mm).length === 1 && S(u3Order(sm.mm)) === S(['A', 'said:Working', 'err:2']) && await liveIsRebuild(NULLX, 'mo-u3f-nullx') && await liveIsRebuild(SAME, 'mo-u3f-same'),
+    'THE NULL-promptId EDGE, CLOSED: two steps with no written prompt, a turn between that placed no card and streamed nothing ⇒ TWO lines (the run joins only inside the turn it was opened in); the control: two such steps with no turn between still share ONE line «2 steps»; live = rebuild', { across: u3Order(nx.mm), same: u3Order(sm.mm) });
+  const TIPRUN = mutantAcp(RUN, RUN_TIP, '§17 (R4) the run as 262be2181 kept it'), redNull = TIPRUN ? liveWith(TIPRUN, NULLX, 'mo-u3f-nullxr') : null;
+  ok(gateOf(redNull) && stepLines(redNull.mm).length === 1 && S(u3Order(redNull.mm)) === S(['A', 'said:Working', 'err:2']),
+    '…its RED, run here: the run as 262be2181 kept it (no turn of its own) — the second step joins across the empty turn: ONE line', redNull && u3Order(redNull.mm));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

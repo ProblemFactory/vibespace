@@ -1042,6 +1042,28 @@ impossible rather than a review promise.
   no next step and no acts — a peer's words are not the person's to send
   again. The page reads the «not_written» whys from their one place
   (src/agy-not-written.js).
+  **U3's follow (主开发 r10778, r10779):** whether a queued row may be
+  steered is asked of ONE rule (src/queue-chips.js `queueRowSteerable`: the
+  row's own facts — its wrapper's «not steerable» word, or a kind that is
+  present and is not the person's), by the message's chip and by the queue
+  strip alike: a peer's frame and a notification's frame have no ⚡ in the
+  strip, Enter on their focused row steers nothing (it had no gate before),
+  and «Steer all» does not count them — on every harness that lists frames
+  (codex's peer rows too; its wrapper's «Steer all» still steers every row
+  it holds, a line for that wrapper's owner). A press's words say what it
+  does on its harness: where the harness row states that the remove of a
+  frame hands its words back (`inputModes.frameRemove: 'handed-back'`:
+  Antigravity), the frame's ✕ says «Take it out of the queue — its words go
+  back to VibeSpace, not deleted (a later turn may bring them)»; a harness
+  that states nothing keeps «Remove». The strip draws no pencil on a frame's
+  row (each wrapper that lists frames refuses that edit by name), and a
+  person's own row keeps every press. A frame still «Queued» at a stated end
+  says «The conversation ended before this message was handed to the agent»
+  — never what the agent read: a peer's message can reach the agent by its
+  own tool. A «Queued» chip that takes no press (a frame's, a person's being
+  handed) paints no hover. Two turns never share one error-step line: a line
+  is joined only inside the turn it was opened in — a step with no written
+  prompt open on it too, across a turn that drew nothing.
   **Acceptance r4 (the same .363):** the Stop window and a turn the CLI owes
   wait for the CLI's own words — the follow-up's init (interrupted) or its idle —
   through the prompt hook the CLI runs first (the product's own waits on the hub

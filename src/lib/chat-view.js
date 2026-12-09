@@ -42,7 +42,7 @@ import { mcpParts, messageKind, foldToggleFor, countKinds, runSummaryLabel, fold
 import { assistantNoteOf } from './chat-run-summary.js'; // lane S3: a run's note members say which note they were
 import { conversationKeys } from '../outbox-chip.js'; // PURE (lane outbox-session-chip): the ids this conversation drafts under — the filter's keys
 import { onOutbox, conversationOutbox } from './outbox-feed.js'; // lane outbox-session-chip: the client's Outbox rows (message proposals + API calls) and the chip's ONE verdict over them
-import { moveVerdict } from '../queue-chips.js'; // PURE (lane midturn-order): a server move, seen from the window this view holds
+import { moveVerdict, queueRowSteerable } from '../queue-chips.js'; // PURE (lane midturn-order): a server move, seen from the window this view holds; B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the chip's and the strip's
 import { turnPreviewOf } from '../assistant-note.js'; // PURE (B-40f8): THE preview of a user turn — the server's turnMap builders read the same rule
 import { collabTrafficStats, collabHeadText, collabRunPart, subAgentStreamLabel } from '../collab-row.js';
 import { TEXT_WINDOW } from '../text-window.js';
@@ -2220,8 +2220,9 @@ class ChatView {
     // B-f3d9 U3 (主开发 r10543 line 4): THE CHIP IS A STATE MARK ONLY where its row is not a person's line — a row whose OWN `kind` is present
     // and is not 'user' (agy's 'peer' frame, a 'system' row) offers no press; a row that carries no kind keeps its press (claude's and codex's
     // rows say 'user' for a person's line). The card's own originKind is read by the renderer too (applyQueueChip): on the live road the
-    // chip's edit lands before the queue op that lists its row
-    return row && (row.steerable === false || (typeof row.kind === 'string' && row.kind !== '' && row.kind !== 'user')) ? null : (m) => this._steerQueuedMessage(m);
+    // chip's edit lands before the queue op that lists its row. Its follow (主开发 r10778): asked of THE ONE GATE the strip asks too
+    // (src/queue-chips.js `queueRowSteerable`); a bubble no row lists keeps its press (`_steerQueuedMessage` says it already ran)
+    return row && !queueRowSteerable(row) ? null : (m) => this._steerQueuedMessage(m);
   }
 
   /** THE choke point for every queue action (strip buttons, row Enter, bubble

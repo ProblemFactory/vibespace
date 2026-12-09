@@ -4590,7 +4590,9 @@ export default {
   "Antigravity marked {n} steps as errors — no details given": "Antigravity 把 {n} 个步骤标记为错误 —— 没有给出细节",
   "{words} — the turn went on": "{words} —— 这一轮继续进行了",
   "Not delivered — handed back to VibeSpace": "未送达 —— 已交还给 VibeSpace",
-  "The conversation ended before the agent read this message": "智能体读到这条消息之前对话已结束",
+  // B-f3d9 U3's follow (主开发 r10779 R1, r10778): a frame's «Not delivered» says it was never handed in (never what the agent read); a frame's ✕ where the harness hands its words back
+  "The conversation ended before this message was handed to the agent": "这条消息交给智能体之前，对话已结束",
+  "Take it out of the queue — its words go back to VibeSpace, not deleted (a later turn may bring them)": "从队列中取出 —— 它的文字交还给 VibeSpace，不会被删除（之后的某一轮可能会带上它）",
   "Injected into the running turn": "已插入正在进行的这一轮",
   "Removed from the queue — it will not run": "已从队列移除 —— 不会运行",
   "Started, then stopped": "已开始，被停止",

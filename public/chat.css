@@ -1240,7 +1240,9 @@
    pushes its bubble left of the other right-aligned bubbles */
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-view:not(.chat-compact) .chat-msg-user:has(> .chat-queue-chip) { flex-direction: column; align-items: flex-end; } }
 .chat-queue-chip-queued { cursor: pointer; }
-.chat-queue-chip-queued:hover { background: var(--bg-hover); color: var(--text); }
+/* B-f3d9 U3's follow (主开发 r10779 R2 «a state mark does not look like a press»): the hover paints only a chip that takes a press — a
+   frame's «Queued» and a person's held one are disabled (the same class): no hover there */
+.chat-queue-chip-queued:not(:disabled):hover { background: var(--bg-hover); color: var(--text); }
 .chat-queue-chip:disabled { cursor: default; }
 .chat-queue-chip-steered { color: var(--accent); border-color: var(--accent); }
 /* lane claude-steer-inject: handed = on its way into the running turn (the accent, dashed: not read yet); kept = Stop came first */
