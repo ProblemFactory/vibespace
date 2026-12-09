@@ -544,8 +544,16 @@ class MountManager {
     // 主开发 r10398 (1): THE ROW's LINE IS THE INSTALL's OWN — whichever road installed (the boot self-heal, or a person's press of
     // «Install rclone» on the page: the route calls this), a landed install clears it and a failed one says its reason on it. `runs`:
     // the program that runs instead (the self-heal's older copy, or none); unsaid (the press), the line's own, else none
-    try { const r = await this._installRcloneWork({ pin }); this._pinSay(null); return r; }
-    catch (e) { this._pinSay({ runs: runs !== undefined ? runs : (this._pinNote ? this._pinNote.runs : null), pin: pin.VERSION, why: String((e && e.message) || e) }); throw e; }
+    // 主开发 r10520 (1): ONE INSTALL IN FLIGHT — a second caller (a person's press during the boot's self-heal, or the reverse) JOINS it,
+    // so two installs never run side by side; and A FAILED INSTALL NEVER WRITES OVER A PROGRAM THAT STANDS: an install that landed in
+    // this hub's life is the pin standing — a later failure keeps the line cleared
+    if (this._installing) return this._installing;
+    const run = (async () => {
+      try { const r = await this._installRcloneWork({ pin }); this._pinLanded = true; this._pinSay(null); return r; }
+      catch (e) { if (!this._pinLanded) this._pinSay({ runs: runs !== undefined ? runs : (this._pinNote ? this._pinNote.runs : null), pin: pin.VERSION, why: String((e && e.message) || e) }); throw e; }
+    })();
+    this._installing = run;
+    try { return await run; } finally { if (this._installing === run) this._installing = null; }
   }
 
   async _installRcloneWork({ pin }) {

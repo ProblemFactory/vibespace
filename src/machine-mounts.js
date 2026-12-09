@@ -704,7 +704,9 @@ class MachineMounts {
         if (h.transport === 'dial') throw MW.refusal('rclone_install_device_failed', { detail: String(e.message || e).slice(0, 200) });
         // r10398 (4): the machine's own verdict on the download is final — a mismatch, or no tool to check one, seen on this road is not
         // fetched again over ssh for the same answer
-        if (e.exitCode === RCLONE_PIN_MOD.MISMATCH_EXIT || e.exitCode === RCLONE_PIN_MOD.NO_TOOL_EXIT) throw MW.refusal('rclone_install_host_failed', { detail: String(e.message || e).slice(0, 200) });
+        // r10520 (2): only the SCRIPT's own verdict — its own exit number AND its own sentence (a tool's exit that shares a number is not)
+        const said = String(e.message || e);
+        if ((e.exitCode === RCLONE_PIN_MOD.MISMATCH_EXIT && /did not match the vendor's published digest/.test(said)) || (e.exitCode === RCLONE_PIN_MOD.NO_TOOL_EXIT && /no tool on this machine to check the download's SHA-256|SHA-256 could not be computed/.test(said))) throw MW.refusal('rclone_install_host_failed', { detail: said.slice(0, 200) });
         out = ''; // ssh fallback below
       }
     }
