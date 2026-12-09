@@ -227,7 +227,7 @@ function storesLandedNow(files) { try { const W = writerOf(); const owed = files
  *   grants         — lane grants-unify: THE grants store (or a getter; absent ⇒ the instance's installed one) — a window's
  *                    share ROWS live there (door `window`), its share MODE stays in data/window-reach.json
  */
-function create({ keeper, dataDir, env, activeSessions, log = console, now = Date.now, wt = WT, bins = null, python = 'python3', helper = undefined, serverSetting = () => undefined, broadcast = null, userEnv = () => process.env, selfPid = process.pid, shareWaitMs = null,
+function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = console, now = Date.now, wt = WT, bins = null, python = 'python3', helper = undefined, serverSetting = () => undefined, broadcast = null, userEnv = () => process.env, selfPid = process.pid, shareWaitMs = null,
   // takeover r2 (T6): the running app process's own executable — the name a wrapper the human typed execs
   // INTO (x-www-browser → chrome). One readlink; injectable for the suite; null = no evidence
   procExe = (pid) => { try { return fs.readlinkSync(`/proc/${pid}/exe`); } catch { return null; } },
@@ -383,6 +383,10 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     return null;
   }
   const sessionLive = (sessionId) => sessionsMap().has(sessionId);
+  // 主开发 r10918 (lane hub-loop-stalls): a holder whose road into the live set is still open (a survivor listed under its socket's name,
+  // a paired machine's conversation before its machine answered, the restore not whole) is judged by nothing yet — its lease kept, its
+  // browser not ended; a road that cannot be told is open
+  const comes = (sessionId) => { if (typeof roadOf !== 'function') return false; try { return !!roadOf(sessionId); } catch { return true; } };
   const sessionName = (sessionId) => { const s = sessionsMap().get(sessionId); return s ? (s.name || s.webuiName || null) : null; };
 
   // ── the audit line ── B-574d U1 (主开发 r6673): QUEUED, in order, before the verb answers — appended by the store writer's
@@ -1336,6 +1340,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
       if (!opener) continue;
       const pend = openerLost.get(rec.id);
       const own = !!(pend && pend.why === 'opener-stopped'); // r4 (#0/#8): its opener's own stop, waiting on the user
+      if (!own && !endedId && comes(opener)) continue;   // r10918: its opener's road open — not judged yet
       if (!own && (endedId ? opener !== endedId : sessionLive(opener))) { if (!endedId && pend) { openerLost.delete(rec.id); commit(); } continue; }
       if (!pend) { openerLost.set(rec.id, { at: t, told: false, why: 'opener-ended' }); commit(); }
       const st = openerLost.get(rec.id);
@@ -1391,6 +1396,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
         dropLease(h, 'the window is gone (no live record)'); dropped.push({ handle: h, why: 'window gone' }); continue;
       }
       if (sessionLive(l.sessionId)) { if (l.carrierLostAt) l.carrierLostAt = null; continue; }
+      if (comes(l.sessionId)) continue;   // r10918: its holder's road open — not judged yet
       // lane e2a r3 (#3/#10): the USER driving the agent's own browser keeps its lease (no handback under their hands) while
       // its end waits — at most one grace more (endAgentBrowsers below says so once, then closes it)
       if (l.origin === AGENT_BROWSER_ORIGIN && (inputs.get(h) || {}).input === 'user') { if (!l.carrierLostAt) l.carrierLostAt = t; if (t - l.carrierLostAt < Math.max(0, graceMs) + LEASE_DROP_GRACE_MS) continue; }

@@ -6159,10 +6159,15 @@ function markTryJoinRecord(key, t, marked) {
 }
 /** (主开发 r8808 (7)) AT BOOT, for one member: a try on record before a restart — its conversation back and running ⇒ awaited again (rebuilt);
  *  recorded but never handed ⇒ its link back, «not tried»; sent and its conversation gone or silent ⇒ «no answer» (its parts stay spent: A) */
-function markTryRecoverOne(key) {
+function markTryRecoverOne(key, { roadOf = null } = {}) {
   let st = null; try { st = resetClaimsStore(); } catch { return; }
   const t = st.tryOf(key);
   if (!t) return;
+  // 主开发 r10918 (lane hub-loop-stalls): A TRY WHOSE CONVERSATION's ROAD INTO THE LIVE SET IS STILL OPEN IS NOT JUDGED YET (a survivor
+  // listed under its socket's name while its files are read; a paired machine's conversation before its machine answered the
+  // re-adoption; the restore not whole yet) — its record and its row stay as they stand («trying»: the try was sent and continues on it),
+  // nothing else waits on it; the boot's recovery judges it when that road closes (`roadOf` absent: a person's press — judged at once)
+  if (roadOf && t.sid) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }
   const s = t.sid ? activeSessions.get(t.sid) : null;
   const inMem = t.sid ? _markProofs.get(t.sid) : null;
   if (inMem) {   // a try of this hub, or one rebuilt from its record before this timer (r8836 C): awaited — unless rebuilt and its conversation silent
@@ -6182,9 +6187,11 @@ function markTryRecoverOne(key) {
   markTryRow(key, { kind: 'no-answer', why: 'restart' });
 }
 /** the boot's timer (ninety seconds after a start): every member's try on record that nothing heard — gone or silent (r8836 C) */
-function markTryRecover() {
-  let st = null; try { st = resetClaimsStore(); } catch { return; }
-  for (const [key] of Object.entries(st.forClients() || {})) { try { markTryRecoverOne(key); } catch (e) { console.warn(`[reset-claim] the boot's try recovery failed for ${key}: ${e && e.message}`); } }
+function markTryRecover({ roadOf = null, only = null } = {}) {   // → the members whose try waits on an open road (r10918), judged again when it closes
+  let st = null; try { st = resetClaimsStore(); } catch { return []; }
+  const held = [];
+  for (const [key] of Object.entries(st.forClients() || {})) { if (only && !only.includes(key)) continue; try { if (markTryRecoverOne(key, { roadOf }) === 'open') held.push(key); } catch (e) { console.warn(`[reset-claim] the boot's try recovery failed for ${key}: ${e && e.message}`); } }
+  return held;
 }
 /** 主开发 r7397 (2) / r7406 (4): the conversations of a pool listing `key`, on THIS hub, stopped at a limit with nobody's continue owed (their
  *  auto-continue off) — the ones a person can press Continue in here → { n, pool } (pool: the name, when they share one) */
