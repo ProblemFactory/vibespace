@@ -11,7 +11,7 @@ const { execFileSync, spawn } = require('child_process');
 const { serviceEnv } = require('../agent-env.js');
 const { SYNC_FILE, SYNC_TREE } = require('../install-slot.js');   // B-bcb8 slice 1 (主开发 r5680): a copy's bytes synced on the machine it lands on — THAT file's data (a tree: its file system), never the machine
 const { childStarter } = require('../server/child-starter');   // the paste's clipboard reads start in the small process, never the hub (r1066)
-const { zipReply } = require('../server/file-reply.js');   // 主开发 r10528 R1: the zip download's end by the program's own law
+const { zipReply, zipLeftOutWords } = require('../server/file-reply.js');   // 主开发 r10528 R1: the zip download's end by the program's own law
 const multer = require('multer');
 
 const router = express.Router();
@@ -1319,10 +1319,10 @@ router.post('/api/archive/extract-entry', (req, res) => {
   if (!type) return res.status(400).json({ error: 'unsupported archive type' });
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webui-archive-'));
   const outPath = path.join(tmpDir, path.basename(entry) || 'entry');
-  const outStream = fs.createWriteStream(outPath);
   // ckpt61 cure 3 — THE LAW, widened: ANY stream the hub opens on these roads has its error listener before anything that can
-  // throw (a full file table fails its open on a later tick: unheard, the hub ended)
+  // throw (a full file table fails its open on a later tick: unheard, the hub ended); r10638: by the very next statement
   let outErr = null;
+  const outStream = fs.createWriteStream(outPath);
   outStream.on('error', (e) => { outErr = outErr || e; });
   let cmd, args;
   if (type === 'zip') {
@@ -2307,7 +2307,7 @@ async function crossHostTransfer(req, res, { move }) {
     rc.stderr?.on('data', (d) => { rSaid = (rSaid + d).slice(-4096); });
     readerFailed = new Promise((resolve) => rc.on('close', (code, sig) => resolve(rErr ? `the copy's reader could not be started (${rErr.code || rErr.message})` : code === 0 ? null : `${src} could not be read: ${tailWords(rSaid) || sig || code}`)));
     reader = rc.stdout;
-  } else reader = fs.createReadStream(safePath(src));
+  } else { reader = fs.createReadStream(safePath(src)); reader.on('error', () => { }); }   // 主开发 r10638: a local reader heard by its very next statement (its open fails on a later tick)
   // ckpt61 cure 3 (THE LAW, widened to streams): a remote reader that never started (its child has no stdout at a full table) is
   // refused BEFORE any stream is made; a local one has its error listener at once (its open fails on a later tick)
   if (!reader) return res.status(503).json({ error: 'the copy could not be started (its reader did not start)' });
@@ -2363,7 +2363,7 @@ async function crossHostTransfer(req, res, { move }) {
       const part = `${dPath}${PARTIAL_SUFFIX}-${partTag()}`;
       let w = null, made = false;   // the partial's write stream — ended and closed before the partial is removed (r6805, below)
       try {
-        await new Promise((resolve, reject) => { w = fs.createWriteStream(part, { flags: 'wx' }); w.once('open', () => { made = true; }); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); readerFailed.then((why) => { if (why) { if (w.closed) reject(new Error(why)); else { w.once('close', () => reject(new Error(why))); w.destroy(); } } }); });   // ckpt61 cure 3: the listeners before the pipe
+        await new Promise((resolve, reject) => { w = fs.createWriteStream(part, { flags: 'wx' }); w.on('error', reject); w.once('open', () => { made = true; }); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); readerFailed.then((why) => { if (why) { if (w.closed) reject(new Error(why)); else { w.once('close', () => reject(new Error(why))); w.destroy(); } } }); });   // ckpt61 cure 3: the listeners before the pipe
         { const why = await farEnd(); if (why) throw new Error(why); }   // unit X: the reader's own end judges, its size known or not
         // 主开发 r6632 (3): NOTHING SYNCHRONOUS AGAINST THE DESTINATION ON THE LOOP (it may be a storage that hangs): its size, its rename and
         // its removal awaited, in the same order
@@ -2580,7 +2580,7 @@ router.post('/api/file/move', async (req, res) => {
 // Stream a folder (or file) as a zip download — no temp archive on disk
 router.get('/api/download-zip', countWire, async (req, res) => {
   const R = rfs(req);
-  if (R) return remoteStream(res, () => R.fs.downloadZipTo(R.host, remotePath(req.query.path), res));
+  if (R) return remoteStream(res, () => R.fs.downloadZipTo(R.host, remotePath(req.query.path), res, { notice: zipLeftOutNotice }));   // r10638: the same zip law on the remote road
   const fp = safePath(req.query.path || '');
   try { if (!(await sfs(req).call('exists', { path: fp })).exists) return res.status(404).json({ error: 'not found' }); }
   catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
@@ -2649,10 +2649,8 @@ router.transfersRunning = () => wireInFlight > 0 || [...transferOps.values(), ..
 let fileNotice = null, zipSeq = 0;
 function zipLeftOutNotice(base, lo) {
   if (typeof fileNotice !== 'function' || !lo) return;
-  const n = Number(lo.n) || 1, names = (lo.names || []).join(', ');
-  const key = names ? 'The zip of «{name}» was downloaded without {n} file(s) it could not read: {names}' : 'The zip of «{name}» was downloaded without {n} file(s) it could not read (the archive program did not name them)';
-  const text = key.replace('{name}', base).replace('{n}', String(n)).replace('{names}', names);
-  try { fileNotice(`zip-left-out-${Date.now()}-${++zipSeq}`, text, { level: 1, i18n: { key, params: { name: base, n, names } }, keep: false }); } catch { }
+  const { key, params, text } = zipLeftOutWords(base, lo);   // r10638: the words in the helper, filled in one pass (a name shown as it is)
+  try { fileNotice(`zip-left-out-${Date.now()}-${++zipSeq}`, text, { level: 1, i18n: { key, params }, keep: false }); } catch { }
 }
 router.useNotice = (fn) => { fileNotice = typeof fn === 'function' ? fn : null; return router; };
 

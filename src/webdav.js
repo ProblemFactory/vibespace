@@ -405,11 +405,11 @@ function registerWebdav(app, { tokens }) {
           if (st?.isDirectory()) return res.status(409).end();
           if (!(await exists(path.dirname(target)))) return res.status(409).end(); // WebDAV: parent must exist
           const tmp = target + '.vsdav-' + crypto.randomBytes(4).toString('hex');
-          const w = fs.createWriteStream(tmp, { mode: 0o644 });
-          req.pipe(w);
           let wFailed = null;   // the stream's own failure (r4634 small c): one answer, and nothing renamed after it
-          w.on('finish', () => { w.landing = landUpload(tmp, target, !!st, res, () => wFailed); });   // B-ddf3 unit 3: synced, then renamed (landUpload, above); its own promise kept on the stream (its end is a fact a reader can wait for)
+          const w = fs.createWriteStream(tmp, { mode: 0o644 });
           w.on('error', (e) => { wFailed = wFailed || e || new Error('write failed'); fsp.unlink(tmp).catch(() => {}); if (!res.headersSent) res.status(500).end(); });
+          req.pipe(w);
+          w.on('finish', () => { w.landing = landUpload(tmp, target, !!st, res, () => wFailed); });   // B-ddf3 unit 3: synced, then renamed (landUpload, above); its own promise kept on the stream (its end is a fact a reader can wait for)
           req.on('aborted', () => { try { w.destroy(); } catch {} fsp.unlink(tmp).catch(() => {}); });
           return;
         }

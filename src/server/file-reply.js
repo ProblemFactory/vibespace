@@ -35,24 +35,41 @@ function fileReader(fp, res) {
   return rs;
 }
 
-const ZIP_LEFT_OUT = 18, ZIP_SAID_MAX = 16 * 1024, ZIP_NAMES = 5, ZIP_NAME_MAX = 160;
+const ZIP_LEFT_OUT = 18, ZIP_SAID_MAX = 16 * 1024, ZIP_TAIL_MAX = 4 * 1024, ZIP_NAMES = 5, ZIP_NAME_MAX = 160;
 /** what zip's error output says it left out: { n, names } — a name from each «could not open for reading: X» / «name not matched: X»
- *  line, the count from its closing «skipped: N» when it says one (at least the names it gave, at least 1: 18 means one or more) */
-function zipLeftOut(said) {
+ *  line of its kept HEAD, shown as it is (its trailing spaces kept, a name past ZIP_NAME_MAX cut and marked «…»); the count from its
+ *  closing «skipped: N», which stands at the output's END — read from its kept TAIL, so it stays true past the head's bound (r10638);
+ *  at least the names it gave, at least 1 (18 means one or more) */
+function zipLeftOut(head, tail = '') {
   const names = [];
-  for (const line of String(said || '').split('\n')) {
-    const m = /(?:could not open for reading|name not matched|not readable)\s*:\s*(.+?)\s*$/.exec(line);
-    if (m && names.length < 1000) names.push(m[1].slice(0, ZIP_NAME_MAX));
+  for (const line of String(head || '').split('\n')) {
+    const m = /(?:could not open for reading|name not matched|not readable)\s*:\s(.*)$/.exec(line.replace(/\r$/, ''));
+    if (m && m[1] && names.length < 1000) names.push(m[1].length > ZIP_NAME_MAX ? m[1].slice(0, ZIP_NAME_MAX) + '…' : m[1]);
   }
-  const k = /skipped:\s*(\d+)/.exec(String(said || ''));
+  const ks = [...String(tail || head || '').matchAll(/skipped:\s*(\d+)/g)], k = ks.length ? ks[ks.length - 1] : null;
   const n = Math.max(1, names.length, k ? Number(k[1]) || 0 : 0);
   return { n, names: names.slice(0, ZIP_NAMES) };
+}
+/** the zip's error output kept bounded: its HEAD (the names) and its rolling TAIL (the closing count) */
+function zipSaid() {
+  let head = '', tail = '';
+  return { add(b) { const s = String(b); if (head.length < ZIP_SAID_MAX) head += s.slice(0, ZIP_SAID_MAX - head.length); tail = (tail + s).slice(-ZIP_TAIL_MAX); }, leftOut: () => zipLeftOut(head, tail) };
+}
+
+/** the person's words for a finished zip that left files out (r10638): { key, params, text } — `key` the i18n key the page words, `text`
+ *  its English filled in ONE pass with a function (a name holding «{n}» or «$&» is shown as it is); `lo.unnamed`: the machine that made
+ *  it handed no error output (the device road) — files were left out, not which */
+function zipLeftOutWords(base, lo) {
+  const n = Number(lo && lo.n) || 1, names = ((lo && lo.names) || []).join(', ');
+  const key = lo && lo.unnamed ? 'The zip of «{name}» was downloaded without some files it could not read (the machine that made it did not name them)' : names ? 'The zip of «{name}» was downloaded without {n} file(s) it could not read: {names}' : 'The zip of «{name}» was downloaded without {n} file(s) it could not read (the archive program did not name them)';
+  const params = { name: String(base), n, names };
+  return { key, params, text: key.replace(/\{(name|names|n)\}/g, (m, k) => String(params[k])) };
 }
 
 /** the zip download's end by its own law — attached BEFORE the caller touches the child's stdout (主开发 r9801 (4): a start that failed has
  *  no stdout); `notice(base, { n, names })` tells the person what a finished archive left out */
 function zipReply(child, res, { base = 'archive', notice = null } = {}) {
-  let said = '';
+  const said = zipSaid();
   const fail = (why) => {
     if (res.writableEnded || res.destroyed) return;
     try {
@@ -61,13 +78,16 @@ function zipReply(child, res, { base = 'archive', notice = null } = {}) {
     } catch { }
   };
   child.on('error', (e) => fail(`the zip of ${base} could not be made: the archive program did not start (${(e && (e.code || e.message)) || 'error'})`));
-  if (child.stderr) child.stderr.on('data', (b) => { if (said.length < ZIP_SAID_MAX) said += String(b).slice(0, ZIP_SAID_MAX - said.length); });   // read whole (the pipe never fills), kept bounded
+  // r10638 (the class's own law on the streams this commit made): the zip child's TWO PIPES hold their errors — its output's fault is a
+  // cut; its error output read whole (the pipe never fills), kept as a bounded head and tail
+  if (child.stdout) child.stdout.on('error', (e) => fail(`the zip of ${base} was cut: its output failed (${(e && (e.code || e.message)) || 'error'})`));
+  if (child.stderr) { child.stderr.on('error', () => { }); child.stderr.on('data', (b) => said.add(b)); }
   child.on('close', (code, signal) => {
     if (res.writableEnded || res.destroyed) return;
     if (code === 0) { res.end(); return; }
     if (code === ZIP_LEFT_OUT && res.headersSent) {   // a FINISHED archive with files left out: delivered whole, the person told
       res.end();
-      if (typeof notice === 'function') { try { notice(base, zipLeftOut(said)); } catch { } }
+      if (typeof notice === 'function') { try { notice(base, said.leftOut()); } catch { } }
       return;
     }
     fail(signal ? `the zip of ${base} was cut: the archive program was ended (${signal})` : `the zip of ${base} was cut: the archive program ended with ${code}`);
@@ -75,4 +95,4 @@ function zipReply(child, res, { base = 'archive', notice = null } = {}) {
   res.on('close', () => { try { child.kill(); } catch { } });
 }
 
-module.exports = { fileReader, zipReply, zipLeftOut, ZIP_LEFT_OUT };
+module.exports = { fileReader, zipReply, zipLeftOut, zipSaid, zipLeftOutWords, ZIP_LEFT_OUT };

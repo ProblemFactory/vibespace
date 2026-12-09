@@ -254,9 +254,12 @@ router.get('/api/agent/window/screenshot', async (req, res) => {
     // B-dbb4: the app's windows this image does not show ride the header too — a header value is latin-1 only, so every other
     // character of a window's title is a JSON \\u escape (the CLI's JSON.parse gives it back) — shotHeader, the one door of both replies
     res.setHeader('X-Window-Shot', shotHeader({ handle: r.handle, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.originX ?? r.x, originY: r.originY ?? r.y, coords: r.coords || 'display', scale: r.scale || 1, windows: r.windows ?? null, blank: !!r.blank, cropped: r.cropped, ...(r.subject && typeof r.subject === 'object' ? { subject: r.subject } : {}), ...(Array.isArray(r.unshown) && r.unshown.length ? { unshown: r.unshown, note: r.note || '' } : {}) }));
-    const s = fs.createReadStream(r.file);
     const done = () => { fs.promises.unlink(r.file).catch(() => { /* gone */ }); };   // B-574d U1: the served image removed off the loop
-    s.on('close', done); s.on('error', (e) => { done(); if (!res.headersSent) { res.removeHeader('X-Window-Shot'); fail(res, e); } else res.destroy(); });   // r11079 (d): the refusal carries none of the picture's headers   // B-a1c5 L7: a cut picture is never ended clean
+    const s = fs.createReadStream(r.file);
+    // the train's order (its error heard first) with the release's law: r11079 (d) the refusal carries none of the picture's headers;
+    // B-a1c5 L7 a picture cut after its first byte is destroyed, never ended clean
+    s.on('error', (e) => { done(); if (!res.headersSent) { res.removeHeader('X-Window-Shot'); fail(res, e); } else res.destroy(); }); s.on('close', done);
+
     s.pipe(res);
   } catch (e) { fail(res, e); }
 });
