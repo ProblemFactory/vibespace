@@ -252,8 +252,22 @@ await leg('§4', async () => {
   const devFar = cardOf(dev.messages.map((m) => ({ ...m, id: m.id.replace(/^gap:/, `${PREFIX}:`) })), FAR);
   ok(asksOf(pool, n1) === 0 && !!devFar && devFar.status === 'pending' && agentSlab.length > 0 && !/results/.test(agentSlab)
     && AG.includes("t.mm = createMessageManager('claude', sid, { farResults: false });")
-    && /cutKey, results: true, \.\.\.road\.opts \}\); \}/.test(RT) && TS_SRC.includes('ranges: true, seeded, rangeWaitMs, ceilLine, results: true });'),
-    'the device\'s road unchanged: the machine\'s agent asks its slab without `results` (no ask of the column) and its live tail says no far result; the hub\'s gap route and E7\'s olderAt ask with it');
+    && /cutKey, results: true, \.\.\.road\.opts \}\); \}/.test(RT) && TS_SRC.includes('ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });'),
+    'the device\'s road unchanged: the machine\'s agent asks its slab without `results` (no ask of the column) and its live tail says no far result; the hub\'s gap route asks with it, and E7\'s olderAt for a page it draws by E1');
+  // E7's OLDER PAGE (olderAt): the column is asked only for a page E7 DRAWS by E1's slab (below the resident); inside it E1's answer is
+  // refused by name (the page takes the road that can read) — a results' wait there would turn that refusal into the plain one
+  const realConv = C.transcriptConvertAsync;
+  try {
+    C.transcriptConvertAsync = async () => ({ noPass: 'harness' });   // no pass here: E1's slab is the page's road
+    const n = linesOf(fp).length, gap = { totalLines: n, tailStartLine: c.mark.p2 };
+    const e7 = async (S) => { const a = pool.seen.length, inside = await S.olderAt(ref, fp, gap, { endLine: n, count: 4, prefix: PREFIX }), insideAsks = asksOf(pool, a);
+      const b = pool.seen.length, below = await S.olderAt(ref, fp, gap, { endLine: to, count: to, prefix: PREFIX }); return { inside, insideAsks, belowAsks: asksOf(pool, b), far: cardOf(below.messages, FAR) }; };
+    const e = await e7(svc);
+    ok(e.inside.refused === 'range-not-ready' && e.insideAsks === 0 && e.belowAsks === 1 && !!e.far && e.far.status === 'complete',
+      `E7's older page: inside the resident E1's answer is refused by name (${e.inside.refused}, why ${e.inside.why}) and no column is asked (${e.insideAsks}); below it the page E7 draws by E1 asks once (${e.belowAsks}) and draws the far call with its result (${e.far && e.far.status})`, { inside: e.inside, asks: [e.insideAsks, e.belowAsks] });
+    const r7 = await e7(serviceOf(loadAt(TS_PATH, anchored(TS_SRC, 'results: toLine <= ceilLine });', 'results: true });', 'the column asked for every E7 page'))));
+    ok(r7.insideAsks === 1, `RED CONTROL — the column asked for every E7 page: inside the resident it is asked for a slab that is refused anyway (${r7.insideAsks})`);
+  } finally { C.transcriptConvertAsync = realConv; }
 });
 
 console.log('§5 STILL RUNNING, THEN APPENDED (r10571 (d)): a call no line answers stays «running…»; a result appended later reaches the drawn card');
