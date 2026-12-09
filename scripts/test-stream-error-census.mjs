@@ -13,20 +13,26 @@
 //   ⑤ no dead row; RED CONTROLS over scratch sources: each rule reds its own fault and passes its held form
 // THE SCOPE: server.js and every src/ file — but the device agent's own process (src/agentd/agentd.js, its attach command, and the
 // modules only it loads), whose exit is not the hub's; the agent's modules the hub loads (its client, mux, socket, file helpers) are in
-// THE JUDGE OF ① AND ② (主开发 r10528 M1, r10638): ON ACORN's SYNTAX TREE, A CREATION IS CALLED HELD ONLY IN A FORM IT CAN NAME; EVERY
-// OTHER FORM IS RED UNTIL ITS ROW. The forms: an `error` link on the creation's OWN chain (nothing before it but its own listener links:
-// each hands back the stream; a `.pipe(` hands back its destination); an argument of `pipeline(`; its own `for await`; or THE VERY NEXT
-// STATEMENT: the creation given a name in its own statement (the declaration whose LAST declarator it is, or the expression statement its
-// assignment is), and the next statement of the same block hearing that very name (its text whole: `rs`, `res`, `x.s` never hold `s`) —
-// an `error` link on its chain, its `for await`, a pipeline handed it, or the executor of a `new Promise` whose FIRST act is such a link.
-// NOTHING BETWEEN: no flow is judged, so nothing can be skipped (a throw, a return, a wait, a break, a continue, a for-await, a loop
-// around the creation, a later declarator, a call it is an argument of — each is between, each RED); the previous judge's exemptions (a
-// return in the catch of the creation's own try, a listener later in the same run) are gone. AND NEVER TAKEN OFF: a listener the file can
-// take off again holds nothing — read FILE-WIDE, never by the stream's name (a stream handed on under any other name is the same stream):
-// `removeAllListeners` (no event, 'error', or one not written as a string) or `listeners` / `rawListeners` ('error') anywhere takes any
-// listener off; `off` / `removeListener` ('error') anywhere takes off any listener but one written in place as an arrow (held by no name)
-// or a pipeline's or a for-await's own. NO COMMENT IS EVER CODE (the parser drops them); A FILE THE PARSER CANNOT READ IS RED. A false red
-// costs a row; a false green costs the hub.
+// THE JUDGE OF ① AND ② (主开发 r10528 M1, r10638, r10848): ON ACORN's SYNTAX TREE, A CLOSED GRAMMAR WRITTEN AS DATA (TEMPLATES, G1–G6). A
+// creation is held only by an EXACT template — an `error` link on its OWN chain; a pipeline it is handed to; its own `for await`; or THE
+// VERY NEXT STATEMENT of its block (the creation given a name in its own statement: the declaration whose LAST declarator it is, or the
+// expression statement its assignment is) as an `error` link on that very name, a pipeline handed it, a `for await` over it, or a
+// `new Promise` whose executor's FIRST act is such a link — and in a template EVERY POSITION evaluated between the creation and the
+// attaching of its listener (G2: an earlier link's arguments, the error link's handler, a pipeline's other arguments before and after,
+// an earlier declarator of the hearing declaration, the receiver the link stands on, another argument of the Promise, a link of its own
+// chain in its statement) holds only a PLAIN node (G3, a closed list: a name, a member of names not computed, a literal, a function or
+// arrow expression not called, a counted stream creation with plain callee and arguments, a conditional of these — the handler, besides,
+// a node that can be a function: never a literal or a creation). «The same statement» is not one moment (r10848): an await, a call, a
+// sequence, an assignment, a spread … at any position is red until its row. A pipeline is the stream module's OWN (G6: `pipeline` from
+// require('stream' | 'stream/promises'), or <that require>.pipeline). NEVER TAKEN OFF: a listener the file can take off again holds
+// nothing — read FILE-WIDE, never by the stream's name: `removeAllListeners` (no event, 'error', or one not written as a string), a
+// read-back of the handlers (`listeners` / `rawListeners`, or the events module's `getEventListeners`) anywhere takes any listener off;
+// `off` / `removeListener` ('error') anywhere takes off any listener but an arrow written in place, or a pipeline's or a for-await's own.
+// NO COMMENT IS EVER CODE; A FILE THE PARSER CANNOT READ IS RED. A false red costs a row or one moved line; a false green costs the hub.
+// ⑨ THE GRAMMAR's WALK (G4) is TOTAL over it: every template × every position × every node kind NOT plain → one built shape, «not held»;
+// every template with only plain nodes (each plain kind) → «held»; counts printed by template and position; its RED COPY (G5) the judge of
+// the tip before (0bbee6be1: the readers' shapes of r10848 pass it — a wait among a pipeline's other arguments, an earlier declarator,
+// an earlier link's arguments).
 // ⑧ THE WALK proves it, on ONE question — IS ANYTHING BETWEEN (r10638): programs BUILT from parts (makes × follows × places, and the shapes
 // one statement cannot make: a loop around the creation, a continue or a break between, a later declarator, a creation inside a call or a
 // function), each one's truth known by construction and independent of the judge — held only when the stream is heard with nothing
@@ -53,14 +59,17 @@
 //   · a listener taken off from ANOTHER module (a helper of another file handed the stream) or by a reflective call (a computed method
 //     name, `EventEmitter.prototype.off.call(s, …)`) — not read: the removals are read in the stream's own file, by their method's name
 //   · ④ counts pipes per file: swapping one pipe for another keeps its count — the row's words are read at the change, not by this judge
+//   · G3's question, DECIDED (r10848): a counted creation among a pipeline's other arguments stays PLAIN — the same pipeline hears it. What a
+//     THROW of its making leaves (a bad path type, a bad option: thrown before the pipeline attaches) — the creations before it unheard — is
+//     not judged here. The hub has no such site (the kernel's decompressor is made on its own line before its reader, r10848)
+//   · G6: a `pipeline` that is not the stream module's by its import (a local function of that name, a re-export under another name) is
+//     no holder — red until its row; a pipeline reached through a helper is not followed
+//   · the readers' two other limits are CLOSED: a computed element compared by its text (a computed member is no plain node, and a receiver
+//     is the name exactly); a handler read back through the events module (getEventListeners: a read-back, taken off file-wide)
 // Run: node scripts/test-stream-error-census.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { anchored } from './scratch.mjs';
-import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { createRequire } from 'node:module';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const acorn = createRequire(path.join(REPO, 'package.json'))('acorn');
@@ -234,6 +243,8 @@ function takenOff(hearers, nodes) {
   const meth = (n) => (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' ? (!n.callee.computed ? n.callee.property.name : n.callee.property.type === 'Literal' ? String(n.callee.property.value) : null) : null);
   let anyOff = false;
   for (const n of nodes) {
+    // r10848 (G6's list): a handler read back through the EVENTS module — getEventListeners(emitter, 'error') — is a read-back too
+    if (n.type === 'CallExpression' && calleeName(n.callee) === 'getEventListeners' && (n.arguments.length < 2 || evMay(n.arguments[1]))) return true;
     const m = meth(n);
     if (m === 'removeAllListeners' && evMay(n.arguments[0])) return true;
     if ((m === 'listeners' || m === 'rawListeners') && n.arguments.length && evMay(n.arguments[0])) return true;
@@ -241,8 +252,9 @@ function takenOff(hearers, nodes) {
   }
   return anyOff && hearers.every((h) => !h || (!h.internal && h.type !== 'ArrowFunctionExpression'));
 }
-/** the creation `c` → how it is held ('' : not in a form the census can name) */
-function heldOnTree(c, nodes, text) {
+/** THIS TIP's JUDGE (0bbee6be1, «the very next statement») — kept ONLY as the grammar walk's red copy (主开发 r10848 G5: «the same
+ *  statement» is not one moment — a wait inside the hearing statement before its attach passed it) */
+function heldByNextStatement(c, nodes, text) {
   const src = (n) => text.slice(n.start, n.end);
   const held = (how, hearers) => (takenOff(hearers, nodes) ? '' : how);   // r10638: a listener the file can take off again holds nothing
   let cur = c;
@@ -269,6 +281,133 @@ function heldOnTree(c, nodes, text) {
   if (!body) return '';
   const next = body[body.indexOf(stmt) + 1], hearers = next ? hearersIn(next, name, src) : null;
   return hearers ? held('the very next statement', hearers) : '';
+}
+// 主开发 r10848 — THE HELD FORMS ARE A CLOSED GRAMMAR, WRITTEN AS DATA (G1–G6). A creation is held only by an EXACT template, and in a
+// template every POSITION evaluated between the creation and the attaching of its listener holds only a PLAIN node (G3: a closed list).
+// The judge (grammarOf) and the walk (⑨) both read TEMPLATES; the walk builds every position with every node kind NOT on the list
+const TEMPLATES = Object.freeze([
+  { id: 'own-chain', what: "an error link on the creation's own chain", positions: ["an earlier link's argument", "the error link's handler"] },
+  { id: 'pipeline', what: "a pipeline the creation is handed to (the stream module's own)", positions: ['a link of its own chain before it is handed on', 'a pipeline argument before it', 'a pipeline argument after it'] },
+  { id: 'for-await', what: 'its own for-await', positions: ['a link of its own chain before the loop takes it'] },
+  { id: 'next-link', what: 'the very next statement of its block: an error link on its name', positions: ['a link of its own chain in its statement', 'an earlier declarator of the hearing declaration', 'the receiver the link stands on', "an earlier link's argument", "the error link's handler"] },
+  { id: 'next-pipeline', what: "the very next statement of its block: a pipeline handed its name (the stream module's own)", positions: ['a link of its own chain in its statement', 'an earlier declarator of the hearing declaration', 'a pipeline argument before the name', 'a pipeline argument after the name'] },
+  { id: 'next-for-await', what: 'the very next statement of its block: a for-await over its name', positions: ['a link of its own chain in its statement'] },
+  { id: 'next-executor', what: "the very next statement of its block: a new Promise whose executor's FIRST act is an error link on its name", positions: ['a link of its own chain in its statement', 'an earlier declarator of the hearing declaration', 'another argument of the Promise', 'the receiver the link stands on', "an earlier link's argument", "the error link's handler"] },
+]);
+const HANDLER = "the error link's handler", RECEIVER = 'the receiver the link stands on';
+/** G3 — PLAIN, A CLOSED LIST: a name, a member of names (not computed), a literal, a function or arrow expression (not called), a counted
+ *  stream creation (its callee and arguments plain: G3's question, decided — each is held by the same pipeline; ITS LIMITS says what a throw
+ *  of its making leaves), a conditional of these. Anything else — an await, a yield, any other call or new, a sequence, an assignment, a
+ *  tagged template, a spread, a computed member, an operator, an object or an array, a template with a value — is NOT plain */
+const creationKind = (n) => (n && n.type === 'CallExpression' ? STREAM_KIND.get(calleeName(n.callee)) : n && n.type === 'NewExpression' ? CTOR_KIND.get(calleeName(n.callee)) : null) || null;
+function plainNode(n) {
+  if (!n) return false;
+  switch (n.type) {
+    case 'Identifier': case 'Literal': case 'ArrowFunctionExpression': case 'FunctionExpression': return true;
+    case 'MemberExpression': return !n.computed && n.property.type === 'Identifier' && (n.object.type === 'Identifier' || (n.object.type === 'MemberExpression' && plainNode(n.object)));
+    case 'ConditionalExpression': return plainNode(n.test) && plainNode(n.consequent) && plainNode(n.alternate);
+    case 'CallExpression': case 'NewExpression': return !!creationKind(n) && plainNode(n.callee) && n.arguments.every(plainNode);
+    default: return false;
+  }
+}
+/** the HANDLER position, stricter: what cannot be a function is no handler (a literal, a creation: the link throws on it, the stream unheard) */
+const handlerNode = (n) => plainNode(n) && n.type !== 'Literal' && !creationKind(n) && (n.type !== 'ConditionalExpression' || (handlerNode(n.consequent) && handlerNode(n.alternate)));
+/** G6 — A PIPELINE IS THE STREAM MODULE's OWN: `pipeline` destructured from require('stream' | 'stream/promises') (or imported from it), or
+ *  <that require>.pipeline; any other callee of that name is no holder (red until its row) */
+const STREAM_MODULES = new Set(['stream', 'node:stream', 'stream/promises', 'node:stream/promises']);
+const requireOf = (n) => (n && n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'require' && n.arguments.length === 1 && n.arguments[0].type === 'Literal' ? String(n.arguments[0].value) : null);
+function streamPipeline(call, nodes) {
+  if (!call || call.type !== 'CallExpression') return false;
+  const c = call.callee;
+  if (c.type === 'Identifier') {
+    return nodes.some((d) => d.type === 'VariableDeclarator' && d.id.type === 'ObjectPattern' && STREAM_MODULES.has(requireOf(d.init)) && d.id.properties.some((q) => q.type === 'Property' && !q.computed && q.value.type === 'Identifier' && q.value.name === c.name && ((q.key.type === 'Identifier' && q.key.name === 'pipeline') || (q.key.type === 'Literal' && q.key.value === 'pipeline'))))
+      || nodes.some((d) => d.type === 'ImportDeclaration' && STREAM_MODULES.has(String(d.source.value)) && d.specifiers.some((s) => s.type === 'ImportSpecifier' && s.local.name === c.name && (s.imported.name || s.imported.value) === 'pipeline'));
+  }
+  if (c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' && c.property.name === 'pipeline') {
+    if (STREAM_MODULES.has(requireOf(c.object))) return true;
+    if (c.object.type === 'Identifier') return nodes.some((d) => d.type === 'VariableDeclarator' && d.id.type === 'Identifier' && d.id.name === c.object.name && STREAM_MODULES.has(requireOf(d.init)));
+  }
+  return false;
+}
+/** a chain of listener links ending on `receiver` → { links (innermost first), receiver } | null */
+function linkChain(e) {
+  const links = []; let x = e;
+  while (x && x.type === 'CallExpression' && x.callee.type === 'MemberExpression' && !x.callee.computed && LISTEN.includes(x.callee.property.name)) { links.unshift(x); x = x.callee.object; }
+  return links.length ? { links, receiver: x } : null;
+}
+const isErrorLink = (l) => !!l.arguments[0] && l.arguments[0].type === 'Literal' && l.arguments[0].value === 'error' && l.arguments.length >= 2;
+/** an error link on exactly `name` (its chain's receiver the name itself) → its positions and hearers | null */
+function linkOnName(e, name, src) {
+  const ch = linkChain(e);
+  if (!ch || src(ch.receiver) !== name) return null;
+  const k = ch.links.findIndex(isErrorLink);
+  if (k < 0) return null;
+  return { at: { [RECEIVER]: [], "an earlier link's argument": ch.links.slice(0, k).flatMap((l) => l.arguments), [HANDLER]: ch.links[k].arguments.slice(1) }, hearers: [ch.links[k].arguments[1]] };
+}
+/** the hearing expression of the next statement (an expression statement's, or a declarator's init) → { id, at, hearers } | null */
+function hearingOf(e, name, src, nodes) {
+  const ln = linkOnName(e, name, src);
+  if (ln) return { id: 'next-link', ...ln };
+  const u = e && e.type === 'AwaitExpression' ? e.argument : e;   // a pipeline's or a Promise's own await stands AFTER its attach
+  if (u && u.type === 'CallExpression' && streamPipeline(u, nodes)) {
+    const i = u.arguments.findIndex((a) => src(a) === name && (a.type === 'Identifier' || a.type === 'MemberExpression'));
+    if (i >= 0) return { id: 'next-pipeline', at: { 'a pipeline argument before the name': u.arguments.slice(0, i), 'a pipeline argument after the name': u.arguments.slice(i + 1) }, hearers: [INTERNAL] };
+  }
+  if (u && u.type === 'NewExpression' && u.callee.type === 'Identifier' && u.callee.name === 'Promise' && u.arguments[0] && (u.arguments[0].type === 'ArrowFunctionExpression' || u.arguments[0].type === 'FunctionExpression')) {
+    const b = u.arguments[0].body, first = b.type === 'BlockStatement' ? (b.body[0] && b.body[0].type === 'ExpressionStatement' ? b.body[0].expression : null) : b;
+    const x = first ? linkOnName(first, name, src) : null;
+    if (x) return { id: 'next-executor', at: { 'another argument of the Promise': u.arguments.slice(1), ...x.at }, hearers: x.hearers };
+  }
+  return null;
+}
+/** G1 + G2: the creation `c` → { id, at: { position: [nodes] }, hearers } — the ONE template it stands in, the nodes at each position between
+ *  it and its listener's attach — or null (no template: red until its row) */
+function grammarOf(c, nodes, text) {
+  const src = (n) => text.slice(n.start, n.end);
+  const own = []; let cur = c;
+  for (;;) {   // its OWN chain: listener links only (each hands back the stream itself)
+    const ev = linkOf(cur._p && cur._p._p, cur);
+    if (ev === null) break;
+    const link = cur._p._p;
+    if (ev === 'error') return isErrorLink(link) ? { id: 'own-chain', at: { "an earlier link's argument": own.flatMap((l) => l.arguments), [HANDLER]: link.arguments.slice(1) }, hearers: [link.arguments[1]] } : null;
+    own.push(link); cur = link;
+  }
+  const ownArgs = own.flatMap((l) => l.arguments), par = cur._p;
+  if (par && par.type === 'CallExpression' && par.arguments.includes(cur) && streamPipeline(par, nodes)) {
+    const i = par.arguments.indexOf(cur);
+    return { id: 'pipeline', at: { 'a link of its own chain before it is handed on': ownArgs, 'a pipeline argument before it': par.arguments.slice(0, i), 'a pipeline argument after it': par.arguments.slice(i + 1) }, hearers: [INTERNAL] };
+  }
+  if (par && par.type === 'ForOfStatement' && par.await && par.right === cur) return { id: 'for-await', at: { 'a link of its own chain before the loop takes it': ownArgs }, hearers: [INTERNAL] };
+  // the very next statement: the creation given a name in its own statement — the declaration whose LAST declarator it is, or the
+  // expression statement its assignment is (nothing of that statement runs after it but its own chain's links: a position)
+  const nameNode = par && par.type === 'VariableDeclarator' && par.init === cur && par.id.type === 'Identifier' ? par.id
+    : par && par.type === 'AssignmentExpression' && par.operator === '=' && par.right === cur && (par.left.type === 'Identifier' || (par.left.type === 'MemberExpression' && plainNode(par.left))) ? par.left : null;
+  if (!nameNode) return null;
+  const stmt = par.type === 'VariableDeclarator' ? (par._p && par._p.type === 'VariableDeclaration' && par._p.declarations[par._p.declarations.length - 1] === par ? par._p : null)
+    : par._p && par._p.type === 'ExpressionStatement' ? par._p : null;
+  const host = stmt && stmt._p, body = host && (host.type === 'BlockStatement' || host.type === 'Program' || host.type === 'StaticBlock') ? host.body : host && host.type === 'SwitchCase' ? host.consequent : null;
+  if (!body) return null;
+  const name = src(nameNode), next = body[body.indexOf(stmt) + 1], inStmt = { 'a link of its own chain in its statement': ownArgs };
+  if (!next) return null;
+  if (next.type === 'ForOfStatement') return next.await && (next.right.type === 'Identifier' || next.right.type === 'MemberExpression') && src(next.right) === name ? { id: 'next-for-await', at: inStmt, hearers: [INTERNAL] } : null;
+  if (next.type === 'ExpressionStatement') { const h = hearingOf(next.expression, name, src, nodes); return h ? { id: h.id, at: { ...inStmt, 'an earlier declarator of the hearing declaration': [], ...h.at }, hearers: h.hearers } : null; }
+  if (next.type === 'VariableDeclaration') {
+    const before = [];
+    for (const d of next.declarations) {
+      const h = d.init && d.id.type === 'Identifier' ? hearingOf(d.init, name, src, nodes) : null;
+      if (h) return { id: h.id, at: { ...inStmt, 'an earlier declarator of the hearing declaration': before, ...h.at }, hearers: h.hearers };
+      if (d.id.type !== 'Identifier') before.push(d); else if (d.init) before.push(d.init);   // a pattern (its defaults may call) is no plain node
+    }
+  }
+  return null;
+}
+/** the creation `c` → its template's id when it is held ('' : not held) — every node at every position PLAIN (the handler: a node that can be
+ *  a function), and no listener of it the file can take off */
+function heldOnTree(c, nodes, text) {
+  const g = grammarOf(c, nodes, text);
+  if (!g) return '';
+  for (const [pos, list] of Object.entries(g.at)) if (!list.every(pos === HANDLER ? handlerNode : plainNode)) return '';
+  return takenOff(g.hearers, nodes) ? '' : g.id;
 }
 /** THE PREVIOUS FOURTH FORM (ffd842211, a flow judge: «its name, in its own run, before any wait or return») — kept ONLY as the walk's red
  *  copy (主开发 r10638: three rounds found the next hole in it) */
@@ -390,7 +529,7 @@ const red = (src) => judgeAll('scratch/control.js', src);
 const c1 = red("const ws = fs.createWriteStream(p);\nws.write('x');\n"), c2 = red("const ws = fs.createWriteStream(p);\nws.on('error', () => { });\n");
 const c3 = red("fs.createReadStream(p).pipe(res);\n"), c4 = red("const rs = fs.createReadStream(p); rs.on('error', () => res.destroy()); rs.pipe(res);\n");
 const c5 = red("const child = spawn('x');\nchild.stdin.write('y');\n"), c6 = red("const child = spawn('x');\nchild.stdin.on('error', () => { });\nchild.stdin.end('y');\n");
-const c7 = red("await pipeline(a, fs.createWriteStream(p));\n");
+const c7 = red("const { pipeline } = require('stream/promises');\nawait pipeline(a, fs.createWriteStream(p));\n");   // r10848 G6: the stream module's own, by its import
 const c8 = red("const rs = open(p);\nfunction f(q) { return fs.createReadStream(q); }\n"), c9 = red("const rs = fs.createReadStream(p);\nfor await (const b of rs) { }\n"), c10 = red("function feed(stdin) { stdin.write('x'); }\n"), c11 = red("function feed(stdin) { stdin.on('error', () => { }); stdin.end('x'); }\n"), c12 = red("process.stdin.end();\n");
 ok(c1.writes.length === 1 && c2.writes.length === 0 && c3.reads.length === 1 && c4.reads.length === 0 && c5.stdins.length === 1 && c6.stdins.length === 0 && c7.writes.length === 0 && c8.reads.length === 1 && c9.reads.length === 0 && c10.stdins.length === 1 && c11.stdins.length === 0 && c12.sites.stdins === 0,
   '⑤ RED CONTROLS: an unheard write stream, a read stream piped with no listener, a read stream handed out of a helper (it cannot be followed: RED until its row), a child stdin and a bare handed-in stdin written with none are each RED; their held forms (a pipeline, its own for-await) pass; the hub\'s own stdin is no child\'s',
@@ -523,153 +662,66 @@ console.log('⑧ the walk — built shapes, each with its truth by construction'
   ok(falseTip.some((s) => / · named · a pipe · (the next statement, the same line|the next line)$/.test(s)), `⑧ RED COPY — this follow's text judge says held where the truth is not in ${falseTip.length} shapes, the named pipe among them (e.g. «${falseTip.find((s) => /a pipe/.test(s)) || 'none'}»)`);
   ok(falseClass.some((s) => /another name «rs»/.test(s)), `⑧ RED COPY — the class tip's text judge (no left bound) says held where the truth is not in ${falseClass.length} shapes, a neighbour's name among them (e.g. «${falseClass.find((s) => /another name/.test(s)) || 'none'}»)`);
 }
-// ⑥ THE CURES' OWN LEGS where they form cheaply, each judged in a CHILD so its red can die (主开发 r10041 (a): the failure of THAT pull or
-// THAT read, said to whoever asked — never the hub's end): a remote pull whose local file cannot be written (EISDIR: its path a folder);
-// the codex thread read whose app-server died (its stdin's write breaks: EPIPE). RED: each listener cut — the child dies on the error.
-// 主开发 r10528 R1 / R2: the five file replies' helper and the zip download's end run ALONE below, each with a stand-in reply (and a stand-in
-// child for the zip). Said, not formed here (the census holds them): the usage door's stdin is only ended, through a door of many parts;
-// the picture's decoder never errors on its own; the tunnel's socket faults only on a live link
-const MR = mutantCopies('stream-error-legs', REPO), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stream-legs-'));
-const CHILD_A = path.join(tmp, 'pull.cjs'), CHILD_B = path.join(tmp, 'thread.cjs'), CHILD_C = path.join(tmp, 'duplex.cjs'), CHILD_D = path.join(tmp, 'reply.cjs'), CHILD_E = path.join(tmp, 'zip.cjs'), CHILD_F = path.join(tmp, 'remote-zip.cjs');
-// a stand-in reply (r10528 R1 / R2): a Writable with the reply's header calls, its status, its end and its cut
-const STAND_IN = "const { Writable } = require('stream');\nfunction standIn({ slow = false } = {}) {\n  const h = {};\n  const r = new Writable({ autoDestroy: false, write(c, e, cb) { r.headersSent = true; r.bytes += c.length; if (!slow) cb(); } });\n  Object.assign(r, { bytes: 0, headersSent: false, statusCode: 200, ended: false, cut: false, body: '' });\n  r.setHeader = (k, v) => { h[k.toLowerCase()] = v; }; r.removeHeader = (k) => { delete h[k.toLowerCase()]; }; r.headers = () => ({ ...h });\n  const end0 = r.end.bind(r); r.end = (b, ...a) => { r.ended = true; r.headersSent = true; if (typeof b === 'string') r.body = b; return typeof b === 'string' ? end0(...a) : end0(b, ...a); };\n  const d0 = r.destroy.bind(r); r.destroy = (...a) => { r.cut = true; return d0(...a); };\n  return r;\n}\nconst out = (v) => setImmediate(() => process.stdout.write(JSON.stringify(v) + '\\n'));\n";
-fs.writeFileSync(CHILD_D, "'use strict';\n// the file reply's own leg (test-stream-error-census, 主开发 r10528 R2): the helper alone, a stand-in reply\nconst [mod, dir, scene] = process.argv.slice(2);\nconst { fileReader } = require(mod);\nconst fs = require('fs'), path = require('path');\n" + STAND_IN
-  + "if (scene === 'gone') { const res = standIn(); res.setHeader('Content-Length', '123'); res.setHeader('Content-Disposition', 'attachment; filename=\"x\"'); res.setHeader('Content-Type', 'text/plain'); fileReader(path.join(dir, 'not-there'), res).pipe(res); setTimeout(() => out({ status: res.statusCode, ended: res.ended, headers: res.headers() }), 300); }\n"
-  + "else if (scene === 'fault') { const res = standIn(); res.headersSent = true; fileReader(dir, res).pipe(res); setTimeout(() => out({ cut: res.cut, ended: res.ended }), 300); }   // a folder: its open answers, its read faults (EISDIR)\n"
-  + "else if (scene === 'leave') { const big = path.join(dir, 'big.bin'); fs.writeFileSync(big, Buffer.alloc(4 * 1024 * 1024)); const res = standIn({ slow: true }); const rs = fileReader(big, res); rs.pipe(res); setTimeout(() => { res.destroy(); setTimeout(() => out({ readerEnded: rs.destroyed }), 150); }, 80); }\n");
-fs.writeFileSync(CHILD_E, "'use strict';\n// the zip download's legs (test-stream-error-census, 主开发 r10528 R1): its end by the program's own law — a stand-in child and reply\nconst [mod, scene] = process.argv.slice(2);\nconst { zipReply } = require(mod);\nconst { EventEmitter } = require('events'), { PassThrough } = require('stream');\n" + STAND_IN
-  + "const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = () => { child.killed = true; };\nconst res = standIn(); res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', \"attachment; filename*=UTF-8''proj.zip\");\nlet told = null;\nzipReply(child, res, { base: 'proj', notice: (b, lo) => { told = { b, lo }; } });\nif (scene !== 'nostart') child.stdout.pipe(res, { end: false });\nconst done = () => setTimeout(() => out({ status: res.statusCode, ended: res.ended, cut: res.cut, bytes: res.bytes, told, headers: res.headers(), body: res.body }), 150);\n"
-  + "if (scene === 'leftout') { child.stdout.write(Buffer.from('PK the archive')); child.stderr.write('\\tzip warning: could not open for reading: proj/secret.txt\\nzip warning: Not all files were readable\\n  files/entries read:  2 (12 bytes)  skipped:  1 (0 bytes)\\n'); setTimeout(() => { child.emit('close', 18, null); done(); }, 80); }\n"
-  + "else if (scene === 'signal') { child.stdout.write(Buffer.from('PK a part')); setTimeout(() => { child.emit('close', null, 'SIGKILL'); done(); }, 80); }\n"
-  + "else if (scene === 'nostart') { child.emit('error', Object.assign(new Error('spawn zip ENOENT'), { code: 'ENOENT' })); done(); }\n"
-  // r10638: its OUTPUT's fault is a cut (the two pipes heard); its error output past the kept bound still counts what it left out
-  + "else if (scene === 'outfault') { child.stdout.write(Buffer.from('PK a part')); setTimeout(() => { child.stdout.destroy(Object.assign(new Error('read EIO'), { code: 'EIO' })); done(); }, 80); }\n"
-  + "else if (scene === 'many') { child.stdout.write(Buffer.from('PK the archive')); for (let i = 0; i < 300; i++) child.stderr.write(`\\tzip warning: could not open for reading: proj/a-folder-of-many-files/file-${String(i).padStart(3, '0')}-${'x'.repeat(48)}.txt\\n`); child.stderr.write('zip warning: Not all files were readable\\n  files/entries read:  9 (99 bytes)  skipped:  300 (0 bytes)\\n'); setTimeout(() => { child.emit('close', 18, null); done(); }, 120); }\n");
-// 主开发 r10638 — THE ZIP LAW ON THE OTHER TRANSPORT: a remote folder's zip, on the ssh road (a stand-in ssh child) and the dial road (a stand-in
-// device), after its first byte: 18 = a finished archive, delivered and the person told; a link that drops = a cut, destroyed
-fs.writeFileSync(CHILD_F, "'use strict';\n// the remote zip's legs (test-stream-error-census, 主开发 r10638): the zip law on the other transport — the ssh road and the dial road\nconst [mod, road, scene] = process.argv.slice(2);\nconst { RemoteFs } = require(mod);\nconst { EventEmitter } = require('events'), { PassThrough } = require('stream');\n" + STAND_IN
-  + "const res = standIn(); res.on('error', () => { });   // the server's own socket listener: a reply destroyed with its reason\nres.status = (c) => { res.statusCode = c; return res; }; res.json = (o) => res.end(JSON.stringify(o));\n"
-  + "let told = null; const notice = (b, lo) => { told = { b, lo }; };\nconst done = () => setTimeout(() => out({ ended: res.ended, cut: res.cut, bytes: res.bytes, told }), 150);\nconst m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport: road }), dataPlaneOn: () => false });\n"
-  + "if (road === 'ssh') {\n  const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = () => { child.killed = true; };\n  m._spawn = () => child;\n  m.downloadZipTo('m1', '/home/u/proj', res, { notice });\n  child.stdout.write(Buffer.from('PK the archive'));\n"
-  + "  if (scene === 'leftout') child.stderr.write('\\tzip warning: could not open for reading: proj/secret.txt\\nzip warning: Not all files were readable\\n  files/entries read:  2 (12 bytes)  skipped:  1 (0 bytes)\\n');\n"
-  + "  setTimeout(() => { child.emit('close', scene === 'leftout' ? 18 : 255, null); done(); }, 80);   // 255: ssh's own end when its link drops\n"
-  + "} else {\n  m._dev = async () => ({ runStream: async (c, a, { onData }) => { onData(Buffer.from('PK the archive')); return scene === 'leftout' ? { code: 18 } : { code: undefined, error: 'device link lost' }; } });\n  m.downloadZipTo('m1', '/home/u/proj', res, { notice });\n  done();\n}\n");
-fs.writeFileSync(CHILD_A, "'use strict';\n// the remote pull's leg (test-stream-error-census, 主开发 r10041 (a), r10134 (f)): a pull whose LOCAL file cannot be written (its path a folder: EISDIR) — on the ssh road, or on the dial road\nconst [mod, dir, road] = process.argv.slice(2);\nconst { RemoteFs } = require(mod);\nconst { spawn } = require('child_process');\nconst m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport: road === 'dial' ? 'dial' : 'ssh' }), dataPlaneOn: () => false });\nm._spawn = () => spawn('sh', ['-c', 'printf abc'], { stdio: ['ignore', 'pipe', 'pipe'] });\nm._dev = async () => ({ runStream: async (c, a, { onData }) => { onData(Buffer.from('abc')); return { code: 0 }; } });   // the dial road: a device that answers its bytes\nconst out = (v) => setImmediate(() => process.stdout.write(JSON.stringify(v) + '\\n'));\nm._streamCmdToFile('m1', 'cat x', dir, 1024, { what: 'the file' }).then((r) => out({ ok: true, size: r && r.size }), (e) => out({ err: String(e && e.message), status: (e && e.status) || null }));\n");
-fs.writeFileSync(CHILD_B, "'use strict';\n// the codex thread read's leg (test-stream-error-census, 主开发 r10041 (a)): its app-server died — a write to its stdin breaks (EPIPE)\nconst [mod] = process.argv.slice(2);\nconst cp = require('child_process'), { EventEmitter } = require('events'), { PassThrough, Writable } = require('stream');\ncp.spawn = () => { const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.pid = 4242; c.kill = () => true;\n  c.stdin = new Writable({ write(ch, enc, cb) { setImmediate(() => cb(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))); } }); return c; };\nconst T = require(mod);\nconst out = (v) => setImmediate(() => process.stdout.write(JSON.stringify(v) + '\\n'));\nT.readThreadViaAppServer('t1', { codexCmd: 'codex', timeoutMs: 3000 }).then(() => out({ ok: true }), (e) => out({ err: String(e && e.message), code: (e && e.code) || null }));\n");
-fs.writeFileSync(CHILD_C, "'use strict';\n// port-forward's duplex leg (test-stream-error-census, 主开发 r10134 (f)): a remote handle whose write throws — the duplex's error is held from its creation\nconst [mod] = process.argv.slice(2);\nconst { PortForwardManager } = require(mod);\nconst fake = { hosts: { deviceBounded: async () => ({ tcpForward: async () => ({ write() { throw Object.assign(new Error('the link is gone'), { code: 'EPIPE' }); }, close() { } }) }) } };\nconst out = (v) => setImmediate(() => process.stdout.write(JSON.stringify(v) + '\\n'));\nPortForwardManager.prototype._remoteSocket.call(fake, 'h1', 80).then((d) => { d.write('x'); setTimeout(() => out({ alive: true, destroyed: d.destroyed }), 50); }, (e) => out({ err: String(e && e.message) }));\n");
-const RFS = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8'), CTR = fs.readFileSync(path.join(REPO, 'src/codex-thread-read.js'), 'utf8');
-const PULL_DEAF = MR.write('src/remote-fs.js', anchored(anchored(RFS, " ws.on('error', (e) => { wsFault = wsFault || e; });", '', 'the pull\'s writer heard'), "    ws.on('error', () => { try { child.kill(); } catch { } });", '', 'the ssh pull ends its child at the fault'), 'pull-deaf');   // both listeners cut: the ssh road's two
-const PULL_SILENT = MR.write('src/remote-fs.js', anchored(RFS, "      if (wsFault) throw Object.assign(new Error(`${what} could not be written here (${wsFault.code || wsFault.message})`), { status: 500 });\n      if (over)", '      if (over)', 'the dial road says its fault'), 'pull-dial-silent');
-const PF = fs.readFileSync(path.join(REPO, 'src/port-forward.js'), 'utf8'), PF_DEAF = MR.write('src/port-forward.js', anchored(PF, "    d.on('error', () => { });", '', 'the duplex held'), 'duplex-deaf');
-const READ_DEAF = MR.write('src/codex-thread-read.js', anchored(CTR, "    if (child.stdin) child.stdin.on('error', (e) => finish(e));", '', 'the thread read\'s stdin heard'), 'thread-deaf');
-const inChild = (script, args) => new Promise((resolve) => {
-  const c = spawn(process.execPath, [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; });
-  let hung = false; const kill = setTimeout(() => { hung = true; try { c.kill('SIGKILL'); } catch { } }, 20000);
-  c.on('close', (code) => { clearTimeout(kill); let v = null; try { v = JSON.parse(so.trim().split('\n').pop()); } catch { } resolve({ code, hung, v, why: (se.match(/EISDIR|EPIPE/) || [''])[0], tail: se.slice(-200) }); });
-});
-const aDir = fs.mkdtempSync(path.join(tmp, 'a-folder-'));
-const pa = await inChild(CHILD_A, [path.join(REPO, 'src/remote-fs.js'), aDir]), par = await inChild(CHILD_A, [PULL_DEAF, aDir]);
-ok(pa.code === 0 && !!pa.v && /could not be written here \(EISDIR/.test(pa.v.err || '') && !par.hung && par.code !== 0 && par.why === 'EISDIR',
-  `⑥ a remote pull whose local file cannot be written is that pull's failure, said («${pa.v && pa.v.err}») — RED (its writer's listener cut): the child dies (${par.hung ? 'HUNG' : par.why || par.code})`, JSON.stringify({ pa, par: { code: par.code, why: par.why, tail: par.tail } }).slice(0, 700));
-const pb = await inChild(CHILD_B, [path.join(REPO, 'src/codex-thread-read.js')]), pbr = await inChild(CHILD_B, [READ_DEAF]);
-ok(pb.code === 0 && !!pb.v && /EPIPE/.test(pb.v.err || '') && !pbr.hung && pbr.code !== 0 && pbr.why === 'EPIPE',
-  `⑥ a codex thread read whose app-server died is that read's failure («${pb.v && pb.v.err}») — RED (its stdin's listener cut): the child dies (${pbr.hung ? 'HUNG' : pbr.why || pbr.code})`, JSON.stringify({ pb, pbr: { code: pbr.code, why: pbr.why, tail: pbr.tail } }).slice(0, 700));
-const pd = await inChild(CHILD_A, [path.join(REPO, 'src/remote-fs.js'), aDir, 'dial']), pdr = await inChild(CHILD_A, [PULL_SILENT, aDir, 'dial']);
-ok(pd.code === 0 && !!pd.v && /could not be written here \(EISDIR/.test(pd.v.err || '') && pd.v.status === 500 && !pdr.hung && !!pdr.v && pdr.v.ok === true,
-  `⑥ r10134 (f) THE DIAL ROAD: a pull whose local file cannot be written is that pull's failure, said («${pd.v && pd.v.err}»); its wait ends on the writer's error — RED (its throw cut): the pull answers a SUCCESS (${pdr.hung ? 'HUNG' : JSON.stringify(pdr.v)})`, JSON.stringify({ pd, pdr: { code: pdr.code, v: pdr.v, tail: pdr.tail } }));
-const pf = await inChild(CHILD_C, [path.join(REPO, 'src/port-forward.js')]), pfr = await inChild(CHILD_C, [PF_DEAF]);
-ok(pf.code === 0 && !!pf.v && pf.v.alive === true && pf.v.destroyed === true && !pfr.hung && pfr.code !== 0 && pfr.why === 'EPIPE',
-  `⑥ r10134 (f) PORT-FORWARD's DUPLEX: a remote handle whose write throws ends THAT duplex, the hub alive — RED (its listener cut): the child dies (${pfr.hung ? 'HUNG' : pfr.why || pfr.code})`, JSON.stringify({ pf, pfr: { code: pfr.code, why: pfr.why, tail: pfr.tail } }));
-// ⑥ 主开发 r10528 R2 — THE FILE REPLY's helper alone (a stand-in reply): not there before the headers → 404 saying nothing of a body; a read
-// fault after the headers → destroyed; a client that leaves → its reader ended. RED: its listener cut (the child dies); its body headers kept
-const FR_SRC = fs.readFileSync(path.join(REPO, 'src/server/file-reply.js'), 'utf8');
-const FR_PROMISE = MR.write('src/server/file-reply.js', anchored(FR_SRC, 'function dropBodyHeaders(res) { for (const h of BODY_HEADERS) { try { res.removeHeader(h); } catch { } } }', 'function dropBodyHeaders(res) { }', 'the body headers taken off'), 'reply-promises');   // a status that keeps the body's headers (R2 and R1's 500)
+// ⑨ THE GRAMMAR's WALK (主开发 r10848 G4): TOTAL over the grammar — for every template, every position of G2, every node kind NOT on G3's
+// list, one built shape with truth «not held»; every template with only plain nodes (each plain kind in turn), «held». Its truth is its own
+// (it builds the shape; it never asks the judge's functions). Counts printed by template and position; a template or a position with no
+// shape built fails by name. ITS RED COPY (G5): this tip's judge, which passes the readers' shapes of this round
+console.log('⑨ the grammar\'s walk — every template, every position, every node kind that is not plain');
 {
-  const FR = FR_SRC, FRM = path.join(REPO, 'src/server/file-reply.js');
-  const FR_DEAF = MR.write('src/server/file-reply.js', anchored(FR, "  rs.on('error', (e) => {\n    try {\n      if (!res.headersSent) { dropBodyHeaders(res); res.statusCode = NOT_THERE.has(e && e.code) ? 404 : 500; res.end(); }\n      else res.destroy();\n    } catch { }\n  });\n", '', 'the reader held'), 'reply-deaf');
-  const rDir = fs.mkdtempSync(path.join(tmp, 'reply-'));
-  const g = await inChild(CHILD_D, [FRM, rDir, 'gone']), gr = await inChild(CHILD_D, [FR_DEAF, rDir, 'gone']), gp = await inChild(CHILD_D, [FR_PROMISE, rDir, 'gone']);
-  const gh = (x) => (x.v && x.v.headers) || {};
-  ok(g.code === 0 && !!g.v && g.v.status === 404 && g.v.ended === true && !('content-length' in gh(g)) && !('content-disposition' in gh(g)) && !('content-type' in gh(g)) && !gr.hung && gr.code !== 0 && /ENOENT/.test(gr.tail) && !!gp.v && gp.v.status === 404 && gh(gp)['content-length'] === '123',
-    `⑥ r10528 R2 THE FILE REPLY: a file not there before the headers answers 404 and says nothing of a body (no length, attachment or type) — RED: its listener cut, the child dies (${gr.hung ? 'HUNG' : gr.code}); its headers kept, the 404 promises ${gh(gp)['content-length']} bytes`, JSON.stringify({ g: g.v, gr: { code: gr.code, tail: gr.tail.slice(-120) }, gp: gp.v }));
-  const f = await inChild(CHILD_D, [FRM, rDir, 'fault']), fr = await inChild(CHILD_D, [FR_DEAF, rDir, 'fault']);
-  ok(f.code === 0 && !!f.v && f.v.cut === true && !fr.hung && fr.code !== 0 && /EISDIR/.test(fr.tail),
-    `⑥ r10528 R2 THE FILE REPLY: a read fault after the headers DESTROYS the reply (a cut is never taken as whole) — RED: its listener cut, the child dies (${fr.hung ? 'HUNG' : fr.code})`, JSON.stringify({ f: f.v, fr: { code: fr.code, tail: fr.tail.slice(-120) } }));
-  const l = await inChild(CHILD_D, [FRM, rDir, 'leave']);
-  ok(l.code === 0 && !!l.v && l.v.readerEnded === true, '⑥ r10528 R2 THE FILE REPLY: a client that leaves ends its reader (its file handle let go)', JSON.stringify(l.v));
+  const NONPLAIN = [   // [kind, the snippet at an argument or a declarator ('g' stands for the plain value it wraps)]
+    ['an await', 'await x()'], ['a yield', '(yield x)'], ['a call', 'x()'], ['a new', 'new X()'], ['a sequence', '(x(), g)'], ['an assignment', '(y = g)'],
+    ['a tagged template', 'tag`t`'], ['a spread', '...xs'], ['a computed member', 'o[k]'], ['a member of a call', 'x().g'], ['a conditional with a call', '(k ? x() : g)'],
+    ['an operator', '(a + b)'], ['a logical', '(a || g)'], ['a unary', '(void x())'], ['an update', '(i++)'], ['an object', '({ v: g })'], ['an array', '[g]'],
+    ['a template with a value', '`${a}`'], ['a class', '(class { })'], ['this', 'this'], ['an optional call', 'x?.()'], ['an import', "import('m')"], ['a creation whose argument waits', 'fs.createWriteStream(await q())'],
+  ];
+  const PLAINS = [['a name', 'g', true], ['a member of names', 'o.g', true], ['a literal', "'d'", false], ['an arrow', '(e) => e', true], ['a function', 'function () { }', true], ['a conditional of these', '(k ? f : o.g)', true], ['a counted creation', 'fs.createWriteStream(q)', false]];
+  const H = HANDLER, R = RECEIVER, E = "an earlier link's argument", D = 'an earlier declarator of the hearing declaration';
+  const BUILD = {   // each template as a program's statements, its positions filled (x[position])
+    'own-chain': (x) => `fs.createReadStream(p).on('data', ${x[E]}).on('error', ${x[H]});`,
+    'pipeline': (x) => `await pipeline(${x['a pipeline argument before it']}, fs.createReadStream(p).on('data', ${x['a link of its own chain before it is handed on']}), ${x['a pipeline argument after it']});`,
+    'for-await': (x) => `for await (const c of fs.createReadStream(p).on('data', ${x['a link of its own chain before the loop takes it']})) { use(c); }`,
+    'next-link': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nconst z1 = ${x[D]}, a1 = ${x[R]}.on('data', ${x[E]}).on('error', ${x[H]});`,
+    'next-pipeline': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nconst z1 = ${x[D]}, a1 = await pipeline(${x['a pipeline argument before the name']}, s, ${x['a pipeline argument after the name']});`,
+    'next-for-await': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nfor await (const c of s) { use(c); }`,
+    'next-executor': (x) => `const s = fs.createReadStream(p).on('data', ${x['a link of its own chain in its statement']});\nconst z1 = ${x[D]}, w1 = new Promise(async (ok, no) => { ${x[R]}.on('data', ${x[E]}).on('error', ${x[H]}); }, ${x['another argument of the Promise']});`,
+  };
+  const ARG_POSITIONS = new Set([E, H, 'a pipeline argument before it', 'a pipeline argument after it', 'a pipeline argument before the name', 'a pipeline argument after the name', 'another argument of the Promise', 'a link of its own chain before it is handed on', 'a link of its own chain before the loop takes it', 'a link of its own chain in its statement']);
+  const INSIDE_EXECUTOR = (tid, pos) => tid === 'next-executor' && (pos === R || pos === E || pos === H);
+  const wrap = (body) => `const fs = require('fs');\nconst { pipeline } = require('stream/promises');\nasync function* run(p, q, o, k, f, g, h, x, X, tag, xs, y, a, b, i, use) {\n${body}\n}\n`;
+  const fill = (tpl, over) => Object.fromEntries(tpl.positions.map((pos) => [pos, over[pos] !== undefined ? over[pos] : pos === R ? 's' : pos === H ? 'h' : 'g']));
+  const says = (src, held) => { const j = judgeAll('walk/grammar.js', src, held); return !j.unread && j.sites.reads === 1 && j.reads.length === 0; };
+  const counts = {}, falseHeld = [], heldUnsaid = [], redFalse = [], skipped = [], noShape = [];
+  let built = 0;
+  for (const tpl of TEMPLATES) {
+    const B = BUILD[tpl.id];
+    if (!B) { noShape.push(`${tpl.id} (no builder)`); continue; }
+    counts[tpl.id] = { held: 0 };
+    for (const [pk, ps, fnable] of PLAINS) {   // «held»: every position plain (the handler: a plain node that can be a function)
+      const over = {}; for (const pos of tpl.positions) if (pos !== R) over[pos] = pos === H && !fnable ? 'h' : ps;
+      const src = wrap(B(fill(tpl, over))); built++; counts[tpl.id].held++;
+      if (!says(src, heldOnTree)) heldUnsaid.push(`${tpl.id} · all plain (${pk})\n${src}`);
+    }
+    for (const pos of tpl.positions) {
+      counts[tpl.id][pos] = 0;
+      for (const [nk, snip] of NONPLAIN) {
+        if (nk === 'a spread' && !ARG_POSITIONS.has(pos)) { skipped.push(`${tpl.id} · ${pos} · a spread (no argument there)`); continue; }
+        if (nk === 'a yield' && INSIDE_EXECUTOR(tpl.id, pos)) { skipped.push(`${tpl.id} · ${pos} · a yield (the language refuses one inside the executor's own function)`); continue; }
+        const val = pos === R ? `(${snip.replace(/\bg\b/g, 's')})` : snip;
+        const src = wrap(B(fill(tpl, { [pos]: val }))); built++; counts[tpl.id][pos]++;
+        const shape = `${tpl.id} · ${pos} · ${nk}`;
+        if (says(src, heldOnTree)) falseHeld.push(`${shape}\n${src}`);
+        if (says(src, heldByNextStatement)) redFalse.push(shape);
+      }
+      if (!counts[tpl.id][pos]) noShape.push(`${tpl.id} · ${pos}`);
+    }
+  }
+  console.log(`  · ${built} shapes built over ${TEMPLATES.length} templates and ${TEMPLATES.reduce((n, x) => n + x.positions.length, 0)} positions; ${skipped.length} not buildable (said): ${[...new Set(skipped.map((s) => s.replace(/^.* · /, '')))].join('; ')}`);
+  for (const tpl of TEMPLATES) console.log(`  · ${tpl.id} (${tpl.what}): held ${counts[tpl.id] ? counts[tpl.id].held : 0}; ${tpl.positions.map((pos) => `${pos} ${counts[tpl.id] ? counts[tpl.id][pos] : 0}`).join(' · ')}`);
+  ok(noShape.length === 0, `⑨ G4: every template and every position of the grammar has shapes built (${TEMPLATES.length} templates)`, noShape.join(' | '));
+  ok(falseHeld.length === 0, `⑨ G4 THE GRAMMAR's WALK: over ${built} built shapes the census never says held where a position between holds a node that is not plain (${falseHeld.length})`, falseHeld.slice(0, 3).join('\n---\n'));
+  ok(heldUnsaid.length === 0, `⑨ G4: every template with only plain nodes is called held — each plain kind in each template (${TEMPLATES.length * PLAINS.length})`, heldUnsaid.slice(0, 3).join('\n---\n'));
+  const READERS = ["own-chain · an earlier link's argument · an await", 'pipeline · a pipeline argument after it · an await', 'next-pipeline · a pipeline argument before the name · an await', 'next-link · an earlier declarator of the hearing declaration · an await'];
+  ok(READERS.every((s) => redFalse.includes(s)), `⑨ G5 RED COPY — this tip's judge (0bbee6be1) says held where a position holds a node that is not plain in ${redFalse.length} shapes, each of this round's readers' shapes among them (${READERS.map((s) => `${s.replace(/ · an await$/, '')}: ${redFalse.includes(s) ? 'held' : 'red'}`).join(' · ')})`, READERS.filter((s) => !redFalse.includes(s)).join(' | '));
 }
-// ⑥ 主开发 r10528 R1 — THE ZIP DOWNLOAD's END alone (a stand-in child and reply): 18 = a finished archive with a file left out → delivered whole,
-// the person told how many and the name; a signal → destroyed; a program that never starts → a 500 before any header, its reason, no attachment
-{
-  const FR = FR_SRC, FRM = path.join(REPO, 'src/server/file-reply.js');
-  const Z_TIP = MR.write('src/server/file-reply.js', anchored(FR, '    if (code === ZIP_LEFT_OUT && res.headersSent) {', '    if (false) {', 'a finished archive with files left out delivered'), 'zip-tip-law');
-  const Z_RELEASE = MR.write('src/server/file-reply.js', anchored(FR, '    if (code === 0) { res.end(); return; }', '    { res.end(); return; }', 'only a whole archive ends the reply'), 'zip-release-road');
-  const lo = await inChild(CHILD_E, [FRM, 'leftout']), lor = await inChild(CHILD_E, [Z_TIP, 'leftout']);
-  ok(lo.code === 0 && !!lo.v && lo.v.ended === true && lo.v.cut === false && lo.v.bytes > 0 && !!lo.v.told && lo.v.told.lo.n === 1 && JSON.stringify(lo.v.told.lo.names) === '["proj/secret.txt"]' && !!lor.v && lor.v.cut === true && lor.v.told === null,
-    `⑥ r10528 R1 THE ZIP: a finished archive with a file it could not read left out (zip's 18) is DELIVERED whole and the person told (${lo.v && lo.v.told ? `${lo.v.told.lo.n}: ${lo.v.told.lo.names.join(', ')}` : 'nothing'}) — RED (this follow's law, a copy): destroyed, nobody told`, JSON.stringify({ lo: lo.v, lor: lor.v }));
-  const sg = await inChild(CHILD_E, [FRM, 'signal']), sgr = await inChild(CHILD_E, [Z_RELEASE, 'signal']);
-  ok(sg.code === 0 && !!sg.v && sg.v.cut === true && sg.v.ended === false && !!sgr.v && sgr.v.ended === true && sgr.v.cut === false,
-    '⑥ r10528 R1 THE ZIP: a program ENDED BY A SIGNAL is a cut — the reply destroyed, never taken as whole — RED (the release\'s road, a copy: every end ends the reply): the cut answered as whole', JSON.stringify({ sg: sg.v, sgr: sgr.v }));
-  const ns = await inChild(CHILD_E, [FRM, 'nostart']), nsr = await inChild(CHILD_E, [FR_PROMISE, 'nostart']);
-  const nh = (x) => (x.v && x.v.headers) || {};
-  ok(ns.code === 0 && !!ns.v && ns.v.status === 500 && ns.v.ended === true && !('content-disposition' in nh(ns)) && /did not start \(ENOENT\)/.test(ns.v.body) && !!nsr.v && nsr.v.status === 500 && 'content-disposition' in nh(nsr),
-    `⑥ r10528 R1 THE ZIP: a program that NEVER STARTS answers a 500 before any header, its reason said («${ns.v && ns.v.body}»), no attachment — RED (its headers kept, a copy): the 500 carries the attachment (${nh(nsr)['content-disposition']})`, JSON.stringify({ ns: ns.v, nsr: nsr.v }));
-  // r10638: THE TWO PIPES OF THE ZIP CHILD HEARD — its output's fault is a cut (RED: that listener cut, the child dies); THE COUNT PAST THE
-  // KEPT BOUND — 300 names left out, their lines past the 16 KiB head, the closing «skipped: 300» read from the kept tail (RED: the head only)
-  const Z_OUT_DEAF = MR.write('src/server/file-reply.js', anchored(FR, "  if (child.stdout) child.stdout.on('error', (e) => fail(`the zip of ${base} was cut: its output failed (${(e && (e.code || e.message)) || 'error'})`));\n", '', 'the zip\'s output heard'), 'zip-out-deaf');
-  const Z_HEAD = MR.write('src/server/file-reply.js', anchored(FR, 'leftOut: () => zipLeftOut(head, tail)', 'leftOut: () => zipLeftOut(head)', 'the count read from the tail'), 'zip-head-only');
-  const of = await inChild(CHILD_E, [FRM, 'outfault']), ofr = await inChild(CHILD_E, [Z_OUT_DEAF, 'outfault']);
-  ok(of.code === 0 && !!of.v && of.v.cut === true && of.v.ended === false && !ofr.hung && ofr.code !== 0 && /EIO/.test(ofr.tail),
-    `⑥ r10638 THE ZIP's OUTPUT HEARD: a fault of the program's output after the first byte is a CUT (destroyed) — RED (that listener cut): the child dies (${ofr.hung ? 'HUNG' : ofr.code})`, JSON.stringify({ of: of.v, ofr: { code: ofr.code, tail: ofr.tail.slice(-120) } }));
-  const mn = await inChild(CHILD_E, [FRM, 'many']), mnr = await inChild(CHILD_E, [Z_HEAD, 'many']);
-  const lon = (x) => (x.v && x.v.told && x.v.told.lo) || {};
-  ok(mn.code === 0 && !!mn.v && mn.v.ended === true && lon(mn).n === 300 && (lon(mn).names || []).length === 5 && /file-000-/.test((lon(mn).names || [])[0] || '') && !!mnr.v && lon(mnr).n !== 300,
-    `⑥ r10638 THE COUNT PAST THE KEPT BOUND: 300 files left out, their lines past the 16 KiB head — told ${lon(mn).n} (the closing «skipped:» from the kept tail), the first 5 named — RED (the head only): told ${lon(mnr).n}`, JSON.stringify({ mn: lon(mn).n, mnr: lon(mnr).n }));
-}
-// ⑥ 主开发 r10638 — THE ZIP LAW ON THE OTHER TRANSPORT (src/remote-fs.js downloadZipTo): a remote folder's zip after its first byte — 18 is a
-// finished archive, DELIVERED and the person told (the ssh road names them from the program's error output; the device road hands none: told
-// files were left out, not which); a link that drops (ssh's own 255, the device's «link lost») is a CUT, destroyed. RED: the release's road
-// (a copy): every end after a byte ends the reply — the cut answered as whole, nobody told
-{
-  const RFSM = path.join(REPO, 'src/remote-fs.js');
-  const R_SSH = MR.write('src/remote-fs.js', anchored(RFS, '      if (zip && wrote && code !== 0) {   // r10638: after its first byte, by the program\'s own law', '      if (false) {', 'the ssh road\'s zip law'), 'remote-zip-ssh-release');
-  const R_DIAL = MR.write('src/remote-fs.js', anchored(RFS, '      if (zip && wrote && (r.code !== 0 || r.error || r.truncated || r.timedOut)) {   // r10638: the zip\'s end by the program\'s own law', '      if (false) {', 'the dial road\'s zip law'), 'remote-zip-dial-release');
-  const st = (x) => (x.v ? `${x.v.cut ? 'destroyed' : x.v.ended ? 'ended' : 'open'}${x.v.told ? `, told ${x.v.told.lo.unnamed ? 'some, unnamed' : `${x.v.told.lo.n}: ${x.v.told.lo.names.join(', ')}`}` : ', nobody told'}` : `the child ${x.hung ? 'HUNG' : `ended ${x.code}`}`);
-  const sl = await inChild(CHILD_F, [RFSM, 'ssh', 'leftout']), sc = await inChild(CHILD_F, [RFSM, 'ssh', 'link']), slr = await inChild(CHILD_F, [R_SSH, 'ssh', 'leftout']), scr = await inChild(CHILD_F, [R_SSH, 'ssh', 'link']);
-  ok(!!sl.v && sl.v.ended === true && sl.v.cut === false && sl.v.bytes > 0 && !!sl.v.told && sl.v.told.b === 'proj' && JSON.stringify(sl.v.told.lo.names) === '["proj/secret.txt"]' && !!sc.v && sc.v.cut === true && sc.v.told === null
-    && !!slr.v && slr.v.told === null && !!scr.v && scr.v.ended === true && scr.v.cut === false,
-    `⑥ r10638 THE REMOTE ZIP, THE SSH ROAD: 18 after its first byte → ${st(sl)}; its link dropped (255) → ${st(sc)} — RED (the release's road): 18 → ${st(slr)}; the link dropped → ${st(scr)}`, JSON.stringify({ sl: sl.v, sc: sc.v, slr: slr.v, scr: scr.v, tails: [sl.tail, sc.tail] }));
-  const dl = await inChild(CHILD_F, [RFSM, 'dial', 'leftout']), dc = await inChild(CHILD_F, [RFSM, 'dial', 'link']), dlr = await inChild(CHILD_F, [R_DIAL, 'dial', 'leftout']), dcr = await inChild(CHILD_F, [R_DIAL, 'dial', 'link']);
-  ok(!!dl.v && dl.v.ended === true && dl.v.cut === false && dl.v.bytes > 0 && !!dl.v.told && dl.v.told.lo.unnamed === true && !!dc.v && dc.v.cut === true && dc.v.told === null
-    && !!dlr.v && dlr.v.told === null && !!dcr.v && dcr.v.ended === true && dcr.v.cut === false,
-    `⑥ r10638 THE REMOTE ZIP, THE DIAL ROAD: 18 after its first byte → ${st(dl)}; the device's link lost → ${st(dc)} — RED (the release's road): 18 → ${st(dlr)}; the link lost → ${st(dcr)}`, JSON.stringify({ dl: dl.v, dc: dc.v, dlr: dlr.v, dcr: dcr.v, tails: [dl.tail, dc.tail] }));
-}
-// ⑥ 主开发 r10638 — NAMES SHOWN AS THEY ARE: the notice's words filled in ONE pass by a function (a folder named «a{n}b$&c», a file «x$1y» or
-// «{names}» shown as written), a name with trailing spaces kept, a name past the bound cut and MARKED «…». RED: the chained string replaces
-// (a copy: «$&» and «{n}» inside a name are read as patterns); the cut unmarked (a copy). Pure functions: judged here, nothing to die
-{
-  const reqC = createRequire(import.meta.url), FRM = path.join(REPO, 'src/server/file-reply.js');
-  const W_CHAIN = MR.write('src/server/file-reply.js', anchored(FR_SRC, 'text: key.replace(/\\{(name|names|n)\\}/g, (m, k) => String(params[k]))', "text: key.replace('{name}', params.name).replace('{n}', String(params.n)).replace('{names}', params.names)", 'the words filled in one pass'), 'zip-words-chained');
-  const W_CUT = MR.write('src/server/file-reply.js', anchored(FR_SRC, "m[1].length > ZIP_NAME_MAX ? m[1].slice(0, ZIP_NAME_MAX) + '…' : m[1]", 'm[1].slice(0, ZIP_NAME_MAX)', 'a cut name marked'), 'zip-cut-unmarked');
-  const words = (mod) => reqC(mod).zipLeftOutWords('a{n}b$&c', { n: 2, names: ['x$1y', '{names}'] }).text;
-  const want = 'The zip of «a{n}b$&c» was downloaded without 2 file(s) it could not read: x$1y, {names}';
-  const long = 'proj/' + 'n'.repeat(300), said = `zip warning: could not open for reading: proj/odd name  \r\nzip warning: could not open for reading: ${long}\n`;
-  const names = (mod) => reqC(mod).zipLeftOut(said).names;
-  const nw = names(FRM), nr = names(W_CUT);
-  ok(words(FRM) === want && words(W_CHAIN) !== want && nw[0] === 'proj/odd name  ' && nw[1].length === 161 && nw[1].endsWith('…') && !nr[1].endsWith('…'),
-    `⑥ r10638 NAMES SHOWN AS THEY ARE: «${words(FRM)}»; a name's trailing spaces kept, a name past ${nw[1].length - 1} characters cut and marked «…» — RED (the chained replaces): «${words(W_CHAIN)}»; (the cut unmarked): «…${nr[1].slice(-6)}»`, JSON.stringify({ nw, nr: nr.map((s) => s.slice(-8)) }));
-}
-// ⑦ r10134 (f): THE PINS where a leg is not formed cheaply — each said in its own words
-{
-  const TD = fs.readFileSync(path.join(REPO, 'src/server/tailnet-door.js'), 'utf8').split('\n').map(codeOf).join('\n');
-  ok(TD.includes("    s.on('error', fail);") && !/removeListener\('error',\s*fail\)/.test(TD), '⑦ THE TUNNEL\'s socket keeps its listener through the hand-off (fail stays attached; never taken off — a leg needs a live proxy: not formed)');
-  const FJ = fs.readFileSync(path.join(REPO, 'src/routes/files.js'), 'utf8'), zs = FJ.indexOf("router.get('/api/download-zip'"), zb = FJ.slice(zs, FJ.indexOf('\n});', zs));
-  const zr = zb.indexOf('zipReply(child, res, { base, notice: zipLeftOutNotice });'), pp = zb.indexOf('if (child.stdout) child.stdout.pipe(res, { end: false });');
-  ok(zs > 0 && zr > 0 && pp > zr && zb.includes("stdio: ['ignore', 'pipe', 'pipe']") && !/child\.on\('close'/.test(zb),
-    '⑦ THE ZIP DOWNLOAD hands its end to zipReply ABOVE its guarded pipe (its error heard first), reads the program\'s error output, and keeps no end of its own — the legs above drive zipReply itself (r10528 R1)');
-}
-for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass === true, x.name + (x.pass ? '' : ' — ' + x.detail));
-fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -2307,11 +2307,11 @@ async function crossHostTransfer(req, res, { move }) {
     rc.stderr?.on('data', (d) => { rSaid = (rSaid + d).slice(-4096); });
     readerFailed = new Promise((resolve) => rc.on('close', (code, sig) => resolve(rErr ? `the copy's reader could not be started (${rErr.code || rErr.message})` : code === 0 ? null : `${src} could not be read: ${tailWords(rSaid) || sig || code}`)));
     reader = rc.stdout;
-  } else { reader = fs.createReadStream(safePath(src)); reader.on('error', () => { }); }   // 主开发 r10638: a local reader heard by its very next statement (its open fails on a later tick)
+  } else { reader = fs.createReadStream(safePath(src)); reader.on('error', () => { }); }   // 主开发 r10638: a LOCAL reader heard by its very next statement (its open fails on a later tick)
   // ckpt61 cure 3 (THE LAW, widened to streams): a remote reader that never started (its child has no stdout at a full table) is
   // refused BEFORE any stream is made; a local one has its error listener at once (its open fails on a later tick)
   if (!reader) return res.status(503).json({ error: 'the copy could not be started (its reader did not start)' });
-  reader.on('error', () => { });   // heard here; the transfer's own promise below answers it
+  if (srcHost) reader.on('error', () => { });   // 主开发 r10848 R4: the REMOTE reader (its child's stdout) heard here, before it is counted or piped — the local one is heard at its creation (above); the transfer's own promise below answers each
   count(reader);
   if (op) op.cancel = () => { try { reader.destroy(new Error('cancelled')); } catch {} };
   if (op) { const readerCancel = op.cancel; op.cancel = () => { try { readerCancel(); } finally { cancelled(); } }; }   // r6632 (1): the Cancel's fact (made above, before any start)
@@ -2587,7 +2587,7 @@ router.get('/api/download-zip', countWire, async (req, res) => {
   const base = path.basename(fp) || 'archive';
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(base)}.zip`);
-  const child = spawn('zip', ['-r', '-q', '-y', '-', base], { cwd: path.dirname(fp), stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('zip', ['-r', '-y', '-', base], { cwd: path.dirname(fp), stdio: ['ignore', 'pipe', 'pipe'] });   // 主开发 r10854 (as measured): no quiet switch — with it the program names no file it left out and says no count
   // 主开发 r10528 R1 (its order r10134 (d) amended): the zip's end by ITS OWN law (src/server/file-reply.js zipReply) — its 18 is a FINISHED
   // archive with files left out (delivered, the person told what it left out); any other non-zero end or a signal is a cut (destroyed, or
   // a 500 with its reason before any header); heard BEFORE its pipe is touched (r9801 (4): a start that failed has no stdout). The pipe

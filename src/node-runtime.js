@@ -88,7 +88,9 @@ async function fetchFile({ mirror = DEFAULT_MIRROR, version, file, dest, fetch =
   let bytes = 0;
   const meter = new Transform({ transform(chunk, enc, cb) { bytes += chunk.length; if (bytes > maxBytes) return cb(refusal('too-big', `${url}: more than ${maxBytes} bytes`)); hash.update(chunk); cb(null, chunk); } });
   try {
-    await pipeline(Readable.fromWeb(res.body), meter, fs.createWriteStream(tmp, { flags: 'wx', mode: 0o644 }), { signal: sig });
+    // 主开发 r10848 (the closed grammar): every argument of the pipeline beside its writer is a plain name — the body's reader and the options made first
+    const from = Readable.fromWeb(res.body), opts = { signal: sig };
+    await pipeline(from, meter, fs.createWriteStream(tmp, { flags: 'wx', mode: 0o644 }), opts);
     await fsp.rename(tmp, dest);
   } catch (e) {
     await fsp.rm(tmp, { force: true }).catch(() => { });

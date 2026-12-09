@@ -176,7 +176,7 @@ try {
   // archive (never read whole), and the loop answered BETWEEN the mirror's writes (a count against the mirror's count)
   const NRS = fs.readFileSync(path.join(REPO, 'src/node-runtime.js'), 'utf8');
   const road = NRS.slice(NRS.indexOf('async function fetchFile('), NRS.indexOf('/** The same major line'));
-  ok(!/execFileSync|spawnSync|execSync/.test(road) && /await pipeline\(Readable\.fromWeb\(res\.body\), meter, fs\.createWriteStream\(tmp/.test(road) && /spawn\(cmd, args/.test(road) && !/readFileSync\(archive/.test(road),
+  ok(!/execFileSync|spawnSync|execSync/.test(road) && /const from = Readable\.fromWeb\(res\.body\)/.test(road) && /await pipeline\(from, meter, fs\.createWriteStream\(tmp/.test(road) && /spawn\(cmd, args/.test(road) && !/readFileSync\(archive/.test(road),
     'the provisioning road (fetchFile → provision) holds no blocking child (tar and the version answer are spawned) and streams the archive to disk through the hash');
   ok(ticks >= SLOW_CHUNKS / 2, `while a slow mirror streamed the archive in ${SLOW_CHUNKS} writes, a 10 ms ticker ran ${ticks} times — the loop answered between the writes`);
 
