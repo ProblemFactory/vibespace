@@ -361,7 +361,12 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   const rearmPending = (pid) => { const r = rearms.get(String(pid)); return !!(r && (r.t || r.inFlight)) && !gaveUp.has(String(pid)); };
   // B-346d: the keeper's record says the browser RUNS (browser-profiles' LIVE_BROWSER_STATES: this file is copied beside few modules)
   const browserRuns = (pid) => { try { const b = keeper && typeof keeper.browserOf === 'function' ? keeper.browserOf(String(pid)) : null; return !!b && (b.state === 'starting' || b.state === 'ready'); } catch { return false; } };
-  function emit(ev) { for (const fn of [...listeners]) { try { fn(ev); } catch (e) { say('listener:' + (e && e.message), `a listener threw: ${e && e.message}`); } } }
+  function emit(ev) {
+    for (const fn of [...listeners]) { try { fn(ev); } catch (e) { say('listener:' + (e && e.message), `a listener threw: ${e && e.message}`); } }
+    // B-23e3 road (ii), 主开发 r10547 R3: the person's line for a late document depends on the stuck verdict when it is read — where that
+    // verdict (or the hold under it) moves, the late tabs' passkey fact is told again (the live view re-reads it at a «passkey» event)
+    if (ev && (ev.kind === 'stuck' || ev.kind === 'held' || ev.kind === 'held-cleared')) lateTold(ev.profileId);
+  }
   /** verify r1 (lane browser-stuck, A3/A6): the idle notice of a dialog that closed is withdrawn — the agent's next verb
    *  says how it was answered instead; a stale "the page will not move" never rides its next turn. */
   function withdrawNotices(ids) {
@@ -671,7 +676,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       // lane site-reset: the renderer's OWN request (script / meta refresh / reload / a click's link or form) — measured on
       // 0.38.1: it precedes frameStartedNavigating by ≤ 2 ms; a browser-initiated navigation (the agent's open) has none
       case 'Page.frameRequestedNavigation': { const e = tabOf(w, m); if (e && String(p.frameId || '') === e.targetId) { e.req = { reason: String(p.reason || 'other').slice(0, 40), at: now() }; if (e.activeFill && p.url) { const reqOrigin = BL().originOf(String(p.url)); if (!reqOrigin || (e.activeFill.wantOrigin && reqOrigin !== e.activeFill.wantOrigin)) { e.activeFill.crossNav = reqOrigin || 'an unverified page'; e.activeFill.abort?.(); } } } return; }
-      case 'Page.frameNavigated': { const e = tabOf(w, m); pkNoteDoc(e, p.frame); /* r10036 (2): the frame's current document, for one reporter a document */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && e.pk && (e.pk.armed || e.pk.arming)) e.pk.keptRun = pkKeptWindow(w, e, e.targetId, String(p.frame.url || '') + String(p.frame.urlFragment || '')).catch(() => {}); /* B-23e3 shape A (r9945): a window kept through the navigation; r10006: heard while the arm is still out, it is remembered */ if (e && p.frame && String(p.frame.id || '') !== e.targetId) frameDocWent(w, e, String(p.frame.id || ''), 'frame-navigated', { url: String(p.frame.url || '') + String(p.frame.urlFragment || '') }); /* B-5f2e (r5720): a filled frame's document went — its submit */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) dropTabFrames(w, e); /* B-5f2e: a new document ⇒ the old one's frames are not said */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.type === 'file') dropPrompt(w, w.prompts.get(e.targetId), 'navigated');
+      case 'Page.frameNavigated': { const e = tabOf(w, m); const wasLate = e && e.pk ? !!lateNow(e) : false; pkNoteDoc(e, p.frame); /* r10036 (2): the frame's current document, for one reporter a document */ if (e && e.pk && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) { e.pk.endedEarly = null; /* r10547: the early ends are forgotten at the tab's commit (a context id used again never skips a real ask) */ if (wasLate !== !!lateNow(e)) emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: PK.passkeyVerdict(e.pk.records, now()).state }); /* r10547 R3: the late mark ended (or a restored document's came back) — the person's line is read again */ } if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && e.pk && (e.pk.armed || e.pk.arming)) e.pk.keptRun = pkKeptWindow(w, e, e.targetId, String(p.frame.url || '') + String(p.frame.urlFragment || '')).catch(() => {}); /* B-23e3 shape A (r9945): a window kept through the navigation; r10006: heard while the arm is still out, it is remembered */ if (e && p.frame && String(p.frame.id || '') !== e.targetId) frameDocWent(w, e, String(p.frame.id || ''), 'frame-navigated', { url: String(p.frame.url || '') + String(p.frame.urlFragment || '') }); /* B-5f2e (r5720): a filled frame's document went — its submit */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) dropTabFrames(w, e); /* B-5f2e: a new document ⇒ the old one's frames are not said */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.type === 'file') dropPrompt(w, w.prompts.get(e.targetId), 'navigated');
         if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.native && !NATIVE_SHEET_PAGE_RE.test(String(p.frame.url || ''))) settleNative(w, w.prompts.get(e.targetId)); { const hr = e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId ? w.prompts.get(e.targetId) : null; if (hr && hr.type === 'http-auth' && !hr.native && w.authReq.has(hr.id)) dropHeldAuth(w, e, hr); } /* B-b56d (its read, S1): the person's tab committed another page — its held sign-in was abandoned (Chrome dropped that request): dropped, its hook read again, never said as «cancelled»; B-1327: a conversation's tab too (it was held to its bound, its For-you item open, then noted «expired») */ /* lane browser-x-in-window: Chrome's own sheet answered (or cancelled) — the tab committed a real page (MEASURED: the sheet itself stands over a `chrome-error://chromewebdata/` commit) */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) { const navUrl = String(p.frame.url || '') + String(p.frame.urlFragment || ''); /* lane chrome-157 (the real-browser claim, scene 16): Chrome sends the fragment APART (frame.urlFragment) — the address the page shows, and the one check reads, is both */ if (navUrl) e.loginNavUrl = navUrl; e.navTextsStale = true; /* lane chrome-157 (the cure of 2026-11-15, 主开发's GO 18:22Z): the tab's url and title stay the browser's own target info for every reader (a busy verdict, site-reset, a takeover card name the tab as the browser names it); the old document's url and title are only marked STALE for the fence's one check, which reads the navigation's own address until the next target info clears the mark (tabCheckTexts) */ e.navSeq = (e.navSeq || 0) + 1; e.navAt = clockNow(); /* B-21cc r2992 (3): its instant, on the /resolve's clock */ e.docId = String(p.frame.loaderId || '') || ('nav:' + (++docSeq)); if (e.activeFill) { const navOrigin = BL().originOf(navUrl); if (!navOrigin || (e.activeFill.wantOrigin && navOrigin !== e.activeFill.wantOrigin)) e.activeFill.crossNav = navOrigin || 'an unverified page'; else e.activeFill.contextGone = true; e.activeFill.abort?.(); } if (e.snapshotRefs) e.snapshotExpiredByNav = true; e.snapshotRefs = null; if (e.inflightCredReqs) e.inflightCredReqs.clear(); clearPostLiftOnTab(e, w); endNav(e); hop(w, e, { url: navUrl }); if (e.liveFill) clearLiveFillOnTab(w, e, 'navigated'); } return; }
       // B-5f2e (line 2): the tab's OWN child frames as its page attaches them — a frame later moved to a process of its own keeps its
       // id (its `iframe` target's id), so the tab knows it even where Chrome gives the target no parentFrameId; 'swap' = moved, kept
@@ -2280,8 +2285,8 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const pid = String(t && t.profileId || '');
     const w = watches.get(pid);
     if (!w || w.state !== 'open') return { ok: false, code: 'not_watched', error: 'VibeSpace is not watching this browser' };
-    const v = passkeyIn(pid, scopeFor(t), { late: true });   // B-23e3 road (ii): cancel's «none» is in words
-    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', ...(v.why ? { why: v.why } : {}), text: v.why === PK.FIRST_UNSEEN ? PK.passkeyBlock(v).text : PK.UNKNOWN_TEXT };
+    const v = passkeyIn(pid, scopeFor(t));
+    if (v.state === 'unknown') return { ok: true, n: 0, state: 'unknown', text: PK.UNKNOWN_TEXT };
     let n = 0, kn = 0, rpId = '', failed = 0, frp = '';
     for (const e of passkeyTabs(w, scopeFor(t))) {
       for (const rec of e.pk.records.filter((r) => r.kernel && r.outcome === 'pending')) if (await pkKernelCancel(w, e, rec, by)) { n++; kn++; rpId = rpId || rec.rpId; } // lane passkey-sink: the kernel ends it (cancelSurface) — the page sees NotAllowedError
@@ -2300,6 +2305,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       }
       if (n) passkeyChanged(w, e);
     }
+    // B-23e3 road (ii), 主开发 r10547 R2: what the hook holds is cancelled FIRST (an autofill get passed to Chrome among it, as the release
+    // did); cancel's «none» is in words, so a late document's words come only when nothing was there to cancel
+    if (!n && !failed) { const lv = passkeyIn(pid, scopeFor(t), { late: true }); if (lv.state === 'unknown' && lv.why === PK.FIRST_UNSEEN) return { ok: true, n: 0, state: 'unknown', why: lv.why, text: PK.passkeyBlock(lv).text }; }
     return { ok: true, n, rpId, ...(failed ? { failed } : {}), text: PK.cancelText({ n, rpId: rpId || frp, kernel: kn > 0, failed }) };
   }
   // ── lane passkey-store-core: THE PASSKEY STORE'S CEREMONIES (docs/design-passkey-store.zh.md; P0's corrections) ──
@@ -2458,11 +2466,16 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!sid || !Number.isFinite(Number(ctx))) return null;
     if (!arm && e.pk.ctl.has(ctx)) return e.pk.ctl.get(ctx);
     let f = await pkFind(w, sid, ctx);
+    // 主开发 r10547 R1: the tab's document as this reach finds it (its main frame's loaderId), taken BEFORE the install and the asks — a
+    // mark goes on that document only (a commit heard meanwhile is a new document, hooked from its start by the new-document script)
+    const doc0 = arm ? await pkTabDoc(w, e, ctx) : null;
+    let putLate = false;   // r10547 M1: the hub itself put the hook into this running document
     if (arm && f.n === 0) {
       // B-23e3 road (ii) (主开发 r9787 (1), (4)): the arm's reach puts the hook into a document ALREADY RUNNING — its first ms were not
       // watched; the hook keeps that document's own age at its entry, read below and asked back by a later re-arm
       const r = await call(w, 'Runtime.evaluate', { expression: pkSource(w, e, { late: true }), contextId: ctx, returnByValue: true }, sid);
-      f = r && r.result && r.result.result && r.result.result.value === true ? await pkFind(w, sid, ctx) : { n: 0, ctl: null };
+      putLate = !!(r && r.result && r.result.result && r.result.result.value === true);
+      f = putLate ? await pkFind(w, sid, ctx) : { n: 0, ctl: null };
     } else if (arm && f.n === 1) {
       const r = await call(w, 'Runtime.callFunctionOn', { objectId: f.ctl, functionDeclaration: PK.REARM_FN, arguments: [{ value: e.pk.key }], returnByValue: true }, sid);
       const v = r && r.result && r.result.result ? r.result.result.value : null;
@@ -2482,8 +2495,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       const list = q && q.result && q.result.result && Array.isArray(q.result.result.value) ? q.result.result.value : [];
       for (const p of list.slice(0, 8)) if (p && typeof p === 'object') e.pk.againQ.push({ ...p, ctx: Number(ctx) });
       const a = await ask('reached');
-      const ms = a && a.result && a.result.result ? a.result.result.value : null;
-      if (typeof ms === 'number' && Number.isFinite(ms)) await pkMarkLate(w, e, ctx, ms);
+      const got = PK.reachedOf(a && a.result && a.result.result ? a.result.result.value : null);
+      // 主开发 r10547 M1 — THE MARK STANDS ON WHAT THE HUB ITSELF DID, OR ON AN ANSWER ONLY THIS VERSION'S HOOK GIVES: the hub put this hook
+      // into a running document (known: no answer needed — the age an ornament of the page's own clock, none when it gave none), or a hook
+      // found standing answers in this version's shape that it came in late. An older hook's 0 for a verb it does not know is no fact
+      if (putLate || (got && got.late)) pkMarkLate(e, ctx, doc0, got && got.late ? got.ms : null);
     }
     return f.ctl;
   }
@@ -2493,14 +2509,29 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  same parseEvent — an autofill get open across a re-arm stays an autofill get (never passkey_open, no For-you item). */
   /** B-23e3 road (ii): the TAB's current document (its main frame's loaderId, as shape A keys a document) was reached late, `ms` after
    *  it began. A frame's document is not the tab's. The mark holds for that document only: a commit to a new one ends it (lateNow) */
-  async function pkMarkLate(w, e, ctx, ms) {
+  /** 主开发 r10547 R1: the TAB's current document (its main frame's loaderId) as a reach finds it — null when `ctx` is not the tab's main
+   *  frame, or when a commit was heard while the browser was asked (the reach's document is then not known: no mark) */
+  async function pkTabDoc(w, e, ctx) {
     const fid = e.pk.frameOf.get(Number(ctx));
-    if (!fid || String(fid) !== String(e.targetId)) return;
-    if (!(e.pk.loaderOf && e.pk.loaderOf.get(String(fid)))) { const ft = await call(w, 'Page.getFrameTree', {}, e.sid); const lo = pkLoaderIn(ft && ft.result && ft.result.frameTree, String(fid)); if (lo && !(e.pk.loaderOf && e.pk.loaderOf.get(String(fid)))) (e.pk.loaderOf || (e.pk.loaderOf = new Map())).set(String(fid), lo); }
-    const doc = e.pk.loaderOf && e.pk.loaderOf.get(String(fid));
-    if (doc) e.pk.late = { doc, ms: Math.max(0, Math.round(Number(ms))) };
+    if (!fid || String(fid) !== String(e.targetId)) return null;
+    const have = e.pk.loaderOf && e.pk.loaderOf.get(String(fid));
+    if (have) return have;
+    const ft = await call(w, 'Page.getFrameTree', {}, e.sid);
+    const lo = pkLoaderIn(ft && ft.result && ft.result.frameTree, String(fid));
+    if (e.pk.loaderOf && e.pk.loaderOf.get(String(fid))) return null;   // a commit heard meanwhile
+    if (lo) (e.pk.loaderOf || (e.pk.loaderOf = new Map())).set(String(fid), lo);
+    return lo || null;
+  }
+  /** `doc0` = the document the reach found (pkTabDoc); `ms` = its age as its own realm read it (null: not known — the words with none) */
+  function pkMarkLate(e, ctx, doc0, ms) {
+    const fid = e.pk.frameOf.get(Number(ctx));
+    if (!doc0 || !fid || String(fid) !== String(e.targetId)) return;
+    if (!(e.pk.loaderOf && e.pk.loaderOf.get(String(fid)) === doc0)) return;   // r10547 R1: a commit came between the reach and here — never on the new document
+    e.pk.late = { doc: doc0, ms: PK.reachedMsOf(ms) };
   }
   const lateNow = (e) => (e && e.pk && e.pk.late && e.pk.loaderOf && e.pk.loaderOf.get(String(e.targetId)) === e.pk.late.doc ? e.pk.late : null);
+  /** 主开发 r10547 R3: each late tab of a browser told again («passkey»), so a live view re-reads its person's line */
+  function lateTold(pid) { const w = watches.get(String(pid || '')); if (!w || w.state !== 'open') return; for (const e of w.targets.values()) if (lateNow(e)) emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: PK.passkeyVerdict(e.pk.records, now()).state }); }
   function pkPendingAgain(w, e) {
     let n = 0;
     for (const p of e.pk.againQ.splice(0)) {
