@@ -111,6 +111,14 @@ console.log('(g2) B-43ba (主开发 r10388 (2b), r10399): a SUCCESSOR under its 
     src.includes("function letGoForRestart() { try { fs.unlinkSync(SOCK); } catch { } if (lockIsOurs()) { try { fs.unlinkSync(LOCK); } catch { } } }") && src.includes('release: letGoForRestart, stay: () => {') && (src.match(/letGoForRestart\(\);/g) || []).length === 1);
   check('R3: ONE definition of «cured» — curedOf: the manager reads KillMode=process; OOMPolicy never required (a manager too old to know it answers nothing); the hand-back reads the same word',
     R.CURED_KILL_MODE === 'process' && R.curedOf({ KillMode: 'process' }) === true && R.curedOf({ KillMode: 'process', OOMPolicy: '' }) === true && R.curedOf({ KillMode: 'control-group', OOMPolicy: 'continue' }) === false && R.curedOf(null) === false && fs.readFileSync(path.join(repo, 'src/agentd/reexec.js'), 'utf-8').includes("['KillMode', CURED_KILL_MODE]"));
+  // R3, the installer's side: a shell cannot load curedOf, so its read-back is pinned to THE SAME WORD — the manager's KillMode alone
+  // (OOMPolicy never asked at a read-back), compared with CURED_KILL_MODE, and the text it writes carries that word
+  const SH = fs.readFileSync(path.join(repo, 'scripts/vibespace-agentd-install.sh'), 'utf-8');
+  const um = SH.indexOf('vs_unit_mode() {'), UM = um > 0 ? SH.slice(um, SH.indexOf('\n}\n', um)) : '';
+  const cu = SH.indexOf('cure_unit_before_stop() {'), CU = cu > 0 ? SH.slice(cu, SH.indexOf('\n}\n', cu)) : '';
+  check(`R3: the installer's read-back reads the same word — vs_unit_mode asks the manager for KillMode alone (no OOMPolicy), cure_unit_before_stop compares it with «${R.CURED_KILL_MODE}», and write_systemd_unit writes KillMode=${R.CURED_KILL_MODE}`,
+    UM.includes('show -p KillMode --value "$1"') && !UM.includes('OOMPolicy') && CU.includes(`if [ "$mode" = ${R.CURED_KILL_MODE} ]; then return 0; fi`) && CU.includes(`[ "$mode" != ${R.CURED_KILL_MODE} ]`) && !/"\$mode" !?= (?!process\b)[a-z-]+/.test(CU)
+    && SH.includes(`RestartSec=5\nKillMode=${R.CURED_KILL_MODE}\nOOMPolicy=continue\n`));
   // RED: the verdict without the kill-mode guard (r10399's «one guard more») leaves under the OLD text, where it would end with the main anyway
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const { anchored } = await import('./scratch.mjs');
