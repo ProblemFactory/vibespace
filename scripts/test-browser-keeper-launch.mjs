@@ -737,6 +737,7 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
   const REL_SHA = '7a58503bd0b512ac30e1f9b109271d56b2d579c7';   // 2.369.436: its keeper's files are .438's, byte for byte
   const RD = path.join(S, 'release-436');
   let RK = null, RF = null;
+  const updReads = { markedBrowsers: 0, daemonRows: 0, readChildPids: 0, sessionIndex: 0 };   // 主开发 r10773 R6: every whole-table read of the release's keeper, counted
   try {
     const { execFileSync, spawnSync } = await import('node:child_process');
     const { gitEnvFrom } = await import('./git-env.mjs');
@@ -747,7 +748,10 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
       RF = require(path.join(RD, 'src/browser-facts.js'));
       // 主开发 r10631, THE FENCE: the release's keeper reads its OWN facts module — its whole-table reads (the marked-browser walk, the daemon
       // census) see only this run's processes (none of the machine's), on THAT module object; its ends are recorded, never made
-      { const relMarked = RF.markedBrowsers; RF.markedBrowsers = async (...a) => (await relMarked(...a)).filter(() => false); RF.daemonRows = async () => []; }
+      // 主开发 r10773 R6: THE SAME FENCE AS test-hub-mark's — all four whole-table reads the release's keeper can reach (its facts module's
+      // marked-browser walk and daemon census; cli-identity's parent index and session index), each counted and printed below
+      { const relMarked = RF.markedBrowsers; RF.markedBrowsers = async (...a) => { updReads.markedBrowsers++; return (await relMarked(...a)).filter(() => false); }; RF.daemonRows = async () => { updReads.daemonRows++; return []; };
+        const RCu = require(path.join(RD, 'src/cli-identity.js')); RCu.readChildPids = () => { updReads.readChildPids++; return []; }; RCu.sessionIndex = () => { updReads.sessionIndex++; return { root: '/proc', at: Date.now(), bySid: new Map() }; }; }
       RK = require(path.join(RD, 'src/server/browser-keeper.js'));
     }
   } catch { RK = null; }
@@ -785,6 +789,7 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
     const UAr = await updScene(noRead, 'a-red');
     ok(!UAr.stamped, 'RED (the open file never read off the loop) — the release\'s Chrome is never proven this hub\'s at the update; the attach update leg is red on it', UAr);
     for (const c of copiesCensus(MUU.files, MUU.dir, REPO, { label: 'r10448 attach update controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
+    console.log(`  · the release keeper's whole-table reads in the attach update scene, each fenced to this run (主开发 r10773 R6): ${Object.entries(updReads).map(([k, v]) => `${k} ${v}`).join(' · ')}`);
   }
 }
 

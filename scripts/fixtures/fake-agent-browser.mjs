@@ -52,6 +52,9 @@ if (a === 'open' || tabNew || winNew) {
   const url = tabNew ? argv[2] : winNew ? (fs.existsSync(path.join(st, 'window-new-loads')) ? (argv[2] || 'about:blank') : 'about:blank') : b;
   let s = read();
   if (!(s && alive(s.pid))) {
+    // 主开发 r10773: a suite may hold a launch OPEN — a launch in flight across the person's answer: while <state>/hold-open-<namespace>
+    // stands the launch waits (8 s at most), then goes on as ever
+    { const hf = path.join(st, 'hold-open-' + ns), t0 = Date.now(); while (fs.existsSync(hf) && Date.now() - t0 < 8000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); }
     if (fs.existsSync(path.join(st, prefix.exe ? 'fail-cloak' : 'fail-plain'))) { process.stderr.write('fake: the browser did not start\\n'); process.exit(1); }
     const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref();
     s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null, ...prefix, session: process.env.AGENT_BROWSER_SESSION || null, config: cfgOf(), version: MYV, tz: process.env.TZ || null };   // B-9584 U2b: the zone its browser would get

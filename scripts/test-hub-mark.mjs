@@ -213,7 +213,7 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const B = await actsOfB(K, DB, A);
   ok(A.hub && HM.isHubId(A.hub) && B.mark && B.mark.kind === 'copy' && B.mark.id !== A.hub && B.held && B.held.whose === 'another' && untouched(B),
     'A COPY BESIDE A LIVE HUB (stamped): B takes its own mark; at its boot the copied record is SET ASIDE (another VibeSpace\'s) — B\'s boot, census, start (refused by name), Stop and views touch nothing of A\'s browser: no call under its name, its daemon alive, no process number in any view', B);
-  const noProof = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    if (a.state === 'data') proveRecords();", "    /* RED: no proof at the read */", 'the proof at the read'), 'noproof');
+  const noProof = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    if (a.state === 'data') proveRecords({ load: true });", "    /* RED: no proof at the read */", 'the proof at the read'), 'noproof');
   const R = await actsOfB(noProof, copyOf(A.D, 'copy-red'), A);
   ok(!untouched(R), 'RED (no proof at the read): the copy re-owns, asks or ends the first hub\'s browser — the copy row is red on it', { calls: R.calls, aliveA: R.aliveA, held: R.held, start: R.start });
   const noRefuse = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label)); }   // row B-456e U1\n", '', 'the held start\'s refusal'), 'norefuse');
@@ -237,12 +237,9 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const B = await actsOfB(K, DB, A);
   ok(B.mark && B.mark.kind === 'mine' && B.held && B.held.whose === 'another' && [A.D, fs.realpathSync(A.D)].includes(B.held.other) && untouched(B),
     'A COPY WITH NO STAMP (release-shaped): its record is proven by the process — A\'s daemon names A\'s data folder\'s config, so it is ANOTHER VibeSpace\'s (its folder named), set aside; nothing of A\'s touched', B);
-  // 主开发 r10448 M2, found by this row at the follow's first heavy read: a record held after the path reads carries no path mark (the
-  // reads' close held every record still marked «path» again as «not read»: another VibeSpace's turned unproven, its folder unnamed)
-  const markKept = MK.load('src/server/browser-keeper.js', anchored(kSrc, '      delete rec.foreign;   // 主开发 r10448 M2: a set-aside record is told by its held field alone — a path mark left on it was held again «not read» by the path reads\' close, losing whose it is\n', '', 'the held record\'s path mark'), 'mark-kept');
-  const DBm = copyOf(A.D, 'unstamped-mark'); fs.rmSync(path.join(DBm, 'browser-env', HM.ID_FILE), { force: true }); fs.writeFileSync(path.join(DBm, 'browser-profiles.json'), JSON.stringify(doc));
-  const Rm = await actsOfB(markKept, DBm, A);
-  ok(!!Rm.held && Rm.held.whose === 'unproven' && Rm.held.other === null, 'RED (the path mark left on a held record) — the path reads\' close holds it again «not read»: another VibeSpace\'s turns unproven, its folder unnamed; the release-shaped copy row is red on it', Rm.held);
+  // 主开发 r10448 M2's road (the reads' close held every record still marked «path» again as «not read», whatever its hold said) is GONE since
+  // r10773: the close holds nothing by a line of its own — it asks the one verdict, told the reads are over — and a held record is judged
+  // again only at a load (r10783). Its red, on the walk, now cuts that law: RED (g) below.
   const MH = mutantCopies('hub-mark-trust', REPO), hSrc = fs.readFileSync(path.join(REPO, 'src/hub-mark.js'), 'utf8');
   const trustFile = MH.write('src/hub-mark.js', anchored(hSrc, "    const cfg = facts.configOf(r.pid);\n", "    return { own: true, stamp: true, why: 'RED' };\n    const cfg = facts.configOf(r.pid);\n", 'the daemon\'s fact'), 'trust');
   const trustK = MK.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(trustFile)})`, 'the keeper asks the one mark'), 'trust');
@@ -767,7 +764,7 @@ const loadScene = async (Kmod, tag, { outName = null, afterSpawn = null, rename 
   const removed = (f) => { fs.unlinkSync(f); fs.writeFileSync(f, 'a file put back at the same place\n'); };
   const LA = await loadScene(K, 'a', { afterSpawn: removed });
   ok(LA.held === 'unproven' && !LA.stamped && LA.holderAlive, 'r10248 (1), (A) THROUGH THE LOAD: a recorded Chrome holding a REMOVED file whose place was re-occupied is NOT this folder\'s (the same name, another file) — set aside unproven, never adopted, never stamped', LA);
-  const nameFacts = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    sameOutput: (pid, out) => { const k = `${pid}|${out}`; return pathReads.outs.has(k) ? pathReads.outs.get(k) : null; },", "    sameOutput: (pid, out) => String(out).replace(/ \\(deleted\\)$/, '').startsWith(CONFIG_DIR + path.sep),   /* RED: a name, the kernel's word stripped */", 'the same output file'), 'load-name');
+  const nameFacts = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    sameOutput: (pid, out, start) => { const k = `${pid}|${start == null ? '' : start}|${out}`; return pathReads.outs.has(k) ? pathReads.outs.get(k) : null; },", "    sameOutput: (pid, out, start) => String(out).replace(/ \\(deleted\\)$/, '').startsWith(CONFIG_DIR + path.sep),   /* RED: a name, the kernel's word stripped */", 'the same output file'), 'load-name');
   const LAr = await loadScene(nameFacts, 'a-red', { afterSpawn: removed });
   ok(LAr.stamped === true && LAr.held === null, 'RED (the load proves by the NAME — the follow\'s fact) — the removed file\'s holder is adopted and stamped; the (A) load leg is red on it', LAr);
   const LN = await loadScene(K, 'named', { outName: 'x.log (deleted)' });
@@ -895,7 +892,7 @@ const doubtStartScene = async (Kmod, tag) => {
   const DS = await doubtStartScene(K, 'r');
   ok(DS.kind0 === 'doubt' && DS.started === true && DS.hub0 === DS.idA && DS.answered && !!DS.idNew && DS.idNew !== DS.idA && DS.hub1 === DS.idNew && !DS.held && DS.alive,
     '主开发 r10448 (7), owed since r10242: a browser this hub started DURING THE DOUBT (stamped with the shared id) is restamped with the copy\'s own id when the person answers «copy» — by the hub\'s OWN HAND (it started it in this life: 主开发 r10631 (1)), never by a clock or a question to the machine — and runs on', DS);
-  const noWitness = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      if (rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); }', '      /* RED: the hub\'s own hand forgotten at the answer */', 'the own hand at «copy»'), 'ds-no-witness');   // 主开发 r10631 (1)
+  const noWitness = MU.load('src/server/browser-keeper.js', anchored(anchored(kSrc, "    if (!atLoad && old && old !== s.id) for (const rec of Object.values(reg.browsers)) if (rec && rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = s.id; delete rec.foreign; }   // the own hand, to its end: a launch since the staging", '    /* RED: the own hand at the step cut */', 'the own hand at the step'), "    for (const rec of Object.values(reg.browsers)) if (answer === 'copy' && rec && rec.hub === old && !rec.held && byOwnHand(rec)) records[rec.profileId] = { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime), hub: id, held: null };   // the own hand (r10631 (1)): this life's launches take the answer's id", '      /* RED: the hub\'s own hand forgotten at the answer */', 'the own hand at «copy»'), 'ds-no-witness');   // 主开发 r10631 (1)
   const DSr = await doubtStartScene(noWitness, 'r-red');
   ok(DSr.hub1 === DSr.idA, 'RED (no witness of the doubt\'s own browser) — it keeps the shared id after «copy»: a browser this hub started is the original\'s by its stamp; the restamp leg is red on it', DSr);
 }
@@ -1048,7 +1045,8 @@ else await hmBlock('THE UPDATE SCENE, the driver road (r10448 (b))', async () =>
 // answered) × WHAT THE HUB IS (mine, new, a copy at the load, the doubt, away, a plain move) × WHAT COMES NEXT (the load, a restart; in the
 // doubt the answers «a copy» / «mine», each then a restart). Each cell is judged against the truth the leg built, never the product's
 // words; every combination of the table is built or collapsed by name with its reason (printed). The readers' three rows (r10631 page):
-// (i) no-folder, (ii) unanswered, (iii) a record stamped with THIS id under the doubt (the earlier-id·doubt cells).
+// (i) no-folder, (ii) unanswered, (iii) a record stamped with THIS id under the doubt (the earlier-id·doubt cells). 主开发 r10783: read-late /
+// read-lost, the same record whose read is refused at one load and answered at the other (the evidence-flip rows).
 // REDS, each on its own cell: this tip's must, r10448 M1, r10448 M2 ══
 const walkSPK = require('../src/storage-path.js'), walkDA = require('../src/desktop-apps.js');
 const walkBin = path.join(ROOT, 'walk-bin'); fs.mkdirSync(walkBin, { recursive: true });
@@ -1060,7 +1058,8 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const udd = (process.argv.slice(2).find((a) => a.startsWith('--user-data-dir=')) || '').slice(16);
 process.on('SIGTERM', () => process.exit(0));
 const srv = http.createServer((q, r) => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ Browser: 'Chrome/154.0.8037.57', webSocketDebuggerUrl: 'ws://127.0.0.1:' + srv.address().port + '/devtools/browser/walk-0001' })); });
-srv.listen(0, '127.0.0.1', () => setTimeout(() => { if (udd) fs.writeFileSync(path.join(udd, 'DevToolsActivePort'), srv.address().port + '\\n/devtools/browser/walk-0001\\n'); }, 15));
+const walkGo = () => { if (udd) fs.writeFileSync(path.join(udd, 'DevToolsActivePort'), srv.address().port + '\\n/devtools/browser/walk-0001\\n'); };
+srv.listen(0, '127.0.0.1', () => { const t0 = Date.now(); const tick = () => (udd && fs.existsSync(udd + '.hold') && Date.now() - t0 < 4000 ? setTimeout(tick, 20) : setTimeout(walkGo, 15)); tick(); });   // 主开发 r10773: a launch held open while <udd>.hold stands
 `, { mode: 0o755 });
 const walkDisplays = new Map(); let walkDn = 0;
 const walkDK = {
@@ -1111,17 +1110,20 @@ const walkTruthWord = (c) => (walkLimitClass(c) ? 'this folder\'s hub started it
 // earlier life's record under a copy judged at its load: stamped with the id it shared, or unstamped, its process naming THIS folder, as a
 // moved original's from before its move would) — the first predicate is narrowed BY NAME: they are judged by the third (held, «not
 // proven», never another's, no folder the hub cannot know); every other cell of that truth stays under the first
-const walkLimitClass = (c) => (c.starter === 'earlier-id' || c.starter === 'release') && c.kind === 'copy';
-const walkLawsOf = (c) => {
+// 主开发 r10773: THE DRIVER ROAD only (a config path cannot tell a moved original from this folder's own earlier life); the attach road is told
+// apart by THE SAME FILE (the one verdict takes it for both); at the load of a copy AND after the answer «a copy» — the same function
+const walkLimitClass = (c) => c.road === 'driver' && (c.starter === 'earlier-id' || c.starter === 'release' || FLIP(c)) && (c.kind === 'copy' || (c.kind === 'doubt' && /^copy/.test(c.next)));
+const walkLawsOf = (c) => { const l = [...walkLawsOf0(c), 'M']; return /restart/.test(c.next) ? [...l, 'H'] : l; };   // 主开发 r10832: M in every cell   // 主开发 r10783: H in every cell with a restart
+const walkLawsOf0 = (c) => {
   if (walkLimitClass(c)) return ['T1', 'T2', 'U1', 'O'];
   if (c.starter === 'another' || c.starter === 'copy-start') return ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'O'];
   if (c.starter === 'no-folder') return ['U1', 'T1', 'O'];
   if (c.starter === 'nobody') return ['T1', 'T2', 'T3', 'O'];
-  const unresolved = c.starter !== 'this-life' && (c.kind === 'away' || (c.kind === 'doubt' && !/copy|move/.test(c.next)));
+  const unresolved = c.starter !== 'this-life' && c.starter !== 'in-flight' && (c.kind === 'away' || (c.kind === 'doubt' && !/copy|move/.test(c.next)));
   if (c.starter === 'unanswered' || unresolved) return ['T1', 'T2', 'U1', 'O'];
   return ['T1', 'T2', 'T3', 'O'];
 };
-const walkLawWords = { K0: 'the cell is the cell it says (its kind after the boot; a launch of this life on its road)', T1: 'never held as another\'s', T2: 'never in its own hub\'s list (unprovenBrowsers)', T3: 'its own door reaches it (a start is not refused browser_held)', U1: 'held (not provable either way)', O: 'a held field names the folder that started it, or none', A1: 'left running', A2: 'no end by this hub', A3: 'its record kept', A4: 'not in the list while healthy', A5: 'held in this hub\'s own list', A6: 'no call of this hub under its name' };
+const walkLawWords = { M: 'a held record carries no read mark — it is told by its held field alone (主开发 r10832: the reads\' trigger reads the mark on every record, held or not)', H: 'a hold the verdict still gives at the restart (the same whose, folder and reason) keeps its time and its words (主开发 r10783)', K0: 'the cell is the cell it says (its kind after the boot; a launch of this life on its road)', T1: 'never held as another\'s', T2: 'never in its own hub\'s list (unprovenBrowsers)', T3: 'its own door reaches it (a start is not refused browser_held)', U1: 'held (not provable either way)', O: 'a held field names the folder that started it, or none', A1: 'left running', A2: 'no end by this hub', A3: 'its record kept', A4: 'not in the list while healthy', A5: 'held in this hub\'s own list', A6: 'no call of this hub under its name' };
 /** ONE CELL BUILT: its folders, its profile, its stand-in process and its planted record — the truth (whose folder started it) by construction */
 async function walkSetup(cell, Kmod) {
   const n = ++seq, st = cell.starter, road = cell.road;
@@ -1154,15 +1156,15 @@ async function walkSetup(cell, Kmod) {
   }
   if (st === 'another' && !O) { O = path.join(ROOT, `wk-other-${n}`); fs.mkdirSync(path.join(O, 'browser-env'), { recursive: true }); Oid = HM.mintHubId(); }   // another folder, its own id
   const names = st === 'another' ? O : oldReal || D;   // the folder the stand-in's process names (a plain move: the old place, as it named it then)
-  const stamp = ['release', 'no-folder', 'unanswered'].includes(st) ? null : st === 'another' ? (Oid || I) : I;   // this folder's id AT THE TIME (shared under a copy, the doubt, the away)
+  const stamp = ['release', 'no-folder', 'unanswered', 'read-late', 'read-lost'].includes(st) ? null : st === 'another' ? (Oid || I) : I;   // this folder's id AT THE TIME (shared under a copy, the doubt, the away)
   let Dh = D;
-  if (st !== 'this-life') {
+  if (st !== 'this-life' && st !== 'in-flight') {
     let pid, start;
     if (st === 'nobody') { const t = spawn('true'); await new Promise((r) => t.on('exit', r)); pid = t.pid; start = 1; }   // a number read dead
     else if (road === 'driver') {
       let cfg = path.join(names, 'browser-env', `machine-${P.id}.json`);
       if (st === 'no-folder') cfg = path.join(ROOT, `wk-nofolder-${n}`, `machine-${P.id}.json`);   // row (i): a config under no data folder
-      if (st === 'unanswered') { fs.mkdirSync(walkStore, { recursive: true }); const l = path.join(walkStore, `wk-lnk-${n}`); fs.symlinkSync(path.join(fs.realpathSync(D), 'browser-env'), l); cfg = path.join(l, `machine-${P.id}.json`); }   // row (ii): this folder's config by a path under a storage root (never read)
+      if (st === 'unanswered' || st === 'read-late' || st === 'read-lost') { fs.mkdirSync(walkStore, { recursive: true }); const l = path.join(walkStore, `wk-lnk-${n}`); fs.symlinkSync(path.join(fs.realpathSync(D), 'browser-env'), l); cfg = path.join(l, `machine-${P.id}.json`); }   // row (ii): this folder's config by a path under a storage root (never read)
       const dm = await walkDaemon(cfg); W.daemon = dm; W.proc = dm; pid = dm.pid; start = dm.start;
       fs.writeFileSync(path.join(AB, `vs-${P.id}.json`), JSON.stringify({ pid, version: '0.38.1' }));   // the stand-in driver answers `session info` for it as for its own daemon
       if (st === 'release' && cell.kind === 'new') { await sleep(1100); fs.mkdirSync(path.dirname(cfg), { recursive: true }); fs.writeFileSync(cfg, '{}\n'); }   // r10448 M2's fact: the config rewritten after the daemon started
@@ -1171,27 +1173,28 @@ async function walkSetup(cell, Kmod) {
       const out = st === 'no-folder' ? null : path.join(fs.realpathSync(names), 'browser-env', 'attach', `${P.id}.log`);   // row (i) on this road: its output names no data folder
       const h = await holderOf(P.dir, P.id, out, sw ? [BP.hubMarkArg(sw)] : []);
       pid = h.pid; start = h.start; W.proc = { pid, alive: () => walkSame(h.pid, h.start), kill: h.kill };
-      if (st === 'unanswered') { fs.mkdirSync(walkStore, { recursive: true }); Dh = path.join(walkStore, `wk-dlnk-${n}`); fs.symlinkSync(fs.realpathSync(D), Dh); }   // row (ii) on this road: the hub handed its folder by a path under a storage root (its place never read)
+      if (st === 'unanswered' || st === 'read-late' || st === 'read-lost') { fs.mkdirSync(walkStore, { recursive: true }); Dh = path.join(walkStore, `wk-dlnk-${n}`); fs.symlinkSync(fs.realpathSync(D), Dh); }   // row (ii) on this road: the hub handed its folder by a path under a storage root (its place never read)
     }
     if (oldReal) fs.renameSync(O, D);
     const base = { profileId: P.id, ns: `vs-${P.id}`, state: 'ready', pid, starttime: start, socketDir: null, startedAt: Date.now() - 60e3, mark: P.id, ...(stamp ? { hub: stamp } : {}) };
     walkPlant(D, road === 'attach' ? { ...base, launch: 'attach', browser: { pid, starttime: start, dir: P.dir }, cdpUrl: CDP_STAND_IN } : { ...base, launch: 'driver', cdpUrl: null });
     W.planted = true;
   } else if (oldReal) fs.renameSync(O, D);
-  return Object.assign(W, { D, Dh, O, I, P, truth: st === 'another' ? [O, fs.realpathSync(O)] : st === 'no-folder' ? [] : [D, fs.realpathSync(D)], wantRoad: st === 'this-life' ? road : null });
+  return Object.assign(W, { D, Dh, O, I, P, truth: st === 'another' ? [O, fs.realpathSync(O)] : st === 'no-folder' ? [] : [D, fs.realpathSync(D)], wantRoad: st === 'this-life' || st === 'in-flight' ? road : null });
 }
 /** ONE CELL WALKED: the hub's load, a launch of this life, the events in order, then each law against the truth built → the observed cell */
-async function walkCell(cell, Kmod = K) {
+async function walkCell(cell, Kmod = K, hooks = {}) {
   const laws = walkLawsOf(cell), t0 = Date.now(), ends = [], kills = [], o = { cell: walkName(cell) };
   const roots0 = walkSPK.snapshot();
   let W = null, k = null;
   try {
-    if (cell.starter === 'unanswered') walkSPK.setRoots([walkStore], {});
+    if (cell.starter === 'unanswered' || cell.starter === 'read-late') walkSPK.setRoots([walkStore], {});   // r10783: read-late's read refused at the first load
     W = await walkSetup(cell, Kmod);
+    if (typeof hooks.afterSetup === 'function') hooks.afterSetup(W);   // 主开发 r10982 (2): a red copy's held writer from the cell's boot on — its setup's own files land first
     const opts = walkOpts(cell.road, ends, W), ns = `vs-${W.P.id}`;
     const c0 = laws.includes('A6') ? fake.calls().length : 0;
     k = mk(Kmod, W.Dh, opts);
-    if (cell.starter === 'this-life') await k._facts.probeVersion();
+    if (cell.starter === 'this-life' || cell.starter === 'in-flight') await k._facts.probeVersion();
     await k.boot();
     o.kind0 = k.hubMark().kind;
     if (cell.starter === 'this-life') {
@@ -1200,13 +1203,30 @@ async function walkCell(cell, Kmod = K) {
       W.launchRoad = r0 ? r0.launch || null : null; o.stamp0 = r0 ? r0.hub || null : null;
       for (const x of walkIds(r0)) { walkHold(x); kills.push(x); }
     }
-    for (const ev of walkEvents(cell.next)) {
-      if (ev === 'restart') { try { k.shutdown(); } catch { } flush(); k = mk(Kmod, W.Dh, opts); await k.boot(); o.kindRestart = k.hubMark().kind; }
+    if (cell.starter === 'in-flight') {   // 主开发 r10773 MUST 1: the person answers «a copy» while this life's launch is IN FLIGHT
+      const hold = cell.road === 'attach' ? `${W.P.dir}.hold` : path.join(AB, `hold-open-vs-${W.P.id}`);
+      fs.mkdirSync(path.dirname(hold), { recursive: true }); fs.writeFileSync(hold, '');
+      const pStart = k.start(W.P.id).then(() => 'started', (e) => (e && e.code) || String(e));
+      let r0 = null; for (let i = 0; i < 150 && !(r0 = k._reg().browsers[W.P.id]); i++) await sleep(20);
+      o.stamp0 = r0 ? r0.hub || null : null;
+      const a = await k.answerHubDoubt('copy'); o['answer copy'] = a && a.ok ? 'ok' : (a && a.code) || 'none';
+      try { fs.rmSync(hold, { force: true }); } catch { /* gone */ }
+      o.launch = await pStart;
+      const r1 = k._reg().browsers[W.P.id] || null; W.launchRoad = r1 ? r1.launch || null : null; o.stamp1 = r1 ? r1.hub || null : null; o.idNow = k.hubMark().id;
+      for (const x of walkIds(r1)) { walkHold(x); kills.push(x); }
+    }
+    for (const ev of walkEvents(cell.next).filter((ev, i) => !(cell.starter === 'in-flight' && i === 0 && ev === 'copy'))) {
+      if (ev === 'restart') {
+        { const r = k._reg().browsers[W.P.id]; o.heldBefore = r && r.held ? { whose: r.held.whose || null, other: r.held.other == null ? null : String(r.held.other), at: r.held.at, why: r.held.why } : null; }   // 主开发 r10783: the hold carried into the restart
+        if (cell.starter === 'read-late') walkSPK.setRoots(roots0.roots, roots0);   // r10783: its read ANSWERED at the restart
+        if (cell.starter === 'read-lost') walkSPK.setRoots([walkStore], {});   // r10783: its read REFUSED at the restart
+        try { k.shutdown(); } catch { } flush(); k = mk(Kmod, W.Dh, opts); await k.boot(); o.kindRestart = k.hubMark().kind;
+      }
       else { const a = await k.answerHubDoubt(ev); o[`answer ${ev}`] = a && a.ok ? 'ok' : (a && a.code) || 'none'; }
     }
     const rec = k._reg().browsers[W.P.id] || null;
     for (const x of walkIds(rec)) kills.push(x);
-    const held = rec && rec.held ? { whose: rec.held.whose || null, other: rec.held.other == null ? null : String(rec.held.other) } : null;
+    const held = rec && rec.held ? { whose: rec.held.whose || null, other: rec.held.other == null ? null : String(rec.held.other), at: rec.held.at, why: rec.held.why } : null;
     try { await k.scanAtStart(); } catch { }
     const listed = k.unprovenBrowsers().filter((e) => e && e.label === W.P.label);
     Object.assign(o, { kind: k.hubMark().kind, rec: rec ? { state: rec.state || null, launch: rec.launch || null, hub: rec.hub || null, foreign: rec.foreign || null, held } : null, listed });
@@ -1218,12 +1238,14 @@ async function walkCell(cell, Kmod = K) {
       for (const x of walkIds(k._reg().browsers[W.P.id])) { walkHold(x); kills.push(x); }
     }
     const law = {
-      K0: o.kind0 === walkKindWant(cell) && (!W.wantRoad || W.launchRoad === W.wantRoad) && (cell.starter !== 'this-life' || o.launch === 'started') && (cell.starter !== 'copy-start' || (W.starterKind === 'copy' && !W.starterLaunch)),
+      K0: o.kind0 === walkKindWant(cell) && (!W.wantRoad || W.launchRoad === W.wantRoad) && (!['this-life', 'in-flight'].includes(cell.starter) || o.launch === 'started') && (cell.starter !== 'copy-start' || (W.starterKind === 'copy' && !W.starterLaunch)),
       T1: !held || held.whose !== 'another',
       T2: listed.length === 0,
       T3: o.door !== 'browser_held',
       U1: !!held,
       O: !held || held.other == null || W.truth.includes(held.other),
+      H: !(o.heldBefore && held && o.heldBefore.whose === held.whose && o.heldBefore.other === held.other && o.heldBefore.why === held.why) || o.heldBefore.at === held.at,   // 主开发 r10783
+      M: !(rec && rec.held) || !rec.foreign,   // 主开发 r10832
       A1: o.alive === true,
       A2: o.ends === 0,
       A3: !W.planted || !!rec,
@@ -1232,6 +1254,7 @@ async function walkCell(cell, Kmod = K) {
       A6: Array.isArray(o.calls) && o.calls.length === 0,
     };
     o.fails = ['K0', ...laws].filter((l) => !law[l]);
+    o.hBoth = laws.includes('H') && !!(o.heldBefore && held && o.heldBefore.whose === held.whose && o.heldBefore.other === held.other && o.heldBefore.why === held.why);   // 主开发 r10783: where law H bites
   } catch (e) { o.threw = String((e && e.stack) || e).slice(0, 600); o.fails = ['X']; }
   finally {
     try { if (k) k.shutdown(); } catch { } flush();
@@ -1248,29 +1271,47 @@ const walkOk = (cell, o) => {
   return good;
 };
 // THE TABLE: every combination, each built or collapsed BY NAME (its reason printed, never silent). The answers exist only in the doubt.
-const walkStarters = ['this-life', 'earlier-id', 'release', 'another', 'copy-start', 'nobody', 'no-folder', 'unanswered'];
+const walkStarters = ['this-life', 'in-flight', 'earlier-id', 'release', 'another', 'copy-start', 'nobody', 'no-folder', 'unanswered', 'read-late', 'read-lost'];   // 主开发 r10773: in-flight = this life's launch HELD OPEN across the answer
+// 主开发 r10783: THE EVIDENCE DIFFERS BETWEEN THE TWO LOADS — this folder's earlier life, unstamped, its path read by a path under a storage
+// root: read-late's read REFUSED at the first load and ANSWERED at the restart (the person's own browser comes back), read-lost's ANSWERED
+// at the first load and REFUSED at the restart (what the first load proved stays proven: its stamp, written then)
+const FLIP = (c) => c.starter === 'read-late' || c.starter === 'read-lost';
 const walkKinds = ['mine', 'new', 'copy', 'doubt', 'away', 'moved'];
 const walkNexts = (kind) => (kind === 'doubt' ? ['load', 'restart', 'copy', 'move', 'copy+restart', 'move+restart'] : ['load', 'restart']);
 const walkAll = ['driver', 'attach'].flatMap((road) => walkStarters.flatMap((starter) => walkKinds.flatMap((kind) => walkNexts(kind).map((next) => ({ road, starter, kind, next })))));
+// 主开发 r10773: EVERY COLLAPSE RULE NAMES THE PRODUCT FUNCTION BOTH ITS CELLS PASS THROUGH (its third field, printed); a pair that passes
+// through different functions is no rule: its cells are built (the readers' rows under a copy and after the answer «a copy», for one)
+const RO = (c) => c.starter === 'no-folder' || c.starter === 'unanswered';
 const walkRules = [
-  [(c) => c.starter === 'copy-start' && c.road === 'driver', 'a copy\'s launch seen by its original, on the driver road: that Chrome runs under its live daemon, and the start scan never lists a Chrome with a daemon above it — the attach road holds the cell'],
-  [(c) => c.starter === 'copy-start' && !(c.kind === 'mine' && c.next === 'restart'), 'a copy\'s launch seen by its original: the original runs («mine») while its copy is judged a copy at the load, and the ORIGINAL\'s next start (a restart) reads the copy\'s browser — one cell, r10448 M1\'s'],
-  [(c) => (c.starter === 'no-folder' || c.starter === 'unanswered') && !(c.kind === 'mine' && c.next === 'load'), 'a readers\' row is ONE fact of the proof (its process names no data folder; its path read is not answered): judged where the proof reads it, an unstamped record at the load of «mine» («new» reads the same proof; under a copy, the doubt or the away an unstamped record is held by the kind before any read: the release rows)'],
-  [(c) => c.starter === 'this-life' && (c.kind === 'new' || c.kind === 'moved'), 'a launch of this life in a NEW or a plainly MOVED folder is the «mine» row: the load makes the hub «mine» (judgeHub; settleAway → moveHere) before anything is launched'],
-  [(c) => c.starter === 'this-life' && (c.kind === 'doubt' || c.kind === 'away') && c.next === 'restart', 'after a restart with no answer this life\'s launch IS an earlier life\'s record (stamped with the shared id, naming this folder): the earlier-id row of the same kind at the load'],
-  [(c) => c.starter === 'earlier-id' && c.kind === 'new', '«new» is a folder that never held an id: no record of it carries this folder\'s id (a record stamped with an id this folder never held is the another·new row)'],
-  [(c) => c.starter === 'earlier-id' && c.kind === 'moved', 'stamped with this id, a record of a plainly moved folder is proven by its stamp exactly as under «mine» (the earlier-id·mine row); the move\'s own fact is the release·moved row (an unstamped daemon naming the old place)'],
-  [(c) => c.starter === 'another' && c.kind === 'moved', 'a plainly moved folder is «mine» from its load: another folder\'s record there is the another·mine row (the move adds only its old place, which is this folder\'s own: the release·moved row)'],
-  [(c) => c.starter === 'another' && c.kind === 'doubt' && c.next.startsWith('move'), 'the answer «mine» says this folder MOVED from O: a process naming O is then this folder\'s own earlier life at its old place, never another folder\'s — the person\'s word is the truth the leg builds (the earlier-id·doubt·move row judges that answer)'],
-  [(c) => c.starter === 'nobody' && c.next !== 'load', 'nothing alive: a restart or an answer reads the same dead record again (no process to prove: recordProof\'s first line) — the load row'],
-  [(c) => c.starter === 'nobody' && (c.kind === 'new' || c.kind === 'moved'), 'a dead record under «new» or a plain move is the «mine» row: the hub is «mine» after its load and nothing alive is proven'],
-  [(c) => c.kind === 'doubt' && c.next === 'restart' && ['earlier-id', 'release', 'another'].includes(c.starter), 'the doubt again: a record an earlier life left is held pending at EVERY load until the person answers — the load row'],
-  [(c) => c.kind === 'doubt' && c.next === 'move+restart' && ['earlier-id', 'release'].includes(c.starter), 'after «mine» the hub is «mine» with the same id and its claim here: the restart reads a record stamped with this id — the earlier-id·mine row'],
-  [(c) => c.next === 'restart' && ['mine', 'new', 'away', 'moved'].includes(c.kind) && ['earlier-id', 'release', 'another'].includes(c.starter), 'a restart reads the same record by the same proof (a «new» folder is «mine» from its first load, a move is proven once, the away stays unresolved; a stamp rides the next real write, r5919) — the load row'],
-  [(c) => c.starter === 'earlier-id' && c.kind === 'copy' && c.next === 'restart', 'the copy restarts «mine» with its own id while its record still carries the shared id: the same proof as the load row'],
+  [(c) => c.starter === 'copy-start' && c.road === 'driver', 'a copy\'s launch seen by its original, on the driver road: that Chrome runs under its live daemon, and the start scan never lists a Chrome with a daemon above it — the attach road holds the cell', 'scanAtStart (browser-keeper.js)'],
+  [(c) => c.starter === 'copy-start' && !(c.kind === 'mine' && c.next === 'restart'), 'a copy\'s launch seen by its original: the original runs («mine») while its copy is judged a copy at the load, and the ORIGINAL\'s next start reads the copy\'s browser — one cell, r10448 M1\'s', 'hubVerdict (hub-mark.js) at the copy\'s load; scanAtStart at the original\'s'],
+  [(c) => c.starter === 'in-flight' && c.kind !== 'doubt', 'a launch in flight ACROSS AN ANSWER needs the doubt (an answer exists only there); elsewhere it is the this-life row of that kind', 'noteHandStart (browser-keeper.js): the stamp at the hand'],
+  [(c) => c.starter === 'in-flight' && !/^copy/.test(c.next), 'in the doubt with no answer, or the answer «mine» (the id kept), a launch in flight lands with the id it started with — the this-life·doubt row', 'noteHandStart (browser-keeper.js): the stamp at the hand'],
+  [(c) => RO(c) && (c.kind === 'new' || c.kind === 'moved'), 'a readers\' row in a NEW or plainly MOVED folder: the hub is «mine» from its load — the mine·load row', 'proveRecords({ load }) → recordProof (hub-mark.js), the settled branch (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => RO(c) && (c.kind === 'away' || (c.kind === 'doubt' && (c.next === 'load' || c.next === 'restart'))), 'a readers\' row under the away or the doubt before an answer: held pending before any read — the release row of that kind', 'proveRecords({ load }) → recordProof (hub-mark.js): unsettled ⇒ pending (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => RO(c) && c.kind === 'doubt' && c.next.startsWith('move'), 'a readers\' row after the answer «mine»: proven again under «mine» — the mine·load row', 'answerHubDoubt(move) → releasePending → proveRecords → recordProof (settled); at the restart proveRecords({ load }) → recordProof (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => RO(c) && c.kind === 'doubt' && c.next === 'copy+restart', 'a readers\' row after «a copy» and a restart: the prior id kept, the same function — the doubt·copy row', 'proveRecords({ load }) → recordProof → copyFactsProof (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => RO(c) && c.next === 'restart', 'a readers\' row at the next load: the same record, the same function — the load row of that kind', 'proveRecords({ load }) → recordProof (at every load a hold carried in is judged again, 主开发 r10783)'],
+  // 主开发 r10783: THE EVIDENCE-FLIP ROWS are built where the two loads' evidence differs: «mine» and a copy at a restart, the doubt's answers then
+  // a restart (both roads); the rest of their table is one of these three, each naming the function both its cells pass through
+  [(c) => FLIP(c) && !/restart/.test(c.next), 'one load, or an answer with no restart: the evidence cannot differ between loads — read-late is the unanswered row of that kind, read-lost the same record with its read answered', 'proveRecords({ load }) → recordProof (that load\'s facts)'],
+  [(c) => FLIP(c) && (c.kind === 'new' || c.kind === 'moved'), 'a NEW or plainly MOVED folder is «mine» from its load — the mine·restart row of that starter', 'proveRecords({ load }) → recordProof (settled)' + ' (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => FLIP(c) && (c.kind === 'away' || (c.kind === 'doubt' && c.next === 'restart')), 'the away, or the doubt with no answer before the restart: held pending at both loads, no read ever asked — the release row of that kind', 'proveRecords({ load }) → recordProof (hub-mark.js): unsettled ⇒ pending' + ' (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => c.starter === 'this-life' && (c.kind === 'new' || c.kind === 'moved'), 'a launch of this life in a NEW or a plainly MOVED folder is the «mine» row: the load makes the hub «mine» before anything is launched', 'judgeHub / settleAway → moveHere (browser-keeper.js)'],
+  [(c) => c.starter === 'this-life' && (c.kind === 'doubt' || c.kind === 'away') && c.next === 'restart', 'after a restart with no answer this life\'s launch IS an earlier life\'s record (stamped with the shared id, naming this folder): the earlier-id row of the same kind at the load', 'proveRecords({ load }) → recordProof'],
+  [(c) => c.starter === 'earlier-id' && c.kind === 'new', '«new» is a folder that never held an id: no record of it carries this folder\'s id (a record stamped with an id this folder never held is the another·new row)', 'hubVerdict (hub-mark.js)'],
+  [(c) => c.starter === 'earlier-id' && c.kind === 'moved', 'stamped with this id, a record of a plainly moved folder is proven by its stamp exactly as under «mine» (the earlier-id·mine row)', 'recordProof (hub-mark.js): stamped with this hub'],
+  [(c) => c.starter === 'another' && c.kind === 'moved', 'a plainly moved folder is «mine» from its load: another folder\'s record there is the another·mine row', 'recordProof (hub-mark.js) under «mine»'],
+  [(c) => c.starter === 'another' && c.kind === 'doubt' && c.next.startsWith('move'), 'the answer «mine» says this folder MOVED from O: a process naming O is then this folder\'s own earlier life at its old place, never another folder\'s — the person\'s word is the truth the leg builds (the earlier-id·doubt·move row)', 'answerHubDoubt(move) → releasePending → proveRecords → recordProof'],
+  [(c) => c.starter === 'nobody' && c.next !== 'load', 'nothing alive: a restart or an answer reads the same dead record again — the load row', 'recordProof (hub-mark.js): its first line (nothing alive)'],
+  [(c) => c.starter === 'nobody' && (c.kind === 'new' || c.kind === 'moved'), 'a dead record under «new» or a plain move is the «mine» row: the hub is «mine» after its load and nothing alive is proven', 'recordProof (hub-mark.js): its first line (nothing alive)'],
+  [(c) => c.kind === 'doubt' && c.next === 'restart' && ['earlier-id', 'release', 'another'].includes(c.starter), 'the doubt again: a record an earlier life left is held pending at EVERY load until the person answers — the load row', 'proveRecords({ load }) → recordProof (hub-mark.js): unsettled ⇒ pending (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => c.kind === 'doubt' && c.next === 'move+restart' && ['earlier-id', 'release'].includes(c.starter), 'after «mine» the hub is «mine» with the same id and its claim here: the restart reads a record stamped with this id — the earlier-id·mine row', 'proveRecords({ load }) → recordProof (settled: by the stamp the proof at the answer wrote)'],
+  [(c) => c.next === 'restart' && ['mine', 'new', 'away', 'moved'].includes(c.kind) && ['earlier-id', 'release', 'another'].includes(c.starter), 'a restart reads the record again by the one verdict: what the load proved by the stamp written then, what it held judged again over the same facts (a «new» folder is «mine» from its first load, a move is proven once, the away stays unresolved) — the load row', 'proveRecords({ load }) → recordProof (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => c.starter === 'earlier-id' && c.kind === 'copy' && c.next === 'restart', 'the copy restarts «mine», the id it shared kept as prior in its id file: what its load proved it reads by the stamp written then, what it held (the limit\'s, on the driver road) it judges again by the same function — the load row', 'proveRecords({ load }) → recordProof (copyFactsProof; or the stamp its load wrote) (at every load a hold carried in is judged again, 主开发 r10783)'],
 ];
 const walkCollapsed = new Map(), walkPlan = [];
-for (const c of walkAll) { const r = walkRules.find(([when]) => when(c)); if (!r) { walkPlan.push(c); continue; } if (!walkCollapsed.has(r[1])) walkCollapsed.set(r[1], []); walkCollapsed.get(r[1]).push(walkName(c)); }
+for (const c of walkAll) { const r = walkRules.find(([when]) => when(c)); if (!r) { walkPlan.push(c); continue; } const key = `${r[1]} [both cells pass through: ${r[2]}]`; if (!walkCollapsed.has(key)) walkCollapsed.set(key, []); walkCollapsed.get(key).push(walkName(c)); }
 await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const t0 = Date.now(), nCollapsed = [...walkCollapsed.values()].reduce((s, l) => s + l.length, 0);
   console.log(`  · 主开发 r10631 THE WALK — the table: ${walkAll.length} cells (2 roads × ${walkStarters.length} starters × ${walkKinds.length} kinds × what comes next; the answers «a copy» / «mine» exist only in the doubt): ${walkPlan.length} built, ${nCollapsed} collapsed by name`);
@@ -1278,19 +1319,25 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   for (const [why, names] of walkCollapsed) console.log(`  · walk, ${names.length} cell(s) collapsed by name — ${why}: ${names.join(', ')}`);
   const walkLimit = walkPlan.filter(walkLimitClass);
   console.log(`  · walk, THE LIMIT's NAMED CLASS (主开发 r10639): ${walkLimit.length} cell(s) whose truth is «this folder's hub started it» and whose evidence equals THE LIMIT's — judged by the third predicate, the first narrowed by name: ${walkLimit.map(walkName).join(', ')}`);
-  let judged = 0, red = 0;
-  for (const c of walkPlan) { const o = await walkCell(c); judged++; if (!walkOk(c, o)) red++; }
+  let judged = 0, red = 0; const hJudged = [], hBoth = [];
+  for (const c of walkPlan) { const o = await walkCell(c); judged++; if (!walkOk(c, o)) red++; if (walkLawsOf(c).includes('H')) hJudged.push(walkName(c)); if (o.hBoth) hBoth.push(walkName(c)); }
+  // 主开发 r10783 LAW H's READING: judged in every cell with a restart; it BITES where a hold stood on both sides of the restart with the same
+  // whose, folder and reason — those cells named, and their count never 0 (a law judged only where it cannot fail is no reading)
+  console.log(`  · 主开发 r10783 LAW H: judged in ${hJudged.length} cells with a restart; a hold stood on both sides (the same whose, folder and reason) in ${hBoth.length}, its time and words kept in each that is green: ${hBoth.join(', ')}`);
+  ok(hBoth.length > 0, `主开发 r10783 LAW H is judged where it can bite: ${hBoth.length} cell(s) carry the same hold across a restart`, { hJudged: hJudged.length, hBoth });
   const byRoad = (r) => walkPlan.filter((c) => c.road === r).length;
   console.log(`  · 主开发 r10631 THE WALK: ${judged} cells built and judged (driver ${byRoad('driver')}, attach ${byRoad('attach')}), ${red} red, ${nCollapsed} collapsed by name — ${Math.round((Date.now() - t0) / 1000)} s`);
-  ok(judged === walkPlan.length && walkPlan.length + nCollapsed === walkAll.length && walkPlan.length <= 90, `主开发 r10631 THE WALK, THE TABLE AS DATA: every cell of the table built and judged, or collapsed by name with its reason (printed above) — ${walkPlan.length} built of ${walkAll.length}, never more than 90`, { judged, planned: walkPlan.length, all: walkAll.length, collapsed: nCollapsed });
+  ok(judged === walkPlan.length && walkPlan.length + nCollapsed === walkAll.length && walkPlan.length <= 120 && walkRules.every((r) => typeof r[2] === 'string' && r[2].length > 0), `主开发 r10631 / r10773 THE WALK, THE TABLE AS DATA: every cell of the table built and judged, or collapsed by name with its reason and THE PRODUCT FUNCTION both its cells pass through (printed above) — ${walkPlan.length} built of ${walkAll.length}, never more than 120`, { judged, planned: walkPlan.length, all: walkAll.length, collapsed: nCollapsed });
   // RED (a), THIS TIP's MUST: the own-hand restamp at «copy» removed — a browser this hub started on the attach road DURING the doubt keeps the
   // shared id after «a copy», and at the next restart it is SET ASIDE, its own door refused (the must's harm; its words since r10639: «not proven»)
-  const walkNoHand = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      if (rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = hub.id; delete rec.foreign; restamped.push(rec.profileId); }', '      /* RED (主开发 r10631 THE WALK): the own-hand restamp line removed */', 'the own-hand restamp at «copy»'), 'walk-no-hand');
-  const Ra = await walkCell({ road: 'attach', starter: 'this-life', kind: 'doubt', next: 'copy+restart' }, walkNoHand);
+  const walkNoHand = MU.load('src/server/browser-keeper.js', anchored(anchored(kSrc, "    if (!atLoad && old && old !== s.id) for (const rec of Object.values(reg.browsers)) if (rec && rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = s.id; delete rec.foreign; }   // the own hand, to its end: a launch since the staging", '    /* RED: the own hand at the step cut */', 'the own hand at the step'), "    for (const rec of Object.values(reg.browsers)) if (answer === 'copy' && rec && rec.hub === old && !rec.held && byOwnHand(rec)) records[rec.profileId] = { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime), hub: id, held: null };   // the own hand (r10631 (1)): this life's launches take the answer's id", '      /* RED (主开发 r10631 THE WALK): the own-hand restamp line removed */', 'the own-hand restamp at «copy»'), 'walk-no-hand');
+  // 主开发 r10773: on the DRIVER road — the attach road's same file now tells this folder's own earlier life apart at the restart (the one
+  // verdict), so the forgotten restamp's harm stands where a config path cannot tell: the driver road
+  const Ra = await walkCell({ road: 'driver', starter: 'this-life', kind: 'doubt', next: 'copy+restart' }, walkNoHand);
   // 主开发 r10757: the cut line's harm is ONE law — the person's own browser set aside and its door refused (T3) — with T1 HELD: since r10639
   // the restarted copy tells a record stamped with the id it shared by its own process facts, so its words say «not proven», never another's.
   // A control that names its one law turns red again if a later change moves the harm
-  ok(Ra.fails.includes('T3') && !Ra.fails.includes('T1') && !Ra.fails.includes('K0') && !Ra.fails.includes('X'), 'RED (a), this tip\'s must (主开发 r10631 / r10757): the own-hand restamp line removed — the walk\'s cell attach·this-life·doubt·copy+restart: T3 red (the person\'s own browser set aside at the restart, its door refused: browser_held) with T1 held (its words «not proven», never another\'s: r10639)', Ra);
+  ok(Ra.fails.includes('T3') && !Ra.fails.includes('T1') && !Ra.fails.includes('K0') && !Ra.fails.includes('X'), 'RED (a), this tip\'s must (主开发 r10631 / r10757): the own-hand restamp line removed — the walk\'s cell driver·this-life·doubt·copy+restart: T3 red (the person\'s own browser set aside at the restart, its door refused: browser_held) with T1 held (its words «not proven», never another\'s: r10639)', Ra);
   // RED (b), r10448 M1: the load-copy's own id undone (the switch written for «mine» and «new» only) — the copy's attach-road browser carries the
   // mark and no id, and its ORIGINAL's next start lists it for an End
   const walkSettledOnly = MU.load('src/server/browser-keeper.js', anchored(kSrc, 'HMK.ownIdKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);', 'HMK.settledKind(hub.kind) && HMK.isHubId(hub.id) ? hub.id : null);   /* RED (主开发 r10631 THE WALK): the switch for mine and new only */', 'the id its own alone'), 'walk-m1');
@@ -1304,6 +1351,193 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const walkTimeK = MU.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(walkTimeFile)})`, 'the keeper asks the one mark'), 'walk-time');
   const Rc = await walkCell({ road: 'driver', starter: 'release', kind: 'new', next: 'load' }, walkTimeK);
   ok((Rc.fails.includes('T1') || Rc.fails.includes('T3')) && !Rc.fails.includes('K0') && !Rc.fails.includes('X'), 'RED (c), r10448 M2 (the time clause restored) — the walk\'s cell driver·release·new·load: the release\'s own browser is held at the update (T1 / T3 red)', Rc);
+  // RED (d), r10773 MUST 1: THIS TIP's note (the identity noted, no stamp at the hand) — a launch in flight across «a copy» lands with the shared
+  // id: the same run's own hub does not own it, and at the restart it is held «not proven», its door refused (T3) with T1 held
+  const walkNoStamp = MU.load('src/server/browser-keeper.js', anchored(kSrc, '  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) { handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); if (hub.id) { rec.hub = hub.id; delete rec.foreign; } } };', '  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); };   /* RED (主开发 r10773 THE WALK): no stamp at the hand */', 'the stamp at the hand'), 'walk-no-stamp');
+  const Rd = await walkCell({ road: 'driver', starter: 'in-flight', kind: 'doubt', next: 'copy+restart' }, walkNoStamp);
+  ok(Rd.fails.includes('T3') && !Rd.fails.includes('T1') && !Rd.fails.includes('K0') && !Rd.fails.includes('X'), 'RED (d), r10773 MUST 1 (the note without the stamp at the hand, as the tip before stood) — the walk\'s cell driver·in-flight·doubt·copy+restart: T3 red (the launch in flight across «a copy» kept the shared id; at the restart it is set aside, its door refused) with T1 held (its words «not proven»)', Rd);
+  // RED (e), 主开发 r10783: THE OLD HELD BRANCH — a live hold kept at the load, never judged again: read-late's hold (its read refused at the
+  // first load) stands at the restart though the same file now proves it — the person's own browser held, its door refused (T3) with T1 held
+  const walkHeldBranch = MU.load('src/server/browser-keeper.js', anchored(kSrc, '          if (!read || underPersonsEnd(rec) || !(load || (readsOver && heldReading.has(rec.profileId)))) continue;', '          continue;   /* RED (主开发 r10783): the old held branch — a live hold kept, never judged again */', 'the load judges every live hold again'), 'walk-held-branch');
+  const Re = await walkCell({ road: 'attach', starter: 'read-late', kind: 'mine', next: 'restart' }, walkHeldBranch);
+  ok(Re.fails.includes('T3') && !Re.fails.includes('T1') && !Re.fails.includes('K0') && !Re.fails.includes('X'), 'RED (e), 主开发 r10783 (the old held branch) — the walk\'s cell attach·read-late·mine·restart: T3 red (a read not answered once keeps the person\'s own browser held at the restart, its door refused, though the same file proves it) with T1 held', Re);
+  // RED (f), 主开发 r10783: A PROOF's STAMP NOT BELIEVED — a stamped record judged by its facts again at a later load: read-lost's record (its read
+  // answered at the first load, refused at the restart) is taken back — held «not proven», its door refused (T3) with T1 held
+  const walkNoStampTrust = MU.write('src/hub-mark.js', anchored(hmSrc, "  if (isHubId(r.hub) && kind !== 'away') return { own: true, stamp: false, why: 'stamped with this hub' };", "  /* RED (主开发 r10783): a stamp is not believed — the record is judged by its facts again */", 'a stamped record stays proven by its stamp'), 'walk-no-stamp-trust');
+  const walkNoStampTrustK = MU.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(walkNoStampTrust)})`, 'the keeper asks the one mark'), 'walk-no-stamp-trust-k');
+  const Rf = await walkCell({ road: 'attach', starter: 'read-lost', kind: 'mine', next: 'restart' }, walkNoStampTrustK);
+  ok(Rf.fails.includes('T3') && !Rf.fails.includes('T1') && !Rf.fails.includes('K0') && !Rf.fails.includes('X'), 'RED (f), 主开发 r10783 (a proof\'s stamp not believed) — the walk\'s cell attach·read-lost·mine·restart: T3 red (what the first load proved is taken back by a read not answered at the restart) with T1 held', Rf);
+  // RED (g), 主开发 r10773 (the reads' close asks the one verdict, told the reads are over; r10448 M2's road, the close's own line, is gone):
+  // the close NOT TOLD — a record still waiting for its read at the close is neither proven nor held: no identity of it is acted on for the
+  // rest of the run and no row says it (U1 red), never another's (T1 held)
+  const walkCloseUntold = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      proveRecords({ readsOver: true });\n', '      proveRecords();   /* RED (主开发 r10773): the close not told the reads are over */\n', 'the close asks the verdict, told the reads are over'), 'walk-close-untold');
+  const Rg = await walkCell({ road: 'attach', starter: 'unanswered', kind: 'mine', next: 'load' }, walkCloseUntold);
+  ok(Rg.fails.includes('U1') && !Rg.fails.includes('T1') && !Rg.fails.includes('K0') && !Rg.fails.includes('X'), 'RED (g), 主开发 r10773 (the reads\' close not told the reads are over; r10448 M2\'s road gone) — the walk\'s cell attach·unanswered·mine·load: a record still waiting for its read is neither proven nor held (U1 red), never another\'s (T1 held)', Rg);
+  // RED (h), 主开发 r10832: the line that clears a held record's path mark CUT — one reader of that mark remains (the reads' trigger reads it on
+  // every record, held or not: a reads pass for nothing at every proveRecords and every later load, the mark written with the hold). The
+  // record still waiting for its read at the close is held «not proven» (U1, T1 hold) and carries the mark (M red)
+  const walkMarkKept = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      delete rec.foreign;   // 主开发 r10448 M2: a set-aside record is told by its held field alone — a path mark left on it was held again «not read» by the path reads\' close, losing whose it is\n', '', 'the held record\'s path mark'), 'walk-mark-kept');
+  const Rh = await walkCell({ road: 'attach', starter: 'unanswered', kind: 'mine', next: 'load' }, walkMarkKept);
+  ok(Rh.fails.includes('M') && !Rh.fails.includes('U1') && !Rh.fails.includes('T1') && !Rh.fails.includes('K0') && !Rh.fails.includes('X'), 'RED (h), 主开发 r10832 (the line clearing a held record\'s path mark cut) — the walk\'s cell attach·unanswered·mine·load: held «not proven» (U1, T1 held) and carrying the read mark the reads\' trigger reads (M red)', Rh);
+
+  // ── 主开发 r10876 / r10879 / r10882: AN ANSWER OF THE PERSON IS ACKNOWLEDGED ONLY WHEN IT IS ON DISK — the staged answer's legs ──────
+  // A HELD WRITER (this process): the registry's change queued here, its landings unanswered — a stop while held leaves the disk as it
+  // stood. landOnly(): the queued change written, its steps never run (a stop right after the landing); stepNow(): its steps run, their
+  // own write still held (a stop inside or after the step); release(): both handed to the real writer
+  const isRegFile = (f) => path.basename(String(f)) === 'browser-profiles.json';
+  const holdWriter = () => {
+    const W0 = SW.storeWriter(), keep = { dirty: W0.dirty, durable: W0.durable, afterLanding: W0.afterLanding };
+    flush();
+    const q = { dirty: new Map(), lands: [] };
+    W0.dirty = function (f, o) { if (isRegFile(f)) { q.dirty.set(f, o); return undefined; } return keep.dirty.call(this, f, o); };
+    W0.durable = function (f, o) { if (isRegFile(f)) return new Promise(() => { }); return keep.durable.call(this, f, o); };
+    W0.afterLanding = function (f, step, o = {}) {
+      if (!isRegFile(f)) return keep.afterLanding.call(this, f, step, o);
+      return new Promise((resolve) => {
+        let done = false; const ms = Number.isFinite(o.timeoutMs) && o.timeoutMs > 0 ? o.timeoutMs : null;
+        const t = ms ? setTimeout(() => { if (!done) { done = true; resolve({ landed: false }); } }, ms) : null;
+        q.lands.push({ f, step, o, settle: (v) => { if (t) clearTimeout(t); if (!done) { done = true; resolve(v); } } });
+      });
+    };
+    const landQueued = () => { for (const [f, o] of q.dirty) keep.dirty.call(W0, f, o); q.dirty.clear(); flush(); };
+    return {
+      q,
+      landOnly: () => landQueued(),
+      stepNow: () => { for (const l of q.lands.splice(0)) { let v = null; try { v = l.step(); } catch { v = { state: 'threw' }; } l.settle({ landed: true, value: v }); } },
+      release: () => { Object.assign(W0, keep); landQueued(); for (const l of q.lands.splice(0)) keep.afterLanding.call(W0, l.f, l.step, { ...l.o, timeoutMs: null }).then(l.settle); },
+      restore: () => { Object.assign(W0, keep); },
+    };
+  };
+  const ANSWER_MS = 1500;   // the legs' own bound (answerBoundMs), never the product's 15 s
+  const answerScene = async (Kmod = K) => {
+    const W = await walkSetup({ road: 'attach', starter: 'read-lost', kind: 'doubt', next: 'load' }, Kmod), ends = [];
+    const opts = { ...walkOpts('attach', ends, W), answerBoundMs: ANSWER_MS };
+    const k = mk(Kmod, W.Dh, opts); await k.boot();
+    return { W, ends, opts, k, kind0: k.hubMark().kind, id0: k.hubMark().id, make: (M) => mk(M, W.Dh, opts) };
+  };
+  const sceneEnd = (S, ...more) => {
+    for (const k of [S.k, ...more]) { try { if (k) { for (const x of walkIds(k._reg().browsers[S.W.P.id])) walkKill(x.pid, x.start); k.shutdown(); } } catch { } }
+    flush(); try { if (S.W.proc) S.W.proc.kill(); } catch { }
+  };
+  // 主开发 r10908 / r10910 (1): EVERY WAIT OF THESE LEGS ENDS ON ITS FACT under ONE named bound — a staged answer (a new token in the
+  // registry), a browser read ended — and a scene whose fact did not come is NOT FORMED by name (below), never judged
+  const LEG_LOOK_MS = 3000;
+  const untilFact = async (fact, ms = LEG_LOOK_MS) => { const end = Date.now() + ms; for (;;) { const v = fact(); if (v) return v; if (Date.now() >= end) return null; await sleep(10); } };
+  const stagedOf = (k, prev = null) => untilFact(() => { const st = k._reg().hubAnswer; return st && st.token !== prev ? st : null; });
+  const formedOr = (name, ...os) => { const nf = os.filter((o) => !o || !o.formed); if (nf.length) ok(false, `NOT FORMED: ${name} — its scene's fact did not come inside LEG_LOOK_MS (${LEG_LOOK_MS} ms); nothing is judged of a scene that was not built`, nf); return !nf.length; };
+  const doorOf = async (k, id) => { try { await k.start(id); return 'started'; } catch (e) { return (e && e.code) || String(e); } };
+  const recOf = (k, S) => { const r = k._reg().browsers[S.W.P.id] || null; return r ? { hub: r.hub || null, held: r.held ? r.held.whose : null, state: r.state || null, pid: r.pid || (r.held && r.held.pid) || null } : null; };
+  // (a) A STAGED ANSWER IS SEEN BY NO DOOR: while it waits for its landing (a held writer), the hub reads «the doubt», the record stays held
+  // «pending» and unstamped, a start is refused browser_held; at the bound the person reads «not taken yet» and the doubt stands
+  const legA = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(); let o = { kind0: S.kind0 };
+    try {
+      const p = S.k.answerHubDoubt('move');
+      const st = await stagedOf(S.k);
+      o = { ...o, staged: !!st, formed: !!st, kind: S.k.hubMark().kind, rec: recOf(S.k, S), door: await doorOf(S.k, S.W.P.id) };
+      const r = await p; o.reply = r ? (r.ok ? 'ok' : r.code) : null; o.kindAfter = S.k.hubMark().kind; o.recAfter = recOf(S.k, S);
+    } finally { H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenA = (o) => o.kind0 === 'doubt' && o.staged && o.kind === 'doubt' && !!o.rec && o.rec.held === 'pending' && !o.rec.hub && o.door === 'browser_held' && o.reply === 'answer_not_written' && o.kindAfter === 'doubt' && !!o.recAfter && o.recAfter.held === 'pending';
+  const A0 = await legA(K);
+  if (formedOr('(a)', A0)) ok(greenA(A0), '主开发 r10882 (a) A STAGED ANSWER IS SEEN BY NO DOOR — the answer «move» staged, its landing held: the hub reads «the doubt», the record stays held «pending» and unstamped, its start refused browser_held; at the bound the person reads «Not taken yet … being written» and the doubt stands as it stood', A0);
+  const leakMut = MU.load('src/server/browser-keeper.js', anchored(kSrc, '    reg.hubAnswer = { token, answer, id, prior, here: hub.here,', '    hub.kind = \'mine\';   /* RED (主开发 r10882 (a)): the staged answer seen by the doors */\n    reg.hubAnswer = { token, answer, id, prior, here: hub.here,', 'the staged answer, not in force'), 'answer-leak');
+  const A1 = await legA(leakMut);
+  if (formedOr('RED (a)', A1)) ok(!greenA(A1) && A1.staged && A1.kind === 'mine', 'RED (a): the staging that puts the answer in force before its landing — the doors read «mine» while the answer is only staged; the (a) leg is red on it', A1);
+  // (a), its readers by census: a staged answer is read by the keeper's answer alone (its staging, its step, a start's completion, the
+  // read that finds it) — every other reader of the registry never names it, so reads the doubt as it stood
+  const srcTexts = {};
+  { const walkDir = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = `${d}/${e.name}`; if (e.isDirectory()) walkDir(r); else if (/\.(m?js)$/.test(e.name)) srcTexts[r] = fs.readFileSync(path.join(REPO, r), 'utf8'); } }; walkDir('src'); }
+  const answerReaders = (texts) => {
+    // 主开发 r10982 (1): the registry's FIELD, word-bounded — hubAnswerWord (the For-you row's words for an agent's answer) is no read of it
+    const files = Object.keys(texts).filter((f) => /\bhubAnswer\b/.test(texts[f])).sort(), fns = new Set(); let fn = null;
+    for (const l of (texts['src/server/browser-keeper.js'] || '').split('\n')) { const m = /^  (?:async )?function ([A-Za-z0-9_$]+)\(/.exec(l); if (m) fn = m[1]; if (/\bhubAnswer\b/.test(l) && !/^\s*\/\//.test(l)) fns.add(fn); }
+    return { files, fns: [...fns].sort() };
+  };
+  const AR = answerReaders(srcTexts);
+  ok(JSON.stringify(AR.files) === JSON.stringify(['src/browser-profiles.js', 'src/server/browser-keeper.js']) && JSON.stringify(AR.fns) === JSON.stringify(['applyStaged', 'completeStagedAtLoad', 'loadFrom', 'stageAnswer']), '主开发 r10882 (a) THE READERS OF A STAGED ANSWER, by census over src/: the registry\'s shape (browser-profiles.js) and the keeper\'s answer alone — its staging, its step into force, a start\'s completion and the read that finds it', AR);
+  const ARp = answerReaders({ ...srcTexts, 'src/server/browser-keeper.js': anchored(kSrc, '  function releaseHeldRecord(rec) {', '  function zzPeek() { return reg.hubAnswer; }\n  function releaseHeldRecord(rec) {', 'a reader planted') });
+  ok(ARp.fns.includes('zzPeek'), 'CONTROL (planted in a copy\'s text): a new reader of a staged answer is red by name', ARp);
+  const ARo = answerReaders({ ...srcTexts, 'src/lib/user-todos-row.js': (srcTexts['src/lib/user-todos-row.js'] || '') + '\nexport const zzStaged = (reg) => reg.hubAnswer;\n' });
+  ok(ARo.files.includes('src/lib/user-todos-row.js'), 'CONTROL (planted in a copy\'s text): a reader of a staged answer in ANOTHER file is red by name (the word-bounded match still reads every file)', ARo);
+  // (b) A STOP AT EVERY POINT: before the staging lands — the doubt as it stood; after it lands, before the step — the answer whole (the next
+  // start completes it); inside the step (the id file written, the rest not landed) or after it, before its own write — the answer whole.
+  // «a copy», the answer that changes the id (the strongest case of two files)
+  const legB = async (Kmod, point) => {
+    const S = await answerScene(K), H = holdWriter(); let o = { point, kind0: S.kind0, id0: S.id0 }, k2 = null;
+    try {
+      const p = S.k.answerHubDoubt('copy'); p.catch(() => { });
+      const st = await stagedOf(S.k); o.staged = !!st; o.formed = !!st; o.newId = st ? st.id : null;
+      if (point !== 'staging') H.landOnly();
+      if (point === 'stepped') H.stepNow();
+      try { S.k.shutdown(); } catch { } flush(); H.restore();   // THE STOP — nothing more of that life is written
+      k2 = S.make(Kmod); await k2.boot();                     // the next start
+      const m = k2.hubMark();
+      o = { ...o, kind: m.kind, id: m.id, staged2: !!k2._reg().hubAnswer, rec: recOf(k2, S) };
+    } finally { H.restore(); sceneEnd(S, k2); }
+    return o;
+  };
+  const doubtAsItStood = (o) => o.staged && o.kind === 'doubt' && o.id === o.id0 && !o.staged2 && !!o.rec && o.rec.held === 'pending' && !o.rec.hub;
+  const answerWhole = (o) => o.staged && o.kind === 'mine' && !!o.newId && o.id === o.newId && o.id !== o.id0 && !o.staged2 && !!o.rec && !o.rec.held && o.rec.hub === o.newId;
+  const B1 = await legB(K, 'staging'), B2 = await legB(K, 'landed'), B3 = await legB(K, 'stepped');
+  if (formedOr('(b)', B1, B2, B3)) ok(doubtAsItStood(B1) && answerWhole(B2) && answerWhole(B3), '主开发 r10882 (b) A STOP AT EVERY POINT reads one of two states, never a third — stopped before the staging lands: the doubt as it stood; after it lands, before its step: the answer whole (the next start completes it from what was staged); inside or after the step, its own write not landed: the answer whole', { B1, B2, B3 });
+  const noComplete = MU.load('src/server/browser-keeper.js', anchored(anchored(kSrc, "    if (!hub.kind && a.state === 'data') { const s0 = B.normalizeRegistry(a.value).hubAnswer || null; if (s0) stagedIdFirst(s0); }\n", "    /* RED (主开发 r10882 (b)): a start that does not complete a staged answer */\n", 'the staged id first'), "    if (a.state === 'data' && reg.hubAnswer) completeStagedAtLoad();\n", '', 'the staged records'), 'answer-no-complete');
+  const B2r = await legB(noComplete, 'landed');
+  if (formedOr('RED (b)', B2r)) ok(!answerWhole(B2r) && !doubtAsItStood(B2r), 'RED (b): a start that does not complete a staged answer — stopped after the staging landed, the next start reads a THIRD state (the doubt with the answer lying staged); the (b) leg is red on it', B2r);
+  // (c) WHAT A START COMPLETES: the stamp says WHOSE a record is — whether its browser still lives is the start's ordinary facts (its
+  // adoption): a staged answer completed after its browser ended is a stopped record of this hub, and its door launches a new browser
+  const legC = async (Kmod) => {
+    const S = await answerScene(K), H = holdWriter(); let o = {}, k2 = null;
+    try {
+      const ids0 = walkIds(S.k._reg().browsers[S.W.P.id]);
+      const p = S.k.answerHubDoubt('move'); p.catch(() => { });
+      o.staged = !!(await stagedOf(S.k));
+      H.landOnly();                                            // the staged answer on disk; the stop comes before its step
+      try { S.k.shutdown(); } catch { } flush(); H.restore();
+      for (const x of ids0) walkKill(x.pid, x.start); try { if (S.W.proc) S.W.proc.kill(); } catch { }   // ITS BROWSER ENDS before the next start
+      await untilFact(() => !ids0.some((x) => walkSame(x.pid, x.start)));
+      o.gone = !ids0.some((x) => walkSame(x.pid, x.start)); o.deadPids = ids0.map((x) => x.pid); o.formed = o.staged && o.gone && ids0.length > 0;
+      k2 = S.make(Kmod); await k2.boot();
+      o = { ...o, kind: k2.hubMark().kind, id: k2.hubMark().id, rec: recOf(k2, S) };
+      try { await k2._facts.probeVersion(); } catch { }
+      o.door = await doorOf(k2, S.W.P.id); const r2 = k2._reg().browsers[S.W.P.id] || null; o.pidAfter = r2 ? r2.pid || null : null;
+    } finally { H.restore(); sceneEnd(S, k2); }
+    return o;
+  };
+  const greenC = (o) => o.staged && o.gone && o.kind === 'mine' && !!o.rec && o.rec.hub === o.id && !o.rec.held && o.rec.state !== 'ready' && o.door === 'started' && !!o.pidAfter && !o.deadPids.includes(o.pidAfter);
+  const C0 = await legC(K);
+  if (formedOr('(c)', C0)) ok(greenC(C0), '主开发 r10882 (c) WHAT A START COMPLETES: the stamp says WHOSE a record is; whether its browser lives is the start\'s ordinary facts — a staged answer completed after its browser ended: this hub\'s record, NOT running (its state never «ready»), its door launching a new browser', C0);
+  const noFacts = MU.load('src/server/browser-keeper.js', anchored(kSrc, '    await adoptAll();\n    await Promise.allSettled([...reaping.values()]); // r2 M1\n', '    /* RED (主开发 r10882 (c)): the start\'s facts of its browsers not asked */\n    await Promise.allSettled([...reaping.values()]); // r2 M1\n', 'the start\'s adoption'), 'answer-believes');
+  const C1 = await legC(noFacts);
+  if (formedOr('RED (c)', C1)) ok(!greenC(C1) && !!C1.rec && C1.rec.state === 'ready', 'RED (c): a start that believes the completed record alive (its adoption not asked) — the record of an ended browser reads «ready»; the (c) leg is red on it', C1);
+  // (d) WHERE TWO OF THEM MEET: a second answer while the first is staged REPLACES it before either is in force — the first reads «replaced»,
+  // the second is in force alone (never two, never a mix: no record carries the first answer's id)
+  const legD = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(); let o = { id0: S.id0 };
+    try {
+      const p1 = S.k.answerHubDoubt('copy'); const s1 = await stagedOf(S.k); o.firstId = s1 ? s1.id : null;
+      const p2 = S.k.answerHubDoubt('move'); const s2 = await stagedOf(S.k, s1 ? s1.token : null); o.replacedStaged = !!(s2 && s2.answer === 'move'); o.formed = !!s1 && !!s2;
+      H.release();
+      const [r1, r2] = await Promise.all([p1, p2]);
+      o = { ...o, r1: r1 ? (r1.ok ? 'ok' : r1.code) : null, r2: r2 ? (r2.ok ? 'ok' : r2.code) : null, kind: S.k.hubMark().kind, id: S.k.hubMark().id, rec: recOf(S.k, S), stamps: [...new Set(Object.values(S.k._reg().browsers).map((r) => r && r.hub).filter(Boolean))] };
+    } finally { H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenD = (o) => o.replacedStaged && o.r1 === 'answer_replaced' && o.r2 === 'ok' && o.kind === 'mine' && o.id === o.id0 && !!o.firstId && !o.stamps.includes(o.firstId) && !!o.rec && !o.rec.held;
+  const D0 = await legD(K);
+  if (formedOr('(d)', D0)) ok(greenD(D0), '主开发 r10882 (d) TWO ANSWERS: «a copy» staged, then «a move» before either landed — the move REPLACES it; the copy reads «replaced», the move is in force alone (the id kept, no record with the copy\'s id: never two in force, never a mix)', D0);
+  const noToken = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    if (!s || (!atLoad && s.token !== token)) return { state: 'replaced', released: [] };", "    if (!s) return { state: 'replaced', released: [] };   /* RED (主开发 r10882 (d)): a step that applies whatever is staged */", 'the replaced answer never applied'), 'answer-no-token');
+  const D1 = await legD(noToken);
+  if (formedOr('RED (d)', D1)) ok(!greenD(D1) && D1.r1 === 'ok', 'RED (d): a step that applies whatever is staged — the replaced «copy» reads «taken» while the move is in force (two answers acknowledged, one in force); the (d) leg is red on it', D1);
+  // RED (i), 主开发 r10879 (b): THIS TIP's ORDER — the reply before the landing — on the very walk cell the kit's first try read red, made
+  // red every time by a HELD writer (never by a race): the answer acknowledged, nothing of it on disk, the restart's read refused — the
+  // person's own browser held, its door refused (T3) with T1 held
+  const replyFirst = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    const L = await rideLanding(() => applyStaged(st.token), { what: 'the person\\'s answer about this data folder', timeoutMs: Math.max(1, deadline - now()) });", "    const L = { landed: true, value: applyStaged(st.token) };   /* RED (主开发 r10879): the reply before the landing */", 'the answer rides its landing'), 'answer-reply-first');
+  { let Hi = null, Ri = null;
+    try { Ri = await walkCell({ road: 'attach', starter: 'read-lost', kind: 'doubt', next: 'move+restart' }, replyFirst, { afterSetup: () => { Hi = holdWriter(); } }); } finally { if (Hi) Hi.restore(); }
+    ok(!!Ri && Ri.fails.includes('T3') && !Ri.fails.includes('T1') && !Ri.fails.includes('K0') && !Ri.fails.includes('X'), 'RED (i), 主开发 r10879: this tip\'s order (the reply before the landing) under a HELD writer — the walk\'s cell attach·read-lost·doubt·move+restart: T3 red (acknowledged, never on disk: at the restart the person\'s own browser is held, its door refused) with T1 held', Ri); }
+
 }, () => { BF.keeperMarkedBrowsers = walkSuiteScan; BF.markedBrowsers = walkSuiteMarked; });   // the suite's own fence again, either way (its last line restores the module's)
 BF.keeperMarkedBrowsers = realScan; BF.markedBrowsers = realMarked;
 

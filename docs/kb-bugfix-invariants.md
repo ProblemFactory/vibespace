@@ -11742,11 +11742,15 @@ INVARIANTS:
   judged alike (主开发 r10639): held «not proven», never another's, no folder named the hub cannot know, its End behind the confirm —
   (a) a browser a folder started during a DOUBT, stamped with the id it then shared, read after a restart by that folder judged a copy
   at its load (its process names the copy's own folder, as a moved original's from before its move would); (b) an UNSTAMPED browser
-  naming a folder judged a copy at its load (a downgrade). So under a copy a record stamped with the id it SHARED (`prior` in its id
-  file, kept in every later life) is told by its own process facts, never by that stamp: another folder's ⇒ that VibeSpace's, its
-  folder named; this folder's, or not read ⇒ «not proven». A held record's folder comes from its own facts only (never «copied
-  from»), and a hold decided by a kind the next start may not share (a copy at its load, the doubt, the away) is WRITTEN: as «mine»
-  the next start would adopt what may be the other hub's browser. A RECORD WITH NO RECORDED START cannot
+  naming a folder judged a copy at its load (a downgrade); after the answer «a copy» the same two (r10773: one verdict). So under a
+  copy — at its load or by the answer — an UNSTAMPED record, or one stamped with the id it SHARED (`prior` in its id
+  file, kept in every later life, a later plain move included) is told by its own process facts, never by that stamp: another
+  folder's ⇒ that VibeSpace's, its folder named; this folder's ⇒ on the ATTACH road THE SAME FILE decides (its Chrome holds open the
+  file at this folder's place: a moved original holds its file in the MOVED folder) — its own; on the DRIVER road «not proven» (a
+  config path cannot tell); not read, or no folder ⇒ «not proven». NAMED, not built: a folder that reappears at a path it was once
+  moved from is judged by the same function as any copy of it. A held record's folder comes from its own facts only (never «copied
+  from»), and every hold is WRITTEN (r10639 wrote those of a kind the next start may not share: as «mine» it would adopt what may be
+  the other hub's browser; that reason is the one verdict's own since the prior id is kept — r10783, below). A RECORD WITH NO RECORDED START cannot
   stand ready where a machine reads process starts: the release's own writer (src/server/browser-keeper.js at .438, the three
   launch sites: rec.starttime = launchStart(pid), and a null start with starts readable marks the launch FAILED) — it stands only on a
   machine with no process facts, where the proof adopts it once, as the release did (a limit already said).
@@ -11761,16 +11765,55 @@ INVARIANTS:
   confirm that names whose, the End by number AND start (endProcess), its handle a token (no process number in any view or answer) —
   never reused across a restart (r10448 (2): a run's own letters before its count; a press on another run's name answers «this list
   changed» — so does a name from before the update, u and its count, r10631 S5 — in the page's own words, and ends nothing). THE WORDS
-  SAY WHAT WAS READ (r10448 (5); r10631 S4): a holder whose own command line carries another hub's id is said as another VibeSpace's;
+  SAY WHAT WAS READ (r10448 (5); r10631 S4; r10773): a holder whose own command line carries an id that is not the one this folder
+  holds now is said by that fact — another VibeSpace's only with a folder its own facts name;
   a mark that is not the one this folder holds NOW, whose hub cannot be told, is said as such — never «another VibeSpace's mark» of what
   the hub cannot know (a gone hub's id; this folder's own id lost with its file; with this folder's own id unread no id is another's); «could not tell» only where nothing told; a row whose mark names no profile here is «a browser of a profile this
   VibeSpace does not have». A record set aside is released only over identities READ dead (r10448 (1): an empty list proves nothing).
   THE OWN HAND closes r10248 (3)'s rarer order (主开发 r10631 (1)): WHAT A HUB STARTED IN THIS LIFE IT KNOWS BY ITS OWN HAND — each local
-  launch site notes the identity it started (the driver's daemon, the attach road's Chrome; test-browser-keeper's census names a site
-  that forgets), and at the answer «a copy» those are restamped with the new id WITHOUT asking the machine. The machine's proof (an
-  environment, an open file, a path) is for what an EARLIER life or ANOTHER hub left, and only that: at «a copy» the records the load
-  held pending are judged by their own process facts, read off the loop — this folder's ⇒ released and restamped; another place's ⇒
-  that VibeSpace's, its folder named from its own facts; not read ⇒ held «not proven». Before it the list was the net of that order
+  launch site notes the identity it started — only where this hand STARTED it: a daemon the conversation road finds answering is
+  adopted and proven like any other (r10773 R1); test-browser-keeper's census runs over the launch calls themselves (rt.launch,
+  ATL.spawnChrome: R5). THE OWN HAND STAMPS AT THE HAND (r10773 MUST 1): the moment a launch site knows the identity it started, the
+  record carries the id the hub holds AT THAT MOMENT — a launch in flight across the answer «a copy» lands with the new id; at the
+  answer those already noted are restamped, WITHOUT asking the machine. The machine's proof is for what an EARLIER life or ANOTHER hub
+  left, and ONE VERDICT judges it (r10773 MUST 2: recordProof, whoever asks and when — the load, the answer «a copy», the answer
+  «mine», the reads' close, which asks it told the reads are over: a record still waiting for its read is «not proven» by the verdict
+  itself; no second judge): at «a copy» the holds the load made pending go back to their identity and are proven by
+  that same function under the copy, their path reads off the loop and together (R3), then again. A written «pending» hold is judged
+  again at a load that is «mine» (R2). The path cache is keyed by the number AND the start (R4).
+  ONE VERDICT AT EVERY LOAD (主开发 r10783): THE HELD BRANCH IS GONE. Before it a hold on disk was kept at every later load while its
+  identities lived and never asked again — a second judge in time: a path read not answered once kept the person's own browser held for
+  good, End the only way on, while the same file would prove it. A hold is the memory of an earlier verdict, never a verdict: at the LOAD,
+  before any door serves, a hold whose every identity is READ (one alive) is judged again by recordProof over that load's facts (a copy of
+  the record on its identity; its owed read runs off the loop with the hold standing). IT MOVES ONE WAY ONLY BY EVIDENCE: a proof's stamp
+  is WRITTEN, so a read not answered at a later load never takes back what an earlier load proved; every hold is written. A hold the
+  verdict still gives (the same whose, folder and reason) keeps its time and its words — nothing written, said or redrawn; one that ends or
+  changes says so once on the journal. A hold with no identity read stays as it is (r10448 (1)). NOTHING IS RELEASED UNDER A PERSON's
+  HAND: a hold whose End the person pressed is the person's, never judged while its End runs nor after; between loads nothing is judged
+  again (the reads' close only finishes the load's own judging). AN ANSWER OF THE PERSON IS ACKNOWLEDGED ONLY WHEN IT IS ON DISK (主开发 r10876 / r10879 / r10882 — the kit's first try read it
+  red: the «mine» answer adopted and replied before its records were proven, and a stop in that window lost the proof; the person's own
+  browser came back held). It is in force WHOLE OR NOT AT ALL, by a shape (the answer lives in two files, the id file and the registry,
+  and the store writer's law is no rollback anywhere): (1) the reads first, the hub untouched; (2) the answer STAGED in the registry in
+  one write, NOT IN FORCE — the answer, the id it gives, the prior id, and per record it decides that record's result by its identity
+  (the one verdict under the state the answer gives, told the reads are over); (3) INTO FORCE as the ONE step that rides that landing
+  (applyStaged: the id file first, the claim, the releases and the stamps, the staged answer off the registry); (4) the reply under ONE
+  bound (ANSWER_BOUND_MS, the reads and the landing together): past it the person reads «Not taken yet» and the true state — still
+  reading which browsers are its own, or being written (it comes into force by itself once written) — nothing changed, asking again is
+  safe; (5) a start that reads a staged answer completes it from what was staged: its id file and claim before the hub's verdict, its
+  records before the proof. (a) No door reads a staged answer: every reader of the registry reads the doubt as it stood (its readers are
+  the keeper's answer alone, by census). (b) A stop at every point leaves one of two states, never a third: before the staging lands, the
+  doubt as it stood; after it lands, before or inside the step (between the id file and the rest, where the registry still carries the
+  staged answer) or after it, the answer whole — completed by the next start. (c) What a start completes: the stamp says WHOSE a record
+  is; whether its browser still lives is judged by that start's ordinary facts, as for any record — «asks no read again» is never
+  «believes it alive». (d) One staging at a time: a second answer waits for the first to be staged, then REPLACES it, and a replaced
+  answer is never applied (its token); the step runs whole on the main thread, so a second answer while it runs waits for it. Never two
+  in force, never a mix. A launch of this life since the staging is restamped by the own hand at the step. THE SWEEP: the person's End
+  (endHeld) and the person's own setting (setEnvironment) ride their landing like a create (landedOf, «finishes on landing»); every other
+  door of the keeper that replies to a person lands, waits or rides already, or acts on a process before its reply (stop, start, restart).
+  Before it, R7, THE ORDER OF THE ANSWER's WRITES:
+  the id file first (with the id it shared), then the records at once; a stop between leaves this life's launches stamped with the
+  shared id, and the next start judges them by the one verdict — the attach road's same file proves them its own, the driver road
+  holds them «not proven» (End is the way on). Before it the list was the net of that order
   (r10248 (3): line 6): a browser started during the doubt whose own witness did not prove it here after the answer «copy» keeps the old mark on its record (not this hub's) — refused and kept
   at the first door it meets (a start, the heal, the reaper's folder pass) and listed there with its End. A retired conversation, or a
   restart, no longer takes a leaked Chrome's door away: the scan finds it again (no record of this registry names it any more).
