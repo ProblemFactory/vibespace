@@ -17,6 +17,8 @@
 // Run: node scripts/test-device-unit-cure.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
+import net from 'node:net';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -27,9 +29,12 @@ import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
+const verdictOk = (acts) => acts.some((l) => l && l.op === 'run-cmd' && l.by === 'system:unit-cure');
 const UC = require('../src/device-unit-cure.js');
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf-8');
 const tmp = scratch('unit-cure'); fs.mkdirSync(tmp, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms, step = 25) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
 
 // ── ① THE TEXTS ──
 console.log('① the texts: the cured form is the installer\'s own; the accepted forms are its history');
@@ -243,6 +248,44 @@ console.log('④ the hello: an update due to a Linux agent waits for the read, o
   const calls = (re) => (src.match(re) || []).length;
   ok(calls(/this\._upgrade\(mux/g) === 3 && calls(/this\._askUpgrade\(/g) === 2 && calls(/this\._pushOverLink\(/g) === 1 && calls(/this\._cureThenUpdate\(/g) === 1,
     'R5\'s census: the agent is pushed an update at three places only — the hello (past !cureFirst), an allowed ask, and _pushOverLink (reached only from the read\'s verdict); the ask is entered only past it on Linux', { up: calls(/this\._upgrade\(mux/g), ask: calls(/this\._askUpgrade\(/g) });
+}
+
+// ── ④b THE HELLO, END TO END over the real Mux: a fake agent that says its platform, answers run-cmd as scripted, records its ops ──
+console.log('④b the hello end to end (the real Mux): a Linux agent\'s update waits for the read; another platform\'s is pushed before ok');
+{
+  const { DeviceManager } = require('../src/agentd/client.js');
+  const { Mux, PROTO_VERSION } = require('../src/agentd/mux.js');
+  const SIG = require('../src/agentd-signature.js');
+  const sb = path.join(tmp, 'signed-bundle.js'); fs.writeFileSync(sb, 'module.exports = { VERSION: "9.9.9" };\n');
+  { const k = SIG.generateKeyPair({ crypto }); fs.writeFileSync(path.join(tmp, 'signed-bundle.manifest.json'), JSON.stringify(SIG.sign(k.privateKeyPem, fs.readFileSync(sb), '9.9.9', { crypto }))); }   // a throwaway release key: the push is this hub's to make
+  let n = 0;
+  const e2e = async (platform, stdout) => {
+    const ops = [], acts = [], facts = [];
+    const srv = net.createServer((sock) => {
+      const mux = new Mux(sock, {
+        onControl: (m) => {
+          ops.push(m.op);
+          if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: '0.0.1', capabilities: [], platform });
+          if (m.op === 'run-cmd') mux.control({ op: 'cmd-result', id: m.id, code: 0, stdout, stderr: '', timedOut: false });
+          if (m.op === 'upgrade') mux.control({ op: 'upgrade-failed', code: 'test', error: 'not here' });
+        },
+        onData: (chan, buf) => mux.credit(chan, buf.length), onDead: () => { },
+      });
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const s = await new Promise((res, rej) => { const c = net.connect(srv.address().port, '127.0.0.1'); c.on('connect', () => res(c)); c.on('error', rej); });
+    const dm = new DeviceManager({ dataDir: path.join(tmp, `e2e-${++n}`), bundlePath: sb, version: '1.1.1', log: () => { }, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s }, onAct: (l) => acts.push(l), onUnitCure: (f) => facts.push(f), machine: 'box1' });
+    await Promise.race([dm.connect().catch(() => null), sleep(2500)]);
+    await until(() => ops.includes('upgrade'), 1500);
+    try { dm.stop(); } catch { } try { s.destroy(); } catch { } srv.close();
+    return { ops, acts, facts };
+  };
+  const a = await e2e('linux', 'VS-CURE NO-ROOT\n');
+  ok(a.ops.join() === 'hello,ok,run-cmd,upgrade' && a.facts[0].state === 'fine' && verdictOk(a.acts), 'a Linux agent: the hello\'s ok FIRST, then the read through its run-cmd (one act line, system:unit-cure), then the push over that link', { ops: a.ops, facts: a.facts });
+  const h = await e2e('linux', answer({ file: 'a person\'s own text\nExecStart=x\n' }));
+  ok(h.ops.join() === 'hello,ok,run-cmd' && h.facts[0].state === 'held' && h.facts[0].why === 'text', 'a Linux agent whose unit is a person\'s edit: read, and NO push — the link kept, the update waits', { ops: h.ops, facts: h.facts });
+  const d = await e2e('darwin', '');
+  ok(d.ops[0] === 'hello' && d.ops[1] === 'upgrade' && !d.ops.includes('run-cmd') && d.facts.length === 0, 'a macOS agent: the push before ok, as before — nothing read', d.ops);
 }
 
 // ── ⑤ THE ROW ──
