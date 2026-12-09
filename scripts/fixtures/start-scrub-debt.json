@@ -213,15 +213,6 @@
    "scripts/test-worktree-userchan-ui.mjs": {"hub": 1, "chrome": 1}
   },
   "bl-tests-a": {},
-  "lg-vault-file": {
-   "scripts/test-browser-profile-commands-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-login-expiry.mjs": {"hub": 0, "chrome": 6},
-   "scripts/test-login-grant-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-peer-card-fold-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-profile-blindness-chip.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-vault-standing-request-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-vault-use-grants-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-vault-window-chrome.mjs": {"hub": 1, "chrome": 1}
-  }
+  "lg-vault-file": {}
  }
 }

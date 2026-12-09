@@ -98,6 +98,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
   ]),
   'lg-vault-file': Object.freeze([
     [8, 4, 13],   // 2026-12-09, set by lane bl-ci for lane lg-vault-file, 主开发 r10850: the lane's first entry — eight rows moved in from lane bl-ci's block, every count as it stood
+    [0, 0, 0],   // 2026-12-09, lane lg-vault-file, 主开发 r10864: the slice — the eight suites' four hub and thirteen Chrome starts through the one scrub, each naming its suite's own temp folder (scratchDir, 0700): the lane's block is empty
   ]),
 });
 // THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising
