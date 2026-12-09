@@ -214,12 +214,14 @@ try {
     ok(/if \(fileQ && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', at: at \|\| undefined, file: gap\.file, tailStartLine: gap\.tailStartLine, totalLines: gap\.totalLines \}\);/.test(RTm)
        && /mark: \(at && !atWhy\) \|\| !!fileQ/.test(RTm) && /\.\.\.\(gap\.file \? \{ file: gap\.file \} : \{\}\) \}\);\n    \}/.test(RTm),
       'the route: a line ask that carries another file\'s mark is refused BY NAME before any read (`file-moved`, with the present mark and start); the at road\'s answers name their file; the page\'s scenes and reds are test-history-at-chrome\'s K');
+    ok(/    if \(pageAsk && fileQ && gap && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', file: gap\.file \}\);\n    if \(pageAsk\) \{/.test(RTm),
+      'the route (主开发 r10702 (c)): the search bar\'s page ask that carries another file\'s mark is refused BY NAME before its search runs (`file-moved`, with the present mark); the route\'s legs and the bar\'s restart are test-history-search\'s ⑧b and ㉕');
   }
 } finally { CX.transcriptFoldsAsync = realFolds; CX.transcriptConvertAsync = realConvert; }
 console.log('§5 THE WIRING');
 {
   const RT = read('src/routes/sessions.js'), WS = read('src/ws-handler.js'), WJ = read('src/lib/ws.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js');
-  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(at && atWhy && olderAsk\) return res\.json\(\{ refused: 'history-at-off', why: atWhy \}\);/.test(RT) && /always: at && !atWhy, mark: \(at && !atWhy\) \|\| !!fileQ \}\);/.test(RT) && /older = await transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
+  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(at && atWhy && olderAsk\) return res\.json\(\{ refused: 'history-at-off', why: atWhy \}\);/.test(RT) && /always: \(at && !atWhy\) \|\| \(pageAsk && !!fileQ && !ref\.host\), mark: \(at && !atWhy\) \|\| !!fileQ \}\);/.test(RT) && /older = await transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
     'the route: `at=1` checks the three facts first — an OLDER page of a closed road refused by name, its probe and teleport answered as the release answers them (r9361) — asks the gap for every file on an open road, and answers the older page through the service\'s olderAt');
   ok(/historyAt: historyAtFor\(data, session, serverSetting\), /.test(WS) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at'];")
     && /this\._historyAt = msg\.historyAt === true;/.test(CV) && /if \(!index && this\._historyAtOn\(\) && !this\._teleported\) \{ const s = this\._installSeekSentinel\(\); return this\._loadEarlierGap\(s, null, \{ via: 'history-at' \}\); \}/.test(CV)
@@ -227,26 +229,35 @@ console.log('§5 THE WIRING');
     'the attach answer says `historyAt` on every chat attach; the page says the word, reads the answer, and routes its older page to the road: the anchor first, by id');
 }
 
-console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every ask counted, r10696)');
+console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every ask counted, r10696; the three files, r10702 (c))');
 {
-  // the check moves into the act: EVERY call of `this._gapFetch` in the page's two seek files — however its reply is read (awaited, through
-  // a then, or not at all) — is led by its `this._askRecord(` (taken as the ask is sent: the file it carries, the counts of redraws, jumps
-  // and forgets), and the judge reads that record alone — no mark of the view read after the wait. ONE ask stands outside, BY NAME
-  // (主开发 r10696): the train's E4 walk ask, its line pinned as WALK — `walk=1` starts the hub's walk of the conversation's pass (a walk in
-  // flight is joined) and no history answers it, so no reply of it is read or judged; that line in any other form counts as an ask. No ask
-  // goes around the census: every other mention of `this._gapFetch` is named (the walk's own guard, WALK_GUARD), and the raw ask
-  // `this._gapFetchOnce(` is called only inside `_gapFetch` itself. The scenes and the table's reds: test-history-at-chrome.
+  // the check moves into the act: EVERY ask of the history route in the page's THREE files (主开发 r10702 (c)) is counted, however its reply
+  // is read (awaited, through a then, or not at all). The view's asks (src/lib/chat-view-seek.js, src/lib/chat-view.js) go through
+  // `this._gapFetch`, each led by its `this._askRecord(` (taken as the ask is sent: the file it carries, the counts of redraws, jumps and
+  // forgets) and judged against that record alone — no mark of the view read after the wait. The search bar's page ask
+  // (src/lib/chat-search.js, its own class: no view record) carries its own: the ROAD's mark of the file its lines belong to (BAR_MARK, the
+  // view's, refused by name at the hub when that file moved) and its search's token. ONE ask stands outside, BY NAME (主开发 r10696): the
+  // train's E4 walk ask, its line pinned as WALK — `walk=1` starts the hub's walk of the conversation's pass (a walk in flight is joined)
+  // and no history answers it, so no reply of it is read or judged; that line in any other form counts as an ask. No ask goes around the
+  // census: every route string of the three files is one of these asks (ROUTE), every other mention of `this._gapFetch` is named (the
+  // walk's own guard, WALK_GUARD), and the raw ask `this._gapFetchOnce(` is called only inside `_gapFetch` itself. The scenes and the
+  // table's reds: test-history-at-chrome; the bar's restart and the route's refusal: test-history-search ⑧b and ㉕.
   // REDS: one record taken out; one more ask read through a then (the awaited-only count read it as nothing); the walk ask awaited; the ask
-  // taken by an alias
-  const SKs = read('src/lib/chat-view-seek.js'), CVs = read('src/lib/chat-view.js');
+  // taken by an alias; the bar's ask without its mark; a raw ask of the route beside the view's door
+  const SKs = read('src/lib/chat-view-seek.js'), CVs = read('src/lib/chat-view.js'), CSs = read('src/lib/chat-search.js');
   const count = (t, re) => (t.match(re) || []).length;
   const WALK = "    this._gapFetch(`/api/session-history-gap?${base}&walk=1${this._gapSidQ()}`).catch(() => { });\n";
   const WALK_GUARD = "    if (!base || typeof this._gapFetch !== 'function') return;\n";
-  const census = (sk, cv) => {
+  const ROUTE = '`/api/session-history-gap?', VIEW_ASK = 'this._gapFetch(' + ROUTE, BAR_ASK = 'fetch(' + ROUTE;
+  const BAR_MARK = "${S.file ? `&file=${encodeURIComponent(S.file)}` : ''}";
+  const census = (sk, cv, cs = CSs) => {
     const both = (re) => count(sk, re) + count(cv, re);
-    const calls = both(/\bthis\._gapFetch(\?\.)?\s*\(/g), walks = cv.split(WALK).length - 1, guards = cv.split(WALK_GUARD).length - 1;
+    const n = (t, w) => t.split(w).length - 1;
+    const calls = both(/\bthis\._gapFetch(\?\.)?\s*\(/g), walks = n(cv, WALK), guards = n(cv, WALK_GUARD);
+    const barLines = cs.split('\n').filter((l) => l.includes(BAR_ASK));
     return { calls, walks, guards, asks: calls - walks, recs: both(/this\._askRecord(\?\.)?\(/g), unnamed: both(/\bthis\._gapFetch\b/g) - calls - guards,
-      awaited: both(/await this\._gapFetch\(/g) };
+      awaited: both(/await this\._gapFetch\(/g), routes: n(sk, ROUTE) + n(cv, ROUTE) + n(cs, ROUTE), viewRoutes: n(sk, VIEW_ASK) + n(cv, VIEW_ASK),
+      bar: barLines.length, barMarked: barLines.filter((l) => l.includes(BAR_MARK)).length, rawInView: n(sk, BAR_ASK) + n(cv, BAR_ASK) };
   };
   const c = census(SKs, CVs);
   const fetchBody = (CVs.split('  async _gapFetch(url) {\n')[1] || '').split('\n  }\n')[0];
@@ -256,11 +267,16 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
   const thenAsk = census(SKs, CVs.replace(WALK, WALK + "    this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}`).then((r) => { this._walkInfo = r; });\n"));
   const walkAwaited = census(SKs, CVs.replace(WALK, WALK.replace('    this._gapFetch(', '    await this._gapFetch(')));
   const alias = census(SKs, CVs.replace(WALK_GUARD, WALK_GUARD + '    const ask = this._gapFetch;\n'));
+  const unmarked = census(SKs, CVs, CSs.split(BAR_MARK).join(''));
+  const raw = census(SKs, CVs.replace(WALK_GUARD, WALK_GUARD + '    fetch(`/api/session-history-gap?${base}&info=1`);\n'));
+  const around = (x) => x.routes !== x.viewRoutes + x.bar || x.rawInView > 0;
   ok(c.calls === 7 && c.walks === 1 && c.guards === 1 && c.asks === 6 && c.recs === c.asks && c.unnamed === 0 && onces === 2 && oncesInBody === 2
+      && c.viewRoutes === c.calls && c.bar === 1 && c.barMarked === c.bar && c.routes === c.viewRoutes + c.bar && c.rawInView === 0 && !around(c)
       && recsCut === c.asks - 1 && thenAsk.asks === c.asks + 1 && thenAsk.recs === c.recs && thenAsk.awaited === c.awaited
-      && walkAwaited.walks === 0 && walkAwaited.asks === c.asks + 1 && alias.unnamed === 1
-      && /_atJudge\(rec, data, opts\) \{\n\s*if \(!this\._askStill\(rec, opts\)\) return 'stale';/.test(SKs) && !/const held = this\._atHeldFile\(markerEl\);/.test(SKs),
-    `every ask of the road carries its own record (${c.recs} records for ${c.asks} asks — ${c.calls} calls over the two seek files, the walk ask outside by name; ${c.unnamed} other mentions unnamed; the raw ask ${oncesInBody} of ${onces} inside _gapFetch) and its reply is judged against it alone; REDS: one record taken out — ${recsCut} for ${c.asks}; one more ask read through a then — ${thenAsk.asks} asks for ${thenAsk.recs} records (the awaited-only count read ${thenAsk.awaited}, as before it); the walk ask awaited — ${walkAwaited.asks} asks; the ask taken by an alias — ${alias.unnamed} unnamed`);
+      && walkAwaited.walks === 0 && walkAwaited.asks === c.asks + 1 && alias.unnamed === 1 && unmarked.barMarked === 0 && around(raw)
+      && /_atJudge\(rec, data, opts\) \{\n\s*if \(!this\._askStill\(rec, opts\)\) return 'stale';/.test(SKs) && !/const held = this\._atHeldFile\(markerEl\);/.test(SKs)
+      && CSs.includes("        if (data && data.refused === 'file-moved') {\n") && CSs.includes("Object.assign(S, { file: (typeof this._fileMark === 'function' && this._fileMark()) || null, moved: false });"),
+    `every ask of the three files is counted and carries its own record (${c.routes} asks of the route: ${c.calls} view calls, the walk ask outside by name, ${c.asks} with ${c.recs} records; the bar's ${c.bar}, ${c.barMarked} carrying the road's mark; ${c.unnamed} other mentions unnamed; the raw ask ${oncesInBody} of ${onces} inside _gapFetch) and each reply is judged against it alone; REDS: one record taken out — ${recsCut} for ${c.asks}; one more ask read through a then — ${thenAsk.asks} asks for ${thenAsk.recs} records (the awaited-only count read ${thenAsk.awaited}, as before it); the walk ask awaited — ${walkAwaited.asks} asks; the ask taken by an alias — ${alias.unnamed} unnamed; the bar's ask without its mark — ${unmarked.barMarked} of ${unmarked.bar} marked; a raw ask beside the view's door — ${raw.routes} route strings for ${raw.viewRoutes + raw.bar} asks`);
 }
 
 report();

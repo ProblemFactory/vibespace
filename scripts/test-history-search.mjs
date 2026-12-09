@@ -544,6 +544,32 @@ SECT.push(['⑧', Date.now()]);
     `RED (the release's route, no page ask): the small file answers ${J(rSmall.body)} — nothing searched; RED (today's file road, the big file): lines ${fl.join(', ')}, the oldest first`);
 }
 
+console.log('§⑧b THE ROUTE\'s MARK (主开发 r10702 (c), law 1 at the search bar): a page ask that carries another file\'s mark is refused by name');
+SECT.push(['⑧b', Date.now()]);
+{
+  // the bar's page ask carries the ROAD's mark of the file its lines belong to (`file`, src/transcript-service.js fileMark); a mark of ANOTHER
+  // file — an adopted fork, a replaced file — is refused BY NAME before its search runs, with the present mark; the same mark, or none, is
+  // answered as before. A file the hub holds WHOLE (the small one: no gap) is asked `always` for such an ask, so its mark is read too.
+  // REDS: the route without the refusal (another file's mark answered with its hits); the route without `always` for the page ask (the
+  // whole file's wrong mark answered: no mark read)
+  const ask = (h, sid, csid, file) => GET(h, { backend: 'claude', backendSessionId: csid, cwd: CWD, sid, search: QK, page: '1', ...(file ? { file } : {}) });
+  const moved = { s: await ask(H8, SIDKEY, CSID, 'AAAAAAAAAAAAAAAA'), b: await ask(H8, SIDKEY2, CSID2, 'AAAAAAAAAAAAAAAA') };
+  const markOf = (r) => (r && r.body && r.body.refused === 'file-moved' && typeof r.body.file === 'string' && r.body.file.length === 16 ? r.body.file : null);
+  const MS = markOf(moved.s), MB = markOf(moved.b);
+  const same = { s: await ask(H8, SIDKEY, CSID, MS), b: await ask(H8, SIDKEY2, CSID2, MB) };
+  const hitsOf = (r) => (r && r.body && Array.isArray(r.body.hits) ? r.body.hits.map((h) => h.id) : null);
+  const REFUSAL = "    if (pageAsk && fileQ && gap && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file });\n";
+  const noRefusal = await ask(routeOf(MUT.load(RS_REL, anchored(RS_SRC, REFUSAL, '', 'the search refusal left out'), 'no-search-refusal')), SIDKEY2, CSID2, 'AAAAAAAAAAAAAAAA');
+  const noAlways = await ask(routeOf(MUT.load(RS_REL, anchored(RS_SRC, 'always: (at && !atWhy) || (pageAsk && !!fileQ && !ref.host), ', 'always: at && !atWhy, ', 'the page ask not asked always'), 'no-always')), SIDKEY, CSID, 'AAAAAAAAAAAAAAAA');
+  ok(!!MS && !!MB && MS !== MB && J(Object.keys(moved.s.body).sort()) === J(['file', 'refused']) && J(Object.keys(moved.b.body).sort()) === J(['file', 'refused'])
+     && J(hitsOf(same.s)) === J(hitsOf(small)) && J(hitsOf(same.b)) === J(hitsOf(big)) && (hitsOf(small) || []).length > 0 && (hitsOf(big) || []).length > 0,
+    `another file's mark is refused by name before the search runs (the small file, held whole: ${J(moved.s.body)}; the big one: ${J(moved.b.body)}); the present mark is answered as an ask with none was (${(hitsOf(same.s) || []).length} and ${(hitsOf(same.b) || []).length} hits)`,
+    { moved: [moved.s.body, moved.b.body], same: [hitsOf(same.s), hitsOf(same.b)] });
+  ok(J(hitsOf(noRefusal)) === J(hitsOf(big)) && J(hitsOf(noAlways)) === J(hitsOf(small)),
+    `RED (no refusal): another file's mark answered with ${(hitsOf(noRefusal) || []).length} hits; RED (the page ask not asked always): the whole file's wrong mark answered with ${(hitsOf(noAlways) || []).length} hits — no mark read`,
+    { noRefusal: noRefusal.body, noAlways: noAlways.body });
+}
+
 console.log('§⑨ NO ECHO: the answer and the journal carry no query');
 SECT.push(['⑨', Date.now()]);
 {
@@ -1455,6 +1481,36 @@ SECT.push(['㉔', Date.now()]);
       `(e) both ran over the same live list (${LMM.messages.length} cards): the first page's seam found ${hits.length} from memory, the release's card-list search ${matches.length} — the same count`, { hits: hits.length, matches: matches.length, covered: seam.r && seam.r.covered });
     ok(toolText != null, `(e) 主开发 r9914 (v): a tool card's search text read as the seam reads it — ${toolSaid} (printed, judged nothing by the clock)`, { tool: tool ? tool.id : null });
   } finally { ACTIVE.delete(SIDKEY6); fs.rmSync(fp6, { force: true }); }
+}
+
+console.log('§㉕ THE BAR ON A MOVED FILE (主开发 r10702 (c)): its asks carry the road\'s mark; refused, it searches again ONCE in the present file and says so');
+SECT.push(['㉕', Date.now()]);
+{
+  // the bar's page asks carry the mark the view's road holds (`fileMark`); the hub's `file-moved` refusal drops what was found (lines of the
+  // file before it moved) and the search starts again from its newest page in the PRESENT file (the refusal's mark), once, said beside the
+  // count; moved AGAIN meanwhile, the search stops and says so — never «No results». A view whose road holds no mark asks as before.
+  // RED: the bar without the restart — the hits of the moved file kept as the search's
+  const MOVED = 'This conversation\'s saved history moved (forked or replaced) — searched again in it as it is now';
+  const AGAIN = 'This conversation\'s saved history moved again while it was searched — press Enter to search it as it is now';
+  const run = async (CSm, answers, own = {}) => {
+    const urls = [];
+    const cs = pageOf(CSm, own);
+    await withFetch(async (u) => { urls.push(urlOf(u)); return answer(answers[urls.length - 1] || { hits: [], covered: null, notSearched: [], more: false, before: null }); }, () => cs._executeSearch('Lantern '));
+    return { cs, asked: urls.map((u) => [u.searchParams.get('before'), u.searchParams.get('file')]), ids: cs._serverSearchResults.map((h) => keyOf(h.id)), said: cs._searchStatus.textContent };
+  };
+  const REF = { refused: 'file-moved', file: 'MARK-B' };
+  const A = [{ hits: [hitP(5, 50), hitP(4, 45)], covered: [40, 60], notSearched: [], more: true, before: 40 }, REF, { hits: [hitP(9, 90)], covered: [0, 100], notSearched: [], more: false, before: null }];
+  const once = await run(CS, A, { _fileMark: () => 'MARK-A' });
+  const twice = await run(CS, [REF, { refused: 'file-moved', file: 'MARK-C' }], { _fileMark: () => 'MARK-A' });
+  const none = await run(CS, [{ hits: [hitP(1, 5)], covered: [0, 10], notSearched: [], more: false, before: null }]);
+  ok(J(once.asked) === J([[null, 'MARK-A'], ['40', 'MARK-A'], [null, 'MARK-B']]) && J(once.ids) === J(['m:msg_e5p0000009']) && J(once.cs.landed) === J([0, 0]) && once.said === '1/1 · ' + MOVED,
+    `the asks carry the road's mark (${J(once.asked)}); refused on the older page, the moved file's 2 hits are dropped and the search starts again in the present file: ${J(once.ids)}, landed again, said «${once.said}»`, once);
+  ok(J(twice.asked) === J([[null, 'MARK-A'], [null, 'MARK-B']]) && twice.ids.length === 0 && twice.said === AGAIN && J(none.asked) === J([[null, null]]) && J(none.ids) === J(['m:msg_e5p0000001']),
+    `moved again while it searched: it stops, said «${twice.said}» (never «No results»); a view whose road holds no mark asks with none (${J(none.asked)})`, { twice, none });
+  const NORESTART = await bundleSearch(anchored(CS_SRC, "        if (data && data.refused === 'file-moved') {\n", "        if (false) {\n", 'the bar without its restart'));
+  const red = await run(NORESTART, A, { _fileMark: () => 'MARK-A' });
+  ok(J(red.ids) === J(['m:msg_e5p0000005', 'm:msg_e5p0000004']) && red.asked.length === 2,
+    `RED (the bar without its restart): the moved file's hits are kept as the search's (${J(red.ids)}), nothing asked of the present file`, red);
 }
 
 SECT.push(['end', Date.now()]);
