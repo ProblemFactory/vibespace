@@ -158,7 +158,68 @@ const JM_MODEL = require(path.join(REPO, 'src/job-model.js'));
 const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
 /** a rig: a stub registry dir (the REAL findPeer over it), a scripted post, a live-session map, a recording guard,
  *  a manual clock for the park's timers */
-function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000 } = {}) {
+// 主开发 r10614 / r10615 — THE MANUAL CLOCK NEVER RUNS PAST THE PARK's WRITE IN FLIGHT. A post whose claim stamp did not land within
+// its own budget (STAMP_BUDGET_MS, 500 ms) is put back, never posted, and the writer's LANDING sends it at the same instant (主开发 r9100 (a)
+// / r9153). Twice in one hour on machine 1 (b1ed254a0-20261209071020-both, leg (d); d43379c2a-20261209070931-both, S31) the park's
+// writes took 3 to 10 s, and the rigs' manual clock leapt past a stamp still in flight: the ladder shifted, and S31's turn end
+// handed over what the park's own timer had put back. So, after each fired timer, WHILE the park's write is at the writer: its
+// landing (the deliverer's own word, whenRetryOnDisk), then the landing's own turns (the spell ends and re-arms its frames at that
+// same instant) — under a NAMED bound that says what it saw at it. A fast disk waits for nothing. Where a leg needs the posts too
+// (S31's two waits), the posts in flight settled after it (the deliverer's settleRetries), under the same bound.
+const PARK_LANDING_MS = 30000;
+const SWG = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+async function parkLanding(deliver, parkFile, writer = null) {
+  if (!(writer || SWG()).pending(parkFile)) return true;
+  const t0 = Date.now(), landed = await deliver.whenRetryOnDisk({ timeoutMs: PARK_LANDING_MS });
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the landing's own turn: setImmediate(endStampSpell) runs
+  if (!landed) console.log(`  · the park's write was still in flight at the ${PARK_LANDING_MS / 1000} s bound (${Date.now() - t0} ms after the fired timer): the clock goes on`);
+  return landed;
+}
+async function parkSettled(deliver, parkFile, writer = null) {
+  const landed = await parkLanding(deliver, parkFile, writer), n = await deliver.settleRetries(PARK_LANDING_MS);
+  if (n < 0) console.log(`  · ${-n} post(s) of the park still in flight at the ${PARK_LANDING_MS / 1000} s bound`);
+  return landed && n >= 0;
+}
+/** THE CONTROL's PLANTED STALL (主开发 r10615): a writer whose NEXT write of the PARK, once armed (stall()), is held in flight for
+ *  `holdMs` (past the stamp's own 500 ms budget) and then lands by itself; every other write of the park lands at once (a disk that
+ *  stalls, then serves), every other store through the real writer. The stall a loaded disk made, PLACED, never loaded. */
+const HOLD_MS = 600;
+function heldParkWriter(parkFile, holdMs = HOLD_MS) {
+  const real = SWG(), st = { owed: null, armed: false, stalling: false, soon: false, waiters: [], steps: [], held: 0, landed: 0 };
+  const land = () => {
+    const o = st.owed; if (!o) return; st.owed = null;
+    try { fs.writeFileSync(parkFile, o.produce(), { mode: 0o600 }); st.landed++; if (o.onWritten) o.onWritten(true); } catch (e) { if (o.onWritten) o.onWritten(false, e); }
+    for (const w of st.waiters.splice(0)) w(true);
+    for (const s of st.steps.splice(0)) { try { s(); } catch { } }
+  };
+  const W = {
+    dirty(file, opts) {
+      if (file !== parkFile) return real.dirty(file, opts);
+      st.owed = opts;
+      if (st.armed && !st.stalling) { st.armed = false; st.stalling = true; st.held++; setTimeout(() => { st.stalling = false; land(); }, holdMs); }
+      else if (!st.stalling && !st.soon) { st.soon = true; setImmediate(() => { st.soon = false; if (!st.stalling) land(); }); }
+    },
+    pending(file) { return file === parkFile ? !!st.owed : real.pending(file); },
+    durable(file, o = {}) {
+      if (file !== parkFile) return real.durable(file, o);
+      if (!st.owed) return Promise.resolve(true);
+      return new Promise((res) => { const t = setTimeout(() => res(false), Number(o.timeoutMs) || 3000); st.waiters.push((v) => { clearTimeout(t); res(v); }); });
+    },
+    flushSync(names, o) {
+      const rest = (names || []).filter((f) => f !== parkFile), r = rest.length ? real.flushSync(rest, o) : { written: [], left: [], ms: 0 };
+      if ((names || []).includes(parkFile) && st.owed && !st.stalling) land();   // a disk that serves: the flush lands it now
+      const mine = (names || []).includes(parkFile) && st.owed ? [{ file: parkFile, name: 'msg-retry.write', why: 'held in flight by the control (a planted stall)' }] : [];
+      return { ...r, left: [...((r && r.left) || []), ...mine] };
+    },
+    afterLanding(file, step, o) {
+      if (file !== parkFile) return real.afterLanding(file, step, o);
+      if (!st.owed) return Promise.resolve({ landed: true, value: step() });
+      return new Promise((res) => st.steps.push(() => res({ landed: true, value: step() })));
+    },
+  };
+  return { W, st, stall: () => { st.armed = true; } };
+}
+function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000, writer = null } = {}) {
   const dir = dataDir || path.join(scratchDir('ntr'), name);
   fs.mkdirSync(dir, { recursive: true });
   const reg = path.join(dir, 'registry'); fs.mkdirSync(reg, { recursive: true });
@@ -173,13 +234,13 @@ function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000
   // the manual clock: `now` is read by the park, timers fire when the test advances it
   let now = now0; const timers = [];
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn, id: timers.length }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  async function advance(ms) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sleep(0); } now = until; }
+  async function advance(ms, { landings = true } = {}) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (landings) await parkLanding(deliver, path.join(dir, 'msg-retry.json'), writer); await sleep(0); } now = until; }   // r10615: never past the park's write in flight (landings: false = the old form, the control's)
   let holdSeq = 0, refuse = null, throwAuth = false;
   const deliver = CD.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined,
     peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text, o) => { const r = await answer(p, text, o); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (req) => { if (throwAuth) throw new Error('guard down'); authorized.push(req.reason); if (refuse) return { ok: false, why: refuse, detail: refuse + ' reached', retryAfter: 60000, identity: { key: 'acct', name: 'Work' }, limits: { perIdentityHour: 30 } }; return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; },
     noteSpend: (rec) => ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => releases.push(rec.hold),
-    emitPeerCard: (c, card) => cards.push(card), log: (...a) => logs.push(a.join(' ')), retryClock: clock });
+    emitPeerCard: (c, card) => cards.push(card), log: (...a) => logs.push(a.join(' ')), retryClock: clock, ...(writer ? { writer } : {}) });
   deliver.onRetry((ev, c, entry, extra) => { events.push({ ev, cid: c, id: entry.id, extra }); if (ev === 'fell') return false; });
   return { dir, reg, cid, session, sessions, deliver, posts, ledger, releases, authorized, cards, logs, events, clock, advance, timers, setAnswer: (fn) => { answer = fn; }, setRefuse: (w) => { refuse = w; }, setThrow: (b) => { throwAuth = b; }, now: () => now, setNow: (t) => { now = t; }, pid, sockPath };   // setNow (verify r4): the wall clock steps
 }
@@ -1273,7 +1334,7 @@ function rigOver(CDx, name) {
   const sessions = new Map([['w1', session]]);
   let now = 1_700_000_000_000; const timers = [];
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  async function advance(ms) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sleep(0); } now = until; }
+  async function advance(ms) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await parkLanding(R.deliver, path.join(dir, 'msg-retry.json')); await sleep(0); } now = until; }   // r10615
   let holdSeq = 0;
   const mk = (dataDir) => CDx.create({ dataDir, activeSessions: sessions, serverSetting: () => undefined, peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text, o) => { const r = await answer(p, text, o); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (req) => { authorized.push(req.reason); return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; }, noteSpend: (rec) => ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => releases.push(rec.hold),
@@ -1421,7 +1482,7 @@ const { CLEARED_TEXT: CLEARED } = require(path.join(REPO, 'src/record-clear.js')
 const base = path.join(scratchDir('ntr'), 'owner'); fs.rmSync(base, { recursive: true, force: true }); fs.mkdirSync(base, { recursive: true });   // fresh per run: a reused dir is a previous run's park (verify r4's own first bug)
 const NOW_R4 = Date.now();   // the jobs engine reads Date.now() (its floor, markAck's instant): the park's manual clock starts beside it
 /** the composed rig: one owner conversation (live pid = this process), the ladder, the jobs engine, the hand-over view */
-function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat', clockAt = null } = {}) {
+function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat', clockAt = null, writer = null } = {}) {
   const dir = dataDir || path.join(base, name + '-' + (++seq)); fs.mkdirSync(dir, { recursive: true });
   const reg = path.join(dir, 'registry'); fs.mkdirSync(reg, { recursive: true });
   const cid = 'c0ffee00-0000-4000-8000-00000000' + String(seq).padStart(4, '0');
@@ -1442,14 +1503,15 @@ function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat', cloc
   let now = clockAt != null ? clockAt : Date.now(); const timers = [];
   R.clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
   R.timers = timers; R.now = () => now; R.setNow = (t) => { now = t; };
-  R.advance = async (ms) => { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sleep(0); } now = until; };
+  R.parkFile = path.join(dir, 'msg-retry.json'); R.writer = writer;
+  R.advance = async (ms, { landings = true } = {}) => { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (landings) await parkLanding(R.deliver, R.parkFile, writer); await sleep(0); } now = until; };   // r10615 (landings: false = the old form, the control's)
   let holdSeq = 0; R.refuse = null; R.throwAuth = false;
   R.mk = () => {
     R.deliver = CD.create({ dataDir: dir, activeSessions: R.sessions, serverSetting: () => undefined,
       peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text) => { R.calls.push(text); if (R.cids.some((c) => R.deliver.retryPeek(c).some((e) => e.inflight))) R.parkCalls++; const r = await answerFor(text, p)(text); if (r.ok) R.posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
       authorizeSpend: (req) => { if (R.throwAuth) throw new Error('guard down'); R.authorized.push(req.reason); if (R.refuse) return { ok: false, why: R.refuse, detail: R.refuse + ' reached', retryAfter: 60000, identity: { key: 'acct', name: 'Work' }, limits: { perIdentityHour: 30 } }; return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; },
       noteSpend: (rec) => R.ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => R.releases.push(rec.hold),
-      emitPeerCard: (c, card) => R.cards.push(card), log: (...a) => R.logs.push(a.join(' ')), retryClock: R.clock, renderBatch: AR.renderMsgStash, onStashChange: () => { } });
+      emitPeerCard: (c, card) => R.cards.push(card), log: (...a) => R.logs.push(a.join(' ')), retryClock: R.clock, renderBatch: AR.renderMsgStash, onStashChange: () => { }, ...(writer ? { writer } : {}) });
     R.deliver.onRetry((ev, c, e, x) => { R.events.push({ ev, cid: c, id: e.id, extra: x }); return false; });
     R.jm = new JobManager({ dataDir: dir, log: (...a) => R.logs.push(a.join(' ')), broadcast: (t, p) => R.broadcasts.push({ t, p }), notifyUser: (it) => R.foryou.push(it), onStash: () => { },
       deliverToConversation: (c, text, opts) => R.deliver.deliverToConversation(c, text, opts), onRetry: (fn) => R.deliver.onRetry(fn), peerReachable: (c) => R.deliver.peerReachable(c) });
@@ -1860,15 +1922,54 @@ scenarios.push(['S31', async () => {
   await R.advance(5000);
   await R.turnEnd();   // inside the floor: deferred 25 s
   R.session._isStreaming = true;   // a turn runs again
-  await R.advance(25_000); await sleep(8);
+  await R.advance(25_000); await parkSettled(R.deliver, R.parkFile);   // r10615: the park's own landing and posts, never 8 ms of time
   const reArmed = R.deliver.handoverArmed(R.cid);
-  await R.turnEnd(); await sleep(8);
+  await R.turnEnd(); await parkSettled(R.deliver, R.parkFile);
   judge('S31 an armed hand-over deferred by the floor finds a turn running: re-armed — but the park\'s own timer posts the entry at the floor\'s end (one charge, the held authorization), and the re-armed hand-over then finds nothing', { table: tableRun([['turn-end', { now: NOW_R4 + 5_000 }], ['timer', { now: NOW_R4 + 30_000 }], ['post-ok']], 'rt-1', { entry: { lastPostAt: NOW_R4 } }), engine: eng(R, id), owner: { ...ownerSeen(R), reArmed }, expect: { reArmed: true, frames: 2, ledger: ['peer-message', 'job-notification'], park: 0, log: 'message ok via message r1' } });
 }]);
 
 for (const [name, fn] of scenarios) { try { await fn(); } catch (e) { results.push({ name, agree: false, te: 'threw: ' + (e && e.stack || e), diffs: [] }); console.error('  ✗ ' + name + ' — threw ' + (e && e.message)); } }
 const nOwner = results.length, agreeOwner = results.filter((r) => r.agree).length;
 ok(nOwner >= 25 && agreeOwner === nOwner, `THE OWNER'S OUTCOMES: ${agreeOwner} / ${nOwner} scenarios agree on all three judgements (the table, the engine, what the owner sees)`, results.filter((r) => !r.agree).map((r) => r.name.slice(0, 50) + ': ' + (r.te || '') + ' ' + r.diffs.join('; ')).join('\n      '));
+// 主开发 r10615 — THE CONTROL BY PLACEMENT for the waits above: the park's next write held in flight past the stamp's own budget by a
+// planted writer (HOLD_MS) forms the stall a loaded disk made, on any machine. The OLD form (the manual clock leaping, S31's 8 ms
+// sleeps) reads it as the two reds did — the ladder's attempts put back (shifted), S31's entry taken by the turn end's hand-over; the
+// CURED form (the waits on the landing) reads what a fast disk reads.
+{
+  const MISS = async () => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 });
+  const ladder = async (cured) => {
+    const name = `held-ladder-${cured ? 'cured' : 'old'}`, dir = path.join(scratchDir('ntr'), name), H = heldParkWriter(path.join(dir, 'msg-retry.json'));
+    const R = rig(name, { dataDir: dir, writer: H.W });
+    await NOTIFY(R); await parkLanding(R.deliver, path.join(dir, 'msg-retry.json'), H.W);
+    const t0 = R.now(), ats = [];
+    R.setAnswer(async () => { ats.push(+((R.now() - t0) / 60000).toFixed(2)); return MISS(); });
+    H.stall();   // the first attempt's claim stamp: held in flight past its budget
+    await R.advance(4 * 60 * 1000, { landings: cured });
+    return { ats, held: H.st.held, attempts: R.events.filter((e) => e.ev === 'attempt').map((e) => (e.extra && e.extra.why) || '').join(',') };
+  };
+  const lo = await ladder(false), lc = await ladder(true), want = JSON.stringify([0.5, 1.5, 3.5]);
+  ok(lo.held === 1 && lc.held === 1 && JSON.stringify(lo.ats) !== want && JSON.stringify(lc.ats) === want,
+    `r10615 CONTROL (the ladder): one park write held ${HOLD_MS} ms past the stamp's budget — the OLD manual clock reads the attempts at ${JSON.stringify(lo.ats)} (put back: ${lo.attempts || 'none said'}), the CURED one at ${JSON.stringify(lc.ats)} as a fast disk does`, { lo, lc });
+  const s31 = async (cured) => {
+    const name = `held-s31-${cured ? 'cured' : 'old'}`, dir = path.join(base, `${name}-${++seq}`), H = heldParkWriter(path.join(dir, 'msg-retry.json'));
+    const R = ownerRig(name, { dataDir: dir, writer: H.W });
+    await R.notify('finished'); await parkLanding(R.deliver, R.parkFile, H.W);
+    const id = R.parkId();
+    R.answerAll(OK_R4);
+    await R.deliver.deliverToConversation(R.cid, 'a direct one', { kind: 'notification', spendReason: 'peer-message' });
+    AR.drainNotifsUnderCap(R.jm, R.deliver, R.cid, AR.INLINE_CAP, () => { });
+    await R.advance(5000, { landings: cured });
+    await R.turnEnd();
+    R.session._isStreaming = true;
+    H.stall();   // the park's own timer's stamp at the floor's end: held in flight past its budget
+    await R.advance(25_000, { landings: cured }); if (cured) await parkSettled(R.deliver, R.parkFile, H.W); else await sleep(8);
+    await R.turnEnd(); if (cured) await parkSettled(R.deliver, R.parkFile, H.W); else await sleep(8);
+    return { engine: eng(R, id), held: H.st.held, ledger: R.ledger.map((x) => x.reason) };
+  };
+  const so = await s31(false), sc = await s31(true);
+  ok(so.held === 1 && sc.held === 1 && so.engine.posts === 0 && sc.engine.posts === 1 && sc.engine.charges === 1 && JSON.stringify(sc.ledger) === JSON.stringify(['peer-message', 'job-notification']),
+    `r10615 CONTROL (S31): one park write held ${HOLD_MS} ms past the stamp's budget — the OLD 8 ms sleeps read the park's own post ${so.engine.posts}, its ledger ${JSON.stringify(so.ledger)} (the turn end's hand-over took it); the CURED waits read post ${sc.engine.posts}, charge ${sc.engine.charges}, ledger ${JSON.stringify(sc.ledger)} — the table's`, { so, sc });
+}
 // B-3dbd (主开发 r6041 / r6063): S13 read «owner: acked: expected true saw false» once (UTC; the machine to itself at loads 9 and 4: the
 // suite's OWN rare race). A prompt take acknowledges a job only when the parked entry's firstAt (THE PARK's clock) is at or after the
 // job's end (src/jobs.js, «via prompt»); the rig's job ends 1 s before the rig is made (the real clock), and every rig's park clock
