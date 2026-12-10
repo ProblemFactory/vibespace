@@ -440,5 +440,41 @@ console.log('§T the heavy twin holds the moved legs');
   ok(!holds(twin.replace(MOVED[4], '§W (gone)')), 'RED CONTROL — a twin whose §W heading is gone is no longer the moved legs: §T goes red');
 }
 
+// r11114 (lane lg-rewind) — THE KEPT SEED ON THE USER STATE's ROAD: THE ROAD's ONE PASS IS THE ONLY PASS. A train's hosted run read
+// test-user-state-bounds-work red: the kept seed built a Set of the WHOLE stored archived list on every change of it, and only then asked
+// whether it is active. Counted here as the Set / Map inserts of ONE write that archives one conversation more on a large stored list,
+// the feature OFF and ON against the same road and store: the cure's difference is a constant (it asks first, and reads what was newly
+// archived from the road's own change); RED, the tip before it: a pass over the stored list, off or on
+console.log('— r11114 the kept seed on the user state\'s road: one conversation more archived costs no pass over the stored list');
+{
+  const KS = require(path.join(REPO, 'src/kept-seed.js'));
+  const PSRC = fs.readFileSync(path.join(REPO, 'src/routes/persistence.js'), 'utf8');
+  const swap = (t, a, b) => { const n = t.split(a).length - 1; if (n !== 1) ok(false, `ANCHOR (src/routes/persistence.js): ${JSON.stringify(a).slice(0, 90)} — found ${n} times, one meant`); return t.replace(a, b); };
+  const OLD = swap(swap(swap(PSRC, "  function keptDropArchived(moves) {\n    let KS = null; try { KS = require('../kept-seed.js'); } catch { return; }\n    if (!KS.isActive()) return;   // r10299 (5) / r11114 (1): the switch never on in this life — nothing of it runs\n    for (const op of moves || []) {\n      if (op.key !== 'archivedSessions' || op.value !== true) continue;\n      const key = String(op.item);\n      try { KS.dropArchived(key.includes(':') ? key.slice(key.indexOf(':') + 1) : key); } catch { }\n    }\n  }\n", "  function keptDropArchived(prev, next) {\n    const now = next && Array.isArray(next.archivedSessions) ? next.archivedSessions : [];\n    if (!now.length) return;\n    const was = new Set(((prev && prev.archivedSessions) || []).map(String)), added = now.map(String).filter((k) => !was.has(k));\n    if (!added.length) return;\n    let KS = null; try { KS = require('../kept-seed.js'); } catch { return; }\n    if (!KS.isActive()) return;   // r10299 (5): the switch never on in this life — nothing of it runs\n    for (const key of added) { try { KS.dropArchived(key.includes(':') ? key.slice(key.indexOf(':') + 1) : key); } catch { } }\n  }\n"), "    keptDropArchived(seen.moves);   // r11114: the kept seed's drop from the road's own change (asked first whether it is active)\n", ''), "    const next = normalizeUserState(data);\n", "    const next = normalizeUserState(data);\n    keptDropArchived(prev, next);\n");
+  const N = 10000, stored = Array.from({ length: N }, (_, i) => k(i)), one = { archivedSessions: [...stored, k(N + 1)] };
+  const bare = String(k(N + 1)).slice(String(k(N + 1)).indexOf(':') + 1);
+  const fresh = () => { for (const key of Object.keys(require.cache)) if (key.endsWith(path.join('src', 'routes', 'persistence.js'))) delete require.cache[key]; return require(path.join(REPO, 'src/routes/persistence.js')); };
+  const planted = () => mutantCopies('uesb-kept-one-pass', REPO).load('src/routes/persistence.js', OLD, 'kept-two-passes');
+  const counted = (fn) => { let n = 0; const sadd = Set.prototype.add, mset = Map.prototype.set; Set.prototype.add = function (v) { n++; return sadd.call(this, v); }; Map.prototype.set = function (kk, v) { n++; return mset.call(this, kk, v); }; try { fn(); } finally { Set.prototype.add = sadd; Map.prototype.set = mset; } return n; };
+  const run = (mk, active) => {
+    KS._setDirForTest(fs.mkdtempSync(path.join(TMP, 'kd-'))); KS._setWriterForTest({ dirty: () => { }, forget: () => { }, byRef: (l) => ({ list: l }) });
+    if (active) KS.dir();   // a switch road names the folder: the feature is ACTIVE in this life
+    const P = mk(), dir = fs.mkdtempSync(path.join(TMP, 'ks-'));
+    P.setup({ writer: landingWriter(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { }, userStateClock: () => VNOW, userStateMono: () => VNOW });
+    const handler = (method, p) => { const l = P.router.stack.find((x) => x.route && x.route.path === p && x.route.methods[method]); return l.route.stack[0].handle; };
+    const call = (method, p, body) => { let status = 200, out = null; const res = { status(c) { status = c; return res; }, json(o) { out = o; return res; } }; handler(method, p)({ body, query: {}, params: {}, headers: {} }, res, () => { }); return { status, out }; };
+    call('post', '/api/config/import', parsed(IMPORT(US({ archivedSessions: stored }))));
+    let r = null; const n = counted(() => { r = call('patch', '/api/user-state', parsed(one)); });
+    const onDisk = (() => { try { return (JSON.parse(fs.readFileSync(path.join(dir, 'user-state.json'), 'utf8')).archivedSessions || []).length; } catch { return -1; } })();
+    return { n, status: r && r.status, onDisk, active: KS.isActive(), dropped: KS._stateForTest().lastDrop.has(bare) };
+  };
+  try {
+    const off = run(fresh, false), on = run(fresh, true), redOff = run(planted, false), redOn = run(planted, true);
+    ok(off.status === 200 && on.status === 200 && off.onDisk === N + 1 && on.onDisk === N + 1 && on.active && on.dropped && !off.dropped && on.n - off.n <= 64,
+      `the feature ACTIVE, one conversation more archived on a stored list of ${N}: ${on.n} Set / Map inserts against ${off.n} with it off — ${on.n - off.n} more (≤ 64: a constant, never a pass over the stored list); the drop of the newly archived one started (read from the road's own change); with it off, nothing of it ran`, { off, on });
+    ok(verdictOf(redOff.n - off.n >= N - 64 && redOn.n - off.n >= N - 64), `RED (the tip before: a Set of the whole stored list on every change, built before asking): ${redOff.n - off.n} inserts more with the feature off, ${redOn.n - off.n} with it on — a pass over the ${N} stored`, { redOff, redOn });
+  } finally { KS._setWriterForTest(null); KS._setDirForTest(fs.mkdtempSync(path.join(TMP, 'kd-end-'))); }
+}
+
 console.log(`\n${fail ? `FAILED (${pass} passed, ${fail} failed)` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);

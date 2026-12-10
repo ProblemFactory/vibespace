@@ -1653,14 +1653,20 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // door answers as on the release). The feature's own read never serves them after (src/kept-seed.js lookup) and its next load's
   // sweep removes what a drop left. Nothing of the feature is touched unless a conversation was NEWLY archived, and then nothing
   // runs unless a switch road ran in this life
-  function keptDropArchived(prev, next) {
-    const now = next && Array.isArray(next.archivedSessions) ? next.archivedSessions : [];
-    if (!now.length) return;
-    const was = new Set(((prev && prev.archivedSessions) || []).map(String)), added = now.map(String).filter((k) => !was.has(k));
-    if (!added.length) return;
+  // r11114 THE ROAD's ONE PASS IS THE ONLY PASS (a train's hosted run, test-user-state-bounds-work: the release's road is one pass over
+  // what a write carries and a constant): whether the feature is active is asked FIRST — where no switch road ran in this life nothing of
+  // it runs, not one insert — and what was NEWLY archived is read from the road's own change of that list (`moves`: the ops moveFacts
+  // made of the keys this write changed, one an item), never from a second walk of the stored list. A key an import decides WHOLE makes
+  // no per-item change: no drop is started for it — the feature's own reach serves none of them (keptOutOfReach) and its next load's
+  // sweep takes what stays
+  function keptDropArchived(moves) {
     let KS = null; try { KS = require('../kept-seed.js'); } catch { return; }
-    if (!KS.isActive()) return;   // r10299 (5): the switch never on in this life — nothing of it runs
-    for (const key of added) { try { KS.dropArchived(key.includes(':') ? key.slice(key.indexOf(':') + 1) : key); } catch { } }
+    if (!KS.isActive()) return;   // r10299 (5) / r11114 (1): the switch never on in this life — nothing of it runs
+    for (const op of moves || []) {
+      if (op.key !== 'archivedSessions' || op.value !== true) continue;
+      const key = String(op.item);
+      try { KS.dropArchived(key.includes(':') ? key.slice(key.indexOf(':') + 1) : key); } catch { }
+    }
   }
   /** r10299 (3): the kept seed's reach — a conversation archived on the pending OR the landed list (or the list unknown) is out of a
    *  person's reach: nothing is kept or used for it; lifted when both lists let it go */
@@ -1681,7 +1687,6 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // THE ONE PLACE every writer moves the facts (round 7): each slot whose value this write changes — by a page's op (`writers`),
     // or by a whole-key writer (an old page, desktop-app-prefs, a restore, the server's own archive / rename: no page)
     const next = normalizeUserState(data);
-    keptDropArchived(prev, next);
     next[UO.REV_KEY] = UO.revOf(prev) + 1;   // EVERY write gets the next number — whatever the body said
     const now = userStateNow();
     next[UO.CLOCK_KEY] = now;
@@ -1691,7 +1696,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     for (const k of UO.KEYS) if (!data || data[k] !== prev[k]) after[k] = next[k];
     const draft = facts || _userStateFacts.draft();
     // (round 10, MUST 3: `omits` = an old page's whole key — what it lacks is its ignorance; every other writer is an act at its time)
-    UO.moveFacts(draft, prev, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves);   // (an import decides every key whole, at its time)
+    const seen = {};
+    UO.moveFacts(draft, prev, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, seen);   // (an import decides every key whole, at its time)
+    keptDropArchived(seen.moves);   // r11114: the kept seed's drop from the road's own change (asked first whether it is active)
     _userStateFacts.sweep(draft, now);   // a fact older than a week is dropped HERE, at most hourly (no op old enough to need it is applied)
     writeUserStateFile(next, draft);   // a refusal by name throws here, nothing moved; else the cache (THE PENDING STATE) and the facts
     // move in its `accepted` — and every page is told the state, and the write hook runs, at the LANDING (userStateLanded)

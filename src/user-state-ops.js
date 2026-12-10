@@ -764,7 +764,7 @@ function judgeRequest(facts, page, list, state, now) {
  *  page, desktop-app-prefs, a restore, the server's own archive / rename), prev: the act it superseded}. Only the keys the write
  *  replaced are diffed (applyOps and a merge copy only those) — the diff costs the keys a write changed (its facts' TEXT still joins
  *  every kept fact: factStore) */
-function moveFacts(facts, before, after, now, decided = new Set(), fallback = null, writers = new Map(), omits = false, wholeKeys = null, maxMoves = Infinity) {
+function moveFacts(facts, before, after, now, decided = new Set(), fallback = null, writers = new Map(), omits = false, wholeKeys = null, maxMoves = Infinity, seen = null) {
   const move = (slot, removal) => {
     if (decided.has(slot)) return;
     const w = writers.get(slot) || fallback;
@@ -782,6 +782,7 @@ function moveFacts(facts, before, after, now, decided = new Set(), fallback = nu
   const whole = new Set((wholeKeys || []).filter((k) => KEY_TAG[k]));
   const keys = KEYS.filter((k) => (before || {})[k] !== (after || {})[k] && !whole.has(k));
   const moves = diffOps(before, after, keys, false);
+  if (seen) seen.moves = moves;   // r11114: the road's own change of the keys this write changed, handed to its caller — THE ROAD's ONE PASS (the kept seed reads what was newly archived HERE, never in a second walk of the stored list)
   for (const k of whole) facts.set(keySlotOf(k), { t: now, page: null, counter: 0, digest: null, prev: [] });   // (an import: the key decided whole, now)
   // round 14 (主开发: «an act is taken back only for a reason about ITS OWN item»): THE OMISSION RULE FIRST, AT EVERY SIZE — a stale
   // whole key's removals are no acts (round 13 counted them first: a stale key omitting 20 001 items became a key-wide act)
