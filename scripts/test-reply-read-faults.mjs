@@ -4,7 +4,7 @@
 // between the check and the open) was an error nobody heard — and the hub's own handler answers that by EXITING (it comes back with
 // its vault locked). Each site through its OWN route on a stand-in hub (scripts/fixtures/reply-read-fault-hub.cjs: a child process,
 // a real express app, the product's module): the request whose read fails is ANSWERED, and THE HUB STILL ANSWERS the next one.
-// RED, each: the same route with the release's line (a copy with that site's listener cut, scripts/mutant-copy.mjs): the stand-in
+// RED, each: the same route with the line before any cure (a copy whose site reads with a bare stream, no reader: scripts/mutant-copy.mjs): the stand-in
 // ENDS, the next request finds nobody. Each leg first reads the file whole through the same route (it reaches the site), then
 // plants the fault. The routes, who may send them, and what their check lets through:
 //   (1) GET /plugins/:id/<a declared theme file>   a signed-in page (the owner's cookie), or anyone on a VibeSpace with no sign-in
@@ -29,17 +29,21 @@ const MUT = mutantCopies('reply-read-faults', REPO);
 const base = scratch('reply-read-faults');
 fs.mkdirSync(base, { recursive: true });
 const HUB = path.join(REPO, 'scripts/fixtures/reply-read-fault-hub.cjs');
-const LISTENER = ".on('error', readFault(res))";   // src/server/read-refusal.js: the ONE listener of a read into a reply
+// THE TRAIN FORM (主开发 r11300): on the train the five sites read through its ONE reader, src/server/file-reply.js `fileReader`
+// (主开发 r9801 (4), r10528 R2: an error answered by a status with no header of the body it did not send, a destroy after a byte) —
+// the release's own listener (src/server/read-refusal.js) is not carried. Each RED COPY puts back the line the release had before
+// any cure: a bare read with NO listener
+const READER = (x) => `fileReader(${x}, res)`, BARE = (x) => `fs.createReadStream(${x})`;
 const PL = 'src/server/plugin-loader.js', PP = 'src/server/published-pages.js', MW = 'src/server/mounts-plugins-wiring.js';
 const textOf = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const plText = textOf(PL), ppText = textOf(PP), mwText = textOf(MW);
-// THE RED COPIES — each site's listener cut, the line as the release wrote it
-const PL_THEME = "res.type('application/json');\n        return fs.createReadStream(fp)" + LISTENER;
-const PL_MODULE = "res.type('text/javascript; charset=utf-8'); // same-origin by design: NO sandbox CSP here\n        return fs.createReadStream(fp)" + LISTENER;
-const PL_UI = '      fs.createReadStream(fp)' + LISTENER + '.pipe(res);   // B-a1c5 L7\n';
-const PP_BYTES = '    fs.createReadStream(fp)' + LISTENER + '.pipe(res);';
-const MW_NODE = 'fs.createReadStream(dest)' + LISTENER + '.pipe(res);';
-const cut = (src, anchor, tag) => anchored(src, anchor, anchor.replace(LISTENER, ''), tag);
+// THE SITES, each as the train holds it
+const PL_THEME = "res.type('application/json');\n        return " + READER('fp') + '.pipe(res);';
+const PL_MODULE = "res.type('text/javascript; charset=utf-8'); // same-origin by design: NO sandbox CSP here\n        return " + READER('fp') + '.pipe(res);';
+const PL_UI = '      ' + READER('fp') + '.pipe(res);   // r9801 (4)\n';
+const PP_BYTES = '    ' + READER('fp') + '.pipe(res);';
+const MW_NODE = READER('dest') + '.pipe(res);';
+const cut = (src, anchor, tag) => anchored(src, anchor, anchor.replace(/fileReader\((\w+), res\)/, (m, x) => BARE(x)), tag);
 const ROUTE_AT = mwText.indexOf("app.get('/vibespace-node/:version/:file'"), ROUTE_END = mwText.indexOf("app.get('/api/plugins'");
 const ROUTE = ROUTE_AT >= 0 && ROUTE_END > ROUTE_AT ? mwText.slice(ROUTE_AT, ROUTE_END) : '';
 const routeFile = (name, body) => { const f = path.join(base, name); fs.writeFileSync(f, body); return f; };
@@ -66,7 +70,9 @@ const SITES = [
     plant: (root) => { const d = plantPlugin(root, 'iframe'); return { enable: 'fault.iframe', url: '/plugins/fault.iframe/themes/t.json', fault: () => toFolder(path.join(d, 'themes', 't.json')), what: 'the file became a FOLDER (fs.existsSync lets it through)' }; } },
   { key: 'module', name: '(2) a trusted plugin\'s client module', kind: 'plugin', prod: () => path.join(REPO, PL), red: () => MUT.write(PL, cut(plText, PL_MODULE, 'module'), 'module'),
     plant: (root) => { const d = plantPlugin(root, 'module'); return { enable: 'fault.module', url: '/plugins/fault.module/client.js', fault: () => toFolder(path.join(d, 'client.js')), what: 'the module became a FOLDER (fs.existsSync lets it through)' }; } },
-  { key: 'ui', name: '(3) a plugin\'s ui file', kind: 'plugin', prod: () => path.join(REPO, PL), red: () => MUT.write(PL, cut(plText, PL_UI, 'ui'), 'ui'), needs: ROOTLESS,
+  // (3) THE TRAIN's STATUS LAW (主开发 r11320 (1), r10528 R2): a file that is not there answers 404, a file that cannot be read 500 —
+  // the release answered 404 for both
+  { key: 'ui', name: '(3) a plugin\'s ui file', kind: 'plugin', status: 500, prod: () => path.join(REPO, PL), red: () => MUT.write(PL, cut(plText, PL_UI, 'ui'), 'ui'), needs: ROOTLESS,
     plant: (root) => { const d = plantPlugin(root, 'iframe'); return { enable: 'fault.iframe', url: '/plugins/fault.iframe/locked.html', fault: () => fs.chmodSync(path.join(d, 'ui', 'locked.html'), 0o000), what: 'the file can no longer be opened (stat and isFile let it through)' }; } },
   { key: 'pages', name: '(4) a published file', kind: 'pages', prod: () => path.join(REPO, PP), red: () => MUT.write(PP, cut(ppText, PP_BYTES, 'pages'), 'pages'),
     plant: (root) => ({ before: async (ask, url) => { const r = await ask(url('/test/publish'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ b64: Buffer.from('\x89PNG\r\n\x1a\n-a-picture').toString('base64') }) }); if (r.status !== 200) return `publish answered ${r.status}: ${String(r.body).slice(0, 200)}`; const dir = path.join(root, 'data', 'published-pages'); const bin = fs.readdirSync(dir).filter((f) => f.endsWith('.bin')); if (bin.length !== 1) return `published files: ${bin.join(', ') || 'none'}`; return { url: '/p/' + bin[0].replace(/\.bin$/, ''), fault: () => toFolder(path.join(dir, bin[0])) }; }, what: 'its stored file became a FOLDER (stat lets it through)' }) },
@@ -132,7 +138,7 @@ const runs = await Promise.all(SITES.map(async (s) => (s.needs === false ? { s, 
 for (const { s, skip, now, red } of runs) {
   if (skip) { console.log(`  ⊘ SKIP ${s.name} — this run is root: a mode never refuses a read here (the leg needs a user)`); continue; }
   ok(now.formed, `${s.name}: the leg reaches the site — the good file served first`, now.why || now.err);
-  ok(now.formed && now.first.status === 404 && now.next.status === 200 && now.next.body === 'alive' && !now.gone,
+  ok(now.formed && now.first.status === (s.status || 404) && now.next.status === 200 && now.next.body === 'alive' && !now.gone,
     `${s.name} — ${s.what}: ANSWERED (${now.first && now.first.status}), and the hub still answers the next request (${now.next && now.next.status})`, { first: now.first, next: now.next, gone: now.gone, err: now.err });
   ok(red.formed && red.first.status === 0 && red.next.status === 0 && red.gone === true,
     `RED ${s.name}: the release's line — the read's error was heard by nobody: the stand-in hub ENDED, the next request found nobody`, { formed: red.formed, why: red.why, first: red.first, next: red.next, gone: red.gone, err: red.err });
@@ -140,7 +146,7 @@ for (const { s, skip, now, red } of runs) {
 // r11079 (d) AT THE PUBLISHED FILE's DOOR: RED (this tip, a copy): the listener without the withdrawal — the 404 keeps the file's length
 {
   const TIP_LISTENER = ".on('error', () => { if (!res.headersSent) res.status(404).end(); else { try { res.destroy(); } catch { } } })";
-  const redPP = MUT.write(PP, anchored(ppText, PP_BYTES, PP_BYTES.replace(LISTENER, TIP_LISTENER), 'd-length-kept'), 'd-length-kept');
+  const redPP = MUT.write(PP, anchored(ppText, PP_BYTES, PP_BYTES.replace(READER('fp'), BARE('fp') + TIP_LISTENER), 'd-length-kept'), 'd-length-kept');
   const kept = async (mod, tag) => {
     const root = path.join(base, 'kept-' + tag); fs.mkdirSync(root, { recursive: true });
     const h = await stand('pages', mod, root);
@@ -165,8 +171,12 @@ for (const { s, skip, now, red } of runs) {
   const require = createRequire(import.meta.url);
   const express = require(path.join(REPO, 'node_modules/express'));
   const FR = 'src/routes/files.js', frText = textOf(FR);
-  const TIP_CLOSE = "    if (!res.headersSent) { if (clean) res.end(); else refuse(signal ? `the zip program was ended by ${signal}` : `the zip program ended with ${code}`); return; }";
-  const redFiles = MUT.load(FR, anchored(frText, TIP_CLOSE, '    if (!res.headersSent) { res.end(); return; }', 'e-named-empty'), 'e-named-empty');
+  // the train form (主开发 r11300): this machine's zip ends by src/server/file-reply.js zipReply (r10528 R1); its RED is a copy of that
+  // file whose close ends the reply CLEAN whatever the program said (before a byte: a named empty 200; after one: a clean end)
+  const FRP = 'src/server/file-reply.js', ZIP_FAIL = '    fail(signal ? `the zip of ${base} was cut: the archive program was ended (${signal})` : `the zip of ${base} was cut: the archive program ended with ${code}`);\n';
+  const frpRed = MUT.write(FRP, anchored(textOf(FRP), ZIP_FAIL, '    res.end();\n', 'e-zip-clean-end'), 'e-zip-clean-end');
+  const ZIP_REQ = "const { zipReply, zipLeftOutWords } = require('../server/file-reply.js');";
+  const redFiles = MUT.load(FR, anchored(frText, ZIP_REQ, `const { zipReply, zipLeftOutWords } = require(${JSON.stringify(frpRed)});`, 'e-named-empty'), 'e-named-empty');
   const pool = new (require(path.join(REPO, 'src/safe-fs.js')).SafeFs)({ poolSize: 1, name: 'test-reply-read-faults' });
   const bin = path.join(base, 'zip-bin'); fs.mkdirSync(bin, { recursive: true });
   const folder = path.join(base, 'zip-folder'); fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, 'a.txt'), 'a\n');
@@ -183,13 +193,12 @@ for (const { s, skip, now, red } of runs) {
   try {
     for (const [what, body] of [['exits 12 before its first byte', 'exit 12'], ['is ended by a signal before its first byte', 'kill -KILL $$']]) {
       const now = await zipEnd(realFiles, body), red = await zipEnd(redFiles, body);
-      ok(now.status === 500 && !now.name && /the folder could not be zipped/.test(now.body) && /nothing was sent/.test(now.body),
+      ok(now.status === 500 && !now.name && /the zip of zip-folder was cut: the archive program (ended with 12|was ended \(SIGKILL\))/.test(now.body),
         `r11079 (e) this machine's zip that ${what}: a refusal by name (${now.status}: ${String(now.body).slice(0, 90)}), the zip's name withdrawn`, now);
       ok(red.status === 200 && !!red.name && red.body === '', `RED (e) (this tip, a copy): a 200 named «${red.name}» with no byte — an empty archive saved as the folder`, red);
     }
     // r11122 T4: AFTER A BYTE — this machine's zip that fails or is ended after its first byte: the reply DESTROYED (RED: the release's clean end)
-    const RELEASE_END = "    if (clean) res.end(); else { try { res.destroy(); } catch { } }\n";
-    const relFiles = MUT.load(FR, anchored(frText, RELEASE_END, '    res.end();\n', 't4-release-end'), 't4-release-end');
+    const relFiles = redFiles;   // the same copy: zipReply's close ends the reply clean after a byte too
     const afterByte = async (router, body) => {
       fs.writeFileSync(path.join(bin, 'zip'), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
       const app = express(); app.set('env', 'test'); app.locals.safeFs = pool; app.locals.getRemoteFs = () => null; app.use(router);
