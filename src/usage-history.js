@@ -956,8 +956,11 @@ class UsageHistory {
               if (rid && refuses && refuses(rid)) { reAppended++; continue; }
               keep.push(lines[i]); keptIds.push(rid);
             }
-            if (keep.length) { appendedNow = true; const torn = this._commitNeedNl && this._commitNeedNl.delete(shard); const text = (torn ? '\n' : '') + keep.join('\n') + '\n';   // r10737 R2: a torn last line (a kill inside an append) never eats this row
-              timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
+            // r10917 S2 (R2's edge): the shard's LAST slice writes its line end even with no row in it — a torn tail that is a whole row lacking only
+            // its line end is counted once at once, never left waiting for a later append (the same append, the same site)
+            const endNl = !keep.length && i >= lines.length && !!(this._commitNeedNl && this._commitNeedNl.has(shard));
+            if (keep.length || endNl) { appendedNow = true; const torn = this._commitNeedNl && this._commitNeedNl.delete(shard); const text = (torn ? '\n' : '') + (keep.length ? keep.join('\n') + '\n' : '');   // r10737 R2: a torn last line (a kill inside an append) never eats this row
+              timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); if (keep.length) landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
             slice++;
             const more = i < lines.length || si < order.length - 1;
             if (this._onCommitSlice) this._onCommitSlice({ slice, shard: path.basename(shard), last: !more });
@@ -967,9 +970,6 @@ class UsageHistory {
             }
           }
         }
-        // r10917 S2 (R2's edge): a shard whose last line is torn and to which this pass appended nothing (every row refused) gets its line
-        // end anyway — a torn tail that is a whole row lacking only its line end is counted once now, never left for a later append
-        if (this._commitNeedNl && this._commitNeedNl.size) for (const shard of [...this._commitNeedNl]) { this._commitNeedNl.delete(shard); appendedNow = true; timedSync('usage-shards.write', () => fs.appendFileSync(shard, '\n')); if (this._evCache) this._evCache.checkedAt = 0; }
       } catch (e) {   // B-6ded list 4: an append failed after others landed — what landed is known to the next walk's filter
         if (landed.length) { const p = this._partialRids || (this._partialRids = new Set()); for (const ids of landed) for (const rid of ids) if (rid) p.add(rid); }
         this._liftCaps();
