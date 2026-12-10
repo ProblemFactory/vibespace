@@ -3092,10 +3092,11 @@ await leg('㉘', async () => {
     return out;
   };
   const g = await scene(UsageHistory, 'w28-cure');
-  ok(g.sets > 0 && g.walked && g.walkRows === 6 && g.field === '_commitMarkGen' && g.marks === 0 && g.held > 0 && !g.paused && g.led === g.held + 1 && g.distinct === g.led && g.threw === 0,
-    `㉘ one instance: the walk committed its ${g.walkRows} requests (the commit's generation ${g.field}); then the set marked at an earlier start read well — its mark gone (${g.marks} left), the ${g.held} held rows drained with the new one, each once (${g.led} rows, ${g.distinct} distinct)`, g);
+  // the batch that brings the month back in shape is NOVEMBER's (NOV: its own shard) — the October shard holds exactly the held rows, each once
+  ok(g.sets > 0 && g.walked && g.walkRows === 6 && g.field === '_commitMarkGen' && g.marks === 0 && g.held > 0 && !g.paused && g.led === g.held && g.distinct === g.led && g.threw === 0,
+    `㉘ one instance: the walk committed its ${g.walkRows} requests (the commit's generation ${g.field}); then the set marked at an earlier start read well — its mark gone (${g.marks} left), the ${g.held} held rows drained into the October shard, each once (${g.led} rows, ${g.distinct} distinct)`, g);
   const r = await scene(TIP, 'w28-tip');
-  ok(r.walked && r.field === '_markGen, a number' && (r.marks > 0 || r.led < r.held + 1), `㉘ RED (acd13ef5c's field: the commit's number under the road's table's name): the set's mark ${r.marks ? 'stays' : 'went'}, ${r.led} of ${r.held === undefined ? '?' : r.held + 1} rows reached the ledger${r.threw ? ` (the road said ${r.threw} TypeError line(s))` : ''}`, r);
+  ok(r.walked && r.field === '_markGen, a number' && (r.marks > 0 || !(r.led >= g.held)), `㉘ RED (acd13ef5c's field: the commit's number under the road's table's name): the set's mark ${r.marks ? 'stays' : 'went'}, ${r.led} of the ${g.held} held rows reached the ledger${r.threw ? ` (the road said ${r.threw} TypeError line(s))` : ''}`, r);
 });
 
 fs.rmSync(tmp, { recursive: true, force: true }); // after the last leg (r8: ⑲ ran after it and left its scratch behind)
