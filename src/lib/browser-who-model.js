@@ -106,9 +106,15 @@ function linkedChip(w, { t = (s) => s, linkNameOf = () => null } = {}) {
   let n = null;
   try { n = linkNameOf(w.peer); } catch { n = null; }
   const name = typeof n === 'string' && n ? n : t('a linked VibeSpace');
+  // row B-98ea unit 3 M1 (主开发 r11206): the chip says what the row IS — one conversation by the name that VibeSpace gave it, or all of them.
+  // One conversation draws ITS name beside ‹B›'s («Ada · Desk B») and says «one conversation of ‹B›» in its tooltip: the cell has no room for
+  // a name and those words side by side (the 24e pictures: either half was cut); all of them «‹B› · all its conversations»
+  const one = w.of === 'conversation';
+  const convName = one && typeof w.name === 'string' && w.name.trim() ? w.name.trim().slice(0, 80) : '';
+  const tip = t('A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach');
   // line 2 (主开发 r7996): a linked chip has a line of its own in the cell, so «All agents» and the picker's chips keep their words beside it
-  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name, reach: t('all its conversations'), line: 2, live: false, dead: false, amber: false,
-    tooltip: t('A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach') };
+  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name: one ? (convName || t('a conversation with no name')) : name, reach: one ? name : t('all its conversations'), line: 2, live: false, dead: false, amber: false,
+    tooltip: one ? t('one conversation of {name}', { name }) + ' · ' + tip : tip };
 }
 
 /** The first `max` chips and the folded rest ("+N more", its tooltip lists them). */
@@ -253,7 +259,22 @@ export function draftUse(selected, wire) {
 
 /** How many conversations USING it now (a lease) the draft takes it from: a holder whose key is not in the draft and
  *  none of whose Task Groups is either. "All my conversations" takes it from nobody. */
-export function loseCount(usedBy, { mode = 'all', keys = [], taskIds = [], exceptKeys = [] } = {}) {
+export function loseCount(usedBy, { mode = 'all', keys = [], taskIds = [], exceptKeys = [], peerChoices = null } = {}) {
+  // row B-98ea unit 3 R4 (主开发 r11206): a LINKED holder (its link facts on the row) is judged by the draft's linked choices — admitted
+  // under «All conversations of ‹B›» unless its key or an id it was copied from is left out, else only by name — and counted WHOLE beside
+  // the local ones; with no linked choices handed (an older caller) it is left out of the count as before
+  const linkedLoses = (Array.isArray(usedBy) ? usedBy : []).filter((u) => u && u.leased && u.peer && peerChoices instanceof Map && !peerAdmits(peerChoices.get(String(u.peer.link)), u.peer)).length;
+  usedBy = (Array.isArray(usedBy) ? usedBy : []).filter((u) => !(u && u.peer));
+  return linkedLoses + loseLocal(usedBy, { mode, keys, taskIds, exceptKeys });
+}
+/** does a link's draft choice {all, allow:[{key}], leave:[{key}]} admit a linked holder {key, from}? (the grant model's rule, as the dialog drafts it) */
+function peerAdmits(c, p) {
+  if (!c) return false;
+  const has = (list, k) => (Array.isArray(list) ? list : []).some((x) => x && String(x.key) === String(k));
+  if (c.all) return !has(c.leave, p.key) && !(Array.isArray(p.from) ? p.from : []).some((f) => has(c.leave, f));
+  return has(c.allow, p.key);
+}
+function loseLocal(usedBy, { mode = 'all', keys = [], taskIds = [], exceptKeys = [] } = {}) {
   const K = new Set((keys || []).map(String)), T = new Set((taskIds || []).map(String));
   // lane grants-unify — «除了»: a holder LEFT OUT (and not picked by its own key) loses it, under All agents too
   const X = new Set((exceptKeys || []).map(String));
@@ -324,8 +345,18 @@ export function peerRowsOf(link, choice, { t = (s, p) => s, when = () => '' } = 
     seen.add(key);
     const name = peerName(e.name) || peerName(c.allow.get(key) || c.leave.get(key)) || t('a conversation with no name');
     if (/^webui:/.test(key)) { rows.push({ key, name, state: 'nobox', box: false, words: t('has no lasting id on {b} yet; it can be chosen once it asks again', { b }) }); continue; }
-    if (e.dead && e.dead.now) { rows.push({ key, name, state: 'dead', box: true, words: t('now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it', { b }) }); continue; }
     const asked = t('as {b} reports it · asked {when}', { b, when: when(Number(e.last) || 0) });
+    // unit 3 M3 (主开发 r11207) + R3: THE DEAD ROW says whose word it is, and what its tick does now — an ALLOW no longer admits the copy (an
+    // allow is never carried); a LEAVE-OUT still holds it out under its new id (the model reads the copy's «from»)
+    // — and under «All» with it NOT left out, that its «Leave out» tick would hold the copy out too
+    if (e.dead && e.dead.now) {
+      const now = !c.all ? t('now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it', { b })
+        : c.leave.has(key) ? t('now asks under a new id on {b} (the conversation was resumed as a copy); still left out under it', { b })
+          : t('now asks under a new id on {b} (the conversation was resumed as a copy); leaving it out leaves its new id out too', { b });
+      rows.push({ key, name, state: 'dead', box: true, words: asked + ' · ' + now }); continue;
+    }
+    // unit 3 M3: a copy whose earlier id the owner LEFT OUT is held out through it — no box of its own (the old row's tick decides)
+    if (c.all && Array.isArray(e.from) && e.from.some((f) => c.leave.has(String(f)))) { rows.push({ key, name, state: 'copyout', box: false, words: asked + ' · ' + t('left out through its earlier id') }); continue; }
     rows.push(e.verdict === 'refused' ? { key, name, state: 'refused', box: true, words: asked + ' · ' + t('its last ask was refused') } : { key, name, state: 'asker', box: true, words: asked });
   }
   for (const [key, n] of [...c.allow, ...c.leave]) {
@@ -333,6 +364,10 @@ export function peerRowsOf(link, choice, { t = (s, p) => s, when = () => '' } = 
     seen.add(key);
     rows.push({ key, name: peerName(n) || t('a conversation with no name'), state: 'stored', box: true, words: t('as {b} reported it · not asking now', { b }) });
   }
+  // unit 3 R2: TWO ROWS OF ONE NAME are told apart — each such row shows a short tail of its key, as text (only then: a person reads no id
+  // where the name is enough)
+  const byName = new Map(); for (const r of rows) byName.set(r.name, (byName.get(r.name) || 0) + 1);
+  for (const r of rows) if (byName.get(r.name) > 1) r.words += ' · ' + t('id …{tail}', { tail: String(r.key).slice(-6) });
   return rows;
 }
 /** the PATCH's use with the linked choices beside the picker's rows: per link {all, allow:[{key, name}], leave:[{key, name}]} — All ticked ⇒

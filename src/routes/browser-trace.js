@@ -307,7 +307,12 @@ function usedByOf(profileId, convs) {
   const out = new Map();
   const add = (bk, what) => { const c = byKey.get(bk) || null; const r = out.get(bk) || { browserKey: bk, sessionId: c ? c.sessionId : null, name: c ? c.name : null, leased: false, pinned: false }; r[what] = true; out.set(bk, r); };
   if (k) {
-    for (const l of (typeof k.leasesOn === 'function' ? k.leasesOn(profileId) : [])) add(B.parentKeyOf(l.browserKey), 'leased');
+    for (const l of (typeof k.leasesOn === 'function' ? k.leasesOn(profileId) : [])) {
+      const bk = B.parentKeyOf(l.browserKey); add(bk, 'leased');
+      // row B-98ea unit 3 R4 (主开发 r11206): a LINKED holder carries its link facts, so the dialog's «will lose it» judges it by the draft's
+      // linked choices (its key, and the ids its conversation was copied from) — never by this VibeSpace's own picks
+      const lp = B.leasePeerOf(l); if (lp) out.get(bk).peer = { link: lp.link, key: lp.key, ...(lp.from ? { from: lp.from.slice() } : {}) };
+    }
     for (const x of (typeof k.pinnedBy === 'function' ? k.pinnedBy(profileId) : [])) add(x.browserKey, 'pinned');
   }
   for (const c of convs) if (c.pinned === profileId) add(c.browserKey, 'pinned');
@@ -368,7 +373,7 @@ router.get('/api/browser/profiles/:id/use', (req, res) => {
     const use = useViewOf(p, live, cache);
     // `live` = a running session carries the key; a STOPPED holder's Task Groups are not readable now, so the dialog's
     // "will lose it" count mirrors the keeper's re-judge (kept, undecided, when a Task Group row could admit it)
-    const usedBy = usedByOf(p.id, conversationRows()).map((u) => ({ key: u.browserKey, sessionId: u.sessionId, name: u.name, leased: !!u.leased, pinned: !!u.pinned, live: !!u.sessionId, taskIds: typeof k.taskIdsForKey === 'function' ? k.taskIdsForKey(u.browserKey).ids : [] }));
+    const usedBy = usedByOf(p.id, conversationRows()).map((u) => ({ key: u.browserKey, sessionId: u.sessionId, name: u.name, leased: !!u.leased, pinned: !!u.pinned, ...(u.peer ? { peer: u.peer } : {}), live: !!u.sessionId, taskIds: typeof k.taskIdsForKey === 'function' ? k.taskIdsForKey(u.browserKey).ids : [] }));
     let createdBy = null;
     if (p.createdBy) {
       const l = live.get(p.createdBy) || null;

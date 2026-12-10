@@ -2315,6 +2315,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 agentNickname: session.agentNickname,
                 parentThreadId: session.parentThreadId,
                 forkedFrom: session.forkedFrom || null,
+                copiedFrom: session.copiedFrom || null,   // row B-98ea unit 3 M3 (src/copied-from.js)
                 permissionMode: session._permissionMode || null,
                 effort: session._effort || null,
                 modelOrigin: session._modelOrigin || null,

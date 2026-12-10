@@ -566,4 +566,22 @@ console.log('⑧ THE SMALL FOLLOW (主开发 r7306)');
   ok(!mMid, 'RED: a copy whose landed write clears the whole mark drops the second link\'s entry while the disk still names it (the leg above can fail)');
 }
 
+console.log('row B-98ea unit 3\'s follow — «from» sent only to a side that states it (R1), the other side\'s forms learned by the next ask (R7)');
+{
+  const R = await linked({ answer: PAIRED({ forms: ['viewport'] }) });
+  let forms = ['viewport'];
+  R.answer = () => ({ ok: true, status: 200, body: J({ ok: true, v: 1, exit: 0, out: '', forms }) });
+  const conv = { key: 'conv-new-1', name: 'Copy', from: ['conv-old-1', 'conv-older-1'] };
+  const sentFrom = () => { const b = JSON.parse(R.sent[R.sent.length - 1].body); return b.conversation.from; };
+  await R.client.ask(LINK, 'browser.run', { conversation: conv, profile: PROFILE, argv: ['read'] });
+  const first = sentFrom();
+  forms = ['viewport', 'ref', 'from'];   // the other side gains the form; its next answer states it
+  await R.client.ask(LINK, 'browser.run', { conversation: conv, profile: PROFILE, argv: ['read'] });
+  const second = sentFrom();
+  await R.client.ask(LINK, 'browser.run', { conversation: conv, profile: PROFILE, argv: ['read'] });
+  const third = sentFrom();
+  ok(first === undefined && second === undefined && JSON.stringify(third) === JSON.stringify(['conv-old-1', 'conv-older-1']),
+    'R1 + R7: a side whose line does not state «from» is never sent it; its answer that states the form is read, and the very next ask carries the conversation\'s earlier ids (newest first)', { first, second, third });
+}
+
 report();

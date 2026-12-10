@@ -129,9 +129,11 @@ function askVerdict({ body, offered = ASKS } = {}) {
   if (!GM.CONVERSATION_KEY_RE.test(key)) return { ok: false, code: 'bad_request', why: 'the asking conversation has no key' };
   // row B-98ea unit 3: «from» — the key this conversation had before its CLI replaced it (a lasting key of the same shape, never this key,
   // never a «webui:» one); any other value is no «from» (dropped, never a refusal: the ask itself stands)
-  const fromRaw = c && typeof c.from === 'string' ? c.from : '';
-  const from = fromRaw && fromRaw !== key && !fromRaw.startsWith('webui:') && GM.CONVERSATION_KEY_RE.test(fromRaw) ? fromRaw : null;
-  const conversation = { key, name: clean(c.name, CONVERSATION_NAME_MAX) || null, ...(from ? { from } : {}) };
+  // unit 3 M3 (主开发 r11207): «from» is the LIST of earlier ids, newest first (a single id read as a list of one); each a lasting key of the
+  // same shape, never this key, never repeated; at most GM.FROM_MAX kept (the newest). Any other entry is dropped, never a refusal
+  const fromList = c ? (Array.isArray(c.from) ? c.from : typeof c.from === 'string' ? [c.from] : []) : [];
+  const from = [...new Set(fromList.filter((k) => typeof k === 'string' && k !== key && !k.startsWith('webui:') && GM.CONVERSATION_KEY_RE.test(k)))].slice(0, GM.FROM_MAX);
+  const conversation = { key, name: clean(c.name, CONVERSATION_NAME_MAX) || null, ...(from.length ? { from } : {}) };
   if (b.ask === 'status' || b.ask === 'browser.profiles') return { ok: true, ask: b.ask, conversation };
   if (!PROFILE_ID_RE.test(String(b.profile || ''))) return { ok: false, code: 'bad_request', why: 'no profile id' };
   const v = PV.peerVerdict(b.argv);

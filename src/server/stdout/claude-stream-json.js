@@ -853,6 +853,8 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               const prev = session.forkedFrom || [];
               if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
               session.forkedFrom = prev;
+              // row B-98ea unit 3 M3: an implicit fork is a COPY of this same conversation (its id kept as copied from); a requested fork is not
+              require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork });
             }
             session.backendSessionId = msg.session_id;
             session.claudeSessionId = msg.session_id;
@@ -871,6 +873,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
                 agentNickname: session.agentNickname || '',
                 parentThreadId: session.parentThreadId || null,
                 forkedFrom: session.forkedFrom || null,
+                copiedFrom: session.copiedFrom || null,   // row B-98ea unit 3 M3: the ids this conversation was COPIED from (src/copied-from.js)
                 // the flag is DONE — re-listed, never left to the spread: a
                 // stale `true` came back from a restart as a pending fork whose
                 // OWN id then claimed nothing (src/claude-lock-capture.js)

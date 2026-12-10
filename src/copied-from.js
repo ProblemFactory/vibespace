@@ -1,0 +1,32 @@
+'use strict';
+// row B-98ea unit 3 M3 (主开发 r11206 / r11207, lane lg-vault-file): THE IDS A CONVERSATION WAS COPIED FROM — PURE.
+// A conversation's CLI can replace its id at a resume that COPIES it (a claude whose conversation another live claude holds locked mints
+// a new id; an ACP agent with no load starts a new session; codex may re-mint). The session then keeps, beside its forkedFrom (which also
+// records a FORK's parent and, for a codex thread read from its store, the whole fork chain — living conversations further up), the ids
+// it was COPIED from only: a requested fork's first id change is the fork, never a copy. A linked VibeSpace's owner reads them through
+// the ask's «from» (src/server/browser-peer-client.js): a conversation the owner left out stays out under its new id.
+
+/** at most this many earlier ids are kept a conversation (the newest) — the grant model reads the same bound (GM.FROM_MAX) */
+const COPIED_MAX = 8;
+const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+
+/** A conversation's id moved from `oldId` (the stream parser adopted a new one). `fork`: this change is a fork the person asked for —
+ *  its FIRST id change only (a later one in the same session is a copy). Otherwise the old id is kept as copied from. Mutates the session. */
+function noteIdChange(session, oldId, { forkRequested = false } = {}) {
+  if (!session || typeof session !== 'object' || typeof oldId !== 'string' || !oldId) return;
+  if (forkRequested && !session._forkAdopted) { session._forkAdopted = true; return; }
+  const was = Array.isArray(session.copiedFrom) ? session.copiedFrom.filter((x) => typeof x === 'string' && x) : [];
+  if (!was.includes(oldId)) was.push(oldId);
+  session.copiedFrom = was.slice(-COPIED_MAX);
+}
+
+/** The ids this conversation was copied from, NEWEST FIRST, as an ask states them: lasting keys only (never a «webui:» one), never
+ *  `key` itself, at most COPIED_MAX. None while the conversation's own key is a «webui:» one. */
+function copiedFromOf(session, key) {
+  if (!session || !key || /^webui:/.test(String(key)) || !Array.isArray(session.copiedFrom)) return [];
+  const out = [];
+  for (const x of session.copiedFrom.slice().reverse()) if (typeof x === 'string' && KEY_RE.test(x) && !/^webui:/.test(x) && x !== key && !out.includes(x)) out.push(x);
+  return out.slice(0, COPIED_MAX);
+}
+
+module.exports = { COPIED_MAX, noteIdChange, copiedFromOf };

@@ -134,7 +134,9 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     const v = PL.askVerdict({ body: req.body });
     if (!v.ok) return res.status(v.code === 'ask_unknown' ? 404 : 400).json({ ok: false, v: 1, code: v.code, ...(v.why ? { why: v.why } : {}) });
     if (v.ask === 'status') return res.json(PL.statusLine({ limits: LIMITS }));   // 主开发 r9071: by its ONE maker
-    if (v.ask === 'browser.profiles') return res.json(door.profiles({ link, conversation: v.conversation }));
+    // row B-98ea unit 3 R7 (主开发 r11206): every JSON answer STATES this side's forms — the asking side learns a form this side gained by its
+    // next ask, never only at the pair (a picture's answer is bytes: its form rides the status line it re-reads)
+    if (v.ask === 'browser.profiles') return res.json({ ...door.profiles({ link, conversation: v.conversation }), forms: [...PL.STATED_FORMS] });
     const a = await door.run({ link, conversation: v.conversation, profile: v.profile, argv: v.argv, snap: v.snap || null });   // r10717 (1): a part's own snapshot
     // r9069 (2): THE HAND-BACK THE ANSWER CARRIES is not lost on the way — put back on the holder's record when the answer cannot be sent
     // (the asking side's socket already gone); when the socket closes before the answer is finished, its arrival is not known: one line
@@ -145,7 +147,7 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     // row B-98ea unit 2d C4a (主开发 r9191 (10)): A PICTURE's ANSWER — its PNG as the body, its small line in ONE ASCII header (no note
     // rides it: the door never takes one for a picture)
     if (a && a.ok && Buffer.isBuffer(a.picture)) { res.status(200).set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store', [PL.PICTURE_HEADER]: PL.pictureHeader(a.line) }); return res.end(a.picture); }
-    res.status(a.ok ? 200 : 409).json(a);
+    res.status(a.ok ? 200 : 409).json(a && typeof a === 'object' ? { ...a, forms: [...PL.STATED_FORMS] } : a);   // R7: the forms beside every answer
   });
   // the doors' own parse refusals (over the bound, or no JSON): charged at the stranger gate, said by a code — never the hub's error page
   router.use((err, req, res, next) => {

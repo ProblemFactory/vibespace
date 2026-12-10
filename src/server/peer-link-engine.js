@@ -33,6 +33,8 @@ function askedOf(e) {
   if (!e || typeof e !== 'object' || !GM.CONVERSATION_KEY_RE.test(String(e.key || ''))) return null;
   const out = { key: String(e.key), name: askedName(e.name), first: Number(e.first) || 0, last: Number(e.last) || 0, verdict: e.verdict === 'admitted' ? 'admitted' : 'refused' };
   if (e.dead && typeof e.dead === 'object' && GM.CONVERSATION_KEY_RE.test(String(e.dead.now || ''))) out.dead = { at: Number(e.dead.at) || 0, now: String(e.dead.now) };
+  const from = (Array.isArray(e.from) ? e.from : []).filter((k) => typeof k === 'string' && GM.CONVERSATION_KEY_RE.test(k)).slice(0, GM.FROM_MAX);   // unit 3 M3: its earlier ids, as stated
+  if (from.length) out.from = from;
   return out;
 }
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -147,6 +149,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     for (const bk of holders) delete st.holders[bk];
     delete st.links[id];
     delete st.asked[id];   // row B-98ea unit 3: the asked list goes with its link
+    { const tm = landTimer.get(id); if (tm) { try { clearTimeout(tm); } catch { /* a stand-in timer */ } } landTimer.delete(id); landAt.delete(id); }   // R8: its two small maps too
     st.ended[l.proof] = { id, name: l.name, endedAt: now() };
     const keys = Object.keys(st.ended); if (keys.length > ENDED_MAX) for (const k of keys.sort((a, b) => st.ended[a].endedAt - st.ended[b].endedAt).slice(0, keys.length - ENDED_MAX)) delete st.ended[k];
     return { ok: true, holders, name: l.name, landed: persist('end') };
@@ -241,16 +244,16 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     if (!(wait > 0)) { land(); return; }
     landTimer.set(link, setTimer(land, wait));
   }
-  function noteAsk({ link, key, name = '', admitted = false, from = null } = {}) {
+  function noteAsk({ link, key, name = '', admitted = false, from = null } = {}) {   // unit 3 M3: `from` the list of earlier ids (a single id read as a list of one)
     try {
       if (state !== 'read' || !st.links[link] || !GM.CONVERSATION_KEY_RE.test(String(key || ''))) return false;
       const t = now(), k = String(key), list = Array.isArray(st.asked[link]) ? st.asked[link] : [];
       const i = list.findIndex((e) => e.key === k);
       const was = i >= 0 ? list[i] : null;
-      const e = { key: k, name: askedName(name) || (was ? was.name : ''), first: was ? was.first : t, last: t, verdict: admitted ? 'admitted' : 'refused' };   // a key that asks itself is not dead (its own ask clears the mark)
+      const fl = (Array.isArray(from) ? from : from == null ? [] : [from]).map(String).filter((f, i, all) => f && f !== k && !f.startsWith('webui:') && GM.CONVERSATION_KEY_RE.test(f) && all.indexOf(f) === i).slice(0, GM.FROM_MAX);   // the door's own cleaning again (askVerdict)
+      const e = { key: k, name: askedName(name) || (was ? was.name : ''), first: was ? was.first : t, last: t, verdict: admitted ? 'admitted' : 'refused', ...(fl.length ? { from: fl } : {}) };   // a key that asks itself is not dead (its own ask clears the mark)
       const next = [e, ...list.filter((x) => x.key !== k)];
-      const f = from == null ? '' : String(from);
-      if (f && f !== k && GM.CONVERSATION_KEY_RE.test(f)) { const j = next.findIndex((x) => x.key === f); if (j > 0 && !(next[j].dead && next[j].dead.now === k)) next[j] = { ...next[j], dead: { at: t, now: k } }; }
+      for (const f of fl) { const j = next.findIndex((x) => x.key === f); if (j > 0 && !(next[j].dead && next[j].dead.now === k)) next[j] = { ...next[j], dead: { at: t, now: k } }; }
       st.asked[link] = next.slice(0, ASKED_MAX);
       landAsked(link);
       return true;

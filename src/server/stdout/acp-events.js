@@ -122,6 +122,8 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
                 const prev = session.forkedFrom || [];
                 if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
                 session.forkedFrom = prev;
+                // row B-98ea unit 3 M3: a requested fork's FIRST change is the fork; a new session at a resume (no load) is a copy
+                require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });
               }
               session.backendSessionId = msg.sessionId;
               session.claudeSessionId = null;
@@ -140,6 +142,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
                 name: session.name, cwd: session.cwd, backend: session.backend,
                 backendSessionId: session.backendSessionId, claudeSessionId: null,
                 forkedFrom: session.forkedFrom || null,
+                copiedFrom: session.copiedFrom || null,   // row B-98ea unit 3 M3 (src/copied-from.js)
                 permissionMode: session._permissionMode || null, effort: session._effort || null,
                 createdAt: session.createdAt, webuiSessionId: id, mode: session.mode,
               }, { durable: true, whole: true });   // r3141: a whole record from the live conversation (restates a torn one)

@@ -1849,6 +1849,7 @@ function restoreSessions() {
       agentNickname: meta.agentNickname || '',
       parentThreadId: meta.parentThreadId || null,
       forkedFrom: meta.forkedFrom || null,
+      copiedFrom: Array.isArray(meta.copiedFrom) ? meta.copiedFrom.slice() : null,   // row B-98ea unit 3 M3: the ids it was copied from, kept across a restart
       _modelLocked: !!meta.modelLocked,
       _lockedModel: meta.lockedModel || null,
       _lockedContext: require('../lock-context.js').lockContextOf(meta.lockedContext),   // B-6c55
@@ -1981,7 +1982,7 @@ function restoreSessions() {
     if (m && m.cwd) s.cwd = m.cwd;
     delete s._codexPicking;
     if (s.backendSessionId && s.sockName) {
-      try { writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }, { durable: true }); } catch {}
+      try { const ch = { name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }; if (patchSessionMeta) patchSessionMeta(s.sockName, ch, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }, { durable: true }); } catch {}   // r10208: patched OFF the loop (durable); the one-read write for a caller with no patch
     }
     return !!s.backendSessionId;
   };
@@ -2010,15 +2011,7 @@ function restoreSessions() {
           // no create-time baseline here — refuse clearly-stale threads (the
           // same startedAt window the claude lock guard uses)
           if (matched && (Number(matched.startedAt) || 0) > (s.createdAt || 0) - 5000) {
-            s.backendSessionId = matched.backendSessionId || matched.sessionId || null;
-            s.claudeSessionId = null;
-            require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
-            if (matched.name) s.name = matched.name;
-            if (matched.cwd) s.cwd = matched.cwd;
-            if (s.backendSessionId && s.sockName) {
-              try { const ch = { name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }; if (patchSessionMeta) patchSessionMeta(s.sockName, ch, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }, { durable: true }); } catch {}   // r10208: patched OFF the loop (durable); the one-read write for a caller with no patch
-              changed = true;
-            }
+            if (adoptRestoredThread(id, s, matched.backendSessionId || matched.sessionId || null, matched)) changed = true;
           }
         } catch {}
         if (!s.backendSessionId) missing = true;

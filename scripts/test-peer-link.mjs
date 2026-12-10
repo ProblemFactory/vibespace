@@ -176,12 +176,39 @@ console.log('⑥ row B-98ea unit 3 (主开发 r11081): «from» — the key a co
 {
   const base = { v: 1, ask: 'browser.profiles', conversation: { key: 'conv-b-new', name: 'Copy' } };
   const v1 = PL.askVerdict({ body: { ...base, conversation: { ...base.conversation, from: 'conv-b-old' } } });
-  ok(v1.ok && v1.conversation.from === 'conv-b-old' && v1.conversation.key === 'conv-b-new', 'an ask\'s «from» (a lasting key of the same shape) is read with the conversation', v1);
+  const vL = PL.askVerdict({ body: { ...base, conversation: { ...base.conversation, from: ['conv-b-old', 'conv-b-new', 'webui:x', 'conv-b-older', 'conv-b-old'] } } });
+  ok(v1.ok && JSON.stringify(v1.conversation.from) === JSON.stringify(['conv-b-old']) && v1.conversation.key === 'conv-b-new' && JSON.stringify(vL.conversation.from) === JSON.stringify(['conv-b-old', 'conv-b-older']), 'an ask\'s «from» is read as the LIST of earlier ids (a single id a list of one; its own key, a webui one and a repeat dropped; newest first kept)', { v1, vL });
   const drops = [['its own key', 'conv-b-new'], ['a webui: key (no lasting id)', 'webui:sess-1-2'], ['a key of another shape', '-x y'], ['not text', 42]].map(([what, from]) => [what, PL.askVerdict({ body: { ...base, conversation: { ...base.conversation, from } } })]);
   ok(drops.every(([, r]) => r.ok && r.conversation.from === undefined), `any other «from» is NO from — dropped, never a refusal (the ask itself stands): ${drops.map(([w]) => w).join(', ')}`, drops);
   const pl = PL.pairLine({ link: 'pl-1a2b3c4d', name: 'A' }), stl = PL.statusLine({});
   ok(pl.forms.includes('from') && stl.forms.includes('from') && PL.PICTURE_FORMS.every((f) => pl.forms.includes(f) && stl.forms.includes(f)), 'both lines STATE the form «from» beside the picture\'s (an asking side sends it only to a side that states it)', { pair: pl.forms, status: stl.forms });
   ok(PL.readPairLine(pl).forms.includes('from') && PL.readStatusLine(stl).forms.includes('from'), 'the asking side\'s readers keep the stated form');
+}
+
+console.log('⑦ row B-98ea unit 3\'s follow (主开发 r11207 M3, R1): «from» is COPIES ONLY — src/copied-from.js, kept at each harness\'s id change');
+{
+  const CF = require(path.join(REPO, 'src/copied-from.js'));
+  const copied = {}; CF.noteIdChange(copied, 'id-a'); CF.noteIdChange(copied, 'id-b');
+  const forked = { _forkRequested: true }; CF.noteIdChange(forked, 'parent-1', { forkRequested: true }); const forkedFirst = forked.copiedFrom; CF.noteIdChange(forked, 'own-1', { forkRequested: true });
+  const storeChain = { forkedFrom: ['grand-1', 'parent-1'] };   // a codex thread read from its store: the WHOLE fork chain (living conversations)
+  const many = {}; for (let i = 0; i < 11; i++) CF.noteIdChange(many, `id-${i}`);
+  ok(JSON.stringify(CF.copiedFromOf(copied, 'id-c')) === JSON.stringify(['id-b', 'id-a']) && forkedFirst === undefined && JSON.stringify(CF.copiedFromOf(forked, 'own-2')) === JSON.stringify(['own-1']) && CF.copiedFromOf(storeChain, 'id-x').length === 0 && CF.copiedFromOf(copied, 'webui:sess-1').length === 0 && CF.copiedFromOf(many, 'id-z').length === CF.COPIED_MAX && CF.copiedFromOf(many, 'id-z')[0] === 'id-10' && !CF.copiedFromOf(copied, 'id-b').includes('id-b'),
+    'R1: the ids a conversation was COPIED from, newest first — a requested fork\'s FIRST change is the fork (its parent never in the list), a later change of the same session a copy; a codex store\'s fork chain (living conversations further up) never read; none for a webui key; the newest eight; never its own key', { copied: copied.copiedFrom, forked: forked.copiedFrom, many: many.copiedFrom });
+  // each harness that records a chain marks its change by the rule (its own call site, read): claude's implicit fork is a copy; codex's and
+  // ACP's a requested fork's first change the fork
+  const site = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  const sites = [['src/server/stdout/claude-stream-json.js', "noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork })"], ['src/server/stdout/codex-events.js', "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested })"], ['src/server/stdout/acp-events.js', "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested })"]];
+  const missing = sites.filter(([f, line]) => site(f).split(line).length !== 2);
+  const metas = ['src/server/stdout/claude-stream-json.js', 'src/server/stdout/codex-events.js', 'src/server/stdout/acp-events.js', 'src/ws-create.js'].filter((f) => !/copiedFrom: session\.copiedFrom \|\| null/.test(site(f)));
+  ok(missing.length === 0 && metas.length === 0 && /copiedFrom: Array\.isArray\(meta\.copiedFrom\)/.test(site('src/server/boot-restore.js')) && /CF\.copiedFromOf\(f\.session, key\)/.test(site('src/routes/browser.js')),
+    'R1: every harness that records a chain (claude, codex, ACP) marks its id change by the rule at its one site; the meta keeps the list through a restart; the ask states it through copiedFromOf', { missing, metas });
+  const M7 = mutantCopies('copied-from', REPO);
+  try {
+    const src7 = fs.readFileSync(path.join(REPO, 'src/copied-from.js'), 'utf8');
+    const CFx = M7.load('src/copied-from.js', anchored(src7, "  if (forkRequested && !session._forkAdopted) { session._forkAdopted = true; return; }\n", '', 'fork-as-copy'), 'fork-as-copy');
+    const fx = { _forkRequested: true }; CFx.noteIdChange(fx, 'parent-1', { forkRequested: true });
+    ok(JSON.stringify(CFx.copiedFromOf(fx, 'own-1')) === JSON.stringify(['parent-1']), 'RED (a copy that takes a fork for a copy): the fork\'s PARENT — a living conversation — is stated as «from» and would leave it out wrongly; the leg above would be red');
+  } finally { try { fs.rmSync(M7.dir, { recursive: true, force: true }); } catch { } }
 }
 
 fs.rmSync(DIR, { recursive: true, force: true });

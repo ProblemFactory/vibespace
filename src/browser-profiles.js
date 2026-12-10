@@ -1897,7 +1897,7 @@ function exceptedRefusal({ label = '' } = {}) {
  *   an owner shape this release cannot judge ⇒ not_owner (fail closed)
  * A PIN IS NEVER AN INPUT HERE — the user's pick wrote the list (keeper.setPin); ruling A (4)'s dated pin is gone.
  */
-function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, nameOf = null, peer = null } = {}) {   // the chain's cure (B): + nameOf (the store's belted name door)   // lane lg-group-parents U3b: + the ancestors of taskIds
+function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, nameOf = null, peer = null, from = null } = {}) {   // row B-98ea unit 3 M3: + a linked caller's «from» (its earlier ids at copying resumes; the model alone reads it)   // the chain's cure (B): + nameOf (the store's belted name door)   // lane lg-group-parents U3b: + the ancestors of taskIds
   if (!profile) return { ok: false, code: 'not-found', error: 'no such profile' };
   const K = parentKeyOf(String(browserKey || ''));
   // row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919): a LINKED caller — `peer` = its link id, `conversationKeys` = the key that linked
@@ -1915,7 +1915,7 @@ function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [],
   // maps its browser key to them; one it cannot map is judged by its browser key itself (every conversation may ⇒ it may) —
   // and its live Task Groups, minus the members the user left out
   const keys = (Array.isArray(conversationKeys) ? conversationKeys : []).filter(Boolean).map(String);
-  const v = GM.admits([row], linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable });
+  const v = GM.admits([row], linked ? { peer, conversationKeys: keys, ...(Array.isArray(from) ? { from } : {}) } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable });
   if (v.ok) return v.via === 'peer' ? { ok: true, via: 'peer' } : v.via === 'everyone' ? { ok: true, via: 'all' } : v.via === 'conversation' ? { ok: true, via: 'conversation' } : { ok: true, via: 'task', taskId: v.entry.id, ...(v.inherited ? { inherited: true, through: GM.lineageWords(v, nameOf) } : {}) };   // the chain's cure (B): «through its parent Task Group X»
   if (v.code === 'groups_unreadable') return groupsUnreadableRefusal({ label: profile.label });
   // the chain's cure (B): a refusal the lineage decided says so — an exception reached through a parent, a «仅本组» entry that held a child out
@@ -2449,7 +2449,10 @@ function peerFactsOf(p) {
   if (!p || typeof p !== 'object') return null;
   const link = String(p.link || ''), key = String(p.key || '');
   if (!GM.PEER_LINK_RE.test(link) || !key || key.length > 200 || /[\u0000-\u001f]/.test(key)) return null;
-  return { link, key, name: typeof p.name === 'string' ? p.name.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120) : '' };
+  // row B-98ea unit 3 M3: the earlier ids that linked VibeSpace states for this conversation (copies only), kept with the facts so the
+  // keeper's re-judge reads what the door read; the grant model reads them, and only for a peer exception
+  const from = (Array.isArray(p.from) ? p.from : []).filter((k, i, all) => typeof k === 'string' && GM.CONVERSATION_KEY_RE.test(k) && !k.startsWith('webui:') && k !== key && all.indexOf(k) === i).slice(0, GM.FROM_MAX);   // the model's own cleaning (never a «webui:» key, no doubles)
+  return { link, key, name: typeof p.name === 'string' ? p.name.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120) : '', ...(from.length ? { from } : {}) };
 }
 /** The lease's own linked facts (its holder is a linked VibeSpace's conversation), or null. */
 function leasePeerOf(l) { return l && l.peer ? peerFactsOf(l.peer) : null; }
@@ -2458,7 +2461,7 @@ function decideAttach({ profile, leases, browserKey, sessionId, now = 0, taskIds
   // through mayAttach, the key its VibeSpace states; never the session-table road («All agents» admits no linked holder)
   const pf = peer === null || peer === undefined ? null : peerFactsOf(peer);
   if ((peer !== null && peer !== undefined) && !pf) return { ok: false, code: 'bad_peer', error: 'a linked holder\'s facts do not read (its link id or its conversation key) — nothing is attached' };
-  const may = pf ? mayAttach(profile, { browserKey, conversationKeys: [pf.key], peer: pf.link }) : mayAttach(profile, { browserKey, conversationKeys, taskIds, inheritedTaskIds, groupsUnreadable });   // lane grants-unify: the caller's conversation keys (the store names conversations by them)
+  const may = pf ? mayAttach(profile, { browserKey, conversationKeys: [pf.key], peer: pf.link, from: pf.from || null }) : mayAttach(profile, { browserKey, conversationKeys, taskIds, inheritedTaskIds, groupsUnreadable });   // lane grants-unify: the caller's conversation keys (the store names conversations by them)
   if (!may.ok) return may;
   if (!isBrowserKey(browserKey) && !isChildKey(browserKey)) return { ok: false, code: 'bad-request', error: 'a lease needs a browser key' };
   const existing = findLease(leases, profile.id, browserKey);

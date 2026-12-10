@@ -126,7 +126,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     return null;
   }
   /** a conversation's admission to ONE profile by its link's entries (commit 1's rule) — the same answer for unknown and refused */
-  const admitted = (k, profileId, link, key) => { const p = k.profile(String(profileId || '')); return !!p && B.mayAttach(p, { browserKey: null, conversationKeys: [key], peer: link }).ok; };
+  const admitted = (k, profileId, link, key, from = null) => { const p = k.profile(String(profileId || '')); return !!p && B.mayAttach(p, { browserKey: null, conversationKeys: [key], peer: link, from }).ok; };   // unit 3 M3: + the asker's «from» (the model reads it for a peer exception only)
   /** row B-98ea unit 3 (主开发 r11081 R1): THE ASK NOTED on its link's asked list AFTER its verdict — never awaited, never an input of the
    *  verdict; a list that cannot be kept changes no answer (the engine's own guard, and this one) */
   const noteAsk = (link, conversation, ok) => { try { if (typeof engine.noteAsk === 'function') engine.noteAsk({ link, key: conversation.key, name: conversation.name || '', admitted: !!ok, from: conversation.from || null }); } catch { /* the verdict stands */ } };
@@ -137,7 +137,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     armUse();
     let ids = []; try { ids = k.namedIds() || []; } catch { ids = []; }
     const out = [];
-    for (const id of ids) { if (!admitted(k, id, link.id, conversation.key)) continue; const p = k.profile(id); if (p) out.push({ id: p.id, label: String(p.label || '').slice(0, 80) }); }
+    for (const id of ids) { if (!admitted(k, id, link.id, conversation.key, conversation.from || null)) continue; const p = k.profile(id); if (p) out.push({ id: p.id, label: String(p.label || '').slice(0, 80) }); }
     noteAsk(link.id, conversation, out.length > 0);   // row B-98ea unit 3: admitted = some profile here admits it
     return { ok: true, v: 1, profiles: out };
   }
@@ -174,12 +174,12 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     const r = R(); if (!r) return no('peer_unavailable');   // this tree's browser route does not export its bracket
     const pv = PV.peerVerdict(argv);   // THE PURE VERB TABLE AGAIN: this side never trusts the door's own check (askVerdict ran it)
     if (!pv.ok) return no(pv.code || 'peer_verb_refused', pv.why ? { why: pv.why } : {});
-    const allowed = admitted(k, profileId, link.id, conversation.key);
+    const allowed = admitted(k, profileId, link.id, conversation.key, conversation.from || null);
     noteAsk(link.id, conversation, allowed);   // row B-98ea unit 3: the asked list, after the verdict (never awaited)
     if (!allowed) return no('not_granted');   // the row judged NOW; unknown and refused alike
     const road0 = k.peerRoadOf(profileId, PROBE_KEY);
     if (!road0.ok) return no(road0.code, { why: road0.why });
-    const facts = { link: link.id, key: conversation.key, name: conversation.name || '' };
+    const facts = { link: link.id, key: conversation.key, name: conversation.name || '', ...(Array.isArray(conversation.from) && conversation.from.length ? { from: conversation.from.slice() } : {}) };   // unit 3 M3: the lease keeps what the door read
     const h = await engine.holderFor(facts);
     if (!h.ok) return no(h.code, h.cap ? { cap: h.cap } : {});
     const bk = h.browserKey;
@@ -192,7 +192,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     // 主开发 r7319 M4: THE LINK AND ITS HOLDER STILL STAND and the row admits NOW — asked after the attach (End link pressed while the
     // browser starts) and again before the answer (End link pressed while the command ran): else the lease is detached and the
     // answer is the ended word with NO output
-    const stands = () => { const ho = typeof engine.holderOf === 'function' ? engine.holderOf(bk) : null; return !!ho && ho.link === link.id && ho.key === conversation.key && admitted(k, profileId, link.id, conversation.key); };
+    const stands = () => { const ho = typeof engine.holderOf === 'function' ? engine.holderOf(bk) : null; return !!ho && ho.link === link.id && ho.key === conversation.key && admitted(k, profileId, link.id, conversation.key, conversation.from || null); };   // unit 3 M3: the same «from» as the verdict
     const ended = () => { try { if ((k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) k.detach({ profileId, browserKey: bk, by: 'user' }); } catch { /* the lease goes at the reconcile */ } return no('grant_ended'); };
     let armed = false, f = null;
     try {

@@ -132,6 +132,8 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               const prev = session.forkedFrom || [];
               if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
               session.forkedFrom = prev;
+              // row B-98ea unit 3 M3: a requested fork's FIRST change is the fork; any other change of this session's thread is a copy
+              require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });
             }
             session.backendSessionId = nextThreadId;
             session.claudeSessionId = null;
@@ -175,6 +177,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               agentNickname: session.agentNickname || '',
               parentThreadId: session.parentThreadId || null,
               forkedFrom: session.forkedFrom || null,
+              copiedFrom: session.copiedFrom || null,   // row B-98ea unit 3 M3 (src/copied-from.js)
               permissionMode: session._permissionMode || null,
               effort: session._effort || null,
               // …AND WHICH FACT IT IS (B-6b6d round 3). This consumer AUTHORS

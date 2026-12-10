@@ -103,10 +103,40 @@ console.log('① the row is judged first');
   const b = await d.run({ link: LINK, conversation: CONV, profile: 'bp-0000ffff', argv: ARGV });
   ok(!a.ok && a.code === 'not_granted' && !b.ok && b.code === 'not_granted' && JSON.stringify(Object.keys(a)) === JSON.stringify(Object.keys(b)) && w.asked.holders === 0 && w.asked.attach.length === 0, 'a profile its link\'s entries do not admit («All agents» there) and an unknown profile hear the SAME not_granted — and NO holder is minted', { a, b, asked: w.asked });
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
-  const RED = anchored(SRC, "    const allowed = admitted(k, profileId, link.id, conversation.key);\n    noteAsk(link.id, conversation, allowed);   // row B-98ea unit 3: the asked list, after the verdict (never awaited)\n    if (!allowed) return no('not_granted');   // the row judged NOW; unknown and refused alike\n", '', 'the holder minted before the verdict');   // row B-98ea unit 3: the verdict's three lines (the ask noted after it)
+  const RED = anchored(SRC, "    const allowed = admitted(k, profileId, link.id, conversation.key, conversation.from || null);\n    noteAsk(link.id, conversation, allowed);   // row B-98ea unit 3: the asked list, after the verdict (never awaited)\n    if (!allowed) return no('not_granted');   // the row judged NOW; unknown and refused alike\n", '', 'the holder minted before the verdict');   // row B-98ea unit 3: the verdict's three lines (the ask noted after it)
   const wr = world();
   const rr = await doorOf(wr, M.load('src/server/browser-peer-door.js', RED, 'mint-first')).run({ link: LINK, conversation: CONV, profile: OTHER, argv: ARGV });
   ok(wr.asked.holders === 1, 'RED (a door without the row\'s verdict first): a holder is minted for a caller the row refuses', { rr, asked: wr.asked });
+}
+
+console.log('①b row B-98ea unit 3 R6 (主开发 r11206): THE ASK NOTED on its link\'s list AFTER its verdict — the same verdict; a note that throws changes nothing');
+{
+  const NSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  /** one ask through a stand-in engine whose noteAsk does `noteBy`: the order of the row's read and the note, what was noted, the answer */
+  const askWith = async (noteBy, profile, { verb = 'run', mod = PD } = {}) => {
+    const w = world(); const seq = [], noted = [];
+    const prof = w.keeper.profile; w.keeper.profile = (id) => { seq.push('judge'); return prof(id); };
+    if (noteBy) w.engine.noteAsk = (o) => { seq.push('note'); noted.push({ ...o, holdersThen: w.asked.holders, attachThen: w.asked.attach.length }); if (noteBy === 'throw') throw new Error('the list cannot be kept'); };
+    const d = doorOf(w, mod), conversation = { ...CONV, from: ['conv-b-0'] };
+    let a;
+    try { a = verb === 'run' ? await d.run({ link: LINK, conversation, profile, argv: ARGV }) : d.profiles({ link: LINK, conversation }); } catch (e) { a = { threw: String(e && e.message) }; }
+    return { a, seq, noted };
+  };
+  const view = (a) => JSON.stringify([a.ok, a.code, a.exit, a.lease, a.out, a.profiles, a.threw]);
+  const yes = await askWith('note', PID), no1 = await askWith('note', OTHER), lst = await askWith('note', null, { verb: 'profiles' });
+  const n = yes.noted[0] || {}, m = no1.noted[0] || {}, l = lst.noted[0] || {};
+  ok(yes.noted.length === 1 && n.link === LINK.id && n.key === CONV.key && n.name === CONV.name && n.admitted === true && JSON.stringify(n.from) === '["conv-b-0"]' && n.holdersThen === 0 && n.attachThen === 0 && yes.seq.indexOf('judge') > -1 && yes.seq.indexOf('judge') < yes.seq.indexOf('note') && yes.a.ok === true,
+    'browser.run: the ask is noted ONCE, AFTER the row\'s verdict and before any holder or attach — its link, key, name, «from», and admitted', { noted: yes.noted, seq: yes.seq });
+  ok(no1.noted.length === 1 && m.admitted === false && no1.a.code === 'not_granted' && l.admitted === true && lst.noted.length === 1 && Array.isArray(lst.a.profiles) && lst.a.profiles.length === 1,
+    'a refused ask is noted as refused; browser.profiles notes ONE ask, admitted when some profile here admits it', { refused: no1.noted, profiles: lst.noted });
+  const plainY = await askWith(null, PID), plainN = await askWith(null, OTHER), plainL = await askWith(null, null, { verb: 'profiles' });
+  const thrY = await askWith('throw', PID), thrN = await askWith('throw', OTHER), thrL = await askWith('throw', null, { verb: 'profiles' });
+  ok(view(yes.a) === view(plainY.a) && view(no1.a) === view(plainN.a) && view(lst.a) === view(plainL.a), 'THE SAME VERDICT: each answer is the answer of a door with no list at all', { yes: view(yes.a), plain: view(plainY.a) });
+  ok(thrY.noted.length === 1 && view(thrY.a) === view(plainY.a) && view(thrN.a) === view(plainN.a) && view(thrL.a) === view(plainL.a), 'A NOTE THAT THROWS CHANGES NOTHING: the three answers stand as they were', { run: view(thrY.a), refused: view(thrN.a), profiles: view(thrL.a) });
+  const BARE = MC4(NSRC, "  const noteAsk = (link, conversation, ok) => { try { if (typeof engine.noteAsk === 'function') engine.noteAsk({ link, key: conversation.key, name: conversation.name || '', admitted: !!ok, from: conversation.from || null }); } catch { /* the verdict stands */ } };\n",
+    "  const noteAsk = (link, conversation, ok) => { if (typeof engine.noteAsk === 'function') engine.noteAsk({ link, key: conversation.key, name: conversation.name || '', admitted: !!ok, from: conversation.from || null }); };\n", 'note-unguarded');
+  const red = await askWith('throw', PID, { mod: BARE }), redL = await askWith('throw', null, { verb: 'profiles', mod: BARE });
+  ok(view(red.a) !== view(plainY.a) && view(redL.a) !== view(plainL.a), 'RED (a copy whose note is not guarded): a note that throws takes the ask with it — the leg above would be red', { run: view(red.a), profiles: view(redL.a) });
 }
 
 console.log('② the scope road only');
