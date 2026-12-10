@@ -10,7 +10,8 @@
 //     use it yet.», or who and who not — and «Choose…» opens THE principal picker (its All-agents row, its «除了»), one save through the
 //     grants store's one writer. Nothing of waking here (U5). Under it: a plain command also works; this choice does not decide it.
 //   · THE RECORD — «Runs through VibeSpace's command»: the row's newest lines (when, who, the verdict by its code in words) — no word of
-//     the command; a direct run of the tool leaves no line.
+//     the command; a direct run of the tool leaves no line. ONE request a redraw answers every row from ONE whole pass of the ring
+//     (主开发 r10989 MUST 2); «none» said once (P1); a record not read is said so, never drawn as empty (MUST 3).
 //   · THE FORM («Declare a connection…» / «Edit…») — the model's own fields; a refused field is said beside it in the model's words; the
 //     names sentence under the plain names; a held-back name's note beside it, and its ✕ takes it out of the declaration.
 //   · THE SWITCH OFF — the list as it is, read-only, and one sentence; no control that would only refuse. A store not read — its hold's
@@ -22,7 +23,8 @@ import { btn, el, icon } from './channel-chrome.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { rowToPick, pickToRow, exceptRemoved } from './principal-picker-model.js';
-import { enterSubmits } from './chat-enter-keys.js';   // Enter that an input method does not own (test-enter-census)
+import { enterSubmits } from './chat-enter-keys.js';
+import { recordState, rowRecord, whoState, grantRefusalKind } from './connections-dialog-model.js';   // r10989: the reads' three states, the grant's own refusal words   // Enter that an input method does not own (test-enter-census)
 
 const call = (method, url, body) => fetchJson(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const at = (ms) => (Number.isFinite(ms) ? stampAt(ms, { words: true }) : '');
@@ -62,6 +64,20 @@ function verdictWords(v) {
   if (v === 'approval_needed') return t('refused: signed out');
   if (v === 'value_held_back') return t('refused: a value held back');
   return t('refused ({code})', { code: String(v) });
+}
+/** a grant save's refusal in the GRANTS store's own words (主开发 r10989 MUST 1) — never the connections store's table above;
+ *  a code no kind knows is said as the server said it */
+function grantRefusalWords(a) {
+  switch (grantRefusalKind(a)) {
+    case 'not_saved': return t('Not saved: nothing changed. Press Save again.');
+    case 'grants_unread': return t('Who may use what could not be read: nothing was saved.');
+    case 'connections_unread': return t('The declared connections could not be read: nothing was saved.');
+    case 'off': return t('The Connections switch was turned off meanwhile: nothing was saved.');
+    case 'gone': return t('This connection is no longer declared: nothing was saved.');
+    case 'list_changed': return t('The list changed meanwhile: open «Choose…» again.');
+    case 'unavailable': return t('Who may use what cannot be written right now: nothing was saved.');
+    default: return (a && (a.error || a.why)) || t('That did not go through.');
+  }
 }
 const whoWords = (l) => l.who || (l.job ? t('a background job VibeSpace cannot name now') : t('a conversation not running now'));
 /** a held-back name's note: which name, why, since when — never the value */
@@ -107,7 +123,7 @@ function whoDialog(app, row, stored, done) {
       const picked = pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow });
       const removeExcept = exceptRemoved(held, exNow).map((k) => principalKeyOf(k, drawn)).filter(Boolean);
       const a = await call('PUT', `/api/connections/${encodeURIComponent(row.id)}/grant`, { to: picked.to, except: picked.except, ...(removeExcept.length ? { removeExcept } : {}) });
-      if (!a || !a.ok) { refusal.textContent = refusalWords(a); refusal.hidden = false; showToast(refusal.textContent, { type: 'error' }); return false; }
+      if (!a || !a.ok) { refusal.textContent = grantRefusalWords(a); refusal.hidden = false; showToast(refusal.textContent, { type: 'error' }); return false; }
       start = stateOf();
       shell.close();
       done(t('Saved: who may use it.'));
@@ -234,7 +250,8 @@ function formDialog(row, done) {
   return shell;
 }
 
-/** one connection's row: its words, its three presses (the switch on), who may use it, its record */
+/** one connection's row: its words, its three presses (the switch on), who may use it, its record — each read in its three states
+ *  (r10989 MUST 3: read and none, read and some, NOT READ said in place of the sentence, with no press that would act on it) */
 function drawRow(app, r, ctx) {
   const row = el('div', 'connection-row'); row.dataset.id = r.id;
   const head = el('div', 'connection-row-head');
@@ -242,9 +259,8 @@ function drawRow(app, r, ctx) {
   const chip = el('span', 'connection-chip' + (r.lastReading && r.lastReading.signedIn === false ? ' signed-out' : r.lastReading && r.lastReading.signedIn === true ? ' signed-in' : ''), chipWords(r));
   head.append(chip);
   row.append(head);
-  const lines = ctx.lines.filter((l) => l.connection === r.id);
-  const used = lines.find((l) => l.verdict === 'used');
-  row.append(el('div', 'bnew-hint connection-last-used', used ? t('Last used {when} by {who}', { when: at(used.at), who: whoWords(used) }) : t('No run through VibeSpace’s command yet.')));
+  const rec = rowRecord(ctx.record, r.id);   // r10989 MUST 2: the route's ONE whole pass — «none» only of a connection read whole
+  if (rec.kind === 'some') row.append(el('div', 'bnew-hint connection-last-used', rec.lastUsed ? t('Last used {when} by {who}', { when: at(rec.lastUsed.at), who: whoWords(rec.lastUsed) }) : t('Not used yet.')));
   for (const h of Array.isArray(r.heldBack) ? r.heldBack : []) row.append(el('div', 'connection-held', heldWords(h)));
   if (Array.isArray(r.heldBack) && r.heldBack.length) row.append(el('div', 'bnew-hint connection-held-do', ctx.canAct ? t('Take the name out of the declaration (Edit…), or change the value VibeSpace runs with; the note goes by itself at the next run whose value reads plain.')
     : t('Change the value VibeSpace runs with, or — once the Connections switch is on again — take the name out of the declaration (Edit…); the note goes by itself at the next run whose value reads plain.')));   // the switch off: no «Edit…» is drawn — the value first, the declaration after the switch
@@ -269,31 +285,41 @@ function drawRow(app, r, ctx) {
     );
     row.append(acts);
   }
-  // WHO MAY USE IT — in words; «Choose…» the picker (the switch on)
+  // WHO MAY USE IT — in words, from the grants mirror ONCE IT IS IN; «Choose…» the picker (the switch on, the mirror read)
+  const ws = whoState(ctx.grants, ctx.grantOf(r.id));
   const who = el('div', 'connection-who');
-  who.append(el('div', 'connection-who-title', t('Who may use it')), el('div', 'connection-who-words', whoSentence(ctx.grantOf(r.id), app)));
-  if (ctx.canAct) who.append(btn(t('Choose…'), () => whoDialog(app, r, ctx.grantOf(r.id), (ok) => say({ ok: true }, ok)), 'connection-who-choose'));
+  who.append(el('div', 'connection-who-title', t('Who may use it')), el('div', 'connection-who-words' + (ws.kind === 'unread' ? ' connection-who-unread' : ''),
+    ws.kind === 'unread' ? t('Who may use it could not be read.') : ws.kind === 'loading' ? t('Who may use it is not read yet.') : ws.kind === 'nobody' ? t('No conversation may use it yet.') : whoSentence(ws.stored, app)));
+  if (ctx.canAct && (ws.kind === 'nobody' || ws.kind === 'some')) who.append(btn(t('Choose…'), () => whoDialog(app, r, ctx.grantOf(r.id), (ok) => say({ ok: true }, ok)), 'connection-who-choose'));
   who.append(el('div', 'bnew-hint', t('A plain command also works here; this choice does not decide it.')));
   row.append(who);
-  // THE RECORD — the newest lines of this row; no word of the command
-  const rec = el('div', 'connection-record');
-  rec.append(el('div', 'connection-record-title', t('Runs through VibeSpace’s command')), el('div', 'bnew-hint', t('A direct run of the tool leaves no line here.')));
-  const shown = lines.slice(0, 5);
-  if (!shown.length) rec.append(el('div', 'bnew-hint connection-record-none', t('No line yet.')));
-  for (const l of shown) rec.append(el('div', 'connection-record-line', t('{when} — {who} — {verdict}', { when: at(l.at), who: whoWords(l), verdict: verdictWords(l.verdict) })));
-  row.append(rec, said);
+  // THE RECORD — this row's newest lines; no word of the command; «none» said ONCE (r10989 P1), NOT READ said as such
+  const recEl = el('div', 'connection-record');
+  recEl.append(el('div', 'connection-record-title', t('Runs through VibeSpace’s command')), el('div', 'bnew-hint', t('A direct run of the tool leaves no line here.')));
+  if (rec.kind === 'unread') recEl.append(el('div', 'bwho-refusal connection-record-unread', t('The record could not be read right now.')));   // said ONCE — the route's words would only repeat it (picture u4f-3)
+  else if (rec.kind === 'none') recEl.append(el('div', 'bnew-hint connection-record-none', t('No run through VibeSpace’s command yet.')));
+  else for (const l of rec.lines) recEl.append(el('div', 'connection-record-line', t('{when} — {who} — {verdict}', { when: at(l.at), who: whoWords(l), verdict: verdictWords(l.verdict) })));
+  row.append(recEl, said);
   return row;
 }
 
 export function openConnectionsDialog(app) {
   const ss = getStateSync();
   const kept = new Map();   // row id → the last answer a press got here (never erased by a redraw)
-  let live = true, lines = [];
+  let live = true, gen = 0, frameT = null;
+  let mirror = ss ? 'loading' : 'failed';   // the grants mirror: 'loading' until its start answers, 'in', or 'failed' (r10989 MUST 3)
   const onAny = () => { refresh(); };
-  const onMsg = (m) => { if (m && m.type === 'connection-record') refresh(); };
+  // r10989 S1: an agent's loop does not drive the page — the record's frames coalesce to ONE re-read a second at most
+  const onMsg = (m) => { if (m && m.type === 'connection-record' && !frameT) frameT = setTimeout(() => { frameT = null; refresh(); }, 1000); };
+  const onSwitch = () => { refresh(); };   // r10989 S4: the switch going off while the dialog is open redraws it
   // one subject: the declared connections — ONE dialog lists them all
   const shell = createModalShell({ id: 'connections-dialog', opener: 'person', title: t('Connections'), dialogClass: 'bwho-dialog connections-dialog', kind: 'form',
-    onClose: () => { live = false; try { ss?.off?.('connections', '*', onAny); ss?.off?.('grants', '*', onAny); } catch { } try { app?.ws?.offGlobal?.(onMsg); } catch { } } });
+    onClose: () => {
+      live = false; if (frameT) { clearTimeout(frameT); frameT = null; }
+      try { ss?.off?.('connections', '*', onAny); ss?.off?.('grants', '*', onAny); } catch { }
+      try { app?.ws?.offGlobal?.(onMsg); } catch { }
+      try { app?.settings?.off?.('connections.cliLogins', onSwitch); } catch { }
+    } });
   if (shell.raised) return shell;
   const intro = el('div', 'bnew-hint connections-intro', t('A connection is a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in.'));
   const list = el('div', 'connections-list');
@@ -301,22 +327,26 @@ export function openConnectionsDialog(app) {
   shell.body.append(intro, addBtn, list);
   const grantOf = (id) => { try { return ss?.get?.('grants', grantKey(id)) || null; } catch { return null; } };
   async function refresh() {
-    const [r, rec] = await Promise.all([fetchJson('/api/connections'), fetchJson('/api/connections/record?limit=200')]);
-    if (!live) return;
-    lines = rec && rec.ok && Array.isArray(rec.lines) ? rec.lines : [];
+    const my = ++gen;
+    const [r, rec] = await Promise.all([fetchJson('/api/connections'), fetchJson('/api/connections/record?per=5')]);
+    if (!live || my !== gen) return;   // r10989 S1: the newest draw wins — an older answer never draws over a newer one
     list.replaceChildren();
     const why = r && (r.unread || r.error);   // the store held, or the read itself failed: said as NOT READ, never as an empty list
     if (why || !r || !Array.isArray(r.connections)) { list.append(el('div', 'bwho-refusal connections-unread', t('The declared connections could not be read: {why}', { why: why || t('VibeSpace did not answer') }))); addBtn.hidden = true; return; }
     const on = r.on === true;
     addBtn.hidden = !on;   // off: its sentence below, never a control that cannot act
     if (!on) list.append(el('div', 'bnew-hint connections-off', t('With the Connections switch off, what is declared is shown here as it stands; nothing can be declared, changed or removed.')));
-    const ctx = { canAct: on, kept, lines, grantOf, refresh };
+    const ctx = { canAct: on, kept, record: recordState(rec), grants: r.grantsRead === false ? 'failed' : mirror, grantOf, refresh };
     for (const c of r.connections) list.append(drawRow(app, c, ctx));
     if (!r.connections.length) list.append(el('div', 'bnew-hint', t('No connection is declared.')));
   }
   try { ss?.init?.('connections').then(() => { if (live) ss?.on?.('connections', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself */ }
-  try { ss?.init?.('grants').then(() => { if (live) { ss?.on?.('grants', '*', onAny); refresh(); } }).catch(() => {}); } catch { /* who may use it reads on the next redraw */ }
+  try {
+    ss.init('grants').then(() => { if (live) { mirror = 'in'; ss.on('grants', '*', onAny); refresh(); } })
+      .catch(() => { mirror = 'failed'; if (live) refresh(); });   // its start failed: «could not be read», never «nobody»
+  } catch { mirror = 'failed'; }
   try { app?.ws?.onGlobal?.(onMsg); } catch { /* the record re-reads on the next redraw */ }
+  try { app?.settings?.on?.('connections.cliLogins', onSwitch); } catch { /* the switch is read at every redraw */ }
   refresh();
   return shell;
 }

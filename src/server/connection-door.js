@@ -124,7 +124,10 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
    *  conversation or job (ids — the names are read live where the record is drawn), the verdict by its code. Never a word of the
    *  command (none reaches here); a record that cannot write never changes the answer. */
   const noteOf = (verdict, connectionId, c) => {
-    try { const rec = getRecord(); if (rec && CM.ID_RE.test(String(connectionId || ''))) rec.note({ connection: String(connectionId), conversation: conversationOf(c), job: c && c.job ? c.job.id : null, verdict }); }
+    const conversation = c && c.s ? conversationOf(c) : null, job = c && c.job ? c.job.id : null;
+    if (!conversation && !job) return;   // r10989 small: no known caller, no line (and no warn a call)
+    const v = CM.VERDICTS.includes(verdict) ? verdict : 'unavailable';   // r10989 S2: a judged request leaves its line — a code outside the table kept as «unavailable»
+    try { const rec = getRecord(); if (rec && CM.ID_RE.test(String(connectionId || ''))) rec.note({ connection: String(connectionId), conversation, job, verdict: v }); }
     catch (e) { log.warn(`[connections] the record line was not noted: ${e && e.message}`); }
   };
   /** a run's ONE ask: the verdict, `approval_needed` only when the reading SAYS signed out, else the hand-out */
