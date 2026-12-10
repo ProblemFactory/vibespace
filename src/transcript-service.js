@@ -28,7 +28,7 @@ const {
 const { createMessageManager } = require('./normalizers');
 const {
   findCodexSessionJsonlPath, jsonlGapInfoAsync, readJsonlLineRangeAsync,
-  scanJsonlUserTurnsAsync, searchJsonlFull,
+  scanJsonlUserTurnsAsync, searchJsonlFull, NOT_READ_MAX,
 } = require('./adapters/codex');
 const { get: harnessOf } = require('./harnesses'); // S3: store.locate per harness
 
@@ -1148,13 +1148,41 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  r9484): the agent's whole-file scan only for a conversation that HAS a gap (`gap` handed in: the release's file mode) — its hits name
    *  a line and no index, landed by the jump read, which a file with no gap does not have; a conversation with NO gap takes the card list
    *  (the release's index mode: every hit carries its `index`, landed in the window) */
+  /** ROW B-54e3 (主开发 r11145 (b), (c); r11150 (1)): the lines a paired machine's scan passed over (src/adapters/codex.js
+   *  searchJsonlFull's `notRead` / `notReadMore`) as the page's spans. ANOTHER PARTY's DATA, judged before any of it reaches a span:
+   *  whole numbers, strictly in order, sizes whole and above nought, at most NOT_READ_MAX read, a count whole and at least nought (and
+   *  never with no line said). A line INSIDE the hub's count of the file's lines is placed (its span); one AT OR PAST it is TRUE BUT
+   *  BEYOND — the file grew after the hub counted it (a conversation still running on its machine) — counted, never placed: the hub
+   *  places only what it holds. The rest ride ONE span with no place and `more`; where none is placed, one span with no place stands for
+   *  the first. No count known: none placed, all counted. A bad shape is «not read»: one span with no place, never a throw and never
+   *  empty. An agent of an older release says nothing: none */
+  const notReadSpans = (res, lines) => {
+    if (!res || typeof res !== 'object' || (res.notRead === undefined && res.notReadMore === undefined)) return [];
+    const L = Number.isSafeInteger(lines) && lines >= 0 ? lines : 0, bad = [{ why: 'line-bound' }];   // no count known: no line is placed
+    const list = res.notRead, more = res.notReadMore === undefined ? 0 : res.notReadMore;
+    if (!Array.isArray(list) || !Number.isSafeInteger(more) || more < 0 || (!list.length && more)) return bad;   // a count with no line said
+    const out = [];
+    let prev = -1, beyond = 0;
+    for (let i = 0; i < Math.min(list.length, NOT_READ_MAX); i++) {
+      const x = list[i];
+      if (!x || typeof x !== 'object' || !Number.isSafeInteger(x.line) || x.line <= prev || !Number.isSafeInteger(x.bytes) || x.bytes <= 0) return bad;
+      prev = x.line;
+      if (x.line < L) out.push({ from: x.line, to: x.line + 1, why: 'line-bound', bytes: x.bytes });
+      else beyond++;   // r11150 (1): at or past the hub's count — true but beyond: counted, never placed
+    }
+    let rest = beyond + Math.max(0, list.length - NOT_READ_MAX) + more;
+    if (!Number.isSafeInteger(rest)) return bad;
+    if (!out.length && rest) { out.push({ why: 'line-bound' }); rest--; }   // none placed: one span with no place stands for the first
+    if (rest) out.push({ why: 'line-bound', more: rest });
+    return out;
+  };
   async function oldWayPage(ref, fp, q, gap) {
     if (fp && isDeviceHandle(fp) && gap) {   // the machine serves the family and the file has a gap: its agent's whole-file scan (oldest first, at most 500, raw text)
       const res = await searchFull(ref, fp, q);   // a machine that did not answer: its cause by name, never «no match»
       const ms = Array.isArray(res && res.matches) ? res.matches : [], last = ms.length ? ms[ms.length - 1] : null;
       const hits = ms.slice().reverse().map((m) => ({ ...(m && typeof m.key === 'string' && m.key ? { id: 'gap:' + m.key } : {}), line: Number(m && m.line), ts: Number(m && m.ts) || 0, role: (m && m.role) || null, preview: String((m && m.preview) || '') }));
       const to = gap && Number.isFinite(gap.totalLines) ? gap.totalLines : null;
-      return { hits, covered: null, notSearched: res && res.truncated && last ? [{ from: Number(last.line) + 1, to, why: 'old-way-cap' }] : [], more: false, before: null, oldWay: true, oldRoad: 'file' };
+      return { hits, covered: null, notSearched: [...notReadSpans(res, to), ...(res && res.truncated && last ? [{ from: Number(last.line) + 1, to, why: 'old-way-cap' }] : [])], more: false, before: null, oldWay: true, oldRoad: 'file' };   // row B-54e3: the lines its scan passed over, then the part past its 500
     }
     const res = await searchIndexed(ref, q);   // the card list: the machine's agent's, else the hub's copy read here (a «not loaded» said)
     const ms = Array.isArray(res && res.matches) ? res.matches : [];
