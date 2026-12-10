@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, cardNames, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 import { anchorOf, anchorable, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 import { cardElOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
 
@@ -634,8 +634,9 @@ export function installChatSeek(ChatView) {
           ? markerEl._gapAnchor : markerEl.nextSibling;
         // E1 (主开发 r7068): ONE ID A CARD — a slab card whose id the page already holds (its window, or a slab drawn before) is not
         // drawn again (the release inserted every card: no id check)
-        const held = new Set((this._messages || []).map((m) => m && m.id).filter(Boolean));
-        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) held.add(g.dataset.gapId);
+        // 主开发 r11222 (1): by BOTH names of a typed message (its hash id and its record's: cardNames) — one card whichever this page took first
+        const held = new Set((this._messages || []).flatMap((m) => cardNames(m)));
+        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) for (const n of cardNames({ id: g.dataset.gapId, uuid: g._gapUuid })) held.add(n);
         for (const msg of slabCardsToDraw(msgs, held)) {   // r8097: in the conversation's own id form only (src/lib/history-causes.js)
           if (msg && msg.id != null && replacedIds.has(String(msg.id))) continue;   // replaced in place above: one card
           const el = this._renderGapMsg(msg);

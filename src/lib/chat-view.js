@@ -370,6 +370,10 @@ const REKEY_PAGE = [
   ['_messages', 'moved', 'the cards themselves: the card\'s id is set once (its element\'s _rawMsg and the renderer\'s closures hold the same object)', (v, from, to) => { for (const m of v._messages || []) if (m && m.id === from) m.id = to; }],
   ['_elements', 'moved', 'a card\'s id → its element: the key moves, and the element\'s data-msg-id', (v, from, to) => { const el = v._elements && v._elements.get(to); if (el && el.dataset && el.dataset.msgId === from) el.dataset.msgId = to; }],
   ['_renderedMsgIds', 'moved', 'the ids drawn: the member moves'],
+  ['the older cards the at road drew (.chat-gap-msg)', 'moved', 'a card drawn ABOVE the window from an older page, which may name a typed message by the id the conversation held (主开发 r11222 (3), src/server/card-lines.js asHeld): its element\'s data-gap-id and data-card-id move with the re-key', (v, from, to) => {
+    const list = v._messageList && typeof v._messageList.querySelectorAll === 'function' ? v._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]') : [];
+    for (const g of list) if (g && g.dataset && g.dataset.gapId === from) { g.dataset.gapId = to; if (g.dataset.cardId === from) g.dataset.cardId = to; }
+  }],
   ['_liveHeadIds', 'moved', 'the live heads\' ids (collab cards): the member moves'],
   ['_peerOpen', 'moved', 'the open peer cards\' ids: the member moves (an `id#which` fold key is a tool or exit card\'s)'],
   ['_streamRenderPending', 'moved', 'the cards owed a stream render: the member moves'],

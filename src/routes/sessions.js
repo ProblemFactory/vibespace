@@ -204,6 +204,9 @@ function setup(ctx) {
       try { older = await transcripts.olderAt(ref, fp, gap, { before: typeof req.query.before === 'string' ? req.query.before : null, endLine: parseInt(req.query.endLine), count: parseInt(req.query.count) || 2000, prefix: seam.prefix, seeded: !!(seam.stamp && seam.stamp.seeded), keptFrom: (seam.stamp && seam.stamp.kept) || null, cutKey: gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null) }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code });
         console.warn(`[transcript] an older page by id could not be read: ${(e && (e.code || e.message)) || e}`); return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' }); }   // r9361: the road ends in a NAMED refusal, never a request left unanswered
+      // 主开发 r11222: ONE ID A CARD, THE RESIDENT's — a range card of a typed message the live conversation still holds under its hash key
+      // is answered under that held id (src/server/card-lines.js asHeld), until its re-key moves it on every page
+      if (older && Array.isArray(older.messages)) { const live = typeof req.query.sid === 'string' && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(req.query.sid) : null; if (live && live._normalizer) older = { ...older, messages: require('../server/card-lines.js').asHeld(live._normalizer, older.messages) }; }
       return res.json({ ...older, at: true, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(gap.file ? { file: gap.file } : {}) });
     }
     const count = Math.min(parseInt(req.query.count) || 2000, 8000);

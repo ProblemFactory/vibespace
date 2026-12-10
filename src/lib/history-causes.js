@@ -41,11 +41,27 @@ export function slabCardsToDraw(msgs, held) {
   const out = [];
   for (const msg of Array.isArray(msgs) ? msgs : []) {
     const id = msg && msg.id ? String(msg.id) : '';
-    if (id && !id.startsWith('gap:') && held.has(id)) continue;
+    const names = id && !id.startsWith('gap:') ? cardNames(msg) : [];
+    if (names.some((n) => held.has(n))) continue;   // 主开发 r11222 (1): either name of a typed message held — one card
     out.push(msg);
     if (id) held.add(id);
+    for (const n of names) held.add(n);
   }
   return out;
+}
+
+const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // src/history-at.js's own shape
+/** E7 STEP FOUR UNIT B (主开发 r11222 (1)): ONE CARD, TWO NAMES. A typed message is keyed by its own bytes' hash (`<prefix>:h:…`) until its
+ *  re-key gives it its record's key (`<prefix>:u:<uuid>`, the id a full load and E4's range cards give it); the card carries that record's
+ *  uuid from the wrapper's stamp on, and the at road's reply keeps the uuid on the card it names by the held id (src/server/card-lines.js
+ *  asHeld). So a card's NAMES are its id and, for a hash-keyed card that carries a record's uuid (never the stdout placeholder), its
+ *  record's id: a page that holds either holds the card, whichever came first — the `lines` op that moved it, or a reply composed before
+ *  it. → [id] | [id, recordId] */
+export function cardNames(m) {
+  const id = m && m.id != null ? String(m.id) : '';
+  if (!id) return [];
+  const i = id.indexOf(':h:'), u = m && typeof m.uuid === 'string' ? m.uuid : '';
+  return i > 0 && UUID_SHAPE.test(u) && !/-0{11,}1?$/.test(u) ? [id, `${id.slice(0, i)}:u:${u}`] : [id];
 }
 
 /** E4 stage 1 (the ten lines §4 find 11 and condition (c)): THE PAGE's REPLACE-IN-PLACE RULE. An OLDER card the page already drew (a

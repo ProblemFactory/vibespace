@@ -191,6 +191,7 @@ const REKEY_HOLDERS = [
   row('store', 'an artifact row', 'cannot', 'its lastId is the op that moved it (a tool call\'s own id), never a typed message\'s'),
   row('store', 'the rewind\'s kept-lines record', 'not-moved', 'a line a files rewind kept (src/server/rewind-kept-door.js) is keyed by its PRESS; it keeps the card\'s id (msgId, from the page\'s ask) seven days and is sent to every page, but NO reader reads that id today — the line\'s words read the message\'s time (msgAt) — so a stale id is met by no person; not moved (a write to the conversation\'s kept record)'),
   row('store', 'a draft', 'stable', 'drafts.json keeps the composer\'s text by its window, never a card id'),
+  row('store', 'an older page (no history-at word)', 'not-moved', 'an older bundle\'s view holds the cards it was sent and reads no `lines` op, so it cannot move a re-keyed id (主开发 r11220 (iii)): while one holds the conversation its re-key WAITS (rekeyMay, src/server/old-page.js holds) — the typed message keeps its hash id and no line, the turn\'s other cards are placed; the wait ends when the last older page leaves'),
 ];
 /** 主开发 r11151 T5 — THE SESSION's FIELDS THAT HOLD NO CARD ID, TYPED with each why (read from src/session-schema.js's note or the line
  *  that writes it): with the «session» rows above they class EVERY session field the code makes — the registry's SESSION_FIELDS and
@@ -479,6 +480,39 @@ function rekeyOn(holders = REKEY_HOLDERS) {
   if (!holders.some((r) => r.word === 'not-moved')) return true;
   try { return require('../transcript-service.js').rangeCardsOn(deps.serverSetting); } catch { return false; }
 }
+/** 主开发 r11220 (iii): MAY THIS CONVERSATION's TYPED MESSAGES BE RE-KEYED NOW — the switch (rekeyOn) and NO OLDER PAGE holding it (a
+ *  page without the history-at word reads no `lines` op: src/server/old-page.js). Read before the walk and AGAIN after it (S5): an
+ *  older page that attached while the walk ran stops it too. A module that cannot be read: the wait (today's behaviour) */
+function rekeyMay(session) {
+  if (!rekeyOn()) return false;
+  try { return !require('./old-page.js').holds(session); } catch { return false; }
+}
+
+/** 主开发 r11220 / r11222 — ONE ID A CARD ON THE at ROAD, THE RESIDENT's (PURE). The road's older page (src/transcript-service.js olderAt:
+ *  E4's range cards, ids equal to a full load's) reaches INTO the resident, where a full load draws a typed message under its record's
+ *  key (`<prefix>:u:<uuid>`) while the conversation may still hold it under its hash key — its re-key waits (an older page holds the
+ *  conversation), it is owed, or B5's limits left it (a card below a later placed one, past the newest 256, the switch turned on after it
+ *  was sent). The page drops what it holds BY ID, so it would draw the message twice. Such a range card is answered under the id the
+ *  conversation HOLDS (the card that wears that record's uuid under a hash key) — one id a card, the resident's, until its re-key moves
+ *  it on every page by the `lines` op. Its uuid rides with it, so a page that took the re-key first still knows the two names are one card
+ *  (src/lib/history-causes.js cardNames). `mm`: the live conversation's normalizer; `cards`: the reply's. → the cards (a renamed one a copy) */
+function asHeld(mm, cards) {
+  if (!mm || !Array.isArray(mm.messages) || !Array.isArray(cards) || !cards.length) return cards;
+  let typed = null;
+  return cards.map((c) => {
+    const id = c && typeof c.id === 'string' ? c.id : '';
+    const at = id.lastIndexOf(':u:');
+    if (at < 0 || (mm.messageIndex && mm.messageIndex.has(id))) return c;
+    const u = id.slice(at + 3);
+    if (!anchorable(u)) return c;   // a counted mint (`.1`) or any other shape is a card of its own
+    if (!typed) {
+      typed = new Map();
+      for (const m of mm.messages) if (m && keyPartOf(m.id).startsWith('h:') && anchorable(m.uuid) && !typed.has(m.uuid)) typed.set(m.uuid, m.id);
+    }
+    const held = typed.get(u);
+    return held ? { ...c, id: held } : c;
+  });
+}
 
 /** THE RE-KEY of one card (law 3), BY THE CENSUS: every 'moved' row's holder moves the id — the normalizer's fields, the session's —
  *  and the card's own id last; never two ids for one card. `holders`: the census (a suite's copy). → true when moved */
@@ -513,14 +547,14 @@ async function place(session, { ids = null, prefix = null } = {}) {
   if (!stamp || !bsid) return { placed: 0, rekeyed: 0, said: 'no-stamp' };
   const fp = require('../session-store.js').knownPathOf(bsid, session.cwd || '');
   if (!fp) return { placed: 0, rekeyed: 0, said: 'no-file' };
-  const owed = owedIds(mm), want = ids ? new Set(ids) : null, asks = [], rekeyGo = rekeyOn();
+  const owed = owedIds(mm), want = ids ? new Set(ids) : null, asks = [], rekeyGo = rekeyMay(session);
   let top = -1;
   for (const m of mm.messages) if (m && Number.isFinite(m.srcLine) && m.srcLine > top) top = m.srcLine;
   for (let i = mm.messages.length - 1; i >= 0 && asks.length < KEYS_MAX; i--) {
     const m = mm.messages[i];
     if (!m || owed.has(m.id) || (want && !want.has(m.id))) continue;
     const a = askOf(m);
-    if (a && a.rekey && !rekeyGo) continue;   // 主开发 r10970 B1: a typed message is asked only when its re-key may run (rekeyOn) — else it keeps its id and no line: today's
+    if (a && a.rekey && !rekeyGo) continue;   // 主开发 r10970 B1: a typed message is asked only when its re-key may run (rekeyMay: the switch, no older page) — else it keeps its id and no line: today's
     if (a) asks.push({ ...a, id: m.id });
   }
   if (!asks.length) return { placed: 0, rekeyed: 0, said: 'nothing-to-place' };
@@ -534,7 +568,7 @@ async function place(session, { ids = null, prefix = null } = {}) {
   if (ans.moved) return { placed: 0, rekeyed: 0, said: 'file-moved' };
   const pre = prefix || mm.sessionId || null, lines = {}, rekeys = [];
   const owedNow = owedIds(mm);   // 主开发 r10970 B4: the owed set taken ONCE after the wait (an ask opened meanwhile is in it), never once a line
-  const rekeyStill = !asks.some((a) => a.rekey) || rekeyOn();   // 主开发 r11038 S5: the switch READ AGAIN after the wait — turned off meanwhile, a re-key ask places nothing
+  const rekeyStill = !asks.some((a) => a.rekey) || rekeyMay(session);   // 主开发 r11038 S5: the switch READ AGAIN after the wait — turned off meanwhile (or an older page come: r11220 (iii)), a re-key ask places nothing
   for (const [i, line] of Object.entries(ans.lines || {})) {
     const a = asks[Number(i)], card = a && mm.messageIndex && mm.messageIndex.get(a.id);
     if (!card || Number.isFinite(card.srcLine) || owedNow.has(card.id) || !Number.isInteger(line)) continue;   // it moved, is owed now or was placed meanwhile
@@ -577,4 +611,4 @@ function turnEnded(session) {
   place(session).catch(() => null).finally(() => inFlight.delete(session));
 }
 
-module.exports = { place, placeNamed, turnEnded, wire, rekeyOn, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports = { place, placeNamed, turnEnded, wire, rekeyOn, rekeyMay, asHeld, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
