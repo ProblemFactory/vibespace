@@ -291,7 +291,13 @@ try {
         if (seen === 'bound' && link) link.cut();
         throw (miss = new EdgeMiss(l, seen, Date.now() - t0)); };
       const goAll = () => { for (const l of String((seam && seam.stall) || '').split(',')) if (l) fs.writeFileSync(path.join(stallDir, `go-${l}`), ''); };
-      if (during) { try { await during({ d, from, to, press: () => ask(R, 'delete', id), cut: () => link && link.cut(), at, go: (l) => fs.writeFileSync(path.join(stallDir, `go-${l}`), '') }); } catch (e) { if (e !== miss) { goAll(); throw e; } } }
+      // 主开发 r11121: THE PRESS READ — its MARK standing on the far disk, or (once the name was being taken) the route's own «landed» — the fact
+      // a scene waits for before it lets the script go (never 30 ms or 380 ms)
+      const marked = async () => { if (!(await factWait(() => op.cancelRoad === 'landed' || fs.readdirSync(d).some((x) => x.startsWith('.vs-stop-'))))) throw (miss = new EdgeMiss('its press read (a mark on the far disk, or «landed»)', 'bound', STALL_WAIT_MS)); };
+      // 主开发 r11202: A FILE COPIED WHOLE (one cp, no pieces) reads NO mark — its press stops it by the route's own END (its end timer, the
+      // seam's endMs): the fact there is the far shell the route ENDED, or the route's own «landed», never the mark standing
+      const ended = async () => { if (!(await factWait(() => op.cancelRoad === 'landed' || (!!link && link.ended())))) throw (miss = new EdgeMiss('its press read (the far shell ended by the route, or «landed»)', 'bound', STALL_WAIT_MS)); };
+      if (during) { try { await during({ d, from, to, press: () => ask(R, 'delete', id), cut: () => link && link.cut(), at, marked, ended, go: (l) => fs.writeFileSync(path.join(stallDir, `go-${l}`), '') }); } catch (e) { if (e !== miss) { goAll(); throw e; } } }
       goAll(); await pr; if (link) await link.done; await sleep(60);
       if (miss) throw miss;
       return { st: ask(R, 'get', id).body, d, from, to };
@@ -306,7 +312,7 @@ try {
       out.nmFolder = notesOf((await routeRun(R, { kind: 'folder', env: nmEnv })).st);
       out.nmFile = notesOf((await routeRun(R, { kind: 'file', env: nmEnv })).st);
       out.nmPieces = notesOf((await routeRun(R, { kind: 'pieces', env: nmEnv, seam: { at: 1024, size: 512 } })).st);
-      const early = await routeRun(R, { kind: 'folder', seam: { stall: 'modes', endMs: 60000 }, during: async (h) => { await h.at('modes'); h.press(); await sleep(30); h.go('modes'); } });
+      const early = await routeRun(R, { kind: 'folder', seam: { stall: 'modes', endMs: 60000 }, during: async (h) => { await h.at('modes'); h.press(); await h.marked(); h.go('modes'); } });
       out.earlyWords = speak('en', () => P.en.cancelEndWords(P.en.cancelEndOf({ ok: true, pressed: true, uncarried: !!early.st.cancelUncarried, road: early.st.cancelRoad }), 'srcdir'));
       out.earlyStatus = early.st.status;
       // (d) a source gone between its copy and the read of its mode: a single file removed at its bytes' edge; a folder's file whose stat fails in
@@ -314,9 +320,9 @@ try {
       const goneFile = await routeRun(R, { kind: 'file', seam: { stall: 'bytes' }, during: async (h) => { await h.at('bytes'); fs.rmSync(h.from); h.go('bytes'); } });
       const goneDir = await routeRun(R, { kind: 'folder', env: goEnv, prep: ({ from }) => fs.writeFileSync(path.join(from, 'gone-c.txt'), 'c\n') });
       out.goneNotes = [...notesOf(goneFile.st), ...notesOf(goneDir.st)]; out.goneStatus = [goneFile.st.status, goneDir.st.status];
-      const inj = await routeRun(R, { kind: 'file', prep: ({ d }) => fs.writeFileSync(path.join(d, 'dest.vs-partial-x\nVS-NAME-TAKEN'), ''), seam: { stall: 'staged' }, during: async (h) => { await h.at('staged'); h.press(); await sleep(380); h.go('staged'); } });
+      const inj = await routeRun(R, { kind: 'file', prep: ({ d }) => fs.writeFileSync(path.join(d, 'dest.vs-partial-x\nVS-NAME-TAKEN'), ''), seam: { stall: 'staged' }, during: async (h) => { await h.at('staged'); h.press(); await h.ended(); h.go('staged'); } });
       out.inj = { status: inj.st.status, named: fs.existsSync(inj.to), road: inj.st.cancelRoad || null };
-      const tk = await routeRun(R, { kind: 'file', seam: { stall: 'taken' }, during: async (h) => { await h.at('taken'); h.press(); await sleep(380); h.go('taken'); } });
+      const tk = await routeRun(R, { kind: 'file', seam: { stall: 'taken' }, during: async (h) => { await h.at('taken'); h.press(); await h.marked(); h.go('taken'); } });
       out.taken = { status: tk.st.status, code: tk.st.code || null, words: String(tk.st.error || ''), named: fs.existsSync(tk.to) };
       return out;
     };

@@ -77,6 +77,13 @@ let seq = 0;
 const scene = () => { const d = path.join(ROOT, `s-${++seq}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const filesOf = (dir, n, name = (i) => `f${String(i).padStart(2, '0')}.txt`) => { fs.mkdirSync(dir, { recursive: true }); for (let i = 0; i < n; i++) fs.writeFileSync(path.join(dir, name(i)), `f${i}\n`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 主开发 r11121: A RED CONTROL FORMS BY ITS SCENE, NEVER BY THE MACHINE's SPEED — every wait ends on the FACT it needs (or the run's own end),
+// under ONE generous bound; a scene that did not form is NOT FORMED by name (never a pass, never a breach)
+const STALL_WAIT_MS = 60000;
+const bound = () => new Promise((r) => { const t = setTimeout(r, STALL_WAIT_MS); if (t.unref) t.unref(); });
+const factOr = (fact, end) => Promise.race([Promise.resolve(fact).then(() => true), Promise.resolve(end).then(() => false, () => false), bound().then(() => false)]);
+/** a fact read on the disk: polled every 5 ms until it holds — stopped by the caller once it raced (never left polling) */
+const looking = (fn) => { let stop = false; const p = new Promise((r) => { const look = () => { if (stop) return; if (fn()) r(); else setTimeout(look, 5); }; look(); }); p.stop = () => { stop = true; }; return p; };
 // THE PAGE's own helpers, bundled from the file (or a copy's text) and loaded in a language
 const esbuild = require('esbuild');
 const STUB = { name: 'build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
@@ -203,30 +210,34 @@ try {
     const p = call(R.__doCopy, { src, dest, overwrite }, { P: Pl, op });
     // the press comes once files are LANDING (a fact: two in the destination, or in the copy's own stage), never after a span
     const landing = () => { const at = overwrite ? [dest] : fs.readdirSync(d).filter((x) => x.startsWith(`${destName}.vs-partial`)).map((x) => path.join(d, x)); return at.reduce((k, x) => k + (fs.existsSync(x) ? fs.readdirSync(x).filter((f) => f !== 'keep.txt').length : 0), 0); };
-    for (let k = 0; k < 300 && landing() < 2; k++) await sleep(5);
+    const two = looking(() => landing() >= 2), formed = await factOr(two, p); two.stop();   // r11121: the fact, or the copy's end
     const d1 = ask(R, 'delete', id);   // THE REAL cancel route: its mark written while the worker walks
     const res = await p;
-    return { res, d1: d1.body, src, dest, dir: d, landed: fs.existsSync(dest) ? fs.readdirSync(dest).filter((x) => x !== 'keep.txt').length : 0 };
+    return { formed, res, d1: d1.body, src, dest, dir: d, landed: fs.existsSync(dest) ? fs.readdirSync(dest).filter((x) => x !== 'keep.txt').length : 0 };
   };
 
   console.log('④ r7975 (3): the stop\'s PARTS cross the REAL worker thread as parts — a source «a: b», a destination «x: y»');
   {
     const a = await pressMid(SafeFs, { overwrite: true, srcName: 'a: b', destName: 'x: y' }), q = (a.res.body && a.res.body.params) || {};
-    ok(a.res.code === 400 && a.res.body.code === 'merge_stopped' && q.why === 'cancelled' && q.dest === a.dest && /^f\d\d\.txt$/.test(String(q.file)) && q.total === 30 && q.landed === a.landed && a.landed > 0 && a.landed < 30,
+    if (!a.formed) notFormed('④ the stop\'s parts across the worker', 'a copy ended before two of its files landed');
+    else ok(a.res.code === 400 && a.res.body.code === 'merge_stopped' && q.why === 'cancelled' && q.dest === a.dest && /^f\d\d\.txt$/.test(String(q.file)) && q.total === 30 && q.landed === a.landed && a.landed > 0 && a.landed < 30,
       `the parts whole across the thread: «${q.dest && path.basename(q.dest)}», «${q.file}», ${q.landed} of ${q.total}, «${q.why}»`);
     const r = await pressMid(NoParts, { overwrite: true, srcName: 'a: b', destName: 'x: y' }), rq = (r.res.body && r.res.body.params) || {};
-    ok(r.res.body && r.res.body.code === 'merge_stopped' && rq.dest !== r.dest, `RED (the parts not carried, in a copy of the pool): parsed back out of the line, the folder splits at its own «: » — dest «${rq.dest && path.basename(rq.dest)}», file «${rq.file}»`);
+    if (!r.formed) notFormed('④ its red (the parts not carried)', 'a copy ended before two of its files landed');
+    else ok(r.res.body && r.res.body.code === 'merge_stopped' && rq.dest !== r.dest, `RED (the parts not carried, in a copy of the pool): parsed back out of the line, the folder splits at its own «: » — dest «${rq.dest && path.basename(rq.dest)}», file «${rq.file}»`);
   }
 
   console.log('⑤ r7975 (4): a cancelled copy to a NEW name across the REAL worker thread, pressed through the REAL cancel route');
   {
     const a = await pressMid(SafeFs, { overwrite: false, srcName: 'many', destName: 'many-copy' });
     const left = (x) => fs.readdirSync(x.dir).filter((n) => n.startsWith('many-copy'));
-    ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was copied' && left(a).length === 0 && a.d1.success === true && a.d1.ended === undefined,
+    if (!a.formed) notFormed('the stage reads the mark', 'a copy ended before two of its files landed');
+    else ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was copied' && left(a).length === 0 && a.d1.success === true && a.d1.ended === undefined,
       `«${a.res.body && a.res.body.error}» — the press carried across the thread, its stage taken back (${left(a).length} left)`);
     const DEAF = MC.write(SFW_REL, anchored(SFW, "        if (cancelAsked(o)) throw CANCELLED();\n        if (!o.paced) testPace(s);   // a merge paced this file already (its own walk)\n        copyOneCarried(s, d, o, l);   // row B-420a: a large file in pieces, the mark read between them", "        if (!o.paced) testPace(s);   // a merge paced this file already (its own walk)\n        copyOneCarried(s, d, o, l);   // row B-420a: a large file in pieces, the mark read between them", 'the stage\'s mark read'), 'w-deaf');
     const r = await pressMid(SafeFs, { overwrite: false, srcName: 'many', destName: 'many-copy', workerPath: DEAF });
-    ok(r.res.code === 200 && r.landed === 30, `RED (the stage reads no mark, in a copy): the press is never read — the whole copy lands (${r.landed} files)`);
+    if (!r.formed) notFormed('its red (the stage reads no mark)', 'a copy ended before two of its files landed');
+    else ok(r.res.code === 200 && r.landed === 30, `RED (the stage reads no mark, in a copy): the press is never read — the whole copy lands (${r.landed} files)`);
   }
   delete process.env.VIBESPACE_TEST_MERGE_PACE_MS;
 
@@ -368,15 +379,17 @@ try {
       const d = scene(), src = path.join(d, 'big.bin'), dest = path.join(d, 'big-copy.bin'), mark = path.join(d, `mark-${tag}`);
       const body = big(src);
       const p = Pl.call('copy', { src, dest, overwrite: false, tag: `t${tag}`, cancel: mark, shown: dest, piece: PIECE }).then(() => null, (e) => e);
-      for (let k = 0; k < 400 && sizeOf(stageOf(d, 'big-copy.bin')) < 256 * 1024; k++) await sleep(5);
-      fs.writeFileSync(mark, '');
+      // r11121: the mark once 256 KiB stand in the stage (a fact), or the copy's end; where it stood at the write decides whether the scene formed
+      const at = looking(() => sizeOf(stageOf(d, 'big-copy.bin')) >= 256 * 1024), seen = await factOr(at, p); at.stop();
+      const atWrite = sizeOf(stageOf(d, 'big-copy.bin')); fs.writeFileSync(mark, '');
       const e = await p;
-      return { e, d, dest, body, stages: stageOf(d, 'big-copy.bin') };
+      return { formed: seen && atWrite < body.length - PIECE.size, e, d, dest, body, stages: stageOf(d, 'big-copy.bin') };
     };
     const a = await pieceCopy(null, 'a'), q = (a.e && a.e.params) || {};
     const NOPIECE = MC.write(SFW_REL, anchored(SFW, "      if (pos > 0 && cancelAsked(o)) throw Object.assign(CANCELLED(), { inFile: true, bytes: pos, fileSize: l.size, params: { inFile: true, bytes: pos, size: l.size } });   // its parts cross the thread as parts\n", '', 'the mark read between pieces'), 'w-nopiece');
     const ar = await pieceCopy(NOPIECE, 'ar');
-    ok(!!a.e && a.e.code === 'ECANCELED' && q.inFile === true && q.bytes > 0 && q.bytes < 4 * 1024 * 1024 && q.size === 4 * 1024 * 1024 && a.stages.length === 0 && !fs.existsSync(a.dest)
+    if (!a.formed || !ar.formed) notFormed('(a) a 4 MiB file stopped inside it', 'the mark could not be written before the copy\'s last piece');
+    else ok(!!a.e && a.e.code === 'ECANCELED' && q.inFile === true && q.bytes > 0 && q.bytes < 4 * 1024 * 1024 && q.size === 4 * 1024 * 1024 && a.stages.length === 0 && !fs.existsSync(a.dest)
       && ar.e === null && fs.existsSync(ar.dest) && Buffer.compare(fs.readFileSync(ar.dest), ar.body) === 0,
       `(a) a 4 MiB file in 64 KiB pieces over the REAL worker thread: the Cancel carried INSIDE it — stopped at ${q.bytes} of ${q.size} bytes, its stage taken back by its own record (${a.stages.length} left), nothing at its name — RED (no mark read between pieces, in a copy): it lands whole`);
     // (a2) A MOVE ACROSS DISKS (rename refused EXDEV, the worker in process): the Cancel read INSIDE its staged copy's large file — the stage
@@ -417,38 +430,40 @@ try {
     const devRoad = async (R, tag) => {
       const d = scene(), op = running('/far/dst'), id = `tf-dev-${tag}`; R.__transferOps.set(id, op);
       let release = null; const held = new Promise((r) => { release = r; });
-      let started = false;
-      const rfs = { as() { return this; }, _win: async () => ({}), _run: async () => '0', copy: async () => { started = true; await held; return { success: true }; }, standsAt: async () => false };
+      let started = null; const startedP = new Promise((r) => { started = r; });   // r11121: the agent's op started — a fact
+      const rfs = { as() { return this; }, _win: async () => ({}), _run: async () => '0', copy: async () => { started(); await held; return { success: true }; }, standsAt: async () => false };
       const req = { body: { src: '/far/src', dest: '/far/dst', host: 'h1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: pool(W_LIVE) } }, _transferOp: op };
       const p = R.__doCopy(req, R.__opSink(op, id));
-      for (let k = 0; k < 200 && !started && op.status === 'running'; k++) await sleep(2);   // the press while the agent's op runs (held from the branch's first line)
+      const formed = await factOr(startedP, p);   // the press while the agent's op runs (held from the branch's first line)
       const pressed = ask(R, 'delete', id).body, during = ask(R, 'get', id).body.status;
       release(); await p;
-      return { pressed, during, after: ask(R, 'get', id).body, d };
+      return { formed, pressed, during, after: ask(R, 'get', id).body, d };
     };
     const TOPHOLD_COPY = "    if (op) op.holdsCancel = true;   // 主开发 r9453 MUST 1: THE HOLD BEGINS WITH THE FAR BRANCH — a press during its round trips is held, read before the start\n", TOPHOLD_MOVE = "    if (op) op.holdsCancel = true;   // 主开发 r9453 MUST 1: the hold begins with the far branch (a device's move, an ssh machine's)\n";   // r9453 MUST 1: the reds below restore the tip's road whole
     const NODEV = routes(anchored(anchored(FILES, "        if (op) { op.holdsCancel = true; op.cancelRoad = 'device'; op.cancel = () => { }; }\n", '', 'the device road held'), TOPHOLD_COPY, '', 'the hold from the branch\'s first line'), 'nodev');
     const dv = await devRoad(LIVE, 'a'), dvr = await devRoad(NODEV, 'r');
-    ok(dv.during === 'running' && dv.after.status === 'done' && dv.after.cancelUncarried === true && dv.after.cancelRoad === 'device' && P.en.cancelEndOf({ ok: true, pressed: true, uncarried: dv.after.cancelUncarried, road: dv.after.cancelRoad }) === 'uncarried-device'
+    if (!dv.formed || !dvr.formed) notFormed('(d) a device\'s own copy pressed while it runs', 'the agent\'s op never started');
+    else ok(dv.during === 'running' && dv.after.status === 'done' && dv.after.cancelUncarried === true && dv.after.cancelRoad === 'device' && P.en.cancelEndOf({ ok: true, pressed: true, uncarried: dv.after.cancelUncarried, road: dv.after.cancelRoad }) === 'uncarried-device'
       && dvr.during === 'cancelled',
       `(d) a device's own copy: the press HELD (the row «${dv.during}» while it ran), ended uncarried with its road's words — RED (the release, in a copy): «${dvr.during}» at the press while the copy ran on`);
     // (d) and a device's own MOVE (its agent's fsMove): held the same way, said as a move — RED (the release, in a copy): «Cancelled» at the press
     const devMove = async (R, tag) => {
       const op = running('/far/dst'), id = `tf-devm-${tag}`; R.__transferOps.set(id, op);
       let release = null; const held = new Promise((r) => { release = r; });
-      let started = false;
-      const rfs = { as() { return this; }, _win: async () => ({}), _run: async () => '0', move: async () => { started = true; await held; return { success: true }; }, standsAt: async () => false };
+      let started = null; const startedP = new Promise((r) => { started = r; });   // r11121: the agent's move started — a fact
+      const rfs = { as() { return this; }, _win: async () => ({}), _run: async () => '0', move: async () => { started(); await held; return { success: true }; }, standsAt: async () => false };
       const req = { body: { src: '/far/src', dest: '/far/dst', host: 'h1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: pool(W_LIVE) } }, _transferOp: op };
       const p = R.__doMove(req, R.__opSink(op, id));
-      for (let k = 0; k < 200 && !started && op.status === 'running'; k++) await sleep(2);   // the press while the agent's op runs (held from the branch's first line)
+      const formed = await factOr(startedP, p);   // the press while the agent's op runs (held from the branch's first line)
       ask(R, 'delete', id); const during = ask(R, 'get', id).body.status;
       release(); await p;
-      return { during, after: ask(R, 'get', id).body };
+      return { formed, during, after: ask(R, 'get', id).body };
     };
     const NODEVM = routes(anchored(anchored(FILES, "      if (op && await deviceRoad(R)) { op.holdsCancel = true; op.cancelRoad = 'device-move'; op.cancel = () => { }; }\n", '', 'the device move held'), TOPHOLD_MOVE, '', 'the move\'s hold from the branch\'s first line'), 'nodevm');
     const dm = await devMove(LIVE, 'a'), dmr = await devMove(NODEVM, 'r');
     const dmWords = speak('en', () => P.en.cancelEndWords(P.en.cancelEndOf({ ok: true, pressed: true, uncarried: dm.after.cancelUncarried, road: dm.after.cancelRoad }), 'big.bin'));
-    ok(dm.during === 'running' && dm.after.status === 'done' && dm.after.cancelUncarried === true && dm.after.cancelRoad === 'device-move' && /was moved by that machine's own agent/.test(dmWords) && dmr.during === 'cancelled',
+    if (!dm.formed || !dmr.formed) notFormed('(d) a device\'s own move pressed while it runs', 'the agent\'s move never started');
+    else ok(dm.during === 'running' && dm.after.status === 'done' && dm.after.cancelUncarried === true && dm.after.cancelRoad === 'device-move' && /was moved by that machine's own agent/.test(dmWords) && dmr.during === 'cancelled',
       `(d) a device's own MOVE: the press HELD (the row «${dm.during}» while it ran), said «${dmWords}» — RED (the release, in a copy): «${dmr.during}» at the press while the move ran on`, JSON.stringify({ dm: dm.after, dmr: dmr.after }));
     // (a3) THIS MACHINE (主开发 r9447 (1)): a top-level LINK to a file over the piece threshold, a Cancel's mark handed — the walk reads the LINK
     // (lstat): copied AS THE LINK by one fs.cpSync, as the release's walk did (its target written absolute: cpSync's verbatimSymlinks is false, the
@@ -494,14 +509,15 @@ try {
       const d = scene(), src = path.join(d, 'src'), dest = path.join(d, 'dst'), mark = path.join(d, `mark-${tag}`);
       const body = big(path.join(src, 'big.bin')); fs.mkdirSync(dest, { recursive: true }); fs.writeFileSync(path.join(dest, 'big.bin'), 'the old copy\n');
       const pr = Pl.call('copy', { src, dest, overwrite: true, tag: `t${tag}`, cancel: mark, shown: dest, piece: PIECE }).then(() => null, (e) => e);
-      for (let k = 0; k < 400 && sizeOf(stageOf(dest, 'big.bin')) < 256 * 1024; k++) await sleep(5);
-      fs.writeFileSync(mark, '');
+      const at = looking(() => sizeOf(stageOf(dest, 'big.bin')) >= 256 * 1024), seen = await factOr(at, pr); at.stop();   // r11121: as pieceCopy
+      const atWrite = sizeOf(stageOf(dest, 'big.bin')); fs.writeFileSync(mark, '');
       const e = await pr;
-      return { e, now: fs.readFileSync(path.join(dest, 'big.bin')), body, stages: stageOf(dest, 'big.bin') };
+      return { formed: seen && atWrite < body.length - PIECE.size, e, now: fs.readFileSync(path.join(dest, 'big.bin')), body, stages: stageOf(dest, 'big.bin') };
     };
     const mi = await mergeIn(null, 'mi'), mir = await mergeIn(MC.write(SFW_REL, anchored(SFW, "      else if (o.cancel) stageCopy(s, d, tag, false, { cancel: o.cancel, piece: o.piece, paced: true });   // row B-420a: its own stage carries the Cancel, in pieces when large\n", '', 'the merge\'s carried stage'), 'w-mergedeaf'), 'mir');
     const jmq = (mi.e && mi.e.params) || {};
-    ok(!!mi.e && Number(jmq.bytes) > 0 && Number(jmq.bytes) < 4 * 1024 * 1024 && Number(jmq.size) === 4 * 1024 * 1024 && mi.now.toString() === 'the old copy\n' && mi.stages.length === 0 && Buffer.compare(mir.now, mir.body) === 0,
+    if (!mi.formed || !mir.formed) notFormed('(q) a Replace stopped inside a large file', 'the mark could not be written before the copy\'s last piece');
+    else ok(!!mi.e && Number(jmq.bytes) > 0 && Number(jmq.bytes) < 4 * 1024 * 1024 && Number(jmq.size) === 4 * 1024 * 1024 && mi.now.toString() === 'the old copy\n' && mi.stages.length === 0 && Buffer.compare(mir.now, mir.body) === 0,
       `(q) this machine's Replace stopped inside a large file at ${jmq.bytes} of ${jmq.size}, the old file untouched — RED (the merge's carried stage cut, in a copy): it landed whole`, JSON.stringify({ e: mi.e && { message: mi.e.message, params: mi.e.params } }));
     // (t) the route of a MOVE to a new name on THIS machine hands the Cancel's mark to the worker (the round's should, lens three: across disks the move
     // is a staged copy that reads it between pieces) — RED (the hand-over cut, in a copy): the worker is asked with no mark
@@ -515,7 +531,7 @@ try {
     const localLate = async (R, verb) => { const d = scene(), from = path.join(d, 'srcdir'), to = path.join(d, 'dest'); filesOf(from, 2); const op = running(to), id = `tf-zloc-${++zSeq}`; R.__transferOps.set(id, op);
       const late = { call: async (o, x) => { const r = W_LIVE.runOp(o, x).result; if (o === verb) ask(R, 'delete', id); return r; } };   // the press reaches the hub once the worker's op has run: it could not stop it
       await (verb === 'move' ? R.__doMove : R.__doCopy)({ body: { src: from, dest: to }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => null, safeFs: late } }, _transferOp: op }, R.__opSink(op, id));
-      await sleep(30); const st = ask(R, 'get', id).body;
+      const left = looking(() => ask(R, 'get', id).body.status !== 'running'); await factOr(left, new Promise(() => { })); left.stop(); const st = ask(R, 'get', id).body;   // r11121: its row once it left «running»
       return { status: st.status, words: speak('en', () => P.en.cancelEndWords(P.en.cancelEndOf({ ok: true, pressed: true, uncarried: !!st.cancelUncarried, road: st.cancelRoad || null }), 'srcdir')), whole: fs.existsSync(path.join(to, 'f01.txt')) }; };
     const LOCCUT = routes(anchored(FILES, "    if (op && op.cancelAsked && !op.cancelRoad && await landedFolder(req, d)) op.cancelRoad = 'folder';   // 主开发 r9689 (c): a folder's late Cancel said as a folder\n    res.json({ success: true, dest: d });\n", '    res.json({ success: true, dest: d });\n', 'this machine\'s folder said'), 'loccut');   // stale-pins: kept — the RED cuts the tip's line
     const lc = await localLate(LIVE, 'copy'), lm = await localLate(LIVE, 'move'), lcr = await localLate(LOCCUT, 'copy'), lateFolderZh = speak('zh', () => P.zh.cancelEndWords('uncarried-folder', 'srcdir'));
