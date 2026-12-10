@@ -26,7 +26,8 @@
 //     at a start, nothing spins. The loop's longest hold (the boot trace's own tick) is PRINTED, never judged (r10457). r10686 (lane
 //     hub-loop-stalls): the pass is ONE WALK now — one start for the ten (fuser not there: no answer, no second rung).
 //     RED: the release's road (the probe's read on the loop, nothing in hand) ⇒ the same order, every record read 4 times on the loop, no
-//     turn during the stall; today's pass planted back ⇒ two starts a survivor; and with no turn between its asks ⇒ one turn holds all
+//     turn during the stall; today's pass planted back ⇒ one start a survivor (its first rung no answer, no second: r10889 T1), the count
+//     growing with the survivors; and with no turn between its asks ⇒ one turn holds all
 //     its starts (the hold grows with the count).
 //   ⑨ r10140 THE DEVICE PIPE SESSIONS' RESTORE READS ITS FOLDER OFF THE LOOP — a real meta folder holds a hundred thousand records and
 //     more (a class); create()'s scan read and parsed every one in one turn before the listen. A SMALL folder through the SEAM
@@ -274,8 +275,10 @@ try {
     ok(g8.onLoop === 0, `NO RECORD READ ON THE LOOP: the probe read each off it and the restore took it in hand — ${g8.onLoop} read(s) on the loop (the dial-bridge pass, the dedup pass, the registration)`, g8);
     ok(g8.stallTurned.length === 1 && g8.stallTurned[0] === true, `THE PLANTED STALL WAITS OFF THE LOOP: the loop turned during its ${STALL} ms — an immediate armed at its start ran before it ended (${g8.stallTurned.join(', ')}; never a clock)`, g8);
     ok(g8.starts === 1 && g8.maxStarts <= 2 * 4, `THE PROBE's STARTS: ${g8.starts} program start for ten survivors — ONE walk (r10686; fuser not there: no answer for any, so no second rung), over ${g8.turnsWithStarts} loop turn(s)`, g8);
-    ok(t8.starts === 2 * 10 && t8.maxStarts <= 2 * 4, `RED (today's pass planted back): ${t8.starts} program starts — two a survivor, the count growing with the survivors; at most ${t8.maxStarts} in one turn (r10424's four asks a turn)`, t8);
-    ok(y8.starts === 2 * 10 && y8.maxStarts === y8.starts, `RED (today's pass with no turn between its asks): ONE loop turn held all ${y8.maxStarts} of its ${y8.starts} starts — the hold grows with the count`, y8);
+    // r10889 T1 (the follow): the planted pass asks through today's ownedP — a first rung with no answer asks no second rung (law 1 in every
+    // asker), so its count is ONE a survivor here (fuser not there), still growing with the survivors where the walk's is one
+    ok(t8.starts === 10 && t8.maxStarts <= 4, `RED (today's pass planted back): ${t8.starts} program starts — one a survivor (its first rung no answer: no second, r10889 T1), the count growing with the survivors; at most ${t8.maxStarts} in one turn (r10424's four asks a turn)`, t8);
+    ok(y8.starts === 10 && y8.maxStarts === y8.starts, `RED (today's pass with no turn between its asks): ONE loop turn held all ${y8.maxStarts} of its ${y8.starts} starts — the hold grows with the count`, y8);
     console.log(`  · the boot's own measure, PRINTED, never judged (r10457: the law is judged by the starts a turn): the loop's longest hold ${g8.maxHold} ms (the boot trace's tick; its hold line ${BT.HOLD_MS} ms, the boot's law 250 ms); today's pass ${t8.maxHold} ms; with no turn between its asks ${y8.maxHold} ms`);
     ok(r8.onLoop >= 4 * 10 && r8.stallTurned.length >= 1 && r8.stallTurned.every((x) => x === false), `RED (the release's road: the probe's read on the loop, nothing in hand) ⇒ ${r8.onLoop} reads on the loop (${r8.atRestore} by the probe, the rest by the restore's passes); the loop never turned during the planted stall (${r8.stallTurned.join(', ')}; a hold of ${r8.maxHold} ms, printed)`, r8);
   }
