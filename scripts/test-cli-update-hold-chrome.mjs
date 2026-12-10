@@ -37,6 +37,11 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // THE suite
 import { buildClientBundle } from './client-bundle.mjs';   // a tree copy's bundle, built as the product builds its own (test-ci-gate §2q)
 import { startChrome } from './cdp-page-target.mjs';
 import { checker, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): the starts' own temp folder
+// B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so every start of this suite is handed this folder of its own (0700, removed at its exit)
+const SCRUB_TMP = scrubTmpOf('stmp-cli-update-hold-chrome'); fs.chmodSync(SCRUB_TMP, 0o700); process.on('exit', () => { try { fs.rmSync(SCRUB_TMP, { recursive: true, force: true }); } catch { } });
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
@@ -281,7 +286,7 @@ try {
   console.log(`PNGs: ${PNG_DIR}${PNG_KEPT ? '' : ' (a scratch folder, removed at the end — the kit\'s --shots sets VS_UI_SHOTS_DIR to keep them)'}`);
   buildTree(wt);
   srv = startHub({ root: ROOT, tree: wt, port: PORT, env: srvEnv });   // its output: <root>/hub.log
-  chrome = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--disable-gpu', '--window-size=1280,800', `--user-data-dir=${path.join(ROOT, 'client')}`, 'about:blank'], { suite: 'test-cli-update-hold-chrome', wait: 'browser', polls: 120, everyMs: 250, env: { ...process.env, HOME: chromeHome } });   // HOME: rule nine
+  chrome = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--disable-gpu', '--window-size=1280,800', `--user-data-dir=${path.join(ROOT, 'client')}`, 'about:blank'], { suite: 'test-cli-update-hold-chrome', wait: 'browser', polls: 120, everyMs: 250, env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });   // HOME: rule nine; B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): through the one scrub
   const up = await srv.ready({ ms: 120000 });
   ok(up === true, 'the scratch hub answers (its SHELL a scratch login shell whose PATH finds the stand-in claude)', srv.notReady || srv.log().slice(-600));
   if (up !== true) throw new Error('no hub');

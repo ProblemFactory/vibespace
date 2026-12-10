@@ -188,18 +188,6 @@
    "scripts/test-vault-totp-add-chrome.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-window-fill-panel-chrome.mjs": {"hub": 0, "chrome": 1}
   },
-  "bl-jobs": {
-   "scripts/test-cli-update-hold-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-foryou-fit-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-jobs-panel.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-mount-park-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-one-card-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-pod-update-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-record-clear-client.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-record-clear-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-sys-panel.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-update-dialog.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-wake-approve-card-chrome.mjs": {"hub": 0, "chrome": 1}
-  }
+  "bl-jobs": {}
  }
 }
