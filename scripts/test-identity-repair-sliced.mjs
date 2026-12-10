@@ -27,8 +27,8 @@
 // The follow (主开发 r10901, lane hub-loop-stalls):
 //   ⑧ NOT READ IS NEVER EMPTY (F2): an anchors file there and unreadable (the fault placed at the reader) ends the run «not read»
 //      with no account judged and no file moved, said once by its kind — on both roads. RED a copy skipping the file (the release).
-//   ⑨ ONE NAMED BOUND A RUN (F3): a read that never answers — the run ends «not finished» at its bound, the next run runs behind it,
-//      the late step writes nothing once released; two presses behind a run in flight share the one next run. RED a copy without the
+//   ⑨ ONE NAMED BOUND A RUN (F3): a turn that answers only after the bound — the run ends «not finished» at its bound, the next run
+//      runs behind it, the late step writes nothing once released; two presses behind a run in flight share the one next run. RED a copy without the
 //      word read before each account's turn: the late steps go on.
 //   ⑩ THE CHUNKED READ GIVES THE WHOLE READ's ROWS (F5): a 7-byte chunk over wide characters, no last newline, an empty file, a line
 //      that does not parse, a line longer than a chunk — byte-equal with the synchronous road.
@@ -298,38 +298,40 @@ try {
     ok(!zr.rep.notRead, `RED (a copy skipping the unreadable file, the release's road): the run judges on thinner evidence (notRead ${zr.rep.notRead || 'none'})`);
   }
 
-  console.log('⑨ ONE NAMED BOUND A RUN (r10901 F3) — a read that never answers: the run ends «not finished», the chain goes on, a late step writes nothing');
+  console.log('⑨ ONE NAMED BOUND A RUN (r10901 F3) — a turn that answers only after the bound: the run ends «not finished», the chain goes on, the late step writes nothing');
   {
     const S = store('bound', 23);
-    const base = fs.readdirSync(S.anchors).filter((f) => f.endsWith('.ndjson')).sort()[0];
     const scene = async (mod, tag) => {
-      const X = copyStore(S, 'bound-' + tag), o = fs.promises.open, target = path.join(X.anchors, base);
-      // the run's bound timer is unref'd (the hub's own loop keeps it alive): while its read is held, nothing else would keep THIS process
+      const X = copyStore(S, 'bound-' + tag);
+      // the run's bound timer is unref'd (the hub's own loop keeps it alive): while its turn is held nothing else would keep THIS process
       // alive and node would end the suite before the bound fires — the scene keeps its own loop alive until it returns
       const keep = setInterval(() => { }, 50);
       try {
-      let held = null;   // ONE open of that file that never answers until released
-      fs.promises.open = async function (f, ...a) { if (String(f) === target && !held) { return new Promise((res, rej) => { held = { go: () => o.call(this, f, ...a).then(res, rej) }; }); } return o.call(this, f, ...a); };
-      let lateSteps = 0, lateNexts = 0, released = false;
-      const first = clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:hourly', now: NOW, boundMs: 300,
-        step: (name, fn, key) => { if (released && key) lateSteps++; return fn(); }, next: () => { if (released) lateNexts++; return new Promise((r) => setImmediate(r)); } })));
-      const r1 = await first;
-      fs.promises.open = o;
-      const r2 = await clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:manual', now: NOW })));
-      const atR2 = filesOf(X);
-      released = true; if (held) held.go();
-      await until(() => lateNexts > 0);   // the late run has come back to its next account turn
-      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
-      return { r1, r2, lateSteps, moved: diffOf(atR2, filesOf(X)) };
+        let gate = null, lateSteps = 0, released = false;
+        // ONE read turn and ONE grouping turn (no wait in either: a turn's bound placed past the store's rows), so the run's FIRST wait is
+        // the one before its first account's turn — it answers only when released: a turn that answers after the bound, whatever the box's
+        // load (the hold is reached by the code's own order, not by a time)
+        const holdFirst = () => new Promise((r) => { if (!gate) gate = r; else setImmediate(r); });
+        const first = clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:hourly', now: NOW, boundMs: 300,
+          rowsATurn: 1e9, chunkBytes: 1 << 26, step: (name, fn, key) => { if (released && key) lateSteps++; return fn(); }, next: holdFirst })));
+        const r1 = await first;
+        const r2 = await clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:manual', now: NOW })));
+        const atR2 = filesOf(X);
+        const held = await until(() => !!gate);   // the late run has reached its first account's turn and waits there (a fact)
+        released = true; if (gate) gate();
+        // after the release each account's turn is ONE immediate and nothing else (its rows were read before the hold; the turn is synchronous):
+        // the red's first late turn lands in the release's own tick, and forty immediates pass every account's turn (eight accounts)
+        for (let k = 0; k < 40; k++) await new Promise((r) => setImmediate(r));
+        return { r1, r2, held, lateSteps, moved: diffOf(atR2, filesOf(X)) };
       } finally { clearInterval(keep); }
     };
     const cure = await scene(RR, 'cure');
     ok(cure.r1 && cure.r1.notFinished === true && cure.r2 && !cure.r2.notFinished && cure.r2.id === 'identity-repair:manual',
-      `a run whose read never answered ended «not finished» at its bound (300 ms placed), and the next run ran to its end behind it — the chain goes on`, { r1: cure.r1 && { notFinished: cure.r1.notFinished }, r2: cure.r2 && { notFinished: cure.r2.notFinished, id: cure.r2.id } });
-    ok(cure.lateSteps === 0 && cure.moved.length === 0, `a step of the ended run that answers LATE writes nothing: ${cure.lateSteps} account turn(s) after its bound, ${cure.moved.length} file(s) moved`, { lateSteps: cure.lateSteps, moved: cure.moved });
+      `a run whose account's turn did not answer ended «not finished» at its bound (300 ms placed), and the next run ran to its end behind it — the chain goes on`, { r1: cure.r1 && { notFinished: cure.r1.notFinished }, r2: cure.r2 && { notFinished: cure.r2.notFinished, id: cure.r2.id } });
+    ok(cure.held && cure.lateSteps === 0 && cure.moved.length === 0, `a step of the ended run that answers LATE (held at its first turn's wait, released after the next run ended) writes nothing: ${cure.lateSteps} account turn(s) after its bound, ${cure.moved.length} file(s) moved`, { held: cure.held, lateSteps: cure.lateSteps, moved: cure.moved });
     const NOWORD = copyWith([["    if (state.over) return { ...R.report, ms: Date.now() - t0, notFinished: true };   // r10901 F3: past the bound — this late step writes nothing\n", ""]], 'late-step-writes');
     const red = await scene(NOWORD, 'red');
-    ok(red.lateSteps > 0, `RED (a copy that does not read the word before each account's turn): the ended run's late steps go on — ${red.lateSteps} account turn(s) after its bound`, { lateSteps: red.lateSteps, moved: red.moved.length });
+    ok(red.held && red.lateSteps > 0, `RED (a copy that does not read the word before each account's turn): the ended run's late steps go on — ${red.lateSteps} account turn(s) after its bound`, { held: red.held, lateSteps: red.lateSteps, moved: red.moved.length });
     // WAITING PRESSES SHARE ONE NEXT RUN: two presses behind a run in flight get the same run
     {
       const X = copyStore(S, 'bound-join'); let gate = null, same = false;
