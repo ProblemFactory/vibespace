@@ -70,7 +70,10 @@ async function spawnChrome({ exe, argv, env, profileDir, logFile, waitMs = A.POR
   try { fs.mkdirSync(path.dirname(logFile), { recursive: true, mode: 0o700 }); fd = fs.openSync(logFile, 'w', 0o600); } catch { fd = null; }
   const spawnedAt = now();
   let child = null, exited = null;
-  try { child = spawn(exe, argv, { env, cwd: String(profileDir), detached: true, stdio: ['ignore', fd === null ? 'ignore' : fd, fd === null ? 'ignore' : fd] }); }
+  // 主开发 r11138: THE WITNESS IS ITS WORKING FOLDER — the browser starts in this data folder's attach folder (the log's own folder): an
+  // exec keeps it, and the vendor's launcher re-points the browser's output, never its folder (the proof reads /proc/<pid>/cwd). No log
+  // opened ⇒ the profile's folder, as before (no witness: such a browser is not proven at a later start)
+  try { child = spawn(exe, argv, { env, cwd: fd === null ? String(profileDir) : path.dirname(logFile), detached: true, stdio: ['ignore', fd === null ? 'ignore' : fd, fd === null ? 'ignore' : fd] }); }
   catch (e) { if (fd !== null) { try { fs.closeSync(fd); } catch { /* closed */ } } return { ok: false, code: 'launch_failed', error: `Chrome could not be started (${exe}): ${e.message}` }; }
   if (fd !== null) { try { fs.closeSync(fd); } catch { /* the child keeps its copy */ } }
   child.once('error', (e) => { exited = exited || `could not run ${exe}: ${e.message}`; });

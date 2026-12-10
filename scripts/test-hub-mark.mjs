@@ -84,7 +84,7 @@ process.on('exit', () => { fake.reap(); for (const c of holders) { try { c.kill(
   const noTwice = M.load('src/hub-mark.js', anchored(src, "    if (holder === true && !self) return { kind: 'twice',", "    if (false) return { kind: 'twice',", 'one folder twice'), 'notwice');
   ok(noTwice.hubVerdict({ here, idDoc: { id, path: here }, claim: { path: here, pid: 9 }, holder: true }).kind === 'mine', 'RED (no twice): a second start of one folder reads as its own — the twice row is red on it');
   // THE PROOF of one record
-  const facts = (o = {}) => ({ procless: false, alive: (pid) => (o.alive && pid in o.alive ? o.alive[pid] : false) /* null = cannot be told, kept */, configOf: (pid) => (o.cfg || {})[pid] ?? null, outputOf: (pid) => (o.out || {})[pid] ?? null, configHere: (f) => (o.here && f in o.here ? o.here[f] : String(f).startsWith('/d/here/browser-env/')), sameOutput: (pid, f) => (o.same && pid in o.same ? o.same[pid] : String(f).startsWith('/d/here/browser-env/')), namesHere: (f) => String(f).startsWith('/d/here/browser-env/'), ...(o.over || {}) });   // r10448: configHere / sameOutput → true | false | null (null: read off the loop at the start)   // r10248 (1): «same» is the file's own fact (device + inode); the text only names
+  const facts = (o = {}) => ({ procless: false, alive: (pid) => (o.alive && pid in o.alive ? o.alive[pid] : false) /* null = cannot be told, kept */, configOf: (pid) => (o.cfg || {})[pid] ?? null, cwdOf: (pid) => (o.cwd || {})[pid] ?? null, configHere: (f) => (o.here && f in o.here ? o.here[f] : String(f).startsWith('/d/here/browser-env/')), sameCwd: (pid, f) => (o.same && pid in o.same ? o.same[pid] : String(f).startsWith('/d/here/browser-env/')), heldFile: (pid) => (o.held && pid in o.held ? o.held[pid] : false), namesHere: (f) => String(f).startsWith('/d/here/browser-env/'), ...(o.over || {}) });   // r10448: configHere / sameCwd / heldFile → true | false | null (null: read off the loop at the start)   // r10248 (1) / r11138: «same» is the folder's (the file's) own fact (device + inode); the text only names
   const P = (rec, kind, f, myId = id) => HM.recordProof(rec, { myId, kind, facts: f });
   const rows = [
     ['stamped with this hub', P({ hub: id, pid: 5 }, 'mine', facts({ alive: { 5: true } })), (v) => v.own && !v.stamp],
@@ -93,16 +93,26 @@ process.on('exit', () => { fake.reap(); for (const c of holders) { try { c.kill(
     ['r10448 M2: unstamped on the driver road, its start not recorded or not read: UNPROVEN — the recorded process must be read alive, number AND start', P({ pid: 5 }, 'mine', facts({ alive: { 5: null }, cfg: { 5: '/d/here/browser-env/m.json' } })), (v) => !v.own && v.whose === 'unproven'],
     ['r10448 M2: unstamped, its daemon names a config by ANOTHER path, not read yet: this hub\'s to act on by NO identity (foreign path), read off the loop', P({ pid: 5 }, 'mine', facts({ alive: { 5: true }, cfg: { 5: '/link/browser-env/m.json' }, here: { '/link/browser-env/m.json': null } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
     ['r10448 M2: that path READ — its folder IS this data folder by real path: proven, stamped (no file time asked)', P({ pid: 5 }, 'mine', facts({ alive: { 5: true }, cfg: { 5: '/link/browser-env/m.json' }, here: { '/link/browser-env/m.json': true } })), (v) => v.own && v.stamp],
-    ['r10448 (3): unstamped attach-road Chrome whose link names THIS folder, its file not read yet: no identity acted on (foreign path)', P({ pid: 5, launch: 'attach' }, 'mine', facts({ alive: { 5: true }, out: { 5: '/d/here/browser-env/attach/bp-1.log' }, same: { 5: null } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
-    ['r10448 (3): an attach-road link naming ANOTHER place is never followed to its file (words first): another\'s, sameOutput never asked', P({ pid: 5, launch: 'attach' }, 'mine', facts({ alive: { 5: true }, out: { 5: '/d/other/browser-env/attach/bp-1.log' }, over: { sameOutput: () => { throw new Error('followed a link naming another place'); } } })), (v) => !v.own && v.whose === 'another'],
+    ['r10448 (3) / r11138: unstamped attach-road browser whose WORKING FOLDER names THIS folder\'s attach folder, the folder not read yet: no identity acted on (foreign path)', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/d/here/browser-env/attach' }, same: { 5: null } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
+    ['r10448 (3) / r11138: a working folder naming ANOTHER place is never followed (words first): another\'s, sameCwd and the second road never asked', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/d/other/browser-env/attach' }, over: { sameCwd: () => { throw new Error('followed a folder naming another place'); }, heldFile: () => { throw new Error('the second road asked past another folder'); } } })), (v) => !v.own && v.whose === 'another'],
     ['unstamped, its processes gone (nothing to prove): this hub\'s, stamped', P({ pid: 5 }, 'mine', facts()), (v) => v.own && v.stamp],
     ['unstamped and dead under a COPY: never stamped (the mark\'s door gets no copied record)', P({ pid: 5 }, 'copy', facts()), (v) => v.own && !v.stamp],
     ['unstamped, its daemon names THIS data folder\'s config: proven', P({ pid: 5 }, 'mine', facts({ alive: { 5: true }, cfg: { 5: '/d/here/browser-env/machine-bp-1.json' } })), (v) => v.own && v.stamp],
     ['unstamped, its daemon names ANOTHER data folder\'s config: another\'s, its lineage kept', P({ pid: 5 }, 'mine', facts({ alive: { 5: true }, cfg: { 5: '/d/other/browser-env/machine-bp-1.json' } })), (v) => !v.own && v.whose === 'another' && HM.dataFolderOfLineage(v.lineage) === '/d/other'],
     ['unstamped, its daemon\'s environment NOT READ: unproven (not read is never proven)', P({ pid: 5 }, 'mine', facts({ alive: { 5: true } })), (v) => !v.own && v.whose === 'unproven'],
-    ['unstamped attach-road Chrome writing into THIS data folder: proven', P({ pid: 5, launch: 'attach' }, 'mine', facts({ alive: { 5: true }, out: { 5: '/d/here/browser-env/attach/bp-1.log' } })), (v) => v.own && v.stamp],
-    ['unstamped attach-road Chrome writing elsewhere: another\'s', P({ pid: 5, launch: 'attach' }, 'mine', facts({ alive: { 5: true }, out: { 5: '/d/other/browser-env/attach/bp-1.log' } })), (v) => !v.own && v.whose === 'another'],
-    ['a Chrome alive with its daemon gone: no fact names its VibeSpace — unproven', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true } })), (v) => !v.own && v.whose === 'unproven'],
+    ['r11138: unstamped attach-road browser RUNNING IN THIS data folder\'s attach folder (the same folder by device and inode): proven, the second road never asked', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/d/here/browser-env/attach' }, over: { heldFile: () => { throw new Error('the second road asked after the folder proved it'); } } })), (v) => v.own && v.stamp],
+    ['r11138: unstamped attach-road browser running in ANOTHER data folder\'s attach folder: another\'s', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/d/other/browser-env/attach' } })), (v) => !v.own && v.whose === 'another'],
+    ['r11138 S2/S4 THE SECOND ROAD: unstamped (a release\'s launch: its working folder its profile\'s), a DIRECT CHILD holds THIS folder\'s file for its output (the vendor\'s launcher\'s helper): proven, stamped at that hand', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: true } })), (v) => v.own && v.stamp],
+    ['r11138 S2: the children not read yet: no identity acted on (foreign path), read off the loop', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: null } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
+    ['r11138 S3 / W3 / r11172: neither the process nor a direct child holds it (the helper gone, a launcher of another shape, the file removed or put back): NOT PROVEN, its words the cause and what to do — never «its output names no data folder»', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: false } })), (v) => !v.own && v.whose === 'unproven' && /started before this version/.test(v.why) && /End it here/.test(v.why) && !/output names/.test(v.why)],
+    ['r11138 W3: its working folder named like this attach folder but not the one here now (removed, or put back), no child holding the file: not proven, said so', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/d/here/browser-env/attach' }, same: { 5: false } })), (v) => !v.own && v.whose === 'unproven' && /not the one here now/.test(v.why) && /End it here/.test(v.why)],
+    ['r11138 W3: its working folder not read: not proven (not read is never proven)', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true } })), (v) => !v.own && v.whose === 'unproven' && /could not be read/.test(v.why)],
+    ['r11138 S1: a STAMPED record never takes the second road — under a copy, stamped with the id it shared, its folder naming no data folder: not proven', HM.recordProof({ hub: id, pid: 5, launch: 'attach', profileId: 'bp-1' }, { myId: HM.mintHubId(), kind: 'copy', priorId: id, facts: facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, over: { heldFile: () => { throw new Error('the second road asked for a stamped record'); } } }) }), (v) => !v.own && v.whose === 'unproven'],
+    ['r11138 S5 (the row\'s own harm): unstamped under a COPY, its folder naming no data folder, no child holding the COPY\'s file (its place another inode): not proven', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'copy', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: false } })), (v) => !v.own && v.whose === 'unproven'],
+    ['r11138 L2: a browser alive with its daemon gone, its environment NOT READ: unproven (not read is never proven)', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true } })), (v) => !v.own && v.whose === 'unproven'],
+    ['r11138 L2: its daemon gone, its browser names THIS folder\'s config (a browser carries its daemon\'s, read on the real driver): proven, stamped', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true }, cfg: { 6: '/d/here/browser-env/machine-bp-1.json' } })), (v) => v.own && v.stamp],
+    ['r11138 L2: its daemon gone, its browser names ANOTHER data folder\'s config: another\'s, its lineage kept', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true }, cfg: { 6: '/d/other/browser-env/machine-bp-1.json' } })), (v) => !v.own && v.whose === 'another' && HM.dataFolderOfLineage(v.lineage) === '/d/other'],
+    ['r11138 L2: its daemon gone, its browser names no config: unproven (no fact names its VibeSpace)', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true }, cfg: { 6: '' } })), (v) => !v.own && v.whose === 'unproven'],
     ['unstamped and alive under a COPY: nothing unstamped is adopted', P({ pid: 5 }, 'copy', facts({ alive: { 5: true }, cfg: { 5: '/d/here/browser-env/x.json' } })), (v) => !v.own],
     ['stamped with this id and alive while the old place is unsure: held, pending', P({ hub: id, pid: 5 }, 'away', facts({ alive: { 5: true } })), (v) => !v.own && v.whose === 'pending'],
     ['NO PROCESS FACTS AT ALL, verdict mine: adopted as the release does, once, stamped', P({ pid: 5 }, 'mine', facts({ alive: { 5: null }, over: { procless: true } })), (v) => v.own && v.stamp],
@@ -112,6 +122,13 @@ process.on('exit', () => { fake.reap(); for (const c of holders) { try { c.kill(
   ok(badP.length === 0, `THE PROOF OF A RECORD (${rows.length} rows, law (1) and (2) — r9829 (3)): by its stamp, or by a fact its process carries`, badP);
   const trusting = M.load('src/hub-mark.js', anchored(src, "    const cfg = facts.configOf(r.pid);\n", "    return { own: true, stamp: true, why: 'RED: unstamped taken as ours' };\n    const cfg = facts.configOf(r.pid);\n", 'the daemon\'s fact'), 'trusting');
   ok(trusting.recordProof({ pid: 5 }, { myId: id, kind: 'mine', facts: facts({ alive: { 5: true }, cfg: { 5: '/d/other/browser-env/m.json' } }) }).own === true, 'RED (an unstamped record taken as ours): another data folder\'s daemon reads as this hub\'s — the unstamped copy\'s scene (③) is red on it');
+  // 主开发 r11138: THE SECOND ROAD's red (S5: the table's «not proven» for the original) and L2's red (a gone daemon's browser judged by nothing)
+  const noSecond = M.load('src/hub-mark.js', anchored(src, "  if (!stamped && typeof facts.heldFile === 'function') {", "  if (false) {   /* RED: no second road */", 'the second road'), 'nosecond');
+  ok(noSecond.recordProof({ pid: 5, launch: 'attach', profileId: 'bp-1' }, { myId: id, kind: 'mine', facts: facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: true } }) }).whose === 'unproven', 'RED (no second road) — a browser a release left running, its launcher\'s helper holding this folder\'s file, reads «not proven» (a person must End it by hand after the update); the second road\'s row is red on it');
+  const noL2 = M.load('src/hub-mark.js', anchored(src, "pidLive === false && browserLive === true && hasBrowser) {", "false) {   /* RED: a gone daemon's browser read for nothing */", 'the gone daemon\'s browser'), 'nol2');
+  ok(noL2.recordProof({ pid: 5, browser: { pid: 6 } }, { myId: id, kind: 'mine', facts: facts({ alive: { 6: true }, cfg: { 6: '/d/here/browser-env/machine-bp-1.json' } }) }).whose === 'unproven', 'RED (the release\'s sentence «the driver scrubs it»: a gone daemon\'s browser read for nothing) — a browser naming THIS folder\'s config reads «not proven»; L2\'s row is red on it');
+  const anyOutput = rows.filter(([, v]) => v && v.whose === 'unproven' && /output names/.test(String(v.why)));
+  ok(anyOutput.length === 0, 'r11138 W3: no «not proven» of the table says «its output names no VibeSpace\'s data folder» (the vendor\'s launcher makes every browser\'s output a pipe)', anyOutput.map(([n]) => n));
   const r0 = { pid: 5, starttime: 9, browser: { pid: 6 }, cdpUrl: 'ws://x', endAtBoot: { why: 'w' }, envPairs: ['A=B'], state: 'ready', profileId: 'bp-1' };
   HM.holdRecord(r0, { why: 'w', whose: 'another', other: '/d/other', at: 1 });
   ok(r0.state === 'stopped' && r0.pid === undefined && r0.browser === undefined && r0.cdpUrl === undefined && r0.endAtBoot === undefined && r0.envPairs === undefined && r0.held.pid === 5 && r0.held.state === 'ready' && r0.held.other === '/d/other',
@@ -313,12 +330,13 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   try { await k3.stop(A.p.id); } catch { } k3.shutdown(); flush();
 }
 
-// ── ③b THE ATTACH ROAD's WITNESS, ITS WIRING (the box row reads it on a real Chrome): the product's spawner hands the launch its
-// data folder's output file as its standard output, and the keeper's file lies in this data folder's browser-env ─────────────────
+// ── ③b THE ATTACH ROAD's WITNESS, ITS WIRING (主开发 r11135 / r11138; the box row reads it on a real Chrome): the product's spawner starts
+// the browser IN its data folder's attach folder (the log's own folder) — the folder the proof reads back through /proc/<pid>/cwd; its
+// output still the file there (no witness: the vendor's packaged Chrome re-points it before its exec) ─────────────────────────────────
 {
   const atl = fs.readFileSync(path.join(REPO, 'src/server/browser-attach-launch.js'), 'utf8'), ks = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  ok(/stdio: \['ignore', fd === null \? 'ignore' : fd, fd === null \? 'ignore' : fd\]/.test(atl) && /ATL\.spawnChrome\(\{[^}]*logFile: path\.join\(dataDir, 'browser-env', 'attach', profileId \+ '\.log'\)/.test(ks),
-    'THE WITNESS\'s WIRING: the attach launch\'s Chrome writes its standard output into <data>/browser-env/attach/<id>.log (the file the proof reads back through /proc/<pid>/fd/1)');
+  ok(/cwd: fd === null \? String\(profileDir\) : path\.dirname\(logFile\)/.test(atl) && /stdio: \['ignore', fd === null \? 'ignore' : fd, fd === null \? 'ignore' : fd\]/.test(atl) && /ATL\.spawnChrome\(\{[^}]*logFile: path\.join\(dataDir, 'browser-env', 'attach', profileId \+ '\.log'\)/.test(ks),
+    'THE WITNESS\'s WIRING (主开发 r11138): the attach launch\'s browser starts in <data>/browser-env/attach — its log\'s own folder, the folder the proof reads back through /proc/<pid>/cwd (by device and inode); no log opened ⇒ its profile\'s folder, as before');
 }
 
 // ── ④ THE KEEPER's CREATES THAT HAND NO HOME (r9829 (1)) ─────────────────────────────────────────────────────────────
@@ -341,7 +359,7 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const planted = scan(['const Kp = req', "uire('../src/server/browser-", "keeper.js');\n", 'const k = Kp.cre', 'ate({ dataDir: d, env: () => ({}) });\n'].join(''));   // joined at run time: this file's own text holds no such create
   ok(planted.nohome === 1, 'RED CONTROL: a keeper made with no home is counted — the census row is red on it', planted);
   const prod = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(/browserKeeper = require\('\.\/browser-keeper'\)\.create\(\{[\s\S]{0,200}homeDir: require\('os'\)\.homedir\(\)/.test(prod) && /hubClaim: false/.test(fs.readFileSync(path.join(REPO, 'src/server/migrations.js'), 'utf8')),
+  ok(/browserKeeper = require\('\.\/browser-keeper'\)\.create\(\{(?:(?!\}\);)[\s\S]){0,1200}homeDir: require\('os'\)\.homedir\(\)/.test(prod)   /* the call's own object (its end never crossed): the socket places stand before the home */ && /hubClaim: false/.test(fs.readFileSync(path.join(REPO, 'src/server/migrations.js'), 'utf8')),
     'the production hub hands its home from the wiring (its claim\'s place); the legacy-adopt migration\'s private keeper writes no claim (hubClaim: false)');
 }
 
@@ -362,28 +380,45 @@ const keeperWith = ({ bp = null, hm = null, k = kSrc }, tag) => {
 // RED: the mark door — a marked holder read as own-orphan (the form before r10136)
 const MARK_DOOR = anchored(bpSrc, "  if (marked) return holder.parentIsDaemon ? daemonHeld() : { kind: 'foreign', pid, mine: true,", "  if (marked) return holder.parentIsDaemon ? daemonHeld() : { kind: 'own-orphan', pid, mine: true,", 'the mark door');
 /** a holder of a profile folder: a node child carrying --user-data-dir and (optionally) the profile's launch mark, its standard
- *  output a file (an attach-road Chrome's own witness when it lies in a data folder's browser-env), the folder's SingletonLock naming it */
-const holderOf = async (dir, mark, outFile, extra = []) => {   // row B-456e U3: `extra` = more switches on its command line (the hub's switch)
-  fs.mkdirSync(dir, { recursive: true }); if (outFile) fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  const fd = outFile ? fs.openSync(outFile, 'a') : 'ignore';
-  const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', '--', `--user-data-dir=${dir}`, ...(mark ? [`--vibespace-keeper=${mark}`] : []), ...extra.map(String)], { detached: true, stdio: ['ignore', fd, 'ignore'] });
+ *  output a file, the folder's SingletonLock naming it. 主开发 r11138: `cwd` = the folder it RUNS IN (this version's attach browser runs in
+ *  its data folder's attach folder; a release's in its profile's folder); `launcher` = the vendor's packaged Chrome's shape: the browser's
+ *  own output re-pointed (here: none), a DIRECT CHILD (`cat`, its input a pipe from the stand-in) holding the file as ITS standard output.
+ *  That child ends when its input closes (the stand-in's end — no signal of this run reaches it); on SIGUSR2 the stand-in ends it by its
+ *  own handle (endHelper: a browser whose helper is gone) */
+const HOLDER_LAUNCHER = "const cp = require('child_process'), fs = require('fs'); const k = cp.spawn('cat', [], { stdio: ['pipe', fs.openSync(process.env.VS_HOLDER_OUT, 'a'), 'ignore'] }); process.on('SIGUSR2', () => { try { k.kill('SIGKILL'); } catch { } }); setInterval(() => {}, 1e6);";
+/** the DIRECT child of `pid` holding `file` as its standard output (device and inode) → its pid | null — the suite's own read of its stand-ins */
+const helperOf = (pid, file) => {
+  let b = null; try { b = fs.statSync(file); } catch { return null; }
+  let kids = []; try { kids = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { return null; }
+  for (const c of kids) { try { const a = fs.statSync(`/proc/${c}/fd/1`); if (a.dev === b.dev && a.ino === b.ino) return c; } catch { /* gone */ } }
+  return null;
+};
+const holderOf = async (dir, mark, outFile, extra = [], { cwd = null, launcher = false } = {}) => {   // row B-456e U3: `extra` = more switches on its command line (the hub's switch)
+  fs.mkdirSync(dir, { recursive: true }); if (outFile) fs.mkdirSync(path.dirname(outFile), { recursive: true }); if (cwd) fs.mkdirSync(cwd, { recursive: true });
+  const helper = !!(launcher && outFile);
+  const fd = outFile && !helper ? fs.openSync(outFile, 'a') : 'ignore';
+  const c = spawn(process.execPath, ['-e', helper ? HOLDER_LAUNCHER : 'setInterval(() => {}, 1e6)', '--', `--user-data-dir=${dir}`, ...(mark ? [`--vibespace-keeper=${mark}`] : []), ...extra.map(String)], { detached: true, stdio: ['ignore', fd, 'ignore'], ...(cwd ? { cwd } : {}), ...(helper ? { env: { ...process.env, VS_HOLDER_OUT: outFile } } : {}) });
   if (typeof fd === 'number') fs.closeSync(fd);
   c.unref(); holders.push(c);
   let st = null; for (let i = 0; i < 40 && st == null; i++) { st = PI.starttimeOf(c.pid); if (st == null) await sleep(25); }
+  let hp = null; if (helper) { for (let i = 0; i < 80 && hp == null; i++) { hp = helperOf(c.pid, outFile); if (hp == null) await sleep(25); } }
+  if (helper && hp == null) throw new Error(`NOT FORMED: the launcher-shaped stand-in ${c.pid} started no helper holding ${outFile} within 2 s`);
   try { fs.unlinkSync(path.join(dir, 'SingletonLock')); } catch { /* none */ }
   fs.symlinkSync(`${os.hostname()}-${c.pid}`, path.join(dir, 'SingletonLock'));
-  return { pid: c.pid, start: st, kill: () => { try { c.kill('SIGKILL'); } catch { } } };
+  const endHelper = async () => { try { c.kill('SIGUSR2'); } catch { } for (let i = 0; i < 80 && helperOf(c.pid, outFile) != null; i++) await sleep(25); return helperOf(c.pid, outFile) == null; };
+  return { pid: c.pid, start: st, helper: hp, endHelper, kill: () => { try { c.kill('SIGKILL'); } catch { } } };
 };
 const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise((r) => t.on('exit', r)); fs.writeFileSync(claimOf(id), JSON.stringify({ path: fs.realpathSync(D), pid: t.pid, start: 1 })); };
 
 // THE LOCK DOOR (the page's first scene): a copy beside a live original; the original's attach-road Chrome holds profile Q's folder
-// (Q's launch mark on its command line, its output file in the ORIGINAL's data folder). B starts Q twice
+// (Q's launch mark on its command line; it runs in the ORIGINAL's attach folder, its output file there — 主开发 r11138). B starts Q twice
 {
   const A = await hubA('law');
   const Q = A.k.createProfile({ label: 'Q law' }, { owner: { kind: 'instance', id: null } }); flush();
   const scene = async (Kmod, tag) => {
     const DB = copyOf(A.D, tag);
-    const h = await holderOf(Q.dir, Q.id, path.join(fs.realpathSync(A.D), 'browser-env', 'attach', `${Q.id}-${tag}.log`));
+    const outA = path.join(fs.realpathSync(A.D), 'browser-env', 'attach', `${Q.id}-${tag}.log`);
+    const h = await holderOf(Q.dir, Q.id, outA, [], { cwd: path.dirname(outA) });   // 主开发 r11138: this version's wiring — it runs in the ORIGINAL's attach folder
     const kB = mk(Kmod, DB); const out = { codes: [] };
     try {
       await kB.boot();
@@ -395,7 +430,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   };
   const L1 = await scene(K, 'law1');
   ok(L1.mark === 'copy' && L1.codes.join() === 'profile_locked,profile_locked' && L1.alive === true && L1.kept === true && !L1.viewHasPid,
-    'THE LOCK DOOR (r10133 / r10136, the page\'s first scene): a copy beside a live original, the original\'s attach-road Chrome on the profile\'s folder (its mark; its output file in the ORIGINAL\'s data folder) — BOTH of the copy\'s starts are refused by name, the Chrome left running, kept for the copy\'s row End (no number in the view)', L1);
+    'THE LOCK DOOR (r10133 / r10136, the page\'s first scene): a copy beside a live original, the original\'s attach-road Chrome on the profile\'s folder (its mark; it runs in the ORIGINAL\'s attach folder) — BOTH of the copy\'s starts are refused by name, the Chrome left running, kept for the copy\'s row End (no number in the view)', L1);
   const R1 = await scene(keeperWith({ bp: MARK_DOOR }, 'markdoor'), 'law1r');
   ok(R1.alive === false, 'RED (the mark door: a marked holder read as own-orphan) — the copy ENDS the original\'s live browser; the lock door leg is red on it', R1);
   try { await A.k.stop(A.p.id); } catch { } A.k.shutdown(); flush();
@@ -428,7 +463,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
 }
 // MUST 2 (PURE): while the verdict is not settled, a dead record stamped with THIS id is foreign, as the unstamped one is
 {
-  const id = HM.mintHubId(), facts = { procless: false, alive: () => false, configOf: () => null, outputOf: () => null, configHere: () => false, sameOutput: () => false, namesHere: () => false };
+  const id = HM.mintHubId(), facts = { procless: false, alive: () => false, configOf: () => null, cwdOf: () => null, configHere: () => false, sameCwd: () => false, heldFile: () => false, namesHere: () => false };
   const v = HM.recordProof({ hub: id, pid: 5, starttime: 1 }, { myId: id, kind: 'doubt', facts });
   const w = HM.recordProof({ hub: id, pid: 5, starttime: 1 }, { myId: id, kind: 'mine', facts });
   ok(v.own === true && v.foreign === 'doubt' && w.foreign == null, 'MUST 2: in the doubt (and while away) a dead record stamped with this id is FOREIGN — the shared id proves nothing until a move is proven; under «mine» it is this hub\'s', { doubt: v, mine: w });
@@ -594,9 +629,10 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   const nsE = pairEnv(envA.pairs).AGENT_BROWSER_NAMESPACE || `vs-${KEYE}`;
   let eStart = null; try { await kA.ensureEphemeral({ browserKey: KEYE, sessionId: 'sess-m6', envPairs: envA.pairs, sessionName: 'm6', variant: envA.variant }); eStart = 'started'; } catch (e) { eStart = e && e.code; }
   const eRec = Object.values(kA._reg().browsers).find((r) => r && r.state === 'ready' && (kA._reg().profiles.find((x) => x.id === r.profileId) || {}).owner && kA._reg().profiles.find((x) => x.id === r.profileId).owner.id === KEYE) || null;
-  // the attach road: a named profile whose record is an attach-road launch — its Chrome a child writing into A's own browser-env/attach
+  // the attach road: a named profile whose record is an attach-road launch — its browser a child RUNNING IN A's own browser-env/attach
+  // (主开发 r11138: this version's wiring — its working folder there, its output the file there)
   const R = kA.createProfile({ label: 'attach m6' }, { owner: { kind: 'instance', id: null } });
-  const ach = await holderOf(R.dir, R.id, path.join(fs.realpathSync(D), 'browser-env', 'attach', `${R.id}.log`));
+  const achOut = path.join(fs.realpathSync(D), 'browser-env', 'attach', `${R.id}.log`), ach = await holderOf(R.dir, R.id, achOut, [], { cwd: path.dirname(achOut) });
   kA._reg().browsers[R.id] = { profileId: R.id, state: 'ready', launch: 'attach', pid: ach.pid, starttime: ach.start, browser: { pid: ach.pid, starttime: ach.start, dir: R.dir }, hub: kA.hubMark().id, startedAt: Date.now() };
   kA.createProfile({ label: 'm6 commit' }, { owner: { kind: 'instance', id: null } });   // a write of A's registry: the planted record on disk
   flush();
@@ -628,7 +664,8 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
 }
 
 // ══ ⑥ THE MERGED UNIT (主开发 r10242 / r10248, U3 r10240): the output-file witness is GONE — a holder is proven by its recorded identity or by
-// THIS hub's id on its own command line, only while the hub's mark is settled; the load proves a recorded process by THE SAME FILE; THE
+// THIS hub's id on its own command line, only while the hub's mark is settled; the load proves a recorded process by THE SAME FOLDER it runs
+// in (主开发 r11138; a release's launch by THE SAME FILE its launcher's helper holds); THE
 // LIST holds what this hub could not prove that stands in its way or carries no hub id ══
 const BV = require('../src/browser-verbs.js'), ATT = require('../src/browser-attach.js'), BF = require('../src/browser-facts.js');
 const MU = mutantCopies('hub-mark-merged', REPO);
@@ -713,27 +750,31 @@ const windowScene = async (Kmod, tag) => {
   const W2 = await windowScene(believes, 'w-red');
   ok(W2.holderAlive === false, 'RED (the switch believed in that window) — the copy ENDS the original\'s browser; the window leg is red on it', W2);
 }
-// ── r10242 (A) at the lock door: a holder's stdout is a REMOVED file at this folder's place, the place re-occupied — no witness (refused, kept) ──
+// ── r10242 (A) at the lock door (主开发 r11138: the working folder): a holder RUNNING IN a REMOVED folder at this folder's attach place, the
+// place re-made — no witness (refused, kept) ──
 const deletedScene = async (Kmod, tag) => {
   const { D, k } = await freshKeeper(Kmod, 'del-' + tag);
   const P = k.createProfile({ label: `Del ${tag}` }, { owner: { kind: 'instance', id: null } });
-  const out0 = path.join(fs.realpathSync(D), 'browser-env', 'attach', `${P.id}.log`);
-  const h = await holderOf(P.dir, P.id, out0);
-  fs.unlinkSync(out0); fs.writeFileSync(out0, 'another file at the same place\n');   // removed, then the place re-occupied
+  const att = path.join(fs.realpathSync(D), 'browser-env', 'attach'), out0 = path.join(att, `${P.id}.log`);
+  const h = await holderOf(P.dir, P.id, out0, [], { cwd: att });
+  fs.rmSync(att, { recursive: true, force: true }); fs.mkdirSync(att, { recursive: true }); fs.writeFileSync(out0, 'another file at the same place\n');   // the folder it runs in removed, then the place re-made
   let err = null; try { await k.start(P.id); } catch (e) { err = e; }
   const out = { code: err && err.code, holderAlive: !(await waitGone(h.pid, 1500)) };
   h.kill(); try { await k.stop(P.id); } catch { } k.shutdown(); flush();
   return out;
 };
-const NAME_TEST = anchored(kSrc, "    const id = hubSwitch();\n    if (!id) return false;", "    try { const o = hubFactsOf().outputOf(h.pid); if (o && String(o).replace(/ \\(deleted\\)$/, '').startsWith(CONFIG_DIR + path.sep)) return true; } catch { }   /* RED: the output file's NAME */\n    const id = hubSwitch();\n    if (!id) return false;", 'the door\'s witness');
+const NAME_TEST = anchored(kSrc, "    const id = hubSwitch();\n    if (!id) return false;", "    try { const o = hubFactsOf().cwdOf(h.pid); if (o && String(o).replace(/ \\(deleted\\)$/, '').startsWith(CONFIG_DIR + path.sep)) return true; } catch { }   /* RED: the working folder's NAME */\n    const id = hubSwitch();\n    if (!id) return false;", 'the door\'s witness');
 {
   const DL = await deletedScene(K, 'd');
-  ok(DL.code === 'profile_locked' && DL.holderAlive === true, 'r10242 (A) AT THE LOCK DOOR: a holder whose output is a removed file at this folder\'s place (the place re-occupied) is no witness — refused by name, left running, kept', DL);
+  ok(DL.code === 'profile_locked' && DL.holderAlive === true, 'r10242 (A) AT THE LOCK DOOR (主开发 r11138): a holder running in a removed folder at this folder\'s attach place (the place re-made) is no witness — refused by name, left running, kept', DL);
   const DR = await deletedScene(MU.load('src/server/browser-keeper.js', NAME_TEST, 'name-test'), 'd-red');
-  ok(DR.holderAlive === false, 'RED (the output file\'s name taken as the proof, the kernel\'s word stripped — the follow\'s witness) — the holder is ENDED; the (A) leg is red on it', DR);
+  ok(DR.holderAlive === false, 'RED (the working folder\'s NAME taken as the proof, the kernel\'s word stripped) — the holder is ENDED; the (A) leg is red on it', DR);
 }
-// ── r10248 (1) THE LOAD's PROOF, A LAW: a recorded process is this folder's when it holds open THE FILE at this folder's place NOW ──
-// an UNSTAMPED attach record (a browser from before the hub mark) whose Chrome writes to `outName` under this folder's attach/, judged at a restart
+// ── r10248 (1) THE LOAD's PROOF, A LAW (主开发 r11138): a recorded process is this folder's when it RUNS IN this folder's attach folder NOW
+// (the same folder by device and inode); a release's launch, unstamped, when a DIRECT CHILD holds THE FILE at this folder's place for it ──
+// an UNSTAMPED attach record judged at a restart: `wiring` 'release' = the spawner's old wiring through the vendor's launcher (its working
+// folder its profile's, its output re-pointed through a helper holding the file); 'bare' = the same release's launch of a BARE binary (its
+// own output the file, 主开发 r11172); 'this' = this version's (it runs in the attach folder)
 // THE PAGE ANSWERS: a hub's start adopts its own attach-road record only when Chrome itself answers (the keeper's probeCdp, GET
 // /json/version on the record's cdpUrl) and ENDS an unanswering Chrome of its own — so the scenes' recorded browsers, live as at a real
 // restart, answer through ONE loopback stand-in (a port the system picks; it serves nothing else)
@@ -741,50 +782,57 @@ const CDP_STAND_IN = await new Promise((resolve) => {
   const s = require('http').createServer((req, res) => { if (req.url === '/json/version') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ Browser: 'Chrome/stand-in' })); } else { res.writeHead(404); res.end(); } });
   s.listen(0, '127.0.0.1', () => { s.unref(); resolve(`ws://127.0.0.1:${s.address().port}/devtools/browser/stand-in`); });
 });
-const loadScene = async (Kmod, tag, { outName = null, afterSpawn = null, rename = false } = {}) => {
+const loadScene = async (Kmod, tag, { afterSpawn = null, rename = false, wiring = 'release' } = {}) => {
   const { D, k } = await freshKeeper(K, 'load-' + tag);
   const P = k.createProfile({ label: `Load ${tag}` }, { owner: { kind: 'instance', id: null } });
-  const out0 = path.join(fs.realpathSync(D), 'browser-env', 'attach', outName || `${P.id}.log`);
-  const h = await holderOf(P.dir, P.id, out0);
+  const out0 = path.join(fs.realpathSync(D), 'browser-env', 'attach', `${P.id}.log`);
+  const h = await holderOf(P.dir, P.id, out0, [], wiring === 'this' ? { cwd: path.dirname(out0) } : wiring === 'bare' ? { cwd: P.dir } : { cwd: P.dir, launcher: true });
   k._reg().browsers[P.id] = { profileId: P.id, state: 'ready', launch: 'attach', pid: h.pid, starttime: h.start, browser: { pid: h.pid, starttime: h.start, dir: P.dir }, cdpUrl: CDP_STAND_IN, startedAt: Date.now() };   // unstamped: no hub; its page answers
   k.createProfile({ label: `load commit ${tag}` }, { owner: { kind: 'instance', id: null } });   // a write of the registry: the record on disk
   flush();
   const id = idOf(D);
   k.shutdown(); flush();
-  if (afterSpawn) afterSpawn(out0);
+  if (afterSpawn) await afterSpawn(out0, h);
   let D2 = D;
   if (rename) { await deadClaim(id, D); D2 = D + '-moved'; fs.renameSync(D, D2); }   // a move by RENAME: the same files, a new place
   const kB = mk(Kmod, D2); await kB.boot(); await kB.scanAtStart();
   const rec = kB._reg().browsers[P.id] || {};
-  const out = { kind: kB.hubMark().kind, held: rec.held ? rec.held.whose : null, stamped: rec.hub === kB.hubMark().id, listed: kB.unprovenBrowsers().length, holderAlive: alive(h.pid) };
+  const out = { kind: kB.hubMark().kind, held: rec.held ? rec.held.whose : null, why: rec.held ? rec.held.why : null, stamped: rec.hub === kB.hubMark().id, listed: kB.unprovenBrowsers().length, holderAlive: alive(h.pid) };
   h.kill(); kB.shutdown(); flush();
   return out;
 };
 {
   const removed = (f) => { fs.unlinkSync(f); fs.writeFileSync(f, 'a file put back at the same place\n'); };
   const LA = await loadScene(K, 'a', { afterSpawn: removed });
-  ok(LA.held === 'unproven' && !LA.stamped && LA.holderAlive, 'r10248 (1), (A) THROUGH THE LOAD: a recorded Chrome holding a REMOVED file whose place was re-occupied is NOT this folder\'s (the same name, another file) — set aside unproven, never adopted, never stamped', LA);
-  const nameFacts = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    sameOutput: (pid, out, start) => { const k = `${pid}|${start == null ? '' : start}|${out}`; return pathReads.outs.has(k) ? pathReads.outs.get(k) : null; },", "    sameOutput: (pid, out, start) => String(out).replace(/ \\(deleted\\)$/, '').startsWith(CONFIG_DIR + path.sep),   /* RED: a name, the kernel's word stripped */", 'the same output file'), 'load-name');
+  ok(LA.held === 'unproven' && !LA.stamped && LA.holderAlive, 'r10248 (1), (A) THROUGH THE LOAD (主开发 r11138, the second road): a browser a release left running whose launcher\'s helper holds a REMOVED file, the place re-occupied, is NOT this folder\'s (the same name, another file) — set aside unproven, never adopted, never stamped', LA);
+  const nameFacts = MU.load('src/server/browser-keeper.js', anchored(kSrc, "          else { const r = await boundedRead(HMK.helperWitness(pid, f)); pathReads.helpers.set(hk, r && !r.e ? r.v : null); }", "          else { const r = { v: true };   /* RED: the second road taken without reading the file its helper holds */ pathReads.helpers.set(hk, r && !r.e ? r.v : null); }", 'the second road\'s read'), 'load-name');
   const LAr = await loadScene(nameFacts, 'a-red', { afterSpawn: removed });
-  ok(LAr.stamped === true && LAr.held === null, 'RED (the load proves by the NAME — the follow\'s fact) — the removed file\'s holder is adopted and stamped; the (A) load leg is red on it', LAr);
-  const LN = await loadScene(K, 'named', { outName: 'x.log (deleted)' });
-  ok(LN.held === null && LN.stamped === true, 'r10248 (1): a file whose OWN NAME ends in the kernel\'s «(deleted)» word, standing at this folder\'s place, IS the same file — proven, stamped', LN);
-  const strip = MU.load('src/server/browser-keeper.js', anchored(kSrc, "  const placeOf = (p) => { const t = String(p == null ? '' : p);", "  const placeOf = (p) => { const t = String(p == null ? '' : p).replace(/ \\(deleted\\)$/, '');   /* RED: the kernel's word stripped */", 'the place by its name'), 'strip');
-  const LNr = await loadScene(strip, 'named-red', { outName: 'x.log (deleted)' });
-  ok(LNr.held === 'unproven', 'RED (the kernel\'s word stripped from the link) — the folder\'s own file is lost: set aside; the named-file leg is red on it', LNr);
+  ok(LAr.stamped === true && LAr.held === null, 'RED (the second road taken without reading the file its helper holds) — the removed file\'s browser is adopted and stamped; the (A) load leg is red on it', LAr);
+  const LH = await loadScene(K, 'helper-gone', { afterSpawn: async (f, h) => { h.gone = await h.endHelper(); } });
+  ok(LH.held === 'unproven' && !LH.stamped && LH.holderAlive && /started before this version/.test(String(LH.why)) && !/output names/.test(String(LH.why)), 'r11138 S3: a browser a release left running whose launcher\'s helper is GONE — not proven, set aside, never stamped; its words the cause (started before this version) and what to do', LH);
+  // 主开发 r11172: A BARE BINARY a release left running — its OWN output is this folder's file (the release's witness): proven, stamped
+  const LB = await loadScene(K, 'bare', { wiring: 'bare' });
+  ok(LB.held === null && LB.stamped === true && LB.listed === 0 && LB.holderAlive, '主开发 r11172 THE SECOND ROAD, THE PROCESS ITSELF: a bare binary a release left running, its own standard output this folder\'s file (the release\'s witness, device and inode) — proven, stamped, nothing listed', LB);
+  const noSelf = keeperWith({ hm: anchored(hmSrc, "  try { const a = await fsp.stat(`/proc/${pid}/fd/1`); if (a.dev === b.dev && a.ino === b.ino) return true; } catch { /* its own not readable: its children are read */ }", '  /* RED: the process itself never read */', 'the process\'s own output') }, 'no-self');
+  const LBr = await loadScene(noSelf, 'bare-red', { wiring: 'bare' });
+  ok(LBr.held === 'unproven' && !LBr.stamped, 'RED (the second road reads the children only) — the bare binary a release left running is set aside «not proven»; the bare leg is red on it', LBr);
   const LR = await loadScene(K, 'rename', { rename: true });
-  ok(LR.kind === 'mine' && LR.held === null && LR.stamped === true && LR.listed === 0 && LR.holderAlive, 'r10248 (1): a move by RENAME — the move proven, the recorded browser holds the same file at the new place: this hub\'s, stamped, NOTHING listed', LR);
+  ok(LR.kind === 'mine' && LR.held === null && LR.stamped === true && LR.listed === 0 && LR.holderAlive, 'r10248 (1) / r11138: a move by RENAME — the move proven, the browser a release left running, its helper holding the same file at the new place: this hub\'s, stamped, NOTHING listed', LR);
+  const LRc = await loadScene(K, 'rename-cwd', { rename: true, wiring: 'this' });
+  ok(LRc.kind === 'mine' && LRc.held === null && LRc.stamped === true && LRc.listed === 0 && LRc.holderAlive, 'r11138: a move by RENAME, the browser running in the attach folder (this version\'s wiring) — the same folder at the new place: this hub\'s, stamped, NOTHING listed', LRc);
   const listsRecorded = MU.load('src/server/browser-keeper.js', anchored(kSrc, "        if (recorded.has(`${h.pid}:${h.starttime}`)) continue;", "        /* RED: a browser its record proves is listed too */", 'the scan\'s record check'), 'lists-recorded');
   const LRr = await loadScene(listsRecorded, 'rename-red', { rename: true });
   ok(LRr.listed >= 1, 'RED (a scan that lists a browser its record proves) — the moved hub\'s own browser is offered an End; the rename leg is red on it', LRr);
 }
 // ── r10248 (2): THE UPDATE SCENE — an ordinary single hub with several recorded browsers from before the update: the list EMPTY, nothing said ──
+// 主开发 r11138 (1): each is A RELEASE's LAUNCH on the vendor's package — its working folder its profile's, its output re-pointed by the
+// launcher through a helper that holds the file the release's spawner handed (the second road proves it)
 const updateScene = async (Kmod, tag) => {
   const { D, k } = await freshKeeper(K, 'upd-' + tag);
   const hs = [];
   for (let i = 0; i < 3; i++) {
     const P = k.createProfile({ label: `Upd ${tag} ${i}` }, { owner: { kind: 'instance', id: null } });
-    const h = await holderOf(P.dir, P.id, path.join(fs.realpathSync(D), 'browser-env', 'attach', `${P.id}.log`)); hs.push(h);
+    const h = await holderOf(P.dir, P.id, path.join(fs.realpathSync(D), 'browser-env', 'attach', `${P.id}.log`), [], { cwd: P.dir, launcher: true }); hs.push(h);
     k._reg().browsers[P.id] = { profileId: P.id, state: 'ready', launch: 'attach', pid: h.pid, starttime: h.start, browser: { pid: h.pid, starttime: h.start, dir: P.dir }, cdpUrl: CDP_STAND_IN, startedAt: Date.now() };   // its page answers
   }
   k.createProfile({ label: `upd commit ${tag}` }, { owner: { kind: 'instance', id: null } }); flush(); k.shutdown(); flush();
@@ -796,9 +844,33 @@ const updateScene = async (Kmod, tag) => {
 };
 {
   const U = await updateScene(K, 'u');
-  ok(U.listed === 0 && U.said === 0 && U.filed === 0 && U.held === 0 && U.alive === 3, 'r10248 (2) THE UPDATE SCENE: a single hub restarted over its three recorded browsers from before the update — every one proven by its record (the same file), the list EMPTY, nothing said, nothing filed, nothing set aside', U);
+  ok(U.listed === 0 && U.said === 0 && U.filed === 0 && U.held === 0 && U.alive === 3, 'r10248 (2) THE UPDATE SCENE: a single hub restarted over its three recorded browsers from before the update — every one proven by its record (主开发 r11138: the second road — its launcher\'s helper holds THE SAME FILE), the list EMPTY, nothing said, nothing filed, nothing set aside', U);
   const Ur = await updateScene(MU.load('src/server/browser-keeper.js', anchored(kSrc, "        if (recorded.has(`${h.pid}:${h.starttime}`)) continue;", "        /* RED: the recorded are listed too */", 'the scan\'s record check'), 'upd-lists'), 'u-red');
   ok(Ur.listed >= 3, 'RED (a scan that lists the recorded) — the update offers the person three Ends for their own browsers; the update leg is red on it', Ur);
+  const Un = await updateScene(MU.load('src/server/browser-keeper.js', anchored(kSrc, "      if (rec && rec.profileId && !HMK.isHubId(rec.hub)) {", "      if (false) {   /* RED (主开发 r11138 S5): no second road */", 'the second road'), 'upd-no-second'), 'u-no-second');
+  ok(Un.held === 3 && Un.alive === 3, 'RED (no second road — the table\'s «not proven» for the browsers a release left running) — every one of the three is SET ASIDE at the update: shown stopped, its profile refused, a person must End each by hand; the update leg is red on it', Un);
+}
+// ── 主开发 r11138 W2: ONE ATTACH FOLDER FOR EVERY ATTACH BROWSER OF A HUB — the folder says «this hub's», the identity says which browser: two
+// browsers of one hub (this version's wiring, their records unstamped so the folder alone decides) are each proven at the load; the same pair
+// read by a COPY of the folder (judged a copy: the original's claim held by this live run) is proven by neither — the copy's attach folder is
+// another folder (device and inode), and the copy ends nothing of them ──
+{
+  const { D, k } = await freshKeeper(K, 'w2');
+  const att = path.join(fs.realpathSync(D), 'browser-env', 'attach'), two = [];
+  for (const x of ['a', 'b']) {
+    const P = k.createProfile({ label: `W2 ${x}` }, { owner: { kind: 'instance', id: null } });
+    const h = await holderOf(P.dir, P.id, path.join(att, `${P.id}.log`), [], { cwd: att });
+    k._reg().browsers[P.id] = { profileId: P.id, state: 'ready', launch: 'attach', pid: h.pid, starttime: h.start, browser: { pid: h.pid, starttime: h.start, dir: P.dir }, cdpUrl: CDP_STAND_IN, startedAt: Date.now() };   // unstamped: its facts decide
+    two.push({ P, h });
+  }
+  k.createProfile({ label: 'w2 commit' }, { owner: { kind: 'instance', id: null } }); flush(); k.shutdown(); flush();
+  const DB = copyOf(D, 'w2');
+  const readAt = async (dir) => { const kx = mk(K, dir); try { await kx.boot(); await kx.scanAtStart(); const id = kx.hubMark().id; return { kind: kx.hubMark().kind, recs: two.map(({ P }) => { const r = kx._reg().browsers[P.id] || {}; return { held: r.held ? r.held.whose : null, stamped: !!id && r.hub === id }; }) }; } finally { kx.shutdown(); flush(); } };
+  const C2 = await readAt(DB), O2 = await readAt(D);
+  const aliveAll = two.every(({ h }) => alive(h.pid));
+  for (const { h } of two) h.kill();
+  ok(O2.kind === 'mine' && O2.recs.every((r) => r.held === null && r.stamped), '主开发 r11138 W2: two attach browsers of ONE hub, both running in its one attach folder — EACH proven at the load (the folder this hub\'s, each record\'s own identity which browser), each stamped', O2);
+  ok(C2.kind === 'copy' && C2.recs.every((r) => r.held !== null && !r.stamped) && aliveAll, '主开发 r11138 W2: the same pair read by a COPY of the folder — proven by NEITHER (set aside, never stamped: the copy\'s attach folder is another folder), both left running', { copy: C2, aliveAll });
 }
 // ── r10242 (C) and r10248 (2): THE DOOR NEVER HANGS ON A ROW NOR ON MEMORY — a leaked Chrome with a mark and no hub id is found by the start's
 // scan, found AGAIN after a restart, ended by the person's press; one carrying ANOTHER VibeSpace's id and in no door's way is never listed ──
@@ -1031,8 +1103,8 @@ else await hmBlock('THE UPDATE SCENE, the driver road (r10448 (b))', async () =>
   ok(UD.release.stamp === null && UD.release.state3 === 'ready' && UD.release.samePid && UD.rewritten === true && UD.kind === 'mine' && UD.state === 'ready' && UD.stamped && !UD.held && UD.listed === 0 && UD.said === 0 && UD.filed === 0 && UD.alive,
     '主开发 r10448 (b) THE UPDATE SCENE, THE DRIVER ROAD, in a person\'s own order: started, used, restarted and used under THE RELEASE (its record unstamped, its config rewritten by the boot\'s first call after the daemon started), then the update — the browser is this hub\'s by its recorded process naming this folder\'s config: adopted, stamped, the list EMPTY, nothing set aside, nothing said, alive and answering', UD);
   const MT = mutantCopies('hub-mark-time', REPO), hSrcT = fs.readFileSync(path.join(REPO, 'src/hub-mark.js'), 'utf8');
-  const timeFile = MT.write('src/hub-mark.js', anchored(hSrcT, "    if (here === true) return { own: true, stamp: true,",
-    "    if (here === true && (() => { try { const fs0 = require('fs'); const ct = fs0.statSync(cfg).ctimeMs; const bt = Number((/^btime (\\d+)/m.exec(fs0.readFileSync('/proc/stat', 'utf8')) || [])[1]) * 1000; return bt > 0 && ct <= bt + Number(r.starttime) * 10 + 1000; } catch { return false; } })()) return { own: true, stamp: true,   /* RED: the time clause restored */",
+  const timeFile = MT.write('src/hub-mark.js', anchored(hSrcT, "    if (here === true) return { own: true, stamp: true, why: 'its daemon — its number",
+    "    if (here === true && (() => { try { const fs0 = require('fs'); const ct = fs0.statSync(cfg).ctimeMs; const bt = Number((/^btime (\\d+)/m.exec(fs0.readFileSync('/proc/stat', 'utf8')) || [])[1]) * 1000; return bt > 0 && ct <= bt + Number(r.starttime) * 10 + 1000; } catch { return false; } })()) return { own: true, stamp: true,   /* RED: the time clause restored */ why: 'its daemon — its number",
     'the driver road\'s proof'), 'time-clause');
   const timeK = MU.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(timeFile)})`, 'the keeper asks the one mark'), 'upd-time');
   const UDr = await updateDriverScene(timeK, 'u-red');
@@ -1111,7 +1183,8 @@ const walkTruthWord = (c) => (walkLimitClass(c) ? 'this folder\'s hub started it
 // moved original's from before its move would) — the first predicate is narrowed BY NAME: they are judged by the third (held, «not
 // proven», never another's, no folder the hub cannot know); every other cell of that truth stays under the first
 // 主开发 r10773: THE DRIVER ROAD only (a config path cannot tell a moved original from this folder's own earlier life); the attach road is told
-// apart by THE SAME FILE (the one verdict takes it for both); at the load of a copy AND after the answer «a copy» — the same function
+// apart by THE SAME FOLDER it runs in (主开发 r11138; a release's launch by THE SAME FILE its launcher's helper holds — the one verdict takes it
+// for both); at the load of a copy AND after the answer «a copy» — the same function
 const walkLimitClass = (c) => c.road === 'driver' && (c.starter === 'earlier-id' || c.starter === 'release' || FLIP(c)) && (c.kind === 'copy' || (c.kind === 'doubt' && /^copy/.test(c.next)));
 const walkLawsOf = (c) => { const l = [...walkLawsOf0(c), 'M']; return /restart/.test(c.next) ? [...l, 'H'] : l; };   // 主开发 r10832: M in every cell   // 主开发 r10783: H in every cell with a restart
 const walkLawsOf0 = (c) => {
@@ -1170,8 +1243,10 @@ async function walkSetup(cell, Kmod) {
       if (st === 'release' && cell.kind === 'new') { await sleep(1100); fs.mkdirSync(path.dirname(cfg), { recursive: true }); fs.writeFileSync(cfg, '{}\n'); }   // r10448 M2's fact: the config rewritten after the daemon started
     } else {
       const sw = st === 'earlier-id' ? (cell.kind === 'mine' ? I : null) : st === 'another' ? stamp : null;   // a hub writes its switch only while its id is its own alone (never in the doubt or the away)
-      const out = st === 'no-folder' ? null : path.join(fs.realpathSync(names), 'browser-env', 'attach', `${P.id}.log`);   // row (i) on this road: its output names no data folder
-      const h = await holderOf(P.dir, P.id, out, sw ? [BP.hubMarkArg(sw)] : []);
+      const out = st === 'no-folder' ? null : path.join(fs.realpathSync(names), 'browser-env', 'attach', `${P.id}.log`);   // row (i) on this road: no file of any data folder
+      // 主开发 r11138: a STAMPED starter is this version's launch — it runs in the attach folder of the folder it names; an UNSTAMPED one is a
+      // release's, through the vendor's launcher — its working folder its profile's, a helper holding the file (row (i): a bare binary, none)
+      const h = await holderOf(P.dir, P.id, out, sw ? [BP.hubMarkArg(sw)] : [], stamp ? { cwd: path.dirname(out) } : { cwd: P.dir, launcher: !!out });
       pid = h.pid; start = h.start; W.proc = { pid, alive: () => walkSame(h.pid, h.start), kill: h.kill };
       if (st === 'unanswered' || st === 'read-late' || st === 'read-lost') { fs.mkdirSync(walkStore, { recursive: true }); Dh = path.join(walkStore, `wk-dlnk-${n}`); fs.symlinkSync(fs.realpathSync(D), Dh); }   // row (ii) on this road: the hub handed its folder by a path under a storage root (its place never read)
     }
@@ -1346,8 +1421,8 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   ok(Rb.fails.includes('A4') && !Rb.fails.includes('K0') && !Rb.fails.includes('X'), 'RED (b), r10448 M1 (the load-copy writing its own id undone) — the walk\'s cell attach·copy-start·mine·restart: the copy\'s healthy browser is listed in its original\'s sight (A4 red)', Rb);
   // RED (c), r10448 M2: the time clause restored (the update scene's red, on the walk's cell) — the release's daemon, its config rewritten after
   // it started, is no longer this folder's at the update: the own browser held
-  const walkTimeFile = MU.write('src/hub-mark.js', anchored(hmSrc, "    if (here === true) return { own: true, stamp: true,",
-    "    if (here === true && (() => { try { const fs0 = require('fs'); const ct = fs0.statSync(cfg).ctimeMs; const bt = Number((/^btime (\\d+)/m.exec(fs0.readFileSync('/proc/stat', 'utf8')) || [])[1]) * 1000; return bt > 0 && ct <= bt + Number(r.starttime) * 10 + 1000; } catch { return false; } })()) return { own: true, stamp: true,   /* RED (主开发 r10631 THE WALK): the time clause restored */",
+  const walkTimeFile = MU.write('src/hub-mark.js', anchored(hmSrc, "    if (here === true) return { own: true, stamp: true, why: 'its daemon — its number",
+    "    if (here === true && (() => { try { const fs0 = require('fs'); const ct = fs0.statSync(cfg).ctimeMs; const bt = Number((/^btime (\\d+)/m.exec(fs0.readFileSync('/proc/stat', 'utf8')) || [])[1]) * 1000; return bt > 0 && ct <= bt + Number(r.starttime) * 10 + 1000; } catch { return false; } })()) return { own: true, stamp: true,   /* RED (主开发 r10631 THE WALK): the time clause restored */ why: 'its daemon — its number",
     'the driver road\'s proof'), 'walk-time-clause');
   const walkTimeK = MU.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(walkTimeFile)})`, 'the keeper asks the one mark'), 'walk-time');
   const Rc = await walkCell({ road: 'driver', starter: 'release', kind: 'new', next: 'load' }, walkTimeK);
@@ -1387,7 +1462,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   // own write still held (a stop inside or after the step); release(): both handed to the real writer
   const isRegFile = (f) => path.basename(String(f)) === 'browser-profiles.json';
   const holdWriter = () => {
-    const W0 = SW.storeWriter(), keep = { dirty: W0.dirty, durable: W0.durable, afterLanding: W0.afterLanding };
+    const W0 = SW.storeWriter(), keep = { dirty: W0.dirty, durable: W0.durable, afterLanding: W0.afterLanding, stats: W0.stats };
     flush();
     const q = { dirty: new Map(), lands: [] };
     W0.dirty = function (f, o) { if (isRegFile(f)) { q.dirty.set(f, o); return undefined; } return keep.dirty.call(this, f, o); };
@@ -1407,11 +1482,14 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
       stepNow: (n = Infinity) => { for (const l of q.lands.splice(0, n)) { let v = null; try { v = l.step(); } catch { v = { state: 'threw' }; } l.settle({ landed: true, value: v }); } },
       release: () => { Object.assign(W0, keep); landQueued(); for (const l of q.lands.splice(0)) keep.afterLanding.call(W0, l.f, l.step, { ...l.o, timeoutMs: null }).then(l.settle); },
       restore: () => { Object.assign(W0, keep); },
+      // 主开发 r11074 T3: THE STORE REFUSES the registry's write — the writer's count of its failed writes grows (stats().failures), as a
+      // refused write leaves it; the write stays owed (held here), as the writer keeps a refused one owed and tries it again
+      refuse: () => { const base = keep.stats; W0.stats = function () { return (base.call(W0) || []).map((r) => (r && isRegFile(r.file) ? { ...r, failures: (r.failures || 0) + 1 } : r)); }; },
     };
   };
   const ANSWER_MS = 1500;   // the legs' own bound (answerBoundMs), never the product's 15 s
-  const answerScene = async (Kmod = K, extra = {}) => {
-    const W = await walkSetup({ road: 'attach', starter: 'read-lost', kind: 'doubt', next: 'load' }, Kmod), ends = [];
+  const answerScene = async (Kmod = K, extra = {}, kind = 'doubt') => {   // 主开发 r11074 T4: the away too (the walk's own away cell)
+    const W = await walkSetup({ road: 'attach', starter: 'read-lost', kind, next: 'load' }, Kmod), ends = [];
     const told = { n: 0 }, opts = { ...walkOpts('attach', ends, W), answerBoundMs: ANSWER_MS, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') told.n++; }, ...extra };
     const k = mk(Kmod, W.Dh, opts); await k.boot();
     return { W, ends, opts, k, kind0: k.hubMark().kind, id0: k.hubMark().id, make: (M) => mk(M, W.Dh, opts), casts: () => told.n };
@@ -1463,7 +1541,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
     return { files, fns: [...fns].sort() };
   };
   const AR = answerReaders(srcTexts);
-  ok(JSON.stringify(AR.files) === JSON.stringify(['src/browser-profiles.js', 'src/server/browser-keeper.js']) && JSON.stringify(AR.fns) === JSON.stringify(['applyStaged', 'completeStagedAtLoad', 'loadFrom', 'stageAnswer', 'stagedJoin']), '主开发 r10882 (a) THE READERS OF A STAGED ANSWER, by census over src/: the registry\'s shape (browser-profiles.js) and the keeper\'s answer alone — its staging, its step into force, a start\'s completion, the read that finds it and the launch that joins it (R7, r11005)', AR);
+  ok(JSON.stringify(AR.files) === JSON.stringify(['src/browser-profiles.js', 'src/server/browser-keeper.js']) && JSON.stringify(AR.fns) === JSON.stringify(['applyStaged', 'applyStagedNow', 'completeStagedAtLoad', 'loadFrom', 'stageAnswer', 'stagedJoin']), '主开发 r10882 (a) THE READERS OF A STAGED ANSWER, by census over src/: the registry\'s shape (browser-profiles.js) and the keeper\'s answer alone — its staging, its step into force (applyStaged and its body applyStagedNow: the step\'s own catch around it, 主开发 r11074 T2), a start\'s completion, the read that finds it and the launch that joins it (R7, r11005)', AR);
   const ARp = answerReaders({ ...srcTexts, 'src/server/browser-keeper.js': anchored(kSrc, '  function releaseHeldRecord(rec) {', '  function zzPeek() { return reg.hubAnswer; }\n  function releaseHeldRecord(rec) {', 'a reader planted') });
   ok(ARp.fns.includes('zzPeek'), 'CONTROL (planted in a copy\'s text): a new reader of a staged answer is red by name', ARp);
   const ARo = answerReaders({ ...srcTexts, 'src/lib/user-todos-row.js': (srcTexts['src/lib/user-todos-row.js'] || '') + '\nexport const zzStaged = (reg) => reg.hubAnswer;\n' });
@@ -1780,6 +1858,137 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const ridesFirst = MU.load('src/server/browser-keeper.js', anchored(anchored(kSrc, "      if (lastInForce && lastInForce.token === lastStaged) return lastInForce.answer === answer ? answerReply(T.taken, answer, lastInForce) : answerReply(T.replaced, answer);\n", '', 'the look first'), "      await new Promise((r) => setImmediate(r));   // the newest one's own step still to run at its landing: look again", "      if (lastInForce && lastInForce.token === lastStaged) return lastInForce.answer === answer ? answerReply(T.taken, answer, lastInForce) : answerReply(T.replaced, answer);   /* RED (主开发 r11015 (o)): the loop rides before it looks */\n      await new Promise((r) => setImmediate(r));   // the newest one's own step still to run at its landing: look again", 'the look after the ride'), 'answer-rides-first');
   const O1 = await legO(ridesFirst);
   if (formedOr('RED (o)', O1)) ok(!greenO(O1) && O1.r1 === 'answer_not_written', 'RED (o): the loop that rides before it looks (as 45ad97faa built it) — the older press waits for a write that is no fact of its answer and reads «not taken yet» of an answer on disk and in force; the (o) leg is red on it', O1);
+  // ── 主开发 r11074: THE TRAIN FORM's LAST COMMIT — legs (p) T2, (q) T4, (r) T5, (s) T3, each with its red; T7 the words' census ──
+  const codeOf = (r) => (r ? (r.ok ? 'ok' : r.code) : null);
+  const wordsOf = (text) => { const a = text.indexOf('  const ANSWER_WORDS = Object.freeze({'), b = a < 0 ? -1 : text.indexOf('\n  });', a); return a < 0 || b < 0 ? null : new Function(`return ({${text.slice(text.indexOf('{', a) + 1, b)}\n})`)(); };
+  const KW = wordsOf(kSrc) || {};
+  // (p) T2: THE WAIT OF A REPLACED PRESS ENDS AT THE FIRST LANDING THAT DID NOT PUT THE NEWEST IN FORCE — «a copy» staged, «a move» over it,
+  // one write lands both; the older's step finds itself replaced; then the newer's step cannot write its id file (the id write fails for
+  // that step alone): BOTH presses are told at once «Not taken: … its step into force failed (what)» — never «not written yet» at a bound
+  const legP = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(), w0 = HM.writeIdFile; let o = { id0: S.id0 };
+    try {
+      const p1 = S.k.answerHubDoubt('copy'); const s1 = await stagedOf(S.k);
+      const p2 = S.k.answerHubDoubt('move'); const s2 = await stagedOf(S.k, s1 ? s1.token : null);
+      H.landOnly(); H.stepNow(1);                                       // the older's step alone: replaced — its press then rides the next landing
+      const looped = await untilFact(() => H.q.lands.length >= 2);     // the newer's step and the older's ride, both waiting
+      HM.writeIdFile = () => { throw Object.assign(new Error('planted: the id file could not be written'), { code: 'EIO' }); };   // THE ID WRITE FAILS, for the newer's step alone
+      try { H.stepNow(1); } finally { HM.writeIdFile = w0; }
+      H.stepNow(1);                                                     // the older's ride lands
+      const [r1, r2] = await Promise.all([p1, p2]);
+      o = { ...o, formed: !!s1 && !!s2 && s2.answer === 'move' && !!looped, r1: codeOf(r1), r2: codeOf(r2), newer1: !!(r1 && r1.newer), what2: (r2 && r2.what) || '', words: [r1 && r1.error, r2 && r2.error].filter(Boolean).join(' | '), kind: S.k.hubMark().kind, staged: !!S.k._reg().hubAnswer };
+    } finally { HM.writeIdFile = w0; H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenP = (o) => o.r1 === 'answer_not_taken' && o.newer1 && o.r2 === 'answer_not_taken' && /id file could not be written/.test(o.what2) && o.kind === 'doubt' && o.staged && !/not written yet/.test(o.words);
+  const P0 = await legP(K);
+  if (formedOr('(p)', P0)) ok(greenP(P0), '主开发 r11074 T2 (p) A LANDING THAT DID NOT PUT THE NEWEST ANSWER IN FORCE ENDS EVERY WAIT AT ONCE — the newer answer\'s id file not written: both presses told «Not taken: … its step into force failed (what)» (the older: a newer answer was given after it), the doubt standing, the newer answer still written for the next start', P0);
+  LEG['p-step-failed'] = !!P0.formed && greenP(P0);
+  const stepUnread = MU.load('src/server/browser-keeper.js', anchored(anchored(kSrc, "    if (L.value && L.value.state === 'failed') return answerReply(T.notTaken, answer, { what: L.value.what, partial: L.value.partial });   // 主开发 r11074 T2: its own landing came and did not put it in force — at once, what failed" + '\n', '', 'its own step read'), "      if (stepFailed && stepFailed.token === lastStaged) return answerReply(T.notTaken, answer, { newer: true, what: stepFailed.what, partial: stepFailed.partial });   // 主开发 r11074 T2: the newest one's landing came and did not put it in force — the wait ends at once" + '\n', '', 'the newest one\'s step read'), 'answer-step-unread');
+  const P1 = await legP(stepUnread);
+  if (formedOr('RED (p)', P1)) ok(!greenP(P1) && P1.r1 === 'answer_not_written', 'RED (p): the step\'s failure not read — the older press goes round to its bound («not taken yet»), the newer told «a newer answer was given after this one» of itself; the (p) leg is red on it', P1);
+  // (p2), 主开发 r11080: A THROW AFTER THE HUB TOOK THE ID — the step's own claim reads the process identity, and that read throws (for the
+  // step's span alone: after the id write, the hub already holding the id): its press is told what is so — «Not finished: its step into
+  // force did not finish (what). Part of it stands in this run; the next start completes it …», never «answer again» — and a press after
+  // it is told the same, never «There is no question standing»
+  const legP2 = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(), pi0 = PI.starttimeOf; let o = {};
+    try {
+      const p = S.k.answerHubDoubt('move'); const s1 = await stagedOf(S.k);
+      H.landOnly();
+      PI.starttimeOf = () => { throw Object.assign(new Error('planted: the process identity could not be read'), { code: 'EIO' }); };   // THROWS for the step's span alone (its claim, after the id write)
+      try { H.stepNow(1); } finally { PI.starttimeOf = pi0; }
+      const r1 = await p, r2 = await S.k.answerHubDoubt('copy');
+      o = { formed: !!s1, r1: codeOf(r1), partial1: !!(r1 && r1.partial), w1: (r1 && r1.error) || '', r2: codeOf(r2), partial2: !!(r2 && r2.partial), w2: (r2 && r2.error) || '', kind: S.k.hubMark().kind, staged: !!S.k._reg().hubAnswer };
+    } finally { PI.starttimeOf = pi0; H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenP2 = (o) => typeof KW.unfinished === 'function' && o.r1 === 'answer_not_taken' && o.partial1 && o.w1 === KW.unfinished('EIO') && o.r2 === 'answer_not_taken' && o.partial2 && o.w2 === KW.unfinished('EIO') && !/answer again/.test(o.w1 + o.w2) && o.kind === 'mine' && o.staged;   // what failed: the throw's code
+  const P20 = await legP2(K);
+  if (formedOr('(p2)', P20)) ok(greenP2(P20), '主开发 r11080 (p2) A THROW AFTER THE HUB TOOK THE ID — its press told «Not finished: its step into force did not finish (what). Part of it stands in this run; the next start completes it …» (never «answer again»), a press after it told the same (never «no question»), the hub holding the id in memory, the staged answer standing', P20);
+  LEG['p-step-partial'] = !!P20.formed && greenP2(P20);
+  const throwAsClean = MU.load('src/server/browser-keeper.js', anchored(kSrc, "hub.kind === 'mine' && hub.id === s.id); } }   // 主开发 r11074 T2; r11080", "false); } }   /* RED (主开发 r11080): a throw after the id read as a clean failure */   // 主开发 r11074 T2; r11080", 'a throw after the id read as clean'), 'answer-throw-as-clean');
+  const P21 = await legP2(throwAsClean);
+  if (formedOr('RED (p2)', P21)) ok(!greenP2(P21) && P21.r2 === 'no_doubt', 'RED (p2), this tip: a throw after the hub took the id told «Not taken … or answer again», and the next press «There is no question standing» — two untrue words in a row; the (p2) leg is red on it', P21);
+  // (q) T4: A PRESS DURING «AWAY» IS TOLD THE TRUTH — the walk's away cell (its old place unreadable); the doubt's question, filed by an earlier
+  // life's doubt (fileDoubt writes it so), stands open: «Not taken: … old place could not be read yet … the question stays open»; a restart
+  // reads away again and the question stays
+  const legQ = async (Kmod) => {
+    const items = [], S = await answerScene(Kmod, { userTodos: trayOf(items) }, 'away'); let o = { kind0: S.kind0 }, k2 = null;
+    try {
+      items.push({ id: 'q', status: 'open', sessionKey: 'browser', itemKey: `browser-hub-doubt:${S.id0}` });   // the question an earlier life's doubt filed
+      const a = await S.k.answerHubDoubt('move'); o = { ...o, reply: codeOf(a), unread: a && a.unread, words: (a && a.error) || '', staged: !!S.k._reg().hubAnswer, item: items[0].status };
+      try { S.k.shutdown(); } catch { } flush();
+      k2 = S.make(Kmod); await k2.boot(); o.kind2 = k2.hubMark().kind; o.item2 = items[0].status;
+      o.formed = o.kind0 === 'away' && !!S.id0;
+    } finally { sceneEnd(S, k2); }
+    return o;
+  };
+  const greenQ = (o) => o.reply === 'question_unread' && o.unread === 'old-place' && o.words === KW.unreadPlace && !o.staged && o.item === 'open' && o.kind2 === 'away' && o.item2 === 'open';
+  const Q0 = await legQ(K);
+  if (formedOr('(q)', Q0)) ok(greenQ(Q0), '主开发 r11074 T4 (q) A PRESS DURING «AWAY» IS TOLD THE TRUTH — «Not taken: this data folder\'s old place could not be read yet … read again at the next start; the question stays open»: nothing staged, the question open, a restart reads away again', Q0);
+  LEG['q-away'] = !!Q0.formed && greenQ(Q0);
+  const awayNoQuestion = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    if (hub.kind === 'away') return answerReply(T.unread, answer);   // 主开发 r11074 T4: away|press — the question stays open; its old place (or its mark) is read at the next start" + '\n', '', 'the away told what is so'), 'answer-away-no-question');
+  const Q1 = await legQ(awayNoQuestion);
+  if (formedOr('RED (q)', Q1)) ok(!greenQ(Q1) && Q1.reply === 'no_doubt', 'RED (q): «There is no question standing» told during «away» while the question stands open in For you; the (q) leg is red on it', Q1);
+  // (r) T5: AN ID FILE THAT CANNOT BE READ AT A START HOLDS, IT DOES NOT DROP — «a copy» staged and landed, its step run (the person told
+  // «taken» after its tail), a stop before the applied write lands; the next start CANNOT READ the id file (its read fails, for that start
+  // alone): the staged answer is KEPT, said, a press told «… its own mark could not be read …»; the start after reads it and completes it
+  const legR = async (Kmod) => {
+    const S = await answerScene(K), H = holdWriter(), rs0 = HM.readSmallSync; let o = { id0: S.id0 }, k2 = null, k3 = null;
+    try {
+      let told = null; const p = S.k.answerHubDoubt('copy'); p.then((r) => { told = r; }, () => { }); const st = await stagedOf(S.k); o.stagedId = st ? st.id : null;
+      const casts0 = S.casts(); H.landOnly(); H.stepNow();             // the staged answer on disk; its step ran — its applied write held
+      o.stepped = S.k.hubMark().kind === 'mine';
+      await untilFact(() => told && S.casts() > casts0);               // its tail done (its commit held, every page told): the person told «taken»
+      o.told = codeOf(told);
+      try { S.k.shutdown(); } catch { } flush(); H.restore();          // THE STOP before the applied write lands (the held bytes are never written)
+      const idFiles = new Set([path.join(S.W.Dh, 'browser-env', HM.ID_FILE), path.join(fs.realpathSync(S.W.Dh), 'browser-env', HM.ID_FILE)]);
+      HM.readSmallSync = function (f, ...a) { return idFiles.has(path.resolve(String(f))) ? { state: 'unreadable', why: 'planted: the id file could not be read' } : rs0.call(this, f, ...a); };   // THIS START cannot read the id file
+      const l0 = lines.length;
+      try {
+        k2 = S.make(Kmod); await k2.boot();
+        o.kind2 = k2.hubMark().kind; o.kept2 = !!k2._reg().hubAnswer; o.said2 = lines.slice(l0).some((l) => /waits: this data folder's id file could not be read/.test(l));
+        const a = await k2.answerHubDoubt('move'); o.reply2 = codeOf(a); o.unread2 = a && a.unread;
+      } finally { HM.readSmallSync = rs0; }
+      try { k2.shutdown(); } catch { } flush();
+      k3 = S.make(Kmod); await k3.boot();                               // the start after reads it: the answer whole
+      o = { ...o, kind3: k3.hubMark().kind, id3: k3.hubMark().id, kept3: !!k3._reg().hubAnswer, formed: !!st && o.stepped && o.told === 'ok' };
+    } finally { HM.readSmallSync = rs0; H.restore(); sceneEnd(S, k2, k3); }
+    return o;
+  };
+  const greenR = (o) => o.kind2 === 'away' && o.kept2 && o.said2 && o.reply2 === 'question_unread' && o.unread2 === 'mark' && o.kind3 === 'mine' && !!o.stagedId && o.id3 === o.stagedId && !o.kept3;
+  const R0 = await legR(K);
+  if (formedOr('(r)', R0)) ok(greenR(R0), '主开发 r11074 T5 (r) AN ID FILE THAT CANNOT BE READ AT A START HOLDS, IT DOES NOT DROP — the staged «a copy» (its step run, its applied write lost to a stop) KEPT at a start that cannot read the id file, said; a press there told «… its own mark could not be read …»; the next start reads it and completes the answer', R0);
+  LEG['r-unread-holds'] = !!R0.formed && greenR(R0);
+  const unreadDrops = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    if (s.here === hub.here && stagedIdRead === 'unreadable') { hubSay(`answer-held:${s.token}`, `a staged answer «${s.answer === 'move' ? 'a move' : 'a copy'}» waits: this data folder's id file could not be read at this start — not read is never another id; it is kept, and the next start reads again`); return; }" + '\n', '', 'not read holds'), 'answer-unread-drops');
+  const R1 = await legR(unreadDrops);
+  if (formedOr('RED (r)', R1)) ok(!greenR(R1) && !R1.kept2, 'RED (r): a start that cannot read the id file DROPS the staged answer a person was told is taken; the (r) leg is red on it', R1);
+  // (s) T3: A REFUSED WRITE IS NOT «SLOW STORAGE» — «a move» staged, and the store refuses the registry's write (its count of failed writes
+  // grows): past the bound the press is told «… the store refused its write …», never «the storage is slow»
+  const legS = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(); let o = {};
+    try {
+      const p = S.k.answerHubDoubt('move'); const st = await stagedOf(S.k); o.formed = !!st;
+      H.refuse();                                                       // THE STORE REFUSES the registry's write
+      const r = await p; o = { ...o, reply: codeOf(r), refused: !!(r && r.refused), words: (r && r.error) || '' };
+    } finally { H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenS = (o) => o.reply === 'answer_not_written' && o.refused && o.words === KW.refused && !/storage is slow/.test(o.words);
+  const S0 = await legS(K);
+  if (formedOr('(s)', S0)) ok(greenS(S0), '主开发 r11074 T3 (s) A REFUSED WRITE IS NOT «SLOW STORAGE» — the store refused the registry\'s write: the press told «Not taken yet: this answer is not written — the store refused its write …»', S0);
+  LEG['s-refused'] = !!S0.formed && greenS(S0);
+  const refusedSlow = MU.load('src/server/browser-keeper.js', anchored(kSrc, '{ refused: writeFailures() > failures0 });   // writing|bound', '{ refused: false });   /* RED (主开发 r11074 T3): a refused write said as slow storage */   // writing|bound', 'the refusal read'), 'answer-refused-slow');
+  const S1 = await legS(refusedSlow);
+  if (formedOr('RED (s)', S1)) ok(!greenS(S1) && /storage is slow/.test(S1.words), 'RED (s): a write the store refused told «the storage is slow»; the (s) leg is red on it', S1);
+  // T7: ONE COPY OF THE ANSWER's WORDS — every word the keeper sends has its page copy, EQUAL, among the tray's t() keys (src/lib/user-todos-actions.js)
+  const trayKeys = (text) => { const a = text.indexOf("if (btn && btn.door === 'hub-mark')"), b = text.indexOf('B-ef1b', a); return a < 0 || b < 0 ? [] : [...text.slice(a, b).matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'")); };
+  const keeperWords = (W) => (W ? Object.entries(W).flatMap(([k, v]) => (typeof v === 'function' ? (k === 'answered' ? [v('move'), v('copy')] : [v('{what}')]) : [v])) : []);
+  const TK = trayKeys(fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8')), KWs = keeperWords(KW), uncopied = KWs.filter((w) => !TK.includes(w));
+  ok(KWs.length >= 12 && !uncopied.length, `主开发 r11074 T7 ONE COPY OF THE ANSWER's WORDS: each of the keeper's ${KWs.length} words has its page copy, equal, among the tray's t() keys`, { uncopied });
+  const KWp = keeperWords(wordsOf(anchored(kSrc, 'the store refused its write. The store tries it again by itself, and the answer', 'the store refused its write; it tries again by itself, and the answer', 'a word changed')));
+  ok(KWp.some((w) => !TK.includes(w)), 'CONTROL (planted in a copy\'s text): a keeper\'s word whose page copy differs is red by name', null);
   // sync-stage: THE STAGING AND ITS COMMIT ARE ONE SYNCHRONOUS STEP (the table's cannot-cells): in stageAnswer no await stands between the
   // staged answer set in memory and its commit — read in the keeper's own text, with a planted control
   const syncStage = (text) => { const a = text.indexOf('    reg.hubAnswer = { token, answer, id, prior, here: hub.here,'), b = a < 0 ? -1 : text.indexOf('dirty = true; commit();', a); return a > 0 && b > a && !/\bawait\b/.test(text.slice(a, b)); };
@@ -1791,11 +2000,20 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   // THE WALK OF THE TABLE: every cell's legs known and green; a cell with no leg, or a leg that never ran, is red by name
   const LIFE = HM.ANSWER_LIFE, cellNames = Object.keys(LIFE.cells);
   console.log(`  · 主开发 r11005 THE STAGED ANSWER's LIFE — ${cellNames.length} cells (${LIFE.states.length} states × ${LIFE.events.length} events), in every cell what is on disk / in force / told / at the next start:`);
-  for (const c of cellNames) { const x = LIFE.cells[c]; console.log(`  · ${c} — on disk: ${x.disk} · in force: ${x.force} · told: ${x.tell} · next start: ${x.start} · legs: ${(x.legs || []).map((l) => `${l}${LEG[l] === true ? ' ✓' : LEG[l] === false ? ' ✗' : ' (no such leg)'}`).join(', ') || 'NONE'}`); }
-  const tableWalk = (cells, legs) => ({ unwalked: Object.keys(cells).filter((c) => !(cells[c].legs || []).length || cells[c].legs.some((l) => !(l in legs))), red: Object.keys(cells).filter((c) => (cells[c].legs || []).some((l) => legs[l] === false)) });
+  for (const c of cellNames) { const x = LIFE.cells[c]; console.log(`  · ${c} — on disk: ${x.disk} · in force: ${x.force} · told: ${x.tell} · next start: ${x.start} · legs: ${(x.legs || []).map((l) => `${l}${LEG[l] === true ? ' ✓' : LEG[l] === false ? ' ✗' : ' (no such leg)'}`).join(', ') || 'NONE'}${x.with ? ` · WITH ${x.with.cell}, by one leg: ${x.with.why}` : ''}`); }
+  for (const [e, w] of Object.entries(LIFE.folded || {})) console.log(`  · 主开发 r11074 T3 the table folds «${e}»: ${w}`);
+  const tableWalk = (cells, legs) => ({ unwalked: Object.keys(cells).filter((c) => !(cells[c].legs || []).length || cells[c].legs.some((l) => !(l in legs))), red: Object.keys(cells).filter((c) => (cells[c].legs || []).some((l) => legs[l] === false)), withBad: Object.keys(cells).filter((c) => cells[c].with && !(cells[c].with.cell in cells && cells[c].with.cell !== c && typeof cells[c].with.why === 'string' && cells[c].with.why.length > 20)) });   // 主开发 r11074 T1: a with-row names a real cell and why it is the same road
   const TW = tableWalk(LIFE.cells, LEG);
-  ok(cellNames.length === LIFE.states.length * LIFE.events.length && LIFE.states.every((st) => LIFE.events.every((ev) => !!LIFE.cells[`${st}|${ev}`])) && !TW.unwalked.length && !TW.red.length,
-    `主开发 r11005 THE STAGED ANSWER's LIFE IS ONE CLOSED TABLE: ${cellNames.length} cells, every state against every event, each walked by its legs, none red — the keeper's replies read from it (HMK.ANSWER_LIFE.tell)`, { ...TW, legs: LEG, answerCells: walkAnswerCells.length });
+  ok(cellNames.length === LIFE.states.length * LIFE.events.length && LIFE.states.every((st) => LIFE.events.every((ev) => !!LIFE.cells[`${st}|${ev}`])) && !TW.unwalked.length && !TW.red.length && !TW.withBad.length && Object.keys(LIFE.folded || {}).length === 2,
+    `主开发 r11005 / r11074 THE STAGED ANSWER's LIFE IS ONE CLOSED TABLE: ${cellNames.length} cells, every state against every event, each walked by its legs (a cell no leg drives says WITH which cell, by one leg, and why), none red; the two folded events said — the law as data for the suite: the keeper's branches pick the code, each one of the table's (below)`, { ...TW, legs: LEG, answerCells: walkAnswerCells.length });
+  // 主开发 r11074 T1: EVERY CODE THE DOOR SENDS IS ONE OF THE TABLE's — by census over the keeper's own text (answerHubDoubt, answerReply,
+  // stageAnswer): each code literal sent or compared, and each table name it replies by (T.<name>)
+  const doorCodes = (text) => { const out = new Set(); let fn = null; for (const l of text.split('\n')) { const m = /^  (?:async )?function ([A-Za-z0-9_$]+)\(/.exec(l); if (m) fn = m[1]; if (!['answerHubDoubt', 'answerReply', 'stageAnswer'].includes(fn)) continue; for (const x of l.matchAll(/\bcode(?:\s*===\s*|:\s*)'([a-z_]+)'/g)) out.add(x[1]); for (const x of l.matchAll(/answerReply\(T\.([A-Za-z]+)/g)) out.add(`T.${x[1]}`); } return [...out].sort(); };
+  const strayCodes = (codes) => codes.filter((c) => (c.startsWith('T.') ? !(c.slice(2) in LIFE.tell) : !Object.values(LIFE.tell).includes(c)));
+  const DC = doorCodes(kSrc);
+  ok(DC.length >= 12 && !strayCodes(DC).length, `主开发 r11074 T1 EVERY CODE THE DOOR SENDS IS ONE OF THE TABLE's: ${DC.join(', ')}`, { stray: strayCodes(DC) });
+  const DCp = doorCodes(anchored(kSrc, "    if (code === 'ok') return { ok: true,", "    if (code === 'zz_stray') return { ok: false, code };\n    if (code === 'ok') return { ok: true,", 'a stray code planted'));
+  ok(strayCodes(DCp).includes('zz_stray'), 'CONTROL (planted in a copy\'s text): a code the door sends that the table does not name is red by name', strayCodes(DCp));
   const TWp = tableWalk({ ...LIFE.cells, 'none|press': { ...LIFE.cells['none|press'], legs: [] } }, LEG);
   ok(TWp.unwalked.includes('none|press'), 'CONTROL (planted): a cell with no leg is red by name', TWp.unwalked);
 

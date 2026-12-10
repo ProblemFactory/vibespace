@@ -88,6 +88,11 @@ srv.listen(0, '127.0.0.1', () => setTimeout(() => {
   if (mode === 'stale-torn') { fs.writeFileSync(pfile, '9\\n/devtools/browser/dead-0001\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500); const t = new Date(Date.now() - 3600e3); fs.utimesSync(pfile, t, t); }
 }, delay));
 `, { mode: 0o755 });
+// 主开发 r11172: THE VENDOR's LAUNCHER SHAPE — the packaged Chrome's own three lines before its exec (its input /dev/null, its output and
+// error re-pointed through a `cat` each, then exec of the browser): the fake Chrome behind it runs with its output a pipe, a direct child
+// holding the file the spawner handed. Its cats end when their input closes (the browser's end)
+const LAUNCH_BIN = path.join(S, 'bin-launcher'); fs.mkdirSync(LAUNCH_BIN, { recursive: true });
+fs.writeFileSync(path.join(LAUNCH_BIN, 'google-chrome'), ['#!/bin/bash', 'exec < /dev/null', 'exec > >(exec cat)', 'exec 2> >(exec cat >&2)', 'exec -a "$0" ' + JSON.stringify(path.join(FAKE_BIN, 'google-chrome')) + ' "$@"', ''].join('\n'), { mode: 0o755 });
 const chromeLog = () => { try { return fs.readFileSync(path.join(STATE, 'chrome.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const setMode = (m) => fs.writeFileSync(path.join(STATE, 'chrome-mode'), m);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -197,7 +202,7 @@ const recA = k._reg().browsers[pA.id];
 const cl = chromeLog().pop();
 ok(vA.state === 'ready' && recA.launch === 'attach' && gateOf(/own display \(xpra\)/.test(recA.launchWhy)) && gateOf(recA.displaySession) && recA.displaySession.id === 'da-fake-1' && recA.displaySession.display === ':91', 'start: the ATTACH road on a machine with xpra — the record says which road and why, and names its display session', { launch: recA.launch, why: recA.launchWhy, ds: recA.displaySession });
 ok(dcalls[0][0] === 'launch' && dcalls[0][1] === pA.id && dcalls[0][2] === 'Work' && recA.pid === cl.pid && gateOf(alive(recA.pid)) && verdictOf(Number.isInteger(recA.starttime)), 'the display-only session asked for THIS profile; the record\'s process IS the spawned Chrome (pid + starttime)', { dcalls, pid: recA.pid, cl: cl.pid });
-ok(JSON.stringify(cl.args) === JSON.stringify(AT.attachArgv({ profileDir: pA.dir, mark: B.keeperMarkArg(pA.id), quiet }).argv), 'Chrome ran with the argv table\'s argv for its profile (mark + quiet switches; no --disable-sync)', cl.args);
+ok(JSON.stringify(cl.args) === JSON.stringify(AT.attachArgv({ profileDir: pA.dir, mark: B.keeperMarkArg(pA.id), hub: B.hubMarkArg(k.hubSwitch()), quiet }).argv) && gateOf(cl.args.includes(B.hubMarkArg(k.hubSwitch()))), 'Chrome ran with the argv table\'s argv for its profile (mark + this hub\'s own switch beside it, row B-456e U3 + quiet switches; no --disable-sync)', cl.args);
 ok(cl.DISPLAY === ':91' && cl.XAUTHORITY === path.join(S, 'xauth-da-fake-1') && cl.ab.length === 0 && gateOf(cl.TMPDIR) && verdictOf(cl.TMPDIR.startsWith(DATA)), 'its env: the display session\'s DISPLAY + XAUTHORITY, the keeper\'s short TMPDIR, NO AGENT_BROWSER_* key (a leaked server one dropped)', cl);
 ok(gateOf(B.isLoopbackCdpUrl(recA.cdpUrl)) && gateOf(recA.cdpUrl.endsWith('/devtools/browser/fake-0001')) && recA.cdpPort === Number(new URL(recA.cdpUrl).port) && recA.browser.pid === recA.pid && recA.cdpBrowser === 'Chrome/154.0.8037.57', 'the cdpUrl = the NEW port file\'s ws url (the endpoint asked: its build recorded)', { cdpUrl: recA.cdpUrl, port: recA.cdpPort, b: recA.cdpBrowser });
 ok(recA.socketDir === path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pA.id) && verdictOf(fs.statSync(recA.socketDir).isDirectory()), 'its socket dir is the config\'s own', recA.socketDir);
@@ -312,7 +317,7 @@ ok(recB2.state === 'stopped' && gateOf(/the browser exited/.test(recB2.lastError
   const clE = chromeLog().slice(n0).pop();
   let ran = ''; try { ran = fs.readFileSync(path.join(STATE, 'kernel-ran.log'), 'utf8'); } catch { ran = ''; }
   ok(vE.state === 'ready' && recE.launch === 'attach' && recE.executable === KERN && verdictOf(ran.includes(KERN)), 'an engine profile on the attach road: the ENGINE\'s program is the one spawned (rec.executable = its path)', { launch: recE.launch, exe: recE.executable, ran });
-  ok(gateOf(clE) && JSON.stringify(clE.args) === JSON.stringify(AT.attachArgv({ profileDir: pE.dir, mark: B.keeperMarkArg(pE.id), quiet, extra: ['--vibespace-engine=attach-leg'] }).argv) && clE.ab.length === 0, 'its own arguments went in through the argv builder (mark + quiet switches kept, the same census), no AGENT_BROWSER_* in its env', clE && clE.args);
+  ok(gateOf(clE) && JSON.stringify(clE.args) === JSON.stringify(AT.attachArgv({ profileDir: pE.dir, mark: B.keeperMarkArg(pE.id), hub: B.hubMarkArg(ke.hubSwitch()), quiet, extra: ['--vibespace-engine=attach-leg'] }).argv) && clE.ab.length === 0, 'its own arguments went in through the argv builder (mark + quiet switches kept, the same census), no AGENT_BROWSER_* in its env', clE && clE.args);
   ok(gateOf(recE.browserChoice) && recE.browserChoice.kind === 'plugin' && recE.browserChoice.version === fact.version && verdictOf(asked.some((a) => a[0] === 'launchOptions' && a[2] === pE.id && a[3] === KERN && a[4] === pE.dir)), 'the record says {kind:\'plugin\', id, version}; the engine was asked for THIS profile with the kernel VibeSpace resolved and the profile\'s directory', { bc: recE.browserChoice, asked });
   const bad = AT.attachArgv({ profileDir: pE.dir, mark: B.keeperMarkArg(pE.id), quiet, extra: ['--user-data-dir=/elsewhere'] });
   ok(!bad.ok && bad.code === 'bad_argv', 'CONTROL: an engine argument naming another --user-data-dir fails the builder\'s census (bad_argv) — never spawned', bad);
@@ -348,7 +353,7 @@ ok(recB2.state === 'stopped' && gateOf(/the browser exited/.test(recB2.lastError
     const vS = await kS.start(pS.id, { why: 'test' }).then((v) => v, (e) => ({ error: e && e.message, code: e && e.code }));
     const recS = kS._reg().browsers[pS.id] || {};
     const clS = chromeLog().slice(nS).pop();
-    ok(gateOf(vS) && vS.state === 'ready' && recS.launch === 'attach' && gateOf(clS) && JSON.stringify(clS.args) === JSON.stringify(AT.attachArgv({ profileDir: pS.dir, mark: B.keeperMarkArg(pS.id), quiet, extra: ['--vibespace-engine=attach-leg'] }).argv) && !clS.args.some((a) => a.startsWith('--disable-sync')), 'an engine passing --disable-sync STARTS on the attach road: its Chrome ran with the engine\'s other switch and without the forbidden one (never refused bad_argv)', { v: vS, args: clS && clS.args });
+    ok(gateOf(vS) && vS.state === 'ready' && recS.launch === 'attach' && gateOf(clS) && JSON.stringify(clS.args) === JSON.stringify(AT.attachArgv({ profileDir: pS.dir, mark: B.keeperMarkArg(pS.id), hub: B.hubMarkArg(kS.hubSwitch()), quiet, extra: ['--vibespace-engine=attach-leg'] }).argv) && !clS.args.some((a) => a.startsWith('--disable-sync')), 'an engine passing --disable-sync STARTS on the attach road: its Chrome ran with the engine\'s other switch and without the forbidden one (never refused bad_argv)', { v: vS, args: clS && clS.args });
     const said = journal.slice(jS).filter((l) => l === `[browser] ${pS.id}: engine ${EID}'s launch switch --disable-sync dropped on the attach road (driver-only; the attach road needs Chrome's sign-in entry)`);
     ok(said.length === 1 && JSON.stringify(recS.engineDropped) === JSON.stringify({ engine: EID, switches: ['--disable-sync'] }), 'SAID, never silent: ONE journal line names the engine and the switch, and the record carries {engine, switches} (the panel\'s fact)', { said, journal: journal.slice(jS), fact: recS.engineDropped });
     const PM = await import('../src/lib/browser-panel-model.js');
@@ -663,7 +668,7 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
     await kk.start(pp.id, { why: 'test' });
     const c = chromeLog().slice(n).pop() || { args: [] };
     const rec = kk._reg().browsers[pp.id] || {};
-    const out = { launch: rec.launch, args: c.args || [], TZ: c.TZ || null, env: rec.environment || null, mark: B.keeperMarkArg(pp.id), dir: pp.dir };
+    const out = { launch: rec.launch, args: c.args || [], TZ: c.TZ || null, env: rec.environment || null, mark: B.keeperMarkArg(pp.id), hub: B.hubMarkArg(kk.hubSwitch()), dir: pp.dir };   // row B-456e U3: the hub's switch beside the mark
     try { await kk.stop(pp.id, { why: 'user' }); } catch { /* gone */ }
     return out;
   };
@@ -683,8 +688,8 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
   ];
   const hs = [];
   for (const [i, h] of HOSTILE.entries()) hs.push(await startAttach(kE2, `Env attach hostile ${i}`, h));
-  ok(verdictOf(hs.every((h) => h.launch === 'attach' && JSON.stringify(h.args) === JSON.stringify(AT.attachArgv({ profileDir: h.dir, mark: h.mark, quiet }).argv) && h.TZ === null && !!h.env && h.env.unfollowed.length === 2)),
-    'the attach road (round wyx4vuerd 6): a stored tag with a comma and a switch, or with a newline, and a zone that is a file path — judged again at USE: Chrome\'s argv is the table\'s untouched one, no TZ, both listed as not followed', hs.map((h) => ({ extra: h.args.filter((x) => !AT.attachArgv({ profileDir: h.dir, mark: h.mark, quiet }).argv.includes(x)), TZ: h.TZ })));
+  ok(verdictOf(hs.every((h) => h.launch === 'attach' && JSON.stringify(h.args) === JSON.stringify(AT.attachArgv({ profileDir: h.dir, mark: h.mark, hub: h.hub, quiet }).argv) && h.TZ === null && !!h.env && h.env.unfollowed.length === 2)),
+    'the attach road (round wyx4vuerd 6): a stored tag with a comma and a switch, or with a newline, and a zone that is a file path — judged again at USE: Chrome\'s argv is the table\'s untouched one, no TZ, both listed as not followed', hs.map((h) => ({ extra: h.args.filter((x) => !AT.attachArgv({ profileDir: h.dir, mark: h.mark, hub: h.hub, quiet }).argv.includes(x)), TZ: h.TZ })));
   // RED: ONE copy of the keeper without the push and without the zone (anchored) — each leg above goes red on it
   const ksrcE = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const MUTE = mutantCopies('browser-keeper-env-attach', REPO);
@@ -758,9 +763,10 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
   if (!RK) console.log(`  ⊘ SKIP r10448 (b) on the attach road — the release's own tree (${REL_SHA}) could not be read from this checkout's git: named, never green by absence`);
   else {
     const relFlush = () => { try { require(path.join(RD, 'src/store-writer.js')).storeWriter().flushSync(); } catch { } };
-    const updScene = async (Knew, tag) => {
+    const updScene = async (Knew, tag, { launcher = false, putBack = false } = {}) => {   // 主开发 r11172: launcher = the vendor's package's shape; putBack = the file at its place removed and put back
       const DU = path.join(S, `data-upd-${tag}`); fs.mkdirSync(DU, { recursive: true });
-      const mkU = (Kmod, Fm) => Kmod.create({ daemonTable: async () => [], endIdentity: async () => 'unproven', dataDir: DU, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: Fm.createBrowserRuntime({ env: rtEnv }), facts: Fm.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE });
+      const envU = launcher ? { ...rtEnv, PATH: `${LAUNCH_BIN}:${rtEnv.PATH}` } : rtEnv;
+      const mkU = (Kmod, Fm) => Kmod.create({ daemonTable: async () => [], endIdentity: async () => 'unproven', dataDir: DU, homeDir: HOME, env: () => envU, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: Fm.createBrowserRuntime({ env: rtEnv }), facts: Fm.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE });
       setMode('ok');
       let kR = mkU(RK, RF);
       const pU = kR.createProfile({ label: `Upd ${tag}` }, { owner: { kind: 'instance', id: null } });
@@ -772,17 +778,30 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
       try { await kR.start(pU.id, { why: 'test' }); } catch { }    // 4. USE again
       const r3 = { ...(kR._reg().browsers[pU.id] || {}) };
       kR.shutdown?.(); relFlush();
+      const outPipe = (() => { try { return fs.readlinkSync(`/proc/${r1.pid}/fd/1`); } catch (e) { return `unreadable: ${e.code}`; } })();   // the browser's OWN output (this run's own process)
+      const logU = path.join(DU, 'browser-env', 'attach', `${pU.id}.log`), hadLog = fs.existsSync(logU);
+      if (putBack && hadLog) { fs.unlinkSync(logU); fs.writeFileSync(logU, 'a file put back at the same place\n'); }   // removed, then the place re-occupied
       const j0 = journal.length;
       const kN = mkU(Knew, F); await kN.boot(); await kN.scanAtStart();   // 5. THE UPDATE: this tree's keeper over the same folder
       const rN = kN._reg().browsers[pU.id] || {};
       const out = { release: { launch: r1.launch || null, stamp: r1.hub || null, samePid: !!r1.pid && r3.pid === r1.pid, state3: r3.state || null }, state: rN.state || null, stamped: !!rN.hub && rN.hub === kN.hubMark().id, held: !!rN.held, listed: kN.unprovenBrowsers().length,
-        said: journal.slice(j0).filter((l) => /set aside|could not prove|the start's scan/.test(l)).length, alive: !!(r1.pid && alive(r1.pid)) };
+        said: journal.slice(j0).filter((l) => /set aside|could not prove|the start's scan/.test(l)).length, alive: !!(r1.pid && alive(r1.pid)), why: rN.held ? String(rN.held.why || '') : null, ownOutput: outPipe, hadLog };
       try { await kN.stop(pU.id, { why: 'user' }); } catch { } kN.shutdown?.();
       return out;
     };
     const UA = await updScene(K, 'a');
     ok(UA.release.launch === 'attach' && UA.release.stamp === null && UA.release.samePid && UA.release.state3 === 'ready' && UA.state === 'ready' && UA.stamped && !UA.held && UA.listed === 0 && UA.said === 0 && UA.alive,
-      '主开发 r10448 (b) THE UPDATE SCENE, THE ATTACH ROAD, in a person\'s own order: started, used, restarted and used under THE RELEASE (its record unstamped), then the update — its Chrome is this hub\'s by the open file at this folder\'s place (read off the loop): adopted, stamped, the list EMPTY, nothing set aside, nothing said, alive and answering', UA);
+      '主开发 r10448 (b) THE UPDATE SCENE, THE ATTACH ROAD, in a person\'s own order: started, used, restarted and used under THE RELEASE (its record unstamped), then the update — its Chrome, a BARE binary, is this hub\'s by THE SECOND ROAD: its OWN standard output is the file at this folder\'s place (the release\'s witness, 主开发 r11172; read off the loop): adopted, stamped, the list EMPTY, nothing set aside, nothing said, alive and answering', UA);
+    // 主开发 r11172: THE VENDOR's LAUNCHER — the same order through the package's own launcher shape: the browser's own output a pipe, a DIRECT
+    // CHILD holding the file: adopted by the second road's child
+    const UC = await updScene(K, 'c', { launcher: true });
+    ok(UC.release.launch === 'attach' && UC.release.samePid && /^pipe:/.test(String(UC.ownOutput)) && UC.state === 'ready' && UC.stamped && !UC.held && UC.listed === 0 && UC.said === 0 && UC.alive,
+      '主开发 r11172 THE UPDATE SCENE THROUGH THE VENDOR\'s LAUNCHER (its three re-pointing lines before the exec): the browser\'s own output a pipe, a DIRECT CHILD holding this folder\'s file — adopted, stamped, the list EMPTY, nothing said, alive', UC);
+    // WHAT IS STILL NEVER PROVEN (主开发 r11172): the same bare update with the file at this folder's place removed and put back — neither the
+    // browser nor a child holds THIS folder's file: set aside, said in a person's words, never ended, never listed
+    const UB = await updScene(K, 'b', { putBack: true });
+    ok(UB.hadLog && UB.release.samePid && UB.held && !UB.stamped && UB.state === 'stopped' && UB.alive && UB.listed === 0 && /started before this version/.test(String(UB.why)) && /End it here/.test(String(UB.why)) && !/output names/.test(String(UB.why)),
+      '主开发 r11172 STILL NEVER PROVEN: the same update, the file at this folder\'s place removed and put back (neither the browser nor a child holds THIS folder\'s file) — set aside, its Chrome left running, never listed, its words the cause and what to do', UB);
     const ksU = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
     const MUU = mutantCopies('browser-keeper-update-attach', REPO);
     const noRead = MUU.load('src/server/browser-keeper.js', anchored(ksU, "    if (!readingPaths && Object.values(reg.browsers).some((r) => r && r.foreign === 'path')) pathsReady = readPaths().catch(() => { });", "    /* RED: the off-loop read never made */", 'the path reads'), 'upd-noread');
