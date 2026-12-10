@@ -441,6 +441,9 @@ const LOCK = path.join(MAIN, 'reaper.lock');
   let t = Date.now(); const B = acquireReaperLock({ lockPath: LOCK, waitMs: 400 }); const waited = Date.now() - t;
   const namedHolder = /^another sweep holds .*reaper\.lock \(waited 0\.4 s\) — held by pid (\d+) \(cat, parent (\d+) \S+, for \d+ s\)$/.exec(B.why || '') || [];   // the parent's comm is node's (`MainThread` on Node 24)
   ok(!B.ok && Number(namedHolder[1]) === A.holder && Number(namedHolder[2]) === process.pid && waited >= 350 && waited < 3000, `a second taker waits its bound, then fails SAYING why — and WHO holds it: the holder's pid, its parent (this suite) and for how long (verify r2 R3; ${waited} ms: ${B.why})`);
+  // 主开发 r11152: the two sweeps below are WET over the fake table (520…), whose identity re-check reads that same table — only the
+  // held lock keeps them from signalling those numbers for real. They run only while A holds it; else NOT RUN, said (A's own leg is red)
+  if (A.ok) {
   const skipLog = [];
   t = Date.now(); const sk = reapScratchOrphans({ procRoot: F.root, now: NOW, self: 999999, lockPath: LOCK, lockWaitMs: 300, log: (m) => skipLog.push(m) });
   ok(gateOf(Array.isArray(sk)) && sk.length === 0 && gateOf(/another sweep holds/.test(sk.skipped || '')) && skipLog.length === 1 && verdictOf(/^\[ci\] scratch reaper SKIPPED — another sweep holds .*: nothing judged, nothing signalled$/.test(skipLog[0])),
@@ -449,6 +452,7 @@ const LOCK = path.join(MAIN, 'reaper.lock');
   ok(gateOf(Array.isArray(np)) && np.length === 0 && !np.skipped && noProcLog.length === 0 && Date.now() - t < 250, 'a machine with no /proc (macOS) has nothing to judge: no lock is asked for and no skip is printed after every suite');
   const byHand = []; const code3 = reapByHand({ procRoot: F.root, now: NOW, self: 999999, lockPath: LOCK, lockWaitMs: 200, log: (m) => byHand.push(m) });
   ok(code3 === 3 && byHand.length === 1 && verdictOf(/SKIPPED/.test(byHand[0])), '`--reap` by hand under the same lock: a skip exits 3 (did not run) and says so');
+  } else console.log('  ⊘ §4 the two wet sweeps NOT RUN: the lock was not taken — over the fake table they would signal its numbers for real (主开发 r11152)');
   A.release();
   t = Date.now(); const C = acquireReaperLock({ lockPath: LOCK, waitMs: 3000 });
   ok(gateOf(C.ok) && Date.now() - t < 1500, `release frees it at once (${Date.now() - t} ms)`); C.release();

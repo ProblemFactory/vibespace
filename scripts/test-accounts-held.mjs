@@ -23,6 +23,7 @@ import './scratch.mjs';   // §113's order (主开发 r1845): the first import a
 import { mutantCopies } from './mutant-copy.mjs';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
@@ -221,7 +222,7 @@ const resumeRun = async (am) => {
     integrationEnabled: () => true, readSessionMeta: () => null, readLayouts: () => ({}), getSyncStore: () => null,
     writeSessionMeta: (...a) => { metas.push(a); },
     serverNotice: (key, text) => { notices.push({ key: String(key), text: String(text) }); return 1; },
-    pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env }); return { pid: 4242, onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
+    pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env }); return { pid: noProcessPid(4242), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
     setupSessionPty: (s, id, p) => { s.pty = p; },
   }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
   const handler = WS.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() }, execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });

@@ -30,6 +30,8 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
+const NP = (n) => noProcessPid(n);   // every planted wrapper and child number past the kernel's limit (boot-restore reads /proc for each)
 import { mutantCopies } from './mutant-copy.mjs';
 import { HELD_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
@@ -92,14 +94,14 @@ const restore = async (sc, { probes = true, reads = true, countSync = false } = 
   return { P, sync };
 };
 const factsOf = (s) => (s ? { mode: s.mode, buffer: s.buffer, len: s._restoreBuf ? s._restoreBuf.len : null, lineAt: s._restoreBuf ? s._restoreBuf.lineAt : null, todos: s._todos ? JSON.stringify(s._todos) : null, streaming: !!s._isStreaming } : null);
-const CHAT_SIDE = { mode: 'chat', pid: 101, childPid: 102, streaming: false, todos: [{ content: 'one', status: 'completed' }, { content: 'two', status: 'in_progress' }] };
+const CHAT_SIDE = { mode: 'chat', pid: NP(101), childPid: NP(102), streaming: false, todos: [{ content: 'one', status: 'completed' }, { content: 'two', status: 'in_progress' }] };
 const SURVIVORS = [
   { mode: 'chat', side: CHAT_SIDE, buf: '{"type":"system","subtype":"init"}\n{"type":"result","subtype":"success","result":"ok"}\npartial' },
-  { side: { pid: 201, childPid: 202 }, buf: 'a terminal screen\n$ ' },
+  { side: { pid: NP(201), childPid: NP(202) }, buf: 'a terminal screen\n$ ' },
   { side: '{ not json', buf: 'an unparsable side file\n' },
 ];
 // r6695 (8): the fold's two «none read» roads beside them — a survivor with NO side file and one with NO history
-const PARITY = [...SURVIVORS, { buf: 'a survivor with no side file\n' }, { side: { pid: 701, childPid: 702 } }];
+const PARITY = [...SURVIVORS, { buf: 'a survivor with no side file\n' }, { side: { pid: NP(701), childPid: NP(702) } }];
 
 console.log('① parity with the release\'s road; no synchronous read of the data folder at the registration');
 {
@@ -114,7 +116,7 @@ console.log('① parity with the release\'s road; no synchronous read of the dat
 
 console.log('② four at a time, folded as each lands');
 {
-  const ten = Array.from({ length: 10 }, (_, i) => ({ side: { pid: 300 + i, childPid: 400 + i }, buf: 'x'.repeat(4096) + '\n' }));
+  const ten = Array.from({ length: 10 }, (_, i) => ({ side: { pid: NP(300 + i), childPid: NP(400 + i) }, buf: 'x'.repeat(4096) + '\n' }));
   const run = async (mod, tag) => {
     const sc = sceneOf(tag, ten, { mod });
     const rf = fs.promises.readFile;
@@ -165,10 +167,10 @@ console.log('③ past the cap: listed, registered when its own read lands; a res
   process.env.VIBESPACE_PROBE_CAP_MS = '200';
   const SLOW_MS = 700;   // the FIFO's hold, past the cap
   try {
-    const sv = [{ fifo: true, buf: 'the slow one\n' }, { side: { pid: 501, childPid: 502 }, buf: 'a fast one\n' }];
+    const sv = [{ fifo: true, buf: 'the slow one\n' }, { side: { pid: NP(501), childPid: NP(502) }, buf: 'a fast one\n' }];
     const one = sceneOf('cap-one', sv);
     const fifo = path.join(one.BUF, one.ids[0].id + '.json');
-    const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: SLOW_MS, text: JSON.stringify({ pid: 601, childPid: 602 }) } });
+    const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: SLOW_MS, text: JSON.stringify({ pid: NP(601), childPid: NP(602) }) } });
     let served = 0; w.on('message', (n) => { served = n; });
     await restore(one);
     const sock = one.ids[0].sock, listed = one.active.get(sock);
@@ -191,7 +193,7 @@ console.log('③ past the cap: listed, registered when its own read lands; a res
     const regTwo = await until(() => two.active.has(one.ids[0].id), 5000);
     ok(regTwo && kept(), 'A RESTART WHILE IT WAS LISTED LOSES NOTHING: the second start registers it in full (its files all there)', [...two.active.keys()]);
     w.postMessage('stop');
-    await settleFifo(fifo, JSON.stringify({ pid: 601, childPid: 602 }));
+    await settleFifo(fifo, JSON.stringify({ pid: NP(601), childPid: NP(602) }));
   } finally { if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
 }
 
@@ -212,12 +214,12 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
       await restoreCapped(sc);
       const sock = sc.ids[0].sock, listed = sc.active.get(sock);
       if (listed) mark(sc, sock, listed);
-      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 801, childPid: 802 }) } });
+      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: NP(801), childPid: NP(802) }) } });
       const st = servedBy(w);
       await until(() => st.n > 0, 3000);
       await until(() => sc.lates.n > 0, 3000);   // its read landed and its late turn RAN (the step's own count: a fact, never a fixed wait)
       w.postMessage('stop');
-      await settleFifo(fifo, JSON.stringify({ pid: 801, childPid: 802 }));
+      await settleFifo(fifo, JSON.stringify({ pid: NP(801), childPid: NP(802) }));
       return { listedNow: !!listed, registered: sc.active.has(sc.ids[0].id), attached: sc.attached.length, served: st.n, late: sc.lates.n };
     };
     const inFlight = (sc, sock, l) => { l._exitAsked = { by: 'terminate', at: Date.now() }; };
@@ -240,9 +242,9 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
       const listed = sc.active.get(sock), st0 = fs.promises.stat, l0 = console.log, said = [];
       fs.promises.stat = async function (f, ...a) { if (typeof f === 'string' && f.endsWith(path.sep + sock)) { const e = new Error(`EIO: i/o error, stat '${f}'`); e.code = 'EIO'; throw e; } return st0.call(this, f, ...a); };
       console.log = (...a) => { said.push(a.map(String).join(' ')); };
-      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 851, childPid: 852 }) } });
+      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: NP(851), childPid: NP(852) }) } });
       try { await until(() => sc.lates.n > 0, 3000); } finally { fs.promises.stat = st0; console.log = l0; w.postMessage('stop'); }
-      await settleFifo(fifo, JSON.stringify({ pid: 851, childPid: 852 }));
+      await settleFifo(fifo, JSON.stringify({ pid: NP(851), childPid: NP(852) }));
       const lines = said.filter((x) => x.includes(sock) && x.includes('EIO'));
       return { late: sc.lates.n, stays: !!listed && sc.active.get(sock) === listed, registered: sc.active.has(sc.ids[0].id), lines: lines.length, line: lines[0] || null, kept: fs.existsSync(sockPath) && fs.existsSync(path.join(sc.META, sock + '.json')) };
     };
@@ -251,7 +253,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
 
     // A READ THAT NEVER LANDS (a dead mount): the start and the other survivors finish whole; it stays listed
     {
-      const sc = sceneOf('never', [{ fifo: true, buf: 'on a dead mount\n' }, { side: { pid: 811, childPid: 812 }, buf: 'fast one\n' }, { side: { pid: 821, childPid: 822 }, buf: 'fast two\n' }]);
+      const sc = sceneOf('never', [{ fifo: true, buf: 'on a dead mount\n' }, { side: { pid: NP(811), childPid: NP(812) }, buf: 'fast one\n' }, { side: { pid: NP(821), childPid: NP(822) }, buf: 'fast two\n' }]);
       await restore(sc);
       await until(() => sc.attached.length === 2, 3000);   // the start finished whole: the other two attached (a fact, never a fixed wait)
       const sock = sc.ids[0].sock, l = sc.active.get(sock);
@@ -264,7 +266,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
     // A READ LANDING BETWEEN THE CAP AND ITS BATCH: out at the cap, in hand at its registration — registered from it, never listed
     {
       const sc = sceneOf('between', [{ fifo: true, buf: 'landed after the cap\n' }]);
-      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: path.join(sc.BUF, sc.ids[0].id + '.json'), D: 300, text: JSON.stringify({ pid: 831, childPid: 832 }) } });
+      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: path.join(sc.BUF, sc.ids[0].id + '.json'), D: 300, text: JSON.stringify({ pid: NP(831), childPid: NP(832) }) } });
       const p0 = process.env.PATH, l0 = console.log, w0 = console.warn;
       process.env.PATH = sc.bin + ':' + p0;
       try {
@@ -278,20 +280,20 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
         ok(outAtCap && !!s1 && !sc.active.has(sc.ids[0].sock) && sc.attached.filter((x) => x === sc.ids[0].id).length === 1 && s1.buffer === 'landed after the cap\n',
           'A READ LANDING BETWEEN THE CAP AND ITS BATCH: out at the cap, in hand at its registration — registered from it, never listed, attached once', { outAtCap, keys: [...sc.active.keys()] });
       } finally { console.log = l0; console.warn = w0; process.env.PATH = p0; w.postMessage('stop'); }
-      await settleFifo(path.join(sc.BUF, sc.ids[0].id + '.json'), JSON.stringify({ pid: 831, childPid: 832 }));
+      await settleFifo(path.join(sc.BUF, sc.ids[0].id + '.json'), JSON.stringify({ pid: NP(831), childPid: NP(832) }));
     }
 
     // THE LATE ROAD's PIN (r6695 (1)): its record read off the loop and decided by restorePin's own rule — the same pin, written back
     // into the meta the same, as the registration's road gives it
     const pinned = async (tag, late) => {
-      const sc = sceneOf(tag, [{ fifo: late, side: late ? undefined : { pid: 861, childPid: 862 }, buf: 'pinned\n', meta: { accountId: 'pool-1' } }]);
+      const sc = sceneOf(tag, [{ fifo: late, side: late ? undefined : { pid: NP(861), childPid: NP(862) }, buf: 'pinned\n', meta: { accountId: 'pool-1' } }]);
       require(path.join(REPO, 'src/pool-pin-record.js')).write(path.dirname(sc.META), 'pool-1', sc.ids[0].sock, { memberId: 'member-2', at: 1793300000500, by: 'user' });
       await restore(sc);
       const listed = !!sc.active.get(sc.ids[0].sock);
-      const w = late ? new Worker(FIFO_SERVER, { eval: true, workerData: { file: path.join(sc.BUF, sc.ids[0].id + '.json'), D: 50, text: JSON.stringify({ pid: 861, childPid: 862 }) } }) : null;
+      const w = late ? new Worker(FIFO_SERVER, { eval: true, workerData: { file: path.join(sc.BUF, sc.ids[0].id + '.json'), D: 50, text: JSON.stringify({ pid: NP(861), childPid: NP(862) }) } }) : null;
       await until(() => sc.active.has(sc.ids[0].id), 3000);
       await sleep(50);
-      if (w) { w.postMessage('stop'); await settleFifo(path.join(sc.BUF, sc.ids[0].id + '.json'), JSON.stringify({ pid: 861, childPid: 862 })); }
+      if (w) { w.postMessage('stop'); await settleFifo(path.join(sc.BUF, sc.ids[0].id + '.json'), JSON.stringify({ pid: NP(861), childPid: NP(862) })); }
       const s1 = sc.active.get(sc.ids[0].id);
       let rec = null; try { rec = JSON.parse(fs.readFileSync(path.join(sc.META, sc.ids[0].sock + '.json'), 'utf8')); } catch { }
       return { listed, pin: s1 ? s1._poolPin : null, metaPin: rec ? rec.poolPin : null };
@@ -324,11 +326,11 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
       for (const op of SYNC_OPS) { real[op] = fs[op]; fs[op] = function (f, ...a) { if (typeof f === 'string' && f.startsWith(root)) { if (f.startsWith(bufDir)) attachReads++; else { calls++; Atomics.wait(wait, 0, 0, REC_MS); } } return real[op].call(this, f, ...a); }; }
       let worst = 0, last = performance.now(), ticks = 0;
       const clock = setInterval(() => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; ticks++; }, 10);
-      const ws = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 841, childPid: 842 }) } });
+      const ws = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: NP(841), childPid: NP(842) }) } });
       let reg = null;
       try { reg = await until(() => sc.active.has(sc.ids[0].id), 4000); const t0 = ticks; await until(() => ticks >= t0 + 3, 1000); }   // the turns after it read by the clock (three of its ticks)
       finally { clearInterval(clock); for (const op of SYNC_OPS) fs[op] = real[op]; ws.postMessage('stop'); }
-      await settleFifo(fifo, JSON.stringify({ pid: 841, childPid: 842 }));
+      await settleFifo(fifo, JSON.stringify({ pid: NP(841), childPid: NP(842) }));
       let wrote = false; try { wrote = WROTE_ALL(JSON.parse(fs.readFileSync(path.join(sc.META, sc.ids[0].sock + '.json'), 'utf8'))); } catch { }
       return { listed, reg: !!reg, worst: Math.round(worst), calls, attachReads, wrote };
     };
@@ -354,27 +356,27 @@ console.log('④ the seed: the finish folds the pids in hand, no second read');
     const st = counting(), set = new Set();
     const sc = sceneOf(tag, SURVIVORS, { seed: { set, fsp: st.fsp, seeding } });
     await restore(sc);
-    const at = { has: [102, 101, 202, 201].every((p) => set.has(p)), reads: st.reads, child: sc.active.get(sc.ids[0].id) && sc.active.get(sc.ids[0].id)._childPid };
+    const at = { has: [NP(102), NP(101), NP(202), NP(201)].every((p) => set.has(p)), reads: st.reads, child: sc.active.get(sc.ids[0].id) && sc.active.get(sc.ids[0].id)._childPid };
     await within(sc.pass.settled(), 3000);
     return { ...at, readsAfter: st.reads };
   };
   const tip = await run('seed-tip', true);
-  ok(tip.has && tip.child === 102 && tip.reads === 0 && tip.readsAfter === 0, `THE FINISH SEEDS the set from the reads in hand: every survivor's pids there at once (the child stamped ${tip.child}), ${tip.readsAfter} side files read again`, tip);
+  ok(tip.has && tip.child === NP(102) && tip.reads === 0 && tip.readsAfter === 0, `THE FINISH SEEDS the set from the reads in hand: every survivor's pids there at once (the child stamped ${tip.child}), ${tip.readsAfter} side files read again`, tip);
   const red = await run('seed-red', false);
   ok(!red.has && red.readsAfter >= 3, `RED (no seed — unit 1's finish): the set is empty at the finish and a pass reads ${red.readsAfter} side files again`, red);
   // r6695 (4): A SEED MADE WHILE A PASS READS is kept by that pass's swap
   const inflight = async (W) => {
     let release = null; const gate = new Promise((r) => { release = r; });
     const active = new Map([['a', { tag: 'a' }]]), set = new Set();
-    const fsp = { readFile: async () => { await gate; return JSON.stringify({ pid: 11, childPid: 12 }); } };
+    const fsp = { readFile: async () => { await gate; return JSON.stringify({ pid: NP(11), childPid: NP(12) }); } };
     const pass = W.create({ activeSessions: active, buffersDir: '/nowhere', set, fsp, readMs: 60000, log: quiet });
     const p = pass.refresh();   // its snapshot: «a» alone
     await sleep(20);
     const x = { tag: 'x' }; active.set('x', x);
-    pass.seed([['x', x, { pid: 21, childPid: 22 }]]);   // the late registration's seed, while the pass reads
-    const seededNow = set.has(21) && set.has(22);
+    pass.seed([['x', x, { pid: NP(21), childPid: NP(22) }]]);   // the late registration's seed, while the pass reads
+    const seededNow = set.has(NP(21)) && set.has(NP(22));
     release(); await within(p, 2000);
-    return { seededNow, kept: set.has(21) && set.has(22), a: set.has(11) && set.has(12) };
+    return { seededNow, kept: set.has(NP(21)) && set.has(NP(22)), a: set.has(NP(11)) && set.has(NP(12)) };
   };
   const t4 = await inflight(WP);
   ok(t4.seededNow && t4.kept && t4.a, 'A SEED MADE WHILE A PASS READS is kept by that pass\'s swap: the seeded session\'s pids stay beside the pass\'s own', t4);
@@ -390,7 +392,7 @@ console.log('⑤ one call, its own pass');
     let gate = null, entered = null;
     const open = () => { let o; const p = new Promise((r) => { o = r; }); return { p, o }; };
     gate = open(); entered = open();
-    const fsp = { readFile: async () => { const g = gate; entered.o(); await g.p; return JSON.stringify({ pid: 1, childPid: 2 }); } };
+    const fsp = { readFile: async () => { const g = gate; entered.o(); await g.p; return JSON.stringify({ pid: NP(1), childPid: NP(2) }); } };
     const pass = W.create({ activeSessions: new Map([['s', {}]]), buffersDir: '/nowhere', set: new Set(), fsp, readMs: 60000, log: quiet });
     pass.refresh();                      // pass 1 reads
     await entered.p; entered = open();

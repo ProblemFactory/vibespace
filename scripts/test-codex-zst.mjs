@@ -44,6 +44,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf as gateOfGuard } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -1921,7 +1922,7 @@ console.log('— ⑦ B-f64b: the boot\'s process walk — no ps per exited pid, 
   // the loop 33 s on one synchronous fork + exec per pid that exited mid-walk. Counted, never timed
   const CI = require(path.join(REPO, 'src/cli-identity.js'));
   const gonePids = [];
-  for (let q = 4194000; gonePids.length < 25 && q < 4194300; q++) { try { process.kill(q, 0); } catch (e) { if (e.code === 'ESRCH') gonePids.push(q); } }
+  for (let k = 0; k < 25; k++) gonePids.push(noProcessPid(k));   // 主开发 r11152: past the kernel's limit — no process holds them at the probe or at the reads after it (a number probed free inside the range could be taken between)
   const countRun = (C) => {
     let execs = 0; const execImpl = () => { execs++; return ''; };
     const words = gonePids.map((q) => C.procArgv(q, 0, { execImpl })), cmds = gonePids.map((q) => C.procCmdline(q, { execImpl })), uids = gonePids.map((q) => C.procUid(q, { execImpl }));

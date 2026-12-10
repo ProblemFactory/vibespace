@@ -29,6 +29,7 @@ import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发
 import { mutantCopies } from './mutant-copy.mjs';
 import { startMockServe, createMockState, QUESTION_PART, emit } from './dev/mock-opencode-serve.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 // A SUITE ENDS WHAT IT STARTS (主开发 r1108 — the integrator's watcher found a «vibespace-device» of this suite alive after it ended): the
 // scratch hub starts its own device agent, detached into its own session by design (src/agentd/client.js — «a server restart never
@@ -1199,7 +1200,7 @@ async function r7Run(mod, { window: win, disable = true }) {
     // The `git init` of the isolated serve cwd is an await of its own, and the
     // rung AFTER it starts a third-party daemon.
     opts.execImpl = (_cmd, _args, _o, cb) => { setTimeout(() => cb(null, '', ''), 600); };
-    opts.spawnImpl = () => { spawns++; const c = new EventEmitter(); c.pid = 99111; c.unref = () => { }; c.kill = () => { }; return c; };
+    opts.spawnImpl = () => { spawns++; const c = new EventEmitter(); c.pid = noProcessPid(99111); c.unref = () => { }; c.kill = () => { }; return c; };
     opts.bootTimeoutMs = 1500;   // nothing ever answers here: the point is WHETHER we spawned, not the boot wait
   }
   const facts = mod.install(opts);
@@ -1337,7 +1338,7 @@ async function r8Run(mod, { disable = true, enable = true } = {}) {
       spawns++;
       const port = Number(args[args.indexOf('--port') + 1]);
       startMockServe({ port, state: createMockState() }).then((m) => mocks.push(m)).catch(() => { });
-      const c = new EventEmitter(); c.pid = 4242; c.unref = () => { }; c.kill = () => { }; return c;
+      const c = new EventEmitter(); c.pid = noProcessPid(4242); c.unref = () => { }; c.kill = () => { }; return c;
     },
   });
   facts.locator.start();                       // the plugin's Start — NOT awaited, exactly as the route leaves it
@@ -1409,7 +1410,7 @@ async function r8Run(mod, { disable = true, enable = true } = {}) {
       dataDir: dir, command: '/usr/bin/opencode', log: { warn() { }, error() { }, log() { } }, guardSampleMs: 0,
       autostart: () => wantUp, bootTimeoutMs: 20000,
       execImpl: (_c, _a, _o, cb) => cb(null, '', ''),      // the isolated cwd, without a real `git init`
-      spawnImpl: () => { const c = new EventEmitter(); c.pid = 4242; c.unref = () => { }; c.kill = (sig) => kills.push(`${phase}:${sig}`); return c; },
+      spawnImpl: () => { const c = new EventEmitter(); c.pid = noProcessPid(4242); c.unref = () => { }; c.kill = (sig) => kills.push(`${phase}:${sig}`); return c; },
     });
     loc.start();                                          // nothing ever answers on that port: the boot wait rungs
     await sleep(500);
@@ -1421,7 +1422,7 @@ async function r8Run(mod, { disable = true, enable = true } = {}) {
     return { kills, spawnedPid: spawned.pid, afterStopPid: afterStop.pid, lastError: loc.state().lastError, record: fs.existsSync(path.join(dir, 'opencode-serve.json')) };
   };
   const r = await runAbandon(serve);
-  ok('(the setup) the boot wait really did have a child in flight', r.spawnedPid === 4242, r);
+  ok('(the setup) the boot wait really did have a child in flight', r.spawnedPid === noProcessPid(4242), r);
   ok('stop() nulls `state.child`/`state.pid` FIRST — abandon() finds the slot already empty, which is why its conditional null is a no-op (and must never be unconditional: a newer ladder owns that slot)', r.afterStopPid === null, r);
   ok('…and abandon() STILL SIGTERMs the child it holds in its closure — the second kill arrives after stop() returned', JSON.stringify(r.kills) === JSON.stringify(['stop:SIGTERM', 'after-stop:SIGTERM']), r.kills);
   ok('…and it says so honestly (the boot was OURS to stop) and leaves no record for the next boot to ADOPT', gateOf(/was starting when the background service was turned off/.test(r.lastError || '')) && r.record === false, r);
@@ -1530,7 +1531,7 @@ async function r9Run(mod, { window: win, disable = true, enable = true, autostar
   // the window). 'dead' IS the dead-pid arm — 987654 runs nothing, which is the
   // whole point of that window, and nothing may be signalled for it.
   const isAlive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-  let kid = null, RECORDED_PID = 987654;   // never this process
+  let kid = null, RECORDED_PID = noProcessPid(987654);   // never this process, nor any (r11152: past the kernel's limit)
   if (win === 'bad') {
     kid = spawn(process.execPath, ['-e', 'setInterval(()=>{},10000)', 'serve', '--port', String(recPort), '--hostname', '127.0.0.1'], { stdio: 'ignore' });
     RECORDED_PID = kid.pid;
@@ -1550,7 +1551,7 @@ async function r9Run(mod, { window: win, disable = true, enable = true, autostar
       spawns++;
       const port = Number(args[args.indexOf('--port') + 1]);
       startMockServe({ port, state: createMockState() }).then((m) => mocks.push(m)).catch(() => { });
-      const c = new EventEmitter(); c.pid = 4242; c.unref = () => { }; c.kill = () => { }; return c;
+      const c = new EventEmitter(); c.pid = noProcessPid(4242); c.unref = () => { }; c.kill = () => { }; return c;
     },
   });
   facts.locator.start();                              // the plugin's Start — NOT awaited, exactly as the route leaves it
@@ -1780,7 +1781,7 @@ async function r10Run(mod, { socket = 'hung', recorded = 'ours', autostart = tru
   fs.mkdirSync(storeDir, { recursive: true });
   fs.writeFileSync(path.join(storeDir, 'opencode.db'), 'x');
   const mocks = [], kids = [], kills = [], warns = [];
-  let spawns = 0, recPort = null, recPid = 987654;      // 'dead' = not running, and never this process
+  let spawns = 0, recPort = null, recPid = noProcessPid(987654);      // 'dead' = not running, and never this process, nor any (r11152)
   if (socket === 'hung') { const h = await startHungServe(); mocks.push(h); recPort = h.port; }
   else { const st = createMockState(); if (socket === 'slow') st.delayMs = 2500; const m = await startMockServe({ state: st }); mocks.push(m); recPort = m.port; }
   if (recorded !== 'dead') {
@@ -1804,7 +1805,7 @@ async function r10Run(mod, { socket = 'hung', recorded = 'ours', autostart = tru
       spawns++;
       const port = Number(args[args.indexOf('--port') + 1]);
       startMockServe({ port, state: createMockState() }).then((m) => mocks.push(m)).catch(() => { });
-      const c = new EventEmitter(); c.pid = 4242; c.unref = () => { }; c.kill = () => { }; return c;
+      const c = new EventEmitter(); c.pid = noProcessPid(4242); c.unref = () => { }; c.kill = () => { }; return c;
     },
   });
   await facts.locator.start();                          // the plugin's Start — it resolves when the ladder settles
@@ -1931,7 +1932,7 @@ async function r10Run(mod, { socket = 'hung', recorded = 'ours', autostart = tru
         if (spawnMode === 'throw') throw new Error('nope');
         const port = Number(args[args.indexOf('--port') + 1]);
         startMockServe({ port, state: createMockState() }).then((m) => mocks.push(m)).catch(() => { });
-        const c = new EventEmitter(); c.pid = 4242; c.unref = () => { }; c.kill = () => { }; return c;
+        const c = new EventEmitter(); c.pid = noProcessPid(4242); c.unref = () => { }; c.kill = () => { }; return c;
       },
     });
     await loc.ensure();

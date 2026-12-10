@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';   // B-0d3e: a red control's edit through THE anchored door — an anchor gone or found twice fails by name
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -321,7 +322,7 @@ console.log('⑬ THE WRAPPER IS GONE (round 2, moderate 2) — the HUB hands its
   const gk = (await Wk.eng.sendToAgent({ from: A, to: X, text: 'hello', wake: false })).group.id;
   const sk = await Wk.eng.post({ group: gk, from: A, text: 'queued, then killed', wake: true });
   Wk.deliver.noteQueueItems(X, [{ id: 'k1' }], { fresh: true }); Wk.settle('queued');   // the OLD process's last queue held it (seen by this hub)
-  fs.writeFileSync(path.join(Wk.dir, 'session-buffers', 'w-antigravity.json'), JSON.stringify({ pid: 424242, startedAt: Date.now(), mode: 'chat', backend: 'antigravity', caps: { peerMessage: true, notificationSteer: false } }));
+  fs.writeFileSync(path.join(Wk.dir, 'session-buffers', 'w-antigravity.json'), JSON.stringify({ pid: noProcessPid(424242), startedAt: Date.now(), mode: 'chat', backend: 'antigravity', caps: { peerMessage: true, notificationSteer: false } }));
   Wk.deliver.noteTurnStarted(X); Wk.deliver.noteQueueItems(X, [{ id: 'q1-99999' }], { fresh: true }); Wk.deliver.noteTurnEnded(X); Wk.deliver.noteQueueItems(X, [], { fresh: true }); Wk.deliver.noteTurnStarted(X); await settleTick();
   ok('⑬ (the panel\'s d4) a RESUMED conversation (a new wrapper pid): the old process\'s last queue held the frame ⇒ KNOWN not run — handed back by the hub (one plain stash entry), its reservation returned; the new process\'s turns never carry it', Wk.row(gk, sk.message).state === 'waiting' && Wk.deliver.stashEntries(X).length === 1 && !Wk.deliver.stashEntries(X)[0].text.startsWith('(This may repeat') && Wk.charged() === 0, JSON.stringify({ row: Wk.row(gk, sk.message), n: Wk.charged() }));
 }
@@ -442,7 +443,7 @@ console.log('⑯ THE ONE PREDICATE (round 4, MUST 1) — a unit is returned only
     const h0 = hourOf(guard);
     if (exit === 'gone') W.deliver.noteProcessGone(X);
     if (exit === 'kill') W.deliver.noteProcessGone(X, 'the conversation was terminated');   // the ws kill road, at the act (U3k)
-    if (exit === 'holder') { fs.writeFileSync(path.join(dir, 'session-buffers', 'w-antigravity.json'), JSON.stringify({ pid: 424242, startedAt: Date.now(), mode: 'chat', backend: 'antigravity', caps: { peerMessage: true, notificationSteer: false } })); W.deliver.noteQueueItems(X, [], { fresh: true }); }   // a NEW process states its queue
+    if (exit === 'holder') { fs.writeFileSync(path.join(dir, 'session-buffers', 'w-antigravity.json'), JSON.stringify({ pid: noProcessPid(424242), startedAt: Date.now(), mode: 'chat', backend: 'antigravity', caps: { peerMessage: true, notificationSteer: false } })); W.deliver.noteQueueItems(X, [], { fresh: true }); }   // a NEW process states its queue
     if (exit === 'dropped') W.deliver.noteConversationEnded(X, 'archived');
     await settleTick();
     return { h0, hour: hourOf(guard), stash: W.deliver.stashEntries(X).map((e) => (e.text.startsWith(QW.REPEAT_HEAD) ? 'marked' : 'plain')), left: W.deliver.queuedEntries(X).filter((e) => e.state !== 'restashed').length };   // live entries left (a marked one waits restashed for its drain)
