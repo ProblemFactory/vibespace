@@ -67,9 +67,10 @@ const phaseWords = (s) => {
 
 export async function openConnectionSignIn(app, id) {
   const ss = getStateSync();
-  try { await ss?.init?.('connections'); } catch { /* the store's own words say a held read */ }
+  let read = false;   // 主开发 r11052: the start's ANSWER decides — «no longer declared» only of a store that was READ
+  try { read = (await ss?.init?.('connections')) === true; } catch { read = false; }
   let row = ss?.get?.('connections', id) || null;
-  if (!row) { showToast(t('This connection is no longer declared — there is nothing to sign in to.'), { type: 'error' }); return null; }
+  if (!row) { showToast(read ? t('This connection is no longer declared — there is nothing to sign in to.') : t('The declared connections could not be read right now: the sign-in did not open. Press Sign-in… again in a moment.'), { type: 'error' }); return null; }
   const onRow = (v) => { row = v || null; draw(); };
   const shell = createModalShell({ id: 'connection-sign-in', key: String(id), opener: 'person', title: t('Sign in: {label}', { label: row.label || id }),
     dialogClass: 'bwho-dialog conn-signin-dialog', kind: 'form', onClose: () => { try { ss?.off?.('connections', id, onRow); } catch { } } });

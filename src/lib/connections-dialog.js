@@ -99,11 +99,12 @@ function whoDialog(app, row, stored, done) {
   const drawn = rowToPick(stored, roster, pickWords());
   const extra = drawn.extra || [];
   const held = drawn.except;
-  let picker = null, start = null;
+  let picker = null, start = null, open = true;   // open: r11052 T3 — a refusal is said in this dialog's own line while it stands
   const stateOf = () => JSON.stringify([picker ? picker.selected().slice().sort() : [], picker ? picker.except({ held }).slice().sort() : []]);
   // not the subject: stored — the grant row the mirror holds at the open (ONE «who may use it» form a connection: asked again it is raised, what was chosen kept)
   const shell = createModalShell({ id: 'connection-who-dialog', kind: 'form', key: row.id, opener: 'person', title: t('Who may use «{label}»', { label: row.label }),
-    dialogClass: 'bwho-dialog connection-who-dialog', escapeToClose: true, unsaved: { isDirty: () => start !== null && stateOf() !== start, save: () => doSave() } });
+    dialogClass: 'bwho-dialog connection-who-dialog', escapeToClose: true, unsaved: { isDirty: () => start !== null && stateOf() !== start, save: () => doSave() },
+    onClose: () => { open = false; } });
   if (shell.raised) return shell;
   picker = principalPicker({ items: [...roster, ...extra], app, multi: true, selected: drawn.selected, placeholder: t('Search conversations and Task Groups…'),
     label: t('Who may use it'), everyone: { key: EVERYONE_KEY }, except: { selected: held, extra } });
@@ -123,10 +124,10 @@ function whoDialog(app, row, stored, done) {
       const picked = pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow });
       const removeExcept = exceptRemoved(held, exNow).map((k) => principalKeyOf(k, drawn)).filter(Boolean);
       const a = await call('PUT', `/api/connections/${encodeURIComponent(row.id)}/grant`, { to: picked.to, except: picked.except, ...(removeExcept.length ? { removeExcept } : {}) });
-      if (!a || !a.ok) { refusal.textContent = grantRefusalWords(a); refusal.hidden = false; showToast(refusal.textContent, { type: 'error' }); return false; }
+      if (!a || !a.ok) { refusal.textContent = grantRefusalWords(a); refusal.hidden = false; if (!open) showToast(refusal.textContent, { type: 'error' }); return false; }   // T3: ONE place
       start = stateOf();
       shell.close();
-      done(t('Saved: who may use it.'));
+      done(a.readBack === false ? t('Saved; who may use it now could not be read back.') : t('Saved: who may use it.'));   // r11052 T2
       return true;
     } finally { busy = false; save.disabled = false; }
   }
@@ -143,10 +144,10 @@ function formDialog(row, done) {
   const d = row || {}, vb = d.verbs || {}, sr = d.statusReading || {}, al = d.approvalLine || null;
   const heldOf = (n) => (editing && Array.isArray(d.heldBack) ? d.heldBack.find((h) => h.name === n) : null);
   let names = Array.isArray(d.env) ? [...d.env] : [];
-  let start = null;
+  let start = null, open = true;   // open: r11052 T3
   const shell = createModalShell({ id: 'connection-form-dialog', kind: 'form', key: editing ? row.id : 'new', opener: 'person',
     title: editing ? t('Edit «{label}»', { label: row.label }) : t('Declare a connection'), dialogClass: 'bwho-dialog connection-form-dialog', escapeToClose: true,
-    unsaved: { isDirty: () => start !== null && snap() !== start, save: () => doSave() } });
+    unsaved: { isDirty: () => start !== null && snap() !== start, save: () => doSave() }, onClose: () => { open = false; } });
   if (shell.raised) return shell;
   const fields = [];
   const input = (v, ph) => { const i = document.createElement('input'); i.type = 'text'; i.value = v == null ? '' : String(v); i.spellcheck = false; if (ph) i.placeholder = ph; return i; };
@@ -239,7 +240,7 @@ function formDialog(row, done) {
       const f = a && a.code === 'bad_declaration' && a.field != null ? fieldOf(a.field) : null;
       if (f) { f.said.textContent = a.why || a.error || refusalWords(a); f.said.hidden = false; try { f.wrap.scrollIntoView({ block: 'nearest' }); } catch { } return false; }
       said.textContent = refusalWords(a); said.hidden = false;
-      showToast(said.textContent, { type: a && a.code === 'not_written' ? 'warning' : 'error' });
+      if (!open) showToast(said.textContent, { type: a && a.code === 'not_written' ? 'warning' : 'error' });   // T3: the form's own line while it stands
       return false;
     } finally { busy = false; save.disabled = false; }
   }
@@ -268,7 +269,7 @@ function drawRow(app, r, ctx) {
   const say = (a, ok) => {
     const text = a && a.ok ? ok : refusalWords(a);
     ctx.kept.set(r.id, text); said.textContent = text;
-    if (!(a && a.ok)) showToast(text, { type: a && a.code === 'not_written' ? 'warning' : 'error' });
+    if (!(a && a.ok) && !ctx.open()) showToast(text, { type: a && a.code === 'not_written' ? 'warning' : 'error' });   // T3: the row's own line while the dialog stands
     ctx.refresh();
   };
   if (ctx.canAct) {
@@ -296,7 +297,8 @@ function drawRow(app, r, ctx) {
   // THE RECORD — this row's newest lines; no word of the command; «none» said ONCE (r10989 P1), NOT READ said as such
   const recEl = el('div', 'connection-record');
   recEl.append(el('div', 'connection-record-title', t('Runs through VibeSpace’s command')), el('div', 'bnew-hint', t('A direct run of the tool leaves no line here.')));
-  if (rec.kind === 'unread') recEl.append(el('div', 'bwho-refusal connection-record-unread', t('The record could not be read right now.')));   // said ONCE — the route's words would only repeat it (picture u4f-3)
+  if (rec.kind === 'notyet') recEl.append(el('div', 'bnew-hint connection-record-notyet', t('Not read yet')));   // r11052 T5: declared between the two reads
+  else if (rec.kind === 'unread') recEl.append(el('div', 'bwho-refusal connection-record-unread', t('The record could not be read right now.')));   // said ONCE — the route's words would only repeat it (picture u4f-3)
   else if (rec.kind === 'none') recEl.append(el('div', 'bnew-hint connection-record-none', t('No run through VibeSpace’s command yet.')));
   else for (const l of rec.lines) recEl.append(el('div', 'connection-record-line', t('{when} — {who} — {verdict}', { when: at(l.at), who: whoWords(l), verdict: verdictWords(l.verdict) })));
   row.append(recEl, said);
@@ -306,16 +308,26 @@ function drawRow(app, r, ctx) {
 export function openConnectionsDialog(app) {
   const ss = getStateSync();
   const kept = new Map();   // row id → the last answer a press got here (never erased by a redraw)
-  let live = true, gen = 0, frameT = null;
-  let mirror = ss ? 'loading' : 'failed';   // the grants mirror: 'loading' until its start answers, 'in', or 'failed' (r10989 MUST 3)
-  const onAny = () => { refresh(); };
-  // r10989 S1: an agent's loop does not drive the page — the record's frames coalesce to ONE re-read a second at most
-  const onMsg = (m) => { if (m && m.type === 'connection-record' && !frameT) frameT = setTimeout(() => { frameT = null; refresh(); }, 1000); };
-  const onSwitch = () => { refresh(); };   // r10989 S4: the switch going off while the dialog is open redraws it
+  let live = true, gen = 0, lastAt = 0, askT = null, subscribed = false, switchSeen = null;
+  // the grants mirror: 'loading' until its start answers, then 'in' (its start answered READ) or 'failed' — 主开发 r11052 THE MUST: the
+  // start's ANSWER is read (the store answers false and never rejects); a failed start is asked again at every refresh (the store re-asks
+  // a start that failed — src/lib/utils.js StateSync.init); a held one is said so until the hub's own snapshot lifts it
+  let mirror = ss ? 'loading' : 'failed';
+  // r11052 T6: AN AGENT'S LOOP DOES NOT DRIVE THE PAGE — ONE refresh a second at most, whatever asked for it (a mirror change, the
+  // record's frame, the switch, a press)
+  const ask = () => {
+    if (!live || askT) return;
+    askT = setTimeout(() => { askT = null; refresh(); }, Math.max(0, lastAt + 1000 - Date.now()));
+  };
+  const onAny = () => { ask(); };
+  const onMsg = (m) => { if (m && m.type === 'connection-record') ask(); };
+  // r10989 S4 / r11052 T4: the switch going off redraws the open dialog — the page that flips it draws from what it set (never the hub's
+  // echo, which comes after the setting's delayed save)
+  const onSwitch = (v) => { switchSeen = v === true; ask(); };
   // one subject: the declared connections — ONE dialog lists them all
   const shell = createModalShell({ id: 'connections-dialog', opener: 'person', title: t('Connections'), dialogClass: 'bwho-dialog connections-dialog', kind: 'form',
     onClose: () => {
-      live = false; if (frameT) { clearTimeout(frameT); frameT = null; }
+      live = false; if (askT) { clearTimeout(askT); askT = null; }
       try { ss?.off?.('connections', '*', onAny); ss?.off?.('grants', '*', onAny); } catch { }
       try { app?.ws?.offGlobal?.(onMsg); } catch { }
       try { app?.settings?.off?.('connections.cliLogins', onSwitch); } catch { }
@@ -323,28 +335,34 @@ export function openConnectionsDialog(app) {
   if (shell.raised) return shell;
   const intro = el('div', 'bnew-hint connections-intro', t('A connection is a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in.'));
   const list = el('div', 'connections-list');
-  const addBtn = btn(t('Declare a connection…'), () => formDialog(null, (ok) => { showToast(ok); refresh(); }), 'connections-declare');
+  const addBtn = btn(t('Declare a connection…'), () => formDialog(null, (ok) => { showToast(ok); ask(); }), 'connections-declare');
   shell.body.append(intro, addBtn, list);
   const grantOf = (id) => { try { return ss?.get?.('grants', grantKey(id)) || null; } catch { return null; } };
+  /** the grants mirror's start, its ANSWER read: true ⇒ 'in'; false (no answer, or held) ⇒ 'failed' — asked again at the next refresh */
+  async function askGrants() {
+    if (!ss) { mirror = 'failed'; return; }
+    let okIn = false;
+    try { okIn = await ss.init('grants'); } catch { okIn = false; }
+    if (!subscribed) { subscribed = true; try { ss.on('grants', '*', onAny); } catch { } }   // a later snapshot (a lift, a resync) asks a refresh
+    mirror = okIn === true ? 'in' : 'failed';
+  }
   async function refresh() {
-    const my = ++gen;
+    const my = ++gen; lastAt = Date.now();
+    if (mirror !== 'in') await askGrants();   // r11052: a failed start is never stuck — asked again here, at every refresh
     const [r, rec] = await Promise.all([fetchJson('/api/connections'), fetchJson('/api/connections/record?per=5')]);
     if (!live || my !== gen) return;   // r10989 S1: the newest draw wins — an older answer never draws over a newer one
     list.replaceChildren();
     const why = r && (r.unread || r.error);   // the store held, or the read itself failed: said as NOT READ, never as an empty list
     if (why || !r || !Array.isArray(r.connections)) { list.append(el('div', 'bwho-refusal connections-unread', t('The declared connections could not be read: {why}', { why: why || t('VibeSpace did not answer') }))); addBtn.hidden = true; return; }
-    const on = r.on === true;
+    const on = switchSeen === null ? r.on === true : switchSeen;   // r11052 T4: what this page set, before the hub's echo
     addBtn.hidden = !on;   // off: its sentence below, never a control that cannot act
     if (!on) list.append(el('div', 'bnew-hint connections-off', t('With the Connections switch off, what is declared is shown here as it stands; nothing can be declared, changed or removed.')));
-    const ctx = { canAct: on, kept, record: recordState(rec), grants: r.grantsRead === false ? 'failed' : mirror, grantOf, refresh };
+    const held = (() => { try { return !!(ss && typeof ss.unreadOf === 'function' && ss.unreadOf('grants')); } catch { return false; } })();
+    const ctx = { canAct: on, kept, record: recordState(rec), grants: r.grantsRead === false || held ? 'failed' : mirror, grantOf, refresh: ask, open: () => live };
     for (const c of r.connections) list.append(drawRow(app, c, ctx));
     if (!r.connections.length) list.append(el('div', 'bnew-hint', t('No connection is declared.')));
   }
-  try { ss?.init?.('connections').then(() => { if (live) ss?.on?.('connections', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself */ }
-  try {
-    ss.init('grants').then(() => { if (live) { mirror = 'in'; ss.on('grants', '*', onAny); refresh(); } })
-      .catch(() => { mirror = 'failed'; if (live) refresh(); });   // its start failed: «could not be read», never «nobody»
-  } catch { mirror = 'failed'; }
+  try { ss?.init?.('connections').then(() => { if (live) ss?.on?.('connections', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself (GET /api/connections decides; the mirror only asks a refresh) */ }
   try { app?.ws?.onGlobal?.(onMsg); } catch { /* the record re-reads on the next redraw */ }
   try { app?.settings?.on?.('connections.cliLogins', onSwitch); } catch { /* the switch is read at every redraw */ }
   refresh();

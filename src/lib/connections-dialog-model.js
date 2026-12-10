@@ -15,12 +15,13 @@ export function recordState(ans) {
   return { state: 'read', byId: ans.connections };
 }
 
-/** one row's record → { kind: 'unread', why } | { kind: 'none' } | { kind: 'some', lastUsed, lines } — «none» only where the answer
- *  speaks of THIS connection (a whole read for it); a row the answer does not name (declared after the read) is not read, never none */
+/** one row's record → { kind: 'unread', why } | { kind: 'notyet' } | { kind: 'none' } | { kind: 'some', lastUsed, lines } — «none» only
+ *  where the answer speaks of THIS connection (a whole read for it); a row the answer does not name (declared between the two reads of one
+ *  refresh) is NOT READ YET (r11052 T5), never none and never «could not be read» */
 export function rowRecord(rec, id) {
   if (!rec || rec.state !== 'read') return { kind: 'unread', why: (rec && rec.why) || '' };
   const b = rec.byId && Object.prototype.hasOwnProperty.call(rec.byId, id) ? rec.byId[id] : null;
-  if (!b || typeof b !== 'object') return { kind: 'unread', why: '' };
+  if (!b || typeof b !== 'object') return { kind: 'notyet' };   // r11052 T5: declared after the read — not read YET, never «could not be read»
   const lines = Array.isArray(b.lines) ? b.lines : [];
   if (!lines.length && !b.lastUsed) return { kind: 'none' };
   return { kind: 'some', lastUsed: b.lastUsed || null, lines };
@@ -42,10 +43,10 @@ export const GRANT_REFUSAL_KINDS = Object.freeze({
   connections_off: 'off',
   no_such_connection: 'gone',
   except_unnamed: 'list_changed',
-  only_unnamed: 'list_changed',
   unavailable: 'unavailable',
 });
-/** a grant save's refusal → its kind; a code no kind knows → 'server' (said as the server said it) */
+/** a grant save's refusal → its kind; a code no kind knows → 'server' (said as the server said it — r11052 T1: the «only this group»
+ *  refusal, `only_unnamed`, is said in the grants store's own words for it, never «the list changed») */
 export function grantRefusalKind(a) {
   const c = a && typeof a.code === 'string' ? a.code : '';
   return Object.prototype.hasOwnProperty.call(GRANT_REFUSAL_KINDS, c) ? GRANT_REFUSAL_KINDS[c] : 'server';
