@@ -38,7 +38,7 @@ import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { spellLanding, spellWatch, unformedTail } from './lib/park-landing.mjs';
+import { parkLanding, spellLanding, spellStats, spellWatch, unformedTail } from './lib/park-landing.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -160,7 +160,10 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
   // below fires it. So after the posts in flight settle, WHILE the park's write is at the writer: its landing and the landing's own turns,
   // under the helper's named bound (PARK_LANDING_MS), which says what it saw. `landings: false` = the old settle
   const parkFile = path.join(dataDir, 'msg-retry.json'), spellOpen = spellWatch(R.logs);   // r10947: the landing waited ONLY while a stamp spell stands open
-  R.settle = async () => { for (let i = 0; i < 4; i++) { await R.deliver.settleRetries(3000); if (landings) await spellLanding(R.deliver, parkFile, writer, spellOpen, { what: 'the settle' }); await sleep(2); } };
+  // 主开发 r11072: a leg that HOLDS the park on purpose (heldPark, sections 26 to 28) judges the put-back road itself — while its hold
+  // stands the helper reads the open spell as that scene (`placed`: never waited, never NOT FORMED); lifted, the spell is waited as ever
+  R.settle = async () => { for (let i = 0; i < 4; i++) { await R.deliver.settleRetries(3000); if (landings) await spellLanding(R.deliver, parkFile, writer, spellOpen, { what: 'the settle', placed: writer && writer.placedHold }); await sleep(2); } };
+  R.parkLanded = () => parkLanding(R.deliver, parkFile, writer);   // r11072: the park's write at the writer landed, under the helper's named bound (PARK_LANDING_MS), said at it
   R.advanceTo = async (to) => {
     for (;;) {
       c.timers.sort((x, y) => x.at - y.at);
@@ -198,6 +201,7 @@ function heldPark(parkFile) {
   const W = {
     dirty(file, opts) { if (file !== parkFile) return real.dirty(file, opts); st.owed = opts; if (st.holding) { st.held++; return; } setImmediate(() => { if (!st.holding) land(); }); },
     pending(file) { return file === parkFile ? !!st.owed : real.pending(file); },
+    placedHold: () => st.holding,   // 主开发 r11072: the leg's OWN hold, read by the rig's settle (the helper's `placed`): the spell it opens is the scene
     durable(file, o = {}) {
       if (file !== parkFile) return real.durable(file, o);
       if (!st.owed) return Promise.resolve(true);
@@ -1192,7 +1196,9 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   let n27 = 0;
   const WAKE = 'nightly report finished: 3 files';
   const DW27 = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
-  const settleOnDisk = async (R) => { await R.deliver.whenRetryOnDisk({ timeoutMs: 3000 }); await R.deliver.whenStashOnDisk({ timeoutMs: 3000 }); };
+  // 主开发 r11072: the park's landing through the ONE helper (its named bound, said at it — a 3 s wait of its own could read the park before
+  // the mark landed, on a disk as slow as record 3631's), then the stash's own
+  const settleOnDisk = async (R) => { await R.parkLanded(); await R.deliver.whenStashOnDisk({ timeoutMs: 3000 }); };
   // THE FIRST PROCESS STOPS INSIDE THE INBOX WAIT (the person's own update): the reopen answered, its CLI's inbox never opens in it
   const stopInWait = async (name, mod = DWO) => {
     const X = cidOf(2700 + (++n27)), dir = path.join(ROOT, `${name}-${n27}`);
@@ -1379,5 +1385,6 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   } else twin('r10993-late-marks + r10993-first-in-flight');
 }
 
+console.log(`\n  · the narrower landings (r10947): ${spellStats.waited} of ${spellStats.asked} asks found a stamp spell open and waited, ${spellStats.ms} ms in all; ${spellStats.held} met a hold the leg placed (r11072: the scene, not waited)`);
 console.log(`\n${counts.pass} passed, ${counts.fail} failed${unformedTail()}`);   // r10947: a landing NOT FORMED is counted here
 process.exit(counts.fail ? 1 : 0);
