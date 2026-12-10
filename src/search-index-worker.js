@@ -159,6 +159,11 @@ function open() {
     oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
     delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
+    // row B-8685 (lane bl-chat-a, 主开发 r11211): a typed message's HASH-keyed rows whose words a RECORD-keyed row of the same person
+    // stands beside, in one conversation — the double a restart or a history rebuild leaves (bounded a call)
+    typedDoubles: db.prepare("SELECT h.id AS id, h.mid AS mid, h.body AS body FROM msg h WHERE h.sid = ? AND h.host = ? AND h.role = 'user' AND h.mid LIKE 'h:%' AND EXISTS (SELECT 1 FROM msg u WHERE u.sid = h.sid AND u.host = h.host AND u.role = 'user' AND u.mid LIKE 'u:%' AND u.body = h.body) LIMIT ?"),
+    delMsgOne: db.prepare('DELETE FROM msg WHERE id = ?'),
+    typedDoubledConvs: db.prepare("SELECT DISTINCT h.sid AS sid, h.host AS host FROM msg h WHERE h.role = 'user' AND h.mid LIKE 'h:%' AND EXISTS (SELECT 1 FROM msg u WHERE u.sid = h.sid AND u.host = h.host AND u.role = 'user' AND u.mid LIKE 'u:%' AND u.body = h.body) LIMIT ?"),
     artOf: db.prepare('SELECT id, body, mtime FROM art WHERE host = ? AND path = ?'),
     insArt: db.prepare('INSERT INTO art (sessionId, host, path, mtime, kind, skipped, body) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     ftsArt: db.prepare('INSERT INTO art_fts (rowid, body) VALUES (?, ?)'),
@@ -328,6 +333,47 @@ function dropMessages({ sid, host = '', mids = [] } = {}) {
   return { dropped };
 }
 
+/** ROW B-8685 (主开发 r11211): ONE MESSAGE IS ONE ROW of the index, whatever id it was first known under. A typed message is indexed
+ *  live under its bytes' hash (h:…, the hub's own card id before the CLI wrote it); after a hub restart or a history rebuild the same
+ *  message is read from its transcript under its RECORD's key (u:<uuid>) — two rows, one hit naming an id no card holds. Where the
+ *  record's row stands (same conversation, the person's, the same words), the hash row goes — except the hash ids a LIVE card still
+ *  holds (`keep`: a message the CLI has not written yet, whose words an older message shares). Bounded a call; the caller holds the
+ *  transaction. → rows dropped */
+const TYPED_HEAL_MAX = 2000;
+function healTyped(sid, host, keep = null) {
+  const held = new Set((Array.isArray(keep) ? keep : []).map((k) => coreMid(k)));
+  let n = 0;
+  for (const r of S.typedDoubles.all(String(sid), host || '', TYPED_HEAL_MAX)) {
+    if (held.has(r.mid)) continue;
+    S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsgOne.run(r.id); n++;
+  }
+  return n;
+}
+/** the live door's heal (the hub asks it at a NEW live cursor's first flush, after the rows it appended) */
+function healTypedRows({ sid, host = '', keep = [] } = {}) {
+  if (!sid) return { healed: 0 };
+  return { healed: tx(() => healTyped(String(sid), host, keep)) };
+}
+/** the rows ALREADY doubled (written before this row's cure): once, conversation by conversation, bounded a call, never a live one
+ *  (`live`: «host|sid» keys — those heal at their live cursor's first flush); `done` once no doubled conversation is left (meta) */
+const TYPED_SWEEP_CONVS = 200;
+function healTypedAll({ live = [] } = {}) {
+  if (S.getMeta.get('typedHealed')) return { healed: 0, convs: 0, done: true };
+  const skip = new Set(Array.isArray(live) ? live : []);
+  const convs = S.typedDoubledConvs.all(TYPED_SWEEP_CONVS + skip.size + 1);
+  let healed = 0, seen = 0, more = false;
+  tx(() => {
+    for (const c of convs) {
+      if (skip.has((c.host || '') + '|' + c.sid)) continue;   // a live conversation heals at its own cursor's first flush
+      if (seen >= TYPED_SWEEP_CONVS) { more = true; break; }
+      const h = healTyped(c.sid, c.host, null); healed += h; seen++;
+      if (h >= TYPED_HEAL_MAX) more = true;   // a conversation with more doubles than a call takes: the next pass goes on
+    }
+  });
+  if (!more) S.putMeta.run('typedHealed', String(Date.now()));   // once: no conversation that is not live is left doubled
+  return { healed, convs: seen, done: !more };
+}
+
 /** A conversation's rows out of the table and its FTS (the caller holds the transaction). */
 function dropRowsOf(sid, host) { const rows = S.msgsOf.all(String(sid), host || ''); for (const r of rows) S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsgs.run(String(sid), host || ''); return rows.length; }
 /** Clear a conversation's rows (its transcript is gone; a rebuild of one). */
@@ -342,7 +388,7 @@ function clearConversation({ sid, host = '' } = {}) {
 }
 
 /** THE BACKFILL STEP: one conversation through its harness's own reader. */
-async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null } = {}) {
+async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null } = {}) {
   const harnesses = require('./harnesses');
   const h = harnesses.get(backend);
   const store = h && h.store;
@@ -365,8 +411,9 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   const mm = require('./normalizers').createMessageManager(backend, 'ix', { threadId: sid });
   await SP.withRows(Array.isArray(sent) ? sent : [], () => mm.convertHistoryAsync(reader.raw() || []));   // B-9a2e: VibeSpace's own record of this conversation, handed as data
   const msgs = mm.messages || [];
-  const rows = tx(() => { if (reread) dropRowsOf(sid, host); const n = insertMessages(sid, host, backend, msgs); S.putCursor.run(file, sid, host, st.size, mtime, msgs.length, 'done'); return n; });
-  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size };
+  let healed = 0;
+  const rows = tx(() => { if (reread) dropRowsOf(sid, host); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped); S.putCursor.run(file, sid, host, st.size, mtime, msgs.length, 'done'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
+  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(healed ? { healed } : {}) };
 }
 
 function removeArtifactRow(host, p) {
@@ -485,7 +532,7 @@ if (!disabled) {
   try { const { rebuilt, migrated } = open(); state('ready', { rebuilt, migrated, ...status() }); } catch (e) { failed(e); }
 }
 
-const OPS = { appendMessages, rekeyMessages, dropMessages, clearConversation, indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
+const OPS = { appendMessages, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
   noteBuild: ({ at } = {}) => { S.putMeta.run('lastBuild', String(Number(at) || Date.now())); return { ok: true }; } };
 
 // ONE FIFO: an async op (a parse) holds the queue until it is done.
