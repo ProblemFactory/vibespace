@@ -96,18 +96,7 @@
   "bl-tests-a": {},
   "lg-vault-file": {},
   "bl-jobs": {},
-  "card-door-in-chat": {
-   "scripts/test-attention-policy-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-chat-proposal-card.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-decision-attention-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-helper-ask-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-inbox-reply-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-inbox-window-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-parked-ask-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-setting-propose-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-taskbar-group-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-tray-voice-phone.mjs": {"hub": 0, "chrome": 1}
-  },
+  "card-door-in-chat": {},
   "bl-vault": {
    "scripts/test-desktop-display-modes-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-desktop-move.mjs": {"hub": 1, "chrome": 1},

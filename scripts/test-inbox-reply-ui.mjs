@@ -118,6 +118,11 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { buildPatchedBundle } from './pairing-ui-harness.mjs';   // ㉒: today's road, a patched client bundle served to this page
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): the starts' own temp folder
+// B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-inbox-reply-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const AM = require('../src/attention-model.js'); // lane foryou-folds: the bands the badges count
@@ -244,7 +249,7 @@ process.stdin.on('end', () => process.exit(0));
 `, { mode: 0o755 });
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
-  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
+  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
@@ -1256,9 +1261,14 @@ try {
       if (today) return { id, pressed, landed: sent };
       const line = await lineOn(id), kept = (await evalJs(`(document.querySelector(${S(rowSel(id) + ' .ut-reply textarea')}) || {}).value || ''`)) === WORDS;
       await evalJs(RELEASE);
-      const ctl = await click(rowSel(id) + ' .ut-reply-send');
-      const got = ctl && await waitFrames(before + 1, 6000) && lastFrame().endsWith(WORDS);
-      return { id, pressed, refused: !sent, line, kept, control: got };
+      // 主开发 r11159 — THE CONTROL WAITS ON ITS FACT (bounded): the line can be drawn by any repaint (a session's status) from the copy
+      // as it WAS, before the list read again lands — a press then carries the old stamp and is refused again. So the control waits until
+      // the row's stamp IS the store's digest of the item as it stands and its send is free, then reads its own press's answer
+      const fresh = await waitFor(`fetch('/api/user-todos').then((r) => r.json()).then((d) => { const it = (d.todos.open || []).find((i) => i.id === ${S(id)}); const row = document.querySelector(${S(rowSel(id))}); const b = row && row.querySelector('.ut-reply-send'); return !!it && !!row && row.dataset.shown === it.rowShown && !!b && b.getAttribute('aria-busy') !== 'true'; })`, 10000);
+      const t1 = await tapAt(); const ctl = await click(rowSel(id) + ' .ut-reply-send');
+      const ans = ctl && await answered('/reply', t1);
+      const got = !!ans && await waitFrames(before + 1, 8000) && lastFrame().endsWith(WORDS);   // the hub types the frame before it answers; the stub logs it a moment later
+      return { id, pressed, refused: !sent, line, kept, fresh, control: got };
     };
     // the chip: the page HOLDS the refiled item in its list but has not repainted (the list changed, no draw) — the person sees Alpha
     D.chip = async (tag, today) => {
@@ -1515,7 +1525,7 @@ try {
     check('㉒ ↺ on a resolved row another client re-stamped since: REFUSED — it stays dismissed', gateOf(reo.pressed) && verdictOf(reo.refused), reo);
     const rep = await D.reply('a', false);
     check('㉒ a typed reply to a refiled question: NOTHING sent, the box keeps the words, the row says its line', gateOf(rep.pressed) && gateOf(rep.refused) && gateOf(rep.line) && verdictOf(rep.kept), rep);
-    check('…its control: send again on the question as it stands — the conversation reads the words', verdictOf(rep.control), rep);
+    check('…its control: send again on the question as it stands — the conversation reads the words (the row redrawn as the item stands first: its stamp the store\'s)', gateOf(rep.fresh) && verdictOf(rep.control), rep);
     const chip = await D.chip('a', false);
     check('㉒ THE CHIP (r10866 (2)): the page holds the refiled item (Gamma / Delta) but its row still shows Alpha / Beta — the press on «Alpha» sends NOTHING (neither Alpha to a question that moved nor Gamma, never seen), the row says its line', gateOf(chip.swapped) && gateOf(JSON.stringify(chip.shown).includes('Alpha')) && gateOf(chip.pressed) && gateOf(chip.refused) && verdictOf(chip.line), chip);
     const set = await D.setting('a', false, { KEY: 'spend.unattendedPerIdentityHour', hi: 12, lo: 7 });
