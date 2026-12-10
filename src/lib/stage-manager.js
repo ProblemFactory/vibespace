@@ -77,7 +77,7 @@ export class StageManager {
       if (!this.enabled && this._active) this.leave();
       else this.app.desktopManager?._renderSwitcher();
     });
-    setTimeout(() => this.healStray(), 3000); // past layout restore
+    setTimeout(() => this._asOwn(() => this.healStray()), 3000); // past layout restore — the Stage's OWN work: its writes are no person's act (r11221 K4)
   }
 
   /** Another client changed stage state — mirror it live (same philosophy as
@@ -136,7 +136,7 @@ export class StageManager {
     try { cur = raw ? JSON.parse(raw) : null; } catch {}
     if (cur && cur.key === this._heroKey && JSON.stringify(cur.openSpec ?? null) === JSON.stringify(openSpec)) { this._heroWitness = raw; return; } // already shared
     const payload = JSON.stringify({ key: this._heroKey, openSpec, by: this._clientId, seq: ++this._heroSeq });
-    sync.set('stage', 'hero', payload);
+    this._stageSet('hero', payload);
     this._heroWitness = payload;
   }
 
@@ -144,7 +144,7 @@ export class StageManager {
     if (this._applyingRemoteHero === true) return; // the follow's synchronous clear branch only
     this._heroOwed = false;
     const sync = this._sync();
-    if (sync && sync.get('stage', 'hero')) sync.set('stage', 'hero', ''); // '' deletes the key
+    if (sync && sync.get('stage', 'hero')) this._stageSet('hero', ''); // '' deletes the key
     this._heroWitness = '';
   }
 
@@ -227,6 +227,10 @@ export class StageManager {
    *  store isn't registered yet (init-order regression), register it now.
    *  StateSync.set() silently drops writes for unknown stores (that's how the
    *  "placeholder never moves" bug hid). */
+  /** r11221 K4 (row B-96af's follow): every write of the Stage's store goes here — a write made inside the Stage's OWN work (`_asOwn`:
+   *  its heal after the load) is told to the store as its own, so an unread store never says «not kept» for a write no person made */
+  _stageSet(key, value) { const sync = this._sync(); if (sync) sync.set('stage', key, value, this._ownDepth > 0 ? { own: true } : undefined); }
+  _asOwn(fn) { this._ownDepth = (this._ownDepth || 0) + 1; try { return fn(); } finally { this._ownDepth -= 1; } }
   _sync() {
     const sync = getStateSync();
     if (sync && !sync.stores?.stage) sync.init('stage');
@@ -247,7 +251,7 @@ export class StageManager {
   saveSlot(gridBounds) {
     if (!gridBounds) return;
     const q = (n) => Math.round(n * 10000) / 10000;
-    this._sync()?.set('stage', 'slot', JSON.stringify({ gridBounds: {
+    this._stageSet('slot', JSON.stringify({ gridBounds: {
       left: q(gridBounds.left), top: q(gridBounds.top), width: q(gridBounds.width), height: q(gridBounds.height),
     } }));
   }
@@ -269,7 +273,7 @@ export class StageManager {
     const g = this.app.wm.grid;
     const next = JSON.stringify(g ? { rows: g.rows, cols: g.cols } : null);
     const sync = this._sync();
-    if (sync && (sync.get('stage', 'grid') || 'null') !== next) sync.set('stage', 'grid', next);
+    if (sync && (sync.get('stage', 'grid') || 'null') !== next) this._stageSet('grid', next);
   }
 
   // ── Enter / leave the stage view ──
@@ -937,7 +941,7 @@ export class StageManager {
     const i = recs.findIndex((r) => want.includes(JSON.stringify(r?.openSpec || null)));
     if (i < 0) return;
     recs.splice(i, 1);
-    this._sync()?.set('stage', 'ws:' + key, JSON.stringify(recs));
+    this._stageSet('ws:' + key, JSON.stringify(recs));
   }
 
   // ── Phase C: workspace binding ──
@@ -1033,7 +1037,7 @@ export class StageManager {
       this._boundAux.set(winId, key); // settle pending owners
       records.push({ openSpec: this._freshOpenSpec(aux), stageBounds: aux.gridBounds || null, extras: this._captureExtras(aux) });
     }
-    this._sync()?.set('stage', 'ws:' + key, JSON.stringify(records));
+    this._stageSet('ws:' + key, JSON.stringify(records));
     this._touchLru(key);
   }
 
@@ -1050,7 +1054,7 @@ export class StageManager {
     let lru = [];
     try { lru = JSON.parse(sync?.get('stage', 'lru') || '[]'); } catch {}
     lru = [key, ...lru.filter((k) => k !== key)].slice(0, 20);
-    sync?.set('stage', 'lru', JSON.stringify(lru));
+    this._stageSet('lru', JSON.stringify(lru));
   }
 
   /** Close transient (empty-stage) windows — user decision ⑤. */

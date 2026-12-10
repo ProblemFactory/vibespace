@@ -299,19 +299,20 @@ try {
   const CLASS = c0 > 0 && c1 > c0 ? utilsSrc.slice(c0, c1) : '';
   const { arrivalVerdict } = require('../src/sync-arrival.js');
   const syncWith = (cls, plan) => {
-    let n = 0; const globals = [];
+    let n = 0; const globals = []; let gateOpen = null; const gateP = new Promise((r) => { gateOpen = r; });   // r11221 K7: a re-ask whose answer waits
     const fetchFake = async () => {
       const step = plan[Math.min(n, plan.length - 1)]; n++;
       if (step === 'throw') throw new Error('planted: no answer');
       if (step === 'held') return { ok: false, json: async () => ({ held: true, code: 'store_unreadable', putbacks: [] }) };
       if (step === 'snapThenThrow') { for (const h of globals) h({ type: 'state-snapshot', store: 'grants', data: { k: 'y' }, version: 5 }); throw new Error('planted: no answer, a snapshot in meanwhile'); }
+      if (step === 'gate') { await gateP; return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) }; }
       if (step === 'opThenOld') { for (const h of globals) h({ type: 'state-sync', store: 'grants', op: 'set', key: 'late', value: 'newer', version: 9 }); return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) }; }
       return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) };
     };
     const sentMsgs = [];
     const ws = { onGlobal: (h) => globals.push(h), onStateChange: () => { }, send: (m) => { sentMsgs.push(m); } };
     const StateSyncCls = new Function('fetch', 'arrivalVerdict', 'setTimeout', 'clearTimeout', cls + '\nreturn StateSync;')(fetchFake, arrivalVerdict, () => 0, () => { });   // row B-96af: the re-ask's step clock held still here (its legs: test-sync-failed-start)
-    return { sync: new StateSyncCls(ws), fetches: () => n, push: (m) => { for (const h of globals) h(m); }, sent: () => sentMsgs };
+    return { sync: new StateSyncCls(ws), fetches: () => n, push: (m) => { for (const h of globals) h(m); }, sent: () => sentMsgs, release: () => gateOpen() };
   };
   const A1 = syncWith(CLASS, ['throw', 'ok']);
   const a1 = await A1.sync.init('grants'), a2 = await A1.sync.init('grants');
@@ -347,6 +348,21 @@ try {
   const w1b = syncWith(CLASS, ['throw', 'opThenOld']);
   await w1b.sync.init('grants'); const w1bA = await w1b.sync.init('grants');
   ok(w1bA === true && w1b.sync.get('grants', 'late') === 'newer' && w1b.sync.get('grants', 'k') === 'v', '⑥ r11092 W1: an op that landed while the second read was out (version 9) stands over the older answer (version 3) — the newer wins', { late: w1b.sync.get('grants', 'late') });
+  // r11221 K7 — W1's other half: an own PENDING set (made AFTER a read: a whole state landed while the re-ask was out) survives that re-ask's answer
+  const EPOCH_LINE = CLASS.split('\n').find((l) => l.startsWith('        if ((s.snapEpoch || 0) !== epoch) {'));
+  const K7_TIP = W1_TIP && EPOCH_LINE ? W1_TIP.replace(EPOCH_LINE + '\n', '') : null;   // a class that writes a late answer straight over the data
+  const k7Run = async (cls) => {
+    const W = syncWith(cls, ['throw', 'gate']);
+    await W.sync.init('grants');                                   // the first start fails
+    const again = W.sync.init('grants');                           // asked again: its answer waits
+    W.push({ type: 'state-snapshot', store: 'grants', data: { k: 'x' }, version: 2 });   // a whole state lands meanwhile (a resync): READ
+    W.sync.set('grants', 'mine', 'own');                           // the page's own set AFTER that read: out, no ack — PENDING
+    W.release(); const a = await again;
+    return { a, mine: W.sync.get('grants', 'mine'), sentSets: W.sent().filter((m) => m && m.type === 'state-set').length };
+  };
+  const k7 = await k7Run(CLASS), k7Red = K7_TIP ? await k7Run(K7_TIP) : null;
+  ok(!!EPOCH_LINE && k7.a === true && k7.mine === 'own' && k7.sentSets === 1, '⑥ r11221 K7: an own set made AFTER a read is sent and PENDING when the re-ask\'s answer lands — it keeps its value', k7);
+  ok(!!k7Red && k7Red.mine !== 'own', 'RED CONTROL (a class that writes a late answer straight over the data): the own pending set is lost', k7Red);
   // r11092 W2 — a failed start while a snapshot landed is READ
   const W2_TIP = CLASS.replace("      } catch { s.reading = false; s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; this._markFailed(storeName); return false; }", "      } catch { s.reading = false; s.readingOps = null; s.failed = true; this._markFailed(storeName); return false; }");   // row B-96af: the catch marks a failed start
   const w2Run = async (cls) => { const W = syncWith(cls, ['snapThenThrow']); return { a: await W.sync.init('grants'), k: W.sync.get('grants', 'k') }; };

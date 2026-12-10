@@ -2558,7 +2558,7 @@ class StateSync {
         if (!res.ok) { s.readingOps = null; s.failed = true; this._markFailed(storeName); return false; }   // r11052: no answer of the store's — nothing of it read; B-96af: held as a hold is, asked again on its steps
         if (again) { const late = (s.readingOps || []).filter((op) => (op.version || 0) > (snap.version || 0)); s.readingOps = null; this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { reask: true }); for (const op of late) this._applyOp(storeName, op); return true; }   // r11092 W1: through the snapshot's door — own pending sets kept, listeners told, the newer wins
         if (s.typedWhileUnread || s.changedWhileUnread) { this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { first: true }); return true; }   // r11162 J2: set while the first read was out — the snapshot's door joins it
-        s.seenWhileUnread = null; s.notKeptOwed = false;
+        s.seenWhileUnread = null; s.notKeptOwed = false; s.typedLate = null;
         s.data = snap.data || {};
         s.version = snap.version || 0;
         s.saw = true;
@@ -2572,7 +2572,7 @@ class StateSync {
   get(storeName, key) { return this.stores[storeName]?.data[key]; }
   getAll(storeName) { return this.stores[storeName]?.data || {}; }
 
-  set(storeName, key, value) {
+  set(storeName, key, value, opts) {   // opts.own: a surface's OWN write, not a person's act (r11221 K4)
     const s = this.stores[storeName];
     if (!s) return;
     // r3654, THE PAGE OWNS WHAT IT HOLDS UNSENT: while the store is UNREAD nothing is sent for it (the hub takes nothing while held).
@@ -2583,7 +2583,7 @@ class StateSync {
       (s.changedWhileUnread || (s.changedWhileUnread = new Set())).add(key);
       if (value == null || value === '') delete s.data[key]; else s.data[key] = value;
       if (this._isText(storeName)) (s.typedWhileUnread || (s.typedWhileUnread = new Map())).set(key, value == null || value === '' ? null : value);
-      else this._sayNotKept(storeName);   // r11162 J5: at a person's act
+      else this._sayNotKept(storeName, !!(opts && opts.own));   // r11162 J5 / r11221 K4: said at a person's act, by who called
       return;
     }
     s.pending.set(key, (s.pending.get(key) || 0) + 1);
@@ -2645,10 +2645,16 @@ class StateSync {
     if (verdict === 'drop') return;
     s.acked.delete(op.key); // a newer op superseded the own set — every later op is newer still
     // r11162 J1 / J3: while the store is unread (or its first read is out) a key the person TYPED here keeps the person's text — the hub's
-    // value waits for the first whole state, whose join puts it in front (nothing of either side lost, nothing doubled); any other key is
-    // applied and SHOWN, and so SEEN: the person's later act on it is a true edit at that join
+    // value waits for the first whole state, whose join puts it in front (nothing of either side lost, nothing doubled) — r11221 K2: the op
+    // is KEPT (value and version), and the join takes the newer of it and the answer; any other key is APPLIED (a focused box may hold it
+    // back, as on a page that reads) and so SEEN: the person's later act on it is a true edit at that join
     if (s.unread || s.reading) {
-      if (s.typedWhileUnread && s.typedWhileUnread.has(op.key)) { if (s.seenWhileUnread) s.seenWhileUnread.delete(op.key); return; }
+      if (s.typedWhileUnread && s.typedWhileUnread.has(op.key)) {
+        if (s.seenWhileUnread) s.seenWhileUnread.delete(op.key);
+        const kept = s.typedLate && s.typedLate.get(op.key);
+        if (!kept || (op.version || 0) >= (kept.version || 0)) (s.typedLate || (s.typedLate = new Map())).set(op.key, { version: op.version || 0, value: op.op === 'delete' ? null : op.value });   // r11221 K2
+        return;
+      }
       (s.seenWhileUnread || (s.seenWhileUnread = new Map())).set(op.key, op.op === 'delete' ? null : op.value);
     }
     if (op.op === 'set') s.data[op.key] = op.value;
@@ -2783,24 +2789,30 @@ class StateSync {
   }
   /** r11162 J2: the store's ONE read, cut at its bound — a request (or its body) that never settles is a FAILED read: the steps go on */
   async _boundedRead(storeName) {
-    let cut = null;
-    const bound = new Promise((_, reject) => { cut = setTimeout(() => reject(new Error(`no answer within ${StateSync.START_READ_BOUND_MS} ms`)), StateSync.START_READ_BOUND_MS); });
+    let cut = null, gaveUp = false;
+    const answer = (async () => { const res = await fetch(`/api/sync/${storeName}`); const snap = await res.json(); return { res, snap }; })();
+    const bound = new Promise((_, reject) => { cut = setTimeout(() => { gaveUp = true; reject(new Error(`no answer within ${StateSync.START_READ_BOUND_MS} ms`)); }, StateSync.START_READ_BOUND_MS); });
     bound.catch(() => { });   // read by the race below; never an unhandled rejection
     try { if (cut && typeof cut.unref === 'function') cut.unref(); } catch { }
-    try {
-      const res = await Promise.race([fetch(`/api/sync/${storeName}`), bound]);
-      const snap = await Promise.race([res.json(), bound]);
-      return { res, snap };
-    } finally { clearTimeout(cut); }
+    try { return await Promise.race([answer, bound]); } finally {
+      clearTimeout(cut);
+      // r11221 K1: a cut gives up the WAIT, never the answer's HANDED words — the request is kept (not aborted), and when its answer
+      // comes the put-back words the hub handed in it (the hub's only copy left with them) land on this page (r3972); nothing else of a
+      // late answer is applied as a state
+      if (gaveUp) answer.then(({ snap }) => this._landHanded(storeName, snap), () => { });
+    }
   }
-  /** r11162 J5: a structured unit not kept is SAID at a PERSON's act (the page's user activation) — never at a surface's own write (the
-   *  Stage's first write after the load); while the first read is still out it is OWED, said only if that read then fails */
-  _sayNotKept(storeName) {
+  /** r11221 K1: the words a HELD answer handed (Stop's owed put-backs) land on the page that asked, however late that answer came */
+  _landHanded(storeName, snap) {
+    const handed = snap && snap.held === true && Array.isArray(snap.putbacks) ? snap.putbacks : [];
+    for (const pb of handed) this._landPutback(storeName, pb, snap.code);
+  }
+  /** r11162 J5 / r11221 K4: a structured unit not kept is SAID at a PERSON's act, told BY WHO CALLED — a surface's own write (`own`: the
+   *  Stage's own heal after the load) says nothing; an upload's row, written when the upload ends, is a person's. While the first read is
+   *  still out it is OWED: said if that read fails, and said too when it succeeds (r11221 K3 — the act is not kept either way) */
+  _sayNotKept(storeName, own) {
     const s = this.stores[storeName];
-    if (!s) return;
-    let byPerson = true;
-    try { const ua = typeof navigator !== 'undefined' && navigator ? navigator.userActivation : null; if (ua && typeof ua.isActive === 'boolean') byPerson = ua.isActive; } catch { }
-    if (!byPerson) return;
+    if (!s || own) return;
     if (!s.unread) { s.notKeptOwed = true; return; }
     if (s.unread.notKeptSaid) return;
     s.unread.notKeptSaid = true; this._tellUnread(storeName, s.unread, { notKept: true });
@@ -2827,6 +2839,8 @@ class StateSync {
     const wasUnread = !!s.unread;
     s.snapEpoch = (s.snapEpoch || 0) + 1;
     s.unread = null; s.typedWhileUnread = null; s.saw = true; s.changedWhileUnread = null;
+    const owedNotKept = !!s.notKeptOwed && !wasUnread;   // r11221 K3: a person's act made before the first answer — said once this read lands
+    const typedLate = s.typedLate || null; s.typedLate = null;   // r11221 K2
     const seen = s.seenWhileUnread || null; s.seenWhileUnread = null; s.notKeptOwed = false; s.reading = false;   // r11162 J3 / J5 / J2
     const becameRead = !!(s.failed || wasUnread);   // r11052 / r11092 W5
     if (becameRead) { s.failed = false; s.loaded = Promise.resolve(true); }   // r11052: the snapshot is in — a later init answers READ (a failed or a held start no longer stands)
@@ -2852,7 +2866,9 @@ class StateSync {
     }
     const sent = new Map();   // key → { value, prepended? }: what this page sends now, of what it typed while unread
     if (typed) for (const [key, value] of typed) {
-      const shown = !!seen && seen.has(key) && JSON.stringify(seen.get(key) ?? null) === JSON.stringify(s.data[key] ?? null);   // r11162 J3: the hub's value is the one SHOWN here
+      const later = typedLate && typedLate.get(key);   // r11221 K2: an op NEWER than this whole state, for a key typed here — the join takes the newer
+      if (later && (later.version || 0) > (version || 0)) { if (later.value == null) delete s.data[key]; else s.data[key] = later.value; if (later.version > s.version) s.version = later.version; }
+      const shown = !!seen && seen.has(key) && JSON.stringify(seen.get(key) ?? null) === JSON.stringify(s.data[key] ?? null);   // r11162 J3: the hub's value is the one APPLIED here (r11221 K6)
       if (saw || shown) sent.set(key, { value: value === null ? '' : value });
       else if (value !== null) { const j = this._joinUnseen(s.data[key], value); if (j) sent.set(key, j); }
     }
@@ -2879,6 +2895,7 @@ class StateSync {
       this._notify(s, key, newVal, j && j.prepended ? { prepended: j.prepended } : undefined);
     }
     if (wasUnread || (msg && msg.setAside)) this._tellUnread(storeName, null, msg && msg.setAside ? { setAside: String(msg.setAside) } : null);
+    if (owedNotKept) this._tellUnread(storeName, null, { notKept: true, beforeRead: true });   // r11221 K3: the read succeeded — the act made before it is not kept, said
     if (becameRead) this._tellRead(storeName);   // r11092 W5: an EMPTY store's lift or resync tells no key — its being read is told
   }
 
@@ -2980,7 +2997,13 @@ export async function initStateSync(wsManager) {
   // person can do — never «restore that copy» (they are the damaged bytes)
   // r3654 4: a change to a structured unit while its store is unread acts for this page only and is NOT kept — said once, by name
   _stateSync.onUnread((store, unread, facts) => {
-    if (!unread || !facts || !facts.notKept) return;
+    if (!facts || !facts.notKept) return;
+    if (facts.beforeRead) {   // r11221 K3 (row B-96af's follow): a person's act made before the store's first answer — that read succeeded
+      if (store === 'stage') showToast(t('What you arranged on the Stage before its saved layout was read is not kept: the saved layout is shown'));
+      else if (store === 'uploads') showToast(t('An upload made before the list of recent uploads was read is not added to it'));
+      return;
+    }
+    if (!unread) return;
     if (store === 'stage') showToast(t('The Stage layout can’t be read right now: what you arrange here stays on this page and is not kept'));
     else if (store === 'uploads') showToast(t('The list of recent uploads can’t be read right now: uploads made meanwhile are not added to it'));
   });
