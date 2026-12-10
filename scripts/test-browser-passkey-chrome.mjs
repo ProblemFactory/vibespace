@@ -23,7 +23,7 @@
 //       ⇒ NotAllowedError; three mutant controls (UV always true · the count not advanced · the request not re-checked) RED
 //   (R) B-23e3 THE RACE ON THE OWED ROAD (主开发 r10785, r10891): a same-origin popup's first page held until its arm is OWED, then
 //       released — its commit remembered, the same arm goes on at the browser's answer; its ask's REPORTS PER EVENT counted — once
-//       (judged where formed); the mark at the put cut (its puts said); the release's drop (red: the popup's ask is not seen)
+//       (judged where formed); the mark at the put cut (its puts said); the release's drop RETIRED BY NAME (r10976: rows 2917/2918)
 // SKIPs by name without a real agent-browser at the tree's declared floor or newer, or without an Xvfb. Zero vendor calls, no real site; the scratch root, its
 // daemons, Xvfbs and Chromes are ended by this run's own root.
 import fs from 'node:fs';
@@ -1323,26 +1323,27 @@ try {
   //     remembered road's answer and the puts on the popup's frame are SAID.
   //   MEASURE (the mark at the put cut) — the same premises; its puts and reports per event SAID: r10145's question (does Chrome make a
   //     second named world for a second put?) is read only where two puts went to the popup's frame.
-  //   RED «the release: dropped at the bound» (the owed mode cut) — premises: the hold; the arm ENDED at its bound (its journal: «no
-  //     answer»). LAW: its ask is NOT seen.
-  // Where the arm was never owed the NOT FORMED says which by the measure beside it — the hold never formed, or the browser answered every
-  // arm call in time (the ONE case the scene is retired on; never on a red). Every wait on the browser with no clock of its own is under ONE
-  // named bound (r10966 R3)
+  //   RED «the release: dropped at the bound» — RETIRED BY NAME (主开发 r10976). Box row 2921 read it NOT FORMED: the held first load
+  //     blocked the popup's Page.enable itself, so its arm never began (enable's bound 5 s, a held tab re-asked after 30 s) — WHICH command
+  //     the held load blocks is a race this scene does not set. Rows 2917 and 2918 are the release's own reading of that road on a real
+  //     Chrome (an arm call unanswered while the popup's first load was held, dropped at its bound, the tab unarmed for its life, its ask
+  //     unseen); its law stays judged over the stand-in world: test-browser-passkey-first-doc's red «the release: dropped at the bound».
+  // Where the arm was never owed the NOT FORMED says which by the measure beside it — the hold never formed; the held load blocked the
+  // popup's Page.enable (the arm never began); or the browser answered every arm call in time (the ONE case the scene is retired on; never
+  // on a red). Every wait on the browser with no clock of its own is under ONE named bound (r10966 R3)
   {
     const MARK_LINE = '    if (mark && at.get(String(fid)) === mark) return false;\n';
-    const OWED_OPT = '{ owed: { tid: e.targetId, on: () => pkArmOwed(w, e, method) } }';
     const SCENE_WAIT_MS = 15000;   // r10966 R3: the ONE bound of every wait on the browser that has no clock of its own
     const within = async (p, what) => { let t = null; const v = await Promise.race([Promise.resolve(p).catch((e) => ({ threw: String(e && e.message) })), new Promise((r) => { t = setTimeout(() => r({ late: what }), SCENE_WAIT_MS); })]); clearTimeout(t); return v; };
     const lateOf = (v) => (v && typeof v === 'object' && (v.late || v.threw) ? (v.late ? `${v.late} gave no answer within ${SCENE_WAIT_MS / 1000} s` : `${String(v.threw).slice(0, 120)}`) : null);
     const markCut = editAnchor(dsrc, MARK_LINE, '    /* MEASURE: no mark at the put */\n', 'src/server/browser-dialogs.js');
-    const dropped = editAnchor(dsrc, OWED_OPT, '{} /* RED: the release — dropped at the bound */', 'src/server/browser-dialogs.js');
     const reportsOf = (tab, after) => {
       const by = new Map();
       for (const x of SEEN) if (x.at >= after && x.tab === tab && (x.ev === 'start' || x.ev === 'end')) { const k = `${x.ctx}|${x.ev}|${x.id}`; by.set(k, (by.get(k) || 0) + 1); }
       const n = [...by.values()];
       return { events: n.length, max: n.length ? Math.max(...n) : 0, starts: [...by.entries()].filter(([k]) => k.includes('|start|')).reduce((a, [, v]) => a + v, 0), counts: Object.fromEntries(by) };
     };
-    const raceRun = async (tag, text, { red = false } = {}) => {
+    const raceRun = async (tag, text) => {
       let W = null;
       try { W = await world(tag, text ? { Dmod: MUT.load('src/server/browser-dialogs.js', text, tag) } : {}); } catch (e) { return { notFormed: `the keeper could not launch a browser here: ${e && e.message}` }; }
       let out = null, onMsg = null, wt = null, send0 = null;
@@ -1364,11 +1365,12 @@ try {
         const opener = op && op.result && op.result.result ? String(op.result.result.value) : `no answer (${JSON.stringify(op && (op.error || op.result && op.result.exceptionDetails) || null).slice(0, 200)})`;
         const tabOf = () => [...wt.targets.values()].find((x) => x.opener === pop.id) || null;
         // the page held until the popup's arm is OWED — or, on the release's copy (RED), until its arm ENDED at the bound
-        const atOwed = await until(() => { const x = tabOf(); return x && (red ? (x.pk.armDone && !x.pk.arming ? x : null) : x.pk.armOwed ? x : null); }, 20000);
+        const atOwed = await until(() => { const x = tabOf(); return x && x.pk.armOwed ? x : null; }, 20000);
         const t = atOwed || tabOf();
+        const sid0 = t ? t.sid : null;   // r10976: the popup's session, taken at the owed moment (the page closes itself after its ask, and its detach clears t.sid)
         const heldN = RACE_HOLD.held, armedHeld = !!(t && t.pk.armed && !t.pk.arming);   // the measure beside a NOT FORMED (r10966 R1)
         const owedCall = t && t.pk.armOwed ? t.pk.armOwed.method : null;
-        const door = t && atOwed && !red ? await W.dialogs.whenArmed(W.prof.id, t.targetId, { ms: 1000 }) : null;   // r10966 R4: asked with the second it is given
+        const door = t && atOwed ? await W.dialogs.whenArmed(W.prof.id, t.targetId, { ms: 1000 }) : null;   // r10966 R4: asked with the second it is given
         const lv = W.dialogs.passkeyIn(W.prof.id, null, { late: true }), cause = lv.why || lv.state;   // what the tab says while held: «arm-owed» (the release: no cause)
         // every main-frame commit of the popup heard, with whether its arm was out then and the commit REMEMBERED (keptOwed)
         const commits = [];
@@ -1380,25 +1382,23 @@ try {
         const armed = !!(t && t.pk.armed);
         const road = t && t.pk.keptRun ? await Promise.race([Promise.resolve(t.pk.keptRun).catch(() => ({ threw: true })), sleep(10000).then(() => ({ late: true }))]) : null;
         const lateMs = t && t.pk.late ? t.pk.late.ms : undefined;   // the reach put the hook into the running document (road (ii)): its age
-        const stands = t && !red && armed ? await until(() => (W.dialogs._reporterOn(W.prof.id, t.targetId) === true ? true : null), 10000) : null;
+        const stands = t && armed ? await until(() => (W.dialogs._reporterOn(W.prof.id, t.targetId) === true ? true : null), 10000) : null;
         const jp0 = t ? await within(cdpPage(W, /\/late\?ms=go&tag=race/), 'the race popup page\'s own socket') : null;
         const jp = lateOf(jp0) ? null : jp0;
-        const go = !!jp && (red || !!stands);
+        const go = !!jp && !!stands;
         const sent = go ? await within(jp.send('Runtime.evaluate', { expression: 'window.__vsGo = 1, true' }), 'the race popup\'s go') : null;
         const end = go && !lateOf(sent) ? await until(() => last('race', 'pk', t0), 8000) : null;
         await sleep(300);   // a second report of the end, if one comes, lands
         const rep = t ? reportsOf(t.targetId, t0) : null;
-        const mine = t ? puts.filter((x) => x.sid === t.sid && String(x.frameId) === String(t.targetId)) : [];
-        const look = t ? { url: String(t.url || '').slice(0, 60), armed: !!t.pk.armed, arming: !!t.pk.arming, armDone: !!t.pk.armDone, owed: t.pk.armOwed ? t.pk.armOwed.method : null, ctxs: [...t.pk.ctxs], ctl: t.pk.ctl.size, commits, held: heldN } : { pop: String(pop.id).slice(0, 8), held: heldN, tabs: [...wt.targets.values()].map((x) => ({ id: String(x.targetId).slice(0, 8), opener: x.opener ? String(x.opener).slice(0, 8) : null, url: String(x.url || '').slice(0, 40) })) };
+        const mine = t ? puts.filter((x) => x.sid === sid0 && String(x.frameId) === String(t.targetId)) : [];
+        const look = t ? { url: String(t.url || '').slice(0, 60), enabled: !!t.enabled, held: t.heldAt ? 'held' : '', armed: !!t.pk.armed, arming: !!t.pk.arming, armDone: !!t.pk.armDone, owed: t.pk.armOwed ? t.pk.armOwed.method : null, ctxs: [...t.pk.ctxs], ctl: t.pk.ctl.size, commits, held: heldN } : { pop: String(pop.id).slice(0, 8), held: heldN, tabs: [...wt.targets.values()].map((x) => ({ id: String(x.targetId).slice(0, 8), opener: x.opener ? String(x.opener).slice(0, 8) : null, url: String(x.url || '').slice(0, 40) })) };
         const armLine = (W.journal.find((x) => /did not arm on a tab|got no answer within/.test(x.m)) || {}).m || null;   // r10837 (A): the arm's own journal line, whole
         // r10966 R1: NOT FORMED only for a PREMISE that never came; where the arm was never owed, the measure beside it says which
-        const never = !heldN ? `the hold itself did not form (the popup never asked for its page within 20 s; ${heldN} request(s) held)` : armedHeld ? 'the browser answered every arm call in time while the page was held (no call owed: this Chrome gives the scene no race — the one case it is retired on)' : 'the arm was neither owed nor ended within 20 s while the page was held';
-        const notFormed = !t ? 'no popup tab was tracked' : red
-          ? (!atOwed ? never : armed ? 'the browser answered every arm call in time while the page was held (the release\'s copy armed: no call dropped)' : !(armLine && /no answer/.test(armLine)) ? `the arm ended unarmed but not at its bound (its journal: ${armLine || 'none'})` : !jp ? (lateOf(jp0) || 'no race popup page') : lateOf(sent) ? lateOf(sent) : !end ? 'the popup\'s ask never ended (8 s)' : null)
-          : (!atOwed ? never : !committed ? 'the popup never committed within 15 s of the release' : !armEnded ? 'the browser never answered the owed call within 15 s of the release (the tab said its cause meanwhile)' : null);
+        const never = !heldN ? `the hold itself did not form (the popup never asked for its page within 20 s; ${heldN} request(s) held)` : t && !t.enabled && !t.pk.arming && !t.pk.armDone ? 'the held first load blocked the popup\'s Page.enable itself, so its arm never began (enable\'s bound 5 s, a held tab re-asked after 30 s): which command the load blocks is a race the scene does not set' : armedHeld ? 'the browser answered every arm call in time while the page was held (no call owed: this Chrome gives the scene no race — the one case it is retired on)' : 'the arm was neither owed nor ended within 20 s while the page was held';
+        const notFormed = !t ? 'no popup tab was tracked' : !atOwed ? never : !committed ? 'the popup never committed within 15 s of the release' : !armEnded ? 'the browser never answered the owed call within 15 s of the release (the tab said its cause meanwhile)' : null;
         // the ROWS OF THE LAW, once the premises came (GREEN and MEASURE): what the product did on the owed road
-        const law = !notFormed && !red ? { kept: !!(committed && committed.arming && committed.kept), armed, stands: !!stands } : null;
-        const askNF = !notFormed && !red && law.armed && law.stands ? (!jp ? (lateOf(jp0) || 'no race popup page') : lateOf(sent) ? lateOf(sent) : !end ? 'the popup\'s ask never ended (8 s)' : null) : null;   // the ask's premises, read only where the law let it be sent
+        const law = !notFormed ? { kept: !!(committed && committed.arming && committed.kept), armed, stands: !!stands } : null;
+        const askNF = !notFormed && law.armed && law.stands ? (!jp ? (lateOf(jp0) || 'no race popup page') : lateOf(sent) ? lateOf(sent) : !end ? 'the popup\'s ask never ended (8 s)' : null) : null;   // the ask's premises, read only where the law let it be sent
         out = { notFormed, askNF, law, opener, owedCall, door: door ? `${door.armed ? 'armed' : 'not armed'}${door.owed ? ', owed' : ''}: ${door.why || ''}` : null, cause, ...(notFormed || askNF ? { look } : {}), armLine, road: road ? (road.owed ? 'still owed' : road.late ? 'late' : road.threw ? 'threw' : road.outer === 1 && road.stale === 1 ? 'ran (a second put asked)' : JSON.stringify(road).slice(0, 80)) : 'none', lateMs, puts: mine.length, armPut: mine.some((x) => x.road === 'arm'), afterPut: mine.some((x) => x.road === 'after'), end: end ? end.v : null, ...(rep || {}) };
         if (jp) jp.close();
         pop.close();
@@ -1433,10 +1433,7 @@ try {
       judgeLaw('MEASURE', m);
       say(`B-23e3 THE RACE, MEASURED (r10145, r10891): the mark at the put cut — ${m.askNF ? `its ask NOT FORMED: ${m.askNF}` : `${sayRoad(m)}; ${m.puts >= 2 ? (m.max >= 2 ? `Chrome made a SECOND named world: ${m.max} reports per event` : "Chrome REUSED the frame's named world: the reporter's own refusal of a second install kept ONE report per event") : `one put: r10145's question is not asked on this road (${m.max} report(s) per event)`}`}`);
     }
-    const r = await raceRun('race-dropped', dropped, { red: true });
-    sayWhy('RED', r);
-    if (!r || r.notFormed) sceneNotFormed('THE RACE RED «the release: dropped at the bound» (r10891)', (r && r.notFormed) || 'no reading');
-    else ok(r.starts === 0 && r.events === 0, `B-23e3 THE RACE RED «the release: dropped at the bound» (r10891): the popup's arm ended UNARMED at its bound (the tab told «${r.cause}»), and its ask was NOT seen — ${r.events} event(s) reported (the page's own end: ${r.end})`, r);
+    say('B-23e3 THE RACE RED «the release: dropped at the bound» — RETIRED BY NAME (主开发 r10976): rows 2917 and 2918 are the release\'s own reading of that road on a real Chrome; its law is judged over the stand-in world (test-browser-passkey-first-doc)');
   }
 } catch (e) { ok(false, 'the suite threw', String(e && e.stack)); }
 sayEnd(theEnd(holdWorlds));
