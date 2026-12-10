@@ -161,20 +161,7 @@
    "scripts/test-worktree-userchan-ui.mjs": {"hub": 1, "chrome": 1}
   },
   "bl-tests-a": {},
-  "lg-vault-file": {
-   "scripts/test-automation-keys-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-chat-needs-strip-chrome.mjs": {"hub": 0, "chrome": 2},
-   "scripts/test-chrome-marks-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-day-one-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-dialog-yield-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-frame-host-viewers.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-new-session-dialog.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-phone-dock-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-phone-titlebar-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-resume-pages-follow-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-viewer-download-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-voice-follow-chrome.mjs": {"hub": 0, "chrome": 1}
-  },
+  "lg-vault-file": {},
   "bl-jobs": {}
  }
 }
