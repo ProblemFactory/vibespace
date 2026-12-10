@@ -161,7 +161,7 @@ function judge(tag, over = {}) {
   const t0 = Date.now();
   const r = await J.move({ backend: B, id: A, to: T });
   ok(r.ok === false && r.code === 'usage-read-running' && /Work S/.test(r.said) && Date.now() - t0 >= 100, 'a read still running past the bound: refused by name, naming the source', { r, ms: Date.now() - t0 });
-  ok(calls.child.every((x) => x[1] === 'CHECK') && H.rowOf(B, A) === null, 'nothing begun while the read ran (only the check before the row)', calls.child.map((x) => x[1]));
+  ok(calls.child.length === 0 && H.rowOf(B, A) === null, 'nothing begun while the read ran — no child at all: the wait comes before the check (r11177 K9)', calls.child.map((x) => x[1]));
 }
 {
   const A = ID();
@@ -180,7 +180,9 @@ for (const [what, child] of [['cut partway', (args) => (args[1] === 'CHECK' ? CH
   ok(r.ok === false && r.code === 'unfinished', `the child ${what}: «unfinished»`, r);
   ok(!!row && row.state === 'moving' && !!row.said, `the child ${what}: the row stays MOVING, said (resumes refused by name until it finishes)`, row);
   const second = await J.move({ backend: B, id: A, to: T });
-  ok(second.ok === false && second.code === 'unfinished' && second.settled === true && /Press Switch billing again to finish it/.test(second.said) && H.rowOf(B, A).state === 'moving', `the child ${what}: a second press SETTLES (FINISH asked again — still cut, it says the way out), never «in progress» when nothing runs`, second);
+  // r11177 K5: a refusal of FINISH under «this» says the cell's ONE sentence («… cannot be finished yet. Press Switch billing again later …»);
+  // a silent FINISH says «unfinished» («… Press Switch billing again to finish it …»): each names the way out
+  ok(second.ok === false && second.code === 'unfinished' && second.settled === true && /Press Switch billing again/.test(second.said) && !/Resume it on/.test(second.said) && H.rowOf(B, A).state === 'moving', `the child ${what}: a second press SETTLES (FINISH asked again — still cut, it says the way out), never «in progress» when nothing runs`, second);
 }
 {
   const A = ID();
@@ -316,6 +318,20 @@ for (const [what, spoil] of [
   ok(W.J.runningWith(S) === false && W.J.runningWith(T) === false && !!W.J.removalFenceOf(S) && W.J.removalFenceOf(S).code === 'account-moving', 'M4: the stuck row holds no usage read (no move RUNS), and still holds the two accounts\' removal (files stand under them)', { fence: W.J.removalFenceOf(S) });
 }
 
+{
+  // r11177 K3 + K5: the stuck world AND a journal beside the parent's database — the check refuses «side-file», and since a part THIS move
+  // moved stands under the target, the row stays moving (never back on S with the sub-agent under T), said in ONE true sentence
+  const W = realWorld('k3-stuck-journal'); const A = ID(), A1 = ID();
+  W.conv(A, { subs: [A1] }); W.conv(A1, { parent: A, depth: 1 });
+  await W.H.beginMove(B, A, { from: S, to: T });
+  W.mv(A1, 'brain'); W.mv(A1, 'db');
+  fs.mkdirSync(path.join(W.store(T), 'brain', A));
+  fs.writeFileSync(path.join(W.store(S), 'conversations', A + '.db-journal'), 'hot');
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  const row = W.H.rowOf(B, A);
+  ok(r.ok === false && row && row.state === 'moving' && W.has(T, A1).db && r.said === 'The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.', 'K3 / K5: a check refusal beside a part this move moved keeps the row MOVING, said in one true sentence (RED at 6943bf63f: the row went back on Work S with the sub-agent under Home T, «Resume it on Work S… It stays on Work S.»)', { r, row });
+}
+
 console.log('§2d THE ORDER AND THE FENCES (r11128: the row before the child, R1, R4, R6, R8, the person gate)');
 {
   const events = [];
@@ -338,6 +354,36 @@ console.log('§2d THE ORDER AND THE FENCES (r11128: the row before the child, R1
   const A = ID(); W.conv(A);
   const r = await W.J.move({ backend: B, id: A, to: T });
   ok(r.code === 'target-unknown' && W.calls.join(',') === 'CHECK' && W.H.rowOf(B, A).state === 'held' && W.H.rowOf(B, A).holder === S && W.has(S, A).db, 'R4: the target removed during the usage read\'s wait — read again after the row: refused by name, the row taken back, no MOVE', { r, calls: W.calls });
+}
+{
+  // r11177 K2 (R2 at the going back): a back whose write does not land is said as it is — at apply() (a cut move with nothing under the
+  // target) and at the target read again after the row; the row stays «moving», never «undone» / «It stays on»
+  let n1 = 0;
+  const W = realWorld('k2-apply-back', { durable: () => Promise.resolve(++n1 === 1) });
+  const A = ID(); W.conv(A);
+  await W.H.beginMove(B, A, { from: S, to: T });
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  const row = W.H.rowOf(B, A);
+  const WORDS_K2 = 'Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.';
+  ok(r.ok === false && r.code === 'unfinished' && r.said === WORDS_K2 && row && row.state === 'moving' && W.has(S, A).db, 'K2: a going back (FINISH: nothing under the target) whose write did not land — the row stays moving and is said so (RED at 6943bf63f: «The move that was cut is undone. It stays on Work S.»)', { r, row });
+  let removed = false, pending = true, n2 = 0;
+  const accts = { get: (id) => (id === T && removed ? null : accounts.get(id)), held: () => null };
+  const door = { readingNow: (id) => (id === S && pending ? new Promise((res) => setTimeout(() => { removed = true; pending = false; res({ ok: true }); }, 30)) : null) };
+  const W2 = realWorld('k2-r4-back', { accts, door, durable: () => Promise.resolve(++n2 === 1) });
+  const A2 = ID(); W2.conv(A2);
+  const r2 = await W2.J.move({ backend: B, id: A2, to: T });
+  const row2 = W2.H.rowOf(B, A2);
+  ok(r2.ok === false && r2.code === 'unfinished' && r2.said === WORDS_K2 && row2 && row2.state === 'moving' && W2.has(S, A2).db, 'K2: the target gone after the row, its back not landed — said as it is (RED at 6943bf63f: «… It stays on Work S.» over a moving row)', { r2, row2 });
+}
+{
+  // r11177 K9: the wait for a running usage read of the source comes FIRST, then the check (it reads the folder's index), then the row
+  const events = [];
+  let pending = true;
+  const door = { readingNow: (id) => (id === S && pending ? new Promise((res) => setTimeout(() => { pending = false; events.push('read-ended'); res({ ok: true }); }, 30)) : null) };
+  const W = realWorld('k9-order', { door, run: async (bin, args) => { events.push(args[1]); return realRun(bin, args); } });
+  const A = ID(); W.conv(A);
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  ok(r.ok === true && events.join(',') === 'read-ended,CHECK,MOVE', 'K9: the usage read of the source ends FIRST, then the check, then the move (RED at 6943bf63f: the check ran while the read could be writing the index)', events);
 }
 for (const [cause, acct] of [['target-pooled', { id: T, name: 'Home T', backend: B, type: 'pooled' }], ['target-other-kind', { id: T, name: 'Home T', backend: 'claude', type: 'subscription' }]]) {
   const accts = { get: (id) => (id === T ? acct : accounts.get(id)), held: () => null };

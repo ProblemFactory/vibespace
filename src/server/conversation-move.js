@@ -53,6 +53,9 @@ const WORDS = Object.freeze({
   'target-holds': '{to} already holds files of this conversation.',
   'no-database': '{from} holds no database of this conversation.',
   'not-durable': 'The record of the move could not be written, so nothing was moved.',
+  'back-not-durable': 'Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.',   // r11177 K2
+  'finish-held': 'The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.',   // r11177 K5: the cell «FINISH, a refusal, under this»
+  'finish-running': 'Its program is running, so the move that was cut cannot be finished yet. Stop it, then press Switch billing again.',   // r11177 K5: the same cell, its program alive
   unfinished: 'The move was cut partway. Press Switch billing again to finish it; until then it cannot be resumed.',
   stuck: '{from} and {to} each hold part of this conversation as two copies, so nothing was moved. It stays unfinished until one copy is removed by hand.',
   'settled-back': 'The move that was cut is undone.',
@@ -81,7 +84,7 @@ const TABLE = Object.freeze([
   ['FINISH', 'silent', '*', 'moving', 'unfinished', 'FINISH again'],
   ['FINISH', 'two-copies', 'this', 'moving', 'stuck', 'FINISH again — refused the same way until a copy is removed by hand'],
   ['FINISH', 'two-copies', '*', 'back', 'target-holds', 'a new move, refused by its check while the copy stands'],
-  ['FINISH', '*', 'this', 'moving', 'code+unfinished', 'FINISH again once its cause is gone'],
+  ['FINISH', '*', 'this', 'moving', 'finish-held', 'FINISH again once its cause is gone'],   // r11177 K5: ONE true sentence (a code's own remedy may be one the moving row forbids)
   ['FINISH', '*', 'unknown', 'moving', 'code+unfinished', 'FINISH again once its cause is gone'],
   ['FINISH', '*', '*', 'back', 'code', 'a new move (nothing of the cut one stood)'],
 ]);
@@ -112,6 +115,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (key === 'code+unfinished') return [...(WORDS[code] ? [{ key: WORDS[code], params: P }] : []), { key: WORDS.unfinished, params: P }];
     if (key === 'settled-back') return [{ key: WORDS['settled-back'], params: P }, { key: WORDS.stays, params: P }];
     if (key === 'target-holds') return [{ key: WORDS['target-holds'], params: P }, { key: WORDS.stays, params: P }];
+    if (key === 'finish-held') return [{ key: code === 'running' ? WORDS['finish-running'] : WORDS['finish-held'], params: P }];
     return [{ key: WORDS[key] || WORDS.failed, params: P }];
   };
   const answerOf = (ok, code, parts, extra = {}) => ({ ok, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, ...extra });
@@ -169,7 +173,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       try { await follow(`${backend}:${conv}`, to); } catch { }
       return { o, landed: true };
     }
-    if (o.row === 'back') { await CH.back(backend, conv, { said }); return { o, landed: false }; }
+    // r11177 K2 (R2 at the going back): a back whose write did not land leaves the row «moving» in memory and on disk — said as it is
+    if (o.row === 'back') { if (!(await CH.back(backend, conv, { said }))) return { o: { ...o, row: 'moving', words: 'back-not-durable' }, landed: false }; return { o, landed: false }; }
     if (o.row === 'moving') await CH.sayMoving(backend, conv, said);
     return { o, landed: false };
   }
@@ -208,14 +213,9 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (ids.unproven) return refuse('side-file-unproven', P);
     const a = argsOf(backend, conv, from, target, ids);
     if (!a) return refuse('target-unknown', P);
-    running.set(k, { from, to: target });
-    // r11128 M1: THE CHECK BEFORE THE ROW — a refusal here writes nothing and says where it stands
-    { const r = await child('CHECK', a); const o = outcomeOf('CHECK', r);
-      // R7: the parent is named by its TITLE; a parent with none is «another conversation» — a person never reads its id
-      const parentTitle = r && r.parent && typeof r.parent.title === 'string' && r.parent.title.trim() ? r.parent.title.trim() : '';
-      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : (r ? r.code : 'failed');
-      if (o.row !== 'go') return answerOf(false, (r && r.code) || 'silent', partsOf(o.words, { ...P, parent: parentTitle }, wordsCode), { row: 'none' }); }
-    // r10992 Q3: a usage read of the SOURCE running — wait for it inside the read door's own bound, then look afresh
+    running.set(k, { from, to: target });   // from here no new usage read of either account starts (runningWith)
+    // r10992 Q3 / r11177 K9: a usage read of the SOURCE running — wait for it inside the read door's own bound FIRST, then the check: the
+    // check reads the folder's index, and a read writing it at that instant would make the check refuse where the person used to wait
     const reading = usageDoor && typeof usageDoor.readingNow === 'function' ? usageDoor.readingNow(from) : null;
     if (reading) {
       const bound = Number.isFinite(usageBoundMs) ? usageBoundMs : (require('./cli-usage-door.js').TIMEOUT_MS || 30000);
@@ -224,13 +224,20 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       clearTimeout(t);
       if (usageDoor.readingNow(from)) return refuse('usage-read-running', P);
     }
+    // r11128 M1: THE CHECK BEFORE THE ROW — a refusal here writes nothing and says where it stands
+    { const r = await child('CHECK', a); const o = outcomeOf('CHECK', r);
+      // R7: the parent is named by its TITLE; a parent with none is «another conversation» — a person never reads its id
+      const parentTitle = r && r.parent && typeof r.parent.title === 'string' && r.parent.title.trim() ? r.parent.title.trim() : '';
+      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : (r ? r.code : 'failed');
+      if (o.row !== 'go') return answerOf(false, (r && r.code) || 'silent', partsOf(o.words, { ...P, parent: parentTitle }, wordsCode), { row: 'none' }); }
     // law 2: the 'moving' row on disk BEFORE anything moves (a write that did not land is taken back in memory: r11128 R2)
     const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids.wrapper || null, cli: ids.cli || null });
     if (!begun.ok) return refuse(begun.code === 'move_in_progress' ? 'move-in-progress' : begun.code === 'not_durable' ? 'not-durable' : 'failed', P);
     // r11128 R4: the target read AGAIN after the row (the wait for a usage read can last half a minute)
-    { const cause = await targetCauseOf(backend, target, h); if (cause) { await CH.back(backend, conv, { said: `${cause}: the target changed before the move began` }); return refuse(cause, P); } }
+    const notBack = () => answerOf(false, 'unfinished', partsOf('back-not-durable', P), { row: 'moving' });   // r11177 K2: the back did not land
+    { const cause = await targetCauseOf(backend, target, h); if (cause) { if (!(await CH.back(backend, conv, { said: `${cause}: the target changed before the move began` }))) return notBack(); return refuse(cause, P); } }
     // a resume that began between the first look and the row: refused here (one after the row reads 'moving' and is refused by name)
-    if (liveOf(backend, conv) || inFlight(backend, conv)) { await CH.back(backend, conv, { said: 'it was resumed before the move began' }); return refuse('running', P); }
+    if (liveOf(backend, conv) || inFlight(backend, conv)) { if (!(await CH.back(backend, conv, { said: 'it was resumed before the move began' }))) return notBack(); return refuse('running', P); }
     const r = await child('MOVE', a);
     const { o: done, landed } = await apply(CH, backend, conv, outcomeOf('MOVE', r), r, target);
     if (landed) log.log(`[conversation-move] ${backend}:${conv}: moved ${from} → ${target}`);
@@ -265,10 +272,13 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     for (const row of rows) {
       const k = row.key, i = k.indexOf(':');
       if (running.has(k)) { out.push({ key: k, state: 'running' }); continue; }
-      running.set(k, { from: row.from, to: row.to });
+      // r11177 K8: the row read AGAIN before it is settled (a press may have settled it, or moved it again, since the list was read)
+      let now = null; try { now = CH.rowOf(k.slice(0, i), k.slice(i + 1)); } catch { now = null; }
+      if (!now || now.state !== 'moving') { out.push({ key: k, state: now ? now.state : 'gone' }); continue; }
+      running.set(k, { from: now.from, to: now.to });
       try {
-        const r = await settle(CH, k.slice(0, i), k.slice(i + 1), row, '');
-        out.push({ key: k, state: r.row === 'held' ? 'held' : r.row === 'back' ? 'back' : 'moving', on: r.row === 'held' ? row.to : r.row === 'back' ? row.from : null });
+        const r = await settle(CH, k.slice(0, i), k.slice(i + 1), now, '');
+        out.push({ key: k, state: r.row === 'held' ? 'held' : r.row === 'back' ? 'back' : 'moving', on: r.row === 'held' ? now.to : r.row === 'back' ? now.from : null });
       } finally { running.delete(k); }
     }
     if (out.length) log.log(`[conversation-move] the start's recovery: ${out.map((x) => `${x.key} ${x.state}${x.on ? ' on ' + x.on : ''}`).join('; ')}`);

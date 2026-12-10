@@ -1774,7 +1774,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     const heldAcct = !live?.webuiId && accountBound(backend) && !live?.host ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : null;
     // r11158 hunt: a row's own accountId is the current one only while the hub runs it — a stopped bound row now keeps its account on the
     // page ('subscription' = the machine's login ⇒ the CLI-login line is ticked, not nothing), read through heldAcct above
-    const currentId = (live?.webuiId ? live.accountId : null) || (heldAcct && heldAcct !== 'subscription' ? heldAcct : null) || (savedAcct && savedAcct !== 'subscription' ? savedAcct : null) || null;
+    // r11177 K7: where the row names its holder, the holder IS the tick and nothing else is read (the machine's login ⇒ the CLI-login line)
+    const currentId = live?.webuiId ? (live.accountId || null) : heldAcct ? (heldAcct === 'subscription' ? null : heldAcct) : (savedAcct && savedAcct !== 'subscription' ? savedAcct : null);
     const doSwitch = async (acctVal, label) => {
       if (!backendSessionId) {
         showToast(t('Nothing to resume yet — send a message first, or pick the account in the New Session dialog'), { type: 'error' });

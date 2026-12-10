@@ -12,8 +12,9 @@ import { sessionDisplayName } from '../session-name.js'; // lane session-title-r
 import { browserFactWords } from '../browser-fact.js'; // lane S2: THE browser fact's words (the card's chip prints them)
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-resume-bulk: WHY it stopped — the card's mark («因用量停止 · 重置 14:00»)
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
-import { stoppedWhyOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
-import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow } from './agent-meta.js';
+import { stoppedWhyOf, keptAccountOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
+import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow, accountBound } from './agent-meta.js';
+import { heldAccountNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time through the ONE formatter (page-time)
 import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manager design's piece 7: the person's grant rows in the Terminate confirm; an ended row's «n notices are waiting»
@@ -78,7 +79,8 @@ export function registerSessionCardMenu() {
   const stopped = (c) => c.s.status === 'stopped';
   const resumeWith = (c, mode) => {
     const cfgA = c.state.getSessionConfig?.(c.s) || {};
-    return c.app.resumeSession(c.s.sessionId, c.s.cwd, c.customName || c.s.name, { mode, accountId: cfgA.account || undefined, ...c.agentOpts });
+    // r11177 K1: a conversation that lives under one account (`c.heldBy`) is handed no pick — it resumes where its files are
+    return c.app.resumeSession(c.s.sessionId, c.s.cwd, c.customName || c.s.name, { mode, accountId: c.heldBy ? undefined : (cfgA.account || undefined), ...c.agentOpts });
   };
   // verbs (session.* — shared with the window menu where the semantics are identical)
   registerCommand({ id: 'session.focusWindow', title: () => tr('Focus window'), run: (c) => c.app.attachSession(c.s.webuiId, c.s.webuiName || c.displayName, c.s.cwd, { mode: c.s.webuiMode, ...c.agentOpts }) });
@@ -266,6 +268,17 @@ function renderDetailGroups(container, sessionRef, clickToCopy, state) {
  * @param {function} opts.onRename - callback(session, originalName) for rename
  * @returns {HTMLElement}
  */
+/** r11177 K1: the conversation's row as the list holds it NOW (a card's `s` is the row of its last render) */
+function heldRowOf(app, s) {
+  const be = s.backend || 'claude', id = s.backendSessionId || s.sessionId;
+  return (app?.sidebar?._allSessions || []).find((x) => (x.backend || 'claude') === be && (x.backendSessionId || x.sessionId) === id) || null;
+}
+/** r11177 K1: the account a conversation of an account-bound harness on THIS machine lives under (its row's holder) → id | undefined */
+function heldAccountOfRow(app, s) {
+  const be = s.backend || 'claude';
+  return accountBound(be) && !s.host ? keptAccountOf(app?.sidebar?._allSessions, be, s.backendSessionId || s.sessionId) : undefined;
+}
+
 export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd }) {
   const card = document.createElement('div'); card.className = 'session-item-card';
   card._sessionId = s.sessionId; // Store for highlight lookup
@@ -946,7 +959,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         model: overrides.model || undefined,
         effort: overrides.effort || undefined,
         permission: overrides.permission || undefined,
-        accountId: overrides.account || undefined,
+        accountId: heldAccountOfRow(app, s) ? undefined : (overrides.account || undefined),   // r11177 K1: a held conversation is handed no pick
         ...agentOpts,
       });
     };
@@ -1072,7 +1085,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         // (never the raw pv- id in «Custom…»), and one line under it says why a resume there is refused (the resume path refuses
         // it in the same words, session-lifecycle); the person can pick another account here
         const savedPv = s.host ? acctList.find((a) => a.type === 'provider' && a.id === overrides.account) || null : null;
-        pop.appendChild(makeRow(tr('Account'), [
+        const acctOpts = [
           { value: 'subscription', label: tr(billingRow(backend).switchLogin) },
           // Pooled pseudo-account (either backend): names its CURRENT target —
           // the old else-branch labeled it "— API …undefined" (2.369.18, same
@@ -1082,7 +1095,23 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           ...acctList.filter((a) => !(a.type === 'provider' && s.host) || a === savedPv).map(a => ({ value: a.id, label: (a.pooled || a.type === 'pooled') ? a.name + (a.currentName ? ` → ${a.currentName}` : ' · ' + tr('pool'))
             : a.type === 'provider' ? tr('{name} (third party)', { name: a.name })   // lane lg-providers chain cure: as New Session / Session Properties name it
             : a.type === 'subscription' ? `${a.name} (${tr('subscription')})` : (a.tail ? `${a.name} — API …${a.tail}` : a.name) })),
-        ], 'account'));
+        ];
+        // r11177 K1: a conversation that LIVES UNDER ONE ACCOUNT draws no account choice that is not one — the holder in plain words and
+        // ONE note (Switch billing moves it; a pick made for it before is said, never dropped in silence)
+        const heldBy = heldAccountOfRow(app, s);
+        if (heldBy) {
+          const labelOf = (id) => (acctOpts.find((o) => o.value === id) || {}).label || '';
+          const row = document.createElement('div'); row.className = 'session-config-row';
+          const lbl = document.createElement('span'); lbl.className = 'session-config-label'; lbl.textContent = tr('Account');
+          const val = document.createElement('span'); val.className = 'session-config-held'; val.dataset.heldBy = heldBy; val.textContent = labelOf(heldBy) || heldBy;
+          row.append(lbl, val);
+          pop.appendChild(row);
+          const note = heldAccountNote({ machine: heldBy === 'subscription', picked: overrides.account && overrides.account !== heldBy ? labelOf(overrides.account) : '',
+            onSwitch: (ev) => { pop.remove(); app.showBillingSwitcher?.(heldRowOf(app, s) || s, { x: ev.clientX, y: ev.clientY }); } });
+          note.classList.add('session-config-note');
+          note.dataset.heldWhy = heldBy;
+          pop.appendChild(note);
+        } else pop.appendChild(makeRow(tr('Account'), acctOpts, 'account'));
         if (savedPv) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = tr('A third-party model runs on this machine only for now — start the conversation here'); pop.appendChild(note); }
       }
     };
@@ -1146,7 +1175,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   card.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const ctx = { app, state, settings, s, card, event: e, displayName, customName, originalName, onRename, agentOpts };
+    const ctx = { app, state, settings, s, card, event: e, displayName, customName, originalName, onRename, agentOpts, heldBy: heldAccountOfRow(app, s) };
     showContextMenu(e.clientX, e.clientY, menuItems('session-card', ctx));
   });
 

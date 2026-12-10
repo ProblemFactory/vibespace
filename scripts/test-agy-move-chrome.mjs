@@ -10,9 +10,11 @@
 //      confirm «Move this conversation to “…”?» — PICTURED with M's row beside it (one picture);
 //   ③ the confirm pressed: the page's toast says «Now on …», A's files stand under T and its row names T.
 //   r11158 (the sidebar line's class hunt — each leg RED at b1e772fd0): A carries a saved pick of the OLD account S, set before the move;
-//   ④ Session Properties' «On resume» on A states T and is not a choice;   ⑤ the CARD's own «Resume in Chat» (it passes the saved pick)
+//   ④ Session Properties' «On resume» on A STATES T as plain text with ONE note under it (r11177 K1: no greyed control, the way on said,
+//      «Switch billing…» its door, the pick made before said);   ④b the card's config popover: its Account row the same — no choice;   ⑤ the CARD's own «Resume in Chat» (it passes the saved pick)
 //   — the create states T and the hub takes it;   ⑥ a stopped row on the machine's own login: its switcher ticks the CLI-login line;
-//   ⑦ M's card repaints when its row's `moving` flips;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
+//   ⑦ M's card repaints when its row's `moving` flips;   ⑨ r11177 K1: the refusal bar of a dead window whose holder cannot
+//   serve names the holder and the way on, no other-account door;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
 //   before (its account null on the page), a stopped Antigravity row keeps its own.
 // PICTURE: VS_UI_SHOTS_DIR/test-agy-move-chrome (the kit's --shots) else the scratch root: agy-move-confirm-and-unfinished-row.png
 // Heavy: a server + Chrome. Run: node scripts/test-agy-move-chrome.mjs   (SKIPs without chrome)
@@ -59,14 +61,14 @@ const storeOf = (root) => path.join(root, '.gemini', 'antigravity-cli');
 for (const x of [S, T]) for (const d of ['conversations', 'brain']) fs.mkdirSync(path.join(storeOf(x.dir), d), { recursive: true });
 
 // ── A (to be moved) and M (its move unfinished, its target gone) under S ──
-const A = 'a0e1a000-0000-4000-8000-0000000000aa', M = 'e0e1e000-0000-4000-8000-0000000000ee', GONE = 'agy-ffffffffffff';
+const A = 'a0e1a000-0000-4000-8000-0000000000aa', M = 'e0e1e000-0000-4000-8000-0000000000ee', Q = 'c0e1c000-0000-4000-8000-0000000000cc', GONE = 'agy-ffffffffffff';
 const cwdOf = (k) => { const d = path.join(WORK, k); fs.mkdirSync(d, { recursive: true }); return d; };
 {
   const ix = new DatabaseSync(path.join(storeOf(S.dir), 'conversation_summaries.db'));
   ix.exec("CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))");
   const ins = ix.prepare('INSERT INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)');
   let n = 0;
-  for (const [id, title] of [[A, 'Kiln glaze notes'], [M, 'Pottery shop plan']]) {
+  for (const [id, title] of [[A, 'Kiln glaze notes'], [M, 'Pottery shop plan'], [Q, 'Glaze firing log']]) {
     const db = new DatabaseSync(path.join(storeOf(S.dir), 'conversations', id + '.db')); db.exec('CREATE TABLE stand_in (k TEXT)'); db.close();
     fs.mkdirSync(path.join(storeOf(S.dir), 'brain', id, '.system_generated', 'logs'), { recursive: true });
     ins.run(id, title, `2026-12-10 0${++n}:00:00.000000000+00:00`, JSON.stringify(['file://' + cwdOf(id.slice(0, 1))]), '', 0, `2026-12-10 0${n}:00:00.000000000+00:00`);
@@ -135,11 +137,34 @@ ok(!!hubRow && hubRow.length === 1, 'the hub\'s own list names T for A, once (th
 const rowOnT = await until(() => evalJs(`${rowsOf}.some((r) => r.backendSessionId === ${JSON.stringify(A)} && r.accountId === ${JSON.stringify(T.id)})`).catch(() => false), 15000, 300);
 ok(!!rowOnT, 'A\'s row names T at once (the door reads the list again: sidebar.refresh — RED before it: the method did not exist and the row waited for the next tick)', await evalJs(`${rowsOf}.filter((r) => r.backendSessionId === ${JSON.stringify(A)}).map((r) => JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k, v]) => v == null || typeof v !== 'object'))))`).catch((e) => e.message));
 
-console.log('④ r11158: Session Properties on A — «On resume» states T, the account that HOLDS it, and is not a choice');
+console.log('④ r11158 / r11177 K1: Session Properties on A — «On resume» STATES T as plain text, ONE note under it (no hover), «Switch billing…» is its door, the earlier pick S is said');
 ok((await evalJs(`(window.app.sidebar.getSessionConfig('antigravity:${A}') || {}).account`)) === S.id, 'A carries a saved pick of the OLD account S (set before the move)');
 await evalJs(`(() => { const row = ${rowsOf}.find((r) => r.backendSessionId === ${JSON.stringify(A)}); window.app.openSessionProps(row); return true; })()`);
-const held = await until(() => evalJs(`(() => { const el = [...document.querySelectorAll('select.session-config-select')].find((x) => x.dataset.heldBy); return el ? { value: el.value, disabled: el.disabled, heldBy: el.dataset.heldBy } : null; })()`).catch(() => null), 10000, 200);
-ok(!!held && held.value === T.id && held.disabled === true, 'Properties\' «On resume» names T and is not a choice (RED at b1e772fd0: it showed the saved pick S, a pick the resume does not use)', held || await evalJs(`[...document.querySelectorAll('select.session-config-select')].map((x) => [x.value, x.disabled])`).catch((e) => e.message));
+const NOTE_A = 'Its files are under this account, so it resumes there. To resume it on another account, move it first with Switch billing….', PICK_S = 'The account picked for it before, “Move S (old) (subscription)”, is not used: its files are not there.';
+const noteOf = (root) => `(() => { const el = ${root}.querySelector('[data-held-by]'); const note = [...${root}.querySelectorAll('[data-held-why]')].pop(); if (!el || !note) return el ? { tag: el.tagName, text: (el.textContent || '').trim(), note: null } : null;
+  const r = el.closest('.session-detail-row, .session-config-row'); const lines = [...note.children].map((x) => (x.textContent || '').trim()); const door = note.querySelector('.held-account-door');
+  return { tag: el.tagName, text: (el.textContent || '').trim(), heldBy: el.dataset.heldBy, drawn: el.getClientRects().length > 0, selects: r ? r.querySelectorAll('select').length : -1, greyed: r ? [...r.querySelectorAll('select, input, button')].filter((x) => x.disabled).length : -1,
+    lines, noteDrawn: note.getClientRects().length > 0, tips: note.querySelectorAll('[title], [data-tip]').length, door: door ? { text: door.textContent, drawn: door.getClientRects().length > 0 } : null }; })()`;
+const held = await until(() => evalJs(noteOf('document')).then((x) => (x && x.note !== null ? x : null)).catch(() => null), 10000, 200);
+ok(!!held && held.tag !== 'SELECT' && held.heldBy === T.id && held.text.includes('Move T (new)') && held.drawn && held.selects === 0 && held.greyed === 0, 'Properties\' «On resume» STATES T as plain text — no select, nothing greyed (RED at 6943bf63f: a disabled select with its reason in a tooltip; at b1e772fd0: the saved pick S, a choice)', held || await evalJs(`[...document.querySelectorAll('select.session-config-select')].map((x) => [x.value, x.disabled])`).catch((e) => e.message));
+ok(!!held && held.noteDrawn && held.tips === 0 && held.lines[0] === NOTE_A && !!held.door && held.door.drawn && held.door.text === 'Switch billing…', '…its ONE note stands under it, drawn with no hover, and its words «Switch billing…» are a door', held);
+ok(!!held && held.lines[1] === PICK_S, '…and the pick made for it before (S) is SAID, never dropped in silence', held);
+const opened4 = await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); const d = [...document.querySelectorAll('[data-held-why] .held-account-door')].pop(); if (!d) return false; d.click(); return true; })()`);
+const menu4 = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()) : null; })()`).catch(() => null), 5000, 100);
+ok(opened4 === true && !!menu4 && menu4.some((x) => /Move S \(old\)/.test(x)), '…and that door opens the billing switcher on this conversation (one call)', { opened4, menu4 });
+await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
+ok((await evalJs(`(window.app.sidebar.getSessionConfig('antigravity:${A}') || {}).account`)) === S.id, '…and the saved pick S is KEPT (a draw never writes; it is used only where the row names no account)');
+
+console.log('④b r11177 K1: the CARD\'s config popover on A — its Account row is no choice: T in plain words, the same note, the same door');
+await evalJs(`(() => { const card = [...document.querySelectorAll('.session-item-card')].find((c) => (c.textContent || '').includes('Kiln glaze notes')); const b = card && card.querySelector('.session-expand-btn'); if (b && !card.classList.contains('expanded')) b.click(); return !!b; })()`);
+const gear = await until(() => evalJs(`(() => { const card = [...document.querySelectorAll('.session-item-card.expanded')].find((c) => (c.textContent || '').includes('Kiln glaze notes')); const g = card && [...card.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!g) return false; g.click(); return true; })()`).catch(() => false), 10000, 200);
+const pop = await until(() => evalJs(`(() => { const p = document.querySelector('.session-config-popover'); if (!p) return null; const rows = [...p.querySelectorAll('.session-config-row')]; const acct = rows.find((r) => (r.querySelector('.session-config-label') || {}).textContent === 'Account'); return { acctSelect: acct ? acct.querySelectorAll('select').length : -1, held: ${noteOf('p')} }; })()`).catch(() => null), 10000, 200);
+ok(!!gear && !!pop && pop.acctSelect === 0 && !!pop.held && pop.held.heldBy === T.id && pop.held.text.includes('Move T (new)'), 'the popover\'s Account row STATES T — no select to pick another (RED at 6943bf63f: an enabled select; a pick of S then Resume started on T without a word)', { gear, pop });
+ok(!!pop && !!pop.held && pop.held.noteDrawn && pop.held.lines[0] === NOTE_A && pop.held.lines[1] === PICK_S && !!pop.held.door && pop.held.door.text === 'Switch billing…', '…the same ONE note under it: the way on, a door, and the pick made before said', pop && pop.held);
+const opened4b = await evalJs(`(() => { const d = document.querySelector('.session-config-popover [data-held-why] .held-account-door'); if (!d) return false; d.click(); return true; })()`);
+const menu4b = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? { items: [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()), popover: !!document.querySelector('.session-config-popover') } : null; })()`).catch(() => null), 5000, 100);
+ok(opened4b === true && !!menu4b && menu4b.items.some((x) => /Move S \(old\)/.test(x)) && menu4b.popover === false, '…its door closes the popover and opens the billing switcher', { opened4b, menu4b });
+await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
 
 console.log('⑤ r11158: the CARD\'s own «Resume in Chat» (its menu passes the saved pick S) — the create states T and the hub takes it');
 await evalJs(`(() => { window.__sent = []; window.__got = []; const ws = window.app.ws; const orig = ws.send.bind(ws); ws.send = (m) => { try { window.__sent.push(typeof m === 'string' ? JSON.parse(m) : m); } catch { } return orig(m); }; ws.onGlobal((m) => { try { window.__got.push(m); } catch { } }); return true; })()`);
@@ -157,6 +182,7 @@ const X = 'b0e1b000-0000-4000-8000-0000000000bb';
 const asked = await evalJs(`(() => { const sb = window.app.sidebar, sys = sb._systemSessions;
   try {
     sb._systemSessions = [...(sys || []), { backend: 'antigravity', backendSessionId: ${JSON.stringify(X)}, sessionId: ${JSON.stringify(X)}, status: 'stopped', accountId: 'subscription', name: 'on the machine login', cwd: '/tmp' }];
+    sb.setSessionConfig('antigravity:' + ${JSON.stringify(X)}, { account: ${JSON.stringify(S.id)} });   // r11177 K7: an OLD saved pick of a named account
     sb._merge();
     const row = sb._allSessions.find((r) => r.backendSessionId === ${JSON.stringify(X)});
     if (!row) return 'no row';
@@ -168,7 +194,7 @@ const asked = await evalJs(`(() => { const sb = window.app.sidebar, sys = sb._sy
 // earlier one, so the last is the switcher's
 const menuRows = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()) : null; })()`).catch(() => null), 5000, 100);
 const ticked = (menuRows || []).filter((x) => x.startsWith('✓'));
-ok(asked === true && ticked.length === 1 && ticked[0] === menuRows[0] && !/Move [ST]/.test(ticked[0]), 'the switcher ticks ONE line, the CLI-login one (the machine\'s login) — RED at b1e772fd0: nothing was ticked and the CLI-login line offered a move', { asked, menuRows });
+ok(asked === true && ticked.length === 1 && ticked[0] === menuRows[0] && !/Move [ST]/.test(ticked[0]), 'the switcher ticks ONE line, the CLI-login one (the machine\'s login), though an old saved pick names S — the holder IS the tick (RED at b1e772fd0: nothing ticked; at 6943bf63f: the saved pick S ticked, r11177 K7)', { asked, menuRows });
 await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
 
 console.log('⑦ r11158: M\'s card repaints when its row\'s `moving` flips (the render gate reads it)');
@@ -190,6 +216,20 @@ const others = await evalJs(`(() => { const sb = window.app.sidebar; const sys =
   } finally { sb._systemSessions = sys; sb._webuiSessions = web; sb._merge(); } })()`);
 const claudeRow = (others || []).find((x) => x[0] === 'claude'), agyRow = (others || []).find((x) => x[0] === 'antigravity');
 ok(!!claudeRow && claudeRow[1] === null && !!agyRow && agyRow[1] === T.id, 'a stopped row of ANOTHER harness reads as before (its account null on the page), a stopped Antigravity row keeps its own', others);
+console.log('⑨ r11177 K1: the refusal bar of a dead window whose holder cannot serve — it names the holder and the way on (Switch billing is its door), no other-account choice');
+await evalJs(`(() => { const a = (window.app._accounts.accounts || []).find((x) => x.id === ${JSON.stringify(S.id)}); window.__sWas = JSON.stringify(a); Object.assign(a, { loggedIn: false, loginState: { state: 'logged-out' }, facts: { state: 'read' }, oat: null }); return true; })()`);
+await evalJs(`(() => { const row = ${rowsOf}.find((r) => r.backendSessionId === ${JSON.stringify(Q)}); window.app.viewSession(${JSON.stringify(Q)}, row ? row.cwd : '', 'Glaze firing log', { backend: 'antigravity', backendSessionId: ${JSON.stringify(Q)} }); return true; })()`);
+const barShown = await until(() => evalJs(`(() => { const hit = [...window.app.sessions.entries()].find(([, v]) => v && typeof v._showAccountRefusalBar === 'function' && (v._getSessionIds?.() || {}).backendSessionId === ${JSON.stringify(Q)}); if (!hit) return null; const v = hit[1], ids = v._getSessionIds();
+  const verdict = window.app._resumeAccountVerdict({ backend: ids.backend, backendSessionId: ids.backendSessionId }); if (!verdict || verdict.ok) return { verdict }; v._showAccountRefusalBar(verdict, ids); return { verdict: { why: verdict.why, held: verdict.held, to: (verdict.doors.find((d) => d.kind === 'switch') || { to: [] }).to.length } }; })()`).catch((e) => ({ error: e.message })), 15000, 300);
+const barNote = await until(() => evalJs(`(() => { const bar = [...document.querySelectorAll('.chat-account-bar')].pop(); if (!bar) return null; const note = bar.querySelector('[data-held-why]'); const door = note && note.querySelector('.held-account-door');
+  return { note: note ? [...note.children].map((x) => (x.textContent || '').trim()) : null, drawn: note ? note.getClientRects().length > 0 : false, door: door ? door.textContent : null, switchDoor: !!bar.querySelector('.chat-account-switch'), none: (bar.querySelector('.chat-account-none') || {}).textContent || null }; })()`).catch(() => null), 10000, 200);
+ok(!!barShown && barShown.verdict && barShown.verdict.held === true && barShown.verdict.why === 'wiped' && !!barNote && barNote.drawn && barNote.switchDoor === false
+  && !!barNote.note && barNote.note[0] === 'Its files are under “Move S (old)”, so it resumes only there. To resume it on another account, move it first with Switch billing….' && barNote.door === 'Switch billing…',
+  'the bar of a conversation that lives under S, S signed out: no other-account door, ONE note naming S and the way on, «Switch billing…» its door (RED at 6943bf63f: «no other account can run it», the way on unsaid)', { barShown, barNote });
+const opened9 = await evalJs(`(() => { const d = [...document.querySelectorAll('.chat-account-bar [data-held-why] .held-account-door')].pop(); if (!d) return false; d.click(); return true; })()`);
+const menu9 = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()) : null; })()`).catch(() => null), 5000, 100);
+ok(opened9 === true && !!menu9 && menu9.some((x) => /Move T \(new\)/.test(x)), '…and that door opens the billing switcher on this conversation', { opened9, menu9 });
+await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); const all = window.app._accounts.accounts || []; const i = all.findIndex((x) => x.id === ${JSON.stringify(S.id)}); if (i >= 0 && window.__sWas) all[i] = JSON.parse(window.__sWas); return true; })()`);
 sock.close();
 hub.stop();
 report();

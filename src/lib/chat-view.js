@@ -8502,6 +8502,7 @@ class ChatView {
       hostName: ids.hostId ? this.app._hostLabel?.(ids.hostId) || '' : '',
       relogin: (door) => this.app.openResumeAccountDoor?.(door),
       resume: (accountId) => this._resumeAndClose({ accountId }),
+      switchBilling: (e) => this.app.showBillingSwitcher?.(this.winInfo?.id, e && (e.currentTarget || e.target)),   // r11177 K1: «Switch billing…» is the door
     });
     if (this._statusBar?.element && this._statusBar.element.parentNode === container) container.insertBefore(bar, this._statusBar.element);
     else container.appendChild(bar);

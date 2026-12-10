@@ -22,6 +22,9 @@
 //      with NOTHING touched; every answer says what stands under the target (`under`: none / this / other); a cut of THIS move reads `this`.
 //   ⑨ r11128 R7: a sub-agent's own conversation (its index row names a parent) is refused `is-sub-agent`, naming the parent.
 //   ⑩ FINISH's gate: a live CLI holds a FINISH as it holds a MOVE (never a signal).
+//   ⑪ r11177: K3 a check refusal keeps what it knows of this move (FINISH «this», MOVE «other»); K4 the whole check again after the
+//      gate's wait (a brain or a journal that came inside it) and no rename skipped (two copies, before the act); K6 a failure before any
+//      act of this move says «none».
 // NOT HERE: two stores on different file systems (`different-storage`) — one scratch folder is one file system.
 // Run: node scripts/test-agy-handover.mjs
 import fs from 'node:fs';
@@ -262,6 +265,63 @@ console.log('⑥ WHERE: exactly one root holds it');
   run('MOVE', args(W, A));
   const r = run('WHERE', { id: A, roots: [W.S, W.T], mark: H8.ACCOUNT_MARK });
   ok(r.ok === true && JSON.stringify(r.held) === JSON.stringify([W.T.account]) && Array.isArray(r.unread) && r.unread.length === 0, 'WHERE names T alone, no root unread', r);
+}
+
+console.log('⑪ r11177: a check refusal keeps what it knows of this move (K3); nothing read before the gate is trusted after it, nothing skipped (K4); a failure before any act says «none» (K6)');
+{
+  // K3 — FINISH: a part this move moved stands under the target (a sub-agent moved whole) beside two copies of the parent AND a journal:
+  // the check refuses «side-file», and that refusal must say «this» (the row stays moving), never «other» (the table would send it back)
+  const W = world('k3-finish'); keepTokens(W);
+  const P = ID(), C = ID();
+  conv(W.S, P, { subs: [C] }); conv(W.S, C);
+  index(W.S, [{ id: P, title: 'Parent study' }, { id: C, parent: P, depth: 1 }]);
+  fs.renameSync(path.join(STORE(W.S), 'brain', C), path.join(STORE(W.T), 'brain', C));
+  fs.renameSync(path.join(STORE(W.S), 'conversations', C + '.db'), path.join(STORE(W.T), 'conversations', C + '.db'));   // C: moved whole (this move's act)
+  fs.cpSync(path.join(STORE(W.S), 'brain', P), path.join(STORE(W.T), 'brain', P), { recursive: true });   // P: a brain under both (two copies)
+  fs.writeFileSync(path.join(STORE(W.S), 'conversations', P + '.db-journal'), 'hot');   // and a journal beside P's database
+  const f = run('FINISH', args(W, P));
+  ok(f.ok === false && f.code === 'side-file' && f.under === 'this', 'K3: FINISH — a refusal of the check keeps «this» where an act of this move stands (RED at 6943bf63f: «other», and the table took the row back with C under T)', f);
+  // K3 — MOVE: nothing of this move stands before its first rename: a refusal says «none» or «other», never «this»
+  const W2 = world('k3-move'); keepTokens(W2);
+  const A = ID(); conv(W2.S, A); index(W2.S, [{ id: A }]);
+  fs.renameSync(path.join(STORE(W2.S), 'brain', A), path.join(STORE(W2.T), 'brain', A));   // the brain over (a «half»)
+  fs.writeFileSync(path.join(STORE(W2.S), 'conversations', A + '.db-journal'), 'hot');
+  const m = run('MOVE', args(W2, A));
+  ok(m.ok === false && m.code === 'side-file' && m.under === 'other', 'K3: MOVE — a refusal of the check says «other» (nothing of a first run stands; RED at 6943bf63f: «this», and the table kept a row moving over a leftover)', m);
+}
+{
+  // K4 (ii) — a brain that comes under the target DURING the gate's wait: the check runs again after the gate and refuses, nothing touched
+  const HC = require(CHILD);
+  const W = world('k4-after-gate'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  const plant = () => { fs.mkdirSync(path.join(STORE(W.T), 'brain', A)); return { ok: true }; };
+  const r = typeof HC.handOver === 'function' ? HC.handOver('MOVE', args(W, A), { gateOf: plant }) : { missing: 'no second check after the gate at this tip' };
+  ok(r.ok === false && r.code === 'target-holds' && r.under === 'other' && whole(W.S, A) && !has(W.T, A).db, 'K4 (ii): a brain planted inside the gate\'s wait — the check runs AGAIN after the gate: refused, nothing moved (RED at 6943bf63f: no second check)', { r, S: has(W.S, A), T: has(W.T, A) });
+  // …and a journal that appears inside the wait (a CLI killed in it) is read again too
+  const W2 = world('k4-side-after-gate'); keepTokens(W2);
+  const A2 = ID(); conv(W2.S, A2); index(W2.S, [{ id: A2 }]);
+  const plant2 = () => { fs.writeFileSync(path.join(STORE(W2.S), 'conversations', A2 + '.db-journal'), 'hot'); return { ok: true }; };
+  const r2 = typeof HC.handOver === 'function' ? HC.handOver('MOVE', args(W2, A2), { gateOf: plant2 }) : { missing: 'no second check after the gate at this tip' };
+  ok(r2.ok === false && r2.code === 'side-file' && whole(W2.S, A2) && nowhere(W2, A2), 'K4 (ii): a journal that appears inside the gate\'s wait is read again: refused, nothing moved (RED at 6943bf63f: the database moved without it)', { r2, S: has(W2.S, A2) });
+  // K4 (i) — moveFrom never SKIPS a brain that stands under both stores at its rename: two copies, before the act
+  const W3 = world('k4-no-skip'); keepTokens(W3);
+  const A3 = ID(); conv(W3.S, A3); index(W3.S, [{ id: A3 }]);
+  const c = HC.check(args(W3, A3));
+  fs.mkdirSync(path.join(STORE(W3.T), 'brain', A3));   // after the check, before the rename
+  const r3 = typeof HC.moveFrom === 'function' ? HC.moveFrom(c) : { missing: 'moveFrom not reachable at this tip' };
+  ok(c.ok === true && r3.ok === false && r3.code === 'two-copies' && r3.under === 'other' && whole(W3.S, A3) && !has(W3.T, A3).db, 'K4 (i): a brain under both stores at its rename is refused «two-copies» — never skipped while the database moves on (RED at 6943bf63f: the split)', { r3, S: has(W3.S, A3), T: has(W3.T, A3) });
+}
+{
+  // K6 — the target's folders cannot be made (the store above them is read-only; its sign-in file stays where it is): nothing of this
+  // move stands, so «none» (the row goes back)
+  const W = world('k6-mkdir'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  const cli = STORE(W.T);
+  for (const sub of ['conversations', 'brain']) fs.rmSync(path.join(cli, sub), { recursive: true, force: true });
+  fs.chmodSync(cli, 0o500);
+  let m = null;
+  try { m = run('MOVE', args(W, A)); } finally { fs.chmodSync(cli, 0o700); }
+  ok(m && m.ok === false && m.code === 'io' && m.under === 'none' && whole(W.S, A), 'K6: a failure before any act of this move says «none» — the row goes back, never «cut partway» (RED at 6943bf63f: «this»)', m);
 }
 
 console.log('⑦ THE SIGN-IN FILE: never named, never touched');

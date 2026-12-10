@@ -17918,6 +17918,12 @@ export default {
   "This is a sub-agent of «{parent}»: move that conversation, and it comes along.": "这是「{parent}」的子代理：移动那个对话，它会一起移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "{from} and {to} each hold part of this conversation as two copies, so nothing was moved. It stays unfinished until one copy is removed by hand.": "{from} 和 {to} 各自持有这个对话一部分的副本，所以没有移动任何东西。在手动删除其中一份副本之前，它会保持未完成。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The hub did not answer, so whether it moved is not known — look at the conversation's account in the list.": "Hub 没有应答，所以不知道是否已移动 — 请在列表中查看这个对话所在的账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "Its files are under this account, so it resumes there. Switch billing moves it.": "它的文件在这个账号下，所以在这里恢复。用「切换计费」移动它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under this account, so it resumes there. To resume it on another account, move it first with {door}.": "它的文件在这个账号下，所以在这里恢复。要在另一个账号上恢复，请先用{door}把它移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under “{account}”, so it resumes only there. To resume it on another account, move it first with {door}.": "它的文件在「{account}」下，所以只能在那里恢复。要在另一个账号上恢复，请先用{door}把它移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The account picked for it before, “{picked}”, is not used: its files are not there.": "之前为它选的账号「{picked}」不会被使用：它的文件不在那里。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.": "它的任何部分都没有被移动，但移动的记录无法写入，所以暂时还不能恢复。请再按一次「切换计费」来处理它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.": "移动中途被打断，暂时还无法完成。请稍后再按一次「切换计费」；完成之前无法恢复。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its program is running, so the move that was cut cannot be finished yet. Stop it, then press Switch billing again.": "它的程序正在运行，所以被打断的移动暂时无法完成。请先停止它，然后再按一次「切换计费」。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under this machine's own login, so it resumes there. Moving it to another account comes in a later version.": "它的文件在这台机器自己的登录下，所以在这里恢复。把它移到另一个账号要等以后的版本。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "This is a sub-agent of another conversation: move that conversation, and it comes along.": "这是另一个对话的子代理：移动那个对话，它会一起移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
 };

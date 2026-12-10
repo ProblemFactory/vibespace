@@ -19,6 +19,10 @@
 //     NEVER a signal;
 //   - FINISH runs the SAME checks and the SAME gate as a first run, and goes FORWARD only once anything stands under the target;
 //     where NOTHING does it moves nothing and answers `not-started` (the row goes back to its source — 主开发 r11084).
+//   - r11177: NOTHING READ BEFORE THE GATE's WAIT IS TRUSTED AFTER IT — the whole check runs again after the gate, before the first
+//     rename (K4); no item is skipped (a copy under both stores at its rename refuses two copies, before the act); a refusal of the
+//     check keeps what it knows of this move (K3: FINISH says `this` where an act of it stands; MOVE says `none` or `other`); a failure
+//     before any act of this move says `none` (K6: the row goes back).
 const fs = require('fs');
 const path = require('path');
 
@@ -219,22 +223,30 @@ function check(a) {
 
 function moveFrom(c) {
   const { src, dst, set } = c;
-  const cut = (code, said) => no(code, said, { step: 'move', under: 'this' });
+  // r11177 K6: what stands under the target is THIS move's only once an act of it stands — a part a cut run moved (moved / half), or an act
+  // of this run; a failure before any of them (the target's folders could not be made) leaves nothing of it: `none`, the row goes back
+  let acted = set.some((x) => x.state === 'moved' || x.state === 'half');
+  const cut = (code, said) => no(code, said, { step: 'move', under: acted ? 'this' : 'none' });
+  // r11177 K4 (i): NO ITEM IS SKIPPED — a copy that stands under both stores at its rename (it came during the gate's wait) is refused there,
+  // before the act: two copies (under `this` when an act of this move stands, else `other`)
+  const two = (said) => no('two-copies', said, { step: 'move', under: acted ? 'this' : 'other' });
   try {
     for (const d of [dst.cli, dst.conv, dst.brain]) { if (!lst(d)) fs.mkdirSync(d, { mode: 0o700 }); }
     for (const x of set) {   // each conversation of the set: its brain by rename, its database LAST by a link and then the unlink of the old name
       const sb = path.join(src.brain, x.id), tb = path.join(dst.brain, x.id);
-      if (lst(sb) && !lst(tb)) fs.renameSync(sb, tb);
+      const SB = lst(sb), TB = lst(tb);
+      if (SB && TB) return two('a brain of the conversation stands under both accounts; nothing more was moved');
+      if (SB) { fs.renameSync(sb, tb); acted = true; }
       const sd = path.join(src.conv, x.id + '.db'), td = path.join(dst.conv, x.id + '.db');
       const S = lst(sd), T = lst(td);
-      if (S && !T) { fs.linkSync(sd, td); fs.unlinkSync(sd); }
+      if (S && !T) { fs.linkSync(sd, td); acted = true; fs.unlinkSync(sd); }
       else if (S && T) {
-        if (S.ino === T.ino && S.dev === T.dev) fs.unlinkSync(sd);   // a move cut between its link and its unlink: the same file
-        else return cut('two-copies', 'both accounts hold a different copy of the conversation; nothing more was moved');   // M3 keeps this unreachable: refused before any rename
+        if (S.ino === T.ino && S.dev === T.dev) { fs.unlinkSync(sd); acted = true; }   // a move cut between its link and its unlink: the same file
+        else return two('both accounts hold a different copy of the conversation; nothing more was moved');
       }
     }
     for (const d of [src.conv, src.brain, dst.conv, dst.brain]) syncDir(d);
-  } catch (e) { return cut('io', `the move stopped (${(e && e.code) || 'EIO'}); the record keeps it moving and the next press goes on`); }
+  } catch (e) { return cut('io', acted ? `the move stopped (${(e && e.code) || 'EIO'}); the record keeps it moving and the next press goes on` : `the move could not begin (${(e && e.code) || 'EIO'}); nothing of it was moved`); }
   for (const x of set) {
     const end = presentIn(dst, x.id), left = presentIn(src, x.id);
     if (left.db || left.br || ((x.s.db || x.t.db) && !end.db)) return no('io', 'the files are not whole under the target after the move', { step: 'verify', under: 'this' });
@@ -259,27 +271,47 @@ function main() {
     return say({ ok: true, mode, held, unread });
   }
   if (!['CHECK', 'MOVE', 'FINISH'].includes(mode)) return say({ ...no('bad-mode', 'not a mode of the hand-over'), under: 'unknown' });
+  return say(handOver(mode, a));
+}
+/** CHECK / MOVE / FINISH → the answer main() says. `gateOf` is the process gate (a suite hands one that acts inside the wait). */
+function handOver(mode, a, { gateOf = gate } = {}) {
   const c = check(a);
-  if (!c.ok) return say({ ...c, mode });
+  const v = verdictOf(mode, c, false);
+  if (v) return v;
+  const g = gateOf(a.ids, a.waitMs);
+  if (!g.ok) return { ...g, mode, under: c.under, thisToo: c.thisToo, where: c.where };
+  // r11177 K4 (ii): NOTHING READ BEFORE THE GATE's WAIT IS TRUSTED AFTER IT — the whole check again (the set's files, the side files, the
+  // index, the storage) and the same verdict, before the first rename, in MOVE and in FINISH
+  const c2 = check(a);
+  const v2 = verdictOf(mode, c2, true);
+  if (v2) return v2;
+  return { ...moveFrom(c2), mode };
+}
+/** THE VERDICT OF A MODE over a check (the same before and after the gate's wait) → an answer to say | null (go on to the move) */
+function verdictOf(mode, c, afterGate) {
+  if (!c.ok) {
+    // r11177 K3: A REFUSAL OF THE CHECK KEEPS WHAT IT KNOWS OF THIS MOVE — in FINISH `this` wherever an act of this move stands (the row stays
+    // moving: a part it moved stands under the target); in MOVE / CHECK nothing of this move stands before its first rename: `none` or `other`
+    const under = c.under === 'unknown' || !c.under ? 'unknown'
+      : mode === 'FINISH' ? (c.under === 'this' || c.thisToo ? 'this' : c.under)
+        : (c.under === 'none' ? 'none' : 'other');
+    return { ...c, mode, under };
+  }
   const parent = c.set[c.set.length - 1];
   const where = { under: c.under, thisToo: c.thisToo, where: c.where };
   if (mode === 'CHECK' || mode === 'MOVE') {
     // a first run: ANYTHING of the set under the target is not this move's (r11128 M1 / M3) — refused, nothing touched
-    if (c.under !== 'none') return say({ ...no('target-holds', 'the other account already holds files of this conversation'), mode, ...where, under: 'other' });
-    if (!parent.s.db || !parent.s.db.isFile()) return say({ ...no('no-database', 'the account holds no database of this conversation'), mode, ...where });
-    if (mode === 'CHECK') return say({ ok: true, mode, children: c.children, ...where });
-    const g = gate(a.ids, a.waitMs);
-    if (!g.ok) return say({ ...g, mode, ...where });
-    return say({ ...moveFrom(c), mode });
+    if (c.under !== 'none') return { ...no('target-holds', 'the other account already holds files of this conversation'), mode, ...where, under: 'other' };
+    if (!parent.s.db || !parent.s.db.isFile()) return { ...no('no-database', 'the account holds no database of this conversation'), mode, ...where };
+    if (mode === 'CHECK') return { ok: true, mode, children: c.children, ...where };
+    return null;
   }
   // FINISH (主开发 r11084 / r11128): by the ROW's own direction — two copies or a foreign split refused BEFORE any rename (M3); nothing of
-  // this move under the target ⇒ nothing moved (`not-started`: the row goes back); else the same gate, then FORWARD
-  if (c.under === 'other') return say({ ...no('two-copies', 'both accounts hold part of this conversation as two copies (or a split this move never makes), so nothing was moved'), mode, ...where, under: c.thisToo ? 'this' : 'other' });
-  if (c.under === 'none') return say({ ...no('not-started', 'nothing of it stands under the target: it goes back to its account'), mode, ...where });
-  const g = gate(a.ids, a.waitMs);
-  if (!g.ok) return say({ ...g, mode, ...where });
-  if (c.set.every((x) => x.state === 'moved' || x.state === 'absent')) return say({ ok: true, mode, moved: true, already: true, children: c.children, ...where });
-  return say({ ...moveFrom(c), mode });
+  // this move under the target ⇒ nothing moved (`not-started`: the row goes back); else the gate, then FORWARD
+  if (c.under === 'other') return { ...no('two-copies', 'both accounts hold part of this conversation as two copies (or a split this move never makes), so nothing was moved'), mode, ...where, under: c.thisToo ? 'this' : 'other' };
+  if (c.under === 'none') return { ...no('not-started', 'nothing of it stands under the target: it goes back to its account'), mode, ...where };
+  if (afterGate && c.set.every((x) => x.state === 'moved' || x.state === 'absent')) return { ok: true, mode, moved: true, already: true, children: c.children, ...where };
+  return null;
 }
 if (require.main === module) main();
-module.exports = { check, childrenOf, parentOf, stateOf, underOf, storeOf, presentIn, alive, ID_RE, STORE };
+module.exports = { check, childrenOf, parentOf, stateOf, underOf, storeOf, presentIn, alive, handOver, moveFrom, verdictOf, ID_RE, STORE };

@@ -20,6 +20,7 @@ import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): th
 import { mountMayUse } from './may-use-section.js'; // unit what-it-may-use: «What it may use» — every door, by what (GET /api/may-use)
 import { switchModel as filesSwitchModel, restartDoorWords } from './file-checkpoints-words.js'; // PURE (row B-437e U1): «Rewinding files», the switch's words
 import { keptAccountOf } from './stopped-why.js'; // r11158: the account a bound conversation's row names (its holder)
+import { heldAccountNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 
 /** 2026-09-27: how many browser sessions a conversation has, per ask (the window re-renders on every broadcast, so the
@@ -431,16 +432,39 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     }
     acctSel.value = [...acctSel.options].some(o => o.value === (savedCfg.account || '')) ? (savedCfg.account || '') : '';
     acctSel.onchange = () => sidebar.setSessionConfig?.(s, { ...(sidebar.getSessionConfig?.(s) || {}), account: acctSel.value });
-    // r11158 hunt: an ACCOUNT-BOUND conversation resumes on the account that HOLDS it (resumeAccountOf: the row first) — the line states
-    // that account and is not a choice (a saved pick there is not used); Switch billing moves it
+    // r11158 → 主开发 r11175 (the house rule, the owner's words on a greyed control with a hint: «you will not let me» — a HARD LIMIT is said
+    // in ONE plain sentence where the person is, visible with no hover (a phone has none), with the working path named; no greyed control):
+    // an ACCOUNT-BOUND conversation whose row names the account that HOLDS it resumes there (resumeAccountOf: the row first), so «On
+    // resume» STATES that account as text and its sentence stands under it. The saved pick is KEPT, untouched: a draw never writes
+    // (B-b589), and it is used again only where the row names no account.
     const heldBy = accountBound(sbe) && !rHost ? keptAccountOf(sidebar._allSessions, sbe, s.backendSessionId || s.sessionId) : undefined;
-    if (heldBy && [...acctSel.options].some(o => o.value === heldBy && !o.disabled)) { acctSel.value = heldBy; acctSel.disabled = true; acctSel.dataset.heldBy = heldBy; acctSel.title = t('Its files are under this account, so it resumes there. Switch billing moves it.'); }
-    acctRow.appendChild(acctSel);
+    const heldOpt = heldBy ? [...acctSel.options].find(o => o.value === heldBy) : null;
+    if (heldOpt) {
+      const v = document.createElement('span');
+      v.className = 'session-detail-value';
+      v.style.cssText = 'flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere';
+      v.dataset.heldBy = heldBy;
+      v.textContent = heldOpt.textContent;   // the option's own words (a blocked holder says why after «·»)
+      acctRow.appendChild(v);
+    } else acctRow.appendChild(acctSel);
     // B-8703 unit 2 (主开发 r700): an account whose long-lived token EXPIRED (oatDeadFor, the billing menu's own verdict) is a disabled
     // option (its tooltip says so) — the door is a
     // labelled button on THIS line that opens that account's own long-lived token dialog (the Manage Agents row menu's item opens it too)
     for (const x of accts) if (oatDeadFor(x, vOf(x))) { const b = document.createElement('button'); b.type = 'button'; b.className = 'mounts-btn need-door'; b.dataset.door = 'oat-remint'; b.textContent = t('Re-mint “{name}”’s long-lived token…', { name: x.name || '?' }); b.onclick = () => app._oatDialog?.(x.id, x); acctRow.appendChild(b); acctRow.classList.add('sp-doors'); }
     bilSec.appendChild(acctRow);
+    if (heldOpt) {
+      // r11177 K1: ONE note, always drawn; «Switch billing…» opens the switcher on this conversation; a pick made for it before is said
+      const pickedOpt = savedCfg.account && savedCfg.account !== heldBy ? [...acctSel.options].find(o => o.value === savedCfg.account) : null;
+      const rowNow = () => (sidebar._allSessions || []).find(x => (x.backend || 'claude') === sbe && (x.backendSessionId || x.sessionId) === (s.backendSessionId || s.sessionId)) || s;
+      const r = document.createElement('div');
+      r.className = 'session-detail-row';
+      r.innerHTML = '<span class="session-detail-label"></span>';
+      const note = heldAccountNote({ machine: heldBy === 'subscription', picked: pickedOpt ? pickedOpt.textContent : '', onSwitch: (e) => app.showBillingSwitcher?.(rowNow(), { x: e.clientX, y: e.clientY }) });
+      note.style.cssText = 'flex:1;min-width:0';
+      note.dataset.heldWhy = heldBy;
+      r.appendChild(note);
+      bilSec.appendChild(r);
+    }
 
     // ── Agent browser (agent browser P1, §3.2.5's EXPLAINING surface; named for the face since direction B) ──
     // The pinned profile + WHICH rung chose it + how many sessions share it,

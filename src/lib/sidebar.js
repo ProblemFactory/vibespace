@@ -1169,6 +1169,11 @@ class Sidebar {
   refresh() { clearTimeout(this._pollTimer); return this._poll(); }
 
   async _poll() {
+    // r11177 K8: ONE poll at a time — a call while one is in flight (a refresh beside the tick) asks for ONE more right after it, so the
+    // newest answer paints last; the caller waits for that one
+    if (this._pollBusy) { this._pollAgain = true; return this._pollBusy; }
+    let pollDone = null;
+    this._pollBusy = new Promise((r) => { pollDone = r; });
     // Hidden tab: skip the fetch + merge entirely (each poll costs a server
     // discovery scan and, with thousands of sessions, a client-side merge +
     // digest). A visibilitychange listener reschedules an immediate catch-up
@@ -1234,6 +1239,9 @@ class Sidebar {
     }
     clearTimeout(this._pollTimer);
     this._pollTimer = setTimeout(() => this._poll(), document.hidden ? 30000 : 5000);
+    this._pollBusy = null;
+    if (this._pollAgain) { this._pollAgain = false; clearTimeout(this._pollTimer); await this._poll(); }
+    pollDone();
   }
 
   /** The stale line's door (the sweep's -cure): the hub rebuilds the list NOW (past its 4.5 s cache), then the poll redraws. */
