@@ -682,6 +682,59 @@ try {
   const w1 = walks(gCount), w1r = walks(gEager);
   delete globalThis.__u2BareWalks;
   ok(w1.withFact === 0 && w1.noFact === 1 && w1r.withFact === 2, `㉔e the bare walk (the old ingest's text, a second parse of up to 2 MiB) runs only when no fact decides: ${w1.withFact} walks for two reads with a fact, ${w1.noFact} for one without — RED (a copy that walks always): ${w1r.withFact}`, J({ w1, w1r }));
+  // ㉕ U3c unit A (主开发 r11120 A1 / A2): THE PERSON's WINDOW DRAWS A KEPT BODY — the mail stored with NO body row (the release-ingest
+  // copy), its formatted part landed through the run's own landing. The PAGE the window reads (the messages route's two engine calls:
+  // messagesAsync, then keptStates) carries ONE body row {body:<id>, role body, text/html, kept} FIRST, and the frame's own pick
+  // (src/mail-frame.js bodyAttachmentOf) takes it; the person's open of it serves the KEPT bytes from the cache, ZERO vendor calls; those
+  // bytes through the frame's own sanitizer (the one renderer): the markup kept, the script gone, the remote pictures blocked (Show
+  // pictures), the javascript link dropped. Before the part is kept: no row (today's page), and the open of the reserved name is not
+  // found with ZERO calls and NO read of the conversation's tail (never the vendor road). A mail with a LIVE body row gains nothing. The
+  // stored record untouched; an agent's copy never carries the row. REDs: a copy with no derived row (the page as before — the frame is
+  // never asked); a copy without the reserved name's guard (the open reads the conversation's tail on its way to the vendor's verdict)
+  {
+    const MFR = require(path.join(REPO, 'src/mail-frame.js'));
+    const KHTML = editAnchor(QHTML, '<p>Your parking is confirmed.</p>', '<script>parent.__kept = 1</script><p><b>Your parking</b> is confirmed.</p>', 'the kept body');
+    const ROWS_AT = "    const records = await keptBodyRows(rec, adapterId, convId, records0);   // U3c unit A (r11120 A1): an old mail's kept body, the window's one frame\n";
+    const GUARD = "    if (OldMailRun.isKeptBodyName(String(attId))) return { ok: false, code: 'not-found', error: 'that mail\\'s full text is not kept on this hub' };\n";
+    ok(verdictOf(ESRCK.split(ROWS_AT).length === 2 && ESRCK.split(GUARD).length === 2), '㉕ control setup: the page\'s kept body rows and the reserved name\'s guard are present ONCE each in the engine');
+    const ENG_noRows = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, ROWS_AT, '    const records = records0;\n', 'src/server/channels-engine.js'), 'no-kept-body-row');
+    const ENG_noGuard = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, GUARD, '', 'src/server/channels-engine.js'), 'reserved-name-unguarded');
+    const BODY = OMR.keptBodyName(MQ);
+    const page = async (rig) => { const recs = await rig.e2.messagesAsync('gmail', CQ, { limit: 50 }); return (await rig.e2.keptStates('gmail', CQ, recs)).find((x) => x && x.vendorId === MQ) || null; };
+    const open = async (rig) => {
+      const c0 = rig.calls.length, t0 = rig.e2.store.readTail; let tails = 0;
+      rig.e2.store.readTail = (...a) => { tails++; return t0(...a); };
+      try { const r = await rig.e2.attachment('gmail', CQ, BODY, { msg: MQ }); return { r, tails, calls: vCalls(rig, c0) }; } finally { rig.e2.store.readTail = t0; }
+    };
+    const leg = async (engMod, tag, ingest = gB) => {
+      const rig = await qrRig(ingest, tag, engMod, { msgs: [QMSG] });
+      const before = await page(rig), openBefore = await open(rig);
+      const L = OMR.keptBodyLanding({ vendorId: MQ }, KHTML, 'html');
+      await rig.e2.store.attachmentPut('gmail', CQ, L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom });
+      const c0 = rig.calls.length;
+      const after = await page(rig), openAfter = await open(rig), ag = await agentText(rig);
+      return { before, openBefore, after, openAfter, agent: ag.rc, stored: storedOf(rig), pageCalls: vCalls(rig, c0) };
+    };
+    const k1 = await leg(ENG, 'u3ca-kept'), k1r = await leg(ENG_noRows, 'u3ca-no-row'), k1g = await leg(ENG_noGuard, 'u3ca-unguarded'), k1l = await leg(ENG, 'u3ca-live', gmail);
+    const bodyRows = (x) => (x && Array.isArray(x.attachments) ? x.attachments.filter((a) => a && a.role === 'body') : []);
+    const row = bodyRows(k1.after)[0] || null, pick = k1.after ? MFR.bodyAttachmentOf(k1.after) : null;
+    const served = k1.openAfter.r && k1.openAfter.r.ok && k1.openAfter.r.file ? fs.readFileSync(k1.openAfter.r.file, 'utf8') : null;
+    const clean = served == null ? null : MFR.sanitizeMailHtml(served, { pictures: false, cid: {} });
+    ok(!!k1.before && bodyRows(k1.before).length === 0 && k1.openBefore.r.ok === false && k1.openBefore.r.code === 'not-found' && k1.openBefore.calls.length === 0 && k1.openBefore.tails === 0
+      && bodyRows(k1.after).length === 1 && k1.after.attachments[0] === row && J(row) === J({ id: BODY, role: 'body', mime: 'text/html', kept: true }) && pick === row
+      && !bodyRows(k1.stored).length && !(k1.agent && Array.isArray(k1.agent.attachments) && k1.agent.attachments.some((a) => a && String(a.id).startsWith(OMR.KEPT_BODY_PREFIX)))
+      && !bodyRows(k1r.after).length && !(k1r.after && MFR.bodyAttachmentOf(k1r.after)),
+      `㉕ A1 the PAGE of a mail stored with no body row: nothing kept — no body row (today's page); its part kept — ONE body row first, ${J(row)}, the frame's own pick (bodyAttachmentOf); the stored record keeps none, the agent's copy carries none — RED (a copy with no derived row): the page as before, no body for the frame (${bodyRows(k1r.after).length} rows)`,
+      J({ before: k1.before && k1.before.attachments, after: k1.after && k1.after.attachments, red: k1r.after && k1r.after.attachments }));
+    ok(served === KHTML && k1.openAfter.calls.length === 0 && k1.pageCalls.length === 0 && !!clean && clean.ok === true && clean.html.includes('<b>Your parking</b>') && !/<script|__kept|javascript:/i.test(clean.html)
+      && clean.blockedImages >= 2 && !clean.html.includes('https://pictures.example/qr/123.png') && clean.html.includes('https://parking.example/b/123'),
+      `㉕ A1 the person's open of that row serves the KEPT bytes (${served == null ? 'none' : served.length + ' bytes'}, the same as landed) with ZERO vendor calls (the page's reads none either); through the frame's ONE sanitizer: the markup kept («<b>Your parking</b>»), the script and the javascript link gone, ${clean ? clean.blockedImages : '?'} remote pictures blocked until Show pictures, the booking's link kept`,
+      J({ open: k1.openAfter.r && { ok: k1.openAfter.r.ok, code: k1.openAfter.r.code }, calls: k1.openAfter.calls, clean: clean && { blocked: clean.blockedImages, head: clean.html.slice(0, 160) } }));
+    ok(k1g.openBefore.r.ok === false && k1g.openBefore.calls.length === 0 && k1g.openBefore.tails >= 1 && k1.openBefore.tails === 0
+      && bodyRows(k1l.after).length === 1 && !bodyRows(k1l.after)[0].kept && String(bodyRows(k1l.after)[0].id) !== BODY,
+      `㉕ the reserved name is served from the cache ALONE: not kept is not found at the cache (${k1.openBefore.tails} reads of the conversation's tail) — RED (no guard): the open went on toward the vendor's road (${k1g.openBefore.tails} tail read(s)); a mail with a LIVE body row keeps its one live row («${bodyRows(k1l.after)[0] && bodyRows(k1l.after)[0].id}»), even with a part kept under its reserved name`,
+      J({ unguarded: k1g.openBefore, live: k1l.after && k1l.after.attachments }));
+  }
   for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(M28.files, M28.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(ME28.files, ME28.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
