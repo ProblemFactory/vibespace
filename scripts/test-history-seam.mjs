@@ -376,7 +376,7 @@ console.log('§11 a conversation whose machine did not answer (主开发 r7942):
   const HOME0 = process.env.HOME, home = path.join(ROOT, 'home11'), cwd = path.join(ROOT, 'cwd11');
   fs.mkdirSync(path.join(home, '.claude', 'projects', 'seam-far'), { recursive: true }); fs.mkdirSync(cwd, { recursive: true });
   const HSRC = read('src/hosts.js'), { HostManager } = require(path.join(REPO, 'src/hosts.js'));
-  const NOTE = "    catch (e) { const said = (flight && flight.said) || {}; noteUn(said.replaced || standing() === 'replaced' ? 'replaced' : fetchFailCause(e)); throw e; }\n    const said = (flight && flight.said) || {};\n    if (!said.unanswered) noteUn(null);\n    else if (said.replaced) noteUn('replaced');\n";   // r10988: only the machine's answer forgets the note
+  const NOTE = "    catch (e) { const said = (flight && flight.said) || {}; noteUn(!said.landed && (said.replaced || standing() === 'replaced') ? 'replaced' : fetchFailCause(e)); throw e; }\n    const said = (flight && flight.said) || {};\n    if (said.replaced && !said.landed) noteUn('replaced');\n    else if (!said.unanswered || said.landed) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back\n";   // r10988 / r11050: only the machine's answer forgets the note (a landing is one)
   const RELH = require(MB.write('src/hosts.js', anchored(HSRC, NOTE, '    catch (e) { throw e; }\n', 'the fetch: the release\'s (nothing noted)'))).HostManager;
   const machine = (answer) => ({ calls: 0, convIndex: { note() { } }, async _fetchRemoteByFind() { this.calls++; return answer(); } });
   const DOWN = () => { throw Object.assign(new Error('ssh: connect to host far.example port 22: Connection refused'), { code: 255 }); };
