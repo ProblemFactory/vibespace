@@ -1,13 +1,23 @@
 #!/usr/bin/env node
-// test-connections-dialog-chrome — row B-2565 «Connections», unit U4 «the grant a person sets, and the record» (lane bl-windows, 主开发
-// r10857): THE CONNECTIONS DIALOG AS DRAWN, in a real Chrome over a throwaway hub on a plain copy of THIS working tree. THE SEED (the
-// scene's own plant, said here): two declared connections in the tree's data folder before the hub starts — «Standin gate», read signed
-// out, with ONE name a hand-out held back (STANDIN_DB_URL), and «Standin tool», read signed in (made-up names, a made-up host).
-//   ① THE LIST — two rows; the state chip in words; the held-back name with why and since when (never a value) and what to do; «No
-//      conversation may use it yet.» said in words; the three presses a row; the record's title — PICTURE u4-1-list
-//   ② THE FORM — «Declare a connection…», one field refused: a plain name of VibeSpace's own (VS_STANDIN_X) — said BESIDE that field in
-//      the model's words — PICTURE u4-2-form-refused
-//   ③ THE SWITCH OFF — the rows as they stand, its sentence, and no Declare, no row press, no «Choose…» — PICTURE u4-3-switch-off
+// test-connections-dialog-chrome — row B-2565 «Connections», unit U4 «the grant a person sets, and the record» and its FOLLOW (lane
+// bl-windows, 主开发 r10857 / r10989): THE CONNECTIONS DIALOG AS DRAWN, in a real Chrome over a throwaway hub on a plain copy of THIS
+// working tree. A CAMERA SUITE: its pictures are for the coordinator's own look; every law it shows is pinned WITH ITS RED in the fast
+// scripts/test-connections-record.mjs, and its legs here read the page as a person sees it. THE SEED (the scene's own plant, said here):
+// two declared connections in the tree's data folder before the hub starts — «Standin gate», read signed out, with ONE name a hand-out
+// held back (STANDIN_DB_URL), and «Standin tool», read signed in — and a record of use: ONE old `used` line of the gate, then 250 newer
+// lines of the tool (made-up names, a made-up host, conversations not running). Scenes ③ and ④ plant a FOLDER in a file's place (the
+// grants file, the record file) and take it away after.
+//   ① THE LIST, A QUIET ROW BESIDE A BUSY ONE (r10989 MUST 2) — the gate keeps its last use and its line under the tool's 250 newer
+//      lines; the chips in words; the held-back name; «No conversation may use it yet.» once the grants mirror is in — PICTURE
+//      u4f-1-quiet-busy
+//   ② THE FORM — one field refused, said BESIDE it in the model's words (a plain name of VibeSpace's own)
+//   ③ A GRANT SAVE REFUSED (r10989 MUST 1) — the grants file cannot be written: «Who may use it» says the grants store's own words
+//      («Not saved: nothing changed. Press Save again.») — PICTURE u4f-2-grant-refused
+//   ④ THE RECORD NOT READ (r10989 MUST 3) — every row says so, never «no run» — PICTURE u4f-3-record-unread
+//   ⑤ ANOTHER DEVICE'S CHANGES (r10989 S5) — a declare, a grant and a record line redraw the open dialog; a form a person is typing
+//      in is left as it is
+//   ⑥ THE SWITCH GOING OFF WHILE THE DIALOG IS OPEN (r10989 S4) — it redraws: the rows as they stand, its sentence, no Declare, no
+//      row press, no «Choose…»; the held-back note puts the value first
 // THE DOORS: the hub boots through scripts/hub-boot.mjs (ONE minted root, §57c), the browser through scripts/cdp-page-target.mjs
 // (§47h), the tree's client built as the product builds its own (scripts/client-bundle.mjs); a person's press through THE still door
 // (scripts/scratch.mjs stillPresser — test-still-press's law). Pictures with the kit's shots flag (VS_UI_SHOTS_DIR). Requires
@@ -56,6 +66,13 @@ const SEED = { v: 1, syncVersion: 1, connections: [
 ] };
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'connections.json'), JSON.stringify(SEED, null, 1), { mode: 0o600 });
+// the record of use: ONE old `used` line of the gate, then 250 newer lines of the tool (r10989 MUST 2's scene) — ids and codes only
+const CQ = 'c0ffee00-0000-4000-8000-00000000000a', CB = 'c0ffee00-0000-4000-8000-00000000000b';
+const recLine = (o) => JSON.stringify({ id: require('node:crypto').randomBytes(6).toString('hex'), at: o.at, connection: o.connection, conversation: o.conversation, job: null, verdict: o.verdict }) + '\n';
+let REC = recLine({ at: NOW - 3600e3, connection: 'cn-0a0a0a0a0a01', conversation: CQ, verdict: 'used' });
+for (let i = 0; i < 250; i++) REC += recLine({ at: NOW - 3000e3 + i * 1000, connection: 'cn-0a0a0a0a0a02', conversation: CB, verdict: i % 3 ? 'used' : 'not_granted' });
+const RECF = path.join(wt, 'data', 'connection-audit.jsonl');
+fs.writeFileSync(RECF, REC, { mode: 0o600 });
 
 const port = await freePort(), home = path.join(ROOT, 'home');
 for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(home, d), { recursive: true });
@@ -114,24 +131,34 @@ const press = async (expr, why) => {
 const DLG = `document.querySelector('.connections-dialog')`;
 const rowsOf = `[...(${DLG} || document.createElement('i')).querySelectorAll('.connection-row')]`;
 
+const GJ = path.join(wt, 'data', 'grants.json');
+/** a folder planted in a file's place (the scene's own plant, said in the header) → its undo: the folder goes, the file comes back */
+const plantDir = (f) => { const kept = fs.existsSync(f) ? f + '.kept' : null; if (kept) fs.renameSync(f, kept); fs.mkdirSync(f); return () => { try { fs.rmdirSync(f); } catch { } if (kept) fs.renameSync(kept, f); }; };
+const ROW = (label) => `${rowsOf}.find((r) => (r.querySelector('.connection-label') || {}).textContent === ${JSON.stringify(label)})`;
+const rowFacts = `(() => { const tx = (r, s) => [...r.querySelectorAll(s)].map((e) => e.textContent.trim());
+  return ${rowsOf}.map((r) => ({ label: tx(r, '.connection-label')[0], chip: tx(r, '.connection-chip')[0], lastUsed: tx(r, '.connection-last-used'), held: tx(r, '.connection-held'), heldDo: tx(r, '.connection-held-do'),
+    who: tx(r, '.connection-who-words')[0], choose: r.querySelectorAll('.connection-who-choose').length, acts: tx(r, '.connection-acts button'),
+    recTitle: tx(r, '.connection-record-title')[0], lines: tx(r, '.connection-record-line'), none: tx(r, '.connection-record-none'), unread: tx(r, '.connection-record-unread') })); })()`;
+/** open the dialog and wait for its rows with the grants mirror IN (until then a row says «not read yet», never «nobody») */
+const openDlg = async () => { await evalJs('(() => { app._openConnections(); return true; })()'); return waitFor(`${rowsOf}.length >= 2 && ${rowsOf}.every((r) => !/not read yet/.test((r.querySelector('.connection-who-words') || {}).textContent || ''))`, 15000); };
+
 try {
-  // ① THE LIST
   await load();
   const sw = await api('PATCH', '/api/settings', { 'connections.cliLogins': true });
   ok(!!sw && sw.status === 200, 'the Connections switch is turned on through the page', sw);
-  await evalJs('(() => { app._openConnections(); return true; })()');
-  const drawn = await waitFor(`${rowsOf}.length === 2`, 15000);
-  const L = await evalJs(`(() => { const rows = ${rowsOf}; const tx = (r, s) => [...r.querySelectorAll(s)].map((e) => e.textContent.trim());
-    return rows.map((r) => ({ label: tx(r, '.connection-label')[0], chip: tx(r, '.connection-chip')[0], held: tx(r, '.connection-held'), heldDo: tx(r, '.connection-held-do'), who: tx(r, '.connection-who-words')[0],
-      acts: tx(r, '.connection-acts button'), choose: r.querySelectorAll('.connection-who-choose').length, record: tx(r, '.connection-record-title')[0] })); })()`);
+
+  // ① THE LIST — a quiet row beside a busy one
+  const drawn = await openDlg();
+  const L = await evalJs(rowFacts);
   const gate = (L || []).find((r) => r.label === 'Standin gate'), tool = (L || []).find((r) => r.label === 'Standin tool');
-  ok(drawn && !!gate && !!tool && /^Signed out/.test(gate.chip) && /^Signed in/.test(tool.chip) && /expires/.test(tool.chip),
-    '① two rows, each with its state chip in words (signed out; signed in, its expiry)', L);
-  ok(!!gate && gate.held.length === 1 && /^STANDIN_DB_URL — held back since /.test(gate.held[0]) && /its value reads as a secret/.test(gate.held[0]) && gate.heldDo.length === 1 && /Take the name out of the declaration/.test(gate.heldDo[0]) && !!tool && tool.held.length === 0,
+  ok(drawn && !!gate && !!tool && /^Signed out/.test(gate.chip) && /^Signed in/.test(tool.chip) && /expires/.test(tool.chip), '① two rows, each with its state chip in words (signed out; signed in, its expiry)', L);
+  ok(!!gate && gate.lastUsed.length === 1 && /^Last used /.test(gate.lastUsed[0]) && gate.lines.length === 1 && gate.none.length === 0 && !!tool && tool.lines.length === 5 && /^Last used /.test(tool.lastUsed[0] || ''),
+    '① r10989 MUST 2: the quiet row keeps its last use and its one line under 250 newer lines of the busy one; the busy row shows its five newest', { gate, tool });
+  ok(!!gate && gate.held.length === 1 && /^STANDIN_DB_URL — held back since /.test(gate.held[0]) && /its value reads as a secret/.test(gate.held[0]) && gate.heldDo.length === 1 && /^Take the name out of the declaration/.test(gate.heldDo[0]) && !!tool && tool.held.length === 0,
     '① the held-back name: which name, why, since when — never a value — and what the person does about it', gate);
-  ok([gate, tool].every((r) => r && r.who === 'No conversation may use it yet.' && r.choose === 1 && JSON.stringify(r.acts) === JSON.stringify(['Edit…', 'Sign-in…', 'Remove']) && r.record === 'Runs through VibeSpace’s command'),
-    '① «No conversation may use it yet.» said in words; three presses a row; «Choose…»; the record\'s title', L);
-  await shot('u4-1-list');
+  ok([gate, tool].every((r) => r && r.who === 'No conversation may use it yet.' && r.choose === 1 && JSON.stringify(r.acts) === JSON.stringify(['Edit…', 'Sign-in…', 'Remove']) && r.recTitle === 'Runs through VibeSpace’s command' && r.unread.length === 0),
+    '① «No conversation may use it yet.» said once the grants mirror is in; three presses a row; «Choose…»; the record\'s title', L);
+  await shot('u4f-1-quiet-busy');
 
   // ② THE FORM — one field refused, said beside it
   await press(`${DLG}.querySelector('.connections-declare')`, '«Declare a connection…»');
@@ -143,17 +170,59 @@ try {
   const refusedShown = await waitFor(`(() => { const s = document.querySelector('.connection-form-dialog [data-field="env"] .connection-field-said'); return !!s && !s.hidden && /VibeSpace's own names/.test(s.textContent); })()`, 8000);
   const others = await evalJs(`[...document.querySelectorAll('.connection-form-dialog .connection-field-said')].filter((s) => !s.hidden).length`);
   ok(formUp && refusedShown && others === 1, '② a field the model refuses is said BESIDE it in the model\'s words (a plain name of VibeSpace\'s own), and nowhere else', { formUp, refusedShown, others });
-  await shot('u4-2-form-refused');
 
-  // ③ THE SWITCH OFF — read-only, said
-  const off = await api('PATCH', '/api/settings', { 'connections.cliLogins': false });
+  // ③ A GRANT SAVE REFUSED — said in the grants store's own words
+  await load(); await openDlg();
+  const unplantG = plantDir(GJ);
+  try {
+    await press(`(${ROW('Standin tool')}).querySelector('.connection-who-choose')`, '«Choose…» on «Standin tool»');
+    const whoUp = await waitFor(`!!document.querySelector('.connection-who-dialog .pp-row-everyone')`, 8000);
+    await press(`document.querySelector('.connection-who-dialog .pp-row-everyone')`, 'the picker\'s «All agents» row');
+    await press(`document.querySelector('.connection-who-save')`, '«Save»');
+    const said = await waitFor(`(() => { const s = document.querySelector('.connection-who-refusal'); return !!s && !s.hidden && s.textContent.trim().length > 0; })()`, 8000);
+    const W = await evalJs(`(() => { const s = document.querySelector('.connection-who-refusal'); return { text: s ? s.textContent.trim() : null, open: !!document.querySelector('.connection-who-dialog') }; })()`);
+    ok(whoUp && said && W.text === 'Not saved: nothing changed. Press Save again.' && W.open,
+      '③ r10989 MUST 1: a grant the grants store could not write is said in ITS words («Not saved: nothing changed. Press Save again.»), the dialog left open — never «writes it again by itself»', W);
+    await shot('u4f-2-grant-refused');
+  } finally { unplantG(); }
+
+  // ④ THE RECORD NOT READ — said so on every row, never «no run»
   await load();
-  await evalJs('(() => { app._openConnections(); return true; })()');
-  const offDrawn = await waitFor(`${rowsOf}.length === 2`, 15000);
+  const unplantR = plantDir(RECF);
+  try {
+    await evalJs('(() => { app._openConnections(); return true; })()');
+    const up4 = await waitFor(`${rowsOf}.length === 2 && ${rowsOf}.every((r) => r.querySelector('.connection-record-unread'))`, 15000);
+    const U = await evalJs(rowFacts);
+    ok(up4 && U.every((r) => r.unread.length === 1 && /^The record could not be read/.test(r.unread[0]) && r.none.length === 0 && r.lines.length === 0 && r.lastUsed.length === 0),
+      '④ r10989 MUST 3: a record the hub could not read is said so on every row, in place of the record — never «No run through VibeSpace’s command yet.»', U);
+    await shot('u4f-3-record-unread');
+  } finally { unplantR(); }
+
+  // ⑤ ANOTHER DEVICE'S CHANGES — the open dialog redraws; a form a person is typing in is left as it is
+  await load(); await openDlg();
+  await press(`${DLG}.querySelector('.connections-declare')`, '«Declare a connection…»');
+  await waitFor(`!!document.querySelector('.connection-form-dialog')`, 8000);
+  await evalJs(`(() => { const i = document.querySelector('.connection-form-dialog [data-field="label"] input'); i.value = 'Half typed'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const d3 = await api('POST', '/api/connections', FX.decl('Standin third', 'vs-standin-third'));
+  const third = await waitFor(`${rowsOf}.length === 3`, 10000);
+  const g3 = await api('PUT', '/api/connections/cn-0a0a0a0a0a02/grant', { to: [{ kind: 'everyone' }], except: [] });
+  const granted = await waitFor(`(((${ROW('Standin tool')}) || document.createElement('i')).querySelector('.connection-who-words') || {}).textContent === 'All agents'`, 10000);
+  fs.appendFileSync(RECF, recLine({ at: Date.now(), connection: 'cn-0a0a0a0a0a01', conversation: CQ, verdict: 'requested' }));
+  await evalJs(`(() => { app.ws._dispatch({ type: 'connection-record' }); return true; })()`);   // the hub's frame for a new line (no content), handed to the page's own dispatch
+  const lined = await waitFor(`[...((${ROW('Standin gate')}) || document.createElement('i')).querySelectorAll('.connection-record-line')].some((e) => /asked you to look/.test(e.textContent))`, 8000);
+  const F = await evalJs(`(() => { const i = document.querySelector('.connection-form-dialog [data-field="label"] input'); return { open: !!i, value: i ? i.value : null }; })()`);
+  ok(!!d3 && d3.status === 200 && third, '⑤ r10989 S5: a connection declared by another device appears in the open dialog', d3);
+  ok(!!g3 && g3.status === 200 && granted, '⑤ a grant set by another device redraws «Who may use it» in words («All agents»)', g3);
+  ok(lined, '⑤ a record line (the record\'s frame, one re-read a second) redraws the row\'s record');
+  ok(F.open && F.value === 'Half typed', '⑤ …and the form a person is typing in is left as it is (its words kept, still open)', F);
+
+  // ⑥ THE SWITCH GOING OFF WHILE THE DIALOG IS OPEN — it redraws
+  await load(); await openDlg();
+  const off = await api('PATCH', '/api/settings', { 'connections.cliLogins': false });
+  const redrawn = await waitFor(`!!(${DLG} && ${DLG}.querySelector('.connections-off'))`, 10000);
   const O = await evalJs(`(() => { const d = ${DLG}; const vis = (e) => !!e && !e.hidden && e.getBoundingClientRect().width > 0; return { declare: vis(d.querySelector('.connections-declare')), acts: d.querySelectorAll('.connection-acts').length, choose: d.querySelectorAll('.connection-who-choose').length, said: (d.querySelector('.connections-off') || {}).textContent || '', heldDo: [...d.querySelectorAll('.connection-held-do')].map((e) => e.textContent.trim()) }; })()`);
-  ok(!!off && off.status === 200 && offDrawn && O.declare === false && O.acts === 0 && O.choose === 0 && /^With the Connections switch off/.test(O.said) && O.heldDo.length === 1 && /^Change the value VibeSpace runs with, or — once the Connections switch is on again — take the name out/.test(O.heldDo[0]),
-    '③ the switch off: the rows as they stand and its sentence; no Declare, no row press, no «Choose…» (no control that would only refuse); the held-back note names «Edit…» only after the switch is on again', O);
-  await shot('u4-3-switch-off');
+  ok(!!off && off.status === 200 && redrawn && O.declare === false && O.acts === 0 && O.choose === 0 && /^With the Connections switch off/.test(O.said) && O.heldDo.length === 1 && /^Change the value VibeSpace runs with, or — once the Connections switch is on again — take the name out/.test(O.heldDo[0]),
+    '⑥ r10989 S4: the switch going off while the dialog is open redraws it — the rows as they stand and its sentence; no Declare, no row press, no «Choose…»; the held-back note puts the value first', O);
 } catch (e) {
   ok(false, 'the scenes ran', e && e.stack);
 }

@@ -17863,7 +17863,16 @@ export default {
   "Choose…": "選択…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
   "Runs through VibeSpace’s command": "VibeSpace のコマンドを通した実行",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
   "A direct run of the tool leaves no line here.": "ツールを直接実行しても、ここには何も残りません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
-  "No line yet.": "まだ記録はありません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
+  "Not saved: nothing changed. Press Save again.": "保存されていません：何も変わっていません。もう一度「保存」を押してください。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "Who may use what could not be read: nothing was saved.": "「誰が何を使えるか」を読めませんでした：何も保存されていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "The declared connections could not be read: nothing was saved.": "宣言された接続を読めませんでした：何も保存されていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "The Connections switch was turned off meanwhile: nothing was saved.": "「接続」のスイッチがその間にオフになりました：何も保存されていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "This connection is no longer declared: nothing was saved.": "この接続はもう宣言されていません：何も保存されていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "Who may use what cannot be written right now: nothing was saved.": "「誰が何を使えるか」を今は書き込めません：何も保存されていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "Not used yet.": "まだ使われていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "Who may use it could not be read.": "「誰が使えるか」を読めませんでした。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "Who may use it is not read yet.": "「誰が使えるか」はまだ読み取っていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "The record could not be read right now.": "今は記録を読めません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
   "{when} — {who} — {verdict}": "{when} — {who} — {verdict}",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
   "A connection is a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in.": "接続とは、自分のサインインを自分のフォルダーに保持するコマンドラインツールです。VibeSpace はそのサインインをコピーも読み取りもしません。",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
   "Declare a connection…": "接続を宣言…",   // row B-2565 «Connections» U4 (lane bl-windows): the Connections dialog
