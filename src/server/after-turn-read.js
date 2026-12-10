@@ -123,12 +123,12 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
     const w = owed.get(key);
     if (!w || w.dueAt !== dueAt) return null;
     owed.delete(key);
+    const gone = goneWhy(key);
+    if (gone) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was ${gone}`); return null; }
     // B-4373 slice 1a (主开发 r10992 Q3): A MOVE YIELDS — while a 'moving' row of the holder record names this account (source or target) no
     // usage read of it starts: this owed read is not run, and the account's NEXT turn's end arms its read again (the road keeps its ONE
     // timer — test-vendor-whitelist 5c; nothing is read across a move)
     if (movingOf(key)) { log(`[after-turn-read] ${key}: its owed read yields to a conversation's move — the account's next turn's end arms it again`); return null; }
-    const gone = goneWhy(key);
-    if (gone) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was ${gone}`); return null; }
     const l = convs(key);
     if (l === null) { once('no-list', `[after-turn-read] the hub handed no conversation list — no turn can be proven over, nothing is read`); return null; }
     if (busy(key)) { log(`[after-turn-read] ${key}: its owed read is dropped — a turn of the account runs (that turn's end arms its own)`); return null; }

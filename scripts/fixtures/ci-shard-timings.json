@@ -20,6 +20,7 @@
   "1f6cd1e0a-20261202093907h-box (test-vault-job-wrapper only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "5661d5ba3-20261205132212-box (test-browser-tabs-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-browser-tabs at 5661d5ba3, before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9150 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "5dbeee46f-20261206005650-box (test-exited-by-itself-roads only: the whole suite with the three sections its twin runs, a run of one on the SECOND test machine (lane bl-chat-c, B-882d's wider gap, 主开发 r9208) — not a runner time; the next refresh replaces it)",
+  "625ef77a7-20261210053524-box (test-agy-move-resume only: the kit's machine-1 heavy-mode read, ALL PASS (24) first try — lane bl-accounts, B-4373 slice 1a, 主开发 r10995 (c) — not a runner time; the next refresh replaces it)",
   "run47822069766 (the .437 train's hosted run, read by its refresh commit b849cdd68, «500 of 501 hosted suites timed»): the 49 entries this release's file lacked (主开发 r10575, lane bl-ci, hotfix class, 2026-12-09) — the hosted heavy suites with no runner time here, 42 of them with no «· N s» on their row, so the time law would have read them red; each the train's own figure, carried word for word, no other entry touched"
  ],
  "ms": {
@@ -48,6 +49,7 @@
   "test-agents-roster-rows": 10089,
   "test-agy-attach-chrome": 10721,
   "test-agy-harness-wrappers": 14511,
+  "test-agy-move-resume": 22825,
   "test-agy-status-bar-chrome": 22030,
   "test-agy-subagent-chrome": 16607,
   "test-antigravity-session": 10242,
