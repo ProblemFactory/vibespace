@@ -187,6 +187,79 @@ console.log('§6 the live door: a real normalizer\'s new complete cards are appe
   ok(/feedLive: \(s, m\) => \{ feedLive\(s, m\); SEARCH\.noteLive\(s\); \}/.test(read('src/server/session-stdout.js')), 'session-stdout\'s ONE feedLive gate (every stdout consumer feeds through it) tells the search index');
 }
 
+console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-key moves the kept row — a hit never names an id no card holds for longer than one flush');
+{
+  const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+  const CL = require(path.join(REPO, 'src/server/card-lines.js'));
+  const J = (x) => JSON.stringify(x);
+  const W1 = read('src/search-index-worker.js'), O1 = read('src/server/search-index.js');
+  const U = '0f5e1a00-0000-4000-8000-0000000017aa', WORD = 'quokkalantern';
+  const typedScene = (sid) => {
+    const s = { backend: 'claude', backendSessionId: sid, host: '', _normEpoch: 1, _normalizer: createMessageManager('claude', 'w-rk') };
+    s._normalizer.processLive({ type: 'user', message: { role: 'user', content: `where is the ${WORD}` }, msgId: 'w-rk1', timestamp: new Date().toISOString(), _fromWebui: true });
+    s._normalizer.processLive({ type: 'frame_stamp', msg_id: 'w-rk1', cli_uuid: U });
+    const typed = s._normalizer.messages.find((m) => m.role === 'user');
+    return { s, typed, from: typed && typed.id, to: `w-rk:u:${U}` };
+  };
+  const wait = (ms) => new Promise((rr) => setTimeout(rr, ms));
+  const until = async (fn, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await wait(5); } return false; };
+  const hitOf = async (x, sid) => ((await x.search({ q: WORD })).hits || []).filter((h) => h.sid === sid).map((h) => h.uuid);
+  // ONE scene: the typed message indexed live under its hash key, then re-keyed by the hub's census and handed to the index (noteRekeys)
+  // its bound out is a MARK, never its last read (test-ci-gate-pass's census: a wait never answers with what it last read)
+  const hitUntil = async (x, sid, want, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const l = await hitOf(x, sid); if (want(l)) return l; await wait(15); } return { timedOut: ms }; };
+  const run = async ({ Mod = SI, workerFile = null, tag, green = true }) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-${tag}-`));
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, ...(workerFile ? { workerFile } : {}) });
+    const sid = `0f5e1a00-0000-4000-8000-${tag.padStart(12, '0').slice(-12)}`;
+    const T = typedScene(sid);
+    try {
+      x.noteLive(T.s);
+      const before = await hitUntil(x, sid, (l) => l.length === 1, 3000);
+      CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
+      x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
+      // a green scene waits on its fact (the new key named, up to 3 s); a red one gives the fallback its flushes (400 ms) and reads
+      const after = green ? await hitUntil(x, sid, (l) => J(l) === J([`u:${U}`]), 3000) : (await wait(400), await hitOf(x, sid));
+      return { before, after, id: T.typed.id };
+    } finally { await x.close({ final: true }); }
+  };
+  const hk = (l) => l.length === 1 && /^h:/.test(l[0]);
+  // (1) THE MOVE: the hit names the card's new key after one flush; RED (the hub hands no moves): the hit still names the hash key
+  const moved = await run({ tag: '1' });
+  const NOMOVE = MUT.load('src/server/search-index.js', editAnchor(O1, '      const moves = cur.moves || (cur.moves = []);\n', '      return;\n', 'src/server/search-index.js'), 'rk-nomove');
+  const stale = await run({ Mod: NOMOVE, tag: '2', green: false });
+  ok(hk(moved.before) && J(moved.after) === J([`u:${U}`]) && moved.id === `w-rk:u:${U}` && hk(stale.after),
+    `a typed message's kept row moves with its re-key: ${J(moved.before)} → ${J(moved.after)}; RED (no move handed): the hit still names ${J(stale.after)} — an id no card holds`, { moved, stale });
+  // (2) A MOVE THAT FAILS IS NOT SILENT: the worker refuses the move, the next flush drops the row and sends the card again under its
+  // present id; RED (the fallback left out): the hit still names the hash key
+  const REFUSE = MUT.write('src/search-index-worker.js', editAnchor(W1, "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n", "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n  throw new Error('the move refused (a suite\\'s worker)');\n", 'src/search-index-worker.js'), 'rk-refuse');
+  const fellBack = await run({ workerFile: REFUSE, tag: '3' });
+  const NOFALL = MUT.load('src/server/search-index.js', editAnchor(O1, '() => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; (cur.redo || (cur.redo = [])).push(...moves); noteLive(session); });', '() => { });', 'src/server/search-index.js'), 'rk-nofall');
+  const silent = await run({ Mod: NOFALL, workerFile: REFUSE, tag: '4', green: false });
+  ok(hk(fellBack.before) && J(fellBack.after) === J([`u:${U}`]) && hk(silent.after),
+    `a refused move falls to «drop the row, send the card again» at the next flush: ${J(fellBack.after)}; RED (the fallback left out): ${J(silent.after)} stays`, { fellBack, silent });
+  // (3) A BATCH THAT FAILS ACROSS A RE-KEY: the card's PRESENT id leaves «sent» (never kept as sent under the new key); RED (only the
+  // captured id deleted): the new key stays «sent» and no road sends the card again
+  const SLOWFAIL = MUT.write('src/search-index-worker.js', editAnchor(W1, "function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n",
+    "async function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n  if (msgs.some((m) => String(m.mid || '').includes(':h:'))) { await new Promise((r) => setTimeout(r, 300)); throw new Error('the batch refused (a suite\\'s worker)'); }\n", 'src/search-index-worker.js'), 'rk-slowfail');
+  const across = async (Mod, tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-${tag}-`));
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 0, workerFile: SLOWFAIL });
+    const T = typedScene(`0f5e1a00-0000-4000-8000-0000000017b${tag}`);
+    try {
+      x.noteLive(T.s);
+      const caught = await until(() => T.s._searchIx && T.s._searchIx.sent.has(T.from));
+      CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);   // the census moves «sent» to the new key while the batch is in flight
+      await wait(450);   // the refused batch answers 300 ms after it was asked
+      return { caught, newSent: T.s._searchIx.sent.has(T.to), oldSent: T.s._searchIx.sent.has(T.from) };
+    } finally { await x.close({ final: true }); }
+  };
+  const fair = await across(SI, '5');
+  const ONLYCAPTURED = MUT.load('src/server/search-index.js', editAnchor(O1, ', () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); })', ', () => { for (const m of out) cur.sent.delete(m.mid); })', 'src/server/search-index.js'), 'rk-captured');
+  const kept = await across(ONLYCAPTURED, '6');
+  ok(fair.caught && !fair.newSent && !fair.oldSent && kept.caught && kept.newSent,
+    `a batch refused across a re-key leaves neither key «sent» (${J(fair)}); RED (only the captured key deleted): the new key stays «sent» (${J(kept)})`, { fair, kept });
+}
+
 console.log('§7 artifacts: indexed, re-indexed on an edit, removed when the file is gone');
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-art-'));

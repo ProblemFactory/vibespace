@@ -167,8 +167,21 @@ const REKEY_HOLDERS = [
   row('session', '_searchIx', 'moved', 'the search index\'s live cursor (src/server/search-index.js): the ids it sent and walked move, so the re-keyed card is never sent as a second row', (x, from, to) => { if (x && typeof x === 'object') { MAPSET(x.sent, from, to); MAPSET(x.walked, from, to); } }),
   row('session', '_opRing', 'stable', 'the ops by their seq: the `lines` op rides the ring after the card\'s create, so a page that replays it re-keys in order'),
   row('session', '_rewindOut', 'stable', 'rewind requests by their request id'),
+  // 主开发 r11038 S2 — THE SESSION's OTHER HOLDERS, HUNTED (every SESSION_FIELDS row read; test-card-lines §7 walks a session the turn's
+  // consumers wrote): only the normalizer, the search index's cursor and the op ring hold a card id; these name the rest the ruling asked
+  row('session', '_normalizer', 'moved', 'the conversation\'s normalizer: its own fields are the rows at «mm» above'),
+  row('session', '_noticeCards', 'cannot', 'VibeSpace\'s own notices kept on the conversation (no msgId, src/notice-ring.js): card objects, never a typed message — an id there would follow card.id'),
+  row('session', '_turnOpen', 'stable', 'THE TURN\'s TRUTH (src/server/session-brain.js): record uuids and task ids'),
+  row('session', '_sbSeen', 'stable', 'the record gate: record uuids (or request ids)'),
+  row('session', '_turnBy', 'cannot', 'the turn\'s opener facts: no card id'),
+  row('session', '_convFacts', 'stable', 'the conversation facts: task ids'),
+  row('session', '_artifacts', 'cannot', 'THE ARTIFACT ROWS: lastId is the op that moved a row (a tool call\'s, an ask\'s, a page\'s id), never a typed message\'s'),
+  row('session', '_helperArtifacts', 'cannot', 'a helper\'s artifact door: tool ids'),
+  row('session', '_resetCreditAsked', 'cannot', 'THE FOR-YOU BOOKKEEPING of a wall: a limit event\'s key'),
+  row('session', '_resetCreditEvent', 'cannot', 'the limit event: its key'),
+  row('session', 'buffer', 'stable', 'the chat ring: records by webui msgId'),
   // ── the stores outside the conversation ──
-  row('store', 'search index rows', 'not-moved', 'the search index keeps a typed message\'s row under its id (src/server/search-index.js, mid): a hit read from it after a re-key names an id the conversation no longer holds — moving a kept row is a write to that store, not this follow\'s'),
+  row('store', 'search index rows', 'moved', 'the search index keeps a typed message\'s row under its record key (mid): the re-key hands the index its moves (src/server/search-index.js noteRekeys), and the next flush moves each row in the index\'s own worker (rekeyMessages; a row of the new key already standing: the old one dropped); a move that fails falls to «drop the row and send the card again» at the next flush — a hit never names an id no card holds for longer than one flush (主开发 r11038 S1 / r11060 (a))'),
   row('store', 'a page\'s id on its way to a hub door', 'not-moved', 'a rewind press or confirm (src/server/rewind-requests.js, rewind-files-door.js) carries the id the page held when it was sent: sent before the page took the `lines` op, it names the old id (target-not-found) — no alias (r10702 (b))'),
   row('store', 'the read mark', 'stable', 'the page\'s unread line is by position and time, never kept on the hub by a card id'),
   row('store', 'a For-you quote', 'stable', 'a tray answer\'s quote names its ITEM\'s id (src/artifacts.js quotedOps), never a card\'s'),
@@ -242,9 +255,11 @@ async function place(session, { ids = null, prefix = null } = {}) {
   if (ans.moved) return { placed: 0, rekeyed: 0, said: 'file-moved' };
   const pre = prefix || mm.sessionId || null, lines = {}, rekeys = [];
   const owedNow = owedIds(mm);   // 主开发 r10970 B4: the owed set taken ONCE after the wait (an ask opened meanwhile is in it), never once a line
+  const rekeyStill = !asks.some((a) => a.rekey) || rekeyOn();   // 主开发 r11038 S5: the switch READ AGAIN after the wait — turned off meanwhile, a re-key ask places nothing
   for (const [i, line] of Object.entries(ans.lines || {})) {
     const a = asks[Number(i)], card = a && mm.messageIndex && mm.messageIndex.get(a.id);
     if (!card || Number.isFinite(card.srcLine) || owedNow.has(card.id) || !Number.isInteger(line)) continue;   // it moved, is owed now or was placed meanwhile
+    if (a.rekey && !rekeyStill) continue;   // S5: the switch went off during the walk — the typed message keeps its id and no line (today's)
     card.srcLine = line;
     let id = card.id;
     if (a.rekey && pre) { const to = `${pre}:u:${a.v}`; if (rekeyCard(mm, id, to, session)) { rekeys.push({ from: id, to }); id = to; } }
@@ -252,6 +267,7 @@ async function place(session, { ids = null, prefix = null } = {}) {
   }
   const placed = Object.keys(lines).length;
   if (placed && typeof mm._emit === 'function') mm._emit({ op: 'lines', lines, ...(rekeys.length ? { rekeys } : {}) });
+  if (rekeys.length) { try { require('./search-index.js').noteRekeys(session, rekeys); } catch { } }   // 主开发 r11038 S1: the search index's kept row moves with its card
   return { placed, rekeyed: rekeys.length, said: placed ? null : 'none-held', lines, rekeys };
 }
 
