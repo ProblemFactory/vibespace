@@ -256,7 +256,7 @@ const WS_CTX_CONTRACT = [
   'harnessSetting', 'harnessDeclares', 'harnessSpawnSettings', 'cliConfigPlanB64', 'cliConfigGate', 'ownerWriteRefusal', 'rootFactsNow', // harness settings (design-harness-settings §5/§6) + the root verdict (src/server-root.js: a worktree / temp server runs no register helper)
   'sessionCounterRef', 'createSessionMessages', 'poolChooser', 'markProofStartBind',
   'SOCKETS_DIR', 'BUFFERS_DIR', 'PTY_WRAPPER', 'CHAT_WRAPPER',
-  'NODE_CMD', 'DTACH_CMD', 'CLAUDE_CMD', 'EDITOR_CMD', 'AGENT_BIN_DIR', 'PORT', 'X_ENV', 'cliCmds', // cliCmds: the spawn-time re-resolve (B-a18e)
+  'NODE_CMD', 'DTACH_CMD', 'CLAUDE_CMD', 'EDITOR_CMD', 'AGENT_BIN_DIR', 'PORT', 'X_ENV', 'cliCmds', 'toolsLanded', // cliCmds: the spawn-time re-resolve (B-a18e); toolsLanded: r11073
   'adapterRegistry', 'pty', 'path', 'fs', 'os', 'ensureDir', 'hosts', // execFileSync dropped (lane hub-sync-holds: a sync child nothing here called)
   'accounts', 'scheduleCtxSync', 'activeSessionsPayload',
   'USAGE_STATUSLINE_CMD', 'userStatuslineCmd', 'serverNotice', 'otelEnv', 'telemetry',

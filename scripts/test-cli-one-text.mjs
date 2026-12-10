@@ -538,7 +538,7 @@ console.log('§7 the wiring: routes count, the copy ships, the words are taught'
   ok((routes.match(/r\.chars = cliText\.chars\(b\.text\)/g) || []).length === 2 && gateOf(/r\.chars = cliText\.chars\(b\.why\)/.test(routes)) && verdictOf(/\.\.\.r, chars: cliText\.chars\(b\.text\)/.test(routes)), 'channels reply / compose (+ --caller) / request answer chars');
   ok(verdictOf(/chars: cliText\.chars\(item\.text\)/.test(status)), 'ask answers the stored question\'s count (a question past 500 is cut — now visible)');
   const gen = read('src/server/agent-tool-generators.js');
-  ok(gateOf(/fs\.readFileSync\(path\.join\(rootDir, 'src', 'agent-cli-text\.js'\)\)/.test(gen)) && gateOf(/path\.join\(AGENT_BIN_DIR, 'agent-cli-text\.js'\)/.test(gen)) && verdictOf(/^createCliTextCopy\(\);$/m.test(gen)), 'the boot copies src/agent-cli-text.js beside the CLIs as agent-cli-text.js');
+  ok(gateOf(/return landCopy\('agent-cli-text\.js', 'agent-cli-text\.js', /.test(gen)) && gateOf(/fs\.promises\.readFile\(path\.join\(rootDir, 'src', srcRel\)\)/.test(gen)) && verdictOf(/^createCliTextCopy\(\);$/m.test(gen)), 'the boot copies src/agent-cli-text.js beside the CLIs as agent-cli-text.js');
   ok(verdictOf(require(path.join(REPO, 'src/hosts.js')).HostManager.AGENT_TOOLS.includes('agent-cli-text.js')), 'it ships with them (AGENT_TOOLS)');
   ok(verdictOf(/^data\/bin\/agent-cli-text\.js$/m.test(read('.gitignore'))), 'the boot copy is gitignored (a generated file that is tracked dirties the tree)');
   for (const cli of ['msg', 'channels', 'ask', 'task']) {

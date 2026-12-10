@@ -3508,6 +3508,7 @@ export function installManageAgents(App, ctx = {}) {
                 const r = await fetchJson(`/api/hosts/${encodeURIComponent(selectedHost)}/agent-tools/install`, { method: 'POST' });
                 if (r?.success) showToast(t('Integration installed on {host}', { host: hostName }));
                 else if (Array.isArray(r?.notLanded) && r.notLanded.length) showToast(t('Not everything landed on {host}: {what}', { host: hostName, what: r.notLanded.join('; ') }), { type: 'error' });   // r3064 (4): what did not land there, by name
+                else if (r?.code === 'tools-landing') showToast(t('The agent tools are still being written to disk here — nothing was sent to {host}. Try again in a moment.', { host: hostName }), { type: 'error' });   // r11073 law 1
                 else showToast(r?.error || t('Install failed'), { type: 'error' });
               } catch { showToast(t('Install failed'), { type: 'error' }); }
               refresh();

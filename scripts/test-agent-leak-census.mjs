@@ -770,6 +770,7 @@ const CATALOG = {
   } },
   'server.js:deliver': { kind: 'eval', why: 'THE delivery ladder, real (conversation-deliver.js) on the scratch data dir and the scratch HOME — every spend it asks is refused by the census\'s spend ceiling, no machine is paired' },
   'server.js:AGENT_BIN_DIR': { kind: 'make', why: 'agent-tool-generators create()\'s bin dir: a scratch path (no helper is written)', make: (w) => path.join(w.root, 'agent-bin') },
+  'server.js:toolsLanded': { kind: 'make', why: 'a pick of agent-tool-generators create() (r11073): the wait for the agent tools\' landings — none is in flight in the census (no tool is written): it answers landed at once, as the hub does once they are on disk', make: () => async () => ({ ok: true, waited: 0 }) },
   'server.js:auth': { kind: 'make', why: 'THE cookie gate, real (src/auth.js) on the scratch data dir, a password set — the signed-in hub', make: (w) => { const a = new (R('src/auth.js').Auth)(w.data, {}); a.setPassword('census-' + process.pid); return a; } },
   'server.js:hosts': { kind: 'make', why: 'THE machines store (src/hosts.js), real, on the scratch data dir (no machine paired)', make: (w) => new (R('src/hosts.js').HostManager)({ dataDir: w.data }) },
   // the Task Groups' ctx sync (task-groups-wiring.js ctxSync — moved out of server.js by «make room»): two picks of ONE construction

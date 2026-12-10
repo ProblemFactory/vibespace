@@ -160,6 +160,8 @@ const STORES = Object.freeze({
   'otel-truth.write': row('write', 'usage-history/otel-truth', 'src/server/otel-ingest.js', ['create']),   // row B-360d: the stash's TRIM — a rewrite job on the store writer's thread, in order with its appends (was a renameSync on the loop)
   'otel-truth.append': row('write', 'usage-history/otel-truth', 'src/server/otel-ingest.js', ['create']),   // through the store writer (usage-cpu U4: was an appendFileSync per post)
   'otel-truth-pending.write': row('write', 'usage-history/otel-truth.pending', 'src/server/otel-ingest.js', ['create']),   // the spill: posts waiting behind the boot replay (usage-cpu U4), through the store writer
+  'agent-tools.write': row('write', 'bin/<tool>', 'src/server/agent-tool-generators.js', ['landTool']),   // B-574d (r11073): the agent tools and their module copies land through the store writer (a new file beside and a rename)
+  'agent-hooks-optout.write': row('write', '.agent-hooks-optout', 'src/server/agent-tool-generators.js', ['removeAgentHooks']),   // B-574d (r11073): the hook opt-out mark, awaited on disk before anything is removed
   'telemetry.read': row('read', 'telemetry/.instance-id', 'src/telemetry.js'),   // B-360d unit 2: the summaries' shard reads left the loop (their worker); the one read of the folder left on it is the instance id (once a life)
 });
 const NAMES = Object.freeze(Object.keys(STORES));

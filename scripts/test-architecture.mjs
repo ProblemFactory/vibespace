@@ -7209,7 +7209,7 @@ await section(async () => {
   ok(st99.length > 500 && gateOf(/CC\.call\(api \+ '\/api\/agent\/session-status'/.test(st99)) && !bare99(st99).length && gateOf(st99.includes("require('../../src/cli-call.js')")) && gateOf(st99.includes("join(__dirname, 'cli-call.js')")) && verdictOf(/CC\.cliStart\(\{ tool: 'vibespace-status'/.test(st99)),
     '§99 the GENERATED vibespace-status calls through the one call too (its template)');
   // shipped beside the CLIs: copied at boot, gitignored, in AGENT_TOOLS
-  ok(gateOf(/function createCliCallCopy\(\)[\s\S]{0,400}'src', 'cli-call\.js'[\s\S]{0,200}'cli-call\.js'\)/.test(gen99)) && gateOf(/\ncreateCliCallCopy\(\);/.test(gen99))
+  ok(gateOf(/function createCliCallCopy\(\) \{\n  return landCopy\('cli-call\.js', 'cli-call\.js', /.test(gen99)) && gateOf(/\ncreateCliCallCopy\(\);/.test(gen99))
     && gateOf((await import('node:module')).createRequire(import.meta.url)('../src/hosts.js').HostManager.AGENT_TOOLS.includes('cli-call.js')) && verdictOf(/^data\/bin\/cli-call\.js$/m.test(read('.gitignore'))), '§99 cli-call.js rides beside the CLIs: copied at boot, gitignored, in AGENT_TOOLS (every ship path carries it)');
   // CONTROLS: a bare fetch in a CLI, and the pre-lane postLong shape (an unbounded http.request), are both RED
   const mutFetch = read('data/bin/vibespace-task').replace('await CC.call(full, {', 'await fetch(full, {');

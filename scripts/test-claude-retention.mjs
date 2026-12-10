@@ -36,7 +36,7 @@ fs.rmSync(root, { recursive: true, force: true });
 fs.mkdirSync(path.join(root, 'data'), { recursive: true });
 const { HARNESS_SETTINGS, buildConfigPlan } = require(path.join(repo, 'src/harness-settings.js'));
 const { ensureCliConfig, encodePlan } = require(path.join(repo, 'src/harness-config.js'));
-require(path.join(repo, 'src/server/agent-tool-generators.js')).create({ rootDir: root, port: 0 });
+await require(path.join(repo, 'src/server/agent-tool-generators.js')).create({ rootDir: root, port: 0 }).toolsLanded();   // B-574d: the tools land off the loop — awaited, as every road that runs them does
 // the plan for ONE value of the retention row (the hooks ride the same file)
 const planFor = (days, { hooks = true } = {}) => buildConfigPlan([{ harness: 'claude', table: HARNESS_SETTINGS.claude, files: { settings: { createIfMissing: false, ...(hooks ? { hooks: { events: HARNESS_SETTINGS.claude.rows.length ? ['SessionStart', 'UserPromptSubmit', 'Stop'] : [] } } : {}) } }, values: { transcriptRetentionDays: days } }]);
 const applied = (r) => r.receipts.find((x) => x.key === 'transcriptRetentionDays');
@@ -143,7 +143,7 @@ console.log('§5 wiring pins (the 2.355.0 lesson: a pure fix without its call si
   const srv = read('server.js'), hosts = read('src/hosts.js'), wsc = read('src/ws-create.js') + read('src/spawn/ssh.js') + read('src/spawn/dial.js'), // + the transport ladders (lane dc-seams-server)
     sync = read('src/server/harness-config-sync.js');
   ok('the claude table declares transcriptRetentionDays as a cli-config row (number, default 36500 → cleanupPeriodDays, off 0)', verdictOf((() => { const r = HARNESS_SETTINGS.claude.rows.find((x) => x.key === 'transcriptRetentionDays'); return r && r.type === 'number' && r.default === 36500 && r.apply.kind === 'cli-config' && r.apply.path.join('.') === 'cleanupPeriodDays' && r.apply.off === 0 && r.apply.onUninstall === 'keep'; })()));
-  ok('server.js syncs the plan at boot, once the root facts are read (B-1425; skipped under VIBESPACE_SKIP_AGENT_HOOKS, the worktree-smoke guard)', verdictOf(/if \(!process\.env\.VIBESPACE_SKIP_AGENT_HOOKS\) rootFactsNow\(\)\.then\(\(\) => harnessConfig\.syncCliConfig\(\{ reason: 'boot' \}\)\)\.catch\(/.test(srv)));
+  ok('server.js syncs the plan at boot, once the root facts are read (B-1425; skipped under VIBESPACE_SKIP_AGENT_HOOKS, the worktree-smoke guard)', verdictOf(/if \(!process\.env\.VIBESPACE_SKIP_AGENT_HOOKS\) rootFactsNow\(\)\.then\(\(\) => toolsLanded\([^)]*\)\)\.then\(\(t\) => \(t\.ok \? harnessConfig\.syncCliConfig\(\{ reason: 'boot' \}\)/.test(srv)));
   ok('…and the sync itself asks THE ROOT VERDICT first (src/server-root.js — a worktree / temp server never writes the real HOME; lane hook-root-guard)', gateOf(/const refused = refusalNow\(\);\n\s*if \(refused\) \{ if \(typeof refuseOwnerWrite === 'function'\) refuseOwnerWrite\(\); else log\(`\[cli-config\] skipped/.test(sync)) && verdictOf(/hookRegistrationSafe\(\) \? null :/.test(sync)));
   ok('server.js re-syncs on a settings write through the ONE diff hook', gateOf(/harnessConfig\.onSettingsWrite\(next, prev\);/.test(srv)) && verdictOf(/cliConfigKeys\(\)\.some\(\(k\) => n\[k\] !== p\[k\]\)\) landing = syncCliConfig/.test(sync)));
   ok('server.js exports no literal-key retention reader any more (claudeKeepDays gone)', !/claudeKeepDays|ensureClaudeRetention|syncClaudeRetention/.test(srv));

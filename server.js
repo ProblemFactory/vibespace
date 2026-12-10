@@ -444,7 +444,7 @@ const diskPressure = require('./src/server/disk-pressure-watch.js').create({ get
 diskPressure.start();
 const {
   AGENT_BIN_DIR, EDITOR_DIR, EDITOR_CMD, STATUS_CMD, USAGE_STATUSLINE_CMD, HOOK_CMD,
-  createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd,
+  createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd, toolsLanded,   // r11073: the roads that run the agent tools wait for their landings
   ensureAgentHooks, stripAgentHookEntries, removeAgentHooks, hookRegistrationSafe, ownerWriteRefusal, refuseOwnerWrite, rootRecovery, rootFactsNow, onRootLanded, // B-1425: the root facts a caller that can wait awaits
   agentHooksStatus, optOutMarkNow, // B-f276 (s1126): the opt-out mark by the store-read law — 'opted-out' | 'not' | { unread } (was an existsSync)
 } = require('./src/server/agent-tool-generators.js').create({ rootDir: __dirname, port: PORT, onHookFileCreated: (ev) => hooksLate.noteCreated(ev), applyThisMachine: (o) => harnessConfig.applyThisMachine(o), homeRead: (fn, ms, opts) => harnessConfig.homeRead(fn, ms, opts) }); // B-ddf3 u2 line 1: this machine's hooks through the shipped helper
@@ -489,7 +489,7 @@ async function checkAgentHookHealth() {
   try {
     if (!hookRootWatch.probeMayRun() || !integrationEnabled() || optOutMarkNow() !== 'not') return; // verify r2 ①: an unjudgeable root arms the backoff re-judge, never a silent return
     const scriptMissing = !fs.existsSync(HOOK_CMD);
-    if (scriptMissing) { try { createHookHelper(); } catch {} }
+    if (scriptMissing) { try { createHookHelper(); } catch {} await toolsLanded({ why: 'the hook health check' }); }   // r11073: the script lands off the loop — read after it
     const st = await agentHooksStatus();   // r2345: read off the loop, through the runner's guard — an unread file is no verdict (skipped below)
     for (const [key, info] of Object.entries(st)) {
       if (!info || typeof info !== 'object' || !('installed' in info)) continue; // hookPath/optedOut fields
@@ -627,7 +627,7 @@ if (typeof persistenceRouter.onSettingsLift === 'function') persistenceRouter.on
 // restart, or an imported config bundle carrying it, converges here.
 rootFactsNow().then(syncHookRegistration).catch((e) => console.warn('[integration] hook registration at boot failed:', e && e.message));   // B-1425: the boot's registration waits for the root's first read (off the loop, bounded) — never an empty cache
 // CLI-CONFIG PLAN AT BOOT (design-harness-settings §5): every cli-config row of every harness (claude transcriptRetentionDays → cleanupPeriodDays, codex historyPersistence → [history] persistence) is written on THIS machine through the CAS writers — guarded by hookRegistrationSafe() inside (a /tmp worktree server never writes the real HOME) and by the smoke belt here; remote machines get the same plan as VIBESPACE_CLI_CONFIG on install / spawn (hosts.js, ws-create.js)
-if (!process.env.VIBESPACE_SKIP_AGENT_HOOKS) rootFactsNow().then(() => harnessConfig.syncCliConfig({ reason: 'boot' })).catch((e) => console.warn('[cli-config] the boot sync failed:', e && e.message));   // B-1425: after the first read
+if (!process.env.VIBESPACE_SKIP_AGENT_HOOKS) rootFactsNow().then(() => toolsLanded({ why: 'the boot\'s CLI-config sync' })).then((t) => (t.ok ? harnessConfig.syncCliConfig({ reason: 'boot' }) : console.warn(`[cli-config] the boot sync was not run: ${t.why}`))).catch((e) => console.warn('[cli-config] the boot sync failed:', e && e.message));   // B-1425: after the first read
 // Health probe: catches MID-RUN poisoning (the 2.225.1 incident class) that
 // boot-time registration can't — self-heals + notifies. 60s in, then 6h.
 setTimeout(() => rootFactsNow().then(checkAgentHookHealth).catch((e) => console.warn('[integration] hook health probe failed:', e && e.message)), 60000).unref();   // B-1425: the probe awaits the facts
@@ -1258,6 +1258,7 @@ setTimeout(() => { try { const n = exitProxy.reconcileAsks(); if (n) console.log
 const { exitAgentSession, remoteFs, sshKey,
 } = require('./src/server/exit-routes.js').create({
   app, rootDir: __dirname, AGENT_BIN_DIR, activeSessions, auth, wss, WS_OPEN,
+  toolsLanded,   // r11073: the tools install on a paired machine ships a whole set
   bcastAll: (...a) => bcastAll(...a),
   integrationEnabled: (...a) => integrationEnabled(...a),
   unpairDialDevice: (...a) => unpairDialDevice(...a),
@@ -1364,7 +1365,7 @@ const wsApi = registerWsHandler(wss, {
   harnessSetting, harnessDeclares, harnessSpawnSettings, cliConfigPlanB64, cliConfigGate: () => harnessConfig.startGate(), ownerWriteRefusal: refuseOwnerWrite, rootFactsNow, // (B-ddf3 u2 line 1: the spawn gate) harness settings (design-harness-settings §5/§6)
   sessionCounterRef, createSessionMessages,
   SOCKETS_DIR, BUFFERS_DIR, PTY_WRAPPER, CHAT_WRAPPER,
-  NODE_CMD, DTACH_CMD, CLAUDE_CMD, EDITOR_CMD, AGENT_BIN_DIR, PORT, X_ENV, cliCmds,
+  NODE_CMD, DTACH_CMD, CLAUDE_CMD, EDITOR_CMD, AGENT_BIN_DIR, PORT, X_ENV, cliCmds, toolsLanded,   // r11073: a new CLI waits for the agent tools' landings
   adapterRegistry, pty, path, fs, os, ensureDir, hosts,
   accounts, scheduleCtxSync, activeSessionsPayload, serverNotice,
   getExitProxy: () => { try { return exitProxy; } catch { return null; } }, // verify-r2 A3-r2 / ask-a: the kill path ends a dead conversation's pairs + asks
