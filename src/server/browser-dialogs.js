@@ -627,10 +627,36 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     })();
     return e.enabling;
   }
-  async function enable(w, e) {
+  /** A tab's Page.enable, then its hooks. B-23e3 THE ENABLE, OWED (主开发 r10977 / r10978): the tab's FIRST enable is the owed option's
+   *  SECOND named site — a held first load can leave it unanswered in place of the arm's own calls (box row 2921). At its bound the entry
+   *  stays, the tab is said HELD as before, and the re-ask goes out after reEnableMs AS BEFORE: a plain call under its bound, never owed (it
+   *  is what brings back a tab whose first enable was lost for good). The tab is enabled ONCE, by whichever answer comes first, and goes on
+   *  at once to its arm; a later answer finds it enabled and does nothing. Nothing waits on the owed answer: the promise this returns settles
+   *  at the answer or at the owed moment (track's `enabling`, which the socket's ready awaits). Its ends are the arm's (owedGone). */
+  async function enable(w, e, { reask = false } = {}) {
     if (w.kernel) await armSurfaces(w, e); // lane browser-surfaces: ① VibeSpace.enable ② listSurfaces — before Page.enable (a held page's enable never answers; its surfaces still list)
-    const en = await call(w, 'Page.enable', {}, e.sid, enableTimeoutMs);
+    if (reask) return enableAnswered(w, e, await call(w, 'Page.enable', {}, e.sid, enableTimeoutMs), { reask: true });
+    let heard = null; const heardP = new Promise((r) => { heard = r; });
+    call(w, 'Page.enable', {}, e.sid, enableTimeoutMs, { owed: { tid: e.targetId, on: () => { enableOwed(w, e); heard(); } } })
+      .then((en) => enableAnswered(w, e, en, { reask: false }))
+      .catch((err) => say('enable:' + (err && err.message), `${w.profileId}: a tab's enable road failed — ${err && err.message}`))
+      .finally(() => heard());
+    return heardP;
+  }
+  /** r10978: the first enable got no answer within its bound — OWED: said held at once (as a timeout was), the re-ask scheduled as before */
+  function enableOwed(w, e) {
+    e.enableOwed = { at: now() };
+    if (!(w.state === 'open' && w.targets.get(e.targetId) === e) || e.enabled) return;
+    heldAtBound(w, e);
+    if (w.readySeen) emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: 'owed', hook: true });   // the tab's passkey fact moved («arm-owed»): its live view reads it again
+  }
+  /** An enable's answer (the owed first's, or a re-ask's): ENABLED ONCE (r10978) — today's success road; a timeout (a re-ask's only) keeps
+   *  the tab held and asks again as before; an error or «gone» does nothing (never «failed», no hold) */
+  async function enableAnswered(w, e, en, { reask = false } = {}) {
+    if (!reask) e.enableOwed = null;
     if (en && !en.timeout && !en.error) {
+      if (e.enabled) return;   // r10978: the later answer finds the tab enabled and does nothing
+      if (reask && e.enableOwed) owedGone(w, (o) => o.tid === e.targetId && o.method === 'Page.enable', 'gone: the tab was enabled by its re-ask (superseded)');   // r10978: at most ONE owed entry a tab — the first enable's late answer is harmless, never waited for
       const was = e.heldAt;
       e.enabled = true; e.heldAt = 0;
       armPasskey(w, e);
@@ -641,16 +667,19 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         try { const ft = await call(w, 'Page.getFrameTree', {}, e.sid, 1500); const lid = ft && ft.result && ft.result.frameTree && ft.result.frameTree.frame ? ft.result.frameTree.frame.loaderId : ''; if (lid && !e.docId) e.docId = String(lid); seedChildFrames(e, ft && ft.result ? ft.result.frameTree : null); } catch { /* unknown ⇒ the same document */ } }
       return;
     }
-    if (en && en.timeout && w.state === 'open' && w.targets.get(e.targetId) === e) {
-      // measured: a tab whose dialog opened before this socket was enabled never answers Page.enable — nothing in
-      // VibeSpace can see or answer that dialog; the page is HELD (the unresponsive fact, the user's Restart)
-      if (!e.heldAt) { e.heldAt = now(); w.rowJudged = JSON.stringify(rowFact(w.profileId, w) || null); emit({ kind: 'held', profileId: w.profileId, targetId: e.targetId }); }
-      // lane browser-held-not-hung: the hold is RE-JUDGED at every re-ask — an `ok` that aged past OK_RECENT_MS moves the
-      // verdict without any event of its own (the panel row's digest is re-published only when the row's fact moved)
-      else { const row = JSON.stringify(rowFact(w.profileId, w) || null); emit(row !== w.rowJudged ? { kind: 'stuck', profileId: w.profileId, why: 'held-rejudged' } : { kind: 'held-rejudged', profileId: w.profileId, targetId: e.targetId }); w.rowJudged = row; }
-      e.reEnable = setTimeout(() => { e.reEnable = null; if (w.state === 'open' && w.targets.get(e.targetId) === e && !e.enabled) enable(w, e); }, reEnableMs);
-      if (e.reEnable.unref) e.reEnable.unref();
-    }
+    if (en && en.timeout && !e.enabled && w.state === 'open' && w.targets.get(e.targetId) === e) heldAtBound(w, e);
+  }
+  /** A tab's enable past its bound: HELD (said once, re-judged at each re-ask) and asked again after reEnableMs — the release's road, now
+   *  reached by the first enable's owed moment and by a re-ask's timeout */
+  function heldAtBound(w, e) {
+    // measured: a tab whose dialog opened before this socket was enabled never answers Page.enable — nothing in
+    // VibeSpace can see or answer that dialog; the page is HELD (the unresponsive fact, the user's Restart)
+    if (!e.heldAt) { e.heldAt = now(); w.rowJudged = JSON.stringify(rowFact(w.profileId, w) || null); emit({ kind: 'held', profileId: w.profileId, targetId: e.targetId }); }
+    // lane browser-held-not-hung: the hold is RE-JUDGED at every re-ask — an `ok` that aged past OK_RECENT_MS moves the
+    // verdict without any event of its own (the panel row's digest is re-published only when the row's fact moved)
+    else { const row = JSON.stringify(rowFact(w.profileId, w) || null); emit(row !== w.rowJudged ? { kind: 'stuck', profileId: w.profileId, why: 'held-rejudged' } : { kind: 'held-rejudged', profileId: w.profileId, targetId: e.targetId }); w.rowJudged = row; }
+    e.reEnable = setTimeout(() => { e.reEnable = null; if (w.state === 'open' && w.targets.get(e.targetId) === e && !e.enabled) enable(w, e, { reask: true }); }, reEnableMs);   // r10978: the re-ask as today, a plain call under its bound
+    if (e.reEnable.unref) e.reEnable.unref();
   }
   function onMessage(w, d) {
     let m; try { m = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch { return; }
@@ -2326,7 +2355,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  answered the setup; said for as long as that lasts), or its arm FAILED with the browser's error; null = neither (UNKNOWN_TEXT's
    *  «started before» stays the tab whose hook never armed for that reason) */
   function unarmedWhy(tabs) {
-    if (tabs.some((e) => !e.pk.armed && e.pk.arming && e.pk.armOwed)) return PK.ARM_OWED;
+    if (tabs.some((e) => !e.pk.armed && ((e.pk.arming && e.pk.armOwed) || (e.enableOwed && !e.enabled)))) return PK.ARM_OWED;   // r10978: the enable is the setup's first step
     if (tabs.some((e) => !e.pk.armed && !e.pk.arming && e.pk.armFailed)) return PK.ARM_FAILED;
     return null;
   }
@@ -3443,6 +3472,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (e && e.pk && e.pk.armDone && !e.pk.armed && !e.pk.arming && e.pk.armGone) return done({ armed: false, gone: true, why: 'not armed: its session with the browser ended while the arm was out (gone, nothing refused; it is armed again when the tab attaches again)' });   // B-23e3 (r10966 T1): gone is never «failed»
         if (e && e.pk && e.pk.armDone && !e.pk.armed && !e.pk.arming) return done({ armed: false, why: 'the arm failed (nothing arms this tab again until it attaches again)' });   // r9875 (b): no wait that cannot be won
         if (e && e.pk && e.pk.arming && e.pk.armOwed) return done({ armed: false, owed: true, why: 'not armed yet: the browser has not answered (the arm is owed; it goes on when the browser answers)' });   // B-23e3 (r10891, line 8): an OWED arm is answered at once — never held to the bound as if still pairing
+        if (e && e.enableOwed && !e.enabled) return done({ armed: false, owed: true, why: 'not armed yet: the browser has not answered its enable (owed; the tab goes on at its answer)' });   // B-23e3 (r10978): no wait that cannot be won
         if (now() - t0 >= bound) return done({ armed: false, why: e && e.pk && e.pk.armed ? 'the bound (armed, its arm not ended: the pairing or the pending list still out)' : e ? 'the bound (attached, not armed)' : 'the bound (never attached)' });
         const t = setTimeout(look, 10); if (t.unref) t.unref();
       };

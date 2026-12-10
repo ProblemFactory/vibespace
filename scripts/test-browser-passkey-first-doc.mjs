@@ -133,7 +133,7 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     }
     return { FakeWS, log, push: (o) => cur.h.message(JSON.stringify(o)), sock: () => cur };
   }
-  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, enableTimeoutMs = null /* r10648 (4) */, leftMax = null /* B-97ae round 2 */, names = null /* r9274: each holder's own tabs (browserKey → tab ids, read at each ask: a leg may name a tab the person's later) */ } = {}) {
+  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, enableTimeoutMs = null /* r10648 (4) */, reEnableMs = null /* r10978: the held tab's re-ask */, leftMax = null /* B-97ae round 2 */, names = null /* r9274: each holder's own tabs (browserKey → tab ids, read at each ask: a leg may name a tab the person's later) */ } = {}) {
     const world = { sockets: 0, refuse: false, pending: [], print, two, said: [], ended: [] /* ⑨r10: forYou.ended */, H: { human: holders !== 'agent', agent: holders !== 'human' } };
     const f = sock2(world);
     let clock = 1_000_000;
@@ -142,7 +142,7 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
       browserOf: () => ({ state: 'ready', launch: 'attach', displaySession: { id: 'da-0000x2', display: ':1' }, ...(hostId ? { hostId } : {}) }), setFor: (bk) => (bk === CK ? { attachments: [{ profileId: PID }] } : null), ephemeralFor: () => null };
     const holdersOf = () => [...(world.H.agent ? [{ browserKey: CK, sessionId: 's-c', ephemeral: false }] : []), ...(world.H.human ? [{ browserKey: HK, sessionId: null, ephemeral: false, human: true, input: 'user' }] : [])];
     const passkeys = store ? { read: () => store.file, write: (o) => { store.file = JSON.parse(JSON.stringify(o)); }, cipher: store.cipher } : null;
-    const mkD = () => { const d = require(modPath || path.join(REPO, 'src/server/browser-dialogs.js')).create({ keeper, WebSocketImpl: f.FakeWS, log: { warn: (l) => world.said.push(String(l)), log() {} }, now: () => clock, holdersOf, ...(drainMs != null ? { drainMs } : {}), ...(beatMs != null ? { holdBeatMs: beatMs } : {}), ...(holdMaxMs != null ? { holdMaxMs } : {}), ...(callTimeoutMs != null ? { callTimeoutMs } : {}), ...(enableTimeoutMs != null ? { enableTimeoutMs } : {}), ...(leftMax != null ? { leftMax } : {}), leaseCountOf: () => holdersOf().length, passkeys,
+    const mkD = () => { const d = require(modPath || path.join(REPO, 'src/server/browser-dialogs.js')).create({ keeper, WebSocketImpl: f.FakeWS, log: { warn: (l) => world.said.push(String(l)), log() {} }, now: () => clock, holdersOf, ...(drainMs != null ? { drainMs } : {}), ...(beatMs != null ? { holdBeatMs: beatMs } : {}), ...(holdMaxMs != null ? { holdMaxMs } : {}), ...(callTimeoutMs != null ? { callTimeoutMs } : {}), ...(enableTimeoutMs != null ? { enableTimeoutMs } : {}), ...(reEnableMs != null ? { reEnableMs } : {}), ...(leftMax != null ? { leftMax } : {}), leaseCountOf: () => holdersOf().length, passkeys,
       tabsOf: ({ browserKey }) => (names ? (names[browserKey] || []).slice() : browserKey === HK || browserKey === CK ? (two ? ['T1', 'T2'] : ['T1']) : []), rearmMs, forYou: { add: (pid, it) => { const same = it.itemKey ? items.findIndex((x) => x.itemKey === it.itemKey) : -1; if (same >= 0) { items[same] = { ...it, status: 'open', id: items[same].id }; return items[same].id; } items.push({ ...it, status: 'open', id: 'todo-' + (items.length + 1) }); return 'todo-' + items.length; } /* B-97ae round 2: the store's identity — an itemKey re-file is the same item, reopened */, resolve: (id) => { (world.resolved = world.resolved || []).push(id); const x = items.find((i) => i.id === id); if (x) x.status = 'done'; }, sweep: (prefix) => { (world.swept = world.swept || []).push(prefix); return 0; }, ended: (id, fact) => world.ended.push({ id, fact }) } }); d.onChange((ev) => events.push(ev)); return d; };
     let D = mkD();
     const lease = async (ev) => { const out = []; for (const fn of listeners) { const r = fn(ev); if (r && typeof r.then === 'function') out.push(r); } await Promise.allSettled(out); };
@@ -602,16 +602,17 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
     };
     const census = (src) => {
       const body0 = src.indexOf('  async function armHook(w, e, sid) {'), body1 = src.indexOf('\n  }\n', body0);
+      const en0 = src.indexOf('  async function enable(w, e, { reask = false } = {}) {'), en1 = src.indexOf('\n  }\n', en0);   // r10978: the enable's own site
       let all = 0; const sites = [];
       for (const m of src.matchAll(/(^|[^\w.$])call\(\s*w\s*,/g)) {
         const at = m.index + m[1].length;
         if (src.slice(Math.max(0, at - 9), at) === 'function ') continue;   // the definition itself
         all++;
         const a = argsAt(src, src.indexOf('(', at));
-        if (a && a.length >= 6) sites.push({ inArm: at > body0 && at < body1, sixth: a[5].replace(/\s+/g, ' ').slice(0, 60) });
+        if (a && a.length >= 6) sites.push({ inArm: at > body0 && at < body1, inEnable: en0 >= 0 && at > en0 && at < en1, method: a[1], sixth: a[5].replace(/\s+/g, ' ').slice(0, 60) });
       }
       const body = body0 >= 0 && body1 > body0 ? src.slice(body0, body1) : '';
-      return { all, sites: sites.length, inArm: sites.filter((x) => x.inArm).length, sixth: sites.map((x) => x.sixth), uses: [...src.matchAll(/\barmCall\('([\w.]+)'/g)].map((m) => m[1]), usesInArm: [...body.matchAll(/\barmCall\('([\w.]+)'/g)].length };
+      return { all, sites: sites.length, inArm: sites.filter((x) => x.inArm).length, inEnable: sites.filter((x) => x.inEnable && x.method === "'Page.enable'").length, sixth: sites.map((x) => x.sixth), uses: [...src.matchAll(/\barmCall\('([\w.]+)'/g)].map((m) => m[1]), usesInArm: [...body.matchAll(/\barmCall\('([\w.]+)'/g)].length };
     };
     const PUT = "    const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid);";
     const cs = census(DSO);
@@ -620,8 +621,8 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
       byName: census(anchored(DSO, PUT, "    const ow = { owed: { tid: e.targetId, on: () => {} } };   // RED: the option through a name\n    const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid, callTimeoutMs, ow);", 'owed: another caller, by name')).sites,
       ownLine: census(anchored(DSO, PUT, "    const iso = await call(w, 'Page.createIsolatedWorld', { frameId: fid, worldName: w.pkWorld }, sid, callTimeoutMs,\n      { owed: { tid: e.targetId, on: () => {} } });   // RED: the option on a line of its own", 'owed: another caller, own line')).sites,
     };
-    ok(cs.sites === 1 && cs.inArm === 1 && cs.usesInArm === 4 && JSON.stringify(cs.uses) === JSON.stringify(['Runtime.addBinding', 'Page.addScriptToEvaluateOnNewDocument', 'Page.addScriptToEvaluateOnNewDocument', 'Runtime.enable']) && cs.all > 50 && csR.literal === 2 && csR.byName === 2 && csR.ownLine === 2,
-      `B-23e3 THE OWED ARM (r10891 (a), r10966 T2) THE CALLERS COUNTED: of the watch's ${cs.all} call sites, read whole, ONE passes a sixth argument (the owed option) — armHook's armCall, which carries the arm's four calls in order; every other caller keeps its bound and drops a late answer. RED «another owed caller», written as a literal, through a name, on a line of its own: two sites each — a new one must be named here`, { cs, csR });
+    ok(cs.sites === 2 && cs.inArm === 1 && cs.inEnable === 1 && cs.usesInArm === 4 && JSON.stringify(cs.uses) === JSON.stringify(['Runtime.addBinding', 'Page.addScriptToEvaluateOnNewDocument', 'Page.addScriptToEvaluateOnNewDocument', 'Runtime.enable']) && cs.all > 50 && csR.literal === 3 && csR.byName === 3 && csR.ownLine === 3,
+      `B-23e3 THE OWED ARM (r10891 (a), r10966 T2, r10978) THE CALLERS COUNTED: of the watch's ${cs.all} call sites, read whole, TWO pass a sixth argument (the owed option), each named — enable()'s first Page.enable, and armHook's armCall, which carries the arm's four calls in order; every other caller keeps its bound and drops a late answer. RED «another owed caller», written as a literal, through a name, on a line of its own: three sites each — a new one must be named here`, { cs, csR });
     // (b) THE COMMIT DURING THE OWED WAIT: the hook script owed; the tab commits meanwhile (remembered: the arm is still out); at the answer the
     // arm goes on — its reach finds no hook in the running document and puts it in itself (the late road, its late mark true), then the
     // remembered commit's road runs on the same document: ONE reporter put there (the mark at the put). RED: the mark at the put cut — two
@@ -752,7 +753,7 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
       'B-23e3 THE OWED ARM (r10891 (6), (c)) THE WORDS OF AN OWED ARM: the status, cancel, a verb\'s block and the status route say «the browser has not answered the setup of its watch there» — never «started before»; the person\'s line in en, zh and ja (r1228\'s form, no button); once the arm lands the state is «none»', { d, dw });
     ok(d.fv.why === PK.ARM_FAILED && PK.passkeyBlock(d.fv).text === PK.ARM_FAILED_TEXT && !!d.fperson && d.fperson.why === PK.ARM_FAILED && r1228(fw) && d.fdoor.armed === false && /the arm failed/.test(String(d.fdoor.why)) && d.fsaid,
       'B-23e3 THE OWED ARM (r10891 (7)) AN ARM THE BROWSER REFUSED says «arm-failed» — the watch could not be set up there (the agent\'s words, the person\'s in en, zh and ja); the door answers «the arm failed» at once; the journal names the refused call', { fv: d.fv, fw, fdoor: d.fdoor });
-    const dR = await legD(MO.write('src/server/browser-dialogs.js', anchored(DSO, '    if (tabs.some((e) => !e.pk.armed && e.pk.arming && e.pk.armOwed)) return PK.ARM_OWED;\n    if (tabs.some((e) => !e.pk.armed && !e.pk.arming && e.pk.armFailed)) return PK.ARM_FAILED;\n', '    /* RED: the release — no known cause */\n', 'owed: no cause'), 'owed-no-cause'));
+    const dR = await legD(MO.write('src/server/browser-dialogs.js', anchored(DSO, '    if (tabs.some((e) => !e.pk.armed && ((e.pk.arming && e.pk.armOwed) || (e.enableOwed && !e.enabled)))) return PK.ARM_OWED;   // r10978: the enable is the setup\'s first step\n    if (tabs.some((e) => !e.pk.armed && !e.pk.arming && e.pk.armFailed)) return PK.ARM_FAILED;\n', '    /* RED: the release — no known cause */\n', 'owed: no cause'), 'owed-no-cause'));
     ok(!dR.v.why && PK.passkeyBlock(dR.v).text === PK.UNKNOWN_TEXT && dR.cancel.text === PK.UNKNOWN_TEXT && !dR.fv.why,
       'B-23e3 THE OWED ARM RED «the release\'s words»: an owed arm and a refused one are told «it started before VibeSpace could watch them» — untrue of both', { v: dR.v, cancel: dR.cancel, fv: dR.fv });
     // r10966 T3: THE LINE SPEAKS OF THE TAB IT IS ABOUT — a web page unarmed for no known cause (its attach refused) beside a blank popup whose
@@ -792,6 +793,91 @@ console.log('B-23e3: the passkey hook and a page\'s first document (moved from t
       X.D.shutdown();
       ok(before === PK.ARM_FAILED && after.state === 'none' && !after.why && door.armed === true,
         'B-23e3 THE OWED ARM (r10966 T5): THE RE-ATTACH CLEARS THE CAUSE — a refused arm says «arm-failed»; attached again on a new socket where the browser takes the setup, the tab is armed and says no cause, and the door answers armed', { before, after, door });
+    }
+
+    // ── B-23e3 THE ENABLE, OWED (主开发 r10977 / r10978): box row 2921 read the other half of the held first load's race — the tab's FIRST
+    // Page.enable unanswered in place of the arm's own calls. The first enable is owed (the second named site): at its bound the tab is said
+    // HELD, the door and the socket's ready answer at once, the cause is «arm-owed»; at its answer the tab is enabled ONCE and goes on at once
+    // to its arm. The re-ask stays as before (a plain call under its bound, after reEnableMs): whichever answer comes first enables, the later
+    // one does nothing, and the first's entry is answered «gone» when the re-ask enabled the tab (at most one owed entry a tab)
+    const enWorld = (modPath, o = {}) => world2({ holders: 'agent', print: false, callTimeoutMs: BOUND, enableTimeoutMs: BOUND, ...o, ...(modPath ? { modPath } : {}) });
+    const enables = (X) => X.f.log.filter((m) => m.sessionId === 'S-T1' && m.method === 'Page.enable').length;
+    const holdEnables = (X, which) => { let n = 0; X.world.held = []; X.world.onSend = (m) => { if (m.sessionId === 'S-T1' && m.method === 'Page.enable') { n++; X.world.hold = which.has(n) ? new Set(['Page.enable']) : null; } else X.world.hold = null; }; return () => n; };
+    const E_OWED = "call(w, 'Page.enable', {}, e.sid, enableTimeoutMs, { owed: { tid: e.targetId, on: () => { enableOwed(w, e); heard(); } } })";
+    // E1 THE LATE FIRST ANSWER ENABLES AT ONCE (the re-ask far off): held and «arm-owed» at the bound, the door and the ready at once; at the
+    // answer enabled, the hold cleared, the arm begun — ONE Page.enable sent. RED: the release (the first enable under its bound, dropped)
+    const legE1 = async (modPath, wait = 2000) => {
+      const X = enWorld(modPath); holdEnables(X, new Set([1]));
+      const evs = []; X.D.onChange((ev) => evs.push(ev));
+      const ready = X.D.arm(PID).then(() => 'answered');
+      await until2(() => { const t = X.w() && X.w().targets.get('T1'); return !!t && (!!t.enableOwed || !!t.heldAt); }, 2000);
+      const t0 = X.w().targets.get('T1');
+      const atOwed = { owed: !!t0.enableOwed, held: !!t0.heldAt, entries: X.w().owed.size, methods: [...X.w().owed.values()].map((o) => o.method).join(','), cause: X.D.passkeyIn(PID, null).why || null };
+      const readyV = await Promise.race([ready, sleep2(300).then(() => 'waited')]);
+      const door = await Promise.race([X.D.whenArmed(PID, 'T1', { ms: 60000 }), sleep2(300).then(() => ({ waited: true }))]);
+      X.world.onSend = null; X.world.hold = null; X.world.held.splice(0).forEach((f) => f());   // the first enable's answer comes
+      await until2(() => { const t = X.w().targets.get('T1'); return !!t && t.enabled && !!t.pk.armDone && !t.pk.arming; }, wait);
+      const t = X.w().targets.get('T1');
+      const out = { atOwed, readyV, door, enabled: !!t.enabled, held: !!t.heldAt, armed: !!t.pk.armed, enables: enables(X), heldSaid: evs.some((ev) => ev.kind === 'held' && ev.targetId === 'T1'), cleared: evs.some((ev) => ev.kind === 'held-cleared' && ev.targetId === 'T1'), left: X.w().owed.size };
+      X.D.shutdown();
+      return out;
+    };
+    const e1 = await legE1(null);
+    ok(e1.atOwed.owed && e1.atOwed.held && e1.atOwed.entries === 1 && e1.atOwed.methods === 'Page.enable' && e1.atOwed.cause === PK.ARM_OWED && e1.readyV === 'answered' && e1.door.owed === true && /its enable/.test(String(e1.door.why)) && e1.enabled && !e1.held && e1.armed && e1.enables === 1 && e1.heldSaid && e1.cleared && e1.left === 0,
+      'B-23e3 THE ENABLE, OWED (r10978) — the first enable held past its bound: the tab is said HELD and «arm-owed», the ready and the door answer at once («not armed yet: the browser has not answered its enable»); at its late answer the tab is enabled at once — the hold cleared, the arm begun and armed — with ONE Page.enable sent', e1);
+    const e1R = await legE1(MO.write('src/server/browser-dialogs.js', anchored(DSO, E_OWED, "call(w, 'Page.enable', {}, e.sid, enableTimeoutMs) /* RED: the release — the first enable dropped at its bound */", 'enable: dropped'), 'enable-dropped'), 300);
+    ok(e1R.held && !e1R.enabled && !e1R.armed,
+      'B-23e3 THE ENABLE RED «the release: dropped at its bound» (r10978): the first enable\'s late answer meets no entry — the tab stays held and unarmed until a re-ask thirty seconds later (a popup\'s ask in that time unseen)', e1R);
+    // E2 THE RE-ASK's ANSWER ENABLES WHERE THE FIRST NEVER COMES: the re-ask (a plain call) answers, the tab is enabled and armed, the first's
+    // entry answered «gone» (no owed entry left); the first's late answer then does nothing
+    {
+      const X = enWorld(null, { reEnableMs: 60 }); const nOf = holdEnables(X, new Set([1]));
+      X.D.arm(PID);
+      await until2(() => { const t = X.w() && X.w().targets.get('T1'); return !!t && t.enabled && !!t.pk.armDone && !t.pk.arming; }, 2000);
+      const t = X.w().targets.get('T1');
+      const e2 = { enabled: !!t.enabled, armed: !!t.pk.armed, enables: nOf(), left: X.w().owed.size, owedCause: !!t.enableOwed };
+      X.world.onSend = null; X.world.hold = null; X.world.held.splice(0).forEach((f) => f());   // the first enable's late answer
+      await sleep2(30);
+      e2.prompts = X.f.log.filter((m) => m.sessionId === 'S-T1' && m.method === 'Page.setInterceptFileChooserDialog').length;
+      e2.bindings = X.f.log.filter((m) => m.sessionId === 'S-T1' && m.method === 'Runtime.addBinding').length;
+      X.D.shutdown();
+      ok(e2.enabled && e2.armed && e2.enables === 2 && e2.left === 0 && !e2.owedCause && e2.prompts === 1 && e2.bindings === 1,
+        'B-23e3 THE ENABLE, OWED (r10978) — the first enable never answered, the re-ask (a plain call, as before) answered: the tab is enabled and armed, the first\'s owed entry answered «gone» (none left), and the first\'s late answer does nothing', e2);
+    }
+    // E3 BOTH ANSWER: the first, then the re-ask — the tab is enabled ONCE (its prompts and its arm put once). RED: the guard cut — twice
+    const legE3 = async (modPath) => {
+      const X = enWorld(modPath, { reEnableMs: 60, enableTimeoutMs: 200 }); const nOf = holdEnables(X, new Set([1, 2]));   // the re-ask's own bound (200 ms) outlasts the leg's release
+      X.D.arm(PID);
+      await until2(() => (nOf() >= 2 && X.world.held.length >= 2 ? true : null), 2000);   // the first owed, the re-ask out: both held
+      const [first, second] = X.world.held.splice(0);
+      X.world.onSend = null; X.world.hold = null;
+      first(); second();   // the first answers, then the re-ask, in that order
+      await until2(() => { const t = X.w().targets.get('T1'); return !!t && t.enabled && !!t.pk.armDone && !t.pk.arming; }, 2000);
+      await sleep2(30);
+      const out = { enables: nOf(), prompts: X.f.log.filter((m) => m.sessionId === 'S-T1' && m.method === 'Page.setInterceptFileChooserDialog').length, armed: !!X.w().targets.get('T1').pk.armed };
+      X.D.shutdown();
+      return out;
+    };
+    const e3 = await legE3(null);
+    ok(e3.enables === 2 && e3.prompts === 1 && e3.armed, 'B-23e3 THE ENABLE, OWED (r10978) — the first enable and the re-ask both answer: the tab is enabled ONCE (its prompts put once, its arm once); the later answer does nothing', e3);
+    const e3R = await legE3(MO.write('src/server/browser-dialogs.js', anchored(DSO, "      if (e.enabled) return;   // r10978: the later answer finds the tab enabled and does nothing\n", '', 'enable: twice'), 'enable-twice'));
+    ok(e3R.prompts === 2, 'B-23e3 THE ENABLE RED «the guard cut» (r10978): the later answer runs the enabled road again — the tab\'s prompts put twice', e3R);
+    // E4 THE ENDS: the tab closed, its session gone, the watch down while the first enable is owed — answered «gone»: no entry left, the
+    // enable's cause cleared, nothing enabled, never «failed»
+    for (const how of ['tab', 'session', 'watch']) {
+      const X = enWorld(null); holdEnables(X, new Set([1]));
+      X.D.arm(PID);
+      await until2(() => { const t = X.w() && X.w().targets.get('T1'); return !!t && !!t.enableOwed; }, 2000);
+      const w0 = X.w(), t0 = w0.targets.get('T1'), had = w0.owed.size;
+      if (how === 'tab') X.f.push({ method: 'Target.targetDestroyed', params: { targetId: 'T1' } });
+      else if (how === 'session') X.f.push({ method: 'Target.detachedFromTarget', params: { sessionId: 'S-T1', targetId: 'T1' } });
+      else X.f.sock().close();
+      await until2(() => (!t0.enableOwed ? true : null), 2000);
+      const e4 = { how, had, left: w0.owed.size, waits: w0.waiting.size > 0 && [...w0.owed.values()].length > 0, owed: !!t0.enableOwed, enabled: !!t0.enabled, failed: !!t0.pk.armFailed };
+      X.world.onSend = null; X.world.held.splice(0).forEach((f) => f());
+      X.D.shutdown();
+      ok(e4.had === 1 && e4.left === 0 && !e4.owed && !e4.enabled && !e4.failed,
+        `B-23e3 THE ENABLE, OWED (r10978) — the ${how === 'tab' ? 'tab closed' : how === 'session' ? 'tab\'s session gone' : 'watch down'} while the first enable is owed: its entry answered «gone», nothing enabled, never «failed»`, e4);
     }
   }
 }
