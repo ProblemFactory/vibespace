@@ -38,7 +38,6 @@
 "scripts/test-browser-mediation.mjs": 2,
 "scripts/test-browser-multiview.mjs": 1,
 "scripts/test-browser-orphans.mjs": 1,
-"scripts/test-browser-passkey-ui.mjs": 1,
 "scripts/test-browser-pin.mjs": 3,
 "scripts/test-browser-probe-ladder.mjs": 1,
 "scripts/test-browser-providers.mjs": 2,

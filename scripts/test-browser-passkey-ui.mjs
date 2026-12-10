@@ -23,8 +23,8 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, CHROME_QUIET } from './scratch.mjs'; import { launchChrome, waitPortFile } from './cdp-page-target.mjs';
-import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+import { ONBOARDED_SOURCE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs'; import { launchChrome, waitPortFile } from './cdp-page-target.mjs';
+import { driverEnv, createHeld, endHeld, verdict, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 // B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
 // private, removed with the suite (never the machine's shared temp folder)
@@ -56,7 +56,18 @@ const fixRow = (o) => ({ credentialId: b64u(crypto.randomBytes(16)), rpId: 'gith
 fs.writeFileSync(STORE, JSON.stringify({ v: 1, profiles: { [PID]: { agentsOff: false, rows: [fixRow({ userName: 'alice', displayName: 'Alice Liddell' }), fixRow({ rpId: 'vercel.com', userName: 'bob', createdBy: 'human', lastUsedAt: Date.now() - 3600e3, uses: 4, policy: 'yes' })] } } }), { mode: 0o600 });
 const rows = () => (PS.normalizeStore(JSON.parse(fs.readFileSync(STORE, 'utf8'))).profiles[PID] || { rows: [] }).rows;
 const storeOf = () => PS.normalizeStore(JSON.parse(fs.readFileSync(STORE, 'utf8'))).profiles[PID];
-const end = () => { for (const k of kids) { try { process.kill(-k.pid, 'SIGKILL'); } catch { } } };
+// 主开发 r11019 T5: WHAT THE SUITE STARTED IS ENDED BY IDENTITY, never by a bare negative process number read at the spawn — each child still
+// its own (its handle not reaped) is held by its pid and its start time, its tree with it, and ended through the shared end (endHeld); then
+// what runs under this run's ROOT (the Chromes' own dirs) goes by the shared end of a root. What stood is said
+const held = createHeld();
+let ended = false;
+const end = () => {
+  if (ended) return; ended = true;
+  for (const k of kids) { if (!k || !(Number(k.pid) > 1) || k.exitCode !== null || k.signalCode !== null) continue; const id = REAL_PROC.idOf(Number(k.pid)); if (id && held.add(id, 'a process the suite started', 'its own spawn')) held.addTree(id, 'a process the suite started', 'its own spawn'); }
+  try { endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
+  try { const v = verdict(held); if (v && v.line) console.log(`the end: ${v.line}`); } catch (e) { console.error(`  the end's verdict: ${e && e.message}`); }
+};
 process.on('exit', end);
 try {
   // ── the agent's browser: a HEADED Chrome on our own Xvfb (P1's cheap harness), a localhost sign-in page ──
