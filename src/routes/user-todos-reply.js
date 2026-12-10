@@ -161,6 +161,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
   // its own code; the mark is set once the digest holds and lifted when that request's send has ended, either way (memory only:
   // a restart ends every send it could hold)
   const replying = new Set();
+  const releaseAt = (res, id) => { let gone = false; const go = () => { if (!gone) { gone = true; replying.delete(id); } }; if (res && typeof res.once === 'function' && !res.writableFinished) { res.once('finish', go); res.once('close', go); } else go(); };
   app.post('/api/user-todos/:id/reply', (req, res) => {
     const sent = { done: false };   // r6479 (b): set once the reply is in the conversation
     try {
@@ -200,7 +201,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       }
       const updated = userTodos.resolveByReply(item.id, t.text, undefined, { pictures: pics.blocks.length });   // B-51dd: the reply keeps how many pictures it carried
       return answerDurable(res, { ok: true, msgId: r.msgId, item: updated }, { sent: true });
-      } finally { if (!later) replying.delete(item.id); }
+      } finally { if (!later) releaseAt(res, item.id); }   // r11006: the mark stands until this answer is WRITTEN (a second request meanwhile: reply_in_flight)
     } catch (e) { if (res.headersSent) return; res.status(500).json(sent.done ? { error: 'the reply may have been sent, then: ' + e.message, mayHaveSent: true } : { error: e.message, code: 'send_failed' }); }
   });
 }

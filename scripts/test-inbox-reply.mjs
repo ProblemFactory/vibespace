@@ -1165,7 +1165,7 @@ console.log('§10b the reply boxes take a picture (wiring census, both surfaces 
     overlayInside: /#record-clear-dialog, \.chat-img-overlay'\)/.test(panel),
     noFoldWipe: !/model\.pictures\.delete\(/.test(panel),
     winBox: /const pics = replyPictures\(\{ box: reply, ta, id, store: model\.pictures, t, backend: \(\) => \{ const it = model\.byId\(id\); return backendOfKey\(it && it\.sessionKey\); \} \}\);/.test(win) && /reply\.append\(pics\.btn, pics\.input, pics\.camera\.input\);/.test(win),
-    winSend: /const pics = chip \? \[\] : \(model\.pictures\.get\(c\.id\) \|\| \[\]\);/.test(win) && /model\.postReply\(c\.id, body, \{ pictures: pics, shown \}\)/.test(win) && /if \(st\.cur && \(model\.pictures\.get\(st\.cur\.id\) \|\| \[\]\)\.length\) \{ sendReply\(txt\); return; \}/.test(win),
+    winSend: /const pics = chip \? \[\] : \(model\.pictures\.get\(c\.id\) \|\| \[\]\);/.test(win) && /model\.postReply\(c\.id, body, \{ pictures: pics, shown \}\)/.test(win) && /if \(st\.cur && \(model\.pictures\.get\(st\.cur\.id\) \|\| \[\]\)\.length\) return sendReply\(txt\);/.test(win),
     model: /const pictures = new Map\(\);/.test(act) && /boardOf, drafts, pictures,/.test(act) && /body: JSON\.stringify\(\{ text, \.\.\.\(images \? \{ images \} : \{\}\), \.\.\.\(shown \? \{ shown \} : \{\}\) \}\)/.test(act) && /if \(images\) dropSentPictures\(pictures, id, pics\);/.test(act) && /r\.code === 'bad_image' && r\.picture \? pictureRefusalText\(\[r\.picture\], t\)/.test(act),
     door: /import \{ createImageDoor, refusalText, heldOf \} from '\.\/image-attach\.js';/.test(rp) && /held: \(\) => heldOf\(list\(\)\),/.test(rp) && /if \(!cd \|\| \(cd\.getData && cd\.getData\('text\/plain'\)\)\) return;/.test(rp) && /it\.kind === 'file'/.test(rp)
       && /box\.addEventListener\('drop', \(e\) => \{[\s\S]{0,160}e\.preventDefault\(\); e\.stopPropagation\(\);/.test(rp) && /input\.accept = 'image\/\*';\s*input\.multiple = true;/.test(rp) && /const camera = cameraDoor\(\(shot\) => door\.add\(\[shot\]\)\);/.test(rp),
@@ -1491,6 +1491,85 @@ console.log('§12e the setting press names its item — judged BEFORE the value 
   const p3 = await press({ key: 'k', value: 20, shown: 10, item: 'ut-gone000000', itemShown: d });
   ok(p0.status === 200 && p1.status === 200 && takes.length === 2, 'no item named (an older page) and an item that holds: the value is taken', [p0.status, p1.status]);
   ok(p2.status === 409 && p2.json.code === 'changed_since_shown' && p3.status === 409 && p3.json.gone === true && takes.length === 2, 'a refiled item and a gone one: 409 changed_since_shown, the value NEVER taken', [p2.json, p3.json]);
+  m.stop(); m.flush();
+}
+console.log('§12f r11006 R2 — the snapshot\'s cost on the loop: the digest kept by the store\'s own mark (a replaced value), the figure before and after');
+{
+  const fields = AS12.ROW_SHOWN_FIELDS;
+  // THE MARK: the store REPLACES a digest field's value whenever it changes it — no write of a digest field's INSIDE in the store
+  const storeSrc = read('src/user-todos.js');
+  const nested = [...storeSrc.matchAll(new RegExp(`\\b(?:it|item|existing|x|t|rec|r)\\.(?:${fields.join('|')})(?:\\.[\\w$]+|\\[[^\\]]+\\])+\\s*=(?!=)`, 'g'))].map((m) => m[0]);
+  ok(nested.length === 0, 'the store never writes INSIDE a digest field (it replaces the value): the mark the memo reads is the store\'s own', nested);
+  let canons = 0; const memo = AS12.rowShownMemo({ onCanon: () => { canons++; } });
+  // a stand-in tray at its caps: 20 open items in each of 10 conversations + the snapshot's 250 resolved, each detail 8 000 characters
+  const tray = []; for (let k = 0; k < 450; k++) tray.push({ id: 'ut-' + String(k).padStart(10, '0'), status: k < 200 ? 'open' : 'done', createdAt: k, text: 'item ' + k, detail: ('words ' + k + ' ').repeat(800).slice(0, 8000), options: k % 3 ? ['A', 'B'] : null, action: k % 5 ? null : { type: 'exit-run-ask', askId: 'a' + k }, kind: 'action' });
+  for (const it of tray) memo(it);
+  const first = canons; canons = 0;
+  for (const it of tray) memo(it);
+  ok(first === tray.length && canons === 0, `a broadcast with nothing changed reads NO item again (first pass ${first}, the next ${canons})`, { first, again: canons });
+  tray[7] = { ...tray[7] }; tray[7].detail = tray[7].detail + ' more'; canons = 0;
+  const d7 = memo(tray[7]); for (const it of tray) memo(it);
+  ok(canons === 1 && d7 === AS12.rowShownDigest(tray[7]), 'an item the store changed (a replaced value) is read again — that ONE item', canons);
+  // BEFORE = the lined unit's memo (cd5e09bb9), as it was: every item serialized at every broadcast, only the hash saved
+  const unitMemo = (() => { const m = new WeakMap(); return (it) => { const canon = JSON.stringify(AS12.rowShownFields(it)); const c = m.get(it); if (c && c.canon === canon) return c.digest; const digest = AS12.rowShownDigest(it); m.set(it, { canon, digest }); return digest; }; })();
+  for (const it of tray) unitMemo(it);
+  const pass = (f) => { const t = process.hrtime.bigint(); for (let p = 0; p < 20; p++) for (const it of tray) f(it); return Number(process.hrtime.bigint() - t) / 1e6 / 20; };
+  const none = pass(AS12.rowShownDigest), before = pass(unitMemo), after = pass(memo);
+  console.log(`    · THE FIGURE (said, not judged) — the digests of a tray at its caps (${tray.length} items, 8 000-character details) a broadcast with nothing changed: before ${before.toFixed(2)} ms (the unit's memo: every item serialized, the hash saved; no memo ${none.toFixed(2)} ms), after ${after.toFixed(3)} ms (the store's mark: no item serialized or hashed)`);
+  ok(after < before, `the memo's broadcast costs less than serializing every item (${after.toFixed(3)} < ${before.toFixed(2)} ms)`, { none, before, after });
+}
+console.log('§12g r11006 R3 — THE CLOSED LIST OF PRESS DOORS: every press door of an item is a row (carries the digest, or held by its own judge and its word)');
+{
+  const keyOf = (args) => { const first = String(args.split(/,\s*\{/)[0] || '').trim(); return first.replace(/\$\{[^}]*\}/g, ':x').replace(/^[`'"]|[`'"]$/g, ''); };
+  const callArgs = (text, open) => { let d = 0; for (let i = open; i < text.length; i++) { const c = text[i]; if (c === '(') d++; else if (c === ')') { d--; if (d === 0) return text.slice(open + 1, i); } } return ''; };
+  const doorsIn = (rel, text, all) => {
+    const out = [];
+    for (const m of text.matchAll(/\b(?:fetchJson|fetch)\s*\(/g)) {
+      const args = callArgs(text, m.index + m[0].length - 1);
+      if (!/\bmethod\s*:\s*['"`](POST|PATCH|PUT|DELETE)/.test(args)) continue;
+      const route = keyOf(args);
+      if (all || route.startsWith('/api/user-todos')) out.push({ file: rel, route });
+    }
+    return out;
+  };
+  const LIB = path.join(REPO, 'src/lib');
+  const census = (srcs, rows) => {
+    const doors = [];
+    for (const [rel, text] of srcs) doors.push(...doorsIn(rel, text, AS12.PRESS_DOOR_FILES.includes(rel)));
+    const has = (d) => rows.some((r) => r.file === d.file && r.route === d.route);
+    const onNo = doors.filter((d) => !has(d)).map((d) => `${d.file} ${d.route}`);
+    const dead = rows.filter((r) => !doors.some((d) => d.file === r.file && d.route === r.route)).map((r) => `${r.file} ${r.route}`);
+    return { doors, onNo, dead };
+  };
+  const srcs = fs.readdirSync(LIB).filter((f) => f.endsWith('.js')).map((f) => [`src/lib/${f}`, fs.readFileSync(path.join(LIB, f), 'utf8')]);
+  const c = census(srcs, AS12.PRESS_DOORS);
+  ok(c.doors.length >= 30 && c.onNo.length === 0, `every press door of an item (${c.doors.length} in the tray's model, the panel, the paste box and every page write to /api/user-todos) is a row of PRESS_DOORS`, c.onNo);
+  ok(c.dead.length === 0, 'no row a door no longer carries (dead)', c.dead);
+  const HOWS = ['digest', 'held', 'refuses', 'record', 'owner', 'not'];
+  const badRows = AS12.PRESS_DOORS.filter((r) => !HOWS.includes(r.how) || (r.how === 'held' && !(r.judge && r.words)) || (r.how !== 'held' && !(r.what || r.judge)));
+  ok(badRows.length === 0, 'each row says how it holds — «carries the digest», «held by <its own judge>, which refuses a moved ask as <its words>», refuses only, an act by its record, named for its owner, or not an item press', badRows);
+  const planted = census(srcs.map(([rel, text]) => [rel, rel === 'src/lib/user-todos-actions.js' ? text + "\nconst zz = () => fetchJson(`/api/zz/planted/${encodeURIComponent(1)}`, { method: 'POST', body: '{}' });\n" : text]), AS12.PRESS_DOORS);
+  ok(planted.onNo.length === 1 && planted.onNo[0] === 'src/lib/user-todos-actions.js /api/zz/planted/:x', 'RED CONTROL: a new press door with no row — red BY NAME', planted.onNo);
+  const deadC = census(srcs, [...AS12.PRESS_DOORS, { file: 'src/lib/user-todos-actions.js', route: '/api/zz/gone', how: 'digest', what: 'planted' }]);
+  ok(deadC.dead.length === 1 && deadC.dead[0].endsWith('/api/zz/gone'), 'RED CONTROL: a row no door carries — dead, by name', deadC.dead);
+  ok(verdictOf(read('docs/kb-file-structure.md').includes('PRESS_DOORS')), 'the kb\'s sentence of the law reads from the list (src/ask-shown.js PRESS_DOORS)');
+}
+console.log('§12h r11006 THE MUST at the hub — the reply\'s «replying» mark stands until its answer is WRITTEN');
+{
+  const R2 = require(path.join(REPO, 'src/routes/user-todos-reply.js'));
+  const routes = {};
+  const app = { post: (p, h) => { routes['POST ' + p] = h; }, get: () => {} };
+  const { m } = mkStore();
+  R2.registerUserTodoReplyRoutes(app, { userTodos: m, activeSessions: new Map(), sendUserInput: () => ({ ok: true, msgId: 'x' }), sessionStatusKey: () => null });
+  const mkRes = () => { const L = {}; return { headersSent: false, writableFinished: false, code: 200, body: null, status(c) { this.code = c; return this; }, json(j) { this.body = j; this.headersSent = true; return this; }, once(ev, fn) { (L[ev] = L[ev] || []).push(fn); }, fire(ev) { if (ev === 'finish') this.writableFinished = true; for (const fn of L[ev] || []) fn(); } }; };
+  const id = m.add('claude:s12h', { origin: 'agent', text: 'one reply, however it is sent' }).id;
+  const press = (res) => routes['POST /api/user-todos/:id/reply']({ params: { id }, body: { text: 'yes' }, headers: {} }, res);
+  const r1 = mkRes(); press(r1);
+  const r2 = mkRes(); press(r2);
+  ok(r2.code === 409 && gateOf(r2.body) && r2.body.code === 'reply_in_flight', 'a second request while the first\'s answer is not yet WRITTEN: reply_in_flight 409 — nothing sent', r2.body);
+  r1.fire('finish');
+  const r3 = mkRes(); press(r3);
+  ok(gateOf(r3.body) && r3.body.code !== 'reply_in_flight', 'once the first answer is written the mark is gone — a later press is a press of its own', r3.body);
   m.stop(); m.flush();
 }
 
