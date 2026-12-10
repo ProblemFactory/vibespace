@@ -178,6 +178,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
    *  (whatever target the press names: that one is said, and pressed again); forward ⇒ landed «Now on {to}.»; nothing under the target ⇒
    *  back on the source «It stays on {from}.»; still cut (the gate holds, no answer) ⇒ it stays moving, said with the way out. */
   async function settle(backend, conv, row, named) {
+    const CH = holders();   // the record (press() asked it already: a settle is reached only with one)
     const P = { from: nameOf(row.from), to: nameOf(row.to), named: nameOf(named) };
     const first = named && named !== row.to ? [{ key: WORDS['finished-first'], params: P }] : [];
     const answer = (ok, code, parts, extra = {}) => ({ ok, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, settled: true, ...extra });
