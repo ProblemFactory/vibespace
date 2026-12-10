@@ -35,6 +35,7 @@ import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -84,7 +85,7 @@ const placeWrapper = (root, id, i) => {
 /** the REAL teardown of one conversation (setupSessionPty's onExit, cleanup on) — synchronous for a finalized wrapper */
 const teardown = (eng, root, id) => {
   let exitCb = null;
-  const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+  const duck = { pid: noProcessPid(1), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
   const session = { name: 'sjr', mode: 'terminal', backend: 'shell', clients: new Map(), buffer: '', socketPath: path.join(root, id + '.sock'), cwd: root };
   activeSessions.set(id, session);
   eng.setupSessionPty(session, id, duck, { cleanupOnExit: true });

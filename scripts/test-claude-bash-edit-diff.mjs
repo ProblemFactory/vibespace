@@ -116,7 +116,7 @@ async function createWith({ mode, bag, pipe = false, hostId = null, reg = regist
   const active = new Map(), noop = () => undefined, pipes = [], spawned = [], sent = [];
   const hosts = hostId
     ? new Proxy({ get: (hid) => (hid === HOST.id ? HOST : null), connectedDevice: () => helloDm }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) })
-    : pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: 4343, write() { }, kill() { } }; } }) } : null;
+    : pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: noProcessPid(4343), write() { }, kill() { } }; } }) } : null;
   const ctx = new Proxy({
     activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: reg, hosts, accounts: accountsStub(), os, fs, path,
     execFileSync: require('child_process').execFileSync, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),

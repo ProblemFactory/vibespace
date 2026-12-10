@@ -46,6 +46,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { NONE_FAKE, todaysPass } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -303,7 +304,7 @@ try {
           activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },
           readSessionMeta: (x) => { try { return JSON.parse(rfs(path.join(META, x + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta: () => { }, deleteSessionMeta: () => { },
           broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
-          getHosts: () => ({ device: async () => ({ openPipeSession: async (o) => { opened.push(o.sid); return { pid: 1, sid: o.sid, ready: new Promise(() => { }), write() { }, resize() { }, kill() { } }; } }) }),
+          getHosts: () => ({ device: async () => ({ openPipeSession: async (o) => { opened.push(o.sid); return { pid: noProcessPid(1), sid: o.sid, ready: new Promise(() => { }), write() { }, resize() { }, kill() { } }; } }) }),
           getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { }, pipeScanReads: reads, onPipeScanTurn: (n) => turns.push(n) });
         const t0 = Date.now(); while (turns.reduce((a, b) => a + b, 0) < 40 && Date.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 5));   // r10230: until every record is HANDLED (none is re-opened)
         await new Promise((r) => setTimeout(r, 20));
@@ -334,7 +335,7 @@ try {
       fs.writeFileSync(path.join(META, 'cw-990-1.json'), '{"agentdPipe":true,"backend":"cla');   // a pipe record torn mid-write
       fs.mkdirSync(path.join(META, 'cw-991-1.json'));   // a record that cannot be read (EISDIR)
       let declared = false, deviceSet = false; const opened = [], said = [];
-      const hostsObj = { isLocal: (id) => id == null, async device() { if (!deviceSet) throw new Error('local device daemon is not available'); return { openPipeSession: async (o) => { opened.push(o.sid); return { pid: 1, sid: o.sid, ready: new Promise(() => { }), write() { }, resize() { }, kill() { } }; } }; } };
+      const hostsObj = { isLocal: (id) => id == null, async device() { if (!deviceSet) throw new Error('local device daemon is not available'); return { openPipeSession: async (o) => { opened.push(o.sid); return { pid: noProcessPid(1), sid: o.sid, ready: new Promise(() => { }), write() { }, resize() { }, kill() { } }; } }; } };
       const warn0 = console.warn, log0 = console.log; console.warn = (...a) => said.push(a.join(' ')); console.log = () => { };
       let turns = 0;
       try {

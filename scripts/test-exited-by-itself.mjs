@@ -50,6 +50,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -262,7 +263,7 @@ const teardownOf = async (SSm, tag, wmeta, { failCopy = false, waitMs = 3000, fr
   const frames = [], lists = [];
   const active = new Map(), eng = engineOf(SSm, d, active, { frames, onList: () => { let landed = false; try { landed = fs.statSync(run.stopped).isFile(); } catch { } lists.push(landed); } });
   let exitCb = null;
-  const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+  const duck = { pid: noProcessPid(1), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
   const session = { backend: 'antigravity', backendSessionId: CID, mode: 'chat', cwd: '/w/proj', host: null, name: 'self-end', sockName: run.sock, clients: new Map(), buffer: '', socketPath: null, ...(extra || {}) };
   active.set(id, session);
   let ms = null, liveAtTurnEnd = null;

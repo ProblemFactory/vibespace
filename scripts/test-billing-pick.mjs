@@ -152,7 +152,7 @@ const within = (p, ms = 5000) => Promise.race([p.then(() => true), new Promise((
 function makeCreate(mod, { accounts = accountsStub(), pipe = false, hosts: hostsIn = null, env = {}, helperFactMs = undefined, hangOpen = false, failSpawn = false } = {}) {
   const active = new Map(), noop = () => undefined, pipes = [];
   let st = null;   // the current create's record
-  const hosts = hostsIn || (pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: 4343, write() { }, kill() { } }; } }) } : null);
+  const hosts = hostsIn || (pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: noProcessPid(4343), write() { }, kill() { } }; } }) } : null);
   let spy = factSpy({ hangOpen });
   const fsOf = new Proxy({}, { get: (t, k) => spy.fs[k] });
   const ctx = new Proxy({

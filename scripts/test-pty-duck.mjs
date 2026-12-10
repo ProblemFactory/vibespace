@@ -19,6 +19,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { scratch, anchored } = await import(path.join(REPO, 'scripts/scratch.mjs'));
@@ -78,7 +79,7 @@ if (duck) {
   const E = duck.ptyListeners({ hold: 5 }); const es = []; E.on((v) => es.push(v)); E.emit('now');
   ok(es.join() === 'now', 'nothing held ⇒ the first listener stops the holding (live bytes are delivered synchronously)', es);
 
-  const h = { pid: 0, write() { }, kill() { h.killed = true; } };
+  const h = { write() { }, kill() { h.killed = true; } };
   const s = duck.pipePtyShim(h); const ps = [];
   s.onData((v) => ps.push('1' + v)); s.onData((v) => ps.push('2' + v)); const px = []; s.onExit((e) => px.push(e.exitCode)); s.onExit((e) => px.push(e.exitCode));
   h.onData(Buffer.from('q')); h.onExit(undefined);
@@ -114,7 +115,7 @@ function wire(ptyDuck) {
   return { id, session };
 }
 async function throughSetup(label, mkDuck) {
-  const h = { pid: 7, write() { }, resize() { }, kill() { } };
+  const h = { pid: noProcessPid(7), write() { }, resize() { }, kill() { } };
   const d = mkDuck(h);
   const { id, session } = wire(d);
   await sleep(0);
@@ -132,7 +133,7 @@ if (duck) await throughSetup('pipePtyShim (R6 create + R6 boot re-open)', (h) =>
 // the STAMP is gone. This is the failure mode, measured, not the one the old
 // comments claimed (they said the consumer would die).
 {
-  const h = { pid: 7, write() { }, kill() { } };
+  const h = { pid: noProcessPid(7), write() { }, kill() { } };
   const oneSlot = {
     pid: h.pid || -1,
     onData: (cb) => { h.onData = (buf) => cb(buf.toString('utf-8')); },
@@ -234,7 +235,7 @@ console.log('— §4 the healer on an R6-shaped session: it refuses the pipe duc
     getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null,
   });
   const leg = (E, tag) => {
-    const h = { pid: 9, write() { }, kill() { h.killed = (h.killed || 0) + 1; } };
+    const h = { pid: noProcessPid(9), write() { }, kill() { h.killed = (h.killed || 0) + 1; } };
     const d = duck ? duck.pipePtyShim(h) : { onData() { }, onExit() { }, kill() { h.kill(); }, write() { } };
     const id = 'sess-duck-r6-' + tag;
     const session = { mode: 'terminal', backend: 'shell', clients: new Map(), buffer: '', socketPath: path.join(ROOT, 'cw-never-created'), cwd: ROOT };
@@ -291,8 +292,8 @@ console.log('— §5 a bridge\'s life signs are its own: a replaced bridge\'s go
   const noFloorSS = anchored(SS, STAMP, '  ptyProcess.onData(() => { if (session.pty === ptyProcess) session._lastPtyDataAt = Date.now(); });' /* stale-pins: kept — f28ff4de8's line, this control's plant */, 'no floor at the birth');
   const NF5 = engFrom(MUT5.load('src/server/session-stdout.js', noFloorSS, 'no-floor'));
   // a local stand-in (node-pty's listener SET) or a paired machine's bridge (dial.daemonPtyShim over a handle) — each with a way to speak
-  const local = () => { const L = duck.ptyListeners(); return { pty: { pid: 11, onData: (cb) => L.on(cb), onExit: () => ({ dispose() { } }), write() { }, resize() { }, kill() { } }, say: (t) => L.emit(t) }; };
-  const paired = () => { const h = { pid: 12, write() { }, resize() { }, kill() { } }; const p = dial.daemonPtyShim(h); return { pty: p, say: (t) => h.onData(Buffer.from(t)) }; };
+  const local = () => { const L = duck.ptyListeners(); return { pty: { pid: noProcessPid(11), onData: (cb) => L.on(cb), onExit: () => ({ dispose() { } }), write() { }, resize() { }, kill() { } }, say: (t) => L.emit(t) }; };
+  const paired = () => { const h = { pid: noProcessPid(12), write() { }, resize() { }, kill() { } }; const p = dial.daemonPtyShim(h); return { pty: p, say: (t) => h.onData(Buffer.from(t)) }; };
   const GOODBYE = '\x1b[999H\r\n[detached]\r\n';
   let n5 = 0;
   // A speaks, B is wired in its place (the heal's wiring), A's goodbye lands AFTER B's birth, a person types, then the heal

@@ -35,6 +35,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -238,7 +239,7 @@ const factWait = async (fn, ms) => { const t0 = Date.now(); for (;;) { const v =
     const id = `sess-td-${++seq}`, wfile = path.join(d, 'buffers', id + '.json');
     fs.writeFileSync(wfile, JSON.stringify({ pid: process.pid, childExitCode: 3, endedAfterError: { ...ERR } }));   // a pid whose command line names no wrapper file: «not the wrapper» (never a foreign process's)   // the wrapper's own fact (data/bin/agy-wrapper.js)
     let exitCb = null;
-    const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+    const duck = { pid: noProcessPid(1), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
     const session = { ...sessionOf(), clients: new Map(), buffer: '', socketPath: null };
     active.set(id, session);
     await quietly(async () => { eng.setupSessionPty(session, id, duck, { cleanupOnExit: true }); exitCb({ exitCode: 3 }); });

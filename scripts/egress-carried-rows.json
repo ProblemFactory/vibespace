@@ -102,6 +102,7 @@
   "test-phone-doors",
   "test-phone-refusal-wrap",
   "test-phone-surface-fit",
+  "test-planted-pid-census",
   "test-remote-attribution",
   "test-resume-desktop",
   "test-session-palette-search",
@@ -137,6 +138,7 @@
   "test-wrapper-files"
  ],
  "judged": {
+  "test-planted-pid-census": "in-process, no child (a text read of every scripts/test-*.mjs; 主开发 r11210 (2)): the reader stays in its own process; nothing to carry",
   "test-door-class": "in-process, no child: the reader stays in its own process; nothing to carry",
   "test-fleet-release-rights": "in-process, no child (it reads the standing files and runs the PURE plan's renderer in its own process): the reader stays in its own process; nothing to carry",
   "test-interface-backpressure": "one child, `openssl req -x509` (a local cert, no network): not node, so counted «other» and never shimmed",

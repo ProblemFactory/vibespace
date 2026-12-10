@@ -112,7 +112,7 @@ const wsCreate = require(path.join(REPO, 'src/ws-create.js'));
 /** one create through the REAL handler: `bag` = the claude spawn settings the hub's typed read hands it (harnessSpawnSettings) */
 async function createWith({ mode, bag, pipe = false, backend = 'claude', mod = wsCreate, accountId = null }) {
   const active = new Map(), noop = () => undefined, pipes = [], spawned = [], sent = [];
-  const hosts = pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: 4343, write() { }, kill() { } }; } }) } : null;
+  const hosts = pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: noProcessPid(4343), write() { }, kill() { } }; } }) } : null;
   const ctx = new Proxy({
     activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry(), hosts, accounts: accountsStub(), os, fs, path,
     execFileSync: require('child_process').execFileSync, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),

@@ -31,6 +31,7 @@ import { pathToFileURL } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
@@ -72,7 +73,7 @@ function tear(eng, n, wrapperMeta, remote = null) {
   fs.writeFileSync(path.join(META, sock + '.json'), JSON.stringify({ webuiSessionId: id, backend: 'claude', backendSessionId: cid, claudeSessionId: cid, name: `Mark ${n}`, cwd: '/home/far/proj', mode: 'chat', host: 'box-1', hostName: MACHINE, keeperSid: `k-${n}` }));
   if (wrapperMeta) fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify(wrapperMeta));
   let exitCb = null;
-  const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+  const duck = { pid: noProcessPid(1), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
   // a shell-mode duck: the teardown reads the wrapper's meta and the session's facts; the claude stream's consumer is not the subject
   const session = { name: `Mark ${n}`, mode: 'terminal', backend: 'shell', clients: new Map(), buffer: '', socketPath: null, cwd: ROOT, sockName: sock, host: 'box-1', hostName: MACHINE, _remoteState: remote };
   activeSessions.set(id, session);

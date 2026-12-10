@@ -40,6 +40,7 @@ import { createRequire } from 'node:module';
 import { anchored, stopWrapper } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -365,7 +366,7 @@ WD.section('⑧');
           opened.push(o);
           // r5852 (5): a line said INSIDE THE WINDOW (after the restore's read and catch-up, before the attach), through the wrapper's own road
           if (windowLine) { w.stdin.write(ad.formatChatInput(windowLine.words, windowLine.id).stdinPayload + '\n'); await until(() => histNow().includes(windowLine.id) && recs.some((r) => r.type === 'queue_changed' && (r.items || []).some((it) => it.msgId === windowLine.id)), 5000); }
-          const handle = { pid: 1, sid: o.sid, ready: refuse ? Promise.reject(new Error(refuse)) : Promise.resolve({ pid: 1, existing: true, ...(exited !== undefined ? { exited } : {}) }), write: (x) => { if (gate) w.stdin.write(x); }, kill() { } };
+          const handle = { pid: noProcessPid(1), sid: o.sid, ready: refuse ? Promise.reject(new Error(refuse)) : Promise.resolve({ pid: noProcessPid(1), existing: true, ...(exited !== undefined ? { exited } : {}) }), write: (x) => { if (gate) w.stdin.write(x); }, kill() { } };
           if (gate) relay = (b) => { try { if (handle.onData) handle.onData(b); } catch { } };   // the attach at its END: what is said from now
           return handle;
         } }) }),
