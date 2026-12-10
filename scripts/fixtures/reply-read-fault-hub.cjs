@@ -19,7 +19,8 @@ if (kind === 'plugin') {
   pages.registerRoutes(app);
   app.post('/test/publish', async (req, res) => res.json(await pages.publishContent({ html: Buffer.from(String(req.body.b64 || ''), 'base64'), name: 'picture', srcKey: 'test:picture', makePublic: true, mediaType: 'image/png' })));
 } else if (kind === 'node') {
-  // the route's own text, as src/server/mounts-plugins-wiring.js holds it, run with the names it reads (app, rootDir, fs, path, require, readFault)
-  new Function('app', 'rootDir', 'fs', 'path', 'require', 'readFault', fs.readFileSync(mod, 'utf8'))(app, root, fs, path, createRequire(path.join(repo, 'src/server/mounts-plugins-wiring.js')), require(path.join(repo, 'src/server/read-refusal.js')).readFault);
+  // the route's own text, as src/server/mounts-plugins-wiring.js holds it, run with the names it reads (app, rootDir, fs, path, require,
+  // fileReader — the train's one reader, src/server/file-reply.js)
+  new Function('app', 'rootDir', 'fs', 'path', 'require', 'fileReader', fs.readFileSync(mod, 'utf8'))(app, root, fs, path, createRequire(path.join(repo, 'src/server/mounts-plugins-wiring.js')), require(path.join(repo, 'src/server/file-reply.js')).fileReader);
 } else throw new Error(`no such kind: ${kind}`);
 const srv = app.listen(0, '127.0.0.1', () => process.stdout.write(`PORT ${srv.address().port}\n`));
