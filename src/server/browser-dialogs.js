@@ -401,7 +401,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  answer, as before */
   function call(w, method, params = {}, sessionId = null, timeoutMs = callTimeoutMs, { owed = null } = {}) {
     return new Promise((resolve) => {
-      if (!w.ws || w.ws.readyState !== 1) return resolve({ error: { message: 'the watch is not connected' } });
+      if (!w.ws || w.ws.readyState !== 1) return resolve({ error: { message: 'the watch is not connected' }, ...(owed ? { gone: true } : {}) });   // B-23e3 (r10966 T1): no browser refused it — an arm call takes the gone road
       const id = ++w.id;
       const t = setTimeout(() => {
         if (!w.waiting.has(id)) return;
@@ -412,7 +412,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (t.unref) t.unref();
       if (owed) w.owed.set(id, { tid: String(owed.tid || ''), sid: sessionId, method, owedAt: 0 });
       w.waiting.set(id, (m) => { clearTimeout(t); w.owed.delete(id); resolve(m); });
-      try { w.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); } catch (e) { w.waiting.delete(id); w.owed.delete(id); clearTimeout(t); resolve({ error: { message: String(e && e.message) } }); }
+      try { w.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); } catch (e) { w.waiting.delete(id); w.owed.delete(id); clearTimeout(t); resolve({ error: { message: String(e && e.message) }, ...(owed ? { gone: true } : {}) }); }   // r10966 T1: a send that throws is the socket's, not the browser's: gone
     });
   }
   /** B-23e3 THE OWED ARM (主开发 r10891 (b)): the arm calls of a tab, a session or a watch that ENDED are answered «gone» at that end
@@ -1687,7 +1687,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const stuck = ST.stuckVerdict(outcomes.get(okey(pid, browserKey)) || [], { tabHeld: heldIn(pid, scope), now: now() }).state === 'unresponsive';
     const b = PK.passkeyBlock(passkeyIn(pid, scope, { late: stuck }));
     if (b && b.state === 'unknown' && b.why === PK.FIRST_UNSEEN) return unknown(b);   // its own words (PK.passkeyWords): the person's form
-    if (b && b.state === 'unknown' && b.why !== PK.FIRST_UNSEEN) return passkeyTabs(w, scope).some((e) => !e.pk.armed && /^https?:/i.test(e.url || '')) ? unknown(b.why === PK.ARM_OWED || b.why === PK.ARM_FAILED ? b : undefined) : null; // a blank / chrome:// tab holds no ceremony. B-23e3 (r10891): a known cause in its own words
+    if (b && b.state === 'unknown' && b.why !== PK.FIRST_UNSEEN) { const own = passkeyTabs(w, scope).filter((e) => !e.pk.armed && /^https?:/i.test(e.url || '')); if (!own.length) return null; const why = unarmedWhy(own); return unknown(why ? PK.passkeyBlock({ state: 'unknown', why }) : undefined); } // a blank / chrome:// tab holds no ceremony. B-23e3 (r10891): a known cause in its own words; r10966 T3: the cause of the page the line is shown beside (an unarmed web page's own), never another unarmed tab's
     return passkeyFactFrom(b, pid);
   }
   /** acceptance r1: an unwatched browser's block with its TRUE cause when the watch knows one — `gave-up` (its socket failed
@@ -2270,7 +2270,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   async function armHook(w, e, sid) {
     e.pk.binding = 'vs' + crypto.randomBytes(12).toString('hex'); e.pk.key = crypto.randomBytes(16).toString('hex'); e.pk.ctl.clear();
     e.pk.armDone = false;   // r9875 (b): set when this arm ends, armed or not — whenArmed answers a FAILED arm at once (nothing re-arms the tab)
-    e.pk.armOwed = null; e.pk.armFailed = null;   // B-23e3 (r10891): this arm's own causes
+    e.pk.armOwed = null; e.pk.armFailed = null; e.pk.armGone = false;   // B-23e3 (r10891): this arm's own causes (r10966 T1: and whether it ended GONE)
     // B-23e3 THE OWED ARM (主开发 r10891 (a)): the arm's FOUR calls are the only callers of call's owed mode — a call the browser has not
     // answered within its bound is OWED (pkArmOwed), never dropped; its answer goes on this same chain. The first error the browser
     // answers is the arm's FAILED cause (never a «gone»: the tab, its session or the watch ended)
@@ -2289,6 +2289,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const rr = r2 && r2.result ? await armCall('Page.addScriptToEvaluateOnNewDocument', { source: pkReporter(w, e), worldName: w.pkWorld }) : null;
     const r3 = rr && rr.result ? await armCall('Runtime.enable', {}) : null; // the documents that go (a navigation ends its ceremonies) + the ones here
     if (failed && !failed.gone) e.pk.armFailed = { method: failed.method, error: failed.error };   // B-23e3 (r10891, line 7): the browser refused the setup — its own cause
+    e.pk.armGone = !!(failed && failed.gone) || (!failed && e.sid !== sid);   // r10966 T1: GONE IS NEVER FAILED — the session or the socket ended under the arm
     e.pk.armed = !!(r3 && r3.result) && e.sid === sid;
     if (e.pk.armed) for (const ctx of [...e.pk.ctxs]) await pkReach(w, e, ctx, { arm: true });
     if (e.pk.armed && pks && w.mode !== 'person' && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, sid); // r9271 / r9274: never on a tab a person holds (personTab). lane passkey-store-core: the tab's EMPTY authenticator, re-paired on every attach — acceptance r1: never on the person's watch (an empty one fails the person's passkey in < 1 s, no Chrome window)
@@ -3439,6 +3440,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (!e) for (const x of w.targets.values()) if (String(x.targetId || '').toUpperCase() === tid) { e = x; break; }
         if (e) seen = true; else if (seen) return done({ armed: false, why: 'the tab went (closed during the wait)' });   // r9875 (b)
         if (e && e.pk && e.pk.armed && !e.pk.arming) return done({ armed: true, paired: !!e.pk.auth });   // r9787: the arm's END, never the flag alone
+        if (e && e.pk && e.pk.armDone && !e.pk.armed && !e.pk.arming && e.pk.armGone) return done({ armed: false, gone: true, why: 'not armed: its session with the browser ended while the arm was out (gone, nothing refused; it is armed again when the tab attaches again)' });   // B-23e3 (r10966 T1): gone is never «failed»
         if (e && e.pk && e.pk.armDone && !e.pk.armed && !e.pk.arming) return done({ armed: false, why: 'the arm failed (nothing arms this tab again until it attaches again)' });   // r9875 (b): no wait that cannot be won
         if (e && e.pk && e.pk.arming && e.pk.armOwed) return done({ armed: false, owed: true, why: 'not armed yet: the browser has not answered (the arm is owed; it goes on when the browser answers)' });   // B-23e3 (r10891, line 8): an OWED arm is answered at once — never held to the bound as if still pairing
         if (now() - t0 >= bound) return done({ armed: false, why: e && e.pk && e.pk.armed ? 'the bound (armed, its arm not ended: the pairing or the pending list still out)' : e ? 'the bound (attached, not armed)' : 'the bound (never attached)' });
