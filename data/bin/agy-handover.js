@@ -25,7 +25,7 @@ let PI = null; try { PI = require(path.join(__dirname, '..', '..', 'src', 'proc-
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const STORE = ['.gemini', 'antigravity-cli'];   // the store under an account's root (src/agy-store-fs.js)
-const say = (o) => { try { process.stdout.write(JSON.stringify(o) + '\n'); } catch { } };
+const say = (o) => { try { process.stdout.write(JSON.stringify(SYNC_SAID.length ? { ...o, syncSaid: SYNC_SAID.slice(0, 8) } : o) + '\n'); } catch { } };
 const no = (code, said, extra = {}) => ({ ok: false, code, said, ...extra });
 const lst = (p) => { try { return fs.lstatSync(p); } catch (e) { return e && e.code === 'ENOENT' ? null : { error: (e && e.code) || 'EIO' }; } };
 
@@ -90,7 +90,12 @@ function gate(ids, waitMs) {
     try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); } catch { }
   }
 }
-function syncDir(d) { let fd = null; try { fd = fs.openSync(d, 'r'); fs.fsyncSync(fd); } catch { } finally { if (fd != null) try { fs.closeSync(fd); } catch { } } }
+const SYNC_SAID = [];   // a folder whose sync or close failed — said on the answer's line (never swallowed)
+function syncDir(d) {
+  let fd = null;
+  try { fd = fs.openSync(d, 'r'); fs.fsyncSync(fd); } catch (e) { SYNC_SAID.push(`${path.basename(d)}: sync ${(e && e.code) || 'EIO'}`); }
+  finally { if (fd != null) { try { fs.closeSync(fd); } catch (e) { SYNC_SAID.push(`${path.basename(d)}: close ${(e && e.code) || 'EIO'}`); } } }
+}
 
 /** THE MOVE SET (主开发 r11011 (1), measured 2026-12-10 M5–M7): a sub-agent is a conversation of its own (its own database and brain
  *  folder beside its parent's; its index row names the parent). A parent moved alone cannot reach its earlier sub-agents, so the move

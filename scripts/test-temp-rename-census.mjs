@@ -323,6 +323,7 @@ const RISES = [];            // [n, row, why] — a named rise of the owed count
 const BIN_ROWS = [
   ["data/bin/acp-wrapper.js", "synced", "self-synced", "the helper's one-line fallback (the same bytes as src/fd-close.js renameSynced, one spelling: test-fd-close-census ⑥), taken only when the helper cannot be loaded: synced, a failed sync a failed write", "<module>"],
   ["data/bin/acp-wrapper.js", "move", "move", "the wrapper's log, rotated at 5 MB (appended, never written whole)", "log"],
+  ["data/bin/agy-handover.js", "move", "move", "B-4373 slice 1a: a stopped Antigravity conversation's brain/<id> folder (and each sub-agent's) moved to another account's store on the same file system — an existing folder renamed, no bytes written in its scope (the database moves by link + unlink, not a rename)", "moveFrom"],
   ["data/bin/agy-wrapper.js", "synced", "self-synced", "the helper's one-line fallback (the same bytes as src/fd-close.js renameSynced, one spelling: test-fd-close-census ⑥), taken only when the helper cannot be loaded: synced, a failed sync a failed write", "<module>"],
   ["data/bin/agy-wrapper.js", "synced", "self-synced", "the account's settings.json with an allow rule added (B-bcb8 unit A): synced, a failed sync a failed write, the file as it was", "addAllowRule"],
   ["data/bin/agy-wrapper.js", "move", "move", "the wrapper's log, rotated at 5 MB (appended, never written whole)", "log"],

@@ -100,6 +100,7 @@ const ROWS = Object.freeze([
   { store: 'layouts.json', module: 'src/routes/persistence.js', read: ['const layoutsHold = SH.create({'], verdict: U, why: 'store-hold' },
   { store: 'bookmarks.json', module: 'src/routes/persistence.js', read: ['const bookmarksHold = SH.create({'], verdict: U, why: 'store-hold' },
   { store: 'pool-marks.json', module: 'src/server/pool-marks.js', read: ['  const hold = SH.create({'], verdict: U, why: 'store-hold (B-4373 unit B, 主开发 r6902: the member-bound pool\'s mark, its ONE home — a held read refuses the resume by name)' },
+  { store: 'conversation-holders.json', module: 'src/server/conversation-holders.js', read: ['  const hold = SH.create({'], verdict: U, why: 'store-hold (B-4373 slice 1a, 主开发 r10991: which account holds a moved conversation and the move in flight — a held read refuses a resume, a move and an account removal by name, never read as «no move»)' },
   { store: 'custom-themes.json', module: 'src/routes/persistence.js', read: ['const themesHold = SH.create({'], verdict: U, why: 'store-hold' },
   { store: 'user-state.json', module: 'src/routes/persistence.js', read: ['const userStateHold = SH.create({'], verdict: U, why: 'store-hold (the conversation list)' },
   { store: 'settings.json', module: 'src/routes/persistence.js', read: ['const settingsHold = SH.create({'], verdict: U, why: 'store-hold' },

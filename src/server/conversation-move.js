@@ -104,7 +104,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   /** ONE PRESS. → { ok: true, from, to, said } | { ok: false, code, said } */
   async function move({ backend, id, to } = {}) {
     const h = harnessOf(backend);
-    if (!h || !h.store || h.store.accountBound !== true || backend !== 'antigravity') return refuse('not-movable');
+    // movable: an account-bound harness whose accounts are HOME roots under the hub (its creds name their folder and sign-in file)
+    if (!h || !h.store || h.store.accountBound !== true || !(h.creds && h.creds.subsDirName && h.creds.authFile)) return refuse('not-movable');
     const conv = String(id || '').toLowerCase();
     if (!ID_RE.test(conv)) return refuse('not-an-id');
     const CH = holders();
@@ -122,7 +123,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (!ta || (ta.backend || 'claude') !== backend) return refuse('target-unknown', P);
     const src = rootOf(backend, from), dst = rootOf(backend, target);
     if (!src || !dst) return refuse('target-unknown', P);
-    try { await stat(path.join(dst.root, require('../harnesses/antigravity.js').TOKEN_REL || path.join('.gemini', 'antigravity-cli', 'antigravity-oauth-token'))); } catch { return refuse('target-signed-out', P); }
+    try { await stat(path.join(dst.root, h.creds.authFile)); } catch { return refuse('target-signed-out', P); }   // STAT'ed, never read
     if (liveOf(backend, conv) || inFlight(backend, conv)) return refuse('running', P);
     const ids = await idsOf(backend, conv);
     if (ids.unproven) return refuse('side-file-unproven', P);

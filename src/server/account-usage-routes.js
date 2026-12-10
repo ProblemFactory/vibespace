@@ -737,7 +737,7 @@ app.post('/api/accounts/conversation-move', async (req, res) => {
     const who = require('../routes/vault.js').personVerdict(req);
     if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s press only' });
     const J = require('./conversation-move.js').shared();
-    if (!J) return res.status(503).json({ ok: false, code: 'not_ready', error: 'the move is not wired yet' });
+    if (!J) return res.status(503).json({ ok: false, code: 'unavailable', error: 'the move is not wired on this hub' });
     const b = req.body || {};
     if (typeof b.backend !== 'string' || typeof b.id !== 'string' || typeof b.to !== 'string' || !b.backend || !b.id || !b.to) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name the harness, the conversation id and the account to move it to' });
     const r = await J.move({ backend: b.backend, id: b.id, to: b.to });

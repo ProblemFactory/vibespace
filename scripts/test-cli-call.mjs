@@ -278,6 +278,7 @@ console.log('⑥ a tool that writes and exits at once loses nothing into a pipe;
     'vibespace-claude-subscription-login.mjs': 'an interactive login helper a person runs at a terminal',
     'agent-browser': 'a static shim under the vendor\'s name: no hub, no helper to load; one short line',
     'agy-summaries.js': 'the hub\'s own one-shot child: it writes ONE answer and ends by itself (no exit at once: the loop drains it)',
+    'agy-handover.js': 'the hub\'s own one-shot child (the conversation move, through its starter): it writes ONE line of JSON and ends by itself (no exit at once: the loop drains it)',
     'vibespace-opencode-op': 'a remote-side runner shipped over ssh (its reader is the hub, not an agent); no helper beside it there',
     'vibespace-remote-keeper': 'a remote-side daemon (long-lived); no helper beside it there',
     'vibespace-usage-scan': 'a remote-side scanner shipped over ssh stdin (its reader is the hub); no helper beside it there',
