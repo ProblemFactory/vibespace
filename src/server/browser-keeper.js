@@ -3294,7 +3294,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // a stopped member of the listed group — a tab closed for a change that kept it)
       const notNow = !!g.unreadable || g.live === false;
       let lineRead = null;   // row B-a64a (r9250): the lineage read once, reused by the mark below
-      const may = peerRoad ? (lp ? mayAttachL(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link }) : { ok: false, code: 'not_granted' })   // THE one judge (mayAttachL), its link's entries only
+      const may = peerRoad ? (lp ? mayAttachL(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link, from: lp.from || null }) : { ok: false, code: 'not_granted' })   // THE one judge (mayAttachL), its link's entries only
         : (() => { lineRead = lineOf(g.ids || []); lineHint = { ids: g.ids, line: lineRead }; try { return mayAttachL(p, { browserKey: l.browserKey, conversationKeys: g.keys || keysOfKey(l.browserKey), taskIds: g.ids, groupsUnreadable: notNow }); } finally { lineHint = null; } })();
       if (may.ok) { clearUnread(profileId, l.browserKey); continue; }   // row B-a64a: a readable judgement clears the lease's unread clock
       // row B-a64a (r9250 (5)): A THROW IS «NOT READ», NEVER «NO» — a judgement whose keys read threw is marked and kept, never ended

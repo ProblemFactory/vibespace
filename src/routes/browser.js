@@ -1947,15 +1947,11 @@ let peerClient = null;
 function setPeerClient(c) { peerClient = c || null; }
 const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_ask_unstated: 409, peer_verb_refused: 403, no_link_secret: 409, outcome_unknown: 502, unreachable: 502, picture_unreadable: 502, picture_too_large: 413 });
 /** row B-98ea lane B: the asking conversation as the linked VibeSpace is told it — its key and its name (the other side cuts both) */
-// row B-98ea unit 3 (主开发 r11081): + «from» — the key THIS conversation had before its CLI replaced it at a resume that copied it
-// (the newest of its forkedFrom that is not the conversation a fork was made FROM: a fork's parent is another conversation, never dead),
-// sent only to a side that states the form (src/server/browser-peer-client.js); none while its own key is a «webui:» one
-const peerFromOf = (s, key) => {
-  if (!s || !key || /^webui:/.test(key) || !Array.isArray(s.forkedFrom)) return '';
-  const own = s.forkedFrom.filter((x) => typeof x === 'string' && x && x !== s._forkSourceId && x !== key);
-  return own.length ? String(own[own.length - 1]) : '';
-};
-const peerConversationOf = (f) => { const key = String((f.conversationKeys || [])[0] || ''); const from = peerFromOf(f.session, key); return { key, name: String((f.session && (f.session.title || f.session.name)) || ''), ...(from ? { from } : {}) }; };
+// row B-98ea unit 3 (主开发 r11081 / r11207 M3, R1): + «from» — the ids THIS conversation was COPIED from at resumes its CLI turned into
+// a copy (src/copied-from.js: kept by each harness's id change, never a fork's parent nor a conversation further up a fork chain), newest
+// first, at most eight; sent only to a side that states the form (src/server/browser-peer-client.js); none while its own key is «webui:»
+const CF = require('../copied-from.js');
+const peerConversationOf = (f) => { const key = String((f.conversationKeys || [])[0] || ''); const from = CF.copiedFromOf(f.session, key); return { key, name: String((f.session && (f.session.title || f.session.name)) || ''), ...(from.length ? { from } : {}) }; };
 router.post('/api/agent/browser/peer-run', async (req, res) => {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
   { const no = require('../server/browser-peer-client.js').askerRefusal(token); if (no) return res.status(403).json(no); }   // r7199 (3): the one verdict

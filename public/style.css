@@ -8999,6 +8999,9 @@ label.chan-cap-row { cursor: default; }
 /* 主开发 r7996: a linked VibeSpace's chips on a line of their own in the «Who can use it» cell (B-98ea lane A) */
 .bprof-who-linked { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; min-width: 0; }
 .bprof-who-linked .bprof-who-chip { max-width: 100%; }
+/* row B-98ea unit 3's follow (M1, the 24e picture): a chip for ONE conversation keeps its NAME readable — «one conversation of ‹B›» shrinks
+   with an ellipsis beside it instead of taking the whole room (before, the English chip drew the name as one letter) */
+.bprof-who-linked .bprof-who-chip .bprof-who-reach { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bprof-who-nobody { gap: 4px; color: var(--warn-text); }
 .bprof-who-nobody > span:not(.chan-ic) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the dialog (src/lib/browser-who-dialog.js): two answers, the principal picker under "Only these", the "will lose it" line */
@@ -9042,6 +9045,7 @@ label.chan-cap-row { cursor: default; }
 .bwho-peer-conv-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
 .bwho-peer-conv-words { flex: 1 0 100%; box-sizing: border-box; padding-left: 22px; font-size: 12px; overflow-wrap: anywhere; }
 .bwho-peer-conv.is-dead .bwho-peer-conv-name, .bwho-peer-conv.is-nobox .bwho-peer-conv-name { opacity: .7; }
+.bwho-peer-conv.is-nochoice .bwho-peer-conv-name { margin-left: 22px; }   /* unit 3 M2: a row with no choice draws no box; its name stands where the others' do */
 @media (max-width: 480px), (pointer: coarse) and (max-height: 800px) { .bwho-peer-list { max-height: 88px; } }
 .bwho-lose, .bwho-refusal, .bproxy-legacy { display: flex; align-items: flex-start; gap: 4px; font-size: 11px; line-height: 1.4; }   /* ONE rule for a dialog note's mark (主开发 18:36Z: the legacy note too) */
 .bwho-lose > .chan-ic, .bwho-refusal > .chan-ic, .bproxy-legacy > .chan-ic { margin-top: 2px; }

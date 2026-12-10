@@ -17986,6 +17986,11 @@ export default {
   "{name}, a linked VibeSpace · added from {from} at {time} · the name is its own": "{name}（リンクされた VibeSpace）· {time} に {from} から追加 · 名前は相手自身のもの",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "All conversations of {name}": "{name} のすべての会話",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "Leave out": "除外する",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "one conversation of {name}": "{name} の会話のひとつ",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "now asks under a new id on {b} (the conversation was resumed as a copy); still left out under it": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。新しい ID でも除外されたままです",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "left out through its earlier id": "以前の ID により除外されています",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "now asks under a new id on {b} (the conversation was resumed as a copy); leaving it out leaves its new id out too": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。除外すると新しい ID でも除外されます",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "id …{tail}": "ID …{tail}",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
   "a conversation with no name": "名前のない会話",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "has no lasting id on {b} yet; it can be chosen once it asks again": "{b} ではまだ固定の ID がありません。もう一度依頼した後に選べます",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。このチェックではもう許可されません",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace

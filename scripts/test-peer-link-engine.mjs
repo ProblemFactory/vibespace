@@ -289,6 +289,27 @@ console.log('⑨ End link: ended in memory BEFORE anything is awaited — its le
   const ONLY = anchored(RSRC, "    const isIt = (x) => !!x && x.kind === 'peer' && (standing ? !standing.has(x.peer) : x.peer === linkId);\n", "    const isIt = (x) => !!x && x.kind === 'peer' && x.peer === linkId;\n", 'the ended link only');   // stale-pins: kept (the release's text planted back as the RED)
   const rr = await realWorld('red', M.load('src/routes/peer-link.js', ONLY, 'only-the-ended'));
   ok(rr.res.status === 503 && rr.res.body.code === 'not_written' && rr.press.ok === false, 'RED (the ended link alone dropped): the earlier dead entry makes the whole drop refused — End says not_written, and the person\'s press stays refused', { res: rr.res, press: rr.press });
+  // row B-98ea unit 3's follow R6 (主开发 r11206): END LINK drops the link's LEFT-OUT conversations too, each named — an exception of a
+  // link that no longer stands would refuse the whole drop (the writer refuses it), and every later Save of the row with it
+  const leftOutWorld = async (tag, Rmod = R) => {
+    const { e } = await mk(tag);
+    const G = GS.create({ dataDir: dirOf(tag + '-grants') }); G.setStandingLinks(() => e.standingIds());
+    const m = await e.mint({ address: ADDR, name: 'Studio A' }); const L = (await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(70 + tag.length)), name: 'Desk B' } })).link;
+    const seeded = G.set('browser-profile', 'bp-0000b301', { to: [{ kind: 'everyone' }, { kind: 'peer', peer: L, of: 'everyone' }], except: [{ kind: 'peer', peer: L, of: 'conversation', key: 'conv-out-1', name: 'Bee' }] }, 'user');
+    const app = express(); app.use(Rmod.create({ engine: e, door: { rate: () => null }, keeper: { leasesFor: () => [] }, grants: G, authEnabled: () => true, address: () => ADDR, now }).router);
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/peer-link/links/${L}/end`, { method: 'POST' }).then(async (x) => ({ status: x.status, body: await x.json() }));
+    srv.close();
+    const row = (G.rowsFor('browser-profile', 'bp-0000b301')[0]) || { to: [], except: [] };
+    const press = G.set('browser-profile', 'bp-0000b301', { to: [...row.to, { kind: 'conversation', key: 'conv-here-2' }], except: row.except }, 'user');
+    return { seeded, res, row, press };
+  };
+  const lo = await leftOutWorld('leftout');
+  ok(lo.seeded.ok === true && lo.res.status === 200 && lo.res.body.rows === 1 && lo.row.except.length === 0 && lo.row.to.length === 1 && lo.press.ok === true,
+    'R6: END LINK drops the link\'s left-out conversation with its «All» (the drop names it) — the row is saved again and a person\'s press lands', { res: lo.res, row: lo.row, press: lo.press });
+  const LEFT = anchored(RSRC, "except: ex.filter((x) => !isIt(x)), ...(gone.length ? { removeExcept: gone } : {}),", "except: ex,", 'left-outs-kept');
+  const lr = await leftOutWorld('leftred', M.load('src/routes/peer-link.js', LEFT, 'left-outs-kept'));
+  ok(lr.res.status === 503 && lr.res.body.code === 'not_written' && lr.press.ok === false, 'RED (a copy whose End keeps the left-out ones): End answers not_written and every later Save of the row is refused — the leg above would be red', { res: lr.res, press: lr.press });
   // 主开发 r7413: the standing list cannot be had (its reader throws) ⇒ ONLY the ended link's own entry leaves; a standing link's stays
   const noList = async (tag, Rmod = R) => {
     const { e } = await mk(tag);
@@ -477,6 +498,15 @@ console.log('⑭ row B-98ea unit 3 (主开发 r11078 / r11081): THE ASKED LIST �
   ok(!e.list().find((l) => l.id === L2).asked[0].dead, 'R3: «from» never marks ANOTHER link\'s entry');
   e.noteAsk({ link: L, key: 'conv-new-58', admitted: true });
   ok(!row().asked.find((x) => x.key === 'conv-new-58').dead, 'a dead-marked key that asks again is no longer dead (its own ask clears the mark)');
+  // unit 3 M3 (主开发 r11207): «from» is the LIST of the ids the conversation was copied from — each listed entry of this link marked dead
+  e.noteAsk({ link: L, key: 'conv-chain-1', admitted: true }); e.noteAsk({ link: L, key: 'conv-chain-2', admitted: true });
+  e.noteAsk({ link: L, key: 'conv-chain-3', admitted: false, from: ['conv-chain-2', 'conv-chain-1', 'conv-chain-3', 'webui:r-1', 'conv-never-asked'] });
+  const c3 = row().asked.find((x) => x.key === 'conv-chain-3') || {};
+  const c1 = row().asked.find((x) => x.key === 'conv-chain-1') || {}, c2 = row().asked.find((x) => x.key === 'conv-chain-2') || {};
+  ok(c1.dead && c1.dead.now === 'conv-chain-3' && c2.dead && c2.dead.now === 'conv-chain-3' && !c3.dead && JSON.stringify(c3.from) === '["conv-chain-2","conv-chain-1","conv-never-asked"]' && !row().asked.some((x) => x.key === 'conv-never-asked'),
+    'M3: an ask whose «from» lists two earlier ids marks BOTH entries dead; its own key and a «webui:» one are dropped from the list kept; an id that never asked makes no row', { c1, c2, c3 });
+  e.noteAsk({ link: L, key: 'conv-chain-4', from: Array.from({ length: 12 }, (_, i) => `conv-far-${i}`) });
+  ok((row().asked.find((x) => x.key === 'conv-chain-4') || {}).from.length === GM.FROM_MAX, `M3: the list kept is bounded (${GM.FROM_MAX}, the grant model's own bound)`);
   // read back after a restart; End link drops the list
   timers.splice(0).forEach((x) => x.fn());
   const e2 = E.create({ dataDir: dirOf('asked'), now, log: quiet, writer: writerOf() }); await e2.ready();

@@ -79,7 +79,10 @@ function grantUseBody(view, sessionId) {
   // 主开发 r7813: THE ONE MAP's wire — the whole list goes back as it was read (a linked VibeSpace's row and a group's «仅本组» were
   // dropped here; a row the map does not name goes back as read, so the write refuses it by name: nothing is lost)
   const wire = who.map((w) => WR.whoRowAs(w, 'wire')).filter(Boolean);
-  return { use: { mode: 'only', who: [...wire, { kind: 'session', session: sid }] }, base: view.base };
+  // row B-98ea unit 3 R5 (主开发 r11206): THE ROW's EXCEPTIONS go back too, as read (a linked VibeSpace's left-out conversation among them)
+  // — the press only ADDS its conversation; written without them the one writer refused it as «changed while the dialog was open», untrue
+  const except = (Array.isArray(use.except) ? use.except : []).map((w) => WR.whoRowAs(w, 'wire')).filter(Boolean);
+  return { use: { mode: 'only', who: [...wire, { kind: 'session', session: sid }], ...(except.length ? { except } : {}) }, base: view.base };
 }
 
 /** 主开发 r7853 (5): a press REFUSED because the list it wrote back still keeps a linked VibeSpace's row (the tray never drops a

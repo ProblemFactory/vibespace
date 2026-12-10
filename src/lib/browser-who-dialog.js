@@ -186,13 +186,14 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
         for (const r of peerRowsOf(l, { all: box.checked, allow: x.allow, leave: x.leave }, { t, when: (ms) => stampAt(ms, { words: true }) })) {
           const row = document.createElement('label'); row.className = `bwho-peer-conv is-${r.state}`;
           row.dataset.key = r.key; row.dataset.state = r.state;
-          const cb = document.createElement('input'); cb.type = 'checkbox';
-          if (!r.box) { cb.disabled = true; cb.checked = false; }
-          else {
+          // unit 3 M2 (主开发 r11206): a row with no choice gets NO input at all — its name and its one sentence
+          if (r.box) {
+            const cb = document.createElement('input'); cb.type = 'checkbox';
             cb.checked = (box.checked ? x.leave : x.allow).has(r.key);
             cb.addEventListener('change', () => { const set = box.checked ? x.leave : x.allow; if (cb.checked) set.set(r.key, r.name); else set.delete(r.key); refreshPeers(); });
-          }
-          row.append(cb, el('span', 'bwho-peer-conv-what', r.box ? (box.checked ? t('Leave out') : t('Allow')) : ''), el('span', 'bwho-peer-conv-name', r.name), el('span', 'bwho-peer-conv-words chat-status-dim', r.words));
+            row.append(cb, el('span', 'bwho-peer-conv-what', box.checked ? t('Leave out') : t('Allow')));
+          } else row.classList.add('is-nochoice');
+          row.append(el('span', 'bwho-peer-conv-name', r.name), el('span', 'bwho-peer-conv-words chat-status-dim', r.words));
           convs.append(row);
         }
       };
@@ -246,7 +247,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const nameOfPick = (k) => { const r = [...model.rows, ...model.exceptExtra].find((x) => x.key === k); return (r && r.name) || picker.nameOf(k); };
   function refresh() {
     const d = draft();
-    const n = loseCount(view.usedBy, { mode: mode(), keys: d.keys, taskIds: d.taskIds, exceptKeys: d.exceptKeys });
+    const n = loseCount(view.usedBy, { mode: mode(), keys: d.keys, taskIds: d.taskIds, exceptKeys: d.exceptKeys, peerChoices: peerChoicesNow() });   // unit 3 R4: the linked holders the draft detaches, counted whole
     noteText(lose, n ? t('{n} conversation(s) using it now will lose it when you save (their pages in it close).', { n }) : '');
     lose.style.display = n ? '' : 'none';
     const peerGone = peerRemovedNames();   // row B-98ea unit 3: a linked conversation no longer left out is said too

@@ -17987,6 +17987,11 @@ export default {
   "{name}, a linked VibeSpace · added from {from} at {time} · the name is its own": "{name}，一个关联的 VibeSpace · 于 {time} 从 {from} 添加 · 名字是它自己起的",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "All conversations of {name}": "{name} 的所有对话",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "Leave out": "排除",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "one conversation of {name}": "{name} 的一个对话",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "now asks under a new id on {b} (the conversation was resumed as a copy); still left out under it": "现在在 {b} 上以新的 ID 请求（该对话被作为副本恢复）；它以新 ID 仍被排除",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "left out through its earlier id": "通过它之前的 ID 被排除",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "now asks under a new id on {b} (the conversation was resumed as a copy); leaving it out leaves its new id out too": "现在在 {b} 上以新的 ID 请求（该对话被作为副本恢复）；排除它也会以新 ID 排除它",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "id …{tail}": "ID …{tail}",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
   "a conversation with no name": "一个没有名字的对话",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "has no lasting id on {b} yet; it can be chosen once it asks again": "在 {b} 上还没有固定的 ID；等它再次请求后才能选择",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it": "现在在 {b} 上以新的 ID 请求（该对话被作为副本恢复）；这个勾选不再放行它",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
