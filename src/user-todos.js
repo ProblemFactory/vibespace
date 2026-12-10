@@ -1300,13 +1300,24 @@ class UserTodoManager {
     return true;
   }
 
+  /** 主开发 r11067 T5 — THE STORE'S ONE JUDGE OF WHAT A PRESS SAW: the item as it stands, its digest computed fresh (src/ask-shown.js
+   *  shownHolds). A PRESS IS NEVER REFUSED TWICE FOR THE SAME UNCHANGED ITEM: a refusal forgets the snapshot's remembered digest of
+   *  that item, so the copy read again carries what this judge computes (a write inside a field, which the memo's references cannot
+   *  see, can never leave a stamp every press is refused on). Every door judges here: setStatus, the two batches, the reply, the
+   *  item read's `holds` and the setting press. */
+  holdsShown(item, shown) {
+    const ok = require('./ask-shown.js').shownHolds(item, shown);
+    if (!ok && item && this._rowShown && typeof this._rowShown.forget === 'function') this._rowShown.forget(item);   // r11067 T5: the refusal drops the remembered digest
+    return ok;
+  }
+
   setStatus(id, status, by = 'user', { pressed = null, shown = null } = {}) {
     this._refuseUnread('changing an item');   // B-44f3
     if (!STATUSES.includes(status)) throw new Error(`status must be one of ${STATUSES.join('/')}`);
     const item = this._state.items.find((i) => i.id === id);
     if (!item) throw new Error('item not found');
     // B-3dc8 U1 (r6400 item 9): a press that carries what its card showed (the one-card page) is judged against the item as it stands
-    if (!require('./ask-shown.js').shownHolds(item, shown)) throw Object.assign(new Error('what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing changed'), { code: 'changed_since_shown' });
+    if (!this.holdsShown(item, shown)) throw Object.assign(new Error('what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing changed'), { code: 'changed_since_shown' });
     const no = decisionRefusal(item, status, by) || producerRefusal(item, status, by);   // lane wake-approve-card r2: a decision row's two verbs only, and final; B-627b follow 4: a notice only its producer closes
     if (no) throw decisionError(no);
     ({ status, by } = hideOf(item, status, by));   // r3: a pointer's close by the person is a hide
@@ -1360,7 +1371,7 @@ class UserTodoManager {
     for (const id of new Set(Array.isArray(ids) ? ids : [])) {
       const item = this._state.items.find((i) => i.id === id);
       if (!item) { unknown.push(id); continue; }
-      if (shown && shown.has(id) && !require('./ask-shown.js').shownHolds(item, shown.get(id))) { moved.push(id); continue; }   // r10866: never closed unseen
+      if (shown && shown.has(id) && !this.holdsShown(item, shown.get(id))) { moved.push(id); continue; }   // r10866: never closed unseen
       if (decisionRefusal(item, status, by)) { if (item.status === 'open') decisions.push(id); continue; }
       if (producerRefusal(item, status, by)) continue;   // B-627b follow 4 (r7057 (1)): «Mark all seen» passes by a notice only its producer closes
       const h = hideOf(item, status, by);   // r3: «Mark all seen» HIDES a pointer (never «done»)
@@ -1392,7 +1403,7 @@ class UserTodoManager {
     for (const id of new Set(Array.isArray(ids) ? ids : [])) {
       const item = this._state.items.find((i) => i.id === id);
       if (!item) { unknown.push(id); continue; }
-      if (shown && shown.has(id) && !require('./ask-shown.js').shownHolds(item, shown.get(id))) { moved.push(id); continue; }   // r10866: never read unseen
+      if (shown && shown.has(id) && !this.holdsShown(item, shown.get(id))) { moved.push(id); continue; }   // r10866: never read unseen
       if (item.kind !== 'notice') { refused.push(id); continue; }
       if (read ? item.status !== 'open' : !(item.status === 'done' && item.resolvedBy === by)) { already.push(id); continue; }
       if (read) { item.status = 'done'; item.resolvedAt = now; item.resolvedBy = by; }

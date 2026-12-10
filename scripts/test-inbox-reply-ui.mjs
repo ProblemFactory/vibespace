@@ -105,6 +105,8 @@
 //      r11006: ONE REPLY (the tray, the For-you window: Enter twice, the button twice, Enter then the button — ONE request, ONE
 //      frame); R4 the window's «Mark all read» says its line; R1 the window's sight-read is no press (no line, read again on the
 //      copy as redrawn); RED B / RED D (today's panel / window) send two, and the sight-read draws the false line
+//      r11067 T4: the sight-read answered by a failure that is not «changed» draws no toast and no line, and is read again on the copy
+//      as redrawn; RED A (today's model) toasts it
 // Requires google-chrome (SKIP without). Run: node scripts/test-inbox-reply-ui.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -1470,6 +1472,35 @@ try {
       await evalJs(RELEASE);
       return { id, opened, held, refused, landed, line, posts };
     };
+    // 主开发 r11067 T4 — A READ NOBODY PRESSED SAYS NOTHING, ON ANY FAILURE: the pane's first read is answered at the page by a failure
+    // that is not «changed» (the hub not reached: never sent) — NO toast, NO line; the copy as redrawn (the notice refiled: its broadcast)
+    // is read again and lands (done). Toasts and lines are caught the moment they are drawn (an observer); «none» is read after the
+    // second read's own answer. `today`: the model that toasts a read nobody pressed — the toast is drawn (RED A).
+    D.sightFail = async (tag, today) => {
+      const text = `S22${tag} sight fail notice`;
+      const id = (await fileItem(token, { text, kind: 'notice' })).item.id;
+      const URL1 = '/api/user-todos/' + encodeURIComponent(id);
+      await evalJs(`(() => { window.__toasts22 = 0; window.__sawLine22 = false; const seen = (muts) => { for (const mu of muts) for (const n of mu.addedNodes) if (n.nodeType === 1 && (n.matches('.global-toast') || (n.querySelector && n.querySelector('.global-toast')))) window.__toasts22++; for (const e of document.querySelectorAll('.ut-moved, .iw-moved, .iw-row-moved')) if (e.textContent === ${S(MOVED)}) window.__sawLine22 = true; }; if (window.__mo22) window.__mo22.disconnect(); window.__mo22 = new MutationObserver(seen); window.__mo22.observe(document.body, { subtree: true, childList: true, characterData: true }); return true; })()`);
+      await evalJs(`(() => { const f0 = window.__f22s || (window.__f22s = window.fetch); window.__posts22s = 0; window.__failed22 = false; window.fetch = function (u, o) { if (String(u) === ${S(URL1)} && o && o.method === 'POST') { window.__posts22s++; if (window.__posts22s === 1) { window.__failed22 = true; return Promise.resolve(new Response(JSON.stringify({ error: 'the hub could not be reached' }), { status: 503, headers: { 'Content-Type': 'application/json' } })); } } return f0.apply(window, arguments); }; return true; })()`);
+      await evalJs(`(() => { app.openInbox({ itemId: ${S(id)} }); return true; })()`);
+      await waitFor(`!!document.querySelector('.iw-tab[data-tab="notices"]')`, 6000);
+      await evalJs(`(() => { const b = document.querySelector('.iw-tab[data-tab="notices"]'); if (b && b.getAttribute('aria-selected') !== 'true') b.click(); return true; })()`);
+      const opened = await waitFor(`!!document.querySelector(${S(`.iw-row[data-id=${S(id)}]`)})`, 6000);
+      await evalJs(`(() => { const r = document.querySelector(${S(`.iw-row[data-id=${S(id)}]`)}); if (r) r.click(); const l = document.querySelector('.iw-list'); if (l) l.focus(); return true; })()`);
+      const failed = await waitFor('window.__failed22 === true', 8000);   // the pane's clock read it; its answer: the hub not reached
+      let toasted = false, landed = false, line = false;
+      if (today) toasted = await waitFor('window.__toasts22 >= 1', 6000);
+      else {
+        await sleep(300);
+        await fileItem(token, { text, kind: 'notice', detail: 'NEW: the copy as redrawn' });   // the copy redrawn (its broadcast): read again
+        landed = await waitFor(`fetch('/api/user-todos').then((r) => r.json()).then((d) => d.todos.resolved.some((i) => i.id === ${S(id)} && i.status === 'done'))`, 10000);
+        toasted = await evalJs('window.__toasts22 >= 1');
+        line = await evalJs('window.__sawLine22 === true');
+      }
+      const posts = await evalJs('window.__posts22s');
+      await evalJs(`(() => { if (window.__mo22) window.__mo22.disconnect(); window.fetch = window.__f22s; return true; })()`);
+      return { id, opened, failed, toasted, landed, line, posts };
+    };
 
     await clearTray();
     check('setup: the tray cleared of earlier legs, a fresh page, the tray open', verdictOf(await boot()));
@@ -1515,6 +1546,9 @@ try {
     const sr = await D.sightRead('a', false);
     check('㉒ r11006 R1: the For-you window\'s sight-read of a notice refiled since its pane drew it is NO PRESS — the hub refuses it, NO line is drawn anywhere, and the notice is read again on its copy as redrawn (done; two reads in all)', gateOf(sr.opened) && gateOf(sr.held) && gateOf(sr.refused) && sr.line === false && sr.posts === 2 && verdictOf(sr.landed), sr);
     await clearTray(); await boot();
+    const sf = await D.sightFail('a', false);
+    check('㉒ r11067 T4: the sight-read answered by a failure that is not «changed» (the hub not reached) says NOTHING — no toast, no line — and the copy as redrawn is read again: done', gateOf(sf.opened) && gateOf(sf.failed) && sf.toasted === false && sf.line === false && sf.posts >= 2 && verdictOf(sf.landed), sf);
+    await clearTray(); await boot();
     check('㉒ no uncaught page exceptions through the doors', pageErrors.length === 0, pageErrors.slice(0, 3));
 
     // THE REDS — today's road on a patched bundle (outside the checkout, scripts/mutant-copy.mjs), served to this page by interception
@@ -1528,6 +1562,7 @@ try {
       ["post('read-all', shown ? { ids: list, shown } : { ids: list })", "post('read-all', { ids: list })"],
       [', ...(itemShown ? { item: rec.id, itemShown } : {}) };', ' };'],
       ['    if (itemShown) {\n      const chk = await fetchJson(', '    if (false) {\n      const chk = await fetchJson('],
+      ["{ if (!quiet) showToast(t('Could not update the item')", "{ showToast(t('Could not update the item')"],   // r11067 T4: today's model toasts a read nobody pressed
     ]) { check(`RED A anchor (${ACT}): ${from.slice(0, 60)}`, todayA.split(from).length === 2); todayA = todayA.replace(from, to); }
     let todayB = panSrc;   // RED B — today's panel: the chip reads its label off the list at the press; no digest on a reply or a band's batch
     for (const [from, to] of [
@@ -1561,6 +1596,8 @@ try {
     await fresh(); const rSet = await D.setting('r', true, { KEY: 'spend.unattendedPerIdentityDay', hi: 120, lo: 70 });
     await fresh(); const rRa = await D.readAll('r', true);
     await fresh(); const rGr = await D.grant('r', true);
+    await fresh(); const rSf = await D.sightFail('r', true);
+    check('RED A (r11067 T4, today\'s model): the sight-read answered by a failure draws a TOAST — a press nobody made', gateOf(rSf.failed) && verdictOf(rSf.toasted), rSf);
     check('RED A (today\'s road): the same stale presses LAND on the refiled items — ✓ done, its Undo reopens, ✕ dismissed, ↺ reopens, the reply sent, the OLD proposal (120) applied, both notices read, the profile granted', [rDone, rUndo, rDis, rReo, rRep, rSet, rRa, rGr].every((x) => x && x.landed === true), { rDone, rUndo, rDis, rReo, rRep, rSet, rRa, rGr });
     await A.off();
     await clearTray();
@@ -1580,7 +1617,7 @@ try {
     for (const [from, to] of [
       ["    if (model.isWorking(c.id, 'reply')) return Promise.resolve(false);\n    return model.trackWorking(c.id, 'reply', sendReplyNow(c, text, opts));", '    return sendReplyNow(c, text, opts);   // TODAY: no one door'],
       ['      return sendReply(txt);   // r11006: awaited — the Reply button\'s working state lasts until the send\'s own end', '      sendReply(txt); return;   // TODAY: not awaited'],
-      [', quiet: true }).then((ok) => { if (!ok && readFor === want) readFor = null; });', ' }) /* TODAY: the sight-read judged as a press */;'],
+      [', quiet: true }).then((ok) => { if (!ok) { readFailed = { id: want, drawn }; if (readFor === want) readFor = null; } });', ' }) /* TODAY: the sight-read judged as a press */;'],
     ]) { check(`RED D anchor (${WIN}): ${from.slice(0, 60)}`, todayD.split(from).length === 2); todayD = todayD.replace(from, to); }
     const bundleD = await buildPatchedBundle(MUT, WIN, todayD, 'today-window');
     await clearTray();

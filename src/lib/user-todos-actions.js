@@ -347,13 +347,15 @@ export function inboxModel(app) {
   /** ✓ / ✕ / ↺ → POST /api/user-todos/:id {status, shown}. Resolves the item as the hub left it (truthy) on success; false when
    *  refused (a moved item: its row's line; any other refusal: a toast). */
   const setStatus = async (id, status, { shown = null, quiet = false } = {}) => {   // r11006 R1: `quiet` = a read nobody pressed (the sight-read): no line on a refusal
-    pressed(id);
+    // 主开发 r11067 — QUIET MEANS QUIET: a read nobody pressed says nothing on ANY failure (no line, no toast — T4), and it never clears
+    // the «this changed» line the person's OWN refused press drew on that item (T6: only a press of the person's ends that line)
+    if (!quiet) pressed(id);
     // fetchJson never throws (returns null / the parsed {error} body) — check
     // the success flag or the failure is a silent no-op.
     const r = await fetchJson(`/api/user-todos/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(shown ? { status, shown } : { status }) });
     if (r && r.code === 'changed_since_shown') { refusedMoved(quiet ? [] : id); return false; }   // r10866: nothing changed — said on the row (r11006 R1: never for a press nobody made; the list read again)
-    if (r && r.code === 'todos-not-on-disk') { showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return true; }   // B-0248: the change stands; its write is not on disk yet — said, never «could not»
-    if (!r || !r.success) { showToast(t('Could not update the item') + (r?.error ? `: ${r.error}` : ''), { type: 'error' }); return false; }
+    if (r && r.code === 'todos-not-on-disk') { if (!quiet) showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return true; }   // B-0248: the change stands; its write is not on disk yet — said, never «could not»
+    if (!r || !r.success) { if (!quiet) showToast(t('Could not update the item') + (r?.error ? `: ${r.error}` : ''), { type: 'error' }); return false; }   // r11067 T4: never a toast of a read nobody pressed
     return r.item || true;
   };
   /** Does `jump` open the item's own DOOR (a job's form, a plugin's sheet, Manage Agents, a channel, the Outbox, the vault) rather than its

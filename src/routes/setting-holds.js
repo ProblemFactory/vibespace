@@ -19,7 +19,7 @@ function registerSettingHoldRoutes(app, { holds, userTodos = null }) {
     if (b.item != null && userTodos) {   // r10866: the item the row drew, as it stands — judged before the value
       if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) return res.status(503).json({ ok: false, code: 'todos-unread', error: typeof userTodos.unreadRefusal === 'function' ? userTodos.unreadRefusal('a For-you change') : 'For you cannot be read — nothing was changed' });   // B-44f3: held — by name, nothing written
       const it = userTodos.get(String(b.item));
-      if (!it || !require('../ask-shown.js').shownHolds(it, b.itemShown)) return res.status(409).json({ ok: false, code: 'changed_since_shown', ...(it ? {} : { gone: true }), error: 'what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing changed' });
+      if (!it || !(typeof userTodos.holdsShown === 'function' ? userTodos.holdsShown(it, b.itemShown) : require('../ask-shown.js').shownHolds(it, b.itemShown))) return res.status(409).json({ ok: false, code: 'changed_since_shown', ...(it ? {} : { gone: true }), error: 'what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing changed' });
     }
     try {
       const r = await holds.take({ key: String(b.key || ''), value: Number(b.value), untilRel: b.untilRel == null ? null : Number(b.untilRel), untilAt: b.untilAt == null ? null : Number(b.untilAt), shown: b.shown });

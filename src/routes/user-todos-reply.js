@@ -62,7 +62,10 @@ const { checkReplyText, composeReply, replyVerdict } = require('../inbox-reply.j
 const { judgeImageBase64, refusalVars, REFUSAL_WORDS, REPLY_WORDS } = require('../image-attach-rule.js'); // B-51dd: THE picture rule — the page's door asked it, the route asks it again
 const { imageLimitsOf, harnessOfRecord } = require('../backend-caps.js');   // batch 20 cure: judged with the HARNESS of the conversation the reply goes to
 const { conversationOfKey } = require('../inbox-reopen.js');   // …a reopened one's harness is its key's
-const { askPageView, shownHolds, rowShownDigest, shownMapOf } = require('../ask-shown.js');   // B-3dc8 U1: what the one-card page's card shows (its digest, its chips, its kind); r10866: what a tray row draws
+const { askPageView, shownHolds, rowShownDigest, shownMapOf } = require('../ask-shown.js');
+/** 主开发 r11067 T5: the store's one judge (src/user-todos.js holdsShown — a refusal forgets the item's remembered digest); a store
+ *  without it (a suite's stand-in) is judged by the pure verdict. */
+const judgedShown = (userTodos, item, shown) => (userTodos && typeof userTodos.holdsShown === 'function' ? userTodos.holdsShown(item, shown) : shownHolds(item, shown));   // B-3dc8 U1: what the one-card page's card shows (its digest, its chips, its kind); r10866: what a tray row draws
 
 const STATUS = Object.freeze({
   agent_forbidden: 403, not_found: 404, 'todos-unread': 503,   // B-44f3: For you held unread — refused by name
@@ -161,7 +164,11 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
   // its own code; the mark is set once the digest holds and lifted when that request's send has ended, either way (memory only:
   // a restart ends every send it could hold)
   const replying = new Set();
-  const releaseAt = (res, id) => { let gone = false; const go = () => { if (!gone) { gone = true; replying.delete(id); } }; if (res && typeof res.once === 'function' && !res.writableFinished) { res.once('finish', go); res.once('close', go); } else go(); };
+  // 主开发 r11067 T1 — THE MARK CANNOT STAND FOR GOOD: an answer already written, closed or destroyed (its socket gone before these
+  // listeners were laid) will never say «finish» or «close» again — the mark is released AT ONCE, never left to refuse every later
+  // reply to the item «still being sent» until a restart
+  const answerGone = (res) => !res || typeof res.once !== 'function' || !!res.writableFinished || !!res.destroyed || !!res.closed || !!(res.socket && res.socket.destroyed);
+  const releaseAt = (res, id) => { let gone = false; const go = () => { if (!gone) { gone = true; replying.delete(id); } }; if (answerGone(res)) go(); else { res.once('finish', go); res.once('close', go); } };
   app.post('/api/user-todos/:id/reply', (req, res) => {
     const sent = { done: false };   // r6479 (b): set once the reply is in the conversation
     try {
@@ -171,7 +178,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       if (!item) return fail(res, 'not_found', 'item not found');
       // B-3dc8 U1 (r6400 item 9): a press that carries `shown` (the one-card page: always) is judged against the item as it stands —
       // BEFORE any send or reopen; this route never refuses on status, so the digest is what stops a reply to an item answered elsewhere
-      if (!shownHolds(item, req.body && req.body.shown)) return fail(res, 'changed_since_shown', 'what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing was sent');
+      if (!judgedShown(userTodos, item, req.body && req.body.shown)) return fail(res, 'changed_since_shown', 'what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing was sent');
       if (replying.has(item.id)) return fail(res, 'reply_in_flight', 'a reply to this item is still being sent — read it again in a moment; nothing more was sent');
       replying.add(item.id);
       let later = false;   // the reopen road ends its send in a promise: the mark is lifted there
@@ -262,7 +269,7 @@ function registerItemReadRoute(app, { userTodos }) {
     const item = userTodos.get(String(req.params.id));
     if (!item) return res.status(404).json({ error: 'item not found', code: 'not_found' });
     const q = req.query && typeof req.query.shown === 'string' && req.query.shown ? req.query.shown : null;
-    res.json({ item, ...askPageView(item, { vaultState: req.app && req.app.locals && req.app.locals.vaultState }), rowShown: rowShownDigest(item), ...(q ? { holds: shownHolds(item, q) } : {}) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door) — U3 r6531 D: the owner's read says whether the vault is locked
+    res.json({ item, ...askPageView(item, { vaultState: req.app && req.app.locals && req.app.locals.vaultState }), rowShown: rowShownDigest(item), ...(q ? { holds: judgedShown(userTodos, item, q) } : {}) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door) — U3 r6531 D: the owner's read says whether the vault is locked
   });
 }
 
