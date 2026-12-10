@@ -320,7 +320,7 @@ try {
     const holdersOf = (root, id, skip = []) => {
       const out = new Set(), seen = new Set();
       const walk = (x, top, d) => {
-        if (x === id) { out.add(top); return; }
+        if (x === id || (typeof x === 'string' && x.length > id.length && x.includes(id))) { out.add(top); return; }   // r11151 T5: an id inside a text (a ring's frames) is held too
         if (!x || typeof x !== 'object' || seen.has(x) || d > 5) return;
         seen.add(x);
         if (x instanceof Map) { for (const [k, v] of x) { if (k === id) out.add(top); walk(v, top, d + 1); } return; }
@@ -424,34 +424,71 @@ try {
     ok(!!v1._rekeyCard && hit.id === 'P:u:U' && v1._messages.some((m) => m.id === hit.id) && v2._search._serverSearchResults[0].id === 'P:h:1' && !v2._messages.some((m) => m.id === 'P:h:1')
        && J(v3.stale) === J(['rekey-twin']) && J(v1.stale) === '[]',
       `a search hit kept before the re-key names its card after it (${hit.id}); RED (the list without the search bar's row): the hit names an id no card holds; a view holding both ids re-reads itself (${J(v3.stale)})`, { v3: v3.stale });
-    // 主开发 r11038 S2 — THE SESSION's HOLDERS, HUNTED NOT TYPED: a session the turn's own consumers wrote (the device feed's
-    // claudeSideEffects for every record of the turn: the turn's truth, the record gate, the facts) and the search index's cursor — every
-    // field found holding the typed message's id is a row at «session»; one not on the list is red. RED: the list without the cursor's row
+    // 主开发 r11038 S2 / r11151 T5 — THE SESSION's HOLDERS, DERIVED NOT TYPED. (a) The session's fields come from the code: the registry
+    // (src/session-schema.js SESSION_FIELDS) and every «session.<name> =» (also ||= and ??=) the tree writes; each is a row at «session» or
+    // stands in the typed «holds no card id» list (card-lines.js SESSION_NO_CARD) with its why — a NEW field with neither is red by name
+    // (RED: the list without one of its names names it). (b) A scene the real writers fill: the normalizer's ops through the hub's real
+    // broadcast ring, the search index's real live cursor, the device feed's consumers — every field found holding the typed message's id
+    // is a ROW, never a «holds no card id» name (RED: the list without the cursor's row names it)
     {
+      const walkJs = (dir, out = []) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) { if (e.name !== 'node_modules') walkJs(f, out); } else if (e.name.endsWith('.js')) out.push(f); } return out; };
+      const written = new Set();
+      for (const f of [...walkJs(path.join(REPO, 'src')), path.join(REPO, 'server.js')]) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\bsession\.([A-Za-z_][A-Za-z0-9_]*) (?:=|\|\|=|\?\?=) /g)) written.add(m[1]);
+      const registry = Object.keys(require(path.join(REPO, 'src/session-schema.js')).SESSION_FIELDS || {});
+      const FIELDS = new Set([...registry, ...written]);
+      const NO = CL.SESSION_NO_CARD || [], noNames = new Set(NO.map((r) => r[0]));
+      const unclassed = (no) => [...FIELDS].filter((n) => !sessRows.has(n) && !no.has(n)).sort();
+      const pick = NO.length ? NO[Math.floor(NO.length / 2)][0] : null, lessOneNo = new Set([...noNames].filter((n) => n !== pick));
+      ok(registry.length > 200 && written.size > 150 && J(unclassed(noNames)) === '[]' && NO.every((r) => typeof r[1] === 'string' && r[1].length > 3) && [...noNames].every((n) => !sessRows.has(n))
+         && !!pick && FIELDS.has(pick) && J(unclassed(lessOneNo)) === J([pick]),
+        `every session field the code makes (${registry.length} in the registry, ${written.size} written by the tree: ${FIELDS.size}) is a row (${sessRows.size}) or a «holds no card id» name with its why (${noNames.size})${unclassed(noNames).length ? ` — NEITHER: ${J(unclassed(noNames))}` : ''}; RED (the typed list without one name): it is named`, { unclassed: unclassed(noNames) });
       const S2 = scene(), sb = require(path.join(REPO, 'src/server/session-brain.js')).create({ engine: {} });
-      const sess = { ...S2.session, sockName: 'w-s2', backend: 'claude', backendSessionId: SID };
+      const sess = { _normalizer: S2.mm, sockName: 'w-s2', backend: 'claude', backendSessionId: SID, clients: new Map(), _normEpoch: 1 };
+      const { broadcastToSession } = require(path.join(REPO, 'src/server/session-broadcast.js')).createSessionBroadcast({ log: { warn() { } } });
+      for (const m of S2.mm.messages) broadcastToSession(sess, PREFIX, { type: 'msg', sessionId: PREFIX, op: 'create', message: m });   // the hub's own road for every create
       for (const rec of [{ type: 'user', uuid: U1, message: { role: 'user', content: 'find the lantern' } },
         { type: 'assistant', uuid: A2, message: { id: 'msg_c1', role: 'assistant', content: [{ type: 'text', text: 'Looking in the shed.' }] } },
         { type: 'result', subtype: 'success', is_error: false }]) { try { sb.claudeSideEffects(sess, 'w-s2', rec); } catch { } }
+      const SI = require(path.join(REPO, 'src/server/search-index.js'));
+      const ixd = path.join(ROOT, 'ix-data'), ixh = path.join(ROOT, 'ix-home');
+      fs.mkdirSync(ixd, { recursive: true }); fs.mkdirSync(ixh, { recursive: true });
+      const ix = SI.create({ dataDir: ixd, homeDir: ixh, log: { log() { }, warn() { }, error() { } }, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 0 });
+      let indexed = false;
+      try {
+        ix.noteLive(sess);
+        const t0 = Date.now();
+        while (Date.now() - t0 < 3000 && !(sess._searchIx && sess._searchIx.walked.has(S2.from))) await new Promise((r) => setTimeout(r, 5));
+        indexed = !!(sess._searchIx && sess._searchIx.walked.has(S2.from));
+      } finally { await ix.close({ final: true }); }
       const found = holdersOf(sess, S2.from, ['_normalizer']);
-      const missing = (rows) => found.filter((n) => !rows.has(n));
+      const notRows = (rows) => found.filter((n) => !rows.has(n));
       const lessCursor = new Set([...sessRows].filter((n) => n !== '_searchIx'));
-      const wrote = Object.keys(sess).filter((k) => !['_normalizer', '_searchIx', 'sockName', 'backend', 'backendSessionId'].includes(k));
-      ok(wrote.length > 0 && found.includes('_searchIx') && J(missing(sessRows)) === '[]' && J(missing(lessCursor)) === J(['_searchIx']),
-        `a session the turn's consumers wrote (${J(wrote)}): the typed message's id held by ${J(found)} — every one a row; RED (the list without the cursor's row): it names ${J(missing(lessCursor))}`, { found, fields: Object.keys(sess) });
+      // the broadcast ring keeps its frames inside its own closure (src/op-seq.js createOpRing): no walk of the session sees them — it is a
+      // row by name («stable»: by seq, the lines op after the create), read here through its own answer
+      const ringHolds = (() => { try { const r = sess._opRing; const v = r && typeof r.since === 'function' ? r.since(0) : null; return JSON.stringify(v || '').includes(S2.from); } catch { return null; } })();
+      ok(indexed && found.includes('_searchIx') && sessRows.has('_opRing') && ringHolds === true && J(notRows(sessRows)) === '[]' && found.every((n) => !noNames.has(n)) && J(notRows(lessCursor)) === J(['_searchIx']),
+        `a session the real writers filled (the ring, the search index's cursor, the device feed's consumers): the typed message's id held by ${J(found)} (the ring, in its closure: ${ringHolds}) — every one a row, none a «holds no card id» name; RED (the list without the cursor's row): it names ${J(notRows(lessCursor))}`, { found });
     }
-    // 主开发 r11038 S3 — A READ-ONLY VIEW holding one card under BOTH ids drops the old card IN PLACE (it never re-attaches: its stale-order
-    // heal returns early). RED (the twin heal without the read-only branch): two cards stay
-    const roOf = (SRC) => ({ ...viewOf(PG ? PG.REKEY_PAGE : [], ['P:h:1', 'P:u:U']), _readOnly: true, dropped: [], _dropFromWindow(id, i) { this._messages.splice(i, 1); this.dropped.push(id); },
-      _reorderStale(why) { this.stale.push(why); }, _rekeyCard: walkOf(PG ? PG.REKEY_PAGE : [], SRC) });
+    // 主开发 r11038 S3 / r11151 T6 — A READ-ONLY VIEW holding one card under BOTH ids drops the old card IN PLACE with the REAL helper
+    // (_dropFromWindow): the window holds one card fewer (its end and its count follow), and every OTHER holder of the old id moves to the
+    // new one (a kept search hit, the pointer's aim). RED (the read-only branch ends at the drop): the hit and the aim keep the old id
+    const dropSrc = (() => { const a = CVS.indexOf('  _dropFromWindow(id, i) {'), b = CVS.indexOf('  /** Draw ONE card', a); try { return new Function(`return (${CVS.slice(a, b).trim().replace(/^_dropFromWindow\(/, 'function _dropFromWindow(')});`)(); } catch { return null; } })();
+    const roOf = (SRC) => {
+      const el = (id) => ({ dataset: { msgId: id }, removed: false, remove() { this.removed = true; } });
+      return { _messages: [{ id: 'P:a' }, { id: 'P:h:1' }, { id: 'P:u:U' }], _elements: new Map([['P:a', el('P:a')], ['P:h:1', el('P:h:1')], ['P:u:U', el('P:u:U')]]), _renderedMsgIds: new Set(['P:a', 'P:h:1', 'P:u:U']),
+        _windowStart: 7, _windowEnd: 10, _total: 10, _teleported: false, _readOnly: true, _aimKey: 'm:P:h:1|the words', _search: { _serverSearchResults: [{ id: 'P:h:1', line: 6 }] },
+        stale: [], _reorderStale(why) { this.stale.push(why); }, _dropFromWindow: dropSrc, _rekeyCard: walkOf(PG ? PG.REKEY_PAGE : [], SRC) };
+    };
     const rov = roOf(CVS);
+    const oldEl = rov._elements.get('P:h:1');
     rov._rekeyCard?.('P:h:1', 'P:u:U');
-    const RO_RED = CVS.replace("if (this._readOnly) this._dropFromWindow(from, i); else this._reorderStale('rekey-twin');", "this._reorderStale('rekey-twin');");
+    const RO_RED = CVS.replace("      if (Number.isFinite(this._total) && this._total > 0) this._total--;\n    }", "      if (Number.isFinite(this._total) && this._total > 0) this._total--;\n      return;\n    }");
     const roRed = roOf(RO_RED);
-    roRed._reorderStale = function (why) { this.stale.push(why); };   // the real heal returns early for a read-only view: nothing dropped
     roRed._rekeyCard?.('P:h:1', 'P:u:U');
-    ok(RO_RED !== CVS && J(rov._messages.map((m) => m.id)) === J(['P:u:U']) && J(rov.dropped) === J(['P:h:1']) && J(rov.stale) === '[]' && roRed._messages.length === 2,
-      `a read-only view holding both ids drops the old card in place (${J(rov._messages.map((m) => m.id))}); RED (no read-only branch): ${roRed._messages.length} cards stay`, { rov: rov._messages, roRed: roRed._messages });
+    ok(!!dropSrc && RO_RED !== CVS && J(rov._messages.map((m) => m.id)) === J(['P:a', 'P:u:U']) && oldEl.removed && !rov._elements.has('P:h:1') && !rov._renderedMsgIds.has('P:h:1')
+       && rov._windowEnd === 9 && rov._total === 9 && rov._windowStart === 7 && rov._search._serverSearchResults[0].id === 'P:u:U' && rov._aimKey === 'm:P:u:U|the words' && J(rov.stale) === '[]'
+       && roRed._search._serverSearchResults[0].id === 'P:h:1' && roRed._aimKey === 'm:P:h:1|the words',
+      `a read-only view holding both ids: the old card dropped in place by the real helper (${J(rov._messages.map((m) => m.id))}), the window ${rov._windowStart}..${rov._windowEnd} of ${rov._total} (one fewer), the kept hit and the aim move (${rov._search._serverSearchResults[0].id}); RED (the branch ends at the drop): they keep ${roRed._search._serverSearchResults[0].id}`, { rov: rov._messages, roRed: roRed._search });
     // 主开发 r11038 S4 — THE COUNT ROW: a re-keyed record's key is counted, so a later mint of that key in this conversation draws «.1» — a
     // second card, never the re-keyed card's id. RED (the count row left out): the same id minted twice
     const countScene = (rows) => {

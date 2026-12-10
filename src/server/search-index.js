@@ -36,7 +36,8 @@ const REASON = Object.freeze({ OFF: 'not-started', STARTING: 'starting', NO_SQLI
   EXITED: 'worker-exited', CLOSED: 'closed', UNDER_DATA: 'index-under-data', NOT_LOCAL: 'not-local-disk' });
 const NETWORK_FS = new Set([0x6969 /* nfs */, 0xff534d42 /* cifs */, 0xfe534d42 /* smb2 */, 0x65735546 /* fuse */, 0x517b /* smb */, 0x564c /* ncp */]);
 const LIVE_QUEUE_MAX = 10000;
-const MOVES_MAX = 256;   // E7 step four unit A (S1): a conversation's row moves held for the next flush (card-lines' KEYS_MAX a landing)
+const MOVES_MAX = 256;
+const MOVE_TRIES = 5;   // 主开发 r11151 T3: a conversation's row moves refused this many flushes in a row are left to the backfill, said   // E7 step four unit A (S1): a conversation's row moves held for the next flush (card-lines' KEYS_MAX a landing)
 
 /** The index's directory: LOCAL disk, one per data/ REAL path (the usage index's rule). */
 function indexDirFor(dataDir, homeDir = os.homedir()) {
@@ -67,7 +68,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const counts = { appended: 0, dropped: 0, liveQueued: 0, artifacts: 0, walked: 0, failed: 0 };
   const progress = { done: 0, total: 0, running: false, startedAt: 0, finishedAt: 0, rows: 0, bytes: 0, ms: 0 };
   const names = new Map(); // `${host}|${sid}` → {name, backend, cwd} from the last listing
-  let droppedSaidAt = 0;
+  let droppedSaidAt = 0, movesSaidAt = 0;
   // R5/R6 (the cure's reader): «a build has finished since this index was (re)created» — from the worker's meta at open
   // (never after a rebuild from scratch), set when a walk ends, unset by a rebuild; a window says «Indexing…» until it is
   let lastBuildAt = null, scheduledAt = 0, clearedRetries = 0, buildGen = 0; // buildGen: a Rebuild bumps it — a walk it overtook builds nothing (cure 2)
@@ -185,6 +186,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   let liveQueued = 0;
   const sidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const whoWrote = (m) => { const v = AN.personRow(m); return v.person ? null : v.why; };
+  /** THE ONE BUILDER of a card's row (the walk's and the re-key fallback's, 主开发 r11151 T7) */
+  const rowOf = (m, body) => ({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });
   /** Called by session-stdout's feedLive gate for every live record: the
    *  session's NEW complete cards go to the index ~1.5 s later. Never throws. */
   function noteLive(session) {
@@ -201,7 +204,11 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       if (!mm || !sid || st === 'disabled' || st === 'closed') return;
       const epoch = session._normEpoch || 0;
       let cur = session._searchIx;
-      if (!cur || cur.epoch !== epoch || cur.mm !== mm) cur = session._searchIx = { epoch, mm, from: 0, sent: new Set(), walked: new Set() };
+      if (!cur || cur.epoch !== epoch || cur.mm !== mm) {
+        // 主开发 r11151 T1 (a): a cursor replaced (a rebuild of the conversation's history) CARRIES the moves it still owes, and their fallback
+        const owed = cur ? { moves: cur.moves || [], redo: cur.redo || [], tries: cur.tries || 0 } : null;
+        cur = session._searchIx = { epoch, mm, from: 0, sent: new Set(), walked: new Set(), ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
+      }
       const msgs = mm.messages || [];
       const out = [], outCards = [];
       // E7 step four unit A (S1): a move that failed falls to «drop the row and send the card again» HERE, at the next flush; then this
@@ -216,14 +223,14 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         const m = msgs[i];
         const body = M.textOf(m);
         if (body) outCards.push(m);
-        if (body) out.push({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });   // B-b291: the group a card is of (a peer card that names none: peerCard); B-19bd: who wrote it, judged on the whole card
+        if (body) out.push(rowOf(m, body));   // B-b291: the group a card is of (a peer card that names none: peerCard); B-19bd: who wrote it, judged on the whole card
         cur.sent.add(m.id);
       }
       for (const m of again) {   // S1: a card whose row's move failed, sent again under its present id (once, whatever the walk said)
         const body = !cur.sent.has(m.id) && m.status === 'complete' ? M.textOf(m) : '';
         if (!body) continue;
         outCards.push(m);
-        out.push({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });
+        out.push(rowOf(m, body));
         cur.sent.add(m.id);
       }
       cur.from = walk.from;
@@ -232,12 +239,13 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         counts.dropped += out.length;
         for (const m of out) cur.sent.delete(m.mid);
         for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
+        againIfRekeyed(session, cur, out, outCards);
         if (now() - droppedSaidAt > 60000) { droppedSaidAt = now(); log.warn?.(`[search-index] live queue full (${LIVE_QUEUE_MAX}) — ${counts.dropped} message(s) dropped so far; the next backfill reads them from the transcript`); }
         return;
       }
       liveQueued += out.length; counts.liveQueued = liveQueued;
       call('appendMessages', { sid, host: session.host || '', backend: session.backend || null, msgs: out })
-        .then((r) => { counts.appended += (r && r.rows) || 0; }, () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); })
+        .then((r) => { counts.appended += (r && r.rows) || 0; }, () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); againIfRekeyed(session, cur, out, outCards); })
         .finally(() => { liveQueued -= out.length; counts.liveQueued = liveQueued; });
     } catch { }
   }
@@ -260,15 +268,33 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   function moveRows(session, cur, sid) {
     const moves = cur.moves; cur.moves = [];
     call('rekeyMessages', { sid, host: session.host || '', moves })
-      .then((r) => { counts.rowsMoved = (counts.rowsMoved || 0) + ((r && r.moved) || 0) + ((r && r.dropped) || 0); },
-        () => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; (cur.redo || (cur.redo = [])).push(...moves); noteLive(session); });
+      .then((r) => { cur.tries = 0; counts.rowsMoved = (counts.rowsMoved || 0) + ((r && r.moved) || 0) + ((r && r.dropped) || 0); },
+        () => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; owe(session, cur, moves); });
+  }
+  /** 主开发 r11151 T3: THE FAILURE LOOP's CEILING — a worker that keeps refusing (a full disk) is asked again at the next flushes, MOVE_TRIES
+   *  times in a row at most; past them the owed moves are LEFT TO THE BACKFILL, said in ONE journal line (at most one a minute) */
+  function owe(session, cur, moves) {
+    cur.tries = (cur.tries || 0) + 1;
+    if (cur.tries > MOVE_TRIES) {
+      counts.movesLeft = (counts.movesLeft || 0) + moves.length; cur.redo = []; cur.moves = []; cur.tries = 0;
+      if (now() - movesSaidAt > 60000) { movesSaidAt = now(); log.warn?.(`[search-index] a re-key's row could not be moved ${MOVE_TRIES} times in a row — ${counts.movesLeft} row move(s) left to the next backfill (a hit may name a hash key no card holds until then)`); }
+      return;
+    }
+    (cur.redo || (cur.redo = [])).push(...moves);
+    noteLive(session);
+  }
+  /** a refused batch: a card re-keyed since its row was captured is sent again under its new key at the next flush (the fallback's road) */
+  function againIfRekeyed(session, cur, out, outCards) {
+    const moved = [];
+    for (let k = 0; k < outCards.length; k++) if (out[k] && outCards[k] && outCards[k].id !== out[k].mid) moved.push({ from: out[k].mid, to: outCards[k].id });
+    if (moved.length) owe(session, cur, moved);
   }
   /** a failed move's fallback: its rows dropped by their old ids, its cards (by their present ids) sent again by this flush */
   function resendOf(session, cur, sid) {
     const redo = cur.redo.splice(0, MOVES_MAX), mm = session._normalizer, cards = [];
     for (const x of redo) { const c = mm.messageIndex && mm.messageIndex.get(x.to); if (c) { cur.sent.delete(c.id); cards.push(c); } }
     call('dropMessages', { sid, host: session.host || '', mids: redo.map((x) => x.from) })
-      .then((r) => { counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => { (cur.redo || (cur.redo = [])).push(...redo); noteLive(session); });
+      .then((r) => { cur.tries = 0; counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => owe(session, cur, redo));
     return cards;
   }
   function noteArtifact({ sessionId = null, host = '', path: p } = {}) {

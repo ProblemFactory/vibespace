@@ -5552,10 +5552,14 @@ class ChatView {
     if (!from || !to || from === to) return;
     if (this._messages.some((m) => m.id === to)) {
       const i = this._messages.findIndex((m) => m.id === from);
-      // 主开发 r11038 S3: a READ-ONLY view never re-attaches (its stale-order heal returns early) — it drops the old card IN PLACE (the
-      // move's own helper; its count unchanged); a live view re-reads itself
-      if (i >= 0) { if (this._readOnly) this._dropFromWindow(from, i); else this._reorderStale('rekey-twin'); }
-      return;
+      if (i < 0) return;
+      if (!this._readOnly) { this._reorderStale('rekey-twin'); return; }   // a live view re-reads itself
+      // 主开发 r11038 S3 / r11151 T6: a READ-ONLY view never re-attaches (its stale-order heal returns early) — it drops the old card IN PLACE
+      // (the move's own helper): the window holds one card fewer, so its end and its count follow; then every OTHER holder of the old id
+      // moves to the new one by the census below (the kept search hits, the pointer's aim, a pending rewind…)
+      this._dropFromWindow(from, i);
+      if (!this._teleported && Number.isFinite(this._windowEnd) && this._windowEnd > (this._windowStart || 0)) this._windowEnd--;
+      if (Number.isFinite(this._total) && this._total > 0) this._total--;
     }
     for (const [name, word, , move] of rows) {
       const x = name in this ? this[name] : null;
