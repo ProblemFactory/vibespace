@@ -213,8 +213,10 @@ function rewrite({ fp, tmp, at, backupName = '', backup: backupPath = null, maxL
     if (!replaced && !skipped && !notRead.records) {   // nothing to replace: its temp and the backup it was handed go (the release's road)
       try { fs.unlinkSync(tmp); } catch { }
       made = false;
-      if (backupPath) { try { fs.unlinkSync(backupPath); } catch { } }
-      return { result: { nothing: true, lines, replaced, skipped, notRead, bytesRead: pos, closeFaults } };
+      // r10990 W2: the word read BEFORE the backup goes — a rewrite that answers after its bound keeps the backup its late word names
+      const late = endedNow(ended);
+      if (backupPath && !late) { try { fs.unlinkSync(backupPath); } catch { } }
+      return { result: { nothing: true, lines, replaced, skipped, notRead, bytesRead: pos, closeFaults, ...(late ? { backupKept: true } : {}) } };
     }
     return { result: { lines, replaced, skipped, notRead, bytesRead: pos, tmpId, closeFaults } };
   } catch (e) {

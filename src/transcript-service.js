@@ -70,6 +70,9 @@ const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HA
 // path): the device never rescues (its agent names no rescue), and a process without the worker refuses by name.
 const RESCUE_WORKER = path.join(__dirname, 'transcript-rescue-worker.js');
 const STARTER = path.join(__dirname, 'server', 'child-starter.js');
+/** r10990 W1: the starter's own guard (its answer may come this long after a request's bound) — read at the rescue, by the computed path (the
+ *  device bundle never carries the starter) */
+const starterGuardMs = () => { try { return Number(require(STARTER).GUARD_MS) || 2000; } catch { return 2000; } };
 const RESCUE_BOUNDS = Object.freeze({
   holderMs: 3000,                    // fuser's bound (the starter answers «timed out» at it; its own guard after it: «no answer»)
   stuckForgetMs: 10 * 60000,         // a fuser that did not die at its bound: the file's next press is refused at once until it ends, this long at most
@@ -109,6 +112,19 @@ const STUCK = new Map();     // fp → { at }: a fuser past its bound that has n
 // own count and hook); a RESCUE press of that file is refused by name meanwhile (a START or a RESUME never is — the card's words say
 // what to do); then ONE look says which file stands, told once on its card
 const PENDING = new Map();   // fp → { step, since, payload, heard(why) }
+// 主开发 r10990 (REQUIRED): THE LATE STEPS ARE THE REST OF THAT RESCUE — they obey ONE RESCUE AT A TIME: a late look (and its removal) waits
+// while any rescue runs (it starts from that rescue's end), then HOLDS the same guard while it runs — a press meanwhile is refused by name
+// with its latest end, the same file's press too. The file's «last step has not returned» state is cleared only AFTER the late look has
+// set its outcome, never before
+const LATE_JOBS = [], LATE_GUARD = new Map();   // fp → { sessionId, since, latest } while its late steps run
+function drainLate() {
+  if (LATE_GUARD.size || [...RESCUES.values()].some((m) => m.state === 'running')) return;
+  const job = LATE_JOBS.shift(); if (!job) return;
+  const { ctx, step, why, w } = job, { fp, mark, b } = ctx;
+  LATE_GUARD.set(fp, { sessionId: mark.sessionId, since: Date.now(), latest: Date.now() + b.ownMs + b.removeMs + 2 * b.endMs });
+  lateLook(ctx, step, why).catch((e) => console.warn(`[transcript] rescue: the late look beside ${path.basename(fp)} failed (${(e && e.message) || e})`))
+    .finally(() => { LATE_GUARD.delete(fp); if (PENDING.get(fp) === w) PENDING.delete(fp); drainLate(); });
+}
 const hhmmss = (ms) => new Date(ms).toISOString().slice(11, 19);
 function rescuesView(now = Date.now(), keepMs = RESCUE_BOUNDS.endedKeepMs) {
   const out = {};
@@ -190,7 +206,7 @@ function rescueSteps(fp, run, pool, b, mark) {
   ctx.endWord = () => { try { Atomics.store(new Int32Array(word), 0, 1); } catch { } };
   ctx.watch = (name, call, q) => {
     const w = { step: name, since: Date.now(), payload: q, done: false };
-    w.heard = (why) => { if (w.done) return; w.done = true; if (PENDING.get(fp) === w) PENDING.delete(fp); lateLook(ctx, name, why).catch((e) => console.warn(`[transcript] rescue: the late look beside ${path.basename(fp)} failed (${(e && e.message) || e})`)); };
+    w.heard = (why) => { if (w.done) return; w.done = true; LATE_JOBS.push({ ctx, step: name, why, w }); drainLate(); };   // r10990: the rest of that rescue, one at a time
     PENDING.set(fp, w);
     // its answer (late), or — where the pool ended its worker at the deadline — the pool's hook at that thread's exit (rescuePool)
     call.then(() => w.heard('it answered late'), (e) => { if (pool && e && e.safeFsTimeout && !e.notTaken && !e.neverStarted) return; w.heard('it answered late'); });
@@ -219,27 +235,48 @@ function rescueSteps(fp, run, pool, b, mark) {
 async function lateLook(ctx, step, why) {
   const { fp, mark, b } = ctx, bk = ctx.backup ? path.basename(ctx.backup) : null;
   let words, ok = false;
-  if (!ctx.tmp) words = `the rescue's ${step} answered late — nothing of it was written; ${step === 'backup' ? 'a next press removes what its copy left by its names and copies afresh' : 'this transcript can be rescued again'}`;
-  else {
-    let lk = null;
-    try { lk = await ctx.step('late look', 'look', { fp, tmp: ctx.tmp }, b.ownMs); } catch { return; }   // the folder still does not answer: that look is the file's step now (watched)
+  // r10990 W5: a late look that failed for another reason than its bound says so — in the journal, once, and on the card (never silence
+  // with the file's state cleared); one that met its bound is watched again (that look is the file's step now)
+  const looked = async (q) => {
+    try { return { lk: await ctx.step('late look', 'look', q, b.ownMs) }; } catch (e) {
+      if (e && (e.atBound || (e.safeFsTimeout && !e.notTaken && !e.neverStarted))) return { watched: true };
+      const why2 = (e && (e.code || e.message)) || String(e);
+      console.warn(`[transcript] rescue: the late look beside ${path.basename(fp)} could not be made (${why2})`);
+      return { failed: why2 };
+    }
+  };
+  if (!ctx.tmp) {
+    words = `the rescue's ${step} answered late — nothing of it was written; ${step === 'backup' ? 'a next press removes what its copy left by its names and copies afresh' : 'this transcript can be rescued again'}`;
+    if (step === 'backup' && ctx.backup) {   // r10990 W4: a backup that finished late beside the file is the person's: named, and kept
+      const r = await looked({ fp, tmp: ctx.backup });
+      if (r.watched) return;
+      if (r.lk && r.lk.tmp) words = `the rescue's backup answered late — its copy finished beside the transcript (${bk}); it is yours and it is kept; nothing else was written, the transcript is as it was`;
+      else if (r.failed) words += ` (whether its copy finished could not be looked at: ${r.failed})`;
+    }
+  } else {
+    const r = await looked({ fp, tmp: ctx.tmp });
+    if (r.watched) return;
+    const lk = r.lk;
     const same = (x, y) => !!x && !!y && x.dev === y.dev && x.ino === y.ino;
-    if (same(lk.at, ctx.tmpId)) { words = `the rescue's ${step} answered late: the rewritten transcript took its place when its folder answered (its backup is kept: ${bk})`; ok = true; }
+    if (r.failed) words = `the rescue's ${step} answered late, and the look at which file stands could not be made (${r.failed}) — press Rescue again to look; its backup is kept: ${bk}`;
+    else if (same(lk.at, ctx.tmpId)) { words = `the rescue's ${step} answered late: the rewritten transcript took its place when its folder answered (its backup is kept: ${bk})`; ok = true; }
     else if (same(lk.at, ctx.at) && lk.at.size === ctx.at.size) words = `the rescue's ${step} answered late: nothing was replaced — the transcript is as it was (its backup is kept: ${bk})`;
     else if (!lk.at) words = `the rescue's ${step} answered late: no file stands under the transcript's name now (its backup is kept: ${bk})`;
     else words = `the rescue's ${step} answered late: the file under the transcript's name is neither the one the rescue began with nor its rewrite (its backup is kept: ${bk})`;
-    if (lk.tmp) {
-      const rm = await ctx.step('removal', 'remove', { names: [ctx.tmp] }, b.removeMs).catch(() => null);
-      words += rm && !(rm.faults || []).length ? '; its temp was removed' : '; its temp\'s removal was asked — a next press removes it by name';
+    if (lk && lk.tmp) {
+      const rm = await ctx.step('removal', 'remove', { names: [ctx.tmp] }, b.removeMs).catch((e) => ({ refused: e }));
+      words += rm && !rm.refused && !(rm.faults || []).length ? '; its temp was removed' : removalWords(rm, 'its temp', b);
     }
   }
-  mark.outcome = { ...(mark.outcome || { ok: false }), late: `rescue: ${words}`, lateOk: ok, lateAt: Date.now() };
+  mark.outcome = { ...(mark.outcome || { ok: false }), late: `rescue: ${words}`, lateOk: ok, lateAt: Date.now(), pending: false };
   mark.state = 'ended'; mark.endedAt = Date.now();
   RESCUES.set(fp, mark);   // told once more on its card (a new end), whatever the time since its first end
   console.log(`[transcript] rescue: ${path.basename(fp)} — ${words} (${why})`);
 }
 /** THE MUST's words for a removal after the mark is taken: removed (nothing said), or which of the two it was */
-const removalWords = (rm, what, b) => (!rm ? `; ${what}'s removal was asked — its folder did not answer within ${Math.round(b.removeMs / 1000)} s; a next press removes it by name`
+// r10990 W3: a removal REFUSED AT ONCE (its worker had been ended: never started) is said as that, never «did not answer within 5 s»
+const removalWords = (rm, what, b) => (rm && rm.refused && (rm.refused.neverStarted || rm.refused.notTaken) ? `; ${what}'s removal was refused at once (the rescue's worker had been ended) — a next press removes it by name`
+  : !rm || rm.refused ? `; ${what}'s removal was asked — its folder did not answer within ${Math.round(b.removeMs / 1000)} s; a next press removes it by name`
   : (rm.faults || []).length ? `; ${what} could not be removed (${rm.faults.join('; ')}) — a next press removes it by name` : '');
 const mb = (n) => `${Math.round((Number(n) || 0) / 1048576)} MB`;
 // a close the rescue's worker could not make is SAID with the rescue (test-fd-close-census: no close under an empty catch)
@@ -1179,7 +1216,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // `ask` / `bounds` / `piece` / `paceMs` / `fault` / `holdSyncMs` are the suites' seams — no route passes one
     const b = { ...RESCUE_BOUNDS, ...(bounds || {}) };
     // r10792 P2: THE FILE's LAST STEP HAS NOT RETURNED — refused by name, before any call against its folder
-    const pend = PENDING.get(fp);
+    const pend = PENDING.get(fp), lateHere = LATE_GUARD.get(fp);
+    if (lateHere) throw before(`rescue: this transcript's last rescue is finishing its step that answered late — its late look runs since ${hhmmss(lateHere.since)} UTC and ends by ${hhmmss(lateHere.latest)} UTC at the latest; nothing was done by this press — its card says which file stands when that look ends`, 'rescue-pending');   // r10990
     if (pend) throw before(`rescue: this transcript's last rescue step (its ${pend.step}, at ${hhmmss(pend.since)} UTC) has not returned — the disk under it has not answered; nothing was done by this press — press Rescue again once its folder answers (its card says which file stands when that step returns)`, 'rescue-pending');
     const pool = call ? null : rescuePool();
     const run = call || (pool ? (op, q, o) => pool.call(op, q, o) : null);
@@ -1190,6 +1228,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (held >= b.endingCap) throw before(`rescue: the disk has not answered ${held} earlier rescue steps (their threads are still held; at most ${b.endingCap} stand at once) — nothing was done by this press; press Rescue again once a folder answers`, 'rescue-cap');
     // 主开发 r10557 M2 + r10792 R3: ONE RESCUE AT A TIME ON THIS HUB — the busy words say which conversation's runs and by when it ends at the
     // latest (each of its steps ends at its own bound since the must's cure: their sum is real)
+    const lateOther = [...LATE_GUARD.entries()].find(([p]) => p !== fp);   // r10990: the late steps hold the same guard a rescue holds
+    if (lateOther) { const g = lateOther[1]; throw before(`rescue: another conversation's rescue is finishing a step that answered late (conversation ${String(g.sessionId).slice(0, 8)}, since ${hhmmss(g.since)} UTC; it ends by ${hhmmss(g.latest)} UTC at the latest) — nothing was done by this press; press Rescue again then`, 'rescue-busy'); }
     const other = [...RESCUES.entries()].find(([p, m]) => p !== fp && m.state === 'running');
     if (other) {
       const m = other[1];
@@ -1211,7 +1251,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     } catch (e) {
       mark.outcome = { ok: false, error: String((e && e.message) || e) };
       throw e;
-    } finally { mark.state = 'ended'; mark.endedAt = Date.now(); rescuesView(); }
+    } finally {
+      mark.state = 'ended'; mark.endedAt = Date.now();
+      if (PENDING.has(fp) && mark.outcome) mark.outcome = { ...mark.outcome, pending: true };   // r10990: a late word is owed (its step is watched)
+      rescuesView(); drainLate();   // r10990: the late steps that waited for this rescue's end
+    }
   }
 
   async function rescueOnce(fp, ctx, { maxLineBytes, ask, b, piece, paceMs, fault, holdSyncMs }) {
@@ -1222,6 +1266,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { lk = await ctx.step('first look', 'look', { fp }, b.ownMs); }
     catch (e) {
       if (e && (e.atBound || e.safeFsTimeout)) throw refused(`rescue: its first look at the transcript did not answer within ${Math.round(b.ownMs / 1000)} s (the disk under it is not answering) — nothing was done, the transcript is as it was; this file's next press waits until that look has returned`, 'look-no-answer');
+      if (e && (e.neverStarted || e.notTaken)) throw refused(`rescue: the rescue's worker was restarting after another rescue's step ended at its bound — nothing was done, the transcript is as it was; press Rescue again`, 'rescue-worker-restarting');   // r10990 W7
       throw refused(`rescue: the transcript could not be looked at (${(e && (e.code || e.message)) || e}) — nothing was done, the transcript is as it was`, (e && e.code) || 'EIO');
     }
     if (!lk || !lk.at) throw refused('transcript not found on this machine', 'transcript-not-found');
@@ -1229,7 +1274,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const boundMs = copyBoundOf(st0.size, b), rewriteMs = b.rewriteMs != null ? b.rewriteMs : copyBoundOf(st0.size, b);
     // r10792 R3: BY WHEN IT ENDS AT THE LATEST — every step's own bound, summed (the holder check twice, its own-open looks, the backup, the
     // rewrite, a removal, the swap)
-    mark.latest = mark.since + b.ownMs + 2 * (b.holderMs + b.ownMs) + boundMs + b.guardMs + rewriteMs + b.removeMs + b.swapMs + 6 * b.endMs;
+    // r10990 W1: each holder check counts the starter's own guard too (its answer may come up to 2 × GUARD_MS past its bound)
+    mark.latest = mark.since + b.ownMs + 2 * (b.holderMs + 2 * starterGuardMs() + b.ownMs) + boundMs + b.guardMs + rewriteMs + b.removeMs + b.swapMs + 6 * b.endMs;
     await noHolder(fp, { run: ownRun, ask, b });   // r10125 line 3 + (i): nobody, or a refusal by name (the hub's own READ is not a holder)
     const stamp = Date.now();
     // r10792 R1: A RESCUE's TEMP IS ITS OWN — its name carries the rescue's stamp and the worker opens it `wx`: no late step of an ended
@@ -1278,7 +1324,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // removed by a bounded step (THE MUST: the words say which)
     try { await noHolder(fp, { run: ownRun, ask, b, tail: kept }); }
     catch (e) {
-      const rm = await ctx.step('removal', 'remove', { names: [tmp] }, b.removeMs).catch(() => null);
+      const rm = await ctx.step('removal', 'remove', { names: [tmp] }, b.removeMs).catch((e2) => ({ refused: e2 }));
       throw Object.assign(e, { message: e.message + removalWords(rm, 'its rewritten temp', b) });
     }
     // B-ddf3 (THE LAW of B-9275: a file's new bytes are on disk before its name points at them): the rewritten transcript is synced before

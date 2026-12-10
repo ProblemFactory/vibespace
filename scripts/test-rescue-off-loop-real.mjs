@@ -182,7 +182,7 @@ console.log('⑩ the follow\'s follow (主开发 r10792): the must, the shared p
       const g1 = scene(), g2 = scene();
       const capped = await tryRescue(g1, { ask: nobody, bounds: { endingCap: 1 } }), again = await tryRescue(q, { ask: nobody, bounds: POOL0 });
       const taken = await tryRescue(g2, { ask: nobody });
-      let fd = null; try { fd = fs.openSync(fifo, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch { } if (fd != null) fs.closeSync(fd);
+      let fd = null; try { fd = fs.openSync(fifo, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch (e) { ok(false, `r10990 W6: the FIFO's write end could not be opened (${(e && (e.code || e.message)) || e}) — the kernel-held thread is not released; the suite says so here instead of hanging at its end`); } if (fd != null) fs.closeSync(fd);
       let vq = null; for (let k = 0; k < 60 && !(vq && vq.outcome && vq.outcome.late); k++) { await sleep(100); vq = TSM.rescuesView()[q.cid]; }
       ok(!!rq.err && rq.err.code === 'backup-no-answer' && !!capped.err && capped.err.code === 'rescue-cap' && /the disk has not answered 1 earlier rescue steps \(their threads are still held; at most 1 stand at once\)/.test(capped.err.message)
         && !!again.err && again.err.code === 'rescue-pending' && !taken.err && taken.r.replaced === 1 && !!vq && /the rescue's backup answered late/.test((vq.outcome && vq.outcome.late) || ''),
@@ -193,10 +193,10 @@ console.log('⑩ the follow\'s follow (主开发 r10792): the must, the shared p
   // L1: THE SYNC HELD PAST THE BOUND, then released (a REAL worker: the hub's bound runs while the worker holds) — no rename, the transcript as
   // it was, the late look tells it; L2 the swap's words. RED (the word not read, the worker's copy): the rename lands after the person was told.
   // And a healthy swap is never stopped by the word
-  const svcWith = (workerSrc, tag) => {
-    const wp = MR.write(RW_REL, workerSrc, tag);
+  const svcWith = (workerSrc, tag, tsOf = (x) => x) => {   // r10990: `tsOf` — a further change of the hub's copy (the late steps' red)
+    const wp = MR.write(RW_REL, workerSrc, tag, workerSrc === RWS ? { same: true } : {});   // r10990: the worker as it is (a deliberate unpatched copy: the hub's copy is the patched one)
     const ts = anchored(anchored(TSS, "const RESCUE_WORKER = path.join(__dirname, 'transcript-rescue-worker.js');", `const RESCUE_WORKER = ${JSON.stringify(wp)};`, 'the worker\'s path'), "workerPath: path.join(__dirname, 'transcript-rescue-worker.js')", 'workerPath: RESCUE_WORKER', 'the pool\'s worker');
-    const m = require(MR.write(TS_REL, ts, tag + '-hub')); return { m, svc: m.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null }) };
+    const m = require(MR.write(TS_REL, tsOf(ts), tag + '-hub')); return { m, svc: m.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null }) };
   };
   {
     const SLOW = { swapMs: 300, endMs: 4000 };
@@ -218,6 +218,46 @@ console.log('⑩ the follow\'s follow (主开发 r10792): the must, the shared p
     const vd = TSM.rescuesView()[d.cid];
     ok(!!rd.err && rd.err.code === 'swap-no-answer' && !!vd && /the rewritten transcript took its place when its folder answered/.test((vd.outcome && vd.outcome.late) || '') && fs.readFileSync(d.fp, 'utf8') !== d.bytes,
       `r10792 L2: the one case left — a rename already in flight lands when its folder answers; the late look says which file stands («${vd && vd.outcome && vd.outcome.late}»)`);
+  }
+  // 主开发 r10990 (REQUIRED): THE LATE STEPS ARE THE REST OF THAT RESCUE — ONE RESCUE AT A TIME, through the REAL pool's one worker. A's
+  // transcript is a FIFO no one writes: its backup's open blocks IN THE KERNEL, A ends at its backup's bound and the pool ends that worker
+  // (its thread counted until it exits). B — another conversation — presses (again while the pool restarts its worker: its words say so,
+  // W7) and runs its paced backup on the fresh worker. ONCE B's backup stage holds bytes (a fact), A's FIFO is opened for writing: A's
+  // thread exits MID-B and its late look is heard. HERE it waits for B's end — B rescued whole and told truly, then A's late word told.
+  // RED (the tip, a copy: the late look at once, outside the guard): it queues behind B's backup on the one worker and its deadline ends
+  // the worker under B — B's rescue refused
+  {
+    const { spawnSync } = await import('node:child_process');
+    const HEARD_NOW = "    w.heard = (why) => { if (w.done) return; w.done = true; LATE_JOBS.push({ ctx, step: name, why, w }); drainLate(); };";
+    const HERE = svcWith(RWS, 'late-guarded'), AT_ONCE = svcWith(RWS, 'late-at-once', (t) => anchored(t, HEARD_NOW, "    w.heard = (why) => { if (w.done) return; w.done = true; if (PENDING.get(fp) === w) PENDING.delete(fp); lateLook(ctx, name, why).catch(() => { }); };", 'the late steps one rescue at a time'));
+    const staged = (s) => left(s).some((n) => /\.pre-rescue-\d+\.stage$/.test(n) && fs.statSync(path.join(PROJ, n)).size > 0);
+    const twoScene = async (S) => {
+      const a = scene(), bB = scene(2 * 1024 * 1024), fifo = a.fp; fs.unlinkSync(fifo);
+      const mk = spawnSync('mkfifo', [fifo]);
+      if (mk.status !== 0) return { formed: false, why: `mkfifo: ${String(mk.stderr || mk.error)}` };
+      const A_BOUNDS = { floorMs: 300, bytesPerMs: Infinity, guardMs: 0, endMs: 100, ownMs: 300 };
+      const ra = await tryRescue(a, { ask: nobody, bounds: A_BOUNDS }, S.svc);   // ends at its backup's bound, its thread held in the kernel
+      let rb = null, presses = 0, pb = null, mid = false;
+      for (let k = 0; k < 100 && !mid; k++) {   // B pressed until it runs: in the window of A's worker's end it is refused «press Rescue again» (W7)
+        presses++; let done = false; pb = tryRescue(bB, { ask: nobody, piece: 64 * 1024, paceMs: 80 }, S.svc); pb.then(() => { done = true; });
+        for (let i = 0; i < 3000 && !done && !mid; i++) { if (staged(bB)) mid = true; else await sleep(5); }   // B's backup under way: a fact
+        if (mid) break;
+        rb = await pb; if (!(rb.err && rb.err.code === 'rescue-worker-restarting')) break;
+        await sleep(20);
+      }
+      let fd = null; try { fd = fs.openSync(fifo, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch (e) { ok(false, `r10990: A's FIFO could not be opened for writing (${(e && (e.code || e.message)) || e}) — its held thread is not released`); }
+      if (fd != null) fs.closeSync(fd);   // A's thread exits now, MID-B
+      rb = await pb;
+      let va = null; for (let k = 0; k < 100 && !(va && va.outcome && va.outcome.late); k++) { await sleep(100); va = S.m.rescuesView()[a.cid]; }
+      const vb = S.m.rescuesView()[bB.cid];
+      try { fs.unlinkSync(fifo); } catch { }
+      return { formed: mid, ra, rb, presses, va, vb, bChanged: fs.readFileSync(bB.fp, 'utf8') !== bB.bytes };
+    };
+    const g = await twoScene(HERE), gr = await twoScene(AT_ONCE);
+    ok(g.formed && gr.formed && !!g.ra.err && g.ra.err.code === 'backup-no-answer' && !g.rb.err && g.rb.r.replaced === 1 && g.bChanged && !!g.vb && !!g.vb.outcome && g.vb.outcome.ok === true
+      && !!g.va && /answered late/.test((g.va.outcome && g.va.outcome.late) || '') && !!gr.rb.err,
+      `r10990 THE LATE STEPS, ONE RESCUE AT A TIME (the real pool): A's late look, heard MID-B, waited for B's end — B rescued whole and told truly (${g.rb && g.rb.err ? g.rb.err.message : `replaced ${g.rb && g.rb.r && g.rb.r.replaced}`}; pressed ${g.presses} time(s)), then A's late word told («${g.va && g.va.outcome && g.va.outcome.late}») — RED (the tip, a copy: the late look at once): B «${gr.rb && gr.rb.err ? gr.rb.err.message.slice(0, 140) : 'rescued'}»`,
+      JSON.stringify({ g: { formed: g.formed, why: g.why, ra: g.ra && g.ra.err && g.ra.err.code, rb: g.rb && g.rb.err && g.rb.err.message, va: g.va && g.va.outcome }, gr: { formed: gr.formed, rb: gr.rb && gr.rb.err && gr.rb.err.message } }));
   }
 }
 for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass === true, x.name + (x.pass ? '' : ' — ' + x.detail));
