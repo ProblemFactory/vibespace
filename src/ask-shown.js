@@ -62,6 +62,8 @@ function askPageView(item, { vaultState = null } = {}) {
 // judges it before any act. It reaches wider than the page's form: what a re-file of an open item can move (src/user-todos.js add)
 // and a row draws. A field of the store's items that a row's draw reads (ROW_SHOWN_DRAWS) is in ROW_SHOWN_FIELDS or has its
 // ROW_SHOWN_OUTSIDE row saying why; a row nothing reads is dead (test-inbox-reply §12: the census, its planted read red). The bounds of r10866: a re-ask of the same words, an urgency or an end time that moved never refuses a press.
+// r11006 R5, said in the bounds: a detail's repair (the same words, a longer copy over an older slice) moves the digest once — one
+// refusal, its row redrawn with the longer words.
 // the files a row's draw reads an item in (the census's list — test-inbox-reply §12)
 const ROW_SHOWN_DRAWS = Object.freeze(['src/lib/user-todos-row.js', 'src/lib/user-todos-panel.js', 'src/lib/user-todos-actions.js', 'src/lib/user-todos-layout.js', 'src/lib/inbox-window.js',
   'src/lib/inbox-window-layout.js', 'src/lib/chat-needs-card.js', 'src/lib/vault-window.js', 'src/foryou-actions.js', 'src/ask-options.js', 'src/attention-model.js']);
@@ -86,6 +88,51 @@ const ROW_SHOWN_OUTSIDE = Object.freeze({
   endedBy: 'its producer\'s end of an episode the person already resolved (markEnded): the person\'s word stands — the status says whether it is open',
   endedAt: 'when its producer ended that episode (markEnded): the status says whether it is open',
 });
+// 主开发 r11006 R3 — THE LAW'S SENTENCE MADE TRUE BY A CLOSED LIST: every press door of a For-you item (each WRITE request the tray's
+// model, the panel and the paste box send; any other page file's write to /api/user-todos), keyed by its file and its route as written
+// (`${…}` read as `:x`). Each row says how it holds: `digest` — it carries what its row drew (the law); `held` — its own judge holds it,
+// naming the file and the words it refuses a moved ask with; `refuses` — a press that only refuses need not say what it saw (r10866 9);
+// `record` — an act on its own record, answering no words of the item; `owner` — named for its owner (r10869), not changed here;
+// `not` — not a press on an item. test-inbox-reply §12: a door on no row is red by name, a row no door carries is dead.
+const PRESS_DOORS = Object.freeze([
+  { file: 'src/lib/user-todos-actions.js', route: '/api/user-todos/:x', how: 'digest', what: '✓ ✕ ↺, the Undo, the sight-read (quiet), the ack of a vault band' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/user-todos/notices/:x', how: 'digest', what: 'Mark all read and its Undo ({id: digest})' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/user-todos/:x/reply', how: 'digest', what: 'every reply — typed, a chip, a grant\'s or a setting\'s closing reply' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/browser/profiles/:x', how: 'digest', what: 'the browser grant\'s profile write — the item\'s door asked FIRST (GET /api/user-todos/:id?shown=), nothing written on a moved item' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/setting-holds/press', how: 'digest', what: 'the setting press (item + itemShown), judged before the value' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/end-proposals/:x/answer', how: 'held', judge: 'src/server/end-proposals.js (the card\'s own drawing)', words: 'card_changed / answered / gone' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/desktop/apps/:x/notifications/seen', how: 'record', what: 'the app\'s own notifications marked seen (its producer settles the item)' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/browser/profiles/:x/restart', how: 'record', what: 'the named profile restarted (its producer settles the item)' },
+  { file: 'src/lib/user-todos-actions.js', route: 'route', how: 'record', what: 'a declared check run again now (idempotent: «already running»)' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/browser/floor/check', how: 'record', what: 'the browser floor checked now (idempotent)' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/exits/asks/:x', how: 'held', judge: 'src/server/exit-routes.js (the exit ask\'s own id)', words: 'unknown / session-gone' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/hub-acts/asks/:x', how: 'held', judge: 'src/server/hub-act-ask.js (the ask\'s own id)', words: 'ask_unknown / ask_settled / ask_expired' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/accounts/pool-cross/asks/:x', how: 'held', judge: 'src/server/usage-pool-engine.js (the ask\'s own id)', words: 'ask_unknown / answered' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/automation/asks/:x', how: 'held', judge: 'src/server/automation-engine.js (the ask\'s own id)', words: 'ask_unknown / ask_settled / ask_expired' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/vault/run/asks/:x', how: 'held', judge: 'src/server/vault-run-door.js (the ask\'s id; its card redrawn at the press)', words: 'ask_redrawn / ask_changed / ask_settled' },
+  { file: 'src/lib/user-todos-actions.js', route: ':x:x', how: 'held', judge: 'the row\'s declared answers door (src/routes/sign-in-notice.js: the ask\'s own id)', words: 'ask_unknown / ask_restarted' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/vault/words-asks/:x/answer', how: 'held', judge: 'src/routes/vault.js (the words ask\'s own id)', words: 'entry_unknown / holders_changed' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/vault/job/asks/:x', how: 'held', judge: 'src/server/vault-job-door.js (the ask\'s own id)', words: 'ask_unknown / ask_settled / ask_changed' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/vault/request/asks/:x', how: 'held', judge: 'src/server/vault-paste-door.js (the request\'s own id)', words: 'ask_unknown / ask_settled' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/channels/reach-requests/:x/:x', how: 'owner', judge: 'src/routes/channels.js line 1569 (the request decided once)', words: 'not-pending / expired', what: 'the held words\' Deliver carries no digest — named for its owner (r10869)' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/channels/api/proposals/:x/reject', how: 'refuses', what: 'a channel API proposal rejected' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/channels/api/proposals/:x/approve', how: 'held', judge: 'src/routes/channels.js (the proposal\'s own shown)', words: 'proposal_changed' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/browser/logins/cards/:x/:x', how: 'held', judge: 'src/server/browser-logins.js (the card\'s own shown, both verbs)', words: 'card_changed / card_gone' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/browser/surfaces/:x/:x', how: 'held', judge: 'src/server/browser-dialogs.js (the surface\'s own shown, both verbs)', words: 'answered / gone' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/browser/proposals/:x/approve', how: 'held', judge: 'src/server/browser-dialogs.js (the proposal\'s own shown)', words: 'proposal_changed' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/browser/proposals/:x/reject', how: 'refuses', what: 'a browser proposal rejected' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/apps/proposals/:x/reject', how: 'refuses', what: 'an app install declined' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/desktop/apps', how: 'record', what: 'an installed app opened (its own record)' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/apps/proposals/:x/approve', how: 'held', judge: 'src/server/apps-engine.js (the card\'s own shown)', words: 'plan_changed / proposal_state' },
+  { file: 'src/lib/user-todos-panel.js', route: '/api/user-todos/resolve-many', how: 'digest', what: 'Mark all seen ({id: digest}; a moved id left as it is, named)' },
+  { file: 'src/lib/vault-paste-box.js', route: '/api/vault/secret-requests/:x/answer', how: 'held', judge: 'src/server/vault-paste-door.js (the request\'s own id)', words: 'ask_unknown / ask_settled / ask-over' },
+  { file: 'src/lib/vault-paste-box.js', route: '/api/vault/job-secrets/:x', how: 'held', judge: 'src/routes/vault.js (the job\'s own secrets ask)', words: 'job_secrets_gone' },
+  { file: 'src/lib/vault-paste-box.js', route: '/api/vault/entry-words', how: 'not', what: 'a vault entry\'s words edited in its own dialog (no item)' },
+  { file: 'src/lib/vault-paste-box.js', route: '/api/vault/secrets', how: 'not', what: 'a new vault entry saved in its own dialog (no item)' },
+  { file: 'src/lib/reset-credit-dialog.js', route: '/api/user-todos/:x', how: 'owner', what: 'the reset-credit dialog\'s closing status — the producer\'s dialog, its act judged on its own fresh read of the credits; it carries no digest' },
+  { file: 'src/lib/browser-takeover-queue.js', route: '/api/user-todos/:x/reply', how: 'owner', what: 'the takeover view\'s reply to its own request\'s item — the live view\'s door, not the tray\'s; it carries no digest' },
+]);
+const PRESS_DOOR_FILES = Object.freeze(['src/lib/user-todos-actions.js', 'src/lib/user-todos-panel.js', 'src/lib/vault-paste-box.js']);   // every write of these is a row; elsewhere, a write to /api/user-todos
 function fnv32back(str, seed) {
   let h = seed >>> 0;
   for (let i = str.length - 1; i >= 0; i--) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -99,16 +146,20 @@ function rowShownFields(item) {
 const digestOfCanon = (canon) => `r1:${fnv32(canon, 0x811c9dc5)}${fnv32back(canon, 0x9747b28c)}:${canon.length}`;
 /** The digest of what a tray row draws — the hub's stamp on the snapshot, the press's carried word, the door's judge. */
 function rowShownDigest(item) { return digestOfCanon(JSON.stringify(rowShownFields(item))); }
-/** The store's stamp at every snapshot (a sweep reads it every few seconds): the canonical words are built natively each time and
- *  the hash runs again only for an item whose words moved since (per stored object — the store changes its items in place). */
-function rowShownMemo() {
+/** The store's stamp at every snapshot (主开发 r11006 R2: nothing that grows with the tray is added to the hub's loop a broadcast).
+ *  THE MARK THE STORE MOVES: the store REPLACES a field's value whenever it changes it (add's re-file, setCard, setFacts, redraw, the
+ *  clear stamps clearedAt — test-inbox-reply §12 holds it: no write of a digest field's inside in src/user-todos.js), so an item whose
+ *  digest fields are the same values as at its last stamp is the same words: its digest is reused with no serializing and no hash;
+ *  only an item the store changed is read again. `onCanon` (a suite's): told of each item read again. */
+function rowShownMemo({ onCanon = null } = {}) {
   const memo = new WeakMap();
   return (item) => {
     if (!item || typeof item !== 'object') return rowShownDigest(item);
-    const canon = JSON.stringify(rowShownFields(item)), m = memo.get(item);
-    if (m && m.canon === canon) return m.digest;
-    const digest = digestOfCanon(canon);
-    memo.set(item, { canon, digest });
+    const m = memo.get(item);
+    if (m && ROW_SHOWN_FIELDS.every((k, i) => m.refs[i] === item[k])) return m.digest;
+    if (onCanon) onCanon(item);
+    const digest = rowShownDigest(item);
+    memo.set(item, { refs: ROW_SHOWN_FIELDS.map((k) => item[k]), digest });
     return digest;
   };
 }
@@ -127,4 +178,4 @@ function shownMapOf(raw) {
   return m.size ? m : null;
 }
 
-module.exports = { askShownFields, askShownDigest, isPagePlainAsk, askPageView, shownHolds, ROW_SHOWN_FIELDS, ROW_SHOWN_OUTSIDE, ROW_SHOWN_DRAWS, rowShownFields, rowShownDigest, rowShownMemo, shownMapOf };
+module.exports = { askShownFields, askShownDigest, isPagePlainAsk, askPageView, shownHolds, ROW_SHOWN_FIELDS, ROW_SHOWN_OUTSIDE, ROW_SHOWN_DRAWS, PRESS_DOORS, PRESS_DOOR_FILES, rowShownFields, rowShownDigest, rowShownMemo, shownMapOf };

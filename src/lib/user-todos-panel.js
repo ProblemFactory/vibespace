@@ -682,7 +682,15 @@ export function installUserTodos(app) {
     box.remove();
     row?.dispatchEvent(new CustomEvent('ut-box-left', { bubbles: true }));
   };
-  const sendReply = async (row, text, { chip = false } = {}) => {
+  // 主开发 r11006 THE MUST — ONE DOOR FOR A REPLY'S SEND on this surface (the Enter key, the send, a chip that fills and sends): while a
+  // reply of this item is in flight a second send does nothing; its working state lasts until THIS send's own end (the model's
+  // `reply` press; the row draws the send and the chips working)
+  const sendReply = (row, text, opts = {}) => {
+    const id = row.dataset.id;
+    if (model.isWorking(id, 'reply')) return Promise.resolve(false);
+    return model.trackWorking(id, 'reply', sendReplyNow(row, text, opts));
+  };
+  const sendReplyNow = async (row, text, { chip = false } = {}) => {
     const id = row.dataset.id;
     const body = String(text || '').trim();
     const pics = chip ? [] : (model.pictures.get(id) || []);   // B-51dd: the box's pictures ride its send (an option chip sends its label only)
@@ -1078,7 +1086,7 @@ export function installUserTodos(app) {
     if (e.target.closest('.ut-door')) { const rec = byId(id); if (rec) jump(rec.sessionKey, rec); return; }
     // the reply box is a place to type, never a jump
     const sendBtn = e.target.closest('.ut-reply-send');
-    if (sendBtn) { if (!sendBtn.disabled) { const ta = item.querySelector(':scope > .ut-body > .ut-reply textarea'); track(sendReply(item, ta ? ta.value : '')); } return; }
+    if (sendBtn) { if (!sendBtn.disabled) { const ta = item.querySelector(':scope > .ut-body > .ut-reply textarea'); sendReply(item, ta ? ta.value : ''); } return; }   // r11006: the reply's ONE door tracks it
     if (e.target.closest('.ut-reply')) return;
     // lane vault-paste-request: the PASTE box is a place to type — its own presses (存入保险库 / 拒绝 / 解锁… / 设置第二密码…), never a jump
     const sbox = e.target.closest('.ut-secret');
@@ -1098,7 +1106,7 @@ export function installUserTodos(app) {
     if (chip) {
       const rec = drawn;   // r10866: the label THIS chip drew — the drawn copy's option at its index, never the list's now
       const label = rec ? model.optionsFor(rec)[Number(chip.dataset.idx)] : null; // lane foryou-honest: the chip's own label (explicit, else the detail's parsed option)
-      if (label && !chip.disabled) track(sendReply(item, label, { chip: true }));
+      if (label && !chip.disabled) sendReply(item, label, { chip: true });   // r11006: the reply's ONE door tracks it
       return;
     }
     const rb = e.target.closest('.ut-reply-btn');

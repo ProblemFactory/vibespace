@@ -346,12 +346,12 @@ export function inboxModel(app) {
   const drawnShownOf = (ids) => { const o = {}; for (const id of ids || []) { const it = byId(id); if (it && it.rowShown) o[id] = it.rowShown; } return o; };
   /** ✓ / ✕ / ↺ → POST /api/user-todos/:id {status, shown}. Resolves the item as the hub left it (truthy) on success; false when
    *  refused (a moved item: its row's line; any other refusal: a toast). */
-  const setStatus = async (id, status, { shown = null } = {}) => {
+  const setStatus = async (id, status, { shown = null, quiet = false } = {}) => {   // r11006 R1: `quiet` = a read nobody pressed (the sight-read): no line on a refusal
     pressed(id);
     // fetchJson never throws (returns null / the parsed {error} body) — check
     // the success flag or the failure is a silent no-op.
     const r = await fetchJson(`/api/user-todos/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(shown ? { status, shown } : { status }) });
-    if (r && r.code === 'changed_since_shown') { refusedMoved(id); return false; }   // r10866: nothing changed — said on the row
+    if (r && r.code === 'changed_since_shown') { refusedMoved(quiet ? [] : id); return false; }   // r10866: nothing changed — said on the row (r11006 R1: never for a press nobody made; the list read again)
     if (r && r.code === 'todos-not-on-disk') { showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return true; }   // B-0248: the change stands; its write is not on disk yet — said, never «could not»
     if (!r || !r.success) { showToast(t('Could not update the item') + (r?.error ? `: ${r.error}` : ''), { type: 'error' }); return false; }
     return r.item || true;

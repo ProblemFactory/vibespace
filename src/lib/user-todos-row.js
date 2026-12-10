@@ -1007,7 +1007,8 @@ export function paintWorking(root, id, isWorking, words) {
   if (!root || typeof root.querySelectorAll !== 'function' || typeof isWorking !== 'function') return;
   for (const b of root.querySelectorAll('button') || []) {
     if (!b || !b.classList || typeof b.classList.toggle !== 'function' || typeof b.classList.contains !== 'function' || typeof b.setAttribute !== 'function') continue;   // a small DOM (a suite's): nothing to mark
-    const on = !!isWorking(id, controlKey(b));
+    const replyDoor = typeof b.matches === 'function' && b.matches('.ut-reply-send, .ut-opt, .iw-opt, .iw-act[data-act="reply"]');   // r11006: the reply is ONE control
+    const on = !!isWorking(id, controlKey(b)) || (replyDoor && !!isWorking(id, 'reply'));
     if (on === b.classList.contains('ut-working')) continue;
     b.classList.toggle('ut-working', on);
     if (on) { b.setAttribute('aria-busy', 'true'); b.dataset.titleWas = b.title || ''; b.title = words || ''; }
