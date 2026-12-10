@@ -3290,6 +3290,9 @@ class HostManager {
       const i = /^[1-9][0-9]{0,19}$/.test(String(ino || '')) ? String(ino) : null, b = Number(bornS) > 0 ? Math.floor(Number(bornS)) : null;
       return i || b ? { ...(i ? { ino: i } : {}), ...(b ? { born: b } : {}) } : null;
     };
+    // r11093 S2: the old bytes stand under a record that names a landing of ANOTHER file (_resolveLanding's `landingOther`): an answer
+    // that carries no identity can prove nothing against it — the fetch goes WHOLE (past the cap the replaced refusal), never a delta blind
+    const blindDelta = (fid) => !fid && !!(meta && meta.landingOther);
     const otherFile = (fid) => !!(fid && meta && ((fid.ino && typeof meta.ino === 'string' && meta.ino !== fid.ino) || (fid.born && Number(meta.born) > 0 && Number(meta.born) !== fid.born)));
     // what the record says after this fetch: a whole one the identity it just read (none = none); a delta or a verified hold keeps
     // what this stat did not say
@@ -3303,7 +3306,7 @@ class HostManager {
         // AND the file's own size, so stamping `sizeExact` is a verified fact,
         // not a promise — and it shrinks the marker-less population (the only
         // one the over-stamp heal can ever run on) by one slot per poll.
-        meta = { ...(meta || {}), size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}), ...idAfter(fid, false) };
+        meta = { ...(meta || {}), landingOther: undefined, size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}), ...idAfter(fid, false) };
         // r10988 R1: through the store writer (whole or not at all, off the loop), the door the copy's other records take — this
         // unit gave the stamp a new reason to run once for every kept copy (bound (a)); a torn record would refuse a copy for good
         await this._landCacheMeta(metaPath, JSON.stringify(meta), id);
@@ -3320,7 +3323,7 @@ class HostManager {
     // delta keeps the prefix they were stamped for.
     const nextMeta = (fields, { whole }) => {
       const m = { ...(meta || {}) };
-      delete m.landing;   // r11050: a stamp names the bytes it stamped, never a landing
+      delete m.landing; delete m.landingOther;   // r11050: a stamp names the bytes it stamped, never a landing
       if (whole) { delete m.adopted; delete m.slab; delete m.healedStampAt; }   // …and the heal record: it describes bytes that are no longer in the slot
       // `sizeExact` is stamped by BOTH rungs unconditionally because both of
       // them now pass the bytes the file actually holds (the slab rung's reads
@@ -3484,12 +3487,14 @@ class HostManager {
         // from the SAME remote file (see the cache-slot note above)
         // r11050 THE LANDING's LIFE: the local copy's own number says which bytes stand under a record that names a landing
         // (_resolveLanding) — read BEFORE the identity is compared; the one stat of the copy this rung takes
+        // r11093 S1: the copy's number read WHOLE (a bigint stat: never two numbers past 2^53 read as one) and NOT ALONE — its size and its
+        // birth beside it (a landing changes them); S4: this rung's one stat of the copy (the hold below reuses it)
         let localSize = 0, copyNow = null;
-        try { const ls = fs.statSync(cachePath); localSize = ls.size; copyNow = String(ls.ino); } catch { }
+        try { const ls = fs.statSync(cachePath, { bigint: true }); localSize = Number(ls.size); copyNow = { ino: String(ls.ino), size: localSize, born: String(ls.birthtimeNs) }; } catch { }
         meta = this._resolveLanding(meta, copyNow);
-        const replaced = otherFile(fid); if (replaced) { observed.replaced = true; said.replaced = true; }
+        const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; }
         const usable = !replaced && cacheUsable(remotePath, size);   // ONE verdict per poll AND per rung: the whole-file scan behind it is memoized against the bytes it judged (round 7)
-        if (meta && meta.size === size && meta.mtime === mtime && usable && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { await stampVerified(remotePath, size, mtime, fid); return cachePath; }
+        if (meta && meta.size === size && meta.mtime === mtime && usable && copyNow != null && localSize === size) { await stampVerified(remotePath, size, mtime, fid); return cachePath; }
         // B-0248 unit 4: no mkdir here (a round trip on the loop each fetch): the whole copy's folder is made by the store writer (makeDir); a delta and the heal paths write only into a copy that is there
         // …and BEFORE the delta legality test, the one-time over-stamp heal
         // (round 6): a pre-round-5 stamp is short by construction, and over the
@@ -3548,7 +3553,8 @@ class HostManager {
           const whole = await dm.fsReadRange(remotePath, 0, size);
           if (whole.data.length !== size) throw new Error(`short read-range: ${whole.data.length} of ${size}`);
           await unmovedAfter(whole);   // r7308
-          await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copyIno: copyNow });   // r4006 law D + r11050: no exact claim; the landing named
+          // r11093 THE LAW: within one fetch, what a rung knows of the copy is what the disk says now — the record the mark just wrote
+          meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow })) || meta;   // r4006 law D + r11050: no exact claim; the landing named
           await this._landCacheWhole(cachePath, whole.data, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
           said.landed = true;   // r11050: the new file's bytes stand now — this fetch hands back no old copy
           dropScanMemo();
@@ -3598,11 +3604,11 @@ class HostManager {
     // same stump-integrity + same-remote-file + cache-bytes checks as the slab path above
     // r11050: the same reading of which bytes stand (the slab rung may not have run, or failed before its own)
     let localSizeSsh = 0, copyNowSsh = null;
-    try { const ls = fs.statSync(cachePath); localSizeSsh = ls.size; copyNowSsh = String(ls.ino); } catch { }
+    try { const ls = fs.statSync(cachePath, { bigint: true }); localSizeSsh = Number(ls.size); copyNowSsh = { ino: String(ls.ino), size: localSizeSsh, born: String(ls.birthtimeNs) }; } catch { }   // r11093 S1, S4
     meta = this._resolveLanding(meta, copyNowSsh);
-    const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
+    const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
     if (replacedSsh) said.replaced = true;
-    if (meta && meta.size === size && meta.mtime === mtime && usableSsh && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { await stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
+    if (meta && meta.size === size && meta.mtime === mtime && usableSsh && copyNowSsh != null && localSizeSsh === size) { await stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
     // the same one-time over-stamp heal as the slab rung (round 6) — and this
     // is the rung that PRODUCED the shape, so it is the one that most often
     // meets it. `tail -c +N | head -c LEN` reads just the gap (1-based on GNU
@@ -3669,7 +3675,7 @@ class HostManager {
     }
     if (!grewSsh) {
       const buf = await this._ssh(h, `cat ${JSON.stringify(remotePath)}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });
-      await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copyIno: copyNowSsh });   // r4006 law D + r11050: no exact claim; the landing named
+      meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh })) || meta;   // r4006 law D + r11050 + r11093: the landing named, and what this rung knows of the copy
       await this._landCacheWhole(cachePath, buf, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
       said.landed = true;   // r11050: the new file's bytes stand now
       dropScanMemo();
@@ -3709,14 +3715,19 @@ class HostManager {
    *  copy's landing and its new record then leaves a record that names no exact size: the over-stamp heal reads the next poll (also
    *  above the fetch cap), never «too large» for good. No record yet: nothing to say */
   async _landCacheNotExact(metaPath, meta, id = null, landing = null) {
-    if (!meta || (meta.sizeExact !== true && !landing)) return;
+    if (!meta || (meta.sizeExact !== true && !landing)) return null;
     // r11050 THE LANDING's LIFE (it replaces r10988 R2's form, which dropped the identity of bytes that still stood): the record keeps
     // the identity of the bytes that STAND (the old file's) and names the landing about to happen — its file's identity and size, and
     // the standing copy's own number (`copyIno`). The store writer lands a whole copy by rename, so a landed copy is a NEW local file;
     // the next fetch reads which bytes stand from that number (_resolveLanding). Never a delta onto bytes the record cannot name
-    const { sizeExact, landing: _before, ...rest } = meta;
-    const named = landing ? { ...rest, landing: { ino: landing.ino || undefined, born: landing.born || undefined, size: Number(landing.size) || 0, copyIno: landing.copyIno != null ? String(landing.copyIno) : null } } : rest;
-    await this._landCacheMeta(metaPath, JSON.stringify(named), id);
+    // r11093: the standing copy named by its number, its size and its birth (S1), and the record it wrote handed BACK — the rung carries
+    // it, so nothing later in the same fetch resolves, marks or stamps from a record older than this mark (THE LAW)
+    const { sizeExact, landing: _before, landingOther: _knew, ...rest } = meta;
+    const c = (landing && landing.copy) || null;
+    const named = landing ? { ...rest, landing: { ino: landing.ino || undefined, born: landing.born || undefined, size: Number(landing.size) || 0, copyIno: c ? String(c.ino) : null, copySize: c ? Number(c.size) : null, copyBorn: c && c.born && c.born !== '0' ? String(c.born) : null } } : rest;
+    const text = JSON.stringify(named);
+    await this._landCacheMeta(metaPath, text, id);
+    return JSON.parse(text);
   }
   /** r11050: the record AS IT STANDS for the bytes that stand. A record that names a landing is read against the local copy's own
    *  number (`copyNow`): the SAME number — the landing never completed, the old bytes stand, named by the old file's identity the
@@ -3726,7 +3737,15 @@ class HostManager {
   _resolveLanding(meta, copyNow) {
     if (!meta || !meta.landing) return meta;
     const { landing, ...rest } = meta;
-    if (copyNow == null || (landing.copyIno != null && String(copyNow) === String(landing.copyIno))) return rest;
+    if (copyNow == null) return rest;
+    // r11093 S1: the OLD copy only where every fact the mark wrote of it still holds — its number (read whole), its size, its birth where
+    // both say one; a landed copy is never read as the old one by a number alone (a number given again after a delete)
+    const c = typeof copyNow === 'object' ? copyNow : { ino: String(copyNow) };
+    const same = landing.copyIno != null && String(c.ino) === String(landing.copyIno)
+      && (landing.copySize == null || c.size == null || Number(c.size) === Number(landing.copySize))
+      && (landing.copyBorn == null || !c.born || c.born === '0' || String(c.born) === String(landing.copyBorn));
+    // S2: the old bytes stand under a record that knows ANOTHER file was being landed — said, so an answer with no identity goes whole
+    if (same) return landing.ino && String(landing.ino) !== String(rest.ino || '') ? { ...rest, landingOther: String(landing.ino) } : rest;
     const out = { ...rest, size: Number(landing.size) || 0 };
     delete out.ino; delete out.born;
     if (landing.ino) out.ino = String(landing.ino);
