@@ -227,6 +227,9 @@ const { armResume, clientCaps, resumeFor, attachedFrameText } = require('./serve
 // E7 STEP ONE (主开发 r9141 (4), src/history-at.js): THE ROAD IS SAID ON EVERY ATTACH — `historyAt` true only while the page said the
 // word, the setting history.rangeCards is on, the harness's cards carry their record's uuid and the transcript is this machine's
 const historyAtFor = (data, session, setting) => { try { const HAT = require('./history-at.js'); return HAT.closedWhy({ word: (clientCaps(data) || []).includes(HAT.HISTORY_AT), rangeCards: typeof setting === 'function' ? setting('history.rangeCards') : undefined, cardUuid: harnessOf(session.backend || 'claude')?.Normalizer?.CARD_UUID === true, host: session.host || null }) === null; } catch { return false; } };
+// E7 STEP FOUR UNIT B (主开发 r11220 (ii), src/server/old-page.js): an attach WITHOUT the word while the road would be open for one that
+// says it is an OLDER page — answered as today (historyAt false), said ONCE a conversation a run in the journal (by its id only, bounded)
+const oldPageSay = (data, session, setting) => { try { require('./server/old-page.js').noteAttach({ sid: data.sessionId, caps: clientCaps(data), rangeCards: typeof setting === 'function' ? setting('history.rangeCards') : undefined, cardUuid: harnessOf(session.backend || 'claude')?.Normalizer?.CARD_UUID === true, host: session.host || null }); } catch { } };
 // perf r1: the slab an attach asked for (`slab:'floor'|'text'`) → the text window's opts
 const { attachWindowOpts } = require('./text-window.js');
 /** The clients-map entry's op-seq state (caps / armed / lagged) survives an
@@ -2412,6 +2415,7 @@ function registerWsHandler(wss, ctx) {
               // the reader's one rule (finalWordFor). A VIEW carries it too
               if (ws.readyState !== WS_OPEN) break;   // r6974 belt: a socket gone meanwhile gets no answer text built
               if (attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId) break;   // r4686: AGAIN after the waits above — a newer attach that came meanwhile answers; this one builds and sends nothing
+              oldPageSay(data, session, serverSetting);   // 主开发 r11220 (ii): an older page's attach, said once a conversation a run
               const livePayload = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, mode: 'chat', historyAt: historyAtFor(data, session, serverSetting), ...require('./codex-session-store.js').finalWordFor(sm, session), historyNotLoaded: settleSaid || (session._historyLoaded ? null : (session._historyNotLoaded || null)), historyNotLoadedInfo: settleSaid ? { readerCause: 'busy' } : session._historyLoaded ? null : withRetryIn(session._historyNotLoadedInfo),   // row B-422c: the page says the history waits on the reader
                 totalCount, chatStatus, isStreaming, streamingLabel, streamingKind: isStreaming ? (session._streamingKind || null) : null, autoResume: autoResume?.statusFor?.(data.sessionId) || null, outputStyle: session._outputStyle || null, worktree: !!session._worktree, worktreePath: session._worktreePath || null, spawnOrigin: { model: session._modelOrigin || null, effort: session._effortOrigin || null }, taskState: sm.taskState(), pendingPermissions: pendingPerms,
                 // The input queue as the normalizer knows it (the wrapper's

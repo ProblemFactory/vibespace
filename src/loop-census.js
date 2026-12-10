@@ -134,6 +134,7 @@ const OWNERS = Object.freeze([
       name('history-seam'),   // E1 (主开发 r7068): THE SEAM's RUN RULE — every cut of the history seam lands on a run start (PURE; the session store, the transcript service)
       name('history-pass'),   // E4 stage 1 (主开发 r8154): THE CONVERTER's OWN PASS and its ranges — run in the transcript pool's lane 'convert' (src/adapters/codex.js transcriptConvert)
       name('card-lines'),   // E7 step three (主开发 r10702, lane bl-chat-a): a live card learns its file line — the turn's end and the at-need ask; the key read runs in the fold worker (ORCH)
+      name('old-page'),   // E7 step four unit B (主开发 r11220, lane bl-chat-a): an attach without the «history-at» word — the re-key waits for it; its journal line once a conversation a run (PURE but a bounded mark; ws-handler, card-lines)
       name('kept-seed'),   // 主开发 r9606 / r10160 (lane lg-rewind): THE KEPT SEED's main-thread half — a long conversation's pass state named, written, recorded and dropped (the transcript worker makes and resumes it)
       name('hook-command'),   // B-1bdf the hooks' spelling (lane card-door-in-chat, 主开发 r9286 (b)): the hook's command per platform (PURE; the register embeds its text, the hub's hooks status and check spell through it)
       name('card-search-text'),   // E5 (主开发 r9267): THE ONE card-text extractor a search judges by — the window's own search and the transcript pool's search op read it (PURE)
