@@ -67,7 +67,7 @@ for (const fn of ['execFile', 'spawn', 'exec', 'execFileSync', 'spawnSync', 'exe
     direct.push({ fn, cmd: name });
     if (fn.endsWith('Sync')) throw Object.assign(new Error('spy: not run'), { code: 'ENOENT' });   // a synchronous start: as a missing program
     const cb = rest.find((a) => typeof a === 'function');
-    const child = new EventEmitter(); Object.assign(child, { pid: 0, stdout: null, stderr: null, stdin: null, exitCode: 1, signalCode: null, kill: () => true, unref: () => { } });
+    const child = new EventEmitter(); Object.assign(child, { stdout: null, stderr: null, stdin: null, exitCode: 1, signalCode: null, kill: () => true, unref: () => { } });
     setImmediate(() => { const e = Object.assign(new Error('spy: not run'), { code: 'ENOENT' }); if (cb) cb(e, '', ''); else if (child.listenerCount('error')) child.emit('error', e); child.emit('close', 1, null); });
     return child;
   };

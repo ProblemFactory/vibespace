@@ -43,6 +43,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-restore-liveness'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -390,9 +391,9 @@ console.log('— §2b a byte that arrives before `ready` settles must not be dro
         status: () => ({ connected: true }),
         // data BEFORE ready, in the same tick — exactly the window above
         openSession: async () => {
-          const h = { pid: 424242, write() { }, resize() { }, kill() { } };
+          const h = { pid: noProcessPid(424242), write() { }, resize() { }, kill() { } };
           let settle; h.ready = new Promise((r) => { settle = r; });
-          setTimeout(() => { try { h.onData?.(Buffer.from('VSEARLYBYTE\n')); } catch { } settle({ pid: 424242 }); }, 30);
+          setTimeout(() => { try { h.onData?.(Buffer.from('VSEARLYBYTE\n')); } catch { } settle({ pid: noProcessPid(424242) }); }, 30);
           return h;
         },
       }),

@@ -28,6 +28,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { stopWrapper } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -495,7 +496,7 @@ console.log('— ⑦ the WRITER: the wrapper\'s effort reaches session-meta, so 
   sess.normalizer = { processLive(m) { sess._fed.push(m); }, onOp() { }, status: () => ({}) };
   activeSessions.set('w-eff', sess);
   const handlers = {};
-  const pty = { onData: (f) => { handlers.data = f; }, onExit: () => { }, write() { }, pid: 1 };
+  const pty = { onData: (f) => { handlers.data = f; }, onExit: () => { }, write() { }, pid: noProcessPid(1) };
   so.setupSessionPty(sess, 'w-eff', pty);
   const J = (o) => JSON.stringify(o) + '\n';
   handlers.data(J({ type: 'session_meta', payload: { id: 'th-w', cwd: tmp } }));
@@ -573,7 +574,7 @@ console.log('— ⑦ the WRITER: the wrapper\'s effort reaches session-meta, so 
     s2.normalizer = { processLive(m) { s2._fed.push(m); }, onOp() { }, status: () => ({}) };
     activeSessions.set('w-eff2', s2);
     const h2 = {};
-    so.setupSessionPty(s2, 'w-eff2', { onData: (f) => { h2.data = f; }, onExit: () => { }, write() { }, pid: 2 });
+    so.setupSessionPty(s2, 'w-eff2', { onData: (f) => { h2.data = f; }, onExit: () => { }, write() { }, pid: noProcessPid(2) });
     // the same road (seam 2): this file's FIRST version here happens to be written on the main thread — the writer's listing
     // of META_DIR was taken before the bench wrote it — and a later one is the writer's; each read waits for the writer's flush
     const disk2 = () => { const r = writerRead('cw-eff2.json'); return r.why ? { notLanded: r.why } : r.meta; };

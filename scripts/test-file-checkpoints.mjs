@@ -92,7 +92,7 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
       ckptCaps: () => { capsAsked.push(1); return { cli: '2.1.322', verdict, from: from !== undefined ? from : (verdict ? 'fixture' : null), resume, sha256: sha }; }, askCkptMeasure: () => { asked.push(1); } };   // the store's two methods, in its answers' shape
     const hosts = hostId
       ? new Proxy({ get: (hid) => (hid === HOST.id ? HOST : null), connectedDevice: () => helloDm }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) })
-      : pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: 4343, write() { }, kill() { } }; } }) } : null;
+      : pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: noProcessPid(4343), write() { }, kill() { } }; } }) } : null;
     const ctx = new Proxy({
       activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry(), hosts, accounts, os, fs, path, writeSessionMeta: (sock, m) => { metas.push(m); },
       execFileSync: require('child_process').execFileSync, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),

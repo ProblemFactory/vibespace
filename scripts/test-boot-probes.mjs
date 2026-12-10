@@ -39,6 +39,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { WALK_FORM } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -542,7 +543,7 @@ try {
     const { createMessageManager } = require(path.join(REPO, 'src/normalizers'));
     const fed = (so) => {
       const Ld = ptyListeners(), Le = ptyListeners();
-      const duck = { pid: 0, onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write() { }, resize() { }, kill() { } };
+      const duck = { pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write() { }, resize() { }, kill() { } };
       const sid = 'w-cu6', drop = '{"type":"sys';
       const text = drop + 'tem","subtype":"status","status":"x"}\n{"type":"system","subtype":"init","session_id":"cu6","apiKeySource":"caught-up"}\n';
       const sess = { mode: 'chat', backend: 'claude', buffer: '{"type":"old"}\n' + drop, sockName: null, clients: new Set(), _normalizer: createMessageManager('claude', sid) };

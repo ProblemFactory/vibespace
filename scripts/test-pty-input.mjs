@@ -18,6 +18,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { anchored } from './scratch.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
@@ -77,7 +78,7 @@ const shimOf = (src) => {   // the real daemonPtyShim, cut out of its file by it
   if (a < 0 || b < 0) throw new Error('daemonPtyShim: the function is not where the leg reads it (move the leg with it)');
   return new Function('ptyListeners', 'utf8Stream', src.slice(a, b + 2) + '\nreturn daemonPtyShim;')(ptyListeners, utf8Stream);
 };
-const viaShim = (shim) => (write) => { const h = { pid: 1 }; const p = shim(h); p.onData(write); return (buf) => h.onData(buf); };
+const viaShim = (shim) => (write) => { const h = { pid: noProcessPid(1) }; const p = shim(h); p.onData(write); return (buf) => h.onData(buf); };
 const hub = cuts(viaShim(shimOf(DP_SRC)));
 ok(hub.bad.length === 0 && hub.ones === true && hub.partial === true && twoSessions(viaShim(shimOf(DP_SRC))) === true, `the re-attach shim (a session through this machine's own agent) over a stand-in handle: all ${hub.cutsTried} two-frame cuts, one-byte frames and a partial character give the text back whole; two terminals each keep their own character`, hub.bad);
 const RELEASE_SHIM_LINE = "  handle.onData = (buf) => data.emit(buf.toString('utf-8'));\n"; // stale-pins: kept — the control plants the release's line

@@ -44,6 +44,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -278,7 +279,7 @@ setInterval(() => {}, 1e3);
       const rb = Object.assign(BR.restoreBufOf(file, fs.readFileSync(file)), { fence: true });   // a journaled wrapper's read (its sidecar adverts caps.fence)
       fs.appendFileSync(file, rec(1) + '\n');                                  // said after the catch-up, before the connect: dtach DROPPED it
       const Ld = ptyListeners(), Le = ptyListeners(), writes = [];
-      const duck = { pid: 0, onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(s) { writes.push(String(s)); }, resize() { }, kill() { } };
+      const duck = { pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(s) { writes.push(String(s)); }, resize() { }, kill() { } };
       const sid = 'w-fence7';
       const sess = { mode: 'chat', backend, buffer: rec(0) + '\n', sockName: null, clients: new Set(), _normalizer: createMessageManager(backend, sid) };
       const warns = [], w0 = console.warn; console.warn = (...a) => { warns.push(a.map(String).join(' ')); };
@@ -331,7 +332,7 @@ setInterval(() => {}, 1e3);
       const torn = recClaude(2), cut = Math.floor(torn.length / 2);
       fs.appendFileSync(file, torn + '\n');                                              // said ACROSS the attach: its head before the END
       const Ld = ptyListeners(), Le = ptyListeners(), writes = [];
-      const duck = { _pipe: true, pid: 0, onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } };
+      const duck = { _pipe: true, pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } };
       const sid = 'w-fence7p';
       const sess = { mode: 'chat', backend: 'claude', buffer: recClaude(0) + '\n', sockName: null, clients: new Set(), _normalizer: createMessageManager('claude', sid) };
       const warns = [], w0 = console.warn; console.warn = (...a) => { warns.push(a.map(String).join(' ')); };
@@ -358,7 +359,7 @@ setInterval(() => {}, 1e3);
     ok(!pr.threw && !pr.askedAtOnce && pr.n[0] === 0 && pr.warns.some((w) => /no fence came back in 50 ms/.test(w)), 'RED: the release\'s gate on a pipe (its fence asked only at a first byte that never comes) — past the bound, the line said between the read and the attach is NEVER drawn', pr);
     // r5852 (1): A LONG LINE ALREADY WHOLE IN THE READ, its write to the stream still running at the attach — the gap is skipped (its tail
     // is no line past the read); the leading fragment is DROPPED, never fed to the ring. RED: a gate without the drop
-    const pipeDuck = (writes, Ld, Le) => ({ _pipe: true, pid: 0, onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } });
+    const pipeDuck = (writes, Ld, Le) => ({ _pipe: true, pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } });
     const askOf = (writes) => writes.map((x) => { try { return JSON.parse(x); } catch { return null; } }).find((o) => o && o.type === 'webui_fence');
     const tornReadRun = async (so) => {
       const dir = fs.mkdtempSync(path.join(HOME, 'gate-torn-')), file = path.join(dir, 'w.buf');
@@ -412,7 +413,7 @@ setInterval(() => {}, 1e3);
       for (const l of after) fs.appendFileSync(file, l + '\n');
       if (rewrite) fs.writeFileSync(file, 'x\n');                                                     // a whole rewrite: the read's end is gone
       const Ld = ptyListeners(), Le = ptyListeners(), writes = [];
-      const duck = pipe ? pipeDuck(writes, Ld, Le) : { pid: 0, onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } };
+      const duck = pipe ? pipeDuck(writes, Ld, Le) : { pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } };
       const sess = { mode: 'chat', backend: 'claude', buffer: recClaude(0) + '\n', sockName: null, clients: new Set(), _normalizer: createMessageManager('claude', 'w-' + tag) };
       const warns = [], w0 = console.warn, l0 = console.log; console.warn = (...a) => { warns.push(a.map(String).join(' ')); }; console.log = () => { };
       try {
@@ -591,7 +592,7 @@ setInterval(() => {}, 1e3);
       const cu = BRm.restoreCatchUp(rb0);
       fs.appendFileSync(file, BIG.slice(4000) + '\n');   // the append completes after the read
       const Ld = ptyListeners(), Le = ptyListeners(), writes = [];
-      const duck = { pid: 0, onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } };
+      const duck = { pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } };
       const sid = 'w-whole11';
       const sess = { mode: 'chat', backend: 'claude', buffer: rec(0) + '\n', sockName: null, clients: new Set(), _normalizer: createMessageManager('claude', sid) };
       const so = soOf(BRm === BR ? 'g' : 'r');
@@ -667,7 +668,7 @@ setInterval(() => {}, 1e3);
       return SO.create({ rootDir: dd, BUFFERS_DIR: path.join(dd, 'buffers'), META_DIR: path.join(dd, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: path.join(dd, 'none'), CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: new Map(), engine,
         checkClaudeGoalStatus() { }, broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, sbSeenFirst: () => true, getDeviceMgr: () => null, getHosts: () => null,
         getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyFn(), getPages: () => null, getPermissionRules: () => null, agentEnv: () => ({}) }); };
-    const duckOf = () => { const Ld = ptyListeners(), Le = ptyListeners(); return { pid: 0, onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write() { }, resize() { }, kill() { } }; };
+    const duckOf = () => { const Ld = ptyListeners(), Le = ptyListeners(); return { pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write() { }, resize() { }, kill() { } }; };
     // ⑭ a plain shell survivor: the timer writes a question with NO line end into its screen file inside the attach window
     const term = (BRm, tag) => {
       const dir = fs.mkdtempSync(path.join(HOME, 'term-')), file = path.join(dir, 't.buf');

@@ -50,6 +50,7 @@ import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { idOf, endId } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { scratch } = await import(path.join(REPO, 'scripts/scratch.mjs'));
@@ -200,7 +201,7 @@ const landTomb = (id) => { try { SWX.flushSync([path.join(TOMBS, id + '.meta.jso
 /** Tear a session down through the real onExit; returns its "[session] exited" line. */
 function teardown(eng, id, { socketPath = null, cleanupOnExit = true } = {}) {
   let exitCb = null;
-  const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+  const duck = { pid: noProcessPid(1), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
   const session = { name: 'xf', mode: 'terminal', backend: 'shell', clients: new Map(), buffer: '', socketPath, cwd: ROOT };
   activeSessions.set(id, session);
   eng.setupSessionPty(session, id, duck, { cleanupOnExit });
@@ -551,7 +552,7 @@ if (!HAS_DTACH || !fs.existsSync('/proc/self/cmdline')) {
 console.log('— §2d the incident\'s order: the teardown fed at the socket EOF still reads the wrapper\'s record —');
 async function teardownAsync(eng, id, { socketPath = null, cleanupOnExit = true, waitMs = 1500 } = {}) {
   let exitCb = null;
-  const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+  const duck = { pid: noProcessPid(1), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
   const session = { name: 'xf', mode: 'terminal', backend: 'shell', clients: new Map(), buffer: '', socketPath, cwd: ROOT };
   activeSessions.set(id, session);
   eng.setupSessionPty(session, id, duck, { cleanupOnExit });
@@ -1108,7 +1109,7 @@ console.log('— §6 B-f698: an unexpected exit while working is resumed once by
     const id = 'xf-ue-' + (++seq);
     if (meta) fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify(meta));
     let exitCb = null;
-    const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+    const duck = { pid: noProcessPid(1), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
     const session = { name: 'ue ' + seq, mode: 'chat', backend: 'claude', claudeSessionId: cid, clients: new Map(attached ? [[attached, {}]] : []), buffer: '', socketPath: null, cwd: ROOT, host };
     activeSessions.set(id, session);
     eng.setupSessionPty(session, id, duck);

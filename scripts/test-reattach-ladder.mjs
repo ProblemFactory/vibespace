@@ -40,6 +40,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -100,7 +101,7 @@ const heldLadder = async (fn) => {
 };
 const PD = require(path.join(REPO, 'src/pty-duck.js'));
 /** an attach-shaped duck the leg drives itself (no device, no process): its own bytes, then its own end */
-const duckOf = () => { const data = PD.ptyListeners(), exits = PD.ptyListeners(); return { pid: 7777, onData: (cb) => data.on(cb), onExit: (cb) => exits.on(cb), write() { }, resize() { }, kill() { }, say: (x) => data.emit(x), end: (e) => exits.emit(e) }; };
+const duckOf = () => { const data = PD.ptyListeners(), exits = PD.ptyListeners(); return { pid: noProcessPid(7777), onData: (cb) => data.on(cb), onExit: (cb) => exits.on(cb), write() { }, resize() { }, kill() { }, say: (x) => data.emit(x), end: (e) => exits.emit(e) }; };
 
 const PREAMBLE = '\x1b[H\x1b[J', REFUSAL = 'dtach: /tmp/vs-sockets/cw-x: Connection refused\r\n';
 const pair = () => {

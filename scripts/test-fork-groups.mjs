@@ -73,6 +73,7 @@ import { spawn } from 'node:child_process';
 import { fixtureSid, scratch, scratchHome } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 // THIS PROCESS IS RE-HOMED before any fixture exists (test-fixture-isolation
 // (c): a suite that mints fixtureSid() isolates its own process): HOME and
 // os.homedir point at a scratch home, cleaned on exit AND on signals, and the
@@ -718,7 +719,7 @@ async function pipeReopenLeg(loadBr) {
       activeSessions, sessionCounterRef: { value: 0 }, attachToDtach() {}, setupSessionPty() {},
       readSessionMeta: (f) => { try { return JSON.parse(fs.readFileSync(path.join(META, f + '.json'), 'utf8')); } catch { return {}; } },
       writeSessionMeta() {}, deleteSessionMeta() {}, broadcastToSession() {}, broadcastActiveSessions() {}, refreshWebuiPids() {}, sbNoteServerOp() {},
-      getHosts: () => ({ device: async () => ({ openPipeSession: async ({ sid }) => ({ pid: 1, sid, write() {}, kill() {} }) }) }),
+      getHosts: () => ({ device: async () => ({ openPipeSession: async ({ sid }) => ({ pid: noProcessPid(1), sid, write() {}, kill() {} }) }) }),
       getDialBridge: () => null,
     });
     for (const f of ['cw-9-1', 'cw-9-2']) api.reopenPipeSession(f, JSON.parse(fs.readFileSync(path.join(META, f + '.json'), 'utf8')));   // r10230: no start re-opens a pipe session — the suite drives the re-open itself

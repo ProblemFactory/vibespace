@@ -58,6 +58,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -638,13 +639,13 @@ console.log('§5d ⑨ (e) the automation end, the stand-asides, the page\'s mark
   // typed words: the person's chat send (user-input, the For-you reply's door too) refused by name; a terminal's keys written nowhere
   const UI = require(path.join(REPO, 'src/server/user-input.js'));
   const am = new Map(), writes = [], sid = 'sess-7390-1800000000000';
-  am.set(sid, { name: 'ended row', mode: 'chat', backend: 'claude', clients: new Map(), socketPath: path.join(SOCKS, 'cw-ui'), _ending: null, _endState: 'not-proven-gone', pty: { pid: 1, write: (x) => writes.push(x), kill() { } } });
+  am.set(sid, { name: 'ended row', mode: 'chat', backend: 'claude', clients: new Map(), socketPath: path.join(SOCKS, 'cw-ui'), _ending: null, _endState: 'not-proven-gone', pty: { pid: noProcessPid(1), write: (x) => writes.push(x), kill() { } } });
   let sent = null; try { sent = UI.createUserInputSender({ activeSessions: am, BUFFERS_DIR: BUF }).send(sid, 'a word typed into an ended row'); } catch (e) { sent = { threw: String((e && e.message) || e) }; }
   ok(!!sent && sent.ok === false && sent.code === 'not_chat' && /was ended/.test(String(sent.error)) && writes.length === 0, '⑩b (1) typed words into the ended row go nowhere: the send is refused by name (not_chat, «this conversation was ended …»), nothing written', { sent, writes });
   const tsid = 'sess-7391-1800000000000', tw = [];
-  activeSessions.set(tsid, { name: 'ended terminal', mode: 'terminal', backend: 'claude', clients: new Map(), socketPath: path.join(SOCKS, 'cw-tk'), _ending: null, _endState: 'not-proven-gone', pty: { pid: 1, write: (x) => tw.push(x), kill() { } } });
+  activeSessions.set(tsid, { name: 'ended terminal', mode: 'terminal', backend: 'claude', clients: new Map(), socketPath: path.join(SOCKS, 'cw-tk'), _ending: null, _endState: 'not-proven-gone', pty: { pid: noProcessPid(1), write: (x) => tw.push(x), kill() { } } });
   const csid = 'sess-7392-1800000000000', cw = [];   // the control: the same frame into a live row IS written (the door reached)
-  activeSessions.set(csid, { name: 'live terminal', mode: 'terminal', backend: 'claude', clients: new Map(), socketPath: path.join(SOCKS, 'cw-tc'), pty: { pid: 1, write: (x) => cw.push(x), kill() { } } });
+  activeSessions.set(csid, { name: 'live terminal', mode: 'terminal', backend: 'claude', clients: new Map(), socketPath: path.join(SOCKS, 'cw-tc'), pty: { pid: noProcessPid(1), write: (x) => cw.push(x), kill() { } } });
   H_REAL.frame({ type: 'input', sessionId: tsid, data: 'ls\r' });
   H_REAL.frame({ type: 'input', sessionId: csid, data: 'ls\r' });
   await sleep(30);

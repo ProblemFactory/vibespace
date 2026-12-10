@@ -192,7 +192,7 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
   ok(gateOf(dtachNice(X)) && gateOf(X.session) && gateOf(X.session._cpuNice) && X.session._cpuNice.by === 5 && verdictOf(X.metas.some((m) => m.cpuNice && m.cpuNice.by === 5)),
     `the dtach road: dtach -c <sock> -E -r none ${NICE} -n 5 /n/node <wrapper> …; the session's fact {by: 5} and its meta's cpuNice (a restart keeps it)`, dt.slice(0, 10));
   const pipes = [];
-  const hosts = { device: async () => ({ openPipeSession: async (o) => { pipes.push(o); return { pid: 77, ready: Promise.resolve({ pid: 77 }), write() { }, kill() { }, resize() { }, onData: null, onExit: null }; } }) };
+  const hosts = { device: async () => ({ openPipeSession: async (o) => { pipes.push(o); return { pid: noProcessPid(77), ready: Promise.resolve({ pid: noProcessPid(77) }), write() { }, kill() { }, resize() { }, onData: null, onExit: null }; } }) };
   const P = await drive(wsCreate, { backend: 'claude' }, { hosts, setting: (k) => (k === 'agentd.localPipeSessions' ? true : undefined) });
   ok(pipes.length === 1 && pipes[0].cmd === NICE && JSON.stringify(pipes[0].args.slice(0, 3)) === '["-n","5","/n/node"]' && !P.spawned.length,
     'the daemon pipe road (agentd.localPipeSessions on): the pipe opens `nice -n 5 /n/node <wrapper> …` — the same line, nothing spawned by dtach', pipes[0] && [pipes[0].cmd, ...pipes[0].args.slice(0, 4)]);
@@ -217,10 +217,10 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
   // B-91aa's remainder (r4591): a job's wrapper is a start of THE STARTER — a vault job's alone the engine's own spawn: this suite's starter
   // records its ask exactly as the seam records a spawn (nothing executes); handed back below
   const CSm = require(path.join(REPO, 'src/server/child-starter.js'));
-  CSm.setChildStarter({ run: (cmd, args) => { try { if (globalThis.__vsJobAsked) globalThis.__vsJobAsked(cmd, args); } catch { } return Promise.resolve({ started: true, pid: 4343, starttime: null }); }, noteDirect() { }, stats: () => ({}) });
+  CSm.setChildStarter({ run: (cmd, args) => { try { if (globalThis.__vsJobAsked) globalThis.__vsJobAsked(cmd, args); } catch { } return Promise.resolve({ started: true, pid: noProcessPid(4343), starttime: null }); }, noteDirect() { }, stats: () => ({}) });
   const jobArgv = async (setting) => {
     const got = [];
-    globalThis.__vsJobSpawn = (cmd, args) => { got.push([cmd, ...args]); return { pid: 4343, unref() { }, on() { }, once() { }, stdio: [], kill() { } }; };
+    globalThis.__vsJobSpawn = (cmd, args) => { got.push([cmd, ...args]); return { pid: noProcessPid(4343), unref() { }, on() { }, once() { }, stdio: [], kill() { } }; };
     globalThis.__vsJobAsked = (cmd, args) => { got.push([cmd, ...args]); };
     const dir = scratchDir('sline-jobs');
     const jm = new jobsMod.JobManager({ dataDir: dir, broadcast() { }, notifyUser() { return { ok: true }; }, log() { }, spawnPriority: () => SPRI.priorityFor({ serverSetting: setting, log: quiet }) });
@@ -242,7 +242,7 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
   try { jobsNoW = M.load('src/jobs.js', anchored(anchored(JSRC, SP0, "const { execFile } = require('child_process'); const spawn = (...a) => globalThis.__vsJobSpawn(...a);", 'B-f494 the jobs spawn seam'), CW, '', 'B-f494 the engine without the job\'s cpu weight'), 'jobs-no-cpu-weight'); } catch (e) { noW = String((e && e.message) || e).slice(0, 200); }
   if (!jobsNoW) ok(false, `the control «the engine without the job's cpu weight» built nothing — ${noW}`);
   else {
-    const ctl = await (async () => { const got = []; globalThis.__vsJobSpawn = (cmd, args) => { got.push([cmd, ...args]); return { pid: 4345, unref() { }, on() { }, once() { }, stdio: [], kill() { } }; }; globalThis.__vsJobAsked = (cmd, args) => { got.push([cmd, ...args]); };
+    const ctl = await (async () => { const got = []; globalThis.__vsJobSpawn = (cmd, args) => { got.push([cmd, ...args]); return { pid: noProcessPid(4345), unref() { }, on() { }, once() { }, stdio: [], kill() { } }; }; globalThis.__vsJobAsked = (cmd, args) => { got.push([cmd, ...args]); };
       const dir = scratchDir('sline-jobs-nw'); const jm = new jobsNoW.JobManager({ dataDir: dir, broadcast() { }, notifyUser() { return { ok: true }; }, log() { }, spawnPriority: () => SPRI.priorityFor({ serverSetting: () => undefined, log: quiet }) });
       jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = [];
       jm.create({ kind: 'task', name: 'nice-cw', cmd: { argv: ['sh', '-c', 'true'], cwd: dir }, owner: { conversation: null, sessionId: 's-W', sessionCreatedAt: 1, groupsSnapshot: [] } }, { isUser: true, groups: new Set() });
@@ -258,7 +258,7 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
   const { EventEmitter } = require('events');
   const errRun = async (mod, tag) => {
     const logs = []; let kid = null;
-    globalThis.__vsJobSpawn = () => { kid = Object.assign(new EventEmitter(), { pid: 4344, unref() { }, stdio: [], kill() { } }); return kid; };
+    globalThis.__vsJobSpawn = () => { kid = Object.assign(new EventEmitter(), { pid: noProcessPid(4344), unref() { }, stdio: [], kill() { } }); return kid; };
     globalThis.__vsJobAsked = null;
     const dir = scratchDir(`sline-jobs-${tag}`);
     const door = { gate: () => ({ go: true, plan: [{ name: 'K', fd: 3, env: 'K_FD' }] }), payload: () => ({ ok: true, frame: Buffer.from('a stand-in frame') }), noteUses() { } };
