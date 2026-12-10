@@ -301,7 +301,7 @@ const hubBefore = (expectEnded) => ({ dd }) => {
     before: ({ jm }) => {
       const id = PI.identityOf(Number(fs.readFileSync(HP, 'utf8').trim())); mine.push(id);
       const job = [...jm.jobs.values()][0], run = job.runs[job.runs.length - 1];
-      fs.writeFileSync(path.join(jm._ctlDir(job, run.startedAt), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), alone: true, keepOut: [[id.pid, id.starttime]] }));   // the engine's intent, as it writes it
+      fs.writeFileSync(path.join(jm._ctlDir(job, run.startedAt), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-tree', run: String(run.startedAt), alone: true, keepOut: [[id.pid, id.starttime]] }));   // the engine's intent, as it writes it (r11118: naming its run)
       return { keep: new Set([id.pid]), after: async () => ({ held: PI.aliveIdentity(id) === true }) };
     } }),
     WRAP.includes(KO) ? jobScene(anchored(WRAP.replace(KO, 'exclude: [], under: treeUnder });   // MUTANT: keeps nothing out'), NOKO, 'function keptOutHere() { return [];   // MUTANT: keeps nothing out\n', 'b7ca1-keeps-nothing'), 'job-hub-mut', { argv: hubArgv(ddOf('job-hub-mut')), signalAlone: true, before: hubBefore(true), ready: hubReady }) : null,
@@ -709,7 +709,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   ok(tCut.calls === 'signal 4501 SIGTERM' && kCut.calls === 'kill SIGKILL', 'CONTROLS (each door\'s kept test cut alone, in a copy): the stop\'s SIGTERM reaches the hub that is the main; the grace\'s SIGKILL reaches it — each RED', { tCut, kCut });
   // the stop REFUSED WHOLE while the main is the hub (nothing here is the stop's), and its intent not taken up again at the end
   ok(/function onStop\(sig, at, by\) \{\n  if \(stopping\) return;\n(?:  \/\/[^\n]*\n)+  if \(mainKept\(\)\) \{ sayMainKept\(sig\); refusedAt = Math\.max\(refusedAt, at\); return; \}\n(?:  \/\/[^\n]*\n)+  if \(mainWasHub\) \{ sayHubLeft\(sig\); refusedAt = Math\.max\(refusedAt, at\); return; \}\n  stopping = sig;/.test(W)
-    && /const s0 = stopIntent\(\), s = s0 && s0\.at > refusedAt \? s0 : null;/.test(W) && /its process group was killed`; killMain\(\); \}, left\);/.test(W) && !/child\.kill\('SIGKILL'\)/.test(W.slice(W.indexOf('const killMain = ')) .replace(/^const killMain = [^\n]*\n/, '')),
+    && /const s0 = stopIntent\(\), v0 = intentVerdict\(s0, intentMe\(\), takenIntents\), s = v0\.engine && s0\.at > refusedAt \? s0 : null;/.test(W) && /its process group was killed`; killMain\(\); \}, left\);/.test(W) && !/child\.kill\('SIGKILL'\)/.test(W.slice(W.indexOf('const killMain = ')) .replace(/^const killMain = [^\n]*\n/, '')),
   'WIRING: the wrapper\'s stop is refused whole while its main is the hub (before it marks itself stopping), that refused intent is no stop at the end, and the grace\'s kill of the main goes through the main door only');
   // (g) THE MAIN DOOR (engine): its parent IS the run's wrapper by its stamp — every road refuses by name before anything changes. A
   // REAL engine over a stand-in wrapper (a sleep of ours, its identity stamped as pid.json); every signal the engine would send is

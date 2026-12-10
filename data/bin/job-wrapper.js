@@ -110,7 +110,22 @@ function siblingsSubtreeOf(root, cg) {
   let parent = own; try { if (fs.statSync(app).isDirectory()) parent = app; } catch { }
   try { return fs.readFileSync(path.join(parent, 'cgroup.subtree_control'), 'utf8'); } catch { return ''; }
 }
-if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf, sparedOf, closeSpared, doubtOf }; return; }
+/** 主开发 r11118 (R1): WHO STOPPED, WITH NO CLOCK — the engine's stop intent (stop.json, beside pid.json) is of THIS run by the identity
+ *  written in it (`run`: this run's ctl folder; `wrapper`: this wrapper's pid and start), and it is TAKEN ONCE (its `id`), never judged
+ *  by the age of a file (the release's 2 s window: a disk whose write neared 2 s made the engine's own stop «a signal»). PURE.
+ *  `s` the intent read (or null); `me` {run, pid, starttime}; `taken` the ids already taken → { engine: true, id } | { engine: false, why } */
+function intentVerdict(s, me, taken) {
+  if (!s || typeof s !== 'object') return { engine: false, why: 'none' };
+  // r11140 S4: an intent in THIS run's own control folder that names no run is an OLDER engine's (it wrote stop.json before it signalled,
+  // its group when not `alone`): read by that engine's protocol (`old`), taken once like any other
+  if (s.run == null) { const oid = typeof s.id === 'string' && s.id ? s.id : `at:${Number(s.at) || 0}`; return taken && taken.has(oid) ? { engine: false, why: 'taken' } : { engine: true, id: oid, old: true }; }
+  if (String(s.run) !== String(me && me.run)) return { engine: false, why: 'not this run' };
+  if (Array.isArray(s.wrapper) && (Number(s.wrapper[0]) !== Number(me && me.pid) || (Number(s.wrapper[1]) > 0 && Number(me && me.starttime) > 0 && Number(s.wrapper[1]) !== Number(me.starttime)))) return { engine: false, why: 'another wrapper' };
+  const id = typeof s.id === 'string' && s.id ? s.id : `at:${Number(s.at) || 0}`;
+  if (taken && taken.has(id)) return { engine: false, why: 'taken' };
+  return { engine: true, id };
+}
+if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf, sparedOf, closeSpared, doubtOf, intentVerdict }; return; }
 
 const ctlDir = process.argv[2];
 const specPath = process.argv[3];
@@ -690,7 +705,7 @@ if (spec.stdinOpen) {
 // ONE FLAG, ONE MEANING (round 5): `forced` is a kill WE made, its words say why — never inferred from how the job died (a
 // SIGKILL of the job alone — an agent's kill -9, the kernel at MemoryMax — killed no scope: what it left is still drained);
 // `scopeEmpty` is the scope's cgroup.procs MEASURED empty when the end is written
-let stopAt = 0, forced = '';
+let stopAt = 0, forced = '', stopWhy = '';   // stopWhy: what the stop's read found (r11140 S5)
 const scoped = () => proven && rung.by === 'cgroup';
 const nap = (ms) => new Promise((res) => setTimeout(res, ms));
 function scopeKill(sig) { // the manager's own kill of every process of the scope — async, bounded at 3 s
@@ -965,8 +980,12 @@ const killNow = (p) => { if (!same(p)) return false; try { process.kill(p[0], 'S
 // ALONE (an agent's `kill <wrapper pid>`, a SIGINT or SIGHUP to us) — round 7 marked the members «sent SIGTERM» and sent nothing,
 // so a member that ends cleanly on SIGTERM was killed at the grace under words claiming one; an intent with no signal after it
 // (a stop before our stamp, an engine gone between the two) is a stop nobody delivered — we deliver it. Said in the job's log and
-// in exit.json (`stopBy`: engine | signal | intent)
-const INTENT_FRESH_MS = 2000;
+// in exit.json (`stopBy`: engine | signal | intent | intent-late). 主开发 r11118: NO CLOCK — an intent is the engine's by its identity, taken
+// once (intentVerdict); a signal heard with none untaken is ours to say as such («a signal with no intent on disk», never «from outside»:
+// we cannot know); an intent of this run that lands AFTER that signal names the end `intent-late` (the engine's stop, its intent late)
+const takenIntents = new Set();
+const INTENT_LATE_MS = 3000;   // r11118 R3: how long the END RECORD of a stop heard with no intent waits for the engine's late one (its bound is 2 s)
+const intentMe = () => ({ run: path.basename(ctlDir), pid: process.pid, starttime: Number(stamp && stamp.starttime) || 0 });
 let stopBy = '', heard = null, mainBy = '', stopIntentAt = 0;   // stopIntentAt: an engine intent's own time (the masker's end counts the engine's kill step from it)
 // THE STOP — the engine's signal to our group, or (round 7) ITS INTENT: stop.json beside pid.json, written before it signals. The
 // child's end and our own handler land at once, in either order: a wrapper that handles the end first still knows a stop is in
@@ -995,10 +1014,10 @@ function onStop(sig, at, by) {
   const rows = scoped() ? listed || [] : groupLeft().map(([p, st]) => [p, st, process.pid]); // our group's: its pgid ours
   if (by === 'engine') for (const p of rows) if (p[2] === process.pid && !termed.has(termKey(p))) termed.set(termKey(p), { at, pass: 'stop', ok: true });   // B-d8f4 (r1045): landed, as the main's
   const who = by === 'engine' ? `the engine signalled its process group${mainBy === 'wrapper' ? '; its main process had left that group — the wrapper signals it' : ''}`
-    : by === 'intent' ? "the engine's stop never reached its group — the wrapper signals it"
+    : by === 'intent' ? "the engine's stop had not reached the wrapper when its job ended — the wrapper signals what is left"
       : by === 'alone-hub' ? 'the VibeSpace hub runs in its process group (started inside the job) — the engine signalled the wrapper alone; the wrapper signals the job\'s processes, once'
       : by === 'alone' ? "the engine's stop reached the wrapper alone, already stopping what its job left — the wrapper signals the rest, once"
-        : 'a signal to the wrapper alone — the wrapper signals its group';
+        : `a signal ${stopWhy === 'taken' ? "— the engine's intent on disk was taken by an earlier stop" : stopWhy === 'another wrapper' ? '— the intent on disk names another wrapper' : stopWhy === 'not this run' ? '— the intent on disk names another run' : 'with no stop intent of the engine on disk'} — the wrapper signals its group`;   // 主开发 r11118 R2: its own word, never «from outside»
   sayOwn(`\n[job-wrapper] stop: ${sig} — ${stopMs / 1000} s to end (${who}${mainBy === 'ended' ? '; its main process had already ended' : ''})\n`);
   for (const p of rows) termOnce(p); // what the engine's signal did not reach — every member, for a stop not the engine's
   // B-c134: the tree's members outside our group — not the main (its own road above), each once (the table); the drain takes the rest
@@ -1047,7 +1066,9 @@ function scopeRows() {
   return ids.filter((l) => !(judge && judge(l))).map(rowOf).filter(Boolean);
 }
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
-  const s = stopIntent(), engine = !!s && Date.now() - s.at <= INTENT_FRESH_MS; // round 8: the engine's — its clock is the intent's
+  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents), engine = v.engine;   // 主开发 r11118 R1: by its identity, taken once — no clock
+  if (engine) takenIntents.add(v.id);
+  if (!stopping) stopWhy = engine ? '' : v.why;   // r11140 S5: the word says what the read found
   onStop(sig, engine ? s.at : Date.now(), engine ? (s.alone ? (s.hub ? 'alone-hub' : 'alone') : 'engine') : 'signal');
   if (heard) heard();
 });
@@ -1186,8 +1207,19 @@ function intentTree() {
   try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); const rows = Array.isArray(s.tree) ? s.tree.filter((r) => Array.isArray(r) && Number(r[0]) > 1 && Number(r[1]) > 0).slice(0, 256).map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), String(r[3] || '').slice(0, 32), Number(r[4]) || 0]) : []; return { rows, cut: s.treeCut === true }; } catch { return { rows: [], cut: false }; }
 }
 /** the engine's stop intent for THIS run (its ctl dir), or null */
+async function intentLate() {
+  if (!stopping || stopBy !== 'signal') return false;
+  const until = Math.min(Date.now() + INTENT_LATE_MS, (stopAt || Date.now()) + stopMs + 1000 - KILL_STEP_MARGIN_MS);
+  for (;;) {
+    const sl = stopIntent(), vl = intentVerdict(sl, intentMe(), takenIntents);
+    if (vl.engine && sl.during) { takenIntents.add(vl.id); return false; }   // S3: a later stop, pressed during ours — never «intent-late»
+    if (vl.engine) { takenIntents.add(vl.id); stopBy = 'intent-late'; stopIntentAt = Number(sl.at) || 0; sayOwn(`[job-wrapper] stop: the engine's stop — its intent reached the disk after its signal (the signal was heard with no intent on disk)\n`); return true; }
+    if (Date.now() >= until) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
 function stopIntent() {
-  try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); return { sig: /^SIG[A-Z]{2,6}$/.test(s.sig) ? s.sig : 'SIGTERM', at: Number(s.at) > 0 && Number(s.at) <= Date.now() ? Number(s.at) : Date.now(), alone: s.alone === true, hub: s.hub === true }; } catch { return null; }
+  try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); return { id: typeof s.id === 'string' ? s.id : null, run: s.run != null ? String(s.run) : null, wrapper: Array.isArray(s.wrapper) ? s.wrapper : null, sig: /^SIG[A-Z]{2,6}$/.test(s.sig) ? s.sig : 'SIGTERM', at: Number(s.at) > 0 && Number(s.at) <= Date.now() ? Number(s.at) : Date.now(), alone: s.alone === true, hub: s.hub === true, during: s.during === true }; } catch { return null; }
 }
 // THE END IS WRITTEN ONCE THE SCOPE IS EMPTY (the cgroup rung): the keeper is let go (its events read), then — round 5, the
 // ruling of 2026-10-27 (a job's scope IS the job) — at a natural end what still runs in the scope is what the job LEFT: a
@@ -1515,9 +1547,9 @@ async function ended(code, signal) {
   // round 7: the stop in flight, whatever ran first. Round 8: the intent is a stop the engine MEANT — its group signal reaches us
   // too: waited a little; heard ⇒ the engine's (our handler said so); not heard ⇒ nobody delivered it — we do, the grace from now
   if (!stopping) {
-    const s0 = stopIntent(), s = s0 && s0.at > refusedAt ? s0 : null;   // B-2c5c: a stop refused while the hub was the main is no stop at its end
+    const s0 = stopIntent(), v0 = intentVerdict(s0, intentMe(), takenIntents), s = v0.engine && s0.at > refusedAt ? s0 : null;   // B-2c5c: a stop refused while the hub was the main is no stop at its end · r11118: this run's, untaken
     if (s) { await new Promise((res) => { heard = res; setTimeout(res, Math.min(500, stopMs / 2)); }); heard = null; } // (a held timer: nothing else keeps us alive now)
-    if (s && !stopping) { stopIntentAt = Number(s.at) || 0; onStop(s.sig, Date.now(), 'intent'); }
+    if (s && !stopping) { takenIntents.add(v0.id); stopIntentAt = Number(s.at) || 0; onStop(s.sig, Date.now(), 'intent'); }
   }
   if (ansTimer) clearInterval(ansTimer);
   if (pressureTimer) clearInterval(pressureTimer);
@@ -1543,7 +1575,16 @@ async function ended(code, signal) {
   }
   drainOwn('end');   // r3732: every own line the drain queued, after what the masker held (its ONE end above)
   sayOwn(`\n[job-wrapper] exit code=${code} signal=${signal || ''}${named}${end}\n`); drainOwn('end');
-  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft, doubtPids: RECORD.doubtPids } : {}) } } : {})});
+  const rec = { code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft, doubtPids: RECORD.doubtPids } : {}) } } : {})};
+  // 主开发 r11118 R3 / r11140 S1, S3 / r11165: THE END RECORD IS WRITTEN FIRST, then named. A stop heard with no intent of the engine on
+  // disk (stopBy `signal`) may be the engine's at its bound, its intent landing late: the wrapper looks for it at most INTENT_LATE_MS and,
+  // found (this run's, untaken, by its identity), writes the record again with `intent-late`. The wait can never lose the record: the
+  // engine's kill step counts from ITS signal, an instant this wrapper cannot read before the intent lands — so the record goes first
+  // and the wait (at most 3 s) is bounded by its own telling + the grace + 1 s, less its margin: should the engine's step come first,
+  // the record already written stands («signal»). Not walked where an intent of the engine was taken during this stop; an intent
+  // pressed DURING our own stop is a later stop, never «intent-late» (S3)
+  writeExit(rec);
+  if (await intentLate()) { drainOwn('end'); writeExit({ ...rec, stopBy }); }
   process.exit(code === null ? 143 : code);
 }
 // THE START (protocol 3): the values first — drained from OUR fd 3 (a socket the hub wrote and ended) on a non-blocking handle

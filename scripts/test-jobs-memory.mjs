@@ -224,6 +224,28 @@ console.log('§1 PURE — THE LADDER, the size verdict, the rung record, the nam
 
 console.log('§1b PURE — the wrapper\'s judges: a refused allocation (the CODE first, then every node\'s words), the manager\'s version, a scope\'s end');
 {
+  { // 主开发 r11118 (R1, R5's fast half): WHO STOPPED, WITH NO CLOCK — the wrapper's judgement of the engine's stop intent, PURE: an intent
+    // is the engine's by the identity written in it (this run's id, this wrapper's pid and start) and is taken ONCE; never by its age
+    const iv = WF('intentVerdict');
+    const T = 1796900000000;   // FIXED stamps: the judgement reads no clock, and neither does its leg
+    const me = { run: String(T), pid: 4242, starttime: 77 }, intent = (x = {}) => ({ id: `${T}-1-1`, run: String(T), wrapper: [4242, 77], at: T, ...x });
+    const taken = new Set(), stale = intent({ at: T - 2600, id: 'stale' }), fresh = intent();
+    const v1 = iv(stale, me, taken), v2 = iv(fresh, me, taken);
+    if (v2.engine) taken.add(v2.id);
+    const again = iv(fresh, me, taken), other = iv(intent({ run: '1796800000000', id: 'x' }), me, new Set()), otherW = iv(intent({ wrapper: [4243, 77], id: 'y' }), me, new Set()), none = iv(null, me, new Set());
+    const oldTaken = new Set(), noRun = iv({ id: 'z', at: T }, me, oldTaken); if (noRun.engine) oldTaken.add(noRun.id); const noRunAgain = iv({ id: 'z', at: T }, me, oldTaken);
+    ok(gateOf(typeof iv === 'function') && v1.engine === true && v2.engine === true && again.engine === false && again.why === 'taken' && !other.engine && !otherW.engine && !none.engine,
+      'r11118 R1: an intent of THIS run (its run id, its wrapper\'s pid and start) is the engine\'s whatever its age (one 2.6 s old: the slow disk\'s road) — taken ONCE (a later signal meets it taken); another run\'s, another wrapper\'s, none: not the engine\'s', { v1, v2, again, other: other.why, otherW: otherW.why, none: none.why });
+    ok(noRun.engine === true && noRun.old === true && noRunAgain.engine === false && noRunAgain.why === 'taken', 'r11140 S4: an intent in THIS run\'s folder that names NO run is an OLDER engine\'s — read by that engine\'s protocol (`old`), taken once', { noRun, noRunAgain });
+    // RED (S6): the PRODUCT's judge on a CHANGED COPY — the release's clock put back into intentVerdict (never a second statement of the rule
+    // here): the engine's own intent of an earlier instant is «a signal»
+    const rdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-r11140-')), rf = path.join(rdir, 'bin', 'job-wrapper.js');
+    fs.mkdirSync(path.dirname(rf), { recursive: true });
+    fs.writeFileSync(rf, anchored(WRAPPER_SRC, 'function intentVerdict(s, me, taken) {\n', "function intentVerdict(s, me, taken) {\n  return !!s && Date.now() - s.at <= 2000 ? { engine: true, id: 'release' } : { engine: false, why: 'its age' };   // the release's clock\n", 'r11140 the release\'s clock in the judge'));
+    const RIV = (() => { const argv = process.argv.splice(2); try { return require(rf).intentVerdict; } finally { process.argv.push(...argv); } })();
+    try { fs.rmSync(rdir, { recursive: true, force: true }); } catch { }
+    ok(gateOf(typeof RIV === 'function') && RIV(intent({ at: 0, id: 'early' }), me, new Set()).engine === false && iv(intent({ at: 0, id: 'early' }), me, new Set()).engine === true, 'RED (the release\'s clock in a copy of the product\'s judge): the engine\'s own intent of an earlier instant is «a signal» — the product\'s judge takes it');
+  }
   { // B-f494: the wrapper's scope property for a lowered job — only a weight the server asked AND cpu ENABLED among the scope's
     // siblings (its parent's cgroup.subtree_control): THE LAW (主开发 04:23Z) — never switched ON where it was off
     const cw = WF('cpuWeightArgs');
