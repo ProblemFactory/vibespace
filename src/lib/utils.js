@@ -2531,15 +2531,17 @@ class StateSync {
     // 主开发 r11052 (row B-2565 U4's second follow): a start that FAILED — no answer came (never a hold: a held store waits for the hub's
     // own lift, its snapshot) — is asked again by the next caller, so no surface holds a failed start for the life of the page
     const had = this.stores[storeName];
-    if (had && had.failed && !had.unread && typeof had.reload === 'function') { had.failed = false; had.loaded = had.reload(); }
+    if (had && had.failed && !had.unread && typeof had.reload === 'function') { had.failed = false; had.again = true; had.loaded = had.reload(); }
     if (this.stores[storeName]) return this.stores[storeName].loaded;
     // pending: key → own sets not yet acked; acked: key → the version of the last acked own set; held: key → remote ops
     // waiting for that ack (the arrival rule's three facts)
     // saw: this page holds the store's data (false while a page that opened during a hold has never read it — r3654 2)
     const s = this.stores[storeName] = { version: 0, data: {}, listeners: new Map(), loaded: null, pending: new Map(), acked: new Map(), held: new Map(), saw: false };
     s.reload = async () => {   // the store's ONE read — the first start, and a failed start asked again (r11052)
+      const again = !!s.again; s.again = false;
+      const epoch = s.snapEpoch || 0;   // r3890: a snapshot that lands on the socket while this read is out is newer than its answer (r11092 W2: the catch reads it too)
+      if (again) s.readingOps = [];   // r11092 W1: the ops that land while a start asked again is out — the newer is applied over its answer
       try {
-        const epoch = s.snapEpoch || 0;   // r3890: a snapshot that lands on the socket while this read is out is newer than its answer
         const res = await fetch(`/api/sync/${storeName}`);
         const snap = await res.json();
         const handed = snap && snap.held === true && Array.isArray(snap.putbacks) ? snap.putbacks : [];
@@ -2548,13 +2550,14 @@ class StateSync {
         if ((s.snapEpoch || 0) !== epoch) { for (const pb of handed) this._landPutback(storeName, pb, snap.code); return true; }
         // lane lg-recovery (主开发 r3262 / r3271, law (a)): the hub could not read this store — HELD by name: the page starts empty AND
         // held (init answers false: no surface takes it for «nothing stored»), and keeps what it holds — with any put-back the hub owed
-        if (snap && snap.held === true) { this._applyUnread(storeName, snap); for (const pb of handed) this._applyHeldPutback(storeName, { ...pb, code: snap.code }); return false; }
+        if (snap && snap.held === true) { s.readingOps = null; this._applyUnread(storeName, snap); for (const pb of handed) this._applyHeldPutback(storeName, { ...pb, code: snap.code }); return false; }
+        if (!res.ok) { s.readingOps = null; s.failed = true; return false; }   // r11052: no answer of the store's — nothing of it read; asked again at the next init
+        if (again) { const late = (s.readingOps || []).filter((op) => (op.version || 0) > (snap.version || 0)); s.readingOps = null; this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { reask: true }); for (const op of late) this._applyOp(storeName, op); this._tellRead(storeName); return true; }   // r11092 W1: through the snapshot's door — own pending sets kept, listeners told, the newer wins
         s.data = snap.data || {};
         s.version = snap.version || 0;
         s.saw = true;
-        if (!res.ok) s.failed = true;   // r11052: no answer of the store's — asked again at the next init
-        return !!res.ok;
-      } catch { s.failed = true; return false; }
+        return true;
+      } catch { s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; return false; }   // r11092 W2: a snapshot that landed meanwhile is a READ
     };
     s.loaded = (async () => { return s.reload(); })();
     return s.loaded;
@@ -2628,6 +2631,7 @@ class StateSync {
   _applyOp(storeName, op) {
     const s = this.stores[storeName];
     if (!s) return;
+    if (s.readingOps) s.readingOps.push(op);   // r11092 W1: a start asked again is out — its older answer must not undo this op
     if (op.version > s.version) s.version = op.version;
     const verdict = arrivalVerdict({ remote: op, own: { ackedVersion: s.acked.get(op.key), pending: s.pending.has(op.key) } }); // THE ARRIVAL RULE — its one caller
     if (verdict === 'queue') { const q = s.held.get(op.key); if (q) q.push(op); else s.held.set(op.key, [op]); return; }
@@ -2731,6 +2735,10 @@ class StateSync {
   /** a surface's ONE notice: handler(store, unread | null, { setAside } | null) at each change; → the unsubscribe */
   onUnread(handler) { (this._unreadHandlers || (this._unreadHandlers = [])).push(handler); return () => { const a = this._unreadHandlers, i = a.indexOf(handler); if (i >= 0) a.splice(i, 1); }; }
   _tellUnread(storeName, unread, facts) { for (const h of [...(this._unreadHandlers || [])]) { try { h(storeName, unread, facts); } catch { } } }
+  /** r11092 W5: a store that becomes READ after a failed or held start (its snapshot landed, or its start asked again answered) →
+   *  handler(storeName) — an EMPTY store tells no key, so a surface that said «not read» learns it here; → its off */
+  onRead(handler) { (this._readHandlers || (this._readHandlers = [])).push(handler); return () => { const a = this._readHandlers, i = a.indexOf(handler); if (i >= 0) a.splice(i, 1); }; }
+  _tellRead(storeName) { for (const h of [...(this._readHandlers || [])]) { try { h(storeName); } catch { } } }
 
   _applySnapshot(storeName, data, version, msg) {
     const s = this.stores[storeName];
@@ -2746,13 +2754,15 @@ class StateSync {
     // A lift that set torn bytes aside or found no file is a FRESH START (its counter begins again): no page's last version is that
     // one, whatever its number (r3972), so nothing of this page counts as a true edit there
     const sawBefore = s.saw !== false;   // r3972: taken BEFORE the reset — the rollback re-push below stands for such a page
+    s.readingOps = null;   // r11092 W1: a whole state landed — a start asked again and still out is older now (its answer dropped by the epoch); its window ends
     const fresh = !!(msg && (msg.setAside || msg.fresh));
     const saw = sawBefore && !fresh && (version || 0) === s.version;
     const changed = s.changedWhileUnread || null;
     const wasUnread = !!s.unread;
     s.snapEpoch = (s.snapEpoch || 0) + 1;
     s.unread = null; s.typedWhileUnread = null; s.saw = true; s.changedWhileUnread = null;
-    if (s.failed || wasUnread) { s.failed = false; s.loaded = Promise.resolve(true); }   // r11052: the snapshot is in — a later init answers READ (a failed or a held start no longer stands)
+    const becameRead = !!(s.failed || wasUnread);   // r11052 / r11092 W5
+    if (becameRead) { s.failed = false; s.loaded = Promise.resolve(true); }   // r11052: the snapshot is in — a later init answers READ (a failed or a held start no longer stands)
     const oldData = s.data;
     const oldKeys = new Set(Object.keys(oldData));
     // Server ROLLBACK defense: a snapshot whose version is BELOW what this
@@ -2800,6 +2810,7 @@ class StateSync {
       this._notify(s, key, newVal, j && j.prepended ? { prepended: j.prepended } : undefined);
     }
     if (wasUnread || (msg && msg.setAside)) this._tellUnread(storeName, null, msg && msg.setAside ? { setAside: String(msg.setAside) } : null);
+    if (becameRead) this._tellRead(storeName);   // r11092 W5: an EMPTY store's lift or resync tells no key — its being read is told
   }
 
   // handlers get (value, key, op): `op` = the remote op that changed the key (undefined from a snapshot) — every listener

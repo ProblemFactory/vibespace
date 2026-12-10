@@ -17870,6 +17870,7 @@ export default {
   "This connection is no longer declared: nothing was saved.": "この接続はもう宣言されていません：何も保存されていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
   "Who may use what cannot be written right now: nothing was saved.": "「誰が何を使えるか」を今は書き込めません：何も保存されていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
   "Not used yet.": "まだ使われていません。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "This Save would let in the child groups of a Task Group marked «only this group»: nothing was saved. Open «Choose…» again and say it with that group’s switch.": "この保存では「このグループのみ」とされたタスクグループの子グループまで含まれてしまいます：何も保存されていません。「選択…」をもう一度開き、そのグループのスイッチで指定してください。",   // row B-2565 «Connections» U4's tiny follow (lane bl-windows, 主开发 r11092 W6)
   "The declared connections could not be read right now: the sign-in did not open. Press Sign-in… again in a moment.": "宣言された接続を今は読めません：サインインは開きませんでした。しばらくしてからもう一度「サインイン…」を押してください。",   // row B-2565 «Connections» U4's second follow (lane bl-windows, 主开发 r11052)
   "Saved; who may use it now could not be read back.": "保存しました。ただし「誰が使えるか」を今は読み戻せません。",   // row B-2565 «Connections» U4's second follow (lane bl-windows, 主开发 r11052)
   "Who may use it could not be read.": "「誰が使えるか」を読めませんでした。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
