@@ -19,6 +19,8 @@
  *         remoteHolderOf(key) → { name } | null (the dialog's door: a key a session on another machine holds is refused by name);
  *         status — the door's { [code]: http status } table.
  *  → { ok: true, use, knownKeys } | { ok: false, status, body } */
+/** row B-98ea: a linked VibeSpace's row as the resolver passes it — all its conversations, or (unit 3) one of them by its key, with its name */
+const peerRowOf = (r) => ({ kind: 'peer', peer: r.peer, of: r.of, ...(r.of === 'conversation' ? { key: r.key, ...(r.name ? { name: r.name } : {}) } : {}) });
 async function resolveWhoRows(sv, { keyForPickedSession = null, exceptKeyForPicked = null, remoteHolderOf = null, status = {} } = {}) {
   const S = (code, d) => (code && status[code]) || d;
   const knownKeys = [];
@@ -30,7 +32,7 @@ async function resolveWhoRows(sv, { keyForPickedSession = null, exceptKeyForPick
       except.push({ kind: 'session', key: xr.key }); knownKeys.push(xr.key);
     } else if (r.kind === 'session') except.push({ kind: 'session', key: r.key });
     else if (r.kind === 'task') except.push({ kind: 'task', id: r.id });
-    else if (r.kind === 'peer') except.push({ kind: 'peer', peer: r.peer, of: r.of });
+    else if (r.kind === 'peer') except.push(peerRowOf(r));   // row B-98ea unit 3: a linked conversation left out passes whole (its key, its name) — the store's write judges it
     else return noRoad(r, 'except', S);
   }
   const rows = [];
@@ -46,7 +48,7 @@ async function resolveWhoRows(sv, { keyForPickedSession = null, exceptKeyForPick
       if (rs) return { ok: false, status: S('no_browser_key', 409), body: { error: `"${rs.name}" runs on another machine — the Agent browser runs on this machine only`, code: 'no_browser_key', why: 'remote', key: r.key, name: rs.name } };
       rows.push({ kind: 'session', key: r.key });
     } else if (r.kind === 'task') rows.push({ kind: 'task', id: r.id, ...(r.only === true || r.only === false ? { only: r.only } : {}) });   // lane lg-group-parents U5b: «仅本组» rides
-    else if (r.kind === 'peer') rows.push({ kind: 'peer', peer: r.peer, of: r.of });   // row B-98ea: a linked VibeSpace's row passes whole — the store's write judges it
+    else if (r.kind === 'peer') rows.push(peerRowOf(r));   // row B-98ea: a linked VibeSpace's row passes whole — the store's write judges it (unit 3: one conversation by its key and name)
     else return noRoad(r, 'who', S);
   }
   const ex = except.length ? { except } : {};
@@ -109,11 +111,13 @@ function whoRowAs(w, as, facts = {}) {
     }
     if (as === 'wire') return { kind: 'task', id: String(w.id), ...(w.only === true ? { only: true } : {}) };   // «仅本组» rides a whole-list write (a row without it would widen the group)
     if (as === 'section') return 'picker';
-  } else if (kind === 'peer') {   // row B-98ea: a linked VibeSpace's row — all its conversations (`of: 'everyone'`)
-    if (as === 'key') return 'p:' + String(w.peer) + ':' + String(w.of);
-    if (as === 'digest' || as === 'view' || as === 'wire') return { kind: 'peer', peer: w.peer, of: w.of };
-    if (as === 'stamp') return [['p', String(w.peer) + ':' + String(w.of)]];
-    if (as === 'words') return 'linked VibeSpace ' + w.peer;
+  } else if (kind === 'peer') {   // row B-98ea: a linked VibeSpace's row — all its conversations (`of: 'everyone'`), or (unit 3) one of them by its key
+    const one = w.of === 'conversation';
+    if (as === 'key') return 'p:' + String(w.peer) + ':' + String(w.of) + (one ? ':' + String(w.key) : '');   // unit 3: two conversations of one link are two rows
+    if (as === 'digest') return { kind: 'peer', peer: w.peer, of: w.of, ...(one ? { key: w.key } : {}) };
+    if (as === 'view' || as === 'wire') return { kind: 'peer', peer: w.peer, of: w.of, ...(one ? { key: w.key, ...(w.name ? { name: w.name } : {}) } : {}) };
+    if (as === 'stamp') return [['p', String(w.peer) + ':' + String(w.of) + (one ? ':' + String(w.key) : '')]];
+    if (as === 'words') return one ? 'a conversation of linked VibeSpace ' + w.peer : 'linked VibeSpace ' + w.peer;
     if (as === 'section') return 'linked';
   }
   return unknownAs(w, as);

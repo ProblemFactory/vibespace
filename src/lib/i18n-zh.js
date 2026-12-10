@@ -17986,6 +17986,13 @@ export default {
   "Link another VibeSpace…": "关联另一个 VibeSpace…",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "{name}, a linked VibeSpace · added from {from} at {time} · the name is its own": "{name}，一个关联的 VibeSpace · 于 {time} 从 {from} 添加 · 名字是它自己起的",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "All conversations of {name}": "{name} 的所有对话",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "Leave out": "排除",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "a conversation with no name": "一个没有名字的对话",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "has no lasting id on {b} yet; it can be chosen once it asks again": "在 {b} 上还没有固定的 ID；等它再次请求后才能选择",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it": "现在在 {b} 上以新的 ID 请求（该对话被作为副本恢复）；这个勾选不再放行它",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "as {b} reports it · asked {when}": "按 {b} 的说法 · {when}请求过",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "its last ask was refused": "它上次的请求被拒绝了",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "as {b} reported it · not asking now": "按 {b} 的说法 · 当前没有请求",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "The linked VibeSpaces could not be read just now": "关联的 VibeSpace 暂时无法读取",   // 主开发 r10441 (b) (lane bl-vault): not read is never empty
   "The linked VibeSpaces could not be read just now — the list below is from the last read that answered": "关联的 VibeSpace 暂时无法读取——下面的列表来自上一次有回应的读取",   // 主开发 r10441 (b) (lane bl-vault)
   "Linked VibeSpaces": "关联的 VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words

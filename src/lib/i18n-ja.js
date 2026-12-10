@@ -17985,6 +17985,13 @@ export default {
   "Link another VibeSpace…": "別の VibeSpace をリンク…",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "{name}, a linked VibeSpace · added from {from} at {time} · the name is its own": "{name}（リンクされた VibeSpace）· {time} に {from} から追加 · 名前は相手自身のもの",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "All conversations of {name}": "{name} のすべての会話",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "Leave out": "除外する",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "a conversation with no name": "名前のない会話",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "has no lasting id on {b} yet; it can be chosen once it asks again": "{b} ではまだ固定の ID がありません。もう一度依頼した後に選べます",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。このチェックではもう許可されません",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "as {b} reports it · asked {when}": "{b} の報告どおり · {when}に依頼",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "its last ask was refused": "前回の依頼は拒否されました",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
+  "as {b} reported it · not asking now": "{b} の報告どおり · 今は依頼していません",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "The linked VibeSpaces could not be read just now": "リンクされた VibeSpace を今は読み取れませんでした",   // 主开发 r10441 (b) (lane bl-vault): not read is never empty
   "The linked VibeSpaces could not be read just now — the list below is from the last read that answered": "リンクされた VibeSpace を今は読み取れませんでした — 下の一覧は最後に応答のあった読み取りのものです",   // 主开发 r10441 (b) (lane bl-vault)
   "Linked VibeSpaces": "リンクされた VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words

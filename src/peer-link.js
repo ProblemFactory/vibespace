@@ -127,7 +127,11 @@ function askVerdict({ body, offered = ASKS } = {}) {
   const c = b.conversation && typeof b.conversation === 'object' ? b.conversation : null;
   const key = c ? String(c.key || '') : '';
   if (!GM.CONVERSATION_KEY_RE.test(key)) return { ok: false, code: 'bad_request', why: 'the asking conversation has no key' };
-  const conversation = { key, name: clean(c.name, CONVERSATION_NAME_MAX) || null };
+  // row B-98ea unit 3: «from» — the key this conversation had before its CLI replaced it (a lasting key of the same shape, never this key,
+  // never a «webui:» one); any other value is no «from» (dropped, never a refusal: the ask itself stands)
+  const fromRaw = c && typeof c.from === 'string' ? c.from : '';
+  const from = fromRaw && fromRaw !== key && !fromRaw.startsWith('webui:') && GM.CONVERSATION_KEY_RE.test(fromRaw) ? fromRaw : null;
+  const conversation = { key, name: clean(c.name, CONVERSATION_NAME_MAX) || null, ...(from ? { from } : {}) };
   if (b.ask === 'status' || b.ask === 'browser.profiles') return { ok: true, ask: b.ask, conversation };
   if (!PROFILE_ID_RE.test(String(b.profile || ''))) return { ok: false, code: 'bad_request', why: 'no profile id' };
   const v = PV.peerVerdict(b.argv);
@@ -150,6 +154,11 @@ const LINE_FIELDS = Object.freeze({
 /** row B-98ea unit 2d C5 (主开发 r9191 (9)): THE FORMS of a picture this side takes, stated on BOTH lines with the verbs (unit 2e adds
  *  «ref»); an older owning side states none and is never asked a picture. Kept through lineList (one bound, the reload alike) */
 const PICTURE_FORMS = Object.freeze(['viewport', 'ref']);   // unit 2e (主开发 r10255): one part by its ref, stated beside the viewport
+/** row B-98ea unit 3 (主开发 r11081): THE ASKER's FORMS this side reads, stated on both lines beside the picture's — «from»: an ask may say the
+ *  key its conversation had before its CLI replaced it at a resume that copied it (never a fork's parent), so this side's list marks that
+ *  key's entry dead. An asking side sends it only to a side that states it (an older owning side states none and is never sent it). */
+const ASKER_FORMS = Object.freeze(['from']);
+const STATED_FORMS = Object.freeze([...PICTURE_FORMS, ...ASKER_FORMS]);
 /** 主开发 r9098 (2), (3): ONE BOUND for a stated list (asks, verbs) — the reader at the pair and the client's store at its reload keep
  *  the same (a list kept at the pair is never cut at the next load); the limits are their NAMED NUMBERS only (a safe whole number
  *  ≥ 0 each; any other key or value is not kept), at the maker, the reader and the reload alike */
@@ -163,11 +172,11 @@ function lineLimits(x) {
 }
 /** the owning side's answer to a pair (its link made) */
 function pairLine({ link, name, limits = {} } = {}) {
-  return { ok: true, v: V, link: String(link || ''), name: clean(name, NAME_MAX), asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...PICTURE_FORMS], limits: lineLimits(limits) };
+  return { ok: true, v: V, link: String(link || ''), name: clean(name, NAME_MAX), asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...STATED_FORMS], limits: lineLimits(limits) };
 }
 /** the owning side's answer to a status ask */
 function statusLine({ limits = {} } = {}) {
-  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...PICTURE_FORMS], limits: lineLimits(limits) };
+  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...STATED_FORMS], limits: lineLimits(limits) };
 }
 /** the asking side's read of a pair line → exactly LINE_FIELDS.pair, each judged (an unknown ask dropped, a verb a bounded word) */
 function readPairLine(j) {
@@ -270,5 +279,5 @@ function wordsOf(code) {
 module.exports = {
   V, CODE_PREFIX, LINK_SECRET_PREFIX, CODE_RE, LINK_SECRET_RE, CODE_TTL_MS, PENDING_MAX, NAME_MAX, URL_MAX, PROFILE_ID_RE, ASKS,
   addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, PAUSED_NOW_WORDS, pausedWords, LINE_FIELDS, LINE_LIST_MAX, LINE_WORD_MAX, LIMIT_NAMES, lineList, lineLimits, pairLine, statusLine, readPairLine, readStatusLine,
-  PICTURE_FORMS, PICTURE_HEADER, PICTURE_LINE_FIELDS, PICTURE_HEADER_MAX, pictureHeader, readPictureHeader,
+  PICTURE_FORMS, ASKER_FORMS, STATED_FORMS, PICTURE_HEADER, PICTURE_LINE_FIELDS, PICTURE_HEADER_MAX, pictureHeader, readPictureHeader,
 };

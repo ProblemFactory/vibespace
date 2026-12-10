@@ -337,7 +337,8 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
   ok(gateOf(GM.admits([prow([peerOne])], linked()).ok) && !GM.admits([prow([peerOne])], linked('conv-b-2')).ok, 'its own link\'s one-conversation entry admits only the key it names');
   ok(!GM.admits([prow([peerAll])], { conversationKeys: ['conv-b-1'] }).ok && !GM.admits([prow([peerAll, peerOne])], { conversationKeys: ['conv-b-1'], groupIds: ['tg-1'] }).ok, 'RULE 2: a caller WITHOUT a peer fact never meets a peer entry (even with the same key)');
   ok(!GM.admits([prow([peerAll])], { peer: 'not-a-link', conversationKeys: ['conv-b-1'] }).ok && !GM.admits([prow([{ kind: 'everyone' }])], { peer: 'not-a-link', conversationKeys: ['x'] }).ok, 'a malformed peer fact is never read as «no link»: it admits through neither a peer nor a local entry');
-  ok(!GM.normRow({ door: 'browser-profile', resource: 'bp-0000000a', to: [{ kind: 'everyone' }], except: [peerOne] }).ok, 'a peer EXCEPTION cannot be read: the row is voided (fail closed, as an older release voids it)');
+  ok(!GM.normRow({ door: 'browser-profile', resource: 'bp-0000000a', to: [{ kind: 'everyone' }], except: [peerAll] }).ok, 'a peer EXCEPTION of all of a link cannot be read: the row is voided (fail closed; unit 3 reads one conversation left out, never a whole link)');
+  ok(gateOf(GM.normRow({ door: 'browser-profile', resource: 'bp-0000000a', to: [peerAll], except: [peerOne] }).ok), 'unit 3 (主开发 r11081): ONE conversation of a link left out is read');
   const other = GM.normRow({ door: 'automation-key-use', resource: 'ak-1', to: [peerAll, { kind: 'everyone' }], except: [] });
   ok(gateOf(other.ok) && other.row.to.length === 1 && other.row.to[0].kind === 'everyone', 'a peer entry on any other door is DROPPED at the read (narrowing)', other);
   // r7017: THE WRITER — validateWrite admits exactly ONE peer form on ONE door: «all conversations of a link» (of everyone) on the
@@ -358,13 +359,16 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
   ok(gateOf(GM.normRow(w.row).ok) && GM.admits([w.row], linked()).via === 'peer' && !GM.admits([one], { conversationKeys: ['conv-b-1'] }).ok && !GM.admits([one], linked('conv-b-1', L2)).ok,
     'the written row reads back and is judged by the two rules: its own link admitted (via peer); a local caller and another link never meet the entry');
   const FORMS = [
-    ['a conversation of a link', writeOf([peerOne]), 'bad_principal', /^one conversation of a linked VibeSpace is not written/],
-    ['«all conversations» carrying a key', writeOf([{ ...peerAll, key: 'conv-b-1' }]), 'bad_principal', /^one conversation of a linked VibeSpace is not written/],
-    ['a peer entry among the exceptions', writeOf([{ kind: 'everyone' }], stands, 'browser-profile', [peerAll]), 'bad_except', /cannot be an exception/],
+    ['«all conversations» carrying a key', writeOf([{ ...peerAll, key: 'conv-b-1' }]), 'bad_principal', /^all conversations of a linked VibeSpace \(of everyone\) carry no key/],
+    ['all of a link among the exceptions', writeOf([{ kind: 'everyone' }], stands, 'browser-profile', [peerAll]), 'bad_except', /^a linked VibeSpace is left out one conversation at a time/],
+    ['a conversation of a link with no lasting id there yet (webui:)', writeOf([{ ...peerOne, key: 'webui:sess-1-2' }]), 'bad_principal', /has no lasting id there yet/],
+    ['a left-out conversation of a link with no lasting id yet', writeOf([peerAll], stands, 'browser-profile', [{ ...peerOne, key: 'webui:sess-1-2' }]), 'bad_except', /has no lasting id there yet/],
+    ['a conversation key of another shape', writeOf([{ ...peerOne, key: '-x y' }]), 'bad_principal', /is not a conversation key/],
+    ['a left-out conversation of a link that does not stand', writeOf([peerAll], stands, 'browser-profile', [{ ...peerOne, peer: L2 }]), 'bad_except', /is not linked now/],
     ['a malformed link id', writeOf([{ ...peerAll, peer: 'pl-XYZ' }], { standingLinks: ['pl-XYZ'] }), 'bad_principal', /is not a link id/],
     ['a link id in capitals', writeOf([{ ...peerAll, peer: 'PL-1A2B3C4D' }], { standingLinks: ['PL-1A2B3C4D'] }), 'bad_principal', /is not a link id/],
     ['a link id one digit longer', writeOf([{ ...peerAll, peer: `${L1}0` }], { standingLinks: [`${L1}0`] }), 'bad_principal', /is not a link id/],
-    ['an `of` this release does not read', writeOf([{ ...peerAll, of: 'group' }]), 'bad_principal', /is all of its conversations \(of everyone\), never "group"/],
+    ['an `of` this release does not read', writeOf([{ ...peerAll, of: 'group' }]), 'bad_principal', /is all of its conversations \(of everyone\) or one of them \(of conversation\), never "group"/],
     ['an entry with no `of`', writeOf([{ kind: 'peer', peer: L1 }]), 'bad_principal', /is all of its conversations \(of everyone\)/],
     ['«only this group» on a peer entry', writeOf([{ ...peerAll, only: true }]), 'bad_principal', /is not one of/],
     ['a link that does not stand (none handed — the store today)', writeOf([peerAll], {}), 'bad_principal', /^the linked VibeSpace pl-1a2b3c4d is not linked now/],
@@ -376,8 +380,22 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
   const perDoor = GM.DOORS.filter((d) => d !== 'browser-profile').map((d) => [d, writeOf([peerAll], stands, d), GM.validateWrite(d, resOf(d), { to: [{ kind: 'everyone' }] }).ok]);
   ok(perDoor.length === GM.DOORS.length - 1 && verdictOf(perDoor.every(([d, r, plain]) => r.code === 'bad_principal' && r.error.startsWith(`a linked VibeSpace (peer) entry is written on the browser-profile door only, never on ${d}`) && plain === true)),
     `a peer entry on EVERY other door (${GM.DOORS.length - 1}) is refused by name, its link standing — the same row without it is written`, perDoor.map(([d, r]) => [d, r.code]));
-  const mixed = writeOf([{ kind: 'everyone' }, peerAll, peerOne]);
-  ok(!mixed.ok && mixed.code === 'bad_principal' && !mixed.row, 'a write holding the one form AND a refused one is refused whole', mixed);
+  const mixed = writeOf([{ kind: 'everyone' }, peerAll, { ...peerOne, key: 'webui:sess-1-2' }]);
+  ok(!mixed.ok && mixed.code === 'bad_principal' && !mixed.row, 'a write holding written forms AND a refused one is refused whole', mixed);
+  // ── unit 3 (主开发 r11078 / r11081): ONE CONVERSATION of a link, by the key that instance states — allowed in `to`, left out in `except` ──
+  const w1 = writeOf([{ ...peerOne, name: 'Report <b>run</b>' }]);
+  ok(gateOf(w1.ok) && JSON.stringify(w1.row.to[0]) === JSON.stringify({ kind: 'peer', peer: L1, of: 'conversation', key: 'conv-b-1', name: 'Report <b>run</b>' }), 'unit 3: one conversation of a standing link is written, its name kept as that instance gave it (text: escaped where drawn, never matched)', w1);
+  ok(gateOf(GM.admits([w1.row], linked()).via === 'peer') && !GM.admits([w1.row], linked('conv-b-2')).ok && !GM.admits([w1.row], linked('conv-b-1', L2)).ok && !GM.admits([w1.row], { conversationKeys: ['conv-b-1'] }).ok,
+    'unit 3: the written conversation entry admits THAT key of THAT link only — another key, another link\'s same key and a local caller with the same key are refused');
+  const wx = writeOf([peerAll], stands, 'browser-profile', [peerOne]);
+  ok(gateOf(wx.ok) && wx.row.except.length === 1 && wx.row.except[0].of === 'conversation' && !GM.admits([wx.row], linked()).ok && GM.admits([wx.row], linked('conv-b-2')).via === 'peer',
+    'unit 3: «All conversations of ‹B›» with one LEFT OUT — that one refused, every other conversation of the link admitted', wx);
+  const xr = GM.admits([wx.row], linked());
+  ok(!xr.ok && xr.code === 'excepted' && !!xr.entry && xr.entry.kind === 'peer' && xr.entry.key === 'conv-b-1', 'unit 3: the left-out conversation is EXCEPTED by name (the verdict names the peer entry)', xr);
+  const two = { door: 'browser-profile', resource: 'bp-0000000a', to: [peerAll, { ...peerAll, peer: L2 }, { kind: 'everyone' }], except: [peerOne] };
+  ok(gateOf(GM.admits([two], linked('conv-b-1', L2)).ok) && gateOf(GM.admits([two], { conversationKeys: ['conv-b-1'] }).ok) && !GM.admits([two], linked()).ok,
+    'unit 3: a peer exception leaves out only ITS OWN link\'s conversation — another link\'s same key and a local caller with the same key are not touched');
+  ok(!GM.validateWrite('browser-profile', 'bp-0000000a', { to: [peerOne], except: [peerOne] }, stands).ok, 'unit 3: the same conversation of a link both allowed and left out is a contradiction (except_conflicts)');
   // mayAttach: a linked caller is never judged as `unknown-caller` (the holder's own key)
   const BP = require('../src/browser-profiles.js');
   const prof = (to) => ({ id: 'bp-0000000a', label: 'Shop', grantUse: { to, except: [] } });
@@ -400,7 +418,7 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
   const MP = mutantCopies('grant-model-peer', REPO);
   try {
     const gsrc = fs.readFileSync(require.resolve('../src/grant-model.js'), 'utf8');
-    const cut = anchored(anchored(gsrc, "    if (e.kind === 'peer') { if (peerCaller && e.peer === F.peer && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }\n    if (peerCaller) continue;\n", "    if (e.kind === 'peer') { if (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key)) hits.push(e); continue; }\n", 'peer-rules-cut'), "    if (peerCaller) break;\n", '', 'peer-except-cut');
+    const cut = anchored(anchored(gsrc, "    if (e.kind === 'peer') { if (peerCaller && e.peer === F.peer && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }\n    if (peerCaller) continue;\n", "    if (e.kind === 'peer') { if (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key)) hits.push(e); continue; }\n", 'peer-rules-cut'), "    if (peerCaller) continue;\n", '', 'peer-except-cut');   // unit 3: the except loop's own «a peer caller meets no local exception» line
     const MG = MP.load('src/grant-model.js', cut, 'peer-rules-cut');
     ok(gateOf(MG.admits([prow([{ kind: 'everyone' }])], linked()).ok) && verdictOf(MG.admits([prow([peerAll])], { conversationKeys: ['conv-b-1'] }).ok), 'RED: the model with the two rules cut admits a linked caller through «All agents» and a local caller through a peer entry');
     const bsrc = fs.readFileSync(require.resolve('../src/browser-profiles.js'), 'utf8');
@@ -408,13 +426,18 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
     ok(verdictOf(MB.mayAttach(prof([{ kind: 'everyone' }]), asLinked).ok), 'RED: the release\'s mayAttach (the holder\'s own key stands in) admits a linked holder under «All agents»');
     const ME = MP.load('src/browser-profiles.js', anchored(bsrc, '    if (!linked && K && U.who[0].id === K) return { ok: true, via: \'own\' };', '    if (K && U.who[0].id === K) return { ok: true, via: \'own\' };', 'own-guard-cut'), 'own-guard-cut');
     ok(ME.mayAttach(eph, { browserKey: 'bk-0a0b0c0d', peer: L1, conversationKeys: ['conv-b-1'] }).via === 'own', 'RED: without the guard a linked caller holding the key is «own» of the temporary browser');
-    // r7017's red: THE DOOR OPENED ONE FORM WIDER — a writer that lets a conversation of a link through (its standing link still read)
-    const wider = anchored(anchored(gsrc, "  if (e.of === 'conversation' || (e.key !== undefined && e.key !== null)) return 'one conversation of a linked VibeSpace is not written by this release — only all of its conversations; nothing was written';\n", '', 'one-form'),
-      "  if (e.of !== 'everyone') return `a linked VibeSpace entry", "  if (!PEER_OF.includes(e.of)) return `a linked VibeSpace entry", 'one-form-of');
-    const MW = MP.load('src/grant-model.js', wider, 'peer-writer-wider');
-    const wv = MW.validateWrite('browser-profile', 'bp-0000000a', { to: [peerOne] }, stands);
-    ok(gateOf(wv.ok) && wv.row.to[0].of === 'conversation' && wv.row.to[0].key === 'conv-b-1' && !MW.validateWrite('browser-profile', 'bp-0000000a', { to: [peerOne] }, {}).ok,
-      'RED: the writer opened one form wider stores a conversation of a link (the «refused by name: a conversation of a link» leg would be red)', wv);
+    // unit 3's reds (主开发 r11081) — each a cut of THIS release's own line, read by the legs above
+    const toHit = "    if (e.kind === 'peer') { if (peerCaller && e.peer === F.peer && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }\n";
+    const MT = MP.load('src/grant-model.js', anchored(gsrc, toHit, "    if (e.kind === 'peer') { if (peerCaller && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }\n", 'peer-link-test-cut'), 'peer-link-test-cut');
+    ok(verdictOf(MT.admits([w1.row], linked('conv-b-1', L2)).ok), 'RED: the link test cut from the peer entry\'s hit — another link\'s conversation with the same key is admitted');
+    const xHit = "    if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && F.keys.has(x.key)) return { state: 'excepted', row, entry: x }; continue; }\n    if (peerCaller) continue;\n";
+    const MX = MP.load('src/grant-model.js', anchored(gsrc, xHit, "    if (peerCaller) break;\n", 'peer-except-skipped'), 'peer-except-skipped');   // stale-pins: kept (the red's replacement — unit 1's except loop, which skipped every exception for a linked caller)
+    ok(verdictOf(MX.admits([wx.row], linked()).ok), 'RED: the peer exceptions skipped (unit 1\'s loop) — the left-out conversation is admitted under «All conversations of ‹B›»');
+    const MY = MP.load('src/grant-model.js', anchored(gsrc, xHit, "    if (x.kind === 'peer') { if (F.keys.has(x.key)) return { state: 'excepted', row, entry: x }; continue; }\n    if (peerCaller) continue;\n", 'peer-except-any-caller'), 'peer-except-any-caller');
+    ok(!MY.admits([two], linked('conv-b-1', L2)).ok && !MY.admits([two], { conversationKeys: ['conv-b-1'] }).ok, 'RED: a peer exception read without its link and its caller kind — another link\'s conversation and a local caller with the same key are refused');
+    const webui = "    if (key.startsWith('webui:')) return 'that conversation of the linked VibeSpace has no lasting id there yet (its key changes at its next answer) — it can be named once it asks again; nothing was written';\n";
+    const MW = MP.load('src/grant-model.js', anchored(gsrc, webui, '', 'webui-written'), 'webui-written');
+    ok(verdictOf(MW.validateWrite('browser-profile', 'bp-0000000a', { to: [{ ...peerOne, key: 'webui:sess-1-2' }] }, stands).ok), 'RED: the writer without the «no lasting id» refusal stores a webui: key (the grant dies at that conversation\'s next answer)');
   } finally { try { fs.rmSync(MP.dir, { recursive: true, force: true }); } catch { } }
 }
 

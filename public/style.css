@@ -9029,9 +9029,19 @@ label.chan-cap-row { cursor: default; }
    on screen (at 360 × 740 the release's body already scrolls, its picker rows excused inside their list); its links in ONE list bounded
    by the room that scrolls, as the picker's list is; the mint ONE row. Where no link can be made and none stands it is not drawn */
 .bwho-peers { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--border); min-width: 0; }
-.bwho-peer-list { display: flex; flex-direction: column; gap: 4px; max-height: 176px; overflow-y: auto; min-height: 0; }
+.bwho-peer-list { display: flex; flex-direction: column; gap: 4px; max-height: 176px; overflow-y: auto; overflow-x: hidden; min-height: 0; }   /* row B-98ea unit 3: never a sideways bar (a line's sub-pixel rounding made one) */
 .bwho-peer-mint { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .bwho-peer-mint .bwho-peer-name { flex: 1 1 auto; min-width: 0; }
+/* row B-98ea unit 3: each conversation of a linked VibeSpace on a row of its own under «All conversations of ‹B›» — the choice, the name (that
+   instance's own words), this side's line under it */
+.bwho-peer-convs { display: flex; flex-direction: column; gap: 4px; margin: 0 0 4px 22px; min-width: 0; }
+.bwho-peer-conv { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 1px; min-width: 0; cursor: pointer; }
+.bwho-peer-conv input { flex: 0 0 auto; width: auto; }
+.bwho-peer-conv-what { font-size: 12px; opacity: .75; }
+.bwho-peer-conv-what:empty { display: none; }
+.bwho-peer-conv-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.bwho-peer-conv-words { flex: 1 0 100%; box-sizing: border-box; padding-left: 22px; font-size: 12px; overflow-wrap: anywhere; }
+.bwho-peer-conv.is-dead .bwho-peer-conv-name, .bwho-peer-conv.is-nobox .bwho-peer-conv-name { opacity: .7; }
 @media (max-width: 480px), (pointer: coarse) and (max-height: 800px) { .bwho-peer-list { max-height: 88px; } }
 .bwho-lose, .bwho-refusal, .bproxy-legacy { display: flex; align-items: flex-start; gap: 4px; font-size: 11px; line-height: 1.4; }   /* ONE rule for a dialog note's mark (主开发 18:36Z: the legacy note too) */
 .bwho-lose > .chan-ic, .bwho-refusal > .chan-ic, .bproxy-legacy > .chan-ic { margin-top: 2px; }

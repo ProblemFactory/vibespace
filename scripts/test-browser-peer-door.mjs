@@ -103,7 +103,7 @@ console.log('① the row is judged first');
   const b = await d.run({ link: LINK, conversation: CONV, profile: 'bp-0000ffff', argv: ARGV });
   ok(!a.ok && a.code === 'not_granted' && !b.ok && b.code === 'not_granted' && JSON.stringify(Object.keys(a)) === JSON.stringify(Object.keys(b)) && w.asked.holders === 0 && w.asked.attach.length === 0, 'a profile its link\'s entries do not admit («All agents» there) and an unknown profile hear the SAME not_granted — and NO holder is minted', { a, b, asked: w.asked });
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
-  const RED = anchored(SRC, "    if (!admitted(k, profileId, link.id, conversation.key)) return no('not_granted');   // the row judged NOW; unknown and refused alike\n", '', 'the holder minted before the verdict');
+  const RED = anchored(SRC, "    const allowed = admitted(k, profileId, link.id, conversation.key);\n    noteAsk(link.id, conversation, allowed);   // row B-98ea unit 3: the asked list, after the verdict (never awaited)\n    if (!allowed) return no('not_granted');   // the row judged NOW; unknown and refused alike\n", '', 'the holder minted before the verdict');   // row B-98ea unit 3: the verdict's three lines (the ask noted after it)
   const wr = world();
   const rr = await doorOf(wr, M.load('src/server/browser-peer-door.js', RED, 'mint-first')).run({ link: LINK, conversation: CONV, profile: OTHER, argv: ARGV });
   ok(wr.asked.holders === 1, 'RED (a door without the row\'s verdict first): a holder is minted for a caller the row refuses', { rr, asked: wr.asked });

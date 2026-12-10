@@ -441,6 +441,70 @@ console.log('⑬ row B-98ea unit 2c (r8718 line 4): THE HAND-BACK\'s NOTE on the
   ok(e5.takeNote(h.browserKey) === null, 'RED (the reader that drops the note): a restart loses the hand-back\'s note — ⑬ reads it');
 }
 
+console.log('⑭ row B-98ea unit 3 (主开发 r11078 / r11081): THE ASKED LIST — names come only with asks; never awaited; one landing a link a minute');
+{
+  const timers = [];
+  const counting = () => { const W = writerOf(); W.dirties = 0; const d0 = W.dirty; W.dirty = (f, o) => { W.dirties++; d0(f, o); }; return W; };
+  const mkA = async (tag, o = {}) => { const W = o.writer || counting(); const e = (o.mod || E).create({ dataDir: o.dir || dirOf(tag), now, log: quiet, writer: W, setTimer: (fn, ms) => { timers.push({ fn, ms }); return {}; } }); await e.ready(); return { e, W }; };
+  const pairIn = async (e, n) => { const m = await e.mint({ address: ADDR, name: 'Studio A' }); const p = await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(n)), name: 'Branch' }, from: '203.0.113.9' }); return p.link; };
+  const { e, W } = await mkA('asked');
+  const L = await pairIn(e, 41), L2 = await pairIn(e, 42);
+  const base = W.dirties;
+  ok(e.noteAsk({ link: L, key: 'conv-a-1', name: 'Report <b>run</b>\u0007 two', admitted: false }) === true, 'an ask is noted (refused) — the call returns at once, a boolean, never a promise');
+  const row = () => e.list().find((l) => l.id === L);
+  const a1 = row().asked;
+  ok(a1.length === 1 && a1[0].key === 'conv-a-1' && a1[0].name === 'Report <b>run</b> two' && a1[0].verdict === 'refused' && a1[0].first === clock && a1[0].last === clock,
+    'R2: the asker\'s name as THAT instance gave it — a control character cleaned, markup kept as TEXT (escaped where drawn, never matched)', a1);
+  e.noteAsk({ link: L, key: 'conv-a-1', name: '', admitted: true });
+  ok(row().asked[0].verdict === 'admitted' && row().asked[0].name === 'Report <b>run</b> two', 'the same key asking again: its last verdict, its name kept when none is stated');
+  ok(e.noteAsk({ link: 'pl-00000000', key: 'conv-a-1' }) === false && e.noteAsk({ link: L, key: '-bad key' }) === false, 'an ask of no link, or with a key of another shape, is not noted');
+  ok(W.dirties - base === 1 && timers.length === 1 && timers[0].ms === E.ASKED_LAND_MS, 'R1: the first ask of a link LANDS at once (one write); its second within the minute writes nothing — ONE landing waits for the minute\'s end', { dirties: W.dirties - base, timers: timers.map((x) => x.ms) });
+  for (let i = 0; i < 60; i++) e.noteAsk({ link: L, key: `conv-new-${i}`, name: `n${i}`, admitted: i % 2 === 0 });
+  ok(W.dirties - base === 1 && timers.length === 1 && timers[0].ms === E.ASKED_LAND_MS, `R1: a sender bringing a NEW id at every ask (60 within the minute) drives no write — ONE landing waits for the minute's end (${E.ASKED_LAND_MS} ms)`, { dirties: W.dirties - base, timers: timers.map((x) => x.ms) });
+  ok(row().asked.length === E.ASKED_MAX && row().asked[0].key === 'conv-new-59' && !row().asked.some((x) => x.key === 'conv-a-1'), `the list keeps the newest ${E.ASKED_MAX}, newest first (memory holds them; what lands is the state at the landing)`);
+  timers[0].fn();
+  const disk = JSON.parse(fs.readFileSync(path.join(dirOf('asked'), E.FILE), 'utf8'));
+  ok(W.dirties - base === 2 && disk.asked[L].length === E.ASKED_MAX && disk.asked[L][0].key === 'conv-new-59', 'R1: the waiting landing writes the state AT its landing (the newest 32)', { dirties: W.dirties - base });
+  e.noteAsk({ link: L2, key: 'conv-b-1' });
+  ok(W.dirties - base === 3, 'R1: the bound is a LINK\'s — another link\'s first ask lands at once');
+  // the dead row (R3): «from» marks THIS link's entry of that key; nothing is carried to the new key
+  e.noteAsk({ link: L, key: 'conv-new-58', name: 'Old', admitted: true });
+  e.noteAsk({ link: L2, key: 'conv-b-1' });
+  e.noteAsk({ link: L, key: 'conv-copy-1', name: 'Old', admitted: false, from: 'conv-new-58' });
+  const dead = row().asked.find((x) => x.key === 'conv-new-58'), fresh = row().asked.find((x) => x.key === 'conv-copy-1');
+  ok(dead && dead.dead && dead.dead.now === 'conv-copy-1' && fresh && !fresh.dead && fresh.verdict === 'refused', 'R3: an ask whose «from» is a listed key marks that entry DEAD with the key it asks under now — the new key is its own asker, refused (nothing carried)', { dead, fresh });
+  e.noteAsk({ link: L, key: 'conv-x', from: 'conv-b-1' });
+  ok(!e.list().find((l) => l.id === L2).asked[0].dead, 'R3: «from» never marks ANOTHER link\'s entry');
+  e.noteAsk({ link: L, key: 'conv-new-58', admitted: true });
+  ok(!row().asked.find((x) => x.key === 'conv-new-58').dead, 'a dead-marked key that asks again is no longer dead (its own ask clears the mark)');
+  // read back after a restart; End link drops the list
+  timers.splice(0).forEach((x) => x.fn());
+  const e2 = E.create({ dataDir: dirOf('asked'), now, log: quiet, writer: writerOf() }); await e2.ready();
+  const back = e2.list().find((l) => l.id === L).asked;
+  ok(back.length === E.ASKED_MAX && back[0].key === row().asked[0].key, 'the list reads back after a restart (the record\'s own reader bounds it)');
+  e.end(L);
+  ok(!e._state().asked[L] && !!e._state().asked[L2], 'End link drops that link\'s asked list (and only that one)');
+  // R1: A HELD WRITER — its landing never comes; the ask is noted in its ordinary time
+  let settled = 0;
+  const held = { dirties: 0, durables: 0, dirty() { this.dirties++; }, durable() { this.durables++; return new Promise(() => { }).finally(() => { settled++; }); } };
+  const { e: eh } = await mkA('asked-held', { writer: held });
+  eh._state().links['pl-0abc0abc'] = { id: 'pl-0abc0abc', name: 'H', proof: 'a'.repeat(64), from: null, at: clock, lastUsedAt: 0 };
+  const r = eh.noteAsk({ link: 'pl-0abc0abc', key: 'conv-h-1', admitted: true });
+  ok(r === true && held.durables === 1 && settled === 0 && eh.list().find((l) => l.id === 'pl-0abc0abc').asked.length === 1,
+    'R1: a HELD writer (its landing asked, never settled) — the ask is noted and answered (a boolean, never a promise) while that landing is still pending: it never waits on the disk', { r, durables: held.durables, settled });
+  const throwing = { dirty() { throw new Error('disk gone'); }, durable: () => Promise.resolve(false) };
+  const { e: et } = await mkA('asked-throw', { writer: throwing });
+  et._state().links['pl-0abc0abc'] = { id: 'pl-0abc0abc', name: 'H', proof: 'b'.repeat(64), from: null, at: clock, lastUsedAt: 0 };
+  ok(et.noteAsk({ link: 'pl-0abc0abc', key: 'conv-h-1', admitted: true }) === true, 'R1: a writer that throws — the ask is still noted in memory (and changes no verdict: the door\'s own guard)');
+  // RED: the throttle cut — a new id at every ask drives a write each
+  const esrc = fs.readFileSync(path.join(REPO, 'src/server/peer-link-engine.js'), 'utf8');
+  const EN2 = M.load('src/server/peer-link-engine.js', anchored(esrc, '    if (!(wait > 0)) { land(); return; }\n', '    land(); return;\n', 'asked-throttle-cut'), 'asked-throttle-cut');
+  const { e: er, W: Wr } = await mkA('asked-red', { mod: EN2 });
+  const Lr = await pairIn(er, 43); const b0 = Wr.dirties;
+  for (let i = 0; i < 20; i++) er.noteAsk({ link: Lr, key: `conv-r-${i}` });
+  ok(Wr.dirties - b0 === 20, 'RED: the landing bound cut — twenty new ids in a minute make twenty writes (the R1 leg above would be red)', { dirties: Wr.dirties - b0 });
+}
+
 console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
   const TW = [

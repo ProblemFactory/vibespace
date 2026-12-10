@@ -127,6 +127,9 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   }
   /** a conversation's admission to ONE profile by its link's entries (commit 1's rule) — the same answer for unknown and refused */
   const admitted = (k, profileId, link, key) => { const p = k.profile(String(profileId || '')); return !!p && B.mayAttach(p, { browserKey: null, conversationKeys: [key], peer: link }).ok; };
+  /** row B-98ea unit 3 (主开发 r11081 R1): THE ASK NOTED on its link's asked list AFTER its verdict — never awaited, never an input of the
+   *  verdict; a list that cannot be kept changes no answer (the engine's own guard, and this one) */
+  const noteAsk = (link, conversation, ok) => { try { if (typeof engine.noteAsk === 'function') engine.noteAsk({ link, key: conversation.key, name: conversation.name || '', admitted: !!ok, from: conversation.from || null }); } catch { /* the verdict stands */ } };
   /** browser.profiles: the profiles a link's row admits for this conversation — {id, label} and nothing else (主开发 r7319 M1: through
    *  what the keeper EXPORTS — namedIds() and profile(); test-browser-peer-holder holds this file's keeper calls to the real export list) */
   function profiles({ link, conversation }) {
@@ -135,6 +138,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     let ids = []; try { ids = k.namedIds() || []; } catch { ids = []; }
     const out = [];
     for (const id of ids) { if (!admitted(k, id, link.id, conversation.key)) continue; const p = k.profile(id); if (p) out.push({ id: p.id, label: String(p.label || '').slice(0, 80) }); }
+    noteAsk(link.id, conversation, out.length > 0);   // row B-98ea unit 3: admitted = some profile here admits it
     return { ok: true, v: 1, profiles: out };
   }
   /** the 256 KiB cut on a CHARACTER's edge (主开发 r7319 should: never half a character) */
@@ -170,7 +174,9 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     const r = R(); if (!r) return no('peer_unavailable');   // this tree's browser route does not export its bracket
     const pv = PV.peerVerdict(argv);   // THE PURE VERB TABLE AGAIN: this side never trusts the door's own check (askVerdict ran it)
     if (!pv.ok) return no(pv.code || 'peer_verb_refused', pv.why ? { why: pv.why } : {});
-    if (!admitted(k, profileId, link.id, conversation.key)) return no('not_granted');   // the row judged NOW; unknown and refused alike
+    const allowed = admitted(k, profileId, link.id, conversation.key);
+    noteAsk(link.id, conversation, allowed);   // row B-98ea unit 3: the asked list, after the verdict (never awaited)
+    if (!allowed) return no('not_granted');   // the row judged NOW; unknown and refused alike
     const road0 = k.peerRoadOf(profileId, PROBE_KEY);
     if (!road0.ok) return no(road0.code, { why: road0.why });
     const facts = { link: link.id, key: conversation.key, name: conversation.name || '' };
