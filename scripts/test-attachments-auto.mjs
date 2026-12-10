@@ -278,6 +278,11 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const REC = require(path.join(REPO, 'src/channel-record.js'));
   const ROOT = scratch('att-auto');
   const quiet = { log() {}, warn() {}, error() {} };
+  // r11014 (the 2.369.440 cut's placed red, r10997): A POSITIVE READ WAITS ON THE FACT IT JUDGES, under ONE named bound — never a fixed sleep
+  // before it (the A7 leg read its record 80 ms after the vendor's call; at load 31 the cut had not written it yet: «rc null»). The bound is
+  // a count of looks 5 ms apart (FACT_LOOKS, 5 s at the least — a fast suite holds no wall-clock bound); past it the leg is red with what it read
+  const FACT_LOOKS = 1000;
+  const untilFact = async (read, judge) => { let v; for (let i = 0; i < FACT_LOOKS; i++) { v = await read(); if (judge(v)) return { ok: true, v, looks: i + 1 }; await new Promise((r) => setTimeout(r, 5)); } return { ok: false, v, looks: FACT_LOOKS }; };
   const settle = async (pred, ms = 4000) => { for (let i = 0; i < ms / 5; i++) { if (pred()) return true; await new Promise((r) => setTimeout(r, 5)); } return pred(); };
   // a scripted vendor: one conversation, its messages each with ONE file; each file's bytes and stated size scripted. A file may HOLD its
   // body until the test releases it (`gate`: a promise), BREAK it part way (`breakAt`), or answer 429 (`say`); `said` = the length the
@@ -373,11 +378,12 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   {
     const R = await rig('open', files, { seams: OPEN, streamed: true });   // the streamed road (r7197: on the road in memory a 300 MB file is the memory bound's find)
     await settle(() => R.W.calls.length >= 2);
-    await new Promise((r) => setTimeout(r, 60));
     const spec = (i) => ({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` });   // the layout's month: the message's own time
-    const g0 = await R.eng.store.files.get(spec(0)), r1 = await R.eng.store.files.recordOf(spec(1));
-    ok(JSON.stringify(R.W.calls.slice().sort()) === '["f0","f2"]' && g0 && g0.file && r1 && r1.over && r1.over.by === 'length' && r1.over.size === 200 * MB,
-      'the live sync\'s stored message: the 10 MB file and the size-less one FETCHED BY THEMSELVES and kept; the 300 MB one NOT fetched — remembered over by its length', { calls: R.W.calls, over: r1 && r1.over });
+    // the two facts the leg judges, waited on: the 10 MB file KEPT, the 300 MB one's record saying «over»
+    const f1 = await untilFact(async () => ({ g0: await R.eng.store.files.get(spec(0)), r1: await R.eng.store.files.recordOf(spec(1)) }), (x) => !!(x.g0 && x.g0.file && x.r1 && x.r1.over));
+    const g0 = f1.v.g0, r1 = f1.v.r1;
+    ok(f1.ok && JSON.stringify(R.W.calls.slice().sort()) === '["f0","f2"]' && g0.file && r1.over.by === 'length' && r1.over.size === 200 * MB,
+      `the live sync's stored message: the 10 MB file and the size-less one FETCHED BY THEMSELVES and kept; the 300 MB one NOT fetched — remembered over by its length${f1.ok ? '' : ` — NOT SAID within ${FACT_LOOKS} looks`}`, { calls: R.W.calls, kept: !!(g0 && g0.file), over: r1 && r1.over, looks: f1.looks });
     const before = R.W.calls.length;
     const handedAgain = R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
     await settle(() => handedAgain.queued === 3 && R.eng.autoView('pics').queued === 0);   // (e): handed, and every one JUDGED (the queue drained)
@@ -391,22 +397,25 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   {
     const R = await rig('cut', [{ name: 'lark.bin', stated: null, real: 3 * MB }], { mb: 0, seams: OPEN });
     await settle(() => R.eng.store.readTail('pics', 'room', { limit: 10 }).length === 1);   // (e): the message IS stored (the door was handed it) …
-    await new Promise((r) => setTimeout(r, 40));
-    ok(R.W.calls.length === 0, 'Off: nothing is fetched by itself (the RED of the door\'s first line: the release fetched nothing either — here the size says so)');
+    await new Promise((r) => setTimeout(r, 40));   // a LOOK, not a wait: no fact stands for a call that must not come — its window said
+    ok(R.W.calls.length === 0, 'Off: nothing is fetched by itself in a 40 ms look after the message is stored (the RED of the door\'s first line: the release fetched nothing either — here the size says so)');
   }
   {
     // the bound cut on an unstated size (A7): a 1 MB setting is not a step a person picks — the stored number still works as itself
     const R = await rig('bound', [{ name: 'lark.bin', stated: null, real: 3 * MB }], { mb: 1, seams: OPEN });
-    await settle(() => R.W.calls.length >= 1); await new Promise((r) => setTimeout(r, 80));
+    await settle(() => R.W.calls.length >= 1);
     const spec = { account: 'pics', kind: 'pics', conv: 'room', msg: 'm0', msgAt: Date.UTC(2026, 10, 30, 12, 0, 0), att: 'f0' };
-    const g = await R.eng.store.files.get(spec), rc = await R.eng.store.files.recordOf(spec);
-    ok(R.W.calls.length === 1 && (!g || !g.file) && rc && rc.over && rc.over.by === 'cut' && rc.over.size === MB, 'an UNSTATED size (A7): its stream cut at the size — nothing lands by itself, remembered over by the cut', { rc: rc && rc.over });
+    // the fact the leg judges, waited on: the record says «over» (the cut writes it at the END of its road)
+    const f7 = await untilFact(async () => ({ g: await R.eng.store.files.get(spec), rc: await R.eng.store.files.recordOf(spec) }), (x) => !!(x.rc && x.rc.over));
+    const g = f7.v.g, rc = f7.v.rc;
+    ok(f7.ok && R.W.calls.length === 1 && (!g || !g.file) && rc.over.by === 'cut' && rc.over.size === MB, `an UNSTATED size (A7): its stream cut at the size — nothing lands by itself, remembered over by the cut${f7.ok ? '' : ` — NOT SAID within ${FACT_LOOKS} looks`}`, { rc: rc && rc.over, kept: !!(g && g.file), looks: f7.looks });
   }
   {
     const R = await rig('slow', [{ name: 'a.pdf', stated: 1 * MB, real: 16, say: '429' }], { seams: OPEN });
-    await settle(() => R.W.calls.length >= 1); await new Promise((r) => setTimeout(r, 80));
-    const v = R.eng.autoView('pics');
-    ok(R.W.calls.length === 1 && v.waiting && v.waiting.sec > 0 && v.queued === 1, 'the vendor\'s «slow down» (429) is obeyed for its stated time — the file stays queued, the card says waiting', v);
+    await settle(() => R.W.calls.length >= 1);
+    const f4 = await untilFact(async () => R.eng.autoView('pics'), (x) => !!(x && x.waiting && x.waiting.sec > 0));   // the fact the leg judges: the card says waiting
+    const v = f4.v;
+    ok(f4.ok && R.W.calls.length === 1 && v.queued === 1, `the vendor's «slow down» (429) is obeyed for its stated time — the file stays queued, the card says waiting${f4.ok ? '' : ` — NOT SAID within ${FACT_LOOKS} looks`}`, { view: v, looks: f4.looks });
   }
   {
     let asked = 0; const R = await rig('door', files, { seams: { ...OPEN, floorHold: () => { asked++; return new Promise(() => {}); } } });   // a floor read that never answers
