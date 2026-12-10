@@ -1997,6 +1997,7 @@ function _searchableTextOf(rec, backend) {
 }
 
 // Build a match object for one raw JSONL line, or null if it doesn't match.
+const MATCH_KEY_MAX = 256, MATCH_WORD_MAX = 64;   // r11164 K3: a match's key and role (a message id or a uuid is a few dozen characters)
 function _matchJsonlLine(raw, line, backend, q) {
   if (!raw || raw.toLowerCase().indexOf(q) === -1) return null; // cheap pre-filter
   let rec; try { rec = JSON.parse(raw); } catch { return null; }
@@ -2004,14 +2005,17 @@ function _matchJsonlLine(raw, line, backend, q) {
   const idx = text.toLowerCase().indexOf(q);
   if (idx === -1) return null;
   const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0;
-  const role = backend === 'codex'
+  const said = backend === 'codex'
     ? (rec.payload?.role || rec.payload?.type || rec.type || '')
     : (rec.message?.role || rec.type || '');
+  const role = typeof said === 'string' && said.length <= MATCH_WORD_MAX ? said : '';   // r11164 K3: a role is a word — past its bound, none
   const from = Math.max(0, idx - 30);
   const preview = (from > 0 ? '…' : '') + text.slice(from, idx + q.length + 50).replace(/\s+/g, ' ') + (idx + q.length + 50 < text.length ? '…' : '');
   // E1 (主开发 r7068): the record's KEY (the manager's rule: a claude message id first, else a real uuid) — the global landing compares it
   const mid = rec.message && typeof rec.message.id === 'string' && rec.message.id !== '<synthetic>' ? rec.message.id : null;
-  const key = mid ? 'm:' + mid : (typeof rec.uuid === 'string' && rec.uuid && !/-0{11,}1?$/.test(rec.uuid) ? 'u:' + rec.uuid : null);
+  // r11164 K3: EACH MATCH's KEY HAS A BOUND — the last part of the answer that could grow with one record: an id past MATCH_KEY_MAX
+  // gives the hit NO key (it lands by its line, as a keyless hit does), never a cut id (a cut one could name another record)
+  const key = mid ? (mid.length <= MATCH_KEY_MAX ? 'm:' + mid : null) : (typeof rec.uuid === 'string' && rec.uuid && rec.uuid.length <= MATCH_KEY_MAX && !/-0{11,}1?$/.test(rec.uuid) ? 'u:' + rec.uuid : null);
   return { line, ts, role, preview, ...(key ? { key } : {}) };
 }
 
