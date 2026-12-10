@@ -325,8 +325,11 @@ function stateRead(read) {
  *  next owed mails AFTER the cursor, in its own order, each {id, keptPart} (U3c's door: a mail with a kept part is not owed; the caller
  *  gives a few, never the mailbox). → {ask: id, pass} | {firstDone: true} (the store has no owed mail after the cursor: the first pass is
  *  over — write it, then step again) | nextOf's {wait} / {done} over the ROWS alone, with its `clamped` as ids. */
-function stepNext(state, { page, now = 0 } = {}) {   // r10956 M1: no default page — a page not handed is not an empty one
-  const st = state || stateNew();
+function stepNext(state, { page, now } = {}) {   // r10956 M1: no default page — a page not handed is not an empty one
+  // r11014 T2 — M1's CLASS: no default of this step reads «not handed» as a value — a state that is not one, or a clock not handed, HOLDS
+  if (!isPlain(state) || !isPlain(state.rows)) return { hold: 'store-error' };
+  if (typeof now !== 'number' || !Number.isFinite(now)) return { hold: 'store-error' };
+  const st = state;
   if (st.firstDone !== true) {
     // r10956 M1 — NOT READ IS NEVER EMPTY: a page that is not a list (a missing page too) HOLDS under the store's name; only a list with
     // nothing in it ends the first pass (else every mail after the cursor would never be asked, and the end said as true)
@@ -353,8 +356,12 @@ function stepNext(state, { page, now = 0 } = {}) {   // r10956 M1: no default pa
  *  = the ask's pass. → {state, land} — `land` true: an EXCEPTION, on disk BEFORE the next ask (the struck mail, the run's row, a row's
  *  restore — ONE write); false: a kept mail, the cursor alone (owed, not awaited). In the first pass the cursor moves past the mail. A
  *  HOLD (classify's) settles nothing: the state as it stood, the cursor unmoved — the mail is asked again when the hold lifts. */
-function stateAfter(state, { id, out = {}, pass = 1, first = false } = {}) {
-  if (!out || out.hold !== undefined) return { state, land: false };
+function stateAfter(state, { id, out, pass, first = false } = {}) {
+  if (out && out.hold !== undefined) return { state, land: false };
+  // r11014 T2 — an outcome not handed, or none of the four kinds, or a pass that is not one, HOLDS (the state as it stood, the cursor
+  // unmoved): never a cursor moved past a mail it never asked; `first` moves the cursor only when it is exactly true
+  const known = !!out && (out.kept === true || out.end !== undefined || !!out.odd || out.skip === true);
+  if (!known || !isCount(pass) || pass < 1 || !isPlain(state)) return { state, land: false, hold: 'store-error' };
   const st = { ...state, rows: { ...state.rows } };
   if (pass !== st.pass) st.pass = pass;
   if (first === true) st.cursor = id;
@@ -381,7 +388,7 @@ function stateClamped(state, clamped) {
 }
 /** THE END over the exceptions: done when the first pass is over and every row has its end; the counts by name (kept = the state's count). */
 function stateEnd(state) {
-  const st = state || stateNew();
+  const st = isPlain(state) ? state : stateNew();   // r11014 T2: a state not handed is never ended (stateNew: its first pass not over) — nothing said
   const e = endOf(Object.values(st.rows).map((m) => ({ end: m.end })), { written: st.written });
   const done = st.firstDone === true && e.done;
   return { done, write: done && st.written !== true, counts: { ...e.counts, kept: st.kept } };
@@ -395,9 +402,12 @@ function stateEnd(state) {
  *  EVERY ask the owner checks that no generation after its own exists.
  *  r10956 S5 — WHAT THE SCHEME ASSUMES: ONE MACHINE A DATA FOLDER (a mark of another boot reads gone: right where a pod is rebuilt, wrong
  *  for two machines on one folder at once) and HARD LINKS (the exclusive create is a link; where a file system has none the create is a
- *  check and then a write, so the mark READ BACK after a take is what stands — the driver compares it with itself before it owns). */
+ *  check and then a write: the mark READ BACK after a take, compared before the run is owned, NARROWS the race of two takers and does not
+ *  close it — each may read back its own mark before the other's lands, and the check at each ask compares generation numbers only —
+ *  r11014 T4). */
 function ownerVerdict(marks, { self = null, verdictOf = () => 'unknown' } = {}) {
-  const list = (Array.isArray(marks) ? marks : []).filter((m) => m && Number.isInteger(m.g) && m.g >= 1);
+  if (!Array.isArray(marks)) return { hold: 'owner-unreadable' };   // r11014 T2: marks not read are never «no marks» (which would take)
+  const list = marks.filter((m) => m && Number.isInteger(m.g) && m.g >= 1);
   if (!list.length) return { take: 1 };
   const top = list.reduce((a, b) => (b.g > a.g ? b : a));
   if (top.unreadable === true) return { hold: 'owner-unreadable' };   // r10956 S1: a refusal names its door — a mark (or the folder's listing) that cannot be read, never «another hub»
