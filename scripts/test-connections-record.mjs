@@ -308,9 +308,10 @@ try {
       if (step === 'opThenOld') { for (const h of globals) h({ type: 'state-sync', store: 'grants', op: 'set', key: 'late', value: 'newer', version: 9 }); return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) }; }
       return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) };
     };
-    const ws = { onGlobal: (h) => globals.push(h), onStateChange: () => { }, send: () => { } };
+    const sentMsgs = [];
+    const ws = { onGlobal: (h) => globals.push(h), onStateChange: () => { }, send: (m) => { sentMsgs.push(m); } };
     const StateSyncCls = new Function('fetch', 'arrivalVerdict', 'setTimeout', 'clearTimeout', cls + '\nreturn StateSync;')(fetchFake, arrivalVerdict, () => 0, () => { });   // row B-96af: the re-ask's step clock held still here (its legs: test-sync-failed-start)
-    return { sync: new StateSyncCls(ws), fetches: () => n, push: (m) => { for (const h of globals) h(m); } };
+    return { sync: new StateSyncCls(ws), fetches: () => n, push: (m) => { for (const h of globals) h(m); }, sent: () => sentMsgs };
   };
   const A1 = syncWith(CLASS, ['throw', 'ok']);
   const a1 = await A1.sync.init('grants'), a2 = await A1.sync.init('grants');
@@ -331,22 +332,23 @@ try {
   ok(OLD_CLASS !== CLASS && r1 === false && r2 === false, 'RED CONTROL (a store with no re-ask — the page at f79e25028): a failed start is held for the life of the page; every later init answers false', { r1, r2 });
   // r11092 W1 — a start asked again arrives through the snapshot's door
   const W1_LINE = CLASS.split('\n').find((l) => l.startsWith('        if (again) { const late = '));
-  const W1_TIP = W1_LINE ? CLASS.replace(W1_LINE + '\n', '') : CLASS;   // the class at 3b4958d29: the answer written straight over the data
+  const J2_FIRST = CLASS.split('\n').find((l) => l.startsWith('        if (s.typedWhileUnread || s.changedWhileUnread) { this._applySnapshot('));   // r11162 J2's road for a set made while the first read was out
+  const W1_TIP = W1_LINE && J2_FIRST ? CLASS.replace(W1_LINE + '\n', '').replace(J2_FIRST + '\n', '') : CLASS;   // the class at 3b4958d29: the answer written straight over the data (neither the re-ask's door nor J2's)
   const w1Run = async (cls) => {
     const W = syncWith(cls, ['throw', 'ok']); const told = [];
-    const firstLoad = W.sync.init('grants'); W.sync.set('grants', 'mine', 'own');   // the page's own set, sent while the first start is out (no ack); B-96af: a set AFTER a failed start is held, never sent
+    const firstLoad = W.sync.init('grants'); W.sync.set('grants', 'mine', 'own');   // the page's own set, made while the first start is out — r11162 J2: KEPT as while unread, never sent over a value the page has not read
     await firstLoad; W.sync.on('grants', '*', (v, k) => told.push(k));
     const again = await W.sync.init('grants');
-    return { again, mine: W.sync.get('grants', 'mine'), k: W.sync.get('grants', 'k'), told };
+    return { again, mine: W.sync.get('grants', 'mine'), k: W.sync.get('grants', 'k'), told, sentSets: W.sent().filter((m) => m && m.type === 'state-set').length };
   };
   const w1 = await w1Run(CLASS), w1Red = await w1Run(W1_TIP);
-  ok(!!W1_LINE && w1.again === true && w1.mine === 'own' && w1.k === 'v' && w1.told.includes('k'), '⑥ r11092 W1: a start asked again arrives through the snapshot\'s door — the page\'s own set still out keeps its value, a listener is told what changed', w1);
-  ok(w1Red.mine !== 'own' && !w1Red.told.includes('k'), 'RED CONTROL (the class at 3b4958d29: the answer written straight over the data): the own set is lost, nobody is told', w1Red);
+  ok(!!W1_LINE && !!J2_FIRST && w1.again === true && w1.k === 'v' && w1.told.includes('k') && w1.sentSets === 0, '⑥ r11092 W1: a start asked again arrives through the snapshot\'s door — a listener is told what changed; the page\'s own set made while the first start was out was never sent (r11162 J2), a structured unit the read answers', w1);
+  ok(!w1Red.told.includes('k'), 'RED CONTROL (the class at 3b4958d29: the answer written straight over the data): nobody is told', w1Red);
   const w1b = syncWith(CLASS, ['throw', 'opThenOld']);
   await w1b.sync.init('grants'); const w1bA = await w1b.sync.init('grants');
   ok(w1bA === true && w1b.sync.get('grants', 'late') === 'newer' && w1b.sync.get('grants', 'k') === 'v', '⑥ r11092 W1: an op that landed while the second read was out (version 9) stands over the older answer (version 3) — the newer wins', { late: w1b.sync.get('grants', 'late') });
   // r11092 W2 — a failed start while a snapshot landed is READ
-  const W2_TIP = CLASS.replace("      } catch { s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; this._markFailed(storeName); return false; }", "      } catch { s.readingOps = null; s.failed = true; this._markFailed(storeName); return false; }");   // row B-96af: the catch marks a failed start
+  const W2_TIP = CLASS.replace("      } catch { s.reading = false; s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; this._markFailed(storeName); return false; }", "      } catch { s.reading = false; s.readingOps = null; s.failed = true; this._markFailed(storeName); return false; }");   // row B-96af: the catch marks a failed start
   const w2Run = async (cls) => { const W = syncWith(cls, ['snapThenThrow']); return { a: await W.sync.init('grants'), k: W.sync.get('grants', 'k') }; };
   const w2 = await w2Run(CLASS), w2Red = await w2Run(W2_TIP);
   ok(W2_TIP !== CLASS && w2.a === true && w2.k === 'y', '⑥ r11092 W2: a start that got no answer while a snapshot landed answers READ (true), never «failed»', w2);

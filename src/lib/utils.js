@@ -2498,6 +2498,9 @@ function _fallbackCopy(text) {
 // (`state-ack`); a remote op the server ordered BEFORE an own set of the same key never lands over it, and one arriving
 // while an own set of that key awaits its ack waits for the ack (src/sync-arrival.js, judged in _applyOp only).
 class StateSync {
+  /** r11162 J2: every read of a store (the first start, a step's re-ask, a caller's) is cut here and taken as FAILED — a request
+   *  that never settles must never stop the steps nor leave a start «in flight» for the page's life */
+  static START_READ_BOUND_MS = 20000;
   constructor(wsManager) {
     this.ws = wsManager;
     this.stores = {};    // name → { version, data, listeners, pending, acked, held }
@@ -2539,11 +2542,12 @@ class StateSync {
     const s = this.stores[storeName] = { version: 0, data: {}, listeners: new Map(), loaded: null, pending: new Map(), acked: new Map(), held: new Map(), saw: false };
     s.reload = async () => {   // the store's ONE read — the first start, and a failed start asked again (r11052)
       const again = !!s.again; s.again = false;
+      s.reading = true;   // r11162 J2: until this read answers, a set is kept as while unread (never sent over a stored value the page never saw)
       const epoch = s.snapEpoch || 0;   // r3890: a snapshot that lands on the socket while this read is out is newer than its answer (r11092 W2: the catch reads it too)
       if (again) s.readingOps = [];   // r11092 W1: the ops that land while a start asked again is out — the newer is applied over its answer
       try {
-        const res = await fetch(`/api/sync/${storeName}`);
-        const snap = await res.json();
+        const { res, snap } = await this._boundedRead(storeName);   // r11162 J2: cut at its bound — a read that never settles is a failed one
+        s.reading = false;
         const handed = snap && snap.held === true && Array.isArray(snap.putbacks) ? snap.putbacks : [];
         // the store was lifted (or answered) since: this older answer is dropped — but put-back words the hub HANDED in it left the
         // hub's memory for this page, so they land here all the same (r3972: owed words leave the hub only to a page that has them)
@@ -2553,11 +2557,13 @@ class StateSync {
         if (snap && snap.held === true) { s.readingOps = null; this._applyUnread(storeName, snap); for (const pb of handed) this._applyHeldPutback(storeName, { ...pb, code: snap.code }); return false; }
         if (!res.ok) { s.readingOps = null; s.failed = true; this._markFailed(storeName); return false; }   // r11052: no answer of the store's — nothing of it read; B-96af: held as a hold is, asked again on its steps
         if (again) { const late = (s.readingOps || []).filter((op) => (op.version || 0) > (snap.version || 0)); s.readingOps = null; this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { reask: true }); for (const op of late) this._applyOp(storeName, op); return true; }   // r11092 W1: through the snapshot's door — own pending sets kept, listeners told, the newer wins
+        if (s.typedWhileUnread || s.changedWhileUnread) { this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { first: true }); return true; }   // r11162 J2: set while the first read was out — the snapshot's door joins it
+        s.seenWhileUnread = null; s.notKeptOwed = false;
         s.data = snap.data || {};
         s.version = snap.version || 0;
         s.saw = true;
         return true;
-      } catch { s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; this._markFailed(storeName); return false; }   // r11092 W2: a snapshot that landed meanwhile is a READ; B-96af: the rest is held as a hold is
+      } catch { s.reading = false; s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; this._markFailed(storeName); return false; }   // r11092 W2: a snapshot that landed meanwhile is a READ; B-96af: the rest is held as a hold is
     };
     s.loaded = (async () => { return s.reload(); })();
     return s.loaded;
@@ -2571,12 +2577,13 @@ class StateSync {
     if (!s) return;
     // r3654, THE PAGE OWNS WHAT IT HOLDS UNSENT: while the store is UNREAD nothing is sent for it (the hub takes nothing while held).
     // TEXT (a chat draft, a document's comments) stays on this page, in its map, and is sent at the store's first snapshot; any other
-    // unit acts for this page only, is NOT kept, and the page says so once (onUnread's { notKept })
-    if (s.unread) {
+    // unit acts for this page only, is NOT kept, and the page says so once (onUnread's { notKept }). r11162 J2: the same while the store's
+    // first read is still out (`reading`) — a page never sends over a stored value it has not read
+    if (s.unread || s.reading) {
       (s.changedWhileUnread || (s.changedWhileUnread = new Set())).add(key);
       if (value == null || value === '') delete s.data[key]; else s.data[key] = value;
       if (this._isText(storeName)) (s.typedWhileUnread || (s.typedWhileUnread = new Map())).set(key, value == null || value === '' ? null : value);
-      else if (!s.unread.notKeptSaid) { s.unread.notKeptSaid = true; this._tellUnread(storeName, s.unread, { notKept: true }); }
+      else this._sayNotKept(storeName);   // r11162 J5: at a person's act
       return;
     }
     s.pending.set(key, (s.pending.get(key) || 0) + 1);
@@ -2637,6 +2644,13 @@ class StateSync {
     if (verdict === 'queue') { const q = s.held.get(op.key); if (q) q.push(op); else s.held.set(op.key, [op]); return; }
     if (verdict === 'drop') return;
     s.acked.delete(op.key); // a newer op superseded the own set — every later op is newer still
+    // r11162 J1 / J3: while the store is unread (or its first read is out) a key the person TYPED here keeps the person's text — the hub's
+    // value waits for the first whole state, whose join puts it in front (nothing of either side lost, nothing doubled); any other key is
+    // applied and SHOWN, and so SEEN: the person's later act on it is a true edit at that join
+    if (s.unread || s.reading) {
+      if (s.typedWhileUnread && s.typedWhileUnread.has(op.key)) { if (s.seenWhileUnread) s.seenWhileUnread.delete(op.key); return; }
+      (s.seenWhileUnread || (s.seenWhileUnread = new Map())).set(op.key, op.op === 'delete' ? null : op.value);
+    }
     if (op.op === 'set') s.data[op.key] = op.value;
     else if (op.op === 'delete') delete s.data[op.key];
     this._notify(s, op.key, op.op === 'delete' ? '' : op.value, op); // the op rides along: a put-back's `prepended` (lane stop-refills-composer)
@@ -2674,6 +2688,8 @@ class StateSync {
     const first = !s.unread;
     const code = String((msg && msg.code) || storeName + '_unread');
     if (first) s.unread = { code }; else s.unread.code = code;
+    if (s.unread.failed) delete s.unread.failed;   // r11162 J6: the hub's HOLD is said as a hold (_markFailed sets its own mark after this call)
+    if (s.reaskT) { clearTimeout(s.reaskT); s.reaskT = null; }   // the hub's lift answers a held store, never the page's steps
     // r3654: the hub's answer to ONE op this page sent before it knew (`key`): not taken — its wait released; a text unit stays here
     if (msg && typeof msg.key === 'string') {
       const n = (s.pending.get(msg.key) || 0) - 1;
@@ -2749,6 +2765,8 @@ class StateSync {
     if (!s) return;
     if (!s.unread) this._applyUnread(storeName, { code: storeName + '_unread' });
     if (s.unread) s.unread.failed = true;
+    if (s.notKeptOwed && s.unread && !s.unread.notKeptSaid) { s.unread.notKeptSaid = true; this._tellUnread(storeName, s.unread, { notKept: true }); }   // r11162 J5: owed while the read was out
+    s.notKeptOwed = false;
     this._scheduleReask(storeName);
   }
   _scheduleReask(storeName) {
@@ -2762,6 +2780,30 @@ class StateSync {
     }, wait);
     try { if (timer && typeof timer.unref === 'function') timer.unref(); } catch { }   // a step never keeps a process alive (node's own timers; a page's is a number)
     s.reaskT = timer;
+  }
+  /** r11162 J2: the store's ONE read, cut at its bound — a request (or its body) that never settles is a FAILED read: the steps go on */
+  async _boundedRead(storeName) {
+    let cut = null;
+    const bound = new Promise((_, reject) => { cut = setTimeout(() => reject(new Error(`no answer within ${StateSync.START_READ_BOUND_MS} ms`)), StateSync.START_READ_BOUND_MS); });
+    bound.catch(() => { });   // read by the race below; never an unhandled rejection
+    try { if (cut && typeof cut.unref === 'function') cut.unref(); } catch { }
+    try {
+      const res = await Promise.race([fetch(`/api/sync/${storeName}`), bound]);
+      const snap = await Promise.race([res.json(), bound]);
+      return { res, snap };
+    } finally { clearTimeout(cut); }
+  }
+  /** r11162 J5: a structured unit not kept is SAID at a PERSON's act (the page's user activation) — never at a surface's own write (the
+   *  Stage's first write after the load); while the first read is still out it is OWED, said only if that read then fails */
+  _sayNotKept(storeName) {
+    const s = this.stores[storeName];
+    if (!s) return;
+    let byPerson = true;
+    try { const ua = typeof navigator !== 'undefined' && navigator ? navigator.userActivation : null; if (ua && typeof ua.isActive === 'boolean') byPerson = ua.isActive; } catch { }
+    if (!byPerson) return;
+    if (!s.unread) { s.notKeptOwed = true; return; }
+    if (s.unread.notKeptSaid) return;
+    s.unread.notKeptSaid = true; this._tellUnread(storeName, s.unread, { notKept: true });
   }
 
   _applySnapshot(storeName, data, version, msg) {
@@ -2785,6 +2827,7 @@ class StateSync {
     const wasUnread = !!s.unread;
     s.snapEpoch = (s.snapEpoch || 0) + 1;
     s.unread = null; s.typedWhileUnread = null; s.saw = true; s.changedWhileUnread = null;
+    const seen = s.seenWhileUnread || null; s.seenWhileUnread = null; s.notKeptOwed = false; s.reading = false;   // r11162 J3 / J5 / J2
     const becameRead = !!(s.failed || wasUnread);   // r11052 / r11092 W5
     if (becameRead) { s.failed = false; s.loaded = Promise.resolve(true); }   // r11052: the snapshot is in — a later init answers READ (a failed or a held start no longer stands)
     s.reaskStep = 0; if (s.reaskT) { clearTimeout(s.reaskT); s.reaskT = null; }   // row B-96af: read — the steps stop, and start again only after a read
@@ -2809,7 +2852,8 @@ class StateSync {
     }
     const sent = new Map();   // key → { value, prepended? }: what this page sends now, of what it typed while unread
     if (typed) for (const [key, value] of typed) {
-      if (saw) sent.set(key, { value: value === null ? '' : value });
+      const shown = !!seen && seen.has(key) && JSON.stringify(seen.get(key) ?? null) === JSON.stringify(s.data[key] ?? null);   // r11162 J3: the hub's value is the one SHOWN here
+      if (saw || shown) sent.set(key, { value: value === null ? '' : value });
       else if (value !== null) { const j = this._joinUnseen(s.data[key], value); if (j) sent.set(key, j); }
     }
     for (const [key, j] of sent) this.set(storeName, key, j.value);   // ordinary sets (set() mutates s.data)
