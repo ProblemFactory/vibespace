@@ -2159,14 +2159,21 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       const d = path.join(KDQ, `land-${tag}`); K._setDirForTest(d); K._setWriterForTest(SWQ); const arch = new Set(); K.reachBy((c) => arch.has(c));
       const a = itemQ(`land-${tag}`, 'c12', 64); K.keep([a]); await K.load(); await flushQ();
       const SW = slotWriter(), IX = path.join(d, 'index.json'), rowOf = () => { try { return !!JSON.parse(fs.readFileSync(IX, 'utf8'))[a.name]; } catch { return null; } };
-      K._setWriterForTest(SW);
-      K.use(a.name); const begun = SW.start(IX);   // an index write begun, in flight
-      arch.add('c12'); K.dropArchived('c12'); await flushQ();   // the drop: its rows out, its own write handed behind the one in flight
-      SW.land(IX); await flushQ();   // the OLDER write lands
-      const o = { begun, olderRow: rowOf(), olderFile: fs.existsSync(path.join(d, a.name)) };
-      o.ownBegun = SW.start(IX); SW.land(IX); await flushQ();   // the drop's own write
-      o.ownRow = rowOf(); o.ownFile = fs.existsSync(path.join(d, a.name));
-      return o;
+      // THE UNLINKS A LANDING LETS GO, AWAITED before the folder is read (a load red, 12-10, the UTC zone at load 52.6: read after six
+      // turns and 20 ms, the drop's real unlink had not landed — «file true» after its own write): placement, never a longer clock
+      const ulk = fs.promises.unlink, flying = [];
+      fs.promises.unlink = (f) => { const q = ulk(f); flying.push(q.then(() => { }, () => { })); return q; };
+      const settled = async () => { await flushQ(); await Promise.all(flying.splice(0)); };
+      try {
+        K._setWriterForTest(SW);
+        K.use(a.name); const begun = SW.start(IX);   // an index write begun, in flight
+        arch.add('c12'); K.dropArchived('c12'); await flushQ();   // the drop: its rows out, its own write handed behind the one in flight
+        SW.land(IX); await settled();   // the OLDER write lands
+        const o = { begun, olderRow: rowOf(), olderFile: fs.existsSync(path.join(d, a.name)) };
+        o.ownBegun = SW.start(IX); SW.land(IX); await settled();   // the drop's own write
+        o.ownRow = rowOf(); o.ownFile = fs.existsSync(path.join(d, a.name));
+        return o;
+      } finally { fs.promises.unlink = ulk; }
     };
     const LAND_RED = srcCopy('src/kept-seed.js', [['drainAfterIndex(wrote); } }); }', 'drainAfterIndex(Infinity); } }); }', '§28 (6e) any landing lets the files go (this tip)']]);
     const ld6 = await landScene(KSq, 'n'), ld6r = await landScene(LAND_RED, 'r');
