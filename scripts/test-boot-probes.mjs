@@ -23,6 +23,9 @@
 //     text names starterP at its four asking calls (a remote member's fuser reverted ⇒ 3).
 //   ③d (a pair decided by each socket's own program) MOVED word for word into scripts/test-boot-probes-pairs.mjs (主开发 r5537).
 //   ④ THE CENSUS: src/server/boot-restore.js holds no sync child (execFileSync / spawnSync / execSync) — a planted one is RED.
+//   ⑥ r11131: WHAT THE PASS SAYS OF ITS CAP IS TRUE WHICHEVER OF ITS TWO CLOCKS ENDS IT — the thread held right after the walk's
+//     start (a placement, never a load) so the walk's bounded ask ends the pass a whole hold before the cap's timer: «capped», and the
+//     boot trace's facts say it. RED this tip's copy (only the timer says it): capped false with twelve unanswered.
 // The fakes: `fuser` / `pgrep` read a mode file per (tool,) socket basename (r10686: the boot's ONE walk answered through WALK_FORM,
 // scripts/lib/probe-walk-fakes.mjs — each name asked of the fake in its single form; one that hangs hangs the walk) (hang = TERM ignored, never answers — the
 // D-state stand-in; alive; dead) (B-b2d3 step 2: no fd scan is asked any more — its fake `cut` left with it). The legs that wait run side by
@@ -621,6 +624,38 @@ try {
     ok(lA > 0 && srv.indexOf('\n', lA) === lB && lI > lB && lEnd > lI && srv.split("require('./src/server/local-index.js').configure(").length === 2
       && verdictOf(/const hub = require\('\.\/src\/server\/tls\.js'\)\.create\(\{[^\n]*, step: \(name, fn\) => bootTrace\.step\(name, fn\) \}\);/.test(srv)),
       'server.js: the restore\'s registration in a loop turn of its own (\'restore\'), the rest of the listen step in the turn after it (\'listen-rest\'), the CLI index configured in that last turn, the turns named in the boot trace');
+  }
+
+  console.log('⑥ r11131: WHAT THE PASS SAYS OF ITS CAP IS TRUE WHICHEVER OF ITS TWO CLOCKS ENDS IT — the walk\'s bound placed first');
+  {
+    // THE PLACEMENT (never a load): the walk's ONE fuser starts with the cap's remainder as its bound; right after that start this
+    // process is HELD (Atomics.wait: the thread sleeps, nothing runs) — the cap's timer is started only after the hold, so the walk's
+    // bounded ask answers TIMEOUT a whole hold before the timer's turn: the walk's clock ends the pass at the cap's moment, every ask
+    // cut by it. A cap of 600 ms and a hold of 600 ms: the walk ends near 600 ms, the timer would fire near 1200 ms
+    const CAP6 = 600, HOLD = 600, SL = new Int32Array(new SharedArrayBuffer(4));
+    const scene = async (BRm, tag) => {
+      const X = instance(BRm, dataDir('capword-' + tag)); for (let i = 501; i <= 512; i++) X.add(i);
+      const real = TLS.runChild; let held = -1;
+      TLS.runChild = function (bin, args, ms) {   // boot-restore asks require('./tls.js').runChild at each call (a copy's require is the original's)
+        const p = real.call(this, bin, args, ms);
+        if (bin === 'fuser' && held < 0) { const h0 = Date.now(); Atomics.wait(SL, 0, 0, HOLD); held = Date.now() - h0; }
+        return p;
+      };
+      const cap0 = process.env.VIBESPACE_PROBE_CAP_MS; process.env.VIBESPACE_PROBE_CAP_MS = String(CAP6);
+      const t0 = Date.now();
+      try { const out = await X.api.probeSockets(); return { out, ms: Date.now() - t0, held, facts: X.api.probeFacts(out) }; }
+      finally { TLS.runChild = real; process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
+    };
+    const WORD = "    if (capCut) out.capped = true;   // r11131: the walk's clock ended the pass at the cap's moment — capped, as the timer's would say\n";
+    const TIMERONLY = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, WORD, '', 'src/server/boot-restore.js'), 'cap-word-timer-only'));
+    const cure = await scene(BR, 'cure');
+    const allFuser = (o) => o.unanswered.size === 12 && [...o.unanswered.values()].every((q) => q === 'fuser');
+    ok(cure.held >= HOLD - 5 && allFuser(cure.out) && cure.out.capped === true && cure.ms < CAP6 + HOLD,
+      `the walk's bound ends the pass first (the thread held ${cure.held} ms right after the walk's start; the cap's timer started after it): twelve unanswered at ${cure.ms} ms, before the timer's turn — and the pass says «capped» (${cure.out.capped})`, { held: cure.held, ms: cure.ms, capped: cure.out.capped, unanswered: [...cure.out.unanswered] });
+    ok(!!cure.facts && cure.facts.capped === true && cure.facts.unanswered === 12, `…the boot trace's restore-probes facts carry it: ${JSON.stringify(cure.facts && { capped: cure.facts.capped, unanswered: cure.facts.unanswered })}`, cure.facts);
+    const red = await scene(TIMERONLY, 'red');
+    ok(red.held >= HOLD - 5 && allFuser(red.out) && red.out.capped === false && red.ms < CAP6 + HOLD,
+      `RED (this tip: only the cap's timer says it): the same placement — twelve unanswered at ${red.ms} ms, the pass ended at the cap's moment by the walk's clock, and «capped» is ${red.out.capped}`, { held: red.held, ms: red.ms, capped: red.out.capped });
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + (e && e.stack || e)); }
 
