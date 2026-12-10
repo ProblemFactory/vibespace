@@ -740,13 +740,17 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
   // ‹ back is marked done, the same status write as Mark done (kept for the keyboard); the selection stays where the
   // reader is. One clock, for the selected id.
   let readClock = null, readFor = null;
+  // 主开发 r11067 T4 — the copy a read nobody pressed FAILED on (any failure: moved, the hub not reached, refused): that copy is not
+  // read again — the read arms again only on the copy as redrawn (a list read again: the hub back, the item refiled), never on a clock
+  let readFailed = null;
   const paneOnScreen = () => root.isConnected && root.clientWidth > 0 && document.visibilityState === 'visible' && root.contains(document.activeElement) && (st.mode === 'split' || root.dataset.view === 'item');
   function armRead() {
     const it = st.selected ? model.byId(st.selected) : null;
     const want = it && readOnSight(it) && paneOnScreen() ? it.id : null;
+    if (want && readFailed && readFailed.id === want && st.cur && st.cur.id === want && st.cur.drawn === readFailed.drawn) { if (readFor === want) { clearTimeout(readClock); readClock = null; readFor = null; } return; }   // r11067 T4: the failed copy, not redrawn
     if (want === readFor) return; // the same notice still on screen: its clock runs on (a broadcast does not restart it)
     clearTimeout(readClock); readClock = null; readFor = want;
-    if (want) readClock = setTimeout(() => { readClock = null; const cur = model.byId(want); if (st.selected === want && cur && readOnSight(cur) && paneOnScreen()) model.setStatus(want, 'done', { shown: st.cur && st.cur.id === want ? st.cur.el.dataset.shown || null : null, quiet: true }).then((ok) => { if (!ok && readFor === want) readFor = null; }); else readFor = null; }, NOTICE_READ_MS);   // r10866: the notice as the pane drew it — r11006 R1: a read nobody pressed says nothing on a refusal and arms again on the copy as redrawn
+    if (want) readClock = setTimeout(() => { readClock = null; const cur = model.byId(want), drawn = st.cur && st.cur.id === want ? st.cur.drawn : null; if (st.selected === want && cur && readOnSight(cur) && paneOnScreen()) model.setStatus(want, 'done', { shown: st.cur && st.cur.id === want ? st.cur.el.dataset.shown || null : null, quiet: true }).then((ok) => { if (!ok) { readFailed = { id: want, drawn }; if (readFor === want) readFor = null; } }); else readFor = null; }, NOTICE_READ_MS);   // r10866: the notice as the pane drew it — r11006 R1: a read nobody pressed says nothing on a refusal and arms again on the copy as redrawn
   }
   /** ‹ back from a notice that asks nothing: it was read — marked at once, whatever its clock says. */
   const readOnBack = () => {

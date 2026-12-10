@@ -1499,7 +1499,7 @@ console.log('§12f r11006 R2 — the snapshot\'s cost on the loop: the digest ke
   // THE MARK: the store REPLACES a digest field's value whenever it changes it — no write of a digest field's INSIDE in the store
   const storeSrc = read('src/user-todos.js');
   const nested = [...storeSrc.matchAll(new RegExp(`\\b(?:it|item|existing|x|t|rec|r)\\.(?:${fields.join('|')})(?:\\.[\\w$]+|\\[[^\\]]+\\])+\\s*=(?!=)`, 'g'))].map((m) => m[0]);
-  ok(nested.length === 0, 'the store never writes INSIDE a digest field (it replaces the value): the mark the memo reads is the store\'s own', nested);
+  ok(nested.length === 0, 'the store never writes INSIDE a digest field (it replaces the value): the mark the memo reads is the store\'s own — a census of src/user-todos.js alone, the memo\'s premise in the store\'s own file; the safety is the refusal\'s drop (r11067 T5, §12i)', nested);
   let canons = 0; const memo = AS12.rowShownMemo({ onCanon: () => { canons++; } });
   // a stand-in tray at its caps: 20 open items in each of 10 conversations + the snapshot's 250 resolved, each detail 8 000 characters
   const tray = []; for (let k = 0; k < 450; k++) tray.push({ id: 'ut-' + String(k).padStart(10, '0'), status: k < 200 ? 'open' : 'done', createdAt: k, text: 'item ' + k, detail: ('words ' + k + ' ').repeat(800).slice(0, 8000), options: k % 3 ? ['A', 'B'] : null, action: k % 5 ? null : { type: 'exit-run-ask', askId: 'a' + k }, kind: 'action' });
@@ -1518,38 +1518,67 @@ console.log('§12f r11006 R2 — the snapshot\'s cost on the loop: the digest ke
   console.log(`    · THE FIGURE (said, not judged) — the digests of a tray at its caps (${tray.length} items, 8 000-character details) a broadcast with nothing changed: before ${before.toFixed(2)} ms (the unit's memo: every item serialized, the hash saved; no memo ${none.toFixed(2)} ms), after ${after.toFixed(3)} ms (the store's mark: no item serialized or hashed)`);
   ok(after < before, `the memo's broadcast costs less than serializing every item (${after.toFixed(3)} < ${before.toFixed(2)} ms)`, { none, before, after });
 }
-console.log('§12g r11006 R3 — THE CLOSED LIST OF PRESS DOORS: every press door of an item is a row (carries the digest, or held by its own judge and its word)');
+console.log('§12g r11006 R3 / r11067 T2 T3 — THE CLOSED LIST OF PRESS DOORS: every write of every page file that draws an item is a row (carries the digest, or held by its own judge and its words, found in that judge)');
 {
-  const keyOf = (args) => { const first = String(args.split(/,\s*\{/)[0] || '').trim(); return first.replace(/\$\{[^}]*\}/g, ':x').replace(/^[`'"]|[`'"]$/g, ''); };
+  // a door's key: its route as written (`${…}` read as `:x`), or — a route held in a variable — that variable's name
+  const keyOf = (args) => { const first = String(args.split(/,\s*\{/)[0] || '').trim(); if (!/^[`'"]/.test(first)) return (first.match(/^[\w$.]+/) || [first])[0]; return first.replace(/\$\{[^}]*\}/g, ':x').replace(/^[`'"]|[`'"]$/g, ''); };
   const callArgs = (text, open) => { let d = 0; for (let i = open; i < text.length; i++) { const c = text[i]; if (c === '(') d++; else if (c === ')') { d--; if (d === 0) return text.slice(open + 1, i); } } return ''; };
+  // r11067 T3: ANY sender the page has — the two fetch helpers with a method that is not a plain GET / HEAD (a method held in a
+  // variable counts: the census cannot know it reads), and the socket's send (keyed `ws:<its type>`)
+  const WRITE = /\bmethod\s*:\s*(?!['"`](?:GET|HEAD)['"`])/;
   const doorsIn = (rel, text, all) => {
     const out = [];
     for (const m of text.matchAll(/\b(?:fetchJson|fetch)\s*\(/g)) {
       const args = callArgs(text, m.index + m[0].length - 1);
-      if (!/\bmethod\s*:\s*['"`](POST|PATCH|PUT|DELETE)/.test(args)) continue;
+      if (!WRITE.test(args)) continue;
       const route = keyOf(args);
       if (all || route.startsWith('/api/user-todos')) out.push({ file: rel, route });
     }
+    for (const m of text.matchAll(/\b(?:[\w$]+\.)*ws\.send\s*\(/g)) {
+      const args = callArgs(text, m.index + m[0].length - 1);
+      const ty = (args.match(/\btype\s*:\s*['"`]([\w:-]+)['"`]/) || [])[1];
+      if (all) out.push({ file: rel, route: 'ws:' + (ty || '?') });
+    }
     return out;
   };
+  const DOOR_FILES = AS12.PRESS_DOOR_FILES;
+  ok(AS12.ROW_SHOWN_DRAWS.every((f) => DOOR_FILES.includes(f)) && DOOR_FILES.includes('src/lib/vault-paste-box.js'), `r11067 T3: the census reads EVERY file that draws an item (the ${AS12.ROW_SHOWN_DRAWS.length} of the drawn-row list) and the paste box — not three files and one route`, DOOR_FILES);
   const LIB = path.join(REPO, 'src/lib');
-  const census = (srcs, rows) => {
+  const others = fs.readdirSync(LIB).filter((f) => f.endsWith('.js')).map((f) => `src/lib/${f}`).filter((rel) => !DOOR_FILES.includes(rel));
+  const srcs = [...DOOR_FILES, ...others].map((rel) => [rel, read(rel)]);
+  const census = (srcList, rows) => {
     const doors = [];
-    for (const [rel, text] of srcs) doors.push(...doorsIn(rel, text, AS12.PRESS_DOOR_FILES.includes(rel)));
+    for (const [rel, text] of srcList) doors.push(...doorsIn(rel, text, DOOR_FILES.includes(rel)));
     const has = (d) => rows.some((r) => r.file === d.file && r.route === d.route);
-    const onNo = doors.filter((d) => !has(d)).map((d) => `${d.file} ${d.route}`);
+    const onNo = [...new Set(doors.filter((d) => !has(d)).map((d) => `${d.file} ${d.route}`))];
     const dead = rows.filter((r) => !doors.some((d) => d.file === r.file && d.route === r.route)).map((r) => `${r.file} ${r.route}`);
     return { doors, onNo, dead };
   };
-  const srcs = fs.readdirSync(LIB).filter((f) => f.endsWith('.js')).map((f) => [`src/lib/${f}`, fs.readFileSync(path.join(LIB, f), 'utf8')]);
   const c = census(srcs, AS12.PRESS_DOORS);
-  ok(c.doors.length >= 30 && c.onNo.length === 0, `every press door of an item (${c.doors.length} in the tray's model, the panel, the paste box and every page write to /api/user-todos) is a row of PRESS_DOORS`, c.onNo);
+  ok(c.doors.length >= 40 && c.onNo.length === 0, `every press door of an item (${c.doors.length} writes in the ${DOOR_FILES.length} files that draw an item or answer one, and every other page write to /api/user-todos) is a row of PRESS_DOORS`, c.onNo);
   ok(c.dead.length === 0, 'no row a door no longer carries (dead)', c.dead);
   const HOWS = ['digest', 'held', 'refuses', 'record', 'owner', 'not'];
   const badRows = AS12.PRESS_DOORS.filter((r) => !HOWS.includes(r.how) || (r.how === 'held' && !(r.judge && r.words)) || (r.how !== 'held' && !(r.what || r.judge)));
   ok(badRows.length === 0, 'each row says how it holds — «carries the digest», «held by <its own judge>, which refuses a moved ask as <its words>», refuses only, an act by its record, named for its owner, or not an item press', badRows);
+  // r11067 T2 — THE LIST'S WORDS ARE TRUE: each word a row names is a code its judge's file says (quoted there), or the row is red
+  const judgeFileOf = (r) => (String(r.judge || '').match(/src\/[\w/.-]+\.js/) || [])[0] || null;
+  const saysWord = (txt, w) => ["'", '"', '`'].some((q) => txt.includes(q + w + q));
+  const wordsOff = (rows) => rows.filter((r) => r.words).flatMap((r) => {
+    const f = judgeFileOf(r);
+    if (!f || !fs.existsSync(path.join(REPO, f))) return [`${r.route}: its judge names no file of the tree (${r.judge})`];
+    const txt = read(f);
+    return String(r.words).split('/').map((w) => w.trim()).filter((w) => !w || !saysWord(txt, w)).map((w) => `${r.route}: «${w}» is not a word of ${f}`);
+  });
+  const off = wordsOff(AS12.PRESS_DOORS);
+  ok(off.length === 0 && AS12.PRESS_DOORS.filter((r) => r.words).length >= 18, `r11067 T2: every word a held or owner row names is a code its judge's own file says (${AS12.PRESS_DOORS.filter((r) => r.words).length} rows)`, off);
+  const offRed = wordsOff([{ file: 'src/lib/user-todos-actions.js', route: '/api/exits/asks/:x', how: 'held', judge: 'src/exit-proxy.js answerAsk', words: 'ask_unknown / session-gone' }]);
+  ok(offRed.length === 1 && offRed[0].includes('«session-gone»'), 'RED CONTROL (T2): a word its judge does not say (the exit row\'s old «session-gone», read against its own judge) — red by name', offRed);
   const planted = census(srcs.map(([rel, text]) => [rel, rel === 'src/lib/user-todos-actions.js' ? text + "\nconst zz = () => fetchJson(`/api/zz/planted/${encodeURIComponent(1)}`, { method: 'POST', body: '{}' });\n" : text]), AS12.PRESS_DOORS);
   ok(planted.onNo.length === 1 && planted.onNo[0] === 'src/lib/user-todos-actions.js /api/zz/planted/:x', 'RED CONTROL: a new press door with no row — red BY NAME', planted.onNo);
+  const plantedWin = census(srcs.map(([rel, text]) => [rel, rel === 'src/lib/inbox-window.js' ? text + "\nconst zzw = (id) => fetchJson(`/api/exits/asks/${encodeURIComponent(id)}`, { method: 'POST', body: '{}' });\n" : text]), AS12.PRESS_DOORS);
+  ok(plantedWin.onNo.length === 1 && plantedWin.onNo[0] === 'src/lib/inbox-window.js /api/exits/asks/:x', 'RED CONTROL (r11067 T3): a press planted in the For-you window to an ask\'s own door — red by name (the census before read three files and one route)', plantedWin.onNo);
+  const plantedWs = census(srcs.map(([rel, text]) => [rel, rel === 'src/lib/chat-needs-card.js' ? text + "\nconst zzs = (app) => app.ws.send({ type: 'zz-planted', id: 1 });\n" : text]), AS12.PRESS_DOORS);
+  ok(plantedWs.onNo.length === 1 && plantedWs.onNo[0] === 'src/lib/chat-needs-card.js ws:zz-planted', 'RED CONTROL (r11067 T3): a socket send planted in the chat\'s needs card — red by name', plantedWs.onNo);
   const deadC = census(srcs, [...AS12.PRESS_DOORS, { file: 'src/lib/user-todos-actions.js', route: '/api/zz/gone', how: 'digest', what: 'planted' }]);
   ok(deadC.dead.length === 1 && deadC.dead[0].endsWith('/api/zz/gone'), 'RED CONTROL: a row no door carries — dead, by name', deadC.dead);
   ok(verdictOf(read('docs/kb-file-structure.md').includes('PRESS_DOORS')), 'the kb\'s sentence of the law reads from the list (src/ask-shown.js PRESS_DOORS)');
@@ -1570,7 +1599,57 @@ console.log('§12h r11006 THE MUST at the hub — the reply\'s «replying» mark
   r1.fire('finish');
   const r3 = mkRes(); press(r3);
   ok(gateOf(r3.body) && r3.body.code !== 'reply_in_flight', 'once the first answer is written the mark is gone — a later press is a press of its own', r3.body);
+  r3.fire('finish');
+  // 主开发 r11067 T1 — THE MARK CANNOT STAND FOR GOOD: an answer whose socket was already gone when the mark's listeners were laid
+  // (destroyed, or its socket destroyed) never says «finish» or «close» — the mark is released at once
+  const goneRun = (Mod, setGone) => {
+    const rt = {};
+    Mod.registerUserTodoReplyRoutes({ post: (p, h) => { rt['POST ' + p] = h; }, get: () => {} }, { userTodos: m, activeSessions: new Map(), sendUserInput: () => ({ ok: true, msgId: 'x' }), sessionStatusKey: () => null });
+    const pr = (res) => rt['POST /api/user-todos/:id/reply']({ params: { id }, body: { text: 'yes' }, headers: {} }, res);
+    const first = mkRes(); setGone(first); pr(first);
+    const next = mkRes(); pr(next); next.fire('finish');
+    return { first: first.body && first.body.code, next: next.body && next.body.code };
+  };
+  const gD = goneRun(R2, (r) => { r.destroyed = true; }), gS = goneRun(R2, (r) => { r.socket = { destroyed: true }; });
+  ok(gateOf(gD.first) && gD.next !== 'reply_in_flight' && gS.next !== 'reply_in_flight', 'r11067 T1: a reply whose answer was already destroyed (or its socket) leaves NO mark — the next reply to the item is a press of its own, never «still being sent» until a restart', { gD, gS });
+  const relR = 'src/routes/user-todos-reply.js', srcR = read(relR);
+  const NEW_REL = "  const answerGone = (res) => !res || typeof res.once !== 'function' || !!res.writableFinished || !!res.destroyed || !!res.closed || !!(res.socket && res.socket.destroyed);\n  const releaseAt = (res, id) => { let gone = false; const go = () => { if (!gone) { gone = true; replying.delete(id); } }; if (answerGone(res)) go(); else { res.once('finish', go); res.once('close', go); } };";
+  const OLD_REL = "  const releaseAt = (res, id) => { let gone = false; const go = () => { if (!gone) { gone = true; replying.delete(id); } }; if (res && typeof res.once === 'function' && !res.writableFinished) { res.once('finish', go); res.once('close', go); } else go(); };";
+  ok(verdictOf(srcR.includes(NEW_REL)), 'T1 control needle exists (a control that cannot be built proves nothing)');
+  const MUT1 = mutantCopies('inbox-reply-t1', REPO);
+  const Tip = MUT1.load(relR, srcR.replace(NEW_REL, OLD_REL), 'tip-release');
+  const gR = goneRun(Tip, (r) => { r.destroyed = true; });
+  ok(gR.next === 'reply_in_flight', 'RED CONTROL (T1, the tip\'s release): the mark of a reply whose socket was gone stands for good — the next reply is refused «still being sent»', gR);
+  for (const row of copiesCensus(MUT1.files, MUT1.dir, REPO, { label: '§12h ' })) ok(verdictOf(row.pass), row.name, row.detail);
   m.stop(); m.flush();
+}
+console.log('§12i r11067 T5 — A PRESS IS NEVER REFUSED TWICE FOR THE SAME UNCHANGED ITEM: a refusal by the digest drops the item\'s remembered digest');
+{
+  const run = (Mgr) => {
+    const m = new Mgr({ dataDir: tmpdir(), onChange: () => {}, expirySweepMs: 0 });
+    const id = m.add('claude:s12i', { origin: 'agent', text: 'S12i pick one', options: ['A', 'B'] }).id;
+    const stamp = () => (m.snapshot().open.find((i) => i.id === id) || {}).rowShown;
+    const s1 = stamp();
+    m.get(id).options.push('C');   // A WRITE PLANTED INSIDE A FIELD — no such write stands in the store today; the cure does not rest on that
+    const s1b = stamp(), fresh = AS12.rowShownDigest(m.get(id));
+    const pressOn = (shown) => { try { m.setStatus(id, 'done', 'user', { shown }); return 'landed'; } catch (e) { return e.code || e.message; } };
+    const first = pressOn(s1b);
+    const s2 = stamp();   // the list read again
+    const second = pressOn(s2);
+    m.stop(); m.flush();
+    return { s1, s1b, fresh, s2, first, second };
+  };
+  const real = run(UserTodoManager);
+  ok(real.s1b === real.s1 && real.fresh !== real.s1 && real.first === 'changed_since_shown', 'a write planted INSIDE a field: the snapshot still carries the old stamp (the memo reads references), the judge computes it fresh — the press on it is refused', real);
+  ok(real.s2 === real.fresh && real.second === 'landed', 'THE REFUSAL DROPPED THE ITEM\'S REMEMBERED DIGEST: the list read again carries what the judge computes, and the next press LANDS', real);
+  const relS = 'src/user-todos.js', srcS = read(relS);
+  const DROP = "    if (!ok && item && this._rowShown && typeof this._rowShown.forget === 'function') this._rowShown.forget(item);   // r11067 T5: the refusal drops the remembered digest\n";
+  ok(verdictOf(srcS.includes(DROP)), '§12i control needle exists');
+  const MUT5 = mutantCopies('inbox-reply-t5', REPO);
+  const Tip5 = MUT5.load(relS, srcS.replace(DROP, ''), 'no-drop');
+  const red = run(Tip5.UserTodoManager);
+  ok(red.first === 'changed_since_shown' && red.s2 === red.s1 && red.second === 'changed_since_shown', 'RED CONTROL (T5, the tip: no drop): the copy read again carries the same stale stamp and the second press is refused too — the person can never act on it', red);
+  for (const row of copiesCensus(MUT5.files, MUT5.dir, REPO, { label: '§12i ' })) ok(verdictOf(row.pass), row.name, row.detail);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
