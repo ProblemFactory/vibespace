@@ -236,10 +236,12 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   // 主开发 r11151 T1 (a): A CURSOR REPLACED CARRIES THE MOVES IT OWES — the history rebuilt between the re-key and its flush: the message
   // is found ONCE, under its new key. RED (the owed moves thrown away with the old cursor): found twice, one hit naming the hash key
   const carried = await run({ tag: '7', reset: true });
-  const NOCARRY = MUT.load('src/server/search-index.js', editAnchor(O1, '        const owed = cur ? { moves: cur.moves || [], redo: cur.redo || [], tries: cur.tries || 0 } : null;\n', '        const owed = null;\n', 'src/server/search-index.js'), 'rk-nocarry');
+  // in this tree a NEW cursor also HEALS a typed message's hash row where its record's row stands (row B-8685): that road covers this
+  // scene too, so the red takes BOTH away — the owed moves thrown away AND the new cursor's heal left out
+  const NOCARRY = MUT.load('src/server/search-index.js', editAnchor(editAnchor(O1, '        const owed = cur ? { moves: cur.moves || [], redo: cur.redo || [], tries: cur.tries || 0 } : null;\n', '        const owed = null;\n', 'src/server/search-index.js'), 'walked: new Set(), heal: true, ...(owed', 'walked: new Set(), heal: false, ...(owed', 'src/server/search-index.js'), 'rk-nocarry');
   const lost = !REDS ? null : await run({ Mod: NOCARRY, tag: '8', reset: true, green: false, redFact: (x, T) => !!T.s._searchIx && T.s._searchIx.epoch === 2 && x.stats().appended >= 2 });
   ok(J(carried.after) === J([`u:${U}`]) && (!REDS || (Array.isArray(lost.after) && lost.after.length === 2 && lost.after.some((h) => /^h:/.test(h)))),
-    `a cursor replaced before the flush carries its owed move: found once (${J(carried.after)}); RED (the moves thrown away): found ${REDS ? (Array.isArray(lost.after) ? lost.after.length : '?') : '(its red: the heavy twin test-global-search-reds)'} times (${REDS ? J(lost.after) : ''})`, { carried, lost });
+    `a cursor replaced before the flush carries its owed move: found once (${J(carried.after)}); RED (the moves thrown away and the new cursor's heal left out): found ${REDS ? (Array.isArray(lost.after) ? lost.after.length : '?') : '(its red: the heavy twin test-global-search-reds)'} times (${REDS ? J(lost.after) : ''})`, { carried, lost });
   // (2) A MOVE THAT FAILS IS NOT SILENT: the worker refuses the move, the next flush drops the row and sends the card again under its
   // present id; RED (the fallback left out): the hit still names the hash key
   const REFUSE = MUT.write('src/search-index-worker.js', editAnchor(W1, "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n", "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n  throw new Error('the move refused (a suite\\'s worker)');\n", 'src/search-index-worker.js'), 'rk-refuse');
@@ -294,6 +296,78 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   const kept = !REDS ? null : await across(ONLYCAPTURED, '6', false);
   ok(fair.caught && fair.answered && J(fair.rows) === J([`u:${U}`]) && !fair.oldSent && (!REDS || (kept.caught && kept.answered && kept.newSent && J(kept.rows) === '[]')),
     `a batch refused across a re-key: neither key stays «sent» and the next flush sends the card under its new key — FOUND ONCE (${J(fair.rows)}); RED (only the captured key deleted): the new key stays «sent» and the message is found ${REDS ? kept.rows.length : '(its red: the heavy twin test-global-search-reds)'} times`, { fair, kept });
+}
+
+console.log('§6c row B-8685 (lane bl-chat-a, 主开发 r11211): one message is one row of the index — a typed message\'s hash row goes where its record\'s row stands');
+{
+  const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+  const J = (x) => JSON.stringify(x);
+  const O8 = read('src/server/search-index.js'), W8 = read('src/search-index-worker.js');
+  const wait8 = (ms) => new Promise((rr) => setTimeout(rr, ms));
+  const until8 = async (fn, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await wait8(10); } return false; };
+  const WORD = 'wombatlantern', U8 = '0f5e1a00-0000-4000-8000-0000000018aa';
+  const mids = async (x, sid) => ((await x.search({ q: WORD })).hits || []).filter((h) => h.sid === sid).map((h) => h.uuid).sort();
+  // THE LIVE DOOR: a typed message indexed live under its hash key; then the hub restarts — the conversation is drawn again from its
+  // file (the same words, its record's key) and the new cursor's first flush appends the record row and heals the hash row
+  const restart = async (Mod, tag, { liveTwin = false, expect } = {}) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-b8685-${tag}-`));
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 10 });
+    const sid = `0f5e1a00-0000-4000-8000-0000000018${tag.padStart(2, '0')}`;
+    try {
+      const s = { backend: 'claude', backendSessionId: sid, host: '', _normEpoch: 1, _normalizer: createMessageManager('claude', 'w-b8') };
+      s._normalizer.processLive({ type: 'user', message: { role: 'user', content: `the ${WORD} again` }, msgId: 'w-b81', timestamp: new Date().toISOString(), _fromWebui: true });
+      x.noteLive(s);
+      const before = (await until8(async () => (await mids(x, sid)).length === 1)) ? await mids(x, sid) : { timedOut: 3000 };
+      const mm2 = createMessageManager('claude', 'w-b8');   // the hub restarted: the conversation read from its file
+      mm2.processLive({ type: 'user', uuid: U8, message: { role: 'user', content: `the ${WORD} again` }, timestamp: new Date().toISOString() });
+      if (liveTwin) mm2.processLive({ type: 'user', message: { role: 'user', content: `the ${WORD} again` }, msgId: 'w-b82', timestamp: new Date().toISOString(), _fromWebui: true });   // a newer send of the same words, not written yet
+      s._normalizer = mm2; s._normEpoch = 2;
+      x.noteLive(s);
+      // the fact each scene's road reaches (bounded): the record row appended, then the hash rows the heal leaves (a red scene its own)
+      const reached = await until8(async () => expect(await mids(x, sid)), 3000);
+      return { before, reached, after: await mids(x, sid), heldHash: mm2.messages.filter((m) => /:h:/.test(m.id)).length };
+    } finally { await x.close({ final: true }); }
+  };
+  const healed = await restart(SI, '1', { expect: (l) => J(l) === J([`u:${U8}`]) });
+  const NOHEAL = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O8, 'walked: new Set(), heal: true, ...(owed', 'walked: new Set(), heal: false, ...(owed', 'src/server/search-index.js'), 'b8685-noheal');
+  const doubled = !REDS ? null : await restart(NOHEAL, '2', { expect: (l) => l.length === 2 && l.includes(`u:${U8}`) });
+  ok(J(healed.before).includes('h:') && J(healed.after) === J([`u:${U8}`]) && (!REDS || (doubled.after.length === 2 && doubled.after.some((m) => /^h:/.test(m)))),
+    `after a restart the typed message is found ONCE, under its record's key (${J(healed.before)} → ${J(healed.after)}); RED (no heal at the new cursor): ${REDS ? J(doubled.after) : '(its red: the heavy twin)'}`, { healed, doubled });
+  // A HASH ID A LIVE CARD STILL HOLDS IS KEPT: a newer send of the same words (not written yet) keeps its row
+  const kept = await restart(SI, '3', { liveTwin: true, expect: (l) => l.length === 2 && l.includes(`u:${U8}`) && l.some((m) => /^h:/.test(m)) });
+  const NOKEEP = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O8, "out.push(id); } return out.slice(-4096); };", "void id; } return out.slice(-4096); };", 'src/server/search-index.js'), 'b8685-nokeep');
+  const lost = !REDS ? null : await restart(NOKEEP, '4', { liveTwin: true, expect: (l) => J(l) === J([`u:${U8}`]) });
+  ok(kept.heldHash === 1 && kept.after.length === 2 && kept.after.includes(`u:${U8}`) && kept.after.some((m) => /^h:/.test(m)) && (!REDS || J(lost.after) === J([`u:${U8}`])),
+    `a newer send of the same words a live card holds keeps its row (${J(kept.after)}); RED (the live cards' hash ids not kept): ${REDS ? J(lost.after) : '(its red: the heavy twin)'}`, { kept, lost });
+  // THE ROWS ALREADY DOUBLED: once, by the worker, never a live conversation's; a second ask says it was done
+  const d5 = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-b8685-5-'));
+  const x5 = SI.create({ dataDir: d5, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9 });
+  try {
+    const A = '0f5e1a00-0000-4000-8000-0000000018a5', B = '0f5e1a00-0000-4000-8000-0000000018b5';
+    for (const sid of [A, B]) await x5.call('appendMessages', { sid, host: '', backend: 'claude', msgs: [{ mid: `w:h:x${sid.slice(-2)}:9`, ts: 1, role: 'user', content: [{ type: 'text', text: `the ${WORD} once` }] }, { mid: `w:u:${sid}`, ts: 2, role: 'user', content: [{ type: 'text', text: `the ${WORD} once` }] }] });
+    const r1 = await x5.call('healTypedAll', { live: [`|${B}`] }), r2 = await x5.call('healTypedAll', { live: [] });
+    const a = (await x5.search({ q: WORD })).hits.filter((h) => h.sid === A).map((h) => h.uuid), b = (await x5.search({ q: WORD })).hits.filter((h) => h.sid === B).map((h) => h.uuid);
+    ok(r1.healed === 1 && r1.done === true && r2.healed === 0 && r2.done === true && a.length === 1 && /^u:/.test(a[0]) && b.length === 2,
+      `the rows already doubled: healed once by the worker (${r1.healed}), a live conversation left to its own cursor (${b.length} rows), the next ask done before (${r2.healed})`, { r1, r2, a, b });
+  } finally { await x5.close({ final: true }); }
+  // THE READ THAT WRITES THE RECORD ROW (the backfill of a conversation that is not live): its hash row goes at that read. RED (the read
+  // without the heal): two rows
+  const fixUser = (() => { for (const l of fs.readFileSync(path.join(FIX, `claude-${SID}.jsonl`), 'utf8').split('\n')) { try { const r = JSON.parse(l); const c = r && r.type === 'user' && r.message && r.message.content; const t = typeof c === 'string' ? c : Array.isArray(c) && c[0] && c[0].type === 'text' ? c[0].text : null; if (t && t.length > 12) return t; } catch { } } return null; })();
+  const atRead = async (workerFile, tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-b8685-r${tag}-`));
+    const x = SI.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, ...(workerFile ? { workerFile } : {}) });
+    try {
+      await x.call('appendMessages', { sid: SID, host: '', backend: 'claude', msgs: [{ mid: 'w:h:planted:1', ts: 1, role: 'user', content: [{ type: 'text', text: fixUser }] }] });
+      const r = await x.call('indexConversation', CONVS[0]);
+      const rows = await x.call('search', { q: fixUser.split(/\s+/).filter((w) => w.length > 5)[0] || fixUser, scope: 'all', limit: 50, offset: 0 });
+      return { r, hash: (rows.hits || []).filter((h) => h.sid === SID && /^h:/.test(h.uuid)).length };
+    } finally { await x.close({ final: true }); }
+  };
+  const atReadOk = fixUser ? await atRead(null, '1') : null;
+  const READNOHEAL = !REDS || !fixUser ? null : MUT.write('src/search-index-worker.js', editAnchor(W8, 'healed = healTyped(sid, host, keepTyped);', 'healed = 0;', 'src/search-index-worker.js'), 'b8685-readnoheal');
+  const atReadRed = READNOHEAL ? await atRead(READNOHEAL, '2') : null;
+  ok(!!fixUser && atReadOk.r.parsed && atReadOk.hash === 0 && (atReadOk.r.healed || 0) >= 1 && (!REDS || atReadRed.hash === 1),
+    `a conversation read from its file (not live): its record rows written, the planted hash row of the same words gone at that read (healed ${atReadOk && atReadOk.r.healed}); RED (the read without the heal): ${REDS && atReadRed ? `${atReadRed.hash} hash row stays` : '(its red: the heavy twin)'}`, { atReadOk, atReadRed });
 }
 
 console.log('§7 artifacts: indexed, re-indexed on an edit, removed when the file is gone');

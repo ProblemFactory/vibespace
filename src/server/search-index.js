@@ -68,7 +68,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const counts = { appended: 0, dropped: 0, liveQueued: 0, artifacts: 0, walked: 0, failed: 0 };
   const progress = { done: 0, total: 0, running: false, startedAt: 0, finishedAt: 0, rows: 0, bytes: 0, ms: 0 };
   const names = new Map(); // `${host}|${sid}` → {name, backend, cwd} from the last listing
-  let droppedSaidAt = 0, movesSaidAt = 0;
+  let droppedSaidAt = 0, movesSaidAt = 0, typedSwept = false;
   // R5/R6 (the cure's reader): «a build has finished since this index was (re)created» — from the worker's meta at open
   // (never after a rebuild from scratch), set when a walk ends, unset by a rebuild; a window says «Indexing…» until it is
   let lastBuildAt = null, scheduledAt = 0, clearedRetries = 0, buildGen = 0; // buildGen: a Rebuild bumps it — a walk it overtook builds nothing (cure 2)
@@ -188,6 +188,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const whoWrote = (m) => { const v = AN.personRow(m); return v.person ? null : v.why; };
   /** THE ONE BUILDER of a card's row (the walk's and the re-key fallback's, 主开发 r11151 T7) */
   const rowOf = (m, body) => ({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });
+  /** row B-8685: the hash ids a live conversation's cards still hold (a typed message the CLI has not written yet) — never healed away */
+  const typedHeld = (mm) => { const out = []; for (const m of (mm && mm.messages) || []) { const id = String((m && m.id) || ''), i = id.indexOf(':'); if (i >= 0 && id.startsWith('h:', i + 1)) out.push(id); } return out.slice(-4096); };
   /** Called by session-stdout's feedLive gate for every live record: the
    *  session's NEW complete cards go to the index ~1.5 s later. Never throws. */
   function noteLive(session) {
@@ -204,11 +206,16 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       if (!mm || !sid || st === 'disabled' || st === 'closed') return;
       const epoch = session._normEpoch || 0;
       let cur = session._searchIx;
+      // row B-8685 (主开发 r11211): a NEW cursor (this hub's first flush of the conversation, or a history rebuilt) heals the typed
+      // messages' hash rows its record rows double — once, after this flush's own rows (the worker's one line keeps the order)
       if (!cur || cur.epoch !== epoch || cur.mm !== mm) {
         // 主开发 r11151 T1 (a): a cursor replaced (a rebuild of the conversation's history) CARRIES the moves it still owes, and their fallback
         const owed = cur ? { moves: cur.moves || [], redo: cur.redo || [], tries: cur.tries || 0 } : null;
-        cur = session._searchIx = { epoch, mm, from: 0, sent: new Set(), walked: new Set(), ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
+        cur = session._searchIx = { epoch, mm, from: 0, sent: new Set(), walked: new Set(), heal: true, ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
       }
+      const healNow = cur.heal === true;
+      cur.heal = false;
+      const heal = () => { if (healNow) call('healTypedRows', { sid, host: session.host || '', keep: typedHeld(mm) }).then((r) => { counts.typedHealed = (counts.typedHealed || 0) + ((r && r.healed) || 0); }, () => { cur.heal = true; }); };
       const msgs = mm.messages || [];
       const out = [], outCards = [];
       // E7 step four unit A (S1): a move that failed falls to «drop the row and send the card again» HERE, at the next flush; then this
@@ -234,12 +241,13 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         cur.sent.add(m.id);
       }
       cur.from = walk.from;
-      if (!out.length) return;
+      if (!out.length) { heal(); return; }
       if (liveQueued + out.length > LIVE_QUEUE_MAX) {
         counts.dropped += out.length;
         for (const m of out) cur.sent.delete(m.mid);
         for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
         againIfRekeyed(session, cur, out, outCards);
+        heal();
         if (now() - droppedSaidAt > 60000) { droppedSaidAt = now(); log.warn?.(`[search-index] live queue full (${LIVE_QUEUE_MAX}) — ${counts.dropped} message(s) dropped so far; the next backfill reads them from the transcript`); }
         return;
       }
@@ -247,6 +255,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       call('appendMessages', { sid, host: session.host || '', backend: session.backend || null, msgs: out })
         .then((r) => { counts.appended += (r && r.rows) || 0; }, () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); againIfRekeyed(session, cur, out, outCards); })
         .finally(() => { liveQueued -= out.length; counts.liveQueued = liveQueued; });
+      heal();
     } catch { }
   }
 
@@ -315,21 +324,23 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       Object.assign(progress, { running: true, startedAt: t0, done: 0, total: 0, rows: 0, bytes: 0 });
       let list = [];
       try { list = (await listConversations()) || []; } catch (e) { log.warn?.(`[search-index] backfill: the conversation list failed: ${e.message}`); }
-      const live = new Set();
-      try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid) live.add((s.host || '') + '|' + sid); } } catch { }
+      const live = new Set(), liveSession = new Map();
+      try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid) { live.add((s.host || '') + '|' + sid); liveSession.set((s.host || '') + '|' + sid, s); } } } catch { }
       progress.total = list.length;
       for (const c of list) {
         if (st === 'closed' || st === 'disabled' || gen !== buildGen) break;   // cure 3: a walk a Rebuild overtook stops (the fresh walk reads everything again)
         const key = (c.host || '') + '|' + c.sid;
         names.set(key, { name: c.name || null, backend: c.backend, cwd: c.cwd || '' });
         try {
-          const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', live: live.has(key), sent: require('./sent-record.js').rowsFor(c.sid) || null });   // B-9a2e: the conversation's own record, as data
+          const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', live: live.has(key), sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(live.has(key) ? { keepTyped: typedHeld(liveSession.get(key) && liveSession.get(key)._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
           if (r && r.parsed) { counts.walked++; progress.rows += r.rows || 0; progress.bytes += r.bytes || 0; }
         } catch (e) { counts.failed++; if (e.reason === REASON.EXITED) { await sleep(1000); } }
         progress.done++;
         // idle pacing: yield every conversation, back off while the loop lags
         for (let i = 0; i < 20 && (await lagMs()) > 50; i++) await sleep(250);
       }
+      // row B-8685: the rows ALREADY doubled before this cure — once, bounded a pass, off the loop (the worker), never a live conversation
+      if (!typedSwept && gen === buildGen) { try { const r = await call('healTypedAll', { live: [...live] }); if (r) { counts.typedHealed = (counts.typedHealed || 0) + (r.healed || 0); if (r.done) typedSwept = true; } } catch { } }
       try { await call('sweepArtifacts', {}); } catch { }
       if (gen === buildGen && st !== 'closed' && st !== 'disabled') { // cure 2: a walk a Rebuild overtook, or one broken off, built nothing
         try { await call('noteBuild', { at: now() }); } catch { }
