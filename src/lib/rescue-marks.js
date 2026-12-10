@@ -78,14 +78,16 @@ const patchAll = (root) => { for (const card of (root || document).querySelector
 /** THIS page pressed Rescue on `sid`: its card says «Rescuing» at once (before the hub's next answer) */
 export function noteOwnRescue(sid) {
   const before = latest[sid] ? latest[sid].since : null;   // the mark this page knew at the press: never the one the press binds to
-  own.set(sid, { replied: false, before, since: null }); seen.set(sid, { before }); patchAll();
+  own.set(sid, { replied: false, before, since: null }); patchAll();
 }
-/** its POST answered (`told`: the outcome was shown from that reply) — or never arrived (`told` false: the list's copy tells it).
- *  主开发 r10792 R2: a press the hub refused BEFORE any mark (`marked: false`) leaves NOTHING behind on this page */
-export function endOwnRescue(sid, toldHere, { marked = true } = {}) {
+/** its POST answered (`told`: the outcome was shown from that reply; `since`: its mark's start, which the press is BOUND to — r11055 F2:
+ *  never a mark an answer of the list in flight across the press carried) — or never arrived (`told` false: the list's copy tells it, the
+ *  first mark after the press). 主开发 r10792 R2: a press the hub refused BEFORE any mark (`marked: false`) leaves NOTHING behind */
+export function endOwnRescue(sid, toldHere, { marked = true, since = null } = {}) {
   const o = own.get(sid); if (!o) return;
-  if (marked === false) { own.delete(sid); if (!(latest[sid] && latest[sid].state === 'running')) seen.delete(sid); }
-  else if (toldHere) o.replied = true; else own.delete(sid);
+  if (marked === false) own.delete(sid);
+  else if (toldHere) { o.replied = true; if (Number.isFinite(since)) o.since = since; }
+  else { own.delete(sid); if (typeof seen.get(sid) !== 'number') seen.set(sid, { before: o.before }); }
   patchAll();
 }
 
@@ -97,14 +99,15 @@ export function applyRescues(rescues, root) {
   patchAll(root);
   for (const sid of new Set([...Object.keys(latest), ...own.keys(), ...seen.keys()])) {
     const r = latest[sid] || null, o = own.get(sid);
-    // the press, and a sighting, bind to the first mark the hub shows after them; an older press of a conversation rescued again is behind us
-    if (o && r && o.since == null && r.since !== o.before) o.since = r.since;
-    if (o && r && o.since != null && r.since !== o.since) own.delete(sid);
+    // r11055 F2: a press binds by its REPLY (its mark's start); a press behind a LATER rescue's mark is behind us
+    if (o && r && o.since != null && r.since > o.since) own.delete(sid);
     if (r && r.state === 'running') seen.set(sid, r.since);
     const sv = seen.get(sid); if (r && sv && typeof sv === 'object' && r.since !== sv.before) seen.set(sid, r.since);   // a press's sighting binds the same way
     const mine = own.get(sid), bound = (x) => x != null && typeof x !== 'object' && !!r && x === r.since;
     // a press not bound to a mark yet is WAITING (its mark not shown); once bound, its reply decides; a sighting bound to this mark: seen
-    const rel = mine ? (mine.since == null ? 'waiting' : bound(mine.since) ? (mine.replied ? 'replied' : 'waiting') : 'none') : bound(seen.get(sid)) ? 'seen' : 'none';
+    // r11055 F1: A PRESS ALREADY ANSWERED IS OWED NOTHING ONCE NO MARK STANDS (its mark gone from the hub's word: a restart, a tab frozen
+    // past the keep) — it is forgotten, never kept for good, and never bound to a later rescue's mark
+    const rel = mine ? (!mine.replied ? 'waiting' : mine.since == null || !r ? 'none' : bound(mine.since) ? 'replied' : 'waiting') : bound(seen.get(sid)) ? 'seen' : 'none';
     const key = r ? `${sid}|${r.since}` : null;
     const t = tellOf(r, key ? told.get(key) : null, rel);
     if (key) told.set(key, t.told);

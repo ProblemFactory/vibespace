@@ -117,13 +117,20 @@ const PENDING = new Map();   // fp → { step, since, payload, heard(why) }
 // with its latest end, the same file's press too. The file's «last step has not returned» state is cleared only AFTER the late look has
 // set its outcome, never before
 const LATE_JOBS = [], LATE_GUARD = new Map();   // fp → { sessionId, since, latest } while its late steps run
+const lateMsOf = (b) => b.ownMs + b.removeMs + 2 * b.endMs;   // a late look's own bound: its look, its removal, two ends
+/** r11055 F3: the late looks still queued — their bounds, summed (what a press must wait past the running rescue's end) */
+const queuedLateMs = () => LATE_JOBS.reduce((n, j) => n + lateMsOf(j.ctx.b), 0);
 function drainLate() {
   if (LATE_GUARD.size || [...RESCUES.values()].some((m) => m.state === 'running')) return;
   const job = LATE_JOBS.shift(); if (!job) return;
   const { ctx, step, why, w } = job, { fp, mark, b } = ctx;
-  LATE_GUARD.set(fp, { sessionId: mark.sessionId, since: Date.now(), latest: Date.now() + b.ownMs + b.removeMs + 2 * b.endMs });
-  lateLook(ctx, step, why).catch((e) => console.warn(`[transcript] rescue: the late look beside ${path.basename(fp)} failed (${(e && e.message) || e})`))
-    .finally(() => { LATE_GUARD.delete(fp); if (PENDING.get(fp) === w) PENDING.delete(fp); drainLate(); });
+  LATE_GUARD.set(fp, { sessionId: mark.sessionId, since: Date.now(), latest: Date.now() + lateMsOf(b) });
+  lateLook(ctx, step, why).catch((e) => {
+    const said = (e && e.message) || String(e);
+    console.warn(`[transcript] rescue: the late look beside ${path.basename(fp)} failed (${said})`);
+    // r11055 F5: AN OUTCOME ON EVERY ROAD — the look's own failure is the late word, set before the file's pending state leaves
+    if (mark.outcome && mark.outcome.pending) { mark.outcome = { ...mark.outcome, late: `rescue: the rescue's ${step} answered late, and the look at which file stands failed (${said}) — press Rescue again to look`, lateOk: false, lateAt: Date.now(), pending: false }; mark.endedAt = Date.now(); RESCUES.set(fp, mark); }
+  }).finally(() => { LATE_GUARD.delete(fp); if (PENDING.get(fp) === w) PENDING.delete(fp); drainLate(); });
 }
 const hhmmss = (ms) => new Date(ms).toISOString().slice(11, 19);
 function rescuesView(now = Date.now(), keepMs = RESCUE_BOUNDS.endedKeepMs) {
@@ -238,7 +245,12 @@ async function lateLook(ctx, step, why) {
   // r10990 W5: a late look that failed for another reason than its bound says so — in the journal, once, and on the card (never silence
   // with the file's state cleared); one that met its bound is watched again (that look is the file's step now)
   const looked = async (q) => {
-    try { return { lk: await ctx.step('late look', 'look', q, b.ownMs) }; } catch (e) {
+    const t0 = Date.now();
+    try { return { lk: await ctx.step('late look', 'look', q, b.ownMs) }; } catch (e0) {
+      let e = e0;
+      // r11055 F4: queued behind a rescue that ended at its bound, the look was rejected when the pool ended that worker (never started) —
+      // asked ONCE more, on the fresh worker, inside its own bound
+      if (e && (e.neverStarted || e.notTaken) && Date.now() - t0 < b.ownMs) { try { return { lk: await ctx.step('late look', 'look', q, b.ownMs - (Date.now() - t0)) }; } catch (e1) { e = e1; } }
       if (e && (e.atBound || (e.safeFsTimeout && !e.notTaken && !e.neverStarted))) return { watched: true };
       const why2 = (e && (e.code || e.message)) || String(e);
       console.warn(`[transcript] rescue: the late look beside ${path.basename(fp)} could not be made (${why2})`);
@@ -1218,6 +1230,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // r10792 P2: THE FILE's LAST STEP HAS NOT RETURNED — refused by name, before any call against its folder
     const pend = PENDING.get(fp), lateHere = LATE_GUARD.get(fp);
     if (lateHere) throw before(`rescue: this transcript's last rescue is finishing its step that answered late — its late look runs since ${hhmmss(lateHere.since)} UTC and ends by ${hhmmss(lateHere.latest)} UTC at the latest; nothing was done by this press — its card says which file stands when that look ends`, 'rescue-pending');   // r10990
+    // r11055 F3: its step HAS returned and its late look waits (one rescue at a time): said as that — what it waits for, by when, its own bound
+    if (pend && pend.done) { const run0 = [...RESCUES.values()].find((m) => m.state === 'running'), g0 = [...LATE_GUARD.values()][0], at0 = run0 ? run0.latest || run0.since + b.ownMs : g0 ? g0.latest : Date.now(); throw before(`rescue: this transcript's last rescue step (its ${pend.step}) answered late — the look at which file stands waits for ${run0 ? `another conversation's rescue (conversation ${String(run0.sessionId).slice(0, 8)}, it ends by ${hhmmss(at0)} UTC at the latest)` : 'another rescue\'s late look'}, then runs within ${Math.round(lateMsOf(b) / 1000)} s; nothing was done by this press — its card says which file stands when that look ends`, 'rescue-pending'); }
     if (pend) throw before(`rescue: this transcript's last rescue step (its ${pend.step}, at ${hhmmss(pend.since)} UTC) has not returned — the disk under it has not answered; nothing was done by this press — press Rescue again once its folder answers (its card says which file stands when that step returns)`, 'rescue-pending');
     const pool = call ? null : rescuePool();
     const run = call || (pool ? (op, q, o) => pool.call(op, q, o) : null);
@@ -1229,11 +1243,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // 主开发 r10557 M2 + r10792 R3: ONE RESCUE AT A TIME ON THIS HUB — the busy words say which conversation's runs and by when it ends at the
     // latest (each of its steps ends at its own bound since the must's cure: their sum is real)
     const lateOther = [...LATE_GUARD.entries()].find(([p]) => p !== fp);   // r10990: the late steps hold the same guard a rescue holds
-    if (lateOther) { const g = lateOther[1]; throw before(`rescue: another conversation's rescue is finishing a step that answered late (conversation ${String(g.sessionId).slice(0, 8)}, since ${hhmmss(g.since)} UTC; it ends by ${hhmmss(g.latest)} UTC at the latest) — nothing was done by this press; press Rescue again then`, 'rescue-busy'); }
+    const q = queuedLateMs(), thenQ = (at) => (q ? `, then ${LATE_JOBS.length} late look(s) of an ended rescue, within ${Math.round(q / 1000)} s — a press is taken after ${hhmmss(at + q)} UTC` : '');   // r11055 F3
+    if (lateOther) { const g = lateOther[1]; throw before(`rescue: another conversation's rescue is finishing a step that answered late (conversation ${String(g.sessionId).slice(0, 8)}, since ${hhmmss(g.since)} UTC; it ends by ${hhmmss(g.latest)} UTC at the latest${thenQ(g.latest)}) — nothing was done by this press; press Rescue again then`, 'rescue-busy'); }
     const other = [...RESCUES.entries()].find(([p, m]) => p !== fp && m.state === 'running');
     if (other) {
       const m = other[1];
-      throw before(`rescue: another conversation's transcript is being rescued (conversation ${String(m.sessionId).slice(0, 8)}, since ${hhmmss(m.since)} UTC; ${m.latest ? `it ends by ${hhmmss(m.latest)} UTC at the latest` : `its end is known once its first look answers, within ${Math.round(b.ownMs / 1000)} s`}) — one rescue runs at a time on this hub; nothing was done by this press — press Rescue again after it ends`, 'rescue-busy');
+      throw before(`rescue: another conversation's transcript is being rescued (conversation ${String(m.sessionId).slice(0, 8)}, since ${hhmmss(m.since)} UTC; ${m.latest ? `it ends by ${hhmmss(m.latest)} UTC at the latest` : `its end is known once its first look answers, within ${Math.round(b.ownMs / 1000)} s`}${m.latest ? thenQ(m.latest) : ''}) — one rescue runs at a time on this hub; nothing was done by this press — press Rescue again after it ends`, 'rescue-busy');
     }
     const on = RESCUES.get(fp);
     if (on && on.state === 'running') throw before(`rescue: a rescue of this transcript is already running (since ${hhmmss(on.since)} UTC${on.latest ? `; it ends by ${hhmmss(on.latest)} UTC at the latest` : ''}) — its end shows on this conversation's card when it ends; nothing was done by this press`, 'rescue-running');
@@ -1247,9 +1262,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // The train form of the rescue off the loop (r10741 / r11055): here, where the session is in scope, on the road that rewrote the file
       if (out.replaced || out.skipped || (out.notRead && out.notRead.records)) { try { keptSeed().drop(r.sessionId).catch(() => { }); } catch { } }
       mark.outcome = { ok: true, replaced: out.replaced, skipped: out.skipped, notRead: out.notRead, sizeBefore: out.sizeBefore, sizeAfter: out.sizeAfter };
-      return out;
+      return { ...out, since: mark.since };   // r11055 F2: the press's reply names its mark's start — its page binds the press by it
     } catch (e) {
       mark.outcome = { ok: false, error: String((e && e.message) || e) };
+      if (e && typeof e === 'object') e.since = mark.since;   // r11055 F2: a refusal after the mark names it too
       throw e;
     } finally {
       mark.state = 'ended'; mark.endedAt = Date.now();
@@ -1336,7 +1352,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       saidCloses(P.closeFaults, fp);
       // 主开发 r10792 L2: THE ONE CASE LEFT IS SAID, WITH WHAT TO DO — the rename call itself, in flight when the folder dies, lands when the
       // folder answers again; nothing else of this rescue goes on (L1). A START or a RESUME is never refused: these words carry it
-      if (e && (e.atBound || e.safeFsTimeout)) throw refused(`rescue: the swap did not answer within ${Math.round(b.swapMs / 1000)} s (the disk is not answering) — nothing more of this rescue goes on, but a rename already asked of the disk lands when its folder answers again. Its backup is kept (${path.basename(backup)}). Do not resume this conversation until its folder answers again: lines written before then can be replaced. This card says which file stands once that step has returned`, 'swap-no-answer');
+      if (e && (e.atBound || e.safeFsTimeout)) throw refused(`rescue: the swap did not answer within ${Math.round(b.swapMs / 1000)} s (the disk is not answering) — nothing more of this rescue goes on, but a rename already asked of the disk lands when its folder answers again. Its backup is kept (${path.basename(backup)}). Do not resume this conversation until its folder answers again: lines written before then can be replaced. This card says which file stands once that step has returned, for ${Math.round(b.endedKeepMs / 60000)} minutes after (a restart of the hub before then forgets it; its journal keeps the line)`, 'swap-no-answer');
       const tmpWord = P.tmpGone === false ? ' (its rewritten temp could not be removed — a next press removes it by name)' : '';
       if (code === 'RESCUE_MOVED') throw refused(`rescue: read ${sizeBefore} of ${sizeBefore} bytes (${P.sizeNow == null || P.sizeNow < 0 ? 'the file is gone now' : P.sizeNow === sizeBefore ? 'the file was replaced meanwhile' : `the file is ${P.sizeNow} bytes now`}) — ${kept}${tmpWord}`, 'RESCUE_MOVED');
       if (P.stage === 'sync') throw refused(`rescue: the rewritten transcript could not be put on disk (${code}) — nothing was replaced, the transcript is as it was (its backup: ${backup})${tmpWord}`, code);

@@ -143,7 +143,7 @@ export function registerSessionCardMenu() {
       // a reply that never arrived is SAID (the release read its first field off null: a TypeError, and the person was told nothing);
       // the hub's sessions answer then tells its end here too
       if (!r) { endOwnRescue(s.sessionId, false); toast(tr('The rescue\'s answer did not arrive — the hub may still be rescuing; its end shows on this conversation\'s card'), { type: 'error' }); return; }
-      endOwnRescue(s.sessionId, r.code !== 'rescue-running', { marked: r.marked !== false });   // a press refused because another runs: that one's end is told when it ends; r10792 R2: refused before any mark — nothing kept
+      endOwnRescue(s.sessionId, r.code !== 'rescue-running', { marked: r.marked !== false, since: Number.isFinite(r.since) ? r.since : null });   // r11055 F2: bound by its reply's mark   // a press refused because another runs: that one's end is told when it ends; r10792 R2: refused before any mark — nothing kept
       if (r.error) { toast(r.error, { type: 'error' }); return; }
       // row B-54e3 (主开发 r9237 (c)): a record past the line bound is removed whole, never read — the toast says it (rescue-marks.js: one set of words for every page)
       const w = rescueOutcomeWords({ ok: true, ...r });

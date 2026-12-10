@@ -766,7 +766,7 @@ function setup(ctx) {
       const { sessionId, cwd, backend } = req.body || {};
       if (!sessionId) return res.status(400).json({ error: 'sessionId required' });
       res.json(await transcripts.rescue({ sessionId: String(sessionId), cwd: String(cwd || ''), backend: backend || 'claude' }));
-    } catch (e) { res.status(e && ['rescue-running', 'rescue-busy', 'rescue-pending', 'rescue-cap'].includes(e.code) ? 409 : 400).json({ error: e.message, ...(e && typeof e.code === 'string' ? { code: e.code } : {}), ...(e && e.marked === false ? { marked: false } : {}) }); }   // r10125: a refusal keeps its code (the second press: 409); r10792: a press refused before any mark says so (R2: its page keeps nothing of it)
+    } catch (e) { res.status(e && ['rescue-running', 'rescue-busy', 'rescue-pending', 'rescue-cap'].includes(e.code) ? 409 : 400).json({ error: e.message, ...(e && typeof e.code === 'string' ? { code: e.code } : {}), ...(e && e.marked === false ? { marked: false } : {}), ...(e && Number.isFinite(e.since) ? { since: e.since } : {}) }); }   // r10125: a refusal keeps its code (the second press: 409); r10792: a press refused before any mark says so (R2: its page keeps nothing of it)
   });
 
   router.post('/api/kill-pid', async (req, res) => {
