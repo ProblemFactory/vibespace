@@ -144,9 +144,10 @@ function setup(ctx) {
     // conversation's start; its raw words (a host, an address) go to the journal, never to the page
     // r8097 (2): the cause the fetch noted — only a transport's failure is «the machine did not answer»; the hub's own write of its
     // copy failing is the hub's (copy-unwritten); a copy that could not be taken whole could not be read
+    // r10988 R4: no copy here and its file replaced there (`replaced`) is said as the store says it — one cause, one word: unreadable
     if (!fp && hostFetchError) { console.warn(`[transcript] an older read's copy is not here (${hostFetchCause || 'unreachable'}): ${hostFetchError}`);
       if (hostFetchCause === 'unwritten') return res.status(503).json({ error: 'copy-unwritten', code: 'copy-unwritten' });
-      if (hostFetchCause === 'unreadable') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
+      if (hostFetchCause === 'unreadable' || hostFetchCause === 'replaced') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
       return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
     if (!fp && !pageAsk) return res.json({ gap: null });   // E5: a conversation with no file here still has its cards (the page ask's old way)
     if (unreadable) return res.status(503).json({ error: unreadable.code, code: unreadable.code });   // E1: an unreadable transcript is not «no gap»

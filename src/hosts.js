@@ -2927,10 +2927,18 @@ class HostManager {
     // could not be taken whole — is noted on the harness's store, so the history window's load answers «not loaded» with that cause,
     // never nought messages; any answer of the machine (a copy, the one kept, none there) forgets it
     const noteUn = typeof h.store.noteUnanswered === 'function' ? (cause) => { try { h.store.noteUnanswered(sessionId, cause, id); } catch { } } : () => { };   // r8097 (3): that machine's note
-    let r;
-    try { r = await this._fetchRemoteByFind(id, rf.findExpr, path.join(id, rf.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root }); }
-    catch (e) { noteUn(fetchFailCause(e)); throw e; }
-    noteUn(null);
+    // r10988 THE MUST — A COPY SERVED WITHOUT THE MACHINE ANSWERING IS NOT AN ANSWER. The flight says which its return is
+    // (`said.unanswered`: the kept copy handed back with the machine not reached — the down memo, the probe's catch); ONLY an answer
+    // (its copy landed or held, or none there) forgets the note and tells a waiting page the copy is readable. A fetch that saw
+    // another file at the path and did not land it (`said.replaced`) leaves «replaced» standing, or sets it; and a failure never
+    // overwrites a standing «replaced» with a lesser cause (the copy is still not the file's)
+    const standing = () => { try { return typeof h.store.hostUnanswered === 'function' ? h.store.hostUnanswered(sessionId, id) : null; } catch { return null; } };
+    let r, flight = null;
+    try { flight = this._fetchRemoteByFind(id, rf.findExpr, path.join(id, rf.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root }); r = await flight; }
+    catch (e) { const said = (flight && flight.said) || {}; noteUn(said.replaced || standing() === 'replaced' ? 'replaced' : fetchFailCause(e)); throw e; }
+    const said = (flight && flight.said) || {};
+    if (!said.unanswered) noteUn(null);
+    else if (said.replaced) noteUn('replaced');
     if (typeof r === 'string' && r && typeof h.store.noteFetched === 'function') { try { h.store.noteFetched(sessionId, r); } catch { } }   // B-a60e remainder: the copy just written is known to its finder at once
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
     return r;
@@ -3080,12 +3088,18 @@ class HostManager {
   // verdict instead of racing it (one remote read, one append). Every caller
   // resolves its cap from the same harness descriptor, so a coalesced caller
   // cannot lose a cap it needed — and the next poll re-decides with its own.
-  async _fetchRemoteByFind(id, findExpr, cacheRel, opts = {}) {
+  // r10988: NOT async — it awaits nothing and hands back the flight ITSELF, so `run.said` reaches the caller (an async function would
+  // wrap it in a promise of its own)
+  _fetchRemoteByFind(id, findExpr, cacheRel, opts = {}) {
     const slot = path.join(this.dataDir, 'remote-jsonl', cacheRel);
     const inflight = (this._slotFetches ||= new Map());
     const cur = inflight.get(slot);
     if (cur) return cur;
-    const run = this._fetchRemoteByFindOnce(id, findExpr, cacheRel, opts);   // async ⇒ rejects, never throws synchronously
+    // r10988: what this flight says of its return — `unanswered` (the kept copy handed back, the machine not reached), `replaced`
+    // (another file seen at the path) — on the flight itself, so a caller that joined it reads the same (fetchTranscript)
+    const said = {};
+    const run = this._fetchRemoteByFindOnce(id, findExpr, cacheRel, { ...opts, said });   // async ⇒ rejects, never throws synchronously
+    run.said = said;
     inflight.set(slot, run);
     const clear = () => { if (inflight.get(slot) === run) inflight.delete(slot); };
     run.then(clear, clear);
@@ -3097,7 +3111,7 @@ class HostManager {
   // invariants live HERE: count-gated reads, never stamp meta for bytes not
   // received, cache-valid requires the FILE to hold meta.size bytes. Reached
   // ONLY through the single-flight wrapper above — one writer per slot.
-  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects' } = {}) {
+  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects', said = {} } = {}) {
     const h = this.get(id);
     const cachePath = path.join(this.dataDir, 'remote-jsonl', cacheRel);
     // Known-unreachable host memo (2.218.0, real report): with the host DOWN,
@@ -3105,7 +3119,7 @@ class HostManager {
     // before the stale-cache fallback kicked in — a desktop of 3 such windows
     // read as "blank/gone". After one timeout, serve the cache instantly for
     // 60s instead of re-probing per request.
-    if (Date.now() < (this._hostDownUntil?.get(id) || 0) && fs.existsSync(cachePath)) return cachePath;
+    if (Date.now() < (this._hostDownUntil?.get(id) || 0) && fs.existsSync(cachePath)) { said.unanswered = true; return cachePath; }   // r10988: the kept copy, the machine not asked — no answer
     const metaPath = cachePath + '.meta';
     let meta = null;
     try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch {}
@@ -3278,7 +3292,7 @@ class HostManager {
     // what this stat did not say
     const idAfter = (fid, whole) => { const k = whole ? {} : (meta || {}); const ino = (fid && fid.ino) || k.ino, born = (fid && fid.born) || k.born; return { ino: ino || undefined, born: born || undefined }; };
     const idNews = (fid) => !!(fid && meta && ((fid.ino && meta.ino !== fid.ino) || (fid.born && Number(meta.born) !== fid.born)));
-    const stampVerified = (remotePath, size, mtime, fid = null) => {
+    const stampVerified = async (remotePath, size, mtime, fid = null) => {
       const adopt = !sameRemote(remotePath);
       if (!adopt && !legacyMeta() && exactMeta() && !idNews(fid)) return;                   // already ours, already current-schema, already an exact-size claim
       try {
@@ -3287,7 +3301,9 @@ class HostManager {
         // not a promise — and it shrinks the marker-less population (the only
         // one the over-stamp heal can ever run on) by one slot per poll.
         meta = { ...(meta || {}), size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}), ...idAfter(fid, false) };
-        fs.writeFileSync(metaPath, JSON.stringify(meta));
+        // r10988 R1: through the store writer (whole or not at all, off the loop), the door the copy's other records take — this
+        // unit gave the stamp a new reason to run once for every kept copy (bound (a)); a torn record would refuse a copy for good
+        await this._landCacheMeta(metaPath, JSON.stringify(meta), id);
       } catch { }
     };
     // PROVENANCE IS DURABLE — SO THE META WRITERS MUST NOT REBUILD IT (review
@@ -3433,8 +3449,8 @@ class HostManager {
     // just destroys the last copy and fails identically).
     const cacheFault = (localSize, verified) => (!verified ? 'the cached copy could not be verified (bytes from another file, or spliced)'
       : (meta && localSize > 0 && !heldStampedBytes(localSize) ? `the cached copy holds ${localSize} bytes where the last fetch stamped ${stampedSize()} (it grew outside this cache's own writers, so it is no longer a prefix of the remote${healNote()})` : ''));
-    const tooLarge = (n, fault, replaced = false) => (replaced ? Object.assign(new Error(`the file of this conversation on that machine was replaced, and the new one is too large to fetch whole (${(n / 1048576) | 0}MB, past the ${(maxBytes / 1048576) | 0}MB fetch cap) — the copy here is the old file's, left as it stood`), { code: COPY_REPLACED }) : new Error(`remote transcript too large (${(n / 1048576) | 0}MB)`
-      + (fault && fs.existsSync(cachePath) ? ` — and ${fault}, so there is no prefix to grow from; the remote is past the ${(maxBytes / 1048576) | 0}MB fetch cap and cannot be re-fetched whole (deleting the cache would not help)` : '')));
+    const tooLarge = (n, fault, replaced = false, here = fs.existsSync(cachePath)) => (replaced ? Object.assign(new Error(`the file of this conversation on that machine was replaced, and the new one is too large to fetch whole (${(n / 1048576) | 0}MB, past the ${(maxBytes / 1048576) | 0}MB fetch cap)${here ? " — the copy here is the old file's, left as it stood" : ''}`), { code: COPY_REPLACED }) : new Error(`remote transcript too large (${(n / 1048576) | 0}MB)`
+      + (fault && here ? ` — and ${fault}, so there is no prefix to grow from; the remote is past the ${(maxBytes / 1048576) | 0}MB fetch cap and cannot be re-fetched whole (deleting the cache would not help)` : '')));
     // CS data-plane: INCREMENTAL slab sync — transcripts are append-only, so
     // when the cache already holds a prefix we fetch ONLY [cachedSize, size)
     // via read-range instead of re-pulling the whole file (the remote-jsonl
@@ -3462,9 +3478,9 @@ class HostManager {
         // size/mtime match would serve the stump FOREVER (the self-heal only
         // triggers when the remote file changes) — and the bytes must have come
         // from the SAME remote file (see the cache-slot note above)
-        const replaced = otherFile(fid); if (replaced) observed.replaced = true;
+        const replaced = otherFile(fid); if (replaced) { observed.replaced = true; said.replaced = true; }
         const usable = !replaced && cacheUsable(remotePath, size);   // ONE verdict per poll AND per rung: the whole-file scan behind it is memoized against the bytes it judged (round 7)
-        if (meta && meta.size === size && meta.mtime === mtime && usable && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { stampVerified(remotePath, size, mtime, fid); return cachePath; }
+        if (meta && meta.size === size && meta.mtime === mtime && usable && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { await stampVerified(remotePath, size, mtime, fid); return cachePath; }
         // B-0248 unit 4: no mkdir here (a round trip on the loop each fetch): the whole copy's folder is made by the store writer (makeDir); a delta and the heal paths write only into a copy that is there
         let localSize = 0;
         try { localSize = fs.statSync(cachePath).size; } catch { }
@@ -3559,7 +3575,7 @@ class HostManager {
       // (see the memo check at entry) and serve the stale cached transcript;
       // only throw when there's nothing to serve.
       (this._hostDownUntil ||= new Map()).set(id, Date.now() + 60000);
-      if (fs.existsSync(cachePath)) return cachePath;
+      if (fs.existsSync(cachePath)) { said.unanswered = true; return cachePath; }   // r10988: the kept copy, the machine not reached — no answer (this fetch's sight of another file, if any, stands in said.replaced)
       throw e;
     }
     if (!out) return fs.existsSync(cachePath) ? cachePath : null; // gone remotely — keep stale cache if any
@@ -3573,7 +3589,8 @@ class HostManager {
     const fidSsh = idM ? fileIdOf(idM[1], Number(idM[2]) > 0 && Number(idM[2]) < Number(idM[3]) ? Number(idM[2]) : 0) : null;
     // same stump-integrity + same-remote-file + cache-bytes checks as the slab path above
     const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
-    if (meta && meta.size === size && meta.mtime === mtime && usableSsh && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
+    if (replacedSsh) said.replaced = true;
+    if (meta && meta.size === size && meta.mtime === mtime && usableSsh && (() => { try { return fs.statSync(cachePath).size === size; } catch { return false; } })()) { await stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
     let localSizeSsh = 0;
     try { localSizeSsh = fs.statSync(cachePath).size; } catch { }
     // the same one-time over-stamp heal as the slab rung (round 6) — and this
@@ -3681,8 +3698,10 @@ class HostManager {
    *  copy's landing and its new record then leaves a record that names no exact size: the over-stamp heal reads the next poll (also
    *  above the fetch cap), never «too large» for good. No record yet: nothing to say */
   async _landCacheNotExact(metaPath, meta, id = null) {
-    if (!meta || meta.sizeExact !== true) return;
-    const { sizeExact, ...rest } = meta;
+    if (!meta || (meta.sizeExact !== true && meta.ino == null && meta.born == null)) return;
+    // r10988 R2: the mark that says «not exact» says no identity either — a stop between a whole copy's landing and its record leaves
+    // no old file's number over the new file's bytes (past the cap that would be a refusal for good)
+    const { sizeExact, ino, born, ...rest } = meta;
     await this._landCacheMeta(metaPath, JSON.stringify(rest), id);   // the record without its exact claim, nothing added (r4154 (4): no field nobody reads)
   }
   /** `hand(W, cell)`: the caller's own W.dirty of `file` (its row's name, §72); its producer reads `cell()` — the bytes while their

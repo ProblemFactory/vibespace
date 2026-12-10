@@ -30,7 +30,9 @@
 //      either rung; a stat with no identity keeps today's rule; a shorter file as today; what the
 //      slab rung saw reaches the ssh rung; r10924's bounds — no whole refetch at the update, past the
 //      cap a terminal refusal said as the copy no longer the file's (the load's tag, the page's words),
-//      the probe's third line by a closed shape — each leg with its red
+//      the probe's third line by a closed shape; r10988's must — a copy served without the machine
+//      answering is no answer (the note stands) — and the birth half on both rungs and across them —
+//      each leg with its red
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -2059,7 +2061,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   const agentStat = statOf(AGSRC7), releaseStat = statOf(editAnchor(AGSRC7, AG_GAIN, '', 'src/agentd/agentd.js'));
   const plant = (pairs, label) => mutantCopies(`codex-zst-identity-${label}`, REPO).load('src/hosts.js', pairs.reduce((t, [a, b]) => editAnchor(t, a, b, 'src/hosts.js'), HSRC7), label).HostManager;
   // RED (the identity not compared): both rungs read the copy by its path alone, as before this unit
-  const NoId = plant([["        const replaced = otherFile(fid); if (replaced) observed.replaced = true;\n", "        const replaced = false;\n"],
+  const NoId = plant([["        const replaced = otherFile(fid); if (replaced) { observed.replaced = true; said.replaced = true; }\n", "        const replaced = false;\n"],
     ['    const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh', '    const replacedSsh = false, usableSsh']], 'not-compared');
   // RED (a missing identity read as another file): an older agent's every growth a whole fetch, its replacement no longer as the kb says
   const NoneIsOther = plant([['    const otherFile = (fid) => !!(fid && meta && (', '    const otherFile = (fid) => !!(meta && (!fid || ']], 'none-is-other');
@@ -2073,11 +2075,23 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   // RED (r10924 (b): the refusal not terminal): a slab rung's refusal falls to an ssh rung that cannot be reached, which serves the copy
   const NotTerminal = plant([['(e.code === SLOT_MOVED || e.code === COPY_REPLACED)', '(e.code === SLOT_MOVED)']], 'not-terminal');
   // RED (r10924 (b): a plain «too large»): the replaced file said as any file past the cap
-  const PlainLarge = plant([['    const tooLarge = (n, fault, replaced = false) => (replaced ? ', '    const tooLarge = (n, fault, replaced = false) => (false ? ']], 'plain-too-large');
+  const PlainLarge = plant([['    const tooLarge = (n, fault, replaced = false, here = fs.existsSync(cachePath)) => (replaced ? ', '    const tooLarge = (n, fault, replaced = false, here = fs.existsSync(cachePath)) => (false ? ']], 'plain-too-large');
   // RED (r10924 (c): the third line read loosely): a number read out of any words
+  // RED (r10988 THE MUST: today's forget): every return read as the machine's answer — the note forgotten, the page told
+  const Forget = plant([["    const said = (flight && flight.said) || {};\n    if (!said.unanswered) noteUn(null);\n    else if (said.replaced) noteUn('replaced');\n", '    noteUn(null);\n']], 'forget-on-any-return');
+  // RED (r10988: this fetch's own sight of another file not said): the slab rung sees it, its whole read fails, the copy handed back
+  const SightUnsaid = plant([['const replaced = otherFile(fid); if (replaced) { observed.replaced = true; said.replaced = true; }', 'const replaced = otherFile(fid); if (replaced) { observed.replaced = true; }']], 'sight-unsaid');
+  // RED (r10988 R3: the birth not compared): a number reused under another birth read as the same file
+  const NoBirth = plant([[' || (fid.born && Number(meta.born) > 0 && Number(meta.born) !== fid.born)));', '));']], 'no-birth-compare');
+  // RED (r10988 R3: the seconds dropped on the slab rung): its birth in ms against the ssh rung's seconds
+  const MsBirth = plant([['fid = fileIdOf(st.stat.ino, Number(st.stat.born) / 1000);', 'fid = fileIdOf(st.stat.ino, Number(st.stat.born));']], 'birth-ms');
   const Loose = plant([["    const idM = /^([1-9][0-9]{0,19}) (-1|0|[1-9][0-9]{0,15}) ([0-9]{1,16})$/.exec(String(out.split('\\n')[2] || ''));\n    const fidSsh = idM ? fileIdOf(idM[1], Number(idM[2]) > 0 && Number(idM[2]) < Number(idM[3]) ? Number(idM[2]) : 0) : null;\n",
     "    const [inoS, bornS, ctimeS] = String(out.split('\\n')[2] || '').split(' '), fidSsh = fileIdOf(inoS, Number(bornS) > 0 && Number(bornS) < Number(ctimeS) ? Number(bornS) : 0);\n"]], 'loose-third-line');
 
+  // ⑨j's three files are made HERE, at the section's start, so their change time passes their birth by the time ⑨j reads them
+  // (both rungs then say the birth) with no wait of its own — only what is left of 1.1 s, if anything
+  const projJ = path.join(home, '.claude', 'projects', '-work-identity'); fs.mkdirSync(projJ, { recursive: true });
+  const filesJ = [0, 1, 2].map((i) => { const sid = `77777777-0000-4000-9000-${String(i + 1).padStart(12, '0')}`, p = path.join(projJ, sid + '.jsonl'); fs.writeFileSync(p, ''); return { sid, p, at: Date.now() }; });
   console.log('  ⑨0 the agent\'s stat says the file\'s identity, and only gains');
   {
     const p = path.join(home, 'stat7.txt');
@@ -2253,7 +2267,8 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   {
     const SS = require(path.join(REPO, 'src/session-store.js'));
     const RW = await import(pathToFileURL(path.join(REPO, 'src/lib/reader-words.js')).href);
-    const sshDown = async () => { throw Object.assign(new Error('ssh: connect to host d7.example port 22: Connection refused'), { code: 255 }); };
+    let sshAsks = 0;
+    const sshDown = async () => { sshAsks++; throw Object.assign(new Error('ssh: connect to host d7.example port 22: Connection refused'), { code: 255 }); };
     const load = (S, sid, host) => { const sm = new S.SessionMessages({ cwd: '/work/identity', backend: 'claude', buffer: '', backendSessionId: sid, claudeSessionId: sid, host }, 'codex-zst'); const raw = sm.raw(); return { n: raw.length, notLoaded: sm.notLoaded, cause: sm.notLoadedReaderCause }; };
     const at = async (hm, hid, sid, CAP) => { try { await hm.fetchTranscript(hid, 'claude', sid, { maxBytes: CAP }); return { ok: true }; } catch (e) { return { code: e && e.code, words: String(e && e.message || e) }; } };
     const A = body7('A', 40), B = body7('B', 70), CAP = B.length - 1;
@@ -2263,17 +2278,20 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
       fs.writeFileSync(p, A); fs.utimesSync(p, 1000, 1000);
       const cache = await hm.fetchTranscript('hd7', 'claude', sid);
       replaceAt(p, B, 2000);
+      sshAsks = 0;
       const e = await at(hm, 'hd7', sid, CAP);
-      ok(e.code === 'ECOPYREPLACED' && /was replaced, and the new one is too large to fetch whole/.test(e.words || '') && !/^remote transcript too large/.test(e.words || '') && fs.readFileSync(cache).equals(A) && SS.hostUnansweredOf(sid, 'hd7') === 'replaced',
-        `LEG ⑨g (the slab rung): the refusal is TERMINAL by its own code and says the file was replaced and is too large to fetch whole (never a plain «too large»); the copy stands as it was; the fetch noted «${SS.hostUnansweredOf(sid, 'hd7')}» for that machine`, e);
+      const asked = sshAsks;
+      ok(e.code === 'ECOPYREPLACED' && asked === 0 && /was replaced, and the new one is too large to fetch whole/.test(e.words || '') && !/^remote transcript too large/.test(e.words || '') && fs.readFileSync(cache).equals(A) && SS.hostUnansweredOf(sid, 'hd7') === 'replaced',
+        `LEG ⑨g (the slab rung): the refusal is TERMINAL by its own code — the ssh rung never asked after it — and says the file was replaced and is too large to fetch whole (never a plain «too large»); the copy stands as it was; the fetch noted «${SS.hostUnansweredOf(sid, 'hd7')}» for that machine`, e);
       const l = load(SS, sid, 'hd7');
       ok(l.n > 0 && l.notLoaded === 'transcript_reader_restarting' && l.cause === 'replaced', `LEG ⑨g: the window's load DRAWS the copy (${l.n} records) TAGGED «replaced» — the page says so where it draws from it, and asks again by itself`, l);
       const sidR = sid7(), pR = path.join(proj, sidR + '.jsonl');
       fs.writeFileSync(pR, A); fs.utimesSync(pR, 1000, 1000);
       await red.fetchTranscript('hd7', 'claude', sidR);
       replaceAt(pR, B, 2000);
+      sshAsks = 0;
       const er = await at(red, 'hd7', sidR, CAP);
-      ok(verdictOf(er.ok === true && SS.hostUnansweredOf(sidR, 'hd7') === null && load(SS, sidR, 'hd7').notLoaded === null), 'RED ⑨g (the refusal not terminal): the unreachable ssh rung serves the old copy AS the answer — nothing noted, the page draws it as the file\'s', er);
+      ok(verdictOf(er.ok === true && sshAsks > 0), `RED ⑨g (the refusal not terminal): it falls to the ssh rung — asked ${sshAsks} time(s), a connect wait on a machine with none — and the fetch hands back the copy with no refusal said (r10988's must still keeps its note: «${SS.hostUnansweredOf(sidR, 'hd7')}»)`, er);
     }
     {   // the ssh rung's own refusal
       const sid = sid7(), p = path.join(proj, sid + '.jsonl');
@@ -2284,7 +2302,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
       const e = await at(hm, 'hs7', sid, CAP);
       ok(e.code === 'ECOPYREPLACED' && SS.hostUnansweredOf(sid, 'hs7') === 'replaced', `LEG ⑨g (the ssh rung): its refusal is the same, by the same code, its cause noted «replaced»`, e);
       const er = await at(red, 'hs7', sid, CAP);
-      ok(verdictOf(/^remote transcript too large/.test(er.words || '') && SS.hostUnansweredOf(sid, 'hs7') === 'unreadable'), 'RED ⑨g (a plain «too large»): the replaced file said as any file past the cap, its cause «unreadable»', er);
+      ok(verdictOf(/^remote transcript too large/.test(er.words || '') && er.code !== 'ECOPYREPLACED'), 'RED ⑨g (a plain «too large»): the replaced file said as any file past the cap, by no code of its own (its note now follows the fetch\'s own sight, r10988)', er);
     }
     {   // the load's tag and the page's words
       const M8 = mutantCopies('codex-zst-identity-load', REPO);
@@ -2317,6 +2335,100 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
     const good = await recorded(HostManager, '12 34 56');
     ok(closed.every(([, r]) => r.ino === null && r.born === null) && good.ino === '12' && good.born === 34, `LEG ⑨h: every other shape of the third line says NONE (${SHAPES.length} shapes: another count, letters, a space too many, a zero number, a minus, an error text, other digits; the probe's output is trimmed whole, so a last space never reaches it); three numbers one space apart are read (12, born 34)`, closed);
     ok(verdictOf(loose.filter(([, r]) => r.ino !== null).length >= 3), `RED ⑨h (the third line read loosely): a number read out of other shapes (${loose.filter(([, r]) => r.ino !== null).map(([s]) => JSON.stringify(s)).join(', ')})`, loose);
+  }
+
+  console.log('  ⑨i (r10988 THE MUST) a copy served without the machine answering is no answer');
+  {
+    const SS = require(path.join(REPO, 'src/session-store.js'));
+    const told = []; const off = SS.onHistoryReadable((hid) => told.push(hid));
+    const load = (sid, host) => { const sm = new SS.SessionMessages({ cwd: '/work/identity', backend: 'claude', buffer: '', backendSessionId: sid, claudeSessionId: sid, host }, 'codex-zst'); sm.raw(); return { notLoaded: sm.notLoaded, cause: sm.notLoadedReaderCause }; };
+    const at = async (hm, sid, o) => { try { await hm.fetchTranscript('hd7', 'claude', sid, o); return 'answered'; } catch (e) { return `threw ${e && e.code}`; } };
+    const A = body7('A', 40), B = body7('B', 70), CAP = B.length - 1;
+    const scene = async (HM, tag) => {   // the replaced refusal past the cap, then the machine goes away: its data plane down, its ssh refused
+      let away = false;
+      const sid = sid7(), p = path.join(proj, sid + '.jsonl');
+      const hm = slabHost(HM, `${tag}-${k7}`, { ssh: async () => { throw Object.assign(new Error('ssh: connect to host d7.example port 22: Connection refused'), { code: 255 }); } });
+      const dev = hm.deviceBounded;
+      hm.deviceBounded = async (...a) => { if (away) throw new Error('the machine does not answer'); return dev(...a); };
+      fs.writeFileSync(p, A); fs.utimesSync(p, 1000, 1000);
+      await hm.fetchTranscript('hd7', 'claude', sid);
+      replaceAt(p, B, 2000);
+      const first = await at(hm, sid, { maxBytes: CAP });
+      const drawn = load(sid, 'hd7');                                           // a page draws the copy, tagged, and waits on its history
+      told.length = 0; away = true;
+      const second = await at(hm, sid, { maxBytes: CAP });                      // the probe's catch: the kept copy, the machine not reached
+      const afterCatch = { note: SS.hostUnansweredOf(sid, 'hd7'), load: load(sid, 'hd7'), told: told.filter((x) => x === sid).length };
+      const third = await at(hm, sid, { maxBytes: CAP });                       // inside the down memo's minute
+      const afterMemo = { note: SS.hostUnansweredOf(sid, 'hd7'), load: load(sid, 'hd7'), told: told.filter((x) => x === sid).length };
+      return { first, drawn, second, third, afterCatch, afterMemo };
+    };
+    const g = await scene(HostManager, 'away');
+    const held = (s) => s.note === 'replaced' && s.load.cause === 'replaced' && s.told === 0;
+    ok(g.first === 'threw ECOPYREPLACED' && g.drawn.cause === 'replaced' && g.second === 'answered' && g.third === 'answered' && held(g.afterCatch) && held(g.afterMemo),
+      `LEG ⑨i: after the replaced refusal the machine goes away — a fetch whose probe is refused, and one inside the down memo's minute, each hand back the kept copy UNANSWERED: the note stays «replaced», the load still tagged, no page told «readable»`, g);
+    const r = await scene(Forget, 'away-red');
+    ok(verdictOf(r.afterCatch.note === null && r.afterCatch.load.cause === null && r.afterCatch.told >= 1 && r.afterMemo.note === null), `RED ⑨i (today's forget — any return read as an answer): the note gone at the first unanswered return, the waiting page told «readable», the old copy drawn untagged`, r);
+    {   // inside ONE fetch: another identity seen on the slab rung, its whole read lost, the ssh rung refused — the copy handed back TAGGED
+      const one = async (HM, tag) => {
+        let cutOn = false;
+        const sid = sid7(), p = path.join(proj, sid + '.jsonl');
+        const hm = slabHost(HM, `${tag}-${k7}`, { cut: (o) => cutOn && o === 0, ssh: async () => { throw Object.assign(new Error('ssh: connect to host d7.example port 22: Connection refused'), { code: 255 }); } });
+        fs.writeFileSync(p, A); fs.utimesSync(p, 1000, 1000);
+        const c0 = await hm.fetchTranscript('hd7', 'claude', sid);
+        replaceAt(p, B, 2000);
+        cutOn = true;
+        const got = await at(hm, sid);
+        return { got, copyOld: fs.readFileSync(c0).equals(A), note: SS.hostUnansweredOf(sid, 'hd7'), load: load(sid, 'hd7') };
+      };
+      const o = await one(HostManager, 'inone');
+      ok(o.got === 'answered' && o.copyOld && o.note === 'replaced' && o.load.cause === 'replaced', 'LEG ⑨i: inside ONE fetch — the slab rung saw another file, its whole read was lost, the ssh rung was refused: the old copy is handed back TAGGED «replaced», never as the file\'s', o);
+      const or = await one(SightUnsaid, 'inone-red');
+      ok(verdictOf(or.note === null && or.load.cause === null), 'RED ⑨i (the fetch\'s own sight not said): the old copy handed back untagged, as the file\'s', or);
+    }
+    off();
+  }
+
+  console.log('  ⑨j (r10988 R3) the birth half: one number under another birth, and a birth recorded on one rung compared on the other');
+  {
+    {   // the same number, another birth (a number reused): another file — the slab rung, its stat handed
+      const same = async (HM, tag) => {
+        const sid = sid7(), p = path.join(proj, sid + '.jsonl'), A = body7('A', 40), B = body7('B', 40);
+        let born = 1700000000000;
+        const statFn = (m) => { const s = agentStat(m); return { ...s, stat: { ...s.stat, ino: '7777', born } }; };
+        const hm = slabHost(HM, `${tag}-${k7}`, { statFn });
+        fs.writeFileSync(p, A); fs.utimesSync(p, 1000, 1000);
+        const c0 = await hm.fetchTranscript('hd7', 'claude', sid);
+        fs.writeFileSync(p, B); fs.utimesSync(p, 2000, 2000); born = 1700000500000;   // the same number, born again
+        await hm.fetchTranscript('hd7', 'claude', sid);
+        return fs.readFileSync(c0).equals(B);
+      };
+      ok(await same(HostManager, 'reborn'), 'LEG ⑨j: the SAME number under ANOTHER birth is another file — fetched whole');
+      ok(verdictOf(!(await same(NoBirth, 'reborn-red'))), 'RED ⑨j (the birth not compared): the reused number read as the same file — nothing fetched, the old bytes kept');
+    }
+    {   // a birth recorded on one rung, compared on the other — this machine's own files: the agent's stat and the probe's
+      const A = body7('A', 40), more = Buffer.from(line7('A', 40));
+      const files = filesJ;   // born at the section's start
+      const left = 1100 - (Date.now() - files[0].at); if (left > 0) await sleep(left);   // (none, as the section runs: its legs take longer)
+      for (const f of files) { fs.writeFileSync(f.p, A); fs.chmodSync(f.p, 0o640); fs.utimesSync(f.p, 1000, 1000); }   // the change time now a second past the birth
+      const cross = async (HM, tag, firstSlab, { sid, p }) => {
+        let dpDown = !firstSlab;
+        const hm = slabHost(HM, `${tag}-${k7}`, { ssh: async (h, cmd) => { asked7.push([/^cat /.test(cmd) ? 'cat' : /^tail -c \+/.test(cmd) ? 'tail' : 'probe', 0]); return sh7(cmd); } });
+        const dev = hm.deviceBounded;
+        hm.deviceBounded = async (...a) => { if (dpDown) throw new Error('the data plane is down'); return dev(...a); };
+        const c0 = await hm.fetchTranscript('hd7', 'claude', sid);
+        const rec = metaOf7(c0);
+        fs.appendFileSync(p, more); fs.utimesSync(p, 1500, 1500);
+        dpDown = firstSlab; asked7.length = 0;
+        await hm.fetchTranscript('hd7', 'claude', sid);
+        const whole = asked7.some((a) => a[0] === 'cat' || (a[0] === 'read' && a[1] === 0));
+        return { rec, whole, grew: fs.readFileSync(c0).equals(Buffer.concat([A, more])) };
+      };
+      const a = await cross(HostManager, 'cross-sd', true, files[0]), b = await cross(HostManager, 'cross-ds', false, files[1]);
+      ok(Number(a.rec.born) > 0 && Number(b.rec.born) > 0 && a.grew && !a.whole && b.grew && !b.whole,
+        `LEG ⑨j: a birth recorded on the slab rung and compared on the ssh rung, and the reverse (this machine's own file: born ${a.rec.born} s), is the same file — a growth, never a whole fetch`, { a, b });
+      const ra = await cross(MsBirth, 'cross-sd-red', true, files[2]);
+      ok(verdictOf(ra.whole), 'RED ⑨j (the seconds dropped on the slab rung): its birth in ms against the ssh rung\'s seconds — every cross-rung fetch reads «replaced», a whole fetch (past the cap a refusal for good)', ra);
+    }
   }
   ok(verdictOf(/'test-codex-zst'/.test(read('scripts/ci.mjs'))), '⑨ rides this suite\'s row in the release gate');
 }
