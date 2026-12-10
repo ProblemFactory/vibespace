@@ -1158,7 +1158,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  empty. An agent of an older release says nothing: none */
   const notReadSpans = (res, lines) => {
     if (!res || typeof res !== 'object' || (res.notRead === undefined && res.notReadMore === undefined)) return [];
-    const L = Number.isSafeInteger(lines) && lines >= 0 ? lines : 0, bad = [{ why: 'line-bound' }];   // no count known: no line is placed
+    const known = Number.isSafeInteger(lines) && lines >= 0, L = known ? lines : 0, bad = [{ why: 'line-bound' }];   // no count known: no line is placed
     const list = res.notRead, more = res.notReadMore === undefined ? 0 : res.notReadMore;
     if (!Array.isArray(list) || !Number.isSafeInteger(more) || more < 0 || (!list.length && more)) return bad;   // a count with no line said
     const out = [];
@@ -1172,6 +1172,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     let rest = beyond + Math.max(0, list.length - NOT_READ_MAX) + more;
     if (!Number.isSafeInteger(rest)) return bad;
+    // r11164 K2: where the hub knows the file's lines the count is BOUNDED AGAIN — no more lines named than a file of that many can
+    // hold: its count or, past it, the last line the agent named (a file grown after the count holds at least that many); unknown: as before
+    if (known && out.length + rest > Math.max(L, prev + 1)) return bad;
     if (!out.length && rest) { out.push({ why: 'line-bound' }); rest--; }   // none placed: one span with no place stands for the first
     if (rest) out.push({ why: 'line-bound', more: rest });
     return out;
@@ -1182,7 +1185,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       const ms = Array.isArray(res && res.matches) ? res.matches : [], last = ms.length ? ms[ms.length - 1] : null;
       const hits = ms.slice().reverse().map((m) => ({ ...(m && typeof m.key === 'string' && m.key ? { id: 'gap:' + m.key } : {}), line: Number(m && m.line), ts: Number(m && m.ts) || 0, role: (m && m.role) || null, preview: String((m && m.preview) || '') }));
       const to = gap && Number.isFinite(gap.totalLines) ? gap.totalLines : null;
-      return { hits, covered: null, notSearched: [...notReadSpans(res, to), ...(res && res.truncated && last ? [{ from: Number(last.line) + 1, to, why: 'old-way-cap' }] : [])], more: false, before: null, oldWay: true, oldRoad: 'file' };   // row B-54e3: the lines its scan passed over, then the part past its 500
+      return { hits, covered: null, notSearched: [...(res && res.truncated && last ? [{ from: Number(last.line) + 1, to, why: 'old-way-cap' }] : []), ...notReadSpans(res, to)], more: false, before: null, oldWay: true, oldRoad: 'file' };   // row B-54e3: the part past its 500 FIRST (r11164 K1: the page draws three spans — the cap's is never folded into «and N more»), then the lines its scan passed over
     }
     const res = await searchIndexed(ref, q);   // the card list: the machine's agent's, else the hub's copy read here (a «not loaded» said)
     const ms = Array.isArray(res && res.matches) ? res.matches : [];
