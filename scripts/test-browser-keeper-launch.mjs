@@ -790,6 +790,7 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
     ok(!UAr.stamped, 'RED (the open file never read off the loop) — the release\'s Chrome is never proven this hub\'s at the update; the attach update leg is red on it', UAr);
     for (const c of copiesCensus(MUU.files, MUU.dir, REPO, { label: 'r10448 attach update controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
     console.log(`  · the release keeper's whole-table reads in the attach update scene, each fenced to this run (主开发 r10773 R6): ${Object.entries(updReads).map(([k, v]) => `${k} ${v}`).join(' · ')}`);
+    ok(Object.keys(updReads).length === 4 && Object.values(updReads).every((v) => Number.isInteger(v) && v >= 0), '主开发 r11005 R6, ASSERTED: the release keeper\'s four whole-table reads (markedBrowsers, daemonRows, readChildPids, sessionIndex) are each fenced on its own modules and counted — the fence reached, its counts printed above', updReads);
   }
 }
 

@@ -1558,7 +1558,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const handStarts = new Map();
   // 主开发 r10773 MUST 1: THE OWN HAND STAMPS AT THE HAND — the moment a launch site knows the identity it started, the record carries the id
   // the hub holds AT THAT MOMENT, whatever the hub became while the launch was in flight (an answer «a copy» meanwhile included)
-  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) { handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); if (hub.id) { rec.hub = hub.id; delete rec.foreign; } } };
+  // 主开发 r11005 (R7, closed by the one line the reader named): while «a copy» is staged under this id, a launch noted meanwhile JOINS the
+  // staged records — a start that completes the staged answer stamps it too (the launch's own write carries the join)
+  function stagedJoin(rec) { const s = reg && reg.hubAnswer; if (s && s.answer === 'copy' && hub.id && s.prior === hub.id && rec.hub === hub.id && s.records && !s.records[rec.profileId]) s.records[rec.profileId] = { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime), hub: s.id, held: null }; }
+  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) { handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); if (hub.id) { rec.hub = hub.id; delete rec.foreign; } stagedJoin(rec); } };
   const byOwnHand = (rec) => { const o = rec && handStarts.get(rec.profileId); return !!o && rec.pid === o.pid && (rec.starttime == null ? null : String(rec.starttime)) === o.start; };
   const PATH_READ_MS = 2000;
   let pathsReady = Promise.resolve(), readingPaths = false;
@@ -1802,39 +1805,67 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // the person reads the true state. (5) A start that reads a staged answer completes it from what was staged (completeStagedAtLoad).
   // (d) One staging at a time: a second answer waits for the first to be staged, then REPLACES it; a replaced answer is never applied.
   const ANSWER_BOUND_MS = Number.isFinite(answerBoundMs) && answerBoundMs > 0 ? answerBoundMs : 15000;
+  const ANSWER_TELL = HMK.ANSWER_LIFE.tell;   // 主开发 r11005: every reply of this door is read from THE TABLE (hub-mark.js ANSWER_LIFE)
+  // 主开发 r11015: a word speaks only of what is on disk — «not taken yet» of THIS press's own answer, never «nothing changed» (an earlier
+  // press's staged answer may be on disk, and a start completes it); the no-doubt reply names the answer in force, or says none stands
   const ANSWER_WORDS = Object.freeze({
-    reading: 'Not taken yet: this VibeSpace is still reading which of its browsers are its own. Nothing changed; asking again is safe.',
-    writing: 'Not taken yet: the answer is being written and the storage is slow. Nothing changed; it comes into force by itself once it is written, and asking again is safe (a new answer replaces it).',
-    replaced: 'A newer answer replaced this one before it was written — the newer one is the one that counts.',
+    reading: 'Not taken yet: this answer is not written — this VibeSpace is still reading which of its browsers are its own. Asking again is safe.',
+    writing: 'Not taken yet: this answer is not written yet — the storage is slow. It comes into force by itself once it is written, and asking again is safe (a newer answer replaces it).',
+    newer: 'Not taken yet: a newer answer was given after this one and is not written yet — the storage is slow. Once it is written, the newer answer is the one in force.',
+    replaced: 'A newer answer replaced this one: that newer answer is written and is the one in force.',
+    answered: (a) => `This question is already answered: ${a === 'copy' ? '«It is a copy»' : '«It moved here»'} is written and in force.`,
+    none: 'There is no question standing about this data folder.',
   });
-  let answerTurn = Promise.resolve(), answerSeq = 0;
+  let answerTurn = Promise.resolve(), answerSeq = 0, lastInForce = null, lastStaged = null;
   async function answerHubDoubt(answer) {
     ensureLoaded();
     if (answer !== 'move' && answer !== 'copy') return { ok: false, code: 'bad_answer', error: 'the answer is «move» or «copy»' };
-    if (hub.kind !== 'doubt') return { ok: false, code: 'no_doubt', error: 'there is no question standing about this data folder' };
+    const T = ANSWER_TELL;   // 主开发 r11005: every reply of this door is read from THE TABLE (hub-mark.js ANSWER_LIFE): it speaks only of what is on disk
+    if (hub.kind !== 'doubt') return answerReply(T.answered, answer);   // in-force|press, no-question|press: the answer in force named, or none
     const deadline = now() + ANSWER_BOUND_MS;
     const turn = answerTurn.then(() => stageAnswer(answer, deadline)); answerTurn = turn.then(() => { }, () => { });
     const st = await turn;
     if (!st.ok) return st;
     const L = await rideLanding(() => applyStaged(st.token), { what: 'the person\'s answer about this data folder', timeoutMs: Math.max(1, deadline - now()) });
-    if (!L || !L.landed) return { ok: false, code: 'answer_not_written', error: ANSWER_WORDS.writing };
-    if (!L.value || L.value.state !== 'applied') return { ok: false, code: 'answer_replaced', error: ANSWER_WORDS.replaced };
-    const released = L.value.released || [];
-    try { if (released.length) await adoptAll(new Set(released)); } finally { commit(); notify(); }
-    return { ok: true, kind: hub.kind, ...(answer === 'copy' ? { id: hub.id } : {}), released: released.length };
+    if (!L || !L.landed) return answerReply(T.notWritten, answer);   // writing|bound — its step stays registered: a late landing does its whole tail
+    if (L.value && L.value.state === 'applied') { try { await L.value.tail; } catch { /* the tail says its own failures */ } return answerReply(T.taken, answer, L.value); }   // writing|landing
+    // replaced|landing (主开发 r11005 THE MUST): a newer answer was staged over this one — NOTHING is said of it until THE NEWER ONE's OWN
+    // LANDING (the registry as it is now, under the remaining bound): then «replaced», or «taken» when the newer one is the same answer
+    for (;;) {
+      // 主开发 r11015: LOOK FIRST, then ride — the newest staging in force is on disk (its step rides its own landing); one write may have
+      // carried both stagings, and the next write is no fact of this answer
+      if (lastInForce && lastInForce.token === lastStaged) return lastInForce.answer === answer ? answerReply(T.taken, answer, lastInForce) : answerReply(T.replaced, answer);
+      if (now() >= deadline) return answerReply(T.notWritten, answer, { newer: true });
+      const N = await rideLanding(() => true, { what: 'the newer answer about this data folder', timeoutMs: Math.max(1, deadline - now()) });
+      if (!N || !N.landed) return answerReply(T.notWritten, answer, { newer: true });   // replaced|bound: never «replaced» before the newer one is on disk
+      await new Promise((r) => setImmediate(r));   // the newest one's own step still to run at its landing: look again
+    }
   }
+  /** a reply, by the table's code — its words what is on disk now (ANSWER_WORDS). 主开发 r11015: the no-doubt reply names the answer in
+   *  force in this life (`answered`), or says no question stands (null); «not taken yet» speaks of this press's own answer (`newer`: a
+   *  newer answer given after it, not written yet) */
+  function answerReply(code, answer, v = null) {
+    if (code === 'ok') return { ok: true, kind: hub.kind, ...(answer === 'copy' ? { id: hub.id } : {}), released: v && Array.isArray(v.released) ? v.released.length : 0 };
+    if (code === 'no_doubt') { const a = lastInForce ? lastInForce.answer : null; return { ok: false, code, answered: a, error: a ? ANSWER_WORDS.answered(a) : ANSWER_WORDS.none }; }
+    if (code === 'answer_not_written' && v && v.newer) return { ok: false, code, newer: true, error: ANSWER_WORDS.newer };
+    return { ok: false, code, error: code === 'answer_replaced' ? ANSWER_WORDS.replaced : code === 'answer_still_reading' ? ANSWER_WORDS.reading : ANSWER_WORDS.writing };
+  }
+  /** the step's TAIL (主开发 r11005: a late landing does its whole tail) — what came out of a hold asked, committed, every page told: run
+   *  from the landing itself, whether or not a press still waits */
+  async function answerTail(released) { try { if (released.length) await adoptAll(new Set(released)); } finally { commit(); notify(); } }
   /** (1) + (2): the reads with the hub untouched, then THE ANSWER STAGED — per record it decides (by its identity) that record's result by
    *  THE ONE VERDICT under the state the answer gives (recordProof, told the reads are over); written, never in force here */
   async function stageAnswer(answer, deadline) {
-    if (hub.kind !== 'doubt') return { ok: false, code: 'no_doubt', error: 'there is no question standing about this data folder' };
+    const T = ANSWER_TELL;   // 主开发 r11015: every reply of the door through the table's reply
+    if (hub.kind !== 'doubt') return answerReply(T.answered, answer);
     const facts = hubFactsOf();
     const pending = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending' && !underPersonsEnd(r)).map((r) => [r, heldProbe(r)]);
     let timer = null;
     const reads = Promise.all(pending.filter(([, p]) => Number.isInteger(p.pid)).map(([, p]) => readPathOf(p.pid, p.launch, facts, p.starttime)));
     const closed = await Promise.race([reads.then(() => true, () => true), new Promise((r) => { timer = setTimeout(() => r(false), Math.max(1, deadline - now())); if (timer && timer.unref) timer.unref(); })]);
     if (timer) clearTimeout(timer);
-    if (!closed) return { ok: false, code: 'answer_still_reading', error: ANSWER_WORDS.reading };
-    if (hub.kind !== 'doubt') return { ok: false, code: 'no_doubt', error: 'there is no question standing about this data folder' };   // an earlier answer came into force meanwhile
+    if (hub.kind !== 'doubt') return answerReply(T.answered, answer);   // an earlier answer came into force meanwhile: named, as on disk
+    if (!closed) return answerReply(T.reading, answer);   // reading|bound: of this answer only
     const old = hub.id, id = answer === 'copy' ? HMK.mintHubId() : old, prior = answer === 'copy' ? old : (hub.priorId || null);
     const records = {};
     for (const [rec, p] of pending) {
@@ -1845,7 +1876,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     for (const rec of Object.values(reg.browsers)) if (answer === 'copy' && rec && rec.hub === old && !rec.held && byOwnHand(rec)) records[rec.profileId] = { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime), hub: id, held: null };   // the own hand (r10631 (1)): this life's launches take the answer's id
     const token = `${Date.now().toString(36)}-${(++answerSeq).toString(36)}`;
     reg.hubAnswer = { token, answer, id, prior, here: hub.here, from: answer === 'copy' ? (hub.oldPath || null) : null, at: now(), records };
-    dirty = true; commit();
+    lastStaged = token; dirty = true; commit();
     hubSay(`answer-staged:${token}`, `the person answered «${answer === 'move' ? 'a move' : 'a copy'}»: staged in the registry (${Object.keys(records).length} record(s) decided) — in force once it is written`);
     return { ok: true, token };
   }
@@ -1866,22 +1897,28 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (!rec || underPersonsEnd(rec)) continue;
       const cur = rec.held ? { pid: rec.held.pid, start: rec.held.starttime } : { pid: rec.pid, start: rec.starttime };
       if (r.pid != null && (cur.pid !== r.pid || String(cur.start == null ? '' : cur.start) !== String(r.start == null ? '' : r.start))) continue;   // another identity since: judged by the next load as any record
+      const wasHeld = !!rec.held;   // 主开发 r11005 REQUIRED: AN ANSWER NEVER ENDS A BROWSER — only what CAME OUT OF A HOLD is asked; this hub's own are restamped, left alone
       if (rec.held && rec.held.whose === 'pending') releaseHeldRecord(rec);
       delete rec.foreign;
       if (r.held) { if (!rec.held) HMK.holdRecord(rec, { why: r.held.why, whose: r.held.whose, other: r.held.other || null, at: now() }); }
-      else { if (r.hub) rec.hub = r.hub; if (!rec.held) released.push(profileId); }
+      else { if (r.hub) rec.hub = r.hub; if (wasHeld && !rec.held) released.push(profileId); }
     }
     if (!atLoad && old && old !== s.id) for (const rec of Object.values(reg.browsers)) if (rec && rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = s.id; delete rec.foreign; }   // the own hand, to its end: a launch since the staging
     delete reg.hubAnswer; dirty = true;
-    doubtItemDone(old);
+    doubtItemDone(atLoad ? (s.answer === 'copy' ? s.prior : s.id) : old);   // the question's own id (at a start hub.id is the answer's already)
+    lastInForce = { token: s.token, answer: s.answer, released };
     hubSay(`answer-in-force:${s.token}`, `the person's answer «${s.answer === 'move' ? 'a move' : 'a copy'}» is IN FORCE${atLoad ? ' (completed at this start from what was staged)' : ''}: this VibeSpace holds ${s.id}; ${released.length} browser record(s) its own by the answer's verdict`);
-    return { state: 'applied', released };
+    const tail = atLoad ? Promise.resolve() : Promise.resolve().then(() => answerTail(released));   // at a start the boot's own adoption, after its facts
+    return { state: 'applied', released, tail };
   }
   /** (5), its first half: the id file and the claim of a staged answer, before the hub's verdict reads them — only this place's own staged
    *  answer (a copy of this folder carrying another place's is never completed here: dropped at the read below) */
   function stagedIdFirst(s) {
     let here = dataDir; try { here = fs.realpathSync(dataDir); } catch { /* the path as handed */ }
     if (!s || s.here !== here) return;
+    // 主开发 r11005: only over the id it was staged under — a folder that took another id since is never written back (the start drops it, said)
+    const cur = HMK.idDocOf(HMK.readSmallSync(HMK.idFileOf(CONFIG_DIR))), under = s.answer === 'copy' ? [s.prior, s.id] : [s.id];
+    if (!cur || !under.includes(cur.id)) return;
     writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) });
     hub.id = s.id; hub.here = here; makeClaim(); hub.id = null;
   }
@@ -1889,15 +1926,31 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  is; whether its browser still lives is judged by this start's ordinary facts (the proof and the reconcile), as for any record */
   function completeStagedAtLoad() {
     const s = reg.hubAnswer;
-    if (s && s.here === hub.here && hub.kind === 'mine' && hub.id === s.id) { applyStaged(null, { atLoad: true }); return; }
-    if (s && s.here !== hub.here) { delete reg.hubAnswer; dirty = true; hubSay('answer-not-here', `a staged answer of the data folder at ${s.here} was carried here (a copy of it): never completed here, dropped`); }
+    if (!s) return;
+    if (s.here === hub.here && hub.kind === 'mine' && hub.id === s.id) { applyStaged(null, { atLoad: true }); return; }
+    // 主开发 r11005: a staged answer a start can neither complete nor drop is DROPPED, said — carried by a copy to another place, or refused by
+    // this load's verdict (the claim held by another, the id file moved on): never written back at a later start
+    delete reg.hubAnswer; dirty = true;
+    hubSay(`answer-dropped:${s.token}`, s.here !== hub.here ? `a staged answer of the data folder at ${s.here} was carried here (a copy of it): never completed here, dropped` : `a staged answer «${s.answer === 'move' ? 'a move' : 'a copy'}» could not be completed at this start (this data folder reads «${hub.kind}» with ${hub.id || 'no id'}): dropped — the doubt, if it stands, asks again`);
   }
-  /** the doubt's For-you item, done once the answer is in force (its press may have read «not taken yet») */
-  function doubtItemDone(oldId) {
-    if (!oldId || !userTodos || typeof userTodos.idsWhere !== 'function' || typeof userTodos.setStatus !== 'function') return;
-    if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) { userTodos.whenRead(() => doubtItemDone(oldId), 'the doubt\'s item, done by its answer'); return; }   // For you held unread: done at its read
-    const key = `browser-hub-doubt:${oldId}`;
-    try { for (const id of userTodos.idsWhere((i) => i && i.status === 'open' && i.itemKey === key)) userTodos.setStatus(id, 'done', 'browser'); } catch (e) { log.warn?.(`[browser] the doubt's For-you item could not be marked done (${e && e.message}) — it stays open; a press on it answers that there is no question standing`); }
+  /** the doubt's For-you item, done once the answer is in force (its press may have read «not taken yet») — or, with `ended` (主开发
+   *  r11015), every open question of the doubt closed because THE DOUBT ENDED WITHOUT AN ANSWER, said in its own word */
+  function doubtItemDone(oldId, { ended = null } = {}) {
+    if ((!oldId && !ended) || !userTodos || typeof userTodos.idsWhere !== 'function' || typeof userTodos.setStatus !== 'function') return;
+    if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) { userTodos.whenRead(() => doubtItemDone(oldId, { ended }), ended ? 'the doubt\'s question, closed as its doubt ended' : 'the doubt\'s item, done by its answer'); return; }   // For you held unread: done at its read
+    const key = `browser-hub-doubt:${oldId}`, ofIt = (i) => (ended ? typeof i.itemKey === 'string' && i.itemKey.startsWith('browser-hub-doubt:') : i.itemKey === key);
+    try {
+      const ids = userTodos.idsWhere((i) => i && i.status === 'open' && ofIt(i));
+      for (const id of ids) userTodos.setStatus(id, 'done', 'browser');
+      if (ended && ids.length) hubSay('doubt-ended', `THE DOUBT ENDED WITHOUT AN ANSWER: ${ended} — its question in For you is closed (nothing was answered; no answer is in force)`);
+    } catch (e) { log.warn?.(`[browser] the doubt's For-you item could not be marked done (${e && e.message}) — it stays open; a press on it answers that there is no question standing`); }
+  }
+  /** 主开发 r11015: A QUESTION THAT OUTLIVES ITS DOUBT IS CLOSED WHEN THE DOUBT ENDS — a start that reads this data folder settled (back on
+   *  its own path, its old place gone, or a copy by its load), no answer completed at it, closes the doubt's open question, said in its own
+   *  word (never an answer's words). The away keeps it: its old place is not read yet */
+  function doubtEndedAtStart() {
+    if ((hub.kind !== 'mine' && hub.kind !== 'copy') || lastInForce) return;   // the doubt or the away stands; or the answer's own step closed it
+    doubtItemDone(null, { ended: hub.kind === 'copy' ? `this data folder is a copy of the VibeSpace at ${hub.copiedFrom || '?'}, which runs` : hub.movedFrom ? `its old place ${hub.movedFrom} no longer holds its mark: it moved here` : 'this data folder reads its own mark at its own path again' });
   }
   /** THE PERSON's END of a record set aside (r9826 (4): a person can always end their own browser) — the owner's press only, behind its
    *  confirm: what the held field names, each by pid + start checked again; nothing else. → {ok, ended: [{pid, result}]} */
@@ -10714,6 +10767,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // its read r3 (S7): what restored conversations owe is judged FIRST — before the reconcile and the adoption
     if (owedPins.size) { try { judgeOwedPins(); } catch (e) { log.warn?.(`[browser] the pins restored conversations owed: ${e && e.message}`); } }
     if (hub.kind === 'away') { try { await settleAway(); } catch (e) { log.warn?.(`[browser] the old place's read failed: ${e && e.message}`); } }   // row B-456e U1: before the reconcile
+    doubtEndedAtStart();   // 主开发 r11015: a question that outlived its doubt is closed when the doubt ends (said in its own word)
     await pathsReady;   // 主开发 r10448: the path reads a record's proof waits on, before the reconcile and the adoption
     const r = reconcile({ graceMs: 0 });
     await r.retired;

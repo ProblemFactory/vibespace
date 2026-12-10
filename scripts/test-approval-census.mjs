@@ -300,7 +300,7 @@ const ROWS = [
   { id: 'browser-hub-doubt', surface: 'the doubt about this data folder — "Did VibeSpace move here from <old>, or is this a copy?" (row B-456e U1: It moved here / It is a copy in For you)',
     doors: [['A', 'src/server/browser-keeper.js', /^browser-hub-doubt$/]],
     a: [pin('src/server/browser-keeper.js', /const itemKey = `browser-hub-doubt:\$\{hub\.id\}`;/, 'the item IS this data folder\'s ONE doubt (its key: the hub\'s mark) — filed once, it stands across restarts until answered')],
-    b: [pin('src/server/browser-keeper.js', /if \(hub\.kind !== 'doubt'\) return \{ ok: false, code: 'no_doubt',/, 'a press answers only a doubt that still stands — the keeper\'s own state at the press, never the item\'s words')],
+    b: [pin('src/server/browser-keeper.js', /if \(hub\.kind !== 'doubt'\) return answerReply\(T\.answered, answer\);/, 'a press answers only a doubt that still stands — the keeper\'s own state at the press, never the item\'s words (主开发 r11015: its reply through the table\'s reply, the answer in force named or none)')],
     c: [pin('src/foryou-actions.js', /\{ type: 'browser-hub-doubt', identity: null, producer: 'src\/server\/browser-keeper\.js',/, 'THE registry row: one producer, its two declared buttons (move / copy — door hub-mark)')],
     d: [pin('src/browser-profiles.js', /function hubDoubtItem\(\{ oldPath = '', here = '' \} = \{\}\) \{/, 'no agent wrote words here: the item names the other data folder (the claim\'s path, read by the keeper) and nothing else')],
     gate: [['scripts/test-hub-mark.mjs', 'THE DOUBT'], ['scripts/test-hub-mark.mjs', '«IT IS A COPY»'], ['scripts/test-hub-mark.mjs', '«IT MOVED HERE»']] },

@@ -1191,7 +1191,7 @@ async function walkCell(cell, Kmod = K, hooks = {}) {
     if (cell.starter === 'unanswered' || cell.starter === 'read-late') walkSPK.setRoots([walkStore], {});   // r10783: read-late's read refused at the first load
     W = await walkSetup(cell, Kmod);
     if (typeof hooks.afterSetup === 'function') hooks.afterSetup(W);   // 主开发 r10982 (2): a red copy's held writer from the cell's boot on — its setup's own files land first
-    const opts = walkOpts(cell.road, ends, W), ns = `vs-${W.P.id}`;
+    const opts = { ...walkOpts(cell.road, ends, W), ...(hooks.opts || {}) }, ns = `vs-${W.P.id}`;   // 主开发 r11005: a paired green's own bound
     const c0 = laws.includes('A6') ? fake.calls().length : 0;
     k = mk(Kmod, W.Dh, opts);
     if (cell.starter === 'this-life' || cell.starter === 'in-flight') await k._facts.probeVersion();
@@ -1289,7 +1289,7 @@ const walkRules = [
   [(c) => c.starter === 'in-flight' && !/^copy/.test(c.next), 'in the doubt with no answer, or the answer «mine» (the id kept), a launch in flight lands with the id it started with — the this-life·doubt row', 'noteHandStart (browser-keeper.js): the stamp at the hand'],
   [(c) => RO(c) && (c.kind === 'new' || c.kind === 'moved'), 'a readers\' row in a NEW or plainly MOVED folder: the hub is «mine» from its load — the mine·load row', 'proveRecords({ load }) → recordProof (hub-mark.js), the settled branch (at every load a hold carried in is judged again, 主开发 r10783)'],
   [(c) => RO(c) && (c.kind === 'away' || (c.kind === 'doubt' && (c.next === 'load' || c.next === 'restart'))), 'a readers\' row under the away or the doubt before an answer: held pending before any read — the release row of that kind', 'proveRecords({ load }) → recordProof (hub-mark.js): unsettled ⇒ pending (at every load a hold carried in is judged again, 主开发 r10783)'],
-  [(c) => RO(c) && c.kind === 'doubt' && c.next.startsWith('move'), 'a readers\' row after the answer «mine»: proven again under «mine» — the mine·load row', 'answerHubDoubt(move) → releasePending → proveRecords → recordProof (settled); at the restart proveRecords({ load }) → recordProof (at every load a hold carried in is judged again, 主开发 r10783)'],
+  [(c) => RO(c) && c.kind === 'doubt' && c.next.startsWith('move'), 'a readers\' row after the answer «mine»: proven again under «mine» — the mine·load row', 'stageAnswer → recordProof (settled) → applyStaged at its landing; at the restart proveRecords({ load }) → recordProof (at every load a hold carried in is judged again, 主开发 r10783)'],
   [(c) => RO(c) && c.kind === 'doubt' && c.next === 'copy+restart', 'a readers\' row after «a copy» and a restart: the prior id kept, the same function — the doubt·copy row', 'proveRecords({ load }) → recordProof → copyFactsProof (at every load a hold carried in is judged again, 主开发 r10783)'],
   [(c) => RO(c) && c.next === 'restart', 'a readers\' row at the next load: the same record, the same function — the load row of that kind', 'proveRecords({ load }) → recordProof (at every load a hold carried in is judged again, 主开发 r10783)'],
   // 主开发 r10783: THE EVIDENCE-FLIP ROWS are built where the two loads' evidence differs: «mine» and a copy at a restart, the doubt's answers then
@@ -1302,7 +1302,7 @@ const walkRules = [
   [(c) => c.starter === 'earlier-id' && c.kind === 'new', '«new» is a folder that never held an id: no record of it carries this folder\'s id (a record stamped with an id this folder never held is the another·new row)', 'hubVerdict (hub-mark.js)'],
   [(c) => c.starter === 'earlier-id' && c.kind === 'moved', 'stamped with this id, a record of a plainly moved folder is proven by its stamp exactly as under «mine» (the earlier-id·mine row)', 'recordProof (hub-mark.js): stamped with this hub'],
   [(c) => c.starter === 'another' && c.kind === 'moved', 'a plainly moved folder is «mine» from its load: another folder\'s record there is the another·mine row', 'recordProof (hub-mark.js) under «mine»'],
-  [(c) => c.starter === 'another' && c.kind === 'doubt' && c.next.startsWith('move'), 'the answer «mine» says this folder MOVED from O: a process naming O is then this folder\'s own earlier life at its old place, never another folder\'s — the person\'s word is the truth the leg builds (the earlier-id·doubt·move row)', 'answerHubDoubt(move) → releasePending → proveRecords → recordProof'],
+  [(c) => c.starter === 'another' && c.kind === 'doubt' && c.next.startsWith('move'), 'the answer «mine» says this folder MOVED from O: a process naming O is then this folder\'s own earlier life at its old place, never another folder\'s — the person\'s word is the truth the leg builds (the earlier-id·doubt·move row)', 'stageAnswer → recordProof (settled) → applyStaged at its landing'],
   [(c) => c.starter === 'nobody' && c.next !== 'load', 'nothing alive: a restart or an answer reads the same dead record again — the load row', 'recordProof (hub-mark.js): its first line (nothing alive)'],
   [(c) => c.starter === 'nobody' && (c.kind === 'new' || c.kind === 'moved'), 'a dead record under «new» or a plain move is the «mine» row: the hub is «mine» after its load and nothing alive is proven', 'recordProof (hub-mark.js): its first line (nothing alive)'],
   [(c) => c.kind === 'doubt' && c.next === 'restart' && ['earlier-id', 'release', 'another'].includes(c.starter), 'the doubt again: a record an earlier life left is held pending at EVERY load until the person answers — the load row', 'proveRecords({ load }) → recordProof (hub-mark.js): unsettled ⇒ pending (at every load a hold carried in is judged again, 主开发 r10783)'],
@@ -1310,7 +1310,7 @@ const walkRules = [
   [(c) => c.next === 'restart' && ['mine', 'new', 'away', 'moved'].includes(c.kind) && ['earlier-id', 'release', 'another'].includes(c.starter), 'a restart reads the record again by the one verdict: what the load proved by the stamp written then, what it held judged again over the same facts (a «new» folder is «mine» from its first load, a move is proven once, the away stays unresolved) — the load row', 'proveRecords({ load }) → recordProof (at every load a hold carried in is judged again, 主开发 r10783)'],
   [(c) => c.starter === 'earlier-id' && c.kind === 'copy' && c.next === 'restart', 'the copy restarts «mine», the id it shared kept as prior in its id file: what its load proved it reads by the stamp written then, what it held (the limit\'s, on the driver road) it judges again by the same function — the load row', 'proveRecords({ load }) → recordProof (copyFactsProof; or the stamp its load wrote) (at every load a hold carried in is judged again, 主开发 r10783)'],
 ];
-const walkCollapsed = new Map(), walkPlan = [];
+const walkCollapsed = new Map(), walkPlan = [], walkAnswerCells = [];   // 主开发 r11005: the walk's answer cells, a leg of the staged answer's table
 for (const c of walkAll) { const r = walkRules.find(([when]) => when(c)); if (!r) { walkPlan.push(c); continue; } const key = `${r[1]} [both cells pass through: ${r[2]}]`; if (!walkCollapsed.has(key)) walkCollapsed.set(key, []); walkCollapsed.get(key).push(walkName(c)); }
 await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const t0 = Date.now(), nCollapsed = [...walkCollapsed.values()].reduce((s, l) => s + l.length, 0);
@@ -1320,7 +1320,8 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const walkLimit = walkPlan.filter(walkLimitClass);
   console.log(`  · walk, THE LIMIT's NAMED CLASS (主开发 r10639): ${walkLimit.length} cell(s) whose truth is «this folder's hub started it» and whose evidence equals THE LIMIT's — judged by the third predicate, the first narrowed by name: ${walkLimit.map(walkName).join(', ')}`);
   let judged = 0, red = 0; const hJudged = [], hBoth = [];
-  for (const c of walkPlan) { const o = await walkCell(c); judged++; if (!walkOk(c, o)) red++; if (walkLawsOf(c).includes('H')) hJudged.push(walkName(c)); if (o.hBoth) hBoth.push(walkName(c)); }
+  walkAnswerCells.length = 0;
+  for (const c of walkPlan) { const o = await walkCell(c); judged++; if (!walkOk(c, o)) red++; if (walkLawsOf(c).includes('H')) hJudged.push(walkName(c)); if (o.hBoth) hBoth.push(walkName(c)); if (c.kind === 'doubt' && /copy|move/.test(c.next)) walkAnswerCells.push({ cell: walkName(c), green: o.fails.length === 0 }); }
   // 主开发 r10783 LAW H's READING: judged in every cell with a restart; it BITES where a hold stood on both sides of the restart with the same
   // whose, folder and reason — those cells named, and their count never 0 (a law judged only where it cannot fail is no reading)
   console.log(`  · 主开发 r10783 LAW H: judged in ${hJudged.length} cells with a restart; a hold stood on both sides (the same whose, folder and reason) in ${hBoth.length}, its time and words kept in each that is green: ${hBoth.join(', ')}`);
@@ -1353,7 +1354,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   ok((Rc.fails.includes('T1') || Rc.fails.includes('T3')) && !Rc.fails.includes('K0') && !Rc.fails.includes('X'), 'RED (c), r10448 M2 (the time clause restored) — the walk\'s cell driver·release·new·load: the release\'s own browser is held at the update (T1 / T3 red)', Rc);
   // RED (d), r10773 MUST 1: THIS TIP's note (the identity noted, no stamp at the hand) — a launch in flight across «a copy» lands with the shared
   // id: the same run's own hub does not own it, and at the restart it is held «not proven», its door refused (T3) with T1 held
-  const walkNoStamp = MU.load('src/server/browser-keeper.js', anchored(kSrc, '  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) { handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); if (hub.id) { rec.hub = hub.id; delete rec.foreign; } } };', '  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); };   /* RED (主开发 r10773 THE WALK): no stamp at the hand */', 'the stamp at the hand'), 'walk-no-stamp');
+  const walkNoStamp = MU.load('src/server/browser-keeper.js', anchored(kSrc, '  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) { handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); if (hub.id) { rec.hub = hub.id; delete rec.foreign; } stagedJoin(rec); } };', '  const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) { handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); stagedJoin(rec); } };   /* RED (主开发 r10773 THE WALK): no stamp at the hand */', 'the stamp at the hand'), 'walk-no-stamp');
   const Rd = await walkCell({ road: 'driver', starter: 'in-flight', kind: 'doubt', next: 'copy+restart' }, walkNoStamp);
   ok(Rd.fails.includes('T3') && !Rd.fails.includes('T1') && !Rd.fails.includes('K0') && !Rd.fails.includes('X'), 'RED (d), r10773 MUST 1 (the note without the stamp at the hand, as the tip before stood) — the walk\'s cell driver·in-flight·doubt·copy+restart: T3 red (the launch in flight across «a copy» kept the shared id; at the restart it is set aside, its door refused) with T1 held (its words «not proven»)', Rd);
   // RED (e), 主开发 r10783: THE OLD HELD BRANCH — a live hold kept at the load, never judged again: read-late's hold (its read refused at the
@@ -1403,17 +1404,17 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
     return {
       q,
       landOnly: () => landQueued(),
-      stepNow: () => { for (const l of q.lands.splice(0)) { let v = null; try { v = l.step(); } catch { v = { state: 'threw' }; } l.settle({ landed: true, value: v }); } },
+      stepNow: (n = Infinity) => { for (const l of q.lands.splice(0, n)) { let v = null; try { v = l.step(); } catch { v = { state: 'threw' }; } l.settle({ landed: true, value: v }); } },
       release: () => { Object.assign(W0, keep); landQueued(); for (const l of q.lands.splice(0)) keep.afterLanding.call(W0, l.f, l.step, { ...l.o, timeoutMs: null }).then(l.settle); },
       restore: () => { Object.assign(W0, keep); },
     };
   };
   const ANSWER_MS = 1500;   // the legs' own bound (answerBoundMs), never the product's 15 s
-  const answerScene = async (Kmod = K) => {
+  const answerScene = async (Kmod = K, extra = {}) => {
     const W = await walkSetup({ road: 'attach', starter: 'read-lost', kind: 'doubt', next: 'load' }, Kmod), ends = [];
-    const opts = { ...walkOpts('attach', ends, W), answerBoundMs: ANSWER_MS };
+    const told = { n: 0 }, opts = { ...walkOpts('attach', ends, W), answerBoundMs: ANSWER_MS, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') told.n++; }, ...extra };
     const k = mk(Kmod, W.Dh, opts); await k.boot();
-    return { W, ends, opts, k, kind0: k.hubMark().kind, id0: k.hubMark().id, make: (M) => mk(M, W.Dh, opts) };
+    return { W, ends, opts, k, kind0: k.hubMark().kind, id0: k.hubMark().id, make: (M) => mk(M, W.Dh, opts), casts: () => told.n };
   };
   const sceneEnd = (S, ...more) => {
     for (const k of [S.k, ...more]) { try { if (k) { for (const x of walkIds(k._reg().browsers[S.W.P.id])) walkKill(x.pid, x.start); k.shutdown(); } } catch { } }
@@ -1422,9 +1423,15 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   // 主开发 r10908 / r10910 (1): EVERY WAIT OF THESE LEGS ENDS ON ITS FACT under ONE named bound — a staged answer (a new token in the
   // registry), a browser read ended — and a scene whose fact did not come is NOT FORMED by name (below), never judged
   const LEG_LOOK_MS = 3000;
-  const untilFact = async (fact, ms = LEG_LOOK_MS) => { const end = Date.now() + ms; for (;;) { const v = fact(); if (v) return v; if (Date.now() >= end) return null; await sleep(10); } };
+  let waitsRanOut = 0, waitsSeen = { objs: null, n: 0 };   // 主开发 r11042 (3): a NOT FORMED line names a bound only where a wait ran out
+  const untilFact = async (fact, ms = LEG_LOOK_MS) => { const end = Date.now() + ms; for (;;) { const v = fact(); if (v) return v; if (Date.now() >= end) { waitsRanOut++; return null; } await sleep(10); } };
   const stagedOf = (k, prev = null) => untilFact(() => { const st = k._reg().hubAnswer; return st && st.token !== prev ? st : null; });
-  const formedOr = (name, ...os) => { const nf = os.filter((o) => !o || !o.formed); if (nf.length) ok(false, `NOT FORMED: ${name} — its scene's fact did not come inside LEG_LOOK_MS (${LEG_LOOK_MS} ms); nothing is judged of a scene that was not built`, nf); return !nf.length; };
+  const formedOr = (name, ...os) => {
+    if (!(waitsSeen.objs && waitsSeen.objs.length === os.length && os.every((o, i) => o === waitsSeen.objs[i]))) { waitsSeen = { objs: os, n: waitsRanOut }; waitsRanOut = 0; }   // the waits of THESE scenes
+    const nf = os.filter((o) => !o || !o.formed);
+    if (nf.length) ok(false, `NOT FORMED: ${name} — the scene is not the scene it says (what it read is below); nothing is judged of a scene that was not built — ${waitsSeen.n ? `a wait for its fact ran out at LEG_LOOK_MS (${LEG_LOOK_MS} ms), ${waitsSeen.n} time(s)` : 'no wait ran out: it read what the scene\'s own steps left, as it stood'}`, nf);
+    return !nf.length;
+  };
   const doorOf = async (k, id) => { try { await k.start(id); return 'started'; } catch (e) { return (e && e.code) || String(e); } };
   const recOf = (k, S) => { const r = k._reg().browsers[S.W.P.id] || null; return r ? { hub: r.hub || null, held: r.held ? r.held.whose : null, state: r.state || null, pid: r.pid || (r.held && r.held.pid) || null } : null; };
   // (a) A STAGED ANSWER IS SEEN BY NO DOOR: while it waits for its landing (a held writer), the hub reads «the doubt», the record stays held
@@ -1456,7 +1463,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
     return { files, fns: [...fns].sort() };
   };
   const AR = answerReaders(srcTexts);
-  ok(JSON.stringify(AR.files) === JSON.stringify(['src/browser-profiles.js', 'src/server/browser-keeper.js']) && JSON.stringify(AR.fns) === JSON.stringify(['applyStaged', 'completeStagedAtLoad', 'loadFrom', 'stageAnswer']), '主开发 r10882 (a) THE READERS OF A STAGED ANSWER, by census over src/: the registry\'s shape (browser-profiles.js) and the keeper\'s answer alone — its staging, its step into force, a start\'s completion and the read that finds it', AR);
+  ok(JSON.stringify(AR.files) === JSON.stringify(['src/browser-profiles.js', 'src/server/browser-keeper.js']) && JSON.stringify(AR.fns) === JSON.stringify(['applyStaged', 'completeStagedAtLoad', 'loadFrom', 'stageAnswer', 'stagedJoin']), '主开发 r10882 (a) THE READERS OF A STAGED ANSWER, by census over src/: the registry\'s shape (browser-profiles.js) and the keeper\'s answer alone — its staging, its step into force, a start\'s completion, the read that finds it and the launch that joins it (R7, r11005)', AR);
   const ARp = answerReaders({ ...srcTexts, 'src/server/browser-keeper.js': anchored(kSrc, '  function releaseHeldRecord(rec) {', '  function zzPeek() { return reg.hubAnswer; }\n  function releaseHeldRecord(rec) {', 'a reader planted') });
   ok(ARp.fns.includes('zzPeek'), 'CONTROL (planted in a copy\'s text): a new reader of a staged answer is red by name', ARp);
   const ARo = answerReaders({ ...srcTexts, 'src/lib/user-todos-row.js': (srcTexts['src/lib/user-todos-row.js'] || '') + '\nexport const zzStaged = (reg) => reg.hubAnswer;\n' });
@@ -1536,7 +1543,262 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const replyFirst = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    const L = await rideLanding(() => applyStaged(st.token), { what: 'the person\\'s answer about this data folder', timeoutMs: Math.max(1, deadline - now()) });", "    const L = { landed: true, value: applyStaged(st.token) };   /* RED (主开发 r10879): the reply before the landing */", 'the answer rides its landing'), 'answer-reply-first');
   { let Hi = null, Ri = null;
     try { Ri = await walkCell({ road: 'attach', starter: 'read-lost', kind: 'doubt', next: 'move+restart' }, replyFirst, { afterSetup: () => { Hi = holdWriter(); } }); } finally { if (Hi) Hi.restore(); }
-    ok(!!Ri && Ri.fails.includes('T3') && !Ri.fails.includes('T1') && !Ri.fails.includes('K0') && !Ri.fails.includes('X'), 'RED (i), 主开发 r10879: this tip\'s order (the reply before the landing) under a HELD writer — the walk\'s cell attach·read-lost·doubt·move+restart: T3 red (acknowledged, never on disk: at the restart the person\'s own browser is held, its door refused) with T1 held', Ri); }
+    let Gi = null; Hi = null;
+    try { Gi = await walkCell({ road: 'attach', starter: 'read-lost', kind: 'doubt', next: 'move+restart' }, K, { afterSetup: () => { Hi = holdWriter(); }, opts: { answerBoundMs: ANSWER_MS } }); } finally { if (Hi) Hi.restore(); }
+    ok(!!Ri && Ri['answer move'] === 'ok' && Ri.fails.includes('T3') && !Ri.fails.includes('T1') && !Ri.fails.includes('K0') && !Ri.fails.includes('X') && !!Gi && Gi['answer move'] === 'answer_not_written' && !!Gi.rec && !!Gi.rec.held && Gi.rec.held.whose === 'pending' && !Gi.fails.includes('X'),
+      'RED (i), 主开发 r10879 / r11005: this tip\'s order (the reply before the landing) under a HELD writer — the walk\'s cell attach·read-lost·doubt·move+restart: told «taken» with nothing on disk, and at the restart T3 red (the person\'s own browser held, its door refused) with T1 held — beside its PAIRED GREEN on the same cell under the same held writer: «not taken yet … being written», the record still held «pending»', { Ri, Gi }); }
+
+  // ── 主开发 r11005: THE STAGED ANSWER's LIFE, ONE CLOSED TABLE (src/hub-mark.js ANSWER_LIFE) — the new legs, then the walk of every cell ──
+  const LEG = { 'a-staged': greenA(A0), 'b-staging': doubtAsItStood(B1), 'b-landed': answerWhole(B2), 'b-stepped': answerWhole(B3), 'c-alive-by-facts': greenC(C0), 'd-replace': greenD(D0) };
+  // (e) REPLACED, THEN A HARD STOP BETWEEN THE LANDINGS: «a copy» staged and ITS write landed; «a move» staged over it, its write held; the
+  // older's step runs: it is never told «replaced» before the newer one is on disk (past the bound: «not taken yet»); the stop, then the
+  // next start: the older answer whole, as the disk holds it
+  const legE = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(); let o = { id0: S.id0 }, k2 = null;
+    try {
+      const p1 = S.k.answerHubDoubt('copy'); const s1 = await stagedOf(S.k); o.firstId = s1 ? s1.id : null;
+      H.landOnly();                                                    // the older's write lands (its step held)
+      const p2 = S.k.answerHubDoubt('move'); p2.catch(() => { }); const s2 = await stagedOf(S.k, s1 ? s1.token : null);
+      o.formed = !!s1 && !!s2 && s2.answer === 'move';
+      H.stepNow(1);                                                    // the older's step alone: it finds the newer one staged
+      const r1 = await p1; o.r1 = r1 ? (r1.ok ? 'ok' : r1.code) : null; o.newer1 = !!(r1 && r1.newer);
+      const r2 = await p2; o.r2 = r2 ? (r2.ok ? 'ok' : r2.code) : null;   // 主开发 r11015: the newer press past ITS bound, the older answer's staging on disk
+      o.words = [r1 && r1.error, r2 && r2.error].filter(Boolean).join(' | ');
+      try { S.k.shutdown(); } catch { } flush(); H.restore();          // THE STOP before the newer one lands
+      k2 = S.make(K); await k2.boot();
+      o = { ...o, kind: k2.hubMark().kind, id: k2.hubMark().id, staged2: !!k2._reg().hubAnswer };
+    } finally { H.restore(); sceneEnd(S, k2); }
+    return o;
+  };
+  const greenE = (o) => o.r1 === 'answer_not_written' && o.newer1 && o.r2 === 'answer_not_written' && /this answer is not written yet/.test(o.words) && !/nothing changed/i.test(o.words) && o.kind === 'mine' && !!o.firstId && o.id === o.firstId && !o.staged2;
+  const E0 = await legE(K);
+  if (formedOr('(e)', E0)) ok(greenE(E0), '主开发 r11005 THE MUST, (e) — «a copy» landed, «a move» staged over it, then a stop before the newer one lands: the older press is NEVER told «replaced» (past its bound: «not taken yet: a newer answer … is not written yet»), the newer press past its own bound «not taken yet: this answer is not written yet» — neither says «nothing changed» (主开发 r11015: the older answer\'s staging is on disk) — and the next start reads the older answer whole, as the disk holds it', E0);
+  LEG['e-replaced-stop'] = !!E0.formed && greenE(E0);
+  const replacedAtOnce = MU.load('src/server/browser-keeper.js', anchored(kSrc, "      const N = await rideLanding(() => true, { what: 'the newer answer about this data folder', timeoutMs: Math.max(1, deadline - now()) });", "      const N = { landed: true }; if (reg.hubAnswer) return answerReply(T.replaced, answer);   /* RED (主开发 r11005): «replaced» before the newer one is on disk */", 'the newer one\'s own landing'), 'answer-replaced-at-once');
+  const E1 = await legE(replacedAtOnce);
+  if (formedOr('RED (e)', E1)) ok(!greenE(E1) && E1.r1 === 'answer_replaced', 'RED (e): «replaced» told before the newer answer is on disk — and the stop puts the older one in force: the (e) leg is red on it', E1);
+  // (f) A LATE LANDING DOES ITS WHOLE TAIL: «a move» past its bound («not taken yet»), then its write lands: in force by itself, the registry
+  // written and every page told — from the landing, with no press waiting
+  const legF = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(); let o = {};
+    try {
+      const p = S.k.answerHubDoubt('move'); const st = await stagedOf(S.k); o.formed = !!st;
+      const r = await p; o.reply = r ? (r.ok ? 'ok' : r.code) : null;   // the bound: «not taken yet»
+      const casts0 = S.casts(); H.release();
+      await untilFact(() => !S.k._reg().hubAnswer && S.casts() > casts0); await sleep(50); flush();
+      const doc = JSON.parse(fs.readFileSync(path.join(S.W.Dh, 'browser-profiles.json'), 'utf8')), dr = (doc.browsers || {})[S.W.P.id] || null;
+      o = { ...o, kind: S.k.hubMark().kind, casts: S.casts() - casts0, diskStaged: !!doc.hubAnswer, diskHeld: !!(dr && dr.held), diskHub: dr ? dr.hub || null : null, id: S.k.hubMark().id };
+    } finally { H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenF = (o) => o.reply === 'answer_not_written' && o.kind === 'mine' && o.casts > 0 && !o.diskStaged && !o.diskHeld && o.diskHub === o.id;
+  const F0 = await legF(K);
+  if (formedOr('(f)', F0)) ok(greenF(F0), '主开发 r11005 (f) A LATE LANDING DOES ITS WHOLE TAIL — «a move» past its bound («not taken yet»), then its write lands: in force by itself, the record out of its hold written, every page told, with no press waiting', F0);
+  LEG['f-late-tail'] = !!F0.formed && greenF(F0);
+  const noLateTail = MU.load('src/server/browser-keeper.js', anchored(kSrc, '    const tail = atLoad ? Promise.resolve() : Promise.resolve().then(() => answerTail(released));', '    const tail = Promise.resolve();   /* RED (主开发 r11005): the tail only where a press still waits */', 'the landing\'s own tail'), 'answer-no-late-tail');
+  const F1 = await legF(noLateTail);
+  if (formedOr('RED (f)', F1)) ok(!greenF(F1), 'RED (f): the tail only where a press still waits — a late landing leaves its records unwritten and the pages untold; the (f) leg is red on it', F1);
+  // (g) A START THAT COMPLETES «A COPY» CLOSES ITS QUESTION: the doubt's item (filed under the id it asked about) is done at that start
+  const trayOf = (items) => ({ add: (sk, it) => { const id = `t${items.length}`; items.push({ id, status: 'open', sessionKey: sk, ...it }); return { id }; }, idsWhere: (f) => items.filter(f).map((i) => i.id), setStatus: (id, st) => { const i = items.find((x) => x.id === id); if (i) i.status = st; return true; }, forSession: (sk) => items.filter((i) => i.sessionKey === sk), isHeldUnread: () => false, whenRead: (fn) => { fn(); return true; }, get: (id) => items.find((x) => x.id === id) || null });
+  const legG = async (Kmod) => {
+    const S = await answerScene(K), H = holdWriter(); let o = { id0: S.id0 }, k2 = null; const items = [];
+    try {
+      items.push({ id: 'q', status: 'open', sessionKey: 'browser', itemKey: `browser-hub-doubt:${S.id0}` });
+      const p = S.k.answerHubDoubt('copy'); p.catch(() => { }); const st = await stagedOf(S.k); o.formed = !!st;
+      H.landOnly(); try { S.k.shutdown(); } catch { } flush(); H.restore();   // the staging landed, the stop before its step
+      k2 = mk(Kmod, S.W.Dh, { ...S.opts, userTodos: trayOf(items) }); await k2.boot();
+      o = { ...o, kind: k2.hubMark().kind, id: k2.hubMark().id, item: items[0].status };
+    } finally { H.restore(); sceneEnd(S, k2); }
+    return o;
+  };
+  const greenG = (o) => o.kind === 'mine' && o.id !== o.id0 && o.item === 'done';
+  const G0 = await legG(K);
+  if (formedOr('(g)', G0)) ok(greenG(G0), '主开发 r11005 (g) A START THAT COMPLETES «A COPY» CLOSES ITS QUESTION — the doubt\'s item, filed under the id it asked about, is done at that start', G0);
+  LEG['g-start-closes'] = !!G0.formed && greenG(G0);
+  const itemByNewId = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    doubtItemDone(atLoad ? (s.answer === 'copy' ? s.prior : s.id) : old);", "    doubtItemDone(old);   /* RED (主开发 r11005): the question looked for under the answer's new id */", 'the question\'s own id'), 'answer-item-new-id');
+  const G1 = await legG(itemByNewId);
+  if (formedOr('RED (g)', G1)) ok(!greenG(G1) && G1.item === 'open', 'RED (g): the question looked for under the answer\'s new id — it stays open after the start completed «a copy»; the (g) leg is red on it', G1);
+  // (h) A STAGED ANSWER A START CAN NEITHER COMPLETE NOR DROP IS DROPPED, SAID: the folder took another id since — it is never written back
+  const legH = async (Kmod) => {
+    const S = await answerScene(K), H = holdWriter(); let o = {}, k2 = null;
+    try {
+      const p = S.k.answerHubDoubt('copy'); p.catch(() => { }); const st = await stagedOf(S.k); o.formed = !!st; o.stagedId = st ? st.id : null;
+      H.landOnly(); try { S.k.shutdown(); } catch { } flush(); H.restore();
+      const here = fs.realpathSync(S.W.Dh); o.otherId = HM.mintHubId();
+      HM.writeIdFile(path.join(here, 'browser-env'), { id: o.otherId, path: here, at: Date.now() });   // the folder took another id since
+      k2 = S.make(Kmod); await k2.boot();
+      const idNow = JSON.parse(fs.readFileSync(path.join(here, 'browser-env', HM.ID_FILE), 'utf8')).id;
+      o = { ...o, idNow, staged2: !!k2._reg().hubAnswer, id: k2.hubMark().id };
+    } finally { H.restore(); sceneEnd(S, k2); }
+    return o;
+  };
+  const greenH = (o) => o.idNow === o.otherId && o.id === o.otherId && !o.staged2;
+  const H0 = await legH(K);
+  if (formedOr('(h)', H0)) ok(greenH(H0), '主开发 r11005 (h) A STAGED ANSWER A START CAN NEITHER COMPLETE NOR DROP IS DROPPED, SAID — the folder took another id since: the staged id is never written back over it, and the staged answer is gone after that start', H0);
+  LEG['h-drop'] = !!H0.formed && greenH(H0);
+  const writeBack = MU.load('src/server/browser-keeper.js', anchored(kSrc, '    if (!cur || !under.includes(cur.id)) return;\n', '    /* RED (主开发 r11005): the staged id written back over whatever the folder took since */\n', 'only over the id it was staged under'), 'answer-write-back');
+  const H1 = await legH(writeBack);
+  if (formedOr('RED (h)', H1)) ok(!greenH(H1) && H1.idNow === H1.stagedId, 'RED (h): the staged id written back over the id the folder took since; the (h) leg is red on it', H1);
+  // (i) A SECOND PRESS OF THE SAME ANSWER: the first is never told a failure for the answer that counts — both read «taken»
+  const legI = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(); let o = {};
+    try {
+      const p1 = S.k.answerHubDoubt('move'); const s1 = await stagedOf(S.k);
+      const p2 = S.k.answerHubDoubt('move'); const s2 = await stagedOf(S.k, s1 ? s1.token : null); o.formed = !!s1 && !!s2;
+      H.release();
+      const [r1, r2] = await Promise.all([p1, p2]); o.r1 = r1 ? (r1.ok ? 'ok' : r1.code) : null; o.r2 = r2 ? (r2.ok ? 'ok' : r2.code) : null; o.kind = S.k.hubMark().kind;
+    } finally { H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenI = (o) => o.r1 === 'ok' && o.r2 === 'ok' && o.kind === 'mine';
+  const I0 = await legI(K);
+  if (formedOr('(i)', I0)) ok(greenI(I0), '主开发 r11005 (i) A SECOND PRESS OF THE SAME ANSWER while the first waits: both read «taken» once the newer one is on disk — never a failure for the answer that counts', I0);
+  LEG['i-same-answer'] = !!I0.formed && greenI(I0);
+  const sameIsReplaced = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      if (lastInForce && lastInForce.token === lastStaged) return lastInForce.answer === answer ? answerReply(T.taken, answer, lastInForce) : answerReply(T.replaced, answer);', '      if (lastInForce && lastInForce.token === lastStaged) return answerReply(T.replaced, answer);   /* RED (主开发 r11005): the same answer told «replaced» */', 'the same answer counts'), 'answer-same-replaced');
+  const I1 = await legI(sameIsReplaced);
+  if (formedOr('RED (i2)', I1)) ok(!greenI(I1) && I1.r1 === 'answer_replaced', 'RED (i2): the first press of the same answer told «replaced»; the (i) leg is red on it', I1);
+  // (j) AN ANSWER NEVER ENDS A BROWSER: a browser this hub started itself in the doubt, across the answer «a copy» — restamped, alive, and
+  // NOT ASKED (no call of this hub under its name after the answer: the adoption asks only what came out of a hold)
+  const legJ = async (Kmod) => {
+    const W = await walkSetup({ road: 'driver', starter: 'this-life', kind: 'doubt', next: 'load' }, Kmod), ends = [], opts = { ...walkOpts('driver', ends, W), answerBoundMs: 5000 };
+    const k = mk(Kmod, W.Dh, opts); let o = {};
+    try {
+      await k._facts.probeVersion(); await k.boot(); o.kind0 = k.hubMark().kind;
+      try { await k.start(W.P.id); o.launch = 'started'; } catch (e) { o.launch = (e && e.code) || String(e); }
+      const r0 = k._reg().browsers[W.P.id] || null, ids = walkIds(r0); for (const x of ids) walkHold(x);
+      const ns = `vs-${W.P.id}`, c0 = fake.calls().length;
+      const a = await k.answerHubDoubt('copy'); o.reply = a ? (a.ok ? 'ok' : a.code) : null;
+      const r1 = k._reg().browsers[W.P.id] || null;
+      o = { ...o, formed: o.kind0 === 'doubt' && o.launch === 'started' && ids.length > 0, asked: callsOfB(W.Dh, ns, c0).map((c) => c.verb), ends: ends.length, alive: ids.length > 0 && ids.every((x) => walkSame(x.pid, x.start)), hub: r1 ? r1.hub || null : null, id: k.hubMark().id, state: r1 ? r1.state || null : null };
+      for (const x of walkIds(r1)) walkKill(x.pid, x.start);
+    } finally { try { k.shutdown(); } catch { } flush(); try { if (W.proc) W.proc.kill(); } catch { } }
+    return o;
+  };
+  const greenJ = (o) => o.reply === 'ok' && o.asked.length === 0 && o.ends === 0 && o.alive && o.hub === o.id;
+  const J0 = await legJ(K);
+  if (formedOr('(j)', J0)) ok(greenJ(J0), '主开发 r11005 REQUIRED (j) AN ANSWER NEVER ENDS A BROWSER — a browser this hub started itself in the doubt, across «a copy»: restamped, alive, and never asked (no call under its name after the answer, no end recorded)', J0);
+  LEG['j-never-ends'] = !!J0.formed && greenJ(J0);
+  const asksOwn = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      else { if (r.hub) rec.hub = r.hub; if (wasHeld && !rec.held) released.push(profileId); }', '      else { if (r.hub) rec.hub = r.hub; if (!rec.held) released.push(profileId); }   /* RED (主开发 r11005): this hub\'s own browsers asked by the answer */', 'only what came out of a hold'), 'answer-asks-own');
+  const J1 = await legJ(asksOwn);
+  if (formedOr('RED (j)', J1)) ok(!greenJ(J1) && J1.asked.length > 0, 'RED (j), this tip: the answer «a copy» hands this hub\'s own browser to the start-up adoption — it is ASKED (a call under its name), so a browser that does not answer in time is ended; the (j) leg is red on it', J1);
+  // (k) A PRESS AFTER THE ANSWER IS IN FORCE: «already answered» by its code (the table's in-force|press), never untranslated server words —
+  // 主开发 r11015: and the answer in force NAMED, as the disk holds it (here «It moved here», a press of «a copy» after it)
+  const legK = async (Kmod = K) => {
+    const S = await answerScene(Kmod); let o = {};
+    try { const a1 = await S.k.answerHubDoubt('move'); const a2 = await S.k.answerHubDoubt('copy'); o = { formed: !!a1 && a1.ok === true, r2: a2 ? (a2.ok ? 'ok' : a2.code) : null, answered: a2 && 'answered' in a2 ? a2.answered : 'absent', words: a2 ? a2.error || '' : '', kind: S.k.hubMark().kind }; }
+    finally { sceneEnd(S); }
+    return o;
+  };
+  const greenK = (o) => o.r2 === 'no_doubt' && o.kind === 'mine' && o.answered === 'move' && o.words === 'This question is already answered: «It moved here» is written and in force.';
+  const K0leg = await legK();
+  if (formedOr('(k)', K0leg)) ok(greenK(K0leg), '主开发 r11005 / r11015 (k) a press after the answer is in force reads «already answered» by its code (the table\'s in-force cells), the answer in force named as the disk holds it («It moved here»), whatever the press asked', K0leg);
+  LEG['k-no-doubt'] = !!K0leg.formed && greenK(K0leg);
+  // (l) + (n), 主开发 r11015 / r11042: A QUESTION THAT OUTLIVES ITS DOUBT IS CLOSED WHEN THE DOUBT ENDS — the doubt files its ONE question;
+  // then ONE END the cell no-question|start names is planted, AS THE PRODUCT LEAVES IT (never a state it does not write), and the next start
+  // reads «mine» or «copy» with no answer: (n) the question CLOSED at that start, said in its own word; (l) a press then reads «There is no
+  // question standing», never «already answered» (none came into force). Every end the cell names is built here or collapsed by name below.
+  const doubtQs = (items) => items.filter((i) => i.status === 'open' && String(i.itemKey || '').startsWith('browser-hub-doubt:')).length;
+  const LN_ENDS = { gone: 'mine', 'own-path': 'mine', copy: 'copy' };   // the end → the kind the next start reads
+  const legLN = async (Kmod, end) => {
+    const items = [], S = await answerScene(Kmod, { userTodos: trayOf(items) }); let o = { end, kind0: S.kind0 }, k2 = null;
+    try {
+      S.k.list(); o.filed = doubtQs(items);   // the person's view: the doubt's ONE question stands (r10133 (b))
+      try { S.k.shutdown(); } catch { } flush();
+      const id0 = S.id0, here = fs.realpathSync(S.W.Dh), old = S.W.O ? fs.realpathSync(S.W.O) : null, me = { pid: process.pid, start: PI.starttimeOf(process.pid) };
+      // a move that left a folder with ANOTHER id at the old place (a start there minting its own: writeIdDoc) — the product's id-file writer
+      if (end === 'gone' && old) HM.writeIdFile(path.join(old, 'browser-env'), { id: HM.mintHubId(), path: old, at: Date.now() });
+      // a folder back at the place its claim names (the claim a start of this folder writes: makeClaim, this process) — the product's claim writer
+      if (end === 'own-path' && id0) HM.writeClaim(HOME, id0, { path: here, ...me, at: Date.now() }, { alive: walkSame });
+      // the original runs (the claim its start writes: makeClaim — held by this process, as the walk's copy cells keep it) — the product's claim writer
+      if (end === 'copy' && id0 && old) HM.writeClaim(HOME, id0, { path: old, ...me, at: Date.now() }, { alive: walkSame });
+      const l0 = lines.length; k2 = S.make(Kmod); await k2.boot();
+      o.kind = k2.hubMark().kind; o.open = doubtQs(items); o.said = lines.slice(l0).some((l) => /THE DOUBT ENDED WITHOUT AN ANSWER/.test(l));
+      const a = await k2.answerHubDoubt('move'); o.reply = a ? (a.ok ? 'ok' : a.code) : null; o.answered = a && 'answered' in a ? a.answered : 'absent'; o.words = a ? a.error || '' : ''; o.staged = !!k2._reg().hubAnswer;
+      o.formed = o.kind0 === 'doubt' && !!id0 && !!old && o.filed === 1 && o.kind === LN_ENDS[end];
+    } finally { sceneEnd(S, k2); }
+    return o;
+  };
+  const greenN = (o) => o.open === 0 && o.said;
+  const greenL = (o) => o.reply === 'no_doubt' && o.answered === null && o.words === 'There is no question standing about this data folder.' && !o.staged;
+  // THE ENDS OF no-question|start (主开发 r11042 (2)): built, or collapsed BY NAME with the reason and the function both pass through
+  const LN_COLLAPSED = [['the away keeps the question (its old place not read)', 'not built: an old place that cannot be read is a state the product never writes (a torn or oversized id file), or one made by a removal (the walk\'s away cell) — this leg adds neither', 'settleAway (browser-keeper.js): its unread answer keeps «away»; doubtEndedAtStart closes only under «mine» or «copy»']];
+  console.log(`  · 主开发 r11042 the ends the cell no-question|start names: BUILT ${Object.keys(LN_ENDS).map((e) => `${e} (the next start reads «${LN_ENDS[e]}»)`).join(', ')}; COLLAPSED BY NAME ${LN_COLLAPSED.map(([w, why, fn]) => `${w} — ${why} [${fn}]`).join('; ')}`);
+  const LNs = {}; for (const e of Object.keys(LN_ENDS)) LNs[e] = await legLN(K, e);
+  const LNall = Object.values(LNs);
+  if (formedOr('(n)', ...LNall)) ok(LNall.every(greenN), '主开发 r11015 / r11042 (n) A QUESTION THAT OUTLIVES ITS DOUBT IS CLOSED WHEN THE DOUBT ENDS — every end the cell names, built as the product leaves it: its old place gone (another id there), its own path again (its claim names this place), a copy by its load (the original runs); the next start reads it settled with no answer, its open question closed at that start, said in its own word («the doubt ended without an answer»)', LNs);
+  if (formedOr('(l)', ...LNall)) ok(LNall.every(greenL), '主开发 r11015 (l) NO QUESTION: at each end, a press where the doubt does not stand and no answer came into force reads «There is no question standing about this data folder» — no answer named, never «already answered»; nothing staged', LNs);
+  LEG['n-doubt-ended'] = LNall.every((o) => !!o.formed && greenN(o));
+  LEG['l-no-question'] = LNall.every((o) => !!o.formed && greenL(o));
+  const noEndClose = MU.load('src/server/browser-keeper.js', anchored(kSrc, '    doubtEndedAtStart();   // 主开发 r11015: a question that outlived its doubt is closed when the doubt ends (said in its own word)\n', '    /* RED (主开发 r11015 (n)): the doubt ends by itself, its question left open */\n', 'the doubt\'s end closes its question'), 'doubt-end-open');
+  const LN1s = {}; for (const e of Object.keys(LN_ENDS)) LN1s[e] = await legLN(noEndClose, e);
+  if (formedOr('RED (n)', ...Object.values(LN1s))) ok(Object.values(LN1s).every((o) => !greenN(o) && o.open === 1), 'RED (n): at every end, a start whose doubt ended by itself leaves its question open (to be pressed and refused); the (n) leg is red on it', LN1s);
+  const pressNamed = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    if (code === 'no_doubt') { const a = lastInForce ? lastInForce.answer : null;", "    if (code === 'no_doubt') { const a = answer;   /* RED (主开发 r11015 (l)): the answer named by the press, not by the disk */", 'the answer in force named'), 'no-doubt-press-named');
+  const LN2 = await legLN(pressNamed, 'gone'), K1leg = await legK(pressNamed);
+  if (formedOr('RED (l)', LN2, K1leg)) ok(!greenL(LN2) && LN2.answered === 'move' && !greenK(K1leg) && K1leg.answered === 'copy', 'RED (l): the no-doubt reply naming what the PRESS asked, not what the disk holds — «already answered» where no answer came into force, and the wrong answer named after one did; the (l) and (k) legs are red on it', { LN2, K1leg });
+  // (m), 主开发 r11015: THE READING STATE — a press whose reads of the held records' paths have not closed by its bound (the read held open
+  // here; the keeper's own read bound ends it), and a second press while it reads: each told «not taken yet: this answer is not written —
+  // … still reading» of ITS OWN answer, never «nothing changed»; nothing of either staged; a stop and a start then read the doubt as it stood
+  const legM = async (Kmod) => {
+    const S = await answerScene(Kmod), st0 = fs.promises.stat; let o = {}, k2 = null, held = 0;
+    fs.promises.stat = function (p, ...a) { if (/^\/proc\/\d+\/fd\/1$/.test(String(p))) { held++; return new Promise(() => { }); } return st0.call(this, p, ...a); };   // THE READ HELD OPEN (a read only: no process started, none signalled)
+    try {
+      const p1 = S.k.answerHubDoubt('move'); await untilFact(() => held > 0);
+      const p2 = S.k.answerHubDoubt('copy');   // a second press while the first reads
+      const [r1, r2] = await Promise.all([p1, p2]);
+      fs.promises.stat = st0;
+      o = { formed: held > 0, r1: r1 ? (r1.ok ? 'ok' : r1.code) : null, r2: r2 ? (r2.ok ? 'ok' : r2.code) : null, words: [r1 && r1.error, r2 && r2.error].filter(Boolean).join(' | '), staged: !!S.k._reg().hubAnswer, kind: S.k.hubMark().kind, rec: recOf(S.k, S) };
+      try { S.k.shutdown(); } catch { } flush();
+      k2 = S.make(Kmod); await k2.boot();
+      o = { ...o, kind2: k2.hubMark().kind, staged2: !!k2._reg().hubAnswer, rec2: recOf(k2, S) };
+    } finally { fs.promises.stat = st0; sceneEnd(S, k2); }
+    return o;
+  };
+  const greenM = (o) => o.r1 === 'answer_still_reading' && o.r2 === 'answer_still_reading' && /this answer is not written/.test(o.words) && !/nothing changed/i.test(o.words) && !o.staged && o.kind === 'doubt' && !!o.rec && o.rec.held === 'pending' && o.kind2 === 'doubt' && !o.staged2 && !!o.rec2 && o.rec2.held === 'pending';
+  const M0 = await legM(K);
+  if (formedOr('(m)', M0)) ok(greenM(M0), '主开发 r11015 (m) THE READING STATE — a press whose reads have not closed by its bound, and a second press while it reads: each «not taken yet: this answer is not written — … still reading» of its own answer, never «nothing changed»; nothing staged; a stop and a start read the doubt as it stood', M0);
+  LEG['m-reading'] = !!M0.formed && greenM(M0);
+  const oldWords = MU.load('src/server/browser-keeper.js', anchored(anchored(kSrc, "    reading: 'Not taken yet: this answer is not written — this VibeSpace is still reading which of its browsers are its own. Asking again is safe.',", "    reading: 'Not taken yet: this VibeSpace is still reading which of its browsers are its own. Nothing changed; asking again is safe.',", 'the reading words'), "    writing: 'Not taken yet: this answer is not written yet — the storage is slow. It comes into force by itself once it is written, and asking again is safe (a newer answer replaces it).',", "    writing: 'Not taken yet: the answer is being written and the storage is slow. Nothing changed; it comes into force by itself once it is written, and asking again is safe (a new answer replaces it).',", 'the writing words'), 'answer-old-words');
+  const M1 = await legM(oldWords), E2 = await legE(oldWords);
+  if (formedOr('RED (w)', M1, E2)) ok(!greenM(M1) && !greenE(E2) && /Nothing changed/.test(M1.words + E2.words), 'RED (w): 860c2d075\'s follow\'s words — «Nothing changed» told while an earlier press\'s staged answer may be on disk; the (m) and (e) legs are red on them', { M1, E2 });
+  // (o), 主开发 r11015: THE LOOP LOOKS FIRST, THEN RIDES — «a copy» and «a move» both staged before the writer took the bytes: ONE write
+  // carries the newer one and both steps ride it (the older finds itself replaced, the newer comes into force); the older press is told
+  // «replaced» at once — the next write, held here, is no fact of its answer
+  const legO = async (Kmod) => {
+    const S = await answerScene(Kmod), H = holdWriter(); let o = { id0: S.id0 };
+    try {
+      const p1 = S.k.answerHubDoubt('copy'); const s1 = await stagedOf(S.k);
+      const p2 = S.k.answerHubDoubt('move'); p2.catch(() => { }); const s2 = await stagedOf(S.k, s1 ? s1.token : null); o.formed = !!s1 && !!s2 && s2.answer === 'move';
+      H.landOnly(); H.stepNow();   // the one write (the newer bytes) lands, both steps ride it; every later write stays held
+      const r1 = await p1; o.r1 = r1 ? (r1.ok ? 'ok' : r1.code) : null; o.kind = S.k.hubMark().kind; o.id = S.k.hubMark().id;
+    } finally { H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenO = (o) => o.r1 === 'answer_replaced' && o.kind === 'mine' && o.id === o.id0;
+  const O0 = await legO(K);
+  if (formedOr('(o)', O0)) ok(greenO(O0), '主开发 r11015 (o) THE LOOP LOOKS FIRST — one write carried both stagings: the older press («a copy») is told «replaced» at once, the newer («a move») on disk and in force, never «not taken yet» while a later write is held', O0);
+  LEG['o-look-first'] = !!O0.formed && greenO(O0);
+  const ridesFirst = MU.load('src/server/browser-keeper.js', anchored(anchored(kSrc, "      if (lastInForce && lastInForce.token === lastStaged) return lastInForce.answer === answer ? answerReply(T.taken, answer, lastInForce) : answerReply(T.replaced, answer);\n", '', 'the look first'), "      await new Promise((r) => setImmediate(r));   // the newest one's own step still to run at its landing: look again", "      if (lastInForce && lastInForce.token === lastStaged) return lastInForce.answer === answer ? answerReply(T.taken, answer, lastInForce) : answerReply(T.replaced, answer);   /* RED (主开发 r11015 (o)): the loop rides before it looks */\n      await new Promise((r) => setImmediate(r));   // the newest one's own step still to run at its landing: look again", 'the look after the ride'), 'answer-rides-first');
+  const O1 = await legO(ridesFirst);
+  if (formedOr('RED (o)', O1)) ok(!greenO(O1) && O1.r1 === 'answer_not_written', 'RED (o): the loop that rides before it looks (as 45ad97faa built it) — the older press waits for a write that is no fact of its answer and reads «not taken yet» of an answer on disk and in force; the (o) leg is red on it', O1);
+  // sync-stage: THE STAGING AND ITS COMMIT ARE ONE SYNCHRONOUS STEP (the table's cannot-cells): in stageAnswer no await stands between the
+  // staged answer set in memory and its commit — read in the keeper's own text, with a planted control
+  const syncStage = (text) => { const a = text.indexOf('    reg.hubAnswer = { token, answer, id, prior, here: hub.here,'), b = a < 0 ? -1 : text.indexOf('dirty = true; commit();', a); return a > 0 && b > a && !/\bawait\b/.test(text.slice(a, b)); };
+  LEG['sync-stage'] = syncStage(kSrc);
+  ok(LEG['sync-stage'], '主开发 r11005 the table\'s cannot-cells: the staging and its commit are ONE synchronous step (no await between the staged answer in memory and its commit)', null);
+  ok(!syncStage(kSrc.replace('    reg.hubAnswer = { token, answer, id, prior, here: hub.here,', '    await null; reg.hubAnswer = { token, answer, id, prior, here: hub.here,').replace('    await null; reg.hubAnswer', '    reg.hubAnswer').replace('dirty = true; commit();\n    hubSay(`answer-staged:', 'await null; dirty = true; commit();\n    hubSay(`answer-staged:')), 'CONTROL (planted in a copy\'s text): an await between the staging and its commit is red by name', null);
+  // walk-answers: every walk cell with an answer (the doubt, then «a copy» or «mine») green — the table's landing cells as the walk builds them
+  LEG['walk-answers'] = walkAnswerCells.length > 0 && walkAnswerCells.every((c) => c.green);
+  // THE WALK OF THE TABLE: every cell's legs known and green; a cell with no leg, or a leg that never ran, is red by name
+  const LIFE = HM.ANSWER_LIFE, cellNames = Object.keys(LIFE.cells);
+  console.log(`  · 主开发 r11005 THE STAGED ANSWER's LIFE — ${cellNames.length} cells (${LIFE.states.length} states × ${LIFE.events.length} events), in every cell what is on disk / in force / told / at the next start:`);
+  for (const c of cellNames) { const x = LIFE.cells[c]; console.log(`  · ${c} — on disk: ${x.disk} · in force: ${x.force} · told: ${x.tell} · next start: ${x.start} · legs: ${(x.legs || []).map((l) => `${l}${LEG[l] === true ? ' ✓' : LEG[l] === false ? ' ✗' : ' (no such leg)'}`).join(', ') || 'NONE'}`); }
+  const tableWalk = (cells, legs) => ({ unwalked: Object.keys(cells).filter((c) => !(cells[c].legs || []).length || cells[c].legs.some((l) => !(l in legs))), red: Object.keys(cells).filter((c) => (cells[c].legs || []).some((l) => legs[l] === false)) });
+  const TW = tableWalk(LIFE.cells, LEG);
+  ok(cellNames.length === LIFE.states.length * LIFE.events.length && LIFE.states.every((st) => LIFE.events.every((ev) => !!LIFE.cells[`${st}|${ev}`])) && !TW.unwalked.length && !TW.red.length,
+    `主开发 r11005 THE STAGED ANSWER's LIFE IS ONE CLOSED TABLE: ${cellNames.length} cells, every state against every event, each walked by its legs, none red — the keeper's replies read from it (HMK.ANSWER_LIFE.tell)`, { ...TW, legs: LEG, answerCells: walkAnswerCells.length });
+  const TWp = tableWalk({ ...LIFE.cells, 'none|press': { ...LIFE.cells['none|press'], legs: [] } }, LEG);
+  ok(TWp.unwalked.includes('none|press'), 'CONTROL (planted): a cell with no leg is red by name', TWp.unwalked);
+
 
 }, () => { BF.keeperMarkedBrowsers = walkSuiteScan; BF.markedBrowsers = walkSuiteMarked; });   // the suite's own fence again, either way (its last line restores the module's)
 BF.keeperMarkedBrowsers = realScan; BF.markedBrowsers = realMarked;

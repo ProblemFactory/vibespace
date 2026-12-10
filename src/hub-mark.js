@@ -276,4 +276,70 @@ function holdRecord(rec, { why, whose, other = null, at = Date.now() } = {}) {
   return rec;
 }
 
-module.exports = { settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };
+/** 主开发 r11005 / r11015 — THE STAGED ANSWER's LIFE, ONE CLOSED TABLE AS DATA. A reply of the doubt's door speaks only of what is on disk
+ *  at the moment it is sent. Its states against its events; in every cell: what is ON DISK, what is IN FORCE, what each waiting press is
+ *  TOLD, what the NEXT START does, and the legs (test-hub-mark) that walk it — a cell with no leg is red by name. The keeper's replies are
+ *  read from `tell` (answerReply). States: no-question (the doubt does not stand in this life and no answer came into force in it: the
+ *  folder read its own at its load, or its mark not read); none (nothing staged, no press reading: the doubt stands); reading (a press
+ *  reads which browsers are this hub's own: nothing of it staged); staged (staged in memory: its commit is the same synchronous step);
+ *  writing (its write handed to the writer, not landed); in-force (landed, its step ran); replaced (a newer answer staged over it); late
+ *  (its bound passed, its write still owed). A «not taken yet» speaks of the press's OWN answer, never «nothing changed»: an earlier
+ *  press's staged answer may be on disk, and a start completes it (r11015). PURE. */
+const ANSWER_LIFE = Object.freeze({
+  states: Object.freeze(['no-question', 'none', 'reading', 'staged', 'writing', 'in-force', 'replaced', 'late']),
+  events: Object.freeze(['press', 'second-press', 'landing', 'bound', 'hard-stop', 'start']),
+  cells: Object.freeze({
+    'no-question|press': { disk: 'no staged answer; the folder read its own at its load (or its mark not read)', force: 'no question', tell: 'no_doubt, no answer named — «There is no question standing about this data folder»: never «already answered» for a question nobody answered', start: 'what that load reads', legs: ['l-no-question'] },
+    'no-question|second-press': { disk: 'no staged answer', force: 'no question', tell: 'no_doubt, no answer named, as the first', start: 'what that load reads', legs: ['l-no-question'] },
+    'no-question|landing': { disk: 'no staged answer', force: 'no question', tell: 'nothing waits: nothing is staged, so nothing rides a landing', start: 'what that load reads', legs: ['l-no-question'] },
+    'no-question|bound': { disk: 'no staged answer', force: 'no question', tell: 'nothing waits: the reply came at once', start: 'what that load reads', legs: ['l-no-question'] },
+    'no-question|hard-stop': { disk: 'no staged answer', force: 'no question', tell: 'nothing waits', start: 'what that load reads', legs: ['l-no-question'] },
+    'no-question|start': { disk: 'the folder read settled (its own path again, its old place gone, or a copy by its load); a question of an earlier doubt may stand open in For you', force: 'no question', tell: 'nothing waits — THE START CLOSES THE DOUBT\'s OPEN QUESTION, said in its own word («the doubt ended without an answer»); the away keeps it (its old place not read yet)', start: 'the question closed, said', legs: ['n-doubt-ended'] },
+    'none|press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'reads, then stages (no word yet)', start: 'the doubt', legs: ['a-staged'] },
+    'none|second-press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'with nothing staged a press is a first press', start: 'the doubt', legs: ['a-staged'] },
+    'none|landing': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits: nothing staged rides a landing', start: 'the doubt', legs: ['b-staging'] },
+    'none|bound': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits (a press still reading is the reading state\'s)', start: 'the doubt', legs: ['b-staging'] },
+    'none|hard-stop': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits', start: 'the doubt as it stood', legs: ['b-staging'] },
+    'none|start': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits', start: 'the doubt as it stood', legs: ['b-staging'] },
+    'reading|press': { disk: 'the doubt as it stood: nothing of this press staged', force: 'the doubt', tell: 'reads the held records\' paths off the loop, under its bound (no word yet)', start: 'the doubt', legs: ['m-reading'] },
+    'reading|second-press': { disk: 'the doubt as it stood: nothing of either staged', force: 'the doubt', tell: 'waits its turn behind the first one\'s reads (one staging at a time), then reads itself under its own bound', start: 'the doubt', legs: ['m-reading'] },
+    'reading|landing': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing of it rides a landing: nothing of it is staged', start: 'the doubt', legs: ['m-reading'] },
+    'reading|bound': { disk: 'the doubt as it stood — or an earlier press\'s staged answer, if its write landed (its own cells)', force: 'the doubt', tell: 'answer_still_reading — «Not taken yet: this answer is not written — this VibeSpace is still reading …»: of this answer only, never «nothing changed»', start: 'what is on disk', legs: ['m-reading'] },
+    'reading|hard-stop': { disk: 'the doubt as it stood: nothing of it staged', force: 'the doubt', tell: 'the press is cut: it was told nothing', start: 'the doubt as it stood', legs: ['m-reading'] },
+    'reading|start': { disk: 'the doubt as it stood: nothing of it staged', force: 'the doubt', tell: 'nothing waits', start: 'the doubt as it stood', legs: ['m-reading'] },
+    'staged|press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'a press while one is staged is a second press', start: 'the doubt', legs: ['d-replace'] },
+    'staged|second-press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'the second REPLACES it (one staging at a time); the first waits for the newer one\'s own landing', start: 'the doubt', legs: ['d-replace'] },
+    'staged|landing': { disk: 'cannot: the staging and its commit are one synchronous step', force: 'the doubt', tell: 'the landing is the writing state\'s', start: 'the doubt', legs: ['sync-stage'] },
+    'staged|bound': { disk: 'cannot: the staging and its commit are one synchronous step', force: 'the doubt', tell: 'the bound is the writing state\'s', start: 'the doubt', legs: ['sync-stage'] },
+    'staged|hard-stop': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'the press is cut: it was told nothing', start: 'the doubt as it stood', legs: ['b-staging'] },
+    'staged|start': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits', start: 'the doubt as it stood', legs: ['b-staging'] },
+    'writing|press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'a press while one is written is a second press', start: 'the doubt', legs: ['d-replace'] },
+    'writing|second-press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'the second REPLACES it: the first now waits for the newer one\'s own landing (replaced)', start: 'the doubt, or the older answer whole if its write lands first', legs: ['d-replace', 'e-replaced-stop'] },
+    'writing|landing': { disk: 'the staged answer', force: 'the answer whole: its step (the id file, the claim, the releases and the stamps); then its tail (what came out of a hold is asked, committed, every page told)', tell: 'ok — taken (after its tail)', start: 'the answer whole', legs: ['walk-answers', 'j-never-ends'] },
+    'writing|bound': { disk: 'the doubt as it stood — or an earlier press\'s staged answer, if its write landed (the one a start then completes)', force: 'the doubt', tell: 'answer_not_written — «Not taken yet: this answer is not written yet …»: of this answer only, never «nothing changed»', start: 'the doubt as it stood, or the earlier staged answer whole', legs: ['a-staged', 'e-replaced-stop'] },
+    'writing|hard-stop': { disk: 'the doubt as it stood — or an earlier press\'s staged answer, if its write landed', force: 'the doubt', tell: 'the press is cut: it was told nothing', start: 'the doubt as it stood, or the earlier staged answer whole', legs: ['b-staging', 'e-replaced-stop'] },
+    'writing|start': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits', start: 'the doubt as it stood', legs: ['b-staging'] },
+    'in-force|press': { disk: 'the answer (its staging landed, its step ran)', force: 'the answer', tell: 'no_doubt, the answer in force named — «This question is already answered: «It moved here» (or «It is a copy») is written and in force»', start: 'the answer whole', legs: ['k-no-doubt'] },
+    'in-force|second-press': { disk: 'the answer', force: 'the answer', tell: 'no_doubt, the answer in force named, as the first', start: 'the answer whole', legs: ['k-no-doubt'] },
+    'in-force|landing': { disk: 'the answer applied (the staged answer off the registry)', force: 'the answer', tell: 'told already', start: 'the answer whole', legs: ['walk-answers'] },
+    'in-force|bound': { disk: 'the answer', force: 'the answer', tell: 'told already (ok)', start: 'the answer whole', legs: ['walk-answers'] },
+    'in-force|hard-stop': { disk: 'the staged answer, or the answer applied', force: 'the answer', tell: 'told already', start: 'the answer whole: a start completes the staged answer (its id file and claim first, its records before the proof), closes its question in For you; one it can neither complete nor drop is dropped, said', legs: ['b-landed', 'b-stepped', 'g-start-closes', 'h-drop'] },
+    'in-force|start': { disk: 'the staged answer, or the answer applied', force: 'the answer', tell: 'nothing waits', start: 'the answer whole (the stamp says whose; whether a browser lives is the start\'s ordinary facts)', legs: ['b-landed', 'c-alive-by-facts', 'g-start-closes'] },
+    'replaced|press': { disk: 'whichever write landed last', force: 'the doubt until the newest lands', tell: 'a third press replaces again: the newest counts', start: 'what is on disk', legs: ['d-replace'] },
+    'replaced|second-press': { disk: 'whichever write landed last', force: 'the doubt until the newest lands', tell: 'replaces again: the newest counts', start: 'what is on disk', legs: ['d-replace'] },
+    'replaced|landing': { disk: 'the older staged answer (its own write) — or, at the newer one\'s landing, the newer (one write may carry both)', force: 'the doubt — then, at the newer one\'s own landing, the newer answer', tell: 'LOOKS FIRST: the newer one in force (its staging on disk) is told at once; else NOTHING until the newer one\'s own landing — then answer_replaced «A newer answer replaced this one; it is written and in force», or ok when the newer one is the same answer', start: 'what is on disk (the older, whole, if only its write landed)', legs: ['e-replaced-stop', 'd-replace', 'i-same-answer', 'o-look-first'] },
+    'replaced|bound': { disk: 'the older staged answer (its own write landed: that landing told its step it was replaced); the newer one not yet', force: 'the doubt', tell: 'answer_not_written, newer — «Not taken yet: a newer answer was given after this one and is not written yet …»: never «replaced» before the newer one is on disk, never «nothing changed»', start: 'the older answer whole, as the disk holds it', legs: ['e-replaced-stop'] },
+    'replaced|hard-stop': { disk: 'whichever write landed last', force: 'the doubt', tell: 'the press is cut: it was told nothing, or «not taken yet»', start: 'what is on disk, whole', legs: ['e-replaced-stop'] },
+    'replaced|start': { disk: 'whichever write landed last', force: 'the doubt', tell: 'nothing waits', start: 'what is on disk, whole', legs: ['e-replaced-stop'] },
+    'late|press': { disk: 'the doubt as it stood (its write owed)', force: 'the doubt', tell: 'a press while its write is owed is a second press', start: 'the doubt', legs: ['d-replace'] },
+    'late|second-press': { disk: 'the doubt as it stood (its write owed)', force: 'the doubt', tell: 'replaces it', start: 'the doubt', legs: ['d-replace'] },
+    'late|landing': { disk: 'the staged answer', force: 'the answer whole, by itself — and its WHOLE TAIL: what came out of a hold asked, committed, every page told', tell: 'its press was told «not taken yet» already; the pages are told now', start: 'the answer whole', legs: ['f-late-tail'] },
+    'late|bound': { disk: 'the doubt as it stood (its write owed)', force: 'the doubt', tell: 'cannot: its bound has passed', start: 'the doubt', legs: ['a-staged'] },
+    'late|hard-stop': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'told «not taken yet» already', start: 'the doubt as it stood', legs: ['b-staging'] },
+    'late|start': { disk: 'the doubt as it stood, or the staged answer if it landed', force: 'the doubt, or the answer whole', tell: 'nothing waits', start: 'the doubt as it stood, or the answer whole', legs: ['b-staging', 'b-landed'] },
+  }),
+  /** the reply codes read by the keeper: a cell's word to a waiting press */
+  tell: Object.freeze({ taken: 'ok', notWritten: 'answer_not_written', replaced: 'answer_replaced', answered: 'no_doubt', reading: 'answer_still_reading' }),
+});
+
+module.exports = { ANSWER_LIFE, settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };

@@ -11810,6 +11810,34 @@ INVARIANTS:
   in force, never a mix. A launch of this life since the staging is restamped by the own hand at the step. THE SWEEP: the person's End
   (endHeld) and the person's own setting (setEnvironment) ride their landing like a create (landedOf, «finishes on landing»); every other
   door of the keeper that replies to a person lands, waits or rides already, or acts on a process before its reply (stop, start, restart).
+  THE SHORT ROUND ON IT (主开发 r11005), THE LAW FOR EVERY REPLY OF THIS DOOR: A REPLY SPEAKS ONLY OF WHAT IS ON DISK AT THE MOMENT IT IS
+  SENT. The staged answer's life is ONE CLOSED TABLE AS DATA (src/hub-mark.js ANSWER_LIFE: six states — nothing staged, staged in memory,
+  its write in flight, landed and in force, a newer one staged over it, landed late after its bound — against six events — a press, a
+  second press, a landing, the bound, a hard stop, a start), in every cell what is on disk, what is in force, what each waiting press is
+  told and what the next start does; the keeper's replies are read from it and test-hub-mark walks it (a cell with no leg is red). Its
+  rows: «replaced» is told only after the newer answer's own landing (before it, «not taken yet … being written») — or «taken» when the
+  newer one is the same answer, never a failure for the answer that counts; a late landing does its whole tail (what came out of a hold
+  asked, committed, every page told) from the landing itself; a start that completes «a copy» closes its question in For you (the
+  question's own id); a staged answer a start can neither complete nor drop is dropped, said, and never written back over an id the
+  folder took since. AN ANSWER NEVER ENDS A BROWSER: only what came out of a hold is asked; this hub's own browsers are restamped and left
+  alone (no End is given to a browser under a doubt except by the person's own press). R7's leftover is CLOSED by the one line: while «a
+  copy» is staged, a launch noted meanwhile joins the staged records (stagedJoin), so a start that completes it stamps that launch too.
+  THE AMEND BEFORE THE KIT's TRY (主开发 r11015, from the lane's own five finds): the no-doubt reply names what is on disk — the answer in
+  force in this life («This question is already answered: «It moved here» (or «It is a copy») is written and in force»), else «There is no
+  question standing about this data folder»; never «already answered» for a question nobody answered. «Not taken yet» speaks only of the
+  press's OWN answer (its reads not closed; not written yet; or a newer answer given after it, not written yet) and never says «nothing
+  changed»: an earlier press's staged answer may be on disk, and a start completes it. The table has two more states, NO QUESTION (the
+  doubt does not stand and no answer came into force in this life) and READING (a press's reads in flight, nothing of it staged), and the
+  cells of the bound and of a stop name the disk as it can truly be. The replaced press's loop LOOKS FIRST, then rides: one write may
+  carry both stagings, so the newer one's step has run and its staging is on disk before the loop's first ride. Every reply of the door
+  goes through the table's reply (answerReply). A QUESTION THAT OUTLIVES ITS DOUBT IS CLOSED WHEN THE DOUBT ENDS: a start that reads the
+  folder settled (back on its own path, its old place gone, or a copy by its load) with no answer completed at it closes the doubt's open
+  question, said in its own word («the doubt ended without an answer»); the away keeps it, its old place not read yet.
+  THE DOUBT ADOPTS NOTHING — except, in a folder that already carries a prior id (a copy's later life), a record of its own earlier life
+  proven by THE SAME FILE: that evidence holds inside the doubt too; a driver hold there reads «not proven» (not «pending»), and the answer
+  «mine» does not judge it again — the next load does. THE LIMIT THAT STANDS: a start claims before it judges, so in the moment between a
+  staged answer's landing and its first hub's step a second start of the same folder could take the claim and neither would read
+  «twice». After «mine», a dead record the doubt marked keeps that mark until the next load (harmless: nothing of it runs).
   Before it, R7, THE ORDER OF THE ANSWER's WRITES:
   the id file first (with the id it shared), then the records at once; a stop between leaves this life's launches stamped with the
   shared id, and the next start judges them by the one verdict — the attach road's same file proves them its own, the driver road
