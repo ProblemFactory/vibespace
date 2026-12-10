@@ -1510,6 +1510,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const span = Math.max(0, at - Math.max(Number(e.waitsLift.since) || at, parkBootAt));
       e.firstAt = Math.max(Number(e.firstAt || at), parkBootAt) + span;
       if (Number(e.boundFrom) > 0) e.boundFrom = Number(e.boundFrom) + span;
+      if (e.resumedAs) e.resumedAs.from = at;   // r10993 T2: the mark's clock restarts at the lift
       delete e.waitsLift; e.nextAt = clock.now(); n++;
     }
     if (!n) return 0;
@@ -1567,6 +1568,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function liftHeld(e, at = clock.now()) {
     e.firstAt = Math.max(Number(e.firstAt || at), parkBootAt) + Math.max(0, at - Math.max(Number(e.waitsHeld && e.waitsHeld.since) || at, parkBootAt));
     delete e.waitsHeld;
+    if (e.resumedAs) e.resumedAs.from = at;   // r10993 T2: the mark's clock restarts at the lift
     e.nextAt = at;
   }
   function asideHeld(cid) {
@@ -1668,22 +1670,33 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  reopen's ANSWER (markEndedResumed, the start's seam) and again at a «not-posted» answer (`miss`: counted for L2's bound); the park's
    *  next write carries it and no posting mark lands without it. `at` (the wake's own first resume) and the misses are CARRIED when a
    *  later reopen marks another session (r10937 F2 (b)); the window line's facts ride with it */
-  function markResumed(e, r, { miss = false } = {}) {
+  function markResumed(e, r, { miss = false, reopen = false } = {}) {
     const was = e.resumedAs || null;
-    e.resumedAs = { sessionId: String(r.sessionId), at: was ? Number(was.at) || clock.now() : clock.now(), tries: (was ? Number(was.tries) || 0 : 0) + (miss ? 1 : 0), rule: r.rule || (was && was.rule) || null, grantBy: r.grantBy || (was && was.grantBy) || null, jobs: Array.isArray(r.jobs) ? r.jobs.slice(0, ENDED_METAS) : (was && was.jobs) || [] };
+    // r10993 T2: `reopens` — each reopen's answer of this wake, CARRIED across restarts (the count that ends a hub that restarts again and
+    // again); `from` — the mark's clock restarted at a lift (the time the wake was held is not its own, as the park's firstAt)
+    e.resumedAs = { sessionId: String(r.sessionId), at: was ? Number(was.at) || clock.now() : clock.now(), tries: (was ? Number(was.tries) || 0 : 0) + (miss ? 1 : 0), reopens: (was ? Number(was.reopens) || 0 : 0) + (reopen ? 1 : 0), ...(was && Number(was.from) > 0 ? { from: Number(was.from) } : {}), rule: r.rule || (was && was.rule) || null, grantBy: r.grantBy || (was && was.grantBy) || null, jobs: Array.isArray(r.jobs) ? r.jobs.slice(0, ENDED_METAS) : (was && was.jobs) || [] };
   }
   /** r10937 — THE RESUME IS THE WAKE'S FROM THE MOMENT THE REOPEN ANSWERS: the start's seam (delivery-wake startOne → seams.markResumed)
    *  marks the entry in flight with the session its reopen answered and hands the park's next write; a stop after that write landed
    *  reads the mark at the next boot (the again road owes the words); a stop before it is the window that remains. → true when marked */
   function markEndedResumed(cid, facts) {
-    const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight);
+    // r10993 T4: EACH MARK FINDS ITS OWN ENTRY — the start hands its entry's id (a late start asks no mark at all: delivery-wake)
+    const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight && (!facts || !facts.id || x.id === facts.id));
     if (!e || !facts || !facts.sessionId) return false;
-    markResumed(e, facts);
+    markResumed(e, facts, { reopen: true });
     handRetry();
     return true;
   }
-  /** r10846 L2 — the road's BOUND: the park's own two judges, counted from the wake's own resume (RETRY_MAX_ATTEMPTS marks missed, RETRY_MAX_MS) */
-  const resumedSpent = (m) => (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS || clock.now() - (Number(m.at) || 0) >= RETRY_MAX_MS;
+  /** r10846 L2 / r10993 T2 — the road's BOUND: the park's own two judges — RETRY_MAX_ATTEMPTS posting marks missed, or RETRY_MAX_MS
+   *  counted AS THE PARK COUNTS ITS OWN: from the later of the wake's first resume, this process's start, a lift (a hub down for an
+   *  hour, a wake held for an hour, is not an hour of this road); the reopens' count is the start's (delivery-wake WAKE_REOPENS_MAX) */
+  const markFrom = (m, e) => Math.max(Number(m.at) || 0, Number(m.from) || 0, parkBootAt, Number(e && e.boundFrom) || 0);
+  const resumedSpent = (m, e) => (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS || clock.now() - markFrom(m, e) >= RETRY_MAX_MS;
+  /** …and its end SAYS WHAT HAPPENED: misses only where misses happened */
+  function resumedEndWhy(m, e) {
+    const n = Number(m.tries) || 0, min = Math.round((clock.now() - markFrom(m, e)) / 60000);
+    return `it was resumed as ${m.sessionId}, but ${n ? `its posting mark did not land on disk in ${n} tr${n === 1 ? 'y' : 'ies'} over ${min} min` : `its words were not handed over in ${min} min`} — the message waits for its next turn (sending anything starts it)`;
+  }
   /** The attempt's first rung: a conversation that runs again leaves its owed wake (the next turn carries the words); else the
    *  oldest owed entry goes to the line (twins merge into it — ONE wake per conversation), marked in flight while there. */
   function attemptEnded(cid, why = null) {
@@ -1708,7 +1721,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const [e, ...twins] = own ? [own, ...ends.filter((x) => x !== own)] : ends;
     for (const t of twins) { for (const x of t.senders) if (!e.senders.includes(x)) e.senders.push(x); e.producers = mergeProducers(e, t); e.metas = [...metasOf(e), ...metasOf(t)].slice(-ENDED_METAS); if (!e.cardText && t.cardText) { e.cardText = t.cardText; e.fromName = t.fromName || e.fromName; } e.deliveries = (Number(e.deliveries) || 1) + (Number(t.deliveries) || 1); removeRetry(t); }
     // r10846 L2: BOUNDED, AND THE END IS TRUE — the producers told what the window says since the last miss (never «running»)
-    if (e.resumedAs && resumedSpent(e.resumedAs)) { const m = e.resumedAs, n = Number(m.tries) || 0; endEnded(e, { outcome: 'failed', code: 'stamp-not-landed', why: `it was resumed as ${m.sessionId}, but its posting mark did not land on disk in ${n} tr${n === 1 ? 'y' : 'ies'} over ${Math.round((clock.now() - (Number(m.at) || 0)) / 60000)} min — the message waits for its next turn (sending anything starts it)`, sessionId: m.sessionId }); return; }
+    if (e.resumedAs && resumedSpent(e.resumedAs, e)) { const m = e.resumedAs; endEnded(e, { outcome: 'failed', code: 'stamp-not-landed', why: resumedEndWhy(m, e), sessionId: m.sessionId }); return; }
     e.inflight = clock.now();
     e.attempts.push({ at: e.inflight, reason: 'handed to the resume line', phase: 'line', busy: null, late: 0, why: 'ended' });
     handRetry();

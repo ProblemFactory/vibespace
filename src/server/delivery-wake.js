@@ -83,6 +83,10 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
   }
   /** the line's START for one owed wake (runs at its turn: at most two at a time hub-wide) */
   async function startOne(cid, entry, key, backend) {
+    // r10993 T2: A COUNT THAT IS CARRIED — a wake whose own reopens each left a session that ended before its words were handed over
+    // (across restarts) is not reopened past WAKE_REOPENS_MAX; its end says what happened
+    const m0 = entry && entry.resumedAs;
+    if (m0 && Number(m0.reopens) >= WAKE_REOPENS_MAX) return { ok: false, outcome: 'failed', code: 'resume-bound', why: `it was resumed ${Number(m0.reopens)} times by this wake and each resumed session ended before its words were handed over — it is not resumed again; the message waits for its next turn` };
     let facts = null;
     try { facts = await seams.factsOf(key); } catch (e) { facts = null; log(`[delivery-wake] ${cid}: its kept record could not be read — ${(e && e.message) || e}`); }
     // B-f276 1a: the park's door is asked AGAIN here — after the start's only await, before every refusal, with nothing async left before
@@ -170,7 +174,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const grantBy = g.rule === 'granted' ? ((deliveries.find((d) => d && d.granted && ended.jobs.includes(String(d.jobId))) || {}).grantBy || null) : null;
     // r10937 — THE RESUME IS THE WAKE'S FROM THE MOMENT THE REOPEN ANSWERS: the entry is marked with THIS session now (the park's next
     // write carries it), so whatever ends this process before the frame, the next one owes the words by the again road (startAgain)
-    try { if (typeof seams.markResumed === 'function') seams.markResumed(cid, { sessionId: r.sessionId, rule: g.rule || null, grantBy, jobs: ended.jobs || [] }); } catch (e) { log(`[delivery-wake] ${cid}: its resume could not be marked — ${(e && e.message) || e}`); }
+    try { if (typeof seams.markResumed === 'function' && !late.has(entry)) seams.markResumed(cid, { id: entry.id, sessionId: r.sessionId, rule: g.rule || null, grantBy, jobs: ended.jobs || [] }); } catch (e) { log(`[delivery-wake] ${cid}: its resume could not be marked — ${(e && e.message) || e}`); }
     const rest = handOverResumed(cid, entry, { sh, claim, peer, r, rule: g.rule, grantBy, jobs: ended.jobs || [] }).catch((e) => restFailed(cid, sh, claim, r, e)).then((x) => {
       // THE RECORD SAYS WHAT HAPPENED (主开发 2026-11-20 04:50Z): the line gave up on this start (its bound) and the park ended the wake
       // «failed» — the late rest writes its OWN end to the same record (delivered, or the miss by name): the last line a person reads is true
@@ -205,8 +209,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       return { ok: false, outcome: 'failed', code: inbox.code, why, sessionId: r.sessionId };
     }
     // the POSTING mark goes on the entry, durably, before the frame can land (a hard kill now ⇒ «maybe delivered» at the boot)
-    let marked = null;
-    try { if (typeof seams.markPosting === 'function') marked = seams.markPosting(cid); } catch (e) { log(`[delivery-wake] ${cid}: the posting mark could not be written — ${(e && e.message) || e}`); }
+    let marked = null;   // r10993 T4: a LATE start (its entry already ended by the line's bound) asks no mark — never a newer wake's (the KNOWN LIMIT)
+    try { if (typeof seams.markPosting === 'function' && !late.has(entry)) marked = seams.markPosting(cid); } catch (e) { log(`[delivery-wake] ${cid}: the posting mark could not be written — ${(e && e.message) || e}`); }
     if (marked === 'another-hand') {   // r10937 F3: another hand made it run since the rung judged — its words ride that hand's turn: no frame, no charge
       sh.releaseWake(cid, claim);
       return { ok: true, outcome: 'running', sessionId: r.sessionId, why: 'it runs again — its next turn carries the words' };
@@ -256,8 +260,11 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
    *  Asked only while no other hand made it run (the park's first rung, otherHandOf — and its last door, the posting mark). */
   async function startAgain(cid, entry, key, backend) {
     const m = entry.resumedAs, sid = String(m.sessionId);
+    // r10993 T1: «the session lived» is said of THE SESSION THE MARK NAMES (the reader's sessionGone: among the hub's sessions, standing),
+    // never of the conversation's reach — a paired owner's conversation, one a person runs in a CLI outside the hub, reads «open»
+    const goneOf = seams.inboxOf && typeof seams.inboxOf.sessionGone === 'function' ? seams.inboxOf.sessionGone : null;
     let v = null;
-    try { v = seams.inboxOf(cid, sid); } catch { v = null; }   // a look that throws is no «gone»: the hand-over's own inbox wait asks again
+    try { v = goneOf ? { gone: goneOf(sid) === true } : seams.inboxOf(cid, sid); } catch { v = null; }   // a look that throws is no «gone»: the hand-over's own inbox wait asks again
     if (v && v.gone) { log(`[delivery-wake] ${cid}: the session its wake resumed (${sid}) did not live on — the ordinary start again, as the same wake`); return startOne(cid, entry, key, backend); }
     const sh = getStashHandover();
     if (!sh) return { ok: false, outcome: 'failed', why: 'the hand-over is not ready on this server' };
@@ -301,6 +308,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
 
 /** How long a resumed session's inbox is waited for (place-8): a CLI that has not started in a minute is not starting. */
 const INBOX_WAIT_MS = 60_000;
+/** r10993 T2: the reopens a wake may make of one conversation before its end is said (the line's own «the third ends it», as a joined resume) */
+const WAKE_REOPENS_MAX = 3;
 /** seams.inboxOf over the ladder (place-8): (cid, sessionId) → {open} once the ladder can reach the conversation (peerReachable: a
  *  CLI's registry record, a wrapper's lane, an owning machine) · {gone, why} when THAT session ended first · {never, why} when it
  *  runs but its agent takes no message mid-session (the ladder's own words, wakeBlock) · {} not yet. GONE is the session no longer
@@ -324,7 +333,7 @@ function readRegistryIds() {
   return ids;
 }
 function inboxOfOver({ deliver = () => null, activeSessions = null, isSocket = socketAlive, registryIds = sharedRegistryIds() } = {}) {
-  return (cid, sessionId) => {
+  const reader = (cid, sessionId) => {
     const d = deliver();
     if (!d || typeof d.peerReachable !== 'function') return { never: true, why: 'the delivery ladder is not ready on this server' };
     const s = activeSessions && activeSessions.get(sessionId);
@@ -341,6 +350,10 @@ function inboxOfOver({ deliver = () => null, activeSessions = null, isSocket = s
     if (b && b.cause && b.cause !== 'not-running') return { never: true, why: String(b.why || b.cause) };
     return {};
   };
+  /** r10993 T1: THE SESSION ITSELF — is it among the hub's sessions, and does it stand (its pty, else its socket): the again road's
+   *  «did the session the wake reopened live» (never the conversation's reach) */
+  reader.sessionGone = (sessionId) => { const s = activeSessions && activeSessions.get(sessionId); return !s || (s.pty === null && !isSocket(s.socketPath)); };
+  return reader;
 }
 
 /**
