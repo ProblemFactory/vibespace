@@ -695,7 +695,8 @@ try {
     const MFR = require(path.join(REPO, 'src/mail-frame.js'));
     const KHTML = editAnchor(QHTML, '<p>Your parking is confirmed.</p>', '<script>parent.__kept = 1</script><p><b>Your parking</b> is confirmed.</p>', 'the kept body');
     const ROWS_AT = "    const records = await keptBodyRows(rec, adapterId, convId, records0);   // U3c unit A (r11120 A1): an old mail's kept body, the window's one frame\n";
-    const GUARD = "    if (OldMailRun.isKeptBodyName(String(attId))) return { ok: false, code: 'not-found', error: 'that mail\\'s full text is not kept on this hub' };\n";
+    const GUARD = "    if (OldMailRun.isKeptBodyName(String(attId)) && (() => { const e0 = adapterFor(rec); return !!(e0 && e0.adapter && typeof e0.adapter.keptTextMaybe === 'function'); })()) return { ok: false, code: 'not-found', error: 'that mail\\'s full text is not kept on this hub' };\n";
+    const GUARD_ALL = "    if (OldMailRun.isKeptBodyName(String(attId))) return { ok: false, code: 'not-found', error: 'that mail\\'s full text is not kept on this hub' };\n";   // r11190 U3's red: the guard for EVERY adapter
     ok(verdictOf(ESRCK.split(ROWS_AT).length === 2 && ESRCK.split(GUARD).length === 2), '㉕ control setup: the page\'s kept body rows and the reserved name\'s guard are present ONCE each in the engine');
     const ENG_noRows = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, ROWS_AT, '    const records = records0;\n', 'src/server/channels-engine.js'), 'no-kept-body-row');
     const ENG_noGuard = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, GUARD, '', 'src/server/channels-engine.js'), 'reserved-name-unguarded');
@@ -730,6 +731,22 @@ try {
       && clean.blockedImages >= 2 && !clean.html.includes('https://pictures.example/qr/123.png') && clean.html.includes('https://parking.example/b/123'),
       `㉕ A1 the person's open of that row serves the KEPT bytes (${served == null ? 'none' : served.length + ' bytes'}, the same as landed) with ZERO vendor calls (the page's reads none either); through the frame's ONE sanitizer: the markup kept («<b>Your parking</b>»), the script and the javascript link gone, ${clean ? clean.blockedImages : '?'} remote pictures blocked until Show pictures, the booking's link kept`,
       J({ open: k1.openAfter.r && { ok: k1.openAfter.r.ok, code: k1.openAfter.r.code }, calls: k1.openAfter.calls, clean: clean && { blocked: clean.blockedImages, head: clean.html.slice(0, 160) } }));
+    // ㉕b r11190 U3: THE GUARD ONLY FOR AN ADAPTER THAT KEEPS TEXTS — an adapter with no keptTextMaybe (another vendor's peer may name a
+    // file «body:x» of its own): that file goes the road of any file (one read of its message) — RED: the guard for every adapter (not
+    // found, nothing asked)
+    const ENG_guardAll = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, GUARD, GUARD_ALL, 'src/server/channels-engine.js'), 'reserved-name-every-adapter');
+    const noKeep = { ...gmail, create: (record, deps) => { const impl = gmail.create(record, deps); return { ...impl, keptTextMaybe: undefined }; } };
+    const peerLeg = async (engMod, tag) => {
+      const rig = await qrRig(noKeep, tag, engMod, { msgs: [QMSG] });
+      const peer = { ...storedOf(rig), vendorId: 'm-peer', attachments: [{ id: 'body:x', name: 'peer.bin', bytes: 9, mime: 'application/octet-stream' }] };
+      rig.e2.store.appendRecords('gmail', CQ, [peer]);
+      const c0 = rig.calls.length;
+      const r = await rig.e2.attachment('gmail', CQ, 'body:x', { msg: 'm-peer' });
+      return { r: { ok: r.ok, code: r.code, error: r.error }, calls: vCalls(rig, c0) };
+    };
+    const p1 = await peerLeg(ENG, 'u3ca-peer'), p1r = await peerLeg(ENG_guardAll, 'u3ca-peer-red');
+    ok(p1.calls.length >= 1 && !/full text is not kept/.test(String(p1.r.error || '')) && p1r.calls.length === 0 && /full text is not kept/.test(String(p1r.r.error || '')),
+      `㉕b the reserved name's guard only where the adapter KEEPS texts: an adapter that keeps none opens a peer's «body:x» like any file (${p1.calls.length} vendor read(s): ${J(p1.calls)}) — RED (the guard for every adapter): «${p1r.r.error}», nothing asked`, { p1, p1r });
     ok(k1g.openBefore.r.ok === false && k1g.openBefore.calls.length === 0 && k1g.openBefore.tails >= 1 && k1.openBefore.tails === 0
       && bodyRows(k1l.after).length === 1 && !bodyRows(k1l.after)[0].kept && String(bodyRows(k1l.after)[0].id) !== BODY,
       `㉕ the reserved name is served from the cache ALONE: not kept is not found at the cache (${k1.openBefore.tails} reads of the conversation's tail) — RED (no guard): the open went on toward the vendor's road (${k1g.openBefore.tails} tail read(s)); a mail with a LIVE body row keeps its one live row («${bodyRows(k1l.after)[0] && bodyRows(k1l.after)[0].id}»), even with a part kept under its reserved name`,

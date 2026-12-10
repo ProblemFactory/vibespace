@@ -7922,7 +7922,8 @@ function create(deps = {}) {
     if (v.act === 'serve') return answer({ ok: true, file: hit.file, meta: hit.meta, cached: true });
     // U3c unit A (主开发 r11120): a kept body's RESERVED name is served from the cache ALONE — no record carries it, so nothing is fetched
     // and nothing past the cache is read (no disk floor, no conversation's tail): not kept is not found
-    if (OldMailRun.isKeptBodyName(String(attId))) return { ok: false, code: 'not-found', error: 'that mail\'s full text is not kept on this hub' };
+    // A1's follow (r11190 U3): only for an adapter that KEEPS texts (keptTextMaybe) — another's peer may name a part «body:x» of its own
+    if (OldMailRun.isKeptBodyName(String(attId)) && (() => { const e0 = adapterFor(rec); return !!(e0 && e0.adapter && typeof e0.adapter.keptTextMaybe === 'function'); })()) return { ok: false, code: 'not-found', error: 'that mail\'s full text is not kept on this hub' };
     if (v.act === 'refuse') return { ok: false, code: v.code, error: remembered.error, retryAfterSec: remembered.retryAfterSec ? Math.max(1, Math.ceil((remembered.until - t) / 1000)) : undefined, remembered: true };
     if (retry) attRefused.delete(k);
     // B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): a picture carried inside a mail's formatted part is decoded from the KEPT body (the

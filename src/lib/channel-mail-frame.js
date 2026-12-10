@@ -35,6 +35,11 @@
 //    older mails' run kept is a body row like any (`kept: true`, the page's
 //    copy) — the same sanitizer, the same frame; one that cannot be drawn
 //    says nothing: the slot goes and the mail reads as before (`untold`).
+//    A1's follow (r11190 U1): SILENCE ONLY WHERE IT IS TRUE FOR GOOD — a kept
+//    part not there, or over the size bound, is remembered for this window
+//    (never asked again, no slot drawn at the next redraw); a PASSING failure
+//    (the hub not reached, a 5xx) hides the slot and asks again after a while,
+//    still without a line.
 import DOMPurify from 'dompurify';
 import * as MF from '../mail-frame.js';
 import { t } from './i18n.js';
@@ -64,6 +69,8 @@ const dataUrlOf = (blob) => new Promise((res) => { const r = new FileReader(); r
 export function createMailFrames({ list, base, signal = null, modes = new Map() } = {}) {
   const slots = new Map();         // vendorId -> slot
   const cache = new Map();         // vendorId -> {html} (a handful — a re-entered row reuses its bytes)
+  const keptGone = new Set();      // r11190 U1: vendorIds whose KEPT body is not there or over the size bound — for this window, never asked again
+  const KEPT_RETRY_MS = 30e3;      // r11190 U1: a kept body's PASSING failure is asked again after this, at the next draw (no line meanwhile)
   const CACHE_MAX = 12;
   let io = null;
   const near = new Set();          // slots whose box intersects the viewport + keep zone
@@ -127,7 +134,7 @@ export function createMailFrames({ list, base, signal = null, modes = new Map() 
     // six frames above shrank from their 140 px placeholders after the reader's last scroll. Re-judge after every apply.
     later();
   }
-  if (signal) signal.addEventListener('abort', () => { if (io) io.disconnect(); for (const s of slots.values()) drop(s); slots.clear(); });
+  if (signal) signal.addEventListener('abort', () => { if (io) io.disconnect(); for (const s of slots.values()) drop(s); slots.clear(); for (const h of retries) clearTimeout(h); retries.clear(); });
 
   function placeholder(s) {
     const ph = el('div', 'chanmail-ph');
@@ -165,14 +172,27 @@ export function createMailFrames({ list, base, signal = null, modes = new Map() 
   /** U3c unit A (主开发 r11120 A2): a KEPT body (the older mails' run's, `kept: true` on the page's row) that cannot be drawn says
    *  NOTHING — its slot goes, and the mail reads as it read before the run (its stored text, no bar, no line): where neither a live
    *  nor a kept body can be read, today's words stand. A live body's failure keeps its own line above. */
-  function untold(s) {
+  const retries = new Set();       // r11190 U1: a passing failure's timers (cleared with the window)
+  function untold(s, { lasting = false } = {}) {
+    if (lasting) keptGone.add(s.vid);   // r11190 U1: true for good — remembered for this window: no later draw asks again
     applyMode(s, 'plain');
     if (io) io.unobserve(s.box);
     near.delete(s);
     slots.delete(s.vid);
-    s.root.remove();
-    try { track('event', 'chan-mail-frame-failed', { why: 'kept-body' }); } catch {}
+    s.root.remove();   // the slot goes: the stored text stands, no bar, no line
+    if (!lasting) {   // a PASSING failure (the hub not reached, a 5xx): the same slot made again after a while, while the row still stands
+      const h = setTimeout(() => {
+        retries.delete(h);
+        if (!s.row.isConnected || slots.has(s.vid) || keptGone.has(s.vid)) return;
+        const body = s.row.querySelector(':scope > .chanmsg-body');
+        const again = body ? slotFor(s.rec, s.row) : null;
+        if (again) s.row.insertBefore(again, body);
+      }, KEPT_RETRY_MS);
+      retries.add(h);
+    }
+    try { track('event', 'chan-mail-frame-failed', { why: lasting ? 'kept-body-gone' : 'kept-body-passing' }); } catch {}
   }
+
   async function load(s) {
     const hit = cache.get(s.vid);
     if (hit) return hit;
@@ -214,11 +234,11 @@ export function createMailFrames({ list, base, signal = null, modes = new Map() 
     const got = await load(s);
     if (gen !== s.gen || !s.box.isConnected || s.mode !== 'formatted') return;
     s.loading = false;
-    if (got.error && s.att.kept) { untold(s); return; }   // U3c unit A (r11120 A2): a kept body not drawn — today's words stand
+    if (got.error && s.att.kept) { untold(s, { lasting: got.code === 'not-found' || got.code === 'too-large' }); return; }   // U3c unit A (r11120 A2): a kept body not drawn — today's words stand
     if (got.error) { fallBack(s, t('Formatted view unavailable: {why} — showing plain text', { why: got.error }), { retry: !got.noRetry }); return; }
     const pictures = MF.picturesShown(PICTURES, { vendorId: s.vid, sender: s.sender });
     const pure = MF.sanitizeMailHtml(got.html, { pictures, cid: got.cid });
-    if (!pure.ok && s.att.kept) { untold(s); return; }
+    if (!pure.ok && s.att.kept) { untold(s, { lasting: true }); return; }   // over the size bound: true for good
     if (!pure.ok) { fallBack(s, t('This message is too large to show formatted — showing plain text'), { retry: false }); return; }
     // STEP 2: the browser's own parse of what step 1 wrote, through DOMPurify (an independent wall)
     const clean = DOMPurify.sanitize(pure.html, { ...MF.DOMPURIFY_CONFIG, ALLOWED_TAGS: MF.DOMPURIFY_CONFIG.ALLOWED_TAGS.slice(), ALLOWED_ATTR: MF.DOMPURIFY_CONFIG.ALLOWED_ATTR.slice(), FORBID_TAGS: MF.DOMPURIFY_CONFIG.FORBID_TAGS.slice(), FORBID_ATTR: MF.DOMPURIFY_CONFIG.FORBID_ATTR.slice(), ADD_URI_SAFE_ATTR: MF.DOMPURIFY_CONFIG.ADD_URI_SAFE_ATTR.slice() });
@@ -263,6 +283,7 @@ export function createMailFrames({ list, base, signal = null, modes = new Map() 
   function slotFor(rec, row) {
     const att = MF.bodyAttachmentOf(rec);
     if (!att || !base || !rec.vendorId) return null;
+    if (att.kept && keptGone.has(rec.vendorId)) return null;   // r11190 U1: a kept body not there (or over the bound) — this window draws no slot again
     const prev = slots.get(rec.vendorId);
     if (prev) { drop(prev); if (io) io.unobserve(prev.box); near.delete(prev); }
     const root = el('div', 'chanmail');
