@@ -3140,6 +3140,8 @@ export default {
   "VibeSpace cannot read its paired machines right now — nothing was started. Open it again in a few minutes (it reads them again by itself).": "VibeSpace はいまペアリング済みのマシンを読み込めません — 何も開始していません。数分後にもう一度開いてください（自動で再読み込みします）。",
   "The agent tools are still being written to disk — the conversation was not started (it would run some of the old tools beside the new ones). Start it again in a moment.": "エージェントのツールはまだディスクに書き込み中です——会話は開始されていません（古いツールと新しいツールが混ざって動くため）。少し待ってからもう一度開始してください。",
   "The agent tools are still being written to disk here — nothing was sent to {host}. Try again in a moment.": "エージェントのツールはまだこのマシンのディスクに書き込み中です——{host} には何も送られていません。少し待ってからもう一度試してください。",
+  "The agent tools cannot be written: the data folder’s disk does not answer — the conversation was not started. Restart VibeSpace once the disk answers.": "エージェントのツールを書き込めません：データフォルダのディスクが応答していません——会話は開始されていません。ディスクが応答するようになったら VibeSpace を再起動してください。",
+  "The agent tools cannot be written here: the data folder’s disk does not answer — nothing was sent to {host}. Restart VibeSpace once the disk answers.": "このマシンでエージェントのツールを書き込めません：データフォルダのディスクが応答していません——{host} には何も送られていません。ディスクが応答するようになったら VibeSpace を再起動してください。",
   "cannot be read right now": "いまは読み込めません",
   "Your paired machines cannot be read right now — nothing is lost; they come back here when they read.": "ペアリング済みのマシンをいま読み込めません — 失われてはいません。読み込めた時点でここに戻ります。",
   "VibeSpace cannot read its paired machines right now — nothing was paired or changed. Try again in a few minutes (it reads them again by itself).": "VibeSpace はいまペアリング済みのマシンを読み込めません — 何もペアリング・変更されていません。数分後にもう一度お試しください（自動で再読み込みします）。",

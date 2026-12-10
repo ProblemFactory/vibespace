@@ -48,6 +48,8 @@ const lift = () => placed.clear();
 const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
 const realSW = { removeAfter: SW.removeAfter, dirty: SW.dirty };
 SW.removeAfter = function (f, ...a) { if (hit(f, 'rm')) return Promise.resolve({ removed: false, why: 'EIO' }); return realSW.removeAfter.call(this, f, ...a); };
+const realUnlinkP = fs.promises.unlink;   // r11208 M1: the Install removes the mark itself (fs.promises, after the writer forgets it) — the same placed refusal
+fs.promises.unlink = function (f, ...a) { if (hit(f, 'rm')) return Promise.reject(EIO(f)); return realUnlinkP.call(this, f, ...a); };
 SW.dirty = function (f, o, ...a) { if (hit(f, 'write')) { const e = EIO(f); setImmediate(() => { try { if (o && typeof o.onWritten === 'function') o.onWritten(false, e); } catch { /* its own answer */ } }); return undefined; } return realSW.dirty.call(this, f, o, ...a); };
 const said = [];
 const warn0 = console.warn, log0 = console.log;
@@ -234,13 +236,13 @@ try {
   { const { G, applied, mark } = await genWorld(GR, 'gen-red'); fs.writeFileSync(mark, PERSON); place(mark, 'stat');
     try { await G.ensureAgentHooks({ auto: true }); } finally { lift(); }
     ok(applied.some((x) => x.hooks && !x.strip), 'RED (the release\'s reading — a failed read is «no mark»): the same placed EIO REGISTERS the hooks the person removed', { applied }); }
-  const STUCK = "  if (!auto) return SWr().removeAfter(HOOK_OPTOUT_FILE).then((r) => (r && (r.removed || r.why === 'absent') ? registerWhenLanded() : optOutMarkStuck({ code: (r && r.why) || 'not removed' })), (e) => optOutMarkStuck(e));";
-  const GS2 = mutG(STUCK, '  if (!auto) return SWr().removeAfter(HOOK_OPTOUT_FILE).then(() => registerWhenLanded(), () => registerWhenLanded());', 'the release silent catch');   // stale-pins: kept (the release's silent catch, planted back for the red)
+  const STUCK = ".then((r) => (r.removed ? registerWhenLanded() : optOutMarkStuck({ code: r.code })), (e) => optOutMarkStuck(e)); });";   // r11208 M1: the Install's act on the mark's one chain — its removal's answer decides
+  const GS2 = mutG(STUCK, ".then(() => registerWhenLanded(), () => registerWhenLanded()); });", 'the release silent catch');   // stale-pins: kept (the release's silent catch, planted back for the red)
   { const { G, applied, mark } = await genWorld(GS2, 'gen-red2'); fs.writeFileSync(mark, PERSON); place(mark, 'rm');
     try { await G.ensureAgentHooks({ auto: false }); } finally { lift(); }
     ok(applied.some((x) => x.hooks) && real.existsSync(mark), 'RED (the release\'s silent catch): the Install installs with the mark left behind — the next start strips it', { applied }); }
-  const WRITE = "onWritten: (ok, err) => (ok ? resolve(stripAgentHookEntries()) : said(err || { code: 'not landed' }))";
-  const GW = mutG(WRITE, 'onWritten: () => resolve(stripAgentHookEntries())', 'the release silent catch of the mark write');
+  const WRITE = "      if (ok) { resolve(stripAgentHookEntries()); return; }\n";   // r11208 M1: the strip runs only at the landing the press waited for
+  const GW = mutG(WRITE, "      resolve(stripAgentHookEntries()); return;\n", 'the release silent catch of the mark write');
   { const { G, applied, mark } = await genWorld(GW, 'gen-red3'); place(mark, 'write');
     try { await G.removeAgentHooks(); } finally { lift(); }
     ok(applied.some((x) => x.strip) && !real.existsSync(mark), 'RED (the release\'s silent catch): the Remove strips with no mark written — the next start puts the hooks back', { applied }); }

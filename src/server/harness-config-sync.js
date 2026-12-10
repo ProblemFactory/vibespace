@@ -91,7 +91,7 @@ function accessorsFor({ serverSetting, harnesses }) {
   return { harnessSetting, harnessDeclares, harnessSpawnSettings };
 }
 
-function create({ serverSetting, harnesses, adapterRegistry, activeSessions, hookRegistrationSafe = () => true, ownerWriteRefusal = null, refuseOwnerWrite = null, rootRecovery = null, log = console.log, warn = console.warn, home = null, helperPath = null, starter = null, hooksWanted = () => false, runner = null, statusMs = STATUS_MS, statusFreshMs = STATUS_FRESH_MS, statusBackoffMs = STATUS_BACKOFF_MS, statusLateSeeMs = STATUS_LATE_SEE_MS, statusLateLetGoMs = STATUS_LATE_LET_GO_MS, statusLateLetGoMaxMs = STATUS_LATE_LET_GO_MAX_MS, procRoot = '/proc', monoClock = null }) {
+function create({ serverSetting, harnesses, adapterRegistry, activeSessions, toolsLanded = null, hookRegistrationSafe = () => true, ownerWriteRefusal = null, refuseOwnerWrite = null, rootRecovery = null, log = console.log, warn = console.warn, home = null, helperPath = null, starter = null, hooksWanted = () => false, runner = null, statusMs = STATUS_MS, statusFreshMs = STATUS_FRESH_MS, statusBackoffMs = STATUS_BACKOFF_MS, statusLateSeeMs = STATUS_LATE_SEE_MS, statusLateLetGoMs = STATUS_LATE_LET_GO_MS, statusLateLetGoMaxMs = STATUS_LATE_LET_GO_MAX_MS, procRoot = '/proc', monoClock = null }) {
   // THE ROOT VERDICT (src/server-root.js, read by agent-tool-generators): the
   // refusal object when this server must not write the owner's CLI config.
   // Without the server's verdict (tests, tooling) an unsafe flag still refuses.
@@ -152,7 +152,13 @@ function create({ serverSetting, harnesses, adapterRegistry, activeSessions, hoo
     if (!cliRunner) return Promise.resolve({ ok: false, receipts: [], created: [], why: 'no helper road on this server (no helper path given): nothing written' });
     // a STRIP keeps the plan's hook rows: the applier's --uninstall strips only the files whose plan names our hooks (never a managed key)
     const kind = strip ? (when ? 'strip-if-still-asked' : 'strip') : hooks ? 'apply+hooks' : 'apply';   // r1813: a conditional removal is its own kind (never joins a pressed one)
-    return cliRunner.apply(() => encodePlan(planFor({ hooks: strip ? true : hooks })), reason, { uninstall: strip, kind, before, after, when }).then((l) => { if (l && l.ok) landedSpell++; return l; });
+    // r11208 S4: the helper this runs (data/bin/vibespace-hook-register.mjs) is one of the agent tools — EVERY road waits for their
+    // landings (bounded; nothing in flight costs nothing): a settings change, the Apply, a start's re-sync, the registration itself
+    if (typeof toolsLanded === 'function') return Promise.resolve(toolsLanded({ why: `the CLI settings run (${reason})` })).then((tl) => (tl && tl.ok === false ? { ok: false, receipts: [], created: [], why: tl.why } : runNow()));
+    return runNow();
+    function runNow() {
+      return cliRunner.apply(() => encodePlan(planFor({ hooks: strip ? true : hooks })), reason, { uninstall: strip, kind, before, after, when }).then((l) => { if (l && l.ok) landedSpell++; return l; });
+    }
   }
   /** r2224 (1): a read under this machine's home made OUTSIDE a job (the opted-out start's look at our hook rows) — through the
    *  runner's guard (bounded, counted, refused while an earlier read is out; `ms`: the reader's own bound, r2345; `opts.cls`: its

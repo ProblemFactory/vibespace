@@ -452,7 +452,9 @@ export function installSessionLifecycle(App, ctx = {}) {
         }
         // lane cli-shell-truth: a CLI the person's login shell cannot find is said in a DIALOG (what was asked, where it
         // looked, the two doors) — never a toast alone; the failed-RESUME rescue below stays exactly as it is
-        if (msg.code === 'cli-missing') { try { openCliMissingDialog(this, msg); } catch { showToast(text, { type: 'error' }); } }
+        // r11208 S3: the agent tools' landing refused a start — ONE toast for a burst of refused starts (a resume-all after a restart), not one each
+        if (msg.code === 'tools-landing' || msg.code === 'tools-held') { const now = Date.now(); if (!this._toolsToastAt || now - this._toolsToastAt > 30000) { this._toolsToastAt = now; showToast(text, { type: 'error' }); } }
+        else if (msg.code === 'cli-missing') { try { openCliMissingDialog(this, msg); } catch { showToast(text, { type: 'error' }); } }
         // B-ce65 (its read, 4): a refusal names its DOOR — the sidebar opens on its Remote tab at the row of the mount that is down
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });
         else showToast(text, { type: 'error' });

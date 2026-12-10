@@ -509,7 +509,7 @@ app.post('/api/hosts/:id/agent-tools/install', async (req, res) => {
   if (!integrationEnabled()) return res.status(400).json({ error: 'VibeSpace integration is disabled (Settings → Integration → master switch). Enable it first.' });
   // 主开发 r11073 law 1: the set shipped to that machine is WHOLE — the agent tools' landings in flight are waited for (bounded); at the
   // bound nothing is sent, refused by name (code tools-landing, the page words it)
-  if (typeof toolsLanded === 'function') { const tl = await toolsLanded({ why: 'the tools install on a paired machine' }); if (tl && tl.ok === false) return res.status(503).json({ error: tl.why, code: 'tools-landing' }); }
+  if (typeof toolsLanded === 'function') { const tl = await toolsLanded({ why: 'the tools install on a paired machine' }); if (tl && tl.ok === false && tl.held) return res.status(503).json({ error: tl.why, code: 'tools-held' }); if (tl && tl.ok === false) return res.status(503).json({ error: tl.why, code: 'tools-landing' }); }
   // r3064 (4): success = no refused or error receipt; else what did not land, by name
   try { const r = await hosts.installAgentTools(req.params.id, AGENT_BIN_DIR), bad = (r && r.notLanded) || []; res.json({ success: !bad.length, ...r, ...(bad.length ? { error: `not everything landed on that machine: ${bad.join('; ')}` } : {}) }); }
   catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ error: e.message, ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }   // a held machines list keeps its 503 and its name
