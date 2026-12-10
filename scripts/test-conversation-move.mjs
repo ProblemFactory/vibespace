@@ -86,7 +86,8 @@ function judge(tag, over = {}) {
   const side = path.join(d, 'session-buffers'); fs.mkdirSync(side, { recursive: true });
   fs.writeFileSync(path.join(side, 'sess-1-1796000000000.json'), JSON.stringify({ pid: 4242, pidStart: 'l100', pidBoot: 'b1', childPid: 4343, childStart: 'l101', childBoot: 'b1', sessionId: 'x' }));
   const J = CM.create({ dataDir: d, accounts, activeSessions: new Map(), log: quiet,
-    heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight: () => false,   // the real seam over a stopped row naming S (the old root's index) keptOf, follow: async (key, to) => { calls.follow.push([key, to]); return true; },
+    // heldNow: the real seam over a stopped row naming S (the old root's index)
+    heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight: () => false, keptOf, follow: async (key, to) => { calls.follow.push([key, to]); return true; },
     run: async (bin, args) => { calls.child.push(args); const r = over.child ? over.child(args) : { ok: true, moved: true, children: 0, mode: args[1] }; return r === null ? { started: true, timedOut: true, stdout: '' } : { started: true, code: 0, stdout: JSON.stringify(r) + '\n' }; },
     stat: over.stat || (async () => ({})), usageDoor: over.usageDoor || null, usageBoundMs: 120, ...over.opts });
   return { J, d, calls, H: CH.shared() };

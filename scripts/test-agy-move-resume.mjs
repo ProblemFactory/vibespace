@@ -22,8 +22,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
+import { freePort, vncEnv, ownerPageHeaders } from './scratch.mjs';   // §113: the scratch import first, after node's own
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
-import { freePort, vncEnv, ownerPageHeaders } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);

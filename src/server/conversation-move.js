@@ -110,6 +110,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (!ID_RE.test(conv)) return refuse('not-an-id');
     const CH = holders();
     if (!CH) return refuse('failed');
+    // r10992 Q4: a RUNNING conversation is refused by name FIRST — before the seam is asked (a live conversation has no stopped row there)
+    if (liveOf(backend, conv) || inFlight(backend, conv)) return refuse('running');
     let held = null; try { held = await heldNow(backend, conv); } catch { held = null; }
     if (held && held.code === 'conversation-moving') return refuse('move-in-progress');   // the seam names a move of it in flight: a second press
     if (held && held.refuse) return { ok: false, code: held.code || 'source-unknown', said: held.refuse, parts: [{ key: held.refuse, params: held.params || {} }] };
@@ -124,7 +126,6 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const src = rootOf(backend, from), dst = rootOf(backend, target);
     if (!src || !dst) return refuse('target-unknown', P);
     try { await stat(path.join(dst.root, h.creds.authFile)); } catch { return refuse('target-signed-out', P); }   // STAT'ed, never read
-    if (liveOf(backend, conv) || inFlight(backend, conv)) return refuse('running', P);
     const ids = await idsOf(backend, conv);
     if (ids.unproven) return refuse('side-file-unproven', P);
     // r10992 Q3: a usage read of the SOURCE running — wait for it inside the read door's own bound, then look afresh
