@@ -13,7 +13,6 @@ const SR = require('../store-read.js');   // B-f276 (s1126): the opt-out mark's 
 const { execFileSync } = require('child_process');
 
 function create({ rootDir, port, onHookFileCreated = null, applyThisMachine = null, homeRead = null }) { // onHookFileCreated({harness, file, rel, at}) — the registration that CREATED a hook file (lane hooks-create: src/server/late-hooks.js tells the sessions that predate it)
-  const ensureDir = (dir) => { if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true }); };
   const USAGE_CACHE_DIR = path.join(rootDir, 'data', 'usage-cache');
 // The harness registry + the settings/plan modules are needed by createHookHelper()
 // (called at load, below) — declared FIRST so the helper generator is never in a TDZ.
@@ -36,11 +35,68 @@ const { hookCommandOf } = require('../hook-command');                      // PU
 // EDITOR= stays the absolute path, so Ctrl+G is unaffected; only PATH
 // resolution loses the fake. (Remote already ships it to ~/.vibespace/editor.)
 const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
+
+  // B-574d (主开发 r11073) — THE AGENT TOOLS LAND THROUGH THE STORE WRITER. Every generated tool and every copied module lands by a NEW
+  // FILE BESIDE IT AND A RENAME (the writer's own road: an agent running the old script keeps its bytes — never a write in place), its
+  // mode set on that new file before the rename (the name never stands without its bits; never wider than today: a tool keeps the
+  // standing file's own bits, as the write in place did, a copy takes 0644 under the umask, as its fresh temp did); bytes already on
+  // disk are not written at all; a landing that fails is said ONCE by its name and the old tool stays whole under it. Nothing of it is
+  // synchronous at the boot: create() HANDS the landings, and the roads that run the tools (a new CLI's spawn, the hook registration)
+  // wait for them — bounded, and said — through toolsLanded()
+  const SWr = () => require('../store-writer.js').storeWriter();
+  const toolLandings = new Map();   // the file → its landing in flight (a promise of true / false)
+  const toolSaid = new Set();       // the tools whose failed landing was said (once, until one lands)
+  const TOOLS_LAND_MS = 10000;      // a road that runs the tools waits at most this for the landings in flight
+  const umaskNow = () => { try { return process.umask(); } catch { return 0o022; } };
+  function trackLanding(dst, p) { toolLandings.set(dst, p); p.finally(() => { if (toolLandings.get(dst) === p) toolLandings.delete(dst); }); return p; }
+  function landTool(dst, bytes, opts = {}) {
+    const { mode = 0o644, what = path.basename(dst), keepStanding = true } = opts;
+    const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), 'utf8');
+    return trackLanding(dst, (async () => {
+      let cur = null, st = null;
+      try { st = await fs.promises.stat(dst); cur = await fs.promises.readFile(dst); } catch { st = null; cur = null; }
+      const runnable = !(mode & 0o100) || !!(st && (st.mode & 0o100));
+      if (cur && cur.equals(b) && runnable) return true;   // the same bytes on disk (a tool still runnable): nothing written
+      const keep = ((st && keepStanding ? st.mode : mode & ~umaskNow()) & 0o777) | (mode & 0o100);
+      return new Promise((resolve) => {
+        const done = (ok, err) => {
+          if (ok) { toolSaid.delete(dst); resolve(true); return; }
+          if (!toolSaid.has(dst)) { toolSaid.add(dst); console.warn(`[tools] ${what} did not land (${(err && err.code) || (err && err.message) || 'an error'}) — an agent runs the one standing under its name until a landing does`); }
+          resolve(false);
+        };
+        try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, urgent: true, answers: true, onWritten: done }); }
+        catch (e) { done(false, e); }
+      });
+    })());
+  }
+  function landCopy(srcRel, dstName, what) {
+    const dst = path.join(AGENT_BIN_DIR, dstName);
+    return trackLanding(dst, fs.promises.readFile(path.join(rootDir, 'src', srcRel))
+      .then((src) => landTool(dst, src, { mode: 0o644, what, keepStanding: false }))
+      .catch((e) => { console.warn(`[tools] ${what} not copied beside the agent CLIs: ${(e && e.message) || e}`); return false; }));
+  }
+  /** r11073 law 1 — THE ROADS THAT RUN THE TOOLS WAIT FOR THEIR LANDINGS: every landing in flight, bounded; at the bound the road is
+   *  REFUSED by name (it never runs a set half yesterday's, half today's). → Promise<{ok: true, waited} | {ok: false, why}> */
+  function toolsLanded({ why = 'a new agent', boundMs = TOOLS_LAND_MS } = {}) {
+    const ps = [...toolLandings.values()];
+    if (!ps.length) return Promise.resolve({ ok: true, waited: 0 });
+    const t0 = Date.now();
+    let timer = null;
+    const bound = new Promise((r) => { timer = setTimeout(() => r(false), boundMs); });   // a ref'd bound (the writer's worker is unref'd: the wait keeps the process, as its durable() does)
+    return Promise.race([Promise.allSettled(ps).then(() => true), bound]).then((landed) => {
+      if (timer) clearTimeout(timer);
+      const ms = Date.now() - t0;
+      if (landed) { if (ms >= 50) console.log(`[tools] ${why} waited ${ms} ms for the agent tools to land`); return { ok: true, waited: ms }; }
+      const names = [...toolLandings.keys()].map((f) => path.basename(f)).slice(0, 6).join(', ');
+      const w = `the agent tools are still being written to disk (${names}) after ${Math.round(boundMs / 1000)} s — ${why} was not started (it would run some of yesterday's tools beside today's); try again in a moment`;
+      console.warn(`[tools] ${w}`);
+      return { ok: false, why: w };
+    });
+  }
 const EDITOR_DIR = path.join(AGENT_BIN_DIR, 'editor');
 const EDITOR_CMD = path.join(EDITOR_DIR, 'code'); // named "code" to match GUI editor check
 
 function createEditorHelper() {
-  ensureDir(EDITOR_DIR);
   // The script: "code -w <file>" is how Claude Code invokes it.
   // -w (--wait) flag is passed by Claude Code for known GUI editors.
   // We accept all flags, extract the filename, notify server via HTTP, and wait.
@@ -59,10 +115,10 @@ curl -sf -X POST "http://localhost:\${PORT}/api/editor/open" \\
 while [ ! -f "\$SIGNAL" ]; do sleep 0.2; done
 rm -f "\$SIGNAL"
 `;
-  fs.writeFileSync(EDITOR_CMD, script, { mode: 0o755 });
+  landTool(EDITOR_CMD, script, { mode: 0o755, what: 'the editor helper (editor/code)' });
   // pre-B-b87b installs left the fake at data/bin/code — still on the session
-  // PATH; remove it or the shadow survives the move
-  try { fs.unlinkSync(path.join(AGENT_BIN_DIR, 'code')); } catch {}
+  // PATH; remove it or the shadow survives the move (off the loop: r11073)
+  fs.promises.unlink(path.join(AGENT_BIN_DIR, 'code')).catch(() => { });
 }
 createEditorHelper();
 
@@ -72,7 +128,6 @@ createEditorHelper();
 // --reason "waiting for DB credentials"` from its ordinary shell tool.
 const STATUS_CMD = path.join(AGENT_BIN_DIR, 'vibespace-status');
 function createStatusHelper() {
-  ensureDir(AGENT_BIN_DIR);
   const script = `#!/usr/bin/env node
 // vibespace-status — report THIS session's own state to the VibeSpace board.
 // (For the whole task's status, use vibespace-task status instead.) Run with
@@ -152,7 +207,7 @@ async function main() {
 }
 main().catch((e) => { console.error('vibespace-status:', e.message); process.exit(1); });
 `;
-  fs.writeFileSync(STATUS_CMD, script, { mode: 0o755 });
+  landTool(STATUS_CMD, script, { mode: 0o755, what: 'vibespace-status' });
 }
 createStatusHelper();
 
@@ -161,8 +216,8 @@ createStatusHelper();
 // it's present + executable and the cache dir exists. See §ban-safety: this
 // replaces all background /api/oauth/usage polling with a zero-API-call source.
 const USAGE_STATUSLINE_CMD = path.join(AGENT_BIN_DIR, 'vibespace-usage');
-try { ensureDir(USAGE_CACHE_DIR); } catch {}
-try { if (fs.existsSync(USAGE_STATUSLINE_CMD)) fs.chmodSync(USAGE_STATUSLINE_CMD, 0o755); } catch {}
+fs.promises.mkdir(USAGE_CACHE_DIR, { recursive: true }).catch(() => { });   // r11073: off the loop
+trackLanding(USAGE_STATUSLINE_CMD, fs.promises.chmod(USAGE_STATUSLINE_CMD, 0o755).then(() => true, (e) => (e && e.code === 'ENOENT') || false));   // a tracked file: its bit set off the loop, and the roads that run it wait for it
 // The user's OWN statusLine command (from ~/.claude/settings.json), so injected
 // VibeSpace terminal sessions render it transparently (pass-through) instead of
 // replacing it. Read fresh each spawn — cheap, and the user may change it.
@@ -204,7 +259,6 @@ async function userStatuslineCmd({ unread = null } = {}) {
 // from the live-verified plugin: top-level {additionalContext} JSON on stdout.
 const HOOK_CMD = path.join(AGENT_BIN_DIR, 'vibespace-hook.mjs');
 function createHookHelper() {
-  ensureDir(AGENT_BIN_DIR);
   const SSH_NOTICE_TEXT = fs.readFileSync(path.join(__dirname, '..', 'ssh-key-notice.js'), 'utf8');   // B-1bdf unit 1: the matcher's FILE TEXT, embedded verbatim
   const script = `#!/usr/bin/env node
 // vibespace-hook — delivers VibeSpace task context through the harness's OWN
@@ -337,7 +391,7 @@ process.stdin.on('data', (c) => { buf += c; try { run(JSON.parse(buf)); } catch 
 process.stdin.on('end', () => { try { run(JSON.parse(buf)); } catch { } if (!ran) process.exit(0); });
 setTimeout(() => { say('the hook stopped at its 8 s limit (the CLI did not take its answer)'); process.exit(0); }, 8000); // never hang a session start — and say so (lane report-mark-on-ack r3)
 `;
-  fs.writeFileSync(HOOK_CMD, script, { mode: 0o755 });
+  landTool(HOOK_CMD, script, { mode: 0o755, what: 'the hook (vibespace-hook.mjs)' });
 
   // Remote-side registration + CLI-CONFIG helper (P3; design-harness-settings
   // §6 since 2.369.123): distributed to remote hosts alongside the hook so a
@@ -408,7 +462,7 @@ setTimeout(() => { say('the hook stopped at its 8 s limit (the CLI did not take 
     + "  // entry) and whose hooks row landed; the hub reads the notice «on» only from it (a plan this helper cannot read applies DEFAULT_PLAN: none)\n"
     + "  if (!STATUS && !UNINSTALL) for (const f of (plan && plan.files) || []) { const loc = f && f.hooks && Array.isArray(f.hooks.local) ? f.hooks.local : []; const row = loc.length ? receipts.find((r) => r && r.harness === f.harness && r.key === 'hooks') : null; if (row && (row.state === 'applied' || row.state === 'unchanged')) process.stdout.write('LOCALHOOKS|' + f.harness + '|' + row.state + '|' + loc.map((x) => String((x && x.event) || '')).join(',') + '\\n'); }\n"
     + "} catch (e) { process.stdout.write('CFG|*|*|error|' + encodeURIComponent(JSON.stringify(String((e && e.message) || e))) + '\\n'); }\n";
-  fs.writeFileSync(path.join(AGENT_BIN_DIR, 'vibespace-hook-register.mjs'), reg, { mode: 0o755 });
+  landTool(path.join(AGENT_BIN_DIR, 'vibespace-hook-register.mjs'), reg, { mode: 0o755, what: 'the hook register (vibespace-hook-register.mjs)' });
 }
 createHookHelper();
 
@@ -420,35 +474,20 @@ createHookHelper();
 // dirties the tree), and in AGENT_TOOLS so every ship path carries it. In a
 // checkout the CLI reads src/ itself; the copy is the remote's.
 function createBrowserVerbsCopy() {
-  try {
-    const src = fs.readFileSync(path.join(rootDir, 'src', 'browser-verbs.js'));
-    const dst = path.join(AGENT_BIN_DIR, 'vibespace-browser-verbs.js');
-    let cur = null; try { cur = fs.readFileSync(dst); } catch { cur = null; }
-    if (!cur || !cur.equals(src)) { ensureDir(AGENT_BIN_DIR); fs.writeFileSync(dst + '.tmp', src, { mode: 0o644 }); fs.renameSync(dst + '.tmp', dst); }
-  } catch (e) { console.warn('[tools] browser verb table not copied beside vibespace-browser: ' + e.message); }
+  return landCopy('browser-verbs.js', 'vibespace-browser-verbs.js', 'the browser verb table');   // r11073: the writer's landing, off the loop
 }
 createBrowserVerbsCopy();
 // lane browser-stuck (2026-09-28): the page-dialog words the CLI prints (PURE src/browser-stuck.js) ride beside it the
 // same way — `vibespace-browser-stuck.js`, copied at every boot, gitignored, in AGENT_TOOLS; the CLI loads it OPTIONALLY
 // (an older copy without it passes the browser CLI's own dialog lines through unchanged)
 function createBrowserStuckCopy() {
-  try {
-    const src = fs.readFileSync(path.join(rootDir, 'src', 'browser-stuck.js'));
-    const dst = path.join(AGENT_BIN_DIR, 'vibespace-browser-stuck.js');
-    let cur = null; try { cur = fs.readFileSync(dst); } catch { cur = null; }
-    if (!cur || !cur.equals(src)) { ensureDir(AGENT_BIN_DIR); fs.writeFileSync(dst + '.tmp', src, { mode: 0o644 }); fs.renameSync(dst + '.tmp', dst); }
-  } catch (e) { console.warn('[tools] browser dialog words not copied beside vibespace-browser: ' + e.message); }
+  return landCopy('browser-stuck.js', 'vibespace-browser-stuck.js', 'the browser dialog words');   // r11073: the writer's landing, off the loop
 }
 createBrowserStuckCopy();
 // lane browser-passkey (2026-10-05): the passkey words + loop verdict (PURE src/browser-passkey.js) ride beside it the same
 // way — `vibespace-browser-passkey.js`, copied at every boot, gitignored, in AGENT_TOOLS; loaded OPTIONALLY by the CLI
 function createBrowserPasskeyCopy() {
-  try {
-    const src = fs.readFileSync(path.join(rootDir, 'src', 'browser-passkey.js'));
-    const dst = path.join(AGENT_BIN_DIR, 'vibespace-browser-passkey.js');
-    let cur = null; try { cur = fs.readFileSync(dst); } catch { cur = null; }
-    if (!cur || !cur.equals(src)) { ensureDir(AGENT_BIN_DIR); fs.writeFileSync(dst + '.tmp', src, { mode: 0o644 }); fs.renameSync(dst + '.tmp', dst); }
-  } catch (e) { console.warn('[tools] browser passkey words not copied beside vibespace-browser: ' + e.message); }
+  return landCopy('browser-passkey.js', 'vibespace-browser-passkey.js', 'the browser passkey words');   // r11073: the writer's landing, off the loop
 }
 createBrowserPasskeyCopy();
 // lane digit-zero (2026-11-17): the read-back of a fill (PURE src/browser-read-back.js — its own file so the device bundle never
@@ -456,11 +495,7 @@ createBrowserPasskeyCopy();
 // loaded OPTIONALLY by the CLI. Copied OFF the loop (no sync write — the store-write and sync-fs censuses): a fill before it lands
 // answers as the driver does
 function createBrowserReadBackCopy() {
-  const dst = path.join(AGENT_BIN_DIR, 'vibespace-browser-read-back.js'), tmp = dst + '.tmp';
-  fs.promises.mkdir(AGENT_BIN_DIR, { recursive: true })
-    .then(() => fs.promises.copyFile(path.join(rootDir, 'src', 'browser-read-back.js'), tmp))
-    .then(() => fs.promises.rename(tmp, dst))
-    .catch((e) => console.warn('[tools] browser read-back not copied beside vibespace-browser: ' + (e && e.message)));
+  return landCopy('browser-read-back.js', 'vibespace-browser-read-back.js', 'the browser read-back');   // r11073: the writer's landing, off the loop
 }
 createBrowserReadBackCopy();
 // lane cli-one-text-arg (the owner 2026-10-14): ONE TEXT PER FREE-TEXT COMMAND — the rule vibespace-msg / -channels / -ask /
@@ -469,34 +504,20 @@ createBrowserReadBackCopy();
 // every boot, gitignored, in AGENT_TOOLS. A free-text
 // verb REFUSES without it (it could not tell a stray word), so every ship path must carry it.
 function createCliTextCopy() {
-  try {
-    const src = fs.readFileSync(path.join(rootDir, 'src', 'agent-cli-text.js'));
-    const dst = path.join(AGENT_BIN_DIR, 'agent-cli-text.js');
-    let cur = null; try { cur = fs.readFileSync(dst); } catch { cur = null; }
-    if (!cur || !cur.equals(src)) { ensureDir(AGENT_BIN_DIR); fs.writeFileSync(dst + '.tmp', src, { mode: 0o644 }); fs.renameSync(dst + '.tmp', dst); }
-  } catch (e) { console.warn('[tools] the agent CLIs\' text rule not copied beside them: ' + e.message); }
+  return landCopy('agent-cli-text.js', 'agent-cli-text.js', 'the agent CLIs\' text rule');   // r11073: the writer's landing, off the loop
 }
 createCliTextCopy();
 // lane cli-call-timeouts: THE ONE CALL every agent CLI makes to the hub (PURE timing + the one transport, src/cli-call.js)
 // rides beside them the same way — `cli-call.js`, copied at every boot, gitignored, in AGENT_TOOLS. A CLI REFUSES without it
 // (it could not bound its wait), so every ship path must carry it.
 function createCliCallCopy() {
-  try {
-    const src = fs.readFileSync(path.join(rootDir, 'src', 'cli-call.js'));
-    const dst = path.join(AGENT_BIN_DIR, 'cli-call.js');
-    let cur = null; try { cur = fs.readFileSync(dst); } catch { cur = null; }
-    if (!cur || !cur.equals(src)) { ensureDir(AGENT_BIN_DIR); fs.writeFileSync(dst + '.tmp', src, { mode: 0o644 }); fs.renameSync(dst + '.tmp', dst); }
-  } catch (e) { console.warn('[tools] the agent CLIs\' call helper not copied beside them: ' + e.message); }
+  return landCopy('cli-call.js', 'cli-call.js', 'the agent CLIs\' call helper');   // r11073: the writer's landing, off the loop
 }
 createCliCallCopy();
 // lane lg-store-writes (B-15ac, 主开发 r755): the ONE close of a written file (src/fd-close.js) rides beside the CLIs the same way —
 // `fd-close.js`, copied at every boot, gitignored, in AGENT_TOOLS; the channels CLI loads it (else says the same words inline)
 function createFdCloseCopy() {   // (off the loop, as the read-back's copy: no synchronous write at the boot)
-  const dst = path.join(AGENT_BIN_DIR, 'fd-close.js'), tmp = dst + '.tmp';
-  fs.promises.mkdir(AGENT_BIN_DIR, { recursive: true })
-    .then(() => fs.promises.copyFile(path.join(rootDir, 'src', 'fd-close.js'), tmp))
-    .then(() => fs.promises.rename(tmp, dst))
-    .catch((e) => console.warn('[tools] the agent CLIs\' close helper not copied beside them: ' + (e && e.message)));
+  return landCopy('fd-close.js', 'fd-close.js', 'the agent CLIs\' close helper');   // r11073: the writer's landing, off the loop
 }
 createFdCloseCopy();
 // lane human-cli: THE PERSON'S CLI (data/bin/vibespace — a human at a terminal, no hub needed) requires its PURE half
@@ -505,12 +526,7 @@ createFdCloseCopy();
 // answers «no VibeSpace hub has run here» with it). The hub ALSO installs both onto the machine's own disk
 // (src/server/local-index.js installPersonCli): a CLI under data/ hangs with data/.
 function createLocalIndexCopy() {
-  try {
-    const src = fs.readFileSync(path.join(rootDir, 'src', 'local-index.js'));
-    const dst = path.join(AGENT_BIN_DIR, 'vibespace-local-index.js');
-    let cur = null; try { cur = fs.readFileSync(dst); } catch { cur = null; }
-    if (!cur || !cur.equals(src)) { ensureDir(AGENT_BIN_DIR); fs.writeFileSync(dst + '.tmp', src, { mode: 0o644 }); fs.renameSync(dst + '.tmp', dst); }
-  } catch (e) { console.warn('[tools] the person\'s CLI index rules not copied beside it: ' + e.message); }
+  return landCopy('local-index.js', 'vibespace-local-index.js', 'the person\'s CLI index rules');   // r11073: the writer's landing, off the loop
 }
 createLocalIndexCopy();
 
@@ -781,12 +797,15 @@ function ensureAgentHooks({ auto = false } = {}) {
   if (held) { replayAtLift(); return Promise.resolve({ skipped: true, settingsHeld: { kind: held.kind, code: held.code || null } }); }   // B-225b: no write while the settings are held
   // B-f276 (s1126): THE START DECIDES AT ITS CALL (r1518: its registration is queued at the call, so a removal asked after it runs after
   // it) — by optOutMarkNow, the stat in place of the release's existsSync; an UNREAD mark registers and removes NOTHING, by name
-  if (auto) { const mark = optOutMarkNow(); return mark === 'not' ? registerHooks() : mark === 'opted-out' ? optedOutLook() : Promise.resolve(optOutMarkUnread(mark.unread)); }
+  if (auto) { const mark = optOutMarkNow(); return mark === 'not' ? registerWhenLanded() : mark === 'opted-out' ? optedOutLook() : Promise.resolve(optOutMarkUnread(mark.unread)); }
   // B-f276 (s1126): the Install press removes the mark FIRST — a removal that FAILED (not «there was none») installs nothing, by name:
   // the mark left behind would have the next start strip what the person just asked for
-  if (!auto) { try { fs.rmSync(HOOK_OPTOUT_FILE, { force: true }); } catch (e) { return Promise.resolve(optOutMarkStuck(e)); } }
-  return registerHooks();
+  // r11073: the removal through the store writer's own road (off the loop); «there was none» is a removal, any other answer installs nothing
+  if (!auto) return SWr().removeAfter(HOOK_OPTOUT_FILE).then((r) => (r && (r.removed || r.why === 'absent') ? registerWhenLanded() : optOutMarkStuck({ code: (r && r.why) || 'not removed' })), (e) => optOutMarkStuck(e));
+  return registerWhenLanded();
   function optedOutLook() { return (typeof homeRead === 'function' ? homeRead(ourRowsOnDisk, undefined, { cls: 'opted-out-look' }) : ourRowsOnDisk().then((value) => ({ value }))).then((r) => (r.value ? (r.value.some((x) => x.ours) ? stripAgentHookEntries({ ifOptedOut: true }).then((removed) => ({ optedOut: true, removed })) : { optedOut: true }) : optedOutUnread(r))); }   // r1675: opted out AND our rows still there (a removal the hub's stop lost) ⇒ ONE removal queued; r2224 (1): that look is a read under the home OUTSIDE a job — through the runner's guard (bounded, counted, refused while an earlier read is out), an unanswered look queues no removal and says why
+  // r11073 law 1: the helper runs only over a WHOLE tool set — the landings in flight first (bounded; at the bound refused by name)
+  function registerWhenLanded() { return toolsLanded({ why: 'the hook registration' }).then((tl) => (tl.ok ? registerHooks() : Object.fromEntries(Object.keys(HOOK_FILES).map((k) => [k, { ok: false, error: tl.why }])))); }
   function registerHooks() {
   { const r = refuseOwnerWrite(); if (r) return Promise.resolve({ skipped: true, refused: r }); }   // B-f276 (s1126): the root verdict asked at the write itself (test-server-root ④: a writer's guard sits within 12 lines above it)
   if (typeof applyThisMachine !== 'function') return Promise.resolve(Object.fromEntries(Object.keys(HOOK_FILES).map((k) => [k, { ok: false, error: 'no helper road on this server: nothing written' }])));
@@ -889,24 +908,28 @@ function stripAgentHookEntries({ ifOptedOut = false } = {}) {
   // OUTCOME of a landed run is still read on the files, off the loop, before «removed» is said (r1518): a file that cannot be read
   // or parsed, or that still holds one of our entries, is a removal that did not land
   const stillOptedOut = async () => { try { await fs.promises.access(HOOK_OPTOUT_FILE); return true; } catch (e) { if (e && e.code === 'ENOENT') return false; throw e; } };   // r1876: an UNREADABLE mark is a failed read (its reason said), never «no longer asked»
-  return applyThisMachine({ reason: ifOptedOut ? 'hooks removed (a start: still opted out)' : 'hooks removed', strip: true, when: ifOptedOut ? stillOptedOut : null, after: (landing) => (landing && landing.ok && !landing.skipped ? ourRowsOnDisk() : []) }).then((landing) => {
+  return toolsLanded({ why: 'the hook removal' }).then((tl) => (!tl.ok ? { ok: false, receipts: [], created: [], why: tl.why } : applyThisMachine({ reason: ifOptedOut ? 'hooks removed (a start: still opted out)' : 'hooks removed', strip: true, when: ifOptedOut ? stillOptedOut : null, after: (landing) => (landing && landing.ok && !landing.skipped ? ourRowsOnDisk() : []) }).then((landing) => {
     // r1675: the check ran INSIDE the removal's job (before the next queued request could put rows back)
     const a = landing && landing.after, left = Array.isArray(a) ? a.map((x) => x.why) : a && a.error ? [a.error] : [];
     if (landing && landing.ok && left.length) landing = { ...landing, ok: false, why: left.join('; ') };
     if (landing && landing.skipped) console.log(`Hook removal at the start ${landing.skipped}`);
     else if (landing && landing.ok) console.log('Removed VibeSpace hooks from this machine\'s CLI configs'); else console.warn(`[hooks] the removal did not land: ${landing && landing.why}`);
     return landing;
-  });
+  })));
 }
 function removeAgentHooks() {
   // Durable: record the opt-out so startup won't re-register (finding #3). B-f276 (s1126): a mark that could not be WRITTEN removes
   // nothing, by name (the Remove route says it) — the next start, finding no mark, would put the hooks back
-  try { fs.writeFileSync(HOOK_OPTOUT_FILE, new Date().toISOString() + '\n'); } catch (e) { const why = `the opt-out mark could not be written (${(e && e.code) || (e && e.message) || e}) — the hooks were not removed: the next start would have put them back. Try again`; console.warn(`[hooks] ${why}`); return Promise.resolve({ ok: false, receipts: [], created: [], why }); }
-  return stripAgentHookEntries();
+  // r11073: the mark lands through the store writer (a new file beside and a rename) and is AWAITED on disk before anything is removed
+  return new Promise((resolve) => {
+    const said = (e) => { const why = `the opt-out mark could not be written (${(e && e.code) || (e && e.message) || e}) — the hooks were not removed: the next start would have put them back. Try again`; console.warn(`[hooks] ${why}`); resolve({ ok: false, receipts: [], created: [], why }); };
+    try { SWr().dirty(HOOK_OPTOUT_FILE, { name: 'agent-hooks-optout.write', produce: () => new Date().toISOString() + '\n', urgent: true, answers: true, onWritten: (ok, err) => (ok ? resolve(stripAgentHookEntries()) : said(err || { code: 'not landed' })) }); }
+    catch (e) { said(e); }
+  });
 }
   return {
     AGENT_BIN_DIR, EDITOR_DIR, EDITOR_CMD, STATUS_CMD, USAGE_STATUSLINE_CMD, HOOK_CMD,
-    createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd,
+    createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd, toolsLanded,   // r11073: the roads that run the tools wait for their landings
     ensureAgentHooks, stripAgentHookEntries, removeAgentHooks, hookRegistrationSafe,
     rootVerdict, ownerWriteRefusal, refuseOwnerWrite, readRootFacts, rootRecovery, rootFactsNow, onRootLanded, rootReadStats, _setRootFs, _setRootReadMs, // B-1425: the facts a caller awaits; the single-flight's counts and the suite seams // verify r1: the facts reader, for the gate's real-filesystem shapes; r2: the recovery fact
     agentHooksStatus,

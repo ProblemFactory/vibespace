@@ -120,7 +120,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
     harnessSetting, harnessDeclares, harnessSpawnSettings, cliConfigPlanB64, cliConfigGate, ownerWriteRefusal,
     sessionCounterRef, createSessionMessages, poolChooser, markProofStartBind,
     SOCKETS_DIR, BUFFERS_DIR, PTY_WRAPPER, CHAT_WRAPPER,
-    NODE_CMD, DTACH_CMD, CLAUDE_CMD, EDITOR_CMD, AGENT_BIN_DIR, PORT, X_ENV, cliCmds,
+    NODE_CMD, DTACH_CMD, CLAUDE_CMD, EDITOR_CMD, AGENT_BIN_DIR, PORT, X_ENV, cliCmds, toolsLanded,
     adapterRegistry, pty, path, fs, os, ensureDir, hosts,
     accounts, scheduleCtxSync, activeSessionsPayload, otelEnv,
     USAGE_STATUSLINE_CMD, userStatuslineCmd, serverNotice, autoResume,
@@ -1693,6 +1693,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const ladderCtx = (extra) => ({ ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd,
             spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts,
             spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd, ...extra });
+          // 主开发 r11073 law 1: a CLI starts only over a WHOLE tool set — this machine's own (the local ladder), or the set a remote ladder
+          // ships from data/bin to the machine it starts on (src/spawn/ssh.js tars it at every start, src/spawn/dial.js writes the editor):
+          // the agent tools' landings in flight are waited for (bounded) BEFORE ANY LADDER; at the bound the start is refused by name,
+          // never started over a set half old, half new (a new conversation, a resume, a delivery's reopen — every road of handleCreate)
+          if (typeof toolsLanded === 'function') { const tl = await toolsLanded({ why: 'a new conversation' }); if (tl && tl.ok === false) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'tools-landing', message: tl.why, i18n: { key: i18nKey('The agent tools are still being written to disk — the conversation was not started (it would run some of the old tools beside the new ones). Start it again in a moment.') } })); return; } }
           if (data.hostId && hosts && sessionMode === 'terminal') {
             let h;
             try { h = hosts.get(data.hostId); }

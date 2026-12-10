@@ -171,6 +171,7 @@ console.log('④⑤⑥ the REAL helper on a scratch HOME — one run, created re
   try {
     let SYNC = null;
     const GEN = require(path.join(REPO, 'src/server/agent-tool-generators.js')).create({ rootDir: genRoot, port: 0, applyThisMachine: (o) => SYNC.applyThisMachine(o), homeRead: (fn) => SYNC.homeRead(fn) });
+    await GEN.toolsLanded();   // B-574d: the tools land off the loop — awaited, as every road that runs them does
     const asked = [];
     const starter = { run: (cmd, args, o = {}) => new Promise((resolve) => { asked.push({ cmd, args, envAdd: { ...(o.envAdd || {}) } }); let out = '', err = ''; const c = spawn(cmd, args, { env: { ...process.env, ...(o.envAdd || {}) }, stdio: ['ignore', 'pipe', 'pipe'] }); c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.on('close', (code) => resolve({ started: true, code, stdout: out, stderr: err })); }) };
     SYNC = require(path.join(REPO, SYNC_REL)).create({ serverSetting: () => undefined, harnesses: require(path.join(REPO, 'src/harnesses/index.js')), adapterRegistry: { get: () => null }, activeSessions: new Map(), hookRegistrationSafe: () => true, home, helperPath: path.join(genRoot, 'data', 'bin', 'vibespace-hook-register.mjs'), starter, hooksWanted: () => true, log: () => {}, warn: () => {} });
@@ -514,20 +515,23 @@ console.log('④⑤⑥ the REAL helper on a scratch HOME — one run, created re
       // OFF the loop now, so the press is PLACED in the start's wait by a fact: the start's look at our rows is asked (the mark was
       // read «opted out») and held on a gate; the press comes then, and the gate opens after it (never a clock)
       const pressLegs = async (Gmod) => {
-        let lookAsked = null, openLook = null;
-        const asked = new Promise((r) => { lookAsked = r; }), lookGate = new Promise((r) => { openLook = r; });
-        const G = Gmod.create({ rootDir: genRoot, port: 0, applyThisMachine: (o) => SYNC.applyThisMachine(o), homeRead: (fn) => { lookAsked(); return lookGate.then(() => SYNC.homeRead(fn)); } });
+        let lookAsked = null, openLook = null, pressAsked = null;
+        const asked = new Promise((r) => { lookAsked = r; }), lookGate = new Promise((r) => { openLook = r; }), pressed = new Promise((r) => { pressAsked = r; });
+        // r11073: the press removes the mark through the store writer (its thread) before it registers — the scene opens the start's look
+        // once the press ASKED its registration (the whole press inside the start's wait, as the release's synchronous removal had it)
+        const G = Gmod.create({ rootDir: genRoot, port: 0, applyThisMachine: (o) => { if (o && o.hooks && !o.strip) pressAsked(); return SYNC.applyThisMachine(o); }, homeRead: (fn) => { lookAsked(); return lookGate.then(() => SYNC.homeRead(fn)); } });
         await SYNC.applyThisMachine({ reason: 'boot', hooks: true });
         fs.writeFileSync(G.HOOK_OPTOUT_FILE, new Date().toISOString() + '\n');
         const stP = G.ensureAgentHooks({ auto: true });
         let bound = null; const askedIn = await Promise.race([asked.then(() => true), new Promise((r) => { bound = setTimeout(() => r(false), 30000); })]); clearTimeout(bound);   // the start read the mark («opted out») and asked its look
         if (!askedIn) { openLook(); return { harness: 'HARNESS (B-f276 s1126): the start never asked its look at our rows within 30 s (the wait\'s bound, never the product\'s answer)' }; }
         const instP = G.ensureAgentHooks({ auto: false });   // the press in the start's wait
+        let bound2 = null; const pressIn = await Promise.race([pressed.then(() => true), new Promise((r) => { bound2 = setTimeout(() => r(false), 30000); })]); clearTimeout(bound2);   // its registration asked (the wait's bound, never the product's answer)
         openLook();
         const [st, inst] = await Promise.all([stP, instP]);
         const left = oursIn(JSON.parse(fs.readFileSync(sf, 'utf8')));
         fs.rmSync(G.HOOK_OPTOUT_FILE, { force: true });
-        return { start: st && { optedOut: st.optedOut, removed: st.removed && { ok: st.removed.ok, skipped: st.removed.skipped || null } }, install: inst.claude && inst.claude.ok, left };
+        return { start: st && { optedOut: st.optedOut, removed: st.removed && { ok: st.removed.ok, skipped: st.removed.skipped || null } }, install: inst.claude && inst.claude.ok, left, pressIn };
       };
       const pl = await pressLegs(require(path.join(REPO, 'src/server/agent-tool-generators.js')));
       ok(!!(pl.install === true && pl.left && pl.start && pl.start.removed && /no longer asked/.test(pl.start.removed.skipped || '')), 'r1813: an Install pressed during the start\'s wait is answered ok and STAYS — the start\'s removal finds the mark gone in its own job and is not run', pl);

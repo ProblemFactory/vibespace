@@ -426,7 +426,7 @@ console.log('— ⑧ B-1425: the root facts are read off the loop — one read i
   const srv8 = read('server.js'), dial8 = read('src/spawn/dial.js'), ssh8 = read('src/spawn/ssh.js'), hosts8 = read('src/hosts.js'), late8 = read('src/server/hooks-late.js'), watch8 = read('src/server/hook-root-watch.js');
   const waits = [
     ['the boot\'s hook registration', /\nrootFactsNow\(\)\.then\(syncHookRegistration\)\.catch\(\(e\) => console\.warn\(/.test(srv8)],
-    ['the boot\'s cli-config sync', /rootFactsNow\(\)\.then\(\(\) => harnessConfig\.syncCliConfig\(\{ reason: 'boot' \}\)\)\.catch\(/.test(srv8)],
+    ['the boot\'s cli-config sync', /rootFactsNow\(\)\.then\(\(\) => toolsLanded\([^)]*\)\)\.then\(\(t\) => \(t\.ok \? harnessConfig\.syncCliConfig\(\{ reason: 'boot' \}\)/.test(srv8)],
     ['the integration switch\'s sync', /const toggled = was !== now \? rootFactsNow\(\)\.then\(syncHookRegistration\)\.catch\(\(e\) => \{ console\.warn\(/.test(srv8)],   // B-ddf3 unit 2: the switch's sync rides back to the settings answer
     ['the hook-health probe (60 s, then 6 h)', /setTimeout\(\(\) => rootFactsNow\(\)\.then\(checkAgentHookHealth\)\.catch\([^\n]*\), 60000\)/.test(srv8) && /setInterval\(\(\) => rootFactsNow\(\)\.then\(checkAgentHookHealth\)\.catch\([^\n]*\), 6 \* 3600 \* 1000\)/.test(srv8)],
     ['GET /api/agent-hooks', /app\.get\('\/api\/agent-hooks', async \(req, res\) => \{ try \{ await rootFactsNow\(\); res\.json\(/.test(srv8)],

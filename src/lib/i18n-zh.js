@@ -3138,6 +3138,8 @@ export default {
   "this VibeSpace could not read its paired machines then": "这个 VibeSpace 当时读不到已配对的机器",
   "the paired machines cannot be read right now — an export now carries none": "暂时读不到已配对的机器 — 现在导出不会包含它们",
   "VibeSpace cannot read its paired machines right now — nothing was started. Open it again in a few minutes (it reads them again by itself).": "VibeSpace 暂时读不到已配对的机器 — 什么都没有启动。几分钟后再打开它（它会自己再读一次）。",
+  "The agent tools are still being written to disk — the conversation was not started (it would run some of the old tools beside the new ones). Start it again in a moment.": "代理工具仍在写入磁盘——对话没有启动（否则它会让旧工具和新工具混在一起运行）。请稍后再启动它。",
+  "The agent tools are still being written to disk here — nothing was sent to {host}. Try again in a moment.": "代理工具仍在本机写入磁盘——没有向 {host} 发送任何东西。请稍后再试。",
   "cannot be read right now": "暂时读不到",
   "Your paired machines cannot be read right now — nothing is lost; they come back here when they read.": "暂时读不到你已配对的机器 — 没有丢失；读到后它们会回到这里。",
   "VibeSpace cannot read its paired machines right now — nothing was paired or changed. Try again in a few minutes (it reads them again by itself).": "VibeSpace 暂时读不到已配对的机器 — 没有配对或更改任何东西。几分钟后再试（它会自己再读一次）。",

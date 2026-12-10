@@ -374,7 +374,7 @@ function wiringFindings(src) {
 {
   const hosts = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8'), gen = fs.readFileSync(path.join(REPO, 'src/server/agent-tool-generators.js'), 'utf8'), gi = fs.readFileSync(path.join(REPO, '.gitignore'), 'utf8');
   const tools = (/static AGENT_TOOLS = \[([^\]]+)\]/.exec(hosts) || [, ''])[1];
-  ok(gateOf(/'vibespace-browser-read-back\.js'/.test(tools)) && gateOf(/function createBrowserReadBackCopy\(\)[\s\S]{0,400}'src', 'browser-read-back\.js'[\s\S]{0,200}fs\.promises\.rename\(tmp, dst\)/.test(gen)) && gateOf(/^createBrowserReadBackCopy\(\);$/m.test(gen)) && verdictOf(/^data\/bin\/vibespace-browser-read-back\.js$/m.test(gi)),
+  ok(gateOf(/'vibespace-browser-read-back\.js'/.test(tools)) && gateOf(/function createBrowserReadBackCopy\(\) \{\n  return landCopy\('browser-read-back\.js', 'vibespace-browser-read-back\.js', /.test(gen)) && gateOf(/^createBrowserReadBackCopy\(\);$/m.test(gen)) && verdictOf(/^data\/bin\/vibespace-browser-read-back\.js$/m.test(gi)),
     'the read-back SHIPS beside the CLI: copied at every boot (off the loop) as vibespace-browser-read-back.js, in AGENT_TOOLS (a host gets it), gitignored');
   const devBundled = ['src/browser-verbs.js', 'src/browser-facts.js', 'src/browser-serve.js', 'src/exit-proxy.js'].filter((f) => /require\([^)]*browser-read-back/.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
   ok(devBundled.length === 0, 'no module the device bundle carries requires the read-back (test-architecture §107: it is the CLI\'s alone)', devBundled);

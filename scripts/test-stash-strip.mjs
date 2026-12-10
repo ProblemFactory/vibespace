@@ -1455,7 +1455,7 @@ function producerCensus(src) {
   for (const ev of ['SessionStart', 'UserPromptSubmit']) await new Promise((resolve) => { const p = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-hook.mjs')], { env: { ...process.env, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_x' }, stdio: ['pipe', 'pipe', 'pipe'] }); p.on('close', () => resolve()); p.stdin.end(JSON.stringify({ hook_event_name: ev, session_id: 'abc', prompt: 'hi' })); });
   srv.close();
   ok(JSON.stringify(seen) === JSON.stringify([['/api/agent/task-context', 'SessionStart'], ['/api/agent/prompt-context', 'UserPromptSubmit']]), 'the REAL hook script names its event on both calls (X-VibeSpace-Hook-Event)', seen);
-  const gen = read('src/server/agent-tool-generators.js'); const i0 = gen.indexOf('const script = `#!/usr/bin/env node\n// vibespace-hook'); const i1 = gen.indexOf('`;\n  fs.writeFileSync(HOOK_CMD, script', i0);
+  const gen = read('src/server/agent-tool-generators.js'); const i0 = gen.indexOf('const script = `#!/usr/bin/env node\n// vibespace-hook'); const i1 = gen.indexOf('`;\n  landTool(HOOK_CMD, script', i0);   // r11073: the hook lands through the store writer
   // 主开发 r7447 (B), the 2.369.429 hosted proof: since B-1bdf unit 1 the template holds ONE interpolation — the matcher's file text
   // (${SSH_NOTICE_TEXT}, read by the generator's own line) — so the tracked file equals the template EVALUATED. Exactly one placeholder,
   // no other interpolation, no escape (the source then differs from the written string in that one place only); the placeholder a

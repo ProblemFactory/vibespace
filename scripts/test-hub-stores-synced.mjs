@@ -72,6 +72,9 @@ const under = (file, code, fn) => { const p = placeSync(file, code); try { retur
 const underAsync = async (file, code, fn) => { const p = placeSync(file, code); try { return { r: await fn(), asked: p.asked.length }; } finally { p.restore(); } };
 
 const WD = 'src/webdav.js', PP = 'src/server/published-pages.js', TL = 'src/server/tls.js';
+// r11194: EVERY folder-links store this suite makes — a leg that plants a refusal first quiets the others' mark saves (a store made with the
+// default quiet arms a 5 s mark timer at a use; under load it fired inside G5's placed EPERM and spent the process's said-once line G6 counts)
+const ALL_T = [];
 const W_NEW = "    try { FC.renameSynced(this._file + '.tmp', this._file, JSON.stringify(this._state, null, 2), { mode: 0o600, where: 'the folder links (mount-tokens.json)', say: (l) => this._say(l) }); }";
 const W_OLD = (m) => "    try { " + m + "const tmp = this._file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this._state, null, 2), { mode: 0o600 }); fs.renameSync(tmp, this._file); }";
 const P_NEW = "try { FC.renameSynced(storeFile + '.tmp', storeFile, JSON.stringify(store, null, 2), { where: 'the published pages list (published-pages.json)', say: (l) => log('[pages] ' + l) }); }";
@@ -82,7 +85,7 @@ const T_OLD = (m) => m + "fs.writeFileSync(stateFile + '.tmp', JSON.stringify(st
 console.log('W mount-tokens.json — the synced replace; a failed write puts memory back');
 {
   const share = (d) => { const s = path.join(d, 'share'); fs.mkdirSync(s, { recursive: true }); return s; };
-  const mk = (M, d, lines) => new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)) });
+  const mk = (M, d, lines) => { const t = new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)) }); ALL_T.push(t); return t; };
   // W1: a mint lands synced
   const mint1 = (M) => {
     const d = dirOf('w1'), lines = [], F = path.join(d, 'mount-tokens.json'), t = mk(M, d, lines);
@@ -209,7 +212,10 @@ console.log('F the follow (r6559)');
 {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const share = (d) => { const s = path.join(d, 'share'); fs.mkdirSync(s, { recursive: true }); return s; };
-  const mkT = (M, d, lines, o = {}) => new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)), ...o });
+  const mkT = (M, d, lines, o = {}) => { const t = new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)), ...o }); ALL_T.push(t); return t; };
+  /** r11194 — THE FACT A PLANT WINDOW NEEDS: no earlier store's mark save armed or in flight (each armed timer cleared, a save in flight
+   *  awaited to its end), bounded (the wait's bound, never the product's answer). → { quieted: timers cleared, settled } */
+  const quiesceMarks = async (ms = 30000) => { let quieted = 0; const t0 = Date.now(); for (;;) { let busy = 0; for (const s of ALL_T) { if (s._saveTimer) { clearTimeout(s._saveTimer); s._saveTimer = null; quieted++; } s._markAgain = false; if (s._markP) busy++; } if (!busy) return { quieted, settled: true }; if (Date.now() - t0 > ms) return { quieted, settled: false }; await sleep(5); } };
   /** THE ORDER, RECORDED: every open, fsync and rename of the store's own temp, in the order they ran */
   const recordOrder = (file) => {
     const o = fs.openSync, s = fs.fsyncSync, r = fs.renameSync, fds = new Set(), seq = [];
@@ -444,6 +450,7 @@ console.log('F the follow (r6559)');
     return { threw, mode: (modeOf(F) || 0).toString(8), body: bytes(F), said: warned.filter((l) => /g5 the async door: the mode change was refused \(EPERM\)/.test(l)).length };
   };
   const FCR = require(path.join(REPO, 'src/fd-close.js'));
+  const q5 = await quiesceMarks();   // r11194: no other store's mark save inside G5's placed EPERM (it would spend the marks' said-once line)
   const g5a = await asyncMode(FCR, false), g5b = await asyncMode(FCR, true);
   ok(g5a.mode === '600' && g5a.threw === null && g5b.threw === null && g5b.body === '{"k":1}' && g5b.said === 1, `G5 THE ASYNCHRONOUS DOOR: a leftover temp at 0644 lands ${g5a.mode}; a refused mode change lands (${g5b.body}), said once (${g5b.said})`, { g5a, g5b });
   PLANTS.clear();
@@ -451,13 +458,14 @@ console.log('F the follow (r6559)');
   const g5x = await asyncMode(asModule('src/fd-close.js', anchored(FCSRC, BARE_A, '    ' + MARK('G5') + 'if (mode !== undefined) await step(fh.chmod(mode));', 'the async door\'s bare chmod')), true);
   redIf((PLANTS.get('G5') || 0) > 0, `the copy's door ran ${PLANTS.get('G5') || 0} time(s)`, g5x.threw === 'EPERM', `G5 RED CONTROL (the asynchronous door's bare chmod): a refused mode change fails the save (${g5x.threw})`, g5x);
   // G6 — THE MARK's OWN MODE: a refused mode change at the mark's handle — the mark lands, said once, never thrown
-  { const d = dirOf('g6'), F = path.join(d, 'mount-tokens.json'), t = mkT(RW, d, [], { markQuietMs: 10, markMaxMs: 50 }), one = t.mint({ name: 'a link', root: share(d), mode: 'ro' });
+  { const q6 = await quiesceMarks();   // r11194: the leg counts the marks' ONE said line of this process — no other store's save may spend it first
+    const d = dirOf('g6'), F = path.join(d, 'mount-tokens.json'), t = mkT(RW, d, [], { markQuietMs: 10, markMaxMs: 50 }), one = t.mint({ name: 'a link', root: share(d), mode: 'ro' });
     const warned = [], cw = console.warn; console.warn = (...a) => { warned.push(a.map(String).join(' ')); };
     FHP.chmod = async function () { throw Object.assign(new Error('a placed EPERM at the mode change'), { code: 'EPERM' }); };
     const landed = []; let unhandled = 0; const onU = () => { unhandled++; }; process.on('unhandledRejection', onU);
     try { for (let k = 0; k < 2; k++) { t.resolve(one.raw); landed.push(await t._saveMark()); } clearTimeout(t._saveTimer); t._markAgain = false; } finally { FHP.chmod = FHC; console.warn = cw; process.off('unhandledRejection', onU); }
     const said = warned.filter((l) => /last-used marks \(mount-tokens\.json\): the mode change was refused \(EPERM\)/.test(l)).length;
-    ok(landed.join() === 'true,true' && said === 1 && unhandled === 0, `G6 THE MARK's OWN MODE: a refused mode change — both marks land (${landed.join()}), said once (${said}), nothing thrown`, { landed, said, unhandled }); }
+    ok(q5.settled && q6.settled && landed.join() === 'true,true' && said === 1 && unhandled === 0, `G6 THE MARK's OWN MODE: a refused mode change — both marks land (${landed.join()}), said once (${said}), nothing thrown (the other stores' mark saves quieted before G5 and G6: ${q5.quieted} and ${q6.quieted} armed)`, { landed, said, unhandled, q5, q6 }); }
   // G7 — REDS FOR TWO LEGS THAT HAD NONE: F3c's said-once (a copy that says every failure) and F4's one save (a copy that saves an id a time)
   { PLANTS.clear();
     const SAY_ONCE = "      if (failed) { const code = 'mark:' + ((failed && failed.code) || 'a write error'); if (!this._failSaid.has(code)) { this._failSaid.add(code); this._say(";
