@@ -544,6 +544,7 @@ class App {
     // panel → This VibeSpace): every link helper reads it live, no reload
     this.ws.onGlobal((msg) => { if (msg.type === 'instance-url') setInstanceUrl(msg.status?.effectiveUrl || null); });
     this.ws.onGlobal((msg) => { if (msg.type === 'available-models-dirty') refreshAvailableModels(); }); // one signal = one re-read
+    this.ws.onGlobal((msg) => { if (msg.type === 'conversation-moved') this.sidebar?.refresh?.(); }); // B-4373 slice 1a: a conversation moved to another account — every open page reads its list again (its row names the new account)
     this.ws.onGlobal((msg) => { if (msg.type === 'cli-update') this._cliUpdateDone?.(msg); }); // 主开发 r5855 (4): the update door's outcome, to every open page
     this.ws.onStateChange((connected) => { if (connected) this._cliUpdateLinkBack?.(); }); // 主开发 r5907 (2): a push missed while away is read again
     this.ws.onGlobal((msg) => { if (msg.type === 'cli-copies') this._cliCopiesChanged?.(msg); }); // 主开发 r5956 (e): a copy chosen on any page, every page reads again

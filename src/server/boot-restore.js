@@ -212,6 +212,7 @@ function afterErrorCarried(deadMeta, earlierMeta) {
 /** B-882d: the live instance's keeper of an exit after the vendor's error (set by create(); the teardown reaches it here) */
 let liveKeepExitedAfterError = null;
 let liveMarkAfterErrorStart = null;   // r7701 (2): the live instance's start mark (the wake road reaches it here)
+let liveFollowHolder = null, liveKeptRecordOf = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
 function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
@@ -877,6 +878,28 @@ async function markAfterErrorStart(key, on = true) {
   try { landed = (await keepCopy(file, marked, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = err.message; }
   if (!landed) { console.warn(`[exit] ${e.sockFile}: its record's start mark could not be ${on ? 'written' : 'taken back'} (${why || 'not on disk within its bound'})`); return false; }
   if (keptStopped.get(String(key)) === e) e.meta = marked;
+  return true;
+}
+/** B-4373 slice 1a (主开发 r10995 (b)): THE KEPT RECORD FOLLOWS A MOVE — a conversation the person moved to another account of the
+ *  same harness is resumed from its kept stopped record, so that record names the account that HOLDS it now, through ITS OWN ONE
+ *  WRITER (keepCopy, awaited to its durable landing; never a second writer of the file), memory and disk together: memory changes
+ *  only once the disk holds it (a record that never landed — `unwritten` — changes in memory alone: nothing on disk names the old
+ *  account). `key` = '<backend>:<conversation id>' (keptKey). No kept record ⇒ nothing to follow (the holder record speaks alone).
+ *  → true when the record names `to` now (landed, or already so), false when it could not be written (said) */
+async function followHolder(key, to) {
+  await loadKept();
+  const e = keptStopped.get(String(key || ''));
+  if (!e || !e.meta) return true;
+  const acct = String(to || '');
+  if (!acct) return false;
+  if (e.meta.accountId === acct) return true;
+  const next = { ...e.meta, accountId: acct };
+  if (e.meta.unwritten === true) { e.meta = next; return true; }
+  const file = keptFile(e.sockFile);
+  let why = null, landed = false;
+  try { landed = (await keepCopy(file, next, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = err.message; }
+  if (!landed) { console.warn(`[move] ${e.sockFile}: its kept record could not follow the move to ${acct} (${why || 'not on disk within its bound'}) — the holder record still names the account that holds it`); return false; }
+  if (keptStopped.get(String(key)) === e) e.meta = next;
   return true;
 }
 async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
@@ -2157,6 +2180,7 @@ async function readoptOrphanKeeperSessions() {
 
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
+  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
@@ -2165,7 +2189,7 @@ async function readoptOrphanKeeperSessions() {
     stoppedSessions, keptRecordOf, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
     keepMayRun, // B-0bd4 U2 (r7574 (b)): the may-run end's kept record
     keepOrphanMarks, dropMayRunOf, // 主开发 r7941 (3) / (4): the mark read back from an orphan's final record; dropped at an admitted Resume
-    consumeKeptOf, keepExitedAfterError, markAfterErrorStart }; // B-a5a4 (2): a turn ended on a live session — its conversation's kept copy goes at once (server.js noteTurnEnd)
+    consumeKeptOf, keepExitedAfterError, markAfterErrorStart, followHolder }; // B-4373 slice 1a: followHolder; B-a5a4 (2): a turn ended on a live session — its conversation's kept copy goes at once (server.js noteTurnEnd)
 }
 // B-cd4b (round wzvgb5033, the MUST): WHAT A SURVIVOR WROTE BETWEEN THE RESTORE'S READ AND ITS ATTACH. A dtach master DROPS what it
 // reads while no client is attached (bridge-watch.js, measured). At the release the read and the attach ran in ONE turn; with the
@@ -2237,7 +2261,9 @@ module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldO
   STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
-  markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)) }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
+  markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)),
+  followHolder: (...a) => (liveFollowHolder ? liveFollowHolder(...a) : Promise.resolve(false)),
+  keptRecordOf: (...a) => (liveKeptRecordOf ? liveKeptRecordOf(...a) : Promise.resolve(null)) };   // B-4373 slice 1a: the move's judge reads the last wrapper's id from it // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)
 Object.assign(module.exports, { STOP_MAY_RUN, mayRunRecordOf, keepMayRunNow: (sockFile, meta, mark) => (liveKept ? liveKept.keepMayRun(sockFile, meta, mark) : Promise.resolve(null)),
   dropMayRunNow: (backend, id) => (liveKept ? liveKept.dropMayRunOf(backend, id) : Promise.resolve(null)) });   // r7941 (4): the spawn's road at an admitted Resume

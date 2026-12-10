@@ -17881,4 +17881,33 @@ export default {
   "Ended by itself at {time}; how is not known (its wrapper left no record).": "已于 {time} 自行结束；结束方式未知（其包装进程未留下记录）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "it ended by itself — resume it yourself": "它已自行结束——请自己恢复它",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "Stopped at {time} while its wrapper was still running; whether its program ended is not known.": "已于 {time} 停止，当时其包装进程仍在运行；其程序是否已结束尚不可知。",   // B-882d's wider gap (lane bl-chat-c, 主开发 r9208 (5)): a wrapper still running at the bound — no end stated as fact
+  "Now on {to}.": "现在在 {to} 上。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "It stays on {from}.": "它仍在 {from} 上。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Only an Antigravity conversation can be moved between accounts.": "只有 Antigravity 的对话可以在账号之间移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "That is not a conversation id.": "这不是一个对话 ID。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Which account holds this conversation cannot be told, so it was not moved.": "无法确定这个对话在哪个账号里，所以没有移动它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "It is already on {to}.": "它已经在 {to} 上。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "That account is not one of this instance's Antigravity accounts.": "那个账号不是本实例的 Antigravity 账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{to} is not signed in.": "{to} 未登录。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Moving to or from this machine's own Antigravity login comes in a later version.": "移入或移出本机自己的 Antigravity 登录将在之后的版本提供。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "It is running — stop it, then move it.": "它正在运行 — 请先停止，再移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its last start left no record of its program, so it cannot be proven stopped.": "它上次启动没有留下程序记录，所以无法证明它已停止。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "A usage reading of {from} is running and did not end in time — try again in a minute.": "{from} 的用量读取正在进行，且未能及时结束 — 请一分钟后再试。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "A move of it is already in progress.": "它的移动已在进行中。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The two accounts keep their files on different storage, so nothing was moved.": "两个账号的文件存放在不同的存储上，所以没有移动任何东西。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{to} already holds files of this conversation.": "{to} 已经有这个对话的文件。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{from} holds no database of this conversation.": "{from} 里没有这个对话的数据库。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The record of the move could not be written, so nothing was moved.": "移动记录无法写入，所以没有移动任何东西。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The move was cut partway; it is finished at the next start, and it cannot be resumed until then.": "移动中途被打断；它会在下次启动时完成，在此之前无法恢复。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The move did not happen.": "没有进行移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "It is running — stop it, then move it to another account.": "它正在运行 — 请先停止，再把它移到另一个账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Move this conversation to “{name}”?": "把这个对话移到「{name}」？",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files move to that account. Nothing is started: resume it afterwards.": "它的文件会移到那个账号。不会启动任何东西：之后再恢复它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "this conversation is being moved to another account — resume it once the move has ended": "这个对话正在被移到另一个账号 — 移动结束后再恢复它",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "the record of which account holds a moved conversation cannot be read — no conversation of this kind is resumed until it reads": "记录移动后对话所在账号的文件无法读取 — 在能读取之前，不会恢复这类对话",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "A file beside its database is left from its last run. Resume it on {from} and end it without sending anything, then move it.": "它的数据库旁留有上次运行的文件。请先在 {from} 上恢复它，不发送任何内容就结束它，然后再移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its folder's index cannot be read, so its sub-agents cannot be told.": "它所在文件夹的索引无法读取，所以无法确定它的子代理。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "A sub-agent its history names is not in its folder's index, so it cannot be moved whole.": "它的历史中提到的一个子代理不在所在文件夹的索引里，所以无法完整移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "It has more sub-agents than one move carries.": "它的子代理多于一次移动所能携带的数量。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its sub-agents nest deeper than one move carries.": "它的子代理嵌套层级超过一次移动所能携带的深度。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
 };

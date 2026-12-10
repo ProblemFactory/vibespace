@@ -874,6 +874,7 @@ function setup(ctx) {
     // conversations a store names (as fresh as the sweep), merged into the stopped rows by the sweep's assembler
     let waiting = null;
     try { waiting = typeof ctx.waitingAll === 'function' ? ctx.waitingAll() : null; } catch (e) { console.warn('[sessions] the waiting notices:', e.message); }
+    for (const id of bound) holderOver(others[id]); holderOver(kept);   // B-4373 slice 1a (r10995 (a)): the holder record outranks the old root's index and the kept record
     const payload = {
       active, webuiPids: [...(webuiPids || [])], devSnap, order, offLoop, others, signInPids: [...signInPids], kept, waiting, bound, maxBytes: _sweepTest.answerMaxBytes || SWEEP_ANSWER_MAX_BYTES,
       facts: { roots: SP.snapshot(), blocked: DOOR.snapshot(), tmux: [...(await require('../session-store').getTmuxPaneMapAsync())] },   // B-323e: the pane map asked HERE (the main thread, through the starter) — the worker never starts tmux
@@ -1159,7 +1160,37 @@ async function sessionRows(fields = []) { const r = await askRows('sessionsRows'
  *  store (`store.accountBound` — antigravity) whose row names none ⇒ refused by name (the default's store does not hold
  *  it); no stopped row (a live one, a sweep not run yet) ⇒ null — nothing said, as before. */
 const accountBoundOf = (backend) => { try { return require('../harnesses').get(backend || 'claude')?.store?.accountBound === true; } catch { return false; } };
+// B-4373 slice 1a (主开发 r10995 (a)): THE HOLDER RECORD (src/server/conversation-holders.js) OUTRANKS every other place that names an
+// account-bound conversation's account — the vendor's index of the OLD root (it still lists a moved conversation) and the kept stopped
+// record (memory and disk). Asked FIRST here, the choke point heldAccountOfNow and boundElsewhereOf end in. A 'moving' row refuses by
+// name; a record that cannot be read refuses by name (never read as «no move»); no row ⇒ the rows below, as before.
+const holdersStore = () => { try { return require('../server/conversation-holders.js').shared(); } catch { return null; } };
+const MOVING_NOW = 'this conversation is being moved to another account — resume it once the move has ended';
+const HOLDERS_UNREAD = 'the record of which account holds a moved conversation cannot be read — no conversation of this kind is resumed until it reads';
+function holderOf(backend, id) {
+  if (!accountBoundOf(backend)) return null;
+  const CH = holdersStore();
+  if (!CH) return null;
+  let h = null;
+  try { h = CH.rowOf(backend || 'claude', id); } catch { return { refuse: HOLDERS_UNREAD, code: 'holders_unread' }; }
+  if (!h) return null;
+  return h.state === 'moving' ? { refuse: MOVING_NOW, code: 'conversation-moving', accountId: h.holder } : { accountId: h.holder, held: true };
+}
+/** the list's rows of an account-bound harness name the holder record's account (stopped rows only: a live row is its session's own
+ *  account) — applied BEFORE the sweep's payload crosses into its worker (the assembler there never reaches the record); a record
+ *  that cannot be read changes no row (the resume seam refuses by name). → the rows (changed in place) */
+function holderOver(rows) {
+  if (!Array.isArray(rows) || !holdersStore()) return rows;
+  for (const r of rows) {
+    if (!r || r.status === 'live' || !accountBoundOf(r.backend)) continue;
+    const h = holderOf(r.backend, r.backendSessionId || r.sessionId);
+    if (h && h.code === 'holders_unread') return rows;
+    if (h && h.accountId) { r.accountId = h.accountId; if (h.code === 'conversation-moving') r.moving = true; }
+  }
+  return rows;
+}
 function heldAccountOf(backend, id, rows = _heldRows) {
+  { const h = holderOf(backend, id); if (h) return h.held ? { accountId: h.accountId } : h; }
   const k = `${backend || 'claude'}:${id}`;
   const r = (rows || []).find((x) => x && x.status === 'stopped' && !x.forkPending && `${x.backend || 'claude'}:${x.backendSessionId || x.sessionId}` === k);
   if (!r) return null;
@@ -1209,6 +1240,7 @@ const fillWords = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k]
 async function boundElsewhereOf(backend, id, accountId, opts = {}) {
   if (!accountBoundOf(backend) || !accountId) return null;
   const held = await heldAccountOfNow(backend, id, opts);
+  if (held && held.refuse && (held.code === 'conversation-moving' || held.code === 'holders_unread')) return { refuse: held.refuse, code: held.code, message: held.refuse, ...(held.accountId ? { accountId: held.accountId } : {}) };   // B-4373 slice 1a: whatever account is stated
   if (!(held && held.accountId && held.accountId !== accountId)) return null;
   // r2: the account that holds it was DELETED — the deleted-account sentence, never «resume it on» an account that is gone
   // the B-f276 family (r3129 (6)): the accounts could not be read — the hold's words, never «deleted» over the empty list

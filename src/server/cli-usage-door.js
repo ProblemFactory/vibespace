@@ -91,7 +91,8 @@ function runOnce(spawnImpl, cmd, argv, { env, cwd, timeoutMs = TIMEOUT_MS }) {
  *  @param {Function} [o.spawnImpl] @param {()=>number} [o.now] @param {(l:string)=>void} [o.log] */
 function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite = require('../usage-cache-write.js'), agentEnv = () => ({ ...process.env }),
   setting = () => null, harnessSetting = null, spawnImpl = spawn, now = Date.now, log = (l) => console.log(l), paceMs = PACE_MS, timeoutMs = TIMEOUT_MS,
-  mono = () => performance.now(), countWriter = () => require('../store-writer.js').storeWriter() } = {}) {
+  mono = () => performance.now(), countWriter = () => require('../store-writer.js').storeWriter(),
+  movingOf = (id) => { try { const CH = require('./conversation-holders.js').shared(); return CH ? CH.movingWith(id) : null; } catch { return null; } } } = {}) {   // B-4373 slice 1a (主开发 r10992 Q3)
   const lastAt = new Map();   // account id → when a person last read it (the once-a-minute pace)
   const inflight = new Map(); // account id → the read in flight (two presses share it)
   const lastRunMono = new Map();   // account id → the steady clock at its last run in THIS life (law A2: a wall-clock step moves nothing)
@@ -152,6 +153,9 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
     PACE_MS: paceMs,
     /** The steady time since this life's last run of the account's CLI (Infinity when none ran in this life). */
     sinceLastRunMs(id) { return lastRunMono.has(id) ? Math.max(0, mono() - lastRunMono.get(id)) : Infinity; },
+    /** B-4373 slice 1a (主开发 r10992 Q3): the read of account `id` RUNNING now (its promise — a move waits for it within the door's own
+     *  bound, TIMEOUT_MS), or null. An owed after-turn read is not running: it yields to the move (after-turn-read.js). */
+    readingNow(id) { return inflight.get(id) || null; },
     /** Why the automatic callers stopped for this account (the judge saw a turn, or an answer it could not read), or null. */
     stoppedWhy(id) { return stopped.get(id) || null; },
     /** r5799 law 2: did this door itself say the account's stop in the journal (an answer not understood)? Then a road says nothing more. */
@@ -207,6 +211,8 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
         }
       }
       if (inflight.has(id)) return inflight.get(id);
+      // B-4373 slice 1a (主开发 r10992 Q3): no usage read of an account STARTS while a 'moving' row of the holder record names it
+      if (movingOf(id)) return { ok: false, status: 409, code: 'account-moving', error: 'a conversation is being moved off or onto this account — its usage is read once the move has ended' };
       const since = now() - (lastAt.get(id) || -Infinity);
       if (since < paceMs) return { ok: false, status: 429, code: 'throttled', throttled: true, retryInMs: paceMs - since, error: 'read less than a minute ago' };
       lastAt.set(id, now());

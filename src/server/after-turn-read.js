@@ -36,10 +36,13 @@ const doorReads = require('../door-reads.js');
 
 const FLOOR_MS = 5 * 60 * 1000;   // the owner's 2026-12-01 ruling: at most one after-turn read in five minutes an account
 const OWED_MARGIN_MS = 1000;   // 主开发 r7628 (2): the owed read's timer is armed this far PAST the floor's end — a runtime timer may fire a few ms early; two automatic reads of one account are never closer than the floorling: at most ONE read in five minutes an account
+const MOVE_RETRY_MS = 15000;   // B-4373 slice 1a: an owed read that met a move in flight is asked again this much later (it stays owed)
 
 function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usageWrite = require('../usage-cache-write.js'), now = Date.now, bootAt = null, conversationsOf = null,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && typeof t.unref === 'function') t.unref(); return t; }, clearTimer = (t) => clearTimeout(t),
-  log = (l) => console.log(l), floorMs = FLOOR_MS } = {}) {
+  log = (l) => console.log(l), floorMs = FLOOR_MS,
+  movingOf = (k) => { try { const CH = require('./conversation-holders.js').shared(); return CH ? CH.movingWith(k) : null; } catch { return null; } },   // B-4373 slice 1a (主开发 r10992 Q3)
+  moveRetryMs = MOVE_RETRY_MS } = {}) {
   const born = Number.isFinite(bootAt) ? bootAt : now();
   const owed = new Map();          // account → { timer, dueAt, endAt } — THE ONE OWED READ an account
   const turnOf = new WeakMap();    // conversation → the account its running turn STARTED on (kept at prompt_start, read at prompt_end)
@@ -121,6 +124,9 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
   function due(key, dueAt) {
     const w = owed.get(key);
     if (!w || w.dueAt !== dueAt) return null;
+    // B-4373 slice 1a (主开发 r10992 Q3): A MOVE YIELDS NO READ — while a 'moving' row of the holder record names this account (source or
+    // target) no usage read of it starts: the owed read STAYS OWED and is asked again (nothing dropped, nothing read across a move)
+    if (movingOf(key)) { const at = now() + moveRetryMs; w.dueAt = at; w.timer = setTimer(() => due(key, at), moveRetryMs); return null; }
     owed.delete(key);
     const gone = goneWhy(key);
     if (gone) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was ${gone}`); return null; }
@@ -176,4 +182,4 @@ function onTurnEnd(session, rec) { return road ? road.onTurnEnd(session, rec) : 
 /** The hub's stop. */
 function stop() { if (road) road.stop(); }
 
-module.exports = { createAfterTurnRead, configure, onTurnStart, onTurnEnd, stop, FLOOR_MS, OWED_MARGIN_MS };
+module.exports = { createAfterTurnRead, configure, onTurnStart, onTurnEnd, stop, FLOOR_MS, OWED_MARGIN_MS, MOVE_RETRY_MS };

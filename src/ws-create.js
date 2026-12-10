@@ -265,6 +265,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
   // B-f698 verify r1: conversation → the promise its in-flight resume settles (see the resume guard)
   const resumesInFlight = new Map();
+  liveInFlight = resumesInFlight;   // B-4373 slice 1a: the move's judge asks it (resumeInFlight below) — a resume past this guard holds the conversation
   async function createBody(ws, data, attachedSessions, held) {
     do {
           const backend = data.backend || 'claude';
@@ -476,7 +477,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data.resume && data.resumeId && !data.hostId && !data.accountId && !data.fork) {
             let held = null;
             try { held = await require('./routes/sessions').heldAccountOfNow(backend, data.resumeId); } catch { held = null; }   // B-a5a4 (3): before the first sweep too
-            if (held && held.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-unknown', resumeId: data.resumeId, message: held.refuse })); break; }
+            if (held && held.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: held.code || 'resume-account-unknown', resumeId: data.resumeId, message: held.refuse })); break; }   // B-4373 slice 1a: a move in flight / a holder record not read, by its own code
             if (held && held.accountId) data.accountId = held.accountId;
             // 主开发 r7105 (B3): a bound resume whose holder nobody can tell is REFUSED BY NAME — «nothing said» is no account to start on
             if (boundResume && !data.accountId) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-holder-unknown', resumeId: data.resumeId, pool: boundResume, message: 'the account that holds this conversation cannot be told yet — it is not resumed on another account; try again once the hub has read its accounts\' conversations' })); break; }
@@ -2441,4 +2442,8 @@ function sandboxFactNow(hosts, hostId) {
   } catch { return null; }
 }
 
-module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow };
+// B-4373 slice 1a (主开发 r10995): A RESUME IN FLIGHT holds its conversation against a move — the judge asks this AFTER its 'moving' row is
+// durable (a resume that starts later reads that row at the account seam and is refused by name), so no resume and no move overlap
+let liveInFlight = null;
+function resumeInFlight(backend, id, hostId = '') { return !!liveInFlight && liveInFlight.has(`${backend}|${hostId || ''}|${id}`); }
+module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight };

@@ -1774,6 +1774,24 @@ export function installSessionLifecycle(App, ctx = {}) {
         showToast(t('Nothing to resume yet — send a message first, or pick the account in the New Session dialog'), { type: 'error' });
         return;
       }
+      // B-4373 slice 1a (主开发 r10992 Q4): an ACCOUNT-BOUND harness keeps a conversation in its account's own store — the switch IS A MOVE of
+      // its files (POST /api/accounts/conversation-move), never a restart on an account whose store does not hold it. A RUNNING one is refused
+      // by name BEFORE anything is ended; a stopped one is moved and stays a stopped history the person resumes. The route proves everything
+      // again by itself (this refusal is a courtesy)
+      if (accountBound(backend) && !live?.host) {
+        if (live?.webuiId) { showToast(t('It is running — stop it, then move it to another account.'), { type: 'error' }); return; }
+        const go = await showConfirmDialog({
+          title: t('Move this conversation to “{name}”?', { name: label }),
+          message: t('Its files move to that account. Nothing is started: resume it afterwards.'),
+          confirmText: t('Move'),
+        });
+        if (!go) return;
+        const r = await fetchJson('/api/accounts/conversation-move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend, id: backendSessionId, to: acctVal }) });
+        const said = r && Array.isArray(r.parts) && r.parts.length ? r.parts.map((x) => t(x.key, x.params || {})).join(' ') : ((r && (r.said || r.error)) || t('The move did not happen.'));
+        showToast(said, r && r.ok ? {} : { type: 'error' });
+        this.sidebar?.refresh?.();
+        return;
+      }
       const ok = await showConfirmDialog({
         title: t('Switch billing to “{name}”?', { name: label }),
         message: t('The account is fixed when the CLI starts, so the session restarts and the conversation continues via resume.'),

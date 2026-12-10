@@ -451,6 +451,10 @@ app.post('/api/accounts/kept/:id/wipe', (req, res) => {
 });
 app.delete('/api/accounts/:id', (req, res) => {
   try {
+    // B-4373 slice 1a (memo unit 8): THE REMOVAL FENCE — an account a move in flight names (its source or its target) is not removed: the
+    // move's files stand under one of them until it lands (a record that cannot be read holds the removal too — never read as «no move»)
+    { let mv = null, unread = false; try { const CH = require('./conversation-holders.js').shared(); mv = CH ? CH.movingWith(req.params.id) : null; } catch { unread = true; }
+      if (mv || unread) return res.status(409).json({ ok: false, code: unread ? 'holders_unread' : 'account-moving', error: unread ? 'the record of moved conversations cannot be read — no account is removed until it reads' : 'a conversation is being moved off or onto this account — remove it once the move has ended' }); }
     const _wasPool = accounts.get(req.params.id)?.type === 'pooled';
     const _wasBoundPool = _wasPool && (() => { try { return accounts.memberBoundPool(accounts.get(req.params.id)) === true; } catch { return false; } })();   // 主开发 r7105: a hub with no member-bound pool never reads the marks' home
     // a deleted MEMBER leaves every pool that listed it: the default and each conversation's link go where the ENGINE
@@ -722,6 +726,23 @@ app.post('/api/accounts/pool-mark', (req, res) => {
     if (b.pool !== null && !(typeof b.pool === 'string' && /^pool-[0-9a-f]{6,32}$/.test(b.pool))) return res.status(400).json({ ok: false, code: 'bad_pool', error: 'pool: a pool id, or null to stay on this account' });
     const r = engine.setConversationPoolMark(sid, b.pool);
     res.status(r.ok ? 200 : (r.status || 400)).json(r);
+  } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
+});
+// B-4373 slice 1a (主开发 r10992 Q2): THE MOVE A PERSON PRESSES — ONE STOPPED Antigravity conversation moved to another account of the same
+// harness on this instance (src/server/conversation-move.js judges it; data/bin/agy-handover.js renames its two items). A person's press only
+// (personVerdict: any bearer — an agent's, a job's, an automation key — and another site refused): a conversation moving itself off an account
+// is a spending decision. It moves and STARTS NOTHING; its result goes to EVERY open page. {backend, id, to}
+app.post('/api/accounts/conversation-move', async (req, res) => {
+  try {
+    const who = require('../routes/vault.js').personVerdict(req);
+    if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s press only' });
+    const J = require('./conversation-move.js').shared();
+    if (!J) return res.status(503).json({ ok: false, code: 'not_ready', error: 'the move is not wired yet' });
+    const b = req.body || {};
+    if (typeof b.backend !== 'string' || typeof b.id !== 'string' || typeof b.to !== 'string' || !b.backend || !b.id || !b.to) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name the harness, the conversation id and the account to move it to' });
+    const r = await J.move({ backend: b.backend, id: b.id, to: b.to });
+    if (r && r.ok) { try { broadcastAll({ type: 'conversation-moved', backend: b.backend, id: String(b.id).toLowerCase(), from: r.from, to: r.to }); } catch { } }
+    res.status(r && r.ok ? 200 : 409).json(r || { ok: false, code: 'failed', said: 'The move did not happen.' });
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
 app.post('/api/accounts/pool-cross/asks/:askId', (req, res) => {
@@ -1195,6 +1216,11 @@ const usageDoor = require('./cli-usage-door.js').createCliUsageDoor({
 // once per account per wall, judge-gated, never a timer; only where the descriptor declares `onDemand.onWallSignal`)
 // B-4373 unit B (主开发 r6902): THE POOL MARK's ONE HOME — the member-bound pool's «in pool X», keyed by the harness and the conversation's id
 require('./pool-marks.js').configure({ dataDir: path.join(rootDir, 'data') });
+require('./conversation-holders.js').configure({ dataDir: path.join(rootDir, 'data') });   // B-4373 slice 1a: THE HOLDER RECORD of a moved conversation (read first wherever the hub names its account)
+require('./conversation-move.js').configure({ dataDir: path.join(rootDir, 'data'), accounts, activeSessions, usageDoor });   // B-4373 slice 1a: THE MOVE A PERSON PRESSES — its judge (the route below)
+// …and the boot's recovery of a move a stop cut (a 'moving' row): FINISH forward, or back on the source with nothing under the target — off the
+// boot's own turn (a child each), once
+{ const t = setTimeout(() => { try { const J = require('./conversation-move.js').shared(); if (J) J.recover().catch((e) => console.warn('[conversation-move] the boot\'s recovery:', e && e.message)); } catch { } }, 5000); if (t && t.unref) t.unref(); }
 require('./stream-wall.js').configure({ harnessOf: (id) => { try { return require('../harnesses').get(id); } catch { return null; } },
   cacheDir: path.join(rootDir, 'data', 'usage-cache'), door: usageDoor,
   // the wrapper's own sidecar (server.js BUFFERS_DIR/<webui id>.json): its agy `init.model` — the wall's model for a wrapper
