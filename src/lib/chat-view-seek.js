@@ -1023,6 +1023,10 @@ export function installChatSeek(ChatView) {
     async _seekTeleport(line) {
     this._jumpMiss = null;   // 主开发 r9484 MUST 2: why THIS jump drew no card, when it is known — the search's bar says it (chat-search.js landMissWords)
     this._lastTeleportRefused = false;
+    // 主开发 r10970 B4: the mark a search hit handed (jumpToFileMatch) is taken — and cleared — BEFORE the early return below, so a jump
+    // that asks nothing never leaves it for the next, unrelated jump (which would carry it and be refused as moved)
+    const handed = this._teleFileNext;
+    this._teleFileNext = null;
     const base = this._gapQueryBase();
     if (!base) return null;
     // Small slab (~600 lines) centered on the target: fewer messages render far
@@ -1035,8 +1039,7 @@ export function installChatSeek(ChatView) {
     // — is read as the switch off, by its `?.` calls, as this road's other helpers)
     // 主开发 r10742 (1): a SEARCH HIT's jump carries the mark of the file its line was found in (the bar's: jumpToFileMatch hands it, once);
     // every other jump carries the map's
-    const teleFile = this._teleFileNext || this._gapMapFile;
-    this._teleFileNext = null;
+    const teleFile = handed || this._gapMapFile;
     const rec = this._askRecord?.('tele', teleFile) || { door: 'tele', file: teleFile || null, on: false };
     const still = (o) => !this._askStill || this._askStill(rec, o);
     for (;;) {

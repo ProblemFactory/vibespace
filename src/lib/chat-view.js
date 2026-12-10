@@ -336,6 +336,63 @@ function headLineText(msg) {
   return [earlierNotShownText(msg && msg.earlierNotShown), subagentPartWords(msg && msg.loadPart)].filter(Boolean).join(' ');
 }
 
+/** 主开发 r10970 B1 — THE RE-KEY's CENSUS ON THE PAGE (the hub's twin: src/server/card-lines.js REKEY_HOLDERS): ONE CLOSED LIST of
+ *  everything of this view that can hold a card's id when a `lines` op re-keys it — its maps, the values in them, the search bar's kept
+ *  hits, the minimap's marks. Each a ROW `[field, word, why, move?]`: 'moved' (the walk moves it: `move(view, from, to)`; a Map or a
+ *  Set by key, by value and by member — the belt walks every Map and Set the list names, whatever its word), 'stable' (keyed by
+ *  something that never moves), 'cannot' (never a typed message's id). test-card-lines §7 holds every Map and Set this view makes
+ *  (chat-view.js, chat-view-seek.js) to a row: one not on it is red. _rekeyCard walks THIS list. */
+function pageMapSet(x, from, to) {
+  if (x instanceof Map) {
+    if (x.has(from)) { const v = x.get(from); x.delete(from); x.set(to, v); }
+    for (const [k, v] of x) if (v === from) x.set(k, to);
+  } else if (x instanceof Set) { if (x.has(from)) { x.delete(from); x.add(to); } }
+}
+const REKEY_PAGE = [
+  ['_messages', 'moved', 'the cards themselves: the card\'s id is set once (its element\'s _rawMsg and the renderer\'s closures hold the same object)', (v, from, to) => { for (const m of v._messages || []) if (m && m.id === from) m.id = to; }],
+  ['_elements', 'moved', 'a card\'s id → its element: the key moves, and the element\'s data-msg-id', (v, from, to) => { const el = v._elements && v._elements.get(to); if (el && el.dataset && el.dataset.msgId === from) el.dataset.msgId = to; }],
+  ['_renderedMsgIds', 'moved', 'the ids drawn: the member moves'],
+  ['_liveHeadIds', 'moved', 'the live heads\' ids (collab cards): the member moves'],
+  ['_peerOpen', 'moved', 'the open peer cards\' ids: the member moves (an `id#which` fold key is a tool or exit card\'s)'],
+  ['_streamRenderPending', 'moved', 'the cards owed a stream render: the member moves'],
+  ['_wfPatchPending', 'moved', 'the cards owed a workflow patch: the member moves'],
+  ['_pendingAsks', 'moved', 'the open asks ({msgId}, tool cards): the id moves', (v, from, to) => { for (const a of v._pendingAsks || []) if (a && a.msgId === from) a.msgId = to; }],
+  ['_search', 'moved', 'the search bar\'s kept hits (_serverSearchResults, {id, line, …}): a hit kept before a re-key lands on its card after it', (v, from, to) => { for (const h of (v._search && v._search._serverSearchResults) || []) if (h && h.id === from) h.id = to; }],
+  ['_aimKey', 'moved', 'the pointer\'s aim, kept as its row\'s key («m:<id>|…» may name a card): the id moves', (v, from, to) => { if (typeof v._aimKey === 'string' && v._aimKey.startsWith(`m:${from}|`)) v._aimKey = `m:${to}|` + v._aimKey.slice(from.length + 3); }],
+  ['vs-rewind (sessionStorage)', 'moved', 'a rewind pressed and not answered yet keeps its card\'s id across a reload: the id moves (written by its one writer, _keepRewind)', (v, from, to) => {
+    try {
+      const all = JSON.parse(sessionStorage.getItem('vs-rewind:' + v.sessionId) || '{}');
+      for (const [id, e] of Object.entries(all)) if (e && e.msgId === from) v._keepRewind?.(id, { msgId: to, granularity: e.granularity || null });
+    } catch { }
+  }],
+  ['_tailHold', 'moved', 'the live ops a tail fetch held replay IN ORDER, the `lines` op among them; a create replayed onto a slab that already holds its card under the new key would leave two cards for one: the re-key that meets both re-reads the view (_reorderStale) — never two ids for one card'],
+  ['_resetQueue', 'stable', 'the ops held while a rebuild runs drain by their seq (a create the slab holds is skipped), the `lines` op among them in order'],
+  ['_chatMinimap', 'stable', 'the minimap\'s marks are by index, time and line (its turn map, its markers): no card id'],
+  ['_needsCards', 'stable', 'the For-you cards: by their ITEM\'s id; the record an agent filed one at is a tool call\'s; its open ids are read again at every pass'],
+  ['_traceRing', 'stable', 'the trace\'s text (diagnostics): never read back as an id'],
+  ['_gapAnchor', 'cannot', 'the seek\'s anchor: an element and a record\'s uuid, never a card id'],
+  ['_pendingSteers', 'stable', 'a webui msgId → its steer'],
+  ['_chipsOwed', 'stable', 'a chip\'s name → its draw, owed while the view is suspended'],
+  ['_hiddenReasons', 'cannot', 'why the view is hidden (desktop, tab): words'],
+  ['_keptLines', 'stable', 'a rewind press → the lines it kept'],
+  ['_keptSaid', 'stable', 'a rewind press → its words said'],
+  ['_leftBehindSaid', 'stable', 'a time → the left-behind words said'],
+  ['_rewindBound', 'stable', 'a rewind request\'s id → its bound'],
+  ['_putBackBusy', 'stable', 'a put-back press in flight'],
+  ['_openedDetachedReviews', 'cannot', 'a review thread\'s id'],
+  ['_publishedPagesByPath', 'cannot', 'a published page by its path'],
+  ['_subagentCounts', 'cannot', 'a helper\'s count by its tool call\'s id'],
+  ['_subagentDone', 'cannot', 'a helper\'s end by its tool call\'s id'],
+  ['_subagentEarlier', 'cannot', 'a helper\'s earlier count by its tool call\'s id'],
+  ['_subagentViewers', 'cannot', 'a helper\'s viewer by its tool call\'s id'],
+  ['_suspended', 'cannot', 'a yes or no'],
+  ['_runExpanded', 'cannot', 'a WeakSet of run elements'],
+  ['_runStickyOpen', 'cannot', 'a WeakSet of run elements'],
+  ['_wfVerdicts', 'cannot', 'a workflow run\'s id → its verdict'],
+  ['_inFlightTools', 'cannot', 'the tool calls\' ids the harness says run now'],
+  ['_publishedUserFiles', 'cannot', 'the files a person published, by path'],
+];
+
 class ChatView {
   constructor(winInfo, wsManager, sessionId, app, { readOnly = false, subagentView = false } = {}) {
     this.winInfo = winInfo;
@@ -5488,18 +5545,21 @@ class ChatView {
       if (el && el.dataset) el.dataset.line = String(line);
     }
   }
-  _rekeyCard(from, to) {
-    if (!from || !to || from === to || this._messages.some((m) => m.id === to)) return;
-    const msg = this._messages.find((m) => m.id === from);
-    if (msg) msg.id = to;
-    for (const k of Object.keys(this)) {   // every Map / Set this view keys by a card id (the elements, the rendered ids, the live heads, the pending patches…)
-      const x = this[k];
-      if (x instanceof Map) { if (x.has(from)) { const v = x.get(from); x.delete(from); x.set(to, v); } }
-      else if (x instanceof Set) { if (x.has(from)) { x.delete(from); x.add(to); } }
+  /** the re-key of one card (主开发 r10970 B1): the page walks ITS census, REKEY_PAGE — every 'moved' row, and every Map and Set the list
+   *  names by key, value and member, and every other Map and Set of the view (the belt). A view that already holds the card under its new key AND still holds the old one (a held
+   *  create replayed onto a slab read after the re-key) re-reads itself: never two ids for one card. `rows`: the census (a suite's copy) */
+  _rekeyCard(from, to, rows = REKEY_PAGE) {
+    if (!from || !to || from === to) return;
+    if (this._messages.some((m) => m.id === to)) {
+      if (this._messages.some((m) => m.id === from)) this._reorderStale('rekey-twin');
+      return;
     }
-    const el = this._elements.get(to);
-    if (el && el.dataset && el.dataset.msgId === from) el.dataset.msgId = to;
-    for (const a of this._pendingAsks || []) if (a && a.msgId === from) a.msgId = to;
+    for (const [name, word, , move] of rows) {
+      const x = name in this ? this[name] : null;
+      if (x instanceof Map || x instanceof Set) pageMapSet(x, from, to);
+      if (word === 'moved' && move) move(this, from, to);
+    }
+    for (const k of Object.keys(this)) { const x = this[k]; if (x instanceof Map || x instanceof Set) pageMapSet(x, from, to); }   // the belt: a Map or a Set made another way is walked too
   }
 
   _onMoveMessage(op) {
@@ -9636,7 +9696,7 @@ class ChatView {
   }
 }
 
-export { ChatView, isScopedRefusal };
+export { ChatView, isScopedRefusal, REKEY_PAGE };
 
 // Gap-seek (huge-JSONL continuous scroll) methods live in their own module.
 installChatSeek(ChatView);
