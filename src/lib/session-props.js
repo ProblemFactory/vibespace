@@ -1,5 +1,5 @@
 import { UI_ICONS } from './icons.js';
-import { escHtml, copyText, showConfirmDialog, stripCwdHostLabel, taskGroupColor, fetchJson, showToast, showContextMenu, statusListHeldWords } from './utils.js';
+import { escHtml, copyText, showConfirmDialog, stripCwdHostLabel, taskGroupColor, fetchJson, showToast, showContextMenu, statusListHeldWords, heldWordsOf } from './utils.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a status entry's menu + the cleared sentence
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
 import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps, accountBound } from './agent-meta.js';
@@ -441,15 +441,19 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const heldOpt = heldBy ? [...acctSel.options].find(o => o.value === heldBy) : null;
     // r11205 N1: the holder names an account this page does not know — it was REMOVED (the conversation stays in that account's own
     // store): the resume's own words, as text; and before the list has answered, an account-bound conversation draws no choice either
-    const heldGone = !!heldBy && !heldOpt;
-    const listCold = accountBound(sbe) && !rHost && !heldBy && !Array.isArray(sidebar._systemSessions);
+    // r11214 P1: «REMOVED» ONLY ONCE THE ACCOUNTS LIST HAS ANSWERED, WITH A LIST, WITHOUT THAT ACCOUNT (the house rule, src/lib/oat-door.js,
+    // r4586): a held list, a failed answer, or one not yet there is no «removed» — the not-yet line, or the hold's own words, as text
+    const accNow = app._accounts || {};
+    const accountsAnswered = accNow.answered === true && !accNow.held;
+    const heldGone = !!heldBy && !heldOpt && accountsAnswered;
+    const listCold = accountBound(sbe) && !rHost && ((!heldBy && !Array.isArray(sidebar._systemSessions)) || (!!heldBy && !heldOpt && !accountsAnswered));
     if (heldGone || listCold) {
       const v = document.createElement('span');
       v.className = 'session-detail-value';
       v.style.cssText = 'flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere';
       v.dataset.heldBy = heldBy || '';
       v.dataset.heldGone = heldGone ? '1' : '';
-      v.textContent = heldGone ? t('The account this conversation lived in was removed — the conversation stays in that account’s own store, so no other account can resume it.') : t('Its account is read from the list, which has not answered yet.');
+      v.textContent = heldGone ? t('The account this conversation lived in was removed — the conversation stays in that account’s own store, so no other account can resume it.') : (accNow.held ? heldWordsOf(accNow.held) : t('Its account is read from the list, which has not answered yet.'));
       acctRow.appendChild(v);
     } else if (heldOpt) {
       const v = document.createElement('span');

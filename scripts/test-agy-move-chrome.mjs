@@ -14,7 +14,8 @@
 //      «Switch billing…» its door, the pick made before said);   ④b the card's config popover: its Account row the same — no choice;   ⑤ the CARD's own «Resume in Chat» (it passes the saved pick)
 //   — the create states T and the hub takes it;   ⑥ a stopped row on the machine's own login: its switcher ticks the CLI-login line;
 //   ④c r11205 N1: a conversation whose holder account was REMOVED — the resume's own words in Properties and the popover;
-//   ⑩ r11205 N2: the list's poll never waits on a request that does not answer, and an older answer paints nothing;
+//   ④d r11214 P1: «removed» only once the accounts list has answered with a list (held, not yet answered: no «removed», no select);
+//   ⑩ r11205 N2: the list's poll never waits on a request that does not answer, and an older answer of either kind changes nothing (r11214 P3);
 //   ⑦ M's card repaints when its row's `moving` flips;   ⑨ r11177 K1: the refusal bar of a dead window whose holder cannot
 //   serve names the holder and the way on, no other-account door;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
 //   before (its account null on the page), a stopped Antigravity row keeps its own.
@@ -174,14 +175,30 @@ console.log('④c r11205 N1: a conversation whose holder account was REMOVED —
 const REMOVED = 'The account this conversation lived in was removed — the conversation stays in that account’s own store, so no other account can resume it.';
 await evalJs(`(() => { const row = ${rowsOf}.find((r) => r.backendSessionId === ${JSON.stringify(G)}); if (row) window.app.openSessionProps(row); return !!row; })()`);
 const gone = await until(() => evalJs(`(() => { const el = document.querySelector('[data-held-by=${JSON.stringify(GONE)}]'); if (!el) return null; const r = el.closest('.session-detail-row');
-  return { text: (el.textContent || '').trim(), tag: el.tagName, selects: r ? r.querySelectorAll('select').length : -1, doors: [...document.querySelectorAll('[data-held-why=${JSON.stringify(GONE)}]')].length, idShown: (r ? r.textContent : '').includes(${JSON.stringify(GONE)}) }; })()`).catch(() => null), 10000, 200);
-ok(!!gone && gone.tag !== 'SELECT' && gone.text === REMOVED && gone.selects === 0 && gone.doors === 0 && gone.idShown === false, 'Properties on G (its holder removed): the resume\'s own words as text — no select, no raw id, no door that leads nowhere (RED at c309019c3: an ENABLED select, a pick never used)', gone);
+  return { text: (el.textContent || '').trim(), tag: el.tagName, drawn: el.getClientRects().length > 0, selects: r ? r.querySelectorAll('select').length : -1, doors: [...document.querySelectorAll('[data-held-why=${JSON.stringify(GONE)}]')].length, idShown: (r ? r.textContent : '').includes(${JSON.stringify(GONE)}) }; })()`).catch(() => null), 10000, 200);
+ok(!!gone && gone.tag !== 'SELECT' && gone.text === REMOVED && gone.drawn === true && gone.selects === 0 && gone.doors === 0 && gone.idShown === false, 'Properties on G (its holder removed): the resume\'s own words as text — no select, no raw id, no door that leads nowhere (RED at c309019c3: an ENABLED select, a pick never used)', gone);
 await evalJs(`(() => { const card = [...document.querySelectorAll('.session-item-card')].find((c) => (c.textContent || '').includes('Clay supplier list')); const b = card && card.querySelector('.session-expand-btn'); if (b && !card.classList.contains('expanded')) b.click(); return !!b; })()`);
 const gearG = await until(() => evalJs(`(() => { const card = [...document.querySelectorAll('.session-item-card.expanded')].find((c) => (c.textContent || '').includes('Clay supplier list')); const g = card && [...card.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!g) return false; g.click(); return true; })()`).catch(() => false), 10000, 200);
 const popG = await until(() => evalJs(`(() => { const p = document.querySelector('.session-config-popover'); if (!p) return null; const rows = [...p.querySelectorAll('.session-config-row')]; const acct = rows.find((r) => (r.querySelector('.session-config-label') || {}).textContent === 'Account'); if (!acct) return null;
-  return { selects: acct.querySelectorAll('select').length, text: ((acct.querySelector('.session-config-held') || {}).textContent || '').trim(), idShown: p.textContent.includes(${JSON.stringify(GONE)}), notes: p.querySelectorAll('[data-held-why]').length }; })()`).catch(() => null), 10000, 200);
-ok(!!gearG && !!popG && popG.selects === 0 && popG.text === REMOVED && popG.idShown === false && popG.notes === 0, '…and the card\'s popover the same: the removed account in the resume\'s own words, never its raw id nor «it resumes there» (RED at c309019c3: the raw id and a sentence that was untrue)', { gearG, popG });
+  const val = acct.querySelector('.session-config-held'); return { selects: acct.querySelectorAll('select').length, text: ((val || {}).textContent || '').trim(), drawn: !!val && val.getClientRects().length > 0, idShown: p.textContent.includes(${JSON.stringify(GONE)}), notes: p.querySelectorAll('[data-held-why]').length }; })()`).catch(() => null), 10000, 200);
+ok(!!gearG && !!popG && popG.selects === 0 && popG.text === REMOVED && popG.drawn === true && popG.idShown === false && popG.notes === 0, '…and the card\'s popover the same: the removed account in the resume\'s own words, never its raw id nor «it resumes there» (RED at c309019c3: the raw id and a sentence that was untrue)', { gearG, popG });
 await evalJs(`(() => { document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); return true; })()`);
+
+console.log('④d r11214 P1: «removed» is said ONLY once the accounts list has answered with a list — never while it is held, nor before it has answered');
+for (const [what, conv, title, state] of [['held', Q, 'Glaze firing log', `{ accounts: [], held: { code: 'accounts_unread' }, answered: true }`], ['not yet answered', M, 'Pottery shop plan', `{ accounts: [], held: null, answered: false }`]]) {
+  const seen = await evalJs(`(async () => { const app = window.app, was = app._accounts; app._accounts = { ...was, ...${state} };
+    try {
+      const row = ${rowsOf}.find((r) => r.backendSessionId === ${JSON.stringify(conv)}); if (!row) return { row: 'absent' };
+      app.openSessionProps(row);
+      for (let i = 0; i < 50; i++) {
+        const el = [...document.querySelectorAll('[data-held-by]')].find((x) => x.dataset.heldBy === row.accountId && x.closest('.session-detail-row') && (x.textContent || '').trim());
+        if (el) { const r = el.closest('.session-detail-row'); return { text: (el.textContent || '').trim(), drawn: el.getClientRects().length > 0, selects: r.querySelectorAll('select').length, gone: el.dataset.heldGone === '1' }; }
+        await new Promise((res) => setTimeout(res, 100));
+      }
+      return { selects: [...document.querySelectorAll('select.session-config-select')].length, none: true };
+    } finally { app._accounts = was; } })()`).catch((e) => ({ error: e.message }));
+  ok(!!seen && seen.text && seen.text !== REMOVED && seen.gone === false && seen.drawn === true && seen.selects === 0, `P1: the accounts list ${what} — Properties on «${title}» (its account exists) says NO «removed» and draws no select, its line as text (RED at bd4f29a52: «removed» for an account that exists)`, seen);
+}
 
 console.log('⑩ r11205 N2: the list\'s poll never waits on a request that does not answer; an older answer arriving last paints nothing');
 const n2 = await evalJs(`(async () => { const sb = window.app.sidebar, real = window.fetch; let release = null, held = false;
@@ -198,6 +215,17 @@ const n2 = await evalJs(`(async () => { const sb = window.app.sidebar, real = wi
   } finally { window.fetch = real; } })()`);
 ok(!!n2 && n2.done2 === true && n2.painted === true, 'a poll whose request never answers holds nothing up: a newer poll starts and paints (RED at c309019c3: the one-at-a-time lock made every later poll wait on it)', n2);
 ok(!!n2 && n2.done1 === true && n2.kept === true, '…and the older answer arriving last paints NOTHING (the list stays the newer one: an older answer never paints over a newer one)', n2);
+const n3 = await evalJs(`(async () => { const sb = window.app.sidebar, real = window.fetch; let release = null, held = false;
+  window.fetch = (u, o) => { if (!held && String(u).startsWith('/api/sessions')) { held = true; return new Promise((res) => { release = res; }); } return real(u, o); };
+  try {
+    const p1 = sb.refresh();
+    await Promise.race([sb.refresh(), new Promise((r) => setTimeout(r, 8000))]);   // a newer poll paints
+    const fails0 = sb._pollFails || 0, err0 = sb._pollError || '';
+    if (release) release(new Response(JSON.stringify({ error: 'an older poll failed' }), { status: 500, headers: { 'content-type': 'application/json' } }));   // its FAILURE arrives last
+    await Promise.race([p1, new Promise((r) => setTimeout(r, 8000))]);
+    return { fails0, fails1: sb._pollFails || 0, err0, err1: sb._pollError || '' };
+  } finally { window.fetch = real; } })()`);
+ok(!!n3 && n3.fails1 === n3.fails0 && n3.err1 === n3.err0, 'r11214 P3: an older poll\'s FAILURE arriving after a newer poll painted counts NOTHING (no fail, no error: the stale line is never drawn over a fresh list) — RED at bd4f29a52', n3);
 
 console.log('⑤ r11158: the CARD\'s own «Resume in Chat» (its menu passes the saved pick S) — the create states T and the hub takes it');
 await evalJs(`(() => { window.__sent = []; window.__got = []; const ws = window.app.ws; const orig = ws.send.bind(ws); ws.send = (m) => { try { window.__sent.push(typeof m === 'string' ? JSON.parse(m) : m); } catch { } return orig(m); }; ws.onGlobal((m) => { try { window.__got.push(m); } catch { } }); return true; })()`);

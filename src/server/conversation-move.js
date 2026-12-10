@@ -57,7 +57,7 @@ const WORDS = Object.freeze({
   'finish-held': 'The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.',   // r11177 K5: the cell «FINISH, a refusal, under this»
   'finish-running': 'Its program is running, so the move that was cut cannot be finished yet. Stop it, then press Switch billing again.',   // r11177 K5: the same cell, its program alive
   // r11205 N3: the codes no later press can clear (nothing of VibeSpace clears them while the row moves) — what stands, cleared by hand
-  'finish-side-file': 'A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished until that file is removed by hand.',
+  'finish-side-file': 'A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished while that file is there.',   // r11214 P2: it is the vendor database's own journal — never «remove it by hand»
   'finish-sub-agent': 'Its folder\'s index now names it a sub-agent of another conversation, so the move that was cut cannot be finished. It stays unfinished until that is set right by hand.',
   'finish-storage': 'The two accounts now keep their files on different storage, so the move that was cut cannot be finished. It stays unfinished until they share one storage again.',
   'settled-meanwhile': 'Another press settled this move meanwhile: it is on {on} now.',   // r11205 N5: a going back that found the row settled

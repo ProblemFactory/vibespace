@@ -1210,10 +1210,10 @@ class Sidebar {
           hubStale = (data.listStale && typeof data.listStale === 'object' && data.listStale.since > 0) ? { ...data.listStale, at: Date.now() - (Number(data.listStale.ageMs) || 0) } : null;   // its age by the HUB's reading (this device's clock may be off)
         }
       } catch (e) { pollErr = e?.message || 'server unreachable'; }
-      const olderAnswer = !!sessions && seq < (this._paintedSeq || 0);   // r11205 N2: a later-started poll has painted already
+      const olderAnswer = seq < (this._paintedSeq || 0);   // r11205 N2 / r11214 P3: a later-started poll has painted already — its list OR its failure changes nothing
       try {
         if (olderAnswer) {
-          // r11205 N2: an older answer arriving after a newer one paints NOTHING (and is no failure either)
+          // r11205 N2 / r11214 P3: an older answer arriving after a newer poll painted changes NOTHING — a list paints nothing, a failure counts nothing
         } else if (sessions) {
           this._paintedSeq = seq;
           const wasStale = (this._pollFails || 0) >= SESSION_POLL_STALE_AFTER;

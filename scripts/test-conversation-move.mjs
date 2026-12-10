@@ -329,7 +329,7 @@ for (const [what, spoil] of [
   fs.writeFileSync(path.join(W.store(S), 'conversations', A + '.db-journal'), 'hot');
   const r = await W.J.move({ backend: B, id: A, to: T });
   const row = W.H.rowOf(B, A);
-  ok(r.ok === false && row && row.state === 'moving' && W.has(T, A1).db && r.said === 'A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished until that file is removed by hand.', 'K3 / K5 / r11205 N3: a check refusal beside a part this move moved keeps the row MOVING, said in one TRUE sentence — what stands, cleared by hand (RED at 6943bf63f: the row went back on Work S with the sub-agent under Home T; at c309019c3: «press again later», a dead end)', { r, row });
+  ok(r.ok === false && row && row.state === 'moving' && W.has(T, A1).db && r.said === 'A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished while that file is there.', 'K3 / K5 / r11205 N3 / r11214 P2: a check refusal beside a part this move moved keeps the row MOVING, said in one TRUE sentence — what stands, and that the move stays unfinished while the file is there, never «remove it» (RED at 6943bf63f: the row went back on Work S with the sub-agent under Home T; at c309019c3: «press again later», a dead end; at bd4f29a52: «removed by hand»)', { r, row });
 }
 
 console.log('§2d THE ORDER AND THE FENCES (r11128: the row before the child, R1, R4, R6, R8, the person gate)');
