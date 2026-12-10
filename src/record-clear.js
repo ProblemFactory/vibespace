@@ -68,7 +68,7 @@ const SHAPES = Object.freeze({
   // it whole) — so it goes with the words; the engine then flips `awaiting-user` back to `up` and resolves
   // the ask's For-you item (the question was withdrawn; the job may ask again).
   job: Object.freeze([['name', 'text'], ['note', 'drop'], ['context', 'drop'], ['progress', 'drop'], ['action.text', 'text'],
-    ['lastNotify.reason', 'drop'], ['notifyLog[].reason', 'drop'], ['runs[].lastLine', 'drop'], ['interaction.answers', 'empty'], ['interaction.pending', 'drop']]),
+    ['lastNotify.reason', 'drop'], ['notifyLog[].reason', 'drop'], ['runs[].lastLine', 'drop'], ['runs[].lastLineNot', 'drop'], ['interaction.answers', 'empty'], ['interaction.pending', 'drop']]),
   // a group log record: its text, an invite's context line, a rename's previous name
   'group-message': Object.freeze([['text', 'text'], ['raw.context', 'drop'], ['raw.from', 'drop']]),
   // lane webhook-l1-server: a webhook call — its text, the kept body (`raw.callText`) and the mapped facts; the author (the

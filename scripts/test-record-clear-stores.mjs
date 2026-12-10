@@ -535,7 +535,7 @@ console.log('§4 Background Work');
   await landed(jm.spillsSettled());   // 主开发 r9287 (B-574d unit 1 (f)): the clear's rewrite of the history goes through the store writer, off the loop — its landing waited for
   const spill = fs.readFileSync(SPILL, 'utf8');
   ok(!has(spill) && gateOf(spill.includes(`${PARENT} ${CT}`)) && verdictOf(spill.includes(`${FOREIGN} someone else's job: done`)), 'the drained-notification spill file: the job\'s lines keep time + id and lose their words; another job\'s line untouched', spill);
-  const snap = await (async () => { const g = fakeApp(); jobsWiring.create; return jm.snapshot(C, { tail: 5 }); })();
+  const snap = await (async () => { const g = fakeApp(); jobsWiring.create; return jm.snapshot(C, { tail: 5, logRead: await jm.logTailOf(C, { tail: 5 }) }); })();   // 主开发 r11096 MUST B: the tail read off the loop first, as the routes do
   ok(snap.logTail === '' && snap.name === CT && gateOf(snap.clearedAt) && !has(snap), 'a cleared job\'s snapshot serves NO log tail (the run\'s log file keeps the process\'s own output, like a transcript)', snap.logTail);
   ok(snap.logWithheld === true, 'verify r2: …and SAYS it withheld it (`logWithheld`) — an empty tail read as "(no log)", as if the run printed nothing', snap);
   {
@@ -574,9 +574,9 @@ console.log('§4 Background Work');
     ok(JB_SRC2.split(NEW_SNAP).length === 2, 'the snapshot\'s withheld rule is present once (the control swaps exactly it)');
     const PRE2 = MUT.load(JB_REL2, JB_SRC2.replace(NEW_SNAP, "if (tail && run && job.clearedAt) out.logTail = '';"), 'withheld-unsaid-and-forever');
     const bare2 = bareManager(PRE2, { d: { dataDir: DATA, broadcast() {}, log() {} }, logsDir: path.join(DATA, 'job-logs') });
-    const preNew = bare2.snapshot(C2, { tail: 5 }); // the later run is the job's last run here
+    const preNew = bare2.snapshot(C2, { tail: 5, logRead: await bare2.logTailOf(C2, { tail: 5 }) }); // the later run is the job's last run here
     const laterRun = C2.runs.pop();
-    const preOld = bare2.snapshot(C2, { tail: 5 }); // …and here the run the clear covered is
+    const preOld = bare2.snapshot(C2, { tail: 5, logRead: await bare2.logTailOf(C2, { tail: 5 }) }); // …and here the run the clear covered is
     C2.runs.push(laterRun);
     ok(preOld.logTail === '' && !preOld.logWithheld && preNew.logTail === '' && !preNew.logWithheld, 'NEGATIVE CONTROL: the pre-fix rule serves an unexplained empty tail and hides the later run\'s log too — the two legs above would go red', { preOld: preOld.logWithheld, preNew: preNew.logTail });
     C2.runs.pop();
@@ -673,8 +673,11 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     jmx._notifyOwner = () => {}; jmx._touch = () => {};
     const out = jmx.clearJobs([FIN], { by: 'owner', at: finAt + 1000 });
     jmx._finalizeRun(job, job.runs[0], { code: null, signal: 'SIGKILL', endedAt: finAt + 2000 }, 'stop');
-    await new Promise((r) => setTimeout(r, 100));   // 主开发 r11030 (1): a stop's end keeps its last line when its read (off the loop) lands
-    return { out, run: job.runs[0], snap: jmx.snapshot(job, { tail: 5 }) };
+    // 主开发 r11030 (1): a stop's end keeps its last line when its read (off the loop) lands — waited ON ITS FACT (a read asked has landed,
+    // its line kept or said); a road that asks no read goes on at once. 10 s: a hang guard, never a verdict
+    const run0 = job.runs[0];
+    for (const t0 = Date.now(); run0._lastAsked && run0.lastLine == null && !run0.lastLineNot && Date.now() - t0 < 10000;) await new Promise((r) => setImmediate(r));
+    return { out, run: job.runs[0], snap: jmx.snapshot(job, { tail: 5, logRead: await jmx.logTailOf(job, { tail: 5 }) }) };
   };
   const finReal = await drive(require(path.join(ROOT, JB_REL)));
   ok(finReal.out.cleared.length === 1 && gateOf(finReal.run.endedAt) && finReal.run.lastLine === null && finReal.snap.logWithheld === true && !has(finReal.snap), 'a run started before the clear and ended after it (a forced stop: the process\'s own last line) keeps NO last line — the withheld log stays withheld in every snapshot', { run: finReal.run, snap: finReal.snap.run });
@@ -682,7 +685,10 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     // 主开发 r11030 (1): the rule moved with the last line's read off the loop — _keepLastLine keeps NONE for a run the clear covered
     const NEW_FIN = "    if (job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) { run.lastLine = null; delete run.lastLineNot; return; }\n";
     ok(JB_SRC.split(NEW_FIN).length === 2, 'the finalize rule is present once (the control swaps exactly it)');
-    const PRE = MUT.load(JB_REL, JB_SRC.replace(NEW_FIN, ''), 'finalize-restamps');
+    // the pre-r3 keep has NO clear rule at all: the rule's line above AND MUST A's check at the landing (r11096) — either alone keeps nothing
+    const LANDING = "      if (clearMarkOf(job) !== clear0 || coveredByClear(job, run)) return;   // MUST A: cleared while it was out — nothing kept\n";
+    ok(JB_SRC.split(LANDING).length === 2, 'the landing\'s clear check is present once (the control removes it with the rule)');
+    const PRE = MUT.load(JB_REL, JB_SRC.replace(NEW_FIN, '').replace(LANDING, ''), 'finalize-restamps');
     const pre = await drive(PRE);
     ok(pre.out.cleared.length === 1 && gateOf(has(pre.run.lastLine)) && verdictOf(has(pre.snap)), 'NEGATIVE CONTROL: the pre-r3 finalize re-publishes the withheld log\'s last line into the snapshot — the leg above would go red', pre.run.lastLine);
   }

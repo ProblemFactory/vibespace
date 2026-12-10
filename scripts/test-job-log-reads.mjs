@@ -1,21 +1,24 @@
 #!/usr/bin/env node
-// test-job-log-reads — 主开发 r11030 (1), lane bl-jobs: THE LOG's READS LEAVE THE LOOP. A person's data folder can stand on a network
-// file system, where a stat, an open and a read on the loop are a hold the person feels. The three readers of a run's current.log
-// in src/jobs.js — the until scan's cursor read, the tail a show / poll / the panel serves (logTailOf, read before the snapshot), the
-// last line kept at a run's end (_lastLineRead) — go by the runtime's asynchronous calls, bounded as before. Driven in process over
-// a STAND-IN FILE LAYER (the engine's `logFs` seam: open → a handle with stat / read / close; stat), each law with its red, the red
-// a copy of the engine (scripts/mutant-copy.mjs) missing that law:
-//   ① A HELD READ holds no turn of the loop: the tail's read held 300 ms, the loop's turn measured beside it stays short; RED: the
-//      release's synchronous reader (a copy) — the turn waits the whole hold
-//   ② (b) NOT READ IS NEVER EMPTY: a read that fails answers its own words (snapshot: logTail null + logNotRead; the agent view and
-//      the granted view keep them; a snapshot asked a tail with none read says so); the until scan says it once on the journal and
-//      keeps its cursor; the last line kept at an end says it (lastLineNot); RED: a copy answering '' for a failed read
-//   ③ (c) A LOG THAT SHRANK OR CHANGED ITS FILE between the size read and the read is read again ONCE (a short window, a size that
-//      fell, another file under the name), then SAID; RED: a copy that takes the first window as read
-//   ④ (d) ONE JOB's READS RUN ONE AT A TIME, IN ORDER (a waiter's answers keep their order); a run that ENDED while its tail was read
-//      is read once more, so the answer carries its last lines; the until scan's answer for a run that ended meanwhile judges
-//      nothing; REDs: a copy with no line of reads (the later answer lands first), a copy with no read after the end
-//   ⑤ (e) NO READ STARTS FOR A WAITER THAT HAS LEFT — asked when its turn comes; RED: a copy that never asks
+// test-job-log-reads — 主开发 r11030 (1) / r11096, lane bl-jobs: THE LOG's READS LEAVE THE LOOP. A person's data folder can stand on a
+// network file system, where a stat, an open and a read on the loop are a hold the person feels. The three readers of a run's
+// current.log in src/jobs.js — the until scan's cursor read, the tail a show / poll / the panel serves (logTailOf, read before the
+// snapshot), the last line kept at a run's end (_lastLineRead / _keepLastLine) — go by the runtime's asynchronous calls through ONE
+// bounded line a job (_logAsk). Driven in process over a STAND-IN FILE LAYER (the engine's `logFs` seam) and over the REAL reader on
+// real files; each law with its red, the red a copy of the engine (scripts/mutant-copy.mjs) missing that law. No leg waits on a
+// sleep: each waits on its FACT, bounded (waitFact).
+//   ① A HELD READ holds no turn of the loop (RED: the release's synchronous reader)
+//   ② (b) NOT READ IS NEVER EMPTY (RED: '' for a failed read)
+//   ③ (c) A LOG THAT SHRANK OR CHANGED ITS FILE is read again ONCE, then SAID (RED: the first window taken)
+//   ④ (d) ONE JOB's READS ONE AT A TIME, IN ORDER; an end met during a read (REDs: no line of reads; no read after the end)
+//   ⑤ (e) NO READ STARTS FOR A WAITER THAT HAS LEFT (RED: never asked)
+//   ⑥ r11096 MUST A: NOTHING READ BEFORE A CLEAR IS KEPT OR SERVED AFTER IT — the table, 3 readers × 3 moments (RED: this tip's keep)
+//   ⑦ r11096 R1: A STALLED DISK — answered at a said bound, no second read behind one out, a named count out across all jobs, the
+//      line bounded, a late answer dropped, the other jobs judged meanwhile (REDs: no bound; no count across jobs)
+//   ⑧ r11096 R4: THE ANSWER's TAIL IS THE ANSWER's RUN (RED: the run's move unread)
+//   ⑨ r11096 R2 + R3: «not read» kept in the run history and the archived list; a last line never read is read again or said
+//   ⑩ r11096 R6: the windows (a log larger than both, a character cut at the window's start — RED: the cut served), the until scan's
+//      stale guards and its one read a run, the rotated branch, the REAL reader's roads; R7: the scan's chain ends in a catch
+//   ⑪ r11096 MUST B: THE CENSUS — no script (and no route) asks a snapshot for a tail without a read, except where it asserts «not read»
 // Run: node scripts/test-job-log-reads.mjs
 import { scratch } from './scratch.mjs';
 import fs from 'node:fs';
@@ -24,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { performance } from 'node:perf_hooks';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { trackedFiles } from './tracked-files.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,72 +36,79 @@ const M = require(path.join(ROOT, 'src/job-model.js'));
 
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)) : ''}`); } };
-// a red control's product edit, its anchor judged BY NAME: any count but one is a red row of this suite naming the anchor
 function editAnchor(text, from, to, file) {
   const n = String(text).split(String(from)).length - 1;
   if (n !== 1) ok(false, `ANCHOR (${file}): ${JSON.stringify(String(from)).slice(0, 100)} — found ${n} times, one meant: the copy is built over what stands`);
   return String(text).replace(from, to);
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** WAIT ON THE FACT (r11096 R6: no wait on a sleep) — true once `fn()` holds, false at the bound */
+const waitFact = async (fn, ms = 3000) => { const t0 = Date.now(); for (;;) { try { if (fn()) return true; } catch { } if (Date.now() - t0 > ms) return false; await new Promise((r) => setImmediate(r)); } };
 const turn = () => new Promise((r) => { const t0 = performance.now(); setImmediate(() => r(performance.now() - t0)); });
 const dirs = [];
-const mkDir = (name) => { const d = scratch(name); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); dirs.push(d); return d; };
+const mkDir = (name) => { const d = scratch(name); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(path.join(d, 'bin'), { recursive: true }); dirs.push(d); return d; };
 process.on('exit', () => { for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
 const T0 = Date.now();
+// the asker's bound is an UNREF'd timer (the hub never stays up for it): while a leg awaits a stalled read, this one handle keeps the
+// suite's own process turning until the bound answers (a process with nothing else would end at the await)
+const keepAlive = setInterval(() => { }, 60000);
+process.on('exit', () => clearInterval(keepAlive));
 
-/** THE STAND-IN FILE LAYER: `files` path → { buf, ino, sizes?: [what the handle's stat answers, in turn], after?: [what the path's
- *  stat answers after the read, in turn], fail?: an error code for open }. `hold` (async, by path) holds an open until it resolves.
- *  It counts opens, the reads alive at once (their most), and the order reads began and ended */
+/** THE STAND-IN FILE LAYER: `files` path → { buf, ino, sizes?: [the handle's stat sizes, in turn], after?: [the path's stats after the
+ *  read, in turn], fail?: an error code for open, readFail?: an error code for read }. `hold(path, tag)` holds an open until it
+ *  resolves (a promise that never resolves = a disk that never answers). Counts opens, reads alive at once (their most) and closes */
 function standIn(files, { hold = null } = {}) {
-  const L = { opens: 0, live: 0, most: 0, began: [], ended: [] };
+  const L = { opens: 0, live: 0, most: 0, closes: 0 };
   const enoent = () => Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
   L.open = async (p) => {
     L.opens++; L.live++; L.most = Math.max(L.most, L.live);
-    const tag = L.opens; L.began.push(tag);
-    const f = files.get(p);   // the file AS IT STOOD when the read began (a read held after it sees these bytes)
+    const tag = L.opens, f = files.get(p);   // the file AS IT STOOD when the read began
     try {
       if (hold) await hold(p, tag);
       if (!f) throw enoent();
       if (f.fail) throw Object.assign(new Error(`${f.fail}: the stand-in's failure`), { code: f.fail });
-    } catch (e) { L.live--; L.ended.push(tag); throw e; }
+    } catch (e) { L.live--; throw e; }
     const buf = f.buf, ino = f.ino;
     return {
       stat: async () => ({ size: f.sizes && f.sizes.length ? f.sizes.shift() : buf.length, ino, dev: 1 }),
-      read: async (b, off, len, pos) => { const n = Math.max(0, Math.min(len, buf.length - pos)); if (n) buf.copy(b, off, pos, pos + n); return { bytesRead: n, buffer: b }; },
-      close: async () => { L.live--; L.ended.push(tag); },
+      read: async (b, off, len, pos) => { if (f.readFail) throw Object.assign(new Error(f.readFail), { code: f.readFail }); const n = Math.max(0, Math.min(len, buf.length - pos)); if (n) buf.copy(b, off, pos, pos + n); return { bytesRead: n, buffer: b }; },
+      close: async () => { L.live--; L.closes++; },
     };
   };
-  L.stat = async (p) => { const f = files.get(p); if (!f) throw enoent(); if (f.after && f.after.length) return f.after.shift(); return { size: f.buf.length, ino: f.ino, dev: 1 }; };
+  L.stat = async (p) => { const f = files.get(p); if (!f) throw enoent(); if (f.after && f.after.length) { const a = f.after.shift(); if (a.gone) throw Object.assign(new Error(a.gone), { code: a.gone }); return a; } return { size: f.buf.length, ino: f.ino, dev: 1 }; };
   return L;
 }
-/** the release's SYNCHRONOUS reader, over a stand-in that HOLDS the thread (the red of ①): statSync waits `ms` */
-function syncStandIn(files, ms) {
-  return {
-    statSync: (p) => { const end = Date.now() + ms; while (Date.now() < end) { /* the hold: a stat on a mount that does not answer */ } const f = files.get(p); return { size: f.buf.length }; },
-    openSync: () => 7, closeSync: () => { },
-    readSync: (fd, b, off, len, pos) => { const f = [...files.values()][0]; const n = Math.max(0, Math.min(len, f.buf.length - pos)); f.buf.copy(b, off, pos, pos + n); return n; },
-  };
-}
+const gates = () => { const m = new Map(); const g = (tag) => m.get(tag) || m.set(tag, (() => { let r; const p = new Promise((x) => { r = x; }); return { p, r }; })()).get(tag); return g; };
+const syncStandIn = (files, ms) => ({
+  statSync: (p) => { const end = Date.now() + ms; while (Date.now() < end) { /* the hold: a stat on a mount that does not answer */ } return { size: files.get(p).buf.length }; },
+  openSync: () => 7, closeSync: () => { },
+  readSync: (fd, b, off, len, pos) => { const f = [...files.values()][0]; const n = Math.max(0, Math.min(len, f.buf.length - pos)); f.buf.copy(b, off, pos, pos + n); return n; },
+});
 const policy = { doneAfterHours: 24, failedAfterDays: 7 };
 const engineOf = (Mod, dir, logFs, extra = {}) => new Mod.JobManager({ dataDir: dir, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, logFs, ...extra });
+const started = (J) => { J.init(); for (const t of J._timers || []) clearInterval(t); return J; };   // ready, its timers off
 const mkJob = (id, extra = {}) => ({ id, kind: 'task', name: 'made-up ' + id.slice(-2), note: '', state: 'up', desiredUp: true, owner: {}, access: { view: 'all', control: 'session' }, interaction: { pending: null, answers: [] }, runs: [{ startedAt: T0 - 60e3, trigger: 'manual' }], createdAt: T0 - 60e3, ...extra });
-const logOf = (J, job) => path.join(J._ctlDir(job, job.runs[job.runs.length - 1].startedAt), 'current.log');
+const logOf = (J, job, run = job.runs[job.runs.length - 1]) => path.join(J._ctlDir(job, run.startedAt), 'current.log');
 const lines = (n, tag = 'line') => Buffer.from(Array.from({ length: n }, (_, i) => `${tag} ${i + 1}`).join('\n') + '\n');
 
 // THE COPIES (each one law missing) — built once over the product as it stands
 const MJ = mutantCopies('job-log-reads', ROOT);
 const jsrc = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8');
 const F = 'src/jobs.js';
-const ONCE = "    const once = () => this._logSerial(job, () => (gone() ? { left: true } : this._logWindow(logPath, { max: 16384 })));\n";
-const SYNC_READER = "  _logWindowSync(logPath, { max }) { const LF = this.d.logFsSync; const st = LF.statSync(logPath); const len = Math.min(st.size, max); const fd = LF.openSync(logPath, 'r'); const buf = Buffer.alloc(len); let got = 0; try { got = LF.readSync(fd, buf, 0, len, st.size - len); } finally { LF.closeSync(fd); } return { ok: true, buf, got, size: st.size }; }\n";
+const ASK_TAIL = "      const r = await this._logAsk(job, () => this._logWindow(logPath, { max: 16384 }), { left });\n";
+const SYNC_READER = "  _logWindowSync(logPath, { max }) { const LF = this.d.logFsSync; const st = LF.statSync(logPath); const len = Math.min(st.size, max); const fd = LF.openSync(logPath, 'r'); const buf = Buffer.alloc(len); let got = 0; try { got = LF.readSync(fd, buf, 0, len, st.size - len); } finally { LF.closeSync(fd); } return { ok: true, buf, got, pos: st.size - len, size: st.size }; }\n";
 const copy = (edits) => MJ.load(F, edits.reduce((t, [a, b]) => editAnchor(t, a, b, F), jsrc));
 const C = {
-  sync: copy([[ONCE, "    const once = async () => (gone() ? { left: true } : this._logWindowSync(logPath, { max: 16384 }));   // MUTANT: the release's synchronous reader\n"], ['  async logTailOf(job, { tail = 0, left = null } = {}) {\n', SYNC_READER + '  async logTailOf(job, { tail = 0, left = null } = {}) {\n']]),
-  empty: copy([['    if (!r.ok) return { notRead: r.words };\n    return { text: r.buf', "    if (!r.ok) return { text: '' };   // MUTANT: the release's catch — a failed read answered as an empty window\n    return { text: r.buf"]]),
-  once: copy([['        if (!why) return { ok: true, buf, got, size: st.size };\n', '        return { ok: true, buf, got, size: st.size };   // MUTANT: the first window taken as read\n']]),
-  noLine: copy([['    const p = (q.get(job.id) || Promise.resolve()).then(fn);\n', '    const p = Promise.resolve().then(fn);   // MUTANT: no line of reads — each read at once\n']]),
-  noEnd: copy([['    if (!r.left && !endedBefore && run.endedAt) r = await once();\n', '    // MUTANT: no read after an end met during the read\n']]),
-  noLeft: copy([[ONCE, "    const once = () => this._logSerial(job, () => this._logWindow(logPath, { max: 16384 }));   // MUTANT: a waiter that left is read for\n"]]),
+  sync: copy([[ASK_TAIL, "      const r = (left && left()) ? { left: true } : this._logWindowSync(logPath, { max: 16384 });   // MUTANT: the release's synchronous reader\n"], ['  async logTailOf(job, { tail = 0, left = null } = {}) {\n', SYNC_READER + '  async logTailOf(job, { tail = 0, left = null } = {}) {\n']]),
+  empty: copy([['        if (!r.ok) return { notRead: r.words };\n', "        if (!r.ok) return { text: '' };   // MUTANT: the release's catch — a failed read answered as an empty window\n"]]),
+  once: copy([['        if (!why) return { ok: true, buf, got, pos, size: st.size };\n', '        return { ok: true, buf, got, pos, size: st.size };   // MUTANT: the first window taken as read\n']]),
+  noLine: copy([['    while (!line.out && line.waiting.length) {\n', '    while (line.waiting.length) {   // MUTANT: a read started behind one out\n']]),
+  noEnd: copy([['      const now = lastRun(), moved = now !== run, ended = !endedBefore && !!run.endedAt;\n', '      const now = lastRun(), moved = now !== run, ended = false;   // MUTANT: no read after an end met during the read\n']]),
+  noLeft: copy([['      if (gone) { a.answer({ left: true }); continue; }\n', '      // MUTANT: a waiter that left is read for\n']]),
+  keepAfterClear: copy([['      if (clearMarkOf(job) !== clear0 || coveredByClear(job, run)) return;   // MUST A: cleared while it was out — nothing kept\n', '      // MUTANT (this tip 7678a7119): a clear met while the read was out is not looked at\n']]),
+  noBound: copy([['bound = boundMs != null ? boundMs : (this.d.logReadBoundMs || LOG_READ_BOUND_MS);', 'bound = 1e9;   // MUTANT (this tip): no bound']]),
+  noCap: copy([['    const most = this.d.logReadsOutMax || LOG_READS_OUT_MAX;\n', '    const most = Infinity;   // MUTANT (this tip): no count across jobs\n']]),
+  noMove: copy([["      if (!moved && !ended) {\n", "      if (!ended) {   // MUTANT: the run's move unread\n"]]),
+  cutChar: copy([['        const from = r.pos > 0 ? wholeCharStart(r.buf, r.got) : 0;   // R6', '        const from = 0;   // MUTANT: a window served from inside a character — R6']]),
 };
 
 console.log('① a HELD read holds no turn of the loop');
@@ -114,14 +125,12 @@ console.log('① a HELD read holds no turn of the loop');
   const lt = await pending;
   const most = turns.reduce((m, t) => (t > m ? t : m), 0);
   ok(gateOf(turns.length > 20) && most < 100, 'the tail held 300 ms by the file layer: the loop kept turning (' + turns.length + ' turns, the longest ' + most.toFixed(1) + ' ms) while the read was held', { most, n: turns.length });
-  const want = lines(40).toString('utf-8').split('\n').slice(-3).join('\n');
-  ok(verdictOf(lt && lt.text === want), 'the held tail answers the log\'s last lines whole', { lt, want });
-  // RED: the release's synchronous reader over a layer that holds the thread 300 ms
-  const dirR = mkDir('job-log-reads-held-red');
-  const filesR = new Map(); const JR = engineOf(C.sync, dirR, standIn(filesR), { logFsSync: syncStandIn(filesR, 300) }), jobR = mkJob('jb-1e1d0002'); JR.jobs.set(jobR.id, jobR);
+  ok(verdictOf(!!lt && lt.text === lines(40).toString('utf-8').split('\n').slice(-3).join('\n')), 'the held tail answers the log\'s last lines whole when it lands', lt);
+  const dirR = mkDir('job-log-reads-held-red'), filesR = new Map();
+  const JR = engineOf(C.sync, dirR, standIn(filesR), { logFsSync: syncStandIn(filesR, 150) }), jobR = mkJob('jb-1e1d0002'); JR.jobs.set(jobR.id, jobR);
   filesR.set(logOf(JR, jobR), { buf: lines(40), ino: 12 });
   const watch = turn(); const pr = JR.logTailOf(jobR, { tail: 3 }); const waited = await watch; await pr;
-  ok(gateOf(waited >= 250), 'RED (the release\'s synchronous reader, a copy): the loop\'s turn waited ' + waited.toFixed(0) + ' ms for the held stat', { waited });
+  ok(gateOf(waited >= 120), 'RED (the release\'s synchronous reader, a copy): the loop\'s turn waited ' + waited.toFixed(0) + ' ms for the held stat', { waited });
 }
 
 console.log('② (b) NOT READ IS NEVER EMPTY');
@@ -131,25 +140,23 @@ console.log('② (b) NOT READ IS NEVER EMPTY');
   const J = engineOf({ JobManager }, dir, LF), job = mkJob('jb-2b2b0001'); J.jobs.set(job.id, job);
   files.set(logOf(J, job), { buf: lines(5), ino: 21, fail: 'EIO' });
   const lt = await J.logTailOf(job, { tail: 5 });
-  ok(verdictOf(!!lt && typeof lt.notRead === 'string' && /EIO/.test(lt.notRead) && lt.text === undefined), 'a tail whose read FAILED answers its own words (EIO), never a window', lt);
+  ok(verdictOf(!!lt && /could not be read \(EIO\)/.test(lt.notRead || '') && lt.text === undefined), 'a tail whose read FAILED answers its own words (EIO), never a window', lt);
   const snap = J.snapshot(job, { tail: 5, logRead: lt });
   ok(verdictOf(snap.logTail === null && /could not be read \(EIO\)/.test(snap.logNotRead || '')), 'the snapshot carries it: logTail null and logNotRead says why — never \'\' («no output»)', { logTail: snap.logTail, logNotRead: snap.logNotRead });
   const view = M.agentJobView(snap, { mine: true }), granted = M.grantedJobView(M.agentJobView(snap, { mine: false }));
   ok(verdictOf(view.logNotRead === snap.logNotRead && granted.logNotRead === snap.logNotRead), 'the agent\'s view and a grant\'s view keep the words', { view: view.logNotRead, granted: granted.logNotRead });
   const none = J.snapshot(job, { tail: 5 });
   ok(verdictOf(none.logTail === null && /not read for this answer/.test(none.logNotRead || '')), 'a snapshot asked a tail with none read for it says so (no read on the loop, never empty)', { logNotRead: none.logNotRead });
-  // the until scan: said ONCE on the journal, the cursor kept
   job.untilOutput = 'READY';
-  J._untilScan(job, job.runs[0]); await sleep(20);
-  J._untilScan(job, job.runs[0]); await sleep(20);
+  J._untilScan(job, job.runs[0]); await waitFact(() => !job.runs[0]._untilReading);
+  J._untilScan(job, job.runs[0]); await waitFact(() => !job.runs[0]._untilReading);
   const said = J.events.filter((e) => e.jobId === job.id && /until-marker scan: the log could not be read \(EIO\)/.test(e.what));
   ok(verdictOf(said.length === 1 && !job._untilCursor && !job._untilHit), 'the until scan\'s failed read is SAID once on the job\'s journal, its cursor kept (never «no new lines»)', { said: said.length, cursor: job._untilCursor });
-  // the last line kept at an end: its words, never ''
-  const run = job.runs[0], last = await J._lastLineRead(job, run);
+  const run = job.runs[0];
+  const last = await J._lastLineRead(job, run);
   ok(verdictOf(!!last && /EIO/.test(last.notRead || '') && last.line === undefined), 'the last line\'s read that failed answers its words, never \'\'', last);
-  J._keepLastLine(job, run); await sleep(20);   // kept when its read (off the loop) lands
+  J._keepLastLine(job, run); await waitFact(() => !!run.lastLineNot);
   ok(verdictOf(run.lastLine === null && /EIO/.test(run.lastLineNot || '') && J.snapshot(job).run.lastLineNot === run.lastLineNot), 'a last line that could not be read is kept as its words (lastLineNot), never an empty line', { lastLine: run.lastLine, lastLineNot: run.lastLineNot });
-  // RED: the release's catch — a failed read answered as an empty window
   const dirR = mkDir('job-log-reads-notread-red'), filesR = new Map();
   const JR = engineOf(C.empty, dirR, standIn(filesR)), jobR = mkJob('jb-2b2b0002'); JR.jobs.set(jobR.id, jobR);
   filesR.set(logOf(JR, jobR), { buf: lines(5), ino: 22, fail: 'EIO' });
@@ -163,19 +170,15 @@ console.log('③ (c) a log that SHRANK or CHANGED ITS FILE while it was read: re
   const files = new Map(), LF = standIn(files);
   const J = engineOf({ JobManager }, dir, LF), job = mkJob('jb-3c3c0001'); J.jobs.set(job.id, job);
   const p = logOf(J, job), body = lines(30);
-  // the size read says 200 bytes more than the file holds by the read: a short window — read again, then whole
   files.set(p, { buf: body, ino: 31, sizes: [body.length + 200] });
   const lt = await J.logTailOf(job, { tail: 2 });
-  ok(verdictOf(LF.opens === 2 && lt && lt.text === body.toString('utf-8').split('\n').slice(-2).join('\n')), 'a window that came SHORT is read again once: the second read answers the log\'s last lines whole', { opens: LF.opens, lt });
-  // another file took the name while it was read (the path's inode moved): read again once
+  ok(verdictOf(LF.opens === 2 && !!lt && lt.text === body.toString('utf-8').split('\n').slice(-2).join('\n')), 'a window that came SHORT is read again once: the second read answers the log\'s last lines whole', { opens: LF.opens, lt });
   LF.opens = 0; files.set(p, { buf: body, ino: 32, after: [{ size: body.length, ino: 99, dev: 1 }] });
   const lt2 = await J.logTailOf(job, { tail: 2 });
   ok(verdictOf(LF.opens === 2 && !!lt2 && typeof lt2.text === 'string'), 'a log whose FILE CHANGED under its name while it was read is read again once', { opens: LF.opens, lt2 });
-  // the size fell under the cursor's read (a truncation): read again; twice changed → SAID, never a window
   LF.opens = 0; files.set(p, { buf: body, ino: 33, after: [{ size: 10, ino: 33, dev: 1 }, { size: 5, ino: 33, dev: 1 }] });
   const lt3 = await J.logTailOf(job, { tail: 2 });
   ok(verdictOf(LF.opens === 2 && !!lt3 && /changed while it was read, twice/.test(lt3.notRead || '') && lt3.text === undefined), 'a log that SHRANK on both reads is SAID (its words name the fall), never taken for a window', { opens: LF.opens, lt3 });
-  // RED: a copy taking the first window as read
   const dirR = mkDir('job-log-reads-changed-red'), filesR = new Map(), LFR = standIn(filesR);
   const JR = engineOf(C.once, dirR, LFR), jobR = mkJob('jb-3c3c0002'); JR.jobs.set(jobR.id, jobR);
   filesR.set(logOf(JR, jobR), { buf: body, ino: 34, after: [{ size: 10, ino: 34, dev: 1 }, { size: 5, ino: 34, dev: 1 }] });
@@ -185,85 +188,275 @@ console.log('③ (c) a log that SHRANK or CHANGED ITS FILE while it was read: re
 
 console.log('④ (d) one job\'s reads one at a time, in order; a run that ended during its read answers with its last lines');
 {
-  const dir = mkDir('job-log-reads-order');
-  const gates = new Map(); const holdBy = (tag) => (gates.get(tag) || gates.set(tag, (() => { let r; const p = new Promise((x) => { r = x; }); return { p, r }; })()).get(tag));
-  const files = new Map(), LF = standIn(files, { hold: (p, tag) => holdBy(tag).p });
+  const dir = mkDir('job-log-reads-order'), g = gates();
+  const files = new Map(), LF = standIn(files, { hold: (p, tag) => g(tag).p });
   const J = engineOf({ JobManager }, dir, LF), job = mkJob('jb-4d4d0001'); J.jobs.set(job.id, job);
   const p = logOf(J, job); files.set(p, { buf: lines(10, 'first'), ino: 41 });
   const got = [];
-  const a1 = J.logTailOf(job, { tail: 1 }).then((r) => got.push(['a1', r.text]));
-  const a2 = J.logTailOf(job, { tail: 1 }).then((r) => got.push(['a2', r.text]));
-  await sleep(10);
-  ok(verdictOf(LF.opens === 1), 'while the first read is held, the second has NOT started (one read of a job at a time)', { opens: LF.opens });
-  files.set(p, { buf: lines(12, 'later'), ino: 41 });   // the log grew; the second asker's read must see at least what the first saw
-  holdBy(2).r(); holdBy(1).r();
-  await Promise.all([a1, a2]);
-  ok(verdictOf(got.map((g) => g[0]).join() === 'a1,a2' && LF.most === 1), 'the answers land in the order they were asked, never two reads alive at once', { got, most: LF.most });
-  // an END met during the read: the tail is read ONCE more and carries the last lines
+  const a1 = J.logTailOf(job, { tail: 1 }).then(() => got.push('a1')), a2 = J.logTailOf(job, { tail: 1 }).then(() => got.push('a2'));
+  await waitFact(() => LF.opens === 1);
+  ok(verdictOf(LF.opens === 1 && LF.live === 1), 'while the first read is held, the second has NOT started (one read of a job at a time)', { opens: LF.opens });
+  g(2).r(); g(1).r(); await Promise.all([a1, a2]);
+  ok(verdictOf(got.join() === 'a1,a2' && LF.most === 1), 'the answers land in the order they were asked, never two reads alive at once', { got, most: LF.most });
   const job2 = mkJob('jb-4d4d0002'); J.jobs.set(job2.id, job2);
   const p2 = logOf(J, job2); files.set(p2, { buf: lines(5, 'before'), ino: 42 });
-  const opens0 = LF.opens;
-  const pend = J.logTailOf(job2, { tail: 2 });
-  await sleep(10);
+  const o = LF.opens, pend = J.logTailOf(job2, { tail: 2 });
+  await waitFact(() => LF.opens === o + 1);
   job2.runs[0].endedAt = Date.now(); job2.state = 'failed';
   files.set(p2, { buf: Buffer.concat([lines(5, 'before'), Buffer.from('the last words\n')]), ino: 42 });
-  holdBy(opens0 + 1).r(); await sleep(5); holdBy(opens0 + 2).r();
+  g(o + 1).r(); g(o + 2).r();
   const lt = await pend;
-  ok(verdictOf(LF.opens - opens0 === 2 && !!lt && /the last words/.test(lt.text || '')), 'a run that ENDED while its tail was read is read once more: the answer that says it ended carries its last lines', { reads: LF.opens - opens0, lt });
-  // the until scan: a run that ended while its read was in flight judges nothing
-  const job3 = mkJob('jb-4d4d0003', { untilOutput: 'READY' }); J.jobs.set(job3.id, job3);
-  files.set(logOf(J, job3), { buf: Buffer.from('READY\n'), ino: 43 });
-  const o3 = LF.opens; J._untilScan(job3, job3.runs[0]); await sleep(10);
-  job3.runs[0].endedAt = Date.now();
-  holdBy(o3 + 1).r(); await sleep(20);
-  ok(verdictOf(!job3._untilHit && !J.events.some((e) => e.jobId === job3.id && /until-marker hit/.test(e.what))), 'the until scan\'s answer for a run that ENDED meanwhile judges nothing (no «until-marker hit» on an ended run)', { hit: !!job3._untilHit });
-  // …and on a live run the same read meets the marker
-  const job4 = mkJob('jb-4d4d0004', { untilOutput: 'READY' }); J.jobs.set(job4.id, job4);
-  files.set(logOf(J, job4), { buf: Buffer.from('warming\nREADY\n'), ino: 44 });
-  const o4 = LF.opens; J._untilScan(job4, job4.runs[0]); await sleep(5); holdBy(o4 + 1).r(); await sleep(20);
-  ok(verdictOf(job4._untilHit === true && job4._untilCursor === 'warming\nREADY\n'.length), 'on a live run the until scan meets its marker when the read lands, its cursor moved by the bytes read', { hit: job4._untilHit, cursor: job4._untilCursor });
-  for (const t of job4._killSteps || []) clearTimeout(t);
-  // REDs
-  const dirR = mkDir('job-log-reads-order-red'), gatesR = new Map(); const holdR = (tag) => (gatesR.get(tag) || gatesR.set(tag, (() => { let r; const pr = new Promise((x) => { r = x; }); return { p: pr, r }; })()).get(tag));
-  const filesR = new Map(), LFR = standIn(filesR, { hold: (pp, tag) => holdR(tag).p });
-  const JR = engineOf(C.noLine, dirR, LFR), jobR = mkJob('jb-4d4d0005'); JR.jobs.set(jobR.id, jobR);
+  ok(verdictOf(LF.opens - o === 2 && !!lt && /the last words/.test(lt.text || '')), 'a run that ENDED while its tail was read is read once more: the answer that says it ended carries its last lines', { reads: LF.opens - o, lt });
+  const g2 = gates(), filesR = new Map(), LFR = standIn(filesR, { hold: (pp, tag) => g2(tag).p });
+  const JR = engineOf(C.noLine, mkDir('job-log-reads-order-red'), LFR), jobR = mkJob('jb-4d4d0005'); JR.jobs.set(jobR.id, jobR);
   filesR.set(logOf(JR, jobR), { buf: lines(3), ino: 45 });
   const gotR = [];
   const r1 = JR.logTailOf(jobR, { tail: 1 }).then(() => gotR.push('a1')), r2 = JR.logTailOf(jobR, { tail: 1 }).then(() => gotR.push('a2'));
-  await sleep(10); holdR(2).r(); await sleep(10); holdR(1).r(); await Promise.all([r1, r2]);
-  ok(gateOf(gotR.join() === 'a2,a1' && LFR.most === 2), 'RED (a copy with no line of reads): two reads alive at once, the later answer lands first', { gotR, most: LFR.most });
-  const JE = engineOf(C.noEnd, mkDir('job-log-reads-end-red'), standIn(filesR, { hold: (pp, tag) => holdR(100 + tag).p })), jobE = mkJob('jb-4d4d0006'); JE.jobs.set(jobE.id, jobE);
-  const pE = logOf(JE, jobE); filesR.set(pE, { buf: lines(5, 'before'), ino: 46 });
-  const pendE = JE.logTailOf(jobE, { tail: 2 }); await sleep(10);
-  jobE.runs[0].endedAt = Date.now(); filesR.set(pE, { buf: Buffer.concat([lines(5, 'before'), Buffer.from('the last words\n')]), ino: 46 });
-  holdR(101).r(); const ltE = await pendE;
+  await waitFact(() => LFR.opens === 2, 500);
+  g2(2).r(); await r2; g2(1).r(); await r1;
+  ok(gateOf(gotR.join() === 'a2,a1' && LFR.most === 2), 'RED (a copy starting a read behind one out): two reads alive at once, the later answer lands first', { gotR, most: LFR.most });
+  const g3 = gates(), filesE = new Map(), LFE = standIn(filesE, { hold: (pp, tag) => g3(tag).p });
+  const JE = engineOf(C.noEnd, mkDir('job-log-reads-end-red'), LFE), jobE = mkJob('jb-4d4d0006'); JE.jobs.set(jobE.id, jobE);
+  const pE = logOf(JE, jobE); filesE.set(pE, { buf: lines(5, 'before'), ino: 46 });
+  const pendE = JE.logTailOf(jobE, { tail: 2 }); await waitFact(() => LFE.opens === 1);
+  jobE.runs[0].endedAt = Date.now(); filesE.set(pE, { buf: Buffer.concat([lines(5, 'before'), Buffer.from('the last words\n')]), ino: 46 });
+  g3(1).r(); const ltE = await pendE;
   ok(gateOf(!!ltE && !/the last words/.test(ltE.text || '')), 'RED (a copy with no read after an end met during the read): the answer of an ended run lacks its last lines', ltE);
 }
 
 console.log('⑤ (e) no read starts for a waiter that has left');
 {
-  const dir = mkDir('job-log-reads-left');
   let release = null; const held = new Promise((r) => { release = r; });
   const files = new Map(), LF = standIn(files, { hold: (p, tag) => (tag === 1 ? held : null) });
-  const J = engineOf({ JobManager }, dir, LF), job = mkJob('jb-5e5e0001'); J.jobs.set(job.id, job);
+  const J = engineOf({ JobManager }, mkDir('job-log-reads-left'), LF), job = mkJob('jb-5e5e0001'); J.jobs.set(job.id, job);
   files.set(logOf(J, job), { buf: lines(4), ino: 51 });
   const gone0 = await J.logTailOf(job, { tail: 2, left: () => true });
   ok(verdictOf(!!gone0 && gone0.left === true && LF.opens === 0), 'a waiter that has LEFT before its read: no read is started (no open)', { gone0, opens: LF.opens });
-  // a waiter that leaves while it waits its turn behind another read
   let leftNow = false;
-  const first = J.logTailOf(job, { tail: 2 });
-  const second = J.logTailOf(job, { tail: 2, left: () => leftNow });
-  await sleep(10); leftNow = true; release();
+  const first = J.logTailOf(job, { tail: 2 }), second = J.logTailOf(job, { tail: 2, left: () => leftNow });
+  await waitFact(() => LF.opens === 1); leftNow = true; release();
   const [f1, f2] = await Promise.all([first, second]);
   ok(verdictOf(LF.opens === 1 && !!f1 && typeof f1.text === 'string' && !!f2 && f2.left === true), 'a waiter that left while it waited its turn: asked again when its turn comes — no read for it', { opens: LF.opens, f2 });
-  // RED
-  const dirR = mkDir('job-log-reads-left-red'), filesR = new Map(), LFR = standIn(filesR);
-  const JR = engineOf(C.noLeft, dirR, LFR), jobR = mkJob('jb-5e5e0002'); JR.jobs.set(jobR.id, jobR);
+  const filesR = new Map(), LFR = standIn(filesR);
+  const JR = engineOf(C.noLeft, mkDir('job-log-reads-left-red'), LFR), jobR = mkJob('jb-5e5e0002'); JR.jobs.set(jobR.id, jobR);
   filesR.set(logOf(JR, jobR), { buf: lines(4), ino: 52 });
   await JR.logTailOf(jobR, { tail: 2, left: () => true });
   ok(gateOf(LFR.opens === 1), 'RED (a copy that never asks): a waiter that left is read for', { opens: LFR.opens });
 }
 
-for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 6, label: 'r11030 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+console.log('⑥ MUST A — nothing read before a clear is kept or served after it: 3 readers × 3 moments');
+{
+  // the REAL clear (clearJobs) on a started engine; the moments: BEFORE the read is asked, WHILE it is out, AFTER it landed (before
+  // the answer is built or the line kept). Each cell: what is KEPT, what is SERVED, what the JOURNAL says
+  const g = gates(), files = new Map(), LF = standIn(files, { hold: (p, tag) => g(tag).p });
+  const J = started(engineOf({ JobManager }, mkDir('job-log-reads-clear'), LF));
+  const fresh = (id, extra) => { const j = mkJob(id, extra); J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: Buffer.from('Subject: the made-up salaries\nthe last words of the run\n'), ino: 61 }); return j; };
+  const words = (o) => /salaries|last words/.test(JSON.stringify(o));
+  const clear = (j) => J.clearJobs([j.id], { by: 'owner' });
+  const cell = [];
+  // the TAIL
+  { const j = fresh('jb-6a6a0001'); clear(j); const o = LF.opens; const lt = await J.logTailOf(j, { tail: 5 }); const s = J.snapshot(j, { tail: 5, logRead: lt });
+    cell.push(['tail · before', lt && lt.withheld === true && LF.opens === o && s.logWithheld === true && !words(s)]); }
+  { const j = fresh('jb-6a6a0002'); const o = LF.opens; const pend = J.logTailOf(j, { tail: 5 }); await waitFact(() => LF.opens === o + 1); clear(j); g(o + 1).r(); const lt = await pend; const s = J.snapshot(j, { tail: 5, logRead: lt });
+    cell.push(['tail · while out', lt && lt.withheld === true && s.logWithheld === true && !words(s)]); }
+  { const j = fresh('jb-6a6a0003'); const o = LF.opens; const pend = J.logTailOf(j, { tail: 5 }); await waitFact(() => LF.opens === o + 1); g(o + 1).r(); const lt = await pend; clear(j); const s = J.snapshot(j, { tail: 5, logRead: lt });
+    cell.push(['tail · after it landed', !!lt && words(lt) && s.logWithheld === true && !words(s)]); }
+  // the LAST LINE (kept at an end)
+  { const j = fresh('jb-6a6a0004', { state: 'failed' }); j.runs[0].endedAt = Date.now(); clear(j); const o = LF.opens; J._keepLastLine(j, j.runs[0]);
+    cell.push(['last line · before', LF.opens === o && j.runs[0].lastLine === null && !j.runs[0].lastLineNot && !words(J.snapshot(j))]); }
+  { const j = fresh('jb-6a6a0005', { state: 'failed' }); j.runs[0].endedAt = Date.now(); const o = LF.opens; J._keepLastLine(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); clear(j); g(o + 1).r(); await waitFact(() => LF.live === 0);
+    await new Promise((r) => setImmediate(r));
+    cell.push(['last line · while out', j.runs[0].lastLine === null && !j.runs[0].lastLineNot && !words(J.snapshot(j)) && !words(J.events.filter((e) => e.jobId === j.id))]); }
+  { const j = fresh('jb-6a6a0006', { state: 'failed' }); j.runs[0].endedAt = Date.now(); const o = LF.opens; J._keepLastLine(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); g(o + 1).r(); await waitFact(() => j.runs[0].lastLine != null); const kept = j.runs[0].lastLine; clear(j);
+    cell.push(['last line · after it landed', words(kept) && j.runs[0].lastLine == null && !j.runs[0].lastLineNot && !words(J.snapshot(j))]); }
+  // the UNTIL SCAN (its carried line is the run's log text)
+  { const j = fresh('jb-6a6a0007', { untilOutput: 'NEVER-SEEN' }); clear(j); const o = LF.opens; J._untilScan(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); g(o + 1).r(); await waitFact(() => !j.runs[0]._untilReading);
+    cell.push(['until scan · before', !!j._untilCursor && !j._untilHit && !J.events.some((e) => e.jobId === j.id && /until/.test(e.what))]); }
+  { const j = fresh('jb-6a6a0008', { untilOutput: 'NEVER-SEEN' }); const o = LF.opens; J._untilScan(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); clear(j); g(o + 1).r(); await waitFact(() => !j.runs[0]._untilReading);
+    cell.push(['until scan · while out', !j._untilCursor && !j._untilCarry && !j._untilHit]); }
+  { const j = fresh('jb-6a6a0009', { untilOutput: 'NEVER-SEEN' }); files.set(logOf(J, j), { buf: Buffer.from('Subject: the made-up salaries'), ino: 69 }); const o = LF.opens; J._untilScan(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); g(o + 1).r(); await waitFact(() => !!j._untilCarry); const carried = j._untilCarry; clear(j);
+    cell.push(['until scan · after it landed', /salaries/.test(carried || '') && !j._untilCarry]); }
+  for (const [n, c] of cell) ok(verdictOf(!!c), `MUST A — ${n}: nothing read before the clear is kept or served after it (the journal holds none of the words)`);
+  // RED: this tip's keep (7678a7119) — a clear met while the read was out is not looked at: the cleared run's last line COMES BACK
+  const g2 = gates(), filesR = new Map(), LFR = standIn(filesR, { hold: (p, tag) => g2(tag).p });
+  const JR = started(engineOf(C.keepAfterClear, mkDir('job-log-reads-clear-red'), LFR)), jr = mkJob('jb-6a6a0010', { state: 'failed' }); jr.runs[0].endedAt = Date.now(); JR.jobs.set(jr.id, jr);
+  filesR.set(logOf(JR, jr), { buf: Buffer.from('Subject: the made-up salaries\n'), ino: 70 });
+  JR._keepLastLine(jr, jr.runs[0]); await waitFact(() => LFR.opens === 1); JR.clearJobs([jr.id], { by: 'owner' }); g2(1).r(); await waitFact(() => jr.runs[0].lastLine != null, 1000);
+  ok(gateOf(/salaries/.test(jr.runs[0].lastLine || '')), 'RED (this tip\'s keep, a copy): a clear pressed while the last line was read — the line COMES BACK onto the cleared run', jr.runs[0].lastLine);
+}
+
+console.log('⑦ R1 — a stalled disk: every asker answered at a said bound; a named count out; the line bounded; a late answer dropped');
+{
+  const never = new Promise(() => { });   // a disk that never answers
+  const stalled = new Set();
+  const files = new Map(), LF = standIn(files, { hold: (p) => (stalled.has(p) ? never : null) });
+  const J = engineOf({ JobManager }, mkDir('job-log-reads-stall'), LF, { logReadBoundMs: 150, logLineMax: 3 });
+  const jobs = ['jb-7a7a0001', 'jb-7a7a0002', 'jb-7a7a0003', 'jb-7a7a0004'].map((id) => { const j = mkJob(id); J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: lines(3, id.slice(-1)), ino: 71 }); return j; });
+  const [A, B, Cj, D] = jobs;
+  stalled.add(logOf(J, A)); stalled.add(logOf(J, B)); stalled.add(logOf(J, Cj));
+  const t0 = Date.now();
+  const a1 = J.logTailOf(A, { tail: 2 });
+  const a2 = J.logTailOf(A, { tail: 2 });
+  const b1 = J.logTailOf(B, { tail: 2 }), c1 = J.logTailOf(Cj, { tail: 2 });
+  await waitFact(() => LF.opens >= 2);
+  const outAtOnce = LF.live;
+  const [ra1, ra2, rb1, rc1] = await Promise.all([a1, a2, b1, c1]);
+  const took = Date.now() - t0;
+  ok(verdictOf([ra1, ra2, rb1, rc1].every((r) => !!r && /not read within 0\.2 s/.test(r.notRead || ''))), `(i) every asker of a stalled log is ANSWERED at its said bound («${(ra1 && ra1.notRead) || ''}», after ${took} ms) — none left hanging`, { ra1, ra2, rb1, rc1 });
+  ok(verdictOf(LF.opens === 2 && outAtOnce === 2), `(ii)+(iii) no second read of A behind its read out, and the readers of ALL jobs held ${outAtOnce} reads out at once (the named count: 2) — job C\'s read never started`, { opens: LF.opens, outAtOnce });
+  const more = []; for (let i = 0; i < 4; i++) more.push(J.logTailOf(A, { tail: 2 }));
+  const fourth = await Promise.race([more[3], new Promise((r) => setImmediate(() => r(null)))]);
+  ok(verdictOf(!!fourth && /already wait/.test(fourth.notRead || '')), '(iv) the line of one job is bounded: past its 3 askers the next is told «not read» AT ONCE', fourth);
+  await Promise.all(more);
+  stalled.clear();
+  // (v) + the other jobs: A's and B's reads hold both slots for ever; a job whose read can start once a slot frees — D's in its bound,
+  // answered «not read»; the late answers of A and B (never, here) would be dropped by the same guards: the keep below shows it
+  const rd = await J.logTailOf(D, { tail: 2 });
+  ok(verdictOf(!!rd && /not read within/.test(rd.notRead || '')), 'two stalled reads hold the two slots: another job\'s asker is answered «not read» at its bound, never left hanging', rd);
+  // a stalled LAST LINE: «not read within» kept; the late answer, when the disk answers, is DROPPED (the run keeps the words given)
+  const g = gates(), files2 = new Map(), LF2 = standIn(files2, { hold: (p, tag) => g(tag).p });
+  const J2 = engineOf({ JobManager }, mkDir('job-log-reads-stall2'), LF2, { logReadBoundMs: 100 }), E = mkJob('jb-7a7a0005', { state: 'failed' }); E.runs[0].endedAt = Date.now(); J2.jobs.set(E.id, E);
+  files2.set(logOf(J2, E), { buf: Buffer.from('the late words\n'), ino: 75 });
+  J2._keepLastLine(E, E.runs[0]); await waitFact(() => !!E.runs[0].lastLineNot);
+  const said = E.runs[0].lastLineNot; g(1).r(); await waitFact(() => LF2.live === 0);
+  ok(verdictOf(/not read within 0\.1 s/.test(said || '') && E.runs[0].lastLineNot === said && E.runs[0].lastLine === null), '(v) a last line not read within its bound is SAID; the read that returns later is DROPPED — nothing of it kept', { said, lastLine: E.runs[0].lastLine });
+  // the other jobs judged meanwhile: a stalled job's line never holds another job's read while a slot is free
+  // BY PLACEMENT: S's read is held by the leg until O's answer is in (no bound to beat — 60 s, a hang guard), then released
+  const g3 = gates(), files3 = new Map(), LF3 = standIn(files3, { hold: (p, tag) => (tag === 1 ? g3(1).p : null) });
+  const J3 = engineOf({ JobManager }, mkDir('job-log-reads-stall3'), LF3, { logReadBoundMs: 60000 }), S = mkJob('jb-7a7a0006'), O = mkJob('jb-7a7a0007'); J3.jobs.set(S.id, S); J3.jobs.set(O.id, O);
+  files3.set(logOf(J3, S), { buf: lines(2, 's'), ino: 76 }); files3.set(logOf(J3, O), { buf: lines(2, 'o'), ino: 77 });
+  const ps = J3.logTailOf(S, { tail: 1 }); await waitFact(() => LF3.opens === 1);
+  const ro = await J3.logTailOf(O, { tail: 2 });   // a log ends in its newline: the tail of 2 is its last line
+  ok(verdictOf(!!ro && /o 2/.test(ro.text || '') && LF3.live === 1), 'another job is read and answered while one job\'s read stalls (its line holds only itself)', ro);
+  g3(1).r(); await ps;
+  // REDs: this tip — no bound (an asker of a stalled log hangs), no count across jobs (each stalled job takes a thread)
+  const filesR = new Map(), LFR = standIn(filesR, { hold: () => never });
+  const JR = engineOf(C.noBound, mkDir('job-log-reads-stall-red'), LFR, { logReadBoundMs: 150 }), R = mkJob('jb-7a7a0008'); JR.jobs.set(R.id, R); filesR.set(logOf(JR, R), { buf: lines(2), ino: 78 });
+  let answered = false; JR.logTailOf(R, { tail: 1 }).then(() => { answered = true; });
+  ok(gateOf(!(await waitFact(() => answered, 600))), 'RED (this tip, a copy with no bound): the asker of a stalled log is NOT answered (600 ms waited)');
+  const filesN = new Map(), LFN = standIn(filesN, { hold: () => never });
+  const JN = engineOf(C.noCap, mkDir('job-log-reads-cap-red'), LFN, { logReadBoundMs: 100 });
+  for (const id of ['jb-7b7b0001', 'jb-7b7b0002', 'jb-7b7b0003', 'jb-7b7b0004']) { const j = mkJob(id); JN.jobs.set(j.id, j); filesN.set(logOf(JN, j), { buf: lines(2), ino: 80 }); JN.logTailOf(j, { tail: 1 }); }
+  await waitFact(() => LFN.opens === 4, 500);
+  ok(gateOf(LFN.live === 4), `RED (this tip, a copy with no count across jobs): ${LFN.live} reads out at once — each stalled job a thread of the pool`, { live: LFN.live });
+}
+
+console.log('⑧ R4 — the answer\'s tail is the answer\'s run');
+{
+  const run = (C0) => (async () => {
+    const g = gates(), files = new Map(), LF = standIn(files, { hold: (p, tag) => g(tag).p });
+    const J = engineOf(C0, mkDir('job-log-reads-run-' + (C0 === C.noMove ? 'red' : 'g')), LF), j = mkJob('jb-8a8a0001', { kind: 'service' }); J.jobs.set(j.id, j);
+    files.set(logOf(J, j), { buf: lines(3, 'old run'), ino: 81 });
+    const pend = J.logTailOf(j, { tail: 2 }); await waitFact(() => LF.opens === 1);   // a log ends in its newline: the tail of 2 is its last line
+    const r2 = { startedAt: T0 - 1000, trigger: 'restart-policy' }; j.runs.push(r2); files.set(logOf(J, j, r2), { buf: lines(2, 'new run'), ino: 82 });
+    g(1).r(); g(2).r();
+    return pend;
+  })();
+  const lt = await run({ JobManager });
+  ok(verdictOf(!!lt && /new run 2/.test(lt.text || '') && !/old run/.test(lt.text || '')), 'a service restarted while its tail was read: the answer carries the NEW run\'s lines (the run the answer shows), read once more', lt);
+  const ltR = await run(C.noMove);
+  ok(gateOf(!!ltR && /old run/.test(ltR.text || '')), 'RED (a copy that ignores the run\'s move): «running» with the tail of the run before', ltR);
+}
+
+console.log('⑨ R2 + R3 — «not read» in the run history and the archived list; a last line never read is read again, or said');
+{
+  const wiring = fs.readFileSync(path.join(ROOT, 'src/server/jobs-wiring.js'), 'utf-8');
+  ok(verdictOf(/lastLine: r\.lastLine \|\| '', \.\.\.\(r\.lastLineNot \? \{ lastLineNot: String\(r\.lastLineNot\) \} : \{\}\)/.test(wiring)), 'R2: the run history (jobs-wiring runsOf) carries a run\'s «last line not read», as the snapshot does');
+  const files = new Map(), LF = standIn(files);
+  const J = started(engineOf({ JobManager }, mkDir('job-log-reads-owed'), LF));
+  const j = mkJob('jb-9a9a0001', { state: 'failed' }); j.runs[0].endedAt = T0 - 30e3; J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: Buffer.from('the words never read\n'), ino: 91 });
+  J._lastLinesOwed(); await waitFact(() => j.runs[0].lastLine != null);
+  const once = LF.opens; J._lastLinesOwed(); J._lastLinesOwed();
+  ok(verdictOf(j.runs[0].lastLine === 'the words never read' && LF.opens === once && once === 1), 'R3: a run that ended with no line and no «not read» (a hub stopped inside the read) is read ONCE more at the sweep — once', { lastLine: j.runs[0].lastLine, opens: LF.opens });
+  const src = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8');
+  ok(verdictOf(/this\._lastLinesOwed\(\);/.test(src) && /lastLineNot = 'its last line was not read before the job was archived'/.test(src)), 'R3: the sweep asks the owed lines each pass, and a job archived before its line was read keeps «not read» in the archive');
+  const arch = mkJob('jb-9a9a0002', { state: 'done', desiredUp: false }); arch.runs[0].endedAt = T0 - 3 * 86400e3; arch.runs[0].exit = 0; arch.runs[0].cause = 'ok'; J.jobs.set(arch.id, arch);
+  J.archiveSweep({ now: T0 + 3 * 86400e3 });
+  const rec = J.archivedById ? (J._archivePending || J.archive || []).find((r) => r && r.id === arch.id) : null;
+  const ar = rec && rec.runs && rec.runs[rec.runs.length - 1];
+  ok(verdictOf(!!ar && /not read before the job was archived/.test(ar.lastLineNot || '') && /not read before/.test(J.snapshotArchived(rec).run.lastLineNot || '')), 'R2 + R3: an archived job whose last line was never read says so in the archived list, never an empty line', ar);
+}
+
+console.log('⑩ R6 — the windows, the until scan\'s guards, the rotated branch, the REAL reader\'s roads; R7 — the scan\'s catch');
+{
+  const files = new Map(), LF = standIn(files);
+  const J = engineOf({ JobManager }, mkDir('job-log-reads-windows'), LF), j = mkJob('jb-aaaa0001'); J.jobs.set(j.id, j);
+  const big = Buffer.concat([lines(20000, 'row'), Buffer.from('the very last row\n')]);
+  files.set(logOf(J, j), { buf: big, ino: 101 });
+  const lt = await J.logTailOf(j, { tail: 2 });
+  ok(verdictOf(big.length > 65536 + 16384 && !!lt && lt.text === 'the very last row\n'), `a log larger than both windows (${big.length} bytes): the tail is the last 16 KiB's last lines`, lt && lt.text);
+  const u = mkJob('jb-aaaa0002', { untilOutput: 'MARK-AT-THE-END' }); J.jobs.set(u.id, u);
+  const ubody = Buffer.concat([lines(15000, 'pad'), Buffer.from('MARK-AT-THE-END\n')]); files.set(logOf(J, u), { buf: ubody, ino: 102 });
+  const cursors = [];
+  for (let i = 0; i < 6 && !u._untilHit; i++) { J._untilScan(u, u.runs[0]); await waitFact(() => !u.runs[0]._untilReading); cursors.push(u._untilCursor); }
+  for (const t of u._killSteps || []) clearTimeout(t);
+  ok(verdictOf(u._untilHit === true && cursors[0] === 65536 && cursors.length === Math.ceil(ubody.length / 65536)), `the until scan reads 64 KB a tick across a ${ubody.length}-byte log and meets its marker at the end (cursors ${cursors.join(', ')})`, cursors);
+  const cjk = Buffer.from('前'.repeat(10000) + '\nthe last line after the wide ones\n');
+  const c = mkJob('jb-aaaa0003'); J.jobs.set(c.id, c); files.set(logOf(J, c), { buf: cjk, ino: 103 });
+  const startByte = cjk.length - 16384, cut = (cjk[startByte] & 0xC0) === 0x80;
+  const ltc = await J.logTailOf(c, { tail: 5 });
+  ok(gateOf(cut) && verdictOf(!!ltc && !/�/.test(ltc.text || '') && /the last line after the wide ones/.test(ltc.text || '')), 'a character of several bytes cut at the window\'s start: the tail starts at the next whole character (no replacement mark)', { cut, head: (ltc && ltc.text || '').slice(0, 8) });
+  const JR = engineOf(C.cutChar, mkDir('job-log-reads-cut-red'), standIn(files)), cr = { ...c }; JR.jobs.set(cr.id, cr); files.set(logOf(JR, cr), { buf: cjk, ino: 103 });
+  const ltr = await JR.logTailOf(cr, { tail: 5 });
+  ok(gateOf(!!ltr && /�/.test(ltr.text || '')), 'RED (a copy serving the window from inside a character): the tail starts with a replacement mark', (ltr && ltr.text || '').slice(0, 8));
+  // the until scan's stale guards and its one read a run
+  const g = gates(), files2 = new Map(), LF2 = standIn(files2, { hold: (p, tag) => g(tag).p });
+  const J2 = engineOf({ JobManager }, mkDir('job-log-reads-guards'), LF2);
+  const guard = async (id, meanwhile) => { const s = mkJob(id, { untilOutput: 'READY' }); J2.jobs.set(s.id, s); files2.set(logOf(J2, s), { buf: Buffer.from('READY\n'), ino: 104 }); const o = LF2.opens; J2._untilScan(s, s.runs[0]); J2._untilScan(s, s.runs[0]); await waitFact(() => LF2.opens === o + 1); const one = LF2.opens === o + 1; meanwhile(s); g(o + 1).r(); await waitFact(() => !s.runs[0]._untilReading); for (const t of s._killSteps || []) clearTimeout(t); return { one, hitAgain: J2.events.filter((e) => e.jobId === s.id && /until-marker hit/.test(e.what)).length, s }; };
+  const met = await guard('jb-aaaa0004', (s) => { s._untilHit = true; });
+  const moved = await guard('jb-aaaa0005', (s) => { s._untilCursor = 3; });
+  const began = await guard('jb-aaaa0006', (s) => { s.runs.push({ startedAt: T0, trigger: 'manual' }); });
+  ok(verdictOf(met.one && moved.one && began.one), 'the until scan holds ONE read a run in flight (a second tick asks nothing)');
+  ok(verdictOf(met.hitAgain === 0 && moved.hitAgain === 0 && moved.s._untilCursor === 3 && began.hitAgain === 0), 'its stale guards: a marker already met, a cursor moved, a run another began — the late answer judges nothing', { met: met.hitAgain, moved: moved.s._untilCursor, began: began.hitAgain });
+  const rot = mkJob('jb-aaaa0007', { untilOutput: 'READY' }); rot._untilCursor = 5000; rot._untilCarry = 'old carry'; J2.jobs.set(rot.id, rot); files2.set(logOf(J2, rot), { buf: Buffer.from('short\n'), ino: 105 });
+  const or = LF2.opens; J2._untilScan(rot, rot.runs[0]); await waitFact(() => LF2.opens === or + 1); g(or + 1).r(); await waitFact(() => !rot.runs[0]._untilReading);
+  ok(verdictOf(rot._untilCursor === 0 && rot._untilCarry === ''), 'the rotated branch: a log shorter than the cursor resets the cursor and the carry (read from its head next tick)', { cursor: rot._untilCursor });
+  // the REAL reader (fs.promises) on real files
+  const RD = mkDir('job-log-reads-real'), JF = engineOf({ JobManager }, RD, null), rj = mkJob('jb-aaaa0008'); JF.jobs.set(rj.id, rj);
+  const rp = logOf(JF, rj); fs.mkdirSync(path.dirname(rp), { recursive: true });
+  const miss = await JF._logWindow(rp, { max: 16384 });
+  fs.writeFileSync(rp, 'a real line\nand its last one\n');
+  const whole = await JF._logWindow(rp, { max: 16384 });
+  ok(verdictOf(miss.ok === true && miss.missing === true && whole.ok === true && whole.buf.toString('utf-8', 0, whole.got) === 'a real line\nand its last one\n'), 'the REAL reader: a log not there is «missing» (a fact, never a failure); a real file is read whole', { miss: miss.missing, got: whole.got });
+  const fe = new Map(), LFe = standIn(fe); fe.set('/made-up/current.log', { buf: Buffer.from('x\n'), ino: 106, readFail: 'EIO' });
+  const JE = engineOf({ JobManager }, mkDir('job-log-reads-readfail'), LFe), re = await JE._logWindow('/made-up/current.log', { max: 16384 });
+  ok(verdictOf(re.ok === false && /EIO/.test(re.words) && LFe.closes === 1), 'a read that THROWS answers its words and the file is CLOSED (no handle left)', { re, closes: LFe.closes });
+  const fg = new Map(), LFg = standIn(fg); fg.set('/made-up/gone.log', { buf: Buffer.from('y\n'), ino: 107, after: [{ gone: 'ENOENT' }] });
+  const JG = engineOf({ JobManager }, mkDir('job-log-reads-gone'), LFg), rg = await JG._logWindow('/made-up/gone.log', { max: 16384 });
+  ok(verdictOf(rg.ok === true && LFg.opens === 2 && LFg.closes === 2), 'the check AFTER the read: a file gone under its name is read again once (both handles closed)', { opens: LFg.opens, closes: LFg.closes });
+  // R7: a throw inside the scan's judgement is SAID, never left to the process
+  const logs = [], ft = new Map(), JT = engineOf({ JobManager }, mkDir('job-log-reads-catch'), standIn(ft), { log: (...a) => logs.push(a.join(' ')) });
+  const tj = mkJob('jb-aaaa0009', { untilOutput: 'READY' }); JT.jobs.set(tj.id, tj); ft.set(logOf(JT, tj), { buf: Buffer.from('READY\n'), ino: 108 });
+  let unhandled = 0; const onU = () => { unhandled++; }; process.on('unhandledRejection', onU);
+  JT._untilSeen = () => { throw new Error('a made-up fault in the judgement'); };
+  JT._untilScan(tj, tj.runs[0]); await waitFact(() => logs.some((l) => /until-marker scan failed/.test(l)));
+  await new Promise((r) => setImmediate(r)); process.off('unhandledRejection', onU);
+  ok(verdictOf(logs.some((l) => /its until-marker scan failed \(a made-up fault in the judgement\)/.test(l)) && unhandled === 0 && !tj.runs[0]._untilReading), 'R7: a throw inside the until scan\'s judgement is SAID on the hub\'s log, the run free to be read again — never left to the process', logs);
+}
+
+console.log('⑪ MUST B — the census: no script and no route asks a snapshot for a tail without a read, except where it asserts «not read»');
+{
+  /** each `.snapshot(` / `.snapshotArchived(` call of a text whose arguments ask a `tail:` and hand no `logRead` — unless the next
+   *  lines assert «not read» (logNotRead) → [line numbers] */
+  const askedBare = (text) => {
+    const out = [];
+    for (const m of text.matchAll(/\.snapshot(?:Archived)?\(/g)) {
+      let i = m.index + m[0].length, depth = 1;
+      while (i < text.length && depth > 0) { const ch = text[i]; if (ch === '(') depth++; else if (ch === ')') depth--; i++; }
+      const args = text.slice(m.index + m[0].length, i - 1);
+      if (!/\btail\s*:/.test(args) || /\blogRead\b/.test(args)) continue;
+      if (/logNotRead/.test(text.slice(i, i + 400))) continue;   // the leg asserts «not read» itself
+      out.push(text.slice(0, m.index).split('\n').length);
+    }
+    return out;
+  };
+  const files = trackedFiles(ROOT, 'scripts/*.mjs', 'src/*.js', 'src/server/*.js', 'src/routes/*.js', 'server.js');
+  const bare = [];
+  for (const f of files) { let t; try { t = fs.readFileSync(path.join(ROOT, f), 'utf-8'); } catch { continue; } if (!/\.snapshot(?:Archived)?\(/.test(t)) continue; for (const n of askedBare(t)) bare.push(`${f}:${n}`); }
+  ok(verdictOf(bare.length === 0) && gateOf(files.length > 100), `no tracked script or route asks a snapshot for a tail without a read (${files.length} files read)`, bare);
+  ok(gateOf(askedBare('const s = J.snapshot(job, { tail: 5 });\nok(s.logTail === "x");').length === 1 && askedBare('const s = J.snapshot(job, { tail: 5, logRead: lt });').length === 0 && askedBare('const s = J.snapshot(job, { tail: 5 });\nok(s.logNotRead);').length === 0), 'CONTROLS: a planted bare tail is caught; one with its read, and one that asserts «not read», are not');
+}
+
+for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 11, label: 'r11096 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
 console.log(`\n${fail ? `${fail} FAILED, ${pass} passed` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);

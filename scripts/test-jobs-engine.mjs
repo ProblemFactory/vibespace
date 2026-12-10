@@ -528,8 +528,8 @@ try {
     const U = job.publishedUrl;
     ok(calls.length === 1 && gateOf(calls[0].answered) && calls[0].proto === 'http' && verdictOf(/^https:\/\//.test(U)), 'the probe ran only once the port answered → http, https://<sub> (no TCP)', JSON.stringify(calls));
     // the CLI prints it — show / list / poll against a stand-in agent API serving the engine's own snapshot
-    const api = http.createServer((q, s) => {
-      const snap = { ...jobModel.agentJobView(F.snapshot(job, { tail: 5 }), { mine: true }), mine: true, mySubscription: null };
+    const api = http.createServer(async (q, s) => {
+      const snap = { ...jobModel.agentJobView(F.snapshot(job, { tail: 5, logRead: await F.logTailOf(job, { tail: 5 }) }), { mine: true }), mine: true, mySubscription: null };   // 主开发 r11096 MUST B: the tail read off the loop first, as the routes do
       s.setHeader('Content-Type', 'application/json');
       s.end(JSON.stringify(q.url.startsWith('/api/agent/jobs/') ? { success: true, job: snap } : { success: true, jobs: [snap] }));
     });
@@ -1307,7 +1307,7 @@ setInterval(() => { }, 1000);
       const st = R1.start(empty);
       ok(!st.error && verdictOf(await until(() => empty.state === 'done' && fs.existsSync(DUMP('empty')), 15000)), 'THE OLD SHAPE LOADS: a record with `envFrom: []` loads and runs unchanged — no migration', JSON.stringify(st) + ' state=' + (empty && empty.state));
       ok(leakOf('empty') === false, 'THE OLD SHAPE LOADS: …and the planted store reaches none of its env', `leak=${leakOf('empty')}`);
-      const snap = R1.snapshot(empty, { tail: 5 });
+      const snap = R1.snapshot(empty, { tail: 5, logRead: await R1.logTailOf(empty, { tail: 5 }) });   // 主开发 r11096 MUST B: the tail read off the loop first, as the routes do
       ok(gateOf(Array.isArray(snap.envFrom)) && !snap.envFrom.length && gateOf((snap.logTail || '').split('\n').includes('said: ' + PLANTED)) && !/\[secret\]/.test(snap.logTail || ''),
         'NOTHING READS THE FILE: the job\'s own words reach its log tail as written — the retired store shapes no answer', JSON.stringify({ envFrom: snap.envFrom, tail: snap.logTail }));
       ok(opened.length === 0, 'NOTHING READS THE FILE: through every door above (create, start, fire, restart, boot, a run, its log tail and last line) the engine opened data/job-secrets.json 0 times', `opened ${opened.length}× (${[...new Set(opened)].join(', ')})`);

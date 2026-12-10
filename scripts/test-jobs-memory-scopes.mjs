@@ -147,12 +147,15 @@ const dieEngine = (E) => {
 const ctlOf = (j) => path.dirname(j.runs[j.runs.length - 1].log);
 // the run is over when its exit record exists AND its wrapper is gone (it writes exit.json, then exits — a sweep between the
 // two sees it alive and judges nothing; the engine's own 5 s tick would judge it next)
-const settle = async (E, j, ms = 8000) => { const done = await until(() => fs.existsSync(path.join(ctlOf(j), 'exit.json')) && !E._verifyAlive(E._readStamp(j)), ms, 10); await E._sweep(); return done; };
+const settle = async (E, j, ms = 8000) => { const done = await until(() => fs.existsSync(path.join(ctlOf(j), 'exit.json')) && !E._verifyAlive(E._readStamp(j)), ms, 10); await E._sweep(); await lineLanded(j); return done; };   // 主开发 r11096 MUST B: the end's last line lands off the loop — waited on as a fact
 // a run is RUNNING its job once the wrapper proved the bound (bound.json confirmed — the go was said) and is alive
 const running = (E, j, ms = 4000) => until(() => { const b = readJson(path.join(ctlOf(j), 'bound.json')); return b && b.confirmed && E._verifyAlive(E._readStamp(j)); }, ms, 10);
 // the instance restarts under a run: its whole group SIGKILLed at once — no exit record (as under memory.oom.group)
 const killGroup = async (E, j) => { const st = E._readStamp(j); try { process.kill(-st.pid, 'SIGKILL'); } catch { } return until(() => !E._verifyAlive(st), 3000, 10); };
 const lastRun = (j) => j.runs[j.runs.length - 1] || {};
+// 主开发 r11096 MUST B: a run's end keeps its last line when its read LANDS (off the loop, never awaited by the sweep) — every leg that
+// reads it waits on THAT FACT, bounded (the line kept, or its «not read» words; a run that does not end terminal keeps none)
+const lineLanded = (j, ms = 4000) => until(() => { const r = lastRun(j); return !r.endedAt || r.lastLine != null || !!r.lastLineNot || !['failed', 'done', 'interrupted', 'missed'].includes(j.state); }, ms, 5);
 const NODE = process.execPath;
 // round 11 (主开发): THE SUITE'S FLOOR — the probe its heavy pin was calibrated with: graceful jobs' exit under the suite's own
 // kind of load — FLOOR_PAR nodes at once, each whose SIGTERM cleanup is a FIXED piece of work (FLOOR_WORK iterations), from the
@@ -388,6 +391,7 @@ leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (
     const atEnd = scopeProcs(b.unit);
     await E._sweep(); // the engine's own tick: a requested stop's kill step (222f7f5d: gated on the wrapper's life — it is gone)
     await fact(() => !scopeProcs(b.unit).length, '(deaf) its scope empty after the engine\'s step');
+    await lineLanded(j);
     return { E, j, up, b, before, atEnd, after: scopeProcs(b.unit), ex: readJson(path.join(ctlOf(j), 'exit.json')) || {}, run: lastRun(j) };
   };
   // ⓑ the engine's kill step never hangs on the wrapper's life: a wrapper killed ALONE (its job left in its scope — the real
@@ -844,6 +848,7 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind: 'task', name: 'nohup-task', cmd: { argv: NOHUP }, memoryMb: 256, owner }, caller).job.id);
     await settle(E, j);
+    await lineLanded(j);
     const ex = readJson(exitOf(j)) || {}, pids = leftPids(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, run = lastRun(j), snap = E.snapshot(j);
     const out = { E, j, ex, pids, run, snap, b, gone: await goneAll(pids, '(a) the task\'s sleeper at its run\'s end'), procs: procsOfCg(b.cgroup) };
     for (const p of pids) { try { process.kill(p, 'SIGKILL'); } catch { } }
@@ -894,6 +899,7 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     await settle(E, j);
     const pg = E._readStamp(j).pid;
     const ex = readJson(exitOf(j)) || {}, pids = leftPids(j);
+    await lineLanded(j);
     const out = { E, j, ex, pids, gone: await goneAll(pids, '(c) the pod task\'s leftovers at its run\'s end'), run: lastRun(j) };
     try { process.kill(-pg, 'SIGKILL'); } catch { } // a RED run's leftovers never outlive the suite
     return ['c', out];
@@ -1071,6 +1077,7 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     await ended(E, j);
     const survived = alive(pid); // the moment the wrapper is gone — nothing else will reach it after this
     await E._sweep();
+    await lineLanded(j);
     const out = { E, j, kind, pid, survived, ex: readJson(exitOf(j)) || {}, run: lastRun(j), snap: E.snapshot(j) };
     try { process.kill(-pg, 'SIGKILL'); } catch { } try { process.kill(pid, 'SIGKILL'); } catch { } // a RED run's survivor never outlives the suite
     return out;

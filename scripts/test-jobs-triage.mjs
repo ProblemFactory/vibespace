@@ -316,11 +316,11 @@ console.log('§8 vibespace-job list --archived / poll <archived id>');
   D2.init();
   const rec = D2.archivedList()[0];
   const [port] = await freePorts(1);
-  const srv = http.createServer((req, res) => {
+  const srv = http.createServer(async (req, res) => {   // r11096 MUST B: async — the archived tail is read off the loop first, as the routes do
     const u = new URL(req.url, 'http://x');
     res.setHeader('Content-Type', 'application/json');
     if (u.pathname === '/api/agent/jobs' && u.searchParams.get('archived')) return res.end(JSON.stringify({ success: true, archived: true, jobs: D2.archivedList().slice(0, 3).map((r) => ({ ...D2.snapshotArchived(r), mine: true, mySubscription: null })) }));
-    if (u.pathname === `/api/agent/jobs/${rec.id}`) return res.end(JSON.stringify({ success: true, job: { ...D2.snapshotArchived(rec, { tail: 5 }), mine: true, mySubscription: null } }));
+    if (u.pathname === `/api/agent/jobs/${rec.id}`) return res.end(JSON.stringify({ success: true, job: { ...D2.snapshotArchived(rec, { tail: 5, logRead: await D2.logTailOf(rec, { tail: 5 }) }), mine: true, mySubscription: null } }));
     res.statusCode = 404; res.end(JSON.stringify({ error: 'no' }));
   });
   await new Promise((r) => srv.listen(port, '127.0.0.1', r));
