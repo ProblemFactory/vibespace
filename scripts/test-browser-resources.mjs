@@ -62,7 +62,7 @@ import path from 'node:path';
 import { spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, vncEnv, driverArgs, DRIVER_NAMES } from './scratch.mjs';
-import { socketPlaces, driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 / r9827 (B-1279): every keeper and browser environment of this suite on the run's own short socket folder
+import { socketPlaces, driverEnv, SOCKET_BASE_ENV, HARNESS_OWN } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 / r9827 (B-1279): every keeper and browser environment of this suite on the run's own short socket folder
 import { idOf, endId, endChild, PI, graceOnRoad } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
@@ -81,8 +81,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 主开发 r10356 (D) (B-1279): EVERY START OF THE DRIVER THROUGH THE ONE SCRUB — each start's env compared at EVERY start against the env it
 // was handed before (r10228's form): the names the scrub adds said by name as GAINED (the run's own socket folder, VIBESPACE_BROWSER_SOCKET_BASE;
 // a temp folder of the run's own where none was named), a value it sets said by name as CHANGED (TMPDIR → the run's own; the version ask's
-// HOME → a home of the run's own, never the caller's); anything else (a name lost, another name gained or changed, the kept names reordered) red
-const RES_ENV = { said: new Map(), bad: [] }, RES_GAINS = ['VIBESPACE_BROWSER_SOCKET_BASE', 'TMPDIR'];
+// HOME → a home of the run's own, never the caller's); anything else (a name lost, another name gained or changed, the kept names reordered) red.
+// 主开发 r11113: THE SCRUB's OWN NAMES ARE READ FROM THE SCRUB's FILE (scripts/lib/keeper-record-ends.mjs), never a second copy of its list:
+// the run's socket folder (SOCKET_BASE_ENV), the temp folder it sets from its `tmp`, and the harness's own names it hands back (HARNESS_OWN —
+// VIBESPACE_CSP_REPORTS_FILE, set in every suite's process at import by scripts/scratch.mjs). The train's hosted run 48527786303 read this
+// leg red on that name alone at the version ask (its env before is a NAMED set: PATH, HOME, LANG)
+const RES_ENV = { said: new Map(), bad: [] }, RES_GAINS = Object.freeze([SOCKET_BASE_ENV, 'TMPDIR', ...HARNESS_OWN]);
 function resEnvFaults(before, after, { tmp, home = null } = {}) {
   const kb = Object.keys(before), ka = Object.keys(after), out = [];
   for (const k of kb) if (!(k in after)) out.push(`lost ${k}`);
@@ -105,8 +109,8 @@ const done = () => {
     ok(RES_ENV.bad.length === 0, `r10356: each driver start's env compared at its own start — only the scrub's own names gained or set: ${[...RES_ENV.said].map(([k, c]) => `${k} ${c}`).join(' · ')}`);
     const E = (...kv) => Object.fromEntries(kv), T = '/run/t', H = '/run/h', B0 = E(['PATH', '/p'], ['HOME', '/h'], ['TMPDIR', '/t']);   // planted envs, handed to nothing (no home literal)
     const lost = resEnvFaults(B0, { PATH: '/p', TMPDIR: T }, { tmp: T }), other = resEnvFaults(B0, { ...B0, TMPDIR: T, DISPLAY: ':1' }, { tmp: T }), elsewhere = resEnvFaults(B0, { ...B0, TMPDIR: '/elsewhere' }, { tmp: T }),
-      homeNot = resEnvFaults(B0, E(['PATH', '/p'], ['HOME', H], ['TMPDIR', T]), { tmp: T }), fine = resEnvFaults(B0, { ...B0, TMPDIR: T, VIBESPACE_BROWSER_SOCKET_BASE: '/s' }, { tmp: T }), homeOk = resEnvFaults(B0, E(['PATH', '/p'], ['TMPDIR', T], ['HOME', H]), { tmp: T, home: H });
-    ok(lost.includes('lost HOME') && other.includes('gained DISPLAY') && elsewhere.some((x) => /not the run's own/.test(x)) && homeNot.includes('changed HOME') && fine.length === 0 && homeOk.length === 0, `r10356 RED: a name lost, a name the scrub does not add, a temp folder not the run's own, a HOME changed where none was asked — each red; the scrub's own names gained, and the version ask's HOME made the run's own, silent (${JSON.stringify({ lost, other, elsewhere, homeNot })})`);
+      homeNot = resEnvFaults(B0, E(['PATH', '/p'], ['HOME', H], ['TMPDIR', T]), { tmp: T }), fine = resEnvFaults(B0, { ...B0, TMPDIR: T, [SOCKET_BASE_ENV]: '/s', ...Object.fromEntries(HARNESS_OWN.map((k) => [k, '/run/own'])) }, { tmp: T }), homeOk = resEnvFaults(B0, E(['PATH', '/p'], ['TMPDIR', T], ['HOME', H]), { tmp: T, home: H });
+    ok(lost.includes('lost HOME') && other.includes('gained DISPLAY') && elsewhere.some((x) => /not the run's own/.test(x)) && homeNot.includes('changed HOME') && fine.length === 0 && homeOk.length === 0 && HARNESS_OWN.length > 0, `r10356 RED: a name lost, a name the scrub does not add, a temp folder not the run's own, a HOME changed where none was asked — each red; the scrub's own names gained (read from its file, r11113: ${RES_GAINS.join(' ')}), and the version ask's HOME made the run's own, silent (${JSON.stringify({ lost, other, elsewhere, homeNot, fine })})`);
   }
   console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed' + (skipped ? ', ' + skipped + ' skipped' : '') + ')' : 'ALL PASS (' + pass + (skipped ? ', ' + skipped + ' skipped' : '') + ')'}`);
   process.exit(fail ? 1 : 0);
