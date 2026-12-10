@@ -126,6 +126,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
   'card-door-in-chat': Object.freeze([
     [0, 0, 0],   // 2026-12-10, set by lane bl-ci for lane card-door-in-chat, 主开发 r11111: the lane's first entry — its block empty (a move is never a lane's first entry: ratchetMoves reads a move only where both lanes have an entry before it)
     [10, 4, 10, { move: 'r11111', from: 'bl-ci' }],   // 2026-12-10, set by lane bl-ci for lane card-door-in-chat, 主开发 r11111: ten rows moved in from lane bl-ci's block, every count as it stood — a RISE BY A MOVE (the two blocks' sums equal before and after)
+    [0, 0, 0],   // 2026-12-10, lane card-door-in-chat, 主开发 r11101 / r11103 / r11112: the slice — the ten suites' four hub and ten Chrome starts through the one scrub, each naming its suite's own temp folder (scratchDir, 0700, removed with it): the lane's block is empty
   ]),
   'bl-vault': Object.freeze([
     [0, 0, 0],   // 2026-12-11, set by lane bl-ci for lane bl-vault, 主开发 r11270: the lane's first entry — its block empty (a move is never a lane's first entry: ratchetMoves reads a move only where both lanes have an entry before it)
