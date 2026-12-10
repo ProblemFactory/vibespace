@@ -359,6 +359,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       </div>
       ${showCwd && cwdText ? `<div class="session-card-sub"><span class="session-card-cwd" data-tip="${escHtml(s.cwd)}">${cwdText}</span></div>` : ''}
       ${stoppedWhyOf(s) ? `<div class="session-card-sub session-card-why" data-stop-reason="${escHtml(s.stopReason)}">${escHtml(stoppedWhyOf(s))}</div>` : ''}
+      ${s.status === 'stopped' && s.moving === true ? `<div class="session-card-sub session-card-moving">${escHtml(tr('Move not finished'))}</div>` : ''}
       ${s.status === 'stopped' && s.waiting && waitingWords(s.waiting, when) ? `<div class="session-card-sub session-card-waiting">${escHtml(waitingWords(s.waiting, when))}</div>` : ''}
       ${endingWords ? `<div class="session-card-sub session-card-ending">${escHtml(endingWords)}</div>` : ''}
     </div>

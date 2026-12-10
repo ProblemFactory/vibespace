@@ -13,7 +13,8 @@
 //   ④ THE GATE: a LIVE process named as the conversation's CLI (pid + start token + boot id) holds the move (`running`) and lives on (never
 //      a signal); once it is gone the same MOVE goes through.
 //   ⑤ A CUT AT EVERY STEP: after the brain's rename / after the database's link / after the whole move — a MOVE refuses `target-holds`,
-//      FINISH goes FORWARD to the whole move (the same inode, nothing left under S).
+//      FINISH goes FORWARD to the whole move (the same inode, nothing left under S); cut BEFORE anything stood under the target, FINISH
+//      moves NOTHING and answers `not-started` (the row goes back — 主开发 r11084).
 //   ⑥ WHERE: exactly one root holds it, the other is not «unread».
 //   ⑦ THE SIGN-IN FILE: the child's source never spells its name; every run left both stand-in files byte-identical and in place.
 // NOT HERE: two stores on different file systems (`different-storage`) — one scratch folder is one file system.
@@ -180,6 +181,14 @@ console.log('⑤ A CUT AT EVERY STEP: FINISH goes forward, MOVE refuses');
     ok(f.ok === true && f.moved === true, `${what}: FINISH answers moved`, f);
     ok(whole(W.T, A) && !has(W.S, A).db && !has(W.S, A).brain && inoOf(W.T, A) === ino, `${what}: the whole conversation stands under T, the same database, nothing under S`, { S: has(W.S, A), T: has(W.T, A), ino: [ino, inoOf(W.T, A)] });
   }
+}
+
+{
+  const W = world('cut-before-any'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  const f = run('FINISH', args(W, A));
+  ok(f.ok === false && f.code === 'not-started' && f.under === 'none', 'cut before anything stood under the target: FINISH answers «not-started», under none', f);
+  ok(whole(W.S, A) && nowhere(W, A), 'cut before anything: FINISH moved nothing (it goes back)', { S: has(W.S, A), T: has(W.T, A) });
 }
 
 console.log('⑥ WHERE: exactly one root holds it');

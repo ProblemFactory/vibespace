@@ -13,6 +13,10 @@
 //      lets the move go on; a child refusal with nothing under the target puts the row BACK on the source (said) and names the act; a
 //      child cut partway or silent keeps the row MOVING (unfinished); a second press while moving refuses; a resume that began between
 //      the first look and the row is caught after the row (back, «running»); recover() finishes a moving row forward.
+//   §2b A CUT MOVE IS SETTLED BY THE NEXT PRESS, in this life (主开发 r11084): cut after the first rename ⇒ the press finishes it, «Now on»;
+//      cut before any rename ⇒ the press puts it back, «It stays on»; a press while a move RUNS ⇒ «already in progress», nothing
+//      started twice; a press naming another target than the row's ⇒ the row's own direction settled first, said. RED at 940e2abfe: a
+//      second press on a cut move answered «already in progress» (nothing ran) and the move waited for the next start.
 //   §3 THE READ DOOR (src/server/cli-usage-door.js): a person's read of an account a move names is refused by name (account-moving);
 //      readingNow is null with no read in flight.
 // Run: node scripts/test-conversation-move.mjs
@@ -32,7 +36,8 @@ const ROOT = scratchDir('conv-move');
 const quiet = { log: () => { }, warn: () => { }, error: () => { } };
 const B = 'antigravity';
 const S = 'agy-aaaaaaaaaaaa', T = 'agy-bbbbbbbbbbbb';
-const NAMES = { [S]: 'Work S', [T]: 'Home T' };
+const U = 'agy-dddddddddddd';
+const NAMES = { [S]: 'Work S', [T]: 'Home T', [U]: 'Third U' };
 const accounts = { get: (id) => (NAMES[id] ? { id, name: NAMES[id], backend: B, type: 'subscription' } : null), held: () => null };
 let k = 0;
 const ID = () => `e${String(++k).padStart(7, '0')}-0000-4000-8000-000000000000`;
@@ -171,7 +176,7 @@ for (const [what, child] of [['cut partway', () => ({ ok: false, code: 'io', sai
   ok(r.ok === false && r.code === 'unfinished', `the child ${what}: «unfinished»`, r);
   ok(!!row && row.state === 'moving' && !!row.said, `the child ${what}: the row stays MOVING, said (resumes refused by name until it finishes)`, row);
   const second = await J.move({ backend: B, id: A, to: T });
-  ok(second.ok === false && second.code === 'move-in-progress', `the child ${what}: a second press refuses «move-in-progress»`, second);
+  ok(second.ok === false && second.code === 'unfinished' && second.settled === true && /Press Switch billing again to finish it/.test(second.said) && H.rowOf(B, A).state === 'moving', `the child ${what}: a second press SETTLES (FINISH asked again — still cut, it says the way out), never «in progress» when nothing runs`, second);
 }
 {
   const A = ID();
@@ -190,6 +195,49 @@ for (const [what, child] of [['cut partway', () => ({ ok: false, code: 'io', sai
   const out = await J.recover();
   ok(Array.isArray(out) && out.length === 1 && out[0].state === 'held' && out[0].on === T && calls.child[1][1] === 'FINISH', 'the boot\'s recovery runs FINISH and lands it on the target', { out, modes: calls.child.map((x) => x[1]) });
   ok(H.rowOf(B, A).state === 'held' && H.rowOf(B, A).holder === T && calls.follow.length === 1, 'held on the target, the kept record asked to follow', { row: H.rowOf(B, A), follow: calls.follow });
+}
+
+console.log('§2b A CUT MOVE IS SETTLED BY THE NEXT PRESS (r11084)');
+{
+  const A = ID();
+  const { J, H, calls } = judge('settle-forward', { child: (args) => (args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'the move stopped', step: 'move', mode: 'MOVE', under: 'none' } : { ok: true, moved: true, mode: args[1] }) });
+  const cut = await J.move({ backend: B, id: A, to: T });
+  ok(cut.code === 'unfinished' && /Press Switch billing again to finish it/.test(cut.said) && !/next start/.test(cut.said), 'a cut move says the way out (press again), never «the next start» alone', cut);
+  const r = await J.move({ backend: B, id: A, to: T });
+  ok(r.ok === true && r.settled === true && r.said === 'Now on Home T.' && calls.child.map((x) => x[1]).join(',') === 'MOVE,FINISH', 'cut after the first rename, then the press: FINISH forward — «Now on Home T.»', { r, modes: calls.child.map((x) => x[1]) });
+  ok(H.rowOf(B, A).state === 'held' && H.rowOf(B, A).holder === T && calls.follow.length === 1, 'held on the target, the kept record asked to follow', H.rowOf(B, A));
+}
+{
+  const A = ID();
+  const { J, H, calls } = judge('settle-back', { child: (args) => (args[1] === 'MOVE' ? null : { ok: false, code: 'not-started', said: 'nothing of it stands under the target', mode: 'FINISH', under: 'none' }) });
+  await J.move({ backend: B, id: A, to: T });
+  ok(H.rowOf(B, A).state === 'moving', 'a move whose child gave no answer is left moving');
+  const r = await J.move({ backend: B, id: A, to: T });
+  ok(r.ok === false && r.code === 'settled-back' && r.said === 'The move that was cut is undone. It stays on Work S.' && calls.child.map((x) => x[1]).join(',') === 'MOVE,FINISH', 'cut before any rename, then the press: back — «It stays on Work S.»', r);
+  ok(H.rowOf(B, A).state === 'held' && H.rowOf(B, A).holder === S && calls.follow.length === 0, 'held on the source again, nothing followed', H.rowOf(B, A));
+}
+{
+  const A = ID();
+  let release = null; const gateOpen = new Promise((r) => { release = r; });
+  const { J, calls } = judge('in-flight', { opts: { run: async (bin, args) => { calls.child.push(args); await gateOpen; return { started: true, code: 0, stdout: JSON.stringify({ ok: true, moved: true, children: 0, mode: args[1] }) + '\n' }; } } });
+  const first = J.move({ backend: B, id: A, to: T });
+  for (let i = 0; i < 50 && calls.child.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+  const second = await J.move({ backend: B, id: A, to: T });
+  ok(second.ok === false && second.code === 'move-in-progress' && calls.child.length === 1, 'a press while a move of it RUNS: «A move of it is already in progress.», nothing started twice', { second, child: calls.child.length });
+  release();
+  const r1 = await first;
+  ok(r1.ok === true && calls.child.length === 1, 'the running move ends as it would have', r1);
+  const third = await J.move({ backend: B, id: A, to: S });
+  ok(third.code !== 'move-in-progress', 'its mark is cleared when it ends (a later press is judged, never «in progress»)', third);
+}
+{
+  const A = ID();
+  const { J, H, calls } = judge('settle-other', { child: (args) => (args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'some' } : { ok: true, moved: true, mode: args[1] }) });
+  await J.move({ backend: B, id: A, to: T });
+  const r = await J.move({ backend: B, id: A, to: U });
+  const fin = calls.child[1] ? JSON.parse(calls.child[1][2]) : null;
+  ok(r.ok === true && r.to === T && r.said === 'An unfinished move to Home T was settled first — press again to move it to Third U. Now on Home T.', 'a press naming another target: the row\'s own direction settled first, said', r);
+  ok(!!fin && calls.child[1][1] === 'FINISH' && fin.to.account === T && fin.from.account === S && H.rowOf(B, A).holder === T, 'the FINISH ran by the row\'s direction (S → T), not the press\'s target', fin && { from: fin.from.account, to: fin.to.account });
 }
 
 console.log('§3 THE READ DOOR: no read of an account a move names starts');

@@ -48,7 +48,9 @@ const WORDS = Object.freeze({
   'target-holds': '{to} already holds files of this conversation.',
   'no-database': '{from} holds no database of this conversation.',
   'not-durable': 'The record of the move could not be written, so nothing was moved.',
-  unfinished: 'The move was cut partway; it is finished at the next start, and it cannot be resumed until then.',
+  unfinished: 'The move was cut partway. Press Switch billing again to finish it; until then it cannot be resumed.',
+  'settled-back': 'The move that was cut is undone.',
+  'finished-first': 'An unfinished move to {to} was settled first — press again to move it to {named}.',
   failed: 'The move did not happen.',
 });
 const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? String(p[k]) : m));
@@ -67,8 +69,9 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   if (!dataDir) throw new Error('conversation-move: dataDir is required');
   const nameOf = (id) => { if (id === MACHINE_LOGIN) return 'this machine\'s login'; let a = null; try { a = accounts && accounts.get(id); } catch { a = null; } return (a && a.name) || id; };
   /** a refusal: its English sentence (`said`, the journal's) and its PARTS (`{key, params}` — the page says each in the reader's language) */
+  const running = new Set();   // r11084: '<backend>:<id>' while a move of it RUNS in this hub — «already in progress» is said only then (cleared in a finally)
   const refuse = (code, p = {}, extra = {}) => {
-    const parts = [{ key: WORDS[code] || WORDS.failed, params: p }, ...(p.from && code !== 'same-account' ? [{ key: WORDS.stays, params: p }] : [])];
+    const parts = [{ key: WORDS[code] || WORDS.failed, params: p }, ...(p.from && code !== 'same-account' && code !== 'unfinished' ? [{ key: WORDS.stays, params: p }] : [])];
     return { ok: false, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, ...extra };
   };
   const liveOf = (backend, id) => { for (const [, s] of activeSessions || []) if (s && (s.backend || 'claude') === backend && !s.host && s.backendSessionId === id) return true; return false; };
@@ -101,8 +104,14 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     return o && typeof o === 'object' ? o : null;   // null = no answer (not started, past its bound, killed): what happened is NOT known
   }
 
-  /** ONE PRESS. → { ok: true, from, to, said } | { ok: false, code, said } */
+  /** ONE PRESS. → { ok: true, from, to, said } | { ok: false, code, said }. One move of a conversation at a time in this hub (r11084). */
   async function move({ backend, id, to } = {}) {
+    const k = `${String(backend || '')}:${String(id || '').toLowerCase()}`;
+    if (running.has(k)) return refuse('move-in-progress');
+    running.add(k);
+    try { return await press({ backend, id, to }); } finally { running.delete(k); }
+  }
+  async function press({ backend, id, to } = {}) {
     const h = harnessOf(backend);
     // movable: an account-bound harness whose accounts are HOME roots under the hub (its creds name their folder and sign-in file)
     if (!h || !h.store || h.store.accountBound !== true || !(h.creds && h.creds.subsDirName && h.creds.authFile)) return refuse('not-movable');
@@ -112,6 +121,9 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (!CH) return refuse('failed');
     // r10992 Q4: a RUNNING conversation is refused by name FIRST — before the seam is asked (a live conversation has no stopped row there)
     if (liveOf(backend, conv) || inFlight(backend, conv)) return refuse('running');
+    // r11084: a 'moving' row NO running move holds (a cut move) is SETTLED by this press, by the row's OWN direction, in this life
+    let cut = null; try { cut = CH.rowOf(backend, conv); } catch { cut = null; }
+    if (cut && cut.state === 'moving') return settle(backend, conv, cut, String(to || ''));
     let held = null; try { held = await heldNow(backend, conv); } catch { held = null; }
     if (held && held.code === 'conversation-moving') return refuse('move-in-progress');   // the seam names a move of it in flight: a second press
     if (held && held.refuse) return { ok: false, code: held.code || 'source-unknown', said: held.refuse, parts: [{ key: held.refuse, params: held.params || {} }] };
@@ -160,6 +172,31 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     }
     await CH.back(backend, conv, { said: `${r.code}: ${r.said}` });   // nothing under the target: it stays where it was
     return refuse(WORDS[r.code] ? r.code : 'failed', P, r.code ? { cause: r.code } : {});
+  }
+
+  /** r11084 — A CUT MOVE SETTLED BY THE PERSON's NEXT PRESS: the same child FINISH with the same checks and gate, by the row's OWN direction
+   *  (whatever target the press names: that one is said, and pressed again); forward ⇒ landed «Now on {to}.»; nothing under the target ⇒
+   *  back on the source «It stays on {from}.»; still cut (the gate holds, no answer) ⇒ it stays moving, said with the way out. */
+  async function settle(backend, conv, row, named) {
+    const P = { from: nameOf(row.from), to: nameOf(row.to), named: nameOf(named) };
+    const first = named && named !== row.to ? [{ key: WORDS['finished-first'], params: P }] : [];
+    const answer = (ok, code, parts, extra = {}) => ({ ok, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, settled: true, ...extra });
+    const src = rootOf(backend, row.from), dst = rootOf(backend, row.to);
+    if (!src || !dst) { await CH.sayMoving(backend, conv, 'an account of the move is gone'); return answer(false, 'unfinished', [...first, { key: WORDS.unfinished, params: P }]); }
+    const r = await child('FINISH', { id: conv, from: { account: row.from, root: src.root, own: false }, to: { account: row.to, root: dst.root, own: false }, mark: src.mark, ids: { wrapper: row.wrapper, cli: row.cli }, waitMs: GATE_WAIT_MS });
+    if (r && r.ok && r.moved) {
+      if (!(await CH.land(backend, conv))) return answer(false, 'unfinished', [...first, { key: WORDS.unfinished, params: P }]);
+      try { await follow(`${backend}:${conv}`, row.to); } catch { }
+      log.log(`[conversation-move] ${backend}:${conv}: the cut move ${row.from} → ${row.to} finished by a press`);
+      return answer(true, 'moved', [...first, { key: WORDS.moved, params: P }], { from: row.from, to: row.to });
+    }
+    if (r && !r.ok && r.under === 'none' && r.step == null) {
+      await CH.back(backend, conv, { said: `${r.code}: ${r.said}` });
+      log.log(`[conversation-move] ${backend}:${conv}: the cut move ${row.from} → ${row.to} went back by a press (${r.code})`);
+      return answer(false, 'settled-back', [...first, { key: WORDS['settled-back'], params: P }, { key: WORDS.stays, params: P }]);
+    }
+    await CH.sayMoving(backend, conv, r ? `${r.code}: ${r.said}` : 'the hand-over gave no answer');
+    return answer(false, 'unfinished', [...first, { key: WORDS.unfinished, params: P }]);
   }
 
   /** THE BOOT's RECOVERY (memo unit 7 (7)): every 'moving' row — FINISH (forward only once anything stands under the target); a first-run

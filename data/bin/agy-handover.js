@@ -17,7 +17,8 @@
 //     主开发 r11011 (1), measured 2026-12-10); an index that cannot be read refuses by name («not read», never «none»);
 //   - the process gate: the wrapper's and the CLI's identities (pid + start token + boot id) read FRESH, waited for at most waitMs,
 //     NEVER a signal;
-//   - FINISH runs the SAME checks and the SAME gate as a first run, and goes FORWARD only once anything stands under the target.
+//   - FINISH runs the SAME checks and the SAME gate as a first run, and goes FORWARD only once anything stands under the target;
+//     where NOTHING does it moves nothing and answers `not-started` (the row goes back to its source — 主开发 r11084).
 const fs = require('fs');
 const path = require('path');
 
@@ -217,6 +218,8 @@ function main() {
   }
   if (mode === 'MOVE' || mode === 'FINISH') {
     if (mode === 'MOVE' && startedUnder) return say({ ...no('target-holds', 'the other account already holds files of this conversation'), mode, under: 'some' });
+    // r11084: FINISH settles a cut move by its OWN direction — FORWARD once anything of it stands under the target, BACK (nothing moved) where nothing does
+    if (mode === 'FINISH' && !startedUnder) return say({ ...no('not-started', 'nothing of it stands under the target: it goes back to its account'), mode, under: 'none' });
     if (!startedUnder && (!parent.s.db || !parent.s.db.isFile())) return say({ ...no('no-database', 'the account holds no database of this conversation'), mode, under: 'none' });
     const g = gate(a.ids, a.waitMs);
     if (!g.ok) return say({ ...g, mode, under: startedUnder ? 'some' : 'none' });
