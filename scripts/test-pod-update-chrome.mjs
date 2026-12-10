@@ -40,6 +40,11 @@ import { createRequire } from 'node:module';
 import { startChrome } from './cdp-page-target.mjs';
 import { endChild } from './lib/ends-by-identity.mjs';   // the browser ends through what its handle proves (test-pid-identity's ring)
 import { checker } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): the starts' own temp folder
+// B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so every start of this suite is handed this folder of its own (0700, removed at its exit)
+const SCRUB_TMP = scrubTmpOf('stmp-pod-update-chrome'); fs.chmodSync(SCRUB_TMP, 0o700); process.on('exit', () => { try { fs.rmSync(SCRUB_TMP, { recursive: true, force: true }); } catch { } });
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -120,7 +125,7 @@ await bundleOf('red-k6-raw', (t) => anchorIn(t, '    case \'refused\': { const w
 // ── Chrome, through the door ──
 const CDP = await freePort();
 const { child } = await startChrome(CHROME, ['--headless=new', ...CHROME_QUIET, `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--allow-file-access-from-files', '--password-store=basic', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'],
-  { suite: 'test-pod-update-chrome', stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...process.env, HOME: ROOT, XDG_RUNTIME_DIR: ROOT, DISPLAY: '', DBUS_SESSION_BUS_ADDRESS: '' } });
+  { suite: 'test-pod-update-chrome', stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP, xdg: ROOT }), HOME: ROOT } });   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): through the one scrub (it drops the display and the bus)
 const target = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page');
 const cdp = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r, e) => { cdp.on('open', r); cdp.on('error', e); });
