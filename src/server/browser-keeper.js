@@ -3642,7 +3642,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** The ceiling over EVERY live browser record (named + managed ephemeral)
    *  plus the holders the count seam reports (desktop apps, D2). */
   function ceilingNow({ ephemeral = false, browserKey = null } = {}) {
-    return B.ceilingVerdict(Object.values(reg.browsers).map((r) => { const q = profile(r.profileId); return { ...r, label: q?.label, ephemeral: isEph(q), owner: isEph(q) ? q.owner.id : null }; }), reg.leases, { ...limits, CONCURRENT_CAP: machineCap() }, { others: othersNow(), ephemeral, idleMs: idleMs(), browserKey });
+    const v = B.ceilingVerdict(Object.values(reg.browsers).map((r) => { const q = profile(r.profileId); return { ...r, label: q?.label, ephemeral: isEph(q), owner: isEph(q) ? q.owner.id : null }; }), reg.leases, { ...limits, CONCURRENT_CAP: machineCap() }, { others: othersNow(), ephemeral, idleMs: idleMs(), browserKey });
+    // 主开发 r11153 F4 (iii): THIS START CARRIES EVERY BROWSER (the roads into the live set are not known: it could not tell which
+    // conversations came back) — a start refused at the ceiling says that cause and what ends it; no new notice
+    if (v && !holdersKnown()) v.error = `${v.error} — since its restart VibeSpace cannot yet tell which conversations came back, so it keeps every browser those conversations held: those browsers are judged once it can tell, else at the next start`;
+    return v;
   }
   // ── MULTIVIEW D4: the PER-CONVERSATION cap (below the machine ceiling) ──
   const convFacts = (bk) => { if (typeof conversationFacts !== 'function') return {}; try { return conversationFacts(B.parentKeyOf(bk)) || {}; } catch (e) { log.warn?.(`[browser] conversation facts unreadable — ${e && e.message}`); return {}; } };
@@ -5009,7 +5013,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // …and THE OTHER HALF on every census: such a daemon's Chrome is asked (its endpoint, bounded) — silent since ⇒ ended past the bound
         if (unkept && browserAlive) { const url = endpointOfDaemon(d, rec); if (url) { const a = await probeCdp(url, { timeoutMs: answerAskMs || BS.ANSWER_ASK_MS }); if (a.ok || /^HTTP \d+/.test(String(a.error || ''))) seen.silentSince = null; else seen.silentSince = seen.silentSince || t; } }
         const v = O.daemonVerdict({ daemon: { pid: d.pid, starttime: d.starttime, owned, cdp: d.cdp, stoppedIdleAt, noBrowserSince }, browserAlive,
-          leases: rec && p ? holdersOn(p.id).length : 0 /* a lease names the RECORDED daemon, never a stray of the same mark */, conversationAlive: conversation ? (B.keyCarried(conversation, live) ? 'running' : 'gone') : null,
+          leases: rec && p ? holdersOn(p.id).length : 0 /* a lease names the RECORDED daemon, never a stray of the same mark */, conversationAlive: conversation ? (!holdersKnown() || B.keyCarried(conversation, live) ? 'running' : 'gone') : null /* r11153 F6: holders not known ⇒ its conversation counts as running — the census ends nothing of it */,
           lastVerbAt: (p && p.lastVerbAt) || 0, lastViewerAt: 0, now: t, silentSince: seen.silentSince || null, endedMs: browserEndedMs });
         if (v.act === 'end') { const r = await endOrphan(d, v, { rec, p, conversation, idleMs: t - noBrowserSince, rowIdleMs: t - Math.max((p && p.lastVerbAt) || 0, stoppedIdleAt == null ? noBrowserSince : stoppedIdleAt), seenBy }); out.ended.push({ pid: d.pid, why: v.why, result: r }); orphanSeen.delete(id); continue; }
         if (v.act === 'report') { out.reported.push({ pid: d.pid, why: v.why }); if (!seen.said && !d.cdp && !browserAlive) { seen.said = true; log.warn?.(`[browser] ${O.reportLine({ pid: d.pid, startedAt: d.startedAt, now: t })}`); } continue; }

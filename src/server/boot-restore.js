@@ -275,7 +275,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null, pipeScanReads = 8, onPipeScanTurn = null,   // r10140: the pipe scan's bound (a seam) and its turns · r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
@@ -792,6 +792,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
       writeSessionMeta(sockFile.replace(/\.orphan$/, ''), { ...dm, orphanedAt: Date.now() }, { sync: true });
       const op = path.join(META_DIR, sockFile + '.json');
       fs.renameSync(op, op + '.orphan');
+      lateOrphanRoad(sockFile + '.json.orphan', dm);   // r11153 F3: made an orphan after the listing (the re-probe) — its road, while the re-adoption has not read its records
       console.log(`    ↳ remote session meta preserved as orphan (${dm.keeperSid || dm.dialDeviceId || dm.host})`);
       return;
     }
@@ -1672,7 +1673,7 @@ const restoreFenceOf = (rb0, cu) => (rb0 && rb0.fence && !(cu && cu.skipped) && 
 // out, unknown, a dial machine's, past the re-adoption's cap, hosts.json held) keeps ONLY its own conversations open, for the life of
 // this process: the next start asks again. Not known (the restore did not reach its last batch, the orphan records not listed): every
 // road open — the removers remove nothing.
-const roads = { done: false, late: new Map(), orphans: new Map(), orphanSock: new Map(), hear: [], listing: null, unlisted: null };   // late / orphans: conversation id → its browser key (or null)
+const roads = { done: false, late: new Map(), orphans: new Map(), orphanSock: new Map(), hear: [], listing: null, unlisted: null, notKnown: null, readoptRead: false };   // late / orphans: conversation id → its browser key (or null)
 /** the road of conversation `id` into the live set: null = closed (a remover may judge it) | 'restore' | 'files' | 'machine' */
 function roadOf(id) { return !roads.done ? 'restore' : roads.late.has(id) ? 'files' : roads.orphans.has(id) ? 'machine' : null; }
 /** → {done, ids, keys}: the conversations (and their browser keys) whose road is open; done false = not known yet (every road open) */
@@ -1685,11 +1686,15 @@ function closeRoad(id) { if (!id) return; const a = roads.late.delete(id), b = r
 let roadsKnownSettle = null;
 const roadsKnown = new Promise((r) => { roadsKnownSettle = r; });
 function whenRoadsKnown() { return roadsKnown; }
-const roadsNotKnown = (why) => { if (roads.done || !roadsKnownSettle) return; const s = roadsKnownSettle; roadsKnownSettle = null; console.warn(`[boot-restore] the roads into the live set are not known (${why}) — every remover that reads the live set removes nothing this start`); s({ done: false, why }); };
+const roadsNotKnown = (why) => { if (roads.done || !roadsKnownSettle) return; roads.notKnown = String(why || 'not known');   /* r11153 F4 (i): latched — a listing that lands later turns no remover back on */ const s = roadsKnownSettle; roadsKnownSettle = null; console.warn(`[boot-restore] the roads into the live set are not known (${why}) — every remover that reads the live set removes nothing this start`); s({ done: false, why }); };
 // the restore's last batch ran: the orphan records listed OFF the loop (each one's conversation id and browser key), then the roads are known
 function restoreRoadsDone() {
-  if (roads.done || roads.listing) return;
-  roads.listing = (async () => {
+  if (roads.done || roads.listing || roads.notKnown) return;
+  // r11153 F4 (ii): THE LISTING HAS A BOUND (roadsListingMs, 30 s): past it the roads are «not known», said once — the keeper's boot and
+  // the re-adoption, which wait on the roads, never wait for ever
+  let bound = null;
+  const past = new Promise((r) => { bound = setTimeout(() => { roads.unlisted = roads.unlisted || `the records' folder was not listed within ${roadsListingMs >= 1000 ? `${Math.round(roadsListingMs / 1000)} s` : `${roadsListingMs} ms`}`; r(); }, roadsListingMs); if (bound.unref) bound.unref(); });
+  roads.listing = Promise.race([past, (async () => {
     let names = [];
     try { names = (await fs.promises.readdir(META_DIR)).filter((f) => f.endsWith('.json.orphan')); } catch (e) { if (!(e && e.code === 'ENOENT')) roads.unlisted = `the records' folder could not be listed (${(e && e.code) || 'an error'})`; }
     for (const f of names) {
@@ -1698,12 +1703,17 @@ function restoreRoadsDone() {
       const id = (m && typeof m.webuiSessionId === 'string' && m.webuiSessionId) || (sock.startsWith('cw-') ? 'sess-' + sock.slice(3) : sock);
       roads.orphans.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); roads.orphanSock.set(f, id);
     }
-  })().catch((e) => { roads.unlisted = (e && e.message) || 'an error'; }).then(() => {
-    if (roads.unlisted) { roadsNotKnown(roads.unlisted); return; }
+  })().catch((e) => { roads.unlisted = (e && e.message) || 'an error'; })]).then(() => {
+    clearTimeout(bound);
+    if (roads.unlisted || roads.notKnown) { roadsNotKnown(roads.unlisted || roads.notKnown); return; }   // r11153 F4 (i): «not known» said before it stands
     roads.done = true; tellClosed(null);
     if (roadsKnownSettle) { const s = roadsKnownSettle; roadsKnownSettle = null; s({ done: true, why: null }); }
   });
 }
+// r11153 F3: A RECORD MADE AN ORPHAN AFTER THE LISTING (a remote socket the later re-probe settles dead): its road opens here while the
+// re-adoption has not read its records (it may bring the conversation back); once it has, nothing of this hub brings it back before the
+// next start — no road (its removers judge it as the release did; the next start lists it and asks its machine)
+function lateOrphanRoad(f, m) { if (!roads.done || roads.readoptRead) return; const id = orphanIdOf(f, m); roads.orphans.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); roads.orphanSock.set(f, id); }
 const orphanIdOf = (f, meta) => roads.orphanSock.get(f) || (meta && typeof meta.webuiSessionId === 'string' && meta.webuiSessionId) || (f.startsWith('cw-') ? 'sess-' + f.slice(3).replace(/\.json\.orphan$/, '') : f.replace(/\.json\.orphan$/, ''));
 function restoreSessions() {
   try { return restoreSessionsBody(); } catch (e) { roadsNotKnown(`the restore threw: ${(e && e.message) || e}`); throw e; }
@@ -2339,10 +2349,11 @@ restoreAgentdPipeSessions().catch((e) => console.warn('[restore] agentd pipe sca
 //    /proc/<pid>/environ and the new `ssh -R` binds the SAME port, so the
 //    agent tools' back-tunnel heals completely.
 async function readoptOrphanKeeperSessions() {
-  if (roads.listing) await roads.listing.catch(() => { });   // r10918: its answers close the roads the listing opened
+  await whenRoadsKnown();   // r10918 / r11153 F2: its answers close the roads the listing opened — it waits for the roads' fact (bounded: F4 (ii))
   const marked = await keepOrphanMarks();   // 主开发 r7941 (3): FIRST — a mark needs no machine, no listener and no hosts read
   await require('./agent-listener.js').ready(); // lane lg-remote-hardening (D8b): a re-adopted session's -R ends at the door, never the hub's port for its life
   let files = [];
+  roads.readoptRead = true;   // r11153 F3: from here a record made an orphan later has no road — this process brings it back no more
   try { files = fs.readdirSync(META_DIR).filter((f) => f.endsWith('.json.orphan')); } catch { return; }
   if (!files.length) return;
   // the B-f276 remainder's cure (主开发 23:20Z, its audit): while hosts.json is HELD no orphan's machine can be named — its one caller
@@ -2363,7 +2374,7 @@ async function readoptOrphanKeeperSessions() {
     try { meta = JSON.parse(fs.readFileSync(path.join(META_DIR, f), 'utf-8')); } catch { continue; }
     if (!meta?.host || !meta.keeperSid || meta.mode !== 'chat' || (meta.backend || 'claude') !== 'claude') { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: no road brings it back
     const h = hosts.get?.(meta.host);
-    if (!h || h.transport === 'dial') continue; // dial pipe re-adopt is a separate path
+    if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; } // dial pipe re-adopt is a separate path — r11153 F1: a machine no longer among the hosts, or on a dial link (no road of this hub reads its keeper record): no road brings it back
     // A live session already tracking this conversation wins — never double up
     let dup = false;
     for (const [, s] of activeSessions) {

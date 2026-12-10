@@ -1217,7 +1217,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const cur = leases.get(rec.id);
     let orphanedFrom = null;
     if (cur && cur.sessionId !== facts.sessionId) {
-      if (sessionLive(cur.sessionId)) {
+      if (sessionLive(cur.sessionId) || comes(cur.sessionId)) {   // r11153 F6: a holder whose road into the live set is open is not «gone» — its lease stands
         const holder = sessionsMap().get(cur.sessionId);
         throw namedError('window_leased', `${rec.label} (${rec.id}) is held by another session${holder && holder.name ? ` (${holder.name})` : ''} since ${new Date(cur.since).toISOString()} — one holder per window`, { holder: cur.sessionId, since: cur.since });
       }

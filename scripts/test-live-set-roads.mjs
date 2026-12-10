@@ -3,24 +3,42 @@
 // onRoadClosed / whenRoadsKnown). A remover that reads the live set judges a conversation only once THAT conversation's own road into the
 // live set is closed: a survivor of this hub at the restore's last batch and its own late registration; a paired machine's conversation
 // at its machine's own answer at the re-adoption. Not known (the probe pass still held, the restore not reached): every road open.
-//   ① A HELD PASS: while the probe pass is held (its fuser answers after a second) the roads are not known — the per-session pool links'
-//      sweep (src/accounts.js sweepSessionPoolLinks) and the window leases' boot drop (src/server/window-targets-engine.js) remove
-//      nothing. RED this tip's calls (no road): every link unlinked, every lease dropped — the live set is still empty then.
+//   ① BEFORE THE RESTORE's LAST BATCH (主开发 r11153 F7: said as what it proves): the roads read «not known» because the restore has not
+//      run — the probe pass in flight then (its fuser answers after a second) changes nothing the asserts read. The per-session pool
+//      links' sweep (src/accounts.js sweepSessionPoolLinks) and the window leases' boot drop (src/server/window-targets-engine.js),
+//      asked on the roads, remove nothing. RED the same calls with no road: every link unlinked, every lease dropped — the live set is
+//      empty then (a contrast inside this tip; the release ran its sweep after the restore's first batch — ② is the release's red).
 //   ② A PAIRED MACHINE's CONVERSATION BEFORE ITS RE-ADOPTION (its record `<sock>.json.orphan`, its machine not asked yet): once the
 //      restore ran, the local survivors' roads are closed, its road stays open («machine») and its browser key is among the open ones
 //      — its link and its lease kept, while a conversation that is gone (no socket, no record) is judged and removed. RED this tip's
 //      calls: its link unlinked and its lease dropped too.
 //   (the late road — a survivor listed under its socket's name — is held in test-restore-reads ③; the try recovery in
 //    test-pool-mark-proof's restart cell)
-//   ③ THE CENSUS (r10918 (4)): every timer server.js arms and every step of the listen that reads the live set and can remove, end,
-//      unlink or drop is a row — on the roads' fact, or named with why it cannot be reached; a timer line of server.js with no row is
-//      red, and so is a row whose pin is gone.
+//   ③ THE CENSUS (r10918 (4), r11153 F6 / F7): every timer server.js arms and every step of the listen that reads the live set and can
+//      remove, end, unlink or drop is a row — on the roads' fact, or named with why it cannot be reached; a timer line of server.js with
+//      no row is red, and so is a row whose pin is gone; every read of the live set in the removers' files (server.js, src/server/*,
+//      src/ws-*, src/accounts.js) is counted by a search and named per file — a new one (a planted remover) is red.
+//   (主开发 r11153 — the follow: A ROAD IS OPEN ONLY WHILE SOMETHING OF THIS HUB CAN STILL BRING THE CONVERSATION BACK, AND «NOT JUDGED YET»
+//    IS NEVER «NOT JUDGED FOR GOOD»)
+//   ④ «NOT KNOWN» IS ONE FACT, BOUNDED (F4, F7): the restore, a later batch (34 survivors, the 34th refused) and the listing (EIO) that
+//      throw — each «not known», REDs without each catch / with a failed listing read as «none»; the listing HELD past its bound (300 ms
+//      placed) — «not known», RED the unbounded listing; the start's finish throwing after the listing began, then the listing landing —
+//      the roads stay «not known», RED without the latch.
+//   ⑤ THE RE-ADOPTION's CLOSES (F1, F2, F7): kept stopped by its mark, no road, already live, the machine's exit 3 and exit 4,
+//      re-adopted, a machine gone from the hosts, a dial link — each road closed; a machine that did not answer keeps its own. RED no
+//      close at all; RED F1 this tip's bare continue; F2 a pass asked before the listing waits for the roads, RED this tip's wait.
+//   ⑥ THE KEEPER (F7, F6): its wiring's live keys carry the open roads' keys (RED the release's); the kept browsers' sweep on the same
+//      fact, throwing while not known (RED this tip's); the keeper's reconcile keeps a lease nobody carries while the holders are not
+//      known (RED without its rule).
+//   ⑦ THE AGED FILES (server.js's own isActive), THE AGENT BROWSERS' END, THE WINDOW ATTACH, THE LAYOUT's SHRINK (F7, F6): each keeps
+//      what belongs to a conversation whose road is open; each RED without the road.
 // Run: node scripts/test-live-set-roads.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -30,6 +48,13 @@ const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const WTE = require(path.join(REPO, 'src/server/window-targets-engine.js'));
 const within = (p, ms) => { let t = null; const bound = new Promise((r) => { t = setTimeout(() => r('late'), ms); }); return Promise.race([p, bound]).finally(() => clearTimeout(t)); };
+const quietlySync = (fn) => { const l0 = console.log, w0 = console.warn; console.log = console.warn = () => { }; try { return fn(); } finally { console.log = l0; console.warn = w0; } };
+// a red control's product edit, its anchor judged BY NAME (B-0d3e): any count but one ('all': none) is a red row naming the anchor and the file
+function editAnchor(text, from, to, file, mode = 'one') {
+  const t = String(text), n = t.split(String(from)).length - 1;
+  if (mode === 'all' ? n === 0 : n !== 1) ok(false, `ANCHOR (${file}): ${JSON.stringify(String(from)).slice(0, 100)} — found ${n} times, ${mode === 'all' ? 'at least one' : 'one'} meant: the copy is not the control it says`);
+  return mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
+}
 const quietly = async (fn) => { const l0 = console.log, w0 = console.warn; console.log = console.warn = () => { }; try { return await fn(); } finally { console.log = l0; console.warn = w0; } };
 
 // ── a restore's folders: two local survivors, one paired machine's conversation kept as `.json.orphan`; its fuser held a second ──
@@ -83,7 +108,7 @@ function leasesOf(d, holders) {   // holders: [id, …] — each holds its own w
 const bootOf = (dir, sessions, roadOf) => { const e = windowsOf(dir, sessions, roadOf); let r = null; try { r = e.boot(); } finally { e.shutdown(); } return { dropped: r ? r.dropped : -1, kept: r ? r.leases : -1 }; };
 
 try {
-  console.log('① A HELD PASS: the roads not known while the probe pass is held — nothing removed; RED this tip\'s calls: everything removed');
+  console.log('① BEFORE THE RESTORE\'s LAST BATCH: the roads not known (the restore has not run; the probe pass in flight changes nothing read) — nothing removed; RED the same calls with no road');
   const sc = sceneOf('held');
   const p0 = process.env.PATH; process.env.PATH = sc.bin + ':' + p0;
   let probe = null;
@@ -114,6 +139,237 @@ try {
   ok(w2.dropped === 1 && w2.kept === 2, `the window leases' boot on the roads: the gone holder's lease dropped (${w2.dropped}), the survivor's and the paired machine's kept (${w2.kept})`, w2);
   ok(n2r === 2 && !L2r.left().includes(ORPHAN.id) && w2r.dropped === 2, `RED (this tip's calls): the paired machine's conversation's link unlinked and its lease dropped too — judged before its machine answered`, { n2r, left: L2r.left(), w2r });
 
+
+  // ── 主开发 r11153 (the follow): THE LAW IT COMPLETES — A ROAD IS OPEN ONLY WHILE SOMETHING OF THIS HUB CAN STILL BRING THE CONVERSATION
+  // BACK, AND «NOT JUDGED YET» IS NEVER «NOT JUDGED FOR GOOD» ──
+  const M = mutantCopies('live-set-roads', REPO);
+  const BRSRC = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
+  const brCopy = (tag, edits) => { let t = BRSRC; for (const [a, b, mode] of edits) t = editAnchor(t, a, b, 'src/server/boot-restore.js', mode); return M.load('src/server/boot-restore.js', t, tag); };
+  const FAST = path.join(DIR, 'fast-bin'); fs.mkdirSync(FAST, { recursive: true });
+  fs.writeFileSync(path.join(FAST, 'fuser'), '#!/bin/sh\necho 4242\nexit 0\n', { mode: 0o755 });   // every survivor answered at once: alive
+  fs.writeFileSync(path.join(FAST, 'pgrep'), '#!/bin/sh\necho 4242\nexit 0\n', { mode: 0o755 });
+  // each paired machine's own answer to the re-adoption's probe, by its name (the hosts' stand-in hands `h=<id>` as ssh's first word)
+  fs.writeFileSync(path.join(FAST, 'ssh'), '#!/bin/sh\ncase "$1" in\n  h=exit3) exit 3;;\n  h=exit4) exit 4;;\n  h=live) echo "PID=4242"; exit 0;;\n  *) exit 255;;\nesac\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(FAST, 'dtach-stand-in'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const withPath = async (fn) => { const p0 = process.env.PATH; process.env.PATH = FAST + ':' + p0; try { return await fn(); } finally { process.env.PATH = p0; } };
+  const HOSTS = { exit3: { id: 'exit3' }, exit4: { id: 'exit4' }, down: { id: 'down' }, live: { id: 'live' }, dial: { id: 'dial', transport: 'dial' } };
+  const hostsStub = { get: (id) => HOSTS[id] || null, sshArgs: (h) => ['h=' + h.id], sshEnv: () => ({ ...process.env }), held: () => false };
+  const MARK = { state: 'may-run', pid: 4242, why: 'no-birth', at: 1796200000000 };
+  /** a restore's folders: `survivors` local ones, the paired machines' records `orphans` ([{ name, n, host, mode, cid, mark }]) */
+  function roadsScene(tag, { BRm = BR, survivors = 2, orphans = [], active = null, extra = {} } = {}) {
+    const d = path.join(DIR, tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
+    for (const x of [SOCK, META, BUF]) fs.mkdirSync(x, { recursive: true });
+    const ids = [];
+    for (let n = 1; n <= survivors; n++) {
+      const sock = `cw-${n}-${1793400000000 + n}`, id = 'sess-' + sock.slice(3); ids.push(id);
+      fs.writeFileSync(path.join(SOCK, sock), '');
+      fs.writeFileSync(path.join(META, sock + '.json'), JSON.stringify({ webuiSessionId: id, createdAt: 1793400000000, cwd: d, backend: 'shell', mode: 'terminal', name: `${tag}-${n}` }));
+      fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ pid: 4242, childPid: 4243 })); fs.writeFileSync(path.join(BUF, id + '.buf'), '$ ');
+    }
+    const O = {};
+    for (const o of orphans) {
+      const sock = `cw-${o.n}-${1793400000000 + o.n}`, id = 'sess-' + sock.slice(3);
+      fs.writeFileSync(path.join(META, sock + '.json.orphan'), JSON.stringify({ webuiSessionId: id, host: o.host, keeperSid: 'k' + o.n, mode: o.mode || 'chat', backend: 'claude', claudeSessionId: o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`, name: 'paired ' + o.name, browserKey: 'bk-' + o.n, orphanedAt: 1 }));
+      if (o.mark) fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ childExitCode: null, childExitSignal: null, remote: o.mark }));
+      O[o.name] = { id, sock };
+    }
+    const act = active || new Map();
+    const api = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: path.join(FAST, 'dtach-stand-in'), NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+      activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },
+      readSessionMeta: (s) => { try { return JSON.parse(fs.readFileSync(path.join(META, s + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta: (s, m) => fs.writeFileSync(path.join(META, s + '.json'), JSON.stringify(m)), deleteSessionMeta: () => { },
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { }, sbNoteServerOp: () => { }, getHosts: () => hostsStub, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, refreshWebuiPids: () => { }, agentEnv: () => ({}), ...extra });
+    return { d, META, BUF, SOCK, api, active: act, ids, O };
+  }
+  const restoreOf = (sc, { probe = true } = {}) => withPath(() => quietly(async () => { if (probe) await sc.api.probeSockets(); return sc.api.restoreSessions(); }));
+  const nRoads = (sc) => Object.fromEntries(Object.entries(sc.O).map(([k, o]) => [k, sc.api.roadOf(o.id)]));
+  /** fs.promises.readdir of `dir` HELD until released (a placement: the read that never answers), or refused with `code` */
+  const holdReaddir = (dir, { code = null } = {}) => {
+    const rd0 = fs.promises.readdir; let release = null, asked = false;
+    const gate = new Promise((r) => { release = r; });
+    fs.promises.readdir = function (p, ...a) { if (String(p) !== dir) return rd0.call(this, p, ...a); asked = true; if (code) return Promise.reject(Object.assign(new Error(`planted ${code}`), { code })); return gate.then(() => rd0.call(this, p, ...a)); };
+    return { release: () => release(), asked: () => asked, restore: () => { fs.promises.readdir = rd0; } };
+  };
+
+  console.log('④ «NOT KNOWN» IS ONE FACT, BOUNDED (r11153 F4, F7): a restore, a later batch or the listing that throws; a listing past its bound; a listing that lands after «not known»');
+  {
+    // a registration that throws: the live set's own map refuses one survivor (a planted throw, never a load)
+    class Refusing extends Map { constructor(bad) { super(); this.bad = bad; } set(k, v) { if (k === this.bad) throw new Error(`planted: the registration of ${k} throws`); return super.set(k, v); } }
+    const throwScene = async (BRm, tag, survivors) => {
+      const bad = `sess-${survivors}-${1793400000000 + survivors}`;
+      const sc = roadsScene(tag, { BRm, survivors, active: new Refusing(bad) });
+      const heard = []; const onU = (e) => { if (e && /^planted:/.test(e.message)) heard.push(e.message); else throw e; };
+      process.on('uncaughtException', onU);
+      try { await restoreOf(sc).catch((e) => heard.push(e.message)); return { known: await within(sc.api.whenRoadsKnown(), 1500), heard: heard.length, road: sc.api.roadOf(sc.ids[0]) }; }
+      finally { process.removeListener('uncaughtException', onU); }
+    };
+    const a = await throwScene(BR, 'throw-restore', 2), aR = await throwScene(brCopy('no-restore-catch', [["  try { return restoreSessionsBody(); } catch (e) { roadsNotKnown(`the restore threw: ${(e && e.message) || e}`); throw e; }", '  return restoreSessionsBody();']]), 'throw-restore-red', 2);
+    ok(a.known !== 'late' && a.known.done === false && /the restore threw/.test(a.known.why) && a.road === 'restore', `the restore throws: the roads «not known» (${a.known && a.known.why}) — every road open («${a.road}»)`, a);
+    ok(aR.known === 'late', 'RED (no catch around the restore): the roads are never known nor «not known» — every remover waiting on the roads waits for ever', aR);
+    const b = await throwScene(BR, 'throw-batch', 34), bR = await throwScene(brCopy('no-batch-catch', [["  const oneBatch = () => { try { oneBatchNow(); } catch (e) { roadsNotKnown(`a registration batch threw: ${(e && e.message) || e}`); throw e; } };", '  const oneBatch = () => oneBatchNow();']]), 'throw-batch-red', 34);
+    ok(b.known !== 'late' && b.known.done === false && /a registration batch threw/.test(b.known.why) && b.heard === 1, `a LATER registration batch throws (34 survivors, the 34th refused in the second batch): «not known» (${b.known && b.known.why})`, b);
+    ok(bR.known === 'late', 'RED (no catch around a later batch): the roads never settle', bR);
+    const listingScene = async (BRm, tag, how) => {
+      const sc = roadsScene(tag, { BRm, orphans: [{ name: 'down', n: 61, host: 'down' }], extra: how.extra || {} });
+      await withPath(() => quietly(() => sc.api.probeSockets()));
+      const h = holdReaddir(sc.META, { code: how.code || null });
+      try {
+        await withPath(() => quietly(async () => sc.api.restoreSessions()));
+        const known = await within(sc.api.whenRoadsKnown(), how.waitMs || 1500);
+        if (how.afterNotKnown) await how.afterNotKnown(sc, h);
+        return { known, asked: h.asked(), done: sc.api.openRoads().done, road: sc.api.roadOf(sc.O.down.id), sc, h };
+      } finally { h.release(); await new Promise((r) => setTimeout(r, 30)); h.restore(); }
+    };
+    const c = await listingScene(BR, 'listing-eio', { code: 'EIO' }), cR = await listingScene(brCopy('listing-failure-read-as-none', [["catch (e) { if (!(e && e.code === 'ENOENT')) roads.unlisted = `the records' folder could not be listed (${(e && e.code) || 'an error'})`; }", 'catch (e) { }']]), 'listing-eio-red', { code: 'EIO' });
+    ok(c.asked && c.known.done === false && /could not be listed \(EIO\)/.test(c.known.why) && c.road === 'restore', `the listing of the paired machines' records fails (EIO): «not known» (${c.known && c.known.why}), never «no record»`, { known: c.known, road: c.road });
+    ok(cR.known && cR.known.done === true && cR.road === null, 'RED (a failed listing read as «none»): the roads «known» with the paired machine\'s conversation closed — judged before its machine answered', { known: cR.known, road: cR.road });
+    // F4 (ii): the listing HELD (its read never answers) — past its bound the roads are «not known», said once; the keeper's boot never waits for ever
+    const d = await listingScene(BR, 'listing-held', { extra: { roadsListingMs: 300 } }), dR = await listingScene(brCopy('listing-unbounded', [['  roads.listing = Promise.race([past, (async () => {', '  roads.listing = Promise.race([(async () => {']]), 'listing-held-red', { extra: { roadsListingMs: 300 }, waitMs: 1200 });
+    ok(d.asked && d.known !== 'late' && d.known.done === false && /not listed within 300 ms/.test(d.known.why), `the listing's read HELD: past its bound (300 ms placed) the roads are «not known» (${d.known && d.known.why})`, d.known);
+    ok(dR.known === 'late', 'RED (this tip\'s listing, no bound): the roads still not settled at 1.2 s — the keeper\'s boot and the re-adoption wait for ever', dR.known);
+    // F4 (i): «not known» is ONE fact — a listing that lands after the start said «not known» turns no remover back on. Placed: the listing held,
+    // then the restore's finish throws after it began (its pids pass, asked right after the listing starts, refuses), then the listing is released
+    const latchScene = async (BRm, tag) => {
+      const sc0 = { started: () => false };
+      const sc = roadsScene(tag, { BRm, orphans: [{ name: 'down', n: 62, host: 'down' }], extra: { refreshWebuiPids: () => { if (sc0.started()) throw new Error('planted: the pids pass after the listing began'); } } });
+      await withPath(() => quietly(() => sc.api.probeSockets()));
+      const h = holdReaddir(sc.META); sc0.started = h.asked;
+      try {
+        await withPath(() => quietly(async () => { try { sc.api.restoreSessions(); } catch { } }));
+        const known = await within(sc.api.whenRoadsKnown(), 1500);
+        h.release(); for (let i = 0; i < 20 && sc.api.openRoads().done === false; i++) await new Promise((r) => setTimeout(r, 10));
+        return { known, done: sc.api.openRoads().done, road: sc.api.roadOf(sc.ids[0]) };
+      } finally { h.release(); h.restore(); }
+    };
+    const e = await latchScene(BR, 'latch'), eR = await latchScene(brCopy('no-latch', [['    if (roads.unlisted || roads.notKnown) { roadsNotKnown(roads.unlisted || roads.notKnown); return; }', '    if (roads.unlisted) { roadsNotKnown(roads.unlisted); return; }']]), 'latch-red');
+    ok(e.known !== 'late' && e.known.done === false && /the restore threw: planted/.test(e.known.why) && e.done === false && e.road === 'restore', `the start said «not known» (${e.known && e.known.why}); the listing that lands after it turns nothing back on — the roads stay «not known» («${e.road}»)`, e);
+    ok(eR.known && eR.known.done === false && eR.done === true && eR.road === null, 'RED (no latch): the late listing turns the roads «known» — some removers judge again while the pool links\' sweep stays off: a two-faced fact', eR);
+  }
+
+  console.log('⑤ THE RE-ADOPTION CLOSES EACH ROAD ON ITS OWN FACT (r11153 F1, F2, F7): the mark, no road, already live, the machine\'s two exits, re-adopted; a machine gone or on a dial link');
+  {
+    const ORPH = [{ name: 'marked', n: 71, host: 'live', mark: MARK }, { name: 'noroad', n: 72, host: 'live', mode: 'terminal' }, { name: 'dup', n: 73, host: 'live', cid: 'c0ffee00-0000-4000-8000-0000000000aa' },
+      { name: 'exit3', n: 74, host: 'exit3' }, { name: 'exit4', n: 75, host: 'exit4' }, { name: 'down', n: 76, host: 'down' }, { name: 'gone', n: 77, host: 'nowhere' }, { name: 'dial', n: 78, host: 'dial' }, { name: 'live', n: 79, host: 'live' }];
+    const readoptScene = async (BRm, tag, { early = false } = {}) => {
+      const sc = roadsScene(tag, { BRm, orphans: ORPH });
+      sc.active.set('sess-dup-live', { claudeSessionId: 'c0ffee00-0000-4000-8000-0000000000aa', name: 'already live' });
+      let pass = null, earlyState = null;
+      if (early) { pass = withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); earlyState = await within(pass, 1500); }   // F2: asked before the listing has begun — the tip's pass runs out on empty maps; the cure's waits
+      await restoreOf(sc);
+      await within(sc.api.whenRoadsKnown(), 3000);
+      const before = nRoads(sc);
+      if (!early) await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions()));
+      else if (earlyState === 'late') await pass;
+      const after = nRoads(sc);
+      for (const [, s] of sc.active) { try { if (s && s.pty && s.pty.kill) s.pty.kill(); } catch { } }
+      return { before, after, earlyState };
+    };
+    const r = await readoptScene(BR, 'readopt');
+    const closed = ['marked', 'noroad', 'dup', 'exit3', 'exit4', 'gone', 'dial', 'live'];
+    ok(Object.values(r.before).every((x) => x === 'machine'), `before the re-adoption every paired machine's conversation's road is open («machine» × ${Object.keys(r.before).length})`, r.before);
+    ok(closed.every((k) => r.after[k] === null) && r.after.down === 'machine', `the re-adoption closes each road on its own fact — kept stopped by its mark, no road brings it back, already live, the machine says its keeper is gone (exit 3, exit 4), re-adopted, a machine no longer among the hosts, a dial link — and keeps open only a machine that did not answer`, r.after);
+    const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all']]), 'readopt-red');
+    ok(closed.every((k) => rR.after[k] === 'machine'), 'RED (no close at the re-adoption): every road stays open for the hub\'s life — each one\'s link, files, attach config and try held', rR.after);
+    const f1R = await readoptScene(brCopy('f1-continue', [["    if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; }", "    if (!h || h.transport === 'dial') continue;"]]), 'readopt-f1-red');
+    ok(f1R.after.gone === 'machine' && f1R.after.dial === 'machine' && f1R.after.exit3 === null, 'RED F1 (this tip\'s bare continue): a machine gone from the hosts and a dial link keep the roads of those conversations open at EVERY start — nothing of the hub can ever close those roads', f1R.after);
+    const e2 = await readoptScene(BR, 'readopt-early', { early: true });
+    const e2R = await readoptScene(brCopy('f2-listing-only', [['  await whenRoadsKnown();   // r10918 / r11153 F2', '  if (roads.listing) await roads.listing.catch(() => { });   // r10918 / r11153 F2']]), 'readopt-early-red', { early: true });
+    ok(e2.earlyState === 'late' && e2.after.noroad === null && e2.after.exit3 === null, 'F2: a re-adoption asked before the listing began waits for the roads\' fact (still waiting at 1.5 s) — then its closes stand', { early: e2.earlyState, after: e2.after });
+    ok(e2R.after.noroad === 'machine' && e2R.after.exit3 === 'machine', 'RED F2 (this tip\'s wait, only on a listing already begun): its closes fall on empty maps and the listing re-opens those roads for the hub\'s life', e2R.after);
+  }
+
+  console.log('⑥ THE BROWSER KEEPER (r11153 F7, F6): its live keys carry the open roads\' keys; while the holders are not known every lease is carried; the kept browsers\' sweep on the same fact');
+  {
+    const MPW = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+    const fnOf = (src, re) => { const m = re.exec(src); return m ? m[1] : null; };
+    const keeperKeys = fnOf(MPW, /\n      liveKeys: (\(\) => \{ const out = new Set\(\[\.\.\.activeSessions\.values\(\)\][^\n]*? return out; \}),\n/);
+    const keptKeys = fnOf(MPW, /browserKept = require\('\.\/browser-kept'\)\.create\(\{[^\n]*?liveKeys: (\(\) => \{ const r = typeof openRoads[^\n]*? return out; \}) \/\*/);
+    const mk = (text) => new Function('activeSessions', 'openRoads', `return (${text});`);
+    const live = new Map([['sess-live', { _browserKey: 'bk-live' }]]);
+    const known = () => ({ done: true, ids: new Set(['sess-far']), keys: new Set(['bk-far']) }), notYet = () => ({ done: false, ids: new Set(), keys: new Set() });
+    const kk = keeperKeys ? [...mk(keeperKeys)(live, known)()] : null;
+    ok(!!kk && kk.includes('bk-live') && kk.includes('bk-far'), `the keeper's live keys (its wiring's own line): the live set's AND the open roads' keys — ${JSON.stringify(kk)}`, kk);
+    const kkR = [...mk('() => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))')(live, known)()];
+    ok(!kkR.includes('bk-far'), 'RED (the release\'s live keys): an open road\'s key carried by nobody — its lease dropped at the boot\'s reconcile', kkR);
+    let kt = null, ktThrew = null; try { kt = keptKeys ? [...mk(keptKeys)(live, known)()] : null; mk(keptKeys)(live, notYet)(); } catch (e2) { ktThrew = e2.message; }
+    ok(!!kt && kt.includes('bk-far') && /not known yet/.test(String(ktThrew)), `the kept browsers' sweep (F6): the open roads' keys carried; the roads not known yet ⇒ its live keys THROW — its own rule: a pass lacking a fact removes nothing («${ktThrew}»)`, { kt, ktThrew });
+    let ktR = null, ktRThrew = null; try { ktR = [...mk('() => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))')(live, notYet)()]; } catch (e2) { ktRThrew = e2.message; }
+    ok(!ktRThrew && !ktR.includes('bk-far'), 'RED (this tip\'s kept sweep): the roads not known, its pass reads an empty live set — a late conversation\'s kept folder in the size bound\'s line', { ktR, ktRThrew });
+    // the keeper's own rule while the holders are not known: a lease nobody carries is KEPT (every lease carried); known: dropped
+    const Kk = require(path.join(REPO, 'src/server/browser-keeper.js')), Fk = require(path.join(REPO, 'src/browser-facts.js')), Bk = require(path.join(REPO, 'src/browser-profiles.js'));
+    const KBIN = path.join(DIR, 'keeper-bin'); fs.mkdirSync(KBIN, { recursive: true });
+    fs.writeFileSync(path.join(KBIN, 'agent-browser'), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "agent-browser 0.38.1"; exit 0; fi\necho \'{"success":true,"data":{}}\'\nexit 0\n', { mode: 0o755 });
+    const kenv = { PATH: `${KBIN}:/usr/bin:/bin`, HOME: DIR };
+    const leaseKept = async (Km, tag, hk) => {
+      const dataDir = path.join(DIR, 'keeper-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+      const id = 'bp-77000001', key = 'bk-0000beef';
+      const prof = Bk.newProfileRecord({ id, label: '(ephemeral) Chat', dir: null, ephemeral: true, owner: { kind: 'conversation', id: key }, now: 1790000000000 });
+      try { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync(); } catch { }
+      fs.writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [prof], leases: [{ profileId: id, browserKey: key, sessionId: null, targetId: null, since: 1790000000000, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' }],
+        browsers: { [id]: { profileId: id, state: 'stopped', pid: null, starttime: null, cdpUrl: null, ns: 'vs-' + key, startedAt: 1790000000000, endedAt: 1790000001000, stoppedBy: 'idle', lastError: null } }, children: {}, told: {}, pins: {} }));
+      const quiet = () => { };
+      const execFileImpl = (bin, args, opts, cb) => { const c = typeof opts === 'function' ? opts : cb; setImmediate(() => c(null, '{"success":true,"data":{}}', '')); return { on() { }, kill() { } }; };
+      const k = Km.create({ dataDir, homeDir: DIR, env: () => kenv, runtime: Fk.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), holdersKnown: () => hk, install: false, log: { log: quiet, warn: quiet, error: quiet, info: quiet }, broadcast: () => { }, tickMs: 3600e3 });
+      try { await quietly(async () => { await k.reconcile({ graceMs: 0 }); }); return (k._reg().leases || []).length; } finally { try { k.shutdown && k.shutdown(); } catch { } }
+    };
+    const kept = await leaseKept(Kk, 'not-known', false), dropped = await leaseKept(Kk, 'known', true);
+    const KSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const KkR = M.load('src/server/browser-keeper.js', editAnchor(KSRC, '    try { if (!holdersKnown()) { for (const l of reg.leases || []) if (l && l.browserKey) out.add(l.browserKey); for (const k of Object.keys(reg.children || {})) out.add(k); } } catch { /* none */ }\n', '', 'src/server/browser-keeper.js'), 'no-holders-rule');
+    const keptR = await leaseKept(KkR, 'not-known-red', false);
+    ok(kept === 1 && dropped === 0, `the keeper's reconcile: the holders NOT known ⇒ the lease nobody carries is kept (${kept}); known ⇒ dropped (${dropped} left)`, { kept, dropped });
+    ok(keptR === 0, 'RED (the keeper without its not-known rule): the lease dropped while the start cannot tell which conversations came back', { keptR });
+  }
+
+  console.log('⑦ THE AGED FILES, THE AGENT BROWSERS\' END, THE WINDOW ATTACH, THE LAYOUT\'s SHRINK (r11153 F7, F6): each on the roads');
+  {
+    const SRVT = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+    const am = /sweepAgedWrapperFiles\(BUFFERS_DIR, \{ cutoff, isActive: (\(id\) => [^\n]*?) \}\);/.exec(SRVT);
+    const srvRequire = createRequire(path.join(REPO, 'server.js'));
+    const agedRun = (lambdaText, tag) => {
+      const BUF = path.join(DIR, 'aged-' + tag); fs.mkdirSync(BUF, { recursive: true });
+      const old = Date.now() / 1000 - 8 * 86400;
+      for (const id of ['sess-far-1', 'sess-gone-1']) for (const ext of ['.buf', '.json']) { const f = path.join(BUF, id + ext); fs.writeFileSync(f, ext === '.json' ? '{}' : '$ '); fs.utimesSync(f, old, old); }
+      const isActive = new Function('activeSessions', 'require', 'roadOf', `return (${lambdaText});`)(new Map(), srvRequire, (id) => (id === 'sess-far-1' ? 'machine' : null));
+      quietlySync(() => require(path.join(REPO, 'src/server/wrapper-files.js')).sweepAgedWrapperFiles(BUF, { cutoff: Date.now() - 7 * 86400e3, isActive }));
+      return fs.readdirSync(BUF).sort();
+    };
+    const aged = am ? agedRun(am[1], 'cure') : null, agedR = am ? agedRun(am[1].replace(' || !!roadOf(id)', ''), 'red') : null;
+    ok(!!aged && aged.includes('sess-far-1.buf') && !aged.includes('sess-gone-1.buf'), `the aged files' sweep (server.js's own isActive): a conversation whose road is open keeps its buffer and side file; a gone one's go — left ${JSON.stringify(aged)}`, aged);
+    ok(!!agedR && !agedR.includes('sess-far-1.buf'), 'RED (its isActive without the road): the open road\'s files swept with the gone one\'s', agedR);
+    // the agent browsers' end: an agent browser opened by a conversation whose road is open is not ended at the boot's reconcile
+    const agentRun = (roadOf, tag) => {
+      const dir = path.join(DIR, 'agent-' + tag); fs.mkdirSync(dir, { recursive: true }); WTE.landedIn(dir);
+      const stops = [];
+      const rec = { ...mkRec('ab-1'), origin: 'agent-browser', by: { sessionId: ORPHAN.id } };
+      const keeper = { listApps: () => [rec], get: (id) => (id === 'ab-1' ? rec : null), sessionPids: () => [4242], x11EnvFor: () => null, launch: async () => null, stop: async (id) => { stops.push(id); return { ok: true }; }, relaunch: async () => null, takeoverViewer: (id, v) => ({ ok: true, viewers: [v] }), registry: () => [] };
+      const e = WTE.create({ keeper, dataDir: dir, env: () => ({}), activeSessions: new Map(), ...(roadOf ? { roadOf } : {}), bins: { xdotool: null, gdbus: null }, procExe: () => null, log: { warn() { }, log() { } }, broadcast: () => { } });
+      try { e.boot(); } finally { e.shutdown(); }
+      return new Promise((r) => setImmediate(() => r(stops.length)));
+    };
+    const ab = await agentRun((id) => (id === ORPHAN.id ? 'machine' : null), 'cure'), abR = await agentRun(null, 'red');
+    ok(ab === 0, `the agent browsers' opener-ended sweep: the opener's road open — its agent browser not ended (${ab} stopped)`, ab);
+    ok(abR === 1, 'RED (no road): the agent browser of a conversation not back yet ended at the boot', abR);
+    // the window attach (F6): another conversation's attach does not take the lease of a holder whose road is open
+    const attachRun = (WTm, tag) => {
+      const dir = path.join(leasesOf(path.join(DIR, 'attach-' + tag), [ORPHAN.id])); const sessions = new Map([['sess-other', { agentToken: 'vsst_o', claudeSessionId: 'sess-other', backendSessionId: 'sess-other', backend: 'claude', name: 'other', mode: 'chat' }]]);
+      (typeof WTm.landedIn === 'function' ? WTm : WTE).landedIn(dir);
+      const records = new Map([['w-1', mkRec('w-1')]]);
+      const keeper = { listApps: () => [...records.values()], get: (id) => records.get(id) || null, sessionPids: (r) => Object.values(r.pids).filter(Boolean), x11EnvFor: () => null, launch: async () => null, stop: async () => ({ ok: true }), relaunch: async () => null, takeoverViewer: (id, v) => ({ ok: true, viewers: [v] }), registry: () => [] };
+      const e = WTm.create({ keeper, dataDir: dir, env: () => ({}), activeSessions: sessions, roadOf: (id) => (id === ORPHAN.id ? 'machine' : null), bins: { xdotool: null, gdbus: null }, procExe: () => null, log: { warn() { }, log() { } }, broadcast: () => { } });
+      try { e.boot(); e.grantReach('w-1', { kind: 'session', id: 'sess-other', name: 'other' }); try { e.attach('w-1', e.factsForToken('vsst_o')); return 'taken'; } catch (er) { return er && er.code; } } finally { e.shutdown(); }
+    };
+    const WSRC = fs.readFileSync(path.join(REPO, 'src/server/window-targets-engine.js'), 'utf8');
+    const at = attachRun(WTE, 'cure'), atR = attachRun(M.load('src/server/window-targets-engine.js', editAnchor(WSRC, 'if (sessionLive(cur.sessionId) || comes(cur.sessionId)) {', 'if (sessionLive(cur.sessionId)) {', 'src/server/window-targets-engine.js'), 'attach-no-road'), 'red');
+    ok(at === 'window_leased', `the window attach: a holder whose road is open keeps its lease — another conversation is refused («${at}»)`, at);
+    ok(atR === 'taken', 'RED (this tip\'s attach): the lease taken as «orphaned» from a conversation not back yet', atR);
+    // the layout's shrink (F6): ws-handler's own alive answer — a conversation whose road is open is alive to the shrink
+    const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+    const al = /evidence: data\.evidence, alive: (\(sid\) => [^\n]*?), recent: recentArrivals/.exec(WSH);
+    const aliveOf = (text, roadOf) => new Function('activeSessions', 'roadOf', `return (${text});`)(new Map(), roadOf);
+    const shrinkAlive = al ? aliveOf(al[1], (id) => (id === ORPHAN.id ? 'machine' : null))(ORPHAN.id) : null;
+    ok(shrinkAlive === true, 'the layout\'s shrink (ws-handler\'s own alive): a window of a conversation whose road is open stays in the layout', { shrinkAlive });
+    ok(aliveOf('(sid) => activeSessions.has(sid)', null)(ORPHAN.id) === false, 'RED (this tip\'s alive): that window leaves the layout with no evidence');
+  }
+
   console.log('③ THE CENSUS: every timer of server.js and every remover of the listen — on the roads, or named with why it cannot be reached');
   const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8').split('\n');
   // each row: a pin (a text its line holds, once), what it is, and its answer: 'roads' (it waits on the roads' fact or judges by them) |
@@ -137,7 +393,7 @@ try {
     { pin: 'setTimeout(() => { machineMounts.restore()', what: 'the mounts\' heal', answer: 'not-the-live-set' },
     { pin: 'setTimeout(() => { portForwards.restore()', what: 'the port forwards\' restore', answer: 'not-the-live-set' },
     { pin: 'const n = exitProxy.reconcileAsks();', what: 'the exit\'s «ask me» items from before the restart', answer: 'its asks are the process\'s own memory — empty after any restart, whatever the live set: nothing of a survivor is in it' },
-    { pin: 'held = markTryRecover({ roadOf })', what: 'THE TRY RECOVERY (90 s)', answer: 'roads' },
+    { pin: 'markTryRecoverOnRoads({ roadOf, onRoadClosed })', what: 'THE TRY RECOVERY (90 s): a held try judged at its road\'s close, else at its bound (r11153 F5)', answer: 'roads' },
     { pin: 'const { turnDigest } = require(\'./src/server/turn-facts.js\'); let lastTurns', what: 'the turns\' digest broadcast', answer: 'no-remove' },
     { pin: 'setInterval(() => { require(\'./src/reading-repair.js\').prefetchAnchorRows', what: 'the hourly identity repair (the accounts\' readings)', answer: 'not-the-live-set' },
     { pin: 'setTimeout(() => { try { bridgeWatch.bootSweep(); bridgeWatch.start();', what: 'the dead bridge\'s boot sweep', answer: 'armed after the restore\'s registration: it ends a dead server\'s attach clients found by their parent process, never by the live set, and waits for a live survivor\'s first byte first' },
@@ -157,7 +413,43 @@ try {
     { file: 'src/server/window-targets-engine.js', pin: 'if (!own && !endedId && comes(opener)) continue;', what: 'the agent browsers\' opener-ended sweep', answer: 'roads' },
     { file: 'src/server/usage-pool-engine.js', pin: 'if (roadOf && t.sid) {', what: 'the try recovery\'s judgement', answer: 'roads' },
     { file: 'src/server/auto-resume.js', pin: 'restoreSettled()', what: 'the auto-resume tick\'s «gone»', answer: 'its own «restore settled» (the restore and the re-adoption settled) — a conversation not live before it is not «gone»' },
+    // 主开发 r11153 (the follow)
+    { file: 'src/server/usage-pool-engine.js', pin: 'const b = timer(() => { if (!held.length) return; try { markTryHeldEnd({ roadOf, only: held });', what: 'the held tries\' bound (F5 ii): judged in true words, never «trying» for good', answer: 'roads' },
+    { file: 'src/server/boot-restore.js', pin: "if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; }", what: 'a paired machine gone from the hosts, or on a dial link (F1): no road of this hub brings it back', answer: 'roads' },
+    { file: 'src/server/boot-restore.js', pin: 'await whenRoadsKnown();   // r10918 / r11153 F2', what: 'the re-adoption waits for the roads\' fact (F2)', answer: 'roads' },
+    { file: 'src/server/boot-restore.js', pin: "lateOrphanRoad(sockFile + '.json.orphan', dm);", what: 'a record made an orphan after the listing (F3): its road while the re-adoption has not read its records; after that none — nothing of this hub brings it back before the next start, which lists it and asks its machine', answer: 'roads' },
+    { file: 'src/server/mounts-plugins-wiring.js', pin: "if (r && !r.done) throw new Error('the roads into the live set are not known yet this start');", what: 'the kept browsers\' sweep (its boot, its interval, the size bound): its live keys (F6)', answer: 'roads' },
+    { file: 'src/server/browser-keeper.js', pin: "(!holdersKnown() || B.keyCarried(conversation, live) ? 'running' : 'gone')", what: 'the keeper\'s daemon census while the holders are not known (F6): its conversation counts as running', answer: 'roads' },
+    { file: 'src/server/browser-keeper.js', pin: 'if (v && !holdersKnown()) v.error =', what: 'a browser start refused at the ceiling while this start carries every browser (F4 iii)', answer: 'no-remove' },
+    { file: 'src/server/window-targets-engine.js', pin: 'if (sessionLive(cur.sessionId) || comes(cur.sessionId)) {', what: 'the window attach that takes a lease from a holder not live (F6)', answer: 'roads' },
+    { file: 'src/ws-handler.js', pin: 'alive: (sid) => activeSessions.has(sid) || !!(roadOf && roadOf(sid))', what: 'the layout\'s shrink (a page\'s save, F6)', answer: 'roads' },
   ];
+  // r11153 F7: THE CENSUS CLOSED BEYOND server.js's TIMERS — every read of the live set in the files the removers live in, counted by a
+  // search; a file the search finds that this table does not name, or a count that moved, is red until the table says what it is
+  const LIVE_READ = /activeSessions\.has\(|!activeSessions\.get\(|liveKeys\(\)|sessionLive\(/g;
+  const SEARCHED = () => ['server.js', ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/' + f), ...fs.readdirSync(path.join(REPO, 'src')).filter((f) => /^ws-.*\.js$/.test(f)).map((f) => 'src/' + f), 'src/accounts.js'];
+  const READS = {
+    'server.js': [2, 'the aged files\' sweep (its isActive, its attach configs\' loop) — on the roads (rows above)'],
+    'src/server/boot-restore.js': [1, 'the daemon pipe re-open (no start calls it): a conversation already live is not opened twice — no remover'],
+    'src/server/bridge-watch.js': [1, 'a catch-up poll of ONE conversation stops itself once that conversation is not live — its own timer'],
+    'src/server/browser-keeper.js': [4, 'the keeper\'s own live keys (its list rows, the daemon census, the reconcile) — carrying the open roads\' keys and, while the holders are not known, every lease and handle (rows above)'],
+    'src/server/browser-kept.js': [4, 'the kept browsers\' live keys — every read fails closed (a throw: nothing ends, nothing is removed); the wiring\'s keys are on the roads (row above)'],
+    'src/server/conversation-ops.js': [2, 'a person\'s verb resolving its own target id — a lookup, no remover'],
+    'src/server/design-engine.js': [2, 'a design asset\'s conversation resolved by its id — a lookup, no remover'],
+    'src/server/doc-engine.js': [2, 'a doc verb\'s asker and owner resolved — a verb path, no remover'],
+    'src/server/end-proposals.js': [1, 'the end proposals\' sweep resolves a card ONLY on the fact that every conversation on it ended (a stopped record) — never on a miss in the live set'],
+    'src/server/inbox-reopen.js': [1, 'a reopen that finds its conversation already live — a lookup'],
+    'src/server/mounts-plugins-wiring.js': [2, 'a plugin caller\'s scope looked up; the facts digest\'s own memory trimmed (the process\'s memory, empty after any restart)'],
+    'src/server/session-stdout.js': [6, 'a conversation\'s own output and exit handlers asking whether IT is still the live one (replaced, torn down) — never another conversation\'s'],
+    'src/server/usage-pool-engine.js': [11, 'the pool\'s own memories trimmed of ended conversations (empty after any restart), a restart\'s own exit wait, the ladders\' own ids, a turn\'s isAlive — the try recovery is on the roads (rows above)'],
+    'src/server/user-input.js': [1, 'a send\'s own silence check for its conversation — no remover'],
+    'src/server/webui-pids.js': [2, 'the pids cache\'s own memory (the held pids of live conversations) — the process\'s memory'],
+    'src/server/window-fill-engine.js': [2, 'a fill ask ends when its asker ended (sessionLive false; unknown is live) — an ask made in this process by a conversation of this hub'],
+    'src/server/window-targets-engine.js': [7, 'the window leases: the reconcile, the agent browsers\' end and the attach on the roads (rows above); the others skip a holder that is not live (nothing removed) or say it in a view'],
+    'src/ws-create.js': [1, 'a retry of ITS conversation\'s thread capture stops once that conversation is not live'],
+    'src/ws-handler.js': [3, 'a kill resolving its own target, a pty\'s own exit handler, the layout\'s shrink (on the roads, row above)'],
+  };
+  const readsOf = (src) => (String(src).match(LIVE_READ) || []).length;
   // a pin matches where its first line is and the lines after it hold the rest (pins may span lines)
   const censusOf = (lines) => {
     const lineOf = (pin) => { const first = pin.split('\n')[0], n = pin.split('\n').length, hits = []; for (let i = 0; i < lines.length; i++) if (lines[i].includes(first) && lines.slice(i, i + n).join('\n').includes(pin)) hits.push(i + 1); return hits; };
@@ -169,7 +461,14 @@ try {
   ok(!C.bare.length && !C.lost.length && !C.twice.length && !unanswered.length, `every timer line of server.js (${C.timerLines.length}) has a row with its answer; every row's pin is in the file once`, { bare: C.bare.map((n) => `${n}: ${SRV[n - 1].trim().slice(0, 90)}`), lost: C.lost, twice: C.twice, unanswered });
   const modLost = MODULE.filter((r) => { try { return !fs.readFileSync(path.join(REPO, r.file), 'utf8').includes(r.pin); } catch { return true; } }).map((r) => `${r.file}: ${r.what}`);
   ok(!modLost.length, `every remover inside a module (${MODULE.length}) is where its row says`, modLost);
-  ok([...ROWS, ...LISTEN, ...MODULE].filter((r) => r.answer === 'roads').length === 9, 'nine rows wait on the roads (the try recovery\'s timer and its judgement, the aged files, the keeper\'s and window leases\' boot, the pool links, the keeper\'s live keys and its not-known rule, the window leases\' reconcile and the agent browsers\' end) — a row moved off them is red');
+  ok([...ROWS, ...LISTEN, ...MODULE].filter((r) => r.answer === 'roads').length === 17, `seventeen rows wait on the roads (the unit's nine — the try recovery's timer and its judgement, the aged files, the keeper's and window leases' boot, the pool links, the keeper's live keys and its not-known rule, the window leases' reconcile, the agent browsers' end — and the follow's eight: the held tries' bound, F1, F2, F3, the kept browsers' sweep, the daemon census, the window attach, the layout's shrink)`);
+  {
+    const found = Object.fromEntries(SEARCHED().map((f) => { let t = ''; try { t = fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { } return [f, readsOf(t)]; }).filter(([, n]) => n > 0));
+    const unnamed = Object.keys(found).filter((f) => !READS[f]), moved = Object.keys(READS).filter((f) => (found[f] || 0) !== READS[f][0]).map((f) => `${f}: ${found[f] || 0} (table ${READS[f][0]})`);
+    ok(!unnamed.length && !moved.length && Object.values(READS).every(([, why]) => typeof why === 'string' && why.length > 20), `every read of the live set in the removers' files is counted and named (${Object.keys(found).length} files, ${Object.values(found).reduce((a, b) => a + b, 0)} reads) — a new one is red until this table says what it is`, { unnamed, moved });
+    const planted = readsOf(fs.readFileSync(path.join(REPO, 'src/server/end-proposals.js'), 'utf8') + "\nfor (const k of keys) if (!activeSessions.has(k)) drop(k);\n");
+    ok(planted === READS['src/server/end-proposals.js'][0] + 1, `RED (a remover planted in a module — a new read of the live set): the search counts it (${planted} where the table says ${READS['src/server/end-proposals.js'][0]})`);
+  }
   // a NEW timer with no answer is red: the census over a planted server.js
   {
     const planted = [...SRV.slice(0, 1600), "setTimeout(() => { for (const k of fs.readdirSync('x')) if (!activeSessions.has(k)) fs.unlinkSync(k); }, 15000);", ...SRV.slice(1600)];
