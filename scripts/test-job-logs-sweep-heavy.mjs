@@ -144,7 +144,7 @@ try {
   const left1 = runsOn(d1, child.id);
   ok(verdictOf(dropped1.every((t) => !left1.includes(t))), 'past the retention the 10 runs the record dropped are GONE', `${left1.filter((t) => dropped1.includes(t)).length} of 10 still on disk`);
   ok(verdictOf(listed1.every((t) => left1.includes(t))), 'the 20 runs the record lists stay');
-  ok(verdictOf(/fired/.test(J1.snapshot(child, { tail: 5 }).logTail || '')), 'the job\'s page still serves its last run\'s log');
+  ok(verdictOf(/fired/.test(J1.snapshot(child, { tail: 5, logRead: await J1.logTailOf(child, { tail: 5 }) }).logTail || '')), 'the job\'s page still serves its last run\'s log');   // 主开发 r11096 MUST B: the tail read off the loop first, as the routes do
 
   // ── P2 A DROPPED RUN STILL ALIVE PAST THE RETENTION ────────────────────────────────────────────────────────────────────
   lap('P2 a dropped run alive past the retention');

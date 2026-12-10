@@ -61,6 +61,19 @@ const HOLD = require('./store-read-hold.js');   // B-f276 family unit 2 commit 3
 const NOTIFS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   // job-notifications.json: {conversationId: [notice, …]}
 const asideOf = (file) => file + '.corrupt-' + now();   // the ONE set-aside name (the load's and the read again's — test-store-write-census ⑧ counts it once)
 const READ_AGAIN_MS = 10_000;   // cure r1: a read again past this is said slow; the next try is armed before it is awaited
+// 主开发 r11096 R1 (lane bl-jobs): THE LOG READERS' BOUNDS ON A STALLED DISK — every asker answered within LOG_READ_BOUND_MS («not read
+// within 5 s»); at most LOG_READS_OUT_MAX reads of ALL jobs' logs out at once (2: half the runtime's default pool of four threads, so a
+// disk that never answers holds those two and never the pool the rest of the hub needs); at most LOG_LINE_MAX askers waiting in one
+// job's line (past it: «not read» at once). Each a deps seam for a fast suite (logReadBoundMs, logReadsOutMax, logLineMax)
+const LOG_READ_BOUND_MS = 5000, LOG_READS_OUT_MAX = 2, LOG_LINE_MAX = 8;
+/** r11096 MUST A: the clear's two marks — a clear that lands between a read's ask and its landing moves this; a run the clear COVERS
+ *  (started at or before it) keeps and serves nothing of its log */
+const clearMarkOf = (job) => Math.max(Number(job && job.clearedAt) || 0, Number(job && job.reclearedAt) || 0);
+const coveredByClear = (job, run) => !!(job && job.clearedAt) && !((Number(run && run.startedAt) || 0) > job.clearedAt);
+/** r11096 R6: a window that starts INSIDE a character of several bytes starts at the next whole one (UTF-8 continuation bytes skipped) */
+const wholeCharStart = (buf, got) => { let i = 0; while (i < got && i < 4 && (buf[i] & 0xC0) === 0x80) i++; return i; };
+/** …and a cursor read that ends inside one holds its first bytes back for the next read (the cursor never stops mid-character) */
+const wholeCharEnd = (buf, got) => { for (let k = 1; k <= Math.min(3, got); k++) { const b = buf[got - k]; if ((b & 0xC0) === 0x80) continue; if ((b & 0x80) === 0) return got; const need = (b & 0xE0) === 0xC0 ? 2 : (b & 0xF0) === 0xE0 ? 3 : (b & 0xF8) === 0xF0 ? 4 : 1; return k < need ? got - k : got; } return got; };
 const STORE_SHAPE = (v) => Array.isArray(v) && v.every((j) => j != null);
 const PARKED_NO_START = 'it ended out of memory and is parked — raise its bound (vibespace-job memory), then start it';   // B-cac2 r2: a park is never undone by an asked start   // jobs.json: a list of records (a null entry is torn)
 // B-2204: a recovered skeleton is the person's alone — one the release wrote with view 'all' is read back owner-less, view 'session'
@@ -1237,6 +1250,7 @@ class JobManager {
       { const sa = this._stampAnswer(job); if (sa.state === 'unknown' || this._verifyAlive(sa.stamp)) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT
       const rec = JSON.parse(JSON.stringify(job, (k, val) => (k.startsWith('_') ? undefined : val))); // runtime-only keys never persist
       rec.archivedAt = at; rec.archivedWhy = v.why;
+      { const lr = Array.isArray(rec.runs) ? rec.runs[rec.runs.length - 1] : null; if (lr && lr.endedAt && lr.lastLine == null && !lr.lastLineNot && !coveredByClear(rec, lr)) lr.lastLineNot = 'its last line was not read before the job was archived'; }   // 主开发 r11096 R3: a line never read is said, never an empty line for good
       moved.push(rec); // NOT released yet — the archive copy must be durable first
     }
     if (!moved.length) return early({ archived: [] });
@@ -1397,6 +1411,7 @@ class JobManager {
     for (const j of liveHits) {
       if (!go(j)) continue;
       if (j.clearedAt) { j.reclearedAt = at; liveChanged = true; }   // cleared before this call (see step 2)
+      delete j._untilCarry;   // 主开发 r11096 MUST A: the until scan's carried line is the run's log text — nothing read before a clear is kept after it
       if (applyClear(j, { kind: 'job', by, at }).changed) {
         liveChanged = true; seen.add(j.id);
         // the ASK went with the words (verify r3): a job parked on a question the owner cleared is
@@ -5443,6 +5458,7 @@ class JobManager {
       try { this.archiveSweep({ why: 'tick' }); } catch (e) { this.d.log('[jobs] archive sweep failed:', e.message); }
     }
     try { await this._lateSweep(); } catch (e) { this.d.log('[jobs] the late-start look failed:', e.message); }   // B-91aa's remainder
+    try { this._lastLinesOwed(); } catch (e) { this.d.log('[jobs] the owed last lines\' look failed:', e.message); }   // 主开发 r11096 R3: a last line never read is asked again (it never waits: the pass goes on)
     for (const job of this.jobs.values()) {
       if (!['up', 'starting', 'awaiting-user'].includes(job.state)) continue;
       const run = job.runs && job.runs[job.runs.length - 1];
@@ -5563,25 +5579,29 @@ class JobManager {
     }
   }
   _untilScan(job, run) {
-    // 主开发 r11030 (1): THE WAIT's UNTIL-CURSOR READ LEAVES THE LOOP — the tick asks, the read runs by the asynchronous calls (_logWindow,
-    // the job's line of reads: one at a time, in order) and its answer is judged when it lands; a tick that finds this run's read in
-    // flight asks nothing more (one read a run at a time, 64 KB a read as before)
+    // 主开发 r11030 (1): THE WAIT's UNTIL-CURSOR READ LEAVES THE LOOP — the tick asks, the read runs by the asynchronous calls through
+    // the job's bounded line (_logAsk, r11096 R1: answered «not read» at its bound on a stalled disk, never a second read behind one
+    // that has not returned) and its answer is judged when it lands; ONE read a run in flight (a tick that finds it asks nothing more)
     if (run._untilReading) return;
     run._untilReading = true;
     const logPath = path.join(this._ctlDir(job, run.startedAt), 'current.log');
-    const from = job._untilCursor || 0;
-    this._logSerial(job, () => this._logWindow(logPath, { from, max: 65536 })).then((r) => {
+    const from = job._untilCursor || 0, clear0 = clearMarkOf(job);
+    this._logAsk(job, () => this._logWindow(logPath, { from, max: 65536 })).then((r) => {
       run._untilReading = false;
       // (d) the run ENDED, another run began, the marker was met or the engine ended while it read: the answer is that run's past —
-      // nothing of it is judged (the run's end is the sweep's, said once with its last lines)
-      if (this._unreadStopped || this.jobs.get(job.id) !== job || !this._runLive(job, run) || job._untilHit || run._untilRefused || (job._untilCursor || 0) !== from) return;
-      // (b) NOT READ IS NEVER «no new lines»: a read that failed or changed twice is SAID on the job's journal, once a spell, and the
-      // next tick reads from the same cursor
+      // nothing of it is judged (the run's end is the sweep's, said once with its last lines). r11096 MUST A: a CLEAR that landed while
+      // it was out drops it — nothing read before a clear is kept after it (no cursor moved, no carry kept; the next tick reads again)
+      if (this._unreadStopped || this.jobs.get(job.id) !== job || !this._runLive(job, run) || job._untilHit || run._untilRefused || (job._untilCursor || 0) !== from || clearMarkOf(job) !== clear0) return;
+      // (b) NOT READ IS NEVER «no new lines»: a read that failed, changed twice or was not answered within its bound is SAID on the
+      // job's journal, once a spell, and the next tick reads from the same cursor
       if (!r.ok) { if (!run._untilUnreadSaid) { run._untilUnreadSaid = true; this._touch(job, { what: `its until-marker scan: ${r.words} — read again at the next tick` }); } return; }
       run._untilUnreadSaid = false;
       if (r.rotated) { job._untilCursor = 0; job._untilCarry = ''; return; }   // a log shorter than the cursor: read from its head next tick
-      this._untilSeen(job, run, r.buf, r.got, from);
-    }, () => { run._untilReading = false; });
+      this._untilSeen(job, run, r.buf, wholeCharEnd(r.buf, r.got), from);   // r11096 R6: never a cursor inside a character
+    }, () => { run._untilReading = false; }).catch((e) => {   // r11096 R7: a throw inside the judgement is SAID, never left to the process
+      run._untilReading = false;
+      try { this.d.log(`[jobs] ${job.id}: its until-marker scan failed (${(e && e.message) || e}) — read again at the next tick`); } catch { }
+    });
   }
   /** the until scan's judgement of one window read (r7308: the cursor moves by the bytes READ and only those are searched — a zero
    *  count moves nothing; the next tick reads them) */
@@ -6808,13 +6828,14 @@ class JobManager {
   /** 主开发 r11030 (1): THE LOG's READS LEAVE THE LOOP. A person's data folder can stand on a network file system, where a stat, an
    *  open and a read on the loop are a hold the person feels: every read of a run's current.log (the until scan's cursor, the tail a
    *  show / poll / the panel serves, the last line kept at a run's end) goes by the runtime's asynchronous calls, bounded as before.
-   *  ONE window of `logPath` → { ok: true, buf, got, size, missing?, rotated? } | { ok: false, code, words }:
+   *  ONE window of `logPath` → { ok: true, buf, got, pos, size, missing?, rotated? } | { ok: false, code, words }:
    *   · `from` (a cursor): the bytes from it, at most `max`; a short count is answered AS READ (the cursor moves by it, r7308) and a
    *     log shorter than the cursor answers `rotated`; else the log's LAST `max` bytes, whole or not read (r7717);
    *   · A LOG THAT SHRANK OR CHANGED ITS FILE between the size read and the read (a window that came short, a size that fell, another
    *     file under the name) is read again ONCE, then SAID — never taken for the window;
    *   · NOT READ IS NEVER EMPTY: a read that fails answers its own words (a log not there is the fact `missing`, never a failure).
-   *  `this.d.logFs` is a suite's stand-in file layer (open → a handle with stat / read / close; stat), else fs.promises */
+   *  The file is closed on every road. `this.d.logFs` is a suite's stand-in file layer (open → a handle with stat / read / close;
+   *  stat), else fs.promises */
   async _logWindow(logPath, { from = null, max }) {
     const LF = this.d.logFs || fs.promises;
     for (let pass = 0; ; pass++) {
@@ -6822,7 +6843,7 @@ class JobManager {
       try {
         fh = await LF.open(logPath, 'r');
         const st = await fh.stat();
-        if (from != null && st.size < from) return { ok: true, rotated: true, buf: Buffer.alloc(0), got: 0, size: st.size };
+        if (from != null && st.size < from) return { ok: true, rotated: true, buf: Buffer.alloc(0), got: 0, pos: 0, size: st.size };
         const pos = from != null ? from : Math.max(0, st.size - max), len = Math.max(0, Math.min(st.size - pos, max));
         const buf = Buffer.alloc(len);
         const got = len ? await readExact(fh, buf, 0, len, pos) : 0;
@@ -6831,62 +6852,134 @@ class JobManager {
         else if (after.ino !== st.ino || (after.dev != null && st.dev != null && after.dev !== st.dev)) why = 'another file took its name while it was read';
         else if (after.size < st.size) why = `it shrank while it was read (${st.size} → ${after.size} bytes)`;
         else if (from == null && got < len) why = `${got} of ${len} bytes read`;
-        if (!why) return { ok: true, buf, got, size: st.size };
+        if (!why) return { ok: true, buf, got, pos, size: st.size };
       } catch (e) {
-        if (e && e.code === 'ENOENT') return { ok: true, missing: true, buf: Buffer.alloc(0), got: 0, size: 0 };
+        if (e && e.code === 'ENOENT') return { ok: true, missing: true, buf: Buffer.alloc(0), got: 0, pos: 0, size: 0 };
         return { ok: false, code: (e && e.code) || 'unreadable', words: `the log could not be read (${(e && e.code) || (e && e.message) || e})` };
       } finally { if (fh) await fh.close().catch(() => { }); }
       if (pass >= 1) return { ok: false, code: 'ECHANGED', words: `the log changed while it was read, twice (${why})` };
     }
   }
-  /** r11030 (1) (d): ONE JOB's LOG READS RUN ONE AT A TIME, in the order they were asked — a waiter's answers keep their order (a
-   *  later answer never carries an older window than an earlier one) */
-  _logSerial(job, fn) {
-    const q = this._logQ || (this._logQ = new Map());
-    const p = (q.get(job.id) || Promise.resolve()).then(fn);
-    const tail = p.then(() => { }, () => { });
-    q.set(job.id, tail);
-    tail.then(() => { if (q.get(job.id) === tail) q.delete(job.id); });
-    return p;
+  /** 主开发 r11030 (1) (d) + r11096 R1: ONE JOB's LINE OF READS — one at a time, in the order asked (a waiter's answers keep their
+   *  order), and BOUNDED on a stalled disk:
+   *   (i) every asker is answered within its bound (LOG_READ_BOUND_MS): «the log was not read within 5 s» — said, never silence;
+   *   (ii) a job never starts a read behind a read of it that has not returned (its line waits; its askers are answered at their bound);
+   *   (iii) the readers of ALL jobs hold at most LOG_READS_OUT_MAX reads out at once (the rest wait their turn, each in its bound);
+   *   (iv) one job's line holds at most LOG_LINE_MAX askers — past it an asker is told «not read» at once;
+   *   (v) a read that returns after its asker was answered is DROPPED: the answer given stands, nothing of the late one is kept.
+   *  (e) An asker that has LEFT (`left()`, asked when its turn comes) starts no read: { left: true }.
+   *  → the read's own answer | { left: true } | { ok: false, code, words } */
+  _logAsk(job, fn, { left = null, boundMs = null } = {}) {
+    const lines = this._logLines || (this._logLines = new Map());
+    const line = lines.get(job.id) || lines.set(job.id, { out: null, waiting: [] }).get(job.id);
+    const most = this.d.logLineMax || LOG_LINE_MAX, bound = boundMs != null ? boundMs : (this.d.logReadBoundMs || LOG_READ_BOUND_MS);
+    if (line.waiting.length >= most) return Promise.resolve({ ok: false, code: 'ELINE', words: `not read: ${line.waiting.length} reads of this job's log already wait for a read that has not returned` });
+    return new Promise((resolve) => {
+      const a = { fn, left, done: false };
+      a.answer = (v) => { if (a.done) return; a.done = true; clearTimeout(a.timer); resolve(v); };
+      a.timer = setTimeout(() => {
+        const i = line.waiting.indexOf(a);
+        if (i >= 0) line.waiting.splice(i, 1);
+        a.answer({ ok: false, code: 'ETIMEDOUT', words: `the log was not read within ${Math.round(bound / 100) / 10} s (the disk did not answer)` });
+      }, bound);
+      if (typeof a.timer.unref === 'function') a.timer.unref();
+      line.waiting.push(a);
+      this._logPump(job.id);
+    });
+  }
+  /** the line's pump: starts the next asker of job `id` when the job has no read out and a slot of LOG_READS_OUT_MAX is free */
+  _logPump(id) {
+    const lines = this._logLines, line = lines && lines.get(id);
+    if (!line) return;
+    const most = this.d.logReadsOutMax || LOG_READS_OUT_MAX;
+    while (!line.out && line.waiting.length) {
+      if ((this._logOut || 0) >= most) { (this._logSlotWait || (this._logSlotWait = new Set())).add(id); return; }
+      const a = line.waiting.shift();
+      if (a.done) continue;
+      let gone = false;
+      try { gone = !!(a.left && a.left()); } catch { }
+      if (gone) { a.answer({ left: true }); continue; }
+      line.out = a; this._logOut = (this._logOut || 0) + 1;
+      Promise.resolve().then(a.fn).then((v) => v, (e) => ({ ok: false, code: (e && e.code) || 'unreadable', words: `the log could not be read (${(e && (e.code || e.message)) || e})` })).then((v) => {
+        this._logOut--; line.out = null;
+        a.answer(v);   // (v) a no-op for an asker answered at its bound
+        if (!line.waiting.length && lines.get(id) === line) lines.delete(id);
+        this._logPump(id);
+        const w = this._logSlotWait;
+        if (w && w.size) for (const j of [...w]) { w.delete(j); this._logPump(j); }
+      });
+    }
+    if (!line.out && !line.waiting.length && lines.get(id) === line) lines.delete(id);
   }
   /** THE LOG TAIL a show / a poll / the panel serves (the last `tail` lines of the run's last 16 KiB), read OFF the loop before the
    *  snapshot is built (snapshot's `logRead`) → null (no tail asked, no run) | { withheld } | { left } | { text } | { notRead }.
-   *  (e) NO READ STARTS FOR A WAITER THAT HAS LEFT (`left()`, asked again when its turn in the job's line comes); (d) a run that ENDED
-   *  while its tail was read is read ONCE more, so the answer that says it ended carries its last lines */
+   *  (e) NO READ STARTS FOR A WAITER THAT HAS LEFT (`left()`, asked again when its turn in the job's line comes);
+   *  (d) a run that ENDED while its tail was read is read ONCE more, so the answer that says it ended carries its last lines;
+   *  r11096 R4: THE ANSWER's TAIL IS THE ANSWER's RUN — a run another began while it was read (a service restarted inside the window)
+   *  is read once, for the run the answer shows; moved again: said, never «running» with the tail of the run before;
+   *  r11096 MUST A: NOTHING READ BEFORE A CLEAR IS SERVED AFTER IT — a clear that covers the run is withheld whether it landed before
+   *  the ask, while the read was out, or after it landed (the snapshot's own rule at the answer's build) */
   async logTailOf(job, { tail = 0, left = null } = {}) {
-    const run = job && Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null;
+    const lastRun = () => (job && Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null);
+    let run = lastRun();
     if (!tail || !run) return null;
-    if (job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) return { withheld: true };   // the clear's rule, as snapshot's
-    const logPath = path.join(this._ctlDir(job, run.startedAt), 'current.log');
-    const gone = () => { try { return !!(left && left()); } catch { return false; } };
-    const once = () => this._logSerial(job, () => (gone() ? { left: true } : this._logWindow(logPath, { max: 16384 })));
-    const endedBefore = !!run.endedAt;
-    let r = await once();
-    if (!r.left && !endedBefore && run.endedAt) r = await once();
-    if (r.left) return { left: true };
-    if (!r.ok) return { notRead: r.words };
-    return { text: r.buf.toString('utf-8', 0, r.got).split('\n').slice(-tail).join('\n') };
+    const clear0 = clearMarkOf(job);
+    for (let again = 0; ; again++) {
+      if (coveredByClear(job, run)) return { withheld: true };
+      const endedBefore = !!run.endedAt, logPath = path.join(this._ctlDir(job, run.startedAt), 'current.log');
+      const r = await this._logAsk(job, () => this._logWindow(logPath, { max: 16384 }), { left });
+      if (r.left) return { left: true };
+      if (clearMarkOf(job) !== clear0 && coveredByClear(job, run)) return { withheld: true };   // MUST A: cleared while it was out
+      const now = lastRun(), moved = now !== run, ended = !endedBefore && !!run.endedAt;
+      if (!moved && !ended) {
+        if (!r.ok) return { notRead: r.words };
+        const from = r.pos > 0 ? wholeCharStart(r.buf, r.got) : 0;   // R6: a window that starts inside a character starts at the next whole one
+        return { text: r.buf.toString('utf-8', from, r.got).split('\n').slice(-tail).join('\n') };
+      }
+      if (again >= 1) return { notRead: moved ? 'the job\'s run changed while its log was read (a new run began) — ask again' : 'the run changed while its log was read — ask again' };
+      if (moved) run = now;
+    }
   }
-  /** the last non-empty line of a run's log (≤200 cp), read OFF the loop (r11030 (1)) → { line } ('' when the log is missing or empty) |
-   *  { notRead: words }. Reads only the log's last 16 KiB; the start's late load reads it before (B-f276 cure r2: _ctlPre '#last') */
+  /** the last non-empty line of a run's log (≤200 cp), read OFF the loop (r11030 (1)) through the job's bounded line → { line } (''
+   *  when the log is missing or empty) | { notRead: words }. Reads only the log's last 16 KiB; the start's late load reads it before
+   *  (B-f276 cure r2: _ctlPre '#last') */
   async _lastLineRead(job, run) {
     const logPath = path.join(this._ctlDir(job, run.startedAt), 'current.log');
     if (this._ctlPre && this._ctlPre.has(logPath + '#last')) return { line: this._ctlPre.get(logPath + '#last') };
-    const r = await this._logSerial(job, () => this._logWindow(logPath, { max: 16384 }));
+    const r = await this._logAsk(job, () => this._logWindow(logPath, { max: 16384 }));
+    if (r.left) return { notRead: 'not read' };
     if (!r.ok) return { notRead: r.words };
-    return { line: r.got ? M.lastLineOf(r.buf.toString('utf-8', 0, r.got), 200) : '' };
+    const from = r.pos > 0 ? wholeCharStart(r.buf, r.got) : 0;
+    return { line: r.got > from ? M.lastLineOf(r.buf.toString('utf-8', from, r.got), 200) : '' };
   }
   /** a run's END keeps its last line: read OFF the loop and kept on the run when it lands (`_touch`: saved and broadcast) — the end is
-   *  never held for it, and no read of one run holds another's judgement (主开发 r11036: the sweep asks and goes on; a hung read once
-   *  held every run behind it — test-jobs-memory's «judged FIRST»). A run the clear covered keeps none */
+   *  never held for it, and no read of one run holds another's judgement (主开发 r11036: the sweep asks and goes on). A run the clear
+   *  covered keeps none. r11096 MUST A: A CLEAR THAT LANDS WHILE THE READ IS OUT DROPS ITS ANSWER — nothing read before a clear is kept
+   *  after it (the person's privacy act is never undone by a read that lands late). r11096 R3: one ask a run in a process's life
+   *  (`_lastAsked`); a run left with no line and no «not read» is asked again at the next sweep (_lastLinesOwed) */
   _keepLastLine(job, run) {
+    // the clear's rule (coveredByClear), in its pinned words
     if (job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) { run.lastLine = null; delete run.lastLineNot; return; }
     run.lastLine = null; delete run.lastLineNot;
+    run._lastAsked = true;
+    const clear0 = clearMarkOf(job);
     this._lastLineRead(job, run).then((l) => {
+      // a job ARCHIVED while it was read is the archive's: its copy already says «not read» (archiveSweep, r11096 R3) — never a write here
       if (this._unreadStopped || this.jobs.get(job.id) !== job || run.lastLine != null || run.lastLineNot) return;
+      if (clearMarkOf(job) !== clear0 || coveredByClear(job, run)) return;   // MUST A: cleared while it was out — nothing kept
       if (typeof l.line === 'string') run.lastLine = l.line; else run.lastLineNot = l.notRead;
       this._touch(job);
     }).catch(() => { });
+  }
+  /** r11096 R3: A LAST LINE NEVER READ IS READ AGAIN OR SAID — the last run of a job that ENDED (failed, done, interrupted, missed) with
+   *  no line and no «not read» (a hub stopped inside the read's window) is asked once more at the sweep, bounded as every read */
+  _lastLinesOwed() {
+    for (const job of this.jobs.values()) {
+      if (!['failed', 'done', 'interrupted', 'missed'].includes(job.state)) continue;
+      const run = Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null;
+      if (!run || !run.endedAt || run._lastAsked || run.lastLine != null || run.lastLineNot || coveredByClear(job, run)) continue;
+      this._keepLastLine(job, run);
+    }
   }
   // injection surfaces (agent-routes): ADDRESSED, budgeted in the model. lane jobs-addressed-push (2026-11-10): the hook routes'
   // two calls into this engine — a job's digest row and its event lines reach a conversation only when M.addressedTo names it

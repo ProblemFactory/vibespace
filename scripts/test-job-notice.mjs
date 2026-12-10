@@ -184,10 +184,10 @@ try {
   ok(said.length === 0 && gj.publishDown.attempts === 6, 'after the restart: the same cause ⇒ still nothing said, attempts 6', JSON.stringify({ said, n: gj.publishDown.attempts }));
 
   // (c) the CLI says the cause, since when, how many attempts — against a stand-in agent API serving the engine's snapshot
-  const api = http.createServer((q, res) => {
+  const api = http.createServer(async (q, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (q.method === 'POST') { res.end(JSON.stringify({ success: true, ok: true, filter: '^(?!.*is DOWN)', count: 1, ownerLane: true })); return; }
-    const snap = jobWhen({ ...jobModel.agentJobView(G.snapshot(gj, { tail: 5 }), { mine: true }), mine: true, mySubscription: null });
+    const snap = jobWhen({ ...jobModel.agentJobView(G.snapshot(gj, { tail: 5, logRead: await G.logTailOf(gj, { tail: 5 }) }), { mine: true }), mine: true, mySubscription: null });   // 主开发 r11096 MUST B: the tail read off the loop first, as the routes do
     res.end(JSON.stringify(q.url.startsWith('/api/agent/jobs/') ? { success: true, job: snap } : { success: true, jobs: [snap] }));
   });
   await new Promise((r) => api.listen(0, '127.0.0.1', r)); servers.push(api);
