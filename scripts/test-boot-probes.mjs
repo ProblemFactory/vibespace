@@ -631,8 +631,10 @@ try {
     // THE PLACEMENT (never a load): the walk's ONE fuser starts with the cap's remainder as its bound; right after that start this
     // process is HELD (Atomics.wait: the thread sleeps, nothing runs) — the cap's timer is started only after the hold, so the walk's
     // bounded ask answers TIMEOUT a whole hold before the timer's turn: the walk's clock ends the pass at the cap's moment, every ask
-    // cut by it. A cap of 600 ms and a hold of 600 ms: the walk ends near 600 ms, the timer would fire near 1200 ms
-    const CAP6 = 600, HOLD = 600, SL = new Int32Array(new SharedArrayBuffer(4));
+    // cut by it. A cap of 250 ms and a hold of 250 ms (r11144: the suite boards under ten seconds — both shortened from 600 ms in the
+    // same ratio): the walk's bound is due as the hold ends, the cap's timer a whole hold later; the order flips only if the loop goes
+    // a whole hold (250 ms) without a turn between the hold's end and the walk's answer — the placement, not the box's load, sets it
+    const CAP6 = 250, HOLD = 250, SL = new Int32Array(new SharedArrayBuffer(4));
     const scene = async (BRm, tag) => {
       const X = instance(BRm, dataDir('capword-' + tag)); for (let i = 501; i <= 512; i++) X.add(i);
       const real = TLS.runChild; let held = -1;
