@@ -576,8 +576,9 @@ async function oneWalkFuser(names, until, run = runChildP) {
   const got = new Map();
   for (const call of walkCalls(names, (n) => Buffer.byteLength(n) + 1).calls) {
     const ms = Math.min(oneWalkMs(), until - Date.now());
-    if (!(ms > 0)) break;   // the pass's cap: the rest unanswered
+    if (!(ms > 0)) { got.capCut = true; break; }   // the pass's cap: the rest unanswered — cut by the cap (r11131)
     const r = await run('fuser', ['-a', '-v', ...call], ms);
+    if (r.code === 'TIMEOUT' && ms < oneWalkMs()) got.capCut = true;   // r11131: its bound was the cap's remainder — an ask the cap cut
     if (noAnswer(r)) continue;
     for (const [n, v] of fuserBlocks(r.stderr !== undefined ? r.stderr : r.err, call)) got.set(n, v);
   }
@@ -589,8 +590,9 @@ async function oneWalkPgrep(names, until, own = new Set(), run = runChildP) {
   const got = new Map();
   for (const call of walkCalls(names, (n) => Buffer.byteLength(ereQuote(n)) + 1).calls) {
     const ms = Math.min(oneWalkMs(), until - Date.now());
-    if (!(ms > 0)) break;
+    if (!(ms > 0)) { got.capCut = true; break; }   // the pass's cap — cut by it (r11131)
     const g = await run('pgrep', ['-a', '-f', call.map(ereQuote).join('|')], ms);
+    if (g.code === 'TIMEOUT' && ms < oneWalkMs()) got.capCut = true;   // r11131: as the first rung's
     if (noAnswer(g) || !cleanNone(g)) continue;   // r10889 (T3): a «none» with words on its error stream is no answer
     for (const [n, v] of pgrepHeld(g.code === 0 ? g.out : '', call, own)) got.set(n, v);
   }
@@ -704,12 +706,18 @@ function probeSockets() {
     // it, off the loop — its «dead» answered only WITH them (a read the cap cut: unanswered, the re-probe reads them), as before
     const remote = new Set(metas.filter(({ m }) => m.host).map(({ sockFile }) => sockFile));
     const until = Date.now() + capMs;   // the pass's cap (its timer starts below): no walk outlives it
+    // r11131 (主开发): WHAT THE PASS SAYS OF ITS CAP IS TRUE WHICHEVER OF ITS TWO CLOCKS ENDS IT. The walk's asks are bounded by `until`,
+    // set BEFORE the cap's timer starts: at load the walk's bounded ask ends at the cap's moment first, the race settles by the walk, and
+    // the timer never fires — so an ask the cap cut (the walk's own mark, capCut) says «capped» too; the walk's own bound (ONE_WALK_MS)
+    // is not the cap, and a pass whose asks all answered before the cap never says it
+    let capCut = false;
     const pathOf = (sf) => path.join(SOCKETS_DIR, sf);
     const walked = (async () => {
       for (const sf of sockets) asking.set(sf, 'fuser');
       const left = walkCalls(sockets.map(pathOf), (n) => Buffer.byteLength(n) + 1).left;
       if (left.length) console.warn(`[boot] ${left.length} socket(s) no walk can carry (a name outside printable ASCII, or one past a call's ${WALK_ARGS_BYTES} bytes): unanswered, asked one at a time after the listen (${left.slice(0, 3).map((n) => path.basename(n)).join(', ')}${left.length > 3 ? ', …' : ''})`);
       const fu = await oneWalkFuser(sockets.map(pathOf), until);
+      if (fu.capCut) capCut = true;
       if (closed) return;
       const none = [];
       for (const sf of sockets) {
@@ -721,6 +729,7 @@ function probeSockets() {
       if (!none.length) return;
       for (const sf of none) asking.set(sf, 'pgrep');
       const pg = await oneWalkPgrep(none.map(pathOf), until);
+      if (pg.capCut) capCut = true;
       if (closed) return;
       const dead = [];
       for (const sf of none) { const v = pg.get(pathOf(sf)); if (v === true) answer(out.alive, sf, true); else if (v === false) dead.push(sf); }   // undefined: no answer
@@ -736,6 +745,7 @@ function probeSockets() {
     let cap = null;
     await Promise.race([Promise.all([drain(), drain(), drain(), drain(), readsDone, walked]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);
     clearTimeout(cap); closed = true;
+    if (capCut) out.capped = true;   // r11131: the walk's clock ended the pass at the cap's moment — capped, as the timer's would say
     for (const sockFile of sockets) if (out.alive.get(sockFile) == null) out.unanswered.set(sockFile, asking.get(sockFile) || 'not asked');
     for (const g of pairs.values()) if (g.length > 1) for (const { sockFile } of g) if (!out.programs.has(sockFile) && !out.unanswered.has(sockFile)) out.unanswered.set(sockFile, 'program');   // not read by the cap: unknown (kept)
     probed = out;
