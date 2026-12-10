@@ -1551,12 +1551,12 @@ SECT.push(['㉗', Date.now()]);
   };
   const jumpOf = (SRC) => fnOf(SRC, '    async jumpToFileMatch(match) {', '    _scrollToNearestTs(', { cardElOf: CS.cardElOf });
   const teleOf = (SRC) => fnOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x });
-  const press = async (jump, tele, hit) => {
+  const press = async (jump, tele, hit, own = {}) => {
     const asks = [];
     const v = { _teleported: true, _gapMapFile: 'MARK-A', _programmaticScroll: false, _jumpGuardTimer: null, _disposed: false, _messageList: { querySelectorAll: () => [] },
       _searchCardEl: () => null, _gapElForLine: () => null, _nearestElByTs: () => null, _tsOfRenderedEl: () => 0, _scrollElStable() { }, _reportVisibleTsRange() { }, _trace() { },
       _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _atQ: () => '', _beginHistoryLoad: () => () => { }, _showHistoryStatus() { },
-      _gapFetch: async (url) => { asks.push(new URL(url, 'http://hub').searchParams.get('file')); return { ok: true, data: { refused: 'file-moved', file: 'MARK-B' } }; } };
+      _gapFetch: async (url) => { asks.push(new URL(url, 'http://hub').searchParams.get('file')); return { ok: true, data: { refused: 'file-moved', file: 'MARK-B' } }; }, ...own };
     v._seekTeleport = tele;
     const raf = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);
     try { await jump.call(v, hit); clearTimeout(v._jumpGuardTimer); } catch { } finally { if (raf) globalThis.requestAnimationFrame = raf; else delete globalThis.requestAnimationFrame; }
@@ -1568,6 +1568,15 @@ SECT.push(['㉗', Date.now()]);
   const red = await press(jumpOf(DROP), teleOf(DROP), HIT2);
   ok(J(hitFile) === J(['MARK-B']) && J(real.asks) === J(['MARK-B']) && real.left && J(map.asks) === J(['MARK-A']) && J(red.asks) === J(['MARK-A']),
     `after the bar searched again in the present file its hits name it (${J(hitFile)}); a press's jump carries the hit's mark (${J(real.asks)}), handed once; a jump with no hit mark carries the map's (${J(map.asks)}); RED (the jump that drops the hit's mark): the stale map's (${J(red.asks)}) — refused as moved`);
+  // 主开发 r10970 B4: a jump whose teleport returns early (no query base) leaves NO hit mark for the next, unrelated jump; RED (the mark
+  // taken after the early return, as before): the next jump would carry it and be refused as moved
+  const EARLY = { _gapQueryBase: () => null };
+  const early = await press(jumpOf(SEEK_SRC), teleOf(SEEK_SRC), HIT2, EARLY);
+  const LATE = anchored(SEEK_SRC, '    const handed = this._teleFileNext;\n    this._teleFileNext = null;\n    const base = this._gapQueryBase();\n    if (!base) return null;\n',
+    '    const base = this._gapQueryBase();\n    if (!base) return null;\n    const handed = this._teleFileNext;\n    this._teleFileNext = null;\n', 'the hit\'s mark taken after the early return');
+  const lingers = await press(jumpOf(LATE), teleOf(LATE), HIT2, EARLY);
+  ok(early.left && J(early.asks) === '[]' && !lingers.left && J(lingers.asks) === '[]',
+    `a jump whose teleport asks nothing (no query base) leaves no hit mark behind (${early.left}); RED (the mark taken after the early return): it lingers for the next jump (${!lingers.left})`, { early, lingers });
 }
 
 SECT.push(['end', Date.now()]);

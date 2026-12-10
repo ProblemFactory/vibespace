@@ -622,8 +622,11 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     const byLine = Number.isFinite(fromByte) && fromByte >= 0 ? upper(offs, fromByte - 0.5, 0, total) : (Number.isInteger(from) ? from : 0);
     const start = Math.max(0, Math.min(byLine, total));
     const sig = JSON.stringify([start, ks]);
-    let P = s.keysPass && s.keysPass.sig === sig ? s.keysPass : null;
-    if (!P) P = s.keysPass = { sig, to: start, cand: new Map() };
+    // 主开发 r10970 B3: ONE CURSOR A QUESTION (its signature), never one a file — two asks of one file never reset each other's place at a
+    // page; the oldest of KEYS_PASSES unfinished asks is let go (an ask its driver gave up)
+    const KP = s.keysPass instanceof Map ? s.keysPass : (s.keysPass = new Map());
+    let P = KP.get(sig);
+    if (!P) { if (KP.size >= KEYS_PASSES) KP.delete(KP.keys().next().value); P = { to: start, cand: new Map() }; KP.set(sig, P); }
     const needles = ks.map((x) => Buffer.from(x.k === 'u' ? `"uuid":"${x.v}"` : `"id":"${x.v}"`));
     const endOf = (k) => (k + 1 < total ? offs[k + 1] : size);
     const note = (i, k) => { const l = P.cand.get(i) || []; if (!l.includes(k)) l.push(k); P.cand.set(i, l); };
@@ -679,7 +682,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
         else if (long) out.long.push(i);
         else if (unj) out.unjudged.push(i);
       }
-      s.keysPass = null;   // the ask ended: nothing of it kept
+      KP.delete(sig);   // the ask ended: nothing of it kept
       return out;
     } finally { fs.closeSync(fd); }
   }
@@ -704,6 +707,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
 /** E7 step three (keysAt's read-back, PURE): does this RECORD carry the card's own key — u: its top-level uuid; t: a tool_use block of its
  *  message with that id; m: its message's id and a content block of the card's type with the same text length and head (`b`) */
 const KEYS_MAX = 256;
+const KEYS_PASSES = 4;   // keysAt's unfinished asks kept a file (each its own cursor: 主开发 r10970 B3)
 const UNJ = Symbol('unjudged'), LONG = Symbol('long');   // keysAt's two marks of a candidate line it could not parse here
 function blockText(bl) { return bl && typeof bl === 'object' ? (typeof bl.text === 'string' ? bl.text : typeof bl.thinking === 'string' ? bl.thinking : null) : null; }
 function carriesKey(rec, x) {
