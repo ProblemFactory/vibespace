@@ -2351,6 +2351,9 @@ restoreAgentdPipeSessions().catch((e) => console.warn('[restore] agentd pipe sca
 async function readoptOrphanKeeperSessions() {
   await whenRoadsKnown();   // r10918 / r11153 F2: its answers close the roads the listing opened — it waits for the roads' fact (bounded: F4 (ii))
   const marked = await keepOrphanMarks();   // 主开发 r7941 (3): FIRST — a mark needs no machine, no listener and no hosts read
+  // r10918: kept stopped by its mark — the hub's own fact closes its road. r11153 (the follow's find): HERE, not in the pass below — a
+  // mark that lands CONSUMES its orphan record (its file unlinked), so the pass's listing never meets it and its road stayed open
+  for (const f of marked) closeRoad(orphanIdOf(f, null));
   await require('./agent-listener.js').ready(); // lane lg-remote-hardening (D8b): a re-adopted session's -R ends at the door, never the hub's port for its life
   let files = [];
   roads.readoptRead = true;   // r11153 F3: from here a record made an orphan later has no road — this process brings it back no more
@@ -2368,7 +2371,6 @@ async function readoptOrphanKeeperSessions() {
   let adopted = 0;
   for (const f of files) {
     if (adopted >= 8) break; // per-boot cap — a huge orphan pile shouldn't storm hosts
-    if (marked.has(f)) closeRoad(orphanIdOf(f, null));   // r10918: kept stopped by its mark — the hub's own fact closes its road
     if (marked.has(f)) continue;   // r7941 (3): kept STOPPED with its mark — never re-adopted (an attach would only say the mark again)
     let meta = null;
     try { meta = JSON.parse(fs.readFileSync(path.join(META_DIR, f), 'utf-8')); } catch { continue; }
