@@ -43,6 +43,11 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
 const { ok, counts } = checker();   // B-119d: THE ONE checker (scripts/lib/check.mjs) — a condition is a boolean, a name a string, else it throws
+// 主开发 r11007 — THE SPLIT: the red copies of sections ㉖ to ㉘ (the stamp law at the resume line) run in the heavy twin
+// scripts/test-delivery-wake-line-reds.mjs (DELIVERY_WAKE_LINE_REDS=1, this whole file), moved verbatim and guarded; the fast row keeps
+// every green scene and every control that is not a mutant copy
+const REDS = process.env.DELIVERY_WAKE_LINE_REDS === '1';
+const twin = (what) => console.log(`  CONTROL (${what}): run by the heavy twin test-delivery-wake-line-reds (r11007)`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DELIVER = require(path.join(REPO, 'src/server/conversation-deliver.js'));
 const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
@@ -1111,10 +1116,12 @@ console.log('㉖ r10846 THE STAMP LAW AT THE RESUME LINE (lane lg-store-writes):
   const a2 = await land(a);
   ok(a2.reopens === 1 && a2.frames === 1 && a2.words && a2.notes === 1 && a2.owed === 0 && a2.stash === 0 && a2.wakes.join() === 'delivered' && a2.last === 'Resumed {when} to deliver: {what}',
     '(a) …the park lands: the next attempt HANDS THE FRAME OVER to that session — no second reopen, ONE frame with the words, ONE ledger row, the producers told «delivered», the window\'s line «Resumed … to deliver»', a2);
+  if (REDS) {
   const NOMARK = MJ_DWL.load('src/server/conversation-deliver.js', anchored(anchored(DELIVER_SRC, 'if (r.sessionId) markResumed(e, r, { miss: true }); ', '', 'r10846-no-mark'), '    markResumed(e, facts, { reopen: true });\n', '', 'r10846-no-mark-at-answer'), 'r10846-no-mark');
   const ax = await putBack('r10846-ax', { deliverMod: NOMARK }), ax2 = await land(ax);
   ok(ax.at.reopens === 1 && !ax.at.mark && ax2.reopens === 1 && ax2.frames === 0 && ax2.owed === 0 && ax2.stash === 1 && ax2.wakes.join() === 'running',
     '(a) RED (the tip before the cure, its mark never written): the next attempt ends the wake «running» — it carried nothing, the words wait in the strip, nothing starts that turn', { at: ax.at, after: ax2 });
+  } else twin('r10846-no-mark');
 
   // (b) THE RESTART BETWEEN: the mark is on disk with the park; a new process (the CLI survived) hands the frame over — no reopen there
   const restart = async (name, strip) => {
@@ -1147,11 +1154,13 @@ console.log('㉖ r10846 THE STAMP LAW AT THE RESUME LINE (lane lg-store-writes):
   c2.HP.land(); await c2.R.at(20);
   ok(c2a.owed === 0 && c2a.frames === 0 && c2a.stash === 0 && c2a.wakes.join() === 'running' && c2.R.reopens.length === 1 && c2.R.framesTo(c2.X).length === 0,
     '(c) …and a turn that ENDED on it (the turn end\'s attempt): «running» at that end — no wake frame then or after the landing, one reopen in all', c2a);
+  if (REDS) {
   const BLIND = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (why === 'turn-end') return 'a turn ended on it after its wake resumed it';\n", "    return null;\n", 'r10846-no-other-hand'), 'r10846-no-other-hand');
   const cx = await putBack('r10846-cx', { deliverMod: BLIND });
   const sx = cx.R.sessions.get('w-' + cx.X); sx._isStreaming = true; cx.R.deliver.drainStash(cx.X);
   const cx2 = await land(cx);
   ok(cx2.wakes.length === 1 && cx2.wakes[0] !== 'running', '(c) RED (the rung blind to another hand): the wake is not told «running» over a conversation a person\'s turn runs — it goes on to hand over and is answered otherwise', cx2);
+  } else twin('r10846-no-other-hand');
 
   // (d) THE BOUND: every posting mark misses (the storage holds) — at the bound the wake ends with the window's true words, never «running»
   const bound = async (name, deliverMod = DELIVER) => {
@@ -1165,9 +1174,11 @@ console.log('㉖ r10846 THE STAMP LAW AT THE RESUME LINE (lane lg-store-writes):
   const d = await bound('r10846-d');
   ok(d.reopens === 1 && d.frames === 0 && d.owed === 0 && d.stash === 1 && d.wakes.join() === 'failed:stamp-not-landed' && /posting mark did not land on disk in 30 tries over \d+ min/.test(d.why || '') && WAITS.test(d.why || '') && d.window,
     '(d) the bound (the park\'s 30 attempts from the wake\'s own resume): ended «failed» — the producers told what the window says (the message waits for its next turn; sending anything starts it), never «running»; one reopen in all', d);
+  if (REDS) {
   const ENDLESS = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, 'const resumedSpent = (m, e) => (Number(m.tries) || 0) >= RETRY_MAX_ATTEMPTS ||', 'const resumedSpent = (m, e) => false ||', 'r10846-no-count-bound'), 'r10846-no-count-bound');
   const dx = await bound('r10846-dx', ENDLESS);
   ok(dx.owed === 1 && dx.wakes.length === 0 && dx.reopens === 1, '(d) RED (no COUNT bound — the time bound stands, past 45 min not reached): 45 min on, the wake is still owed and still trying — nobody is told anything', dx);
+  } else twin('r10846-no-count-bound');
 }
 
 console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANSWERS (lane lg-store-writes): a stop between the reopen and the frame');
@@ -1204,9 +1215,11 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   const a2 = await nextProcess(a);
   ok(a.marked && a2.first === 0 && a2.reopens === 0 && a2.frames === 1 && a2.words && a2.notes === 1 && a2.owed === 0 && a2.wakes.join() === 'delivered',
     'F2 (a) a stop inside the inbox wait: the mark written at the reopen\'s answer is on disk — the next process hands the frame to the session that lived on: no second reopen, ONE frame, ONE ledger row, «delivered»', { marked: a.marked, ...a2 });
+  if (REDS) {
   const NOSEAM = MJ_DWL.load('src/server/delivery-wake.js', anchored(DW27, "    try { if (typeof seams.markResumed === 'function' && !late.has(entry)) seams.markResumed(", "    try { if (false) seams.markResumed(", 'r10937-no-mark-at-answer'), 'r10937-no-mark-at-answer');
   const ax = await stopInWait('r10937-ax', NOSEAM), ax2 = await nextProcess(ax);
   ok(!ax.marked && ax2.frames === 0 && ax2.stash === 1 && ax2.wakes.join() === 'running', 'F2 (a) RED (this tip, 15ff3e4c0: no mark at the reopen\'s answer): the next process ends the wake «running» and carries nothing', { marked: ax.marked, ...ax2 });
+  } else twin('r10937-no-mark-at-answer');
 
   // F2 (b): the session did NOT live — the ordinary start again as the same wake: its spend probe, ONE reopen, the misses and the first resume CARRIED, one frame ever
   const goneScene = async (name, mod = DWO) => {
@@ -1225,9 +1238,11 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   const b = await goneScene('r10937-b');
   ok(b.m1.tries === 1 && b.first === 0 && b.probes === 1 && b.reopens === 1 && b.frames === 1 && b.words && b.notes === 1 && b.wakes.join() === 'delivered' && b.marks.length === 1 && b.marks[0].tries === 1 && b.marks[0].at === b.m1.at,
     'F2 (b) the session did NOT live through the stop: the ordinary start again AS THE SAME WAKE — its spend probe asked, ONE reopen, the new mark carrying the first resume and its miss, ONE frame in all, «delivered»', b);
+  if (REDS) {
   const GONE = MJ_DWL.load('src/server/delivery-wake.js', anchored(DW27, '    if (v && v.gone) { log(', '    if (false) { log(', 'r10937-gone-cut'), 'r10937-gone-cut');
   const bx = await goneScene('r10937-bx', GONE);
   ok(bx.reopens === 0 && bx.frames === 0 && bx.stash === 1 && bx.wakes.join() === 'failed', 'F2 (b) RED (this tip: the again road over a session gone): ended «failed», nothing carried, nothing reopened', bx);
+  } else twin('r10937-gone-cut');
 
   // F3: ANOTHER HAND STILL WINS after the stop — a person's turn in flight, a person's turn ended, a turn started after the rung judged
   const c1 = await nextProcess(await stopInWait('r10937-c1'), { busy: true });
@@ -1245,17 +1260,21 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   await R3.at(10 * 60e3);
   const c3 = { asks: R3.inboxAsks.filter((x) => x === P3.X).length, frames: R3.framesTo(P3.X).length, notes: R3.notes.length, reopens: R3.reopens.length, wakes: R3.wakes.filter((w) => w.cid === P3.X).map((w) => w.outcome) };
   ok(c3.asks >= 2 && c3.frames === 0 && c3.notes === 0 && c3.reopens === 0 && c3.wakes.join() === 'running', 'F3 …a turn that started AFTER the rung judged (the last door, the posting mark, asks the same reader): «running» — no frame, no charge', c3);
+  if (REDS) {
   const BLIND27 = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (why === 'turn-end') return 'a turn ended on it after its wake resumed it';\n", "    return null;\n", 'r10937-no-other-hand'), 'r10937-no-other-hand');
   const cx = await nextProcess(await stopInWait('r10937-cx'), { busy: true, deliverMod: BLIND27 });
   ok(cx.frames === 1 && cx.notes === 1 && cx.wakes.join() !== 'running', 'F3 RED (the reader blind to another hand): a frame posted and charged into the person\'s running turn', cx);
+  } else twin('r10937-no-other-hand');
 
   console.log('㉘ r10993 the round\'s small cures (lane lg-store-writes): the marked session itself, a true bound and a carried count, each mark its own entry');
   // T1: THE MARKED SESSION ITSELF — gone, though its conversation is reachable by another road (a person's CLI outside the hub)
   const t1 = await nextProcess(await stopInWait('r10993-t1'), { lived: false, reach: true, alreadyLive: true });
   ok(t1.reopens === 1 && t1.frames === 0 && t1.notes === 0 && t1.wakes.join() === 'running', 'T1 the marked session is gone, its conversation reachable by another road: the ordinary start — its reopen answers «already» — «running», no frame, no charge', t1);
+  if (REDS) {
   const LOOKCONV = MJ_DWL.load('src/server/delivery-wake.js', anchored(DW27, "    const goneOf = seams.inboxOf && typeof seams.inboxOf.sessionGone === 'function' ? seams.inboxOf.sessionGone : null;\n", "    const goneOf = null;\n", 'r10993-conversation-look'), 'r10993-conversation-look');
   const t1x = await nextProcess(await stopInWait('r10993-t1x', LOOKCONV), { lived: false, reach: true, alreadyLive: true, mod: LOOKCONV });
   ok(t1x.frames === 1 && t1x.notes === 1 && t1x.reopens === 0, 'T1 RED (the look at the CONVERSATION\'s reach, the road before): a frame and a charge into the person\'s own turn outside the hub', t1x);
+  } else twin('r10993-conversation-look');
 
   // T2 (a, b): a hub down for an hour — the bound is counted as the park counts its own: the session lived ⇒ delivered; gone ⇒ ONE reopen
   const HOUR = 61 * 60e3;
@@ -1263,9 +1282,11 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   const t2b = await nextProcess(await stopInWait('r10993-t2b'), { lived: false, t0: T0 + HOUR });
   ok(t2a.reopens === 0 && t2a.frames === 1 && t2a.wakes.join() === 'delivered' && t2b.reopens === 1 && t2b.frames === 1 && t2b.wakes.join() === 'delivered',
     'T2 a hub that was down for an hour after the reopen answered (nought misses): the session lived ⇒ ONE frame, «delivered»; it did not ⇒ ONE reopen, ONE frame, «delivered»', { t2a, t2b });
+  if (REDS) {
   const OLDBOUND = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, 'const markFrom = (m, e) => Math.max(Number(m.at) || 0, Number(m.from) || 0, parkBootAt, Number(e && e.boundFrom) || 0);', 'const markFrom = (m, e) => Number(m.at) || 0;', 'r10993-wall-bound'), 'r10993-wall-bound');
   const t2x = await nextProcess(await stopInWait('r10993-t2x'), { t0: T0 + HOUR, deliverMod: OLDBOUND });
   ok(t2x.frames === 0 && t2x.wakes.join() === 'failed', 'T2 RED (the bound on the wall clock of the first resume, the road before): a wake it could deliver ended «failed» after the hour the hub was down', t2x);
+  } else twin('r10993-wall-bound');
   // T2 (c): A COUNT THAT IS CARRIED — reopened again and again across restarts (each resumed session gone), it ends at its count with true words
   const stopAgain = async (P) => {
     const R = rig(`r10993-again-${++n27}`, { dir: P.dir, kept: { [P.X]: RESTART }, cli: { [P.X]: { after: 1e9 } } });
@@ -1277,13 +1298,15 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   };
   let PC = await stopInWait('r10993-t2c');
   PC = await stopAgain(PC); PC = await stopAgain(PC);   // three reopens of the same wake, each session gone at the next start
-  const dirX = PC.dir + '-red'; fs.cpSync(PC.dir, dirX, { recursive: true });
+  const dirX = PC.dir + '-red'; if (REDS) fs.cpSync(PC.dir, dirX, { recursive: true });   // the red copy's state (its run is the heavy twin's)
   const t2c = await nextProcess(PC, { lived: false });
   ok(t2c.reopens === 0 && t2c.frames === 0 && t2c.wakes.join() === 'failed' && /resumed 3 times by this wake/.test(t2c.whys[0] || ''),
     'T2 a wake reopened three times across restarts (each resumed session gone before its words) ends AT ITS COUNT — not reopened a fourth time, its words say what happened', t2c);
+  if (REDS) {
   const NOCAP = MJ_DWL.load('src/server/delivery-wake.js', anchored(DW27, '    if (m0 && Number(m0.reopens) >= WAKE_REOPENS_MAX) return', '    if (false) return', 'r10993-no-reopen-count'), 'r10993-no-reopen-count');
   const t2cx = await nextProcess({ ...PC, dir: dirX }, { lived: false, mod: NOCAP });
   ok(t2cx.reopens === 1, 'T2 RED (no carried count): a FOURTH reopen of the same wake', t2cx);
+  } else twin('r10993-no-reopen-count');
 
   // T3: THE TIME BOUND, its own leg — the host suspended for an hour inside one process, one miss before it
   const suspended = async (name, deliverMod = DELIVER) => {
@@ -1303,9 +1326,11 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   };
   const t3 = await suspended('r10993-t3');
   ok(t3.owed === 0 && t3.wakes.join() === 'failed' && /did not land on disk in 1 try over 6\d min/.test(t3.why || ''), 'T3 the TIME bound: an hour of this road with one miss — ended «failed», its words naming the one miss and the hour', t3);
+  if (REDS) {
   const NOTIME = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, ' || clock.now() - markFrom(m, e) >= RETRY_MAX_MS;', ' || false;', 'r10993-no-time-bound'), 'r10993-no-time-bound');
   const t3x = await suspended('r10993-t3x', NOTIME);
   ok(t3x.owed === 1 && t3x.wakes.length === 0, 'T3 RED (no TIME bound): an hour on, still owed, nobody told', t3x);
+  } else twin('r10993-no-time-bound');
   // T3: THE LAST DOOR's own red — a turn that started after the rung judged, the door's question alone removed
   const afterRung = async (tag, deliverMod = DELIVER) => {
     const P = await stopInWait('r10993-door-' + tag);
@@ -1318,9 +1343,11 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
     await R.at(10 * 60e3);
     return { frames: R.framesTo(P.X).length, notes: R.notes.length, wakes: R.wakes.filter((w) => w.cid === P.X).map((w) => w.outcome) };
   };
+  if (REDS) {
   const DOORCUT = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (e.resumedAs && e.resumedAs.sessionId && otherHandOf(cid, e.resumedAs, null)) return 'another-hand';\n", '', 'r10993-no-last-door'), 'r10993-no-last-door');
   const t3d = await afterRung('cut', DOORCUT);
   ok(t3d.frames === 1 && t3d.notes === 1, 'T3 RED (the LAST DOOR\'s question alone removed, the first rung whole): a frame posted and charged into the turn that started after the rung judged', t3d);
+  } else twin('r10993-no-last-door');
 
   // T4: EACH MARK FINDS ITS OWN ENTRY — a late start (its entry ended at the line's bound) beside a NEWER wake of the conversation in flight
   const lateNewer = async (tag, { deliverMod = DELIVER, mod = DWO } = {}) => {
@@ -1338,10 +1365,12 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   // the third ends it), and once the late reopen answered the conversation is live (the rung: «running») — never in flight at either mark
   const t4 = await lateNewer('cured');
   ok(t4.marks === 0 && t4.frames === 1, 'T4 a late start (its entry ended by the line\'s bound) and a NEWER wake of the conversation: the late start asks no mark, and the newer wake is never in flight when it answers — no mark on any entry, ONE frame (the late start\'s own)', t4);
+  if (REDS) {
   const LATEMARK = MJ_DWL.load('src/server/delivery-wake.js', anchored(DW27, "seams.markResumed === 'function' && !late.has(entry)) seams.markResumed(", "seams.markResumed === 'function') seams.markResumed(", 'r10993-late-marks'), 'r10993-late-marks');
   const ANYENTRY = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, '(!facts || !facts.id || x.id === facts.id)', 'true', 'r10993-first-in-flight'), 'r10993-first-in-flight');
   const t4x = await lateNewer('red', { deliverMod: ANYENTRY, mod: LATEMARK });
   ok(t4x.marks === 0 && t4x.frames === 1, 'T4 …and on the road before («the first ended entry in flight», the late start asking both marks): no mark either — the newer wake is not in flight at the late answer; the id and the late skip stand as the belt', t4x);
+  } else twin('r10993-late-marks + r10993-first-in-flight');
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);
