@@ -288,7 +288,7 @@ export class ChatInput {
     this._unreadSaid = false;
     const sayUnread = () => {
       const u = sync && sync.unreadOf ? sync.unreadOf('drafts') : null;
-      if (u && !this._unreadSaid) { this._unreadSaid = true; this._placeholderBefore = this._textarea.placeholder; this._textarea.placeholder = t('Your saved drafts can’t be read right now: what you type stays on this page until they read again'); }
+      if (u && !this._unreadSaid) { this._unreadSaid = true; this._placeholderBefore = this._textarea.placeholder; this._textarea.placeholder = t('Your saved drafts can’t be read right now: what you type stays on this page until they read again — reloading this page loses it'); }   // row B-96af (r11097): the reload clause
       else if (!u && this._unreadSaid) { this._unreadSaid = false; this._textarea.placeholder = this._placeholderBefore || t('Type a message...'); }
     };
     this._offUnread = sync && sync.onUnread ? sync.onUnread((store) => { if (store === 'drafts') sayUnread(); }) : null;
