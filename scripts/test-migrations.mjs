@@ -3397,7 +3397,8 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
       ok(gateOf(/const sha256Of = \(file\) => new Promise\(.*fs\.createReadStream\(file/.test(srcP)) && gateOf(/sha256Of\(f\.file\)/.test(rowSrc)) && !/update\(fs\.readFileSync/.test(rowSrc) && rowSrc.length > 1000,
         'A′ STRUCTURE: the proof streams through the named sha256Of (fs.createReadStream) — no readFileSync feeds a hash anywhere in the row');
       const wiring = fs.readFileSync(path.join(REPO_ROOT, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-      const bk = wiring.slice(wiring.indexOf('  function bootBrowserKeeper('), wiring.indexOf('  function bootBrowserKeeper(') + 1200);
+      // r10918 (lane hub-loop-stalls): the gate also waits on the roads into the live set (one line) — the function's head read to 1400
+      const bk = wiring.slice(wiring.indexOf('  function bootBrowserKeeper('), wiring.indexOf('  function bootBrowserKeeper(') + 1400);
       ok(gateOf(/gate = require\('\.\/migrations\.js'\)\.beforeBrowserBoot\(\)/.test(bk)) && gateOf(/Promise\.resolve\(gate\)\.catch\(\(\) => null\)\.then\(\(\) => browserKeeper\.boot\(\)\)/.test(bk)) && verdictOf(/browserBootGate = run\.then\(/.test(srcP)),
         'A′ THE ORDER LAW: the keeper\'s boot (mounts-plugins-wiring bootBrowserKeeper) waits on the migration\'s gate before boot() — a STEPPED row is still judged before any record is adopted');
       const lagRun = async (mod, tag) => {
