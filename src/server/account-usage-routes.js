@@ -451,10 +451,10 @@ app.post('/api/accounts/kept/:id/wipe', (req, res) => {
 });
 app.delete('/api/accounts/:id', (req, res) => {
   try {
-    // B-4373 slice 1a (memo unit 8): THE REMOVAL FENCE — an account a move in flight names (its source or its target) is not removed: the
-    // move's files stand under one of them until it lands (a record that cannot be read holds the removal too — never read as «no move»)
-    { let mv = null, unread = false; try { const CH = require('./conversation-holders.js').shared(); mv = CH ? CH.movingWith(req.params.id) : null; } catch { unread = true; }
-      if (mv || unread) return res.status(409).json({ ok: false, code: unread ? 'holders_unread' : 'account-moving', error: unread ? 'the record of moved conversations cannot be read — no account is removed until it reads' : 'a conversation is being moved off or onto this account — remove it once the move has ended' }); }
+    // B-4373 slice 1a (memo unit 8, r11128 R8): THE REMOVAL FENCE — an account a running move or an unfinished move names is not removed (its
+    // files may stand under it); a record that cannot be read holds only the accounts of a harness whose conversations are bound to one
+    { let f = null; try { const J = require('./conversation-move.js').shared(); f = J ? J.removalFenceOf(req.params.id) : null; } catch { f = null; }
+      if (f) return res.status(409).json({ ok: false, code: f.code, error: f.error }); }
     const _wasPool = accounts.get(req.params.id)?.type === 'pooled';
     const _wasBoundPool = _wasPool && (() => { try { return accounts.memberBoundPool(accounts.get(req.params.id)) === true; } catch { return false; } })();   // 主开发 r7105: a hub with no member-bound pool never reads the marks' home
     // a deleted MEMBER leaves every pool that listed it: the default and each conversation's link go where the ENGINE
@@ -1217,6 +1217,7 @@ const usageDoor = require('./cli-usage-door.js').createCliUsageDoor({
 // B-4373 unit B (主开发 r6902): THE POOL MARK's ONE HOME — the member-bound pool's «in pool X», keyed by the harness and the conversation's id
 require('./pool-marks.js').configure({ dataDir: path.join(rootDir, 'data') });
 require('./conversation-holders.js').configure({ dataDir: path.join(rootDir, 'data') });   // B-4373 slice 1a: THE HOLDER RECORD of a moved conversation (read first wherever the hub names its account)
+try { require('./conversation-holders.js').shared().prime(); } catch { }   // r11128 R9: the holder record read at the hub's start, never first at a use on the loop
 require('./conversation-move.js').configure({ dataDir: path.join(rootDir, 'data'), accounts, activeSessions, usageDoor });   // B-4373 slice 1a: THE MOVE A PERSON PRESSES — its judge (the route below)
 // …and the boot's recovery of a move a stop cut (a 'moving' row): FINISH forward, or back on the source with nothing under the target — off the
 // boot's own turn (a child each), once

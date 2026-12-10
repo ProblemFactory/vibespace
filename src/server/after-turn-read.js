@@ -40,7 +40,7 @@ const OWED_MARGIN_MS = 1000;   // 主开发 r7628 (2): the owed read's timer is 
 function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usageWrite = require('../usage-cache-write.js'), now = Date.now, bootAt = null, conversationsOf = null,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && typeof t.unref === 'function') t.unref(); return t; }, clearTimer = (t) => clearTimeout(t),
   log = (l) => console.log(l), floorMs = FLOOR_MS,
-  movingOf = (k) => { try { const CH = require('./conversation-holders.js').shared(); return CH ? CH.movingWith(k) : null; } catch { return null; } } } = {}) {   // B-4373 slice 1a (主开发 r10992 Q3)
+  movingOf = (k) => { try { const J = require('./conversation-move.js').shared(); return J ? J.runningWith(k) : false; } catch { return false; } } } = {}) {   // B-4373 slice 1a (主开发 r10992 Q3, r11128 M4: only while a move of the account RUNS)
   const born = Number.isFinite(bootAt) ? bootAt : now();
   const owed = new Map();          // account → { timer, dueAt, endAt } — THE ONE OWED READ an account
   const turnOf = new WeakMap();    // conversation → the account its running turn STARTED on (kept at prompt_start, read at prompt_end)
@@ -125,7 +125,7 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
     owed.delete(key);
     const gone = goneWhy(key);
     if (gone) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was ${gone}`); return null; }
-    // B-4373 slice 1a (主开发 r10992 Q3): A MOVE YIELDS — while a 'moving' row of the holder record names this account (source or target) no
+    // B-4373 slice 1a (主开发 r10992 Q3, r11128 M4): A MOVE YIELDS — while a move of a conversation off or onto this account RUNS no
     // usage read of it starts: this owed read is not run, and the account's NEXT turn's end arms its read again (the road keeps its ONE
     // timer — test-vendor-whitelist 5c; nothing is read across a move)
     if (movingOf(key)) { log(`[after-turn-read] ${key}: its owed read yields to a conversation's move — the account's next turn's end arms it again`); return null; }

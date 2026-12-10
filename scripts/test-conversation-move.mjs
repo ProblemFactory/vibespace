@@ -23,7 +23,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratchDir } from './scratch.mjs';
+import { spawnSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { scratchDir, deadPort } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
@@ -102,8 +104,9 @@ function judge(tag, over = {}) {
   const A = ID();
   const r = await J.move({ backend: B, id: A, to: T });
   ok(r.ok === true && r.from === S && r.to === T && r.said === 'Now on Home T.', 'a stopped conversation moves: «Now on Home T.»', r);
-  const a = calls.child[0] ? JSON.parse(calls.child[0][2]) : null;
-  ok(!!a && calls.child[0][1] === 'MOVE' && a.from.root === path.join(d, 'agy-subs', S) && a.to.root === path.join(d, 'agy-subs', T) && a.ids.cli.pid === 4343 && a.ids.wrapper.pid === 4242, 'the child is told MOVE, both roots under the hub\'s agy-subs, the last wrapper\'s and CLI\'s identities from its side file', a);
+  const mv = calls.child.find((x) => x[1] === 'MOVE');
+  const a = mv ? JSON.parse(mv[2]) : null;
+  ok(calls.child.map((x) => x[1]).join(',') === 'CHECK,MOVE' && !!a && a.from.root === path.join(d, 'agy-subs', S) && a.to.root === path.join(d, 'agy-subs', T) && a.ids.cli.pid === 4343 && a.ids.wrapper.pid === 4242, 'the child is told MOVE, both roots under the hub\'s agy-subs, the last wrapper\'s and CLI\'s identities from its side file', a);
   const row = H.rowOf(B, A);
   ok(!!row && row.state === 'held' && row.holder === T && row.from === S, 'the holder record: held on the target', row);
   ok(JSON.stringify(calls.follow) === JSON.stringify([[`${B}:${A}`, T]]), 'the kept record is asked to follow (its own writer)', calls.follow);
@@ -158,17 +161,18 @@ function judge(tag, over = {}) {
   const t0 = Date.now();
   const r = await J.move({ backend: B, id: A, to: T });
   ok(r.ok === false && r.code === 'usage-read-running' && /Work S/.test(r.said) && Date.now() - t0 >= 100, 'a read still running past the bound: refused by name, naming the source', { r, ms: Date.now() - t0 });
-  ok(calls.child.length === 0 && H.rowOf(B, A) === null, 'nothing begun while the read ran', { child: calls.child.length });
+  ok(calls.child.every((x) => x[1] === 'CHECK') && H.rowOf(B, A) === null, 'nothing begun while the read ran (only the check before the row)', calls.child.map((x) => x[1]));
 }
 {
   const A = ID();
-  const { J, H } = judge('child-side', { child: () => ({ ok: false, code: 'side-file', said: 'a file beside its database', mode: 'MOVE', under: 'unknown' }) });
+  const { J, H } = judge('child-side', { child: (args) => ({ ok: false, code: 'side-file', said: 'a file beside its database', mode: args[1], under: 'none' }) });
   const r = await J.move({ backend: B, id: A, to: T });
   const row = H.rowOf(B, A);
   ok(r.ok === false && r.code === 'side-file' && /Resume it on Work S and end it without sending anything, then move it\./.test(r.said) && /It stays on Work S\./.test(r.said), 'a side file: refused naming the one act that clears it, «It stays on Work S.»', r);
-  ok(!!row && row.state === 'held' && row.holder === S && /side-file/.test(String(row.said)), 'the row is BACK on the source, said', row);
+  ok(row === null, 'refused by the check BEFORE the row (r11128 M1): no row written', row);
 }
-for (const [what, child] of [['cut partway', () => ({ ok: false, code: 'io', said: 'the move stopped', step: 'move', mode: 'MOVE', under: 'none' })], ['silent', () => null]]) {
+const CHECKED = (args) => ({ ok: true, mode: 'CHECK', children: 0, under: 'none' });
+for (const [what, child] of [['cut partway', (args) => (args[1] === 'CHECK' ? CHECKED(args) : { ok: false, code: 'io', said: 'the move stopped', step: 'move', mode: args[1], under: 'this' })], ['silent', (args) => (args[1] === 'CHECK' ? CHECKED(args) : null)]]) {
   const A = ID();
   const { J, H } = judge('child-' + what.replace(/\W+/g, '-'), { child });
   const r = await J.move({ backend: B, id: A, to: T });
@@ -184,60 +188,208 @@ for (const [what, child] of [['cut partway', () => ({ ok: false, code: 'io', sai
   const { J, H, calls } = judge('race', { opts: { inFlight: () => (++n > 1) } });
   const r = await J.move({ backend: B, id: A, to: T });
   const row = H.rowOf(B, A);
-  ok(r.ok === false && r.code === 'running' && calls.child.length === 0, 'a resume that began between the first look and the row: refused after the row, no child', r);
+  ok(r.ok === false && r.code === 'running' && calls.child.map((x) => x[1]).join(',') === 'CHECK', 'a resume that began between the first look and the row: refused after the row, no MOVE (only the check before the row ran)', r);
   ok(!!row && row.state === 'held' && row.holder === S, 'its row went back on the source', row);
 }
 {
   const A = ID();
-  const { J, H, calls } = judge('recover', { child: (args) => (args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'none' } : { ok: true, moved: true, mode: args[1] }) });
+  const { J, H, calls } = judge('recover', { child: (args) => (args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : { ok: true, moved: true, mode: args[1], under: 'this' }) });
   await J.move({ backend: B, id: A, to: T });
   ok(H.rowOf(B, A).state === 'moving', 'a cut move is left moving');
   const out = await J.recover();
-  ok(Array.isArray(out) && out.length === 1 && out[0].state === 'held' && out[0].on === T && calls.child[1][1] === 'FINISH', 'the boot\'s recovery runs FINISH and lands it on the target', { out, modes: calls.child.map((x) => x[1]) });
+  ok(Array.isArray(out) && out.length === 1 && out[0].state === 'held' && out[0].on === T && calls.child.map((x) => x[1]).join(',') === 'CHECK,MOVE,FINISH', 'the boot\'s recovery runs FINISH and lands it on the target', { out, modes: calls.child.map((x) => x[1]) });
   ok(H.rowOf(B, A).state === 'held' && H.rowOf(B, A).holder === T && calls.follow.length === 1, 'held on the target, the kept record asked to follow', { row: H.rowOf(B, A), follow: calls.follow });
 }
 
 console.log('§2b A CUT MOVE IS SETTLED BY THE NEXT PRESS (r11084)');
 {
   const A = ID();
-  const { J, H, calls } = judge('settle-forward', { child: (args) => (args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'the move stopped', step: 'move', mode: 'MOVE', under: 'none' } : { ok: true, moved: true, mode: args[1] }) });
+  const { J, H, calls } = judge('settle-forward', { child: (args) => (args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'the move stopped', step: 'move', mode: 'MOVE', under: 'this' } : args[1] === 'CHECK' ? CHECKED(args) : { ok: true, moved: true, mode: args[1], under: 'this' }) });
   const cut = await J.move({ backend: B, id: A, to: T });
   ok(cut.code === 'unfinished' && /Press Switch billing again to finish it/.test(cut.said) && !/next start/.test(cut.said), 'a cut move says the way out (press again), never «the next start» alone', cut);
   const r = await J.move({ backend: B, id: A, to: T });
-  ok(r.ok === true && r.settled === true && r.said === 'Now on Home T.' && calls.child.map((x) => x[1]).join(',') === 'MOVE,FINISH', 'cut after the first rename, then the press: FINISH forward — «Now on Home T.»', { r, modes: calls.child.map((x) => x[1]) });
+  ok(r.ok === true && r.settled === true && r.said === 'Now on Home T.' && calls.child.map((x) => x[1]).join(',') === 'CHECK,MOVE,FINISH', 'cut after the first rename, then the press: FINISH forward — «Now on Home T.»', { r, modes: calls.child.map((x) => x[1]) });
   ok(H.rowOf(B, A).state === 'held' && H.rowOf(B, A).holder === T && calls.follow.length === 1, 'held on the target, the kept record asked to follow', H.rowOf(B, A));
 }
 {
   const A = ID();
-  const { J, H, calls } = judge('settle-back', { child: (args) => (args[1] === 'MOVE' ? null : { ok: false, code: 'not-started', said: 'nothing of it stands under the target', mode: 'FINISH', under: 'none' }) });
+  const { J, H, calls } = judge('settle-back', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : args[1] === 'MOVE' ? null : { ok: false, code: 'not-started', said: 'nothing of it stands under the target', mode: 'FINISH', under: 'none' }) });
   await J.move({ backend: B, id: A, to: T });
   ok(H.rowOf(B, A).state === 'moving', 'a move whose child gave no answer is left moving');
   const r = await J.move({ backend: B, id: A, to: T });
-  ok(r.ok === false && r.code === 'settled-back' && r.said === 'The move that was cut is undone. It stays on Work S.' && calls.child.map((x) => x[1]).join(',') === 'MOVE,FINISH', 'cut before any rename, then the press: back — «It stays on Work S.»', r);
+  ok(r.ok === false && r.code === 'settled-back' && r.said === 'The move that was cut is undone. It stays on Work S.' && calls.child.map((x) => x[1]).join(',') === 'CHECK,MOVE,FINISH', 'cut before any rename, then the press: back — «It stays on Work S.»', r);
   ok(H.rowOf(B, A).state === 'held' && H.rowOf(B, A).holder === S && calls.follow.length === 0, 'held on the source again, nothing followed', H.rowOf(B, A));
 }
 {
   const A = ID();
   let release = null; const gateOpen = new Promise((r) => { release = r; });
-  const { J, calls } = judge('in-flight', { opts: { run: async (bin, args) => { calls.child.push(args); await gateOpen; return { started: true, code: 0, stdout: JSON.stringify({ ok: true, moved: true, children: 0, mode: args[1] }) + '\n' }; } } });
+  const { J, calls } = judge('in-flight', { opts: { run: async (bin, args) => { calls.child.push(args); await gateOpen; return { started: true, code: 0, stdout: JSON.stringify({ ok: true, moved: args[1] !== 'CHECK', children: 0, mode: args[1], under: 'none' }) + '\n' }; } } });
   const first = J.move({ backend: B, id: A, to: T });
   for (let i = 0; i < 50 && calls.child.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
   const second = await J.move({ backend: B, id: A, to: T });
   ok(second.ok === false && second.code === 'move-in-progress' && calls.child.length === 1, 'a press while a move of it RUNS: «A move of it is already in progress.», nothing started twice', { second, child: calls.child.length });
   release();
   const r1 = await first;
-  ok(r1.ok === true && calls.child.length === 1, 'the running move ends as it would have', r1);
+  ok(r1.ok === true && calls.child.map((x) => x[1]).join(',') === 'CHECK,MOVE', 'the running move ends as it would have (its check, then its move — nothing twice)', r1);
   const third = await J.move({ backend: B, id: A, to: S });
   ok(third.code !== 'move-in-progress', 'its mark is cleared when it ends (a later press is judged, never «in progress»)', third);
 }
 {
   const A = ID();
-  const { J, H, calls } = judge('settle-other', { child: (args) => (args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'some' } : { ok: true, moved: true, mode: args[1] }) });
+  const { J, H, calls } = judge('settle-other', { child: (args) => (args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : args[1] === 'CHECK' ? CHECKED(args) : { ok: true, moved: true, mode: args[1], under: 'this' }) });
   await J.move({ backend: B, id: A, to: T });
   const r = await J.move({ backend: B, id: A, to: U });
-  const fin = calls.child[1] ? JSON.parse(calls.child[1][2]) : null;
+  const finCall = calls.child.find((x) => x[1] === 'FINISH');
+  const fin = finCall ? JSON.parse(finCall[2]) : null;
   ok(r.ok === true && r.to === T && r.said === 'An unfinished move to Home T was settled first — press again to move it to Third U. Now on Home T.', 'a press naming another target: the row\'s own direction settled first, said', r);
-  ok(!!fin && calls.child[1][1] === 'FINISH' && fin.to.account === T && fin.from.account === S && H.rowOf(B, A).holder === T, 'the FINISH ran by the row\'s direction (S → T), not the press\'s target', fin && { from: fin.from.account, to: fin.to.account });
+  ok(!!fin && fin.to.account === T && fin.from.account === S && H.rowOf(B, A).holder === T, 'the FINISH ran by the row\'s direction (S → T), not the press\'s target', fin && { from: fin.from.account, to: fin.to.account });
+}
+
+console.log('§2c THE TABLE THROUGH THE JUDGE WITH THE REAL CHILD on scratch folders (r11128 M1–M4)');
+const H8 = require(path.join(REPO, 'src/harnesses/antigravity.js'));
+const realRun = async (bin, args) => { const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } }); return { started: true, code: r.status, stdout: String(r.stdout || '') }; };
+const INDEX_SQL = "CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))";
+function realWorld(tag, { durable = null, accts = accounts, door = null, run = null } = {}) {
+  const d = dataOf('real-' + tag);
+  const root = (acct) => path.join(d, 'agy-subs', acct);
+  const store = (acct) => path.join(root(acct), '.gemini', 'antigravity-cli');
+  for (const a of [S, T]) {
+    for (const sub of ['conversations', 'brain']) fs.mkdirSync(path.join(store(a), sub), { recursive: true });
+    fs.writeFileSync(path.join(root(a), H8.ACCOUNT_MARK), '');
+    fs.writeFileSync(path.join(root(a), H8.TOKEN_REL), 'STAND-IN', { mode: 0o600 });
+  }
+  { const x = new DatabaseSync(path.join(store(S), 'conversation_summaries.db')); x.exec(INDEX_SQL); x.close(); }
+  const conv = (id, { parent = '', depth = 0, subs = [], title = 'stand-in' } = {}) => {
+    const x = new DatabaseSync(path.join(store(S), 'conversations', id + '.db')); x.exec('CREATE TABLE stand_in (k TEXT)'); x.close();
+    const sg = path.join(store(S), 'brain', id, '.system_generated');
+    fs.mkdirSync(path.join(sg, 'logs'), { recursive: true });
+    if (subs.length) { fs.mkdirSync(path.join(sg, 'subagents'), { recursive: true }); for (const c of subs) fs.writeFileSync(path.join(sg, 'subagents', c + '.json'), '{}'); }
+    const ix = new DatabaseSync(path.join(store(S), 'conversation_summaries.db'));
+    ix.prepare('INSERT OR REPLACE INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)').run(id, title, '2026-12-10 01:00:00.000000000+00:00', '[]', parent, depth, '2026-12-10 01:00:00.000000000+00:00');
+    ix.close();
+  };
+  CH.configure({ dataDir: d, writer: null, log: quiet, ...(durable ? { durable } : {}) });
+  const calls = [];
+  const J = CM.create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight: () => false,
+    keptOf: async () => null, follow: async () => true, run: async (bin, args) => { calls.push(args[1]); return run ? run(bin, args) : realRun(bin, args); }, usageDoor: door, usageBoundMs: 2000 });
+  const has = (acct, id) => ({ db: fs.existsSync(path.join(store(acct), 'conversations', id + '.db')), brain: fs.existsSync(path.join(store(acct), 'brain', id)) });
+  const mv = (id, what) => fs.renameSync(path.join(store(S), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id), path.join(store(T), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id));
+  return { d, J, H: CH.shared(), calls, store, has, conv, mv };
+}
+for (const [what, spoil] of [
+  ['only a brain', (W, A) => fs.mkdirSync(path.join(W.store(T), 'brain', A))],
+  ['only a database', (W, A) => { const x = new DatabaseSync(path.join(W.store(T), 'conversations', A + '.db')); x.exec('CREATE TABLE o (k TEXT)'); x.close(); }],
+  ['both', (W, A) => { fs.mkdirSync(path.join(W.store(T), 'brain', A)); const x = new DatabaseSync(path.join(W.store(T), 'conversations', A + '.db')); x.exec('CREATE TABLE o (k TEXT)'); x.close(); }],
+]) {
+  const W = realWorld('holds-' + what.replace(/\W+/g, '-')); const A = ID(); W.conv(A); spoil(W, A);
+  const before = JSON.stringify([W.has(S, A), W.has(T, A)]);
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  ok(r.ok === false && r.code === 'target-holds' && r.said === 'Home T already holds files of this conversation. It stays on Work S.' && W.H.rowOf(B, A) === null && W.calls.join(',') === 'CHECK', `the target holds ${what}: refused by the check BEFORE the row — no row, the words say where it stands (RED at cf604531c: a false «cut», the row kept moving)`, { r, row: W.H.rowOf(B, A), calls: W.calls });
+  const r2 = await W.J.move({ backend: B, id: A, to: T });
+  ok(r2.code === 'target-holds' && JSON.stringify([W.has(S, A), W.has(T, A)]) === before && W.H.rowOf(B, A) === null, `the target holds ${what}: a second press is refused the same — NOTHING split (RED at cf604531c: its FINISH moved the database, the brain stayed)`, { r2, now: [W.has(S, A), W.has(T, A)] });
+}
+{
+  const W = realWorld('cut-after'); const A = ID(); W.conv(A);
+  await W.H.beginMove(B, A, { from: S, to: T }); W.mv(A, 'brain');
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  const row = W.H.rowOf(B, A);
+  ok(r.ok === true && r.said === 'Now on Home T.' && W.calls.join(',') === 'FINISH' && W.has(T, A).db && W.has(T, A).brain && !W.has(S, A).db && !W.has(S, A).brain && row.state === 'held' && row.holder === T, 'a move cut after the first rename, then the press: the REAL FINISH goes forward — «Now on Home T.», whole under T', { r, row, T: W.has(T, A), S: W.has(S, A) });
+}
+{
+  const W = realWorld('cut-before'); const A = ID(); W.conv(A);
+  await W.H.beginMove(B, A, { from: S, to: T });
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  const row = W.H.rowOf(B, A);
+  ok(r.ok === false && r.code === 'settled-back' && r.said === 'The move that was cut is undone. It stays on Work S.' && W.calls.join(',') === 'FINISH' && W.has(S, A).db && W.has(S, A).brain && !W.has(T, A).db && !W.has(T, A).brain && row.state === 'held' && row.holder === S, 'a move cut before any rename, then the press: the REAL FINISH moves nothing — back, «It stays on Work S.»', { r, row });
+}
+{
+  const W = realWorld('stuck'); const A = ID(), A1 = ID();
+  W.conv(A, { subs: [A1] }); W.conv(A1, { parent: A, depth: 1 });
+  await W.H.beginMove(B, A, { from: S, to: T });
+  W.mv(A1, 'brain'); W.mv(A1, 'db');                       // an act of THIS move: the sub-agent over, whole
+  fs.mkdirSync(path.join(W.store(T), 'brain', A));         // …and the parent's brain under both: two copies
+  const before = JSON.stringify([W.has(S, A), W.has(T, A), W.has(S, A1), W.has(T, A1)]);
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  ok(r.ok === false && r.code === 'stuck' && /Work S and Home T each hold part of this conversation as two copies, so nothing was moved/.test(r.said) && W.H.rowOf(B, A).state === 'moving', 'M4: a row no press can settle says what stands where (both accounts named, nothing moved), and stays moving', { r, row: W.H.rowOf(B, A) });
+  const r2 = await W.J.move({ backend: B, id: A, to: T });
+  ok(r2.code === 'stuck' && JSON.stringify([W.has(S, A), W.has(T, A), W.has(S, A1), W.has(T, A1)]) === before, 'M3: a second press is refused the same, NOTHING touched (no item moves past one that cannot follow)', { r2 });
+  ok(W.J.runningWith(S) === false && W.J.runningWith(T) === false && !!W.J.removalFenceOf(S) && W.J.removalFenceOf(S).code === 'account-moving', 'M4: the stuck row holds no usage read (no move RUNS), and still holds the two accounts\' removal (files stand under them)', { fence: W.J.removalFenceOf(S) });
+}
+
+console.log('§2d THE ORDER AND THE FENCES (r11128: the row before the child, R1, R4, R6, R8, the person gate)');
+{
+  const events = [];
+  const W = realWorld('durable-order', { durable: () => { events.push('durable'); return Promise.resolve(true); }, run: async (bin, args) => { events.push(args[1]); return realRun(bin, args); } });
+  const A = ID(); W.conv(A);
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  ok(r.ok === true && events.join(',').startsWith('CHECK,durable,MOVE'), 'THE ROW DURABLE BEFORE THE CHILD MOVES: CHECK, then the row on disk, then MOVE', events);
+  const events2 = [];
+  const W2 = realWorld('durable-no', { durable: () => { events2.push('durable'); return Promise.resolve(false); }, run: async (bin, args) => { events2.push(args[1]); return realRun(bin, args); } });
+  const A2 = ID(); W2.conv(A2);
+  const r2 = await W2.J.move({ backend: B, id: A2, to: T });
+  ok(r2.code === 'not-durable' && events2.join(',') === 'CHECK,durable' && W2.H.rowOf(B, A2) === null && W2.has(S, A2).db, 'a row that did not land: no MOVE, and memory takes it back (R2) — nothing moved, no row', { r2, events2, row: W2.H.rowOf(B, A2) });
+}
+{
+  let removed = false;
+  const accts = { get: (id) => (id === T && removed ? null : accounts.get(id)), held: () => null };
+  let pending = true;
+  const door = { readingNow: (id) => (id === S && pending ? new Promise((res) => setTimeout(() => { removed = true; pending = false; res({ ok: true }); }, 30)) : null) };
+  const W = realWorld('r4', { accts, door });
+  const A = ID(); W.conv(A);
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  ok(r.code === 'target-unknown' && W.calls.join(',') === 'CHECK' && W.H.rowOf(B, A).state === 'held' && W.H.rowOf(B, A).holder === S && W.has(S, A).db, 'R4: the target removed during the usage read\'s wait — read again after the row: refused by name, the row taken back, no MOVE', { r, calls: W.calls });
+}
+for (const [cause, acct] of [['target-pooled', { id: T, name: 'Home T', backend: B, type: 'pooled' }], ['target-other-kind', { id: T, name: 'Home T', backend: 'claude', type: 'subscription' }]]) {
+  const accts = { get: (id) => (id === T ? acct : accounts.get(id)), held: () => null };
+  const W = realWorld('r6-' + cause, { accts });
+  const A = ID(); W.conv(A);
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  ok(r.code === cause && W.calls.length === 0 && W.H.rowOf(B, A) === null, `R6: a target that can never take it is refused by its own cause («${cause}»), never «not signed in»`, r);
+}
+{
+  const W = realWorld('sub-own'); const P = ID(), C = ID();
+  W.conv(P, { subs: [C] }); W.conv(C, { parent: P, depth: 1 });
+  const r = await W.J.move({ backend: B, id: C, to: T });
+  ok(r.code === 'is-sub-agent' && /sub-agent of «stand-in»/.test(r.said) && W.H.rowOf(B, C) === null, 'R7: a sub-agent\'s own conversation is refused in words that name its parent, no row', r);
+}
+{
+  const W = realWorld('sub-own-untitled'); const P = ID(), C = ID();
+  W.conv(P, { subs: [C], title: '' }); W.conv(C, { parent: P, depth: 1 });
+  const r = await W.J.move({ backend: B, id: C, to: T });
+  ok(r.code === 'is-sub-agent' && /sub-agent of another conversation/.test(r.said) && !r.said.includes(P) && W.H.rowOf(B, C) === null, 'R7: a parent with no title is «another conversation» — its id is never in the words (test-channel-names: no title-or-id fallback toward a person)', r);
+}
+{
+  let release = null; const gate = new Promise((res) => { release = res; });
+  const W = realWorld('r1', { run: async (bin, args) => { if (args[1] === 'FINISH') await gate; return realRun(bin, args); } });
+  const A = ID(); W.conv(A);
+  await W.H.beginMove(B, A, { from: S, to: T }); W.mv(A, 'brain');
+  const rec = W.J.recover();
+  for (let i = 0; i < 100 && !W.calls.includes('FINISH'); i++) await new Promise((r) => setTimeout(r, 10));
+  const p = await W.J.move({ backend: B, id: A, to: T });
+  ok(p.code === 'move-in-progress' && W.calls.filter((x) => x === 'FINISH').length === 1, 'R1: a press while the start\'s recovery settles the row is «already in progress» — no second FINISH beside it', { p, calls: W.calls });
+  release();
+  const out = await rec;
+  ok(out.length === 1 && out[0].state === 'held' && W.has(T, A).db, 'R1: the recovery lands it', out);
+}
+{
+  const W = realWorld('fence'); const A = ID(); W.conv(A);
+  await W.H.beginMove(B, A, { from: S, to: T });
+  ok(W.J.removalFenceOf(S)?.code === 'account-moving' && W.J.removalFenceOf(T)?.code === 'account-moving' && W.J.removalFenceOf('agy-eeeeeeeeeeee') === null, 'the removal fence: both accounts a moving row names are held, another is not', [W.J.removalFenceOf(S), W.J.removalFenceOf(T)]);
+  const d = dataOf('fence-unread'); fs.writeFileSync(path.join(d, 'conversation-holders.json'), '{ broken');
+  CH.configure({ dataDir: d, writer: null, log: quiet });
+  const accts = { get: (id) => (id === 'cl-0000000001' ? { id, name: 'A Claude login', backend: 'claude', type: 'subscription' } : accounts.get(id)), held: () => null };
+  const J2 = CM.create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet });
+  ok(J2.removalFenceOf(S)?.code === 'holders_unread' && J2.removalFenceOf('cl-0000000001') === null, 'R8: a record that cannot be read holds an account of a bound harness only — a Claude login is removed as before', [J2.removalFenceOf(S), J2.removalFenceOf('cl-0000000001')]);
+}
+{
+  const V = require(path.join(REPO, 'src/routes/vault.js'));
+  const hostPort = `127.0.0.1:${await deadPort()}`;   // §81: no fixed endpoint — a port nobody holds (the verdict reads only the headers)
+  const page = { host: hostPort, origin: `http://${hostPort}`, 'sec-fetch-site': 'same-origin' };
+  const asked = ['Bearer vsst_' + 'a'.repeat(24), 'Bearer jbt_' + 'b'.repeat(24), 'Bearer vsak_' + 'c'.repeat(24)].map((authorization) => V.personVerdict({ headers: { ...page, authorization } }));
+  ok(asked.every((v) => v && v.ok === false) && V.personVerdict({ headers: page }).ok === true, 'the route\'s person gate: a conversation\'s own bearer, a job\'s, an automation key — each refused; the owner\'s page passes', asked);
+  const src = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
+  const at = src.indexOf("app.post('/api/accounts/conversation-move'"), gateAt = src.indexOf('personVerdict(req)', at), moveAt = src.indexOf('.move(', at);
+  ok(at > 0 && gateAt > at && gateAt < moveAt, 'the route asks the person gate before the move (its first act)', { at, gateAt, moveAt });
 }
 
 console.log('§3 THE READ DOOR: no read of an account a move names starts');

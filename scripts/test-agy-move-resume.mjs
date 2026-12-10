@@ -79,11 +79,11 @@ setInterval(() => {}, 60000);
   const mk = (name) => { const x = am.createHomeSubscription('antigravity', { name }); fs.mkdirSync(path.dirname(path.join(x.dir, H8.TOKEN_REL)), { recursive: true }); fs.writeFileSync(path.join(x.dir, H8.TOKEN_REL), 'STAND-IN-LOGIN', { mode: 0o600 }); am.finalizeHomeSubscription(x.id); return { id: x.id, dir: x.dir, name }; };
   const S = mk('Move S (old)'), T = mk('Move T (new)');
   process.env.HOME = prev;
-  await Promise.race([require(path.join(REPO, 'src/store-writer.js')).storeWriter().durable(path.join(DATA, 'accounts.json')), sleep(15000)]);
+  await until(() => { try { const ids = JSON.parse(fs.readFileSync(path.join(DATA, 'accounts.json'), 'utf8')).accounts.map((x) => x.id); return ids.includes(S.id) && ids.includes(T.id); } catch { return false; } }, 15000);   // the file holds both (no wait on a sleep)
   for (const x of [S, T]) for (const d of ['conversations', 'brain']) fs.mkdirSync(path.join(storeOf(x.dir), d), { recursive: true });
   const homeOf = (h) => { const r = (p) => { try { return fs.realpathSync(p); } catch { return p; } }; return r(h) === r(S.dir) ? 'S' : r(h) === r(T.dir) ? 'T' : 'other'; };
   // the conversations: A (indexed, one sub-agent A1), B (no index), C (control)
-  const C = { A: 'a0e1a000-0000-4000-8000-00000000000a', A1: 'a1e1a100-0000-4000-8000-0000000000a1', B: 'b0e1b000-0000-4000-8000-00000000000b', C: 'c0e1c000-0000-4000-8000-00000000000c' };
+  const C = { A: 'a0e1a000-0000-4000-8000-00000000000a', A1: 'a1e1a100-0000-4000-8000-0000000000a1', B: 'b0e1b000-0000-4000-8000-00000000000b', C: 'c0e1c000-0000-4000-8000-00000000000c', D: 'd0e1d000-0000-4000-8000-00000000000d' };
   const cwdOf = (k) => { const d = path.join(WORK, k); fs.mkdirSync(d, { recursive: true }); return d; };
   for (const [k, id] of Object.entries(C)) {
     const it = itemsOf(S.dir, id);
@@ -135,8 +135,10 @@ setInterval(() => {}, 60000);
     const st = await until(() => starts().slice(n0).find((x) => x.id === id), 30000);
     if (!st) return { created: first.sessionId, standIn: null };
     const out = { sid: first.sessionId, home: homeOf(st.home), found: st.found, pid: st.pid };
-    if (!st.found) { await until(() => !alive(st.pid), 10000); await sleep(1500); return out; }
-    await sleep(1200);
+    const liveIds = () => { const m = h.msgs.filter((x) => x.type === 'active-sessions').pop(); return m && Array.isArray(m.sessions) ? m.sessions.map((x) => x.id) : null; };
+    if (!st.found) { await until(() => !alive(st.pid), 10000); await until(() => { const l = liveIds(); return !!l && !l.includes(first.sessionId); }, 15000); return out; }
+    // its side file names the CLI's birth (the next press reads it) — a wait on that effect, never a sleep
+    await until(() => { try { const m = JSON.parse(fs.readFileSync(path.join(DATA, 'session-buffers', first.sessionId + '.json'), 'utf8')); return m.childPid === st.pid && !!m.childStart; } catch { return false; } }, 10000);
     if (keep) return out;
     const t0 = Date.now();
     h.ws.send(JSON.stringify({ type: 'kill', sessionId: first.sessionId }));
@@ -148,7 +150,7 @@ setInterval(() => {}, 60000);
     try { const r = await fetch(`${h.base}/api/accounts/conversation-move`, { method: 'POST', headers: { ...ownerPageHeaders(h.base), 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: 'antigravity', id, to: to.id }), signal: AbortSignal.timeout(60000) }); return { status: r.status, ...(await r.json()) }; }
     catch (e) { return { error: e.message }; }
   }
-  return { S, T, C, boot, halt, list, resume, press, starts, indexed, keptOf, DATA };
+  return { S, T, C, boot, halt, list, resume, press, starts, indexed, keptOf, DATA, itemsOf };
 }
 
 console.log('THE FIXED TREE');
@@ -191,6 +193,17 @@ console.log('THE FIXED TREE');
   for (const [k, id] of [['A', C.A], ['B', C.B]]) { const n = await W.resume(h, id, null); ok(n.home === 'T' && n.found === true, `after a restart ${k} stating no account starts on T`, n); }
   let holders = null; try { holders = JSON.parse(fs.readFileSync(path.join(W.DATA, 'conversation-holders.json'), 'utf8')); } catch { holders = null; }
   ok(!!holders && [C.A, C.B].every((id) => holders.rows[`antigravity:${id}`] && holders.rows[`antigravity:${id}`].state === 'held' && holders.rows[`antigravity:${id}`].holder === T.id), 'the holder record on disk: A and B held on T', holders);
+  await W.halt(h);
+  console.log('④ THE START\'s RECOVERY (r11128): a planted «moving» row, its move cut after the first rename, settles at the start');
+  fs.renameSync(W.itemsOf(S.dir, C.D).brain, W.itemsOf(T.dir, C.D).brain);   // the cut: D's brain over, its database not yet
+  { const f = path.join(W.DATA, 'conversation-holders.json'); const doc = JSON.parse(fs.readFileSync(f, 'utf8'));
+    doc.rows[`antigravity:${C.D}`] = { holder: S.id, from: S.id, to: T.id, state: 'moving', wrapper: null, cli: null, at: Date.now(), landedAt: null, said: 'planted by the suite: a move cut after its first rename' };
+    fs.writeFileSync(f, JSON.stringify(doc)); }
+  h = await W.boot();
+  const settled = await until(() => { try { const r = JSON.parse(fs.readFileSync(path.join(W.DATA, 'conversation-holders.json'), 'utf8')).rows[`antigravity:${C.D}`]; return r && r.state === 'held' ? r : null; } catch { return null; } }, 60000);
+  ok(!!settled && settled.holder === T.id && whole(T.dir, C.D) && none(S.dir, C.D), 'the start\'s recovery ran FINISH forward: D held on T, whole under T, nothing under S', { settled, T: whole(T.dir, C.D), S: none(S.dir, C.D) });
+  const nd = await W.resume(h, C.D, null);
+  ok(nd.home === 'T' && nd.found === true, 'D stating no account starts on T after the recovery', nd);
   await W.halt(h);
 }
 

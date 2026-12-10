@@ -17,6 +17,11 @@
 //      moves NOTHING and answers `not-started` (the row goes back — 主开发 r11084).
 //   ⑥ WHERE: exactly one root holds it, the other is not «unread».
 //   ⑦ THE SIGN-IN FILE: the child's source never spells its name; every run left both stand-in files byte-identical and in place.
+//   ⑧ r11128 M3 — NO ITEM MOVES PAST ONE THAT CANNOT FOLLOW: FINISH meets two copies (a brain under both stores; two different
+//      databases) or a foreign split (the database over without its brain — what this mover's order never leaves) and refuses `two-copies`
+//      with NOTHING touched; every answer says what stands under the target (`under`: none / this / other); a cut of THIS move reads `this`.
+//   ⑨ r11128 R7: a sub-agent's own conversation (its index row names a parent) is refused `is-sub-agent`, naming the parent.
+//   ⑩ FINISH's gate: a live CLI holds a FINISH as it holds a MOVE (never a signal).
 // NOT HERE: two stores on different file systems (`different-storage`) — one scratch folder is one file system.
 // Run: node scripts/test-agy-handover.mjs
 import fs from 'node:fs';
@@ -189,6 +194,65 @@ console.log('⑤ A CUT AT EVERY STEP: FINISH goes forward, MOVE refuses');
   const f = run('FINISH', args(W, A));
   ok(f.ok === false && f.code === 'not-started' && f.under === 'none', 'cut before anything stood under the target: FINISH answers «not-started», under none', f);
   ok(whole(W.S, A) && nowhere(W, A), 'cut before anything: FINISH moved nothing (it goes back)', { S: has(W.S, A), T: has(W.T, A) });
+}
+
+console.log('⑧ M3: two copies or a foreign split — FINISH refuses with nothing touched; every answer says what stands under the target');
+{
+  const scenes = [
+    ['a brain under both stores', (W, A) => { fs.mkdirSync(path.join(STORE(W.T), 'brain', A)); }, 'other'],
+    ['two different databases', (W, A) => { const d = new DatabaseSync(path.join(STORE(W.T), 'conversations', A + '.db')); d.exec('CREATE TABLE other (k TEXT)'); d.close(); }, 'other'],
+    ['the database over without its brain (a foreign split)', (W, A) => { fs.renameSync(path.join(STORE(W.S), 'conversations', A + '.db'), path.join(STORE(W.T), 'conversations', A + '.db')); }, 'other'],
+  ];
+  for (const [what, spoil, under] of scenes) {
+    const W = world('two-' + what.replace(/\W+/g, '-').slice(0, 30)); keepTokens(W);
+    const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+    spoil(W, A);
+    const before = JSON.stringify([has(W.S, A), has(W.T, A), inoOf(W.S, A), inoOf(W.T, A)]);
+    const f = run('FINISH', args(W, A));
+    ok(f.ok === false && f.code === 'two-copies' && f.under === under, `${what}: FINISH refuses «two-copies», under «${under}»`, f);
+    ok(JSON.stringify([has(W.S, A), has(W.T, A), inoOf(W.S, A), inoOf(W.T, A)]) === before, `${what}: NOTHING was touched (no rename past an item that cannot follow)`, { before, after: [has(W.S, A), has(W.T, A)] });
+    const m = run('MOVE', args(W, A));
+    ok(m.ok === false && m.code === 'target-holds' && m.under === 'other', `${what}: a MOVE refuses «target-holds», under «other»`, m);
+  }
+  const W = world('under-this'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  fs.renameSync(path.join(STORE(W.S), 'brain', A), path.join(STORE(W.T), 'brain', A));
+  const c = run('CHECK', args(W, A));
+  ok(c.ok === false && c.code === 'target-holds' && c.under === 'other' && c.where && c.where.half === 1, 'a cut of this move (the brain over, the database not yet): CHECK reads it as «half» and a first run refuses it', c);
+  const W2 = world('under-none'); keepTokens(W2);
+  const A2 = ID(); conv(W2.S, A2); index(W2.S, [{ id: A2 }]);
+  const c2 = run('CHECK', args(W2, A2));
+  ok(c2.ok === true && c2.under === 'none', 'nothing of it under the target: CHECK answers ok, under «none»', c2);
+}
+
+console.log('⑨ R7: a sub-agent\'s own conversation is refused, naming its parent');
+{
+  const W = world('sub-own'); keepTokens(W);
+  const P = ID(), C = ID();
+  conv(W.S, P, { subs: [C] }); conv(W.S, C);
+  index(W.S, [{ id: P, title: 'Parent study' }, { id: C, parent: P, depth: 1 }]);
+  const r = run('CHECK', args(W, C));
+  ok(r.ok === false && r.code === 'is-sub-agent' && r.parent && r.parent.id === P && r.parent.title === 'Parent study', 'the sub-agent\'s own CHECK refuses «is-sub-agent», naming its parent (id and title)', r);
+  const m = run('MOVE', args(W, C));
+  ok(m.ok === false && m.code === 'is-sub-agent' && whole(W.S, C) && nowhere(W, C), 'its MOVE refuses the same, nothing moved', m);
+}
+
+console.log('⑩ FINISH\'s gate: a live CLI holds a FINISH (never a signal)');
+{
+  const W = world('finish-gate'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  fs.renameSync(path.join(STORE(W.S), 'brain', A), path.join(STORE(W.T), 'brain', A));   // a cut of this move
+  const live = spawn(process.execPath, [path.join(ROOT, 'sleeper.js')], { stdio: 'ignore' });
+  process.on('exit', () => { try { live.kill('SIGKILL'); } catch { } });
+  await sleep(300);
+  const cli = { pid: live.pid, start: PI.startTokenOf(live.pid).token, boot: PI.bootToken() };
+  const f = run('FINISH', args(W, A, { ids: { wrapper: null, cli }, waitMs: 400 }));
+  ok(f.ok === false && f.code === 'running' && f.under === 'this' && live.exitCode === null && live.signalCode === null, 'a live CLI holds the FINISH: «running», under «this», the CLI lives on', f);
+  ok(has(W.T, A).brain && has(W.S, A).db && !has(W.T, A).db, 'nothing more moved while it lived', { S: has(W.S, A), T: has(W.T, A) });
+  live.kill('SIGTERM');
+  await new Promise((res) => (live.exitCode !== null || live.signalCode !== null ? res() : live.once('exit', res)));
+  const f2 = run('FINISH', args(W, A, { ids: { wrapper: null, cli }, waitMs: 400 }));
+  ok(f2.ok === true && f2.moved === true && whole(W.T, A) && !has(W.S, A).db, 'the CLI gone, the same FINISH goes forward', f2);
 }
 
 console.log('⑥ WHERE: exactly one root holds it');

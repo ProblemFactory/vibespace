@@ -1547,7 +1547,9 @@ export function installSessionLifecycle(App, ctx = {}) {
       autoResume: savedCfg.autoResume,     // tri-state: undefined = follow the instance default
       // …and, when neither the caller nor the saved config names one, the account its ROW names (a kept stopped meta's — the
       // session's own; the agy index's account root — the store that holds it): never the harness's default by accident
-      accountId: accountId !== undefined ? accountId : resumeAccountOf(savedCfg.account, this.sidebar?._allSessions, backend, targetBackendId, { bound: accountBound(backend) && !hostId }),
+      // r11158: an ACCOUNT-BOUND conversation resumes on the account that HOLDS it whatever pick a door passes (the card's two Resume
+      // buttons pass the saved pick): the row first, the pick only where the row names none — ONE order for every door (resumeAccountOf)
+      accountId: accountId !== undefined && !(accountBound(backend) && !hostId) ? accountId : resumeAccountOf(accountId !== undefined ? accountId : savedCfg.account, this.sidebar?._allSessions, backend, targetBackendId, { bound: accountBound(backend) && !hostId }),
       modelLock: savedCfg.modelLock,  // #6 lock v2: a locked conversation stays locked across resume (re-pin re-arms)
       lockModel: savedCfg.lockModel,
       lockContext: savedCfg.lockContext,   // B-6c55: the person's 1M ask beside the lock target — the resume commands both
@@ -1750,7 +1752,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (!win) return;
       spec = win._openSpec || {};
       const allSess = this.sidebar?._allSessions || [];
-      live = term ? allSess.find(s => s.webuiId === term.sessionId) : null;
+      live = term && term.sessionId ? allSess.find(s => s.webuiId === term.sessionId) : null;   // r11158 hunt: no session id ⇒ no row (never the first stopped one)
     }
     const backend = live?.backend || spec.backend || 'claude';
     if (!backendFeatureCaps(backend).accounts) return; // billing switcher = backends with an account roster (META cap, not an id list)
@@ -1768,7 +1770,11 @@ export function installSessionLifecycle(App, ctx = {}) {
     // config is the honest "current" (that's what the next resume bills to).
     const savedAcct = !live?.webuiId
       ? this.sidebar?.getSessionConfig?.(`${backend}:${backendSessionId}`)?.account : null;
-    const currentId = live?.accountId || (savedAcct && savedAcct !== 'subscription' ? savedAcct : null) || null;
+    // r11128 R5: a stopped conversation of an account-bound harness is on the account that HOLDS it — its list row's (the holder record first)
+    const heldAcct = !live?.webuiId && accountBound(backend) && !live?.host ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : null;
+    // r11158 hunt: a row's own accountId is the current one only while the hub runs it — a stopped bound row now keeps its account on the
+    // page ('subscription' = the machine's login ⇒ the CLI-login line is ticked, not nothing), read through heldAcct above
+    const currentId = (live?.webuiId ? live.accountId : null) || (heldAcct && heldAcct !== 'subscription' ? heldAcct : null) || (savedAcct && savedAcct !== 'subscription' ? savedAcct : null) || null;
     const doSwitch = async (acctVal, label) => {
       if (!backendSessionId) {
         showToast(t('Nothing to resume yet — send a message first, or pick the account in the New Session dialog'), { type: 'error' });
@@ -1787,8 +1793,10 @@ export function installSessionLifecycle(App, ctx = {}) {
         });
         if (!go) return;
         const r = await fetchJson('/api/accounts/conversation-move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend, id: backendSessionId, to: acctVal }) });
-        const said = r && Array.isArray(r.parts) && r.parts.length ? r.parts.map((x) => t(x.key, x.params || {})).join(' ') : ((r && (r.said || r.error)) || t('The move did not happen.'));
-        showToast(said, r && r.ok ? {} : { type: 'error' });
+        // r11128 R3: no answer (the hub went away mid-press) is «not known», never «did not happen» — the list's row says where it stands
+        if (!r) { showToast(t('The hub did not answer, so whether it moved is not known — look at the conversation\'s account in the list.'), { type: 'error' }); this.sidebar?.refresh?.(); return; }
+        const said = Array.isArray(r.parts) && r.parts.length ? r.parts.map((x) => t(x.key, x.params || {})).join(' ') : (r.said || r.error || t('The move did not happen.'));
+        showToast(said, r.ok ? {} : { type: 'error' });
         this.sidebar?.refresh?.();
         return;
       }

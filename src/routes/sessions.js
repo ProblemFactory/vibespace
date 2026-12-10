@@ -1165,8 +1165,8 @@ const accountBoundOf = (backend) => { try { return require('../harnesses').get(b
 // record (memory and disk). Asked FIRST here, the choke point heldAccountOfNow and boundElsewhereOf end in. A 'moving' row refuses by
 // name; a record that cannot be read refuses by name (never read as «no move»); no row ⇒ the rows below, as before.
 const holdersStore = () => { try { return require('../server/conversation-holders.js').shared(); } catch { return null; } };
-const MOVING_NOW = 'this conversation\'s move to another account is not finished — press Switch billing again to finish it, then resume it';
-const HOLDERS_UNREAD = 'the record of which account holds a moved conversation cannot be read — no conversation of this kind is resumed until it reads';
+const MOVING_NOW = 'This conversation\'s move to another account is not finished. Press Switch billing again to finish it, then resume it.';   // r11128 R10: a person's words
+const HOLDERS_UNREAD = 'The record of moved conversations cannot be read, so this conversation is not resumed until it can be.';
 function holderOf(backend, id) {
   if (!accountBoundOf(backend)) return null;
   const CH = holdersStore();

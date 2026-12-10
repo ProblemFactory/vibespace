@@ -17902,8 +17902,8 @@ export default {
   "It is running — stop it, then move it to another account.": "実行中です — 停止してから別のアカウントに移動してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Move this conversation to “{name}”?": "この会話を「{name}」に移動しますか？",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its files move to that account. Nothing is started: resume it afterwards.": "ファイルがそのアカウントに移動します。何も起動しません。後で再開してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "this conversation's move to another account is not finished — press Switch billing again to finish it, then resume it": "この会話の別アカウントへの移動はまだ完了していません — もう一度「課金の切り替え」を押して完了してから再開してください",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "the record of which account holds a moved conversation cannot be read — no conversation of this kind is resumed until it reads": "移動した会話をどのアカウントが保持しているかの記録を読み取れません — 読み取れるまで、この種の会話は再開されません",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "This conversation's move to another account is not finished. Press Switch billing again to finish it, then resume it.": "この会話の別アカウントへの移動はまだ完了していません。もう一度「課金の切り替え」を押して完了してから再開してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The record of moved conversations cannot be read, so this conversation is not resumed until it can be.": "移動した会話の記録を読み取れないため、読み取れるまでこの会話は再開されません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A file beside its database is left from its last run. Resume it on {from} and end it without sending anything, then move it.": "データベースの横に前回の実行で残ったファイルがあります。{from} で再開し、何も送らずに終了してから移動してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its folder's index cannot be read, so its sub-agents cannot be told.": "フォルダーのインデックスを読み取れないため、サブエージェントを特定できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A sub-agent its history names is not in its folder's index, so it cannot be moved whole.": "履歴にあるサブエージェントがフォルダーのインデックスにないため、まとめて移動できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
@@ -17912,4 +17912,11 @@ export default {
   "The move that was cut is undone.": "中断された移動は取り消されました。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "An unfinished move to {to} was settled first — press again to move it to {named}.": "{to} への未完了の移動を先に処理しました — {named} へ移動するには、もう一度押してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Move not finished": "移動が未完了",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{to} is a pool, not an account that holds conversations.": "{to} はプールであり、会話を保持するアカウントではありません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{to} is not an Antigravity account.": "{to} は Antigravity のアカウントではありません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "This is a sub-agent of «{parent}»: move that conversation, and it comes along.": "これは「{parent}」のサブエージェントです。その会話を移動すれば、一緒に移動します。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{from} and {to} each hold part of this conversation as two copies, so nothing was moved. It stays unfinished until one copy is removed by hand.": "{from} と {to} がこの会話の一部をそれぞれ別のコピーとして持っているため、何も移動しませんでした。どちらかのコピーを手で削除するまで、未完了のままです。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The hub did not answer, so whether it moved is not known — look at the conversation's account in the list.": "Hub が応答しなかったため、移動したかどうかは分かりません — 一覧でこの会話のアカウントを確認してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under this account, so it resumes there. Switch billing moves it.": "ファイルがこのアカウントにあるため、ここで再開します。「課金の切り替え」で移動できます。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "This is a sub-agent of another conversation: move that conversation, and it comes along.": "これは別の会話のサブエージェントです。その会話を移動すれば、一緒に移動します。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
 };

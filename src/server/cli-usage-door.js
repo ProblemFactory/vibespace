@@ -92,7 +92,7 @@ function runOnce(spawnImpl, cmd, argv, { env, cwd, timeoutMs = TIMEOUT_MS }) {
 function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite = require('../usage-cache-write.js'), agentEnv = () => ({ ...process.env }),
   setting = () => null, harnessSetting = null, spawnImpl = spawn, now = Date.now, log = (l) => console.log(l), paceMs = PACE_MS, timeoutMs = TIMEOUT_MS,
   mono = () => performance.now(), countWriter = () => require('../store-writer.js').storeWriter(),
-  movingOf = (id) => { try { const CH = require('./conversation-holders.js').shared(); return CH ? CH.movingWith(id) : null; } catch { return null; } } } = {}) {   // B-4373 slice 1a (主开发 r10992 Q3)
+  movingOf = (id) => { try { const J = require('./conversation-move.js').shared(); return J ? J.runningWith(id) : false; } catch { return false; } } } = {}) {   // B-4373 slice 1a (主开发 r10992 Q3, r11128 M4: only while a move of the account RUNS)
   const lastAt = new Map();   // account id → when a person last read it (the once-a-minute pace)
   const inflight = new Map(); // account id → the read in flight (two presses share it)
   const lastRunMono = new Map();   // account id → the steady clock at its last run in THIS life (law A2: a wall-clock step moves nothing)
@@ -211,7 +211,7 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
         }
       }
       if (inflight.has(id)) return inflight.get(id);
-      // B-4373 slice 1a (主开发 r10992 Q3): no usage read of an account STARTS while a 'moving' row of the holder record names it
+      // B-4373 slice 1a (主开发 r10992 Q3, r11128 M4): no usage read of an account STARTS while a move off or onto it RUNS (a read names no conversation)
       if (movingOf(id)) return { ok: false, status: 409, code: 'account-moving', error: 'a conversation is being moved off or onto this account — its usage is read once the move has ended' };
       const since = now() - (lastAt.get(id) || -Infinity);
       if (since < paceMs) return { ok: false, status: 429, code: 'throttled', throttled: true, retryInMs: paceMs - since, error: 'read less than a minute ago' };

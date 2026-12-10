@@ -17903,8 +17903,8 @@ export default {
   "It is running — stop it, then move it to another account.": "它正在运行 — 请先停止，再把它移到另一个账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Move this conversation to “{name}”?": "把这个对话移到「{name}」？",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its files move to that account. Nothing is started: resume it afterwards.": "它的文件会移到那个账号。不会启动任何东西：之后再恢复它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "this conversation's move to another account is not finished — press Switch billing again to finish it, then resume it": "这个对话移到另一个账号的操作尚未完成 — 请再按一次「切换计费」来完成它，然后再恢复",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "the record of which account holds a moved conversation cannot be read — no conversation of this kind is resumed until it reads": "记录移动后对话所在账号的文件无法读取 — 在能读取之前，不会恢复这类对话",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "This conversation's move to another account is not finished. Press Switch billing again to finish it, then resume it.": "这个对话移到另一个账号的操作尚未完成。请再按一次「切换计费」来完成它，然后再恢复。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The record of moved conversations cannot be read, so this conversation is not resumed until it can be.": "已移动对话的记录无法读取，所以在能读取之前不会恢复这个对话。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A file beside its database is left from its last run. Resume it on {from} and end it without sending anything, then move it.": "它的数据库旁留有上次运行的文件。请先在 {from} 上恢复它，不发送任何内容就结束它，然后再移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its folder's index cannot be read, so its sub-agents cannot be told.": "它所在文件夹的索引无法读取，所以无法确定它的子代理。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A sub-agent its history names is not in its folder's index, so it cannot be moved whole.": "它的历史中提到的一个子代理不在所在文件夹的索引里，所以无法完整移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
@@ -17913,4 +17913,11 @@ export default {
   "The move that was cut is undone.": "被打断的移动已撤回。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "An unfinished move to {to} was settled first — press again to move it to {named}.": "先处理了一个移到 {to} 的未完成移动 — 若要移到 {named}，请再按一次。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Move not finished": "移动未完成",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{to} is a pool, not an account that holds conversations.": "{to} 是一个账号池，不是保存对话的账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{to} is not an Antigravity account.": "{to} 不是 Antigravity 账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "This is a sub-agent of «{parent}»: move that conversation, and it comes along.": "这是「{parent}」的子代理：移动那个对话，它会一起移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "{from} and {to} each hold part of this conversation as two copies, so nothing was moved. It stays unfinished until one copy is removed by hand.": "{from} 和 {to} 各自持有这个对话一部分的副本，所以没有移动任何东西。在手动删除其中一份副本之前，它会保持未完成。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The hub did not answer, so whether it moved is not known — look at the conversation's account in the list.": "Hub 没有应答，所以不知道是否已移动 — 请在列表中查看这个对话所在的账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under this account, so it resumes there. Switch billing moves it.": "它的文件在这个账号下，所以在这里恢复。用「切换计费」移动它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "This is a sub-agent of another conversation: move that conversation, and it comes along.": "这是另一个对话的子代理：移动那个对话，它会一起移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
 };

@@ -2,7 +2,7 @@ import { UI_ICONS } from './icons.js';
 import { escHtml, copyText, showConfirmDialog, stripCwdHostLabel, taskGroupColor, fetchJson, showToast, showContextMenu, statusListHeldWords } from './utils.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a status entry's menu + the cleared sentence
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
-import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps } from './agent-meta.js';
+import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps, accountBound } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { loadInto, renderInto } from './permission-rules-view.js';
 import { t, tc, deviceLocale } from './i18n.js';
@@ -19,6 +19,7 @@ import { btn as textBtn, icon as uiIcon } from './channel-chrome.js'; // the hou
 import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): the CPU priority the conversation started at
 import { mountMayUse } from './may-use-section.js'; // unit what-it-may-use: «What it may use» — every door, by what (GET /api/may-use)
 import { switchModel as filesSwitchModel, restartDoorWords } from './file-checkpoints-words.js'; // PURE (row B-437e U1): «Rewinding files», the switch's words
+import { keptAccountOf } from './stopped-why.js'; // r11158: the account a bound conversation's row names (its holder)
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 
 /** 2026-09-27: how many browser sessions a conversation has, per ask (the window re-renders on every broadcast, so the
@@ -430,6 +431,10 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     }
     acctSel.value = [...acctSel.options].some(o => o.value === (savedCfg.account || '')) ? (savedCfg.account || '') : '';
     acctSel.onchange = () => sidebar.setSessionConfig?.(s, { ...(sidebar.getSessionConfig?.(s) || {}), account: acctSel.value });
+    // r11158 hunt: an ACCOUNT-BOUND conversation resumes on the account that HOLDS it (resumeAccountOf: the row first) — the line states
+    // that account and is not a choice (a saved pick there is not used); Switch billing moves it
+    const heldBy = accountBound(sbe) && !rHost ? keptAccountOf(sidebar._allSessions, sbe, s.backendSessionId || s.sessionId) : undefined;
+    if (heldBy && [...acctSel.options].some(o => o.value === heldBy && !o.disabled)) { acctSel.value = heldBy; acctSel.disabled = true; acctSel.dataset.heldBy = heldBy; acctSel.title = t('Its files are under this account, so it resumes there. Switch billing moves it.'); }
     acctRow.appendChild(acctSel);
     // B-8703 unit 2 (主开发 r700): an account whose long-lived token EXPIRED (oatDeadFor, the billing menu's own verdict) is a disabled
     // option (its tooltip says so) — the door is a

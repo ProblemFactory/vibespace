@@ -882,6 +882,33 @@ console.log('⑰ 主开发 r7659 — the floor at the fire on the steady clock; 
   ok('CONTROL ⑰ (r7659 (5)): without the fallback the first turn\'s end reads at once, inside that reading\'s floor', cdr.runs === 2, JSON.stringify(cdr));
 }
 
+console.log('⑯ A MOVE YIELDS THE READ (B-4373 slice 1a, 主开发 r10992 Q3 / r11128 M4): while a move off or onto an account RUNS, no usage read of it runs — the road\'s and the door\'s own default fences, against a real judge holding a move');
+{
+  const CHm = require(path.join(REPO, 'src/server/conversation-holders.js'));
+  const CMm = require(path.join(REPO, 'src/server/conversation-move.js'));
+  const moveData = path.join(ROOT, 'move-data'); fs.mkdirSync(moveData, { recursive: true });
+  CHm.configure({ dataDir: moveData, writer: null, log: { log() { }, warn() { }, error() { } } });
+  const X = mkAcct('Moving off'), Y = mkAcct('Moving onto');
+  let release = null; const gate = new Promise((r) => { release = r; });
+  let asked = false;
+  const J = CMm.configure({ dataDir: moveData, accounts: am, activeSessions: new Map(), log: { log() { }, warn() { }, error() { } },
+    heldNow: async () => ({ accountId: X.id }), inFlight: () => false, keptOf: async () => null, follow: async () => true, stat: async () => ({}),
+    run: async () => { asked = true; await gate; return { started: true, code: 0, stdout: JSON.stringify({ ok: false, code: 'side-file', said: 'a file beside its database', under: 'none' }) + '\n' }; } });
+  const moving = J.move({ backend: 'antigravity', id: 'f0f0f0f0-0000-4000-8000-000000000001', to: Y.id });
+  for (let i = 0; i < 200 && !asked; i++) await new Promise((r) => setImmediate(r));
+  ok('a move of a conversation off X RUNS (its check is in flight): the judge names X and Y as running', asked === true && J.runningWith(X.id) === true && J.runningWith(Y.id) === true);
+  door = mkDoor();   // the door with its DEFAULT fence (the judge's runningWith)
+  const road = mkRoad(), s = sess(X);
+  const before = runsOf(X);
+  await turn(road, s);
+  await pass_(FLOOR + MARGIN + 60e3);   // any read owed by that turn falls due
+  ok('while the move runs, NO usage read of X ran — the owed read yields (or the door refuses it by name), nothing is read across a move', runsOf(X) === before, { runs: runsOf(X) - before, said: logs.slice(-4) });
+  const refused = await door.read(X.id, { person: true });
+  ok('…a person\'s read of X is refused by name while the move runs (account-moving)', !!refused && refused.code === 'account-moving', refused);
+  release(); await moving;
+  ok('the move ended (refused by its check): the fence lifts with it — runningWith names neither account', J.runningWith(X.id) === false && J.runningWith(Y.id) === false);
+}
+
 fs.rmSync(ROOT, { recursive: true, force: true });
 console.log(fail ? `${pass} passed, ${fail} failed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

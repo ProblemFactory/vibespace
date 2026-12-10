@@ -141,34 +141,85 @@ function childrenOf(st, id) {
   return { ok: true, ids: out };
 }
 
-/** the checks every mode runs first, over the WHOLE move set (the conversation and its children) */
+/** R7 (主开发 r11128): a conversation whose OWN index row names a parent is a SUB-AGENT — moved alone it is lost to its parent.
+ *  → { id, title } of the parent | null (no row, no parent). An index that cannot be read is childrenOf's refusal, said first. */
+function parentOf(st, id) {
+  const idx = path.join(st.cli, INDEX), s = lst(idx);
+  if (!s || s.error || s.isSymbolicLink() || !s.isFile()) return null;
+  const SQL = sqlite();
+  if (!SQL) return null;
+  let db = null;
+  try {
+    db = new SQL.DatabaseSync(idx, { readOnly: true });
+    const r = db.prepare('SELECT parent_conversation_id FROM conversation_summaries WHERE conversation_id = ?').get(id);
+    const p = String((r && r.parent_conversation_id) || '').toLowerCase();
+    if (!ID_RE.test(p)) return null;
+    const t = db.prepare('SELECT title FROM conversation_summaries WHERE conversation_id = ?').get(p);
+    return { id: p, title: String((t && t.title) || '').replace(/\s+/g, ' ').trim().slice(0, 80) };
+  } catch { return null; }
+  finally { try { if (db) db.close(); } catch { } }
+}
+
+/** WHERE ONE MEMBER OF THE MOVE STANDS (主开发 r11128 M2 / M3), from what each store holds of it:
+ *   'source' — under the source alone · 'absent' — nowhere · 'moved' — under the target alone
+ *   'half'   — THIS MOVE's OWN CUT: our order is each brain by rename, then its database by a link and the unlink of the old name, so a
+ *              cut leaves the brain over with the database still under the source, or the database linked under both (ONE file)
+ *   'two'    — TWO COPIES: a brain under both stores, or a database under both as two different files
+ *   'foreign'— what our order never leaves: the database over without its brain (a hand act, an older split) */
+function stateOf(s, t) {
+  const sameDb = !!(s.db && t.db && s.db.ino === t.db.ino && s.db.dev === t.db.dev);
+  if ((s.br && t.br) || (s.db && t.db && !sameDb)) return 'two';
+  const anyS = !!(s.db || s.br), anyT = !!(t.db || t.br);
+  if (!anyT) return anyS ? 'source' : 'absent';
+  if (!anyS) return 'moved';
+  if (t.br && !s.br) return 'half';
+  if (sameDb && !s.br && !t.br) return 'half';
+  return 'foreign';
+}
+/** what stands under the target, over the whole set → { under: 'none' | 'this' | 'other', thisToo, where: { state: count } }:
+ *  'this' — only this move's own acts stand there; 'other' — something our order never leaves (two copies, a foreign split) */
+function underOf(set) {
+  const where = {};
+  for (const x of set) where[x.state] = (where[x.state] || 0) + 1;
+  const mine = set.some((x) => x.state === 'moved' || x.state === 'half');
+  const other = set.some((x) => x.state === 'two' || x.state === 'foreign');
+  return { under: other ? 'other' : mine ? 'this' : 'none', thisToo: other && mine, where };
+}
+
+/** the checks every mode runs first, over the WHOLE move set (the conversation and its children); every answer says `under` */
 function check(a) {
+  const unknown = (r) => ({ ...r, under: 'unknown' });
   const id = String(a.id || '').toLowerCase();
-  if (!ID_RE.test(id)) return no('not-an-id', 'not a conversation id');
-  if (!a.from || !a.to || String(a.from.account) === String(a.to.account)) return no('not-a-pair', 'the move needs two different accounts');
+  if (!ID_RE.test(id)) return unknown(no('not-an-id', 'not a conversation id'));
+  if (!a.from || !a.to || String(a.from.account) === String(a.to.account)) return unknown(no('not-a-pair', 'the move needs two different accounts'));
   const src = storeOf(a.from, a.mark), dst = storeOf(a.to, a.mark, { forTarget: true });
-  if (!src.ok) return src;
-  if (!dst.ok) return dst;
+  if (!src.ok) return unknown(src);
+  if (!dst.ok) return unknown(dst);
   const ch = childrenOf(src, id);
-  if (!ch.ok) return ch;
+  if (!ch.ok) return unknown(ch);
   const set = [], side = [];
   for (const cid of [...ch.ids, id]) {   // the children first: the parent's database is the LAST name to move (the commit point)
     const s = presentIn(src, cid), t = presentIn(dst, cid);
-    for (const x of [s.db, s.br, t.db, t.br]) if (x && x.error) return no('io', `a file of the conversation could not be read (${x.error})`);
-    if ([s.db, s.br, t.db, t.br].some((x) => x && x.isSymbolicLink())) return no('link', 'a file of the conversation is a link');
+    for (const x of [s.db, s.br, t.db, t.br]) if (x && x.error) return unknown(no('io', `a file of the conversation could not be read (${x.error})`));
+    if ([s.db, s.br, t.db, t.br].some((x) => x && x.isSymbolicLink())) return unknown(no('link', 'a file of the conversation is a link'));
     side.push(...s.side, ...t.side);
-    if (cid !== id && !s.db && !s.br && !t.db && !t.br) continue;   // a child row whose files stand nowhere: nothing of it to carry
-    set.push({ id: cid, s, t });
+    const state = stateOf(s, t);
+    if (cid !== id && state === 'absent') continue;   // a child row whose files stand nowhere: nothing of it to carry
+    set.push({ id: cid, s, t, state });
   }
-  // r11011 (4): a file beside a database (the vendor's journal) — whether a program holds it or not, NOT MOVED (the judge names the act that clears it)
-  if (side.length) return no('side-file', 'a file beside its database (the program\'s journal) is left from its last run', { found: side.slice(0, 8) });
+  const u = underOf(set);
+  const parent = parentOf(src, id);
+  if (parent) return { ...no('is-sub-agent', 'it is a sub-agent of another conversation', { parent }), ...u };
+  // r11011 (4): a file beside a database (the vendor's journal) — whether a program holds it or not, NOT MOVED
+  if (side.length) return { ...no('side-file', 'a file beside its database (the program\'s journal) is left from its last run', { found: side.slice(0, 8) }), ...u };
   const dS = devOf(src.cli), dT = devOf(dst.cli);
-  if (dS == null || dT == null || dS !== dT) return no('different-storage', 'the two accounts\' stores are on different storage, so nothing is copied or moved');
-  return { ok: true, id, src, dst, set, children: set.length - 1 };
+  if (dS == null || dT == null || dS !== dT) return { ...no('different-storage', 'the two accounts\' stores are on different storage, so nothing is copied or moved'), ...u };
+  return { ok: true, id, src, dst, set, children: set.length - 1, ...u };
 }
 
 function moveFrom(c) {
   const { src, dst, set } = c;
+  const cut = (code, said) => no(code, said, { step: 'move', under: 'this' });
   try {
     for (const d of [dst.cli, dst.conv, dst.brain]) { if (!lst(d)) fs.mkdirSync(d, { mode: 0o700 }); }
     for (const x of set) {   // each conversation of the set: its brain by rename, its database LAST by a link and then the unlink of the old name
@@ -179,22 +230,22 @@ function moveFrom(c) {
       if (S && !T) { fs.linkSync(sd, td); fs.unlinkSync(sd); }
       else if (S && T) {
         if (S.ino === T.ino && S.dev === T.dev) fs.unlinkSync(sd);   // a move cut between its link and its unlink: the same file
-        else return no('two-copies', 'both accounts hold a different copy of the conversation; nothing was removed', { step: 'move' });
+        else return cut('two-copies', 'both accounts hold a different copy of the conversation; nothing more was moved');   // M3 keeps this unreachable: refused before any rename
       }
     }
     for (const d of [src.conv, src.brain, dst.conv, dst.brain]) syncDir(d);
-  } catch (e) { return no('io', `the move stopped (${(e && e.code) || 'EIO'}); the record keeps it moving and the next try goes on`, { step: 'move' }); }
+  } catch (e) { return cut('io', `the move stopped (${(e && e.code) || 'EIO'}); the record keeps it moving and the next press goes on`); }
   for (const x of set) {
     const end = presentIn(dst, x.id), left = presentIn(src, x.id);
-    if (left.db || left.br || (x.s.db || x.t.db ? !end.db : false)) return no('io', 'the files are not whole under the target after the move', { step: 'verify' });
+    if (left.db || left.br || ((x.s.db || x.t.db) && !end.db)) return no('io', 'the files are not whole under the target after the move', { step: 'verify', under: 'this' });
   }
-  return { ok: true, moved: true, children: c.children };
+  return { ok: true, moved: true, children: c.children, under: 'this' };
 }
 
 function main() {
   const mode = String(process.argv[2] || '').toUpperCase();
   let a = null; try { a = JSON.parse(process.argv[3] || '{}'); } catch { a = null; }
-  if (!a) return say(no('bad-args', 'the hand-over was not told what to do'));
+  if (!a) return say({ ...no('bad-args', 'the hand-over was not told what to do'), under: 'unknown' });
   if (mode === 'WHERE') {
     const id = String(a.id || '').toLowerCase();
     if (!ID_RE.test(id)) return say(no('not-an-id', 'not a conversation id'));
@@ -207,26 +258,28 @@ function main() {
     }
     return say({ ok: true, mode, held, unread });
   }
+  if (!['CHECK', 'MOVE', 'FINISH'].includes(mode)) return say({ ...no('bad-mode', 'not a mode of the hand-over'), under: 'unknown' });
   const c = check(a);
-  if (!c.ok) return say({ ...c, mode, under: 'unknown' });
-  const startedUnder = c.set.some((x) => x.t.db || x.t.br);   // anything of the set already under the target: FINISH goes forward only
+  if (!c.ok) return say({ ...c, mode });
   const parent = c.set[c.set.length - 1];
-  if (mode === 'CHECK') {
-    if (startedUnder) return say({ ...no('target-holds', 'the other account already holds files of this conversation'), mode, under: 'some' });
-    if (!parent.s.db || !parent.s.db.isFile()) return say({ ...no('no-database', 'the account holds no database of this conversation'), mode, under: 'none' });
-    return say({ ok: true, mode, children: c.children });
-  }
-  if (mode === 'MOVE' || mode === 'FINISH') {
-    if (mode === 'MOVE' && startedUnder) return say({ ...no('target-holds', 'the other account already holds files of this conversation'), mode, under: 'some' });
-    // r11084: FINISH settles a cut move by its OWN direction — FORWARD once anything of it stands under the target, BACK (nothing moved) where nothing does
-    if (mode === 'FINISH' && !startedUnder) return say({ ...no('not-started', 'nothing of it stands under the target: it goes back to its account'), mode, under: 'none' });
-    if (!startedUnder && (!parent.s.db || !parent.s.db.isFile())) return say({ ...no('no-database', 'the account holds no database of this conversation'), mode, under: 'none' });
+  const where = { under: c.under, thisToo: c.thisToo, where: c.where };
+  if (mode === 'CHECK' || mode === 'MOVE') {
+    // a first run: ANYTHING of the set under the target is not this move's (r11128 M1 / M3) — refused, nothing touched
+    if (c.under !== 'none') return say({ ...no('target-holds', 'the other account already holds files of this conversation'), mode, ...where, under: 'other' });
+    if (!parent.s.db || !parent.s.db.isFile()) return say({ ...no('no-database', 'the account holds no database of this conversation'), mode, ...where });
+    if (mode === 'CHECK') return say({ ok: true, mode, children: c.children, ...where });
     const g = gate(a.ids, a.waitMs);
-    if (!g.ok) return say({ ...g, mode, under: startedUnder ? 'some' : 'none' });
-    if (c.set.every((x) => !x.s.db && !x.s.br) && parent.t.db) return say({ ok: true, mode, moved: true, already: true, children: c.children });   // FINISH: it had landed
-    return say({ ...moveFrom(c), mode, under: startedUnder ? 'some' : 'none' });
+    if (!g.ok) return say({ ...g, mode, ...where });
+    return say({ ...moveFrom(c), mode });
   }
-  return say(no('bad-mode', 'not a mode of the hand-over'));
+  // FINISH (主开发 r11084 / r11128): by the ROW's own direction — two copies or a foreign split refused BEFORE any rename (M3); nothing of
+  // this move under the target ⇒ nothing moved (`not-started`: the row goes back); else the same gate, then FORWARD
+  if (c.under === 'other') return say({ ...no('two-copies', 'both accounts hold part of this conversation as two copies (or a split this move never makes), so nothing was moved'), mode, ...where, under: c.thisToo ? 'this' : 'other' });
+  if (c.under === 'none') return say({ ...no('not-started', 'nothing of it stands under the target: it goes back to its account'), mode, ...where });
+  const g = gate(a.ids, a.waitMs);
+  if (!g.ok) return say({ ...g, mode, ...where });
+  if (c.set.every((x) => x.state === 'moved' || x.state === 'absent')) return say({ ok: true, mode, moved: true, already: true, children: c.children, ...where });
+  return say({ ...moveFrom(c), mode });
 }
 if (require.main === module) main();
-module.exports = { check, childrenOf, storeOf, presentIn, alive, ID_RE, STORE };
+module.exports = { check, childrenOf, parentOf, stateOf, underOf, storeOf, presentIn, alive, ID_RE, STORE };

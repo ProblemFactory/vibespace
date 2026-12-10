@@ -1,7 +1,7 @@
 import { Resizer } from './resizer.js';
 import { agoText, escHtml, createPopover, hostStateChip, sessionMatchesFilter, showContextMenu, showToast } from './utils.js';
 import { t as tr } from './i18n.js';
-import { BACKEND_META, createAgentKindIcon, createBackendIcon, getAgentKindMeta, getBackendMeta, getSessionKey, AGENT_KIND_FILTER_KEY, agentKindFilterAtLoad, passesAgentKindFilter, agentKindsIn } from './agent-meta.js';
+import { BACKEND_META, createAgentKindIcon, createBackendIcon, getAgentKindMeta, getBackendMeta, getSessionKey, AGENT_KIND_FILTER_KEY, agentKindFilterAtLoad, passesAgentKindFilter, agentKindsIn, accountBound } from './agent-meta.js';
 import { installSidebarState } from './sidebar-state.js';
 import { installSidebarRender } from './sidebar-render.js';
 import { installSidebarRenderMobile } from './sidebar-render-mobile.js';
@@ -1163,6 +1163,11 @@ class Sidebar {
     return sid;
   }
 
+  /** THE LIST READ AGAIN NOW (B-4373 slice 1a: a conversation moved to another account — its row names the new one at once, never at the
+   *  next 5 s / 30 s tick); the callers that asked for it (session-lifecycle's move door, app.js's `conversation-moved`, chat-view's
+   *  incomplete-identity resume) called a method that did not exist: their read waited for the poll. One timer chain: the tick is replaced */
+  refresh() { clearTimeout(this._pollTimer); return this._poll(); }
+
   async _poll() {
     // Hidden tab: skip the fetch + merge entirely (each poll costs a server
     // discovery scan and, with thousands of sessions, a client-side merge +
@@ -1280,6 +1285,10 @@ class Sidebar {
         // LIVE_SESSION_FACTS): billing identity, the agent's TodoWrite pill,
         // the transport chip, the response style and the worktree badge/path.
         ...liveSessionFacts(wm),
+        // B-4373 slice 1a (lane bl-accounts): a STOPPED row of an ACCOUNT-BOUND harness keeps the account its list row names (the holder
+        // record over the old index — routes/sessions holderOver). The live facts above blank it for a row with no live session, so the
+        // page's Resume (stopped-why keptAccountOf) stated no account — or a stale saved pick — and the switcher ticked the saved pick
+        ...(!wm && accountBound(s.backend) && typeof s.accountId === 'string' && s.accountId ? { accountId: s.accountId } : {}),
         // the CLI's title: the live fact (the newest) else the transcript's (discovery) — an absent live row must not blank it
         cliTitle: wm?.cliTitle || s.cliTitle || null,
       };
@@ -1373,7 +1382,8 @@ class Sidebar {
     // `_merge()` but not this digest cannot repaint the card that draws it.
     // The suffix is DERIVED from LIVE_SESSION_FACTS so the drift guard covers
     // the render gate too — a new payload key must choose gate-or-carry there.
-    const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}${liveFactsDigestPart(s)}`).sort());
+    // r11158 hunt: `moving` (a stopped row whose move is not finished — the card's «Move not finished» line) gates the render too
+    const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}:${s.moving === true ? 'moving' : ''}${liveFactsDigestPart(s)}`).sort());
     if (digest === this._sessionDigest) return;
     this._sessionDigest = digest;
     this._updateBackendFilterBtn(document.getElementById('backend-filter'));
