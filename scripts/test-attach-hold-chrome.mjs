@@ -49,6 +49,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 2 (主开发 r11064, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 2 (主开发 r11064, lane bl-ci): the start's own temp folder
+// B-1279 slice 2 (主开发 r11064, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-attach-hold-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
@@ -125,7 +130,8 @@ const holdHub = (sid) => fs.appendFileSync(HOLD_FILE, sid + '\n');
 const releaseHub = (sid) => fs.writeFileSync(HOLD_FILE, fs.readFileSync(HOLD_FILE, 'utf8').split('\n').filter((x) => x && x !== sid).map((x) => x + '\n').join(''));
 const doorOf = (sid, sinceMs) => fs.readFileSync(DOOR_FILE, 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')).filter((x) => x[0] === sid && Number(x[2]) >= sinceMs);
 const hub = startHub({ root, tree: wt, port: PORT, nodeArgs: ['--import', HUB_HOLD], env: { VS_ATTACH_HOLD_FILE: HOLD_FILE, VS_ATTACH_DOOR_FILE: DOOR_FILE, ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') } });
-const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${chromeRoot}`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
+// B-1279 slice 2 (主开发 r11064, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
+const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${chromeRoot}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
 process.on('exit', () => { try { client.kill('SIGKILL'); } catch { } try { fs.rmSync(chromeRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } });
 
 // THE PAGE's WITNESSES: every create, attach and chat send the page makes; every `attached` it hears, and whether the view
