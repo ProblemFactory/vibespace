@@ -894,6 +894,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
     let gap = null, refused = null, unreadable = null;
     try { gap = withMark(await jsonlGapInfoAsync(fp, ceil, { always }), r.sessionId, mark); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
+    // r11050 Q2: the older pages say the same cause as the window's load — a copy here while its machine's note says «replaced» is the
+    // old file's copy: every answer that carries the gap carries the word
+    if (gap && unanswered === 'replaced') gap = { ...gap, copy: 'replaced' };
     return { gap, fp, hostFetchError, ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
   }
 
