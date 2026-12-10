@@ -1171,9 +1171,24 @@ if (!CHROME) {
         out.layersAfterClick = w.content.querySelectorAll('.perm-rules .perm-layer').length;
         out.labelAfterClick = (btnOf() || {}).textContent || '';
         out.readsAfterClick = out.reads;
+        // 主开发 r11183 — THE WINDOW'S OWN LAW FIRST (r10600, records 3665 / 3666): a broadcast that moves NOTHING the window shows
+        // draws nothing and reads nothing — the body stands as it is (its sentinel stays), no read. Its red is the pin below: the
+        // same sentinel, the same broadcast, once a field the window shows has moved, is gone
+        const quiet = document.createElement('i');
+        quiet.id = 'pr-rerender-quiet';
+        w.content.querySelector('.session-props > .task-detail-body').appendChild(quiet);
+        ${relayBroadcastJs(`{ type: 'active-sessions', sessions: [] }`, "window.app.ws.globalHandlers")}
+        await sleep(900);                                   // past the 300ms trailing-edge debounce (a draw would have come by then)
+        out.quietSentinelStays = !!w.content.querySelector('#pr-rerender-quiet');
+        out.layersAfterQuiet = w.content.querySelectorAll('.perm-rules .perm-layer').length;
+        out.readsAfterQuiet = out.reads;
+        try { document.getElementById('pr-rerender-quiet').remove(); } catch (e) { }
         const sentinel = document.createElement('i');
         sentinel.id = 'pr-rerender-sentinel';
         w.content.querySelector('.session-props > .task-detail-body').appendChild(sentinel);   // the body is what a render rebuilds (lane session-props-scroll)
+        // r11183: THE PIN STAYS A MEASUREMENT — the broadcast MOVES something the window shows: the conversation's NAME (never the
+        // question the tree answers — its backend, cwd, host), so the body is truly drawn again and the tree must survive that draw
+        s.name = 'perm-rules rerender probe (renamed)';
         // byte-identical to WsManager's own dispatch (src/lib/ws.js onmessage)
         ${relayBroadcastJs(`{ type: 'active-sessions', sessions: [] }`, "window.app.ws.globalHandlers")}
         await sleep(900);                                   // past the 300ms trailing-edge debounce
@@ -1199,7 +1214,9 @@ if (!CHROME) {
       }
       return out;
     })()`);
-    check('375×667 RE-RENDER PIN: an active-sessions broadcast really rebuilt the body (the sentinel is gone) — so the next assert is a measurement, not a no-op',
+    check('375×667 THE WINDOW\'S OWN LAW (r10600, records 3665 / 3666): an active-sessions broadcast that moves NOTHING the window shows draws nothing and reads nothing — the body stands (its sentinel stays), the tree as it was, no read',
+      !rerender.error && rerender.layersAfterClick >= 1 && rerender.quietSentinelStays === true && rerender.layersAfterQuiet === rerender.layersAfterClick && rerender.readsAfterQuiet === rerender.readsAfterClick, JSON.stringify(rerender));
+    check('375×667 RE-RENDER PIN: an active-sessions broadcast that MOVES what the window shows (the conversation\'s name) really rebuilt the body (the sentinel is gone) — so the next assert is a measurement, not a no-op (and the law above its red: the same sentinel, gone once a shown field moved)',
       !rerender.error && rerender.layersAfterClick >= 1 && rerender.sentinelSurvived === false, JSON.stringify(rerender));
     check('375×667 RE-RENDER PIN: …and the loaded tree SURVIVES it, layer-for-layer, with the button still saying "Reload rules"',
       !rerender.error && rerender.layersAfterBroadcast === rerender.layersAfterClick && rerender.rulesAfterBroadcast >= 3
@@ -1209,6 +1226,46 @@ if (!CHROME) {
     check('NEGATIVE CONTROL: change the question (the session\'s cwd) and the held tree is DROPPED back to "Show rules…" — a tree answers ONE query, and nothing re-fetches on its own',
       !rerender.error && rerender.layersAfterCwdChange === 0 && gateOf(/Show rules/.test(rerender.labelAfterCwdChange || ''))
       && rerender.readsAfterCwdChange === 1, JSON.stringify(rerender));
+
+    // r11183 — THE PIN'S RED: the same real redraw (a shown field moved) WITHOUT the held record loses the tree — the survival above is
+    // the held record's (winInfo._permRulesLoaded), never the luck of a draw that did not happen
+    const rerenderRed = await evaljs(`(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelectorAll('.modal-overlay, #perm-rules-dialog, #local-oracle-dialog').forEach((e) => e.remove());
+      const out = { made: [], reads: 0 };
+      const realFetch = window.fetch;
+      window.fetch = function (u) { try { if (String(u).includes('/api/permission-rules')) out.reads++; } catch (e) { } return realFetch.apply(this, arguments); };
+      try {
+        const s = { sessionId: 'pr-rerender-red', webuiId: 'pr-rerender-red', backend: 'claude', mode: 'chat',
+                    cwd: '/tmp', name: 'perm-rules rerender red', status: 'live' };
+        const w = window.app.openSessionProps(s);
+        if (!w) return { error: 'openSessionProps returned nothing' };
+        out.made.push(w.id);
+        const btn = [...w.content.querySelectorAll('button')].find((b) => /Show rules|Reload rules/.test(b.textContent));
+        if (!btn) return { error: 'no rules button' };
+        btn.click();
+        for (let i = 0; i < 80; i++) { if (w.content.querySelector('.perm-rules .perm-layer')) break; await sleep(150); }
+        out.layersAfterClick = w.content.querySelectorAll('.perm-rules .perm-layer').length;
+        out.held = !!w._permRulesLoaded;
+        w._permRulesLoaded = null;                          // THE RED: the held record dropped
+        const sentinel = document.createElement('i');
+        sentinel.id = 'pr-rerender-red-sentinel';
+        w.content.querySelector('.session-props > .task-detail-body').appendChild(sentinel);
+        s.name = 'perm-rules rerender red (renamed)';
+        ${relayBroadcastJs(`{ type: 'active-sessions', sessions: [] }`, "window.app.ws.globalHandlers")}
+        await sleep(900);
+        out.sentinelGone = !w.content.querySelector('#pr-rerender-red-sentinel');
+        out.layersWithoutHeld = w.content.querySelectorAll('.perm-rules .perm-layer').length;
+        out.readsAfter = out.reads;
+      } finally {
+        window.fetch = realFetch;
+        try { document.getElementById('pr-rerender-red-sentinel').remove(); } catch (e) { }
+        for (const id of out.made) { try { window.app.wm.closeWindow(id); } catch (e) { } }
+      }
+      return out;
+    })()`);
+    check('RED CONTROL (the pin): the same real redraw (the name moved, the sentinel gone) WITHOUT the held record loses the tree — so «the tree survives» above is the held record\'s, a measurement',
+      !rerenderRed.error && rerenderRed.layersAfterClick >= 1 && gateOf(rerenderRed.held) && gateOf(rerenderRed.sentinelGone) && rerenderRed.layersWithoutHeld === 0 && rerenderRed.readsAfter === 1, JSON.stringify(rerenderRed));
 
     // A broadcast landing WHILE the read is in flight detaches the tree, and
     // loadInto correctly refuses to paint a detached node — so the answer
@@ -1236,20 +1293,29 @@ if (!CHROME) {
         if (!btn) return { error: 'no rules button' };
         btn.click();
         await sleep(150);                                   // still reading
+        // r11183: the body is drawn again HERE because this broadcast MOVES what the window shows (the conversation's name) — an
+        // unmoved one draws nothing (the window's own law), and «detached mid-flight» would then read a tree merely not yet painted
+        const sentinel = document.createElement('i');
+        sentinel.id = 'pr-inflight-sentinel';
+        w.content.querySelector('.session-props > .task-detail-body').appendChild(sentinel);
+        s.name = 'perm-rules inflight probe (renamed)';
         ${relayBroadcastJs(`{ type: 'active-sessions', sessions: [] }`, "window.app.ws.globalHandlers")}
         await sleep(500);                                   // the rebuild happened mid-flight
+        out.redrawnMidFlight = !w.content.querySelector('#pr-inflight-sentinel');
+        out.readsMidFlight = out.reads;
         out.detachedMidFlight = w.content.querySelectorAll('.perm-rules .perm-layer').length === 0;
         for (let i = 0; i < 80; i++) { if (w.content.querySelector('.perm-rules .perm-layer')) break; await sleep(150); }
         out.layers = w.content.querySelectorAll('.perm-rules .perm-layer').length;
         out.label = (btnOf() || {}).textContent || '';
       } finally {
         window.fetch = realFetch;
+        try { document.getElementById('pr-inflight-sentinel').remove(); } catch (e) { }
         for (const id of out.made) { try { window.app.wm.closeWindow(id); } catch (e) { } }
       }
       return out;
     })()`);
-    check('375×667 RE-RENDER PIN: a broadcast DURING the read does not lose the answer — it lands on the rebuilt section, from the held record, with no second fetch',
-      !inflight.error && inflight.detachedMidFlight === true && inflight.layers >= 1
+    check('375×667 RE-RENDER PIN: a broadcast DURING the read (it moves the name: the body IS drawn again mid-flight, its sentinel gone, the read still out) does not lose the answer — it lands on the rebuilt section, from the held record, with no second fetch',
+      !inflight.error && gateOf(inflight.redrawnMidFlight) && inflight.readsMidFlight === 1 && inflight.detachedMidFlight === true && inflight.layers >= 1
       && gateOf(/Reload rules/.test(inflight.label || '')) && inflight.reads === 1, JSON.stringify(inflight));
 
     try { ws.close(); } catch { }
