@@ -3861,6 +3861,20 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
             messageList: list, onQueueChipClick: () => {}, getQueueCaps: () => ({ queue: true, steer: true, queueOps: true }) });
           for (const m of msgs) { const el = r.renderUserMsg(m); if (el) list.appendChild(el); }
           const bubbles = [...list.querySelectorAll(':scope > .chat-msg')];
+          // B-f3d9 U3 (record 3656, 主开发 r10543 line 4): A FRAME's CARD WEARS ITS QUEUE STATE FROM ITS FIRST DRAW — a state mark only, no
+          // press, no acts (src/lib/chat-renderers.js _frameChip, applyQueueChip: the card's own originKind 'peer-message'). The leg judges
+          // EACH bubble by its kind (主开发 r11176), never the list's whole count: a «You» bubble wears exactly one Steered chip, the
+          // person's; a frame card exactly one chip of the frame's kind, which cannot be pressed and carries no acts
+          const judge = (root) => {
+            const you = [...root.querySelectorAll(':scope > .chat-msg-user')], frames = [...root.querySelectorAll(':scope > .chat-peer-message')];
+            const chipsOf = (b) => [...b.querySelectorAll('.chat-queue-chip')];
+            const youOk = you.filter((b) => { const c = chipsOf(b); return c.length === 1 && c[0].dataset.queueState === 'steered' && !c[0].classList.contains('chat-queue-chip-frame') && /Steered/.test(c[0].textContent || ''); }).length;
+            const frameOk = frames.filter((b) => { const c = chipsOf(b); return c.length === 1 && c[0].classList.contains('chat-queue-chip-frame') && c[0].dataset.queueState === 'steered' && c[0].disabled === true && typeof c[0].onclick !== 'function' && !b.querySelector('.chat-undelivered-acts'); }).length;
+            return { you: you.length, youOk, frames: frames.length, frameOk, ok: you.length === 10 && frames.length === 2 && youOk === 10 && frameOk === 2 };
+          };
+          // its reds, PLANTED in a copy of the drawn list (the drawn list itself untouched)
+          const planted = (fn) => { const c = list.cloneNode(true); fn(c); return judge(c); };
+          const chipIn = (c, kind) => c.querySelector(':scope > ' + kind + ' .chat-queue-chip');
           return {
             bubbles: bubbles.length,
             plain: list.querySelectorAll(':scope > .chat-msg-user').length,
@@ -3871,6 +3885,13 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
             texts: bubbles.map((b) => (b.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 40)),
             bodies: bubbles.map((b) => (b.textContent || '').replace(/\\s+/g, ' ').trim()),
             visible: bubbles.filter((b) => getComputedStyle(b).display !== 'none').length,
+            judged: judge(list),
+            reds: {
+              youNone: planted((c) => chipIn(c, '.chat-msg-user').remove()),
+              youTwo: planted((c) => { const x = chipIn(c, '.chat-msg-user'); x.parentElement.appendChild(x.cloneNode(true)); }),
+              frameNone: planted((c) => chipIn(c, '.chat-peer-message').remove()),
+              framePressed: planted((c) => { const x = chipIn(c, '.chat-peer-message'); x.disabled = false; x.onclick = () => {}; }),
+            },
           };
         })()`);
         ok(`BROWSER: twelve steered messages are twelve bubbles on screen (${out?.bubbles})`, !!out && out.bubbles === 12, JSON.stringify(out?.texts));
@@ -3881,7 +3902,10 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
         // body — the two agent-to-agent items sit in their queue positions too
         ok('and they are in queue order (peer cards included, read from the body under their sender head)',
           verdictOf(out.bodies.every((t2, i) => t2.includes(`steered message ${i + 1} `))), JSON.stringify(out.texts));
-        ok(`every "You" bubble wears exactly one Steered chip (${out.chips}/${out.steeredChips}, "${out.chipText}")`, out.chips === 10 && out.steeredChips === 10 && verdictOf(/Steered/.test(out.chipText)));
+        ok(`every "You" bubble wears exactly one Steered chip, the person's (${out.judged.youOk}/${out.judged.you}); each agent-to-agent card exactly one chip of the frame's kind — a state mark: no press, no acts (${out.judged.frameOk}/${out.judged.frames}; B-f3d9 U3, record 3656: a frame's card wears its queue state from its first draw) — "${out.chipText}"`,
+          gateOf(out.judged.you === 10 && out.judged.frames === 2) && verdictOf(out.judged.ok && /Steered/.test(out.chipText)), JSON.stringify(out.judged));
+        ok(`RED, both ways, each planted in a copy of the drawn list: a "You" bubble with no chip (${!out.reds.youNone.ok}) or with two (${!out.reds.youTwo.ok}); a frame card with no chip (${!out.reds.frameNone.ok}) or with one that can be pressed (${!out.reds.framePressed.ok})`,
+          verdictOf(!out.reds.youNone.ok && !out.reds.youTwo.ok && !out.reds.frameNone.ok && !out.reds.framePressed.ok), JSON.stringify(out.reds));
       } catch (e) {
         ok('the ⑨ browser leg ran', false, String(e.message || e).slice(0, 300));
       } finally {
