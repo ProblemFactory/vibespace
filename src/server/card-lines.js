@@ -175,6 +175,7 @@ const REKEY_HOLDERS = [
   row('store', 'a bookmark', 'cannot', 'bookmarks.json keeps folders (paths), never a card'),
   row('store', 'a message\'s meta row', 'cannot', 'a billing row is by its request id (an agent\'s message): a typed message has none'),
   row('store', 'an artifact row', 'cannot', 'its lastId is the op that moved it (a tool call\'s own id), never a typed message\'s'),
+  row('store', 'the rewind\'s kept-lines record', 'not-moved', 'a line a files rewind kept (src/server/rewind-kept-door.js) is keyed by its PRESS; it keeps the card\'s id (msgId, from the page\'s ask) seven days and is sent to every page, but NO reader reads that id today — the line\'s words read the message\'s time (msgAt) — so a stale id is met by no person; not moved (a write to the conversation\'s kept record)'),
   row('store', 'a draft', 'stable', 'drafts.json keeps the composer\'s text by its window, never a card id'),
 ];
 let deps = { serverSetting: null };

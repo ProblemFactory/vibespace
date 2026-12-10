@@ -309,8 +309,8 @@ try {
     // (normalizers.js, history-pass.js, session-store.js) — is a row; every row has a word of the four and its why. RED: the list without
     // one row names it
     const fieldsOf = (text, re) => { const out = new Set(); for (const m of text.matchAll(re)) out.add(m[1]); return out; };
-    const CONV = new Set([...fieldsOf(read('src/message-manager.js') + read('src/message-window.js'), /this\.([A-Za-z_][A-Za-z0-9_]*) = /g),
-      ...fieldsOf(read('src/normalizers.js') + read('src/history-pass.js') + read('src/session-store.js'), /\b(?:mm|_normalizer)\.([A-Za-z_][A-Za-z0-9_]*) = /g)]);
+    const CONV = new Set([...fieldsOf(read('src/message-manager.js') + read('src/message-window.js'), /this\.([A-Za-z_][A-Za-z0-9_]*) (?:=|\|\|=|\?\?=) /g),
+      ...fieldsOf(read('src/normalizers.js') + read('src/history-pass.js') + read('src/session-store.js'), /\b(?:mm|_normalizer)\.([A-Za-z_][A-Za-z0-9_]*) (?:=|\|\|=|\?\?=) /g)]);
     const missing = (rows) => [...CONV].filter((n) => !rows.has(n));
     const lessOne = new Set([...mmRows].filter((n) => n !== '_webuiCopies'));
     ok(CONV.size > 60 && missing(mmRows).length === 0 && H.every((r) => WORDS.has(r.word) && typeof r.why === 'string' && r.why.length > 3) && J(missing(lessOne)) === J(['_webuiCopies']),
@@ -374,6 +374,32 @@ try {
     const onGo = CL.rekeyOn();
     ok(notMoved.length >= 1 && offGo === false && onGo === true && CL.rekeyOn([]) === true && off.typed.id === off.from && !Number.isFinite(off.typed.srcLine) && ro.rekeyed === 0,
       `a census row not moved (${J(notMoved)}): the re-key waits behind history.rangeCards — off: the typed message keeps its id and no line (${ro.said || ro.placed}); on: it runs; a census with no such row: it runs`, { ro });
+    // 主开发 r11038 T1 — THE DEFAULT's SECOND HALF: a live turn with the switch OFF — the turn's other cards are placed (the scene's three:
+    // the thinking, the text, the tool call), the typed message keeps its hash id and no line, and the op carries no re-key. RED (a
+    // placing that stops when the switch is off): nothing placed
+    const liveTurn = () => {
+      const mm = createMessageManager('claude', PREFIX, { threadId: SID });
+      const ops = [];
+      mm.onOp((op) => ops.push(op));
+      mm.processLive({ type: 'user', message: { role: 'user', content: 'find the lantern' }, msgId: 'w-c9', timestamp: ts(10), _fromWebui: true });
+      mm.processLive({ type: 'frame_stamp', msg_id: 'w-c9', cli_uuid: U1 });
+      mm.processLive({ type: 'assistant', uuid: PH, message: { id: 'msg_c1', role: 'assistant', content: [{ type: 'thinking', thinking: 'where is the lantern kept' }] } });
+      mm.processLive({ type: 'assistant', uuid: PH, message: { id: 'msg_c1', role: 'assistant', content: [{ type: 'text', text: 'Looking in the shed.' }] } });
+      mm.processLive({ type: 'assistant', uuid: PH, message: { id: 'msg_c1', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_c1', name: 'Bash', input: { command: 'ls shed' } }] } });
+      mm.processLive({ type: 'user', uuid: PH, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_c1', content: 'lantern' }] } });
+      const typed = mm.messages.find((m) => m.role === 'user' && !(m.content || []).some((b) => b && b.type === 'tool_result'));
+      return { mm, ops, typed, from: typed && typed.id, session: { _normalizer: mm, backend: 'claude', backendSessionId: SID, cwd: CWD, _residentStart: { ino: st.ino, dev: st.dev, byte: byteOf(STAMP_LINE) } } };
+    };
+    const OFF = { serverSetting: () => undefined };
+    CL.wire(OFF);
+    const t1 = liveTurn(), t1n = t1.ops.length, r1 = await CL.place(t1.session), op1 = t1.ops.slice(t1n).filter((o) => o.op === 'lines');
+    const STOPS = MUT.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), '    if (a && a.rekey && !rekeyGo) continue;', '    if (!rekeyGo) continue;', 'a placing that stops when the switch is off'), 'stops-off');
+    STOPS.wire(OFF);
+    const t2 = liveTurn(), r2 = await STOPS.place(t2.session);
+    CL.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
+    ok(r1.placed === 3 && r1.rekeyed === 0 && t1.typed.id === t1.from && String(t1.from).includes(':h:') && !Number.isFinite(t1.typed.srcLine) && op1.length === 1
+       && Object.keys(op1[0].lines).length === 3 && !('rekeys' in op1[0]) && !(t1.from in op1[0].lines) && r2.placed === 0,
+      `the switch off, a live turn: its other cards placed (${r1.placed}: ${J(op1[0] && Object.values(op1[0].lines))}), the typed message keeps its hash id and no line, the op carries no re-key; RED (a placing that stops when the switch is off): ${r2.placed} placed`, { r1, r2 });
     // (e) THE PAGE's LIST IS CLOSED: every Map and Set the view makes (chat-view.js, chat-view-seek.js) is a row of REKEY_PAGE, each with a
     // word and its why. RED: the list without one row names it
     const CVS = read('src/lib/chat-view.js');

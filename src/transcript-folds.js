@@ -623,7 +623,8 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     const start = Math.max(0, Math.min(byLine, total));
     const sig = JSON.stringify([start, ks]);
     // 主开发 r10970 B3: ONE CURSOR A QUESTION (its signature), never one a file — two asks of one file never reset each other's place at a
-    // page; the oldest of KEYS_PASSES unfinished asks is let go (an ask its driver gave up)
+    // page; the oldest of KEYS_PASSES unfinished asks is let go (an ask its driver gave up). A cursor whose ask threw stays until it is
+    // evicted so (bounded at four a file)
     const KP = s.keysPass instanceof Map ? s.keysPass : (s.keysPass = new Map());
     let P = KP.get(sig);
     if (!P) { if (KP.size >= KEYS_PASSES) KP.delete(KP.keys().next().value); P = { to: start, cand: new Map() }; KP.set(sig, P); }
