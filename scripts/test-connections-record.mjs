@@ -198,9 +198,10 @@ try {
     '④ the record\'s title and its direct-run sentence; no «Allow»; «Sign-in…» opens U2\'s dialog (its four acts stay there)');
   // r10989 MUST 1 — a grant save's refusal in the grants store's own words
   const GRANT_WORDS = { not_saved: 'Not saved: nothing changed. Press Save again.', grants_unread: 'Who may use what could not be read: nothing was saved.', connections_unread: 'The declared connections could not be read: nothing was saved.',
-    off: 'The Connections switch was turned off meanwhile: nothing was saved.', gone: 'This connection is no longer declared: nothing was saved.', list_changed: 'The list changed meanwhile: open «Choose…» again.', unavailable: 'Who may use what cannot be written right now: nothing was saved.' };
+    off: 'The Connections switch was turned off meanwhile: nothing was saved.', gone: 'This connection is no longer declared: nothing was saved.', list_changed: 'The list changed meanwhile: open «Choose…» again.', unavailable: 'Who may use what cannot be written right now: nothing was saved.',
+    only_group: 'This Save would let in the child groups of a Task Group marked «only this group»: nothing was saved. Open «Choose…» again and say it with that group’s switch.' };
   const PIN_GRANT = (src) => Object.entries(GRANT_WORDS).every(([k, w]) => has(`case '${k}': return t('${w}');`, src)) && /function whoDialog[\s\S]*refusal\.textContent = grantRefusalWords\(a\);/.test(src) && !/function whoDialog[\s\S]*refusal\.textContent = refusalWords\(a\);[\s\S]*function formDialog/.test(src);
-  const KINDS = { not_written: 'not_saved', grants_unreadable: 'grants_unread', store_unreadable: 'connections_unread', connections_off: 'off', no_such_connection: 'gone', except_unnamed: 'list_changed', only_unnamed: 'server', unavailable: 'unavailable', planted_code: 'server' };   // r11052 T1: «only this group» in the grants store's own words
+  const KINDS = { not_written: 'not_saved', grants_unreadable: 'grants_unread', store_unreadable: 'connections_unread', connections_off: 'off', no_such_connection: 'gone', except_unnamed: 'list_changed', only_unnamed: 'only_group', unavailable: 'unavailable', planted_code: 'server' };   // r11092 W6: «only this group» by its code, in the page's own words
   ok(Object.entries(KINDS).every(([c, k]) => DM.grantRefusalKind({ code: c }) === k) && DM.grantRefusalKind(null) === 'server' && PIN_GRANT(page) && has("default: return (a && (a.error || a.why)) || t('That did not go through.');"),
     '④ r10989 MUST 1: a grant save\'s refusal is said in the GRANTS store\'s own words (not written ⇒ nothing changed, press Save again; its hold ⇒ nothing was saved; the connections store\'s hold by its own words); a code no kind knows is said as the server said it', Object.keys(KINDS).map((c) => DM.grantRefusalKind({ code: c })));
   ok(!PIN_GRANT(page.replace('refusal.textContent = grantRefusalWords(a);', 'refusal.textContent = refusalWords(a);')), 'RED CONTROL (today\'s page: the grant\'s refusal read through the connections store\'s table — «not written» drawn as «writes it again by itself»): the same pin names it');
@@ -237,6 +238,8 @@ try {
   // r11052 T4 — the page that flips the switch draws from what it set
   ok(has('const onSwitch = (v) => { switchSeen = v === true; ask(); };') && has('const on = switchSeen === null ? r.on === true : switchSeen;'), '④ r11052 T4: the page that flips the switch draws from what it set — never the hub\'s echo of the old value');
   ok(has("if (rec.kind === 'notyet') recEl.append(el('div', 'bnew-hint connection-record-notyet', t('Not read yet')));"), '④ r11052 T5: a row declared between the two reads of one refresh says «Not read yet», not red');
+  ok(has("if (!subscribed && live) { subscribed = true;"), '④ r11092 W4: the grants listener is laid ONLY while the dialog stands (a close during the load leaves none)');
+  ok(has("const onRead = (name) => { if (name === 'grants') ask(); };") && has('offRead = ss?.onRead?.(onRead) || null;') && has('try { offRead?.(); } catch { }'), '④ r11092 W5: the grants store\'s being READ asks one refresh (an empty store tells no key); its listener leaves with the dialog');
   ok(!PIN_REDRAW(page.replace('if (!live || my !== gen) return;', 'if (!live) return;')), 'RED CONTROL (today\'s refresh: no sequence): the same pin names it');
   ok(/\.connection-field-said, \.connection-form-said, \.connection-who-refusal, \.connection-record-unread, \.connection-who-unread \{ color: var\(--red\); \}/.test(read('public/style.css')), '④ r10989 P2: a refused field\'s words — and every refusal the dialog says — read as a refusal (the theme\'s own error colour)');
   const sch = read('src/lib/settings-schema.js'), sui = read('src/lib/settings-ui.js'), sf = read('src/lib/setup-flows.js');
@@ -248,9 +251,11 @@ try {
   // pick) of a store it never read. Each caller is a row — «reads» (its pin: the answer read), «trigger» (the mirror only asks a
   // refresh; the file never reads the mirror's data — checked), «layout» (no «none» sentence and no pick: its why). A caller on no row
   // is red; a row with no caller is dead.
-  const LIBS = execFileSync('git', ['ls-files', '--', 'src/lib'], { cwd: REPO, encoding: 'utf8', env: gitEnvFrom(process.env) }).split('\n').filter((f) => f.endsWith('.js') && fs.existsSync(path.join(REPO, f)));
-  const START_RE = /\b(?:ss|sync|stateSync)\??\.init\??\.?\(\s*(?:'([\w-]+)'|([A-Z_][A-Z0-9_]*))\s*\)/g;
-  const startsOf = (files) => { const by = new Map(); for (const [f, src] of files) for (const m of src.matchAll(START_RE)) { const k = `${f} ${m[1] || m[2]}`; by.set(k, (by.get(k) || 0) + 1); } return by; };
+  // r11092 W3: EVERY start over src, whatever its receiver is named (the boot's own `_stateSync`, a planted `x`) — a store's name or a
+  // constant as its one argument
+  const LIBS = execFileSync('git', ['ls-files', '--', 'src'], { cwd: REPO, encoding: 'utf8', env: gitEnvFrom(process.env) }).split('\n').filter((f) => /\.(?:c?js|mjs)$/.test(f) && fs.existsSync(path.join(REPO, f)));
+  const START_RE = /\.init\??\.?\(\s*(?:'([\w-]+)'|"([\w-]+)"|([A-Z_][A-Z0-9_]*))\s*\)/g;
+  const startsOf = (files) => { const by = new Map(); for (const [f, src] of files) for (const m of src.matchAll(START_RE)) { const k = `${f} ${m[1] || m[2] || m[3]}`; by.set(k, (by.get(k) || 0) + 1); } return by; };
   const START_ROWS = {
     'src/lib/connections-dialog.js grants': { kind: 'reads', n: 1, pin: "mirror = okIn === true ? 'in' : 'failed';", why: 'the dialog: false ⇒ «could not be read», no «Choose…»; asked again at every refresh (U4\'s second follow)' },
     'src/lib/connections-dialog.js connections': { kind: 'trigger', n: 1, why: 'the list is GET /api/connections (its hold said by name); the mirror only asks a refresh' },
@@ -261,6 +266,8 @@ try {
     'src/lib/browser-peer-links.js peer-link-copies': { kind: 'trigger', n: 1, why: 'the list is GET /api/browser/peer-links (its unread said); the mirror only asks a refresh' },
     'src/lib/doc-window-ui.js drafts': { kind: 'reads', n: 1, pin: "if (!sync || !(await sync.init('drafts')) || signal.aborted) return;", why: 'the Doc window leaves the browser\'s old copy alone on false' },
     'src/lib/feedback-sheet.js STORE': { kind: 'reads', n: 1, pin: 'if (ok === false) loading = null;', why: 'a failed first load is asked again at the next open; «No reports yet» is unread while held' },
+    'src/lib/utils.js drafts': { kind: 'boot', n: 1, why: 'the page\'s boot starts the drafts mirror and IGNORES the answer; the composer (src/lib/chat-input.js) reads it — after a failed start a stored draft shows empty and a keystroke can write over it: row B-96af (主开发 r11094), its own unit' },
+    'src/lib/utils.js uploads': { kind: 'boot', n: 1, why: 'the page\'s boot starts the uploads mirror and IGNORES the answer; the recent-uploads list (src/lib/file-explorer-uploads.js) reads it — after a failed start it shows empty (no stored row is removed or replaced): row B-96af' },
     'src/lib/stage-manager.js stage': { kind: 'layout', n: 2, why: 'the Stage\'s own geometry (hero, slot, grid): no «none» sentence and no pick a Save sends — a false start draws the default stage, and a set is only the person\'s own move' },
   };
   const startVerdict = (files) => {
@@ -276,9 +283,11 @@ try {
   };
   const TREE = LIBS.map((f) => [f, read(f)]);
   const SV = startVerdict(TREE);
-  ok(SV.bad.length === 0 && SV.by.size === Object.keys(START_ROWS).length, `⑤ every caller of the sync store's start is a row (${[...SV.by.values()].reduce((a, b) => a + b, 0)} calls in ${SV.by.size} rows: ${Object.values(START_ROWS).filter((r) => r.kind === 'reads').length} read the answer, ${Object.values(START_ROWS).filter((r) => r.kind === 'trigger').length} only ask a refresh, ${Object.values(START_ROWS).filter((r) => r.kind === 'layout').length} layout)`, SV.bad);
-  const PLANTED = [...TREE, ['src/lib/planted-who.js', "const ss = getStateSync();\nss.init('grants').then(() => { mirror = 'in'; });\n"]];
-  ok(startVerdict(PLANTED).bad.some((x) => x.startsWith('src/lib/planted-who.js grants: a caller of the store\'s start on NO row')), 'RED CONTROL (a planted caller that takes any answer as read): on no row, named');
+  ok(SV.bad.length === 0 && SV.by.size === Object.keys(START_ROWS).length, `⑤ every caller of the sync store's start is a row (${[...SV.by.values()].reduce((a, b) => a + b, 0)} calls in ${SV.by.size} rows: ${Object.values(START_ROWS).filter((r) => r.kind === 'reads').length} read the answer, ${Object.values(START_ROWS).filter((r) => r.kind === 'trigger').length} only ask a refresh, ${Object.values(START_ROWS).filter((r) => r.kind === 'layout').length} layout, ${Object.values(START_ROWS).filter((r) => r.kind === 'boot').length} the boot\'s own — every start over src)`, SV.bad);
+  const PLANTED = [...TREE, ['src/lib/planted-who.js', "const x = getStateSync();\nx.init('grants').then(() => { mirror = 'in'; });\n"]];
+  ok(startVerdict(PLANTED).bad.some((x) => x.startsWith('src/lib/planted-who.js grants: a caller of the store\'s start on NO row')), 'RED CONTROL (a planted caller under ANOTHER name, taking any answer as read): on no row, named (r11092 W3)');
+  const PLANTED_OUT = [...TREE, ['src/server/planted-start.js', "const s = page.sync;\ns.init('stage');\n"]];
+  ok(startVerdict(PLANTED_OUT).bad.some((x) => x.startsWith('src/server/planted-start.js stage: a caller of the store\'s start on NO row')), 'RED CONTROL (a start outside src/lib): named');
   const TRIG = TREE.map(([f, s]) => (f === 'src/lib/may-use-section.js' ? [f, s + "\nconst planted = sync.get('grants', 'k');\n"] : [f, s]));
   ok(startVerdict(TRIG).bad.some((x) => x.startsWith('src/lib/may-use-section.js grants: «trigger», but the file reads the mirror')), 'RED CONTROL (a «trigger» row whose file starts reading the mirror\'s data): named');
   const TODAY_DLG = TREE.map(([f, s]) => (f === 'src/lib/connections-dialog.js' ? [f, s.replace("mirror = okIn === true ? 'in' : 'failed';", "mirror = 'in';")] : [f, s]));
@@ -295,6 +304,8 @@ try {
       const step = plan[Math.min(n, plan.length - 1)]; n++;
       if (step === 'throw') throw new Error('planted: no answer');
       if (step === 'held') return { ok: false, json: async () => ({ held: true, code: 'store_unreadable', putbacks: [] }) };
+      if (step === 'snapThenThrow') { for (const h of globals) h({ type: 'state-snapshot', store: 'grants', data: { k: 'y' }, version: 5 }); throw new Error('planted: no answer, a snapshot in meanwhile'); }
+      if (step === 'opThenOld') { for (const h of globals) h({ type: 'state-sync', store: 'grants', op: 'set', key: 'late', value: 'newer', version: 9 }); return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) }; }
       return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) };
     };
     const ws = { onGlobal: (h) => globals.push(h), onStateChange: () => { }, send: () => { } };
@@ -314,10 +325,38 @@ try {
   await C1.sync.init('grants'); C1.push({ type: 'state-snapshot', store: 'grants', data: { k: 'x' }, version: 2 });
   const c3 = await C1.sync.init('grants');
   ok(c3 === true && C1.sync.get('grants', 'k') === 'x' && C1.fetches() === 1, '⑥ a resync\'s snapshot after a failed start marks it read: the next init answers true without a fetch', { c3 });
-  const OLD_CLASS = CLASS.replace("    if (had && had.failed && !had.unread && typeof had.reload === 'function') { had.failed = false; had.loaded = had.reload(); }\n", '');
+  const OLD_CLASS = CLASS.replace("    if (had && had.failed && !had.unread && typeof had.reload === 'function') { had.failed = false; had.again = true; had.loaded = had.reload(); }\n", '');
   const R1 = syncWith(OLD_CLASS, ['throw', 'ok']);
   const r1 = await R1.sync.init('grants'), r2 = await R1.sync.init('grants');
   ok(OLD_CLASS !== CLASS && r1 === false && r2 === false, 'RED CONTROL (a store with no re-ask — the page at f79e25028): a failed start is held for the life of the page; every later init answers false', { r1, r2 });
+  // r11092 W1 — a start asked again arrives through the snapshot's door
+  const W1_LINE = CLASS.split('\n').find((l) => l.startsWith('        if (again) { const late = '));
+  const W1_TIP = W1_LINE ? CLASS.replace(W1_LINE + '\n', '') : CLASS;   // the class at 3b4958d29: the answer written straight over the data
+  const w1Run = async (cls) => {
+    const W = syncWith(cls, ['throw', 'ok']); const told = [];
+    await W.sync.init('grants'); W.sync.on('grants', '*', (v, k) => told.push(k));
+    W.sync.set('grants', 'mine', 'own');   // the page's own set, out with no ack
+    const again = await W.sync.init('grants');
+    return { again, mine: W.sync.get('grants', 'mine'), k: W.sync.get('grants', 'k'), told };
+  };
+  const w1 = await w1Run(CLASS), w1Red = await w1Run(W1_TIP);
+  ok(!!W1_LINE && w1.again === true && w1.mine === 'own' && w1.k === 'v' && w1.told.includes('k'), '⑥ r11092 W1: a start asked again arrives through the snapshot\'s door — the page\'s own set still out keeps its value, a listener is told what changed', w1);
+  ok(w1Red.mine !== 'own' && !w1Red.told.includes('k'), 'RED CONTROL (the class at 3b4958d29: the answer written straight over the data): the own set is lost, nobody is told', w1Red);
+  const w1b = syncWith(CLASS, ['throw', 'opThenOld']);
+  await w1b.sync.init('grants'); const w1bA = await w1b.sync.init('grants');
+  ok(w1bA === true && w1b.sync.get('grants', 'late') === 'newer' && w1b.sync.get('grants', 'k') === 'v', '⑥ r11092 W1: an op that landed while the second read was out (version 9) stands over the older answer (version 3) — the newer wins', { late: w1b.sync.get('grants', 'late') });
+  // r11092 W2 — a failed start while a snapshot landed is READ
+  const W2_TIP = CLASS.replace("      } catch { s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; return false; }", "      } catch { s.readingOps = null; s.failed = true; return false; }");
+  const w2Run = async (cls) => { const W = syncWith(cls, ['snapThenThrow']); return { a: await W.sync.init('grants'), k: W.sync.get('grants', 'k') }; };
+  const w2 = await w2Run(CLASS), w2Red = await w2Run(W2_TIP);
+  ok(W2_TIP !== CLASS && w2.a === true && w2.k === 'y', '⑥ r11092 W2: a start that got no answer while a snapshot landed answers READ (true), never «failed»', w2);
+  ok(w2Red.a === false, 'RED CONTROL (the catch that marks «failed» whatever arrived): a store that IS read answers false', w2Red);
+  // r11092 W5 — a store that becomes read is told (an EMPTY store tells no key)
+  const W5_TIP = CLASS.replace("    if (becameRead) this._tellRead(storeName);   // r11092 W5: an EMPTY store's lift or resync tells no key — its being read is told\n", '');
+  const w5Run = async (cls) => { const W = syncWith(cls, ['throw']); const read = []; if (typeof W.sync.onRead === 'function') W.sync.onRead((n) => read.push(n)); await W.sync.init('grants'); W.push({ type: 'state-snapshot', store: 'grants', data: {}, version: 1 }); return read; };
+  const w5 = await w5Run(CLASS), w5Red = await w5Run(W5_TIP);
+  ok(W5_TIP !== CLASS && J(w5) === J(['grants']), '⑥ r11092 W5: an EMPTY store\'s snapshot after a failed start tells no key — its being READ is told (onRead), so an open dialog asks one refresh', w5);
+  ok(J(w5Red) === '[]', 'RED CONTROL (a class that tells no read): the open dialog keeps «could not be read» for a store that is read', w5Red);
 } catch (e) {
   ok(false, 'the suite did not throw', e && e.stack);
 }

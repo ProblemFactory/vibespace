@@ -75,6 +75,7 @@ function grantRefusalWords(a) {
     case 'off': return t('The Connections switch was turned off meanwhile: nothing was saved.');
     case 'gone': return t('This connection is no longer declared: nothing was saved.');
     case 'list_changed': return t('The list changed meanwhile: open «Choose…» again.');
+    case 'only_group': return t('This Save would let in the child groups of a Task Group marked «only this group»: nothing was saved. Open «Choose…» again and say it with that group’s switch.');   // r11092 W6
     case 'unavailable': return t('Who may use what cannot be written right now: nothing was saved.');
     default: return (a && (a.error || a.why)) || t('That did not go through.');
   }
@@ -308,7 +309,7 @@ function drawRow(app, r, ctx) {
 export function openConnectionsDialog(app) {
   const ss = getStateSync();
   const kept = new Map();   // row id → the last answer a press got here (never erased by a redraw)
-  let live = true, gen = 0, lastAt = 0, askT = null, subscribed = false, switchSeen = null;
+  let live = true, gen = 0, lastAt = 0, askT = null, subscribed = false, switchSeen = null, offRead = null;
   // the grants mirror: 'loading' until its start answers, then 'in' (its start answered READ) or 'failed' — 主开发 r11052 THE MUST: the
   // start's ANSWER is read (the store answers false and never rejects); a failed start is asked again at every refresh (the store re-asks
   // a start that failed — src/lib/utils.js StateSync.init); a held one is said so until the hub's own snapshot lifts it
@@ -324,6 +325,7 @@ export function openConnectionsDialog(app) {
   // r10989 S4 / r11052 T4: the switch going off redraws the open dialog — the page that flips it draws from what it set (never the hub's
   // echo, which comes after the setting's delayed save)
   const onSwitch = (v) => { switchSeen = v === true; ask(); };
+  const onRead = (name) => { if (name === 'grants') ask(); };   // r11092 W5: the grants store's being READ asks one refresh (an empty store tells no key)
   // one subject: the declared connections — ONE dialog lists them all
   const shell = createModalShell({ id: 'connections-dialog', opener: 'person', title: t('Connections'), dialogClass: 'bwho-dialog connections-dialog', kind: 'form',
     onClose: () => {
@@ -331,6 +333,7 @@ export function openConnectionsDialog(app) {
       try { ss?.off?.('connections', '*', onAny); ss?.off?.('grants', '*', onAny); } catch { }
       try { app?.ws?.offGlobal?.(onMsg); } catch { }
       try { app?.settings?.off?.('connections.cliLogins', onSwitch); } catch { }
+      try { offRead?.(); } catch { }
     } });
   if (shell.raised) return shell;
   const intro = el('div', 'bnew-hint connections-intro', t('A connection is a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in.'));
@@ -343,7 +346,7 @@ export function openConnectionsDialog(app) {
     if (!ss) { mirror = 'failed'; return; }
     let okIn = false;
     try { okIn = await ss.init('grants'); } catch { okIn = false; }
-    if (!subscribed) { subscribed = true; try { ss.on('grants', '*', onAny); } catch { } }   // a later snapshot (a lift, a resync) asks a refresh
+    if (!subscribed && live) { subscribed = true; try { ss.on('grants', '*', onAny); } catch { } }   // a later snapshot asks a refresh — laid ONLY while the dialog stands (r11092 W4)
     mirror = okIn === true ? 'in' : 'failed';
   }
   async function refresh() {
@@ -365,6 +368,7 @@ export function openConnectionsDialog(app) {
   try { ss?.init?.('connections').then(() => { if (live) ss?.on?.('connections', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself (GET /api/connections decides; the mirror only asks a refresh) */ }
   try { app?.ws?.onGlobal?.(onMsg); } catch { /* the record re-reads on the next redraw */ }
   try { app?.settings?.on?.('connections.cliLogins', onSwitch); } catch { /* the switch is read at every redraw */ }
+  try { offRead = ss?.onRead?.(onRead) || null; } catch { /* a refresh reads the grants again by itself */ }
   refresh();
   return shell;
 }

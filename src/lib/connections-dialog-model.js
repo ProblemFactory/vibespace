@@ -43,10 +43,11 @@ export const GRANT_REFUSAL_KINDS = Object.freeze({
   connections_off: 'off',
   no_such_connection: 'gone',
   except_unnamed: 'list_changed',
+  only_unnamed: 'only_group',            // r11092 W6: «only this group» — by its code, in the page's own words (zh, ja)
   unavailable: 'unavailable',
 });
-/** a grant save's refusal → its kind; a code no kind knows → 'server' (said as the server said it — r11052 T1: the «only this group»
- *  refusal, `only_unnamed`, is said in the grants store's own words for it, never «the list changed») */
+/** a grant save's refusal → its kind; a code no kind knows → 'server' (said as the server said it). r11092 W6: the «only this
+ *  group» refusal, `only_unnamed`, has its own kind — said in the page's own words in the reader's language, never «the list changed» */
 export function grantRefusalKind(a) {
   const c = a && typeof a.code === 'string' ? a.code : '';
   return Object.prototype.hasOwnProperty.call(GRANT_REFUSAL_KINDS, c) ? GRANT_REFUSAL_KINDS[c] : 'server';
