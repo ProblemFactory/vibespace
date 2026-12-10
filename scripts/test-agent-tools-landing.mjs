@@ -14,6 +14,11 @@
 //      new tool takes 0755 under the umask. RED: the exact 0755 — wider than the file stood
 //   ④ LAW 4 — a landing that fails is said ONCE by its name, and the old tool stands whole. RED: the failure not said
 //   ⑤ LAW 5 — create() makes no synchronous write: its synchronous fs calls counted (every one a read of its own templates)
+//      RED: a planted synchronous write at each landing
+//   r11208: ① held on a gate (the writer's door), never a race; S2 the bound on NO progress (RED: on the whole); S1 one landing a
+//      file at a time (RED: a second dirty() replaces the writer's one listener); S7 the health check's heal waits (RED: no wait);
+//      S5 a crash's temp swept at the start (RED: no sweep); ⑥ M1 — every act on the opt-out mark once, in the order of the presses,
+//      never later by itself, each press bounded: (a)–(e), each RED 307aa967b's form
 // Run: node scripts/test-agent-tools-landing.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -33,6 +38,10 @@ const GEN_REL = 'src/server/agent-tool-generators.js';
 const GEN_SRC = fs.readFileSync(path.join(REPO, GEN_REL), 'utf8');
 const GEN = require(path.join(REPO, GEN_REL));
 const MC = mutantCopies('atland', REPO);
+// r11007's split (主开发 r11208's follow, the kit's QUIET 9853 / 9984 ms past 9.5 s): the red copies run only in the heavy twin
+// scripts/test-agent-tools-landing-reds.mjs (AGENT_TOOLS_LANDING_REDS=1 — the whole file and every red); the fast row keeps every green
+// scene and every control that is not a mutant copy
+const REDS = process.env.AGENT_TOOLS_LANDING_REDS === '1';
 const COPIED = ['browser-verbs.js', 'browser-stuck.js', 'browser-passkey.js', 'browser-read-back.js', 'agent-cli-text.js', 'cli-call.js', 'fd-close.js', 'local-index.js'];
 let n = 0;
 let law5 = 'not read';   // ⑤'s figures, carried to the LAST line (a gate keeps a suite's last line: its TAILS)
@@ -50,25 +59,145 @@ async function warnings(fn) {
   try { return { value: await fn(), said }; } finally { console.warn = w; }
 }
 const make = (mod, rootDir, port = 41001) => mod.create({ rootDir, port });
+// r11208 S7: A LANDING IS HELD ON A GATE, never raced against a clock — the store writer's door (the one process-wide writer: a mutant
+// copy reaches the same one) holds every dirty() whose file `match`es until the leg releases it
+const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+const realDirty = SW.dirty;
+let gate = null;
+SW.dirty = function (f, o, ...a) { if (gate && gate.match(f)) { gate.held.push(() => realDirty.call(this, f, o, ...a)); return undefined; } return realDirty.call(this, f, o, ...a); };
+const holdLandings = (match) => {
+  const g = { match, held: [] }; gate = g;
+  return {
+    count: () => g.held.length,
+    releaseOne: () => { const go = g.held.shift(); if (go) go(); return !!go; },
+    release: ({ reverse = false } = {}) => { if (gate === g) gate = null; const hs = reverse ? g.held.slice().reverse() : g.held.slice(); g.held.length = 0; for (const go of hs) go(); },
+  };
+};
+/** a fact, waited for (bounded) — never a fixed sleep */
+const until = async (fn, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 5)); } return !!fn(); };
+const within = (r) => (f) => f.startsWith(r + path.sep);
+const TOOL_NAMES = ['vibespace-hook.mjs', 'vibespace-status', 'code', 'vibespace-hook-register.mjs', ...COPIED.map((f) => ({ 'browser-verbs.js': 'vibespace-browser-verbs.js', 'browser-stuck.js': 'vibespace-browser-stuck.js', 'browser-passkey.js': 'vibespace-browser-passkey.js', 'browser-read-back.js': 'vibespace-browser-read-back.js', 'local-index.js': 'vibespace-local-index.js' })[f] || f)];
+const allTools = (G) => [G.HOOK_CMD, G.STATUS_CMD, G.EDITOR_CMD, ...TOOL_NAMES.slice(3).map((n) => path.join(G.AGENT_BIN_DIR, n))];
 
 console.log('① LAW 1: the roads that run the tools wait for their landings');
 {
   const r = root();
+  const h = holdLandings(within(r));
   const G = make(GEN, r);
-  const early = await G.toolsLanded({ why: 'a test spawn', boundMs: 1 });
+  const handed = await until(() => h.count() >= 12);   // every landing handed to the writer and HELD there (the gate)
+  const early = await G.toolsLanded({ why: 'a test spawn', boundMs: 200 });
   const hookEarly = fs.existsSync(G.HOOK_CMD);
+  h.release();
   const after = await G.toolsLanded({ why: 'a test spawn' });
-  const all = [G.HOOK_CMD, G.STATUS_CMD, G.EDITOR_CMD, path.join(G.AGENT_BIN_DIR, 'vibespace-hook-register.mjs'), ...COPIED.map((f) => path.join(G.AGENT_BIN_DIR, ({ 'browser-verbs.js': 'vibespace-browser-verbs.js', 'browser-stuck.js': 'vibespace-browser-stuck.js', 'browser-passkey.js': 'vibespace-browser-passkey.js', 'browser-read-back.js': 'vibespace-browser-read-back.js', 'local-index.js': 'vibespace-local-index.js' })[f] || f))];
-  const onDisk = all.filter((f) => fs.existsSync(f)).length;
-  ok(early.ok === false && /still being written to disk/.test(early.why || '') && /was not started/.test(early.why || ''), '① a road asked while the landings are in flight, its bound passed: REFUSED by name (never a set half old, half new)', early);
-  ok(after.ok === true && onDisk === all.length, `① …the bounded wait answers once every tool is on disk (${onDisk} of ${all.length})`, { after, onDisk, of: all.length });
-  const NOWAIT = MC.load(GEN_REL, anchored(GEN_SRC, '    const ps = [...toolLandings.values()];\n    if (!ps.length) return Promise.resolve({ ok: true, waited: 0 });\n', '    return Promise.resolve({ ok: true, waited: 0 });\n', 'atland-no-wait'), 'atland-no-wait');
-  const r2 = root();
-  const G2 = make(NOWAIT, r2);
-  const t2 = await G2.toolsLanded({ why: 'a test spawn' });
-  const hookAt = fs.existsSync(G2.HOOK_CMD);
-  await new Promise((res) => setTimeout(res, 300));   // its landings, uncounted by the copy, settle before the next scene
-  ok(t2.ok === true && hookAt === false && hookEarly === false, '① RED (no wait): the road is told «landed» while the hook is not on disk yet — it would run without it', { t2, hookAt, hookEarly });
+  const all = allTools(G), onDisk = all.filter((f) => fs.existsSync(f)).length;
+  ok(handed && early.ok === false && early.held === false && /still being written to disk/.test(early.why || '') && /none landed for/.test(early.why || '') && /was not started/.test(early.why || ''), '① a road asked while the landings are HELD (none settles within its bound): REFUSED by name (never a set half old, half new)', early);
+  ok(after.ok === true && onDisk === all.length, `① …released, the bounded wait answers once every tool is on disk (${onDisk} of ${all.length})`, { after, onDisk, of: all.length });
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    const NOWAIT = MC.load(GEN_REL, anchored(GEN_SRC, '    if (!toolLandings.size) return Promise.resolve({ ok: true, waited: 0 });\n', '    return Promise.resolve({ ok: true, waited: 0 });\n', 'atland-no-wait'), 'atland-no-wait');
+    const r2 = root(), h2 = holdLandings(within(r2));
+    const G2 = make(NOWAIT, r2);
+    await until(() => h2.count() >= 12);
+    const t2 = await G2.toolsLanded({ why: 'a test spawn' });
+    const hookAt = fs.existsSync(G2.HOOK_CMD);
+    h2.release();
+    await until(() => allTools(G2).every((f) => fs.existsSync(f)));   // its landings, uncounted by the copy, on disk before the next scene
+    ok(t2.ok === true && hookAt === false && hookEarly === false, '① RED (no wait): the road is told «landed» while the hook is held, not on disk — it would run without it', { t2, hookAt, hookEarly });
+  }
+}
+
+console.log('① S2: the bound is on NO PROGRESS, not on the whole — a slow, healthy disk never refuses a start');
+{
+  // the disk lands the twelve one after another, one every 80 ms (each well within the 800 ms bound, the whole ~1 s past it)
+  const scene = async (mod) => {
+    const rr = root(), hh = holdLandings(within(rr));
+    const A = make(mod, rr, 41012);
+    await until(() => hh.count() >= 12);
+    const ask = A.toolsLanded({ why: 'a test spawn', boundMs: 800 });
+    const tick = setInterval(() => { if (!hh.releaseOne()) clearInterval(tick); }, 80);
+    const res = await ask;
+    clearInterval(tick); hh.release();
+    await until(() => allTools(A).every((f) => fs.existsSync(f)));
+    return { ok: res.ok, why: res.why || null };
+  };
+  const g = await scene(GEN);
+  ok(g.ok === true, '① S2 twelve landings settling one after another past the bound as a whole, each within it: the start WAITS and goes (no refusal)', g);
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    const WHOLE = MC.load(GEN_REL, anchored(GEN_SRC, '} else arm(); };   // progress: the bound starts again', '} };', 'atland-whole-bound'), 'atland-whole-bound');
+    const x = await scene(WHOLE);
+    ok(x.ok === false && /none landed for/.test(x.why || ''), '① S2 RED (the bound on the whole, this unit\'s first form): the same healthy disk refuses the start', x);
+  }
+}
+
+console.log('① S1: one landing a file at a time — a later landing joins the one in flight');
+{
+  // two Install presses while the hook file is missing (each runs createHookHelper): the second and third landings of the same file;
+  // the writer then hears them in the reverse order (the last press's write first)
+  const scene = async (mod) => {
+    const rr = root(), A = make(mod, rr, 41013);
+    await A.toolsLanded();
+    fs.rmSync(A.HOOK_CMD);
+    const hh = holdLandings((f) => f === A.HOOK_CMD);
+    A.createHookHelper();
+    await until(() => hh.count() >= 1);
+    A.createHookHelper(); A.createHookHelper();
+    const joined = !(await until(() => hh.count() >= 3, 400));   // the cured landings JOIN the one in flight: nothing more reaches the writer
+    hh.release({ reverse: true });
+    const res = await A.toolsLanded({ why: 'a test spawn', boundMs: 600 });
+    return { joined, ok: res.ok, onDisk: fs.existsSync(A.HOOK_CMD) };
+  };
+  const g = await scene(GEN);
+  ok(g.joined && g.ok === true && g.onDisk, '① S1 three landings of one file: the later two JOIN the one in flight and compare again once it settled — every promise settles, the roads go', g);
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    const NOJOIN = MC.load(GEN_REL, anchored(GEN_SRC, '      if (prev) await prev.then(() => null, () => null);\n', '', 'atland-no-join'), 'atland-no-join');
+    const x = await scene(NOJOIN);
+    ok(!x.joined && x.ok === false, '① S1 RED (a second dirty() of the file while the first is owed — the writer\'s one listener replaced): a landing never answers and every later road is refused', x);
+  }
+}
+
+console.log('① S7: the health check heals the hook script and WAITS for it before anything reads it');
+{
+  const scene = async (mod) => {
+    const rr = root(), A = make(mod, rr, 41014);
+    await A.toolsLanded();
+    fs.rmSync(A.HOOK_CMD);   // the script went missing mid-run
+    const hh = holdLandings((f) => f === A.HOOK_CMD);
+    let answered = false; const p = A.healHookScript().then((x) => { answered = true; return x; });
+    await until(() => hh.count() >= 1);
+    const answeredHeld = answered, onDiskHeld = fs.existsSync(A.HOOK_CMD);
+    hh.release();
+    const res = await p;
+    await until(() => fs.existsSync(A.HOOK_CMD));
+    return { answeredHeld, onDiskHeld, ok: res && res.ok };
+  };
+  const g = await scene(GEN);
+  ok(!g.answeredHeld && !g.onDiskHeld && g.ok === true, '① S7 the heal answers only once the script is on disk (held: not answered)', g);
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    const NOHEAL = MC.load(GEN_REL, anchored(GEN_SRC, "return toolsLanded({ why: 'the hook health check' }); }", 'return Promise.resolve({ ok: true, waited: 0 }); }', 'atland-heal-no-wait'), 'atland-heal-no-wait');
+    const x = await scene(NOHEAL);
+    ok(x.answeredHeld && !x.onDiskHeld, '① S7 RED (the heal without its wait): the check reads on while the script is not on disk', x);
+  }
+}
+
+console.log('S5: a temp a crash left beside a tool is swept at the start, off the loop');
+{
+  const scene = async (mod) => {
+    const rr = root(), A = make(mod, rr, 41015);
+    await A.toolsLanded();
+    const left = path.join(A.AGENT_BIN_DIR, 'cli-call.js.tmp-999999-w'), mine = path.join(A.AGENT_BIN_DIR, `cli-call.js.tmp-${process.pid}-w`);
+    fs.writeFileSync(left, 'left by a crash', { mode: 0o755 }); fs.writeFileSync(mine, 'this process\'s own');
+    const B = make(mod, rr, 41015);   // the next start: every tool's bytes unchanged (nothing written, the writer's own sweep never runs)
+    await B.toolsLanded();
+    const r = { leftGone: !fs.existsSync(left), mineKept: fs.existsSync(mine) };
+    try { fs.rmSync(mine); } catch { /* gone */ }
+    return r;
+  };
+  const g = await scene(GEN);
+  ok(g.leftGone && g.mineKept, 'S5 another process\'s temp beside a tool is removed at the start (a start waits for the sweep); this process\'s own is never touched', g);
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    const NOSWEEP = MC.load(GEN_REL, anchored(GEN_SRC, 'trackLanding(path.join(AGENT_BIN_DIR, \'(a crash\\\'s temps)\'), sweepToolTemps(', 'void ((', 'atland-no-sweep'), 'atland-no-sweep');
+    const x = await scene(NOSWEEP);
+    ok(!x.leftGone, 'S5 RED (no sweep at the start): the temp stands on the agents\' PATH for good', x);
+  }
 }
 
 console.log('① LAW 1 beyond the generator: every start\'s ladder and the paired-machine install wait for the whole set');
@@ -101,7 +230,8 @@ console.log('① LAW 1 beyond the generator: every start\'s ladder and the paire
   const LANDING = { ok: false, why: 'the agent tools are still being written to disk (vibespace-status) after 10 s — the tools install on a paired machine was not started' };
   const held = await routeOf(ER, LANDING), free = await routeOf(ER, { ok: true, waited: 0 });
   ok(held.status === 503 && held.code === 'tools-landing' && held.sent === 0 && free.success === true && free.sent === 1, '① the Install on a paired machine while a landing is in flight: NOTHING sent, 503 by name (the page words it, zh / ja); landed: sent once', { held, free });
-  const NOWAITR = anchored(ER, "  if (typeof toolsLanded === 'function') { const tl = await toolsLanded({ why: 'the tools install on a paired machine' }); if (tl && tl.ok === false) return res.status(503).json({ error: tl.why, code: 'tools-landing' }); }\n", '', 'atland-install-no-wait');
+  const ROUTE_WAIT = ER.split('\n').find((l) => l.includes("toolsLanded({ why: 'the tools install on a paired machine' })")) + '\n';
+  const NOWAITR = anchored(ER, ROUTE_WAIT, '', 'atland-install-no-wait');
   const x = await routeOf(NOWAITR, LANDING);
   ok(x.sent === 1, '① RED (the install that does not wait, the release\'s): the set is shipped while a landing is in flight', x);
 }
@@ -130,9 +260,11 @@ console.log('② LAW 2: a running tool never changes under it; unchanged bytes a
   };
   const g = await scene(GEN, 'cured');
   ok(g.changed && g.runningKept, '② a changed tool lands by a NEW FILE and a rename: the running script (its descriptor) keeps its own bytes', g);
-  const INPLACE = MC.load(GEN_REL, anchored(GEN_SRC, "        try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, urgent: true, answers: true, onWritten: done }); }\n", "        try { fs.mkdirSync(path.dirname(dst), { recursive: true }); const fdw = fs.openSync(dst, fs.existsSync(dst) ? 'r+' : 'w', keep); fs.writeSync(fdw, b, 0, b.length, 0); fs.ftruncateSync(fdw, b.length); fs.closeSync(fdw); done(true); }\n", 'atland-in-place'), 'atland-in-place');
-  const x = await scene(INPLACE, 'in-place');
-  ok(x.changed && !x.runningKept, '② RED (the write in place, the release\'s): the running script\'s bytes change under it', x);
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    const INPLACE = MC.load(GEN_REL, anchored(GEN_SRC, "        try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, urgent: true, answers: true, onWritten: done }); }\n", "        try { fs.mkdirSync(path.dirname(dst), { recursive: true }); const fdw = fs.openSync(dst, fs.existsSync(dst) ? 'r+' : 'w', keep); fs.writeSync(fdw, b, 0, b.length, 0); fs.ftruncateSync(fdw, b.length); fs.closeSync(fdw); done(true); }\n", 'atland-in-place'), 'atland-in-place');
+    const x = await scene(INPLACE, 'in-place');
+    ok(x.changed && !x.runningKept, '② RED (the write in place, the release\'s): the running script\'s bytes change under it', x);
+  }
 }
 
 console.log('③ LAW 3: the mode rides the landing, never wider than the tool stood');
@@ -150,9 +282,11 @@ console.log('③ LAW 3: the mode rides the landing, never wider than the tool st
   const um = process.umask(); process.umask(um);
   const g = await scene(GEN);
   ok(g.after === '700' && g.fresh === (0o755 & ~um).toString(8), `③ a new tool takes 0755 under the umask (${g.fresh}); a tool that stood 0700 stays 0700 after a landing, its execute bit with it`, g);
-  const EXACT = MC.load(GEN_REL, anchored(GEN_SRC, '      const keep = ((st && keepStanding ? st.mode : mode & ~umaskNow()) & 0o777) | (mode & 0o100);\n', '      const keep = mode;\n', 'atland-exact-mode'), 'atland-exact-mode');
-  const x = await scene(EXACT);
-  ok(x.after === '755', '③ RED (the exact 0755): the tool ends readable wider than it stood', x);
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    const EXACT = MC.load(GEN_REL, anchored(GEN_SRC, '      const keep = ((st && keepStanding ? st.mode : mode & ~umaskNow()) & 0o777) | (mode & 0o100);\n', '      const keep = mode;\n', 'atland-exact-mode'), 'atland-exact-mode');
+    const x = await scene(EXACT);
+    ok(x.after === '755', '③ RED (the exact 0755): the tool ends readable wider than it stood', x);
+  }
 }
 
 console.log('④ LAW 4: a landing that fails is said once by name; the old tool stands whole');
@@ -171,9 +305,11 @@ console.log('④ LAW 4: a landing that fails is said once by name; the old tool 
   else {
     const g = await scene(GEN);
     ok(g.whole && g.said === 1, '④ the folder refuses: the landing is SAID ONCE by the tool\'s name, the old tool whole under it', g);
-    const MUTE = MC.load(GEN_REL, anchored(GEN_SRC, "          if (!toolSaid.has(dst)) { toolSaid.add(dst); console.warn(", "          if (false) { toolSaid.add(dst); console.warn(", 'atland-unsaid'), 'atland-unsaid');
-    const x = await scene(MUTE);
-    ok(x.whole && x.said === 0, '④ RED (the failure not said): nobody learns the tool did not land', x);
+    if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+      const MUTE = MC.load(GEN_REL, anchored(GEN_SRC, "          if (!toolSaid.has(dst)) { toolSaid.add(dst); console.warn(", "          if (false) { toolSaid.add(dst); console.warn(", 'atland-unsaid'), 'atland-unsaid');
+      const x = await scene(MUTE);
+      ok(x.whole && x.said === 0, '④ RED (the failure not said): nobody learns the tool did not land', x);
+    }
   }
 }
 
@@ -191,6 +327,136 @@ console.log('⑤ LAW 5: create() makes no synchronous write');
   const writes = ['writeFileSync', 'renameSync', 'mkdirSync', 'chmodSync', 'unlinkSync', 'rmSync', 'copyFileSync', 'openSync'].reduce((a, k) => a + calls[k], 0);
   law5 = `create() made ${writes} synchronous write(s); ${calls.readFileSync} readFileSync, ${calls.existsSync} existsSync, ${calls.statSync} statSync; ${ms.toFixed(1)} ms over a scratch root`;
   ok(writes === 0, `⑤ create() made ${writes} synchronous write(s); its synchronous reads: ${calls.readFileSync} readFileSync, ${calls.existsSync} existsSync, ${calls.statSync} statSync — ${ms.toFixed(1)} ms in all over this scratch root`, calls);
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    // ⑤ RED: a planted synchronous write (the release's ensureDir, put back at the head of each landing) — the count reads it
+    const SYNCW = MC.load(GEN_REL, anchored(GEN_SRC, '    const prev = toolLandings.get(dst) || null;\n', '    fs.mkdirSync(path.dirname(dst), { recursive: true }); const prev = toolLandings.get(dst) || null;\n', 'atland-sync-write'), 'atland-sync-write');
+    const rx = root(); let wx = 0; const realMk = fs.mkdirSync; fs.mkdirSync = (...a) => { wx++; return realMk(...a); };
+    let GX = null; try { GX = make(SYNCW, rx, 41016); } finally { fs.mkdirSync = realMk; }
+    await GX.toolsLanded();
+    ok(wx >= 1, `⑤ RED (a planted synchronous write at each landing): create() made ${wx} synchronous mkdir(s) — the count catches it`, { wx });
+  }
+}
+
+console.log('⑥ LAW 4 (r11208 M1): every act on the opt-out mark is done once, in the order of the presses, never later by itself');
+{
+  // the Install's removal held on a gate at whichever door the form uses (the writer's removeAfter: 307aa967b's; the unlink: the cure's),
+  // and a mark write's ANSWER held while the write itself lands (a slow answer lane)
+  const realRemoveAfter = SW.removeAfter, realUnlink = fs.promises.unlink;
+  let rmGate = null, answerGate = null;
+  SW.removeAfter = function (f, ...a) { if (rmGate && path.resolve(String(f)) === rmGate.file) return new Promise((res) => { rmGate.held.push(() => res(realRemoveAfter.call(this, f, ...a))); }); return realRemoveAfter.call(this, f, ...a); };
+  fs.promises.unlink = function (f, ...a) { if (rmGate && path.resolve(String(f)) === rmGate.file) return new Promise((res, rej) => { rmGate.held.push(() => realUnlink.call(this, f, ...a).then(res, rej)); }); return realUnlink.call(this, f, ...a); };
+  const gatedDirty = SW.dirty;
+  SW.dirty = function (f, o, ...a) { if (answerGate && f === answerGate.file && o && typeof o.onWritten === 'function') { const ow = o.onWritten; return gatedDirty.call(this, f, { ...o, onWritten: (ok, err) => { answerGate.held.push(() => ow(ok, err)); } }, ...a); } return gatedDirty.call(this, f, o, ...a); };
+  const holdRemoval = (file) => { const g = { file: path.resolve(file), held: [] }; rmGate = g; return { count: () => g.held.length, release: () => { if (rmGate === g) rmGate = null; const hs = g.held.slice(); g.held.length = 0; for (const go of hs) go(); } }; };
+  const holdAnswer = (file) => { const g = { file, held: [] }; answerGate = g; return { count: () => g.held.length, release: () => { if (answerGate === g) answerGate = null; const hs = g.held.slice(); g.held.length = 0; for (const go of hs) go(); } }; };
+  const HOME0 = process.env.HOME, FORCE0 = process.env.VIBESPACE_FORCE_AGENT_HOOKS;
+  const home = path.join(ROOT, 'm1-home'); fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  process.env.HOME = home; process.env.VIBESPACE_FORCE_AGENT_HOOKS = '1';   // a scratch HOME: the generator writes only there (as test-presence-held's world)
+  const world = async (mod, { markBoundMs = 5000 } = {}) => {
+    const rr = root(), applied = [];
+    const G = mod.create({ rootDir: rr, port: 41020, markBoundMs, applyThisMachine: (o) => { applied.push(o.strip ? 'strip' : o.hooks ? 'hooks' : 'apply'); return Promise.resolve({ ok: true, receipts: [], created: [], after: {} }); },
+      homeRead: (fn) => Promise.resolve().then(fn).then((value) => ({ value }), (error) => ({ error })) });
+    if (typeof G.rootFactsNow === 'function') await G.rootFactsNow();
+    await G.toolsLanded();
+    const last = () => [...applied].reverse().find((k) => k === 'hooks' || k === 'strip') || null;
+    return { G, applied, last, mark: G.HOOK_OPTOUT_FILE, dataDir: path.dirname(G.HOOK_OPTOUT_FILE) };
+  };
+  const keep = (p) => { const k = setInterval(() => {}, 250); return Promise.resolve(p).finally(() => clearInterval(k)); };   // the scene keeps the loop while a press waits (the writer's thread is unref'd; 307aa967b's Remove has no bound of its own)
+  const pending = (p, ms) => Promise.race([p.then(() => false, () => false), new Promise((r) => setTimeout(() => r(true), ms))]);   // still unanswered after ms (a NEGATIVE: only where the press must wait)
+  // 307aa967b's form of the two acts (the round's find), planted back for the reds
+  const cut = (src, from, to) => { const i = src.indexOf(from); return src.slice(i, src.indexOf(to, i) + to.length); };
+  const NEW_INSTALL = cut(GEN_SRC, '  if (!auto) return markAct(', '\n'), NEW_REMOVE = cut(GEN_SRC, 'function removeAgentHooks() {', '\n}\n');
+  const OLD_INSTALL = "  if (!auto) return SWr().removeAfter(HOOK_OPTOUT_FILE).then((r) => (r && (r.removed || r.why === 'absent') ? registerWhenLanded() : optOutMarkStuck({ code: (r && r.why) || 'not removed' })), (e) => optOutMarkStuck(e));\n", OLD_REMOVE = "function removeAgentHooks() {\n  // Durable: record the opt-out so startup won't re-register (finding #3). B-f276 (s1126): a mark that could not be WRITTEN removes\n  // nothing, by name (the Remove route says it) \u2014 the next start, finding no mark, would put the hooks back\n  // r11073: the mark lands through the store writer (a new file beside and a rename) and is AWAITED on disk before anything is removed\n  return new Promise((resolve) => {\n    const said = (e) => { const why = `the opt-out mark could not be written (${(e && e.code) || (e && e.message) || e}) \u2014 the hooks were not removed: the next start would have put them back. Try again`; console.warn(`[hooks] ${why}`); resolve({ ok: false, receipts: [], created: [], why }); };\n    try { SWr().dirty(HOOK_OPTOUT_FILE, { name: 'agent-hooks-optout.write', produce: () => new Date().toISOString() + '\\n', urgent: true, answers: true, onWritten: (ok, err) => (ok ? resolve(stripAgentHookEntries()) : said(err || { code: 'not landed' })) }); }\n    catch (e) { said(e); }\n  });\n}\n";
+  const TODAY = !REDS ? null : MC.load(GEN_REL, anchored(anchored(GEN_SRC, NEW_INSTALL, OLD_INSTALL, 'atland-m1-install'), NEW_REMOVE, OLD_REMOVE, 'atland-m1-remove'), 'atland-m1-today');
+  const asRoot = process.getuid && process.getuid() === 0;
+  try {
+    // (a) a failed write, the disk well again: NOTHING happens later
+    const failedThenWell = async (mod) => {
+      const w = await world(mod);
+      fs.chmodSync(w.dataDir, 0o555);
+      let rm = null; try { rm = await keep(w.G.removeAgentHooks()); } finally { fs.chmodSync(w.dataDir, 0o755); }
+      const n0 = w.applied.length;
+      await SW.durable(w.mark, { timeoutMs: 5000 });   // the writer's next try (its failure backoff kept): whatever it still owes the mark lands now
+      await until(() => fs.existsSync(w.mark) || w.applied.slice(n0).includes('strip'), 300);
+      return { told: rm && rm.ok, why: rm && rm.why, markLater: fs.existsSync(w.mark), stripLater: w.applied.slice(n0).filter((k) => k === 'strip').length };
+    };
+    // (b) an Install after a failed Remove: the hooks STAY
+    const installAfterFailed = async (mod) => {
+      const w = await world(mod);
+      fs.chmodSync(w.dataDir, 0o555);
+      try { await keep(w.G.removeAgentHooks()); } finally { fs.chmodSync(w.dataDir, 0o755); }
+      await keep(w.G.ensureAgentHooks({ auto: false }));
+      const n0 = w.applied.length;
+      await SW.durable(w.mark, { timeoutMs: 5000 });
+      await until(() => w.applied.slice(n0).includes('strip'), 300);
+      return { installed: w.last() === 'hooks', mark: fs.existsSync(w.mark) };
+    };
+    if (asRoot) console.log('  SKIP ⑥ (a) (b): root ignores a folder\'s mode');
+    else {
+      const a = await failedThenWell(GEN);
+      ok(a.told === false && /could not be written/.test(a.why || '') && !a.markLater && a.stripLater === 0, '⑥ (a) a Remove whose mark write FAILED, the disk well again: told «not removed», and NOTHING happens later (no mark lands, no strip runs)', a);
+      if (REDS) { const ax = await failedThenWell(TODAY);
+        ok(ax.markLater && ax.stripLater >= 1, '⑥ (a) RED (307aa967b: the failed write stays owed, its listener stays): the disk well again, the mark lands and the hooks are stripped with nobody told', ax); }
+      const b = await installAfterFailed(GEN);
+      ok(b.installed && !b.mark, '⑥ (b) an Install after a failed Remove: the hooks STAY (nothing of the failed write lands after it)', b);
+      if (REDS) { const bx = await installAfterFailed(TODAY);
+        ok(!bx.installed && bx.mark, '⑥ (b) RED (307aa967b): the failed Remove\'s owed write lands after the Install and strips its hooks — every later start reads «opted out»', bx); }
+    }
+    // (c) Install then Remove, the Install's removal held: the LAST press (Remove) holds
+    const installThenRemove = async (mod) => {
+      const w = await world(mod);
+      await keep(w.G.removeAgentHooks());   // an earlier Remove that landed: the mark stands
+      const hr = holdRemoval(w.mark);
+      const pi = keep(w.G.ensureAgentHooks({ auto: false }));
+      await until(() => hr.count() >= 1);
+      const pr = keep(w.G.removeAgentHooks());   // the person presses Remove a moment later
+      const removeWaits = await pending(pr, 300);
+      hr.release();
+      await pi; await pr;
+      return { removeWaits, mark: fs.existsSync(w.mark), last: w.last() };
+    };
+    const c = await installThenRemove(GEN);
+    ok(c.removeWaits && c.mark && c.last === 'strip', '⑥ (c) Install, then Remove while the Install\'s removal is held: the Remove waits its turn, and the LAST press holds (the mark stands, the hooks removed)', c);
+    if (REDS) { const cx = await installThenRemove(TODAY);
+      ok(!cx.mark && cx.last === 'hooks', '⑥ (c) RED (307aa967b: the two acts on two writer lanes, no order between them): the Install\'s late removal undoes the Remove told «removed»', cx); }
+    // (d) Remove then Install, the Remove's write held: the LAST press (Install) holds
+    const removeThenInstall = async (mod) => {
+      const w = await world(mod);
+      const hh = holdLandings((f) => f === w.mark);
+      const pr = keep(w.G.removeAgentHooks());
+      await until(() => hh.count() >= 1);
+      const pi = keep(w.G.ensureAgentHooks({ auto: false }));
+      const installWaits = await pending(pi, 300);
+      hh.release();
+      await pr; await pi;
+      return { installWaits, mark: fs.existsSync(w.mark), last: w.last() };
+    };
+    const d = await removeThenInstall(GEN);
+    ok(d.installWaits && !d.mark && d.last === 'hooks', '⑥ (d) Remove, then Install while the Remove\'s write is held: the Install waits its turn, and the LAST press holds (no mark, the hooks registered)', d);
+    if (REDS) { const dx = await removeThenInstall(TODAY);
+      ok(dx.mark && dx.last === 'strip', '⑥ (d) RED (307aa967b): the held write lands after the Install told «installed» and strips its hooks', dx); }
+    // (e) each press answered within its bound: a mark write that lands but whose answer does not come
+    const bounded = async (mod) => {
+      const w = await world(mod, { markBoundMs: 300 });
+      const ha = holdAnswer(w.mark);
+      const t0 = Date.now(), pr = keep(w.G.removeAgentHooks());
+      const late = await pending(pr, 1500);
+      const ms = Date.now() - t0;
+      const n0 = w.applied.length;
+      ha.release();   // the late answer arrives
+      const rm = await pr;
+      await until(() => w.applied.slice(n0).includes('strip'), 300);
+      return { answeredInBound: !late, ms, told: rm && rm.ok, mark: fs.existsSync(w.mark), stripAfter: w.applied.slice(n0).filter((k) => k === 'strip').length };
+    };
+    const e = await bounded(GEN);
+    ok(e.answeredInBound && e.told === false && !e.mark && e.stripAfter === 0, `⑥ (e) a Remove whose write landed but whose answer did not come: answered within its bound (${e.ms} ms), «not removed» and TRUE — the mark removed again, no strip when the late answer comes`, e);
+    if (REDS) { const ex = await bounded(TODAY);
+      ok(!ex.answeredInBound, '⑥ (e) RED (307aa967b: the press waits on the writer with no bound): unanswered past 1.5 s', ex); }
+  } finally {
+    SW.removeAfter = realRemoveAfter; fs.promises.unlink = realUnlink; SW.dirty = gatedDirty; rmGate = null; answerGate = null;
+    if (HOME0 === undefined) delete process.env.HOME; else process.env.HOME = HOME0;
+    if (FORCE0 === undefined) delete process.env.VIBESPACE_FORCE_AGENT_HOOKS; else process.env.VIBESPACE_FORCE_AGENT_HOOKS = FORCE0;
+  }
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed · ⑤ ${law5}`);

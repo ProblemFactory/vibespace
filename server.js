@@ -444,7 +444,7 @@ const diskPressure = require('./src/server/disk-pressure-watch.js').create({ get
 diskPressure.start();
 const {
   AGENT_BIN_DIR, EDITOR_DIR, EDITOR_CMD, STATUS_CMD, USAGE_STATUSLINE_CMD, HOOK_CMD,
-  createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd, toolsLanded,   // r11073: the roads that run the agent tools wait for their landings
+  createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd, toolsLanded, whenToolsSettled, healHookScript,   // r11073: the roads that run the agent tools wait for their landings (r11208: the boot's refused sync runs once they settled; the health check's heal waits)
   ensureAgentHooks, stripAgentHookEntries, removeAgentHooks, hookRegistrationSafe, ownerWriteRefusal, refuseOwnerWrite, rootRecovery, rootFactsNow, onRootLanded, // B-1425: the root facts a caller that can wait awaits
   agentHooksStatus, optOutMarkNow, // B-f276 (s1126): the opt-out mark by the store-read law — 'opted-out' | 'not' | { unread } (was an existsSync)
 } = require('./src/server/agent-tool-generators.js').create({ rootDir: __dirname, port: PORT, onHookFileCreated: (ev) => hooksLate.noteCreated(ev), applyThisMachine: (o) => harnessConfig.applyThisMachine(o), homeRead: (fn, ms, opts) => harnessConfig.homeRead(fn, ms, opts) }); // B-ddf3 u2 line 1: this machine's hooks through the shipped helper
@@ -455,6 +455,7 @@ const {
 // machine applies (local: in-process below; remote: VIBESPACE_CLI_CONFIG on the
 // install/prelude/dial sites in hosts.js and ws-create.js).
 const harnessConfig = require('./src/server/harness-config-sync.js').create({
+  toolsLanded,   // r11208 S4: every run of the register helper waits for the agent tools' landings (a settings change, the Apply, a start's re-sync)
   serverSetting: (...a) => serverSetting(...a), harnesses: require('./src/harnesses'), adapterRegistry, activeSessions, hookRegistrationSafe, ownerWriteRefusal, refuseOwnerWrite, rootRecovery,
   log: (...a) => console.log(...a), warn: (...a) => console.warn(...a), helperPath: path.join(__dirname, 'data', 'bin', 'vibespace-hook-register.mjs'), hooksWanted: () => integrationEnabled() && optOutMarkNow() === 'not', // B-ddf3 u2 line 1: THIS machine served by the shipped helper through the starter (no in-process write)
 }); require('./src/server/conversation-ops.js').provide({ keepEnded, endFactsBefore }); // lane end-obeys-verdict: TERMINATE SAYS WHO — the ended record, written around the kill body
@@ -489,7 +490,7 @@ async function checkAgentHookHealth() {
   try {
     if (!hookRootWatch.probeMayRun() || !integrationEnabled() || optOutMarkNow() !== 'not') return; // verify r2 ①: an unjudgeable root arms the backoff re-judge, never a silent return
     const scriptMissing = !fs.existsSync(HOOK_CMD);
-    if (scriptMissing) { try { createHookHelper(); } catch {} await toolsLanded({ why: 'the hook health check' }); }   // r11073: the script lands off the loop — read after it
+    if (scriptMissing) await healHookScript();   // r11073 / r11208 S7: the script lands off the loop, WAITED for (bounded) before anything reads it
     const st = await agentHooksStatus();   // r2345: read off the loop, through the runner's guard — an unread file is no verdict (skipped below)
     for (const [key, info] of Object.entries(st)) {
       if (!info || typeof info !== 'object' || !('installed' in info)) continue; // hookPath/optedOut fields
@@ -627,7 +628,7 @@ if (typeof persistenceRouter.onSettingsLift === 'function') persistenceRouter.on
 // restart, or an imported config bundle carrying it, converges here.
 rootFactsNow().then(syncHookRegistration).catch((e) => console.warn('[integration] hook registration at boot failed:', e && e.message));   // B-1425: the boot's registration waits for the root's first read (off the loop, bounded) — never an empty cache
 // CLI-CONFIG PLAN AT BOOT (design-harness-settings §5): every cli-config row of every harness (claude transcriptRetentionDays → cleanupPeriodDays, codex historyPersistence → [history] persistence) is written on THIS machine through the CAS writers — guarded by hookRegistrationSafe() inside (a /tmp worktree server never writes the real HOME) and by the smoke belt here; remote machines get the same plan as VIBESPACE_CLI_CONFIG on install / spawn (hosts.js, ws-create.js)
-if (!process.env.VIBESPACE_SKIP_AGENT_HOOKS) rootFactsNow().then(() => toolsLanded({ why: 'the boot\'s CLI-config sync' })).then((t) => (t.ok ? harnessConfig.syncCliConfig({ reason: 'boot' }) : console.warn(`[cli-config] the boot sync was not run: ${t.why}`))).catch((e) => console.warn('[cli-config] the boot sync failed:', e && e.message));   // B-1425: after the first read
+if (!process.env.VIBESPACE_SKIP_AGENT_HOOKS) rootFactsNow().then(() => toolsLanded({ why: 'the boot\'s CLI-config sync' })).then((t) => (t.ok ? harnessConfig.syncCliConfig({ reason: 'boot' }) : (console.warn(`[cli-config] the boot sync waits for the agent tools: ${t.why}`), whenToolsSettled().then(() => harnessConfig.syncCliConfig({ reason: 'boot, once the agent tools landed' }))))).catch((e) => console.warn('[cli-config] the boot sync failed:', e && e.message));   // B-1425: after the first read
 // Health probe: catches MID-RUN poisoning (the 2.225.1 incident class) that
 // boot-time registration can't — self-heals + notifies. 60s in, then 6h.
 setTimeout(() => rootFactsNow().then(checkAgentHookHealth).catch((e) => console.warn('[integration] hook health probe failed:', e && e.message)), 60000).unref();   // B-1425: the probe awaits the facts

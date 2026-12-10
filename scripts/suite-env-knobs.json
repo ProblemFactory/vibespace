@@ -3,6 +3,7 @@
  "knobs": [
   "ACCT_ROWS_SHOTS",
   "AGENT_LOCK_REDS",
+  "AGENT_TOOLS_LANDING_REDS",
   "AGY_PROBE_CMD",
   "AK_FONT",
   "AK_SHOTS",

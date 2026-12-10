@@ -12,7 +12,7 @@ const os = require('os');
 const SR = require('../store-read.js');   // B-f276 (s1126): the opt-out mark's ENOENT is «missing», any other failure is unread
 const { execFileSync } = require('child_process');
 
-function create({ rootDir, port, onHookFileCreated = null, applyThisMachine = null, homeRead = null }) { // onHookFileCreated({harness, file, rel, at}) — the registration that CREATED a hook file (lane hooks-create: src/server/late-hooks.js tells the sessions that predate it)
+function create({ rootDir, port, onHookFileCreated = null, applyThisMachine = null, homeRead = null, markBoundMs = 15000 }) { // onHookFileCreated({harness, file, rel, at}) — the registration that CREATED a hook file (lane hooks-create: src/server/late-hooks.js tells the sessions that predate it)
   const USAGE_CACHE_DIR = path.join(rootDir, 'data', 'usage-cache');
 // The harness registry + the settings/plan modules are needed by createHookHelper()
 // (called at load, below) — declared FIRST so the helper generator is never in a TDZ.
@@ -46,22 +46,39 @@ const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
   const SWr = () => require('../store-writer.js').storeWriter();
   const toolLandings = new Map();   // the file → its landing in flight (a promise of true / false)
   const toolSaid = new Set();       // the tools whose failed landing was said (once, until one lands)
-  const TOOLS_LAND_MS = 10000;      // a road that runs the tools waits at most this for the landings in flight
+  const TOOLS_LAND_MS = 10000;      // a road that runs the tools is refused when NO landing settled for this long (r11208 S2: no progress, not the whole)
+  const TOOLS_HELD_MS = 60000;      // r11208 S3: a landing unanswered this long is HELD (the data folder's disk does not answer) — said once, truly
+  const landingSince = new Map();   // the file → when its landing began (a landing that joined one in flight keeps that one's start)
+  let toolsHeldSaid = false;
   const umaskNow = () => { try { return process.umask(); } catch { return 0o022; } };
-  function trackLanding(dst, p) { toolLandings.set(dst, p); p.finally(() => { if (toolLandings.get(dst) === p) toolLandings.delete(dst); }); return p; }
+  function trackLanding(key, p) {
+    if (!toolLandings.has(key)) landingSince.set(key, Date.now());
+    toolLandings.set(key, p);
+    const clear = () => { if (toolLandings.get(key) === p) { toolLandings.delete(key); landingSince.delete(key); if (!toolLandings.size) toolsHeldSaid = false; landingProgress(); } };
+    p.then(clear, clear);
+    return p;
+  }
   function landTool(dst, bytes, opts = {}) {
     const { mode = 0o644, what = path.basename(dst), keepStanding = true } = opts;
     const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), 'utf8');
+    // r11208 S1: ONE LANDING A FILE AT A TIME — a later one joins the one in flight and compares again once it settled (a second
+    // dirty() of the file while the first is owed replaces the writer's one listener: the first would never answer)
+    const prev = toolLandings.get(dst) || null;
     return trackLanding(dst, (async () => {
+      if (prev) await prev.then(() => null, () => null);
       let cur = null, st = null;
       try { st = await fs.promises.stat(dst); cur = await fs.promises.readFile(dst); } catch { st = null; cur = null; }
       const runnable = !(mode & 0o100) || !!(st && (st.mode & 0o100));
       if (cur && cur.equals(b) && runnable) return true;   // the same bytes on disk (a tool still runnable): nothing written
       const keep = ((st && keepStanding ? st.mode : mode & ~umaskNow()) & 0o777) | (mode & 0o100);
       return new Promise((resolve) => {
+        let answered = false;
         const done = (ok, err) => {
-          if (ok) { toolSaid.delete(dst); resolve(true); return; }
-          if (!toolSaid.has(dst)) { toolSaid.add(dst); console.warn(`[tools] ${what} did not land (${(err && err.code) || (err && err.message) || 'an error'}) — an agent runs the one standing under its name until a landing does`); }
+          if (ok) toolSaid.delete(dst);
+          if (answered) return;   // the writer's later answer (its retry of a failed landing): this landing has settled
+          answered = true;
+          if (ok) { resolve(true); return; }
+          if (!toolSaid.has(dst)) { toolSaid.add(dst); console.warn(`[tools] ${what} did not land (${(err && err.code) || (err && err.message) || 'an error'}) — ${st ? 'an agent runs the one standing under its name until a landing does' : 'none stands yet: an agent finds no such tool until a landing does'}`); }
           resolve(false);
         };
         try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, urgent: true, answers: true, onWritten: done }); }
@@ -71,27 +88,62 @@ const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
   }
   function landCopy(srcRel, dstName, what) {
     const dst = path.join(AGENT_BIN_DIR, dstName);
-    return trackLanding(dst, fs.promises.readFile(path.join(rootDir, 'src', srcRel))
+    return trackLanding(`${dst} (its source)`, fs.promises.readFile(path.join(rootDir, 'src', srcRel))   // r11208 S1: its own key (landTool joins a landing of the file itself)
       .then((src) => landTool(dst, src, { mode: 0o644, what, keepStanding: false }))
       .catch((e) => { console.warn(`[tools] ${what} not copied beside the agent CLIs: ${(e && e.message) || e}`); return false; }));
   }
-  /** r11073 law 1 — THE ROADS THAT RUN THE TOOLS WAIT FOR THEIR LANDINGS: every landing in flight, bounded; at the bound the road is
-   *  REFUSED by name (it never runs a set half yesterday's, half today's). → Promise<{ok: true, waited} | {ok: false, why}> */
+  /** r11073 law 1 — THE ROADS THAT RUN THE TOOLS WAIT FOR THEIR LANDINGS. r11208 S2: THE BOUND IS ON NO PROGRESS, NOT ON THE WHOLE —
+   *  the road waits while landings keep settling and is REFUSED by name only when none settled for `boundMs` (twelve files landing one
+   *  after another on a slow, healthy disk never refuse a start; it never runs a set half yesterday's, half today's). S3: a landing
+   *  unanswered past TOOLS_HELD_MS is HELD — the words say so with what to do, the journal once. → Promise<{ok: true, waited} |
+   *  {ok: false, why, held}> */
+  // r11208 S2: the roads waiting, IN THE ORDER THEY ASKED — at each landing that settles every one is told at once, in that order (the
+  // bound starts again; the last landing answers them all), so a road that asked later never overtakes an earlier one
+  const landWaiters = new Set();
+  function landingProgress() { for (const w of [...landWaiters]) w.progress(); }
   function toolsLanded({ why = 'a new agent', boundMs = TOOLS_LAND_MS } = {}) {
-    const ps = [...toolLandings.values()];
-    if (!ps.length) return Promise.resolve({ ok: true, waited: 0 });
+    if (!toolLandings.size) return Promise.resolve({ ok: true, waited: 0 });
     const t0 = Date.now();
-    let timer = null;
-    const bound = new Promise((r) => { timer = setTimeout(() => r(false), boundMs); });   // a ref'd bound (the writer's worker is unref'd: the wait keeps the process, as its durable() does)
-    return Promise.race([Promise.allSettled(ps).then(() => true), bound]).then((landed) => {
-      if (timer) clearTimeout(timer);
-      const ms = Date.now() - t0;
-      if (landed) { if (ms >= 50) console.log(`[tools] ${why} waited ${ms} ms for the agent tools to land`); return { ok: true, waited: ms }; }
-      const names = [...toolLandings.keys()].map((f) => path.basename(f)).slice(0, 6).join(', ');
-      const w = `the agent tools are still being written to disk (${names}) after ${Math.round(boundMs / 1000)} s — ${why} was not started (it would run some of yesterday's tools beside today's); try again in a moment`;
-      console.warn(`[tools] ${w}`);
-      return { ok: false, why: w };
+    return new Promise((resolve) => {
+      let timer = null;
+      const w = {};
+      const finish = (r) => { if (!landWaiters.delete(w)) return; clearTimeout(timer); resolve(r); };
+      const refuse = () => {
+        const now = Date.now(), names = [...toolLandings.keys()].map((f) => path.basename(f)).slice(0, 6).join(', ');
+        const oldest = Math.min(now, ...landingSince.values()), held = now - oldest >= TOOLS_HELD_MS;
+        if (held) {
+          const m = `the agent tools cannot be written: the data folder's disk has not answered for ${Math.round((now - oldest) / 1000)} s (${names}) — ${why} was not started; restart VibeSpace once the disk answers`;
+          if (!toolsHeldSaid) { toolsHeldSaid = true; console.warn(`[tools] ${m}`); }
+          finish({ ok: false, why: m, held: true });
+          return;
+        }
+        const m = `the agent tools are still being written to disk (${names}): none landed for ${Math.round(boundMs / 1000)} s — ${why} was not started (it would run some of yesterday's tools beside today's); try again in a moment`;
+        console.warn(`[tools] ${m}`);
+        finish({ ok: false, why: m, held: false });
+      };
+      const arm = () => { clearTimeout(timer); timer = setTimeout(refuse, boundMs); };   // a ref'd bound (the writer's worker is unref'd: the wait keeps the process, as its durable() does)
+      w.progress = () => { if (!toolLandings.size) { const ms = Date.now() - t0; if (ms >= 50) console.log(`[tools] ${why} waited ${ms} ms for the agent tools to land`); finish({ ok: true, waited: ms }); } else arm(); };   // progress: the bound starts again
+      landWaiters.add(w); arm();
     });
+  }
+  /** r11208 S2: resolves once no landing is in flight (unbounded) — what the boot was refused at the bound runs then */
+  function whenToolsSettled() {
+    if (!toolLandings.size) return Promise.resolve(true);
+    return new Promise((resolve) => { const w = { progress: () => { if (!toolLandings.size) { landWaiters.delete(w); resolve(true); } } }; landWaiters.add(w); });
+  }
+  /** r11208 S7: the health check's heal — the hook script landed again and WAITED for (bounded, as every road) before anything reads it */
+  function healHookScript() { try { createHookHelper(); } catch { /* its landing says a failure */ } return toolsLanded({ why: 'the hook health check' }); }
+  /** r11208 S5: A TEMP A CRASH LEFT beside a tool (the writer's `<tool>.tmp-<pid>[-w]`, made at the tool's mode, on the agents' PATH)
+   *  is removed at the start, off the loop — another process's only, never this one's (the writer's own rule, store-writer-worker.js
+   *  sweepTemps, runs only at the tool's next write, and an unchanged tool is never written again) */
+  function sweepToolTemps(files) {
+    const byDir = new Map();
+    for (const f of files) { const d = path.dirname(f); if (!byDir.has(d)) byDir.set(d, new Set()); byDir.get(d).add(path.basename(f)); }
+    return Promise.all([...byDir].map(([dir, bases]) => fs.promises.readdir(dir).then((names) => Promise.all(names.map((n) => {
+      const m = /^(.+)\.tmp-(\d+)(-w)?$/.exec(n);
+      if (!m || !bases.has(m[1]) || Number(m[2]) === process.pid) return null;
+      return fs.promises.unlink(path.join(dir, n)).then(() => { console.log(`[tools] a temp an earlier run left beside the agent tools was removed (${n})`); }, () => null);
+    })), () => null))).then(() => null, () => null);
   }
 const EDITOR_DIR = path.join(AGENT_BIN_DIR, 'editor');
 const EDITOR_CMD = path.join(EDITOR_DIR, 'code'); // named "code" to match GUI editor check
@@ -529,6 +581,8 @@ function createLocalIndexCopy() {
   return landCopy('local-index.js', 'vibespace-local-index.js', 'the person\'s CLI index rules');   // r11073: the writer's landing, off the loop
 }
 createLocalIndexCopy();
+// r11208 S5: the temps a crash left beside the twelve tools, swept at the start, off the loop — a landing like the tools' (a start waits for it)
+trackLanding(path.join(AGENT_BIN_DIR, '(a crash\'s temps)'), sweepToolTemps([EDITOR_CMD, STATUS_CMD, HOOK_CMD, path.join(AGENT_BIN_DIR, 'vibespace-hook-register.mjs'), ...['vibespace-browser-verbs.js', 'vibespace-browser-stuck.js', 'vibespace-browser-passkey.js', 'vibespace-browser-read-back.js', 'agent-cli-text.js', 'cli-call.js', 'fd-close.js', 'vibespace-local-index.js'].map((n) => path.join(AGENT_BIN_DIR, n))]));
 
 // Idempotent, NON-DESTRUCTIVE hook registration for both harnesses: only our
 // own entry (matched by 'vibespace-hook.mjs') is ever added or updated; every
@@ -800,8 +854,11 @@ function ensureAgentHooks({ auto = false } = {}) {
   if (auto) { const mark = optOutMarkNow(); return mark === 'not' ? registerWhenLanded() : mark === 'opted-out' ? optedOutLook() : Promise.resolve(optOutMarkUnread(mark.unread)); }
   // B-f276 (s1126): the Install press removes the mark FIRST — a removal that FAILED (not «there was none») installs nothing, by name:
   // the mark left behind would have the next start strip what the person just asked for
-  // r11073: the removal through the store writer's own road (off the loop); «there was none» is a removal, any other answer installs nothing
-  if (!auto) return SWr().removeAfter(HOOK_OPTOUT_FILE).then((r) => (r && (r.removed || r.why === 'absent') ? registerWhenLanded() : optOutMarkStuck({ code: (r && r.why) || 'not removed' })), (e) => optOutMarkStuck(e));
+  // r11208 M1: the Install's act rides the mark's ONE chain (after every act pressed before it: the last press wins) — the writer told
+  // to forget the mark first (a write of it still in flight is unlinked again once it lands: a Remove never puts it back later), then
+  // the removal here, off the loop (never queued behind the writer's other stores; an Install still works where the writer lost its
+  // thread), bounded; «there was none» is a removal, any other answer installs nothing
+  if (!auto) return markAct(() => { try { SWr().forget(HOOK_OPTOUT_FILE); } catch { /* no writer: nothing owed */ } return boundMark(fs.promises.unlink(HOOK_OPTOUT_FILE).then(() => ({ removed: true }), (e) => (e && e.code === 'ENOENT' ? { removed: true, absent: true } : { removed: false, code: (e && e.code) || 'an error' }))).then((r) => (r.removed ? registerWhenLanded() : optOutMarkStuck({ code: r.code })), (e) => optOutMarkStuck(e)); });
   return registerWhenLanded();
   function optedOutLook() { return (typeof homeRead === 'function' ? homeRead(ourRowsOnDisk, undefined, { cls: 'opted-out-look' }) : ourRowsOnDisk().then((value) => ({ value }))).then((r) => (r.value ? (r.value.some((x) => x.ours) ? stripAgentHookEntries({ ifOptedOut: true }).then((removed) => ({ optedOut: true, removed })) : { optedOut: true }) : optedOutUnread(r))); }   // r1675: opted out AND our rows still there (a removal the hub's stop lost) ⇒ ONE removal queued; r2224 (1): that look is a read under the home OUTSIDE a job — through the runner's guard (bounded, counted, refused while an earlier read is out), an unanswered look queues no removal and says why
   // r11073 law 1: the helper runs only over a WHOLE tool set — the landings in flight first (bounded; at the bound refused by name)
@@ -917,19 +974,39 @@ function stripAgentHookEntries({ ifOptedOut = false } = {}) {
     return landing;
   })));
 }
+// r11208 M1 — EVERY ACT ON THE OPT-OUT MARK IS DONE ONCE, IN THE ORDER OF THE PRESSES, AND NEVER LATER BY ITSELF: ONE chain carries
+// them (a Remove's write and its strip; an Install's removal and its registration — the writer's two lanes keep no order between them),
+// each press answered within `markBoundMs`
+let markChain = Promise.resolve();
+function markAct(act) { const p = markChain.then(act, act); markChain = p.then(() => null, () => null); return p; }
+function boundMark(p) { let t = null; const late = new Promise((r) => { t = setTimeout(() => r({ removed: false, code: `no answer from the data folder within ${Math.round(markBoundMs / 1000)} s` }), markBoundMs); }); return Promise.race([p, late]).then((r) => { clearTimeout(t); return r; }); }
 function removeAgentHooks() {
   // Durable: record the opt-out so startup won't re-register (finding #3). B-f276 (s1126): a mark that could not be WRITTEN removes
   // nothing, by name (the Remove route says it) — the next start, finding no mark, would put the hooks back
-  // r11073: the mark lands through the store writer (a new file beside and a rename) and is AWAITED on disk before anything is removed
-  return new Promise((resolve) => {
-    const said = (e) => { const why = `the opt-out mark could not be written (${(e && e.code) || (e && e.message) || e}) — the hooks were not removed: the next start would have put them back. Try again`; console.warn(`[hooks] ${why}`); resolve({ ok: false, receipts: [], created: [], why }); };
-    try { SWr().dirty(HOOK_OPTOUT_FILE, { name: 'agent-hooks-optout.write', produce: () => new Date().toISOString() + '\n', urgent: true, answers: true, onWritten: (ok, err) => (ok ? resolve(stripAgentHookEntries()) : said(err || { code: 'not landed' })) }); }
-    catch (e) { said(e); }
-  });
+  // r11073: the mark lands through the store writer (a new file beside and a rename) and is AWAITED on disk before anything is removed.
+  // r11208 M1: the strip runs ONLY at the landing this press waited for; a write that failed (or did not answer within the bound) is
+  // FORGOTTEN by the writer — nothing of it lands afterwards (a write still in flight is unlinked again once it lands) — and said ONCE
+  // What the person is told is TRUE: a write that failed (or answered after the bound) is forgotten and its mark removed again — unless
+  // a mark stood before this press (an earlier Remove's): then nothing is undone and the words say the earlier Remove stands
+  return markAct(() => optOutMark().then((m) => m !== 'not', () => true).then((stood) => new Promise((resolve) => {
+    let answered = false, timer = null;
+    const said = (e) => { const code = (e && e.code) || (e && e.message) || e; const why = stood ? `the opt-out mark could not be written again (${code}) — nothing changed: the earlier Remove still stands` : `the opt-out mark could not be written (${code}) — the hooks were not removed: the next start would have put them back. Try again`; console.warn(`[hooks] ${why}`); resolve({ ok: false, receipts: [], created: [], why }); };
+    const answer = (ok, err) => {
+      if (answered) return;   // the writer's later answers: this press was answered
+      answered = true; clearTimeout(timer);
+      if (ok) { resolve(stripAgentHookEntries()); return; }
+      if (stood) { said(err || { code: 'not landed' }); return; }   // the mark stands either way: a late landing of this write changes nothing, and its answer is ignored
+      try { SWr().forget(HOOK_OPTOUT_FILE); } catch { /* no writer: nothing owed */ }   // nothing of it lands afterwards (a write in flight is unlinked again once it lands)
+      fs.promises.unlink(HOOK_OPTOUT_FILE).then(() => null, () => null).then(() => said(err || { code: 'not landed' }));   // a write that landed but answered late is undone
+    };
+    timer = setTimeout(() => answer(false, { code: `no answer from the data folder within ${Math.round(markBoundMs / 1000)} s` }), markBoundMs);
+    try { SWr().dirty(HOOK_OPTOUT_FILE, { name: 'agent-hooks-optout.write', produce: () => new Date().toISOString() + '\n', urgent: true, answers: true, onWritten: (ok, err) => answer(ok, err) }); }
+    catch (e) { answer(false, e); }
+  })));
 }
   return {
     AGENT_BIN_DIR, EDITOR_DIR, EDITOR_CMD, STATUS_CMD, USAGE_STATUSLINE_CMD, HOOK_CMD,
-    createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd, toolsLanded,   // r11073: the roads that run the tools wait for their landings
+    createEditorHelper, createStatusHelper, createHookHelper, userStatuslineCmd, toolsLanded, whenToolsSettled, healHookScript,   // r11073: the roads that run the tools wait for their landings (r11208: the boot's refused sync runs once they settled; the health check's heal waits)
     ensureAgentHooks, stripAgentHookEntries, removeAgentHooks, hookRegistrationSafe,
     rootVerdict, ownerWriteRefusal, refuseOwnerWrite, readRootFacts, rootRecovery, rootFactsNow, onRootLanded, rootReadStats, _setRootFs, _setRootReadMs, // B-1425: the facts a caller awaits; the single-flight's counts and the suite seams // verify r1: the facts reader, for the gate's real-filesystem shapes; r2: the recovery fact
     agentHooksStatus,
