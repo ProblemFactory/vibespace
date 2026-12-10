@@ -35,7 +35,6 @@
     "scripts/test-https-hub-chrome.mjs": 1,
     "scripts/test-inbox-window-ui.mjs": 1,
     "scripts/test-integrations-ui.mjs": 1,
-    "scripts/test-jobs-panel.mjs": 1,
     "scripts/test-layout-placeholder-ui.mjs": 1,
     "scripts/test-midturn-order-chrome.mjs": 1,
     "scripts/test-mobile-back-chrome.mjs": 1,
@@ -66,7 +65,6 @@
     "scripts/test-split-ux.mjs": 1,
     "scripts/test-stage-dragout-ui.mjs": 1,
     "scripts/test-stage-preview.mjs": 1,
-    "scripts/test-sys-panel.mjs": 1,
     "scripts/test-tab-close-confirm-ui.mjs": 1,
     "scripts/test-task-detail-chrome.mjs": 1,
     "scripts/test-title-chips-ui.mjs": 1,
@@ -101,6 +99,10 @@
     [
       79,
       82
+    ],
+    [
+      77,
+      80
     ]
   ]
 }
