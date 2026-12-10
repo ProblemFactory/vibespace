@@ -115,7 +115,7 @@ function nodeOf(file, root) {
 /**
  * STEP 1's verdict (R1, R2) → { act: 'none' | 'cure' | 'hold', why, key?, unit?, read? (the manager's KillMode), inside?, accepted?, cured?, form?, words? }
  *   none: no-root | outside | no-manager | cured        cure: the accepted form's id in `form`
- *   hold: unread | key | silent | link | not-loaded | elsewhere | no-file | quote | text | restart (r10955 S1: the cured kill mode, Restart not always)
+ *   hold: unread | key | silent | link | not-loaded | elsewhere | no-file | quote | text | restart (r10955 S1, r10969 C1, r10972: Restart not always — beside the cured kill mode, and right before a cure)
  */
 function verdictOfRead(text) {
   const { lines, file, cut } = parseRead(text);
@@ -135,9 +135,12 @@ function verdictOfRead(text) {
   const show = showFrom(lines);
   if (failed !== null || !show.KillMode) return { act: 'hold', why: 'silent', ...base, inside, words: String(failed || '').slice(0, 200) };
   const read = show.KillMode;
-  // r10955 S1: «CURED» ASKS WHAT THE EXIT-ONLY ROAD NEEDS — the new agent's supervised hand-over is its exit alone, and only Restart=always
-  // starts it again: the cured kill mode under any other Restart is a HOLD of the person's-own-text kind (nothing written), never «cured»
-  if (curedOf(show)) return show.Restart === 'always' ? { act: 'none', why: 'cured', ...base, inside, read } : { act: 'hold', why: 'restart', ...base, inside, read };
+  // r10955 S1, r10969 C1, r10972: THE RESTART TEST — the new agent's supervised hand-over is its exit alone, and only Restart=always starts
+  // it again for sure: where the manager's Restart is anything else (the file's or a drop-in's: the show's value is the manager's merged
+  // one), a HOLD of the person's-own-text kind, nothing written, the setting read said. It judges ONLY a unit whose own file the manager
+  // reads, in the two places the hub would otherwise let the update go or write: HERE, beside the cured kill mode, and right before the
+  // answer «cure» (below). THE MORE SPECIFIC CAUSE WINS: every hold between them keeps its place and its words.
+  if (curedOf(show)) return show.Restart === 'always' ? { act: 'none', why: 'cured', ...base, inside, read } : { act: 'hold', why: 'restart', ...base, inside, read, words: `Restart=${show.Restart || '?'}` };
   const hold = (why, extra = {}) => ({ act: 'hold', why, ...base, inside, read, ...extra });
   if (cut) return hold('unread');   // r10606 R6: an answer cut short is «not read», never «no file»
   if (lines.some(([k]) => k === 'LINK')) return hold('link');
@@ -155,6 +158,7 @@ function verdictOfRead(text) {
   const cured = render(CURED_FORM, vars);
   const form = file === cured ? { id: 'cured' } : ACCEPTED_FORMS.find((f) => render(f.text, vars) === file);
   if (!form) return hold('text');
+  if (show.Restart !== 'always') return hold('restart', { words: `Restart=${show.Restart || '?'}` });   // r10969 C1, r10972: right before the cure
   return { act: 'cure', why: 'accepted', ...base, inside, read, form: form.id, accepted: file, cured };
 }
 
@@ -192,7 +196,8 @@ function readBackVerdict(text) {
   const show = showFrom(lines), reload = lines.some(([k]) => k === 'RELOADED') ? 'ok' : (firstOf(lines, 'RELOAD-FAILED') || 'failed').slice(0, 200);
   const facts = { written: lines.some(([k]) => k === 'WRITTEN'), read: show.KillMode || null, oom: show.OOMPolicy || null, restart: show.Restart || null, reload };
   if (firstOf(lines, 'SHOW-FAILED') !== null || !show.KillMode) return { cured: false, why: 'silent', ...facts };
-  return curedOf(show) ? { cured: true, why: 'cured', ...facts } : { cured: false, why: 'readback', ...facts };
+  // r10969 C1: the read-back answers cured only with Restart=always beside the cured kill mode (the cure line's show asks it already)
+  return curedOf(show) ? (show.Restart === 'always' ? { cured: true, why: 'cured', ...facts } : { cured: false, why: 'restart', ...facts }) : { cured: false, why: 'readback', ...facts };
 }
 
 /** the hub's log line for a verdict that holds the update (English; the row's words are the client's) */
@@ -210,7 +215,7 @@ const WHY_WORDS = Object.freeze({
   write: 'the cured text could not be written',
   readback: 'after the cure its service manager still reads another kill mode',
   'commands-off': "the machine's own allow list leaves commands off",
-  restart: "its unit reads the cured kill mode but its service is set not to start the agent again by itself (Restart is not always): an update's exit would leave the machine with no agent — not touched",   // r10955 S1
+  restart: "its service's Restart is not always (the setting read follows) — not touched",   // r10955 S1, r10969 C2: the setting read, never a consequence
   door: 'its command door did not answer',
 });
 function logWords(v = {}) {

@@ -84,7 +84,7 @@ console.log('④b the hello end to end (the real Mux): the read IN FRONT of the 
     try { dm.stop(); } catch { } try { s.destroy(); } catch { } srv.close();
     return { ops, acts, facts, runs, connected };
   };
-  const curedBack = 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=process\n';
+  const curedBack = 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=process\nVS-CURE SHOW Restart=always\n';   // r10969 C1: the read-back's cured asks Restart=always
   const a = await e2e({ answers: ['VS-CURE NO-ROOT\n'] });
   ok(a.ops.join() === 'hello,run-cmd,upgrade' && a.facts[0].state === 'fine' && a.acts.some((l) => l.op === 'run-cmd' && l.by === 'system:unit-cure' && l.ok === true), 'a Linux agent: the read through its run-cmd IN FRONT of the ok (one act line, system:unit-cure), then the push in the release\'s place — before any ok', { ops: a.ops, facts: a.facts });
   ok(a.connected !== true, '…and no link opens on that line: the fake agent refuses the bundle, and the push\'s own refusal branch ends the hello, as ever');
@@ -237,7 +237,7 @@ console.log('④b the hello end to end (the real Mux): the read IN FRONT of the 
           if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: from, capabilities: [], platform: 'linux' });
           if (m.op === 'run-cmd') {
             k += 1; if (k === 1) t1 = Date.now();
-            const out = k === 1 ? answer({ cg: `0::/user.slice/user@1000.service/app.slice/${UNIT}`, ...(hold ? { file: 'a person\'s own text\nExecStart=x\n' } : {}) }) : 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=process\n';
+            const out = k === 1 ? answer({ cg: `0::/user.slice/user@1000.service/app.slice/${UNIT}`, ...(hold ? { file: 'a person\'s own text\nExecStart=x\n' } : {}) }) : 'VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=process\nVS-CURE SHOW Restart=always\n';
             setTimeout(() => mux.control({ op: 'cmd-result', id: m.id, code: 0, stdout: out, stderr: '', timedOut: false }), (k === 1 ? BOUNDS.read : BOUNDS.cure) - 40);   // each answered at its bound
           }
           if (m.op === 'upgrade') nextConn().then(() => mux.control({ op: 'upgrade-done', version: '9.9.9' }));   // it lands and re-execs: the next agent dials at the version

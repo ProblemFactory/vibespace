@@ -175,13 +175,38 @@ function answer({ root = ROOT, key = KEY, cg = `0::/user.slice/user-1000.slice/u
   // 主开发 r10955 S1: «CURED» ASKS WHAT THE EXIT-ONLY ROAD NEEDS — the cured kill mode under any other Restart is HELD «restart», nothing written
   const s1 = V({ kill: 'process', restart: 'on-failure' }), s1n = V({ kill: 'process', restart: 'no' }), s1a = V({ kill: 'process' });
   const MS1 = mutantCopies('unit-cure-restart', REPO);
-  const S1RED = MS1.load('src/device-unit-cure.js', anchored(read('src/device-unit-cure.js'), "  if (curedOf(show)) return show.Restart === 'always' ? { act: 'none', why: 'cured', ...base, inside, read } : { act: 'hold', why: 'restart', ...base, inside, read };",
-    "  if (curedOf(show)) return { act: 'none', why: 'cured', ...base, inside, read };", 'the release form: cured on the kill mode alone'), 'cured-killmode-only');
+  const UCSRC = read('src/device-unit-cure.js');
+  const CUREDLINE = "  if (curedOf(show)) return show.Restart === 'always' ? { act: 'none', why: 'cured', ...base, inside, read } : { act: 'hold', why: 'restart', ...base, inside, read, words: `Restart=${show.Restart || '?'}` };\n";
+  const PRECURE = "  if (show.Restart !== 'always') return hold('restart', { words: `Restart=${show.Restart || '?'}` });   // r10969 C1, r10972: right before the cure\n";
+  const S1RED = MS1.load('src/device-unit-cure.js', anchored(UCSRC, CUREDLINE, "  if (curedOf(show)) return { act: 'none', why: 'cured', ...base, inside, read };\n", 'the release form: cured on the kill mode alone'), 'cured-killmode-only');
+  const C1RED = MS1.load('src/device-unit-cure.js', anchored(UCSRC, PRECURE, '', 'the Restart test before the cure taken away'), 'no-precure');
   const s1r = S1RED.verdictOfRead(answer({ kill: 'process', restart: 'on-failure' }));
   ok(s1.act === 'hold' && s1.why === 'restart' && s1.read === 'process' && s1n.why === 'restart' && s1a.act === 'none' && s1a.why === 'cured'
-    && UC.HOLD_WHYS.includes('restart') && UC.NOT_INSTALLERS.includes('restart') && !UC.HAND_CURES.includes('restart') && /would leave the machine with no agent/.test(UC.logWords(s1)),
+    && UC.HOLD_WHYS.includes('restart') && UC.NOT_INSTALLERS.includes('restart') && !UC.HAND_CURES.includes('restart') && /Restart is not always/.test(UC.logWords(s1)) && /\(Restart=on-failure\)/.test(UC.logWords(s1)) && s1.words === 'Restart=on-failure',
     'r10955 S1: KillMode=process with Restart=on-failure (or no) is HELD «restart» — nothing written, the install command replaces the file, no hand lines, the journal line says why; with Restart=always: cured, nothing to do', { s1, s1n, s1a });
   ok(s1r.act === 'none' && s1r.why === 'cured', 'RED (the release form, cured on the kill mode alone): that machine reads «cured» and its update goes — its exit would leave it with no agent; the leg above is red on it', s1r);
+  // 主开发 r10969 C1: THE RESTART TEST STANDS BEFORE ANY CURE — an accepted text whose manager reads another Restart (a drop-in of the person's
+  // own sets it; the file still says always) and the OLD kill mode: HELD «restart», nothing written, never a cure; RED: the same copy, a cure
+  const c1 = V({ restart: 'on-failure' }), c1r = C1RED.verdictOfRead(answer({ restart: 'on-failure' }));
+  ok(c1.act === 'hold' && c1.why === 'restart' && c1.read === 'control-group' && c1.words === 'Restart=on-failure' && V().act === 'cure',
+    'r10969 C1: an accepted text with a drop-in\'s Restart=on-failure and the OLD kill mode is HELD «restart» before any cure — nothing written (with Restart=always the same text is cured)', c1);
+  ok(c1r.act === 'cure', 'RED (the Restart test taken away): that unit is CURED and the mark written — its next update\'s exit-only hand-over leaves the machine with no agent; the leg above is red on it', c1r);
+  // 主开发 r10972: THE MORE SPECIFIC CAUSE WINS — a unit its manager has not loaded, a link, a unit read from another file: each keeps its
+  // own hold and words when its show also reads another Restart; RED: 271c6fc43's order (the Restart test ahead of every hold)
+  const SPEC = [['not loaded', { fragment: '', restart: 'on-failure' }, 'not-loaded'], ['a link', { link: true, restart: 'on-failure' }, 'link'],
+    ['another file', { fragment: '/home/u/.config/systemd/user/vibespace-device-other.service', restart: 'on-failure' }, 'elsewhere']];
+  const EARLY = MS1.load('src/device-unit-cure.js', anchored(UCSRC, "  const read = show.KillMode;\n", "  const read = show.KillMode;\n  if (show.Restart !== 'always') return { act: 'hold', why: 'restart', ...base, inside, read, words: `Restart=${show.Restart || '?'}` };\n", "271c6fc43's order: the Restart test ahead of every hold"), 'restart-first');
+  const spec = SPEC.map(([name, o, want]) => ({ name, want, got: V(o).why, red: EARLY.verdictOfRead(answer(o)).why }));
+  ok(spec.every((x) => x.got === x.want), `r10972: the more specific cause wins — ${spec.map((x) => `${x.name} with Restart=on-failure: «${x.got}»`).join('; ')}, never «restart»`, spec);
+  ok(spec.every((x) => x.red === 'restart'), 'RED (271c6fc43\'s order, the Restart test ahead of every hold): each of the three says «restart» and the drop-in clause, which is not why — the leg above is red on it', spec);
+  // r10969 C1: the read-back answers cured only with Restart=always beside the cured kill mode; RED: a copy whose read-back reads the kill mode alone
+  const RB = (restart) => `VS-CURE WRITTEN\nVS-CURE RELOADED\nVS-CURE SHOW KillMode=process\nVS-CURE SHOW Restart=${restart}\n`;
+  const MRB = mutantCopies('unit-cure-readback', REPO);
+  const RBRED = MRB.load('src/device-unit-cure.js', anchored(read('src/device-unit-cure.js'), "  return curedOf(show) ? (show.Restart === 'always' ? { cured: true, why: 'cured', ...facts } : { cured: false, why: 'restart', ...facts }) : { cured: false, why: 'readback', ...facts };",
+    "  return curedOf(show) ? { cured: true, why: 'cured', ...facts } : { cured: false, why: 'readback', ...facts };", 'the read-back on the kill mode alone'), 'readback-killmode-only');
+  const rbOn = UC.readBackVerdict(RB('on-failure')), rbAl = UC.readBackVerdict(RB('always')), rbRed = RBRED.readBackVerdict(RB('on-failure'));
+  ok(rbOn.cured === false && rbOn.why === 'restart' && rbAl.cured === true && rbRed.cured === true,
+    'r10969 C1: the read-back answers cured only beside Restart=always (KillMode=process with Restart=on-failure: not cured, «restart»); RED (the read-back on the kill mode alone): cured — the leg is red on it', { rbOn, rbAl, rbRed });
 }
 
 // ── ③ THE TWO LINES, run by a real sh over a stand-in manager ──
@@ -461,12 +486,24 @@ console.log('⑤ the row: the hold counted, the hub\'s act kept with its time; t
   ok(/the hub wrote the fixed setting there; its service manager did not confirm it/.test(D.unitCureText({ held: { why: 'readback', read: 'control-group', inside: true, to: '2.369.440', wrote: 'yes' } })) && /its answer did not come back, so the fixed setting may be written/.test(D.unitCureText({ held: { why: 'door', to: '2.369.440', wrote: 'sent' } })) && !/wrote|sent the fix/.test(D.unitCureText({ held: { why: 'text', read: 'control-group', inside: true, to: '2.369.440' } })),
     'R1 (r10606): the row\'s ONE sentence says what the hub wrote (or sent) — and nothing of it where it wrote nothing');
   // r10955 S1: the «restart» hold on the row (rewrites, no hand lines) and in the words
-  w.onAgentUpgrade('cure', { hostKey: 'host-dial-r', machine: 'Box', state: 'held', why: 'restart', read: 'process', key: KEY, inside: true, to: '2.369.440' });
+  w.onAgentUpgrade('cure', { hostKey: 'host-dial-r', machine: 'Box', state: 'held', why: 'restart', read: 'process', key: KEY, inside: true, to: '2.369.440', words: 'Restart=on-success' });
   const rr = w.rowOf('host-dial-r').cure.held;
   const sRe = D.unitCureSteps(rowOf(rr)).split('\n');
-  ok(rr.rewrites === true && !rr.hand && !rr.restart && /its service is set not to start the agent again by itself, so this update would leave the machine with no agent/.test(D.unitCureText({ held: rr }))
-    && /does not start the agent again by itself after the agent exits/.test(sRe[0]) && sRe.some((l) => /^Run the install command again on that machine: .*REPLACES this file/.test(l)) && !sRe.some((l) => /^To fix it by hand|^Or /.test(l)),
-    'r10955 S1: the row of a «restart» hold says the service will not start the agent again by itself; its steps: why, then the install command that replaces the file — no hand lines, no «Or»', { rr, sRe });
+  // r10969 C2: THE WORDS ARE TRUE FOR EVERY VALUE — the setting read is said (Restart=on-success does start the service again after a clean
+  // exit, so no consequence is claimed); the step names a drop-in of the person's own, where the install command changes nothing
+  const c2ok = (text, steps) => /its service reads Restart=on-success, not Restart=always; the hub changed nothing there/.test(text) && !/not to start|no agent/.test(text)
+    && /reads Restart=on-success, not Restart=always, so the hub did not change it; the setting may come from a drop-in of its person's own, where running the install command again changes nothing/.test(steps[0]);
+  ok(rr.rewrites === true && !rr.hand && !rr.restart && rr.words === 'Restart=on-success' && c2ok(D.unitCureText({ held: rr }), sRe)
+    && sRe.some((l) => /^Run the install command again on that machine: .*REPLACES this file/.test(l)) && !sRe.some((l) => /^To fix it by hand|^Or /.test(l)),
+    'r10955 S1, r10969 C2: the row of a «restart» hold says the setting read (Restart=on-success here) and no consequence; its steps: that setting and the drop-in clause, then the install command — no hand lines, no «Or»', { rr, sRe });
+  const OLDROW = "  if (hd.why === 'restart') return t('Agent update to {to} waits: its service is set not to start the agent again by itself, so this update would leave the machine with no agent.', { to });";
+  const NEWROW = fn.split('\n').find((l) => l.startsWith("  if (hd.why === 'restart') return t("));
+  const DRED = vm.runInNewContext(fn.replace(NEWROW, OLDROW).replace(/^export /gm, '') + '\n;({ unitCureText, unitCureSteps })', { t: fill, agoText: () => 'just now', Date });
+  ok(!!NEWROW && !c2ok(DRED.unitCureText({ held: rr }), sRe), 'RED (r10955\'s words: «set not to start the agent again by itself, so this update would leave the machine with no agent»): false for Restart=on-success — the leg above is red on it', DRED.unitCureText({ held: rr }));
+  // r10969 C3: the kb's sentence on the supervised exit's Restart points at what is built; RED: 402fe0cca's «named, not built for»
+  const KB = read('docs/kb-file-structure.md'), c3 = (kb) => { const l = kb.split('\n').find((x) => x.startsWith("- **The supervised exit trusts the unit's Restart=**")) || ''; return /WHAT IS BUILT/.test(l) && /«restart»/.test(l) && /drop-in/.test(l) && !/named, not built for/.test(l); };
+  ok(c3(KB) && !c3(KB.replace(/^- \*\*The supervised exit trusts the unit's Restart=\*\*.*$/m, "- **The supervised exit trusts the unit's Restart=**: a person who changed it (Restart=on-failure, say) is left with no agent after an update's exit 0 — named, not built for.")),
+    'r10969 C3: the kb says what is built for the supervised exit\'s Restart (the hold «restart», a drop-in too); RED: the earlier «named, not built for» — the leg is red on it');
   const sbm = read('src/lib/sidebar-mounts.js'), mag = read('src/lib/manage-agents.js');
   const FOLD = "const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\\n'), { summary: 'details', mono: true }) : null;";
   ok(gateOf(sbm.includes(FOLD)) && gateOf(mag.includes(FOLD)), 'the steps live one press away, in the house fold (plain-words techFold, «Details»), on the sidebar row and in Manage Agents (no new control)');
