@@ -304,6 +304,10 @@ try {
     const base = fs.readdirSync(S.anchors).filter((f) => f.endsWith('.ndjson')).sort()[0];
     const scene = async (mod, tag) => {
       const X = copyStore(S, 'bound-' + tag), o = fs.promises.open, target = path.join(X.anchors, base);
+      // the run's bound timer is unref'd (the hub's own loop keeps it alive): while its read is held, nothing else would keep THIS process
+      // alive and node would end the suite before the bound fires — the scene keeps its own loop alive until it returns
+      const keep = setInterval(() => { }, 50);
+      try {
       let held = null;   // ONE open of that file that never answers until released
       fs.promises.open = async function (f, ...a) { if (String(f) === target && !held) { return new Promise((res, rej) => { held = { go: () => o.call(this, f, ...a).then(res, rej) }; }); } return o.call(this, f, ...a); };
       let lateSteps = 0, lateNexts = 0, released = false;
@@ -317,6 +321,7 @@ try {
       await until(() => lateNexts > 0);   // the late run has come back to its next account turn
       for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
       return { r1, r2, lateSteps, moved: diffOf(atR2, filesOf(X)) };
+      } finally { clearInterval(keep); }
     };
     const cure = await scene(RR, 'cure');
     ok(cure.r1 && cure.r1.notFinished === true && cure.r2 && !cure.r2.notFinished && cure.r2.id === 'identity-repair:manual',
