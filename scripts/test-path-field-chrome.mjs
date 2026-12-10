@@ -1463,7 +1463,7 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   // this hub the collector's own count of refused calls is read across the road. Every red control first proves its road happened. No
   // bound raised, no retry, no sleep that guesses
   const deadKid = (dir, name = 'vs-dead-kid') => { const k = path.join(HOME, dir, name); fs.mkdirSync(path.join(k, '.git'), { recursive: true }); const old = (Date.now() - 3600e3) / 1000; fs.utimesSync(k, old, old); fs.utimesSync(path.join(HOME, dir), old, old); return k; };
-  const KIDS = {}; for (const d of ['lateh', 'tiph', 'redh', 'pasth', 'latep', 'redp', 'pastp', 'rcpth', 'rcptp']) KIDS[d] = deadKid(d);
+  const KIDS = {}; for (const d of ['lateh', 'tiph', 'redh', 'neverh' /* 主开发 r11046: the never-let-go red */, 'pasth', 'latep', 'redp', 'pastp', 'rcpth', 'rcptp']) KIDS[d] = deadKid(d);
   const kB = deadKid('busyh', 'vs-dead-a'), kZ = deadKid('busyh', 'vs-dead-zz');
   const began = (k) => fs.existsSync(path.join(k, '.held')), hasLeft = (k) => fs.existsSync(path.join(k, '.left'));
   const isHeld = (k) => began(k) && !hasLeft(k), letGo = (k) => fs.writeFileSync(path.join(k, '.go'), '');
@@ -1542,6 +1542,19 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   const entryOf = async (sentAt) => (await ev(`(() => { const t = window.pf.trace().find((x) => x.at >= ${sentAt}); return t ? { at: t.at, my: t.my, how: t.how, listing: t.listing } : null; })()`));
   const letGoWhenHeld = (k) => { until(() => (isHeld(k) ? true : null), 3000).then(() => setImmediate(() => letGo(k))); };   // inside the re-ask's wait
   const letGoAtReply = (k, res) => res.on('finish', () => letGo(k));   // only once the re-ask's reply is out
+  // 主开发 r11046 (the release 2.369.440's own hosted run, leg ⑱ «past the bound», try 1: «the read came back (false; refused: 1)», the next
+  // ask bringing the badge all the same): «THE READ CAME BACK» IS A FACT WAITED FOR — never a fixed look of 3 s beside a re-ask it does not
+  // count (one refused call is asked again by the placement's own worker, by design: r4237). It waits under the section's own bound
+  // (BACK_MS = WARM_MS, a road's placement, never past the section's end) and says how long the return took and how many calls were refused
+  // meanwhile; a read that is never let go stays NOT back (its red, below). The family's four looks (the hub's wait, past the bound, no idle
+  // worker, the receipt's own clock) all stand on it
+  const BACK_MS = WARM_MS;
+  const backOf = async (k, hostVal, { bound = BACK_MS } = {}) => {
+    const t0 = Date.now(), r0 = hostVal ? null : refusedNow();
+    const back = !!(await until(() => (hasLeft(k) ? true : null), Math.max(0, Math.min(bound, sectionEnd - Date.now()))));
+    return { back, ms: Date.now() - t0, refused: r0 === null ? null : refusedNow() - r0 };
+  };
+  const backWords = (b) => `${b.back} after ${b.ms} ms${b.refused === null ? '' : `, ${b.refused} call(s) refused meanwhile`}`;
   // ONE LEG's ROAD: its own kid, the road warmed, its own ask held at the door until the road is settled; the quiet re-ask's arrival
   // hooked, its reply read on its way out and taken by the page; the hub's refused calls counted across it
   // (`holdFinish`: the route's `finish` HELD until the page has received the reply — the receipt leg's placement, below)
@@ -1602,12 +1615,24 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
     const R = await road(hostVal, `red${tag}`, letGoAtReply, { strip: true });
     if (!R.formed) sceneNotFormed(`⑱ ${name} RED CONTROL (the hub's wait) (~/red${tag}/)`, R.why);
     else {
-    const backR = await until(() => (hasLeft(R.k) ? true : null), 3000);
-    const red = { warm: R.warm, ...R.S, back: !!backR, drawn: await drawnAs(`red${tag}`, 'vs-dead-kid'), asks: (await asksOf(`red${tag}`)).length };
-    ok(`⑱ ${name} RED CONTROL (the hub's wait): the same quiet re-ask UNMARKED goes out before the kid's read returned (${red.leftAtReply}) and without the git (${red.carried}) — the read out there all along (back once let go: ${red.back}; refused: ${red.refused}) — no badge (${red.drawn}), ${red.asks} asks, none more`,
+    const backR = await backOf(R.k, hostVal);
+    const red = { warm: R.warm, ...R.S, back: backR.back, backAt: backWords(backR), drawn: await drawnAs(`red${tag}`, 'vs-dead-kid'), asks: (await asksOf(`red${tag}`)).length };
+    ok(`⑱ ${name} RED CONTROL (the hub's wait): the same quiet re-ask UNMARKED goes out before the kid's read returned (${red.leftAtReply}) and without the git (${red.carried}) — the read out there all along (back once let go: ${red.backAt}; refused on the road: ${red.refused}) — no badge (${red.drawn}), ${red.asks} asks, none more`,
       !!(red.warm && red.lateAt && red.leftAtArrival === false && red.leftAtReply === false && red.carried === false && red.back && red.took && red.drawn === 'row' && red.asks === 2), red);
     }
     await key('Escape'); shut(`red${tag}`);
+    if (!hostVal) {
+      // 主开发 r11046, ITS RED: a read that is NEVER let go — the look waits and reads it NOT back (the bound shortened to 2 s for this control:
+      // what is judged is that the look never calls a held read back); the read is let go after the judgement
+      const N = await road(hostVal, 'neverh', () => { });
+      if (!N.formed) sceneNotFormed('⑱ this hub RED CONTROL (a read never let go) (~/neverh/)', N.why);
+      else {
+        const nb = await backOf(N.k, hostVal, { bound: 2000 });
+        ok(`⑱ this hub RED CONTROL «a read never let go» (主开发 r11046): the look waits on the fact and reads the held read NOT back (${backWords(nb)})`, nb.back === false, nb);
+      }
+      if (N && N.k) letGo(N.k);
+      await key('Escape'); shut('neverh');
+    }
     // PAST THE BOUND: the MARKED re-ask waits its own bound (LATE_WAIT_MS) and says the rest is late — the read let go only once that
     // reply is out: no git in it, no badge, NO third ask. The read comes back and its fact is kept there (a call that returns is kept,
     // whatever its asker's wait: src/dir-collect.js askFacts) — the next ask of the text (held at the door until the road is settled)
@@ -1615,17 +1640,17 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
     const P = await road(hostVal, `past${tag}`, letGoAtReply);
     if (!P.formed) sceneNotFormed(`⑱ ${name}: past the bound the re-ask says the rest is late (~/past${tag}/)`, P.why);
     else {
-    const backP = await until(() => (hasLeft(P.k) ? true : null), 3000);
-    const mid = { warm: P.warm, ...P.S, back: !!backP, asks: await asksOf(`past${tag}`), drawn: await drawnAs(`past${tag}`, 'vs-dead-kid'), trace: await ev('window.pf.trace().slice(-3)') };
+    const backP = await backOf(P.k, hostVal);
+    const mid = { warm: P.warm, ...P.S, back: backP.back, backAt: backWords(backP), asks: await asksOf(`past${tag}`), drawn: await drawnAs(`past${tag}`, 'vs-dead-kid'), trace: await ev('window.pf.trace().slice(-3)') };
     await ev(`window.pf.refresh(); true`);
     const nextDoor = await doorPass(DOORS.get(`past${tag}`), 2);   // r8987: the next ask, placed at its door before it is judged
     const later = nextDoor !== 'unplaced' && await until(async () => ((await drawnAs(`past${tag}`, 'vs-dead-kid')) === 'git' ? true : null), 6000);
     if (nextDoor === 'unplaced') {
       sceneNotFormed(`⑱ ${name}: past the bound, the next ask (~/past${tag}/)`, `its door never placed it within ${WARM_MS / 1000} s — ${JSON.stringify({ passes: DOORS.get(`past${tag}`).passes, ...roadState(hostVal, null) })}`);
-      ok(`⑱ ${name}: past the bound the re-ask says the rest is late — its reply out before the read returned (${mid.leftAtReply}) and without the git (${mid.carried}), no badge (${mid.drawn}) once the page received it (${mid.got}), NO third ask (${mid.asks.length} asks); the read came back (${mid.back}) — the next ask NOT FORMED (above)`,
+      ok(`⑱ ${name}: past the bound the re-ask says the rest is late — its reply out before the read returned (${mid.leftAtReply}) and without the git (${mid.carried}), no badge (${mid.drawn}) once the page received it (${mid.got}), NO third ask (${mid.asks.length} asks); the read came back (${mid.backAt}; refused on the road: ${mid.refused}) — the next ask NOT FORMED (above)`,
         !!(mid.warm && mid.lateAt && mid.leftAtArrival === false && mid.leftAtReply === false && mid.carried === false && mid.back && mid.got && mid.drawn === 'row' && mid.asks.length === 2), { mid });
     } else
-    ok(`⑱ ${name}: past the bound the re-ask says the rest is late — its reply out before the read returned (${mid.leftAtReply}) and without the git (${mid.carried}), no badge (${mid.drawn}) once the page received it (${mid.got}; the reply's kind «${mid.reply && mid.reply.kind}», a listing: ${!!(mid.reply && mid.reply.listing)}${mid.reply && mid.reply.error ? `, its words «${mid.reply.error}»` : ''}; the page filed it «${((mid.trace || []).find((x) => x.at >= mid.sentAt) || {}).how}», a listing: ${!!((mid.trace || []).find((x) => x.at >= mid.sentAt) || {}).listing}), NO third ask (${mid.asks.length} asks); the read came back (${mid.back}; refused: ${mid.refused}) — the next ask brings the badge (${!!later})`,
+    ok(`⑱ ${name}: past the bound the re-ask says the rest is late — its reply out before the read returned (${mid.leftAtReply}) and without the git (${mid.carried}), no badge (${mid.drawn}) once the page received it (${mid.got}; the reply's kind «${mid.reply && mid.reply.kind}», a listing: ${!!(mid.reply && mid.reply.listing)}${mid.reply && mid.reply.error ? `, its words «${mid.reply.error}»` : ''}; the page filed it «${((mid.trace || []).find((x) => x.at >= mid.sentAt) || {}).how}», a listing: ${!!((mid.trace || []).find((x) => x.at >= mid.sentAt) || {}).listing}), NO third ask (${mid.asks.length} asks); the read came back (${mid.backAt}; refused on the road: ${mid.refused}) — the next ask brings the badge (${!!later})`,
       !!(mid.warm && mid.lateAt && mid.leftAtArrival === false && mid.leftAtReply === false && mid.carried === false && mid.back && mid.got && mid.drawn === 'row' && mid.asks.length === 2 && later), { mid, later: await drawnAs(`past${tag}`, 'vs-dead-kid') });
     }
     await key('Escape'); await reset(); shut(`past${tag}`);
@@ -1648,9 +1673,9 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
     const tookB = doorB !== 'unplaced' && await until(async () => (B.sentAt && (await taken(B.sentAt)) ? true : null), 6000);
     if (!tookB && doorB !== 'unplaced') console.log(`  ⑱ HARNESS: the page's taking of ~/${busyDir}/'s re-ask reply did not come within 6 s (handed to the route: ${!!B.sentAt})`);
     if (doorB === 'unplaced') { sceneNotFormed('⑱ this hub, NO IDLE WORKER (~/busyh/)', `the leg's own ask was never let through its door placed (its probes never settled within ${WARM_MS / 1000} s) — ${JSON.stringify({ asks: DB.asks, passes: DB.passes, ...roadState('', null) })}`); await key('Escape'); await reset(); shut(busyDir, kB, kZ); return; }
-    const backB = await until(() => (hasLeft(kB) ? true : null), 3000);
-    const atAsk = { warm: warmB || doorB === 'placed', ...B, refused: refusedNow() - r0, took: !!tookB, back: !!backB, asks: (await asksOf(busyDir)).length, drawn: await drawnAs(busyDir, 'vs-dead-zz') };
-    ok(`⑱ this hub, NO IDLE WORKER (the box's shape, a leg of its own): the one worker held by the folder's first kid's read (not returned at the re-ask's reply: ${atAsk.aLeftAtReply === false}; back once let go: ${atAsk.back}) — the next kid's call REFUSED: its read never begun (${atAsk.zzBegan === false}), no git in the re-ask's reply (${atAsk.carried}), no badge (${atAsk.drawn}), NO third ask (${atAsk.asks} asks)`,
+    const backB = await backOf(kB, '');
+    const atAsk = { warm: warmB || doorB === 'placed', ...B, refused: refusedNow() - r0, took: !!tookB, back: backB.back, backAt: backWords(backB), asks: (await asksOf(busyDir)).length, drawn: await drawnAs(busyDir, 'vs-dead-zz') };
+    ok(`⑱ this hub, NO IDLE WORKER (the box's shape, a leg of its own): the one worker held by the folder's first kid's read (not returned at the re-ask's reply: ${atAsk.aLeftAtReply === false}; back once let go: ${atAsk.backAt}) — the next kid's call REFUSED: its read never begun (${atAsk.zzBegan === false}), no git in the re-ask's reply (${atAsk.carried}), no badge (${atAsk.drawn}), NO third ask (${atAsk.asks} asks)`,
       !!(atAsk.warm && atAsk.lateAt && atAsk.aLeftAtReply === false && atAsk.back && atAsk.zzBegan === false && atAsk.carried === false && atAsk.took && atAsk.drawn === 'row' && atAsk.asks === 2), atAsk);
     const r1 = refusedNow();
     LATE_HOOK.on.set(`~/${busyDir}/`, (req, res) => { B2.lateAt = true; B2.leftAtArrival = hasLeft(kZ); readOut(res, busyDir, 'vs-dead-zz', B2, () => { B2.leftAtReply = hasLeft(kZ); }); res.on('finish', () => { B2.outAt = Date.now(); }); letGoWhenHeld(kZ); });
@@ -1680,13 +1705,13 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
     if (!R.formed) sceneNotFormed(`⑱ ${name}, THE RECEIPT's OWN CLOCK (~/${dir}/)`, R.why);
     else {
     const out = await until(() => (R.S.outAt ? true : null), 8000);
-    const back = await until(() => (hasLeft(R.k) ? true : null), 3000);
+    const backC = await backOf(R.k, hostVal), back = backC.back;
     // r6018: both readings are of THIS reply's own receipt (its trace entry, taken once the page had it) — the old reading, «received at or
     // after the route's finish», is false by the placement (the finish is HELD until the page has received it); the new one, «at or after the
     // moment the reply was handed to the route», is true by causality. Neither moment is a bound: a later reply of the field can move neither
     const E = R.S.entry, oldRule = !!E && E.at >= R.S.outAt, newRule = !!E && E.at >= R.S.sentAt;
-    ok(`⑱ ${name}, THE RECEIPT's OWN CLOCK (the hub's-wait control's road, the route's finish HELD until the page received the reply): read against the route's finish the page received nothing (received: ${oldRule}) — RED AT WILL, the mirror's row — and read against the moment the reply was handed to the route it received it (${newRule}); the reply a ${R.S.reply && R.S.reply.kind} without the git (${R.S.carried}), the read back once let go (${!!back})`,
-      !!(R.warm && R.S.lateAt && R.S.sentAt && out && R.S.outAt > R.S.sentAt && !!E && oldRule === false && newRule === true && R.S.got && R.S.carried === false && back), { S: R.S, entry: E, oldRule, newRule, back: !!back });
+    ok(`⑱ ${name}, THE RECEIPT's OWN CLOCK (the hub's-wait control's road, the route's finish HELD until the page received the reply): read against the route's finish the page received nothing (received: ${oldRule}) — RED AT WILL, the mirror's row — and read against the moment the reply was handed to the route it received it (${newRule}); the reply a ${R.S.reply && R.S.reply.kind} without the git (${R.S.carried}), the read back once let go (${backWords(backC)})`,
+      !!(R.warm && R.S.lateAt && R.S.sentAt && out && R.S.outAt > R.S.sentAt && !!E && oldRule === false && newRule === true && R.S.got && R.S.carried === false && back), { S: R.S, entry: E, oldRule, newRule, back, backAt: backWords(backC) });
     }
     await key('Escape'); await reset(); shut(dir);
   }
