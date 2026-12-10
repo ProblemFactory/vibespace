@@ -3194,11 +3194,15 @@ class JobManager {
       const all = tree.filter((m) => m.pgid !== Number(st && st.pid)), rows = all.slice(0, 256).map((m) => [m.pid, m.starttime, m.pgid, m.comm, m.ppid || 0]);   // B-25a2 (r8908): each row's listed parent — the wrapper judges by it
       const treeCut = tree.cut || all.length > rows.length;   // cure: the intent's row cap is a cut too — said by the wrapper
       // cure (MUST A): the intent names what the wrapper's walk must not enter (the hub, the conversations' holders, the other jobs' wrappers)
-      const intent = { sig: 'SIGTERM', at: now(), ...(alone ? { alone: true } : {}), ...(hubInGroup ? { hub: true } : {}), ...(rows.length ? { tree: rows } : {}), ...(treeCut ? { treeCut: true } : {}), ...(tree.keptOut && tree.keptOut.length ? { keepOut: tree.keptOut.slice(0, 512) } : {}) };   // 主开发 r9287 (B-574d unit 1 (d)): handed below — the signal rides its landing
+      // 主开发 r11118 R1: NO CLOCK DECIDES WHO STOPPED — the intent names ITS RUN (the ctl folder's run id) and ITS WRAPPER (pid and start)
+      // and carries an id of its own: the wrapper takes it once, by that identity, never by the age of a file
+      const intent = { sig: 'SIGTERM', at: now(), id: `${run.startedAt}-${now()}-${(this._stopSeq = (this._stopSeq || 0) + 1)}`, run: String(run.startedAt), ...(st ? { wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] } : {}), ...(alone ? { alone: true } : {}), ...(sjA.state === 'data' || sjUnread ? { during: true } : {}), ...(hubInGroup ? { hub: true } : {}), ...(rows.length ? { tree: rows } : {}), ...(treeCut ? { treeCut: true } : {}), ...(tree.keptOut && tree.keptOut.length ? { keepOut: tree.keptOut.slice(0, 512) } : {}) };   // 主开发 r9287 (B-574d unit 1 (d)): handed below — the signal rides its landing
       // cure r2 (its own read F6): said only of a wrapper PROVEN gone — a stamp of this boot whose process is not there, no end record — once a run
       if (st && !live && st.bootId === bootId() && PI.aliveIdentity(st) === false && !this._ctlJson(job, run, 'exit.json') && !(this._goneSaid || (this._goneSaid = new Set())).has(ctl)) { this._goneSaid.add(ctl); this._runLogLine(this._runLogFile(job), '[jobs] stop: its wrapper had already ended — what the job started could not be read, and may still be running'); }
       if (tree.pruned) this._runLogLine(this._runLogFile(job), `[jobs] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another conversation's or another job's)`);
-      const send = () => (alone ? (() => { const stamp = this._readStamp(job); return this._verifyAlive(stamp) && PI.signalIdentity(stamp, 'SIGTERM', { what: `job ${job.id}'s wrapper` }).ok; })() : this._killGroup(job, 'SIGTERM'));
+      // 主开发 r11165 (unit A): THE DELIVERY IS THE BASE's — the group at the intent's landing AND at its bound (the wrapper alone only where
+      // it already stops itself, or the hub stands in its group): the kernel tells the job at the engine's signal, whatever the wrapper does
+      const send = () => (alone ? this._signalWrapper(job, 'SIGTERM') : this._killGroup(job, 'SIGTERM'));
       if (!live) { this._stopIntent(job, run, ctl, intent, null); return send(); }   // nothing standing to hear it: the intent handed, the signal as before
       this._stopIntent(job, run, ctl, intent, send);
       return true;   // the stop is in flight: its signal goes at the intent's landing (or its bound)
@@ -3239,6 +3243,8 @@ class JobManager {
     try { W.durable(file, { timeoutMs: this.d.stopIntentMs ?? STOP_INTENT_MS, answer: done }); } catch { done(false); }
     return rec;
   }
+  /** the SIGTERM (or `sig`) to a run's WRAPPER ALONE, its identity proven at the act (A5: never a kept record taken for proof) */
+  _signalWrapper(job, sig) { const stamp = this._readStamp(job); return this._verifyAlive(stamp) && PI.signalIdentity(stamp, sig, { what: `job ${job.id}'s wrapper` }).ok; }
   /** 主开发 r9404 (THE KILL LAW): a stop whose run ended while its intent waited — nothing signalled (the job's latest stamp may be a
    *  restart's next run), said in THAT run's log; its owed kill step dropped, its replies answered */
   _stopNoRun(job, run, rec, runLog) {

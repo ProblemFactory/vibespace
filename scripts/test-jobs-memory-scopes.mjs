@@ -641,11 +641,178 @@ leg('§3 REAL ⑪ a stop\'s GRACE is the stop\'s own — a tick never cuts it sh
   const atTick = esc.length;
   await until(() => { stamps.forEach((s, i) => { if (!goneAt[i] && !E._verifyAlive(s)) goneAt[i] = Date.now() - t0; }); return goneAt.every(Boolean); }, 30000, 5); // a hang guard, never a verdict
   await E._sweep();
-  const gx = readJson(exitOf(g)) || {}, dr = lastRun(d);
+  const gx = readJson(exitOf(g)) || {}, dr = lastRun(d), gi = lastRun(g)._stopIntent || {};
+  // 主开发 r11118: BY THE FACT, ON ANY DISK — the engine's own record of its intent: landed before its signal ⇒ the wrapper took it
+  // (stopBy engine); signalled at its bound with none on disk ⇒ the end's named word (intent-late), or «signal» when it never landed
+  const gWant = gi.landed === false ? ['intent-late', 'signal'] : ['engine'];
   ok(atTick === 0, `a tick 30 ms after the stop kills nothing — the engine took no kill step in their grace (b8d2a3a0: the tick's kill step SIGKILLed them at once)`, { atTick, esc });
-  ok(gx.code === 0 && !gx.signal && !gx.forced && !lastRun(g).forced && gx.stopBy === 'engine', `a job that ends gracefully gets to: exit 0 by its own hand, nothing «by force» — its exit record says so (round 11: never «gone in < 0.6 s», a ceiling the runner's load crossed: 916 ms, its record the same)`, { gx, goneAt });
+  ok(gx.code === 0 && !gx.signal && !gx.forced && !lastRun(g).forced && gWant.includes(gx.stopBy), `a job that ends gracefully gets to (its intent ${gi.landed === false ? 'NOT landed before its signal: the bound' : 'landed before its signal'}, stopBy ${gx.stopBy}): exit 0 by its own hand, nothing «by force» — its exit record says so (round 11: never «gone in < 0.6 s», a ceiling the runner's load crossed: 916 ms, its record the same)`, { gx, goneAt });
   ok(goneAt[1] >= 590 && dr.cause === 'interrupted' && dr.forced === 'stopped by force: it did not end on SIGTERM in 0.6 s — its process group was killed' && journal(E, d, /stopped by force: it did not end on SIGTERM in 0\.6 s/), `a job deaf to SIGTERM is killed when its grace is out (${goneAt[1]} ms) and its end says the bound: «${dr.forced || 'nothing'}» (b8d2a3a0: at the tick, nothing said on a rung without a scope)`, { goneAt, forced: dr.forced });
   stopEngine(E);
+});
+
+leg('§3 REAL 主开发 r11118 WHO STOPPED, ON ANY DISK — the stop\'s intent placed LATE by a stand-in writer (inside the bound; past it; its bytes made long before its signal): the engine\'s stop is never «a signal»; at the bound its end names it (intent-late) and its main hears ONE SIGTERM', async (ok) => {
+  if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the placed landings: no prlimit here (the rlimit-data rung)'); return; }
+  // the main notes its SIGTERM and ends on the leg's word (f.release), never on a timer — its end comes after what the leg places
+  const GRACE = (f) => `const fs=require('fs'),f=${JSON.stringify(f)};process.on('SIGTERM',()=>{fs.appendFileSync(f,'SIGTERM\\n');const go=()=>fs.existsSync(f+'.release')?process.exit(0):setTimeout(go,10);go()});console.log('ready');setInterval(()=>{},1e5)`;
+  // 主开发 r11140 S6: BY PLACEMENT, NO WALL TIME — the stand-in writer lands stop.json on the LEG's word (`land`), each road by its facts:
+  //  inside: landed at once, the engine's bound a hang guard (30 s) — the landing comes first by order;
+  //  past:   landed once the engine's own record says its bound answered «not landed» AND the wrapper's stop line is in the log (its
+  //          read done) — then the main ends (its end record's wait meets the intent);
+  //  stale:  its bytes made at the press, landed once they are 2.5 s old (a floor, never a margin: later only makes them staler)
+  const one = async (tag, { road, wrapperSrc = null }) => {
+    const dir = scratch(), f = path.join(dir, 'main.signals');
+    if (wrapperSrc) { fs.mkdirSync(path.join(dir, 'bin'), { recursive: true }); fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), wrapperSrc); }   // a control's wrapper
+    const early = road === 'stale', E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 3000 }, stopIntentMs: road === 'past' ? 300 : 30000 });
+    let land = null, madeAt = 0; const landing = new Promise((r) => { land = r; });
+    const W = E._writer(), late = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file));
+    late.dirty = (file, o) => { if (!isStop(file)) return W.dirty(file, o); const bytes = early ? o.produce() : null; madeAt = Date.now(); landing.then(() => W.dirty(file, { ...o, produce: early ? () => bytes : o.produce })); };
+    late.durable = (file, o = {}) => { if (!isStop(file)) return W.durable(file, o); let said = false; const answer = (v) => { if (said) return; said = true; if (o.answer) o.answer(v); }; const tb = setTimeout(() => answer(false), o.timeoutMs); landing.then(() => W.durable(file, { timeoutMs: o.timeoutMs, answer: (v) => { clearTimeout(tb); answer(v); } })); };
+    E._writer = () => late;
+    const j = E.jobs.get(E.create({ kind: 'task', name: `placed-${tag}`, cmd: { argv: [NODE, '-e', GRACE(f)] }, memoryMb: 1024, owner }, caller).job.id);
+    await fact(() => { try { return fs.readFileSync(lastRun(j).log, 'utf8').includes('ready'); } catch { return false; } }, `(${tag}) the job's «ready» before the leg acts`);
+    const st = E._readStamp(j), stopFile = path.join(ctlOf(j), 'stop.json');
+    const stopLine = () => { try { return /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(fs.readFileSync(lastRun(j).log, 'utf8')); } catch { return false; } };
+    E.stop(j);
+    if (road === 'inside') land();
+    else if (road === 'past') { await until(() => { const si = lastRun(j)._stopIntent; return !!si && si.landed === false && stopLine(); }, 30000, 5); land(); }
+    else { await until(() => madeAt > 0 && Date.now() - madeAt >= 2500, 30000, 20); land(); }
+    await until(() => fs.existsSync(stopFile) && stopLine(), 30000, 5);   // the intent ON DISK and the wrapper's read done — then the main ends
+    fs.writeFileSync(f + '.release', '');
+    await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10);   // a hang guard, never a verdict
+    const ex = readJson(exitOf(j)) || {}, si = lastRun(j)._stopIntent || {};
+    const heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } })();
+    stopEngine(E);   // r11118 R4: the leg signals nothing itself (its job ended by the stop under test; the hang guard above is no verdict)
+    return { tag, landed: si.landed, stopBy: ex.stopBy || null, mainBy: ex.mainBy || null, code: ex.code, heard };
+  };
+  const [inside, past, stale] = await Promise.all([one('inside', { road: 'inside' }), one('past', { road: 'past' }), one('stale', { road: 'stale' })]);
+  ok(inside.landed === true && inside.stopBy === 'engine' && inside.code === 0 && inside.heard === 1, 'INSIDE THE BOUND (placed: landed before the bound by order) — the signal leaves at its landing, the wrapper takes it (stopBy engine), the main hears ONE SIGTERM', inside);
+  ok(past.landed === false && past.stopBy === 'intent-late' && past.mainBy === 'wrapper' && past.code === 0 && past.heard === 2, 'PAST THE BOUND (placed: landed after the engine\'s bound answered «not landed» and after the wrapper\'s read) — the GROUP signalled at the bound (r11165: the base\'s delivery), no intent on disk at the read: the end record names it intent-late, and the main heard it TWICE — the named cell, as the base is today (unit B\'s, row B-0635)', past);
+  ok(stale.landed === true && stale.stopBy === 'engine' && stale.heard === 1, 'THE STALE ROAD (placed: its bytes 2.5 s old or more at their landing, inside the bound) — still the engine\'s: no clock decides', stale);
+  // RED: the release's judgement (its handler's 2 s clock), in a copy of the wrapper — the stale road reads «a signal»
+  const RELEASE = anchored(WRAPPER_SRC, "  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents), engine = v.engine;", "  const s = stopIntent(), v = { id: 'release' }, engine = !!s && Date.now() - s.at <= 2000;   // the release's clock", 'the release\'s clock in the handler');
+  const red = await one('stale-release', { road: 'stale', wrapperSrc: RELEASE });
+  ok(red.stopBy !== 'engine' && red.mainBy === 'wrapper', `RED (the release's clock, a copy of the wrapper): the same stale road — the engine's own stop is NOT taken as the engine's at its signal (stopBy ${red.stopBy}; the wrapper signals its main itself, which heard ${red.heard} SIGTERM)`, red);
+});
+
+leg('§3 REAL 主开发 r11165 (unit A, THE JUDGE ONLY) THE TABLE — the BASE\'s delivery (the group at the landing and at the bound; the wrapper alone where it already stops itself or the hub stands in its group) × where the intent lands × its kind: the REAL wrapper (a copy whose read the leg HOLDS — no wall time), the leg in the engine\'s place (its signal through the identity door; its intent placed by hand) — who tells the main and a row of its group, how many times, stopBy, the words; ONE cell told twice, NAMED (unit B\'s); with S3 and its red', async (ok) => {
+  // EVERY PROCESS OF THE JOB: the main and a ROW OF ITS GROUP (its child, the same group), each noting every signal it hears; the main
+  // says «ready» once its row is up (the row's own mark, never a sleep)
+  const KID = (f2, after) => `const fs=require('fs'),f=${JSON.stringify(f2)};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{fs.appendFileSync(f,s+'\\n');setTimeout(()=>process.exit(0),${after})});fs.writeFileSync(f+'.up','');setInterval(()=>{},1e5)`;
+  const PROG = (f, after = 150, kid = null, f2 = null) => `const fs=require('fs'),f=${JSON.stringify(f)};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{fs.appendFileSync(f,s+'\\n');setTimeout(()=>process.exit(0),${after})});${kid ? `require('child_process').spawn(process.execPath,[${JSON.stringify(kid)}],{stdio:'ignore'});const up=()=>fs.existsSync(${JSON.stringify(f2 + '.up')})?console.log('ready'):setTimeout(up,10);up();` : "console.log('ready');"}setInterval(()=>{},1e5)`;
+  const HOLD_AT = '  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents), engine = v.engine;';
+  const held = (src) => anchored(src, HOLD_AT, `  { const H = process.env.LEG_HOLD; if (H) { fs.writeFileSync(H + '.held', ''); while (!fs.existsSync(H + '.go')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); } }\n${HOLD_AT}`, 'the leg holds the wrapper\'s read');
+  const NEW = held(WRAPPER_SRC);
+  // S3's red, a CHANGED COPY of the product: this tip called a stop pressed during its own «intent-late»
+  const TIP_S3 = held(anchored(WRAPPER_SRC, "    if (vl.engine && sl.during) { takenIntents.add(vl.id); return false; }   // S3: a later stop, pressed during ours — never «intent-late»\n", '', 'the tip\'s intent-late of a later stop'));
+  const cell = async ({ reach, land, kind, src = NEW, tag, at = null, after = 1200 }) => {   // the main's own cleanup after its SIGTERM: alive through the leg's hold and the read
+    const dir = scratch(), ctl = path.join(dir, 'ctl'), f = path.join(dir, 'main.signals'), f2 = path.join(dir, 'row.signals'), kid = path.join(dir, 'row.js'), H = path.join(dir, 'hold'); fs.mkdirSync(ctl); fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+    fs.writeFileSync(kid, KID(f2, after));
+    fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), src);
+    const specPath = path.join(ctl, 'spec.json');
+    fs.writeFileSync(specPath, JSON.stringify({ argv: [NODE, '-e', PROG(f, after, kid, f2)], cwd: dir, env: { PATH: process.env.PATH, VIBESPACE_JOB_ID: `jb-table-${tag}` }, kind: 'task', memory: { mb: 0, askedMb: 0, rungs: [], stopMs: 3000 } }));
+    const w = spawn(NODE, [path.join(dir, 'bin', 'job-wrapper.js'), ctl, specPath, '--proto=' + WRAPPER_PROTO], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, HOME: dir, VIBESPACE_SKIP_AGENT_HOOKS: '1', LEG_HOLD: H } });
+    let wEnd = false; w.on('exit', () => { wEnd = true; });
+    const logOf = () => { try { return fs.readFileSync(path.join(ctl, 'current.log'), 'utf8'); } catch { return ''; } };
+    await until(() => fs.existsSync(path.join(ctl, 'pid.json')) && logOf().includes('ready'), 30000, 10);
+    const st = readJson(path.join(ctl, 'pid.json')) || {}, wid = PI.identityOf(w.pid);
+    // the intent as each engine writes it: this one's (its run and wrapper; `alone` where it signals the wrapper alone, with `during` or `hub`), an OLDER engine's (no run: alone or not)
+    const intent = () => { const base = { sig: 'SIGTERM', at: at != null ? at : Date.now() }; const own = { id: `leg-${tag}`, run: path.basename(ctl), wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] };
+      const x = kind === 'old' ? base : kind === 'oldAlone' ? { ...base, alone: true } : kind === 'plain' ? { ...base, ...own } : { ...base, ...own, alone: true, ...(kind === 'during' ? { during: true } : {}), ...(kind === 'hub' ? { hub: true } : {}) };
+      fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify(x)); };
+    const signal = () => PI.signalIdentity(wid, 'SIGTERM', reach === 'group' ? { group: true } : {});   // the identity door: the wrapper alone, or its group
+    if (land === 'before') intent();
+    signal();
+    await until(() => fs.existsSync(H + '.held'), 30000, 5);   // the wrapper heard it — held BEFORE its read
+    if (land === 'between') intent();
+    fs.writeFileSync(H + '.go', '');                         // its read
+    await until(() => /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(logOf()), 30000, 5);   // its own stop line: the read is done
+    if (land === 'after' || land === 'during-wait') intent();   // after the read, before the end (the end record's wait finds it)
+    await until(() => wEnd, 30000, 10);   // a hang guard, never a verdict
+    const ex = readJson(path.join(ctl, 'exit.json')) || {}, line = (logOf().match(/\[job-wrapper\] stop: SIG[A-Z]+ — [^\n]*/) || [''])[0];
+    const count = (x) => { try { return fs.readFileSync(x, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } };
+    const heard = count(f), rowHeard = count(f2);
+    if (!wEnd && PI.aliveIdentity(wid) === true) PI.signalIdentity(wid, 'SIGKILL', { group: true });   // ours, by its identity (never on a green road)
+    return { tag, reach, land, kind, stopBy: ex.stopBy || null, mainBy: ex.mainBy || null, heard, rowHeard, forced: ex.forced || null, code: ex.code, line };
+  };
+  // THE TABLE, as data: [reach, the intent lands, its kind] → [how many times the main hears the stop, mainBy, stopBy, the words]
+  const GROUP = /the engine signalled its process group/, ALONE = /already stopping what its job left/, BARE = /a signal with no stop intent of the engine on disk — the wrapper signals its group/, HUB = /the VibeSpace hub runs in its process group \(started inside the job\) — the engine signalled the wrapper alone/;
+  const TABLE = [
+    // the group at the landing (before the read) and at the bound (the intent landing between the signal and the read): the kernel told
+    // every process at the engine's signal; an intent of the engine at the read truly means the group was told — the wrapper adds nothing
+    ['group', 'before', 'plain', 1, 'engine', 'engine', GROUP], ['group', 'between', 'plain', 1, 'engine', 'engine', GROUP],
+    // THE NAMED CELL (unit B's, row B-0635): the group signalled at the bound, NO intent on disk at the wrapper's read — the wrapper's
+    // «signal» road signals its group again: told TWICE, as the base is today (the release wrote its intent before its signal)
+    ['group', 'after', 'plain', 2, 'wrapper', 'intent-late', BARE], ['group', 'never', 'plain', 2, 'wrapper', 'signal', BARE],
+    // the wrapper alone where the base has it: already stopping (the engine read its stopping record: `during`), or the hub in its group
+    ['alone', 'before', 'during', 1, 'wrapper', 'alone', ALONE], ['alone', 'between', 'during', 1, 'wrapper', 'alone', ALONE],
+    ['alone', 'before', 'hub', 1, 'wrapper', 'alone-hub', HUB], ['alone', 'between', 'hub', 1, 'wrapper', 'alone-hub', HUB],
+    // an OLDER engine's intent (it names no run, S4): its group signal, or the wrapper alone where it said `alone`
+    ['group', 'before', 'old', 1, 'engine', 'engine', GROUP], ['group', 'between', 'old', 1, 'engine', 'engine', GROUP],
+    ['alone', 'between', 'oldAlone', 1, 'wrapper', 'alone', ALONE], ['group', 'never', 'old', 2, 'wrapper', 'signal', BARE],
+  ];
+  const R = await Promise.all(TABLE.map(([reach, land, kind], i) => cell({ reach, land, kind, tag: `t${i}` })));
+  TABLE.forEach(([reach, land, kind, n, mainBy, stopBy, words], i) => { const r = R[i];
+    ok(r.heard === n && r.rowHeard === n && r.mainBy === mainBy && r.stopBy === stopBy && words.test(r.line) && r.code === 0 && !r.forced, `THE TABLE — the signal to ${reach === 'group' ? 'the group' : 'the wrapper alone'}, the intent ${land === 'never' ? 'never landing' : `landing ${land} ${land === 'after' ? 'the read' : land === 'between' ? 'the signal and the read' : 'the signal'}`}, ${kind}: the main heard the stop ${r.heard} time(s), from ${r.mainBy}, the row of its group ${r.rowHeard} — stopBy ${r.stopBy} («${r.line.replace(/^.*\(/, '').slice(0, 90)}»)`, r); });
+  // THE RED BY PLACEMENT: the lined tip's bound (dee9289af — its one signal to the WRAPPER ALONE, a non-alone intent landing between that
+  // signal and the read) under this judge: the main told by NOBODY — why this unit's bound signals the group, as the base (r11165)
+  const red = await cell({ reach: 'alone', land: 'between', kind: 'plain', tag: 'red-tip' });
+  ok(red.heard === 0 && red.mainBy === 'engine', `RED (the lined tip's bound, placed): the wrapper alone, a non-alone intent landing between its signal and its read — the main told by NOBODY (heard ${red.heard}), marked «engine», its end ${red.forced ? `«${red.forced}»` : `code ${red.code}`} — so the bound signals the group`, red);
+  // S3: «intent-late» ONLY WHERE TRUE — a bare signal began the stop; a person's Stop lands DURING the end record's wait (the engine read the
+  // wrapper's stopping record: `during`) — the end says a signal, never «its intent reached the disk after its signal»
+  const s3 = await cell({ reach: 'alone', land: 'during-wait', kind: 'during', tag: 's3' }), s3r = await cell({ reach: 'alone', land: 'during-wait', kind: 'during', tag: 's3-red', src: TIP_S3 });
+  ok(s3.stopBy === 'signal' && s3.heard === 1, 'S3: a Stop pressed during the wrapper\'s own stop is a later stop — the end keeps «signal», never intent-late', s3);
+  ok(s3r.stopBy === 'intent-late', 'RED (this tip, a copy): the later stop is called «intent-late»', s3r);
+});
+
+
+leg('§3 REAL 主开发 r11165 THE TABLE ON THE SCOPE RUNG — one cell: the engine\'s Stop of a job in its own scope (the cgroup rung), its intent landing before its signal — the main hears it ONCE, from the engine\'s signal (mainBy engine, stopBy engine)', async (ok) => {
+  if (!userSystemd) { skip++; ok.say('  - SKIP the scope rung\'s cell: no user systemd with a memory controller answers here'); return; }
+  const dir = scratch(), f = path.join(dir, 'main.signals'), prog = path.join(dir, 'main.js');
+  // the main notes every signal it hears and ends on the leg's word (f.release), never on a timer
+  fs.writeFileSync(prog, `const fs=require('fs'),f=${JSON.stringify(f)};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{fs.appendFileSync(f,s+'\\n');const go=()=>fs.existsSync(f+'.release')?process.exit(0):setTimeout(go,10);go()});console.log('ready');setInterval(()=>{},1e5)`);
+  const E = engineIn(dir)({ memoryRungs: ['cgroup'], memorySample: { stopMs: 10000 } });
+  const j = E.jobs.get(E.create({ kind: 'task', name: 'scope-cell', cmd: { argv: [NODE, prog] }, memoryMb: 1024, owner }, caller).job.id);
+  await until(() => { try { return fs.readFileSync(lastRun(j).log, 'utf8').includes('ready'); } catch { return false; } }, 30000, 10);
+  const st = E._readStamp(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
+  const stopLine = () => { try { return /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(fs.readFileSync(lastRun(j).log, 'utf8')); } catch { return false; } };
+  E.stop(j);
+  await until(() => { const si = lastRun(j)._stopIntent; return !!si && si.landed !== null && stopLine(); }, 30000, 5);   // the engine's signal left, the wrapper read it
+  fs.writeFileSync(f + '.release', '');
+  await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10);   // hang guards, never a verdict
+  const ex = readJson(exitOf(j)) || {}, heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } })();
+  const si = lastRun(j)._stopIntent || {};
+  if (E._verifyAlive(st)) PI.signalIdentity(st, 'SIGKILL', { group: true });   // ours, by its identity (test-pid-identity's ratchet)
+  killScopeOf(b.unit);
+  stopEngine(E);
+  ok(b.by === 'cgroup' && si.landed === true && heard === 1 && ex.stopBy === 'engine' && ex.mainBy === 'engine' && ex.code === 0, `the scope rung (${b.by || 'none'}): the intent landed before the signal, the main heard the stop ${heard} time(s) — stopBy ${ex.stopBy}, mainBy ${ex.mainBy}, code ${ex.code}`, { by: b.by, landed: si.landed, heard, stopBy: ex.stopBy, mainBy: ex.mainBy, code: ex.code });
+});
+
+leg('§3 REAL 主开发 r11140 S1 / r11165 THE END RECORD IS NEVER LOST TO ITS OWN WAIT — a job deaf to the stop, its intent never landing (a stand-in writer that never lands), a 0.6 s grace: the wrapper writes its end record FIRST, then looks for a late intent', async (ok) => {
+  if (!realOf('prlimit')) { skip++; ok.say('  - SKIP S1: no prlimit here (the rlimit-data rung)'); return; }
+  const one = async (tag, wrapperSrc = null) => {
+    const dir = scratch();
+    if (wrapperSrc) { fs.mkdirSync(path.join(dir, 'bin'), { recursive: true }); fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), wrapperSrc); }
+    const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 600 } });
+    const W = E._writer(), late = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file));
+    late.dirty = (file, o) => (isStop(file) ? undefined : W.dirty(file, o));   // stop.json never reaches the writer: it never lands
+    late.durable = (file, o = {}) => { if (!isStop(file)) return W.durable(file, o); const t = setTimeout(() => { if (o.answer) o.answer(false); }, o.timeoutMs); if (t.unref) t.unref(); };
+    E._writer = () => late;
+    const j = E.jobs.get(E.create({ kind: 'task', name: `deaf-${tag}`, cmd: { argv: ['sh', '-c', 'trap "" TERM; echo ready; exec sleep 30'] }, memoryMb: 1024, owner }, caller).job.id);
+    await fact(() => { try { return fs.readFileSync(lastRun(j).log, 'utf8').includes('ready'); } catch { return false; } }, `(S1 ${tag}) the job's «ready» before the leg acts`);
+    const st = E._readStamp(j);
+    E.stop(j);
+    await until(() => !alive(st.pid), 30000, 10); await E._sweep(); await until(() => !E._verifyAlive(st), 30000, 10);   // hang guards
+    const ex = readJson(exitOf(j));
+    stopEngine(E);
+    return { tag, written: !!ex, stopBy: ex && ex.stopBy, forced: ex && ex.forced };
+  };
+  // RED: the lined tip's form (dee9289af) in a copy — its wait FIRST (3 s, unbounded by the engine's step), then the record
+  const TIP_S1 = anchored(anchored(WRAPPER_SRC, "  writeExit(rec);\n  if (await intentLate()) { drainOwn('end'); writeExit({ ...rec, stopBy }); }\n", "  await intentLate(); writeExit({ ...rec, stopBy });   // the lined tip: the wait first, then the record\n", 'the tip\'s order'),
+    '  const until = Math.min(Date.now() + INTENT_LATE_MS, (stopAt || Date.now()) + stopMs + 1000 - KILL_STEP_MARGIN_MS);', '  const until = Date.now() + INTENT_LATE_MS;   // the lined tip: 3 s', 'the tip\'s wait');
+  const [g, r] = await Promise.all([one('g'), one('red', TIP_S1)]);
+  ok(g.written && g.stopBy === 'signal' && !!g.forced, 'S1: the deaf job\'s end record is WRITTEN (stopBy signal, its kill said) — written before the wait, which can never lose it', g);
+  ok(!r.written, 'RED (the lined tip\'s form, a copy: the wait first, 3 s past the engine\'s kill step, then the record): NO end record — the wrapper was killed waiting', r);
 });
 
 leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'s is stopped and said at once; a service keeps its own until it stops or starts again', async (ok) => {
@@ -1391,7 +1558,7 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     if (neighbour) { neighbour.unref(); fs.writeFileSync(placedF, String(neighbour.pid)); }
     const t0 = Date.now();
     if (how === 'alone') { if (E._verifyAlive(st)) process.kill(st.pid, 'SIGTERM'); } // the wrapper ALONE — never its group (its identity proven first)
-    else { if (!placeUnread) fs.writeFileSync(path.join(ctlOf(j), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: t0 })); fs.writeFileSync(go, ''); } // the engine's intent; its signal never left — then the job ends (r5663: the placed scene writes none — its outcome is B, the hosted red's)
+    else { if (!placeUnread) fs.writeFileSync(path.join(ctlOf(j), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: t0, id: `leg-${t0}`, run: path.basename(ctlOf(j)) })); fs.writeFileSync(go, ''); } // the engine's intent; its signal never left — then the job ends (r5663: the placed scene writes none — its outcome is B, the hosted red's)
     let goneAt = 0;
     await until(() => { if (!alive(member)) { goneAt = Date.now(); return true; } return false; }, 30000, 5); // hang guards, never a verdict
     await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10);
@@ -1406,9 +1573,9 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
   const [A, I, R, P] = await Promise.all([one('alone'), one('intent'), one('race'), one('race', { placeUnread: true })]);
   // r7920: A SCENE THAT DID NOT FORM SAYS SO, as its own line — never a verdict over a member that never stood with its trap set
   for (const x of [A, I, R, P]) if (!x.formed) ok(false, `NOT FORMED — the ${x.how}${x.placed ? ' (placed)' : ''} scene: its member never stood with its trap set (no pid in its file in 30 s) — nothing of it is judged`, x);
-  if (A.formed) ok(A.heardIn >= 0 && A.goneIn >= 0 && A.stopBy === 'signal' && !A.forced && !(A.left && A.left.force) && /\(a signal to the wrapper alone — the wrapper signals its group\)$/.test(A.said),
+  if (A.formed) ok(A.heardIn >= 0 && A.goneIn >= 0 && A.stopBy === 'signal' && !A.forced && !(A.left && A.left.force) && /\(a signal with no stop intent of the engine on disk — the wrapper signals its group\)$/.test(A.said),
     `the wrapper signalled alone: its helper heard SIGTERM (${A.heardIn} ms after) and ended cleanly — «${A.said}», stopBy ${A.stopBy}, nothing by force (e7147b71: no SIGTERM ever, killed at the grace — «… after its SIGTERM — killed»)`, A);
-  if (I.formed) ok(I.heardIn >= 0 && I.stopBy === 'intent' && !I.forced && !(I.left && I.left.force) && /\(the engine's stop never reached its group — the wrapper signals it; its main process had already ended\)$/.test(I.said),
+  if (I.formed) ok(I.heardIn >= 0 && I.stopBy === 'intent' && !I.forced && !(I.left && I.left.force) && /\(the engine's stop had not reached the wrapper when its job ended — the wrapper signals what is left; its main process had already ended\)$/.test(I.said),
     `an intent with no signal after it: the wrapper delivers it — the helper heard SIGTERM ${I.heardIn} ms after the intent (the job ended on the leg's word, after it; a signal waited for ≤ 0.5 s), stopBy ${I.stopBy}; round 10: its main had ended — said, never signalled by pid (e7147b71: marked, never sent — killed at the grace)`, I);
   // round 11 (主开发): A STOP RACING THE END NAMES ONE OF TWO OUTCOMES, whichever came first — the wrapper found the intent at the
   // job's end (stopBy intent, said) or the job ended on its own first (its end's drain SIGTERMed the helper, no stop recorded);
@@ -1416,7 +1583,7 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
   // r5663: THE END's SCAN HAS ITS OWN WORD — the drain reads what left the job's group among every process started after its wrapper; one
   // it cannot read twice, one still ending, a scan cut at its bound are SAID by the product (B-d8f4 r2215 / r4302: «unknown», never a
   // silent «not carrying»). Those lines are the scan's, not an outcome: either outcome may carry them. Every OTHER stop line is judged
-  const INTENT_LINE = /\(the engine's stop never reached its group — the wrapper signals it; its main process had already ended\)$/;
+  const INTENT_LINE = /\(the engine's stop had not reached the wrapper when its job ended — the wrapper signals what is left; its main process had already ended\)$/;
   const SCAN_WORD = /^\[job-wrapper\] stop: its scan for what left its group (could not read \d+ process(es)? |met \d+ process(es)? of ours still ending|read only part of the processes)/;
   const outcomeOf = (x) => {
     const own = x.saids.filter((l) => !SCAN_WORD.test(l)), scanWords = x.saids.filter((l) => SCAN_WORD.test(l));
@@ -1559,6 +1726,7 @@ leg('§3 REAL ㊺ A STOP GOES ONCE — a process that cleans up 0.3 s on its fir
     await until(() => ready(j), 30000, 10);
     const st = E._readStamp(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, heard = () => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')[1]); } catch { return []; } };
     const stopLines = () => { try { return (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: /g) || []).length; } catch { return 0; } };
+    const handled = () => { try { return (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: SIG[A-Z]+ — /g) || []).length; } catch { return 0; } };   // the handler's own line for a signal it heard
     const wrapperOnly = (sig) => { if (E._verifyAlive(st)) process.kill(st.pid, sig); }; // the wrapper ALONE, its identity proven (it waits on the cleanup)
     let second = null;
     // B-c865 (red on master .371 / .388, green on retry): the cleanup is released once the WRAPPER has handled the stop (its own
@@ -1567,7 +1735,7 @@ leg('§3 REAL ㊺ A STOP GOES ONCE — a process that cleans up 0.3 s on its fir
     // the main heard ONE SIGTERM and ended 0 every time (`release: 'main'` = the leg's old order, the control's)
     if (how === 'twice') { E.stop(j); await until(() => heard().length && (release === 'main' || stopLines() > 0), 30000, 5); second = E.stop(j); } // the second press: the engine's answer, nothing sent
     else if (how === 'agent-person') { wrapperOnly('SIGINT'); await until(() => heard().length, 30000, 5); E.stop(j); await sleep(500); } // the engine signals the wrapper alone; a stop already heard writes no line — a floor for its handler, never a ceiling
-    else { await until(() => heard().length, 30000, 5); if (how === 'drain-engine') E.stop(j); else wrapperOnly('SIGTERM'); await until(() => stopLines() > 0, 30000, 5); } // mid-cleanup; the wrapper's own «stop:» line — it heard the second stop
+    else { await until(() => heard().length, 30000, 5); if (how === 'drain-engine') E.stop(j); else wrapperOnly('SIGTERM'); await until(() => handled() > 0 && (how !== 'drain-engine' || (lastRun(j)._stopIntent && lastRun(j)._stopIntent.landed !== null)), 30000, 5); }   // 主开发 r11118: BY THE FACT — the engine's signal LEFT (its record) and the wrapper's own line for THAT signal (a drain's scan prints «stop:» lines of its own: on a slow disk the leg released on one of them, and the job ended before the late signal) // mid-cleanup; the wrapper's own «stop:» line — it heard the second stop
     fs.writeFileSync(f + '.release', ''); // the cleanup ends
     await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10); // hang guards, never a verdict
     const ex = readJson(exitOf(j)) || {};
@@ -1624,8 +1792,8 @@ const oK=process.kill;process.kill=function(pid,sig){if(main&&reaped&&pid===main
     // the placed neighbour: started AFTER the main's stamp (its start ≥ it), its own group — what the drain scan reads env by env; then the go
     let neighbour = null;
     if (placeUnread) { await until(() => fs.existsSync(path.join(ctl, 'pid.json')), 30000, 10); neighbour = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' }); neighbour.unref(); fs.writeFileSync(placedF, String(neighbour.pid)); fs.writeFileSync(go, ''); }
-    if (how === 'race') { await sleep(150); fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now() })); }
-    else if (how === 'intent') { await until(() => fs.existsSync(path.join(ctl, 'pid.json')), 30000, 10); fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now() })); } // the engine's intent; its group signal never comes
+    if (how === 'race') { await sleep(150); fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-race', run: path.basename(ctl) })); }   // r11118: an intent names its run
+    else if (how === 'intent') { await until(() => fs.existsSync(path.join(ctl, 'pid.json')), 30000, 10); fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-intent', run: path.basename(ctl) })); } // the engine's intent (r11118: naming its run); its group signal never comes
     else { await until(() => { try { return fs.readFileSync(logF, 'utf8').includes('main-exit'); } catch { return false; } }, 30000, 10); if (!wEnd) w.kill('SIGTERM'); await until(() => stopLines(logOf()).some((l) => !SCAN_WORD.test(l)), 30000, 5); } // while it drains the deaf leftover (the wrapper by its handle); its OWN «stop:» line — never the scan's word
     fs.writeFileSync(rel, ''); // the job ends (intent) / the leftover ends (drain)
     await until(() => wEnd, 30000, 10); await sleep(100); // hang guard, never a verdict
