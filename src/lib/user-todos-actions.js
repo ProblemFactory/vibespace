@@ -648,9 +648,11 @@ export function inboxModel(app) {
         if (r && r.ok) { showToast(answer === 'move' ? t('This VibeSpace takes its browsers back') : t('This VibeSpace keeps its own mark')); return true; }
         // 主开发 r10879 (a): «not taken yet» says the true state — what is still read or written, nothing changed, asking again is safe
         const c = r && r.code;
-        showToast(c === 'answer_still_reading' ? t('Not taken yet: this VibeSpace is still reading which of its browsers are its own. Nothing changed; asking again is safe.')
-          : c === 'answer_not_written' ? t('Not taken yet: the answer is being written and the storage is slow. Nothing changed; it comes into force by itself once it is written, and asking again is safe (a new answer replaces it).')
-          : c === 'answer_replaced' ? t('A newer answer replaced this one before it was written — the newer one is the one that counts.')
+        // 主开发 r11005 / r11015: «replaced» (said only once the newer answer is on disk) and «no question» are no failure — the answer that
+        // counts stands, named as the disk holds it (or none stands); «not taken yet» speaks of this press's own answer, never «nothing changed»
+        if (c === 'answer_replaced' || c === 'no_doubt') { showToast(c === 'answer_replaced' ? t('A newer answer replaced this one: that newer answer is written and is the one in force.') : r.answered === 'move' ? t('This question is already answered: «It moved here» is written and in force.') : r.answered === 'copy' ? t('This question is already answered: «It is a copy» is written and in force.') : t('There is no question standing about this data folder.')); return true; }
+        showToast(c === 'answer_still_reading' ? t('Not taken yet: this answer is not written — this VibeSpace is still reading which of its browsers are its own. Asking again is safe.')
+          : c === 'answer_not_written' ? (r.newer ? t('Not taken yet: a newer answer was given after this one and is not written yet — the storage is slow. Once it is written, the newer answer is the one in force.') : t('Not taken yet: this answer is not written yet — the storage is slow. It comes into force by itself once it is written, and asking again is safe (a newer answer replaces it).'))
           : (r && r.error) || t('The answer was not taken'), { type: 'error' }); return false;
       }   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
       if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)

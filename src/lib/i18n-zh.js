@@ -18396,9 +18396,13 @@ export default {
   "This VibeSpace takes its own mark; those browsers stay the other VibeSpace's": "本 VibeSpace 使用自己的标记；那些浏览器仍属于另一个 VibeSpace",   // row B-456e U1 (lane bl-vault)
   "This VibeSpace takes its browsers back": "本 VibeSpace 已收回它的浏览器",   // row B-456e U1 (lane bl-vault)
   "This VibeSpace keeps its own mark": "本 VibeSpace 保留自己的标记",   // row B-456e U1 (lane bl-vault)
-  "Not taken yet: this VibeSpace is still reading which of its browsers are its own. Nothing changed; asking again is safe.": "尚未生效：这个 VibeSpace 仍在读取哪些浏览器属于它自己。什么都没有改变；再回答一次是安全的。",
-  "Not taken yet: the answer is being written and the storage is slow. Nothing changed; it comes into force by itself once it is written, and asking again is safe (a new answer replaces it).": "尚未生效：这个回答正在写入，存储较慢。什么都没有改变；写入后它会自行生效，再回答一次是安全的（新的回答会取代它）。",
-  "A newer answer replaced this one before it was written — the newer one is the one that counts.": "在写入之前，一个更新的回答取代了这个回答——以更新的那个为准。",
+  "Not taken yet: this answer is not written — this VibeSpace is still reading which of its browsers are its own. Asking again is safe.": "尚未生效：这个回答还没有写入——这个 VibeSpace 仍在读取哪些浏览器属于它自己。再回答一次是安全的。",   // row B-456e (lane bl-vault, 主开发 r11015)
+  "Not taken yet: this answer is not written yet — the storage is slow. It comes into force by itself once it is written, and asking again is safe (a newer answer replaces it).": "尚未生效：这个回答还没有写入——存储较慢。写入后它会自行生效，再回答一次是安全的（更新的回答会取代它）。",   // row B-456e (lane bl-vault, 主开发 r11015)
+  "Not taken yet: a newer answer was given after this one and is not written yet — the storage is slow. Once it is written, the newer answer is the one in force.": "尚未生效：在这个回答之后又给出了一个更新的回答，它还没有写入——存储较慢。写入后，生效的是那个更新的回答。",   // row B-456e (lane bl-vault, 主开发 r11015)
+  "A newer answer replaced this one: that newer answer is written and is the one in force.": "一个更新的回答取代了这个回答：那个更新的回答已经写入，并且已经生效。",
+  "This question is already answered: «It moved here» is written and in force.": "这个问题已经回答过了：「它搬到了这里」已经写入，并且已经生效。",   // row B-456e (lane bl-vault, 主开发 r11015)
+  "This question is already answered: «It is a copy» is written and in force.": "这个问题已经回答过了：「这是副本」已经写入，并且已经生效。",   // row B-456e (lane bl-vault, 主开发 r11015)
+  "There is no question standing about this data folder.": "关于这个数据文件夹，没有待回答的问题。",   // row B-456e (lane bl-vault, 主开发 r11015)
   "The answer was not taken": "回答未被接受",   // row B-456e U1 (lane bl-vault)
   "Its VibeSpace: {folder}": "它的 VibeSpace：{folder}",   // row B-456e U1 (lane bl-vault)
   "Another VibeSpace's browser — set aside here; stop it there, or End it here when that VibeSpace is gone": "另一个 VibeSpace 的浏览器——在这里被搁置；请在那边停止它，或在那个 VibeSpace 已不存在时在这里结束它",   // row B-456e U1 (lane bl-vault)
