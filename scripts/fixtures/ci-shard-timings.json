@@ -1,6 +1,7 @@
 {
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite's time is the larger of this file's and its row's «· N s»), and test-ci-gate-hosts judges each shard's need against the job's bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)",
  "sources": [
+  "d1e29fd74-20261210154513-box and d1e29fd74-20261210161210-box (test-msg-retry-held-reds and test-msg-retry-held-stamp-reds only: the FIRST test machine's heavy reads in the kit's heavy mode, the box zone, «ALL PASS (44)» in 5861 ms and «ALL PASS (14)» in 20073 ms — lane bl-tests-a, 主开发 r11130, the split of test-msg-retry-held; not runner times; the next refresh replaces them)",
   "7876d0879-20261210055210-box (test-delivery-wake-line-reds only: the FIRST test machine's heavy read in the kit's heavy mode, the box zone, «143 passed» in 10640 ms — lane lg-store-writes, 主开发 r11007; not a runner time; the next refresh replaces it)",
   "d740efbd2-20261208003938-box (test-taskbar-tiles-chrome only: the FIRST test machine's ALONE read in the kit's heavy mode, one try, ALL PASS (22) — lane card-door-in-chat, B-eece, 主开发 r10085 in r4415 (a)'s form (r9492) — not a runner time; the next refresh replaces it)",
   "7f1f5c8f7-20261208232359-both (test-store-writer-laws-reds only: the FIRST test machine's ALONE read, the box zone, of the same whole file with every red — test-store-writer-laws at 7f1f5c8f7, before its costly reds were guarded into this twin — lane lg-store-writes, 主开发 r10348, in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
@@ -341,7 +342,8 @@
   "test-mount-starting": 22911,
   "test-mount-store-writes-refused": 8688,
   "test-mounts-dialog-extract": 28179,
-  "test-msg-retry-held-reds": 25848,
+  "test-msg-retry-held-reds": 5861,
+  "test-msg-retry-held-stamp-reds": 20073,
   "test-mux": 510,
   "test-new-session-dialog": 142624,
   "test-notify-retry-stalls": 3713,
